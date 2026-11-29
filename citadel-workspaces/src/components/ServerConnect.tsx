@@ -147,8 +147,9 @@ export const ServerConnect = ({ onNext, onCancel, defaultServer, title, initialA
               <div className="flex items-start gap-2.5 px-3 py-2.5 rounded-lg bg-primary-accent/5 border border-primary-accent/10">
                 <Shield className="w-4 h-4 text-primary-accent flex-shrink-0 mt-0.5" />
                 <p className="text-xs text-muted-foreground leading-relaxed">
-                  Citadel uses <span className="text-primary-accent">lattice-based cryptography</span>. All connections are
-                  end-to-end encrypted and resistant to quantum compute attacks.
+                  Citadel uses <span className="text-primary-accent">lattice-based, post-quantum cryptography</span>. Direct messages,
+                  calls, files and live documents are end-to-end encrypted; workspace channels are encrypted in
+                  transit to this server.
                 </p>
               </div>
             </CardContent>

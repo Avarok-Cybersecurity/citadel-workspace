@@ -1,0 +1,14 @@
+{
+  "$comment": "Every route the app renders, by name. app-routes.tsx mounts them and the hosted Worker (deploy/tenant-worker/control/ui.mjs) answers any other path with 404, so the two cannot disagree. A segment starting with ':' matches one path segment.",
+  "landing": "/",
+  "connect": "/connect",
+  "create": "/create",
+  "createDone": "/create/done",
+  "legal": "/legal/:doc",
+  "agent": "/agent",
+  "signIn": "/sign-in",
+  "workspace": "/workspace",
+  "messages": "/messages",
+  "directory": "/directory",
+  "group": "/groups/:groupId"
+}

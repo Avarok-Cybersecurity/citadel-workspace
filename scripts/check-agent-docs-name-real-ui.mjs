@@ -15,7 +15,8 @@
  * This checks the two claims that can be checked mechanically:
  *
  *   - a `data-testid` named in an agent doc must exist in the UI;
- *   - a `http://localhost:5291/<path>` must match a route in app-routes.tsx.
+ *   - a `http://localhost:5291/<path>` must match a route the app mounts
+ *     (citadel-workspaces/src/app-route-paths.json, the table app-routes.tsx reads).
  *
  * Visible copy is deliberately NOT checked. Agent docs quote fragments and
  * paraphrases, and a gate that demanded exact matches would either be noisy or
@@ -29,13 +30,13 @@ import { fileURLToPath } from 'node:url';
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const AGENTS = join(ROOT, '.claude', 'agents');
 const UI_SRC = join(ROOT, 'citadel-workspaces', 'src');
-const APP = join(UI_SRC, 'app-routes.tsx');
+const ROUTE_TABLE = join(UI_SRC, 'app-route-paths.json');
 
 if (!existsSync(AGENTS)) {
   console.error('FAIL: no .claude/agents directory — nothing to check.');
   process.exit(1);
 }
-if (!existsSync(UI_SRC) || !existsSync(APP)) {
+if (!existsSync(UI_SRC) || !existsSync(ROUTE_TABLE)) {
   console.error(
     'FAIL: the UI submodule is not populated, so no claim here can be checked.\n' +
       'Run `git submodule update --init --recursive` first. Passing without the\n' +
@@ -57,7 +58,7 @@ let uiText = '';
 for (const file of walk(UI_SRC)) uiText += readFileSync(file, 'utf8');
 
 const routes = new Set(
-  [...readFileSync(APP, 'utf8').matchAll(/path=["']([^"']+)["']/g)].map((m) => m[1]),
+  Object.entries(JSON.parse(readFileSync(ROUTE_TABLE, 'utf8'))).filter(([name]) => name !== '$comment').map(([, path]) => path),
 );
 
 const docs = readdirSync(AGENTS).filter((f) => f.endsWith('.md'));

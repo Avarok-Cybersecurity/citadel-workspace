@@ -29,7 +29,7 @@ export function getWorkspaceHomeContent(workspaceName: string, description: stri
     : '## No offices yet\n\nAn administrator adds the first one with the + beside the workspace in the sidebar. Until then, direct messages, groups and files all work from the sidebar.';
   return `# ${mdxText(workspaceName)}
 
-${intro}Everything here is end-to-end encrypted with post-quantum cryptography, and messages travel directly between people rather than through a server.
+${intro}Direct messages, calls, files and live documents are end-to-end encrypted with post-quantum cryptography; this workspace's channels are encrypted in transit to its server, which stores them.
 
 ${listing}
 `;

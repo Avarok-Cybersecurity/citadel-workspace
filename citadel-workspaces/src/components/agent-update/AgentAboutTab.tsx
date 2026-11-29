@@ -52,7 +52,7 @@ export function AgentAboutTab({ updater, restart, onOpenUpdates }: AgentAboutTab
   const os: string = osLabel(facts);
   return (
     <div className="space-y-4">
-      <AgentSection title="Citadel Agent" description="The program on this computer that holds your connections. Messages and files are encrypted end to end before they leave it.">
+      <AgentSection title="Citadel Agent" description="The program on this computer that holds your connections. Direct messages and files are encrypted end to end before they leave it.">
         <AgentVersionCard version={updater.settings.current || facts.version || null} os={os} channel={updater.settings.channel} mlDsaVerified={updater.settings.mlDsaVerified} />
       </AgentSection>
       <AgentSection title="Updates">

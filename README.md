@@ -1,20 +1,22 @@
 # Citadel Workspace
 
-A collaborative workspace where every message, file and call is encrypted end to
-end with post-quantum cryptography, and traffic travels **directly between
-people** rather than through a server that could read it.
+An open-source (AGPL-3.0) team workspace. Direct messages, calls, files and live
+documents are end-to-end encrypted with post-quantum cryptography; workspace
+channels are encrypted in transit to your own server, which you can self-host.
 
 Built on the [Citadel Protocol](https://github.com/Avarok-Cybersecurity/Citadel-Protocol).
 
 ## What it does
 
-- **Messaging** — direct and group conversations. Messages sent while someone is
-  offline are held and delivered when they return.
+- **Messaging** — direct and group conversations, end-to-end encrypted. Messages
+  sent while someone is offline are held and delivered when they return. Office
+  and room channels are stored by the workspace server, which can read them.
 - **Audio and video calls** — one-to-one and group, encoded in the browser and
-  carried over the same encrypted peer channel. No SFU, no TURN server, no third
-  party in the media path.
-- **File transfer** — files go straight to the people in the conversation,
-  without being uploaded to storage in between.
+  carried over the same end-to-end encrypted peer channel. No SFU; when a direct
+  path cannot be made, a relay forwards the encrypted frames.
+- **File transfer** — files sent in a direct conversation go to the people in it,
+  end-to-end encrypted, without being uploaded to storage in between. Files
+  attached in a channel are stored by the workspace server, like its messages.
 - **Live documents** — several people editing at once, with changes appearing as
   they type.
 - **Workspaces, offices and rooms** — a structure teams can map onto how they
@@ -38,8 +40,9 @@ Internal service  ── a LOCAL agent, one per user, that owns protocol connect
 ```
 
 The internal service runs on the user's own machine. The workspace server stores
-structure and membership — it never sees message contents, file contents, or
-media.
+structure, membership and permissions, and the messages, files and documents of
+office and room channels, which it can read. It never sees direct messages,
+direct file transfers or call media in the clear.
 
 Media is encoded and decoded in the browser with WebCodecs, so calls reach the
 platform's hardware encoders. The protocol carries opaque encrypted frames and

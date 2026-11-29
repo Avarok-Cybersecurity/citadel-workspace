@@ -1,6 +1,7 @@
 import { lazy, Suspense, type LazyExoticComponent } from "react";
 import { Routes, Route } from "react-router-dom";
 import { RouteFallback } from "./components/RouteFallback";
+import ROUTE_PATHS from "./app-route-paths.json";
 
 // Landing is the route almost every session starts on, so it is imported eagerly:
 // code-splitting it would only add a network round trip before first paint.
@@ -48,13 +49,13 @@ export function AppRoutes(): JSX.Element {
     <Suspense fallback={<RouteFallback />}>
       <Routes>
         {/* Public routes that don't require workspace data */}
-        <Route path="/" element={<Landing />} />
-        <Route path="/connect" element={<Connect />} />
-        <Route path="/create" element={<CreateWorkspace />} />
-        <Route path="/create/done" element={<CreateWorkspace />} />
-        <Route path="/legal/:doc" element={<Legal />} />
-        <Route path="/agent" element={<Agent />} />
-        <Route path="/sign-in" element={<SignIn />} />
+        <Route path={ROUTE_PATHS.landing} element={<Landing />} />
+        <Route path={ROUTE_PATHS.connect} element={<Connect />} />
+        <Route path={ROUTE_PATHS.create} element={<CreateWorkspace />} />
+        <Route path={ROUTE_PATHS.createDone} element={<CreateWorkspace />} />
+        <Route path={ROUTE_PATHS.legal} element={<Legal />} />
+        <Route path={ROUTE_PATHS.agent} element={<Agent />} />
+        <Route path={ROUTE_PATHS.signIn} element={<SignIn />} />
 
         {/* Protected routes that require workspace data to be loaded. One
             loader and one shell for all of them: a page changes inside <main>,
@@ -66,10 +67,10 @@ export function AppRoutes(): JSX.Element {
             </WorkspaceLoader>
           }
         >
-          <Route path="/workspace" element={<Office />} />
-          <Route path="/messages" element={<Messages />} />
-          <Route path="/directory" element={<UserDirectory />} />
-          <Route path="/groups/:groupId" element={<GroupChatPage />} />
+          <Route path={ROUTE_PATHS.workspace} element={<Office />} />
+          <Route path={ROUTE_PATHS.messages} element={<Messages />} />
+          <Route path={ROUTE_PATHS.directory} element={<UserDirectory />} />
+          <Route path={ROUTE_PATHS.group} element={<GroupChatPage />} />
         </Route>
         <Route path="*" element={<NotFound />} />
       </Routes>

@@ -69,7 +69,8 @@ describe("a tenant host under the production configuration", () => {
   it("does not reach a tenant by path: /<slug> on the apex is the site", async () => {
     const slug = await activeTenant();
     const r = await dispatch(new Request(`https://work.avarok.net/${slug}`), productionEnv());
-    expect(r.status).toBe(200);
+    // The site's shell, as a 404: no app route is /<slug> (control/ui.mjs isAppRoute).
+    expect(r.status).toBe(404);
     expect(r.headers.get("content-type")).toMatch(/^text\/html/);
     const text = await r.text();
     for (const field of STATS_FIELDS) expect(text).not.toContain(field);

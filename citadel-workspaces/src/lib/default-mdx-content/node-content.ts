@@ -13,9 +13,9 @@
 export const getDefaultNodeContent = (nodeName: string): string => `# ${nodeName}
 
 This is a room in your workspace: a place for a team to talk, share files, and
-work on documents together. Everything here is end-to-end encrypted with
-post-quantum cryptography, and messages travel directly between people rather
-than through a server.
+work on documents together. This room's chat, files and page are kept by the
+workspace server, encrypted in transit. Direct messages, calls, files and live
+documents between people are end-to-end encrypted with post-quantum cryptography.
 
 Replace this page with whatever your team needs — it is a normal document and
 everyone with access can edit it.
@@ -25,16 +25,17 @@ everyone with access can edit it.
 **Invite people.** Open the members panel from the sidebar to add someone to
 this room. They will need an account on this workspace first.
 
-**Talk.** Use the chat alongside this document for conversation. Messages are
-delivered directly to each person, and anything sent while they are offline is
-held and delivered when they return.
+**Talk.** Use the chat alongside this document for conversation. The workspace
+server keeps the room's history, so anyone who was offline reads it when they
+return.
 
 **Call.** The phone and video buttons at the top of a conversation start an
 audio or video call. Your microphone and camera stay off until you turn them on,
 and the other person is asked before anything connects.
 
-**Share files.** Drag a file into the chat. It goes straight to the people in
-the conversation, encrypted, without being uploaded anywhere in between.
+**Share files.** Drag a file into the chat. It is stored on the workspace server
+for the room's members. To send a file end-to-end encrypted, send it in a direct
+message.
 
 **Write together.** Open a live document to edit at the same time as someone
 else and see their changes as they type.
@@ -57,8 +58,9 @@ person still picks light or dark for themselves.
 
 ---
 
-*Every message, file and call in this workspace is encrypted end to end. No
-server in the middle can read them — including the one hosting this workspace.*
+*Direct messages, calls, files and live documents are end-to-end encrypted with
+post-quantum cryptography. This room's chat and page are encrypted in transit to
+the workspace server, which stores them and can read them.*
 `;
 
 export const getDefaultChildNodeContent = (nodeName: string, nodeDescription?: string): string => `# ${nodeName}

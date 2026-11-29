@@ -28,7 +28,7 @@ function features(tier: Tier): string[] {
     `Up to ${tier.maxMembers.toLocaleString('en-US')} members`,
     storage,
     `${tier.secureLinksPerMember} secure links per member`,
-    'Post-quantum end-to-end encryption',
+    'Post-quantum end-to-end encrypted direct messages, calls and files',
   ];
   if (tier.unitAmount) list.push(`Extra storage in ${STORAGE_ADDON.gbPerBlock} GB blocks`);
   if (addonOfferedOn(LINK_PACK_ADDON, tier.id)) list.push(`Extra secure links in ${LINK_PACK_ADDON.linksPerPack}-link packs`);

@@ -13,4 +13,4 @@ Disallow: /directory
 Disallow: /groups/
 Disallow: /connect
 
-Sitemap: https://citadel.avarok.net/sitemap.xml
+Sitemap: https://work.avarok.net/sitemap.xml
