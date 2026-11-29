@@ -47,13 +47,13 @@ jobs:
       SHA: ${{ github.event.pull_request.head.sha || github.sha }}
       IMAGE_TAG: local
     steps:
-      - name: No registry credentials on this runner
+      # The runner image ships a Docker config with registry auths of its own. A stranger has
+      # none, so every docker command below reads an empty config instead.
+      - name: No registry credentials
         run: |
-          if [ -f "$HOME/.docker/config.json" ] && grep -q '"auths"' "$HOME/.docker/config.json" \
-             && jq -e '.auths | length > 0' "$HOME/.docker/config.json" >/dev/null; then
-            echo "::error::the runner holds registry credentials, so this would not prove a credential-free build"
-            exit 1
-          fi
+          mkdir -p "$RUNNER_TEMP/no-registry-auth"
+          echo '{}' > "$RUNNER_TEMP/no-registry-auth/config.json"
+          echo "DOCKER_CONFIG=$RUNNER_TEMP/no-registry-auth" >> "$GITHUB_ENV"
 
       - name: Clone as INSTALL.md says, without credentials
         run: |
@@ -70,7 +70,9 @@ jobs:
 
       - name: Build every image from source
         working-directory: stranger
-        run: docker compose ${{ matrix.files }} build ${{ matrix.services }}
+        run: |
+          test "$(jq -c '.auths // {}' "$DOCKER_CONFIG/config.json")" = '{}'
+          docker compose ${{ matrix.files }} build ${{ matrix.services }}
 
       - name: The images exist under the names the stack runs
         working-directory: stranger
