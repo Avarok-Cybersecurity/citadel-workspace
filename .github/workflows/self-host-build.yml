@@ -1,0 +1,87 @@
+name: Self-host build
+
+# The published images are private, so a self-hoster builds all three from source
+# (docs/INSTALL.md, docker-compose.build.yml, docker-compose.local.build.yml). This proves
+# that path works for a stranger: a credential-free clone on a fresh runner with no
+# registry login, then exactly the commands INSTALL.md gives. A build that needed a token,
+# a generated file the clone lacks, or a step the docs leave out fails here.
+
+on:
+  pull_request:
+    paths:
+      - 'docker/**'
+      - 'docker-compose.production.yml'
+      - 'docker-compose.build.yml'
+      - 'docker-compose.local.yml'
+      - 'docker-compose.local.build.yml'
+      - '.env.example'
+      - 'docs/INSTALL.md'
+      - '.github/workflows/self-host-build.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: self-host-build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Builds from a clean clone (${{ matrix.stack }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 150
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # All three images: server, agent and UI.
+          - stack: production
+            files: -f docker-compose.production.yml -f docker-compose.build.yml
+            services: server internal-service ui
+          # The person using a workspace: their agent and the UI.
+          - stack: local
+            files: -f docker-compose.local.yml -f docker-compose.local.build.yml
+            services: agent ui
+    env:
+      SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+      IMAGE_TAG: local
+    steps:
+      - name: No registry credentials on this runner
+        run: |
+          if [ -f "$HOME/.docker/config.json" ] && grep -q '"auths"' "$HOME/.docker/config.json" \
+             && jq -e '.auths | length > 0' "$HOME/.docker/config.json" >/dev/null; then
+            echo "::error::the runner holds registry credentials, so this would not prove a credential-free build"
+            exit 1
+          fi
+
+      - name: Clone as INSTALL.md says, without credentials
+        run: |
+          git -c credential.helper= clone --quiet --recurse-submodules "https://github.com/${GITHUB_REPOSITORY}" stranger
+          cd stranger
+          git -c credential.helper= fetch --quiet origin "$SHA"
+          git checkout --quiet "$SHA"
+          git -c credential.helper= submodule update --init --recursive --quiet
+          git submodule status --recursive
+
+      - name: Configure from the example, as INSTALL.md says
+        working-directory: stranger
+        run: cp .env.example .env
+
+      - name: Build every image from source
+        working-directory: stranger
+        run: docker compose ${{ matrix.files }} build ${{ matrix.services }}
+
+      - name: The images exist under the names the stack runs
+        working-directory: stranger
+        run: |
+          for svc in ${{ matrix.services }}; do
+            img="$(docker compose ${{ matrix.files }} config --format json | jq -r --arg s "$svc" '.services[$s].image')"
+            docker image inspect "$img" --format "$svc -> $img ({{.Size}} bytes)"
+          done
+
+      - name: The UI serves the agent client's WASM
+        working-directory: stranger
+        run: |
+          img="$(docker compose ${{ matrix.files }} config --format json | jq -r '.services.ui.image')"
+          docker run --rm --entrypoint sh "$img" -c 'test -s /usr/share/nginx/html/wasm/citadel_internal_service_wasm_client_bg.wasm && ls -l /usr/share/nginx/html/wasm/'

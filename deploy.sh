@@ -581,8 +581,8 @@ elif ! docker compose -f "$COMPOSE_FILE" ${PROFILE_ARGS[@]+"${PROFILE_ARGS[@]}"}
     echo "" >&2
     echo "ERROR: failed to pull images (tag: ${IMAGE_TAG:-latest})." >&2
     echo "  Common causes:" >&2
-    echo "   * The GHCR packages are still Private. They are created Private;" >&2
-    echo "     set each package's visibility to Public, or run 'docker login ghcr.io'." >&2
+    echo "   * The GHCR packages are private. Outside Avarok, build the images from this" >&2
+    echo "     checkout (docker-compose.build.yml, docs/INSTALL.md) and pass --local-images." >&2
     echo "   * IMAGE_TAG names a tag that was never published. List them at" >&2
     echo "     https://github.com/orgs/Avarok-Cybersecurity/packages" >&2
     echo "   * The publish workflow has not run yet for this commit." >&2
