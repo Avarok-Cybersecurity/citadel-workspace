@@ -6,8 +6,10 @@
    through a binding of it (part 1.1).
 2. Customer code has no binding to `WORKSPACE_V2`, `CONTROL_DB`, `ASSETS`, any Avarok secret, or any
    other tenant's resources.
-3. Customer code is never served from an origin a Citadel page, cookie, service worker or WebAuthn
-   RP ID covers (part 4).
+3. Every document served on a tenant host has an opaque origin, whoever wrote it: the dispatcher
+   adds `Content-Security-Policy: sandbox` without `allow-same-origin` to every response there, and
+   customer code cannot remove it. No Citadel cookie, storage, service worker or WebAuthn ceremony is
+   reachable from such a document (part 4).
 4. Every request reaches customer code only after Avarok code has routed, authenticated, rate
    limited and metered it, and Avarok code can refuse it without the customer's cooperation (kill
    switch).
@@ -35,8 +37,20 @@ Sources: WfP how it works, isolation, custom limits, outbound Workers, limits
 ## 3.3 Recommendation: Workers for Platforms, with wasm-only user Workers
 
 **WfP**, one production and one staging dispatch namespace (the docs' recommended layout), a
-dedicated dispatch Worker `citadel-endpoints-dispatch` on the endpoints zone, and an Outbound
-Worker `citadel-endpoints-egress`.
+dedicated dispatch Worker `citadel-endpoints-dispatch`, and an Outbound Worker
+`citadel-endpoints-egress`.
+
+**Where the dispatcher sits.** The owner's decision D1 puts the public face on
+`<tenant>.work.avarok.net`, whose route belongs to `citadel-tenant` (`wrangler.toml:29-32`). Two
+Workers cannot both own `*.work.avarok.net/*`, so `citadel-tenant` stays the router and hands off:
+in `toTenant` (`dispatch.mjs:104-120`), where a non-upgrade request is answered `426` today
+(`dispatch.mjs:106-108`), it instead (1) answers a reserved path itself or refuses it (part 4.3),
+then (2) forwards the request over a **service binding** to `citadel-endpoints-dispatch`, passing
+only the request and `{slug, tenant_id, tier}`. The dispatcher holds the namespace binding; the
+control plane holds only a one-way service binding to the dispatcher, so the dispatcher cannot call
+back, and customer code is two Workers away from `env`. WebSocket upgrades never take this branch.
+The rejected alternative, binding the dispatch namespace in `citadel-tenant` itself, would put the
+code that parses untrusted responses in the control plane's process.
 
 Why WfP over Dynamic Workers, though Dynamic Workers' egress control is stronger:
 
@@ -74,15 +88,21 @@ import` and `exfil-attempts` fixtures under `apps/sdk-fixtures/` test) is the fi
 ### The request path
 
 ```text
-client ──HTTPS──▶ citadel-endpoints-dispatch  (Avarok code; zone <endpoints-domain>; route */*)
+client ──HTTPS──▶ citadel-tenant (route *.work.avarok.net/*; dispatch.mjs)
+                    upgrade: websocket ─▶ the tenant's Durable Object (unchanged)
+                    reserved path      ─▶ answered or refused by citadel-tenant (part 4.3)
+                    anything else      ─▶ service binding, {slug, tenant_id, tier} only
+                         │
+                         ▼
+                  citadel-endpoints-dispatch  (Avarok code; no route of its own)
                     1. host → deployment  (registry lookup, cached)
                     2. kill switches       (global, tenant, endpoint, version)
                     3. route match         (manifest routes only)
-                    4. auth                (part 4.6) → PublicCaller
+                    4. auth                (part 8.3) → PublicCaller
                     5. rate limit + quota  (3.5)
                     6. env.DISPATCHER.get(script, {caller}, {limits:{cpuMs, subRequests}},
                                           {outbound:{deployment_id}})
-                    7. response headers    (part 4.3; strips Set-Cookie Domain, adds CSP)
+                    7. header firewall     (part 4.3: allowlist, sandbox CSP, no Set-Cookie)
                     8. meter               (part 5.1)
                          │
                          ▼
@@ -92,7 +112,7 @@ client ──HTTPS──▶ citadel-endpoints-dispatch  (Avarok code; zone <endp
 
 The dispatch Worker binds the dispatch namespace, a rate-limit binding, its own D1 or KV for the
 deployment registry (3.7), and an Analytics Engine dataset. It binds **nothing** of `citadel-tenant`
-in phases 1-5; the workspace-data port of phase 6 is a narrow RPC entrypoint (part 6, D10).
+(the binding runs the other way) in phases 1-5; the workspace-data port of phase 6 is a narrow RPC entrypoint (part 6, D10).
 
 ## 3.4 Isolation mode
 
@@ -123,6 +143,11 @@ few `cf` facts an endpoint may need (country) inside `PublicCaller`, deliberatel
   and runs `citadel-app-net-policy` (compiled to wasm; it is a pure crate, R2 line 79) on every
   request: https only, exact host, private ranges, redirects re-decided. Denials answer the uniform
   `Policy` refusal. Bytes are counted for the deployment.
+- **Egress header firewall**: whatever the manifest lists, the egress Worker refuses `avarok.net`
+  and every host under it (the control API, every tenant host including the endpoint's own, which
+  would otherwise loop through the dispatcher), strips `cf-*` and `x-citadel-*` request headers,
+  and never lets customer code set `Host`. A server-side fetch carries no visitor cookies, so this
+  closes the server-side path to Avarok's APIs; the browser-side path is part 4.7.
 - **No binding reaches the network.** The Outbound Worker does not see bindings (KV, R2, Durable
   Objects, service bindings), so the user Worker gets no service binding, no Hyperdrive, no VPC
   binding, ever.

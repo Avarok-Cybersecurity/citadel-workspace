@@ -1,87 +1,97 @@
-# Part 6: phased plan, risks, owner decisions
+# Part 6: phased plan, security gates, owner decisions
 
 ## 6.1 Steps, each shippable on its own
 
 "Needs" names what must have shipped first. Registry steps refer to the Apps encapsulation plan
 (PR #334): manifest format 2, the per-app pipeline, the Registry Worker and the countersignature.
+"Gates" names the tests of 6.2 that must be green before the step's content is live.
 
-| Step | What ships | Needs | Touches Cloudflare? | Users see |
+| Step | What ships | Needs | Gates | Users see |
 |---|---|---|---|---|
-| E0 | Decisions D1-D4; the endpoints domain registered; PSL submission filed (long lead time) | nothing | DNS zone only | nothing |
-| E1 | Manifest format 2 `endpoints` block (types, schema, catalogue checks); `endpoints.public` capability and `AppInstallAllowPublicEndpoints` grant; SDK `endpoints::serve` + `PublicCaller` behind a new ABI minor; `citadel endpoints dev` on the wasmi host | Registry: manifest format 2 | no | developers can build and run endpoints locally |
-| E2 | `host.mjs` (the endpoint ABI host for Workers) with its conformance run against `apps/sdk-fixtures` (the same fixtures the browser and wasmi hosts pass); shared Rust crate for route match, CORS, header rules, compiled to wasm for the dispatcher | E1 | no (tests under `wrangler dev`/miniflare) | nothing |
-| E3 | Staging then production dispatch namespaces, `citadel-endpoints-dispatch`, `-egress`, `-control` (own D1); anonymous and API-key routes; kill switches; rate limits; privacy logs; **first-party endpoints only** (an Avarok-published sample) | E2; Registry: countersignature, `/apps/list` | yes | an Avarok demo endpoint at `demo.<endpoints-domain>` |
-| E4 | Workspace deploys for paid tiers: `EndpointManage` permission, the Endpoints settings page, secrets, `endpoints` entitlement + add-on + request overage in `tiers.json`, member auth via Sign in with Citadel, `.well-known/citadel` `endpoints` field; third-party review queue | E3 | yes | businesses deploy free-to-call endpoints |
-| E5 | Stripe Connect onboarding (Accounts v2), price configuration, `/.citadel/billing` Checkout and portal, customer API keys, metering to connected-account meters, application fee | E4; D9, D11 settled | yes | businesses charge customers |
-| E6 | Custom domains through Cloudflare for SaaS | E4 | yes | `api.stealth.com` |
-| E7 | Opt-in `workspace.channels.read` port (narrow RPC from the dispatcher to the tenant Worker, channels only) | E4; D10 | yes | endpoints that serve channel content |
-| E8 | Self-host `endpoint-host` on wasmtime | E2 | no | self-hosters run endpoints |
+| E0 | Hardening that is right with or without endpoints: browser WebSocket upgrades refused unless their Origin is the UI's; the sidebar cookie becomes `__Host-` (or `localStorage`); CI rules (no unprefixed cookie writes, no control route reads `Cookie`); decisions D1-D3 and D13 recorded | nothing | G-WS-ORIGIN, G-COOKIES | nothing |
+| E1 | Manifest format 2 `endpoints` and `site` blocks; `endpoints.public` capability and its install grant; SDK `endpoints::serve` + `PublicCaller` behind a new ABI minor; `citadel endpoints dev` on the wasmi host | Registry: format 2 | none (no hosting) | developers build locally |
+| E2 | `host.mjs`; the firewall crate (reserved paths, response allowlist, added headers, CORS) as one pure Rust crate compiled to wasm for the dispatcher and native for self-hosting | E1 | G-RESERVED, G-ALLOWLIST, G-ADDED unit suites | nothing |
+| E3 | Dispatch namespaces, `citadel-endpoints-dispatch`, `-egress`, `-control`; `citadel-tenant`'s `toTenant` hands non-reserved requests to the dispatcher; **Avarok's own demo tenant only**: JSON endpoints and a **script-free** `site` | E2; Registry: countersignature, `/apps/list` | all of E2's, plus G-SANDBOX-NOSCRIPT, G-EGRESS, G-PROBE, G-KILL | a demo tenant's public face |
+| E4 | Workspace deploys for paid tiers: `EndpointManage`, the Endpoints page, secrets, entitlements and add-on, member auth, visitor sessions and page tokens (4.4.2); third-party review queue; **still script-free pages** | E3 | E3's, plus G-SESSIONS, G-LOOKALIKE review in place | businesses publish pages and free APIs |
+| E5 | **Layer 3**: new RP ID, two-RP support in the protocol and the kernel, re-enrolment flow, sunset of the old RP (part 7.1) | E0 | G-RP-SCOPE, G-ROR, G-REENROL | members asked once to re-touch their key |
+| E6 | **Customer scripts** (`site.scripts: true`) | E4; E5 past its sunset date | G-SCRIPTS (cross-browser), G-POPUPS, all earlier gates | interactive public faces |
+| E7 | Stripe Connect: onboarding, prices, `/.citadel/billing`, customer keys, metering, application fee | E4; D9, D11 | G-BILLING-ISOLATION | businesses charge customers |
+| E8 | Custom domains (part 8.2); opt-in channel-read port (D10); self-host `endpoint-host` | E4 (and E2 for self-host) | the same gates on each host | optional |
 
-E1, E2 and E8 need no Cloudflare and no Stripe; E3 is the first deploy. E5 is the only step that
-changes the shared Stripe account.
+E0, E1, E2 and E5 need no customer content at all; E0 and E5 are worth doing even if endpoints
+never ship. **No third-party content of any kind goes live before E4's gates pass, and no customer
+script before E6's.**
 
-Each step's tests follow the repo's rules: pure cores with fakes for I/O (route match, auth
-decisions, header rules, metering totals, net policy), a negative control for every security rule
-(an undeclared import refused, a `Domain=` cookie dropped, an off-list egress host refused, a
-revoked key refused, a killed deployment never invoked), and the WfP behaviour proved in staging,
-not assumed.
+## 6.2 Security gates (each one a test)
 
-## 6.2 Risks
+Every gate has a negative control: the guard is removed or inverted in a scratch build, the test
+must then fail, and the control is reverted and re-verified (the repo's rule that a guard proven
+only green is not proven).
 
-| Risk | Where | Mitigation |
+| Gate | The test | Negative control |
 |---|---|---|
-| A customer page phishes security keys or PRF output | schemes A/B | scheme C/D only (part 4.1); never route customer code under `work.avarok.net` (a check in the dispatcher's and tenant Worker's config tests) |
-| The SDK's WebAuthn verifier may not pin `clientDataJSON.origin` | sign-in | not established here; verify independently of this feature, since any future same-RP origin would be exposed |
-| PSL entry refused or slow | E0 | separate registrable domain gives Citadel-vs-tenant separation without it; dispatcher header rules cover tenant-vs-tenant until it lands |
-| An isolate or ABI host escape | runtime | wasm-only user Workers (imports are the first wall), untrusted mode, no bindings that reach Avarok data, per-deployment storage |
-| Egress around the Outbound Worker | runtime | no service/VPC/Hyperdrive bindings ever; `connect()` disabled by the Outbound Worker |
-| Abuse (phishing pages, spam APIs, crypto mining) | E4+ | paid tiers only, CPU caps, HTML sandboxed by default, review, kill switch, abuse reporting |
-| Financial liability for a business's chargebacks | E5 | direct charges, `losses_collector = stripe` |
-| Connect switched on for a Stripe account shared with another product | E5 | D9: a separate Stripe account for the platform is the cleaner option |
-| WfP API rate limit stalls mass redeploys | ops | queued uploads, lazy regeneration, pointer-flip rollback needs no upload |
-| Owner expects the workspace host | product | D1 states the trade-off; discovery on the workspace host; custom domains |
+| G-RESERVED | unit: for each reserved path and for `Upgrade: websocket` and `Service-Worker: script`, the router never calls the dispatcher; customer route tables that declare a reserved path are refused at RA review | route `/.well-known/citadel` to the dispatcher: test fails |
+| G-ALLOWLIST | unit: a customer response carrying every header in a corpus (`Set-Cookie`, all CSP variants, `Permissions-Policy`, COOP/COEP/CORP, `Service-Worker-Allowed`, `Link`, `Clear-Site-Data`, `Reporting-Endpoints`, an unknown `x-foo`) leaves with none of them; `x-app-*` passes | add `set-cookie` to the allowlist: fails |
+| G-ADDED | unit: every tenant-host response (2xx, 3xx, 4xx, 5xx, dispatcher errors, `/.citadel/*` pages) carries the sandbox CSP without `allow-same-origin`, the Permissions-Policy and nosniff; the `<meta>`-delivered sandbox is not relied on | skip the header on the 404 path: fails |
+| G-SANDBOX-NOSCRIPT | browser (Playwright, Chromium + WebKit + Firefox) against `wrangler dev`: a script-free page cannot run script (an inline script's and an event handler's side effects never happen) and `navigator.credentials` is never reached | serve without the CSP: side effect happens |
+| G-SCRIPTS | browser, all three engines: inside a sandboxed page with `allow-scripts`, `navigator.credentials.get` and `.create` (with PRF) for RP `work.avarok.net` reject; `document.cookie`, `localStorage`, `indexedDB.open`, `navigator.serviceWorker.register`, `caches.open` all fail; `self.origin === "null"`. Chromium runs it with a CDP virtual authenticator that holds a real credential for the RP | drop the CSP sandbox: Chromium's virtual authenticator returns a PRF result, and the test fails |
+| G-POPUPS | browser: a popup opened by a sandboxed page to `blob:`, `about:blank` and another tenant-host URL has an opaque origin and the same WebAuthn refusal | serve the popup target without the CSP: fails |
+| G-EGRESS | unit and staging: a user Worker's fetch to `work.avarok.net`, any `*.avarok.net`, its own host, a private range, or a host not in the manifest is refused; `connect()` is unavailable | allow `*.avarok.net`: fails |
+| G-WS-ORIGIN | unit and `wrangler dev`: an upgrade with `Origin: null` or a tenant-host Origin is refused; the UI's Origin and no Origin (native) are accepted | accept any Origin: fails |
+| G-COOKIES | CI scan: no `Set-Cookie`/`document.cookie` without `__Host-` in Avarok code; no control-plane route reads `Cookie` | add an unprefixed cookie write: fails |
+| G-SESSIONS | unit: the visitor cookie is never accepted on a non-navigation request; a page token is bound to host, visit and expiry; `Origin: null` never gets `Access-Control-Allow-Credentials` | accept the cookie on `fetch`: fails |
+| G-RP-SCOPE | browser: a document on a tenant host cannot run a ceremony for the new RP ID even unsandboxed (scope alone refuses it) | list the tenant host in the related-origins file: fails |
+| G-ROR | browser: the UI on `work.avarok.net` completes a ceremony for the new RP in each engine, by related origins or the fallback (7.1) | remove the UI from the related-origins file: the ROR path fails |
+| G-REENROL | kernel and UI: an account re-enrols a key under the new RP, signs in with it, and the old-RP factor is removed; after sunset the old RP is never named in a challenge | keep naming the old RP after sunset: fails |
+| G-PROBE | production, after every deploy of `citadel-tenant` or the dispatcher: fetch `/` and a 404 on a set of live tenant hosts and fail the deploy job if any lacks the policy headers | deploy a dispatcher with the header off in staging: probe fails |
+| G-KILL | staging: each kill-switch level stops invocation within one request, uncached | cache the switch: fails |
+| G-BILLING-ISOLATION | unit: meter events and Checkout always carry the business's connected account, never the platform account | omit `Stripe-Account`: fails |
+| G-LOOKALIKE | RA review: a `site` release with password inputs or Citadel marks is held for a human | n/a (a process gate) |
 
 ## 6.3 Owner decisions
 
-**D1. Serve endpoints on `stealth.work.avarok.net`?** Recommend: **no**; serve on a separate
-registrable domain plus the business's own domain, and list them in the workspace's
-`/.well-known/citadel`. Serving under `work.avarok.net` exposes every member's security key and PRF
-secret to endpoint authors (part 4.1); fixing that would orphan every enrolled key.
+**D1. Where does the public face live?** *Decided by the owner*: on `<tenant>.work.avarok.net`
+("everything in one place is GOLD"). This design meets it with the five layers of parts 4 and 7,
+ships script-free pages and JSON endpoints first, and holds customer scripts until layer 3 and the
+cross-browser gate are done. The costs that remain (pooled reputation, phishable passwords, no
+origin storage for pages) are stated in 7.3 and 7.4.
 
-**D2. Which domain?** Recommend: a short, neutral registrable domain owned only for endpoints,
-outside `avarok.net`, two-year-plus registration (a PSL prerequisite). Name is the owner's call.
+**D2. Where does the member UI live?** Recommend: stays on `work.avarok.net`; no `/app` on tenant
+hosts (4.2).
 
-**D3. Workers for Platforms or Dynamic Workers?** Recommend: WfP now; revisit Dynamic Workers when
-Cloudflare labels it GA, since the generated-Worker design makes the switch cheap.
+**D3. Which new RP ID, and how?** Recommend: see 7.1; a host outside every tenant's suffix, with
+related origins for the UI and a fallback for engines without them. This orphans every enrolled
+security key, so each member re-enrols once; the old RP is sunset on a fixed date.
 
-**D4. Is an endpoint part of a Citadel App?** Recommend: yes, a manifest-format-2 `endpoints` block
-in a normal app release, signed by the author and countersigned by the Registry Authority.
+**D4. Workers for Platforms or Dynamic Workers?** Recommend: WfP now; revisit Dynamic Workers when
+Cloudflare labels it GA.
 
-**D5. Human review for third-party endpoint releases?** Recommend: automated checks for every
-release; a human review only for a publisher's first release and for any release that adds an
-egress host or an auth mode.
+**D5. Is an endpoint part of a Citadel App?** Recommend: yes, format-2 `endpoints` and `site` blocks
+in a normal app release, author-signed and Registry-Authority-countersigned.
 
-**D6. Limits and included amounts per tier?** Recommend: Free none; Team 3 endpoints, 1M requests,
-50 ms CPU, 10 subrequests; Business 20, 10M, 200 ms, 50; packs and overage above that.
+**D6. Human review?** Recommend: automated checks for every release; a human for a publisher's first
+release, any release adding an egress host or auth mode, and any `site` release that trips the
+look-alike checks.
 
-**D7. Endpoint storage backend?** Recommend: one KV namespace per deployment first (simple, cheap);
-a SQLite Durable Object per deployment when an endpoint needs transactions.
+**D7. Limits per tier?** Recommend: Free none; Team 3 endpoints, 1M requests, 50 ms CPU, 10
+subrequests; Business 20, 10M, 200 ms, 50; packs and overage above.
 
-**D8. May endpoints serve web pages (HTML) unsandboxed?** Recommend: not in E3-E5; APIs only, HTML
-rendered sandboxed. Revisit with custom domains, where the page is clearly the business's.
+**D8. Endpoint storage?** Recommend: one KV namespace per deployment; a SQLite Durable Object when
+an endpoint needs transactions.
 
-**D9. Which Stripe account runs Connect, and who owns losses and fees?** Recommend: a separate
-Stripe account for the endpoints platform (the current one is shared with another product,
-`wrangler.toml:133-136`), Accounts v2, direct charges, `fees_collector = stripe`,
-`losses_collector = stripe`. The responsibility settings are permanent once set.
+**D9. Which Stripe account runs Connect?** Recommend: a separate one for the platform (the current
+account is shared, `wrangler.toml:133-136`), Accounts v2, direct charges, `fees_collector = stripe`,
+`losses_collector = stripe`; these are permanent once set.
 
-**D10. May an endpoint ever read workspace data?** Recommend: only channels, only opt-in per channel
-by an admin, only after E4 has run in production for a while; never DMs, calls, files or live
-documents, which the server cannot read either.
+**D10. May an endpoint read workspace data?** Recommend: channels only, opt-in per channel, later;
+never DMs, calls, files or live documents.
 
-**D11. Avarok's take rate?** The owner's call. For reference: Avarok's own infrastructure costs are
-already recovered by the tier, add-on and overage (part 5.2), so the fee is margin, not cost
-recovery. Taken as `application_fee_percent` per invoice.
+**D11. Avarok's take rate?** The owner's call; infrastructure is already paid for by tier, add-on
+and overage, so the fee is margin.
 
-**D12. Who may deploy?** Recommend: paid workspaces only, members holding `EndpointManage` (Owner
-and Admin by default), plus completed Connect onboarding to charge.
+**D12. Who may deploy?** Recommend: paid workspaces, members with `EndpointManage`, plus Connect
+onboarding to charge.
+
+**D13. Ship script-free first?** Recommend: yes. Pages without `allow-scripts` cannot call WebAuthn
+in any engine, whatever the sandbox's other properties, so they are safe before layer 3 lands;
+scripts follow E5 and G-SCRIPTS.

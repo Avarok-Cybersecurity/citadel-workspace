@@ -32,7 +32,7 @@ Design level only. No Stripe or Cloudflare API was called for this design.
   owner's decision (D11). Note the doc's warning: on disconnect, direct-charge subscriptions keep
   running and the platform keeps collecting its fee unless it is removed, so account deactivation
   must remove the fee.
-- **Customer self-service**: the endpoint's apex path `/.citadel/billing` (dispatcher-owned, not
+- **Customer self-service**: the tenant host's reserved path `/.citadel/billing` (dispatcher-owned, not
   customer code) runs Checkout and the customer portal on the business's connected account, then
   issues the customer's API key. The business's customers never see a Citadel workspace.
 
@@ -57,7 +57,7 @@ Design level only. No Stripe or Cloudflare API was called for this design.
 Endpoints cost Avarok WfP fees: $25/month base; 20M requests included then $0.30 per million;
 60M CPU-ms included then $0.02 per million CPU-ms; 1,000 scripts included then $0.02 each
 (https://developers.cloudflare.com/cloudflare-for-platforms/workers-for-platforms/platform/pricing/),
-plus custom hostnames past 100 (part 4.5). Following the existing billing model:
+plus custom hostnames past 100 (part 8.2). Following the existing billing model:
 
 - **Tier entitlement** in `billing/tiers.json`: `endpoints` (count of live deployments) and
   `endpoint_requests` (monthly included), proposed Free 0, Team 3 / 1M, Business 20 / 10M
@@ -83,8 +83,10 @@ plus custom hostnames past 100 (part 4.5). Following the existing billing model:
   cached: global (all endpoints), tenant, deployment, version. A suspended tenant (control plane
   call, part 3.7) is a tenant switch. Removal uses WfP tags (up to 8 per script) to bulk-delete a
   tenant's scripts (https://developers.cloudflare.com/cloudflare-for-platforms/workers-for-platforms/configuration/tags/).
-- **Abuse**: every endpoint response carries `X-Citadel-Endpoint: <deployment id>`; the endpoints
-  apex serves a report form and `abuse@` address; a report can pause a deployment pending review.
+- **Abuse**: every tenant-host response carries `X-Citadel-Endpoint: <deployment id>`; every
+  tenant host serves a report form at `/.citadel/report` and an `abuse@` address in
+  `/.well-known/security.txt`; a report can pause a deployment pending review. `site` releases get
+  the look-alike checks of part 7.3, since the public face shares the UI's domain.
   The Customer Terms (text SSOT `citadel-workspace-types/src/terms.rs`, version checked by
   `deploy/tenant-worker/control/customer-terms.mjs:1-6`) gain an acceptable-use section for
   endpoints, which is a terms version bump.
@@ -141,7 +143,9 @@ The source-build stack has no Cloudflare, so it cannot use WfP. Proposed, phase 
 - An `endpoint-host` binary: the ABI host on **wasmtime** (or the wasmi host of
   `apps/sdk-fixtures/harness`, which already implements the ABI), the same dispatcher logic compiled
   from shared crates (route match, auth, CORS, header rules, `citadel-app-net-policy`), one wasm
-  instance per request with fuel/epoch limits, run as its own container on its own domain.
+  instance per request with fuel/epoch limits, run as its own container behind the self-hoster's
+  server host, with the same reserved paths, header firewall and sandbox policy (part 4); the
+  firewall rules are one shared crate so the hosted and self-hosted paths cannot drift.
 - **Not workerd**: its README says "`workerd` is not a hardened sandbox" and to "run possibly-malicious
   code inside a virtual machine or another secure sandbox" (https://github.com/cloudflare/workerd).
 - The self-hoster is its own Registry Authority (a configured countersigning key; no default, PCND)

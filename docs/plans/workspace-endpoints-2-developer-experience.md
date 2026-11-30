@@ -44,7 +44,7 @@ format 2 (encapsulation part 3.1), never in format 1. Proposed shape:
 ```
 
 - **`routes`**: method + path pattern, the `ihttp` route rules (at most 64,
-  `citadel-apps-and-coupons-design-r2.md:85`). Each route names exactly one `auth` mode (part 4.6);
+  `citadel-apps-and-coupons-design-r2.md:85`). Each route names exactly one `auth` mode (part 8.3);
   there is no default (PCND).
 - **`prices`**: price **ids** only. Amounts and currencies are commercial settings a business
   changes without a code release, so they live in the workspace's endpoint settings (part 5.1), and
@@ -58,6 +58,27 @@ format 2 (encapsulation part 3.1), never in format 1. Proposed shape:
   `AppInstallAllowPublicEndpoints` (Owner/Admin only), following R2's capability table
   (`citadel-apps-and-coupons-design-r2.md:64-68`). Growing routes, egress hosts or auth modes in an
   update puts the install in `NeedsConsent`, as a new capability does today (encapsulation 3.2).
+
+### The public face: a `site` block
+
+The owner's D1 makes `stealth.work.avarok.net` the company's forward-facing site, managed from the
+SDK. So the same manifest may also carry static pages:
+
+```json
+"site": {
+  "root": "site/",
+  "files": [{ "path": "index.html", "sha256": "…", "bytes": 5120, "type": "text/html" }],
+  "not_found": "404.html",
+  "scripts": false,
+  "frame_ancestors": []
+}
+```
+
+- Every file is hashed in the signed manifest (format 2 `resources`, encapsulation 3.1), so a page
+  is as signed as a handler. Requests that match no endpoint route are served from `site`.
+- `scripts: false` (the default for a first release) serves pages with `sandbox` and no
+  `allow-scripts`; `true` needs the gate in part 6.2 (G-SCRIPTS) to have passed.
+- `frame_ancestors` lists the origins that may frame the pages; empty means none.
 
 ## 2.3 The SDK: `endpoints::serve`
 
@@ -90,7 +111,7 @@ fn init(app: &mut Quotes) {
 - **The routes come from the manifest**, not from code: `serve` takes only the handler, and the
   platform delivers only requests that matched a declared route whose auth succeeded. A handler can
   therefore not widen its own surface.
-- **`PublicCaller`**, filled by the platform after authentication (part 4.6):
+- **`PublicCaller`**, filled by the platform after authentication (part 8.3):
   `Anonymous { ip_hash }`, `ApiKey { key_id, label }`,
   `Member { username, cid, workspace }`, `Customer { customer_id, entitlement }`. It is a new type
   rather than new `Via` values on `ihttp::Caller`, because `Caller`'s `username` and `cid` are
@@ -125,7 +146,7 @@ $ citadel endpoints deploy quotes@0.1.0 --workspace stealth
 `deploy` uploads the author-signed release to the Registry; the Registry Authority runs its checks
 and countersigns (part 5.2); a workspace Owner/Admin grants `AppInstallAllowPublicEndpoints`, sets
 secrets and prices in the workspace's Endpoints page; and the platform deploys it (part 5.5). The
-command prints the endpoint's URL, for example `https://stealth.<endpoints-domain>/v1/quote/AAPL`.
+command prints the endpoint's URL, for example `https://stealth.work.avarok.net/v1/quote/AAPL`.
 
 What the person sees in the workspace UI: an **Endpoints** page in workspace settings listing each
 deployed endpoint, its URL, version, status (live, paused, suspended by Avarok), request and error
@@ -133,8 +154,12 @@ counts, revenue (from Stripe, part 5.1), and the kill switch.
 
 ## 2.6 What an SDK user cannot do
 
-- Upload JavaScript, a container image, or any file the manifest does not hash.
+- Run server-side JavaScript, upload a container image, or publish any file the manifest does not
+  hash. (Browser JavaScript in `site` pages is content: it runs in visitors' browsers, sandboxed.)
 - Bind a Cloudflare resource, open a TCP socket, or reach a host not in `egress.hosts`.
-- Read the caller's cookies set by any Citadel origin, or set a cookie on one (part 4.3).
+- Set a cookie, read one, or use the host origin's storage or service workers: every document on
+  the tenant host has an opaque origin, and `Set-Cookie` is stripped (part 4). The dispatcher's
+  visitor sessions replace them (part 4.4).
 - Learn a member's keys, sessions, DMs, files or documents (part 5.4).
-- Serve on `*.work.avarok.net` (part 4).
+- Serve the reserved paths (`/.well-known/*`, `/.citadel/*`, `/api/*`, `/sign-in/*`, WebSocket
+  upgrades), or any response header outside the firewall's allowlist (part 4.3).

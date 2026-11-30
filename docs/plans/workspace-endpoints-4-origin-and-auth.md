@@ -1,136 +1,195 @@
-# Part 4: origins, URLs and caller authentication
+# Part 4: the public face on `<tenant>.work.avarok.net`, made safe
 
-## 4.1 The schemes considered
+The owner decided D1: "The 'forward-facing' part of the company can be served from
+'stealth.work.avarok.net', editable/deployable/manageable from the Citadel App SDK. Let's find a way
+to make this SECURE! Because, everything in one place is GOLD!" A separate domain is out. This part
+and part 7 are the design that makes the tenant host safe to serve customer content from.
 
-| Scheme | Example | Same site as the UI? | WebAuthn RP `work.avarok.net` usable? | Certificate | Verdict |
-|---|---|---|---|---|---|
-| A. Path on the workspace host | `stealth.work.avarok.net/x/quote` | yes | **yes** | existing | rejected |
-| B. Sibling host under the workspace | `api.stealth.work.avarok.net/quote` | yes | **yes** | per tenant (third level) | rejected |
-| C. Separate registrable domain, slug subdomain | `stealth.<endpoints-domain>/quote` | no | no | one wildcard | **recommended** |
-| D. The business's own domain | `api.stealth.com/quote` | no | no | Cloudflare for SaaS | **recommended, phase 5** |
+## 4.1 What has to be protected, precisely
 
-### Why A and B are unsafe, not just untidy
+- **The security-key factor is a bare PRF secret.** The SDK never verifies a WebAuthn signature:
+  "Nothing verifies the key's signature (the factor is its PRF output), so the client data it signs
+  carries nothing" (Citadel-Protocol at the pinned rev 191a683c,
+  https://github.com/Avarok-Cybersecurity/Citadel-Protocol/blob/191a683c/citadel_proto/src/proto/pq_sign_in/security_key/native.rs#L28-L30;
+  the browser backend says the same of its challenge,
+  https://github.com/Avarok-Cybersecurity/Citadel-Protocol/blob/191a683c/citadel_proto/src/proto/pq_sign_in/security_key/browser.rs#L21-L23).
+  The challenge, `clientDataJSON` and its `origin` never reach the server, so **no server can pin
+  the calling origin**: there is nothing to pin. The only origin control is the browser's RP ID
+  scope check.
+- **Anyone can obtain what the ceremony needs.** The server's sign-in challenge, sent before any
+  proof to whoever names a username, carries `prf_eval_salt`, each key's `credential_id` and the
+  `rp_id`
+  (https://github.com/Avarok-Cybersecurity/Citadel-Protocol/blob/191a683c/citadel_user/src/auth/pq/messages/login.rs#L49-L84);
+  unknown usernames get decoys, real ones get the real values.
+- **So**: any document that can run `navigator.credentials.get` for RP ID `work.avarok.net`
+  (`wrangler.toml:86-90`) and get one touch from a member obtains that member's security-key factor,
+  in every workspace, because one RP ID serves all tenants. Today every `*.work.avarok.net` origin
+  is such a document (MDN, part 1.3). Layers 1 and 3 close that.
+- The proposed "step 0" (pin `clientDataJSON.origin` on the server) therefore does not apply to this
+  protocol. Pinning would need the factor redesigned around verified signed assertions, a
+  Citadel-Protocol change listed as an alternative in part 7.2, not a prerequisite.
 
-1. **Security-key phishing.** Any origin under `work.avarok.net` may call WebAuthn with
-   `rpId: "work.avarok.net"` (MDN, part 1.3), the RP every tenant's keys are enrolled under
-   (`wrangler.toml:86-90`). A customer endpoint answering `text/html` on scheme A or B could show
-   "Sign in to Stealth", fetch a real challenge server-side, and relay the member's assertion.
-   Whether the SDK's verifier also pins `clientDataJSON.origin` to an exact list was not established
-   in this review (decision-relevant, flagged in part 6 risks); it would not help with the next item.
-2. **PRF secrets.** The UI evaluates the PRF extension (`browser-authenticator.ts:26`, `:40`). PRF
-   output depends on the credential and the salt, not the calling origin, so the same page could
-   obtain the PRF output a member's key factor is derived from, if it learns the salt the UI
-   evaluates with (where that salt comes from was not traced in this review). That is key material, not a session.
-3. **Same site.** All `*.work.avarok.net` hosts share the site `avarok.net` with the UI and control
-   API (part 1.3). `SameSite` cookies, `Sec-Fetch-Site` checks and any future same-site trust would
-   not separate customer code from Citadel.
-4. **Cookie tossing.** A host under `work.avarok.net` may set `Domain=work.avarok.net` cookies the UI
-   origin then receives (MDN Set-Cookie: `Domain=` covers the domain and all subdomains). Stripping
-   `Set-Cookie` in the dispatcher stops the header path but not `document.cookie` in an HTML response.
-5. **Certificates (B only).** `api.stealth.work.avarok.net` is a second-level subdomain of
-   `avarok.net`; Universal SSL "covers only the root domain and first-level subdomains" in a full
-   setup zone (https://developers.cloudflare.com/ssl/edge-certificates/universal-ssl/limitations/),
-   so B needs Advanced Certificate Manager or uploaded certificates per tenant.
+## 4.2 Layer 5: which host serves what (recommendation)
 
-**Could A be rescued with `Content-Security-Policy: sandbox`** on every response, which gives a
-document an opaque origin (no cookies, no storage, no WebAuthn)? It would mitigate 1, 2 and 4 for
-documents, but it rests on one header surviving every code path forever, it does not change 3, and
-`stealth.work.avarok.net` is today the workspace's WebSocket host whose request handling
-(`dispatch.mjs:104-120`) would have to share a Worker with customer traffic, against invariant 1 of
-part 3.1. Rejected.
+Today the member UI is served **only** on `work.avarok.net`: a tenant host is routed to `toTenant`
+before the UI branch is reached, and answers only its WebSocket and `/.well-known/citadel`
+(`dispatch.mjs:76-86`, `:104-108`).
 
-### The trade-off against the owner's wording, plainly
+| Host | Serves | Document origin |
+|---|---|---|
+| `work.avarok.net` | member UI, control API `/api/*`, Sign in with Citadel `/sign-in/*` (unchanged) | the UI's own, normal |
+| `<tenant>.work.avarok.net` | `/` and every non-reserved path: the company's public face (`site` pages, endpoints); WebSocket upgrades → the workspace server; `/.well-known/*`, `/.citadel/*` → Avarok | **always opaque** (layer 1) |
 
-The owner asked for endpoints "on their workspace's domain". This design does **not** serve customer
-code on `stealth.work.avarok.net`, because doing so would let any endpoint author attack every
-member's security key, the product's strongest credential. What the workspace's domain still does:
+**Recommendation: the member UI stays on `work.avarok.net`; nothing at `/app` on the tenant host.**
+A tenant-host `/app` would be the one non-opaque document on a host full of customer responses: it
+would share its origin's storage (account state in IndexedDB), service worker scope and WebAuthn
+reach with customer content, so one firewall slip would hand customer code the UI's origin. Keeping
+the UI elsewhere gives the tenant host a simple invariant, checked by a test: *no document on a
+tenant host ever has a non-opaque origin*. The public face links members to
+`https://work.avarok.net/?join=1&server=<tenant host>` (`invite-link.ts:12-15`); the link is also
+listed in `/.well-known/citadel`.
 
-- `stealth.work.avarok.net/.well-known/citadel` (already served, `dispatch.mjs:105`) gains an
-  `endpoints` field listing the workspace's public endpoint base URLs, so the workspace domain is
-  where they are discovered;
-- the endpoint URL reuses the workspace slug (`stealth.<endpoints-domain>`), so the brand carries;
-- a business that wants its own name uses scheme D (`api.stealth.com`), which is what a business
-  charging customers would want in any case.
+## 4.3 Layer 2: the header firewall
 
-If the owner still wants the workspace host itself, the prerequisite is moving security keys and PRF
-to an RP ID no customer origin can claim, which would orphan every enrolled key
-(`wrangler.toml:86-89`: "Permanent: a key enrolled under one ID never signs in under another").
-That is decision D1.
+`citadel-tenant` decides reserved paths before anything reaches the dispatcher; the dispatcher
+rewrites every response after the user Worker answers. Both are pure functions over
+`(request | response, policy)`, so every rule is a unit test with a negative control (part 6.2).
 
-## 4.2 The endpoints domain
+**Reserved on every tenant host, never forwarded to customer code**
 
-- A new registrable domain, **not** a subdomain of `avarok.net` (name: decision D2; this review did
-  not check availability and proposes none as fact).
-- A Cloudflare zone of its own, holding only `citadel-endpoints-dispatch` on `*.<domain>/*`. No UI,
-  no control plane, no Avarok cookies, ever.
-- **Public Suffix List**: submit `<domain>` to the PSL private section so each
-  `<slug>.<domain>` is its own site and tenants are isolated from each other (cookies, same-site).
-  The PSL requires a permanent `_psl` TXT record, at least two years of registration left and a
-  rationale, has no SLA, may decline small projects, and browsers adopt changes on their own release
-  schedule (https://github.com/publicsuffix/list/wiki/Guidelines). Until it lands, the dispatcher's
-  header rules (4.3) are the tenant-to-tenant protection, and the apex serves nothing but a static
-  page.
+- any request with `Upgrade: websocket` (the workspace server; `dispatch.mjs:106`, `http.mjs:27`);
+- `/.well-known/*` (today `/.well-known/citadel`, `dispatch.mjs:105`; later `security.txt`);
+- `/.citadel/*`, the dispatcher's own routes (visitor sessions, checkout, abuse reports);
+- `/api/*` and `/sign-in/*`, the control segments of `dispatch.mjs:62`, so no customer path on any
+  Avarok host ever looks like the control API;
+- any request carrying `Service-Worker: script` (sent by a browser fetching a service worker
+  script) is refused `403`, so no customer byte is ever installed as a service worker.
 
-## 4.3 Response headers the dispatcher enforces
+**Request side.** Incoming `Cookie` is removed (the dispatcher reads only its own `__Host-`
+cookie, 4.4.2); `Authorization` is consumed by the dispatcher for `api_key` routes and never
+forwarded; `x-citadel-*` and `cf-*` are stripped.
 
-The dispatcher rewrites every response after the user Worker returns:
+**Response side: an allowlist, not a denylist.** Only these customer headers pass: `Content-Type`,
+`Content-Length`, `Content-Language`, `Content-Encoding`, `Cache-Control`, `ETag`,
+`Last-Modified`, `Expires`, `Vary`, `Location` (same host, or `https:`), `Retry-After`, and
+`x-app-*`. Everything else is dropped, which covers by construction `Set-Cookie`, every CSP header,
+`Permissions-Policy`, `Cross-Origin-Opener-Policy`, `-Embedder-Policy`, `-Resource-Policy`,
+`Service-Worker-Allowed`, `Link`, `Refresh`, `Clear-Site-Data`, `Reporting-Endpoints`,
+`Report-To`, `NEL`, `Document-Policy`, `Origin-Agent-Cluster`, `Access-Control-*` (the dispatcher
+answers CORS, part 8.1), `Strict-Transport-Security` and `Alt-Svc`. A header the platform does not
+know is dropped too, so a future browser feature cannot be switched on by a tenant.
 
-- `Set-Cookie`: dropped unless host-only (no `Domain`), `Secure`, and prefixed `__Host-` (which by
-  definition has no Domain and `Path=/`, MDN Set-Cookie). Endpoints are APIs; most need no cookie.
-- `Content-Security-Policy: default-src 'none'; frame-ancestors 'none'; sandbox` on every response
-  whose type is not `application/json`, `text/plain`, `application/octet-stream` or `text/event-stream`;
-  plus `X-Content-Type-Options: nosniff` and `Cross-Origin-Resource-Policy: cross-origin` always.
-  HTML is not forbidden, but it renders sandboxed (opaque origin) unless decision D8 allows endpoint
-  web pages.
-- `Strict-Transport-Security` set by the dispatcher, not the endpoint.
-- No `Service-Worker-Allowed`; a `Service-Worker: script` request is refused, so no endpoint
-  installs a service worker on its host.
-- Hop-by-hop and Cloudflare-internal headers (`cf-*`, `x-citadel-*`) are stripped in both
-  directions.
+**Added by the dispatcher to every tenant-host response, customer-authored or not**
 
-## 4.4 CORS
+- `Content-Security-Policy: sandbox allow-forms allow-popups allow-popups-to-escape-sandbox`, plus
+  `allow-scripts` only when the site's `scripts` is true and gate G-SCRIPTS has passed (part 6.2).
+  Never `allow-same-origin` and never `allow-top-navigation*`. The same header carries
+  `frame-ancestors` from the manifest (default `'none'`) and `form-action` limited to the tenant
+  host. CSP sandbox is a header-only directive; a `<meta>` copy would be ignored (4.4.1), and the
+  dispatcher's header cannot be removed by the page.
+- `Permissions-Policy: publickey-credentials-get=(), publickey-credentials-create=(),
+  identity-credentials-get=(), otp-credentials=(), payment=(), camera=(), microphone=(),
+  geolocation=(), display-capture=()`, the second guard; 4.4.1 says which engines honour it.
+- `X-Content-Type-Options: nosniff`, `Cross-Origin-Opener-Policy: same-origin`,
+  `Cross-Origin-Resource-Policy: same-site`, `Referrer-Policy: strict-origin-when-cross-origin`,
+  `X-Frame-Options: DENY` when `frame_ancestors` is empty, and HSTS.
+- A response with no `Content-Type`, or one outside the served-inline list (HTML, CSS, JS, JSON,
+  plain text, raster images, fonts, `text/event-stream`), gets `Content-Disposition: attachment`.
+  SVG, XML and PDF are attachments too (4.4.1 explains why).
 
-CORS is declared in the manifest (`cors.origins`, `cors.credentials`) and answered by the dispatcher,
-not the handler: preflights never reach customer code, and an origin not listed gets no
-`Access-Control-Allow-Origin`. `*` is allowed only for `anonymous` and `api_key` routes with
-`credentials: false`. A `member` route never allows `*`.
+The egress half of the firewall (customer code reaching Avarok hosts) is in part 3.6.
 
-## 4.5 Custom domains (scheme D, phase 5)
+## 4.4 Layer 1: an opaque origin for every document
 
-Cloudflare for SaaS custom hostnames on the endpoints zone, combined with WfP exactly as documented:
-custom hostname plus fallback origin, the customer's CNAME, a `*/*` route on the dispatch Worker,
-and hostname-to-deployment in the registry
-(https://developers.cloudflare.com/cloudflare-for-platforms/workers-for-platforms/get-started/hostname-routing/).
-100 hostnames are included on non-Enterprise plans, then $0.10 each up to 50,000; wildcard custom
-hostnames are Enterprise-only
-(https://developers.cloudflare.com/cloudflare-for-platforms/cloudflare-for-saas/plans/).
-Validation by TXT or delegated DCV so renewals need no further action from the business
-(https://developers.cloudflare.com/cloudflare-for-platforms/cloudflare-for-saas/security/certificate-management/issue-and-validate/validate-certificates/).
-This is separate from the workspace's existing custom domain (`tenant-domains.mjs`), which names the
-workspace server and must never route to customer code.
+### 4.4.1 What the sandbox removes, by spec and by engine
 
-## 4.6 How callers authenticate
+- **It applies to top-level documents.** The CSP `sandbox` directive applies "an HTML sandbox
+  policy ... just as though it had been included in an iframe with a sandbox property", and is
+  ignored in `<meta>` and in Report-Only headers (https://w3c.github.io/webappsec-csp/). HTML unions
+  the response's CSP sandboxing flags into every navigation, top-level included
+  (https://html.spec.whatwg.org/multipage/browsing-the-web.html), and "if sandboxFlags has its
+  sandboxed origin browsing context flag set, then return a new opaque origin"
+  (https://html.spec.whatwg.org/multipage/document-sequences.html).
+- **Cookies**: for an opaque origin `document.cookie` "must throw a SecurityError"
+  (https://html.spec.whatwg.org/multipage/dom.html). **Storage**: a storage key with an opaque
+  origin is "failure" (https://storage.spec.whatwg.org/), so `localStorage`/`sessionStorage` throw
+  (https://html.spec.whatwg.org/multipage/webstorage.html); IndexedDB and Cache Storage fail the
+  same way (exact error text not quoted; G-SCRIPTS asserts it). **Service workers**: an opaque client
+  gets no active service worker (https://w3c.github.io/ServiceWorker/); `register()` failing is
+  asserted by G-SCRIPTS rather than quoted. Its requests carry `Origin: null`.
+- **WebAuthn, the spec**: `[[Create]]` step 6 and `[[DiscoverFromExternalSource]]` step 5: "If
+  callerOrigin is an opaque origin, throw a NotAllowedError" (https://w3c.github.io/webauthn/). The
+  refusal comes before the RP ID is considered, so it holds for `work.avarok.net` and any other RP.
 
-Authentication happens in the dispatch Worker; the handler gets a `PublicCaller` and nothing it can
-mistake for one. Request headers named `x-citadel-*` are stripped on entry.
+| Engine | WebAuthn from a CSP-sandboxed (opaque) document | `Permissions-Policy` header honoured? |
+|---|---|---|
+| Chromium | refused before the RP ID check: `if (caller_origin.opaque()) return ... OPAQUE_DOMAIN` (https://chromium.googlesource.com/chromium/src/+/57d342625c/content/browser/webauth/webauth_request_security_checker.cc, an older revision; current main not fetched); a reported error text: "The current origin is an opaque origin and hence not allowed to access 'PublicKeyCredential' objects" (https://lists.w3.org/Archives/Public/public-webauthn/2022Nov/0121.html) | yes, since 85; `publickey-credentials-*` since 88 |
+| Gecko | refused: `IsWebAuthnAllowedForPrincipal` returns false for a null principal and the call rejects `SecurityError`; WebAuthn is also refused in any non-(X)HTML document (https://github.com/mozilla/gecko-dev/blob/master/dom/webauthn/WebAuthnUtil.cpp, mirror) | **no** (bug 1531012) |
+| WebKit | **not established.** WebCore skips the spec's opaque step ("Skipped since SecurityOrigin doesn't have the concept of 'opaque origin'"), and the RP ID check happens in the UI process by registrable-suffix match, which an opaque origin's empty domain should fail (https://github.com/WebKit/WebKit/blob/main/Source/WebCore/Modules/webauthn/AuthenticatorCoordinator.cpp). WebKit let opaque origins through on the sibling Digital Credentials API until a fix on 2026-07-15 (https://www2.webkit.org/show_bug.cgi?id=318947) | **no** |
 
-| Mode | Caller presents | Dispatcher checks | Handler sees |
-|---|---|---|---|
-| `anonymous` | nothing | rate limit by IP prefix | `Anonymous { ip_hash }` (keyed hash, rotated daily) |
-| `api_key` | `Authorization: Bearer cep_<id>_<secret>` | hash lookup (keys stored as SHA-256 of a 256-bit secret), not revoked, endpoint in key's scope | `ApiKey { key_id, label }` |
-| `member` | a Citadel assertion (below) | signature, audience = this endpoint, expiry, subject is a member of the workspace | `Member { username, cid, workspace }` |
-| `customer` | an API key issued to a customer, or a Citadel assertion linked to one | as above, plus an active entitlement for the route's price | `Customer { customer_id, entitlement }` |
+Permissions-Policy support is from MDN's compat data
+(https://raw.githubusercontent.com/mdn/browser-compat-data/main/http/headers/Permissions-Policy.json).
+No web-platform-test covers WebAuthn from a sandboxed or opaque origin today; G-SCRIPTS is that
+test for this product, and contributing it upstream is cheap.
 
-- **API keys** are created by workspace admins (for their own integrations) or by the customer
-  self-service flow (5.1). Shown once, stored as a hash, revocable, scoped to endpoints, optionally
-  with an expiry. No key is ever placed in a URL.
-- **Members** reuse "Sign in with Citadel" (part 1.5): the endpoint's origin becomes a registered
-  client with exact return URLs (`sign-in-clients.mjs:9-24`), and the issuer's ML-DSA-signed
-  assertion is exchanged once at `/.citadel/session` for a short-lived bearer token (15 minutes,
-  audience-bound, `__Host-` cookie or header). Membership is confirmed with the endpoints control
-  service's narrow call to the control plane (part 3.7), never by the handler.
-- **Customers who are not members** need no workspace account: an emailed magic link or a "Sign in
-  with Citadel" identity creates a customer record on the business's side, linked to a Stripe
-  customer on the business's connected account (5.1).
-- **What never happens**: the handler receives no raw credential (keys, assertions and tokens are
-  consumed by the dispatcher), and no Citadel session, CID-bound key or P2P channel is exposed.
+**Conclusions that drive the plan**
+
+1. In Chromium and Gecko, layer 1 alone blocks the ceremony. In **WebKit it is unproven**, and the
+   second guard (Permissions-Policy) does nothing in WebKit or Gecko. So for Safari users the only
+   certain defence is layer 3, which is why layer 3 is required (part 7.1).
+2. **Script-free pages are safe in every engine** whatever the above, because without
+   `allow-scripts` nothing can call `navigator.credentials`. That is what ships first (D13).
+3. **Popups**: `allow-popups-to-escape-sandbox` makes popups unsandboxed, with "the real origin of
+   whatever URL they load" (https://html.spec.whatwg.org/multipage/browsers.html). Every tenant-host
+   URL is re-sandboxed by the dispatcher, and an `about:blank` or `blob:` popup inherits its creator's
+   opaque origin, so this is safe only while *every* response on every Avarok host that could carry
+   attacker-influenced content has the header. G-POPUPS and G-PROBE test exactly that. A business
+   that does not need escaping popups gets `allow-popups` alone.
+4. **Non-HTML documents**: no source was found on whether CSP sandbox is enforced for top-level SVG
+   or XML, and PDF viewers have had sandbox interactions (Chromium 1187122, WebKit 284594: failures
+   to load, not bypasses). Hence SVG, XML and PDF are served as attachments (4.3).
+
+### 4.4.2 What an opaque origin costs a business, and what replaces it
+
+| Lost | Replacement the dispatcher provides |
+|---|---|
+| cookies for their visitors | **visitor sessions**: on a top-level navigation the dispatcher sets `__Host-citadel-visit` (`HttpOnly`, `Secure`, `SameSite=Lax`); the handler reads and writes per-visit data through `session::get/set` in the SDK, stored server-side per deployment |
+| page script knowing who the visitor is | **page tokens**: the dispatcher injects `<meta name="citadel-page-token">` (via HTMLRewriter) into each HTML response, a 5-minute token bound to host, visit and deployment. Page script sends it as `Authorization: Bearer` on `fetch` to its own endpoints, which the dispatcher maps back to the visit; `Origin: null` with a token gets `Access-Control-Allow-Origin: *`, never credentials (part 8.1). The page's own same-host fetches are cross-site for cookies (its site for cookies is opaque, per https://httpwg.org/http-extensions/draft-ietf-httpbis-rfc6265bis.html), so the cookie could not do this job anyway |
+| forms that know the visitor | the dispatcher adds a hidden `citadel_page_token` input to same-host forms; a POST without a valid one is refused (CSRF protection the business gets for free) |
+| `localStorage` / IndexedDB | per-visit server storage above; or the endpoint's own KV (part 3.6) |
+| sign-in for the business's customers | dispatcher-run `/.citadel/auth/*` (magic link, or Sign in with Citadel completed on `work.avarok.net`) ending in a visitor session (part 8.3) |
+| service worker, offline, push | none on the tenant host (stated cost, 7.4) |
+| `alert`/`confirm`/`print`, downloads, top navigation | blocked (no `allow-modals`, `allow-downloads`, `allow-top-navigation`); downloads are served as attachments by the dispatcher instead |
+| third-party widgets needing their own cookies or storage in the page | not supported in the page; payments go through a redirect to Stripe Checkout (`/.citadel/billing`) |
+
+## 4.5 Layer 4: cookies and CSRF on a shared site
+
+All `*.work.avarok.net` hosts and `work.avarok.net` are one site (`avarok.net`), so cookies and
+same-site checks separate nothing between the UI and customer pages. The audit on `origin/master`:
+
+- **Cookies today: one.** The UI's sidebar writes `sidebar:state=…; path=/; max-age=…` from script
+  (`citadel-workspaces/src/components/ui/sidebar.tsx:28-29`, `:94`); nothing reads it server-side.
+  No other `Set-Cookie`, `document.cookie` write or `credentials: 'include'` exists in
+  `deploy/tenant-worker`, `citadel-workspaces/src` (outside tests) or the kernel. Change: rename it
+  `__Host-sidebar-state` with `Secure; SameSite=Strict`, or move it to `localStorage`.
+- **Rule for every future first-party cookie**: the `__Host-` prefix (host-only, `Secure`,
+  `Path=/`, so no sibling host can set or shadow it under that name), enforced by a CI check that
+  fails on a `Set-Cookie` or `document.cookie` write without the prefix in Avarok code.
+- **Control API: no ambient credentials anywhere.** JSON routes accept only an exact `Origin` from
+  `ALLOWED_ORIGINS` (`control/http.mjs:174-182`), used by tenant creation and the portal
+  (`dispatch.mjs:142-152`) and by bug reports (`control/bug-reports.mjs:41`); the Stripe webhook
+  verifies its signature (`control/webhook.mjs:25`); support and admin requests are ML-DSA-signed
+  bodies (`control/support-verifier.mjs:13-24`); Sign in with Citadel's `begin` and `prove` take
+  only the control host's Origin, and `complete` an exact CORS allowlist
+  (`control/sign-in-routes.mjs:1-9`). A tenant page sends `Origin: null` or its own host, and
+  neither is allowlisted. Keep it so: a CI rule that no control-plane route reads `Cookie`.
+- **Workspace server: no cookie, and no Origin check either.** The Citadel protocol authenticates
+  inside the WebSocket, and the tenant object accepts any upgrade (`worker.mjs:226`,
+  `dispatch.mjs:106-119`; nothing reads `Origin` outside `http.mjs` and `sign-in-routes.mjs`). Add:
+  refuse a browser upgrade whose `Origin` is present and is not the UI's (`null` included); native
+  clients send none. A customer page then cannot drive a workspace session with credentials it
+  phished.
+- **The dispatcher's own visitor cookie** (4.4.2) is `__Host-citadel-visit`: `HttpOnly`, `Secure`,
+  `SameSite=Lax`, read only on top-level navigations, never accepted as auth for an API call.
+- Cloudflare may set its own cookies on the zone (bot management). They carry no auth of ours, but
+  the zone's settings are checked before G-COOKIES is signed off.

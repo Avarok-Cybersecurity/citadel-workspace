@@ -34,7 +34,7 @@ into it).
   (`tenant-domains.mjs:49`).
 
 So the workspace's HTTP namespace is empty today. That makes `stealth.work.avarok.net/x/...`
-*routable*, but part 4 shows why it is not *safe*.
+*routable*. Part 4 shows what it takes to make it *safe*, which the owner's D1 requires.
 
 ## 1.3 What every `*.work.avarok.net` origin can reach
 
@@ -92,7 +92,7 @@ So the workspace's HTTP namespace is empty today. That makes `stealth.work.avaro
 "Sign in with Citadel" exists on the control host: a client is allowlisted with exact return
 URLs (`control/sign-in-clients.mjs:9-24`), and the issuer hands back an assertion signed with
 `work.avarok.net`'s server key whose subject is the key the person proved
-(`control/sign-in-issuer.mjs:1-8`). Part 4 uses it for member and customer identity.
+(`control/sign-in-issuer.mjs:1-8`). Part 8 uses it for member and customer identity.
 
 ## 1.6 Billing as it is
 
