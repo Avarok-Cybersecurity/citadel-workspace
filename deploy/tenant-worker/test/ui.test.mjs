@@ -5,7 +5,7 @@
  */
 import { describe, expect, it } from "vitest";
 import { dispatch } from "../control/dispatch.mjs";
-import { contentSecurityPolicy, webAnalyticsBeacon } from "../control/ui.mjs";
+import { contentSecurityPolicy, isAppRoute, webAnalyticsBeacon } from "../control/ui.mjs";
 import { SIGN_IN_CLIENTS } from "../control/sign-in-clients.mjs";
 import { productionEnv } from "./helpers.mjs";
 
@@ -63,7 +63,7 @@ describe("Web Analytics", () => {
 });
 
 describe("the SPA shell", () => {
-  for (const path of ["/", "/create", "/create/done", "/some/deep/route"]) {
+  for (const path of ["/", "/create", "/create/done", "/groups/abc", "/legal/terms/", "/index.html"]) {
     it(`${path} is index.html with the meta tags filled in and the headers nginx sent`, async () => {
       const r = await at(path);
       expect(r.status).toBe(200);
@@ -77,6 +77,72 @@ describe("the SPA shell", () => {
       expect(meta(html, "citadel-default-server")).toBe("");
     });
   }
+});
+
+describe("a path no route renders", () => {
+  for (const path of ["/some/deep/route", "/llms-full.txt", "/.well-known/security.txt", "/groups", "/create/done/x"]) {
+    it(`${path} is a 404 that still carries the shell, so the app shows its not-found page`, async () => {
+      const r = await at(path);
+      expect(r.status).toBe(404);
+      expect(r.headers.get("content-type")).toMatch(/^text\/html/);
+      expectSecurityHeaders(r);
+      const html = await r.text();
+      expect(html).toContain("<title>Fixture shell</title>");
+      expect(meta(html, "citadel-control-plane")).toBe("/api");
+    });
+  }
+
+  it("is told apart from every route the app mounts", () => {
+    for (const path of ["/", "/connect", "/create/", "/legal/dpa", "/agent", "/sign-in", "/workspace", "/messages", "/directory", "/groups/g-1"]) {
+      expect([path, isAppRoute(path)]).toEqual([path, true]);
+    }
+    for (const path of ["/legal", "/legal/a/b", "/groups/", "/workspaces", "/office/abc"]) {
+      expect([path, isAppRoute(path)]).toEqual([path, false]);
+    }
+  });
+});
+
+describe("the landing page's Markdown version", () => {
+  const MARKDOWN = "# Fixture landing";
+  const origin = productionEnv().PUBLIC_ORIGIN;
+  const CANONICAL = `<${origin}/>; rel="canonical"`;
+
+  it("is what / answers to a reader that asks for Markdown, keyed on Accept", async () => {
+    const r = await at("/", { headers: { accept: "text/markdown, text/html;q=0.5" } });
+    expect(r.status).toBe(200);
+    expect(r.headers.get("content-type")).toBe("text/markdown; charset=utf-8");
+    expect(r.headers.get("vary")).toBe("Accept");
+    expect(r.headers.get("link")).toBe(CANONICAL);
+    expectSecurityHeaders(r);
+    expect(await r.text()).toContain(MARKDOWN);
+  });
+
+  it("is named by the page itself, which a browser still gets", async () => {
+    const r = await at("/", { headers: { accept: "text/html,application/xhtml+xml,*/*;q=0.8" } });
+    expect(r.headers.get("content-type")).toMatch(/^text\/html/);
+    expect(r.headers.get("vary")).toBe("Accept");
+    expect(r.headers.get("link")).toBe(`${CANONICAL}, <${origin}/index.md>; rel="alternate"; type="text/markdown"`);
+    expect(await r.text()).toContain("<title>Fixture shell</title>");
+  });
+
+  it("is served at /index.md, pointing back at the page", async () => {
+    const r = await at("/index.md");
+    expect(r.status).toBe(200);
+    expect(r.headers.get("content-type")).toBe("text/markdown; charset=utf-8");
+    expect(r.headers.get("link")).toBe(CANONICAL);
+    expect(await r.text()).toContain(MARKDOWN);
+  });
+
+  // No cloaking: what a crawler gets is what a person gets, for the same request headers.
+  it("depends on Accept alone, never on who is asking", async () => {
+    for (const accept of ["text/html", "text/markdown"]) {
+      const bodies = [];
+      for (const ua of ["Mozilla/5.0 (Macintosh) Chrome/131", "Googlebot/2.1", "OAI-SearchBot/1.0", "Claude-SearchBot/1.0"]) {
+        bodies.push(await (await at("/", { headers: { accept, "user-agent": ua } })).text());
+      }
+      expect(new Set(bodies).size).toBe(1);
+    }
+  });
 });
 
 describe("a link meant for one route", () => {
@@ -154,7 +220,7 @@ describe("the public legal pages", () => {
   const PAGES = ["terms", "customer-terms", "privacy", "dpa", "subprocessors"];
   it.each(PAGES)("/legal/%s reaches the SPA shell, signed out, with the security headers", async (page) => {
     // Any route but "/", which alone keeps the landing hero's preload.
-    const shell = await (await at("/some/deep/route")).text();
+    const shell = await (await at("/workspace")).text();
     const r = await at(`/legal/${page}`);
     expect(r.status).toBe(200);
     expect(r.headers.get("content-type")).toContain("text/html");

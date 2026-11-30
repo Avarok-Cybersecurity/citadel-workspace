@@ -1,0 +1,17 @@
+# Citadel Workspace
+
+> An open-source (AGPL-3.0) team workspace. Direct messages, calls, files and live documents are end-to-end encrypted with post-quantum cryptography; workspace channels are encrypted in transit to your own server, which you can self-host.
+
+work.avarok.net is the Citadel Workspace app. Everything past the landing page needs a signed-in account and the Citadel Agent, so the pages below are the public descriptions.
+
+## Pages
+
+- [Citadel Workspace landing page (Markdown)](https://work.avarok.net/index.md): what the product is and how its encryption is scoped.
+- [Citadel Workspace on avarok.net](https://avarok.net/citadel-workspace/): features, architecture and how to start.
+- [Citadel Agent](https://avarok.net/citadel-agent/): the local program each person runs; downloads for macOS, Linux and Windows.
+
+## Source
+
+- [Source code](https://github.com/Avarok-Cybersecurity/citadel-workspace): AGPL-3.0.
+- [Self-hosting guide](https://github.com/Avarok-Cybersecurity/citadel-workspace/blob/master/docs/INSTALL.md): run your own workspace server.
+- [Citadel Protocol](https://avarok.net/citadel-protocol/): the post-quantum networking SDK underneath, pending third-party security audits.

@@ -214,7 +214,7 @@ export const Landing: () => JSX.Element = (): JSX.Element => {
           <div className="mt-12 flex items-center gap-3 px-4 py-3 rounded-lg bg-primary-accent/5 border border-primary-accent/10 max-w-md">
             <Shield className="w-5 h-5 text-primary-accent flex-shrink-0" />
             <p className="text-xs text-muted-foreground leading-relaxed">
-              Citadel uses <span className="text-primary-accent font-medium">lattice-based cryptography</span>. All connections are end-to-end encrypted and resistant to quantum compute attacks.
+              Direct messages, calls and files are <span className="text-primary-accent font-medium">post-quantum end-to-end encrypted</span>; channels are encrypted in transit to the server.
             </p>
           </div>
           <LegalLinks className="mt-6 max-w-md" />

@@ -10,6 +10,7 @@
  */
 
 import { completionOrigins } from "./sign-in-clients.mjs";
+import ROUTE_PATHS from "../../../citadel-workspaces/src/app-route-paths.json" with { type: "json" };
 
 /** Cloudflare Turnstile: its script and its challenge iframe (the creation flow's widget). */
 export const TURNSTILE_ORIGIN = "https://challenges.cloudflare.com";
@@ -78,6 +79,7 @@ export function securityHeaders(loopbackAgent) {
  */
 export function fileRule(pathname) {
   if (pathname === "/sw.js") return { cache: "no-cache, no-store, must-revalidate", strict: false };
+  if (pathname === LANDING_MARKDOWN_PATH) return { cache: "public, no-cache", type: "text/markdown; charset=utf-8", strict: true };
   if (pathname === "/manifest.webmanifest") {
     return { cache: "public, max-age=3600", type: "application/manifest+json", strict: false };
   }
@@ -91,18 +93,51 @@ export function fileRule(pathname) {
 
 /** The public landing page: the one page crawlers and answer engines are told about. */
 export const LANDING_PATH = "/";
+/** Its Markdown version (public/index.md): the same landing text, for readers that ask for Markdown. */
+export const LANDING_MARKDOWN_PATH = "/index.md";
 
 /**
- * What the landing page says about itself and nothing else does: the content signals (Cloudflare
- * otherwise assumes `ai-train=yes`) and its canonical URL (RFC 8288). Every other path is the app
- * a signed-in person uses, which carries neither.
+ * What the landing page and its Markdown version say about themselves and nothing else does: the
+ * content signals (Cloudflare otherwise assumes `ai-train=yes`) and, by RFC 8288, the canonical
+ * URL, which the page pairs with its Markdown alternate. "/" answers by Accept
+ * (landingMarkdownWanted), so caches must key on it. Every other path is the app a signed-in
+ * person uses, which carries none of these.
  */
-export function landingHeaders(publicOrigin) {
+export function landingHeaders(publicOrigin, markdown) {
+  const canonical = `<${publicOrigin}${LANDING_PATH}>; rel="canonical"`;
   return {
     "content-signal": "ai-train=no, search=yes, ai-input=yes",
-    link: `<${publicOrigin}${LANDING_PATH}>; rel="canonical"`,
+    link: markdown ? canonical : `${canonical}, <${publicOrigin}${LANDING_MARKDOWN_PATH}>; rel="alternate"; type="text/markdown"`,
+    vary: "Accept",
   };
 }
+
+/**
+ * Whether a request for the landing page asks for its Markdown version: Accept names text/markdown
+ * (what an answer engine sends). Content negotiation on the request's own Accept header, never on
+ * who is asking: every user agent that sends the same Accept gets the same bytes.
+ */
+export function landingMarkdownWanted(request) {
+  return /(^|[\s,])text\/markdown(\s*(;|,|$))/i.test(request.headers.get("accept") ?? "");
+}
+
+const ROUTE_PATTERNS = Object.entries(ROUTE_PATHS)
+  .filter(([name]) => name !== "$comment")
+  .map(([, path]) => path.split("/").filter(Boolean));
+
+/**
+ * Whether the app renders `pathname` (citadel-workspaces/src/app-route-paths.json, the table the
+ * router mounts). A trailing slash is the route without it, as the router treats it.
+ */
+export function isAppRoute(pathname) {
+  const segments = pathname.split("/").filter(Boolean);
+  return ROUTE_PATTERNS.some(
+    (pattern) => pattern.length === segments.length && pattern.every((p, i) => p.startsWith(":") || p === segments[i]),
+  );
+}
+
+/** The one HTML file the build emits; every app route is served from it. */
+const SHELL_PATH = "/index.html";
 
 /** The values index.html's empty meta tags are given (nginx's sub_filter lines). */
 export function pageMeta(ui) {
@@ -167,12 +202,17 @@ function withMeta(response, meta, analyticsToken, route) {
 export async function serveUi(assets, ui, request) {
   if (!assets) throw new Error("the ASSETS binding is not configured (wrangler.toml [assets])");
   const url = new URL(request.url);
-  const rule = fileRule(url.pathname);
-  const found = await assets.fetch(request);
+  const markdown = url.pathname === LANDING_PATH && landingMarkdownWanted(request);
+  const served = markdown ? new URL(LANDING_MARKDOWN_PATH, url) : url;
+  const rule = fileRule(served.pathname);
+  const found = await assets.fetch(markdown ? new Request(served, request) : request);
   // The SPA fallback answers a missing hashed bundle or binary with index.html; nginx 404'd those.
   const missing = rule.strict && isHtml(found);
+  // A path no route renders still gets the shell, so the app shows its not-found page, but as a
+  // 404: crawlers must not index every made-up URL as a copy of the landing page.
+  const unrouted = !missing && isHtml(found) && url.pathname !== SHELL_PATH && !isAppRoute(url.pathname);
   const body = missing ? new Response("not found", { status: 404, headers: { "content-type": "text/plain; charset=utf-8" } }) : found;
-  const response = new Response(body.body, body);
+  const response = new Response(body.body, unrouted ? { status: 404, headers: body.headers } : body);
   for (const [name, value] of Object.entries(securityHeaders(ui.loopbackAgent))) response.headers.set(name, value);
   if (!missing) {
     response.headers.set("cache-control", rule.cache);
@@ -180,10 +220,11 @@ export async function serveUi(assets, ui, request) {
   } else {
     response.headers.set("cache-control", "no-store");
   }
-  if (missing || !isHtml(response)) return response;
-  if (url.pathname === LANDING_PATH) {
-    for (const [name, value] of Object.entries(landingHeaders(ui.publicOrigin))) response.headers.set(name, value);
+  const twin = served.pathname === LANDING_MARKDOWN_PATH;
+  if ((url.pathname === LANDING_PATH || twin) && !missing) {
+    for (const [name, value] of Object.entries(landingHeaders(ui.publicOrigin, twin))) response.headers.set(name, value);
   }
+  if (missing || !isHtml(response)) return response;
   // The page already carries the beacon (above), so the edge must not add a second one; no-transform
   // is the header Cloudflare honours for that. Caching is unchanged.
   if (ui.webAnalyticsToken) response.headers.set("cache-control", `${rule.cache}, no-transform`);

@@ -12,10 +12,10 @@
     <title>Citadel Workspaces — Post-Quantum Secure Collaboration</title>
     <meta
       name="description"
-      content="Citadel is a post-quantum secure, peer-to-peer collaborative workspace. Chat, share files and edit documents together over end-to-end encrypted connections built on lattice-based cryptography."
+      content="Open-source (AGPL-3.0), self-hostable team workspace. Direct messages, calls, files and live documents are post-quantum end-to-end encrypted."
     />
     <meta name="author" content="Avarok Cybersecurity" />
-    <link rel="canonical" href="https://citadel.avarok.net/" />
+    <link rel="canonical" href="https://work.avarok.net/" />
     <meta name="robots" content="index, follow" />
     <meta name="color-scheme" content="dark light" />
 
@@ -25,9 +25,9 @@
     <meta property="og:title" content="Citadel Workspaces" />
     <meta
       property="og:description"
-      content="A post-quantum secure, peer-to-peer collaborative workspace. End-to-end encrypted chat, file sharing and live documents."
+      content="An open-source team workspace. Direct messages, calls, files and live documents are end-to-end encrypted with post-quantum cryptography; workspace channels are encrypted in transit to your own server, which you can self-host."
     />
-    <meta property="og:url" content="https://citadel.avarok.net/" />
+    <meta property="og:url" content="https://work.avarok.net/" />
     <!-- Absolute: a crawler resolves nothing relative. The card is the kit's
          dark/og-image-1200x630.png, the horizontal lockup on the dark ground. -->
     <meta property="og:image" content="https://work.avarok.net/og-image-1200x630.png" />
@@ -40,7 +40,7 @@
     <meta name="twitter:title" content="Citadel Workspaces — Post-Quantum Secure Collaboration" />
     <meta
       name="twitter:description"
-      content="A post-quantum secure, peer-to-peer collaborative workspace. End-to-end encrypted chat, file sharing and live documents."
+      content="An open-source team workspace. Direct messages, calls, files and live documents are end-to-end encrypted with post-quantum cryptography; workspace channels are encrypted in transit to your own server, which you can self-host."
     />
     <meta name="twitter:image" content="https://work.avarok.net/og-image-1200x630.png" />
     <meta name="twitter:image:alt" content="Citadel Workspaces" />
@@ -105,21 +105,26 @@
       Structured data. This is a single-page app behind an authentication wall, so
       the landing page is the only indexable surface; describing it as a
       SoftwareApplication is what lets a search result show more than a title and
-      a snippet.
+      a snippet. Its @id is the one avarok.net/citadel-workspace/ gives the same
+      product, so search engines join the two descriptions into one entity; the
+      description is the landing text's own first claim, kept the same as it.
     -->
     <script type="application/ld+json">
       {
         "@context": "https://schema.org",
         "@type": "SoftwareApplication",
-        "name": "Citadel Workspaces",
-        "applicationCategory": "BusinessApplication",
-        "operatingSystem": "Web",
-        "description": "A post-quantum secure, peer-to-peer collaborative workspace with end-to-end encrypted chat, file sharing and live documents.",
-        "publisher": {
-          "@type": "Organization",
-          "name": "Avarok Cybersecurity",
-          "url": "https://avarok.net/"
-        },
+        "@id": "https://avarok.net/citadel-workspace/#software",
+        "name": "Citadel Workspace",
+        "alternateName": "Citadel Workspaces",
+        "url": "https://work.avarok.net/",
+        "mainEntityOfPage": "https://avarok.net/citadel-workspace/",
+        "applicationCategory": "CommunicationApplication",
+        "operatingSystem": "Web browser (installable PWA), with the Citadel Agent on macOS, Linux or Windows",
+        "description": "Citadel Workspace is an open-source (AGPL-3.0) team workspace. Direct messages, calls, files and live documents are end-to-end encrypted with post-quantum cryptography; workspace channels are encrypted in transit to your own server, which you can self-host.",
+        "license": "https://spdx.org/licenses/AGPL-3.0.html",
+        "isAccessibleForFree": true,
+        "publisher": { "@id": "https://avarok.net/#organization", "@type": "Organization", "name": "Avarok", "url": "https://avarok.net/" },
+        "sameAs": ["https://github.com/Avarok-Cybersecurity/citadel-workspace"],
         "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" }
       }
     </script>
@@ -140,7 +145,25 @@
   </head>
 
   <body>
-    <div id="root"></div>
+    <!--
+      The landing page's text, in the HTML every visitor and crawler is sent, so a
+      reader that runs no script still learns what this is. It sits inside #root:
+      the app's first render replaces it, so a person sees it only until then and
+      nothing is hidden. data-route="/" keeps it to the landing page (the hosted
+      Worker drops it from every other route, as it does the hero's preload).
+      public/index.md is the same text as Markdown; keep the two together.
+    -->
+    <div id="root"><main id="static-landing" data-route="/">
+      <h1>Citadel Workspace: an open-source, post-quantum team workspace</h1>
+      <p>Citadel Workspace gives a team messaging, calls, file sharing and live documents in one place. Direct messages, calls, files and live documents are end-to-end encrypted with post-quantum cryptography; workspace channels are encrypted in transit to your own server, which you can self-host.</p>
+      <p>Each person runs the Citadel Agent on their own computer. It holds their keys and connects them to the people they talk to and to the workspace server. Key exchange is ML-KEM-1024 by default, standardised by NIST in FIPS 203. The Citadel Protocol is pending third-party security audits. Citadel Workspace is licensed AGPL-3.0.</p>
+      <ul>
+        <li><a href="https://avarok.net/citadel-workspace/">What Citadel Workspace is and how it works</a></li>
+        <li><a href="https://avarok.net/citadel-agent/">Download the Citadel Agent</a></li>
+        <li><a href="https://github.com/Avarok-Cybersecurity/citadel-workspace">Source code</a></li>
+        <li><a href="https://github.com/Avarok-Cybersecurity/citadel-workspace/blob/master/docs/INSTALL.md">Run your own workspace server</a></li>
+      </ul>
+    </main></div>
     <!--
       window.wasmDebugLog is installed by setupWasmDebugBridge() in
       src/lib/wasm-debug-bridge.ts, which doInit() calls as its first action -

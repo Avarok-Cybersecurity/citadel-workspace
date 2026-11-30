@@ -94,11 +94,12 @@ describe("Content-Signal and Link", () => {
     const r = await navigate("/");
     expect(r.status).toBe(200);
     expect(r.headers.get("content-signal")).toBe("ai-train=no, search=yes, ai-input=yes");
-    expect(r.headers.get("link")).toBe(`<${productionEnv().PUBLIC_ORIGIN}/>; rel="canonical"`);
+    const origin = productionEnv().PUBLIC_ORIGIN;
+    expect(r.headers.get("link")).toBe(`<${origin}/>; rel="canonical", <${origin}/index.md>; rel="alternate"; type="text/markdown"`);
   });
 
   it("are on no page of the app a signed-in person uses", async () => {
-    for (const path of ["/workspace", "/office/abc", "/index.html", "/create"]) {
+    for (const path of ["/workspace", "/groups/abc", "/index.html", "/create"]) {
       const r = await navigate(path);
       // The page itself, so the absence below is of a header on a real page.
       expect([path, r.status, r.headers.get("content-type")]).toEqual([path, 200, expect.stringMatching(/^text\/html/)]);

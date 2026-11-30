@@ -1,8 +1,9 @@
 # Citadel Workspace — web client
 
-The React front end for Citadel Workspace: a post-quantum secure, peer-to-peer
-collaborative workspace. Chat, file transfer and live documents over end-to-end
-encrypted connections.
+The React front end for Citadel Workspace, an open-source team workspace. Direct
+messages, calls, files and live documents are end-to-end encrypted with
+post-quantum cryptography; workspace channels are encrypted in transit to your own
+server, which you can self-host.
 
 This directory is part of
 [`citadel-workspace`](https://github.com/Avarok-Cybersecurity/citadel-workspace),
@@ -20,9 +21,9 @@ browser (work.avarok.net)
    │  wss://local.avarok.net:12345      ← resolves to 127.0.0.1
    ▼
 citadel-agent  (on your machine, holds the ratchets)
-   │  Citadel protocol, E2E encrypted
+   │  Citadel protocol, post-quantum encrypted
    ▼
-workspace server  (citadel.avarok.net:12400)
+workspace server  (<slug>.work.avarok.net, or your own)
 ```
 
 That is why the app asks you to install an agent, and why a shared/hosted agent
