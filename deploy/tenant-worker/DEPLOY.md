@@ -6,7 +6,7 @@ One Worker, `citadel-tenant`, serves everything that is not the visitor's own ag
 |---|---|
 | `work.avarok.net/api/*` | the control plane: slug checks, creation (Turnstile, Stripe Checkout), the Stripe webhook, the billing portal |
 | `work.avarok.net/*` (everything else) | the UI, from the Worker's static assets (`ui-dist/`), with the headers and meta tags the nginx image used to send |
-| `<slug>.work.avarok.net` | that tenant's Durable Object: a WebSocket upgrade reaches its workspace server; anything else is `426` with no content |
+| `<slug>.work.avarok.net` | that tenant's Durable Object: a WebSocket upgrade reaches its workspace server (from a browser, only when its `Origin` is in `ALLOWED_ORIGINS`; `403` otherwise); anything else is `426` with no content |
 
 `wrangler.toml` is the production configuration and `deploy.sh` deploys exactly it. Nothing in
 this directory has been deployed yet; every step below is the operator's.
