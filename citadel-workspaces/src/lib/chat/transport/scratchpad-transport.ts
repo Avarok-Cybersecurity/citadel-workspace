@@ -10,7 +10,7 @@
  */
 import type { P2PMessengerManager } from '@/lib/p2p/p2p-messenger-manager';
 import type { P2PMessage } from '@/lib/p2p/p2p-types';
-import type { ChatPeer } from '@/lib/cdoc/chat/chat-app-ports';
+import type { ChatPeer } from '@/lib/chat/chat-peer';
 import type { OpeningPorts } from '@/components/p2p/chat-document/chat-document-opening';
 import type { GroupRestriction } from '@/components/chat/group-restriction';
 import { declaredMime, type SharedFile } from '@/lib/chat/attachments/shared-file';

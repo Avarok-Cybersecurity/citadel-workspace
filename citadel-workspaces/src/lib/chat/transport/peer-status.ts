@@ -4,7 +4,7 @@
  */
 import type { P2PMessengerManager } from '@/lib/p2p/p2p-messenger-manager';
 import type { PeerPresence } from '@/lib/p2p/p2p-types';
-import type { ChatPeer } from '@/lib/cdoc/chat/chat-app-ports';
+import type { ChatPeer } from '@/lib/chat/chat-peer';
 import { p2pAutoConnectService } from '@/lib/p2p-auto-connect-service';
 import { p2pRegistrationService } from '@/lib/p2p-registration-service';
 import { eventEmitter } from '@/lib/event-emitter';

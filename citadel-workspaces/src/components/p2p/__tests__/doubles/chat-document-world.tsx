@@ -28,7 +28,7 @@ import { TooltipProvider } from '@/components/ui/tooltip';
 import { ConfirmDialogProvider } from '@/components/shared/confirm-dialog';
 import { Toaster } from '@/components/ui/sonner';
 import { FakeAgentLocalDb } from '@/lib/cdoc/chat/__tests__/doubles/fake-agent-local-db';
-import type { LocalDbPort } from '@/lib/cdoc/chat/chat-local-db';
+import type { LocalDbPort } from '@/lib/host-ports/agent-local-db';
 import { P2PChat } from '../../P2PChat';
 
 export const ALICE: bigint = 10_000_000_000_000_000_101n;

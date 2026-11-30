@@ -5,7 +5,8 @@
  */
 import { useCallback, useEffect, useRef, useState, type MutableRefObject } from 'react';
 import { openChatDocumentTab, type ChatDocumentOpener, type ChatDocumentOpening, type ChatDocumentTarget, type OpeningPorts } from './chat-document-opening';
-import type { ChatDocument, ChatDocumentRequest, ChatPeer } from '@/components/documents/chat-replica';
+import type { ChatDocument, ChatDocumentRequest } from '@/components/documents/chat-replica';
+import type { ChatPeer } from '@/lib/chat/chat-peer';
 
 /** A node channel's: its documents live on the workspace server, beside `nodeId`'s page. `managesSubscription`: whether the reader may buy packs. */
 export function nodeOpeningPorts(nodeId: string, managesSubscription: () => boolean): OpeningPorts {

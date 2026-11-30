@@ -13,7 +13,7 @@
  */
 import type { ValueStore } from '@/lib/value-store';
 import type { GroupRestriction } from '@/components/chat/group-restriction';
-import type { Clock } from '@/lib/cdoc/collab/ports';
+import type { Clock } from '@/lib/host-ports/clock';
 import { debugLog } from '@/lib/debug-config';
 import { describeFailure } from '@/lib/failure-message';
 import { peerDisplayName } from '@/lib/peer-display';

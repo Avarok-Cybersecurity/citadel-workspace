@@ -8,7 +8,7 @@ import type { ComponentProps } from 'react';
 import type { MessageList } from '../../MessageList';
 import { authored } from '@/lib/chat/transport/peer-history';
 import type { ChatMessage, ChatSelf } from '@/lib/chat/transport/chat-transport';
-import type { ChatPeer } from '@/lib/cdoc/chat/chat-app-ports';
+import type { ChatPeer } from '@/lib/chat/chat-peer';
 import type { P2PMessage } from '@/lib/p2p/p2p-types';
 
 export const SELF: ChatSelf = { cid: 1n, username: 'me', displayName: 'me' };

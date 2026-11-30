@@ -2,7 +2,7 @@
  * The node channel's reactions, receipts and typing, built from its IO port, the reader and the
  * channel's roster. Kept beside node-transport so each port reads as one decision.
  */
-import type { Clock } from '@/lib/cdoc/collab/ports';
+import type { Clock } from '@/lib/host-ports/clock';
 import type { ValueStore } from '@/lib/value-store';
 import type { GroupMessage, WorkspaceMember } from '@/types/workspace-entities';
 import type { GroupMessageEvent } from '@/lib/group-messaging-manager';

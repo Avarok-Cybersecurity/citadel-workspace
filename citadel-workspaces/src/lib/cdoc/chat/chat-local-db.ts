@@ -24,12 +24,7 @@ import type { CdocChatTitleStamp } from '@/types/cdoc-chat-sync';
 import type { ChatIndexEntry, ChatStoreBackend, ChatTabs, StoredBase } from './chat-ports';
 import { chatCopyLock, chatIndexLock } from './chat-tabs';
 import { isChatDocId, readTitleStamp } from './chat-wire';
-
-/** The agent's key-value requests for a session (websocketService.sendLocalDB*). */
-export interface LocalDbPort {
-  get(cid: bigint, key: string): Promise<{ readonly value: Uint8Array } | null>;
-  set(cid: bigint, key: string, value: Uint8Array): Promise<void>;
-}
+import type { LocalDbPort } from '@/lib/host-ports/agent-local-db';
 
 type Fields = Record<string, unknown>;
 

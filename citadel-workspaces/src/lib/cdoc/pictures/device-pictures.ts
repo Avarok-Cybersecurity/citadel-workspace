@@ -4,7 +4,7 @@
  * a key space of its own. Nothing leaves the device. Pure over its LocalDB port (SBIO).
  */
 import { documentPictureBlobs, NotKeptHere, SCRATCHPAD_FILE_LIMIT, type Hash, type ScratchpadBlobs } from '@/lib/scratchpad/scratchpad-blobs';
-import type { LocalDbPort } from '@/lib/cdoc/chat/chat-local-db';
+import type { LocalDbPort } from '@/lib/host-ports/agent-local-db';
 import { digestOf, failed, ok, type PictureDocument, type PicturePort, type PictureResult } from './picture-port';
 
 function blobsOf(doc: PictureDocument, db: LocalDbPort, hash: Hash): ScratchpadBlobs {

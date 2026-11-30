@@ -85,7 +85,7 @@ const ALLOW = new Map(Object.entries({
   'citadel-workspaces/integration-tests/src/lib/apps.ts#Transport': 'a spec helper\'s request transport, not the SDK Transport enum',
   // UI shapes whose few field names (cid, username, name, success...) a generated type also uses.
   'citadel-workspaces/src/hooks/use-self-name.ts#SelfName': 'this tab\'s own resolved name, each part undefined until loaded; not a peer listing',
-  'citadel-workspaces/src/lib/cdoc/chat/chat-app-ports.ts#ChatPeer': 'a chat document\'s resolved other person (name always set) for caret labels; not a peer listing',
+  'citadel-workspaces/src/lib/chat/chat-peer.ts#ChatPeer': 'a 1:1 chat\'s resolved other person (name always set) for its header, transports and carets; not a peer listing',
   'citadel-workspaces/src/types/group-permissions.ts#GroupRole': 'a browser-kept peer group\'s role (camelCase, GroupPermissions); peer groups have no Rust role type',
   'citadel-workspaces/src/lib/group-conversations/group-file-delivery-state.ts#MemberDeliveryRow': 'one member\'s row of a group file delivery summary, not a signed-out session',
   'citadel-workspaces/src/lib/websocket/session-management.ts#SessionManagementResult': 'the outcome a session-management call returns to the UI, not a group-leave notification',

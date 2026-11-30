@@ -19,7 +19,7 @@ import { useShareLauncher, type ShareLauncher } from '@/components/share/use-sha
 import { ChatPane, type ChatPaneStatus } from '@/components/chat/pane/ChatPane';
 import { createPeerTransport } from '@/lib/chat/transport/peer-transport';
 import type { ChatTransport } from '@/lib/chat/transport/chat-transport';
-import type { ChatPeer } from '@/lib/cdoc/chat/chat-app-ports';
+import type { ChatPeer } from '@/lib/chat/chat-peer';
 import type { SupervisorPhase } from '@/types/agent-supervisor';
 import type { PeerPathReport } from '@/types/ice-servers';
 
