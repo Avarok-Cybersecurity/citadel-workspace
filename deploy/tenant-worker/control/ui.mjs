@@ -11,6 +11,7 @@
 
 import { completionOrigins } from "./sign-in-clients.mjs";
 import ROUTE_PATHS from "../../../citadel-workspaces/src/app-route-paths.json" with { type: "json" };
+import { CONTENT_SIGNAL, ROBOTS_PATH, withContentSignal } from "./content-signal.mjs";
 
 /** Cloudflare Turnstile: its script and its challenge iframe (the creation flow's widget). */
 export const TURNSTILE_ORIGIN = "https://challenges.cloudflare.com";
@@ -98,7 +99,7 @@ export const LANDING_MARKDOWN_PATH = "/index.md";
 
 /**
  * What the landing page and its Markdown version say about themselves and nothing else does: the
- * content signals (Cloudflare otherwise assumes `ai-train=yes`) and, by RFC 8288, the canonical
+ * content signals (content-signal.mjs, also in robots.txt) and, by RFC 8288, the canonical
  * URL, which the page pairs with its Markdown alternate. "/" answers by Accept
  * (landingMarkdownWanted), so caches must key on it. Every other path is the app a signed-in
  * person uses, which carries none of these.
@@ -106,7 +107,7 @@ export const LANDING_MARKDOWN_PATH = "/index.md";
 export function landingHeaders(publicOrigin, markdown) {
   const canonical = `<${publicOrigin}${LANDING_PATH}>; rel="canonical"`;
   return {
-    "content-signal": "ai-train=no, search=yes, ai-input=yes",
+    "content-signal": CONTENT_SIGNAL,
     link: markdown ? canonical : `${canonical}, <${publicOrigin}${LANDING_MARKDOWN_PATH}>; rel="alternate"; type="text/markdown"`,
     vary: "Accept",
   };
@@ -215,7 +216,9 @@ export async function serveUi(assets, ui, request) {
   // A path no route renders still gets the shell, so the app shows its not-found page, but as a
   // 404: crawlers must not index every made-up URL as a copy of the landing page.
   const unrouted = !missing && isHtml(found) && url.pathname !== SHELL_PATH && !isAppRoute(url.pathname);
-  const body = missing ? new Response("not found", { status: 404, headers: { "content-type": "text/plain; charset=utf-8" } }) : found;
+  const robots = url.pathname === ROBOTS_PATH && found.ok && !isHtml(found);
+  const file = robots ? new Response(withContentSignal(await found.text()), found) : found;
+  const body = missing ? new Response("not found", { status: 404, headers: { "content-type": "text/plain; charset=utf-8" } }) : file;
   const response = new Response(body.body, unrouted ? { status: 404, headers: body.headers } : body);
   for (const [name, value] of Object.entries(securityHeaders(ui.loopbackAgent))) response.headers.set(name, value);
   if (!missing) {
