@@ -190,6 +190,18 @@ pub enum ListingOffer {
         /// The `app.mldsa.sig` text.
         signature: String,
     },
+    /// A release from the App Registry (`GET /apps/r/<id>/<version>`) with the list it is named
+    /// in (`GET /apps/list`). The server verifies both against the pinned Registry Authority key,
+    /// then the author against the key the list records for the app (apps_registry.rs).
+    Countersigned {
+        #[debug(with = plaintext_debug_fmt)]
+        #[ts(type = "Uint8Array")]
+        #[serde(with = "citadel_internal_service_types::wire_bytes")]
+        manifest_bytes: Vec<u8>,
+        author_signature: String,
+        countersignature: String,
+        list: crate::apps_registry::SignedList,
+    },
 }
 
 /// Where an internal-HTTP request goes.

@@ -11,8 +11,11 @@ use crate::kernel::apps::artifact::check_artifact_bytes;
 use crate::kernel::apps::audience::audience_admits;
 use crate::kernel::apps::facts::ViewsNeeded;
 use crate::kernel::apps::fetcher::{admit_url, location_url, MAX_FETCH_BYTES};
-use crate::kernel::apps::install::verify_listing;
+use crate::kernel::apps::install::{trusted_first_party_keys, verify_listing};
 use crate::kernel::apps::records::{FirstPartyReleases, RegistryEntry, StoredRelease, UploadSlot};
+use crate::kernel::apps::registry_authority::{
+    registry_authority_key, verify_registry_offer, RegistryOffer,
+};
 use crate::kernel::async_kernel::AsyncWorkspaceServerKernel;
 use citadel_app_signature::sha256;
 use citadel_logging::warn;
@@ -116,6 +119,38 @@ pub(super) async fn resolve_offer<R: Ratchet + Send + Sync + 'static>(
                 signature: signature.clone(),
             };
             (release, ListingSource::Upload)
+        }
+        ListingOffer::Countersigned {
+            manifest_bytes,
+            author_signature,
+            countersignature,
+            list,
+        } => {
+            let offer = RegistryOffer {
+                manifest_bytes,
+                author_signature,
+                countersignature,
+                list,
+            };
+            let (manifest, list_version) = verify_registry_offer(
+                registry_authority_key(),
+                &offer,
+                trusted_first_party_keys(),
+            )?;
+            let text = String::from_utf8(manifest_bytes.clone()).map_err(|_| {
+                AppsRefusal::InvalidManifest("the manifest is not UTF-8".to_string())
+            })?;
+            return Ok(Offered {
+                manifest_sha256: hex::encode(sha256(manifest_bytes)),
+                manifest,
+                release: StoredRelease {
+                    manifest: text,
+                    signature: author_signature.clone(),
+                },
+                source: ListingSource::Global {
+                    catalogue_version: list_version,
+                },
+            });
         }
     };
     let manifest = verify_listing(release.manifest.as_bytes(), &release.signature)?;

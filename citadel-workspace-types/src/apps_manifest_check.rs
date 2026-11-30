@@ -3,9 +3,10 @@
 use crate::apps::AppAudience;
 use crate::apps_manifest::{
     AppIcon, AppManifest, AppSurface, Publisher, SdkRequirement, ABI_FIRST_PARTY_GLUE, ABI_V1,
-    MANIFEST_FORMAT, MAX_MANIFEST_BYTES,
+    MAX_MANIFEST_BYTES,
 };
 use crate::apps_manifest_check_parts::{check_artifact, check_capabilities, check_limits};
+use crate::apps_manifest_resources::check_format_and_resources;
 use base64::Engine;
 use citadel_app_id::{validate_app_id, AppVersion};
 use citadel_app_net_policy::{Scheme, TargetUrl};
@@ -50,6 +51,7 @@ pub enum ManifestRefusal {
     Artifact(String),
     PreviousVersions,
     Opens(String),
+    Resources(String),
 }
 
 impl fmt::Display for ManifestRefusal {
@@ -64,7 +66,8 @@ impl fmt::Display for ManifestRefusal {
             | Self::Capabilities(why)
             | Self::Limits(why)
             | Self::Artifact(why)
-            | Self::Opens(why) => write!(f, "the manifest's {self:?} is refused: {why}"),
+            | Self::Opens(why)
+            | Self::Resources(why) => write!(f, "the manifest's {self:?} is refused: {why}"),
             other => write!(f, "the manifest's {other:?} field is malformed"),
         }
     }
@@ -119,9 +122,7 @@ impl AppManifest {
 
     /// Every field, in order; the first that is wrong is the answer.
     pub fn validate(&self) -> Result<(), ManifestRefusal> {
-        if self.format != MANIFEST_FORMAT {
-            return Err(ManifestRefusal::Format);
-        }
+        check_format_and_resources(self)?;
         validate_app_id(&self.id).map_err(|_| ManifestRefusal::Id)?;
         let version = AppVersion::parse(&self.version).map_err(|_| ManifestRefusal::Version)?;
         check_sdk(&self.sdk)?;

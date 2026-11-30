@@ -140,6 +140,18 @@ jobs:
             exit 1
           fi
           grep -F 'CITADEL_DEPLOY=1 marks a deploy' "$RUNNER_TEMP/deploy-refusal.log"
+      # Until the Registry Authority's public key is pinned, build.rs refuses every deploy build of
+      # the kernel (kernel::apps::registry_authority); once it is pinned this has nothing to prove.
+      - name: The kernel refuses a deploy while the Registry Authority key is unpinned
+        if: matrix.crate == 'citadel-workspace-server-kernel'
+        run: |
+          set -euo pipefail
+          grep -qx UNSET citadel-workspace-server-kernel/registry-authority.pub || exit 0
+          if CITADEL_DEPLOY=1 cargo clippy -p citadel-workspace-server-kernel > "$RUNNER_TEMP/unpinned.log" 2>&1; then
+            echo "::error::a deploy build of the kernel was allowed with registry-authority.pub UNSET"
+            exit 1
+          fi
+          grep -F 'registry-authority.pub still holds UNSET' "$RUNNER_TEMP/unpinned.log"
 
   # tools/release-sign is its own workspace, so the crate matrices above never build it. The release
   # workflow tests it too, but only when an agent is released: here a PR that breaks it, or puts the
