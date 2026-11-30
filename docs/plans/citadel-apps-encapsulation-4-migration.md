@@ -42,22 +42,35 @@ Steps 2 and 4 are independent of each other and can run in parallel.
 
 ## Step 1: registry and pipeline
 
-- **Moves**: new repo `citadel-app-registry` (catalogue format 2, checks, catalogue signing, the
-  registry Worker); `app-sign` action and the per-app workflow template (part 3.8); synchronized-work
-  and compute-pool move to their own repos (history kept with `git filter-repo`) and publish through
-  it. Kernel: manifest format 2, `[apps] preinstall`, the floor of signed manifests replacing
-  embedded modules (`first_party_bundles.rs` keeps manifests only), version-below-running accepted
-  under a verified yank. Page: catalogue format 2, the client-driven first-party update, loading
-  global releases from `/apps/a/<sha256>`.
-- **Tests**: catalogue format 2 refusals each with a valid control; a yanked version is replaced and an
-  unyanked lower one is refused (negative control); a release with a digest mismatch at
-  `/apps/a/<sha256>` is refused before instantiation; an auto-update that grows capabilities stops at
-  `NeedsConsent`; the floor provisions a workspace with the registry unreachable.
-- **Rollback**: remove the registry Worker's routes; `/apps/catalogue.json` falls back to the UI
-  bundle's copy and installs keep the version they hold. The kernel keeps reading embedded modules for
-  one release, so a rollback of the kernel loses nothing.
+- **Moves**:
+  - `citadel-app-signature` (citadel-internal-service): the countersignature and list signature, and
+    one pure `verify_release` that checks authority, then author against the list's recorded key,
+    then artefact digests (part 3.2). The kernel, the wasm client and the registry all call it.
+  - New repo `citadel-app-registry`: the `RegistryStore` interface, the pure list assembly, version
+    resolution and yanks, the Worker static-assets store, the registry Worker serving `/apps/list`,
+    `/apps/r/<id>/<version>` and `/apps/a/<sha256>`, and the countersigning pipeline. Synchronized-work
+    and compute-pool are its first releases.
+  - Parent: a one-shot `registry-authority-key` workflow generates the authority key in CI and writes
+    its seed to `CITADEL_REGISTRY_AUTHORITY_MLDSA_SEED`; the public key is committed and pinned. The
+    `app-sign` action and the per-app workflow template (part 3.8). The kernel: manifest format 2,
+    install verification in the order of 3.2, `[apps] preinstall`, the floor of countersigned
+    releases replacing embedded modules (`first_party_bundles.rs` keeps manifests only), and
+    version-below-running accepted under a verified yank. The page: the verified `/apps/list`, the
+    client-driven first-party update, loading global releases from `/apps/a/<sha256>`;
+    `apps/catalogue/catalogue.json` and the bundled catalogue are removed.
+  - Synchronized-work and compute-pool move to their own repos (history kept with `git filter-repo`)
+    and publish through the pipeline.
+- **Tests**, each refusal with a valid control: a wrong author key; a missing countersignature; a
+  tampered manifest; an artefact digest mismatch (also at `/apps/a/<sha256>`, before instantiation);
+  an author key not recorded for that app id; a list older than one already seen. A yanked version is
+  replaced and an unyanked lower one is refused; an auto-update that grows capabilities stops at
+  `NeedsConsent`; the floor provisions a workspace with the registry unreachable. Registry logic is
+  tested against an in-memory `RegistryStore`.
+- **Rollback**: remove the registry Worker's routes; installs keep the version they hold and new
+  workspaces provision from the floor. The kernel keeps reading embedded modules for one release, so
+  a rollback of the kernel loses nothing.
 - **Users see**: nothing until an app is updated; then the app updates without a site deploy.
-- **Decisions needed first**: D3 (key), D4 (hosting), D5 (catalogue and registry key).
+- **Decisions**: D3, D4 and D5, decided 2026-11-30.
 
 ## Step 2: host ports P1-P8, P10
 
@@ -114,7 +127,7 @@ Steps 2 and 4 are independent of each other and can run in parallel.
   `a-document-opens-after-a-reload-with-no-connection.spec.ts` (the host now caches installed releases
   by digest for offline); a contract-fixture suite reads every persisted record shape of today's Docs
   (server log, snapshot, pictures, device copies, held edits, chat documents) with the moved code.
-- **Rollback**: `[apps] bundled_glue` keeps the bundled Docs for one release; at the catalogue level,
+- **Rollback**: `[apps] bundled_glue` keeps the bundled Docs for one release; at the registry level,
   yank. **Users see**: the first open after the switch downloads Docs (about 9 MB with fonts) unless
   it is cached; afterwards nothing, and Docs fixes arrive without site deploys.
 
@@ -161,5 +174,5 @@ No step deletes a record, and the contract fixtures (the `docs/contracts` patter
   mirror directory for builds with no internet), verifies them, and serves them under `/apps/`; the
   kernel image carries the floor manifests. Once built, it runs offline. A self-hoster who wants
   updates sets an explicit upstream for `/apps/` (no default); otherwise they update by rebuilding.
-- **Air-gapped**: a mirror is the registry's catalogue plus its files, produced by one script the
+- **Air-gapped**: a mirror is the registry's list plus its files, produced by one script the
   registry repo publishes; signatures make the mirror's origin irrelevant.

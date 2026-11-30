@@ -19,7 +19,7 @@ The id is `net.avarok.docs`, beside `net.avarok.calendar`. Existing node metadat
 ## 2.2 The shape at the end
 
 ```
- citadel-docs repo ──tag──> build, test, sign ──> App Registry (catalogue + artifacts, /apps/)
+ citadel-docs repo ──tag──> build, test, sign ──> App Registry (/apps/list + artifacts)
                                                         │ same origin
  page (stack) ── loads signed release ──> worker: Docs module (ABI-1) ── host ports ──┐
        │                                   host-owned canvas, input proxy             │

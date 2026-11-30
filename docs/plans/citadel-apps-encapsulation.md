@@ -52,10 +52,10 @@ release).
    Durable Object cannot run app-supplied wasm, so the CRDT stays in the kernel behind a
    `DocCodec` trait keyed by a declared format (`cdoc-crdt/2`, plus `opaque/1` for apps without a
    server codec). An editor fix never touches the codec; only a CRDT format change does.
-4. **An App Registry outside the stack's release**: a registry repo holds the catalogue, a
-   registry Worker serves it and every artifact content-addressed under the same-origin `/apps/`
-   path (which `GLOBAL_CATALOGUE_URL` already reads), and each app repo has a tag-triggered
-   workflow that builds, signs with the first-party ML-DSA key and opens the catalogue change.
+4. **An App Registry outside the stack's release**: a registry Worker serves `GET /apps/list` (the
+   signed list of apps, versions and yanks) and every artefact content-addressed under the same-origin
+   `/apps/` path, all I/O behind a `RegistryStore` interface. Each app repo has a tag-triggered
+   workflow that builds and signs as the app's author; the Registry Authority countersigns.
    First-party installs update themselves when a newer compatible version needs no new consent;
    `Rollback` and a signed "yank" undo a bad one.
 5. **A transitional runtime-glue stage**: Calendar first, then Docs, leave the page bundle as
@@ -75,12 +75,13 @@ release).
 ## Relation to earlier designs
 
 `citadel-apps-and-coupons-design.md` (R1) and `citadel-apps-and-coupons-design-r2.md` (R2) built
-the app platform this design stands on. Two of their decisions change here, and part 5 asks the
-owner to confirm both:
+the app platform this design stands on. Two of their decisions change here; the owner decided the
+first on 2026-11-30 (D5) and is asked to confirm the second (D2):
 
 - R1 §2.7 and the 2026-10-21 decision put the global catalogue in this repo, "signed at deploy"
   and served as a static asset of the UI. A catalogue that changes only when the stack deploys
-  cannot deliver an app fix without a stack release, so it moves to its own repo and Worker.
+  cannot deliver an app fix without a stack release, so it becomes `GET /apps/list`, served and
+  countersigned by the registry (part 3.4).
 - R1 §2.10 kept Docs on the glue ABI as an Active workspace install "so existing documents keep
   opening". That stays, but as a stage with an exit, and the glue is loaded from the registry
   rather than the bundle.

@@ -10,8 +10,8 @@
 | A CRDT format change still needs a kernel release | step 4 onwards | accepted by design (D6); `doc_version` exists to make such changes rare and explicit |
 | Perf gates leave the parent and stop protecting the product | step 5 | they run in citadel-docs' pipeline on every release; the parent keeps a contract check only (D13) |
 | Integration specs for Docs test a moving target | step 5 onwards | the parent pins the Docs version its suite runs against (the floor); a nightly runs the latest catalogue |
-| The catalogue auto-merges a bad first-party entry | step 1 onwards | entry checks (schema, signature, import set, sizes), plus yank and `Rollback`; third-party entries never auto-merge |
-| Artefact history in Worker static assets is bounded by redeploys | step 1 onwards | the registry keeps every version any catalogue lists; `github_pinned` keeps every version forever; R2 if this proves tight (D4) |
+| The registry lists a bad first-party release | step 1 onwards | release checks (schema, both signatures, import set, sizes) before the authority countersigns, plus yank and `Rollback`; third-party releases are never countersigned automatically |
+| Artefact history in Worker static assets is bounded by redeploys | step 1 onwards | the registry keeps every version any catalogue lists; `github_pinned` keeps every version forever; R2, if this proves tight, is one more `RegistryStore` (D4) |
 | Large documents break the ABI-1 budgets (256 MiB, 2 s) | step 7 | incremental import across frames; a second module for PDF; measured by the moved perf gates before the switch |
 | A shared type reached through Docs during the move | step 0 | moved to stack modules with every importer updated, no re-exports; the import gate stops new imports into Docs |
 | The permission drift (`EditContent` in the UI, `EditMdx` on the server) hides behind the move | now | fixed in step 0 with a failing-first test |
@@ -19,8 +19,8 @@
 
 ## Owner decisions
 
-Each is a question with a recommendation, or the owner's answer where one has been given. **Blocking for step 1: D3, D4 and D5. Step 0 needs none of
-them and can start at once.**
+Each is a question with a recommendation, or the owner's answer where one has been given. D1, D3, D4 and
+D5 are decided (2026-11-30), so nothing blocks steps 0 and 1.
 
 **D1. Where does Docs live, and may the moved UI code be relicensed?** *Decided 2026-11-30.*
 Docs lives in citadel-docs (engine and app in one repo, one release). The UI code that moves there from
@@ -31,21 +31,38 @@ this repo, AGPL-3.0-or-later here, is relicensed MIT OR Apache-2.0. The alternat
 Recommend yes, first-party only, ending for Docs when it reaches ABI-1. Without it, Docs stays in the
 bundle until ABI-1 parity, which is months. *Blocks step 3.*
 
-**D3. Which key signs registry releases?**
-Recommend the existing first-party key (fingerprint `34b0 a177 4fb3 cb9b`): every kernel already trusts
-it and its seed is already an org secret with selected-repo visibility. The tab-publisher key pair
-(`d6b0 eae8 7f7c 0a28`) is trusted by no kernel; if it is meant to be the registry publisher, step 1 adds it
-to `FIRST_PARTY_PUBLISHER_KEYS` and its seed becomes a new org secret, `CITADEL_APP_PUBLISHER_MLDSA_SEED`.
-*Blocks step 1.*
+**D3. Which key signs registry releases?** *Decided 2026-11-30: two signatures.* In the owner's words:
+"We need the author to sign the package manifest (which should include a 'hash' field of the WASM that
+it will download for verification), then, we, the 'Registry Authority', sign the signed manifest. One
+verifies the author, the other verifies that the package came from us."
+- The manifest carries a SHA-256 digest for every artefact (module, glue, assets); part 3.1 says why
+  SHA-256 and not BLAKE3.
+- The author signs the manifest (ML-DSA-65). A first-party app's author key is the existing first-party
+  key (`34b0 a177 4fb3 cb9b`). The Registry Authority countersigns the author-signed manifest under a
+  new registry-authority key.
+- Install verifies, in order: the authority's countersignature; the author's signature, against the
+  author key the authority has recorded for that app id; each downloaded artefact's digest. Any failure
+  refuses the install (part 3.2).
+- The registry-authority key is generated in CI only. Its seed is an org secret,
+  `CITADEL_REGISTRY_AUTHORITY_MLDSA_SEED` (selected repos only); the public key is committed and pinned
+  in the kernel. No agent, log or chat sees the seed. The tab-publisher key pair (`d6b0 eae8 7f7c 0a28`)
+  has no role here.
 
-**D4. Where are artefacts hosted?**
-Recommend a registry Worker with static assets on the `/apps/*` routes, same-origin, nothing new to run.
-Alternative: an R2 bucket behind that Worker. *Blocks step 1.*
+**D4. Where are artefacts hosted?** *Decided 2026-11-30: a registry Worker with static assets on
+`/apps/*`, behind an abstraction.* In the owner's words: "Managing the repository of registry artifacts
+should be an abstraction interface, that way, we can easily pivot in the future, keeping the same
+business logic, but only changing the I/O if we ever need to change hosts (e.g., on a localhost
+fullstack serve, it could come from the local filesystem; don't implement this yet!)." A `RegistryStore`
+interface holds all I/O; verification, list assembly, version resolution and yanks stay pure. Only the
+Worker static-assets store is built; tests use an in-memory store behind the same interface; no
+filesystem store yet (part 3.5).
 
-**D5. The 2026-10-21 decision put the global catalogue in this repo, signed at deploy and served with the UI.
-May it move to its own repo and Worker, signed by its own pipeline under a new registry key?**
-Recommend yes, with a new key (`CITADEL_REGISTRY_MLDSA_SEED`, held like the release key): a catalogue that
-changes only with a stack deploy cannot ship an app fix without one. *Blocks step 1.*
+**D5. Where does the catalogue live?** *Decided 2026-11-30: it is part of the Registry abstraction,
+served as an endpoint.* In the owner's words: "It should exist as an endpoint /list or something." No
+catalogue file stays in this repo. The registry serves `GET /apps/list`: the signed list of apps, their
+versions and yanks, assembled through the store interface and countersigned by the authority; clients
+verify it as they verify manifests (part 3.4). **This supersedes the 2026-10-21 decision** (R2's owner
+decisions) that put the global catalogue in this repo, signed at deploy and served with the UI.
 
 **D6. The CRDT codec stays compiled into the kernel, so a CRDT format change needs a kernel release.
 Accept?** Recommend yes; a Durable Object cannot run app-supplied wasm, and the server's checks
