@@ -23,7 +23,7 @@ use citadel_sdk::prelude::{NetworkError, Ratchet};
 use citadel_workspace_types::apps::AppAudience;
 use citadel_workspace_types::apps_install::{AppsRefusal, ListingSource};
 use citadel_workspace_types::apps_manifest::{AppManifest, ArtifactRef};
-use citadel_workspace_types::apps_protocol::ListingOffer;
+use citadel_workspace_types::apps_protocol::{CountersignedOffer, ListingOffer};
 use citadel_workspace_types::apps_responses::AppListing;
 
 /// A verified listing.
@@ -120,12 +120,13 @@ pub(super) async fn resolve_offer<R: Ratchet + Send + Sync + 'static>(
             };
             (release, ListingSource::Upload)
         }
-        ListingOffer::Countersigned {
-            manifest_bytes,
-            author_signature,
-            countersignature,
-            list,
-        } => {
+        ListingOffer::Countersigned(countersigned) => {
+            let CountersignedOffer {
+                manifest_bytes,
+                author_signature,
+                countersignature,
+                list,
+            } = countersigned.as_ref();
             let offer = RegistryOffer {
                 manifest_bytes,
                 author_signature,

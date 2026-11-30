@@ -33,7 +33,7 @@ fn offer_matches(install: &AppInstall, offer: &ListingOffer) -> bool {
             ListingSource::WorkspaceRegistry { entry_id: had },
         ) => entry_id == had,
         (ListingOffer::Registry { .. }, _) => false,
-        (ListingOffer::Signed { .. } | ListingOffer::Countersigned { .. }, source) => {
+        (ListingOffer::Signed { .. } | ListingOffer::Countersigned(_), source) => {
             !matches!(source, ListingSource::WorkspaceRegistry { .. })
         }
     }
