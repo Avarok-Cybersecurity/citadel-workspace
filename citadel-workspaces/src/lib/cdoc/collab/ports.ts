@@ -7,8 +7,8 @@ import type { DocumentsRequest, DocumentsResponse } from 'citadel-workspace-clie
 import type { EditorOpener } from '../editor/controller';
 import type { HexColor } from '../editor/model-values';
 import type { DocumentsRelayLimits } from './relay-limits';
-
-export type LinkState = 'up' | 'down';
+import type { Clock } from '@/lib/host-ports/clock';
+import type { LinkState } from '@/lib/host-ports/link-state';
 
 /** This tab's session's Documents traffic with the workspace server. */
 export interface DocumentsTransport {
@@ -27,12 +27,6 @@ export interface DocumentsTransport {
   link(): LinkState;
   /** The session's link to the server dropping and coming back. */
   onLink(listener: (state: LinkState) => void): () => void;
-}
-
-export interface Clock {
-  now(): number;
-  /** Runs `fn` once after `ms`; the returned function cancels it. */
-  after(ms: number, fn: () => void): () => void;
 }
 
 /** A replica's state as last saved locally: a snapshot and the last log seq it holds. */

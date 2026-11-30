@@ -4,7 +4,7 @@
  * requests/mod.rs, ownership_gate_tests.rs): a connection may only name the sessions it owns.
  * A missing key answers as the agent does ("Key not found", KEY_NOT_FOUND).
  */
-import type { LocalDbPort } from '../../chat-local-db';
+import type { LocalDbPort } from '@/lib/host-ports/agent-local-db';
 
 export interface DbRequest {
   readonly op: 'get' | 'set';

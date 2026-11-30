@@ -10,7 +10,7 @@
  * something was refused.
  */
 import type { DocumentRefusal } from 'citadel-workspace-client-ts';
-import type { Clock } from './ports';
+import type { Clock } from '@/lib/host-ports/clock';
 import { retryLater } from './session-errors';
 
 class RefusedRetry {

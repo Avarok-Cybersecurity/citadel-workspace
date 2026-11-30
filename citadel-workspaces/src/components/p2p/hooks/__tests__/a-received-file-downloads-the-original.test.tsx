@@ -40,7 +40,7 @@ vi.mock('@/lib/websocket-service', async () => {
 import { useP2PFileTransfer } from '../useP2PFileTransfer';
 import { createPeerTransport } from '@/lib/chat/transport/peer-transport';
 import { peerOpeningPorts } from '@/components/p2p/chat-document/use-chat-documents';
-import type { ChatPeer } from '@/lib/cdoc/chat/chat-app-ports';
+import type { ChatPeer } from '@/lib/chat/chat-peer';
 import type { FilePort } from '@/lib/chat/transport/chat-transport';
 
 // The direct chat's own file port: what P2PChat hands the hook.

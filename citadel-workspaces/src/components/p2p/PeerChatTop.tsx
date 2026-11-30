@@ -19,7 +19,7 @@ import type { ShareLauncher } from '@/components/share/use-share-launcher';
 import type { SupervisorPhase } from '@/types/agent-supervisor';
 import type { PeerPathReport } from '@/types/ice-servers';
 import type { ChatPaneStatus } from '@/components/chat/pane/ChatPane';
-import type { ChatPeer } from '@/lib/cdoc/chat/chat-app-ports';
+import type { ChatPeer } from '@/lib/chat/chat-peer';
 
 interface PeerChatTopProps {
   /** This window's session; null while it is not known. */

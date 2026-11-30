@@ -10,7 +10,7 @@
  * The channel's link is the workspace connection, which every request already rides, so the
  * port reports it connected; presence is the roster's, shown by the channel header.
  */
-import type { Clock } from '@/lib/cdoc/collab/ports';
+import type { Clock } from '@/lib/host-ports/clock';
 import { notifyEach } from '@/lib/notify-listeners';
 import type { StatusChange, StatusPort, StatusProbe, StatusSnapshot } from './chat-transport';
 

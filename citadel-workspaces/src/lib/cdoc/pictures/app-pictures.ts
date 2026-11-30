@@ -9,7 +9,7 @@ import type { PictureDocument, PicturePort } from './picture-port';
 import { devicePictures } from './device-pictures';
 import { workspaceServerPictures } from './server-pictures';
 import WorkspaceService from '@/lib/workspace-service';
-import { agentLocalDb } from '../chat/chat-app-ports';
+import { agentLocalDb } from '@/lib/host-ports/agent-local-db';
 import { sha256Hex } from '@/lib/chat/attachments/attachment-wire';
 import { pairPicturePort } from './pair-pictures';
 import { appPairPorts } from './app-pair-pictures';

@@ -10,7 +10,7 @@ import { peerOpeningPorts } from '@/components/p2p/chat-document/use-chat-docume
 import { P2PMessengerManager } from '@/lib/p2p/p2p-messenger-manager';
 import { createScratchpadTransport, scratchpadGate } from '@/lib/chat/transport/scratchpad-transport';
 import { scratchpadBlobs } from '@/lib/scratchpad/scratchpad-blobs';
-import { agentLocalDb } from '@/lib/cdoc/chat/chat-app-ports';
+import { agentLocalDb } from '@/lib/host-ports/agent-local-db';
 import { sha256Hex } from '@/lib/chat/attachments/attachment-wire';
 import { readBrowserFile } from '@/lib/chat/transport/node-chat-io';
 import { agentKeepsNotesToSelf } from '@/lib/agent-conversations/capabilities';

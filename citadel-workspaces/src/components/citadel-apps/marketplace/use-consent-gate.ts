@@ -8,7 +8,7 @@
  * for what is left rather than drawing a closed button nothing would draw again.
  */
 import { useEffect, useReducer } from 'react';
-import type { Clock } from '@/lib/cdoc/collab/ports';
+import type { Clock } from '@/lib/host-ports/clock';
 import { gateOpen, gateReducer, HIDDEN_GATE, msUntilElapsed, NAVIGATION_KEYS } from '@/lib/citadel-apps/consent-gate';
 
 export function useConsentGate(clock: Clock): boolean {

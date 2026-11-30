@@ -4,7 +4,7 @@
  * written to this device, and whether copies kept here are locked. Pure: the title bar shows
  * it, beforeunload asks it.
  */
-import type { LinkState } from '@/lib/cdoc/collab/ports';
+import type { LinkState } from '@/lib/host-ports/link-state';
 
 /** How far this device's write of the held edits has got; `unavailable`: this device keeps no copy at all. */
 export type LocalWrite = 'written' | 'writing' | 'failed' | 'unavailable';

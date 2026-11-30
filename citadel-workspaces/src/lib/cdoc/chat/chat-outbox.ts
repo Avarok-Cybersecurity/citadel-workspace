@@ -5,7 +5,7 @@
  * which the peer's hello answers with a chunked diff. Nothing waits for an acknowledgement: a
  * message lost on the way is in the next diff, because the CRDT's state vector says it is missing.
  */
-import type { Clock } from '../collab/ports';
+import type { Clock } from '@/lib/host-ports/clock';
 import { ENVELOPE_HEADROOM_BYTES, PER_UPDATE_OVERHEAD_BYTES } from './chat-config';
 
 export interface OutboxSink {

@@ -9,7 +9,7 @@ import { ConsentPanel } from '../ConsentPanel';
 import { listedApps, type ListedApp } from '@/lib/citadel-apps/listing-model';
 import { consentRows, type ConsentRow } from '@/lib/citadel-apps/consent-model';
 import type { Tri } from '@/lib/citadel-apps/scope-options';
-import type { Clock } from '@/lib/cdoc/collab/ports';
+import type { Clock } from '@/lib/host-ports/clock';
 import { ManualClock } from '@/lib/cdoc/collab/__tests__/doubles/manual-clock';
 import { cap, listingOf } from '@/test/app-manifests';
 

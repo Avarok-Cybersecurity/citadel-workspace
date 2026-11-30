@@ -18,7 +18,7 @@ import { inProcessRuntime, type TestRuntime } from '../../../__tests__/wasm-rig'
 import { NO_PICTURES } from '../../../__tests__/no-pictures';
 import { createEditorOpener } from '../../../editor/editor-opener';
 import { CHAT_SYNC, type ChatSyncConfig } from '../../chat-config';
-import type { LocalDbPort } from '../../chat-local-db';
+import type { LocalDbPort } from '@/lib/host-ports/agent-local-db';
 import type { ChatStoreBackend, ChatTransport } from '../../chat-ports';
 import type { ChatSyncProblem } from '../../chat-problems';
 import type { ChatDocumentOrigin } from '../../chat-replica-keeper';

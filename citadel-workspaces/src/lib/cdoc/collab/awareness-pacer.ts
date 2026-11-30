@@ -7,7 +7,7 @@
  * can never be refused by it. Moves inside that interval coalesce into one trailing send of the
  * newest record: the record is read when it is sent, not when it was asked for.
  */
-import type { Clock } from './ports';
+import type { Clock } from '@/lib/host-ports/clock';
 
 export class AwarenessPacer {
   private readonly minIntervalMs: number;

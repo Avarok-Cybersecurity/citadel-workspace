@@ -5,7 +5,7 @@
  */
 import type { InstallScope } from 'citadel-workspace-client-ts';
 import type { AppsTransport } from '@/lib/workspace-service/apps-operations';
-import type { Clock } from '@/lib/cdoc/collab/ports';
+import type { Clock } from '@/lib/host-ports/clock';
 import type { FetchText } from '@/lib/citadel-apps/listing-model';
 import type { Authority } from '@/lib/citadel-apps/scope-options';
 import type { Reach } from '@/lib/citadel-apps/scope-sentence';
