@@ -159,6 +159,16 @@ describe("a link meant for one route", () => {
     expect(html).not.toContain(HERO);
   });
 
+  // A crawler or an HTTP client sends no Sec-Fetch-Mode at all: it is asking for the document at
+  // that path, so it gets what a person navigating there gets, the landing content included.
+  it("a client that sends no Sec-Fetch-Mode gets the same / as a person navigating there", async () => {
+    const person = await (await at("/", navigate)).text();
+    expect(person).toContain(HERO);
+    for (const ua of ["Googlebot/2.1", "GPTBot/1.0", "ClaudeBot/1.0", "curl/8.7.1"]) {
+      expect(await (await at("/", { headers: { "user-agent": ua } })).text()).toBe(person);
+    }
+  });
+
   for (const path of ["/workspace", "/index.html", "/create"]) {
     it(`${path} does not download an image it never shows`, async () => {
       const html = await (await at(path, navigate)).text();

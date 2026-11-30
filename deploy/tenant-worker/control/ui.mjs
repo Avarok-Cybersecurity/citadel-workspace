@@ -161,11 +161,15 @@ export function webAnalyticsBeacon(token) {
 
 /**
  * The route a page is being shown at, or null when it is fetched to be stored. The service worker
- * precaches "/" and serves that copy for EVERY route, so its fetch (not a navigation) must not keep
- * anything meant for "/" alone.
+ * precaches "/" and serves that copy for EVERY route, so its fetch (a browser fetch, which carries a
+ * Sec-Fetch-Mode other than "navigate") must not keep anything meant for "/" alone. A request with
+ * no Sec-Fetch-Mode comes from outside a browser (a crawler, curl) and asks for the document at its
+ * path, so it gets what a person navigating there gets: anything else would show crawlers a page
+ * people never see.
  */
 export function shownRoute(request) {
-  return request.headers.get("sec-fetch-mode") === "navigate" ? new URL(request.url).pathname : null;
+  const mode = request.headers.get("sec-fetch-mode");
+  return mode === null || mode === "navigate" ? new URL(request.url).pathname : null;
 }
 
 /**
