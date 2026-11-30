@@ -1,0 +1,28 @@
+# Build the two images of docker-compose.local.yml (your agent and the UI) from this checkout
+# instead of pulling them. The published images are private, so this is how anyone outside
+# Avarok runs them:
+#
+#   git clone --recurse-submodules https://github.com/Avarok-Cybersecurity/citadel-workspace
+#   cd citadel-workspace
+#   export IMAGE_TAG=local
+#   docker compose -f docker-compose.local.yml -f docker-compose.local.build.yml build
+#   docker compose -f docker-compose.local.yml -f docker-compose.local.build.yml up -d
+#
+# Same Dockerfiles and targets as docker-compose.production.yml and docker-compose.build.yml.
+services:
+  agent:
+    pull_policy: build
+    build:
+      context: .
+      dockerfile: ./docker/internal-service/Dockerfile
+      # REQUIRED: without it the build produces the toolchain image, not the runtime one.
+      target: production
+      args:
+        # The port docker-compose.local.yml's agent listens on and its UI proxies to.
+        - INTERNAL_SERVICE_PORT=${INTERNAL_SERVICE_PORT:-12345}
+  ui:
+    pull_policy: build
+    build:
+      context: .
+      dockerfile: ./docker/ui/Dockerfile
+      target: production

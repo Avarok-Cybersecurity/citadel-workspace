@@ -15,39 +15,38 @@ workspace, that is what goes wrong.
 
 ## Prerequisites
 
-- Docker and Docker Compose.
-- For the **development** stack only: Rust, Node 20 or newer, and a `git clone
-  --recurse-submodules` (or `git submodule update --init --recursive` after the
-  fact — nested submodules, and a plain clone leaves them empty).
+- Docker and Docker Compose. Nothing else: the Rust and Node toolchains run
+  inside the image builds.
+- A clone **with its submodules** (the agent is a nested submodule, and a plain
+  clone leaves it empty):
 
-Nothing is built for the local or production paths; both pull prebuilt images.
+  ```bash
+  git clone --recurse-submodules https://github.com/Avarok-Cybersecurity/citadel-workspace
+  cd citadel-workspace
+  ```
+
+  In a clone made without them: `git submodule update --init --recursive`.
+- For the **development** stack only: Rust and Node 20 or newer as well.
+
+The images Avarok publishes are private, so you build all three from this
+checkout. No `docker login` and no registry account are involved: each compose
+file has a `*.build.yml` companion that adds the builds and tells Compose never
+to pull. The images keep the names the compose files give them, tagged with
+`IMAGE_TAG`; set it to `local` so they are never confused with a published tag.
+The first build takes a while (two Rust release builds and the UI bundle); later
+builds reuse Docker's layer cache.
 
 ## Using the workspace
 
 ```bash
-docker login ghcr.io -u <your-github-username>
-docker compose -f docker-compose.local.yml pull
-docker compose -f docker-compose.local.yml up -d
+export IMAGE_TAG=local
+docker compose -f docker-compose.local.yml -f docker-compose.local.build.yml build
+docker compose -f docker-compose.local.yml -f docker-compose.local.build.yml up -d
 open http://localhost:8080
 ```
 
-Then enter the workspace server's address at the login screen.
-
-`docker login` is one-time. The password it wants is **not** your GitHub
-password — these are private org packages, so it needs a Personal Access Token
-with the `read:packages` scope and nothing else
-(<https://github.com/settings/tokens>, classic). A token scoped that way can pull
-these images and do nothing else.
-
-**The same images are also published to Docker Hub**, under `avarok/` — same
-repository names, same `sha-` and `latest` tags, same bits (one build, two
-destinations; see [UPGRADING.md](UPGRADING.md#two-registries)). The compose files
-name GHCR, so the `docker login ghcr.io` above is still the documented path. If
-you would rather not hold a GitHub token, pull
-`avarok/citadel-workspace-{server,internal-service,ui}` instead and override the
-`image:` lines. Whether those repositories are public is a Docker Hub account
-setting, not something this repo controls — if a pull is refused, `docker login`
-to Docker Hub.
+Then enter the workspace server's address at the login screen. To update, `git
+pull --recurse-submodules` and run the same two commands again.
 
 **The agent runs on your machine on purpose.** It holds your ratchet keys and
 does the crypto; a browser cannot. That is what makes messages and file
@@ -71,19 +70,24 @@ for a real deployment is:
    ./scripts/provision-tenant.sh --tenant acme --dry-run  # see what it would write
    ```
 
-2. **Deploy** it. The images are pulled from GHCR, so `docker login ghcr.io`
-   first with an account that can read them (see "Using" above):
+2. **Build** the server image in your checkout, then **deploy** the tenant with
+   it. `--local-images` tells `deploy.sh` not to contact a registry; it still
+   checks every image it deploys is present:
 
    ```bash
-   cd /srv/citadel-tenants/acme && ./deploy.sh --no-pull
+   export IMAGE_TAG=local
+   docker compose -f docker-compose.production.yml -f docker-compose.build.yml build server
+   cd /srv/citadel-tenants/acme && ./deploy.sh --no-pull --local-images
    ```
 
    `--no-pull` skips the `git pull` of the source tree: a tenant directory is
-   not a checkout. The images are still pulled.
+   not a checkout. Run `deploy.sh` with the same `IMAGE_TAG` you built with.
 
-3. **Serve the UI** (optional; people can also run it locally) with
-   `scripts/deploy-ui.sh <image-tag>`, which needs `LOOPBACK_AGENT_ORIGIN` (see
-   below) and a `UI_PORT`, and put your TLS ingress in front of it.
+3. **Serve the UI** (optional; people can also run it locally). Build it with
+   `docker compose -f docker-compose.production.yml -f docker-compose.build.yml
+   build ui`, then run `ALLOW_PRELOADED=1 scripts/deploy-ui.sh local`, which
+   needs `LOOPBACK_AGENT_ORIGIN` (see below) and a `UI_PORT`, and put your TLS
+   ingress in front of it.
 
 4. **Claim** the workspace (below), then give people the server's `host:port`.
 
@@ -93,7 +97,9 @@ agent and UI together. That is for a host whose agent serves its own operator
 
 ```bash
 cp .env.example .env          # then edit it
-docker compose -f docker-compose.production.yml up -d --wait
+export IMAGE_TAG=local
+docker compose -f docker-compose.production.yml -f docker-compose.build.yml build
+docker compose -f docker-compose.production.yml -f docker-compose.build.yml up -d --wait
 ```
 
 `.env` must set **five** variables, and a deployment that serves the UI a

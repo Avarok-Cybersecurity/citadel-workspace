@@ -1,0 +1,28 @@
+# Build every image of docker-compose.production.yml from this checkout instead of pulling it.
+#
+# The published images are private, so anyone outside Avarok self-hosts this way:
+#
+#   git clone --recurse-submodules https://github.com/Avarok-Cybersecurity/citadel-workspace
+#   cd citadel-workspace
+#   export IMAGE_TAG=local
+#   docker compose -f docker-compose.production.yml -f docker-compose.build.yml build
+#   docker compose -f docker-compose.production.yml -f docker-compose.build.yml up -d --wait
+#
+# The images keep the names the production file gives them, tagged ${IMAGE_TAG}, so deploy.sh
+# (--no-pull --local-images) and scripts/deploy-ui.sh (ALLOW_PRELOADED=1) find what was built.
+# `pull_policy: build` means Compose never asks the registry for them. See docs/INSTALL.md.
+#
+# The production file gives the UI no `build:` on purpose (a published deployment must run the
+# image the release gate verified); this file adds one for a build from source.
+services:
+  server:
+    pull_policy: build
+  internal-service:
+    pull_policy: build
+  ui:
+    pull_policy: build
+    build:
+      context: .
+      dockerfile: ./docker/ui/Dockerfile
+      # REQUIRED: `dev` is the Dockerfile's first stage, the Vite dev server.
+      target: production

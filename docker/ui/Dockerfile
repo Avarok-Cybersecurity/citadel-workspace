@@ -121,6 +121,16 @@ RUN for attempt in 1 2 3 4 5; do \
 # through node_modules links, so they are tsc-built BEFORE the UI: Vite's resolver fails the
 # production build with "Failed to resolve entry for package ..." otherwise. Innermost first.
 COPY citadel-internal-service/typescript-client citadel-internal-service/typescript-client
+# The agent client's WASM glue is generated (sync-wasm-clients.sh) and not tracked where the
+# builds read it, so a plain clone has none and both the client build and the app's /wasm/ fetch
+# would fail. citadel-workspace-client-ts/pkg holds the committed, stamp-verified copy of the same
+# bytes (scripts/bootstrap.sh copies it the same way). Only what is missing is filled in, so a
+# tree the sync step has prepared, as CI's, builds exactly as before.
+COPY citadel-workspace-client-ts/pkg /tmp/wasm-pkg
+RUN for f in citadel_internal_service_wasm_client.js citadel_internal_service_wasm_client.d.ts \
+             citadel_internal_service_wasm_client_bg.wasm citadel_internal_service_wasm_client_bg.wasm.d.ts; do \
+      [ -e "citadel-internal-service/typescript-client/$f" ] || cp "/tmp/wasm-pkg/$f" "citadel-internal-service/typescript-client/$f"; \
+    done
 RUN npm run build --workspace=citadel-internal-service-wasm-client
 COPY citadel-workspace-client-ts citadel-workspace-client-ts
 RUN npm run build --workspace=citadel-workspace-client-ts
@@ -132,6 +142,10 @@ COPY citadel-workspaces citadel-workspaces
 COPY citadel-workspace-internal-service/Cargo.toml citadel-workspace-internal-service/Cargo.toml
 # The global app catalogue, which the build ships at /apps/catalogue.json (src/build/app-catalogue-asset.ts).
 COPY apps/catalogue apps/catalogue
+RUN mkdir -p citadel-workspaces/public/wasm && \
+    if [ ! -e citadel-workspaces/public/wasm/citadel_internal_service_wasm_client_bg.wasm ]; then \
+      cp /tmp/wasm-pkg/*.wasm /tmp/wasm-pkg/*.js /tmp/wasm-pkg/*.d.ts citadel-workspaces/public/wasm/; \
+    fi
 ENV NODE_ENV=production
 RUN npm run build --workspace=citadel-workspaces
 
