@@ -8,7 +8,7 @@
 
 | Step | What ships | Needs | Gates | Users see |
 |---|---|---|---|---|
-| E0 | Hardening that is right with or without endpoints: browser WebSocket upgrades refused unless their Origin is the UI's; the sidebar cookie becomes `__Host-` (or `localStorage`); CI rules (no unprefixed cookie writes, no control route reads `Cookie`); decisions D1-D3 and D13 recorded | nothing | G-WS-ORIGIN, G-COOKIES | nothing |
+| E0 | Hardening that is right with or without endpoints (implemented in #338): browser WebSocket upgrades refused unless their Origin is the UI's; the sidebar cookie becomes `__Host-`; CI rules (no unprefixed cookie writes, no control route reads `Cookie`); decisions D1-D3 and D13 recorded | nothing | G-WS-ORIGIN, G-COOKIES | nothing |
 | E1 | Manifest format 2 `endpoints` and `site` blocks; `endpoints.public` capability and its install grant; SDK `endpoints::serve` + `PublicCaller` behind a new ABI minor; `citadel endpoints dev` on the wasmi host | Registry: format 2 | none (no hosting) | developers build locally |
 | E2 | `host.mjs`; the firewall crate (reserved paths, response allowlist, added headers, CORS) as one pure Rust crate compiled to wasm for the dispatcher and native for self-hosting | E1 | G-RESERVED, G-ALLOWLIST, G-ADDED unit suites | nothing |
 | E3 | Dispatch namespaces, `citadel-endpoints-dispatch`, `-egress`, `-control`; `citadel-tenant`'s `toTenant` hands non-reserved requests to the dispatcher; **Avarok's own demo tenant only**: JSON endpoints and a **script-free** `site` | E2; Registry: countersignature, `/apps/list` | all of E2's, plus G-SANDBOX-NOSCRIPT, G-EGRESS, G-PROBE, G-KILL | a demo tenant's public face |
@@ -59,9 +59,11 @@ origin storage for pages) are stated in 7.3 and 7.4.
 **D2. Where does the member UI live?** Recommend: stays on `work.avarok.net`; no `/app` on tenant
 hosts (4.2).
 
-**D3. Which new RP ID, and how?** Recommend: see 7.1; a host outside every tenant's suffix, with
-related origins for the UI and a fallback for engines without them. This orphans every enrolled
-security key, so each member re-enrols once; the old RP is sunset on a fixed date.
+**D3. Which new RP ID, and how?** *Decided by the owner* (2026-11-30): "Yes, have an
+id.avarok.net for security-key sign in." The RP ID becomes `id.avarok.net`; the UI on
+`work.avarok.net` uses it in place through Related Origin Requests, or through a popup where a
+browser lacks them, never a redirect (7.1.1). This orphans every enrolled security key, so each
+member re-enrols once; the sunset date of the old RP is still open.
 
 **D4. Workers for Platforms or Dynamic Workers?** Recommend: WfP now; revisit Dynamic Workers when
 Cloudflare labels it GA.

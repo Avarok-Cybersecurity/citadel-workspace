@@ -1,6 +1,7 @@
 # Workspace endpoints: businesses serve paid HTTP APIs from their workspace
 
-Status: design, revision 2 (owner decided D1: serve on the tenant host), for owner review.
+Status: design, revision 2 (owner decided D1: serve on the tenant host; D3: security-key RP ID
+`id.avarok.net`), for owner review.
 Nothing here is built. Written against `origin/master` at
 0ec2fef8 (2026-11-30), `citadel-internal-service` at af865256 (the pinned submodule), and the
 Citadel Apps encapsulation design on `docs/apps-encapsulation` (PR #334) at 54f6f197. Platform

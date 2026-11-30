@@ -38,20 +38,54 @@ An opaque origin can never be listed, and tenant hosts are simply not listed.
   and the fallback page below, from Avarok's control Worker on a new route; nothing user-authored
   ever runs there. Self-hosted servers keep their own `security_key_rp_id` (kernel
   `sign_in/config.rs:9`, `:48`); the change is the hosted product's configuration.
-- **Browser support for Related Origin Requests**: Chrome/Edge 128+, Safari on macOS 15+ and iOS 18+
-  (https://passkeys.dev/device-support/); for Firefox the sources disagree (passkeys.dev lists
-  "Firefox 152+", web.dev says "as of January 2026, Firefox is still considering the feature"), so
-  the design does not rely on it.
-- **Fallback (R1-popup)**, for any engine without ROR: the UI opens a top-level window on
-  `https://id.avarok.net/ceremony`, which is within the RP ID natively. It runs the ceremony and
-  returns the PRF output with `window.opener.postMessage(result, "https://work.avarok.net")`; the
-  browser delivers it only if the opener really is that origin, so a tenant page that opens the
-  window receives nothing. The page sends `frame-ancestors 'none'` and is script-pinned (SRI, no
-  third-party scripts). The UI must not send a COOP that severs its opener (it sends none today,
-  `control/ui.mjs:64-73`).
+- **Sign-in on `work.avarok.net`** is described step by step in 7.1.1: no redirect where the
+  browser supports Related Origin Requests, a popup where it does not.
 - **The native agent** runs ceremonies with origin `https://<rp_id>` itself
   (https://github.com/Avarok-Cybersecurity/Citadel-Protocol/blob/191a683c/citadel_proto/src/proto/pq_sign_in/security_key/native.rs#L341-L343),
   so it follows the server's new RP ID with no change.
+
+### 7.1.1 Signing in on `work.avarok.net` with a security key: is there a redirect?
+
+**No redirect in browsers with Related Origin Requests; a popup, never a redirect, elsewhere.**
+The owner decided the RP ID (D3, 2026-11-30): `id.avarok.net`.
+
+1. **With ROR (the normal path).** The page on `https://work.avarok.net` calls
+   `navigator.credentials.get({ publicKey: { rpId: "id.avarok.net", ... } })` in place. The
+   browser sees that `work.avarok.net` is not within `id.avarok.net`, fetches
+   `https://id.avarok.net/.well-known/webauthn`, finds the page's exact origin in `origins`, and
+   runs the ceremony; the member touches the key and stays on the page. No navigation, no second
+   tab, and the PRF output comes back to the page exactly as it does today
+   (https://w3c.github.io/webauthn/ §5.11; https://web.dev/articles/webauthn-related-origin-requests).
+2. **Without ROR (fallback).** The UI detects the refusal (a `SecurityError` naming the RP ID, or
+   `PublicKeyCredential.getClientCapabilities()` reporting no `relatedOrigins` where that call
+   exists) and opens a popup on `https://id.avarok.net/ceremony`, where the RP ID is native. The
+   popup runs the ceremony and returns the result by `postMessage`, with an **exact origin check
+   on both sides**:
+   - the popup sends with `window.opener.postMessage(result, "https://work.avarok.net")`, so the
+     browser drops the message unless the opener is exactly that origin, and it first checks that
+     the request it received came from `event.origin === "https://work.avarok.net"`;
+   - the UI accepts a reply only if `event.origin === "https://id.avarok.net"` and
+     `event.source` is the window it opened, and matches a one-time nonce it put in the request.
+   The member's main page never navigates; the popup closes itself after replying. A tenant page
+   that opens the popup receives nothing, because the reply is addressed to the UI's origin only.
+   The ceremony page sends `frame-ancestors 'none'` and is script-pinned (SRI, no third-party
+   scripts). The UI must not send a COOP header that severs its opener; it sends none today
+   (`control/ui.mjs:64-73`).
+3. **The ROR origin list.** `https://id.avarok.net/.well-known/webauthn` is exactly
+   `{"origins": ["https://work.avarok.net"]}`: one exact origin, **never a tenant host**, never a
+   wildcard (the format has none), never `null`. Adding any `*.work.avarok.net` host would hand
+   that host's pages the RP ID and undo layer 3; gate G-RP-SCOPE fails if one is listed.
+
+**Browser support for ROR** (sources fetched 2026-11-30):
+
+| Engine | Support | Source |
+|---|---|---|
+| Chrome and Edge, desktop and Android | 128+ | https://passkeys.dev/device-support/ |
+| Safari | 18+ (macOS 15+, iOS and iPadOS 18+) | https://webkit.org/blog/15865/webkit-features-in-safari-18-0/ ("adds support for using passkeys across related origins"); passkeys.dev |
+| Firefox | **unsettled**: passkeys.dev lists 152+; web.dev says "As of January 2026, Firefox is still considering the feature"; Firefox 152's release notes (https://developer.mozilla.org/en-US/docs/Mozilla/Firefox/Releases/152) do not mention it | treated as unsupported; Firefox uses the popup |
+
+The popup path is therefore not an edge case: it is how Firefox members sign in until G-ROR
+proves otherwise in a real Firefox, at which point the detection in step 2 picks ROR on its own.
 
 ### Migration (E5) and what it costs
 
