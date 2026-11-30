@@ -93,7 +93,7 @@ describe("Content-Signal and Link", () => {
   it("are on the public landing page", async () => {
     const r = await navigate("/");
     expect(r.status).toBe(200);
-    expect(r.headers.get("content-signal")).toBe("ai-train=no, search=yes, ai-input=yes");
+    expect(r.headers.get("content-signal")).toBe("search=yes, ai-input=yes, ai-train=yes");
     const origin = productionEnv().PUBLIC_ORIGIN;
     expect(r.headers.get("link")).toBe(`<${origin}/>; rel="canonical", <${origin}/index.md>; rel="alternate"; type="text/markdown"`);
   });
