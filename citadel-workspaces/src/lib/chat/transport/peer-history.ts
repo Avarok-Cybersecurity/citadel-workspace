@@ -8,7 +8,7 @@
  */
 import type { P2PMessengerManager } from '@/lib/p2p/p2p-messenger-manager';
 import type { ConversationMetadata, MessagePage, P2PMessage } from '@/lib/p2p/p2p-types';
-import type { ChatPeer } from '@/lib/cdoc/chat/chat-app-ports';
+import type { ChatPeer } from '@/lib/chat/chat-peer';
 import { MESSAGES_EXPIRED_EVENT, type MessagesExpired } from '@/lib/p2p/retention';
 import { eventEmitter } from '@/lib/event-emitter';
 import { notificationService } from '@/lib/notification-service';

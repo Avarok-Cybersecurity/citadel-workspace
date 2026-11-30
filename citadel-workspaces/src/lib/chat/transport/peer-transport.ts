@@ -5,7 +5,7 @@
  * (straight to the peer, or into their storage from the send dialog). Every feature is present.
  */
 import { P2PMessengerManager } from '@/lib/p2p/p2p-messenger-manager';
-import type { ChatPeer } from '@/lib/cdoc/chat/chat-app-ports';
+import type { ChatPeer } from '@/lib/chat/chat-peer';
 import { fileTransferService } from '@/lib/file-transfer';
 import type { FileTransfer } from '@/lib/file-transfer/types';
 import { transferDetails, type FileDetails } from '@/components/layout/sidebar/file-details';

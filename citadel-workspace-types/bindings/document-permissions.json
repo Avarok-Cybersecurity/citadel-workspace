@@ -1,0 +1,14 @@
+{
+  "chat": {
+    "append": "SendMessages",
+    "awareness": "ViewContent",
+    "pull": "ViewContent",
+    "store_snapshot": "SendMessages"
+  },
+  "page": {
+    "append": "EditMdx",
+    "awareness": "ViewContent",
+    "pull": "ViewContent",
+    "store_snapshot": "EditMdx"
+  }
+}

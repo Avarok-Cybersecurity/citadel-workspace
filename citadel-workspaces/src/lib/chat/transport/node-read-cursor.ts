@@ -8,7 +8,7 @@
  * newest target. A cursor the server already holds is not written again, so opening a channel
  * you have read costs nothing. A refused write is reported and forgotten: the next read retries.
  */
-import type { Clock } from '@/lib/cdoc/collab/ports';
+import type { Clock } from '@/lib/host-ports/clock';
 
 export const READ_CURSOR_GAP_MS: number = 2_000;
 

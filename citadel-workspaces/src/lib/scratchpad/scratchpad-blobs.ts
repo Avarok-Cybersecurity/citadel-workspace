@@ -15,7 +15,7 @@
 import { decode as cborDecode, encode as cborEncode } from 'cbor-x';
 import { isGenuinelyAbsent } from '@/lib/storage/absence';
 import { ownedBytes } from '@/lib/utils/encoding-utils';
-import type { LocalDbPort } from '@/lib/cdoc/chat/chat-local-db';
+import type { LocalDbPort } from '@/lib/host-ports/agent-local-db';
 import { isChatDocId } from '@/lib/cdoc/chat/chat-wire';
 
 /** The largest file the scratchpad keeps: it travels to the agent over this page's socket. */

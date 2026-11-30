@@ -16,7 +16,7 @@
  * One request per (owner, key) waits at a time, so a resend never queues a duplicate.
  */
 import type { DocumentsRequest } from 'citadel-workspace-client-ts';
-import type { Clock } from './ports';
+import type { Clock } from '@/lib/host-ports/clock';
 
 interface Queued {
   readonly owner: object;

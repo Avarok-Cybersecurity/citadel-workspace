@@ -1,0 +1,192 @@
+{
+  "src/components/__tests__/settings-reminds-of-an-unchecked-phrase.test.tsx": [
+    "src/lib/cdoc/collab/__tests__/doubles/memory-storage"
+  ],
+  "src/components/__tests__/the-disconnect-modal-names-its-choices.test.tsx": [
+    "src/lib/cdoc/collab/__tests__/doubles/memory-storage"
+  ],
+  "src/components/chat/attachments/__tests__/a-chat-file-opens-in-its-app.test.tsx": [
+    "src/lib/cdoc/runtime-loader"
+  ],
+  "src/components/chat/attachments/ChatFileOpened.tsx": [
+    "src/components/documents/DocsFileView",
+    "src/lib/cdoc/runtime-loader"
+  ],
+  "src/components/citadel-apps/marketplace/__tests__/consent-panel-gate.test.tsx": [
+    "src/lib/cdoc/collab/__tests__/doubles/manual-clock"
+  ],
+  "src/components/citadel-apps/marketplace/__tests__/marketplace-harness.tsx": [
+    "src/lib/cdoc/collab/__tests__/doubles/manual-clock"
+  ],
+  "src/components/file-manager/__tests__/a-docs-file-opens-in-citadel-docs.test.tsx": [
+    "src/lib/cdoc/__tests__/files-rig",
+    "src/lib/cdoc/__tests__/wasm-rig",
+    "src/lib/cdoc/runtime"
+  ],
+  "src/components/file-manager/DocsFileScreen.tsx": [
+    "src/components/documents/DocsFileView",
+    "src/components/documents/NotOpened",
+    "src/lib/cdoc/runtime-loader"
+  ],
+  "src/components/file-manager/FileManagerContent.tsx": [
+    "src/lib/cdoc/runtime-loader"
+  ],
+  "src/components/layout/sidebar/__tests__/sign-out-never-claims-more-than-the-agent-confirmed.test.ts": [
+    "src/lib/cdoc/collab/__tests__/doubles/memory-storage"
+  ],
+  "src/components/layout/sidebar/FocusedTree/NodeActionsMenu.tsx": [
+    "src/components/documents/document-placement"
+  ],
+  "src/components/layout/sidebar/HierarchySidebarModals.tsx": [
+    "src/components/documents/NewAppPageDialog",
+    "src/components/documents/NewDocumentDialog"
+  ],
+  "src/components/layout/sidebar/use-new-app-page.ts": [
+    "src/components/documents/NewAppPageDialog",
+    "src/components/documents/document-placement"
+  ],
+  "src/components/layout/sidebar/use-new-document.ts": [
+    "src/components/documents/NewDocumentDialog",
+    "src/components/documents/document-placement"
+  ],
+  "src/components/member/MemberManagementModal.tsx": [
+    "src/components/documents/save/sync-for-new-readers"
+  ],
+  "src/components/office/__tests__/a-node-channel-shares-live-documents.test.tsx": [
+    "src/lib/cdoc/runtime-loader"
+  ],
+  "src/components/p2p/__tests__/a-chat-document-opens-when-it-is-made.test.tsx": [
+    "src/components/documents/__tests__/editor-harness",
+    "src/lib/cdoc/__tests__/wasm-rig",
+    "src/lib/cdoc/runtime",
+    "src/lib/cdoc/runtime-loader"
+  ],
+  "src/components/p2p/__tests__/an-earlier-chat-document-says-why-it-does-not-open.test.tsx": [
+    "src/components/documents/__tests__/editor-harness",
+    "src/lib/cdoc/__tests__/wasm-rig",
+    "src/lib/cdoc/runtime",
+    "src/lib/cdoc/runtime-loader"
+  ],
+  "src/components/p2p/__tests__/doubles/chat-document-steps.ts": [
+    "src/lib/cdoc/chat/__tests__/doubles/browser-tabs",
+    "src/lib/cdoc/chat/__tests__/doubles/chat-pair",
+    "src/lib/cdoc/chat/chat-local-db",
+    "src/lib/cdoc/chat/chat-ports"
+  ],
+  "src/components/p2p/__tests__/doubles/chat-document-world.tsx": [
+    "src/lib/cdoc/chat/__tests__/doubles/browser-tabs",
+    "src/lib/cdoc/chat/__tests__/doubles/fake-agent-local-db"
+  ],
+  "src/components/p2p/bubbles/__tests__/a-received-file-opens-in-its-app.test.tsx": [
+    "src/lib/cdoc/runtime-loader"
+  ],
+  "src/components/p2p/chat-document/__tests__/what-a-document-tab-opens.test.ts": [
+    "src/components/documents/chat-replica"
+  ],
+  "src/components/p2p/chat-document/chat-document-opening.ts": [
+    "src/components/documents/chat-replica"
+  ],
+  "src/components/p2p/chat-document/ChatDocumentPane.tsx": [
+    "src/components/documents/DocumentHost",
+    "src/lib/cdoc/document-source",
+    "src/lib/cdoc/runtime-loader"
+  ],
+  "src/components/p2p/chat-document/use-chat-documents.ts": [
+    "src/components/documents/chat-replica",
+    "src/components/documents/node-chat-document"
+  ],
+  "src/components/p2p/LiveDocumentModal.tsx": [
+    "src/components/documents/CitadelAppPicker"
+  ],
+  "src/components/permissions/use-member-permission-editor.ts": [
+    "src/components/documents/save/sync-for-new-readers"
+  ],
+  "src/components/settings/__tests__/dev-mode-shows-the-leader-indicator.test.tsx": [
+    "src/lib/cdoc/collab/__tests__/doubles/memory-storage"
+  ],
+  "src/components/settings/DocumentsOnThisDeviceSection.tsx": [
+    "src/components/documents/save/AtRestSwitch"
+  ],
+  "src/components/share/use-share-launcher.tsx": [
+    "src/components/documents/save/sync-for-new-readers"
+  ],
+  "src/components/sign-in/__tests__/a-skipped-phrase-check-finishes-the-step.test.tsx": [
+    "src/lib/cdoc/collab/__tests__/doubles/memory-storage"
+  ],
+  "src/components/terms/__tests__/the-terms-gate.test.tsx": [
+    "src/lib/cdoc/collab/__tests__/doubles/memory-storage"
+  ],
+  "src/components/workspace/__tests__/a-document-opens-from-the-kept-tree-while-offline.test.tsx": [
+    "src/lib/cdoc/collab/__tests__/doubles/memory-storage"
+  ],
+  "src/components/workspace/OfflineKeptNode.tsx": [
+    "src/components/documents/DocumentView"
+  ],
+  "src/components/workspace/WorkspaceView.tsx": [
+    "src/components/documents/DocumentView"
+  ],
+  "src/lib/at-rest/__tests__/doubles/device-records.ts": [
+    "src/lib/cdoc/collab/__tests__/doubles/memory-storage"
+  ],
+  "src/lib/at-rest/__tests__/doubles/kept-records.ts": [
+    "src/lib/cdoc/collab/__tests__/doubles/memory-device",
+    "src/lib/cdoc/collab/document-cache",
+    "src/lib/cdoc/collab/ports"
+  ],
+  "src/lib/chat/__tests__/a-full-workspace-says-why-a-document-was-not-made.test.ts": [
+    "src/lib/cdoc/collab/session-errors"
+  ],
+  "src/lib/chat/chat-document-limit.ts": [
+    "src/lib/cdoc/collab/session-errors"
+  ],
+  "src/lib/chat/transport/__tests__/channel-signals-keep-the-servers-pace.test.ts": [
+    "src/lib/cdoc/collab/__tests__/doubles/manual-clock"
+  ],
+  "src/lib/chat/transport/__tests__/the-scratchpad-is-a-chat-with-nobody-at-the-other-end.test.ts": [
+    "src/lib/cdoc/chat/chat-app-ports"
+  ],
+  "src/lib/citadel-apps/docs-file-kinds.ts": [
+    "src/lib/cdoc/editor/file-formats"
+  ],
+  "src/lib/document-save/__tests__/a-kept-edit-answer-stands-in-offline.test.ts": [
+    "src/lib/cdoc/collab/__tests__/doubles/memory-storage"
+  ],
+  "src/lib/document-save/__tests__/signing-out-asks-before-deleting-unsent-edits.test.ts": [
+    "src/lib/cdoc/collab/__tests__/doubles/memory-storage"
+  ],
+  "src/lib/document-save/__tests__/signing-out-sends-a-chat-documents-edits-to-its-channel.test.ts": [
+    "src/lib/cdoc/__tests__/no-pictures",
+    "src/lib/cdoc/__tests__/wasm-rig",
+    "src/lib/cdoc/collab/__tests__/doubles/memory-device",
+    "src/lib/cdoc/collab/__tests__/doubles/memory-storage",
+    "src/lib/cdoc/collab/headless-sync",
+    "src/lib/cdoc/collab/instance-locks",
+    "src/lib/cdoc/collab/replica-keeper",
+    "src/lib/cdoc/editor/controller",
+    "src/lib/cdoc/editor/editor-opener",
+    "src/lib/cdoc/editor/editor-session",
+    "src/lib/cdoc/runtime-loader"
+  ],
+  "src/lib/document-sync-requests.ts": [
+    "src/lib/cdoc/collab/headless-sync"
+  ],
+  "src/lib/multi-instance/__tests__/leadership-is-read-when-asked.test.ts": [
+    "src/lib/cdoc/collab/__tests__/doubles/memory-storage"
+  ],
+  "src/lib/multi-instance/__tests__/the-leader-claims-on-a-connection-that-is-ready.test.ts": [
+    "src/lib/cdoc/collab/__tests__/doubles/memory-storage"
+  ],
+  "src/lib/p2p/chat-document-inbox.ts": [
+    "src/lib/cdoc/chat/chat-app-ports",
+    "src/lib/cdoc/pictures/app-pair-pictures"
+  ],
+  "src/lib/scratchpad/scratchpad-blobs.ts": [
+    "src/lib/cdoc/chat/chat-wire"
+  ],
+  "src/lib/sessions/__tests__/a-tab-lets-go-of-a-session-that-ended.test.ts": [
+    "src/lib/cdoc/collab/__tests__/doubles/memory-storage"
+  ],
+  "src/test-utils/docs-canvas-loaded.ts": [
+    "src/components/documents/DocsCanvas"
+  ]
+}

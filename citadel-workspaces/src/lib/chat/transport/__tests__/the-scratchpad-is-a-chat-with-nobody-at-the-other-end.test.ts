@@ -17,7 +17,7 @@ import { websocketService } from '@/lib/websocket-service';
 import type { P2PMessengerManager } from '@/lib/p2p/p2p-messenger-manager';
 import type { SendMessageOptions } from '@/lib/p2p/message-sender-types';
 import type { ChatMessage, ChatTransport, HistoryEvent, HistoryPort } from '../chat-transport';
-import type { LocalDbPort } from '@/lib/cdoc/chat/chat-local-db';
+import type { LocalDbPort } from '@/lib/host-ports/agent-local-db';
 
 const ME: bigint = 41n;
 const BOB: bigint = 42n;

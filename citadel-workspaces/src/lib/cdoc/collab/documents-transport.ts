@@ -29,7 +29,8 @@ import { answerPairing } from '@/lib/workspace-service/answers/answer-pairing';
 import { readAgentReconnectEvent, type AgentReconnectEvent } from '@/types/agent-reconnect';
 import { reconnectingTo } from '@/lib/reconnect/server-reconnect';
 import { DOCUMENTS_EVENT, type DocumentsEvent } from '@/lib/workspace-response-handler/documents-event';
-import type { DocumentsTransport, LinkState } from './ports';
+import type { DocumentsTransport } from './ports';
+import type { LinkState } from '@/lib/host-ports/link-state';
 
 export function workspaceDocumentsTransport(sender: ProtocolSender, chatDoc: string | null): DocumentsTransport {
   const selfCid: bigint | null = sender.currentCid;

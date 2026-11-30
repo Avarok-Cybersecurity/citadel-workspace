@@ -13,7 +13,9 @@ import { hexColor, type HexColor } from '../editor/model-values';
 import type { PeerIdentity } from '../collab/ports';
 import { errorLog } from '@/lib/debug-config';
 import type { ChatStoreBackend, ChatTabs, ChatTransport } from './chat-ports';
-import { localDbChatStore, type LocalDbPort } from './chat-local-db';
+import { localDbChatStore } from './chat-local-db';
+import { agentLocalDb } from '@/lib/host-ports/agent-local-db';
+import type { ChatPeer } from '@/lib/chat/chat-peer';
 import type { ChatKeeperPorts } from './chat-replica-keeper';
 import { CHAT_SYNC } from './chat-config';
 import { recordClosedDocumentCommand, type InboxOutcome } from './chat-inbox';
@@ -21,19 +23,6 @@ import { localChatTransport } from './chat-local-transport';
 import { runtimeOfItsOwnDiff } from './chat-snapshot-diff';
 import { CHAT_TABS_CHANNEL, chatTabs, webLocks } from './chat-tabs';
 import { isSelfConversation } from '@/lib/scratchpad/self-conversation';
-
-/** The chat's other person: who the document is kept in step with, and how their caret is labelled. */
-export interface ChatPeer {
-  readonly cid: bigint;
-  readonly name: string;
-  /** Picks the caret's colour, as the avatar's. */
-  readonly username: string;
-}
-
-export const agentLocalDb: LocalDbPort = {
-  get: (cid: bigint, key: string): Promise<{ readonly value: Uint8Array } | null> => websocketService.sendLocalDBGet(cid, key),
-  set: (cid: bigint, key: string, value: Uint8Array): Promise<void> => websocketService.sendLocalDBSet(cid, key, value),
-};
 
 /** This window among the browser's others: opened on first use, kept for the page's life. */
 let tabs: ChatTabs | null = null;

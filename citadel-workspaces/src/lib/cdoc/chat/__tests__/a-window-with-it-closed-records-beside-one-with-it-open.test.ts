@@ -11,7 +11,7 @@ import type { EditorSession } from '../../editor/editor-session';
 import { realReplicas, snapshotText, typeInto } from '../../collab/__tests__/doubles/real-replicas';
 import { CHAT_SYNC } from '../chat-config';
 import type { InboxOutcome } from '../chat-inbox';
-import type { LocalDbPort } from '../chat-local-db';
+import type { LocalDbPort } from '@/lib/host-ports/agent-local-db';
 import type { StoredBase } from '../chat-ports';
 import { newBrowser, openWindow, type Browser, type BrowserWindow, type OpenDocument } from './doubles/browser-windows';
 import { ALICE, BLANK, BOB } from './doubles/chat-pair';

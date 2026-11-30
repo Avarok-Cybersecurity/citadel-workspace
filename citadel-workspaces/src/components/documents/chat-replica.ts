@@ -12,7 +12,7 @@ import { toast } from 'sonner';
 import type { EditorSession } from '@/lib/cdoc/editor/editor-session';
 import type { CdocChatTitleStamp } from '@/types/cdoc-chat-sync';
 import type { ChatDocumentOrigin } from '@/lib/cdoc/chat/chat-replica-keeper';
-import type { ChatPeer } from '@/lib/cdoc/chat/chat-app-ports';
+import type { ChatPeer } from '@/lib/chat/chat-peer';
 import type { ChatDocumentSync } from '@/lib/cdoc/chat/chat-sync';
 import type { ChatSyncProblem } from '@/lib/cdoc/chat/chat-problems';
 import { createValueStore, type ValueStore } from '@/lib/value-store';
@@ -21,7 +21,6 @@ import type { PicturePlan } from '@/lib/cdoc/pictures/picture-plan';
 import { isSelfConversation } from '@/lib/scratchpad/self-conversation';
 
 export type { ChatDocumentOrigin } from '@/lib/cdoc/chat/chat-replica-keeper';
-export type { ChatPeer } from '@/lib/cdoc/chat/chat-app-ports';
 
 export interface ChatDocumentRequest {
   /** The id the chat message named the document by. */
