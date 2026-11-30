@@ -13,19 +13,19 @@
 | The catalogue auto-merges a bad first-party entry | step 1 onwards | entry checks (schema, signature, import set, sizes), plus yank and `Rollback`; third-party entries never auto-merge |
 | Artefact history in Worker static assets is bounded by redeploys | step 1 onwards | the registry keeps every version any catalogue lists; `github_pinned` keeps every version forever; R2 if this proves tight (D4) |
 | Large documents break the ABI-1 budgets (256 MiB, 2 s) | step 7 | incremental import across frames; a second module for PDF; measured by the moved perf gates before the switch |
-| Two copies of a shared type during step 0 | step 0 | old paths re-export for one release only; the import gate removes them |
+| A shared type reached through Docs during the move | step 0 | moved to stack modules with every importer updated, no re-exports; the import gate stops new imports into Docs |
 | The permission drift (`EditContent` in the UI, `EditMdx` on the server) hides behind the move | now | fixed in step 0 with a failing-first test |
 | Several agents share one backend and one worktree | all code steps | no Docker or integration runs from agents; one mega-PR per repo; explicit-path staging |
 
 ## Owner decisions
 
-Each is a question with a recommendation. **Blocking for step 1: D3, D4 and D5. Step 0 needs none of
+Each is a question with a recommendation, or the owner's answer where one has been given. **Blocking for step 1: D3, D4 and D5. Step 0 needs none of
 them and can start at once.**
 
-**D1. Where does Docs live, and may the moved UI code be relicensed?**
-Recommend citadel-docs (engine and app in one repo, one release). The UI code moving out of this repo is
-AGPL-3.0-or-later here and would become MIT OR Apache-2.0 there. Alternative: a new AGPL repo,
-`citadel-docs-app`, at the cost of a third pin. *Blocks step 5.*
+**D1. Where does Docs live, and may the moved UI code be relicensed?** *Decided 2026-11-30.*
+Docs lives in citadel-docs (engine and app in one repo, one release). The UI code that moves there from
+this repo, AGPL-3.0-or-later here, is relicensed MIT OR Apache-2.0. The alternative, a new AGPL repo
+`citadel-docs-app`, was not taken. *Unblocks step 5.*
 
 **D2. May first-party apps run as signed glue loaded at runtime from the registry, as a stage?**
 Recommend yes, first-party only, ending for Docs when it reaches ABI-1. Without it, Docs stays in the

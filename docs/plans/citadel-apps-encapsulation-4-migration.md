@@ -27,8 +27,8 @@ Steps 2 and 4 are independent of each other and can run in parallel.
 
 - **Moves**: `Clock`, `LinkState`, `ChatPeer`, `LocalDbPort`/`agentLocalDb`, `isChatDocId`,
   `DocumentSessionProblem` and the file-format table out of `lib/cdoc` into stack modules
-  (`lib/host-ports`, `lib/chat`, `lib/scratchpad`), re-exported from their old paths for one
-  release. The Docs edit gate asks the kernel's `required_permission` (fixes the `EditContent` and
+  (`lib/host-ports`, `lib/chat`, `lib/scratchpad`), every importer updated and nothing
+  re-exported from the old paths. The Docs edit gate asks the kernel's `required_permission` (fixes the `EditContent` and
   `EditMdx` drift, part 1 §7).
 - **Gate**: a new check that no file outside `lib/cdoc` and `components/documents` imports them,
   except an allowlist of mount points that shrinks to zero by step 6 (a ratchet, like the file-length
@@ -122,7 +122,7 @@ Steps 2 and 4 are independent of each other and can run in parallel.
 
 After a release with no rollback: delete the bundled Docs and Calendar, `vendor/`, `public/cdoc`,
 `public/fonts/cdoc`, the Docs entries in the bundle budget, `check-ui-mounts-serve-cdoc.mjs`, the
-`bundled_glue` switch, and the old-path re-exports. The import gate's allowlist reaches zero. The
+`bundled_glue` switch. The import gate's allowlist reaches zero. The
 budget falls by the Docs and Calendar chunks; the PWA precache falls by about 7 MB (the Docs and Calendar binaries and patterns; the fonts were never precached).
 
 ## Step 7: ABI minor 2 and Docs on ABI-1

@@ -11,7 +11,7 @@ release tag. The kernel keeps depending on `cdoc-crdt` alone, by tag (2.4).
 A separate `citadel-docs-app` repo would add a third pin (app to engine) and a cross-repo bump on
 every engine fix, which is the coupling this effort removes. Its one advantage is licence: the UI
 code being moved (`lib/cdoc`, `components/documents`) is AGPL-3.0-or-later here, and citadel-docs
-is MIT OR Apache-2.0. Moving it relicenses it; that is decision D1 (part 5).
+is MIT OR Apache-2.0. Moving it relicenses it, which the owner approved (D1, part 5).
 
 The id is `net.avarok.docs`, beside `net.avarok.calendar`. Existing node metadata saying
 `{app: "docs"}` is read as that id (part 4, data); nothing is rewritten.
