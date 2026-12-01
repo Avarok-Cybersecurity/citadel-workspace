@@ -1,6 +1,6 @@
 /**
  * The global catalogue's format: apps/catalogue/catalogue.json in the parent repository, served as
- * /apps/catalogue.json. One entry per app: its id and version (readable in review), where its
+ * /app-catalogue.json. One entry per app: its id and version (readable in review), where its
  * manifest is published, the manifest's exact bytes (what the publisher signed, and what is shown)
  * and the publisher's detached signature.
  *

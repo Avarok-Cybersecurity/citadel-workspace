@@ -1,5 +1,5 @@
 /**
- * The marketplace's listings: the global catalogue served with the UI (/apps/catalogue.json) and
+ * The marketplace's listings: the global catalogue served with the UI (/app-catalogue.json) and
  * what the kernel answers `ListCatalogue` with (the first-party releases the workspace was
  * provisioned with, and this workspace's registry entries whose audience admits the caller; it
  * filters, the UI never sees the rest), each read from
@@ -10,7 +10,7 @@ import { readManifestBytes, type ManifestReading } from './manifest/manifest-rul
 import { readCatalogue, type CatalogueReading, type ReadEntry } from './manifest/catalogue-format';
 import { compareVersions, parseAppVersion, type AppVersion } from './app-identity';
 
-export const GLOBAL_CATALOGUE_URL: string = '/apps/catalogue.json';
+export const GLOBAL_CATALOGUE_URL: string = '/app-catalogue.json';
 
 export type ListingOrigin = 'global' | 'workspace';
 
