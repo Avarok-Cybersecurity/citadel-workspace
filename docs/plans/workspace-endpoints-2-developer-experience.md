@@ -62,23 +62,25 @@ format 2 (encapsulation part 3.1), never in format 1. Proposed shape:
 ### The public face: a `site` block
 
 The owner's D1 makes `stealth.work.avarok.net` the company's forward-facing site, managed from the
-SDK. So the same manifest may also carry static pages:
+SDK, and D13 makes the SDK the only way to author it (part 9). So the same manifest may also carry
+pages, as SDK output only:
 
 ```json
 "site": {
   "root": "site/",
-  "files": [{ "path": "index.html", "sha256": "…", "bytes": 5120, "type": "text/html" }],
-  "not_found": "404.html",
-  "scripts": false,
-  "frame_ancestors": []
+  "runtime": "1.0",
+  "files": [{ "path": "index.page", "sha256": "…", "bytes": 5120, "type": "application/x-citadel-page+cbor" }],
+  "modules": [{ "path": "pricing.wasm", "sha256": "…", "abi": "citadel-page-abi-1" }],
+  "not_found": "404.page"
 }
 ```
 
 - Every file is hashed in the signed manifest (format 2 `resources`, encapsulation 3.1), so a page
   is as signed as a handler. Requests that match no endpoint route are served from `site`.
-- `scripts: false` (the default for a first release) serves pages with `sandbox` and no
-  `allow-scripts`; `true` needs the gate in part 6.2 (G-SCRIPTS) to have passed.
-- `frame_ancestors` lists the origins that may frame the pages; empty means none.
+- A page is a signed view-tree document rendered by Avarok's runtime; interactivity is an
+  optional page wasm module with allowlisted imports. HTML, JS, CSS and SVG files are refused by
+  the pipeline (part 9.8).
+- `frame_ancestors` is gone: no page may be framed (part 9.4).
 
 ## 2.3 The SDK: `endpoints::serve`
 
@@ -154,8 +156,10 @@ counts, revenue (from Stripe, part 5.1), and the kill switch.
 
 ## 2.6 What an SDK user cannot do
 
-- Run server-side JavaScript, upload a container image, or publish any file the manifest does not
-  hash. (Browser JavaScript in `site` pages is content: it runs in visitors' browsers, sandboxed.)
+- Run JavaScript anywhere, server or browser (D13), upload a container image, or publish any file
+  the manifest does not hash or that is not SDK output (part 9.8).
+- Render a password or other credential input, or sign anyone in except through `id.avarok.net`
+  (part 9.5, 9.6).
 - Bind a Cloudflare resource, open a TCP socket, or reach a host not in `egress.hosts`.
 - Set a cookie, read one, or use the host origin's storage or service workers: every document on
   the tenant host has an opaque origin, and `Set-Cookie` is stripped (part 4). The dispatcher's

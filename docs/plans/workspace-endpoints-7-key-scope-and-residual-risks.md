@@ -13,7 +13,8 @@
    Permissions-Policy second guard is also unsupported (4.4.1). Safari users would otherwise rest on
    an unverified code path.
 
-So customer scripts wait for layer 3 (E6 after E5); script-free content does not need it (D13).
+D13 (part 9) removes customer script entirely, so layer 3 now guards against a bug in Avarok's own
+runtime or in an engine's sandbox, not against customer code. It stays required (D3).
 
 ### The target: an RP ID that no tenant host is a suffix of
 
@@ -105,8 +106,8 @@ A credential is bound to its RP ID, so **every enrolled security key must be re-
    returned sign in with their other factors or recovery, then enrol again.
 5. **Cost**: one Citadel-Protocol change, a kernel and server-wasm config change, a UI flow, one
    extra minute and two or three touches per member with a key, and a support load at sunset.
-   Until sunset, old-RP keys remain exposed to any tenant-host page that runs script, which is why
-   E6 waits for the sunset, not just for E5's release.
+   Until sunset, old-RP keys are reachable from a tenant-host page only if Avarok's runtime calls
+   WebAuthn, which G-RUNTIME forbids (9.10). So under D13, E6 follows E5's release, not its sunset.
 
 ## 7.2 Alternatives considered for the key exposure
 
@@ -118,22 +119,30 @@ A credential is bound to its RP ID, so **every enrolled security key must be re-
 - **A Public Suffix List entry for `work.avarok.net`**: would make each tenant its own site, but a
   public suffix cannot be an RP ID or hold cookies, and the UI lives on it (7.4).
 
-## 7.3 Residual risks, stated plainly
+## 7.3 Threats, and which are prevented by construction (D13)
 
-These remain with all five layers in place. Each has an owner-visible mitigation; none is zero.
+D13 (part 9) makes customer artefacts SDK output only. **Construction** means no customer
+artefact can express the attack: the pipeline refuses it and the dispatcher will not serve it,
+whatever the second layer does. **Mitigated** means the attack can still be expressed, and review,
+takedown or the second layer (sandbox CSP, Permissions-Policy, header allowlist, reserved paths,
+egress Worker) reduces it. None of the mitigated rows is zero.
 
-| Risk | What it looks like | Mitigation | Left over |
-|---|---|---|---|
-| **Look-alike phishing on a trusted name** | `stealth.work.avarok.net/login` renders a perfect copy of the Citadel sign-in and asks for a password; the URL bar shows an Avarok name | members sign in only at `work.avarok.net` (said in the UI and in onboarding); security keys are phishing-resistant once layer 3 lands, and the sandbox blocks WebAuthn before that; the RA's automated review flags `site` pages containing password inputs or Citadel branding for human review; the abuse form and the kill switch take a page down in minutes | **passwords stay phishable**, as on any site with user content. The password factor is the weak one; recommending security keys is the real answer |
-| **Shared reputation** | one tenant's phishing page gets `*.work.avarok.net`, or `work.avarok.net` itself, onto a browser blocklist, taking down every workspace's server address and the UI | review of `site` releases, fast takedown, monitoring of the domain's blocklist status, abuse contact in `/.well-known/security.txt` | a blocklist listing at the wrong granularity is outside Avarok's control and would be an outage for every tenant; this is the main price of "everything in one place" (part 7.4) |
-| **Clickjacking** | a customer page frames the UI to trick a click; or another site frames a customer page | the UI already sends `frame-ancestors 'none'` and `X-Frame-Options: DENY` (`control/ui.mjs:57`, `:67`); customer pages default to `frame-ancestors 'none'` | a business that allows framing of its own pages owns that choice |
-| **Customer scripts calling Avarok with credentials** | `fetch("https://work.avarok.net/api/…", {credentials: "include"})` from a customer page | there are no ambient credentials to send (4.5); JSON routes refuse any Origin not allowlisted, and the page's is `null`; read-only public routes answer data that is public anyway | none known |
-| **Customer scripts driving a workspace socket** | a page opens `wss://stealth.work.avarok.net` and replays phished credentials | 4.5: refuse browser upgrades whose Origin is not the UI's | a native script is unaffected, but that is true of any attacker with the password |
-| **Popups that escape the sandbox** | `allow-popups-to-escape-sandbox` lets a customer page open an unsandboxed window | the window gets only what its own URL is served with: on a tenant host the dispatcher sandboxes it again; a `blob:` or `about:blank` popup inherits the creator's opaque origin (4.4.1); elsewhere it is just another website | a popup to an attacker's own site is ordinary phishing, as from any link |
-| **A browser bug in sandbox enforcement** | an engine fails to make the document opaque, or leaks WebAuthn to it | layer 3 makes the RP ID unreachable from any tenant host regardless; Permissions-Policy as a second guard where honoured | an engine bug that also breaks RP ID scoping would hit every site on the web |
-| **Dispatcher or firewall bug** | a code path forgets the sandbox header or forwards `Set-Cookie` | allowlist design, pure unit tests with negative controls, a production probe (G-PROBE) that fetches every live tenant host and fails the deploy if any response lacks the policy | the window between a bad deploy and the probe; layer 3 bounds the damage to non-key data |
-| **Visitor-side abuse** | crypto mining or heavy scripts in visitors' browsers | acceptable-use terms, CPU-free for Avarok, takedown | none for Avarok's systems |
-| **Tenant-to-tenant** | one tenant's page reads another's visitor data | opaque origins hold no storage; the dispatcher's visitor cookie is host-only; WfP untrusted mode gives each user Worker its own cache (part 3.4) | same site for all tenants, so nothing relies on `SameSite` |
+| Threat | What it looks like | First layer (D13) | Second layer | Status | Left over |
+|---|---|---|---|---|---|
+| **Key phishing from a tenant page** | page script calls WebAuthn for the members' RP and takes a PRF output | no customer script; wasm has no credentials import (9.3); the runtime never calls it (G-RUNTIME) | opaque origin; Permissions-Policy where honoured; RP ID `id.avarok.net` lists no tenant host (7.1) | **construction** | a bug in Avarok's runtime, still behind the sandbox and the RP move |
+| **Password field on a look-alike page** | `stealth.work.avarok.net/login` copies Citadel's sign-in | no password-type input or credential autocomplete exists (9.5) | look-alike review (G-LOOKALIKE), banner, takedown | **construction** for a password field | see next row |
+| **Password asked in a plain text field** | a `text` input labelled "Citadel password" | the banner names the workspace on every page (9.7); visitors sign in only on `id.avarok.net` (9.6) | review flags password and sign-in copy; abuse report and kill switch | **mitigated** | passwords stay phishable by social engineering; security keys are the real answer |
+| **Shared reputation** | one tenant's page gets `*.work.avarok.net` or `work.avarok.net` onto a blocklist | content is SDK-rendered and reviewable, which narrows what can be abused | review, takedown, blocklist monitoring, `security.txt` abuse contact | **mitigated** | a listing at the wrong granularity is an outage for every tenant (7.4) |
+| **Clickjacking** | a customer page frames the UI, or another site frames a customer page | no frame element in the view tree; `frame-ancestors 'none'` is fixed by the runtime policy, not a manifest option (9.4) | the UI sends `frame-ancestors 'none'` and `X-Frame-Options: DENY` (`control/ui.mjs:57`, `:67`) | **construction** | none known |
+| **Calls to Avarok with credentials** | `fetch("https://work.avarok.net/api/…", {credentials: "include"})` | wasm can call only its own release's routes, by route name (9.3); `connect-src` is the tenant host | no ambient credentials exist (4.5); JSON routes refuse an Origin not allowlisted | **construction** | none known |
+| **Driving a workspace socket** | a page opens `wss://stealth.work.avarok.net` with phished credentials | no `WebSocket` import; `connect-src` excludes `wss:` | browser upgrades refused unless Origin is the UI's (E0, #338) | **construction** | a native script with the password, as for any attacker |
+| **Popups that escape the sandbox** | a page opens an unsandboxed window | only the runtime opens a popup, and only to `id.avarok.net/sign-in` (9.6) | a `blob:`/`about:blank` popup inherits the opaque origin; tenant-host URLs are re-sandboxed (4.4.1) | **construction** | none known |
+| **Covering or removing the banner** | an overlay hides "belongs to <workspace>" | no CSS, no DOM access, no overlapping layout (9.2, 9.7) | G-BANNER in three engines | **construction** | none known |
+| **Serving unsigned or non-SDK content** | an uploaded HTML/JS/SVG file, or bytes changed after signing | pipeline validation and RA countersignature; the dispatcher serves only hashed, countersigned files (9.8) | header allowlist; attachment disposition for unknown types (4.3) | **construction** | none known |
+| **Tenant-to-tenant** | one tenant's page reads another's visitor data | no storage import; visit data is keyed per deployment server-side | opaque origins hold no storage; host-only visitor cookie; WfP untrusted mode (3.4) | **construction** | none known |
+| **Visitor-side abuse** | mining or heavy work in visitors' browsers | fuel-instrumented wasm with a per-event budget (9.3) | acceptable-use terms, takedown | **mitigated** | bounded CPU, not none |
+| **Bug in Avarok's runtime, dispatcher or firewall** | a code path renders an unlisted element or forgets a header | allowlist design; G-RUNTIME, G-PIPELINE, G-SERVE-SIGNED, G-ADDED with negative controls | opaque-origin sandbox; production probe G-PROBE fails the deploy | **mitigated** | the window between a bad deploy and the probe; layer 3 bounds the damage to non-key data |
+| **A browser bug in sandbox enforcement** | an engine fails to make the document opaque | nothing customer-authored can call the APIs anyway | RP ID scoping; Permissions-Policy where honoured | **construction** (for customer code) | an engine bug that also breaks RP scoping would hit every site |
 
 ## 7.4 What "everything in one place" costs, honestly
 
@@ -143,6 +152,8 @@ These remain with all five layers in place. Each has an owner-visible mitigation
   every defence above must work without site boundaries.
 - **The public face cannot use origin storage, cookies or service workers**, so no offline PWA,
   no cookie-based analytics and no third-party widgets that need either (4.4.2).
+- **No customer JavaScript at all** (D13): no analytics snippets, chat widgets or embedded
+  third-party scripts. Pages are as expressive as the SDK's view tree and page wasm allow (part 9).
 - **Reputation is pooled** (7.3).
 - In exchange: one name, one certificate, one place to manage, and the workspace's own address is
   its storefront, which is what the owner asked for.

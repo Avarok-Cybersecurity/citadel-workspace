@@ -81,11 +81,10 @@ know is dropped too, so a future browser feature cannot be switched on by a tena
 
 **Added by the dispatcher to every tenant-host response, customer-authored or not**
 
-- `Content-Security-Policy: sandbox allow-forms allow-popups allow-popups-to-escape-sandbox`, plus
-  `allow-scripts` only when the site's `scripts` is true and gate G-SCRIPTS has passed (part 6.2).
-  Never `allow-same-origin` and never `allow-top-navigation*`. The same header carries
-  `frame-ancestors` from the manifest (default `'none'`) and `form-action` limited to the tenant
-  host. CSP sandbox is a header-only directive; a `<meta>` copy would be ignored (4.4.1), and the
+- `Content-Security-Policy`: the policy of part 9.4. The sandbox has `allow-scripts` only for
+  Avarok's runtime, which is the only script `script-src` admits (D13), and the popup flags only
+  for the sign-in popup. It never has `allow-same-origin` or `allow-top-navigation*`. It also
+  carries `frame-ancestors 'none'` and `form-action 'none'`. CSP sandbox is a header-only directive; a `<meta>` copy would be ignored (4.4.1), and the
   dispatcher's header cannot be removed by the page.
 - `Permissions-Policy: publickey-credentials-get=(), publickey-credentials-create=(),
   identity-credentials-get=(), otp-credentials=(), payment=(), camera=(), microphone=(),
@@ -137,8 +136,9 @@ test for this product, and contributing it upstream is cheap.
 1. In Chromium and Gecko, layer 1 alone blocks the ceremony. In **WebKit it is unproven**, and the
    second guard (Permissions-Policy) does nothing in WebKit or Gecko. So for Safari users the only
    certain defence is layer 3, which is why layer 3 is required (part 7.1).
-2. **Script-free pages are safe in every engine** whatever the above, because without
-   `allow-scripts` nothing can call `navigator.credentials`. That is what ships first (D13).
+2. **No customer code can call `navigator.credentials` in any engine**, whatever the above:
+   there is no customer script (D13), page wasm has no import for it, and the runtime never calls
+   it (part 9). The sandbox is the second layer.
 3. **Popups**: `allow-popups-to-escape-sandbox` makes popups unsandboxed, with "the real origin of
    whatever URL they load" (https://html.spec.whatwg.org/multipage/browsers.html). Every tenant-host
    URL is re-sandboxed by the dispatcher, and an `about:blank` or `blob:` popup inherits its creator's
@@ -154,10 +154,10 @@ test for this product, and contributing it upstream is cheap.
 | Lost | Replacement the dispatcher provides |
 |---|---|
 | cookies for their visitors | **visitor sessions**: on a top-level navigation the dispatcher sets `__Host-citadel-visit` (`HttpOnly`, `Secure`, `SameSite=Lax`); the handler reads and writes per-visit data through `session::get/set` in the SDK, stored server-side per deployment |
-| page script knowing who the visitor is | **page tokens**: the dispatcher injects `<meta name="citadel-page-token">` (via HTMLRewriter) into each HTML response, a 5-minute token bound to host, visit and deployment. Page script sends it as `Authorization: Bearer` on `fetch` to its own endpoints, which the dispatcher maps back to the visit; `Origin: null` with a token gets `Access-Control-Allow-Origin: *`, never credentials (part 8.1). The page's own same-host fetches are cross-site for cookies (its site for cookies is opaque, per https://httpwg.org/http-extensions/draft-ietf-httpbis-rfc6265bis.html), so the cookie could not do this job anyway |
-| forms that know the visitor | the dispatcher adds a hidden `citadel_page_token` input to same-host forms; a POST without a valid one is refused (CSRF protection the business gets for free) |
+| the runtime knowing who the visitor is | **page tokens**: the dispatcher writes `<meta name="citadel-page-token">` into the HTML shell it serves (part 9.2), a 5-minute token bound to host, visit and deployment. The runtime sends it as `Authorization: Bearer` on `fetch` to its own endpoints, which the dispatcher maps back to the visit; `Origin: null` with a token gets `Access-Control-Allow-Origin: *`, never credentials (part 8.1). The page's own same-host fetches are cross-site for cookies (its site for cookies is opaque, per https://httpwg.org/http-extensions/draft-ietf-httpbis-rfc6265bis.html), so the cookie could not do this job anyway |
+| forms that know the visitor | a form is a view-tree node; the runtime submits it with `call.endpoint` and the page token, and a request without a valid token is refused (CSRF protection the business gets for free) |
 | `localStorage` / IndexedDB | per-visit server storage above; or the endpoint's own KV (part 3.6) |
-| sign-in for the business's customers | dispatcher-run `/.citadel/auth/*` (magic link, or Sign in with Citadel completed on `work.avarok.net`) ending in a visitor session (part 8.3) |
+| sign-in for the business's customers | only Avarok's hosted flow on `id.avarok.net`, opened as a popup by the runtime and completed at the reserved `/.citadel/auth/callback`, ending in a visitor session (part 9.6) |
 | service worker, offline, push | none on the tenant host (stated cost, 7.4) |
 | `alert`/`confirm`/`print`, downloads, top navigation | blocked (no `allow-modals`, `allow-downloads`, `allow-top-navigation`); downloads are served as attachments by the dispatcher instead |
 | third-party widgets needing their own cookies or storage in the page | not supported in the page; payments go through a redirect to Stripe Checkout (`/.citadel/billing`) |

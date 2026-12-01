@@ -58,8 +58,8 @@ mistake for one. Request headers named `x-citadel-*` are stripped on entry.
   assertion is exchanged once at `/.citadel/session` for a short-lived bearer token (15 minutes,
   audience-bound, `__Host-` cookie or header). Membership is confirmed with the endpoints control
   service's narrow call to the control plane (part 3.7), never by the handler.
-- **Customers who are not members** need no workspace account: an emailed magic link or a "Sign in
-  with Citadel" identity creates a customer record on the business's side, linked to a Stripe
+- **Customers who are not members** need no workspace account: a magic link or a "Sign in with
+  Citadel" identity, both run only on `id.avarok.net` (part 9.6, D13), creates a customer record on the business's side, linked to a Stripe
   customer on the business's connected account (5.1).
 - **What never happens**: the handler receives no raw credential (keys, assertions and tokens are
   consumed by the dispatcher), and no Citadel session, CID-bound key or P2P channel is exposed.
