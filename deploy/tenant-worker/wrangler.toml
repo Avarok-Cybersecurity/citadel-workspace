@@ -124,6 +124,9 @@ CONTROL_HOST = "work.avarok.net"
 # document; changed only together with the key (DEPLOY.md step 4).
 CONTROL_SERVER_KEY_ISSUED_AT = "1794930356"
 PUBLIC_ORIGIN = "https://work.avarok.net"
+# The UI's origins, compared exactly: the control API's JSON routes (control/http.mjs readJson) and
+# a browser's WebSocket upgrade to a tenant (socketOriginRefused) accept only these. A native
+# client sends no Origin and is unaffected.
 ALLOWED_ORIGINS = "https://work.avarok.net"
 TURNSTILE_HOSTNAMES = "work.avarok.net"
 # Public: the widget's site key, the one the UI's create-workspace step renders

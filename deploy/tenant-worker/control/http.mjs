@@ -26,6 +26,18 @@ function onOff(env, name) {
 /** Whether `request` asks to become a WebSocket (the only thing a tenant host answers). */
 export const isWebSocketUpgrade = (request) => (request.headers.get("upgrade") ?? "").toLowerCase() === "websocket";
 
+/**
+ * The refusal for a socket a browser opened from a page that is not the UI, or null to accept it.
+ * A browser always names the opening page in `Origin` (`null` for a sandboxed or opaque one); a
+ * native client (the agent, the CLI) names none and is accepted. The UI's origins are the
+ * deployment's ALLOWED_ORIGINS, the same list the control API trusts (readJson), compared exactly.
+ */
+export function socketOriginRefused(request, cfg) {
+  const origin = request.headers.get("origin");
+  if (origin === null || cfg.allowedOrigins.includes(origin)) return null;
+  return refuse("cross-origin", "a workspace accepts sockets from its own site only", 403);
+}
+
 /** A tenant host serves one thing, the workspace's WebSocket; anything else is told only that. */
 export const upgradeRequired = () =>
   new Response("a workspace is reached over a WebSocket", {
