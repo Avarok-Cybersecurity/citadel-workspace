@@ -17,7 +17,7 @@ import { eventEmitter } from '@/lib/event-emitter';
 import { DOCUMENT_PICTURES_EVENT } from '@/lib/workspace-response-handler/document-pictures-event';
 import type { ProtocolSender } from '@/lib/workspace-service/workspace-operations';
 import { workspaceDocumentsTransport } from '../collab/documents-transport';
-import type { LinkState } from '../collab/ports';
+import type { LinkState } from '@/lib/host-ports/link-state';
 import { failed, ok, type PictureDocument, type PictureFailure, type PicturePort, type PictureResult } from './picture-port';
 
 /**

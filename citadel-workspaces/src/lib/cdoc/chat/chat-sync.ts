@@ -15,7 +15,8 @@ import { validateDocTitle, type TitleCheck } from '@/lib/live-document-store/doc
 import type { EditorController, RemoteApplied } from '../editor/controller';
 import type { PeerPresence } from '../editor/peer-overlay';
 import { DocumentPresence } from '../collab/document-presence';
-import type { Clock, PeerIdentity } from '../collab/ports';
+import type { PeerIdentity } from '../collab/ports';
+import type { Clock } from '@/lib/host-ports/clock';
 import { SerialQueue } from '../collab/serial-queue';
 import type { ChatSyncConfig } from './chat-config';
 import { ChatOutbox } from './chat-outbox';

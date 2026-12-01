@@ -1,5 +1,5 @@
 /** A Clock port that moves only when the test says so; timers fire in due order. */
-import type { Clock } from '../../ports';
+import type { Clock } from '@/lib/host-ports/clock';
 
 interface Timer {
   readonly due: number;

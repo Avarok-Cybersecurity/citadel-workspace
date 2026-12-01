@@ -13,7 +13,7 @@
  */
 import { DurableObject } from "cloudflare:workers";
 import { dispatch, ioFor, tenantFor } from "./control/dispatch.mjs";
-import { config, isWebSocketUpgrade, json, required, turnConfig, upgradeRequired } from "./control/http.mjs";
+import { config, isWebSocketUpgrade, json, required, socketOriginRefused, turnConfig, upgradeRequired } from "./control/http.mjs";
 import { IceMinter } from "./control/ice.mjs";
 import { Provisioning } from "./control/provisioning.mjs";
 import { Meter, periodAt, relayBytes } from "./control/meter.mjs";
@@ -226,6 +226,8 @@ export class WorkspaceServerV2 extends DurableObject {
   async fetch(request) {
     // Stats are an RPC the Worker gates (dispatch.mjs); a request is served only as a socket.
     if (!isWebSocketUpgrade(request)) return upgradeRequired();
+    const foreign = socketOriginRefused(request, config(this.env));
+    if (foreign) return foreign;
     if (this.exit !== null) return new Response(`node exited: ${this.exit}`, { status: 503 });
     if (!this.provisioning.ready()) return new Response("this workspace has not been provisioned", { status: 503 });
     this.signIn.serving(tenantFor(new URL(request.url), config(this.env)));

@@ -8,7 +8,7 @@
 import { describe, it, expect } from 'vitest';
 import { scratchpadBlobs, SCRATCHPAD_FILE_LIMIT } from '../scratchpad-blobs';
 import { sha256Hex } from '@/lib/chat/attachments/attachment-wire';
-import type { LocalDbPort } from '@/lib/cdoc/chat/chat-local-db';
+import type { LocalDbPort } from '@/lib/host-ports/agent-local-db';
 
 const ME: bigint = 31n;
 const OTHER: bigint = 32n;

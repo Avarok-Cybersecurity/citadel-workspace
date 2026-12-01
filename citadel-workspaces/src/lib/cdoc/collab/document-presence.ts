@@ -8,7 +8,8 @@ import type { EditorController, PeerView } from '../editor/controller';
 import type { PeerPresence } from '../editor/peer-overlay';
 import { AwarenessPacer } from './awareness-pacer';
 import { PeerBook } from './peer-book';
-import type { Clock, PeerIdentity } from './ports';
+import type { PeerIdentity } from './ports';
+import type { Clock } from '@/lib/host-ports/clock';
 import type { SerialQueue } from './serial-queue';
 import type { DocumentSessionProblem } from './session-errors';
 

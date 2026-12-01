@@ -16,7 +16,7 @@
  * those are dropped, and anything recorded during the call stays. A crash between the two
  * writes leaves updates the snapshot already holds, which the CRDT absorbs on reopen.
  */
-import type { Clock } from '../collab/ports';
+import type { Clock } from '@/lib/host-ports/clock';
 import type { ChatSyncConfig } from './chat-config';
 import type { ChatStoreBackend, StoredBase } from './chat-ports';
 import { ChatSyncError, type ChatSyncProblem } from './chat-problems';

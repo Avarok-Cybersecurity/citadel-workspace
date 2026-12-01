@@ -6,7 +6,7 @@
  * (use-consent-gate.ts), and never while a required permission cannot be granted.
  */
 import { useEffect, useState } from 'react';
-import type { Clock } from '@/lib/cdoc/collab/ports';
+import type { Clock } from '@/lib/host-ports/clock';
 import { Button } from '@/components/ui/button';
 import type { Capability } from 'citadel-workspace-client-ts';
 import type { ListedApp } from '@/lib/citadel-apps/listing-model';

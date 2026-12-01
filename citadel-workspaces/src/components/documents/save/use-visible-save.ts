@@ -3,7 +3,7 @@
  * pure function names. The clock is the caller's (browserClock in the app, a stepped one in tests).
  */
 import { useEffect, useState } from 'react';
-import type { Clock } from '@/lib/cdoc/collab/ports';
+import type { Clock } from '@/lib/host-ports/clock';
 import type { SaveStatus } from '@/lib/document-save/save-status';
 import { INITIAL_SAVE_INDICATOR, visibleSaveState, type SaveIndicatorTiming, type VisibleSave } from '@/lib/document-save/visible-save-state';
 

@@ -11,7 +11,8 @@
 import type { RequestPacer } from '../../request-pacer';
 import type { DocumentRefusal, DocumentsRequest, DocumentsResponse } from 'citadel-workspace-client-ts';
 import type { VariantName } from '@/types/variant-name';
-import type { DocumentsTransport, LinkState } from '../../ports';
+import type { DocumentsTransport } from '../../ports';
+import type { LinkState } from '@/lib/host-ports/link-state';
 import { KernelLog, type KernelLogConfig } from './kernel-log';
 import type { ManualClock } from './manual-clock';
 

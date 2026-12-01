@@ -5,7 +5,7 @@
  * tests prove the server's checks; this proves what the client does with the answers.
  */
 import type { DocumentPictureRefusal, DocumentPicturesRequest, DocumentPicturesResponse, PictureDocument } from 'citadel-workspace-client-ts';
-import type { LinkState } from '../../collab/ports';
+import type { LinkState } from '@/lib/host-ports/link-state';
 import type { PictureWire } from '../server-pictures';
 
 export interface ScriptedServer extends PictureWire {

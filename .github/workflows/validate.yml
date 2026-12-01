@@ -1616,6 +1616,12 @@ jobs:
         # silently. Checked as JavaScript against the real types and ratcheted per file and code.
         run: node scripts/check-harness-types.mjs
         working-directory: citadel-workspaces
+      - name: Check nothing new outside Citadel Docs imports from it
+        # Docs is moving to its own repository (docs/plans/citadel-apps-encapsulation.md). Every
+        # file outside its trees that imports a Docs module is recorded; a new one fails, and a
+        # removed one must leave the baseline, so the list only shrinks.
+        run: node scripts/check-docs-boundary.mjs
+        working-directory: citadel-workspaces
       - name: No raw thrown value is shown to a user
         # toast.error(`Failed to delete: ${err}`) reads as ordinary defensive
         # code and produces "[object Object]" for anything rejected with a

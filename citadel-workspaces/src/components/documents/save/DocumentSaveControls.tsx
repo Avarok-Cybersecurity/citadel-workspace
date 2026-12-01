@@ -15,7 +15,7 @@ import { canSave, saveStatus, warnsOnUnload, type SaveInputs, type SaveStatus } 
 import { RETRY_DEVICE_WRITE_TEXT } from '@/lib/document-save/save-status-text';
 import type { SaveIndicatorTiming } from '@/lib/document-save/visible-save-state';
 import { useVisibleSave } from './use-visible-save';
-import type { Clock } from '@/lib/cdoc/collab/ports';
+import type { Clock } from '@/lib/host-ports/clock';
 import type { SaveControl } from './save-control';
 import { SaveIndicator, SaveStatusLine, wordsOnTheirOwnRow } from './SaveIndicator';
 import { AtRestStatus } from './AtRestStatus';

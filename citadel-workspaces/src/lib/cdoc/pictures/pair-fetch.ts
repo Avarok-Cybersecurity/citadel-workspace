@@ -7,7 +7,7 @@
  */
 import { isPictureSync, type CdocChatSyncPayload } from '@/types/cdoc-chat-sync';
 import { NotKeptHere, type ScratchpadBlobs } from '@/lib/scratchpad/scratchpad-blobs';
-import type { Clock } from '../collab/ports';
+import type { Clock } from '@/lib/host-ports/clock';
 import type { ChatTransport } from '../chat/chat-ports';
 import { encodePictureSync, readPictureSync, type PictureMessage } from '../chat/picture-wire';
 import type { ContentIdOf } from './content-id';

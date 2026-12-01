@@ -17,7 +17,8 @@ import '@/lib/workspace-response-handler';
 import type { ProtocolSender } from '@/lib/workspace-service/workspace-operations';
 import type { WorkspaceProtocolRequest } from 'citadel-workspace-client-ts';
 import { workspaceDocumentsTransport } from '../documents-transport';
-import type { DocumentsTransport, LinkState } from '../ports';
+import type { DocumentsTransport } from '../ports';
+import type { LinkState } from '@/lib/host-ports/link-state';
 
 const BOB: bigint = 18_170_202_856_123_884_154n;
 const ALICE: bigint = 1_281_805_798_482_117_626n;

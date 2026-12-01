@@ -5,7 +5,8 @@
  * pulled whole, and a copy that could not be written or removed is said so.
  */
 import type { EditorController } from '../editor/controller';
-import type { CachedDocument, Clock, DocumentSessionPorts } from './ports';
+import type { CachedDocument, DocumentSessionPorts } from './ports';
+import type { Clock } from '@/lib/host-ports/clock';
 import type { DocumentSessionProblem } from './session-errors';
 
 /** The replica as it stands when the base is due: `exact` when it is the log's `1..=seq` and nothing of ours is unacknowledged. */
