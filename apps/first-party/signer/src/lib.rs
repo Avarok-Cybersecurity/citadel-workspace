@@ -103,3 +103,7 @@ fn hex(bytes: &[u8]) -> String {
 
 #[cfg(test)]
 mod tests;
+
+pub mod authority_keygen;
+#[cfg(test)]
+mod authority_keygen_tests;
