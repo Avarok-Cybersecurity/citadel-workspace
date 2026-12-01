@@ -335,6 +335,23 @@ jobs:
           test -s "$RUNNER_TEMP/first-party-signed/synchronized-work/app.mldsa.sig"
           test -s "$RUNNER_TEMP/first-party-signed/synchronized-work/module.wasm"
           test ! -e "$RUNNER_TEMP/first-party-signed/calendar/module.wasm"
+      # The registry release's bundle, as far as a PR can build it: the throwaway seed again, each
+      # app bundled twice to prove the tarball is reproducible, and its contents exactly the three.
+      - name: Registry bundles - built with a throwaway seed, reproducibly
+        run: |
+          set -euo pipefail
+          node --test scripts/lib/registry-bundle.test.mjs
+          CITADEL_APP_SIGNING_SEED_HEX="$(openssl rand -hex 32)"
+          export CITADEL_APP_SIGNING_SEED_HEX
+          for app in synchronized-work compute-pool; do
+            a="$(node scripts/registry-bundle.mjs "$app" "$RUNNER_TEMP/rb-a" --throwaway-key)"
+            b="$(node scripts/registry-bundle.mjs "$app" "$RUNNER_TEMP/rb-b" --throwaway-key)"
+            test "$(jq -r .sha256 <<< "$a")" = "$(jq -r .sha256 <<< "$b")" \
+              || { echo "::error::$app's bundle is not reproducible"; exit 1; }
+            listed="$(tar -tzf "$(jq -r .path <<< "$a")" | sort | tr '\n' ' ')"
+            test "$listed" = "app.mldsa.sig files/ files/module.wasm manifest.json " \
+              || { echo "::error::$app's bundle holds: $listed"; exit 1; }
+          done
       - name: Reference host - fmt, clippy, every fixture judged and run as fixtures.json says
         working-directory: apps/sdk-fixtures/harness
         run: |

@@ -6,6 +6,8 @@
 [package]
 name = "first-party-signer"
 version = "0.1.0"
+# `cargo run` (sign-first-party-apps.mjs, the deploy) runs the signer, not the one-shot keygen.
+default-run = "sign-first-party-app"
 edition = "2021"
 license = "AGPL-3.0-or-later"
 publish = false
