@@ -17,6 +17,7 @@ import { cva } from "class-variance-authority"
 import { useIsMobile } from "@/hooks/use-mobile"
 import { cn } from "@/lib/utils"
 import { globalShortcutMayFire } from "@/lib/global-shortcut"
+import { documentCookieJar, readSidebarOpen, writeSidebarOpen } from "@/lib/sidebar-state-cookie"
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet"
 import {
   Tooltip,
@@ -25,8 +26,6 @@ import {
   TooltipTrigger,
 } from "@/components/ui/tooltip"
 
-const SIDEBAR_COOKIE_NAME: string = "sidebar:state"
-const SIDEBAR_COOKIE_MAX_AGE: number = 60 * 60 * 24 * 7
 const SIDEBAR_WIDTH: string = "16rem"
 const SIDEBAR_WIDTH_MOBILE: string = "18rem"
 const SIDEBAR_WIDTH_ICON: string = "3rem"
@@ -79,7 +78,7 @@ const SidebarProvider: React.ForwardRefExoticComponent<
 
     // This is the internal state of the sidebar.
     // We use openProp and setOpenProp for control from outside the component.
-    const [_open, _setOpen] = React.useState(defaultOpen)
+    const [_open, _setOpen] = React.useState((): boolean => readSidebarOpen(documentCookieJar) ?? defaultOpen)
     const open: boolean = openProp ?? _open
     const setOpen: (value: boolean | ((value: boolean) => boolean)) => void = React.useCallback(
       (value: boolean | ((value: boolean) => boolean)) => {
@@ -90,8 +89,7 @@ const SidebarProvider: React.ForwardRefExoticComponent<
           _setOpen(openState)
         }
 
-        // This sets the cookie to keep the sidebar state.
-        document.cookie = `${SIDEBAR_COOKIE_NAME}=${openState}; path=/; max-age=${SIDEBAR_COOKIE_MAX_AGE}`
+        writeSidebarOpen(documentCookieJar, openState)
       },
       [setOpenProp, open]
     )
