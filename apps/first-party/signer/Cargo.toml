@@ -16,8 +16,18 @@ publish = false
 name = "sign-first-party-app"
 path = "src/main.rs"
 
+# One-shot: makes the Registry Authority key in CI, sealed to the organisation (authority_keygen.rs).
+[[bin]]
+name = "registry-authority-keygen"
+path = "src/bin/registry_authority_keygen.rs"
+
 [dependencies]
 citadel-app-signature = { path = "../../../citadel-internal-service/citadel-app-signature" }
 citadel-app-abi-inspect = { path = "../../../citadel-internal-service/citadel-app-abi-inspect" }
 citadel-app-sdk-types = { path = "../../../citadel-internal-service/citadel-app-sdk-types" }
 serde_json = "1"
+# The authority keygen: libsodium sealed boxes for GitHub's secrets API, and the seed wiped on drop.
+crypto_box = { version = "0.9", features = ["seal", "getrandom"] }
+base64 = "0.22"
+hex = "0.4"
+zeroize = "1.8"

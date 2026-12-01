@@ -1,0 +1,75 @@
+# Make the Registry Authority's ML-DSA-65 key, once, so that its seed exists only in GitHub's
+# secret store (docs/plans/citadel-apps-encapsulation-3-registry.md §3.2, decision D3).
+#
+# The seed is drawn inside `registry-authority-keygen` (apps/first-party/signer), sealed there to
+# the organisation's secrets public key, and never printed, written to a file or put in an
+# environment variable. This job publishes three things, none of them secret: the public key
+# (committed and pinned in the kernel), its fingerprint, and the sealed seed, which only GitHub can
+# open.
+#
+# WHY THE SEALED SEED IS STORED BY HAND
+#
+# Writing an organisation secret needs `admin:org`, which no token in CI has: GITHUB_TOKEN cannot,
+# and no installed App holds `organization_secrets: write`. Giving CI that power to store one key
+# would be a standing risk for a one-time step. So an owner fetches the organisation's secrets
+# public key, dispatches this workflow with it, and stores the job's `encrypted_value` with their
+# own token. That value is ciphertext to GitHub's key: whoever handles it learns nothing.
+#
+#   gh api orgs/Avarok-Cybersecurity/actions/secrets/public-key      # -> key, key_id
+#   gh workflow run registry-authority-key.yml -f org_public_key=<key> -f org_key_id=<key_id>
+#   # then, from the run's summary (or its artefact):
+#   gh api -X PUT orgs/Avarok-Cybersecurity/actions/secrets/CITADEL_REGISTRY_AUTHORITY_MLDSA_SEED \
+#     -f encrypted_value=<encrypted_value> -f key_id=<org_key_id> -f visibility=selected \
+#     -F 'selected_repository_ids[]=<registry repo id>'
+#
+# Run it again only to replace the key; every kernel pins the public key, so a new one needs a
+# stack release that pins it.
+name: Registry Authority key
+
+on:
+  workflow_dispatch:
+    inputs:
+      org_public_key:
+        description: "The organisation's secrets public key (base64), from GET /orgs/{org}/actions/secrets/public-key"
+        required: true
+        type: string
+      org_key_id:
+        description: "That key's key_id, echoed into the summary for the PUT"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  generate:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - name: Install the signer's toolchain
+        run: rustup toolchain install 1.99.0 --profile minimal
+      - name: Make the key and seal its seed to the organisation
+        working-directory: apps/first-party/signer
+        env:
+          ORG_PUBLIC_KEY: ${{ inputs.org_public_key }}
+          ORG_KEY_ID: ${{ inputs.org_key_id }}
+        run: |
+          set -euo pipefail
+          cargo +1.99.0 run --locked --release --bin registry-authority-keygen -- "$ORG_PUBLIC_KEY" > "$RUNNER_TEMP/authority-key.json"
+          jq -e '.public_key | length == 3904' "$RUNNER_TEMP/authority-key.json" > /dev/null
+          jq --arg key_id "$ORG_KEY_ID" '. + {org_key_id: $key_id}' "$RUNNER_TEMP/authority-key.json" > "$RUNNER_TEMP/registry-authority-key.json"
+          {
+            echo "## Registry Authority key"
+            echo
+            echo "Fingerprint: \`$(jq -r .fingerprint "$RUNNER_TEMP/registry-authority-key.json")\`"
+            echo
+            echo "Store the sealed seed with the PUT in this workflow's header; commit the public key from the artefact."
+          } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: registry-authority-key
+          path: ${{ runner.temp }}/registry-authority-key.json
+          retention-days: 7
