@@ -140,7 +140,7 @@ RUN npm run build --workspace=citadel-workspace-client-ts
 COPY citadel-workspaces citadel-workspaces
 # The agent release this build ships with: vite.config.ts writes its version into /version.json.
 COPY citadel-workspace-internal-service/Cargo.toml citadel-workspace-internal-service/Cargo.toml
-# The global app catalogue, which the build ships at /apps/catalogue.json (src/build/app-catalogue-asset.ts).
+# The global app catalogue, which the build ships at /app-catalogue.json (src/build/app-catalogue-asset.ts).
 COPY apps/catalogue apps/catalogue
 RUN mkdir -p citadel-workspaces/public/wasm && \
     if [ ! -e citadel-workspaces/public/wasm/citadel_internal_service_wasm_client_bg.wasm ]; then \

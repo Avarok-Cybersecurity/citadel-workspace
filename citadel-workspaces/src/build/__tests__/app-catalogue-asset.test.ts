@@ -41,6 +41,10 @@ describe('the catalogue asset', () => {
     expect(emitted(() => '{').errors).toHaveLength(1);
   });
 
+  it('is outside /apps/, where the App Registry Worker is routed and answers only its own paths', () => {
+    expect(GLOBAL_CATALOGUE_URL.startsWith('/apps/')).toBe(false);
+  });
+
   it('is served by the dev server at its URL only', () => {
     expect(served('GET', `${GLOBAL_CATALOGUE_URL}?x=1`)).toEqual({ body: TEXT, passedOn: false });
     expect(served('GET', '/apps/other.json')).toEqual({ body: null, passedOn: true });
