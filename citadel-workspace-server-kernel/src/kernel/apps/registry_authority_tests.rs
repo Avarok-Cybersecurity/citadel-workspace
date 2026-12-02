@@ -1,10 +1,12 @@
 //! A registry release is installed only if the authority signed the list and countersigned the
 //! release, and the author the list records for the app signed it; each refusal beside a control.
 
-use super::registry_authority::{pinned_key, verify_registry_offer, RegistryOffer, UNSET};
+use super::registry_authority::{
+    pinned_key, registry_authority_key, verify_registry_offer, RegistryOffer, UNSET,
+};
 use super::test_manifests::{manifest, publisher, wasm, Spec};
 use citadel_app_signature::authority::AuthoredRelease;
-use citadel_app_signature::{sha256, AppSigningKey, ArtifactDigests};
+use citadel_app_signature::{fingerprint, sha256, AppSigningKey, ArtifactDigests};
 use citadel_workspace_types::apps_install::AppsRefusal;
 use citadel_workspace_types::apps_registry::SignedList;
 use serde_json::json;
@@ -170,4 +172,34 @@ fn a_release_the_list_does_not_name_or_has_yanked_is_unavailable() {
     );
     assert_eq!(check(&two, &both), Err(AppsRefusal::Unavailable));
     assert_eq!(check(&one, &both), Ok("1.0.0".into()));
+}
+
+/// The fingerprint the key's generating run printed (registry-authority-key.yml, run 46893067033).
+const PINNED_FINGERPRINT: &str = "1576 2b18 d6bb b0aa";
+
+#[test]
+fn the_pinned_key_is_the_registry_authoritys() {
+    let pinned = registry_authority_key().expect("registry-authority.pub is pinned");
+    assert_eq!(fingerprint(pinned).unwrap(), PINNED_FINGERPRINT);
+}
+
+#[test]
+fn a_release_countersigned_by_another_key_is_refused_under_the_pinned_key() {
+    let r = release("1.0.0", AUTHOR, AUTHOR);
+    let l = list(AUTHOR, &[&r], &["1.0.0"], &[], AUTHORITY);
+    let offer = RegistryOffer {
+        manifest_bytes: &r.manifest,
+        author_signature: &r.author_signature,
+        countersignature: &r.countersignature,
+        list: &l,
+    };
+    let under = |key: Option<&str>| verify_registry_offer(key, &offer, &[]).map(|(m, _)| m.version);
+    assert_eq!(
+        under(Some(&publisher(AUTHORITY).public_key_hex())),
+        Ok("1.0.0".into())
+    );
+    assert_eq!(
+        under(registry_authority_key()),
+        Err(AppsRefusal::BadSignature)
+    );
 }
