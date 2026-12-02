@@ -45,11 +45,28 @@ and gated.
    (PCND); the workspace TOML supplies it. A login past the limit is refused with a typed error
    that names the limit, never by displacing a device.
 2. **Where WebTransport terminates (M10).** The protocol's business logic stays on the left of the
-   I/O boundary; any path on the right that satisfies `FrameLink` is allowed. Candidate paths
-   (Cloudflare Containers or Spectrum UDP to our own QUIC edge, a Rust WebTransport edge relaying
-   frames into the tenant DO, a managed relay) are being compared; the comparison lands here as
-   a table before R6 starts. Clients try WebTransport first and fall back to WebSocket.
+   I/O boundary; any path on the right that satisfies `FrameLink` is allowed. Compared 2026-12-02
+   (table below): **our own Rust WebTransport edge** (`wtransport`) on a small VPS fleet, with ACME
+   certificates per region, relaying frames into the tenant DO over the WebSocket ingress it
+   already has. Spectrum UDP goes in front only if DDoS exposure becomes real. The same edge can
+   later host a WebRTC DataChannel endpoint. Clients race WebTransport against WebSocket (about
+   2 s) and keep whichever is healthy first. Before adding a second region, measure reconnect time
+   and tail latency on mobile against WebSocket.
 3. **Preview (M11).** Sender and kind by default; the snippet is a per-user opt-in.
 4. **Rooms (M12, M13).** Room delivery goes through the notify path, and part 3.7 adds the sound
    policy.
 5. **Order (M14).** R0 has started.
+
+### WebTransport termination options (2026-12-02)
+
+| Option | Works today | Why / why not |
+|---|---|---|
+| Own Rust edge on VPS → WebSocket into the DO | Yes | Chrome, Firefox and Safari 26.4+ all ship WebTransport; ACME certificates; DO unchanged. We operate a UDP-facing fleet. |
+| The same edge behind Spectrum UDP | Yes, paid add-on | Anycast and DDoS cover; fragments dropped, so QUIC packets stay ≤1200 bytes. |
+| The same edge on Fly.io | Partly | No per-flow UDP balancing; a flow can move Machines mid-connection, which breaks QUIC. |
+| Cloudflare Containers | No | HTTP and TCP ingress only, through their DO; no UDP ([docs](https://developers.cloudflare.com/containers/platform-details/)). |
+| Cloudflare MoQ relay | No | Pub/sub over named tracks, beta; not a bidirectional stream service. |
+| WebTransport in the DO itself | No | Workers have no QUIC stack and it is not planned ([workerd #6451](https://github.com/cloudflare/workerd/issues/6451)). |
+
+Datagrams buy little: `FrameLink` is reliable and ordered, and the edge→DO leg is a WebSocket. The
+gain is on the last mile: QUIC loss recovery, fast reconnect and connection migration on mobile.
