@@ -18,7 +18,7 @@ flags below already set, and starts when you log in. On Windows,
 archive is for terminal use and scripts.
 
 ```bash
-./citadel-agent --bind 127.0.0.1:12345 --backend filesystem --allowed-origins https://work.avarok.net --stun-servers stun.cloudflare.com:3478,stun1.l.google.com:19302,stun4.l.google.com:19302 --identity-unlock-idle-secs 900
+./citadel-agent --bind 127.0.0.1:12345 --backend filesystem --data-dir ~/.citadel-agent --allowed-origins https://work.avarok.net --stun-servers stun.cloudflare.com:3478,stun1.l.google.com:19302,stun4.l.google.com:19302 --identity-unlock-idle-secs 900
 ```
 
 Then reload Citadel Workspace in your browser.
@@ -52,11 +52,13 @@ Every flag matters:
   restarts the agent with the command you started it with; a version that needs a
   flag that command lacks refuses to start, and the previous agent is put back
   (docs/UPGRADING.md).
-- **`--backend filesystem` persists your account.** The default backend is
-  in-memory, which is right for tests and wrong for you: without this flag your
-  account and message history are gone the next time the agent restarts. Data
-  is written to `~/.citadel-agent` in your home folder unless `--data-dir` says
-  otherwise, so it is the same account wherever you start the agent from.
+- **`--backend filesystem --data-dir <folder>` persists your account.** There
+  is no default backend and no default folder: run without them and the agent
+  exits naming both. The in-memory backend (`--backend in-memory`) is for tests:
+  your account and message history would be gone the next time the agent
+  restarts. Give the folder as an absolute path, such as `~/.citadel-agent` (the
+  one the installers use), so it is the same account wherever you start the
+  agent from.
 
 ## That directory is your account
 
@@ -86,7 +88,7 @@ shown to `%LOCALAPPDATA%\Citadel Agent\agent.log` (the menu's "Show Log"). Start
 terminal, as below, it prints in that terminal instead.
 
 ```powershell
-.\citadel-agent.exe --bind 127.0.0.1:12345 --backend filesystem --allowed-origins https://work.avarok.net --stun-servers stun.cloudflare.com:3478,stun1.l.google.com:19302,stun4.l.google.com:19302 --identity-unlock-idle-secs 900
+.\citadel-agent.exe --bind 127.0.0.1:12345 --backend filesystem --data-dir "$env:USERPROFILE\.citadel-agent" --allowed-origins https://work.avarok.net --stun-servers stun.cloudflare.com:3478,stun1.l.google.com:19302,stun4.l.google.com:19302 --identity-unlock-idle-secs 900
 ```
 
 ## Checking it is up

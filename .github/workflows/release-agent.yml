@@ -178,9 +178,8 @@ jobs:
           notary-issuer-id: ${{ secrets.MACOS_NOTARY_ISSUER_ID }}
       # Packaged with the run instructions beside the binary. `--bind` has no
       # default in the agent's CLI, so a downloaded binary run bare exits with a
-      # structopt usage error; and the default account backend is in-memory, so
-      # anyone who omits --backend loses their account on restart and reports it
-      # as a bug.
+      # structopt usage error; and it has no default account backend either, so
+      # one run without --backend and --data-dir exits naming them (README.md).
       - name: Package (unix)
         if: runner.os != 'Windows'
         shell: bash

@@ -225,6 +225,8 @@ jobs:
             smoke_env: >-
               -e INTERNAL_SERVICE_PORT=12345
               -e INTERNAL_SERVICE_BIND_HOST=127.0.0.1
+              -e INTERNAL_SERVICE_BACKEND=filesystem
+              -e INTERNAL_SERVICE_DATA_DIR=/data/internal-service
               -e INTERNAL_SERVICE_ALLOWED_ORIGINS=http://localhost:5291
               -e INTERNAL_SERVICE_STUN_SERVERS=stun.cloudflare.com:3478,stun1.l.google.com:19302,stun4.l.google.com:19302
               -e INTERNAL_SERVICE_IDENTITY_UNLOCK_IDLE_SECS=900

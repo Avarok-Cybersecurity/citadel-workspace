@@ -143,6 +143,14 @@ export const AGENT_STUN_SERVERS: string =
  */
 export const AGENT_IDENTITY_UNLOCK_IDLE_SECS: string = '900';
 
+/**
+ * The folder, under the home directory, the agent keeps the account in: the one every installer
+ * passes (`CitadelAgentDataDirectoryName` in the Mac app's Info.plist, which a test here reads it
+ * against). The agent has no default folder and refuses to start without one, so the command
+ * names it, and names this one so a terminal-started agent finds the installed agent's account.
+ */
+export const AGENT_DATA_DIRECTORY_NAME: string = '.citadel-agent';
+
 /** What the hosted page knows that the command needs. */
 export interface RunCommandInputs {
   platform: AgentPlatform;
@@ -167,11 +175,16 @@ export interface RunCommandInputs {
  * scripts/check-the-run-command-uses-real-flags.mjs.
  */
 export function agentRunCommand({ platform, pageOrigin, loopbackOrigin }: RunCommandInputs): string {
-  const binary: string = platform === 'windows-x64' ? '.\\citadel-agent.exe' : './citadel-agent';
+  const windows: boolean = platform === 'windows-x64';
+  const binary: string = windows ? '.\\citadel-agent.exe' : './citadel-agent';
+  // The home directory as each platform's shell expands it: PowerShell on Windows.
+  const dataDir: string = windows
+    ? `"$env:USERPROFILE\\${AGENT_DATA_DIRECTORY_NAME}"`
+    : `~/${AGENT_DATA_DIRECTORY_NAME}`;
   const parts: string[] = [
     binary,
     '--bind 127.0.0.1:12345',
-    '--backend filesystem',
+    `--backend filesystem --data-dir ${dataDir}`,
     `--allowed-origins ${pageOrigin}`,
     `--stun-servers ${AGENT_STUN_SERVERS}`,
     `--identity-unlock-idle-secs ${AGENT_IDENTITY_UNLOCK_IDLE_SECS}`,

@@ -87,7 +87,7 @@ const browser = await chromium.launch({ args: RESOLVER ? [`--host-resolver-rules
     console.error(`\nThe agent is not reachable from ${ORIGIN}, so every state below would time out`);
     console.error('against a connection dialog rather than being measured.');
     console.error('Start the agent for this origin, then run this again:');
-    console.error('  ./citadel-agent --bind 127.0.0.1:12345 --backend filesystem \\');
+    console.error('  ./citadel-agent --bind 127.0.0.1:12345 --backend filesystem --data-dir ~/.citadel-agent \\');
     console.error(`      --allowed-origins ${ORIGIN} \\`);
     console.error('      --stun-servers stun.cloudflare.com:3478,stun1.l.google.com:19302,stun4.l.google.com:19302 \\');
     console.error('      --identity-unlock-idle-secs 900');

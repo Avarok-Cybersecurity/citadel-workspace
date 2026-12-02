@@ -77,11 +77,11 @@ struct Options {
     bind: SocketAddr,
     #[structopt(short, long)]
     dangerous: Option<bool>,
-    /// Backend type: "filesystem" for persistent storage, omit for in-memory
+    /// Backend type, required: "filesystem" for persistent storage, "in-memory" for tests
+    /// and development only (accounts and undelivered messages are lost on restart).
     #[structopt(long)]
     backend: Option<String>,
-    /// Data directory for the filesystem backend. Defaults to `.citadel-agent` in
-    /// the user's home directory (or `./data` where an existing one is found).
+    /// Data directory for the filesystem backend; required with it.
     #[structopt(long)]
     data_dir: Option<String>,
     /// Comma-separated list of browser origins allowed to open a control
