@@ -8,8 +8,9 @@
  * manifest (files/module.wasm).
  */
 import { spawnSync } from 'node:child_process';
-import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync } from 'node:fs';
+import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { gzipTar } from './ustar.mjs';
 import { ciSeedHex, keyProblem, kernelKeyLists, MODULE_FILE, seedFor, SEED_ENV } from './sign-first-party-apps.mjs';
 
 /** The apps released through the App Registry, and where each one's module is committed. */
@@ -30,8 +31,9 @@ export function bundleProblem(app, manifest, hasModule) {
   return null;
 }
 
-function run(command, args, env) {
-  const r = spawnSync(command, args, { stdio: 'inherit', env: { ...process.env, ...env } });
+/** Runs a child whose output goes to our stderr: our stdout carries only the bundle's JSON. */
+export function run(command, args, env) {
+  const r = spawnSync(command, args, { stdio: ['ignore', process.stderr, process.stderr], env: { ...process.env, ...env } });
   if (r.status !== 0) throw new Error(`${command} exited ${r.status ?? r.signal}`);
 }
 
@@ -52,15 +54,12 @@ export function buildBundle(root, app, out, mode) {
     bundleProblem(app, manifest, existsSync(join(signed, MODULE_FILE)))].filter((p) => p !== null);
   if (problems.length > 0) throw new Error(problems.join('\n'));
 
-  const staging = join(out, 'bundle');
-  rmSync(staging, { recursive: true, force: true });
-  mkdirSync(join(staging, 'files'), { recursive: true });
-  copyFileSync(join(signed, 'manifest.json'), join(staging, 'manifest.json'));
-  copyFileSync(join(signed, 'app.mldsa.sig'), join(staging, 'app.mldsa.sig'));
-  copyFileSync(join(signed, MODULE_FILE), join(staging, 'files', MODULE_FILE));
   const names = bundleNames(manifest);
   const path = join(out, names.file);
-  // Deterministic: sorted names, no owners, no times, gzip without a name or time.
-  run('sh', ['-c', 'tar --sort=name --mtime=@0 --owner=0 --group=0 --numeric-owner -C "$1" -cf - manifest.json app.mldsa.sig files | gzip -n > "$2"', 'sh', staging, path]);
+  writeFileSync(path, gzipTar([
+    { name: 'manifest.json', data: readFileSync(join(signed, 'manifest.json')) },
+    { name: 'app.mldsa.sig', data: readFileSync(join(signed, 'app.mldsa.sig')) },
+    { name: `files/${MODULE_FILE}`, data: readFileSync(join(signed, MODULE_FILE)) },
+  ]));
   return { path, ...names };
 }

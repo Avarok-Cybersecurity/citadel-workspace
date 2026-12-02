@@ -346,9 +346,9 @@ jobs:
           for app in synchronized-work compute-pool; do
             a="$(node scripts/registry-bundle.mjs "$app" "$RUNNER_TEMP/rb-a" --throwaway-key)"
             b="$(node scripts/registry-bundle.mjs "$app" "$RUNNER_TEMP/rb-b" --throwaway-key)"
-            test "$(jq -r .sha256 <<< "$a")" = "$(jq -r .sha256 <<< "$b")" \
+            test "$(jq -er .sha256 <<< "$a")" = "$(jq -er .sha256 <<< "$b")" \
               || { echo "::error::$app's bundle is not reproducible"; exit 1; }
-            listed="$(tar -tzf "$(jq -r .path <<< "$a")" | sort | tr '\n' ' ')"
+            listed="$(tar -tzf "$(jq -er .path <<< "$a")" | sort | tr '\n' ' ')"
             test "$listed" = "app.mldsa.sig files/ files/module.wasm manifest.json " \
               || { echo "::error::$app's bundle holds: $listed"; exit 1; }
           done
