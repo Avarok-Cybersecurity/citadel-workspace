@@ -35,6 +35,7 @@ boundary knows which transport carried a byte.
 | M11 | Lock-screen preview shows **sender and kind by default**; the snippet is opt-in. | 2026-12-02 |
 | M12 | **Room delivery uses the notify path** too, so a sleeping member is woken for a mention. | 2026-12-02 |
 | M13 | A notice kind may set **`background_beep_on_notification_emission`** (false unless the kind says so). Mentions (direct, `@everyone`, `@<subset>`) while the app is backgrounded play a distinct, subtle chime. | 2026-12-02 |
+| M15 | Server liveness: keep-alive interval and timeout are an optional `NodeBuilder` server setting, defaulting to **30 s / 90 s** (owner-approved default). | 2026-12-02 |
 | M14 | Order of work: **R0 now**, then R1 and R2 together, then R3 → R4 → R5 → R6. | 2026-12-02 |
 
 ## The design in one screen
