@@ -29,7 +29,7 @@ path = "src/main.rs"
 # No external dependencies needed for the build script
 
 [dependencies]
-structopt = { workspace = true }
+clap = { workspace = true }
 dirs2 = "3"
 tokio = { workspace = true, features = ["macros", "rt"] }
 citadel-internal-service = { path = "../citadel-internal-service/citadel-internal-service", features = ["websockets"] }
@@ -69,7 +69,7 @@ citadel-workspace-server-kernel-test-common = { workspace = true }
 citadel-workspace-server-kernel = { workspace = true }
 
 [target.'cfg(windows)'.dependencies]
-tray-icon = { version = "0.21", default-features = false }
+tray-icon = { version = "0.24", default-features = false }
 png = "0.18"
 windows-sys = { version = "0.61", features = [
     "Win32_Foundation",
