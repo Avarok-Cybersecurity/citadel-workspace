@@ -22,14 +22,16 @@ chat_attachment_max_files_per_node = 2048
 # host:port endpoints, with no built-in list. A hosted tenant's host supplies its own instead.
 stun_servers = ["stun.cloudflare.com:3478", "stun1.l.google.com:19302", "stun4.l.google.com:19302"]
 
-# Backend type:
-#   * Omit (default) for in-memory storage. The SDK streams no objects
-#     into it, so Server Storage (RE-VFS) is not offered on it.
-#   * Set `WORKSPACE_BACKEND=filesystem` and `WORKSPACE_DATA_DIR=/path`
-#     env vars for a backend that stores files. Dev (`docker-compose.yml`)
-#     points it at a tmpfs, which keeps the ephemeral contract documented
-#     in CLAUDE.md; production uses a volume in
-#     `docker-compose.production.yml`.
+# Backend type: required, with no default. The server refuses to start unless
+# `WORKSPACE_BACKEND` and `WORKSPACE_DATA_DIR` (or `backend` and `data_dir`
+# here) name one. It is set by the environment rather than here, because dev and
+# production share this file:
+#   * Dev (`docker-compose.yml`) uses `filesystem` on a tmpfs, which keeps the
+#     ephemeral contract documented in CLAUDE.md.
+#   * Production (`docker-compose.production.yml`) uses `sqlite` on a volume.
+#   * `in-memory` is for tests only. The SDK streams no objects into it, so
+#     Server Storage (RE-VFS) is not offered on it, and nothing survives a
+#     restart.
 #
 # A previous version of this file hard-coded `backend = "filesystem"`,
 # which broke the ephemeral-dev contract because dev and prod share

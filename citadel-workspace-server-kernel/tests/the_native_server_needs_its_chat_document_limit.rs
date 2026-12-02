@@ -6,7 +6,7 @@ use citadel_workspace_server_kernel::{resolve_chat_document_limit, run_server_wi
 
 fn config(extra: &str) -> ServerConfig {
     toml::from_str(&format!(
-        "bind_addr = \"127.0.0.1:0\"\nworkspace_master_password = \"a-test-master-password\"\n\
+        "bind_addr = \"127.0.0.1:0\"\nbackend = \"in-memory\"\nworkspace_master_password = \"a-test-master-password\"\n\
          require_platform_terms = false\nsecure_links_per_member = 5\nsecure_links_pool = 0\n{extra}"
     ))
     .expect("config")
