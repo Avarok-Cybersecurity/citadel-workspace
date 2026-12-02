@@ -14,7 +14,7 @@
 | E3 | Dispatch namespaces, `citadel-endpoints-dispatch`, `-egress`, `-control`; `citadel-tenant`'s `toTenant` hands non-reserved requests to the dispatcher; **Avarok's own demo tenant only**: JSON endpoints and SDK pages rendered by the runtime, **without page wasm** (part 9) | E2; Registry: countersignature, `/apps/list` | all of E2's, plus G-RUNTIME, G-PIPELINE, G-SERVE-SIGNED, G-BANNER, G-SCRIPTS, G-EGRESS, G-PROBE, G-KILL | a demo tenant's public face |
 | E4 | Workspace deploys for paid tiers: `EndpointManage`, the Endpoints page, secrets, entitlements and add-on, member auth, visitor sessions and page tokens (4.4.2); third-party review queue; **still no page wasm** | E3 | E3's, plus G-SESSIONS, G-LOOKALIKE review in place | businesses publish pages and free APIs |
 | E5 | **Layer 3**: new RP ID, two-RP support in the protocol and the kernel, re-enrolment flow, sunset of the old RP (part 7.1) | E0 | G-RP-SCOPE, G-ROR, G-REENROL | members asked once to re-touch their key |
-| E6 | **Page wasm** (`site.modules`, part 9.3) and **visitor sign-in** through `id.avarok.net` (9.6). No customer JavaScript at any step (D13) | E4; E5 released (`id.avarok.net` live) | G-POPUPS, G-VISITOR-SIGNIN, all earlier gates | interactive public faces |
+| E6 | **Page wasm** (`site.modules`, part 9.3) and **visitor sign-in** through `id.avarok.net` (9.6). No customer JavaScript at any step (D13) | E4; **after E5 release** (`id.avarok.net` live), not E5's sunset (D14) | G-POPUPS, G-VISITOR-SIGNIN, all earlier gates | interactive public faces |
 | E7 | Stripe Connect: onboarding, prices, `/.citadel/billing`, customer keys, metering, application fee | E4; D9, D11 | G-BILLING-ISOLATION | businesses charge customers |
 | E8 | Custom domains (part 8.2); opt-in channel-read port (D10); self-host `endpoint-host` | E4 (and E2 for self-host) | the same gates on each host | optional |
 
@@ -100,3 +100,10 @@ hosted flow on `id.avarok.net`. Every page shows "belongs to <workspace>" and an
 control. The pipeline validates and signs bundles and refuses anything that is not SDK output.
 The five layers stay as the second layer. Part 9 has the design, its gates (9.10), and the threat
 table that separates what is now prevented by construction from what is only mitigated (7.3).
+
+**D14. Does E6 wait for E5's sunset?** *Decided by the owner* (2026-12-02): no. E6 (page wasm
+and visitor sign-in) ships **after E5 release**, not after its sunset. The reason: under D13 no
+customer code can ever reach WebAuthn (page wasm has no import for it and the runtime never calls
+it, G-RUNTIME), and every sign-in happens on `id.avarok.net` only (9.6). Old-RP keys therefore
+gain no exposure from E6 during the sunset window, which existed only to protect them from
+customer script (7.1, step 5).
