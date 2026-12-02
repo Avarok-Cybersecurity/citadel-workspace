@@ -1,6 +1,6 @@
 # MultipathMessenger: one messaging layer for direct, server and notify-based delivery
 
-Status: design, revision 1, for owner review. Nothing here is built. Written against `origin/master`
+Status: design, revision 2 (owner answers to the five open questions folded in), for owner review. Nothing here is built. Written against `origin/master`
 at 192920b8 (2026-12-02) and the Citadel SDK it pins, `rev=191a683c`. Every claim about current
 behaviour cites the SDK as `SDK:<path>:<line>` at that revision; workspace paths are repo paths.
 
@@ -30,6 +30,12 @@ boundary knows which transport carried a byte.
 | M6 | A direct send goes to **every online device**; the mailbox catches the offline ones. | 2026-12-02 |
 | M7 | **WebTransport is supported** as a server transport, for versatility. | 2026-12-02 |
 | M8 | Business logic never knows which transport it is on: transports are byte/frame links behind one trait (SBIO). | 2026-12-02 |
+| M9 | The device limit per CID is a **required server argument on `NodeBuilder`** (`max_user_concurrency` in `ServerLimits`), not a constant. | 2026-12-02 |
+| M10 | **Any I/O path that satisfies `FrameLink` is allowed** to carry the protocol, WebTransport included; where it terminates is an I/O choice (part 4.3). | 2026-12-02 |
+| M11 | Lock-screen preview shows **sender and kind by default**; the snippet is opt-in. | 2026-12-02 |
+| M12 | **Room delivery uses the notify path** too, so a sleeping member is woken for a mention. | 2026-12-02 |
+| M13 | A notice kind may set **`background_beep_on_notification_emission`** (false unless the kind says so). Mentions (direct, `@everyone`, `@<subset>`) while the app is backgrounded play a distinct, subtle chime. | 2026-12-02 |
+| M14 | Order of work: **R0 now**, then R1 and R2 together, then R3 → R4 → R5 → R6. | 2026-12-02 |
 
 ## The design in one screen
 

@@ -37,13 +37,19 @@ the current code, because they lose data today.
 R2 can start in parallel with R0 and R1. R5 is the largest and touches the wire, so it is versioned
 and gated.
 
-## 4.3 Open questions for the owner
+## 4.3 Owner answers (2026-12-02)
 
-1. **Device limit.** How many devices per CID? It bounds fan-out cost and mailbox storage. Suggest 10.
-2. **Where WebTransport terminates.** Options: a Cloudflare Container behind Spectrum, if it can
-   forward UDP (unconfirmed), or a small QUIC service elsewhere. Either relays into the tenant DO.
-3. **Preview by default.** Show the snippet on the lock screen by default, or sender and kind only,
-   with the snippet as an opt-in? Suggest sender and kind by default.
-4. **Group messages.** Rooms already store server-side. Should room delivery also go through the
-   messenger's notify path, so a sleeping member is woken for a mention?
-5. **Order of work.** Recommended: R0, then R1 and R2 together, then R3 → R4 → R5 → R6.
+1. **Device limit (M9).** Not a constant: `ServerLimits` gains `max_user_concurrency`, the most
+   devices one CID may have signed in at once. `ServerLimits` is already required for a server
+   (`SDK:citadel_sdk/src/builder/node_builder_server_limits.rs`), so the limit has no default
+   (PCND); the workspace TOML supplies it. A login past the limit is refused with a typed error
+   that names the limit, never by displacing a device.
+2. **Where WebTransport terminates (M10).** The protocol's business logic stays on the left of the
+   I/O boundary; any path on the right that satisfies `FrameLink` is allowed. Candidate paths
+   (Cloudflare Containers or Spectrum UDP to our own QUIC edge, a Rust WebTransport edge relaying
+   frames into the tenant DO, a managed relay) are being compared; the comparison lands here as
+   a table before R6 starts. Clients try WebTransport first and fall back to WebSocket.
+3. **Preview (M11).** Sender and kind by default; the snippet is a per-user opt-in.
+4. **Rooms (M12, M13).** Room delivery goes through the notify path, and part 3.7 adds the sound
+   policy.
+5. **Order (M14).** R0 has started.

@@ -90,6 +90,9 @@ pub struct Notice { pub instruction: Instruction, pub preview: Option<Preview> }
 - **Who builds the preview.** The server never sees plaintext, so the **sender** seals the preview
   per recipient device alongside the envelope, and the server stores it with the item for the
   notifier to use. A coalesced notice carries the newest item's preview plus a count.
+- **What the preview shows (M11).** Sender and kind by default. The snippet is filled in only when
+  the recipient has opted in; the opt-in lives in that recipient's account state, so senders
+  read it from the device directory.
 - Browsers revoke push permission for silent pushes, so every notice must produce a visible
   notification. The service worker opens the notice, shows the preview, and fetches.
 
@@ -102,3 +105,22 @@ A device registers on its authenticated session:
 
 Removing a device deletes its mailbox and push targets. The device directory (`ServerPath::devices`)
 returns keys and presence, so senders can fan out without a second round trip.
+
+## 3.7 Sound (M13)
+
+Each notice kind declares whether it may sound, as data on the kind, not a branch in code:
+
+```rust
+pub struct NoticeKindPolicy { pub background_beep_on_notification_emission: bool }
+```
+
+- The flag is false unless the kind sets it (owner decision M13): most notices are silent.
+- **Mentions** (a direct `@user`, `@everyone`, or `@<subset>` that includes this member) arriving
+  while the app is backgrounded play one distinct, subtle chime: soft, short, and recognisable,
+  never an alarm. It is one asset, shipped with the app, with a volume ceiling.
+- Coalescing applies to sound too: one chime per burst, not one per message.
+- **Platform limits.** A page that is open but hidden can play the chime itself (Web Audio,
+  allowed once the user has interacted with the page). A closed PWA can only show the
+  notification, which sounds with the OS default; browsers do not let a service worker choose a
+  sound. Native shells (APNs, FCM) carry the chime as the notification's sound file. The
+  preview's `kind` tells the device which case applies, so the decision stays on the device.
