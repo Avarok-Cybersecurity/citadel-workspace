@@ -107,7 +107,7 @@ A credential is bound to its RP ID, so **every enrolled security key must be re-
 5. **Cost**: one Citadel-Protocol change, a kernel and server-wasm config change, a UI flow, one
    extra minute and two or three touches per member with a key, and a support load at sunset.
    Until sunset, old-RP keys are reachable from a tenant-host page only if Avarok's runtime calls
-   WebAuthn, which G-RUNTIME forbids (9.10). So under D13, E6 follows E5's release, not its sunset.
+   WebAuthn, which G-RUNTIME forbids (9.10). So under D13, E6 follows E5's release, not its sunset (owner decision D14, 2026-12-02).
 
 ## 7.2 Alternatives considered for the key exposure
 
