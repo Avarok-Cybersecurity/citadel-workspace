@@ -143,6 +143,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "citadel-app-signature"
+version = "0.1.0"
+dependencies = [
+ "citadel-app-id",
+ "hex",
+ "ml-dsa",
+ "sha2",
+ "zeroize",
+]
+
+[[package]]
 name = "citadel-identity"
 version = "0.1.0"
 dependencies = [
@@ -208,6 +219,7 @@ dependencies = [
  "citadel-app-id",
  "citadel-app-net-policy",
  "citadel-app-sdk-types",
+ "citadel-app-signature",
  "citadel-identity",
  "citadel-ihttp-types",
  "citadel-internal-service-types",

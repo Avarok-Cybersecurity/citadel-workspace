@@ -12,7 +12,7 @@ use ts_rs::TS;
 pub use crate::apps_manifest_check::ManifestRefusal;
 pub use crate::apps_manifest_session::SessionLimits;
 
-/// The only manifest format there is.
+/// The manifest format whose only file is `artifact`.
 pub const MANIFEST_FORMAT: u32 = 1;
 /// The largest manifest read at all, before parsing.
 pub const MAX_MANIFEST_BYTES: usize = 192 * 1024;
@@ -25,7 +25,7 @@ pub const ABI_FIRST_PARTY_GLUE: &str = "wasm-bindgen-glue-firstparty";
 #[ts(export)]
 #[serde(deny_unknown_fields)]
 pub struct AppManifest {
-    /// Always `MANIFEST_FORMAT`.
+    /// `MANIFEST_FORMAT`, or `apps_manifest_resources::MANIFEST_FORMAT_RESOURCES`.
     pub format: u32,
     /// Reverse-DNS (`citadel-app-id`).
     pub id: String,
@@ -56,6 +56,10 @@ pub struct AppManifest {
     #[ts(optional)]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub previous_versions: Option<Vec<String>>,
+    /// Format 2 only: every file of the release (apps_manifest_resources.rs).
+    #[ts(optional)]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub resources: Option<Vec<crate::apps_manifest_resources::ResourceRef>>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]

@@ -8,12 +8,13 @@ import type { ArtifactRef } from "./ArtifactRef";
 import type { CapabilityRequest } from "./CapabilityRequest";
 import type { FileOpens } from "./FileOpens";
 import type { Publisher } from "./Publisher";
+import type { ResourceRef } from "./ResourceRef";
 import type { ScopeKind } from "./ScopeKind";
 import type { SdkRequirement } from "./SdkRequirement";
 
 export type AppManifest = { 
 /**
- * Always `MANIFEST_FORMAT`.
+ * `MANIFEST_FORMAT`, or `apps_manifest_resources::MANIFEST_FORMAT_RESOURCES`.
  */
 format: number, 
 /**
@@ -47,4 +48,8 @@ opens?: FileOpens,
 /**
  * Optional and informational: earlier versions, each lower than `version`.
  */
-previous_versions?: Array<string>, };
+previous_versions?: Array<string>, 
+/**
+ * Format 2 only: every file of the release (apps_manifest_resources.rs).
+ */
+resources?: Array<ResourceRef>, };
