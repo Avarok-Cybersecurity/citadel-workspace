@@ -3,7 +3,8 @@ import { X, Check } from 'lucide-react';
 import { getBubbleStyles, BUBBLE_MAX_WIDTH , type FileTransferBubbleProps } from './types';
 import { BubbleFooter } from './BubbleFooter';
 import { debugLog } from '@/lib/debug-config';
-import { getFileIcon, formatBytes, getStatusContent } from './file-transfer-helpers';
+import { formatBytes, getStatusContent } from './file-transfer-helpers';
+import { FileTypeIcon } from '@/lib/file-icons/file-icon';
 import type { StatusContent } from '@/components/p2p/bubbles/file-transfer-helpers';
 import { useTransferView } from '../hooks/useTransferView';
 import { TransferProgressBar } from './TransferProgressBar';
@@ -114,7 +115,7 @@ export function FileTransferBubble({
                 className="h-10 w-10 object-cover rounded"
               />
             ) : (
-              getFileIcon(fileType)
+              <FileTypeIcon name={fileName} className="h-5 w-5" />
             )}
           </div>
 

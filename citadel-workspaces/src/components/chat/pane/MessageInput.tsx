@@ -18,6 +18,8 @@ import type { MessageType } from '@/types/message-protocol';
 import { PAUSE_COPY } from '@/lib/p2p-pause/pause-copy';
 import { awaitingAcceptPlaceholder } from '@/components/p2p/bubbles/awaiting-accept';
 import type { ChatFeatures } from '@/lib/chat/transport/features';
+import type { StagedFile } from '@/lib/chat/staged-files';
+import { StagedFilesStrip } from './StagedFilesStrip';
 
 /**
  * The preview had NO component map, so its links fell through to
@@ -55,6 +57,9 @@ interface MessageInputProps {
   onInputBlur: () => void;
   onSubmit: () => void;
   onFileClick: () => void;
+  /** Files dropped or picked, waiting to go with the next Send; each has an x. */
+  stagedFiles: readonly StagedFile[];
+  onUnstageFile: (id: number) => void;
   /** Where an attached file goes and who can read it, said under the composer; null without files. */
   fileDestination: string | null;
   onFormat: (format: string, prefix: string, suffix: string) => void;
@@ -78,6 +83,8 @@ export const MessageInput: React.ForwardRefExoticComponent<MessageInputProps & R
       onInputBlur,
       onSubmit,
       onFileClick,
+      stagedFiles,
+      onUnstageFile,
       fileDestination,
       onFormat,
       onTogglePreview,
@@ -104,7 +111,7 @@ export const MessageInput: React.ForwardRefExoticComponent<MessageInputProps & R
     };
 
     return (
-      <div className="border-t border-border bg-background">
+      <div className="border-t border-border bg-background" data-testid="chat-composer">
         <MarkdownToolbar
           visible={isMarkdownMode}
           onFormat={onFormat}
@@ -122,6 +129,7 @@ export const MessageInput: React.ForwardRefExoticComponent<MessageInputProps & R
         )}
 
         <div className="p-4">
+          <StagedFilesStrip files={stagedFiles} onRemove={onUnstageFile} />
           <form onSubmit={handleSubmit} className="flex gap-2">
             {features.files && <Button
               type="button"
@@ -177,7 +185,7 @@ export const MessageInput: React.ForwardRefExoticComponent<MessageInputProps & R
               // isSending is the guard against a second Enter during the
               // send window -- peer registration and CheckState can take tens
               // of seconds, and the text is still in the field for all of it.
-              disabled={isSending || (!inputMessage.trim() && !isLiveDocMode)}
+              disabled={isSending || (!inputMessage.trim() && !isLiveDocMode && stagedFiles.length === 0)}
               aria-busy={isSending}
               className="h-[44px] w-[44px] shrink-0 bg-primary text-primary-foreground"
             >

@@ -53,6 +53,8 @@ const { groupMessagingManager } = await import('@/lib/group-messaging-manager');
 
 const GROUP: string = '7:42';
 const FILE: File = new File(['hello'], 'plan.txt', { type: 'text/plain' });
+const PDF: File = new File(['%PDF'], 'Q3 report.pdf', { type: 'application/pdf' });
+const ZIP: File = new File(['PK'], 'backup.zip', { type: 'application/zip' });
 
 async function open(): Promise<void> {
   render(
@@ -108,20 +110,31 @@ describe('a peer group', () => {
     expect(screen.queryByTestId('message-type-markdown')).toBeNull();
   });
 
-  it('shares a picked file and a dropped file with every member', async () => {
+  it('stages a picked file and dropped files in the composer, and shares them with every member on Send', async () => {
     await open();
     const picker: HTMLInputElement = screen.getByTestId('group-file-input') as HTMLInputElement;
     const opened = vi.spyOn(picker, 'click');
     fireEvent.click(screen.getByRole('button', { name: 'Send file' }));
     expect(opened).toHaveBeenCalledTimes(1);
     fireEvent.change(picker, { target: { files: [FILE] } });
-    await waitFor((): void => { expect(world.shared).toEqual([FILE]); });
+    await screen.findByRole('button', { name: 'Remove plan.txt' });
 
     const chat: HTMLElement = screen.getByTestId('group-chat');
-    const drag: { dataTransfer: { types: string[]; files: File[] } } = { dataTransfer: { types: ['Files'], files: [FILE] } };
+    const drag: { dataTransfer: { types: string[]; files: File[] } } = { dataTransfer: { types: ['Files'], files: [PDF, ZIP] } };
     fireEvent.dragEnter(chat, drag);
-    expect(screen.getByTestId('chat-drop-overlay')).toHaveTextContent('Drop a file to send it to Friends');
+    expect(screen.getByTestId('chat-drop-overlay')).toHaveTextContent('Drop files to add them to your message to Friends');
     fireEvent.drop(chat, drag);
-    await waitFor((): void => { expect(world.shared).toEqual([FILE, FILE]); });
+    expect(screen.getAllByTestId('inline-chat-item-bubble').map((b: HTMLElement): string | null => b.getAttribute('title'))).toEqual(['plan.txt', 'Q3 report.pdf', 'backup.zip']);
+    expect(within(screen.getAllByTestId('inline-chat-item-bubble')[1]).getByTestId('file-type-icon')).toHaveAttribute('data-file-family', 'pdf');
+    // Nothing has left yet: staging is not sending.
+    await act(async (): Promise<void> => { await Promise.resolve(); });
+    expect(world.shared).toEqual([]);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Remove backup.zip' }));
+    // The box is empty; the staged files alone are enough to send.
+    fireEvent.click(screen.getByRole('button', { name: 'Send message' }));
+    await waitFor((): void => { expect(world.shared).toEqual([FILE, PDF]); });
+    await waitFor((): void => { expect(screen.queryAllByTestId('inline-chat-item-bubble')).toHaveLength(0); });
+    expect(world.texts).toEqual([]);
   });
 });

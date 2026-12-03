@@ -8,7 +8,7 @@
  */
 import type { GroupFileShare, MemberDelivery } from '@/types/group-file-share';
 import { formatBytes } from '@/lib/format-bytes';
-import { getFileIcon } from '@/components/p2p/bubbles/file-transfer-helpers';
+import { FileTypeIcon } from '@/lib/file-icons/file-icon';
 import type { DeliverySummary, MemberDeliveryRow, MemberDeliveryStatus } from '@/lib/group-conversations/group-file-delivery-state';
 import { useGroupFileDeliveries } from './useGroupFileDeliveries';
 
@@ -46,7 +46,7 @@ export function GroupFileShareCard({ share, senderName }: { share: GroupFileShar
   return (
     <div data-testid="group-file-share">
       <div className="flex items-center gap-2">
-        <span aria-hidden="true" className="shrink-0">{getFileIcon(share.mimeType)}</span>
+        <span aria-hidden="true" className="shrink-0"><FileTypeIcon name={share.name} className="h-5 w-5" /></span>
         <div className="min-w-0">
           <p className="font-medium break-all">{share.name}</p>
           <p className="text-xs opacity-80">{formatBytes(share.size)} · shared by {senderName}</p>

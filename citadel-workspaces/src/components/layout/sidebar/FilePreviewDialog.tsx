@@ -22,7 +22,8 @@
 
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
-import { Calendar, Check, Copy, FileSpreadsheet, FileText, FileType, FileCode, HardDrive, User } from 'lucide-react';
+import { Calendar, Check, Copy, HardDrive, User } from 'lucide-react';
+import { FileTypeIcon } from '@/lib/file-icons/file-icon';
 import { MemberAvatar } from '@/components/shared/MemberAvatar';
 import { formatFileSize } from '@/lib/utils';
 import { useCopyToClipboard } from '@/hooks/use-copy-to-clipboard';
@@ -35,27 +36,6 @@ interface FilePreviewDialogProps {
   /** Why the file could not be handed to the browser, when this dialog stands in for that. */
   failure: string | null;
 }
-
-const getFileIcon: (fileName: string) => JSX.Element = (fileName: string): JSX.Element => {
-  const extension: string | undefined = fileName.split('.').pop()?.toLowerCase();
-
-  switch (extension) {
-    case 'xlsx':
-    case 'xls':
-      return <FileSpreadsheet className="h-5 w-5 text-foreground/80" />;
-    case 'pdf':
-      return <FileType className="h-5 w-5 text-foreground/80" />;
-    case 'md':
-    case 'mdx':
-    case 'txt':
-    case 'doc':
-    case 'docx':
-    case 'odt':
-      return <FileText className="h-5 w-5 text-foreground/80" />;
-    default:
-      return <FileCode className="h-5 w-5 text-foreground/80" />;
-  }
-};
 
 function SavedLocation({ path }: { path: string }): JSX.Element {
   const { copied, copy: copyText } = useCopyToClipboard();
@@ -104,7 +84,7 @@ export const FilePreviewDialog = ({ file, isOpen, onClose, failure }: FilePrevie
       <DialogContent className="bg-card border-surface text-foreground max-w-md">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2 text-xs font-medium uppercase tracking-wider">
-            {getFileIcon(file.name)}
+            <FileTypeIcon name={file.name} className="h-5 w-5" />
             {file.name}
           </DialogTitle>
         </DialogHeader>

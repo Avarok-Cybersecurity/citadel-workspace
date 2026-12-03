@@ -146,6 +146,8 @@ adminMemberTest('a .md opens in Docs and an .ics in the Calendar, from the file 
   expect(await switchToChatTab(page, admin.username)).toBe(true);
   for (const [name, mimeType, buffer] of [[MD, 'text/markdown', MD_BYTES], [XYZ, 'application/octet-stream', XYZ_BYTES], [CHAT_ICS, 'text/calendar', icsOf(CHAT_ICS_TITLE)]] as const) {
     await page.getByTestId('group-file-input').setInputFiles({ name, mimeType, buffer });
+    // A picked file waits in the composer until Send.
+    await page.getByTestId('chat-send').click();
     await expect(page.getByTestId('server-file').filter({ hasText: name })).toBeVisible({ timeout: 120_000 });
   }
   const mdCard: Locator = page.getByTestId('server-file').filter({ hasText: MD });

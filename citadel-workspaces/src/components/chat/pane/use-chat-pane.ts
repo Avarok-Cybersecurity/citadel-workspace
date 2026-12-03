@@ -28,6 +28,8 @@ export interface ChatPaneModel {
   sendGate: GroupRestriction;
   settingsOpen: boolean;
   setSettingsOpen: (open: boolean) => void;
+  /** The composer's Send: the staged files through the file-send entry, then the message. */
+  submit: () => void;
 }
 
 const isOwn = (m: ChatMessage): boolean => m.author.own;
@@ -62,5 +64,10 @@ export function useChatPane(transport: ChatTransport, pause: PauseView | null): 
 
   const sendGate: GroupRestriction = useSyncExternalStore(transport.sendGate.subscribe, transport.sendGate.get);
 
-  return { scrollRef, tabs, messages, compose, stick, fileSend, paused, sendGate, settingsOpen, setSettingsOpen };
+  const submit = (): void => {
+    void fileSend.staged.sendAll();
+    void compose.handleSendMessage();
+  };
+
+  return { scrollRef, tabs, messages, compose, stick, fileSend, paused, sendGate, settingsOpen, setSettingsOpen, submit };
 }

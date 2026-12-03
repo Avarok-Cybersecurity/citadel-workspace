@@ -223,7 +223,7 @@ there is judged as sampled and named.
 | `check-captured-is-not-failed.mjs` | What a spec CAPTURES from the console is not what it counts as a FAILURE. |
 | `check-cdoc-paint-perf.mjs` | Prints the Citadel Docs paint-path numbers on the 100-page golden: decode, first-page paint, atlas hit rate. |
 | `check-cdoc-scroll-perf.mjs` | Scrolling a long Citadel Docs document never drops frames, measured in a real browser. |
-| `check-chat-files-geometry.mjs` | The chat's file surfaces (the picture in its bubble, the full-size viewer, the first-offer "always accept?" question) measured at 375px as well as the harness's 390px and desktop, and under Full and Lite motion as well as reduced: their dialogs animate in, and a box measured mid-animation is not where it lands. |
+| `check-chat-files-geometry.mjs` | The chat's file surfaces (the picture in its bubble, the full-size viewer, the first-offer "always accept?" question, files staged in the composer) measured at 375px as well as the harness's 390px and desktop, and under Full and Lite motion as well as reduced: their dialogs animate in, and a box measured mid-animation is not where it lands. |
 | `check-chat-polish-geometry.mjs` | Measured layout for the release-N+1 chat polish, in a real browser engine. |
 | `check-cid-is-bigint.mjs` | A CID is a `bigint`, and a declared field that names one may not be a string. |
 | `check-clickables-are-keyboard-reachable.mjs` | A clickable element a keyboard can reach. |

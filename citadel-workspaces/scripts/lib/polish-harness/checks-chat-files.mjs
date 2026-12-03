@@ -1,4 +1,5 @@
 import { strict as assert } from 'node:assert';
+import { AxeBuilder } from '@axe-core/playwright';
 
 /** A dialog is measured at rest: mid-animation its box is the scaled, translated frame. */
 const settled = (page) => page.waitForFunction(() => document.getAnimations().every((a) => a.playState === 'finished' || a.playState === 'idle'), undefined, { timeout: 5000 });
@@ -75,4 +76,57 @@ async function theAlwaysAcceptQuestionFits({ page, url, viewport }) {
   }
 }
 
-export const CHAT_FILE_CHECKS = { thePictureViewerFitsTheScreen, aPictureSitsInItsBubble, theAlwaysAcceptQuestionFits };
+const LONG_NAME = 'the-quarterly-board-report-for-the-northern-region-final-final-v7-approved.pdf';
+
+/**
+ * Files dropped on the chat wait above the message box as bubbles: inside the composer and the
+ * viewport, nothing scrolls sideways, a long name is cut short with the whole name as its tooltip,
+ * every x is a 44px target that covers no other, the names read at AA (axe, painted pixels), hover
+ * changes the colour, and an x clears only its own.
+ */
+async function stagedFilesFitTheComposer({ page, url, viewport }) {
+  await page.goto(url('p2p-chat'));
+  const chat = page.getByTestId('p2p-chat');
+  await chat.waitFor({ state: 'visible' });
+  const files = await page.evaluateHandle((long) => {
+    const transfer = new DataTransfer();
+    for (const name of ['plan.txt', long, 'backup.tar.gz']) transfer.items.add(new File(['x'], name));
+    return transfer;
+  }, LONG_NAME);
+  await chat.dispatchEvent('dragenter', { dataTransfer: files });
+  await chat.dispatchEvent('drop', { dataTransfer: files });
+  const strip = page.getByTestId('staged-files');
+  const bubbles = strip.getByTestId('inline-chat-item-bubble');
+  await bubbles.nth(2).waitFor({ state: 'visible', timeout: 3000 });
+  await settled(page);
+
+  const composer = await page.getByTestId('chat-composer').boundingBox();
+  for (let i = 0; i < 3; i += 1) {
+    const box = await bubbles.nth(i).boundingBox();
+    assert.ok(inside(box, composer), `bubble ${i} ${JSON.stringify(box)} leaves the composer ${JSON.stringify(composer)}`);
+    assert.ok(inside(box, { x: 0, y: 0, ...viewport }), `bubble ${i} leaves the ${viewport.width}px viewport`);
+  }
+  const sideways = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+  assert.ok(sideways <= 0, `the page scrolls ${sideways}px sideways`);
+
+  const long = bubbles.nth(1);
+  assert.equal(await long.getAttribute('title'), LONG_NAME, 'the long name has no tooltip carrying it whole');
+  const cut = await long.getByText(LONG_NAME).evaluate((el) => el.scrollWidth > el.clientWidth && getComputedStyle(el).textOverflow === 'ellipsis');
+  assert.ok(cut, 'the long name is not cut short with an ellipsis');
+
+  await targetsAreTouchSized(strip.getByRole('button', { name: /^Remove / }), 'staged-file x buttons');
+  const { violations } = await new AxeBuilder({ page }).include('[data-testid="staged-files"]').withRules(['color-contrast', 'button-name', 'list', 'listitem']).analyze();
+  assert.equal(violations.length, 0, violations.flatMap((v) => v.nodes.map((n) => `${v.id} ${n.target.join(' ')}`)).join(' | '));
+
+  const rest = await bubbles.first().evaluate((el) => getComputedStyle(el).backgroundColor);
+  await bubbles.first().hover();
+  await settled(page);
+  const hovered = await bubbles.first().evaluate((el) => getComputedStyle(el).backgroundColor);
+  assert.notEqual(hovered, rest, `hover left the bubble at ${rest}`);
+
+  await strip.getByRole('button', { name: 'Remove backup.tar.gz' }).click();
+  await page.waitForFunction(() => document.querySelectorAll('[data-testid="staged-files"] [data-testid="inline-chat-item-bubble"]').length === 2, undefined, { timeout: 3000 });
+  assert.deepEqual(await bubbles.evaluateAll((els) => els.map((el) => el.getAttribute('title'))), ['plan.txt', LONG_NAME]);
+}
+
+export const CHAT_FILE_CHECKS = { thePictureViewerFitsTheScreen, aPictureSitsInItsBubble, theAlwaysAcceptQuestionFits, stagedFilesFitTheComposer };

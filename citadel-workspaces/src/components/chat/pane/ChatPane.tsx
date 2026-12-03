@@ -68,7 +68,7 @@ export function ChatPane({ transport, header, pause }: ChatPaneProps): JSX.Eleme
   return (
     <AttachmentIOContext.Provider value={attachmentIO}>
     <TransferReaderContext.Provider value={readTransfer}>
-    <ChatDropTarget className="h-full flex flex-col bg-background" testId={ids.root['data-testid']} recipient={counterpart.name} hint="Only the first file is sent. You can cancel it from the conversation." {...fileSend.drop}>
+    <ChatDropTarget className="h-full flex flex-col bg-background" testId={ids.root['data-testid']} recipient={counterpart.name} hint="They wait above the message box until you press Send." {...fileSend.drop}>
       {header({
         typing: list.typing, presence: list.peerPresence, connected: list.isConnected, accepted: list.isRegistered,
         openSettings: transport.settings === null ? null : (): void => pane.setSettingsOpen(true),
@@ -118,8 +118,8 @@ export function ChatPane({ transport, header, pause }: ChatPaneProps): JSX.Eleme
                 inputMessage={compose.inputMessage} messageType={compose.messageType}
                 showMarkdownPreview={compose.showMarkdownPreview} paused={pane.paused} isSending={compose.isSending} awaitingAcceptFrom={awaitingAcceptFrom}
                 onInputChange={compose.setInputMessage} onInputFocus={compose.handleInputFocus}
-                onInputBlur={compose.handleInputBlur} onSubmit={compose.handleSendMessage}
-                onFileClick={fileSend.openDialog} onFormat={compose.applyFormat} fileDestination={transport.files?.destination ?? null}
+                onInputBlur={compose.handleInputBlur} onSubmit={pane.submit}
+                onFileClick={fileSend.openDialog} stagedFiles={fileSend.staged.files} onUnstageFile={fileSend.staged.remove} onFormat={compose.applyFormat} fileDestination={transport.files?.destination ?? null}
                 onTogglePreview={(): void => compose.setShowMarkdownPreview((prev: boolean): boolean => !prev)}
                 onMessageTypeChange={compose.handleMessageTypeChange}
               />

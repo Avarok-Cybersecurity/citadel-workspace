@@ -8,7 +8,7 @@ import { useContext, useMemo } from 'react';
 import { Download, Loader2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { formatBytes } from '@/lib/format-bytes';
-import { getFileIcon } from '@/components/p2p/bubbles/file-transfer-helpers';
+import { FileTypeIcon } from '@/lib/file-icons/file-icon';
 import type { SharedFile } from '@/lib/chat/attachments/shared-file';
 import { useSharedFile, type SharedFileView } from './use-shared-file';
 import { useChatFileOpening, type ChatFileOpening, type ChatFileSource } from './use-chat-file-opening';
@@ -34,7 +34,7 @@ export function ServerFileCard({ file }: { file: SharedFile }): JSX.Element {
         />
       )}
       <div className="flex items-center gap-2">
-        {view.pictureUrl === null && <span aria-hidden="true" className="shrink-0">{getFileIcon(file.mime)}</span>}
+        {view.pictureUrl === null && <span aria-hidden="true" className="shrink-0"><FileTypeIcon name={file.name} className="h-5 w-5" /></span>}
         <div className="min-w-0 flex-1">
           <p className="font-medium break-all">{file.name}</p>
           <p className="text-xs opacity-80">{formatBytes(file.size)}{where !== null && ` · ${where}`}</p>
