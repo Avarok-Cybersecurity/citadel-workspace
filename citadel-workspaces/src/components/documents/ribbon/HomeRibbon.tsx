@@ -6,7 +6,8 @@ import { ClipboardGroup } from './ClipboardGroup';
 import { FontGroup } from './FontGroup';
 import { ParagraphGroup } from './ParagraphGroup';
 import { RibbonButton } from './RibbonButton';
-import { RibbonGroup, RibbonToolbar } from './RibbonToolbar';
+import { RibbonGroup } from './RibbonToolbar';
+import { RibbonOverflowToolbar } from './RibbonOverflowToolbar';
 import { StylesGroup } from './StylesGallery';
 import { useRibbon, type Ribbon } from './ribbon-context';
 
@@ -22,12 +23,12 @@ function UndoGroup(): JSX.Element {
 
 export function HomeRibbon(): JSX.Element {
   return (
-    <RibbonToolbar label="Home" testId="ribbon-home-toolbar">
+    <RibbonOverflowToolbar label="Home" testId="ribbon-home-toolbar">
       <UndoGroup />
       <ClipboardGroup />
       <FontGroup />
       <ParagraphGroup />
       <StylesGroup />
-    </RibbonToolbar>
+    </RibbonOverflowToolbar>
   );
 }

@@ -85,7 +85,7 @@ export function BenchHarness(): JSX.Element {
       <section aria-label="Citadel Docs editor" data-testid="document-editor-region" className="flex min-h-0 flex-1 flex-col">
         {file !== null && editing !== null && (
           <Suspense fallback={<p role="status" className="m-auto text-sm text-muted-foreground">Loading Citadel Docs…</p>}>
-            <DocsCanvas documentSource={EDITABLE} loadRuntime={loadRuntime} editing={editing} statusBar={statusBar} edit={MAY_EDIT} commentAuthor="Benchmark"
+            <DocsCanvas documentSource={EDITABLE} loadRuntime={loadRuntime} editing={editing} statusBar={statusBar} actionBar={null} edit={MAY_EDIT} commentAuthor="Benchmark"
               title={file.name.replace(/\.docx$/i, '')} files={browserDocumentFiles} original={null} />
           </Suspense>
         )}
