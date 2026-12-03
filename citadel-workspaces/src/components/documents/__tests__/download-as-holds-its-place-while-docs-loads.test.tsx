@@ -5,7 +5,7 @@
  * runtime (InProcessCdocClient over the production host and wasm), delivered when the test says.
  */
 import { describe, expect, it } from 'vitest';
-import { act, render, within } from '@testing-library/react';
+import { act, render, within, type RenderResult } from '@testing-library/react';
 import type { EditorSession } from '@/lib/cdoc/editor/editor-session';
 import type { EditorOrigin } from '@/lib/cdoc/editor/controller';
 import { inProcessRuntime, type TestRuntime } from '@/lib/cdoc/__tests__/wasm-rig';
@@ -30,7 +30,7 @@ describe('"Download as…" while Docs loads', () => {
     // The keeper never shows a replica: what is tested is the place held before there is one.
     const keeper: ReplicaKeeper = (_open: (from: EditorOrigin) => Promise<EditorSession>): (() => Promise<void>) => (): Promise<void> => Promise.resolve();
     const editing: DocumentEditing = { kind: 'replica', keep: keeper, save: null, pictures: memoryPicturePlan(memoryPictures(), { kind: 'page', nodeId: 'test-node' }) };
-    const view = render(<DocsCanvas documentSource={{ kind: 'blank' }} loadRuntime={loadRuntime} editing={editing} statusBar={null} actionBar={slot} edit={{ enabled: true, reason: null }} commentAuthor="Ada" title="Untitled" files={FILES} original={null} />);
+    const view: RenderResult = render(<DocsCanvas documentSource={{ kind: 'blank' }} loadRuntime={loadRuntime} editing={editing} statusBar={null} actionBar={slot} edit={{ enabled: true, reason: null }} commentAuthor="Ada" title="Untitled" files={FILES} original={null} />);
 
     expect(within(slot).getByTestId('docs-download-as-pending')).toBeInTheDocument();
 
@@ -46,7 +46,7 @@ describe('"Download as…" while Docs loads', () => {
     // The runtime never arrives: the document stays `loading`.
     const loadRuntime = (): Promise<CdocRuntime> => new Promise<CdocRuntime>((): void => undefined);
     const editing: DocumentEditing = { kind: 'readOnly', reason: 'Read only here.' };
-    const view = render(<DocsCanvas documentSource={{ kind: 'file', format: 'docx', bytes: fixture('textutil.docx') }} loadRuntime={loadRuntime} editing={editing} statusBar={null} actionBar={slot} edit={{ enabled: false, reason: 'Read only here.' }} commentAuthor="Ada" title="Report" files={FILES} original={null} />);
+    const view: RenderResult = render(<DocsCanvas documentSource={{ kind: 'file', format: 'docx', bytes: fixture('textutil.docx') }} loadRuntime={loadRuntime} editing={editing} statusBar={null} actionBar={slot} edit={{ enabled: false, reason: 'Read only here.' }} commentAuthor="Ada" title="Report" files={FILES} original={null} />);
 
     expect(view.getByTestId('app-loading-pane')).toBeInTheDocument();
     expect(view.queryByText(/Opening Report/)).toBeNull();
