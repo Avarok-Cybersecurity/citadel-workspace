@@ -16,7 +16,7 @@ export function FileBadgeChip({ name, className }: { name: string; className?: s
     // white at 4.5:1 or better (a-file-badge-is-readable computes it). A text
     // colour that inverted with the theme would break exactly that pairing.
     // eslint-disable-next-line no-restricted-syntax
-    <span className={cn('inline-flex h-[20px] min-w-[40px] items-center justify-center rounded-[4px] px-[6px] text-xs font-bold leading-none text-white', badge.tone, className)}>
+    <span className={cn('inline-flex h-[20px] min-w-[40px] items-center justify-center rounded-[4px] px-[6px] text-xs font-bold leading-none text-white', className)} style={{ backgroundColor: badge.colour }}>
       {badge.label}
     </span>
   );

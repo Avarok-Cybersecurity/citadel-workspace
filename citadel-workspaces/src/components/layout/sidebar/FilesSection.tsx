@@ -1,4 +1,5 @@
-import { FileSpreadsheet, FileText, FileType, FileCode, Folder, FileX } from "lucide-react";
+import { Folder, FileX } from "lucide-react";
+import { FileTypeIcon } from "@/lib/file-icons/file-icon";
 import { mayLeaveEditor } from '@/lib/leave-editor';
 import { useConfirm } from '@/components/shared/confirm-dialog';
 import { formatBytes } from '@/lib/format-bytes';
@@ -23,27 +24,6 @@ import { revfsDownloadHistory, REVFS_DOWNLOAD_EVENTS, type RevfsDownloadRecord }
 import { getCurrentCid } from '@/lib/p2p/current-cid';
 import { debugLog } from '@/lib/debug-config';
 import type { NavigateFunction } from 'react-router';
-
-const getFileIcon: (fileName: string) => JSX.Element = (fileName: string): JSX.Element => {
-  const extension: string | undefined = fileName.split('.').pop()?.toLowerCase();
-
-  switch (extension) {
-    case 'xlsx':
-    case 'xls':
-      return <FileSpreadsheet className="h-4 w-4" />;
-    case 'pdf':
-      return <FileType className="h-4 w-4" />;
-    case 'md':
-    case 'mdx':
-    case 'txt':
-    case 'doc':
-    case 'docx':
-    case 'odt':
-      return <FileText className="h-4 w-4" />;
-    default:
-      return <FileCode className="h-4 w-4" />;
-  }
-};
 
 export const FilesSection: () => JSX.Element = (): JSX.Element => {
   const [files, setFiles] = useState<FileDetails[]>([]);
@@ -156,7 +136,7 @@ export const FilesSection: () => JSX.Element = (): JSX.Element => {
                       className="text-foreground hover:bg-primary-accent/15 hover:text-foreground transition-colors"
                       onClick={() => handleFileClick(file)}
                     >
-                      {getFileIcon(file.name)}
+                      <FileTypeIcon name={file.name} className="h-4 w-4" />
                       <span className="truncate" title={`${file.name} (${formatBytes(file.size)})`}>
                         {file.name}
                       </span>

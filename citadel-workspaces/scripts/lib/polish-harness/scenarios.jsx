@@ -145,7 +145,7 @@ function WholeChat() {
 function DropUnavailable({ state }) {
   return (
     <div style={{ height: '100vh' }}>
-      <ChatDropTarget className="h-full bg-background" testId="p2p-chat" peerName="Ada Lovelace" onFile={() => {}} unavailable={dropUnavailableReason(state)}>
+      <ChatDropTarget className="h-full bg-background" testId="p2p-chat" recipient="Ada Lovelace" hint="They wait above the message box until you press Send." onFiles={() => {}} unavailable={dropUnavailableReason(state)}>
         <p style={{ padding: 16 }}>The conversation behind the overlay.</p>
       </ChatDropTarget>
     </div>

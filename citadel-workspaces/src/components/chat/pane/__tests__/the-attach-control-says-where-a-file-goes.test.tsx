@@ -14,7 +14,7 @@ function composer(files: boolean): void {
     <MessageInput
       features={{ markdown: true, documents: true, files }} testId="composer" inputMessage="" messageType="text"
       showMarkdownPreview={false} paused={false} isSending={false} awaitingAcceptFrom={null}
-      onInputChange={vi.fn()} onInputFocus={vi.fn()} onInputBlur={vi.fn()} onSubmit={vi.fn()} onFileClick={vi.fn()}
+      onInputChange={vi.fn()} onInputFocus={vi.fn()} onInputBlur={vi.fn()} onSubmit={vi.fn()} onFileClick={vi.fn()} stagedFiles={[]} onUnstageFile={vi.fn()}
       fileDestination={NODE_FILES_DESTINATION} onFormat={vi.fn()} onTogglePreview={vi.fn()} onMessageTypeChange={vi.fn()}
     />,
   );
