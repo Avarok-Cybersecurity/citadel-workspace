@@ -4,7 +4,6 @@
 use citadel_internal_service::OriginPolicy;
 use citadel_sdk::prelude::BackendType;
 use std::error::Error;
-use std::path::PathBuf;
 
 /// The allowlist specification in force: env over CLI. Empty strings are unset, for the same
 /// reason as the backend vars: an unset `.env` entry arrives as Some("").
@@ -19,7 +18,7 @@ pub(crate) fn origin_spec<'a>(
 
 /// Resolve the origin allowlist from env + CLI, or explain what is missing.
 ///
-/// Env wins over CLI, matching `select_backend_type` above, so a docker
+/// Env wins over CLI, matching `select_backend_type` below, so a docker
 /// operator can change it without rebuilding. Pure: no I/O, so the precedence
 /// and the fail-fast are testable.
 pub(crate) fn resolve_origin_policy(
@@ -38,57 +37,59 @@ pub(crate) fn resolve_origin_policy(
     OriginPolicy::parse(spec).map_err(|why| format!("invalid origin allowlist: {why}").into())
 }
 
-/// Resolve the backend type from env-var override (preferred), CLI flag
-/// fallback, and the InMemory default. Mirrors the precedence shape of
-/// `citadel_workspace_server_kernel::select_backend_type`
-/// (env > config-or-cli > default) — see KEEP IN SYNC WITH comment in
-/// `main()` above. Pure: side effects are limited to structured logging.
+/// The flags and variables that choose the backend, named once for the refusals below.
+pub(crate) const BACKEND_ENV: &str = "INTERNAL_SERVICE_BACKEND";
+pub(crate) const DATA_DIR_ENV: &str = "INTERNAL_SERVICE_DATA_DIR";
+pub(crate) const BACKEND_FLAG: &str = "--backend";
+pub(crate) const DATA_DIR_FLAG: &str = "--data-dir";
+
+/// An empty value is unset: `std::env::var().ok()` returns `Some("")` for `VAR=""` from `.env`,
+/// which would otherwise win the `.or()` and, for the data directory, write to the working
+/// directory.
+fn set(value: Option<&str>) -> Option<&str> {
+    value.filter(|s| !s.is_empty())
+}
+
+/// The backend the agent keeps its accounts and undelivered messages in: env over CLI. There is
+/// no default: an agent on the in-memory backend loses both when it restarts, so in-memory is
+/// taken only when chosen (tests, development), and a filesystem backend needs its directory
+/// named. Pure, so the precedence and the refusals are tested.
 pub(crate) fn select_backend_type(
     env_backend: Option<&str>,
     env_data_dir: Option<&str>,
     cli_backend: Option<&str>,
     cli_data_dir: Option<&str>,
-    default_data_dir: &str,
 ) -> Result<BackendType, Box<dyn Error>> {
-    // Treat empty strings as unset. `std::env::var().ok()` returns
-    // `Some("")` for `INTERNAL_SERVICE_DATA_DIR=""` from `.env`, which
-    // would short-circuit the `.or()` and silently produce
-    // `BackendType::Filesystem("")` — writing data to the container CWD
-    // instead of the configured volume mount.
-    let env_backend = env_backend.filter(|s| !s.is_empty());
-    let env_data_dir = env_data_dir.filter(|s| !s.is_empty());
-    let cli_backend = cli_backend.filter(|s| !s.is_empty());
-    let cli_data_dir = cli_data_dir.filter(|s| !s.is_empty());
-    let backend_choice = env_backend.or(cli_backend);
-    let data_dir_choice = env_data_dir.or(cli_data_dir);
-
-    match backend_choice {
-        Some("filesystem") => {
-            let data_dir = data_dir_choice.unwrap_or(default_data_dir).to_string();
-            citadel_logging::info!(target: "citadel", "Using filesystem backend with data directory: {}", data_dir);
-            Ok(BackendType::Filesystem(data_dir))
-        }
-        Some(other) => Err(format!(
-            "Unknown backend type '{}'. Supported: 'filesystem' (or omit for in-memory)",
-            other
+    let kind = set(env_backend).or(set(cli_backend)).ok_or_else(|| {
+        format!(
+            "No storage backend chosen; refusing to start. Pass {BACKEND_FLAG} filesystem \
+             {DATA_DIR_FLAG} <dir> (or set {BACKEND_ENV}=filesystem and {DATA_DIR_ENV}=<dir>). \
+             'in-memory' is for tests and development only: it loses accounts and undelivered \
+             messages on restart."
         )
-        .into()),
-        None => {
-            citadel_logging::info!(target: "citadel", "Using in-memory backend (data will not persist across restarts)");
+    })?;
+    let data_dir = set(env_data_dir).or(set(cli_data_dir));
+
+    match kind {
+        "in-memory" | "inmemory" => {
+            citadel_logging::warn!(target: "citadel", "Using the in-memory backend, as chosen: accounts and undelivered messages are lost on restart");
             Ok(BackendType::InMemory)
         }
+        "filesystem" | "fs" => {
+            let data_dir = data_dir.ok_or_else(|| {
+                format!(
+                    "The filesystem backend needs a data directory; refusing to start. Pass \
+                     {DATA_DIR_FLAG} <dir> or set {DATA_DIR_ENV}=<dir>."
+                )
+            })?;
+            citadel_logging::info!(target: "citadel", "Using filesystem backend with data directory: {}", data_dir);
+            Ok(BackendType::Filesystem(data_dir.to_string()))
+        }
+        other => Err(format!(
+            "Unknown backend type '{other}'; expected 'in-memory' or 'filesystem'"
+        )
+        .into()),
     }
-}
-
-/// The data directory used when neither `--data-dir` nor the environment names one: one place
-/// per user, whichever folder the agent is started from (that directory is the account: its
-/// keys, with no copy on any server).
-pub(crate) fn default_data_dir(home: Option<PathBuf>) -> Result<String, Box<dyn Error>> {
-    let home = home.ok_or(
-        "no home directory to keep the account in. Pass --data-dir, or set \
-         INTERNAL_SERVICE_DATA_DIR, to the folder that should hold it.",
-    )?;
-    Ok(home.join(".citadel-agent").to_string_lossy().into_owned())
 }
 
 #[cfg(test)]

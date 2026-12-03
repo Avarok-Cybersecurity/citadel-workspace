@@ -2,7 +2,7 @@
 
 #[cfg(windows)]
 use crate::startup_config::origin_spec;
-use crate::startup_config::{default_data_dir, resolve_origin_policy, select_backend_type};
+use crate::startup_config::{self, resolve_origin_policy, select_backend_type};
 #[cfg(feature = "self-update")]
 use crate::update_setup;
 #[cfg(windows)]
@@ -87,26 +87,15 @@ pub(crate) async fn run() -> Result<(), Box<dyn Error>> {
     // a launch check refuses a configuration the agent could not start with.
     let app_sessions = app_net::app_session_config()?;
 
-    // Backend selection precedence:
-    //   1. INTERNAL_SERVICE_BACKEND / INTERNAL_SERVICE_DATA_DIR env vars
-    //   2. --backend / --data-dir CLI flags
-    //   3. InMemory default
-    //
-    // KEEP IN SYNC WITH `citadel_workspace_server_kernel::select_backend_type`
-    // (citadel-workspace-server-kernel/src/lib.rs:484). Both functions
-    // share the same precedence shape (env > config-or-cli > default)
-    // and the same empty-string-as-unset semantics. Drift between them
-    // means a deployment can end up on a different backend than the
-    // sibling service for the same configuration. The unit tests below
-    // mirror the kernel's backend_select_tests so a divergence loudly
-    // fails CI in both crates.
-    let default_dir = default_data_dir(dirs2::home_dir())?;
+    // The backend is required: env (INTERNAL_SERVICE_BACKEND / INTERNAL_SERVICE_DATA_DIR) over
+    // CLI (--backend / --data-dir), with no default (startup_config.rs). The server kernel's
+    // `select_backend_type` shares the precedence and empty-as-unset semantics, but a server
+    // still defaults to in-memory; only the agent holds undelivered messages for its user.
     let backend_type = select_backend_type(
-        std::env::var("INTERNAL_SERVICE_BACKEND").ok().as_deref(),
-        std::env::var("INTERNAL_SERVICE_DATA_DIR").ok().as_deref(),
+        std::env::var(startup_config::BACKEND_ENV).ok().as_deref(),
+        std::env::var(startup_config::DATA_DIR_ENV).ok().as_deref(),
         opts.backend.as_deref(),
         opts.data_dir.as_deref(),
-        &default_dir,
     )?;
 
     // How long the portable identity stays unlocked, required like the STUN servers; its store

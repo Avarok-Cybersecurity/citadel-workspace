@@ -1,50 +1,41 @@
-//! The startup settings' tests, moved from main.rs unchanged.
+//! The startup settings' tests.
 
 use super::*;
 
 #[cfg(test)]
-mod default_data_dir_tests {
-    use super::*;
-
-    #[test]
-    fn a_fresh_install_keeps_its_account_in_the_home_directory() {
-        let dir = default_data_dir(Some(PathBuf::from("/home/tester"))).unwrap();
-        assert_eq!(
-            PathBuf::from(dir),
-            PathBuf::from("/home/tester").join(".citadel-agent")
-        );
-    }
-
-    #[test]
-    fn no_home_directory_is_an_error_not_a_silent_cwd() {
-        assert!(default_data_dir(None).is_err());
-    }
-}
-
-#[cfg(test)]
 mod backend_select_tests {
-    //! Boundary tests for `select_backend_type`. Mirrors the kernel's
-    //! `backend_select_tests` (see KEEP IN SYNC WITH note in `main()`)
-    //! so any drift in precedence semantics between the two binaries
-    //! fails CI on both sides instead of silently picking the wrong
-    //! backend at deploy time.
+    //! Boundary tests for `select_backend_type`: the same precedence and
+    //! empty-as-unset semantics as the kernel's `backend_select_tests`, and,
+    //! unlike a server, no default backend and no implicit data directory.
     use super::*;
     use citadel_sdk::prelude::BackendType;
 
-    // An explicit stand-in: the real default is computed from the host (home
-    // directory), which default_data_dir_tests cover.
-    const DEFAULT: &str = "/home/tester/.citadel-agent";
+    #[test]
+    fn no_backend_choice_refuses_to_start() {
+        let err = select_backend_type(None, None, None, None).unwrap_err();
+        let msg = format!("{err}");
+        for named in [BACKEND_FLAG, BACKEND_ENV, DATA_DIR_FLAG, DATA_DIR_ENV] {
+            assert!(msg.contains(named), "the refusal names {named}: {msg}");
+        }
+    }
 
     #[test]
-    fn defaults_to_in_memory_when_nothing_is_set() {
-        let bt = select_backend_type(None, None, None, None, DEFAULT).unwrap();
-        assert!(matches!(bt, BackendType::InMemory));
+    fn a_data_dir_alone_is_not_a_backend_choice() {
+        assert!(select_backend_type(None, Some("/srv/data"), None, None).is_err());
+        assert!(select_backend_type(None, None, None, Some("/srv/data")).is_err());
+    }
+
+    #[test]
+    fn in_memory_is_taken_only_when_chosen() {
+        for chosen in ["in-memory", "inmemory"] {
+            let bt = select_backend_type(None, None, Some(chosen), None).unwrap();
+            assert!(matches!(bt, BackendType::InMemory));
+        }
     }
 
     #[test]
     fn cli_filesystem_uses_cli_data_dir() {
-        let bt = select_backend_type(None, None, Some("filesystem"), Some("/srv/data"), DEFAULT)
-            .unwrap();
+        let bt = select_backend_type(None, None, Some("filesystem"), Some("/srv/data")).unwrap();
         match bt {
             BackendType::Filesystem(d) => assert_eq!(d, "/srv/data"),
             other => panic!("expected Filesystem, got {other:?}"),
@@ -52,24 +43,17 @@ mod backend_select_tests {
     }
 
     #[test]
-    fn cli_filesystem_falls_back_to_default_data_dir() {
-        let bt = select_backend_type(None, None, Some("filesystem"), None, DEFAULT).unwrap();
-        match bt {
-            BackendType::Filesystem(d) => assert_eq!(d, DEFAULT),
-            other => panic!("expected Filesystem, got {other:?}"),
-        }
+    fn filesystem_without_a_data_dir_refuses_to_start() {
+        let err = select_backend_type(None, None, Some("filesystem"), None).unwrap_err();
+        let msg = format!("{err}");
+        assert!(msg.contains(DATA_DIR_FLAG), "names the flag: {msg}");
+        assert!(msg.contains(DATA_DIR_ENV), "names the env var: {msg}");
     }
 
     #[test]
     fn env_backend_overrides_cli_backend() {
-        let bt = select_backend_type(
-            Some("filesystem"),
-            Some("/data/from-env"),
-            None,
-            None,
-            DEFAULT,
-        )
-        .unwrap();
+        let bt =
+            select_backend_type(Some("filesystem"), Some("/data/from-env"), None, None).unwrap();
         match bt {
             BackendType::Filesystem(d) => assert_eq!(d, "/data/from-env"),
             other => panic!("expected Filesystem, got {other:?}"),
@@ -83,7 +67,6 @@ mod backend_select_tests {
             Some("/mnt/persistent"),
             Some("filesystem"),
             Some("/srv/data"),
-            DEFAULT,
         )
         .unwrap();
         match bt {
@@ -94,7 +77,7 @@ mod backend_select_tests {
 
     #[test]
     fn unknown_backend_string_returns_error() {
-        let err = select_backend_type(None, None, Some("redis"), None, DEFAULT).unwrap_err();
+        let err = select_backend_type(None, None, Some("redis"), None).unwrap_err();
         let msg = format!("{err}");
         assert!(
             msg.contains("Unknown backend type 'redis'"),
@@ -104,14 +87,8 @@ mod backend_select_tests {
 
     #[test]
     fn empty_env_backend_falls_through_to_cli() {
-        let bt = select_backend_type(
-            Some(""),
-            None,
-            Some("filesystem"),
-            Some("/srv/data"),
-            DEFAULT,
-        )
-        .unwrap();
+        let bt =
+            select_backend_type(Some(""), None, Some("filesystem"), Some("/srv/data")).unwrap();
         match bt {
             BackendType::Filesystem(d) => assert_eq!(d, "/srv/data"),
             other => panic!("expected Filesystem, got {other:?}"),
@@ -120,14 +97,8 @@ mod backend_select_tests {
 
     #[test]
     fn empty_env_data_dir_falls_through_to_cli() {
-        let bt = select_backend_type(
-            Some("filesystem"),
-            Some(""),
-            None,
-            Some("/srv/data"),
-            DEFAULT,
-        )
-        .unwrap();
+        let bt =
+            select_backend_type(Some("filesystem"), Some(""), None, Some("/srv/data")).unwrap();
         match bt {
             BackendType::Filesystem(d) => assert_eq!(d, "/srv/data"),
             other => panic!("expected Filesystem, got {other:?}"),
@@ -137,7 +108,7 @@ mod backend_select_tests {
     #[test]
     fn explicit_in_memory_ignores_data_dir() {
         let bt =
-            select_backend_type(None, Some("/should-be-ignored"), None, None, DEFAULT).unwrap();
+            select_backend_type(None, Some("/should-be-ignored"), Some("in-memory"), None).unwrap();
         assert!(matches!(bt, BackendType::InMemory));
     }
 }
