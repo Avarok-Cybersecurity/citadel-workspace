@@ -28,9 +28,9 @@ case_dead_mirror() { # <scripts> : update hangs on attempt 1; the kill frees the
     && has "attempt 1/3 failed: hit its" && ! has "waiting for apt's locks" && never_locked \
     && has "Chromium installed (attempt 2/3)"
 }
-case_bounded_connections() { # <scripts> : every network apt-get carries the per-connection timeout
+case_bounded_connections() { # <scripts> : every network apt-get carries the per-connection timeout and per-file retries
   run "$1" "$BIN" 0 "$(mktemp -d "$WORK/archives.XXXX")"
-  local t='[Acquire::http::Timeout=30 Acquire::https::Timeout=30'
+  local t='[Acquire::http::Timeout=30 Acquire::https::Timeout=30 Acquire::Retries=3'
   [ "$CODE" -eq 0 ] && logged "apt-get update $t" && logged "apt-get install -y --download-only" \
     && grep -- "--download-only" "$STATE/log" | grep -qF -- "$t"
 }
