@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import { useState, useEffect } from 'react';
 import { useLiveSessions, LiveStatusUnknown, type LiveSessions } from './account-live-status';
 import { useSavedAccounts, SavedAccountsLoading, SavedAccountsUnreadable, type SavedAccounts } from './account-saved-list';
 import { useNavigate } from 'react-router-dom';

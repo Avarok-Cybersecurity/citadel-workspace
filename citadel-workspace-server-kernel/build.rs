@@ -15,6 +15,9 @@
 //! The `ci-first-party-root` feature (`kernel::apps::ci_first_party_root`) is refused here for any
 //! build that could ship: one with `CITADEL_DEPLOY` set (the deploy sets it, to any value) and any
 //! wasm32 build (the hosted server's target).
+//!
+//! A deploy build is also refused while `registry-authority.pub` holds the placeholder `UNSET`
+//! (`kernel::apps::registry_authority`): nothing ships without the Registry Authority's key pinned.
 
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
@@ -25,6 +28,20 @@ const SIGNATURE: &str = "app.mldsa.sig";
 const MODULE: &str = "module.wasm";
 const DEPLOY_ENV: &str = "CITADEL_DEPLOY";
 const CI_ROOT_FEATURE_ENV: &str = "CARGO_FEATURE_CI_FIRST_PARTY_ROOT";
+const AUTHORITY_KEY_FILE: &str = "registry-authority.pub";
+
+/// Why this build may not ship as it is, if it is a deploy and the authority key is not pinned.
+fn unpinned_authority_refusal() -> Option<String> {
+    let deploy = std::env::var_os(DEPLOY_ENV)?;
+    let text = std::fs::read_to_string(AUTHORITY_KEY_FILE)
+        .unwrap_or_else(|e| panic!("{AUTHORITY_KEY_FILE}: {e}"));
+    (text.trim() == "UNSET").then(|| {
+        format!(
+            "{DEPLOY_ENV}={} marks a deploy, and {AUTHORITY_KEY_FILE} still holds UNSET: pin the Registry Authority's public key first",
+            deploy.to_string_lossy()
+        )
+    })
+}
 
 /// Why this build may not have the CI first-party root, if it has it and is one that could ship.
 fn ci_root_refusal() -> Option<String> {
@@ -80,7 +97,8 @@ fn bundles(dir: &Path) -> Vec<(String, PathBuf, PathBuf, Option<PathBuf>)> {
 fn main() {
     println!("cargo:rerun-if-env-changed={DIR_ENV}");
     println!("cargo:rerun-if-env-changed={DEPLOY_ENV}");
-    if let Some(why) = ci_root_refusal() {
+    println!("cargo:rerun-if-changed={AUTHORITY_KEY_FILE}");
+    if let Some(why) = ci_root_refusal().or_else(unpinned_authority_refusal) {
         panic!("{why}");
     }
     let mut code = String::from("&[\n");

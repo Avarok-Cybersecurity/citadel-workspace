@@ -53,7 +53,7 @@ fn unknown_duplicate_and_missing_fields_are_refused() {
 
 #[test]
 fn format_id_and_version() {
-    assert_eq!(with(|m| m["format"] = json!(2)).unwrap_err(), R::Format);
+    assert_eq!(with(|m| m["format"] = json!(3)).unwrap_err(), R::Format);
     for id in ["Kanban", "kanban", "com..acme", "com.acme_kanban"] {
         assert_eq!(with(|m| m["id"] = json!(id)).unwrap_err(), R::Id, "{id}");
     }

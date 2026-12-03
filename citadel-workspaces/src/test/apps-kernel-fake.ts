@@ -122,6 +122,7 @@ export class FakeAppsKernel implements AppsTransport {
   /** Whether `offer` names `listing` as the kernel resolves one (apps_offer.rs `resolve_offer`). */
   private offers(offer: ListingOffer, listing: AppListing): boolean {
     if ('Registry' in offer) return typeof listing.source === 'object' && 'WorkspaceRegistry' in listing.source && listing.source.WorkspaceRegistry.entry_id === offer.Registry.entry_id;
+    if ('Countersigned' in offer) return false; // The fake holds no App Registry list.
     return offer.Signed.signature === listing.signature && offer.Signed.manifest_bytes.join() === listing.manifest_bytes.join();
   }
 

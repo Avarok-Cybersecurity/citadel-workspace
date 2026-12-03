@@ -50,6 +50,9 @@ pub mod md_header;
 pub mod peer_limiter;
 pub mod peer_rules;
 pub mod records;
+pub mod registry_authority;
+#[cfg(test)]
+mod registry_authority_tests;
 pub mod rules;
 pub mod storage;
 pub mod storage_authored;

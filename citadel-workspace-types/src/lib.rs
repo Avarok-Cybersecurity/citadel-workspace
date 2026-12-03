@@ -12,6 +12,8 @@ pub mod apps_manifest_check;
 pub mod apps_manifest_check_parts;
 /// The manifest rules of the peer-to-peer and topic capabilities and their limits.
 pub mod apps_manifest_check_peer;
+
+pub mod apps_manifest_resources;
 /// `SessionLimits`, and the manifest rules of `citadel.session`.
 pub mod apps_manifest_session;
 /// A document's hidden required-apps header.
@@ -22,6 +24,8 @@ pub mod apps_opens;
 pub mod apps_peer;
 /// The apps requests.
 pub mod apps_protocol;
+
+pub mod apps_registry;
 /// The answers to apps requests, and the apps audit log.
 pub mod apps_responses;
 /// "Plan & billing" over a member's session.

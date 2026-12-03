@@ -78,7 +78,7 @@ citadel_io = { git = "https://github.com/Avarok-Cybersecurity/Citadel-Protocol",
 #tauri-build = { version = "2.1.1" }
 
 # Generic dependencies
-structopt = { version = "0.3.26" }
+clap = { version = "4.4", features = ["derive"] }
 tokio = { version = "1.44.1", features = ["full"] }
 tokio-util = { version = "0.7.14" }
 parking_lot = { version = "0.12" }

@@ -19,6 +19,8 @@ citadel-internal-service-types = { path = "../citadel-internal-service/citadel-i
 # internal-HTTP limits, each defined once in the agent repository and read here.
 citadel-app-id = { path = "../citadel-internal-service/citadel-app-id" }
 citadel-app-net-policy = { path = "../citadel-internal-service/citadel-app-net-policy" }
+# The registry list is verified against the authority's signature (apps_registry.rs).
+citadel-app-signature = { path = "../citadel-internal-service/citadel-app-signature" }
 citadel-ihttp-types = { path = "../citadel-internal-service/citadel-ihttp-types" }
 # The capability list is the SDK's (the guest ABI's SSOT); `ts` exports it with these bindings.
 citadel-app-sdk-types = { path = "../citadel-internal-service/citadel-app-sdk-types", features = ["ts"] }

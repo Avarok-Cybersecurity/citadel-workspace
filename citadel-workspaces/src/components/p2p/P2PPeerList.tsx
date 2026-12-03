@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { usePeerRequest } from './use-add-peer';
 import { PeerDiscoveryModal } from './PeerDiscoveryModal';
 import { useNavigate } from 'react-router-dom';
