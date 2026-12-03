@@ -28,7 +28,7 @@ function Ribbon({ caret, refusing = false }) {
   return (
     <EditorControllerContext.Provider value={editor}>
       <div className="flex h-screen flex-col bg-background">
-        <DocsRibbon edit={{ enabled: true, reason: null }} commentAuthor="Ada Lovelace" environment={browserRibbonEnvironment()} />
+        <DocsRibbon edit={{ enabled: true, reason: null }} commentAuthor="Ada Lovelace" environment={browserRibbonEnvironment()} statusSlot={null} />
         <div className="flex-1 bg-muted" data-testid="ribbon-page-stand-in" />
       </div>
       <Toaster />

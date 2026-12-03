@@ -32,20 +32,20 @@ export const IDENTITY_COPY: {
   mark: { verified: 'Verified', unverified: 'Unverified', changed: 'Key changed' },
   markHint: {
     verified: 'Signed by the key you have for this person. Show the safety number',
-    unverified: 'Not signed by an identity key. Show why',
+    unverified: 'Not signed. Show why',
     changed: 'This person signed with a different key. Review it',
   },
   safetyTitle: (peer: string): string => `Safety number with ${peer}`,
   safetyHowTo: (peer: string): string =>
     `Compare these lines with ${peer}, in person or on a call. If both of you see the same two lines, nobody in between can read or change what you send each other.`,
-  noOwnKey: 'Your account has no identity key, so this conversation cannot be verified. It is still encrypted.',
+  noOwnKey: 'This device did not sign this conversation, so it cannot be verified. Its Citadel agent may be older than this app. The conversation is still encrypted.',
   noPeerKey: (peer: string): string =>
-    `${peer} has not signed a connection with an identity key yet. Their app may be older, or their account may have none. The conversation is still encrypted.`,
+    `${peer} has not signed a connection yet. Their app may be older. The conversation is still encrypted.`,
   yourKey: 'Your key',
   theirKey: (peer: string): string => `${peer}'s key`,
   changedTitle: (peer: string): string => `${peer}'s key changed`,
   changedBody: (peer: string): string =>
-    `${peer} connected with a different identity key. That happens when they set up a new device or restored their account, and also when someone is pretending to be them. Nothing is sent until you decide. Check the new key with ${peer} in person or on a call before you accept it.`,
+    `${peer} connected with a different key. That happens when they sign in on another device or set their account up again, and also when someone is pretending to be them. Nothing is sent until you decide. Check the new key with ${peer} in person or on a call before you accept it.`,
   previousKey: 'Key you had',
   newKey: 'New key',
   accept: 'Accept new key',

@@ -6,15 +6,16 @@ import { Pilcrow, SeparatorHorizontal } from 'lucide-react';
 import { BreakButtons } from './BreaksAndSymbols';
 import { IndentFields, SpacingFields } from './ParagraphFields';
 import { PageSetupGroup } from './PageSetupGroup';
-import { RibbonGroup, RibbonToolbar } from './RibbonToolbar';
+import { RibbonGroup } from './RibbonToolbar';
+import { RibbonOverflowToolbar } from './RibbonOverflowToolbar';
 
 export function LayoutRibbon(): JSX.Element {
   return (
-    <RibbonToolbar label="Layout" testId="ribbon-layout-toolbar">
+    <RibbonOverflowToolbar label="Layout" testId="ribbon-layout-toolbar">
       <PageSetupGroup />
       <RibbonGroup label="Breaks" testId="ribbon-layout-breaks" collapses={true} icon={SeparatorHorizontal}><BreakButtons idPrefix="ribbon-layout" /></RibbonGroup>
       <RibbonGroup label="Indent" testId="ribbon-layout-indent" collapses={false} icon={Pilcrow}><IndentFields idPrefix="ribbon-layout" /></RibbonGroup>
       <RibbonGroup label="Spacing" testId="ribbon-layout-spacing" collapses={false} icon={Pilcrow}><SpacingFields idPrefix="ribbon-layout" /></RibbonGroup>
-    </RibbonToolbar>
+    </RibbonOverflowToolbar>
   );
 }

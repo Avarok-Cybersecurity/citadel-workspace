@@ -4,16 +4,16 @@
 //! accounts registered with a typed password (`allow_legacy`), so a legacy account can join.
 //!
 //! - Two identity accounts, each signed in the normal way (create, register): each end's link
-//!   names the other's identity fingerprint.
-//! - A legacy account (a typed password, no identity) still connects: its peer marks it
-//!   unverified, and it still checks the identity peer's signature.
+//!   names the fingerprint of the other account's own signing key (the SDK's per-account key),
+//!   which is not its identity key's.
+//! - A password account (a typed password, no identity) signs too: both ends are verified.
 //! - A locked identity cannot sign an account in: the refusal names the lock.
 //!
 //! Control: drop `.with_p2p_kex_identity(kex)` from `agent` (as `main.rs` was before) → both
 //! identity ends read `Unverified` and the first assertion fails.
 
 use citadel_internal_service_types::{
-    FailureReason, InternalServiceRequest, InternalServiceResponse, PeerIdentityMark,
+    FailureReason, InternalServiceRequest, InternalServiceResponse,
 };
 use citadel_workspace_server_kernel_test_common::production_server::start_server_named_localhost_taking;
 use support::*;
@@ -23,7 +23,7 @@ use uuid::Uuid;
 mod support;
 
 #[tokio::test(flavor = "multi_thread")]
-async fn the_shipped_agent_signs_with_the_identity_and_marks_a_legacy_peer_unverified() {
+async fn the_shipped_agent_signs_every_accounts_exchanges_with_its_account_key() {
     common::setup_log();
     let (server, server_fp) = start_server_named_localhost_taking("allow_legacy").await;
     let (alice_data, bob_data) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
@@ -37,12 +37,18 @@ async fn the_shipped_agent_signs_with_the_identity_and_marks_a_legacy_peer_unver
     let bob_fp = create_identity(&mut sink, &mut stream).await;
     let (id, request) = register_identity(&server, &server_fp, "bob");
     let mut bob = signed_in(sink, stream, id, request).await;
-    assert_eq!(
-        link(&mut alice, &mut bob).await,
-        [verified(&bob_fp), verified(&alice_fp)]
+    let marks = link(&mut alice, &mut bob).await;
+    let (alice_key, bob_key) = (
+        own_fingerprint(&mut alice, bob.cid).await,
+        own_fingerprint(&mut bob, alice.cid).await,
+    );
+    assert_eq!(marks, [verified(&bob_key), verified(&alice_key)]);
+    assert!(
+        alice_key != alice_fp && bob_key != bob_fp,
+        "one key signs: the account's"
     );
 
-    // A legacy account beside bob's, on bob's agent: no identity signs its exchanges.
+    // A password account beside bob's, on bob's agent: it has no identity, and signs anyway.
     let (sink, stream) = open(bob_agent).await;
     let request_id = Uuid::new_v4();
     let register = InternalServiceRequest::Register {
@@ -59,15 +65,12 @@ async fn the_shipped_agent_signs_with_the_identity_and_marks_a_legacy_peer_unver
     };
     let mut legacy = signed_in(sink, stream, request_id, register).await;
     let [at_legacy, at_alice] = link(&mut legacy, &mut alice).await;
-    assert_eq!(
-        at_legacy,
-        verified(&alice_fp),
-        "the legacy end still checks alice's signature"
-    );
+    let legacy_key = own_fingerprint(&mut legacy, alice.cid).await;
+    assert_eq!(at_legacy, verified(&alice_key));
     assert_eq!(
         at_alice,
-        PeerIdentityMark::Unverified,
-        "an unsigned peer is marked unverified"
+        verified(&legacy_key),
+        "a password account signs too"
     );
 
     // Locked, the identity signs no new account in, and says why.

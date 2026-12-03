@@ -225,3 +225,21 @@ pub(super) fn verified(fingerprint: &str) -> PeerIdentityMark {
         fingerprint: fingerprint.to_string(),
     }
 }
+
+/// The fingerprint of the key `window`'s account signs with, as its agent reports it.
+pub(super) async fn own_fingerprint(window: &mut Window, peer_cid: u64) -> String {
+    let request_id = Uuid::new_v4();
+    let request = InternalServiceRequest::GetPeerIdentity {
+        request_id,
+        cid: window.cid,
+        peer_cid,
+    };
+    send(&mut window.sink, request).await;
+    expect(&mut window.stream, |r| match r {
+        InternalServiceResponse::PeerIdentity(info) if info.request_id == Some(request_id) => {
+            Some(info.own_fingerprint.expect("every account signs"))
+        }
+        _ => None,
+    })
+    .await
+}

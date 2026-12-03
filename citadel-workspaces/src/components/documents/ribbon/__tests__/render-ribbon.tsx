@@ -65,7 +65,7 @@ export interface RibbonSetup {
 export function renderRibbon({ editor, edit, commentAuthor, environment, pictures }: RibbonSetup): RenderResult {
   return render(
     <EditorControllerContext.Provider value={editor}>
-      <DocsRibbon edit={edit} commentAuthor={commentAuthor} environment={environment ?? FIXED_ENVIRONMENT} pictures={pictures ?? null} />
+      <DocsRibbon edit={edit} commentAuthor={commentAuthor} environment={environment ?? FIXED_ENVIRONMENT} pictures={pictures ?? null} statusSlot={null} />
       <Toaster />
     </EditorControllerContext.Provider>,
   );

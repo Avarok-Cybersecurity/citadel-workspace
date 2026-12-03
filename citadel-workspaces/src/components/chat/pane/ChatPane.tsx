@@ -7,7 +7,7 @@
  * so nothing here answers "not available in this chat". Only what sits above the tabs differs
  * between kinds (a peer's connection header, a channel's roster), and the caller supplies it.
  */
-import { useMemo, type ReactNode } from 'react';
+import { useCallback, useMemo, type ReactNode } from 'react';
 import type { PeerPresence } from '@/lib/p2p';
 import { restrictionText } from '@/components/chat/group-restriction';
 import { NewMessagesPill } from '@/components/chat/NewMessagesPill';
@@ -29,6 +29,7 @@ import { ServerUploadStatus } from '@/components/chat/attachments/ServerUploadSt
 import { MessageInput } from './MessageInput';
 import { paneTestIds, type PaneTestIds } from './pane-test-ids';
 import { useChatPane, type ChatPaneModel } from './use-chat-pane';
+import { DocDockLayout } from './doc-dock/DocDockLayout';
 
 const NO_ACCOUNT: ChatDocumentOpening = { kind: 'unopened', reason: { kind: 'no-account' } };
 
@@ -62,7 +63,13 @@ export function ChatPane({ transport, header, pause }: ChatPaneProps): JSX.Eleme
   const ids: PaneTestIds = paneTestIds(transport.kind);
   const { counterpart, features, self } = transport;
   const awaitingAcceptFrom: string | null = list.isRegistered ? null : counterpart.name; // held until then
-  const viewedDocument: string | null = tabs.activeTab?.type === 'live_document' && tabs.activeTab.documentId ? tabs.activeTab.documentId : null;
+  const { dock } = pane;
+  const viewedDocument: string | null = dock.shownTab?.documentId ?? null;
+  // Beside a docked conversation the tabs share the document's title bar; where the two take turns
+  // (a phone) the title bar has no room for them, so they keep their row.
+  const tabsInTitleBar: boolean = viewedDocument !== null && dock.view !== 'document';
+  const tabBar: JSX.Element = <ChatTabBar tabs={tabs.tabsWithUnread} activeTabId={tabs.activeTabId} onTabSelect={dock.select} onTabClose={tabs.handleCloseTab} onTabRename={tabs.handleRenameDocument} renamable={tabs.renamable} />;
+  const focusConversation: () => void = useCallback((): void => { compose.inputRef.current?.focus(); }, [compose.inputRef]);
   const restricted: string | null = restrictionText(pane.sendGate, 'send messages');
 
   return (
@@ -73,17 +80,18 @@ export function ChatPane({ transport, header, pause }: ChatPaneProps): JSX.Eleme
         typing: list.typing, presence: list.peerPresence, connected: list.isConnected, accepted: list.isRegistered,
         openSettings: transport.settings === null ? null : (): void => pane.setSettingsOpen(true),
       })}
-      <ChatTabBar tabs={tabs.tabsWithUnread} activeTabId={tabs.activeTabId} onTabSelect={tabs.handleTabSelect} onTabClose={tabs.handleCloseTab} onTabRename={tabs.handleRenameDocument} renamable={tabs.renamable} />
+      {!tabsInTitleBar && tabBar}
 
-      <div className="flex-1 p-0 flex flex-col overflow-hidden">
-        {viewedDocument !== null && tabs.activeTab ? (
+      <DocDockLayout dock={dock} unread={tabs.tabsWithUnread[0]?.hasUnread === true} focusConversation={focusConversation}
+        document={viewedDocument === null || dock.shownTab === null ? null : (
           <ChatDocumentPane
-            key={viewedDocument} docId={viewedDocument} title={tabs.activeTab.title} peerName={counterpart.name} sharedWith={transport.documents?.sharedWith ?? ''} selfName={self?.displayName ?? 'You'}
+            key={viewedDocument} docId={viewedDocument} title={dock.shownTab.title} peerName={counterpart.name} sharedWith={transport.documents?.sharedWith ?? ''} selfName={self?.displayName ?? 'You'}
+            tabs={tabsInTitleBar ? tabBar : null}
             opening={self === null ? NO_ACCOUNT : tabs.documents.get(viewedDocument) ?? null}
             onRetry={(): void => tabs.retryDocument(viewedDocument)}
             onRename={(title: string): Promise<void> => tabs.handleRenameDocument(viewedDocument, title)}
           />
-        ) : (
+        )}>
           <>
             <div className="relative flex min-h-0 flex-1 flex-col" {...ids.log}>
             <MessageList
@@ -125,8 +133,7 @@ export function ChatPane({ transport, header, pause }: ChatPaneProps): JSX.Eleme
               />
             )}
           </>
-        )}
-      </div>
+      </DocDockLayout>
 
       <LiveDocumentModal isOpen={compose.showDocModal} onClose={compose.closeDocModal} onCreateDocument={compose.handleDocCreate} initialContent={compose.inputMessage} />
       {transport.files !== null && <ChatFileDialogs send={fileSend} files={transport.files} picker={ids.picker} peerName={counterpart.name} />}
