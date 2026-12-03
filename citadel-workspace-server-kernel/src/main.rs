@@ -2,32 +2,31 @@ use citadel_logging::{info, setup_log};
 use citadel_workspace_server_kernel::config::ServerConfig;
 use citadel_workspace_server_kernel::kernel::server_identity::key_file::init_server_key;
 use citadel_workspace_server_kernel::kernel::sign_in::native::init_sign_in_seed;
+use clap::Parser;
 use std::fs;
 use std::path::PathBuf;
-use structopt::StructOpt;
 
-#[derive(Debug, StructOpt)]
-#[structopt(
+#[derive(Debug, Parser)]
+#[command(
     name = "citadel-service-bin",
     about = "Used for running a local service for citadel applications"
 )]
 pub struct Options {
-    #[structopt(
+    #[arg(
         short,
         long,
-        parse(from_os_str),
-        required_unless_one = &["init-sign-in-seed", "init-server-key"]
+        required_unless_present_any = ["init_sign_in_seed", "init_server_key"]
     )]
     config: Option<PathBuf>,
     /// Create a new post-quantum sign-in seed at this absolute path (mode 0600) and exit. Refuses
     /// to replace one: a new seed locks out every post-quantum account. Run it once, before the
     /// first start; kernel.toml's [sign_in] oprf_seed_file names the same path.
-    #[structopt(long, parse(from_os_str), conflicts_with_all = &["config", "init-server-key"])]
+    #[arg(long, conflicts_with_all = ["config", "init_server_key"])]
     init_sign_in_seed: Option<PathBuf>,
     /// Create this server's identity key seed at this absolute path (mode 0600) and exit.
     /// Refuses to replace one: a new key makes every client that pinned this server refuse it.
     /// Run it once, before the first start; kernel.toml's [identity] server_key_file names it.
-    #[structopt(long, parse(from_os_str), conflicts_with = "config")]
+    #[arg(long, conflicts_with = "config")]
     init_server_key: Option<PathBuf>,
 }
 
@@ -41,7 +40,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         "Citadel Workspace Server starting"
     );
 
-    let options = Options::from_args();
+    let options = Options::parse();
 
     if let Some(seed) = options.init_sign_in_seed {
         init_sign_in_seed(&seed)?;
@@ -96,4 +95,48 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     citadel_workspace_server_kernel::run_server_with_base_path(config, config_base_path).await?;
 
     Ok(())
+}
+
+#[cfg(test)]
+mod options_tests {
+    use super::Options;
+    use clap::{error::ErrorKind, CommandFactory, Parser};
+
+    #[test]
+    fn the_definition_is_well_formed() {
+        Options::command().debug_assert();
+    }
+
+    #[test]
+    fn a_seed_or_key_is_created_without_a_config() {
+        let seed = Options::try_parse_from(["bin", "--init-sign-in-seed", "/s"]).unwrap();
+        assert_eq!(seed.init_sign_in_seed.as_deref(), Some("/s".as_ref()));
+        let key = Options::try_parse_from(["bin", "--init-server-key", "/k"]).unwrap();
+        assert_eq!(key.init_server_key.as_deref(), Some("/k".as_ref()));
+    }
+
+    #[test]
+    fn a_config_is_required_otherwise() {
+        let error = Options::try_parse_from(["bin"]).unwrap_err();
+        assert_eq!(error.kind(), ErrorKind::MissingRequiredArgument);
+        let config = Options::try_parse_from(["bin", "-c", "/kernel.toml"]).unwrap();
+        assert_eq!(config.config.as_deref(), Some("/kernel.toml".as_ref()));
+    }
+
+    #[test]
+    fn a_config_and_an_init_flag_conflict() {
+        for flag in ["--init-sign-in-seed", "--init-server-key"] {
+            let error = Options::try_parse_from(["bin", "--config", "/c", flag, "/x"]).unwrap_err();
+            assert_eq!(error.kind(), ErrorKind::ArgumentConflict, "{flag}");
+        }
+        let error = Options::try_parse_from([
+            "bin",
+            "--init-sign-in-seed",
+            "/s",
+            "--init-server-key",
+            "/k",
+        ])
+        .unwrap_err();
+        assert_eq!(error.kind(), ErrorKind::ArgumentConflict);
+    }
 }

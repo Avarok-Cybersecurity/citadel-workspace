@@ -108,7 +108,7 @@ describe('the run command only uses flags the agent has', () => {
    */
   const cliFlags = (): Set<string> => {
     const source: string = readFileSync(AGENT_MAIN, 'utf8');
-    const struct: string = source.slice(source.indexOf('#[structopt('));
+    const struct: string = source.slice(source.indexOf('#[command('));
     return new Set(
       [...struct.matchAll(/^\s{4}([a-z][a-z0-9_]*)\s*:/gm)].map((m) => m[1].replace(/_/g, '-')),
     );

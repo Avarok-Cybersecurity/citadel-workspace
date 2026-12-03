@@ -3,10 +3,10 @@
 // `windows_shell::init` routes it. Debug builds keep the console a developer reads.
 #![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
 
+use clap::Parser;
 use std::error::Error;
 use std::net::SocketAddr;
 use std::path::PathBuf;
-use structopt::StructOpt;
 
 #[cfg(test)]
 mod answer_pairing_frames_tests;
@@ -16,6 +16,8 @@ mod fresh_start;
 mod identity_setup;
 mod log_setup;
 mod notice_token;
+#[cfg(test)]
+mod options_tests;
 mod p2p_kex_setup;
 mod run;
 mod server_certificate;
@@ -49,10 +51,10 @@ async fn main() -> Result<(), Box<dyn Error>> {
     result
 }
 
-/// What clap does for `Options::from_args`, except that on Windows a usage error is also shown in
+/// What clap does for `Options::parse`, except that on Windows a usage error is also shown in
 /// a dialog when there is no terminal to print it on.
 fn parse_options() -> Options {
-    match Options::from_args_safe() {
+    match Options::try_parse() {
         Ok(options) => options,
         Err(error) => {
             #[cfg(windows)]
@@ -64,35 +66,35 @@ fn parse_options() -> Options {
     }
 }
 
-#[derive(Debug, StructOpt)]
+#[derive(Debug, Parser)]
 // `--version` prints "citadel-agent <Cargo.toml version>", which the release gates compare
 // with the tag (scripts/release-version.sh, scripts/lib/assert-agent-version.sh).
-#[structopt(
+#[command(
     name = "citadel-agent",
     version = env!("CARGO_PKG_VERSION"),
     about = "Used for running a local service for citadel applications"
 )]
 struct Options {
-    #[structopt(short, long)]
+    #[arg(short, long)]
     bind: SocketAddr,
-    #[structopt(short, long)]
+    #[arg(short, long)]
     dangerous: Option<bool>,
     /// Backend type: "filesystem" for persistent storage, omit for in-memory
-    #[structopt(long)]
+    #[arg(long)]
     backend: Option<String>,
     /// Data directory for the filesystem backend. Defaults to `.citadel-agent` in
     /// the user's home directory (or `./data` where an existing one is found).
-    #[structopt(long)]
+    #[arg(long)]
     data_dir: Option<String>,
     /// Comma-separated list of browser origins allowed to open a control
     /// connection, e.g. "http://localhost:5291". Pass "*" to accept any origin
     /// (development only). Required; may also be given as
     /// INTERNAL_SERVICE_ALLOWED_ORIGINS, which takes precedence.
-    #[structopt(long)]
+    #[arg(long)]
     allowed_origins: Option<String>,
     /// Exactly three STUN servers, `host:port,host:port,host:port`, that this agent learns
     /// its public address from. Required; INTERNAL_SERVICE_STUN_SERVERS overrides it.
-    #[structopt(long)]
+    #[arg(long)]
     stun_servers: Option<String>,
     /// Serve plain `ws://` instead of `wss://`.
     ///
@@ -100,21 +102,21 @@ struct Options {
     /// through a same-origin proxy. A page served over HTTPS cannot open a
     /// `ws://` socket at all, so this makes the agent unreachable from a hosted
     /// UI.
-    #[structopt(long)]
+    #[arg(long)]
     no_tls: bool,
     /// Resolve every required setting and exit 0, before binding anything; exit non-zero
     /// with the reason when one does not resolve. What an updating agent asks of a staged
     /// version with its own command.
-    #[structopt(long)]
+    #[arg(long)]
     check_launch: bool,
     /// The data directory the person agreed to start fresh from, in a launcher's dialog: when
     /// this agent refuses it as an earlier agent's, it is moved to the Trash and a new one begun.
     /// Any other directory, or a readable one, is left alone (fresh_start).
-    #[structopt(long, parse(from_os_str))]
+    #[arg(long)]
     start_fresh_from: Option<PathBuf>,
     /// Whole seconds the unsealed portable identity is kept after its last use. Required;
     /// INTERNAL_SERVICE_IDENTITY_UNLOCK_IDLE_SECS overrides it.
-    #[structopt(long)]
+    #[arg(long)]
     identity_unlock_idle_secs: Option<String>,
 }
 

@@ -18,7 +18,6 @@ name = "citadel-workspace-server-kernel"
 path = "src/main.rs"
 
 [dependencies]
-structopt = { workspace = true }
 citadel_io = { workspace = true }
 citadel_types = { workspace = true }
 # The post-quantum sign-in settings a host starts the node with (`kernel::sign_in`).
@@ -36,7 +35,7 @@ bincode = "1.3.3"
 
 # Extra dependencies
 toml = "0.8"
-clap = { version = "4.4", features = ["derive"] }
+clap = { workspace = true }
 tokio-stream = "0.1"
 log = "0.4"
 auto_impl = "1.3.0"

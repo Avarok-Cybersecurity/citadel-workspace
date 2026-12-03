@@ -6,7 +6,6 @@
  * P2P offer from the sender, not in the group, because the agent can only send
  * a file to one peer at a time.
  */
-import React from 'react';
 import type { GroupFileShare, MemberDelivery } from '@/types/group-file-share';
 import { formatBytes } from '@/lib/format-bytes';
 import { getFileIcon } from '@/components/p2p/bubbles/file-transfer-helpers';
