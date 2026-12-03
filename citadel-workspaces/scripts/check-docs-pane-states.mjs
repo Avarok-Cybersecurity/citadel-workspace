@@ -28,6 +28,8 @@ import { ENGINES } from './lib/polish-harness/run-checks.mjs';
 
 const VIEWPORTS = [{ name: 'desktop', width: 1280, height: 900 }, { name: 'phone', width: 390, height: 844 }];
 const WASM = '**/cdoc/cdoc_wasm_editor_bg.wasm';
+/** The Docs runtime's code (runtime-loader's dynamic import): held, the document stays `loading`. */
+const RUNTIME_CHUNK = '**/assets/runtime-*.js';
 /** Sub-pixel: layout snaps to device pixels, and a control that moved has moved by whole pixels. */
 const STILL_PX = 0.5;
 /** How far under the page's top edge the Keys check presses: inside the sheet, above any fold. */
@@ -100,6 +102,11 @@ async function loading(browser, viewport, tier) {
 async function saveStates(browser, viewport) {
   const context = await browser.newContext({ viewport });
   const page = await context.newPage();
+  // The first state is measured before the runtime's code arrives, as a slow machine first draws it:
+  // whatever the title bar gains when the document opens must not move the controls either.
+  let release;
+  const held = new Promise((resolve) => { release = resolve; });
+  await page.route(RUNTIME_CHUNK, async (route) => { await held; await route.continue(); });
   await page.goto(`${harness.origin}/?save=controls`);
   // A narrower face than the one on this machine would hide a wrap that another platform's wider one shows: draw the words wider.
   await page.addStyleTag({ content: `html { letter-spacing: ${WIDER_FACE_EM}em; }` });
@@ -115,7 +122,10 @@ async function saveStates(browser, viewport) {
     };
   };
   const first = await step('saved');
+  check(await page.locator('canvas[data-layer="page"]').count() === 0, `${viewport.name}: the first state is measured while Docs is still loading`);
   check(first.words <= 1, `${viewport.name}: "saved" draws its icon alone, no words beside it (${first.words}px)`);
+  release();
+  await page.locator('canvas[data-layer="page"]').first().waitFor({ timeout: 60_000 });
   for (const name of Object.keys(STATES)) {
     const at = await step(name);
     const moved = Math.max(Math.abs(at.autoSave.x - first.autoSave.x), Math.abs(at.autoSave.y - first.autoSave.y), Math.abs(at.save.x - first.save.x), Math.abs(at.save.y - first.save.y));
