@@ -18,9 +18,11 @@
  * `${VAR:-default}` the default, which is what a deployment gets when the
  * operator sets nothing. A reference with no default is refused, because
  * nothing here can say what it resolves to. The resolved value must be one the
- * server accepts — read from the server's own match, not listed here — and an
- * absent or empty setting is refused: the server then runs IN-MEMORY and loses
- * every account, document and message on restart.
+ * server accepts, read from the server's own match rather than listed here. An
+ * absent or empty setting is refused, because the server would refuse to start.
+ * So is one that resolves to the in-memory arm (the arm that builds
+ * `BackendType::InMemory`): the server accepts it only for tests and development,
+ * and it loses every account, document and message on restart.
  */
 import { readFileSync, existsSync } from 'node:fs';
 import { join, dirname } from 'node:path';
@@ -28,7 +30,7 @@ import { fileURLToPath } from 'node:url';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const FILE = 'docker-compose.production.yml';
-const SERVER = 'citadel-workspace-server-kernel/src/lib.rs';
+const SERVER = 'citadel-workspace-server-kernel/src/backend_choice.rs';
 
 function fail(message) {
   console.error(`FAIL: ${message}`);
@@ -39,15 +41,26 @@ for (const f of [FILE, SERVER]) {
   if (!existsSync(join(ROOT, f))) fail(`${f} not found — nothing to check.`);
 }
 
-// The backends the server accepts are the `Some("<name>") =>` arms of the
+// The backends the server accepts are the `"<name>" [| "<name>"] =>` arms of the
 // function that raises "Unknown backend type". Read them rather than list them,
 // and only from that function, so an unrelated match elsewhere cannot widen them.
+// An arm whose body builds `BackendType::InMemory` is the in-memory one.
 const server = readFileSync(join(ROOT, SERVER), 'utf8');
 const unknown = server.indexOf('Unknown backend type');
 if (unknown < 0) fail(`${SERVER} no longer raises "Unknown backend type"; find where backends are chosen.`);
 const backendFn = server.slice(server.lastIndexOf('fn ', unknown), unknown);
-const accepted = new Set([...backendFn.matchAll(/Some\("([a-z]+)"\)\s*=>/g)].map((m) => m[1]));
+const arms = [...backendFn.matchAll(/^\s*((?:"[a-z-]+"\s*\|\s*)*"[a-z-]+")\s*=>/gm)];
+const accepted = new Set();
+const inMemory = new Set();
+arms.forEach((arm, i) => {
+  const body = backendFn.slice(arm.index + arm[0].length, arms[i + 1]?.index ?? backendFn.length);
+  for (const [, name] of arm[1].matchAll(/"([a-z-]+)"/g)) {
+    accepted.add(name);
+    if (body.includes('BackendType::InMemory')) inMemory.add(name);
+  }
+});
 if (accepted.size === 0) fail(`found no backend arms before "Unknown backend type" in ${SERVER}.`);
+if (inMemory.size === 0) fail(`found no in-memory arm in ${SERVER}; the pattern must have changed.`);
 
 const settings = [];
 readFileSync(join(ROOT, FILE), 'utf8')
@@ -58,7 +71,7 @@ readFileSync(join(ROOT, FILE), 'utf8')
   });
 
 if (settings.length === 0) {
-  fail(`${FILE} sets no WORKSPACE_BACKEND, so the server runs IN-MEMORY and loses everything on restart.`);
+  fail(`${FILE} sets no WORKSPACE_BACKEND, so the server refuses to start.`);
 }
 
 function resolve(raw) {
@@ -73,7 +86,8 @@ for (const s of settings) {
   const { value, error } = resolve(s.raw);
   s.value = value;
   if (error) problems.push({ ...s, why: error });
-  else if (value === '') problems.push({ ...s, why: 'resolves to empty: the server runs IN-MEMORY and loses everything on restart' });
+  else if (value === '') problems.push({ ...s, why: 'resolves to empty: the server refuses to start' });
+  else if (inMemory.has(value)) problems.push({ ...s, why: 'is the in-memory backend: it loses every account, document and message on restart' });
   else if (!accepted.has(value)) problems.push({ ...s, why: `'${value}' is not a backend the server accepts (${[...accepted].join(', ')}); it would refuse to start` });
 }
 

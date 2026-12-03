@@ -13,6 +13,10 @@ use std::net::SocketAddr;
 #[cfg(not(target_family = "wasm"))]
 use std::path::Path;
 
+#[cfg(not(target_family = "wasm"))]
+mod backend_choice;
+#[cfg(test)]
+mod backend_choice_tests;
 pub mod handlers;
 mod hosted_kernel;
 #[cfg(test)]
@@ -26,6 +30,8 @@ pub mod path_policy;
 mod path_policy_tests;
 mod platform;
 pub mod server_limits;
+#[cfg(not(target_family = "wasm"))]
+pub use backend_choice::select_backend_type;
 
 pub use citadel_workspace_types::WORKSPACE_ROOT_ID;
 pub const WORKSPACE_MASTER_PASSWORD_KEY: &str = "workspace_master_password";
@@ -53,8 +59,11 @@ pub mod config {
     #[serde(deny_unknown_fields)]
     pub struct ServerConfig {
         pub bind_addr: String,
+        /// `sqlite`, `filesystem` or `in-memory`; required, here or as WORKSPACE_BACKEND
+        /// (`select_backend_type`).
         pub backend: Option<String>,
-        /// Data directory for filesystem backend (defaults to "./data")
+        /// Data directory for the sqlite and filesystem backends; required with them, here or
+        /// as WORKSPACE_DATA_DIR.
         pub data_dir: Option<String>,
         /// Workspace master password. Can be overridden by WORKSPACE_MASTER_PASSWORD env var.
         /// Server refuses to start if neither config nor env var provides a non-empty password.
@@ -1219,272 +1228,6 @@ pub async fn await_termination_signal() -> bool {
 #[cfg(not(any(unix, target_family = "wasm")))]
 pub async fn await_termination_signal() -> bool {
     tokio::signal::ctrl_c().await.is_ok()
-}
-
-/// Resolve the backend type from the four possible sources, in
-/// precedence order: env-var first, config-file second, and a
-/// default of `InMemory` if neither is set.
-///
-/// Why env wins: the same Dockerfile COPY is shared between the dev
-/// `tilt` flow and the production compose file, so `kernel.toml`
-/// CANNOT default to filesystem without breaking CLAUDE.md's
-/// documented ephemeral-dev contract (every dev reload would persist
-/// state, masking issues that only surface on a fresh server).
-/// Production `docker-compose.production.yml` sets the env vars to
-/// override that default, keeping prod on disk and dev in memory.
-///
-/// Side effects are limited to structured logging via `info!()` —
-/// no filesystem or network I/O. Unit tests can drive every
-/// combination of env/config inputs through the public surface and
-/// the `info!` calls are no-ops without a configured subscriber.
-#[cfg(not(target_family = "wasm"))]
-pub fn select_backend_type(
-    env_backend: Option<&str>,
-    env_data_dir: Option<&str>,
-    config_backend: Option<&str>,
-    config_data_dir: Option<&str>,
-) -> Result<BackendType, NetworkError> {
-    // Treat empty strings the same as "unset". `std::env::var().ok()`
-    // returns `Some("")` for a defined-but-empty env var, and TOML
-    // config can carry the same (e.g. `data_dir = ""`). Without this
-    // filter, `WORKSPACE_DATA_DIR=""` short-circuits the `.or()` chain
-    // and produces `BackendType::Filesystem("")`, silently writing data
-    // to the container CWD instead of falling through to config or the
-    // documented `./data` default.
-    let env_backend = env_backend.filter(|s| !s.is_empty());
-    let env_data_dir = env_data_dir.filter(|s| !s.is_empty());
-    let config_backend = config_backend.filter(|s| !s.is_empty());
-    let config_data_dir = config_data_dir.filter(|s| !s.is_empty());
-    let backend_choice = env_backend.or(config_backend);
-    let data_dir_choice = env_data_dir.or(config_data_dir);
-    match backend_choice {
-        Some("filesystem") => {
-            let data_dir = data_dir_choice.unwrap_or("./data").to_string();
-            info!(target: "citadel", "Using filesystem backend with data directory: {}", data_dir);
-            Ok(BackendType::Filesystem(data_dir))
-        }
-        // SQLite, for any deployment that will hold real data.
-        //
-        // `filesystem` is the SDK's FileIOBackend, and its `set` path rewrites
-        // the WHOLE account file: `store_byte_map_value` -> `save_cnac_by_cid`
-        // -> `generate_proper_bytes()` + `fs::write` of everything. For this
-        // server that file IS the entire store -- every document body, every
-        // user, every message page. So one chat message costs one to three
-        // serialisations of the whole database; editing an old message rewrites
-        // every page, which is forty-one whole-database writes in a
-        // ten-thousand-message room; a new user's first connect costs six.
-        //
-        // The SQL backend does a per-row SELECT/INSERT on a `bytemap` table
-        // instead, so a write costs the size of the value.
-        //
-        // The kernel's own tests never saw this: they run on `test_storage`,
-        // which bypasses the SDK.
-        Some("sqlite") => {
-            let data_dir = data_dir_choice.unwrap_or("./data");
-            // `mode=rwc` creates the file if it is not there, which is what a
-            // first boot needs; without it sqlx fails on a fresh volume.
-            let url = format!("sqlite://{}/kernel.db?mode=rwc", data_dir.trim_end_matches('/'));
-            info!(target: "citadel", "Using SQLite backend at {}", url);
-            // `BackendType::sql` rather than naming SqlConnectionOptions: the
-            // options type is not re-exported through the SDK prelude, and the
-            // constructor supplies its default.
-            Ok(BackendType::sql(url))
-        }
-        Some(other) => Err(NetworkError::msg(format!(
-            "Unknown backend type '{}'. Supported: 'sqlite', 'filesystem' (or omit for in-memory).\n\
-             'filesystem' rewrites the entire database on every write and is for development only.",
-            other
-        ))),
-        None => {
-            info!(target: "citadel", "Using in-memory backend (data will not persist across restarts)");
-            Ok(BackendType::InMemory)
-        }
-    }
-}
-
-#[cfg(test)]
-mod backend_select_tests {
-    //! Boundary tests for `select_backend_type`. The selection logic
-    //! is the main reason a deployment ends up on the wrong backend
-    //! (in-memory in production, filesystem in dev), so each
-    //! precedence path has its own assertion. The function is pure,
-    //! so the tests don't need a kernel or runtime.
-    use super::*;
-
-    /// The backend a real deployment must use, and why the shape matters.
-    ///
-    /// `filesystem` rewrites the whole account file on every write, and for
-    /// this server that file is the entire store, so one chat message costs a
-    /// serialisation of every document and every message page. These pin the
-    /// URL because a wrong one fails at connect time, inside the SDK, with an
-    /// sqlx error that does not mention this function.
-    #[test]
-    fn sqlite_builds_a_creating_url_under_the_data_dir() {
-        let bt = select_backend_type(Some("sqlite"), Some("/srv/data"), None, None).unwrap();
-        match bt {
-            BackendType::SQLDatabase(url, _) => {
-                assert_eq!(url, "sqlite:///srv/data/kernel.db?mode=rwc");
-            }
-            other => panic!("expected SQLDatabase, got {other:?}"),
-        }
-    }
-
-    #[test]
-    fn sqlite_defaults_its_data_dir_like_filesystem_does() {
-        let bt = select_backend_type(Some("sqlite"), None, None, None).unwrap();
-        match bt {
-            BackendType::SQLDatabase(url, _) => {
-                assert_eq!(url, "sqlite://./data/kernel.db?mode=rwc")
-            }
-            other => panic!("expected SQLDatabase, got {other:?}"),
-        }
-    }
-
-    #[test]
-    fn a_trailing_slash_does_not_double_up() {
-        // `WORKSPACE_DATA_DIR=/srv/data/` is an ordinary way to write it, and
-        // `sqlite:///srv/data//kernel.db` is not the same file on every
-        // platform.
-        let bt = select_backend_type(Some("sqlite"), Some("/srv/data/"), None, None).unwrap();
-        match bt {
-            BackendType::SQLDatabase(url, _) => {
-                assert_eq!(url, "sqlite:///srv/data/kernel.db?mode=rwc");
-            }
-            other => panic!("expected SQLDatabase, got {other:?}"),
-        }
-    }
-
-    #[test]
-    fn an_unknown_backend_names_both_supported_values() {
-        // The error is the only place an operator learns sqlite exists.
-        let err = select_backend_type(Some("postgres"), None, None, None).unwrap_err();
-        let message = format!("{err}");
-        assert!(
-            message.contains("sqlite"),
-            "error must name sqlite: {message}"
-        );
-        assert!(
-            message.contains("filesystem"),
-            "error must name filesystem: {message}"
-        );
-    }
-
-    #[test]
-    fn defaults_to_in_memory_when_nothing_is_set() {
-        let bt = select_backend_type(None, None, None, None).unwrap();
-        assert!(matches!(bt, BackendType::InMemory));
-    }
-
-    #[test]
-    fn config_filesystem_uses_config_data_dir() {
-        let bt = select_backend_type(None, None, Some("filesystem"), Some("/srv/data")).unwrap();
-        match bt {
-            BackendType::Filesystem(d) => assert_eq!(d, "/srv/data"),
-            other => panic!("expected Filesystem, got {other:?}"),
-        }
-    }
-
-    #[test]
-    fn config_filesystem_falls_back_to_default_data_dir() {
-        let bt = select_backend_type(None, None, Some("filesystem"), None).unwrap();
-        match bt {
-            BackendType::Filesystem(d) => assert_eq!(d, "./data"),
-            other => panic!("expected Filesystem, got {other:?}"),
-        }
-    }
-
-    #[test]
-    fn env_backend_overrides_config_backend() {
-        let bt =
-            select_backend_type(Some("filesystem"), Some("/data/from-env"), None, None).unwrap();
-        match bt {
-            BackendType::Filesystem(d) => assert_eq!(d, "/data/from-env"),
-            other => panic!("expected Filesystem, got {other:?}"),
-        }
-    }
-
-    #[test]
-    fn env_data_dir_overrides_config_data_dir_independently() {
-        // The env-var precedence applies to backend AND data-dir
-        // independently — operators should be able to keep
-        // backend=filesystem from config but redirect data-dir from
-        // env (e.g. switching to a mounted volume without rebuilding
-        // the image).
-        let bt = select_backend_type(
-            None,
-            Some("/mnt/persistent"),
-            Some("filesystem"),
-            Some("/srv/data"),
-        )
-        .unwrap();
-        match bt {
-            BackendType::Filesystem(d) => assert_eq!(d, "/mnt/persistent"),
-            other => panic!("expected Filesystem, got {other:?}"),
-        }
-    }
-
-    #[test]
-    fn unknown_backend_string_returns_error() {
-        let err = select_backend_type(None, None, Some("redis"), None).unwrap_err();
-        let msg = format!("{err}");
-        assert!(
-            msg.contains("Unknown backend type 'redis'"),
-            "error message should name the bad value: {msg}"
-        );
-    }
-
-    #[test]
-    fn explicit_in_memory_via_omitted_backend_ignores_data_dir() {
-        // If the operator omits the backend entirely (intending
-        // in-memory), a stray data-dir env var must not silently
-        // promote them to filesystem.
-        let bt = select_backend_type(None, Some("/should-be-ignored"), None, None).unwrap();
-        assert!(matches!(bt, BackendType::InMemory));
-    }
-
-    #[test]
-    fn empty_env_data_dir_falls_through_to_config_then_default() {
-        // `WORKSPACE_DATA_DIR=""` in `.env` previously short-circuited
-        // the `.or()` and produced `BackendType::Filesystem("")`,
-        // silently writing data to the container CWD instead of the
-        // configured volume. With the empty-string filter the env
-        // value is ignored and config wins.
-        let bt =
-            select_backend_type(Some("filesystem"), Some(""), None, Some("/srv/data")).unwrap();
-        match bt {
-            BackendType::Filesystem(d) => assert_eq!(d, "/srv/data"),
-            other => panic!("expected Filesystem(/srv/data), got {other:?}"),
-        }
-    }
-
-    #[test]
-    fn empty_env_data_dir_with_no_config_falls_through_to_default() {
-        let bt = select_backend_type(Some("filesystem"), Some(""), None, None).unwrap();
-        match bt {
-            BackendType::Filesystem(d) => assert_eq!(d, "./data"),
-            other => panic!("expected Filesystem(./data), got {other:?}"),
-        }
-    }
-
-    #[test]
-    fn empty_env_backend_treated_as_unset() {
-        // `WORKSPACE_BACKEND=""` should NOT be reported as an unknown
-        // backend; it should fall through to config or default.
-        let bt = select_backend_type(Some(""), None, Some("filesystem"), Some("/x")).unwrap();
-        match bt {
-            BackendType::Filesystem(d) => assert_eq!(d, "/x"),
-            other => panic!("expected Filesystem(/x), got {other:?}"),
-        }
-    }
-
-    #[test]
-    fn empty_config_data_dir_falls_through_to_default() {
-        let bt = select_backend_type(None, None, Some("filesystem"), Some("")).unwrap();
-        match bt {
-            BackendType::Filesystem(d) => assert_eq!(d, "./data"),
-            other => panic!("expected Filesystem(./data), got {other:?}"),
-        }
-    }
 }
 
 #[cfg(test)]

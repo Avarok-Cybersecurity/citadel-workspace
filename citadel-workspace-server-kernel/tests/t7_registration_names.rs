@@ -187,7 +187,7 @@ async fn a_server_without_the_setting_refuses_to_start() {
         key.display()
     );
     let config: ServerConfig = toml::from_str(&format!(
-        "bind_addr = \"127.0.0.1:0\"\nworkspace_master_password = \"a-test-master-password\"\n\
+        "bind_addr = \"127.0.0.1:0\"\nbackend = \"in-memory\"\nworkspace_master_password = \"a-test-master-password\"\n\
          require_platform_terms = false\nsecure_links_per_member = 5\nsecure_links_pool = 0\n\
          chat_documents_limit = 0\nchat_attachment_max_bytes = 0\n\
          chat_attachment_max_files_per_node = 0\n{}\n{}\n{}\n{}\n{identity}",
