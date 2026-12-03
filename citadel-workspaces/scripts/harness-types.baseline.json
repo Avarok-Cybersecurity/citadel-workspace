@@ -91,7 +91,7 @@
     "TS2322": 1
   },
   "scripts/lib/polish-harness/scenarios.jsx": {
-    "TS2322": 5,
+    "TS2322": 4,
     "TS2739": 1
   }
 }

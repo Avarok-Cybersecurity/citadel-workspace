@@ -1,6 +1,6 @@
 /**
  * The chat's file surfaces (the picture in its bubble, the full-size viewer, the first-offer
- * "always accept?" question) measured at 375px as well as the harness's 390px and desktop, and
+ * "always accept?" question, files staged in the composer) measured at 375px as well as the harness's 390px and desktop, and
  * under Full and Lite motion as well as reduced: their dialogs animate in, and a box measured
  * mid-animation is not where it lands.
  */

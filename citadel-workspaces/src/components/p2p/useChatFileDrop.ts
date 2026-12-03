@@ -27,7 +27,7 @@ function isInside(e: DragEvent<HTMLElement>): boolean {
 
 /**
  * Drop handling for a whole region, kept apart from the dialog's own drop zone: that one selects a
- * file inside an open dialog, this one hands the file to the send path.
+ * file inside an open dialog, this one hands every dropped file to the composer, which stages them.
  *
  * Every file drag is claimed (default prevented), enabled or not. Left unclaimed the browser
  * navigates to the file and the conversation is gone, which is worse than a drop that does nothing.
@@ -35,7 +35,7 @@ function isInside(e: DragEvent<HTMLElement>): boolean {
  * Entering and leaving fire for every child the pointer crosses, so a counter, not a flag, says
  * whether the pointer is still over the region.
  */
-export function useChatFileDrop(onFile: (file: File) => void, enabled: boolean): ChatFileDrop {
+export function useChatFileDrop(onFiles: (files: readonly File[]) => void, enabled: boolean): ChatFileDrop {
   const [dragging, setDragging] = useState<boolean>(false);
   const depth: React.MutableRefObject<number> = useRef<number>(0);
 
@@ -67,8 +67,8 @@ export function useChatFileDrop(onFile: (file: File) => void, enabled: boolean):
         depth.current = 0;
         setDragging(false);
         if (!enabled || !isInside(e)) return;
-        const file: File | undefined = e.dataTransfer.files[0];
-        if (file) onFile(file);
+        const files: File[] = Array.from(e.dataTransfer.files);
+        if (files.length > 0) onFiles(files);
       },
     },
   };

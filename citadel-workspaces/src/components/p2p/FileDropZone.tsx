@@ -1,13 +1,6 @@
-import { Upload, FolderOpen, FileImage, FileText, FileVideo, FileAudio, File, X } from 'lucide-react';
+import { Upload, FolderOpen, X } from 'lucide-react';
 import { activateOnKey } from '@/lib/a11y';
-
-function getFileIcon(mimeType: string): JSX.Element {
-  if (mimeType.startsWith('image/')) return <FileImage className="h-8 w-8 text-primary-accent" />;
-  if (mimeType.startsWith('video/')) return <FileVideo className="h-8 w-8 text-primary-accent" />;
-  if (mimeType.startsWith('audio/')) return <FileAudio className="h-8 w-8 text-success-emphasis" />;
-  if (mimeType.startsWith('text/') || mimeType.includes('pdf')) return <FileText className="h-8 w-8 text-warning-emphasis" />;
-  return <File className="h-8 w-8 text-muted-foreground" />;
-}
+import { FileTypeIcon } from '@/lib/file-icons/file-icon';
 
 interface FileDropZoneProps {
   selectedFile: File | null;
@@ -71,7 +64,7 @@ export function FileDropZone({
               />
             ) : (
               <div className="h-16 w-16 flex items-center justify-center bg-background rounded-lg">
-                {getFileIcon(selectedFile.type)}
+                <FileTypeIcon name={selectedFile.name} className="h-8 w-8" />
               </div>
             )}
           </div>

@@ -40,6 +40,8 @@ adminMemberTest('a channel file reaches a member under its own name, and not a r
     await expect(admin.page.getByTestId('attach-destination')).toHaveText("Stored on the workspace server, readable by this channel's members");
 
     await admin.page.getByTestId('group-file-input').setInputFiles({ name: NAME, mimeType: 'text/csv', buffer: BYTES });
+    // A picked file waits in the composer until Send.
+    await admin.page.getByTestId('chat-send').click();
     // The strip ends in one of two states; waiting on either, and failing on a refusal with the
     // server's own words, says which rather than timing out on a share that will never come.
     const strip: Locator = admin.page.getByTestId('server-upload');

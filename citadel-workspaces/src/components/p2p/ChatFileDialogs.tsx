@@ -17,21 +17,21 @@ function PeerAlwaysAccept({ peerCid, peerName, accept }: { peerCid: bigint; peer
  * The file dialogs of a conversation: sending one (the paperclip), a received one that could not
  * be opened, and, with one peer, the once-per-peer "always accept?" on their first offer.
  * With one peer the paperclip opens the send dialog, whose native-picker and storage paths
- * address that peer; with many it opens the browser's picker, and the file goes through the
- * transport's send like a drop does.
+ * address that peer; with many it opens the browser's picker, and the picked file is staged in
+ * the composer like a dropped one, to go with the next Send.
  */
 export function ChatFileDialogs({ send, files, picker, peerName }: { send: ChatFileSend; files: FilePort; picker: TestIdAttribute; peerName: string }): JSX.Element {
   const { fileTransfer } = send;
   const onPicked = (e: React.ChangeEvent<HTMLInputElement>): void => {
-    const file: File | undefined = e.target.files?.[0];
+    const files: File[] = Array.from(e.target.files ?? []);
     e.target.value = ''; // so picking the same file again still fires a change
-    if (file) fileTransfer.handleSendFile(file).catch((): void => {}); // the hook has toasted it
+    send.staged.add(files);
   };
   return (
     <>
       {files.dialogKey !== null
         ? <FileTransferModal isOpen={send.dialogOpen} onClose={send.closeDialog} onSendFile={fileTransfer.handleSendFile} peerCid={files.dialogKey} />
-        : <input ref={send.pickerRef} type="file" className="hidden" onChange={onPicked} aria-hidden="true" tabIndex={-1} {...picker} />}
+        : <input ref={send.pickerRef} type="file" multiple className="hidden" onChange={onPicked} aria-hidden="true" tabIndex={-1} {...picker} />}
       <FilePreviewDialog file={fileTransfer.openedFile} isOpen={fileTransfer.openedFile !== null} onClose={fileTransfer.closeOpenedFile} failure={fileTransfer.openFailure} />
       {files.dialogKey !== null && <PeerAlwaysAccept peerCid={BigInt(files.dialogKey)} peerName={peerName} accept={fileTransfer.handleAcceptTransfer} />}
     </>

@@ -1,4 +1,4 @@
-import { File, FileImage, FileText, FileVideo, FileAudio, Download, X, Check, Clock, AlertCircle, Ban } from 'lucide-react';
+import { File, Download, X, Check, Clock, AlertCircle, Ban } from 'lucide-react';
 
 export interface StatusContent {
   icon: React.ReactNode;
@@ -7,15 +7,6 @@ export interface StatusContent {
   showAcceptDecline?: boolean;
   showProgress?: boolean;
   clickable?: boolean;
-}
-
-/** Returns the appropriate Lucide file icon based on MIME type. */
-export function getFileIcon(fileType: string): React.ReactNode {
-  if (fileType.startsWith('image/')) return <FileImage className="h-5 w-5" />;
-  if (fileType.startsWith('video/')) return <FileVideo className="h-5 w-5" />;
-  if (fileType.startsWith('audio/')) return <FileAudio className="h-5 w-5" />;
-  if (fileType.startsWith('text/') || fileType.includes('pdf')) return <FileText className="h-5 w-5" />;
-  return <File className="h-5 w-5" />;
 }
 
 // Re-exported, not reimplemented. This copy used toFixed(1) while the transfer

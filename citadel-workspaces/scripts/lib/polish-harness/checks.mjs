@@ -87,8 +87,8 @@ async function dragOf(page, kind) {
 
 /**
  * Dragging a file over the conversation raises an overlay that covers it (and only it), does not
- * take the pointer, and says what will happen; dropping opens the Send File dialog holding the
- * file. Dragging selected text over it does nothing.
+ * take the pointer, and says what will happen; dropping stages the file in the composer, sending
+ * nothing and opening nothing. Dragging selected text over it does nothing.
  */
 async function aDroppedFileGoesToTheSendPath({ page, url }) {
   await page.goto(url('p2p-chat'));
@@ -106,13 +106,16 @@ async function aDroppedFileGoesToTheSendPath({ page, url }) {
   const overlayBox = await overlay.boundingBox();
   assert.ok(within(overlayBox, chatBox), `overlay ${JSON.stringify(overlayBox)} leaves the chat ${JSON.stringify(chatBox)}`);
   assert.ok(overlayBox.width >= chatBox.width - 24 && overlayBox.height >= chatBox.height - 24, `overlay ${JSON.stringify(overlayBox)} does not cover the chat ${JSON.stringify(chatBox)}`);
-  const prompt = overlay.getByText(/Drop a file to send it to Ada Lovelace/);
+  const prompt = overlay.getByText(/Drop files to add them to your message to Ada Lovelace/);
   assert.ok(within(await prompt.boundingBox(), overlayBox), 'the prompt is not inside the overlay');
   const hit = await page.evaluate(([x, y]) => document.elementFromPoint(x, y)?.closest('[data-testid]')?.getAttribute('data-testid'), [overlayBox.x + overlayBox.width / 2, overlayBox.y + overlayBox.height / 2]);
   assert.notEqual(hit, 'chat-drop-overlay', 'the overlay takes the pointer');
 
   await chat.dispatchEvent('drop', { dataTransfer: file });
-  // The drop goes straight to the send path (no dialog to confirm in).
+  // The drop stages the file above the message box: no dialog, and nothing sent until Send.
+  const staged = page.getByTestId('staged-files').getByTestId('inline-chat-item-bubble');
+  await staged.first().waitFor({ state: 'visible', timeout: 3000 });
+  assert.equal(await staged.getAttribute('title'), 'plan.txt', 'the staged bubble does not name the dropped file');
   assert.equal(await page.getByRole('dialog').count(), 0, 'a drop opened a dialog');
   assert.equal(await overlay.count(), 0, 'the overlay outlives the drop');
 }

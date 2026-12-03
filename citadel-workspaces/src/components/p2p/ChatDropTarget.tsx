@@ -4,10 +4,10 @@ import { cn } from '@/lib/utils';
 import { useChatFileDrop, type ChatFileDrop } from './useChatFileDrop';
 
 interface ChatDropTargetProps {
-  onFile: (file: File) => void;
+  onFiles: (files: readonly File[]) => void;
   /** Why a drop cannot land right now (words for the overlay), or null when it can. The drag is claimed either way. */
   unavailable: string | null;
-  /** Who the file goes to, as the overlay names them ("Drop a file to send it to …"). */
+  /** Who the files go to, as the overlay names them ("Drop files to add them to your message to …"). */
   recipient: string;
   /** The line under the prompt when a drop can land: what happens to the file. */
   hint: string;
@@ -22,11 +22,11 @@ interface ChatDropTargetProps {
  * The overlay is decoration for people who can see it and is hidden from assistive technology;
  * the status region carries the same words for those who cannot. The region is always mounted, so
  * filling it is announced -- one created together with its text is announced inconsistently.
- * Keyboard users have the paperclip, which sends through the same path.
+ * Keyboard users have the paperclip. A drop stages its files in the composer; Send sends them.
  */
-export function ChatDropTarget({ onFile, unavailable, recipient, hint, className, testId, children }: ChatDropTargetProps): JSX.Element {
-  const { dragging, handlers }: ChatFileDrop = useChatFileDrop(onFile, unavailable === null);
-  const prompt: string = unavailable ?? `Drop a file to send it to ${recipient}`;
+export function ChatDropTarget({ onFiles, unavailable, recipient, hint, className, testId, children }: ChatDropTargetProps): JSX.Element {
+  const { dragging, handlers }: ChatFileDrop = useChatFileDrop(onFiles, unavailable === null);
+  const prompt: string = unavailable ?? `Drop files to add them to your message to ${recipient}`;
   return (
     <div className={cn('relative', className)} data-testid={testId} {...handlers}>
       {children}

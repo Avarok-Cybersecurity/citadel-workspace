@@ -12,7 +12,7 @@ import { Sheet, SheetContent, SheetTitle } from '@/components/ui/sheet';
 import type { RevfsNode } from '@/types/revfs-types';
 import { parentPath } from '@/lib/revfs/tree-queries';
 import { ItemIcon } from './ItemGlyphs';
-import { fileKind } from './vfs-content-helpers';
+import { fileKind } from '@/lib/file-icons/file-families';
 import { formatSize } from './item-format';
 import { folderSummary } from './vfs-item-view';
 import { stateConfig } from './vfs-content-helpers';

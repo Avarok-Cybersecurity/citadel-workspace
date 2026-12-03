@@ -148,7 +148,12 @@ async function stripFits(page, width, state) {
   return { strip, box };
 }
 
-const upload = (page) => page.getByTestId('group-file-input').setInputFiles({ name: UPLOAD_NAME, mimeType: 'text/csv', buffer: Buffer.alloc(1024 * 1024, 7) });
+// A picked file waits in the composer until Send (owner, 2026-12-03), so the upload starts there.
+async function upload(page) {
+  await page.getByTestId('group-file-input').setInputFiles({ name: UPLOAD_NAME, mimeType: 'text/csv', buffer: Buffer.alloc(1024 * 1024, 7) });
+  await page.getByRole('button', { name: `Remove ${UPLOAD_NAME}` }).waitFor({ state: 'visible' });
+  await page.getByRole('button', { name: 'Send message' }).click();
+}
 
 async function anUploadShowsWhatIsStored(page, width) {
   await upload(page);
