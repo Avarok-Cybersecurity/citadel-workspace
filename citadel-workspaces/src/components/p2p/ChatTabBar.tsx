@@ -57,7 +57,7 @@ function Tab({ tab, active, onSelect, onClose, onRename }: TabProps): JSX.Elemen
         onKeyDown={onRename ? (e): void => { if (e.key === 'F2') { e.preventDefault(); onRename(); } } : undefined}
         aria-current={active ? 'page' : undefined}
         data-testid={`chat-tab-${tab.id}`}
-        className="flex items-center gap-1.5 px-3 py-2 cursor-pointer bg-transparent text-inherit"
+        className="flex min-h-[44px] items-center gap-1.5 px-3 cursor-pointer bg-transparent text-inherit"
       >
         <Icon className="h-4 w-4 flex-shrink-0" aria-hidden="true" />
         <span className="text-sm font-medium truncate max-w-[120px]">{tab.title}</span>
@@ -79,7 +79,7 @@ function Tab({ tab, active, onSelect, onClose, onRename }: TabProps): JSX.Elemen
           // screen-reader user nothing about which one they are on.
           aria-label={`Close ${tab.title}`}
           className={`
-            mr-1 p-1.5 rounded-full hover:bg-foreground/10
+            inline-flex h-[44px] w-[44px] items-center justify-center rounded-full hover:bg-foreground/10
             ${active ? '' : 'reveal-on-hover'}
           `}
         >

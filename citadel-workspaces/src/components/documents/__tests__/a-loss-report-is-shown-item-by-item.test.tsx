@@ -31,7 +31,7 @@ const LOSSY: ConversionReport = {
 };
 
 const bar = (importReport: ConversionReport): void => {
-  render(<DocsDocumentBar title="report.docx" files={FILES} importReport={importReport} refused={false} exporter={null} />);
+  render(<DocsDocumentBar title="report.docx" files={FILES} importReport={importReport} refused={false} exporter={null} menuSlot={null} />);
 };
 
 // The lazily loaded Docs canvas is awaited, not timed (test-utils/docs-canvas-loaded.ts).
@@ -62,7 +62,7 @@ describe('the import report', () => {
 describe('a Word file with macros', () => {
   it('is not opened, says why, names its macro parts and offers no Download as', async () => {
     render(
-      <DocumentHost
+      <DocumentHost lead={null} badges={null}
         nodeId="m" appId="docs" title="budget.docx" permissions={{ edit: { enabled: false, reason: 'Read only here.' } }} files={FILES} original={null} commentAuthor={null} editing={READ_ONLY}
         documentSource={{ kind: 'file', format: 'docx', bytes: fixture('poi-simple-macro.docm') }}
         loadCdocRuntime={(): Promise<CdocRuntime> => Promise.resolve(inProcessRuntime('main-thread'))}
@@ -81,7 +81,7 @@ describe('a Word file with macros', () => {
 describe('the bar while a file opens', () => {
   const open = (bytes: Uint8Array): void => {
     render(
-      <DocumentHost
+      <DocumentHost lead={null} badges={null}
         nodeId="o" appId="docs" title="report.docx" permissions={{ edit: { enabled: false, reason: 'Read only here.' } }} files={FILES} original={null} commentAuthor={null} editing={READ_ONLY}
         documentSource={{ kind: 'file', format: 'docx', bytes }}
         loadCdocRuntime={(): Promise<CdocRuntime> => Promise.resolve(inProcessRuntime('main-thread'))}

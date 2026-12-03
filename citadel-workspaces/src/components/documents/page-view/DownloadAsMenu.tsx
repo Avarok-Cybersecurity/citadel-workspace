@@ -16,8 +16,11 @@ interface DownloadAsMenuProps {
   readonly onExport: (format: ExportFormat) => void;
 }
 
-/** The trigger's look, shared with the placeholder shown while the document opens. */
-export const DOWNLOAD_AS_TRIGGER: string = 'inline-flex min-h-[44px] items-center gap-[8px] rounded px-[12px] text-sm text-foreground hover:bg-foreground/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring aria-disabled:opacity-60';
+/**
+ * The trigger's look, shared with the placeholder shown while the document opens: an icon in the
+ * title bar, named "Download as…" (and titled so for a pointer), widened by its words while busy.
+ */
+export const DOWNLOAD_AS_TRIGGER: string = 'inline-flex min-h-[44px] min-w-[44px] items-center justify-center gap-[8px] rounded px-[12px] text-sm text-foreground hover:bg-foreground/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring aria-disabled:opacity-60';
 
 export function DownloadAsMenu({ state, onExport }: DownloadAsMenuProps): JSX.Element {
   const busy: boolean = state.kind === 'exporting';
@@ -27,9 +30,10 @@ export function DownloadAsMenu({ state, onExport }: DownloadAsMenuProps): JSX.El
         aria-disabled={busy}
         data-testid="docs-download-as"
         className={DOWNLOAD_AS_TRIGGER}
+        title="Download as…"
       >
         <Download className="h-[16px] w-[16px]" aria-hidden="true" />
-        {state.kind === 'exporting' ? `Preparing .${DOCS_FORMATS[state.format].extension}…` : 'Download as…'}
+        {state.kind === 'exporting' ? `Preparing .${DOCS_FORMATS[state.format].extension}…` : <span className="sr-only">Download as…</span>}
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end">
         {DOCS_EXPORT_FORMATS.map((format: ExportFormat) => (

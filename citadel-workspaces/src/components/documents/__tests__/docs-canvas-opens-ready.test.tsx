@@ -34,7 +34,7 @@ afterEach(() => restore?.());
 describe('DocsCanvas', () => {
   it('opens a blank document with the keyboard on the editor', async () => {
     const runtime: TestRuntime = inProcessRuntime('main-thread');
-    render(<DocsCanvas documentSource={{ kind: 'blank' }} loadRuntime={async (): Promise<CdocRuntime> => runtime} editing={EDIT_BLANK} statusBar={null} edit={{ enabled: true, reason: null }} commentAuthor="Ada" title="Untitled" files={FILES} original={null} />);
+    render(<DocsCanvas documentSource={{ kind: 'blank' }} loadRuntime={async (): Promise<CdocRuntime> => runtime} editing={EDIT_BLANK} statusBar={null} actionBar={null} edit={{ enabled: true, reason: null }} commentAuthor="Ada" title="Untitled" files={FILES} original={null} />);
     const input: HTMLElement = await screen.findByTestId('editor-input');
     await waitFor(() => expect(document.activeElement).toBe(input));
   });
@@ -72,7 +72,7 @@ describe('DocsCanvas', () => {
       };
     };
     const editing: DocumentEditing = { kind: 'replica', keep: keeper, save: null, pictures: memoryPicturePlan(memoryPictures(), { kind: 'page', nodeId: 'test-node' }) };
-    const view: RenderResult = render(<DocsCanvas documentSource={{ kind: 'blank' }} loadRuntime={async (): Promise<CdocRuntime> => runtime} editing={editing} statusBar={null} edit={{ enabled: true, reason: null }} commentAuthor="Ada" title="Untitled" files={FILES} original={null} />);
+    const view: RenderResult = render(<DocsCanvas documentSource={{ kind: 'blank' }} loadRuntime={async (): Promise<CdocRuntime> => runtime} editing={editing} statusBar={null} actionBar={null} edit={{ enabled: true, reason: null }} commentAuthor="Ada" title="Untitled" files={FILES} original={null} />);
     await screen.findByTestId('editor-input');
     await act(async (): Promise<void> => { await reopen?.(); });
     expect(opened).toHaveLength(2);

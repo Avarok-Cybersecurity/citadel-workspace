@@ -18,6 +18,8 @@ import { memoryPicturePlan, memoryPictures } from '@/lib/cdoc/pictures/__tests__
 const EDIT_BLANK: DocumentEditing = { kind: 'replica', keep: keepBlankReplica, save: null, pictures: memoryPicturePlan(memoryPictures(), { kind: 'page', nodeId: 'test-node' }) };
 
 const EDITABLE: DocumentHostProps = {
+  lead: null,
+  badges: null,
   nodeId: 'plan-1',
   appId: 'docs',
   title: 'Quarterly plan',

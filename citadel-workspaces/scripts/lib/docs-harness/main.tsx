@@ -95,7 +95,7 @@ function Host(): JSX.Element {
     // min-h-0: #root is a flex column (index.css), and a flex item does not shrink below its
     // content without it, so the page view would grow to the document's height instead of scrolling.
     <div key={opening} className="h-screen min-h-0" style={{ paddingLeft: offset }}>
-      <DocumentHost
+      <DocumentHost lead={null} badges={null}
         nodeId="harness" appId="docs" title="Harness" permissions={{ edit: { enabled: true, reason: null } }}
         documentSource={{ kind: 'blank' }} loadCdocRuntime={loadCdocRuntime} commentAuthor="Harness"
         files={browserDocumentFiles} original={null} editing={EDITING}

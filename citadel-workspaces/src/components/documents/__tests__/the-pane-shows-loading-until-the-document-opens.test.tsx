@@ -34,7 +34,7 @@ describe('the Docs pane while it loads', () => {
       return (): Promise<void> => Promise.resolve();
     };
     const editing: DocumentEditing = { kind: 'replica', keep: keeper, save: null, pictures: memoryPicturePlan(memoryPictures(), { kind: 'page', nodeId: 'test-node' }) };
-    render(<DocsCanvas documentSource={{ kind: 'blank' }} loadRuntime={loadRuntime} editing={editing} statusBar={null} edit={{ enabled: true, reason: null }} commentAuthor="Ada" title="Untitled" files={FILES} original={null} />);
+    render(<DocsCanvas documentSource={{ kind: 'blank' }} loadRuntime={loadRuntime} editing={editing} statusBar={null} actionBar={null} edit={{ enabled: true, reason: null }} commentAuthor="Ada" title="Untitled" files={FILES} original={null} />);
 
     expect(screen.getByTestId('app-loading-pane')).toBeInTheDocument();
     expect(stage()).toBe('app');

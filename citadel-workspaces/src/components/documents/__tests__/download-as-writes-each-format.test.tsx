@@ -29,7 +29,7 @@ const EDIT_BLANK: DocumentEditing = { kind: 'replica', keep: keepBlankReplica, s
 function host(files: RecordingDocumentFiles, documentSource: DocumentSource = FILE): void {
   const editing: DocumentEditing = documentSource.kind === 'blank' ? EDIT_BLANK : READ_ONLY;
   render(
-    <DocumentHost
+    <DocumentHost lead={null} badges={null}
       nodeId="plan-1" appId="docs" title="Quarterly plan" permissions={{ edit: editing.kind === 'readOnly' ? { enabled: false, reason: editing.reason } : { enabled: true, reason: null } }}
       documentSource={documentSource} files={files} original={null} commentAuthor="Ada" editing={editing}
       loadCdocRuntime={(): Promise<CdocRuntime> => Promise.resolve(inProcessRuntime('main-thread'))}
@@ -130,7 +130,8 @@ describe('Download as…', () => {
     await waitFor(() => expect(files.saved).toHaveLength(1));
     expect(files.saved[0]).toMatchObject({ name: 'Quarterly plan.md', mime: 'text/markdown' });
     expect(screen.queryByTestId('docs-export-error')).toBeNull();
-    expect(within(screen.getByTestId('docs-document-bar')).getByRole('button', { name: 'Download as…' })).toBeEnabled();
+    // The menu sits at the end of the title bar, not on a row of its own over the page.
+    expect(within(screen.getByTestId('document-actions')).getByRole('button', { name: 'Download as…' })).toBeEnabled();
   });
 
   it('downloads a PDF of a document being edited, through the PDF artefact, with nothing to report', async () => {
