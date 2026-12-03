@@ -58,20 +58,20 @@ export function useDocDock(tabs: P2PTabs): DocDock {
   useEffect((): void => { if (inFront) setMessagesHasUnread(false); }, [inFront, setMessagesHasUnread]);
 
   const docked: boolean = view === 'docked' || view === 'folded';
-  const select = useCallback((tabId: string): void => {
+  const select: (tabId: string) => void = useCallback((tabId: string): void => {
     handleTabSelect(tabId);
     if (tabId !== 'messages' || !docked) return;
     setCollapsed(false);
     setRevealed((n: number): number => n + 1);
   }, [handleTabSelect, docked]);
 
-  const fold = useCallback((): void => {
+  const fold: () => void = useCallback((): void => {
     setCollapsed(true);
     // Folded, the conversation is not what is chosen: the document beside it is.
     if (activeTabId === 'messages' && shownId !== null) handleTabSelect(shownId);
   }, [activeTabId, shownId, handleTabSelect]);
 
-  const unfold = useCallback((): void => {
+  const unfold: () => void = useCallback((): void => {
     setCollapsed(false);
     setRevealed((n: number): number => n + 1);
   }, []);

@@ -69,7 +69,7 @@ export function ChatPane({ transport, header, pause }: ChatPaneProps): JSX.Eleme
   // (a phone) the title bar has no room for them, so they keep their row.
   const tabsInTitleBar: boolean = viewedDocument !== null && dock.view !== 'document';
   const tabBar: JSX.Element = <ChatTabBar tabs={tabs.tabsWithUnread} activeTabId={tabs.activeTabId} onTabSelect={dock.select} onTabClose={tabs.handleCloseTab} onTabRename={tabs.handleRenameDocument} renamable={tabs.renamable} />;
-  const focusConversation = useCallback((): void => { compose.inputRef.current?.focus(); }, [compose.inputRef]);
+  const focusConversation: () => void = useCallback((): void => { compose.inputRef.current?.focus(); }, [compose.inputRef]);
   const restricted: string | null = restrictionText(pane.sendGate, 'send messages');
 
   return (

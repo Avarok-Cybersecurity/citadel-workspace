@@ -22,7 +22,7 @@ describe('where the conversation can sit beside a document', () => {
   });
 
   it('always leaves the document its least width where the dock fits', () => {
-    for (let width = 800; width <= 2600; width += 37) expect(width - dockWidth(width)).toBeGreaterThanOrEqual(DOC_MIN_PX);
+    for (let width: number = 800; width <= 2600; width += 37) expect(width - dockWidth(width)).toBeGreaterThanOrEqual(DOC_MIN_PX);
   });
 
   it('refuses a width that is not one', () => {
