@@ -122,7 +122,9 @@ async function saveStates(browser, viewport) {
     };
   };
   const first = await step('saved');
-  check(await page.locator('canvas[data-layer="page"]').count() === 0, `${viewport.name}: the first state is measured while Docs is still loading`);
+  // The loading pane's first stage is the runtime's code (LoadProgress); `engine` and `document` come after it arrives.
+  const stage = await page.getByTestId('app-loading-progress').getAttribute('data-stage');
+  check(stage === 'app', `${viewport.name}: the first state is measured while Docs' code is still loading (stage ${stage})`);
   check(first.words <= 1, `${viewport.name}: "saved" draws its icon alone, no words beside it (${first.words}px)`);
   release();
   await page.locator('canvas[data-layer="page"]').first().waitFor({ timeout: 60_000 });

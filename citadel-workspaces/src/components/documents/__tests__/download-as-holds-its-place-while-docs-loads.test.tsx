@@ -14,6 +14,7 @@ import DocsCanvas from '../DocsCanvas';
 import type { DocumentEditing, ReplicaKeeper } from '../use-docs-document';
 import { recordingDocumentFiles, type RecordingDocumentFiles } from '@/test-utils/recording-document-files';
 import { memoryPicturePlan, memoryPictures } from '@/lib/cdoc/pictures/__tests__/doubles/memory-pictures';
+import { fixture } from '@/lib/cdoc/__tests__/files-rig';
 
 // Any fixed instant: this test downloads nothing.
 const FILES: RecordingDocumentFiles = recordingDocumentFiles('2026-10-18T00:00:00Z');
@@ -32,10 +33,23 @@ describe('"Download as…" while Docs loads', () => {
     const view = render(<DocsCanvas documentSource={{ kind: 'blank' }} loadRuntime={loadRuntime} editing={editing} statusBar={null} actionBar={slot} edit={{ enabled: true, reason: null }} commentAuthor="Ada" title="Untitled" files={FILES} original={null} />);
 
     expect(within(slot).getByTestId('docs-download-as-pending')).toBeInTheDocument();
-    // Nothing else is said while the loading pane speaks for the document.
-    expect(view.queryByText(/Opening Untitled/)).toBeNull();
 
     await act(async (): Promise<void> => { deliver?.(runtime); });
+    expect(within(slot).getByTestId('docs-download-as-pending')).toBeInTheDocument();
+    view.unmount();
+    slot.remove();
+  });
+
+  it('says nothing of opening a file while the loading pane speaks for it, and still holds the place', () => {
+    const slot: HTMLDivElement = document.createElement('div');
+    document.body.appendChild(slot);
+    // The runtime never arrives: the document stays `loading`.
+    const loadRuntime = (): Promise<CdocRuntime> => new Promise<CdocRuntime>((): void => undefined);
+    const editing: DocumentEditing = { kind: 'readOnly', reason: 'Read only here.' };
+    const view = render(<DocsCanvas documentSource={{ kind: 'file', format: 'docx', bytes: fixture('textutil.docx') }} loadRuntime={loadRuntime} editing={editing} statusBar={null} actionBar={slot} edit={{ enabled: false, reason: 'Read only here.' }} commentAuthor="Ada" title="Report" files={FILES} original={null} />);
+
+    expect(view.getByTestId('app-loading-pane')).toBeInTheDocument();
+    expect(view.queryByText(/Opening Report/)).toBeNull();
     expect(within(slot).getByTestId('docs-download-as-pending')).toBeInTheDocument();
     view.unmount();
     slot.remove();
