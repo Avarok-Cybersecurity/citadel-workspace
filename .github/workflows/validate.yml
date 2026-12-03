@@ -1879,6 +1879,9 @@ jobs:
           - { name: UI sweep geometry, run: 'npm run check:ui-sweep' }
           - { name: Docs text crispness, run: 'npm run check:docs-crispness' }
           - { name: Docs pane states, run: 'npm run check:docs-pane-states' }
+          # A live document open in a chat: the conversation docked beside it (tabs below 1024px), three rows over
+          # the page at desktop, its share of the window, 44px chrome, no overlap at 2000/1280/390/375 px, axe, and the dock's motion per tier.
+          - { name: Doc dock geometry, run: 'npm run check:doc-dock' }
           - { name: App zone geometry, run: 'npm run check:app-zone' }
           # An installed synchronized.work app as a node's page: the committed module, the real session port and notify path,
           # the agent a script of the transcript recorded from the real node; at 390x844 too.

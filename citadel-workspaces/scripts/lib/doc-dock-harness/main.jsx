@@ -19,8 +19,11 @@ import { createValueStore } from '@/lib/value-store';
 import { browserClock } from '@/lib/browser-clock';
 import { keepBlankReplica } from '@/components/documents/blank-replica';
 import { memoryPicturePlan, memoryPictures } from '@/lib/cdoc/pictures/__tests__/doubles/memory-pictures';
+import { defaultAppearanceSettings } from '@/lib/appearance-settings';
 import { NODE_CHAT_IO } from '../polish-harness/scenarios-node-chat.jsx';
 
+// The app's root size, as its Appearance settings apply it by default (14px): every rem here is the app's.
+document.documentElement.style.fontSize = `${defaultAppearanceSettings.fontSize}px`;
 const params = new URLSearchParams(location.search);
 if (params.get('theme') === 'dark') document.documentElement.classList.add('dark');
 // The app's Lite motion tier, as applyMotionPreference sets it (lib/motion-state.ts).

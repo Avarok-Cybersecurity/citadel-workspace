@@ -65,7 +65,8 @@ export function ChatPane({ transport, header, pause }: ChatPaneProps): JSX.Eleme
   const awaitingAcceptFrom: string | null = list.isRegistered ? null : counterpart.name; // held until then
   const { dock } = pane;
   const viewedDocument: string | null = dock.shownTab?.documentId ?? null;
-  // Beside a docked conversation the tabs share the document's title bar; elsewhere they keep their row.
+  // Beside a docked conversation the tabs share the document's title bar; where the two take turns
+  // (a phone) the title bar has no room for them, so they keep their row.
   const tabsInTitleBar: boolean = viewedDocument !== null && dock.view !== 'document';
   const tabBar: JSX.Element = <ChatTabBar tabs={tabs.tabsWithUnread} activeTabId={tabs.activeTabId} onTabSelect={dock.select} onTabClose={tabs.handleCloseTab} onTabRename={tabs.handleRenameDocument} renamable={tabs.renamable} />;
   const focusConversation = useCallback((): void => { compose.inputRef.current?.focus(); }, [compose.inputRef]);

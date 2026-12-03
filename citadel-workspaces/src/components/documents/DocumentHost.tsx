@@ -71,20 +71,23 @@ export function DocumentHost({ nodeId, appId, title, permissions, documentSource
   return (
     <div className="flex h-full min-w-0 flex-col bg-background" data-testid="document-host" data-node-id={nodeId} data-app={appId}>
       <header className="flex min-h-[44px] min-w-0 flex-wrap items-center gap-x-3 border-b border-border px-2 sm:px-4">
-        {lead === null ? (
-          <div className="flex min-w-0 flex-1 items-baseline gap-2">
-            <Icon className="h-4 w-4 shrink-0 self-center text-muted-foreground" aria-hidden="true" />
-            <h1 className="truncate text-base font-semibold text-foreground" title={title}>{title}</h1>
-            <p className="hidden shrink-0 text-xs text-muted-foreground sm:block">{app.name}</p>
-          </div>
-        ) : (
-          // The tabs give way to the badges only after the badges have given way (shrink-[100] on theirs).
-          <div className="flex min-w-[88px] shrink items-center">
-            <h1 className="sr-only">{title}, {app.name}</h1>
-            {lead}
-          </div>
-        )}
-        {badges}
+        {/* The title (or the lead) and the badges never wrap apart: they shrink, the badges first. */}
+        <div className="flex min-h-[44px] min-w-0 flex-1 items-center gap-x-3">
+          {lead === null ? (
+            <div className="flex min-w-0 flex-1 items-baseline gap-2">
+              <Icon className="h-4 w-4 shrink-0 self-center text-muted-foreground" aria-hidden="true" />
+              <h1 className="truncate text-base font-semibold text-foreground" title={title}>{title}</h1>
+              <p className="hidden shrink-0 text-xs text-muted-foreground sm:block">{app.name}</p>
+            </div>
+          ) : (
+            // The tabs give way to the badges only after the badges have given way (shrink-[100] on theirs).
+            <div className="flex min-w-[88px] shrink items-center">
+              <h1 className="sr-only">{title}, {app.name}</h1>
+              {lead}
+            </div>
+          )}
+          {badges}
+        </div>
         {save !== null && <DocumentSaveControls control={save} clock={browserClock} timing={SAVE_INDICATOR_TIMING} />}
         <div ref={setActions} className="flex shrink-0 items-center" data-testid="document-actions" />
       </header>

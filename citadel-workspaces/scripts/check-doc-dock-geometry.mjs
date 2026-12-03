@@ -1,0 +1,181 @@
+/**
+ * A live document open in a chat, measured in a real browser on the shipped pane, the real Docs
+ * canvas and the real cdoc wasm (lib/doc-dock-harness). jsdom has no layout, so none of this is
+ * visible to a unit test.
+ *
+ * Room for the page: at 2000x1080 and 1280x800 the page view is at least 70% of the window's
+ * height, and above it stand three rows and no more: the chat header, the document's title bar
+ * (holding the chat's tabs, the "shared with" chip, rename and Download as), and the ribbon's
+ * tabs with its toolbar on one row. On a phone (390x844, 375x667), at least half.
+ *
+ * Side by side: from 1024px the conversation is docked right of the document and never over it;
+ * below, the two take turns in tabs. Messages gives the docked conversation the keyboard and keeps
+ * the document; folding leaves a control on screen to unfold it.
+ *
+ * Fit: nothing scrolls the page sideways, no control of the chrome covers another or leaves its
+ * bar, each is a 44px target, and axe finds nothing serious or critical; at every width, light
+ * and dark.
+ *
+ * Motion: opening slides the conversation into the dock (Full), fades it (Lite: a swapped
+ * keyframe, never a zeroed variable), or does not move it (reduced motion).
+ */
+import { AxeBuilder } from '@axe-core/playwright';
+import { dirname, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { serveHarness } from './lib/docs-harness/serve.mjs';
+import { ENGINES } from './lib/polish-harness/run-checks.mjs';
+import { box, chromeControls, inside, openDocument, overlaps, recordMotion, recordedMotion, settled } from './lib/doc-dock-harness/measure.mjs';
+
+const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), 'lib', 'doc-dock-harness');
+const DESKTOPS = [{ width: 2000, height: 1080 }, { width: 1280, height: 800 }];
+const PHONES = [{ width: 390, height: 844 }, { width: 375, height: 667 }];
+/** The page's share of the window's height: measured 0.83 and 0.77 at the two desktops, 0.56 on a phone; 0.60 and 0.40 before. */
+const DESKTOP_PAGE_SHARE = 0.7;
+const PHONE_PAGE_SHARE = 0.5;
+/** One row of 44px targets, its padding and border. */
+const ONE_ROW_PX = 60;
+const MIN_TARGET = 44;
+const SERIOUS = ['serious', 'critical'];
+
+let failures = 0;
+function check(ok, what) {
+  console.log(`  ${ok ? 'ok  ' : 'FAIL'} ${what}`);
+  if (!ok) failures++;
+}
+
+async function opened(browser, viewport, theme, motion) {
+  const context = await browser.newContext({ viewport, reducedMotion: motion === 'reduced' ? 'reduce' : 'no-preference' });
+  const page = await context.newPage();
+  page.problems = [];
+  page.on('pageerror', (e) => page.problems.push(e.message));
+  await page.goto(`${harness.origin}/?theme=${theme}${motion === 'lite' ? '&motion=lite' : ''}`);
+  await page.getByText('Engine notes, second draft').first().waitFor({ timeout: 30_000 });
+  return { context, page };
+}
+
+async function pageRoom(page, viewport, label, share) {
+  const view = await box(page.getByTestId('page-view'));
+  const visible = Math.min(view.y + view.height, viewport.height) - Math.max(view.y, 0);
+  check(visible >= viewport.height * share, `${label}: the page view is ${(visible / viewport.height).toFixed(3)} of the window's height (needs ${share})`);
+}
+
+async function threeRows(page, label) {
+  const header = await box(page.getByTestId('node-chat-header'));
+  const bar = await box(page.locator('[data-testid="document-host"] > header'));
+  const ribbon = await box(page.getByTestId('docs-ribbon'));
+  const view = await box(page.getByTestId('page-view'));
+  const stacked = Math.abs(bar.y - (header.y + header.height)) <= 1 && Math.abs(ribbon.y - (bar.y + bar.height)) <= 1 && Math.abs(view.y - (ribbon.y + ribbon.height)) <= 1;
+  check(stacked, `${label}: the chat header, the title bar and the ribbon are the only rows over the page (${[header, bar, ribbon, view].map((b) => Math.round(b.y)).join(' / ')})`);
+  check(bar.height <= ONE_ROW_PX && ribbon.height <= ONE_ROW_PX, `${label}: the title bar (${bar.height}px) and the ribbon (${ribbon.height}px) are one row each`);
+  check(inside(await box(page.getByTestId('chat-tab-messages')), bar), `${label}: the chat's tabs share the title bar`);
+  const tabs = await box(page.getByRole('tablist', { name: 'Ribbon' }));
+  const toolbar = await box(page.locator('[data-testid="docs-ribbon"] [role="toolbar"]').first());
+  check(Math.abs(tabs.y + tabs.height / 2 - (toolbar.y + toolbar.height / 2)) <= 2, `${label}: the ribbon's tabs and its toolbar share one row`);
+}
+
+async function fits(page, viewport, label) {
+  const sideways = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+  check(sideways <= 0, `${label}: nothing scrolls the page sideways (${sideways}px)`);
+  const controls = await chromeControls(page);
+  check(controls.length >= 8, `${label}: the chrome's controls were found (${controls.length})`);
+  const small = controls.filter((c) => c.width < MIN_TARGET - 0.5 || c.height < MIN_TARGET - 0.5).map((c) => `${c.id} ${Math.round(c.width)}x${Math.round(c.height)}`);
+  check(small.length === 0, `${label}: every chrome control is a 44px target ${small.slice(0, 5).join(' | ')}`);
+  const offscreen = controls.filter((c) => c.x < -0.5 || c.x + c.width > viewport.width + 0.5).map((c) => c.id);
+  check(offscreen.length === 0, `${label}: every chrome control is inside the window ${offscreen.slice(0, 5).join(' | ')}`);
+  const covered = [];
+  controls.forEach((a, i) => controls.slice(i + 1).forEach((b) => { if (overlaps(a, b)) covered.push(`${a.id} / ${b.id}`); }));
+  check(covered.length === 0, `${label}: no chrome control covers another ${covered.slice(0, 4).join(' | ')}`);
+  const row = page.locator('[data-testid$="-toolbar-row"]').first();
+  if (await row.count() > 0) {
+    const r = await box(row);
+    const out = await row.locator('[data-roving-item]').evaluateAll((els, bound) => els.map((el) => el.getBoundingClientRect()).filter((b) => b.width > 0 && b.right > bound + 0.5).length, r.x + r.width);
+    check(out === 0, `${label}: no toolbar control runs past its row (${out})`);
+  }
+  const { violations } = await new AxeBuilder({ page }).include('#root').analyze();
+  const serious = violations.filter((v) => SERIOUS.includes(v.impact)).flatMap((v) => v.nodes.map((n) => `${v.id} ${n.target.join(' ')}`));
+  check(serious.length === 0, `${label}: axe finds nothing serious or critical ${serious.slice(0, 4).join(' | ')}`);
+}
+
+async function desktop(browser, viewport, theme) {
+  const label = `${viewport.width}x${viewport.height} ${theme}`;
+  const { context, page } = await opened(browser, viewport, theme, 'reduced');
+  await openDocument(page);
+  check(await page.getByTestId('doc-dock').getAttribute('data-dock-view') === 'docked', `${label}: the conversation docks beside the document`);
+  const doc = await box(page.getByTestId('doc-dock-document'));
+  const dock = await box(page.getByTestId('doc-dock-conversation'));
+  check(dock.x >= doc.x + doc.width - 0.5 && dock.x + dock.width <= viewport.width + 0.5, `${label}: the docked conversation sits right of the document, never over it`);
+  await pageRoom(page, viewport, label, DESKTOP_PAGE_SHARE);
+  await threeRows(page, label);
+  await fits(page, viewport, label);
+  await page.getByTestId('chat-tab-messages').click();
+  await settled(page);
+  const focus = await page.evaluate(() => document.activeElement?.closest('[data-testid="doc-dock-conversation"]') !== null && document.activeElement?.tagName === 'TEXTAREA');
+  check(focus && await page.getByTestId('page-view').isVisible(), `${label}: Messages gives the composer the keyboard and keeps the document`);
+  await page.getByTestId('doc-dock-fold').click();
+  await settled(page);
+  const unfold = page.getByTestId('doc-dock-unfold');
+  check(await unfold.isVisible() && inside(await box(unfold), { x: 0, y: 0, ...viewport }), `${label}: folded, the control that unfolds it is on screen`);
+  await fits(page, viewport, `${label} folded`);
+  await unfold.click();
+  await settled(page);
+  check(await page.getByTestId('doc-dock-fold').isVisible(), `${label}: unfolded, the control that folds it is on screen`);
+  check(page.problems.length === 0, `${label}: no page errors ${page.problems.slice(0, 2).join(' | ')}`);
+  await context.close();
+}
+
+async function phone(browser, viewport, theme) {
+  const label = `${viewport.width}x${viewport.height} ${theme}`;
+  const { context, page } = await opened(browser, viewport, theme, 'reduced');
+  await openDocument(page);
+  check(await page.getByTestId('doc-dock').getAttribute('data-dock-view') === 'document', `${label}: below the breakpoint the document takes its tab`);
+  await pageRoom(page, viewport, label, PHONE_PAGE_SHARE);
+  await fits(page, viewport, label);
+  await page.getByTestId('chat-tab-messages').click();
+  check(await page.getByTestId('doc-dock').getAttribute('data-dock-view') === 'conversation', `${label}: Messages shows the conversation in the document's place`);
+  check(page.problems.length === 0, `${label}: no page errors ${page.problems.slice(0, 2).join(' | ')}`);
+  await context.close();
+}
+
+async function motion(browser, tier) {
+  const viewport = { width: 1280, height: 800 };
+  const { context, page } = await opened(browser, viewport, 'light', tier);
+  await recordMotion(page);
+  await openDocument(page);
+  const started = (await recordedMotion(page)).filter((m) => m.part === 'doc-dock-conversation');
+  const expected = { full: 'dock-slide', lite: 'dock-fade' }[tier];
+  if (tier === 'reduced') check(started.every((m) => Number.parseFloat(m.duration) <= 0.001), `reduced motion: the conversation does not move into the dock (${JSON.stringify(started)})`);
+  else check(started.length > 0 && started.every((m) => m.name === expected), `${tier} motion: the conversation's move into the dock is ${expected} (${JSON.stringify(started)})`);
+  await context.close();
+}
+
+/** The breakpoint, beside the app's 16rem sidebar: docked at 1024px, tabs just under it. */
+async function breakpoint(browser) {
+  for (const [width, view] of [[1024, 'docked'], [1000, 'document']]) {
+    const { context, page } = await opened(browser, { width, height: 768 }, 'light', 'reduced');
+    await openDocument(page);
+    check(await page.getByTestId('doc-dock').getAttribute('data-dock-view') === view, `${width}px: the document opens ${view === 'docked' ? 'beside the conversation' : 'in its tab'}`);
+    await context.close();
+  }
+}
+
+const harness = await serveHarness(ROOT);
+try {
+  for (const [engine, type] of Object.entries(ENGINES)) {
+    const browser = await type.launch();
+    try {
+      for (const theme of ['light', 'dark']) {
+        for (const viewport of DESKTOPS) { console.log(`\n${engine}, ${viewport.width}px, ${theme}`); await desktop(browser, viewport, theme); }
+        for (const viewport of PHONES) { console.log(`\n${engine}, ${viewport.width}px, ${theme}`); await phone(browser, viewport, theme); }
+      }
+      console.log(`\n${engine}, motion and breakpoint`);
+      for (const tier of ['full', 'lite', 'reduced']) await motion(browser, tier);
+      await breakpoint(browser);
+    } finally {
+      await browser.close();
+    }
+  }
+} finally {
+  await harness.close();
+}
+console.log(failures === 0 ? '\nAll doc dock checks passed.' : `\n${failures} doc dock check(s) failed.`);
+process.exit(failures === 0 ? 0 : 1);
