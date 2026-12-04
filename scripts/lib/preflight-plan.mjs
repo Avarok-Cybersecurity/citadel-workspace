@@ -41,6 +41,7 @@ export const NOT_ON_PRE_COMMIT = new Map([
   ['scripts/check-submodule-work-is-committed.mjs', 'asks whether submodule edits are committed, which a commit in the submodule is in the middle of doing'],
   ['scripts/check-lockfiles-are-complete.mjs', 'resolves all eleven cargo workspaces, fetching git deps and crates on a cold cache (~35 s); pre-push runs it on every push'],
   ['scripts/check-harness-types.mjs', 'type-checks the harness scenarios with all of src/ (13 s measured); pre-push runs it'],
+  ['npm run build', "builds the production bundle for the browser gate that serves it (check:mobile-onboarding), which waits for pre-push itself"],
 ]);
 
 export const PARENT_WORKFLOW = '.github/workflows/validate.yml';

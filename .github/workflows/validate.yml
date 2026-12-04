@@ -1869,29 +1869,35 @@ jobs:
       matrix:
         gate:
         # The whole command: check-every-gate-is-invoked.mjs reads the workflow text for `npm run <gate>`.
-          - { name: Chat polish geometry, run: 'npm run check:chat-polish' }
+          - { name: Chat polish geometry, run: 'npm run check:chat-polish', browsers: chromium }
           # The chat's pictures, viewer, always-accept question and composer-staged files at 375px too, under Full and Lite motion.
-          - { name: Chat files geometry, run: 'npm run check:chat-files' }
+          - { name: Chat files geometry, run: 'npm run check:chat-files', browsers: chromium }
           # The switcher's signed-out account row and the sign-in it opens, at 375px too, under Full and Lite motion.
-          - { name: Account switch geometry, run: 'npm run check:account-switch' }
+          - { name: Account switch geometry, run: 'npm run check:account-switch', browsers: chromium }
           # A peer's identity mark, safety number and changed-key screen at 390px and 375px: fit, 44px answers, axe clean.
-          - { name: Peer identity geometry, run: 'npm run check:peer-identity' }
-          - { name: UI sweep geometry, run: 'npm run check:ui-sweep' }
-          - { name: Docs text crispness, run: 'npm run check:docs-crispness' }
-          - { name: Docs pane states, run: 'npm run check:docs-pane-states' }
+          - { name: Peer identity geometry, run: 'npm run check:peer-identity', browsers: chromium }
+          - { name: UI sweep geometry, run: 'npm run check:ui-sweep', browsers: chromium }
+          - { name: Docs text crispness, run: 'npm run check:docs-crispness', browsers: chromium }
+          - { name: Docs pane states, run: 'npm run check:docs-pane-states', browsers: chromium }
           # A live document open in a chat: the conversation docked beside it (tabs below 1024px), three rows over
           # the page at desktop, its share of the window, 44px chrome, no overlap at 2000/1280/390/375 px, axe, and the dock's motion per tier.
-          - { name: Doc dock geometry, run: 'npm run check:doc-dock' }
-          - { name: App zone geometry, run: 'npm run check:app-zone' }
+          - { name: Doc dock geometry, run: 'npm run check:doc-dock', browsers: chromium }
+          - { name: App zone geometry, run: 'npm run check:app-zone', browsers: chromium }
           # An installed synchronized.work app as a node's page: the committed module, the real session port and notify path,
           # the agent a script of the transcript recorded from the real node; at 390x844 too.
-          - { name: App page session, run: 'npm run check:app-page' }
+          - { name: App page session, run: 'npm run check:app-page', browsers: chromium }
           # The Calendar's grids and views on the shipped engine: every day reached by keyboard through
           # one roving tab stop, 44px targets and no sideways scroll at 375px, axe clean at rest.
-          - { name: Calendar grid and views, run: 'npm run check:calendar-grid' }
-          - { name: Docs scroll frames, run: 'npm run check:cdoc-scroll-perf' }
+          - { name: Calendar grid and views, run: 'npm run check:calendar-grid', browsers: chromium }
+          - { name: Docs scroll frames, run: 'npm run check:cdoc-scroll-perf', browsers: chromium }
+          # A first-time phone user from an invite link to the step they should be on: iPhone in WebKit and
+          # Pixel in Chromium, installed and not, the in-app browsers links open in, and a desktop that must see
+          # the landing page unchanged; axe, sideways scroll and 44px targets in dark and light. It serves the
+          # production bundle, so it builds it first (preflight runs the build as its prerequisite too).
+          - { name: Phone onboarding, run: 'npm run build && npm run check:mobile-onboarding', browsers: chromium webkit }
     # Measured about 4 minutes for the gate plus 3-4 of setup in UI run 113773787106; this bounds a hang.
-    timeout-minutes: 15
+    # The phone onboarding leg adds a production build (~2 min) and a WebKit install (~3 cold), hence 20.
+    timeout-minutes: 20
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
@@ -1915,6 +1921,7 @@ jobs:
         uses: ./citadel-workspaces/.github/actions/install-chromium
         with:
           working-directory: citadel-workspaces
+          browsers: ${{ matrix.gate.browsers }}
       - name: ${{ matrix.gate.name }}
         run: ${{ matrix.gate.run }}
         env:
@@ -2192,6 +2199,7 @@ jobs:
         uses: ./citadel-workspaces/.github/actions/install-chromium
         with:
           working-directory: .
+          browsers: chromium
       - name: Symlink workspace deps for integration-tests build
         # `tsc` in integration-tests resolves modules with NodeNext
         # which walks node_modules up the directory tree. After the
@@ -2393,6 +2401,7 @@ jobs:
         uses: ./citadel-workspaces/.github/actions/install-chromium
         with:
           working-directory: .
+          browsers: chromium
       - name: Symlink workspace deps for integration-tests
         run: |
           mkdir -p citadel-workspaces/integration-tests/node_modules
@@ -3031,6 +3040,7 @@ jobs:
         uses: ./citadel-workspaces/.github/actions/install-chromium
         with:
           working-directory: citadel-workspaces
+          browsers: chromium
       - name: Smoke Test - the production image in a real browser
         # The only check that drives a browser against the artefact users get.
         # Every Playwright spec runs on the Vite dev server, which sends no CSP
@@ -3216,10 +3226,9 @@ jobs:
     # ~6 more after a Chromium install from the Azure apt mirror, which took 11.5 minutes on
     # 2026-10-22 when the mirror ran at ~40 KB/s. Here they have a budget of their own: the
     # build reaches them as the production-dist artifact, so nothing is built twice and they
-    # measure the same bytes. Setup ~2 minutes, the install ~30 s warm, the gates ~6; the WebKit
-    # install and the phone onboarding gate add ~5 more, hence 30.
+    # measure the same bytes. Setup ~2 minutes, the install ~30 s warm, the gates ~6.
     needs: production-build
-    timeout-minutes: 30
+    timeout-minutes: 20
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
@@ -3244,6 +3253,7 @@ jobs:
         uses: ./citadel-workspaces/.github/actions/install-chromium
         with:
           working-directory: citadel-workspaces
+          browsers: chromium
 
       - name: PWA offline behaviour
         # The app tells the user "will now load without a connection" once the
@@ -3306,19 +3316,6 @@ jobs:
         run: npm run check:mobile
         working-directory: citadel-workspaces
 
-      - name: Install WebKit for the phone onboarding gate
-        # The one gate here that needs an iPhone's engine: Safari's Add to Home Screen path and
-        # its in-app web views only exist in WebKit. Installed after the Chromium gates, so a
-        # slow mirror delays only this gate.
-        run: npx playwright install --with-deps webkit
-        working-directory: citadel-workspaces
-      - name: Phone onboarding
-        # A first-time phone user from an invite link to the step they should be on: iPhone in
-        # WebKit and Pixel in Chromium, installed and not, the in-app browsers links open in,
-        # and a desktop that must see the landing page unchanged. Each screen is audited with
-        # axe, for sideways scroll and for 44px targets, in dark and light.
-        run: npm run check:mobile-onboarding
-        working-directory: citadel-workspaces
   # The committed WASM pkg is what its source builds to (TYPES-SYNC D3).
   tenant-worker-tests:
     name: Tenant Worker - vitest suite

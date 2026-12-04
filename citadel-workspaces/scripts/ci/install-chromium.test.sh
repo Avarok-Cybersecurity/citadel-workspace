@@ -60,6 +60,28 @@ run "$SUBJECT" "$FUSER_BIN" 0 relative/dir
 expect "relative archive dir: refused, exit 2, before any install" \
   eval '[ "$CODE" -eq 2 ] && has "must be absolute" && count_in browsers 0'
 
+# --- which browsers
+case_webkit_too() { # <scripts> : webkit named -> its packages planned and installed, both browsers fetched
+  BROWSERS="chromium webkit" INSTALLED_EXTRA=libwoff1 run "$1" "$FUSER_BIN" 0 "$(fresh_dir)"
+  [ "$CODE" -eq 0 ] && INSTALLED_EXTRA=libwoff1 installed && logged "(chromium webkit)" \
+    && has "chromium webkit installed (attempt 1/3)"
+}
+expect "webkit named: its system packages and its browser are installed too" case_webkit_too "$SUBJECT"
+run "$SUBJECT" "$FUSER_BIN" 0 "$(fresh_dir)"
+expect "chromium alone: no webkit package, no webkit browser" \
+  eval '[ "$CODE" -eq 0 ] && ! grep -q "^libwoff1 " "$STATE/installed" && logged "(chromium)"'
+run_script "$SUBJECT/install-chromium.sh" "$FUSER_BIN" 0 "$(fresh_dir)"
+expect "no browser named: usage, exit 64, before any install" eval '[ "$CODE" -eq 64 ] && count_in browsers 0'
+BROWSERS="chromium firefoxx" run "$SUBJECT" "$FUSER_BIN" 0 "$(fresh_dir)"
+expect "an unknown browser: refused, exit 64, naming it, before any install" \
+  eval '[ "$CODE" -eq 64 ] && has "firefoxx" && count_in browsers 0'
+CHROMIUM_ONLY="$WORK/chromium-only"; subject_copy "$CHROMIUM_ONLY"
+mutate "$CHROMIUM_ONLY/install-chromium.sh" 's/npx playwright install "\${BROWSERS\[@\]}"/npx playwright install chromium/'
+control "webkit passed with the browser install fixed to chromium" case_webkit_too "$CHROMIUM_ONLY"
+DEPS_CHROMIUM_ONLY="$WORK/deps-chromium-only"; subject_copy "$DEPS_CHROMIUM_ONLY"
+mutate "$DEPS_CHROMIUM_ONLY/chromium-system-packages.sh" 's/install-deps --dry-run "\$@")/install-deps --dry-run chromium)/'
+control "webkit passed with the system packages fixed to chromium's" case_webkit_too "$DEPS_CHROMIUM_ONLY"
+
 # --- the archive cache
 debs_in() { local d=("$1"/*.deb); [ -e "${d[0]}" ] && [ "${#d[@]}" -eq "$2" ]; }
 case_cold_cache() { # <scripts> <dir> : an empty dir ends holding both packages, owned and tidy
@@ -106,4 +128,4 @@ mutate "$NO_PRUNE/apt-archive-cache.sh" 's/^  prune_to_installed "\$apt_archive_
 control "pruning passed with the prune removed" case_pruned_to_installed "$NO_PRUNE"
 
 report install-chromium.test.sh \
-  "including controls on the wait, the archive redirect, the cache-first install and the prune"
+  "including controls on the wait, the browsers named, the archive redirect, the cache-first install and the prune"
