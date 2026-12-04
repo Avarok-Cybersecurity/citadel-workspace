@@ -7,11 +7,16 @@
  * it against the agent and the drop box it is given. A step that does not fit the state (a
  * second scan, a confirm before the codes are shown, a confirm after a "no") is refused and
  * changes nothing.
+ *
+ * A handover ends only on the new primary's proof: after the grant, the flow waits for the proof
+ * in the drop box's `done` slot and hands it to the agent, which gives up the root only if it
+ * verifies. No proof in time, or one the agent refuses, keeps the root on this device.
  */
 import type { DropBox } from './drop-box';
 import type { ApprovingAgent } from './pairing-agent';
 import { readPairingCode, PairingCodeRefusal, type PairingCode } from './pairing-code';
-import { PairingExpired, stopOf, type PairingStop } from './flow-common';
+import { AgentRefusal } from './agent-ask';
+import { awaitSlot, PairingExpired, stopOf, type PairingStop, type PairingTiming } from './flow-common';
 
 export type ApproveState =
   | { step: 'scanning' }
@@ -19,6 +24,10 @@ export type ApproveState =
   | { step: 'comparing'; pairingId: string; shortCode: string; deviceLabel: string }
   | { step: 'sealing'; pairingId: string }
   | { step: 'sent'; pairingId: string; deviceIdHex: string }
+  | { step: 'awaiting-proof'; pairingId: string; deviceIdHex: string }
+  | { step: 'handed-over'; deviceIdHex: string }
+  /** A handover that did not finish: the root stays on this device. */
+  | { step: 'kept'; stop: PairingStop; detail: string }
   | { step: 'stopped'; stop: PairingStop; detail: string };
 
 export type ApproveEvent =
@@ -26,13 +35,16 @@ export type ApproveEvent =
   | { kind: 'answered'; pairingId: string; shortCode: string; deviceLabel: string }
   | { kind: 'codes-match' }
   | { kind: 'codes-differ' }
-  | { kind: 'sealed'; deviceIdHex: string }
+  | { kind: 'sealed'; deviceIdHex: string; handover: boolean }
+  | { kind: 'proof-accepted' }
   | { kind: 'failed'; stop: PairingStop; detail: string };
 
 /** The state after `event`, or null when `event` cannot happen in `state`. */
 export function approveStep(state: ApproveState, event: ApproveEvent): ApproveState | null {
   if (event.kind === 'failed') {
-    return state.step === 'stopped' || state.step === 'sent' ? null : { step: 'stopped', stop: event.stop, detail: event.detail };
+    if (state.step === 'awaiting-proof') return { step: 'kept', stop: event.stop, detail: event.detail };
+    return state.step === 'comparing' || state.step === 'scanning' || state.step === 'fetching' || state.step === 'sealing'
+      ? { step: 'stopped', stop: event.stop, detail: event.detail } : null;
   }
   switch (state.step) {
     case 'scanning': return event.kind === 'scanned' ? { step: 'fetching' } : null;
@@ -41,7 +53,10 @@ export function approveStep(state: ApproveState, event: ApproveEvent): ApproveSt
       if (event.kind === 'codes-match') return { step: 'sealing', pairingId: state.pairingId };
       if (event.kind === 'codes-differ') return { step: 'stopped', stop: 'codes-differ', detail: 'the codes differ' };
       return null;
-    case 'sealing': return event.kind === 'sealed' ? { step: 'sent', pairingId: state.pairingId, deviceIdHex: event.deviceIdHex } : null;
+    case 'sealing':
+      if (event.kind !== 'sealed') return null;
+      return { step: event.handover ? 'awaiting-proof' : 'sent', pairingId: state.pairingId, deviceIdHex: event.deviceIdHex };
+    case 'awaiting-proof': return event.kind === 'proof-accepted' ? { step: 'handed-over', deviceIdHex: state.deviceIdHex } : null;
     default: return null;
   }
 }
@@ -54,11 +69,14 @@ export interface ApproveDeps {
   handover: boolean;
   /** Digests already scanned on this page: the same code is never answered twice. */
   seenDigests: Set<string>;
+  /** How often, and how long, a handover looks for the new primary's proof. */
+  timing: PairingTiming;
 }
 
 export class ApproveFlow {
   private current: ApproveState = { step: 'scanning' };
   private digestHex: string | null = null;
+  private startedAt: number = 0;
 
   constructor(private readonly deps: ApproveDeps, private readonly onChange: (state: ApproveState) => void) {}
 
@@ -104,6 +122,7 @@ export class ApproveFlow {
     }
     this.deps.seenDigests.add(code.digestHex);
     this.digestHex = code.digestHex;
+    this.startedAt = this.deps.timing.now();
     this.apply({ kind: 'scanned' });
     try {
       const offer: Uint8Array | null = await this.deps.dropBox.take(code.digestHex, 'offer');
@@ -130,9 +149,30 @@ export class ApproveFlow {
     try {
       const sealed = await this.deps.agent.confirm(state.pairingId);
       await this.deps.dropBox.put(this.digestHex as string, 'grant', sealed.grant);
-      this.apply({ kind: 'sealed', deviceIdHex: sealed.deviceIdHex });
+      this.apply({ kind: 'sealed', deviceIdHex: sealed.deviceIdHex, handover: this.deps.handover });
     } catch (error) {
       this.fail(error);
+      return;
+    }
+    if (this.current.step === 'awaiting-proof') await this.awaitProof(state.pairingId);
+  }
+
+  /** The new primary's proof from the drop box, to the agent; only an accepted one moves the flow. */
+  private async awaitProof(pairingId: string): Promise<void> {
+    const waiting = (): boolean => this.current.step !== 'awaiting-proof';
+    let proof: Uint8Array;
+    try {
+      proof = await awaitSlot(this.deps.dropBox, this.digestHex as string, 'done', this.deps.timing, this.startedAt, waiting);
+    } catch (error) {
+      this.fail(error);
+      return;
+    }
+    try {
+      await this.deps.agent.handoverComplete(pairingId, proof);
+      this.apply({ kind: 'proof-accepted' });
+    } catch (error) {
+      const { stop, detail } = stopOf(error);
+      this.apply({ kind: 'failed', stop: error instanceof AgentRefusal ? 'proof-refused' : stop, detail });
     }
   }
 

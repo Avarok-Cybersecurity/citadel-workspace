@@ -10,7 +10,9 @@ export type PairingStop =
   | 'codes-differ' | 'cancelled' | 'expired'
   | 'not-a-pairing-code' | 'other-workspace' | 'already-used'
   | 'busy' | 'too-large' | 'unreachable' | 'refused' | 'agent'
-  | 'policy-needs-key' | 'signed-in-elsewhere';
+  | 'policy-needs-key' | 'signed-in-elsewhere'
+  /** The old primary's agent did not accept the new primary's proof. */
+  | 'proof-refused';
 
 /** The flow's clock and pace, given explicitly by whoever runs it. */
 export interface PairingTiming {
@@ -67,5 +69,24 @@ export async function awaitSlot(
       pause = Math.max(timing.pollMs, (error.retryAfterS ?? 0) * 1000);
     }
     await timing.wait(pause);
+  }
+}
+
+/**
+ * Writes `body` to the slot, after the wait a busy drop box asks for, until `deadlineMs` has
+ * passed since `startedAt`. Any other refusal is thrown as it came.
+ */
+export async function leaveInSlot(
+  dropBox: DropBox, digestHex: string, slot: PairingSlot, body: Uint8Array, timing: PairingTiming, startedAt: number,
+): Promise<void> {
+  for (;;) {
+    if (timing.now() - startedAt > timing.deadlineMs) throw new PairingExpired();
+    try {
+      await dropBox.put(digestHex, slot, body);
+      return;
+    } catch (error) {
+      if (!(error instanceof DropBoxRefusal) || error.problem !== 'busy') throw error;
+      await timing.wait(Math.max(timing.pollMs, (error.retryAfterS ?? 0) * 1000));
+    }
   }
 }

@@ -8,7 +8,8 @@
  * A GET that finds nothing is not a failure (the other device has not written yet), so `take`
  * answers null for it. Every other refusal is a DropBoxRefusal naming what happened.
  */
-export type PairingSlot = 'offer' | 'hello' | 'grant';
+/** `done`: a handover's last word, the new primary's proof for the old one. */
+export type PairingSlot = 'offer' | 'hello' | 'grant' | 'done';
 
 export interface DropBox {
   put: (digestHex: string, slot: PairingSlot, body: Uint8Array) => Promise<void>;

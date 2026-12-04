@@ -22,9 +22,10 @@ export const PAIRING_COPY = {
   noMatch: 'Doesn\'t match',
   sealing: 'Approving…',
   approved: 'Approved. Finish on the new device.',
-  handoverWait: 'When the new device says it is signed in as the primary, confirm here. Until then, this device keeps the identity.',
-  handoverConfirm: 'The new device is signed in',
+  handoverWait: 'Waiting for the new device to finish…',
+  handoverWaitNote: 'This device keeps your identity until the new device proves it has taken it over.',
   handedOver: 'Done. The other device is now the primary; this one stays signed in as a certified device.',
+  handoverKeptTitle: 'This device still holds your identity',
   tryAgain: 'Try again',
   close: 'Close',
   cancel: 'Cancel',
@@ -62,6 +63,12 @@ export const PAIRING_COPY = {
   handoverWarning: 'The new device becomes the only one that holds your identity. If you lose it and every other device, your identity is lost and your contacts will see that your key changed.',
 } as const;
 
+/** Why a handover ended with the root still here: the new device's word never came, or did not hold. */
+export const KEPT_COPY = {
+  expired: 'The new device did not finish in time, so this device keeps your identity. Start again on both devices.',
+  other: 'The handover did not finish, so this device keeps your identity. Start again on both devices.',
+} as const;
+
 export const STOP_COPY: Record<PairingStop, string> = {
   'codes-differ': 'The digits did not match, so nothing was approved. Start again on both devices.',
   cancelled: 'Cancelled.',
@@ -75,5 +82,6 @@ export const STOP_COPY: Record<PairingStop, string> = {
   refused: 'The workspace refused the request. Start again on both devices.',
   agent: 'The device could not be added.',
   'policy-needs-key': 'Your account signs in with a password and a security key together, so a device cannot be added this way. To add one, change how you sign in under Settings, Security first.',
+  'proof-refused': 'The new device could not prove it took over your identity, so this device keeps it. Start again on both devices.',
   'signed-in-elsewhere': 'This device was added, but your account is signed in on another device right now, and only one device can be signed in at a time. Sign out on the other device, then sign in here.',
 };

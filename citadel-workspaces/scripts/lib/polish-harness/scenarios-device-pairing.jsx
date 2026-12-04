@@ -6,7 +6,8 @@
  * server path is the agent lane's own end-to-end test.
  *
  * `?decoder=wasm` makes the approving page read with the bundled decoder even where the browser
- * has a BarcodeDetector, so both readers are exercised.
+ * has a BarcodeDetector, so both readers are exercised. `?primary=1` makes the new device the one
+ * a handover hands the root to: its agent answers with the proof the old primary needs.
  */
 import { useMemo, useState } from 'react';
 import { SignInWithDevice } from '@/components/devices/SignInWithDevice';
@@ -18,7 +19,7 @@ import { getDefaultSecuritySettings } from '@/lib/security-utils';
 import { fakeApprovingAgent, fakeJoiningAgent } from '@/test-utils/device-pairing-fakes';
 
 const params = new URLSearchParams(location.search);
-const JOINED = { cid: 42n, username: 'alice', serverAddress: 'acme.example:443', primary: false };
+const JOINED = { cid: 42n, username: 'alice', serverAddress: 'acme.example:443', primary: params.get('primary') === '1' };
 const seenDigests = new Set();
 
 function ports(overrides) {
@@ -61,8 +62,8 @@ function Approver({ handover }) {
 }
 
 const DEVICES = [
-  { deviceIdHex: 'a1'.repeat(16), label: 'My iPhone or iPad', fingerprint: 'k7q2-m9xd-4hpt-z3wa', certifiedAtS: 1_790_000_000n, revoked: false },
-  { deviceIdHex: 'b2'.repeat(16), label: 'Work laptop with a rather long name that has to wrap', fingerprint: 'b8re-2nvc-q6ly-t1ok', certifiedAtS: 1_790_000_100n, revoked: false },
+  { device_id_hex: 'a1'.repeat(16), label: 'My iPhone or iPad', fingerprint: 'k7q2-m9xd-4hpt-z3wa', certified_at_s: 1_790_000_000n, revoked: false },
+  { device_id_hex: 'b2'.repeat(16), label: 'Work laptop with a rather long name that has to wrap', fingerprint: 'b8re-2nvc-q6ly-t1ok', certified_at_s: 1_790_000_100n, revoked: false },
 ];
 
 function Devices({ lastDevice }) {

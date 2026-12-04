@@ -27,7 +27,7 @@ async function qrFor(seed: string): Promise<{ qr: string; offer: Uint8Array; dig
 
 function approver(box = memoryDropBox()) {
   const agent = fakeApprovingAgent('laptop', 'Phone');
-  const flow = new ApproveFlow({ agent, dropBox: box, ownOrigin: ORIGIN, handover: false, seenDigests: new Set() }, (): void => {});
+  const flow = new ApproveFlow({ agent, dropBox: box, ownOrigin: ORIGIN, handover: false, seenDigests: new Set(), timing: timing() }, (): void => {});
   return { box, agent, flow };
 }
 

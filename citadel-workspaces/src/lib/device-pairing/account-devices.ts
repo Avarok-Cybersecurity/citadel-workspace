@@ -3,11 +3,12 @@
  * account_devices.rs): what this device is to the account, the devices its identity approved,
  * and revoking one. Only the device holding the identity (the primary) can revoke.
  */
+import type { AccountDevice, DeviceRole } from 'citadel-workspace-client-ts';
 import { askAgent, type Ask, type Fields } from './agent-ask';
 
-const FAILURE: string = 'AccountDevicesFailure';
+export type { AccountDevice, DeviceRole };
 
-export type DeviceRole = 'Primary' | 'Certified' | 'Revoked';
+const FAILURE: string = 'AccountDevicesFailure';
 
 export interface DeviceStanding {
   role: DeviceRole;
@@ -15,14 +16,6 @@ export interface DeviceStanding {
   identityFingerprint: string;
   /** Losing this device loses the identity: no other live device holds or can regain it. */
   isLastDevice: boolean;
-}
-
-export interface AccountDevice {
-  deviceIdHex: string;
-  label: string;
-  fingerprint: string;
-  certifiedAtS: bigint;
-  revoked: boolean;
 }
 
 export interface Revoked { revocationEpoch: bigint; published: boolean; notPublished: string | null }
@@ -42,7 +35,7 @@ const optionalText = (value: unknown): string | null => (typeof value === 'strin
 const big = (value: unknown): bigint => (typeof value === 'bigint' ? value : BigInt(Number(value ?? 0)));
 
 function deviceOf(d: Fields): AccountDevice {
-  return { deviceIdHex: String(d.device_id_hex), label: String(d.label), fingerprint: String(d.fingerprint), certifiedAtS: big(d.certified_at_s), revoked: d.revoked === true };
+  return { device_id_hex: String(d.device_id_hex), label: String(d.label), fingerprint: String(d.fingerprint), certified_at_s: big(d.certified_at_s), revoked: d.revoked === true };
 }
 
 export function accountDevices(ask: Ask, cid: bigint): AccountDevices {

@@ -6,7 +6,8 @@ import { AxeBuilder } from '@axe-core/playwright';
  * canvas; the check copies those pixels into a canvas whose captureStream() is the approving
  * page's camera (getUserMedia), so the approving page decodes a real image of a real code with
  * the browser's BarcodeDetector or the bundled decoder. The drop box answers from here, by the
- * worker's rules (write-once slots, deleted on first read), and records every write.
+ * worker's rules (write-once slots, deleted on first read), and records every write. A handover
+ * leg also carries the new primary's proof through the `done` slot to the approving page.
  */
 const settled = (page) => page.waitForFunction(() => document.getAnimations().every((a) => a.playState === 'finished' || a.playState === 'idle'), undefined, { timeout: 5000 });
 const inside = (inner, outer) => inner.x >= outer.x - 0.5 && inner.y >= outer.y - 0.5 && inner.x + inner.width <= outer.x + outer.width + 0.5 && inner.y + inner.height <= outer.y + outer.height + 0.5;
@@ -49,48 +50,51 @@ function fakeCamera() {
   Object.defineProperty(MediaDevices.prototype, 'getUserMedia', { configurable: true, value: async () => canvas.captureStream(10) });
 }
 
-async function dropBox(context, { tamperHello }) {
+async function dropBox(context, { tamperHello, tamperDone, refuseDone }) {
   const slots = new Map();
   const written = new Set();
   const writes = [];
+  const doneLooks = { count: 0 };
   const handler = async (route) => {
     const request = route.request();
-    const [, digest, slot] = /\/pair\/v1\/([0-9a-f]{64})\/(offer|hello|grant)$/.exec(new URL(request.url()).pathname) ?? [];
+    const [, digest, slot] = /\/pair\/v1\/([0-9a-f]{64})\/(offer|hello|grant|done)$/.exec(new URL(request.url()).pathname) ?? [];
     if (!slot) return route.fulfill({ status: 400, json: { error: 'malformed-request' } });
     const key = `${digest}/${slot}`;
     if (request.method() === 'PUT') {
+      if (refuseDone && slot === 'done') return route.fulfill({ status: 400, json: { error: 'malformed-request' } });
       if (written.has(key)) return route.fulfill({ status: 409, json: { error: 'already-written' } });
       let body = request.postDataBuffer();
-      if (tamperHello && slot === 'hello') body = Buffer.from(body.map((b) => b ^ 1));
+      if ((tamperHello && slot === 'hello') || (tamperDone && slot === 'done')) body = Buffer.from(body.map((b) => b ^ 1));
       written.add(key);
       slots.set(key, body);
       writes.push(slot);
       return route.fulfill({ status: 201, json: { stored: slot } });
     }
+    if (slot === 'done') doneLooks.count += 1;
     const body = slots.get(key);
     slots.delete(key);
     if (!body) return route.fulfill({ status: 404, json: { error: 'not-found' } });
     return route.fulfill({ status: 200, contentType: 'application/octet-stream', body });
   };
   await context.route(/\/pair\/v1\//, handler);
-  return { writes, close: () => context.unroute(/\/pair\/v1\//, handler) };
+  return { writes, doneLooks, close: () => context.unroute(/\/pair\/v1\//, handler) };
 }
 
 /** Both pages up to the six digits; the approving page reads the new page's code by camera. */
-async function untilCodes({ page, url }, { tamperHello, decoder }) {
+async function untilCodes({ page, url }, { decoder, handover = false, ...rules }) {
   legs += 1;
   const context = page.context();
-  const box = await dropBox(context, { tamperHello });
+  const box = await dropBox(context, rules);
   const approver = await context.newPage();
   approver.setDefaultNavigationTimeout(90_000);
   await approver.addInitScript(fakeCamera);
-  await page.goto(`${url('device-pairing-new')}&seed=leg-${legs}-${Date.now()}`);
+  await page.goto(`${url('device-pairing-new')}&seed=leg-${legs}-${Date.now()}${handover ? '&primary=1' : ''}`);
   await page.getByTestId('pairing-show-code').click();
   const qr = page.getByTestId('pairing-qr');
   await qr.waitFor({ state: 'visible' });
   await page.waitForFunction(() => document.querySelector('[data-testid="pairing-qr"]')?.width > 0);
   const image = await qr.evaluate((c) => c.toDataURL('image/png'));
-  await approver.goto(`${url('device-pairing-approve')}&decoder=${decoder}`);
+  await approver.goto(`${url(handover ? 'device-pairing-handover' : 'device-pairing-approve')}&decoder=${decoder}`);
   const camera = approver.getByTestId('pairing-camera');
   await approver.waitForFunction(() => ['native', 'wasm'].includes(document.querySelector('[data-testid="pairing-camera"]')?.dataset.decoder), undefined, { timeout: 30_000 });
   const reader = await camera.getAttribute('data-decoder');
@@ -148,6 +152,60 @@ async function aChangedHelloEndsWithNoGrant(leg) {
   }
 }
 
+/** Both pages say "match" on a handover; the approving page now waits on the new device, never a tap. */
+async function bothSayMatch(leg, approver) {
+  await approver.getByTestId('pairing-codes-match').click();
+  await approver.getByTestId('pairing-awaiting-proof').waitFor({ state: 'visible' });
+  assert.equal(await approver.getByRole('button', { name: /signed in/i }).count(), 0, 'no button finishes a handover');
+  await leg.page.getByTestId('pairing-codes-match').click();
+}
+
+/** The new primary's proof reaches the old one through the drop box, and only then is it handed over. */
+async function aHandoverEndsOnTheNewPrimarysProof(leg) {
+  const { box, approver } = await untilCodes(leg, { decoder: 'native', handover: true });
+  try {
+    await bothSayMatch(leg, approver);
+    await leg.page.getByTestId('harness-joined').waitFor({ state: 'visible', timeout: 30_000 });
+    await approver.getByTestId('pairing-handed-over').waitFor({ state: 'visible', timeout: 30_000 });
+    assert.deepEqual(box.writes, ['offer', 'hello', 'grant', 'done']);
+    await settled(approver);
+    await touchSized(approver, leg.viewport, 'approver handed over');
+    await accessible(approver, 'approver handed over');
+  } finally {
+    await approver.close();
+    await box.close();
+  }
+}
+
+/** Negative controls: a proof changed in transit is refused, and no proof at all is never a handover. */
+async function noGoodProofKeepsTheRoot(leg) {
+  const changed = await untilCodes(leg, { decoder: 'native', handover: true, tamperDone: true });
+  try {
+    await bothSayMatch(leg, changed.approver);
+    await changed.approver.locator('[data-testid="pairing-handover-kept"][data-stop="proof-refused"]').waitFor({ state: 'visible', timeout: 30_000 });
+    assert.equal(await changed.approver.getByTestId('pairing-handed-over').count(), 0);
+    await settled(changed.approver);
+    await touchSized(changed.approver, leg.viewport, 'approver kept the root');
+    await accessible(changed.approver, 'approver kept the root');
+  } finally {
+    await changed.approver.close();
+    await changed.box.close();
+  }
+  const none = await untilCodes(leg, { decoder: 'native', handover: true, refuseDone: true });
+  try {
+    await bothSayMatch(leg, none.approver);
+    await leg.page.getByTestId('harness-joined').waitFor({ state: 'visible', timeout: 30_000 });
+    const looked = none.box.doneLooks.count;
+    for (let i = 0; i < 100 && none.box.doneLooks.count < looked + 3; i += 1) await new Promise((r) => setTimeout(r, 100));
+    assert.ok(none.box.doneLooks.count >= looked + 3, 'the approving page kept looking for a proof');
+    assert.equal(await none.approver.getByTestId('pairing-awaiting-proof').count(), 1, 'still waiting, root kept');
+    assert.equal(await none.approver.getByTestId('pairing-handed-over').count(), 0);
+  } finally {
+    await none.approver.close();
+    await none.box.close();
+  }
+}
+
 /** The devices list, the last-device warning and the handover warning fit, read and are touch-sized. */
 async function theDeviceScreensFit({ page, url, viewport }) {
   for (const [scenario, testid] of [['device-pairing-devices', 'account-device'], ['device-pairing-last-device', 'last-device-warning'], ['device-pairing-handover', 'last-device-warning']]) {
@@ -159,4 +217,6 @@ async function theDeviceScreensFit({ page, url, viewport }) {
   }
 }
 
-export const DEVICE_PAIRING_CHECKS = { twoPagesPairOverACameraCode, aChangedHelloEndsWithNoGrant, theDeviceScreensFit };
+export const DEVICE_PAIRING_CHECKS = {
+  twoPagesPairOverACameraCode, aChangedHelloEndsWithNoGrant, aHandoverEndsOnTheNewPrimarysProof, noGoodProofKeepsTheRoot, theDeviceScreensFit,
+};

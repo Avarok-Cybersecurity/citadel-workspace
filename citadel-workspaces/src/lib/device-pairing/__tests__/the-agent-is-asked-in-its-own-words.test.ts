@@ -44,12 +44,13 @@ describe('the pairing requests', () => {
   it('hands the grant over as base64url with the sign-in settings, and reads the account it joined', async () => {
     const settings = getDefaultSecuritySettings();
     const port = fakePort((_v: string, b: Fields): Fields[] => [
-      { DeviceJoined: { cid: 9n, username: 'alice', server_addr: 's:1', primary: true, request_id: b.request_id } },
+      { DeviceJoined: { cid: 9n, username: 'alice', server_addr: 's:1', primary: true, handover_proof_b64: 'BwgJ', request_id: b.request_id } },
       { ConnectSuccess: { cid: 9n, request_id: b.request_id } },
     ]);
-    const joined = await joiningAgent({ port, timeoutMs: 1000, kindOf: pairingRefusalKind }, settings).grant(ID, new Uint8Array([251, 255]));
+    const enrolled = await joiningAgent({ port, timeoutMs: 1000, kindOf: pairingRefusalKind }, settings).grant(ID, new Uint8Array([251, 255]));
     expect(port.sent[0]).toEqual({ DeviceJoinGrant: { request_id: expect.any(String), pairing_id: ID, grant_b64: '-_8', session_security_settings: settings, server_password: null } });
-    expect(joined).toEqual({ cid: 9n, username: 'alice', serverAddress: 's:1', primary: true });
+    expect(enrolled.joined).toEqual({ cid: 9n, username: 'alice', serverAddress: 's:1', primary: true, handoverProof: new Uint8Array([7, 8, 9]) });
+    await expect(enrolled.signedIn).resolves.toBeUndefined();
   });
 
   it('says yes and no with codes_match, and only a yes waits for the sealed grant', async () => {
@@ -69,8 +70,10 @@ describe('the pairing requests', () => {
       { DeviceJoined: { cid: 9n, username: 'alice', server_addr: 's:1', primary: false, request_id: b.request_id } },
       { ConnectFailure: { cid: 9n, message: 'Session Already Connected, or, is in the process of disconnection', request_id: b.request_id } },
     ]);
-    const refused = await joiningAgent({ port: refusedSignIn, timeoutMs: 1000, kindOf: pairingRefusalKind }, getDefaultSecuritySettings())
-      .grant(ID, new Uint8Array([1])).catch((e: unknown) => e);
+    const enrolled = await joiningAgent({ port: refusedSignIn, timeoutMs: 1000, kindOf: pairingRefusalKind }, getDefaultSecuritySettings())
+      .grant(ID, new Uint8Array([1]));
+    expect(enrolled.joined.handoverProof).toBeNull();
+    const refused: unknown = await enrolled.signedIn.catch((e: unknown) => e);
     expect(refused).toBeInstanceOf(AgentRefusal);
     expect((refused as AgentRefusal).kind).toBe('signed-in-elsewhere');
     expect(stopOf(refused).stop).toBe('signed-in-elsewhere');
@@ -84,10 +87,20 @@ describe('the pairing requests', () => {
     expect(pairingRefusalKind('the grant does not open')).toBe('refused');
   });
 
-  it('hands the root over and reads the device this one becomes', async () => {
+  it('hands the root over with the new primary\'s proof, and reads the device this one becomes', async () => {
     const port = fakePort((_v: string, b: Fields): Fields[] => [{ DeviceHandedOver: { cid: 5n, pairing_id: ID, device_id_hex: 'ab'.repeat(16), request_id: b.request_id } }]);
-    expect(await approvingAgent({ port, timeoutMs: 1000, kindOf: pairingRefusalKind }, 5n).handoverComplete(ID)).toBe('ab'.repeat(16));
-    expect(port.sent[0]).toEqual({ DeviceHandoverComplete: { request_id: expect.any(String), cid: 5n, pairing_id: ID } });
+    expect(await approvingAgent({ port, timeoutMs: 1000, kindOf: pairingRefusalKind }, 5n).handoverComplete(ID, new Uint8Array([7, 8, 9]))).toBe('ab'.repeat(16));
+    expect(port.sent[0]).toEqual({ DeviceHandoverComplete: { request_id: expect.any(String), cid: 5n, pairing_id: ID, proof_b64: 'BwgJ' } });
+  });
+
+  it('refuses a primary the agent made with no proof for the old one', async () => {
+    const port = fakePort((_v: string, b: Fields): Fields[] => [
+      { DeviceJoined: { cid: 9n, username: 'alice', server_addr: 's:1', primary: true, handover_proof_b64: null, request_id: b.request_id } },
+      { ConnectSuccess: { cid: 9n, request_id: b.request_id } },
+    ]);
+    const refused: unknown = await joiningAgent({ port, timeoutMs: 1000, kindOf: pairingRefusalKind }, getDefaultSecuritySettings())
+      .grant(ID, new Uint8Array([1])).catch((e: unknown) => e);
+    expect(refused).toBeInstanceOf(AgentRefusal);
   });
 
   it('reports the agent\'s refusal in its own words', async () => {
@@ -108,7 +121,7 @@ describe('the device requests', () => {
     });
     const devices = accountDevices({ port, timeoutMs: 1000, kindOf: pairingRefusalKind }, 3n);
     expect(await devices.standing()).toEqual({ role: 'Primary', deviceIdHex: null, identityFingerprint: 'aaaa', isLastDevice: true });
-    expect((await devices.list()).devices).toEqual([{ deviceIdHex: 'd1', label: 'Phone', fingerprint: 'f', certifiedAtS: 10n, revoked: false }]);
+    expect((await devices.list()).devices).toEqual([{ device_id_hex: 'd1', label: 'Phone', fingerprint: 'f', certified_at_s: 10n, revoked: false }]);
     expect(await devices.revoke('d1')).toEqual({ revocationEpoch: 2n, published: false, notPublished: 'older server' });
     expect(port.sent[2]).toEqual({ RevokeAccountDevice: { request_id: expect.any(String), cid: 3n, device_id_hex: 'd1' } });
   });

@@ -36,7 +36,7 @@ export function useAccountDevices(ports: PairingPorts, cid: bigint): AccountDevi
   const revoke = async (device: AccountDevice): Promise<void> => {
     setBusy(true);
     try {
-      const r = await ports.accountDevices(cid).revoke(device.deviceIdHex);
+      const r = await ports.accountDevices(cid).revoke(device.device_id_hex);
       setMessage(r.published ? PAIRING_COPY.revoked : PAIRING_COPY.revokedNotPublished(r.notPublished ?? ''));
       await reload();
     } catch (e: unknown) {

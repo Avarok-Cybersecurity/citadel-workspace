@@ -1,7 +1,8 @@
 /**
  * Adding a device by QR code: two pages pair over a code read by a camera (the browser's
  * BarcodeDetector and the bundled decoder), the digits match, the flow completes, and a hello
- * changed in transit ends with nothing sealed. Desktop and phone, light and dark, reduced motion:
+ * changed in transit ends with nothing sealed. A handover ends only on the new primary's proof
+ * through the drop box; a changed proof, or none, keeps the root on the approving device. Desktop and phone, light and dark, reduced motion:
  * touch-sized, inside the viewport, no serious or critical axe finding.
  */
 import { runMatrix } from './lib/polish-harness/run-checks.mjs';

@@ -11,7 +11,7 @@
 import { sha3_256 } from '@noble/hashes/sha3';
 import { AgentRefusal } from '@/lib/device-pairing/agent-ask';
 import { DropBoxRefusal, type DropBox, type PairingSlot } from '@/lib/device-pairing/drop-box';
-import type { ApproveAnswer, ApprovingAgent, JoinOffer, Joined, JoiningAgent, SealedGrant } from '@/lib/device-pairing/pairing-agent';
+import type { ApproveAnswer, ApprovingAgent, Enrolled, JoinOffer, Joined, JoiningAgent, SealedGrant } from '@/lib/device-pairing/pairing-agent';
 import { toBase64Url, bytesEqual } from '@/lib/passkey/bytes';
 
 const hex = (b: Uint8Array): string => Array.from(b, (x: number): string => x.toString(16).padStart(2, '0')).join('');
@@ -27,6 +27,8 @@ export const seeded = (seed: string, length: number): Uint8Array => sha3_256(lab
 export const shortCodeOf = (offer: Uint8Array, hello: Uint8Array): string =>
   String(new DataView(sha3_256(join(label('code'), offer, hello)).buffer).getUint32(0) % 1_000_000).padStart(6, '0');
 const sealOf = (offer: Uint8Array, hello: Uint8Array): Uint8Array => sha3_256(join(label('grant'), offer, hello));
+/** The new primary's proof: made from the grant it opened, so only that device can make it. */
+export const proofOf = (grant: Uint8Array): Uint8Array => sha3_256(join(label('proof'), grant));
 
 export interface RecordedCall { method: 'PUT' | 'GET'; slot: PairingSlot; status: number }
 
@@ -78,16 +80,24 @@ export function memoryDropBox(): MemoryDropBox {
   };
 }
 
-export interface FakeJoiningAgent extends JoiningAgent { asked: string[] }
+export interface FakeJoiningAgent extends JoiningAgent {
+  asked: string[];
+  /** When set, the sign-in after the grant is refused with it (the device is enrolled all the same). */
+  signInRefusal: AgentRefusal | null;
+}
 
-/** The new device's agent. `seed` makes its offer; `origin` is the workspace it names. */
-export function fakeJoiningAgent(seed: string, joined: Joined): FakeJoiningAgent {
+/**
+ * The new device's agent. `seed` makes its offer; `origin` is the workspace it names. Made the
+ * primary (`account.primary`), it answers with a proof made from the grant it opened.
+ */
+export function fakeJoiningAgent(seed: string, account: Omit<Joined, 'handoverProof'>): FakeJoiningAgent {
   const asked: string[] = [];
   const offer: Uint8Array = seeded(`offer ${seed}`, 96);
   let hello: Uint8Array | null = null;
   let confirmed: boolean = false;
-  return {
+  const agent: FakeJoiningAgent = {
     asked,
+    signInRefusal: null,
     begin: async (deviceLabel: string, origin: string): Promise<JoinOffer> => {
       asked.push(`begin ${deviceLabel}`);
       const digest: Uint8Array = sha3_256(offer);
@@ -96,25 +106,37 @@ export function fakeJoiningAgent(seed: string, joined: Joined): FakeJoiningAgent
     hello: async (_id: string, h: Uint8Array): Promise<string> => { asked.push('hello'); hello = h; return shortCodeOf(offer, h); },
     confirm: async (): Promise<void> => { asked.push('confirm'); confirmed = true; },
     decline: async (): Promise<void> => { asked.push('decline'); },
-    grant: async (_id: string, grant: Uint8Array): Promise<Joined> => {
+    grant: async (_id: string, grant: Uint8Array): Promise<Enrolled> => {
       asked.push('grant');
       if (!confirmed || hello === null) throw new AgentRefusal('the codes were not confirmed here', 'refused');
       if (!bytesEqual(grant, sealOf(offer, hello))) throw new AgentRefusal('the grant does not open on this device', 'refused');
-      return joined;
+      const refusal: AgentRefusal | null = agent.signInRefusal;
+      return {
+        joined: { ...account, handoverProof: account.primary ? proofOf(grant) : null },
+        signedIn: refusal === null ? Promise.resolve() : Promise.reject(refusal),
+      };
     },
   };
+  return agent;
 }
 
-export interface FakeApprovingAgent extends ApprovingAgent { asked: string[]; sealed: number }
+export interface FakeApprovingAgent extends ApprovingAgent {
+  asked: string[];
+  sealed: number;
+  /** Whether the identity root is still on this device: only a verified proof moves it. */
+  rootHere: boolean;
+}
 
 /** The approving device's agent: refuses an offer the code does not commit to, or one it answered. */
 export function fakeApprovingAgent(seed: string, deviceLabel: string): FakeApprovingAgent {
   const answered: Set<string> = new Set();
-  const pending: Map<string, { offer: Uint8Array; hello: Uint8Array }> = new Map();
+  const pending: Map<string, { offer: Uint8Array; hello: Uint8Array; handover: boolean }> = new Map();
+  const handingOver: Map<string, Uint8Array> = new Map();
   const agent: FakeApprovingAgent = {
     asked: [],
     sealed: 0,
-    begin: async (qrText: string, offer: Uint8Array): Promise<ApproveAnswer> => {
+    rootHere: true,
+    begin: async (qrText: string, offer: Uint8Array, handover: boolean): Promise<ApproveAnswer> => {
       agent.asked.push('begin');
       const digest: string = hex(sha3_256(offer));
       if (!qrText.includes(toBase64Url(join(new Uint8Array([1]), sha3_256(offer))))) throw new AgentRefusal('the offer is not the one the code names', 'refused');
@@ -122,7 +144,7 @@ export function fakeApprovingAgent(seed: string, deviceLabel: string): FakeAppro
       answered.add(digest);
       const hello: Uint8Array = seeded(`hello ${seed} ${digest}`, 64);
       const pairingId: string = `approve-${digest.slice(0, 8)}`;
-      pending.set(pairingId, { offer, hello });
+      pending.set(pairingId, { offer, hello, handover });
       return { pairingId, shortCode: shortCodeOf(offer, hello), hello, deviceLabel };
     },
     confirm: async (pairingId: string): Promise<SealedGrant> => {
@@ -131,10 +153,20 @@ export function fakeApprovingAgent(seed: string, deviceLabel: string): FakeAppro
       if (!p) throw new AgentRefusal('no such pairing', 'refused');
       pending.delete(pairingId);
       agent.sealed += 1;
-      return { grant: sealOf(p.offer, p.hello), deviceIdHex: hex(seeded(`device ${pairingId}`, 16)) };
+      const grant: Uint8Array = sealOf(p.offer, p.hello);
+      if (p.handover) handingOver.set(pairingId, grant);
+      return { grant, deviceIdHex: hex(seeded(`device ${pairingId}`, 16)) };
     },
     decline: async (pairingId: string): Promise<void> => { agent.asked.push('decline'); pending.delete(pairingId); },
-    handoverComplete: async (pairingId: string): Promise<string> => { agent.asked.push('handover'); return hex(seeded(`self ${pairingId}`, 16)); },
+    handoverComplete: async (pairingId: string, proof: Uint8Array): Promise<string> => {
+      agent.asked.push('handover');
+      const grant: Uint8Array | undefined = handingOver.get(pairingId);
+      if (grant === undefined) throw new AgentRefusal('no handover is waiting', 'refused');
+      if (!bytesEqual(proof, proofOf(grant))) throw new AgentRefusal('the proof does not verify', 'refused');
+      handingOver.delete(pairingId);
+      agent.rootHere = false;
+      return hex(seeded(`self ${pairingId}`, 16));
+    },
   };
   return agent;
 }

@@ -1,8 +1,8 @@
 /**
  * Ways out of adding a device by QR code (lib/device-pairing). A pairing that stopped starts
  * again on both screens; one the account's policy or its one live session forbids says what to
- * change, and is acknowledged. A step of ours that failed (the code drawn, the sign-in finished,
- * the primary handed over) is tried again in place.
+ * change, and is acknowledged. A step of ours that failed (the code drawn, the sign-in finished)
+ * is tried again in place; a handover that ended with the root still here starts again.
  */
 import type { DeclaredPlan } from '../route';
 

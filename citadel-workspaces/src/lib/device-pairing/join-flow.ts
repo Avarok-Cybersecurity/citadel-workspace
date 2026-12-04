@@ -7,8 +7,14 @@
  * against the agent, the drop box and the clock it is given.
  */
 import type { DropBox } from './drop-box';
-import type { Joined, JoiningAgent } from './pairing-agent';
-import { awaitSlot, PairingCancelled, stopOf, type PairingStop, type PairingTiming } from './flow-common';
+import type { Enrolled, Joined, JoiningAgent } from './pairing-agent';
+import { awaitSlot, leaveInSlot, PairingCancelled, stopOf, type PairingStop, type PairingTiming } from './flow-common';
+
+/**
+ * A handover's proof, on its way to the old primary: `none` when this device was not made the
+ * primary. `undelivered` leaves the root on the old primary too, which tells its person so.
+ */
+export type ProofDelivery = 'none' | 'delivered' | { undelivered: string };
 
 export type JoinState =
   | { step: 'starting' }
@@ -16,7 +22,7 @@ export type JoinState =
   | { step: 'comparing'; shortCode: string }
   | { step: 'waiting'; shortCode: string }
   | { step: 'signing-in' }
-  | { step: 'joined'; joined: Joined }
+  | { step: 'joined'; joined: Joined; proof: ProofDelivery }
   | { step: 'stopped'; stop: PairingStop; detail: string };
 
 export type JoinEvent =
@@ -25,7 +31,7 @@ export type JoinEvent =
   | { kind: 'codes-match' }
   | { kind: 'codes-differ' }
   | { kind: 'granted' }
-  | { kind: 'joined'; joined: Joined }
+  | { kind: 'joined'; joined: Joined; proof: ProofDelivery }
   | { kind: 'failed'; stop: PairingStop; detail: string };
 
 /** The state after `event`, or null when `event` cannot happen in `state`. */
@@ -41,7 +47,7 @@ export function joinStep(state: JoinState, event: JoinEvent): JoinState | null {
       if (event.kind === 'codes-differ') return { step: 'stopped', stop: 'codes-differ', detail: 'the codes differ' };
       return null;
     case 'waiting': return event.kind === 'granted' ? { step: 'signing-in' } : null;
-    case 'signing-in': return event.kind === 'joined' ? { step: 'joined', joined: event.joined } : null;
+    case 'signing-in': return event.kind === 'joined' ? { step: 'joined', joined: event.joined, proof: event.proof } : null;
     default: return null;
   }
 }
@@ -115,9 +121,25 @@ export class JoinFlow {
       if (!this.moved({ kind: 'codes-match' })) return;
       const grant: Uint8Array = await awaitSlot(this.deps.dropBox, digestHex, 'grant', this.deps.timing, startedAt, this.stopped);
       if (!this.moved({ kind: 'granted' })) return;
-      this.apply({ kind: 'joined', joined: await this.deps.agent.grant(pairingId, grant) });
+      const enrolled: Enrolled = await this.deps.agent.grant(pairingId, grant);
+      const signedIn: Promise<void | Error> = enrolled.signedIn.catch((e: unknown): Error => (e instanceof Error ? e : new Error(String(e))));
+      const proof: ProofDelivery = await this.deliverProof(enrolled.joined, digestHex, startedAt);
+      const refused: void | Error = await signedIn;
+      if (refused instanceof Error) throw refused;
+      this.apply({ kind: 'joined', joined: enrolled.joined, proof });
     } catch (error) {
       if (!(error instanceof PairingCancelled)) this.fail(error);
+    }
+  }
+
+  /** Made the primary: the proof goes to the old one through the drop box, whatever the sign-in says. */
+  private async deliverProof(joined: Joined, digestHex: string, startedAt: number): Promise<ProofDelivery> {
+    if (joined.handoverProof === null) return 'none';
+    try {
+      await leaveInSlot(this.deps.dropBox, digestHex, 'done', joined.handoverProof, this.deps.timing, startedAt);
+      return 'delivered';
+    } catch (error) {
+      return { undelivered: stopOf(error).detail };
     }
   }
 

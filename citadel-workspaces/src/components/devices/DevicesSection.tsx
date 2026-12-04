@@ -37,7 +37,7 @@ export function DevicesSection({ ports, cid }: { ports: PairingPorts; cid: bigin
         <ul className="space-y-2" aria-label={PAIRING_COPY.devicesTitle}>
           {live.length === 0 && <li className="text-xs text-muted-foreground">{PAIRING_COPY.noOtherDevices}</li>}
           {live.map((x: AccountDevice) => (
-            <li key={x.deviceIdHex} className="flex items-center justify-between gap-3 p-3 rounded-lg bg-background/50" data-testid="account-device">
+            <li key={x.device_id_hex} className="flex items-center justify-between gap-3 p-3 rounded-lg bg-background/50" data-testid="account-device">
               <div className="min-w-0">
                 <p className="text-sm font-medium break-words">{x.label}</p>
                 <p className="text-xs text-muted-foreground font-mono break-all">{x.fingerprint}</p>

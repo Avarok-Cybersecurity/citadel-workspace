@@ -11,7 +11,7 @@ import type { Joined } from '../pairing-agent';
 import { fakeApprovingAgent, fakeJoiningAgent, memoryDropBox, type MemoryDropBox } from '@/test-utils/device-pairing-fakes';
 
 const ORIGIN: string = 'https://acme.example';
-const JOINED: Joined = { cid: 42n, username: 'alice', serverAddress: 'acme.example:443', primary: false };
+const JOINED: Omit<Joined, 'handoverProof'> = { cid: 42n, username: 'alice', serverAddress: 'acme.example:443', primary: false };
 
 /** A clock that moves only when the flow waits; 2s polls, the drop box's 10 minutes. */
 function fakeTiming(): PairingTiming & { waited: number[] } {
@@ -31,7 +31,7 @@ function pair(box: MemoryDropBox = memoryDropBox()) {
   const timing = fakeTiming();
   const join: JoinFlow = new JoinFlow({ agent: joining, dropBox: box, timing }, (s: JoinState): void => { joinStates.push(s); });
   const seenDigests: Set<string> = new Set();
-  const approve: ApproveFlow = new ApproveFlow({ agent: approving, dropBox: box, ownOrigin: ORIGIN, handover: false, seenDigests },
+  const approve: ApproveFlow = new ApproveFlow({ agent: approving, dropBox: box, ownOrigin: ORIGIN, handover: false, seenDigests, timing },
     (s: ApproveState): void => { approveStates.push(s); });
   return { box, joining, approving, join, approve, joinStates, approveStates, timing, seenDigests };
 }
@@ -63,7 +63,7 @@ describe('pairing a new device', () => {
     await p.approve.answer(true);
     await p.join.answer(true);
     expect(p.approve.state.step).toBe('sent');
-    expect(p.join.state).toEqual({ step: 'joined', joined: JOINED });
+    expect(p.join.state).toEqual({ step: 'joined', joined: { ...JOINED, handoverProof: null }, proof: 'none' });
     expect(p.box.calls.filter((c) => c.method === 'PUT').map((c) => c.slot)).toEqual(['offer', 'hello', 'grant']);
   });
 
@@ -116,7 +116,7 @@ describe('pairing a new device', () => {
     expect(await p.approve.scan(other.qrText)).toBe(false);
     expect(p.approve.state.step).toBe('comparing');
     expect(p.box.calls.filter((c) => c.method === 'GET' && c.slot === 'offer')).toHaveLength(1);
-    const again: ApproveFlow = new ApproveFlow({ agent: p.approving, dropBox: p.box, ownOrigin: ORIGIN, handover: false, seenDigests: p.seenDigests }, (): void => {});
+    const again: ApproveFlow = new ApproveFlow({ agent: p.approving, dropBox: p.box, ownOrigin: ORIGIN, handover: false, seenDigests: p.seenDigests, timing: p.timing }, (): void => {});
     expect(await again.scan(qr)).toBe(false);
     expect(again.state).toMatchObject({ step: 'stopped', stop: 'already-used' });
     expect(p.approving.asked).toEqual(['begin']);

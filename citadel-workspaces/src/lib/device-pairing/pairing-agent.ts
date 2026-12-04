@@ -7,13 +7,15 @@
  */
 import { fromBase64Url, toBase64Url } from '@/lib/passkey/bytes';
 import type { SessionSecuritySettings } from '@/lib/security-utils';
-import type { InternalServiceResponse } from 'citadel-workspace-client-ts';
+import type { DeviceJoined, InternalServiceResponse } from 'citadel-workspace-client-ts';
 import { askAgent, awaitAnswer, tellAgent, AgentRefusal, type Answer, type Ask, type Fields, type RefusalKind } from './agent-ask';
 
 const FAILURE: string = 'DevicePairingFailure';
 /** A variant name of the agent's generated response type. */
 type ResponseVariant = InternalServiceResponse extends infer R ? (R extends unknown ? keyof R & string : never) : never;
 /** After `DeviceJoined` the agent signs the device in under the same request id. */
+/** `DeviceJoined.handover_proof_b64` (agent a568a51); tie it to the type once the pinned client carries it. */
+const HANDOVER_PROOF: string = 'handover_proof_b64';
 const CONNECT_ANSWERS = ['ConnectSuccess', 'ConnectFailure', 'SessionAlreadyActive'] as const satisfies readonly ResponseVariant[];
 
 /**
@@ -28,7 +30,14 @@ export function pairingRefusalKind(message: string): RefusalKind {
 }
 
 export interface JoinOffer { pairingId: string; qrText: string; offer: Uint8Array; digestHex: string }
-export interface Joined { cid: bigint; username: string; serverAddress: string; primary: boolean }
+/**
+ * `DeviceJoined`, with the address as the page names it. `handoverProof`: when `primary`, the new
+ * primary's signed proof (`handover_proof_b64`), which the old primary needs before it gives up
+ * the root; null otherwise.
+ */
+export type Joined = Pick<DeviceJoined, 'cid' | 'username' | 'primary'> & { serverAddress: string; handoverProof: Uint8Array | null };
+/** Enrolled by its grant; `signedIn` settles once the agent's sign-in under the same id has. */
+export interface Enrolled { joined: Joined; signedIn: Promise<void> }
 export interface ApproveAnswer { pairingId: string; shortCode: string; hello: Uint8Array; deviceLabel: string }
 export interface SealedGrant { grant: Uint8Array; deviceIdHex: string }
 
@@ -38,7 +47,7 @@ export interface JoiningAgent {
   hello: (pairingId: string, hello: Uint8Array) => Promise<string>;
   confirm: (pairingId: string) => Promise<void>;
   decline: (pairingId: string) => Promise<void>;
-  grant: (pairingId: string, grant: Uint8Array) => Promise<Joined>;
+  grant: (pairingId: string, grant: Uint8Array) => Promise<Enrolled>;
 }
 
 /** What the device holding the identity asks of its agent. */
@@ -47,7 +56,8 @@ export interface ApprovingAgent {
   /** Seals the grant: only ever called after the person said the codes match. */
   confirm: (pairingId: string) => Promise<SealedGrant>;
   decline: (pairingId: string) => Promise<void>;
-  handoverComplete: (pairingId: string) => Promise<string>;
+  /** Hands the root over only on `proof` the agent verifies; a refusal leaves the root here. */
+  handoverComplete: (pairingId: string, proof: Uint8Array) => Promise<string>;
 }
 
 function bytesOf(fields: Fields, name: string): Uint8Array {
@@ -57,6 +67,16 @@ function bytesOf(fields: Fields, name: string): Uint8Array {
 }
 
 const text = (fields: Fields, name: string): string => String(fields[name] ?? '');
+
+/** A primary is only ever made with the proof the old primary needs: one without it is refused (bytesOf). */
+function joinedOf(a: Fields): Joined {
+  if (typeof a.cid !== 'bigint') throw new AgentRefusal('the agent named no account', 'refused');
+  const primary: boolean = a.primary === true;
+  return {
+    cid: a.cid, username: text(a, 'username'), serverAddress: text(a, 'server_addr'), primary,
+    handoverProof: primary ? bytesOf(a, HANDOVER_PROOF) : null,
+  };
+}
 
 /** `securitySettings`: the ones the sign-in form holds, as a password sign-in sends them. */
 export function joiningAgent(ask: Ask, securitySettings: SessionSecuritySettings): JoiningAgent {
@@ -73,30 +93,28 @@ export function joiningAgent(ask: Ask, securitySettings: SessionSecuritySettings
       await askAgent(ask, 'DeviceJoinConfirm', { pairing_id: pairingId, codes_match: true }, 'DeviceJoinConfirmed', FAILURE);
     },
     decline: (pairingId: string): Promise<void> => tellAgent(ask, 'DeviceJoinConfirm', { pairing_id: pairingId, codes_match: false }),
-    grant: async (pairingId: string, grant: Uint8Array): Promise<Joined> => {
+    grant: async (pairingId: string, grant: Uint8Array): Promise<Enrolled> => {
       const requestId: string = crypto.randomUUID();
       const signedIn = awaitAnswer(ask, requestId, CONNECT_ANSWERS, 'DeviceJoinGrant');
-      let a: Fields;
+      let joined: Joined;
       try {
-        a = await askAgent(ask, 'DeviceJoinGrant', {
+        joined = joinedOf(await askAgent(ask, 'DeviceJoinGrant', {
           pairing_id: pairingId, grant_b64: toBase64Url(grant),
           // As a password sign-in's Connect sends it (auth-operations): the server's pre-shared key
           // is a register-time choice, and an enrolled device signs in with its grant instead.
           session_security_settings: securitySettings, server_password: null,
-        }, 'DeviceJoined', FAILURE, requestId);
+        }, 'DeviceJoined', FAILURE, requestId));
       } catch (error) {
         signedIn.stop();
         const _dropped: Promise<Answer | undefined> = signedIn.answer.catch((): undefined => undefined);
         throw error;
       }
-      if (typeof a.cid !== 'bigint') throw new AgentRefusal('the agent named no account', 'refused');
-      const joined: Joined = { cid: a.cid, username: text(a, 'username'), serverAddress: text(a, 'server_addr'), primary: a.primary === true };
-      const outcome: Answer = await signedIn.answer;
-      if (outcome.variant === 'ConnectFailure') {
-        const message: string = String(outcome.fields.message ?? 'the sign-in was refused');
+      const outcome: Promise<void> = signedIn.answer.then((o: Answer): void => {
+        if (o.variant !== 'ConnectFailure') return;
+        const message: string = String(o.fields.message ?? 'the sign-in was refused');
         throw new AgentRefusal(message, ask.kindOf(message));
-      }
-      return joined;
+      });
+      return { joined, signedIn: outcome };
     },
   };
 }
@@ -112,8 +130,9 @@ export function approvingAgent(ask: Ask, cid: bigint): ApprovingAgent {
       return { grant: bytesOf(a, 'grant_b64'), deviceIdHex: text(a, 'device_id_hex') };
     },
     decline: (pairingId: string): Promise<void> => tellAgent(ask, 'DeviceApproveConfirm', { cid, pairing_id: pairingId, codes_match: false }),
-    handoverComplete: async (pairingId: string): Promise<string> => {
-      const a: Fields = await askAgent(ask, 'DeviceHandoverComplete', { cid, pairing_id: pairingId }, 'DeviceHandedOver', FAILURE);
+    handoverComplete: async (pairingId: string, proof: Uint8Array): Promise<string> => {
+      const body = { cid, pairing_id: pairingId, proof_b64: toBase64Url(proof) };
+      const a: Fields = await askAgent(ask, 'DeviceHandoverComplete', body, 'DeviceHandedOver', FAILURE);
       return text(a, 'device_id_hex');
     },
   };
