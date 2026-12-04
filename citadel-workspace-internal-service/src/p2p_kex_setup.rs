@@ -17,7 +17,7 @@ pub async fn kex_identity<T: IOInterface, R: Ratchet>(
     backend: &BackendType,
 ) -> Result<P2pKexIdentities, String> {
     service
-        .p2p_kex_identity(p2p_kex::peer_key_store_for(backend)?)
+        .p2p_kex_identity(p2p_kex::KexStores::for_backend(backend)?)
         .await
 }
 
