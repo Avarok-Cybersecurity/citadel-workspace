@@ -1,4 +1,4 @@
-import { lazy, Suspense , type LazyExoticComponent } from "react";
+import { lazy, Suspense, useSyncExternalStore, type LazyExoticComponent } from "react";
 import { ThemeProvider } from "next-themes";
 import { ConfirmDialogProvider } from "@/components/shared/confirm-dialog";
 import { PromptDialogProvider } from "@/components/shared/prompt-dialog";
@@ -20,8 +20,7 @@ import { PeerRefusalNotice } from "./components/PeerRefusalNotice";
 import { SecurityKeyPromptHost } from "./components/sign-in/SecurityKeyPromptHost";
 import { CallLayer } from "./components/call/CallLayer";
 import { OngoingCallBar } from "./components/call/OngoingCallBar";
-import { detectDeviceProfile, readDeviceSignals } from './lib/mobile-onboarding/device-profile';
-import { runsInstalledAgent } from './lib/mobile-onboarding/transport-choice';
+import { agentMode, type AgentMode } from './lib/mobile-onboarding/agent-mode';
 
 // Off the landing critical path (check-bundle-budget): both leave a workspace whose session ended,
 // asking about unsaved editor text first, which only an open workspace can have.
@@ -29,8 +28,11 @@ const SessionEndedWatcher: LazyExoticComponent<() => null> = lazy(() => import("
 const ServerReconnectWatcher: LazyExoticComponent<() => null> = lazy(() => import("./components/ServerReconnectWatcher").then((m) => ({ default: m.ServerReconnectWatcher })));
 const SignInNeededWatcher: LazyExoticComponent<() => JSX.Element | null> = lazy(() => import("./components/SignInNeededWatcher").then((m) => ({ default: m.SignInNeededWatcher })));
 const AgentUpdateWatcher: LazyExoticComponent<() => JSX.Element | null> = lazy(() => import("./components/agent-update/AgentUpdateWatcher").then((m) => ({ default: m.AgentUpdateWatcher })));
-// A phone's agent runs inside the page and ships with it: there is no installed agent to update.
-const INSTALLED_AGENT: boolean = runsInstalledAgent(detectDeviceProfile(readDeviceSignals(navigator)));
+/** The in-page agent ships with the page: only an installed agent has updates to offer. */
+function InstalledAgentUpdates(): JSX.Element | null {
+  const mode: AgentMode = useSyncExternalStore(agentMode.subscribe, agentMode.get);
+  return mode === 'worker' ? null : <AgentUpdateWatcher />;
+}
 // The ways out's ports and the bug reporter: needed once a notice offers a control, never for first paint.
 const RecoveryPortsProvider: LazyExoticComponent<() => JSX.Element> = lazy(() => import("./components/recovery-route/RecoveryPortsProvider").then((m) => ({ default: m.RecoveryPortsProvider })));
 
@@ -91,7 +93,7 @@ const App: () => JSX.Element = (): JSX.Element => {
             <CallLayer>
             <BrowserRouter>
               <DocumentTitle />
-              <Suspense fallback={null}><ServerReconnectWatcher /><SessionEndedWatcher /><SignInNeededWatcher />{INSTALLED_AGENT ? <AgentUpdateWatcher /> : null}</Suspense>
+              <Suspense fallback={null}><ServerReconnectWatcher /><SessionEndedWatcher /><SignInNeededWatcher /><InstalledAgentUpdates /></Suspense>
               {/* Inside the router because its Return button navigates, above
                   the routes because a running call has to stay visible on all
                   of them. It lived in CallLayer, which is above the router --

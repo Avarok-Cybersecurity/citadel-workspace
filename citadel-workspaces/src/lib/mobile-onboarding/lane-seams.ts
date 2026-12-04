@@ -4,7 +4,8 @@
  * Onboarding asks for persistent storage and for notifications as steps of its own, but it
  * does not implement either: the persistence lane implements `requestPersistentStorage`, the
  * push lane `subscribeToPush`, and whatever ships the in-page agent's worker bundle provides
- * `InPageAgentProvision`. Each registers its implementation at start-up.
+ * `InPageAgentProvision`, and the persistence lane's handover `handOverToInstalledAgent`. Each
+ * registers its implementation at start-up.
  *
  * Until one is registered, its step reports `unavailable` and onboarding moves past it. That
  * is an explicit state with its own row in the onboarding machine, not a default value: the
@@ -31,13 +32,20 @@ export interface InPageAgentProvision {
   readonly rtcPageHost: RtcPageHost;
 }
 
+/**
+ * Moves this page from the in-page agent to the installed one at `loopbackUrl`, which has just
+ * answered: the persistence lane's handover, so that the two never both write.
+ */
+export type HandOverToInstalledAgent = (loopbackUrl: string) => Promise<void>;
+
 export interface MobileLaneSeams {
   requestPersistentStorage: RequestPersistentStorage | null;
   subscribeToPush: SubscribeToPush | null;
   inPageAgent: InPageAgentProvision | null;
+  handOverToInstalledAgent: HandOverToInstalledAgent | null;
 }
 
-const seams: MobileLaneSeams = { requestPersistentStorage: null, subscribeToPush: null, inPageAgent: null };
+const seams: MobileLaneSeams = { requestPersistentStorage: null, subscribeToPush: null, inPageAgent: null, handOverToInstalledAgent: null };
 
 /** Register one lane's implementation. A second registration of the same seam is a wiring bug. */
 export function provideMobileSeam<K extends keyof MobileLaneSeams>(key: K, value: NonNullable<MobileLaneSeams[K]>): void {
@@ -54,4 +62,5 @@ export function resetMobileSeamsForTests(): void {
   seams.requestPersistentStorage = null;
   seams.subscribeToPush = null;
   seams.inPageAgent = null;
+  seams.handOverToInstalledAgent = null;
 }

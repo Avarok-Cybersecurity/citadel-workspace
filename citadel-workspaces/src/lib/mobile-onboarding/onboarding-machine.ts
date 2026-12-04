@@ -88,7 +88,7 @@ export function onboardingStep(f: OnboardingFacts): OnboardingStep {
     return { step: 'install', os: p.os, method, invite: r.invite };
   }
   if (p.installed && r.invite === null && r.handoff === 'pending') return { step: 'invite-handoff' };
-  const transport: TransportChoice = chooseAgentTransport(p, f.inPageAgent);
+  const transport: TransportChoice = chooseAgentTransport(p, f.inPageAgent, 'not-probed');
   if (transport.kind !== 'worker') return { step: 'agent-unavailable' };
   if (!f.signedIn) return { step: 'account', invite: r.invite };
   if (r.persistence === 'not-asked' && f.lanes.persistence === 'provided') return { step: 'persist-storage' };

@@ -22,6 +22,13 @@ export const AGENT_SETUP_COPY = {
       'Chrome asks before a website may connect to apps on this device. When it asks, choose Allow: the Citadel agent is the app on this device it connects to.',
   },
   downloadHeading: 'Download the agent',
+  /** The chip beside the connection indicator while this tab runs the agent itself. */
+  inPageChip: {
+    label: 'Download the agent',
+    whyLabel: 'Why download the agent',
+    why: 'Citadel is running inside this tab. A browser may put a background tab to sleep; the installed agent stays awake and keeps messages arriving.',
+    dismissLabel: 'Hide the download suggestion',
+  },
   noDevice: 'The agent runs on a desktop or laptop; this device cannot host one.',
   mac: {
     button: 'Download Citadel for Mac',
