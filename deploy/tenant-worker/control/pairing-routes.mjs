@@ -3,7 +3,7 @@
  *
  *   PUT  stores the body in the slot     201; 409 already written; 413 over PAIRING_MAX_BODY
  *   GET  returns the body and deletes it 200; 404 nothing waiting (never written, taken, expired)
- *   400  a digest that is not 64 lowercase hex characters, a slot that is not offer/hello/grant,
+ *   400  a digest that is not 64 lowercase hex characters, a slot that is not offer/hello/grant/done,
  *        or an empty body;  429  past the per-address or per-digest rate, or too many pairings
  *
  * No sign-in: the new device has none yet, and the blobs are public keys and a sealed grant. The

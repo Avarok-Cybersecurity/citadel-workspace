@@ -1,7 +1,8 @@
 /**
- * The tenant object's pairing drop box (docs/DEVICE-IDENTITY.md "Approving a new device"): three
- * opaque blobs -- offer, hello, grant -- passed between a new device that is not signed in and one
- * that is, under the SHA3-256 digest of the offer the QR code carries. The Worker checks the shape
+ * The tenant object's pairing drop box (docs/DEVICE-IDENTITY.md "Approving a new device"): opaque
+ * blobs -- offer, hello, grant, and for a handover done (the new primary's signed proof, which the
+ * old primary needs before it deletes the root) -- passed between a new device that is not signed
+ * in and one that is, under the SHA3-256 digest of the offer the QR code carries. The Worker checks the shape
  * of each request (control/pairing-routes.mjs); this decides what is stored and for how long.
  *
  * Each slot is written once for the digest's life (a read does not free it: what was answered
@@ -16,7 +17,7 @@
  * `pair:<digest>:<slot>`. Digests are never listed to a caller and never logged.
  */
 
-export const PAIRING_SLOTS = ["offer", "hello", "grant"];
+export const PAIRING_SLOTS = ["offer", "hello", "grant", "done"];
 export const PAIRING_TTL_MS = 10 * 60 * 1000;
 /** Requests one client address may make in a minute: a new device polls about once a second. */
 export const PAIRING_PER_ADDRESS_PER_MINUTE = 120;

@@ -34,6 +34,15 @@ describe("a pairing exchange", () => {
     expect(await bytesOf(await getSlot(slug, digest, "grant"))).toEqual(grant);
     expect((await objectStats(slug)).pairing).toEqual({ live: 1 });
   });
+
+  it("carries a handover's proof back from the new primary in done, once", async () => {
+    const { slug } = await freeTenant("pair");
+    const digest = randomDigest();
+    const proof = randomBytes(3309); // an ML-DSA-65 signature
+    expect((await putSlot(slug, digest, "done", proof)).status).toBe(201);
+    expect(await bytesOf(await getSlot(slug, digest, "done"))).toEqual(proof);
+    expect((await getSlot(slug, digest, "done")).status).toBe(404);
+  });
 });
 
 describe("a slot", () => {
