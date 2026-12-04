@@ -1034,7 +1034,6 @@ pub async fn run_server_with_site_verify(
     // protection that is not there.
     let link_quota = resolve_secure_link_quota(&config)?;
     let chat_document_limit = resolve_chat_document_limit(&config)?;
-    let mailbox = kernel::mailbox::config::resolve(config.mailbox.as_ref())?;
     let sign_in = kernel::sign_in::native::native_sign_in(
         config.sign_in.as_ref(),
         &|name| std::env::var(name).ok(),
@@ -1072,10 +1071,7 @@ pub async fn run_server_with_site_verify(
         std::sync::Arc::new(server_identity),
     )
     .await?;
-    // In memory: a restart empties it, and senders' outboxes deposit again what was unacked.
-    kernel.set_mailbox(kernel::mailbox::KernelMailbox::native(mailbox));
     let admission = name_policy(&kernel, sign_in.admission)?;
-    spawn_purges(kernel.clone());
 
     // `NodeType::server` and `NodeBuilder::build` now return `anyhow::Error`
     // (newer citadel_sdk); map into this fn's `NetworkError`, which no longer
@@ -1085,6 +1081,11 @@ pub async fn run_server_with_site_verify(
 
     let stun_servers = network::native_stun_servers(config.stun_servers.as_deref())?;
     let path_policy = path_policy::native_path_policy(config.path_policy.as_ref())?;
+    // After every other required section, so a config missing one of those is refused with its
+    // name. In memory: a restart empties it, and senders' outboxes deposit again what was unacked.
+    let mailbox = kernel::mailbox::config::resolve(config.mailbox.as_ref())?;
+    kernel.set_mailbox(kernel::mailbox::KernelMailbox::native(mailbox));
+    spawn_purges(kernel.clone());
     let mut builder = NodeBuilder::<StackedRatchet>::default();
     builder
         .with_node_type(node_type)
