@@ -1,0 +1,171 @@
+/**
+ * The tenant object's notifier (MultipathMessenger part 3.4, Web Push first): each device's push
+ * subscription, scoped by (account, device), and the pending wake notice per device, both in the
+ * object's SQLite storage so an evicted or redeployed object resumes them.
+ *
+ * `deposited()` is what a mailbox deposit calls for its recipient device; `acked()` what a device's
+ * ack calls. The decisions are notifier-policy.mjs's; the push itself is the NotifyPath handed in
+ * (web-push-notify.mjs, or NO_NOTIFY). Retries ride the object's one alarm, as a member of
+ * worker.mjs's `purges` (`purgeDue`, `purgeIfDue`).
+ */
+import { toBase64url } from "../sign-in-code.mjs";
+import { fetchNotice } from "./notice.mjs";
+import { acked, afterSend, deposited, sendableAt } from "./notifier-policy.mjs";
+import { deviceIdRefusal, parseSubscription } from "./subscription.mjs";
+
+/** The most due notices one pass sends; the rest are due at once and run on the next alarm. */
+export const PUSH_BATCH = 32;
+const SCHEMA = [
+  `CREATE TABLE IF NOT EXISTS push_targets (user_id TEXT NOT NULL, device_id TEXT NOT NULL, endpoint TEXT NOT NULL,
+     p256dh BLOB NOT NULL, auth BLOB NOT NULL, topic TEXT NOT NULL, last_sent_ms INTEGER, PRIMARY KEY (user_id, device_id))`,
+  // up_to is a u64: stored as its decimal text, since SQLite's integer is signed and JS numbers are not exact past 2^53.
+  `CREATE TABLE IF NOT EXISTS push_pending (user_id TEXT NOT NULL, device_id TEXT NOT NULL, up_to TEXT NOT NULL,
+     expires_ms INTEGER NOT NULL, attempt INTEGER NOT NULL, due_ms INTEGER NOT NULL, PRIMARY KEY (user_id, device_id))`,
+  "CREATE INDEX IF NOT EXISTS push_pending_due ON push_pending (due_ms)",
+];
+
+const rowToPending = (r) => (r ? { up_to: BigInt(r.up_to), expires_ms: r.expires_ms, attempt: r.attempt, due_ms: r.due_ms } : null);
+
+export class TenantPush {
+  /**
+   * `notify`: a NotifyPath. `policy`: notifier-policy.mjs `pushPolicy`. `maxDevices`: the most
+   * push targets one account may hold. `io`: `{ subtle, nowMs, random }`.
+   */
+  constructor(sql, { notify, policy, maxDevices, io }) {
+    this.sql = sql;
+    this.notify = notify;
+    this.policy = policy;
+    this.maxDevices = maxDevices;
+    this.io = io;
+  }
+
+  load() {
+    for (const statement of SCHEMA) this.sql.exec(statement);
+  }
+
+  #pending(userId, deviceId) {
+    return rowToPending(this.sql.exec("SELECT * FROM push_pending WHERE user_id = ? AND device_id = ?", userId, deviceId).toArray()[0]);
+  }
+
+  #target(userId, deviceId) {
+    const r = this.sql.exec("SELECT * FROM push_targets WHERE user_id = ? AND device_id = ?", userId, deviceId).toArray()[0];
+    return r ? { ...r, p256dh: new Uint8Array(r.p256dh), auth: new Uint8Array(r.auth) } : null;
+  }
+
+  #write(userId, deviceId, pending) {
+    if (pending === null) {
+      this.sql.exec("DELETE FROM push_pending WHERE user_id = ? AND device_id = ?", userId, deviceId);
+      return;
+    }
+    this.sql.exec(
+      "INSERT OR REPLACE INTO push_pending (user_id, device_id, up_to, expires_ms, attempt, due_ms) VALUES (?, ?, ?, ?, ?, ?)",
+      userId, deviceId, pending.up_to.toString(), pending.expires_ms, pending.attempt, pending.due_ms,
+    );
+  }
+
+  /** Stores `subscription` for `userId`'s device `deviceId`, replacing that device's earlier one. `{registered: true}` or `{refused}`. */
+  async register(userId, deviceId, subscription) {
+    if (!this.notify.available) return { refused: "this workspace server does not send push notifications" };
+    const badDevice = deviceIdRefusal(deviceId);
+    if (badDevice) return { refused: badDevice };
+    const parsed = parseSubscription(subscription);
+    if (parsed.refused) return parsed;
+    const others = this.sql.exec("SELECT COUNT(*) AS n FROM push_targets WHERE user_id = ? AND device_id != ?", userId, deviceId).one().n;
+    if (others >= this.maxDevices) return { refused: `an account may receive push notifications on at most ${this.maxDevices} devices` };
+    const digest = await this.io.subtle.digest("SHA-256", new TextEncoder().encode(`${userId}\0${deviceId}`));
+    const topic = toBase64url(new Uint8Array(digest).slice(0, 24));
+    this.sql.exec(
+      "INSERT OR REPLACE INTO push_targets (user_id, device_id, endpoint, p256dh, auth, topic, last_sent_ms) VALUES (?, ?, ?, ?, ?, ?, NULL)",
+      userId, deviceId, parsed.endpoint, parsed.p256dh, parsed.auth, topic,
+    );
+    return { registered: true };
+  }
+
+  /** Forgets the device's subscription and anything pending for it. */
+  unregister(userId, deviceId) {
+    this.sql.exec("DELETE FROM push_targets WHERE user_id = ? AND device_id = ?", userId, deviceId);
+    this.#write(userId, deviceId, null);
+  }
+
+  /**
+   * An item was deposited in `deviceId`'s mailbox at cursor `upTo` (bigint), expiring at
+   * `expiresMs`. A device with no subscription has nothing to be woken by: nothing is scheduled.
+   * Sends what is due at once.
+   */
+  async deposited({ userId, deviceId, upTo, expiresMs }) {
+    if (this.#target(userId, deviceId) === null) return;
+    this.#write(userId, deviceId, deposited(this.#pending(userId, deviceId), { upTo, expiresMs, nowMs: this.io.nowMs() }));
+    await this.runDue(this.io.nowMs());
+  }
+
+  /** The device acked its mailbox up to `upTo`: a notice it covers is no longer pending. */
+  acked({ userId, deviceId, upTo }) {
+    this.#write(userId, deviceId, acked(this.#pending(userId, deviceId), upTo));
+  }
+
+  /** Sends every notice due at `nowMs`, at most PUSH_BATCH. */
+  async runDue(nowMs) {
+    const due = this.sql.exec("SELECT user_id, device_id FROM push_pending WHERE due_ms <= ? ORDER BY due_ms LIMIT ?", nowMs, PUSH_BATCH).toArray();
+    for (const { user_id: userId, device_id: deviceId } of due) await this.#send(userId, deviceId, nowMs);
+  }
+
+  async #send(userId, deviceId, nowMs) {
+    const pending = this.#pending(userId, deviceId);
+    const target = this.#target(userId, deviceId);
+    if (pending === null || pending.due_ms > nowMs) return;
+    if (target === null || nowMs > pending.expires_ms) return this.#write(userId, deviceId, null);
+    const at = sendableAt(this.policy, target.last_sent_ms, nowMs);
+    if (at > nowMs) return this.#write(userId, deviceId, { ...pending, due_ms: at });
+    // Claimed before the await: a deposit or alarm arriving while the push is in flight finds it not due.
+    this.#write(userId, deviceId, { ...pending, due_ms: pending.expires_ms + 1 });
+    this.sql.exec("UPDATE push_targets SET last_sent_ms = ? WHERE user_id = ? AND device_id = ?", nowMs, userId, deviceId);
+    let outcome;
+    try {
+      outcome = await this.notify.notify(target, fetchNotice(pending.up_to));
+    } catch (e) {
+      if (e?.down) return this.#write(userId, deviceId, null);
+      console.warn(`[tenant] push failed, will retry: ${e?.message ?? e}`);
+      outcome = { failed: { retryAfterMs: e?.retryAfterMs ?? null } };
+    }
+    if (outcome === "TargetGone") return this.unregister(userId, deviceId);
+    // Re-read: a deposit during the send raised the cursor, an ack may have ended it.
+    const current = this.#pending(userId, deviceId);
+    if (current !== null) this.#write(userId, deviceId, afterSend(this.policy, current, outcome, { nowMs, random: this.io.random }));
+  }
+
+  /**
+   * What the node's kernel registers members' devices through (server-wasm `push.rs`): the VAPID
+   * public key, or null when this deployment sends no push, and register/unregister by member.
+   */
+  host() {
+    return {
+      key: () => (this.notify.available ? this.notify.publicKey : null),
+      register: (memberId, deviceId, subscription) => this.register(memberId, deviceId, subscription),
+      unregister: async (memberId, deviceId) => {
+        const refused = deviceIdRefusal(deviceId);
+        if (refused) return { refused };
+        this.unregister(memberId, deviceId);
+        return { unregistered: true };
+      },
+    };
+  }
+
+  /** For the object's diagnostics: how many devices can be pushed to, and how many notices wait. */
+  summary() {
+    const count = (table) => this.sql.exec(`SELECT COUNT(*) AS n FROM ${table}`).one().n;
+    return { available: this.notify.available, targets: count("push_targets"), pending: count("push_pending") };
+  }
+
+  /** For the object's one alarm: when the next notice is due, or null. */
+  purgeDue(_provisioned, _nowMs) {
+    return this.sql.exec("SELECT MIN(due_ms) AS at FROM push_pending").one().at ?? null;
+  }
+
+  async purgeIfDue(nowMs, _provisioned) {
+    try {
+      await this.runDue(nowMs);
+    } catch (e) {
+      console.error(`[tenant] push pass failed: ${e?.stack ?? e}`);
+    }
+  }
+}
