@@ -3216,9 +3216,10 @@ jobs:
     # ~6 more after a Chromium install from the Azure apt mirror, which took 11.5 minutes on
     # 2026-10-22 when the mirror ran at ~40 KB/s. Here they have a budget of their own: the
     # build reaches them as the production-dist artifact, so nothing is built twice and they
-    # measure the same bytes. Setup ~2 minutes, the install ~30 s warm, the gates ~6.
+    # measure the same bytes. Setup ~2 minutes, the install ~30 s warm, the gates ~6; the WebKit
+    # install and the phone onboarding gate add ~5 more, hence 30.
     needs: production-build
-    timeout-minutes: 20
+    timeout-minutes: 30
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
@@ -3309,6 +3310,20 @@ jobs:
         # shipped under the WCAG 2.2 24px target floor, including the close
         # button on every dialog in the app, with every a11y gate green.
         run: npm run check:mobile
+        working-directory: citadel-workspaces
+
+      - name: Install WebKit for the phone onboarding gate
+        # The one gate here that needs an iPhone's engine: Safari's Add to Home Screen path and
+        # its in-app web views only exist in WebKit. Installed after the Chromium gates, so a
+        # slow mirror delays only this gate.
+        run: npx playwright install --with-deps webkit
+        working-directory: citadel-workspaces
+      - name: Phone onboarding
+        # A first-time phone user from an invite link to the step they should be on: iPhone in
+        # WebKit and Pixel in Chromium, installed and not, the in-app browsers links open in,
+        # and a desktop that must see the landing page unchanged. Each screen is audited with
+        # axe, for sideways scroll and for 44px targets, in dark and light.
+        run: npm run check:mobile-onboarding
         working-directory: citadel-workspaces
   # The committed WASM pkg is what its source builds to (TYPES-SYNC D3).
   tenant-worker-tests:
