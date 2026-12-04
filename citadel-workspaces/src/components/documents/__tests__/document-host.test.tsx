@@ -18,6 +18,8 @@ import { memoryPicturePlan, memoryPictures } from '@/lib/cdoc/pictures/__tests__
 const EDIT_BLANK: DocumentEditing = { kind: 'replica', keep: keepBlankReplica, save: null, pictures: memoryPicturePlan(memoryPictures(), { kind: 'page', nodeId: 'test-node' }) };
 
 const EDITABLE: DocumentHostProps = {
+  lead: null,
+  badges: null,
   nodeId: 'plan-1',
   appId: 'docs',
   title: 'Quarterly plan',
@@ -43,6 +45,14 @@ describe('DocumentHost', () => {
     expect(host).toHaveAttribute('data-app', 'docs');
     expect(screen.getByRole('heading', { name: 'Quarterly plan' })).toBeInTheDocument();
     expect(screen.queryByTestId('document-read-only')).toBeNull();
+  });
+
+  it('names the document by its title alone, whether the title or a lead fills the title bar', () => {
+    const { unmount } = render(<DocumentHost {...EDITABLE} />);
+    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Quarterly plan');
+    unmount();
+    render(<DocumentHost {...EDITABLE} lead={<span>tabs</span>} />);
+    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Quarterly plan');
   });
 
   it('mounts the Citadel Docs page view on the blank document, with its page and zoom in the status bar', async () => {

@@ -49,6 +49,8 @@ export interface DocsCanvasProps {
   readonly editing: DocumentEditing;
   /** The host's status bar; null until it has mounted. */
   readonly statusBar: HTMLElement | null;
+  /** The end of the host's title bar, where "Download as…" sits; null until it has mounted. */
+  readonly actionBar: HTMLElement | null;
   /** Whether the person may change the document; the ribbon says why not when they may not. */
   readonly edit: ActionGate;
   readonly commentAuthor: string | null;
@@ -100,7 +102,7 @@ function useEngineLoad(store: ValueStore<EngineLoad> | null): EngineLoad | null 
   return useSyncExternalStore<EngineLoad | null>(store?.subscribe ?? NO_ENGINE_YET, store?.get ?? NO_ENGINE);
 }
 
-export default function DocsCanvas({ documentSource, loadRuntime, editing, statusBar, edit, commentAuthor, title, files, original }: DocsCanvasProps): JSX.Element {
+export default function DocsCanvas({ documentSource, loadRuntime, editing, statusBar, actionBar, edit, commentAuthor, title, files, original }: DocsCanvasProps): JSX.Element {
   const doc: DocsDocument = useDocsDocument(loadRuntime, documentSource, editing);
   const engineLoad: EngineLoad | null = useEngineLoad(doc.kind === 'opening' ? doc.runtime.engineLoad : null);
   const [zoom, setZoom] = useState<number>(INITIAL_ZOOM);
@@ -149,9 +151,11 @@ export default function DocsCanvas({ documentSource, loadRuntime, editing, statu
     <>
       {/* The ribbon drives the open editor; with none (loading, or a read-only conversion) there is no ribbon. */}
       <EditorControllerContext.Provider value={controller}>
-        <DocsRibbon edit={edit} commentAuthor={commentAuthor} environment={ribbonEnvironment} pictures={editing.kind === 'replica' && editing.pictures.kind === 'none' ? editing.pictures.reason : null} />
+        <DocsRibbon edit={edit} commentAuthor={commentAuthor} environment={ribbonEnvironment} statusSlot={statusBar} pictures={editing.kind === 'replica' && editing.pictures.kind === 'none' ? editing.pictures.reason : null} />
       </EditorControllerContext.Provider>
-      {shown && <DocsDocumentBar title={title} files={files} importReport={importReport} refused={doc.kind === 'refused'} exporter={exporter} />}
+      {/* Always mounted: "Download as…" holds its place in the title bar from the first render, so the
+          save controls beside it never move when the runtime arrives; only what it says waits for `shown`. */}
+      <DocsDocumentBar title={title} files={files} importReport={shown ? importReport : null} refused={doc.kind === 'refused'} exporter={exporter} menuSlot={actionBar} />
       {doc.kind === 'replica' && doc.editable && input !== null && (
         <EditorPageView editor={doc.editor} renderer={doc.runtime.renderer} zoom={zoom} dpr={dpr} onZoomChange={setZoom} onPageStatus={onPageStatus} input={input} paintAhead={PAINT_AHEAD} />
       )}

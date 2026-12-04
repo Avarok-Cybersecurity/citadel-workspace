@@ -493,6 +493,23 @@ h1, h2, h3, h4, h5, h6 {
   animation-name: lite-exit !important;
 }
 
+/* A chat's conversation moving into the dock beside a document, back out to full width, folding and
+ * unfolding (components/chat/pane/doc-dock). A transform from `--dock-from` (where it started, set by
+ * the layout) to where it lands, eased out. Under Lite a fade replaces the slide, a swapped keyframe
+ * as above; reduced motion and Animations off clamp it like every animation. */
+@keyframes dock-slide {
+  from { transform: translateX(var(--dock-from, 0)); }
+}
+@keyframes dock-fade {
+  from { opacity: 0.4; }
+}
+.dock-motion {
+  animation: dock-slide 240ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.lite-motion .dock-motion {
+  animation-name: dock-fade !important;
+}
+
 /* The motion-safe: forms too: Tailwind names that class `motion-safe:animate-pulse`, which the bare
  * selector never matched, so a pulse that honoured the OS setting still pulsed under Lite. */
 .lite-motion .animate-pulse,

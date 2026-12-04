@@ -59,7 +59,7 @@ afterEach(() => {
 });
 
 async function openBlank(runtime: CdocRuntime): Promise<() => void> {
-  const view: RenderResult = render(<DocsCanvas documentSource={{ kind: 'blank' }} loadRuntime={async (): Promise<CdocRuntime> => runtime} editing={EDIT_BLANK} statusBar={null} edit={{ enabled: true, reason: null }} commentAuthor="Ada" title="Untitled" files={FILES} original={null} />);
+  const view: RenderResult = render(<DocsCanvas documentSource={{ kind: 'blank' }} loadRuntime={async (): Promise<CdocRuntime> => runtime} editing={EDIT_BLANK} statusBar={null} actionBar={null} edit={{ enabled: true, reason: null }} commentAuthor="Ada" title="Untitled" files={FILES} original={null} />);
   expect(await screen.findAllByTestId('document-page', {}, { timeout: 10_000 })).not.toHaveLength(0);
   await settle();
   return view.unmount;

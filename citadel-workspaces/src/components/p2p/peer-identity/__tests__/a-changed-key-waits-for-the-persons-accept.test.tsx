@@ -33,12 +33,12 @@ describe('the peer identity mark', () => {
     expect(lines).toEqual([MINE, PINNED]);
   });
 
-  it('shows a legacy account unverified, with the reason and no number', () => {
+  it('shows a session its agent did not sign for unverified, with the reason and no number', () => {
     mark({ own: null, pinned: null, pending: null });
     const button: HTMLElement = screen.getByTestId('peer-identity-mark');
     expect(button.dataset.kind).toBe('unverified');
     fireEvent.click(button);
-    expect(screen.getByTestId('peer-safety-number').textContent).toContain('no identity key');
+    expect(screen.getByTestId('peer-safety-number').textContent).toContain('did not sign this conversation');
     expect(screen.queryByTestId('safety-number-line')).toBeNull();
   });
 });

@@ -1,9 +1,10 @@
 /**
- * A chat's document tab: the Citadel Docs canvas, kept live with the chat's peer or channel, under
- * a strip saying who it is shared with (and its rename, where one is carried); or, when the
- * document does not open as a canvas, the notice that says why.
+ * A chat's document tab: the Citadel Docs canvas, kept live with the chat's peer or channel, its
+ * title bar saying who it is shared with (and offering its rename, where one is carried); or, when
+ * the document does not open as a canvas, the notice that says why. Beside a docked conversation
+ * the chat's tabs (`tabs`) stand in the title bar, in the title's place: the chosen tab names it.
  */
-import { useState, useSyncExternalStore } from 'react';
+import { useState, useSyncExternalStore, type ReactNode } from 'react';
 import { Pencil, Users } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { AppLoadingPane } from '@/components/app-loading/AppLoadingPane';
@@ -34,6 +35,8 @@ interface ChatDocumentPaneProps {
   readonly opening: ChatDocumentOpening | null;
   readonly onRetry: () => void;
   readonly onRename: (title: string) => Promise<void>;
+  /** The chat's tabs, where they share the document's title bar; null where they keep their own row. */
+  readonly tabs: ReactNode | null;
 }
 
 const subscribeNone = (): (() => void) => (): void => undefined;
@@ -43,32 +46,41 @@ function useStore<T>(store: ValueStore<T> | null): T | null {
   return useSyncExternalStore(store === null ? subscribeNone : store.subscribe, store === null ? nothing : store.get);
 }
 
-export function ChatDocumentPane({ docId, title, peerName, sharedWith, selfName, opening, onRetry, onRename }: ChatDocumentPaneProps): JSX.Element {
+export function ChatDocumentPane({ docId, title, peerName, sharedWith, selfName, opening, onRetry, onRename, tabs }: ChatDocumentPaneProps): JSX.Element {
   const [renaming, setRenaming] = useState<boolean>(false);
   const canvas: Extract<ChatDocumentOpening, { kind: 'canvas' }> | null = opening?.kind === 'canvas' ? opening : null;
   const shownTitle: string = useStore(canvas?.document.title ?? null) ?? title;
-  if (opening === null) return <AppLoadingPane appName="Citadel Docs" stage={OPENING} />;
-  if (opening.kind === 'unopened') {
-    return <UnopenedDocument title={title} peerName={peerName} reason={opening.reason} onRetry={onRetry} />;
+  if (opening === null || opening.kind === 'unopened') {
+    return (
+      <div className="flex h-full min-h-0 min-w-0 flex-col bg-background">
+        {tabs !== null && <div className="flex min-h-[44px] min-w-0 items-center border-b border-border px-2 sm:px-4">{tabs}</div>}
+        {opening === null
+          ? <AppLoadingPane appName="Citadel Docs" stage={OPENING} />
+          : <UnopenedDocument title={title} peerName={peerName} reason={opening.reason} onRetry={onRetry} />}
+      </div>
+    );
   }
+  const badges: JSX.Element = (
+    <>
+      <span className="ml-auto inline-flex min-h-[28px] min-w-[36px] max-w-[24rem] shrink-[100] items-center gap-[6px] rounded-full border border-border px-[10px] text-xs text-muted-foreground" title={sharedWith} data-testid="live-doc-shared-with">
+        <Users className="h-[14px] w-[14px] shrink-0" aria-hidden="true" />
+        <span className="truncate">{sharedWith}</span>
+      </span>
+      {opening.document.rename !== null && <Button
+        variant="ghost" size="icon" className="h-[44px] w-[44px] shrink-0 text-muted-foreground hover:text-foreground"
+        onClick={(): void => setRenaming(true)} data-testid="live-doc-rename" aria-label={`Rename ${shownTitle}`} title="Rename"
+      >
+        <Pencil className="h-[16px] w-[16px]" aria-hidden="true" />
+      </Button>}
+    </>
+  );
   return (
     <div className="flex h-full min-h-0 min-w-0 flex-col bg-background" data-testid="chat-document-pane" data-document-id={docId}>
-      <div className="flex min-h-[44px] min-w-0 items-center gap-[8px] border-b border-border px-[16px] text-xs text-muted-foreground">
-        <Users className="h-[16px] w-[16px] shrink-0" aria-hidden="true" />
-        <span className="min-w-0 flex-1 truncate">{sharedWith}</span>
-        {opening.document.rename !== null && <Button
-          variant="ghost" size="sm" className="min-h-[44px] shrink-0 gap-[4px] text-muted-foreground hover:text-foreground"
-          onClick={(): void => setRenaming(true)} data-testid="live-doc-rename"
-        >
-          <Pencil className="h-[14px] w-[14px]" aria-hidden="true" />
-          Rename
-        </Button>}
-      </div>
       <div className="flex min-h-0 flex-1 flex-col">
         <DocumentHost
           nodeId={docId} appId="docs" title={shownTitle} permissions={MAY_EDIT} documentSource={KEPT_REPLICA}
           loadCdocRuntime={loadCdocRuntime} commentAuthor={selfName} files={browserDocumentFiles} original={null}
-          editing={opening.document.editing}
+          editing={opening.document.editing} lead={tabs} badges={badges}
         />
       </div>
       <RenameDocumentDialog open={renaming} currentTitle={shownTitle} onRename={onRename} onClose={(): void => setRenaming(false)} />

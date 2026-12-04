@@ -22,7 +22,7 @@ const REASON: string = 'No pictures in this one.';
 async function pictureControl(pictures: PicturePlan): Promise<HTMLElement> {
   const runtime: TestRuntime = inProcessRuntime('main-thread');
   const editing: DocumentEditing = { kind: 'replica', keep: keepBlankReplica, save: null, pictures };
-  render(<DocsCanvas documentSource={{ kind: 'blank' }} loadRuntime={async (): Promise<CdocRuntime> => runtime} editing={editing} statusBar={null} edit={{ enabled: true, reason: null }} commentAuthor="Ada" title="Untitled" files={FILES} original={null} />);
+  render(<DocsCanvas documentSource={{ kind: 'blank' }} loadRuntime={async (): Promise<CdocRuntime> => runtime} editing={editing} statusBar={null} actionBar={null} edit={{ enabled: true, reason: null }} commentAuthor="Ada" title="Untitled" files={FILES} original={null} />);
   const user: UserEvent = userEvent.setup();
   await user.click(await screen.findByTestId('docs-ribbon-tab-insert'));
   return screen.getByTestId('ribbon-insert-picture');

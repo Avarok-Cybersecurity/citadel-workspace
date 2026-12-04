@@ -55,7 +55,7 @@ function FileBody({ fileId, original, read: readBytes, route, loadCdocRuntime, f
   );
   if (read.kind === 'failed') return <NotOpened original={original} why={read.message} testId="docs-file-unreadable" />;
   if (source === null) return <p role="status" className="m-auto text-sm text-muted-foreground">Reading {original.name}…</p>;
-  return <DocumentHost nodeId={fileId} appId="docs" title={original.name} permissions={READ_ONLY} documentSource={source} loadCdocRuntime={loadCdocRuntime} files={files} original={original} commentAuthor={NO_COMMENTS} editing={READ_ONLY_FILE} />;
+  return <DocumentHost lead={null} badges={null} nodeId={fileId} appId="docs" title={original.name} permissions={READ_ONLY} documentSource={source} loadCdocRuntime={loadCdocRuntime} files={files} original={original} commentAuthor={NO_COMMENTS} editing={READ_ONLY_FILE} />;
 }
 
 export function DocsFileView({ mime, ...rest }: DocsFileViewProps): JSX.Element {

@@ -31,7 +31,7 @@ export function DocumentView({ node, app }: DocumentViewProps): JSX.Element {
   const editing: DocumentEditing = useMemo((): DocumentEditing => collaborationEditing(node.id), [node.id]);
   if (app.kind === 'unreadable') return <UnreadableDocument title={node.name} reason={app.reason} />;
   return (
-    <DocumentHost
+    <DocumentHost lead={null} badges={null}
       nodeId={node.id}
       appId={app.app}
       title={node.name}

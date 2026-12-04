@@ -7,8 +7,13 @@
  * arrives in `permissions`, what to open in `documentSource`, how to start cdoc in
  * `loadCdocRuntime`, and whether a kept replica is edited or the document only read in
  * `editing`, all decided by the caller.
+ *
+ * Its title bar is one row: the title (or, where the caller supplies one, a `lead` such as a chat's
+ * document tabs, the title then named for assistive tech only), what the caller says about the
+ * document (`badges`: who it is shared with, its rename), the save controls, and the editor's own
+ * actions, which DocsCanvas portals into the slot at its end ("Download as…").
  */
-import { lazy, Suspense, useState, type KeyboardEvent, type LazyExoticComponent } from 'react';
+import { lazy, Suspense, useState, type KeyboardEvent, type LazyExoticComponent, type ReactNode } from 'react';
 import { citadelApp, type CitadelApp, type CitadelAppId } from '@/lib/citadel-apps/registry';
 import type { ActionGate } from '@/hooks/use-permission-result';
 import type { DocumentSource } from '@/lib/cdoc/document-source';
@@ -50,23 +55,41 @@ export interface DocumentHostProps {
   original: OriginalFile | null;
   /** A kept replica to edit, or read only and why (a read-only document opens no kept replica); must keep its identity across renders. */
   editing: DocumentEditing;
+  /** Shown in the title's place (a chat's document tabs, whose active tab is the title); null shows the title. */
+  lead: ReactNode | null;
+  /** Said about the document beside its title (who it is shared with, its rename); null for nothing. */
+  badges: ReactNode | null;
 }
 
-export function DocumentHost({ nodeId, appId, title, permissions, documentSource, loadCdocRuntime, commentAuthor, files, original, editing }: DocumentHostProps): JSX.Element {
+export function DocumentHost({ nodeId, appId, title, permissions, documentSource, loadCdocRuntime, commentAuthor, files, original, editing, lead, badges }: DocumentHostProps): JSX.Element {
   const app: CitadelApp = citadelApp(appId);
   const Icon: CitadelApp['icon'] = app.icon;
   const [statusBar, setStatusBar] = useState<HTMLElement | null>(null);
+  const [actions, setActions] = useState<HTMLElement | null>(null);
   const save: SaveControl | null = editing.kind === 'replica' ? editing.save : null;
   const onSaveKey: ((event: KeyboardEvent<HTMLElement>) => void) | undefined = saveShortcut(save);
   return (
     <div className="flex h-full min-w-0 flex-col bg-background" data-testid="document-host" data-node-id={nodeId} data-app={appId}>
-      <header className="flex min-w-0 flex-wrap items-center gap-3 border-b border-border px-4 py-3 sm:px-6">
-        <Icon className="h-5 w-5 shrink-0 text-muted-foreground" aria-hidden="true" />
-        <div className="min-w-0 flex-1">
-          <h1 className="truncate text-lg font-semibold text-foreground" title={title}>{title}</h1>
-          <p className="truncate text-xs text-muted-foreground">{app.name}</p>
+      <header className="flex min-h-[44px] min-w-0 flex-wrap items-center gap-x-3 border-b border-border px-2 sm:px-4">
+        {/* The title (or the lead) and the badges never wrap apart: they shrink, the badges first. */}
+        <div className="flex min-h-[44px] min-w-0 flex-1 items-center gap-x-3">
+          {lead === null ? (
+            <div className="flex min-w-0 flex-1 items-baseline gap-2">
+              <Icon className="h-4 w-4 shrink-0 self-center text-muted-foreground" aria-hidden="true" />
+              <h1 className="truncate text-base font-semibold text-foreground" title={title}>{title}</h1>
+              <p className="hidden shrink-0 text-xs text-muted-foreground sm:block">{app.name}</p>
+            </div>
+          ) : (
+            // The tabs give way to the badges only after the badges have given way (shrink-[100] on theirs).
+            <div className="flex min-w-[88px] shrink items-center">
+              <h1 className="sr-only">{title}</h1>
+              {lead}
+            </div>
+          )}
+          {badges}
         </div>
         {save !== null && <DocumentSaveControls control={save} clock={browserClock} timing={SAVE_INDICATOR_TIMING} />}
+        <div ref={setActions} className="flex shrink-0 items-center" data-testid="document-actions" />
       </header>
       {!permissions.edit.enabled && (
         <p role="status" data-testid="document-read-only" className="border-b border-border px-4 py-2 text-sm text-muted-foreground sm:px-6">
@@ -76,7 +99,7 @@ export function DocumentHost({ nodeId, appId, title, permissions, documentSource
       {appId === 'docs' ? (
         <section aria-label={`${app.name} editor`} data-testid="document-editor-region" className="flex min-h-0 flex-1 flex-col" onKeyDownCapture={onSaveKey}>
           <Suspense fallback={<AppLoadingPane appName={app.name} stage={APP_CODE_LOADING} />}>
-            <DocsCanvas documentSource={documentSource} loadRuntime={loadCdocRuntime} editing={editing} statusBar={statusBar} edit={permissions.edit} commentAuthor={commentAuthor} title={title} files={files} original={original} />
+            <DocsCanvas documentSource={documentSource} loadRuntime={loadCdocRuntime} editing={editing} statusBar={statusBar} actionBar={actions} edit={permissions.edit} commentAuthor={commentAuthor} title={title} files={files} original={original} />
           </Suspense>
         </section>
       ) : (

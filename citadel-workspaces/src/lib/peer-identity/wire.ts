@@ -12,7 +12,7 @@ import type { PeerIdentityInfo, PeerIdentityKeyChanged } from 'citadel-internal-
 
 /** The pair's fingerprints, as `GetPeerIdentity` answers them. */
 export interface PeerIdentityView {
-  /** This account's own fingerprint; null for an account with no identity key. */
+  /** The fingerprint of the key this account signs with; null when its agent signs nothing (an older agent). */
   own: string | null;
   /** The key pinned for the peer; null before the peer has signed an exchange. */
   pinned: string | null;
