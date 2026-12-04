@@ -1,0 +1,140 @@
+/**
+ * Stand-ins for the pairing flows' two ports, for unit tests and the browser harness: a drop box
+ * that keeps the real one's rules (write-once slots, deleted on first read), and a deterministic
+ * pair of agents whose short code and grant are made from the offer and hello they actually saw.
+ *
+ * The real agent derives the code from an ML-KEM shared secret; here it is SHA3 over the offer
+ * and hello. What the flows rely on is the same: a hello changed in transit gives the two
+ * screens different codes, and a grant opens only for the offer and hello it was sealed over.
+ * The real agent and server path is covered by the agent lane's own end-to-end test.
+ */
+import { sha3_256 } from '@noble/hashes/sha3';
+import { AgentRefusal } from '@/lib/device-pairing/agent-ask';
+import { DropBoxRefusal, type DropBox, type PairingSlot } from '@/lib/device-pairing/drop-box';
+import type { ApproveAnswer, ApprovingAgent, JoinOffer, Joined, JoiningAgent, SealedGrant } from '@/lib/device-pairing/pairing-agent';
+import { toBase64Url, bytesEqual } from '@/lib/passkey/bytes';
+
+const hex = (b: Uint8Array): string => Array.from(b, (x: number): string => x.toString(16).padStart(2, '0')).join('');
+const join = (...parts: Uint8Array[]): Uint8Array => {
+  const out: Uint8Array = new Uint8Array(parts.reduce((n: number, p: Uint8Array): number => n + p.length, 0));
+  let at: number = 0;
+  for (const p of parts) { out.set(p, at); at += p.length; }
+  return out;
+};
+const label = (text: string): Uint8Array => new TextEncoder().encode(text);
+/** Bytes that depend only on `seed`: the harness and tests replay exactly. */
+export const seeded = (seed: string, length: number): Uint8Array => sha3_256(label(seed)).slice(0, length);
+export const shortCodeOf = (offer: Uint8Array, hello: Uint8Array): string =>
+  String(new DataView(sha3_256(join(label('code'), offer, hello)).buffer).getUint32(0) % 1_000_000).padStart(6, '0');
+const sealOf = (offer: Uint8Array, hello: Uint8Array): Uint8Array => sha3_256(join(label('grant'), offer, hello));
+
+export interface RecordedCall { method: 'PUT' | 'GET'; slot: PairingSlot; status: number }
+
+export interface MemoryDropBox extends DropBox {
+  calls: RecordedCall[];
+  /** The next call of `method` on `slot` answers `status` instead (429 carries retry-after 1). */
+  refuseNext: (method: 'PUT' | 'GET', slot: PairingSlot, status: number) => void;
+  /** Changes what waits in a slot, as something between the two devices might. */
+  tamper: (digestHex: string, slot: PairingSlot, change: (body: Uint8Array) => Uint8Array) => void;
+}
+
+export function memoryDropBox(): MemoryDropBox {
+  const slots: Map<string, Uint8Array> = new Map();
+  const written: Set<string> = new Set();
+  const refusals: Map<string, number> = new Map();
+  const calls: RecordedCall[] = [];
+  const refused = (method: 'PUT' | 'GET', slot: PairingSlot): void => {
+    const status: number | undefined = refusals.get(`${method} ${slot}`);
+    if (status === undefined) return;
+    refusals.delete(`${method} ${slot}`);
+    calls.push({ method, slot, status });
+    const problem = status === 409 ? 'already-written' : status === 413 ? 'too-large' : status === 429 ? 'busy' : 'refused';
+    throw new DropBoxRefusal(problem, `answered ${status}`, status === 429 ? 1 : null);
+  };
+  return {
+    calls,
+    refuseNext: (method: 'PUT' | 'GET', slot: PairingSlot, status: number): void => { refusals.set(`${method} ${slot}`, status); },
+    tamper: (digestHex: string, slot: PairingSlot, change: (body: Uint8Array) => Uint8Array): void => {
+      const key: string = `${digestHex}/${slot}`;
+      const body: Uint8Array | undefined = slots.get(key);
+      if (body) slots.set(key, change(body));
+    },
+    put: async (digestHex: string, slot: PairingSlot, body: Uint8Array): Promise<void> => {
+      refused('PUT', slot);
+      const key: string = `${digestHex}/${slot}`;
+      if (written.has(key)) { calls.push({ method: 'PUT', slot, status: 409 }); throw new DropBoxRefusal('already-written', 'answered 409', null); }
+      written.add(key);
+      slots.set(key, new Uint8Array(body));
+      calls.push({ method: 'PUT', slot, status: 201 });
+    },
+    take: async (digestHex: string, slot: PairingSlot): Promise<Uint8Array | null> => {
+      refused('GET', slot);
+      const key: string = `${digestHex}/${slot}`;
+      const body: Uint8Array | undefined = slots.get(key);
+      slots.delete(key);
+      calls.push({ method: 'GET', slot, status: body ? 200 : 404 });
+      return body ?? null;
+    },
+  };
+}
+
+export interface FakeJoiningAgent extends JoiningAgent { asked: string[] }
+
+/** The new device's agent. `seed` makes its offer; `origin` is the workspace it names. */
+export function fakeJoiningAgent(seed: string, joined: Joined): FakeJoiningAgent {
+  const asked: string[] = [];
+  const offer: Uint8Array = seeded(`offer ${seed}`, 96);
+  let hello: Uint8Array | null = null;
+  let confirmed: boolean = false;
+  return {
+    asked,
+    begin: async (deviceLabel: string, origin: string): Promise<JoinOffer> => {
+      asked.push(`begin ${deviceLabel}`);
+      const digest: Uint8Array = sha3_256(offer);
+      return { pairingId: `join-${seed}`, qrText: `citadel-pair:1:${toBase64Url(join(new Uint8Array([1]), digest))}@${origin}`, offer, digestHex: hex(digest) };
+    },
+    hello: async (_id: string, h: Uint8Array): Promise<string> => { asked.push('hello'); hello = h; return shortCodeOf(offer, h); },
+    confirm: async (): Promise<void> => { asked.push('confirm'); confirmed = true; },
+    decline: async (): Promise<void> => { asked.push('decline'); },
+    grant: async (_id: string, grant: Uint8Array): Promise<Joined> => {
+      asked.push('grant');
+      if (!confirmed || hello === null) throw new AgentRefusal('the codes were not confirmed here', 'refused');
+      if (!bytesEqual(grant, sealOf(offer, hello))) throw new AgentRefusal('the grant does not open on this device', 'refused');
+      return joined;
+    },
+  };
+}
+
+export interface FakeApprovingAgent extends ApprovingAgent { asked: string[]; sealed: number }
+
+/** The approving device's agent: refuses an offer the code does not commit to, or one it answered. */
+export function fakeApprovingAgent(seed: string, deviceLabel: string): FakeApprovingAgent {
+  const answered: Set<string> = new Set();
+  const pending: Map<string, { offer: Uint8Array; hello: Uint8Array }> = new Map();
+  const agent: FakeApprovingAgent = {
+    asked: [],
+    sealed: 0,
+    begin: async (qrText: string, offer: Uint8Array): Promise<ApproveAnswer> => {
+      agent.asked.push('begin');
+      const digest: string = hex(sha3_256(offer));
+      if (!qrText.includes(toBase64Url(join(new Uint8Array([1]), sha3_256(offer))))) throw new AgentRefusal('the offer is not the one the code names', 'refused');
+      if (answered.has(digest)) throw new AgentRefusal('this offer was already answered', 'refused');
+      answered.add(digest);
+      const hello: Uint8Array = seeded(`hello ${seed} ${digest}`, 64);
+      const pairingId: string = `approve-${digest.slice(0, 8)}`;
+      pending.set(pairingId, { offer, hello });
+      return { pairingId, shortCode: shortCodeOf(offer, hello), hello, deviceLabel };
+    },
+    confirm: async (pairingId: string): Promise<SealedGrant> => {
+      agent.asked.push('confirm');
+      const p = pending.get(pairingId);
+      if (!p) throw new AgentRefusal('no such pairing', 'refused');
+      pending.delete(pairingId);
+      agent.sealed += 1;
+      return { grant: sealOf(p.offer, p.hello), deviceIdHex: hex(seeded(`device ${pairingId}`, 16)) };
+    },
+    decline: async (pairingId: string): Promise<void> => { agent.asked.push('decline'); pending.delete(pairingId); },
+    handoverComplete: async (pairingId: string): Promise<string> => { agent.asked.push('handover'); return hex(seeded(`self ${pairingId}`, 16)); },
+  };
+  return agent;
+}

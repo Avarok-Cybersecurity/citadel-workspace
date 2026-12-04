@@ -24,6 +24,9 @@ import { useSignInLevel } from "./security/useSignInLevel";
 import { ADMISSION_ACTION } from "@/lib/admission/copy";
 import { useSignedOutAccounts } from "./signed-out/use-signed-out-accounts";
 import type { SignedOutSession } from 'citadel-workspace-client-ts';
+import { LazyLoginWithDevice } from "./devices/LazyLoginWithDevice";
+import { mapSecuritySettings } from "@/lib/security-utils";
+import { SIGN_IN_WITH_DEVICE } from "@/lib/device-pairing/entry-copy";
 
 interface LoginProps {
   onNext: (connectionId: string) => void;
@@ -39,6 +42,7 @@ interface LoginProps {
 export function Login({ onNext, onCancel, initialUsername, notice, scope: scopedTo }: LoginProps): JSX.Element {
   const [isAdvancedOpen, setIsAdvancedOpen] = useState(false);
   const [showSecuritySettings, setShowSecuritySettings] = useState(false);
+  const [withDevice, setWithDevice] = useState<boolean>(false);
 
   // The account names its server, which only the agent knows: the check binds to it once it
   // says, and an account the server signed out is told so.
@@ -102,6 +106,8 @@ export function Login({ onNext, onCancel, initialUsername, notice, scope: scoped
             <AddSecurityKeyCard account={keyOffer.account} stepUp={keyOffer.stepUp} title={keyOffer.title} body={keyOffer.body} onFinished={keyOffer.finish} />
           </CardContent>
         </Card>
+      ) : withDevice ? (
+        <LazyLoginWithDevice securitySettings={mapSecuritySettings(securitySettings)} onNext={onNext} onBack={() => setWithDevice(false)} />
       ) : showSecuritySettings ? (
         <SecuritySettings
           onNext={() => setShowSecuritySettings(false)}
@@ -207,7 +213,7 @@ export function Login({ onNext, onCancel, initialUsername, notice, scope: scoped
               )}
             </CardContent>
 
-            <CardFooter className="pt-2">
+            <CardFooter className="pt-2 flex-col gap-2">
               <Button
                 type="submit"
                 data-testid="login-submit"
@@ -227,6 +233,9 @@ export function Login({ onNext, onCancel, initialUsername, notice, scope: scoped
                     {mode === 'key' ? 'Continue with security key' : 'Sign In'}
                   </>
                 )}
+              </Button>
+              <Button type="button" variant="link" className="w-full min-h-[44px]" onClick={() => setWithDevice(true)} data-testid="login-with-device">
+                {SIGN_IN_WITH_DEVICE}
               </Button>
             </CardFooter>
           </form>

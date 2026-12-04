@@ -1,0 +1,48 @@
+import { useCallback, useEffect, useState } from 'react';
+import type { AccountDevice, DeviceStanding } from '@/lib/device-pairing/account-devices';
+import { PAIRING_COPY } from '@/lib/device-pairing/pairing-copy';
+import type { PairingPorts } from './pairing-ports';
+
+export interface AccountDevicesView {
+  standing: DeviceStanding | null;
+  devices: AccountDevice[];
+  busy: boolean;
+  message: string | null;
+  reload: () => Promise<void>;
+  revoke: (device: AccountDevice) => Promise<void>;
+}
+
+/** What this device is to the account, and the devices its identity approved, from the agent. */
+export function useAccountDevices(ports: PairingPorts, cid: bigint): AccountDevicesView {
+  const [standing, setStanding] = useState<DeviceStanding | null>(null);
+  const [devices, setDevices] = useState<AccountDevice[]>([]);
+  const [busy, setBusy] = useState<boolean>(true);
+  const [message, setMessage] = useState<string | null>(null);
+  const reload = useCallback(async (): Promise<void> => {
+    const agent = ports.accountDevices(cid);
+    setBusy(true);
+    try {
+      const [s, l] = await Promise.all([agent.standing(), agent.list()]);
+      setStanding(s);
+      setDevices(l.devices);
+      setMessage(null);
+    } catch (e: unknown) {
+      setMessage(`${PAIRING_COPY.listFailed} ${e instanceof Error ? e.message : String(e)}`);
+    } finally {
+      setBusy(false);
+    }
+  }, [ports, cid]);
+  useEffect(() => { void reload(); }, [reload]);
+  const revoke = async (device: AccountDevice): Promise<void> => {
+    setBusy(true);
+    try {
+      const r = await ports.accountDevices(cid).revoke(device.deviceIdHex);
+      setMessage(r.published ? PAIRING_COPY.revoked : PAIRING_COPY.revokedNotPublished(r.notPublished ?? ''));
+      await reload();
+    } catch (e: unknown) {
+      setMessage(e instanceof Error ? e.message : String(e));
+      setBusy(false);
+    }
+  };
+  return { standing, devices, busy, message, reload, revoke };
+}

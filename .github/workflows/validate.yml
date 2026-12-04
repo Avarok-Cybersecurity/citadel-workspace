@@ -1876,6 +1876,9 @@ jobs:
           - { name: Account switch geometry, run: 'npm run check:account-switch' }
           # A peer's identity mark, safety number and changed-key screen at 390px and 375px: fit, 44px answers, axe clean.
           - { name: Peer identity geometry, run: 'npm run check:peer-identity' }
+          # Adding a device: two pages pair over a camera-read QR code (canvas captureStream), digits match and the
+          # grant arrives; a hello changed in transit ends with no grant; 44px, inside 390px, axe clean.
+          - { name: Device pairing, run: 'npm run check:device-pairing' }
           - { name: UI sweep geometry, run: 'npm run check:ui-sweep' }
           - { name: Docs text crispness, run: 'npm run check:docs-crispness' }
           - { name: Docs pane states, run: 'npm run check:docs-pane-states' }

@@ -71,7 +71,11 @@ describe('the login flow uses it', () => {
 
   it('stores the chosen settings rather than the defaults', () => {
     // Persisting defaults meant every reconnect silently downgraded too.
-    expect(source).not.toContain('securitySettings: getDefaultSecuritySettings()');
-    expect(source).toContain('securitySettings: chosenSettings');
+    expect(source).not.toContain('getDefaultSecuritySettings()');
+    // The shared ending stores exactly the settings it is handed (sign-in/activate-session.ts).
+    expect(source).toContain('activateSession(cid, username, chosenSettings, storedSession)');
+    const activation: string = stripComments(readFileSync(join(process.cwd(), 'src/components/sign-in/activate-session.ts'), 'utf8'));
+    expect(activation).toContain('handleAuthSuccess({ username, fullName, serverAddress, securitySettings, cid })');
+    expect(activation).not.toContain('getDefaultSecuritySettings');
   });
 });

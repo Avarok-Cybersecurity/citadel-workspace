@@ -1,0 +1,85 @@
+/**
+ * Adding a device by QR code: the new device's screen, the approving device's dialog, and the
+ * devices list. Real components and the real drop box client, flows and camera code; the agents
+ * are the deterministic stand-ins (src/test-utils/device-pairing-fakes.ts), and the drop box
+ * answers from the check itself (page.route), keeping the worker's rules. The real agent and
+ * server path is the agent lane's own end-to-end test.
+ *
+ * `?decoder=wasm` makes the approving page read with the bundled decoder even where the browser
+ * has a BarcodeDetector, so both readers are exercised.
+ */
+import { useMemo, useState } from 'react';
+import { SignInWithDevice } from '@/components/devices/SignInWithDevice';
+import { AddDeviceDialog } from '@/components/devices/AddDeviceDialog';
+import { DevicesSection } from '@/components/devices/DevicesSection';
+import { httpDropBox } from '@/lib/device-pairing/drop-box';
+import { pickQrDecoder } from '@/lib/device-pairing/camera/qr-decoder';
+import { getDefaultSecuritySettings } from '@/lib/security-utils';
+import { fakeApprovingAgent, fakeJoiningAgent } from '@/test-utils/device-pairing-fakes';
+
+const params = new URLSearchParams(location.search);
+const JOINED = { cid: 42n, username: 'alice', serverAddress: 'acme.example:443', primary: false };
+const seenDigests = new Set();
+
+function ports(overrides) {
+  return {
+    origin: location.origin,
+    dropBox: httpDropBox(location.origin, (input, init) => fetch(input, init)),
+    approvingAgent: () => fakeApprovingAgent('laptop', 'Phone'),
+    joiningAgent: () => fakeJoiningAgent(params.get('seed') ?? 'phone', JOINED),
+    accountDevices: () => { throw new Error('no devices here'); },
+    decoder: () => pickQrDecoder(params.get('decoder') === 'wasm'),
+    getUserMedia: navigator.mediaDevices?.getUserMedia ? (c) => navigator.mediaDevices.getUserMedia(c) : null,
+    scanIntervalMs: 200,
+    timing: { pollMs: 250, deadlineMs: 60_000, now: () => Date.now(), wait: (ms) => new Promise((r) => setTimeout(r, ms)) },
+    seenDigests,
+    ...overrides,
+  };
+}
+
+function NewDevice() {
+  const p = useMemo(() => ports({}), []);
+  const [joined, setJoined] = useState(null);
+  return (
+    <main className="min-h-screen p-4 flex justify-center bg-background text-foreground">
+      <div className="w-full max-w-md">
+        <SignInWithDevice ports={p} securitySettings={getDefaultSecuritySettings()} onJoined={setJoined} onBack={() => {}} />
+        {joined && <p data-testid="harness-joined">{`Signed in as ${joined.username}`}</p>}
+      </div>
+    </main>
+  );
+}
+
+function Approver({ handover }) {
+  const p = useMemo(() => ports({}), []);
+  const [open, setOpen] = useState(true);
+  return (
+    <main className="min-h-screen p-4 bg-background text-foreground">
+      <AddDeviceDialog ports={p} cid={7n} handover={handover} open={open} onOpenChange={setOpen} />
+    </main>
+  );
+}
+
+const DEVICES = [
+  { deviceIdHex: 'a1'.repeat(16), label: 'My iPhone or iPad', fingerprint: 'k7q2-m9xd-4hpt-z3wa', certifiedAtS: 1_790_000_000n, revoked: false },
+  { deviceIdHex: 'b2'.repeat(16), label: 'Work laptop with a rather long name that has to wrap', fingerprint: 'b8re-2nvc-q6ly-t1ok', certifiedAtS: 1_790_000_100n, revoked: false },
+];
+
+function Devices({ lastDevice }) {
+  const p = useMemo(() => ports({
+    accountDevices: () => ({
+      standing: async () => ({ role: 'Primary', deviceIdHex: null, identityFingerprint: 'w5sj-x0fu-e7gm-r4ci', isLastDevice: lastDevice }),
+      list: async () => ({ role: 'Primary', devices: lastDevice ? [] : DEVICES }),
+      revoke: async () => ({ revocationEpoch: 1n, published: true, notPublished: null }),
+    }),
+  }), [lastDevice]);
+  return <main className="min-h-screen p-4 bg-background text-foreground"><div className="max-w-xl"><DevicesSection ports={p} cid={7n} /></div></main>;
+}
+
+export const DEVICE_PAIRING_SCENARIOS = {
+  'device-pairing-new': NewDevice,
+  'device-pairing-approve': () => <Approver handover={false} />,
+  'device-pairing-handover': () => <Approver handover />,
+  'device-pairing-devices': () => <Devices lastDevice={false} />,
+  'device-pairing-last-device': () => <Devices lastDevice />,
+};
