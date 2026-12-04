@@ -1,0 +1,68 @@
+/**
+ * Does an installed agent answer on loopback? Asked once, before a computer that could run the
+ * in-page agent chooses between the two (transport-choice.ts).
+ *
+ * The browser's own gate comes first (loopback-permission.ts). When Chrome's local network
+ * permission is denied, or not yet asked, a dial would either fail exactly as a missing agent
+ * does or raise the permission prompt in the middle of start-up; either way the answer would
+ * be wrong. So nothing is dialled then, and the result says the browser is in the way.
+ *
+ * Otherwise one WebSocket is opened and closed: open is an agent answering; an error, a close
+ * or the bound passing first is silence.
+ */
+import { readLoopbackAccess, type LoopbackAccessReading } from '@/lib/loopback-permission';
+import type { LoopbackProbe } from './transport-choice';
+
+/**
+ * The part of a WebSocket the probe uses; a browser `WebSocket` satisfies it. The probe sets
+ * the handlers and never reads an event, so they accept any (`never`) event type.
+ */
+type ProbeHandler = ((event: never) => void) | null;
+export interface ProbeSocket {
+  onopen: ProbeHandler;
+  onerror: ProbeHandler;
+  onclose: ProbeHandler;
+  close(): void;
+}
+
+export interface LoopbackProbeDeps {
+  readonly permissions: Permissions | undefined;
+  readonly url: string;
+  readonly openSocket: (url: string) => ProbeSocket;
+  readonly timeoutMs: number;
+}
+
+export async function probeLoopbackAgent(deps: LoopbackProbeDeps): Promise<Exclude<LoopbackProbe, 'not-probed'>> {
+  if (!Number.isFinite(deps.timeoutMs) || deps.timeoutMs <= 0) {
+    throw new Error(`the loopback probe needs a positive, finite timeoutMs (got ${deps.timeoutMs})`);
+  }
+  const access: LoopbackAccessReading = await readLoopbackAccess(deps.permissions);
+  if (access.state === 'denied' || access.state === 'prompt') return 'blocked-by-browser';
+
+  return new Promise((resolve) => {
+    let socket: ProbeSocket | null = null;
+    const settle = (result: 'answers' | 'silent'): void => {
+      clearTimeout(timer);
+      const s: ProbeSocket | null = socket;
+      socket = null;
+      if (s === null) return;
+      // Silenced, not detached: closing a socket still connecting raises an error event of its own.
+      const ignore = (): void => undefined;
+      s.onopen = s.onerror = s.onclose = ignore;
+      try { s.close(); } catch { /* already closed: nothing to release */ }
+      resolve(result);
+    };
+    const timer: ReturnType<typeof setTimeout> = setTimeout(() => settle('silent'), deps.timeoutMs);
+    try {
+      socket = deps.openSocket(deps.url);
+    } catch {
+      // The constructor itself refused (a malformed URL, a blocked scheme): nothing answers.
+      clearTimeout(timer);
+      resolve('silent');
+      return;
+    }
+    socket.onopen = () => settle('answers');
+    socket.onerror = () => settle('silent');
+    socket.onclose = () => settle('silent');
+  });
+}
