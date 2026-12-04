@@ -31,6 +31,7 @@ import { TenantLinks } from "./control/tenant-links.mjs";
 import { SupportStore } from "./control/support-store.mjs";
 import { TenantIdentity } from "./control/tenant-identity.mjs";
 import { tenantPortal } from "./control/billing-portal.mjs";
+import { PairingDropBox } from "./control/pairing-dropbox.mjs";
 
 const FLUSH_MS = METERING.flush_seconds * 1000;
 /** Periods `usage()` reports: the current one and the one before, whose final totals the monitor may not have seen. */
@@ -72,9 +73,10 @@ export class WorkspaceServerV2 extends DurableObject {
       server: () => this.#running(), tenantId: () => this.provisioning.tenantId(), grants: new SupportStore(env.CONTROL_DB),
       nowMs: Date.now, wait: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
     });
-    // The secure-links purge (control/tenant-links.mjs), on the same alarm; telemetry's then links'.
+    // The secure-links purge (control/tenant-links.mjs) and the pairing drop box's expiry, on the same alarm.
     this.links = new TenantLinks(ctx.storage, { ready: () => this.telemetry.ready() });
-    this.purges = [this.telemetry, this.links];
+    this.pairingBox = new PairingDropBox(ctx.storage);
+    this.purges = [this.telemetry, this.links, this.pairingBox];
     ctx.blockConcurrencyWhile(async () => {
       await this.provisioning.load();
       await this.signIn.load();
@@ -119,9 +121,10 @@ export class WorkspaceServerV2 extends DurableObject {
   }
 
   /** RPC from the control plane: the D1 name, for an object provisioned without one. */
-  async adoptDisplayName(display_name) {
-    return this.provisioning.adoptDisplayName(display_name);
-  }
+  adoptDisplayName(display_name) { return this.provisioning.adoptDisplayName(display_name); }
+
+  /** RPC from the Worker (control/pairing-routes.mjs): one drop-box request, then the alarm for its expiry. */
+  async pairing(request) { const answer = await this.pairingBox.serve(request, Date.now()); await this.#arm(false); return answer; }
 
   /** RPC from the control plane: the plan changed (a new billing period among it). */
   async setEntitlements(entitlements) {
@@ -219,9 +222,7 @@ export class WorkspaceServerV2 extends DurableObject {
   }
 
   /** RPC, for the local proofs only: the Worker calls it when TENANT_DIAGNOSTICS is on (dispatch.mjs). */
-  stats() {
-    return objectStats(this);
-  }
+  stats() { return objectStats(this); }
 
   async fetch(request) {
     // Stats are an RPC the Worker gates (dispatch.mjs); a request is served only as a socket.
@@ -234,12 +235,10 @@ export class WorkspaceServerV2 extends DurableObject {
     const limits = enforcedEntitlements(this.provisioning.summary().entitlements);
     this.#roll(Date.now());
     if (!this.meter.admits(limitOf(limits, "connections_max"))) {
-      return json({ error: "connection-limit", detail: `this workspace allows ${limits.connections_max} connections at once` }, 503, {
-        "retry-after": "30",
-      });
+      const detail = `this workspace allows ${limits.connections_max} connections at once`;
+      return json({ error: "connection-limit", detail }, 503, { "retry-after": "30" });
     }
     await this.#running();
-
     this.accepted += 1;
     const client = acceptSocket({
       node: this.server, signIn: this.signIn, meter: this.meter, id: this.accepted, maxFrameBytes: limits.max_frame_bytes,

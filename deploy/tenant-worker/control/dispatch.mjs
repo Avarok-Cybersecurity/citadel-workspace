@@ -4,7 +4,8 @@
  * TENANT_PATH_ROUTING is on (`wrangler dev`, where there are no subdomains), the path `/<slug>` --
  * is that tenant's Durable Object, reached only while the registry says the tenant is active. So
  * is a tenant's custom domain (control/tenant-domains.mjs): any host that is neither, found in the
- * registry. A tenant host answers its WebSocket and `GET /.well-known/citadel` (discovery.mjs).
+ * registry. A tenant host answers its WebSocket, `GET /.well-known/citadel` (discovery.mjs) and the
+ * pairing drop box under `/pair/` (pairing-routes.mjs).
  * The control host answers its own issuer-only document (control-identity.mjs) and "Sign in with
  * Citadel" under `/sign-in/` (sign-in-routes.mjs); CONTROL_SEGMENTS keeps both off the tenants.
  */
@@ -28,6 +29,7 @@ import { couponAdminRoute, serveCouponAdmin } from "./coupon-admin.mjs";
 import { serveControlWellKnown } from "./control-identity.mjs";
 import { SignInStore } from "./sign-in-store.mjs";
 import { serveSignIn, SIGN_IN_PREFIX } from "./sign-in-routes.mjs";
+import { PAIR_PREFIX, servePairing } from "./pairing-routes.mjs";
 
 /** Creation and portal bodies are a handful of short fields. */
 const API_BODY_LIMIT = 4096;
@@ -103,6 +105,7 @@ async function routeOf(io, cfg, url) {
 
 async function toTenant(io, cfg, { slug, path }, request) {
   if (request.method === "GET" && path === WELL_KNOWN_PATH) return wellKnownOf(io, slug);
+  if (path.startsWith(PAIR_PREFIX)) return servePairing(io, cfg, slug, request, path);
   const upgrade = isWebSocketUpgrade(request);
   // Refused before the registry is read, so a plain request learns nothing, not even existence.
   if (!upgrade && !cfg.diagnostics) return upgradeRequired();
