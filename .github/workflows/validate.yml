@@ -3378,6 +3378,29 @@ jobs:
         working-directory: deploy/tenant-worker
         run: timeout 20m npx --no-install vitest run
 
+  cdoc-engine:
+    name: The vendored document engine is what its citadel-docs commit builds
+    # citadel-workspaces/vendor/cdoc/PROVENANCE.json names a citadel-docs commit and toolchain; that
+    # commit is rebuilt with its own pinned recipe and every vendored file must be byte-identical.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/no-nested-ui-repo
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: npm
+          cache-dependency-path: package-lock.json
+      - name: The citadel-docs commit the engine records
+        id: recorded
+        run: echo "commit=$(jq -r .citadel_docs_commit citadel-workspaces/vendor/cdoc/PROVENANCE.json)" >> "$GITHUB_OUTPUT"
+      - uses: ./.github/actions/cdoc-engine-source
+        with:
+          commit: ${{ steps.recorded.outputs.commit }}
+      - run: node --test scripts/lib/cdoc-engine-vendor.test.mjs
+      - run: node scripts/build-cdoc-engine.mjs --check
+
   wasm-rebuild-diff:
     uses: ./.github/workflows/wasm-rebuild-diff.yml
 
@@ -3409,6 +3432,7 @@ jobs:
       - production-bundle-browser
       - integration-stack
       - wasm-rebuild-diff
+      - cdoc-engine
       - tenant-worker-tests
     # It only reads a JSON blob; the timeout is the house rule, not a need.
     timeout-minutes: 5

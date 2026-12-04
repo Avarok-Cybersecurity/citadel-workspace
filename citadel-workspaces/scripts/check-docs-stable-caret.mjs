@@ -58,14 +58,14 @@ async function delivered(from, to) {
 }
 
 /**
- * B's moves between A's keystrokes: from the top, typing and both kinds of break above A's viewport, then at
- * A's caret: B goes to the end (where A types) and types there at once, then breaks the line and
- * types below. B going there and typing only after A's next keystroke is the run-following case
- * (cdoc-edit tests/caret_beside_a_peers_run.rs), which needs a citadel-docs build the vendored
- * engine does not have yet.
+ * B's moves between A's keystrokes: from the top, typing and both kinds of break above A's
+ * viewport; then B goes to A's caret (the end, just after A's text) and, only after A has typed
+ * on, types there, breaks the line and types below. So B's caret sits at the end of A's run while
+ * A keeps typing: the case the owner reported ("I would jump down 'with them'"), which cdoc-edit
+ * keeps apart by moving B's caret along A's run (tests/caret_beside_a_peers_run.rs).
  */
 const ABOVE = [['home', 'b'], ['press', 'Shift+Enter'], ['type', 'up'], ['press', 'Enter'], ['press', 'Shift+Enter'], ['type', 'x']];
-const AT_LINE = [['end', 'z'], ['press', 'Shift+Enter'], ['type', 'below'], ['press', 'Enter']];
+const AT_LINE = [['end', null], ['type', 'z'], ['press', 'Shift+Enter'], ['type', 'below'], ['press', 'Enter']];
 
 async function scenario(engineName, engine, origin) {
   const browser = await engine.launch();
@@ -100,7 +100,7 @@ async function scenario(engineName, engine, origin) {
       await delivered(a, b);
       const [kind, what] = steps[i % steps.length];
       if (kind === 'home' || kind === 'end') await b.keyboard.press(kind === 'home' ? 'Control+Home' : 'Control+End');
-      await edits(b, kind === 'press' ? 1 : what.length, () => (kind === 'press' ? b.keyboard.press(what) : b.keyboard.type(what)));
+      if (what !== null) await edits(b, kind === 'press' ? 1 : what.length, () => (kind === 'press' ? b.keyboard.press(what) : b.keyboard.type(what)));
       await delivered(b, a);
       const at = await caretBox(a);
       moved = Math.max(moved, Math.abs(at.y - start.y));
