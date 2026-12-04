@@ -1,9 +1,9 @@
 # One identity across a person's devices
 
-Status: the model and the pairing cryptography are built and tested in the SDK. The agent
-keeps pins per identity. A new device cannot yet sign in without the password, and pairing
-has no transport yet, because of two conflicts with how accounts work today. See "Owner
-decisions". Branches: `feat/mobile-devices` in the SDK, the agent and this repo.
+Status: built end to end on the owner's decisions below. That covers the SDK model, pairing,
+per-device sign-in and published revocations, the agent requests, the drop box, and the UI.
+"Known limits" lists what is not covered. Branches: `feat/mobile-devices` in the SDK, the agent
+and this repo.
 
 ## What changes for peers
 
@@ -54,14 +54,14 @@ With this change:
 ## Approving a new device (QR)
 
 ```text
-new device                       relay mailbox              existing device (holds identity)
+new device                       drop box (tenant DO)       existing device (holds identity)
 offer = {device key, ML-KEM-1024 key, nonce, time}
 QR = 0x01 ‖ SHA3-256(offer)  ─── shown ───────────────▶ scanned
-           offer ──────────────▶ mailbox[digest] ───────▶ fetched; digest must match QR
+           offer ──────────────▶ /pair/v1/<digest> ─────▶ fetched; digest must match QR
            ◀── hello = {identity key, ML-KEM ciphertext} ──
 both screens: 6-digit code = HKDF(ML-KEM secret, offer digest, identity, ciphertext)
 person confirms on both ──▶ grant = ChaCha20-Poly1305(k, aad = offer digest,
-                                    {certificate, revocation list, account material})
+                                    {certificate, revocation list, enrolment grant})
 ```
 
 Code: `citadel_user::device_pairing` (`JoiningDevice` → `HeardPairing` → `ConfirmedJoin`, and
@@ -95,84 +95,78 @@ Code: `citadel_user::device_pairing` (`JoiningDevice` → `HeardPairing` → `Co
 
 ## What the server learns
 
-- **During pairing** (once a mailbox exists): an offer digest and the offer (public keys only),
-  the approver's identity public key (which it already relays in kex), one ML-KEM ciphertext,
-  the size of the sealed grant, and the timing. It learns that the account added a device, and
-  when. It does not learn the certificate's contents until that device uses it in a kex it
-  relays. It never sees a secret key.
+- **Drop box (before sign-in):** an offer digest, the offer (public keys only), one hello, the
+  size of the sealed grant, a handover proof when there is one, and the timing. Blobs live at
+  most 10 minutes and are deleted on first read. Nothing is listed and nothing is logged.
+- **Enrolment:** that the account added a device, the device id and label the approver chose,
+  and that device's ratchet bundle. The enrolment grant is stored only as SHA3 of its secret.
 - **During kex:** which identity and which device id signed each stage, and each revocation
   list. Together these give the number of devices an account uses and which one is active.
-  Device ids are random and carry no name or label.
-- **Revocations:** the revoked ids and the epoch, which is public by design.
+  Device ids are random.
+- **Revocations:** the account's published list (revoked ids and the epoch), which is public by
+  design, and the identity public key it was first published under.
+- **Push:** the SHA3 of each device's wake key, inside its certificate.
 
-## Owner decisions
+## Owner decisions (2026-12-04)
 
-1. **A second device cannot sign in today, with or without the password.** The SDK keeps one
-   ratchet bundle per account on the server. Connect needs that bundle locally (otherwise it
-   fails with `SessionClientNotLoaded`). The only way to reach an account from a new device is
-   the recovery lane, which installs the new device's bundle *in place of* every other device's
-   (`pq_sign_in/recover`). So "the new device never needs the password" cannot be met by sending
-   account material in the grant: copying the bundle would leave two devices driving one
-   ratchet. I did not weaken sign-in. Options:
-   - **A. Multi-device bundles (recommended).** The server holds one bundle per device. An
-     authenticated session obtains a one-time, short-lived enrolment grant. The grant rides
-     inside the sealed pairing payload. The new device runs a register-shaped key exchange that
-     spends the grant and gets its own bundle. Servers still only verify and clients compute;
-     the grant is a server-issued secret proved like any factor, and can be bound to the
-     device's ML-KEM key. This is an SDK lane: account storage, a new DO_REGISTER sub-flow, and
-     per-device revocation on the server (which then also serves the revocation list).
-   - **B. Pairing certifies only.** The new device still runs the recovery lane with the phrase,
-     and the old device is signed out. Pairing just carries the identity, so peers see no
-     change. This is not multi-device.
-   - **C. Password on the new device**, after A exists, for people who prefer it. A and C are
-     not exclusive.
-2. **Pairing needs a pre-sign-in mailbox.** The new device has no session, so it cannot use any
-   relay that exists today: peer mail needs two registered accounts. Options:
-   - a server mailbox keyed by the offer digest, reachable before sign-in, rate-limited per IP
-     and per digest, holding opaque blobs for 10 minutes;
-   - the same thing on the hosted relay (Durable Object) as an HTTPS endpoint.
+1. **Multi-device sign-in (option A).** The server holds one ratchet bundle per device, up to
+   16. A signed-in, full-scope session issues a one-time enrolment grant. The grant lasts 10
+   minutes, is spent even by a failed attempt, and is bound to the new device's id and to the
+   SHA3 of its ML-DSA key. It rides in the sealed pairing grant. The new device spends it in a
+   register-shaped exchange. It reveals the secret only inside the post-quantum channel, signs
+   the transcript with its device key, and receives its own bundle. From then on it signs in
+   with no password and no phrase. An account whose policy demands a password and a security
+   key refuses devices (error 694). A single-bundle account's bundle becomes device #1 on its
+   first grant. Recovery clears every enrolled device.
+2. **Pairing drop box** on the tenant's Durable Object: `/pair/v1/<digest>/<slot>`. It is
+   write-once and read-once, keeps blobs 10 minutes, caps them at 32 KiB, and rate-limits per
+   address, per digest and per tenant.
+3. **Root on one device, with handover.** "Make another device the primary" seals the root
+   into the grant after both people confirm the six digits. The new primary installs it and
+   signs a proof over the offer digest and its device id. Only that proof, passed back through
+   the drop box, lets the old primary delete its root and become a certified device. An early
+   tap, a forged proof or no proof leaves the root where it was. Losing every device loses the
+   identity, and peers then see "key changed". The UI says so wherever the last device is
+   removed and before a handover.
+4. **The server publishes revocation lists.** The first publish pins the identity key. A later
+   list must be signed by it and carry a higher epoch, and it removes the revoked devices'
+   bundles. The server swaps the stored list into every relayed kex whose sender's is older. A
+   peer therefore refuses a revoked device (690) even when that device talks only to it.
+5. **Wake keys are certified.** A certificate carries the SHA3 of the device's ML-KEM-768 push
+   wake key. The workspace server is to store a push registration only when that digest, the
+   device id and the published list all agree, and to drop a revoked device's push targets. That
+   check lives with the push code, on the push lane's branch.
 
-   Both learn only what is listed above. Choosing A in decision 1 makes this part of the same
-   lane.
-3. **Where the identity secret lives, and recovery when every device is lost.** I have built
-   the strict option: the root secret stays on the first device, and only that device approves
-   or revokes. Options:
-   - **(a) Root on one device (built).** Losing that device loses the ability to add or revoke
-     devices. The account then starts a new identity, and peers see one "key changed".
-   - **(b) Root copied to every approved device** inside the grant. Any device can approve and
-     revoke, but a stolen device holds the root, so revoking it means nothing. This is weaker:
-     not recommended.
-   - **(c) Root on one device, plus an escrow** wrapped under the recovery phrase's seed or a
-     WebAuthn PRF key and stored on the server as ciphertext. After losing every device, the
-     recovery lane also restores the identity, and peers see no change. The server holds
-     ciphertext only, but a phrase compromise now also compromises the identity.
-   - **(d) Hand the root over** to a chosen device when the person retires the old one. This
-     needs a "make this the primary device" flow.
-4. **Server-served revocation lists.** Today peers learn about revocations from the kex of the
-   person's other devices. A thief who only ever talks to peers from the revoked device is
-   caught only if the server attaches the list. That needs per-account list storage on the
-   server, and comes with A.
+## Known limits
+
+- **One live session per account.** A device that signs in while another device of the account
+  is connected is refused with SESSION_ALREADY_CONNECTED unless it forces the login, which ends
+  the other session. Lifting this is a session-routing redesign: peers, mailboxes and groups are
+  keyed by CID.
+- **Restart during a handover.** If the old primary's agent restarts before the proof arrives,
+  the pending handover is forgotten. Both devices then hold the root, and peers verify both.
+- **Wake keys need the root.** A certified device whose wake key changes has to pair again.
+- **Unauthenticated label.** The device label in an offer is not authenticated. The six digits
+  are what identify the device.
 
 ## What is built and proved
 
-- **SDK** (`feat/mobile-devices`):
-  - `citadel_user::device_cert` and `citadel_user::device_pairing`, with unit tests for each
-    forgery: a certificate field changed, another issuer, a list changed or rolled back, a
-    replayed offer, a hello from a third party, a forged certificate inside a valid grant, a
-    grant from another pairing, a QR for another offer, an expired offer.
-  - `kex_auth_judge` and `kex_auth_device`, with unit tests.
-  - Four localhost P2P scenarios over a real server, in the SDK integration test
-    `a_certified_device_connects_as_its_identity`: certified, uncertified, revoked and
-    migrated.
-  - Each check above has a negative control that was run red and then restored.
-- **Agent** (`feat/mobile-devices`): the pin book keeps lists, moves migrated pins and loads
-  older books.
-- **Not built yet:**
-  - device standing in the agent (signing as a certified device, the revocation request,
-    persisting the identity's list);
-  - pairing requests and their mailbox;
-  - the "Add a device" UI (QR, BarcodeDetector with a wasm fallback);
-  - the Playwright pairing spec.
-
-  Building these before decisions 1 and 2 would wire one end of a flow whose other end, the
-  new device's sign-in, does not exist yet.
+- **SDK** (`feat/mobile-devices`): certificates, revocation lists, pairing, the kex judge,
+  per-device bundles, enrolment grants, device sign-in, published lists and certified wake keys.
+  Every forgery has a unit test. Localhost integration tests cover:
+  - certified, uncertified, revoked and migrated peers;
+  - enrolment with no password while device #1 stays enrolled;
+  - forged, reused, wrong-key and wrong-device grants;
+  - a revoked device refused at sign-in and at the peer;
+  - an older list refused;
+  - the server app learning revocations.
+- **Agent** (`feat/mobile-devices`): device standing, pairing, enrolment, handover on proof,
+  revocation publishing, and certified wake keys. An end-to-end test runs three agents and a
+  server: join, password-less sign-in, the peer sees the same identity verified, revoke and
+  refusal, handover.
+- **Drop box** (tenant worker): Miniflare tests for each slot rule, expiry, limits, CORS and
+  tenant isolation.
+- **UI:** "Add a device", "Sign in with another device", device list and revoke, and handover.
+  A Playwright gate (`check:device-pairing`, Chromium and WebKit) feeds a canvas QR code through
+  a fake camera, through both the native and the wasm decoder.
+- Every check above has a negative control that was run red and then restored.
