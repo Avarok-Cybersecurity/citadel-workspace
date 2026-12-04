@@ -89,13 +89,21 @@ export class TenantPush {
 
   /**
    * An item was deposited in `deviceId`'s mailbox at cursor `upTo` (bigint), expiring at
-   * `expiresMs`. A device with no subscription has nothing to be woken by: nothing is scheduled.
-   * Sends what is due at once.
+   * `expiresMs`, from a `conversation` that is "direct" or "group". Resolves to what was done:
+   * "Scheduled" (sent at once if due), "NoTarget" (the device never subscribed: nothing can wake
+   * it), or "GroupNotPushed".
+   *
+   * Group chats are not pushed: their messages do not reach a per-device mailbox yet, so a wake
+   * notice would send the device to fetch nothing. This refusal is deliberate and lifts with the
+   * group mailbox work, not before.
    */
-  async deposited({ userId, deviceId, upTo, expiresMs }) {
-    if (this.#target(userId, deviceId) === null) return;
+  async deposited({ userId, deviceId, conversation, upTo, expiresMs }) {
+    if (conversation === "group") return "GroupNotPushed";
+    if (conversation !== "direct") throw new Error(`a deposit's conversation is "direct" or "group", not ${String(conversation)}`);
+    if (this.#target(userId, deviceId) === null) return "NoTarget";
     this.#write(userId, deviceId, deposited(this.#pending(userId, deviceId), { upTo, expiresMs, nowMs: this.io.nowMs() }));
     await this.runDue(this.io.nowMs());
+    return "Scheduled";
   }
 
   /** The device acked its mailbox up to `upTo`: a notice it covers is no longer pending. */
@@ -124,13 +132,14 @@ export class TenantPush {
       outcome = await this.notify.notify(target, fetchNotice(pending.up_to));
     } catch (e) {
       if (e?.down) return this.#write(userId, deviceId, null);
-      console.warn(`[tenant] push failed, will retry: ${e?.message ?? e}`);
-      outcome = { failed: { retryAfterMs: e?.retryAfterMs ?? null } };
+      const unavailable = e?.unavailable === true;
+      console.warn(`[tenant] push failed${unavailable ? ", will send again after a backoff" : ", dropped"}: ${e?.message ?? e}`);
+      outcome = unavailable ? { unavailable: { retryAfterMs: e.retryAfterMs ?? null } } : { refused: e?.message ?? String(e) };
     }
     if (outcome === "TargetGone") return this.unregister(userId, deviceId);
-    // Re-read: a deposit during the send raised the cursor, an ack may have ended it.
-    const current = this.#pending(userId, deviceId);
-    if (current !== null) this.#write(userId, deviceId, afterSend(this.policy, current, outcome, { nowMs, random: this.io.random }));
+    // Re-read: a deposit during the send raised the cursor (a new message), an ack may have ended it.
+    const next = afterSend(this.policy, this.#pending(userId, deviceId), pending.up_to, outcome, { nowMs, random: this.io.random });
+    this.#write(userId, deviceId, next);
   }
 
   /**

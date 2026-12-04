@@ -2,8 +2,8 @@
  * The tenant object's notifier (control/push/tenant-push.mjs) in the real object under Miniflare:
  * a deposit for a subscribed device sends exactly one Web Push to its push service (answered by
  * helpers.mjs outbound()), the push decrypts on the device to the wake notice and nothing else,
- * further deposits coalesce into it, and the retry, ack, gone and rate-limit paths do what
- * part 3.4 says.
+ * a device is told once per batch and never reminded, a burst coalesces, and the backoff, ack,
+ * gone, refused, group and rate-limit paths do what part 3.4 and the owner's decisions say.
  */
 import { runInDurableObject } from "cloudflare:test";
 import { describe, expect, it } from "vitest";
@@ -23,15 +23,18 @@ const pendingOf = (object, user, device) =>
 
 async function subscribed(stem, pushStatus = 201) {
   const { object } = await freeTenant(stem);
-  const { calls } = outbound({ push: { status: pushStatus } });
+  // Mutable: a test changes what the push service answers from then on.
+  const push = { status: pushStatus };
+  const { calls } = outbound({ push });
   const device = await browserSubscription();
   const user = `alice-${crypto.randomUUID()}`;
   expect(await inObject(object, (i) => i.push.register(user, DEVICE, device.json))).toEqual({ registered: true });
-  return { object, calls, device, user };
+  return { object, calls, device, user, push };
 }
 
-const deposit = (object, user, upTo, device = DEVICE) =>
-  inObject(object, (i) => i.pushDeposited({ userId: user, deviceId: device, upTo, expiresMs: Date.now() + DAY }));
+const deposit = (object, user, upTo, device = DEVICE, conversation = "direct") =>
+  inObject(object, (i) => i.pushDeposited({ userId: user, deviceId: device, conversation, upTo, expiresMs: Date.now() + DAY }));
+const ALMOST_A_DAY = DAY - 1;
 
 describe("a deposit for a subscribed device", () => {
   it("sends exactly one push, which the device decrypts to the wake notice and nothing more", async () => {
@@ -45,37 +48,45 @@ describe("a deposit for a subscribed device", () => {
     expect(toHex(await browserDecrypt(device, sent[0].body))).toBe(toHex(fetchNotice(5n)));
   });
 
-  it("coalesces: more deposits while one is pending raise its cursor and send nothing more", async () => {
+  it("is never sent again however long the batch stays unread: no reminders", async () => {
+    const { object, calls, user } = await subscribed("pn");
+    expect(await deposit(object, user, 5n)).toBe("Scheduled");
+    expect(await pendingOf(object, user, DEVICE)).toBeNull();
+    await inObject(object, (i) => i.push.runDue(Date.now() + ALMOST_A_DAY));
+    expect(pushes(calls)).toHaveLength(1);
+    // Nothing of the notifier's asks the alarm to come back (other purges may).
+    expect(await inObject(object, (i) => i.push.purgeDue(null, Date.now()))).toBeNull();
+  });
+
+  it("coalesces a burst: messages within the minimum interval go out as one more push with the newest cursor", async () => {
     const { object, calls, device, user } = await subscribed("pn");
     for (const upTo of [5n, 6n, 7n, 8n]) await deposit(object, user, upTo);
     expect(pushes(calls)).toHaveLength(1);
-    // Past the minimum interval (10 s) but before the retry: still one push, so this is
-    // coalescing at work, not the rate limit.
+    expect(await pendingOf(object, user, DEVICE)).toMatchObject({ up_to: "8", attempt: 0 });
     await inObject(object, (i) => i.push.runDue(Date.now() + 15_000));
-    expect(pushes(calls)).toHaveLength(1);
-    expect(await pendingOf(object, user, DEVICE)).toMatchObject({ up_to: "8", attempt: 1 });
-    // The retry (30 s +/-10% later) carries the raised cursor.
-    await inObject(object, (i) => i.push.runDue(Date.now() + 40_000));
     const sent = pushes(calls);
     expect(sent).toHaveLength(2);
     expect(toHex(await browserDecrypt(device, sent[1].body))).toBe(toHex(fetchNotice(8n)));
-    expect(await pendingOf(object, user, DEVICE)).toMatchObject({ attempt: 2 });
+    await inObject(object, (i) => i.push.runDue(Date.now() + ALMOST_A_DAY));
+    expect(pushes(calls)).toHaveLength(2);
   });
 
-  it("is not retried once the device acks past it", async () => {
+  it("drops a waiting notice once the device acks past it", async () => {
     const { object, calls, user } = await subscribed("pn");
     await deposit(object, user, 5n);
-    await inObject(object, (i) => i.push.acked({ userId: user, deviceId: DEVICE, upTo: 5n }));
+    await deposit(object, user, 6n);
+    await inObject(object, (i) => i.push.acked({ userId: user, deviceId: DEVICE, upTo: 6n }));
     expect(await pendingOf(object, user, DEVICE)).toBeNull();
-    await inObject(object, (i) => i.push.runDue(Date.now() + DAY - 1));
+    await inObject(object, (i) => i.push.runDue(Date.now() + ALMOST_A_DAY));
     expect(pushes(calls)).toHaveLength(1);
   });
 
-  it("keeps the notice pending when the device acks short of it", async () => {
+  it("keeps a waiting notice when the device acks short of it", async () => {
     const { object, user } = await subscribed("pn");
     await deposit(object, user, 5n);
-    await inObject(object, (i) => i.push.acked({ userId: user, deviceId: DEVICE, upTo: 4n }));
-    expect(await pendingOf(object, user, DEVICE)).toMatchObject({ up_to: "5" });
+    await deposit(object, user, 6n);
+    await inObject(object, (i) => i.push.acked({ userId: user, deviceId: DEVICE, upTo: 5n }));
+    expect(await pendingOf(object, user, DEVICE)).toMatchObject({ up_to: "6" });
   });
 
   it("rate-limits: a deposit right after an ack waits out the minimum interval, and the alarm is armed for it", async () => {
@@ -110,11 +121,41 @@ describe("a deposit for a device that cannot be pushed to", () => {
     expect(pushes(calls)).toHaveLength(1);
   });
 
-  it("retries later when the push service fails for now", async () => {
-    const { object, calls, user } = await subscribed("pn", 503);
+  for (const status of [503, 429]) {
+    it(`backs off while the push service answers ${status}, and stops once it takes the push`, async () => {
+      const { object, calls, user, push } = await subscribed("pn", status);
+      await deposit(object, user, 5n);
+      expect(pushes(calls)).toHaveLength(1);
+      expect(await pendingOf(object, user, DEVICE)).toMatchObject({ up_to: "5", attempt: 1 });
+      await inObject(object, (i) => i.push.runDue(Date.now() + 15_000));
+      expect(pushes(calls)).toHaveLength(1);
+      push.status = 201;
+      await inObject(object, (i) => i.push.runDue(Date.now() + 40_000));
+      expect(pushes(calls)).toHaveLength(2);
+      expect(await pendingOf(object, user, DEVICE)).toBeNull();
+    });
+  }
+
+  it("drops a push the push service refuses for good, and does not send it again", async () => {
+    const { object, calls, user } = await subscribed("pn", 403);
     await deposit(object, user, 5n);
+    expect(await pendingOf(object, user, DEVICE)).toBeNull();
+    await inObject(object, (i) => i.push.runDue(Date.now() + ALMOST_A_DAY));
     expect(pushes(calls)).toHaveLength(1);
-    expect(await pendingOf(object, user, DEVICE)).toMatchObject({ up_to: "5", attempt: 1 });
+  });
+});
+
+describe("a deposit from a group chat", () => {
+  it("is not pushed, and nothing is kept for it, until the group mailbox lands", async () => {
+    const { object, calls, user } = await subscribed("pn");
+    expect(await deposit(object, user, 5n, DEVICE, "group")).toBe("GroupNotPushed");
+    expect(await pendingOf(object, user, DEVICE)).toBeNull();
+    expect(pushes(calls)).toHaveLength(0);
+  });
+
+  it("must say which kind of conversation it came from", async () => {
+    const { object, user } = await subscribed("pn");
+    await expect(deposit(object, user, 5n, DEVICE, null)).rejects.toThrow(/direct" or "group/);
   });
 });
 

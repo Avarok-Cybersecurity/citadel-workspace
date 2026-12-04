@@ -18,11 +18,11 @@ function wholeIn(env, name, min, max) {
 }
 
 export function pushConfig(env) {
-  const retrySeconds = required(env, "WEB_PUSH_RETRY_SECONDS").split(",").map((s) => Number(s.trim()));
+  const backoffSeconds = required(env, "WEB_PUSH_BACKOFF_SECONDS").split(",").map((s) => Number(s.trim()));
   const jitter = Number(required(env, "WEB_PUSH_JITTER"));
   const key = optional(env, "WEB_PUSH_VAPID_KEY");
   return {
-    policy: pushPolicy({ retrySeconds, minIntervalSeconds: wholeIn(env, "WEB_PUSH_MIN_INTERVAL_SECONDS", 0, 3600), jitter }),
+    policy: pushPolicy({ backoffSeconds, minIntervalSeconds: wholeIn(env, "WEB_PUSH_MIN_INTERVAL_SECONDS", 0, 3600), jitter }),
     // RFC 8030 TTL: how long a push service may hold a push for an unreachable device.
     ttlSeconds: wholeIn(env, "WEB_PUSH_TTL_SECONDS", 0, 2419200),
     maxDevices: wholeIn(env, "WEB_PUSH_MAX_DEVICES_PER_ACCOUNT", 1, 100),

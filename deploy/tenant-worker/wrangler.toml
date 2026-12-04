@@ -150,9 +150,10 @@ CHECKOUT_TTL_SECONDS = "7200"
 TURN_CREDENTIAL_TTL_SECONDS = "3600"
 # Web Push (control/push): how a phone whose app is closed is told a message is waiting. The key
 # is the secret WEB_PUSH_VAPID_KEY (a P-256 private JWK, set by CI, never in this file); without it
-# no push is sent and a device asking to subscribe is told so. Retries after each push until the
-# device fetches (part 3.4): 30 s, 2 min, 10 min, then hourly, each +/-10%.
-WEB_PUSH_RETRY_SECONDS = "30,120,600,3600"
+# no push is sent and a device asking to subscribe is told so. A device is told once per batch of
+# unread messages, never reminded. Only a push the push service could not take for now (5xx, 429,
+# no answer) is sent again, after 30 s, 2 min, 10 min, then hourly, each +/-10%.
+WEB_PUSH_BACKOFF_SECONDS = "30,120,600,3600"
 WEB_PUSH_JITTER = "0.1"
 # The least time between two pushes to one device, whatever is deposited meanwhile.
 WEB_PUSH_MIN_INTERVAL_SECONDS = "10"

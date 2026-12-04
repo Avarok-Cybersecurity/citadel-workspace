@@ -2,7 +2,8 @@
  * Web Push as the multipath crate's `NotifyPath` (citadel-multipath `path.rs`): the SERVER's way to
  * reach a device whose page is closed. `notify(target, notice)` resolves to "Accepted" or
  * "TargetGone" (the subscription is dead for good; the caller unregisters it) and throws a
- * `NotifyError` for anything worth retrying.
+ * `NotifyError` otherwise: `unavailable` when the push service is down for now (a 5xx, a 429, or
+ * no answer: worth sending again after a backoff), not when it refused this push for good.
  *
  * A deployment without a VAPID key uses `NO_NOTIFY`, which says so on every call: never a silent
  * success, never a default key.
@@ -11,11 +12,16 @@ import { encrypt } from "./ece.mjs";
 import { vapidAuthorization, vapidPublicKey } from "./vapid.mjs";
 
 export class NotifyError extends Error {
-  /** `down`: nothing can be sent (no notify path at all), as `LinkError::is_down`. `retryAfterMs`: what the push service asked for, or null. */
-  constructor(message, { down, retryAfterMs }) {
+  /**
+   * `down`: nothing can be sent (no notify path at all), as `LinkError::is_down`. `unavailable`:
+   * the push service could not take it for now. `retryAfterMs`: what the push service asked for,
+   * or null.
+   */
+  constructor(message, { down, unavailable, retryAfterMs }) {
     super(message);
     this.name = "NotifyError";
     this.down = down;
+    this.unavailable = unavailable;
     this.retryAfterMs = retryAfterMs;
   }
 }
@@ -24,12 +30,14 @@ export class NotifyError extends Error {
 export const NO_NOTIFY = Object.freeze({
   available: false,
   async notify() {
-    throw new NotifyError("this server has no push key configured", { down: true, retryAfterMs: null });
+    throw new NotifyError("this server has no push key configured", { down: true, unavailable: false, retryAfterMs: null });
   },
 });
 
 /** Statuses after which the subscription will never work again (RFC 8030 §7.3, and every push service's practice). */
 const GONE = new Set([404, 410]);
+/** The push service is down or busy for now: a 5xx, or 429 Too Many Requests. */
+const unavailableStatus = (status) => status >= 500 || status === 429;
 
 function retryAfterMs(response, nowMs) {
   const value = response.headers.get("retry-after");
@@ -83,10 +91,12 @@ export class WebPushNotify {
         body,
       });
     } catch (e) {
-      throw new NotifyError(`the push service could not be reached: ${e?.message ?? e}`, { down: false, retryAfterMs: null });
+      throw new NotifyError(`the push service could not be reached: ${e?.message ?? e}`, { down: false, unavailable: true, retryAfterMs: null });
     }
     if (response.status >= 200 && response.status < 300) return "Accepted";
     if (GONE.has(response.status)) return "TargetGone";
-    throw new NotifyError(`the push service answered ${response.status}`, { down: false, retryAfterMs: retryAfterMs(response, nowMs()) });
+    throw new NotifyError(`the push service answered ${response.status}`, {
+      down: false, unavailable: unavailableStatus(response.status), retryAfterMs: retryAfterMs(response, nowMs()),
+    });
   }
 }

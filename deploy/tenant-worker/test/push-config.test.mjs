@@ -9,12 +9,12 @@ import { objectPush, pushConfig } from "../control/push/config.mjs";
 import { NO_NOTIFY } from "../control/push/web-push-notify.mjs";
 import { productionEnv } from "./helpers.mjs";
 
-const VARS = ["WEB_PUSH_RETRY_SECONDS", "WEB_PUSH_JITTER", "WEB_PUSH_MIN_INTERVAL_SECONDS", "WEB_PUSH_TTL_SECONDS", "WEB_PUSH_MAX_DEVICES_PER_ACCOUNT", "PUBLIC_ORIGIN"];
+const VARS = ["WEB_PUSH_BACKOFF_SECONDS", "WEB_PUSH_JITTER", "WEB_PUSH_MIN_INTERVAL_SECONDS", "WEB_PUSH_TTL_SECONDS", "WEB_PUSH_MAX_DEVICES_PER_ACCOUNT", "PUBLIC_ORIGIN"];
 
 describe("push configuration", () => {
   it("is production's wrangler.toml as shipped", () => {
     const cfg = pushConfig(productionEnv({ WEB_PUSH_VAPID_KEY: env.WEB_PUSH_VAPID_KEY }));
-    expect(cfg.policy.retryMs).toEqual([30_000, 120_000, 600_000, 3_600_000]);
+    expect(cfg.policy.backoffMs).toEqual([30_000, 120_000, 600_000, 3_600_000]);
     expect(cfg).toMatchObject({ ttlSeconds: 86400, maxDevices: 10, subject: "https://work.avarok.net" });
   });
 
@@ -23,7 +23,7 @@ describe("push configuration", () => {
   });
 
   it("refuses nonsense", () => {
-    expect(() => pushConfig(productionEnv({ WEB_PUSH_RETRY_SECONDS: "30,0" }))).toThrow(/retry schedule/);
+    expect(() => pushConfig(productionEnv({ WEB_PUSH_BACKOFF_SECONDS: "30,0" }))).toThrow(/push backoff/);
     expect(() => pushConfig(productionEnv({ WEB_PUSH_JITTER: "1" }))).toThrow(/jitter/);
     expect(() => pushConfig(productionEnv({ WEB_PUSH_MAX_DEVICES_PER_ACCOUNT: "0" }))).toThrow(/MAX_DEVICES/);
     expect(() => pushConfig(productionEnv({ WEB_PUSH_VAPID_KEY: "{}" }))).toThrow(/private JWK/);

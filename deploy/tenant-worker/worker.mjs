@@ -75,7 +75,7 @@ export class WorkspaceServerV2 extends DurableObject {
     });
     // The secure-links purge (control/tenant-links.mjs), on the same alarm; telemetry's then links'.
     this.links = new TenantLinks(ctx.storage, { ready: () => this.telemetry.ready() });
-    // Wake notices for devices whose app is closed (control/push), retried on the same alarm.
+    // Wake notices for devices whose app is closed (control/push); delivery backoff on the same alarm.
     this.push = objectPush(ctx.storage.sql, env);
     this.purges = [this.telemetry, this.links, this.push];
     ctx.blockConcurrencyWhile(async () => {
@@ -150,10 +150,11 @@ export class WorkspaceServerV2 extends DurableObject {
     return authVersions(this.ctx.storage.sql, (this.wasm ??= newInstance()));
   }
 
-  /** From a mailbox deposit (control/push/tenant-push.mjs `deposited`): wake the device, and arm any retry. */
+  /** From a mailbox deposit (control/push/tenant-push.mjs `deposited`): wake the device, and arm any backoff. */
   async pushDeposited(deposit) {
-    await this.push.deposited(deposit);
+    const done = await this.push.deposited(deposit);
     await this.#arm(false);
+    return done;
   }
 
   /** The usage flush (while a socket is open) and the purges. Errors are logged; it re-arms. */
