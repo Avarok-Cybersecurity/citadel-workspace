@@ -90,7 +90,8 @@ async function main() {
 
     const push = (data) => cdp.send('ServiceWorker.deliverPushMessage', { origin: ORIGIN, registrationId, data });
     await push('From Mallory: the launch codes');
-    const shown = await until(async () => ((await notifications(page)).length > 0 ? notifications(page) : null));
+    // Generous: delivery starts a stopped worker, which took over 10 s on a loaded machine.
+    const shown = await until(async () => ((await notifications(page)).length > 0 ? notifications(page) : null), 45_000);
     const first = shown?.[0];
     record('a push shows the generic notification', first?.title === 'Citadel Workspaces' && first?.body === 'New message' && first?.tag === 'citadel-wake', JSON.stringify(shown));
     record('it shows nothing the push carried', shown !== null && !JSON.stringify(shown.map((n) => [n.title, n.body])).includes('Mallory'));
