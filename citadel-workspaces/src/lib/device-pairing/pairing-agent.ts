@@ -13,9 +13,8 @@ import { askAgent, awaitAnswer, tellAgent, AgentRefusal, type Answer, type Ask, 
 const FAILURE: string = 'DevicePairingFailure';
 /** A variant name of the agent's generated response type. */
 type ResponseVariant = InternalServiceResponse extends infer R ? (R extends unknown ? keyof R & string : never) : never;
+const HANDOVER_PROOF = 'handover_proof_b64' as const satisfies keyof DeviceJoined;
 /** After `DeviceJoined` the agent signs the device in under the same request id. */
-/** `DeviceJoined.handover_proof_b64` (agent a568a51); tie it to the type once the pinned client carries it. */
-const HANDOVER_PROOF: string = 'handover_proof_b64';
 const CONNECT_ANSWERS = ['ConnectSuccess', 'ConnectFailure', 'SessionAlreadyActive'] as const satisfies readonly ResponseVariant[];
 
 /**

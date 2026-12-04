@@ -265,6 +265,8 @@ pub async fn run_proof(
         use_tls: false,
         endpoint,
         pre_built_stream: None,
+        // A proof client dials its server and never a peer, so it holds no WebRTC objects.
+        rtc_host: std::sync::Arc::new(citadel_sdk::prelude::NoRtcHost),
     };
     DefaultNodeBuilder::default()
         .with_node_type(NodeType::Peer)

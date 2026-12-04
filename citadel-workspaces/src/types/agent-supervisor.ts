@@ -33,6 +33,10 @@ export const WIRE_STATES: Readonly<Record<SupervisorState, SupervisorPhase>> = {
   Healing: 'healing',
   Healed: 'healed',
   Degraded: 'degraded',
+  // Reported only for the server link and its sign-in; mapped so a new state is never read as
+  // healed.
+  SigningInAgain: 'healing',
+  GaveUp: 'degraded',
 };
 
 /** Whether a greeting declares the capability. */

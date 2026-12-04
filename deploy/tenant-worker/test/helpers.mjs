@@ -211,13 +211,12 @@ export async function openSocket(slug, origin = null) {
   return { ws, closed };
 }
 
-/**
- * `bytes` bytes that open a Citadel frame and never finish it: the node waits for the rest, so the
- * socket stays open (a complete frame of nonsense would have the node close it).
- */
+/** `bytes` bytes opening a frame that declares 4096, the SDK's longest first frame (link/reattach
+ * MAX_FIRST_FRAME_LEN), and never finishing it: the node waits, so the socket stays open. */
 export function unfinishedFrame(bytes) {
+  if (bytes >= 4096) throw new Error("an unfinished frame must be shorter than the 4096 bytes it declares");
   const b = new Uint8Array(bytes);
-  new DataView(b.buffer).setUint32(0, 1024 * 1024);
+  new DataView(b.buffer).setUint32(0, 4096);
   return b;
 }
 
