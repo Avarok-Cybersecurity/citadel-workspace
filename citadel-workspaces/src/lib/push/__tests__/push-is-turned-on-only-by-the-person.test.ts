@@ -7,6 +7,7 @@ import { describe, expect, it } from 'vitest';
 import { checkPush, disablePush, enablePush, subscribeWithPermission, type BrowserSubscription, type PushDeviceIO } from '../subscribe';
 import type { PushAnswer, PushRequest } from '../server-answers';
 import type { PushSupport } from '../support';
+import type { PushDeviceCertificate } from '../device-certificate';
 
 const KEY: string = 'BAEC';
 const SUB: BrowserSubscription = { endpoint: 'https://fcm.googleapis.com/fcm/send/x', p256dh: Uint8Array.of(4, 1, 2), auth: Uint8Array.of(9, 9) };
@@ -15,8 +16,10 @@ type RecordingDevice = PushDeviceIO & { log: string[]; asked: PushRequest[] };
 
 /** The device's wake key's public half: 1184 bytes, whose base64url starts "BwcH". */
 const WAKE_KEY: Uint8Array = new Uint8Array(1184).fill(7);
+/** This device's certified id and certificate, as the agent shows them. */
+const CERTIFIED: PushDeviceCertificate = { deviceId: '0123456789abcdef0123456789abcdef', certificate: 'Q0VSVA' };
 
-function device(opts: { support?: PushSupport; permission?: NotificationPermission; answers?: Partial<Record<string, PushAnswer>>; subscribed?: boolean; wakeKeyFails?: boolean } = {}): RecordingDevice {
+function device(opts: { support?: PushSupport; permission?: NotificationPermission; answers?: Partial<Record<string, PushAnswer>>; subscribed?: boolean; wakeKeyFails?: boolean; uncertified?: boolean } = {}): RecordingDevice {
   const log: string[] = [];
   const asked: PushRequest[] = [];
   let current: BrowserSubscription | null = opts.subscribed ? SUB : null;
@@ -35,7 +38,12 @@ function device(opts: { support?: PushSupport; permission?: NotificationPermissi
     current: async (): Promise<BrowserSubscription | null> => current,
     subscribe: async (key: Uint8Array): Promise<BrowserSubscription> => { log.push(`subscribe:${Array.from(key).join(',')}`); current = SUB; return SUB; },
     unsubscribe: async (): Promise<void> => { log.push('unsubscribe'); current = null; },
-    deviceId: async (): Promise<string> => 'device-aaaaaaaaaaaa',
+    deviceId: async (): Promise<string> => CERTIFIED.deviceId,
+    certificate: async (_cid: bigint, wakeKey: Uint8Array): Promise<PushDeviceCertificate> => {
+      log.push(`certificate:${wakeKey === WAKE_KEY ? 'the wake key' : 'another key'}`);
+      if (opts.uncertified) throw new Error('this device has no certificate for its wake key');
+      return CERTIFIED;
+    },
     wakeKey: async (): Promise<Uint8Array> => {
       log.push('wake-key');
       if (opts.wakeKeyFails) throw new Error('the service worker did not hand over the wake key');
@@ -64,9 +72,9 @@ describe('turning push on', () => {
   it('asks permission first, takes the wake key, subscribes with the server key, and registers both', async () => {
     const io: RecordingDevice = device();
     expect(await enablePush(7n, KEY, io)).toEqual({ status: 'on', applicationServerKey: KEY });
-    expect(io.log).toEqual(['permission', 'wake-key', 'subscribe:4,1,2', 'ask:RegisterPushTarget']);
+    expect(io.log).toEqual(['permission', 'wake-key', 'certificate:the wake key', 'subscribe:4,1,2', 'ask:RegisterPushTarget']);
     const [registered] = io.asked as unknown as [{ RegisterPushTarget: Record<string, string> }];
-    expect(registered.RegisterPushTarget).toMatchObject({ device_id: 'device-aaaaaaaaaaaa', endpoint: SUB.endpoint, p256dh: 'BAEC', auth: 'CQk' });
+    expect(registered.RegisterPushTarget).toMatchObject({ device_id: CERTIFIED.deviceId, device_certificate: CERTIFIED.certificate, endpoint: SUB.endpoint, p256dh: 'BAEC', auth: 'CQk' });
     expect(registered.RegisterPushTarget.wake_key).toHaveLength(1579);
     expect(registered.RegisterPushTarget.wake_key.startsWith('BwcH')).toBe(true);
   });
@@ -74,6 +82,11 @@ describe('turning push on', () => {
     const io: RecordingDevice = device({ wakeKeyFails: true });
     await expect(enablePush(7n, KEY, io)).rejects.toThrow(/wake key/);
     expect(io.log).toEqual(['permission', 'wake-key']);
+  });
+  it('subscribes nothing when the agent shows no certificate for the wake key', async () => {
+    const io: RecordingDevice = device({ uncertified: true });
+    await expect(enablePush(7n, KEY, io)).rejects.toThrow(/certificate/);
+    expect(io.log).toEqual(['permission', 'wake-key', 'certificate:the wake key']);
   });
   it('stops at a refused or dismissed permission, subscribing nothing', async () => {
     for (const permission of ['denied', 'default'] as const) {
@@ -118,6 +131,6 @@ describe('turning push on from onboarding, whose tap already asked', () => {
   it('subscribes and registers with the wake key, as the settings switch does', async () => {
     const io: RecordingDevice = device();
     expect(await subscribeWithPermission(Promise.resolve('granted'), 7n, io)).toBe('subscribed');
-    expect(io.log).toEqual(['ask:GetPushKey', 'wake-key', 'subscribe:4,1,2', 'ask:RegisterPushTarget']);
+    expect(io.log).toEqual(['ask:GetPushKey', 'wake-key', 'certificate:the wake key', 'subscribe:4,1,2', 'ask:RegisterPushTarget']);
   });
 });

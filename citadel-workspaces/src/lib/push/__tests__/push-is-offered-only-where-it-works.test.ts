@@ -1,10 +1,10 @@
 /**
- * Where Web Push can work (support.ts), this device's id (device-id.ts) and the server's answers
+ * Where Web Push can work (support.ts), this device's certified id (device-certificate.ts) and the server's answers
  * (server-answers.ts).
  */
 import { describe, expect, it } from 'vitest';
 import { iosVersion, pushSupport, type PushEnvironment } from '../support';
-import { DEVICE_ID_KEY, DEVICE_ID_SHAPE, pushDeviceId } from '../device-id';
+import { certificateOf } from '../device-certificate';
 import { answers, readPushAnswer, type PushRequest } from '../server-answers';
 
 const IPHONE_17: string = 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_2 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.2 Mobile/15E148 Safari/604.1';
@@ -38,24 +38,15 @@ describe('push support', () => {
 });
 
 describe('the device id', () => {
-  type MemoryStore = { get: (k: string) => Promise<unknown>; put: (k: string, v: string) => Promise<void>; data: Map<string, unknown> };
-  const memory = (initial: unknown): MemoryStore => {
-    const data: Map<string, unknown> = new Map([[DEVICE_ID_KEY, initial]]);
-    return { data, get: async (k: string): Promise<unknown> => data.get(k), put: async (k: string, v: string): Promise<void> => { data.set(k, v); } };
-  };
-  const random = (b: Uint8Array): Uint8Array => crypto.getRandomValues(b);
-
-  it('is made once, in the server\'s shape, and then kept', async () => {
-    const store: MemoryStore = memory(undefined);
-    const first: string = await pushDeviceId(store, random);
-    expect(first).toMatch(DEVICE_ID_SHAPE);
-    expect(await pushDeviceId(store, random)).toBe(first);
+  const ID: string = '0123456789abcdef0123456789abcdef';
+  it('is the certificate\'s, as the agent names it', () => {
+    expect(certificateOf({ device_id_hex: ID, certificate_b64: 'Y2VydA' })).toEqual({ deviceId: ID, certificate: 'Y2VydA' });
   });
-  it('replaces a stored value of the wrong shape', async () => {
-    const store: MemoryStore = memory('short');
-    const id: string = await pushDeviceId(store, random);
-    expect(id).not.toBe('short');
-    expect(store.data.get(DEVICE_ID_KEY)).toBe(id);
+  it('is refused when the agent names none, or not in lowercase hex', () => {
+    for (const id of [undefined, '', ID.toUpperCase(), ID.slice(1), `${ID}00`]) {
+      expect(() => certificateOf({ device_id_hex: id, certificate_b64: 'Y2VydA' })).toThrow('no device id');
+    }
+    expect(() => certificateOf({ device_id_hex: ID, certificate_b64: '' })).toThrow('no certificate');
   });
 });
 
@@ -68,7 +59,7 @@ describe('the server\'s answers', () => {
     for (const other of [null, 'GetPushKey', { IceServers: {} }, { PushKey: { application_server_key: 'not b64!' } }, { PushKey: {} }]) expect(readPushAnswer(other)).toBeNull();
   });
   it('are matched to the request they answer', () => {
-    const register: PushRequest = { RegisterPushTarget: { device_id: 'd1', endpoint: 'e', p256dh: 'p', auth: 'a', wake_key: 'w' } };
+    const register: PushRequest = { RegisterPushTarget: { device_id: 'd1', endpoint: 'e', p256dh: 'p', auth: 'a', wake_key: 'w', device_certificate: 'c' } };
     expect(answers(register, { kind: 'registered', deviceId: 'd1' })).toBe(true);
     expect(answers(register, { kind: 'registered', deviceId: 'd2' })).toBe(false);
     expect(answers('GetPushKey', { kind: 'registered', deviceId: 'd1' })).toBe(false);
