@@ -48,6 +48,15 @@ fn identity(config: &ServerConfig) -> Arc<crate::kernel::server_identity::Server
     )
 }
 
+/// The host's mailbox: here the native, in-memory one, under the shipped `[mailbox]` quota.
+fn mailbox() -> Arc<dyn crate::kernel::mailbox::MailboxHost> {
+    let limits = crate::kernel::mailbox::config::resolve(hosted_config().mailbox.as_ref())
+        .expect("the shipped [mailbox]");
+    Arc::new(crate::kernel::mailbox::native::NativeMailbox::new(
+        limits.quota,
+    ))
+}
+
 type Slot = Arc<Mutex<Option<AsyncWorkspaceServerKernel<StackedRatchet>>>>;
 
 async fn hosted_with(meter: Arc<dyn UsageMeter>) -> Slot {
@@ -73,6 +82,7 @@ async fn hosted_with(meter: Arc<dyn UsageMeter>) -> Slot {
         identity(&config),
         None,
         None,
+        mailbox(),
     )
     .await
     .expect("the hosted kernel builds");
@@ -131,6 +141,7 @@ async fn a_hosted_kernel_keeps_chat_files_only_as_large_as_its_config_says() {
             identity(&config),
             None,
             None,
+            mailbox(),
         )
         .await
     };
@@ -160,4 +171,39 @@ async fn a_hosted_kernel_keeps_chat_files_only_as_large_as_its_config_says() {
         let error = format!("{:?}", built(unsaid).await.err().expect("built without it"));
         assert!(error.contains(key), "{error}");
     }
+}
+
+#[tokio::test]
+async fn a_hosted_kernel_without_its_mailbox_table_does_not_build() {
+    let telemetry = HostedTelemetry {
+        support_grants: None,
+        turn_usage: None,
+        usage_meter: Arc::new(CountingMeter::default()),
+        kernel_ready: Box::new(|_| {}),
+    };
+    let config = ServerConfig {
+        mailbox: None,
+        ..hosted_config()
+    };
+    let built = hosted_kernel(
+        &config,
+        &BackendType::InMemory,
+        None,
+        None,
+        telemetry,
+        None,
+        None,
+        None,
+        None,
+        identity(&config),
+        None,
+        None,
+        mailbox(),
+    )
+    .await;
+    let refused = built.err().expect("no [mailbox]: no kernel");
+    assert!(
+        refused.to_string().contains("[mailbox] must be set"),
+        "{refused}"
+    );
 }

@@ -110,6 +110,11 @@ export class TenantPush {
     return "Scheduled";
   }
 
+  /** The device ids `userId` registered for push, in no particular order. */
+  devicesOf(userId) {
+    return this.sql.exec("SELECT device_id FROM push_targets WHERE user_id = ?", userId).toArray().map((r) => r.device_id);
+  }
+
   /** The device acked its mailbox up to `upTo`: a notice it covers is no longer pending. */
   acked({ userId, deviceId, upTo }) {
     this.#write(userId, deviceId, acked(this.#pending(userId, deviceId), upTo));

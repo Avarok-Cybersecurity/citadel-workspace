@@ -741,6 +741,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "citadel-multipath"
+version = "0.1.0"
+dependencies = [
+ "minicbor",
+]
+
+[[package]]
 name = "citadel-support-signature"
 version = "0.1.0"
 dependencies = [
@@ -774,6 +781,7 @@ name = "citadel-tenant-server-wasm"
 version = "0.1.0"
 dependencies = [
  "citadel-identity",
+ "citadel-multipath",
  "citadel-support-signature",
  "citadel-workspace-server-kernel",
  "citadel-workspace-types",
@@ -808,6 +816,7 @@ dependencies = [
  "citadel-app-signature",
  "citadel-identity",
  "citadel-ihttp-types",
+ "citadel-multipath",
  "citadel-workspace-types",
  "citadel_io",
  "citadel_logging",
@@ -2826,6 +2835,26 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "5de893c32cde5f383baa4c04c5d6dbdd735cfd4a794b0debdb2bb1b421da5ff4"
 dependencies = [
  "autocfg",
+]
+
+[[package]]
+name = "minicbor"
+version = "2.3.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "e7244eafd1e09e7c4e33043881997aa6ab6dffff3ed2cee3395a278980481d6e"
+dependencies = [
+ "minicbor-derive",
+]
+
+[[package]]
+name = "minicbor-derive"
+version = "0.19.5"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "84f5ad8dfe10176465fe33f19ecfcf08783ba66630fdb40b2e4542547c1046f0"
+dependencies = [
+ "proc-macro2",
+ "quote",
+ "syn 2.0.119",
 ]
 
 [[package]]

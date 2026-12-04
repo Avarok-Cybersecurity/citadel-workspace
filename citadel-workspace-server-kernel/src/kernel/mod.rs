@@ -41,6 +41,7 @@ pub mod ice_servers;
 pub mod identity_binding;
 /// A usage limit as the host states it: a count, or explicitly none.
 pub mod limit;
+pub mod mailbox;
 pub mod profile_limits;
 pub mod profile_update;
 #[cfg(test)]

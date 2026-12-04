@@ -63,6 +63,9 @@ citadel-ihttp-types = { path = "../citadel-internal-service/citadel-ihttp-types"
 # the server key, the challenge, /.well-known/citadel and binding verification. Pure, wasm32 clean.
 citadel-identity = { path = "../citadel-internal-service/citadel-identity" }
 hex = "0.4"
+# The mailbox, device directory and forwarding on members' C2S sessions (kernel::mailbox): the
+# rules, the wire and the service are the multipath crate's, shared with the agent that speaks to them.
+citadel-multipath = { path = "../citadel-internal-service/citadel-multipath", features = ["std"] }
 
 # Native: the production server — SQLite backend, SIGTERM drain.
 [target.'cfg(not(target_family = "wasm"))'.dependencies]
@@ -85,6 +88,8 @@ getrandom = { version = "0.3", features = ["wasm_js"] }
 citadel_sdk = { git = "https://github.com/Avarok-Cybersecurity/Citadel-Protocol", rev = "ec01de67", default-features = false }
 
 [dev-dependencies]
+# SQLite, the engine a Durable Object's storage runs, under the mailbox's SQL store (mailbox_sql_store.rs).
+rusqlite = { version = "0.32", features = ["bundled"] }
 citadel_sdk = { workspace = true, features = ["localhost-testing", "multi-threaded"] }
 citadel-internal-service = { path = "../citadel-internal-service/citadel-internal-service" }
 citadel-internal-service-connector = { path = "../citadel-internal-service/citadel-internal-service-connector" }

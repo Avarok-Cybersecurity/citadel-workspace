@@ -186,6 +186,8 @@ pub struct AsyncWorkspaceServerKernel<R: Ratchet> {
     billing_portal: crate::kernel::billing::BillingPortalHandle,
     /// Where members' devices register to be woken by push: the host's, or none.
     push_targets: crate::kernel::push_targets::PushTargetHostHandle,
+    /// The mailbox, directory and forwarding on members' sessions; none answers them `Unavailable`.
+    mailbox: Option<crate::kernel::mailbox::KernelMailbox>,
     /// Told when an admin changes the support grant: the host's mirror of it, or none.
     support_grants: crate::kernel::telemetry::SupportGrantObserverHandle,
     /// Where agents' TURN usage reports go: the host's relay quota, or none, which meters none.
@@ -257,6 +259,7 @@ impl<R: Ratchet> Clone for AsyncWorkspaceServerKernel<R> {
             sign_in_settings: self.sign_in_settings.clone(),
             billing_portal: self.billing_portal.clone(),
             push_targets: self.push_targets.clone(),
+            mailbox: self.mailbox.clone(),
             support_grants: self.support_grants.clone(),
             turn_usage: self.turn_usage.clone(),
             link_quota: self.link_quota.clone(),
@@ -318,6 +321,7 @@ impl<R: Ratchet + Send + Sync + 'static> AsyncWorkspaceServerKernel<R> {
             sign_in_settings: None,
             billing_portal: None,
             push_targets: None,
+            mailbox: None,
             support_grants: None,
             turn_usage: None,
             link_quota: None,
@@ -476,6 +480,11 @@ impl<R: Ratchet + Send + Sync + 'static> AsyncWorkspaceServerKernel<R> {
     /// `PushUnavailable`.
     pub fn set_push_targets(&mut self, host: crate::kernel::push_targets::PushTargetHostHandle) {
         self.push_targets = host;
+    }
+
+    /// Set by every server that starts (native or hosted), from its required `[mailbox]`.
+    pub fn set_mailbox(&mut self, mailbox: crate::kernel::mailbox::KernelMailbox) {
+        self.mailbox = Some(mailbox);
     }
 
     /// A push request from `user_id`: answered for a member, through the host's targets.
@@ -2113,6 +2122,7 @@ impl<R: Ratchet + Send + Sync + 'static> citadel_sdk::prelude::NetKernel<R>
                     // per-connection variables let a single user open N
                     // connections to multiply their effective limit.
                     let rate_limiter = this.rate_limiter.clone();
+                    let mut mailbox = this.mailbox.as_ref().map(|m| m.open(&user_id, current_cid));
 
                     // Main message processing loop for this connection
                     // Uses select! to handle both incoming messages and broadcasts
@@ -2127,7 +2137,11 @@ impl<R: Ratchet + Send + Sync + 'static> citadel_sdk::prelude::NetKernel<R>
 
                                 let within_rate = rate_limiter.try_consume(current_cid, crate::platform::Instant::now());
                                 let mut sent = true;
-                                for frame in crate::kernel::answer_frames::frames_for(&this, msg.as_ref(), &user_id, current_cid, within_rate).await {
+                                let frames = match crate::kernel::mailbox::answer(mailbox.as_ref(), msg.as_ref(), within_rate).await {
+                                    Some(frames) => frames,
+                                    None => crate::kernel::answer_frames::frames_for(&this, msg.as_ref(), &user_id, current_cid, within_rate).await,
+                                };
+                                for frame in frames {
                                     if let Err(e) = tx.send(frame).await {
                                         error!(target: "citadel", "[ASYNC_KERNEL] Failed to send response: {:?}", e);
                                         sent = false;
@@ -2135,6 +2149,14 @@ impl<R: Ratchet + Send + Sync + 'static> citadel_sdk::prelude::NetKernel<R>
                                     }
                                 }
                                 if !sent {
+                                    break;
+                                }
+                            }
+
+                            // An envelope another session forwarded to this device.
+                            Some(frame) = crate::kernel::mailbox::SessionMailbox::next_forwarded(&mut mailbox) => {
+                                if let Err(e) = tx.send(frame).await {
+                                    error!(target: "citadel", "[ASYNC_KERNEL] Failed to send a forwarded envelope: {:?}", e);
                                     break;
                                 }
                             }

@@ -131,6 +131,10 @@ pub mod config {
         /// discover its key. Required by every server, with no default for any key. See
         /// `kernel::server_identity::config`.
         pub identity: Option<crate::kernel::server_identity::config::IdentityConfig>,
+        /// `[mailbox]`: how long the mailbox keeps an item for a member's offline device and
+        /// how much it holds. Required by every server, with no default for any key. See
+        /// `kernel::mailbox::config`.
+        pub mailbox: Option<crate::kernel::mailbox::config::MailboxConfig>,
     }
 
     /// What server egress must know about the deployment it runs in: the host its pages are
@@ -178,6 +182,7 @@ pub mod config {
                 .field("stun_servers", &self.stun_servers)
                 .field("path_policy", &self.path_policy)
                 .field("identity", &self.identity)
+                .field("mailbox", &self.mailbox)
                 .finish()
         }
     }
@@ -868,6 +873,7 @@ fn name_policy(
 /// `billing_portal` opens the tenant's billing portal for an admitted `OpenBillingPortal`
 /// (`kernel::billing`), or `None` for a host that has none. `push_targets` keeps members'
 /// devices' push subscriptions (`kernel::push_targets`), or `None` for a host that cannot push.
+/// `mailbox` keeps what waits for members' offline devices and wakes them (`kernel::mailbox`).
 #[allow(clippy::too_many_arguments)]
 pub async fn run_server_on<T: PlatformOps>(
     config: ServerConfig,
@@ -885,6 +891,7 @@ pub async fn run_server_on<T: PlatformOps>(
     server_identity: std::sync::Arc<kernel::server_identity::ServerIdentity>,
     billing_portal: kernel::billing::BillingPortalHandle,
     push_targets: kernel::push_targets::PushTargetHostHandle,
+    mailbox: std::sync::Arc<dyn kernel::mailbox::MailboxHost>,
 ) -> Result<(), NetworkError> {
     info!(target: "citadel", "Starting Citadel Workspace Server Kernel on an injected listener...");
     if kernel::server_identity::config::plan(config.identity.as_ref()).map_err(NetworkError::msg)?
@@ -920,6 +927,7 @@ pub async fn run_server_on<T: PlatformOps>(
         server_identity,
         billing_portal,
         push_targets,
+        mailbox,
     )
     .await?;
     let admission = name_policy(&kernel, sign_in.admission)?;
@@ -1026,6 +1034,7 @@ pub async fn run_server_with_site_verify(
     // protection that is not there.
     let link_quota = resolve_secure_link_quota(&config)?;
     let chat_document_limit = resolve_chat_document_limit(&config)?;
+    let mailbox = kernel::mailbox::config::resolve(config.mailbox.as_ref())?;
     let sign_in = kernel::sign_in::native::native_sign_in(
         config.sign_in.as_ref(),
         &|name| std::env::var(name).ok(),
@@ -1039,7 +1048,7 @@ pub async fn run_server_with_site_verify(
     let server_identity =
         kernel::server_identity::key_file::native_identity(config.identity.as_ref(), issued_at_s)
             .map_err(NetworkError::msg)?;
-    let kernel = workspace_kernel(
+    let mut kernel = workspace_kernel(
         &config,
         workspace_structure,
         first_connect_admin,
@@ -1063,6 +1072,8 @@ pub async fn run_server_with_site_verify(
         std::sync::Arc::new(server_identity),
     )
     .await?;
+    // In memory: a restart empties it, and senders' outboxes deposit again what was unacked.
+    kernel.set_mailbox(kernel::mailbox::KernelMailbox::native(mailbox));
     let admission = name_policy(&kernel, sign_in.admission)?;
     spawn_purges(kernel.clone());
 
@@ -1264,6 +1275,7 @@ mod server_config_debug_tests {
             app_server_egress: None,
             stun_servers: None,
             path_policy: None,
+            mailbox: None,
         }
     }
 

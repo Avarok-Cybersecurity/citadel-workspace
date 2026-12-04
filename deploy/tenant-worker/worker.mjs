@@ -22,16 +22,15 @@ import { acceptSocket } from "./control/sockets.mjs";
 import { enforcedEntitlements, METERING } from "./control/plans.mjs";
 import { limitOf } from "./control/entitlement-limits.mjs";
 import { runScheduled } from "./control/scheduled.mjs";
-import { objectStats } from "./control/object-stats.mjs";
-import { authVersions } from "./control/auth-versions.mjs";
 import { TenantSignIn } from "./control/tenant-sign-in.mjs";
-import { newInstance, nodeStorage, startNode } from "./control/tenant-node.mjs";
+import { newInstance, startNode } from "./control/tenant-node.mjs";
 import { nextAlarm, TenantTelemetry } from "./control/tenant-telemetry.mjs";
 import { TenantLinks } from "./control/tenant-links.mjs";
 import { SupportStore } from "./control/support-store.mjs";
 import { TenantIdentity } from "./control/tenant-identity.mjs";
-import { tenantPortal } from "./control/billing-portal.mjs";
+import { TenantObjectCalls } from "./control/tenant-object-calls.mjs";
 import { objectPush } from "./control/push/config.mjs";
+import { mailboxWake } from "./control/push/mailbox-wake.mjs";
 
 const FLUSH_MS = METERING.flush_seconds * 1000;
 /** Periods `usage()` reports: the current one and the one before, whose final totals the monitor may not have seen. */
@@ -45,7 +44,7 @@ export default {
   scheduled: (_controller, env) => runScheduled(ioFor(env), config(env)),
 };
 
-export class WorkspaceServerV2 extends DurableObject {
+export class WorkspaceServerV2 extends TenantObjectCalls(DurableObject) {
   constructor(ctx, env) {
     super(ctx, env); // sets this.ctx and this.env
     this.wasm = null;
@@ -77,6 +76,8 @@ export class WorkspaceServerV2 extends DurableObject {
     this.links = new TenantLinks(ctx.storage, { ready: () => this.telemetry.ready() });
     // Wake notices for devices whose app is closed (control/push); delivery backoff on the same alarm.
     this.push = objectPush(ctx.storage.sql, env);
+    // What the node tells the object of mailbox deposits and acks (control/push/mailbox-wake.mjs).
+    this.mailbox = mailboxWake({ push: this.push, deposited: (deposit) => this.pushDeposited(deposit) });
     this.purges = [this.telemetry, this.links, this.push];
     ctx.blockConcurrencyWhile(async () => {
       await this.provisioning.load();
@@ -100,32 +101,6 @@ export class WorkspaceServerV2 extends DurableObject {
     await this.#arm(false);
   }
 
-  /** RPC for discovery (dispatch.mjs): whether this workspace requires a check to sign in. */
-  admissionRequired() {
-    return this.signIn.required();
-  }
-
-  /** RPC for discovery: the `/.well-known/citadel` bytes, or null (logged) without a server key. */
-  wellKnown() {
-    return this.identity.document(Math.floor(Date.now() / 1000));
-  }
-
-  /** RPC from the control plane (tenant-domains.mjs): a custom domain was attached. */
-  async setDomains(identity) {
-    await this.provisioning.setIdentity(identity);
-    this.identity.domainsChanged(this.server !== null);
-  }
-
-  /** RPC from the control plane (control/support.mjs), once it has verified a signed support request. */
-  supportListTelemetry(query, nowMs) {
-    return this.telemetry.supportRead(query, nowMs);
-  }
-
-  /** RPC from the control plane: the D1 name, for an object provisioned without one. */
-  async adoptDisplayName(display_name) {
-    return this.provisioning.adoptDisplayName(display_name);
-  }
-
   /** RPC from the control plane: the plan changed (a new billing period among it). */
   async setEntitlements(entitlements) {
     await this.provisioning.setEntitlements(entitlements);
@@ -140,14 +115,6 @@ export class WorkspaceServerV2 extends DurableObject {
     this.#flush(now);
     const { entitlements } = this.provisioning.summary();
     return { entitlements, periods: this.usageTable.recent(REPORTED_PERIODS), storage_bytes: this.ctx.storage.sql.databaseSize };
-  }
-
-  /** This tenant's billing portal, by its provisioned tenant id (control/billing-portal.mjs); the node asks once the kernel admits a member. */
-  billingPortal() { return tenantPortal(ioFor(this.env), config(this.env), this.provisioning.tenantId()); }
-
-  /** RPC for the monitor: the stored accounts counted by auth-record version (read-only; no HTTP route). */
-  authVersions() {
-    return authVersions(this.ctx.storage.sql, (this.wasm ??= newInstance()));
   }
 
   /** From a mailbox deposit (control/push/tenant-push.mjs `deposited`): wake the device, and arm any backoff. */
@@ -220,18 +187,9 @@ export class WorkspaceServerV2 extends DurableObject {
       identity: this.identity.host(),
       billingPortal: () => this.billingPortal(),
       push: this.push.host(),
+      mailbox: this.mailbox,
     });
     console.log(`[tenant] node started in ${Date.now() - t0} ms`);
-  }
-
-  /** The object's SQLite storage as the node's backend sees it (control/tenant-node.mjs). */
-  storage() {
-    return nodeStorage(this.ctx.storage, () => this.provisioning.summary().entitlements);
-  }
-
-  /** RPC, for the local proofs only: the Worker calls it when TENANT_DIAGNOSTICS is on (dispatch.mjs). */
-  stats() {
-    return objectStats(this);
   }
 
   async fetch(request) {
