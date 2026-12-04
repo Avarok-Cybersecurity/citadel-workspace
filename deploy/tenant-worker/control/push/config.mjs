@@ -9,6 +9,7 @@ import { pushPolicy } from "./notifier-policy.mjs";
 import { parseVapidKey } from "./vapid.mjs";
 import { TenantPush } from "./tenant-push.mjs";
 import { NO_NOTIFY, WebPushNotify } from "./web-push-notify.mjs";
+import { wakeSealPort } from "./wake-seal.mjs";
 
 /** A var that must be a whole number within [min, max]. */
 function wholeIn(env, name, min, max) {
@@ -38,13 +39,13 @@ export function pushConfig(env) {
 export function objectPush(sql, env) {
   const cfg = pushConfig(env);
   const subtle = crypto.subtle;
+  const randomBytes = (n) => crypto.getRandomValues(new Uint8Array(n));
   if (cfg.key === null) console.warn("[tenant] WEB_PUSH_VAPID_KEY is not set: no push notifications are sent");
   const notify = cfg.key === null
     ? NO_NOTIFY
-    : new WebPushNotify({
-      jwk: cfg.key, subject: cfg.subject, ttlSeconds: cfg.ttlSeconds,
-      io: { subtle, fetch: (url, init) => fetch(url, init), nowMs: Date.now, randomBytes: (n) => crypto.getRandomValues(new Uint8Array(n)) },
-    });
-  // Math.random only spreads retries (jitter); nothing secret depends on it.
-  return new TenantPush(sql, { notify, policy: cfg.policy, maxDevices: cfg.maxDevices, io: { subtle, nowMs: Date.now, random: Math.random } });
+    : new WebPushNotify({ jwk: cfg.key, subject: cfg.subject, ttlSeconds: cfg.ttlSeconds, io: { subtle, fetch: (url, init) => fetch(url, init), nowMs: Date.now, randomBytes } });
+  // Math.random only spreads backoffs (jitter); nothing secret depends on it.
+  return new TenantPush(sql, {
+    notify, seal: wakeSealPort(randomBytes), policy: cfg.policy, maxDevices: cfg.maxDevices, io: { subtle, nowMs: Date.now, random: Math.random },
+  });
 }

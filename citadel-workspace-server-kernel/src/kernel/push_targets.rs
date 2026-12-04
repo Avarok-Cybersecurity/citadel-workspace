@@ -11,13 +11,15 @@ use citadel_workspace_types::structs::Permission;
 use citadel_workspace_types::WorkspaceProtocolResponse;
 use std::sync::Arc;
 
-/// A device's subscription as the member hands it in. The host validates it (endpoint, keys).
+/// A device's subscription as the member hands it in, with the device's ML-KEM-768 wake key.
+/// The host validates all of it (endpoint, keys) and refuses a subscription without a wake key.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PushSubscriptionIn {
     pub device_id: String,
     pub endpoint: String,
     pub p256dh: String,
     pub auth: String,
+    pub wake_key: String,
 }
 
 /// Why the host stored nothing, in words fit to show the member.

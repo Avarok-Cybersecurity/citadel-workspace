@@ -380,11 +380,17 @@ pub enum WorkspaceProtocolRequest {
     /// earlier one. While the device's app is closed, the server pushes it a generic wake notice
     /// (never content or a sender) when something waits for it. `PushTargetRegistered` or
     /// `PushUnavailable`.
+    ///
+    /// `wake_key` is the device's ML-KEM-768 public key (base64url, 1184 bytes): every notice is
+    /// sealed to it (citadel-wake-seal) inside the push service's P-256 layer, so a break of P-256
+    /// exposes only that the device has mail. A registration without a valid one is refused;
+    /// there is no plaintext fallback.
     RegisterPushTarget {
         device_id: String,
         endpoint: String,
         p256dh: String,
         auth: String,
+        wake_key: String,
     },
 
     /// Forget this device's push subscription. `PushTargetUnregistered`.

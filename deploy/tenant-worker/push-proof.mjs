@@ -11,10 +11,13 @@
  * deposit has no caller yet (the mailbox, R3), and the push path itself is held by
  * test/push-notifier.test.mjs.
  */
-import { rmSync, writeFileSync } from "node:fs";
+import { readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { check, client, DEV_OVERRIDES, provision, request, requestOnceEnrolled, secret, short, startWrangler, stats, stopWrangler, verdict } from "./proof-lib.mjs";
 import { vapidPublicKey } from "./control/push/vapid.mjs";
+import "../../citadel-workspaces/public/wake-seal/wake-seal.js";
+
+const wakeSeal = await globalThis.CitadelWakeSeal.instantiate(readFileSync(new URL("../../citadel-workspaces/public/wake-seal/wake_seal.wasm", import.meta.url)));
 
 const [persistTo] = process.argv.slice(2);
 if (!persistTo) {
@@ -29,11 +32,15 @@ let wrangler = null;
 let c = null;
 const envFile = join(persistTo, "push-proof.env");
 
-/** A browser-shaped subscription on Chromium's push service; its keys are never used to decrypt. */
+/** A browser-shaped subscription on Chromium's push service with a device wake key; its keys are never used to decrypt. */
 async function subscription() {
   const pair = await crypto.subtle.generateKey({ name: "ECDH", namedCurve: "P-256" }, true, ["deriveBits"]);
   const p256dh = Buffer.from(await crypto.subtle.exportKey("raw", pair.publicKey)).toString("base64url");
-  return { endpoint: `https://fcm.googleapis.com/fcm/send/${secret()}`, p256dh, auth: Buffer.from(crypto.getRandomValues(new Uint8Array(16))).toString("base64url") };
+  const wake = wakeSeal.keypair(crypto.getRandomValues(new Uint8Array(wakeSeal.KEYGEN_RANDOM_LEN)));
+  return {
+    endpoint: `https://fcm.googleapis.com/fcm/send/${secret()}`, p256dh, auth: Buffer.from(crypto.getRandomValues(new Uint8Array(16))).toString("base64url"),
+    wake_key: Buffer.from(wake.publicKey).toString("base64url"),
+  };
 }
 
 try {
@@ -53,6 +60,8 @@ try {
   check(results, "the object holds one push target", (await stats(tenant)).push?.targets === 1, short((await stats(tenant)).push));
   const refused = await request(c, { RegisterPushTarget: { device_id: deviceId, ...(await subscription()), endpoint: "https://collector.example/x" } });
   check(results, "an endpoint that is not a push service is refused with its reason", /not a known push service/.test(refused.PushUnavailable?.reason ?? ""), short(refused));
+  const noWakeKey = await request(c, { RegisterPushTarget: { device_id: deviceId, ...(await subscription()), wake_key: "" } });
+  check(results, "a device without an ML-KEM-768 wake key is refused: no plaintext notice", /wake key/.test(noWakeKey.PushUnavailable?.reason ?? ""), short(noWakeKey));
   const gone = await request(c, { UnregisterPushTarget: { device_id: deviceId } });
   check(results, "unregistering forgets it", gone.PushTargetUnregistered?.device_id === deviceId && (await stats(tenant)).push?.targets === 0, short(gone));
   await c.disconnect();

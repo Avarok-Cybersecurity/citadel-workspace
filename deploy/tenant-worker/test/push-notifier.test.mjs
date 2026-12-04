@@ -8,7 +8,7 @@
 import { runInDurableObject } from "cloudflare:test";
 import { describe, expect, it } from "vitest";
 import { freeTenant, outbound } from "./helpers.mjs";
-import { browserDecrypt, browserSubscription, vapidKeyOf } from "./push-helpers.mjs";
+import { browserDecrypt, browserSubscription, deviceOpen, fromBase64url, vapidKeyOf } from "./push-helpers.mjs";
 import { fetchNotice } from "../control/push/notice.mjs";
 import { parseVapidKey, vapidPublicKey } from "../control/push/vapid.mjs";
 import { toHex } from "../control/sign-in-code.mjs";
@@ -45,7 +45,19 @@ describe("a deposit for a subscribed device", () => {
     expect(sent[0].url).toBe(device.json.endpoint);
     expect(sent[0].headers).toMatchObject({ "content-encoding": "aes128gcm", ttl: "86400", urgency: "high" });
     expect(vapidKeyOf(sent[0].headers.authorization)).toBe(vapidPublicKey(parseVapidKey(env.WEB_PUSH_VAPID_KEY)));
-    expect(toHex(await browserDecrypt(device, sent[0].body))).toBe(toHex(fetchNotice(5n)));
+    expect(toHex(await deviceOpen(device, sent[0].body))).toBe(toHex(fetchNotice(5n)));
+  });
+
+  it("seals the notice to the device's wake key inside the P-256 layer, so P-256 alone reveals nothing", async () => {
+    const { object, calls, device, user } = await subscribed("pn");
+    await deposit(object, user, 5n);
+    const payload = new TextDecoder().decode(await browserDecrypt(device, pushes(calls)[0].body));
+    expect(payload).toMatch(/^[A-Za-z0-9_-]+$/);
+    const inner = fromBase64url(payload);
+    expect(inner[0]).toBe(0xc5);
+    expect(toHex(inner)).not.toContain(toHex(fetchNotice(5n)));
+    const stranger = await browserSubscription();
+    await expect(deviceOpen({ ...device, wakeSecret: stranger.wakeSecret }, pushes(calls)[0].body)).rejects.toMatchObject({ code: "rejected" });
   });
 
   it("is never sent again however long the batch stays unread: no reminders", async () => {
@@ -66,7 +78,7 @@ describe("a deposit for a subscribed device", () => {
     await inObject(object, (i) => i.push.runDue(Date.now() + 15_000));
     const sent = pushes(calls);
     expect(sent).toHaveLength(2);
-    expect(toHex(await browserDecrypt(device, sent[1].body))).toBe(toHex(fetchNotice(8n)));
+    expect(toHex(await deviceOpen(device, sent[1].body))).toBe(toHex(fetchNotice(8n)));
     await inObject(object, (i) => i.push.runDue(Date.now() + ALMOST_A_DAY));
     expect(pushes(calls)).toHaveLength(2);
   });
@@ -171,5 +183,23 @@ describe("registering a subscription", () => {
       i.push.register("u", "short", good),
     ]));
     for (const r of refusals) expect(r.refused).toEqual(expect.any(String));
+  });
+
+  it("refuses a subscription without a valid ML-KEM-768 wake key: there is no plaintext fallback", async () => {
+    const { object } = await freeTenant("pn");
+    const { wakeKey: _dropped, ...noWakeKey } = (await browserSubscription()).json;
+    const good = (await browserSubscription()).json;
+    const notMlKem = btoa(String.fromCharCode(...new Uint8Array(1184).fill(0xff))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+    const refusals = await inObject(object, async (i) => [
+      await i.push.register("u", DEVICE, noWakeKey),
+      await i.push.register("u", DEVICE, { ...good, wakeKey: good.wakeKey.slice(0, 40) }),
+      await i.push.register("u", DEVICE, { ...good, wakeKey: notMlKem }),
+    ]);
+    expect(refusals).toEqual([
+      { refused: expect.stringMatching(/no ML-KEM-768 wake key/) },
+      { refused: expect.stringMatching(/no ML-KEM-768 wake key/) },
+      { refused: expect.stringMatching(/not an ML-KEM-768 public key/) },
+    ]);
+    expect(await inObject(object, (i) => i.push.summary().targets)).toBe(0);
   });
 });

@@ -8,28 +8,13 @@ import { pushDeviceId } from './device-id';
 import { workspacePushServerPort } from './push-server-port';
 import type { PushRequest } from './server-answers';
 import type { BrowserSubscription, PushDeviceIO } from './subscribe';
-import { pushSupport, type PushSupport } from './support';
+import { browserPushSupport } from './browser-support';
+import { askWorkerForWakeKey } from './wake-key';
 
 /** How long a push request waits for the server. */
 const PUSH_REQUEST_TIMEOUT_MS: number = 15_000;
-
-function standalone(): boolean {
-  const iosStandalone: unknown = (navigator as Navigator & { standalone?: unknown }).standalone;
-  return iosStandalone === true || window.matchMedia('(display-mode: standalone)').matches;
-}
-
-export function browserPushSupport(): PushSupport {
-  const hasNotification: boolean = 'Notification' in window;
-  return pushSupport({
-    userAgent: navigator.userAgent,
-    maxTouchPoints: navigator.maxTouchPoints,
-    standalone: standalone(),
-    hasServiceWorker: 'serviceWorker' in navigator,
-    hasPushManager: 'PushManager' in window,
-    hasNotification,
-    permission: hasNotification ? Notification.permission : null,
-  });
-}
+/** How long the service worker may take to hand over the wake key: the first time it makes the key pair. */
+const WAKE_KEY_TIMEOUT_MS: number = 15_000;
 
 async function registration(): Promise<ServiceWorkerRegistration | null> {
   return (await navigator.serviceWorker.getRegistration()) ?? null;
@@ -58,6 +43,11 @@ export const browserPushIO: PushDeviceIO = {
   async unsubscribe(): Promise<void> {
     const subscription: PushSubscription | null = (await (await registration())?.pushManager.getSubscription()) ?? null;
     if (subscription !== null) await subscription.unsubscribe();
+  },
+  async wakeKey(): Promise<Uint8Array> {
+    const worker: ServiceWorker | null = (await registration())?.active ?? null;
+    if (worker === null) throw new Error('the app\'s service worker is not running in this browser');
+    return askWorkerForWakeKey(worker, WAKE_KEY_TIMEOUT_MS);
   },
   deviceId: (): Promise<string> => pushDeviceId(
     { get: (key: string): Promise<unknown> => dbGet<unknown>('keyValue', key), put: (key: string, value: string): Promise<void> => dbPut('keyValue', key, value) },

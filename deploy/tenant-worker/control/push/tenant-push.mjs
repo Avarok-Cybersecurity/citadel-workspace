@@ -5,8 +5,9 @@
  *
  * `deposited()` is what a mailbox deposit calls for its recipient device; `acked()` what a device's
  * ack calls. The decisions are notifier-policy.mjs's; the push itself is the NotifyPath handed in
- * (web-push-notify.mjs, or NO_NOTIFY). Retries ride the object's one alarm, as a member of
- * worker.mjs's `purges` (`purgeDue`, `purgeIfDue`).
+ * (web-push-notify.mjs, or NO_NOTIFY), carrying the notice sealed to the device's ML-KEM-768
+ * wake key (wake-seal.mjs) inside the push service's P-256 layer. Backoffs ride the object's one
+ * alarm, as a member of worker.mjs's `purges` (`purgeDue`, `purgeIfDue`).
  */
 import { toBase64url } from "../sign-in-code.mjs";
 import { fetchNotice } from "./notice.mjs";
@@ -17,7 +18,7 @@ import { deviceIdRefusal, parseSubscription } from "./subscription.mjs";
 export const PUSH_BATCH = 32;
 const SCHEMA = [
   `CREATE TABLE IF NOT EXISTS push_targets (user_id TEXT NOT NULL, device_id TEXT NOT NULL, endpoint TEXT NOT NULL,
-     p256dh BLOB NOT NULL, auth BLOB NOT NULL, topic TEXT NOT NULL, last_sent_ms INTEGER, PRIMARY KEY (user_id, device_id))`,
+     p256dh BLOB NOT NULL, auth BLOB NOT NULL, wake_key BLOB NOT NULL, topic TEXT NOT NULL, last_sent_ms INTEGER, PRIMARY KEY (user_id, device_id))`,
   // up_to is a u64: stored as its decimal text, since SQLite's integer is signed and JS numbers are not exact past 2^53.
   `CREATE TABLE IF NOT EXISTS push_pending (user_id TEXT NOT NULL, device_id TEXT NOT NULL, up_to TEXT NOT NULL,
      expires_ms INTEGER NOT NULL, attempt INTEGER NOT NULL, due_ms INTEGER NOT NULL, PRIMARY KEY (user_id, device_id))`,
@@ -28,12 +29,14 @@ const rowToPending = (r) => (r ? { up_to: BigInt(r.up_to), expires_ms: r.expires
 
 export class TenantPush {
   /**
-   * `notify`: a NotifyPath. `policy`: notifier-policy.mjs `pushPolicy`. `maxDevices`: the most
-   * push targets one account may hold. `io`: `{ subtle, nowMs, random }`.
+   * `notify`: a NotifyPath. `seal`: wake-seal.mjs `wakeSealPort`. `policy`: notifier-policy.mjs
+   * `pushPolicy`. `maxDevices`: the most push targets one account may hold. `io`:
+   * `{ subtle, nowMs, random }`.
    */
-  constructor(sql, { notify, policy, maxDevices, io }) {
+  constructor(sql, { notify, seal, policy, maxDevices, io }) {
     this.sql = sql;
     this.notify = notify;
+    this.seal = seal;
     this.policy = policy;
     this.maxDevices = maxDevices;
     this.io = io;
@@ -49,7 +52,7 @@ export class TenantPush {
 
   #target(userId, deviceId) {
     const r = this.sql.exec("SELECT * FROM push_targets WHERE user_id = ? AND device_id = ?", userId, deviceId).toArray()[0];
-    return r ? { ...r, p256dh: new Uint8Array(r.p256dh), auth: new Uint8Array(r.auth) } : null;
+    return r ? { ...r, p256dh: new Uint8Array(r.p256dh), auth: new Uint8Array(r.auth), wake_key: new Uint8Array(r.wake_key) } : null;
   }
 
   #write(userId, deviceId, pending) {
@@ -70,13 +73,14 @@ export class TenantPush {
     if (badDevice) return { refused: badDevice };
     const parsed = parseSubscription(subscription);
     if (parsed.refused) return parsed;
+    if (!(await this.seal.checkPublicKey(parsed.wakeKey))) return { refused: "the device's wake key is not an ML-KEM-768 public key" };
     const others = this.sql.exec("SELECT COUNT(*) AS n FROM push_targets WHERE user_id = ? AND device_id != ?", userId, deviceId).one().n;
     if (others >= this.maxDevices) return { refused: `an account may receive push notifications on at most ${this.maxDevices} devices` };
     const digest = await this.io.subtle.digest("SHA-256", new TextEncoder().encode(`${userId}\0${deviceId}`));
     const topic = toBase64url(new Uint8Array(digest).slice(0, 24));
     this.sql.exec(
-      "INSERT OR REPLACE INTO push_targets (user_id, device_id, endpoint, p256dh, auth, topic, last_sent_ms) VALUES (?, ?, ?, ?, ?, ?, NULL)",
-      userId, deviceId, parsed.endpoint, parsed.p256dh, parsed.auth, topic,
+      "INSERT OR REPLACE INTO push_targets (user_id, device_id, endpoint, p256dh, auth, wake_key, topic, last_sent_ms) VALUES (?, ?, ?, ?, ?, ?, ?, NULL)",
+      userId, deviceId, parsed.endpoint, parsed.p256dh, parsed.auth, parsed.wakeKey, topic,
     );
     return { registered: true };
   }
@@ -129,7 +133,7 @@ export class TenantPush {
     this.sql.exec("UPDATE push_targets SET last_sent_ms = ? WHERE user_id = ? AND device_id = ?", nowMs, userId, deviceId);
     let outcome;
     try {
-      outcome = await this.notify.notify(target, fetchNotice(pending.up_to));
+      outcome = await this.notify.notify(target, await this.seal.wakePayload(target.wake_key, fetchNotice(pending.up_to)));
     } catch (e) {
       if (e?.down) return this.#write(userId, deviceId, null);
       const unavailable = e?.unavailable === true;

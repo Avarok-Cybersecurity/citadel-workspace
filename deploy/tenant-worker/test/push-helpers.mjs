@@ -1,19 +1,38 @@
 /**
- * The browser's half of Web Push, for the tests: a subscription (`PushSubscription.toJSON()`'s
- * shape) with real keys, and RFC 8291 decryption of what the object sent to it, so a test reads
- * the notice the device would read rather than trusting the sender.
+ * The device's half of Web Push, for the tests: a subscription (`PushSubscription.toJSON()`'s
+ * shape) with real keys and a real wake key, RFC 8291 decryption of what the object sent to it,
+ * and the wake seal opened, so a test reads the notice the device would read rather than
+ * trusting the sender.
  */
+import "../../../citadel-workspaces/public/wake-seal/wake-seal.js";
+import wakeSealWasm from "../../../citadel-workspaces/public/wake-seal/wake_seal.wasm";
 import { fromBase64url, toBase64url } from "../control/sign-in-code.mjs";
+
+/** The service worker's half of the inner layer: the same loader and binary it runs. */
+export const deviceSeal = () => globalThis.CitadelWakeSeal.instantiate(wakeSealWasm);
 
 const subtle = crypto.subtle;
 const enc = new TextEncoder();
 
-/** A device: its subscription JSON and the private key and auth secret only the browser holds. */
+/**
+ * A device: its subscription JSON with its ML-KEM-768 wake key beside it, and what only the device
+ * holds: the P-256 private key and auth secret (its browser's), and the wake secret key (its
+ * service worker's).
+ */
 export async function browserSubscription(endpoint = `https://fcm.googleapis.com/fcm/send/${crypto.randomUUID()}`) {
   const pair = await subtle.generateKey({ name: "ECDH", namedCurve: "P-256" }, true, ["deriveBits"]);
   const publicKey = new Uint8Array(await subtle.exportKey("raw", pair.publicKey));
   const auth = crypto.getRandomValues(new Uint8Array(16));
-  return { json: { endpoint, expirationTime: null, keys: { p256dh: toBase64url(publicKey), auth: toBase64url(auth) } }, privateKey: pair.privateKey, publicKey, auth };
+  const seal = await deviceSeal();
+  const wake = seal.keypair(crypto.getRandomValues(new Uint8Array(seal.KEYGEN_RANDOM_LEN)));
+  const json = { endpoint, expirationTime: null, keys: { p256dh: toBase64url(publicKey), auth: toBase64url(auth) }, wakeKey: toBase64url(wake.publicKey) };
+  return { json, privateKey: pair.privateKey, publicKey, auth, wakeSecret: wake.secretKey };
+}
+
+/** What the device's service worker reads from a push: the browser's P-256 layer off, then the seal opened. */
+export async function deviceOpen(device, body) {
+  const payload = new TextDecoder().decode(await browserDecrypt(device, body));
+  return (await deviceSeal()).open(device.wakeSecret, fromBase64url(payload));
 }
 
 async function hkdf(salt, ikm, info, bytes) {

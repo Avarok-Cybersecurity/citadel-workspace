@@ -4,9 +4,12 @@
  * `checkPush` runs when the settings open: what this browser can do, whether the server offers
  * push (its key), and whether this device is already subscribed. `enablePush` runs from the
  * person's click and asks for notification permission FIRST, before anything is awaited: Safari
- * grants the prompt only inside the gesture. Then it subscribes and registers with the server.
+ * grants the prompt only inside the gesture. Then it takes this device's wake key from the
+ * service worker (every notice is sealed to it), subscribes, and registers both with the server.
+ * `subscribeWithPermission` is the same for onboarding, whose tap already asked (onboarding-seam.ts).
  */
 import type { PushSupport } from './support';
+import type { PushSubscriptionOutcome } from '@/lib/mobile-onboarding/lane-seams';
 import type { PushAnswer, RegisterPushTarget } from './server-answers';
 import type { PushServerPort } from './push-server-port';
 import { fromBase64url, toBase64url } from './device-id';
@@ -21,6 +24,8 @@ export interface PushDeviceIO {
   subscribe(applicationServerKey: Uint8Array): Promise<BrowserSubscription>;
   unsubscribe(): Promise<void>;
   deviceId(): Promise<string>;
+  /** This device's ML-KEM-768 wake key's public half, from the service worker (wake-key.ts). */
+  wakeKey(): Promise<Uint8Array>;
   server: PushServerPort;
 }
 
@@ -49,10 +54,28 @@ export async function checkPush(cid: bigint, io: PushDeviceIO): Promise<PushStat
 export async function enablePush(cid: bigint, applicationServerKey: string, io: PushDeviceIO): Promise<EnableOutcome> {
   const permission: NotificationPermission = await io.requestPermission();
   if (permission !== 'granted') return { status: 'permission-refused', permission };
+  return registerDevice(cid, applicationServerKey, io);
+}
+
+/** Onboarding's tap asked for `permission` already; the rest is enablePush's. */
+export async function subscribeWithPermission(permission: Promise<NotificationPermission>, cid: bigint, io: PushDeviceIO): Promise<PushSubscriptionOutcome> {
+  if ((await permission) !== 'granted') return 'denied';
+  const answer: PushAnswer = await io.server.ask(cid, 'GetPushKey');
+  if (answer.kind === 'unavailable') return 'unsupported';
+  if (answer.kind !== 'key') throw new Error(`GetPushKey was answered with ${answer.kind}`);
+  const outcome: EnableOutcome = await registerDevice(cid, answer.applicationServerKey, io);
+  return outcome.status === 'on' ? 'subscribed' : 'unsupported';
+}
+
+/** With permission granted: the wake key first (no subscription is made for a device without one), then subscribe and register. */
+async function registerDevice(cid: bigint, applicationServerKey: string, io: PushDeviceIO): Promise<EnableOutcome> {
+  const wakeKey: Uint8Array = await io.wakeKey();
   const subscription: BrowserSubscription = await io.subscribe(fromBase64url(applicationServerKey));
   const deviceId: string = await io.deviceId();
   const answer: PushAnswer = await io.server.ask(cid, {
-    RegisterPushTarget: { device_id: deviceId, endpoint: subscription.endpoint, p256dh: toBase64url(subscription.p256dh), auth: toBase64url(subscription.auth) },
+    RegisterPushTarget: {
+      device_id: deviceId, endpoint: subscription.endpoint, p256dh: toBase64url(subscription.p256dh), auth: toBase64url(subscription.auth), wake_key: toBase64url(wakeKey),
+    },
   });
   if (answer.kind === 'registered') return { status: 'on', applicationServerKey };
   // The server refused it: a browser subscription nobody will push to is dropped, not kept.

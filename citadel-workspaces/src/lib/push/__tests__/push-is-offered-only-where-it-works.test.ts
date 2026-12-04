@@ -68,7 +68,7 @@ describe('the server\'s answers', () => {
     for (const other of [null, 'GetPushKey', { IceServers: {} }, { PushKey: { application_server_key: 'not b64!' } }, { PushKey: {} }]) expect(readPushAnswer(other)).toBeNull();
   });
   it('are matched to the request they answer', () => {
-    const register: PushRequest = { RegisterPushTarget: { device_id: 'd1', endpoint: 'e', p256dh: 'p', auth: 'a' } };
+    const register: PushRequest = { RegisterPushTarget: { device_id: 'd1', endpoint: 'e', p256dh: 'p', auth: 'a', wake_key: 'w' } };
     expect(answers(register, { kind: 'registered', deviceId: 'd1' })).toBe(true);
     expect(answers(register, { kind: 'registered', deviceId: 'd2' })).toBe(false);
     expect(answers('GetPushKey', { kind: 'registered', deviceId: 'd1' })).toBe(false);

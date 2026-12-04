@@ -25,6 +25,7 @@ function fakeIO(support: PushSupport, opts: { permission?: NotificationPermissio
     subscribe: async (): Promise<BrowserSubscription> => { log.push('subscribe'); current = SUB; return SUB; },
     unsubscribe: async (): Promise<void> => { log.push('unsubscribe'); current = null; },
     deviceId: async (): Promise<string> => 'device-aaaaaaaaaaaa',
+    wakeKey: async (): Promise<Uint8Array> => new Uint8Array(1184).fill(7),
     server: {
       ask: async (_cid: bigint, r: PushRequest): Promise<PushAnswer> => {
         if (r === 'GetPushKey') return opts.key ?? { kind: 'key', applicationServerKey: 'BAEC' };

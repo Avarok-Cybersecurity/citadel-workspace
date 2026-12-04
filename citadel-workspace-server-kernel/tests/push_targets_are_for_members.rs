@@ -20,13 +20,21 @@ use std::sync::{Arc, Mutex};
 
 const KEY: &str = "BPublicVapidKeyForTheseTests";
 
-/// Targets by (account, device); refuses endpoints containing "refuse".
+/// Subscriptions by (account, device); refuses endpoints containing "refuse".
 #[derive(Default)]
-struct InMemoryTargets(Mutex<BTreeMap<(String, String), String>>);
+struct InMemoryTargets(Mutex<BTreeMap<(String, String), PushSubscriptionIn>>);
 
 impl InMemoryTargets {
     fn held(&self) -> Vec<(String, String)> {
         self.0.lock().unwrap().keys().cloned().collect()
+    }
+    fn wake_key_of(&self, user: &str, device: &str) -> Option<String> {
+        let key = (user.to_string(), device.to_string());
+        self.0
+            .lock()
+            .unwrap()
+            .get(&key)
+            .map(|sub| sub.wake_key.clone())
     }
 }
 
@@ -42,7 +50,7 @@ impl PushTargetHost for InMemoryTargets {
             ));
         }
         let key = (user_id.to_string(), sub.device_id.clone());
-        self.0.lock().unwrap().insert(key, sub.endpoint.clone());
+        self.0.lock().unwrap().insert(key, sub.clone());
         Ok(())
     }
     async fn unregister(&self, user_id: &str, device_id: &str) -> Result<(), PushRefused> {
@@ -78,6 +86,7 @@ fn register(device: &str, endpoint: &str) -> WorkspaceProtocolRequest {
         endpoint: endpoint.to_string(),
         p256dh: "p".to_string(),
         auth: "a".to_string(),
+        wake_key: "w".to_string(),
     }
 }
 
@@ -103,6 +112,8 @@ async fn a_member_gets_the_key_and_registers_and_unregisters_their_own_device() 
         matches!(&registered, WorkspaceProtocolResponse::PushTargetRegistered { device_id } if device_id == "phone"),
         "{registered:?}"
     );
+    // The device's wake key reaches the host, which seals every notice to it.
+    assert_eq!(targets.wake_key_of("alice", "phone").as_deref(), Some("w"));
     ask(&kernel, "bob", register("phone", "https://push/2")).await;
     // A guest may not read messages, so is never woken to fetch them.
     let guest = ask(&kernel, "gina", register("phone", "https://push/3")).await;

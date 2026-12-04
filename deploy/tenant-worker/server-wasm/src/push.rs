@@ -105,8 +105,12 @@ impl PushTargetHost for DurableObjectPush {
     }
 }
 
-/// `PushSubscription.toJSON()`'s shape, which the object validates.
+/// `PushSubscription.toJSON()`'s shape with the device's wake key beside it, which the object validates.
 fn subscription(sub: &PushSubscriptionIn) -> Result<JsValue, PushRefused> {
-    let json = serde_json::json!({ "endpoint": sub.endpoint, "keys": { "p256dh": sub.p256dh, "auth": sub.auth } });
+    let json = serde_json::json!({
+        "endpoint": sub.endpoint,
+        "keys": { "p256dh": sub.p256dh, "auth": sub.auth },
+        "wakeKey": sub.wake_key,
+    });
     js_sys::JSON::parse(&json.to_string()).map_err(|e| failed(format!("{e:?}")))
 }

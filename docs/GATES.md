@@ -265,7 +265,7 @@ there is judged as sampled and named.
 | `check-preview-ports-are-chosen-per-run.mjs` | No browser gate serves on a fixed port (lib/fixed-ports.mjs). |
 | `check-pwa-installable.mjs` | Fails the build if the app would stop being installable. |
 | `check-pwa-offline.mjs` | Verifies the promise the app makes when it says "Citadel has been installed and will now load without a connection". |
-| `check-pwa-push.mjs` | Web Push end to end in a real Chromium, against the production bundle (`vite preview` of dist/): the generated service worker with public/push-sw.js imported into it, and the page's wake (src/lib/push/page-wake.ts, bound in main.tsx). |
+| `check-pwa-push.mjs` | Web Push end to end in a real browser, against the production bundle (`vite preview` of dist/): the generated service worker with public/push-sw.js and the wake seal imported into it, and the page's wake (src/lib/push/page-wake.ts, bound in main.tsx). |
 | `check-pwa-update.mjs` | Verifies the promise the app makes when it says "A new version of Citadel is ready" — that an ALREADY-INSTALLED app notices a deployment and offers the user the reload, rather than serving yesterday's bundle forever. |
 | `check-reduced-motion.mjs` | Verifies the app honours prefers-reduced-motion, and that honouring it did not break the thing that depends on animations existing. |
 | `check-source-maps.mjs` | Every emitted JS chunk ships a usable source map. |

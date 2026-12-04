@@ -1217,12 +1217,14 @@ pub async fn process_command_with_user_and_cid<R: Ratchet + Send + Sync + 'stati
             endpoint,
             p256dh,
             auth,
+            wake_key,
         } => {
             let sub = PushSubscriptionIn {
                 device_id: device_id.clone(),
                 endpoint: endpoint.clone(),
                 p256dh: p256dh.clone(),
                 auth: auth.clone(),
+                wake_key: wake_key.clone(),
             };
             Ok(kernel
                 .push_for(actor_user_id, PushRequest::Register(sub))

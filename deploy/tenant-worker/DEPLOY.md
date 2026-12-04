@@ -106,6 +106,9 @@ push is sent and a device asking to subscribe is told so. Never make it by hand:
 `.github/workflows/web-push-vapid-key.yml`, which draws it in the runner and pipes it into
 `wrangler secret put` without printing it. Replacing it ends push for every subscribed device
 until each subscribes again, so that workflow refuses to replace one without `replace=true`.
+The VAPID key only signs; it protects nothing. Each notice is sealed to the device's own
+ML-KEM-768 wake key (citadel-wake-seal, vendored at `citadel-workspaces/public/wake-seal/`)
+inside the push service's P-256 layer, and a device that offers no wake key is refused.
 
 Turnstile: in the dashboard (Turnstile, the widget for that sitekey), the widget's hostnames must
 include `work.avarok.net`; the Worker also refuses a pass whose hostname is anything else
