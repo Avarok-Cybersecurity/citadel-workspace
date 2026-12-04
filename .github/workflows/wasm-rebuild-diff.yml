@@ -54,7 +54,10 @@ jobs:
             echo "::error::agent_ref must be a full 40-character lowercase commit id, not '$AGENT_REF'"
             exit 1
           fi
-          git -C citadel-internal-service fetch --no-tags origin "$AGENT_REF"
+          # --recurse-submodules=no: the agent's history names nested-submodule commits its remotes no
+          # longer serve (run 47354125787: "not our ref" for an old ILM pin); only the commit's own
+          # pins are fetched, by the update below.
+          git -C citadel-internal-service fetch --no-tags --recurse-submodules=no origin "$AGENT_REF"
           git -C citadel-internal-service checkout --detach "$AGENT_REF"
           git -C citadel-internal-service submodule update --init --recursive
           echo "Building the pkg for agent $AGENT_REF"
