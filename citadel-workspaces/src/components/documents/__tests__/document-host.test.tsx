@@ -47,6 +47,14 @@ describe('DocumentHost', () => {
     expect(screen.queryByTestId('document-read-only')).toBeNull();
   });
 
+  it('names the document by its title alone, whether the title or a lead fills the title bar', () => {
+    const { unmount } = render(<DocumentHost {...EDITABLE} />);
+    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Quarterly plan');
+    unmount();
+    render(<DocumentHost {...EDITABLE} lead={<span>tabs</span>} />);
+    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Quarterly plan');
+  });
+
   it('mounts the Citadel Docs page view on the blank document, with its page and zoom in the status bar', async () => {
     render(<DocumentHost {...EDITABLE} />);
     const editor: HTMLElement = screen.getByRole('region', { name: 'Citadel Docs editor' });
