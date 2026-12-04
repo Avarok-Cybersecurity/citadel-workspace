@@ -46,6 +46,7 @@ pub(super) async fn agent(data: &std::path::Path) -> SocketAddr {
     let service = applied(service, identity_config(idle, &backend).unwrap());
     let node = NodeBuilder::<StackedRatchet>::default()
         .with_stun_servers(citadel_sdk::test_common::LOCALHOST_STUN_SERVERS)
+        .with_direct_path(citadel_sdk::prelude::DirectPathPolicy::CONSERVATIVE)
         .with_node_type(NodeType::Peer)
         .with_backend(backend)
         .with_insecure_skip_cert_verification()
