@@ -866,7 +866,8 @@ fn name_policy(
 /// apps' `net.server` requests (`kernel::apps::egress`), or `None` for a host that has none.
 /// `network` is what the host says about the network: its STUN servers (`crate::network`).
 /// `billing_portal` opens the tenant's billing portal for an admitted `OpenBillingPortal`
-/// (`kernel::billing`), or `None` for a host that has none.
+/// (`kernel::billing`), or `None` for a host that has none. `push_targets` keeps members'
+/// devices' push subscriptions (`kernel::push_targets`), or `None` for a host that cannot push.
 #[allow(clippy::too_many_arguments)]
 pub async fn run_server_on<T: PlatformOps>(
     config: ServerConfig,
@@ -883,6 +884,7 @@ pub async fn run_server_on<T: PlatformOps>(
     network: network::HostedNetwork,
     server_identity: std::sync::Arc<kernel::server_identity::ServerIdentity>,
     billing_portal: kernel::billing::BillingPortalHandle,
+    push_targets: kernel::push_targets::PushTargetHostHandle,
 ) -> Result<(), NetworkError> {
     info!(target: "citadel", "Starting Citadel Workspace Server Kernel on an injected listener...");
     if kernel::server_identity::config::plan(config.identity.as_ref()).map_err(NetworkError::msg)?
@@ -917,6 +919,7 @@ pub async fn run_server_on<T: PlatformOps>(
         server_egress,
         server_identity,
         billing_portal,
+        push_targets,
     )
     .await?;
     let admission = name_policy(&kernel, sign_in.admission)?;

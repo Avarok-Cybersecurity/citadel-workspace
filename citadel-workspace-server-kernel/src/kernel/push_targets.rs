@@ -1,0 +1,86 @@
+//! `GetPushKey`, `RegisterPushTarget`, `UnregisterPushTarget`: where a member's device can be
+//! woken while its app is closed (MultipathMessenger part 3.6).
+//!
+//! The kernel decides WHO may register; it never pushes. Pushing needs the subscription's
+//! endpoint and the server's signing key, which only the host holds (a Durable Object, through
+//! Web Push), so the host passes a `PushTargetHost` when it builds the kernel. A kernel built
+//! with none answers `PushUnavailable`: no default push service, no silent success.
+
+use citadel_workspace_types::roles::RoleDefinition;
+use citadel_workspace_types::structs::Permission;
+use citadel_workspace_types::WorkspaceProtocolResponse;
+use std::sync::Arc;
+
+/// A device's subscription as the member hands it in. The host validates it (endpoint, keys).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PushSubscriptionIn {
+    pub device_id: String,
+    pub endpoint: String,
+    pub p256dh: String,
+    pub auth: String,
+}
+
+/// Why the host stored nothing, in words fit to show the member.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PushRefused(pub String);
+
+/// The host capability that keeps push targets, scoped by (account, device).
+#[async_trait::async_trait]
+pub trait PushTargetHost: Send + Sync {
+    /// The VAPID public key, base64url.
+    fn application_server_key(&self) -> String;
+    async fn register(&self, user_id: &str, sub: &PushSubscriptionIn) -> Result<(), PushRefused>;
+    async fn unregister(&self, user_id: &str, device_id: &str) -> Result<(), PushRefused>;
+}
+
+/// The capability as the kernel holds it: absent unless the host passed one.
+pub type PushTargetHostHandle = Option<Arc<dyn PushTargetHost>>;
+
+pub(crate) const NOT_CONFIGURED: &str = "this workspace server does not send push notifications";
+pub(crate) const REFUSED: &str = "push notifications are for members of this workspace";
+
+/// What a member asked for.
+pub enum PushRequest {
+    Key,
+    Register(PushSubscriptionIn),
+    Unregister { device_id: String },
+}
+
+/// Whether an account holding `role` may have its devices woken: one that may read messages,
+/// since a wake is only ever to fetch them. `None` (removed, non-member, role gone) may not.
+pub fn may_register_push(role: Option<&RoleDefinition>) -> bool {
+    role.is_some_and(|role| role.grants(Permission::ReadMessages))
+}
+
+/// The answer, once eligibility is known.
+pub async fn answer(
+    host: &PushTargetHostHandle,
+    eligible: bool,
+    user_id: &str,
+    request: PushRequest,
+) -> WorkspaceProtocolResponse {
+    let unavailable = |reason: &str| WorkspaceProtocolResponse::PushUnavailable {
+        reason: reason.to_string(),
+    };
+    let Some(host) = host else {
+        return unavailable(NOT_CONFIGURED);
+    };
+    if !eligible {
+        return unavailable(REFUSED);
+    }
+    match request {
+        PushRequest::Key => WorkspaceProtocolResponse::PushKey {
+            application_server_key: host.application_server_key(),
+        },
+        PushRequest::Register(sub) => match host.register(user_id, &sub).await {
+            Ok(()) => WorkspaceProtocolResponse::PushTargetRegistered {
+                device_id: sub.device_id,
+            },
+            Err(PushRefused(reason)) => unavailable(&reason),
+        },
+        PushRequest::Unregister { device_id } => match host.unregister(user_id, &device_id).await {
+            Ok(()) => WorkspaceProtocolResponse::PushTargetUnregistered { device_id },
+            Err(PushRefused(reason)) => unavailable(&reason),
+        },
+    }
+}
