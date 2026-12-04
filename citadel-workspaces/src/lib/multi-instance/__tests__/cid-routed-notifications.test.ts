@@ -66,7 +66,8 @@ describe('CID_ROUTED_NOTIFICATIONS — every entry has extractable CID', () => {
     ResumeCredentialExpired: { cid: targetCid, valid_until_utc: 1_700_000_000_000n, request_id: null },
     // The connection supervisor's report (types/agent-supervisor.ts): unsolicited,
     // so `cid` is the only route to the tab that holds the session it names.
-    SupervisorNotification: { cid: targetCid, peer_cid: sender_cid, state: 'Healing', request_id: null },
+    // With the generated binding's retry fields (agent kernel/retry_notice.rs).
+    SupervisorNotification: { cid: targetCid, peer_cid: null, state: 'Degraded', request_id: null, retrying: 'ServerSignIn', attempt: 3, reason: 'Unreachable', next_retry_ms: 8000 },
     // Multi-window (agent 0.8.6). A conversation change goes to every window of
     // the account; its request_id, when set, is the asking window's send, and
     // routed by it the event would consume the pending entry its answer needs.

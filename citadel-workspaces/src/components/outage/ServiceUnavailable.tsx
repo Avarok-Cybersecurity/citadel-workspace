@@ -3,6 +3,8 @@ import { useSyncExternalStore } from 'react';
 import { RecoveryNotice } from '@/components/recovery-route/RecoveryNotice';
 import { recovery, type Recovery } from '@/lib/recovery-route/recovery';
 import type { Wake } from '@/lib/recovery-route/binding';
+import { retryProgress, shownRetry, type RetryProgress } from '@/lib/reconnect/retry-progress';
+import { RetryStatus } from '@/components/reconnect/RetryStatus';
 import { OUTAGE_CODE, OUTAGE_COPY, OUTAGE_TITLE, outage, outageCause, type OutageCause, type OutageKind } from '@/lib/reconnect/outage';
 
 /**
@@ -57,11 +59,14 @@ function wayOut(cause: OutageCause, kind: OutageKind, onRetry: () => void): Reco
 export function ServiceUnavailable({ kind, onRetry }: { kind: OutageKind; onRetry: () => void }): JSX.Element {
   const cause: OutageCause = outageCause(kind, useSyncExternalStore(subscribeOnline, isOnline));
   const Icon: typeof CloudOff = cause === 'offline' ? WifiOff : CloudOff;
+  // While the agent is still trying, which attempt and when the next is due.
+  const retry: RetryProgress | null = shownRetry(useSyncExternalStore(retryProgress.subscribe, retryProgress.get));
   return (
     <div className="fixed inset-0 z-[105] flex items-center justify-center bg-background px-4" data-testid="service-unavailable" data-cause={cause}>
       <div className="flex w-full max-w-md flex-col items-center gap-3 text-center">
         <Icon className="h-12 w-12 text-muted-foreground" aria-hidden="true" data-testid="service-unavailable-icon" />
         <h1 className="text-lg font-medium text-foreground" data-testid="service-unavailable-title">{OUTAGE_TITLE[cause]}</h1>
+        {cause === 'reconnecting' && retry !== null && <RetryStatus progress={retry} className="text-sm text-muted-foreground" />}
         <RecoveryNotice
           key={cause}
           className="p-0"

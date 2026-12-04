@@ -32,6 +32,10 @@ export function readSupervisorEvent(message: unknown): SupervisorEvent | null {
   if (!isRecord(unwrapped)) return null;
   const body: unknown = unwrapped[SUPERVISOR_NOTIFICATION];
   if (!isRecord(body)) return null;
+  // A numbered retry of the account's own links is the retry strip's (lib/reconnect/
+  // retry-progress.ts), not a peer's path: only a relayed peer's direct-route retries belong here.
+  const retrying: unknown = body.retrying ?? null;
+  if (retrying !== null && retrying !== 'DirectRoute') return null;
   // serde-wasm-bindgen hands a Rust None to JavaScript as undefined, not null.
   const peer: unknown = body.peer_cid ?? null;
   const state: SupervisorPhase | undefined = typeof body.state === 'string' && Object.hasOwn(WIRE_STATES, body.state)
