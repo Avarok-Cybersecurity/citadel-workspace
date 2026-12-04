@@ -8,7 +8,9 @@ import { ApproveFlow, approveStep, type ApproveState } from '../approve-flow';
 import { JoinFlow, type JoinState } from '../join-flow';
 import { AgentRefusal } from '../agent-ask';
 import type { PairingTiming } from '../flow-common';
-import { fakeApprovingAgent, fakeJoiningAgent, memoryDropBox } from '@/test-utils/device-pairing-fakes';
+import { fakeApprovingAgent, fakeJoiningAgent, memoryDropBox, type FakeApprovingAgent, type FakeJoiningAgent, type MemoryDropBox } from '@/test-utils/device-pairing-fakes';
+
+interface Handover { box: MemoryDropBox; joining: FakeJoiningAgent; approving: FakeApprovingAgent; join: JoinFlow; approve: ApproveFlow }
 
 const ORIGIN: string = 'https://acme.example';
 
@@ -22,10 +24,10 @@ function fakeTiming(): PairingTiming {
  * A new device made the primary, and the primary handing over to it, up to both saying "match".
  * `timing` defaults to the moving clock because only the tap test needs to hold a poll still.
  */
-async function handover(timing: PairingTiming = fakeTiming()) {
-  const box = memoryDropBox();
-  const joining = fakeJoiningAgent('phone', { cid: 42n, username: 'alice', serverAddress: 'acme.example:443', primary: true });
-  const approving = fakeApprovingAgent('laptop', 'Phone');
+async function handover(timing: PairingTiming = fakeTiming()): Promise<Handover> {
+  const box: MemoryDropBox = memoryDropBox();
+  const joining: FakeJoiningAgent = fakeJoiningAgent('phone', { cid: 42n, username: 'alice', serverAddress: 'acme.example:443', primary: true });
+  const approving: FakeApprovingAgent = fakeApprovingAgent('laptop', 'Phone');
   const join: JoinFlow = new JoinFlow({ agent: joining, dropBox: box, timing }, (): void => {});
   const approve: ApproveFlow = new ApproveFlow({ agent: approving, dropBox: box, ownOrigin: ORIGIN, handover: true, seenDigests: new Set(), timing }, (): void => {});
   const started: Promise<void> = join.start('Phone', ORIGIN);
@@ -44,7 +46,7 @@ const pairingIdOf = (state: ApproveState): string => {
 
 describe('handing the primary over', () => {
   it('carries the new primary\'s proof to the old one, which only then gives up the root', async () => {
-    const h = await handover();
+    const h: Handover = await handover();
     const approved: Promise<void> = h.approve.answer(true);
     await h.join.answer(true);
     await approved;
@@ -56,7 +58,7 @@ describe('handing the primary over', () => {
   });
 
   it('delivers the proof even when the new device\'s own sign-in is refused', async () => {
-    const h = await handover();
+    const h: Handover = await handover();
     h.joining.signInRefusal = new AgentRefusal('Session Already Connected', 'signed-in-elsewhere');
     const approved: Promise<void> = h.approve.answer(true);
     await h.join.answer(true);
@@ -66,7 +68,7 @@ describe('handing the primary over', () => {
   });
 
   it('keeps the root, and never asks the agent to complete, when no proof comes before expiry', async () => {
-    const h = await handover();
+    const h: Handover = await handover();
     h.box.refuseNext('PUT', 'done', 500);
     const approved: Promise<void> = h.approve.answer(true);
     await h.join.answer(true);
@@ -78,8 +80,8 @@ describe('handing the primary over', () => {
   });
 
   it('keeps the root, and the flow out of handed-over, when the agent refuses the proof', async () => {
-    const h = await handover();
-    const realPut = h.box.put;
+    const h: Handover = await handover();
+    const realPut: MemoryDropBox['put'] = h.box.put;
     h.box.put = async (d: string, slot, body: Uint8Array): Promise<void> => realPut(d, slot, slot === 'done' ? body.map((b: number) => b ^ 1) : body);
     const approved: Promise<void> = h.approve.answer(true);
     await h.join.answer(true);
@@ -100,10 +102,10 @@ describe('handing the primary over', () => {
       ...moving,
       wait: (ms: number): Promise<void> => (holding ? new Promise<void>((r: () => void): void => { release = r; }) : moving.wait(ms)),
     };
-    const h = await handover(held);
+    const h: Handover = await handover(held);
     holding = true;
     const approved: Promise<void> = h.approve.answer(true);
-    for (let i = 0; i < 20 && h.approve.state.step !== 'awaiting-proof'; i += 1) await Promise.resolve();
+    for (let i: number = 0; i < 20 && h.approve.state.step !== 'awaiting-proof'; i += 1) await Promise.resolve();
     const pairingId: string = pairingIdOf(h.approve.state);
     await h.approve.answer(true);
     await expect(h.approving.handoverComplete(pairingId, new Uint8Array(32))).rejects.toBeInstanceOf(AgentRefusal);

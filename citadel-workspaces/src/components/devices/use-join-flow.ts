@@ -14,12 +14,12 @@ export interface JoinView {
 /** One pairing at a time on the new device; leaving the screen cancels it. */
 export function useJoinFlow(ports: PairingPorts, securitySettings: SessionSecuritySettings, onJoined: (joined: Joined) => void): JoinView {
   const [state, setState] = useState<JoinState | null>(null);
-  const flow = useRef<JoinFlow | null>(null);
-  const joined = useRef(onJoined);
+  const flow: React.MutableRefObject<JoinFlow | null> = useRef<JoinFlow | null>(null);
+  const joined: React.MutableRefObject<(joined: Joined) => void> = useRef(onJoined);
   joined.current = onJoined;
-  useEffect(() => () => flow.current?.cancel(), []);
-  const reset = useCallback((): void => { flow.current?.cancel(); flow.current = null; setState(null); }, []);
-  const start = useCallback((label: string): void => {
+  useEffect(() => (): void => flow.current?.cancel(), []);
+  const reset: () => void = useCallback((): void => { flow.current?.cancel(); flow.current = null; setState(null); }, []);
+  const start: (label: string) => void = useCallback((label: string): void => {
     flow.current?.cancel();
     const next: JoinFlow = new JoinFlow({ agent: ports.joiningAgent(securitySettings), dropBox: ports.dropBox, timing: ports.timing }, (s: JoinState) => {
       if (flow.current !== next) return;
@@ -30,5 +30,5 @@ export function useJoinFlow(ports: PairingPorts, securitySettings: SessionSecuri
     setState(next.state);
     void next.start(label, ports.origin);
   }, [ports, securitySettings]);
-  return { state, start, answer: (m: boolean) => { void flow.current?.answer(m); }, reset };
+  return { state, start, answer: (m: boolean): void => { void flow.current?.answer(m); }, reset };
 }

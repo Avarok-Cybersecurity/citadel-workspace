@@ -7,14 +7,20 @@ import { describe, it, expect } from 'vitest';
 import { ApproveFlow, approveStep, type ApproveState } from '../approve-flow';
 import { JoinFlow, type JoinState } from '../join-flow';
 import type { PairingTiming } from '../flow-common';
-import type { Joined } from '../pairing-agent';
-import { fakeApprovingAgent, fakeJoiningAgent, memoryDropBox, type MemoryDropBox } from '@/test-utils/device-pairing-fakes';
+import type { JoinOffer, Joined } from '../pairing-agent';
+import { fakeApprovingAgent, fakeJoiningAgent, memoryDropBox, type FakeApprovingAgent, type FakeJoiningAgent, type MemoryDropBox } from '@/test-utils/device-pairing-fakes';
+
+type Clock = PairingTiming & { waited: number[] };
+interface Pair {
+  box: MemoryDropBox; joining: FakeJoiningAgent; approving: FakeApprovingAgent; join: JoinFlow; approve: ApproveFlow;
+  joinStates: JoinState[]; approveStates: ApproveState[]; timing: Clock; seenDigests: Set<string>;
+}
 
 const ORIGIN: string = 'https://acme.example';
 const JOINED: Omit<Joined, 'handoverProof'> = { cid: 42n, username: 'alice', serverAddress: 'acme.example:443', primary: false };
 
 /** A clock that moves only when the flow waits; 2s polls, the drop box's 10 minutes. */
-function fakeTiming(): PairingTiming & { waited: number[] } {
+function fakeTiming(): Clock {
   let t: number = 0;
   const waited: number[] = [];
   return {
@@ -23,12 +29,12 @@ function fakeTiming(): PairingTiming & { waited: number[] } {
   };
 }
 
-function pair(box: MemoryDropBox = memoryDropBox()) {
-  const joining = fakeJoiningAgent('phone', JOINED);
-  const approving = fakeApprovingAgent('laptop', 'Phone');
+function pair(box: MemoryDropBox = memoryDropBox()): Pair {
+  const joining: FakeJoiningAgent = fakeJoiningAgent('phone', JOINED);
+  const approving: FakeApprovingAgent = fakeApprovingAgent('laptop', 'Phone');
   const joinStates: JoinState[] = [];
   const approveStates: ApproveState[] = [];
-  const timing = fakeTiming();
+  const timing: Clock = fakeTiming();
   const join: JoinFlow = new JoinFlow({ agent: joining, dropBox: box, timing }, (s: JoinState): void => { joinStates.push(s); });
   const seenDigests: Set<string> = new Set();
   const approve: ApproveFlow = new ApproveFlow({ agent: approving, dropBox: box, ownOrigin: ORIGIN, handover: false, seenDigests, timing },
@@ -47,7 +53,7 @@ const codeOf = (state: JoinState | ApproveState): string => {
 };
 
 /** Starts the new device and lets it show its code; resolves when it has the hello. */
-async function untilComparing(p: ReturnType<typeof pair>): Promise<void> {
+async function untilComparing(p: Pair): Promise<void> {
   const started: Promise<void> = p.join.start('Phone', ORIGIN);
   await Promise.resolve(); await Promise.resolve(); await Promise.resolve();
   expect(await p.approve.scan(qrOf(p.join))).toBe(true);
@@ -56,7 +62,7 @@ async function untilComparing(p: ReturnType<typeof pair>): Promise<void> {
 
 describe('pairing a new device', () => {
   it('pairs when both screens show the same six digits and both say so', async () => {
-    const p = pair();
+    const p: Pair = pair();
     await untilComparing(p);
     expect(codeOf(p.join.state)).toMatch(/^\d{6}$/);
     expect(codeOf(p.join.state)).toBe(codeOf(p.approve.state));
@@ -68,7 +74,7 @@ describe('pairing a new device', () => {
   });
 
   it('seals nothing when the person says the codes differ', async () => {
-    const p = pair();
+    const p: Pair = pair();
     await untilComparing(p);
     await p.approve.answer(false);
     expect(p.approve.state).toMatchObject({ step: 'stopped', stop: 'codes-differ' });
@@ -78,10 +84,10 @@ describe('pairing a new device', () => {
   });
 
   it('shows different codes when the hello is changed in transit, and the "no" ends both sides', async () => {
-    const p = pair();
+    const p: Pair = pair();
     const started: Promise<void> = p.join.start('Phone', ORIGIN);
     await Promise.resolve(); await Promise.resolve(); await Promise.resolve();
-    const realPut = p.box.put;
+    const realPut: MemoryDropBox['put'] = p.box.put;
     p.box.put = async (d: string, slot, body: Uint8Array): Promise<void> => realPut(d, slot, slot === 'hello' ? body.map((b: number) => b ^ 1) : body);
     await p.approve.scan(qrOf(p.join));
     await started;
@@ -96,7 +102,7 @@ describe('pairing a new device', () => {
     expect(approveStep({ step: 'scanning' }, { kind: 'codes-match' })).toBeNull();
     expect(approveStep({ step: 'fetching' }, { kind: 'codes-match' })).toBeNull();
     expect(approveStep({ step: 'stopped', stop: 'codes-differ', detail: '' }, { kind: 'codes-match' })).toBeNull();
-    const p = pair();
+    const p: Pair = pair();
     await p.approve.answer(true);
     expect(p.approve.state).toEqual({ step: 'scanning' });
     expect(p.approving.asked).toEqual([]);
@@ -107,11 +113,11 @@ describe('pairing a new device', () => {
   });
 
   it('refuses a second scan, and the same code scanned again on this page', async () => {
-    const p = pair();
+    const p: Pair = pair();
     await untilComparing(p);
     const qr: string = (p.joinStates.find((s) => s.step === 'showing') as { qrText: string }).qrText;
     expect(await p.approve.scan(qr)).toBe(false);
-    const other = await fakeJoiningAgent('tablet', JOINED).begin('Tablet', ORIGIN);
+    const other: JoinOffer = await fakeJoiningAgent('tablet', JOINED).begin('Tablet', ORIGIN);
     await p.box.put(other.digestHex, 'offer', other.offer);
     expect(await p.approve.scan(other.qrText)).toBe(false);
     expect(p.approve.state.step).toBe('comparing');
@@ -123,7 +129,7 @@ describe('pairing a new device', () => {
   });
 
   it('the join side never waits for a grant after its own "no"', async () => {
-    const p = pair();
+    const p: Pair = pair();
     await untilComparing(p);
     await p.join.answer(false);
     await p.join.answer(true);

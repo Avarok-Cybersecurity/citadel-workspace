@@ -18,7 +18,7 @@ export interface ApproveView {
 export function useApproveFlow(ports: PairingPorts, cid: bigint, handover: boolean): ApproveView {
   const agent: ApprovingAgent = useMemo(() => ports.approvingAgent(cid), [ports, cid]);
   const [state, setState] = useState<ApproveState>({ step: 'scanning' });
-  const make = useCallback(
+  const make: () => ApproveFlow = useCallback(
     (): ApproveFlow => new ApproveFlow({ agent, dropBox: ports.dropBox, ownOrigin: ports.origin, handover, seenDigests: ports.seenDigests, timing: ports.timing }, setState),
     [agent, ports, handover],
   );
@@ -26,8 +26,8 @@ export function useApproveFlow(ports: PairingPorts, cid: bigint, handover: boole
   return {
     state,
     scan: (text: string) => flow.scan(text),
-    answer: (codesMatch: boolean) => { void flow.answer(codesMatch); },
-    restart: () => { flow.cancel(); setFlow(make()); setState({ step: 'scanning' }); },
+    answer: (codesMatch: boolean): void => { void flow.answer(codesMatch); },
+    restart: (): void => { flow.cancel(); setFlow(make()); setState({ step: 'scanning' }); },
     cancel: () => flow.cancel(),
   };
 }

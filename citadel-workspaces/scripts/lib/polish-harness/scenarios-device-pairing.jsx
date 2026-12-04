@@ -40,7 +40,7 @@ function ports(overrides) {
 
 function NewDevice() {
   const p = useMemo(() => ports({}), []);
-  const [joined, setJoined] = useState(null);
+  const [joined, setJoined] = useState(/** @type {import('@/lib/device-pairing/pairing-agent').Joined | null} */ (null));
   return (
     <main className="min-h-screen p-4 flex justify-center bg-background text-foreground">
       <div className="w-full max-w-md">

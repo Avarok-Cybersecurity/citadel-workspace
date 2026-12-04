@@ -149,7 +149,9 @@ export function Login({ onNext, onCancel, initialUsername, notice, scope: scoped
           </CardHeader>
 
           <form onSubmit={scopedSubmit(scope, handleLogin)}>
-            <CardContent className="space-y-4 max-h-[calc(100dvh-16rem)] overflow-y-auto">
+            {/* The scroll area's cap is the viewport less everything outside it: the header and a
+                footer of two rows (Sign In, and a 44px "Sign in with another device" 0.5rem below). */}
+            <CardContent className="space-y-4 max-h-[calc(100dvh-16rem-44px-0.5rem)] overflow-y-auto">
               <SignInScopeLine scope={scope} />
               {/* Username */}
               <div className="space-y-1.5">

@@ -14,20 +14,20 @@ type Camera = { state: 'starting' } | { state: 'live'; decoder: QrDecoder['kind'
  * camera, no permission, or no light. `onCode` answers whether the code was taken.
  */
 export function QrScanner({ ports, onCode }: { ports: PairingPorts; onCode: (text: string) => Promise<boolean> }): JSX.Element {
-  const video = useRef<HTMLVideoElement>(null);
+  const video: React.RefObject<HTMLVideoElement> = useRef<HTMLVideoElement>(null);
   const [camera, setCamera] = useState<Camera>({ state: 'starting' });
   const [pasting, setPasting] = useState<boolean>(false);
   const [pasted, setPasted] = useState<string>('');
   const [pasteError, setPasteError] = useState<string | null>(null);
   /** The camera read a QR code that is not a device code (a menu, a link): say so, keep looking. */
   const [otherCode, setOtherCode] = useState<boolean>(false);
-  const take = useRef(onCode);
+  const take: React.MutableRefObject<(text: string) => Promise<boolean>> = useRef(onCode);
   take.current = onCode;
 
   useEffect(() => {
     let scan: CameraScan | null = null;
     let live: boolean = true;
-    const getUserMedia = ports.getUserMedia;
+    const getUserMedia: PairingPorts['getUserMedia'] = ports.getUserMedia;
     const v: HTMLVideoElement | null = video.current;
     if (getUserMedia === null || v === null) { setCamera({ state: 'unavailable' }); setPasting(true); return; }
     (async (): Promise<void> => {
@@ -37,7 +37,7 @@ export function QrScanner({ ports, onCode }: { ports: PairingPorts; onCode: (tex
       scan = started;
       setCamera({ state: 'live', decoder: decoder.kind });
     })().catch(() => { if (live) { setCamera({ state: 'unavailable' }); setPasting(true); } });
-    return () => { live = false; scan?.stop(); };
+    return (): void => { live = false; scan?.stop(); };
   }, [ports]);
 
   const submit = async (e: React.FormEvent): Promise<void> => {

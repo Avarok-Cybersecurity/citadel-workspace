@@ -7,7 +7,7 @@
  * against the agent, the drop box and the clock it is given.
  */
 import type { DropBox } from './drop-box';
-import type { Enrolled, Joined, JoiningAgent } from './pairing-agent';
+import type { Enrolled, JoinOffer, Joined, JoiningAgent } from './pairing-agent';
 import { awaitSlot, leaveInSlot, PairingCancelled, stopOf, type PairingStop, type PairingTiming } from './flow-common';
 
 /**
@@ -95,7 +95,7 @@ export class JoinFlow {
   async start(label: string, tenantOrigin: string): Promise<void> {
     if (this.current.step !== 'starting' || this.pairing !== null) return;
     try {
-      const offer = await this.deps.agent.begin(label, tenantOrigin);
+      const offer: JoinOffer = await this.deps.agent.begin(label, tenantOrigin);
       this.pairing = { pairingId: offer.pairingId, digestHex: offer.digestHex, startedAt: this.deps.timing.now() };
       await this.deps.dropBox.put(offer.digestHex, 'offer', offer.offer);
       if (!this.moved({ kind: 'offered', qrText: offer.qrText })) return;

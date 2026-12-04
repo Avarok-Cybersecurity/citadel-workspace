@@ -64,7 +64,7 @@ export function awaitAnswer(ask: Ask, requestId: string, variants: readonly stri
 
 /** One request and its answer: `success`, or `failure` as an AgentRefusal in the agent's words. */
 export async function askAgent(ask: Ask, variant: string, body: Fields, success: string, failure: string, requestId: string = crypto.randomUUID()): Promise<Fields> {
-  const waiting = awaitAnswer(ask, requestId, [success, failure], variant);
+  const waiting: { answer: Promise<Answer>; stop: () => void } = awaitAnswer(ask, requestId, [success, failure], variant);
   try {
     await ask.port.send({ [variant]: { request_id: requestId, ...body } });
   } catch (error) {

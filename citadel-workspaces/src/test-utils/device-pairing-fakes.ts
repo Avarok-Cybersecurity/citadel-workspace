@@ -10,7 +10,7 @@
  */
 import { sha3_256 } from '@noble/hashes/sha3';
 import { AgentRefusal } from '@/lib/device-pairing/agent-ask';
-import { DropBoxRefusal, type DropBox, type PairingSlot } from '@/lib/device-pairing/drop-box';
+import { DropBoxRefusal, type DropBox, type DropBoxProblem, type PairingSlot } from '@/lib/device-pairing/drop-box';
 import type { ApproveAnswer, ApprovingAgent, Enrolled, JoinOffer, Joined, JoiningAgent, SealedGrant } from '@/lib/device-pairing/pairing-agent';
 import { toBase64Url, bytesEqual } from '@/lib/passkey/bytes';
 
@@ -50,7 +50,7 @@ export function memoryDropBox(): MemoryDropBox {
     if (status === undefined) return;
     refusals.delete(`${method} ${slot}`);
     calls.push({ method, slot, status });
-    const problem = status === 409 ? 'already-written' : status === 413 ? 'too-large' : status === 429 ? 'busy' : 'refused';
+    const problem: DropBoxProblem = status === 409 ? 'already-written' : status === 413 ? 'too-large' : status === 429 ? 'busy' : 'refused';
     throw new DropBoxRefusal(problem, `answered ${status}`, status === 429 ? 1 : null);
   };
   return {
@@ -149,7 +149,7 @@ export function fakeApprovingAgent(seed: string, deviceLabel: string): FakeAppro
     },
     confirm: async (pairingId: string): Promise<SealedGrant> => {
       agent.asked.push('confirm');
-      const p = pending.get(pairingId);
+      const p: { offer: Uint8Array; hello: Uint8Array; handover: boolean } | undefined = pending.get(pairingId);
       if (!p) throw new AgentRefusal('no such pairing', 'refused');
       pending.delete(pairingId);
       agent.sealed += 1;

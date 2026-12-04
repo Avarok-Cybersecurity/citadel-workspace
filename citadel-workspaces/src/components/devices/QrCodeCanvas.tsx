@@ -7,7 +7,7 @@ const MODULE_PX: number = 6;
 
 /** A QR code for `text`, drawn dark on white in either theme so any camera reads it. */
 export function QrCodeCanvas({ text, label }: { text: string; label: string }): JSX.Element {
-  const canvas = useRef<HTMLCanvasElement>(null);
+  const canvas: React.RefObject<HTMLCanvasElement> = useRef<HTMLCanvasElement>(null);
   const [failed, setFailed] = useState<string | null>(null);
   const [attempt, setAttempt] = useState<number>(0);
   useEffect(() => {
@@ -24,7 +24,7 @@ export function QrCodeCanvas({ text, label }: { text: string; label: string }): 
         if (dark) g.fillRect(x * MODULE_PX, y * MODULE_PX, MODULE_PX, MODULE_PX);
       }));
     }).catch((e: unknown) => { if (live) setFailed(e instanceof Error ? e.message : String(e)); });
-    return () => { live = false; };
+    return (): void => { live = false; };
   }, [text, attempt]);
   if (failed !== null) {
     return <RecoveryNotice recovery={recovery('devices.code.failed', { retry: async (): Promise<void> => { setFailed(null); setAttempt((n: number) => n + 1); } })} message={failed} />;

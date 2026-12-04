@@ -13,7 +13,7 @@
  * verifies. No proof in time, or one the agent refuses, keeps the root on this device.
  */
 import type { DropBox } from './drop-box';
-import type { ApprovingAgent } from './pairing-agent';
+import type { ApproveAnswer, ApprovingAgent, SealedGrant } from './pairing-agent';
 import { readPairingCode, PairingCodeRefusal, type PairingCode } from './pairing-code';
 import { AgentRefusal } from './agent-ask';
 import { awaitSlot, PairingExpired, stopOf, type PairingStop, type PairingTiming } from './flow-common';
@@ -127,7 +127,7 @@ export class ApproveFlow {
     try {
       const offer: Uint8Array | null = await this.deps.dropBox.take(code.digestHex, 'offer');
       if (offer === null) throw new PairingExpired();
-      const answer = await this.deps.agent.begin(code.qrText, offer, this.deps.handover);
+      const answer: ApproveAnswer = await this.deps.agent.begin(code.qrText, offer, this.deps.handover);
       await this.deps.dropBox.put(code.digestHex, 'hello', answer.hello);
       this.apply({ kind: 'answered', pairingId: answer.pairingId, shortCode: answer.shortCode, deviceLabel: answer.deviceLabel });
     } catch (error) {
@@ -147,7 +147,7 @@ export class ApproveFlow {
     }
     this.apply({ kind: 'codes-match' });
     try {
-      const sealed = await this.deps.agent.confirm(state.pairingId);
+      const sealed: SealedGrant = await this.deps.agent.confirm(state.pairingId);
       await this.deps.dropBox.put(this.digestHex as string, 'grant', sealed.grant);
       this.apply({ kind: 'sealed', deviceIdHex: sealed.deviceIdHex, handover: this.deps.handover });
     } catch (error) {

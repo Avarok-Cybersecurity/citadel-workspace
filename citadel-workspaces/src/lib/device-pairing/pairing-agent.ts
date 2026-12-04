@@ -94,7 +94,7 @@ export function joiningAgent(ask: Ask, securitySettings: SessionSecuritySettings
     decline: (pairingId: string): Promise<void> => tellAgent(ask, 'DeviceJoinConfirm', { pairing_id: pairingId, codes_match: false }),
     grant: async (pairingId: string, grant: Uint8Array): Promise<Enrolled> => {
       const requestId: string = crypto.randomUUID();
-      const signedIn = awaitAnswer(ask, requestId, CONNECT_ANSWERS, 'DeviceJoinGrant');
+      const signedIn: { answer: Promise<Answer>; stop: () => void } = awaitAnswer(ask, requestId, CONNECT_ANSWERS, 'DeviceJoinGrant');
       let joined: Joined;
       try {
         joined = joinedOf(await askAgent(ask, 'DeviceJoinGrant', {
@@ -130,7 +130,7 @@ export function approvingAgent(ask: Ask, cid: bigint): ApprovingAgent {
     },
     decline: (pairingId: string): Promise<void> => tellAgent(ask, 'DeviceApproveConfirm', { cid, pairing_id: pairingId, codes_match: false }),
     handoverComplete: async (pairingId: string, proof: Uint8Array): Promise<string> => {
-      const body = { cid, pairing_id: pairingId, proof_b64: toBase64Url(proof) };
+      const body: Fields = { cid, pairing_id: pairingId, proof_b64: toBase64Url(proof) };
       const a: Fields = await askAgent(ask, 'DeviceHandoverComplete', body, 'DeviceHandedOver', FAILURE);
       return text(a, 'device_id_hex');
     },

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import type { AccountDevice, DeviceStanding } from '@/lib/device-pairing/account-devices';
+import type { AccountDevice, AccountDevices, DeviceStanding, Revoked } from '@/lib/device-pairing/account-devices';
 import { PAIRING_COPY } from '@/lib/device-pairing/pairing-copy';
 import type { PairingPorts } from './pairing-ports';
 
@@ -18,8 +18,8 @@ export function useAccountDevices(ports: PairingPorts, cid: bigint): AccountDevi
   const [devices, setDevices] = useState<AccountDevice[]>([]);
   const [busy, setBusy] = useState<boolean>(true);
   const [message, setMessage] = useState<string | null>(null);
-  const reload = useCallback(async (): Promise<void> => {
-    const agent = ports.accountDevices(cid);
+  const reload: () => Promise<void> = useCallback(async (): Promise<void> => {
+    const agent: AccountDevices = ports.accountDevices(cid);
     setBusy(true);
     try {
       const [s, l] = await Promise.all([agent.standing(), agent.list()]);
@@ -36,7 +36,7 @@ export function useAccountDevices(ports: PairingPorts, cid: bigint): AccountDevi
   const revoke = async (device: AccountDevice): Promise<void> => {
     setBusy(true);
     try {
-      const r = await ports.accountDevices(cid).revoke(device.device_id_hex);
+      const r: Revoked = await ports.accountDevices(cid).revoke(device.device_id_hex);
       setMessage(r.published ? PAIRING_COPY.revoked : PAIRING_COPY.revokedNotPublished(r.notPublished ?? ''));
       await reload();
     } catch (e: unknown) {
