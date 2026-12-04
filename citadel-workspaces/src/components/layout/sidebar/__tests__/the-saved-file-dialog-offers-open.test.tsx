@@ -103,7 +103,7 @@ describe('the saved file dialog', () => {
     await act(async () => { fireEvent.keyDown(open, { key: 'Enter' }); fireEvent.click(open); });
     expect(asked).toContain('Open /agent/transfers/9/report.pdf');
     const dialog: HTMLElement = screen.getByRole('dialog');
-    const result = await axe.run(dialog, { rules: { 'color-contrast': { enabled: false } } });
+    const result: axe.AxeResults = await axe.run(dialog, { rules: { 'color-contrast': { enabled: false } } });
     expect(result.violations.map((v) => v.id)).toEqual([]);
   });
 });

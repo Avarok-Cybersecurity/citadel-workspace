@@ -6,7 +6,7 @@
  * with the way out its kind declares (recovery-route surfaces/saved-file.ts).
  */
 import { useCallback, useEffect, useState } from 'react';
-import { refusalSentence, type AgentFileAnswer } from '@/lib/received-files/agent-file-action';
+import { refusalSentence, type AgentFileAnswer, type AgentFileKey } from '@/lib/received-files/agent-file-action';
 import { handToBrowser, type Handoff } from '@/lib/received-files/browser-handoff';
 import type { SavedFileOffer } from '@/lib/received-files/saved-file-offer';
 import type { SavedFileIO } from '@/lib/received-files/saved-file-io';
@@ -44,7 +44,7 @@ export function useSavedFileActions(name: string, offer: SavedFileOffer, io: Sav
   const [busy, setBusy] = useState<boolean>(false);
   const [problem, setProblem] = useState<SavedFileProblem | null>(null);
   const [done, setDone] = useState<string | null>(null);
-  const key = offer.kind === 'agent' || offer.kind === 'browser' ? offer.key : null;
+  const key: AgentFileKey | null = offer.kind === 'agent' || offer.kind === 'browser' ? offer.key : null;
 
   useEffect((): (() => void) => {
     let live: boolean = true;
@@ -61,7 +61,7 @@ export function useSavedFileActions(name: string, offer: SavedFileOffer, io: Sav
     return (): void => { live = false; };
   }, [offer, io]);
 
-  const settle = useCallback((answer: AgentFileAnswer, success: string): void => {
+  const settle: (answer: AgentFileAnswer, success: string) => void = useCallback((answer: AgentFileAnswer, success: string): void => {
     setBusy(false);
     if (answer.kind === 'done') { setProblem(null); setDone(success); return; }
     if (answer.refusal === 'Executable') setPhase('reveal');
@@ -69,7 +69,7 @@ export function useSavedFileActions(name: string, offer: SavedFileOffer, io: Sav
     setProblem(problemOf(answer));
   }, []);
 
-  const open = useCallback(async (): Promise<void> => {
+  const open: () => Promise<void> = useCallback(async (): Promise<void> => {
     if (key === null || busy) return;
     setBusy(true);
     if (phase === 'handoff') {
@@ -88,7 +88,7 @@ export function useSavedFileActions(name: string, offer: SavedFileOffer, io: Sav
     settle(await io.action(key, 'Open'), "Opened with your computer's app.");
   }, [key, busy, phase, name, io, settle]);
 
-  const reveal = useCallback(async (): Promise<void> => {
+  const reveal: () => Promise<void> = useCallback(async (): Promise<void> => {
     if (key === null || busy) return;
     setBusy(true);
     settle(await io.action(key, 'Reveal'), 'Shown in its folder.');

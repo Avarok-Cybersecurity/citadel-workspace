@@ -19,7 +19,7 @@ import type { ChatMessage } from '@/lib/chat/transport/chat-transport';
 
 afterEach((): void => { cleanup(); clearAllDraftsForTests(); });
 
-const ME = 1n;
+const ME: bigint = 1n;
 const docMessage = (id: string, title: string, at: number): ChatMessage => ({
   ...fakeMessage(`m-${id}`, title, at, false), message_type: 'live_document', document_id: id, document_title: title,
 });
@@ -52,7 +52,7 @@ async function openRecentWithKeyboard(): Promise<HTMLElement> {
 
 describe('the Recent menu', () => {
   it('lists the document opened last first after signing out and back in, and reopens it', async () => {
-    const clock = { now: 10_000 };
+    const clock: { now: number } = { now: 10_000 };
     const store: RecentStore = memoryRecentStore((): number => clock.now);
     await signIn(store);
     await openFromItsMessage('Budget');
@@ -86,7 +86,7 @@ describe('the Recent menu', () => {
     expect(trigger.className).toMatch(/w-\[44px\]/);
     const menu: HTMLElement = await openRecentWithKeyboard();
     // jsdom draws nothing, so contrast is the browser gate's (check:doc-dock); the rest is checked here.
-    const result = await axe.run(menu, { rules: { 'color-contrast': { enabled: false } } });
+    const result: axe.AxeResults = await axe.run(menu, { rules: { 'color-contrast': { enabled: false } } });
     expect(result.violations.map((v) => v.id)).toEqual([]);
   });
 

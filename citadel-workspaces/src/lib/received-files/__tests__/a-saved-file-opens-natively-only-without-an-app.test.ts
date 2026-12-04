@@ -4,7 +4,7 @@
  * the key it reported and no other path, and every refusal becomes a sentence.
  */
 import { describe, expect, it } from 'vitest';
-import { agentFileActionAnswer, agentFileActionRequest, refusalSentence, type AgentFileKey } from '../agent-file-action';
+import { agentFileActionAnswer, agentFileActionRequest, refusalSentence, type AgentFileAnswer, type AgentFileKey } from '../agent-file-action';
 import { savedFileOffer } from '../saved-file-offer';
 import { handToBrowser, type HandoffIO } from '../browser-handoff';
 import type { SavedFile } from '@/lib/document-files';
@@ -33,18 +33,18 @@ describe('the ReceivedFileAction request and its answer', () => {
     });
   });
   it('reads its own answer and ignores another request\'s', () => {
-    const success = { ReceivedFileActionSuccess: { cid: 7n, request_id: 'r1', action: 'Inspect', openable: false } };
+    const success: Record<string, unknown> = { ReceivedFileActionSuccess: { cid: 7n, request_id: 'r1', action: 'Inspect', openable: false } };
     expect(agentFileActionAnswer(success, 'r1')).toEqual({ kind: 'done', openable: false });
     expect(agentFileActionAnswer(success, 'r2')).toBeNull();
   });
   it('turns a refusal into a sentence, never the raw value', () => {
-    const answer = agentFileActionAnswer({ ReceivedFileActionFailure: { cid: 7n, request_id: 'r1', action: 'Open', refusal: 'Executable', message: 'executable type' } }, 'r1');
+    const answer: AgentFileAnswer | null = agentFileActionAnswer({ ReceivedFileActionFailure: { cid: 7n, request_id: 'r1', action: 'Open', refusal: 'Executable', message: 'executable type' } }, 'r1');
     expect(answer?.kind).toBe('refused');
     if (answer?.kind !== 'refused') return;
     expect(refusalSentence(answer)).toMatch(/program or script.*Reveal in folder/);
   });
   it('reads an unknown refusal as a launch failure with the agent\'s words', () => {
-    const answer = agentFileActionAnswer({ ReceivedFileActionFailure: { request_id: 'r1', refusal: 'Novel', message: 'disk on fire' } }, 'r1');
+    const answer: AgentFileAnswer | null = agentFileActionAnswer({ ReceivedFileActionFailure: { request_id: 'r1', refusal: 'Novel', message: 'disk on fire' } }, 'r1');
     expect(answer).toEqual({ kind: 'refused', refusal: 'LaunchFailed', message: 'disk on fire' });
   });
 });
@@ -75,7 +75,7 @@ describe('Open on a phone', () => {
     expect(saved.map((f) => f.mime)).toEqual(['application/pdf']);
   });
   it('takes a dismissed share sheet as a choice, not a failure', async () => {
-    const abort = Object.assign(new Error('dismissed'), { name: 'AbortError' });
+    const abort: Error = Object.assign(new Error('dismissed'), { name: 'AbortError' });
     const { io } = handoff(true, async () => { throw abort; });
     expect(await handToBrowser('report.pdf', KEY, io)).toBe('cancelled');
   });

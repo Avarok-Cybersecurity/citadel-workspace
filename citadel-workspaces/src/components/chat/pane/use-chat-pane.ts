@@ -50,7 +50,7 @@ export function useChatPane(transport: ChatTransport, pause: PauseView | null): 
 
   const recent: RecentChat = useRecentChat(transport.recent);
   const { note } = recent;
-  const onShown = useCallback((d: ChatDocumentLink): void => {
+  const onShown: (d: ChatDocumentLink) => void = useCallback((d: ChatDocumentLink): void => {
     if (reopenable(d.documentId)) note({ kind: 'document', id: d.documentId, title: d.title });
   }, [note]);
   const tabs: P2PTabs = useP2PTabs({ documents: transport.documents, currentUserCid: transport.self?.cid, onShown });
