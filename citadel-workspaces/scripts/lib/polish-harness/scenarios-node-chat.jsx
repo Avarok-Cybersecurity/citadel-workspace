@@ -5,6 +5,7 @@
  * token, a system line, a reaction, a shared live document, one message seen by everyone, and the
  * channel's header: its roster, a member typing and its rules.
  */
+import { harnessRecentStore } from '../harness-recent-store.js';
 import { useMemo } from 'react';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { ConfirmDialogProvider } from '@/components/shared/confirm-dialog';
@@ -67,7 +68,7 @@ export function NodeChatScenario() {
   const transport = useMemo(() => createNodeTransport({
     channelId: CHANNEL, channelName: 'Engine room', self: { cid: 1n, username: 'me', displayName: 'Me' },
     sendGate: createValueStore('harness-gate', 'allowed'), io, mintLocalId: () => `local-${Date.now()}`, now: Date.now,
-    roster: createValueStore('harness-roster', ROSTER), clock: browserClock, opening: nodeOpeningPorts('harness-node', () => false),
+    roster: createValueStore('harness-roster', ROSTER), clock: browserClock, opening: nodeOpeningPorts('harness-node', () => false), recent: harnessRecentStore,
   }), []);
   return (
     <div style={{ height: '100vh' }} className="bg-background">

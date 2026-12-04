@@ -21,10 +21,13 @@ const PORT: DocumentPort = {
   onActivity: (): (() => void) => (): void => undefined,
 };
 
+const NOT_RECORDED = (): void => undefined;
+
 interface Both { tabs: P2PTabs; dock: DocDock }
 
 function useBoth(): Both {
-  const tabs: P2PTabs = useP2PTabs({ documents: PORT, currentUserCid: 1n });
+  // The dock is about where the conversation goes; what Recent records is tested beside the menu.
+  const tabs: P2PTabs = useP2PTabs({ documents: PORT, currentUserCid: 1n, onShown: NOT_RECORDED });
   return { tabs, dock: useDocDock(tabs) };
 }
 

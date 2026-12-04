@@ -71,6 +71,8 @@ export function createPeerGroupTransport({ groupId, groupName, self, sendGate, i
     kind: 'peer-group',
     conversationKey: `peer-group:${groupId}`,
     self,
+    // A member's copy of a file is opened from their chat with the sender, and a group has no documents.
+    recent: null,
     counterpart: { name: groupName, username: null, greeting: `Start the conversation in ${groupName}. Messages are end-to-end encrypted.`, emptyHeading: NO_MESSAGES_YET },
     features: chatFeatures(ports, { markdown: false, readReceipts: false, securityLevel: false, retention: false, optimistic: false, namesSenders: true, deliveryTicks: true }),
     sendGate,

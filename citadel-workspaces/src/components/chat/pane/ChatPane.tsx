@@ -30,6 +30,9 @@ import { MessageInput } from './MessageInput';
 import { paneTestIds, type PaneTestIds } from './pane-test-ids';
 import { useChatPane, type ChatPaneModel } from './use-chat-pane';
 import { DocDockLayout } from './doc-dock/DocDockLayout';
+import { RecentMenu } from './recent/RecentMenu';
+import { recentItems, type RecentItem } from '@/lib/chat/recent/recent-items';
+import { namedInTranscript } from '@/lib/chat/recent/named-items';
 
 const NO_ACCOUNT: ChatDocumentOpening = { kind: 'unopened', reason: { kind: 'no-account' } };
 
@@ -68,7 +71,18 @@ export function ChatPane({ transport, header, pause }: ChatPaneProps): JSX.Eleme
   // Beside a docked conversation the tabs share the document's title bar; where the two take turns
   // (a phone) the title bar has no room for them, so they keep their row.
   const tabsInTitleBar: boolean = viewedDocument !== null && dock.view !== 'document';
-  const tabBar: JSX.Element = <ChatTabBar tabs={tabs.tabsWithUnread} activeTabId={tabs.activeTabId} onTabSelect={dock.select} onTabClose={tabs.handleCloseTab} onTabRename={tabs.handleRenameDocument} renamable={tabs.renamable} />;
+  const { recent } = pane;
+  const recentList: readonly RecentItem[] | null = useMemo((): readonly RecentItem[] | null => (
+    recent.opened === null ? null : recentItems(recent.opened, namedInTranscript(list.messages))
+  ), [recent.opened, list.messages]);
+  const openRecent = (item: RecentItem): void => {
+    if (item.kind === 'document') tabs.handleOpenDocument({ documentId: item.id, title: item.title });
+    else pane.openFile(item.id);
+  };
+  const recentMenu: JSX.Element | null = !recent.available ? null : (
+    <RecentMenu items={recentList} failure={recent.failure} onOpenMenu={recent.refresh} onOpenItem={openRecent} />
+  );
+  const tabBar: JSX.Element = <ChatTabBar tabs={tabs.tabsWithUnread} activeTabId={tabs.activeTabId} onTabSelect={dock.select} onTabClose={tabs.handleCloseTab} onTabRename={tabs.handleRenameDocument} renamable={tabs.renamable} trailing={recentMenu} />;
   const focusConversation: () => void = useCallback((): void => { compose.inputRef.current?.focus(); }, [compose.inputRef]);
   const restricted: string | null = restrictionText(pane.sendGate, 'send messages');
 
@@ -104,7 +118,7 @@ export function ChatPane({ transport, header, pause }: ChatPaneProps): JSX.Eleme
               onAcceptTransfer={fileSend.fileTransfer.handleAcceptTransfer}
               onDeclineTransfer={fileSend.fileTransfer.handleDeclineTransfer}
               onCancelTransfer={fileSend.fileTransfer.handleCancelTransfer}
-              onOpenFile={fileSend.fileTransfer.handleOpenFile}
+              onOpenFile={pane.openFile}
               onEditMessage={features.revise ? compose.handleStartEdit : null}
               onDeleteMessage={features.revise ? list.handleDeleteMessage : null}
               onReplyMessage={compose.handleReplyMessage}

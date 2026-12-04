@@ -18,6 +18,10 @@
  *
  * Motion: opening slides the conversation into the dock (Full), fades it (Lite: a swapped
  * keyframe, never a zeroed variable), or does not move it (reduced motion).
+ *
+ * Recent (lib/doc-dock-harness/recent.mjs): two documents opened, a sign-out and back in, and the
+ * one opened last is the chat's Recent menu's first row, reopened in two presses, on a phone by
+ * pointer and on a desktop by keyboard; 44px rows, axe, light and dark, no motion when reduced.
  */
 import { AxeBuilder } from '@axe-core/playwright';
 import { dirname, resolve } from 'node:path';
@@ -25,6 +29,7 @@ import { fileURLToPath } from 'node:url';
 import { serveHarness } from './lib/docs-harness/serve.mjs';
 import { ENGINES } from './lib/polish-harness/run-checks.mjs';
 import { box, chromeControls, inside, openDocument, overlaps, recordMotion, recordedMotion, settled } from './lib/doc-dock-harness/measure.mjs';
+import { recentSurvivesSignOut } from './lib/doc-dock-harness/recent.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), 'lib', 'doc-dock-harness');
 const DESKTOPS = [{ width: 2000, height: 1080 }, { width: 1280, height: 800 }];
@@ -166,6 +171,10 @@ try {
       for (const theme of ['light', 'dark']) {
         for (const viewport of DESKTOPS) { console.log(`\n${engine}, ${viewport.width}px, ${theme}`); await desktop(browser, viewport, theme); }
         for (const viewport of PHONES) { console.log(`\n${engine}, ${viewport.width}px, ${theme}`); await phone(browser, viewport, theme); }
+        for (const [viewport, input] of [[DESKTOPS[1], 'keyboard'], [PHONES[0], 'pointer']]) {
+          console.log(`\n${engine}, Recent, ${viewport.width}px, ${theme}`);
+          await recentSurvivesSignOut(() => opened(browser, viewport, theme, 'reduced'), viewport, theme, input, check);
+        }
       }
       console.log(`\n${engine}, motion and breakpoint`);
       for (const tier of ['full', 'lite', 'reduced']) await motion(browser, tier);

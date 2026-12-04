@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { MessageSquare, FileText, Pencil, X, type LucideIcon } from 'lucide-react';
 import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuTrigger } from '@/components/ui/context-menu';
 import { RenameDocumentDialog } from './RenameDocumentDialog';
@@ -20,6 +20,8 @@ interface ChatTabBarProps {
   onTabRename: (documentId: string, title: string) => Promise<void>;
   /** Whether a document's rename is carried: no rename is offered for one that would refuse it. */
   renamable: (documentId: string) => boolean;
+  /** Drawn at the row's end, outside its scroll: the chat's Recent menu, or null for none. */
+  trailing: ReactNode;
 }
 
 interface TabProps {
@@ -103,11 +105,12 @@ function Tab({ tab, active, onSelect, onClose, onRename }: TabProps): JSX.Elemen
   );
 }
 
-export function ChatTabBar({ tabs, activeTabId, onTabSelect, onTabClose, onTabRename, renamable }: ChatTabBarProps): JSX.Element {
+export function ChatTabBar({ tabs, activeTabId, onTabSelect, onTabClose, onTabRename, renamable, trailing }: ChatTabBarProps): JSX.Element {
   const [renamingId, setRenamingId] = useState<string | null>(null);
   const renaming: ChatTab | undefined = tabs.find((t) => t.id === renamingId);
   return (
-    <div className="flex items-center border-b border-surface/50 bg-background overflow-x-auto">
+    <div className="flex items-center border-b border-surface/50 bg-background">
+      <div className="flex min-w-0 flex-1 items-center overflow-x-auto">
       {tabs.map((tab) => (
         <Tab
           key={tab.id}
@@ -118,6 +121,8 @@ export function ChatTabBar({ tabs, activeTabId, onTabSelect, onTabClose, onTabRe
           onRename={tab.type === 'live_document' && tab.documentId !== undefined && renamable(tab.documentId) ? (): void => setRenamingId(tab.id) : undefined}
         />
       ))}
+      </div>
+      {trailing}
       <RenameDocumentDialog
         open={renaming !== undefined}
         currentTitle={renaming?.title ?? ''}

@@ -5,6 +5,9 @@
  * it, from 768px up, a stand-in for the app's sidebar at its shipped width (16rem), so the chat
  * gets the width it gets in the app. The check opens the document from its message, as a person
  * does. `?theme=dark` and `?motion=lite` set what the app's settings set.
+ *
+ * A second document is shared earlier in the channel, and the account's Recent list is kept in
+ * sessionStorage (harness-recent-store.js), so a reload signs out and back in on the same agent.
  */
 import { useMemo } from 'react';
 import { createRoot } from 'react-dom/client';
@@ -21,6 +24,9 @@ import { keepBlankReplica } from '@/components/documents/blank-replica';
 import { memoryPicturePlan, memoryPictures } from '@/lib/cdoc/pictures/__tests__/doubles/memory-pictures';
 import { defaultAppearanceSettings } from '@/lib/appearance-settings';
 import { NODE_CHAT_IO } from '../polish-harness/scenarios-node-chat.jsx';
+import { harnessRecentStore } from '../harness-recent-store.js';
+import { SECOND_DOCUMENT } from './recent-fixture.js';
+import { groupMessagingManager } from '@/lib/group-messaging-manager';
 
 // The app's root size, as its Appearance settings apply it by default (14px): every rem here is the app's.
 document.documentElement.style.fontSize = `${defaultAppearanceSettings.fontSize}px`;
@@ -46,10 +52,23 @@ const OPENING = {
   },
 };
 
+/** The channel's messages, with a second document shared before the first (prepended: it is older). */
+const IO = {
+  ...NODE_CHAT_IO,
+  latest: async () => {
+    await NODE_CHAT_IO.latest();
+    groupMessagingManager.handleMessagesLoaded('harness-channel', [{
+      id: 'g0', group_id: 'harness-channel', sender_id: 'ada', sender_name: 'Ada Lovelace', content: SECOND_DOCUMENT.title,
+      message_type: { LiveDocument: { document_id: SECOND_DOCUMENT.id } }, timestamp: BigInt(new Date().setHours(9, 0, 0, 0)),
+      reply_to: null, reply_count: 0, mentions: [], edited_at: null,
+    }], false, true);
+  },
+};
+
 function DocDock() {
   const transport = useMemo(() => createNodeTransport({
     channelId: 'harness-channel', nodeId: 'harness-node', channelName: 'Engine room', self: { cid: 1n, username: 'me', displayName: 'Me' },
-    sendGate: createValueStore('doc-dock-gate', 'allowed'), io: NODE_CHAT_IO, mintLocalId: () => `local-${Date.now()}`, now: Date.now,
+    sendGate: createValueStore('doc-dock-gate', 'allowed'), io: IO, recent: harnessRecentStore, mintLocalId: () => `local-${Date.now()}`, now: Date.now,
     roster: createValueStore('doc-dock-roster', ROSTER), clock: browserClock, opening: OPENING,
   }), []);
   return (

@@ -9,6 +9,7 @@
  * conversation cannot do, and `features` (features.ts) is derived from the ports, never passed
  * beside them, so the two cannot disagree.
  */
+import type { RecentPort } from '@/lib/chat/recent/recent-store';
 import type { P2PMessage, PeerPresence } from '@/lib/p2p/p2p-types';
 import type { MessageStatus } from 'citadel-internal-service-wasm-client';
 import type { MessageType } from '@/types/message-protocol';
@@ -193,6 +194,8 @@ export interface ChatTransport {
   readonly status: StatusPort | null;
   readonly files: FilePort | null;
   readonly documents: DocumentPort | null;
+  /** This account's recently opened documents and files here; null where there is no account or nothing to reopen. */
+  readonly recent: RecentPort | null;
   readonly settings: SettingsPort | null;
   /** A reactor's name, by the cid the transport says reacted; the reader is "You". */
   reactorName(cid: bigint): string;

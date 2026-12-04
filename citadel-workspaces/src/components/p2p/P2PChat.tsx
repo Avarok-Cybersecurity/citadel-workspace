@@ -5,6 +5,7 @@
  * (lib/chat/transport); this builds the peer's adapter and the parts of a 1:1 Citadel session
  * that are not chat (connection route, supervisor, pause, the call, the screenshot notice).
  */
+import { agentRecentStore } from '@/lib/chat/recent/agent-recent-store';
 import { useMemo } from 'react';
 import { NoConversation } from './NoConversation';
 import { peerOpeningPorts } from './chat-document/use-chat-documents';
@@ -42,6 +43,7 @@ export function P2PChat({ peerCid, peerName = 'Peer', peerUsername, currentUserC
     peer,
     self: currentUserCid === undefined ? null : { cid: currentUserCid, username: currentUserName, displayName: currentUserName },
     opening: peerOpeningPorts(peer),
+    recent: agentRecentStore,
   }), [peer, currentUserCid, currentUserName]);
   const route: PeerPathReport | null = useConnectionRoute(currentUserCid ?? null, peerCid);
   const supervisor: SupervisorPhase | null = useSupervisorState(currentUserCid ?? null, peerCid);

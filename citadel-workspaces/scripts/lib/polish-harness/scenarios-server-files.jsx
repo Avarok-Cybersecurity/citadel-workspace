@@ -9,6 +9,7 @@
  *   server-files-refusing reads of the PDF and every upload are refused.
  *   server-files-sharing  every upload chunk is stored, so the upload ends shared.
  */
+import { harnessRecentStore } from '../harness-recent-store.js';
 import { useMemo } from 'react';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { ConfirmDialogProvider } from '@/components/shared/confirm-dialog';
@@ -93,7 +94,7 @@ function ServerFilesScenario({ mode }) {
     return createNodeTransport({
       channelId: CHANNEL, nodeId: 'harness-node', channelName: 'Engine room', self: { cid: 1n, username: 'me', displayName: 'Me' },
       sendGate: createValueStore('harness-files-gate', 'allowed'), io, mintLocalId: () => `local-${Date.now()}`, now: Date.now,
-      roster: createValueStore('harness-files-roster', ROSTER), clock: browserClock, opening: nodeOpeningPorts('harness-node', () => false),
+      roster: createValueStore('harness-files-roster', ROSTER), clock: browserClock, opening: nodeOpeningPorts('harness-node', () => false), recent: harnessRecentStore,
     });
   }, [mode]);
   return (
