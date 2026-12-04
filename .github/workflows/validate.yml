@@ -36,6 +36,8 @@ env:
   INTERNAL_SERVICE_STUN_SERVERS: "stun.cloudflare.com:3478,stun1.l.google.com:19302,stun4.l.google.com:19302"
   # And how long the portable identity stays unlocked, in seconds.
   INTERNAL_SERVICE_IDENTITY_UNLOCK_IDLE_SECS: "900"
+  # And when a direct P2P route is trusted and when it falls back to the relay.
+  INTERNAL_SERVICE_DIRECT_PATH: "probe_interval_ms=2000,probe_timeout_ms=10000,ack_timeout_ms=10000"
 
 jobs:
   # Jobs whose runs-on is the long `vars.CITADEL_MAC_RUNNER` expression may run on
@@ -1034,6 +1036,9 @@ jobs:
 
       - name: The committed WASM matches its source
         run: node scripts/check-wasm-matches-its-source.mjs
+
+      - name: The committed in-page agent matches its source
+        run: node scripts/check-agent-wasm-matches-its-source.mjs
 
       - name: The committed WASM ships without its name section
         run: node scripts/check-wasm-ships-without-names.mjs

@@ -10,6 +10,11 @@ import './styles/brand-tokens.css'
 import { initWasmPeerBridge } from './lib/wasm-peer-bridge'
 initWasmPeerBridge();
 
+// The agent a phone runs inside the page (computers use the installed one): registered before
+// anything builds a transport.
+import { provideInPageAgent } from './lib/mobile-onboarding/provide-in-page-agent'
+provideInPageAgent();
+
 // Expose singleton services on window for dev tools and integration testing.
 //
 // These are imported DYNAMICALLY inside the DEV branch, not at module scope. A

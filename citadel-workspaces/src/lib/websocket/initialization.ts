@@ -176,7 +176,7 @@ export class WebSocketInitialization {
     const greeting: Greeting = watchGreeting();
     const inbound: (message: InternalServiceResponse) => void = leaderInboundHandler(this.config.messageHandler);
     const clientConfig: WorkspaceClientConfig = {
-      transport: await agentTransportForThisPage(this.config.websocketUrl),
+      transport: agentTransportForThisPage(this.config.websocketUrl),
       messageHandler: (message) => { greeting.observe(message); inbound(message); },
       errorHandler: this.config.errorHandler,
       // The library's own reconnect calls restart() on the process-wide WASM

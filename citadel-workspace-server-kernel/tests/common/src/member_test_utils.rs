@@ -55,6 +55,7 @@ pub async fn new_internal_service_with_admin(
         .await?;
     let internal_service = NodeBuilder::default()
         .with_stun_servers(citadel_sdk::test_common::LOCALHOST_STUN_SERVERS)
+        .with_direct_path(citadel_sdk::prelude::DirectPathPolicy::CONSERVATIVE)
         .with_node_type(NodeType::Peer)
         .with_backend(BackendType::InMemory)
         .with_insecure_skip_cert_verification()

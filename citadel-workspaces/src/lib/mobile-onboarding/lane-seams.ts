@@ -10,7 +10,10 @@
  * is an explicit state with its own row in the onboarding machine, not a default value: the
  * person is never shown a button that does nothing.
  */
-import type { InPageAgentConfig, WorkerLike } from 'citadel-internal-service-wasm-client';
+import type { AgentTransportConfig, InPageAgentConfig, WorkerLike } from 'citadel-internal-service-wasm-client';
+
+/** The page's WebRTC host the agent's worker drives: required when `agent.webrtc` is `page_host`, else null. */
+export type RtcPageHost = Extract<AgentTransportConfig, { kind: 'worker' }>['rtcPageHost'];
 
 /** What asking the browser to keep this site's data came to. */
 export type PersistentStorageOutcome = 'persisted' | 'refused' | 'unsupported';
@@ -25,6 +28,7 @@ export interface InPageAgentProvision {
   readonly createWorker: () => WorkerLike;
   readonly agent: InPageAgentConfig;
   readonly readyTimeoutMs: number;
+  readonly rtcPageHost: RtcPageHost;
 }
 
 export interface MobileLaneSeams {

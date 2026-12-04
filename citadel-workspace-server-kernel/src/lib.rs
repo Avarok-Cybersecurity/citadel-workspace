@@ -926,6 +926,7 @@ pub async fn run_server_on<T: PlatformOps>(
     NodeBuilder::<StackedRatchet, T>::default()
         .with_node_type(node_type)
         .with_stun_servers(network::builder_list(&network.stun_servers))
+        .with_direct_path(citadel_sdk::prelude::PRODUCTION_DIRECT_PATH_POLICY)
         .with_path_policy(network.path_policy)
         .with_max_security_level(network.max_security_level)
         // Managed links are not switched on in this release.
@@ -1075,6 +1076,7 @@ pub async fn run_server_with_site_verify(
     builder
         .with_node_type(node_type)
         .with_stun_servers(network::builder_list(&stun_servers))
+        .with_direct_path(citadel_sdk::prelude::PRODUCTION_DIRECT_PATH_POLICY)
         .with_path_policy(path_policy)
         // The owner's production maximum for the workspace server (2026-11-18), the agent's
         // too; the SDK has no default.

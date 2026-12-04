@@ -43,6 +43,17 @@ export function offerInstallPrompt() {
 const step = (page) => page.getByTestId('mobile-onboarding').getAttribute('data-step', { timeout: 20_000 });
 
 /**
+ * Past onboarding, at the account form the invite opened: `account:<server it names>`. The form
+ * is the app's own join wizard, reached only once onboarding has an agent to run (the phone's
+ * in-page one); without it the phone stops on `agent-unavailable` instead.
+ */
+async function account(page) {
+  const server = await page.getByTestId('server-address-input').inputValue({ timeout: 20_000 });
+  const onboarding = await page.getByTestId('mobile-onboarding').count();
+  return onboarding === 0 ? `account:${server}` : `account under onboarding:${server}`;
+}
+
+/**
  * Every path. `run(page, h)` drives it and returns what it reached; `expect` is what it must
  * reach. `h` holds the shared helpers (step, record).
  */
@@ -52,18 +63,15 @@ export const PATHS = [
     h.record('iPhone: the invite is shown for the installed app', (await page.getByTestId('install-invite').textContent()).includes(INVITE_SERVER));
     await h.audit(page, 'iPhone install');
     await page.getByTestId('install-continue-in-browser').click();
-    // Carrying on in the browser leads to the account step, which needs the agent. This build
-    // ships no in-page agent, so a phone stops here, named; the account step itself, with the
-    // invite opening the join wizard, is covered by MobileOnboardingHost's unit test.
-    const next = await page.locator('[data-testid="mobile-onboarding"]:not([data-step="install"])').getAttribute('data-step', { timeout: 20_000 });
-    return `${at} -> ${next}`;
-  }, expect: 'install -> agent-unavailable' },
+    // Carrying on in the browser leads to the account step: the in-page agent runs it.
+    return `${at} -> ${await account(page)}`;
+  }, expect: `install -> account:${INVITE_SERVER}` },
 
   // The manifest's start_url is "/" (iOS 16.4+ opens it), so the invite on Safari's URL does not reach
   // the installed app: the path above. An older iOS opens the page that was added instead; then the
   // invite is on the URL and the paste step is not needed.
-  { name: 'iPhone, installed, launched at the page that was added', ...IPHONE, installed: true, start: INVITE_PATH, run: async (page) => step(page),
-    expect: 'agent-unavailable' },
+  { name: 'iPhone, installed, launched at the page that was added', ...IPHONE, installed: true, start: INVITE_PATH, run: async (page) => account(page),
+    expect: `account:${INVITE_SERVER}` },
 
   { name: 'iPhone, installed, first launch', ...IPHONE, installed: true, start: '/', run: async (page, h) => {
     const at = await step(page);
@@ -77,12 +85,8 @@ export const PATHS = [
       && (await field.evaluate((el) => el === document.activeElement)));
     await page.getByTestId('handoff-field').fill(`Join us: https://elsewhere.example${INVITE_PATH}&password=x`);
     await page.getByTestId('handoff-submit').click();
-    // This build ships no in-page agent, so an installed phone stops here, named. When the
-    // agent lane lands this becomes 'account' and the expectation below moves with it.
-    const next = await page.locator('[data-testid="mobile-onboarding"]:not([data-step="invite-handoff"])').getAttribute('data-step', { timeout: 20_000 });
-    await h.audit(page, 'iPhone agent unavailable');
-    return `${at} -> ${next}`;
-  }, expect: 'invite-handoff -> agent-unavailable' },
+    return `${at} -> ${await account(page)}`;
+  }, expect: `invite-handoff -> account:${INVITE_SERVER}` },
 
   { name: 'Pixel Chrome, not installed', ...PIXEL, start: '/', run: async (page, h) => {
     const before = await page.getByTestId('install-why').getAttribute('data-method', { timeout: 20_000 });
@@ -111,8 +115,8 @@ export const PATHS = [
     await context.addInitScript(standaloneInit, false);
     await page.goto(h.origin('/'));
     // Storage is shared on Android, so the invite is already known: no hand-off step.
-    return `${at} -> ${await step(page)}`;
-  }, expect: 'install -> agent-unavailable' },
+    return `${at} -> ${await account(page)}`;
+  }, expect: `install -> account:${INVITE_SERVER}` },
 
   ...[['Instagram on iPhone', IPHONE, UA.instagramIos, 'instagram'], ['Facebook on Android', PIXEL, UA.facebookAndroid, 'facebook'],
     ['LinkedIn on iPhone', IPHONE, UA.linkedinIos, 'linkedin'], ['Gmail on iPhone', IPHONE, UA.gmailIos, 'webview']]

@@ -18,7 +18,7 @@ flags below already set, and starts when you log in. On Windows,
 archive is for terminal use and scripts.
 
 ```bash
-./citadel-agent --bind 127.0.0.1:12345 --backend filesystem --data-dir ~/.citadel-agent --allowed-origins https://work.avarok.net --stun-servers stun.cloudflare.com:3478,stun1.l.google.com:19302,stun4.l.google.com:19302 --identity-unlock-idle-secs 900
+./citadel-agent --bind 127.0.0.1:12345 --backend filesystem --data-dir ~/.citadel-agent --allowed-origins https://work.avarok.net --stun-servers stun.cloudflare.com:3478,stun1.l.google.com:19302,stun4.l.google.com:19302 --identity-unlock-idle-secs 900 --direct-path probe_interval_ms=2000,probe_timeout_ms=10000,ack_timeout_ms=10000
 ```
 
 Then reload Citadel Workspace in your browser.
@@ -45,6 +45,11 @@ Every flag matters:
   prompts and a longer window for anyone at your machine. The agent refuses to
   start without it; `INTERNAL_SERVICE_IDENTITY_UNLOCK_IDLE_SECS` does the same
   and takes precedence.
+- **`--direct-path` is when a direct connection to another member is trusted,**
+  and when the agent gives it up for the relay (re-sending anything it lost).
+  Pass the value above, the one every installer ships. The agent refuses to
+  start without it; `INTERNAL_SERVICE_DIRECT_PATH` does the same and takes
+  precedence.
 - **Apps reach your private network only if you say so,** on the agent page
   under Apps, for your own account. Until then every app request to a private,
   loopback or link-local address is refused; public hosts are unaffected.
@@ -88,7 +93,7 @@ shown to `%LOCALAPPDATA%\Citadel Agent\agent.log` (the menu's "Show Log"). Start
 terminal, as below, it prints in that terminal instead.
 
 ```powershell
-.\citadel-agent.exe --bind 127.0.0.1:12345 --backend filesystem --data-dir "$env:USERPROFILE\.citadel-agent" --allowed-origins https://work.avarok.net --stun-servers stun.cloudflare.com:3478,stun1.l.google.com:19302,stun4.l.google.com:19302 --identity-unlock-idle-secs 900
+.\citadel-agent.exe --bind 127.0.0.1:12345 --backend filesystem --data-dir "$env:USERPROFILE\.citadel-agent" --allowed-origins https://work.avarok.net --stun-servers stun.cloudflare.com:3478,stun1.l.google.com:19302,stun4.l.google.com:19302 --identity-unlock-idle-secs 900 --direct-path probe_interval_ms=2000,probe_timeout_ms=10000,ack_timeout_ms=10000
 ```
 
 ## Checking it is up
