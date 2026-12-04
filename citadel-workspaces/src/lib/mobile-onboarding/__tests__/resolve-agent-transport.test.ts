@@ -3,6 +3,7 @@ import { resolveAgentTransportConfig, AgentTransportUnavailableError } from '../
 import type { InPageAgentProvision } from '../lane-seams';
 import type { DeviceProfile } from '../device-profile';
 import type { LoopbackProbe } from '../transport-choice';
+import type { AgentTransportConfig } from 'citadel-internal-service-wasm-client';
 
 // A URL handed through as text; nothing dials it.
 const URL_: string = 'wss://local.example.test:4433';
@@ -17,7 +18,7 @@ const provision: InPageAgentProvision = {
 };
 const desktop: DeviceProfile = { kind: 'desktop' };
 const phone: DeviceProfile = { kind: 'mobile', os: 'android', browser: 'chromium', installed: true, inApp: null };
-const worker = { kind: 'worker', createWorker: provision.createWorker, agent: provision.agent, readyTimeoutMs: provision.readyTimeoutMs, rtcPageHost: provision.rtcPageHost };
+const worker: Extract<AgentTransportConfig, { kind: 'worker' }> = { kind: 'worker', createWorker: provision.createWorker, agent: provision.agent, readyTimeoutMs: provision.readyTimeoutMs, rtcPageHost: provision.rtcPageHost };
 
 interface CountingProbe { probe: () => Promise<LoopbackProbe>; calls: () => number }
 

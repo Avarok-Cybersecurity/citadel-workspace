@@ -25,7 +25,7 @@
  * that nothing had moved.
  */
 import { chromium } from 'playwright';
-import { spawnPreview, dismissConnectionFailure } from './lib/preview-world.mjs';
+import { spawnPreview, dismissConnectionFailure, withoutTheInPageAgent } from './lib/preview-world.mjs';
 import { freePort } from './lib/free-port.mjs';
 
 const PORT = await freePort(); // chosen per run: concurrent runs cannot collide (lib/free-port.mjs)
@@ -42,7 +42,7 @@ try {
   }
 
   const browser = await chromium.launch();
-  const page = await (await browser.newContext({ viewport: { width: 375, height: 667 } })).newPage();
+  const context = await browser.newContext({ viewport: { width: 375, height: 667 } }); await withoutTheInPageAgent(context); const page = await context.newPage();
   await page.goto(ORIGIN, { waitUntil: 'domcontentloaded' });
   await dismissConnectionFailure(page);
   await page.evaluate((px) => {

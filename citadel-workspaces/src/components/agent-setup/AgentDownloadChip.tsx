@@ -1,5 +1,5 @@
 /**
- * "Download the agent", beside the connection indicator, while this tab runs the agent itself
+ * The agent download suggestion, beside the connection indicator, while this tab runs the agent itself
  * (agent-mode.ts says 'worker'). Hidden on the installed agent, and once dismissed on this
  * device: the dismissal is kept in the browser's store, so a reload does not bring it back.
  * The explanation is a popover from its own button; the link goes to the agent download page.

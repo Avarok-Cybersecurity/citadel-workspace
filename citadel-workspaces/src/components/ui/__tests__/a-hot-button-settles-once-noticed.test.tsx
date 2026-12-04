@@ -5,8 +5,10 @@ import { HotButton, hotButtonSettledKey, type HotDetectionEvent, type SettledSto
 const HOT: string = 'is-hot';
 const CALM: string = 'is-calm';
 
+type MemoryStore = SettledStore & { data: Map<string, unknown> };
+
 /** An in-memory store: the async storage contract without IndexedDB, so the button's own logic runs unmocked. */
-function memoryStore(initial: Record<string, unknown>): SettledStore & { data: Map<string, unknown> } {
+function memoryStore(initial: Record<string, unknown>): MemoryStore {
   const data: Map<string, unknown> = new Map(Object.entries(initial));
   return {
     data,
@@ -35,7 +37,7 @@ const NOTICE: Record<HotDetectionEvent, { fire: (el: HTMLElement) => void; end: 
 describe('a hot button draws attention until it is noticed, then settles for good', () => {
   for (const event of ['hover', 'focus', 'click'] as const) {
     it(`${event}: starts hot, settles after the event, and remembers it`, async () => {
-      const store = memoryStore({});
+      const store: MemoryStore = memoryStore({});
       const button: HTMLElement = await renderHot(event, store);
       expect(button.className).toContain(HOT);
       await act(async (): Promise<void> => { NOTICE[event].fire(button); NOTICE[event].end(button); });
@@ -46,7 +48,7 @@ describe('a hot button draws attention until it is noticed, then settles for goo
   }
 
   it('keyboard focus counts as hover', async () => {
-    const store = memoryStore({});
+    const store: MemoryStore = memoryStore({});
     const button: HTMLElement = await renderHot('hover', store);
     await act(async (): Promise<void> => { fireEvent.focus(button); fireEvent.blur(button); });
     expect(button.className).toContain(CALM);
@@ -60,7 +62,7 @@ describe('a hot button draws attention until it is noticed, then settles for goo
   });
 
   it('a different event does not settle it', async () => {
-    const store = memoryStore({});
+    const store: MemoryStore = memoryStore({});
     const button: HTMLElement = await renderHot('click', store);
     await act(async (): Promise<void> => { fireEvent.pointerEnter(button); fireEvent.pointerLeave(button); });
     expect(button.className).toContain(HOT);

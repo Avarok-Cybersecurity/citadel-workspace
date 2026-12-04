@@ -9,6 +9,8 @@ import { LINUX_APPIMAGE_ASSET, RELEASE_REPO, type AgentPlatform } from '@/lib/ag
  * component that renders these, and `agent-setup-copy-has-one-home.test.ts` fails if any
  * step below is written out in a second source file.
  */
+const DOWNLOAD_THE_AGENT: string = 'Download the agent';
+
 export const AGENT_SETUP_COPY = {
   question: "Don't have the agent running?",
   intro: 'Citadel needs a small program on this machine to hold your connections.',
@@ -21,10 +23,10 @@ export const AGENT_SETUP_COPY = {
     promptBody:
       'Chrome asks before a website may connect to apps on this device. When it asks, choose Allow: the Citadel agent is the app on this device it connects to.',
   },
-  downloadHeading: 'Download the agent',
+  downloadHeading: DOWNLOAD_THE_AGENT,
   /** The chip beside the connection indicator while this tab runs the agent itself. */
   inPageChip: {
-    label: 'Download the agent',
+    label: DOWNLOAD_THE_AGENT,
     whyLabel: 'Why download the agent',
     why: 'Citadel is running inside this tab. A browser may put a background tab to sleep; the installed agent stays awake and keeps messages arriving.',
     dismissLabel: 'Hide the download suggestion',

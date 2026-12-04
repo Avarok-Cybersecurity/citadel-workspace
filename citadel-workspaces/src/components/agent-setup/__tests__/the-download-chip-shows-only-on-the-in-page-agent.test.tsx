@@ -4,13 +4,15 @@
  * The store is a Map behind the same two calls the browser's IndexedDB store answers.
  */
 import { describe, it, expect, beforeEach } from 'vitest';
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, type RenderResult } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { AgentDownloadChip } from '../AgentDownloadChip';
 import { agentMode } from '@/lib/mobile-onboarding/agent-mode';
 import type { OnboardingStoreIO } from '@/lib/mobile-onboarding/onboarding-store';
 
-function memoryStore(): OnboardingStoreIO & { data: Map<string, unknown> } {
+type MemoryStore = OnboardingStoreIO & { data: Map<string, unknown> };
+
+function memoryStore(): MemoryStore {
   const data: Map<string, unknown> = new Map();
   return { data, get: async (k: string): Promise<unknown> => data.get(k), put: async (k: string, v: unknown): Promise<void> => { data.set(k, v); } };
 }
@@ -31,7 +33,7 @@ describe('AgentDownloadChip', () => {
 
   it('keeps settled and dismissed apart: noticing the link does not hide the chip', async () => {
     agentMode.set('worker');
-    const store = memoryStore();
+    const store: MemoryStore = memoryStore();
     render(<MemoryRouter><AgentDownloadChip store={store} /></MemoryRouter>);
     const link: HTMLElement = await screen.findByTestId('agent-download-chip-link');
     await waitFor(() => expect(link).toHaveAttribute('data-hot', 'true'));
@@ -62,8 +64,8 @@ describe('AgentDownloadChip', () => {
 
   it('stays dismissed on this device, across a remount', async () => {
     agentMode.set('worker');
-    const store = memoryStore();
-    const first = render(<MemoryRouter><AgentDownloadChip store={store} /></MemoryRouter>);
+    const store: MemoryStore = memoryStore();
+    const first: RenderResult = render(<MemoryRouter><AgentDownloadChip store={store} /></MemoryRouter>);
     fireEvent.click(await screen.findByRole('button', { name: 'Hide the download suggestion' }));
     await waitFor(() => expect(chip()).toBeNull());
     first.unmount();

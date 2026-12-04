@@ -39,7 +39,7 @@ export interface HotButtonProps extends React.ButtonHTMLAttributes<HTMLButtonEle
   asChild: boolean;
 }
 
-export const HotButton = React.forwardRef<HTMLButtonElement, HotButtonProps>(function HotButton(
+export const HotButton: React.ForwardRefExoticComponent<HotButtonProps & React.RefAttributes<HTMLButtonElement>> = React.forwardRef<HTMLButtonElement, HotButtonProps>(function HotButton(
   { id, defaultState, mutatedState, detectionEvent, store, asChild, className, ...rest }: HotButtonProps,
   ref: React.ForwardedRef<HTMLButtonElement>,
 ): JSX.Element {
