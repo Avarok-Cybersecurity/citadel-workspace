@@ -52,6 +52,8 @@ import { consoleRingSnapshot, installConsoleRing } from './lib/bug-report/ring';
 import { redactText } from './lib/bug-report/redact';
 import { domFallback } from './lib/recovery-route/dom-fallback';
 import { describeFailure } from './lib/failure-message';
+import { provideMobileSeam } from './lib/mobile-onboarding/lane-seams';
+import { persistentStorageSeam } from './lib/mobile-persist/persistent-storage';
 
 // First, so a report can hold what went wrong while the app was still starting.
 installConsoleRing(console, Date.now);
@@ -74,6 +76,8 @@ applyAppearanceSettings(loadAppearanceSettings());
 initPrivacySettingsSync();
 // Encryption at rest keeps its root in the agent; the store loads with the first root needed.
 provideAtRestRootStore(async (): Promise<AtRestRootStore> => (await import('./lib/at-rest/agent-root-store')).agentRootStore);
+// Onboarding's "keep my data" step asks through this; only on a person's tap (MobilePostSignInSteps).
+provideMobileSeam('requestPersistentStorage', persistentStorageSeam(navigator.storage));
 
 // Construct the P2P messenger during boot so its 'websocket-message'
 // subscription — the gate the inbound router acks forwarded messages on —
