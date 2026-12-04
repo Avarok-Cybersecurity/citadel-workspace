@@ -1,0 +1,66 @@
+/**
+ * What check-pwa-push.mjs drives a browser with: the app's own wake seal (public/wake-seal/, the
+ * binary the tenant seals with), this device's wake key as the page asks the worker for it, the
+ * notifications the worker has shown, and a poll.
+ */
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { pathToFileURL } from 'node:url';
+
+/** The tenant's half: the loader and binary from public/wake-seal/, in Node. */
+export async function tenantSeal(appRoot) {
+  await import(pathToFileURL(resolve(appRoot, 'public/wake-seal/wake-seal.js')).href);
+  return globalThis.CitadelWakeSeal.instantiate(readFileSync(resolve(appRoot, 'public/wake-seal/wake_seal.wasm')));
+}
+
+/** A push's payload as the tenant sends it: `notice` sealed to `publicKey`, base64url text. */
+export const sealedPayload = (seal, publicKey, notice) =>
+  Buffer.from(seal.seal(publicKey, notice, crypto.getRandomValues(new Uint8Array(seal.SEAL_RANDOM_LEN)))).toString('base64url');
+
+/** In the page: the wake key's public half, asked of the active worker as push-browser.ts asks (wake-key.ts). */
+export const wakeKeyOf = async (page) => Uint8Array.from(await page.evaluate(async () => {
+  const registration = await navigator.serviceWorker.ready;
+  const channel = new MessageChannel();
+  const answer = new Promise((resolve) => { channel.port1.onmessage = (event) => resolve(event.data); });
+  registration.active.postMessage({ type: 'citadel-wake-key' }, [channel.port2]);
+  const data = await answer;
+  if (!data.publicKey) throw new Error(`the worker answered ${JSON.stringify(data)}`);
+  return Array.from(data.publicKey);
+}));
+
+export const notifications = (page) => page.evaluate(async () => {
+  const registration = await navigator.serviceWorker.ready;
+  return (await registration.getNotifications()).map((n) => ({ title: n.title, body: n.body, tag: n.tag, data: n.data }));
+});
+
+export const closeNotifications = (page) => page.evaluate(async () => {
+  const registration = await navigator.serviceWorker.ready;
+  for (const n of await registration.getNotifications()) n.close();
+});
+
+export async function until(probe, timeoutMs = 10_000) {
+  const deadline = Date.now() + timeoutMs;
+  for (;;) {
+    const value = await probe();
+    if (value || Date.now() > deadline) return value;
+    await new Promise((r) => setTimeout(r, 200));
+  }
+}
+
+export async function waitForServer(origin) {
+  for (let i = 0; i < 120; i += 1) {
+    try {
+      if ((await fetch(origin)).ok) return;
+    } catch {
+      // not listening yet
+    }
+    await new Promise((r) => setTimeout(r, 250));
+  }
+  throw new Error(`preview did not start on ${origin}`);
+}
+
+/** Whether the app's worker activates in `page` within 20 s. */
+export const activates = (page) => page.evaluate(() => Promise.race([
+  navigator.serviceWorker.ready.then((r) => Boolean(r.active)),
+  new Promise((r) => setTimeout(() => r(false), 20_000)),
+]));

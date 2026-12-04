@@ -94,3 +94,23 @@ void test('a value that is not a workspace payload is refused before anything is
   const notOne = { Request: { GetGroupMessages: { group_id: 7 } } } as unknown as WorkspaceProtocolPayload;
   assert.throws(() => encodeWorkspacePayload(notOne), /not a workspace payload/);
 });
+
+void test('the push requests go out, and their answers come back, through the codec', () => {
+  const register: WorkspaceProtocolPayload = {
+    Request: { RegisterPushTarget: { device_id: 'd', endpoint: 'https://fcm.googleapis.com/x', p256dh: 'p', auth: 'a', wake_key: 'w' } },
+  };
+  assert.equal(
+    text(encodeWorkspacePayload(register)),
+    '{"Request":{"RegisterPushTarget":{"device_id":"d","endpoint":"https://fcm.googleapis.com/x","p256dh":"p","auth":"a","wake_key":"w"}}}',
+  );
+  // A registration without the device's wake key is not a workspace payload: there is no plaintext notice.
+  const { wake_key: _dropped, ...noWakeKey } = (register.Request as { RegisterPushTarget: Record<string, string> }).RegisterPushTarget;
+  assert.throws(() => encodeWorkspacePayload({ Request: { RegisterPushTarget: noWakeKey } } as unknown as WorkspaceProtocolPayload), /not a workspace payload/);
+  assert.equal(text(encodeWorkspacePayload({ Request: 'GetPushKey' })), '{"Request":"GetPushKey"}');
+  assert.deepEqual(decodeWorkspacePayload(json('{"Response":{"PushKey":{"application_server_key":"BK"}}}')), {
+    Response: { PushKey: { application_server_key: 'BK' } },
+  });
+  assert.deepEqual(decodeWorkspacePayload(json('{"Response":{"PushUnavailable":{"reason":"r"}}}')), {
+    Response: { PushUnavailable: { reason: 'r' } },
+  });
+});

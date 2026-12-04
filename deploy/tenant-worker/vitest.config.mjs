@@ -67,6 +67,9 @@ export default defineConfig({
           // Answered in-process by test/helpers.mjs outbound(); never sent to Cloudflare.
           TURN_KEY_ID: "turn_key_vitest",
           TURN_KEY_API_TOKEN: "turn_token_vitest",
+          // A VAPID key generated for these tests and nothing else: pushes go to test/helpers.mjs
+          // outbound(), never to a push service. Production's is a secret only CI sets.
+          WEB_PUSH_VAPID_KEY: JSON.stringify({ kty: "EC", crv: "P-256", d: "ZlFVksqPN1CvsC2XNx-W6fiJqfMXrJg5CDl-KINyBto", x: "hVjqoD_drVAScXX19iJoBKJFK1wYQnuAUccEJ_9bG7w", y: "lQVB-RhNPS2LE5t2ePqQ89qCR1aPQLhtE30O_o8jWgg" }),
           // The test support key's public half (test/support.test.mjs): its signed fixtures verify.
           CITADEL_SUPPORT_MLDSA_PUBLIC_KEY: JSON.parse(readFileSync("./test/fixtures/support-requests.json", "utf8")).public_key,
           TENANT_PATH_ROUTING: "on",

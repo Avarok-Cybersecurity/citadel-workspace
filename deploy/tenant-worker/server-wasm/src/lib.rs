@@ -14,6 +14,7 @@ mod ice;
 mod identity;
 mod issuer;
 mod links;
+mod push;
 mod sign_in;
 mod storage;
 mod support;
@@ -108,7 +109,8 @@ impl TenantServer {
     /// kernel.toml's `[path_policy]` (`citadel_workspace_server_kernel::path_policy`). `on_exit`
     /// is called with a description of how the node ended, which for a server that should run
     /// until eviction is always a failure. `identity` is the tenant's server identity, built
-    /// from this same `config_toml` and the object's key seed (see `identity`).
+    /// from this same `config_toml` and the object's key seed (see `identity`). `push` keeps
+    /// members' devices' push subscriptions (see `push`).
     #[allow(clippy::too_many_arguments)]
     #[wasm_bindgen(constructor)]
     pub fn start(
@@ -127,6 +129,7 @@ impl TenantServer {
         log_filter: &str,
         on_exit: js_sys::Function,
         identity: &identity::ServerIdentityHost,
+        push: push::PushHost,
     ) -> Result<TenantServer, JsError> {
         tenant_console_log::init(log_filter);
         let config: ServerConfig = toml::from_str(config_toml)
@@ -160,6 +163,7 @@ impl TenantServer {
             settings: Some(host.settings),
         };
         let billing_portal = Some(host.billing_portal);
+        let push_targets = push::targets(push);
         let kernel = telemetry::KernelSlot::default();
         let slot = kernel.clone();
         let telemetry = HostedTelemetry {
@@ -190,6 +194,7 @@ impl TenantServer {
                 network,
                 server_identity,
                 billing_portal,
+                push_targets,
             )
             .await;
             let _ = on_exit.call1(&JsValue::NULL, &format!("{outcome:?}").into());
