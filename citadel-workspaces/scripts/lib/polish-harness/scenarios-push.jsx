@@ -3,7 +3,10 @@ import { PushNotificationsSection } from '@/components/settings/PushNotification
 
 const SUB = { endpoint: 'https://fcm.googleapis.com/fcm/send/harness', p256dh: Uint8Array.of(4), auth: Uint8Array.of(1) };
 
-/** A device whose browser support, server key and registration answer as the scenario says. */
+/**
+ * A device whose browser support, server key and registration answer as the scenario says.
+ * @param {{ support?: import('@/lib/push/support').PushSupport, key?: import('@/lib/push/server-answers').PushAnswer, register?: 'registered' | 'fails' }} answers
+ */
 function device({ support = { kind: 'supported' }, key = { kind: 'key', applicationServerKey: 'BAEC' }, register = 'registered' }) {
   let current = null;
   return {

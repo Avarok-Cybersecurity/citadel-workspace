@@ -10,6 +10,10 @@ import { recovery } from '@/lib/recovery-route/recovery';
 import type { PushDeviceIO } from '@/lib/push/subscribe';
 import type { PushSupport } from '@/lib/push/support';
 import { usePushNotifications, type PushStep, type PushView } from './usePushNotifications';
+import { AGENT_SETUP_COPY } from '@/lib/agent-setup-copy';
+
+/** The same action onboarding offers, in its words (one home for the copy). */
+const TURN_ON: string = AGENT_SETUP_COPY.phone.notifications.allow;
 
 const BUTTON: string = 'min-h-[44px] min-w-[44px] px-4 motion-reduce:transition-none';
 
@@ -39,7 +43,7 @@ function Body({ view, turnOn, turnOff, retry }: { view: PushView; turnOn: () => 
     case 'busy':
       return <Button type="button" className={BUTTON} disabled>Working…</Button>;
     case 'off':
-      return <Button type="button" className={BUTTON} onClick={turnOn}>Turn on notifications</Button>;
+      return <Button type="button" className={BUTTON} onClick={turnOn}>{TURN_ON}</Button>;
     case 'on':
       return (
         <div className="flex flex-wrap items-center gap-3">
