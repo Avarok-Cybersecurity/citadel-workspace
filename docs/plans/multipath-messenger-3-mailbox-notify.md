@@ -103,7 +103,7 @@ A device registers on its authenticated session:
 - zero or more push targets (Web Push subscription, APNs or FCM token);
 - its platform.
 
-Removing a device deletes its mailbox and push targets. The device directory (`ServerPath::devices`)
+Removing a device deletes its mailbox and push targets. The device directory (`Directory::devices`)
 returns keys and presence, so senders can fan out without a second round trip.
 
 ## 3.7 Sound (M13)

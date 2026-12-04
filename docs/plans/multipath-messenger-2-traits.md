@@ -11,8 +11,8 @@ in-memory implementations, and the same crate builds for `wasm32-unknown-unknown
 
 ```text
  Messenger (routing, fan-out, reliability)        <- pure, tested with in-memory paths
-   │ PeerPath (per device)  ServerPath  NotifyPath
-   │        └───────── FrameLink ────────┘            <- the I/O boundary
+   │ PeerPath (per device)  ServerPath = Forwarder + Directory + Mailbox  NotifyPath
+   │        └───────── FrameLink ────────┘   (Mailbox needs no link)    <- the I/O boundary
    ▼ TCP · TLS · QUIC · WebSocket · WebTransport · WebRTC DataChannel · in-memory
 ```
 
@@ -44,16 +44,37 @@ the executor stays behind the existing SBIO executor trait.
 /// Direct to one device of the recipient (P2P).
 pub trait PeerPath: FrameLink { fn device(&self) -> DeviceId; }
 
-/// To the central server: relay, presence, device directory, mailbox.
-pub trait ServerPath: FrameLink {
-    async fn relay(&mut self, to: DeviceId, env: SealedEnvelope) -> Result<RelayOutcome, Self::Error>;
-    async fn devices(&mut self, cid: Cid) -> Result<DeviceSet, Self::Error>;   // keys + presence
+/// Hands an envelope to its device now if the device is reachable, and deposits it in the device's
+/// mailbox if not (M5). "Relay" is kept for the SDK's transports (P2pPath::Turn, ServerRelay).
+pub trait Forwarder {
+    type Error: LinkError;
+    async fn forward(&mut self, to: DeviceId, env: SealedEnvelope) -> Result<ForwardOutcome, Self::Error>;
+}
+/// ForwardOutcome::Forwarded | ForwardOutcome::Stored(Deposit): the server's M5 decision, reported back.
+
+/// The device directory: every device of an account, with keys and presence.
+pub trait Directory {
+    type Error: LinkError;
+    async fn devices(&mut self, cid: Cid) -> Result<DeviceSet, Self::Error>;
+}
+
+/// Store-and-forward for devices that are not reachable now. Deposits go to any device; `take`
+/// and `ack` act on the caller's own device's mailbox. No link is required: the in-page agent's
+/// local store, a tenant's Durable Object, a self-hosted server or anything else can be one.
+pub trait Mailbox {
+    type Error: LinkError;
+    /// Idempotent on the envelope's `MessageId`.
     async fn deposit(&mut self, to: DeviceId, env: SealedEnvelope, ttl: Option<Ttl>)
         -> Result<Deposit, Self::Error>;          // Deposit { pointer, expires_at }
+    /// Never deletes: an item stays until `ack` covers it.
     async fn take(&mut self, after: Cursor, max: u32) -> Result<Batch, Self::Error>;
     async fn ack(&mut self, up_to: Cursor) -> Result<(), Self::Error>;
 }
-/// RelayOutcome::Forwarded | RelayOutcome::Stored(Deposit): the server's M5 decision, reported back.
+
+/// A server connection offering every capability, plus the frames forwarded TO this device,
+/// which arrive through `recv`. Implemented for anything that has all four.
+pub trait ServerPath: FrameLink + Forwarder + Directory + Mailbox {}
+impl<T: FrameLink + Forwarder + Directory + Mailbox> ServerPath for T {}
 
 /// The notification subsystem, as seen by the SERVER (clients never send pushes, part 3.4).
 pub trait NotifyPath {
@@ -63,6 +84,13 @@ pub trait NotifyPath {
 /// A client without one (the desktop agent) passes `NoNotify`, an explicit no-op: never a default.
 pub struct NoNotify;
 ```
+
+Each capability has its own associated error, because each is implemented by different backends
+that fail in their own ways; `LinkError` (is it down, or was this refused?) is the trait they share.
+The messenger asks each piece for what it uses: directory lookups need `FrameLink + Directory`,
+putting an envelope on a path `FrameLink + Forwarder + Mailbox`, the mailbox ack `FrameLink +
+Mailbox`. Each capability has its own conformance suite (`conformance::mailbox`,
+`conformance::forwarder`) that any implementation runs.
 
 ## 2.4 State, split by type (M1)
 
@@ -121,7 +149,7 @@ pub fn plan(peer: Option<LinkHealth>, server: LinkHealth, presence: Presence) ->
 | Peer path to this device | Server path | Device presence (from server) | Plan |
 |---|---|---|---|
 | Up | any | any | **Direct** (today's fast path: one branch) |
-| absent, Down or Degraded | Up | Online | **Relay** (server may still answer Stored, M5) |
+| absent, Down or Degraded | Up | Online | **Forward** (server may still answer Stored, M5) |
 | absent, Down or Degraded | Up | Offline | **Mailbox** (deposit, server notifies) |
 | absent or Down | Down | any | **Hold**: keep in the outbox, re-plan when a path comes Up |
 | Degraded | Down | any | **Direct**, with a retry timer |
