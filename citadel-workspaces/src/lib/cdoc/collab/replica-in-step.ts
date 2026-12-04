@@ -7,7 +7,7 @@
 import type { DocumentSnapshot } from 'citadel-workspace-client-ts';
 import type { EditorController, EditorOpener, EditorOrigin, RemoteApplied } from '../editor/controller';
 import { LogCursor } from './log-cursor';
-import type { PendingUpdate } from './outbox';
+import type { SnapshotDiff } from './ports';
 import type { DocumentSessionProblem } from './session-errors';
 import { fromWire } from './wire-bytes';
 
@@ -21,7 +21,12 @@ export class ReplicaInStep {
   private editorNow: EditorController | null = null;
   private cursorNow: LogCursor = new LogCursor(0n);
 
-  constructor(private readonly docVersion: number, private readonly openEditor: EditorOpener, private readonly host: ReplicaHost) {}
+  constructor(
+    private readonly docVersion: number,
+    private readonly openEditor: EditorOpener,
+    private readonly snapshotDiff: SnapshotDiff,
+    private readonly host: ReplicaHost,
+  ) {}
 
   get editor(): EditorController | null {
     return this.editorNow;
@@ -62,20 +67,29 @@ export class ReplicaInStep {
     if (applied.remote.missing !== null || applied.remote.dropped > 0n) this.host.report({ kind: 'updatesWaiting', operation, ...applied.remote });
   }
 
-  /** Opens or re-opens from the snapshot; false when it cannot be read. */
-  async adoptSnapshot(snapshot: DocumentSnapshot, unacknowledged: () => readonly PendingUpdate[]): Promise<boolean> {
+  /**
+   * Takes a snapshot newer than this replica's place in the log (a peer compacted past it).
+   * The first replica opens from it; a replica already open merges it, as a peer's update,
+   * and stays the one on screen. Re-opening there once replaced the replica under the person
+   * typing: the caret went to the top of the document and the undo history went with the old
+   * replica. Our unacknowledged edits are in the live replica already. False when it cannot be
+   * read or merged.
+   */
+  async adoptSnapshot(snapshot: DocumentSnapshot): Promise<boolean> {
     if (!this.versionOk(snapshot.doc_version, `the snapshot to ${snapshot.upto_seq}`)) return false;
-    const previous: EditorController | null = this.editorNow;
-    await this.open({ kind: 'snapshot', snapshot: fromWire(snapshot.bytes) }, snapshot.upto_seq);
-    // A re-open lost what the old replica held past the snapshot: our unacknowledged edits
-    // go into the new one (LocalEdits still holds them), and the log's later updates follow.
-    const reopened: EditorController | null = previous ? this.editorNow : null;
-    if (!reopened) return true;
-    try {
-      for (const entry of unacknowledged()) this.checkWaiting(await reopened.applyRemote(entry.update.slice()), 'carry unacknowledged edits into the re-opened replica');
-    } catch (cause: unknown) {
-      this.host.report({ kind: 'editorFailed', operation: 'carry unacknowledged edits into the re-opened replica', cause });
+    const live: EditorController | null = this.editorNow;
+    if (!live) {
+      await this.open({ kind: 'snapshot', snapshot: fromWire(snapshot.bytes) }, snapshot.upto_seq);
+      return true;
     }
+    const operation: string = `merge the snapshot to ${snapshot.upto_seq}`;
+    try {
+      this.checkWaiting(await live.applyRemote(await this.snapshotDiff(fromWire(snapshot.bytes), await live.stateVector())), operation);
+    } catch (cause: unknown) {
+      this.host.report({ kind: 'editorFailed', operation, cause });
+      return false;
+    }
+    this.cursorNow.rebase(snapshot.upto_seq);
     return true;
   }
 

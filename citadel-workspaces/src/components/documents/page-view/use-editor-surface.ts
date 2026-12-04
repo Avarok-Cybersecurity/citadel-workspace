@@ -5,9 +5,10 @@
  * overlay scene (local selection, caret, peers) for each page, with the caret's blink, the
  * keyboard focus ring and PageUp/PageDown caret moves.
  */
-import { useEffect, useMemo, useRef, useState, type RefObject } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import type { EditorSession } from '@/lib/cdoc/editor/editor-session';
-import type { EditorEvents, EditorState, PageRect } from '@/lib/cdoc/editor/controller';
+import type { AnchorMove, EditorEvents, EditorState, PageRect, StateOrigin } from '@/lib/cdoc/editor/controller';
+import { coalesced } from '@/lib/cdoc/editor/coalesced';
 import type { PeerPresence } from '@/lib/cdoc/editor/peer-overlay';
 import { attachImeBridge } from '@/lib/cdoc/editor/input/ime-bridge';
 import { viewportReporter } from '@/lib/cdoc/editor/viewport-reporter';
@@ -47,6 +48,9 @@ export interface EditorSurface {
   readonly caretShown: boolean;
   readonly focusRing: boolean;
   readonly moveCaretTo: (point: PagePoint, extend: boolean) => void;
+  readonly origin: StateOrigin;
+  readonly anchorScrollAt: (points: readonly PagePoint[]) => void;
+  readonly anchorMoves: (listener: (move: AnchorMove) => void) => () => void;
 }
 
 /** What identifies where the caret is: a new key restarts its blink; a state that left it in place does not. */
@@ -151,6 +155,15 @@ export function useEditorSurface(editor: EditorSession, scroller: RefObject<HTML
     (task: () => void): void => { frame(task); },
   ), [editor, onError, frame]);
 
+  const anchorScrollAt: (points: readonly PagePoint[]) => void = useMemo(() => coalesced(
+    (points: readonly PagePoint[]): Promise<void> => editor.anchorScrollAt(points),
+    onError,
+  ), [editor, onError]);
+
+  const anchorMoves: (listener: (move: AnchorMove) => void) => () => void = useCallback((listener: (move: AnchorMove) => void): (() => void) => editor.on('selection', ({ origin }: EditorState): void => {
+    if (origin.kind === 'remote' && origin.anchor !== null) listener(origin.anchor);
+  }), [editor]);
+
   // Rects come only for the pages on screen; a selection with none here is off screen, and so
   // is its caret's page, so treating it as collapsed draws nothing extra.
   const collapsed: boolean = state.selectionRects.length === 0;
@@ -170,6 +183,9 @@ export function useEditorSurface(editor: EditorSession, scroller: RefObject<HTML
         .then((head: EditorState['head']) => editor.execute({ name: 'setSelection', anchor: extend ? anchor : head, head }))
         .catch(onError);
     },
+    origin: state.origin,
+    anchorScrollAt,
+    anchorMoves,
     revisionOf: (page: number): number => revisions.get(page) ?? 0,
     sceneOf: (page: number, s: DeviceScale): OverlayScene => ({
       page, scale: s, selection: state.selectionRects, caret: collapsed ? state.caret : null, peers,

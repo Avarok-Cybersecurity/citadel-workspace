@@ -1885,6 +1885,9 @@ jobs:
           - { name: UI sweep geometry, run: 'npm run check:ui-sweep' }
           - { name: Docs text crispness, run: 'npm run check:docs-crispness' }
           - { name: Docs pane states, run: 'npm run check:docs-pane-states' }
+          # Two pages edit one live document: the other person's typing and line breaks above and at
+          # your caret never move it, never scroll your view, and your own typing still reveals it.
+          - { name: Docs stable caret, run: 'npm run check:docs-stable-caret' }
           # A live document open in a chat: the conversation docked beside it (tabs below 1024px), three rows over
           # the page at desktop, its share of the window, 44px chrome, no overlap at 2000/1280/390/375 px, axe, and the dock's motion per tier.
           - { name: Doc dock geometry, run: 'npm run check:doc-dock' }

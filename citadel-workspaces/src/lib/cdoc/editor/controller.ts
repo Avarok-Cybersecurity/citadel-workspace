@@ -48,6 +48,21 @@ export interface EditorState {
    * caret and selection are drawn on the first of those pages only (cdoc-edit).
    */
   readonly story: Story;
+  /** What produced this state: a local command or report, or a peer's update. */
+  readonly origin: StateOrigin;
+}
+
+/**
+ * Only a local state may scroll the caret into view: a peer's update never moves the person's
+ * view. A peer's carries where the content at the top of the viewport (the page view's scroll
+ * anchor, EditorView.anchorScrollAt) was before and after it, so the view can follow that content
+ * exactly; null with no anchor, or one this replica cannot place.
+ */
+export type StateOrigin = { readonly kind: 'local' } | { readonly kind: 'remote'; readonly anchor: AnchorMove | null };
+
+export interface AnchorMove {
+  readonly before: PageRect;
+  readonly after: PageRect;
 }
 
 /** A peer's update applied: the state after it, and what it left waiting (null: nothing). */

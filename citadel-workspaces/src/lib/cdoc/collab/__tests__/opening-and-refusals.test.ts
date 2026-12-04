@@ -50,7 +50,7 @@ describe('opening a document', () => {
     expect(reader.session.seq).toBe(6n);
   });
 
-  it('re-opens over a newer snapshot while open, keeping its unacknowledged edits', async () => {
+  it('merges a newer snapshot into the open replica, keeping its unacknowledged edits', async () => {
     const { kernel, clock } = await newDocument({});
     const alice: RealTab = openTab(kernel, clock, ALICE, {}, realReplicas(), null);
     const bob: RealTab = openTab(kernel, clock, BOB, { snapshotAfterLocalUpdates: 4 }, realReplicas(), null);
@@ -68,7 +68,8 @@ describe('opening a document', () => {
     kernel.setLink(ALICE, 'up');
     await typeInto(alice.replica(), 'A');
     await kernel.settle([alice.session, bob.session]);
-    expect(alice.replicas).toHaveLength(2);
+    // The replica on screen stays (a-peers-snapshot-keeps-my-caret.test.ts: re-opening moved the caret).
+    expect(alice.replicas).toHaveLength(1);
     expect(await converged([alice, bob])).toBe(true);
     const text: string = await snapshotText(alice.replica());
     expect(text).toContain('A');

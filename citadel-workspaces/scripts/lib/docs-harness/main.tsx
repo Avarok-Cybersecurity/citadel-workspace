@@ -16,6 +16,8 @@
  *   (check-docs-pane-states.mjs) to step the status through every state.
  * - `?pictures=reopen`: a document kept across `window.docsHarnessReopen()`, its pictures in a
  *   store a check can hold or fail (picture-reopen.ts).
+ * - `?collab=<room>`: a blank document every page of the room edits live, its updates relayed
+ *   between the pages (collab-relay.ts, check-docs-stable-caret.mjs).
  */
 import { useState } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
@@ -34,6 +36,7 @@ import type { SaveInputs } from '@/lib/document-save/save-status';
 import type { PicturePlan } from '@/lib/cdoc/pictures/picture-plan';
 import { memoryPicturePlan, memoryPictures, type MemoryPictures } from '@/lib/cdoc/pictures/__tests__/doubles/memory-pictures';
 import { exposePictures, snapshotKeeper } from './picture-reopen';
+import { relayKeeper } from './collab-relay';
 
 declare global {
   interface Window {
@@ -80,7 +83,9 @@ const reopening: boolean = params.get('pictures') === 'reopen';
 if (reopening) exposePictures(STORE);
 const save: BindableSaveControl | null = params.get('save') === 'controls' ? saveControl('harness') : null;
 if (save !== null) window.docsHarnessSaveInputs = (inputs: SaveInputs): void => save.inputs.set(inputs);
-const EDITING: DocumentEditing = { kind: 'replica', keep: reopening ? snapshotKeeper() : doc === null ? keepBlankReplica : keepFile(doc), save, pictures: HARNESS_PICTURES };
+const room: string | null = params.get('collab');
+const keeper: ReplicaKeeper = reopening ? snapshotKeeper() : room !== null ? relayKeeper(room) : doc === null ? keepBlankReplica : keepFile(doc);
+const EDITING: DocumentEditing = { kind: 'replica', keep: keeper, save, pictures: HARNESS_PICTURES };
 const app: Root = createRoot(root);
 function SidebarState(): JSX.Element {
   const { isMobile, openMobile, state } = useSidebar();
