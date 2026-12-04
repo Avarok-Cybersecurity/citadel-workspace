@@ -153,7 +153,9 @@ export default function DocsCanvas({ documentSource, loadRuntime, editing, statu
       <EditorControllerContext.Provider value={controller}>
         <DocsRibbon edit={edit} commentAuthor={commentAuthor} environment={ribbonEnvironment} statusSlot={statusBar} pictures={editing.kind === 'replica' && editing.pictures.kind === 'none' ? editing.pictures.reason : null} />
       </EditorControllerContext.Provider>
-      {shown && <DocsDocumentBar title={title} files={files} importReport={importReport} refused={doc.kind === 'refused'} exporter={exporter} menuSlot={actionBar} />}
+      {/* Always mounted: "Download as…" holds its place in the title bar from the first render, so the
+          save controls beside it never move when the runtime arrives; only what it says waits for `shown`. */}
+      <DocsDocumentBar title={title} files={files} importReport={shown ? importReport : null} refused={doc.kind === 'refused'} exporter={exporter} menuSlot={actionBar} />
       {doc.kind === 'replica' && doc.editable && input !== null && (
         <EditorPageView editor={doc.editor} renderer={doc.runtime.renderer} zoom={zoom} dpr={dpr} onZoomChange={setZoom} onPageStatus={onPageStatus} input={input} paintAhead={PAINT_AHEAD} />
       )}

@@ -82,7 +82,7 @@ export function DocumentHost({ nodeId, appId, title, permissions, documentSource
           ) : (
             // The tabs give way to the badges only after the badges have given way (shrink-[100] on theirs).
             <div className="flex min-w-[88px] shrink items-center">
-              <h1 className="sr-only">{title}, {app.name}</h1>
+              <h1 className="sr-only">{title}</h1>
               {lead}
             </div>
           )}
