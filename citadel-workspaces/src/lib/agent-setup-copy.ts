@@ -72,6 +72,68 @@ export const AGENT_SETUP_COPY = {
     verifyCopy: 'Copy the verify command',
     copied: 'Command copied',
   },
+  /** A phone or tablet: the app is installed from the browser, and the agent runs inside it. */
+  phone: {
+    why: 'Installed, Citadel keeps your account on this device and can tell you when a message arrives. In a browser tab it can do neither.',
+    install: {
+      heading: 'Add Citadel to your Home Screen',
+      iosSteps: [
+        'Tap the Share button in the browser toolbar.',
+        'Scroll down and tap Add to Home Screen.',
+        'Tap Add, then open Citadel from your Home Screen.',
+      ],
+      menuSteps: [
+        'Open the browser menu.',
+        'Tap Install app, or Add to Home screen.',
+        'Open Citadel from your Home Screen.',
+      ],
+      continueInBrowser: 'Continue in the browser for now',
+      inviteHeading: 'Your invite',
+      inviteBody: 'On iPhone and iPad the installed app starts empty. Copy your invite now and paste it when the app opens.',
+      copyInvite: 'Copy invite',
+    },
+    inApp: {
+      iosHeading: 'Open this link in Safari',
+      androidHeading: 'Open this link in Chrome',
+      body: 'This link opened inside another app, which cannot install Citadel or keep you signed in.',
+      iosSteps: ['Tap the menu or Share button in this app.', 'Choose Open in Safari, or Open in browser.'],
+      androidButton: 'Open in Chrome',
+      copyLink: 'Copy link',
+      copyLinkHint: 'Or copy the link and paste it into your browser.',
+    },
+    handoff: {
+      heading: 'Do you have an invite?',
+      body: 'Paste the invite you copied in the browser, or type the workspace address.',
+      paste: 'Paste invite',
+      fieldLabel: 'Invite link or workspace address',
+      submit: 'Continue',
+      skip: 'I don’t have an invite',
+      invalid: 'That is not an invite link or a workspace address.',
+      pasteRefused: 'Pasting was not allowed. Long-press the field to paste, or type the address.',
+    },
+    agentUnavailable: {
+      heading: 'Citadel cannot run on this phone yet',
+      body: 'This version needs a computer. Open your invite on a computer to join.',
+    },
+    unsupported: {
+      heading: 'This browser is not recognised',
+      body: 'Open this link in Safari on iPhone or iPad, in Chrome on Android, or in a browser on a computer.',
+    },
+    storage: {
+      heading: 'Keep your account on this device',
+      body: 'Ask this device to keep Citadel’s data, so it is not cleared when space runs low. Without it you may have to sign in again.',
+      allow: 'Keep my data',
+      later: 'Not now',
+    },
+    notifications: {
+      heading: 'Get told about new messages',
+      body: 'Citadel can let you know when someone writes to you, even while the app is closed.',
+      allow: 'Turn on notifications',
+      later: 'Not now',
+    },
+    copied: 'Copied',
+    copyRefused: 'Copying was not allowed. Select the text and copy it instead.',
+  },
   archiveLabels: {
     'macos-arm64': 'macOS (Apple Silicon)',
     'macos-x64': 'macOS (Intel)',

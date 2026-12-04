@@ -31,6 +31,7 @@ import { TenantLinks } from "./control/tenant-links.mjs";
 import { SupportStore } from "./control/support-store.mjs";
 import { TenantIdentity } from "./control/tenant-identity.mjs";
 import { tenantPortal } from "./control/billing-portal.mjs";
+import { objectPush } from "./control/push/config.mjs";
 
 const FLUSH_MS = METERING.flush_seconds * 1000;
 /** Periods `usage()` reports: the current one and the one before, whose final totals the monitor may not have seen. */
@@ -74,7 +75,9 @@ export class WorkspaceServerV2 extends DurableObject {
     });
     // The secure-links purge (control/tenant-links.mjs), on the same alarm; telemetry's then links'.
     this.links = new TenantLinks(ctx.storage, { ready: () => this.telemetry.ready() });
-    this.purges = [this.telemetry, this.links];
+    // Wake notices for devices whose app is closed (control/push); delivery backoff on the same alarm.
+    this.push = objectPush(ctx.storage.sql, env);
+    this.purges = [this.telemetry, this.links, this.push];
     ctx.blockConcurrencyWhile(async () => {
       await this.provisioning.load();
       await this.signIn.load();
@@ -147,6 +150,13 @@ export class WorkspaceServerV2 extends DurableObject {
     return authVersions(this.ctx.storage.sql, (this.wasm ??= newInstance()));
   }
 
+  /** From a mailbox deposit (control/push/tenant-push.mjs `deposited`): wake the device, and arm any backoff. */
+  async pushDeposited(deposit) {
+    const done = await this.push.deposited(deposit);
+    await this.#arm(false);
+    return done;
+  }
+
   /** The usage flush (while a socket is open) and the purges. Errors are logged; it re-arms. */
   async alarm() {
     const now = Date.now();
@@ -209,6 +219,7 @@ export class WorkspaceServerV2 extends DurableObject {
       },
       identity: this.identity.host(),
       billingPortal: () => this.billingPortal(),
+      push: this.push.host(),
     });
     console.log(`[tenant] node started in ${Date.now() - t0} ms`);
   }

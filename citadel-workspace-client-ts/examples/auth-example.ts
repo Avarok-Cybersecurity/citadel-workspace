@@ -1,10 +1,10 @@
-import { WorkspaceClient } from '../src';
+import { WorkspaceClient, createAgentTransport } from '../src';
 import type { WorkspaceProtocolResponse } from '../src';
 
 async function main() {
   // Create a new workspace client
   const client = new WorkspaceClient({
-    websocketUrl: 'ws://localhost:8080',
+    transport: createAgentTransport({ kind: 'loopback-websocket', url: 'ws://localhost:8080' }),
     messageHandler: (message) => {
       console.log('Received message:', message);
       

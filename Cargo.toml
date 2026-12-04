@@ -12,7 +12,7 @@ members = [
 # reached through apps/sdk-fixtures/sdk/'s symlinks, and a manifest read at that path looks up
 # for its workspace past the fixtures' one (which excludes sdk/) to this one: without apps here,
 # `cargo fmt --all` there fails with "believes it's in a workspace when it's not".
-exclude = ["./citadel-internal-service", "./apps", "./citadel-workspace-codec"]
+exclude = ["./citadel-internal-service", "./apps", "./citadel-workspace-codec", "./citadel-wake-seal"]
 
 resolver = "3"
 
@@ -58,14 +58,14 @@ cdoc-crdt = { git = "https://github.com/Avarok-Cybersecurity/citadel-docs", rev 
 # Secondary package (for dev purposes, use the local path at ./citadel-internal-service)
 
 # Avarok deps
-citadel_sdk = { git = "https://github.com/Avarok-Cybersecurity/Citadel-Protocol", rev = "6e99b230" }
-citadel_types = { git = "https://github.com/Avarok-Cybersecurity/Citadel-Protocol", rev = "6e99b230" }
+citadel_sdk = { git = "https://github.com/Avarok-Cybersecurity/Citadel-Protocol", rev = "ec01de67" }
+citadel_types = { git = "https://github.com/Avarok-Cybersecurity/Citadel-Protocol", rev = "ec01de67" }
 # Dev-only: the credential-mirror test reads MIN/MAX_{PASSWORD,USERNAME,NAME}_LENGTH
 # directly, so a client-side mirror cannot drift from the SDK unnoticed.
-citadel_user = { git = "https://github.com/Avarok-Cybersecurity/Citadel-Protocol", rev = "6e99b230" }
-citadel_logging = { git = "https://github.com/Avarok-Cybersecurity/Citadel-Protocol", rev = "6e99b230" }
+citadel_user = { git = "https://github.com/Avarok-Cybersecurity/Citadel-Protocol", rev = "ec01de67" }
+citadel_logging = { git = "https://github.com/Avarok-Cybersecurity/Citadel-Protocol", rev = "ec01de67" }
 # The SDK's runtime shim: `spawn`, timers and clocks that work on native and on wasm32 alike.
-citadel_io = { git = "https://github.com/Avarok-Cybersecurity/Citadel-Protocol", rev = "6e99b230", default-features = false }
+citadel_io = { git = "https://github.com/Avarok-Cybersecurity/Citadel-Protocol", rev = "ec01de67", default-features = false }
 
 # Avarok deps (for dev purposes, use the local path at ../Citadel-Protocol)
 #citadel_sdk = { path = "../Citadel-Protocol/citadel_sdk" }

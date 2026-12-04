@@ -45,6 +45,9 @@ import { startKeyboardInsetTracking } from '@/lib/pwa/keyboard-inset';
 import { watchThisBuild } from '@/lib/pwa/watch-deployed-version';
 import { browserSessionStorage, reloadKeepingDrafts, restoreHandedOffDrafts } from '@/lib/chat/draft-handoff';
 import { captureBootLinks } from '@/lib/boot-links';
+import { lazySessionPort, startPageWake } from '@/lib/push/page-wake';
+import { subscribeToPushFromGesture } from '@/lib/push/onboarding-seam';
+import { provideMobileSeam } from '@/lib/mobile-onboarding/lane-seams';
 import { applyAppearanceSettings, loadAppearanceSettings } from './lib/appearance-settings';
 import { initPrivacySettingsSync } from './lib/privacy-settings';
 import { provideAtRestRootStore, type AtRestRootStore } from './lib/at-rest/root-store-port';
@@ -74,6 +77,8 @@ applyAppearanceSettings(loadAppearanceSettings());
 initPrivacySettingsSync();
 // Encryption at rest keeps its root in the agent; the store loads with the first root needed.
 provideAtRestRootStore(async (): Promise<AtRestRootStore> => (await import('./lib/at-rest/agent-root-store')).agentRootStore);
+// Phone onboarding's notifications step turns push on through the push lane (lib/push/onboarding-seam.ts).
+provideMobileSeam('subscribeToPush', subscribeToPushFromGesture);
 
 // Construct the P2P messenger during boot so its 'websocket-message'
 // subscription — the gate the inbound router acks forwarded messages on —
@@ -211,6 +216,8 @@ try {
   captureBootLinks(window.location, browserSessionStorage(), (url: string): void => {
     window.history.replaceState(window.history.state, '', url);
   });
+  // Opened or focused from a push notification (public/push-sw.js): fetch what is waiting.
+  startPageWake(lazySessionPort);
 
   const root: ReturnType<typeof createRoot> = createRoot(rootElement);
   root.render(<App />);

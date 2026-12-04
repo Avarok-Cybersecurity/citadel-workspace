@@ -43,10 +43,10 @@ export function bindgenVersionFor(lockPath, fail) {
 
 /**
  * `cargo build --release --locked` in `cwd` for wasm32 with the shared path remaps and its own
- * target directory, then wasm-bindgen into a scratch directory. `use(out)` reads the output
- * there; the directory is removed afterwards.
+ * target directory. Returns the built binary's path. A module with no wasm-bindgen (raw exports,
+ * no imports: the wake seal) is vendored straight from here.
  */
-export function buildAndBind({ root, cwd, cargoArgs, targetDir, wasmFile, name, fail }, use) {
+export function buildWasm({ root, cwd, cargoArgs, targetDir, wasmFile, fail }) {
   const run = runner(fail);
   delete process.env.RUSTUP_TOOLCHAIN;
   delete process.env.RUSTFLAGS;
@@ -57,9 +57,19 @@ export function buildAndBind({ root, cwd, cargoArgs, targetDir, wasmFile, name, 
     cwd,
     env: { ...process.env, CARGO_TARGET_DIR: targetDir },
   });
+  return join(targetDir, WASM_TARGET, 'release', wasmFile);
+}
+
+/**
+ * buildWasm, then wasm-bindgen into a scratch directory. `use(out)` reads the output
+ * there; the directory is removed afterwards.
+ */
+export function buildAndBind({ root, cwd, cargoArgs, targetDir, wasmFile, name, fail }, use) {
+  const run = runner(fail);
+  const built = buildWasm({ root, cwd, cargoArgs, targetDir, wasmFile, fail });
   const out = mkdtempSync(join(tmpdir(), `${name}-`));
   try {
-    run('wasm-bindgen', ['--target', 'web', '--out-name', name, '--out-dir', out, join(targetDir, WASM_TARGET, 'release', wasmFile)]);
+    run('wasm-bindgen', ['--target', 'web', '--out-name', name, '--out-dir', out, built]);
     return use(out);
   } finally {
     rmSync(out, { recursive: true, force: true });

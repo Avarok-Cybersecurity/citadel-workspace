@@ -131,6 +131,9 @@ export class ConnectionManager {
   // Public API
   // ============================================================================
 
+  /** Brings this tab's selected session back online if it is not: a push wake (lib/push/session-wake-port.ts). */
+  public async resumeSelectedSession(): Promise<void> { await this.autoReconnectInternal(await this.getActiveSessions()); }
+
   public async getActiveSessions(): Promise<SessionInformation[]> {
     return getActiveSessions(this.state, this.io);
   }
