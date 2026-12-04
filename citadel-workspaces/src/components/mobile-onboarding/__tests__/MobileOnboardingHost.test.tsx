@@ -14,7 +14,7 @@ import { provideMobileSeam, resetMobileSeamsForTests } from '@/lib/mobile-onboar
 import { ONBOARDING_RECORD_KEY, type OnboardingStoreIO } from '@/lib/mobile-onboarding/onboarding-store';
 import { UA } from '@/lib/mobile-onboarding/__tests__/user-agents';
 
-const INVITE = { server: 'acme.example.test' };
+const INVITE: { server: string; } = { server: 'acme.example.test' };
 const realMatchMedia: typeof window.matchMedia = window.matchMedia;
 
 function asDevice(userAgent: string, standalone: boolean): void {
@@ -27,7 +27,7 @@ function asDevice(userAgent: string, standalone: boolean): void {
 
 function mapStore(): OnboardingStoreIO & { map: Map<string, unknown> } {
   const map: Map<string, unknown> = new Map();
-  return { map, get: async (k: string) => map.get(k), put: async (k: string, v: unknown) => { map.set(k, v); } };
+  return { map, get: async (k: string): Promise<unknown> => map.get(k), put: async (k: string, v: unknown): Promise<void> => { map.set(k, v); } };
 }
 
 function provisionAgent(): void {
@@ -39,7 +39,7 @@ function provisionAgent(): void {
 }
 
 function Where(): JSX.Element {
-  const l = useLocation();
+  const l: ReturnType<typeof useLocation> = useLocation();
   return <p data-testid="where">{`${l.pathname}${l.search}`}</p>;
 }
 
@@ -64,7 +64,7 @@ describe('iPhone Safari, opened from an invite', () => {
   it('shows the install steps with the invite, then the landing page opens the join wizard with it', async () => {
     asDevice(UA.iphoneSafari, false);
     provisionAgent();
-    const store = mapStore();
+    const store: OnboardingStoreIO & { map: Map<string, unknown>; } = mapStore();
     host(store, INVITE);
     expect(await stepShown()).toBe('install');
     expect(screen.getByTestId('install-invite').textContent).toContain(INVITE.server);

@@ -36,7 +36,7 @@ export function useMobileOnboarding(signedIn: boolean, io: OnboardingStoreIO, pa
   const [record, setRecord] = useState<OnboardingRecord | null>(null);
   const latest: React.MutableRefObject<OnboardingRecord | null> = useRef<OnboardingRecord | null>(null);
 
-  const commit = useCallback((next: OnboardingRecord): void => {
+  const commit: (next: OnboardingRecord) => void = useCallback((next: OnboardingRecord): void => {
     latest.current = next;
     setRecord(next);
     saveOnboardingRecord(io, next).catch((error: unknown) => warnLog('MobileOnboarding', 'could not save the onboarding record', error));
@@ -55,7 +55,7 @@ export function useMobileOnboarding(signedIn: boolean, io: OnboardingStoreIO, pa
     return (): void => { cancelled = true; };
   }, [io, commit, pageInvite]);
 
-  const dispatch = useCallback((event: OnboardingEvent): void => {
+  const dispatch: (event: OnboardingEvent) => void = useCallback((event: OnboardingEvent): void => {
     const current: OnboardingRecord | null = latest.current;
     if (current === null) throw new Error('an onboarding event arrived before the record was read');
     commit(applyOnboardingEvent(current, event));

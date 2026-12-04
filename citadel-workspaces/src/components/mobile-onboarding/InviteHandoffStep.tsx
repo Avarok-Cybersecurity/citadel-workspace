@@ -8,7 +8,7 @@ import { readHandedOffInvite, type PendingInvite } from '@/lib/mobile-onboarding
 import type { OnboardingEvent } from '@/lib/mobile-onboarding/onboarding-machine';
 import { OnboardingScreen, TAP } from './onboarding-ui';
 
-const COPY = AGENT_SETUP_COPY.phone.handoff;
+const COPY: typeof AGENT_SETUP_COPY.phone.handoff = AGENT_SETUP_COPY.phone.handoff;
 
 /**
  * The installed app's first launch on a device whose browser storage it does not share: take

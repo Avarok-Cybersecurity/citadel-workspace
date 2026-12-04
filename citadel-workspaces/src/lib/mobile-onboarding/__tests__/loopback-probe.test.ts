@@ -10,14 +10,14 @@ import { WebSocket, WebSocketServer } from 'ws';
 import { probeLoopbackAgent, type ProbeSocket } from '../loopback-probe';
 
 // Test bound (PCND): far above a loopback handshake, far below the suite's timeout.
-const TIMEOUT_MS = 400;
+const TIMEOUT_MS: number = 400;
 const openSocket = (url: string): ProbeSocket => new WebSocket(url) as unknown as ProbeSocket;
 const closers: Array<() => Promise<void>> = [];
 afterEach(async () => { await Promise.all(closers.splice(0).map((c) => c())); });
 
 function permissions(state: PermissionState | 'none'): Permissions | undefined {
   if (state === 'none') return undefined;
-  return { query: async () => ({ state, addEventListener() {}, removeEventListener() {} }) } as unknown as Permissions;
+  return { query: async () => ({ state, addEventListener(): void {}, removeEventListener(): void {} }) } as unknown as Permissions;
 }
 
 async function answeringAgent(): Promise<string> {

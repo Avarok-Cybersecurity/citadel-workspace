@@ -31,7 +31,7 @@ function inviteOf(value: unknown): PendingInvite | null | undefined {
 /** The stored record, or `null` when what is stored is not one. */
 export function parseOnboardingRecord(value: unknown): OnboardingRecord | null {
   if (typeof value !== 'object' || value === null) return null;
-  const v = value as Record<string, unknown>;
+  const v: Record<string, unknown> = value as Record<string, unknown>;
   const invite: PendingInvite | null | undefined = inviteOf(v.invite);
   if (typeof v.installDeferred !== 'boolean' || invite === undefined) return null;
   if (v.handoff !== 'pending' && v.handoff !== 'done') return null;

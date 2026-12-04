@@ -10,7 +10,7 @@ import { useMobileOnboarding, type MobileOnboarding } from './use-mobile-onboard
 import type { OnboardingStoreIO } from '@/lib/mobile-onboarding/onboarding-store';
 import { TAP } from './onboarding-ui';
 
-const COPY = AGENT_SETUP_COPY.phone;
+const COPY: typeof AGENT_SETUP_COPY.phone = AGENT_SETUP_COPY.phone;
 
 /**
  * After signing in on a phone: keep the data, then notifications. A card over the workspace
@@ -25,7 +25,7 @@ export default function MobilePostSignInSteps({ store }: { store: OnboardingStor
   if (step === null || (step.step !== 'persist-storage' && step.step !== 'notifications')) return null;
 
   const storage: boolean = step.step === 'persist-storage';
-  const words = storage ? COPY.storage : COPY.notifications;
+  const words: typeof COPY.storage | typeof COPY.notifications = storage ? COPY.storage : COPY.notifications;
 
   function ask<O extends string>(lane: (() => Promise<O>) | null, done: (outcome: O) => void): void {
     if (lane === null) throw new Error(`the ${String(step?.step)} step showed without its lane`);

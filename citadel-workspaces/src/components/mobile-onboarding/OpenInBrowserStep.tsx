@@ -5,7 +5,7 @@ import { chromeIntentUrl } from '@/lib/mobile-onboarding/open-in-browser';
 import type { OnboardingStep } from '@/lib/mobile-onboarding/onboarding-machine';
 import { IllustratedSteps, OnboardingScreen, TAP, useCopyText } from './onboarding-ui';
 
-const COPY = AGENT_SETUP_COPY.phone.inApp;
+const COPY: typeof AGENT_SETUP_COPY.phone.inApp = AGENT_SETUP_COPY.phone.inApp;
 
 /** Inside Instagram, Facebook, LinkedIn, Gmail and the like: leave for the phone's own browser. */
 export function OpenInBrowserStep({ step }: { step: Extract<OnboardingStep, { step: 'open-in-browser' }> }): JSX.Element {

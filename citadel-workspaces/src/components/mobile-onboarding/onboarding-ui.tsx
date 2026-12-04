@@ -7,7 +7,7 @@ import { AGENT_SETUP_COPY } from '@/lib/agent-setup-copy';
 /** A thumb-sized target, in px: the root font is 14px, so rem sizes come out smaller than they read. */
 export const TAP: string = 'min-h-[44px] min-w-[44px]';
 
-const COPY = AGENT_SETUP_COPY.phone;
+const COPY: typeof AGENT_SETUP_COPY.phone = AGENT_SETUP_COPY.phone;
 
 /** One onboarding screen: the landmark, the brand, the heading, then the step. */
 export function OnboardingScreen({ step, heading, children }: { step: string; heading: string; children: React.ReactNode }): JSX.Element {

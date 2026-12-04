@@ -7,7 +7,7 @@ import { handoffText } from '@/lib/mobile-onboarding/invite-handoff';
 import type { OnboardingEvent, OnboardingStep } from '@/lib/mobile-onboarding/onboarding-machine';
 import { IllustratedSteps, OnboardingScreen, TAP, useCopyText } from './onboarding-ui';
 
-const COPY = AGENT_SETUP_COPY.phone.install;
+const COPY: typeof AGENT_SETUP_COPY.phone.install = AGENT_SETUP_COPY.phone.install;
 const appGlyph: JSX.Element = <CitadelLogo variant="mark" height={24} />;
 
 /**

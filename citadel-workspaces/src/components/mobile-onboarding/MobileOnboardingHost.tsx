@@ -13,7 +13,7 @@ import { OpenInBrowserStep } from './OpenInBrowserStep';
 import { InviteHandoffStep } from './InviteHandoffStep';
 import { OnboardingScreen } from './onboarding-ui';
 
-const COPY = AGENT_SETUP_COPY.phone;
+const COPY: typeof AGENT_SETUP_COPY.phone = AGENT_SETUP_COPY.phone;
 
 /** Mounted only while a screen that needs no agent is up, so the connection dialog stays off it. */
 function AgentOptional(): null {

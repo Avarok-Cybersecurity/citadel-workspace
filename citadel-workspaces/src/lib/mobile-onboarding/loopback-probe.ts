@@ -61,8 +61,8 @@ export async function probeLoopbackAgent(deps: LoopbackProbeDeps): Promise<Exclu
       resolve('silent');
       return;
     }
-    socket.onopen = () => settle('answers');
-    socket.onerror = () => settle('silent');
-    socket.onclose = () => settle('silent');
+    socket.onopen = (): void => settle('answers');
+    socket.onerror = (): void => settle('silent');
+    socket.onclose = (): void => settle('silent');
   });
 }

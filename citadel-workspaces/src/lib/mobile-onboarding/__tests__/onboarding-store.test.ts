@@ -6,14 +6,14 @@ import { FRESH_RECORD, type OnboardingRecord } from '../onboarding-machine';
 function mapStore(initial?: unknown): OnboardingStoreIO & { map: Map<string, unknown> } {
   const map: Map<string, unknown> = new Map();
   if (initial !== undefined) map.set(ONBOARDING_RECORD_KEY, initial);
-  return { map, get: async (k: string) => map.get(k), put: async (k: string, v: unknown) => { map.set(k, v); } };
+  return { map, get: async (k: string): Promise<unknown> => map.get(k), put: async (k: string, v: unknown): Promise<void> => { map.set(k, v); } };
 }
 
 const record: OnboardingRecord = { installDeferred: true, invite: { server: 'acme.example.test' }, handoff: 'done', persistence: 'skipped', notifications: 'subscribed' };
 
 describe('the onboarding record', () => {
   it('round-trips', async () => {
-    const io = mapStore();
+    const io: OnboardingStoreIO & { map: Map<string, unknown>; } = mapStore();
     await saveOnboardingRecord(io, record);
     expect(await loadOnboardingRecord(io, () => { throw new Error('no problem expected'); })).toEqual(record);
   });
