@@ -495,7 +495,7 @@ impl<R: Ratchet + Send + Sync + 'static> AsyncWorkspaceServerKernel<R> {
                 )
                 .await
             }
-            Err(response) => response,
+            Err(e) => WorkspaceProtocolResponse::Error(e),
         }
     }
 
@@ -536,25 +536,24 @@ impl<R: Ratchet + Send + Sync + 'static> AsyncWorkspaceServerKernel<R> {
                 )
                 .await
             }
-            Err(response) => response,
+            Err(e) => WorkspaceProtocolResponse::Error(e),
         }
     }
 
     /// `user_id`'s role in the root workspace: `None` for a removed account, a non-member, or a
-    /// role that no longer exists; `Err` is the `Error` answer for a storage failure.
+    /// role that no longer exists; `Err` is a storage failure, answered as `Error`.
     async fn workspace_role_of(
         &self,
         user_id: &str,
-    ) -> Result<Option<citadel_workspace_types::roles::RoleDefinition>, WorkspaceProtocolResponse>
-    {
+    ) -> Result<Option<citadel_workspace_types::roles::RoleDefinition>, String> {
         match self.get_user(user_id).await {
             Ok(Some(user)) => self
                 .domain_operations
                 .role_of(crate::WORKSPACE_ROOT_ID, &user)
                 .await
-                .map_err(|e| WorkspaceProtocolResponse::Error(e.to_string())),
+                .map_err(|e| e.to_string()),
             Ok(None) => Ok(None),
-            Err(e) => Err(WorkspaceProtocolResponse::Error(e.to_string())),
+            Err(e) => Err(e.to_string()),
         }
     }
 

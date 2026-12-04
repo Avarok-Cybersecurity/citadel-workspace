@@ -47,7 +47,7 @@ export function usePushNotifications(cid: bigint | null, io: PushDeviceIO): Push
   const key: string | null = 'applicationServerKey' in view ? view.applicationServerKey : null;
 
   // Called straight from the click: enablePush asks for permission before awaiting anything.
-  const on = useCallback(async (): Promise<void> => {
+  const on: () => Promise<void> = useCallback(async (): Promise<void> => {
     if (cid === null || key === null) return;
     setView({ status: 'busy', applicationServerKey: key });
     try {
@@ -59,7 +59,7 @@ export function usePushNotifications(cid: bigint | null, io: PushDeviceIO): Push
     }
   }, [cid, key, io]);
 
-  const off = useCallback(async (): Promise<void> => {
+  const off: () => Promise<void> = useCallback(async (): Promise<void> => {
     if (cid === null || key === null) return;
     setView({ status: 'busy', applicationServerKey: key });
     try {
@@ -71,7 +71,7 @@ export function usePushNotifications(cid: bigint | null, io: PushDeviceIO): Push
   }, [cid, key, io]);
 
   const failed: PushStep | null = view.status === 'error' ? view.failed : null;
-  const retry = useCallback(async (): Promise<void> => {
+  const retry: () => Promise<void> = useCallback(async (): Promise<void> => {
     if (failed === 'on') await on();
     else if (failed === 'off') await off();
     else setChecks((n: number): number => n + 1);

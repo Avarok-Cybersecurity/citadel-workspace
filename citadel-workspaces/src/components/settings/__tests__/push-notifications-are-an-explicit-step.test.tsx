@@ -11,6 +11,8 @@ import type { PushSupport } from '@/lib/push/support';
 
 const SUB: BrowserSubscription = { endpoint: 'https://fcm.googleapis.com/fcm/send/x', p256dh: Uint8Array.of(4), auth: Uint8Array.of(1) };
 
+type FakeIO = PushDeviceIO & { log: string[] };
+
 function fakeIO(support: PushSupport, opts: { permission?: NotificationPermission; key?: PushAnswer; registerFailures?: number } = {}): PushDeviceIO & { log: string[] } {
   let registerFailures: number = opts.registerFailures ?? 0;
   const log: string[] = [];
@@ -40,7 +42,7 @@ function fakeIO(support: PushSupport, opts: { permission?: NotificationPermissio
 
 describe('the push control', () => {
   it('asks the browser nothing until clicked, then turns on and off', async () => {
-    const io = fakeIO({ kind: 'supported' });
+    const io: FakeIO = fakeIO({ kind: 'supported' });
     render(<PushNotificationsSection cid={1n} io={io} />);
     const on: HTMLElement = await screen.findByRole('button', { name: 'Turn on notifications' });
     expect(io.log).toEqual([]);
@@ -59,7 +61,7 @@ describe('the push control', () => {
   });
 
   it('says notifications are blocked once the person refuses', async () => {
-    const io = fakeIO({ kind: 'supported' }, { permission: 'denied' });
+    const io: FakeIO = fakeIO({ kind: 'supported' }, { permission: 'denied' });
     render(<PushNotificationsSection cid={1n} io={io} />);
     fireEvent.click(await screen.findByRole('button', { name: 'Turn on notifications' }));
     expect(await screen.findByTestId('push-blocked')).toHaveTextContent(/blocked for this site/);
@@ -80,7 +82,7 @@ describe('the push control', () => {
   });
 
   it('offers Try again when turning on fails on the way, and Try again repeats that step', async () => {
-    const io = fakeIO({ kind: 'supported' }, { registerFailures: 1 });
+    const io: FakeIO = fakeIO({ kind: 'supported' }, { registerFailures: 1 });
     render(<PushNotificationsSection cid={1n} io={io} />);
     fireEvent.click(await screen.findByRole('button', { name: 'Turn on notifications' }));
     expect(await screen.findByText(/Notifications could not be turned on: push request: no answer/)).toBeInTheDocument();

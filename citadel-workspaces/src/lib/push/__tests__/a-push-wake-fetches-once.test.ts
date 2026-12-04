@@ -7,7 +7,9 @@ import { installPushWake, wakeFromMessage, wakeFromSearch, type MailboxWakePort,
 
 const FETCH_7: number[] = [0x01, 0x81, 0x82, 0x00, 0x81, 0x07];
 
-function recordingPort(): MailboxWakePort & { calls: WakeRequest[]; release: () => void } {
+type RecordingPort = MailboxWakePort & { calls: WakeRequest[]; release: () => void };
+
+function recordingPort(): RecordingPort {
   const calls: WakeRequest[] = [];
   let release: () => void = (): void => {};
   return {
@@ -20,7 +22,7 @@ function recordingPort(): MailboxWakePort & { calls: WakeRequest[]; release: () 
   };
 }
 
-const flush = async (): Promise<void> => { for (let i = 0; i < 5; i += 1) await Promise.resolve(); };
+const flush = async (): Promise<void> => { for (let i: number = 0; i < 5; i += 1) await Promise.resolve(); };
 
 describe('reading a wake', () => {
   it('takes the notice from the address and strips only the wake keys', () => {
@@ -45,7 +47,7 @@ describe('installing the wake', () => {
   });
 
   it('fetches at boot when opened from a notification, and cleans the address', async () => {
-    const port = recordingPort();
+    const port: RecordingPort = recordingPort();
     const replaced: string[] = [];
     installPushWake(win('?wake=push&notice=AYGCAIEH', replaced, []), port, (e: unknown): never => { throw e; });
     expect(port.calls).toEqual([{ notice: Uint8Array.from(FETCH_7) }]);
@@ -53,7 +55,7 @@ describe('installing the wake', () => {
   });
 
   it('does nothing at boot without a wake address', () => {
-    const port = recordingPort();
+    const port: RecordingPort = recordingPort();
     const replaced: string[] = [];
     installPushWake(win('?tab=chat', replaced, []), port, (e: unknown): never => { throw e; });
     expect(port.calls).toEqual([]);
@@ -61,7 +63,7 @@ describe('installing the wake', () => {
   });
 
   it('fetches on a worker wake message, and folds wakes that arrive mid-fetch into one more', async () => {
-    const port = recordingPort();
+    const port: RecordingPort = recordingPort();
     const listeners: ((d: unknown) => void)[] = [];
     installPushWake(win('', [], listeners), port, (e: unknown): never => { throw e; });
     listeners[0]({ type: 'something-else' });

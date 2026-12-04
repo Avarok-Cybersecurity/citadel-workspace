@@ -11,7 +11,9 @@ import type { PushSupport } from '../support';
 const KEY: string = 'BAEC';
 const SUB: BrowserSubscription = { endpoint: 'https://fcm.googleapis.com/fcm/send/x', p256dh: Uint8Array.of(4, 1, 2), auth: Uint8Array.of(9, 9) };
 
-function device(opts: { support?: PushSupport; permission?: NotificationPermission; answers?: Partial<Record<string, PushAnswer>>; subscribed?: boolean } = {}): PushDeviceIO & { log: string[]; asked: PushRequest[] } {
+type RecordingDevice = PushDeviceIO & { log: string[]; asked: PushRequest[] };
+
+function device(opts: { support?: PushSupport; permission?: NotificationPermission; answers?: Partial<Record<string, PushAnswer>>; subscribed?: boolean } = {}): RecordingDevice {
   const log: string[] = [];
   const asked: PushRequest[] = [];
   let current: BrowserSubscription | null = opts.subscribed ? SUB : null;
@@ -37,7 +39,7 @@ function device(opts: { support?: PushSupport; permission?: NotificationPermissi
 
 describe('checking push', () => {
   it('says why it is blocked without asking the server', async () => {
-    const io = device({ support: { kind: 'ios-needs-home-screen' } });
+    const io: RecordingDevice = device({ support: { kind: 'ios-needs-home-screen' } });
     expect(await checkPush(1n, io)).toEqual({ status: 'blocked', support: { kind: 'ios-needs-home-screen' } });
     expect(io.asked).toEqual([]);
   });
@@ -52,20 +54,20 @@ describe('checking push', () => {
 
 describe('turning push on', () => {
   it('asks permission first, subscribes with the server key, and registers that subscription', async () => {
-    const io = device();
+    const io: RecordingDevice = device();
     expect(await enablePush(7n, KEY, io)).toEqual({ status: 'on', applicationServerKey: KEY });
     expect(io.log).toEqual(['permission', 'subscribe:4,1,2', 'ask:RegisterPushTarget']);
     expect(io.asked).toEqual([{ RegisterPushTarget: { device_id: 'device-aaaaaaaaaaaa', endpoint: SUB.endpoint, p256dh: 'BAEC', auth: 'CQk' } }]);
   });
   it('stops at a refused or dismissed permission, subscribing nothing', async () => {
     for (const permission of ['denied', 'default'] as const) {
-      const io = device({ permission });
+      const io: RecordingDevice = device({ permission });
       expect(await enablePush(7n, KEY, io)).toEqual({ status: 'permission-refused', permission });
       expect(io.log).toEqual(['permission']);
     }
   });
   it('drops the browser subscription when the server refuses it', async () => {
-    const io = device({ answers: { RegisterPushTarget: { kind: 'unavailable', reason: 'too many devices' } } });
+    const io: RecordingDevice = device({ answers: { RegisterPushTarget: { kind: 'unavailable', reason: 'too many devices' } } });
     expect(await enablePush(7n, KEY, io)).toEqual({ status: 'unavailable', reason: 'too many devices' });
     expect(io.log.at(-1)).toBe('unsubscribe');
   });
@@ -73,12 +75,12 @@ describe('turning push on', () => {
 
 describe('turning push off', () => {
   it('tells the server, then unsubscribes', async () => {
-    const io = device({ subscribed: true });
+    const io: RecordingDevice = device({ subscribed: true });
     await disablePush(7n, io);
     expect(io.log).toEqual(['ask:UnregisterPushTarget', 'unsubscribe']);
   });
   it('keeps the subscription when the server answers something else', async () => {
-    const io = device({ subscribed: true, answers: { UnregisterPushTarget: { kind: 'key', applicationServerKey: KEY } } });
+    const io: RecordingDevice = device({ subscribed: true, answers: { UnregisterPushTarget: { kind: 'key', applicationServerKey: KEY } } });
     await expect(disablePush(7n, io)).rejects.toThrow(/UnregisterPushTarget/);
     expect(io.log).not.toContain('unsubscribe');
   });
