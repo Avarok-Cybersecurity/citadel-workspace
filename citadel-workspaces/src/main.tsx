@@ -45,6 +45,7 @@ import { startKeyboardInsetTracking } from '@/lib/pwa/keyboard-inset';
 import { watchThisBuild } from '@/lib/pwa/watch-deployed-version';
 import { browserSessionStorage, reloadKeepingDrafts, restoreHandedOffDrafts } from '@/lib/chat/draft-handoff';
 import { captureBootLinks } from '@/lib/boot-links';
+import { lazySessionPort, startPageWake } from '@/lib/push/page-wake';
 import { applyAppearanceSettings, loadAppearanceSettings } from './lib/appearance-settings';
 import { initPrivacySettingsSync } from './lib/privacy-settings';
 import { provideAtRestRootStore, type AtRestRootStore } from './lib/at-rest/root-store-port';
@@ -211,6 +212,8 @@ try {
   captureBootLinks(window.location, browserSessionStorage(), (url: string): void => {
     window.history.replaceState(window.history.state, '', url);
   });
+  // Opened or focused from a push notification (public/push-sw.js): fetch what is waiting.
+  startPageWake(lazySessionPort);
 
   const root: ReturnType<typeof createRoot> = createRoot(rootElement);
   root.render(<App />);

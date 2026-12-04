@@ -3253,6 +3253,12 @@ jobs:
         run: npm run check:pwa-offline
         working-directory: citadel-workspaces
 
+      - name: PWA push notifications
+        # A push delivered over CDP shows one generic notification (never the payload), a
+        # second replaces it, and its click wakes the app (scripts/check-pwa-push.mjs).
+        run: npm run check:pwa-push
+        working-directory: citadel-workspaces
+
       - name: PWA update flow
         # The upgrade half of the lifecycle, and the half that fails silently:
         # an installed worker keeps serving its cached bundle by design, so a
