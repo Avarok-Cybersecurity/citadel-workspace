@@ -53,7 +53,7 @@ function recordFor(node: RevfsNode, savedTo: string, deps: DownloadDeps): RevfsD
 
 export async function downloadVisibly(node: RevfsNode, deps: DownloadDeps): Promise<void> {
   if (node.fileState === RevfsFileState.Received) {
-    deps.showFile(revfsDownloadDetails(recordFor(node, node.fileMetadata?.virtualDirectory ?? '', deps)).details);
+    deps.showFile(revfsDownloadDetails(recordFor(node, node.fileMetadata?.virtualDirectory ?? '', deps), deps.myCid).details);
     return;
   }
   const isPeers: boolean = node.fileState === RevfsFileState.Hosted;
@@ -87,7 +87,7 @@ export async function downloadVisibly(node: RevfsNode, deps: DownloadDeps): Prom
       savedTo ? `Saved by your agent to ${savedTo}` : 'Your agent did not report where it saved it.',
       recorded ? '' : ' It could not be added to your Files list.',
     ].join(''),
-    action: { label: 'Show', onClick: (): void => deps.showFile(revfsDownloadDetails(record).details) },
+    action: { label: 'Show', onClick: (): void => deps.showFile(revfsDownloadDetails(record, deps.myCid).details) },
   });
 }
 
