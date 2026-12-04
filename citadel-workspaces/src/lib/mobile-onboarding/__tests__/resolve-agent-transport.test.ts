@@ -8,7 +8,7 @@ import type { LoopbackProbe } from '../transport-choice';
 const URL_: string = 'wss://local.example.test:4433';
 const provision: InPageAgentProvision = {
   createWorker: () => { throw new Error('not constructed by resolution'); },
-  agent: { stun_servers: ['a:1', 'b:2', 'c:3'], backend: 'in_memory', server_certificate: 'required' },
+  agent: { stun_servers: ['a:1', 'b:2', 'c:3'], backend: { kind: 'in_memory' }, server_certificate: 'required', store_lock_wait_ms: 1_000 },
   readyTimeoutMs: 5_000,
 };
 const desktop: DeviceProfile = { kind: 'desktop' };

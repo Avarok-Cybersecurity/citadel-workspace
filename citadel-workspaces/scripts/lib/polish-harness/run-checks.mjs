@@ -33,6 +33,17 @@ export function runChecks(CHECKS) {
 const PAGES_PER_BROWSER = 48;
 
 /**
+ * Every motion sample is taken in a tab a second old, whose V8 heap sat at its initial old-generation limit
+ * (~18 MB): the first allocations of the motion -- the click's render, the sampler's frames -- tipped it into
+ * the tab's first major GC ("allocation limit") 50-80 ms after the click, in every sample. Landing in the
+ * click's own frame, it carries the frame past the stall floor with CPU that is the page's, which is the shape
+ * of the red in UI run 47019184606 (55 ms at +0, main +21 ms). A member's app has grown its heap long before
+ * a click. 64 MB of initial old space leaves no major GC in a sample (0 of 45, from 45 of 45).
+ */
+const CHROMIUM_ARGS = ['--js-flags=--initial-old-space-size=64'];
+const launchEngine = (name, engine) => engine.launch(name === 'chromium' ? { args: CHROMIUM_ARGS } : {});
+
+/**
  * The same run over chosen viewports and motions. A motion is the media preference the context
  * reports and the app's own tier (`lite` sets the class the app's Lite motion sets).
  */
@@ -42,7 +53,7 @@ export async function runMatrix(CHECKS, { viewports, motions }) {
   let failures = 0;
   try {
     for (const [engineName, engine] of Object.entries(ENGINES)) {
-      let browser = await engine.launch();
+      let browser = await launchEngine(engineName, engine);
       for (const viewport of viewports) {
         for (const theme of THEMES) for (const motion of motions) {
           const newContext = () => newParityContext(browser, { viewport, reducedMotion: motion.reducedMotion });
@@ -71,7 +82,7 @@ export async function runMatrix(CHECKS, { viewports, motions }) {
               await page.close();
               await context.close();
               await browser.close();
-              browser = await engine.launch();
+              browser = await launchEngine(engineName, engine);
               context = await newContext();
               page = await open();
             }

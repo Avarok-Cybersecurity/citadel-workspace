@@ -28,7 +28,7 @@ export async function makeDocument(user: UserEvent, title: string, typed: string
 /** The canvas is up: the host, its title, and the editor's input over the real replica. */
 export async function canvasOpen(where: HTMLElement, title: string): Promise<HTMLElement> {
   const pane: HTMLElement = await within(where).findByTestId('chat-document-pane', {}, { timeout: CANVAS_MS });
-  expect(within(pane).getByRole('heading', { level: 1 })).toHaveTextContent(title);
+  expect(within(pane).getByRole('heading', { level: 1 }).textContent).toBe(title);
   await within(pane).findByTestId('editor-input', {}, { timeout: CANVAS_MS });
   return pane;
 }

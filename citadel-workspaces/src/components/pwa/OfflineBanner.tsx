@@ -6,6 +6,8 @@ import { useServerShutdown } from '@/hooks/use-server-shutdown';
 import { useAgentRequired } from '@/lib/onboarding/agent-optional';
 import { reconnectingMessage, reconnectingTo } from '@/lib/reconnect/server-reconnect';
 import { outage } from '@/lib/reconnect/outage';
+import { retryProgress, shownRetry, type RetryProgress, type RetryState } from '@/lib/reconnect/retry-progress';
+import { RetryStatus } from '@/components/reconnect/RetryStatus';
 import { DeployBanner, useDeployNotice } from './DeployBanner';
 import type { DeployNotice } from '@/lib/pwa/deploy-notice';
 
@@ -38,7 +40,12 @@ export function OfflineBanner(): JSX.Element | null {
   // Until the wait becomes the whole page (lib/reconnect/outage.ts), which then says it alone.
   const escalated: boolean = useSyncExternalStore(outage.subscribe, outage.get) !== null;
   const linkServer: string | null = useSyncExternalStore(reconnectingTo.subscribe, reconnectingTo.get);
-  const reconnectingServer: string | null = escalated ? null : linkServer;
+  // The agent's numbered retries (lib/reconnect/retry-progress.ts): one of the session's own link
+  // says more than "Reconnecting to …", so it takes that row's place.
+  const retries: RetryState = useSyncExternalStore(retryProgress.subscribe, retryProgress.get);
+  const retry: RetryProgress | null = escalated ? null : shownRetry(retries);
+  const linkRetry: boolean = retry !== null && retry.target !== 'NetworkWatch';
+  const reconnectingServer: string | null = escalated || linkRetry ? null : linkServer;
   const restarting: string | null = escalated ? null : reconnectingServer ? reconnectingMessage(reconnectingServer) : shutdown;
   // A new build: its own row in the same stack, so the two never overlap.
   const deploy: DeployNotice | null = useDeployNotice();
@@ -48,7 +55,7 @@ export function OfflineBanner(): JSX.Element | null {
   const agentRequired: boolean = useAgentRequired();
   const agentDown: boolean = isOnline && !isHealthy && agentRequired;
   const connectivity: boolean = Boolean(restarting) || !isOnline || justReconnected || agentDown;
-  const showing: boolean = connectivity || deploy !== null;
+  const showing: boolean = connectivity || deploy !== null || retry !== null;
 
   // Publish the stack's real height (deploy row included) so the layout can make room for it. It is
   // `fixed`, so it took no space and covered the first ~36px of BOTH the sidebar
@@ -109,6 +116,7 @@ export function OfflineBanner(): JSX.Element | null {
       ].join(' ')}
     >
       {deploy && <DeployBanner notice={deploy} />}
+      {retry && <RetryStatus progress={retry} className="bg-muted px-4 py-2 text-sm font-medium text-foreground border-b border-surface" />}
       {connectivity && (
         <div
           // role="status" with a polite live region: announced to screen readers
