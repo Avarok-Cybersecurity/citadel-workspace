@@ -8,6 +8,12 @@
  * character per A keystroke, and A's text must come out whole and in order. Then A scrolls away
  * and types: local typing still brings the caret into view.
  *
+ * Then both type at one spot before either sees the other (each page holds its updates back):
+ * the person continuing their own text keeps it whole, and the other's run follows it whole,
+ * whichever client id is lower (cdoc-crdt format 3; format 2 put the lower id first and split
+ * the other person's word). Twice, each page the continuing author once, so one round always
+ * has the continuing author on the higher id.
+ *
  * Every engine POLISH_ENGINES names (Chromium and WebKit unless CI's Chromium-only install says
  * otherwise). STABLE_CARET_SHOTS=<dir> saves A's screen before and after, and a recording of it
  * (<engine>-a.webm).
@@ -130,12 +136,53 @@ async function scenario(engineName, engine, origin) {
   }
 }
 
+/** One round at one spot: `author` types `word` at the end and both see it; `other` goes there; then both type unseen. */
+async function oneSpot(engineName, author, other, [word, mine, theirs]) {
+  await author.keyboard.press('Control+End');
+  await edits(author, word.length, () => author.keyboard.type(word));
+  await delivered(author, other);
+  await other.keyboard.press('Control+End');
+  for (const page of [author, other]) await page.evaluate(() => window.docsHarnessCollab.hold());
+  await edits(author, mine.length, () => author.keyboard.type(mine));
+  await edits(other, theirs.length, () => other.keyboard.type(theirs));
+  for (const page of [author, other]) await page.evaluate(() => window.docsHarnessCollab.release());
+  await delivered(author, other);
+  await delivered(other, author);
+  // The author's caret is still at the end of its own run: its next keystroke continues it.
+  await edits(author, 1, () => author.keyboard.type('.'));
+  await delivered(author, other);
+  const text = await author.evaluate(() => window.docsHarnessCollab.allText());
+  check(text.includes(`${word}${mine}.`) && text.includes(theirs), `${engineName}: typed at one spot at once, ${JSON.stringify(word + mine)} stayed whole and ${JSON.stringify(theirs)} followed it whole (${JSON.stringify(text.slice(-48))})`);
+  check(text === await other.evaluate(() => window.docsHarnessCollab.allText()), `${engineName}: both pages hold the same document after typing at one spot`);
+}
+
+async function sameSpot(engineName, engine, origin) {
+  const browser = await engine.launch();
+  const context = await browser.newContext({ viewport: VIEWPORT });
+  try {
+    const room = `${engineName}-spot-${Date.now()}`;
+    const a = await open(context, origin, room);
+    const b = await open(context, origin, room);
+    await a.getByTestId('editor-input').focus();
+    await b.getByTestId('editor-input').focus();
+    await oneSpot(engineName, a, b, ['onward', 'Alpha', 'Bravo']);
+    await edits(a, 1, () => a.keyboard.press('Enter'));
+    await delivered(a, b);
+    await oneSpot(engineName, b, a, ['onward', 'Charlie', 'Delta']);
+    if (SHOTS !== null) await a.screenshot({ path: join(SHOTS, `${engineName}-same-spot.png`) });
+  } finally {
+    await context.close();
+    await browser.close();
+  }
+}
+
 if (SHOTS !== null) mkdirSync(SHOTS, { recursive: true });
 const harness = await serveDocsHarness();
 try {
   for (const [name, engine] of Object.entries(ENGINES)) {
     console.log(`\nStable caret, ${name}`);
     await scenario(name, engine, harness.origin);
+    await sameSpot(name, engine, harness.origin);
   }
 } finally {
   await harness.close();

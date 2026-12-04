@@ -6,7 +6,8 @@
  * Open every page before anyone types: a page that joins late gets only what is typed after.
  *
  * `window.docsHarnessCollab` reports how many updates this page sent and applied, inserts text
- * as a paste would (one update, for a long document fast), and reads the whole text.
+ * as a paste would (one update, for a long document fast), reads the whole text, and holds this
+ * page's updates back until released (two people typing before either sees the other).
  */
 import type { EditorSession } from '@/lib/cdoc/editor/editor-session';
 import type { EditorOrigin } from '@/lib/cdoc/editor/controller';
@@ -20,6 +21,10 @@ export interface HarnessCollab {
   readonly settled: () => Promise<void>;
   /** Selects everything and reads it: the caret is lost, so a check reads it last. */
   readonly allText: () => Promise<string>;
+  /** From now on this page's updates wait here (still counted as sent) until `release`. */
+  readonly hold: () => void;
+  /** Sends what waited, in order, and stops holding. */
+  readonly release: () => void;
 }
 
 declare global {
@@ -35,6 +40,7 @@ export function relayKeeper(room: string): ReplicaKeeper {
     let off: (() => void) | null = null;
     let sent: number = 0;
     let applied: number = 0;
+    let held: Uint8Array[] | null = null;
     // Applied one at a time, in arrival order, as the session's queue does.
     let inbox: Promise<void> = Promise.resolve();
     channel.onmessage = (event: MessageEvent<Uint8Array>): void => {
@@ -49,7 +55,8 @@ export function relayKeeper(room: string): ReplicaKeeper {
       editor = opened;
       off = opened.on('change', ({ update }: { readonly update: Uint8Array }): void => {
         sent += 1;
-        channel.postMessage(update);
+        if (held === null) channel.postMessage(update);
+        else held.push(update);
       });
       window.docsHarnessCollab = {
         sent: (): number => sent,
@@ -59,6 +66,11 @@ export function relayKeeper(room: string): ReplicaKeeper {
         allText: async (): Promise<string> => {
           await opened.execute({ name: 'selectAll' });
           return opened.selectionText();
+        },
+        hold: (): void => { held ??= []; },
+        release: (): void => {
+          for (const update of held ?? []) channel.postMessage(update);
+          held = null;
         },
       };
       show(opened);

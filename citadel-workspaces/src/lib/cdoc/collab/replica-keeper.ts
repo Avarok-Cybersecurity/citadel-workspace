@@ -11,7 +11,7 @@ import type { EditorController, EditorOpener, EditorOrigin } from '../editor/con
 import { DocumentSession } from './document-session';
 import type { DocumentSessionConfig, DocumentSessionPorts } from './ports';
 import { CDOC_CRDT_DOC_VERSION, DOCUMENTS_RELAY_LIMITS } from './relay-limits';
-import type { DocumentSessionError } from './session-errors';
+import { needsNewerApp, type DocumentSessionError } from './session-errors';
 import { randomClientSeqBase, workspaceCollabPorts } from './workspace-ports';
 import { WRITE_RESPONSE_TIMEOUT_MS } from '@/lib/workspace-service/await-write-response';
 import { registerDocumentSync } from '@/lib/document-sync-requests';
@@ -75,7 +75,8 @@ export function replicaKeeper<E extends EditorController>(
       opened.splice(0, index);
       show(opened[0]);
     });
-    session.on('problem', onProblem);
+    // A document from a newer Citadel is not edited here: the page shows why instead of the editor.
+    session.on('problem', (problem: DocumentSessionError): void => (needsNewerApp(problem.problem) ? fail(problem) : onProblem(problem)));
     const unbind: () => void = bind(session);
     void session.open();
     return async (): Promise<void> => {

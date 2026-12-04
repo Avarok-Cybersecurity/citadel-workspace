@@ -8,6 +8,7 @@ import type { DocumentSnapshot } from 'citadel-workspace-client-ts';
 import type { EditorController, EditorOpener, EditorOrigin, RemoteApplied } from '../editor/controller';
 import { LogCursor } from './log-cursor';
 import type { SnapshotDiff } from './ports';
+import { readsDocVersion } from './relay-limits';
 import type { DocumentSessionProblem } from './session-errors';
 import { fromWire } from './wire-bytes';
 
@@ -103,7 +104,7 @@ export class ReplicaInStep {
   }
 
   versionOk(received: number, where: string): boolean {
-    if (received === this.docVersion) return true;
+    if (readsDocVersion(received, this.docVersion)) return true;
     this.host.report({ kind: 'docVersionMismatch', expected: this.docVersion, received, where });
     return false;
   }
