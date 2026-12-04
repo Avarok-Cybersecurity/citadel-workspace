@@ -50,8 +50,11 @@ export const FRESH_RECORD: OnboardingRecord = {
 export interface OnboardingFacts {
   readonly profile: DeviceProfile;
   readonly inPageAgent: InPageAgentAvailability;
-  /** Whether Chromium has offered an install prompt this page can replay. */
-  readonly installPrompt: 'available' | 'not-offered';
+  /**
+   * Chromium's install prompt: offered and replayable, not offered, or accepted from this tab.
+   * Accepted means the app is now on the home screen while the person is still in the browser.
+   */
+  readonly installPrompt: 'available' | 'not-offered' | 'accepted';
   readonly signedIn: boolean;
   readonly lanes: { readonly persistence: LaneAvailability; readonly push: LaneAvailability };
   readonly record: OnboardingRecord;
@@ -64,6 +67,8 @@ export type OnboardingStep =
   | { readonly step: 'unsupported-platform' }
   | { readonly step: 'open-in-browser'; readonly os: MobileOs; readonly app: InAppBrowser }
   | { readonly step: 'install'; readonly os: MobileOs; readonly method: InstallMethod; readonly invite: PendingInvite | null }
+  /** Installed from this tab: open the app, which shares this tab's storage and so its invite. */
+  | { readonly step: 'open-installed-app'; readonly invite: PendingInvite | null }
   | { readonly step: 'invite-handoff' }
   | { readonly step: 'agent-unavailable' }
   | { readonly step: 'account'; readonly invite: PendingInvite | null }
@@ -78,6 +83,7 @@ export function onboardingStep(f: OnboardingFacts): OnboardingStep {
   const r: OnboardingRecord = f.record;
   if (p.inApp !== null) return { step: 'open-in-browser', os: p.os, app: p.inApp };
   if (!p.installed && !r.installDeferred) {
+    if (f.installPrompt === 'accepted') return { step: 'open-installed-app', invite: r.invite };
     const method: InstallMethod = p.os === 'ios' ? 'ios-share-sheet' : f.installPrompt === 'available' ? 'browser-prompt' : 'browser-menu';
     return { step: 'install', os: p.os, method, invite: r.invite };
   }

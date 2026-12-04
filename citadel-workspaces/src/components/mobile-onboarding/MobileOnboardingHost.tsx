@@ -9,6 +9,7 @@ import type { PendingInvite } from '@/lib/mobile-onboarding/invite-handoff';
 import { useMobileOnboarding, type MobileOnboarding } from './use-mobile-onboarding';
 import type { OnboardingStoreIO } from '@/lib/mobile-onboarding/onboarding-store';
 import { InstallStep } from './InstallStep';
+import { OpenInstalledAppStep } from './OpenInstalledAppStep';
 import { OpenInBrowserStep } from './OpenInBrowserStep';
 import { InviteHandoffStep } from './InviteHandoffStep';
 import { OnboardingScreen } from './onboarding-ui';
@@ -63,6 +64,8 @@ function screenFor(step: OnboardingStep, dispatch: MobileOnboarding['dispatch'])
       return <OpenInBrowserStep step={step} />;
     case 'install':
       return <InstallStep step={step} dispatch={dispatch} />;
+    case 'open-installed-app':
+      return <OpenInstalledAppStep step={step} dispatch={dispatch} />;
     case 'invite-handoff':
       return <InviteHandoffStep dispatch={dispatch} />;
     case 'agent-unavailable':

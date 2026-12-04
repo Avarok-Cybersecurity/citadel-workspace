@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
-import { getPromptEvent, isAppInstalled, subscribeToInstallState } from '@/components/pwa/install-prompt-store';
+import { detectStandalone, getPromptEvent, isAppInstalled, subscribeToInstallState } from '@/components/pwa/install-prompt-store';
 import { warnLog } from '@/lib/debug-config';
 import { detectDeviceProfile, readDeviceSignals, type DeviceProfile } from '@/lib/mobile-onboarding/device-profile';
 import type { PendingInvite } from '@/lib/mobile-onboarding/invite-handoff';
@@ -31,6 +31,8 @@ export function useMobileOnboarding(signedIn: boolean, io: OnboardingStoreIO, pa
   // Re-read on every install-state change: launching the installed app flips display-mode.
   useSyncExternalStore(subscribeToInstallState, isAppInstalled, () => false);
   const promptOffered: boolean = useSyncExternalStore(subscribeToInstallState, () => getPromptEvent() !== null, () => false);
+  // `appinstalled` fired while this page is still a browser tab: the app is on the home screen now.
+  const installedFromHere: boolean = useSyncExternalStore(subscribeToInstallState, () => isAppInstalled() && !detectStandalone(), () => false);
   const profile: DeviceProfile = detectDeviceProfile(readDeviceSignals(navigator));
 
   const [record, setRecord] = useState<OnboardingRecord | null>(null);
@@ -64,7 +66,7 @@ export function useMobileOnboarding(signedIn: boolean, io: OnboardingStoreIO, pa
   const step: OnboardingStep | null = record === null ? null : onboardingStep({
     profile,
     inPageAgent: mobileSeam('inPageAgent') === null ? 'not-provisioned' : 'provisioned',
-    installPrompt: promptOffered ? 'available' : 'not-offered',
+    installPrompt: installedFromHere ? 'accepted' : promptOffered ? 'available' : 'not-offered',
     signedIn,
     lanes: {
       persistence: mobileSeam('requestPersistentStorage') === null ? 'not-provided' : 'provided',

@@ -58,6 +58,16 @@ describe('in the phone browser, not installed', () => {
     expect(onboardingStep(facts(pixel))).toMatchObject({ step: 'install', method: 'browser-menu' });
   });
 
+  it('tells Android, once installed from this tab, to open the app, which shares this storage and so the invite', () => {
+    const record: OnboardingRecord = run(FRESH_RECORD, { type: 'invite-seen', invite: INVITE });
+    expect(onboardingStep(facts(pixel, { installPrompt: 'accepted', record }))).toEqual({ step: 'open-installed-app', invite: INVITE });
+  });
+
+  it('lets the person stay in the tab after installing', () => {
+    const record: OnboardingRecord = run(FRESH_RECORD, { type: 'invite-seen', invite: INVITE }, { type: 'install-deferred' });
+    expect(onboardingStep(facts(pixel, { installPrompt: 'accepted', record }))).toEqual({ step: 'account', invite: INVITE });
+  });
+
   it('lets the person carry on in the browser, straight to the account with the invite', () => {
     const record: OnboardingRecord = run(FRESH_RECORD, { type: 'invite-seen', invite: INVITE }, { type: 'install-deferred' });
     expect(onboardingStep(facts(iosSafari, { record }))).toEqual({ step: 'account', invite: INVITE });

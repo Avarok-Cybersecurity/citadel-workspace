@@ -92,6 +92,11 @@ export const AGENT_SETUP_COPY = {
       inviteBody: 'On iPhone and iPad the installed app starts empty. Copy your invite now and paste it when the app opens.',
       copyInvite: 'Copy invite',
     },
+    installed: {
+      heading: 'Citadel is installed',
+      body: 'Open Citadel from your home screen or app list. Your invite is already there, so you can carry on where you left off.',
+      continueInBrowser: 'Stay in the browser',
+    },
     inApp: {
       iosHeading: 'Open this link in Safari',
       androidHeading: 'Open this link in Chrome',

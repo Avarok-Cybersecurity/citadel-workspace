@@ -59,6 +59,12 @@ export const PATHS = [
     return `${at} -> ${next}`;
   }, expect: 'install -> agent-unavailable' },
 
+  // The manifest's start_url is "/" (iOS 16.4+ opens it), so the invite on Safari's URL does not reach
+  // the installed app: the path above. An older iOS opens the page that was added instead; then the
+  // invite is on the URL and the paste step is not needed.
+  { name: 'iPhone, installed, launched at the page that was added', ...IPHONE, installed: true, start: INVITE_PATH, run: async (page) => step(page),
+    expect: 'agent-unavailable' },
+
   { name: 'iPhone, installed, first launch', ...IPHONE, installed: true, start: '/', run: async (page, h) => {
     const at = await step(page);
     await h.audit(page, 'iPhone invite hand-off');
@@ -87,6 +93,18 @@ export const PATHS = [
     await h.audit(page, 'Pixel install prompt');
     return `${await step(page)}:${before} -> ${after}`;
   }, expect: 'install:browser-menu -> browser-prompt' },
+
+  { name: 'Pixel Chrome, installs from the prompt', ...PIXEL, start: INVITE_PATH, run: async (page, h) => {
+    await page.getByTestId('install-why').waitFor({ timeout: 20_000 });
+    await page.evaluate(offerInstallPrompt);
+    await page.getByRole('button', { name: 'Install app' }).click({ timeout: 10_000 });
+    // Chromium fires `appinstalled` once the app is on the home screen; headless never installs.
+    await page.evaluate(() => window.dispatchEvent(new Event('appinstalled')));
+    const at = await step(page);
+    h.record('Pixel: after installing, the invite goes with the app', (await page.getByTestId('open-installed-app-body').getAttribute('data-invite')) === 'carried');
+    await h.audit(page, 'Pixel installed, open the app');
+    return at;
+  }, expect: 'open-installed-app' },
 
   { name: 'Pixel, installed after seeing the invite in Chrome', ...PIXEL, start: INVITE_PATH, run: async (page, h, context) => {
     const at = await step(page);
