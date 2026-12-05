@@ -7,21 +7,17 @@ const PLAN: DockTab = { id: 'doc-b', type: 'live_document' };
 const TABS: readonly DockTab[] = [MESSAGES, NOTES, PLAN];
 
 describe('which document is shown', () => {
-  it('is the active document tab, side by side or not', () => {
-    expect(shownDocumentTab({ tabs: TABS, activeTabId: 'doc-b', lastDocumentTabId: 'doc-a', side: true })).toBe('doc-b');
-    expect(shownDocumentTab({ tabs: TABS, activeTabId: 'doc-b', lastDocumentTabId: null, side: false })).toBe('doc-b');
+  it('is the active document tab', () => {
+    expect(shownDocumentTab({ tabs: TABS, activeTabId: 'doc-b' })).toBe('doc-b');
+    expect(shownDocumentTab({ tabs: TABS, activeTabId: 'doc-a' })).toBe('doc-a');
   });
 
-  it('stays the last document beside the conversation when Messages is chosen', () => {
-    expect(shownDocumentTab({ tabs: TABS, activeTabId: 'messages', lastDocumentTabId: 'doc-a', side: true })).toBe('doc-a');
+  it('is none when Messages is chosen, though documents are open: the conversation shows alone', () => {
+    expect(shownDocumentTab({ tabs: TABS, activeTabId: 'messages' })).toBeNull();
   });
 
-  it('is none when Messages is chosen and there is no room beside it', () => {
-    expect(shownDocumentTab({ tabs: TABS, activeTabId: 'messages', lastDocumentTabId: 'doc-a', side: false })).toBeNull();
-  });
-
-  it('is none once the last document was closed', () => {
-    expect(shownDocumentTab({ tabs: [MESSAGES, PLAN], activeTabId: 'messages', lastDocumentTabId: 'doc-a', side: true })).toBeNull();
+  it('is none for a tab that is not an open document', () => {
+    expect(shownDocumentTab({ tabs: [MESSAGES, PLAN], activeTabId: 'doc-a' })).toBeNull();
   });
 });
 

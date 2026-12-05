@@ -12,8 +12,8 @@
  * ribbon has, by keyboard as by pointer, under a title bar that holds the chat's tabs.
  *
  * Side by side: from 1024px the conversation is docked right of the document and never over it;
- * below, the two take turns in tabs. Messages gives the docked conversation the keyboard and keeps
- * the document; folding leaves a control on screen to unfold it.
+ * below, the two take turns in tabs. Messages shows the conversation alone at full width, the
+ * document closed and nothing docked; folding leaves a control on screen to unfold it.
  *
  * Fit: nothing scrolls the page sideways, no control of the chrome covers another or leaves its
  * bar, each is a 44px target, and axe finds nothing serious or critical; at every width, light
@@ -124,6 +124,23 @@ async function fits(page, viewport, label) {
   check(serious.length === 0, `${label}: axe finds nothing serious or critical ${serious.slice(0, 4).join(' | ')}`);
 }
 
+/**
+ * Messages shows the conversation alone, as wide as the chat: the document closed, nothing docked,
+ * no fold control, the composer holding the keyboard. It once kept the document on screen with the
+ * conversation docked beside it, because the dock remembered the document chosen last.
+ */
+async function messagesAlone(page, viewport, label) {
+  await page.getByTestId('chat-tab-messages').first().click();
+  await settled(page);
+  const view = await page.getByTestId('doc-dock').getAttribute('data-dock-view');
+  const documents = await page.getByTestId('doc-dock-document').count() + await page.getByTestId('page-view').count();
+  const chat = await box(page.getByTestId('doc-dock'));
+  const conversation = await box(page.getByTestId('doc-dock-conversation'));
+  const focus = await page.evaluate(() => document.activeElement?.closest('[data-testid="doc-dock-conversation"]') !== null && document.activeElement?.tagName === 'TEXTAREA');
+  check(view === 'conversation' && documents === 0 && await page.getByTestId('doc-dock-fold').count() === 0 && Math.abs(conversation.width - chat.width) <= 1 && focus,
+    `${label}: Messages shows the conversation alone at the chat's full width (${Math.round(conversation.width)} of ${Math.round(chat.width)}px), the document closed, nothing docked, the composer focused (view ${view}, ${documents} document part(s))`);
+}
+
 async function desktop(browser, viewport, theme) {
   const label = `${viewport.width}x${viewport.height} ${theme}`;
   const { context, page } = await opened(browser, viewport, theme, 'reduced');
@@ -138,10 +155,10 @@ async function desktop(browser, viewport, theme) {
   await ribbonRows(page, label);
   await fits(page, viewport, label);
   desktopRibbon ??= await reachableAtDesktop(page);
-  await page.getByTestId('chat-tab-messages').click();
+  await messagesAlone(page, viewport, label);
+  await page.locator('[data-testid^="chat-tab-doc-"]').first().click();
   await settled(page);
-  const focus = await page.evaluate(() => document.activeElement?.closest('[data-testid="doc-dock-conversation"]') !== null && document.activeElement?.tagName === 'TEXTAREA');
-  check(focus && await page.getByTestId('page-view').isVisible(), `${label}: Messages gives the composer the keyboard and keeps the document`);
+  check(await page.getByTestId('doc-dock').getAttribute('data-dock-view') === 'docked', `${label}: the document's tab brings it back, the conversation docked beside it`);
   await page.getByTestId('doc-dock-fold').click();
   await settled(page);
   const unfold = page.getByTestId('doc-dock-unfold');
@@ -168,8 +185,7 @@ async function phone(browser, viewport, theme) {
   await phoneRibbon(page, viewport, label, desktopRibbon, check);
   await fits(page, viewport, label);
   // First: a second copy of the tabs is phoneRows' failure, not a reason to stop here.
-  await page.getByTestId('chat-tab-messages').first().click();
-  check(await page.getByTestId('doc-dock').getAttribute('data-dock-view') === 'conversation', `${label}: Messages shows the conversation in the document's place`);
+  await messagesAlone(page, viewport, label);
   await longTokensWrap(page, CONVERSATION, label, check);
   check(page.problems.length === 0, `${label}: no page errors ${page.problems.slice(0, 2).join(' | ')}`);
   await context.close();

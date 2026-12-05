@@ -3,9 +3,9 @@
  * beside the document where the chat is wide enough, folded to a rail when the person folds it,
  * or taking turns with the document in tabs where it is not wide enough.
  *
- * The tabs keep their meaning: a document tab shows its document; Messages selects the
- * conversation, which beside a document means unfolding it and giving it the keyboard, while the
- * document stays. Whether the conversation is "in front" (its messages read as they arrive, the
+ * The tabs keep their meaning: a document tab shows its document, the conversation docked beside
+ * it where there is room; Messages shows the conversation alone, at full width, and gives it the
+ * keyboard. The chosen tab is the one source of both. Whether the conversation is "in front" (its messages read as they arrive, the
  * Messages tab's unread mark kept off) follows what is on screen, not only which tab is chosen:
  * `readingTabRef` is what the read gates and unread mark are given in place of the active tab.
  */
@@ -56,15 +56,11 @@ export function useDocDock(tabs: P2PTabs, preference: DockWidthPreference): DocD
   const chosen: number | null = useChosenWidth(preference);
   const [chatWidth, setChatWidth] = useState<number | null>(null);
   const [collapsed, setCollapsed] = useState<boolean>(false);
-  const [lastDocumentTabId, setLastDocumentTabId] = useState<string | null>(null);
   const [revealed, setRevealed] = useState<number>(0);
-  const { activeTabId, activeTab, tabsWithUnread, handleTabSelect, setMessagesHasUnread } = tabs;
-
-  // The document chosen last stays beside the conversation when Messages is chosen.
-  if (activeTab?.type === 'live_document' && lastDocumentTabId !== activeTabId) setLastDocumentTabId(activeTabId);
+  const { activeTabId, tabsWithUnread, handleTabSelect, setMessagesHasUnread } = tabs;
 
   const side: boolean = chatWidth !== null && dockFits(chatWidth);
-  const shownId: string | null = shownDocumentTab({ tabs: tabsWithUnread, activeTabId, lastDocumentTabId, side });
+  const shownId: string | null = shownDocumentTab({ tabs: tabsWithUnread, activeTabId });
   const shownTab: ChatTab | null = tabsWithUnread.find((t: ChatTab): boolean => t.id === shownId) ?? null;
   const view: DockView = dockView({ side, collapsed, shownDocument: shownId });
   const inFront: boolean = conversationInFront(view);
@@ -74,19 +70,15 @@ export function useDocDock(tabs: P2PTabs, preference: DockWidthPreference): DocD
   // What arrived while it was folded or behind its tab has been seen once it is in front again.
   useEffect((): void => { if (inFront) setMessagesHasUnread(false); }, [inFront, setMessagesHasUnread]);
 
-  const docked: boolean = view === 'docked' || view === 'folded';
   const select: (tabId: string) => void = useCallback((tabId: string): void => {
     handleTabSelect(tabId);
-    if (tabId !== 'messages' || !docked) return;
+    if (tabId !== 'messages') return;
+    // The conversation alone takes the keyboard; the next document chosen docks it unfolded.
     setCollapsed(false);
     setRevealed((n: number): number => n + 1);
-  }, [handleTabSelect, docked]);
+  }, [handleTabSelect]);
 
-  const fold: () => void = useCallback((): void => {
-    setCollapsed(true);
-    // Folded, the conversation is not what is chosen: the document beside it is.
-    if (activeTabId === 'messages' && shownId !== null) handleTabSelect(shownId);
-  }, [activeTabId, shownId, handleTabSelect]);
+  const fold: () => void = useCallback((): void => { setCollapsed(true); }, []);
 
   const unfold: () => void = useCallback((): void => {
     setCollapsed(false);

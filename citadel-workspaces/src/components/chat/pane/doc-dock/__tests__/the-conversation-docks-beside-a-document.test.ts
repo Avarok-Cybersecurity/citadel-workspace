@@ -62,31 +62,37 @@ describe('the conversation beside a document', () => {
     expect(hook.result.current.dock.readingTabRef.current).toBe('doc-cdoc-a');
     act((): void => hook.result.current.dock.select('messages'));
     expect(hook.result.current.dock.view).toBe('conversation');
-    expect(hook.result.current.dock.revealed).toBe(0);
-  });
-
-  it('keeps the document beside it when Messages is chosen, and gives the conversation the keyboard', () => {
-    const hook: RenderHookResult<Both, unknown> = chat(WIDE);
-    open(hook, 'cdoc-a');
-    act((): void => hook.result.current.dock.select('messages'));
-    expect(hook.result.current.tabs.activeTabId).toBe('messages');
-    expect(hook.result.current.dock.view).toBe('docked');
-    expect(hook.result.current.dock.shownTab?.documentId).toBe('cdoc-a');
     expect(hook.result.current.dock.revealed).toBe(1);
   });
 
-  it('folds out of the way and is not in front while folded; Messages unfolds it', () => {
+  it('shows the conversation alone when Messages is chosen: the document closed, nothing docked, the keyboard in the conversation', () => {
     const hook: RenderHookResult<Both, unknown> = chat(WIDE);
     open(hook, 'cdoc-a');
+    expect(hook.result.current.dock.view).toBe('docked');
     act((): void => hook.result.current.dock.select('messages'));
+    expect(hook.result.current.tabs.activeTabId).toBe('messages');
+    expect(hook.result.current.dock.view).toBe('conversation');
+    expect(hook.result.current.dock.shownTab).toBeNull();
+    expect(hook.result.current.dock.inFront).toBe(true);
+    expect(hook.result.current.dock.revealed).toBe(1);
+    // The document's tab stays, and choosing it docks the conversation beside it again.
+    act((): void => hook.result.current.dock.select('doc-cdoc-a'));
+    expect(hook.result.current.dock.view).toBe('docked');
+    expect(hook.result.current.dock.shownTab?.documentId).toBe('cdoc-a');
+  });
+
+  it('folds out of the way and is not in front while folded; Messages then shows it alone, and the document docks it unfolded', () => {
+    const hook: RenderHookResult<Both, unknown> = chat(WIDE);
+    open(hook, 'cdoc-a');
     act((): void => hook.result.current.dock.fold());
     expect(hook.result.current.dock.view).toBe('folded');
-    // Folded, the document beside it is what is chosen.
     expect(hook.result.current.tabs.activeTabId).toBe('doc-cdoc-a');
     expect(hook.result.current.dock.inFront).toBe(false);
     act((): void => hook.result.current.dock.select('messages'));
-    expect(hook.result.current.dock.view).toBe('docked');
+    expect(hook.result.current.dock.view).toBe('conversation');
     expect(hook.result.current.dock.inFront).toBe(true);
+    act((): void => hook.result.current.dock.select('doc-cdoc-a'));
+    expect(hook.result.current.dock.view).toBe('docked');
   });
 
   it('goes back to the whole chat when the shown document closes', () => {
