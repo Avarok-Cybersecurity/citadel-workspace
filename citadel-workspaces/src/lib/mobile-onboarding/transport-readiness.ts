@@ -40,6 +40,12 @@ export type TransportReadiness =
 
 export interface TransportReadinessSource {
   get(): TransportReadiness;
+  /**
+   * What this tab last settled on, kept while it chooses again: a retry after a failure is still
+   * an unreachable agent, a leader change or handover after a ready transport is not. `null`
+   * until the first choice settles.
+   */
+  lastSettled(): SettledKind | null;
   subscribe(listener: () => void): () => void;
   /** Resolves with the transport once one is ready, or on following; rejects with the typed failure. */
   whenReady(): Promise<SettledTransport>;
@@ -55,6 +61,8 @@ export interface TransportReadinessSource {
   hold(): () => void;
 }
 
+export type SettledKind = Exclude<TransportReadiness['kind'], 'selecting'>;
+
 interface Waiter {
   resolve(settled: SettledTransport): void;
   reject(error: AgentTransportFailedError): void;
@@ -67,10 +75,12 @@ export function createTransportReadiness(): TransportReadinessSource {
   const listeners: Set<() => void> = new Set<() => void>();
   let waiters: Waiter[] = [];
   let held: { last: TransportReadiness | null } | null = null;
+  let settledKind: SettledKind | null = null;
 
   const enter = (next: TransportReadiness): void => {
     state = next;
     if (next.kind !== 'selecting') {
+      settledKind = next.kind;
       const settled: Waiter[] = waiters;
       waiters = [];
       for (const w of settled) {
@@ -84,6 +94,7 @@ export function createTransportReadiness(): TransportReadinessSource {
 
   return {
     get: (): TransportReadiness => state,
+    lastSettled: (): SettledKind | null => settledKind,
     subscribe: (listener: () => void): (() => void) => {
       listeners.add(listener);
       return (): void => { listeners.delete(listener); };

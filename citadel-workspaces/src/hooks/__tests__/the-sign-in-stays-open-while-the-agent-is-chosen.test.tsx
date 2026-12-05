@@ -22,9 +22,10 @@ function useDoor(): { step: Step; open: () => void } {
 const fail = (): void => transportReadiness.failed(new AgentTransportFailedError('did-not-open', 'refused'));
 
 describe('the sign-in door and the agent being chosen', () => {
-  beforeEach(() => { act(() => transportReadiness.selecting()); });
+  // The page's one readiness: start each case choosing again after a ready transport.
+  beforeEach(() => { act(() => { transportReadiness.ready('worker'); transportReadiness.selecting(); }); });
 
-  it('opens while the agent is still starting', () => {
+  it('opens while the agent is being chosen', () => {
     const { result } = renderHook(useDoor);
     act(() => result.current.open());
     expect(result.current.step).toBe('login');
@@ -45,6 +46,17 @@ describe('the sign-in door and the agent being chosen', () => {
     act(() => result.current.open());
     act(fail);
     expect(result.current.step).toBe('none');
+  });
+
+  it('stays shut while a failed transport is retried, and opens once one is ready', () => {
+    act(fail);
+    act(() => transportReadiness.selecting()); // the retry after the failure
+    const { result } = renderHook(useDoor);
+    act(() => result.current.open());
+    expect(result.current.step).toBe('none');
+    act(() => transportReadiness.ready('loopback'));
+    act(() => result.current.open());
+    expect(result.current.step).toBe('login');
   });
 
   it('refuses to open after a failure, and asks for the dialog that explains it', () => {

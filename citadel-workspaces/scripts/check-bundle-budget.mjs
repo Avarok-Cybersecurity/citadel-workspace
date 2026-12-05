@@ -337,8 +337,23 @@ const dist = join(root, 'dist');
  * push's wake and support checks (about 10 KB); the PWA register prompt (about 6.6 KB); and
  * typescript-client's worker, RTC and agent-store transports (about 30 KB). Follow-up: load
  * onboarding, push, the PWA prompt and the non-default transports on first use, then lower this.
+ *
+ * 359.6 -> 361.9 (2026-12-05), feat/mobile-onboarding with feat/mobile-devices-r3 merged in: the
+ * onboarding lane's own work that 359.5 never included (the persistence lane's durable in-page
+ * agent and handover to the installed one, the held-store fallback, transport readiness and the
+ * request queue). Measured 364.7 after the merge; first-use loading took it to just over 361.8: the in-page
+ * agent's construction, the installed-lease read, the service-worker registration, the PWA update
+ * prompt, the another-tab notice, and the agent's download instructions in the connection dialog
+ * (LazyAgentSetup, 2.9 KB). What stays, and why:
+ * - typescript-client's worker, RTC, standby, handover and store transports (about 11 KB in
+ *   app-services). The page loads them lazily already; the library's single "." export makes
+ *   every page import go through its barrel, whose re-exports put them in the entry's graph.
+ *   Subpath exports for the transports, used by the eager page modules, would take them off.
+ * - onboarding's transport choice, loopback probe, readiness and queue: they start at boot.
+ * - push's page wake: it must read the address and the worker's messages before the router.
+ * - the install copy (agent-setup-copy.ts, 5.3 KB): one module by rule (agent-setup-has-one-home).
  */
-const BUDGET_KB = 359.6;
+const BUDGET_KB = 361.9;
 
 /**
  * Modules that must stay OFF the critical path, checked against the source
@@ -429,6 +444,8 @@ const DEFERRED_MODULES = [
   'src/lib/mobile-onboarding/installed-lease.ts',
   'src/components/pwa/PwaUpdatePrompt.tsx',
   'src/components/agent-setup/AgentInAnotherTabNotice.tsx',
+  // The agent's download instructions load when the connection dialog shows them (LazyAgentSetup).
+  'src/components/agent-setup/AgentSetup.tsx',
 ];
 
 /**
