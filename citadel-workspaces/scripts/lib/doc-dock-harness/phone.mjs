@@ -7,7 +7,8 @@
  *
  * Ribbon: ONE row, right over the page: Undo, Redo, Bold, Italic, Underline, Styles and More, each
  * a 44px target on one line. More discloses the tabs in flow, by keyboard as by pointer, and every
- * control the desktop ribbon offers is reachable there (`reachableAtDesktop` against `reachableOnPhone`).
+ * control the desktop ribbon offers, and every command of the document's context menu, is reachable
+ * there (`reachableAtDesktop` against `reachableOnPhone`): the menu through More's "Actions".
  */
 import { AxeBuilder } from '@axe-core/playwright';
 import { box, inside, settled } from './measure.mjs';
@@ -58,6 +59,20 @@ export async function reachableAtDesktop(page) {
   }
   await showTab(page, 'home');
   for (const id of [...ids]) if (id.endsWith('-more-open')) ids.delete(id);
+  // And the context menu's commands, opened at the caret (Shift+F10).
+  await page.getByTestId('editor-input').focus();
+  await page.keyboard.press('Shift+F10');
+  for (const id of await menuIds(page)) ids.add(id);
+  return ids;
+}
+
+/** The document context menu's items, read once it is open, then closed. */
+async function menuIds(page) {
+  const menu = page.getByTestId('docs-context-menu');
+  await menu.waitFor({ timeout: 5000 });
+  const ids = await menu.locator('[data-testid^="docs-menu-"]').evaluateAll((els) => els.map((el) => el.dataset.testid));
+  await page.keyboard.press('Escape');
+  await menu.waitFor({ state: 'detached', timeout: 3000 });
   return ids;
 }
 
@@ -73,6 +88,13 @@ async function reachableOnPhone(page) {
       // A folded group's (or a menu's) popover; a refused button (Size before the section is known) opens none.
       for (const id of await insidePopover(page, page.getByTestId(opener)) ?? []) ids.add(id);
     }
+  }
+  // The context menu's commands, from More's "Actions" beside the tabs.
+  // Absent, the menu's commands go missing from the set, which the check names, rather than a timeout.
+  const actions = page.getByTestId('docs-ribbon-document-actions');
+  if (await actions.waitFor({ timeout: 3000 }).then(() => true, () => false)) {
+    await actions.click();
+    for (const id of await menuIds(page)) ids.add(id);
   }
   return ids;
 }
@@ -132,7 +154,8 @@ export async function phoneRibbon(page, viewport, label, desktopIds, check) {
   check(serious.length === 0, `${label}: axe finds nothing serious or critical with More open ${serious.slice(0, 4).join(' | ')}`);
   const reached = await reachableOnPhone(page);
   const missing = [...desktopIds].filter((id) => !reached.has(id));
-  check(desktopIds.size > 20 && missing.length === 0, `${label}: every one of the desktop ribbon's ${desktopIds.size} controls is reachable ${missing.slice(0, 5).join(' | ')}`);
+  const commands = [...desktopIds].filter((id) => id.startsWith('docs-menu-')).length;
+  check(desktopIds.size > 20 && commands >= 4 && missing.length === 0, `${label}: every one of the desktop's ${desktopIds.size - commands} ribbon controls and ${commands} context-menu commands is reachable ${missing.slice(0, 5).join(' | ')}`);
   await more.click();
   await page.getByTestId('docs-ribbon-more-panel').waitFor({ state: 'detached', timeout: 3000 });
   await settled(page);

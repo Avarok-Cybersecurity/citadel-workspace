@@ -5,7 +5,8 @@
  */
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent, { type UserEvent } from '@testing-library/user-event';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vitest';
+import { useOfferDocumentActions } from '../document-actions';
 import { FakeEditor } from './fake-editor';
 import { MAY_EDIT, renderRibbon } from './render-ribbon';
 
@@ -14,6 +15,12 @@ beforeEach((): void => { window.innerWidth = 390; });
 afterEach((): void => { window.innerWidth = DESKTOP_WIDTH; });
 
 const QUICK: readonly string[] = ['ribbon-undo', 'ribbon-redo', 'ribbon-mark-bold', 'ribbon-mark-italic', 'ribbon-mark-underline', 'ribbon-styles-open', 'docs-ribbon-more'];
+
+/** Stands in for the page view's context menu: offers how to open it at the caret. */
+function OffersMenu({ open }: { open: () => void }): null {
+  useOfferDocumentActions(open);
+  return null;
+}
 
 async function openMore(user: UserEvent): Promise<void> {
   await user.click(screen.getByTestId('docs-ribbon-more'));
@@ -95,5 +102,20 @@ describe('the phone ribbon', () => {
     await screen.findByTestId('docs-ribbon-tab-home');
     await user.tab();
     expect(screen.getByTestId('docs-ribbon-tab-home')).toHaveFocus();
+  });
+
+  it('opens the document’s context menu at the caret from More, where the page view offers it', async () => {
+    const open: Mock<() => void> = vi.fn<() => void>();
+    renderRibbon({ editor: new FakeEditor({ known: false }), edit: MAY_EDIT, commentAuthor: 'Ada', children: <OffersMenu open={open} /> });
+    const user: UserEvent = userEvent.setup();
+    await openMore(user);
+    await user.click(screen.getByTestId('docs-ribbon-document-actions'));
+    expect(open).toHaveBeenCalledTimes(1);
+  });
+
+  it('offers no menu button where no page view offers a menu', async () => {
+    renderRibbon({ editor: new FakeEditor({ known: false }), edit: MAY_EDIT, commentAuthor: 'Ada' });
+    await openMore(userEvent.setup());
+    expect(screen.queryByTestId('docs-ribbon-document-actions')).toBeNull();
   });
 });

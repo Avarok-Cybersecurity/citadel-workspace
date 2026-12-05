@@ -12,6 +12,7 @@ import { PICTURE_TYPES } from '../ribbon/picture';
 import { insertPicture } from '../ribbon/PictureControl';
 import type { RibbonEditor } from '../ribbon/editor-context';
 import { useRibbon, type Ribbon } from '../ribbon/ribbon-context';
+import { useOfferDocumentActions } from '../ribbon/document-actions';
 import type { EditorSurface } from '../page-view/use-editor-surface';
 import { DocsContextMenu, type MenuPoint } from './DocsContextMenu';
 import { chooseMenuItem, selectImage } from './menu-actions';
@@ -90,6 +91,8 @@ export function DocumentMenu({ editor, surface, scroller, options, onError }: Do
     };
   }, [editor, scroller, onError]);
   useMenuTriggers(scroller, surface.textarea, triggers);
+  // The phone ribbon's More opens this same menu at the caret (document-actions.ts).
+  useOfferDocumentActions(triggers.atCaret);
 
   const sections: readonly MenuSection[] = opened === null ? [] : menuSections({
     context: opened.context,

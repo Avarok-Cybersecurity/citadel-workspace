@@ -3,6 +3,7 @@
  * command's message is read off the screen. Environment values are fixed so tests can name
  * the exact ids and dates a command carries.
  */
+import type { ReactNode } from 'react';
 import { render, type RenderResult } from '@testing-library/react';
 import { Toaster } from '@/components/ui/sonner';
 import type { ActionGate } from '@/hooks/use-permission-result';
@@ -61,12 +62,14 @@ export interface RibbonSetup {
   readonly environment?: RibbonEnvironment;
   /** Why pictures cannot be inserted; absent means they can, as in every workspace document. */
   readonly pictures?: string | null;
+  /** What the ribbon drives besides its own controls (the page view's context menu). */
+  readonly children?: ReactNode;
 }
 
-export function renderRibbon({ editor, edit, commentAuthor, environment, pictures }: RibbonSetup): RenderResult {
+export function renderRibbon({ editor, edit, commentAuthor, environment, pictures, children }: RibbonSetup): RenderResult {
   return render(
     <EditorControllerContext.Provider value={editor}>
-      <DocsRibbon edit={edit} commentAuthor={commentAuthor} environment={environment ?? FIXED_ENVIRONMENT} pictures={pictures ?? null} statusSlot={null} />
+      <DocsRibbon edit={edit} commentAuthor={commentAuthor} environment={environment ?? FIXED_ENVIRONMENT} pictures={pictures ?? null} statusSlot={null}>{children}</DocsRibbon>
       <Toaster />
     </EditorControllerContext.Provider>,
   );

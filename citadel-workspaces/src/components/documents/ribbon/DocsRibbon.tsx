@@ -10,7 +10,7 @@
  * most-used actions and More (PhoneRibbon), which discloses the tabs with their groups folded to
  * buttons; the status line sits under it.
  */
-import { useState, type ReactNode } from 'react';
+import { useCallback, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { TooltipProvider } from '@/components/ui/tooltip';
@@ -24,6 +24,7 @@ import { InsertRibbon } from './InsertRibbon';
 import { StoryBar } from './HeaderFooter';
 import { LayoutRibbon } from './LayoutRibbon';
 import { PhoneRibbon } from './PhoneRibbon';
+import { DocumentActionsContext, type OfferDocumentActions, type OpenDocumentActions } from './document-actions';
 import { useEditorController, useEditorState, type RibbonEditor } from './editor-context';
 import { RibbonContext, useRibbonValue, type Ribbon } from './ribbon-context';
 import type { RibbonEnvironment } from './ribbon-environment';
@@ -57,6 +58,9 @@ export function DocsRibbon({ edit, commentAuthor, environment, pictures, statusS
   const compact: boolean = useIsMobile();
   const ribbon: Ribbon = useRibbonValue(editor, state, edit, environment, compact);
   const [tab, setTab] = useState<RibbonTab>('home');
+  // What opens the page view's context menu at the caret, once the page view offers it.
+  const [documentActions, setDocumentActions] = useState<OpenDocumentActions | null>(null);
+  const offerDocumentActions: OfferDocumentActions = useCallback((open: OpenDocumentActions | null): void => setDocumentActions((): OpenDocumentActions | null => open), []);
   // No ribbon until the editor has opened: controls with nothing to drive would only say so.
   if (editor === null) return null;
   // Where it never moves the toolbar: under it (a phone, or no status bar to sit in), where it
@@ -91,12 +95,12 @@ export function DocsRibbon({ edit, commentAuthor, environment, pictures, statusS
         <CdocFontFaces />
         <Tabs value={tab} onValueChange={(next: string): void => setTab(next as RibbonTab)} data-testid="docs-ribbon"
           className="border-b border-border bg-card px-2 py-1 sm:px-4">
-          {compact ? <PhoneRibbon>{tabs}<div className="mt-1">{contents}</div></PhoneRibbon> : <div className="flex min-w-0 items-center gap-2">{tabs}{contents}</div>}
+          {compact ? <PhoneRibbon tabs={tabs} contents={contents} documentActions={documentActions} /> : <div className="flex min-w-0 items-center gap-2">{tabs}{contents}</div>}
           <StoryBar />
           {compact || statusSlot === null ? status : createPortal(status, statusSlot)}
         </Tabs>
       </TooltipProvider>
-      {children}
+      <DocumentActionsContext.Provider value={offerDocumentActions}>{children}</DocumentActionsContext.Provider>
     </RibbonContext.Provider>
   );
 }

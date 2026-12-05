@@ -10,6 +10,8 @@
  *   arrow keys, each change the table, and the other person's page shows the change;
  * - the menu key opens it at the caret; Cut with nothing selected says why, and Escape gives the
  *   keys back to the document;
+ * - on a phone the ribbon's More opens the same menu at the caret, and a table item chosen there
+ *   (Delete column) changes the table;
  * - dragging a column border resizes the column, and the other person's page has the same widths;
  * - axe finds nothing in the open menu, light and dark.
  *
@@ -140,6 +142,23 @@ async function scenario(engineName, engine, viewport, origin) {
     await a.keyboard.press('Enter');
     check((await tableWhen(a, (t) => t.cols === 4)).met, `${label}: Insert column right, chosen by keyboard, adds a column`);
     check((await tableWhen(b, (t) => t.cols === 4)).met, `${label}: the other person's page shows the added column`);
+
+    // On a phone the ribbon's More opens the same menu at the caret, without a long press.
+    if (viewport.name === 'phone') {
+      await a.getByTestId('docs-ribbon-more').click();
+      const actions = a.getByTestId('docs-ribbon-document-actions');
+      const offered = await actions.waitFor({ timeout: 3000 }).then(() => true, () => false);
+      check(offered, `${label}: the ribbon's More offers Actions`);
+      if (offered) {
+        await actions.click();
+        const viaRibbon = await inspectMenu(a, viewport, `${label}, light, the ribbon's More`);
+        check(await viaRibbon.getByTestId('docs-menu-column-delete').isVisible(), `${label}: the ribbon's More opens the menu with the table's items`);
+        await a.getByTestId('docs-menu-column-delete').click();
+        check((await tableWhen(a, (t) => t.cols === 3)).met, `${label}: Delete column, reached from the ribbon's More, removes a column`);
+      }
+      await a.getByTestId('docs-ribbon-more').click();
+      await a.getByTestId('docs-ribbon-more-panel').waitFor({ state: 'detached', timeout: 3000 });
+    }
 
     // The menu key; an unavailable item says why; Escape gives the keys back.
     await a.getByTestId('editor-input').focus();
