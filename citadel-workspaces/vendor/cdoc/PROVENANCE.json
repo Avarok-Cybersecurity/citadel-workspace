@@ -1,5 +1,5 @@
 {
-  "citadel_docs_commit": "ef912d308345f952d954d1fa78776cc2771dd3d3",
+  "citadel_docs_commit": "1eca2cc17f56f62eed14fab55f53f495513bfe24",
   "wasm_bindgen_version": "0.2.129",
   "wasm_opt_version": "123",
   "rustc": "rustc 1.99.0 (b940084d7 2026-09-28)",
@@ -11,8 +11,8 @@
   ],
   "artefacts": {
     "editor": {
-      "wasm_sha256": "e508714d0b5995e40934a7228b88d69cab5d037afd08d66b5905e18cdf95afc4",
-      "wasm_bytes": 3914013,
+      "wasm_sha256": "998684951088373d7e4191060fe25a1ce1d38fe14cd173be2a9f4b86504ef342",
+      "wasm_bytes": 3940566,
       "glue_sha256": "431ee871e52354b5af5b5b845acdac4699c09e8cf17b47dbbf24a5e1e41512c9",
       "dts_sha256": "90c5dc2a9c32dc18dae6cf3605cef7002e5fea86abcd786b0870c19921358b86"
     },

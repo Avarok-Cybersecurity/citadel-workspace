@@ -51,7 +51,7 @@ citadel-workspace-executor = { path = "./citadel-workspace-executor" }
 # Citadel Docs' CRDT: the kernel's Documents relay decodes every update and snapshot it stores
 # (never applies them), and builds a snapshot itself when it compacts a log. Pure Rust, no I/O;
 # pinned to a reviewed commit of citadel-docs main.
-cdoc-crdt = { git = "https://github.com/Avarok-Cybersecurity/citadel-docs", rev = "ef912d308345f952d954d1fa78776cc2771dd3d3" }
+cdoc-crdt = { git = "https://github.com/Avarok-Cybersecurity/citadel-docs", rev = "1eca2cc17f56f62eed14fab55f53f495513bfe24" }
 
 # Secondary packages
 
