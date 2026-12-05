@@ -1,24 +1,28 @@
 import { describe, it, expect } from 'vitest';
 import { resolveAgentTransportConfig, AgentTransportUnavailableError } from '../resolve-agent-transport';
-import type { InPageAgentProvision } from '../lane-seams';
+import type { InPageAgentSource } from '../lane-seams';
 import type { DeviceProfile } from '../device-profile';
 import type { LoopbackProbe } from '../transport-choice';
-import type { AgentTransportConfig } from 'citadel-internal-service-wasm-client';
+import type { AgentTransportConfig, InPageAgent } from 'citadel-internal-service-wasm-client';
 
 // A URL handed through as text; nothing dials it.
 const URL_: string = 'wss://local.example.test:4433';
-const provision: InPageAgentProvision = {
+const inPage: InPageAgent = {
   createWorker: () => { throw new Error('not constructed by resolution'); },
   agent: {
-    stun_servers: ['a:1', 'b:2', 'c:3'], backend: 'in_memory', server_certificate: 'required', webrtc: 'none',
+    stun_servers: ['a:1', 'b:2', 'c:3'], backend: { kind: 'in_memory' }, server_certificate: 'required', store_lock_wait_ms: 1_000,
+    role: { kind: 'active', lease_ttl_ms: 15_000 }, webrtc: 'none',
     direct_path: { probe_interval_ms: 2_000, probe_timeout_ms: 10_000, ack_timeout_ms: 10_000 },
   },
   rtcPageHost: null,
   readyTimeoutMs: 5_000,
+  durable: false,
+  startStandby: () => { throw new Error('no standby in resolution'); },
 };
+const provision: InPageAgentSource = async (): Promise<InPageAgent> => inPage;
 const desktop: DeviceProfile = { kind: 'desktop' };
 const phone: DeviceProfile = { kind: 'mobile', os: 'android', browser: 'chromium', installed: true, inApp: null };
-const worker: Extract<AgentTransportConfig, { kind: 'worker' }> = { kind: 'worker', createWorker: provision.createWorker, agent: provision.agent, readyTimeoutMs: provision.readyTimeoutMs, rtcPageHost: provision.rtcPageHost };
+const worker: Extract<AgentTransportConfig, { kind: 'worker' }> = { kind: 'worker', createWorker: inPage.createWorker, agent: inPage.agent, readyTimeoutMs: inPage.readyTimeoutMs, rtcPageHost: inPage.rtcPageHost };
 
 interface CountingProbe { probe: () => Promise<LoopbackProbe>; calls: () => number }
 

@@ -40,6 +40,12 @@ export interface TransportReadinessSource {
   selecting(): void;
   ready(mode: ReadyTransport): void;
   failed(error: AgentTransportFailedError): void;
+  /**
+   * Keeps this tab `selecting` across a handover, whose steps open and close transports: what
+   * they report is kept, and the returned release enters the last of it. Requests made meanwhile
+   * wait for the transport the handover ends on, not the one it passes through.
+   */
+  hold(): () => void;
 }
 
 interface Waiter {
@@ -53,6 +59,7 @@ export function createTransportReadiness(): TransportReadinessSource {
   let state: TransportReadiness = SELECTING;
   const listeners: Set<() => void> = new Set<() => void>();
   let waiters: Waiter[] = [];
+  let held: { last: TransportReadiness | null } | null = null;
 
   const enter = (next: TransportReadiness): void => {
     state = next;
@@ -80,9 +87,29 @@ export function createTransportReadiness(): TransportReadinessSource {
         waiters.push({ resolve, reject });
       });
     },
-    selecting: (): void => { if (state.kind !== 'selecting') enter(SELECTING); },
-    ready: (mode: ReadyTransport): void => enter({ kind: 'ready', mode }),
-    failed: (error: AgentTransportFailedError): void => enter({ kind: 'failed', error }),
+    selecting: (): void => {
+      if (held !== null) held.last = null;
+      if (state.kind !== 'selecting') enter(SELECTING);
+    },
+    ready: (mode: ReadyTransport): void => {
+      if (held !== null) held.last = { kind: 'ready', mode };
+      else enter({ kind: 'ready', mode });
+    },
+    failed: (error: AgentTransportFailedError): void => {
+      if (held !== null) held.last = { kind: 'failed', error };
+      else enter({ kind: 'failed', error });
+    },
+    hold: (): (() => void) => {
+      if (held !== null) throw new Error('transport readiness is already held by a handover');
+      const mine: { last: TransportReadiness | null } = { last: null };
+      held = mine;
+      if (state.kind !== 'selecting') enter(SELECTING);
+      return (): void => {
+        if (held !== mine) return;
+        held = null;
+        if (mine.last !== null) enter(mine.last);
+      };
+    },
   };
 }
 

@@ -28,6 +28,7 @@ import { useJoinLink } from './use-join-link';
 import { useHasOrphanSessions } from './use-orphan-sessions';
 import { LazySettingsModal } from '@/components/LazySettingsModal';
 import { SignedOutNotice } from '@/components/signed-out/SignedOutNotice';
+import { BROWSER_ONBOARDING_STORE } from '@/components/mobile-onboarding/browser-onboarding-store';
 import { MobileOnboardingGate } from '@/components/mobile-onboarding/MobileOnboardingGate';
 
 export const Landing: () => JSX.Element = (): JSX.Element => {
@@ -189,7 +190,7 @@ export const Landing: () => JSX.Element = (): JSX.Element => {
           </div>
 
           <CreateWorkspaceCta />
-          <SignedOutNotice />
+          <SignedOutNotice store={BROWSER_ONBOARDING_STORE} />
           <div className="mt-6 flex items-center gap-4">
             <ManageAccountsButton />
             <div className="w-[1px] h-4 bg-border" />

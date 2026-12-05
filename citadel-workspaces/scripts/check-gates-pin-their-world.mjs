@@ -26,8 +26,10 @@ const SCRIPTS = resolve(dirname(fileURLToPath(import.meta.url)));
  * its subject, and it varies the port deliberately across its own cases.
  * prove-the-screen-is-never-held.mjs likewise: which agent answers the port, and
  * how late, is what it measures, so it points the preview at its own slow proxy.
+ * prove-the-page-hands-over.mjs too: an installed agent appearing on the port, and dying, is
+ * what it measures, so it points the dev server at its own agent and proxy.
  */
-const OWNS_ITS_WORLD = ['check-agent-down.mjs', 'prove-the-screen-is-never-held.mjs'];
+const OWNS_ITS_WORLD = ['check-agent-down.mjs', 'prove-the-screen-is-never-held.mjs', 'prove-the-page-hands-over.mjs'];
 
 const problems = [];
 let checked = 0;

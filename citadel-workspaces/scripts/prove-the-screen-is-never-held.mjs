@@ -19,7 +19,6 @@
  * (from citadel-internal-service-wasm-agent: `cargo build --release --examples`; the harness's
  * drive.mjs supplies the session security settings its own runs register with)
  */
-import { spawn } from 'node:child_process';
 import { createServer, connect } from 'node:net';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -29,6 +28,7 @@ import { chromium, webkit } from 'playwright';
 import WebSocket from 'ws';
 import { countClientFrames } from './lib/websocket-frame-count.mjs';
 import { freePort } from './lib/free-port.mjs';
+import { ended, spawned } from './lib/spawned.mjs';
 
 // Chosen per run from the ephemeral range, which never holds 12345.
 const UI_PORT = await freePort();
@@ -50,18 +50,6 @@ const chosen = process.argv.slice(2).length > 0 ? process.argv.slice(2) : ['chro
 const failures = [];
 const expect = (ok, what) => { console.log(`  ${ok ? 'ok  ' : 'FAIL'} ${what}`); if (!ok) failures.push(what); };
 const needed = (name) => { const v = process.env[name]; if (!v) throw new Error(`${name} is required; see the usage at the top`); return v; };
-
-function child(cmd, args, ready, env = process.env) {
-  const proc = spawn(cmd, args, { stdio: ['ignore', 'pipe', 'pipe'], env, detached: true });
-  return new Promise((resolve, reject) => {
-    const timer = setTimeout(() => reject(new Error(`${cmd} was not ready in 60 s`)), 60_000);
-    const look = (d) => { if (ready.test(String(d))) { clearTimeout(timer); resolve(proc); } };
-    proc.stdout.on('data', look);
-    proc.stderr.on('data', look);
-    proc.on('exit', (code) => reject(new Error(`${cmd} exited (${code})`)));
-  });
-}
-const stop = (proc) => { if (proc) { proc.removeAllListeners('exit'); process.kill(-proc.pid); } };
 
 /** Holds each connection `delayMs`, then pipes it to the agent, reading both directions. */
 function slowProxy(delayMs, upstreamPort) {
@@ -205,11 +193,11 @@ const dataDir = mkdtempSync(join(tmpdir(), 'never-hold-'));
 const procs = [];
 let proxy = null;
 try {
-  procs.push(await child('npx', ['vite', 'preview', '--port', String(UI_PORT), '--strictPort', '--host', '127.0.0.1'], /Local:/,
+  procs.push(await spawned('npx', ['vite', 'preview', '--port', String(UI_PORT), '--strictPort', '--host', '127.0.0.1'], /Local:/,
     { ...process.env, AGENT_PORT: String(LOOPBACK_PORT) }));
   for (const name of chosen) await noAgent(engines[name]);
-  procs.push(await child(needed('E2E_SERVER'), [`127.0.0.1:${SERVER_TCP_PORT}`, `127.0.0.1:${SERVER_WS_PORT}`], /e2e server/));
-  procs.push(await child(needed('E2E_AGENT'), [`127.0.0.1:${AGENT_PORT}`, ORIGIN, dataDir], /e2e agent on/));
+  procs.push(await spawned(needed('E2E_SERVER'), [`127.0.0.1:${SERVER_TCP_PORT}`, `127.0.0.1:${SERVER_WS_PORT}`], /e2e server/));
+  procs.push(await spawned(needed('E2E_AGENT'), [`127.0.0.1:${AGENT_PORT}`, ORIGIN, dataDir], /e2e agent on/));
   proxy = await slowProxy(SLOW_AGENT_DELAY_MS, AGENT_PORT);
   const { SECURITY } = await import(pathToFileURL(join(needed('E2E_HARNESS'), 'drive.mjs')).href);
   for (const name of chosen) {
@@ -219,7 +207,7 @@ try {
   }
 } finally {
   proxy?.server.close();
-  for (const p of procs.reverse()) stop(p);
+  for (const p of procs.reverse()) ended(p);
   rmSync(dataDir, { recursive: true, force: true });
 }
 console.log(failures.length === 0 ? 'all expectations held' : `${failures.length} expectation(s) failed`);

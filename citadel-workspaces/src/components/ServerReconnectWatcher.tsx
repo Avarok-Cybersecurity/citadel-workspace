@@ -17,6 +17,7 @@ import { linkOutage } from '@/lib/reconnect/link-outage';
 import { debugLog } from '@/lib/debug-config';
 import { postAuthSetup } from '@/lib/post-auth-setup';
 import { supervisedByAgent } from '@/lib/agent-supervisor/supervised';
+import { watchRetries } from '@/lib/reconnect/retry-watch';
 
 /**
  * Connects the agent's server-link notifications to this tab (server-reconnect.ts).
@@ -77,7 +78,15 @@ export function ServerReconnectWatcher(): null {
         .catch((error: unknown): void => { debugLog('ServerReconnect', `Handling ${event.kind} failed`, error); });
     };
     eventEmitter.on('websocket-message', onMessage);
+    const stopRetries: () => void = watchRetries({
+      on: (event: string, handler: (payload: unknown) => void): void => { eventEmitter.on(event, handler); },
+      off: (event: string, handler: (payload: unknown) => void): void => { eventEmitter.off(event, handler); },
+      ownCid: async (): Promise<bigint | null> => (await io.ownSession())?.cid ?? null,
+      now: Date.now,
+      failed: (error: unknown): void => { debugLog('ServerReconnect', 'Showing a retry failed', error); },
+    });
     return (): void => {
+      stopRetries();
       eventEmitter.off('websocket-message', onMessage);
       reconnectingTo.set(null);
       linkOutage.end();

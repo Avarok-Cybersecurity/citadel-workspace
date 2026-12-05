@@ -1,48 +1,75 @@
 import { describe, expect, it } from 'vitest';
-import { createAgentTransport } from 'citadel-internal-service-wasm-client';
+import { createAgentTransport, createInPageAgent, type InPageAgent, type InPageAgentSettings } from 'citadel-internal-service-wasm-client';
 import { AGENT_DIRECT_PATH, AGENT_STUN_SERVERS } from '@/lib/agent-download';
-import { IN_PAGE_AGENT, directPathPolicy, inPageAgentProvision, stunTriple } from '../in-page-agent';
-import type { InPageAgentProvision, RtcPageHost } from '../lane-seams';
+import type { InPageAgentSource } from '../lane-seams';
+import { IN_PAGE_AGENT, MIRROR_INSTALLED_AGENT_EVERY_MS, directPathPolicy, inPageAgentSettings, inPageAgentSource, stunTriple } from '../in-page-agent';
 
 // Never called: these tests construct the transport, not the worker or a peer connection.
-const host: NonNullable<RtcPageHost> = {
+const host: NonNullable<InPageAgentSettings['rtcPageHost']> = {
   createPeerConnection: () => { throw new Error('no peer connection in a unit test'); },
   createMessageChannel: () => { throw new Error('no message channel in a unit test'); },
 };
 const neverStarted = (): never => { throw new Error('the worker is started by connect, not by construction'); };
+// A browser that keeps neither store (node has no OPFS): the agent runs in memory.
+const noStores: InPageAgentSettings['browser'] = { storage: {}, indexedDb: undefined };
 
 describe('the in-page agent a phone runs', () => {
   it('uses the installed agent’s STUN servers, read from the one list both use', () => {
-    expect(IN_PAGE_AGENT.config.stun_servers.join(',')).toBe(AGENT_STUN_SERVERS);
+    expect(IN_PAGE_AGENT.stunServers.join(',')).toBe(AGENT_STUN_SERVERS);
   });
 
-  it('demands a valid server certificate and holds its WebRTC objects in the page', () => {
-    expect(IN_PAGE_AGENT.config.server_certificate).toBe('required');
-    expect(IN_PAGE_AGENT.config.webrtc).toBe('page_host');
-    expect(IN_PAGE_AGENT.config.backend).toBe('in_memory');
+  it('demands a valid server certificate', () => {
+    expect(IN_PAGE_AGENT.serverCertificate).toBe('required');
   });
 
   it('trusts and drops a direct route by the installed agent’s policy, read from the one string both use', () => {
-    expect(IN_PAGE_AGENT.config.direct_path).toEqual(directPathPolicy(AGENT_DIRECT_PATH));
+    expect(IN_PAGE_AGENT.directPathPolicy).toEqual(directPathPolicy(AGENT_DIRECT_PATH));
   });
 
-  it('probes a direct route more often than it gives up on one', () => {
-    const { probe_interval_ms, probe_timeout_ms, ack_timeout_ms } = IN_PAGE_AGENT.config.direct_path;
-    expect(probe_interval_ms).toBeGreaterThan(0);
-    expect(probe_interval_ms).toBeLessThan(probe_timeout_ms);
-    expect(ack_timeout_ms).toBeGreaterThan(0);
+  it('mirrors the installed agent more often than its lease lapses', () => {
+    expect(MIRROR_INSTALLED_AGENT_EVERY_MS).toBeGreaterThan(0);
+    expect(MIRROR_INSTALLED_AGENT_EVERY_MS * 2).toBeLessThan(IN_PAGE_AGENT.leaseTtlMs);
   });
 
-  it('is a provision the client’s own transport accepts', () => {
-    const provision: InPageAgentProvision = inPageAgentProvision({ createWorker: neverStarted, rtcPageHost: host });
-    expect(provision.agent).toBe(IN_PAGE_AGENT.config);
-    expect(provision.readyTimeoutMs).toBe(IN_PAGE_AGENT.readyTimeoutMs);
-    expect(() => createAgentTransport({ kind: 'worker', ...provision })).not.toThrow();
+  it('is an agent the client’s own transport accepts, with its WebRTC held in the page', async () => {
+    const agent: InPageAgent = await createInPageAgent(inPageAgentSettings({ createWorker: neverStarted, rtcPageHost: host, browser: noStores }));
+    expect(agent.agent.webrtc).toBe('page_host');
+    expect(agent.agent.direct_path).toEqual({ probe_interval_ms: 2_000, probe_timeout_ms: 10_000, ack_timeout_ms: 10_000 });
+    expect(agent.readyTimeoutMs).toBe(IN_PAGE_AGENT.readyTimeoutMs);
+    expect(() => createAgentTransport({ kind: 'worker', ...agent })).not.toThrow();
   });
 
-  it('is refused by that transport without the page host its WebRTC setting needs', () => {
-    const provision: InPageAgentProvision = inPageAgentProvision({ createWorker: neverStarted, rtcPageHost: host });
-    expect(() => createAgentTransport({ kind: 'worker', ...provision, rtcPageHost: null })).toThrow(/rtcPageHost/);
+  it('still signs in where the browser keeps no store, and says it will forget', async () => {
+    const agent: InPageAgent = await createInPageAgent(inPageAgentSettings({ createWorker: neverStarted, rtcPageHost: host, browser: noStores }));
+    expect(agent.durable).toBe(false);
+    expect(agent.agent.backend).toEqual({ kind: 'in_memory' });
+  });
+});
+
+describe('inPageAgentSource', () => {
+  it('makes the agent once, when first asked, and answers with that agent after', async () => {
+    let made: number = 0;
+    const source: InPageAgentSource = inPageAgentSource(async (): Promise<InPageAgent> => {
+      made += 1;
+      return createInPageAgent(inPageAgentSettings({ createWorker: neverStarted, rtcPageHost: host, browser: noStores }));
+    });
+    expect(made).toBe(0);
+    const [a, b]: InPageAgent[] = await Promise.all([source(), source()]);
+    expect(a).toBe(b);
+    expect(await source()).toBe(a);
+    expect(made).toBe(1);
+  });
+
+  it('asks again after a failure rather than replaying it', async () => {
+    let attempts: number = 0;
+    const source: InPageAgentSource = inPageAgentSource(async (): Promise<InPageAgent> => {
+      attempts += 1;
+      if (attempts === 1) throw new Error('storage probe failed');
+      return createInPageAgent(inPageAgentSettings({ createWorker: neverStarted, rtcPageHost: host, browser: noStores }));
+    });
+    await expect(source()).rejects.toThrow('storage probe failed');
+    await expect(source()).resolves.toBeDefined();
+    expect(attempts).toBe(2);
   });
 });
 
@@ -64,7 +91,7 @@ describe('stunTriple', () => {
 describe('directPathPolicy', () => {
   it('reads the three thresholds the installed agent takes as --direct-path', () => {
     expect(directPathPolicy('probe_interval_ms=1,probe_timeout_ms=2,ack_timeout_ms=3'))
-      .toEqual({ probe_interval_ms: 1, probe_timeout_ms: 2, ack_timeout_ms: 3 });
+      .toEqual({ probeIntervalMs: 1, probeTimeoutMs: 2, ackTimeoutMs: 3 });
   });
 
   it.each([

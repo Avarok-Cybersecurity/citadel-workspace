@@ -7,7 +7,8 @@
 
 import { declareOnLeaderSocket, forgetCapabilities, leaderSocketFailedToOpen, watchGreeting, type Greeting } from '../agent-conversations/capabilities';
 import { WorkspaceClient, type WorkspaceClientConfig, type InternalServiceResponse } from 'citadel-workspace-client-ts';
-import { agentTransportForThisPage, transportFailureOf, type ChosenTransport } from '../mobile-onboarding/resolve-agent-transport';
+import { openClientOnThisPage, transportFailureOf } from '../mobile-onboarding/resolve-agent-transport';
+import type { AgentTransport } from 'citadel-internal-service-wasm-client';
 import { transportReadiness } from '../mobile-onboarding/transport-readiness';
 import { installLeadershipListener } from './leadership-listener';
 import { leaderInboundHandler } from './leader-inbound-handler';
@@ -172,7 +173,7 @@ export class WebSocketInitialization {
     transportReadiness.selecting();
     const greeting: Greeting = watchGreeting();
     const inbound: (message: InternalServiceResponse) => void = leaderInboundHandler(this.config.messageHandler);
-    const configFor: (transport: ChosenTransport['transport']) => WorkspaceClientConfig = (transport: ChosenTransport['transport']): WorkspaceClientConfig => ({
+    const configFor: (transport: AgentTransport) => WorkspaceClientConfig = (transport: AgentTransport): WorkspaceClientConfig => ({
       transport,
       messageHandler: (message: InternalServiceResponse): void => { greeting.observe(message); inbound(message); },
       errorHandler: this.config.errorHandler,
@@ -189,11 +190,8 @@ export class WebSocketInitialization {
 
     try {
       // Inside the try: a transport that cannot be chosen fails like one that does not open.
-      const chosen: ChosenTransport = await agentTransportForThisPage(this.config.websocketUrl);
-      const clientConfig: WorkspaceClientConfig = configFor(chosen.transport);
-      debugLog('WebSocketInit', 'Creating WorkspaceClient with config', clientConfig);
-      const client: WorkspaceClient = new WorkspaceClient(clientConfig);
-      await client.init();
+      const { client, mode } = await openClientOnThisPage(this.config.websocketUrl,
+        (transport: AgentTransport): WorkspaceClient => new WorkspaceClient(configFor(transport)), (c: WorkspaceClient): Promise<void> => c.init());
       // Before reporting up, so nothing waits on a declaration not yet asked for (capabilities.ts).
       await declareOnLeaderSocket(client, greeting);
       this.config.reconnectBackoff.connected();
@@ -211,7 +209,7 @@ export class WebSocketInitialization {
 
       this.config.onClientCreated(client);
       // After the service holds the client: the request queue sends on it from here.
-      transportReadiness.ready(chosen.mode);
+      transportReadiness.ready(mode);
 
       debugLog('WebSocketInit', 'WASM client initialization completed successfully');
       return client;

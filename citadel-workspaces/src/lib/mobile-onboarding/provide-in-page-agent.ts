@@ -1,16 +1,16 @@
 /**
  * Registers the in-page agent (in-page-agent.ts) with onboarding's seam, bound to this browser:
- * its Worker, RTCPeerConnection and MessageChannel. Called once at start-up (main.tsx). A computer
- * is given the provision too and never uses it (transport-choice.ts).
+ * its Worker, RTCPeerConnection, MessageChannel and storage. Called once at start-up (main.tsx).
+ * Nothing is made until the worker is chosen: `createInPageAgent` probes storage when first asked.
  */
-import type { WorkerLike } from 'citadel-internal-service-wasm-client';
-import { inPageAgentProvision } from './in-page-agent';
-import { provideMobileSeam, type RtcPageHost } from './lane-seams';
+import { createInPageAgent, type InPageAgentSettings, type WorkerLike } from 'citadel-internal-service-wasm-client';
+import { inPageAgentSettings, inPageAgentSource } from './in-page-agent';
+import { provideMobileSeam } from './lane-seams';
 
-type PageHost = NonNullable<RtcPageHost>;
+type PageHost = NonNullable<InPageAgentSettings['rtcPageHost']>;
 
 export function provideInPageAgent(): void {
-  provideMobileSeam('inPageAgent', inPageAgentProvision({
+  provideMobileSeam('inPageAgent', inPageAgentSource(() => createInPageAgent(inPageAgentSettings({
     // The options must be a static literal: Vite parses them at build time to bundle the worker.
     // Cast: WorkerLike and the bridge port declare `onmessage` as a property taking `{ data }`, so
     // under strictFunctionTypes the DOM's Worker and MessagePort (whose handlers take a full
@@ -21,5 +21,6 @@ export function provideInPageAgent(): void {
       createPeerConnection: (config: Parameters<PageHost['createPeerConnection']>[0]): ReturnType<PageHost['createPeerConnection']> => new RTCPeerConnection(config),
       createMessageChannel: (): ReturnType<PageHost['createMessageChannel']> => new MessageChannel() as unknown as ReturnType<PageHost['createMessageChannel']>,
     },
-  }));
+    browser: { storage: navigator.storage, indexedDb: globalThis.indexedDB },
+  }))));
 }
