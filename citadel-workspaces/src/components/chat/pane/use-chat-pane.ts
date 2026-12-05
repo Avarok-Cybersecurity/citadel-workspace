@@ -14,6 +14,7 @@ import { useStickToBottom, type StickToBottom } from '@/components/chat/use-stic
 import type { ChatDocumentLink, P2PTabs } from '@/components/p2p/hooks/useP2PTabs';
 import { fileNameIn, reopenable } from '@/lib/chat/recent/named-items';
 import { useRecentChat, type RecentChat } from './recent/use-recent-chat';
+import { useChatOpenRequest } from './recent/use-chat-open-request';
 import { useDocDock, type DocDock } from './doc-dock/use-doc-dock';
 import type { UseP2PMessagesReturn } from '@/components/p2p/hooks/useP2PMessages-types';
 import type { PauseView } from '@/components/p2p/hooks/use-peer-pause';
@@ -85,6 +86,8 @@ export function useChatPane(transport: ChatTransport, pause: PauseView | null): 
     note({ kind: 'file', id: transferId, title: fileNameIn(messages.messages, transferId) });
     fileSend.fileTransfer.handleOpenFile(transferId);
   };
+
+  useChatOpenRequest(transport.conversationKey, tabs.handleOpenDocument, openFile);
 
   const submit = (): void => {
     void fileSend.staged.sendAll();

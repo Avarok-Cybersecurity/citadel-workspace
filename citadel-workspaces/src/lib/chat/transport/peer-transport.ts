@@ -5,6 +5,7 @@
  * (straight to the peer, or into their storage from the send dialog). Every feature is present.
  */
 import type { RecentStore } from '@/lib/chat/recent/recent-store';
+import { conversationKeyOf, type ChatPlace } from '@/lib/chat/recent/chat-place';
 import { P2PMessengerManager } from '@/lib/p2p/p2p-messenger-manager';
 import type { ChatPeer } from '@/lib/chat/chat-peer';
 import { fileTransferService } from '@/lib/file-transfer';
@@ -111,12 +112,12 @@ export function createPeerTransport({ peer, self, opening, recent }: PeerTranspo
     documents: peerDocuments(messenger, peer, opening),
     settings: { key: peer.cid.toString() },
   };
-  const conversationKey: string = peer.cid.toString();
+  const place: ChatPlace = { kind: 'peer', cid: peer.cid };
   return {
     kind: 'peer',
-    conversationKey,
+    conversationKey: conversationKeyOf(place),
     self,
-    recent: self === null ? null : recent.forChat(self.cid, conversationKey),
+    recent: self === null ? null : recent.forChat(self.cid, place),
     counterpart: { name: peer.name, username: peer.username, greeting: `Say hello to ${peer.name}. Messages are end-to-end encrypted.`, emptyHeading: NO_MESSAGES_YET },
     features: chatFeatures(ports, {
       markdown: true, readReceipts: true, securityLevel: true, retention: true, optimistic: true, namesSenders: false, deliveryTicks: true,

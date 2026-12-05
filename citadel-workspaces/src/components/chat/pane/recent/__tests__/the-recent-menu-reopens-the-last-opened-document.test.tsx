@@ -24,6 +24,9 @@ const docMessage = (id: string, title: string, at: number): ChatMessage => ({
   ...fakeMessage(`m-${id}`, title, at, false), message_type: 'live_document', document_id: id, document_title: title,
 });
 
+/** Bob's CID: the chat this list is kept for. */
+const BOB_CID: bigint = 77n;
+
 const PEER: FakeOptions = {
   kind: 'peer', self: { cid: ME, username: 'me', displayName: 'You' }, counterpart: 'Bob',
   latest: { messages: [docMessage('cdoc-plan-1', 'Launch plan', 1_000), docMessage('cdoc-budget-1', 'Budget', 2_000), fakeMessage('m3', 'see you', 3_000, false)], older: null },
@@ -33,7 +36,7 @@ const PEER: FakeOptions = {
 
 async function signIn(store: RecentStore): Promise<void> {
   const { transport } = fakeTransport(PEER);
-  render(<ConfirmDialogProvider><ChatPane transport={{ ...transport, recent: store.forChat(ME, transport.conversationKey) }} pause={null} header={() => <div />} /></ConfirmDialogProvider>);
+  render(<ConfirmDialogProvider><ChatPane transport={{ ...transport, recent: store.forChat(ME, { kind: 'peer', cid: BOB_CID }) }} pause={null} header={() => <div />} /></ConfirmDialogProvider>);
   await screen.findByText('see you');
 }
 

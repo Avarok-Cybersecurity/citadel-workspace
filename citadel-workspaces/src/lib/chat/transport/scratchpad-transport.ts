@@ -9,6 +9,7 @@
  * Files are kept on this device (scratchpad-blobs.ts); documents are kept live with nobody.
  */
 import type { RecentStore } from '@/lib/chat/recent/recent-store';
+import { conversationKeyOf, type ChatPlace } from '@/lib/chat/recent/chat-place';
 import type { P2PMessengerManager } from '@/lib/p2p/p2p-messenger-manager';
 import type { P2PMessage } from '@/lib/p2p/p2p-types';
 import type { ChatPeer } from '@/lib/chat/chat-peer';
@@ -121,12 +122,12 @@ export function createScratchpadTransport({ messenger, self, opening, blobs, rea
     documents: notesDocuments(messenger, own, opening),
     settings: null,
   };
-  const conversationKey: string = `scratchpad:${self.cid.toString()}`;
+  const place: ChatPlace = { kind: 'scratchpad', cid: self.cid };
   return {
     kind: 'scratchpad',
-    conversationKey,
+    conversationKey: conversationKeyOf(place),
     self,
-    recent: recent.forChat(self.cid, conversationKey),
+    recent: recent.forChat(self.cid, place),
     counterpart: { name: SCRATCHPAD_TITLE, username: null, greeting: SCRATCHPAD_LINE, emptyHeading: null },
     features: chatFeatures(ports, {
       markdown: true, readReceipts: false, securityLevel: false, retention: false, optimistic: true, namesSenders: false, deliveryTicks: false,
