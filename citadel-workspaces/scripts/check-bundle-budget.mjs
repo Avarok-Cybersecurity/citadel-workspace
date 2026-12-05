@@ -324,8 +324,14 @@ const dist = join(root, 'dist');
  * to one the app already had, 352.7. lucide icons share the vendor-icons chunk, which the landing
  * page loads, so a new icon anywhere costs ~55 B here. Recently opened and the phone ribbon's
  * Actions add nothing. Lower it by taking icons used only behind a lazy route out of that chunk.
+ *
+ * 353.3 -> 353.7 (2026-12-05), merging master's managed links on every node (#353) into the batch:
+ * 353.6, and 353.2 with #353's seven UI sources (the server link's derivation, server-link.ts, and
+ * what reads it: OfflineBanner, WorkspaceView, the reconnect pause, the outdated-agent notice, the
+ * documents transport, held edits) built from their copies before it. The link's state has to be
+ * read from the first frame, as the retry row's is, so it stays on the landing page.
  */
-const BUDGET_KB = 353.3;
+const BUDGET_KB = 353.7;
 
 /**
  * Modules that must stay OFF the critical path, checked against the source
