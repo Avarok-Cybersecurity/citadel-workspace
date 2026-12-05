@@ -26,8 +26,9 @@ import { notifyEach } from '@/lib/notify-listeners';
 import type { ProtocolSender } from '@/lib/workspace-service/workspace-operations';
 import { sendHearingRefusal } from '@/lib/workspace-service/await-write-response';
 import { answerPairing } from '@/lib/workspace-service/answers/answer-pairing';
-import { readAgentReconnectEvent, type AgentReconnectEvent } from '@/types/agent-reconnect';
 import { reconnectingTo } from '@/lib/reconnect/server-reconnect';
+import { retryProgress } from '@/lib/reconnect/retry-progress';
+import { followServerLink, shownServerLink } from '@/lib/reconnect/server-link';
 import { DOCUMENTS_EVENT, type DocumentsEvent } from '@/lib/workspace-response-handler/documents-event';
 import type { DocumentsTransport } from './ports';
 import type { LinkState } from '@/lib/host-ports/link-state';
@@ -54,14 +55,14 @@ export function workspaceDocumentsTransport(sender: ProtocolSender, chatDoc: str
       return (): void => { refusalListeners.delete(listener); stopUnpaired(); };
     },
     // What the tab shows (ServerReconnectWatcher sets it for this tab's own session): a page
-    // opened while the agent re-dials starts with the link down.
-    link: (): LinkState => (reconnectingTo.get() === null ? 'up' : 'down'),
+    // opened while the agent re-dials or retries starts with the link down.
+    link: shownServerLink,
     onLink: (listener: (state: LinkState) => void): (() => void) =>
-      eventEmitter.on('websocket-message', (message: unknown): void => {
-        const event: AgentReconnectEvent | null = readAgentReconnectEvent(message);
-        if (event === null || event.cid !== selfCid) return;
-        if (event.kind === 'reconnected') listener('up');
-        else listener('down');
-      }),
+      eventEmitter.on('websocket-message', followServerLink(
+        selfCid,
+        { redialing: reconnectingTo.get() !== null, retries: retryProgress.get() },
+        Date.now,
+        listener,
+      )),
   };
 }

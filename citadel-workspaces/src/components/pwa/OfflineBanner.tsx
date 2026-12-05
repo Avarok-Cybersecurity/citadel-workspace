@@ -7,6 +7,7 @@ import { useAgentRequired } from '@/lib/onboarding/agent-optional';
 import { reconnectingMessage, reconnectingTo } from '@/lib/reconnect/server-reconnect';
 import { outage } from '@/lib/reconnect/outage';
 import { retryProgress, shownRetry, type RetryProgress, type RetryState } from '@/lib/reconnect/retry-progress';
+import { serverLinkState } from '@/lib/reconnect/server-link';
 import { RetryStatus } from '@/components/reconnect/RetryStatus';
 import { DeployBanner, useDeployNotice } from './DeployBanner';
 import type { DeployNotice } from '@/lib/pwa/deploy-notice';
@@ -44,7 +45,7 @@ export function OfflineBanner(): JSX.Element | null {
   // says more than "Reconnecting to …", so it takes that row's place.
   const retries: RetryState = useSyncExternalStore(retryProgress.subscribe, retryProgress.get);
   const retry: RetryProgress | null = escalated ? null : shownRetry(retries);
-  const linkRetry: boolean = retry !== null && retry.target !== 'NetworkWatch';
+  const linkRetry: boolean = !escalated && serverLinkState(false, retries) === 'down';
   const reconnectingServer: string | null = escalated || linkRetry ? null : linkServer;
   const restarting: string | null = escalated ? null : reconnectingServer ? reconnectingMessage(reconnectingServer) : shutdown;
   // A new build: its own row in the same stack, so the two never overlap.

@@ -77,6 +77,17 @@ describe('a Documents message on the production path', () => {
     expect(workspaceDocumentsTransport(sender, null).link()).toBe('up');
   });
 
+  it('goes down on a managed link\'s retry of its own session', () => {
+    const { sender } = recordingSender();
+    const states: LinkState[] = [];
+    const stop: () => void = workspaceDocumentsTransport(sender, null).onLink((state: LinkState): void => { states.push(state); });
+    const notice: (state: string) => unknown = (state: string): unknown => ({ SupervisorNotification: { cid: BOB, peer_cid: undefined, state, request_id: undefined, retrying: 'ServerLink', attempt: 1, reason: 'Unreachable', next_retry_ms: 4_000 } });
+    eventEmitter.emit('websocket-message', notice('Degraded'));
+    eventEmitter.emit('websocket-message', notice('Healed'));
+    stop();
+    expect(states).toEqual(['down', 'up']);
+  });
+
   it('hears a permission refusal', () => {
     const { sender } = recordingSender();
     const errors: string[] = [];
