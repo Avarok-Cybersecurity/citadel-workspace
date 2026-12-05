@@ -5,7 +5,7 @@
  */
 import { describe, expect, it } from "vitest";
 import { dispatch } from "../control/dispatch.mjs";
-import { contentSecurityPolicy, isAppRoute, webAnalyticsBeacon } from "../control/ui.mjs";
+import { contentSecurityPolicy, isAppRoute, webAnalyticsBeacon, TENANT_WORKSPACE_SOCKETS } from "../control/ui.mjs";
 import { SIGN_IN_CLIENTS } from "../control/sign-in-clients.mjs";
 import { productionEnv } from "./helpers.mjs";
 
@@ -26,13 +26,14 @@ function expectSecurityHeaders(r) {
 const meta = (html, name) => new RegExp(`<meta name="${name}" content="([^"]*)"`).exec(html)?.[1];
 
 describe("the CSP", () => {
-  it("is nginx's, with Turnstile's script and frame allowed and the agent the one extra socket", () => {
+  it("is nginx's, with Turnstile allowed, and sockets only to the agent and to hosted workspaces", () => {
     const csp = contentSecurityPolicy(AGENT);
     expect(csp).toContain("script-src 'self' 'wasm-unsafe-eval' 'unsafe-eval' https://challenges.cloudflare.com https://static.cloudflareinsights.com;");
     expect(csp).toContain("frame-src https://challenges.cloudflare.com;");
-    expect(csp).toContain(`connect-src 'self' ${AGENT} https://cloudflareinsights.com;`);
+    expect(csp.split("; ").find((d) => d.startsWith("connect-src ")).split(" ").slice(1)).toEqual(["'self'", AGENT, "wss://*.work.avarok.net", "https://cloudflareinsights.com"]);
+    expect(TENANT_WORKSPACE_SOCKETS).toBe("wss://*.work.avarok.net"); // the in-page agent's dial (workspace-address.ts TENANT_HOST)
     expect(csp).toContain("frame-ancestors 'none'");
-    expect(csp).not.toMatch(/\bwss?:(?!\/\/local\.avarok\.net)/);
+    expect(csp).not.toMatch(/(^|\s)(wss?:|\*)(\s|;|$)|wss?:\/\/\*(?!\.work\.avarok\.net[\s;])|\bws:/); // no bare scheme, no other wildcard, never plain ws
   });
 
   it("lets /sign-in POST its code to every allowlisted return, and to nowhere else", () => {

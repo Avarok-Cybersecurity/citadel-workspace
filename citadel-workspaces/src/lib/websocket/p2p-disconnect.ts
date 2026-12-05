@@ -14,8 +14,6 @@ import type { P2PConfig } from './p2p-operations';
  * Sends PeerDisconnect request - C2S connection stays active.
  */
 export async function disconnectP2P(config: P2PConfig, localCid: bigint, peerCid: bigint): Promise<void> {
-  await config.init();
-
   if (localCid === undefined || localCid === null) {
     throw new Error('Local CID is required to disconnect P2P');
   }

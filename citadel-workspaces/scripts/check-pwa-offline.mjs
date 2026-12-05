@@ -20,7 +20,7 @@
  */
 import { spawn } from 'node:child_process';
 import { spawnPreview } from './lib/preview-world.mjs';
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, resolve } from 'node:path';
 import { freePort } from './lib/free-port.mjs';
@@ -38,6 +38,12 @@ const ORIGIN = `http://localhost:${PORT}`;
 // create-account and #serverAddress never appears, which is exactly how
 // check:mobile failed when onboarding landed.
 const APP = `${ORIGIN}/?onboarding=0`;
+
+// The in-page agent's binary (src/lib/mobile-onboarding/agent-wasm-cache.ts): 14.7 MB, kept on
+// first use rather than precached. With no agent on /ws, a computer starts it (transport-choice.ts),
+// so this run is also the proof that an offline reload starts it again from the cache.
+const AGENT_WASM = /\/assets\/citadel_internal_service_wasm_agent_bg-[A-Za-z0-9_-]+\.wasm$/;
+const AGENT_WASM_CACHE = 'in-page-agent-wasm';
 
 function fail(message) {
   console.error(`\n  ${message}\n`);
@@ -84,9 +90,16 @@ async function main() {
   try {
     await waitForServer(ORIGIN);
 
+    const sw = readFileSync(resolve(DIST, 'sw.js'), 'utf8');
+    record('the install does not precache the in-page agent binary', !/citadel_internal_service_wasm_agent_bg-[A-Za-z0-9_-]+\.wasm/.test(sw));
+
     browser = await chromium.launch();
     const context = await browser.newContext();
     const page = await context.newPage();
+    const agentFailures = [];
+    page.on('console', (m) => { if (/in-page agent failed to start/.test(m.text())) agentFailures.push(m.text().slice(0, 200)); });
+    const agentBinaries = [];
+    context.on('response', (r) => { if (AGENT_WASM.test(new URL(r.url()).pathname)) agentBinaries.push(r); });
 
     await page.goto(APP, { waitUntil: 'load' });
 
@@ -117,6 +130,19 @@ async function main() {
     // that has nothing to do with the app.
     await page.waitForTimeout(1_000);
 
+    // The first start keeps the binary; offline, the next start can only come from there.
+    const kept = await page.waitForFunction(async ([name, pattern]) => {
+      const keys = await (await caches.open(name)).keys();
+      return keys.some((k) => new RegExp(pattern).test(new URL(k.url).pathname));
+    }, [AGENT_WASM_CACHE, AGENT_WASM.source], { timeout: 60_000, polling: 500 }).then(() => true).catch(() => false);
+    record('the first start keeps the in-page agent binary', kept);
+    agentBinaries.length = 0;
+    agentFailures.length = 0;
+    // Chromium's HTTP cache would also answer offline, which a phone evicts at will. Empty it, so
+    // the only copy left to start from is the one this app kept.
+    const cdp = await context.newCDPSession(page);
+    await cdp.send('Network.clearBrowserCache');
+
     let told = false;
     await context.setOffline(true);
     const offlineResponse = await page.reload({ waitUntil: 'domcontentloaded' }).catch(() => null);
@@ -145,6 +171,13 @@ async function main() {
         .then(() => true)
         .catch(() => false);
       record('the offline app renders the app, not an empty page or a crash', mounted);
+
+      const served = await firstAgentBinary(agentBinaries, 20_000);
+      record('offline, with the HTTP cache emptied, the in-page agent binary is still served', served.ok, served.detail);
+      await page.waitForTimeout(8_000);
+      const failedModal = await page.getByTestId('connection-retry-modal').isVisible();
+      record('offline, the in-page agent starts again', agentFailures.length === 0 && !failedModal,
+        agentFailures[0] ?? (failedModal ? 'the connection-failed dialog opened' : undefined));
 
       // A shell that renders but says nothing leaves the user to guess why
       // half the app is inert. The banner is the only thing that explains it,
@@ -182,6 +215,15 @@ async function main() {
     await browser?.close();
     preview.kill();
   }
+}
+
+/** The first in-page agent binary response, waited for, as ok-or-why. */
+async function firstAgentBinary(responses, timeoutMs) {
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline && responses.length === 0) await new Promise((r) => setTimeout(r, 250));
+  const r = responses[0];
+  if (!r) return { ok: false, detail: 'never requested' };
+  return { ok: r.status() === 200, detail: `${r.status()}` };
 }
 
 function report() {

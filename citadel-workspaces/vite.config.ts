@@ -5,7 +5,8 @@ import { defineConfig } from 'vite';
 import react from "@vitejs/plugin-react-swc";
 import { VitePWA } from 'vite-plugin-pwa';
 import path from "path";
-import { stripWsPrefix } from "./src/lib/websocket-service/proxy-path";
+import { stripWsPrefix } from "./src/lib/websocket-service/proxy-path"; import { withDevWorkspaceSocket } from "./src/lib/csp/dev-workspace-socket";
+import { IN_PAGE_AGENT_WASM_CACHE, IN_PAGE_AGENT_WASM_PATH } from "./src/lib/mobile-onboarding/agent-wasm-cache";
 import { manifestForBuild, checkedMinSeq, crateVersion, recordedUxScore } from "./src/lib/pwa/version-manifest";
 import { MIN_BUILD_SEQ } from "./src/lib/pwa/min-build-seq";
 import { VERSION_MANIFEST_PATH } from "./src/lib/pwa/deployed-version";
@@ -35,15 +36,15 @@ import { readFileSync } from "node:fs";
  * `img-src blob:` is the chat's pictures: shown from object URLs of bytes already sniffed as a
  * raster image (lib/received-files/picture-io.ts). Without it every one was refused and broken.
  *
- * `connect-src 'self'` is the load-bearing part: the agent socket is same-origin (`/ws`),
- * so 'self' covers it and no `ws:`/`wss:` wildcard is needed. A bare scheme source would
- * match ANY host, which would let an XSS payload exfiltrate to an attacker's socket.
+ * `connect-src 'self'` is the load-bearing part: the agent socket is same-origin (`/ws`). The one
+ * other socket is `wss://*.work.avarok.net`, hosted workspaces the in-page agent dials itself. A bare
+ * scheme source would match ANY host, letting an XSS payload exfiltrate to an attacker's socket.
  *
  * `form-action` names the "Sign in with Citadel" returns: the Worker derives them from the
  * allowlist (deploy/tenant-worker/control/ui.mjs FORM_ACTIONS), and this literal is held to it.
  */
 const PRODUCTION_CSP =
-  "default-src 'self'; script-src 'self' 'wasm-unsafe-eval' 'unsafe-eval' https://challenges.cloudflare.com https://static.cloudflareinsights.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://cloudflareinsights.com; frame-src https://challenges.cloudflare.com; worker-src 'self' blob:; object-src 'none'; frame-ancestors 'none'; base-uri 'self'; form-action 'self' https://work.avarok.net https://synchronized.work";
+  "default-src 'self'; script-src 'self' 'wasm-unsafe-eval' 'unsafe-eval' https://challenges.cloudflare.com https://static.cloudflareinsights.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' wss://*.work.avarok.net https://cloudflareinsights.com; frame-src https://challenges.cloudflare.com; worker-src 'self' blob:; object-src 'none'; frame-ancestors 'none'; base-uri 'self'; form-action 'self' https://work.avarok.net https://synchronized.work";
 
 /**
  * Identical to production except for the two script-src sources Vite's dev transform
@@ -53,7 +54,7 @@ const PRODUCTION_CSP =
  * so a violation fails in dev, where someone will notice.
  */
 const DEV_CSP =
-  "default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval' 'wasm-unsafe-eval' https://challenges.cloudflare.com https://static.cloudflareinsights.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://cloudflareinsights.com; frame-src https://challenges.cloudflare.com; worker-src 'self' blob:; object-src 'none'; frame-ancestors 'none'; base-uri 'self'; form-action 'self' https://work.avarok.net https://synchronized.work";
+  "default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval' 'wasm-unsafe-eval' https://challenges.cloudflare.com https://static.cloudflareinsights.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' wss://*.work.avarok.net https://cloudflareinsights.com; frame-src https://challenges.cloudflare.com; worker-src 'self' blob:; object-src 'none'; frame-ancestors 'none'; base-uri 'self'; form-action 'self' https://work.avarok.net https://synchronized.work";
 
 /**
  * Proxy the agent's WebSocket so a locally-served app reaches it at the same same-origin `/ws`
@@ -270,6 +271,9 @@ export default defineConfig(({ mode }) => {
           // assets/*.wasm is a hashed duplicate the bundler emits and nothing
           // ever requests — WASM init passes the stable /wasm/ URL explicitly.
           // Precaching it would double the install for bytes no page fetches.
+          // The one exception is the in-page agent's binary, which IS requested and
+          // is 14.7 MB: too heavy for every install, so it is kept on first use
+          // instead (runtimeCaching below, lib/mobile-onboarding/agent-wasm-cache.ts).
           globIgnores: ['assets/*.wasm', '**/screenshots/*'],
           // Per file, 4 MiB: workbox drops an over-cap file from the precache SILENTLY.
           // The Citadel Docs binary grew past it with the editor (4,222,829 bytes at
@@ -294,11 +298,19 @@ export default defineConfig(({ mode }) => {
           navigateFallbackDenylist: [/^\/ws$/, /^\/api/],
           cleanupOutdatedCaches: true,
           runtimeCaching: [
-            // There is no .wasm runtime-caching rule here on purpose.
+            // One .wasm rule, and only for a binary whose URL is content-hashed.
             //
             // A runtime rule answers from a generation independent of the
-            // precache, which is exactly how the glue and the binary came
-            // apart. The binary is precached above, with the glue.
+            // precache, which is how the client's glue and binary came apart: they
+            // shared a stable /wasm/ URL. The client binary stays precached above.
+            // The in-page agent's binary is named by its hash, and the precached
+            // glue of each build names exactly its own, so cache-first cannot pair
+            // two builds. Its worker stores it after a start (agent-wasm-cache.ts).
+            {
+              urlPattern: IN_PAGE_AGENT_WASM_PATH,
+              handler: 'CacheFirst',
+              options: { cacheName: IN_PAGE_AGENT_WASM_CACHE, cacheableResponse: { statuses: [200] } },
+            },
           ],
         },
         devOptions: {
@@ -459,7 +471,7 @@ export default defineConfig(({ mode }) => {
       // deliberate decision with a compensating control — see lib/mdx-integrity.ts. The remaining
       // difference is 'unsafe-inline', which only Vite's dev transform needs.
       headers: {
-        'Content-Security-Policy': mode === 'production' ? PRODUCTION_CSP : DEV_CSP
+        'Content-Security-Policy': mode === 'production' ? PRODUCTION_CSP : withDevWorkspaceSocket(DEV_CSP, process.env.DEV_WORKSPACE_SOCKET)
       },
 
       // Configure middleware for WASM files

@@ -12,7 +12,6 @@ import { TIMEOUT } from '../timeout-constants';
 import type { WorkspaceClient } from 'citadel-workspace-client-ts';
 
 export interface SessionManagementConfig {
-  init: () => Promise<void>;
   sendRequest: (request: unknown, requestId?: string) => Promise<void>;
   getClient: () => WorkspaceClient | null;
 }
@@ -70,8 +69,6 @@ export class SessionManagement {
   }
 
   async setOrphanMode(enabled: boolean): Promise<SessionManagementResult> {
-    await this.config.init();
-
     const requestId: `${string}-${string}-${string}-${string}-${string}` = crypto.randomUUID();
     const request: { ConnectionManagement: { request_id: `${string}-${string}-${string}-${string}-${string}`; management_command: { SetConnectionOrphan: { allow_orphan_sessions: boolean; }; }; }; } = {
       ConnectionManagement: {
@@ -97,8 +94,6 @@ export class SessionManagement {
   }
 
   async claimSession(sessionCid: string | bigint, onlyIfOrphaned: boolean = false): Promise<SessionManagementResult> {
-    await this.config.init();
-
     const requestId: `${string}-${string}-${string}-${string}-${string}` = crypto.randomUUID();
     const sessionCidBigInt: bigint = typeof sessionCid === 'string' ? BigInt(sessionCid) : sessionCid;
 
@@ -126,8 +121,6 @@ export class SessionManagement {
   }
 
   async disconnectOrphan(sessionCid?: string | bigint | null): Promise<SessionManagementResult> {
-    await this.config.init();
-
     const requestId: `${string}-${string}-${string}-${string}-${string}` = crypto.randomUUID();
     const request: { ConnectionManagement: { request_id: `${string}-${string}-${string}-${string}-${string}`; management_command: { DisconnectOrphan: { session_cid: bigint | null; }; }; }; } = {
       ConnectionManagement: {

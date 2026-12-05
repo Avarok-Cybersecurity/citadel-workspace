@@ -40,6 +40,8 @@ export function offerInstallPrompt() {
   window.dispatchEvent(event);
 }
 
+/** What an onboarding screen's audit covers: the screen, not the page behind it. */
+const ONBOARDING_SCOPE = '[data-testid="mobile-onboarding"]';
 const step = (page) => page.getByTestId('mobile-onboarding').getAttribute('data-step', { timeout: 20_000 });
 
 /**
@@ -61,7 +63,7 @@ export const PATHS = [
   { name: 'iPhone Safari, invite, not installed', ...IPHONE, start: INVITE_PATH, run: async (page, h) => {
     const at = await step(page);
     h.record('iPhone: the invite is shown for the installed app', (await page.getByTestId('install-invite').textContent()).includes(INVITE_SERVER));
-    await h.audit(page, 'iPhone install');
+    await h.audit(page, 'iPhone install', ONBOARDING_SCOPE);
     await page.getByTestId('install-continue-in-browser').click();
     // Carrying on in the browser leads to the account step: the in-page agent runs it.
     return `${at} -> ${await account(page)}`;
@@ -75,7 +77,7 @@ export const PATHS = [
 
   { name: 'iPhone, installed, first launch', ...IPHONE, installed: true, start: '/', run: async (page, h) => {
     const at = await step(page);
-    await h.audit(page, 'iPhone invite hand-off');
+    await h.audit(page, 'iPhone invite hand-off', ONBOARDING_SCOPE);
     await page.getByTestId('handoff-field').fill('two words');
     await page.getByTestId('handoff-submit').click();
     const field = page.getByTestId('handoff-field');
@@ -90,11 +92,11 @@ export const PATHS = [
 
   { name: 'Pixel Chrome, not installed', ...PIXEL, start: '/', run: async (page, h) => {
     const before = await page.getByTestId('install-why').getAttribute('data-method', { timeout: 20_000 });
-    await h.audit(page, 'Pixel install from the menu');
+    await h.audit(page, 'Pixel install from the menu', ONBOARDING_SCOPE);
     await page.evaluate(offerInstallPrompt);
     await page.getByRole('button', { name: 'Install app' }).waitFor({ timeout: 10_000 });
     const after = await page.getByTestId('install-why').getAttribute('data-method');
-    await h.audit(page, 'Pixel install prompt');
+    await h.audit(page, 'Pixel install prompt', ONBOARDING_SCOPE);
     return `${await step(page)}:${before} -> ${after}`;
   }, expect: 'install:browser-menu -> browser-prompt' },
 
@@ -106,7 +108,7 @@ export const PATHS = [
     await page.evaluate(() => window.dispatchEvent(new Event('appinstalled')));
     const at = await step(page);
     h.record('Pixel: after installing, the invite goes with the app', (await page.getByTestId('open-installed-app-body').getAttribute('data-invite')) === 'carried');
-    await h.audit(page, 'Pixel installed, open the app');
+    await h.audit(page, 'Pixel installed, open the app', ONBOARDING_SCOPE);
     return at;
   }, expect: 'open-installed-app' },
 
@@ -124,18 +126,19 @@ export const PATHS = [
       const at = await step(page);
       const seen = await page.getByTestId('open-in-browser-app').getAttribute('data-app');
       if (base === PIXEL) h.record(`${name}: Open in Chrome reopens this page`, (await page.getByTestId('open-in-chrome').getAttribute('href')).startsWith(`intent://${new URL(h.origin('/')).host}/?join=1`));
-      await h.audit(page, name);
+      await h.audit(page, name, ONBOARDING_SCOPE);
       return `${at}:${seen}`;
     }, expect: `open-in-browser:${app}` })),
 
   { name: 'an unrecognised browser', ...PIXEL, userAgent: 'curl/8.4.0', start: '/', run: async (page, h) => {
     const at = await step(page);
-    await h.audit(page, 'unsupported platform');
+    await h.audit(page, 'unsupported platform', ONBOARDING_SCOPE);
     return at;
   }, expect: 'unsupported-platform' },
 
-  { name: 'a desktop browser (unchanged)', ...DESKTOP, start: '/?onboarding=0', run: async (page) => {
+  { name: 'a desktop browser (unchanged)', ...DESKTOP, start: '/?onboarding=0', run: async (page, h) => {
     await page.getByTestId('sign-in-button').waitFor({ timeout: 20_000 });
+    await h.audit(page, 'desktop landing', 'main');
     return (await page.getByTestId('mobile-onboarding').count()) === 0 ? 'landing' : 'onboarding';
   }, expect: 'landing' },
 ];

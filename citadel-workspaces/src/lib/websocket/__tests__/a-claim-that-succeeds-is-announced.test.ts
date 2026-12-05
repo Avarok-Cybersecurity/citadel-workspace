@@ -14,7 +14,6 @@ const CID: bigint = 31n;
 
 function answering(answer: (requestId: string) => Record<string, unknown>): SessionManagement {
   return new SessionManagement({
-    init: async (): Promise<void> => {},
     getClient: () => null,
     sendRequest: async (request: unknown): Promise<void> => {
       const id: string = (request as { ConnectionManagement: { request_id: string } }).ConnectionManagement.request_id;

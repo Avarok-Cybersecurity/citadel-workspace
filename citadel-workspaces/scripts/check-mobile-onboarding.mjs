@@ -63,7 +63,7 @@ function helpers(theme) {
   return {
     record,
     origin: (path) => `${ORIGIN}${path}`,
-    audit: async (page, screen) => {
+    audit: async (page, screen, scope) => {
       const label = `${screen} (${theme})`;
       await settle(page);
       const painted = await page.evaluate(() => document.documentElement.className);
@@ -71,7 +71,7 @@ function helpers(theme) {
       const { overflow, small } = await page.evaluate(measure, MIN_TARGET);
       record(`${label}: no sideways scroll`, overflow <= 0, overflow > 0 ? `${overflow}px` : '');
       record(`${label}: every control is at least ${MIN_TARGET}px`, small.length === 0, small.slice(0, 4).join('; '));
-      const { violations } = await new AxeBuilder({ page }).include('[data-testid="mobile-onboarding"]').withTags(WCAG).analyze();
+      const { violations } = await new AxeBuilder({ page }).include(scope).withTags(WCAG).analyze();
       record(`${label}: axe finds nothing`, violations.length === 0,
         violations.map((v) => `${v.id}: ${v.nodes.slice(0, 2).map((n) => n.target.join(' ')).join(', ')}`).join(' | '));
     },

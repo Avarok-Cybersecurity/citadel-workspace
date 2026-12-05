@@ -6,14 +6,15 @@
  */
 
 import { declareOnLeaderSocket, forgetCapabilities, leaderSocketFailedToOpen, watchGreeting, type Greeting } from '../agent-conversations/capabilities';
-import { WorkspaceClient, type WorkspaceClientConfig, type InternalServiceRequest, type InternalServiceResponse } from 'citadel-workspace-client-ts';
-import { agentTransportForThisPage } from '../mobile-onboarding/resolve-agent-transport';
+import { WorkspaceClient, type WorkspaceClientConfig, type InternalServiceResponse } from 'citadel-workspace-client-ts';
+import { agentTransportForThisPage, transportFailureOf, type ChosenTransport } from '../mobile-onboarding/resolve-agent-transport';
+import { transportReadiness } from '../mobile-onboarding/transport-readiness';
 import { installLeadershipListener } from './leadership-listener';
 import { leaderInboundHandler } from './leader-inbound-handler';
 import { eventEmitter } from '../event-emitter';
 import { debugLog, errorLog } from '../debug-config';
 import { setupDisconnectionHandler as setupDisconnection, setupSessionReleaseHandler as setupSessionRelease, closeLeaderSocket } from './leader-socket-teardown';
-import { instanceChannel, instanceManager, leaderOutboundHandler } from '../multi-instance';
+import { instanceChannel, instanceManager } from '../multi-instance';
 import { assertMayOpenSocket } from '../multi-instance/tab-staleness';
 import { INTERVAL } from '../timeout-constants';
 import type { ReconnectBackoff } from './reconnect-backoff';
@@ -71,10 +72,7 @@ export class WebSocketInitialization {
    */
   async waitForLeaderElection(): Promise<void> {
     debugLog('WebSocketInit', `waitForLeaderElection: checking initial state isLeader=${instanceManager.isLeader}, leaderId=${instanceManager.leaderId}`);
-    if (instanceManager.isLeader || instanceManager.leaderId) {
-      debugLog('WebSocketInit', `waitForLeaderElection: already decided, returning immediately`);
-      return;
-    }
+    if (instanceManager.isLeader || instanceManager.leaderId) return;
 
     const ELECTION_TIMEOUT_MS: number = INTERVAL.LEADER_ELECTION_MS;
     debugLog('WebSocketInit', `waitForLeaderElection: waiting up to ${ELECTION_TIMEOUT_MS}ms for leader election`);
@@ -106,10 +104,7 @@ export class WebSocketInitialization {
         if (!resolved) {
           resolved = true;
           eventEmitter.off('instance:leader-changed', handler);
-          debugLog('WebSocketInit', `waitForLeaderElection: TIMEOUT after ${ELECTION_TIMEOUT_MS}ms - no leader detected`);
-          if (!instanceManager.isLeader && !instanceManager.leaderId) {
-            debugLog('WebSocketInit', `waitForLeaderElection: Will let InstanceChannel handle election`);
-          }
+          debugLog('WebSocketInit', `waitForLeaderElection: TIMEOUT after ${ELECTION_TIMEOUT_MS}ms; InstanceChannel will elect`);
           resolve();
         }
       }, ELECTION_TIMEOUT_MS);
@@ -166,6 +161,7 @@ export class WebSocketInitialization {
     const client: WorkspaceClient | null = this.leaderClient;
     if (!client) return;
     this.leaderClient = null;
+    transportReadiness.selecting();
     forgetCapabilities();
     await closeLeaderSocket(client);
     this.config.onClientReset();
@@ -173,11 +169,12 @@ export class WebSocketInitialization {
   }
 
   private async doCreateWebSocketAsLeader(): Promise<WorkspaceClient> {
+    transportReadiness.selecting();
     const greeting: Greeting = watchGreeting();
     const inbound: (message: InternalServiceResponse) => void = leaderInboundHandler(this.config.messageHandler);
-    const clientConfig: WorkspaceClientConfig = {
-      transport: await agentTransportForThisPage(this.config.websocketUrl),
-      messageHandler: (message) => { greeting.observe(message); inbound(message); },
+    const configFor: (transport: ChosenTransport['transport']) => WorkspaceClientConfig = (transport: ChosenTransport['transport']): WorkspaceClientConfig => ({
+      transport,
+      messageHandler: (message: InternalServiceResponse): void => { greeting.observe(message); inbound(message); },
       errorHandler: this.config.errorHandler,
       // The library's own reconnect calls restart() on the process-wide WASM
       // connection from whichever client scheduled it -- including clients this
@@ -186,11 +183,14 @@ export class WebSocketInitialization {
       // killing each other's socket every second, for ever. Reconnection is
       // decided here, through reconnectBackoff, and nowhere else.
       sessionConfig: { autoReconnect: false },
-    };
+    });
 
     this.config.reconnectBackoff.admitAttempt();
 
     try {
+      // Inside the try: a transport that cannot be chosen fails like one that does not open.
+      const chosen: ChosenTransport = await agentTransportForThisPage(this.config.websocketUrl);
+      const clientConfig: WorkspaceClientConfig = configFor(chosen.transport);
       debugLog('WebSocketInit', 'Creating WorkspaceClient with config', clientConfig);
       const client: WorkspaceClient = new WorkspaceClient(clientConfig);
       await client.init();
@@ -206,15 +206,12 @@ export class WebSocketInitialization {
         window[GLOBAL_INIT_KEY].client = client;
       }
 
-      leaderOutboundHandler.setWebSocketSendFunction(async (message: unknown) => {
-        await client.sendDirectToInternalService(message as InternalServiceRequest);
-      });
-      debugLog('WebSocketInit', 'Registered send function with leader outbound handler');
-
       this.setupDisconnectionHandler(client);
       this.setupSessionReleaseHandler();
 
       this.config.onClientCreated(client);
+      // After the service holds the client: the request queue sends on it from here.
+      transportReadiness.ready(chosen.mode);
 
       debugLog('WebSocketInit', 'WASM client initialization completed successfully');
       return client;
@@ -223,6 +220,7 @@ export class WebSocketInitialization {
       leaderSocketFailedToOpen(error);
       this.config.reconnectBackoff.attemptFailed();
       this.reconnect.lost();
+      transportReadiness.failed(transportFailureOf(error));
       const errorMessage: string = error instanceof Error ? error.message : 'Failed to initialize WebSocket connection';
       eventEmitter.emit('connection-failure', { error: errorMessage });
 
@@ -236,6 +234,7 @@ export class WebSocketInitialization {
         this.config.reconnectBackoff.disconnected();
         this.reconnect.lost();
         this.leaderClient = null;
+        transportReadiness.selecting();
         forgetCapabilities();
         window[GLOBAL_INIT_KEY] = undefined;
       },

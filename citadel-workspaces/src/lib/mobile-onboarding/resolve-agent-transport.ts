@@ -3,8 +3,8 @@
  * (transport-choice.ts), this turns the decision into the client's `AgentTransportConfig`.
  *
  * `resolveAgentTransportConfig` is pure over its inputs and the probe it is handed; the page
- * wrapper below gathers those from the browser (SBIO), records the mode (agent-mode.ts) and, on
- * a computer running the in-page agent, keeps looking for the installed one.
+ * wrapper below gathers those from the browser (SBIO), says which it chose and, on a computer
+ * running the in-page agent, keeps looking for the installed one.
  */
 import { createAgentTransport, type AgentTransport, type AgentTransportConfig } from 'citadel-internal-service-wasm-client';
 import { detectDeviceProfile, readDeviceSignals, type DeviceProfile } from './device-profile';
@@ -12,7 +12,7 @@ import { mobileSeam, type HandOverToInstalledAgent, type InPageAgentProvision } 
 import { chooseAgentTransport, type LoopbackProbe, type TransportChoice } from './transport-choice';
 import { probeLoopbackAgent, type ProbeSocket } from './loopback-probe';
 import { watchForInstalledAgent, type InstalledAgentWatchConfig } from './installed-agent-watch';
-import { agentMode } from './agent-mode';
+import { AgentTransportFailedError, transportReadiness, type ReadyTransport } from './transport-readiness';
 
 export class AgentTransportUnavailableError extends Error {
   constructor(readonly why: Extract<TransportChoice, { kind: 'unavailable' }>['why']) {
@@ -23,6 +23,13 @@ export class AgentTransportUnavailableError extends Error {
     );
     this.name = 'AgentTransportUnavailableError';
   }
+}
+
+/** Why the leader's transport did not open, typed for transport-readiness. */
+export function transportFailureOf(error: unknown): AgentTransportFailedError {
+  if (error instanceof AgentTransportUnavailableError) return new AgentTransportFailedError('unavailable', error.message);
+  const why: string = error instanceof Error && error.message.trim() !== '' ? error.message : 'The Citadel agent did not start.';
+  return new AgentTransportFailedError('did-not-open', why);
 }
 
 export interface ResolveTransportDeps {
@@ -84,19 +91,28 @@ function whenInstalledAgentAnswers(loopbackUrl: string): void {
     console.warn('An installed Citadel agent now answers, and this build cannot hand over to it yet; staying on the in-page agent.');
     return;
   }
+  // Selecting while it runs: a request made now waits for the agent that will answer it.
+  transportReadiness.selecting();
   handOver(loopbackUrl).then(
-    (): void => agentMode.set('loopback'),
-    (e: unknown): void => console.error('Handing over to the installed agent failed; staying on the in-page agent.', e),
+    (): void => transportReadiness.ready('loopback'),
+    (e: unknown): void => {
+      console.error('Handing over to the installed agent failed; staying on the in-page agent.', e);
+      transportReadiness.ready('worker');
+    },
   );
 }
 
+export interface ChosenTransport {
+  readonly transport: AgentTransport;
+  readonly mode: ReadyTransport;
+}
+
 /** The transport for this page, read from the browser. */
-export async function agentTransportForThisPage(loopbackUrl: string): Promise<AgentTransport> {
+export async function agentTransportForThisPage(loopbackUrl: string): Promise<ChosenTransport> {
   const profile: DeviceProfile = detectDeviceProfile(readDeviceSignals(navigator));
   const probe: () => Promise<LoopbackProbe> = pageProbe(loopbackUrl);
   const config: AgentTransportConfig = await resolveAgentTransportConfig({ profile, inPageAgent: mobileSeam('inPageAgent'), loopbackUrl, probe });
   const transport: AgentTransport = createAgentTransport(config);
-  agentMode.set(config.kind === 'worker' ? 'worker' : 'loopback');
   if (config.kind === 'worker' && profile.kind === 'desktop') {
     watchForInstalledAgent({
       config: INSTALLED_AGENT_WATCH,
@@ -105,5 +121,5 @@ export async function agentTransportForThisPage(loopbackUrl: string): Promise<Ag
       onFound: (): void => whenInstalledAgentAnswers(loopbackUrl),
     });
   }
-  return transport;
+  return { transport, mode: config.kind === 'worker' ? 'worker' : 'loopback' };
 }
