@@ -2,9 +2,10 @@ name: Stack check
 
 # The parent's cheap gates over an SDK, ILM or agent change on its FIRST push, not hours later
 # when a parent PR moves the pin: a plaintext Debug leak, a mid-enum insert and a stale codec
-# were each found that late. On a throwaway checkout of master the stack is moved onto the
-# commits asked for and committed locally (.github/actions/stack-tree); nothing is pushed. Then,
-# every failure reported, never just the first:
+# were each found that late. On a throwaway checkout of this workflow's own commit (master's
+# head for a repository_dispatch, which always runs from the default branch) the stack is moved
+# onto the commits asked for and committed locally (.github/actions/stack-tree); nothing is
+# pushed. Then, every failure reported, never just the first:
 #   pkg     the WASM pkg for that agent, by wasm-rebuild-diff's recipe
 #   gates   every node gate and static, browser-free npm gate of validate.yml, derived as
 #           preflight derives them, over that pkg (scripts/stack-check.mjs gates)
@@ -98,7 +99,6 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: master
           submodules: recursive
       - uses: actions/setup-node@v4
         with:
@@ -135,7 +135,6 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: master
           submodules: recursive
       - uses: actions/setup-node@v4
         with:
@@ -169,7 +168,6 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: master
           submodules: recursive
           fetch-depth: 0 # the agent-v* tags and the history the version gate diffs
       - uses: actions/setup-node@v4
