@@ -77,6 +77,22 @@ jobs:
           after=$(git -C citadel-internal-service rev-parse HEAD)
           echo "moved=$([ "$before" != "$after" ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
           echo "agent $before -> $after"
+      # The agent's crates reach this workspace through path dependencies, so the
+      # agent's SDK revision arrives with the pointer whatever this repository's
+      # manifests say. Moving the pointer alone left every lock here on two SDK
+      # revisions (PR #306, red from 2026-11-22). Re-pin every manifest to the
+      # agent's revision, refresh every lock that holds the SDK (the codec's and
+      # the tools' included), and require one revision everywhere before
+      # committing. Runs whether or not the pointer moved, so a skew already on
+      # master is repaired by the next run.
+      - uses: ./.github/actions/rust-toolchain
+      - name: The repin logic passes its tests
+        run: node --test scripts/lib/sdk-repin.test.mjs
+      - name: Every SDK pin onto the agent's revision, in every manifest and lock
+        run: |
+          node scripts/repin-sdk-to-agent.mjs
+          node scripts/check-git-deps-agree-across-lockfiles.mjs
+          node scripts/check-lockfiles-are-complete.mjs
       # The pinned recipe wasm-rebuild-diff holds the committed pkg to, so the
       # bump PR passes it (scripts/wasm-toolchain.env).
       - name: The pinned WASM toolchain
@@ -127,7 +143,7 @@ jobs:
           SLUG: ${{ steps.app.outputs.app-slug }}
           VERSION: ${{ steps.version.outputs.version }}
         run: |
-          git add -A citadel-internal-service citadel-workspace-client-ts package-lock.json $(git ls-files -m -- '*package.json')
+          git add -A citadel-internal-service citadel-workspace-client-ts package-lock.json $(git ls-files -m -- '*package.json' '*Cargo.toml' '*Cargo.lock')
           if git diff --cached --quiet; then
             echo "Already current; nothing to do."
             exit 0
