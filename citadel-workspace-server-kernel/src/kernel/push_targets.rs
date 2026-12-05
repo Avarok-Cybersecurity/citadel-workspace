@@ -6,6 +6,8 @@
 //! Web Push), so the host passes a `PushTargetHost` when it builds the kernel. A kernel built
 //! with none answers `PushUnavailable`: no default push service, no silent success.
 
+use crate::kernel::push_wake_keys::wake_key_vouched;
+use citadel_user::device_roster::PublishedRevocations;
 use citadel_workspace_types::roles::RoleDefinition;
 use citadel_workspace_types::structs::Permission;
 use citadel_workspace_types::WorkspaceProtocolResponse;
@@ -20,6 +22,8 @@ pub struct PushSubscriptionIn {
     pub p256dh: String,
     pub auth: String,
     pub wake_key: String,
+    /// The device's certificate (base64url bincode), which must name `wake_key` (push_wake_keys.rs).
+    pub device_certificate: String,
 }
 
 /// Why the host stored nothing, in words fit to show the member.
@@ -54,12 +58,14 @@ pub fn may_register_push(role: Option<&RoleDefinition>) -> bool {
     role.is_some_and(|role| role.grants(Permission::ReadMessages))
 }
 
-/// The answer, once eligibility is known.
+/// The answer, once eligibility and, for a registration, the account's published identity are
+/// known.
 pub async fn answer(
     host: &PushTargetHostHandle,
     eligible: bool,
     user_id: &str,
     request: PushRequest,
+    published: Option<&PublishedRevocations>,
 ) -> WorkspaceProtocolResponse {
     let unavailable = |reason: &str| WorkspaceProtocolResponse::PushUnavailable {
         reason: reason.to_string(),
@@ -74,11 +80,14 @@ pub async fn answer(
         PushRequest::Key => WorkspaceProtocolResponse::PushKey {
             application_server_key: host.application_server_key(),
         },
-        PushRequest::Register(sub) => match host.register(user_id, &sub).await {
-            Ok(()) => WorkspaceProtocolResponse::PushTargetRegistered {
-                device_id: sub.device_id,
+        PushRequest::Register(sub) => match wake_key_vouched(&sub, published) {
+            Err(reason) => unavailable(&reason),
+            Ok(()) => match host.register(user_id, &sub).await {
+                Ok(()) => WorkspaceProtocolResponse::PushTargetRegistered {
+                    device_id: sub.device_id,
+                },
+                Err(PushRefused(reason)) => unavailable(&reason),
             },
-            Err(PushRefused(reason)) => unavailable(&reason),
         },
         PushRequest::Unregister { device_id } => match host.unregister(user_id, &device_id).await {
             Ok(()) => WorkspaceProtocolResponse::PushTargetUnregistered { device_id },

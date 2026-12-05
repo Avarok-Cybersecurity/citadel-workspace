@@ -15,7 +15,8 @@ function device({ support = { kind: 'supported' }, key = { kind: 'key', applicat
     current: async () => current,
     subscribe: async () => { current = SUB; return SUB; },
     unsubscribe: async () => { current = null; },
-    deviceId: async () => 'device-harness-aaaaaa',
+    deviceId: async () => '0123456789abcdef0123456789abcdef',
+    certificate: async () => ({ deviceId: '0123456789abcdef0123456789abcdef', certificate: 'Q0VSVA' }),
     wakeKey: async () => new Uint8Array(1184),
     server: {
       ask: async (_cid, request) => {

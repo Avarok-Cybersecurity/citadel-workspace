@@ -97,15 +97,18 @@ void test('a value that is not a workspace payload is refused before anything is
 
 void test('the push requests go out, and their answers come back, through the codec', () => {
   const register: WorkspaceProtocolPayload = {
-    Request: { RegisterPushTarget: { device_id: 'd', endpoint: 'https://fcm.googleapis.com/x', p256dh: 'p', auth: 'a', wake_key: 'w' } },
+    Request: { RegisterPushTarget: { device_id: 'd', endpoint: 'https://fcm.googleapis.com/x', p256dh: 'p', auth: 'a', wake_key: 'w', device_certificate: 'c' } },
   };
   assert.equal(
     text(encodeWorkspacePayload(register)),
-    '{"Request":{"RegisterPushTarget":{"device_id":"d","endpoint":"https://fcm.googleapis.com/x","p256dh":"p","auth":"a","wake_key":"w"}}}',
+    '{"Request":{"RegisterPushTarget":{"device_id":"d","endpoint":"https://fcm.googleapis.com/x","p256dh":"p","auth":"a","wake_key":"w","device_certificate":"c"}}}',
   );
   // A registration without the device's wake key is not a workspace payload: there is no plaintext notice.
   const { wake_key: _dropped, ...noWakeKey } = (register.Request as { RegisterPushTarget: Record<string, string> }).RegisterPushTarget;
   assert.throws(() => encodeWorkspacePayload({ Request: { RegisterPushTarget: noWakeKey } } as unknown as WorkspaceProtocolPayload), /not a workspace payload/);
+  // Nor is one without the device's certificate: the server checks the wake key against it.
+  const { device_certificate: _uncertified, ...noCertificate } = (register.Request as { RegisterPushTarget: Record<string, string> }).RegisterPushTarget;
+  assert.throws(() => encodeWorkspacePayload({ Request: { RegisterPushTarget: noCertificate } } as unknown as WorkspaceProtocolPayload), /not a workspace payload/);
   assert.equal(text(encodeWorkspacePayload({ Request: 'GetPushKey' })), '{"Request":"GetPushKey"}');
   assert.deepEqual(decodeWorkspacePayload(json('{"Response":{"PushKey":{"application_server_key":"BK"}}}')), {
     Response: { PushKey: { application_server_key: 'BK' } },

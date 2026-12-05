@@ -30,6 +30,9 @@ pub mod path_policy;
 mod path_policy_tests;
 mod platform;
 pub mod server_limits;
+pub mod web_listener;
+#[cfg(test)]
+mod web_listener_tests;
 #[cfg(not(target_family = "wasm"))]
 pub use backend_choice::select_backend_type;
 
@@ -131,6 +134,13 @@ pub mod config {
         /// discover its key. Required by every server, with no default for any key. See
         /// `kernel::server_identity::config`.
         pub identity: Option<crate::kernel::server_identity::config::IdentityConfig>,
+        /// `[mailbox]`: how long the mailbox keeps an item for a member's offline device and
+        /// how much it holds. Required by every server, with no default for any key. See
+        /// `kernel::mailbox::config`.
+        pub mailbox: Option<crate::kernel::mailbox::config::MailboxConfig>,
+        /// `[web]`: the WebSocket listener a native server opens for browsers and the URL it
+        /// advertises. Absent: neither. Refused by a hosted server. See `crate::web_listener`.
+        pub web: Option<crate::web_listener::WebConfig>,
     }
 
     /// What server egress must know about the deployment it runs in: the host its pages are
@@ -178,6 +188,8 @@ pub mod config {
                 .field("stun_servers", &self.stun_servers)
                 .field("path_policy", &self.path_policy)
                 .field("identity", &self.identity)
+                .field("mailbox", &self.mailbox)
+                .field("web", &self.web)
                 .finish()
         }
     }
@@ -868,6 +880,7 @@ fn name_policy(
 /// `billing_portal` opens the tenant's billing portal for an admitted `OpenBillingPortal`
 /// (`kernel::billing`), or `None` for a host that has none. `push_targets` keeps members'
 /// devices' push subscriptions (`kernel::push_targets`), or `None` for a host that cannot push.
+/// `mailbox` keeps what waits for members' offline devices and wakes them (`kernel::mailbox`).
 #[allow(clippy::too_many_arguments)]
 pub async fn run_server_on<T: PlatformOps>(
     config: ServerConfig,
@@ -885,6 +898,7 @@ pub async fn run_server_on<T: PlatformOps>(
     server_identity: std::sync::Arc<kernel::server_identity::ServerIdentity>,
     billing_portal: kernel::billing::BillingPortalHandle,
     push_targets: kernel::push_targets::PushTargetHostHandle,
+    mailbox: std::sync::Arc<dyn kernel::mailbox::MailboxHost>,
 ) -> Result<(), NetworkError> {
     info!(target: "citadel", "Starting Citadel Workspace Server Kernel on an injected listener...");
     if kernel::server_identity::config::plan(config.identity.as_ref()).map_err(NetworkError::msg)?
@@ -896,6 +910,7 @@ pub async fn run_server_on<T: PlatformOps>(
     }
     network::refuse_configured_stun_servers(config.stun_servers.as_deref())?;
     path_policy::refuse_configured_path_policy(config.path_policy.as_ref())?;
+    web_listener::refuse_configured_web(config.web.as_ref())?;
     if config.sign_in.is_some() {
         return Err(NetworkError::msg(
             "[sign_in] is a native server's; a hosted server's host supplies its sign-in",
@@ -920,6 +935,7 @@ pub async fn run_server_on<T: PlatformOps>(
         server_identity,
         billing_portal,
         push_targets,
+        mailbox,
     )
     .await?;
     let admission = name_policy(&kernel, sign_in.admission)?;
@@ -1040,7 +1056,7 @@ pub async fn run_server_with_site_verify(
     let server_identity =
         kernel::server_identity::key_file::native_identity(config.identity.as_ref(), issued_at_s)
             .map_err(NetworkError::msg)?;
-    let kernel = workspace_kernel(
+    let mut kernel = workspace_kernel(
         &config,
         workspace_structure,
         first_connect_admin,
@@ -1065,7 +1081,6 @@ pub async fn run_server_with_site_verify(
     )
     .await?;
     let admission = name_policy(&kernel, sign_in.admission)?;
-    spawn_purges(kernel.clone());
 
     // `NodeType::server` and `NodeBuilder::build` now return `anyhow::Error`
     // (newer citadel_sdk); map into this fn's `NetworkError`, which no longer
@@ -1075,6 +1090,13 @@ pub async fn run_server_with_site_verify(
 
     let stun_servers = network::native_stun_servers(config.stun_servers.as_deref())?;
     let path_policy = path_policy::native_path_policy(config.path_policy.as_ref())?;
+    // After every other required section, so a config missing one of those is refused with its
+    // name. Kept in the backend chosen above, so a stored backend keeps it across a restart.
+    let mailbox = kernel::mailbox::config::resolve(config.mailbox.as_ref())?;
+    let rows = kernel.domain_operations.backend_tx_manager.clone();
+    let keys = kernel::mailbox::verifier::CertifiedKeys::new(kernel.published_identities());
+    kernel.set_mailbox(kernel::mailbox::KernelMailbox::native(rows, mailbox, keys));
+    spawn_purges(kernel.clone());
     let mut builder = NodeBuilder::<StackedRatchet>::default();
     builder
         .with_node_type(node_type)
@@ -1096,6 +1118,14 @@ pub async fn run_server_with_site_verify(
             ..production_server_misc_settings()
         })
         .with_server_limits(server_limits::production_server_limits());
+    let web = web_listener::native_web_listener(
+        std::env::var(web_listener::WEB_BIND_ENV).ok().as_deref(),
+        std::env::var(web_listener::WEB_ENDPOINT_ENV)
+            .ok()
+            .as_deref(),
+        config.web.as_ref(),
+    )?;
+    web_listener::apply(&mut builder, web);
 
     // A planned restart must reach the clients, not just the process.
     //
@@ -1266,6 +1296,8 @@ mod server_config_debug_tests {
             app_server_egress: None,
             stun_servers: None,
             path_policy: None,
+            mailbox: None,
+            web: None,
         }
     }
 

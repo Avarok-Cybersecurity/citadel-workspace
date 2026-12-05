@@ -24,7 +24,8 @@ function fakeIO(support: PushSupport, opts: { permission?: NotificationPermissio
     current: async (): Promise<BrowserSubscription | null> => current,
     subscribe: async (): Promise<BrowserSubscription> => { log.push('subscribe'); current = SUB; return SUB; },
     unsubscribe: async (): Promise<void> => { log.push('unsubscribe'); current = null; },
-    deviceId: async (): Promise<string> => 'device-aaaaaaaaaaaa',
+    deviceId: async (): Promise<string> => '0123456789abcdef0123456789abcdef',
+    certificate: async (): Promise<{ deviceId: string; certificate: string }> => ({ deviceId: '0123456789abcdef0123456789abcdef', certificate: 'Q0VSVA' }),
     wakeKey: async (): Promise<Uint8Array> => new Uint8Array(1184).fill(7),
     server: {
       ask: async (_cid: bigint, r: PushRequest): Promise<PushAnswer> => {

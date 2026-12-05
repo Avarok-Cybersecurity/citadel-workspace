@@ -20,27 +20,27 @@ use wasm_bindgen_futures::future_to_promise;
 
 use crate::session_kernel::SessionKernel;
 
-struct Channel {
-    tx: PeerChannelSendHalf<StackedRatchet>,
-    rx: PeerChannelRecvHalf<StackedRatchet>,
+pub(crate) struct Channel {
+    pub(crate) tx: PeerChannelSendHalf<StackedRatchet>,
+    pub(crate) rx: PeerChannelRecvHalf<StackedRatchet>,
     session: ClientServerRemote<StackedRatchet>,
 }
 
-struct Inner {
+pub(crate) struct Inner {
     remote: NodeRemote<StackedRatchet>,
     server_addr: SocketAddr,
     /// The tenant's canonical domain, which an account's recovery phrase is bound to.
     recovery_domain: String,
-    channel: RefCell<Option<Channel>>,
+    pub(crate) channel: RefCell<Option<Channel>>,
     stop_tx: RefCell<Option<oneshot::Sender<()>>>,
 }
 
 #[wasm_bindgen]
 pub struct ProofClient {
-    inner: Rc<Inner>,
+    pub(crate) inner: Rc<Inner>,
 }
 
-fn js_err(e: impl std::fmt::Debug) -> JsValue {
+pub(crate) fn js_err(e: impl std::fmt::Debug) -> JsValue {
     JsError::new(&format!("{e:?}")).into()
 }
 

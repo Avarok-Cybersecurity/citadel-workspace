@@ -13,12 +13,21 @@ use citadel_workspace_server_kernel::kernel::push_targets::{
 };
 use citadel_workspace_types::{WorkspaceProtocolRequest, WorkspaceProtocolResponse};
 use common::member_test_utils::{insert_user_with_role, join_root, GateKernel};
+use common::push_device_test_utils::{
+    device_hex, registration, Identity, PublishedAccounts, WAKE_KEY,
+};
 use common::roles_fixture::{BANNED, GUEST_ROLE_ID, MEMBER_ROLE_ID};
 use common::workspace_test_utils::{create_configured_test_kernel, create_test_kernel};
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex};
 
 const KEY: &str = "BPublicVapidKeyForTheseTests";
+const PHONE: [u8; 16] = [1; 16];
+
+/// Each account's own identity, one per first letter of its name.
+fn identity(user: &str) -> Identity {
+    Identity::new(user.as_bytes()[0])
+}
 
 /// Subscriptions by (account, device); refuses endpoints containing "refuse".
 #[derive(Default)]
@@ -60,9 +69,19 @@ impl PushTargetHost for InMemoryTargets {
     }
 }
 
+/// Every account named here has published its identity, so its devices' wake keys can be
+/// checked; push_wake_keys_are_certified.rs is about the ones that cannot.
 async fn kernel_with(targets: &Arc<InMemoryTargets>) -> Arc<GateKernel> {
     let host = targets.clone() as Arc<dyn PushTargetHost>;
-    create_configured_test_kernel(|kernel| kernel.set_push_targets(Some(host))).await
+    let accounts = Arc::new(PublishedAccounts::default());
+    for user in ["alice", "bob", "gina", "removed", "stranger"] {
+        accounts.publish(user, identity(user).published(1, vec![]));
+    }
+    create_configured_test_kernel(|kernel| {
+        kernel.set_push_targets(Some(host));
+        kernel.set_published_identities(accounts);
+    })
+    .await
 }
 
 async fn enrol(kernel: &GateKernel, id: &str, role: &str) {
@@ -80,14 +99,10 @@ async fn ask(
         .expect("answered")
 }
 
-fn register(device: &str, endpoint: &str) -> WorkspaceProtocolRequest {
-    WorkspaceProtocolRequest::RegisterPushTarget {
-        device_id: device.to_string(),
-        endpoint: endpoint.to_string(),
-        p256dh: "p".to_string(),
-        auth: "a".to_string(),
-        wake_key: "w".to_string(),
-    }
+/// `user`'s phone registering, certified by `user`'s own identity.
+fn register(user: &str, endpoint: &str) -> WorkspaceProtocolRequest {
+    let certificate = identity(user).certificate(PHONE, WAKE_KEY);
+    registration(PHONE, endpoint, WAKE_KEY, certificate)
 }
 
 fn unavailable(response: &WorkspaceProtocolResponse, says: &str) -> bool {
@@ -107,16 +122,21 @@ async fn a_member_gets_the_key_and_registers_and_unregisters_their_own_device() 
         matches!(&key, WorkspaceProtocolResponse::PushKey { application_server_key } if application_server_key == KEY),
         "{key:?}"
     );
-    let registered = ask(&kernel, "alice", register("phone", "https://push/1")).await;
+    let registered = ask(&kernel, "alice", register("alice", "https://push/1")).await;
     assert!(
-        matches!(&registered, WorkspaceProtocolResponse::PushTargetRegistered { device_id } if device_id == "phone"),
+        matches!(&registered, WorkspaceProtocolResponse::PushTargetRegistered { device_id } if *device_id == device_hex(PHONE)),
         "{registered:?}"
     );
     // The device's wake key reaches the host, which seals every notice to it.
-    assert_eq!(targets.wake_key_of("alice", "phone").as_deref(), Some("w"));
-    ask(&kernel, "bob", register("phone", "https://push/2")).await;
+    let phone = device_hex(PHONE);
+    let wake_key = match register("alice", "") {
+        WorkspaceProtocolRequest::RegisterPushTarget { wake_key, .. } => wake_key,
+        other => unreachable!("{other:?}"),
+    };
+    assert_eq!(targets.wake_key_of("alice", &phone), Some(wake_key));
+    ask(&kernel, "bob", register("bob", "https://push/2")).await;
     // A guest may not read messages, so is never woken to fetch them.
-    let guest = ask(&kernel, "gina", register("phone", "https://push/3")).await;
+    let guest = ask(&kernel, "gina", register("gina", "https://push/3")).await;
     assert!(
         unavailable(&guest, "members of this workspace"),
         "{guest:?}"
@@ -124,8 +144,8 @@ async fn a_member_gets_the_key_and_registers_and_unregisters_their_own_device() 
     assert_eq!(
         targets.held(),
         vec![
-            ("alice".into(), "phone".into()),
-            ("bob".into(), "phone".into())
+            ("alice".into(), phone.clone()),
+            ("bob".into(), phone.clone())
         ]
     );
 
@@ -133,17 +153,17 @@ async fn a_member_gets_the_key_and_registers_and_unregisters_their_own_device() 
         &kernel,
         "alice",
         WorkspaceProtocolRequest::UnregisterPushTarget {
-            device_id: "phone".to_string(),
+            device_id: phone.clone(),
         },
     )
     .await;
     assert!(
-        matches!(&gone, WorkspaceProtocolResponse::PushTargetUnregistered { device_id } if device_id == "phone"),
+        matches!(&gone, WorkspaceProtocolResponse::PushTargetUnregistered { device_id } if *device_id == phone),
         "{gone:?}"
     );
     assert_eq!(
         targets.held(),
-        vec![("bob".into(), "phone".into())],
+        vec![("bob".into(), phone)],
         "only alice's own device went"
     );
 }
@@ -155,7 +175,7 @@ async fn a_removed_or_unenrolled_account_is_refused_and_nothing_is_stored() {
     enrol(&kernel, "removed", BANNED).await;
     insert_user_with_role(&kernel, "stranger", MEMBER_ROLE_ID).await;
     for user in ["removed", "stranger", "nobody-at-all"] {
-        let response = ask(&kernel, user, register("phone", "https://push/1")).await;
+        let response = ask(&kernel, user, register(user, "https://push/1")).await;
         assert!(
             unavailable(&response, "members of this workspace"),
             "{user}: {response:?}"
@@ -177,7 +197,7 @@ async fn a_refusal_from_the_host_is_reported_with_its_reason() {
     let response = ask(
         &kernel,
         "alice",
-        register("phone", "https://refuse.example/"),
+        register("alice", "https://refuse.example/"),
     )
     .await;
     assert!(
@@ -192,7 +212,7 @@ async fn with_no_host_every_push_request_is_unavailable() {
     enrol(&kernel, "alice", MEMBER_ROLE_ID).await;
     for request in [
         WorkspaceProtocolRequest::GetPushKey,
-        register("phone", "https://push/1"),
+        register("alice", "https://push/1"),
     ] {
         let response = ask(&kernel, "alice", request).await;
         assert!(unavailable(&response, "does not send push"), "{response:?}");
