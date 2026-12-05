@@ -93,16 +93,10 @@ async function twoTabs(engine) {
     expect(whileRefused === null, `the sign-in B was waiting on is not failed with the refusal (${whileRefused})`);
 
     await unresponsive;
-    let answer = await waitForAnswer(b, ANSWER_WITHIN_MS);
+    const answer = await waitForAnswer(b, ANSWER_WITHIN_MS);
     expect(!answer.pending, 'tab B\'s sign-in does not wait for ever');
-    // The landing page closes Sign in when the agent looks unreachable (use-agent-gate.ts), which a
-    // health poll can see in the seconds B leads with no transport; then B signs in again, through A.
-    if (await b.getByTestId('login-submit').count() === 0) {
-      console.log('  (B\'s sign-in was closed while it led with no transport; signing in again)');
-      await openSignIn(b);
-      await b.getByTestId('login-submit').click();
-      answer = await waitForAnswer(b, ANSWER_WITHIN_MS);
-    }
+    // Leading with no transport for a few seconds is not a failure: the sign-in stays open (use-agent-reachable.ts).
+    expect(await b.getByTestId('login-submit').count() === 1, 'tab B\'s sign-in stayed open while it led with no transport');
     expect(/no account named nobody-here/.test(answer.error ?? ''), `tab B's sign-in is answered by A's agent (${answer.error})`);
     console.log(`  B started its agent ${bStartedAnAgent === null ? 'never' : 'yes'}`);
   } finally { await browser.close(); }

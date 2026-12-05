@@ -21,7 +21,7 @@ vi.mock('../io', () => {
     },
     onEvent: (): (() => void) => (): void => {},
     emitEvent: (event: string): void => { emitted.push(event); },
-    canSendRequests: (): boolean => false,
+    agentTransportFailed: (): boolean => true,
     loadSessionsFromLocalDB: async (): Promise<null> => null,
   };
   // Every other I/O call is a no-op that succeeds: this test is about the socket.

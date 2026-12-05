@@ -219,7 +219,7 @@ export function Login({ onNext, onCancel, initialUsername, notice, scope: scoped
               <Button
                 type="submit"
                 data-testid="login-submit"
-                className="w-full bg-primary hover:bg-primary/90 text-primary-foreground h-11 rounded-lg shadow-lg shadow-primary-accent/20 transition-all gap-2"
+                className="w-full bg-primary hover:bg-primary/90 text-primary-foreground h-[44px] rounded-lg shadow-lg shadow-primary-accent/20 transition-all gap-2"
                 // Not disabled for another server's username: Enter or a press then moves to the notice's choice.
                 disabled={loading}
                 aria-describedby={elsewhere ? 'login-wrong-server' : undefined}

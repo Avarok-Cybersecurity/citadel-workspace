@@ -30,8 +30,10 @@ const SCRIPTS = resolve(dirname(fileURLToPath(import.meta.url)));
  * what it measures, so it points the dev server at its own agent and proxy.
  * prove-a-tab-refused-the-store-follows.mjs too: no installed agent is its premise, so it
  * points the preview at a port it chose and nothing listens on.
+ * prove-the-sign-in-stays-open-while-the-agent-is-chosen.mjs too, for the same premise.
  */
-const OWNS_ITS_WORLD = ['check-agent-down.mjs', 'prove-the-screen-is-never-held.mjs', 'prove-the-page-hands-over.mjs', 'prove-a-tab-refused-the-store-follows.mjs'];
+const OWNS_ITS_WORLD = ['check-agent-down.mjs', 'prove-the-screen-is-never-held.mjs', 'prove-the-page-hands-over.mjs', 'prove-a-tab-refused-the-store-follows.mjs',
+  'prove-the-sign-in-stays-open-while-the-agent-is-chosen.mjs'];
 
 const problems = [];
 let checked = 0;
