@@ -39,6 +39,7 @@ pub async fn spawn_agent(insecure: bool) -> Result<SocketAddr, Box<dyn Error>> {
     let mut builder = NodeBuilder::default();
     let builder = builder
         .with_stun_servers(citadel_sdk::test_common::LOCALHOST_STUN_SERVERS)
+        .with_direct_path(citadel_sdk::prelude::DirectPathPolicy::CONSERVATIVE)
         .with_backend(BackendType::InMemory)
         .with_node_type(NodeType::Peer)
         .as_test_agent(&kernel);

@@ -53,7 +53,11 @@ jobs:
             echo "::error::agent_ref must be a full 40-character lowercase commit id, not '$AGENT_REF'"
             exit 1
           fi
-          git -C citadel-internal-service fetch --no-tags origin "$AGENT_REF"
+          # Only the commit asked for: the checkout is shallow, so this fetch brings that commit's
+          # whole history, and recursing would fetch every nested pointer it ever held, one of which
+          # (4020603's) names a commit the nested remote no longer has. The submodule update below
+          # fetches exactly what the commit asked for pins.
+          git -C citadel-internal-service fetch --no-tags --no-recurse-submodules origin "$AGENT_REF"
           git -C citadel-internal-service checkout --detach "$AGENT_REF"
           git -C citadel-internal-service submodule update --init --recursive
           echo "Building the pkg for agent $AGENT_REF"

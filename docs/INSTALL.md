@@ -125,6 +125,10 @@ agent exits at startup without it rather than falling back to a list nobody chos
 stays in memory after its last use, in whole seconds above zero (`.env.example` gives 900). The
 agent exits at startup without it.
 
+`INTERNAL_SERVICE_DIRECT_PATH`. When the agent trusts a direct peer-to-peer route, and when it
+gives one up for the relay, re-sending what the route swallowed: `probe_interval_ms=2000,probe_timeout_ms=10000,ack_timeout_ms=10000`, the SDK's production
+policy (the value in `.env.example`). The agent exits at startup without it.
+
 `LOOPBACK_AGENT_ORIGIN` — required by `./deploy.sh` whenever the deployment
 serves the UI (a server-only tenant does not). A publicly served UI has no
 agent of its own: each visitor's page dials the agent on the visitor's own

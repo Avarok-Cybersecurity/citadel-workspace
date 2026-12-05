@@ -241,6 +241,8 @@ services:
       - *dev-stun-servers
       # How long the portable identity stays unlocked, in seconds; the agent refuses to start without it.
       - INTERNAL_SERVICE_IDENTITY_UNLOCK_IDLE_SECS=900
+      # When a direct P2P route is trusted and when it falls back to the relay; required.
+      - INTERNAL_SERVICE_DIRECT_PATH=probe_interval_ms=2000,probe_timeout_ms=10000,ack_timeout_ms=10000
     deploy:
       resources:
         limits:

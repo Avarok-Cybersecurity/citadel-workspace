@@ -33,8 +33,13 @@ function mapStore(): OnboardingStoreIO & { map: Map<string, unknown> } {
 function provisionAgent(): void {
   provideMobileSeam('inPageAgent', {
     createWorker: () => { throw new Error('onboarding never starts the worker'); },
-    agent: { stun_servers: ['a:1', 'b:2', 'c:3'], backend: { kind: 'in_memory' }, server_certificate: 'required', store_lock_wait_ms: 1_000, role: { kind: 'active', lease_ttl_ms: 15_000 } },
+    agent: {
+      stun_servers: ['a:1', 'b:2', 'c:3'], backend: { kind: 'in_memory' }, server_certificate: 'required', store_lock_wait_ms: 1_000,
+      role: { kind: 'active', lease_ttl_ms: 15_000 }, webrtc: 'none',
+      direct_path: { probe_interval_ms: 2_000, probe_timeout_ms: 10_000, ack_timeout_ms: 10_000 },
+    },
     readyTimeoutMs: 5_000,
+    rtcPageHost: null,
   });
 }
 
