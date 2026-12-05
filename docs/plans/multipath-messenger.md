@@ -1,7 +1,7 @@
 # MultipathMessenger: one messaging layer for direct, server and notify-based delivery
 
 Status: design, revision 3. R0 to R4 are built on feature branches, not yet merged; R5 (devices and
-notices) and R6 (WebTransport) are planned. Part 4.2 lists what each phase delivers. Written against `origin/master`
+notices) is built and R6 (WebTransport) is planned in part 5. Part 4.2 lists what each phase delivers. Written against `origin/master`
 at 192920b8 (2026-12-02) and the Citadel SDK it pins, `rev=191a683c`. Every claim about current
 behaviour cites the SDK as `SDK:<path>:<line>` at that revision; workspace paths are repo paths.
 
@@ -85,3 +85,4 @@ boundary knows which transport carried a byte.
 | [2. The crate](multipath-messenger-2-traits.md) | The `no_std` traits, the state split, `plan()` and its truth table, links and reconnect. |
 | [3. Mailbox and notices](multipath-messenger-3-mailbox-notify.md) | Wire types, mailbox semantics, TTL, the notifier's retry loop, the sealed preview. |
 | [4. Robustness and phases](multipath-messenger-4-robustness-phases.md) | Ranked gaps and their fixes, delivery phases, open questions. |
+| [5. WebTransport (R6)](multipath-messenger-5-webtransport.md) | Where WebTransport sits, the PQ rule, the race and fallbacks, the edge, proofs, decisions D1-D5. |
