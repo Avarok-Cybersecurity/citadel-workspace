@@ -42,7 +42,8 @@ impl KernelMailbox {
         Self::new(Arc::new(native::NativeMailbox::new(limits.quota)), limits)
     }
 
-    /// `user_id`'s session `cid` joins: relays reach it until the returned value is dropped.
+    /// `user_id`'s session `cid` joins: envelopes forwarded to its device reach it until the
+    /// returned value is dropped.
     pub fn open(&self, user_id: &str, cid: u64) -> SessionMailbox {
         SessionMailbox::open(self, user_id, cid)
     }
