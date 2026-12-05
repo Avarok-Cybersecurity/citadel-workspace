@@ -5,15 +5,20 @@
 import React from 'react';
 import { useNavigate } from 'react-router-dom';
 import type { NavigateFunction } from 'react-router';
+import { RetryStatus } from '@/components/reconnect/RetryStatus';
+import type { RetryProgress } from '@/lib/reconnect/retry-progress';
 
 interface WorkspaceLoaderSpinnerProps {
   loadingMessage: string;
   showConnectButton: boolean;
+  /** The agent's retry of this session's link while the loader waits on it: its attempt and next try. */
+  retry: RetryProgress | null;
 }
 
 export const WorkspaceLoaderSpinner: React.FC<WorkspaceLoaderSpinnerProps> = ({
   loadingMessage,
   showConnectButton,
+  retry,
 }) => {
   const navigate: NavigateFunction = useNavigate();
 
@@ -24,6 +29,7 @@ export const WorkspaceLoaderSpinner: React.FC<WorkspaceLoaderSpinnerProps> = ({
         <div className="text-foreground text-lg font-medium">
           {loadingMessage}
         </div>
+        {retry !== null && <RetryStatus progress={retry} className="text-sm text-muted-foreground" />}
         {showConnectButton && (
           <button
             onClick={() => navigate('/connect')}

@@ -9,10 +9,15 @@
 import type { LinkState } from '@/lib/host-ports/link-state';
 import { readAgentReconnectEvent, type AgentReconnectEvent } from '@/types/agent-reconnect';
 import { reconnectingTo } from './server-reconnect';
-import { applyRetryNotice, readRetryNotice, retryProgress, type RetryNotice, type RetryState } from './retry-progress';
+import { applyRetryNotice, readRetryNotice, retryProgress, type RetryNotice, type RetryProgress, type RetryState } from './retry-progress';
+
+/** The retry that has the link down, the sign-in's before the link's; null when neither is retried. */
+export function linkRetry(retries: RetryState): RetryProgress | null {
+  return retries.ServerSignIn ?? retries.ServerLink;
+}
 
 export function serverLinkState(redialing: boolean, retries: RetryState): LinkState {
-  return redialing || retries.ServerLink !== null || retries.ServerSignIn !== null ? 'down' : 'up';
+  return redialing || linkRetry(retries) !== null ? 'down' : 'up';
 }
 
 /** As the tab shows it now (ServerReconnectWatcher keeps both stores for this tab's session). */

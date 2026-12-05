@@ -13,6 +13,8 @@ import { onThisTabDetached } from '@/lib/sessions/detached';
 import { useLeaveEndedSession, type LeaveEndedSession } from '@/components/use-leave-ended-session';
 import type { NavigateFunction } from 'react-router';
 import { reconnectingTo, signInAfterLoss, type SignInAfterLoss } from '@/lib/reconnect/server-reconnect';
+import { retryProgress, type RetryState } from '@/lib/reconnect/retry-progress';
+import { serverLinkState } from '@/lib/reconnect/server-link';
 import { resolvePendingRedirect } from '@/lib/share/resolve-here';
 import { loaderView, shouldLeaveForConnect, type LoaderInputs, type LoaderView } from './workspace-loader-state';
 import { loadKeptTree, useKeptTree, type KeptTree } from '@/hooks/use-kept-tree';
@@ -52,7 +54,8 @@ export const WorkspaceLoader: React.FC<WorkspaceLoaderProps> = ({ children }) =>
   })), [offerBack, leave]);
   // The agent's own word that it is bringing this session's server link back.
   const reconnectingServer: string | null = useSyncExternalStore(reconnectingTo.subscribe, reconnectingTo.get);
-  const kept: KeptTree = useKeptTree(loadKeptTree, reconnectingServer !== null);
+  const retries: RetryState = useSyncExternalStore(retryProgress.subscribe, retryProgress.get);
+  const kept: KeptTree = useKeptTree(loadKeptTree, serverLinkState(reconnectingServer !== null, retries) === 'down');
   // The link's wait outlasted an ordinary drop, or the agent gave up on a server that never answered.
   const shownOutage: Outage | null = useSyncExternalStore(outage.subscribe, outage.get);
   // A gone session's Retry is its sign-in (unsaved editor text asked about first); otherwise the page again.
@@ -131,6 +134,7 @@ export const WorkspaceLoader: React.FC<WorkspaceLoaderProps> = ({ children }) =>
     workspaceDataTimeout,
     heldElsewhere: heldElsewhere.username !== null,
     reconnectingTo: reconnectingServer,
+    retries,
     keptTree: kept.kind === 'kept',
     keptTreeLocked: kept.kind === 'locked',
     refused: state.membershipRefused,
@@ -158,7 +162,7 @@ export const WorkspaceLoader: React.FC<WorkspaceLoaderProps> = ({ children }) =>
   if (view.kind === 'held-elsewhere') return heldElsewhere.notice;
   if (view.kind === 'refused') return <WorkspaceRefusedNotice />;
   if (view.kind === 'spinner') {
-    return <WorkspaceLoaderSpinner loadingMessage={view.message} showConnectButton={view.showConnectButton} />;
+    return <WorkspaceLoaderSpinner loadingMessage={view.message} showConnectButton={view.showConnectButton} retry={view.retry} />;
   }
   const notice: JSX.Element | null = view.kind === 'unavailable' ? <OutageNotice kind={view.outage} onRetry={retry} /> : null;
   // A workspace that was open stays mounted under the notice, out of reach: unmounting it

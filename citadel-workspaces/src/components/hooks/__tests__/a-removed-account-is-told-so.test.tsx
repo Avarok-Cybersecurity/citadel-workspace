@@ -17,6 +17,7 @@ import { renderHook, act, waitFor } from '@testing-library/react';
 import { handleWorkspaceVariants, buildConnectionInfo } from '@/lib/workspace-response-handler/workspace-handlers';
 import { NOT_A_MEMBER, isMembershipRefusal } from '@/lib/membership-refusal';
 import { loaderView, type LoaderInputs } from '@/components/ui/workspace-loader-state';
+import { NO_RETRIES } from '@/lib/reconnect/retry-progress';
 import { useMessageEventSetup } from '../useMessageEventSetup';
 import type { WorkspaceEventState } from '../../WorkspaceEventHandler';
 
@@ -56,6 +57,7 @@ const STUCK: LoaderInputs = {
   workspaceDataTimeout: true,
   heldElsewhere: false,
   reconnectingTo: null,
+  retries: NO_RETRIES,
   keptTree: false,
   keptTreeLocked: false,
   refused: false,

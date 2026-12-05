@@ -9,8 +9,15 @@
  * is already restoring, and the data comes once the link does. And while it stands, a tree
  * kept on this device (`keptTree`) lets the workspace open, labelled as offline, rather than
  * hold every document behind the spinner until the server answers.
+ *
+ * Under managed links the protocol heals the link without a re-dial, and the agent reports only
+ * its retries (`retries`). The link is down for either (lib/reconnect/server-link.ts), so a heal
+ * is a wait like a re-dial: "Reconnecting to the server…" with the attempt and the next try, never
+ * the timeout page, which a heal used to reach while the strip above it said "Reconnecting".
  */
 import { reconnectingMessage } from '@/lib/reconnect/server-reconnect';
+import { linkRetry, serverLinkState } from '@/lib/reconnect/server-link';
+import type { RetryProgress, RetryState } from '@/lib/reconnect/retry-progress';
 import type { OutageKind } from '@/lib/reconnect/outage';
 
 /** Here, not with the rest of encryption at rest's words (at-rest-copy.ts): the loader is on the landing path. */
@@ -24,6 +31,8 @@ export interface LoaderInputs {
   workspaceDataTimeout: boolean;
   heldElsewhere: boolean;
   reconnectingTo: string | null;
+  /** This session's link retries (lib/reconnect/retry-progress.ts). */
+  retries: RetryState;
   /** A last-known tree is kept on this device for this session's account. */
   keptTree: boolean;
   /** One is kept, sealed, and cannot be opened here. */
@@ -39,7 +48,14 @@ export type LoaderView =
   | { kind: 'held-elsewhere' }
   | { kind: 'refused' }
   | { kind: 'unavailable'; outage: OutageKind }
-  | { kind: 'spinner'; message: string; showConnectButton: boolean };
+  | { kind: 'spinner'; message: string; showConnectButton: boolean; retry: RetryProgress | null };
+
+/** Said while a managed link heals, which names no server. */
+export const HEALING_MESSAGE: string = 'Reconnecting to the server…';
+
+function linkDown(inputs: LoaderInputs): boolean {
+  return serverLinkState(inputs.reconnectingTo !== null, inputs.retries) === 'down';
+}
 
 export function shouldLeaveForConnect(inputs: LoaderInputs): boolean {
   return inputs.loadingTimeout
@@ -47,13 +63,16 @@ export function shouldLeaveForConnect(inputs: LoaderInputs): boolean {
     && inputs.isLoading
     && !inputs.isAutoClaiming
     && !inputs.heldElsewhere
-    && inputs.reconnectingTo === null
+    && !linkDown(inputs)
     && inputs.outage === null;
 }
 
 function spinnerMessage(inputs: LoaderInputs): string {
   if (inputs.isAutoClaiming) return 'Connecting to session...';
-  if (inputs.reconnectingTo !== null) return inputs.keptTreeLocked ? `${reconnectingMessage(inputs.reconnectingTo)} ${LOCKED_TREE_NOTICE}` : reconnectingMessage(inputs.reconnectingTo);
+  if (linkDown(inputs)) {
+    const waiting: string = inputs.reconnectingTo === null ? HEALING_MESSAGE : reconnectingMessage(inputs.reconnectingTo);
+    return inputs.keptTreeLocked ? `${waiting} ${LOCKED_TREE_NOTICE}` : waiting;
+  }
   if (inputs.workspaceDataTimeout) return 'Workspace data is taking longer than expected...';
   if (inputs.loadingTimeout) return 'Checking connection...';
   return 'Loading workspace...';
@@ -65,8 +84,8 @@ export function loaderView(inputs: LoaderInputs): LoaderView {
   // The service's failure is the whole page: neither a workspace under a strip nor a spinner.
   if (inputs.outage !== null) return { kind: 'unavailable', outage: inputs.outage };
   if (!inputs.isLoading && !inputs.isAutoClaiming) return { kind: 'ready' };
-  if (inputs.reconnectingTo !== null && inputs.keptTree && !inputs.isAutoClaiming) return { kind: 'ready' };
-  const waitingOnTheAgent: boolean = inputs.reconnectingTo !== null;
+  const waitingOnTheAgent: boolean = linkDown(inputs);
+  if (waitingOnTheAgent && inputs.keptTree && !inputs.isAutoClaiming) return { kind: 'ready' };
   // Connected, and the workspace never came: it said "taking longer than expected" for ever.
   if (inputs.workspaceDataTimeout && !waitingOnTheAgent && !inputs.isAutoClaiming) return { kind: 'unavailable', outage: 'workspace-timeout' };
   return {
@@ -74,5 +93,6 @@ export function loaderView(inputs: LoaderInputs): LoaderView {
     message: spinnerMessage(inputs),
     showConnectButton: !waitingOnTheAgent
       && ((inputs.loadingTimeout && !inputs.isAutoClaiming) || inputs.workspaceDataTimeout),
+    retry: waitingOnTheAgent ? linkRetry(inputs.retries) : null,
   };
 }

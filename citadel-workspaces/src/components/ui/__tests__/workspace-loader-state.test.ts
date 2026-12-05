@@ -8,7 +8,8 @@
  * says, and it waits.
  */
 import { describe, it, expect } from 'vitest';
-import { LOCKED_TREE_NOTICE, loaderView, shouldLeaveForConnect, type LoaderInputs } from '../workspace-loader-state';
+import { HEALING_MESSAGE, LOCKED_TREE_NOTICE, loaderView, shouldLeaveForConnect, type LoaderInputs } from '../workspace-loader-state';
+import { NO_RETRIES, type RetryState } from '@/lib/reconnect/retry-progress';
 
 const TIMED_OUT: LoaderInputs = {
   isLoading: true,
@@ -18,6 +19,7 @@ const TIMED_OUT: LoaderInputs = {
   workspaceDataTimeout: false,
   heldElsewhere: false,
   reconnectingTo: null,
+  retries: NO_RETRIES,
   keptTree: false,
   keptTreeLocked: false,
   refused: false,
@@ -40,7 +42,7 @@ describe('the workspace loader', () => {
       workspaceDataTimeout: true,
       reconnectingTo: 'acme.work.example.net',
     });
-    expect(view).toEqual({ kind: 'spinner', message: 'Reconnecting to acme.work.example.net…', showConnectButton: false });
+    expect(view).toEqual({ kind: 'spinner', message: 'Reconnecting to acme.work.example.net…', showConnectButton: false, retry: null });
   });
 
   // It span "Workspace data is taking longer than expected..." for ever, beside a button to /connect.
@@ -87,10 +89,36 @@ describe('the workspace loader', () => {
 
   it('says the kept tree is locked, and waits, when it is sealed with no key here', () => {
     const view: ReturnType<typeof loaderView> = loaderView({ ...TIMED_OUT, reconnectingTo: 'acme.work.example.net', keptTreeLocked: true });
-    expect(view).toEqual({ kind: 'spinner', message: expect.stringContaining(LOCKED_TREE_NOTICE), showConnectButton: false });
+    expect(view).toEqual({ kind: 'spinner', message: expect.stringContaining(LOCKED_TREE_NOTICE), showConnectButton: false, retry: null });
   });
 
   it('never opens on the kept tree while the link is up', () => {
     expect(loaderView({ ...TIMED_OUT, hasConnection: true, workspaceDataTimeout: true, keptTree: true }).kind).not.toBe('ready');
+  });
+});
+
+/**
+ * Under managed links a server outage is a heal the protocol makes itself; the agent reports only
+ * its retries, never a re-dial. A workspace loading meanwhile reached the timeout page.
+ */
+describe('the workspace loader while a managed link heals', () => {
+  const HEALING: RetryState = { ...NO_RETRIES, ServerLink: { target: 'ServerLink', attempt: 3, nextAt: 1_700_000_008_000 } };
+  const SILENT: LoaderInputs = { ...TIMED_OUT, hasConnection: true, workspaceDataTimeout: true };
+
+  it('says it is reconnecting, with the attempt and the next try, never the timeout page', () => {
+    expect(loaderView({ ...SILENT, retries: HEALING })).toEqual({
+      kind: 'spinner', message: HEALING_MESSAGE, showConnectButton: false, retry: HEALING.ServerLink,
+    });
+    expect(shouldLeaveForConnect({ ...TIMED_OUT, retries: HEALING })).toBe(false);
+  });
+
+  it('opens on the kept tree, as during a re-dial', () => {
+    expect(loaderView({ ...TIMED_OUT, retries: HEALING, keptTree: true })).toEqual({ kind: 'ready' });
+  });
+
+  // The control: the network watch's retries say nothing about the link, so the same silence is the timeout page.
+  it('still shows the timeout page for a retry that is not the link\'s', () => {
+    const watching: RetryState = { ...NO_RETRIES, NetworkWatch: { target: 'NetworkWatch', attempt: 3, nextAt: null } };
+    expect(loaderView({ ...SILENT, retries: watching })).toEqual({ kind: 'unavailable', outage: 'workspace-timeout' });
   });
 });
