@@ -126,6 +126,44 @@ What runs where in `docker-compose.production.yml`:
   networking means Docker's port mapping does not isolate the host-networked
   services.
 
+### Browser access (optional)
+
+A browser cannot dial TCP, so by default it cannot reach a self-hosted server,
+and an account made there by the installed agent cannot be continued in a
+browser (a handover is refused with `no_web_endpoint`). To allow it, the
+server opens a WebSocket listener beside its TCP one and advertises the URL
+browsers reach it at:
+
+```toml
+# kernel.toml
+[web]
+bind = "127.0.0.1:12350"                         # the listener, ip:port
+web_endpoint = "wss://citadel.example.com/ws"    # the public URL, ws:// or wss://
+```
+
+or the environment, which wins and must name both:
+`WORKSPACE_WEB_BIND=127.0.0.1:12350` and
+`WORKSPACE_WEB_ENDPOINT=wss://citadel.example.com/ws`.
+
+- **No defaults.** Without `[web]` or both variables there is no listener and
+  no advertisement, and the server logs that once at start. One variable
+  without the other, a bind that is not `ip:port`, a URL that is not
+  `ws://`/`wss://`, or a `[web]` section missing a key or naming an unknown
+  one, all refuse to start.
+- **TLS is your reverse proxy's.** The listener speaks plain `ws://`. For
+  `wss://`, bind it on loopback and put a TLS-terminating proxy (nginx,
+  Caddy, cloudflared) in front that forwards WebSocket upgrades to it, then
+  advertise the proxy's public URL as `web_endpoint`. Advertise the listener
+  itself (`ws://`) only on a private network.
+- **Firewall:** open the proxy's 443 (or the listener's port if you expose it
+  directly) alongside the server's TCP port. The listener carries the same
+  end-to-end encrypted Citadel protocol as TCP.
+- **Never 12345.** That is the agent's loopback port; the server refuses to
+  bind its listener there, and nothing should publish or proxy it.
+- **Hosted servers** refuse `[web]`: their host supplies the WebSocket.
+- `docker-compose.yml` (dev) sets both variables to `127.0.0.1:12350`.
+  `docker-compose.production.yml` sets neither.
+
 ### P2 — Investigate
 
 | Item | Question |

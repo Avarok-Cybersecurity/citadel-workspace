@@ -29,6 +29,7 @@ const entries = [
   [`${A}citadel-internal-service/tests/common/src/ports.rs`, 2, 'the compile-time guard that refuses a test port range containing the agent port; nothing binds or dials it'],
   ['citadel-workspace-internal-service/src/app_net.rs', 1, 'a pure config function, asserted on'],
   ['citadel-workspace-internal-service/src/update_setup.rs', 3, 'a pure config function, asserted on'],
+  ['citadel-workspace-server-kernel/src/web_listener_tests.rs', 1, "the server's [web] bind that must be refused as the agent's port, decided as a pure verdict; nothing binds or dials it"],
   ['citadel-workspaces/src/components/agent-setup/__tests__/AgentSetup.test.tsx', 3, URL_TEXT],
   ['citadel-workspaces/src/lib/__tests__/agent-download.test.ts', 3, URL_TEXT],
   ['citadel-workspaces/src/lib/websocket-service/__tests__/resolve-url.test.ts', 5, URL_TEXT],

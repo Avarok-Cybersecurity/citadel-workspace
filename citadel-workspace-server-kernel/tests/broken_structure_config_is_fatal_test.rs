@@ -30,6 +30,7 @@ fn config_naming(content_dir: Option<&str>) -> ServerConfig {
         app_server_egress: None,
         stun_servers: None,
         path_policy: None,
+        web: None,
         identity: None,
     }
 }
