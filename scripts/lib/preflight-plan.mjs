@@ -4,9 +4,11 @@
  * The UI repo's workflow was read here too while the UI was a submodule with CI of its own; its
  * gates moved into validate.yml when the UI was folded into citadel-workspaces/.
  *
- * NEEDS_MORE_THAN_A_CHECKOUT below is the ONE place that says which CI gates preflight does not
- * run, and why (with MERGE_PREVIEW_CANNOT_JUDGE beside it for the merge preview). Everything else
- * is run -- a new CI gate is included by default.
+ * NEEDS_MORE_THAN_A_CHECKOUT below is the ONE hand-kept list of CI gates preflight does not run,
+ * and why (with MERGE_PREVIEW_CANNOT_JUDGE beside it for the merge preview). The only other gates
+ * left out are derived: those whose own CI step brings Docker up or installs a browser
+ * (lib/ci-gates.mjs `heavy`), and preflight names each of them as skipped. Everything else is
+ * run -- a new CI gate is included by default.
  */
 import { readFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
@@ -96,6 +98,9 @@ export function derivedChecks(root) {
       cwd: gate.cwd,
       env: gate.env,
       kind: gate.heavy ? 'heavy' : 'static',
+      // The `npm run build` before a gate builds dist/; `readsBuild` gates judge it (lib/ci-gates.mjs).
+      buildsDist: gate.prerequisite,
+      readsBuild: gate.readsBuild,
       area,
       script: script ? relative(root, script) : null,
       sources: gate.sources,
