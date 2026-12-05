@@ -5,7 +5,9 @@
  * push (its key), and whether this device is already subscribed. `enablePush` runs from the
  * person's click and asks for notification permission FIRST, before anything is awaited: Safari
  * grants the prompt only inside the gesture. Then it takes this device's wake key from the
- * service worker (every notice is sealed to it), subscribes, and registers both with the server.
+ * service worker (every notice is sealed to it), has the agent show this device's certificate naming
+ * it (the server stores nothing the account's identity did not vouch for), subscribes, and
+ * registers them with the server.
  * `subscribeWithPermission` is the same for onboarding, whose tap already asked (onboarding-seam.ts).
  */
 import type { PushSupport } from './support';
@@ -13,6 +15,7 @@ import type { PushSubscriptionOutcome } from '@/lib/mobile-onboarding/lane-seams
 import type { PushAnswer, RegisterPushTarget } from './server-answers';
 import type { PushServerPort } from './push-server-port';
 import { fromBase64url, toBase64url } from './device-id';
+import type { PushDeviceCertificate } from './device-certificate';
 
 /** The browser's subscription, as `PushSubscription` gives it: the request's endpoint, and its keys as bytes. */
 export type BrowserSubscription = Pick<RegisterPushTarget, 'endpoint'> & { [K in 'p256dh' | 'auth']: Uint8Array };
@@ -23,7 +26,10 @@ export interface PushDeviceIO {
   current(): Promise<BrowserSubscription | null>;
   subscribe(applicationServerKey: Uint8Array): Promise<BrowserSubscription>;
   unsubscribe(): Promise<void>;
-  deviceId(): Promise<string>;
+  /** This device's id among the account's devices: its certificate's (device-certificate.ts). */
+  deviceId(cid: bigint): Promise<string>;
+  /** This device's certificate, naming `wakeKey` (device-certificate.ts). */
+  certificate(cid: bigint, wakeKey: Uint8Array): Promise<PushDeviceCertificate>;
   /** This device's ML-KEM-768 wake key's public half, from the service worker (wake-key.ts). */
   wakeKey(): Promise<Uint8Array>;
   server: PushServerPort;
@@ -70,11 +76,12 @@ export async function subscribeWithPermission(permission: Promise<NotificationPe
 /** With permission granted: the wake key first (no subscription is made for a device without one), then subscribe and register. */
 async function registerDevice(cid: bigint, applicationServerKey: string, io: PushDeviceIO): Promise<EnableOutcome> {
   const wakeKey: Uint8Array = await io.wakeKey();
+  const certified: PushDeviceCertificate = await io.certificate(cid, wakeKey);
   const subscription: BrowserSubscription = await io.subscribe(fromBase64url(applicationServerKey));
-  const deviceId: string = await io.deviceId();
   const answer: PushAnswer = await io.server.ask(cid, {
     RegisterPushTarget: {
-      device_id: deviceId, endpoint: subscription.endpoint, p256dh: toBase64url(subscription.p256dh), auth: toBase64url(subscription.auth), wake_key: toBase64url(wakeKey),
+      device_id: certified.deviceId, endpoint: subscription.endpoint, p256dh: toBase64url(subscription.p256dh), auth: toBase64url(subscription.auth), wake_key: toBase64url(wakeKey),
+      device_certificate: certified.certificate,
     },
   });
   if (answer.kind === 'registered') return { status: 'on', applicationServerKey };
@@ -86,7 +93,7 @@ async function registerDevice(cid: bigint, applicationServerKey: string, io: Pus
 
 /** Server first: if it cannot be told, the subscription stays, and saying "off" would be untrue. */
 export async function disablePush(cid: bigint, io: PushDeviceIO): Promise<void> {
-  const answer: PushAnswer = await io.server.ask(cid, { UnregisterPushTarget: { device_id: await io.deviceId() } });
+  const answer: PushAnswer = await io.server.ask(cid, { UnregisterPushTarget: { device_id: await io.deviceId(cid) } });
   if (answer.kind !== 'unregistered' && answer.kind !== 'unavailable') throw new Error(`UnregisterPushTarget was answered with ${answer.kind}`);
   await io.unsubscribe();
 }

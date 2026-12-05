@@ -505,17 +505,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "bincode"
-version = "2.0.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "36eaf5d7b090263e8150820482d5d93cd964a81e4019913c972f4edcc6edb740"
-dependencies = [
- "bincode_derive",
- "serde",
- "unty",
-]
-
-[[package]]
 name = "bincode2"
 version = "2.0.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -523,15 +512,6 @@ checksum = "f49f6183038e081170ebbbadee6678966c7d54728938a3e7de7f4e780770318f"
 dependencies = [
  "byteorder",
  "serde",
-]
-
-[[package]]
-name = "bincode_derive"
-version = "2.0.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "bf95709a440f45e986983918d0e8a1f30a9b1df04918fc828670606804ac3c09"
-dependencies = [
- "virtue",
 ]
 
 [[package]]
@@ -1118,8 +1098,8 @@ dependencies = [
  "auto_impl",
  "base64 0.22.1",
  "bcrypt",
- "bincode 1.3.3",
- "bincode 2.0.1",
+ "bincode",
+ "bincode2",
  "cdoc-crdt",
  "chrono",
  "ciborium",
@@ -1170,6 +1150,8 @@ name = "citadel-workspace-server-kernel-test-common"
 version = "0.1.0"
 dependencies = [
  "async-trait",
+ "base64 0.22.1",
+ "bincode",
  "cdoc-crdt",
  "citadel-identity",
  "citadel-internal-service",
@@ -1180,6 +1162,7 @@ dependencies = [
  "citadel-workspace-types",
  "citadel_logging",
  "citadel_sdk",
+ "citadel_user",
  "futures",
  "hex",
  "serde_json",
@@ -1222,7 +1205,7 @@ dependencies = [
  "async-trait",
  "atomic",
  "auto_impl",
- "bincode 1.3.3",
+ "bincode",
  "bitvec",
  "blake3",
  "bytemuck",
@@ -1254,7 +1237,7 @@ name = "citadel_io"
 version = "0.14.0"
 source = "git+https://github.com/Avarok-Cybersecurity/Citadel-Protocol?rev=7a9a7c3d#7a9a7c3db42809de495b0802233c35bf2b23db3d"
 dependencies = [
- "bincode 1.3.3",
+ "bincode",
  "bytes",
  "citadel_io_macros",
  "futures",
@@ -1312,7 +1295,7 @@ name = "citadel_negotiation"
 version = "0.14.0"
 source = "git+https://github.com/Avarok-Cybersecurity/Citadel-Protocol?rev=7a9a7c3d#7a9a7c3db42809de495b0802233c35bf2b23db3d"
 dependencies = [
- "bincode 1.3.3",
+ "bincode",
  "citadel_io",
  "citadel_types",
  "serde",
@@ -1336,7 +1319,7 @@ dependencies = [
  "aes",
  "aes-gcm",
  "ascon-aead",
- "bincode 1.3.3",
+ "bincode",
  "bytes",
  "chacha20poly1305",
  "citadel_io",
@@ -1431,7 +1414,7 @@ version = "0.14.0"
 source = "git+https://github.com/Avarok-Cybersecurity/Citadel-Protocol?rev=7a9a7c3d#7a9a7c3db42809de495b0802233c35bf2b23db3d"
 dependencies = [
  "arrayvec",
- "bincode 1.3.3",
+ "bincode",
  "blake3",
  "chacha20poly1305",
  "citadel_io",
@@ -1449,7 +1432,7 @@ name = "citadel_types"
 version = "0.14.0"
 source = "git+https://github.com/Avarok-Cybersecurity/Citadel-Protocol?rev=7a9a7c3d#7a9a7c3db42809de495b0802233c35bf2b23db3d"
 dependencies = [
- "bincode 1.3.3",
+ "bincode",
  "bytes",
  "citadel_io",
  "getrandom 0.2.17",
@@ -1471,7 +1454,7 @@ version = "0.14.0"
 source = "git+https://github.com/Avarok-Cybersecurity/Citadel-Protocol?rev=7a9a7c3d#7a9a7c3db42809de495b0802233c35bf2b23db3d"
 dependencies = [
  "async-trait",
- "bincode 1.3.3",
+ "bincode",
  "bstr",
  "bytes",
  "chacha20poly1305",
@@ -1513,7 +1496,7 @@ dependencies = [
  "anyhow",
  "async-trait-with-sync",
  "async_ip",
- "bincode 1.3.3",
+ "bincode",
  "bytes",
  "citadel_io",
  "citadel_types",
@@ -3793,7 +3776,7 @@ dependencies = [
  "anyhow",
  "async-stream",
  "async-trait",
- "bincode 1.3.3",
+ "bincode",
  "bytes",
  "citadel_io",
  "futures",
@@ -6524,12 +6507,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "8ecb6da28b8a351d773b68d5825ac39017e680750f980f3a1a85cd8dd28a47c1"
 
 [[package]]
-name = "unty"
-version = "0.0.4"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "6d49784317cd0d1ee7ec5c716dd598ec5b4483ea832a2dced265471cc0f690ae"
-
-[[package]]
 name = "url"
 version = "2.5.8"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -6596,12 +6573,6 @@ name = "version_check"
 version = "0.9.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "0b928f33d975fc6ad9f86c8f283853ad26bdd5b10b7f1542aa2fa15e2289105a"
-
-[[package]]
-name = "virtue"
-version = "0.0.18"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "051eb1abcf10076295e815102942cc58f9d5e3b4560e46e53c21e8ff6f3af7b1"
 
 [[package]]
 name = "voprf"

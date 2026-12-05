@@ -1,10 +1,10 @@
 /**
  * `PushDeviceIO` over this browser: its service worker registration's PushManager, the
- * Notification permission, IndexedDB for the device id, and the workspace server.
+ * Notification permission, the agent for this device's certificate, and the workspace server.
  */
-import { dbGet, dbPut } from '@/lib/storage-utils';
 import { websocketService } from '@/lib/websocket-service';
-import { pushDeviceId } from './device-id';
+import { certifiedDeviceId, deviceCertificate, type PushDeviceCertificate } from './device-certificate';
+import { toBase64url } from './device-id';
 import { workspacePushServerPort } from './push-server-port';
 import type { PushRequest } from './server-answers';
 import type { BrowserSubscription, PushDeviceIO } from './subscribe';
@@ -49,10 +49,8 @@ export const browserPushIO: PushDeviceIO = {
     if (worker === null) throw new Error('the app\'s service worker is not running in this browser');
     return askWorkerForWakeKey(worker, WAKE_KEY_TIMEOUT_MS);
   },
-  deviceId: (): Promise<string> => pushDeviceId(
-    { get: (key: string): Promise<unknown> => dbGet<unknown>('keyValue', key), put: (key: string, value: string): Promise<void> => dbPut('keyValue', key, value) },
-    (bytes: Uint8Array): Uint8Array => crypto.getRandomValues(bytes),
-  ),
+  deviceId: certifiedDeviceId,
+  certificate: (cid: bigint, wakeKey: Uint8Array): Promise<PushDeviceCertificate> => deviceCertificate(cid, toBase64url(wakeKey)),
   server: workspacePushServerPort({
     send: (cid: bigint, request: PushRequest): Promise<void> => websocketService.sendWorkspaceRequest(cid, request, null),
     timeoutMs: PUSH_REQUEST_TIMEOUT_MS,

@@ -7,13 +7,20 @@
  */
 import { fromBase64Url, toBase64Url } from '@/lib/passkey/bytes';
 import type { SessionSecuritySettings } from '@/lib/security-utils';
-import type { DeviceJoined, InternalServiceResponse } from 'citadel-workspace-client-ts';
+import type { DeviceJoined, InternalServiceRequest, InternalServiceResponse } from 'citadel-workspace-client-ts';
 import { askAgent, awaitAnswer, tellAgent, AgentRefusal, type Answer, type Ask, type Fields, type RefusalKind } from './agent-ask';
 
 const FAILURE: string = 'DevicePairingFailure';
 /** A variant name of the agent's generated response type. */
 type ResponseVariant = InternalServiceResponse extends infer R ? (R extends unknown ? keyof R & string : never) : never;
 const HANDOVER_PROOF = 'handover_proof_b64' as const satisfies keyof DeviceJoined;
+/** `DeviceJoinBegin`'s fields as the agent's bindings declare them, the request id aside. */
+type JoinBeginFields = Omit<Extract<InternalServiceRequest, { DeviceJoinBegin: unknown }>['DeviceJoinBegin'], 'request_id'>;
+/**
+ * This browser's push wake key (push/pairing-wake-key.ts), offered with the join so the
+ * certificate the approving device seals names it; null where no push can ever reach it.
+ */
+export type WakeKeyPort = () => Promise<Uint8Array | null>;
 /** After `DeviceJoined` the agent signs the device in under the same request id. */
 const CONNECT_ANSWERS = ['ConnectSuccess', 'ConnectFailure', 'SessionAlreadyActive'] as const satisfies readonly ResponseVariant[];
 
@@ -78,10 +85,12 @@ function joinedOf(a: Fields): Joined {
 }
 
 /** `securitySettings`: the ones the sign-in form holds, as a password sign-in sends them. */
-export function joiningAgent(ask: Ask, securitySettings: SessionSecuritySettings): JoiningAgent {
+export function joiningAgent(ask: Ask, securitySettings: SessionSecuritySettings, wakeKey: WakeKeyPort): JoiningAgent {
   return {
     begin: async (label: string, tenantOrigin: string): Promise<JoinOffer> => {
-      const a: Fields = await askAgent(ask, 'DeviceJoinBegin', { label, tenant_origin: tenantOrigin }, 'DeviceJoinOffer', FAILURE);
+      const key: Uint8Array | null = await wakeKey();
+      const fields: JoinBeginFields = { label, tenant_origin: tenantOrigin, wake_key_b64: key === null ? null : toBase64Url(key) };
+      const a: Fields = await askAgent(ask, 'DeviceJoinBegin', fields, 'DeviceJoinOffer', FAILURE);
       return { pairingId: text(a, 'pairing_id'), qrText: text(a, 'qr_text'), offer: bytesOf(a, 'offer_b64'), digestHex: text(a, 'digest_hex') };
     },
     hello: async (pairingId: string, hello: Uint8Array): Promise<string> => {

@@ -55,7 +55,6 @@ import { consoleRingSnapshot, installConsoleRing } from './lib/bug-report/ring';
 import { redactText } from './lib/bug-report/redact';
 import { domFallback } from './lib/recovery-route/dom-fallback';
 import { describeFailure } from './lib/failure-message';
-import { provideMobileSeam } from './lib/mobile-onboarding/lane-seams';
 import { persistentStorageSeam } from './lib/mobile-persist/persistent-storage';
 
 // First, so a report can hold what went wrong while the app was still starting.

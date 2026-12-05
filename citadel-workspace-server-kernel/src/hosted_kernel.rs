@@ -49,9 +49,7 @@ pub(crate) async fn hosted_kernel(
     kernel.set_turn_usage_sink(telemetry.turn_usage);
     kernel.set_billing_portal(billing_portal);
     kernel.set_push_targets(push_targets);
-    let keys = kernel::mailbox::verifier::CertifiedKeys::new(std::sync::Arc::new(
-        kernel::mailbox::verifier::NodeIdentities(kernel.node_remote.clone()),
-    ));
+    let keys = kernel::mailbox::verifier::CertifiedKeys::new(kernel.published_identities());
     kernel.set_mailbox(kernel::mailbox::KernelMailbox::new(
         mailbox,
         mailbox_limits,

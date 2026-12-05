@@ -385,12 +385,18 @@ pub enum WorkspaceProtocolRequest {
     /// sealed to it (citadel-wake-seal) inside the push service's P-256 layer, so a break of P-256
     /// exposes only that the device has mail. A registration without a valid one is refused;
     /// there is no plaintext fallback.
+    ///
+    /// `device_certificate` is the device's certificate (base64url bincode), made by the
+    /// account's identity: it must be for `device_id` (32 lowercase hex characters) and name
+    /// `wake_key` by its digest, and the account's published revocation list must not revoke it.
+    /// Anything else is refused, so a session alone cannot point the account's wakes elsewhere.
     RegisterPushTarget {
         device_id: String,
         endpoint: String,
         p256dh: String,
         auth: String,
         wake_key: String,
+        device_certificate: String,
     },
 
     /// Forget this device's push subscription. `PushTargetUnregistered`.

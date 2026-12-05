@@ -128,7 +128,9 @@ Code: `citadel_user::device_pairing` (`JoiningDevice` → `HeardPairing` → `Co
    tap, a forged proof or no proof leaves the root where it was. Losing every device loses the
    identity, and peers then see "key changed". The UI says so wherever the last device is
    removed and before a handover.
-4. **The server publishes revocation lists.** The first publish pins the identity key. A later
+4. **The server publishes revocation lists.** The primary publishes before it certifies anything
+   the server later checks: its own wake key, or a device it approves. Until its first revoke
+   that is an empty list at epoch 0. The first publish pins the identity key. A later
    list must be signed by it and carry a higher epoch, and it removes the revoked devices'
    bundles. The server swaps the stored list into every relayed kex whose sender's is older. A
    peer therefore refuses a revoked device (690) even when that device talks only to it.

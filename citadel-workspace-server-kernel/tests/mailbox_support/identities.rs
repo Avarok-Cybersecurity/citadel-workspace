@@ -9,9 +9,8 @@ use citadel_user::account_signing_key::AccountSigningKey;
 use citadel_user::device_cert::{DeviceCertificate, RevocationList};
 use citadel_user::device_cert_mailbox::PublishedMailboxKey;
 use citadel_user::device_roster::PublishedRevocations;
-use citadel_workspace_server_kernel::kernel::mailbox::verifier::{
-    CertifiedKeys, PublishedIdentities,
-};
+use citadel_workspace_server_kernel::kernel::mailbox::verifier::CertifiedKeys;
+use citadel_workspace_server_kernel::kernel::push_wake_keys::PublishedIdentities;
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 
@@ -62,7 +61,7 @@ impl Published {
 
 #[async_trait]
 impl PublishedIdentities for Published {
-    async fn of(&self, cid: u64) -> Result<Option<PublishedRevocations>, String> {
+    async fn published(&self, cid: u64) -> Result<Option<PublishedRevocations>, String> {
         Ok(self.0.lock().unwrap().get(&cid).cloned())
     }
 }

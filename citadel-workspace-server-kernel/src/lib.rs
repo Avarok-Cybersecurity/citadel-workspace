@@ -1094,9 +1094,7 @@ pub async fn run_server_with_site_verify(
     // name. Kept in the backend chosen above, so a stored backend keeps it across a restart.
     let mailbox = kernel::mailbox::config::resolve(config.mailbox.as_ref())?;
     let rows = kernel.domain_operations.backend_tx_manager.clone();
-    let keys = kernel::mailbox::verifier::CertifiedKeys::new(std::sync::Arc::new(
-        kernel::mailbox::verifier::NodeIdentities(kernel.node_remote.clone()),
-    ));
+    let keys = kernel::mailbox::verifier::CertifiedKeys::new(kernel.published_identities());
     kernel.set_mailbox(kernel::mailbox::KernelMailbox::native(rows, mailbox, keys));
     spawn_purges(kernel.clone());
     let mut builder = NodeBuilder::<StackedRatchet>::default();
