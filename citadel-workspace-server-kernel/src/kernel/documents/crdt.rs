@@ -48,3 +48,11 @@ pub(crate) fn first_uncovered(needed: &Clocks, held: &Clocks) -> Option<(u64, u6
 
 /// The reserved client of the blank document's base items. No replica writes as it.
 pub(crate) const RESERVED_CLIENT: u64 = ClientId::BLANK.0;
+
+/// Test replicas' buffer for operations that arrive early: room for any log a test writes
+/// (PCND: cdoc-crdt has no default; the server's own is sized from the log in `materialise`).
+#[cfg(test)]
+pub(crate) const TEST_PENDING: cdoc_crdt::PendingLimits = cdoc_crdt::PendingLimits {
+    max_ops: 1 << 16,
+    max_bytes: 1 << 24,
+};

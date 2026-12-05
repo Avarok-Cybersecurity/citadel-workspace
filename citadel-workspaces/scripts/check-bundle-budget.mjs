@@ -407,7 +407,7 @@ const DEFERRED_MODULES = [
 ];
 
 /**
- * The Citadel Docs binaries (public/cdoc, vendored by scripts/sync-cdoc-wasm.sh), in bytes:
+ * The Citadel Docs binaries (public/cdoc, vendored by the parent's scripts/build-cdoc-engine.mjs), in bytes:
  * the editor artefact, which the worker fetches when a document opens, and the PDF artefact,
  * fetched on the first PDF export. Never on the critical path, but each is precached with its
  * glue, so it is part of every install and must stay under workbox's per-file cap

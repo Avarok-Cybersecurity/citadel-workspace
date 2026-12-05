@@ -16,6 +16,13 @@ export interface RibbonEnvironment {
   readClipboard(): Promise<string>;
   /** How shortcut labels name the command key. */
   readonly modifier: 'Ctrl' | '⌘';
+  /** Why this page cannot read or write the clipboard from a button, or null where it can. */
+  readonly clipboard: ClipboardAccess;
+}
+
+export interface ClipboardAccess {
+  readonly read: string | null;
+  readonly write: string | null;
 }
 
 /** The async Clipboard API, which a page served without HTTPS does not have. */
@@ -24,6 +31,16 @@ function systemClipboard(): Clipboard {
   const clipboard: Clipboard | undefined = (navigator as { readonly clipboard?: Clipboard }).clipboard;
   if (clipboard === undefined) throw new Error('This page has no access to the clipboard.');
   return clipboard;
+}
+
+/** What the browser lets a button do with the clipboard: an insecure page has no clipboard, and some browsers never let a page read it. */
+function clipboardAccess(): ClipboardAccess {
+  const clipboard: Partial<Clipboard> | undefined = (navigator as { readonly clipboard?: Partial<Clipboard> }).clipboard;
+  if (clipboard === undefined) return { read: 'This page has no access to the clipboard.', write: 'This page has no access to the clipboard.' };
+  return {
+    read: typeof clipboard.readText === 'function' ? null : 'This browser does not let pages read the clipboard.',
+    write: typeof clipboard.writeText === 'function' ? null : 'This browser does not let pages write to the clipboard.',
+  };
 }
 
 export function browserRibbonEnvironment(): RibbonEnvironment {
@@ -35,5 +52,6 @@ export function browserRibbonEnvironment(): RibbonEnvironment {
     writeClipboard: async (text: string): Promise<void> => systemClipboard().writeText(text),
     readClipboard: async (): Promise<string> => systemClipboard().readText(),
     modifier: mac ? '⌘' : 'Ctrl',
+    clipboard: clipboardAccess(),
   };
 }

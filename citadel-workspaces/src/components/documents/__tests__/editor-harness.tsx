@@ -12,6 +12,12 @@ import type { EditorOrigin } from '@/lib/cdoc/editor/controller';
 import { ManualFrames, ManualRepeat } from './manual-clock';
 import { PAINT_AHEAD_MOUNTS_PER_TICK, PAINT_AHEAD_PAGES } from '@/lib/cdoc/paint/paint-config';
 import { NO_PICTURES } from '@/lib/cdoc/__tests__/no-pictures';
+import { DocsRibbon } from '../ribbon/DocsRibbon';
+import { EditorControllerContext } from '../ribbon/editor-context';
+import { FIXED_ENVIRONMENT, MAY_EDIT } from '../ribbon/__tests__/render-ribbon';
+
+/** Who the harness's comments are signed by. */
+export const HARNESS_AUTHOR: string = 'Ada';
 
 const VIEWPORT_PX: number = 800;
 
@@ -62,19 +68,25 @@ export async function mount(mode: 'worker' | 'main-thread', options: Partial<Mou
   const editor: EditorSession = await EditorSession.open({ client: runtime.client, renderer: runtime.renderer, pictures: NO_PICTURES }, 11n, from);
   const errors: unknown[] = [];
   const clipboard: string[] = [];
+  // Inside the ribbon, as DocsCanvas mounts it: the page view's context menu runs through it.
   render(
-    <EditorPageView
-      editor={editor} renderer={runtime.renderer} zoom={1} dpr={1} onZoomChange={() => undefined} onPageStatus={() => undefined}
-      input={{
-        platform: 'other', undoPauseMs: 60_000, onError: (e: unknown) => errors.push(e), overlayContext: runtime.overlayContext,
-        writeClipboard: async (text: string): Promise<void> => {
-          if (clipboardPolicy === 'refuses') throw new Error('NotAllowedError: Write permission denied.');
-          clipboard.push(text);
-        },
-        caretBlink: { phaseMs: 530, repeat: blink.repeat, reducedMotion }, frame: frames.frame,
-      }}
-      paintAhead={{ warmPages: PAINT_AHEAD_PAGES, mountsPerTick: PAINT_AHEAD_MOUNTS_PER_TICK, idle: idle.frame }}
-    />,
+    <EditorControllerContext.Provider value={editor}>
+      <DocsRibbon edit={MAY_EDIT} commentAuthor={HARNESS_AUTHOR} environment={FIXED_ENVIRONMENT} pictures={null} statusSlot={null}>
+        <EditorPageView
+          editor={editor} renderer={runtime.renderer} zoom={1} dpr={1} onZoomChange={() => undefined} onPageStatus={() => undefined}
+          input={{
+            platform: 'other', undoPauseMs: 60_000, onError: (e: unknown) => errors.push(e), overlayContext: runtime.overlayContext,
+            writeClipboard: async (text: string): Promise<void> => {
+              if (clipboardPolicy === 'refuses') throw new Error('NotAllowedError: Write permission denied.');
+              clipboard.push(text);
+            },
+            caretBlink: { phaseMs: 530, repeat: blink.repeat, reducedMotion }, frame: frames.frame,
+          }}
+          paintAhead={{ warmPages: PAINT_AHEAD_PAGES, mountsPerTick: PAINT_AHEAD_MOUNTS_PER_TICK, idle: idle.frame }}
+          menu={{ commentAuthor: HARNESS_AUTHOR, pictures: null }}
+        />
+      </DocsRibbon>
+    </EditorControllerContext.Provider>,
   );
   const input: HTMLTextAreaElement = await screen.findByTestId('editor-input') as HTMLTextAreaElement;
   await waitFor(() => expect(runtime.painted.some((t) => t.sizes.length > 0)).toBe(true));

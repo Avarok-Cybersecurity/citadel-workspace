@@ -22,7 +22,7 @@ import type { ChatDocumentSync } from '../../chat-sync';
 import type { Keeper } from '../../../collab/replica-keeper';
 import { CLEAN, FakeChannel, type Faults } from './fake-channel';
 import { FakeAgentLocalDb } from './fake-agent-local-db';
-import { apartSnapshotDiff } from './apart-snapshot-diff';
+import { apartSnapshotDiff } from '../../../collab/__tests__/doubles/real-replicas';
 import { Rng } from './rng';
 
 export const ALICE: bigint = 10_000_000_000_000_000_001n;

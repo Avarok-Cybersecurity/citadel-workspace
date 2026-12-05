@@ -17,6 +17,9 @@ import type { Created, RemoteReport, SelectionText } from './wire/decode-result'
 import type { Story } from './editor-commands';
 import type { DocumentStyle } from './wire/decode-v4-records';
 import type { Collected } from './wire/decode-records';
+import type { EditorContext, TableFrame } from './context-values';
+
+export * from './context-values';
 
 export type { DocumentStyle } from './wire/decode-v4-records';
 
@@ -48,6 +51,21 @@ export interface EditorState {
    * caret and selection are drawn on the first of those pages only (cdoc-edit).
    */
   readonly story: Story;
+  /** What produced this state: a local command or report, or a peer's update. */
+  readonly origin: StateOrigin;
+}
+
+/**
+ * Only a local state may scroll the caret into view: a peer's update never moves the person's
+ * view. A peer's carries where the content at the top of the viewport (the page view's scroll
+ * anchor, EditorView.anchorScrollAt) was before and after it, so the view can follow that content
+ * exactly; null with no anchor, or one this replica cannot place.
+ */
+export type StateOrigin = { readonly kind: 'local' } | { readonly kind: 'remote'; readonly anchor: AnchorMove | null };
+
+export interface AnchorMove {
+  readonly before: PageRect;
+  readonly after: PageRect;
 }
 
 /** A peer's update applied: the state after it, and what it left waiting (null: nothing). */
@@ -170,6 +188,10 @@ export interface EditorController {
   pictureLimit(): Promise<number>;
   /** The selection as plain text, empty when it is collapsed: what copy and cut put on the clipboard. */
   selectionText(): Promise<string>;
+  /** What is at the selection, for a context menu: the link around the caret, the image, the table cell. */
+  context(): Promise<EditorContext>;
+  /** The body tables laid out on zero-based `page`, for resizing their columns and rows by their borders. */
+  tableFrames(page: number): Promise<readonly TableFrame[]>;
   /** The document's style sheet, each style as it resolves, for the styles gallery. */
   styles(): Promise<DocumentStyle[]>;
   /** The live document as a file. */

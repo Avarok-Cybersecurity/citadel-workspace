@@ -5,24 +5,13 @@
  * overtakes the one before it), and a failed command leaves the state as it was.
  */
 import {
-  COMMAND_OPCODES,
-  SET_VIEWPORT_OPCODE,
-  type AddedImage,
-  type EditorCommand,
-  type EditorCommandName,
-  type EditorCommands,
-  type EditorController,
-  type EditorEvents,
-  type EditorOrigin,
-  type EditorPosition,
-  type EditorState,
-  type PeerView,
-  type RemoteApplied,
-  type SelectAt,
+  SET_VIEWPORT_OPCODE, type AddedImage, type EditorCommand, type EditorCommands, type EditorContext, type EditorController, type EditorEvents,
+  type EditorOrigin, type EditorPosition, type EditorState, type PeerView, type RemoteApplied, type SelectAt, type StateOrigin, type TableFrame,
 } from './controller';
+import { decodeContext, decodeFrames } from './wire/decode-context';
 import { Emitter } from './emitter';
 import { encodeCommand } from './wire/encode-command';
-import { decodeAddedImage, decodeAwareness, decodeCollected, decodePeerView, decodePosition, type Awareness, type Collected } from './wire/decode-records';
+import { decodeAddedImage, decodeAwareness, decodeCollected, decodePeerView, type Awareness, type Collected } from './wire/decode-records';
 import { decodeResult, type EditorResult } from './wire/decode-result';
 import { decodeChunks, decodeStyles, type DocumentStyle } from './wire/decode-v4-records';
 import { readExportReport, readImportReport } from './file-reports';
@@ -33,7 +22,8 @@ import { PeerSet } from './peer-set';
 import { sameValue } from './same-value';
 import { SessionPictures } from '../pictures/session-pictures';
 import { embedsPictures, picturesAbsent } from '../pictures/picture-export';
-
+import { hitTestOn, peerViewOn, ScrollAnchor, type AnchorPoint } from './scroll-anchor';
+import { commandMethods, composingAfter, LOCAL } from './command-methods';
 import type { EditorSessionDeps, EditorView } from './editor-view';
 
 export type { EditorSessionDeps, EditorView };
@@ -48,21 +38,17 @@ export class EditorSession implements EditorController, EditorView {
   readonly peers: PeerSet = new PeerSet();
   readonly commands: EditorCommands;
   private readonly pictures: SessionPictures;
+  private readonly anchor: ScrollAnchor;
 
   private constructor(private readonly deps: EditorSessionDeps, initial: EditorState, sizes: Int32Array, readonly importReport: ImportReport | null) {
     this.current = initial;
     this.sizes = sizes;
+    this.anchor = ScrollAnchor.over(deps.client);
     this.pictures = new SessionPictures({
       access: deps.pictures, client: deps.client, renderer: deps.renderer, hold: (bytes: Uint8Array, maxBytes: number): Promise<AddedImage> => this.hold(bytes, maxBytes),
       repaint: (dirtyPages: readonly number[]): void => this.events.emit('pages', { pageCount: this.current.pageCount, dirtyPages }),
     });
-    // One method per command name, each building that command; the type is EditorCommands by
-    // construction (a name from COMMAND_OPCODES plus that command's own fields).
-    const entries: Array<[EditorCommandName, (args?: object) => Promise<EditorState>]> = (Object.keys(COMMAND_OPCODES) as EditorCommandName[]).map((name: EditorCommandName): [EditorCommandName, (args?: object) => Promise<EditorState>] => [
-      name,
-      (args?: object): Promise<EditorState> => this.execute({ ...args, name } as EditorCommand),
-    ]);
-    this.commands = Object.fromEntries(entries) as EditorCommands;
+    this.commands = commandMethods((command: EditorCommand): Promise<EditorState> => this.execute(command));
   }
 
   static async open(deps: EditorSessionDeps, client: bigint, from: EditorOrigin): Promise<EditorSession> {
@@ -74,7 +60,7 @@ export class EditorSession implements EditorController, EditorView {
     const session: EditorSession = new EditorSession(deps, {
       anchor: own.anchor, head: own.head, caret: view.caret, selectionRects: view.selectionRects,
       caretPage: view.caret?.page ?? null, pageCount, composing: false, caretFormatting: { known: false },
-      created: [], selectionText: { complete: true, text: '' }, story: { kind: 'body' },
+      created: [], selectionText: { complete: true, text: '' }, story: { kind: 'body' }, origin: LOCAL,
     }, opened.pageSizes, from.kind === 'bytes' && opened.importReportJson !== null ? readImportReport(opened.importReportJson, from.format) : null);
     await session.pictures.keepImported(from).catch((error: unknown): never => { session.dispose(); throw error; });
     return session;
@@ -102,15 +88,12 @@ export class EditorSession implements EditorController, EditorView {
   /** Runs `command` now: only ever inside a serial task. */
   private async apply(command: EditorCommand): Promise<EditorState> {
     const { result } = await this.deps.client.request({ kind: 'apply', record: encodeCommand(command) });
-    const composing: boolean = command.name === 'compositionStart' || command.name === 'compositionUpdate'
-      ? true
-      : command.name === 'compositionCommit' || command.name === 'compositionCancel' ? false : this.current.composing;
-    return this.adopt(decodeResult(result), true, composing);
+    return this.adopt(decodeResult(result), LOCAL, composingAfter(command, this.current.composing));
   }
 
   selectAt(page: number, x: number, y: number, how: SelectAt): Promise<EditorState> {
     return this.serial(async (): Promise<EditorState> => {
-      const at: EditorPosition = decodePosition((await this.deps.client.request({ kind: 'hitTest', page, x, y })).position);
+      const at: EditorPosition = await hitTestOn(this.deps.client, page, x, y);
       switch (how.kind) {
         case 'caret': return this.apply({ name: 'setSelection', anchor: at, head: at });
         case 'extend': return this.apply({ name: 'setSelection', anchor: this.current.anchor, head: at });
@@ -127,26 +110,32 @@ export class EditorSession implements EditorController, EditorView {
     const record: Uint8Array = w.finish();
     return this.serial(async (): Promise<EditorState> => {
       const { result } = await this.deps.client.request({ kind: 'apply', record });
-      return this.adopt(decodeResult(result), true, this.current.composing);
+      return this.adopt(decodeResult(result), LOCAL, this.current.composing);
     });
   }
 
   applyRemote(update: Uint8Array): Promise<RemoteApplied> {
     return this.serial(async (): Promise<RemoteApplied> => {
-      const { result } = await this.deps.client.request({ kind: 'applyRemote', update: update.slice() });
-      const decoded: EditorResult = decodeResult(result);
+      const { value, anchor } = await this.anchor.around(async () => (await this.deps.client.request({ kind: 'applyRemote', update: update.slice() })).result);
+      const decoded: EditorResult = decodeResult(value);
       if (decoded.remote === null) throw new Error('editor record: an applyRemote result has no remote section');
-      return { state: await this.adopt(decoded, false, this.current.composing), remote: decoded.remote };
+      return { state: await this.adopt(decoded, { kind: 'remote', anchor }, this.current.composing), remote: decoded.remote };
     });
   }
 
-  private async adopt(r: EditorResult, local: boolean, composing: boolean): Promise<EditorState> {
+  /** The content at these page points is what the view keeps still under peers' updates (scroll-anchor.ts). */
+  anchorScrollAt(points: readonly AnchorPoint[]): Promise<void> {
+    return this.serial((): Promise<void> => this.anchor.at(points));
+  }
+
+  private async adopt(r: EditorResult, origin: StateOrigin, composing: boolean): Promise<EditorState> {
+    const local: boolean = origin.kind === 'local';
     if (r.dirtyPages.length > 0) await this.deps.renderer.invalidate(r.dirtyPages);
     const countChanged: boolean = r.pageCount !== this.current.pageCount;
     if (countChanged) this.sizes = (await this.deps.client.request({ kind: 'pageSizes' })).pageSizes;
     const next: EditorState = {
       anchor: r.anchor, head: r.head, caret: r.caret, selectionRects: r.selectionRects, caretPage: r.caret?.page ?? null,
-      pageCount: r.pageCount, composing, caretFormatting: r.formatting, created: r.created, selectionText: r.selectionText, story: r.story,
+      pageCount: r.pageCount, composing, caretFormatting: r.formatting, created: r.created, selectionText: r.selectionText, story: r.story, origin,
     };
     // A result that changes nothing (most viewport reports while scrolling) keeps the state and
     // tells no one: every listener (the ribbon, the overlays, presence) would redo its work for
@@ -160,7 +149,7 @@ export class EditorSession implements EditorController, EditorView {
   }
 
   hitTest(page: number, x: number, y: number): Promise<EditorPosition> {
-    return this.serial(async () => decodePosition((await this.deps.client.request({ kind: 'hitTest', page, x, y })).position));
+    return this.serial((): Promise<EditorPosition> => hitTestOn(this.deps.client, page, x, y));
   }
 
   snapshot(): Promise<Uint8Array> {
@@ -172,7 +161,7 @@ export class EditorSession implements EditorController, EditorView {
   }
 
   peerView(record: Uint8Array): Promise<PeerView> {
-    return this.serial(async () => decodePeerView((await this.deps.client.request({ kind: 'peerView', record: record.slice() })).record));
+    return this.serial((): Promise<PeerView> => peerViewOn(this.deps.client, record.slice()));
   }
 
   stateVector(): Promise<Uint8Array> {
@@ -196,6 +185,14 @@ export class EditorSession implements EditorController, EditorView {
 
   selectionText(): Promise<string> {
     return this.serial(async (): Promise<string> => (await this.deps.client.request({ kind: 'selectionText' })).text);
+  }
+
+  context(): Promise<EditorContext> {
+    return this.serial(async (): Promise<EditorContext> => decodeContext((await this.deps.client.request({ kind: 'context' })).record));
+  }
+
+  tableFrames(page: number): Promise<readonly TableFrame[]> {
+    return this.serial(async (): Promise<readonly TableFrame[]> => decodeFrames((await this.deps.client.request({ kind: 'tableFrames', page })).record));
   }
 
   async exportAs(target: ExportTarget): Promise<ExportedFile> {
