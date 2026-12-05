@@ -6,17 +6,21 @@
  * Open every page before anyone types: a page that joins late gets only what is typed after.
  *
  * `window.docsHarnessCollab` reports how many updates this page sent and applied, inserts text
- * as a paste would (one update, for a long document fast), reads the whole text, and holds this
- * page's updates back until released (two people typing before either sees the other).
+ * as a paste would (one update, for a long document fast) and a table at the caret, reads the
+ * whole text and the first page's tables, and holds this page's updates back until released (two
+ * people typing before either sees the other).
  */
 import type { EditorSession } from '@/lib/cdoc/editor/editor-session';
-import type { EditorOrigin } from '@/lib/cdoc/editor/controller';
+import type { EditorOrigin, RowHeightRule, TableFrame } from '@/lib/cdoc/editor/controller';
 import type { ReplicaKeeper } from '@/components/documents/use-docs-document';
 
 export interface HarnessCollab {
   readonly sent: () => number;
   readonly applied: () => number;
   readonly insert: (text: string) => Promise<void>;
+  readonly insertTable: (rows: number, cols: number) => Promise<void>;
+  /** The first page's body tables, as this page's replica has them (check-docs-context-menu.mjs). */
+  readonly tables: () => Promise<readonly TableShape[]>;
   /** Resolves once every request the page made so far (a scroll anchor's included) is answered. */
   readonly settled: () => Promise<void>;
   /** Selects everything and reads it: the caret is lost, so a check reads it last. */
@@ -25,6 +29,13 @@ export interface HarnessCollab {
   readonly hold: () => void;
   /** Sends what waited, in order, and stops holding. */
   readonly release: () => void;
+}
+
+export interface TableShape {
+  readonly rows: number;
+  readonly cols: number;
+  readonly widths: readonly number[];
+  readonly heights: readonly RowHeightRule[];
 }
 
 declare global {
@@ -62,6 +73,10 @@ export function relayKeeper(room: string): ReplicaKeeper {
         sent: (): number => sent,
         applied: (): number => applied,
         insert: async (text: string): Promise<void> => { await opened.execute({ name: 'insertText', text }); },
+        insertTable: async (rows: number, cols: number): Promise<void> => { await opened.execute({ name: 'insertTable', rows, cols }); },
+        tables: async (): Promise<readonly TableShape[]> => (await opened.tableFrames(0)).map((f: TableFrame): TableShape => ({
+          rows: f.sizes.rowHeights.length, cols: f.sizes.columnWidths.length, widths: f.sizes.columnWidths, heights: f.sizes.rowHeights,
+        })),
         settled: async (): Promise<void> => { await opened.awareness(); },
         allText: async (): Promise<string> => {
           await opened.execute({ name: 'selectAll' });

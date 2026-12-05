@@ -17,6 +17,9 @@ import type { Created, RemoteReport, SelectionText } from './wire/decode-result'
 import type { Story } from './editor-commands';
 import type { DocumentStyle } from './wire/decode-v4-records';
 import type { Collected } from './wire/decode-records';
+import type { EditorContext, TableFrame } from './context-values';
+
+export * from './context-values';
 
 export type { DocumentStyle } from './wire/decode-v4-records';
 
@@ -185,6 +188,10 @@ export interface EditorController {
   pictureLimit(): Promise<number>;
   /** The selection as plain text, empty when it is collapsed: what copy and cut put on the clipboard. */
   selectionText(): Promise<string>;
+  /** What is at the selection, for a context menu: the link around the caret, the image, the table cell. */
+  context(): Promise<EditorContext>;
+  /** The body tables laid out on zero-based `page`, for resizing their columns and rows by their borders. */
+  tableFrames(page: number): Promise<readonly TableFrame[]>;
   /** The document's style sheet, each style as it resolves, for the styles gallery. */
   styles(): Promise<DocumentStyle[]>;
   /** The live document as a file. */

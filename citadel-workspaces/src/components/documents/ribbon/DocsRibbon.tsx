@@ -9,7 +9,7 @@
  * (`statusSlot`), under the page instead of over it. On a phone the tabs keep their row, the
  * groups fold to buttons, and the status line sits under the toolbar.
  */
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { TooltipProvider } from '@/components/ui/tooltip';
@@ -45,9 +45,11 @@ export interface DocsRibbonProps {
   readonly pictures: string | null;
   /** Where the status line sits at desktop width (the host's status bar); null puts it under the toolbar. */
   readonly statusSlot: HTMLElement | null;
+  /** What else drives the editor through this ribbon's runner (the page view's context menu). */
+  readonly children?: ReactNode;
 }
 
-export function DocsRibbon({ edit, commentAuthor, environment, pictures, statusSlot }: DocsRibbonProps): JSX.Element | null {
+export function DocsRibbon({ edit, commentAuthor, environment, pictures, statusSlot, children }: DocsRibbonProps): JSX.Element | null {
   const editor: RibbonEditor | null = useEditorController();
   const state: EditorState | null = useEditorState(editor);
   const compact: boolean = useIsMobile();
@@ -92,6 +94,7 @@ export function DocsRibbon({ edit, commentAuthor, environment, pictures, statusS
           {compact || statusSlot === null ? status : createPortal(status, statusSlot)}
         </Tabs>
       </TooltipProvider>
+      {children}
     </RibbonContext.Provider>
   );
 }

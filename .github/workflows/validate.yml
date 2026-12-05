@@ -1888,6 +1888,9 @@ jobs:
           # Two pages edit one live document: the other person's typing and line breaks above and at
           # your caret never move it, never scroll your view, and your own typing still reveals it.
           - { name: Docs stable caret, run: 'npm run check:docs-stable-caret' }
+          # The document's context menu (pointer, Shift+F10, the menu key) and table borders, at 1280 and 390 px:
+          # on screen, 44px rows, axe clean light and dark, and a peer's page shows each table edit and resize.
+          - { name: Docs context menu, run: 'npm run check:docs-context-menu' }
           # A live document open in a chat: the conversation docked beside it (tabs below 1024px), three rows over
           # the page at desktop, its share of the window, 44px chrome, no overlap at 2000/1280/390/375 px, axe, and the dock's motion per tier.
           - { name: Doc dock geometry, run: 'npm run check:doc-dock' }

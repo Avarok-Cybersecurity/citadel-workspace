@@ -29,6 +29,8 @@ export interface PageStatus {
 
 export interface ColumnEditing {
   readonly revisionOf: (page: number) => number;
+  /** What the editor puts over a page besides its overlays (the table borders' handles). */
+  readonly decorate: (page: number, scale: DeviceScale) => ReactNode;
   readonly sceneOf: (page: number, scale: DeviceScale) => OverlayScene;
   readonly overlayContext: OverlayContextOf;
   /** The local caret: the hidden textarea sits there, so an IME's candidate window does too. */
@@ -218,6 +220,7 @@ export function PageColumn({ renderer, sizes, zoom, dpr, onZoomChange, onPageSta
             <PageCanvas
               key={box.pageNumber} renderer={renderer} placed={place(box, columnWidth, origin, dpr)} zoom={zoom} dpr={dpr} pageCount={total}
               onPaintError={onPaintError} revision={editing?.revisionOf(box.pageNumber) ?? 0} priority={warm.visible.has(box.pageNumber) ? 'visible' : 'ahead'}
+              decoration={editing?.decorate(box.pageNumber, deviceScale(zoom, dpr)) ?? null}
               overlay={editing === null || sizes === null ? null : {
                 width: sizes[2 * box.pageNumber], height: sizes[2 * box.pageNumber + 1],
                 scene: editing.sceneOf(box.pageNumber, deviceScale(zoom, dpr)), contextOf: editing.overlayContext, caretShown: editing.caretShown,

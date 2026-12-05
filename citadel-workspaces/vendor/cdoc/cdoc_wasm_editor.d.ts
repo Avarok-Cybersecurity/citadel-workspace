@@ -55,6 +55,11 @@ export class EditorHandle {
      */
     static blank(client: bigint, fonts: EditorSealedFonts): EditorHandle;
     /**
+     * The context record (`"CDX" 0x01`): the link around the caret, the image selected or
+     * beside the caret, the caret's table cell (docs/edit-commands.md).
+     */
+    context(): Uint8Array;
+    /**
      * Adds to `images` every image this editor holds that its pages draw, for the PDF
      * artefact's `RenderAssets.addImage`.
      */
@@ -153,6 +158,11 @@ export class EditorHandle {
      * resolves to, for the styles gallery.
      */
     styles(): Uint8Array;
+    /**
+     * The table frames record (`"CDF" 0x01`) of the body tables on `page`: each table's
+     * sizes and its cells' boxes, for resizing columns and rows by their borders.
+     */
+    tableFrames(page: number): Uint8Array;
 }
 
 /**
@@ -454,6 +464,7 @@ export interface InitOutput {
     readonly editorhandle_applyRemote: (a: number, b: number, c: number, d: number, e: number) => [number, number, number, number];
     readonly editorhandle_awareness: (a: number) => [number, number];
     readonly editorhandle_blank: (a: bigint, b: number) => [number, number, number];
+    readonly editorhandle_context: (a: number) => [number, number, number, number];
     readonly editorhandle_drawnImages: (a: number, b: number) => void;
     readonly editorhandle_encodeDiff: (a: number, b: number, c: number) => [number, number, number, number];
     readonly editorhandle_encodeDiffChunked: (a: number, b: number, c: number, d: number) => [number, number, number, number];
@@ -475,6 +486,7 @@ export interface InitOutput {
     readonly editorhandle_snapshot: (a: number) => [number, number];
     readonly editorhandle_stateVector: (a: number) => [number, number];
     readonly editorhandle_styles: (a: number) => [number, number, number, number];
+    readonly editorhandle_tableFrames: (a: number, b: number) => [number, number, number, number];
     readonly face_metrics: (a: number, b: number, c: number, d: number, e: number) => [number, number, number, number];
     readonly fileexport_bytes: (a: number) => [number, number];
     readonly fileexport_reportJson: (a: number) => [number, number];

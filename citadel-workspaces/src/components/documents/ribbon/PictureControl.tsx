@@ -25,7 +25,8 @@ async function added(file: File, editor: RibbonEditor, ribbon: Ribbon): Promise<
   }
 }
 
-async function insertPicture(file: File, editor: RibbonEditor, ribbon: Ribbon): Promise<void> {
+/** Inserts `file` at the caret, replacing the selection (a selected picture, to replace it). */
+export async function insertPicture(file: File, editor: RibbonEditor, ribbon: Ribbon): Promise<void> {
   if (!PICTURE_TYPES.includes(file.type)) throw new Error(`${file.name} is not a PNG or JPEG picture.`);
   // The document's limit (its store's), asked before the file is read: a picture over it is never read or sent.
   const max: number = await editor.pictureLimit();

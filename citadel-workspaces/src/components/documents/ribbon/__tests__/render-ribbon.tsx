@@ -48,6 +48,7 @@ export const FIXED_ENVIRONMENT: RibbonEnvironment = {
   writeClipboard: (t: string): Promise<void> => UNUSED_CLIPBOARD.write(t),
   readClipboard: (): Promise<string> => UNUSED_CLIPBOARD.read(),
   modifier: 'Ctrl',
+  clipboard: { read: null, write: null },
 };
 
 export const MAY_EDIT: ActionGate = { enabled: true, reason: null };

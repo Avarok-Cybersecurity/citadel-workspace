@@ -5,20 +5,10 @@
  * overtakes the one before it), and a failed command leaves the state as it was.
  */
 import {
-  SET_VIEWPORT_OPCODE,
-  type AddedImage,
-  type EditorCommand,
-  type EditorCommands,
-  type EditorController,
-  type EditorEvents,
-  type EditorOrigin,
-  type EditorPosition,
-  type EditorState,
-  type PeerView,
-  type RemoteApplied,
-  type SelectAt,
-  type StateOrigin,
+  SET_VIEWPORT_OPCODE, type AddedImage, type EditorCommand, type EditorCommands, type EditorContext, type EditorController, type EditorEvents,
+  type EditorOrigin, type EditorPosition, type EditorState, type PeerView, type RemoteApplied, type SelectAt, type StateOrigin, type TableFrame,
 } from './controller';
+import { decodeContext, decodeFrames } from './wire/decode-context';
 import { Emitter } from './emitter';
 import { encodeCommand } from './wire/encode-command';
 import { decodeAddedImage, decodeAwareness, decodeCollected, decodePeerView, type Awareness, type Collected } from './wire/decode-records';
@@ -195,6 +185,14 @@ export class EditorSession implements EditorController, EditorView {
 
   selectionText(): Promise<string> {
     return this.serial(async (): Promise<string> => (await this.deps.client.request({ kind: 'selectionText' })).text);
+  }
+
+  context(): Promise<EditorContext> {
+    return this.serial(async (): Promise<EditorContext> => decodeContext((await this.deps.client.request({ kind: 'context' })).record));
+  }
+
+  tableFrames(page: number): Promise<readonly TableFrame[]> {
+    return this.serial(async (): Promise<readonly TableFrame[]> => decodeFrames((await this.deps.client.request({ kind: 'tableFrames', page })).record));
   }
 
   async exportAs(target: ExportTarget): Promise<ExportedFile> {

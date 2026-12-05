@@ -48,6 +48,10 @@ export interface EditorSurface {
   readonly caretShown: boolean;
   readonly focusRing: boolean;
   readonly moveCaretTo: (point: PagePoint, extend: boolean) => void;
+  /** The page point under a client point, or null when it is not over a page. */
+  readonly locate: (target: EventTarget | null, clientX: number, clientY: number) => PagePoint | null;
+  /** Where a page point is on screen, client px, or null when its page is not laid out. */
+  readonly clientOf: (point: PagePoint) => { readonly x: number; readonly y: number } | null;
   readonly origin: StateOrigin;
   readonly anchorScrollAt: (points: readonly PagePoint[]) => void;
   readonly anchorMoves: (listener: (move: AnchorMove) => void) => () => void;
@@ -182,6 +186,17 @@ export function useEditorSurface(editor: EditorSession, scroller: RefObject<HTML
         .hitTest(point.page, point.x, point.y)
         .then((head: EditorState['head']) => editor.execute({ name: 'setSelection', anchor: extend ? anchor : head, head }))
         .catch(onError);
+    },
+    locate: (target: EventTarget | null, clientX: number, clientY: number): PagePoint | null => {
+      const surface: HTMLDivElement | null = scroller.current;
+      return surface === null ? null : locator(surface, () => scaleRef.current)(target, clientX, clientY);
+    },
+    clientOf: (point: PagePoint): { x: number; y: number } | null => {
+      const page: Element | null = scroller.current?.querySelector(`[data-page="${point.page}"]`) ?? null;
+      if (page === null) return null;
+      const box: DOMRect = page.getBoundingClientRect();
+      const css: number = scaleRef.current.css;
+      return { x: box.left + point.x * css, y: box.top + point.y * css };
     },
     origin: state.origin,
     anchorScrollAt,
