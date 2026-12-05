@@ -67,7 +67,7 @@ describe('live documents in the view two peers share', () => {
   it('are listed for the sharer and for the peer who never opened them, however far back', async () => {
     const world: World = new World();
     world.say(ALICE, BOB, 1, { id: 'cdoc-plan', title: 'Launch plan' });
-    for (let at = 2; at < 9; at += 1) world.say(at % 2 === 0 ? BOB : ALICE, at % 2 === 0 ? ALICE : BOB, at);
+    for (let at: number = 2; at < 9; at += 1) world.say(at % 2 === 0 ? BOB : ALICE, at % 2 === 0 ? ALICE : BOB, at);
     world.say(BOB, ALICE, 9, { id: 'cdoc-budget', title: 'Budget' });
 
     expect(await listed(world, ALICE, BOB)).toEqual(['Budget', 'Launch plan']);
