@@ -53,7 +53,10 @@ jobs:
             echo "::error::agent_ref must be a full 40-character lowercase commit id, not '$AGENT_REF'"
             exit 1
           fi
-          git -C citadel-internal-service fetch --no-tags origin "$AGENT_REF"
+          # The clone is shallow, so a ref that merges another line fetches that line's whole history,
+          # and recursing would fetch every submodule commit it ever pinned, some long gone. The
+          # update below fetches only the one the ref pins.
+          git -C citadel-internal-service fetch --no-tags --no-recurse-submodules origin "$AGENT_REF"
           git -C citadel-internal-service checkout --detach "$AGENT_REF"
           git -C citadel-internal-service submodule update --init --recursive
           echo "Building the pkg for agent $AGENT_REF"
