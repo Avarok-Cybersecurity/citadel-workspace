@@ -1,6 +1,6 @@
 # Several devices of one account signed in at once
 
-Status: design, awaiting OK. It lifts the first "Known limits" entry of
+Status: approved 2026-12-04, with the floor kept at 0.12.9 and P2P fan-out to every device. It lifts the first "Known limits" entry of
 [DEVICE-IDENTITY.md](DEVICE-IDENTITY.md). Today a second device is refused with
 `SESSION_ALREADY_CONNECTED` unless it forces the login, which ends the first device's session.
 Code references are to SDK `feat/mobile-devices` `8d695171`, ILM `addc6c3`, agent `dd996a71`,
@@ -34,9 +34,8 @@ Four things in the SDK assume one session per CID.
 4. **Per-CID side state:** `provisional_cid_reservations`, `ResumeTokens`, `EndedSessions`,
    `reattach_holds`, and the peer layer's `admitted` incarnations (`peer_layer.rs`, `is_current`).
 
-The agent is not part of the problem. One agent is one device: its `server_connection_map`
-(`kernel/mod.rs`) keyed by CID holds that device's sessions, and its `SessionAlreadyActive`
-(`requests/connect.rs`) is about sessions inside that one agent. Both stay as they are.
+The agent is not the problem: one agent is one device, so its CID-keyed `server_connection_map`
+and `SessionAlreadyActive` (`requests/connect.rs`) stay as they are.
 
 ## Session identity: (cid, device)
 
@@ -84,9 +83,6 @@ The agent is not part of the problem. One agent is one device: its `server_conne
 | Same (cid, device) already live, no force, no valid resume token | `SESSION_ALREADY_CONNECTED` (unchanged) |
 | Same (cid, device), forced or valid resume token | old session of that device is displaced (unchanged) |
 | Another device of the same cid is live | **admitted alongside**; nothing is displaced |
-| 16 devices live | cannot happen: the roster holds at most `MAX_DEVICES` bundles |
-
-The agent's own `SessionAlreadyActive` stays as it is (see above).
 
 ## Routing
 
@@ -95,10 +91,9 @@ The agent's own `SessionAlreadyActive` stays as it is (see above).
 C2S traffic needs no target. Each session answers on its own `to_primary_stream` with its own
 crypto. Server-originated pushes choose explicitly:
 
-- Pushes about one session go to that session's key. These are `SignalReceived`, `SignalError`,
-  replies to `GetRegisteredPeers` / `GetMutuals`, and device-management replies (`pq_sign_in/
-  devices.rs`). `TrackedPosting` records the origin `SessionKey`, and
-  `route_signal_response_primary` answers to it.
+- About one session → its key: `SignalReceived`, `SignalError`, `GetRegisteredPeers` /
+  `GetMutuals` and device-management replies. `TrackedPosting` records the origin `SessionKey`
+  for `route_signal_response_primary`.
 - Pushes about the account go to `AllOf(cid)`. These are `SignInManagement`, `DevicesRevoked`
   follow-ups, and group broadcasts (`deliver_group_broadcast_signal_to`, `deliver_positioned`).
 
@@ -112,7 +107,7 @@ reached through the R3 mailbox, which is already per device.
 | Signal | Recipient devices | When |
 |---|---|---|
 | `PostRegister`, `Deregister`, `DeregistrationSuccess` | `AllOf(target)` live; else the peer mailbox | at once; mailed ones at the next login of **any** device, consumed on its `SUCCESS_ACK` (`mailbox.rs` `take`/`acknowledge`, unchanged). Registration state lives on the server, so the other devices see it through `GetRegisteredPeers` |
-| `PostConnect` (request) | `AllOf(target)` live, never mailed (unchanged) | it rings every device. The **first** accept binds the pair. The server then sends the other devices `PostConnect` with `invitee_response = Decline` and the reason "answered on another device" |
+| `PostConnect` (request) | `AllOf(target)` live, never mailed (unchanged) | it rings every device. The **first** accept binds the pair. The other devices get `PostConnect` with `invitee_response = Err(Some("answered on another device"))` |
 | `PostConnect` (late accept) | the accepting device | refused with `SignalError`: the posting was consumed |
 | `Kex`, `WebRtcSignaling`, `Disconnect`, `DisconnectUDP`, `PostFileUploadRequest`, `AcceptFileUploadRequest`, server-relayed P2P packets (`route_packet_to`) | the bound device | through the pair binding (below) |
 
@@ -126,11 +121,22 @@ reached through the R3 mailbox, which is already per device.
   (`kex_auth.rs`, `KexAuth.device`).
 - A device whose bound channel ends can dial again, and the next ring may bind another device.
 
+**Every device gets every message.** The channel reaches one device; delivery reaches all. A
+P2P message is sent through R3's `Messenger::send` (`citadel-multipath`, `messenger/send.rs`,
+"fan out to every device of the recipient"), which makes one copy per device of
+`MailboxHost::devices(cid)`, all under one `MessageId`:
+- the bound device: `Route::Direct` over the P2P channel (`ChannelLink`);
+- every other online device: `Route::Forward` through the server (`Router::forward`);
+- every offline device: `Outcome::Stored`, a mailbox deposit taken at its next sign-in.
+
+No device misses it: each copy is retried by the outbox until that device acks
+(`Event::Delivered` per device). None gets it twice: `inbox.rs` dedupes per sender device by
+`seq` within a process, and across a restart the `MessageId` makes the caller's store idempotent.
+
 ### R3 mailbox
 
-R3 names a device `citadel_multipath::DeviceId { cid: Cid, slot: u32 }` and always uses slot 0
-(R3's `sessions.rs`, `SessionMailbox::open`). Both sides migrate together, as agreed
-with the R3 lane:
+R3 names a device `citadel_multipath::DeviceId { cid, slot: u32 }`, always slot 0 (R3's
+`sessions.rs`). Both sides migrate together, as agreed with the R3 lane:
 
 - **R3 owns the ids.rs change.** The type becomes `DeviceId { cid: Cid, device: [u8; 16] }`, with
   CBOR `n(1)` 16 bytes long. This applies to envelope headers, `Op::Forward` / `Op::Deposit` `to`,
@@ -140,111 +146,103 @@ with the R3 lane:
   (R3's `kv.rs`) writes the device as hex where it wrote the decimal slot.
 - **One seam on our side.** R3 now exposes `kernel::mailbox::session_device(cid)` (it returns
   slot 0), and `KernelMailbox::open(user_id, device)` takes the device. Its one call site,
-  `async_kernel.rs` ~2125, will pass `ConnectSuccess::device` instead of
-  `session_device(current_cid)`, and `session_device` will be removed. Two devices of one
-  account then hold two `Sessions::live` entries.
-  - `Router::forward` reaches each device live, and `deposit` holds the message for each offline
-    device.
-  - `MailboxHost::devices(cid)` lists the enrolled roster (`DeviceRoster::list`) with each
-    device's published mailbox key.
-- A sender deposits one envelope per recipient device. That is how a message reaches the devices
-  its P2P channel does not.
+  `async_kernel.rs` ~2125, passes `ConnectSuccess::device` instead, and `session_device` goes.
+  Two devices of one account then hold two `Sessions::live` entries.
+- `MailboxHost::devices(cid)` lists the enrolled roster (`DeviceRoster::list`) with each device's
+  published mailbox key: the fan-out list above.
 
 ## ILM queues per device
 
 - Each device runs its own agent and ILM, stored in that agent's `LocalDB`
   (`citadel-internal-service-connector/src/messenger/backend.rs`), so queues are already per device.
-- **The hole is inbound dedup.** The tracker's frontiers (`last_delivered`, `last_received_from`,
-  `has_delivered`; ILM `message_tracker.rs`) are keyed by `PeerId = u64` (connector
-  `messenger/mod.rs`). Each sender device seeds its ids from its own clock
-  (`initial_message_id`). With two of Alice's devices sending to Bob, the later seed's lower ids
-  fall under the earlier device's frontier. `safe_to_ack` then calls them duplicates: they are
-  acked and never delivered. This is the same silent loss that `initial_message_id` describes for
-  a re-installed device.
-- **Fix.** In the connector, `PeerId` becomes `PeerAddress { cid: u64, device: DeviceId }`, which
-  is `Copy`, `Ord`, `Display` and serde.
-  - Outbound carries the agent's own device (`DeviceSignIn`, or `FIRST_DEVICE`); inbound is keyed
-    by the channel's `KexAuth.device`.
-  - LocalDB rows written before the change are read as the peer's `FIRST_DEVICE`.
-  - The ILM crate is generic over `PeerId`, so it gets tests only, no code change.
+- **The hole is inbound dedup.** The tracker's frontiers (ILM `message_tracker.rs`) are keyed by
+  `PeerId = u64` (connector `messenger/mod.rs`), but each sender device seeds its ids from its
+  own clock (`initial_message_id`). When Bob's channel to Alice moves from her device A1 to A2,
+  A2's lower ids fall under A1's frontier; `safe_to_ack` calls them duplicates: acked, never
+  delivered (the loss `initial_message_id` describes for a re-installed device).
+- **Fix.** The connector's `PeerId` becomes `PeerAddress { cid, device }`. It serializes as the
+  cid alone, so the ILM wire is unchanged for 0.12.x agents; the receiving connector sets the
+  device from the channel (`KexAuth.device`, else `FIRST_DEVICE`) before ILM sees the message.
+  LocalDB row keys gain the device; older rows read as `FIRST_DEVICE`. The ILM crate is generic
+  over `PeerId`: tests only.
 
 ## Revocation ends exactly that device's session
 
-- `PublishRevocations` (`pq_sign_in/devices.rs`) already returns `removed` and emits
-  `NodeResult::DevicesRevoked`. After the roster update it will also call a new
-  `session_manager.end_devices(cid, &removed)`, which:
-  - stops each `SessionKey { cid, d }` with a disconnect reason;
-  - drops that key's resume token, reattach hold and pair bindings.
-- Sessions of the account's other devices are untouched.
-- Signing in again is already refused: `syn_candidates` no longer lists the bundle.
+- `PublishRevocations` (`pq_sign_in/devices.rs`) returns `removed` and emits `DevicesRevoked`;
+  it will also call a new `session_manager.end_devices(cid, &removed)`, which stops each
+  `SessionKey { cid, d }` (told why, if gated in) and drops its resume token, reattach hold and
+  pair bindings. Other devices' sessions are untouched; `syn_candidates` already refuses
+  re-sign-in.
 - The kernel's `DevicesRevoked` handler calls `MailboxHost::revoke(dev)` for each device, and
   also cleans up that device's push subscriptions, which `revoke` does not touch.
-  - `revoke` is implemented for Native, the tenant DO and Stored (parent, still local in R3's
-    queue), over `MailboxCore::revoke` (agent `feat/r3-mailbox` `4b176b2`).
-  - It frees the box's quota and refuses later deposits with `UnknownDevice`.
+  `revoke` (Native, tenant DO, Stored; over `MailboxCore::revoke`, agent `4b176b2`) frees the
+  box's quota and refuses later deposits with `UnknownDevice`.
 - A recovery (`clear_devices`) ends every session but the recovering one (`FIRST_DEVICE`).
 
 ## Kernel (parent) per-CID state
 
-`ConnectedAccounts::attribute` (`kernel/cid_attribution.rs`) replaces the attribution per CID and
-uses a generation counter. With two devices, the second device's disconnect would erase the first
-device's attribution. It becomes a reference count per CID. Other per-connection state at
-`async_kernel.rs` ~2100 (broadcast subscription, rate limiter) is per channel already.
+`ConnectedAccounts::attribute` (`kernel/cid_attribution.rs`) keeps one generation per CID, so the
+second device's disconnect would erase the first's attribution: it becomes a count per CID. The
+rest at `async_kernel.rs` ~2100 (broadcast subscription, rate limiter) is per channel already.
 
 ## Wire compatibility and the version bump
 
-- **Wire changes:** the `PostConnect` decline reason and pair-bound routing. `ConnectSuccess::
-  device` is local; the R3 frames are unreleased.
-- No packet header changes. `HdpHeader` keeps `session_cid` / `target_cid`, and the server finds
-  the device from the session the packet arrived on.
-- **Version bump.** `MINOR_VERSION` 12 becomes 13 (`constants.rs`), described as "13: several
-  devices of one account signed in at once". It adds `MULTI_DEVICE_SESSIONS_SINCE = (0, 13, 0)`.
-- **0.12.x clients** present no device: their SYN opens under the one bundle (`FIRST_DEVICE`) or
-  the bundle that became device #1, so each maps to one key and behaves as today. But
-  `OLDEST_PEER_PROTOCOL_VERSION` (`version_gate.rs`) tracks the current version by policy, so a
-  0.12.x node is refused by name (`refuse_protocol_version`), as at every release.
-- **Decision for the coordinator.** Should we keep that policy, or lower the oldest admitted
-  version to 0.12.9 and serve older nodes as `FIRST_DEVICE`? I recommend keeping it: agent and
-  server ship in one release (`batch-releases`).
+- **No wire change.** No header, `PeerSignal` or `PeerResponse` changes: the server finds the
+  device from the session a packet arrived on, and "answered on another device" is the existing
+  `PeerResponse::Err(Some(..))`. `ConnectSuccess::device` is local; R3 frames are unreleased.
+- **Version.** `MINOR_VERSION` 12 → 13, with `MULTI_DEVICE_SESSIONS_SINCE = (0, 13, 0)`. The
+  floor stays: `OLDEST_PEER_PROTOCOL_VERSION` is pinned to `(0, 12, 9)` instead of tracking the
+  current version, because installed agents update after the hosted server.
+- **0.12.x clients coexist.** Such a client presents no device: its SYN opens under the one
+  bundle or device #1's, so it is admitted as that `SessionKey` with its own crypto, alongside
+  any 0.13 device, and behaves as today. It cannot enrol or sign in as another device (that
+  ships in 0.13).
+- **What the gate guards.** Revocation: a session at or above `MULTI_DEVICE_SESSIONS_SINCE` is
+  told why it ends (C2S disconnect carrying `ErrorCode::DeviceRevoked`); an older session is
+  only stopped, as a dropped link, since it cannot decode the new code. The session's protocol
+  version is recorded at SYN (`check_peer_protocol_version`'s input) on the session.
 
 ## Test plan (each with a negative control)
 
 **SDK** (`cargo nextest`, localhost)
 - Admission table: same device refused, other admitted, forced displaces only its own.
   Control: key the map by CID again; "other admitted" fails.
-- Per-session crypto: B's login leaves A's ratchet version unchanged and A's next C2S message
-  decrypts. Control: restore `cnac.get_session_crypto().clone()` at `channels.rs`; A fails.
+- Per-session crypto, directly: A and B of one account signed in at once both `rekey()`
+  repeatedly and keep exchanging C2S traffic. Control: restore the shared
+  `cnac.get_session_crypto().clone()` at `channels.rs`; A fails after B's login.
+- 0.12.9 coexistence: a client whose SYN announces `(0, 12, 9)` signs in and messages while a
+  0.13 device of the account is signed in; a revoked 0.12.9 session is stopped without the new
+  code. Control: the floor tracking the current version again refuses it.
 - `issue` refuses a non-`FIRST_DEVICE` issuer while `devices` is `None`.
 - Integration: two devices connect at once; a `PostConnect` rings both, first accept binds, the
   other gets the decline; a relayed packet reaches only the bound device; revoking B ends B
   within a timeout while A keeps C2S and P2P. Control: skip `end_devices`; B stays up.
 
 **ILM** (`cargo test`)
-- Two sources with one CID and two devices, the second with a lower seed: every message is
-  delivered exactly once. Control: a `PeerId` that drops the device loses the lower-seeded
-  messages.
+- First a failing test reproducing the bug: one CID, two devices, the second with a lower seed,
+  under `PeerId = u64`, loses messages as duplicates. Then under `PeerAddress` every message is
+  delivered exactly once; that reproduction is the control.
 
 **Agent** (`cargo test` / nextest)
 - `PeerAddress` row keys round-trip, and legacy rows read as `FIRST_DEVICE`.
 - An agent-level test runs two agents signed in as one account at once. Both survive, and
   `SessionAlreadyActive` stays within each agent.
+- E2E (agent `tests/`, real server, R3 style): Bob's B1 and B2 signed in at once; Alice sends N
+  P2P messages; B1 (bound) gets each over `Direct`, B2 over `Forward`, each exactly once (counted
+  per `MessageId`), including after the channel drops mid-run; a deposit reaches both; B1 revokes
+  B2, B2 ends, B1 keeps messaging. Controls: one session per CID again (B2's sign-in ends B1);
+  fan-out limited to the bound device (B2 receives nothing).
 
-**Parent** (kernel unit tests; the E2E runs in CI, since this lane runs no local integration
-suites)
+**Parent** (kernel unit tests)
 - `SessionMailbox::open` with two devices: a deposit for each offline device and a live forward
   to each online one.
 - `ConnectedAccounts` reference count: the second device's disconnect keeps the first device
   attributed. Control: the generation-only guard, and the first device loses it.
-- E2E (server + three agents): Alice's A1 and A2 signed in at once; Bob's P2P message reaches
-  the bound device on the channel and the other through the mailbox; Bob's deposit reaches both;
-  A1 revokes A2, A2's session ends, A1 keeps sending and receiving. Control: one session per CID
-  again, and A2's sign-in ends A1.
 
 ## Order of work
 
 1. SDK: `SessionKey`, per-session crypto, late admission, routing, pair binding, `end_devices`,
    `ConnectSuccess::device`, the `FIRST_DEVICE` issuer rule, the version bump.
-2. ILM: device-qualified `PeerId` tests. 3. Agent: `PeerAddress`, device stamp, pin bump (any
-   R3 `ids.rs` work based on `8b5f011`, coordinator told first).
-4. Parent: device into `KernelMailbox::open`, `ConnectedAccounts` refcount, E2E, DEVICE-IDENTITY
-   "Known limits" update.
+2. ILM: device-qualified `PeerId` tests. 3. Agent: `PeerAddress`, pin bump, the E2E (on R3's
+   messenger; any `ids.rs` work based on `8b5f011`, coordinator told first).
+4. Parent: device into `KernelMailbox::open`, `ConnectedAccounts` refcount, DEVICE-IDENTITY.
