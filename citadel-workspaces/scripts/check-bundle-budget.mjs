@@ -442,6 +442,8 @@ const DEFERRED_MODULES = [
  * Editor 4,130,000 (2026-12-05): citadel-docs e6e1cfd adds the document's context menu, tables
  *   resized by their borders with per-column widths, and format 3 runs: 3,950,967 bytes; measured
  *   plus ~4.5%, still under the 4 MiB precache cap (4,194,304), which it must not pass.
+ *   Headroom under that cap is now 243,337 bytes (~240 KB): the next engine growth of that size
+ *   needs the per-app wasm split, or the cap raised beside the budget, not just a budget bump.
  */
 const CDOC_ARTEFACTS = [
   { name: 'editor', budget: 4_130_000, loaded: 'loaded on document open' },
