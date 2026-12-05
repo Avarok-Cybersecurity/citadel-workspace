@@ -37,6 +37,8 @@ interface ChatDocumentPaneProps {
   readonly onRename: (title: string) => Promise<void>;
   /** The chat's tabs, where they share the document's title bar; null where they keep their own row. */
   readonly tabs: ReactNode | null;
+  /** What the chat's header says that moved into the title bar (a channel's roster), ahead of who it is shared with; null for nothing. */
+  readonly note: ReactNode | null;
 }
 
 const subscribeNone = (): (() => void) => (): void => undefined;
@@ -46,7 +48,7 @@ function useStore<T>(store: ValueStore<T> | null): T | null {
   return useSyncExternalStore(store === null ? subscribeNone : store.subscribe, store === null ? nothing : store.get);
 }
 
-export function ChatDocumentPane({ docId, title, peerName, sharedWith, selfName, opening, onRetry, onRename, tabs }: ChatDocumentPaneProps): JSX.Element {
+export function ChatDocumentPane({ docId, title, peerName, sharedWith, selfName, opening, onRetry, onRename, tabs, note }: ChatDocumentPaneProps): JSX.Element {
   const [renaming, setRenaming] = useState<boolean>(false);
   const canvas: Extract<ChatDocumentOpening, { kind: 'canvas' }> | null = opening?.kind === 'canvas' ? opening : null;
   const shownTitle: string = useStore(canvas?.document.title ?? null) ?? title;
@@ -64,6 +66,7 @@ export function ChatDocumentPane({ docId, title, peerName, sharedWith, selfName,
     <>
       <span className="ml-auto inline-flex min-h-[28px] min-w-[36px] max-w-[24rem] shrink-[100] items-center gap-[6px] rounded-full border border-border px-[10px] text-xs text-muted-foreground" title={sharedWith} data-testid="live-doc-shared-with">
         <Users className="h-[14px] w-[14px] shrink-0" aria-hidden="true" />
+        {note !== null && <span className="shrink-0" data-testid="live-doc-note">{note}<span aria-hidden="true"> ·</span></span>}
         <span className="truncate">{sharedWith}</span>
       </span>
       {opening.document.rename !== null && <Button

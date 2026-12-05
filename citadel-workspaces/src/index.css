@@ -510,6 +510,14 @@ h1, h2, h3, h4, h5, h6 {
   animation-name: dock-fade !important;
 }
 
+/* The one height of the two rows that meet beside a docked conversation: the document's title bar
+ * (components/documents/DocumentHost) and the conversation's "Messages" header (doc-dock). Both
+ * take it from here, so their bottom borders are one line across the chat. It fits the chat's tabs
+ * where they stand in the title bar: a 44px tab, its 2px underline and the bar's 1px border. */
+.doc-chrome-row {
+  min-height: 48px;
+}
+
 /* The motion-safe: forms too: Tailwind names that class `motion-safe:animate-pulse`, which the bare
  * selector never matched, so a pulse that honoured the OS setting still pulsed under Lite. */
 .lite-motion .animate-pulse,

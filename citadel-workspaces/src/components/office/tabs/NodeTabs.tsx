@@ -1,4 +1,7 @@
-import { useMemo, type ReactNode } from 'react';
+import { useContext, useMemo, useState, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
+import { DocumentBesideContext } from '@/components/chat/pane/document-beside';
+import { OfficeHeaderSlotContext } from '../office-header-slot';
 import { Tabs, TabsContent } from '@/components/ui/tabs';
 import { NodeChat } from '../NodeChat';
 import { chatSelf } from '@/lib/tab-identity';
@@ -43,10 +46,19 @@ interface NodeTabsProps {
   onAdd: (() => void) | null;
 }
 
+/** The tab row where it stands: its own row, or (portalled, keeping the Tabs context) the office header's. */
+function placed(slot: HTMLElement | null, row: JSX.Element): ReactNode {
+  return slot === null ? row : createPortal(row, slot);
+}
+
 /**
  * A node's pane as tabs: its page, its chat when chat is on, and its app tabs, plus the calling
  * surface. The call docks ABOVE the tabs: inactive tab panels unmount, and a call that goes silent
  * whenever the user glances at another tab reads as dropped.
+ *
+ * While a chat here shows a document beside its conversation, the tab row moves up into the office
+ * header's row (office-header-slot.ts), as a direct chat's tabs move into the document's title bar:
+ * two rows of chrome stand over the document's ribbon, not four.
  */
 export function NodeTabs({
   model,
@@ -104,6 +116,10 @@ export function NodeTabs({
     );
   }
 
+  const [documentBeside, setDocumentBeside] = useState<boolean>(false);
+  const headerSlot: HTMLElement | null = useContext(OfficeHeaderSlotContext);
+  const inHeader: HTMLElement | null = documentBeside ? headerSlot : null;
+
   const panel = (tab: NodeTab): ReactNode => {
     if (tab.kind === 'content') return contentView;
     if (tab.kind === 'chat') {
@@ -128,7 +144,8 @@ export function NodeTabs({
         }}
         className="w-full flex-1 min-h-0 flex flex-col"
       >
-        <TabRow
+        {placed(inHeader, <TabRow
+          inHeader={inHeader !== null}
           tabs={model.tabs}
           names={names}
           menu={<TabMenu model={model} names={names} />}
@@ -143,8 +160,9 @@ export function NodeTabs({
               />
             </div>
           )}
-        />
+        />)}
         <TabNotices model={model} />
+        <DocumentBesideContext.Provider value={setDocumentBeside}>
         {model.tabs.map((tab: NodeTab): JSX.Element => (
           <TabsContent
             key={tab.key}
@@ -154,6 +172,7 @@ export function NodeTabs({
             {panel(tab)}
           </TabsContent>
         ))}
+        </DocumentBesideContext.Provider>
       </Tabs>
     </div>
   );

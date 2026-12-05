@@ -15,6 +15,7 @@ import type { ChatDocumentLink, P2PTabs } from '@/components/p2p/hooks/useP2PTab
 import { fileNameIn, reopenable } from '@/lib/chat/recent/named-items';
 import { useRecentChat, type RecentChat } from './recent/use-recent-chat';
 import { useDocDock, type DocDock } from './doc-dock/use-doc-dock';
+import { dockWidthPreference } from '@/lib/chat/doc-dock/dock-width-device';
 import type { UseP2PMessagesReturn } from '@/components/p2p/hooks/useP2PMessages-types';
 import type { PauseView } from '@/components/p2p/hooks/use-peer-pause';
 import type { GroupRestriction } from '@/components/chat/group-restriction';
@@ -55,7 +56,7 @@ export function useChatPane(transport: ChatTransport, pause: PauseView | null): 
   }, [note]);
   const tabs: P2PTabs = useP2PTabs({ documents: transport.documents, currentUserCid: transport.self?.cid, onShown });
   const { setMessagesHasUnread } = tabs;
-  const dock: DocDock = useDocDock(tabs);
+  const dock: DocDock = useDocDock(tabs, dockWidthPreference);
   // Read and unread follow what is on screen: docked beside a document, the conversation is in front.
   const activeTabIdRef: MutableRefObject<string> = dock.readingTabRef;
   const messages: UseP2PMessagesReturn = useP2PMessages({

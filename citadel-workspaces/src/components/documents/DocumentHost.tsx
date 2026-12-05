@@ -70,7 +70,7 @@ export function DocumentHost({ nodeId, appId, title, permissions, documentSource
   const onSaveKey: ((event: KeyboardEvent<HTMLElement>) => void) | undefined = saveShortcut(save);
   return (
     <div className="flex h-full min-w-0 flex-col bg-background" data-testid="document-host" data-node-id={nodeId} data-app={appId}>
-      <header className="flex min-h-[44px] min-w-0 flex-wrap items-center gap-x-3 border-b border-border px-2 sm:px-4">
+      <header className="doc-chrome-row flex min-w-0 flex-wrap items-center gap-x-3 border-b border-border px-2 sm:px-4">
         {/* The title (or the lead) and the badges never wrap apart: they shrink, the badges first. */}
         <div className="flex min-h-[44px] min-w-0 flex-1 items-center gap-x-3">
           {lead === null ? (

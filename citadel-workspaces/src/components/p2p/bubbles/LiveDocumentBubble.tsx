@@ -1,5 +1,5 @@
 import { FileText, Users } from 'lucide-react';
-import { getBubbleStyles, BUBBLE_MAX_WIDTH , type LiveDocumentBubbleProps } from './types';
+import { getBubbleStyles, BUBBLE_BOX, BUBBLE_MAX_WIDTH, type LiveDocumentBubbleProps } from './types';
 import { BubbleFooter } from './BubbleFooter';
 
 export function LiveDocumentBubble({ message, isOwn, onRetry, onOpenDocument }: LiveDocumentBubbleProps): JSX.Element {
@@ -14,7 +14,7 @@ export function LiveDocumentBubble({ message, isOwn, onRetry, onOpenDocument }: 
   };
 
   return (
-    <div className={`${BUBBLE_MAX_WIDTH} rounded-lg px-3 py-2 ${bubbleStyles}`}>
+    <div className={`${BUBBLE_MAX_WIDTH} ${BUBBLE_BOX} ${bubbleStyles}`} data-testid="message-bubble">
       <button
         onClick={handleClick}
         className="w-full text-left hover:opacity-90 transition-opacity"

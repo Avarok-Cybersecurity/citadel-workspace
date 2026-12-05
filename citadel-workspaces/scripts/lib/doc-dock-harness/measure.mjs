@@ -38,7 +38,7 @@ export async function openDocument(page) {
  */
 export function chromeControls(page) {
   return page.evaluate(() => {
-    const scopes = ['[data-testid="document-host"] > header', '[data-testid="docs-ribbon"]', '[data-testid="doc-dock"] > section > div:first-child', '[data-testid="doc-dock-rail"]', '[data-testid="chat-tab-messages"]'];
+    const scopes = ['[data-testid="office-header-slot"]', '[data-testid="office-header-actions"]', '[data-testid="document-host"] > header', '[data-testid="docs-ribbon"]', '[data-testid="doc-dock"] > section > div:first-child', '[data-testid="doc-dock-rail"]', '[data-testid="chat-tab-messages"]'];
     const seen = new Set();
     const found = [];
     for (const scope of scopes) {

@@ -16,7 +16,8 @@ async function breadcrumbsFitTheHeader({ page, url, viewport }) {
     const box = (el) => { const r = el.getBoundingClientRect(); return { left: r.left, right: r.right, width: r.width }; };
     const nav = document.querySelector('[data-testid="hierarchy-breadcrumbs"]');
     const bar = nav.parentElement;
-    const actions = [...bar.children].find((el) => el !== nav);
+    // By name: the bar also holds a slot for what the page moves up into it (office-header-slot.ts).
+    const actions = bar.querySelector(':scope > [data-testid="office-header-actions"]');
     const shown = (el) => el.getBoundingClientRect().width > 0;
     const segments = [...nav.querySelectorAll('[data-testid="breadcrumb-ancestor"], [data-testid="breadcrumb-collapsed"], [data-testid="breadcrumb-current"]')].filter(shown);
     return {

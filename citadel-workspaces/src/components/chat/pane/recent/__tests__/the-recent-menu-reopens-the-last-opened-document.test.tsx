@@ -33,7 +33,7 @@ const PEER: FakeOptions = {
 
 async function signIn(store: RecentStore): Promise<void> {
   const { transport } = fakeTransport(PEER);
-  render(<ConfirmDialogProvider><ChatPane transport={{ ...transport, recent: store.forChat(ME, transport.conversationKey) }} pause={null} header={() => <div />} /></ConfirmDialogProvider>);
+  render(<ConfirmDialogProvider><ChatPane transport={{ ...transport, recent: store.forChat(ME, transport.conversationKey) }} pause={null} header={() => <div />} titleBarNote={null} /></ConfirmDialogProvider>);
   await screen.findByText('see you');
 }
 
@@ -92,7 +92,7 @@ describe('the Recent menu', () => {
 
   it('is absent where the conversation keeps no recent list', async () => {
     const { transport } = fakeTransport(PEER);
-    render(<ConfirmDialogProvider><ChatPane transport={transport} pause={null} header={() => <div />} /></ConfirmDialogProvider>);
+    render(<ConfirmDialogProvider><ChatPane transport={transport} pause={null} header={() => <div />} titleBarNote={null} /></ConfirmDialogProvider>);
     await screen.findByText('see you');
     expect(screen.queryByRole('button', { name: 'Recent documents and files' })).toBeNull();
   });

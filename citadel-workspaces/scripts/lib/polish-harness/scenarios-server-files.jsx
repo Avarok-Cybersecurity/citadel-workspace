@@ -14,7 +14,7 @@ import { useMemo } from 'react';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { ConfirmDialogProvider } from '@/components/shared/confirm-dialog';
 import { ChatPane } from '@/components/chat/pane/ChatPane';
-import { NodeChatHeader } from '@/components/chat/pane/NodeChatHeader';
+import { NodeChatHeader, NodeChatTitleNote } from '@/components/chat/pane/NodeChatHeader';
 import { createNodeTransport } from '@/lib/chat/transport/node-transport';
 import { groupLog } from '@/lib/chat/transport/group-log';
 import { groupMessagingManager } from '@/lib/group-messaging-manager';
@@ -100,7 +100,8 @@ function ServerFilesScenario({ mode }) {
   return (
     <div style={{ height: '100vh' }} className="bg-background">
       <ConfirmDialogProvider><TooltipProvider>
-        <ChatPane transport={transport} pause={null} header={() => <NodeChatHeader roster={ROSTER} typing={[]} rules={null} />} />
+        <ChatPane transport={transport} pause={null} header={(status) => <NodeChatHeader roster={ROSTER} typing={[]} rules={null} documentShown={status.documentShown} />}
+          titleBarNote={() => <NodeChatTitleNote roster={ROSTER} typing={[]} />} />
       </TooltipProvider></ConfirmDialogProvider>
     </div>
   );
