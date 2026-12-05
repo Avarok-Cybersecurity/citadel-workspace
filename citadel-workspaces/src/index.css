@@ -515,7 +515,13 @@ h1, h2, h3, h4, h5, h6 {
  * take it from here, so their bottom borders are one line across the chat. It fits the chat's tabs
  * where they stand in the title bar: a 44px tab, its 2px underline and the bar's 1px border. */
 .doc-chrome-row {
-  min-height: 48px;
+  --doc-chrome-row: 48px;
+  min-height: var(--doc-chrome-row);
+}
+/* A line of the title bar, which wraps on a phone (its save status takes a row of its own): the
+ * row less its 1px border, so the first line is as tall wrapped as unwrapped, and nothing on it moves. */
+.doc-chrome-row > .doc-chrome-line {
+  min-height: calc(var(--doc-chrome-row) - 1px);
 }
 
 /* The motion-safe: forms too: Tailwind names that class `motion-safe:animate-pulse`, which the bare
