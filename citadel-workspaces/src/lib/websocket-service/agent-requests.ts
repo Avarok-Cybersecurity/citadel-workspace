@@ -10,6 +10,7 @@ import type { InternalServiceRequest, WorkspaceClient } from 'citadel-workspace-
 import { createAgentRequestQueue, type AgentRequestQueue } from '../mobile-onboarding/agent-request-queue';
 import { transportReadiness } from '../mobile-onboarding/transport-readiness';
 import { instanceManager } from '../multi-instance/instance-manager';
+import { NoLongerLeadingError } from '../multi-instance/no-longer-leading';
 
 export interface QueuedService {
   init(): Promise<void>;
@@ -32,6 +33,7 @@ export function agentRequestsOf(service: QueuedService): AgentRequestQueue {
 
 /** On the client the service holds when the request's turn comes: a handover may have replaced it. */
 export function sendOnTheLeaderClient(service: QueuedService, request: Record<string, unknown>): Promise<void> {
+  if (!instanceManager.isLeader) return Promise.reject(new NoLongerLeadingError());
   const client: WorkspaceClient | null = service.client;
   if (client === null) return Promise.reject(new Error('WebSocket client not available (leader without client)'));
   return client.sendDirectToInternalService(request as InternalServiceRequest);

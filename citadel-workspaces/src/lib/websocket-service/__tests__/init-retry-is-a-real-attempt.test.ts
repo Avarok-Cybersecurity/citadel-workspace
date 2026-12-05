@@ -13,6 +13,7 @@ import { describe, it, expect, vi, beforeEach, type Mock } from 'vitest';
 import { initService } from '../initialization';
 import { GLOBAL_INIT_KEY } from '../../websocket';
 import type { WebSocketServiceCore } from '../core';
+import { AgentStoreHeldError } from 'citadel-internal-service-wasm-client';
 
 vi.mock('../../multi-instance/instance-manager', async (importOriginal: () => Promise<typeof import('@/lib/multi-instance/instance-manager')>) => {
   const { instanceManagerWith } = await import('@/test/instance-manager-double');
@@ -76,5 +77,17 @@ describe('initService', () => {
 
     // Clearing the promise on failure must not break the dedup on success.
     expect(create).toHaveBeenCalledTimes(1);
+  });
+
+  it('boots as a follower when another tab’s agent holds the store, rather than failing', async () => {
+    const followed: Mock = vi.fn();
+    const service: WebSocketServiceCore = coreWith(vi.fn().mockRejectedValueOnce(new AgentStoreHeldError('citadel-agent')));
+    (service.initOps as unknown as { initializeAsFollower: () => void }).initializeAsFollower = followed;
+
+    await initService(service);
+
+    expect(followed).toHaveBeenCalledTimes(1);
+    expect(service.isInitialized).toBe(true);
+    expect(service.client).toBeNull();
   });
 });

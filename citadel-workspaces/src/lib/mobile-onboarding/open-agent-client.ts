@@ -6,7 +6,8 @@
  *
  * Pure over its steps (SBIO); resolve-agent-transport.ts and initialization.ts hand in the page's.
  */
-import { AgentLeaseHeldError, leaseLapsesInMs, writerLease, type InPageAgent, type StandbyAgent, type WriterLease } from 'citadel-internal-service-wasm-client';
+import { leaseLapsesInMs, writerLease, type InPageAgent, type StandbyAgent, type WriterLease } from 'citadel-internal-service-wasm-client';
+import { isAgentRefusal } from './agent-refusal';
 import type { Clock } from './installed-agent-handover';
 import type { LoopbackProbe } from './transport-choice';
 
@@ -24,8 +25,7 @@ export interface OpenAgentClientSteps<C> {
 }
 
 export function isLeaseHeld(error: unknown): boolean {
-  // By name as well: the refusal can cross the WASM client, which keeps the name, not the class.
-  return error instanceof AgentLeaseHeldError || (error instanceof Error && error.name === 'AgentLeaseHeldError');
+  return isAgentRefusal(error, 'AgentLeaseHeldError');
 }
 
 /** How long until the installed agent's lease over this browser's store lapses, read by a standby. */

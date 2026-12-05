@@ -32,7 +32,8 @@ function steps(opens: readonly (Mode | 'lease-held')[], probes: readonly Loopbac
       return { client: i, mode: outcome === 'lease-held' ? 'worker' : outcome };
     },
     open: async (client: number): Promise<void> => {
-      if (opens[client] === 'lease-held') throw new AgentLeaseHeldError('lease_held');
+      // As the client that opens the transport rethrows it: a new Error, the refusal its cause.
+      if (opens[client] === 'lease-held') throw new Error('Failed to initialize WASM client: AgentLeaseHeldError', { cause: new AgentLeaseHeldError('lease_held') });
       run.log.push(`open ${client}`);
     },
     probe: async (): Promise<LoopbackProbe> => { run.log.push('probe'); return probes[probed++] ?? 'silent'; },
@@ -64,7 +65,7 @@ describe('a page refused by the installed agent’s lease', () => {
   it('gives up after a bounded number of refusals, with the refusal itself', async () => {
     const run: Run = fresh();
     const always: ('lease-held')[] = Array.from({ length: LEASE_HELD_ATTEMPTS + 2 }, (): 'lease-held' => 'lease-held');
-    await expect(openAgentClient(steps(always, [], 0n, run))).rejects.toBeInstanceOf(AgentLeaseHeldError);
+    await expect(openAgentClient(steps(always, [], 0n, run))).rejects.toMatchObject({ cause: expect.any(AgentLeaseHeldError) });
     expect(run.log.filter((l: string): boolean => l.startsWith('choose'))).toHaveLength(LEASE_HELD_ATTEMPTS);
   });
 

@@ -9,10 +9,15 @@
  * `selecting` again during a handover or after the socket is lost: a request made then waits for
  * the next transport instead of going to the one being left. `failed` carries a typed reason and
  * rejects every waiter with it, so no control can wait for ever on a choice that will not come.
+ * `following` when another tab's agent holds the store (held-store.ts): this tab no longer leads,
+ * so its waiters are released to send through the leader, and later ones wait for a transport.
  */
 import { notifyEach } from '@/lib/notify-listeners';
 
 export type ReadyTransport = 'loopback' | 'worker';
+
+/** What releases a waiter: a ready transport, or this tab now following the leader. */
+export type SettledTransport = ReadyTransport | 'following';
 
 export type TransportFailureReason =
   /** This device cannot run the agent in the page and has none installed. */
@@ -30,16 +35,18 @@ export class AgentTransportFailedError extends Error {
 export type TransportReadiness =
   | { readonly kind: 'selecting' }
   | { readonly kind: 'ready'; readonly mode: ReadyTransport }
+  | { readonly kind: 'following' }
   | { readonly kind: 'failed'; readonly error: AgentTransportFailedError };
 
 export interface TransportReadinessSource {
   get(): TransportReadiness;
   subscribe(listener: () => void): () => void;
-  /** Resolves with the transport once one is ready; rejects with the typed failure. */
-  whenReady(): Promise<ReadyTransport>;
+  /** Resolves with the transport once one is ready, or on following; rejects with the typed failure. */
+  whenReady(): Promise<SettledTransport>;
   selecting(): void;
   ready(mode: ReadyTransport): void;
   failed(error: AgentTransportFailedError): void;
+  following(): void;
   /**
    * Keeps this tab `selecting` across a handover, whose steps open and close transports: what
    * they report is kept, and the returned release enters the last of it. Requests made meanwhile
@@ -49,7 +56,7 @@ export interface TransportReadinessSource {
 }
 
 interface Waiter {
-  resolve(mode: ReadyTransport): void;
+  resolve(settled: SettledTransport): void;
   reject(error: AgentTransportFailedError): void;
 }
 
@@ -68,6 +75,7 @@ export function createTransportReadiness(): TransportReadinessSource {
       waiters = [];
       for (const w of settled) {
         if (next.kind === 'ready') w.resolve(next.mode);
+        else if (next.kind === 'following') w.resolve('following');
         else w.reject(next.error);
       }
     }
@@ -80,10 +88,11 @@ export function createTransportReadiness(): TransportReadinessSource {
       listeners.add(listener);
       return (): void => { listeners.delete(listener); };
     },
-    whenReady: (): Promise<ReadyTransport> => {
+    whenReady: (): Promise<SettledTransport> => {
       if (state.kind === 'ready') return Promise.resolve(state.mode);
       if (state.kind === 'failed') return Promise.reject(state.error);
-      return new Promise<ReadyTransport>((resolve: (m: ReadyTransport) => void, reject: (e: AgentTransportFailedError) => void): void => {
+      // Following already: whoever asks now leads again or will, so it waits for a transport.
+      return new Promise<SettledTransport>((resolve: (s: SettledTransport) => void, reject: (e: AgentTransportFailedError) => void): void => {
         waiters.push({ resolve, reject });
       });
     },
@@ -98,6 +107,10 @@ export function createTransportReadiness(): TransportReadinessSource {
     failed: (error: AgentTransportFailedError): void => {
       if (held !== null) held.last = { kind: 'failed', error };
       else enter({ kind: 'failed', error });
+    },
+    following: (): void => {
+      if (held !== null) held.last = { kind: 'following' };
+      else enter({ kind: 'following' });
     },
     hold: (): (() => void) => {
       if (held !== null) throw new Error('transport readiness is already held by a handover');

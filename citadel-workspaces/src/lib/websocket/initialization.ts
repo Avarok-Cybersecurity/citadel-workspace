@@ -10,6 +10,7 @@ import { WorkspaceClient, type WorkspaceClientConfig, type InternalServiceRespon
 import { openClientOnThisPage, transportFailureOf } from '../mobile-onboarding/resolve-agent-transport';
 import type { AgentTransport } from 'citadel-internal-service-wasm-client';
 import { transportReadiness } from '../mobile-onboarding/transport-readiness';
+import { followedTheHoldingTab } from '../mobile-onboarding/held-store';
 import { installLeadershipListener } from './leadership-listener';
 import { leaderInboundHandler } from './leader-inbound-handler';
 import { eventEmitter } from '../event-emitter';
@@ -216,6 +217,8 @@ export class WebSocketInitialization {
     } catch (error) {
       errorLog('Error initializing WorkspaceClient:', error);
       leaderSocketFailedToOpen(error);
+      // Another tab's agent holds the store: follow that tab, with no retry from here (held-store.ts).
+      if (followedTheHoldingTab(error, { relinquish: (): void => instanceChannel.relinquishLeadership(), readiness: transportReadiness })) throw error;
       this.config.reconnectBackoff.attemptFailed();
       this.reconnect.lost();
       transportReadiness.failed(transportFailureOf(error));

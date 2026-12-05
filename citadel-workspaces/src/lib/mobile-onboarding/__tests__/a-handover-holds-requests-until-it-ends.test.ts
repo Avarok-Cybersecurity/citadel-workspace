@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { AgentTransportFailedError, createTransportReadiness, type ReadyTransport, type TransportReadinessSource } from '../transport-readiness';
+import { AgentTransportFailedError, createTransportReadiness, type SettledTransport, type TransportReadinessSource } from '../transport-readiness';
 
 describe('transport readiness held by a handover', () => {
   it('stays selecting while the handover opens transports, then enters the last one', async () => {
@@ -8,8 +8,8 @@ describe('transport readiness held by a handover', () => {
     const release: () => void = readiness.hold();
     expect(readiness.get().kind).toBe('selecting');
 
-    let answered: ReadyTransport | null = null;
-    const waiting: Promise<void> = readiness.whenReady().then((m: ReadyTransport): void => { answered = m; });
+    let answered: SettledTransport | null = null;
+    const waiting: Promise<void> = readiness.whenReady().then((m: SettledTransport): void => { answered = m; });
     readiness.selecting();
     readiness.ready('loopback');
     await Promise.resolve();
@@ -25,7 +25,7 @@ describe('transport readiness held by a handover', () => {
   it('enters the failure a step reported last', async () => {
     const readiness: TransportReadinessSource = createTransportReadiness();
     const release: () => void = readiness.hold();
-    const waiting: Promise<ReadyTransport> = readiness.whenReady();
+    const waiting: Promise<SettledTransport> = readiness.whenReady();
     readiness.ready('loopback');
     readiness.failed(new AgentTransportFailedError('did-not-open', 'gone'));
     release();

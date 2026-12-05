@@ -28,8 +28,10 @@ const SCRIPTS = resolve(dirname(fileURLToPath(import.meta.url)));
  * how late, is what it measures, so it points the preview at its own slow proxy.
  * prove-the-page-hands-over.mjs too: an installed agent appearing on the port, and dying, is
  * what it measures, so it points the dev server at its own agent and proxy.
+ * prove-a-tab-refused-the-store-follows.mjs too: no installed agent is its premise, so it
+ * points the preview at a port it chose and nothing listens on.
  */
-const OWNS_ITS_WORLD = ['check-agent-down.mjs', 'prove-the-screen-is-never-held.mjs', 'prove-the-page-hands-over.mjs'];
+const OWNS_ITS_WORLD = ['check-agent-down.mjs', 'prove-the-screen-is-never-held.mjs', 'prove-the-page-hands-over.mjs', 'prove-a-tab-refused-the-store-follows.mjs'];
 
 const problems = [];
 let checked = 0;

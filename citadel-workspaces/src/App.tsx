@@ -15,6 +15,8 @@ import { AppErrorBoundary } from "./components/AppErrorBoundary";
 import { PwaUpdatePrompt } from "./components/pwa/PwaUpdatePrompt";
 import { ThemeColorSync } from "./components/theme/ThemeColorSync";
 import { OfflineBanner } from "./components/pwa/OfflineBanner";
+import { AgentInAnotherTabNotice } from "./components/agent-setup/AgentInAnotherTabNotice";
+import { transportReadiness } from "./lib/mobile-onboarding/transport-readiness";
 import { PersistFailureNotice } from "./components/PersistFailureNotice";
 import { PeerRefusalNotice } from "./components/PeerRefusalNotice";
 import { SecurityKeyPromptHost } from "./components/sign-in/SecurityKeyPromptHost";
@@ -83,6 +85,7 @@ const App: () => JSX.Element = (): JSX.Element => {
             <PwaUpdatePrompt />
             <ThemeColorSync />
             <OfflineBanner />
+            <AgentInAnotherTabNotice readiness={transportReadiness} />
             <PersistFailureNotice />
             <PeerRefusalNotice />
             <SecurityKeyPromptHost />

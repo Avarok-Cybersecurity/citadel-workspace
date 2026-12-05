@@ -31,6 +31,11 @@ export const AGENT_SETUP_COPY = {
     why: 'Citadel is running inside this tab. A browser may put a background tab to sleep; the installed agent stays awake and keeps messages arriving.',
     dismissLabel: 'Hide the download suggestion',
   },
+  /** When another tab's in-page agent holds this browser's store, so this tab follows that one. */
+  anotherTab: {
+    notice: 'Citadel is running in another tab of this browser. This tab works through that one.',
+    dismissLabel: 'Hide this notice',
+  },
   noDevice: 'The agent runs on a desktop or laptop; this device cannot host one.',
   mac: {
     button: 'Download Citadel for Mac',
