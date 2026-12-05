@@ -35,7 +35,7 @@ export function emojiUsageStore(backend: EmojiUsageBackend): EmojiUsageStore {
       .then((stored: unknown): void => {
         const held: EmojiUsage = value.get();
         let merged: EmojiUsage = parseUsage(stored);
-        for (const [emoji, times] of Object.entries(held)) for (let i = 0; i < times; i += 1) merged = recordUse(merged, emoji);
+        for (const [emoji, times] of Object.entries(held)) for (let i: number = 0; i < times; i += 1) merged = recordUse(merged, emoji);
         value.set(merged);
       })
       .catch(report);

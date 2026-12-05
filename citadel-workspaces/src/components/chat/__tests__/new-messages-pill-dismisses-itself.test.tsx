@@ -2,7 +2,7 @@
  * The "N new messages" chip is temporary: it goes on its own after a few seconds, comes back
  * when more arrive, and goes at once when nothing is unseen.
  */
-import { describe, it, expect, vi, afterEach } from 'vitest';
+import { describe, it, expect, vi, afterEach, type Mock } from 'vitest';
 import { act, render, screen } from '@testing-library/react';
 import { AUTO_DISMISS_MS, NewMessagesPill } from '../NewMessagesPill';
 
@@ -49,7 +49,7 @@ describe('the new-messages chip', () => {
   });
 
   it('jumps to the newest when pressed', () => {
-    const onView = vi.fn();
+    const onView: Mock<() => void> = vi.fn();
     render(<NewMessagesPill count={2} onView={onView} />);
     screen.getByRole('button').click();
     expect(onView).toHaveBeenCalledTimes(1);

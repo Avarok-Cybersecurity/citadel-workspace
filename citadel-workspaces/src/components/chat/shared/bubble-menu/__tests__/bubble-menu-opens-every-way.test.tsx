@@ -3,7 +3,7 @@
  * or Shift+F10 on the focused message, and by the "Message actions" button -- one menu, the same
  * actions, and only the ones that work.
  */
-import { describe, it, expect, vi, afterEach } from 'vitest';
+import { describe, it, expect, vi, afterEach, type Mock } from 'vitest';
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { TextBubble } from '@/components/p2p/bubbles/TextBubble';
@@ -51,7 +51,7 @@ describe('the bubble menu opens', () => {
 
   it(`on a touch held still for ${LONG_PRESS_MS} ms, with a buzz`, () => {
     vi.useFakeTimers();
-    const vibrate = vi.fn();
+    const vibrate: Mock<(pattern: VibratePattern) => boolean> = vi.fn();
     Object.defineProperty(navigator, 'vibrate', { configurable: true, value: vibrate });
     render(bubble());
     touch('pointerDown', 10, 10);
@@ -113,7 +113,7 @@ describe('the bubble menu offers', () => {
   });
 
   it('Copy puts the message text on the clipboard', async () => {
-    const writeText = vi.fn(async (): Promise<void> => undefined);
+    const writeText: Mock<(text: string) => Promise<void>> = vi.fn(async (): Promise<void> => undefined);
     Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } });
     render(bubble());
     fireEvent.contextMenu(row(), { clientX: 40, clientY: 40 });

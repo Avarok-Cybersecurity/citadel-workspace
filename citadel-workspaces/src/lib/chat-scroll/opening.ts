@@ -48,7 +48,7 @@ function afterMark(messages: readonly OpeningMessage[], mark: ReadMark): number 
  * such state (a group), nothing is, and the chat opens at the newest.
  */
 function firstUnseenByStatus(messages: readonly OpeningMessage[], from: number): number {
-  for (let i = from; i < messages.length; i += 1) {
+  for (let i: number = from; i < messages.length; i += 1) {
     const m: OpeningMessage = messages[i];
     if (!m.own && !m.system && m.status === 'delivered') return i;
   }

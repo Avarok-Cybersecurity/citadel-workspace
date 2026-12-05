@@ -36,7 +36,7 @@ interface Press {
 export function useLongPress(onLongPress: (target: HTMLElement) => void, now: () => number): LongPressHandlers {
   const press: MutableRefObject<Press | null> = useRef<Press | null>(null);
   const firedAt: MutableRefObject<number | null> = useRef<number | null>(null);
-  const cancel = useCallback((): void => {
+  const cancel: () => void = useCallback((): void => {
     if (press.current !== null) clearTimeout(press.current.timer);
     press.current = null;
   }, []);

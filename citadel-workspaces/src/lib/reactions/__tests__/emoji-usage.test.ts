@@ -3,7 +3,7 @@
  */
 import { describe, it, expect } from 'vitest';
 import { DEFAULT_FREQUENT, NO_USAGE, frequentEmojis, parseUsage, recordUse, type EmojiUsage } from '../emoji-usage';
-import { emojiUsageStore } from '../emoji-usage-store';
+import { emojiUsageStore, type EmojiUsageStore } from '../emoji-usage-store';
 
 const used = (...emojis: string[]): EmojiUsage => emojis.reduce(recordUse, NO_USAGE);
 
@@ -36,7 +36,7 @@ describe('the device store', () => {
   it('adds a use made before the stored counts arrived, instead of losing it under them', async () => {
     let release: (value: unknown) => void = () => undefined;
     const written: EmojiUsage[] = [];
-    const store = emojiUsageStore({ read: () => new Promise((r) => { release = r; }), write: async (u) => { written.push(u); } });
+    const store: EmojiUsageStore = emojiUsageStore({ read: () => new Promise((r) => { release = r; }), write: async (u) => { written.push(u); } });
     store.record('🚀');
     release({ '🚀': 2, '🔥': 1 });
     await store.load();

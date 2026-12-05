@@ -38,13 +38,14 @@ const LINES = [
   'The tables from yesterday need a second pair of eyes before we publish them.',
 ];
 
+/** @returns {import('@/types/workspace-entities').GroupMessage} */
 function message(i) {
   const own = i === 10;
   const [sender, name] = own ? ['me', 'Me'] : SENDERS[i % 2];
   const picture = i === 18;
   return {
     id: `m${i}`, group_id: CHANNEL, sender_id: sender, sender_name: name,
-    message_type: picture ? 'Markdown' : 'Text',
+    message_type: /** @type {import('@/types/workspace-entities').GroupMessage['message_type']} */ (picture ? 'Markdown' : 'Text'),
     content: picture ? 'The chart from the last run:\n\n![Run chart](/late-chart.png)' : `${LINES[i % LINES.length]} (${i})`,
     timestamp: BigInt(START + i * 60_000), reply_to: null, reply_count: 0, mentions: [], edited_at: null,
   };
@@ -53,6 +54,7 @@ const MESSAGES = Array.from({ length: 30 }, (_, i) => message(i));
 const MARKS = { 'chat-ux-unread': 21, 'chat-ux-read': 29 };
 
 const signals = createChannelSignals();
+/** @type {import('@/lib/chat/transport/node-chat-io').NodeChatIO} */
 const io = {
   log: groupLog(CHANNEL),
   latest: async () => { groupMessagingManager.handleMessagesLoaded(CHANNEL, MESSAGES, false); },
@@ -71,10 +73,14 @@ const io = {
   signals: { cursors: () => signals.cursors(CHANNEL), subscribe: (listener) => signals.subscribe(CHANNEL, listener) },
   clearNotices: () => {},
   privacy: () => ({ sendReadReceipts: false, showTypingIndicators: false }),
+  // Nothing here sends a file: the wire answers nobody and reading a file is never asked for.
+  attachments: { send: async () => {}, onAnswer: () => () => {}, answerDeadlineMs: 1000 },
+  readFile: async (file) => new Uint8Array(await file.arrayBuffer()),
+  shareFile: async () => {},
 };
 
 let arrivals = 0;
-window.harnessArrive = (text) => {
+/** @type {Window & { harnessArrive?: (text: string) => void }} */ (window).harnessArrive = (text) => {
   arrivals += 1;
   groupMessagingManager.handleNewMessage(CHANNEL, { ...message(1), id: `new${arrivals}`, content: text, timestamp: BigInt(Math.max(Date.now(), START + 3_600_000 + arrivals)) });
 };
@@ -88,9 +94,9 @@ function ChatUx({ markAt }) {
       .then(() => setReady(true));
   }, [markAt]);
   const transport = useMemo(() => createNodeTransport({
-    channelId: CHANNEL, channelName: 'Engine room', self: SELF,
-    sendGate: createValueStore('harness-gate', 'allowed'), io, mintLocalId: () => `local-${Date.now()}`, now: Date.now,
-    roster: createValueStore('harness-roster', []), clock: browserClock, opening: nodeOpeningPorts('harness-chat-ux', () => false),
+    channelId: CHANNEL, nodeId: 'harness-node', channelName: 'Engine room', self: SELF,
+    sendGate: createValueStore('harness-gate', /** @type {import('@/components/chat/group-restriction').GroupRestriction} */ ('allowed')), io, mintLocalId: () => `local-${Date.now()}`, now: Date.now,
+    roster: createValueStore('harness-roster', /** @type {readonly import('@/lib/chat/transport/read-receipts').RosterEntry[] | null} */ ([])), clock: browserClock, opening: nodeOpeningPorts('harness-chat-ux', () => false),
   }), []);
   if (!ready) return null;
   return (

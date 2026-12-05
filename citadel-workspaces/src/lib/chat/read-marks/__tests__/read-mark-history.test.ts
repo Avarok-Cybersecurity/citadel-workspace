@@ -2,7 +2,7 @@
  * The read mark moves where the pane says "read", and the opening is decided from the mark held
  * before that -- never from one the opening itself just wrote.
  */
-import { describe, it, expect, vi } from 'vitest';
+import { describe, it, expect, vi, type Mock } from 'vitest';
 import { withReadMark } from '../read-mark-history';
 import { readMarkKey, readMarkStore, type ReadMarkStore } from '../read-mark-store';
 import type { Opening, ReadMark } from '@/lib/chat-scroll/opening';
@@ -13,9 +13,11 @@ const message = (id: string, timestamp: number, own: boolean = false): ChatMessa
   author: { own, name: own ? 'me' : 'ada', username: own ? null : 'ada' }, share: null,
 } as ChatMessage);
 
-function fakeHistory(page: ChatMessage[]): { port: HistoryPort; emit: (e: HistoryEvent) => void; markRead: ReturnType<typeof vi.fn> } {
+interface FakeHistory { port: HistoryPort; emit: (e: HistoryEvent) => void; markRead: Mock<(ids: readonly string[] | null) => Promise<void>> }
+
+function fakeHistory(page: ChatMessage[]): FakeHistory {
   const listeners: Array<(e: HistoryEvent) => void> = [];
-  const markRead = vi.fn(async (): Promise<void> => undefined);
+  const markRead: FakeHistory['markRead'] = vi.fn(async (): Promise<void> => undefined);
   return {
     port: {
       loadLatest: async () => ({ messages: page, older: null }),
@@ -52,7 +54,7 @@ describe('opening a chat', () => {
   it('ignores a read made before the opening is decided: that is the pane mounting, not the reader', async () => {
     const { store, held } = memoryStore();
     held.set(KEY, { messageId: 'a', at: 1 });
-    const fake = fakeHistory(PAGE);
+    const fake: FakeHistory = fakeHistory(PAGE);
     const decided: Opening[] = [];
     const port: HistoryPort = withReadMark(fake.port, { store, key: KEY, onOpening: (o) => decided.push(o), report: vi.fn() });
     port.subscribe(() => undefined);
@@ -65,7 +67,7 @@ describe('opening a chat', () => {
   });
 
   it('a stored mark that cannot be read opens the chat at the newest, and says why', async () => {
-    const report = vi.fn();
+    const report: Mock<(error: unknown) => void> = vi.fn();
     const failing: ReadMarkStore = { get: async () => { throw new Error('blocked'); }, put: async () => undefined };
     const decided: Opening[] = [];
     await withReadMark(fakeHistory(PAGE).port, { store: failing, key: KEY, onOpening: (o) => decided.push(o), report }).loadLatest();
@@ -77,7 +79,7 @@ describe('opening a chat', () => {
 describe('reading', () => {
   it('moves the mark to the newest message read, and keeps it', async () => {
     const { store, held } = memoryStore();
-    const fake = fakeHistory(PAGE);
+    const fake: FakeHistory = fakeHistory(PAGE);
     const port: HistoryPort = withReadMark(fake.port, { store, key: KEY, onOpening: vi.fn(), report: vi.fn() });
     await port.loadLatest();
     await port.markRead(null);
@@ -86,7 +88,7 @@ describe('reading', () => {
 
   it('moves it to an arrival read by id', async () => {
     const { store, held } = memoryStore();
-    const fake = fakeHistory(PAGE);
+    const fake: FakeHistory = fakeHistory(PAGE);
     const port: HistoryPort = withReadMark(fake.port, { store, key: KEY, onOpening: vi.fn(), report: vi.fn() });
     port.subscribe(() => undefined);
     await port.loadLatest();
