@@ -8,7 +8,9 @@ import { dateKey, sameDate, type GridNav } from '@/lib/calendar/grid-keyboard';
 import { formatDayLong, formatWeekday } from '@/lib/calendar/format';
 import type { CivilDate } from '@/lib/calendar/generated/CivilDate';
 import type { Chip, GridPlacement } from '@/lib/calendar/placement';
+import type { Tint } from '@/lib/calendar/sources/calendar-sources';
 import { EventChip } from './EventChip';
+import { TINT_DOT } from './tints';
 import { useRovingGrid, type GridHandlers } from './use-roving-grid';
 import type { DayCell, RovingGrid } from '@/components/calendar/use-roving-grid';
 
@@ -25,6 +27,8 @@ interface MonthViewProps extends GridHandlers {
   nodeName: (id: string) => string;
   nav: GridNav;
   onOpenChip: (chip: Chip) => void;
+  /** The colour of the calendar a chip comes from. */
+  tintOf: (chip: Chip) => Tint;
   /** "+N more": the day in Agenda. */
   onMore: (date: CivilDate) => void;
 }
@@ -38,7 +42,7 @@ function weeksOf(days: CivilDate[]): CivilDate[][] {
 }
 
 export function MonthView(props: MonthViewProps): JSX.Element {
-  const { days, cursor, today, placement, displayZone, nodeName, nav, onOpenChip, onMore } = props;
+  const { days, cursor, today, placement, displayZone, nodeName, nav, onOpenChip, tintOf, onMore } = props;
   const grid: RovingGrid = useRovingGrid(cursor, 'month', nav, props);
   const firstWeek: CivilDate[] = days.slice(0, 7);
   return (
@@ -47,11 +51,11 @@ export function MonthView(props: MonthViewProps): JSX.Element {
       role="grid"
       aria-label="Month"
       data-testid="calendar-month-grid"
-      className="flex min-w-0 flex-col overflow-hidden rounded-md border border-border"
+      className="flex min-w-0 flex-col overflow-hidden rounded-xl border border-border bg-card shadow-sm"
     >
-      <div role="row" className="grid grid-cols-7 border-b border-border bg-muted/50">
+      <div role="row" className="grid grid-cols-7 border-b border-border bg-muted/60">
         {firstWeek.map((day: CivilDate) => (
-          <div key={dateKey(day)} role="columnheader" className="px-1 py-1.5 text-center text-xs font-medium text-muted-foreground sm:text-left sm:px-2">
+          <div key={dateKey(day)} role="columnheader" className="px-1 py-2 text-center text-xs font-semibold uppercase tracking-wide text-muted-foreground sm:px-2 sm:text-left">
             {formatWeekday(day)}
           </div>
         ))}
@@ -78,28 +82,32 @@ export function MonthView(props: MonthViewProps): JSX.Element {
                 aria-current={isToday ? 'date' : undefined}
                 data-testid="calendar-day-cell"
                 className={cn(
-                  'flex min-h-[64px] min-w-0 cursor-pointer flex-col gap-0.5 border-r border-border p-1 last:border-r-0 sm:min-h-[104px]',
+                  'flex min-h-[64px] min-w-0 cursor-pointer flex-col gap-1 border-r border-border p-1 transition-colors duration-150 last:border-r-0 hover:bg-muted/40 sm:min-h-[108px] sm:p-1.5',
                   'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring',
                   outside && 'bg-muted/30 text-muted-foreground',
-                  sameDate(day, cursor) && 'bg-accent',
+                  sameDate(day, cursor) && 'bg-accent/60',
+                  isToday && 'bg-primary/5 shadow-[inset_0_0_0_2px_hsl(var(--primary))] dark:bg-primary/10',
                 )}
               >
-                <span
-                  className={cn(
-                    'flex h-6 w-6 items-center justify-center self-center rounded-full text-xs tabular-nums sm:self-start',
-                    isToday && 'bg-primary font-semibold text-primary-foreground',
-                  )}
-                >
-                  {day.d}
+                <span className="flex items-center justify-center gap-1 sm:justify-start">
+                  <span
+                    className={cn(
+                      'flex h-[26px] min-w-[26px] items-center justify-center rounded-full px-1 text-sm tabular-nums',
+                      isToday && 'bg-primary font-semibold text-primary-foreground shadow-sm',
+                    )}
+                  >
+                    {day.d}
+                  </span>
+                  {isToday && <span className="hidden rounded-full bg-primary px-[6px] text-xs font-semibold leading-[18px] text-primary-foreground sm:inline" data-testid="calendar-today-label">Today</span>}
                 </span>
                 <span className="flex justify-center gap-1 sm:hidden" aria-hidden="true" data-testid="calendar-day-dots">
                   {chips.slice(0, DOTS_PER_DAY).map((chip: Chip) => (
-                    <span key={chip.id} className={cn('h-1.5 w-1.5 rounded-full', chip.origin === 'own' ? 'bg-primary' : 'bg-muted-foreground')} />
+                    <span key={chip.id} className={cn('h-2 w-2 rounded-full', TINT_DOT[tintOf(chip)])} />
                   ))}
                 </span>
                 <span className="hidden min-w-0 flex-col gap-0.5 sm:flex">
                   {chips.slice(0, SHOWN_PER_DAY).map((chip: Chip) => (
-                    <EventChip key={chip.id} chip={chip} displayZone={displayZone} nodeName={nodeName} density="cell" inGrid onOpen={onOpenChip} />
+                    <EventChip key={chip.id} chip={chip} displayZone={displayZone} nodeName={nodeName} density="cell" tint={tintOf(chip)} inGrid onOpen={onOpenChip} />
                   ))}
                   {hidden > 0 && (
                     <button

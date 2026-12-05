@@ -30,7 +30,6 @@ import { dateKey } from '@/lib/calendar/grid-keyboard';
 import { BookingSetup } from './BookingSetup';
 import { BookWith } from './BookWith';
 import { PollsPanel } from './PollsPanel';
-import { CalendarTab } from './CalendarTab';
 import { EventDetails } from './EventDetails';
 import { EventEditor } from './EventEditor';
 import { useAbove } from './use-above';
@@ -49,6 +48,13 @@ import type { NamedNode } from '@/components/calendar/PropagationFields';
 import type { SdkConsent } from '@/components/calendar/use-sdk-consent';
 import type { CivilDateTime } from '@/lib/calendar/generated/CivilDateTime';
 import type { Event } from '@/lib/calendar/generated/Event';
+import type { InstallScope } from 'citadel-workspace-client-ts';
+import { checkEvent, type EventDraft } from '@/lib/calendar/event-draft';
+import type { GuidePrefs } from '@/lib/calendar/guide/guide-prefs';
+import type { OpenedFile } from '@/lib/citadel-apps/runtime/opened-files';
+import { CalendarHome } from './CalendarHome';
+import { OpenedIcs } from './OpenedIcs';
+import { useCalendarPlaces } from './use-calendar-places';
 
 /** Below this width the Calendar opens on Agenda, which reads as a list on a phone. */
 const NARROW_PX: number = 640;
@@ -64,6 +70,10 @@ export interface CalendarPaneProps {
   held: ReadonlySet<Capability>;
   /** Whether the member holds `EditMdx` on this node: who may change its own events. */
   mayEditNode: boolean;
+  /** The Calendar's installs that reach the member; null while not yet known. */
+  installs: readonly { scope: InstallScope }[] | null;
+  /** Whether the guide row is folded on this device. */
+  guidePrefs: GuidePrefs;
 }
 
 type Panel = { kind: 'none' } | { kind: 'new'; date: CivilDate; reminders: readonly number[] } | { kind: 'edit'; entry: EventEntry } | { kind: 'setup' } | { kind: 'polls' } | { kind: 'apps' } | { kind: 'notifications' }
@@ -73,7 +83,7 @@ type Panel = { kind: 'none' } | { kind: 'new'; date: CivilDate; reminders: reado
 const newId = (): string => crypto.randomUUID();
 const nowOf = (ports: CalendarPorts): bigint => BigInt(Math.floor(ports.clock.now()));
 
-export function CalendarPane({ ports, engine, nodeId, me, displayZone, deviceZone, held, mayEditNode }: CalendarPaneProps): JSX.Element {
+export function CalendarPane({ ports, engine, nodeId, me, displayZone, deviceZone, held, mayEditNode, installs, guidePrefs }: CalendarPaneProps): JSX.Element {
   const { state: ws } = useWorkspace();
   const now: CivilDateTime = useMinuteClock(engine, displayZone, ports.clock);
   const nowMs: bigint = useMemo(() => engine.instantOf(displayZone, now), [engine, displayZone, now]);
@@ -82,6 +92,8 @@ export function CalendarPane({ ports, engine, nodeId, me, displayZone, deviceZon
   const [linked] = useState(() => bookingTargetOf(window.location.search, nodeId));
   const [panel, setPanel] = useState<Panel>(linked === null ? { kind: 'none' } : { kind: 'book', moving: null });
   const [open, setOpen] = useState<Chip | null>(null);
+  const [picked, setPicked] = useState<OpenedFile | null>(null);
+  const places = useCalendarPlaces(installs, me, nodeId, ws.nodes);
   useCalendarSources(ports, engine, nodeId, dispatch);
   const consent: SdkConsent = useSdkConsent();
   const { client, host } = useBookings(ports, engine, nodeId, me, held, consent.ask);
@@ -100,6 +112,13 @@ export function CalendarPane({ ports, engine, nodeId, me, displayZone, deviceZon
   const above: readonly NamedNode[] = useAbove(ports, nodeId, nodeName);
   const saveEvent = (checked: Extract<EventCheck, { ok: true }>, progress: (done: number, of: number) => void): Promise<SaveOutcome> =>
     save(ports, engine, checked, null, progress);
+  /** The guide's event, checked and saved as the editor's is; `invite`: the people asked to it. */
+  const saveDraft = async (draft: EventDraft, invite: readonly string[]): Promise<string | null> => {
+    const checked: EventCheck = checkEvent(draft, { id: newId(), node: nodeId, me, zone: displayZone, nowMs: nowOf(ports) }, engine);
+    if (!checked.ok) return [...checked.errors.values()].join(' ');
+    const out: SaveOutcome = await save(ports, engine, { ...checked, event: { ...checked.event, invitees: invite.map((username: string) => ({ member: { username } })) } }, null, (): void => {});
+    return out.kind === 'refused' ? `It was not saved: ${out.reason}.` : null;
+  };
   const book = (target: BookTarget, choice: BookingChoice): Promise<BookOutcome> => {
     const first: string = target.kind === 'member' ? target.host : (target.kind === 'round_robin' ? target.ranked : target.hosts)[0] ?? '';
     const booking: Booking = bookingOf(choice, { id: newId(), node: nodeId, host: first, me });
@@ -147,15 +166,6 @@ export function CalendarPane({ ports, engine, nodeId, me, displayZone, deviceZon
   return (
     <div className="flex min-w-0 flex-col gap-3 p-[16px]" data-testid="calendar-pane">
       <SdkConsentPrompt consent={consent} />
-      {panel.kind === 'none' && (
-        <div className="flex min-w-0 flex-wrap gap-2">
-          <Button variant="outline" className="h-[44px]" onClick={(): void => setPanel({ kind: 'book', moving: null })}>Book with someone</Button>
-          <Button variant="outline" className="h-[44px]" onClick={(): void => setPanel({ kind: 'setup' })}>Your booking page</Button>
-          <Button variant="outline" className="h-[44px]" onClick={(): void => setPanel({ kind: 'polls' })}>Polls</Button>
-          <Button variant="outline" className="h-[44px]" onClick={(): void => setPanel({ kind: 'apps' })}>Apps</Button>
-          <Button variant="outline" className="h-[44px]" onClick={(): void => setPanel({ kind: 'notifications' })}>Notifications</Button>
-        </div>
-      )}
       {panel.kind !== 'none' && (
         <Button variant="ghost" className="h-[44px] self-start" onClick={close}>
           <ArrowLeft className="h-4 w-4" aria-hidden="true" />
@@ -184,18 +194,27 @@ export function CalendarPane({ ports, engine, nodeId, me, displayZone, deviceZon
           today={now.date} nowMs={nowMs} origin={window.location.origin} nodeName={nodeName} initial={panel.moving !== null ? { host: panel.moving.host, typeId: panel.moving.typeId } : linked === null ? null : { host: linked.host, typeId: linked.typeId }} onBook={book} />
       )}
       {panel.kind === 'none' && (
-        <>
-          {open !== null && <EventDetails chip={open} displayZone={displayZone} nodeName={nodeName} onClose={(): void => setOpen(null)} onCancelBooking={role === null ? null : cancelBooking}
+        <CalendarHome ports={ports} engine={engine} state={state} dispatch={dispatch} me={me} displayZone={displayZone} now={now} node={{ ...node, zone }} nodeName={nodeName}
+          sources={places.sources} context={places.context} people={Object.keys(ws.members).filter((m: string) => m !== me)} guidePrefs={guidePrefs}
+          onOpenChip={setOpen} onCreate={create} saveDraft={saveDraft} openFile={setPicked}
+          details={open === null ? null : <EventDetails chip={open} displayZone={displayZone} nodeName={nodeName} onClose={(): void => setOpen(null)} onCancelBooking={role === null ? null : cancelBooking}
             onReschedule={role?.kind === 'booker' && client !== null ? (): void => { const { id, host: bookedWith } = role; reschedule(id, bookedWith).catch((e: unknown): void => { console.error('[calendar] the booking to move could not be read', e); }); } : null}
             onEdit={changeable === null ? null : (): void => setPanel({ kind: 'edit', entry: changeable })}
-            onCancelEvent={changeable === null ? null : (reason: string | null): Promise<string | null> => cancelEvent(ports, engine, changeable, me, reason, nowOf(ports), nodeName)} />}
-          <CalendarTab
-            state={state} dispatch={dispatch} engine={engine} viewer={me} displayZone={displayZone}
-            node={{ ...node, zone }} nodeName={nodeName} now={now} onOpenChip={setOpen}
-            onCreate={create}
-          />
-        </>
+            onCancelEvent={changeable === null ? null : (reason: string | null): Promise<string | null> => cancelEvent(ports, engine, changeable, me, reason, nowOf(ports), nodeName)} />} />
       )}
+      {panel.kind === 'none' && (
+        <section aria-labelledby="calendar-more-heading" className="flex min-w-0 flex-col gap-2 border-t border-border pt-[12px]">
+          <h2 id="calendar-more-heading" className="text-sm font-medium text-muted-foreground">More</h2>
+          <div className="flex min-w-0 flex-wrap gap-2">
+            <Button variant="outline" className="h-[44px] rounded-xl" onClick={(): void => setPanel({ kind: 'book', moving: null })}>Book with someone</Button>
+            <Button variant="outline" className="h-[44px] rounded-xl" onClick={(): void => setPanel({ kind: 'setup' })}>Your booking page</Button>
+            <Button variant="outline" className="h-[44px] rounded-xl" onClick={(): void => setPanel({ kind: 'polls' })}>Polls</Button>
+            <Button variant="outline" className="h-[44px] rounded-xl" onClick={(): void => setPanel({ kind: 'apps' })}>Apps</Button>
+            <Button variant="outline" className="h-[44px] rounded-xl" onClick={(): void => setPanel({ kind: 'notifications' })}>Notifications</Button>
+          </div>
+        </section>
+      )}
+      {picked !== null && <OpenedIcs file={picked} ports={ports} engine={engine} displayZone={displayZone} nodeId={nodeId} me={me} onDone={(): void => setPicked(null)} />}
     </div>
   );
 }

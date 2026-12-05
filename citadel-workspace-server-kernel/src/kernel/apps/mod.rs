@@ -67,6 +67,8 @@ mod artifact_tests;
 #[cfg(test)]
 mod audience_tests;
 #[cfg(test)]
+mod chat_scope_tests;
+#[cfg(test)]
 mod effective_tests;
 #[cfg(test)]
 mod egress_in_flight_tests;

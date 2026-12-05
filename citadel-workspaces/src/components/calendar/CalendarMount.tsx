@@ -4,9 +4,15 @@
  * display zone (asked once, ZoneQuestion), and the store kept read from storage and refreshed on
  * StorageChanged (use-calendar-sources.ts), in CalendarPane. Its notices are under the member's
  * notification settings (notice-gate.ts); its reminders are the background's (background/). An
- * .ics file the member opened in the Calendar is reviewed over the pane (OpenedIcs.tsx).
+ * .ics file the member opened in the Calendar is reviewed over the pane (OpenedIcs.tsx). The
+ * Calendar's installs that reach the member decide which calendars its everything view lists.
  */
-import { useEffect, useMemo, useState } from 'react';
+import { useContext, useEffect, useMemo, useState } from 'react';
+import type { AppInstall } from 'citadel-workspace-client-ts';
+import { AppZoneContext } from '@/components/office/app-zone/app-zone-environment';
+import { useInstallsHere } from '@/components/office/tabs/use-installs-here';
+import type { InstallsHere } from '@/lib/node-tabs/installed-tabs';
+import { deviceGuidePrefs, type GuidePrefs } from '@/lib/calendar/guide/guide-prefs';
 import type { GlueTabProps } from '@/lib/citadel-apps/first-party/registry';
 import { CalendarEngine } from '@/lib/calendar/engine/calendar-engine';
 import { intlOffsetAt } from '@/lib/calendar/engine/intl-offsets';
@@ -46,6 +52,9 @@ export function CalendarMount({ glue, install, manifest, nodeId, me, mayEditNode
   const settings: SettingsState = useCalendarSettings(ports);
   const opened: OpenedFileState = useOpenedFile(pageOpenedFiles, install.app_id, manifest);
   const deviceZone: string = Intl.DateTimeFormat().resolvedOptions().timeZone;
+  const here: InstallsHere = useInstallsHere(useContext(AppZoneContext));
+  const installs: readonly AppInstall[] | null = useMemo(() => (here.kind === 'known' ? here.installs.filter((i: AppInstall) => i.app_id === CALENDAR_APP_ID && i.state === 'Active') : null), [here]);
+  const guidePrefs: GuidePrefs = useMemo(() => deviceGuidePrefs(), []);
 
   if (loaded.kind === 'failed') return <RecoveryNotice className="m-[16px]" recovery={recovery('calendar.engine-failed', {})} message="The Calendar could not be loaded." />;
   if (settings.kind === 'failed') return <div className="m-[16px]"><UnreadablePanel what="Your Calendar settings" reason={settings.reason} retry={settings.retry} /></div>;
@@ -56,7 +65,7 @@ export function CalendarMount({ glue, install, manifest, nodeId, me, mayEditNode
   const displayZone: string = displayZoneOf(settings.settings.displayZone, deviceZone);
   return (
     <>
-      <CalendarPane ports={ports} engine={loaded.engine} nodeId={nodeId} me={me} displayZone={displayZone} deviceZone={deviceZone} held={glue.held} mayEditNode={mayEditNode} />
+      <CalendarPane ports={ports} engine={loaded.engine} nodeId={nodeId} me={me} displayZone={displayZone} deviceZone={deviceZone} held={glue.held} mayEditNode={mayEditNode} installs={installs} guidePrefs={guidePrefs} />
       {opened.file !== null && <OpenedIcs file={opened.file} ports={ports} engine={loaded.engine} displayZone={displayZone} nodeId={nodeId} me={me} onDone={opened.done} />}
     </>
   );

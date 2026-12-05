@@ -98,6 +98,10 @@ impl ViewsNeeded {
 pub fn authority_node<'a>(scope: &'a InstallScope, root: &'a str) -> &'a str {
     match scope {
         InstallScope::Node(node_id) | InstallScope::NodeTree(node_id) => node_id,
-        InstallScope::Workspace | InstallScope::Users(_) | InstallScope::SelfOnly(_) => root,
+        InstallScope::Workspace
+        | InstallScope::Users(_)
+        | InstallScope::SelfOnly(_)
+        | InstallScope::GroupChat { .. }
+        | InstallScope::PeerChat { .. } => root,
     }
 }

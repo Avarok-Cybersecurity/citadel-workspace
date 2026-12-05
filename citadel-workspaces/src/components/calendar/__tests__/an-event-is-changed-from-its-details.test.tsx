@@ -15,6 +15,7 @@ import { event, realEngine, utc } from '@/lib/calendar/__tests__/engine-rig';
 import { member, TopicGroup, treeOf, type Member } from '@/lib/calendar/__tests__/tree-rig';
 import { CalendarPane } from '../CalendarPane';
 import type { PageNode } from '@/lib/citadel-apps/runtime/nodes-port';
+import { memoryGuidePrefs } from '@/lib/calendar/__tests__/memory-guide-prefs';
 
 const engine: CalendarEngine = realEngine();
 /** a > b > c. */
@@ -38,7 +39,7 @@ async function opened(mayEditNode: boolean): Promise<Map<string, Uint8Array>> {
   const state: WorkspaceState = { nodes: TREE, members: {}, workspace: { metadata: [] } } as unknown as WorkspaceState;
   render(
     <WorkspaceContext.Provider value={{ state }}>
-      <CalendarPane ports={amy.ports} engine={engine} nodeId="a" me="amy" displayZone="America/New_York" deviceZone="America/New_York" held={new Set()} mayEditNode={mayEditNode} />
+      <CalendarPane ports={amy.ports} engine={engine} nodeId="a" me="amy" displayZone="America/New_York" deviceZone="America/New_York" held={new Set()} mayEditNode={mayEditNode} installs={[{ scope: 'Workspace' }]} guidePrefs={memoryGuidePrefs(null)} />
     </WorkspaceContext.Provider>,
   );
   fireEvent.click((await screen.findAllByRole('button', { name: /All hands/ }))[0] as HTMLElement);

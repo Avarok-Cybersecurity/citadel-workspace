@@ -41,6 +41,16 @@ export default {
         input: "hsl(var(--input))",
         ring: "hsl(var(--ring))",
         "control-border": "hsl(var(--control-border))",
+        calendar: {
+          violet: "hsl(var(--calendar-violet))",
+          sky: "hsl(var(--calendar-sky))",
+          emerald: "hsl(var(--calendar-emerald))",
+          amber: "hsl(var(--calendar-amber))",
+          rose: "hsl(var(--calendar-rose))",
+          teal: "hsl(var(--calendar-teal))",
+          orange: "hsl(var(--calendar-orange))",
+          indigo: "hsl(var(--calendar-indigo))",
+        },
         background: "hsl(var(--background))",
         foreground: "hsl(var(--foreground))",
         primary: {

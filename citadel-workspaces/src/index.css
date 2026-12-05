@@ -73,6 +73,15 @@
     --warning-emphasis: 38 92% 27%;
     /* "Seen" double tick. Sits on your own bubble (bg-primary) in both themes: 5.25:1 light, 3.58:1 dark, above the 3:1 a graphic needs. */
     --read-receipt: 199 100% 80%;
+    /* The Calendar's source colours (components/calendar/tints.ts), one per calendar shown together. Each clears 3:1 against white as a control edge, and white text on it as a swatch. */
+    --calendar-violet: 262 83% 58%;
+    --calendar-sky: 200 98% 39%;
+    --calendar-emerald: 161 94% 30%;
+    --calendar-amber: 26 90% 37%;
+    --calendar-rose: 347 77% 50%;
+    --calendar-teal: 175 84% 32%;
+    --calendar-orange: 21 90% 48%;
+    --calendar-indigo: 243 75% 59%;
 
     /* Lines and controls */
     --border: 240 15% 88%;
@@ -154,6 +163,15 @@
     --warning-emphasis: 38 92% 50%;
     /* "Seen" double tick. Sits on your own bubble (bg-primary) in both themes: 5.25:1 light, 3.58:1 dark, above the 3:1 a graphic needs. */
     --read-receipt: 199 100% 80%;
+    /* The Calendar's source colours (components/calendar/tints.ts), one per calendar shown together. Each clears 3:1 against --background and --card as a control edge. */
+    --calendar-violet: 255 92% 76%;
+    --calendar-sky: 198 93% 60%;
+    --calendar-emerald: 158 64% 52%;
+    --calendar-amber: 43 96% 56%;
+    --calendar-rose: 351 95% 71%;
+    --calendar-teal: 172 66% 50%;
+    --calendar-orange: 27 96% 61%;
+    --calendar-indigo: 234 89% 74%;
 
     --border: 222 23% 23%;          /* was #2D3548 */
     --input: 235 25% 10%;           /* was #131420 */

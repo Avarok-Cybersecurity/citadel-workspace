@@ -36,13 +36,22 @@
     "max_bytes": 1048576
   },
   "scopes": [
-    "workspace"
+    "workspace",
+    "node",
+    "self",
+    "group_chat",
+    "peer_chat"
   ],
   "capabilities": [
     {
       "cap": "storage.user",
       "why": "Your availability, your booking pages and your private events",
       "optional": false
+    },
+    {
+      "cap": "storage.scope",
+      "why": "A chat's own events, when the Calendar is added to a chat",
+      "optional": true
     },
     {
       "cap": "storage.node",
@@ -118,7 +127,7 @@
     "max_call_rate_per_s": 30,
     "frame_budget_ms": 16,
     "storage_user_bytes": 1048576,
-    "storage_scope_bytes": 0,
+    "storage_scope_bytes": 1048576,
     "close_grace_ms": 1000,
     "topics": {
       "max_msg_bytes": 1024,
