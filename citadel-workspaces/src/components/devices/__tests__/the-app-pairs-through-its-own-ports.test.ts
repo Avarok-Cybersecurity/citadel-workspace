@@ -15,6 +15,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { getDefaultSecuritySettings } from '@/lib/security-utils';
 import { toBase64Url } from '@/lib/passkey/bytes';
 import { WAKE_KEY_LENGTH, WAKE_KEY_MESSAGE_TYPE } from '@/lib/push/wake-key';
+import type { JoinOffer } from '@/lib/device-pairing/pairing-agent';
 import { browserPairingPorts } from '../browser-pairing-ports';
 import type { PairingPorts } from '../pairing-ports';
 
@@ -42,10 +43,11 @@ const WORKER_KEY: Uint8Array = new Uint8Array(WAKE_KEY_LENGTH).map((_: number, i
 
 /** A service worker that answers the wake-key message as public/push-sw.js does. */
 function installServiceWorker(asked: string[]): void {
-  const active = {
-    postMessage: (message: { type: string }, transfer: MessagePort[]): void => {
+  const active: Pick<ServiceWorker, 'postMessage'> = {
+    postMessage: (message: { type: string }, transfer: Transferable[] | StructuredSerializeOptions = []): void => {
       asked.push(message.type);
-      if (message.type === WAKE_KEY_MESSAGE_TYPE) transfer[0].postMessage({ publicKey: WORKER_KEY });
+      const port: MessagePort = (transfer as Transferable[])[0] as MessagePort;
+      if (message.type === WAKE_KEY_MESSAGE_TYPE) port.postMessage({ publicKey: WORKER_KEY });
     },
   };
   Object.defineProperty(navigator, 'serviceWorker', { configurable: true, value: { getRegistration: async () => ({ active }) } });
@@ -81,7 +83,7 @@ describe('the app pairs through its own ports', () => {
 
   it('a join offers the service worker\'s wake key to the agent, over the page\'s socket', async () => {
     const ports: PairingPorts = browserPairingPorts();
-    const offer = await ports.joiningAgent(getDefaultSecuritySettings()).begin('Phone', ports.origin);
+    const offer: JoinOffer = await ports.joiningAgent(getDefaultSecuritySettings()).begin('Phone', ports.origin);
 
     expect(offer).toMatchObject({ pairingId: 'p1' });
     expect(asked).toEqual([WAKE_KEY_MESSAGE_TYPE]);
