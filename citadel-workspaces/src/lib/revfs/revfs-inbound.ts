@@ -18,6 +18,7 @@ import { withSerialLock } from '@/lib/serial-queue';
 import { persistTree } from './persist-tree';
 import { applyRemoteOp, mergeTrees } from './tree-operations';
 import { withoutLocalRecords } from './local-records';
+import { snapshotFor } from './live-documents';
 import { applyRemoteOpWithOutcome } from './tree-sync';
 import type { RemoteOpOutcome } from './remote-op-outcome';
 import { isNewOperation, forgetOperation } from './seen-operations';
@@ -64,7 +65,7 @@ export async function applyInboundOperation(
         op_id: crypto.randomUUID(),
         op_type: RevfsOpType.SyncResponse,
         path: '/',
-        tree: withoutLocalRecords(tree),
+        tree: snapshotFor(tree, op),
         timestamp: Date.now(),
       };
       await ctx.sendOp(sender_cid, syncResponse);
