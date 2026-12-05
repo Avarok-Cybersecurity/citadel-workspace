@@ -72,7 +72,7 @@ jobs:
       # Following the agent's master pulled in agent changes no release held, so
       # every bump PR failed "The agent's version moves with the agent".
       - name: The repin and pointer-selection logic pass their tests
-        run: node --test scripts/lib/agent-pointer-target.test.mjs scripts/lib/sdk-repin.test.mjs
+        run: node --test scripts/lib/agent-pointer-target.test.mjs scripts/lib/released-agent-commit.test.mjs scripts/lib/sdk-repin.test.mjs
       - name: The agent pointer onto its latest released tag
         id: agent
         env:
