@@ -20,16 +20,28 @@ interface MarkControl {
   readonly label: string;
   readonly icon: LucideIcon;
   readonly shortcut: Shortcut;
+  /** On a phone it stands in the ribbon's one row (PhoneRibbon), not in Font. */
+  readonly quick: boolean;
 }
 
 const MARKS: readonly MarkControl[] = [
-  { mark: 'bold', label: 'Bold', icon: Bold, shortcut: { key: 'B' } },
-  { mark: 'italic', label: 'Italic', icon: Italic, shortcut: { key: 'I' } },
-  { mark: 'underline', label: 'Underline', icon: Underline, shortcut: { key: 'U' } },
-  { mark: 'strike', label: 'Strikethrough', icon: Strikethrough, shortcut: { key: 'X', shift: true } },
-  { mark: 'subscript', label: 'Subscript', icon: Subscript, shortcut: { key: '=' } },
-  { mark: 'superscript', label: 'Superscript', icon: Superscript, shortcut: { key: '=', shift: true } },
+  { mark: 'bold', label: 'Bold', icon: Bold, shortcut: { key: 'B' }, quick: true },
+  { mark: 'italic', label: 'Italic', icon: Italic, shortcut: { key: 'I' }, quick: true },
+  { mark: 'underline', label: 'Underline', icon: Underline, shortcut: { key: 'U' }, quick: true },
+  { mark: 'strike', label: 'Strikethrough', icon: Strikethrough, shortcut: { key: 'X', shift: true }, quick: false },
+  { mark: 'subscript', label: 'Subscript', icon: Subscript, shortcut: { key: '=' }, quick: false },
+  { mark: 'superscript', label: 'Superscript', icon: Superscript, shortcut: { key: '=', shift: true }, quick: false },
 ];
+
+export const QUICK_MARKS: readonly MarkControl[] = MARKS.filter((m: MarkControl): boolean => m.quick);
+
+export function MarkButton({ control }: { control: MarkControl }): JSX.Element {
+  const { caret, run }: Ribbon = useRibbon();
+  return (
+    <RibbonButton testId={`ribbon-mark-${control.mark}`} label={control.label} icon={control.icon} shortcut={control.shortcut} pressed={markState(caret, control.mark)}
+      onPress={(): void => { void run({ name: 'toggleMark', mark: control.mark }, `apply ${control.label.toLowerCase()}`); }} />
+  );
+}
 
 const FAMILY_OPTIONS: readonly PickerOption[] = fontFamilies(FONT_MANIFEST).map((f: string): PickerOption => ({ value: f, label: f }));
 const SIZE_OPTIONS: readonly PickerOption[] = WORD_FONT_SIZES.map((s: number): PickerOption => ({ value: String(s), label: halfPointsLabel(s) }));
@@ -37,7 +49,7 @@ const SIZE_UNKNOWN: string = 'The size at the caret is not known yet, so there i
 
 export function FontGroup(): JSX.Element {
   const ribbon: Ribbon = useRibbon();
-  const { caret, run } = ribbon;
+  const { caret, run, compact } = ribbon;
   const font: string | null = caretRun(caret, 'font');
   const size: number | null = caretRun(caret, 'size');
   const grown: number | null = size === null ? null : grownSize(size);
@@ -55,10 +67,7 @@ export function FontGroup(): JSX.Element {
       <RibbonButton testId="ribbon-shrink-font" label="Decrease font size" icon={AArrowDown} shortcut={{ key: '<', shift: true }}
         unavailable={size === null ? SIZE_UNKNOWN : shrunk === null ? 'This is the smallest size in the list.' : null}
         onPress={(): void => { if (shrunk !== null) void setSize(shrunk); }} />
-      {MARKS.map((m: MarkControl): JSX.Element => (
-        <RibbonButton key={m.mark} testId={`ribbon-mark-${m.mark}`} label={m.label} icon={m.icon} shortcut={m.shortcut} pressed={markState(caret, m.mark)}
-          onPress={(): void => { void run({ name: 'toggleMark', mark: m.mark }, `apply ${m.label.toLowerCase()}`); }} />
-      ))}
+      {MARKS.filter((m: MarkControl): boolean => !(compact && m.quick)).map((m: MarkControl): JSX.Element => <MarkButton key={m.mark} control={m} />)}
       <ColorControl testId="ribbon-text-color" label="Font colour" icon={Baseline} value={caretRun(caret, 'color')}
         onPick={(color: HexColor): void => { void run({ name: 'setRunProperty', patch: { color } }, 'change the font colour'); }} />
       <RibbonButton testId="ribbon-text-color-auto" label="Automatic font colour" icon={CircleSlash} text="Automatic"

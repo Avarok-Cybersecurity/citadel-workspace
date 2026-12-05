@@ -76,12 +76,12 @@ export function ChatPane({ transport, header, pause, titleBarNote }: ChatPanePro
   const awaitingAcceptFrom: string | null = list.isRegistered ? null : counterpart.name; // held until then
   const { dock } = pane;
   const viewedDocument: string | null = dock.shownTab?.documentId ?? null;
-  // Beside a docked conversation the tabs share the document's title bar; where the two take turns
-  // (a phone) the title bar has no room for them, so they keep their row.
-  const tabsInTitleBar: boolean = viewedDocument !== null && dock.view !== 'document';
-  useReportDocumentBeside(tabsInTitleBar);
   // The document's title bar is on screen wherever the document is (DocDockLayout shows it in every view but 'conversation').
   const documentShown: boolean = viewedDocument !== null && dock.view !== 'conversation';
+  // Wherever it is, the chat's tabs share that title bar (the chosen tab names the document), so they
+  // take no row of their own; with the conversation alone (a phone's other turn) they keep their row.
+  // Only beside the conversation is there room for the node's tabs to move up into the office header.
+  useReportDocumentBeside(viewedDocument !== null && dock.view !== 'document');
   const { recent } = pane;
   const recentList: readonly RecentItem[] | null = useMemo((): readonly RecentItem[] | null => (
     recent.opened === null ? null : recentItems(recent.opened, namedInTranscript(list.messages))
@@ -93,7 +93,7 @@ export function ChatPane({ transport, header, pause, titleBarNote }: ChatPanePro
   const recentMenu: JSX.Element | null = !recent.available ? null : (
     <RecentMenu items={recentList} failure={recent.failure} onOpenMenu={recent.refresh} onOpenItem={openRecent} />
   );
-  const tabBar: JSX.Element = <ChatTabBar tabs={tabs.tabsWithUnread} activeTabId={tabs.activeTabId} onTabSelect={dock.select} onTabClose={tabs.handleCloseTab} onTabRename={tabs.handleRenameDocument} renamable={tabs.renamable} trailing={recentMenu} />;
+  const tabBar: JSX.Element = <ChatTabBar tabs={tabs.tabsWithUnread} activeTabId={tabs.activeTabId} onTabSelect={dock.select} onTabClose={tabs.handleCloseTab} onTabRename={tabs.handleRenameDocument} renamable={tabs.renamable} trailing={recentMenu} inTitleBar={documentShown} />;
   const focusConversation: () => void = useCallback((): void => { compose.inputRef.current?.focus(); }, [compose.inputRef]);
   const restricted: string | null = restrictionText(pane.sendGate, 'send messages');
   const status: ChatPaneStatus = {
@@ -106,13 +106,13 @@ export function ChatPane({ transport, header, pause, titleBarNote }: ChatPanePro
     <TransferReaderContext.Provider value={readTransfer}>
     <ChatDropTarget className="h-full flex flex-col bg-background" testId={ids.root['data-testid']} recipient={counterpart.name} hint="They wait above the message box until you press Send." {...fileSend.drop}>
       {header(status)}
-      {!tabsInTitleBar && tabBar}
+      {!documentShown && tabBar}
 
       <DocDockLayout dock={dock} unread={tabs.tabsWithUnread[0]?.hasUnread === true} focusConversation={focusConversation}
         document={viewedDocument === null || dock.shownTab === null ? null : (
           <ChatDocumentPane
             key={viewedDocument} docId={viewedDocument} title={dock.shownTab.title} peerName={counterpart.name} sharedWith={transport.documents?.sharedWith ?? ''} selfName={self?.displayName ?? 'You'}
-            tabs={tabsInTitleBar ? tabBar : null} note={documentShown && titleBarNote !== null ? titleBarNote(status) : null}
+            tabs={documentShown ? tabBar : null} note={documentShown && titleBarNote !== null ? titleBarNote(status) : null}
             opening={self === null ? NO_ACCOUNT : tabs.documents.get(viewedDocument) ?? null}
             onRetry={(): void => tabs.retryDocument(viewedDocument)}
             onRename={(title: string): Promise<void> => tabs.handleRenameDocument(viewedDocument, title)}

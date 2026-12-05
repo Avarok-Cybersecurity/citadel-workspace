@@ -7,7 +7,9 @@
  * 2000x1080 and 1280x800 the page view is at least 68% of the window's height, and above the
  * ribbon (its tabs and toolbar on one row) stand two rows of chrome and no more: the office header,
  * holding the room's tabs, and the document's title bar, holding the chat's tabs, the roster, the
- * "shared with" chip, rename and Download as. On a phone (390x844, 375x667), PHONE_PAGE_SHARE.
+ * "shared with" chip, rename and Download as. On a phone (390x844, 375x667), PHONE_PAGE_SHARE, and
+ * (lib/doc-dock-harness/phone.mjs) a ONE-row ribbon whose More reaches every control the desktop
+ * ribbon has, by keyboard as by pointer, under a title bar that holds the chat's tabs.
  *
  * Side by side: from 1024px the conversation is docked right of the document and never over it;
  * below, the two take turns in tabs. Messages gives the docked conversation the keyboard and keeps
@@ -37,6 +39,7 @@ import { ENGINES } from './lib/polish-harness/run-checks.mjs';
 import { box, chromeControls, inside, openDocument, overlaps, recordMotion, recordedMotion, settled } from './lib/doc-dock-harness/measure.mjs';
 import { recentSurvivesSignOut } from './lib/doc-dock-harness/recent.mjs';
 import { dividersMeet, longTokensWrap, resizable, tabsReturn, twoRowsOverRibbon } from './lib/doc-dock-harness/polish.mjs';
+import { phoneRibbon, phoneRows, reachableAtDesktop } from './lib/doc-dock-harness/phone.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), 'lib', 'doc-dock-harness');
 const DESKTOPS = [{ width: 2000, height: 1080 }, { width: 1280, height: 800 }];
@@ -49,12 +52,13 @@ const PHONES = [{ width: 390, height: 844 }, { width: 375, height: 667 }];
  */
 const DESKTOP_PAGE_SHARE = 0.68;
 /**
- * On a phone, by viewport. Measured without the frame: 0.56. In the room's frame (top bar, office
- * header, the room's tabs on their own row: a phone has no room beside the breadcrumbs): 0.489 and
- * 0.354, from 0.443 and 0.295 before the roster moved into the title bar. The phone ribbon's three
- * rows are most of what is left; a floor under each, so a row added back is caught.
+ * On a phone, by viewport, in the room's frame (top bar, office header, the room's tabs on their
+ * own row: a phone has no room beside the breadcrumbs). 0.658 and 0.567 with the ribbon one row
+ * and the chat's tabs in the title bar; 0.489 and 0.354 with the ribbon's three rows and the tabs'
+ * own row, 0.443 and 0.295 before the roster moved into the title bar. Just under what is met, so
+ * any row added back is caught.
  */
-const PHONE_PAGE_SHARE = { 390: 0.48, 375: 0.35 };
+const PHONE_PAGE_SHARE = { 390: 0.65, 375: 0.56 };
 /** One row of 44px targets, its padding and border. */
 const ONE_ROW_PX = 60;
 const MIN_TARGET = 44;
@@ -64,6 +68,8 @@ const CONVERSATION = '[data-testid="doc-dock-conversation"]';
 const RESIZE_VIEWPORTS = [{ width: 1280, height: 800 }, { width: 1920, height: 1080 }];
 
 let failures = 0;
+/** Every control the desktop ribbon offers, read once at a desktop: what the phone's must reach. */
+let desktopRibbon = null;
 function check(ok, what) {
   console.log(`  ${ok ? 'ok  ' : 'FAIL'} ${what}`);
   if (!ok) failures++;
@@ -131,6 +137,7 @@ async function desktop(browser, viewport, theme) {
   await pageRoom(page, viewport, label, DESKTOP_PAGE_SHARE);
   await ribbonRows(page, label);
   await fits(page, viewport, label);
+  desktopRibbon ??= await reachableAtDesktop(page);
   await page.getByTestId('chat-tab-messages').click();
   await settled(page);
   const focus = await page.evaluate(() => document.activeElement?.closest('[data-testid="doc-dock-conversation"]') !== null && document.activeElement?.tagName === 'TEXTAREA');
@@ -157,8 +164,11 @@ async function phone(browser, viewport, theme) {
   await openDocument(page);
   check(await page.getByTestId('doc-dock').getAttribute('data-dock-view') === 'document', `${label}: below the breakpoint the document takes its tab`);
   await pageRoom(page, viewport, label, PHONE_PAGE_SHARE[viewport.width]);
+  await phoneRows(page, label, check);
+  await phoneRibbon(page, viewport, label, desktopRibbon, check);
   await fits(page, viewport, label);
-  await page.getByTestId('chat-tab-messages').click();
+  // First: a second copy of the tabs is phoneRows' failure, not a reason to stop here.
+  await page.getByTestId('chat-tab-messages').first().click();
   check(await page.getByTestId('doc-dock').getAttribute('data-dock-view') === 'conversation', `${label}: Messages shows the conversation in the document's place`);
   await longTokensWrap(page, CONVERSATION, label, check);
   check(page.problems.length === 0, `${label}: no page errors ${page.problems.slice(0, 2).join(' | ')}`);
