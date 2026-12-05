@@ -274,7 +274,10 @@ pub async fn run_proof(
         // The tenant server's maximum (the SDK's test one is the same Custom(10)), and the links
         // this release runs: both required, with no default.
         .with_max_security_level(citadel_sdk::test_common::localhost_max_security_level())
-        .with_link_manager(citadel_sdk::prelude::LinkManagerMode::Legacy)
+        .with_link_manager(
+            citadel_sdk::prelude::LinkManagerMode::production()
+                .map_err(|e| JsError::new(&e.to_string()))?,
+        )
         .with_backend(BackendType::InMemory)
         .with_client_config(client_config)
         .build(kernel)

@@ -203,8 +203,7 @@ pub(crate) async fn run() -> Result<(), Box<dyn Error>> {
         .with_node_type(NodeType::Peer)
         // The owner's production maximum for the agent (2026-11-18); the SDK has no default.
         .with_max_security_level(MaxSecurityLevel::new(SecurityLevel::Custom(10))?)
-        // Managed links are not switched on in this release.
-        .with_link_manager(LinkManagerMode::Legacy)
+        .with_link_manager(LinkManagerMode::production()?)
         .with_revfs_key_source(revfs_keys)
         .with_p2p_kex_identity(kex_identity);
 

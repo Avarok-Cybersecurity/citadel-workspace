@@ -235,7 +235,7 @@ dependencies = [
 [[package]]
 name = "citadel_io"
 version = "0.14.0"
-source = "git+https://github.com/Avarok-Cybersecurity/Citadel-Protocol?rev=21955e30#21955e30b4df9527f0eb98e2ec922f2f3ed729d8"
+source = "git+https://github.com/Avarok-Cybersecurity/Citadel-Protocol?rev=8e94afde#8e94afde9faa00a4b90ed9480287ebe594c459eb"
 dependencies = [
  "bincode",
  "bytes",
@@ -255,7 +255,7 @@ dependencies = [
 [[package]]
 name = "citadel_io_macros"
 version = "0.14.0"
-source = "git+https://github.com/Avarok-Cybersecurity/Citadel-Protocol?rev=21955e30#21955e30b4df9527f0eb98e2ec922f2f3ed729d8"
+source = "git+https://github.com/Avarok-Cybersecurity/Citadel-Protocol?rev=8e94afde#8e94afde9faa00a4b90ed9480287ebe594c459eb"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -265,7 +265,7 @@ dependencies = [
 [[package]]
 name = "citadel_types"
 version = "0.14.0"
-source = "git+https://github.com/Avarok-Cybersecurity/Citadel-Protocol?rev=21955e30#21955e30b4df9527f0eb98e2ec922f2f3ed729d8"
+source = "git+https://github.com/Avarok-Cybersecurity/Citadel-Protocol?rev=8e94afde#8e94afde9faa00a4b90ed9480287ebe594c459eb"
 dependencies = [
  "bincode",
  "bytes",

@@ -4,7 +4,7 @@
  */
 import { documentsWithHeldEdits, type DocumentPlace } from '@/lib/document-replica-cache';
 import { requestDocumentSync } from '@/lib/document-sync-requests';
-import { reconnectingTo } from '@/lib/reconnect/server-reconnect';
+import { shownServerLink } from '@/lib/reconnect/server-link';
 import { mayLeaveHeldEdits, type HeldEditsIO } from './leave-held-edits';
 import type { HeldEditsPrompt } from './leave-held-edits-prompt';
 
@@ -17,7 +17,7 @@ export type Confirm = (prompt: HeldEditsPrompt) => Promise<boolean>;
 export function heldEditsIO(account: bigint, thisTabsAccount: boolean, confirm: Confirm): HeldEditsIO {
   return {
     held: (): Promise<readonly DocumentPlace[]> => documentsWithHeldEdits(account),
-    canSync: (): boolean => thisTabsAccount && reconnectingTo.get() === null,
+    canSync: (): boolean => thisTabsAccount && shownServerLink() === 'up',
     sync: (place: DocumentPlace): Promise<void> => requestDocumentSync(place),
     confirm,
   };

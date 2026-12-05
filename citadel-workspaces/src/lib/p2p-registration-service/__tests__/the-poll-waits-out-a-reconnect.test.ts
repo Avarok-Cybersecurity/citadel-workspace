@@ -28,6 +28,8 @@ function counting(): { deps: PeerPollDeps; checks: () => number } {
 }
 
 const lost = (cid: bigint, reconnecting: boolean): unknown => ({ ServerConnectionLost: { cid, reconnecting, request_id: undefined } });
+const retry = (cid: bigint, retrying: string, state: string): unknown =>
+  ({ SupervisorNotification: { cid, peer_cid: undefined, state, request_id: undefined, retrying, attempt: 1, reason: 'Unreachable', next_retry_ms: 4_000 } });
 const back = (cid: bigint): unknown => ({ ServerReconnected: { cid, request_id: undefined } });
 
 describe('the peer poll while the session reconnects', async () => {
@@ -74,6 +76,20 @@ describe('the peer poll while the session reconnects', async () => {
     await followReconnect(poll, lost(OWN, true), asOwn);
     await followReconnect(poll, back(99n), asOwn);
     expect(poll.paused).toBe(true);
+  });
+
+  it('under managed links it waits out the link\'s retries, not the network watch\'s', async () => {
+    const agent: { deps: PeerPollDeps; checks: () => number } = counting();
+    const poll: PeerPoll = startPeerPoll(agent.deps, INTERVAL_MS);
+    await followReconnect(poll, retry(OWN, 'NetworkWatch', 'Degraded'), asOwn);
+    await followReconnect(poll, retry(99n, 'ServerLink', 'Degraded'), asOwn);
+    expect(poll.paused).toBe(false);
+    await followReconnect(poll, retry(OWN, 'ServerLink', 'Degraded'), asOwn);
+    expect(poll.paused).toBe(true);
+    await followReconnect(poll, retry(OWN, 'ServerLink', 'Healed'), asOwn);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(poll.paused).toBe(false);
+    expect(agent.checks()).toBe(1); // a round at once on the heal
   });
 
   it('a stopped poll ignores a reconnect', async () => {
