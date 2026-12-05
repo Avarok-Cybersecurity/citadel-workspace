@@ -177,6 +177,16 @@ a wire change and would gate on a protocol version after 0.12.11 (R5's), so it i
 | D4 | Certificates for self-hosted servers without a domain | ACME when there is a domain. Otherwise a short-lived self-signed certificate (14 days or less, ECDSA P-256, as browsers require) pinned by `serverCertificateHashes`, with the hash advertised by the server. That advertisement is the wire change of 5.8, so it comes after R6. | Self-hosted WebTransport without a domain. Hosted tenants do not need it. |
 | D5 | Cloudflare products | None today: no Worker, DO or Container takes UDP (part 4.3). Revisit if workerd ships QUIC. | Nothing. |
 
+**Status (2026-12-05): coordinator decisions, pending owner review.**
+
+- **D2, D3 and D4:** accepted as recommended.
+- **D5:** noted.
+- **D1 stays open, for the owner.** The hostname scheme and the hosting are a cost and
+  public-surface decision. The edge relay (S6) is built and proven only locally, against a
+  WebSocket-only server. No VPS, DNS record, ACME account or Cloudflare resource is provisioned.
+  Until D1 is decided, A1's WebTransport hostname is a single constant that names no deployed
+  host.
+
 ## 5.10 Order of work
 
 1. SDK: S1 and S7 (stream and suite, test first), S2 and S3 (listener and dial), S5 (race), S6
