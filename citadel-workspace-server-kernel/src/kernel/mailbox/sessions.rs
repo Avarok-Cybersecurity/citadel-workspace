@@ -1,6 +1,7 @@
 //! One member session's view of the mailbox: the service that answers its frames, and the
 //! queue of frames other sessions forward to it.
 
+use super::verifier::CertifiedKeys;
 use super::{KernelMailbox, MailboxHost};
 use citadel_multipath::messenger::Clock;
 use citadel_multipath::path::{Batch, Deposit, DeviceKey};
@@ -100,7 +101,7 @@ impl Clock for WallClock {
 }
 
 pub struct SessionMailbox {
-    service: Service<HostStore, Sessions, HostNotifier, WallClock>,
+    service: Service<HostStore, Sessions, HostNotifier, WallClock, CertifiedKeys>,
     device: DeviceId,
     token: u64,
     outbound: UnboundedReceiver<Vec<u8>>,
@@ -121,6 +122,7 @@ impl SessionMailbox {
             router: mailbox.sessions.clone(),
             notifier: HostNotifier(mailbox.host.clone()),
             clock: WallClock,
+            verifier: mailbox.keys.clone(),
             limits: mailbox.limits,
         };
         Self {

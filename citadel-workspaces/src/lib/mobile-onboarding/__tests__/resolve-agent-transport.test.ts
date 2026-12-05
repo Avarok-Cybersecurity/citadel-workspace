@@ -6,10 +6,20 @@ import type { LoopbackProbe } from '../transport-choice';
 
 // A URL handed through as text; nothing dials it.
 const URL_: string = 'wss://local.example.test:4433';
+// The page's WebRTC host for direct P2P, handed through as an object; nothing here calls it.
+const pageHost: InPageAgentProvision['rtcPageHost'] = {
+  createPeerConnection: () => { throw new Error('not called by resolution'); },
+  createMessageChannel: () => { throw new Error('not called by resolution'); },
+};
 const provision: InPageAgentProvision = {
   createWorker: () => { throw new Error('not constructed by resolution'); },
-  agent: { stun_servers: ['a:1', 'b:2', 'c:3'], backend: { kind: 'in_memory' }, server_certificate: 'required', store_lock_wait_ms: 1_000 },
+  agent: {
+    stun_servers: ['a:1', 'b:2', 'c:3'], backend: { kind: 'in_memory' }, server_certificate: 'required', store_lock_wait_ms: 1_000,
+    role: { kind: 'active', lease_ttl_ms: 15_000 }, webrtc: 'page_host',
+    direct_path: { probe_interval_ms: 2_000, probe_timeout_ms: 10_000, ack_timeout_ms: 10_000 },
+  },
   readyTimeoutMs: 5_000,
+  rtcPageHost: pageHost,
 };
 const desktop: DeviceProfile = { kind: 'desktop' };
 const phone: DeviceProfile = { kind: 'mobile', os: 'android', browser: 'chromium', installed: true, inApp: null };
@@ -37,7 +47,7 @@ describe('resolveAgentTransportConfig', () => {
 
     const silent: CountingProbe = probeReturning('silent');
     expect(await resolveAgentTransportConfig({ profile: desktop, inPageAgent: provision, loopbackUrl: URL_, probe: silent.probe }))
-      .toMatchObject({ kind: 'worker', agent: provision.agent, readyTimeoutMs: provision.readyTimeoutMs });
+      .toMatchObject({ kind: 'worker', agent: provision.agent, readyTimeoutMs: provision.readyTimeoutMs, rtcPageHost: pageHost });
   });
 
   it('gives a phone the worker without probing', async () => {

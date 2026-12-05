@@ -11,22 +11,22 @@ use citadel_sdk::prelude::{SqlHost, SqlRow, SqlStatement, SqlValue};
 use std::sync::Arc;
 
 const SCHEMA: [&str; 2] = [
-    "CREATE TABLE IF NOT EXISTS mailbox_device (cid TEXT NOT NULL, slot INTEGER NOT NULL, \
-     user_id TEXT NOT NULL, key BLOB NOT NULL, last TEXT NOT NULL, PRIMARY KEY (cid, slot))",
-    "CREATE TABLE IF NOT EXISTS mailbox_item (cid TEXT NOT NULL, slot INTEGER NOT NULL, \
+    "CREATE TABLE IF NOT EXISTS mailbox_device (cid TEXT NOT NULL, device BLOB NOT NULL, \
+     user_id TEXT NOT NULL, key BLOB NOT NULL, last TEXT NOT NULL, PRIMARY KEY (cid, device))",
+    "CREATE TABLE IF NOT EXISTS mailbox_item (cid TEXT NOT NULL, device BLOB NOT NULL, \
      cursor TEXT NOT NULL, id BLOB NOT NULL, held BLOB NOT NULL, expires_at TEXT NOT NULL, \
-     PRIMARY KEY (cid, slot, cursor))",
+     PRIMARY KEY (cid, device, cursor))",
 ];
-const DEVICES: &str = "SELECT cid, slot, user_id, key, last FROM mailbox_device";
-const ITEMS: &str = "SELECT cid, slot, cursor, held, expires_at FROM mailbox_item";
-const PUBLISH: &str = "INSERT INTO mailbox_device (cid, slot, user_id, key, last) \
-     VALUES (?, ?, ?, ?, ?) ON CONFLICT (cid, slot) DO UPDATE SET user_id = excluded.user_id, \
+const DEVICES: &str = "SELECT cid, device, user_id, key, last FROM mailbox_device";
+const ITEMS: &str = "SELECT cid, device, cursor, held, expires_at FROM mailbox_item";
+const PUBLISH: &str = "INSERT INTO mailbox_device (cid, device, user_id, key, last) \
+     VALUES (?, ?, ?, ?, ?) ON CONFLICT (cid, device) DO UPDATE SET user_id = excluded.user_id, \
      key = excluded.key";
 const INSERT_ITEM: &str = "INSERT OR IGNORE INTO mailbox_item \
-     (cid, slot, cursor, id, held, expires_at) VALUES (?, ?, ?, ?, ?, ?)";
-const SET_LAST: &str = "UPDATE mailbox_device SET last = ? WHERE cid = ? AND slot = ?";
-const FORGET: &str = "DELETE FROM mailbox_device WHERE cid = ? AND slot = ?";
-const DELETE_AT: &str = "DELETE FROM mailbox_item WHERE cid = ? AND slot = ? AND cursor = ?";
+     (cid, device, cursor, id, held, expires_at) VALUES (?, ?, ?, ?, ?, ?)";
+const SET_LAST: &str = "UPDATE mailbox_device SET last = ? WHERE cid = ? AND device = ?";
+const FORGET: &str = "DELETE FROM mailbox_device WHERE cid = ? AND device = ?";
+const DELETE_AT: &str = "DELETE FROM mailbox_item WHERE cid = ? AND device = ? AND cursor = ?";
 
 pub struct SqlRows(Arc<dyn SqlHost>);
 
@@ -119,7 +119,7 @@ fn num(n: u64) -> SqlValue {
 }
 
 fn dev_of(dev: DeviceId) -> Vec<SqlValue> {
-    vec![num(dev.cid.0), SqlValue::Integer(i64::from(dev.slot))]
+    vec![num(dev.cid.0), SqlValue::Blob(dev.device.to_vec())]
 }
 
 fn at_of(dev: DeviceId, cursor: Cursor) -> Vec<SqlValue> {
@@ -149,12 +149,9 @@ fn blob(row: &SqlRow, i: usize) -> Result<Vec<u8>, String> {
 }
 
 fn device(row: &SqlRow) -> Result<DeviceId, String> {
-    let slot = match row.get(1) {
-        Some(SqlValue::Integer(n)) => u32::try_from(*n).map_err(|_| bad(1))?,
-        _ => return Err(bad(1)),
-    };
+    let device = <[u8; 16]>::try_from(blob(row, 1)?).map_err(|_| bad(1))?;
     Ok(DeviceId {
         cid: Cid(number(row, 0)?),
-        slot,
+        device,
     })
 }

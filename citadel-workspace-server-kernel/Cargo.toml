@@ -85,7 +85,7 @@ reqwest = { version = "0.12", default-features = false, features = ["rustls-tls-
 tokio = { version = "1.44.1", default-features = false, features = ["macros", "sync"] }
 # `crypto.getRandomValues`, with the `getrandom_backend="wasm_js"` cfg the tenant worker sets.
 getrandom = { version = "0.3", features = ["wasm_js"] }
-citadel_sdk = { git = "https://github.com/Avarok-Cybersecurity/Citadel-Protocol", rev = "f1d092bc", default-features = false }
+citadel_sdk = { git = "https://github.com/Avarok-Cybersecurity/Citadel-Protocol", rev = "7a9a7c3d", default-features = false }
 
 [dev-dependencies]
 # SQLite, the engine a Durable Object's storage runs, under the mailbox's SQL store (mailbox_sql_store.rs).
@@ -98,6 +98,8 @@ citadel-internal-service-types = { path = "../citadel-internal-service/citadel-i
 common = { path = "./tests/common", package = "citadel-workspace-server-kernel-test-common" }
 # The signed support request, verified before the kernel serves it (support_reads_are_signed.rs).
 citadel-support-signature = { path = "../citadel-support-signature" }
+# A real ML-KEM-768 mailbox key, against the provisioned key cap (a_real_mailbox_key_fits_the_provisioned_cap.rs).
+citadel-kem-seal = { path = "../citadel-internal-service/citadel-kem-seal" }
 
 # Frames a hostile peer writes without `encode`, for the shared frame corpus (ihttp_corpus.rs).
 ciborium = { version = "0.2.2", default-features = false, features = ["std"] }

@@ -1,8 +1,8 @@
 //! A native server's mailbox rows, in its account backend under a namespace of their own
 //! (`MailboxKv`): in memory, on the filesystem or in SQLite, as the server chose its backend.
 //!
-//! One key per row: `d/<cid>/<slot>` a device, `l/<cid>/<slot>` the last cursor its mailbox
-//! handed out, `i/<cid>/<slot>/<cursor>` an item. A backend writes one key at a time, so an
+//! One key per row: `d/<cid>/<device>` a device, `l/<cid>/<device>` the last cursor its mailbox
+//! handed out, `i/<cid>/<device>/<cursor>` an item; `<device>` is the device id in hex. A backend writes one key at a time, so an
 //! operation's rows land in order and a crash can stop between two. Each such stop reads back
 //! sound. An item written before its `l/` is restored, and restoring an item raises the box's
 //! last cursor (`MailboxCore::restore`), so no cursor is handed out twice. A removal that
@@ -26,7 +26,7 @@ pub trait MailboxKv: Send + Sync {
 pub struct KvRows(pub Arc<dyn MailboxKv>);
 
 fn dev_key(prefix: &str, dev: DeviceId) -> String {
-    format!("{prefix}/{}/{}", dev.cid.0, dev.slot)
+    format!("{prefix}/{}/{}", dev.cid.0, hex::encode(dev.device))
 }
 
 fn item_key(dev: DeviceId, at: Cursor) -> String {
@@ -88,16 +88,21 @@ fn parse(key: &str) -> Result<(&str, DeviceId, Option<Cursor>), String> {
     let bad = || format!("{key} is not a mailbox key");
     let mut parts = key.split('/');
     let kind = parts.next().ok_or_else(bad)?;
-    let mut number =
-        || -> Result<u64, String> { parts.next().and_then(|n| n.parse().ok()).ok_or_else(bad) };
-    let cid = Cid(number()?);
-    let slot = u32::try_from(number()?).map_err(|_| bad())?;
+    let number = |part: Option<&str>| -> Result<u64, String> {
+        part.and_then(|n| n.parse().ok()).ok_or_else(bad)
+    };
+    let cid = Cid(number(parts.next())?);
+    let device = parts
+        .next()
+        .and_then(|d| hex::decode(d).ok())
+        .and_then(|d| <[u8; 16]>::try_from(d).ok())
+        .ok_or_else(bad)?;
     let at = if kind == "i" {
-        Some(Cursor(number()?))
+        Some(Cursor(number(parts.next())?))
     } else {
         None
     };
-    Ok((kind, DeviceId { cid, slot }, at))
+    Ok((kind, DeviceId { cid, device }, at))
 }
 
 #[async_trait::async_trait]

@@ -192,8 +192,10 @@ classes = ["Control", "Msg", "File", "Media"]
 [mailbox]
 # The longest an item waits; a sender's TTL is clamped to it (24 h).
 max_ttl_ms = 86400000
-# The largest device key a device may publish (bytes): a signed ML-KEM-768 key.
-max_key_bytes = 8192
+# The largest device key a device may publish (bytes): a certified ML-KEM-768 key
+# (PublishedMailboxKey: the key, the device certificate and two ML-DSA-65 signatures) is
+# about 9.8 KB.
+max_key_bytes = 16384
 # The most items one take answers with.
 max_take = 64
 # What one device's mailbox holds, in items and encoded bytes.

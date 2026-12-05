@@ -49,7 +49,14 @@ pub(crate) async fn hosted_kernel(
     kernel.set_turn_usage_sink(telemetry.turn_usage);
     kernel.set_billing_portal(billing_portal);
     kernel.set_push_targets(push_targets);
-    kernel.set_mailbox(kernel::mailbox::KernelMailbox::new(mailbox, mailbox_limits));
+    let keys = kernel::mailbox::verifier::CertifiedKeys::new(std::sync::Arc::new(
+        kernel::mailbox::verifier::NodeIdentities(kernel.node_remote.clone()),
+    ));
+    kernel.set_mailbox(kernel::mailbox::KernelMailbox::new(
+        mailbox,
+        mailbox_limits,
+        keys,
+    ));
     (telemetry.kernel_ready)(kernel.clone());
     Ok(kernel)
 }

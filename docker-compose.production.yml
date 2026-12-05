@@ -255,6 +255,8 @@ services:
       - INTERNAL_SERVICE_STUN_SERVERS=${INTERNAL_SERVICE_STUN_SERVERS}
       # How long the portable identity stays unlocked, whole seconds; the binary refuses to start without it.
       - INTERNAL_SERVICE_IDENTITY_UNLOCK_IDLE_SECS=${INTERNAL_SERVICE_IDENTITY_UNLOCK_IDLE_SECS}
+      # When a direct P2P route is trusted and when it falls back to the relay; the binary refuses to start without it.
+      - INTERNAL_SERVICE_DIRECT_PATH=${INTERNAL_SERVICE_DIRECT_PATH}
     deploy:
       resources:
         limits:

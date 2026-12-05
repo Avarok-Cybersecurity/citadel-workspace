@@ -38,7 +38,7 @@ function configFor(choice: TransportChoice, deps: ResolveTransportDeps): AgentTr
       const p: InPageAgentProvision | null = deps.inPageAgent;
       // chooseAgentTransport picks the worker only when provisioned; this is that invariant, checked.
       if (p === null) throw new Error('worker transport chosen without an in-page agent provision');
-      return { kind: 'worker', createWorker: p.createWorker, agent: p.agent, readyTimeoutMs: p.readyTimeoutMs };
+      return { kind: 'worker', createWorker: p.createWorker, agent: p.agent, readyTimeoutMs: p.readyTimeoutMs, rtcPageHost: p.rtcPageHost };
     }
     case 'probe-needed':
       return 'probe-needed';

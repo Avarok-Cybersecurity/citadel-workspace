@@ -30,6 +30,9 @@ pub mod path_policy;
 mod path_policy_tests;
 mod platform;
 pub mod server_limits;
+pub mod web_listener;
+#[cfg(test)]
+mod web_listener_tests;
 #[cfg(not(target_family = "wasm"))]
 pub use backend_choice::select_backend_type;
 
@@ -135,6 +138,9 @@ pub mod config {
         /// how much it holds. Required by every server, with no default for any key. See
         /// `kernel::mailbox::config`.
         pub mailbox: Option<crate::kernel::mailbox::config::MailboxConfig>,
+        /// `[web]`: the WebSocket listener a native server opens for browsers and the URL it
+        /// advertises. Absent: neither. Refused by a hosted server. See `crate::web_listener`.
+        pub web: Option<crate::web_listener::WebConfig>,
     }
 
     /// What server egress must know about the deployment it runs in: the host its pages are
@@ -183,6 +189,7 @@ pub mod config {
                 .field("path_policy", &self.path_policy)
                 .field("identity", &self.identity)
                 .field("mailbox", &self.mailbox)
+                .field("web", &self.web)
                 .finish()
         }
     }
@@ -903,6 +910,7 @@ pub async fn run_server_on<T: PlatformOps>(
     }
     network::refuse_configured_stun_servers(config.stun_servers.as_deref())?;
     path_policy::refuse_configured_path_policy(config.path_policy.as_ref())?;
+    web_listener::refuse_configured_web(config.web.as_ref())?;
     if config.sign_in.is_some() {
         return Err(NetworkError::msg(
             "[sign_in] is a native server's; a hosted server's host supplies its sign-in",
@@ -937,6 +945,7 @@ pub async fn run_server_on<T: PlatformOps>(
     NodeBuilder::<StackedRatchet, T>::default()
         .with_node_type(node_type)
         .with_stun_servers(network::builder_list(&network.stun_servers))
+        .with_direct_path(citadel_sdk::prelude::PRODUCTION_DIRECT_PATH_POLICY)
         .with_path_policy(network.path_policy)
         .with_max_security_level(network.max_security_level)
         // Managed links are not switched on in this release.
@@ -1085,12 +1094,16 @@ pub async fn run_server_with_site_verify(
     // name. Kept in the backend chosen above, so a stored backend keeps it across a restart.
     let mailbox = kernel::mailbox::config::resolve(config.mailbox.as_ref())?;
     let rows = kernel.domain_operations.backend_tx_manager.clone();
-    kernel.set_mailbox(kernel::mailbox::KernelMailbox::native(rows, mailbox));
+    let keys = kernel::mailbox::verifier::CertifiedKeys::new(std::sync::Arc::new(
+        kernel::mailbox::verifier::NodeIdentities(kernel.node_remote.clone()),
+    ));
+    kernel.set_mailbox(kernel::mailbox::KernelMailbox::native(rows, mailbox, keys));
     spawn_purges(kernel.clone());
     let mut builder = NodeBuilder::<StackedRatchet>::default();
     builder
         .with_node_type(node_type)
         .with_stun_servers(network::builder_list(&stun_servers))
+        .with_direct_path(citadel_sdk::prelude::PRODUCTION_DIRECT_PATH_POLICY)
         .with_path_policy(path_policy)
         // The owner's production maximum for the workspace server (2026-11-18), the agent's
         // too; the SDK has no default.
@@ -1107,6 +1120,14 @@ pub async fn run_server_with_site_verify(
             ..production_server_misc_settings()
         })
         .with_server_limits(server_limits::production_server_limits());
+    let web = web_listener::native_web_listener(
+        std::env::var(web_listener::WEB_BIND_ENV).ok().as_deref(),
+        std::env::var(web_listener::WEB_ENDPOINT_ENV)
+            .ok()
+            .as_deref(),
+        config.web.as_ref(),
+    )?;
+    web_listener::apply(&mut builder, web);
 
     // A planned restart must reach the clients, not just the process.
     //
@@ -1278,6 +1299,7 @@ mod server_config_debug_tests {
             stun_servers: None,
             path_policy: None,
             mailbox: None,
+            web: None,
         }
     }
 

@@ -121,7 +121,8 @@ export class Provisioning {
     lines.push(
       "[mailbox]",
       "max_ttl_ms = 86400000",
-      "max_key_bytes = 8192",
+      // A certified ML-KEM-768 key (PublishedMailboxKey) is about 9.8 KB.
+      "max_key_bytes = 16384",
       "max_take = 64",
       "device_items = 1000",
       "device_bytes = 8388608",

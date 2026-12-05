@@ -7,7 +7,7 @@ use citadel_multipath::server::proto::Refusal;
 fn dev(cid: u64) -> DeviceId {
     DeviceId {
         cid: Cid(cid),
-        slot: 0,
+        device: [0; 16],
     }
 }
 

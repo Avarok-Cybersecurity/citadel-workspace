@@ -1,6 +1,6 @@
 # Several devices of one account signed in at once
 
-Status: approved 2026-12-04, as patch 0.12.10 with the floor kept at 0.12.9 and P2P fan-out to every device. It lifts the first "Known limits" entry of
+Status: approved 2026-12-04, as patch 0.12.11 (0.12.10 is master's `LINK_JOURNAL_SINCE`) with the floor kept at 0.12.9 and P2P fan-out to every device. It lifts the first "Known limits" entry of
 [DEVICE-IDENTITY.md](DEVICE-IDENTITY.md). Today a second device is refused with
 `SESSION_ALREADY_CONNECTED` unless it forces the login, which ends the first device's session.
 Code references are to SDK `feat/mobile-devices` `8d695171`, ILM `addc6c3`, agent `dd996a71`,
@@ -135,21 +135,14 @@ No device misses it: each copy is retried by the outbox until that device acks
 
 ### R3 mailbox
 
-R3 names a device `citadel_multipath::DeviceId { cid, slot: u32 }`, always slot 0 (R3's
-`sessions.rs`). Both sides migrate together, as agreed with the R3 lane:
-
-- **R3 owns the ids.rs change.** The type becomes `DeviceId { cid: Cid, device: [u8; 16] }`, with
-  CBOR `n(1)` 16 bytes long. This applies to envelope headers, `Op::Forward` / `Op::Deposit` `to`,
-  `Answer::Devices` and `Expired` receipts. R3 is unreleased, so there is no version bump.
-- **Row stores.** In the tenant DO SQL (R3's `sql.rs`), the `slot INTEGER` key column of
-  `mailbox_device` and `mailbox_item` becomes a `device BLOB`, with no migration. The native KV
-  (R3's `kv.rs`) writes the device as hex where it wrote the decimal slot.
-- **One seam on our side.** R3 now exposes `kernel::mailbox::session_device(cid)` (it returns
-  slot 0), and `KernelMailbox::open(user_id, device)` takes the device. Its one call site,
-  `async_kernel.rs` ~2125, passes `ConnectSuccess::device` instead, and `session_device` goes.
-  Two devices of one account then hold two `Sessions::live` entries.
-- `MailboxHost::devices(cid)` lists the enrolled roster (`DeviceRoster::list`) with each device's
-  published mailbox key: the fan-out list above.
+R3's `citadel_multipath::DeviceId` is `{ cid: Cid, device: [u8; 16] }` (CBOR `n(1)`, 16 bytes) in
+envelope headers, `Op::Forward` / `Op::Deposit` `to`, `Answer::Devices` and `Expired` receipts;
+R3 was unreleased, so no version bump. The tenant DO SQL keys `mailbox_device` and
+`mailbox_item` by a `device BLOB`, the native KV by the device in hex. `KernelMailbox::open`
+takes `session_device(cid, ConnectSuccess::device)`, so two devices of one account hold two
+`Sessions::live` entries. `MailboxHost::devices(cid)` lists each enrolled device with its
+published mailbox key, accepted only through the key check (`kernel::mailbox::verifier`), and
+the directory answer carries the account's published revocation list.
 
 ## ILM queues per device
 
@@ -190,15 +183,15 @@ rest at `async_kernel.rs` ~2100 (broadcast subscription, rate limiter) is per ch
 - **No wire change.** No header, `PeerSignal` or `PeerResponse` changes: the server finds the
   device from the session a packet arrived on, and "answered on another device" is the existing
   `PeerResponse::Err(Some(..))`. `ConnectSuccess::device` is local; R3 frames are unreleased.
-- **Version.** `PATCH_VERSION` 9 → 10, with `MULTI_DEVICE_SESSIONS_SINCE = (0, 12, 10)`. A
-  patch, not a minor: a deployed 0.12.9 node's own gate refuses any other minor, at the client's
+- **Version.** `PATCH_VERSION` 10 → 11, with `MULTI_DEVICE_SESSIONS_SINCE = (0, 12, 11)`: 0.12.10
+  shipped first, as the C2S journal (`LINK_JOURNAL_SINCE`). A patch, not a minor: a deployed 0.12.9 node's own gate refuses any other minor, at the client's
   SYN_ACK and at P2P Kex, so 0.13 would cut every installed client off whatever the server
   admits. `OLDEST_PEER_PROTOCOL_VERSION` is pinned to `(0, 12, 9)`.
-- **0.12.9 clients coexist.** Such a client presents no device: its SYN opens under device #1's
-  bundle, so it is admitted as `(cid, FIRST_DEVICE)` with its own crypto, alongside any 0.12.10
-  device, and behaves as today. It cannot enrol or sign in as another device.
+- **0.12.9 and 0.12.10 clients coexist.** Such a client presents no device: its SYN opens under
+  device #1's bundle, so it is admitted as `(cid, FIRST_DEVICE)` with its own crypto, beside any
+  0.12.11 device, and behaves as today. It cannot enrol or sign in as another device.
 - **What the gate guards.** The "answered on another device" notice goes only to sessions whose
-  node announced 0.12.10 or later (`adjacent_protocol_version`); a 0.12.9 session's ring ends as
+  node announced 0.12.11 or later (`adjacent_protocol_version`); an older session's ring ends as
   before. A revoked device's session is stopped at every version (no wire change); it learns
   why when its next SYN no longer opens.
 
@@ -211,7 +204,7 @@ rest at `async_kernel.rs` ~2100 (broadcast subscription, rate limiter) is per ch
   repeatedly and keep exchanging C2S traffic. Control: restore the shared
   `cnac.get_session_crypto().clone()` at `channels.rs`; A fails after B's login.
 - 0.12.9 coexistence: device 1 signs in naming no device (the 0.12.9 shape) beside device 2;
-  both rekey concurrently and keep answering. The notice gate: 0.12.9 is below, 0.12.10 at.
+  both rekey concurrently and keep answering. The notice gate: 0.12.9 and 0.12.10 below, 0.12.11 at.
   Control: `MULTI_DEVICE_SESSIONS_SINCE` at the floor fails it.
 - `issue` refuses a non-`FIRST_DEVICE` issuer while `devices` is `None`.
 - Integration: two devices connect at once; a `PostConnect` rings both, first accept binds, the
@@ -234,15 +227,21 @@ rest at `async_kernel.rs` ~2100 (broadcast subscription, rate limiter) is per ch
   fan-out limited to the bound device (B2 receives nothing).
 
 **Parent** (kernel unit tests)
-- `SessionMailbox::open` with two devices: a deposit for each offline device and a live forward
-  to each online one.
-- `ConnectedAccounts` reference count: the second device's disconnect keeps the first device
-  attributed. Control: the generation-only guard, and the first device loses it.
+- Two devices, two boxes: a deposit for each offline device, a live forward to each online one.
+  The `ConnectedAccounts` refcount keeps the first device attributed when the second leaves.
+  Control: the generation-only guard, and the first device loses it.
+- `mailbox_key_check`: only a key certified under the account's published identity, for the
+  publishing device and not revoked, is accepted. Control: `verify` returns `Ok`.
+- `the_directory_serves_the_published_revocations`: the parent proves its own contract, that the
+  directory carries a revocation list which verifies under the account's identity. Control:
+  `revocations` returns `None`. That a sender drops a revoked device the server still lists is
+  proven by the agent E2E `an_agent_messenger_reaches_every_device` (agent `ebc731f`), not here.
+- `a_real_mailbox_key_fits_the_provisioned_cap` reads kernel.toml and provisioning.mjs; a real
+  certified ML-KEM-768 key (9819 bytes) is accepted under both. Control: 8192 in either.
 
 ## Order of work
 
-1. SDK: `SessionKey`, per-session crypto, late admission, routing, pair binding, `end_devices`,
-   `ConnectSuccess::device`, the `FIRST_DEVICE` issuer rule, the version bump.
-2. ILM: device-qualified `PeerId` tests. 3. Agent: `PeerAddress`, pin bump, the E2E (on R3's
-   messenger; any `ids.rs` work based on `8b5f011`, coordinator told first).
-4. Parent: device into `KernelMailbox::open`, `ConnectedAccounts` refcount, DEVICE-IDENTITY.
+1. SDK, 2. ILM, 3. agent (`PeerAddress`, pins, the E2E), 4. parent (device-keyed mailboxes,
+   refcount, the key check): done; the sections above describe each.
+5. Follow-up: `session_repath` (R1 link healing) is per-cid, not yet per-device. A server holding
+   several devices of one cid answers `Ok(false)`, so their links sign in afresh, unhealed.

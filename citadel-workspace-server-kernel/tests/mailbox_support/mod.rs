@@ -30,13 +30,15 @@ pub const QUOTA: Quota = Quota {
 pub fn dev(cid: u64) -> DeviceId {
     DeviceId {
         cid: Cid(cid),
-        slot: 0,
+        device: [0; 16],
     }
 }
 
-/// A key for `dev` that no other device has.
+pub mod identities;
+
+/// `dev`'s mailbox key, certified by its account's identity: no other device has it.
 pub fn key(dev: DeviceId) -> DeviceKey {
-    DeviceKey(dev.cid.0.to_le_bytes().to_vec())
+    identities::certified(dev)
 }
 
 /// An envelope from `from` to `to`; its body is opaque here, as it is to the server.

@@ -217,8 +217,9 @@ pub struct AsyncWorkspaceServerKernel<R: Ratchet> {
 
 /// Ends a connection's relayed streams and advertisements with its attribution.
 ///
-/// Only while the attribution is still this connection's own: a replaced
-/// connection ending late must not close the live connection's streams.
+/// Only when this is its CID's last live connection: a replaced connection
+/// ending late, or one device of several signing out, must not close the
+/// streams of the connections that remain.
 struct SessionRelay {
     attribution: crate::kernel::cid_attribution::CidAttribution,
     apps_relay: crate::kernel::apps::ihttp_relay::RelayHandle,
@@ -227,7 +228,7 @@ struct SessionRelay {
 
 impl Drop for SessionRelay {
     fn drop(&mut self) {
-        if !self.attribution.is_current() {
+        if !self.attribution.is_last() {
             return;
         }
         let closed =
@@ -1826,6 +1827,8 @@ impl<R: Ratchet + Send + Sync + 'static> citadel_sdk::prelude::NetKernel<R>
                 crate::platform::spawn(async move {
                     let _cid = connect_success.session_cid;
                     let user_cid = connect_success.channel.get_session_cid();
+                    // The device this session signed in as: its mailbox is that device's.
+                    let device = connect_success.device;
 
                     // Get account manager from node remote
                     let account_manager = {
@@ -2125,7 +2128,7 @@ impl<R: Ratchet + Send + Sync + 'static> citadel_sdk::prelude::NetKernel<R>
                     let mut mailbox = this.mailbox.as_ref().map(|m| {
                         m.open(
                             &user_id,
-                            crate::kernel::mailbox::session_device(current_cid),
+                            crate::kernel::mailbox::session_device(current_cid, device),
                         )
                     });
 
@@ -2214,6 +2217,15 @@ impl<R: Ratchet + Send + Sync + 'static> citadel_sdk::prelude::NetKernel<R>
 
             NodeResult::Disconnect { .. } => {
                 debug!(target: "citadel", "[ASYNC_KERNEL] Client disconnected");
+            }
+
+            NodeResult::DevicesRevoked(revoked) => {
+                // The SDK already ended these devices' sessions; their boxes go with them.
+                if let Some(mailbox) = self.mailbox.as_ref() {
+                    if let Err(e) = mailbox.revoke(revoked.cid, &revoked.devices).await {
+                        error!(target: "citadel", "[ASYNC_KERNEL] Account {}'s revoked devices' mailboxes were not all removed: {e:?}", revoked.cid);
+                    }
+                }
             }
 
             NodeResult::ObjectTransferHandle(mut object_transfer_handle) => {

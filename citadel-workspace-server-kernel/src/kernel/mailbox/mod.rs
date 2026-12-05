@@ -15,11 +15,12 @@ pub mod rows;
 mod sessions;
 pub mod sql;
 pub mod stored;
+pub mod verifier;
 
 pub use host::MailboxHost;
 pub use sessions::SessionMailbox;
 
-use citadel_multipath::server::{is_server_frame, refuse, MailboxLimits, Refusal};
+use citadel_multipath::server::{is_server_frame, refuse, MailboxLimits, Refusal, StoreError};
 use citadel_multipath::{Cid, DeviceId};
 use sessions::Sessions;
 use std::sync::Arc;
@@ -30,22 +31,34 @@ pub struct KernelMailbox {
     host: Arc<dyn MailboxHost>,
     limits: MailboxLimits,
     sessions: Sessions,
+    keys: verifier::CertifiedKeys,
 }
 
 impl KernelMailbox {
-    pub fn new(host: Arc<dyn MailboxHost>, limits: MailboxLimits) -> Self {
+    /// `keys` decides which published device keys are accepted (`verifier`).
+    pub fn new(
+        host: Arc<dyn MailboxHost>,
+        limits: MailboxLimits,
+        keys: verifier::CertifiedKeys,
+    ) -> Self {
         Self {
             host,
             limits,
             sessions: Sessions::default(),
+            keys,
         }
     }
 
     /// A native server's: kept in `kv`, its account backend, with no way to wake a closed app.
-    pub fn native(kv: Arc<dyn kv::MailboxKv>, limits: MailboxLimits) -> Self {
+    pub fn native(
+        kv: Arc<dyn kv::MailboxKv>,
+        limits: MailboxLimits,
+        keys: verifier::CertifiedKeys,
+    ) -> Self {
         Self::new(
             Arc::new(native::NativeMailbox::new(kv, limits.quota)),
             limits,
+            keys,
         )
     }
 
@@ -54,16 +67,33 @@ impl KernelMailbox {
     pub fn open(&self, user_id: &str, device: DeviceId) -> SessionMailbox {
         SessionMailbox::open(self, user_id, device)
     }
+
+    /// Account `cid` revoked `devices` (`NodeResult::DevicesRevoked`): each one's box and
+    /// everything in it go, and deposits to it are refused. Every device is tried; the first
+    /// failure is returned.
+    pub async fn revoke(
+        &self,
+        cid: u64,
+        devices: &[citadel_sdk::prelude::device_cert::DeviceId],
+    ) -> Result<(), StoreError> {
+        let mut first = Ok(());
+        for device in devices {
+            let revoked = self.host.revoke(session_device(cid, *device)).await;
+            if first.is_ok() {
+                first = revoked;
+            }
+        }
+        first
+    }
 }
 
-/// The device a C2S session speaks for: the one place a session becomes a `DeviceId`. Today a
-/// session is known by its CID and every session is its account's slot 0. With device-keyed
-/// sessions (identity `(cid, device)`, several live per account) this takes the session's
-/// enrolled device instead, and nothing in the mailbox logic changes.
-pub fn session_device(cid: u64) -> DeviceId {
+/// The device a C2S session speaks for: the one place a session becomes a `DeviceId`. A session
+/// is `(cid, device)`, the device it signed in as (`ConnectSuccess::device`); several of one
+/// account's may be live at once, each with its own box.
+pub fn session_device(cid: u64, device: citadel_sdk::prelude::device_cert::DeviceId) -> DeviceId {
     DeviceId {
         cid: Cid(cid),
-        slot: 0,
+        device,
     }
 }
 
