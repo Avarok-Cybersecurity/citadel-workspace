@@ -28,6 +28,7 @@ import { useJoinLink } from './use-join-link';
 import { useHasOrphanSessions } from './use-orphan-sessions';
 import { LazySettingsModal } from '@/components/LazySettingsModal';
 import { SignedOutNotice } from '@/components/signed-out/SignedOutNotice';
+import { MobileOnboardingGate } from '@/components/mobile-onboarding/MobileOnboardingGate';
 
 export const Landing: () => JSX.Element = (): JSX.Element => {
   const navigate: NavigateFunction = useNavigate();
@@ -97,6 +98,7 @@ export const Landing: () => JSX.Element = (): JSX.Element => {
   usePendingRedirectSignIn(startLogin, setServerAddress);
 
   return (
+    <MobileOnboardingGate>
     <div className="h-dvh flex items-center relative overflow-hidden bg-background">
       {/* Orphan sessions navbar */}
       <OrphanSessionsNavbar />
@@ -239,6 +241,7 @@ export const Landing: () => JSX.Element = (): JSX.Element => {
       {/* Settings modal */}
       <LazySettingsModal open={settingsOpen} onOpenChange={setSettingsOpen} tab="general" />
     </div>
+    </MobileOnboardingGate>
   );
 };
 

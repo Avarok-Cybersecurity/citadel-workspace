@@ -7,7 +7,7 @@
 
 import { declareOnLeaderSocket, forgetCapabilities, leaderSocketFailedToOpen, watchGreeting, type Greeting } from '../agent-conversations/capabilities';
 import { WorkspaceClient, type WorkspaceClientConfig, type InternalServiceRequest, type InternalServiceResponse } from 'citadel-workspace-client-ts';
-import { createAgentTransport } from 'citadel-internal-service-wasm-client';
+import { agentTransportForThisPage } from '../mobile-onboarding/resolve-agent-transport';
 import { installLeadershipListener } from './leadership-listener';
 import { leaderInboundHandler } from './leader-inbound-handler';
 import { eventEmitter } from '../event-emitter';
@@ -176,7 +176,7 @@ export class WebSocketInitialization {
     const greeting: Greeting = watchGreeting();
     const inbound: (message: InternalServiceResponse) => void = leaderInboundHandler(this.config.messageHandler);
     const clientConfig: WorkspaceClientConfig = {
-      transport: createAgentTransport({ kind: 'loopback-websocket', url: this.config.websocketUrl }),
+      transport: await agentTransportForThisPage(this.config.websocketUrl),
       messageHandler: (message) => { greeting.observe(message); inbound(message); },
       errorHandler: this.config.errorHandler,
       // The library's own reconnect calls restart() on the process-wide WASM

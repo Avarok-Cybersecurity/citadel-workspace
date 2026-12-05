@@ -17,6 +17,7 @@ export function objectStats(object) {
     telemetry_purge: object.telemetry.summary(),
     links_purge: object.links.summary(),
     pairing: object.pairingBox.summary(),
+    push: object.push.summary(),
     usage: object.meter.snapshot(Date.now()),
     ...object.provisioning.summary(),
   };

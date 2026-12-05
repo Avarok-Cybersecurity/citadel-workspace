@@ -76,7 +76,7 @@ function uiConfig(env) {
   return { loopbackAgent, defaultServer, webAnalyticsToken, publicOrigin };
 }
 
-const optional = (env, name) => (env[name] === undefined || env[name] === "" ? null : env[name]);
+export const optional = (env, name) => (env[name] === undefined || env[name] === "" ? null : env[name]);
 
 /**
  * Avarok support's ML-DSA-65 public key (control/support.mjs): 1952 bytes as 3904 lowercase hex

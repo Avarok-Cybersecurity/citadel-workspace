@@ -184,6 +184,10 @@ pub struct AsyncWorkspaceServerKernel<R: Ratchet> {
     sign_in_settings: crate::kernel::sign_in::SignInSettingsHandle,
     /// What opens the workspace's billing portal: the host's, or none (a self-hosted server).
     billing_portal: crate::kernel::billing::BillingPortalHandle,
+    /// Where members' devices register to be woken by push: the host's, or none.
+    push_targets: crate::kernel::push_targets::PushTargetHostHandle,
+    /// Where a registration's wake key is checked against: the account store the node keeps.
+    published_identities: crate::kernel::push_wake_keys::PublishedIdentitiesHandle,
     /// Told when an admin changes the support grant: the host's mirror of it, or none.
     support_grants: crate::kernel::telemetry::SupportGrantObserverHandle,
     /// Where agents' TURN usage reports go: the host's relay quota, or none, which meters none.
@@ -254,6 +258,8 @@ impl<R: Ratchet> Clone for AsyncWorkspaceServerKernel<R> {
             ice_servers: self.ice_servers.clone(),
             sign_in_settings: self.sign_in_settings.clone(),
             billing_portal: self.billing_portal.clone(),
+            push_targets: self.push_targets.clone(),
+            published_identities: self.published_identities.clone(),
             support_grants: self.support_grants.clone(),
             turn_usage: self.turn_usage.clone(),
             link_quota: self.link_quota.clone(),
@@ -291,6 +297,8 @@ impl<R: Ratchet + Send + Sync + 'static> AsyncWorkspaceServerKernel<R> {
         }
 
         // Create async domain operations with backend
+        let published_identities: crate::kernel::push_wake_keys::PublishedIdentitiesHandle =
+            backend_tx_manager.clone();
         let domain_operations =
             AsyncDomainServerOperations::new(backend_tx_manager, node_remote_arc.clone());
 
@@ -314,6 +322,8 @@ impl<R: Ratchet + Send + Sync + 'static> AsyncWorkspaceServerKernel<R> {
             ice_servers: None,
             sign_in_settings: None,
             billing_portal: None,
+            push_targets: None,
+            published_identities,
             support_grants: None,
             turn_usage: None,
             link_quota: None,
@@ -468,6 +478,77 @@ impl<R: Ratchet + Send + Sync + 'static> AsyncWorkspaceServerKernel<R> {
         self.billing_portal = host;
     }
 
+    /// Set by a host that can push (a Durable Object); without one, push requests answer
+    /// `PushUnavailable`.
+    pub fn set_push_targets(&mut self, host: crate::kernel::push_targets::PushTargetHostHandle) {
+        self.push_targets = host;
+    }
+
+    /// Replaces where push registration reads accounts' published identities (the account store).
+    pub fn set_published_identities(
+        &mut self,
+        source: crate::kernel::push_wake_keys::PublishedIdentitiesHandle,
+    ) {
+        self.published_identities = source;
+    }
+
+    /// A push request from `user_id`: answered for a member, through the host's targets. A
+    /// registration's wake key must be certified by the account's published identity.
+    pub async fn push_for(
+        &self,
+        user_id: &str,
+        request: crate::kernel::push_targets::PushRequest,
+    ) -> WorkspaceProtocolResponse {
+        use crate::kernel::push_targets::{answer, may_register_push, PushRequest};
+        let role = match self.workspace_role_of(user_id).await {
+            Ok(role) => role,
+            Err(e) => return WorkspaceProtocolResponse::Error(e),
+        };
+        let published = match &request {
+            PushRequest::Register(_) => match self.published_identities.published(user_id).await {
+                Ok(published) => published,
+                Err(e) => return WorkspaceProtocolResponse::Error(e),
+            },
+            PushRequest::Key | PushRequest::Unregister { .. } => None,
+        };
+        answer(
+            &self.push_targets,
+            may_register_push(role.as_ref()),
+            user_id,
+            request,
+            published.as_ref(),
+        )
+        .await
+    }
+
+    /// The account revoked `revoked.devices`: their push targets go, so nobody is woken through a
+    /// device the account no longer vouches for. A target the host could not remove is logged.
+    async fn forget_revoked_devices(
+        &self,
+        revoked: citadel_sdk::prelude::DevicesRevoked,
+    ) -> Result<(), NetworkError> {
+        let Some(remote) = self.node_remote.read().clone() else {
+            return Err(NetworkError::msg(
+                "a revocation arrived with no node to name its account",
+            ));
+        };
+        let user_id = remote
+            .account_manager()
+            .get_username_by_cid(revoked.cid)
+            .await?
+            .ok_or_else(|| NetworkError::msg(format!("no account has cid {}", revoked.cid)))?;
+        let failed = crate::kernel::push_wake_keys::forget_revoked(
+            &self.push_targets,
+            &user_id,
+            &revoked.devices,
+        )
+        .await;
+        for (device, why) in failed {
+            citadel_logging::error!(target: "citadel", "the revoked device {device} of {user_id} keeps its push target: {why}");
+        }
+        Ok(())
+    }
+
     pub fn billing_portal(&self) -> &crate::kernel::billing::BillingPortalHandle {
         &self.billing_portal
     }
@@ -496,26 +577,34 @@ impl<R: Ratchet + Send + Sync + 'static> AsyncWorkspaceServerKernel<R> {
     /// `GetIceServers` for `user_id`: an enrolled member's servers, from the host's source.
     pub async fn ice_servers_for(&self, user_id: &str) -> WorkspaceProtocolResponse {
         use crate::kernel::ice_servers::{answer, may_have_ice_servers};
-        let role = match self.get_user(user_id).await {
-            Ok(Some(user)) => {
-                match self
-                    .domain_operations
-                    .role_of(crate::WORKSPACE_ROOT_ID, &user)
-                    .await
-                {
-                    Ok(role) => role,
-                    Err(e) => return WorkspaceProtocolResponse::Error(e.to_string()),
-                }
+        match self.workspace_role_of(user_id).await {
+            Ok(role) => {
+                answer(
+                    &self.ice_servers,
+                    may_have_ice_servers(role.as_ref()),
+                    user_id,
+                )
+                .await
             }
-            Ok(None) => None,
-            Err(e) => return WorkspaceProtocolResponse::Error(e.to_string()),
-        };
-        answer(
-            &self.ice_servers,
-            may_have_ice_servers(role.as_ref()),
-            user_id,
-        )
-        .await
+            Err(e) => WorkspaceProtocolResponse::Error(e),
+        }
+    }
+
+    /// `user_id`'s role in the root workspace: `None` for a removed account, a non-member, or a
+    /// role that no longer exists; `Err` is a storage failure, answered as `Error`.
+    async fn workspace_role_of(
+        &self,
+        user_id: &str,
+    ) -> Result<Option<citadel_workspace_types::roles::RoleDefinition>, String> {
+        match self.get_user(user_id).await {
+            Ok(Some(user)) => self
+                .domain_operations
+                .role_of(crate::WORKSPACE_ROOT_ID, &user)
+                .await
+                .map_err(|e| e.to_string()),
+            Ok(None) => Ok(None),
+            Err(e) => Err(e.to_string()),
+        }
     }
 
     /// The root workspace's configured name, applied by `inject_admin_user`.
@@ -2149,6 +2238,8 @@ impl<R: Ratchet + Send + Sync + 'static> citadel_sdk::prelude::NetKernel<R>
             NodeResult::Disconnect { .. } => {
                 debug!(target: "citadel", "[ASYNC_KERNEL] Client disconnected");
             }
+
+            NodeResult::DevicesRevoked(revoked) => self.forget_revoked_devices(revoked).await?,
 
             NodeResult::ObjectTransferHandle(mut object_transfer_handle) => {
                 // Handle file transfer events for server storage (RE-VFS)

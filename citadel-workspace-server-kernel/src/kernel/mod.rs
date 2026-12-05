@@ -46,6 +46,10 @@ pub mod profile_update;
 #[cfg(test)]
 mod profile_update_tests;
 pub mod profile_visibility;
+pub mod push_targets;
+pub mod push_wake_keys;
+#[cfg(test)]
+mod push_wake_keys_tests;
 pub mod rate_limiter;
 /// Edits to a workspace's role table, and the rules they obey. Pure.
 pub mod role_edits;

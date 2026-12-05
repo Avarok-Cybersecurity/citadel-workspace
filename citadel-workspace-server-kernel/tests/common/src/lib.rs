@@ -14,6 +14,7 @@ pub mod permission_test_utils;
 pub mod permissions_test_utils;
 pub mod production_client;
 pub mod production_server;
+pub mod push_device_test_utils;
 pub mod roles_fixture;
 pub mod secure_links_test_utils;
 pub mod sign_in_client;

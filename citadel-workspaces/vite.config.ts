@@ -277,6 +277,9 @@ export default defineConfig(({ mode }) => {
           // 5,400,000; the editor/pdf split (citadel-docs #39) brought it back: the editor
           // artefact is 3,731,952 bytes at 791ffeb and the PDF artefact 2,248,236.
           maximumFileSizeToCacheInBytes: 4_194_304,
+          // Web Push (public/push-sw.js): the push and notificationclick handlers, a classic
+          // script the generated worker imports. Precached with the shell by globPatterns.
+          importScripts: ['push-sw.js'],
           // SPA fallback, minus the endpoints that must always hit the network.
           // `/`, never `/index.html`: the Worker's asset handler answers /index.html with a
           // 307 to `/`. Workbox's precache normally hides that, but when the cached copy is
