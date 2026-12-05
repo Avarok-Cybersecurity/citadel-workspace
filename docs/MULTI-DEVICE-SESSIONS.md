@@ -1,6 +1,6 @@
 # Several devices of one account signed in at once
 
-Status: approved 2026-12-04, with the floor kept at 0.12.9 and P2P fan-out to every device. It lifts the first "Known limits" entry of
+Status: approved 2026-12-04, as patch 0.12.10 with the floor kept at 0.12.9 and P2P fan-out to every device. It lifts the first "Known limits" entry of
 [DEVICE-IDENTITY.md](DEVICE-IDENTITY.md). Today a second device is refused with
 `SESSION_ALREADY_CONNECTED` unless it forces the login, which ends the first device's session.
 Code references are to SDK `feat/mobile-devices` `8d695171`, ILM `addc6c3`, agent `dd996a71`,
@@ -190,17 +190,17 @@ rest at `async_kernel.rs` ~2100 (broadcast subscription, rate limiter) is per ch
 - **No wire change.** No header, `PeerSignal` or `PeerResponse` changes: the server finds the
   device from the session a packet arrived on, and "answered on another device" is the existing
   `PeerResponse::Err(Some(..))`. `ConnectSuccess::device` is local; R3 frames are unreleased.
-- **Version.** `MINOR_VERSION` 12 → 13, with `MULTI_DEVICE_SESSIONS_SINCE = (0, 13, 0)`. The
-  floor stays: `OLDEST_PEER_PROTOCOL_VERSION` is pinned to `(0, 12, 9)` instead of tracking the
-  current version, because installed agents update after the hosted server.
-- **0.12.x clients coexist.** Such a client presents no device: its SYN opens under the one
-  bundle or device #1's, so it is admitted as that `SessionKey` with its own crypto, alongside
-  any 0.13 device, and behaves as today. It cannot enrol or sign in as another device (that
-  ships in 0.13).
-- **What the gate guards.** Revocation: a session at or above `MULTI_DEVICE_SESSIONS_SINCE` is
-  told why it ends (C2S disconnect carrying `ErrorCode::DeviceRevoked`); an older session is
-  only stopped, as a dropped link, since it cannot decode the new code. The session's protocol
-  version is recorded at SYN (`check_peer_protocol_version`'s input) on the session.
+- **Version.** `PATCH_VERSION` 9 → 10, with `MULTI_DEVICE_SESSIONS_SINCE = (0, 12, 10)`. A
+  patch, not a minor: a deployed 0.12.9 node's own gate refuses any other minor, at the client's
+  SYN_ACK and at P2P Kex, so 0.13 would cut every installed client off whatever the server
+  admits. `OLDEST_PEER_PROTOCOL_VERSION` is pinned to `(0, 12, 9)`.
+- **0.12.9 clients coexist.** Such a client presents no device: its SYN opens under device #1's
+  bundle, so it is admitted as `(cid, FIRST_DEVICE)` with its own crypto, alongside any 0.12.10
+  device, and behaves as today. It cannot enrol or sign in as another device.
+- **What the gate guards.** The "answered on another device" notice goes only to sessions whose
+  node announced 0.12.10 or later (`adjacent_protocol_version`); a 0.12.9 session's ring ends as
+  before. A revoked device's session is stopped at every version (no wire change); it learns
+  why when its next SYN no longer opens.
 
 ## Test plan (each with a negative control)
 
@@ -210,9 +210,9 @@ rest at `async_kernel.rs` ~2100 (broadcast subscription, rate limiter) is per ch
 - Per-session crypto, directly: A and B of one account signed in at once both `rekey()`
   repeatedly and keep exchanging C2S traffic. Control: restore the shared
   `cnac.get_session_crypto().clone()` at `channels.rs`; A fails after B's login.
-- 0.12.9 coexistence: a client whose SYN announces `(0, 12, 9)` signs in and messages while a
-  0.13 device of the account is signed in; a revoked 0.12.9 session is stopped without the new
-  code. Control: the floor tracking the current version again refuses it.
+- 0.12.9 coexistence: device 1 signs in naming no device (the 0.12.9 shape) beside device 2;
+  both rekey concurrently and keep answering. The notice gate: 0.12.9 is below, 0.12.10 at.
+  Control: `MULTI_DEVICE_SESSIONS_SINCE` at the floor fails it.
 - `issue` refuses a non-`FIRST_DEVICE` issuer while `devices` is `None`.
 - Integration: two devices connect at once; a `PostConnect` rings both, first accept binds, the
   other gets the decline; a relayed packet reaches only the bound device; revoking B ends B
