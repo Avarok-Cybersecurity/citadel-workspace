@@ -3406,6 +3406,12 @@ jobs:
       - name: The suite
         working-directory: deploy/tenant-worker
         run: timeout 20m npx --no-install vitest run
+      # Two real Citadel clients (proof-client, built above by build.sh) against the object under
+      # `wrangler dev` in local mode: publish, deposit, a server restart, take, ack. Nothing is
+      # deployed and no secret is read; the Turnstile secret is Cloudflare's public testing one.
+      - name: The mailbox end to end against wrangler dev
+        working-directory: deploy/tenant-worker
+        run: timeout 10m node mailbox-e2e.mjs "$RUNNER_TEMP/mailbox-e2e"
 
   wasm-rebuild-diff:
     uses: ./.github/workflows/wasm-rebuild-diff.yml

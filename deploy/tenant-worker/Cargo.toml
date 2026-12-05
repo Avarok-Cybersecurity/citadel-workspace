@@ -1,12 +1,12 @@
 # The tenant worker's two wasm crates, built by wasm-pack and never by the parent workspace:
 # `server-wasm` is the workspace server a Durable Object hosts, `proof-client` is the Citadel
-# client the end-to-end proof dials it with. A workspace of their own so a native
+# client the end-to-end proof dials it with, and `proof-frames` its server-operation codec. A workspace of their own so a native
 # `cargo build --workspace` at the repository root never tries to link a wasm-bindgen cdylib.
 # `auth-versions` is the pure counter behind the monitor's auth-record census (server-wasm exports it).
 # `storage-compat` is native and test-only: it reads a Durable Object's stored accounts with this
 # workspace's SDK (`cargo test -p tenant-storage-compat`).
 [workspace]
-members = ["server-wasm", "proof-client", "console-log", "storage-compat", "auth-versions"]
+members = ["server-wasm", "proof-client", "proof-frames", "console-log", "storage-compat", "auth-versions"]
 resolver = "3"
 
 [workspace.dependencies]

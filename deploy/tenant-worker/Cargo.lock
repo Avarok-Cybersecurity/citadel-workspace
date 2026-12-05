@@ -763,6 +763,8 @@ dependencies = [
 name = "citadel-tenant-proof-client"
 version = "0.1.0"
 dependencies = [
+ "citadel-multipath",
+ "citadel-tenant-proof-frames",
  "citadel-workspace-types",
  "citadel_io",
  "citadel_sdk",
@@ -774,6 +776,16 @@ dependencies = [
  "wasm-bindgen",
  "wasm-bindgen-futures",
  "web-sys",
+]
+
+[[package]]
+name = "citadel-tenant-proof-frames"
+version = "0.1.0"
+dependencies = [
+ "citadel-multipath",
+ "minicbor",
+ "serde_json",
+ "wasm-bindgen",
 ]
 
 [[package]]
