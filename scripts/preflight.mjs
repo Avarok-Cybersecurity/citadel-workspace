@@ -209,7 +209,9 @@ for (const { check: c, decision } of stamps.plan) {
 }
 const prerequisite = prerequisiteProblem({ checks: toRun.map((c) => ({ ...c, cwd: resolve(ROOT, c.cwd) })), uiDirs: [UI, join(ROOT, 'citadel-workspace-client-ts')], exists: (p) => existsSync(join(ROOT, p)) });
 if (prerequisite !== null) { console.error(`preflight: ${prerequisite}`); process.exit(1); }
-const keyOf = new Map(stamps.plan.filter((p) => p.key).map((p) => [p.check, p.key]));
+const keysIn = (plan) => new Map(plan.filter((p) => p.key).map((p) => [p.check, p.key]));
+let keyOf = keysIn(stamps.plan);
+let world = stamps.world;
 // One production build before anything reads dist/ (lib/preflight-build-first.mjs).
 const { build, rest } = buildFirst({ toRun, all: CHECKS, stale: distStaleness(ROOT) });
 const passes = [];
@@ -222,12 +224,18 @@ const release = heavy ? await acquire({ lock, what, say: (line) => console.log(`
 const ranFrom = Date.now();
 const onPass = (c, ms) => { if (keyOf.has(c)) passes.push({ key: keyOf.get(c), name: c.name, ms }); };
 const failed = build === null ? [] : await runChecks([build], onPass);
+// What runs after a build judges the dist/ it wrote: key it, and record against, that world.
+if (build !== null && failed.length === 0 && world) {
+  const rekeyed = planStamps({ root: ROOT, checks: rest, tier, env: process.env, dir: stampDir, now: started });
+  keyOf = new Map([...keyOf].filter(([c]) => c === build).concat([...keysIn(rekeyed.plan)]));
+  world = rekeyed.world;
+}
 failed.push(...await runChecks(failed.length > 0 ? afterFailedBuild(rest) : rest, onPass));
 if (release) {
   logTimes(lock, { at: Date.now(), what: `${tier}${mode ? `/${mode}` : ''}`, root: ROOT, waitedMs: release.waitedMs, ranMs: Date.now() - ranFrom, status: failed.length ? `${failed.length} failed` : 'ok' });
   release();
 }
-if (stamps.world) console.log(`  (${recordPasses({ root: ROOT, env: process.env, dir: stampDir, world: stamps.world, hook: tier, passes, now: Date.now() })})`);
+if (world) console.log(`  (${recordPasses({ root: ROOT, env: process.env, dir: stampDir, world, hook: tier, passes, now: Date.now() })})`);
 const total = selected.length + ENVIRONMENT.length;
 const took = `${((Date.now() - started) / 1000).toFixed(1)}s`;
 

@@ -120,7 +120,8 @@ export function planStamps({ root, checks, tier, env, dir, now }) {
     const cwd = relative(root, check.cwd);
     const scope = stampScope(check, cwd);
     if (scope === null) return unstamped(check);
-    const key = stampKey(scope === 'agent' ? world.agentDigest : world.digest, { cmd: check.cmd, args: check.args, cwd, env: check.env });
+    const over = scope === 'agent' ? world.agentDigest : check.buildsDist === true ? world.buildDigest : world.digest;
+    const key = stampKey(over, { cmd: check.cmd, args: check.args, cwd, env: check.env });
     return { check, key, decision: decide({ stampable: true, ...storedStamp(dir, key), now }) };
   });
   return { off: null, world, browser, plan };
