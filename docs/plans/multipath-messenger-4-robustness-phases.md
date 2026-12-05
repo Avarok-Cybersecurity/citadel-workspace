@@ -30,11 +30,13 @@ the current code, because they lose data today.
 | **R1** Links that heal | `SupervisedLink`; finish the SDK stream swap so a session survives a link swap; hibernating DO sockets. | Kill the link mid-transfer in a test harness and on a real network change; the session and its ratchet survive. |
 | **R2** The crate | `citadel-multipath`: traits, `plan()`, outbox, dedupe, in-memory paths and conformance suite; adapters over today's P2P channel and C2S. | Truth-table tests; property test under random flapping; benchmark proving the Direct path is no slower than today. |
 | **R3** Mailbox | `MailboxStore` on DO SQLite; device directory; TTL and quota from TOML. | Crash between take and ack redelivers once; expiry produces a sender receipt; over-quota is refused visibly. |
-| **R4** Notify | Notifier loop with Web Push first; service-worker handler that opens the notice and fetches; PWA install guidance including iOS Home Screen. | A sleeping browser receives a message sent while it slept, end to end. |
-| **R5** Devices | Device-keyed sessions in the SDK, server and agent; per-device crypto; fan-out. | Phone and laptop of one CID both online, both receive, neither displaces the other. |
+| **R4** Mailbox hardening | Server operations leave the C2S stream for the session's own path (a demux), and `RateLimited` is retried with an explicit backoff; a native server keeps its mailbox across a restart through the existing storage traits, one row per item, with the same rules as the DO; a receipt waits until the recipient has committed the message, and the acks it still owes are saved in that same commit; the wake path needs only the mailbox; a revoked device's box goes with everything in it. A device is (CID, first device) behind one seam until R5. | Restart a native server: devices, cursors and items survive. A recipient that crashes between delivery and ack neither loses nor duplicates a message. A revoked device's items are gone. A real client against `wrangler dev` (local mode, in CI) deposits, takes and acks. |
+| **R5** Devices and notices | Device-keyed sessions in the SDK, server and agent; per-device crypto; device keys published under ML-DSA device certificates, checked on publish; fan-out; the group mailbox. Notices: sealed per-device wake notices, the notifier loop with Web Push first, a service-worker handler that opens the notice and fetches, PWA install guidance including iOS Home Screen. | Phone and laptop of one CID both online, both receive, neither displaces the other. A sleeping browser receives a message sent while it slept, end to end. |
 | **R6** WebTransport | A QUIC/WebTransport front end outside Workers, relaying into the tenant DO, as one more `FrameLink`. | The same conformance suite passes over WebTransport as over WebSocket. |
 
-R2 can start in parallel with R0 and R1. R5 is the largest and touches the wire, so it is versioned
+R2 can start in parallel with R0 and R1. Notices moved from R4 into R5 (2026-12-04): a sealed wake
+notice is sealed to one device's key, so it cannot come before device keys. R5 is the largest and
+touches the wire, so it is versioned
 and gated.
 
 ## 4.3 Owner answers (2026-12-02)

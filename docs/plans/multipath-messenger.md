@@ -1,6 +1,7 @@
 # MultipathMessenger: one messaging layer for direct, server and notify-based delivery
 
-Status: design, revision 2 (owner answers to the five open questions folded in), for owner review. Nothing here is built. Written against `origin/master`
+Status: design, revision 3. R0 to R4 are built on feature branches, not yet merged; R5 (devices and
+notices) and R6 (WebTransport) are planned. Part 4.2 lists what each phase delivers. Written against `origin/master`
 at 192920b8 (2026-12-02) and the Citadel SDK it pins, `rev=191a683c`. Every claim about current
 behaviour cites the SDK as `SDK:<path>:<line>` at that revision; workspace paths are repo paths.
 
@@ -37,6 +38,7 @@ boundary knows which transport carried a byte.
 | M13 | A notice kind may set **`background_beep_on_notification_emission`** (false unless the kind says so). Mentions (direct, `@everyone`, `@<subset>`) while the app is backgrounded play a distinct, subtle chime. | 2026-12-02 |
 | M15 | Server liveness: keep-alive interval and timeout are an optional `NodeBuilder` server setting, defaulting to **30 s / 90 s** (owner-approved default). | 2026-12-02 |
 | M14 | Order of work: **R0 now**, then R1 and R2 together, then R3 → R4 → R5 → R6. | 2026-12-02 |
+| M16 | R4 is server-side mailbox hardening; per-device sealed wake notices move into R5 with the device keys, and device keys are signed with ML-DSA (part 4.2). | 2026-12-04 |
 
 ## The design in one screen
 
