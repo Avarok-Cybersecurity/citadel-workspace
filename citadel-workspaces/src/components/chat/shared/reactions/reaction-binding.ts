@@ -13,6 +13,8 @@ export interface ReactionBinding {
   nameFor: (cid: bigint) => string;
   /** Toggle the viewer's own `emoji`: add it, or remove it if they have it. */
   onReact: (emoji: string) => void;
+  /** The reaction bar's emojis: this device's most used (lib/reactions/emoji-usage). */
+  frequent: readonly string[];
 }
 
 /** "You and alice reacted with 👍" -- the tooltip and the chip's accessible name. */

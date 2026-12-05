@@ -5,7 +5,13 @@
  * These are the direct chat's hooks, unchanged in what they do; only their wiring moved here
  * from P2PChat, so a node channel and a peer group run the same code.
  */
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type MutableRefObject, type RefObject } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type MutableRefObject, type RefObject } from 'react';
+import { debugLog } from '@/lib/debug-config';
+import type { Opening } from '@/lib/chat-scroll/opening';
+import { withReadMark } from '@/lib/chat/read-marks/read-mark-history';
+import { browserEmojiUsage, useEmojiUsage } from '@/lib/reactions/emoji-usage-store';
+import { frequentEmojis, type EmojiUsage } from '@/lib/reactions/emoji-usage';
+import { browserReadMarks, readMarkKey } from '@/lib/chat/read-marks/read-mark-store';
 import { useP2PMessages, useP2PTabs } from '@/components/p2p/hooks';
 import { useP2PCompose } from '@/components/p2p/hooks/useP2PCompose';
 import { useCatchUpRead } from '@/components/p2p/hooks/use-catch-up-read';
@@ -16,7 +22,7 @@ import { useDocDock, type DocDock } from './doc-dock/use-doc-dock';
 import type { UseP2PMessagesReturn } from '@/components/p2p/hooks/useP2PMessages-types';
 import type { PauseView } from '@/components/p2p/hooks/use-peer-pause';
 import type { GroupRestriction } from '@/components/chat/group-restriction';
-import type { ChatMessage, ChatTransport } from '@/lib/chat/transport/chat-transport';
+import type { ChatMessage, ChatTransport, HistoryPort } from '@/lib/chat/transport/chat-transport';
 
 export interface ChatPaneModel {
   scrollRef: RefObject<HTMLDivElement>;
@@ -26,6 +32,10 @@ export interface ChatPaneModel {
   messages: UseP2PMessagesReturn;
   compose: ReturnType<typeof useP2PCompose>;
   stick: StickToBottom;
+  /** Where the conversation opened; its first unread message carries the "New messages" divider. */
+  opening: Opening | null;
+  /** This device's most used reactions, first in every bubble's reaction bar. */
+  frequentReactions: readonly string[];
   fileSend: ChatFileSend;
   paused: boolean;
   sendGate: GroupRestriction;
@@ -37,10 +47,29 @@ export interface ChatPaneModel {
 
 const isOwn = (m: ChatMessage): boolean => m.author.own;
 
-export function useChatPane(transport: ChatTransport, pause: PauseView | null): ChatPaneModel {
+export function useChatPane(given: ChatTransport, pause: PauseView | null): ChatPaneModel {
   const scrollRef: RefObject<HTMLDivElement> = useRef<HTMLDivElement>(null);
   const pinnedRef: MutableRefObject<boolean> = useRef<boolean>(true); // the reader is at the bottom
   const [settingsOpen, setSettingsOpen] = useState<boolean>(false);
+  const [decided, setDecided] = useState<{ readonly history: HistoryPort; readonly opening: Opening } | null>(null);
+  // The reader's read mark rides on the history port, so every read moves it (read-mark-history).
+  // Opening somewhere other than the bottom means the reader is not there: nothing is read yet.
+  const transport: ChatTransport = useMemo((): ChatTransport => {
+    const history: HistoryPort = withReadMark(given.history, {
+      store: browserReadMarks,
+      key: given.self === null ? null : readMarkKey(given.self.cid, given.conversationKey),
+      onOpening: (chosen: Opening): void => {
+        if (chosen.kind === 'unread') pinnedRef.current = false;
+        setDecided({ history, opening: chosen });
+      },
+      report: (error: unknown): void => debugLog('ChatPane', 'Read mark unavailable:', error),
+    });
+    return { ...given, history };
+  }, [given]);
+  const usage: EmojiUsage = useEmojiUsage(browserEmojiUsage);
+  const frequentReactions: readonly string[] = useMemo((): readonly string[] => frequentEmojis(usage), [usage]);
+  // A decision made for an earlier conversation's history is not this one's.
+  const opening: Opening | null = decided?.history === transport.history ? decided.opening : null;
 
   const tabs: P2PTabs = useP2PTabs({ documents: transport.documents, currentUserCid: transport.self?.cid });
   const { setMessagesHasUnread } = tabs;
@@ -56,7 +85,7 @@ export function useChatPane(transport: ChatTransport, pause: PauseView | null): 
   });
 
   const onCaughtUp: () => void = useCatchUpRead(transport.history, activeTabIdRef, pinnedRef);
-  const stick: StickToBottom = useStickToBottom(scrollRef, messages.messages, `Messages with ${transport.counterpart.name}`, isOwn, { pinnedRef, onCaughtUp });
+  const stick: StickToBottom = useStickToBottom(scrollRef, messages.messages, `Messages with ${transport.counterpart.name}`, isOwn, { pinnedRef, onCaughtUp, opening });
 
   // Paused: the link is down on purpose. Messages still send and queue; files need the live link.
   const paused: boolean = pause === 'paused';
@@ -75,5 +104,5 @@ export function useChatPane(transport: ChatTransport, pause: PauseView | null): 
     void compose.handleSendMessage();
   };
 
-  return { scrollRef, tabs, dock, messages, compose, stick, fileSend, paused, sendGate, settingsOpen, setSettingsOpen, submit };
+  return { scrollRef, tabs, dock, messages, compose, stick, opening, frequentReactions, fileSend, paused, sendGate, settingsOpen, setSettingsOpen, submit };
 }

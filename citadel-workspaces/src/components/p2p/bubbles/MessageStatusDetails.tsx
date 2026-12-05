@@ -6,6 +6,8 @@ import { receiptSummary } from '@/lib/chat/transport/read-receipts';
 
 interface MessageStatusDetailsProps {
   message: PaneMessage;
+  /** Delivery is the sender's to know: someone else's message shows no status row. */
+  isOwn: boolean;
 }
 
 const statusLabels: Record<PaneMessage['status'], string> = {
@@ -74,17 +76,19 @@ function Row({ label, value, valueClassName = 'text-foreground', copyable, fullV
   );
 }
 
-export function MessageStatusDetails({ message }: MessageStatusDetailsProps): JSX.Element {
+export function MessageStatusDetails({ message, isOwn }: MessageStatusDetailsProps): JSX.Element {
   return (
     <div className="space-y-1 text-xs min-w-[200px]">
       <div className="font-semibold text-foreground border-b border-border pb-1 mb-2">
         Message Details
       </div>
-      <Row
-        label="Status"
-        value={messageStatusLabel(message)}
-        valueClassName={statusColors[message.status]}
-      />
+      {isOwn && (
+        <Row
+          label="Status"
+          value={messageStatusLabel(message)}
+          valueClassName={statusColors[message.status]}
+        />
+      )}
       <Row
         label="Sent"
         value={formatPreciseDateTime(message.timestamp)}

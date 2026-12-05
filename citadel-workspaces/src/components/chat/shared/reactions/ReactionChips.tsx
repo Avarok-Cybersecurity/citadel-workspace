@@ -33,7 +33,7 @@ export function ReactionChips({ binding, isOwn }: ReactionChipsProps): JSX.Eleme
                   aria-label={label}
                   data-testid="reaction-chip"
                   className={cn(
-                    'tap-target inline-flex items-center gap-1 rounded-full border px-2 text-xs transition-colors',
+                    'tap-target inline-flex min-h-[28px] items-center justify-center gap-1 rounded-full border px-2 text-xs transition-colors [@media(pointer:coarse)]:min-h-[44px] [@media(pointer:coarse)]:min-w-[44px]',
                     chip.mine
                       ? 'border-primary bg-primary/20 text-foreground'
                       : 'border-border bg-surface text-muted-foreground hover:text-foreground',

@@ -21,8 +21,14 @@ import type { GroupReaction, Reaction } from 'citadel-workspace-client-ts';
 
 export type { GroupReaction, Reaction };
 
-/** The fixed set offered by the picker and accepted off the wire. */
-export const REACTION_EMOJIS: readonly string[] = ['👍', '❤️', '😂', '😮', '😢', '🎉'];
+/**
+ * The fixed set offered by the picker and accepted off the wire. The workspace server refuses
+ * anything else for a node channel, so this is the server's list (citadel-workspace-types
+ * group_chat.rs), checked equal by reaction-emojis-match-the-server.test.ts. Only ever appended to.
+ */
+export const REACTION_EMOJIS: readonly string[] = [
+  '👍', '❤️', '😂', '😮', '😢', '🎉', '🙏', '🔥', '👏', '😍', '🤔', '😅', '👀', '💯', '✅', '🚀', '😊', '😎', '🙌', '💪', '🤝', '😡', '🥳', '👎', '💡', '⭐', '🤯', '😴', '👋', '🎯', '☕', '❌',
+];
 
 /**
  * One reaction entry is the agent's `Reaction`: `at` is the reactor's clock, in milliseconds, when

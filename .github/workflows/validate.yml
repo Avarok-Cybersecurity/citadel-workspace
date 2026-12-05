@@ -1878,6 +1878,9 @@ jobs:
           - { name: Chat polish geometry, run: 'npm run check:chat-polish' }
           # The chat's pictures, viewer, always-accept question and composer-staged files at 375px too, under Full and Lite motion.
           - { name: Chat files geometry, run: 'npm run check:chat-files' }
+          # Where a chat opens (first unread or bottom), the new-messages chip, a late picture moving nothing, and a
+          # message's context menu by right-click, long press and keyboard: reactions, most-used order, Copy.
+          - { name: Chat open and menu, run: 'npm run check:chat-ux' }
           # The switcher's signed-out account row and the sign-in it opens, at 375px too, under Full and Lite motion.
           - { name: Account switch geometry, run: 'npm run check:account-switch' }
           # A peer's identity mark, safety number and changed-key screen at 390px and 375px: fit, 44px answers, axe clean.

@@ -1,0 +1,78 @@
+/**
+ * A long press opens a bubble's menu on touch: LONG_PRESS_MS held still, a short buzz where the
+ * device has one, and the menu.
+ *
+ * Radix's own touch long press waits 700 ms, which reads as broken; a press here is the only
+ * one, so its handler is skipped (default prevented). The browser's own long-press response is
+ * the bubble's job to switch off in CSS (no callout, no selection on a coarse pointer), and the
+ * `contextmenu` Android raises for the same press, after ours, is swallowed here. A press that
+ * opened the menu does not also click what it was on.
+ */
+import { useCallback, useRef, type MutableRefObject, type PointerEvent, type MouseEvent } from 'react';
+import { isOurs } from './open-menu';
+
+export const LONG_PRESS_MS: number = 450;
+/** Further than this and the finger is scrolling, not pressing. */
+export const LONG_PRESS_SLOP_PX: number = 10;
+/** How long after a long press the browser's own contextmenu for it is still expected. */
+const ECHO_MS: number = 1500;
+const HAPTIC_MS: number = 10;
+
+export interface LongPressHandlers {
+  onPointerDown: (event: PointerEvent<HTMLElement>) => void;
+  onPointerMove: (event: PointerEvent<HTMLElement>) => void;
+  onPointerUp: () => void;
+  onPointerCancel: () => void;
+  onContextMenu: (event: MouseEvent<HTMLElement>) => void;
+  onClickCapture: (event: MouseEvent<HTMLElement>) => void;
+}
+
+interface Press {
+  readonly x: number;
+  readonly y: number;
+  readonly timer: ReturnType<typeof setTimeout>;
+}
+
+export function useLongPress(onLongPress: (target: HTMLElement) => void, now: () => number): LongPressHandlers {
+  const press: MutableRefObject<Press | null> = useRef<Press | null>(null);
+  const firedAt: MutableRefObject<number | null> = useRef<number | null>(null);
+  const cancel = useCallback((): void => {
+    if (press.current !== null) clearTimeout(press.current.timer);
+    press.current = null;
+  }, []);
+
+  return {
+    onPointerDown: (event: PointerEvent<HTMLElement>): void => {
+      if (event.pointerType === 'mouse' || !event.isPrimary) return;
+      event.preventDefault();
+      cancel();
+      const target: HTMLElement = event.currentTarget;
+      press.current = {
+        x: event.clientX,
+        y: event.clientY,
+        timer: setTimeout((): void => {
+          press.current = null;
+          firedAt.current = now();
+          if (typeof navigator.vibrate === 'function') navigator.vibrate(HAPTIC_MS);
+          onLongPress(target);
+        }, LONG_PRESS_MS),
+      };
+    },
+    onPointerMove: (event: PointerEvent<HTMLElement>): void => {
+      const held: Press | null = press.current;
+      if (held !== null && Math.hypot(event.clientX - held.x, event.clientY - held.y) > LONG_PRESS_SLOP_PX) cancel();
+    },
+    onPointerUp: cancel,
+    onPointerCancel: cancel,
+    onContextMenu: (event: MouseEvent<HTMLElement>): void => {
+      if (isOurs(event.nativeEvent)) return;
+      if (firedAt.current !== null && now() - firedAt.current < ECHO_MS) event.preventDefault();
+    },
+    onClickCapture: (event: MouseEvent<HTMLElement>): void => {
+      if (firedAt.current === null || now() - firedAt.current >= ECHO_MS) return;
+      firedAt.current = null;
+      event.preventDefault();
+      event.stopPropagation();
+    },
+  };
+}
