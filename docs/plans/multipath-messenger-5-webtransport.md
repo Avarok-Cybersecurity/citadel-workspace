@@ -90,9 +90,9 @@ A client that has both routes races them, as M10 says (about 2 s):
 1. Dial WebTransport first.
 2. Dial the WebSocket when WebTransport fails, or when it is not established after
    `webtransport_head_start` (2 s, a required setting, never a constant in the dialer).
-3. The first route whose Citadel handshake completes wins, and the other is closed. Handshake
-   completion, not TCP or QUIC connect, is what counts: a captive portal accepts the connect and
-   then drops everything.
+3. The first route whose transport handshake completes wins, and the other is dropped. For
+   WebTransport that is TLS verified for the URL's host and the session's CONNECT answered, which
+   a captive portal cannot fake; a bare QUIC or TCP connect does not count.
 4. With no WebTransport route (self-hosted without one, an old browser, UDP blocked), the client
    dials the WebSocket exactly as today. There is no extra delay, because nothing is raced.
 
