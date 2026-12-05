@@ -6,8 +6,8 @@
  */
 import { describe, expect, it } from 'vitest';
 import type { LinkState } from '@/lib/host-ports/link-state';
-import { NO_RETRIES } from '../retry-progress';
-import { followServerLink, serverLinkState } from '../server-link';
+import { NO_RETRIES, retryProgress } from '../retry-progress';
+import { followServerLink, serverLinkState, shownServerLink, subscribeServerLink } from '../server-link';
 
 const OWN: bigint = 18_170_202_856_123_884_154n;
 const OTHER: bigint = 1_281_805_798_482_117_626n;
@@ -52,5 +52,18 @@ describe('the server link of a session under managed links', () => {
     expect(serverLinkState(false, { ...NO_RETRIES, ServerLink: { target: 'ServerLink', attempt: 2, nextAt: null } })).toBe('down');
     expect(serverLinkState(false, { ...NO_RETRIES, NetworkWatch: { target: 'NetworkWatch', attempt: 2, nextAt: null } })).toBe('up');
     expect(serverLinkState(true, NO_RETRIES)).toBe('down');
+  });
+});
+
+describe('the link the tab shows', () => {
+  it('changes, and is heard, when a retry of the link is shown and ends', () => {
+    let heard: number = 0;
+    const stop: () => void = subscribeServerLink((): void => { heard++; });
+    retryProgress.set({ ...NO_RETRIES, ServerSignIn: { target: 'ServerSignIn', attempt: 1, nextAt: null } });
+    expect(shownServerLink()).toBe('down');
+    retryProgress.set(NO_RETRIES);
+    expect(shownServerLink()).toBe('up');
+    stop();
+    expect(heard).toBe(2);
   });
 });

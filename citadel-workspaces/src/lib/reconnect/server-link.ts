@@ -20,6 +20,13 @@ export function shownServerLink(): LinkState {
   return serverLinkState(reconnectingTo.get() !== null, retryProgress.get());
 }
 
+/** For `useSyncExternalStore` with `shownServerLink`: hears a change to either store. */
+export function subscribeServerLink(listener: () => void): () => void {
+  const stopRedial: () => void = reconnectingTo.subscribe(listener);
+  const stopRetries: () => void = retryProgress.subscribe(listener);
+  return (): void => { stopRedial(); stopRetries(); };
+}
+
 /**
  * Folds `cid`'s link notices from the wire, starting from `initial`; `report` hears each change.
  * Synchronous, so it does not wait on the stores' watcher, which may not be mounted.
