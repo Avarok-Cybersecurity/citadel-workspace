@@ -1082,9 +1082,10 @@ pub async fn run_server_with_site_verify(
     let stun_servers = network::native_stun_servers(config.stun_servers.as_deref())?;
     let path_policy = path_policy::native_path_policy(config.path_policy.as_ref())?;
     // After every other required section, so a config missing one of those is refused with its
-    // name. In memory: a restart empties it, and senders' outboxes deposit again what was unacked.
+    // name. Kept in the backend chosen above, so a stored backend keeps it across a restart.
     let mailbox = kernel::mailbox::config::resolve(config.mailbox.as_ref())?;
-    kernel.set_mailbox(kernel::mailbox::KernelMailbox::native(mailbox));
+    let rows = kernel.domain_operations.backend_tx_manager.clone();
+    kernel.set_mailbox(kernel::mailbox::KernelMailbox::native(rows, mailbox));
     spawn_purges(kernel.clone());
     let mut builder = NodeBuilder::<StackedRatchet>::default();
     builder

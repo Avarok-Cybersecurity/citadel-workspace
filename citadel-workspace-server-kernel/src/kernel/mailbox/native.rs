@@ -1,20 +1,21 @@
-//! A native server's mailbox: `SharedMailbox`, in memory. A restart empties it; a sender's
-//! outbox still holds every message until its recipient acks, so nothing is lost, only
-//! deposited again. A native server sends no push: it has no push service's keys.
+//! A native server's mailbox: `StoredMailbox` over the server's account backend (`kv`), so a
+//! server on a stored backend keeps every deposit across a restart. A native server sends no
+//! push: it has no push service's keys.
 
+use super::kv::{KvRows, MailboxKv};
+use super::stored::StoredMailbox;
 use super::MailboxHost;
 use citadel_multipath::path::{Batch, Deposit, DeviceKey};
-use citadel_multipath::server::{
-    Conversation, Expired, MailboxStore, Quota, SharedMailbox, StoreError,
-};
+use citadel_multipath::server::{Conversation, Expired, Quota, StoreError};
 use citadel_multipath::wire::SealedEnvelope;
 use citadel_multipath::{Cid, Cursor, DeviceId, Instant};
+use std::sync::Arc;
 
-pub struct NativeMailbox(SharedMailbox);
+pub struct NativeMailbox(StoredMailbox<KvRows>);
 
 impl NativeMailbox {
-    pub fn new(quota: Quota) -> Self {
-        Self(SharedMailbox::new(quota))
+    pub fn new(kv: Arc<dyn MailboxKv>, quota: Quota) -> Self {
+        Self(StoredMailbox::over(KvRows(kv), quota))
     }
 }
 
@@ -41,12 +42,21 @@ impl MailboxHost for NativeMailbox {
         self.0.expire(now, until).await
     }
 
-    async fn publish(&self, _: &str, dev: DeviceId, key: DeviceKey) -> Result<(), StoreError> {
-        self.0.publish(dev, key).await
+    async fn publish(
+        &self,
+        user_id: &str,
+        dev: DeviceId,
+        key: DeviceKey,
+    ) -> Result<(), StoreError> {
+        self.0.publish(user_id, dev, key).await
     }
 
     async fn devices(&self, cid: Cid) -> Result<Vec<(DeviceId, DeviceKey)>, StoreError> {
         self.0.devices(cid).await
+    }
+
+    async fn revoke(&self, dev: DeviceId) -> Result<(), StoreError> {
+        self.0.revoke(dev).await
     }
 
     async fn deposited(&self, _: DeviceId, _: Cursor, _: Instant, _: Conversation) {}

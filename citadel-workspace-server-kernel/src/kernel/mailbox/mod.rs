@@ -3,20 +3,24 @@
 //! are answered by `citadel_multipath::server::Service`; every other frame is the workspace
 //! protocol, as before.
 //!
-//! Where the mailbox is kept is the host's (`MailboxHost`): a native server keeps it in memory
-//! (`native`), a tenant's Durable Object in its SQLite storage, and the object also wakes a
+//! Where the mailbox is kept is the host's (`MailboxHost`): a native server keeps it in its account
+//! backend (`native`, `kv`), a tenant's Durable Object in its SQLite storage, and the object also wakes a
 //! device whose app is closed. The limits are `[mailbox]` in kernel.toml (`config`), required.
 
 pub mod config;
 mod host;
+pub mod kv;
 pub mod native;
+pub mod rows;
 mod sessions;
 pub mod sql;
+pub mod stored;
 
 pub use host::MailboxHost;
 pub use sessions::SessionMailbox;
 
 use citadel_multipath::server::{is_server_frame, refuse, MailboxLimits, Refusal};
+use citadel_multipath::{Cid, DeviceId};
 use sessions::Sessions;
 use std::sync::Arc;
 
@@ -37,15 +41,29 @@ impl KernelMailbox {
         }
     }
 
-    /// A native server's: kept in memory, with no way to wake a closed app.
-    pub fn native(limits: MailboxLimits) -> Self {
-        Self::new(Arc::new(native::NativeMailbox::new(limits.quota)), limits)
+    /// A native server's: kept in `kv`, its account backend, with no way to wake a closed app.
+    pub fn native(kv: Arc<dyn kv::MailboxKv>, limits: MailboxLimits) -> Self {
+        Self::new(
+            Arc::new(native::NativeMailbox::new(kv, limits.quota)),
+            limits,
+        )
     }
 
-    /// `user_id`'s session `cid` joins: envelopes forwarded to its device reach it until the
-    /// returned value is dropped.
-    pub fn open(&self, user_id: &str, cid: u64) -> SessionMailbox {
-        SessionMailbox::open(self, user_id, cid)
+    /// A session of `user_id`'s, speaking for `device` (`session_device`), joins: envelopes
+    /// forwarded to that device reach it until the returned value is dropped.
+    pub fn open(&self, user_id: &str, device: DeviceId) -> SessionMailbox {
+        SessionMailbox::open(self, user_id, device)
+    }
+}
+
+/// The device a C2S session speaks for: the one place a session becomes a `DeviceId`. Today a
+/// session is known by its CID and every session is its account's slot 0. With device-keyed
+/// sessions (identity `(cid, device)`, several live per account) this takes the session's
+/// enrolled device instead, and nothing in the mailbox logic changes.
+pub fn session_device(cid: u64) -> DeviceId {
+    DeviceId {
+        cid: Cid(cid),
+        slot: 0,
     }
 }
 

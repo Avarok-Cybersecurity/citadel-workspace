@@ -8,7 +8,9 @@ mod mailbox_support;
 use citadel_multipath::path::{Batch, ForwardOutcome};
 use citadel_multipath::server::{Answer, Conversation, MailboxLimits, Op, Refusal, ServerFrame};
 use citadel_multipath::{Cursor, DeviceId};
-use citadel_workspace_server_kernel::kernel::mailbox::{answer, KernelMailbox, SessionMailbox};
+use citadel_workspace_server_kernel::kernel::mailbox::{
+    answer, session_device, KernelMailbox, SessionMailbox,
+};
 use mailbox_support::{dev, env, key, Recording, Told, QUOTA};
 use std::sync::Arc;
 
@@ -36,7 +38,7 @@ async fn call(session: &SessionMailbox, op: Op) -> Result<Answer, Refusal> {
 }
 
 async fn signed_in(mailbox: &KernelMailbox, user: &str, device: DeviceId) -> SessionMailbox {
-    let session = mailbox.open(user, device.cid.0);
+    let session = mailbox.open(user, device);
     let published = call(&session, Op::Publish { key: key(device) }).await;
     assert_eq!(published, Ok(Answer::Published));
     session
@@ -54,7 +56,7 @@ fn forward(to: DeviceId, n: u8, conversation: Conversation) -> Op {
 async fn a_forward_reaches_a_live_session_and_tells_the_host_nothing() {
     let (mailbox, host) = mailbox();
     let mut bob = Some(signed_in(&mailbox, "bob", dev(2)).await);
-    let alice = mailbox.open("alice", 1);
+    let alice = mailbox.open("alice", session_device(1));
     let outcome = call(&alice, forward(dev(2), 1, Conversation::Direct)).await;
     assert_eq!(outcome, Ok(Answer::Forwarded(ForwardOutcome::Forwarded)));
     let frame = SessionMailbox::next_forwarded(&mut bob)
@@ -71,7 +73,7 @@ async fn a_forward_reaches_a_live_session_and_tells_the_host_nothing() {
 async fn a_forward_to_an_offline_device_is_deposited_and_the_host_told_whose_it_is() {
     let (mailbox, host) = mailbox();
     drop(signed_in(&mailbox, "bob", dev(2)).await);
-    let alice = mailbox.open("alice", 1);
+    let alice = mailbox.open("alice", session_device(1));
     let direct = call(&alice, forward(dev(2), 1, Conversation::Direct)).await;
     assert!(
         matches!(direct, Ok(Answer::Forwarded(ForwardOutcome::Stored(_)))),
@@ -87,7 +89,7 @@ async fn a_forward_to_an_offline_device_is_deposited_and_the_host_told_whose_it_
             Told::Deposited(dev(2), Cursor(2), Conversation::Group),
         ]
     );
-    let bob = mailbox.open("bob", 2);
+    let bob = mailbox.open("bob", session_device(2));
     let taken = call(
         &bob,
         Op::Take {
@@ -111,9 +113,9 @@ async fn a_forward_to_an_offline_device_is_deposited_and_the_host_told_whose_it_
 async fn a_device_signing_in_again_keeps_what_is_forwarded_to_it_when_the_older_session_ends() {
     let (mailbox, host) = mailbox();
     let older = signed_in(&mailbox, "bob", dev(2)).await;
-    let mut newer = Some(mailbox.open("bob", 2));
+    let mut newer = Some(mailbox.open("bob", session_device(2)));
     drop(older);
-    let alice = mailbox.open("alice", 1);
+    let alice = mailbox.open("alice", session_device(1));
     let outcome = call(&alice, forward(dev(2), 1, Conversation::Direct)).await;
     assert_eq!(outcome, Ok(Answer::Forwarded(ForwardOutcome::Forwarded)));
     assert!(SessionMailbox::next_forwarded(&mut newer).await.is_some());
@@ -137,7 +139,7 @@ async fn a_server_without_a_mailbox_or_a_session_over_its_rate_is_refused_typed(
         Ok(reply(Refusal::Unavailable))
     );
     let (mailbox, _) = mailbox();
-    let session = mailbox.open("bob", 2);
+    let session = mailbox.open("bob", session_device(2));
     let limited = answer(Some(&session), &frame, false)
         .await
         .expect("a server frame");

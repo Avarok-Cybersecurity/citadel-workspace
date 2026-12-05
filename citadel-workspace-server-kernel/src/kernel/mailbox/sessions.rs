@@ -107,11 +107,7 @@ pub struct SessionMailbox {
 }
 
 impl SessionMailbox {
-    pub(super) fn open(mailbox: &KernelMailbox, user_id: &str, cid: u64) -> Self {
-        let device = DeviceId {
-            cid: Cid(cid),
-            slot: 0,
-        };
+    pub(super) fn open(mailbox: &KernelMailbox, user_id: &str, device: DeviceId) -> Self {
         let (tx, outbound) = unbounded_channel();
         let token = mailbox.sessions.next.fetch_add(1, Ordering::Relaxed);
         mailbox

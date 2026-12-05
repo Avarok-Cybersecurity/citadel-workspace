@@ -9,11 +9,14 @@ pub use citadel_multipath::server::Quota;
 use citadel_multipath::server::{Conversation, Expired, StoreError};
 use citadel_multipath::wire::{Header, Kind, SealedEnvelope};
 use citadel_multipath::{Cid, Cursor, DeviceId, Instant, MessageId, Seq};
+use citadel_sdk::prelude::StackedRatchet;
 use citadel_sdk::prelude::{SqlHost, SqlRow, SqlStatement, SqlValue, StorageQuota};
 use citadel_workspace_server_kernel::kernel::mailbox::native::NativeMailbox;
 use citadel_workspace_server_kernel::kernel::mailbox::MailboxHost;
+use citadel_workspace_server_kernel::kernel::transaction::BackendTransactionManager;
 use rusqlite::types::{Value, ValueRef};
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Arc;
 use std::sync::Mutex;
 
 /// Test values: roomy except where a case sets its own.
@@ -143,7 +146,10 @@ pub struct Recording {
 impl Recording {
     pub fn new(quota: Quota) -> Self {
         Self {
-            store: NativeMailbox::new(quota),
+            store: NativeMailbox::new(
+                Arc::new(BackendTransactionManager::<StackedRatchet>::new()),
+                quota,
+            ),
             told: Mutex::new(Vec::new()),
         }
     }
@@ -177,6 +183,9 @@ impl MailboxHost for Recording {
     }
     async fn devices(&self, cid: Cid) -> Result<Vec<(DeviceId, DeviceKey)>, StoreError> {
         self.store.devices(cid).await
+    }
+    async fn revoke(&self, dev: DeviceId) -> Result<(), StoreError> {
+        self.store.revoke(dev).await
     }
     async fn deposited(&self, to: DeviceId, up_to: Cursor, _: Instant, c: Conversation) {
         self.told

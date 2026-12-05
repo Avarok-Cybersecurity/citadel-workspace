@@ -48,11 +48,16 @@ fn identity(config: &ServerConfig) -> Arc<crate::kernel::server_identity::Server
     )
 }
 
-/// The host's mailbox: here the native, in-memory one, under the shipped `[mailbox]` quota.
+/// The host's mailbox: here the native one over an in-memory backend, under the shipped
+/// `[mailbox]` quota.
 fn mailbox() -> Arc<dyn crate::kernel::mailbox::MailboxHost> {
     let limits = crate::kernel::mailbox::config::resolve(hosted_config().mailbox.as_ref())
         .expect("the shipped [mailbox]");
+    let rows = Arc::new(crate::kernel::transaction::BackendTransactionManager::<
+        StackedRatchet,
+    >::new());
     Arc::new(crate::kernel::mailbox::native::NativeMailbox::new(
+        rows,
         limits.quota,
     ))
 }

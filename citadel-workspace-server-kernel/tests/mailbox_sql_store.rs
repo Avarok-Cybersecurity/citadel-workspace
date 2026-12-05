@@ -170,3 +170,21 @@ async fn a_write_the_host_refuses_is_an_error_and_is_not_remembered() {
         "the failed deposit's cursor was never saved"
     );
 }
+
+#[tokio::test]
+async fn a_revoked_device_leaves_no_rows_and_stays_revoked() {
+    let host = Arc::new(Sqlite::new());
+    let s = with_bob(&host).await;
+    s.deposit(dev(2), env(dev(1), dev(2), 1), Instant(1_000))
+        .await
+        .expect("deposit");
+    s.revoke(dev(2)).await.expect("revoke");
+    drop(s);
+    assert_eq!(host.count(ITEMS), 0);
+    assert_eq!(host.count("SELECT COUNT(*) FROM mailbox_device"), 0);
+    let evicted = store(&host);
+    let refused = evicted
+        .deposit(dev(2), env(dev(1), dev(2), 2), Instant(1_000))
+        .await;
+    assert_eq!(refused, Err(StoreError::UnknownDevice(dev(2))));
+}

@@ -2122,7 +2122,12 @@ impl<R: Ratchet + Send + Sync + 'static> citadel_sdk::prelude::NetKernel<R>
                     // per-connection variables let a single user open N
                     // connections to multiply their effective limit.
                     let rate_limiter = this.rate_limiter.clone();
-                    let mut mailbox = this.mailbox.as_ref().map(|m| m.open(&user_id, current_cid));
+                    let mut mailbox = this.mailbox.as_ref().map(|m| {
+                        m.open(
+                            &user_id,
+                            crate::kernel::mailbox::session_device(current_cid),
+                        )
+                    });
 
                     // Main message processing loop for this connection
                     // Uses select! to handle both incoming messages and broadcasts

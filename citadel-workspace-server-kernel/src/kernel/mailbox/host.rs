@@ -30,6 +30,8 @@ pub trait MailboxHost: Send + Sync {
     async fn publish(&self, user_id: &str, dev: DeviceId, key: DeviceKey)
         -> Result<(), StoreError>;
     async fn devices(&self, cid: Cid) -> Result<Vec<(DeviceId, DeviceKey)>, StoreError>;
+    /// `dev` was revoked: its box and everything in it go, and deposits to it are refused.
+    async fn revoke(&self, dev: DeviceId) -> Result<(), StoreError>;
     /// An item of `conversation` waits for `to`, which has no live session.
     async fn deposited(
         &self,

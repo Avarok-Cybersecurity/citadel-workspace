@@ -143,6 +143,10 @@ impl MailboxHost for DurableObjectMailbox {
         self.store.devices(cid).await
     }
 
+    async fn revoke(&self, dev: DeviceId) -> Result<(), StoreError> {
+        self.store.revoke(dev).await
+    }
+
     async fn deposited(&self, to: DeviceId, up_to: Cursor, expires_at: Instant, c: Conversation) {
         let conversation = match c {
             Conversation::Direct => "direct",
