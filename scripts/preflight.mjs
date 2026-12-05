@@ -46,6 +46,7 @@ import { crateOf, selectChecks } from './lib/change-tiers.mjs';
 import { pushedPaths, stagedPaths } from './lib/changed-paths.mjs';
 import { printFailures, runChecks, runFatal } from './lib/preflight-run.mjs';
 import { STAMP_DIR, distStaleness, planStamps, recordPasses } from './lib/preflight-stamp-io.mjs';
+import { afterFailedBuild, buildFirst } from './lib/preflight-build-first.mjs';
 import { stampedLine } from './lib/preflight-stamp.mjs';
 import { noRefsMessage, pushMode } from './lib/preflight-push.mjs';
 import { judgePush } from './lib/preflight-push-io.mjs';
@@ -192,7 +193,7 @@ if (process.argv.includes('--dry-run')) {
   const stamps = planOrDie();
   const rows = stamps.plan.map(({ check: c, key, decision: d }) => ({ name: c.name, run: d.run, key,
     why: d.run ? d.why : stampedLine(d.record, started), ms: d.run ? null : d.record.ms }));
-  writeFileSync(1, `${JSON.stringify({ hook: tier, paths, note: noteOf(stamps), distWarning: stamps.browser ? distStaleness(ROOT) : null, rows })}\n`);
+  writeFileSync(1, `${JSON.stringify({ hook: tier, paths, note: noteOf(stamps), build: buildFirst({ toRun: stamps.plan.filter((p) => p.decision.run).map((p) => p.check), all: CHECKS, stale: distStaleness(ROOT) }).build?.name ?? null, rows })}\n`);
   process.exit(0);
 }
 console.log(`preflight --tier ${tier}${paths.length ? `: ${paths.length} changed path(s)` : ''}`);
@@ -200,8 +201,6 @@ await runFatal(ENVIRONMENT);
 const stamps = planOrDie();
 console.log(`  (${noteOf(stamps)})`);
 if (tier === 'pre-push') judgePush({ root: ROOT, refs, mode, stamps, stampDir });
-const stale = stamps.browser ? distStaleness(ROOT) : null;
-if (stale) console.log(`  warning, separate from stamps: ${stale}`);
 const toRun = [];
 for (const { check: c, decision } of stamps.plan) {
   if (decision.run) toRun.push(c);
@@ -210,21 +209,33 @@ for (const { check: c, decision } of stamps.plan) {
 }
 const prerequisite = prerequisiteProblem({ checks: toRun.map((c) => ({ ...c, cwd: resolve(ROOT, c.cwd) })), uiDirs: [UI, join(ROOT, 'citadel-workspace-client-ts')], exists: (p) => existsSync(join(ROOT, p)) });
 if (prerequisite !== null) { console.error(`preflight: ${prerequisite}`); process.exit(1); }
-const keyOf = new Map(stamps.plan.filter((p) => p.key).map((p) => [p.check, p.key]));
+const keysIn = (plan) => new Map(plan.filter((p) => p.key).map((p) => [p.check, p.key]));
+let keyOf = keysIn(stamps.plan);
+let world = stamps.world;
+// One production build before anything reads dist/ (lib/preflight-build-first.mjs).
+const { build, rest } = buildFirst({ toRun, all: CHECKS, stale: distStaleness(ROOT) });
 const passes = [];
 // Anything beyond the node gates (cargo, tsc, vitest, a browser) waits for the machine-wide lock, and
 // for CITADEL_HOOK_LOCK_HONOUR's lock directory when it is set (a stop-gap lock some lanes still use).
-const heavy = toRun.some((c) => c.cmd !== 'node');
+const heavy = build !== null || toRun.some((c) => c.cmd !== 'node');
 const lock = join(dirname(stampDir), 'hook.lock');
 const what = `preflight --tier ${tier}${mode ? ` (${mode})` : ''} in ${ROOT}`;
 const release = heavy ? await acquire({ lock, what, say: (line) => console.log(`  ${line}`), waitMs: 5000, deadline: Infinity, honour: process.env.CITADEL_HOOK_LOCK_HONOUR ?? null }) : null;
 const ranFrom = Date.now();
-const failed = await runChecks(toRun, (c, ms) => { if (keyOf.has(c)) passes.push({ key: keyOf.get(c), name: c.name, ms }); });
+const onPass = (c, ms) => { if (keyOf.has(c)) passes.push({ key: keyOf.get(c), name: c.name, ms }); };
+const failed = build === null ? [] : await runChecks([build], onPass);
+// What runs after a build judges the dist/ it wrote: key it, and record against, that world.
+if (build !== null && failed.length === 0 && world) {
+  const rekeyed = planStamps({ root: ROOT, checks: rest, tier, env: process.env, dir: stampDir, now: started });
+  keyOf = new Map([...keyOf].filter(([c]) => c === build).concat([...keysIn(rekeyed.plan)]));
+  world = rekeyed.world;
+}
+failed.push(...await runChecks(failed.length > 0 ? afterFailedBuild(rest) : rest, onPass));
 if (release) {
   logTimes(lock, { at: Date.now(), what: `${tier}${mode ? `/${mode}` : ''}`, root: ROOT, waitedMs: release.waitedMs, ranMs: Date.now() - ranFrom, status: failed.length ? `${failed.length} failed` : 'ok' });
   release();
 }
-if (stamps.world) console.log(`  (${recordPasses({ root: ROOT, env: process.env, dir: stampDir, world: stamps.world, hook: tier, passes, now: Date.now() })})`);
+if (world) console.log(`  (${recordPasses({ root: ROOT, env: process.env, dir: stampDir, world, hook: tier, passes, now: Date.now() })})`);
 const total = selected.length + ENVIRONMENT.length;
 const took = `${((Date.now() - started) / 1000).toFixed(1)}s`;
 

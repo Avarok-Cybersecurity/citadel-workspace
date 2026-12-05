@@ -8,7 +8,7 @@
  */
 import { describe, it, expect } from 'vitest';
 import {
-  parseFileManagerLocation, fileManagerHref, fileManagerLink, resolveStorage,
+  parseFileManagerLocation, fileManagerHref, recentlyOpenedHref, fileManagerLink, resolveStorage,
   type FileManagerLocation, type FileManagerTarget, type StorageRef,
 } from '@/lib/file-manager-location';
 import { leaveSection } from '@/lib/workspace-navigation';
@@ -17,7 +17,7 @@ const parse = (query: string): FileManagerLocation => parseFileManagerLocation(n
 
 describe('reading a file-manager address', () => {
   it('opens the server at the top level when the link names neither', () => {
-    expect(parse('section=files')).toEqual({ storage: { kind: 'server' }, path: '/', item: null, via: null });
+    expect(parse('section=files')).toEqual({ storage: { kind: 'server' }, path: '/', item: null, via: null, recent: false });
   });
 
   it('reads a peer by CID, as a bigint', () => {
@@ -44,7 +44,16 @@ describe('writing one', () => {
   it('round-trips through the address', () => {
     const at: FileManagerTarget = { storage: { kind: 'peer', cid: 9007199254740993n }, path: '/A b/c', item: 'x y.pdf', via: null };
     const href: string = fileManagerHref('', at);
-    expect(parse(href.split('?')[1])).toEqual(at);
+    expect(parse(href.split('?')[1])).toEqual({ ...at, recent: false });
+  });
+
+  it('leaves Recently opened for the storage it names, and Recently opened drops every storage key', () => {
+    const recent: string = recentlyOpenedHref('section=files&peer_id=9&path=%2FQ3&item=a.pdf&via=4&nodeId=n1&join=abc');
+    const shown: URLSearchParams = new URLSearchParams(recent.split('?')[1]);
+    expect(Object.fromEntries(shown)).toEqual({ join: 'abc', section: 'files', list: 'recent' });
+    expect(parse(recent.split('?')[1]).recent).toBe(true);
+    const back: string = fileManagerHref(recent.split('?')[1], { storage: { kind: 'server' }, path: '/', item: null, via: null });
+    expect(parse(back.split('?')[1]).recent).toBe(false);
   });
 
   it('enters the section and leaves the workspace view behind', () => {
@@ -78,7 +87,7 @@ describe('writing one', () => {
 });
 
 describe('a peer link opened by that peer', () => {
-  const sharedByAlice: FileManagerLocation = { storage: { kind: 'peer', cid: 20n }, path: '/', item: null, via: 10n };
+  const sharedByAlice: FileManagerLocation = { storage: { kind: 'peer', cid: 20n }, path: '/', item: null, via: 10n, recent: false };
 
   it('is the storage they share with whoever sent it', () => {
     // Alice (10) copied a link into the storage she shares with Bob (20). For Bob,
