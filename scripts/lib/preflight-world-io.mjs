@@ -20,9 +20,9 @@ export const WORLD_IGNORED_INPUTS = ['citadel-workspaces/dist', 'citadel-workspa
   'citadel-workspace-client-ts/dist', 'citadel-internal-service/typescript-client/dist'];
 
 /**
- * What the production build writes, never what it reads: the build is keyed without it. Every build
- * writes a new dist/ (vite.config.ts stamps __BUILD_SEQ__ from the clock), so keyed on it the build
- * would describe a world it had already replaced.
+ * What the production build writes. Only the gates that read it are keyed on it (`buildDigest` is
+ * the world without it): every build writes a new dist/ (vite.config.ts stamps __BUILD_SEQ__ from
+ * the clock), so a key over it held by any other gate, the build included, died with each build.
  */
 const BUILD_OUTPUT = `ignored:${WORLD_IGNORED_INPUTS[0]}`;
 const isBuildOutput = (label) => label === BUILD_OUTPUT || label.startsWith(`${BUILD_OUTPUT}/`);

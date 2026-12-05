@@ -8,6 +8,7 @@ import { dirname, join, relative, resolve } from 'node:path';
 import { createHash } from 'node:crypto';
 import { decide, drivesABrowser, localImports, parseStamp, stampKey, stampRecord, stampScope, stampsOff } from './preflight-stamp.mjs';
 import { readWorld } from './preflight-world-io.mjs';
+import { readsDist } from './preflight-build-first.mjs';
 
 /** Where this box keeps its stamps: outside every git tree, so no checkout or clean can carry one. */
 export const STAMP_DIR = join(homedir(), '.cache', 'citadel-preflight', 'stamps');
@@ -109,6 +110,8 @@ export function lastWorld(dir, root) {
  */
 export function planStamps({ root, checks, tier, env, dir, now }) {
   const browser = checks.some((c) => typeof c.script === 'string' && scriptDrivesABrowser(root, c.script));
+  // Only a gate that reads dist/ is keyed on it: a build rewrites it (preflight-world-io.mjs, BUILD_OUTPUT).
+  const readsTheBuild = (check) => readsDist(check) || (typeof check.script === 'string' && scriptDrivesABrowser(root, check.script));
   const unstamped = (check) => ({ check, key: null, decision: decide({ stampable: false, record: null, unreadable: null, now }) });
   const runAll = (off) => ({ off, world: null, browser, plan: checks.map(unstamped) });
   const off = stampsOff(tier, env);
@@ -120,7 +123,7 @@ export function planStamps({ root, checks, tier, env, dir, now }) {
     const cwd = relative(root, check.cwd);
     const scope = stampScope(check, cwd);
     if (scope === null) return unstamped(check);
-    const over = scope === 'agent' ? world.agentDigest : check.buildsDist === true ? world.buildDigest : world.digest;
+    const over = scope === 'agent' ? world.agentDigest : readsTheBuild(check) ? world.digest : world.buildDigest;
     const key = stampKey(over, { cmd: check.cmd, args: check.args, cwd, env: check.env });
     return { check, key, decision: decide({ stampable: true, ...storedStamp(dir, key), now }) };
   });

@@ -4,7 +4,7 @@
  * The production build writes a new dist/ every time (vite.config.ts stamps __BUILD_SEQ__ from the
  * clock), and dist/ is an input of every key (preflight-world-io.mjs). Keyed that way, a tier that
  * built could never record a pass ("the tree changed while the gates ran") and its push was always
- * refused. So the build is keyed on everything but its own output, and what runs after it is keyed
+ * refused. So only a gate that reads dist/ is keyed on it, and what runs after the build is keyed
  * on the dist/ it made. Real git repositories in a temp directory: no mocks.
  */
 import { test } from 'node:test';
@@ -18,6 +18,8 @@ function gates(root) {
   return {
     build: { name: 'run build', cmd: 'npm', args: ['run', 'build'], cwd: ui, env: {}, tiers: new Set(['ui']), buildsDist: true },
     reader: { name: 'run check:a11y', cmd: 'npm', args: ['run', 'check:a11y'], cwd: ui, env: {}, tiers: new Set(['ui']), script: 'citadel-workspaces/scripts/check-a11y.mjs' },
+    judge: { name: 'run check:bundle', cmd: 'npm', args: ['run', 'check:bundle'], cwd: ui, env: {}, tiers: new Set(['ui']), readsBuild: true },
+    other: { name: 'run check:static', cmd: 'npm', args: ['run', 'check:static'], cwd: ui, env: {}, tiers: new Set(['ui']), script: 'citadel-workspaces/scripts/check-static.mjs' },
   };
 }
 
@@ -67,5 +69,25 @@ test('negative control: a gate that reads dist/ is still keyed on it', () => {
     const key = keyOf(plan(f, [reader]), reader);
     build(f, 3);
     assert.notEqual(keyOf(plan(f, [reader]), reader), key);
+  } finally { f.done(); }
+});
+
+test('a gate that does not read dist/ keeps its stamp across a build', () => {
+  const f = fixture();
+  try {
+    const { other } = gates(f.root);
+    const key = keyOf(plan(f, [other]), other);
+    build(f, 4);
+    assert.equal(keyOf(plan(f, [other]), other), key);
+  } finally { f.done(); }
+});
+
+test('negative control: a gate that judges the built bundle is keyed on it', () => {
+  const f = fixture();
+  try {
+    const { judge } = gates(f.root);
+    const key = keyOf(plan(f, [judge]), judge);
+    build(f, 5);
+    assert.notEqual(keyOf(plan(f, [judge]), judge), key);
   } finally { f.done(); }
 });
