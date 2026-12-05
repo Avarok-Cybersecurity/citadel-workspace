@@ -515,6 +515,9 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: node scripts/agent-release-state.mjs --pr
         if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+      - name: CONTROL - misformat a citadel-workspace-types file
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        run: printf 'pub fn  control_misformatted( ){}\n' >> citadel-workspace-types/src/lib.rs
       - name: Cargo Fmt - citadel-workspace-types
         if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
         run: cargo fmt -p citadel-workspace-types --check
@@ -1772,6 +1775,9 @@ jobs:
         if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
         run: bash scripts/ci/install-chromium-deadline.test.sh
         working-directory: citadel-workspaces
+      - name: CONTROL - put 400 KB of incompressible bytes on the landing path
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        run: printf 'console.log("%s");\n' "$(head -c 400000 /dev/urandom | base64 | tr -d '\n')" >> citadel-workspaces/src/main.tsx
       - name: Landing bundle budget
         if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
         # Only the UI has a critical path to defend. "Lightning fast" is easy to
