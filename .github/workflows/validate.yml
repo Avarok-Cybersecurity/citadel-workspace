@@ -1309,6 +1309,8 @@ jobs:
       - name: Install Workspace Dependencies
         # Install from root to resolve file: dependencies between workspaces
         run: npm ci
+        # Each registry request is bounded and retried by .npmrc; this bounds the whole install.
+        timeout-minutes: 15
       - name: The workflows GitHub reads are parseable
         # HERE, not in the gates job: that job installs nothing, so js-yaml is
         # absent and the check fails on its own dependency rather than on a
@@ -1377,6 +1379,8 @@ jobs:
       - name: Install Workspace Dependencies
         # Install from root to resolve file: dependencies between workspaces
         run: npm ci
+        # Each registry request is bounded and retried by .npmrc; this bounds the whole install.
+        timeout-minutes: 15
       - name: Build citadel-internal-service typescript-client
         # Build the WASM client's TypeScript wrapper first (innermost dependency)
         # Now part of npm workspaces, so deps installed by root npm ci
@@ -1443,6 +1447,8 @@ jobs:
       - name: Install Workspace Dependencies
         # Install from root to resolve file: dependencies between workspaces
         run: npm ci
+        # Each registry request is bounded and retried by .npmrc; this bounds the whole install.
+        timeout-minutes: 15
       - name: Build citadel-internal-service typescript-client
         # Build the WASM client's TypeScript wrapper first (innermost dependency)
         # `npm run build` only. A nested `npm ci` inside a directory that is
@@ -1905,6 +1911,8 @@ jobs:
           cache-dependency-path: package-lock.json
       - name: Install Workspace Dependencies
         run: npm ci
+        # Each registry request is bounded and retried by .npmrc; this bounds the whole install.
+        timeout-minutes: 15
       - name: Build citadel-internal-service typescript-client
         run: npm run build
         working-directory: citadel-internal-service/typescript-client
@@ -2185,6 +2193,8 @@ jobs:
         # because the installed binary version doesn't match the one
         # playwright@locked-version expects.
         run: npm ci
+        # Each registry request is bounded and retried by .npmrc; this bounds the whole install.
+        timeout-minutes: 15
       - name: Install Playwright Browsers
         # The one browser install, with the browser and apt packages cached (its action.yml says
         # how). It replaced an inline ~/.cache/ms-playwright cache here that was keyed on the
@@ -2386,6 +2396,8 @@ jobs:
         # the integration-tests job: two copies of playwright make tsc see two
         # distinct playwright-core type identities.
         run: npm ci
+        # Each registry request is bounded and retried by .npmrc; this bounds the whole install.
+        timeout-minutes: 15
       - name: Install Playwright Browsers
         # The one browser install, with the browser and apt packages cached (its action.yml says
         # how). It replaced an inline ~/.cache/ms-playwright cache here that was keyed on the
@@ -2852,6 +2864,8 @@ jobs:
           cache-dependency-path: package-lock.json
       - name: Install workspace dependencies for the gates
         run: npm ci
+        # Each registry request is bounded and retried by .npmrc; this bounds the whole install.
+        timeout-minutes: 15
       - name: Create the sync's mount points before Docker does
         # Docker creates a missing bind/volume mount point itself, as ROOT,
         # inside the source tree. `npm ci` happens to create the node_modules
@@ -3233,6 +3247,8 @@ jobs:
           cache-dependency-path: package-lock.json
       - name: Install workspace dependencies for the gates
         run: npm ci
+        # Each registry request is bounded and retried by .npmrc; this bounds the whole install.
+        timeout-minutes: 15
       - name: Take the build production-build made
         uses: actions/download-artifact@v4
         with:
@@ -3349,6 +3365,9 @@ jobs:
       - name: Dependencies
         working-directory: deploy/tenant-worker
         run: timeout 15m npm ci --no-audit --no-fund
+        env:
+          # Outside the root workspace: read the root .npmrc (registry retries and timeout) as user config.
+          npm_config_userconfig: ${{ github.workspace }}/.npmrc
       - name: Build the server wasm (build.sh, as deploy.sh does)
         working-directory: deploy/tenant-worker
         run: timeout 30m ./build.sh

@@ -310,8 +310,16 @@ const dist = join(root, 'dist');
  * 0.2 KB is request breadcrumbs from the first frame, the outage copy by cause and the answer
  * pairing every server frame passes through (REL-1127 APP-AVAIL). Lower it by moving the ring's
  * formatter behind the first flush if a future measurement shows that is safe.
+ *
+ * 352 -> 352.8 (2026-12-05), for managed links (R1, PR #352). Master measured 351.5; R1 352.3,
+ * all of it in the entry chunk, measured by building with master's copies of R1's ten UI sources
+ * and restoring them. It is the connection strip's numbered retry row ("Reconnecting (attempt 4,
+ * next try in 1s)": RetryStatus.tsx, retry-progress.ts) and the watch that feeds it from the
+ * agent's SupervisorNotification (retry-watch.ts, wired in ServerReconnectWatcher). Both must be
+ * on the landing page: a reload while the server is out of reach comes back to that row alone,
+ * and a watch that loaded later would miss the retries reported before it did.
  */
-const BUDGET_KB = 352;
+const BUDGET_KB = 352.8;
 
 /**
  * Modules that must stay OFF the critical path, checked against the source

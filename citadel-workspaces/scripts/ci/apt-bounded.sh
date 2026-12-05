@@ -43,9 +43,13 @@ set -euo pipefail
 readonly APT_CONNECTION_TIMEOUT_SECONDS=30
 # SIGKILL this long after the deadline's SIGTERM, for a process that ignores the TERM.
 readonly KILL_GRACE_SECONDS=30
+# A file whose transfer drops is fetched again, by apt itself, up to this many times (apt retries none
+# by default); every retry stays inside the deadline, and a file still missing after them fails apt-get.
+readonly APT_FILE_RETRIES=3
 readonly APT_NETWORK_OPTIONS=(
   -o "Acquire::http::Timeout=$APT_CONNECTION_TIMEOUT_SECONDS"
   -o "Acquire::https::Timeout=$APT_CONNECTION_TIMEOUT_SECONDS"
+  -o "Acquire::Retries=$APT_FILE_RETRIES"
 )
 readonly APT_SOURCE_LIST=/etc/apt/sources.list
 readonly APT_SOURCE_PARTS=/etc/apt/sources.list.d
