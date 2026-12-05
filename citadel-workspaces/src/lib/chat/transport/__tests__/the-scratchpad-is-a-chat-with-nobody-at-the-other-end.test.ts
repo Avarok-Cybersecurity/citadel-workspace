@@ -7,6 +7,7 @@
  * it; the real one needs a WASM client), the agent's LocalDB (a Map), and the websocket service's
  * byte send, whose spy is the evidence that a scratchpad document sends nothing.
  */
+import { memoryRecentStore } from '@/lib/chat/recent/__tests__/doubles/memory-recent-store';
 import { describe, it, expect, afterEach, vi, type MockInstance } from 'vitest';
 import type { SharedFile } from '@/lib/chat/attachments/shared-file';
 import { createScratchpadTransport, notesHistory, scratchpadGate } from '../scratchpad-transport';
@@ -43,6 +44,7 @@ function world(): { transport: ChatTransport; sent: Sent[] } {
     // jsdom's File has no arrayBuffer(); the bytes the picker would hand over, by name.
     readFile: async (file: File) => picked.get(file.name) ?? new Uint8Array(),
     sendGate: scratchpadGate(ME),
+    recent: memoryRecentStore((): number => 0),
   });
   return { transport, sent };
 }

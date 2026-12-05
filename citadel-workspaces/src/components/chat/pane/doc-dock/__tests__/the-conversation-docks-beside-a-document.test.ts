@@ -10,6 +10,7 @@ import { useP2PTabs, type P2PTabs } from '@/components/p2p/hooks/useP2PTabs';
 import type { ChatDocumentOpener } from '@/components/p2p/chat-document/chat-document-opening';
 import type { DocumentPort } from '@/lib/chat/transport/chat-transport';
 import { useDocDock, type DocDock } from '../use-doc-dock';
+import { createDockWidthPreference, type DockWidthPreference } from '@/lib/chat/doc-dock/dock-width-preference';
 
 const WIDE: number = 1200;
 const NARROW: number = 600;
@@ -21,11 +22,16 @@ const PORT: DocumentPort = {
   onActivity: (): (() => void) => (): void => undefined,
 };
 
+const NOT_RECORDED = (): void => undefined;
+/** A device that has never kept a width: the dock takes its share (the width rules are dock-geometry's tests). */
+const NONE_KEPT: DockWidthPreference = createDockWidthPreference({ read: async (): Promise<unknown> => undefined, write: async (): Promise<void> => undefined });
+
 interface Both { tabs: P2PTabs; dock: DocDock }
 
 function useBoth(): Both {
-  const tabs: P2PTabs = useP2PTabs({ documents: PORT, currentUserCid: 1n });
-  return { tabs, dock: useDocDock(tabs) };
+  // The dock is about where the conversation goes; what Recent records is tested beside the menu.
+  const tabs: P2PTabs = useP2PTabs({ documents: PORT, currentUserCid: 1n, onShown: NOT_RECORDED });
+  return { tabs, dock: useDocDock(tabs, NONE_KEPT) };
 }
 
 function chat(width: number): RenderHookResult<Both, unknown> {

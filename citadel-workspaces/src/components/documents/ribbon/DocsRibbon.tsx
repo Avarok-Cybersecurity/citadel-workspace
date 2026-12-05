@@ -6,8 +6,9 @@
  *
  * At desktop width the tabs and the chosen tab's toolbar share ONE row, the toolbar's overflow in
  * its More (RibbonOverflowToolbar), and the status line sits in the host's status bar
- * (`statusSlot`), under the page instead of over it. On a phone the tabs keep their row, the
- * groups fold to buttons, and the status line sits under the toolbar.
+ * (`statusSlot`), under the page instead of over it. On a phone the ribbon is one row of the
+ * most-used actions and More (PhoneRibbon), which discloses the tabs with their groups folded to
+ * buttons; the status line sits under it.
  */
 import { useState } from 'react';
 import { createPortal } from 'react-dom';
@@ -22,6 +23,7 @@ import { HomeRibbon } from './HomeRibbon';
 import { InsertRibbon } from './InsertRibbon';
 import { StoryBar } from './HeaderFooter';
 import { LayoutRibbon } from './LayoutRibbon';
+import { PhoneRibbon } from './PhoneRibbon';
 import { useEditorController, useEditorState, type RibbonEditor } from './editor-context';
 import { RibbonContext, useRibbonValue, type Ribbon } from './ribbon-context';
 import type { RibbonEnvironment } from './ribbon-environment';
@@ -87,7 +89,7 @@ export function DocsRibbon({ edit, commentAuthor, environment, pictures, statusS
         <CdocFontFaces />
         <Tabs value={tab} onValueChange={(next: string): void => setTab(next as RibbonTab)} data-testid="docs-ribbon"
           className="border-b border-border bg-card px-2 py-1 sm:px-4">
-          {compact ? <>{tabs}<div className="mt-1">{contents}</div></> : <div className="flex min-w-0 items-center gap-2">{tabs}{contents}</div>}
+          {compact ? <PhoneRibbon>{tabs}<div className="mt-1">{contents}</div></PhoneRibbon> : <div className="flex min-w-0 items-center gap-2">{tabs}{contents}</div>}
           <StoryBar />
           {compact || statusSlot === null ? status : createPortal(status, statusSlot)}
         </Tabs>

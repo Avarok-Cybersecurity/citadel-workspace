@@ -5,6 +5,7 @@
  * `sharesFiles` guard, a `mode` prop, and absent controls). A feature that has a port is now true
  * exactly when the port exists, so "has files" and "can send a file" cannot drift apart.
  */
+import { memoryRecentStore } from '@/lib/chat/recent/__tests__/doubles/memory-recent-store';
 import { describe, it, expect, vi } from 'vitest';
 import type { ComponentProps } from 'react';
 import type { ChatPane } from '@/components/chat/pane/ChatPane';
@@ -25,7 +26,7 @@ describe('chat features', () => {
   });
 
   it('follow each port on its own', () => {
-    const peer: ChatTransport = createPeerTransport({ peer: { cid: 7n, name: 'Bob', username: 'bob' }, self: null, opening: peerOpeningPorts({ cid: 7n, name: 'Bob', username: 'bob' }) });
+    const peer: ChatTransport = createPeerTransport({ peer: { cid: 7n, name: 'Bob', username: 'bob' }, self: null, opening: peerOpeningPorts({ cid: 7n, name: 'Bob', username: 'bob' }), recent: memoryRecentStore((): number => 0) });
     expect(chatFeatures({ ...NONE, files: peer.files }, STATED)).toMatchObject({ files: true, documents: false });
     expect(chatFeatures({ ...NONE, documents: peer.documents }, STATED)).toMatchObject({ files: false, documents: true });
     expect(chatFeatures({ ...NONE, send: { ...BARE_SEND, react: peer.send.react } }, STATED)).toMatchObject({ reactions: true, revise: false });
@@ -33,7 +34,7 @@ describe('chat features', () => {
   });
 
   it('of the direct chat are all present, as before the port existed', () => {
-    const peer: ChatTransport = createPeerTransport({ peer: { cid: 7n, name: 'Bob', username: 'bob' }, self: null, opening: peerOpeningPorts({ cid: 7n, name: 'Bob', username: 'bob' }) });
+    const peer: ChatTransport = createPeerTransport({ peer: { cid: 7n, name: 'Bob', username: 'bob' }, self: null, opening: peerOpeningPorts({ cid: 7n, name: 'Bob', username: 'bob' }), recent: memoryRecentStore((): number => 0) });
     expect(peer.features).toEqual({ ...STATED, reactions: true, revise: true, typing: true, presence: true, files: true, documents: true, settings: true });
     expect(peer.features).toEqual(chatFeatures(peer, STATED));
   });
@@ -45,7 +46,7 @@ describe('the chat pane', () => {
     // the transport already says, and `tsc` rejects the excess property. If ChatPane ever grows
     // such a prop, this expectation of an error is itself the error.
     const props: ComponentProps<typeof ChatPane> = {
-      transport: createPeerTransport({ peer: { cid: 7n, name: 'Bob', username: 'bob' }, self: null, opening: peerOpeningPorts({ cid: 7n, name: 'Bob', username: 'bob' }) }),
+      transport: createPeerTransport({ peer: { cid: 7n, name: 'Bob', username: 'bob' }, self: null, opening: peerOpeningPorts({ cid: 7n, name: 'Bob', username: 'bob' }), recent: memoryRecentStore((): number => 0) }),
       header: (): null => null,
       pause: null,
       // @ts-expect-error -- what the pane can do is the transport's to say.

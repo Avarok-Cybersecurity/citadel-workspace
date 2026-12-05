@@ -8,6 +8,7 @@
  * absent here: no status port (presence, typing, connection), no settings, no delivery ticks.
  * Files are kept on this device (scratchpad-blobs.ts); documents are kept live with nobody.
  */
+import type { RecentStore } from '@/lib/chat/recent/recent-store';
 import type { P2PMessengerManager } from '@/lib/p2p/p2p-messenger-manager';
 import type { P2PMessage } from '@/lib/p2p/p2p-types';
 import type { ChatPeer } from '@/lib/chat/chat-peer';
@@ -102,9 +103,11 @@ export interface ScratchpadTransportParams {
   readonly readFile: ReadFile;
   /** 'allowed', or 'needs-agent-update' while the agent cannot keep notes unsent. */
   readonly sendGate: ValueStore<GroupRestriction>;
+  /** Where this account's recently opened documents are kept. */
+  readonly recent: RecentStore;
 }
 
-export function createScratchpadTransport({ messenger, self, opening, blobs, readFile, sendGate }: ScratchpadTransportParams): ChatTransport {
+export function createScratchpadTransport({ messenger, self, opening, blobs, readFile, sendGate, recent }: ScratchpadTransportParams): ChatTransport {
   const own: ChatPeer = { cid: self.cid, name: SCRATCHPAD_TITLE, username: self.username };
   const write: WriteNote = async (content: string, file: SharedFile): Promise<void> => {
     await messenger.sendMessage(self.cid, content, {
@@ -118,10 +121,12 @@ export function createScratchpadTransport({ messenger, self, opening, blobs, rea
     documents: notesDocuments(messenger, own, opening),
     settings: null,
   };
+  const conversationKey: string = `scratchpad:${self.cid.toString()}`;
   return {
     kind: 'scratchpad',
-    conversationKey: `scratchpad:${self.cid.toString()}`,
+    conversationKey,
     self,
+    recent: recent.forChat(self.cid, conversationKey),
     counterpart: { name: SCRATCHPAD_TITLE, username: null, greeting: SCRATCHPAD_LINE, emptyHeading: null },
     features: chatFeatures(ports, {
       markdown: true, readReceipts: false, securityLevel: false, retention: false, optimistic: true, namesSenders: false, deliveryTicks: false,

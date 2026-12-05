@@ -3,10 +3,13 @@
  * canvas and the real cdoc wasm (lib/doc-dock-harness). jsdom has no layout, so none of this is
  * visible to a unit test.
  *
- * Room for the page: at 2000x1080 and 1280x800 the page view is at least 70% of the window's
- * height, and above it stand three rows and no more: the chat header, the document's title bar
- * (holding the chat's tabs, the "shared with" chip, rename and Download as), and the ribbon's
- * tabs with its toolbar on one row. On a phone (390x844, 375x667), at least half.
+ * Room for the page, in a room as the app frames it (top bar, office header, the room's tabs): at
+ * 2000x1080 and 1280x800 the page view is at least 68% of the window's height, and above the
+ * ribbon (its tabs and toolbar on one row) stand two rows of chrome and no more: the office header,
+ * holding the room's tabs, and the document's title bar, holding the chat's tabs, the roster, the
+ * "shared with" chip, rename and Download as. On a phone (390x844, 375x667), PHONE_PAGE_SHARE, and
+ * (lib/doc-dock-harness/phone.mjs) a ONE-row ribbon whose More reaches every control the desktop
+ * ribbon has, by keyboard as by pointer, under a title bar that holds the chat's tabs.
  *
  * Side by side: from 1024px the conversation is docked right of the document and never over it;
  * below, the two take turns in tabs. Messages gives the docked conversation the keyboard and keeps
@@ -18,6 +21,15 @@
  *
  * Motion: opening slides the conversation into the dock (Full), fades it (Lite: a swapped
  * keyframe, never a zeroed variable), or does not move it (reduced motion).
+ *
+ * Finish (lib/doc-dock-harness/polish.mjs): the title bar's and the Messages header's bottom
+ * borders are one line; a 64-hex hash wraps inside every bubble kind, at full width and docked;
+ * the docked conversation is resized by dragging or keying its separator, inside its range, and the
+ * width survives a reload, at 1280 and 1920.
+ *
+ * Recent (lib/doc-dock-harness/recent.mjs): two documents opened, a sign-out and back in, and the
+ * one opened last is the chat's Recent menu's first row, reopened in two presses, on a phone by
+ * pointer and on a desktop by keyboard; 44px rows, axe, light and dark, no motion when reduced.
  */
 import { AxeBuilder } from '@axe-core/playwright';
 import { dirname, resolve } from 'node:path';
@@ -25,19 +37,39 @@ import { fileURLToPath } from 'node:url';
 import { serveHarness } from './lib/docs-harness/serve.mjs';
 import { ENGINES } from './lib/polish-harness/run-checks.mjs';
 import { box, chromeControls, inside, openDocument, overlaps, recordMotion, recordedMotion, settled } from './lib/doc-dock-harness/measure.mjs';
+import { recentSurvivesSignOut } from './lib/doc-dock-harness/recent.mjs';
+import { dividersMeet, longTokensWrap, resizable, tabsReturn, twoRowsOverRibbon } from './lib/doc-dock-harness/polish.mjs';
+import { phoneRibbon, phoneRows, reachableAtDesktop } from './lib/doc-dock-harness/phone.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), 'lib', 'doc-dock-harness');
 const DESKTOPS = [{ width: 2000, height: 1080 }, { width: 1280, height: 800 }];
 const PHONES = [{ width: 390, height: 844 }, { width: 375, height: 667 }];
-/** The page's share of the window's height: measured 0.83 and 0.77 at the two desktops, 0.56 on a phone; 0.60 and 0.40 before. */
-const DESKTOP_PAGE_SHARE = 0.7;
-const PHONE_PAGE_SHARE = 0.5;
+/**
+ * The page's share of the window's height. Measured without the app's frame: 0.83 and 0.77 at the
+ * two desktops (0.60 before the dock). The page now stands in a room as the app frames it (its top
+ * bar and office header): 0.695 at 1280x800 with the room's tabs in the header, 0.60 with them and
+ * the roster on rows of their own.
+ */
+const DESKTOP_PAGE_SHARE = 0.68;
+/**
+ * On a phone, by viewport, in the room's frame (top bar, office header, the room's tabs on their
+ * own row: a phone has no room beside the breadcrumbs). 0.658 and 0.567 with the ribbon one row
+ * and the chat's tabs in the title bar; 0.489 and 0.354 with the ribbon's three rows and the tabs'
+ * own row, 0.443 and 0.295 before the roster moved into the title bar. Just under what is met, so
+ * any row added back is caught.
+ */
+const PHONE_PAGE_SHARE = { 390: 0.65, 375: 0.56 };
 /** One row of 44px targets, its padding and border. */
 const ONE_ROW_PX = 60;
 const MIN_TARGET = 44;
 const SERIOUS = ['serious', 'critical'];
+const CONVERSATION = '[data-testid="doc-dock-conversation"]';
+/** Where the separator is proven: a laptop and a 1080p monitor. */
+const RESIZE_VIEWPORTS = [{ width: 1280, height: 800 }, { width: 1920, height: 1080 }];
 
 let failures = 0;
+/** Every control the desktop ribbon offers, read once at a desktop: what the phone's must reach. */
+let desktopRibbon = null;
 function check(ok, what) {
   console.log(`  ${ok ? 'ok  ' : 'FAIL'} ${what}`);
   if (!ok) failures++;
@@ -59,15 +91,11 @@ async function pageRoom(page, viewport, label, share) {
   check(visible >= viewport.height * share, `${label}: the page view is ${(visible / viewport.height).toFixed(3)} of the window's height (needs ${share})`);
 }
 
-async function threeRows(page, label) {
-  const header = await box(page.getByTestId('node-chat-header'));
-  const bar = await box(page.locator('[data-testid="document-host"] > header'));
+async function ribbonRows(page, label) {
+  await twoRowsOverRibbon(page, label, check);
   const ribbon = await box(page.getByTestId('docs-ribbon'));
   const view = await box(page.getByTestId('page-view'));
-  const stacked = Math.abs(bar.y - (header.y + header.height)) <= 1 && Math.abs(ribbon.y - (bar.y + bar.height)) <= 1 && Math.abs(view.y - (ribbon.y + ribbon.height)) <= 1;
-  check(stacked, `${label}: the chat header, the title bar and the ribbon are the only rows over the page (${[header, bar, ribbon, view].map((b) => Math.round(b.y)).join(' / ')})`);
-  check(bar.height <= ONE_ROW_PX && ribbon.height <= ONE_ROW_PX, `${label}: the title bar (${bar.height}px) and the ribbon (${ribbon.height}px) are one row each`);
-  check(inside(await box(page.getByTestId('chat-tab-messages')), bar), `${label}: the chat's tabs share the title bar`);
+  check(ribbon.height <= ONE_ROW_PX && Math.abs(view.y - (ribbon.y + ribbon.height)) <= 1, `${label}: the ribbon (${ribbon.height}px) is one row, right over the page`);
   const tabs = await box(page.getByRole('tablist', { name: 'Ribbon' }));
   const toolbar = await box(page.locator('[data-testid="docs-ribbon"] [role="toolbar"]').first());
   check(Math.abs(tabs.y + tabs.height / 2 - (toolbar.y + toolbar.height / 2)) <= 2, `${label}: the ribbon's tabs and its toolbar share one row`);
@@ -99,14 +127,17 @@ async function fits(page, viewport, label) {
 async function desktop(browser, viewport, theme) {
   const label = `${viewport.width}x${viewport.height} ${theme}`;
   const { context, page } = await opened(browser, viewport, theme, 'reduced');
+  await longTokensWrap(page, CONVERSATION, `${label} full width`, check);
   await openDocument(page);
   check(await page.getByTestId('doc-dock').getAttribute('data-dock-view') === 'docked', `${label}: the conversation docks beside the document`);
+  await longTokensWrap(page, CONVERSATION, `${label} docked`, check);
   const doc = await box(page.getByTestId('doc-dock-document'));
   const dock = await box(page.getByTestId('doc-dock-conversation'));
   check(dock.x >= doc.x + doc.width - 0.5 && dock.x + dock.width <= viewport.width + 0.5, `${label}: the docked conversation sits right of the document, never over it`);
   await pageRoom(page, viewport, label, DESKTOP_PAGE_SHARE);
-  await threeRows(page, label);
+  await ribbonRows(page, label);
   await fits(page, viewport, label);
+  desktopRibbon ??= await reachableAtDesktop(page);
   await page.getByTestId('chat-tab-messages').click();
   await settled(page);
   const focus = await page.evaluate(() => document.activeElement?.closest('[data-testid="doc-dock-conversation"]') !== null && document.activeElement?.tagName === 'TEXTAREA');
@@ -119,6 +150,10 @@ async function desktop(browser, viewport, theme) {
   await unfold.click();
   await settled(page);
   check(await page.getByTestId('doc-dock-fold').isVisible(), `${label}: unfolded, the control that folds it is on screen`);
+  await dividersMeet(page, viewport.height, label, check);
+  await page.locator('[aria-label^="Close "]').first().click();
+  await settled(page);
+  await tabsReturn(page, label, check);
   check(page.problems.length === 0, `${label}: no page errors ${page.problems.slice(0, 2).join(' | ')}`);
   await context.close();
 }
@@ -128,10 +163,14 @@ async function phone(browser, viewport, theme) {
   const { context, page } = await opened(browser, viewport, theme, 'reduced');
   await openDocument(page);
   check(await page.getByTestId('doc-dock').getAttribute('data-dock-view') === 'document', `${label}: below the breakpoint the document takes its tab`);
-  await pageRoom(page, viewport, label, PHONE_PAGE_SHARE);
+  await pageRoom(page, viewport, label, PHONE_PAGE_SHARE[viewport.width]);
+  await phoneRows(page, label, check);
+  await phoneRibbon(page, viewport, label, desktopRibbon, check);
   await fits(page, viewport, label);
-  await page.getByTestId('chat-tab-messages').click();
+  // First: a second copy of the tabs is phoneRows' failure, not a reason to stop here.
+  await page.getByTestId('chat-tab-messages').first().click();
   check(await page.getByTestId('doc-dock').getAttribute('data-dock-view') === 'conversation', `${label}: Messages shows the conversation in the document's place`);
+  await longTokensWrap(page, CONVERSATION, label, check);
   check(page.problems.length === 0, `${label}: no page errors ${page.problems.slice(0, 2).join(' | ')}`);
   await context.close();
 }
@@ -166,6 +205,16 @@ try {
       for (const theme of ['light', 'dark']) {
         for (const viewport of DESKTOPS) { console.log(`\n${engine}, ${viewport.width}px, ${theme}`); await desktop(browser, viewport, theme); }
         for (const viewport of PHONES) { console.log(`\n${engine}, ${viewport.width}px, ${theme}`); await phone(browser, viewport, theme); }
+        for (const viewport of RESIZE_VIEWPORTS) {
+          console.log(`\n${engine}, resize, ${viewport.width}px, ${theme}`);
+          const { context, page } = await opened(browser, viewport, theme, 'reduced');
+          await resizable(page, `${viewport.width}px ${theme}`, check);
+          await context.close();
+        }
+        for (const [viewport, input] of [[DESKTOPS[1], 'keyboard'], [PHONES[0], 'pointer']]) {
+          console.log(`\n${engine}, Recent, ${viewport.width}px, ${theme}`);
+          await recentSurvivesSignOut(() => opened(browser, viewport, theme, 'reduced'), viewport, theme, input, check);
+        }
       }
       console.log(`\n${engine}, motion and breakpoint`);
       for (const tier of ['full', 'lite', 'reduced']) await motion(browser, tier);

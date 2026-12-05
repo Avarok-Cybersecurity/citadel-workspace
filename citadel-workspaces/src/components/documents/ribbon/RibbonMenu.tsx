@@ -24,17 +24,19 @@ export interface RibbonMenuProps {
   readonly pressed?: PressedState;
   /** Called each time the menu opens. */
   readonly onOpen?: () => void;
+  /** Classes for the trigger (the phone row lets Styles shrink, its name truncated). */
+  readonly className?: string;
   /** The choices; `close` shuts the menu, before the chosen command runs. */
   readonly children: (close: () => void) => ReactNode;
 }
 
-export function RibbonMenu({ testId, label, icon, text, widthPx, unavailable, pressed, onOpen, children }: RibbonMenuProps): JSX.Element {
+export function RibbonMenu({ testId, label, icon, text, widthPx, unavailable, pressed, onOpen, className, children }: RibbonMenuProps): JSX.Element {
   const [open, setOpen] = useState<boolean>(false);
   const { returnFocus } = useRibbon();
   return (
     <Popover open={open} onOpenChange={(next: boolean): void => { setOpen(next); if (next) onOpen?.(); }}>
       <PopoverTrigger asChild>
-        <RibbonButton testId={`${testId}-open`} label={label} icon={icon} text={text} unavailable={unavailable} pressed={pressed} />
+        <RibbonButton testId={`${testId}-open`} label={label} icon={icon} text={text} unavailable={unavailable} pressed={pressed} className={className} />
       </PopoverTrigger>
       <PopoverContent align="start" collisionPadding={16} className="max-h-[min(480px,70vh)] overflow-y-auto p-2" style={{ width: widthPx }}
         // The document, not the trigger, takes focus back, as after any ribbon command.
