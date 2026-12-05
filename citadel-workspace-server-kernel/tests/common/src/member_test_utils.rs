@@ -276,7 +276,11 @@ pub type GateKernel = AsyncWorkspaceServerKernel<citadel_sdk::prelude::MonoRatch
 /// Shared rather than copied: two gate-test files assert against the same
 /// fixture, and a fixture that drifts between them would let one file pass
 /// while the other tested something subtly different.
-pub async fn insert_user_with_role(kernel: &GateKernel, id: &str, role: &str) {
+pub async fn insert_user_with_role<R: citadel_sdk::prelude::Ratchet>(
+    kernel: &AsyncWorkspaceServerKernel<R>,
+    id: &str,
+    role: &str,
+) {
     kernel
         .domain_operations
         .backend_tx_manager
@@ -287,7 +291,10 @@ pub async fn insert_user_with_role(kernel: &GateKernel, id: &str, role: &str) {
 
 /// Put `id` in the root workspace's member list, which is what
 /// `is_member_of_domain` consults and therefore what scopes a role grant.
-pub async fn join_root(kernel: &GateKernel, id: &str) {
+pub async fn join_root<R: citadel_sdk::prelude::Ratchet>(
+    kernel: &AsyncWorkspaceServerKernel<R>,
+    id: &str,
+) {
     let mgr = &kernel.domain_operations.backend_tx_manager;
     let mut workspace = mgr
         .get_workspace(citadel_workspace_server_kernel::WORKSPACE_ROOT_ID)

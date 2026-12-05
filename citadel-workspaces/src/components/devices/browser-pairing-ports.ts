@@ -5,6 +5,8 @@ import { approvingAgent, joiningAgent, pairingRefusalKind } from '@/lib/device-p
 import { accountDevices } from '@/lib/device-pairing/account-devices';
 import { pickQrDecoder } from '@/lib/device-pairing/camera/qr-decoder';
 import type { Ask } from '@/lib/device-pairing/agent-ask';
+import { browserPushIO } from '@/lib/push/push-browser';
+import { pairingWakeKey } from '@/lib/push/pairing-wake-key';
 import type { PairingPorts } from './pairing-ports';
 
 /** A pairing step is the agent's own work plus, for a grant, a sign-in: a server round trip or two. */
@@ -23,7 +25,7 @@ export function browserPairingPorts(): PairingPorts {
     origin: location.origin,
     dropBox: httpDropBox(location.origin, (input: string, init: RequestInit): Promise<Response> => fetch(input, init)),
     approvingAgent: (cid: bigint) => approvingAgent(ask, cid),
-    joiningAgent: (settings) => joiningAgent(ask, settings),
+    joiningAgent: (settings) => joiningAgent(ask, settings, (): Promise<Uint8Array | null> => pairingWakeKey(browserPushIO)),
     accountDevices: (cid: bigint) => accountDevices(ask, cid),
     decoder: () => pickQrDecoder(false),
     getUserMedia: media?.getUserMedia ? (c: MediaStreamConstraints): Promise<MediaStream> => media.getUserMedia(c) : null,

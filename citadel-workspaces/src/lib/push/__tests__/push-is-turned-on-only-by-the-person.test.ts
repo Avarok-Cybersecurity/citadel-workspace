@@ -4,54 +4,8 @@
  * gets exactly the subscription the browser made.
  */
 import { describe, expect, it } from 'vitest';
-import { checkPush, disablePush, enablePush, subscribeWithPermission, type BrowserSubscription, type PushDeviceIO } from '../subscribe';
-import type { PushAnswer, PushRequest } from '../server-answers';
-import type { PushSupport } from '../support';
-import type { PushDeviceCertificate } from '../device-certificate';
-
-const KEY: string = 'BAEC';
-const SUB: BrowserSubscription = { endpoint: 'https://fcm.googleapis.com/fcm/send/x', p256dh: Uint8Array.of(4, 1, 2), auth: Uint8Array.of(9, 9) };
-
-type RecordingDevice = PushDeviceIO & { log: string[]; asked: PushRequest[] };
-
-/** The device's wake key's public half: 1184 bytes, whose base64url starts "BwcH". */
-const WAKE_KEY: Uint8Array = new Uint8Array(1184).fill(7);
-/** This device's certified id and certificate, as the agent shows them. */
-const CERTIFIED: PushDeviceCertificate = { deviceId: '0123456789abcdef0123456789abcdef', certificate: 'Q0VSVA' };
-
-function device(opts: { support?: PushSupport; permission?: NotificationPermission; answers?: Partial<Record<string, PushAnswer>>; subscribed?: boolean; wakeKeyFails?: boolean; uncertified?: boolean } = {}): RecordingDevice {
-  const log: string[] = [];
-  const asked: PushRequest[] = [];
-  let current: BrowserSubscription | null = opts.subscribed ? SUB : null;
-  const answerFor = (r: PushRequest): PushAnswer => {
-    const name: string = typeof r === 'string' ? r : Object.keys(r)[0];
-    const given: PushAnswer | undefined = opts.answers?.[name];
-    if (given) return given;
-    if (r === 'GetPushKey') return { kind: 'key', applicationServerKey: KEY };
-    if ('RegisterPushTarget' in r) return { kind: 'registered', deviceId: r.RegisterPushTarget.device_id };
-    return { kind: 'unregistered', deviceId: r.UnregisterPushTarget.device_id };
-  };
-  return {
-    log, asked,
-    support: (): PushSupport => opts.support ?? { kind: 'supported' },
-    requestPermission: async (): Promise<NotificationPermission> => { log.push('permission'); return opts.permission ?? 'granted'; },
-    current: async (): Promise<BrowserSubscription | null> => current,
-    subscribe: async (key: Uint8Array): Promise<BrowserSubscription> => { log.push(`subscribe:${Array.from(key).join(',')}`); current = SUB; return SUB; },
-    unsubscribe: async (): Promise<void> => { log.push('unsubscribe'); current = null; },
-    deviceId: async (): Promise<string> => CERTIFIED.deviceId,
-    certificate: async (_cid: bigint, wakeKey: Uint8Array): Promise<PushDeviceCertificate> => {
-      log.push(`certificate:${wakeKey === WAKE_KEY ? 'the wake key' : 'another key'}`);
-      if (opts.uncertified) throw new Error('this device has no certificate for its wake key');
-      return CERTIFIED;
-    },
-    wakeKey: async (): Promise<Uint8Array> => {
-      log.push('wake-key');
-      if (opts.wakeKeyFails) throw new Error('the service worker did not hand over the wake key');
-      return WAKE_KEY;
-    },
-    server: { ask: async (_cid: bigint, r: PushRequest): Promise<PushAnswer> => { log.push(`ask:${typeof r === 'string' ? r : Object.keys(r)[0]}`); asked.push(r); return answerFor(r); } },
-  };
-}
+import { checkPush, disablePush, enablePush, subscribeWithPermission } from '../subscribe';
+import { CERTIFIED, device, KEY, SUB, type RecordingDevice } from './push-device-fake';
 
 describe('checking push', () => {
   it('says why it is blocked without asking the server', async () => {
