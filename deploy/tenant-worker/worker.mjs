@@ -31,6 +31,7 @@ import { TenantIdentity } from "./control/tenant-identity.mjs";
 import { TenantObjectCalls } from "./control/tenant-object-calls.mjs";
 import { objectPush } from "./control/push/config.mjs";
 import { mailboxWake } from "./control/push/mailbox-wake.mjs";
+import { PairingDropBox } from "./control/pairing-dropbox.mjs";
 
 const FLUSH_MS = METERING.flush_seconds * 1000;
 /** Periods `usage()` reports: the current one and the one before, whose final totals the monitor may not have seen. */
@@ -72,13 +73,14 @@ export class WorkspaceServerV2 extends TenantObjectCalls(DurableObject) {
       server: () => this.#running(), tenantId: () => this.provisioning.tenantId(), grants: new SupportStore(env.CONTROL_DB),
       nowMs: Date.now, wait: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
     });
-    // The secure-links purge (control/tenant-links.mjs), on the same alarm; telemetry's then links'.
+    // The secure-links purge (control/tenant-links.mjs) and the pairing drop box's expiry, on the same alarm.
     this.links = new TenantLinks(ctx.storage, { ready: () => this.telemetry.ready() });
     // Wake notices for devices whose app is closed (control/push); delivery backoff on the same alarm.
     this.push = objectPush(ctx.storage.sql, env);
     // What the node tells the object of mailbox deposits and acks (control/push/mailbox-wake.mjs).
     this.mailbox = mailboxWake({ push: this.push, deposited: (deposit) => this.pushDeposited(deposit) });
-    this.purges = [this.telemetry, this.links, this.push];
+    this.pairingBox = new PairingDropBox(ctx.storage);
+    this.purges = [this.telemetry, this.links, this.push, this.pairingBox];
     ctx.blockConcurrencyWhile(async () => {
       await this.provisioning.load();
       await this.signIn.load();
@@ -100,6 +102,9 @@ export class WorkspaceServerV2 extends TenantObjectCalls(DurableObject) {
     this.#roll(Date.now());
     await this.#arm(false);
   }
+
+  /** RPC from the Worker (control/pairing-routes.mjs): one drop-box request, then the alarm for its expiry. */
+  async pairing(request) { const answer = await this.pairingBox.serve(request, Date.now()); await this.#arm(false); return answer; }
 
   /** RPC from the control plane: the plan changed (a new billing period among it). */
   async setEntitlements(entitlements) {
@@ -203,12 +208,10 @@ export class WorkspaceServerV2 extends TenantObjectCalls(DurableObject) {
     const limits = enforcedEntitlements(this.provisioning.summary().entitlements);
     this.#roll(Date.now());
     if (!this.meter.admits(limitOf(limits, "connections_max"))) {
-      return json({ error: "connection-limit", detail: `this workspace allows ${limits.connections_max} connections at once` }, 503, {
-        "retry-after": "30",
-      });
+      const detail = `this workspace allows ${limits.connections_max} connections at once`;
+      return json({ error: "connection-limit", detail }, 503, { "retry-after": "30" });
     }
     await this.#running();
-
     this.accepted += 1;
     const client = acceptSocket({
       node: this.server, signIn: this.signIn, meter: this.meter, id: this.accepted, maxFrameBytes: limits.max_frame_bytes,

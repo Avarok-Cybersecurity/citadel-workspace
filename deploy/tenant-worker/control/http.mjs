@@ -174,13 +174,19 @@ export function config(env) {
   };
 }
 
-/** The body as text, refused past `limit` bytes whatever the Content-Length claims. */
-export async function readText(request, limit) {
+/** The body's bytes, refused past `limit` bytes whatever the Content-Length claims. */
+export async function readBytes(request, limit) {
   const claimed = Number(request.headers.get("content-length") ?? "0");
   if (claimed > limit) return { error: refuse("too-large", `bodies here are at most ${limit} bytes`, 413) };
   const bytes = new Uint8Array(await request.arrayBuffer());
   if (bytes.byteLength > limit) return { error: refuse("too-large", `bodies here are at most ${limit} bytes`, 413) };
-  return { text: new TextDecoder().decode(bytes) };
+  return { bytes };
+}
+
+/** The body as text, refused past `limit` bytes (readBytes). */
+export async function readText(request, limit) {
+  const read = await readBytes(request, limit);
+  return read.error ? read : { text: new TextDecoder().decode(read.bytes) };
 }
 
 /**
