@@ -1,5 +1,4 @@
 import { createRoot } from 'react-dom/client'
-import { registerSW } from 'virtual:pwa-register'
 import App from './App.tsx'
 import './index.css'
 // Logo colours. Separate from the design tokens on purpose -- see the header
@@ -159,6 +158,9 @@ try {
   //
   // Registration is idempotent per scope, so PwaUpdatePrompt's hook attaches to
   // this same registration and keeps owning the toast and the reload action.
+  // Loaded rather than imported: the registration code stays off the landing path, and it still
+  // runs outside React, so a crashed render cannot stop it.
+  void import('virtual:pwa-register').then(({ registerSW }): void => {
   const updateSW: (reloadPage?: boolean) => Promise<void> = registerSW({
     immediate: true,
     // onNeedReload is what suppresses the library's automatic reload.
@@ -176,6 +178,7 @@ try {
     onRegisterError: (error: unknown) => console.error('Service worker registration failed:', error),
   });
   void updateSW;
+  }, (error: unknown): void => console.error('Service worker registration could not load:', error));
 
   // Recover a window whose chunks were replaced underneath it.
   //

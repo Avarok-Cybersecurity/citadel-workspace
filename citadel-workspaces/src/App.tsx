@@ -12,10 +12,8 @@ import WorkspaceApp from "./components/WorkspaceApp";
 import { DocumentTitle } from './components/DocumentTitle';
 import { useSendFailureToasts } from '@/hooks/use-send-failure-toasts';
 import { AppErrorBoundary } from "./components/AppErrorBoundary";
-import { PwaUpdatePrompt } from "./components/pwa/PwaUpdatePrompt";
 import { ThemeColorSync } from "./components/theme/ThemeColorSync";
 import { OfflineBanner } from "./components/pwa/OfflineBanner";
-import { AgentInAnotherTabNotice } from "./components/agent-setup/AgentInAnotherTabNotice";
 import { transportReadiness } from "./lib/mobile-onboarding/transport-readiness";
 import { PersistFailureNotice } from "./components/PersistFailureNotice";
 import { PeerRefusalNotice } from "./components/PeerRefusalNotice";
@@ -26,6 +24,9 @@ import { agentMode, type AgentMode } from './lib/mobile-onboarding/agent-mode';
 
 // Off the landing critical path (check-bundle-budget): both leave a workspace whose session ended,
 // asking about unsaved editor text first, which only an open workspace can have.
+// Off the landing path: neither draws anything until an update waits or this tab follows another.
+const PwaUpdatePrompt: LazyExoticComponent<() => null> = lazy(() => import("./components/pwa/PwaUpdatePrompt").then((m) => ({ default: m.PwaUpdatePrompt })));
+const AgentInAnotherTabNotice: LazyExoticComponent<typeof import("./components/agent-setup/AgentInAnotherTabNotice").AgentInAnotherTabNotice> = lazy(() => import("./components/agent-setup/AgentInAnotherTabNotice").then((m) => ({ default: m.AgentInAnotherTabNotice })));
 const SessionEndedWatcher: LazyExoticComponent<() => null> = lazy(() => import("./components/SessionEndedWatcher").then((m) => ({ default: m.SessionEndedWatcher })));
 const ServerReconnectWatcher: LazyExoticComponent<() => null> = lazy(() => import("./components/ServerReconnectWatcher").then((m) => ({ default: m.ServerReconnectWatcher })));
 const SignInNeededWatcher: LazyExoticComponent<() => JSX.Element | null> = lazy(() => import("./components/SignInNeededWatcher").then((m) => ({ default: m.SignInNeededWatcher })));
@@ -82,10 +83,10 @@ const App: () => JSX.Element = (): JSX.Element => {
               on which feature raised it. useToast() now renders through Sonner.
             */}
             <Sonner />
-            <PwaUpdatePrompt />
+            <Suspense fallback={null}><PwaUpdatePrompt /></Suspense>
             <ThemeColorSync />
             <OfflineBanner />
-            <AgentInAnotherTabNotice readiness={transportReadiness} />
+            <Suspense fallback={null}><AgentInAnotherTabNotice readiness={transportReadiness} /></Suspense>
             <PersistFailureNotice />
             <PeerRefusalNotice />
             <SecurityKeyPromptHost />

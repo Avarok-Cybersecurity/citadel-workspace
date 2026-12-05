@@ -423,6 +423,12 @@ const DEFERRED_MODULES = [
   'src/lib/recovery-route/permission-how.ts',
   'src/components/bug-report/BugReportHost.tsx',
   'src/components/bug-report/BugReportDialog.tsx',
+  // The in-page agent is made, and a held lease read, only once the worker is chosen; the update
+  // prompt and the follow-another-tab notice draw nothing until there is something to say.
+  'src/lib/mobile-onboarding/make-in-page-agent.ts',
+  'src/lib/mobile-onboarding/installed-lease.ts',
+  'src/components/pwa/PwaUpdatePrompt.tsx',
+  'src/components/agent-setup/AgentInAnotherTabNotice.tsx',
 ];
 
 /**

@@ -6,7 +6,7 @@
  *
  * Pure over its IO (SBIO); websocket/initialization.ts hands in the page's.
  */
-import { isAgentRefusal } from './agent-refusal';
+import { AgentStoreHeldError } from 'citadel-internal-service-wasm-client';
 import type { TransportReadinessSource } from './transport-readiness';
 
 export interface FollowTheHolderIO {
@@ -15,8 +15,9 @@ export interface FollowTheHolderIO {
   readonly readiness: TransportReadinessSource;
 }
 
+/** The library's client rethrows this refusal as it is (InternalServiceWasmClient.init). */
 export function isStoreHeld(error: unknown): boolean {
-  return isAgentRefusal(error, 'AgentStoreHeldError');
+  return error instanceof AgentStoreHeldError;
 }
 
 /** True, having handed this tab to the holder, when `error` is the store being held. */

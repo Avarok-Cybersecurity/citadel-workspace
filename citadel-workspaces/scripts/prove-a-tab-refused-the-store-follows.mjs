@@ -8,8 +8,8 @@
  * the refusal, and not left waiting.
  *
  * On the production build, Chromium and WebKit, ports chosen per run (never 12345), no Docker.
- * The page knows the refusal by the `cause` the agent library's client keeps when it rethrows
- * (citadel-internal-service typescript-client, InternalServiceWasmClient.init).
+ * The agent library's client rethrows the refusal as itself (typescript-client errors.ts
+ * initFailure), and the page follows only on `instanceof AgentStoreHeldError`.
  *
  * Usage (Node 20, from citadel-workspaces/, after `npm run build`):
  *   node scripts/prove-a-tab-refused-the-store-follows.mjs [chromium|webkit ...]
@@ -77,6 +77,8 @@ async function twoTabs(engine) {
     await b.getByTestId('login-submit').click();
     const notice = b.getByTestId('agent-in-another-tab');
     const said = await notice.waitFor({ state: 'visible', timeout: A_UNRESPONSIVE_MS }).then(() => true, () => false);
+    // Following is keyed on `instanceof AgentStoreHeldError` (held-store.ts): this is the proof that the
+    // library's typed refusal reaches the page through transport.connect as itself.
     expect(said, 'tab B says it works through another tab');
     expect(said && await notice.getAttribute('role') === 'status', 'and says it as a status');
     if (said) {
@@ -91,9 +93,17 @@ async function twoTabs(engine) {
     expect(whileRefused === null, `the sign-in B was waiting on is not failed with the refusal (${whileRefused})`);
 
     await unresponsive;
-    const answer = await waitForAnswer(b, ANSWER_WITHIN_MS);
-    expect(!answer.pending, 'tab B\'s sign-in is answered once A answers again');
-    expect(/no account named nobody-here/.test(answer.error ?? ''), `by A's agent (${answer.error})`);
+    let answer = await waitForAnswer(b, ANSWER_WITHIN_MS);
+    expect(!answer.pending, 'tab B\'s sign-in does not wait for ever');
+    // The landing page closes Sign in when the agent looks unreachable (use-agent-gate.ts), which a
+    // health poll can see in the seconds B leads with no transport; then B signs in again, through A.
+    if (await b.getByTestId('login-submit').count() === 0) {
+      console.log('  (B\'s sign-in was closed while it led with no transport; signing in again)');
+      await openSignIn(b);
+      await b.getByTestId('login-submit').click();
+      answer = await waitForAnswer(b, ANSWER_WITHIN_MS);
+    }
+    expect(/no account named nobody-here/.test(answer.error ?? ''), `tab B's sign-in is answered by A's agent (${answer.error})`);
     console.log(`  B started its agent ${bStartedAnAgent === null ? 'never' : 'yes'}`);
   } finally { await browser.close(); }
 }

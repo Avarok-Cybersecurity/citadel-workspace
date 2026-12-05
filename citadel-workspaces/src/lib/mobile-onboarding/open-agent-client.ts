@@ -6,8 +6,7 @@
  *
  * Pure over its steps (SBIO); resolve-agent-transport.ts and initialization.ts hand in the page's.
  */
-import { leaseLapsesInMs, writerLease, type InPageAgent, type StandbyAgent, type WriterLease } from 'citadel-internal-service-wasm-client';
-import { isAgentRefusal } from './agent-refusal';
+import { AgentLeaseHeldError, type InPageAgent } from 'citadel-internal-service-wasm-client';
 import type { Clock } from './installed-agent-handover';
 import type { LoopbackProbe } from './transport-choice';
 
@@ -24,19 +23,9 @@ export interface OpenAgentClientSteps<C> {
   readonly clock: Clock;
 }
 
+/** The library's client rethrows this refusal as it is (InternalServiceWasmClient.init). */
 export function isLeaseHeld(error: unknown): boolean {
-  return isAgentRefusal(error, 'AgentLeaseHeldError');
-}
-
-/** How long until the installed agent's lease over this browser's store lapses, read by a standby. */
-async function installedLeaseLapsesInMs(inPage: InPageAgent, clock: Clock): Promise<number> {
-  const standby: StandbyAgent = await inPage.startStandby();
-  try {
-    const lease: WriterLease | null = await writerLease(standby);
-    return leaseLapsesInMs(lease, clock.now());
-  } finally {
-    standby.close('the lease was read');
-  }
+  return error instanceof AgentLeaseHeldError;
 }
 
 export async function openAgentClient<C>(steps: OpenAgentClientSteps<C>): Promise<{ client: C; mode: 'loopback' | 'worker' }> {
@@ -49,6 +38,8 @@ export async function openAgentClient<C>(steps: OpenAgentClientSteps<C>): Promis
       if (!isLeaseHeld(error) || refusals + 1 >= LEASE_HELD_ATTEMPTS) throw error;
       // The installed agent is the writer: reach it if it answers (the next choice probes too).
       if (await steps.probe() === 'answers') continue;
+      // Rare, so the lease reader loads only here (installed-lease.ts), off the landing path.
+      const { installedLeaseLapsesInMs } = await import('./installed-lease');
       await steps.clock.sleep(await installedLeaseLapsesInMs(await steps.inPage(), steps.clock));
     }
   }

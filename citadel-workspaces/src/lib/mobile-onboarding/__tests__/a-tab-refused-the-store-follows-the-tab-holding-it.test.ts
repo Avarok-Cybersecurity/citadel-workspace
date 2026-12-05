@@ -28,16 +28,11 @@ describe('a tab whose agent is refused the store', () => {
     expect(sent).toEqual(['via the leader']);
   });
 
-  it('knows the refusal by its name once it has crossed the WASM client', () => {
-    const crossed: Error = Object.assign(new Error('another tab’s agent holds the store citadel-agent'), { name: 'AgentStoreHeldError' });
+  it('takes nothing but the refusal itself: a failure that merely names it is another failure', () => {
+    const named: Error = Object.assign(new Error('another tab’s agent holds the store citadel-agent'), { name: 'AgentStoreHeldError' });
     let relinquished: boolean = false;
-    expect(followedTheHoldingTab(crossed, { relinquish: (): void => { relinquished = true; }, readiness: createTransportReadiness() })).toBe(true);
-    expect(relinquished).toBe(true);
-  });
-
-  it('knows the refusal as the cause of the client’s failure to open', () => {
-    const wrapped: Error = Object.assign(new Error('Failed to initialize WASM client: AgentStoreHeldError: …'), { cause: new AgentStoreHeldError('citadel-agent') });
-    expect(followedTheHoldingTab(wrapped, { relinquish: (): void => undefined, readiness: createTransportReadiness() })).toBe(true);
+    expect(followedTheHoldingTab(named, { relinquish: (): void => { relinquished = true; }, readiness: createTransportReadiness() })).toBe(false);
+    expect(relinquished).toBe(false);
   });
 
   it('leaves any other failure alone: the tab keeps leading', () => {
