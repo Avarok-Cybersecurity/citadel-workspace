@@ -12,6 +12,7 @@ import { execFileSync } from "node:child_process";
 import { appendFileSync, readFileSync } from "node:fs";
 import { decide } from "./lib/agent-release-decision.mjs";
 import { releasedVersions } from "./lib/released-versions.mjs";
+import { publishedReleases } from "./lib/published-releases.mjs";
 import { lockClosure } from "./lib/lock-closure.mjs";
 
 const MANIFEST = "citadel-workspace-internal-service/Cargo.toml";
@@ -64,18 +65,6 @@ const AGENT_PACKAGE = "citadel-workspace-internal-service";
 function lockChanged(tag) {
   const closure = (rev) => lockClosure(git("show", `${rev}:Cargo.lock`), AGENT_PACKAGE).join("\n");
   return closure(tag) !== closure("HEAD");
-}
-
-function publishedReleases() {
-  for (const name of ["GH_TOKEN", "GITHUB_REPOSITORY"]) {
-    if (!process.env[name]) throw new Error(`${name} is not set: the published releases decide what is released, and only the API knows them`);
-  }
-  const lines = execFileSync(
-    "gh",
-    ["api", "--paginate", `repos/${process.env.GITHUB_REPOSITORY}/releases?per_page=100`, "--jq", ".[] | {tag_name, draft, prerelease}"],
-    { encoding: "utf8", timeout: 60_000 },
-  );
-  return lines.split("\n").filter(Boolean).map((line) => JSON.parse(line));
 }
 
 const version = crateVersion();
