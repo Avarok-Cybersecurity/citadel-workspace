@@ -18,9 +18,8 @@
  *   E2E_AGENT=<e2e_agent> E2E_SERVER=<e2e_server> E2E_HARNESS=<its e2e/ directory> \
  *     node scripts/prove-the-page-hands-over.mjs [chromium|webkit ...]
  * (from citadel-internal-service-wasm-agent: `cargo build --release --examples`; the harness's
- * make-cert.sh and tls-edge.mjs put the server behind TLS, as a deployed one is)
+ * tls-edge.mjs puts the server behind TLS, as a deployed one is, with lib/test-certificate.mjs's chain)
  */
-import { execFileSync } from 'node:child_process';
 import { createServer, connect } from 'node:net';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -29,6 +28,7 @@ import { chromium, webkit } from 'playwright';
 import { countClientFrames } from './lib/websocket-frame-count.mjs';
 import { freePort } from './lib/free-port.mjs';
 import { ended, spawned } from './lib/spawned.mjs';
+import { makeTestCertificate } from './lib/test-certificate.mjs';
 
 const UI_PORT = await freePort();
 const LOOPBACK_PORT = await freePort(); // where the dev server's /ws proxy sends the loopback agent
@@ -140,7 +140,7 @@ async function signInFromTheForm(page, username) {
   return 'still signing in';
 }
 
-async function run(engine, spki, certFile) {
+async function run(engine, spki, authorityFile) {
   console.log(`${engine.name()}:`);
   const dataDir = mkdtempSync(join(tmpdir(), 'hands-over-'));
   // Chromium trusts this run's certificate alone; WebKit has no such switch, so its checks are off.
@@ -168,7 +168,7 @@ async function run(engine, spki, certFile) {
     expect((await sessionsOf(page)).includes(cid), 'and the in-page agent holds the session');
 
     // The installed agent verifies the server as the browser does, trusting this run's certificate.
-    agent = await spawned(needed('E2E_AGENT'), [`127.0.0.1:${AGENT_PORT}`, ORIGIN, dataDir], /e2e agent on/, { ...process.env, SSL_CERT_FILE: certFile });
+    agent = await spawned(needed('E2E_AGENT'), [`127.0.0.1:${AGENT_PORT}`, ORIGIN, dataDir], /e2e agent on/, { ...process.env, SSL_CERT_FILE: authorityFile });
     proxy = await watchingProxy(AGENT_PORT);
     await until('the page finds the installed agent and hands over', async () => (await modeOf(page)) === 'loopback', HANDOVER_MS);
     const kinds = (list) => list.map((f) => f.kind);
@@ -195,13 +195,15 @@ const procs = [];
 const certDir = mkdtempSync(join(tmpdir(), 'hands-over-cert-'));
 try {
   const harness = needed('E2E_HARNESS');
-  const spki = execFileSync('bash', [join(harness, 'make-cert.sh'), certDir, SERVER_HOST], { encoding: 'utf8' }).trim();
+  // An authority and a server certificate it signs: make-cert.sh's self-signed CA certificate,
+  // served as the server's own, is refused by the installed agent (CaUsedAsEndEntity).
+  const certificate = makeTestCertificate(certDir, SERVER_HOST);
   procs.push(await spawned(needed('E2E_SERVER'), [`127.0.0.1:${SERVER_TCP_PORT}`, `127.0.0.1:${SERVER_WS_PORT}`], /e2e server/));
-  procs.push(await spawned('node', [join(harness, 'tls-edge.mjs'), String(SERVER_TLS_PORT), String(SERVER_WS_PORT), join(certDir, 'cert.pem'), join(certDir, 'key.pem')], /tls edge on/));
+  procs.push(await spawned('node', [join(harness, 'tls-edge.mjs'), String(SERVER_TLS_PORT), String(SERVER_WS_PORT), certificate.cert, certificate.key], /tls edge on/));
   procs.push(await spawned('npx', ['vite', '--port', String(UI_PORT), '--strictPort', '--host', '127.0.0.1'], /ready in/,
     // The dev build's policy admits this one workspace socket (csp/dev-workspace-socket.ts).
     { ...process.env, AGENT_PORT: String(LOOPBACK_PORT), DEV_WORKSPACE_SOCKET: `wss://${SERVER_HOST}:${SERVER_TLS_PORT}` }));
-  for (const name of chosen) await run(engines[name], spki, join(certDir, 'cert.pem'));
+  for (const name of chosen) await run(engines[name], certificate.spki, certificate.authority);
 } finally {
   for (const p of procs.reverse()) ended(p);
   rmSync(certDir, { recursive: true, force: true });
