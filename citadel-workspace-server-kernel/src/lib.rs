@@ -948,8 +948,7 @@ pub async fn run_server_on<T: PlatformOps>(
         .with_direct_path(citadel_sdk::prelude::PRODUCTION_DIRECT_PATH_POLICY)
         .with_path_policy(network.path_policy)
         .with_max_security_level(network.max_security_level)
-        // Managed links are not switched on in this release.
-        .with_link_manager(LinkManagerMode::Legacy)
+        .with_link_manager(LinkManagerMode::production()?)
         .with_backend(backend)
         .with_server_argon_settings(server_argon_settings)
         // The same refusal of password-less transient accounts as the native server: a
@@ -1109,8 +1108,7 @@ pub async fn run_server_with_site_verify(
             MaxSecurityLevel::new(SecurityLevel::Custom(10))
                 .map_err(|e| NetworkError::msg(e.to_string()))?,
         )
-        // Managed links are not switched on in this release.
-        .with_link_manager(LinkManagerMode::Legacy)
+        .with_link_manager(LinkManagerMode::production()?)
         .with_backend(backend_type_for_node_builder)
         .with_server_misc_settings(ServerMiscSettings {
             pq_sign_in: sign_in.pq_sign_in,

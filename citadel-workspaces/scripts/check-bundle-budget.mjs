@@ -337,8 +337,12 @@ const dist = join(root, 'dist');
  * push's wake and support checks (about 10 KB); the PWA register prompt (about 6.6 KB); and
  * typescript-client's worker, RTC and agent-store transports (about 30 KB). Follow-up: load
  * onboarding, push, the PWA prompt and the non-default transports on first use, then lower this.
+ *
+ * 359.6 -> 360.0 (2026-12-05), measured at 359.9 when master's managed links (#353) merged into
+ * feat/mobile-devices-r3: its server-link watch (lib/reconnect/server-link.ts) is on the landing
+ * path by design (see 352.8 above), and fitted master's budget only without the mobile lanes.
  */
-const BUDGET_KB = 359.6;
+const BUDGET_KB = 360.0;
 
 /**
  * Modules that must stay OFF the critical path, checked against the source

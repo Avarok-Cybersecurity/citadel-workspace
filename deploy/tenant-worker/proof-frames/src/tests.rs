@@ -22,7 +22,7 @@ fn devices_of(dev: DeviceId) -> String {
         presence: Presence::Offline,
     };
     let json: Value = serde_json::from_str(
-        &read(&reply(Ok(Answer::Devices(DeviceSet(vec![entry]))))).expect("reads"),
+        &read(&reply(Ok(Answer::Devices(DeviceSet(vec![entry]), None)))).expect("reads"),
     )
     .expect("json");
     json["ok"]["devices"][0]
