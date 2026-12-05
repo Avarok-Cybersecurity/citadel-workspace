@@ -1,0 +1,79 @@
+#!/usr/bin/env node
+/**
+ * The parent's cheap gates over a stack a parent PR has not pinned yet (stack-check.yml): every
+ * failure, never the first. Run in a tree scripts/stack-check-tree.sh has moved onto the SDK,
+ * ILM and agent commits asked for.
+ *
+ *   node scripts/stack-check.mjs gates                       every node gate and every static,
+ *                                                            browser-free npm gate validate.yml runs
+ *   node scripts/stack-check.mjs builds --agent-base <sha>   the vendored codec rebuilt and
+ *                                                            compared, and the agent's persisted
+ *                                                            formats judged against <sha>
+ *   node scripts/stack-check.mjs <part> --print              the list, run nothing
+ *
+ * The gates are validate.yml's, derived as preflight derives them (lib/preflight-derived.mjs), so
+ * a gate added there is run here with no edit (the app fixtures' --check is one). Left out, by
+ * rule rather than by name: the heavy gates (builds of the whole UI), the ones that drive a
+ * browser, and the cargo fmt/clippy/test jobs; preflight's NEEDS_MORE_THAN_A_CHECKOUT is already
+ * left out of the derivation.
+ */
+import { appendFileSync, writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { derivedHookChecks } from './lib/preflight-derived.mjs';
+import { printFailures, runChecks } from './lib/preflight-run.mjs';
+
+const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
+const AGENT = join(ROOT, 'citadel-internal-service');
+const [part] = process.argv.slice(2);
+const flag = (name) => {
+  const at = process.argv.indexOf(name);
+  return at < 0 ? null : (process.argv[at + 1] ?? '');
+};
+const check = (name, cmd, args, cwd) => ({ name, cmd, args, cwd, env: {} });
+
+function gates() {
+  const { checks } = derivedHookChecks(ROOT);
+  return checks.filter((c) => c.kind !== 'heavy' && (c.cmd === 'node' || !c.relevance?.browser));
+}
+
+function builds() {
+  const base = flag('--agent-base');
+  if (!/^[0-9a-f]{40}$/.test(base ?? '')) {
+    console.error(`stack-check: builds needs --agent-base <the agent commit the parent pins now>, not '${base ?? ''}'.`);
+    process.exit(2);
+  }
+  return [
+    check('the vendored workspace codec rebuilds byte for byte', 'node', ['scripts/build-workspace-codec.mjs', '--check'], ROOT),
+    check(`persisted formats are append-only since the pinned agent ${base.slice(0, 12)}`, 'python3',
+      ['ci/check-persisted-enums-are-append-only.py', '--base', base], AGENT),
+  ];
+}
+
+const PARTS = { gates, builds };
+if (!PARTS[part]) {
+  console.error(`stack-check: name a part, one of ${Object.keys(PARTS).join(', ')}; got '${part ?? ''}'.`);
+  process.exit(2);
+}
+const checks = PARTS[part]();
+if (process.argv.includes('--print')) {
+  writeFileSync(1, `${checks.map((c) => `${c.name}\t${c.cmd} ${c.args.join(' ')}`).join('\n')}\n`);
+  process.exit(0);
+}
+
+const started = Date.now();
+console.log(`stack-check ${part}: ${checks.length} checks`);
+const failed = await runChecks(checks);
+const took = `${((Date.now() - started) / 1000).toFixed(0)} s`;
+if (process.env.GITHUB_STEP_SUMMARY) {
+  const lines = failed.length === 0
+    ? [`### ${part}: all ${checks.length} passed (${took})`]
+    : [`### ${part}: ${failed.length} of ${checks.length} failed (${took})`, ...failed.map((f) => `- ${f.name}`)];
+  appendFileSync(process.env.GITHUB_STEP_SUMMARY, `${lines.join('\n')}\n\n`);
+}
+if (failed.length > 0) {
+  printFailures(failed, checks.length);
+  for (const f of failed) console.log(`::error title=stack-check ${part}::${f.name}`);
+  process.exit(1);
+}
+console.log(`\nstack-check ${part}: all ${checks.length} passed in ${took}.`);
