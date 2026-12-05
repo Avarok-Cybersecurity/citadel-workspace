@@ -7,7 +7,7 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { UI, readsWholeRepo } from './change-tiers.mjs';
-import { NOT_ON_PRE_COMMIT, PARENT_WORKFLOW, derivedChecks, gateKey } from './preflight-plan.mjs';
+import { NOT_ON_PRE_COMMIT, PARENT_WORKFLOW, derivedChecks } from './preflight-plan.mjs';
 import { cargoGates } from './cargo-gates.mjs';
 import { scriptDrivesABrowser } from './preflight-stamp-io.mjs';
 import { uiTestReads } from './ui-test-reads.mjs';
@@ -29,7 +29,7 @@ export function derivedHookChecks(root) {
     // A production build and what judges it: a commit rebuilds nothing, so they wait for pre-push,
     // and they also read the installed dependencies, so the root manifest and lockfile are inputs.
     const build = c.buildsDist || c.readsBuild;
-    const slow = NOT_ON_PRE_COMMIT.has(gateKey([c.cmd, ...c.args])) || browser || build;
+    const slow = NOT_ON_PRE_COMMIT.has(c.key) || browser || build;
     return {
       ...c,
       tiers: new Set([ui ? 'ui' : 'parent', ...(slow ? ['not-pre-commit'] : [])]),

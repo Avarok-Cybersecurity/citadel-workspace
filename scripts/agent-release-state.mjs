@@ -6,7 +6,8 @@
 //   node scripts/agent-release-state.mjs --pr       fail on needs-bump (a PR must bump the version)
 //
 // Needs the agent-v* tags (CI checks out with fetch-depth 0, tags included) and the published
-// releases, read with `gh api`: GH_TOKEN and GITHUB_REPOSITORY are required, so it runs in CI only.
+// releases, read with `gh api`: GH_TOKEN and GITHUB_REPOSITORY are required. CI passes the run's;
+// the pre-push tier runs it behind scripts/with-github-sign-in.mjs, which takes them from `gh`.
 // "Released" is a tag WITH a published release (lib/released-versions.mjs says why a tag is not).
 import { execFileSync } from "node:child_process";
 import { appendFileSync, readFileSync } from "node:fs";
@@ -80,6 +81,14 @@ function publishedReleases() {
 
 const version = crateVersion();
 const tags = git("tag", "-l", "agent-v*").split("\n").filter(Boolean);
+// A clone's tags can lag origin's (CI fetches them all; a laptop fetches when it fetches). A missing
+// latest tag would judge HEAD against an older release and pass an agent changed under the newest.
+const remoteTags = git("ls-remote", "--tags", "--refs", "origin", "refs/tags/agent-v*")
+  .split("\n").filter(Boolean).map((line) => line.split("refs/tags/")[1]);
+const missingTags = remoteTags.filter((tag) => !tags.includes(tag));
+if (missingTags.length > 0) {
+  throw new Error(`origin has agent tags this clone lacks (${missingTags.join(", ")}): git fetch --tags origin, then run again`);
+}
 const releases = publishedReleases();
 const { latestTag, latestReleased, orphans } = releasedVersions(tags, releases);
 let changedSinceLatest = true;

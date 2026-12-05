@@ -68,7 +68,7 @@ async function fastTier(overlay) {
   const run = [];
   for (const check of checks.filter((c) => c.kind === 'static')) {
     const built = check.buildsDist || check.readsBuild ? 'judges a production build, which the fast tier does not make' : null;
-    const reason = built ?? MERGE_PREVIEW_CANNOT_JUDGE.get(gateKey([check.cmd, ...check.args]));
+    const reason = built ?? MERGE_PREVIEW_CANNOT_JUDGE.get(check.key);
     const converted = reason ? { ...check, skip: reason } : withoutNpm(check);
     if (converted.skip) skipped.push(`${check.name}: ${converted.skip}`);
     else run.push(converted);

@@ -21,7 +21,17 @@ import { deriveGates, nodeRequirement } from './ci-gates.mjs';
 export const NEEDS_MORE_THAN_A_CHECKOUT = new Map([
   ['scripts/check-production-image.mjs', 'drives a real browser against a built production Docker image'],
   ['scripts/lib/assert-pe-subsystem.mjs', 'inspects the Windows release binary, which only the cross-compile job produces'],
-  ['scripts/agent-release-state.mjs', "reads the repository's published releases with the run's token (GH_TOKEN, GITHUB_REPOSITORY)"],
+]);
+
+/**
+ * Gates whose CI step is handed credentials a checkout lacks, and the wrapper that supplies them here
+ * from the person's own sign-in. The agent release check was skipped as "needs the run's token", in
+ * one quiet line, and a PR that changed the agent under a released version went red only in CI; it
+ * needs nothing but `gh`, signed in, which the person pushing has. The wrapper prints no token and
+ * fails loudly, naming the gate, where `gh` cannot supply one.
+ */
+export const LOCAL_CREDENTIALS = new Map([
+  ['scripts/agent-release-state.mjs', 'scripts/with-github-sign-in.mjs'],
 ]);
 
 /**
@@ -43,6 +53,7 @@ export const NOT_ON_PRE_COMMIT = new Map([
   ['scripts/check-submodule-work-is-committed.mjs', 'asks whether submodule edits are committed, which a commit in the submodule is in the middle of doing'],
   ['scripts/check-lockfiles-are-complete.mjs', 'resolves all eleven cargo workspaces, fetching git deps and crates on a cold cache (~35 s); pre-push runs it on every push'],
   ['scripts/check-harness-types.mjs', 'type-checks the harness scenarios with all of src/ (13 s measured); pre-push runs it'],
+  ['scripts/agent-release-state.mjs', "asks GitHub for the published releases over the network; pre-push runs it whenever the agent's inputs changed"],
 ]);
 
 export const PARENT_WORKFLOW = '.github/workflows/validate.yml';
@@ -91,10 +102,15 @@ export function derivedChecks(root) {
     run.push(gate);
     const script = scriptOf(root, gate);
     const area = relative(root, gate.cwd).split('/')[0] || null;
+    const key = gateKey(gate.argv);
+    const wrapper = LOCAL_CREDENTIALS.get(key);
+    const argv = wrapper ? ['node', wrapper, ...gate.argv] : gate.argv;
     checks.push({
       name: gate.label,
-      cmd: gate.argv[0],
-      args: gate.argv.slice(1),
+      // CI's command, which the skip lists name: a wrapped check's own command starts with its wrapper.
+      key,
+      cmd: argv[0],
+      args: argv.slice(1),
       cwd: gate.cwd,
       env: gate.env,
       kind: gate.heavy ? 'heavy' : 'static',
