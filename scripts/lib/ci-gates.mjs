@@ -14,7 +14,23 @@
  */
 import { readJobs, stepRuns, substitute, workflowEnv } from './workflow-steps.mjs';
 
-const GATE = /^(node\s+(--test\s+\S|(\.\.\/)?scripts\/[A-Za-z0-9_/-]+\.mjs)|npm\s+run\s+check:[a-z0-9:-]+$|npm\s+test$)/;
+const GATE = new RegExp([
+  // A package's script run from the root (`node citadel-workspaces/scripts/x.mjs`) counts too.
+  /^node\s+(--test\s+\S|(\.\.\/|[A-Za-z0-9_-]+\/)?scripts\/[A-Za-z0-9_/-]+\.mjs)/,
+  /^npm\s+run\s+(check:[a-z0-9:-]+|lint|typecheck)$/,
+  /^npm\s+test$/,
+  // A shell gate is named for what it does: scripts/check-*.sh or scripts/test-*.sh, run as written.
+  /^(bash\s+)?(\.\/)?scripts\/(check|test)-[A-Za-z0-9_-]+\.sh$/,
+  /^bash\s+-n\s+[A-Za-z0-9_./-]+\.sh$/,
+  // Only as ROOT_BIN writes it: a bare `npx` in a step is not a gate by itself.
+  /^npx\s+--no-install\s+eslint(\s|$)/,
+].map((r) => r.source).join('|'));
+/**
+ * A root devDependency CI runs by absolute path (`${{ github.workspace }}/node_modules/.bin/eslint`):
+ * the same binary `npx --no-install` resolves from any workspace here. The client-ts and
+ * integration-tests ESLint steps are written this way and were never derived.
+ */
+const ROOT_BIN = /^\$\{\{\s*github\.workspace\s*\}\}\/node_modules\/\.bin\/([a-z0-9-]+)(?=\s|$)/;
 const PREREQUISITE = /^npm\s+run\s+build$/;
 const UNSAFE = /[|;<>`$(){}]/;
 /**
@@ -45,7 +61,7 @@ export function gateChains(run) {
   for (const raw of joined.split('\n')) {
     const line = raw.replace(/(^|\s)#.*$/, '').trim();
     if (!line) continue;
-    const parts = line.split('&&').map((p) => p.trim());
+    const parts = line.split('&&').map((p) => p.trim().replace(ROOT_BIN, 'npx --no-install $1'));
     let pending = [];
     for (const part of parts) {
       // A matrix reference left in place means the matrix was misread, and a gate behind it is hidden.
@@ -71,9 +87,10 @@ const literal = (env) => Object.fromEntries(Object.entries(env).filter(([, v]) =
 export function label(command) {
   const [cmd, ...rest] = command;
   if (cmd === 'npm') return rest.join(' ');
-  if (rest[0] === '--test') return `node --test ${rest.slice(1).join(' ')}`;
-  const [script, ...args] = rest;
-  const name = script.split('/').pop().replace(/\.mjs$/, '').replace(/^check-/, '').replace(/-/g, ' ');
+  if (cmd === 'npx') return rest.filter((a) => a !== '--no-install').join(' ');
+  if (rest[0] === '--test' || rest[0] === '-n') return command.join(' ');
+  const [script, ...args] = cmd === 'node' || cmd === 'bash' ? rest : command;
+  const name = script.split('/').pop().replace(/\.(mjs|sh)$/, '').replace(/^check-/, '').replace(/-/g, ' ');
   return [name, ...args].join(' ');
 }
 

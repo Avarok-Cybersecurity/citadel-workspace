@@ -202,3 +202,26 @@ jobs:
   assert.equal(reads.get('npm run check:pwa'), true, 'the bare build step wrote the dist/ it judges');
   assert.equal(reads.get('node scripts/check-after.mjs'), false, 'nothing was built in that directory');
 });
+
+test('a package check written inline is a gate: lint, typecheck, the root eslint binary, shell tests', () => {
+  // client-ts ESLint runs as `${{ github.workspace }}/node_modules/.bin/eslint`; it was never derived,
+  // so no local tier linted client-ts and #361 met it only in CI.
+  const eslint = '${{ github.workspace }}/node_modules/.bin/eslint . --max-warnings 0';
+  assert.deepEqual(gateChains(`mkdir -p node_modules/@eslint\nln -sf a b\n${eslint}`), [[['npx', '--no-install', 'eslint', '.', '--max-warnings', '0']]]);
+  assert.deepEqual(gateChains('npm run typecheck'), [[['npm', 'run', 'typecheck']]]);
+  assert.deepEqual(gateChains('npm run lint'), [[['npm', 'run', 'lint']]]);
+  assert.deepEqual(gateChains('bash scripts/test-load-dotenv.sh'), [[['bash', 'scripts/test-load-dotenv.sh']]]);
+  assert.deepEqual(gateChains('./scripts/check-doc-env-vars.sh'), [[['./scripts/check-doc-env-vars.sh']]]);
+  assert.deepEqual(gateChains('scripts/test-macos-agent-updater.sh'), [[['scripts/test-macos-agent-updater.sh']]]);
+  assert.deepEqual(gateChains('bash -n deploy.sh && bash -n scripts/verify-image-revisions.sh'),
+    [[['bash', '-n', 'deploy.sh']], [['bash', '-n', 'scripts/verify-image-revisions.sh']]]);
+});
+
+test('what is not a check stays out: builds, image pulls, the stack, a suite named by the matrix', () => {
+  for (const run of ['./scripts/pull-base-images.sh', './scripts/ci-stack.sh build ui x', 'npm run test:p2p', 'npm run dev',
+    'scripts/place-committed-wasm-glue.sh', '${{ github.workspace }}/node_modules/.bin/eslint . | tee log']) {
+    let chains;
+    try { chains = gateChains(run); } catch { chains = 'refused'; }
+    assert.ok(chains === 'refused' || chains.length === 0, `${run} -> ${JSON.stringify(chains)}`);
+  }
+});
