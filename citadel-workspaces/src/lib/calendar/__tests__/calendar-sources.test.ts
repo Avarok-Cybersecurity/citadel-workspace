@@ -77,6 +77,7 @@ describe('the context the Calendar opened on', () => {
     expect(chatOfScope({ PeerChat: { members: ['alice', 'bob'] } }, 'alice')).toEqual({ kind: 'peer_chat', peer: 'bob' });
     expect(chatOfScope({ PeerChat: { members: ['bob', 'carol'] } }, 'alice')).toBeNull();
     expect(chatOfScope({ GroupChat: { group_id: 'g', members: ['alice', 'bob'] } }, 'alice')).toEqual({ kind: 'group_chat', groupId: 'g', members: ['bob'] });
+    expect(chatOfScope({ GroupChat: { group_id: 'g', members: ['bob', 'carol'] } }, 'alice')).toBeNull();
     expect(chatOfScope('Workspace', 'alice')).toBeNull();
   });
 });

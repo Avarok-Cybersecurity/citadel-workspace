@@ -1,13 +1,13 @@
 /**
  * The calendars the Calendar's home lists, from what the page already knows: the Calendar's installs
  * that reach the member, the pages they can open in the sidebar's order, and how a chat is named.
- * Until the installs are known, only the page the Calendar opened on and the member's own events
- * are listed, since those are certain.
+ * Until the installs are known, only the page or chat the Calendar opened on and the member's own
+ * events are listed, since those are certain.
  */
 import { useMemo } from 'react';
 import type { InstallScope } from 'citadel-workspace-client-ts';
-import type { ChatPlace } from '@/lib/citadel-apps/chat-scope';
-import { accessibleSources, contextSource, type CalendarSource, type PageInfo } from '@/lib/calendar/sources/calendar-sources';
+import { chatScopeOf, type ChatPlace } from '@/lib/citadel-apps/chat-scope';
+import { accessibleSources, contextSource, type CalendarContext, type CalendarSource, type PageInfo } from '@/lib/calendar/sources/calendar-sources';
 
 export interface PlaceNode {
   readonly id: string;
@@ -40,10 +40,17 @@ export interface CalendarPlaces {
   readonly context: CalendarSource;
 }
 
-export function useCalendarPlaces(installs: readonly { scope: InstallScope }[] | null, me: string, nodeId: string, nodes: Readonly<Record<string, PlaceNode>>): CalendarPlaces {
+/** The install the Calendar certainly has where it was opened, before the rest are known. */
+function certainAt(context: CalendarContext, me: string): { scope: InstallScope } {
+  if (context.kind === 'chat') return { scope: chatScopeOf(context.chat, me) };
+  return { scope: context.kind === 'page' ? { Node: context.nodeId } : { SelfOnly: me } };
+}
+
+/** `context` must keep its identity while it names the same place (the caller memoises it). */
+export function useCalendarPlaces(installs: readonly { scope: InstallScope }[] | null, me: string, context: CalendarContext, nodes: Readonly<Record<string, PlaceNode>>): CalendarPlaces {
   return useMemo(() => {
-    const reaching: readonly { scope: InstallScope }[] = installs ?? [{ scope: { Node: nodeId } }];
+    const reaching: readonly { scope: InstallScope }[] = installs ?? [certainAt(context, me)];
     const sources: CalendarSource[] = accessibleSources({ installs: reaching, me, pages: pagesInTreeOrder(nodes), chatLabel });
-    return { sources, context: contextSource({ kind: 'page', nodeId }, sources) };
-  }, [installs, me, nodeId, nodes]);
+    return { sources, context: contextSource(context, sources) };
+  }, [installs, me, context, nodes]);
 }

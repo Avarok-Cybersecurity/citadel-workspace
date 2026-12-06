@@ -27,6 +27,9 @@ const item = (value: string, label: string, hint: string | null, icon: ChoiceIte
 const lengthWords = (m: number): string => (m === 30 ? 'Half an hour' : m === 60 ? 'An hour' : `${m / 60} hours`);
 const str = (a: GuideAnswer | undefined): string => (typeof a === 'string' ? a : '');
 const list = (a: GuideAnswer | undefined): readonly string[] => (Array.isArray(a) ? a : []);
+/** The place as the guide names it: a page by its name, a chat as "this chat". */
+const named = (d: GuideData): string => (d.placeIsChat ? 'this chat' : d.placeName);
+const where = (d: GuideData): string => (d.placeIsChat ? 'in this chat' : `on ${d.placeName}`);
 
 function LengthChoices({ props }: { props: GuidePageProps }): JSX.Element {
   return <Choices items={LENGTHS.map((m: number) => item(String(m), lengthWords(m), null, Clock))} chosen={null} onChoose={props.onAnswer} />;
@@ -53,11 +56,11 @@ function Body({ props }: { props: GuidePageProps }): JSX.Element {
     case 'add.time': return <Choices items={[item('morning', 'Morning', data.clockWords(PART_OF_DAY.morning), Sunrise), item('afternoon', 'Afternoon', data.clockWords(PART_OF_DAY.afternoon), Sun), item('evening', 'Evening', data.clockWords(PART_OF_DAY.evening), Sunset), item('all_day', 'All day', 'No set time', Moon), item('pick', 'A different time', 'Choose it on the next page', Clock)]} chosen={null} onChoose={onAnswer} />;
     case 'add.clock': return <FieldPage label="What time?" type="time" initial="10:00" placeholder={null} onNext={onAnswer} />;
     case 'add.length': case 'find.length': return <LengthChoices props={props} />;
-    case 'add.who': return <Choices items={[item('everyone', `Everyone on ${data.placeName}`, 'They will see it on this calendar', Users), item('me', 'Just me', 'Nobody else sees it', User)]} chosen={null} onChoose={onAnswer} />;
+    case 'add.who': return <Choices items={[item('everyone', `Everyone ${where(data)}`, 'They will see it on this calendar', Users), item('me', 'Just me', 'Nobody else sees it', User)]} chosen={null} onChoose={onAnswer} />;
     case 'add.confirm': {
       const draft: EventDraft = addDraft(answers, data.today, data.math, data.shared);
       const when: string = draft.allDay ? `${data.dayWords(draft.date)}, all day` : `${data.dayWords(draft.date)} at ${data.clockWords(parseClockAnswer(draft.start))}`;
-      return <ConfirmPage summary={`“${draft.title}”, ${when}${draft.visibility === 'private' ? ', just for you' : `, for everyone on ${data.placeName}`}.`} action="Add it"
+      return <ConfirmPage summary={`“${draft.title}”, ${when}${draft.visibility === 'private' ? ', just for you' : `, for everyone ${where(data)}`}.`} action="Add it"
         onConfirm={async (): Promise<string | null> => { const why: string | null = await actions.addEvent(draft, []); if (why === null) onDone(`Added “${draft.title}” to ${data.dayWords(draft.date)}.`); return why; }} />;
     }
     case 'find.people': return <PeoplePage people={data.people} initial={list(answers['find.people'])} onNext={onAnswer} />;
@@ -74,8 +77,8 @@ function Body({ props }: { props: GuidePageProps }): JSX.Element {
     case 'import.where': return <Choices items={[item('file', 'In a file on this device', 'A file ending in .ics', FileUp), item('app', 'In another calendar app', 'Like Google or Apple Calendar', Globe2)]} chosen={null} onChoose={onAnswer} />;
     case 'import.app': return <Choices items={[item('ready', 'I have saved the file', 'In the other app, choose Export or Share and save it as a file. Then come back here.', FileUp)]} chosen={null} onChoose={onAnswer} />;
     case 'import.file': return <FilePage onFile={(file): void => { actions.openFile(file); onDone(`Opened ${file.name}. Check the events, then press Import.`); }} />;
-    case 'which.mode': return <Choices items={[item('context', `Just ${data.placeName}`, 'Only what is on this calendar', CalendarDays), item('everything', 'Everything I can see', 'All your calendars together, each in its own colour', Layers), item('some', 'Let me choose', 'Pick the calendars to show', Users)]} chosen={null}
-      onChoose={(v: string): void => { if (v === 'some') { onAnswer(v); return; } actions.showSources(v === 'context' ? 'context' : 'everything', null); onDone(v === 'context' ? `Showing ${data.placeName}.` : 'Showing everything you can see.'); }} />;
+    case 'which.mode': return <Choices items={[item('context', `Just ${named(data)}`, 'Only what is on this calendar', CalendarDays), item('everything', 'Everything I can see', 'All your calendars together, each in its own colour', Layers), item('some', 'Let me choose', 'Pick the calendars to show', Users)]} chosen={null}
+      onChoose={(v: string): void => { if (v === 'some') { onAnswer(v); return; } actions.showSources(v === 'context' ? 'context' : 'everything', null); onDone(v === 'context' ? `Showing ${named(data)}.` : 'Showing everything you can see.'); }} />;
     case 'which.sources': return <SourcesPage sources={data.sources} onShow={(on: string[]): void => { actions.showSources('everything', on); onDone(`Showing ${on.length === 1 ? '1 calendar' : `${on.length} calendars`}.`); }} />;
   }
 }

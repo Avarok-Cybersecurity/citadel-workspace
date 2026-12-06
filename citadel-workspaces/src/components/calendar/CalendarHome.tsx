@@ -21,6 +21,7 @@ import type { CalendarAction, CalendarState } from '@/lib/calendar/store';
 import { aggregate, shownSources, splitContextRead, type Aggregate, type SourceRead, type ViewMode } from '@/lib/calendar/sources/aggregate';
 import type { CalendarSource, Tint } from '@/lib/calendar/sources/calendar-sources';
 import { useEverything, type SourceLoad } from '@/lib/calendar/sources/use-everything';
+import type { ChatReader } from '@/lib/calendar/sources/chat-reads';
 import type { OpenedFile } from '@/lib/citadel-apps/runtime/opened-files';
 import { CalendarTab } from './CalendarTab';
 import { ShowingBar } from './ShowingBar';
@@ -42,6 +43,8 @@ export interface CalendarHomeProps {
   /** Every calendar the member can see, memoised; `context` is the one the Calendar opened on. */
   readonly sources: readonly CalendarSource[];
   readonly context: CalendarSource;
+  /** Reads a chat's events for the everything view; null where chats cannot be read from here. */
+  readonly readChat: ChatReader | null;
   readonly people: readonly string[];
   readonly guidePrefs: GuidePrefs;
   /** The open event's details, drawn above the calendar; null when none is open. */
@@ -57,7 +60,7 @@ export function CalendarHome(props: CalendarHomeProps): JSX.Element {
   const { ports, engine, state, dispatch, me, displayZone, now, sources, context } = props;
   const [mode, setMode] = useState<ViewMode>('context');
   const [on, setOn] = useState<ReadonlySet<string>>(() => new Set(sources.map((s: CalendarSource) => s.id)));
-  const loads: ReadonlyMap<string, SourceLoad> = useEverything(ports, engine, sources, context.id, mode === 'everything');
+  const loads: ReadonlyMap<string, SourceLoad> = useEverything(ports, engine, sources, context.id, mode === 'everything', props.readChat);
   const reads: SourceRead[] = useMemo(() => [
     ...splitContextRead(context.id, context.nodeId, state.entries.values()),
     ...[...loads].flatMap(([sourceId, load]: [string, SourceLoad]): SourceRead[] => (load.kind === 'ready' ? [{ sourceId, entries: load.entries }] : [])),
@@ -78,7 +81,7 @@ export function CalendarHome(props: CalendarHomeProps): JSX.Element {
     if (ids !== null) setOn(new Set(ids));
   };
   const data: GuideData = {
-    today: now.date, nowMinute: now.minute, shared: world.shared, placeName: context.label, people: props.people, sources, math: engine, week: (d: CivilDate) => engine.weekOf(d),
+    today: now.date, nowMinute: now.minute, shared: world.shared, placeName: context.label, placeIsChat: context.kind === 'group_chat' || context.kind === 'peer_chat', people: props.people, sources, math: engine, week: (d: CivilDate) => engine.weekOf(d),
     chipsOn: (date: CivilDate): readonly Chip[] => place(everything.entries.values(), [date], displayZone, me, engine).days.get(dateKey(date)) ?? [],
     dayWords: formatDayPlain, clockWords: formatMinute,
   };

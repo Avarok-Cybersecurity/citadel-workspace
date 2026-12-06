@@ -55,6 +55,8 @@ import type { OpenedFile } from '@/lib/citadel-apps/runtime/opened-files';
 import { CalendarHome } from './CalendarHome';
 import { OpenedIcs } from './OpenedIcs';
 import { useCalendarPlaces, type CalendarPlaces } from './use-calendar-places';
+import type { CalendarContext } from '@/lib/calendar/sources/calendar-sources';
+import type { ChatReader } from '@/lib/calendar/sources/chat-reads';
 
 /** Below this width the Calendar opens on Agenda, which reads as a list on a phone. */
 const NARROW_PX: number = 640;
@@ -74,6 +76,7 @@ export interface CalendarPaneProps {
   installs: readonly { scope: InstallScope }[] | null;
   /** Whether the guide row is folded on this device. */
   guidePrefs: GuidePrefs;
+  readChat: ChatReader | null;
 }
 
 type Panel = { kind: 'none' } | { kind: 'new'; date: CivilDate; reminders: readonly number[] } | { kind: 'edit'; entry: EventEntry } | { kind: 'setup' } | { kind: 'polls' } | { kind: 'apps' } | { kind: 'notifications' }
@@ -83,7 +86,7 @@ type Panel = { kind: 'none' } | { kind: 'new'; date: CivilDate; reminders: reado
 const newId = (): string => crypto.randomUUID();
 const nowOf = (ports: CalendarPorts): bigint => BigInt(Math.floor(ports.clock.now()));
 
-export function CalendarPane({ ports, engine, nodeId, me, displayZone, deviceZone, held, mayEditNode, installs, guidePrefs }: CalendarPaneProps): JSX.Element {
+export function CalendarPane({ ports, engine, nodeId, me, displayZone, deviceZone, held, mayEditNode, installs, guidePrefs, readChat }: CalendarPaneProps): JSX.Element {
   const { state: ws } = useWorkspace();
   const now: CivilDateTime = useMinuteClock(engine, displayZone, ports.clock);
   const nowMs: bigint = useMemo(() => engine.instantOf(displayZone, now), [engine, displayZone, now]);
@@ -93,8 +96,9 @@ export function CalendarPane({ ports, engine, nodeId, me, displayZone, deviceZon
   const [panel, setPanel] = useState<Panel>(linked === null ? { kind: 'none' } : { kind: 'book', moving: null });
   const [open, setOpen] = useState<Chip | null>(null);
   const [picked, setPicked] = useState<OpenedFile | null>(null);
-  const places: CalendarPlaces = useCalendarPlaces(installs, me, nodeId, ws.nodes);
-  useCalendarSources(ports, engine, nodeId, dispatch);
+  const here: CalendarContext = useMemo(() => ({ kind: 'page', nodeId }), [nodeId]);
+  const places: CalendarPlaces = useCalendarPlaces(installs, me, here, ws.nodes);
+  useCalendarSources(ports, engine, nodeId, 'page', dispatch);
   const consent: SdkConsent = useSdkConsent();
   const { client, host } = useBookings(ports, engine, nodeId, me, held, consent.ask);
   const nodeName: (id: string) => string = useCallback((id: string): string => ws.nodes[id]?.name ?? 'a page you cannot see', [ws.nodes]);
@@ -114,7 +118,7 @@ export function CalendarPane({ ports, engine, nodeId, me, displayZone, deviceZon
     save(ports, engine, checked, null, progress);
   /** The guide's event, checked and saved as the editor's is; `invite`: the people asked to it. */
   const saveDraft = async (draft: EventDraft, invite: readonly string[]): Promise<string | null> => {
-    const checked: EventCheck = checkEvent(draft, { id: newId(), node: nodeId, me, zone: displayZone, nowMs: nowOf(ports) }, engine);
+    const checked: EventCheck = checkEvent(draft, { id: newId(), place: 'page', node: nodeId, me, zone: displayZone, nowMs: nowOf(ports) }, engine);
     if (!checked.ok) return [...checked.errors.values()].join(' ');
     const out: SaveOutcome = await save(ports, engine, { ...checked, event: { ...checked.event, invitees: invite.map((username: string) => ({ member: { username } })) } }, null, (): void => {});
     return out.kind === 'refused' ? `It was not saved: ${out.reason}.` : null;
@@ -195,7 +199,7 @@ export function CalendarPane({ ports, engine, nodeId, me, displayZone, deviceZon
       )}
       {panel.kind === 'none' && (
         <CalendarHome ports={ports} engine={engine} state={state} dispatch={dispatch} me={me} displayZone={displayZone} now={now} node={{ ...node, zone }} nodeName={nodeName}
-          sources={places.sources} context={places.context} people={Object.keys(ws.members).filter((m: string) => m !== me)} guidePrefs={guidePrefs}
+          sources={places.sources} context={places.context} readChat={readChat} people={Object.keys(ws.members).filter((m: string) => m !== me)} guidePrefs={guidePrefs}
           onOpenChip={setOpen} onCreate={create} saveDraft={saveDraft} openFile={setPicked}
           details={open === null ? null : <EventDetails chip={open} displayZone={displayZone} nodeName={nodeName} onClose={(): void => setOpen(null)} onCancelBooking={role === null ? null : cancelBooking}
             onReschedule={role?.kind === 'booker' && client !== null ? (): void => { const { id, host: bookedWith } = role; reschedule(id, bookedWith).catch((e: unknown): void => { console.error('[calendar] the booking to move could not be read', e); }); } : null}

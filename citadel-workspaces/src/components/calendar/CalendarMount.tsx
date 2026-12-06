@@ -6,14 +6,16 @@
  * notification settings (notice-gate.ts); its reminders are the background's (background/). An
  * .ics file the member opened in the Calendar is reviewed over the pane (OpenedIcs.tsx). The
  * Calendar's installs that reach the member decide which calendars its everything view lists.
+ * Opened in a chat (chat/ChatCalendar.tsx), the same core shows the chat's own calendar.
  */
 import { useContext, useEffect, useMemo, useState } from 'react';
 import type { AppInstall } from 'citadel-workspace-client-ts';
-import { AppZoneContext } from '@/components/office/app-zone/app-zone-environment';
+import { AppZoneContext, type AppZoneEnvironment } from '@/components/office/app-zone/app-zone-environment';
 import { useInstallsHere } from '@/components/office/tabs/use-installs-here';
 import type { InstallsHere } from '@/lib/node-tabs/installed-tabs';
 import { deviceGuidePrefs, type GuidePrefs } from '@/lib/calendar/guide/guide-prefs';
 import type { GlueTabProps } from '@/lib/citadel-apps/first-party/registry';
+import type { ChatPlace } from '@/lib/citadel-apps/chat-scope';
 import { CalendarEngine } from '@/lib/calendar/engine/calendar-engine';
 import { intlOffsetAt } from '@/lib/calendar/engine/intl-offsets';
 import { loadCalendarWasm } from '@/lib/calendar/engine/load-calendar-wasm';
@@ -23,6 +25,9 @@ import { CALENDAR_APP_ID } from '@/lib/calendar/app-id';
 import { recordAppNoticeDelivery } from '@/lib/citadel-apps/app-notice-delivery';
 import { displayZoneOf, type DisplayZoneChoice } from '@/lib/calendar/zones';
 import { CalendarPane } from './CalendarPane';
+import { ChatCalendarPane } from './chat/ChatCalendarPane';
+import { useChatReader } from './chat/use-chat-reader';
+import type { ChatReader } from '@/lib/calendar/sources/chat-reads';
 import { useCalendarSettings, type SettingsState } from './use-calendar-settings';
 import { ZoneQuestion } from './ZoneQuestion';
 import { OpenedIcs } from './OpenedIcs';
@@ -38,7 +43,13 @@ function Status({ children }: { children: React.ReactNode }): JSX.Element {
   return <p role="status" className="m-[16px] text-sm text-muted-foreground">{children}</p>;
 }
 
-export function CalendarMount({ glue, install, manifest, nodeId, me, mayEditNode }: GlueTabProps): JSX.Element {
+/** The Calendar as a node's tab shows it. */
+export function CalendarMount(props: GlueTabProps): JSX.Element {
+  return <CalendarCore {...props} chat={null} />;
+}
+
+/** `chat`: the chat it was opened in, whose install `glue` is bound to; null on a page. */
+export function CalendarCore({ glue, install, manifest, nodeId, me, mayEditNode, chat }: GlueTabProps & { chat: ChatPlace | null }): JSX.Element {
   const ports: CalendarPorts = useMemo(() => withNoticePrefs(calendarPorts(glue), (system: boolean): void => recordAppNoticeDelivery(CALENDAR_APP_ID, system)), [glue]);
   const [loaded, setLoaded] = useState<EngineState>({ kind: 'loading' });
   useEffect(() => {
@@ -52,9 +63,11 @@ export function CalendarMount({ glue, install, manifest, nodeId, me, mayEditNode
   const settings: SettingsState = useCalendarSettings(ports);
   const opened: OpenedFileState = useOpenedFile(pageOpenedFiles, install.app_id, manifest);
   const deviceZone: string = Intl.DateTimeFormat().resolvedOptions().timeZone;
-  const here: InstallsHere = useInstallsHere(useContext(AppZoneContext));
+  const env: AppZoneEnvironment | null = useContext(AppZoneContext);
+  const here: InstallsHere = useInstallsHere(env);
   const installs: readonly AppInstall[] | null = useMemo(() => (here.kind === 'known' ? here.installs.filter((i: AppInstall) => i.app_id === CALENDAR_APP_ID && i.state === 'Active') : null), [here]);
   const guidePrefs: GuidePrefs = useMemo(() => deviceGuidePrefs(), []);
+  const readChat: ChatReader | null = useChatReader(env, installs, manifest, me, loaded.kind === 'ready' ? loaded.engine : null);
 
   if (loaded.kind === 'failed') return <RecoveryNotice className="m-[16px]" recovery={recovery('calendar.engine-failed', {})} message="The Calendar could not be loaded." />;
   if (settings.kind === 'failed') return <div className="m-[16px]"><UnreadablePanel what="Your Calendar settings" reason={settings.reason} retry={settings.retry} /></div>;
@@ -63,9 +76,10 @@ export function CalendarMount({ glue, install, manifest, nodeId, me, mayEditNode
     return <ZoneQuestion deviceZone={deviceZone} saving={settings.saving} error={settings.error} onChoose={(choice: DisplayZoneChoice): void => settings.choose(choice)} />;
   }
   const displayZone: string = displayZoneOf(settings.settings.displayZone, deviceZone);
+  if (chat !== null) return <ChatCalendarPane ports={ports} engine={loaded.engine} me={me} chat={chat} displayZone={displayZone} installs={installs} guidePrefs={guidePrefs} readChat={readChat} />;
   return (
     <>
-      <CalendarPane ports={ports} engine={loaded.engine} nodeId={nodeId} me={me} displayZone={displayZone} deviceZone={deviceZone} held={glue.held} mayEditNode={mayEditNode} installs={installs} guidePrefs={guidePrefs} />
+      <CalendarPane ports={ports} engine={loaded.engine} nodeId={nodeId} me={me} displayZone={displayZone} deviceZone={deviceZone} held={glue.held} mayEditNode={mayEditNode} installs={installs} guidePrefs={guidePrefs} readChat={readChat} />
       {opened.file !== null && <OpenedIcs file={opened.file} ports={ports} engine={loaded.engine} displayZone={displayZone} nodeId={nodeId} me={me} onDone={opened.done} />}
     </>
   );

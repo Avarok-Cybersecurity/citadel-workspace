@@ -35,7 +35,7 @@ describe('who may change an event from here', () => {
 
 describe('the form read back from an event', () => {
   const recheck = (e: Event, source: EventEntry['source']): Event => {
-    const checked: EventCheck = checkEvent(draftOf(e, NY, engine, source), { id: e.id, node: e.origin_node, me: e.author, zone: NY, nowMs: 9n }, engine);
+    const checked: EventCheck = checkEvent(draftOf(e, NY, engine, source), { id: e.id, place: 'page', node: e.origin_node, me: e.author, zone: NY, nowMs: 9n }, engine);
     if (!checked.ok) throw new Error([...checked.errors.values()].join('; '));
     return revise(e, storedAt(entry(source, e)), checked).event;
   };
@@ -54,7 +54,7 @@ describe('the form read back from an event', () => {
   });
 
   it('may not move the event to another store', () => {
-    const checked: EventCheck = checkEvent({ ...draftOf(amys, NY, engine, 'authored'), visibility: 'private' }, { id: 'e1', node: 'n1', me: 'amy', zone: NY, nowMs: 9n }, engine);
+    const checked: EventCheck = checkEvent({ ...draftOf(amys, NY, engine, 'authored'), visibility: 'private' }, { id: 'e1', place: 'page', node: 'n1', me: 'amy', zone: NY, nowMs: 9n }, engine);
     if (!checked.ok) throw new Error('the form did not check');
     expect(() => revise(amys, storedAt(entry('authored', amys)), checked)).toThrow('another store');
   });

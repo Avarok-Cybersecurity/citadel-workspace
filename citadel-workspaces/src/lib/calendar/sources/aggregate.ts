@@ -65,13 +65,14 @@ export function aggregate(reads: readonly SourceRead[], shown: ReadonlySet<strin
 /**
  * The context's own read, split into what belongs to the place and the member's private events:
  * on a page, a private event the member made there belongs to it; one made elsewhere is the
- * member's own source, shown in the everything view.
+ * member's own source, shown in the everything view. In a chat (`nodeId` null) every private
+ * event read was made there, since the chat's install keeps its own, so all of them belong to it.
  */
 export function splitContextRead(contextId: string, nodeId: string | null, entries: Iterable<CalendarEntry>): SourceRead[] {
   const here: CalendarEntry[] = [];
   const mine: CalendarEntry[] = [];
   for (const e of entries) {
-    const elsewhere: boolean = e.source === 'private' && (nodeId === null || e.event.origin_node !== nodeId);
+    const elsewhere: boolean = e.source === 'private' && nodeId !== null && e.event.origin_node !== nodeId;
     (elsewhere ? mine : here).push(e);
   }
   return contextId === MINE_ID ? [{ sourceId: MINE_ID, entries: [...here, ...mine] }] : [{ sourceId: contextId, entries: here }, { sourceId: MINE_ID, entries: mine }];

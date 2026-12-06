@@ -17,7 +17,7 @@ const CONTROLS = ['button', 'select', 'textarea', '[role="gridcell"]', 'input:no
  * On a phone, every control in the pane; with a mouse, the guide's and the showing bar's (the
  * month grid's chips are sized for a pointer there, as checks-calendar-panels.mjs measures them).
  */
-const targets = (width) => (width < 600 ? ['calendar-pane'] : ['calendar-guide', 'calendar-guide-slides', 'calendar-showing'])
+const targets = (width, pane) => (width < 600 ? [pane] : ['calendar-guide', 'calendar-guide-slides', 'calendar-showing'])
   .flatMap((scope) => CONTROLS.map((t) => `[data-testid="${scope}"] ${t}`)).join(', ');
 
 /** The bars whose controls sit side by side and wrap: none may be drawn over another (a sibling collision no overflow check sees). */
@@ -33,19 +33,20 @@ export async function home(page, url, viewport) {
   await settled(page);
 }
 
-export async function fitsAndReads(page, what) {
+/** `pane`: the pane measured, the page's Calendar unless a chat's (scenarios-calendar-chat.jsx) is named. */
+export async function fitsAndReads(page, what, pane = 'calendar-pane') {
   await settled(page);
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
   assert.ok(overflow <= 0, `${what}: the page scrolls sideways by ${overflow}px`);
   const guide = await page.locator('[data-testid="calendar-guide"], [data-testid="calendar-guide-slides"]').first().boundingBox();
   const tab = await page.getByTestId('calendar-tab').boundingBox();
   assert.ok(guide !== null && tab !== null && guide.y + guide.height <= tab.y, `${what}: the calendar is not below the guide`);
-  const boxes = await page.locator(targets(page.viewportSize().width)).evaluateAll((nodes) => nodes
+  const boxes = await page.locator(targets(page.viewportSize().width, pane)).evaluateAll((nodes) => nodes
     .filter((n) => n.getClientRects().length > 0 && !n.classList.contains('sr-only'))
     .map((n) => ({ id: n.getAttribute('data-testid') ?? n.getAttribute('aria-label') ?? (n.textContent || n.tagName).trim().slice(0, 40), ...n.getBoundingClientRect().toJSON() })));
   const small = boxes.filter((b) => b.width < 44 || b.height < 44).map((b) => `${b.id} ${Math.round(b.width)}x${Math.round(b.height)}`);
   assert.deepEqual(small, [], `${what}: targets under 44px: ${small.slice(0, 5).join('; ')}`);
-  await controlEdgesAreSeen(page, '[data-testid="calendar-pane"]', what);
+  await controlEdgesAreSeen(page, `[data-testid="${pane}"]`, what);
   const collisions = await page.locator(BARS).evaluateAll((nodes) => {
     const shown = nodes.filter((n) => n.getClientRects().length > 0);
     const hits = [];
@@ -60,7 +61,7 @@ export async function fitsAndReads(page, what) {
     return hits;
   });
   assert.deepEqual(collisions, [], `${what}: controls drawn over each other`);
-  const result = await new AxeBuilder({ page }).include('[data-testid="calendar-pane"]').analyze();
+  const result = await new AxeBuilder({ page }).include(`[data-testid="${pane}"]`).analyze();
   const serious = result.violations.filter((v) => v.impact === 'serious' || v.impact === 'critical');
   assert.deepEqual(serious.map((v) => `${v.id} at ${v.nodes[0]?.target}`), [], `${what}: axe`);
 }

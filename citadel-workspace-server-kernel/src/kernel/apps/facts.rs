@@ -105,3 +105,17 @@ pub fn authority_node<'a>(scope: &'a InstallScope, root: &'a str) -> &'a str {
         | InstallScope::PeerChat { .. } => root,
     }
 }
+
+/// What a member must hold to write an install's shared (`storage.scope`) namespace: editing the
+/// content its node holds, except in a chat, whose shared store is the chat's and is written by
+/// anyone who may talk in it. Who is in the chat is the scope's reach, checked before this.
+pub fn scope_write_permission(scope: &InstallScope) -> Permission {
+    match scope {
+        InstallScope::GroupChat { .. } | InstallScope::PeerChat { .. } => Permission::SendMessages,
+        InstallScope::Workspace
+        | InstallScope::Node(_)
+        | InstallScope::NodeTree(_)
+        | InstallScope::Users(_)
+        | InstallScope::SelfOnly(_) => Permission::EditContent,
+    }
+}

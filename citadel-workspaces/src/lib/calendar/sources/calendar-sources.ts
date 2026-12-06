@@ -53,10 +53,10 @@ export function sourceIdOf(context: CalendarContext): string {
   return context.chat.kind === 'group_chat' ? `group:${context.chat.groupId}` : `peer:${context.chat.peer}`;
 }
 
-/** The chat an install of a chat scope is in, as the member sees it; null for any other scope. */
+/** The chat an install of a chat scope is in, as the member sees it; null for any other scope, or a chat they are not in. */
 export function chatOfScope(scope: InstallScope, me: string): ChatPlace | null {
   if (typeof scope !== 'object') return null;
-  if ('GroupChat' in scope) return { kind: 'group_chat', groupId: scope.GroupChat.group_id, members: scope.GroupChat.members.filter((m: string) => m !== me) };
+  if ('GroupChat' in scope) return scope.GroupChat.members.includes(me) ? { kind: 'group_chat', groupId: scope.GroupChat.group_id, members: scope.GroupChat.members.filter((m: string) => m !== me) } : null;
   if (!('PeerChat' in scope)) return null;
   const others: string[] = scope.PeerChat.members.filter((m: string) => m !== me);
   return others.length === 1 && scope.PeerChat.members.includes(me) ? { kind: 'peer_chat', peer: others[0] as string } : null;

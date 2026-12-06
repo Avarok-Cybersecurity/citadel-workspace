@@ -18,6 +18,8 @@ export interface GuideData {
   readonly shared: boolean;
   /** What the place is called: "Platform". */
   readonly placeName: string;
+  /** Whether the place is a chat, which is spoken of as "this chat" rather than by its name. */
+  readonly placeIsChat: boolean;
   /** Who else may be asked to a meeting here. */
   readonly people: readonly string[];
   readonly sources: readonly CalendarSource[];

@@ -70,5 +70,6 @@ describe('the context view', () => {
       { sourceId: 'page:n1', entries: [standup, here] }, { sourceId: 'mine', entries: [there] },
     ]);
     expect(splitContextRead('mine', null, [here, there])).toEqual([{ sourceId: 'mine', entries: [here, there] }]);
+    expect(splitContextRead('group:g1', null, [here, there])).toEqual([{ sourceId: 'group:g1', entries: [here, there] }, { sourceId: 'mine', entries: [] }]);
   });
 });
