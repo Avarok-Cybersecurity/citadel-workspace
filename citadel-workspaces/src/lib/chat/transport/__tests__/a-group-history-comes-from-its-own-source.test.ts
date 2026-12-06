@@ -10,6 +10,7 @@
  * replaced). The peer group's port is a recording double, because its real one opens the agent's
  * socket and IndexedDB on import; what is under test is the transport over that port.
  */
+import { memoryRecentStore } from '@/lib/chat/recent/__tests__/doubles/memory-recent-store';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { groupMessagingManager } from '@/lib/group-messaging-manager';
 import { LOADING_DEADLINE_MS } from '@/lib/loading-flag-timeout';
@@ -36,7 +37,7 @@ const SELF: ChatSelf = { cid: 7n, username: 'ada', displayName: 'Ada' };
 const gate = (): ReturnType<typeof createValueStore<GroupRestriction>> => createValueStore<GroupRestriction>('test-gate', 'allowed');
 
 function node(): ChatTransport {
-  return createNodeTransport({ channelId: CHANNEL, nodeId: 'node-1', channelName: 'Design', self: SELF, sendGate: gate(), io: nodeChatIO(CHANNEL, 'node-1'), mintLocalId: (): string => 'local-1', now: (): number => 1,
+  return createNodeTransport({ channelId: CHANNEL, nodeId: 'node-1', channelName: 'Design', self: SELF, sendGate: gate(), io: nodeChatIO(CHANNEL, 'node-1'), mintLocalId: (): string => 'local-1', now: (): number => 1, recent: memoryRecentStore((): number => 1),
     opening: nodeOpeningPorts('node-1', (): boolean => false),
     // Nobody's roster: these cases are about where pages come from, not who has read them.
     roster: createValueStore<readonly RosterEntry[] | null>('test-roster', null), clock: browserClock });

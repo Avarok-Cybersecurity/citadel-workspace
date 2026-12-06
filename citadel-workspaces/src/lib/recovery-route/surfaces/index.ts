@@ -8,6 +8,7 @@ import { DEVICES_SURFACES } from './devices';
 import { GENERAL_SURFACES } from './general';
 import { PHOTO_SURFACES } from './photo';
 import { PUSH_SURFACES } from './push';
+import { SAVED_FILE_SURFACES } from './saved-file';
 import { SESSION_SURFACES } from './session';
 import { TOPIC_SURFACES } from './topic';
 import { WAVE1_SURFACES } from './wave1';
@@ -22,6 +23,7 @@ export const SURFACES = {
   ...PHOTO_SURFACES,
   ...PUSH_SURFACES,
   ...DEVICES_SURFACES,
+  ...SAVED_FILE_SURFACES,
 } as const;
 
 export type SurfaceId = keyof typeof SURFACES;

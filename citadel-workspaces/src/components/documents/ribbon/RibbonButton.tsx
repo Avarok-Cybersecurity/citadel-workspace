@@ -85,7 +85,7 @@ function RibbonButtonImpl(
         }}
       >
         <Icon className="h-[18px] w-[18px]" aria-hidden="true" />
-        {text !== undefined && <span className="whitespace-nowrap">{text}</span>}
+        {text !== undefined && <span className="min-w-0 truncate">{text}</span>}
       </button>
     </RibbonTip>
   );

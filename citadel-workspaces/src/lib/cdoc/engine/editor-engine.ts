@@ -140,6 +140,17 @@ export class EditorEngine {
     return this.handle.styles();
   }
 
+  /** The "CDX" context record: the link, image and table cell at the selection. */
+  context(): Uint8Array {
+    return this.handle.context();
+  }
+
+  /** The "CDF" table frames record of the body tables laid out on `page`. */
+  tableFrames(page: number): Uint8Array {
+    checkPage(page, this.pageCount);
+    return this.handle.tableFrames(page);
+  }
+
   /** The "CDB" record of a held image; an unknown id fails by name. */
   image(contentId: string): Uint8Array {
     return this.handle.image(contentId);

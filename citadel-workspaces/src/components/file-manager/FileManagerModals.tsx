@@ -6,10 +6,12 @@ import { RevfsDisabledModal } from './RevfsDisabledModal';
 import { MoveToDialog } from './MoveToDialog';
 import { ShareLinkDialog } from '@/components/share/ShareLinkDialog';
 import { FilePreviewDialog } from '@/components/layout/sidebar/FilePreviewDialog';
+import { useBrowserSavedFileIO, type SavedFileIO } from '@/lib/received-files/saved-file-io';
 import type { UseFileManagerContentResult } from './useFileManagerContent';
 import type { FileManagerView } from './useFileManagerView';
 
 export function FileManagerModals({ fm, v }: { fm: UseFileManagerContentResult; v: FileManagerView }): JSX.Element {
+  const savedFileIO: SavedFileIO = useBrowserSavedFileIO();
   return (
     <>
       <input
@@ -53,6 +55,7 @@ export function FileManagerModals({ fm, v }: { fm: UseFileManagerContentResult; 
         isOpen={fm.shownFile !== null}
         onClose={() => fm.setShownFile(null)}
         failure={null}
+        io={savedFileIO}
       />
     </>
   );

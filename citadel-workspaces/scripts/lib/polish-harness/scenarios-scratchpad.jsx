@@ -4,6 +4,7 @@
  * One with notes (plain, markdown, a long unbroken token, a live document, one still saving) and
  * one empty, whose transcript says what the scratchpad is.
  */
+import { harnessRecentStore } from '../harness-recent-store.js';
 import { useMemo } from 'react';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { ConfirmDialogProvider } from '@/components/shared/confirm-dialog';
@@ -43,7 +44,7 @@ function Scratchpad({ notes }) {
   const transport = useMemo(() => createScratchpadTransport({
     messenger: harnessMessenger(notes), self: { cid: ME, username: 'me', displayName: 'Me' },
     opening: { opener: async () => { throw new Error('the harness opens no documents'); } },
-    blobs: scratchpadBlobs(ME, nowhere, sha256Hex), readFile: readBrowserFile, sendGate: scratchpadGate(ME),
+    blobs: scratchpadBlobs(ME, nowhere, sha256Hex), readFile: readBrowserFile, sendGate: scratchpadGate(ME), recent: harnessRecentStore,
   }), [notes]);
   return (
     <div style={{ height: '100vh' }} className="bg-background">

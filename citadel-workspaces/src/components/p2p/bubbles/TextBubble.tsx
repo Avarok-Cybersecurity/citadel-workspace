@@ -8,7 +8,7 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { Button } from '@/components/ui/button';
-import { getBubbleStyles, BUBBLE_MAX_WIDTH , type ReplyableBubbleProps } from './types';
+import { getBubbleStyles, BUBBLE_BOX, BUBBLE_MAX_WIDTH, type ReplyableBubbleProps } from './types';
 import { ReplyQuote } from '@/components/chat/shared/ReplyQuote';
 import { ReplyMenuItem } from '@/components/chat/shared/ReplyMenuItem';
 import { BubbleFooter } from './BubbleFooter';
@@ -62,15 +62,12 @@ export function TextBubble({
           </span>
         )}
 
-        <div className={`min-w-0 rounded-lg px-3 py-2 ${bubbleStyles}`}>
+        <div className={`${BUBBLE_BOX} ${bubbleStyles}`} data-testid="message-bubble">
           {message.reply_to && <ReplyQuote quoted={quoted} isOwn={isOwn} />}
-          {/* break-words, like the group bubble beside it. `pre-wrap` only
-              wraps at EXISTING opportunities, and a pasted URL or path has
-              none — so it painted outside the bubble and was cut at the panel
-              edge, unreadable and unselectable. The most common long string a
-              chat user produces. */}
+          {/* `pre-wrap` only wraps at EXISTING opportunities, and a pasted URL, path or hash has
+              none: the box's `overflow-wrap: anywhere` (BUBBLE_BOX) breaks it inside the bubble. */}
           {/* What the message carries instead of text (a shared file's card) replaces the text. */}
-          {children ?? <p className="text-sm whitespace-pre-wrap break-words">{message.content}</p>}
+          {children ?? <p className="text-sm whitespace-pre-wrap">{message.content}</p>}
           {/* Inline failure indicator */}
           {isOwn && isFailed && (
             <div className="flex items-center gap-1 mt-1.5 text-xs text-destructive-emphasis">

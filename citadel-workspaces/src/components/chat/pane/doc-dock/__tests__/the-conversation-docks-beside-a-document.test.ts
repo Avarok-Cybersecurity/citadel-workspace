@@ -10,6 +10,7 @@ import { useP2PTabs, type P2PTabs } from '@/components/p2p/hooks/useP2PTabs';
 import type { ChatDocumentOpener } from '@/components/p2p/chat-document/chat-document-opening';
 import type { DocumentPort } from '@/lib/chat/transport/chat-transport';
 import { useDocDock, type DocDock } from '../use-doc-dock';
+import { createDockWidthPreference, type DockWidthPreference } from '@/lib/chat/doc-dock/dock-width-preference';
 
 const WIDE: number = 1200;
 const NARROW: number = 600;
@@ -21,11 +22,16 @@ const PORT: DocumentPort = {
   onActivity: (): (() => void) => (): void => undefined,
 };
 
+const NOT_RECORDED = (): void => undefined;
+/** A device that has never kept a width: the dock takes its share (the width rules are dock-geometry's tests). */
+const NONE_KEPT: DockWidthPreference = createDockWidthPreference({ read: async (): Promise<unknown> => undefined, write: async (): Promise<void> => undefined });
+
 interface Both { tabs: P2PTabs; dock: DocDock }
 
 function useBoth(): Both {
-  const tabs: P2PTabs = useP2PTabs({ documents: PORT, currentUserCid: 1n });
-  return { tabs, dock: useDocDock(tabs) };
+  // The dock is about where the conversation goes; what Recent records is tested beside the menu.
+  const tabs: P2PTabs = useP2PTabs({ documents: PORT, currentUserCid: 1n, onShown: NOT_RECORDED });
+  return { tabs, dock: useDocDock(tabs, NONE_KEPT) };
 }
 
 function chat(width: number): RenderHookResult<Both, unknown> {
@@ -56,31 +62,37 @@ describe('the conversation beside a document', () => {
     expect(hook.result.current.dock.readingTabRef.current).toBe('doc-cdoc-a');
     act((): void => hook.result.current.dock.select('messages'));
     expect(hook.result.current.dock.view).toBe('conversation');
-    expect(hook.result.current.dock.revealed).toBe(0);
-  });
-
-  it('keeps the document beside it when Messages is chosen, and gives the conversation the keyboard', () => {
-    const hook: RenderHookResult<Both, unknown> = chat(WIDE);
-    open(hook, 'cdoc-a');
-    act((): void => hook.result.current.dock.select('messages'));
-    expect(hook.result.current.tabs.activeTabId).toBe('messages');
-    expect(hook.result.current.dock.view).toBe('docked');
-    expect(hook.result.current.dock.shownTab?.documentId).toBe('cdoc-a');
     expect(hook.result.current.dock.revealed).toBe(1);
   });
 
-  it('folds out of the way and is not in front while folded; Messages unfolds it', () => {
+  it('shows the conversation alone when Messages is chosen: the document closed, nothing docked, the keyboard in the conversation', () => {
     const hook: RenderHookResult<Both, unknown> = chat(WIDE);
     open(hook, 'cdoc-a');
+    expect(hook.result.current.dock.view).toBe('docked');
     act((): void => hook.result.current.dock.select('messages'));
+    expect(hook.result.current.tabs.activeTabId).toBe('messages');
+    expect(hook.result.current.dock.view).toBe('conversation');
+    expect(hook.result.current.dock.shownTab).toBeNull();
+    expect(hook.result.current.dock.inFront).toBe(true);
+    expect(hook.result.current.dock.revealed).toBe(1);
+    // The document's tab stays, and choosing it docks the conversation beside it again.
+    act((): void => hook.result.current.dock.select('doc-cdoc-a'));
+    expect(hook.result.current.dock.view).toBe('docked');
+    expect(hook.result.current.dock.shownTab?.documentId).toBe('cdoc-a');
+  });
+
+  it('folds out of the way and is not in front while folded; Messages then shows it alone, and the document docks it unfolded', () => {
+    const hook: RenderHookResult<Both, unknown> = chat(WIDE);
+    open(hook, 'cdoc-a');
     act((): void => hook.result.current.dock.fold());
     expect(hook.result.current.dock.view).toBe('folded');
-    // Folded, the document beside it is what is chosen.
     expect(hook.result.current.tabs.activeTabId).toBe('doc-cdoc-a');
     expect(hook.result.current.dock.inFront).toBe(false);
     act((): void => hook.result.current.dock.select('messages'));
-    expect(hook.result.current.dock.view).toBe('docked');
+    expect(hook.result.current.dock.view).toBe('conversation');
     expect(hook.result.current.dock.inFront).toBe(true);
+    act((): void => hook.result.current.dock.select('doc-cdoc-a'));
+    expect(hook.result.current.dock.view).toBe('docked');
   });
 
   it('goes back to the whole chat when the shown document closes', () => {

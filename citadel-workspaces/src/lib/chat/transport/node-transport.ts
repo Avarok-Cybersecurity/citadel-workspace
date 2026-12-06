@@ -11,6 +11,8 @@
  * the server beside the node's page (nodeDocuments); files are uploaded to the server under the node
  * and shared the same way (node-files).
  */
+import type { RecentStore } from '@/lib/chat/recent/recent-store';
+import { conversationKeyOf, type ChatPlace } from '@/lib/chat/recent/chat-place';
 import type { ValueStore } from '@/lib/value-store';
 import type { GroupRestriction } from '@/components/chat/group-restriction';
 import type { Clock } from '@/lib/host-ports/clock';
@@ -45,6 +47,8 @@ export interface NodeTransportParams {
   /** A local id for a message being sent; the server's copy replaces it. */
   readonly mintLocalId: () => string;
   readonly now: () => number;
+  /** Where this account's recently opened documents are kept. */
+  readonly recent: RecentStore;
 }
 
 /**
@@ -126,10 +130,12 @@ export function createNodeTransport(params: NodeTransportParams): ChatTransport 
   const ports: Pick<ChatTransport, 'send' | 'status' | 'files' | 'documents' | 'settings'> = {
     send: nodeSend(params, history, pending), status: nodeTyping(io, self, roster, clock, report), files: nodeFiles(io, params.nodeId), documents: nodeDocuments(params), settings: null,
   };
+  const place: ChatPlace = { kind: 'node', nodeId: params.nodeId, channelId };
   return {
     kind: 'node',
-    conversationKey: `node:${channelId}`,
+    conversationKey: conversationKeyOf(place),
     self,
+    recent: self === null ? null : params.recent.forChat(self.cid, place),
     counterpart: { name: channelName, username: null, greeting: `Start the conversation in ${channelName}. Messages are kept on the workspace server.`, emptyHeading: NO_MESSAGES_YET },
     features: chatFeatures(ports, NODE_FEATURES),
     sendGate: params.sendGate,

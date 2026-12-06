@@ -146,19 +146,22 @@ export default function DocsCanvas({ documentSource, loadRuntime, editing, statu
   // Page and zoom mean nothing for a document that was refused or failed to open.
   const showsPages: boolean = doc.kind === 'loading' || doc.kind === 'opening' || doc.kind === 'static' || doc.kind === 'replica';
   const shown: boolean = doc.kind !== 'loading' && !(doc.kind === 'failed' && doc.stage === 'start');
+  const pictures: string | null = editing.kind === 'replica' && editing.pictures.kind === 'none' ? editing.pictures.reason : null;
 
   return (
     <>
       {/* The ribbon drives the open editor; with none (loading, or a read-only conversion) there is no ribbon. */}
       <EditorControllerContext.Provider value={controller}>
-        <DocsRibbon edit={edit} commentAuthor={commentAuthor} environment={ribbonEnvironment} statusSlot={statusBar} pictures={editing.kind === 'replica' && editing.pictures.kind === 'none' ? editing.pictures.reason : null} />
+        <DocsRibbon edit={edit} commentAuthor={commentAuthor} environment={ribbonEnvironment} statusSlot={statusBar} pictures={pictures}>
+          {doc.kind === 'replica' && doc.editable && input !== null && (
+            <EditorPageView editor={doc.editor} renderer={doc.runtime.renderer} zoom={zoom} dpr={dpr} onZoomChange={setZoom} onPageStatus={onPageStatus} input={input} paintAhead={PAINT_AHEAD}
+              menu={{ commentAuthor, pictures }} />
+          )}
+        </DocsRibbon>
       </EditorControllerContext.Provider>
       {/* Always mounted: "Download as…" holds its place in the title bar from the first render, so the
           save controls beside it never move when the runtime arrives; only what it says waits for `shown`. */}
       <DocsDocumentBar title={title} files={files} importReport={shown ? importReport : null} refused={doc.kind === 'refused'} exporter={exporter} menuSlot={actionBar} />
-      {doc.kind === 'replica' && doc.editable && input !== null && (
-        <EditorPageView editor={doc.editor} renderer={doc.runtime.renderer} zoom={zoom} dpr={dpr} onZoomChange={setZoom} onPageStatus={onPageStatus} input={input} paintAhead={PAINT_AHEAD} />
-      )}
       {doc.kind === 'replica' && !doc.editable && (
         <ReplicaReadView editor={doc.editor} renderer={doc.runtime.renderer} zoom={zoom} dpr={dpr} onZoomChange={setZoom} onPageStatus={onPageStatus} paintAhead={PAINT_AHEAD} />
       )}

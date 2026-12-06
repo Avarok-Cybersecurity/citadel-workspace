@@ -329,6 +329,18 @@ const dist = join(root, 'dist');
  * on the landing page: a reload while the server is out of reach comes back to that row alone,
  * and a watch that loaded later would miss the retries reported before it did.
  *
+ * 352.8 -> 353.3 (2026-12-05), for the Citadel Docs batch. It measured 353.2; with the nine icons the
+ * document's context menu brought (menu-items.ts: table, image and clipboard commands) aliased
+ * to one the app already had, 352.7. lucide icons share the vendor-icons chunk, which the landing
+ * page loads, so a new icon anywhere costs ~55 B here. Recently opened and the phone ribbon's
+ * Actions add nothing. Lower it by taking icons used only behind a lazy route out of that chunk.
+ *
+ * 353.3 -> 353.7 (2026-12-05), merging master's managed links on every node (#353) into the batch:
+ * 353.6, and 353.2 with #353's seven UI sources (the server link's derivation, server-link.ts, and
+ * what reads it: OfflineBanner, WorkspaceView, the reconnect pause, the outdated-agent notice, the
+ * documents transport, held edits) built from their copies before it. The link's state has to be
+ * read from the first frame, as the retry row's is, so it stays on the landing page.
+ *
  * 353.8 -> 359.6 (2026-12-05), for the mobile lanes on feat/mobile-devices-r3, measured at
  * 359.5 after master merged in. The persist lane's storage seam in main.tsx is 0.2 (359.3
  * without it, restored byte-identical). The other 5.5 is what the onboarding, push, PWA and
@@ -364,13 +376,19 @@ const dist = join(root, 'dist');
  *
  * 362.2 -> 358.6 (2026-12-05; measured 358.54 with feat/mobile-devices-r3 b29b4c69 merged, whose
  * server-link watch is the 0.4 KB of its 360.0 entry above): the agent client's narrow entry points
- * (citadel-internal-service d51a928, in agent f21a2ca). The page's eager modules and citadel-workspace-client-ts
+ * (the agent repo's d51a928, in agent f21a2ca). The page's eager modules and citadel-workspace-client-ts
  * import its subpaths (client, type-guards, types, agent-errors, agent-store, loopback-transport)
  * instead of its barrel, and the worker transport loads only when the page runs the in-page agent,
  * so the worker, WebRTC host and transport selection left app-services. A new eager import of the
  * barrel would put them back: import a subpath instead.
+ *
+ * 358.6 -> 359.5 (2026-12-06), master merged into feat/mobile-onboarding with the Citadel Docs batch
+ * (#354), whose 352.8 -> 353.3 entry above gives the reason: the document context menu's icons in the
+ * vendor-icons chunk the landing page loads. Measured 359.39 and 359.41 on two builds; the agent client's move from f21a2ca to
+ * 7ae1baa adds nothing (359.4 with its typescript-client source at f21a2ca, restored). Lower it with
+ * that entry's follow-up: icons used only behind a lazy route out of vendor-icons.
  */
-const BUDGET_KB = 358.6;
+const BUDGET_KB = 359.5;
 
 /**
  * Modules that must stay OFF the critical path, checked against the source
@@ -473,7 +491,7 @@ const DEFERRED_MODULES = [
 ];
 
 /**
- * The Citadel Docs binaries (public/cdoc, vendored by scripts/sync-cdoc-wasm.sh), in bytes:
+ * The Citadel Docs binaries (public/cdoc, vendored by the parent's scripts/build-cdoc-engine.mjs), in bytes:
  * the editor artefact, which the worker fetches when a document opens, and the PDF artefact,
  * fetched on the first PDF export. Never on the critical path, but each is precached with its
  * glue, so it is part of every install and must stay under workbox's per-file cap
@@ -499,9 +517,14 @@ const DEFERRED_MODULES = [
  * Split (2026-10-18, citadel-docs 791ffeb, #39 and #43 with the patterns out of the binary):
  *   the editor artefact is 3,731,952 bytes, budget 3,900,000 (measured plus ~4.5%), under the
  *   restored 4 MiB cap; the PDF artefact is 2,248,236, budget 2,350,000 (plus ~4.5%).
+ * Editor 4,130,000 (2026-12-05): citadel-docs e6e1cfd adds the document's context menu, tables
+ *   resized by their borders with per-column widths, and format 3 runs: 3,950,967 bytes; measured
+ *   plus ~4.5%, still under the 4 MiB precache cap (4,194,304), which it must not pass.
+ *   Headroom under that cap is now 243,337 bytes (~240 KB): the next engine growth of that size
+ *   needs the per-app wasm split, or the cap raised beside the budget, not just a budget bump.
  */
 const CDOC_ARTEFACTS = [
-  { name: 'editor', budget: 3_900_000, loaded: 'loaded on document open' },
+  { name: 'editor', budget: 4_130_000, loaded: 'loaded on document open' },
   { name: 'pdf', budget: 2_350_000, loaded: 'loaded on the first PDF export' },
 ];
 

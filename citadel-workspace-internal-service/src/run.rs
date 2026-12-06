@@ -16,7 +16,9 @@ use crate::{
 use citadel_internal_service::direct_path::{self, DIRECT_PATH_ENV};
 use citadel_internal_service::kernel::{revfs_seed, CitadelWorkspaceService};
 use citadel_internal_service::stun::{StunServers, STUN_SERVERS_ENV};
-use citadel_internal_service::{sweep_stale_browser_transfers, BrowserTransferRoot};
+use citadel_internal_service::{
+    sweep_stale_browser_transfers, BrowserTransferRoot, SystemLauncher,
+};
 use citadel_internal_service::{OriginPolicy, AGENT_SUPERVISOR, SERVER_RECONNECT};
 use citadel_sdk::prelude::{
     BackendType, LinkManagerMode, MaxSecurityLevel, NodeBuilder, NodeType, SecurityLevel,
@@ -171,6 +173,7 @@ pub(crate) async fn run() -> Result<(), Box<dyn Error>> {
             origins,
             SERVER_RECONNECT,
             browser_transfers,
+            SystemLauncher::shared(),
             server_certificate::SERVER_CERTIFICATE,
         )
         .await?
@@ -182,6 +185,7 @@ pub(crate) async fn run() -> Result<(), Box<dyn Error>> {
             BUILTIN_TLS_KEY,
             SERVER_RECONNECT,
             browser_transfers,
+            SystemLauncher::shared(),
             server_certificate::SERVER_CERTIFICATE,
         )
         .await?

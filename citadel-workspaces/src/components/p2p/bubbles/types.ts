@@ -70,3 +70,15 @@ export function getBubbleContainerStyles(isOwn: boolean): string {
  * site.
  */
 export const BUBBLE_MAX_WIDTH: "max-w-[75%]" = 'max-w-[75%]';
+
+/**
+ * The bubble's own box, every kind of message: its shape, and where its text may break.
+ *
+ * `overflow-wrap: anywhere`, inherited by everything inside: a hash, a URL or a path has no place
+ * to break, and `break-words` (overflow-wrap: break-word) breaks one only after the bubble has been
+ * sized to it, since it leaves the text's min-content width whole. A bubble is sized to its
+ * content (a flex item, shrink-wrapped), so a 64-hex hash made a bubble as wide as the hash: in a
+ * docked conversation an own bubble ran past the left edge and was cut there. `anywhere` lets the
+ * min-content width break, so the bubble stops at BUBBLE_MAX_WIDTH and the hash wraps inside it.
+ */
+export const BUBBLE_BOX: string = 'min-w-0 rounded-lg px-3 py-2 [overflow-wrap:anywhere]';

@@ -16,6 +16,7 @@ import { browserInstanceLocks } from './instance-locks';
 import { DOCUMENTS_RELAY_LIMITS } from './relay-limits';
 import { RequestPacer, type DocumentPacing } from './request-pacer';
 import { browserClock } from '@/lib/browser-clock';
+import { runtimeOfItsOwnDiff } from '../chat/chat-snapshot-diff';
 
 export const rosterIdentity: PeerIdentity = (cid: bigint): { readonly name: string; readonly color: HexColor } => ({
   name: rosterPeerName(cid),
@@ -27,7 +28,7 @@ export function workspaceCollabPorts(openEditor: EditorOpener, chatDoc: string |
   const transport: DocumentsTransport = workspaceDocumentsTransport(WorkspaceService, chatDoc);
   const accountCache: DocumentCache = indexedDbDocumentCache(transport.selfCid, browserInstanceLocks());
   const cache: DocumentCache = chatDoc === null ? accountCache : placedCache(accountCache, (nodeId: string): string => chatDocumentRecordId(nodeId, chatDoc));
-  return { transport, clock: browserClock, cache, openEditor, identify: rosterIdentity, pacing: tabPacing(transport.selfCid) };
+  return { transport, clock: browserClock, cache, openEditor, snapshotDiff: runtimeOfItsOwnDiff, identify: rosterIdentity, pacing: tabPacing(transport.selfCid) };
 }
 
 const pacingByAccount: Map<bigint, DocumentPacing> = new Map<bigint, DocumentPacing>();

@@ -18,6 +18,7 @@ import { DocumentPresence } from '../collab/document-presence';
 import type { PeerIdentity } from '../collab/ports';
 import type { Clock } from '@/lib/host-ports/clock';
 import { SerialQueue } from '../collab/serial-queue';
+import { readsDocVersion } from '../collab/relay-limits';
 import type { ChatSyncConfig } from './chat-config';
 import { ChatOutbox } from './chat-outbox';
 import type { ChatTransport, WallClock } from './chat-ports';
@@ -136,7 +137,7 @@ export class ChatDocumentSync {
   private async received(payload: CdocChatSyncPayload): Promise<void> {
     // A picture's bytes travel beside the document, not through it (lib/cdoc/pictures/pair-pictures.ts).
     if (this.stopped || isPictureSync(payload.sync)) return;
-    if (payload.doc_version !== this.config.docVersion) {
+    if (!readsDocVersion(payload.doc_version, this.config.docVersion)) {
       this.host.report({ kind: 'docVersionMismatch', expected: this.config.docVersion, received: payload.doc_version, where: 'the peer' });
       return;
     }

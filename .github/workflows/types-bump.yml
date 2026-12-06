@@ -2,10 +2,12 @@ name: Types bump
 
 # Moves this repository onto its producers' newest types, on ONE branch,
 # bot/types-bump, with ONE PR that each run updates (TYPES-SYNC D2):
-#   - the citadel-internal-service submodule onto its master (the pointer IS
-#     the agent's release), with citadel-workspace-client-ts/pkg regenerated
-#     from it by scripts/regenerate-committed-pkg.sh, the recipe
-#     wasm-rebuild-diff holds it to;
+#   - the citadel-internal-service submodule onto the commit the latest
+#     RELEASED agent-v* tag records (never the agent's untagged master head,
+#     and never backwards; the bot never bumps versions), with
+#     citadel-workspace-client-ts/pkg regenerated from it by
+#     scripts/regenerate-committed-pkg.sh, the recipe wasm-rebuild-diff holds
+#     it to;
 #   - @avarok/citadel-protocol-types pinned EXACTLY (TYPES-SYNC D1) in every
 #     workspace that depends on it.
 # Validate runs on the PR, so a type the page no longer matches is a compile
@@ -67,16 +69,29 @@ jobs:
           cache-dependency-path: package-lock.json
       - name: Start from master
         run: git checkout -B bot/types-bump origin/master
-      - name: The agent pointer onto its master
+      # Following the agent's master pulled in agent changes no release held, so
+      # every bump PR failed "The agent's version moves with the agent".
+      - name: The repin and pointer-selection logic pass their tests
+        run: node --test scripts/lib/agent-pointer-target.test.mjs scripts/lib/released-agent-commit.test.mjs scripts/lib/sdk-repin.test.mjs
+      - name: The agent pointer onto its latest released tag
         id: agent
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/agent-pointer-to-release.mjs
+      # The agent's crates reach this workspace through path dependencies, so the
+      # agent's SDK revision arrives with the pointer whatever this repository's
+      # manifests say. Moving the pointer alone left every lock here on two SDK
+      # revisions (PR #306, red from 2026-11-22). Re-pin every manifest to the
+      # agent's revision, refresh every lock that holds the SDK (the codec's and
+      # the tools' included), and require one revision everywhere before
+      # committing. Runs whether or not the pointer moved, so a skew already on
+      # master is repaired by the next run.
+      - uses: ./.github/actions/rust-toolchain
+      - name: Every SDK pin onto the agent's revision, in every manifest and lock
         run: |
-          before=$(git rev-parse HEAD:citadel-internal-service)
-          git -C citadel-internal-service fetch --quiet origin master
-          git -C citadel-internal-service checkout --quiet --detach origin/master
-          git -C citadel-internal-service submodule update --init --recursive
-          after=$(git -C citadel-internal-service rev-parse HEAD)
-          echo "moved=$([ "$before" != "$after" ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
-          echo "agent $before -> $after"
+          node scripts/repin-sdk-to-agent.mjs
+          node scripts/check-git-deps-agree-across-lockfiles.mjs
+          node scripts/check-lockfiles-are-complete.mjs
       # The pinned recipe wasm-rebuild-diff holds the committed pkg to, so the
       # bump PR passes it (scripts/wasm-toolchain.env).
       - name: The pinned WASM toolchain
@@ -127,7 +142,7 @@ jobs:
           SLUG: ${{ steps.app.outputs.app-slug }}
           VERSION: ${{ steps.version.outputs.version }}
         run: |
-          git add -A citadel-internal-service citadel-workspace-client-ts package-lock.json $(git ls-files -m -- '*package.json')
+          git add -A citadel-internal-service citadel-workspace-client-ts package-lock.json $(git ls-files -m -- '*package.json' '*Cargo.toml' '*Cargo.lock')
           if git diff --cached --quiet; then
             echo "Already current; nothing to do."
             exit 0

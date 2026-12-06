@@ -25,7 +25,8 @@
  *    folded into citadel-workspaces/ and its gates into validate.yml.)
  *  - Arguments are part of a gate: `build-gates-index.mjs` without `--check` WRITES docs/GATES.md.
  *  - The checkout is checked first and alone (ENVIRONMENT): on an uninitialised tree, 80 true
- *    failures used to bury the one that named the cause a thousand lines down.
+ *    failures used to bury the one that named the cause a thousand lines down. Every one of those
+ *    preconditions runs, and all that fail are listed together, before preflight stops.
  *  - The submodule-pointer guard is here because an unpushed submodule commit kills every CI job
  *    at checkout, before it reports anything about the code.
  *  - Cargo gates are hand-listed (the derivation reads node and npm gates only), behind a cargo
@@ -44,8 +45,10 @@ import { cargoWorkspaceChecks, derivedHookChecks, uiTestReadsIn } from './lib/pr
 import { prerequisiteProblem } from './lib/prerequisites.mjs';
 import { crateOf, selectChecks } from './lib/change-tiers.mjs';
 import { pushedPaths, stagedPaths } from './lib/changed-paths.mjs';
-import { printFailures, runChecks, runFatal } from './lib/preflight-run.mjs';
+import { parallelSafe, printFailures, runChecks } from './lib/preflight-run.mjs';
+import { CODEC_CHECK, leaveToCi } from './lib/preflight-ci-only.mjs';
 import { STAMP_DIR, distStaleness, planStamps, recordPasses } from './lib/preflight-stamp-io.mjs';
+import { afterFailedBuild, buildFirst } from './lib/preflight-build-first.mjs';
 import { stampedLine } from './lib/preflight-stamp.mjs';
 import { noRefsMessage, pushMode } from './lib/preflight-push.mjs';
 import { judgePush } from './lib/preflight-push-io.mjs';
@@ -81,7 +84,7 @@ if (tier === 'pre-push' && (process.argv.indexOf('--remote') < 0 || !remote)) {
 const tag = (...tiers) => new Set(tiers);
 const check = (name, cmd, args, cwd, tiers) => ({ name, cmd, args, cwd, env: {}, tiers });
 
-/** The checkout itself, first and fatal: every other check reads it. */
+/** The checkout itself, first and fatal: every other check reads it. All run; all failures are listed. */
 const ENVIRONMENT = [
   check('submodules are populated', 'node', ['scripts/check-submodules-are-populated.mjs'], ROOT, tag('env')),
   check('hooks are installed', 'node', ['scripts/check-hooks-are-installed.mjs'], ROOT, tag('env')),
@@ -167,9 +170,10 @@ const CHECKS = [
   check('typecheck', 'npx', ['tsc', '-p', 'tsconfig.app.json', '--noEmit'], UI, tag('ui')),
   check('eslint', 'npx', ['eslint', '.', '--max-warnings', '0'], UI, tag('ui')),
   { ...check('unit tests', 'npx', ['vitest', 'run'], UI, tag('ui')), reads: uiTestReadsIn(ROOT) },
+  CODEC_CHECK(ROOT),
   ...preCommitOnly(),
   ...cargo,
-];
+].map(leaveToCi);
 
 if (process.argv.includes('--print-plan')) {
   // writeFileSync to fd 1: process.exit after console.log truncates a piped write at 8 KB.
@@ -192,16 +196,19 @@ if (process.argv.includes('--dry-run')) {
   const stamps = planOrDie();
   const rows = stamps.plan.map(({ check: c, key, decision: d }) => ({ name: c.name, run: d.run, key,
     why: d.run ? d.why : stampedLine(d.record, started), ms: d.run ? null : d.record.ms }));
-  writeFileSync(1, `${JSON.stringify({ hook: tier, paths, note: noteOf(stamps), distWarning: stamps.browser ? distStaleness(ROOT) : null, rows })}\n`);
+  writeFileSync(1, `${JSON.stringify({ hook: tier, paths, note: noteOf(stamps), build: buildFirst({ toRun: stamps.plan.filter((p) => p.decision.run).map((p) => p.check), all: CHECKS, stale: distStaleness(ROOT) }).build?.name ?? null, rows })}\n`);
   process.exit(0);
 }
 console.log(`preflight --tier ${tier}${paths.length ? `: ${paths.length} changed path(s)` : ''}`);
-await runFatal(ENVIRONMENT);
+const unmet = await runChecks(ENVIRONMENT);
+if (unmet.length > 0) {
+  printFailures(unmet, ENVIRONMENT.length);
+  console.error('Stopping here, at the preconditions: every remaining check reads this tree, so each would\nfail for the reasons above and bury them.');
+  process.exit(1);
+}
 const stamps = planOrDie();
 console.log(`  (${noteOf(stamps)})`);
 if (tier === 'pre-push') judgePush({ root: ROOT, refs, mode, stamps, stampDir });
-const stale = stamps.browser ? distStaleness(ROOT) : null;
-if (stale) console.log(`  warning, separate from stamps: ${stale}`);
 const toRun = [];
 for (const { check: c, decision } of stamps.plan) {
   if (decision.run) toRun.push(c);
@@ -210,21 +217,33 @@ for (const { check: c, decision } of stamps.plan) {
 }
 const prerequisite = prerequisiteProblem({ checks: toRun.map((c) => ({ ...c, cwd: resolve(ROOT, c.cwd) })), uiDirs: [UI, join(ROOT, 'citadel-workspace-client-ts')], exists: (p) => existsSync(join(ROOT, p)) });
 if (prerequisite !== null) { console.error(`preflight: ${prerequisite}`); process.exit(1); }
-const keyOf = new Map(stamps.plan.filter((p) => p.key).map((p) => [p.check, p.key]));
+const keysIn = (plan) => new Map(plan.filter((p) => p.key).map((p) => [p.check, p.key]));
+let keyOf = keysIn(stamps.plan);
+let world = stamps.world;
+// One production build before anything reads dist/ (lib/preflight-build-first.mjs).
+const { build, rest } = buildFirst({ toRun, all: CHECKS, stale: distStaleness(ROOT) });
 const passes = [];
 // Anything beyond the node gates (cargo, tsc, vitest, a browser) waits for the machine-wide lock, and
 // for CITADEL_HOOK_LOCK_HONOUR's lock directory when it is set (a stop-gap lock some lanes still use).
-const heavy = toRun.some((c) => c.cmd !== 'node');
+const heavy = build !== null || toRun.some((c) => !parallelSafe(c));
 const lock = join(dirname(stampDir), 'hook.lock');
 const what = `preflight --tier ${tier}${mode ? ` (${mode})` : ''} in ${ROOT}`;
 const release = heavy ? await acquire({ lock, what, say: (line) => console.log(`  ${line}`), waitMs: 5000, deadline: Infinity, honour: process.env.CITADEL_HOOK_LOCK_HONOUR ?? null }) : null;
 const ranFrom = Date.now();
-const failed = await runChecks(toRun, (c, ms) => { if (keyOf.has(c)) passes.push({ key: keyOf.get(c), name: c.name, ms }); });
+const onPass = (c, ms) => { if (keyOf.has(c)) passes.push({ key: keyOf.get(c), name: c.name, ms }); };
+const failed = build === null ? [] : await runChecks([build], onPass);
+// What runs after a build judges the dist/ it wrote: key it, and record against, that world.
+if (build !== null && failed.length === 0 && world) {
+  const rekeyed = planStamps({ root: ROOT, checks: rest, tier, env: process.env, dir: stampDir, now: started });
+  keyOf = new Map([...keyOf].filter(([c]) => c === build).concat([...keysIn(rekeyed.plan)]));
+  world = rekeyed.world;
+}
+failed.push(...await runChecks(failed.length > 0 ? afterFailedBuild(rest) : rest, onPass));
 if (release) {
   logTimes(lock, { at: Date.now(), what: `${tier}${mode ? `/${mode}` : ''}`, root: ROOT, waitedMs: release.waitedMs, ranMs: Date.now() - ranFrom, status: failed.length ? `${failed.length} failed` : 'ok' });
   release();
 }
-if (stamps.world) console.log(`  (${recordPasses({ root: ROOT, env: process.env, dir: stampDir, world: stamps.world, hook: tier, passes, now: Date.now() })})`);
+if (world) console.log(`  (${recordPasses({ root: ROOT, env: process.env, dir: stampDir, world, hook: tier, passes, now: Date.now() })})`);
 const total = selected.length + ENVIRONMENT.length;
 const took = `${((Date.now() - started) / 1000).toFixed(1)}s`;
 

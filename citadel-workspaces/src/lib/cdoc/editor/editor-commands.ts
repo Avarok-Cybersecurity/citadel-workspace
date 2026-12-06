@@ -4,6 +4,7 @@
  * `commands` and `execute` are derived from.
  */
 import type { CommentValue, PageSetupPatch, ParagraphPatch, Pt100, RunPatch } from './model-values';
+import type { RowHeightRule } from './context-values';
 
 /**
  * A CRDT position (`client:uv clock:uv`), opaque: copied out of a result or a hit test and
@@ -74,14 +75,23 @@ export type EditorCommand =
   | { readonly name: 'deleteColumn' }
   | { readonly name: 'deleteTable' }
   | { readonly name: 'mergeCells' }
+  /** The caret's merged cell back into one cell per grid slot it spans. */
+  | { readonly name: 'splitCell' }
+  /** The grid column widths of the table holding `at` (TableSizes.at), one per column, each at least MIN_COLUMN_WIDTH. */
+  | { readonly name: 'setColumnWidths'; readonly at: EditorPosition; readonly widths: readonly Pt100[] }
+  /** Row `row`'s height rule in the table holding `at`; a height at least MIN_ROW_HEIGHT. */
+  | { readonly name: 'setRowHeight'; readonly at: EditorPosition; readonly row: number; readonly height: RowHeightRule }
   | { readonly name: 'insertImage'; readonly contentId: string; readonly width: Pt100; readonly height: Pt100 }
   | { readonly name: 'insertFootnote'; readonly id: number }
   /** A footnote under an id the editor picks, reported in `created`. */
   | { readonly name: 'insertNewFootnote' }
   /** An image the editor holds at its own size, scaled down to fit one column, never up. */
   | { readonly name: 'insertImageFitted'; readonly contentId: string }
+  /** Links the selection; at a caret inside a link, points that link at `href`; elsewhere inserts the URL as linked text. */
   | { readonly name: 'insertLink'; readonly href: string }
   | { readonly name: 'removeLink' }
+  /** The selected image's alternative text; empty removes it. The selection must be exactly one image. */
+  | { readonly name: 'setImageAlt'; readonly alt: string }
   | { readonly name: 'insertComment'; readonly comment: CommentValue }
   | { readonly name: 'replace'; readonly from: EditorPosition; readonly to: EditorPosition; readonly text: string }
   /** The story the caret is in: the body, or the header, footer or footnote being edited. */
@@ -138,12 +148,16 @@ export const COMMAND_OPCODES: { readonly [N in EditorCommandName]: number } = {
   deleteColumn: 0x16,
   deleteTable: 0x17,
   mergeCells: 0x18,
+  splitCell: 0x1a,
+  setColumnWidths: 0x1b,
+  setRowHeight: 0x1c,
   insertImage: 0x20,
   insertFootnote: 0x21,
   insertNewFootnote: 0x25,
   insertImageFitted: 0x26,
   insertLink: 0x22,
   removeLink: 0x23,
+  setImageAlt: 0x27,
   insertComment: 0x24,
   replace: 0x30,
   selectAll: 0x31,

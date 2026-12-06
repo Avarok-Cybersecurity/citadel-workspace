@@ -9,7 +9,7 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { Button } from '@/components/ui/button';
-import { getBubbleStyles, BUBBLE_MAX_WIDTH , type ReplyableBubbleProps } from './types';
+import { getBubbleStyles, BUBBLE_BOX, BUBBLE_MAX_WIDTH, type ReplyableBubbleProps } from './types';
 import { ReplyQuote } from '@/components/chat/shared/ReplyQuote';
 import { ReplyMenuItem } from '@/components/chat/shared/ReplyMenuItem';
 import { BubbleFooter } from './BubbleFooter';
@@ -133,7 +133,7 @@ export function MarkdownBubble({
           </span>
         )}
 
-        <div className={`min-w-0 rounded-lg px-3 py-2 ${bubbleStyles}`}>
+        <div className={`${BUBBLE_BOX} ${bubbleStyles}`} data-testid="message-bubble">
           {message.reply_to && <ReplyQuote quoted={quoted} isOwn={isOwn} />}
           {/* Own bubbles invert UNCONDITIONALLY, because they are dark in both
               themes: `bg-primary text-primary-foreground`, and --primary is a

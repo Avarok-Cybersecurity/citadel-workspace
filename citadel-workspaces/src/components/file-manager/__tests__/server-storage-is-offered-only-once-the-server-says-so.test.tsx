@@ -28,7 +28,7 @@ function Harness(): JSX.Element {
   const server: UseServerRevfsTreeResult = useServerRevfsTree(7n);
   return (
     <FileManagerTopBar
-      storage={{ kind: 'server' }} peers={[]} peersLoading={false} peerName={null} onOpenStorage={(): void => undefined}
+      storage={{ kind: 'server' }} peers={[]} peersLoading={false} peerName={null} onOpenStorage={(): void => undefined} recent={false} onOpenRecent={(): void => undefined}
       folder={{ filterText: '', onFilterChange: (): void => undefined, onNewFolder: (): void => undefined, onUpload: (): void => undefined, upload: uploadAvailability('/Docs', server.storageOffer) }}
       transfers={{ active: 0, open: false, onToggle: (): void => undefined }}
     />

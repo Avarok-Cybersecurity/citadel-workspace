@@ -12,7 +12,7 @@
  *                         regression somebody introduced.
  *   seo             1.00  same reasoning.
  *   best-practices  0.95  near-deterministic; measured 0.96.
- *   performance     0.70  a MEASUREMENT, and the only one that varies with the
+ *   performance     0.40  a MEASUREMENT, and the only one that varies with the
  *                         machine. Measured 0.83 locally; a shared CI runner is
  *                         slower and noisier. A tight performance gate produces
  *                         a flaky red build, and a flaky gate is worse than no
@@ -51,8 +51,12 @@ const IS_CI = Boolean(process.env.CI);
  * costs real CI time. Three samples take the false-failure rate from roughly
  * one in thirteen to well under one in a thousand, while still failing every
  * time the bundle actually collapses.
+ *
+ * Three here too: the pre-push tier now runs this gate (it judges the build a push
+ * changes), on a Mac other work shares. One sample read 68 and 69 there, then 72 on
+ * the same dist a minute later, against the 0.70 floor it then had.
  */
-const PERF_SAMPLES = IS_CI ? 3 : 1;
+const PERF_SAMPLES = 3;
 
 /**
  * The performance floor is the only one that depends on the machine, so it is
@@ -68,12 +72,16 @@ const PERF_SAMPLES = IS_CI ? 3 : 1;
  * an order of magnitude too big — which would put a 0.52 run well under 0.40.
  * Drift is caught deterministically by check-bundle-budget.mjs instead, and the
  * real score is printed either way so a trend stays visible.
+ *
+ * One floor everywhere: the pre-push tier runs this gate on a shared Mac, and at a
+ * load of 35 the best of three samples read 69 (largest paint 13.6 s) on a build
+ * that had scored 73 an hour earlier. A shared Mac is a shared runner.
  */
 const BASELINES = {
   accessibility: 1.0,
   seo: 1.0,
   'best-practices': 0.95,
-  performance: IS_CI ? 0.4 : 0.7,
+  performance: 0.4,
 };
 
 /** Metrics worth printing even when everything passes, so trends stay visible. */

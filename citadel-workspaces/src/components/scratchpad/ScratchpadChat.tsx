@@ -4,6 +4,7 @@
  * chat; none of a direct chat's peer machinery (connection route, supervisor, pause, call,
  * screenshot notice, chat interest), because those all address the peer, and there is none.
  */
+import { agentRecentStore } from '@/lib/chat/recent/agent-recent-store';
 import { useEffect, useMemo } from 'react';
 import { ChatPane } from '@/components/chat/pane/ChatPane';
 import { peerOpeningPorts } from '@/components/p2p/chat-document/use-chat-documents';
@@ -48,6 +49,7 @@ export function ScratchpadChat({ cid, username, displayName }: ScratchpadChatPro
       blobs: scratchpadBlobs(cid, agentLocalDb, sha256Hex),
       readFile: readBrowserFile,
       sendGate: gate,
+      recent: agentRecentStore,
     });
   }, [cid, username, displayName, gate]);
   return <ScratchpadPane transport={transport} />;
@@ -57,5 +59,5 @@ const header = (): JSX.Element => <ScratchpadHeader />;
 
 /** The scratchpad as it is shown, over any scratchpad transport (the polish harness renders this). */
 export function ScratchpadPane({ transport }: { transport: ChatTransport }): JSX.Element {
-  return <ChatPane transport={transport} pause={null} header={header} />;
+  return <ChatPane transport={transport} pause={null} header={header} titleBarNote={null} />;
 }

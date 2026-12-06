@@ -24,9 +24,8 @@
   },
   "scripts/lib/polish-harness/scenarios-file-manager.jsx": {
     "TS2345": 2,
-    "TS2322": 10,
-    "TS2740": 1,
-    "TS2741": 1
+    "TS2322": 5,
+    "TS2740": 1
   },
   "scripts/lib/polish-harness/scenarios-file-openers.jsx": {
     "TS2322": 6,

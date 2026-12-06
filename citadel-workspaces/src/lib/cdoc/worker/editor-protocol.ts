@@ -31,6 +31,10 @@ export type EditorRequestBody =
   | { readonly kind: 'addImage'; readonly bytes: Uint8Array; readonly maxBytes: number }
   | { readonly kind: 'selectionText' }
   | { readonly kind: 'styles' }
+  /** What is at the selection: the "CDX" context record. */
+  | { readonly kind: 'context' }
+  /** The body tables laid out on `page`: the "CDF" table frames record. */
+  | { readonly kind: 'tableFrames'; readonly page: number }
   /** What the editor holds of a picture: its record, or that it is pending or missing. */
   | { readonly kind: 'image'; readonly contentId: string }
   /** The picture could not be fetched: draw it as a box saying `label` (retry: it may be asked again). */
@@ -74,6 +78,8 @@ export interface EditorResults {
   selectionText: { readonly text: string };
   /** A "CDS" style sheet. */
   styles: { readonly record: Uint8Array };
+  context: { readonly record: Uint8Array };
+  tableFrames: { readonly record: Uint8Array };
   image: { readonly lookup: ImageLookup };
   pictureMissing: { readonly contentId: string };
   pictureIds: { readonly ids: readonly string[] };
@@ -88,4 +94,4 @@ export interface EditorResults {
 
 export type EditorKind = EditorRequestBody['kind'];
 
-export const EDITOR_KINDS: readonly EditorKind[] = ['editorOpen', 'apply', 'applyRemote', 'hitTest', 'snapshot', 'awareness', 'peerView', 'pageSizes', 'invalidatePages', 'stateVector', 'encodeDiff', 'encodeDiffChunked', 'gc', 'addImage', 'selectionText', 'styles', 'image', 'pictureMissing', 'pictureIds', 'exportAs', 'missingPatterns'];
+export const EDITOR_KINDS: readonly EditorKind[] = ['editorOpen', 'apply', 'applyRemote', 'hitTest', 'snapshot', 'awareness', 'peerView', 'pageSizes', 'invalidatePages', 'stateVector', 'encodeDiff', 'encodeDiffChunked', 'gc', 'addImage', 'selectionText', 'styles', 'context', 'tableFrames', 'image', 'pictureMissing', 'pictureIds', 'exportAs', 'missingPatterns'];

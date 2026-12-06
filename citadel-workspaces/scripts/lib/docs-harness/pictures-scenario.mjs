@@ -91,6 +91,10 @@ export async function picturesSurviveReopen(browser, engine, viewport, scheme, o
     await page.goto(`${origin}/?pictures=reopen`);
     if (scheme === 'dark') await page.evaluate(() => document.documentElement.classList.add('dark'));
     await page.locator('canvas[data-layer="page"]').first().waitFor({ timeout: 60_000 });
+    // On a phone the ribbon's tabs are under its one row's More.
+    const more = page.getByTestId('docs-ribbon-more');
+    await more.or(page.getByTestId('docs-ribbon-tab-insert')).first().waitFor();
+    if (await more.isVisible()) await more.click();
     await page.getByTestId('docs-ribbon-tab-insert').click();
     await page.getByTestId('ribbon-picture-file').setInputFiles({ name: 'picture.png', mimeType: 'image/png', buffer: await pictureBytes(page) });
     const inserted = await until(page, 'the inserted picture', (m) => m.n > 0);

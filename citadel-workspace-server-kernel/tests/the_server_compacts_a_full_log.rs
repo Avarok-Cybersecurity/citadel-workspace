@@ -46,7 +46,7 @@ fn compacted(seen: &[BroadcastMessage], node: &str) -> Vec<u64> {
         .collect()
 }
 
-/// The text a new reader of `node` ends up with.
+/// The text a new reader of `node` ends up with, from the server's snapshot.
 async fn read_back(kernel: &common::member_test_utils::GateKernel, node: &str) -> (u64, String) {
     let DocumentsResponse::Updates {
         snapshot: Some(snapshot),
@@ -56,6 +56,8 @@ async fn read_back(kernel: &common::member_test_utils::GateKernel, node: &str) -
     else {
         panic!("a new reader was not sent a snapshot");
     };
+    // Labelled with the format it is written in, not its updates' (1, from append_request).
+    assert_eq!(snapshot.doc_version, u32::from(cdoc_crdt::FORMAT_VERSION));
     let mut reader = Replica::from_snapshot(&snapshot.bytes);
     for update in &updates {
         reader.absorb(&update.update);

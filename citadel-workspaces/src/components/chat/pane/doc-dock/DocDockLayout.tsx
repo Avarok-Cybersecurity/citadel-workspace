@@ -14,6 +14,7 @@ import { MessageSquare, PanelRightClose } from 'lucide-react';
 import { dockMotion, type DockMotion, type DockView } from '@/lib/chat/doc-dock/dock-view';
 import { cn } from '@/lib/utils';
 import type { DocDock } from './use-doc-dock';
+import { DockSeparator } from './DockSeparator';
 
 /** The folded conversation's rail: its one 44px control and a margin either side. */
 export const DOCK_RAIL_PX: number = 56;
@@ -64,6 +65,9 @@ export function DocDockLayout({ dock, document, unread, focusConversation, child
   const unfoldButton: RefObject<HTMLButtonElement> = useRef<HTMLButtonElement>(null);
   const [moving, landed] = useMoving(dock);
   const { view, measure, revealed } = dock;
+  // A drag's width, shown while it is under way; kept (dock.resize) when it is let go.
+  const [dragged, setDragged] = useState<number | null>(null);
+  const shownWidth: number = dragged ?? dock.width;
 
   useLayoutEffect((): (() => void) => {
     const element: HTMLDivElement | null = container.current;
@@ -99,11 +103,11 @@ export function DocDockLayout({ dock, document, unread, focusConversation, child
           aria-label="Messages"
           data-testid="doc-dock-conversation"
           onAnimationEnd={onLanded}
-          style={docked ? { width: dock.width, ...motionStyle } : motionStyle}
+          style={docked ? { width: shownWidth, ...motionStyle } : motionStyle}
           className={cn('flex min-h-0 flex-col bg-background', docked ? 'relative z-10 shrink-0 border-l border-border' : 'min-w-0 flex-1', slides(['dock', 'undock', 'unfold']) && 'dock-motion')}
         >
           {docked && (
-            <div className="flex min-h-[44px] shrink-0 items-center gap-2 border-b border-border pl-3 pr-1">
+            <div className="doc-chrome-row flex shrink-0 items-center gap-2 border-b border-border pl-3 pr-1">
               <h2 className="min-w-0 flex-1 truncate text-sm font-medium text-foreground">Messages</h2>
               <button type="button" className={TOGGLE} aria-label="Hide messages" title="Hide messages" data-testid="doc-dock-fold" onClick={dock.fold}>
                 <PanelRightClose className="h-4 w-4" aria-hidden="true" />
@@ -111,6 +115,10 @@ export function DocDockLayout({ dock, document, unread, focusConversation, child
             </div>
           )}
           {children}
+          {docked && (
+            <DockSeparator width={shownWidth} range={dock.range} onDrag={setDragged}
+              onResize={(width: number): void => { setDragged(null); dock.resize(width); }} />
+          )}
         </section>
       )}
       {view === 'folded' && (

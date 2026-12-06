@@ -76,7 +76,7 @@ Docs' production code imports 42 stack modules. The ones that become ports (part
   `cdoc_wasm_pdf_bg.wasm` (2,285,476), pinned by `citadel-workspaces/vendor/cdoc/PROVENANCE.json` to citadel-docs
   4fec991, while the kernel's `cdoc-crdt` is pinned to 5f514c5 (`Cargo.toml:54`): two pins of one repo.
 - Glue: `citadel-workspaces/vendor/cdoc` (`cdoc_wasm_editor.js`, `cdoc_wasm_pdf.js`), mounted read-only into the dev
-  container at `docker-compose.yml:302-303`, written by `citadel-workspaces/scripts/sync-cdoc-wasm.sh`.
+  container at `docker-compose.yml:302-303`, written by `scripts/build-cdoc-engine.mjs` (from citadel-docs CI's build).
 - Assets at stable URLs: `lib/cdoc/asset-urls.ts:7-10` (`/cdoc/...wasm`, `/fonts/cdoc/`, `/cdoc/patterns/`).
   Fonts: `citadel-workspaces/public/fonts/cdoc` (Carlito, 2.6 MB). Patterns: `citadel-workspaces/public/cdoc/patterns`.
 - Vite: the PWA precaches the shell and the Docs binary together, including `.tex` patterns

@@ -27,6 +27,10 @@ import { browserDocumentFiles } from '@/lib/document-files';
 import type { RevfsNode } from '@/types/revfs-types';
 import type { ReactNode } from 'react';
 import { DocsFileScreen } from './DocsFileScreen';
+import { RecentlyOpened } from './recent/RecentlyOpened';
+import { SharedLiveDocuments } from './recent/SharedLiveDocuments';
+import { agentRecentStore } from '@/lib/chat/recent/agent-recent-store';
+import { appTranscripts } from '@/lib/chat/recent/messenger-transcripts';
 
 function OpenedFile({ fm, v, node }: { fm: UseFileManagerContentResult; v: FileManagerView; node: RevfsNode }): JSX.Element {
   const folder: string = parentPath(node.path);
@@ -63,6 +67,10 @@ export const FileManagerContent: () => JSX.Element = (): JSX.Element => {
   const folder: RevfsNode | null = at?.type === 'directory' ? at : null;
   const opened: RevfsNode | null = at?.type === 'file' ? at : null;
   const peerName: string | null = fm.storageMode === TreeScope.Peer && fm.peerRegistered ? fm.storageLabel : null;
+  const recent: boolean = fm.place.location.recent;
+  // What two peers have in common opens on their storage's top folder: its files, and the live
+  // documents shared in their chat.
+  const sharedWith: bigint | null = !recent && folder !== null && fm.currentPath === '/' && fm.storage.kind === 'peer' && fm.peerRegistered ? fm.storage.cid : null;
 
   // Under the list, beside the inspector; under everything when there is no list.
   const footer: ReactNode = (
@@ -84,15 +92,15 @@ export const FileManagerContent: () => JSX.Element = (): JSX.Element => {
     <div className="flex h-full min-w-0 flex-col bg-background">
       <FileManagerTopBar
         storage={fm.storage} peers={fm.registeredPeers} peersLoading={fm.peersLoading} peerName={peerName}
-        onOpenStorage={fm.place.openStorage}
-        folder={folder === null ? null : {
+        onOpenStorage={fm.place.openStorage} recent={recent} onOpenRecent={fm.place.openRecent}
+        folder={folder === null || recent ? null : {
           filterText: fm.filterText, onFilterChange: fm.setFilterText,
           onNewFolder: () => v.actions.newFolder(fm.currentPath), onUpload: () => v.actions.upload(fm.currentPath),
           upload: uploadAvailability(fm.currentPath, fm.storageOffer),
         }}
         transfers={{ active: v.transfers.active, open: v.transfersOpen, onToggle: () => v.setTransfersOpen(!v.transfersOpen) }}
       />
-      {browsing && opened === null && (
+      {browsing && !recent && opened === null && (
         <FileManagerAddressBar
           tree={fm.tree} path={fm.currentPath} onOpenFolder={fm.place.openFolder} back={fm.place.back} up={fm.place.up}
           countLabel={folder ? itemCountLabel(folder.children ?? []) : null}
@@ -101,7 +109,8 @@ export const FileManagerContent: () => JSX.Element = (): JSX.Element => {
         />
       )}
       <div className="flex min-h-0 flex-1 flex-col">
-        <Body fm={fm} v={v} shown={shown} footer={footer} opened={opened} />
+        {sharedWith !== null && <SharedLiveDocuments transcripts={appTranscripts} peerCid={sharedWith} peers={fm.registeredPeers} />}
+        {recent ? <RecentlyOpened store={agentRecentStore} account={fm.myCid} peers={fm.registeredPeers} /> : <Body fm={fm} v={v} shown={shown} footer={footer} opened={opened} />}
       </div>
       {!browsing && footer}
       <FileManagerModals fm={fm} v={v} />
