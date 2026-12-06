@@ -318,8 +318,20 @@ const dist = join(root, 'dist');
  * agent's SupervisorNotification (retry-watch.ts, wired in ServerReconnectWatcher). Both must be
  * on the landing page: a reload while the server is out of reach comes back to that row alone,
  * and a watch that loaded later would miss the retries reported before it did.
+ *
+ * 352.8 -> 354.6 (2026-12-06), for the friendlier Calendar and calendars in chats (PR #360).
+ * Master measured 352.7; the PR 354.5, measured by building with master's src/ in place of the
+ * PR's and restoring it. No Calendar module is on the path; all of it loads with CalendarMount
+ * or the chat header's lazy ChatCalendar. The growth is in two shared assets: the one global
+ * stylesheet, +1.2 KB (22.9 -> 24.1), the utility classes the guide, its slides and the chat
+ * calendar use, which Tailwind emits into index.css whichever chunk uses them; and vendor-icons,
+ * +0.5 KB (12.4 -> 12.9), the eight icons only the Calendar imports (CalendarPlus, CalendarRange,
+ * FileDown, FileUp, Globe2, MapPin, Sunrise, Sunset), which vite.config.ts's manualChunks puts in
+ * the one lucide chunk with every other icon. The entry chunk is +0.1 KB (the chat scopes in
+ * manifest-shape.ts and the chat header's slot). Lower it by splitting the icons by the surface
+ * that uses them, so a lazy surface's icons load with it.
  */
-const BUDGET_KB = 352.8;
+const BUDGET_KB = 354.6;
 
 /**
  * Modules that must stay OFF the critical path, checked against the source
