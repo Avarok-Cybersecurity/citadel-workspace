@@ -92,8 +92,8 @@ The hooks run tiers of it, installed by the root \`prepare\` script (\`npm insta
 
 | hook | runs |
 |---|---|
-| pre-commit, pre-merge-commit | static gates whose source reads the staged paths, eslint on staged files, \`cargo fmt\` for touched crates. Not the gates that drive a browser or a built bundle: pre-push and CI run those |
-| pre-push | by what the pushed commits change: UI -> typecheck, eslint, vitest, the browser gates, UI gates; Rust -> fmt, clippy, tests of that workspace; scripts/workflows -> every parent gate. Always: submodule work committed, pointers pushed |
+| pre-commit, pre-merge-commit | static gates whose source reads the staged paths, eslint on staged files, \`cargo fmt\` for touched crates. Not the gates that drive a built bundle: pre-push and CI run those |
+| pre-push | the cheap gates and the ones that used to fail late, by what the pushed commits change: UI -> eslint, the bundle budget, UI gates; Rust -> fmt, the wasm client check, the codec's vendored module; scripts/workflows -> every parent gate. Always: submodule work committed, pointers pushed. Left to CI and a full \`node scripts/preflight.mjs\` (lib/preflight-ci-only.mjs): cargo clippy and tests, vitest, the UI typecheck, the browser gates |
 
 **Pushing.** Inside \`git push\` the pre-push hook only VERIFIES: git holds the connection to the
 remote open for the whole hook, and GitHub drops it during a long one. Run the tier first, with no

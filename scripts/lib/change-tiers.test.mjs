@@ -78,6 +78,7 @@ const CHECKS = [
   c('slow static', ['ui', 'not-pre-commit'], { script: 'x', source: '', cwdArea: 'citadel-workspaces', wholeRepo: false, browser: true }),
   c('clippy root', ['rust:root']),
   c('heavy bundle', []),
+  c('ui vitest', ['ui', 'ci-only']),
 ];
 const names = (hook, paths) => selectChecks(CHECKS, hook, paths, CRATES).map((x) => x.name);
 
@@ -98,5 +99,5 @@ test('pre-push of a script change runs every parent gate', () => {
 });
 
 test('full runs everything but the staged-file variants', () => {
-  assert.deepEqual(names('full', []), ['env', 'pointers', 'ui static', 'parent static', 'vitest', 'slow static', 'clippy root', 'heavy bundle']);
+  assert.deepEqual(names('full', []), ['env', 'pointers', 'ui static', 'parent static', 'vitest', 'slow static', 'clippy root', 'heavy bundle', 'ui vitest']);
 });
