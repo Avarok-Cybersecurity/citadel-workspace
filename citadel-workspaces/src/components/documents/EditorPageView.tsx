@@ -51,8 +51,8 @@ export function EditorPageView({ editor, renderer, zoom, dpr, onZoomChange, onPa
   // The surface's geometry changes every render; the drags read the latest.
   const latest: { current: EditorSurface } = useRef<EditorSurface>(surface);
   latest.current = surface;
-  const locate = useCallback((target: EventTarget | null, x: number, y: number): PagePoint | null => latest.current.locate(target, x, y), []);
-  const endCrop = useCallback((): void => { setCropping(false); editor.focus(); }, [editor]);
+  const locate: EditorSurface['locate'] = useCallback((target: EventTarget | null, x: number, y: number): PagePoint | null => latest.current.locate(target, x, y), []);
+  const endCrop: () => void = useCallback((): void => { setCropping(false); editor.focus(); }, [editor]);
   const drop: PictureDropHandlers = usePictureDrop({
     landing: (page: number, x: number, y: number) => editor.landing(page, x, y), locate, showPreview: setPreview, ribbon, pictures: menu.pictures, onError,
   });

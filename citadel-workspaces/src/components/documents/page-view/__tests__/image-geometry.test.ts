@@ -7,7 +7,7 @@
 import { describe, expect, it } from 'vitest';
 import type { ImageFrame } from '@/lib/cdoc/editor/controller';
 import type { EditorPosition } from '@/lib/cdoc/editor/editor-commands';
-import { croppedBox, croppedTo, landedBox, MIN_CROP_KEPT, MIN_IMAGE_SIDE, PLACEHOLDER_SIZE, resizedBox, resizedTo, wholeSize } from '../image-geometry';
+import { croppedBox, croppedTo, landedBox, MIN_CROP_KEPT, MIN_IMAGE_SIDE, PLACEHOLDER_SIZE, resizedBox, resizedTo, wholeSize, type Size } from '../image-geometry';
 import { carriesFiles, offersPictures, thumbnailSize } from '../use-picture-drop';
 
 const P: EditorPosition = new Uint8Array([1]) as EditorPosition;
@@ -27,7 +27,7 @@ describe('resizing by a corner', () => {
   });
 
   it('never goes below the smallest side, keeping the aspect', () => {
-    const size = resizedTo(frame(), 'bottom-right', -100_000, 0, false);
+    const size: Size = resizedTo(frame(), 'bottom-right', -100_000, 0, false);
     expect(Math.min(size.width, size.height)).toBe(MIN_IMAGE_SIDE);
     expect(size.width / size.height).toBeCloseTo(4 / 3, 2);
     expect(resizedTo(frame(), 'bottom-left', 100_000, -100_000, true)).toEqual({ width: MIN_IMAGE_SIDE, height: MIN_IMAGE_SIDE });
@@ -45,14 +45,14 @@ describe('cropping by an edge', () => {
   });
 
   it('gives back what an outward drag uncovers, and no crop at all is none', () => {
-    const half = frame({ left: 50_000, top: 0, right: 0, bottom: 0 });
+    const half: ImageFrame = frame({ left: 50_000, top: 0, right: 0, bottom: 0 });
     expect(wholeSize(half)).toEqual({ width: 8000, height: 3000 });
     expect(croppedTo(half, 'left', -2000)).toEqual({ left: 25_000, top: 0, right: 0, bottom: 0 });
     expect(croppedTo(half, 'left', -100_000)).toBeNull();
   });
 
   it('never crops past the opposite crop', () => {
-    const right = frame({ left: 0, top: 0, right: 60_000, bottom: 0 });
+    const right: ImageFrame = frame({ left: 0, top: 0, right: 60_000, bottom: 0 });
     expect(croppedTo(right, 'left', 100_000)?.left).toBe(100_000 - 60_000 - MIN_CROP_KEPT);
   });
 
