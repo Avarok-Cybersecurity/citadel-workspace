@@ -2,7 +2,10 @@
  * The doc view's finish, measured on the doc-dock harness (check-doc-dock-geometry.mjs):
  *
  * Dividers: the document's title bar and the docked conversation's "Messages" header share one
- * height (`.doc-chrome-row`), so their bottom borders are one line: equal to 0.5px, at four widths.
+ * height (`.doc-chrome-row`), so their bottom borders are one line: heights and bottoms equal to
+ * 0.5px, at four widths, with the dock at its narrowest and the document at its least. There too
+ * the title bar's text stays clear of its controls (title-bar.mjs), and docked at its narrowest
+ * every hash bubble still wraps inside the conversation.
  *
  * Long tokens: every bubble holding a 64-hex hash (own and a member's, text, markdown, replies),
  * at full width and docked: each line of its text inside the bubble, the bubble inside the
@@ -15,6 +18,7 @@
  * inside its range, never leaving the document under its least width; the width survives a reload.
  */
 import { box, inside, openDocument, settled } from './measure.mjs';
+import { titleBarTextClear } from './title-bar.mjs';
 
 /** dock-geometry.ts: the document's least width, the conversation's, the most it may be dragged to, one key's step. */
 const DOC_MIN_PX = 480;
@@ -24,14 +28,27 @@ const KEY_STEP_PX = 16;
 const ALIGN_WIDTHS = [1024, 1280, 1600, 2000];
 const HALF_PX = 0.5;
 
+/** The separator's keys: the dock at its narrowest, then at its widest (the document at its least). */
+const EXTREMES = [['Home', 'dock narrowest'], ['End', 'document least']];
+const CONVERSATION = '[data-testid="doc-dock-conversation"]';
+
 export async function dividersMeet(page, height, label, check) {
   for (const width of ALIGN_WIDTHS) {
     await page.setViewportSize({ width, height });
     await settled(page);
-    const bar = await box(page.locator('[data-testid="document-host"] > header'));
-    const head = await box(page.locator('[data-testid="doc-dock-conversation"] > div').first());
-    const [a, b] = [bar.y + bar.height, head.y + head.height];
-    check(Math.abs(a - b) <= HALF_PX, `${label} at ${width}px: the title bar's bottom border (${a}) and the Messages header's (${b}) are one line`);
+    for (const [key, extreme] of EXTREMES) {
+      await page.getByTestId('doc-dock-separator').focus();
+      await press(page, key);
+      await settled(page);
+      const at = `${label} at ${width}px, ${extreme}`;
+      const bar = await box(page.locator('[data-testid="document-host"] > header'));
+      const head = await box(page.locator('[data-testid="doc-dock-conversation"] > div').first());
+      const [a, b] = [bar.y + bar.height, head.y + head.height];
+      check(Math.abs(a - b) <= HALF_PX && Math.abs(bar.height - head.height) <= HALF_PX,
+        `${at}: the title bar (${bar.height}px, bottom ${a}) and the Messages header (${head.height}px, bottom ${b}) are one height and one line`);
+      await titleBarTextClear(page, at, check);
+      if (key === 'Home') await longTokensWrap(page, CONVERSATION, at, check);
+    }
   }
 }
 
