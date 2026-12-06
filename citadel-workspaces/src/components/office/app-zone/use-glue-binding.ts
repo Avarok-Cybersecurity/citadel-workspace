@@ -21,7 +21,7 @@ export function useFirstPartyWorld(): FirstPartyWorld {
   const roster: MutableRefObject<readonly RosterMember[]> = useRef<readonly RosterMember[]>(Object.values(state.members));
   tree.current = withWorkspaceRoot(state.nodes, workspaceName);
   roster.current = Object.values(state.members);
-  const [world] = useState<FirstPartyWorld>(() => ({ tree: () => tree.current, roster: () => roster.current }));
+  const [world] = useState<FirstPartyWorld>((): FirstPartyWorld => ({ tree: (): Readonly<Record<string, PageNode>> => tree.current, roster: (): readonly RosterMember[] => roster.current }));
   return world;
 }
 

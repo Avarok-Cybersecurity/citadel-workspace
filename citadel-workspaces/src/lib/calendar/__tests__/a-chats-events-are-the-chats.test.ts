@@ -6,6 +6,7 @@
  */
 import { renderHook, waitFor } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
+import type { PageNode } from '@/lib/citadel-apps/runtime/nodes-port';
 import { WORKSPACE_ROOT_ID } from '@/lib/workspace-constants';
 import type { CalendarEngine } from '../engine/calendar-engine';
 import { checkEvent, type EventCheck, type EventDraft } from '../event-draft';
@@ -40,7 +41,7 @@ describe("a chat's Calendar", () => {
   it("shows each member what the others put in the chat, and only their own private events", async () => {
     const values: Map<string, Uint8Array> = new Map();
     const group: TopicGroup = new TopicGroup();
-    const tree = treeOf({ [WORKSPACE_ROOT_ID]: null });
+    const tree: Record<string, PageNode> = treeOf({ [WORKSPACE_ROOT_ID]: null });
     const amy: Member = member('amy', values, tree, group);
     const bob: Member = member('bob', values, tree, group);
     await save(amy, 'amy-1', {});

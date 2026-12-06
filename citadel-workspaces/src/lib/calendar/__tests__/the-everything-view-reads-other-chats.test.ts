@@ -9,6 +9,7 @@ import { describe, expect, it } from 'vitest';
 import type { AppInstall } from 'citadel-workspace-client-ts';
 import type { GlueBound, GlueHandle } from '@/components/office/app-zone/app-zone-environment';
 import { installOf } from '@/test/app-install-fixture';
+import type { PageNode } from '@/lib/citadel-apps/runtime/nodes-port';
 import { WORKSPACE_ROOT_ID } from '@/lib/workspace-constants';
 import { CALENDAR_APP_ID } from '../app-id';
 import type { CalendarEngine } from '../engine/calendar-engine';
@@ -16,10 +17,10 @@ import { accessibleSources, type CalendarSource } from '../sources/calendar-sour
 import { chatReader, ChatUnbound, type ChatReader } from '../sources/chat-reads';
 import { CHAT_ELSEWHERE, useEverything, type SourceLoad } from '../sources/use-everything';
 import { event, realEngine } from './engine-rig';
-import { memberGlue, member, TopicGroup, treeOf } from './tree-rig';
+import { memberGlue, member, TopicGroup, treeOf, type Member } from './tree-rig';
 
 const engine: CalendarEngine = realEngine();
-const tree = treeOf({ [WORKSPACE_ROOT_ID]: null, n1: WORKSPACE_ROOT_ID });
+const tree: Record<string, PageNode> = treeOf({ [WORKSPACE_ROOT_ID]: null, n1: WORKSPACE_ROOT_ID });
 const group: TopicGroup = new TopicGroup();
 const design: AppInstall = installOf(CALENDAR_APP_ID, { GroupChat: { group_id: 'g-design', members: ['amy', 'bob'] } }, { id: 'design' });
 const withBob: AppInstall = installOf(CALENDAR_APP_ID, { PeerChat: { members: ['amy', 'bob'] } }, { id: 'with-bob' });
@@ -55,7 +56,7 @@ const chatsById = (): Map<string, AppInstall> => new Map([['group:g-design', des
 const sources: CalendarSource[] = accessibleSources({ installs: INSTALLS, me: 'amy', pages: [{ id: 'n1', name: 'Planning', parentId: null }], chatLabel: (c) => c.kind });
 
 function everything(readChat: ChatReader | null): { current: ReadonlyMap<string, SourceLoad> } {
-  const page = member('amy', new Map(), tree, group);
+  const page: Member = member('amy', new Map(), tree, group);
   return renderHook(() => useEverything(page.ports, engine, sources, 'page:n1', true, readChat)).result;
 }
 
@@ -64,7 +65,7 @@ const titles = (load: SourceLoad | undefined): unknown => (load?.kind === 'ready
 describe("the everything view's chats", () => {
   it("reads each chat's events through its own install, one at a time, and lets each go", async () => {
     const b: Binder = binder(chatStores());
-    const result = everything(chatReader(chatsById(), b.bind, engine));
+    const result: { current: ReadonlyMap<string, SourceLoad> } = everything(chatReader(chatsById(), b.bind, engine));
     await waitFor(() => expect(b.closed).toHaveLength(2));
     await waitFor(() => expect(titles(result.current.get('peer:bob'))).toEqual([['chat', 'Lunch with Bob']]));
     expect(titles(result.current.get('group:g-design'))).toEqual([['chat', 'Design review']]);
@@ -73,14 +74,14 @@ describe("the everything view's chats", () => {
 
   it('says why a chat could not be read, and still reads the others', async () => {
     const b: Binder = binder(chatStores(), new Set(['design']));
-    const result = everything(chatReader(chatsById(), b.bind, engine));
+    const result: { current: ReadonlyMap<string, SourceLoad> } = everything(chatReader(chatsById(), b.bind, engine));
     await waitFor(() => expect(titles(result.current.get('peer:bob'))).toEqual([['chat', 'Lunch with Bob']]));
     expect(result.current.get('group:g-design')).toEqual({ kind: 'failed', reason: 'This page is already running as many apps as it can, so Calendar was not started.' });
     expect(b.closed.sort()).toEqual(['design', 'with-bob']);
   });
 
   it('says where to see a chat when the page cannot read it', async () => {
-    const result = everything(null);
+    const result: { current: ReadonlyMap<string, SourceLoad> } = everything(null);
     await waitFor(() => expect(result.current.get('peer:bob')).toEqual({ kind: 'failed', reason: CHAT_ELSEWHERE }));
   });
 
