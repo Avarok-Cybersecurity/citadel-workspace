@@ -78,7 +78,7 @@ export function BubbleFooter({ message, isOwn, onRetry }: BubbleFooterProps): JS
       </div>
       {detailsOpen && statusIcon && (
         <StatusPanel id={panelId}>
-          <MessageStatusDetails message={message} />
+          <MessageStatusDetails message={message} isOwn={isOwn} />
         </StatusPanel>
       )}
       {isOwn && message.status === 'pending' && awaitingAcceptFrom !== null && (

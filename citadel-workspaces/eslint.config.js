@@ -63,7 +63,10 @@ export default tseslint.config(
       // rule's default role list omits `region`, so the two tools disagreed and
       // the accessible fix was the lint error. axe is the one holding the WCAG
       // criterion, so the list is widened rather than the fix reverted.
-      "jsx-a11y/no-noninteractive-tabindex": ["error", { roles: ["region", "tabpanel"] }],
+      // `article`: a chat message is focusable so the keyboard can ask for its
+      // context menu (Menu key, Shift+F10), the focusable-article pattern of
+      // WAI-ARIA's feed (components/chat/shared/bubble-menu).
+      "jsx-a11y/no-noninteractive-tabindex": ["error", { roles: ["region", "tabpanel", "article"] }],
       "react-hooks/exhaustive-deps": "error",
       // Disabled: HMR optimization warning, not code quality issue
       // Many UI components legitimately export variants alongside components
