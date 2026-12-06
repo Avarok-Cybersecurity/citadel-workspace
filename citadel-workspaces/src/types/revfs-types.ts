@@ -60,6 +60,11 @@ export enum RevfsFileState {
   Received = 'Received',
   /** Server-stored file - encrypted on Citadel server, downloadable by owner */
   ServerStored = 'ServerStored',
+  /**
+   * A live document of the chat this storage belongs to (/Documents): metadata only, no bytes
+   * anywhere. It opens the document in its chat. Appended: these values are persisted.
+   */
+  LiveDocument = 'LiveDocument',
 }
 
 export enum RevfsOpType {
@@ -75,6 +80,11 @@ export enum RevfsOpType {
   SyncResponse = 'SyncResponse',
   /** Ask the uploader of the file at `path` to send it; see share-on-request.ts. */
   ShareRequest = 'ShareRequest',
+  /**
+   * Keep a live document's entry in /Documents (lib/revfs/live-documents.ts). A client that
+   * predates it applies nothing and acknowledges, so it never shows the entry. Appended.
+   */
+  PlaceLiveDocument = 'PlaceLiveDocument',
 }
 
 // ============================================================================
@@ -122,6 +132,8 @@ export interface RevfsOperation {
   newName?: string;
   /** Destination path for Move/Copy operations */
   destPath?: string;
+  /** What the sender of a SyncRequest can show, so the answer leaves out what it cannot. */
+  features?: readonly string[];
   timestamp: number;
 }
 
@@ -142,3 +154,10 @@ export const PROTECTED_DIRS: ReadonlySet<string> = new Set([
   SENT_FILES_DIR,
   RECEIVED_FILES_DIR,
 ]);
+
+/** Where a chat's live documents are kept, one entry per document. */
+export const DOCUMENTS_DIR: "/Documents" = '/Documents';
+/** The file type a live document's entry carries. */
+export const LIVE_DOCUMENT_TYPE: "application/vnd.citadel.live-document" = 'application/vnd.citadel.live-document';
+/** Named in a SyncRequest's `features` by a client that shows live document entries. */
+export const LIVE_DOCUMENTS_FEATURE: "live-documents" = 'live-documents';

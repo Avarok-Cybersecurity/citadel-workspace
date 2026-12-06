@@ -14,7 +14,7 @@ import { useState, type DragEvent, type KeyboardEvent, type MouseEvent } from 'r
 import type { RevfsNode } from '@/types/revfs-types';
 import type { SelectMode } from '@/hooks/useVFSSelection';
 import { activateOnKey } from '@/lib/a11y';
-import { isDownloadableState } from '@/lib/revfs/file-states';
+import { opensOnActivation } from './item-permissions';
 import type { VFSItemActions } from './vfs-item-actions';
 
 export interface ItemActivation {
@@ -43,7 +43,7 @@ export function useItemActivation(
 ): ItemActivation {
   const [dragOver, setDragOver] = useState(false);
   const isDir: boolean = node.type === 'directory';
-  const opens: boolean = isDir || isDownloadableState(node.fileState);
+  const opens: boolean = isDir || opensOnActivation(node);
 
   const open = (): void => {
     if (isDir) actions.openFolder(node.path);
