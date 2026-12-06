@@ -10,9 +10,12 @@
  * (lib/ci-gates.mjs `heavy`), and preflight names each of them as skipped. Everything else is
  * run -- a new CI gate is included by default.
  */
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { deriveGates, nodeRequirement } from './ci-gates.mjs';
+
+/** The package whose production build is dist/ (preflight-build-first.mjs). */
+const BUNDLE_AREA = 'citadel-workspaces';
 
 /**
  * Gates that genuinely cannot run on a checkout, keyed by command, with what they need.
@@ -21,6 +24,21 @@ import { deriveGates, nodeRequirement } from './ci-gates.mjs';
 export const NEEDS_MORE_THAN_A_CHECKOUT = new Map([
   ['scripts/check-production-image.mjs', 'drives a real browser against a built production Docker image'],
   ['scripts/lib/assert-pe-subsystem.mjs', 'inspects the Windows release binary, which only the cross-compile job produces'],
+]);
+
+/**
+ * CI steps that run a check but yield no derived gate, by step name, with where that check runs
+ * instead or why it cannot run here. ci-step-coverage.test.mjs fails on any other such step: an
+ * inline `eslint .` was never derived, and client-ts lint reached a person only in CI.
+ */
+export const NOT_DERIVED = new Map([
+  ['Run Type Check - citadel-workspaces', "preflight.mjs runs it by hand as 'typecheck' (CI runs it from the root)"],
+  ['Run Unit Tests', "preflight.mjs runs it by hand as 'unit tests', with the parent paths the tests read"],
+  ['Run Integration Test', 'needs the Docker stack'],
+  ['Run Playwright Tests', 'needs the Docker stack'],
+  ['The suite', "the tenant worker's tests need deploy/tenant-worker's own install (`npm ci` there), which a checkout lacks"],
+  ["The macOS app's updater was not tested on this runner", 'a warning that names the test, not a check'],
+  ['Write the UX score to the run summary', "reruns the check the step before it runs (derived as 'run check:ux-score') to write its score for the run"],
 ]);
 
 /**
@@ -53,6 +71,7 @@ export const NOT_ON_PRE_COMMIT = new Map([
   ['scripts/check-submodule-work-is-committed.mjs', 'asks whether submodule edits are committed, which a commit in the submodule is in the middle of doing'],
   ['scripts/check-lockfiles-are-complete.mjs', 'resolves all eleven cargo workspaces, fetching git deps and crates on a cold cache (~35 s); pre-push runs it on every push'],
   ['scripts/check-harness-types.mjs', 'type-checks the harness scenarios with all of src/ (13 s measured); pre-push runs it'],
+  ['npx --no-install eslint . --max-warnings 0', "lints a whole package (the UI's: 31 s measured); pre-commit lints the staged UI files, pre-push every package"],
   ['scripts/agent-release-state.mjs', "asks GitHub for the published releases over the network; pre-push runs it whenever the agent's inputs changed"],
 ]);
 
@@ -72,10 +91,12 @@ function read(root, path) {
   }
 }
 
-/** The script a check executes, for reading its source: `node x.mjs`, or the npm script's target. */
+/** The script a check executes, for reading its source: `node x.mjs`, a shell script, or the npm script's target. */
 function scriptOf(root, gate) {
   const [cmd, first, second] = gate.argv;
   if (cmd === 'node') return join(gate.cwd, first === '--test' ? second : first);
+  if (cmd === 'bash') return join(gate.cwd, first === '-n' ? second : first);
+  if (cmd.endsWith('.sh')) return join(gate.cwd, cmd);
   if (cmd !== 'npm') return null;
   const pkg = JSON.parse(readFileSync(join(gate.cwd, 'package.json'), 'utf8'));
   const body = pkg.scripts?.[first === 'test' ? 'test' : second] ?? '';
@@ -101,7 +122,9 @@ export function derivedChecks(root) {
     }
     run.push(gate);
     const script = scriptOf(root, gate);
-    const area = relative(root, gate.cwd).split('/')[0] || null;
+    // A package's own script run from the root (`node citadel-workspaces/scripts/x.mjs`) belongs to that package.
+    const owner = script ? relative(root, script).split('/')[0] : null;
+    const area = relative(root, gate.cwd).split('/')[0] || (owner && existsSync(join(root, owner, 'package.json')) ? owner : null);
     const key = gateKey(gate.argv);
     const wrapper = LOCAL_CREDENTIALS.get(key);
     const argv = wrapper ? ['node', wrapper, ...gate.argv] : gate.argv;
@@ -115,8 +138,9 @@ export function derivedChecks(root) {
       env: gate.env,
       kind: gate.heavy ? 'heavy' : 'static',
       // The `npm run build` before a gate builds dist/; `readsBuild` gates judge it (lib/ci-gates.mjs).
-      buildsDist: gate.prerequisite,
-      readsBuild: gate.readsBuild,
+      // dist/ is the UI bundle: a build in another package (client-ts, before its tests) is not it.
+      buildsDist: gate.prerequisite && area === BUNDLE_AREA,
+      readsBuild: gate.readsBuild && area === BUNDLE_AREA,
       area,
       script: script ? relative(root, script) : null,
       sources: gate.sources,
