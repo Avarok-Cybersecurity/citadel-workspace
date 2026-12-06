@@ -11,7 +11,8 @@ import type {
   RevfsFileMetadata,
   TreeKey,
 } from '@/types/revfs-types';
-import { RevfsOpType } from '@/types/revfs-types';
+import { RevfsOpType, LIVE_DOCUMENTS_FEATURE } from '@/types/revfs-types';
+import * as liveOps from './live-document-ops';
 import { withSerialLock } from '@/lib/serial-queue';
 import {
   peerTreeKey,
@@ -125,12 +126,14 @@ export class RevfsService {
   uploadFileToPeer(myCid: bigint, peerCid: bigint, dir: string, name: string, meta: RevfsFileMetadata, content: Uint8Array): Promise<boolean> { return withSerialLock(peerTreeKey(myCid, peerCid), () => fileOps.uploadFileToPeer(this.fileCtx(), myCid, peerCid, dir, name, meta, content)); }
   removeFileFromPeer(myCid: bigint, peerCid: bigint, path: string): Promise<boolean> { return withSerialLock(peerTreeKey(myCid, peerCid), () => fileOps.removeFileFromPeer(this.fileCtx(), myCid, peerCid, path)); }
   downloadFileFromPeer(myCid: bigint, peerCid: bigint, path: string): Promise<string | undefined> { return fileOps.downloadFileFromPeer(this.fileCtx(), myCid, peerCid, path); }
+  placeLiveDocument(myCid: bigint, peerCid: bigint, doc: liveOps.LiveDocument, at: number): Promise<boolean> { return withSerialLock(peerTreeKey(myCid, peerCid), () => liveOps.peerPlaceLiveDocument(this.dirCtx(), myCid, peerCid, doc, at)); }
   addSentFile(myCid: bigint, peerCid: bigint, t: { fileName: string; fileSize: number; fileType: string; transferId: string }): Promise<void> { return withSerialLock(peerTreeKey(myCid, peerCid), () => fileOps.addSentFile(this.fileCtx(), myCid, peerCid, t)); }
   addReceivedFile(myCid: bigint, peerCid: bigint, t: { fileName: string; fileSize: number; fileType: string; transferId: string; downloadPath?: string }): Promise<void> { return withSerialLock(peerTreeKey(myCid, peerCid), () => fileOps.addReceivedFile(this.fileCtx(), myCid, peerCid, t)); }
 
   // ── Server-Scoped Operations (delegated) ──────────────────────────────
 
   serverMkdir(myCid: bigint, path: string): Promise<void> { return withSerialLock(serverTreeKey(myCid), () => dirOps.serverMkdir(this.dirCtx(), myCid, path)); }
+  serverPlaceLiveDocument(myCid: bigint, doc: liveOps.LiveDocument, at: number): Promise<void> { return withSerialLock(serverTreeKey(myCid), () => liveOps.serverPlaceLiveDocument(this.dirCtx(), myCid, doc, at)); }
   serverRmdir(myCid: bigint, path: string): Promise<void> { return withSerialLock(serverTreeKey(myCid), () => dirOps.serverRmdir(this.dirCtx(), myCid, path)); }
   serverRename(myCid: bigint, path: string, name: string): Promise<void> { return withSerialLock(serverTreeKey(myCid), () => dirOps.serverRename(this.dirCtx(), myCid, path, name)); }
   serverMove(myCid: bigint, src: string, dest: string): Promise<void> { return withSerialLock(serverTreeKey(myCid), () => dirOps.serverMove(this.dirCtx(), myCid, src, dest)); }
@@ -188,7 +191,7 @@ export class RevfsService {
   async requestSync(myCid: bigint, peerCid: bigint, timeoutMs: number = SYNC_ANSWER_TIMEOUT_MS): Promise<SyncOutcome> {
     const answered: Promise<boolean> = awaitTreeChange(this.state, peerTreeKey(myCid, peerCid), timeoutMs);
 
-    const syncReq: RevfsOperation = { op_id: crypto.randomUUID(), op_type: RevfsOpType.SyncRequest, path: '/', timestamp: Date.now() };
+    const syncReq: RevfsOperation = { op_id: crypto.randomUUID(), op_type: RevfsOpType.SyncRequest, path: '/', features: [LIVE_DOCUMENTS_FEATURE], timestamp: Date.now() };
     const sent: boolean = await this.sendOp(peerCid, syncReq);
     // Two different failures, and they were one `false`: a request that never
     // left says nothing about the peer, and "the peer did not answer" sent the

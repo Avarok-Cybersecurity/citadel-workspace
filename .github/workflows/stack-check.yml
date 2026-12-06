@@ -1,0 +1,250 @@
+name: Stack check
+
+# The parent's cheap gates over an SDK, ILM or agent change on its FIRST push, not when a parent
+# PR moves the pin. On a throwaway checkout of this workflow's commit (master's head for a
+# repository_dispatch) the stack is moved onto the commits asked for (.github/actions/stack-tree),
+# nothing pushed; then every failure is reported: pkg (the agent's WASM pkg), gates (validate.yml's
+# node and browser-free npm gates, derived as preflight does: scripts/stack-check.mjs), builds
+# (vendored codec, persisted formats, version bump reported). A lower repository's PR starts it
+# (repository_dispatch, the types-sync App) or someone does by hand. The verdict goes back as
+# repository_dispatch `stack-check-result`, which that repository posts as the commit status
+# "stack-check"; it never makes this run red (.github/actions/stack-judged).
+
+run-name: >-
+  Stack check: agent ${{ inputs.agent_ref || github.event.client_payload.agent_ref }},
+  ILM ${{ inputs.ilm_ref || github.event.client_payload.ilm_ref }},
+  SDK ${{ inputs.sdk_ref || github.event.client_payload.sdk_ref }}
+
+on:
+  repository_dispatch:
+    types: [stack-check]
+  workflow_dispatch:
+    inputs:
+      sdk_ref:
+        description: 'Full 40-character Citadel-Protocol commit'
+        required: true
+      ilm_ref:
+        description: 'Full 40-character intersession-layer-messaging commit'
+        required: true
+      agent_ref:
+        description: 'Full 40-character citadel-agent (citadel-internal-service) commit'
+        required: true
+      report_repo:
+        description: 'Repository to report the verdict to (Citadel-Protocol or citadel-agent); empty for none'
+        required: false
+      report_sha:
+        description: 'Full 40-character commit in report_repo that gets the "stack-check" status'
+        required: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: stack-check-${{ inputs.report_repo || github.event.client_payload.report_repo || 'by-hand' }}-${{ inputs.report_sha || github.event.client_payload.report_sha || github.run_id }}
+  cancel-in-progress: false
+
+jobs:
+  refs:
+    name: The stack asked for
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      sdk: ${{ steps.refs.outputs.sdk }}
+      ilm: ${{ steps.refs.outputs.ilm }}
+      agent: ${{ steps.refs.outputs.agent }}
+      report_repo: ${{ steps.refs.outputs.report_repo }}
+      report_sha: ${{ steps.refs.outputs.report_sha }}
+    steps:
+      - id: refs
+        env:
+          SDK_REF: ${{ inputs.sdk_ref || github.event.client_payload.sdk_ref }}
+          ILM_REF: ${{ inputs.ilm_ref || github.event.client_payload.ilm_ref }}
+          AGENT_REF: ${{ inputs.agent_ref || github.event.client_payload.agent_ref }}
+          REPORT_REPO: ${{ inputs.report_repo || github.event.client_payload.report_repo }}
+          REPORT_SHA: ${{ inputs.report_sha || github.event.client_payload.report_sha }}
+        run: bash scripts/stack-check-refs.sh
+
+  pkg:
+    name: The WASM pkg for that agent
+    needs: refs
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    outputs:
+      failed: ${{ steps.judged.outputs.failed }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: npm
+          cache-dependency-path: package-lock.json
+      - run: node --test scripts/lib/sdk-pin.test.mjs # the SDK re-pin moves SDK lines only
+      - uses: ./.github/actions/rust-toolchain
+      - name: The pinned toolchain
+        run: bash scripts/install-wasm-toolchain.sh
+      - uses: ./.github/actions/stack-tree
+        id: tree
+        continue-on-error: true # a judgment of the stack; see .github/actions/stack-judged
+        with:
+          sdk: ${{ needs.refs.outputs.sdk }}
+          ilm: ${{ needs.refs.outputs.ilm }}
+          agent: ${{ needs.refs.outputs.agent }}
+      - name: Build the pkg
+        id: build
+        if: steps.tree.outcome == 'success'
+        continue-on-error: true
+        run: bash scripts/regenerate-committed-pkg.sh
+      - uses: ./.github/actions/stack-judged
+        id: judged
+        with:
+          outcomes: tree=${{ steps.tree.outcome }} pkg=${{ steps.build.outcome }}
+      - uses: actions/upload-artifact@v4
+        if: steps.build.outcome == 'success'
+        with:
+          name: stack-pkg
+          path: |
+            citadel-workspace-client-ts/pkg/
+            !citadel-workspace-client-ts/pkg/package.json
+          include-hidden-files: true
+
+  gates:
+    name: Every cheap parent gate
+    needs: [refs, pkg]
+    # Without the pkg the gates still run over the committed one: every failure, never the first.
+    if: always() && needs.refs.result == 'success'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    outputs:
+      failed: ${{ steps.judged.outputs.failed }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+          fetch-depth: 0 # origin/master, which gates that read the branch's commits diff against
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: npm
+          cache-dependency-path: package-lock.json
+      - uses: ./.github/actions/rust-toolchain
+      - run: node scripts/stack-check.mjs gates --rebase # this runner's builds; stack-check.mjs says why
+      - uses: ./.github/actions/stack-tree
+        id: tree
+        continue-on-error: true
+        with:
+          sdk: ${{ needs.refs.outputs.sdk }}
+          ilm: ${{ needs.refs.outputs.ilm }}
+          agent: ${{ needs.refs.outputs.agent }}
+      - uses: actions/download-artifact@v4
+        if: steps.tree.outcome == 'success' && needs.pkg.result == 'success' && needs.pkg.outputs.failed == ''
+        with:
+          name: stack-pkg
+          path: citadel-workspace-client-ts/pkg
+      - if: steps.tree.outcome == 'success' && (needs.pkg.result != 'success' || needs.pkg.outputs.failed != '')
+        run: echo "::warning::no pkg was built for this agent; the gates judge the committed one"
+      - run: git remote set-head origin master && sh scripts/bootstrap.sh # npm ci, glue, both clients
+        id: bootstrap
+        if: steps.tree.outcome == 'success'
+        continue-on-error: true
+      - name: Every cheap gate # even when a client no longer builds: that is one failure among all
+        id: gates
+        if: steps.tree.outcome == 'success'
+        continue-on-error: true
+        run: node scripts/stack-check.mjs gates
+      - uses: ./.github/actions/stack-judged
+        id: judged
+        with:
+          outcomes: tree=${{ steps.tree.outcome }} bootstrap=${{ steps.bootstrap.outcome }} gates=${{ steps.gates.outcome }}
+
+  builds:
+    name: Codec, persisted formats, version
+    needs: refs
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    outputs:
+      failed: ${{ steps.judged.outputs.failed }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+          fetch-depth: 0 # the agent-v* tags and the history the version gate diffs
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: npm
+          cache-dependency-path: package-lock.json
+      - uses: ./.github/actions/rust-toolchain
+      - name: The compiler the codec pins
+        working-directory: citadel-workspace-codec
+        run: rustup toolchain install
+      - name: The wasm-bindgen CLI at the codec's version
+        run: |
+          version="$(sed -n '/^name = "wasm-bindgen"$/{n;s/^version = "\(.*\)"$/\1/p;}' citadel-workspace-codec/Cargo.lock)"
+          test -n "$version" || { echo "::error::no wasm-bindgen in citadel-workspace-codec/Cargo.lock"; exit 1; }
+          cargo install wasm-bindgen-cli --locked --version "$version" --root "$RUNNER_TEMP/wasm-bindgen-$version"
+          echo "$RUNNER_TEMP/wasm-bindgen-$version/bin" >> "$GITHUB_PATH"
+      - run: node scripts/stack-check.mjs builds --rebase # as for the gates, above
+      - uses: ./.github/actions/stack-tree
+        id: tree
+        continue-on-error: true
+        with:
+          sdk: ${{ needs.refs.outputs.sdk }}
+          ilm: ${{ needs.refs.outputs.ilm }}
+          agent: ${{ needs.refs.outputs.agent }}
+      - name: Rebuilt and compared
+        id: builds
+        if: steps.tree.outcome == 'success'
+        continue-on-error: true
+        run: node scripts/stack-check.mjs builds --agent-base "${{ steps.tree.outputs.agent_base }}"
+      - name: Would the downloadable agent need a version bump
+        if: steps.tree.outcome == 'success'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          node scripts/agent-release-state.mjs | tee "$RUNNER_TEMP/version.txt"
+          { echo '### version'; sed 's/^/    /' "$RUNNER_TEMP/version.txt"; } >> "$GITHUB_STEP_SUMMARY"
+      - uses: ./.github/actions/stack-judged
+        id: judged
+        with:
+          outcomes: tree=${{ steps.tree.outcome }} builds=${{ steps.builds.outcome }}
+
+  report:
+    name: Verdict
+    needs: [refs, pkg, gates, builds]
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: The verdict
+        id: verdict
+        env:
+          RESULTS: refs=${{ needs.refs.result }} pkg=${{ needs.pkg.result }} gates=${{ needs.gates.result }} builds=${{ needs.builds.result }}
+          FAILED: ${{ needs.pkg.outputs.failed }},${{ needs.gates.outputs.failed }},${{ needs.builds.outputs.failed }}
+        run: bash scripts/stack-check-verdict.sh
+      - uses: actions/create-github-app-token@v1
+        if: needs.refs.outputs.report_repo != ''
+        id: app
+        with:
+          app-id: ${{ vars.TYPES_SYNC_APP_ID }}
+          private-key: ${{ secrets.TYPES_SYNC_APP_PRIVATE_KEY }}
+          owner: Avarok-Cybersecurity
+          repositories: ${{ needs.refs.outputs.report_repo }}
+      - name: Report to the lower repository
+        if: needs.refs.outputs.report_repo != ''
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+          REPO: ${{ needs.refs.outputs.report_repo }}
+          SHA: ${{ needs.refs.outputs.report_sha }}
+          STATE: ${{ steps.verdict.outputs.state }}
+          DESCRIPTION: ${{ steps.verdict.outputs.description }}
+          URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          gh api "repos/Avarok-Cybersecurity/$REPO/dispatches" -f event_type=stack-check-result \
+            -f "client_payload[sha]=$SHA" -f "client_payload[state]=$STATE" \
+            -f "client_payload[description]=$DESCRIPTION" -f "client_payload[target_url]=$URL"
+          echo "told $REPO: $STATE for $SHA"
+      - name: Red only when the stack check itself broke, never for the stack's own verdict
+        if: steps.verdict.outputs.state == 'error'
+        run: exit 1

@@ -25,11 +25,12 @@ async function accessible(page, where) {
  * 24px floor; these dialogs also put a 44px Close or Cancel in their footer.
  */
 async function touchSized(page, viewport, where) {
-  const controls = page.locator('button:visible, summary:visible');
-  for (let i = 0; i < await controls.count(); i += 1) {
-    const box = await controls.nth(i).boundingBox();
-    const name = (await controls.nth(i).textContent())?.trim() || `control ${i}`;
-    const min = await controls.nth(i).evaluate((el) => (el.classList.contains('tap-target') ? 24 : 44));
+  // One snapshot, not a count and then a query per control: the device list re-renders when its
+  // reload settles, and a control counted before that was gone by the time its box was asked for.
+  const controls = await page.evaluate(() => [...document.querySelectorAll('button, summary')]
+    .filter((el) => { const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0 && getComputedStyle(el).visibility !== 'hidden'; })
+    .map((el, i) => { const r = el.getBoundingClientRect(); return { name: el.textContent?.trim() || `control ${i}`, min: el.classList.contains('tap-target') ? 24 : 44, box: { x: r.x, y: r.y, width: r.width, height: r.height } }; }));
+  for (const { name, min, box } of controls) {
     assert.ok(box.width >= min && box.height >= min, `${where}: "${name}" is ${box.width}x${box.height}`);
     assert.ok(inside(box, { x: 0, y: 0, ...viewport }), `${where}: "${name}" leaves the viewport`);
   }

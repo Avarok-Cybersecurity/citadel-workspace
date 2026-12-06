@@ -13,8 +13,15 @@ import { scriptDrivesABrowser } from './preflight-stamp-io.mjs';
 import { uiTestReads } from './ui-test-reads.mjs';
 import { leaveToCi } from './preflight-ci-only.mjs';
 
-/** Root files a production build reads beyond its own directory: the workspace manifest and lockfile. */
-export const BUILD_INPUTS = ['package.json', 'package-lock.json'];
+/**
+ * Everything a production build reads, as paths (a file, or a directory and all under it). The
+ * build and every gate that judges its dist/ are selected by these alone (change-tiers.mjs). The
+ * agent's typescript-client is bundled through the client package (`file:` dependency); the WASM
+ * the bundle serves is the committed citadel-workspace-client-ts/pkg, which `wasm matches its
+ * source` makes every WASM source change regenerate, so the agent's Rust is not an input.
+ */
+export const BUILD_INPUTS = ['citadel-workspaces', 'citadel-workspace-client-ts', 'citadel-internal-service/typescript-client',
+  'package.json', 'package-lock.json'];
 
 /** @param {string} root @returns {{ checks: object[], skipped: [string, string][] }} throws when the workflow cannot be read */
 export function derivedHookChecks(root) {

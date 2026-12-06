@@ -17,7 +17,7 @@ import {
 import type { RevfsState } from './revfs-state';
 import type { RevfsIO } from './revfs-io';
 import { persistTree } from './persist-tree';
-import { countByteKeyRefs, byteKeyFor } from './tree-byte-refs';
+import { countByteKeyRefs, byteKeyFor, removalDeletesBytes } from './tree-byte-refs';
 import { debugLog } from '@/lib/debug-config';
 import type { RevfsIntentResult } from '@/types/revfs-intents';
 
@@ -102,7 +102,8 @@ export async function removeFileFromPeer(
   const sharedElsewhere: boolean =
     fileNode?.fileMetadata !== undefined &&
     countByteKeyRefs(tree, fileNode.fileMetadata.virtualDirectory) > 1;
-  if (fileNode?.fileMetadata && !sharedElsewhere) {
+  // A live document's entry names no bytes (live-documents.ts): removing it is a tree edit only.
+  if (fileNode?.fileMetadata && removalDeletesBytes(tree, fileNode)) {
     const deleted: RevfsIntentResult = await io.execute({
       type: 'backend-delete-file',
       cid: myCid,

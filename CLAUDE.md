@@ -153,6 +153,12 @@ The CI pipeline builds TypeScript dependencies in this order:
 - Both services will need to reload whenever there are edits to either code base.
 - The UI runs IN the docker container, with HMR (see the `ui` service in docker-compose.yml and the Tiltfile). An earlier revision of this file said the opposite.
 - If an error or issue occurs, NEVER skip to the next step or do a workaround. Fix it always.
+- Rust toolchains are pinned per crate by `rust-toolchain.toml`. The SDK uses
+  1.100.0, while the workspace codec, `apps/first-party/*`, `apps/sdk-fixtures`
+  and `crates/photo-decode` use 1.99.0. Keep only the rustup proxies
+  (`~/.cargo/bin`) on PATH and leave `RUSTUP_TOOLCHAIN` unset. Putting a
+  toolchain's `bin/` on PATH overrides the pins, so committed artefacts no
+  longer match CI's `--check`.
 
 ## Backend/Internal Service Changes - CRITICAL
 
@@ -629,6 +635,24 @@ so adding one cannot silently skip the extraction tests.
 ## Citadel SDK Reconnection Behavior
 
 Understanding SDK reconnection patterns is critical for debugging session/P2P issues. This knowledge comes from the SDK reconnection test suite (`citadel_sdk/tests/reconnection_*.rs`).
+
+### Managed links (production default)
+
+Every node built here uses `LinkManagerMode::production()` (managed links);
+`every_node_built_here_has_managed_links.rs` fails if a builder uses Legacy.
+Under managed links the protocol heals a dropped C2S link itself:
+
+- While healing, the page sees only `SupervisorNotification`
+  (`retrying: ServerLink`, `state: Degraded`), not a disconnect.
+- `ServerConnectionLost` arrives only once the heal gives up or the server refuses.
+- "Is the server link down?" is decided in exactly one place,
+  `citadel-workspaces/src/lib/reconnect/server-link.ts`, which reads the same
+  retry store as the R1 retry row. UI that keys off `ServerConnectionLost`
+  alone will never see an outage that heals.
+- A graceful session stop (in the SDK) first sends what was already accepted,
+  within a short deadline, then closes the connection cleanly instead of
+  resetting it. Anything that cannot leave is reported back to the sender as
+  rejected before shutdown, so a message either arrives or is reported.
 
 ### Connection Lifecycle
 

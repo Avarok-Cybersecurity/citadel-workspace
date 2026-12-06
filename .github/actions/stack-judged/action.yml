@@ -1,0 +1,27 @@
+name: What the stack failed, as an output
+description: >-
+  For stack-check.yml's jobs. Their judging steps run with continue-on-error, so a red stack never
+  makes the parent commit the run is attached to red (a dispatched run attaches to master's head);
+  the verdict goes only to the lower repository's commit, as its "stack-check" status. This turns
+  those steps' outcomes into the job's `failed` output. A job's own failure is then left to mean
+  what it should on the parent's commit: the stack check itself is broken.
+inputs:
+  outcomes:
+    description: Space-separated name=outcome pairs, each outcome a judging step's steps.<id>.outcome
+    required: true
+outputs:
+  failed:
+    description: Comma-separated names whose outcome was failure; empty when the stack passed
+    value: ${{ steps.judged.outputs.failed }}
+runs:
+  using: composite
+  steps:
+    - id: judged
+      shell: bash
+      env:
+        OUTCOMES: ${{ inputs.outcomes }}
+      run: |
+        read -ra outcomes <<< "$OUTCOMES"
+        failed=$(printf '%s\n' "${outcomes[@]}" | grep '=failure$' | cut -d= -f1 | paste -sd, - || true)
+        echo "failed=$failed" >> "$GITHUB_OUTPUT"
+        echo "stack failed: ${failed:-nothing}"

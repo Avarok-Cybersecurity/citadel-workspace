@@ -75,7 +75,7 @@ export const secret = () => randomBytes(12).toString("hex");
 export const tenantDomain = (tenant) => `${tenant}.work.avarok.net`;
 
 export async function client(tenant) {
-  return start_client(BASE, endpoint(tenant), tenantDomain(tenant), LOG_FILTER);
+  return start_client(endpoint(tenant), tenantDomain(tenant), LOG_FILTER);
 }
 
 export async function stats(tenant) {

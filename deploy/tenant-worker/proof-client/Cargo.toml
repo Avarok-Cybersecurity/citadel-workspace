@@ -9,6 +9,8 @@ crate-type = ["cdylib"]
 
 [dependencies]
 citadel_sdk = { workspace = true }
+# The identity, certificate and mailbox key types a vouched mailbox key is made of (vouch.rs).
+citadel_user = { workspace = true }
 citadel-workspace-types = { workspace = true }
 wasm-bindgen = { workspace = true }
 wasm-bindgen-futures = { workspace = true }

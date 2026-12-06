@@ -100,7 +100,8 @@ export const Landing: () => JSX.Element = (): JSX.Element => {
 
   return (
     <MobileOnboardingGate>
-    <div className="h-dvh flex items-center relative overflow-hidden bg-background">
+    {/* Scrolls when taller than the screen; main's my-auto centres without pushing above the top. */}
+    <div className="h-dvh flex relative overflow-x-hidden overflow-y-auto bg-background">
       {/* Orphan sessions navbar */}
       <OrphanSessionsNavbar />
 
@@ -143,7 +144,7 @@ export const Landing: () => JSX.Element = (): JSX.Element => {
           background layers are deliberately outside it, since a landmark that
           swallows the navigation is no more useful than none. */}
       <main className={cn(
-        "container mx-auto px-6 sm:px-8 lg:px-12 py-10 md:py-0 relative z-10",
+        "container mx-auto my-auto px-6 sm:px-8 lg:px-12 py-10 md:py-0 relative z-10",
         hasOrphanSessions && "pt-24"
       )}>
         <div className="max-w-xl lg:max-w-2xl animate-fade-in">

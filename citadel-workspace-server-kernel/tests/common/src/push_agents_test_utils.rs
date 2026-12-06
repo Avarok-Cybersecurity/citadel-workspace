@@ -137,6 +137,7 @@ pub async fn spawn_agent(store: &std::path::Path) -> Result<End, Box<dyn Error>>
         bind,
         SERVER_RECONNECT,
         agents::test_transfers(),
+        agents::test_launcher(),
         agents::TEST_SERVER_CERTIFICATE,
     )
     .await?;

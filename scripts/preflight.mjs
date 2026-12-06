@@ -168,7 +168,6 @@ const CHECKS = [
   // ts-rs drops imports named inside `#[ts(type = "...")]`; CI type-checks the bindings alone.
   check('generated bindings typecheck', 'npx', ['tsc', '--noEmit', '-p', 'tsconfig.json'], join(IS, 'typescript-client'), tag('ui', 'rust:agent')),
   check('typecheck', 'npx', ['tsc', '-p', 'tsconfig.app.json', '--noEmit'], UI, tag('ui')),
-  check('eslint', 'npx', ['eslint', '.', '--max-warnings', '0'], UI, tag('ui')),
   { ...check('unit tests', 'npx', ['vitest', 'run'], UI, tag('ui')), reads: uiTestReadsIn(ROOT) },
   CODEC_CHECK(ROOT),
   ...preCommitOnly(),

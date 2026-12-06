@@ -1,4 +1,4 @@
-import { Monitor, Cloud, Upload, Download } from "lucide-react";
+import { Monitor, Cloud, Upload, Download, FileText } from "lucide-react";
 import { RevfsFileState, type RevfsNode } from "@/types/revfs-types";
 import { extensionOf } from '@/lib/citadel-apps/openers/file-extension';
 import { FILE_FAMILY_COLOURS, fileFamily } from '@/lib/file-icons/file-families';
@@ -32,6 +32,7 @@ export const stateConfig: Record<RevfsFileState, FileStateStyle> = {
   [RevfsFileState.Sent]: { icon: Upload, color: 'text-success-emphasis', title: 'Sent' },
   [RevfsFileState.Received]: { icon: Download, color: 'text-primary-accent', title: 'Received' },
   [RevfsFileState.ServerStored]: { icon: Cloud, color: 'text-muted-foreground', title: 'Server stored (downloadable)' },
+  [RevfsFileState.LiveDocument]: { icon: FileText, color: 'text-primary-accent', title: 'Live document (opens in its chat)' },
 };
 
 /**

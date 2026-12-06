@@ -51,8 +51,11 @@ async function account(name) {
   const username = `${name}${Date.now()}`;
   const password = secret();
   await c.register(username, password);
-  const cid = BigInt(await c.connect(username, password));
-  const published = await op(c, (id) => frames.frame_publish(id, randomBytes(32)));
+  // The server takes only a key certified under an identity the account published (its key check
+  // fails closed), so the account publishes one and vouches for its device's key, as the agent does.
+  const signedIn = JSON.parse(await c.connect_vouched(username, password, randomBytes(32)));
+  const cid = BigInt(signedIn.cid);
+  const published = await op(c, (id) => frames.frame_publish(id, Buffer.from(signedIn.key_hex, "hex")));
   check(results, `${name} published a device key`, published.ok?.published === true, short(published));
   const listed = await op(c, (id) => frames.frame_devices(id, cid));
   const device = listed.ok?.devices?.[0];
