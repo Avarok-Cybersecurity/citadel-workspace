@@ -8,7 +8,7 @@ import {
   sentLabel
 } from '../delivery-wait';
 
-const SENT_AT = 1_790_000_000_000;
+const SENT_AT: number = 1_790_000_000_000;
 
 describe('a direct message waiting for its receipt', () => {
   it('reads as on its way while a receipt could still be coming', () => {
@@ -18,7 +18,7 @@ describe('a direct message waiting for its receipt', () => {
 
   // The owner's "Sup?": three days on one tick, labelled "Sent to server".
   it('says it has not arrived once the receipt is overdue', () => {
-    const threeDays = 3 * 24 * 60 * 60 * 1000;
+    const threeDays: number = 3 * 24 * 60 * 60 * 1000;
     expect(sentLabel(SENT_AT, SENT_AT + threeDays)).toBe(NOT_DELIVERED_LABEL);
     expect(awaitsDelivery('sent', SENT_AT, SENT_AT + NOT_DELIVERED_AFTER_MS)).toBe(true);
   });

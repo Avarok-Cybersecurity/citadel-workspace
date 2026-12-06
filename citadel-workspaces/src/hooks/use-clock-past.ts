@@ -5,8 +5,8 @@ import { useEffect, useState } from 'react';
  * `null` is a moment that never comes.
  */
 export function useClockPast(at: number | null): boolean {
-  const [past, setPast] = useState<boolean>(() => at !== null && Date.now() >= at);
-  useEffect(() => {
+  const [past, setPast]: [boolean, (next: boolean) => void] = useState<boolean>(() => at !== null && Date.now() >= at);
+  useEffect((): (() => void) | undefined => {
     if (at === null) {
       setPast(false);
       return undefined;
@@ -17,8 +17,8 @@ export function useClockPast(at: number | null): boolean {
       return undefined;
     }
     setPast(false);
-    const timer: ReturnType<typeof setTimeout> = setTimeout(() => setPast(true), wait);
-    return () => clearTimeout(timer);
+    const timer: ReturnType<typeof setTimeout> = setTimeout((): void => setPast(true), wait);
+    return (): void => clearTimeout(timer);
   }, [at]);
   return past;
 }

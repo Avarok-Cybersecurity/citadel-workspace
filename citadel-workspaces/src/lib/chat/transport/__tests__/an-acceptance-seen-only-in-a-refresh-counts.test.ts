@@ -13,7 +13,7 @@ import { listsRegistered, peerStatus } from '../peer-status';
 import type { P2PMessengerManager } from '@/lib/p2p/p2p-messenger-manager';
 import type { AcceptancePort } from '../chat-transport';
 
-const PEER = { cid: 2002n, name: 'bob' };
+const PEER: { readonly cid: bigint; readonly name: string } = { cid: 2002n, name: 'bob' };
 
 function acceptance(): AcceptancePort {
   // The acceptance port never reaches the messenger; it is the status port's other half.
@@ -30,7 +30,7 @@ describe('acceptance learned from the registry refresh', () => {
   });
 
   it('clears the wait when a refresh lists the peer as registered', () => {
-    let accepted = 0;
+    let accepted: number = 0;
     const stop: () => void = acceptance().onAccepted((): void => { accepted += 1; });
     eventEmitter.emit('p2p:peers-updated', { allPeers: [], registeredPeers: [{ cid: 3003n }] });
     expect(accepted).toBe(0);

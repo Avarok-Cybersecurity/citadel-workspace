@@ -12,7 +12,7 @@ import { BubbleFooter } from '../BubbleFooter';
 import type { P2PMessage } from '@/lib/p2p';
 import { NOT_DELIVERED_AFTER_MS, NOT_DELIVERED_LABEL, SENT_LABEL } from '@/lib/chat/transport/delivery-wait';
 
-const NOW = 1_790_000_000_000;
+const NOW: number = 1_790_000_000_000;
 
 function sent(at: number): P2PMessage {
   return { id: 'm1', content: 'Sup?', sender_cid: 1n, recipient_cid: 2n, timestamp: at, status: 'sent' } as unknown as P2PMessage;

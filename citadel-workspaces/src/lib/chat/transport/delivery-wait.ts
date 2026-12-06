@@ -9,10 +9,10 @@
 import type { MessageStatus } from 'citadel-internal-service-wasm-client';
 
 /** A receipt is a round trip between two agents; past this the wait is worth showing. */
-export const NOT_DELIVERED_AFTER_MS = 60_000;
+export const NOT_DELIVERED_AFTER_MS: number = 60_000;
 
-export const SENT_LABEL = 'Sent, waiting for delivery';
-export const NOT_DELIVERED_LABEL = 'Not delivered yet, retrying';
+export const SENT_LABEL: string = 'Sent, waiting for delivery';
+export const NOT_DELIVERED_LABEL: string = 'Not delivered yet, retrying';
 
 export function awaitsDelivery(status: MessageStatus, sentAt: number, now: number): boolean {
   return status === 'sent' && now - sentAt >= NOT_DELIVERED_AFTER_MS;
