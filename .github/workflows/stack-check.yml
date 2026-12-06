@@ -12,9 +12,9 @@ name: Stack check
 #   builds  the vendored codec rebuilt and compared, the agent's persisted formats against the
 #           pinned agent, and whether the agent would need a version bump (reported, not failed)
 # Started by a lower repository's PR (its stack-check.yml, with the types-sync App, which can
-# send repository_dispatch but not post statuses), or by hand; every ref is explicit. The
-# verdict goes back as repository_dispatch `stack-check-result`, which that repository's
-# stack-check.yml turns into the commit status "stack-check", linked to this run.
+# send repository_dispatch but not post statuses), or by hand; every ref is explicit. The verdict
+# goes back as repository_dispatch `stack-check-result`, which that repository's stack-check.yml
+# turns into the commit status "stack-check", linked to this run.
 
 run-name: >-
   Stack check: agent ${{ inputs.agent_ref || github.event.client_payload.agent_ref }},
@@ -136,6 +136,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           submodules: recursive
+          fetch-depth: 0 # origin/master, which gates that read the branch's commits diff against
       - uses: actions/setup-node@v4
         with:
           node-version: '20'
@@ -156,9 +157,8 @@ jobs:
           path: citadel-workspace-client-ts/pkg
       - if: needs.pkg.result != 'success'
         run: echo "::warning::no pkg was built for this agent; the gates judge the committed one"
-      # npm ci, the agent client's WASM glue from that pkg, both TypeScript clients built: the
-      # one setup the hooks' gates need, as every clone gets it.
-      - run: sh scripts/bootstrap.sh
+      # bootstrap.sh: the one setup the hooks' gates need (npm ci, that pkg's glue, both clients).
+      - run: git remote set-head origin master && sh scripts/bootstrap.sh
       - name: Every cheap gate
         run: node scripts/stack-check.mjs gates
 
