@@ -21,14 +21,6 @@ import type { GroupReaction, Reaction } from 'citadel-workspace-client-ts';
 
 export type { GroupReaction, Reaction };
 
-/**
- * The fixed set offered by the picker and accepted off the wire. The workspace server refuses
- * anything else for a node channel, so this is the server's list (citadel-workspace-types
- * group_chat.rs), checked equal by reaction-emojis-match-the-server.test.ts. Only ever appended to.
- */
-export const REACTION_EMOJIS: readonly string[] = [
-  '👍', '❤️', '😂', '😮', '😢', '🎉', '🙏', '🔥', '👏', '😍', '🤔', '😅', '👀', '💯', '✅', '🚀', '😊', '😎', '🙌', '💪', '🤝', '😡', '🥳', '👎', '💡', '⭐', '🤯', '😴', '👋', '🎯', '☕', '❌',
-];
 
 /**
  * One reaction entry is the agent's `Reaction`: `at` is the reactor's clock, in milliseconds, when
@@ -49,16 +41,21 @@ export function toServerReaction(entry: Reaction): GroupReaction {
   return { emoji: entry.emoji, reactorCid: entry.reactorCid, at: BigInt(entry.at), active: entry.active };
 }
 
-export interface ReactionChip {
-  emoji: string;
-  count: number;
-  /** Whether the viewing user is among the reactors. */
-  mine: boolean;
-  reactorCids: bigint[];
-}
 
-export function isReactionEmoji(value: unknown): value is string {
-  return typeof value === 'string' && REACTION_EMOJIS.includes(value);
+/**
+ * Whether `value` is shaped like one emoji: pictographs and the joiners, selectors, skin tones
+ * and flag letters that build them, at most REACTION_MAX_LENGTH code units. Not markup, not text.
+ *
+ * The fold runs on the landing page's path (group events arrive there) and checks shape only:
+ * which emojis exist is the picker's list (reaction-emojis.ts), kept off that path, and decides
+ * what is offered and drawn. One a newer peer sends is held, not drawn, until this client knows
+ * it. The workspace server and the agent still refuse anything outside their lists.
+ */
+const REACTION_MAX_LENGTH: number = 16;
+const EMOJI_SHAPE: RegExp = /^(?:\p{Extended_Pictographic}|\u200D|\uFE0F|\p{Regional_Indicator}|\p{Emoji_Modifier})+$/u;
+
+export function isReactionShape(value: unknown): value is string {
+  return typeof value === 'string' && value.length <= REACTION_MAX_LENGTH && EMOJI_SHAPE.test(value);
 }
 
 function sameSlot(entry: Reaction, change: ReactionChange): boolean {
@@ -67,14 +64,14 @@ function sameSlot(entry: Reaction, change: ReactionChange): boolean {
 
 /**
  * The reactions after `change`, or null when it changes nothing -- a
- * redelivery, a copy older than what is held, or an emoji outside the set.
+ * redelivery, a copy older than what is held, or a value that is not an emoji.
  * Null rather than the same array so a caller can skip the write and the event.
  */
 export function foldReaction(
   current: readonly Reaction[] | undefined,
   change: ReactionChange,
 ): Reaction[] | null {
-  if (!isReactionEmoji(change.emoji) || !Number.isFinite(change.at)) return null;
+  if (!isReactionShape(change.emoji) || !Number.isFinite(change.at)) return null;
   const list: readonly Reaction[] = current ?? [];
   const held: Reaction | undefined = list.find((entry) => sameSlot(entry, change));
   if (held && held.at >= change.at) return null;
@@ -100,14 +97,4 @@ export function toggleReaction(
     at: held ? Math.max(now, held.at + 1) : now,
     active: !(held?.active ?? false),
   };
-}
-
-/** One chip per emoji with at least one live reaction, in picker order. */
-export function reactionChips(current: readonly Reaction[] | undefined, self: bigint | null): ReactionChip[] {
-  const live: Reaction[] = (current ?? []).filter((e) => e.active);
-  return REACTION_EMOJIS.flatMap((emoji: string): ReactionChip[] => {
-    const reactorCids: bigint[] = live.filter((e) => e.emoji === emoji).map((e) => e.reactorCid);
-    if (reactorCids.length === 0) return [];
-    return [{ emoji, count: reactorCids.length, mine: self !== null && reactorCids.includes(self), reactorCids }];
-  });
 }

@@ -15,7 +15,7 @@ import { Button } from '@/components/ui/button';
 import { MessageBubble } from '@/components/p2p/bubbles';
 import { AwaitingAcceptContext } from '@/components/p2p/bubbles/awaiting-accept';
 import { DeliveryTicksContext } from '@/components/p2p/bubbles/delivery-ticks';
-import { reactionChips, type ReactionChip } from '@/lib/reactions/reaction-state';
+import { reactionChips, type ReactionChip } from '@/lib/reactions/reaction-emojis';
 import type { ReactionBinding } from '@/components/chat/shared/reactions/reaction-binding';
 import type { ChatDocumentLink } from '@/components/p2p/hooks/useP2PTabs';
 import type { ChatMessage } from '@/lib/chat/transport/chat-transport';

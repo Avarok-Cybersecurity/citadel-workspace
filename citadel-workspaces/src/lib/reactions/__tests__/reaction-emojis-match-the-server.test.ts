@@ -9,7 +9,7 @@
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { REACTION_EMOJIS } from '../reaction-state';
+import { REACTION_EMOJIS } from '../reaction-emojis';
 
 const ROOT: string = resolve(__dirname, '../../../../..');
 const SERVER: string = resolve(ROOT, 'citadel-workspace-types/src/group_chat.rs');

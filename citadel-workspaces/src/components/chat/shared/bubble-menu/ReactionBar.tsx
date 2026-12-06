@@ -9,7 +9,7 @@
 import { Plus } from 'lucide-react';
 import { ContextMenuItem } from '@/components/ui/context-menu';
 import { cn } from '@/lib/utils';
-import { REACTION_EMOJIS } from '@/lib/reactions/reaction-state';
+import { REACTION_EMOJIS } from '@/lib/reactions/reaction-emojis';
 import type { ReactionBinding } from '../reactions/reaction-binding';
 
 interface ReactionBarProps {

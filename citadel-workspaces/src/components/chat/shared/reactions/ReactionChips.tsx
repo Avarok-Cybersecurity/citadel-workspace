@@ -8,7 +8,7 @@
  */
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
 import { cn } from '@/lib/utils';
-import type { ReactionChip } from '@/lib/reactions/reaction-state';
+import type { ReactionChip } from '@/lib/reactions/reaction-emojis';
 import { reactorsLabel, type ReactionBinding } from './reaction-binding';
 
 interface ReactionChipsProps {

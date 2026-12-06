@@ -5,7 +5,7 @@
  * types; this is the one shape both are handed, so the picker and the chips
  * are written once.
  */
-import type { ReactionChip } from '@/lib/reactions/reaction-state';
+import type { ReactionChip } from '@/lib/reactions/reaction-emojis';
 
 export interface ReactionBinding {
   chips: ReactionChip[];

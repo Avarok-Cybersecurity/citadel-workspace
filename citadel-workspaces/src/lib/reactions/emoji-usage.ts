@@ -4,7 +4,7 @@
  * Pure: a count per emoji in, a ranking out. Kept per device, never synced: it is a shortcut,
  * not a preference anyone else needs. Before there is any history the bar shows DEFAULT_FREQUENT.
  */
-import { REACTION_EMOJIS } from './reaction-state';
+import { REACTION_EMOJIS } from './reaction-emojis';
 
 /** How many emojis the bar offers before "+". */
 export const FREQUENT_COUNT: number = 4;

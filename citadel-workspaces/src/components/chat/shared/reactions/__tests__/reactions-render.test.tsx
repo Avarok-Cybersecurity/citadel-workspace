@@ -8,7 +8,7 @@ import { describe, it, expect, vi } from 'vitest';
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { ReactionChips } from '../ReactionChips';
-import { REACTION_EMOJIS } from '@/lib/reactions/reaction-state';
+import { REACTION_EMOJIS } from '@/lib/reactions/reaction-emojis';
 import { TextBubble } from '@/components/p2p/bubbles/TextBubble';
 import type { ReactionBinding } from '../reaction-binding';
 import type { P2PMessage } from '@/lib/p2p';
