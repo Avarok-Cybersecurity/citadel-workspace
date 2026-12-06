@@ -25,7 +25,8 @@
  *    folded into citadel-workspaces/ and its gates into validate.yml.)
  *  - Arguments are part of a gate: `build-gates-index.mjs` without `--check` WRITES docs/GATES.md.
  *  - The checkout is checked first and alone (ENVIRONMENT): on an uninitialised tree, 80 true
- *    failures used to bury the one that named the cause a thousand lines down.
+ *    failures used to bury the one that named the cause a thousand lines down. Every one of those
+ *    preconditions runs, and all that fail are listed together, before preflight stops.
  *  - The submodule-pointer guard is here because an unpushed submodule commit kills every CI job
  *    at checkout, before it reports anything about the code.
  *  - Cargo gates are hand-listed (the derivation reads node and npm gates only), behind a cargo
@@ -44,7 +45,8 @@ import { cargoWorkspaceChecks, derivedHookChecks, uiTestReadsIn } from './lib/pr
 import { prerequisiteProblem } from './lib/prerequisites.mjs';
 import { crateOf, selectChecks } from './lib/change-tiers.mjs';
 import { pushedPaths, stagedPaths } from './lib/changed-paths.mjs';
-import { printFailures, runChecks, runFatal } from './lib/preflight-run.mjs';
+import { parallelSafe, printFailures, runChecks } from './lib/preflight-run.mjs';
+import { CODEC_CHECK, leaveToCi } from './lib/preflight-ci-only.mjs';
 import { STAMP_DIR, distStaleness, planStamps, recordPasses } from './lib/preflight-stamp-io.mjs';
 import { afterFailedBuild, buildFirst } from './lib/preflight-build-first.mjs';
 import { stampedLine } from './lib/preflight-stamp.mjs';
@@ -82,7 +84,7 @@ if (tier === 'pre-push' && (process.argv.indexOf('--remote') < 0 || !remote)) {
 const tag = (...tiers) => new Set(tiers);
 const check = (name, cmd, args, cwd, tiers) => ({ name, cmd, args, cwd, env: {}, tiers });
 
-/** The checkout itself, first and fatal: every other check reads it. */
+/** The checkout itself, first and fatal: every other check reads it. All run; all failures are listed. */
 const ENVIRONMENT = [
   check('submodules are populated', 'node', ['scripts/check-submodules-are-populated.mjs'], ROOT, tag('env')),
   check('hooks are installed', 'node', ['scripts/check-hooks-are-installed.mjs'], ROOT, tag('env')),
@@ -168,9 +170,10 @@ const CHECKS = [
   check('typecheck', 'npx', ['tsc', '-p', 'tsconfig.app.json', '--noEmit'], UI, tag('ui')),
   check('eslint', 'npx', ['eslint', '.', '--max-warnings', '0'], UI, tag('ui')),
   { ...check('unit tests', 'npx', ['vitest', 'run'], UI, tag('ui')), reads: uiTestReadsIn(ROOT) },
+  CODEC_CHECK(ROOT),
   ...preCommitOnly(),
   ...cargo,
-];
+].map(leaveToCi);
 
 if (process.argv.includes('--print-plan')) {
   // writeFileSync to fd 1: process.exit after console.log truncates a piped write at 8 KB.
@@ -197,7 +200,12 @@ if (process.argv.includes('--dry-run')) {
   process.exit(0);
 }
 console.log(`preflight --tier ${tier}${paths.length ? `: ${paths.length} changed path(s)` : ''}`);
-await runFatal(ENVIRONMENT);
+const unmet = await runChecks(ENVIRONMENT);
+if (unmet.length > 0) {
+  printFailures(unmet, ENVIRONMENT.length);
+  console.error('Stopping here, at the preconditions: every remaining check reads this tree, so each would\nfail for the reasons above and bury them.');
+  process.exit(1);
+}
 const stamps = planOrDie();
 console.log(`  (${noteOf(stamps)})`);
 if (tier === 'pre-push') judgePush({ root: ROOT, refs, mode, stamps, stampDir });
@@ -217,7 +225,7 @@ const { build, rest } = buildFirst({ toRun, all: CHECKS, stale: distStaleness(RO
 const passes = [];
 // Anything beyond the node gates (cargo, tsc, vitest, a browser) waits for the machine-wide lock, and
 // for CITADEL_HOOK_LOCK_HONOUR's lock directory when it is set (a stop-gap lock some lanes still use).
-const heavy = build !== null || toRun.some((c) => c.cmd !== 'node');
+const heavy = build !== null || toRun.some((c) => !parallelSafe(c));
 const lock = join(dirname(stampDir), 'hook.lock');
 const what = `preflight --tier ${tier}${mode ? ` (${mode})` : ''} in ${ROOT}`;
 const release = heavy ? await acquire({ lock, what, say: (line) => console.log(`  ${line}`), waitMs: 5000, deadline: Infinity, honour: process.env.CITADEL_HOOK_LOCK_HONOUR ?? null }) : null;

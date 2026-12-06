@@ -14,8 +14,9 @@
  * for long enough that a later reader went looking for the test gap it already
  * covers.
  *
- * This compares the two `[workspace] members` lists against the matrices in
- * validate.yml. Deliberate exclusions belong in EXCLUDED below, WITH a reason,
+ * This compares the two `[workspace] members` lists against the crates the
+ * fmt, clippy and test jobs in validate.yml name: in a matrix, or as the
+ * `cargo <kind> -p <crate>` steps a consolidated job runs one by one. Deliberate exclusions belong in EXCLUDED below, WITH a reason,
  * so that skipping a crate is a decision someone wrote down rather than a gap
  * nobody noticed.
  *
@@ -64,8 +65,8 @@ function members(manifestPath) {
   }));
 }
 
-/** Crate names listed under a job's matrix in the workflow. */
-function matrixCrates(workflow, jobName) {
+/** Crate names a job covers: its matrix's list, and every `cargo <verb> -p <crate>` it runs. */
+function jobCrates(workflow, jobName, verb) {
   const job = workflow.split(`\n  ${jobName}:`)[1];
   if (job === undefined) {
     fail(`validate.yml has no job named "${jobName}" — this checker is looking for a job that no longer exists, which would make it pass vacuously.`);
@@ -75,6 +76,7 @@ function matrixCrates(workflow, jobName) {
   const names = new Set();
   for (const m of scope.matchAll(/-\s+crate:\s*([\w-]+)/g)) names.add(m[1]);
   for (const m of scope.matchAll(/^\s+-\s+([a-z][\w-]+)\s*$/gm)) names.add(m[1]);
+  for (const m of scope.matchAll(new RegExp(`cargo ${verb}\\s+-p\\s+([\\w-]+)`, 'g'))) names.add(m[1]);
   return names;
 }
 
@@ -98,7 +100,9 @@ if (all.length < 8) {
  */
 function wholesaleDirs(kind) {
   const dirs = new Set();
-  const jobs = workflow.split(/\n  (?=[a-z][\w-]*:)/);
+  // Per step, not per job: a job running many gates has many working directories, and only the
+  // one on the step that runs the wholesale command says which workspace it covered.
+  const steps = workflow.split(/\n  (?=[a-z][\w-]*:)/).flatMap((job) => job.split(/\n {6}- /));
   // A job covering a whole workspace at once, rather than crate by crate.
   const WHOLESALE = {
     fmt: /cargo fmt\s+--all/,
@@ -106,12 +110,11 @@ function wholesaleDirs(kind) {
     test: /cargo (?:nextest run|test)\s+--workspace/,
   };
   const wanted = WHOLESALE[kind];
-  for (const job of jobs) {
-    if (!wanted.test(job)) continue;
-    // Steps that set no working-directory operate on the repo root.
-    const wds = [...job.matchAll(/working-directory:\s*(\S+)/g)].map((m) => m[1]);
-    if (wds.length === 0) dirs.add('.');
-    for (const wd of wds) dirs.add(wd.replace(/\/$/, ''));
+  for (const step of steps) {
+    if (!wanted.test(step)) continue;
+    // A step that sets no working-directory operates on the repo root.
+    const wd = step.match(/working-directory:\s*(\S+)/)?.[1];
+    dirs.add(wd === undefined ? '.' : wd.replace(/\/$/, ''));
   }
   return dirs;
 }
@@ -121,13 +124,13 @@ function wholesaleDirs(kind) {
 // nowhere. A guard that only checks linting cannot report that, and the gap was
 // found by audit rather than by CI.
 for (const job of ['fmt', 'clippy', 'test']) {
-  // The per-crate matrix job's name in the workflow, which is not the kind.
-  const JOB_NAMES = { fmt: 'fmt', clippy: 'clippy', test: 'rust-tests' };
-  const covered = matrixCrates(workflow, JOB_NAMES[job]);
+  // The job that runs each kind crate by crate, which is not the kind: fmt is a tier-0 gate.
+  const JOB_NAMES = { fmt: 'fast-gates', clippy: 'clippy', test: 'rust-tests' };
+  const covered = jobCrates(workflow, JOB_NAMES[job], job);
   if (!covered) continue;
   const wholesale = wholesaleDirs(job);
   if (covered.size < 3) {
-    fail(`The "${job}" matrix parsed as ${covered.size} crate(s); expected at least 3. The matrix changed shape and this checker is no longer reading it.`);
+    fail(`The "${JOB_NAMES[job]}" job names ${covered.size} crate(s) for ${job}; expected at least 3. The job changed shape and this checker is no longer reading it.`);
     continue;
   }
   for (const member of all) {
@@ -144,7 +147,7 @@ for (const job of ['fmt', 'clippy', 'test']) {
       fail(
         `Crate "${name}" (${member.dir}, from ${member.workspace}) has no "${job}" job.\n` +
         `    A gate that never runs against a path cannot fail, so this crate's ${job} status is unknown, not clean.\n` +
-        `    Fix: add it to the ${job} matrix in ${WORKFLOW} (crates outside the root workspace need a working-directory),\n` +
+        `    Fix: add a \`cargo ${job} -p\` step or matrix entry for it to ${JOB_NAMES[job]} in ${WORKFLOW} (crates outside the root workspace need a working-directory),\n` +
         `    or add "${member.declared}" to EXCLUDED in ${'scripts/check-crate-coverage.mjs'} with the reason.`,
       );
     }

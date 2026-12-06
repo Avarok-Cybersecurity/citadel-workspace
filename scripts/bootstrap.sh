@@ -19,11 +19,7 @@ fi
 git submodule update --init --recursive
 npm ci
 
-# The agent client imports the WASM glue beside it; the committed, stamp-verified copy is in pkg/.
-for f in citadel_internal_service_wasm_client.js citadel_internal_service_wasm_client.d.ts \
-         citadel_internal_service_wasm_client_bg.wasm citadel_internal_service_wasm_client_bg.wasm.d.ts; do
-  cp "citadel-workspace-client-ts/pkg/$f" "citadel-internal-service/typescript-client/$f"
-done
+scripts/place-committed-wasm-glue.sh
 (cd citadel-internal-service/typescript-client && npm run build)
 (cd citadel-workspace-client-ts && npm run build)
 

@@ -13,6 +13,7 @@
  * that read the repository at large. Unknown means "check more", never "check nothing".
  */
 import { readsPath } from './ui-test-reads.mjs';
+import { CI_ONLY } from './preflight-ci-only.mjs';
 
 export const UI = 'citadel-workspaces';
 export const AGENT = 'citadel-internal-service';
@@ -89,7 +90,7 @@ export function readsWholeRepo(source) {
  *
  * `checks` carry `tiers` (the change tiers they belong to) and, for derived static gates,
  * `relevance` (`{ script, source, cwdArea, wholeRepo }`). `push` checks run on every pre-push;
- * `env` checks run everywhere. A derived static gate runs in a hook when the changed paths are
+ * `env` checks run everywhere; `ci-only` checks (lib/preflight-ci-only.mjs) in a full run only. A derived static gate runs in a hook when the changed paths are
  * relevant to it, or -- on pre-push -- when its tier was touched at all.
  */
 export function selectChecks(checks, hook, paths, rootCrateDirs) {
@@ -99,6 +100,7 @@ export function selectChecks(checks, hook, paths, rootCrateDirs) {
     if (c.tiers.has('env')) return true;
     if (c.tiers.has('pre-commit-only')) return hook === 'pre-commit';
     if (c.tiers.has('push')) return hook === 'pre-push';
+    if (c.tiers.has(CI_ONLY)) return false;
     if (hook === 'pre-commit' && c.tiers.has('not-pre-commit')) return false;
     if (c.relevance) {
       if (gateIsRelevant(c.relevance, paths)) return true;

@@ -1,0 +1,58 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { CI_ONLY, CODEC_CHECK, leaveToCi } from './preflight-ci-only.mjs';
+import { selectChecks } from './change-tiers.mjs';
+import { readsPath } from './ui-test-reads.mjs';
+
+const check = (cmd, args, extra = {}) => ({ name: [cmd, ...args].join(' '), cmd, args, cwd: '.', env: {}, tiers: new Set(['ui']), ...extra });
+const isCiOnly = (c) => leaveToCi(c).tiers.has(CI_ONLY);
+
+test('the slow kinds CI already runs are left to CI', () => {
+  assert.ok(isCiOnly(check('cargo', ['clippy', '--workspace', '--all-targets', '--', '-D', 'warnings'])));
+  assert.ok(isCiOnly(check('cargo', ['test', '--workspace'])));
+  assert.ok(isCiOnly(check('cargo', ['test', '--locked', '-p', 'compute-pool-core'])));
+  assert.ok(isCiOnly(check('cargo', ['nextest', 'run', '--locked'])));
+  assert.ok(isCiOnly(check('npx', ['vitest', 'run'])));
+  assert.ok(isCiOnly(check('npx', ['tsc', '-p', 'tsconfig.app.json', '--noEmit'])));
+  assert.ok(isCiOnly(check('npm', ['run', 'check:ui-sweep'], { relevance: { browser: true } })));
+});
+
+test('the cheap and the late-failing stay in the hooks', () => {
+  assert.equal(isCiOnly(check('cargo', ['fmt', '--all', '--check'])), false);
+  assert.equal(isCiOnly(check('cargo', ['check', '-p', 'citadel-internal-service-wasm-client', '--target', 'wasm32-unknown-unknown'])), false);
+  assert.equal(isCiOnly(check('npx', ['eslint', '.', '--max-warnings', '0'])), false);
+  assert.equal(isCiOnly(check('npx', ['tsc', '--noEmit', '-p', 'tsconfig.json'])), false, 'the generated bindings typecheck is seconds');
+  assert.equal(isCiOnly(check('npm', ['run', 'check:bundle'], { relevance: { browser: false } })), false);
+  assert.equal(isCiOnly(check('node', ['scripts/check-wasm-matches-its-source.mjs'], { relevance: { browser: false } })), false);
+  assert.equal(isCiOnly(CODEC_CHECK('.')), false);
+});
+
+test('marking adds a tier and keeps the rest of the check', () => {
+  const c = check('npx', ['vitest', 'run'], { reads: ['contracts'] });
+  const marked = leaveToCi(c);
+  assert.deepEqual([...marked.tiers], ['ui', CI_ONLY]);
+  assert.deepEqual(marked.reads, ['contracts']);
+  assert.deepEqual([...c.tiers], ['ui'], 'the input is not mutated');
+});
+
+test('a CI-only check runs in neither hook, and in a full preflight', () => {
+  const vitest = leaveToCi(check('npx', ['vitest', 'run']));
+  const names = (hook) => selectChecks([vitest], hook, ['citadel-workspaces/src/a.ts'], []).map((c) => c.name);
+  assert.deepEqual(names('pre-push'), []);
+  assert.deepEqual(names('pre-commit'), []);
+  assert.deepEqual(names('full'), ['npx vitest run']);
+});
+
+test('the codec check runs at pre-push when what the codec is built from changes, and not otherwise', () => {
+  const codec = CODEC_CHECK('.');
+  const at = (path) => selectChecks([codec], 'pre-push', [path], ['citadel-workspace-types']).length === 1;
+  assert.equal(at('citadel-workspace-types/src/lib.rs'), true, 'bot/types-bump: the vendored codec embeds these types');
+  assert.equal(at('citadel-workspace-codec/src/lib.rs'), true);
+  assert.equal(at('citadel-workspace-client-ts/codec/workspace_codec.js'), true);
+  assert.equal(at('citadel-workspaces/public/workspace-codec/workspace_codec_bg.wasm'), true);
+  assert.equal(at('docs/README.md'), false);
+  assert.equal(at('citadel-workspaces/src/App.tsx'), false);
+  assert.equal(selectChecks([codec], 'pre-commit', ['citadel-workspace-codec/src/lib.rs'], []).length, 0, 'a wasm build is not a commit-time cost');
+  assert.ok(codec.reads.every((r) => readsPath(codec.reads, `${r}/x`)));
+  assert.equal(codec.serial, true, 'it runs cargo: under the hook lock, not in the parallel node pool');
+});
