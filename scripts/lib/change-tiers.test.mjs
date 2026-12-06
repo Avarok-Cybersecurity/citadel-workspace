@@ -79,6 +79,7 @@ const CHECKS = [
   c('clippy root', ['rust:root']),
   c('production bundle', ['ui', 'not-pre-commit'], { script: null, source: '', cwdArea: 'citadel-workspaces', wholeRepo: false, browser: false, inputs: ['package.json', 'package-lock.json'] }),
   c('heavy image', []),
+  c('ui vitest', ['ui', 'ci-only']),
 ];
 const names = (hook, paths) => selectChecks(CHECKS, hook, paths, CRATES).map((x) => x.name);
 
@@ -99,7 +100,7 @@ test('pre-push of a script change runs every parent gate', () => {
 });
 
 test('full runs everything but the staged-file variants', () => {
-  assert.deepEqual(names('full', []), ['env', 'pointers', 'ui static', 'parent static', 'vitest', 'slow static', 'clippy root', 'production bundle', 'heavy image']);
+  assert.deepEqual(names('full', []), ['env', 'pointers', 'ui static', 'parent static', 'vitest', 'slow static', 'clippy root', 'production bundle', 'heavy image', 'ui vitest']);
 });
 
 test('the production bundle runs on a push of the UI or of the root lockfile, never on a commit or a docs push', () => {

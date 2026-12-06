@@ -46,92 +46,44 @@ jobs:
   # The same-repo clause is not optional: this repository is public, and a fork's
   # pull request must never execute on that machine.
   # scripts/check-mac-runner-is-fork-safe.mjs refuses any other spelling.
-  agent-release-in-step:
-    name: The agent's version moves with the agent
-    # Deploy (deploy.yml) refuses a commit whose agent changed under an already-released version,
-    # because the site would then expect an agent nobody can download. Failing the PR says so
-    # before merge rather than at deploy.
-    timeout-minutes: 5
-    runs-on: >-
-      ${{ vars.CITADEL_MAC_RUNNER == '1'
-          && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
-          && fromJSON('["self-hosted","macOS","ARM64","apple-48gb-metal"]')
-          || 'ubuntu-24.04' }}
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0 # the agent-v* tags and the history between them
-      - uses: ./.github/actions/no-nested-ui-repo
-      - run: node --test scripts/lib/agent-release-decision.test.mjs
-      - run: node --test scripts/lib/released-versions.test.mjs scripts/lib/tag-action.test.mjs
-      - run: node --test scripts/lib/lock-closure.test.mjs
-      # The published releases, not the tags, say what is released: read with the run's token.
-      - env:
-          GH_TOKEN: ${{ github.token }}
-        run: node scripts/agent-release-state.mjs --pr
-
-  fmt:
-    name: Cargo Fmt - ${{ matrix.crate }}
-    # A hung job otherwise runs to GitHub's 360-minute default: six hours of a
-    # runner, and six hours before anyone learns anything. The longest observed
-    # here is 2m; this is generous headroom over it, not a target.
-    timeout-minutes: 15
-    runs-on: >-
-      ${{ vars.CITADEL_MAC_RUNNER == '1'
-          && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
-          && fromJSON('["self-hosted","macOS","ARM64","apple-48gb-metal"]')
-          || 'ubuntu-24.04' }}
-    strategy:
-      fail-fast: false
-      matrix:
-        crate:
-          - citadel-workspace-types
-          - citadel-workspace-internal-service
-          - citadel-workspace-server-kernel
-          - citadel-workspace-executor
-          - citadel-support-signature
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          submodules: recursive
-      - uses: ./.github/actions/no-nested-ui-repo
-      - uses: ./.github/actions/rust-toolchain
-      - name: Run Cargo Fmt
-        run: cargo fmt -p ${{ matrix.crate }} --check
-
   clippy:
-    name: Cargo Clippy - ${{ matrix.crate }}
+    name: Cargo Clippy - every crate
     # A hung job otherwise runs to GitHub's 360-minute default: six hours of a
     # runner, and six hours before anyone learns anything. The longest observed
-    # here is 3m; this is generous headroom over it, not a target.
-    timeout-minutes: 15
+    # here is 3m per crate; this is generous headroom over it, not a target.
+    timeout-minutes: 25
     runs-on: >-
       ${{ vars.CITADEL_MAC_RUNNER == '1'
           && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
           && fromJSON('["self-hosted","macOS","ARM64","apple-48gb-metal"]')
           || 'ubuntu-24.04' }}
-    strategy:
-      fail-fast: false
-      matrix:
-        crate:
-          - citadel-workspace-types
-          - citadel-workspace-internal-service
-          - citadel-workspace-server-kernel
-          - citadel-workspace-executor
-          - citadel-support-signature
     steps:
       - uses: actions/checkout@v4
         with:
           submodules: recursive
       - uses: ./.github/actions/no-nested-ui-repo
-      - uses: ./.github/actions/rust-toolchain
-      - name: Run Cargo Clippy
-        run: cargo clippy -p ${{ matrix.crate }} -- -D warnings
+      - id: ready
+        uses: ./.github/actions/rust-toolchain
+      - name: Cargo Clippy - citadel-workspace-types
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        run: cargo clippy -p citadel-workspace-types -- -D warnings
+      - name: Cargo Clippy - citadel-workspace-internal-service
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        run: cargo clippy -p citadel-workspace-internal-service -- -D warnings
+      - name: Cargo Clippy - citadel-workspace-server-kernel
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        run: cargo clippy -p citadel-workspace-server-kernel -- -D warnings
+      - name: Cargo Clippy - citadel-workspace-executor
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        run: cargo clippy -p citadel-workspace-executor -- -D warnings
+      - name: Cargo Clippy - citadel-support-signature
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        run: cargo clippy -p citadel-support-signature -- -D warnings
       # The integration image's kernel (`ci-first-party-root`) is linted like the rest, and a build
       # marked as a deploy is refused it by build.rs. Same check profile as above: only the kernel
       # recompiles.
       - name: The kernel's CI first-party root - linted, and refused to a deploy
-        if: matrix.crate == 'citadel-workspace-server-kernel'
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
         run: |
           set -euo pipefail
           cargo clippy -p citadel-workspace-server-kernel --features ci-first-party-root -- -D warnings
@@ -143,7 +95,7 @@ jobs:
       # Until the Registry Authority's public key is pinned, build.rs refuses every deploy build of
       # the kernel (kernel::apps::registry_authority); once it is pinned this has nothing to prove.
       - name: The kernel refuses a deploy while the Registry Authority key is unpinned
-        if: matrix.crate == 'citadel-workspace-server-kernel'
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
         run: |
           set -euo pipefail
           grep -qx UNSET citadel-workspace-server-kernel/registry-authority.pub || exit 0
@@ -152,49 +104,24 @@ jobs:
             exit 1
           fi
           grep -F 'registry-authority.pub still holds UNSET' "$RUNNER_TEMP/unpinned.log"
+      - name: Cargo Clippy - citadel-internal-service workspace
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        run: cargo clippy --workspace --all-targets -- -D warnings
+        working-directory: citadel-internal-service
 
   # tools/release-sign is its own workspace, so the crate matrices above never build it. The release
   # workflow tests it too, but only when an agent is released: here a PR that breaks it, or puts the
   # placeholder back where the agent's release key belongs, fails before it merges.
-  release-sign:
-    name: release-sign builds, passes its tests, and the agent embeds a release key
-    timeout-minutes: 15
-    # The Mac pool when it is on (a cargo-only job: no Docker, no apt); the hosted pool otherwise.
-    runs-on: >-
-      ${{ vars.CITADEL_MAC_RUNNER == '1'
-          && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
-          && fromJSON('["self-hosted","macOS","ARM64","apple-48gb-metal"]')
-          || 'ubuntu-24.04' }}
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          submodules: true
-      - uses: ./.github/actions/no-nested-ui-repo
-      # The toolchain the other Rust gate jobs set up; a self-hosted runner has its own
-      # RUSTUP_HOME, not the hosted image's preinstalled toolchain.
-      - uses: ./.github/actions/rust-toolchain
-      - run: cargo fmt --manifest-path tools/release-sign/Cargo.toml --check
-      - run: cargo clippy --locked --all-targets --manifest-path tools/release-sign/Cargo.toml -- -D warnings
-      - run: cargo test --locked --manifest-path tools/release-sign/Cargo.toml
-      - run: cargo run --locked --manifest-path tools/release-sign/Cargo.toml -- check-key --public-key citadel-internal-service/citadel-internal-service/src/updater/release_public_key.txt
-      # The menu-bar app's updater (apps/macos-agent), which verifies these releases before it
-      # installs one: its sequence, swap and rollback against scripted steps. release-agent.yml's
-      # macos-app job runs it again on the notarised app, but only when an agent is released; here
-      # a PR that breaks it fails before merge. It needs swiftc and AppKit, so it runs when this job
-      # lands on the Mac pool (every same-repo run while CITADEL_MAC_RUNNER is on) and says so when not.
-      - name: The macOS app's updater passes its tests
-        if: runner.os == 'macOS'
-        run: scripts/test-macos-agent-updater.sh
-      - name: The macOS app's updater was not tested on this runner
-        if: runner.os != 'macOS'
-        run: echo "::warning::scripts/test-macos-agent-updater.sh needs macOS; this run landed on $RUNNER_OS, so the updater is tested only at release (release-agent.yml macos-app)."
-
   # tools/telemetry-read (Avarok support's signed telemetry reads) is its own workspace too. It
   # depends on citadel-workspace-types, whose agent-side types load the agent's workspace, nested
   # submodules included; hence recursive.
-  telemetry-read:
-    name: telemetry-read builds and passes its tests
-    timeout-minutes: 20
+  # tools/coupon-admin (the owner's signed coupon issue and revoke) and tools/control-request (the
+  # origin, flags and post-quantum HTTPS it shares with telemetry-read) are their own workspaces
+  # too; coupon-admin reads billing/tiers.json and control/ice.mjs at build time.
+  release-sign:
+    needs: [fast-gates, clippy, app-sdk, wasm-rebuild-diff]
+    name: release-sign, telemetry-read, coupon-admin and control-request build and pass their tests
+    timeout-minutes: 30
     # The Mac pool when it is on (a cargo-only job: no Docker, no apt); the hosted pool otherwise.
     runs-on: >-
       ${{ vars.CITADEL_MAC_RUNNER == '1'
@@ -206,10 +133,47 @@ jobs:
         with:
           submodules: recursive
       - uses: ./.github/actions/no-nested-ui-repo
-      - uses: ./.github/actions/rust-toolchain
+      # The toolchain the other Rust gate jobs set up; a self-hosted runner has its own
+      # RUSTUP_HOME, not the hosted image's preinstalled toolchain.
+      - id: ready
+        uses: ./.github/actions/rust-toolchain
+      - run: cargo fmt --manifest-path tools/release-sign/Cargo.toml --check
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+      - run: cargo clippy --locked --all-targets --manifest-path tools/release-sign/Cargo.toml -- -D warnings
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+      - run: cargo test --locked --manifest-path tools/release-sign/Cargo.toml
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+      - run: cargo run --locked --manifest-path tools/release-sign/Cargo.toml -- check-key --public-key citadel-internal-service/citadel-internal-service/src/updater/release_public_key.txt
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+      # The menu-bar app's updater (apps/macos-agent), which verifies these releases before it
+      # installs one: its sequence, swap and rollback against scripted steps. release-agent.yml's
+      # macos-app job runs it again on the notarised app, but only when an agent is released; here
+      # a PR that breaks it fails before merge. It needs swiftc and AppKit, so it runs when this job
+      # lands on the Mac pool (every same-repo run while CITADEL_MAC_RUNNER is on) and says so when not.
+      - name: The macOS app's updater passes its tests
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' && runner.os == 'macOS' }}
+        run: scripts/test-macos-agent-updater.sh
+      - name: The macOS app's updater was not tested on this runner
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' && runner.os != 'macOS' }}
+        run: echo "::warning::scripts/test-macos-agent-updater.sh needs macOS; this run landed on $RUNNER_OS, so the updater is tested only at release (release-agent.yml macos-app)."
       - run: cargo fmt --manifest-path tools/telemetry-read/Cargo.toml --check
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
       - run: cargo clippy --locked --all-targets --manifest-path tools/telemetry-read/Cargo.toml -- -D warnings
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
       - run: cargo test --locked --manifest-path tools/telemetry-read/Cargo.toml
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+      - run: cargo fmt --manifest-path tools/control-request/Cargo.toml --check
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+      - run: cargo clippy --locked --all-targets --manifest-path tools/control-request/Cargo.toml -- -D warnings
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+      - run: cargo test --locked --manifest-path tools/control-request/Cargo.toml
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+      - run: cargo fmt --manifest-path tools/coupon-admin/Cargo.toml --check
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+      - run: cargo clippy --locked --all-targets --manifest-path tools/coupon-admin/Cargo.toml -- -D warnings
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+      - run: cargo test --locked --manifest-path tools/coupon-admin/Cargo.toml
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
 
   # The Citadel Apps SDK. citadel-app-sdk-types and citadel-app-abi-inspect are members of the
   # agent's workspace, linted and tested with it above; this job covers what that cannot reach:
@@ -359,36 +323,12 @@ jobs:
           cargo clippy --locked --all-targets -- -D warnings
           cargo nextest run --locked
 
-  # tools/coupon-admin (the owner's signed coupon issue and revoke) and tools/control-request (the
-  # origin, flags and post-quantum HTTPS it shares with telemetry-read) are their own workspaces
-  # too; coupon-admin reads billing/tiers.json and control/ice.mjs at build time.
-  coupon-admin:
-    name: coupon-admin and control-request build and pass their tests
-    timeout-minutes: 20
-    # The Mac pool when it is on (a cargo-only job: no Docker, no apt); the hosted pool otherwise.
-    runs-on: >-
-      ${{ vars.CITADEL_MAC_RUNNER == '1'
-          && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
-          && fromJSON('["self-hosted","macOS","ARM64","apple-48gb-metal"]')
-          || 'ubuntu-24.04' }}
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          submodules: recursive
-      - uses: ./.github/actions/no-nested-ui-repo
-      - uses: ./.github/actions/rust-toolchain
-      - run: cargo fmt --manifest-path tools/control-request/Cargo.toml --check
-      - run: cargo clippy --locked --all-targets --manifest-path tools/control-request/Cargo.toml -- -D warnings
-      - run: cargo test --locked --manifest-path tools/control-request/Cargo.toml
-      - run: cargo fmt --manifest-path tools/coupon-admin/Cargo.toml --check
-      - run: cargo clippy --locked --all-targets --manifest-path tools/coupon-admin/Cargo.toml -- -D warnings
-      - run: cargo test --locked --manifest-path tools/coupon-admin/Cargo.toml
-
   # The agent as Windows people get it. Every other Rust job here runs on Linux or macOS, where
   # `cfg(windows)` code (the tray icon, the log routing, the login entry) is not even compiled,
   # and no PR job built for Windows at all: the release pipeline was the first to find out.
   # `--features vendored` because the MSVC runner has no OpenSSL (release-agent.yml, build-agent).
   windows-agent:
+    needs: [fast-gates, clippy, app-sdk, wasm-rebuild-diff]
     name: The Windows agent builds, has no console window, and its Windows code passes its tests
     # The release pipeline's Windows build is the longest observed leg at about 16 minutes; this
     # compiles the agent twice (debug for the tests, release for the shipped binary).
@@ -447,6 +387,7 @@ jobs:
   # it the Linux leg was first gated by the production release, where vendored OpenSSL had
   # compiled a remap flag's home path into its `compiler:` string.
   unix-agents:
+    needs: [fast-gates, clippy, app-sdk, wasm-rebuild-diff]
     name: The ${{ matrix.target }} agent ships no build-machine home path
     timeout-minutes: 60
     runs-on: ${{ matrix.os }}
@@ -503,660 +444,19 @@ jobs:
   # existing doc gate hangs off `if: matrix.project == 'citadel-workspaces'`,
   # so renaming that matrix leg would silently take the gate with it — the same
   # class of disappearance this job exists to detect.
-  crate-coverage:
-    name: Every workspace crate has a lint job
-    # A hung job otherwise runs to GitHub's 360-minute default: six hours of a
-    # runner, and six hours before anyone learns anything. The longest observed
-    # here is under a minute; this is generous headroom over it, not a target.
-    timeout-minutes: 10
-    runs-on: >-
-      ${{ vars.CITADEL_MAC_RUNNER == '1'
-          && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
-          && fromJSON('["self-hosted","macOS","ARM64","apple-48gb-metal"]')
-          || 'ubuntu-24.04' }}
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          submodules: recursive
-          fetch-depth: 0 # the tracking-identifier check reads every commit since the merge base
-      - uses: ./.github/actions/no-nested-ui-repo
-      - uses: actions/setup-node@v4
-        with:
-          node-version: '20'
-          # Restore ~/.npm. Without it every job re-downloads 1154 packages;
-          # `npm ci` at this size costs 1-2 min uncached against 20-40s warm,
-          # and this workflow runs it in dozens of jobs per push.
-          cache: npm
-          cache-dependency-path: package-lock.json
-      - name: Check crate coverage
-        run: node scripts/check-crate-coverage.mjs
-      - name: No internal tracking identifier enters public history
-        # A push to master adds no commit to judge, and its checkout records no remote default.
-        if: github.event_name == 'pull_request'
-        env:
-          PR_TITLE: ${{ github.event.pull_request.title }}
-          PR_BODY: ${{ github.event.pull_request.body }}
-        run: node scripts/check-no-tracking-ids.mjs
-      - name: The tracking-identifier check's own tests
-        run: node --test scripts/lib/tracking-ids.test.mjs
-      - name: No fork's pull request can reach the self-hosted Mac
-        run: node scripts/check-mac-runner-is-fork-safe.mjs
-      - name: Every hosted Linux runner names its release
-        run: node scripts/check-runner-images-are-pinned.mjs
-      - name: The Mac fork guard refuses every unguarded shape
-        run: node --test scripts/lib/mac-runner-routing.test.mjs
-      - name: Publish skips re-validation only on proof that this tree passed
-        run: node --test scripts/lib/publish-validation-decision.test.mjs
-      - name: Preflight derives CI's gates, tiers a change, and plans merge previews correctly
-        run: node --test scripts/lib/ci-gates.test.mjs scripts/lib/change-tiers.test.mjs scripts/lib/changed-paths.test.mjs scripts/lib/push-remote.test.mjs scripts/lib/prerequisites.test.mjs scripts/lib/ui-test-reads.test.mjs scripts/lib/merge-preview-planning.test.mjs scripts/lib/production-build-gates.test.mjs scripts/lib/preflight-build-first.test.mjs scripts/lib/agent-release-tier.test.mjs
-      - name: A hook skips a gate only on a pass stamped over identical inputs
-        run: node --test scripts/lib/preflight-stamp.test.mjs scripts/lib/preflight-stamp-io.test.mjs scripts/lib/preflight-stamp-keys.test.mjs scripts/lib/preflight-build-stamps.test.mjs
-      - name: The pre-push hook verifies the tier's stamps, pre-push covers what pre-commit leaves out, the hook lock is never broken while held, and node_modules is the one the lockfile describes
-        run: node --test scripts/lib/preflight-push.test.mjs scripts/lib/hook-lock.test.mjs scripts/lib/hook-lock-queue.test.mjs scripts/lib/cargo-gates.test.mjs scripts/lib/installed-modules.test.mjs scripts/lib/scratch-git.test.mjs scripts/lib/root-vitest.test.mjs
-      - name: The flaky-spec report counts only attempts that failed
-        run: node --test scripts/lib/retry-passes.test.mjs
-      - name: Every required check is produced, every release step has a PR twin, no dispatch is blind
-        # Reads the agent submodule's workflows too, which this job's recursive checkout provides.
-        run: node --test scripts/lib/workflow-graph.test.mjs scripts/lib/merge-blockers.test.mjs && node scripts/check-workflow-graph.mjs
-      - name: A workflow dispatch is verified by its run, never repeated after a POST that landed
-        run: node --test scripts/lib/dispatch-decision.test.mjs
-      - name: A certificate near expiry fails only a published build; an expired one fails every build
-        run: node --test scripts/lib/certificate-validity.test.mjs scripts/lib/certificate-coverage.test.mjs && node scripts/check-agent-certificate-is-verified.mjs
-      # The release's issuance decision, as the agent-certificate action runs it, on the committed
-      # certificate: a dry run (it never issues, and ignores the margin, so 0 here). And the gate
-      # that keeps every certbot step behind that decision (Let's Encrypt allows five a week).
-      - name: The agent certificate is issued only when the committed one is too old
-        run: node --test scripts/lib/certificate-issuance.test.mjs scripts/lib/certificate-issuance-coverage.test.mjs && node scripts/agent-certificate-decision.mjs release --real-release false --floor-days 0 --margin-days 0 --cached none
-      - name: No shipped artefact carries a build machine's home directory
-        run: node --test scripts/lib/home-paths.test.mjs && node scripts/check-no-home-paths-shipped.mjs
-      - name: Every wasm-bindgen init call passes the single object the glue expects
-        run: node --test scripts/lib/wasm-init-shape.test.mjs && node scripts/check-wasm-init-object-form.mjs
-      - name: The stack's loopback STUN answers as RFC 5389 says
-        run: node --test docker/stun/stun-wire.test.mjs
-      - name: Check the docs' commands resolve
-        run: node scripts/check-doc-commands.mjs
-      - name: Check request handlers cannot panic
-        run: node scripts/check-handlers-cannot-panic.mjs
-      - name: Secrets are compared in constant time
-        # `String == String` runs memcmp, which returns at the first differing
-        # byte, so guess-and-time recovers the secret one byte at a time. The
-        # workspace master password -- what makes somebody an administrator --
-        # was compared that way at five sites, four reachable from a request.
-        run: node scripts/check-secrets-are-compared-in-constant-time.mjs
-      - name: Check doc file references still resolve
-        run: node scripts/check-doc-file-refs.mjs
-      - name: "Check verify: annotations still hold"
-        run: node scripts/check-doc-assertions.mjs
-      - name: The docs name symbols that exist
-        # CLAUDE.md and ARCHITECTURE.md are loaded into every session, so a
-        # fictional protocol operation is not a stale doc -- it is an agent
-        # writing code against a name that does not compile, or "fixing"
-        # working code to match one. Four such fictions were shipped at once:
-        # Office/Room CRUD, a triple-nested chat envelope, a `v_conn_type`
-        # disconnect discriminant, and six Permission variants.
-        run: node scripts/check-docs-name-real-symbols.mjs
-      - name: Check the Docker root manifest defines every inherited dep
-        run: node scripts/check-docker-workspace-manifest.mjs
-      - name: Check failure-reporting intent results are read
-        run: node scripts/check-intent-results-checked.mjs
-      - name: Check the quickstart works on a clean clone
-        run: node scripts/check-doc-setup-steps.mjs
-      - name: Agent instructions name things that exist
-        # CLAUDE.md and .claude/agents/*.md are executed, not read. Every UI
-        # agent opened :5173 after the dev server moved to :5291; three ran
-        # `tilt logs workspace-server`, which names no resource; and the sync
-        # agent waited for a `Running target/debug/...` line that a release
-        # container never logs -- five minutes of timeout per service on every
-        # healthy rebuild, reported as a broken service.
-        run: node scripts/check-agent-docs-name-real-things.mjs
-      - name: Check icon-only buttons have accessible names
-        run: node scripts/check-icon-button-names.mjs
-      - name: The install doc names every variable the stack requires
-        # A `${VAR}` with no default in docker-compose.production.yml makes the
-        # container start and the binary exit, so `up -d --wait` reports a
-        # timeout with no reason. INSTALL.md named WORKSPACE_MASTER_PASSWORD
-        # and called the rest optional -- but INTERNAL_SERVICE_ALLOWED_ORIGINS
-        # is also required, so the documented quickstart could not come up.
-        run: node scripts/check-install-doc-names-required-env.mjs
-      - name: Every checkout drops the folded UI submodule's leftovers
-        run: node scripts/check-checkouts-drop-the-nested-ui-repo.mjs
-      - name: Check every subscribed event has an emitter
-        run: node citadel-workspaces/scripts/check-event-listeners-have-emitters.mjs
-      - name: Check destructive text clears AA on every background
-        run: node scripts/check-destructive-contrast.mjs
-      - name: Semantic token contrast
-        # The sibling gate above covers the destructive family, including the
-        # tinted backgrounds it appears on. This covers the other ten pairings,
-        # which nothing checked: axe only measures what is rendered during a
-        # scan, and most of these surfaces are behind a login.
-        run: node scripts/check-token-contrast.mjs
-      - name: Workflow npm steps name a script that exists
-        # A gate was added without the working-directory its neighbours carry,
-        # so it ran from the repo root and died on "Missing script" after a
-        # Docker build and three browser checks had already run. The directory
-        # is a property of each step here, not of the job.
-        run: node scripts/check-workflow-npm-scripts-exist.mjs
-      - name: CI runs the versions the lockfile resolves
-        # `npm install vitest@3.0.7 --save-dev` ran in the unit-tests job while
-        # the root lockfile resolved 3.2.7. The suite was green on a version no
-        # developer and no other job ever ran, so "CI is green" and "it works
-        # here" were answers to different questions.
-        run: node scripts/check-ci-runs-lockfile-versions.mjs
-      - name: No nested npm ci inside a root workspace
-        # `npm ci` in a directory that is already a root workspace re-resolves
-        # that subtree and unhoists the root's devDependencies, so later steps
-        # fail with exit 127. That is why an explicit `npm install eslint@...`
-        # followed one, two steps later -- to put back what it removed.
-        run: node scripts/check-no-nested-npm-ci-in-workspaces.mjs
-      - name: Expensive jobs wait for the cheap ones
-        # A red `cargo clippy` used to still run 55 Docker jobs -- about 1,230
-        # runner-minutes on a change that could not merge. Three times in one
-        # day, each on a trivial -D warnings lint. The org shares 20 slots
-        # across four repos, so that is also the queue everything else waits
-        # behind.
-        run: node scripts/check-expensive-jobs-wait-for-cheap-ones.mjs
-      - name: Local lint is as strict as CI lint
-        # CI lints every workspace with --max-warnings 0; two of the three
-        # `lint` scripts a developer runs did not, and client-ts has
-        # no-unused-vars and no-explicit-any at "warn" -- so a warning passed
-        # locally and failed in CI. The required flags are read off the lint
-        # job below, so tightening CI is what makes this demand more.
-        run: node scripts/check-lint-scripts-match-ci.mjs
-      - name: Every nginx location carries the full header set
-        # add_header does not inherit into a block that adds any header of its
-        # own, so each location repeats all of them by hand. A location missing
-        # Content-Security-Policy serves the same bytes with the same status and
-        # nothing fails -- the loss is silent. Derived from `location /`.
-        run: node scripts/check-nginx-headers-are-complete.mjs
-      - name: Browser gates pin the world they measure
-        # `vite preview` proxies /ws to the developer's live stack or, in CI, to
-        # nothing. A gate that does not decide which measures two different
-        # applications: check-accessibility failed in CI and passed locally on
-        # identical code, and four other gates had the same shape without having
-        # failed yet -- green about the wrong screen.
-        run: node scripts/check-gates-pin-their-world.mjs
-        working-directory: citadel-workspaces
-      - name: Every browser gate serves on a port chosen per run
-        # Fixed ports with --strictPort made concurrent runs collide (4198, 4203 were seen).
-        run: node --test scripts/lib/fixed-ports.test.mjs && node scripts/check-preview-ports-are-chosen-per-run.mjs
-        working-directory: citadel-workspaces
-      - name: A motion sample is judged only when the page painted
-        # stall-attribution.mjs decides which stalled samples the sidebar sweep may discard (docs/GATES.md);
-        # motion-probe.test.mjs pins what counts as a jump, at full and half frame rate.
-        run: node --test scripts/lib/polish-harness/stall-attribution.test.mjs scripts/lib/polish-harness/motion-probe.test.mjs
-        working-directory: citadel-workspaces
-      - name: Service logs survive a failing test
-        # `if: failure()` on a step reads as "run if anything failed" and is not:
-        # steps run in order, so a dump placed before the test has already been
-        # skipped by the time the test fails. Twenty-four failing legs uploaded
-        # screenshots and discarded the backend logs that would have said why.
-        run: node scripts/check-service-logs-are-captured.mjs
-      - name: A foreground compose up fails when its container fails
-        # A foreground compose start exits 0 whatever its container did; a sync that
-        # died after wiping the WASM output read green and failed two steps later.
-        run: node scripts/check-compose-up-keeps-the-exit-status.mjs
-      - name: Helpers survive a target that vanishes
-        # closeAnyModals clicked a Cancel button that was mid-animation; when
-        # the dialog finished closing on its own the element detached, and
-        # Playwright retried for the rest of its thirty seconds and then threw
-        # out of a HELPER, killing whichever spec had called it.
-        run: node scripts/check-helpers-survive-a-vanishing-target.mjs
-        working-directory: citadel-workspaces
-      - name: Controls are pressed by testid, not by their words
-        # Five checks in one session failed because the app improved its
-        # wording; the worst took the whole reconnection family down for a
-        # button that had said "Sign In" for months. Asserting on copy is the
-        # point of a text assertion -- FINDING a control by copy is a lookup
-        # keyed on prose, and it taxes every improvement to that prose.
-        run: node scripts/check-controls-are-addressed-by-testid.mjs
-        working-directory: citadel-workspaces
-      - name: Ratcheting baselines are committed
-        # Three gates rewrite their own baseline in the working tree and exit 1
-        # asking for the new count to be committed. That works once: the next
-        # local run compares against the rewrite and passes, while CI compares
-        # against the commit and keeps failing. Round 455 lost three rounds to
-        # exactly that. The leftover is visible as a dirty tracked file.
-        run: node scripts/check-baselines-are-committed.mjs
-        working-directory: citadel-workspaces
-      - name: Specs search for copy the app actually has
-        # The other half of the same problem. The check above catches a control
-        # PRESSED by its words; this catches one LOOKED FOR by words the app no
-        # longer contains -- "CONNECTED PEERS", "LIVE DOCS", "Create Live Doc" --
-        # which is worse, because it does not fail. It waits out a timeout, or
-        # falls through to the next strategy, and the report names the feature.
-        run: node scripts/check-specs-search-for-real-copy.mjs
-        working-directory: citadel-workspaces
-      - name: Gates run where their dependencies exist
-        # Twice a gate landed in the job that installs nothing, and both times
-        # the whole job went red on `Cannot find package`, taking twenty-five
-        # other gates with it. A gate that cannot run is worth less than no gate.
-        run: node scripts/check-gates-have-their-dependencies.mjs
-      - name: Every gate is invoked by something
-        # check-submodule-pointers-pushed.mjs was written, was correct, and had
-        # never run once -- a whole CI run died in checkout for exactly the
-        # condition it detects. A gate that runs nowhere looks identical to a
-        # gate that passes.
-        run: node scripts/check-every-gate-is-invoked.mjs
-      - name: Byte-carrying wire fields do not print themselves
-        # Every response is logged whole with `{:?}` at debug level.
-        # `MessageNotification.message` -- the DECRYPTED body of a peer message --
-        # was the one `Vec<u8>` with no debug formatter, so raising RUST_LOG to
-        # diagnose delivery put every message's plaintext in the log.
-        run: node scripts/check-byte-fields-do-not-print-themselves.mjs
-
-      - name: Authorization is checked before any secret comparison
-        # Whichever check runs first owns the error the caller sees, and two
-        # distinguishable errors are an oracle on the master password -- the
-        # credential that grants Admin. `update_workspace` was fixed; its sibling
-        # `create_workspace` had the identical shape a round later. A constant-time
-        # compare does not help when the answer is returned as text.
-        run: node scripts/check-authorization-precedes-the-secret.mjs
-
-      - name: Docker manifests match the crates they replace
-        # The server image copies its own Cargo.toml over the crate's, so the
-        # dependency list exists twice. `sha2` and `subtle` were added to the crate
-        # for the constant-time master-password comparison and never here, and the
-        # production server image stopped compiling while every gate stayed green.
-        run: node scripts/check-docker-manifest-matches-the-crate.mjs
-
-      - name: LocalDB responses are classified by variant
-        # `wait_for_response(..).is_some()` treated a `LocalDBSetKVFailure` as a
-        # stored write, so a refused write reported Ok, ILM reported the message
-        # queued, and the sender saw a message as sent that nothing would ever
-        # retransmit. The read side had the mirror fault: a backend error read as
-        # an absent key, which empties the delivery frontier.
-        run: node scripts/check-localdb-responses-are-classified.mjs
-
-      - name: Sessions are removed only where that is the job
-        # `kernel/mod.rs` deleted every session a localhost connection owned when
-        # a response failed to send -- the ordinary case of a tab navigating away.
-        # A refresh at the wrong moment logged the user out of every session in
-        # that tab; the only trace was a line saying the send failed.
-        run: node scripts/check-session-removals-are-documented.mjs
-
-      - name: Remote checks read the deployment, not a literal
-        # The wrapper probed `nc -z 127.0.0.1 12349` while the deployed server
-        # binds WORKSPACE_BIND_ADDR (12400 on avarok2), and pointed at a source
-        # checkout with no deploy.sh in it. It reported a closed port on a server
-        # serving real sessions, having named that exact failure in its own header.
-        run: node scripts/check-remote-checks-read-the-deployment.mjs
-
-      - name: Log arguments are cheap (Rust)
-        # `log::info!` checks the level; a `let` above it does not. The connector
-        # hashed every byte of every delivered message, and walked the whole
-        # routing table per routed message, to build values only a filtered-out
-        # log line read. The UI gate for this never crossed into Rust.
-        run: node scripts/check-log-arguments-are-cheap-in-rust.mjs
-
-      - name: Feature-gated tests are compiled somewhere
-        # `websockets` is a default feature nowhere, so `cargo nextest run` left
-        # the origin-policy and handshake tests OUT OF THE BINARY -- 11 connector
-        # tests instead of 27, green, with every test of which browser origins may
-        # drive the agent simply absent. Second occurrence; round 564 fixed it once.
-        run: node scripts/check-feature-gated-tests-are-compiled.mjs
-
-      - name: Preconditions precede the branch
-        # `delete_group_message` skipped the page migration that is the only
-        # place the legacy key is deleted, so a "deleted" message kept its
-        # plaintext in the backend; and `remove_user_from_domain` gated
-        # `ensure_may_act_on` inside the workspace-root branch, leaving every
-        # office and room on the RemoveUsers permission alone.
-        run: node scripts/check-preconditions-precede-the-branch.mjs
-
-      - name: Broadcasts name their audience
-        # `UpdateWorkspace` and `UpdateWorkspaceTheme` pushed the whole Workspace
-        # record -- name, owner and the full member list -- to every connected
-        # session, including users whose GetWorkspace for it is refused. The
-        # BroadcastAudience::Node variant's own comment describes this defect;
-        # the reasoning was never carried to the workspace-shaped broadcast.
-        run: node scripts/check-broadcasts-name-their-audience.mjs
-
-      - name: Acting on a member is guarded
-        # `ensure_may_act_on` compares the actor against the TARGET's standing.
-        # It was added to the three doors that write a ROLE and missed the
-        # fourth, which writes the permission MAP instead: an Admin could `Set`
-        # the Owner's grants to nothing while unable to demote that same Owner
-        # by one rank. `Permission::for_role(Banned)` is empty and Remove hands
-        # out nothing, so the granting check refuses neither.
-        run: node scripts/check-acting-on-a-member-is-guarded.mjs
-
-      - name: Committed bindings match the Rust types (locally runnable)
-        # The `git diff --exit-code` step in the Rust Tests job asserts the same
-        # thing, but only there: a bare `run:` is invisible to
-        # check-preflight-runs-what-ci-runs, so nothing local could say it. A
-        # doc comment expanded on DomainPermissions went stale for 103 commits.
-        run: node scripts/check-committed-bindings-match-the-rust.mjs
-
-      - name: Request paths do not wait forever
-        # connect.rs opened a DEBUG `GetActiveSessions` subscription between the
-        # SDK connect and building the Connection, and awaited its stream with no
-        # timeout -- so a subscription that never yields left LOGIN permanently
-        # unanswered, with a last log line that reads as an SDK connect failure.
-        run: node scripts/check-request-paths-do-not-wait-forever.mjs
-
-      - name: Generated types are all exported
-        # `generate_types.sh` wrote the index from a hardcoded heredoc, so five
-        # media types were generated, committed and importable by nobody. The UI
-        # hand-wrote the frame shape instead, and the hand copy had lost a field.
-        run: node scripts/check-generated-types-are-all-exported.mjs
-
-      - name: Wire types match the Rust
-        # `typescript-client/src/types` IS the ts-rs output, and nothing checked
-        # it against the crate. No enum in this protocol carries a version field
-        # or a serde catch-all, so an unknown variant fails the WHOLE message --
-        # a client on stale types drops responses rather than degrading.
-        run: node scripts/check-wire-types-match-the-rust.mjs
-
-      - name: Deploy paths can actually start the server
-        # Two operator scripts each carried their own deploy and neither worked:
-        # a `docker build` with no `--target` selects the LAST stage (`dev`, the
-        # toolchain image), and a `docker run` with no WORKSPACE_MASTER_PASSWORD
-        # crash-loops because the kernel refuses to start. The operator was then
-        # shown a closed port.
-        run: node scripts/check-deploy-paths-can-start-the-server.mjs
-
-      - name: Deploys check out the pointers this commit records
-        # `git submodule update --remote` on the live server took each submodule's
-        # branch tip instead of the recorded commit, so the deployed tree was the
-        # parent's files plus an agent 118 commits stale -- built successfully,
-        # with nothing in the output naming what shipped.
-        run: node scripts/check-deploys-use-the-recorded-pointers.mjs
-
-      - name: Check no storage key is read but never written
-        run: node scripts/check-storage-keys.mjs
-      - name: Check the Permission enum matches between Rust and TypeScript
-        run: node scripts/check-permission-parity.mjs
-      - name: Check no control is revealed by hover alone
-        run: node scripts/check-hover-only-controls.mjs
-      - name: Check listener fan-outs isolate their subscribers
-        run: node scripts/check-listener-fanouts-are-isolated.mjs
-
-      - name: Session teardown prunes CID-keyed kernel state
-        run: node scripts/check-session-teardown-prunes-cid-state.mjs
-
-      - name: Images build what the lockfile says
-        run: node scripts/check-images-build-what-the-lockfile-says.mjs
-
-      - name: Message storage has one owner
-        run: node scripts/check-message-storage-has-one-owner.mjs
-
-      - name: Third-party images are pinned
-        run: node scripts/check-third-party-images-are-pinned.mjs
-
-      - name: Readiness markers are lines something prints
-        run: node scripts/check-readiness-markers-are-printed.mjs
-
-      - name: The submodule-pointer guard judges a worktree correctly
-        run: node scripts/check-submodule-gate-judges-a-worktree.mjs
-
-      - name: The CI liveness recipe reads jobs, not run status
-        # A run reports "queued" until every job finishes, so the run-level
-        # filter returns 0 while jobs execute and hides failures that already
-        # happened. This repo's own record recommended it and was misled three
-        # times.
-        run: node scripts/check-ci-liveness-recipe-reads-jobs.mjs
-
-      - name: Production runs a backend that does not lose writes
-        # sqlite looked like the answer to filesystem's whole-store rewrites and
-        # is worse: the SDK's SQL backend has no unique constraint, a bare
-        # INSERT, and an unordered LIMIT 1 read, so updates are silently
-        # invisible. Slow and correct beats fast and wrong.
-        run: node scripts/check-production-backend-is-safe.mjs
-
-      - name: WASM rebuild triggers match the staleness stamp
-        # build.rs named two FILES while the binary is built from three trees,
-        # so editing the connector's messenger (the P2P send path) rebuilt
-        # nothing locally and left the stamp unchanged.
-        run: node scripts/check-wasm-rebuild-triggers-match-the-stamp.mjs
-
-      - name: Static assets are compressed at a level worth the bytes
-        # nginx's gzip_comp_level defaults to 1 and the template did not set it.
-        # Everything served is a content-hashed static asset, so bytes are the
-        # constraint, not CPU: the WASM client is 696 KB at level 1 and 590 KB
-        # at level 6.
-        run: node scripts/check-static-assets-are-compressed-well.mjs
-
-      - name: A failed SDK session query is not an absent session
-        # Three call sites turned an Err into `false`/`vec![]`, and every
-        # branch that reads absence there DESTROYS state: it removes the
-        # session from the connection map, prunes CID-scoped state, or drops
-        # the peer sink message routing depends on.
-        run: node scripts/check-session-query-failures-are-not-absence.mjs
-
-      - name: UI-testing agents name UI that exists
-        # Four agent docs told the browser agent to click a "Join Workspace"
-        # button. The landing CTAs are Sign In and Create Account; the old copy
-        # survives only in test comments explaining the suite was migrated OFF
-        # it. One doc also asserted a /office URL that no route serves, as a
-        # CRITICAL CHECK -- so a healthy stack was scored as broken.
-        run: node scripts/check-agent-docs-name-real-ui.mjs
-
-      - name: The Node floor is enforced, not just declared
-        # engines ">=20" is advisory: npm installs on Node 18 silently, and the
-        # build then dies inside a transitive dependency with "crypto is not
-        # defined" via @rollup/plugin-terser -- which reads as a missing terser
-        # dependency rather than a wrong runtime.
-        run: node scripts/check-node-floor-is-enforced.mjs
-
-      - name: Every gate says what it examined
-        # Four gates have been found reporting safety while measuring nothing.
-        # check-intent-results-checked printed "every failure-reporting intent
-        # is checked" on every run while matching ZERO call sites, because its
-        # regex wanted `io.execute(` and every site writes `deps.io.execute(`.
-        # A fixed sentence cannot be told apart from a scan that matched
-        # nothing; a computed count can.
-        run: node scripts/check-gates-say-what-they-examined.mjs
-
-      - name: Every setup-node restores the npm cache
-        # A 1154-package tree, installed in dozens of jobs per push. Uncached
-        # `npm ci` costs 1-2 min against 20-40s warm -- roughly a runner-hour
-        # per push, and about a minute on every job's critical path.
-        run: node scripts/check-setup-node-restores-the-npm-cache.mjs
-
-      - name: The server and the agent build against the same SDK
-        # They are separate cargo workspaces with separate lockfiles, so `cargo update`
-        # in one moved that half of the system forward and left the other behind. When
-        # this was added they were nine SDK commits apart, and the gap held a P2P
-        # connect fix, two hang fixes and a session-binding fix. A skew is invisible in
-        # every log -- each side builds a valid dependency successfully.
-        run: node scripts/check-git-deps-agree-across-lockfiles.mjs
-
-      - name: A disconnect that did not happen is not reported as one
-        # The map entry is removed BEFORE the SDK disconnect, so a failure there leaves the SDK
-        # holding a session the map does not have and the account unreachable until a restart.
-        run: node scripts/check-disconnect-reports-failure.mjs
-      - name: Node content is not broadcast to every socket
-        run: node scripts/check-node-content-is-not-broadcast-to-everyone.mjs
-      - name: Preflight invokes gates the way CI does
-        run: node scripts/check-preflight-runs-what-ci-runs.mjs
-      - name: The agent binds loopback wherever the network can reach it
-        run: node scripts/check-agent-binds-loopback.mjs
-      - name: Tests never bind or dial the agent's own port
-        # A developer's installed agent listens on it while the hooks run cargo test and the gates.
-        run: node scripts/check-tests-never-use-the-agent-port.mjs
-      - name: The agent's TLS mode matches every proxy that fronts it
-        run: node scripts/check-agent-tls-matches-its-proxies.mjs
-      - name: The shipped agent verifies every server's certificate
-        run: node scripts/check-shipped-agent-verifies-server-certificates.mjs
-      - name: The loopback agent origin is wired end to end
-        run: node scripts/check-the-loopback-agent-origin-is-wired.mjs
-      - name: Every variable envsubst can substitute is validated first
-        run: node scripts/check-envsubst-vars-are-validated.mjs
-      - name: Exactly one agent refusal is read as success
-        run: node scripts/check-already-registered-predicate-matches-the-agent.mjs
-      - name: Every document in docs/ is reachable from its index
-        run: node scripts/check-docs-are-listed-in-the-index.mjs
-      - name: The batch-1116 contract fixtures agree with their schemas and known answers
-        run: node scripts/check-batch-contracts.mjs
-      - name: The UI recognises the agent's duplicate-connect refusal
-        run: node scripts/check-connect-in-progress-matches-the-agent.mjs
-      - name: Submodule work is committed, not just pointed at
-        # In CI this is trivially true -- checkout produces clean submodules --
-        # so it is here as documentation and as a canary: if it ever fails on a
-        # runner, something wrote into a submodule during the run.
-        run: node scripts/check-submodule-work-is-committed.mjs
-      - name: Every generated binding has a type, and every type a binding
-        run: node scripts/check-bindings-match-exported-types.mjs
-      - name: Instructions name the port the UI actually serves
-        run: node scripts/check-docs-name-the-real-ui-port.mjs
-
-      - name: Tenant provisioning refuses what it must
-        run: bash scripts/test-provision-tenant.sh
-      - name: The release's launch settings are the packaged launcher's
-        run: bash scripts/test-agent-launch-asset.sh
-      - name: The Stripe catalogue is derived from the approved tier table
-        run: node --test billing/catalogue.test.mjs
-      - name: Coupons are the shapes the tier table allows, and Stripe's are derived from them
-        run: node --test billing/coupons-catalogue.test.mjs scripts/lib/stripe-coupons.test.mjs scripts/lib/stripe-lookup.test.mjs
-      - name: The worker's Turnstile verdicts match the fixture the native server's are held to
-        run: node --test scripts/lib/turnstile-verdict-parity.test.mjs
-      - name: The brand kit derivation refuses what the guidelines forbid
-        run: node --test scripts/brand/brand-kit.test.mjs
-      - name: The UI's icons, favicon, lockups and manifest match the brand kit
-        run: node scripts/check-brand-kit-is-synced.mjs
-      - name: A deploy's own environment beats its .env
-        run: bash scripts/test-load-dotenv.sh
-      - name: A stack artifact that downloads short or altered stops its job, naming it
-        run: bash scripts/test-artifact-seal.sh
-      - name: The agent README names the directory that holds the account
-        run: node scripts/check-agent-readme-names-the-data-dir.mjs
-      - name: Advice to publish the server names the port the app assumes
-        run: node scripts/check-public-bind-port-is-the-assumed-one.mjs
-      - name: The UI deploy refuses bad input before it touches Docker
-        run: bash scripts/test-deploy-ui.sh
-
-
-      - name: Every administrator promotion sits behind a gate
-        run: node scripts/check-admin-promotions-are-gated.mjs
-
-      - name: The gate index lists every gate
-        run: node scripts/build-gates-index.mjs --check
-
-      - name: The committed WASM matches its source
-        run: node scripts/check-wasm-matches-its-source.mjs
-
-      - name: The committed WASM ships without its name section
-        run: node scripts/check-wasm-ships-without-names.mjs
-
-      - name: Every group-chat handler asks an authorization gate
-        run: node scripts/check-group-handlers-are-authorized.mjs
-      - name: Check every integration spec is named by a test script
-        run: node scripts/check-every-integration-spec-has-a-runner.mjs
-      - name: Check every value production requires is documented
-        run: node scripts/check-required-env-is-documented.mjs
-      - name: Check ESM packages' relative imports carry an extension
-        run: node scripts/check-esm-imports-have-extensions.mjs
-      - name: Check the preview CSP matches the one nginx serves
-        run: node scripts/check-preview-csp-matches-production.mjs
-      - name: Check every service declares a restart policy
-        run: node scripts/check-restart-policies.mjs
-      - name: Check no control loses its name at narrow widths
-        run: node scripts/check-responsive-label-loss.mjs
-      - name: Check every colour utility resolves to a defined token
-        run: node scripts/check-color-tokens-exist.mjs
-      - name: Check message senders come from the transport, not the payload
-        run: node scripts/check-sender-identity.mjs
-      - name: Check the client TypeScript bindings match the Rust types
-        run: node scripts/check-generated-types-fresh.mjs
-      - name: Check every workspace crate reaches the images that run cargo
-        run: node scripts/check-dockerfiles-copy-every-crate.mjs
-      - name: Check the sync image has every script the WASM sync runs
-        run: node scripts/check-sync-image-has-its-scripts.mjs
-      - name: Check the dev UI container mounts everything Citadel Docs loads
-        run: node scripts/check-ui-mounts-serve-cdoc.mjs
-      - name: Check every container that builds or serves the UI can read the parent files vite.config.ts reads
-        run: node scripts/check-ui-builds-see-the-catalogue.mjs
-      - name: Check the inline-upload byte cap agrees across the wire
-        run: node scripts/check-transfer-cap-parity.mjs
-      - name: Check the Worker requires the crate's Customer Terms version
-        run: node scripts/check-customer-terms-version-parity.mjs
-      - name: Check the browser outwaits the agent on peer discovery
-        run: node scripts/check-peer-list-timeout-parity.mjs
-      - name: No gate needs a newer Node than its job runs
-        # check-permission-gates imported globSync from node:fs, which arrived
-        # in Node 22. The lint job pins 20 and `engines` says >=20, so it threw
-        # at import and took the ESLint jobs for all three projects with it. It
-        # passed locally, and would pass locally for anybody: the shell that
-        # wrote it runs 22. Bumping CI to 22 would have made the red go away and
-        # left `engines` lying.
-        run: node scripts/check-gates-run-on-the-oldest-node.mjs
-      - name: Every CI job declares how long it may run
-        # None of them did. GitHub's default is 360 minutes, so a job that hangs
-        # -- a spec waiting on a stack that never came up, a `compose up --wait`
-        # against an image that will not start -- holds a runner for six hours
-        # and says nothing for six hours. The slowest job here is 41 minutes.
-        # Budgets are roughly twice the observed maximum, recorded beside each.
-        run: node scripts/check-ci-job-timeouts.mjs
-      - name: The required validation check covers every job
-        # Branch protection requires 'Validation passed' by name. A job left out
-        # of its needs is silently not required, and without if: always() a
-        # failure upstream makes it skipped, which counts as passing.
-        run: node scripts/check-validation-aggregate-is-complete.mjs
-      - name: Every Rust file is actually compiled
-        # `handlers/permissions.rs` sat in the tree behind a commented-out
-        # `// pub mod permissions;`, carrying a role table that granted
-        # SendMessages to no role at all. Nothing compiled it, so no test could
-        # fail on it and clippy could not see it -- and it read as maintained
-        # code contradicting the table enforcement should use.
-        run: node scripts/check-rust-modules-are-compiled.mjs
-      - name: Every browser install goes through the one action
-        # citadel-workspaces/.github/actions/install-chromium caches the browser and the apt
-        # packages and runs scripts/ci/install-chromium.sh, which waits for apt's locks, then
-        # bounds and retries the download. It replaced seven inline copies that had drifted --
-        # one had no lock wait and failed twice on 2026-10-22 -- and the bounded-retry gate this
-        # step used to run, whose rule now lives in the script.
-        run: node citadel-workspaces/scripts/check-browser-installs-use-the-script.mjs .
-      - name: Network fetches are bounded, not only retried
-        # Two jobs were killed by their budgets in consecutive runs, both in
-        # steps that already retried: `playwright install` for 55 minutes, and
-        # `pull-base-images.sh` with an orphan `docker`. A retry answers a fetch
-        # that fails; a fetch that stalls holds attempt one until something
-        # outside kills the job, and the log shows no failure at all.
-        run: node scripts/check-network-fetches-are-bounded.mjs
-      - name: Every network fetch in an image build is retried
-        # docker/sync installed wasm-pack with one `curl … | sh`. A run died on
-        # "curl: (35) Recv failure: Connection reset by peer" and took
-        # test:tree-move with it -- a red job with no test signal, because every
-        # integration job needs that image. The retry idiom already existed in
-        # docker/ui, written twice, in a file that then ran `npm install` twice
-        # more without it.
-        run: node scripts/check-image-fetches-retry.mjs
-      - name: Every image build pre-pulls its base images
-        # That gate covers RUN lines. It cannot see the fetch before any RUN:
-        # resolving `FROM rust:1.92.0` against the registry. A 502 there took
-        # test:tree-permissions down with no test signal -- the same shape as
-        # the failure the gate above was written for, one layer earlier.
-        run: node scripts/check-base-image-pulls-retry.mjs
-      - name: The workspace-missing sentinel is a string the kernel sends
-        # useMessageEventSetup decides whether to offer workspace initialization
-        # by matching 'No workspace found' inside the server's error text. The
-        # kernel writes that message as an ordinary human-facing string --
-        # nothing at the call site says a client is parsing it -- and it already
-        # has three other phrasings of the same condition. Reword it and
-        # needsInitialization is false forever: the first user of a fresh
-        # deployment is never offered setup, and nothing fails.
-        run: node scripts/check-workspace-missing-parity.mjs
-      - name: Check no shipped binary carries a test-only cargo feature
-        run: node scripts/check-no-test-features-shipped.mjs
-      - name: The CI first-party root stays in the integration image
-        run: |
-          node --test scripts/lib/ci-first-party-root-rules.test.mjs scripts/lib/ci-first-party-key.test.mjs
-          node scripts/check-ci-first-party-root-stays-in-ci.mjs
-      # Last in this job so a red here cannot hide the node gates above, and with its own
-      # toolchain: every other step of this job needs only node.
-      - uses: ./.github/actions/rust-toolchain
-      - name: Every tracked Cargo.lock resolves with --locked
-        # tools/telemetry-read and tools/coupon-admin reach the SDK through path deps, so a
-        # citadel_sdk re-pin elsewhere left their locks stale, and only their own build jobs said
-        # so (run 45010060046). This judges every tracked lock at once; ~35 s on an empty cargo
-        # cache, all of it crate downloads.
-        run: node --test scripts/lib/lockfile-completeness.test.mjs && node scripts/check-lockfiles-are-complete.mjs
-
-  internal-service-rust-lint:
-    name: Cargo Fmt + Clippy - citadel-internal-service workspace
-    # A hung job otherwise runs to GitHub's 360-minute default: six hours of a
-    # runner, and six hours before anyone learns anything. The longest observed
-    # here is 3m; this is generous headroom over it, not a target.
+  # Tier 0: every cheap gate, in one job that every other job but the stack build waits on.
+  #
+  # These gates finish in seconds to a few minutes, and they were 58% of red rounds; but they
+  # sat in fourteen jobs that tier 2 did not all wait for, and the bundle budget ran as step 10
+  # of production-build, ~25 minutes in. A cheap failure now ends the run's spending at the
+  # minute this job ends.
+  #
+  # Every gate step runs `if: !cancelled() && steps.ready.outcome == 'success'`: it runs
+  # whatever an earlier GATE did, so one red run lists every failing gate, and is skipped
+  # only when the setup it needs (checkout, install, the two client builds) did not finish.
+  fast-gates:
+    name: Tier 0 - every cheap gate
+    # Measured ~1-2 min of setup and ~6 of gates; the budget is headroom over that.
     timeout-minutes: 20
     runs-on: >-
       ${{ vars.CITADEL_MAC_RUNNER == '1'
@@ -1167,16 +467,1323 @@ jobs:
       - uses: actions/checkout@v4
         with:
           submodules: recursive
+          # the tracking-identifier check reads every commit since the merge base, and the agent
+          # version gate the agent-v* tags and the history between them
+          fetch-depth: 0
       - uses: ./.github/actions/no-nested-ui-repo
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          # Restore ~/.npm. Without it every job re-downloads 1154 packages;
+          # `npm ci` at this size costs 1-2 min uncached against 20-40s warm,
+          # and this workflow runs it in dozens of jobs per push.
+          cache: npm
+          cache-dependency-path: package-lock.json
       - uses: ./.github/actions/rust-toolchain
-      - name: Run Cargo Fmt
+      - name: Install Workspace Dependencies
+        # Install from root to resolve file: dependencies between workspaces
+        run: npm ci
+        # Each registry request is bounded and retried by .npmrc; this bounds the whole install.
+        timeout-minutes: 15
+      - name: Place the committed WASM glue the agent client imports
+        # The bundle build below resolves it; production-build gets it from the Docker sync.
+        run: scripts/place-committed-wasm-glue.sh
+      - name: Build citadel-internal-service typescript-client
+        # Build the WASM client's TypeScript wrapper first (innermost dependency)
+        # `npm run build` only. A nested `npm ci` inside a directory that is
+        # already a root workspace re-resolves that subtree and unhoists the
+        # root's devDependencies -- which is why an explicit
+        # `npm install eslint@9.39.2` had to follow it, and why removing that
+        # install alone turned this job into exit 127, `.bin/eslint` not found.
+        # The unit-tests job above has never had the nested `npm ci`, and has
+        # never needed the compensating install.
+        run: npm run build
+        working-directory: citadel-internal-service/typescript-client
+      - name: Build citadel-workspace-client-ts
+        id: ready
+        # Build client-ts to generate dist/ with TypeScript declarations
+        run: npm run build
+        working-directory: citadel-workspace-client-ts
+      - run: node --test scripts/lib/agent-release-decision.test.mjs
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+      - run: node --test scripts/lib/released-versions.test.mjs scripts/lib/tag-action.test.mjs
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+      - run: node --test scripts/lib/lock-closure.test.mjs
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+      # The published releases, not the tags, say what is released: read with the run's token.
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/agent-release-state.mjs --pr
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+      - name: Cargo Fmt - citadel-workspace-types
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        run: cargo fmt -p citadel-workspace-types --check
+      - name: Cargo Fmt - citadel-workspace-internal-service
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        run: cargo fmt -p citadel-workspace-internal-service --check
+      - name: Cargo Fmt - citadel-workspace-server-kernel
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        run: cargo fmt -p citadel-workspace-server-kernel --check
+      - name: Cargo Fmt - citadel-workspace-executor
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        run: cargo fmt -p citadel-workspace-executor --check
+      - name: Cargo Fmt - citadel-support-signature
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        run: cargo fmt -p citadel-support-signature --check
+      - name: Cargo Fmt - citadel-internal-service workspace
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
         run: cargo fmt --all --check
         working-directory: citadel-internal-service
-      - name: Run Cargo Clippy
-        run: cargo clippy --workspace --all-targets -- -D warnings
-        working-directory: citadel-internal-service
+      - name: Check crate coverage
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        run: node scripts/check-crate-coverage.mjs
+      - name: No internal tracking identifier enters public history
+        # A push to master adds no commit to judge, and its checkout records no remote default.
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' && github.event_name == 'pull_request' }}
+        env:
+          PR_TITLE: ${{ github.event.pull_request.title }}
+          PR_BODY: ${{ github.event.pull_request.body }}
+        run: node scripts/check-no-tracking-ids.mjs
+      - name: The tracking-identifier check's own tests
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        run: node --test scripts/lib/tracking-ids.test.mjs
+      - name: No fork's pull request can reach the self-hosted Mac
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        run: node scripts/check-mac-runner-is-fork-safe.mjs
+      - name: Every hosted Linux runner names its release
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        run: node scripts/check-runner-images-are-pinned.mjs
+      - name: The Mac fork guard refuses every unguarded shape
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        run: node --test scripts/lib/mac-runner-routing.test.mjs
+      - name: Publish skips re-validation only on proof that this tree passed
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        run: node --test scripts/lib/publish-validation-decision.test.mjs
+      - name: Preflight derives CI's gates, tiers a change, and plans merge previews correctly
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        run: node --test scripts/lib/ci-gates.test.mjs scripts/lib/change-tiers.test.mjs scripts/lib/changed-paths.test.mjs scripts/lib/push-remote.test.mjs scripts/lib/prerequisites.test.mjs scripts/lib/ui-test-reads.test.mjs scripts/lib/merge-preview-planning.test.mjs scripts/lib/production-build-gates.test.mjs scripts/lib/preflight-build-first.test.mjs scripts/lib/agent-release-tier.test.mjs
+      - name: A hook skips a gate only on a pass stamped over identical inputs
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        run: node --test scripts/lib/preflight-stamp.test.mjs scripts/lib/preflight-stamp-io.test.mjs scripts/lib/preflight-stamp-keys.test.mjs scripts/lib/preflight-build-stamps.test.mjs
+      - name: The pre-push hook verifies the tier's stamps, pre-push covers what pre-commit leaves out, the hook lock is never broken while held, and node_modules is the one the lockfile describes
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        run: node --test scripts/lib/preflight-push.test.mjs scripts/lib/hook-lock.test.mjs scripts/lib/hook-lock-queue.test.mjs scripts/lib/cargo-gates.test.mjs scripts/lib/installed-modules.test.mjs scripts/lib/scratch-git.test.mjs scripts/lib/root-vitest.test.mjs scripts/lib/preflight-ci-only.test.mjs
+      - name: The flaky-spec report counts only attempts that failed
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        run: node --test scripts/lib/retry-passes.test.mjs
+      - name: Every required check is produced, every release step has a PR twin, no dispatch is blind
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        # Reads the agent submodule's workflows too, which this job's recursive checkout provides.
+        run: node --test scripts/lib/workflow-graph.test.mjs scripts/lib/merge-blockers.test.mjs && node scripts/check-workflow-graph.mjs
+      - name: A workflow dispatch is verified by its run, never repeated after a POST that landed
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        run: node --test scripts/lib/dispatch-decision.test.mjs
+      - name: A certificate near expiry fails only a published build; an expired one fails every build
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        run: node --test scripts/lib/certificate-validity.test.mjs scripts/lib/certificate-coverage.test.mjs && node scripts/check-agent-certificate-is-verified.mjs
+      # The release's issuance decision, as the agent-certificate action runs it, on the committed
+      # certificate: a dry run (it never issues, and ignores the margin, so 0 here). And the gate
+      # that keeps every certbot step behind that decision (Let's Encrypt allows five a week).
+      - name: The agent certificate is issued only when the committed one is too old
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        run: node --test scripts/lib/certificate-issuance.test.mjs scripts/lib/certificate-issuance-coverage.test.mjs && node scripts/agent-certificate-decision.mjs release --real-release false --floor-days 0 --margin-days 0 --cached none
+      - name: No shipped artefact carries a build machine's home directory
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        run: node --test scripts/lib/home-paths.test.mjs && node scripts/check-no-home-paths-shipped.mjs
+      - name: Every wasm-bindgen init call passes the single object the glue expects
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        run: node --test scripts/lib/wasm-init-shape.test.mjs && node scripts/check-wasm-init-object-form.mjs
+      - name: The stack's loopback STUN answers as RFC 5389 says
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        run: node --test docker/stun/stun-wire.test.mjs
+      - name: Check the docs' commands resolve
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        run: node scripts/check-doc-commands.mjs
+      - name: Check request handlers cannot panic
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        run: node scripts/check-handlers-cannot-panic.mjs
+      - name: Secrets are compared in constant time
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        # `String == String` runs memcmp, which returns at the first differing
+        # byte, so guess-and-time recovers the secret one byte at a time. The
+        # workspace master password -- what makes somebody an administrator --
+        # was compared that way at five sites, four reachable from a request.
+        run: node scripts/check-secrets-are-compared-in-constant-time.mjs
+      - name: Check doc file references still resolve
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        run: node scripts/check-doc-file-refs.mjs
+      - name: "Check verify: annotations still hold"
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        run: node scripts/check-doc-assertions.mjs
+      - name: The docs name symbols that exist
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        # CLAUDE.md and ARCHITECTURE.md are loaded into every session, so a
+        # fictional protocol operation is not a stale doc -- it is an agent
+        # writing code against a name that does not compile, or "fixing"
+        # working code to match one. Four such fictions were shipped at once:
+        # Office/Room CRUD, a triple-nested chat envelope, a `v_conn_type`
+        # disconnect discriminant, and six Permission variants.
+        run: node scripts/check-docs-name-real-symbols.mjs
+      - name: Check the Docker root manifest defines every inherited dep
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        run: node scripts/check-docker-workspace-manifest.mjs
+      - name: Check failure-reporting intent results are read
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        run: node scripts/check-intent-results-checked.mjs
+      - name: Check the quickstart works on a clean clone
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        run: node scripts/check-doc-setup-steps.mjs
+      - name: Agent instructions name things that exist
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        # CLAUDE.md and .claude/agents/*.md are executed, not read. Every UI
+        # agent opened :5173 after the dev server moved to :5291; three ran
+        # `tilt logs workspace-server`, which names no resource; and the sync
+        # agent waited for a `Running target/debug/...` line that a release
+        # container never logs -- five minutes of timeout per service on every
+        # healthy rebuild, reported as a broken service.
+        run: node scripts/check-agent-docs-name-real-things.mjs
+      - name: Check icon-only buttons have accessible names
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        run: node scripts/check-icon-button-names.mjs
+      - name: The install doc names every variable the stack requires
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        # A `${VAR}` with no default in docker-compose.production.yml makes the
+        # container start and the binary exit, so `up -d --wait` reports a
+        # timeout with no reason. INSTALL.md named WORKSPACE_MASTER_PASSWORD
+        # and called the rest optional -- but INTERNAL_SERVICE_ALLOWED_ORIGINS
+        # is also required, so the documented quickstart could not come up.
+        run: node scripts/check-install-doc-names-required-env.mjs
+      - name: Every checkout drops the folded UI submodule's leftovers
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        run: node scripts/check-checkouts-drop-the-nested-ui-repo.mjs
+      - name: Check every subscribed event has an emitter
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        run: node citadel-workspaces/scripts/check-event-listeners-have-emitters.mjs
+      - name: Check destructive text clears AA on every background
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        run: node scripts/check-destructive-contrast.mjs
+      - name: Semantic token contrast
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        # The sibling gate above covers the destructive family, including the
+        # tinted backgrounds it appears on. This covers the other ten pairings,
+        # which nothing checked: axe only measures what is rendered during a
+        # scan, and most of these surfaces are behind a login.
+        run: node scripts/check-token-contrast.mjs
+      - name: Workflow npm steps name a script that exists
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        # A gate was added without the working-directory its neighbours carry,
+        # so it ran from the repo root and died on "Missing script" after a
+        # Docker build and three browser checks had already run. The directory
+        # is a property of each step here, not of the job.
+        run: node scripts/check-workflow-npm-scripts-exist.mjs
+      - name: CI runs the versions the lockfile resolves
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        # `npm install vitest@3.0.7 --save-dev` ran in the unit-tests job while
+        # the root lockfile resolved 3.2.7. The suite was green on a version no
+        # developer and no other job ever ran, so "CI is green" and "it works
+        # here" were answers to different questions.
+        run: node scripts/check-ci-runs-lockfile-versions.mjs
+      - name: No nested npm ci inside a root workspace
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        # `npm ci` in a directory that is already a root workspace re-resolves
+        # that subtree and unhoists the root's devDependencies, so later steps
+        # fail with exit 127. That is why an explicit `npm install eslint@...`
+        # followed one, two steps later -- to put back what it removed.
+        run: node scripts/check-no-nested-npm-ci-in-workspaces.mjs
+      - name: Expensive jobs wait for the cheap ones
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        # A red `cargo clippy` used to still run 55 Docker jobs -- about 1,230
+        # runner-minutes on a change that could not merge. Three times in one
+        # day, each on a trivial -D warnings lint. The org shares 20 slots
+        # across four repos, so that is also the queue everything else waits
+        # behind.
+        run: node scripts/check-expensive-jobs-wait-for-cheap-ones.mjs
+      - name: Local lint is as strict as CI lint
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        # CI lints every workspace with --max-warnings 0; two of the three
+        # `lint` scripts a developer runs did not, and client-ts has
+        # no-unused-vars and no-explicit-any at "warn" -- so a warning passed
+        # locally and failed in CI. The required flags are read off the lint
+        # job below, so tightening CI is what makes this demand more.
+        run: node scripts/check-lint-scripts-match-ci.mjs
+      - name: Every nginx location carries the full header set
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        # add_header does not inherit into a block that adds any header of its
+        # own, so each location repeats all of them by hand. A location missing
+        # Content-Security-Policy serves the same bytes with the same status and
+        # nothing fails -- the loss is silent. Derived from `location /`.
+        run: node scripts/check-nginx-headers-are-complete.mjs
+      - name: Browser gates pin the world they measure
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        # `vite preview` proxies /ws to the developer's live stack or, in CI, to
+        # nothing. A gate that does not decide which measures two different
+        # applications: check-accessibility failed in CI and passed locally on
+        # identical code, and four other gates had the same shape without having
+        # failed yet -- green about the wrong screen.
+        run: node scripts/check-gates-pin-their-world.mjs
+        working-directory: citadel-workspaces
+      - name: Every browser gate serves on a port chosen per run
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        # Fixed ports with --strictPort made concurrent runs collide (4198, 4203 were seen).
+        run: node --test scripts/lib/fixed-ports.test.mjs && node scripts/check-preview-ports-are-chosen-per-run.mjs
+        working-directory: citadel-workspaces
+      - name: A motion sample is judged only when the page painted
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        # stall-attribution.mjs decides which stalled samples the sidebar sweep may discard (docs/GATES.md);
+        # motion-probe.test.mjs pins what counts as a jump, at full and half frame rate.
+        run: node --test scripts/lib/polish-harness/stall-attribution.test.mjs scripts/lib/polish-harness/motion-probe.test.mjs
+        working-directory: citadel-workspaces
+      - name: Service logs survive a failing test
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        # `if: failure()` on a step reads as "run if anything failed" and is not:
+        # steps run in order, so a dump placed before the test has already been
+        # skipped by the time the test fails. Twenty-four failing legs uploaded
+        # screenshots and discarded the backend logs that would have said why.
+        run: node scripts/check-service-logs-are-captured.mjs
+      - name: A foreground compose up fails when its container fails
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        # A foreground compose start exits 0 whatever its container did; a sync that
+        # died after wiping the WASM output read green and failed two steps later.
+        run: node scripts/check-compose-up-keeps-the-exit-status.mjs
+      - name: Helpers survive a target that vanishes
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        # closeAnyModals clicked a Cancel button that was mid-animation; when
+        # the dialog finished closing on its own the element detached, and
+        # Playwright retried for the rest of its thirty seconds and then threw
+        # out of a HELPER, killing whichever spec had called it.
+        run: node scripts/check-helpers-survive-a-vanishing-target.mjs
+        working-directory: citadel-workspaces
+      - name: Controls are pressed by testid, not by their words
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        # Five checks in one session failed because the app improved its
+        # wording; the worst took the whole reconnection family down for a
+        # button that had said "Sign In" for months. Asserting on copy is the
+        # point of a text assertion -- FINDING a control by copy is a lookup
+        # keyed on prose, and it taxes every improvement to that prose.
+        run: node scripts/check-controls-are-addressed-by-testid.mjs
+        working-directory: citadel-workspaces
+      - name: Ratcheting baselines are committed
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        # Three gates rewrite their own baseline in the working tree and exit 1
+        # asking for the new count to be committed. That works once: the next
+        # local run compares against the rewrite and passes, while CI compares
+        # against the commit and keeps failing. Round 455 lost three rounds to
+        # exactly that. The leftover is visible as a dirty tracked file.
+        run: node scripts/check-baselines-are-committed.mjs
+        working-directory: citadel-workspaces
+      - name: Specs search for copy the app actually has
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        # The other half of the same problem. The check above catches a control
+        # PRESSED by its words; this catches one LOOKED FOR by words the app no
+        # longer contains -- "CONNECTED PEERS", "LIVE DOCS", "Create Live Doc" --
+        # which is worse, because it does not fail. It waits out a timeout, or
+        # falls through to the next strategy, and the report names the feature.
+        run: node scripts/check-specs-search-for-real-copy.mjs
+        working-directory: citadel-workspaces
+      - name: Gates run where their dependencies exist
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        # Twice a gate landed in the job that installs nothing, and both times
+        # the whole job went red on `Cannot find package`, taking twenty-five
+        # other gates with it. A gate that cannot run is worth less than no gate.
+        run: node scripts/check-gates-have-their-dependencies.mjs
+      - name: Every gate is invoked by something
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        # check-submodule-pointers-pushed.mjs was written, was correct, and had
+        # never run once -- a whole CI run died in checkout for exactly the
+        # condition it detects. A gate that runs nowhere looks identical to a
+        # gate that passes.
+        run: node scripts/check-every-gate-is-invoked.mjs
+      - name: Byte-carrying wire fields do not print themselves
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        # Every response is logged whole with `{:?}` at debug level.
+        # `MessageNotification.message` -- the DECRYPTED body of a peer message --
+        # was the one `Vec<u8>` with no debug formatter, so raising RUST_LOG to
+        # diagnose delivery put every message's plaintext in the log.
+        run: node scripts/check-byte-fields-do-not-print-themselves.mjs
+
+      - name: Authorization is checked before any secret comparison
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        # Whichever check runs first owns the error the caller sees, and two
+        # distinguishable errors are an oracle on the master password -- the
+        # credential that grants Admin. `update_workspace` was fixed; its sibling
+        # `create_workspace` had the identical shape a round later. A constant-time
+        # compare does not help when the answer is returned as text.
+        run: node scripts/check-authorization-precedes-the-secret.mjs
+
+      - name: Docker manifests match the crates they replace
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        # The server image copies its own Cargo.toml over the crate's, so the
+        # dependency list exists twice. `sha2` and `subtle` were added to the crate
+        # for the constant-time master-password comparison and never here, and the
+        # production server image stopped compiling while every gate stayed green.
+        run: node scripts/check-docker-manifest-matches-the-crate.mjs
+
+      - name: LocalDB responses are classified by variant
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        # `wait_for_response(..).is_some()` treated a `LocalDBSetKVFailure` as a
+        # stored write, so a refused write reported Ok, ILM reported the message
+        # queued, and the sender saw a message as sent that nothing would ever
+        # retransmit. The read side had the mirror fault: a backend error read as
+        # an absent key, which empties the delivery frontier.
+        run: node scripts/check-localdb-responses-are-classified.mjs
+
+      - name: Sessions are removed only where that is the job
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        # `kernel/mod.rs` deleted every session a localhost connection owned when
+        # a response failed to send -- the ordinary case of a tab navigating away.
+        # A refresh at the wrong moment logged the user out of every session in
+        # that tab; the only trace was a line saying the send failed.
+        run: node scripts/check-session-removals-are-documented.mjs
+
+      - name: Remote checks read the deployment, not a literal
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        # The wrapper probed `nc -z 127.0.0.1 12349` while the deployed server
+        # binds WORKSPACE_BIND_ADDR (12400 on avarok2), and pointed at a source
+        # checkout with no deploy.sh in it. It reported a closed port on a server
+        # serving real sessions, having named that exact failure in its own header.
+        run: node scripts/check-remote-checks-read-the-deployment.mjs
+
+      - name: Log arguments are cheap (Rust)
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        # `log::info!` checks the level; a `let` above it does not. The connector
+        # hashed every byte of every delivered message, and walked the whole
+        # routing table per routed message, to build values only a filtered-out
+        # log line read. The UI gate for this never crossed into Rust.
+        run: node scripts/check-log-arguments-are-cheap-in-rust.mjs
+
+      - name: Feature-gated tests are compiled somewhere
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        # `websockets` is a default feature nowhere, so `cargo nextest run` left
+        # the origin-policy and handshake tests OUT OF THE BINARY -- 11 connector
+        # tests instead of 27, green, with every test of which browser origins may
+        # drive the agent simply absent. Second occurrence; round 564 fixed it once.
+        run: node scripts/check-feature-gated-tests-are-compiled.mjs
+
+      - name: Preconditions precede the branch
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        # `delete_group_message` skipped the page migration that is the only
+        # place the legacy key is deleted, so a "deleted" message kept its
+        # plaintext in the backend; and `remove_user_from_domain` gated
+        # `ensure_may_act_on` inside the workspace-root branch, leaving every
+        # office and room on the RemoveUsers permission alone.
+        run: node scripts/check-preconditions-precede-the-branch.mjs
+
+      - name: Broadcasts name their audience
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        # `UpdateWorkspace` and `UpdateWorkspaceTheme` pushed the whole Workspace
+        # record -- name, owner and the full member list -- to every connected
+        # session, including users whose GetWorkspace for it is refused. The
+        # BroadcastAudience::Node variant's own comment describes this defect;
+        # the reasoning was never carried to the workspace-shaped broadcast.
+        run: node scripts/check-broadcasts-name-their-audience.mjs
+
+      - name: Acting on a member is guarded
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        # `ensure_may_act_on` compares the actor against the TARGET's standing.
+        # It was added to the three doors that write a ROLE and missed the
+        # fourth, which writes the permission MAP instead: an Admin could `Set`
+        # the Owner's grants to nothing while unable to demote that same Owner
+        # by one rank. `Permission::for_role(Banned)` is empty and Remove hands
+        # out nothing, so the granting check refuses neither.
+        run: node scripts/check-acting-on-a-member-is-guarded.mjs
+
+      - name: Committed bindings match the Rust types (locally runnable)
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        # The `git diff --exit-code` step in the Rust Tests job asserts the same
+        # thing, but only there: a bare `run:` is invisible to
+        # check-preflight-runs-what-ci-runs, so nothing local could say it. A
+        # doc comment expanded on DomainPermissions went stale for 103 commits.
+        run: node scripts/check-committed-bindings-match-the-rust.mjs
+
+      - name: Request paths do not wait forever
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        # connect.rs opened a DEBUG `GetActiveSessions` subscription between the
+        # SDK connect and building the Connection, and awaited its stream with no
+        # timeout -- so a subscription that never yields left LOGIN permanently
+        # unanswered, with a last log line that reads as an SDK connect failure.
+        run: node scripts/check-request-paths-do-not-wait-forever.mjs
+
+      - name: Generated types are all exported
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        # `generate_types.sh` wrote the index from a hardcoded heredoc, so five
+        # media types were generated, committed and importable by nobody. The UI
+        # hand-wrote the frame shape instead, and the hand copy had lost a field.
+        run: node scripts/check-generated-types-are-all-exported.mjs
+
+      - name: Wire types match the Rust
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        # `typescript-client/src/types` IS the ts-rs output, and nothing checked
+        # it against the crate. No enum in this protocol carries a version field
+        # or a serde catch-all, so an unknown variant fails the WHOLE message --
+        # a client on stale types drops responses rather than degrading.
+        run: node scripts/check-wire-types-match-the-rust.mjs
+
+      - name: Deploy paths can actually start the server
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        # Two operator scripts each carried their own deploy and neither worked:
+        # a `docker build` with no `--target` selects the LAST stage (`dev`, the
+        # toolchain image), and a `docker run` with no WORKSPACE_MASTER_PASSWORD
+        # crash-loops because the kernel refuses to start. The operator was then
+        # shown a closed port.
+        run: node scripts/check-deploy-paths-can-start-the-server.mjs
+
+      - name: Deploys check out the pointers this commit records
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        # `git submodule update --remote` on the live server took each submodule's
+        # branch tip instead of the recorded commit, so the deployed tree was the
+        # parent's files plus an agent 118 commits stale -- built successfully,
+        # with nothing in the output naming what shipped.
+        run: node scripts/check-deploys-use-the-recorded-pointers.mjs
+
+      - name: Check no storage key is read but never written
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        run: node scripts/check-storage-keys.mjs
+      - name: Check the Permission enum matches between Rust and TypeScript
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        run: node scripts/check-permission-parity.mjs
+      - name: Check no control is revealed by hover alone
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        run: node scripts/check-hover-only-controls.mjs
+      - name: Check listener fan-outs isolate their subscribers
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        run: node scripts/check-listener-fanouts-are-isolated.mjs
+
+      - name: Session teardown prunes CID-keyed kernel state
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        run: node scripts/check-session-teardown-prunes-cid-state.mjs
+
+      - name: Images build what the lockfile says
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        run: node scripts/check-images-build-what-the-lockfile-says.mjs
+
+      - name: Message storage has one owner
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        run: node scripts/check-message-storage-has-one-owner.mjs
+
+      - name: Third-party images are pinned
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        run: node scripts/check-third-party-images-are-pinned.mjs
+
+      - name: Readiness markers are lines something prints
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        run: node scripts/check-readiness-markers-are-printed.mjs
+
+      - name: The submodule-pointer guard judges a worktree correctly
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        run: node scripts/check-submodule-gate-judges-a-worktree.mjs
+
+      - name: The CI liveness recipe reads jobs, not run status
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        # A run reports "queued" until every job finishes, so the run-level
+        # filter returns 0 while jobs execute and hides failures that already
+        # happened. This repo's own record recommended it and was misled three
+        # times.
+        run: node scripts/check-ci-liveness-recipe-reads-jobs.mjs
+
+      - name: Production runs a backend that does not lose writes
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        # sqlite looked like the answer to filesystem's whole-store rewrites and
+        # is worse: the SDK's SQL backend has no unique constraint, a bare
+        # INSERT, and an unordered LIMIT 1 read, so updates are silently
+        # invisible. Slow and correct beats fast and wrong.
+        run: node scripts/check-production-backend-is-safe.mjs
+
+      - name: WASM rebuild triggers match the staleness stamp
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        # build.rs named two FILES while the binary is built from three trees,
+        # so editing the connector's messenger (the P2P send path) rebuilt
+        # nothing locally and left the stamp unchanged.
+        run: node scripts/check-wasm-rebuild-triggers-match-the-stamp.mjs
+
+      - name: Static assets are compressed at a level worth the bytes
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        # nginx's gzip_comp_level defaults to 1 and the template did not set it.
+        # Everything served is a content-hashed static asset, so bytes are the
+        # constraint, not CPU: the WASM client is 696 KB at level 1 and 590 KB
+        # at level 6.
+        run: node scripts/check-static-assets-are-compressed-well.mjs
+
+      - name: A failed SDK session query is not an absent session
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        # Three call sites turned an Err into `false`/`vec![]`, and every
+        # branch that reads absence there DESTROYS state: it removes the
+        # session from the connection map, prunes CID-scoped state, or drops
+        # the peer sink message routing depends on.
+        run: node scripts/check-session-query-failures-are-not-absence.mjs
+
+      - name: UI-testing agents name UI that exists
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        # Four agent docs told the browser agent to click a "Join Workspace"
+        # button. The landing CTAs are Sign In and Create Account; the old copy
+        # survives only in test comments explaining the suite was migrated OFF
+        # it. One doc also asserted a /office URL that no route serves, as a
+        # CRITICAL CHECK -- so a healthy stack was scored as broken.
+        run: node scripts/check-agent-docs-name-real-ui.mjs
+
+      - name: The Node floor is enforced, not just declared
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        # engines ">=20" is advisory: npm installs on Node 18 silently, and the
+        # build then dies inside a transitive dependency with "crypto is not
+        # defined" via @rollup/plugin-terser -- which reads as a missing terser
+        # dependency rather than a wrong runtime.
+        run: node scripts/check-node-floor-is-enforced.mjs
+
+      - name: Every gate says what it examined
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        # Four gates have been found reporting safety while measuring nothing.
+        # check-intent-results-checked printed "every failure-reporting intent
+        # is checked" on every run while matching ZERO call sites, because its
+        # regex wanted `io.execute(` and every site writes `deps.io.execute(`.
+        # A fixed sentence cannot be told apart from a scan that matched
+        # nothing; a computed count can.
+        run: node scripts/check-gates-say-what-they-examined.mjs
+
+      - name: Every setup-node restores the npm cache
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        # A 1154-package tree, installed in dozens of jobs per push. Uncached
+        # `npm ci` costs 1-2 min against 20-40s warm -- roughly a runner-hour
+        # per push, and about a minute on every job's critical path.
+        run: node scripts/check-setup-node-restores-the-npm-cache.mjs
+
+      - name: The server and the agent build against the same SDK
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        # They are separate cargo workspaces with separate lockfiles, so `cargo update`
+        # in one moved that half of the system forward and left the other behind. When
+        # this was added they were nine SDK commits apart, and the gap held a P2P
+        # connect fix, two hang fixes and a session-binding fix. A skew is invisible in
+        # every log -- each side builds a valid dependency successfully.
+        run: node scripts/check-git-deps-agree-across-lockfiles.mjs
+
+      - name: A disconnect that did not happen is not reported as one
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        # The map entry is removed BEFORE the SDK disconnect, so a failure there leaves the SDK
+        # holding a session the map does not have and the account unreachable until a restart.
+        run: node scripts/check-disconnect-reports-failure.mjs
+      - name: Node content is not broadcast to every socket
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        run: node scripts/check-node-content-is-not-broadcast-to-everyone.mjs
+      - name: Preflight invokes gates the way CI does
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        run: node scripts/check-preflight-runs-what-ci-runs.mjs
+      - name: The agent binds loopback wherever the network can reach it
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        run: node scripts/check-agent-binds-loopback.mjs
+      - name: Tests never bind or dial the agent's own port
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        # A developer's installed agent listens on it while the hooks run cargo test and the gates.
+        run: node scripts/check-tests-never-use-the-agent-port.mjs
+      - name: The agent's TLS mode matches every proxy that fronts it
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        run: node scripts/check-agent-tls-matches-its-proxies.mjs
+      - name: The shipped agent verifies every server's certificate
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        run: node scripts/check-shipped-agent-verifies-server-certificates.mjs
+      - name: The loopback agent origin is wired end to end
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        run: node scripts/check-the-loopback-agent-origin-is-wired.mjs
+      - name: Every variable envsubst can substitute is validated first
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        run: node scripts/check-envsubst-vars-are-validated.mjs
+      - name: Exactly one agent refusal is read as success
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        run: node scripts/check-already-registered-predicate-matches-the-agent.mjs
+      - name: Every document in docs/ is reachable from its index
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        run: node scripts/check-docs-are-listed-in-the-index.mjs
+      - name: The batch-1116 contract fixtures agree with their schemas and known answers
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        run: node scripts/check-batch-contracts.mjs
+      - name: The UI recognises the agent's duplicate-connect refusal
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        run: node scripts/check-connect-in-progress-matches-the-agent.mjs
+      - name: Submodule work is committed, not just pointed at
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        # In CI this is trivially true -- checkout produces clean submodules --
+        # so it is here as documentation and as a canary: if it ever fails on a
+        # runner, something wrote into a submodule during the run.
+        run: node scripts/check-submodule-work-is-committed.mjs
+      - name: Every generated binding has a type, and every type a binding
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        run: node scripts/check-bindings-match-exported-types.mjs
+      - name: Instructions name the port the UI actually serves
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        run: node scripts/check-docs-name-the-real-ui-port.mjs
+
+      - name: Tenant provisioning refuses what it must
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        run: bash scripts/test-provision-tenant.sh
+      - name: The release's launch settings are the packaged launcher's
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        run: bash scripts/test-agent-launch-asset.sh
+      - name: The Stripe catalogue is derived from the approved tier table
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        run: node --test billing/catalogue.test.mjs
+      - name: Coupons are the shapes the tier table allows, and Stripe's are derived from them
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        run: node --test billing/coupons-catalogue.test.mjs scripts/lib/stripe-coupons.test.mjs scripts/lib/stripe-lookup.test.mjs
+      - name: The worker's Turnstile verdicts match the fixture the native server's are held to
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        run: node --test scripts/lib/turnstile-verdict-parity.test.mjs
+      - name: The brand kit derivation refuses what the guidelines forbid
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        run: node --test scripts/brand/brand-kit.test.mjs
+      - name: The UI's icons, favicon, lockups and manifest match the brand kit
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        run: node scripts/check-brand-kit-is-synced.mjs
+      - name: A deploy's own environment beats its .env
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        run: bash scripts/test-load-dotenv.sh
+      - name: A stack artifact that downloads short or altered stops its job, naming it
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        run: bash scripts/test-artifact-seal.sh
+      - name: The agent README names the directory that holds the account
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        run: node scripts/check-agent-readme-names-the-data-dir.mjs
+      - name: Advice to publish the server names the port the app assumes
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        run: node scripts/check-public-bind-port-is-the-assumed-one.mjs
+      - name: The UI deploy refuses bad input before it touches Docker
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        run: bash scripts/test-deploy-ui.sh
+
+
+      - name: Every administrator promotion sits behind a gate
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        run: node scripts/check-admin-promotions-are-gated.mjs
+
+      - name: The gate index lists every gate
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        run: node scripts/build-gates-index.mjs --check
+
+      - name: The committed WASM matches its source
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        run: node scripts/check-wasm-matches-its-source.mjs
+
+      - name: The committed WASM ships without its name section
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        run: node scripts/check-wasm-ships-without-names.mjs
+
+      - name: Every group-chat handler asks an authorization gate
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        run: node scripts/check-group-handlers-are-authorized.mjs
+      - name: Check every integration spec is named by a test script
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        run: node scripts/check-every-integration-spec-has-a-runner.mjs
+      - name: Check every value production requires is documented
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        run: node scripts/check-required-env-is-documented.mjs
+      - name: Check ESM packages' relative imports carry an extension
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        run: node scripts/check-esm-imports-have-extensions.mjs
+      - name: Check the preview CSP matches the one nginx serves
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        run: node scripts/check-preview-csp-matches-production.mjs
+      - name: Check every service declares a restart policy
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        run: node scripts/check-restart-policies.mjs
+      - name: Check no control loses its name at narrow widths
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        run: node scripts/check-responsive-label-loss.mjs
+      - name: Check every colour utility resolves to a defined token
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        run: node scripts/check-color-tokens-exist.mjs
+      - name: Check message senders come from the transport, not the payload
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        run: node scripts/check-sender-identity.mjs
+      - name: Check the client TypeScript bindings match the Rust types
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        run: node scripts/check-generated-types-fresh.mjs
+      - name: Check every workspace crate reaches the images that run cargo
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        run: node scripts/check-dockerfiles-copy-every-crate.mjs
+      - name: Check the sync image has every script the WASM sync runs
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        run: node scripts/check-sync-image-has-its-scripts.mjs
+      - name: Check the dev UI container mounts everything Citadel Docs loads
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        run: node scripts/check-ui-mounts-serve-cdoc.mjs
+      - name: Check every container that builds or serves the UI can read the parent files vite.config.ts reads
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        run: node scripts/check-ui-builds-see-the-catalogue.mjs
+      - name: Check the inline-upload byte cap agrees across the wire
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        run: node scripts/check-transfer-cap-parity.mjs
+      - name: Check the Worker requires the crate's Customer Terms version
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        run: node scripts/check-customer-terms-version-parity.mjs
+      - name: Check the browser outwaits the agent on peer discovery
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        run: node scripts/check-peer-list-timeout-parity.mjs
+      - name: No gate needs a newer Node than its job runs
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        # check-permission-gates imported globSync from node:fs, which arrived
+        # in Node 22. The lint job pins 20 and `engines` says >=20, so it threw
+        # at import and took the ESLint jobs for all three projects with it. It
+        # passed locally, and would pass locally for anybody: the shell that
+        # wrote it runs 22. Bumping CI to 22 would have made the red go away and
+        # left `engines` lying.
+        run: node scripts/check-gates-run-on-the-oldest-node.mjs
+      - name: Every CI job declares how long it may run
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        # None of them did. GitHub's default is 360 minutes, so a job that hangs
+        # -- a spec waiting on a stack that never came up, a `compose up --wait`
+        # against an image that will not start -- holds a runner for six hours
+        # and says nothing for six hours. The slowest job here is 41 minutes.
+        # Budgets are roughly twice the observed maximum, recorded beside each.
+        run: node scripts/check-ci-job-timeouts.mjs
+      - name: The required validation check covers every job
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        # Branch protection requires 'Validation passed' by name. A job left out
+        # of its needs is silently not required, and without if: always() a
+        # failure upstream makes it skipped, which counts as passing.
+        run: node scripts/check-validation-aggregate-is-complete.mjs
+      - name: Every Rust file is actually compiled
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        # `handlers/permissions.rs` sat in the tree behind a commented-out
+        # `// pub mod permissions;`, carrying a role table that granted
+        # SendMessages to no role at all. Nothing compiled it, so no test could
+        # fail on it and clippy could not see it -- and it read as maintained
+        # code contradicting the table enforcement should use.
+        run: node scripts/check-rust-modules-are-compiled.mjs
+      - name: Every browser install goes through the one action
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        # citadel-workspaces/.github/actions/install-chromium caches the browser and the apt
+        # packages and runs scripts/ci/install-chromium.sh, which waits for apt's locks, then
+        # bounds and retries the download. It replaced seven inline copies that had drifted --
+        # one had no lock wait and failed twice on 2026-10-22 -- and the bounded-retry gate this
+        # step used to run, whose rule now lives in the script.
+        run: node citadel-workspaces/scripts/check-browser-installs-use-the-script.mjs .
+      - name: Network fetches are bounded, not only retried
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        # Two jobs were killed by their budgets in consecutive runs, both in
+        # steps that already retried: `playwright install` for 55 minutes, and
+        # `pull-base-images.sh` with an orphan `docker`. A retry answers a fetch
+        # that fails; a fetch that stalls holds attempt one until something
+        # outside kills the job, and the log shows no failure at all.
+        run: node scripts/check-network-fetches-are-bounded.mjs
+      - name: Every network fetch in an image build is retried
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        # docker/sync installed wasm-pack with one `curl … | sh`. A run died on
+        # "curl: (35) Recv failure: Connection reset by peer" and took
+        # test:tree-move with it -- a red job with no test signal, because every
+        # integration job needs that image. The retry idiom already existed in
+        # docker/ui, written twice, in a file that then ran `npm install` twice
+        # more without it.
+        run: node scripts/check-image-fetches-retry.mjs
+      - name: Every image build pre-pulls its base images
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        # That gate covers RUN lines. It cannot see the fetch before any RUN:
+        # resolving `FROM rust:1.92.0` against the registry. A 502 there took
+        # test:tree-permissions down with no test signal -- the same shape as
+        # the failure the gate above was written for, one layer earlier.
+        run: node scripts/check-base-image-pulls-retry.mjs
+      - name: The workspace-missing sentinel is a string the kernel sends
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        # useMessageEventSetup decides whether to offer workspace initialization
+        # by matching 'No workspace found' inside the server's error text. The
+        # kernel writes that message as an ordinary human-facing string --
+        # nothing at the call site says a client is parsing it -- and it already
+        # has three other phrasings of the same condition. Reword it and
+        # needsInitialization is false forever: the first user of a fresh
+        # deployment is never offered setup, and nothing fails.
+        run: node scripts/check-workspace-missing-parity.mjs
+      - name: Check no shipped binary carries a test-only cargo feature
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        run: node scripts/check-no-test-features-shipped.mjs
+      - name: The CI first-party root stays in the integration image
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        run: |
+          node --test scripts/lib/ci-first-party-root-rules.test.mjs scripts/lib/ci-first-party-key.test.mjs
+          node scripts/check-ci-first-party-root-stays-in-ci.mjs
+      - name: Every tracked Cargo.lock resolves with --locked
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        # tools/telemetry-read and tools/coupon-admin reach the SDK through path deps, so a
+        # citadel_sdk re-pin elsewhere left their locks stale, and only their own build jobs said
+        # so (run 45010060046). This judges every tracked lock at once; ~35 s on an empty cargo
+        # cache, all of it crate downloads.
+        run: node --test scripts/lib/lockfile-completeness.test.mjs && node scripts/check-lockfiles-are-complete.mjs
+      - name: Run Type Check - citadel-workspaces
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        # Run from root for bundler moduleResolution (needs hoisted react)
+        run: npx tsc -p citadel-workspaces/tsconfig.app.json --noEmit
+      - name: Run Type Check - citadel-workspace-client-ts
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        run: npm run typecheck
+        working-directory: citadel-workspace-client-ts
+      - name: Run Type Check - integration-tests
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        # Symlink playwright for NodeNext resolution
+        run: |
+          mkdir -p citadel-workspaces/integration-tests/node_modules
+          ln -sf ${{ github.workspace }}/node_modules/playwright citadel-workspaces/integration-tests/node_modules/playwright
+          npm run typecheck -w cw-integration-tests
+      - name: Enforce 250-line file limit
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        # The rule and its skip list live in the script, not here, so the same
+        # check can be run locally. It was inline bash, which meant it could only
+        # be run by copying it — and it was broken three times as a result.
+        run: node scripts/check-file-length.mjs
+      - name: Test citadel-workspace-client-ts
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        # These 13 tests existed and had never run: the package had no `test`
+        # script, no vitest/jest config, and its directory is outside the UI
+        # vitest include. The first run failed — the emitted ESM omitted `.js`
+        # on relative imports, so Node could not load the package at all.
+        run: npm test
+        working-directory: citadel-workspace-client-ts
+      - name: ESLint - citadel-workspaces
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        # Symlink hoisted packages and use root eslint binary via .bin.
+        # No `npm install eslint@<version>` first, for the same reason as vitest
+        # above: eslint is a root devDependency, so `npm ci` puts it in
+        # `node_modules/.bin/eslint` -- the binary this step already invokes by
+        # absolute path.
+        run: |
+          mkdir -p node_modules/@eslint
+          ln -sf ${{ github.workspace }}/node_modules/@eslint/js node_modules/@eslint/js
+          ln -sf ${{ github.workspace }}/node_modules/globals node_modules/globals
+          ln -sf ${{ github.workspace }}/node_modules/typescript-eslint node_modules/typescript-eslint
+          ${{ github.workspace }}/node_modules/.bin/eslint . --max-warnings 0
+        working-directory: citadel-workspaces
+      - name: ESLint - citadel-workspace-client-ts
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        # Symlink hoisted packages and use root eslint binary via .bin.
+        # No `npm install eslint@<version>` first, for the same reason as vitest
+        # above: eslint is a root devDependency, so `npm ci` puts it in
+        # `node_modules/.bin/eslint` -- the binary this step already invokes by
+        # absolute path.
+        run: |
+          mkdir -p node_modules/@eslint
+          ln -sf ${{ github.workspace }}/node_modules/@eslint/js node_modules/@eslint/js
+          ln -sf ${{ github.workspace }}/node_modules/globals node_modules/globals
+          ln -sf ${{ github.workspace }}/node_modules/typescript-eslint node_modules/typescript-eslint
+          ${{ github.workspace }}/node_modules/.bin/eslint . --max-warnings 0
+        working-directory: citadel-workspace-client-ts
+      - name: ESLint - integration-tests
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        # Symlink hoisted packages and use root eslint binary via .bin.
+        # No `npm install eslint@<version>` first, for the same reason as vitest
+        # above: eslint is a root devDependency, so `npm ci` puts it in
+        # `node_modules/.bin/eslint` -- the binary this step already invokes by
+        # absolute path.
+        run: |
+          mkdir -p node_modules/@eslint
+          ln -sf ${{ github.workspace }}/node_modules/@eslint/js node_modules/@eslint/js
+          ln -sf ${{ github.workspace }}/node_modules/globals node_modules/globals
+          ln -sf ${{ github.workspace }}/node_modules/typescript-eslint node_modules/typescript-eslint
+          ${{ github.workspace }}/node_modules/.bin/eslint . --max-warnings 0
+        working-directory: citadel-workspaces/integration-tests
+
+      - name: Every declaration carries a type
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        # In the LINT job, not with the other gates: this one runs ESLint
+        # programmatically, and the crate-coverage job installs nothing --
+        # it failed there with `Cannot find package 'eslint'` and took the
+        # other twenty-five gates in that job down with it, which is the
+        # same mistake check-service-logs-are-captured made with js-yaml.
+        #
+        # It was a ratchet, because 951 of 1087 files failed these rules
+        # outright and a gate nobody can pass is a gate that gets switched
+        # off. The baseline could only shrink: 7,823 findings, then 251, then
+        # zero. It is a wall now -- the baseline and its --write lever are
+        # gone, and one untyped declaration anywhere in src/ fails this.
+        # `no-explicit-any` is enforced outright in eslint.config.js; there
+        # were nine and they are gone.
+        run: node scripts/check-explicit-types.mjs
+        working-directory: citadel-workspaces
+      - name: A wire field that is read must exist
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        # getVariant hands back Record<string, unknown>, so every property read
+        # off it is an unchecked cast. ServerAutoConnectService read `username`
+        # and `server_addr` off ConnectSuccess -- which declares { cid,
+        # request_id } -- and did all its work inside `if (username)`, so a
+        # session that reconnected kept its retry timer forever. Round 463 was
+        # the same shape on PeerRegisterFailure.peer_cid. The generated ts-rs
+        # bindings make it decidable.
+        run: node scripts/check-wire-fields-exist.mjs
+        working-directory: citadel-workspaces
+      - name: No hand-written copy of a generated type
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        # A copy drifts silently when the Rust changes; the generated type makes the same drift a
+        # compile error. The sweep that added this found copies already shipped wrong: a rename
+        # without the master password UpdateWorkspace requires (it never deserialized), 'add' for
+        # serde's "Add", a u64 sent as a number, a `full_name` the agent never sends rendered.
+        run: |
+          node --test scripts/lib/hand-copy-scan.test.mjs
+          node scripts/check-no-hand-copies-of-generated-types.mjs
+      - name: Connect awaiters handle every answer
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        # connect.rs settles a Connect with exactly ConnectSuccess,
+        # ConnectFailure and SessionAlreadyActive. An awaiter matching only some
+        # does not fail -- it waits out its own 30s timeout and reports the
+        # timeout as the cause, so a registration that SUCCEEDED is reported as
+        # timed out and the retry says the username already exists. The
+        # registration handler had this twice: first the top-level
+        # ConnectFailure, then SessionAlreadyActive four lines below the comment
+        # describing the failure. The set is derived from the Rust.
+        run: node scripts/check-connect-awaiters-handle-every-answer.mjs
+        working-directory: citadel-workspaces
+      - name: The global app catalogue lists only apps the kernel would install
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        # In the LINT job because it imports typescript to read the catalogue
+        # with the UI's own rules; the crate-coverage job installs nothing.
+        run: node scripts/check-app-catalogue.mjs
+      - name: The app catalogue checks refuse what they must
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        run: node --test scripts/lib/app-catalogue.test.mjs
+
+      - name: A failing test leaves a backend log
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        # `if: failure()` does not mean "at the end". Steps run in order, so a
+        # `Dump Service Logs` placed after `Start Services` can only fire for a
+        # stack that did not come up -- by the time a TEST fails it has already
+        # been skipped. Six P2P specs failed across three shards with no backend
+        # log at all, and a wave was spent on a hypothesis one log line would
+        # have settled. The parent workflow had the after-the-test step; the UI
+        # workflow did not.
+        run: node scripts/check-test-failures-capture-backend-logs.mjs
+        working-directory: citadel-workspaces
+
+      - name: The failure capture covers the P2P log
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        # That grep is the ONLY view of what the agent did when a test fails, and
+        # it is a hand-written alternation. It matched the message-send phase and
+        # not `[PeerRegister]` (21 call sites) or `[PeerConnect]` (15) -- so six
+        # P2P specs failed on REGISTRATION and the captured log said nothing about
+        # registration while still looking full. Prefixes are derived from the
+        # agent's kernel sources; both workflows are checked.
+        run: node scripts/check-failure-capture-covers-the-p2p-log.mjs
+
+      - name: A member list names its domain
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        # The protocol carries no request id, so a `Members` response cannot be
+        # attributed to the request that caused it. is-for-domain.ts names its
+        # four subscribers and says why it lives in one place; three had the
+        # check. The fourth writes the global state.members, which the user
+        # search reads as "everyone in this workspace" -- so a room roster
+        # replaced it and a search for a real member returned "No users found".
+        # It survived because the comment on the WRONG hook claimed to be the
+        # search corpus, and the guard went where the comment pointed.
+        run: node scripts/check-member-lists-name-their-domain.mjs
+        working-directory: citadel-workspaces
+
+      - name: Already registered is not a failure
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        # CIDs are permanent, so a registration survives every reconnect and the
+        # agent answers `PeerRegisterFailure: "already registered"` on the next
+        # attempt. CLAUDE.md: that is NOT an error. Three consumers knew;
+        # accept-matcher.ts did not, and its caller awaits it on the line before
+        # connectToPeer -- so the rejection skipped the connect and no P2P
+        # channel was opened at all.
+        run: node scripts/check-already-registered-is-not-a-failure.mjs
+        working-directory: citadel-workspaces
+
+      - name: The search needle is folded once
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        # matchesSearch folds BOTH arguments -- NFD-normalise, strip combining
+        # marks, lower-case -- and every call site was inside a .filter with the
+        # needle loop-invariant. Filtering a 500-node tree normalised the same
+        # query 500 times, in the render pass, on every keystroke.
+        run: node scripts/check-the-needle-is-folded-once.mjs
+        working-directory: citadel-workspaces
+      - name: A success flag is read by somebody
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        # sendAndAwaitAck was given a boolean return so an unacknowledged RE-VFS
+        # operation would stop being invisible; all six callers then discarded
+        # it, and so did every layer above them, so the file manager announced
+        # "Deleted" for peers that never heard of the change. The same shape put
+        # a retracted P2P message back on screen after a reload. Both were found
+        # by asking the type checker which calls resolve to a boolean and are
+        # used as statements. This keeps asking.
+        run: node scripts/check-success-flags-are-checked.mjs
+        working-directory: citadel-workspaces
+      - name: Check no component prop is honoured but never passed
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        # GroupConversationRow.isActive had a default, a class that highlights
+        # the row, and one caller that never supplied it -- so the sidebar could
+        # not say which conversation was open. TreeNodesSection.initialExpandedIds
+        # had no caller either, and the tree forgot every branch on reload. Both
+        # read as working code, because the component honours the prop perfectly.
+        run: node scripts/check-inert-props.mjs
+        working-directory: citadel-workspaces
+      - name: Check no new failure is shown without a declared way out
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        # The owner's ask (REL-1127): the next step at any error should be obvious, and a hard
+        # dead end is not acceptable. A failure shown by hand (a destructive toast with no
+        # action, toast.error, role="alert") declares nothing a person can do next; moving it
+        # onto RecoveryNotice/recoveryToast declares a route. Ratcheted: counts only go down.
+        run: npm run check:dead-ends
+        working-directory: citadel-workspaces
+      - name: Check the UX score does not fall
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        # The weighted share of one-step ways out among drawn surfaces, dead ends counting zero
+        # (src/lib/recovery-route/score.ts). Its history is ux-score.baseline.json's git log.
+        run: npm run check:ux-score -- --json ux-score.json && cat ux-score.json >> "$GITHUB_STEP_SUMMARY"
+        working-directory: citadel-workspaces
+      - name: Check the harness scenarios gain no type error
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        # The polish-harness scenarios are .jsx, outside every typecheck, and build real components
+        # and app instances by hand: a required option added to one broke three calendar scenarios
+        # silently. Checked as JavaScript against the real types and ratcheted per file and code.
+        run: node scripts/check-harness-types.mjs
+        working-directory: citadel-workspaces
+      - name: Check nothing new outside Citadel Docs imports from it
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        # Docs is moving to its own repository (docs/plans/citadel-apps-encapsulation.md). Every
+        # file outside its trees that imports a Docs module is recorded; a new one fails, and a
+        # removed one must leave the baseline, so the list only shrinks.
+        run: node scripts/check-docs-boundary.mjs
+        working-directory: citadel-workspaces
+      - name: No raw thrown value is shown to a user
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        # toast.error(`Failed to delete: ${err}`) reads as ordinary defensive
+        # code and produces "[object Object]" for anything rejected with a
+        # structured payload -- which the revfs and websocket layers both do.
+        # Eight of them in one file, three different treatments, plus a system
+        # notification and a rethrow elsewhere. describeError renders any of
+        # them and never returns [object Object].
+        run: node scripts/check-user-facing-errors.mjs
+        working-directory: citadel-workspaces
+      - name: No console listener truncates the message itself
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        # diagnostics.ts printed substring(0, 150) and the WASM tracing prefix
+        # eats ~110 of those, so [ILM-BLOCKED-RECOVERY] reported "peer 15" for
+        # peer 15079777622326333560 with nothing saying the line was cut. That
+        # was fixed, and browser.ts had the same call -- in the helper the
+        # [Alice]/[Bob] lines in those very logs came from. Four sites, one fix.
+        run: node scripts/check-console-printers.mjs
+        working-directory: citadel-workspaces
+      - name: Every test file is one a runner collects
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        # `include` was a recursive glob minus a list of directories, which was
+        # whack-a-mole: every Playwright spec added under integration-tests/
+        # arrived as a vitest failure. Replacing it with a named list fixed
+        # that and silently dropped scripts/__tests__ -- 342 files before, 342
+        # after, one swapped for another. A test that does not run is
+        # indistinguishable from a test that passes.
+        run: node scripts/check-every-test-runs.mjs
+        working-directory: citadel-workspaces
+      - name: A CID is a bigint
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        # CLAUDE.md: "CID canonical type is bigint ... NEVER use string CIDs in
+        # function parameters, interface definitions, Map/Set keys, or
+        # serialization boundaries." Seventy-six field types do, none with a
+        # reason given, and the code around them calls .toString() on CIDs that
+        # arrive as bigint. The cost is two incompatible `Peer` types for the
+        # same peers, differing in that field -- so every crossing needs a
+        # conversion, and a forgotten one is a comparison that never matches.
+        # A ratchet, like check-explicit-types, which went 7,823 to zero.
+        run: node scripts/check-cid-is-bigint.mjs
+        working-directory: citadel-workspaces
+      - name: Check permission gates go through usePermission
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        # hasPermission reads the cache, and a domain nobody loaded reads
+        # exactly like a denial. usePermission carries the bounded retry, the
+        # reset on reconnection, and the reason that tells "the answer was no"
+        # apart from "we never got an answer". WorkspaceAppearanceSection gated
+        # on the former behind its own fetch-once effect, so one request sent
+        # before the tab knew who was signed in could show the workspace's own
+        # owner a read-only theme editor captioned "Set by a workspace admin",
+        # permanently.
+        run: node scripts/check-permission-gates.mjs
+        working-directory: citadel-workspaces
+      - name: Event setups unsubscribe
+        # Three use*EventSetup hooks subscribed to workspace events inside an
+        # async setup and returned no cleanup, so every remount left another
+        # set of live listeners behind, each holding a closure over setState.
+        # Nothing broke visibly -- setState on an unmounted component is a
+        # no-op -- which is exactly why it accumulated. The first pass fixed
+        # two of the three. This gate makes the fourth sibling join the test's
+        # table rather than repeating that.
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        run: node scripts/check-event-setups-are-covered.mjs
+        working-directory: citadel-workspaces
+      - name: Group role switches govern something
+        # The role editor renders a labelled switch for all eight
+        # GroupPermissions keys and the role summary lists them. Two --
+        # sendMessages and viewMemberList -- were read by nothing: the one
+        # composer hardcoded canSendMessages={true} and every roster rendered
+        # unconditionally. Group roles are entirely client-side, so no server
+        # enforces what the client declines to; a muted role sent messages and
+        # saw the whole membership while its settings page said otherwise.
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        run: node scripts/check-group-permissions-are-enforced.mjs
+        working-directory: citadel-workspaces
+      - name: A control that stores nothing says so
+        # ChatSettingsPanel's Advanced tab shipped a select labelled
+        # "Encryption Level: Security level for this conversation" with
+        # defaultValue, no onChange, no store and no consumer -- choosing
+        # "Maximum" changed nothing. The comment on the switches directly above
+        # it says why that is not tolerable here, and those switches had been
+        # fixed while their three siblings were left.
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        run: node scripts/check-controls-are-wired.mjs
+        working-directory: citadel-workspaces
+      - name: One answer to what a peer is called
+        # peer-display.ts exists so "every surface answers the question
+        # identically", and was bypassed twice over: four sites built their own
+        # handle from raw CID digits (last six here, first eight there), and
+        # five decided for themselves which strings were placeholders, using
+        # three definitions, none covering all of 'Unknown', 'User <digits>'
+        # and 'Loading...'. A name one site rejected another preserved
+        # permanently, in preference to the real one arriving behind it.
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        run: node scripts/check-peer-names-have-one-answer.mjs
+        working-directory: citadel-workspaces
+      - name: Presence is not invented
+        # presence.ts lists the four ways this dot had been wrong. The fifth was
+        # underneath: Peer.isOnline was a plain boolean, so the absent fact was
+        # invented three ways at once -- `!== undefined ? : true` in discovery,
+        # a hardcoded true in registration, `?? false` in the poller -- and an
+        # empty online set before the first poll read as "everyone offline".
+        # presence.ts then ORed the registry flag with the poll, so the
+        # invention outranked the real answer.
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        run: node scripts/check-presence-is-not-invented.mjs
+        working-directory: citadel-workspaces
+      - name: A promise is not a boolean
+        # `getOrCreateConversation` put an async `isPeerConnected(cid)` in the
+        # middle of an `||` chain. A pending Promise is truthy, so every new
+        # conversation opened as Online with a fresh lastUpdate -- presence
+        # invented from a value nobody awaited. The gate above did not see it:
+        # it watches the files where presence had been wrong before, not the
+        # mechanism.
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        run: node scripts/check-a-promise-is-not-a-boolean.mjs
+        working-directory: citadel-workspaces
+      - name: Every module is imported by something
+        # The TypeScript half of the Rust orphan check. A file with no importer
+        # compiles, type-checks, lints and reads as maintained --
+        # `live-document-store/document-queries.ts` answers four questions that
+        # `yjs-merkle-strategy/tree.ts` already answers for real callers.
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        run: node scripts/check-modules-are-imported.mjs
+        working-directory: citadel-workspaces
+      - name: Every installer is called by something
+        # A bind/start/setup function wires an application up and renders
+        # nothing, so nothing looks wrong when one is never called. Module
+        # reachability sees it imported -- by its own test. Round 471 nearly
+        # shipped bindPeerGroupDelivery with its single call site missing:
+        # written, tested three ways, and inert. Comments are stripped first,
+        # because a commented-out call is the regression, and the first version
+        # of the scan was satisfied by one.
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        run: node scripts/check-installers-are-called.mjs
+        working-directory: citadel-workspaces
+      - name: Every component is mounted by something
+        # The gate above is not enough for a component: a file whose only
+        # importer is its own TEST reads as imported. PeerRefusalNotice and
+        # PersistFailureNotice render nothing and exist purely to be mounted --
+        # delete the line in App.tsx that mounts one and its tests still pass,
+        # because they render it directly, and module reachability still says
+        # "all imported ok". Verified: unmounting PeerRefusalNotice leaves that
+        # check green and fails only this one.
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        run: node scripts/check-components-are-mounted.mjs
+        working-directory: citadel-workspaces
+      - name: Every test id a spec addresses exists
+        # The other testid check argues you should not press a control by its
+        # copy. Nothing checked the testid then EXISTS: two specs addressed
+        # `workspace-switcher` and `workspace-name`, the app rendered neither,
+        # and the lookup spent three seconds matching nothing before falling
+        # back to a chevron's CSS class.
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        run: node scripts/check-testids-exist.mjs
+        working-directory: citadel-workspaces
+      - name: A clickable element a keyboard can reach
+        # `onClick` on a div is invisible to the keyboard and to assistive
+        # technology: no focus, no Enter, no Space, no announced role. Every
+        # such element today pairs `activateOnKey` with role and tabIndex; this
+        # keeps that true for the next one.
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        run: node scripts/check-clickables-are-keyboard-reachable.mjs
+        working-directory: citadel-workspaces
+      - name: No error is discarded without a word
+        # CLAUDE.md: never silently swallow errors. Thirty catches already carry
+        # a comment saying why silence is right; three did not, and two of those
+        # hid a stale peer roster and a ringtone that would not stop -- both of
+        # which present as protocol faults with nothing anywhere to say
+        # otherwise.
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        run: node scripts/check-errors-are-not-swallowed.mjs
+        working-directory: citadel-workspaces
+      - name: No new forced clicks in the responsive suite
+        # `force: true` skips the check for "covered by something else", which
+        # is what the responsive suite exists to find — one of its own tests is
+        # "workspace shell has no unhittable controls". It cost a real
+        # diagnosis: the notification bell was clicked through an overlay and
+        # the assertion timed out with nothing to say.
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        run: node scripts/check-forced-clicks-are-justified.mjs
+        working-directory: citadel-workspaces
+      - name: One answer to which session this is
+        # The CID priority chain -- instance manager, tab selection, tab
+        # session, and the global connection LAST -- existed three times. One
+        # copy moved the global connection to position two, so a browser with
+        # two sessions scoped one tab's pending contact requests by the other
+        # tab's CID; CallLayer passed the bare connection lookup, the last step
+        # used as the only step.
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        run: node scripts/check-one-answer-to-who-am-i.mjs
+        working-directory: citadel-workspaces
+      - name: Documented env vars have consumers
+        # A deployment doc is the one place a reader cannot verify a claim by
+        # running it. A variable named there but read by nothing looks like a
+        # security control you can switch on: set it, and the service keeps its
+        # default while the runbook says it is locked down.
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        run: ./scripts/check-doc-env-vars.sh
+        working-directory: .
+      # Moved from the UI repo's own validate.yml when the UI was folded into citadel-workspaces/;
+      # its lint job was the only place these ran.
+      - name: Every UI gate is invoked by something
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        run: npm run check:gates-invoked
+        working-directory: citadel-workspaces
+      - name: People are drawn by the shared avatar
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        run: npm run check:people-avatars
+        working-directory: citadel-workspaces
+      - name: Spec locators match real app copy
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        run: npm run check:spec-copy
+        working-directory: citadel-workspaces
+      - name: Debug log arguments are cheap
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        run: npm run check:debug-args
+        working-directory: citadel-workspaces
+      - name: Assertions can fail
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        run: npm run check:assertions
+        working-directory: citadel-workspaces
+      - name: A captured console line is not automatically a failure
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        run: npm run check:captured-vs-failed
+        working-directory: citadel-workspaces
+      - name: Every event has an emitter and a listener (npm script form)
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        run: npm run check:event-pairs
+        working-directory: citadel-workspaces
+      - name: The browser install waits for apt's locks and keeps its packages
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        run: bash scripts/ci/install-chromium.test.sh
+        working-directory: citadel-workspaces
+      - name: The browser install's deadline kills apt-get, so no lock outlives an attempt
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        run: bash scripts/ci/install-chromium-deadline.test.sh
+        working-directory: citadel-workspaces
+      - name: Landing bundle budget
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        # Only the UI has a critical path to defend. "Lightning fast" is easy to
+        # achieve once and lose gradually — one eager import in a shared provider
+        # pulls a chunk onto the first paint and nobody notices, because nothing
+        # was measuring. Its own build, here, rather than step 10 of production-build:
+        # the budget fails on a source change alone, and there it was read ~25 minutes in.
+        run: npm run build && npm run check:bundle
+        working-directory: citadel-workspaces
 
   internal-service-rust-tests:
+    needs: [fast-gates, clippy, app-sdk, wasm-rebuild-diff]
     # The citadel-internal-service workspace got a dedicated LINT job and its
     # tests were never brought with it, so `cargo fmt` and `cargo clippy` ran on
     # eight crates whose tests ran nowhere at all — including the media lane and
@@ -1228,6 +1835,7 @@ jobs:
           CARGO_PROFILE_DEV_DEBUG: line-tables-only
 
   rust-tests:
+    needs: [fast-gates, clippy, app-sdk, wasm-rebuild-diff]
     name: Rust Tests - ${{ matrix.crate }}
     # A hung job otherwise runs to GitHub's 360-minute default: six hours of a
     # runner, and six hours before anyone learns anything. The longest observed
@@ -1283,6 +1891,7 @@ jobs:
         run: git diff --exit-code -- citadel-workspace-types/bindings
 
   unit-tests:
+    needs: [fast-gates, clippy, app-sdk, wasm-rebuild-diff]
     name: Unit Tests
     # A hung job otherwise runs to GitHub's 360-minute default: six hours of a
     # runner, and six hours before anyone learns anything. The longest observed
@@ -1342,533 +1951,13 @@ jobs:
         run: npx vitest run
         working-directory: citadel-workspaces
 
-  typecheck:
-    name: TypeScript Type Check - ${{ matrix.project }}
-    # A hung job otherwise runs to GitHub's 360-minute default: six hours of a
-    # runner, and six hours before anyone learns anything. The longest observed
-    # here is under a minute; this is generous headroom over it, not a target.
-    timeout-minutes: 15
-    runs-on: >-
-      ${{ vars.CITADEL_MAC_RUNNER == '1'
-          && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
-          && fromJSON('["self-hosted","macOS","ARM64","apple-48gb-metal"]')
-          || 'ubuntu-24.04' }}
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - project: citadel-workspaces
-            path: citadel-workspaces
-          - project: citadel-workspace-client-ts
-            path: citadel-workspace-client-ts
-          - project: integration-tests
-            path: citadel-workspaces/integration-tests
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          submodules: recursive
-      - uses: ./.github/actions/no-nested-ui-repo
-      - uses: actions/setup-node@v4
-        with:
-          node-version: '20'
-          # Restore ~/.npm. Without it every job re-downloads 1154 packages;
-          # `npm ci` at this size costs 1-2 min uncached against 20-40s warm,
-          # and this workflow runs it in dozens of jobs per push.
-          cache: npm
-          cache-dependency-path: package-lock.json
-      - name: Install Workspace Dependencies
-        # Install from root to resolve file: dependencies between workspaces
-        run: npm ci
-        # Each registry request is bounded and retried by .npmrc; this bounds the whole install.
-        timeout-minutes: 15
-      - name: Build citadel-internal-service typescript-client
-        # Build the WASM client's TypeScript wrapper first (innermost dependency)
-        # Now part of npm workspaces, so deps installed by root npm ci
-        run: npm run build
-        working-directory: citadel-internal-service/typescript-client
-      - name: Build citadel-workspace-client-ts
-        # Build client-ts to generate dist/ with TypeScript declarations
-        run: npm run build
-        working-directory: citadel-workspace-client-ts
-      - name: Run Type Check
-        run: |
-          if [ "${{ matrix.project }}" = "citadel-workspaces" ]; then
-            # Run from root for bundler moduleResolution (needs hoisted react)
-            npx tsc -p ${{ matrix.path }}/tsconfig.app.json --noEmit
-          elif [ "${{ matrix.project }}" = "integration-tests" ]; then
-            # Symlink playwright for NodeNext resolution
-            mkdir -p ${{ matrix.path }}/node_modules
-            ln -sf ${{ github.workspace }}/node_modules/playwright ${{ matrix.path }}/node_modules/playwright
-            npm run typecheck -w cw-integration-tests
-          else
-            npm run typecheck -w ${{ matrix.project }}
-          fi
-      - name: Enforce 250-line file limit
-        if: matrix.project == 'citadel-workspaces'
-        # The rule and its skip list live in the script, not here, so the same
-        # check can be run locally. It was inline bash, which meant it could only
-        # be run by copying it — and it was broken three times as a result.
-        run: node scripts/check-file-length.mjs
-
-  lint:
-    name: ESLint - ${{ matrix.project }}
-    # A hung job otherwise runs to GitHub's 360-minute default: six hours of a
-    # runner, and six hours before anyone learns anything. The longest observed
-    # here is 1m; this is generous headroom over it, not a target.
-    timeout-minutes: 15
-    runs-on: >-
-      ${{ vars.CITADEL_MAC_RUNNER == '1'
-          && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
-          && fromJSON('["self-hosted","macOS","ARM64","apple-48gb-metal"]')
-          || 'ubuntu-24.04' }}
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - project: citadel-workspaces
-            path: citadel-workspaces
-          - project: citadel-workspace-client-ts
-            path: citadel-workspace-client-ts
-          - project: integration-tests
-            path: citadel-workspaces/integration-tests
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          submodules: recursive
-      - uses: ./.github/actions/no-nested-ui-repo
-      - uses: actions/setup-node@v4
-        with:
-          node-version: '20'
-          # Restore ~/.npm. Without it every job re-downloads 1154 packages;
-          # `npm ci` at this size costs 1-2 min uncached against 20-40s warm,
-          # and this workflow runs it in dozens of jobs per push.
-          cache: npm
-          cache-dependency-path: package-lock.json
-      - name: Install Workspace Dependencies
-        # Install from root to resolve file: dependencies between workspaces
-        run: npm ci
-        # Each registry request is bounded and retried by .npmrc; this bounds the whole install.
-        timeout-minutes: 15
-      - name: Build citadel-internal-service typescript-client
-        # Build the WASM client's TypeScript wrapper first (innermost dependency)
-        # `npm run build` only. A nested `npm ci` inside a directory that is
-        # already a root workspace re-resolves that subtree and unhoists the
-        # root's devDependencies -- which is why an explicit
-        # `npm install eslint@9.39.2` had to follow it, and why removing that
-        # install alone turned this job into exit 127, `.bin/eslint` not found.
-        # The unit-tests job above has never had the nested `npm ci`, and has
-        # never needed the compensating install.
-        run: npm run build
-        working-directory: citadel-internal-service/typescript-client
-      - name: Build citadel-workspace-client-ts
-        # Build client-ts to generate dist/ with TypeScript declarations
-        run: npm run build
-        working-directory: citadel-workspace-client-ts
-      - name: Test citadel-workspace-client-ts
-        # These 13 tests existed and had never run: the package had no `test`
-        # script, no vitest/jest config, and its directory is outside the UI
-        # vitest include. The first run failed — the emitted ESM omitted `.js`
-        # on relative imports, so Node could not load the package at all.
-        run: npm test
-        working-directory: citadel-workspace-client-ts
-      - name: Run ESLint
-        # Symlink hoisted packages and use root eslint binary via .bin.
-        # No `npm install eslint@<version>` first, for the same reason as vitest
-        # above: eslint is a root devDependency, so `npm ci` puts it in
-        # `node_modules/.bin/eslint` -- the binary this step already invokes by
-        # absolute path.
-        run: |
-          mkdir -p node_modules/@eslint
-          ln -sf ${{ github.workspace }}/node_modules/@eslint/js node_modules/@eslint/js
-          ln -sf ${{ github.workspace }}/node_modules/globals node_modules/globals
-          ln -sf ${{ github.workspace }}/node_modules/typescript-eslint node_modules/typescript-eslint
-          ${{ github.workspace }}/node_modules/.bin/eslint . --max-warnings 0
-        working-directory: ${{ matrix.path }}
-
-      - name: Every declaration carries a type
-        # In the LINT job, not with the other gates: this one runs ESLint
-        # programmatically, and the crate-coverage job installs nothing --
-        # it failed there with `Cannot find package 'eslint'` and took the
-        # other twenty-five gates in that job down with it, which is the
-        # same mistake check-service-logs-are-captured made with js-yaml.
-        #
-        # It was a ratchet, because 951 of 1087 files failed these rules
-        # outright and a gate nobody can pass is a gate that gets switched
-        # off. The baseline could only shrink: 7,823 findings, then 251, then
-        # zero. It is a wall now -- the baseline and its --write lever are
-        # gone, and one untyped declaration anywhere in src/ fails this.
-        # `no-explicit-any` is enforced outright in eslint.config.js; there
-        # were nine and they are gone.
-        run: node scripts/check-explicit-types.mjs
-        working-directory: citadel-workspaces
-      - name: A wire field that is read must exist
-        # getVariant hands back Record<string, unknown>, so every property read
-        # off it is an unchecked cast. ServerAutoConnectService read `username`
-        # and `server_addr` off ConnectSuccess -- which declares { cid,
-        # request_id } -- and did all its work inside `if (username)`, so a
-        # session that reconnected kept its retry timer forever. Round 463 was
-        # the same shape on PeerRegisterFailure.peer_cid. The generated ts-rs
-        # bindings make it decidable.
-        run: node scripts/check-wire-fields-exist.mjs
-        working-directory: citadel-workspaces
-      - name: No hand-written copy of a generated type
-        # A copy drifts silently when the Rust changes; the generated type makes the same drift a
-        # compile error. The sweep that added this found copies already shipped wrong: a rename
-        # without the master password UpdateWorkspace requires (it never deserialized), 'add' for
-        # serde's "Add", a u64 sent as a number, a `full_name` the agent never sends rendered.
-        run: |
-          node --test scripts/lib/hand-copy-scan.test.mjs
-          node scripts/check-no-hand-copies-of-generated-types.mjs
-      - name: Connect awaiters handle every answer
-        # connect.rs settles a Connect with exactly ConnectSuccess,
-        # ConnectFailure and SessionAlreadyActive. An awaiter matching only some
-        # does not fail -- it waits out its own 30s timeout and reports the
-        # timeout as the cause, so a registration that SUCCEEDED is reported as
-        # timed out and the retry says the username already exists. The
-        # registration handler had this twice: first the top-level
-        # ConnectFailure, then SessionAlreadyActive four lines below the comment
-        # describing the failure. The set is derived from the Rust.
-        run: node scripts/check-connect-awaiters-handle-every-answer.mjs
-        working-directory: citadel-workspaces
-      - name: The global app catalogue lists only apps the kernel would install
-        # In the LINT job because it imports typescript to read the catalogue
-        # with the UI's own rules; the crate-coverage job installs nothing.
-        run: node scripts/check-app-catalogue.mjs
-      - name: The app catalogue checks refuse what they must
-        run: node --test scripts/lib/app-catalogue.test.mjs
-
-      - name: A failing test leaves a backend log
-        # `if: failure()` does not mean "at the end". Steps run in order, so a
-        # `Dump Service Logs` placed after `Start Services` can only fire for a
-        # stack that did not come up -- by the time a TEST fails it has already
-        # been skipped. Six P2P specs failed across three shards with no backend
-        # log at all, and a wave was spent on a hypothesis one log line would
-        # have settled. The parent workflow had the after-the-test step; the UI
-        # workflow did not.
-        run: node scripts/check-test-failures-capture-backend-logs.mjs
-        working-directory: citadel-workspaces
-
-      - name: The failure capture covers the P2P log
-        # That grep is the ONLY view of what the agent did when a test fails, and
-        # it is a hand-written alternation. It matched the message-send phase and
-        # not `[PeerRegister]` (21 call sites) or `[PeerConnect]` (15) -- so six
-        # P2P specs failed on REGISTRATION and the captured log said nothing about
-        # registration while still looking full. Prefixes are derived from the
-        # agent's kernel sources; both workflows are checked.
-        run: node scripts/check-failure-capture-covers-the-p2p-log.mjs
-
-      - name: A member list names its domain
-        # The protocol carries no request id, so a `Members` response cannot be
-        # attributed to the request that caused it. is-for-domain.ts names its
-        # four subscribers and says why it lives in one place; three had the
-        # check. The fourth writes the global state.members, which the user
-        # search reads as "everyone in this workspace" -- so a room roster
-        # replaced it and a search for a real member returned "No users found".
-        # It survived because the comment on the WRONG hook claimed to be the
-        # search corpus, and the guard went where the comment pointed.
-        run: node scripts/check-member-lists-name-their-domain.mjs
-        working-directory: citadel-workspaces
-
-      - name: Already registered is not a failure
-        # CIDs are permanent, so a registration survives every reconnect and the
-        # agent answers `PeerRegisterFailure: "already registered"` on the next
-        # attempt. CLAUDE.md: that is NOT an error. Three consumers knew;
-        # accept-matcher.ts did not, and its caller awaits it on the line before
-        # connectToPeer -- so the rejection skipped the connect and no P2P
-        # channel was opened at all.
-        run: node scripts/check-already-registered-is-not-a-failure.mjs
-        working-directory: citadel-workspaces
-
-      - name: The search needle is folded once
-        # matchesSearch folds BOTH arguments -- NFD-normalise, strip combining
-        # marks, lower-case -- and every call site was inside a .filter with the
-        # needle loop-invariant. Filtering a 500-node tree normalised the same
-        # query 500 times, in the render pass, on every keystroke.
-        run: node scripts/check-the-needle-is-folded-once.mjs
-        working-directory: citadel-workspaces
-      - name: A success flag is read by somebody
-        # sendAndAwaitAck was given a boolean return so an unacknowledged RE-VFS
-        # operation would stop being invisible; all six callers then discarded
-        # it, and so did every layer above them, so the file manager announced
-        # "Deleted" for peers that never heard of the change. The same shape put
-        # a retracted P2P message back on screen after a reload. Both were found
-        # by asking the type checker which calls resolve to a boolean and are
-        # used as statements. This keeps asking.
-        run: node scripts/check-success-flags-are-checked.mjs
-        working-directory: citadel-workspaces
-      - name: Check no component prop is honoured but never passed
-        # GroupConversationRow.isActive had a default, a class that highlights
-        # the row, and one caller that never supplied it -- so the sidebar could
-        # not say which conversation was open. TreeNodesSection.initialExpandedIds
-        # had no caller either, and the tree forgot every branch on reload. Both
-        # read as working code, because the component honours the prop perfectly.
-        run: node scripts/check-inert-props.mjs
-        working-directory: citadel-workspaces
-      - name: Check no new failure is shown without a declared way out
-        # The owner's ask (REL-1127): the next step at any error should be obvious, and a hard
-        # dead end is not acceptable. A failure shown by hand (a destructive toast with no
-        # action, toast.error, role="alert") declares nothing a person can do next; moving it
-        # onto RecoveryNotice/recoveryToast declares a route. Ratcheted: counts only go down.
-        run: npm run check:dead-ends
-        working-directory: citadel-workspaces
-      - name: Check the UX score does not fall
-        # The weighted share of one-step ways out among drawn surfaces, dead ends counting zero
-        # (src/lib/recovery-route/score.ts). Its history is ux-score.baseline.json's git log.
-        run: npm run check:ux-score -- --json ux-score.json && cat ux-score.json >> "$GITHUB_STEP_SUMMARY"
-        working-directory: citadel-workspaces
-      - name: Check the harness scenarios gain no type error
-        # The polish-harness scenarios are .jsx, outside every typecheck, and build real components
-        # and app instances by hand: a required option added to one broke three calendar scenarios
-        # silently. Checked as JavaScript against the real types and ratcheted per file and code.
-        run: node scripts/check-harness-types.mjs
-        working-directory: citadel-workspaces
-      - name: Check nothing new outside Citadel Docs imports from it
-        # Docs is moving to its own repository (docs/plans/citadel-apps-encapsulation.md). Every
-        # file outside its trees that imports a Docs module is recorded; a new one fails, and a
-        # removed one must leave the baseline, so the list only shrinks.
-        run: node scripts/check-docs-boundary.mjs
-        working-directory: citadel-workspaces
-      - name: No raw thrown value is shown to a user
-        # toast.error(`Failed to delete: ${err}`) reads as ordinary defensive
-        # code and produces "[object Object]" for anything rejected with a
-        # structured payload -- which the revfs and websocket layers both do.
-        # Eight of them in one file, three different treatments, plus a system
-        # notification and a rethrow elsewhere. describeError renders any of
-        # them and never returns [object Object].
-        run: node scripts/check-user-facing-errors.mjs
-        working-directory: citadel-workspaces
-      - name: No console listener truncates the message itself
-        # diagnostics.ts printed substring(0, 150) and the WASM tracing prefix
-        # eats ~110 of those, so [ILM-BLOCKED-RECOVERY] reported "peer 15" for
-        # peer 15079777622326333560 with nothing saying the line was cut. That
-        # was fixed, and browser.ts had the same call -- in the helper the
-        # [Alice]/[Bob] lines in those very logs came from. Four sites, one fix.
-        run: node scripts/check-console-printers.mjs
-        working-directory: citadel-workspaces
-      - name: Every test file is one a runner collects
-        # `include` was a recursive glob minus a list of directories, which was
-        # whack-a-mole: every Playwright spec added under integration-tests/
-        # arrived as a vitest failure. Replacing it with a named list fixed
-        # that and silently dropped scripts/__tests__ -- 342 files before, 342
-        # after, one swapped for another. A test that does not run is
-        # indistinguishable from a test that passes.
-        run: node scripts/check-every-test-runs.mjs
-        working-directory: citadel-workspaces
-      - name: A CID is a bigint
-        # CLAUDE.md: "CID canonical type is bigint ... NEVER use string CIDs in
-        # function parameters, interface definitions, Map/Set keys, or
-        # serialization boundaries." Seventy-six field types do, none with a
-        # reason given, and the code around them calls .toString() on CIDs that
-        # arrive as bigint. The cost is two incompatible `Peer` types for the
-        # same peers, differing in that field -- so every crossing needs a
-        # conversion, and a forgotten one is a comparison that never matches.
-        # A ratchet, like check-explicit-types, which went 7,823 to zero.
-        run: node scripts/check-cid-is-bigint.mjs
-        working-directory: citadel-workspaces
-      - name: Check permission gates go through usePermission
-        # hasPermission reads the cache, and a domain nobody loaded reads
-        # exactly like a denial. usePermission carries the bounded retry, the
-        # reset on reconnection, and the reason that tells "the answer was no"
-        # apart from "we never got an answer". WorkspaceAppearanceSection gated
-        # on the former behind its own fetch-once effect, so one request sent
-        # before the tab knew who was signed in could show the workspace's own
-        # owner a read-only theme editor captioned "Set by a workspace admin",
-        # permanently.
-        run: node scripts/check-permission-gates.mjs
-        working-directory: citadel-workspaces
-      - name: Event setups unsubscribe
-        # Three use*EventSetup hooks subscribed to workspace events inside an
-        # async setup and returned no cleanup, so every remount left another
-        # set of live listeners behind, each holding a closure over setState.
-        # Nothing broke visibly -- setState on an unmounted component is a
-        # no-op -- which is exactly why it accumulated. The first pass fixed
-        # two of the three. This gate makes the fourth sibling join the test's
-        # table rather than repeating that.
-        if: matrix.project == 'citadel-workspaces'
-        run: node scripts/check-event-setups-are-covered.mjs
-        working-directory: citadel-workspaces
-      - name: Group role switches govern something
-        # The role editor renders a labelled switch for all eight
-        # GroupPermissions keys and the role summary lists them. Two --
-        # sendMessages and viewMemberList -- were read by nothing: the one
-        # composer hardcoded canSendMessages={true} and every roster rendered
-        # unconditionally. Group roles are entirely client-side, so no server
-        # enforces what the client declines to; a muted role sent messages and
-        # saw the whole membership while its settings page said otherwise.
-        if: matrix.project == 'citadel-workspaces'
-        run: node scripts/check-group-permissions-are-enforced.mjs
-        working-directory: citadel-workspaces
-      - name: A control that stores nothing says so
-        # ChatSettingsPanel's Advanced tab shipped a select labelled
-        # "Encryption Level: Security level for this conversation" with
-        # defaultValue, no onChange, no store and no consumer -- choosing
-        # "Maximum" changed nothing. The comment on the switches directly above
-        # it says why that is not tolerable here, and those switches had been
-        # fixed while their three siblings were left.
-        if: matrix.project == 'citadel-workspaces'
-        run: node scripts/check-controls-are-wired.mjs
-        working-directory: citadel-workspaces
-      - name: One answer to what a peer is called
-        # peer-display.ts exists so "every surface answers the question
-        # identically", and was bypassed twice over: four sites built their own
-        # handle from raw CID digits (last six here, first eight there), and
-        # five decided for themselves which strings were placeholders, using
-        # three definitions, none covering all of 'Unknown', 'User <digits>'
-        # and 'Loading...'. A name one site rejected another preserved
-        # permanently, in preference to the real one arriving behind it.
-        if: matrix.project == 'citadel-workspaces'
-        run: node scripts/check-peer-names-have-one-answer.mjs
-        working-directory: citadel-workspaces
-      - name: Presence is not invented
-        # presence.ts lists the four ways this dot had been wrong. The fifth was
-        # underneath: Peer.isOnline was a plain boolean, so the absent fact was
-        # invented three ways at once -- `!== undefined ? : true` in discovery,
-        # a hardcoded true in registration, `?? false` in the poller -- and an
-        # empty online set before the first poll read as "everyone offline".
-        # presence.ts then ORed the registry flag with the poll, so the
-        # invention outranked the real answer.
-        if: matrix.project == 'citadel-workspaces'
-        run: node scripts/check-presence-is-not-invented.mjs
-        working-directory: citadel-workspaces
-      - name: A promise is not a boolean
-        # `getOrCreateConversation` put an async `isPeerConnected(cid)` in the
-        # middle of an `||` chain. A pending Promise is truthy, so every new
-        # conversation opened as Online with a fresh lastUpdate -- presence
-        # invented from a value nobody awaited. The gate above did not see it:
-        # it watches the files where presence had been wrong before, not the
-        # mechanism.
-        if: matrix.project == 'citadel-workspaces'
-        run: node scripts/check-a-promise-is-not-a-boolean.mjs
-        working-directory: citadel-workspaces
-      - name: Every module is imported by something
-        # The TypeScript half of the Rust orphan check. A file with no importer
-        # compiles, type-checks, lints and reads as maintained --
-        # `live-document-store/document-queries.ts` answers four questions that
-        # `yjs-merkle-strategy/tree.ts` already answers for real callers.
-        if: matrix.project == 'citadel-workspaces'
-        run: node scripts/check-modules-are-imported.mjs
-        working-directory: citadel-workspaces
-      - name: Every installer is called by something
-        # A bind/start/setup function wires an application up and renders
-        # nothing, so nothing looks wrong when one is never called. Module
-        # reachability sees it imported -- by its own test. Round 471 nearly
-        # shipped bindPeerGroupDelivery with its single call site missing:
-        # written, tested three ways, and inert. Comments are stripped first,
-        # because a commented-out call is the regression, and the first version
-        # of the scan was satisfied by one.
-        if: matrix.project == 'citadel-workspaces'
-        run: node scripts/check-installers-are-called.mjs
-        working-directory: citadel-workspaces
-      - name: Every component is mounted by something
-        # The gate above is not enough for a component: a file whose only
-        # importer is its own TEST reads as imported. PeerRefusalNotice and
-        # PersistFailureNotice render nothing and exist purely to be mounted --
-        # delete the line in App.tsx that mounts one and its tests still pass,
-        # because they render it directly, and module reachability still says
-        # "all imported ok". Verified: unmounting PeerRefusalNotice leaves that
-        # check green and fails only this one.
-        if: matrix.project == 'citadel-workspaces'
-        run: node scripts/check-components-are-mounted.mjs
-        working-directory: citadel-workspaces
-      - name: Every test id a spec addresses exists
-        # The other testid check argues you should not press a control by its
-        # copy. Nothing checked the testid then EXISTS: two specs addressed
-        # `workspace-switcher` and `workspace-name`, the app rendered neither,
-        # and the lookup spent three seconds matching nothing before falling
-        # back to a chevron's CSS class.
-        if: matrix.project == 'citadel-workspaces'
-        run: node scripts/check-testids-exist.mjs
-        working-directory: citadel-workspaces
-      - name: A clickable element a keyboard can reach
-        # `onClick` on a div is invisible to the keyboard and to assistive
-        # technology: no focus, no Enter, no Space, no announced role. Every
-        # such element today pairs `activateOnKey` with role and tabIndex; this
-        # keeps that true for the next one.
-        if: matrix.project == 'citadel-workspaces'
-        run: node scripts/check-clickables-are-keyboard-reachable.mjs
-        working-directory: citadel-workspaces
-      - name: No error is discarded without a word
-        # CLAUDE.md: never silently swallow errors. Thirty catches already carry
-        # a comment saying why silence is right; three did not, and two of those
-        # hid a stale peer roster and a ringtone that would not stop -- both of
-        # which present as protocol faults with nothing anywhere to say
-        # otherwise.
-        if: matrix.project == 'citadel-workspaces'
-        run: node scripts/check-errors-are-not-swallowed.mjs
-        working-directory: citadel-workspaces
-      - name: No new forced clicks in the responsive suite
-        # `force: true` skips the check for "covered by something else", which
-        # is what the responsive suite exists to find — one of its own tests is
-        # "workspace shell has no unhittable controls". It cost a real
-        # diagnosis: the notification bell was clicked through an overlay and
-        # the assertion timed out with nothing to say.
-        if: matrix.project == 'citadel-workspaces'
-        run: node scripts/check-forced-clicks-are-justified.mjs
-        working-directory: citadel-workspaces
-      - name: One answer to which session this is
-        # The CID priority chain -- instance manager, tab selection, tab
-        # session, and the global connection LAST -- existed three times. One
-        # copy moved the global connection to position two, so a browser with
-        # two sessions scoped one tab's pending contact requests by the other
-        # tab's CID; CallLayer passed the bare connection lookup, the last step
-        # used as the only step.
-        if: matrix.project == 'citadel-workspaces'
-        run: node scripts/check-one-answer-to-who-am-i.mjs
-        working-directory: citadel-workspaces
-      - name: Documented env vars have consumers
-        # A deployment doc is the one place a reader cannot verify a claim by
-        # running it. A variable named there but read by nothing looks like a
-        # security control you can switch on: set it, and the service keeps its
-        # default while the runbook says it is locked down.
-        if: matrix.project == 'citadel-workspaces'
-        run: ./scripts/check-doc-env-vars.sh
-        working-directory: .
-      # Moved from the UI repo's own validate.yml when the UI was folded into citadel-workspaces/;
-      # its lint job was the only place these ran.
-      - name: Every UI gate is invoked by something
-        if: matrix.project == 'citadel-workspaces'
-        run: npm run check:gates-invoked
-        working-directory: citadel-workspaces
-      - name: People are drawn by the shared avatar
-        if: matrix.project == 'citadel-workspaces'
-        run: npm run check:people-avatars
-        working-directory: citadel-workspaces
-      - name: Spec locators match real app copy
-        if: matrix.project == 'citadel-workspaces'
-        run: npm run check:spec-copy
-        working-directory: citadel-workspaces
-      - name: Debug log arguments are cheap
-        if: matrix.project == 'citadel-workspaces'
-        run: npm run check:debug-args
-        working-directory: citadel-workspaces
-      - name: Assertions can fail
-        if: matrix.project == 'citadel-workspaces'
-        run: npm run check:assertions
-        working-directory: citadel-workspaces
-      - name: A captured console line is not automatically a failure
-        if: matrix.project == 'citadel-workspaces'
-        run: npm run check:captured-vs-failed
-        working-directory: citadel-workspaces
-      - name: Every event has an emitter and a listener (npm script form)
-        if: matrix.project == 'citadel-workspaces'
-        run: npm run check:event-pairs
-        working-directory: citadel-workspaces
-      - name: The browser install waits for apt's locks and keeps its packages
-        if: matrix.project == 'citadel-workspaces'
-        run: bash scripts/ci/install-chromium.test.sh
-        working-directory: citadel-workspaces
-      - name: The browser install's deadline kills apt-get, so no lock outlives an attempt
-        if: matrix.project == 'citadel-workspaces'
-        run: bash scripts/ci/install-chromium-deadline.test.sh
-        working-directory: citadel-workspaces
-
   # Browser geometry and pixel gates over the shipped components, moved from the UI repo's own
   # validate.yml when the UI was folded into citadel-workspaces/. jsdom has no layout, so a hover
   # card lying across the rows above it passes every unit test; these serve the real components
   # and assert bounding boxes in Chromium. GitHub-hosted, never the shared Mac: the scroll-frame
   # leg is a timing measurement.
   ui-browser-gates:
-    needs: [lint]
+    needs: [fast-gates, clippy, app-sdk, wasm-rebuild-diff]
     name: ${{ matrix.gate.name }}
     strategy:
       fail-fast: false
@@ -2037,7 +2126,7 @@ jobs:
     # Measured: a full parent run is ~1,281 runner-min and the integration
     # matrix is 87% of it. Gating on every cheap job means a lint-red PR costs
     # ~25 jobs instead of 74.
-    needs: [crate-coverage, lint, typecheck, fmt, clippy, rust-tests, internal-service-rust-lint, release-sign, telemetry-read, app-sdk, coupon-admin, integration-stack]
+    needs: [fast-gates, clippy, app-sdk, wasm-rebuild-diff, rust-tests, release-sign, integration-stack]
     # A hung job otherwise runs to GitHub's 360-minute default: six hours of a
     # runner, and six hours before anyone learns anything. The longest observed
     # here is 26m; this is generous headroom over it, not a target.
@@ -2357,7 +2446,7 @@ jobs:
           path: citadel-workspaces/integration-tests/screenshots/
 
   playwright-tests:
-    needs: [crate-coverage, lint, typecheck, fmt, clippy, rust-tests, internal-service-rust-lint, release-sign, telemetry-read, app-sdk, coupon-admin, integration-stack]
+    needs: [fast-gates, clippy, app-sdk, wasm-rebuild-diff, rust-tests, release-sign, integration-stack]
     # The @playwright/test suite under integration-tests/src/tests-pw. It existed
     # but ran in NO job, so those specs were dead weight: written, compiled by the
     # typecheck job, and never executed against a running stack.
@@ -2565,7 +2654,7 @@ jobs:
             citadel-workspaces/integration-tests/test-results/
 
   deploy-gate-tests:
-    needs: [crate-coverage, lint, typecheck, fmt, clippy, rust-tests, internal-service-rust-lint, release-sign, telemetry-read, app-sdk, coupon-admin]
+    needs: [fast-gates, clippy, app-sdk, wasm-rebuild-diff, rust-tests, release-sign]
     # Regression coverage for the release-consistency gate that stands between a `docker
     # compose pull` and a production restart. It is the mechanism that stops a partially
     # promoted `latest` from restarting production on two backend images that never shipped
@@ -2834,7 +2923,7 @@ jobs:
     # Measured: a full parent run is ~1,281 runner-min and the integration
     # matrix is 87% of it. Gating on every cheap job means a lint-red PR costs
     # ~25 jobs instead of 74.
-    needs: [crate-coverage, lint, typecheck, fmt, clippy, rust-tests, internal-service-rust-lint, release-sign, telemetry-read, app-sdk, coupon-admin]
+    needs: [fast-gates, clippy, app-sdk, wasm-rebuild-diff, rust-tests, release-sign]
     # A hung job otherwise runs to GitHub's 360-minute default: six hours of a
     # runner, and six hours before anyone learns anything. The longest observed
     # here is 26m; this is generous headroom over it, not a target.
@@ -2930,12 +3019,10 @@ jobs:
       #
       # This job already pays for the artefacts, and these gates measure the
       # PRODUCTION bundle, so this is also where they belong conceptually.
-      - name: Landing bundle budget
-        # Only the UI has a critical path to defend. "Lightning fast" is easy to
-        # achieve once and lose gradually — one eager import in a shared provider
-        # pulls a chunk onto the first paint and nobody notices, because nothing
-        # was measuring.
-        run: npm run build && npm run check:bundle
+      - name: Build the production bundle
+        # Built here for the gates below and production-bundle-browser. Its budget is judged in
+        # fast-gates, from a build of its own, so a budget failure ends the run at tier 0.
+        run: npm run build
         working-directory: citadel-workspaces
 
       - name: Hand the build to the browser gates
@@ -3328,6 +3415,7 @@ jobs:
         working-directory: citadel-workspaces
   # The committed WASM pkg is what its source builds to (TYPES-SYNC D3).
   tenant-worker-tests:
+    needs: [fast-gates, clippy, app-sdk, wasm-rebuild-diff]
     name: Tenant Worker - vitest suite
     # deploy/tenant-worker's vitest suite: the real Worker and its tenant Durable Object under
     # Miniflare. It holds the reserved paths, the socket Origin check, sign-in and the control
@@ -3411,22 +3499,16 @@ jobs:
     name: Validation passed
     if: always()
     needs:
-      - agent-release-in-step
-      - fmt
+      - fast-gates
       - clippy
-      - crate-coverage
-      - internal-service-rust-lint
+      - app-sdk
+      - wasm-rebuild-diff
       - internal-service-rust-tests
       - rust-tests
       - windows-agent
       - unix-agents
       - release-sign
-      - telemetry-read
-      - app-sdk
-      - coupon-admin
       - unit-tests
-      - typecheck
-      - lint
       - ui-browser-gates
       - integration-tests
       - playwright-tests
@@ -3434,7 +3516,6 @@ jobs:
       - production-build
       - production-bundle-browser
       - integration-stack
-      - wasm-rebuild-diff
       - cdoc-engine
       - tenant-worker-tests
     # It only reads a JSON blob; the timeout is the house rule, not a need.

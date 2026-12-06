@@ -1,9 +1,10 @@
 /**
- * The Production Docker Build job's gates, read from the real validate.yml: the ones whose own
- * step needs no Docker (the bundle budget and what judges the same dist/) run at pre-push when the
- * UI or the root lockfile changes, never at pre-commit and never for a docs-only push. #352 went
- * red in CI on a 0.8 KB budget overrun because the job's Docker step made all of them heavy, and
- * a heavy gate ran in no hook.
+ * The production build's gates, read from the real validate.yml: the build and what judges its
+ * dist/ (the bundle budget among them) run at pre-push when the UI or the root lockfile changes,
+ * never at pre-commit and never for a docs-only push. #352 went red in CI on a 0.8 KB budget
+ * overrun because the Production Docker Build job's Docker step made all of them heavy, and a
+ * heavy gate ran in no hook. CI's tier-0 job now runs the build and the budget; whichever job
+ * holds them, they are hook gates.
  */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -14,13 +15,12 @@ import { derivedHookChecks } from './preflight-derived.mjs';
 
 const ROOT = join(fileURLToPath(new URL('.', import.meta.url)), '..', '..');
 const plan = derivedHookChecks(ROOT);
-const production = plan.checks.filter((c) => c.sources.includes('parent:production-build'));
+const production = plan.checks.filter((c) => c.buildsDist || c.readsBuild);
 const names = (hook, paths) => new Set(selectChecks(plan.checks, hook, paths, []).map((c) => c.name));
 
-test('the production build job contributes its Docker-free gates, the bundle budget among them', () => {
+test('the production build and the bundle budget are hook gates', () => {
   assert.ok(production.some((c) => c.name === 'run check:bundle'), 'check:bundle is not a hook gate: #352 again');
   assert.ok(production.some((c) => c.buildsDist), 'the build before it is not a hook gate');
-  assert.ok(production.every((c) => c.buildsDist || c.readsBuild), 'a production gate is either the build or judges it');
   assert.ok(!plan.skipped.some(([name]) => name === 'run check:bundle'), 'check:bundle is listed as skipped');
 });
 
