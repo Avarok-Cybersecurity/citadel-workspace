@@ -40,7 +40,8 @@ const inputs = [
   ['a script the gate only spawns', (r) => appendFileSync(join(r, 'citadel-workspaces', 'scripts', 'lib', 'spawned.mjs'), '// x\n'), { ui: true, agent: false }],
   ['a module the gate imports dynamically', (r) => appendFileSync(join(r, 'citadel-workspaces', 'scripts', 'lib', 'dynamic.mjs'), '// x\n'), { ui: true, agent: false }],
   ['the tracked lockfile alone', (r) => put(join(r, 'package-lock.json'), '{"lockfileVersion":3,"x":1}'), { ui: true, agent: false }],
-  ['the content the UI gate judges', (r) => put(join(r, 'citadel-workspaces', 'dist', 'index.html'), '<html>rebuilt</html>'), { ui: true, agent: false }],
+  // dist is what `npm run build` writes from the inputs above, so a rebuild alone re-runs nothing (dist-output.mjs).
+  ['a rebuilt dist alone', (r) => put(join(r, 'citadel-workspaces', 'dist', 'index.html'), '<html>rebuilt</html>'), { ui: false, agent: false }],
   ['the content the agent suite judges', (r) => appendFileSync(join(r, 'citadel-internal-service', 'src', 'lib.rs'), '// x\n'), { ui: true, agent: true }],
   ['the installed browser builds', (r) => put(join(r, 'node_modules', 'playwright-core', 'browsers.json'), '{"browsers":[{"name":"chromium","revision":"9"}]}'), { ui: true, agent: true }],
 ];

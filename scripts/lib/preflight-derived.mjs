@@ -9,7 +9,7 @@ import { join } from 'node:path';
 import { UI, readsWholeRepo } from './change-tiers.mjs';
 import { NOT_ON_PRE_COMMIT, PARENT_WORKFLOW, derivedChecks, gateKey } from './preflight-plan.mjs';
 import { cargoGates } from './cargo-gates.mjs';
-import { scriptDrivesABrowser } from './preflight-stamp-io.mjs';
+import { scriptDrivesABrowser, scriptReadsDist } from './preflight-stamp-io.mjs';
 import { uiTestReads } from './ui-test-reads.mjs';
 import { leaveToCi } from './preflight-ci-only.mjs';
 
@@ -27,6 +27,7 @@ export function derivedHookChecks(root) {
     return leaveToCi({
       ...c,
       tiers: new Set([ui ? 'ui' : 'parent', ...(slow ? ['not-pre-commit'] : [])]),
+      readsDist: c.area === 'citadel-workspaces' && c.script !== null && scriptReadsDist(root, c.script),
       relevance: { script: c.script, source, cwdArea: c.area, wholeRepo: readsWholeRepo(source), browser },
     });
   });

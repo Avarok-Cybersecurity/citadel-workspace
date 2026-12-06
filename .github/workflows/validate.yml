@@ -564,7 +564,7 @@ jobs:
         run: node --test scripts/lib/ci-gates.test.mjs scripts/lib/change-tiers.test.mjs scripts/lib/changed-paths.test.mjs scripts/lib/push-remote.test.mjs scripts/lib/prerequisites.test.mjs scripts/lib/ui-test-reads.test.mjs scripts/lib/merge-preview-planning.test.mjs
       - name: A hook skips a gate only on a pass stamped over identical inputs
         if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
-        run: node --test scripts/lib/preflight-stamp.test.mjs scripts/lib/preflight-stamp-io.test.mjs scripts/lib/preflight-stamp-keys.test.mjs
+        run: node --test scripts/lib/preflight-stamp.test.mjs scripts/lib/preflight-stamp-io.test.mjs scripts/lib/dist-output.test.mjs scripts/lib/preflight-stamp-keys.test.mjs
       - name: The pre-push hook verifies the tier's stamps, pre-push covers what pre-commit leaves out, the hook lock is never broken while held, and node_modules is the one the lockfile describes
         if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
         run: node --test scripts/lib/preflight-push.test.mjs scripts/lib/hook-lock.test.mjs scripts/lib/hook-lock-queue.test.mjs scripts/lib/cargo-gates.test.mjs scripts/lib/installed-modules.test.mjs scripts/lib/scratch-git.test.mjs scripts/lib/root-vitest.test.mjs scripts/lib/preflight-ci-only.test.mjs

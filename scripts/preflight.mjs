@@ -47,6 +47,7 @@ import { crateOf, selectChecks } from './lib/change-tiers.mjs';
 import { pushedPaths, stagedPaths } from './lib/changed-paths.mjs';
 import { parallelSafe, printFailures, runChecks } from './lib/preflight-run.mjs';
 import { CODEC_CHECK, leaveToCi } from './lib/preflight-ci-only.mjs';
+import { withTheBuild } from './lib/dist-output.mjs';
 import { STAMP_DIR, distStaleness, planStamps, recordPasses } from './lib/preflight-stamp-io.mjs';
 import { stampedLine } from './lib/preflight-stamp.mjs';
 import { noRefsMessage, pushMode } from './lib/preflight-push.mjs';
@@ -181,7 +182,7 @@ if (process.argv.includes('--print-plan')) {
 }
 
 const started = Date.now();
-const selected = selectChecks(CHECKS, tier, paths, ROOT_CRATES);
+const selected = withTheBuild(selectChecks(CHECKS, tier, paths, ROOT_CRATES), CHECKS, (c) => relative(ROOT, c.cwd));
 function planOrDie() {
   try {
     return planStamps({ root: ROOT, checks: selected, tier, env: process.env, dir: stampDir, now: started });

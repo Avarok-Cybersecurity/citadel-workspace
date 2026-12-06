@@ -12,11 +12,11 @@ import { blobId, envInKey, worldDigest } from './preflight-stamp.mjs';
 
 
 /**
- * Ignored paths the gates read, relative to the parent: the bundle the browser gates serve, the
- * vendored wasm vite serves from public/, and the built client packages the UI resolves through
- * node_modules links (package.json `main` is dist/ in both).
+ * Ignored paths the gates read, relative to the parent: the vendored wasm vite serves from public/,
+ * and the built client packages the UI resolves through node_modules links (package.json `main` is
+ * dist/ in both). Not citadel-workspaces/dist: a gate writes it, so it is an output (dist-output.mjs).
  */
-export const WORLD_IGNORED_INPUTS = ['citadel-workspaces/dist', 'citadel-workspaces/public/wasm',
+export const WORLD_IGNORED_INPUTS = ['citadel-workspaces/public/wasm',
   'citadel-workspace-client-ts/dist', 'citadel-internal-service/typescript-client/dist'];
 
 /** Directories whose `.env*` files vite loads (they are gitignored as `*.local`). */

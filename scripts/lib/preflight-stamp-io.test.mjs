@@ -30,7 +30,6 @@ test('the same tree gives the same key, whether a file is clean, staged or dirty
 });
 
 const controls = [
-  ['one byte of a dist file', (r) => appendFileSync(join(r, 'citadel-workspaces', 'dist', 'index.html'), ' ')],
   ['a tracked harness script', (r) => appendFileSync(join(r, 'citadel-workspaces', 'scripts', 'lib', 'harness.mjs'), ' ')],
   ['an untracked file', (r) => put(join(r, 'citadel-workspaces', 'scripts', 'lib', 'new.mjs'), 'x')],
   ['the installed playwright version', (r) => put(join(r, 'node_modules', 'playwright', 'package.json'), '{"version":"1.58.0"}')],
@@ -113,7 +112,9 @@ test('end to end: a pass is stamped, the next hook skips it, any input change ru
     assert.equal(plan('full').plan[0].decision.run, true);
     assert.equal(plan('pre-push', { ...ENV, PREFLIGHT_NO_STAMP: '1' }).plan[0].decision.run, true);
     appendFileSync(join(f.root, 'citadel-workspaces', 'dist', 'index.html'), '!');
-    assert.equal(plan('pre-push').plan[0].decision.run, true);
+    assert.equal(plan('pre-push').plan[0].decision.run, false, 'a rebuilt dist is an output, not a new input');
+    appendFileSync(join(f.root, 'citadel-workspaces', 'scripts', 'lib', 'harness.mjs'), ' ');
+    assert.equal(plan('pre-push').plan[0].decision.run, true, 'a source edit still misses the stamp');
   } finally { f.done(); }
 });
 
@@ -187,5 +188,23 @@ test('passes are not recorded when the tree changed while the gates ran', () => 
     put(join(f.root, 'citadel-workspaces', 'written-by-a-gate.txt'), 'x');
     const note = recordPasses({ root: f.root, env: ENV, dir, world, hook: 'pre-push', now: Date.now(), passes: [{ key: 'k', name: 'g', ms: 1 }] });
     assert.match(note, /NOT recorded/);
+  } finally { f.done(); }
+});
+
+test('a stamped build runs again, first, when a gate that reads its dist runs; rebuilding records the passes', () => {
+  const f = fixture();
+  try {
+    const dir = join(f.base, 'stamps');
+    const ui = join(f.root, 'citadel-workspaces');
+    const a11y = { name: 'run check:a11y', cmd: 'npm', args: ['run', 'check:a11y'], cwd: ui, env: {}, tiers: new Set(['ui']), script: 'citadel-workspaces/scripts/check-a11y.mjs', readsDist: true };
+    const build = { name: 'run build', cmd: 'npm', args: ['run', 'build'], cwd: ui, env: {}, tiers: new Set(['ui']) };
+    const plan = () => planStamps({ root: f.root, checks: [a11y, build], tier: 'pre-push', env: ENV, dir, now: Date.now() });
+    const first = plan();
+    const buildKey = first.plan.find((p) => p.check === build).key;
+    put(join(ui, 'dist', 'index.html'), '<html>rebuilt by the run</html>');
+    const note = recordPasses({ root: f.root, env: ENV, dir, world: first.world, hook: 'pre-push', now: Date.now(), passes: [{ key: buildKey, name: build.name, ms: 20_000 }] });
+    assert.match(note, /1 pass\(es\) stamped/, 'the build rewriting dist is not "the tree changed while the gates ran"');
+    assert.deepEqual(plan().plan.map((p) => [p.check.name, p.decision.run]), [['run build', true], ['run check:a11y', true]],
+      'the reader has no stamp, so the stamped build runs again, before it');
   } finally { f.done(); }
 });

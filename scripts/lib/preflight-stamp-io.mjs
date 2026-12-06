@@ -8,6 +8,7 @@ import { dirname, join, relative, resolve } from 'node:path';
 import { createHash } from 'node:crypto';
 import { decide, drivesABrowser, localImports, parseStamp, stampKey, stampRecord, stampScope, stampsOff } from './preflight-stamp.mjs';
 import { readWorld } from './preflight-world-io.mjs';
+import { JOINS_DIST, buildBeforeItsReaders, buildsDist } from './dist-output.mjs';
 
 /** Where this box keeps its stamps: outside every git tree, so no checkout or clean can carry one. */
 export const STAMP_DIR = join(homedir(), '.cache', 'citadel-preflight', 'stamps');
@@ -18,6 +19,16 @@ export const STAMP_DIR = join(homedir(), '.cache', 'citadel-preflight', 'stamps'
  * @param {string} root @param {string} script relative to root @returns {boolean}
  */
 export function scriptDrivesABrowser(root, script) {
+  return closureMatches(root, script, drivesABrowser);
+}
+
+/** Whether a gate script reads the UI bundle: it serves it to a browser, or builds a path into dist/. */
+export function scriptReadsDist(root, script) {
+  return closureMatches(root, script, (source) => drivesABrowser(source) || JOINS_DIST.test(source));
+}
+
+/** Whether any file of a script's local import closure matches. */
+function closureMatches(root, script, matches) {
   const seen = new Set();
   const queue = [resolve(root, script)];
   while (queue.length > 0) {
@@ -25,7 +36,7 @@ export function scriptDrivesABrowser(root, script) {
     if (seen.has(file)) continue;
     seen.add(file);
     const source = readFileSync(file, 'utf8');
-    if (drivesABrowser(source)) return true;
+    if (matches(source)) return true;
     for (const spec of localImports(source)) {
       const target = [spec, `${spec}.mjs`, `${spec}.js`].map((s) => resolve(dirname(file), s)).find((p) => existsSync(p) && statSync(p).isFile());
       if (target) queue.push(target);
@@ -123,7 +134,8 @@ export function planStamps({ root, checks, tier, env, dir, now }) {
     const key = stampKey(scope === 'agent' ? world.agentDigest : world.digest, { cmd: check.cmd, args: check.args, cwd, env: check.env });
     return { check, key, decision: decide({ stampable: true, ...storedStamp(dir, key), now }) };
   });
-  return { off: null, world, browser, plan };
+  const role = ({ check }) => (buildsDist(check, relative(root, check.cwd)) ? 'build' : check.readsDist === true ? 'reader' : null);
+  return { off: null, world, browser, plan: buildBeforeItsReaders(plan, role) };
 }
 
 /**
