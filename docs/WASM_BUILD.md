@@ -12,32 +12,35 @@ The `citadel-workspace-internal-service` crate includes a `build.rs` script that
 
 ## Automatic Building
 
-The WASM client is automatically rebuilt when you build the workspace internal service:
+The build script rebuilds the WASM client only when asked, because it overwrites
+tracked files (`citadel-workspace-client-ts/pkg`, the committed CI binary). A plain
+`cargo check`, `cargo build` or `cargo test` leaves them alone:
 
 ```bash
 cd citadel-workspace/citadel-workspace-internal-service
-cargo build
+CITADEL_BUILD_WASM=1 cargo build
 ```
 
 ## Build Configuration
 
 ### Environment Variables
 
-- `SKIP_WASM_BUILD`: Set this to skip WASM building (useful in CI/Docker)
+- `CITADEL_BUILD_WASM=1`: Required for the build script to build and copy anything
+- `SKIP_WASM_BUILD`: Skips WASM building even when `CITADEL_BUILD_WASM=1` is set
 - `FORCE_WASM_BUILD`: Set this to force WASM building in release mode
 - `PROFILE`: Automatically set by Cargo (debug/release)
 
 ### Examples
 
 ```bash
-# Normal build (builds WASM in debug mode)
+# Normal build (touches no tracked file)
 cargo build
 
-# Skip WASM build
-SKIP_WASM_BUILD=1 cargo build
+# Rebuild WASM in debug mode and copy it out
+CITADEL_BUILD_WASM=1 cargo build
 
-# Force WASM build in release mode
-FORCE_WASM_BUILD=1 cargo build --release
+# Rebuild WASM in release mode
+CITADEL_BUILD_WASM=1 FORCE_WASM_BUILD=1 cargo build --release
 ```
 
 ## Prerequisites
@@ -80,4 +83,4 @@ TypeScript type definitions are copied to:
 
 ### Build skipped unexpectedly
 
-Check if `SKIP_WASM_BUILD` is set in your environment or if you're building in release mode without `FORCE_WASM_BUILD`.
+Check that `CITADEL_BUILD_WASM=1` is set, that `SKIP_WASM_BUILD` is not, and that a release build also sets `FORCE_WASM_BUILD`.

@@ -7,6 +7,7 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, lstatSync, readFileSync, readdirSync, readlinkSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join, relative } from 'node:path';
+import { installedEntry, pinnedBuilds } from './playwright-builds.mjs';
 import { REPO_LOCATORS } from './preflight-run.mjs';
 import { blobId, envInKey, worldDigest } from './preflight-stamp.mjs';
 
@@ -119,9 +120,6 @@ function cargoHomeConfigs(env) {
   return ['config.toml', 'config'].map((name) => join(home, name));
 }
 
-/** Playwright's browser builds by directory name (`chromium-1248`); other tools' caches there are not inputs. */
-const BROWSER_BUILD = /^(chromium|chromium_headless_shell|chromium-headless-shell|firefox|webkit|ffmpeg)-\d+$/;
-
 /** Where Playwright keeps the browser builds the browser gates drive (its documented defaults). */
 function playwrightBrowsersDir(env) {
   if (env.PLAYWRIGHT_BROWSERS_PATH) return env.PLAYWRIGHT_BROWSERS_PATH;
@@ -150,7 +148,8 @@ function toolchain(root, env, entries) {
   const browsers = NODE_MODULES.map((nm) => join(root, nm, 'playwright-core', 'browsers.json')).find(existsSync);
   entries.set('tool:playwright-browsers', browsers ? blobId(readFileSync(browsers)) : 'absent');
   const installed = playwrightBrowsersDir(env);
-  entries.set('tool:playwright-installed', existsSync(installed) ? readdirSync(installed).filter((n) => BROWSER_BUILD.test(n)).sort().join(',') : 'absent');
+  const pinned = browsers ? pinnedBuilds(readFileSync(browsers, 'utf8')) : [];
+  entries.set('tool:playwright-installed', existsSync(installed) ? installedEntry(pinned, readdirSync(installed)) : 'absent');
 }
 
 /**
