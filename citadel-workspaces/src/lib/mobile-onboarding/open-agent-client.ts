@@ -6,7 +6,8 @@
  *
  * Pure over its steps (SBIO); resolve-agent-transport.ts and initialization.ts hand in the page's.
  */
-import { AgentLeaseHeldError, type InPageAgent } from 'citadel-internal-service-wasm-client';
+import { AgentLeaseHeldError } from 'citadel-internal-service-wasm-client/agent-errors';
+import type { InPageAgent } from 'citadel-internal-service-wasm-client';
 import type { Clock } from './installed-agent-handover';
 import type { LoopbackProbe } from './transport-choice';
 

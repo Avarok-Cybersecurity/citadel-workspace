@@ -24,7 +24,7 @@ import { decodeNodeApp, type NodeAppBinding } from '@/lib/citadel-apps/node-app-
 import { DocumentView } from '../documents/DocumentView';
 import { AppNodePage } from './AppNodePage';
 import { OfflineKeptNode } from './OfflineKeptNode';
-import { reconnectingTo } from '@/lib/reconnect/server-reconnect';
+import { shownServerLink, subscribeServerLink } from '@/lib/reconnect/server-link';
 import { loadKeptTree, useKeptTree, type KeptTree } from '@/hooks/use-kept-tree';
 import { shownNode, type ShownNode } from '@/lib/offline-tree';
 
@@ -39,7 +39,7 @@ export const WorkspaceView: React.FC<WorkspaceViewProps> = ({ nodeId: nodeParam 
   const location: ReturnType<typeof useLocation> = useLocation();
   const me: TabIdentity | null = useTabIdentity();
   // The kept tree, only while the agent says the server link is down; a live node always wins.
-  const linkDown: boolean = useSyncExternalStore(reconnectingTo.subscribe, reconnectingTo.get) !== null;
+  const linkDown: boolean = useSyncExternalStore(subscribeServerLink, shownServerLink) === 'down';
   const kept: KeptTree = useKeptTree(loadKeptTree, linkDown);
   const shown: ShownNode = nodeId ? shownNode(nodeId, state.nodes, linkDown, kept.kind === 'kept' ? kept.tree : null) : { kind: 'none' };
 

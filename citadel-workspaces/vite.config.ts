@@ -13,7 +13,13 @@ import { VERSION_MANIFEST_PATH } from "./src/lib/pwa/deployed-version";
 import { KIT_MANIFEST } from "./src/pwa/kit-manifest.generated";
 import { serviceChunkFor, sharedServiceDependencyChunkFor } from "./src/build/service-chunks";
 import { appCataloguePlugin } from "./src/build/app-catalogue-asset";
-import { readFileSync } from "node:fs";
+import { packageAlias, type PackageExports } from "./src/build/package-alias";
+import { readFileSync, realpathSync } from "node:fs";
+
+// The real directory, not the workspace symlink: a module reached by both paths would load twice,
+// and the copies' classes would not be `instanceof` each other.
+const AGENT_CLIENT_DIR: string = realpathSync(path.resolve(__dirname, "../node_modules/citadel-internal-service-wasm-client"));
+const AGENT_CLIENT_EXPORTS: PackageExports = (JSON.parse(readFileSync(path.join(AGENT_CLIENT_DIR, "package.json"), "utf8")) as { exports: PackageExports }).exports;
 
 /**
  * The Content-Security-Policy the app ships under.
@@ -507,12 +513,11 @@ export default defineConfig(({ mode }) => {
 
     // Your existing alias configuration
     resolve: {
-      alias: {
-        "@": path.resolve(__dirname, "./src"),
-        // Explicit alias for WASM client to ensure proper resolution
-        // Points to root node_modules since npm workspaces hoists dependencies
-        "citadel-internal-service-wasm-client": path.resolve(__dirname, "../node_modules/citadel-internal-service-wasm-client"),
-      },
+      alias: [
+        { find: "@", replacement: path.resolve(__dirname, "./src") },
+        // The WASM client from root node_modules (npm workspaces hoist it), bare and by subpath.
+        packageAlias("citadel-internal-service-wasm-client", AGENT_CLIENT_DIR, AGENT_CLIENT_EXPORTS),
+      ],
     },
 
     esbuild: {

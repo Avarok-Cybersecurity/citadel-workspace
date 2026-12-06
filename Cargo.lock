@@ -347,7 +347,7 @@ dependencies = [
 [[package]]
 name = "async_ip"
 version = "0.14.0"
-source = "git+https://github.com/Avarok-Cybersecurity/Citadel-Protocol?rev=7a9a7c3d#7a9a7c3db42809de495b0802233c35bf2b23db3d"
+source = "git+https://github.com/Avarok-Cybersecurity/Citadel-Protocol?rev=5acc5984#5acc59841803818500fbc6252c4c78624bfee6be"
 dependencies = [
  "async-trait",
  "auto_impl",
@@ -1060,7 +1060,7 @@ dependencies = [
 
 [[package]]
 name = "citadel-workspace-internal-service"
-version = "0.15.11"
+version = "0.15.13"
 dependencies = [
  "citadel-internal-service",
  "citadel-internal-service-connector",
@@ -1199,7 +1199,7 @@ dependencies = [
 [[package]]
 name = "citadel_crypt"
 version = "0.14.0"
-source = "git+https://github.com/Avarok-Cybersecurity/Citadel-Protocol?rev=7a9a7c3d#7a9a7c3db42809de495b0802233c35bf2b23db3d"
+source = "git+https://github.com/Avarok-Cybersecurity/Citadel-Protocol?rev=5acc5984#5acc59841803818500fbc6252c4c78624bfee6be"
 dependencies = [
  "arrayvec",
  "async-trait",
@@ -1235,7 +1235,7 @@ dependencies = [
 [[package]]
 name = "citadel_io"
 version = "0.14.0"
-source = "git+https://github.com/Avarok-Cybersecurity/Citadel-Protocol?rev=7a9a7c3d#7a9a7c3db42809de495b0802233c35bf2b23db3d"
+source = "git+https://github.com/Avarok-Cybersecurity/Citadel-Protocol?rev=5acc5984#5acc59841803818500fbc6252c4c78624bfee6be"
 dependencies = [
  "bincode",
  "bytes",
@@ -1255,7 +1255,7 @@ dependencies = [
 [[package]]
 name = "citadel_io_macros"
 version = "0.14.0"
-source = "git+https://github.com/Avarok-Cybersecurity/Citadel-Protocol?rev=7a9a7c3d#7a9a7c3db42809de495b0802233c35bf2b23db3d"
+source = "git+https://github.com/Avarok-Cybersecurity/Citadel-Protocol?rev=5acc5984#5acc59841803818500fbc6252c4c78624bfee6be"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -1265,7 +1265,7 @@ dependencies = [
 [[package]]
 name = "citadel_link"
 version = "0.1.0"
-source = "git+https://github.com/Avarok-Cybersecurity/Citadel-Protocol?rev=7a9a7c3d#7a9a7c3db42809de495b0802233c35bf2b23db3d"
+source = "git+https://github.com/Avarok-Cybersecurity/Citadel-Protocol?rev=5acc5984#5acc59841803818500fbc6252c4c78624bfee6be"
 dependencies = [
  "citadel_media",
  "citadel_negotiation",
@@ -1276,7 +1276,7 @@ dependencies = [
 [[package]]
 name = "citadel_logging"
 version = "0.14.0"
-source = "git+https://github.com/Avarok-Cybersecurity/Citadel-Protocol?rev=7a9a7c3d#7a9a7c3db42809de495b0802233c35bf2b23db3d"
+source = "git+https://github.com/Avarok-Cybersecurity/Citadel-Protocol?rev=5acc5984#5acc59841803818500fbc6252c4c78624bfee6be"
 dependencies = [
  "tracing",
  "tracing-subscriber",
@@ -1285,7 +1285,7 @@ dependencies = [
 [[package]]
 name = "citadel_media"
 version = "0.14.0"
-source = "git+https://github.com/Avarok-Cybersecurity/Citadel-Protocol?rev=7a9a7c3d#7a9a7c3db42809de495b0802233c35bf2b23db3d"
+source = "git+https://github.com/Avarok-Cybersecurity/Citadel-Protocol?rev=5acc5984#5acc59841803818500fbc6252c4c78624bfee6be"
 dependencies = [
  "bytes",
 ]
@@ -1293,7 +1293,7 @@ dependencies = [
 [[package]]
 name = "citadel_negotiation"
 version = "0.14.0"
-source = "git+https://github.com/Avarok-Cybersecurity/Citadel-Protocol?rev=7a9a7c3d#7a9a7c3db42809de495b0802233c35bf2b23db3d"
+source = "git+https://github.com/Avarok-Cybersecurity/Citadel-Protocol?rev=5acc5984#5acc59841803818500fbc6252c4c78624bfee6be"
 dependencies = [
  "bincode",
  "citadel_io",
@@ -1305,7 +1305,7 @@ dependencies = [
 [[package]]
 name = "citadel_phrase"
 version = "0.14.0"
-source = "git+https://github.com/Avarok-Cybersecurity/Citadel-Protocol?rev=7a9a7c3d#7a9a7c3db42809de495b0802233c35bf2b23db3d"
+source = "git+https://github.com/Avarok-Cybersecurity/Citadel-Protocol?rev=5acc5984#5acc59841803818500fbc6252c4c78624bfee6be"
 dependencies = [
  "sha3",
  "zeroize",
@@ -1314,7 +1314,7 @@ dependencies = [
 [[package]]
 name = "citadel_pqcrypto"
 version = "0.14.0"
-source = "git+https://github.com/Avarok-Cybersecurity/Citadel-Protocol?rev=7a9a7c3d#7a9a7c3db42809de495b0802233c35bf2b23db3d"
+source = "git+https://github.com/Avarok-Cybersecurity/Citadel-Protocol?rev=5acc5984#5acc59841803818500fbc6252c4c78624bfee6be"
 dependencies = [
  "aes",
  "aes-gcm",
@@ -1342,7 +1342,7 @@ dependencies = [
 [[package]]
 name = "citadel_proto"
 version = "0.14.0"
-source = "git+https://github.com/Avarok-Cybersecurity/Citadel-Protocol?rev=7a9a7c3d#7a9a7c3db42809de495b0802233c35bf2b23db3d"
+source = "git+https://github.com/Avarok-Cybersecurity/Citadel-Protocol?rev=5acc5984#5acc59841803818500fbc6252c4c78624bfee6be"
 dependencies = [
  "anyhow",
  "async-stream",
@@ -1388,7 +1388,7 @@ dependencies = [
 [[package]]
 name = "citadel_sdk"
 version = "0.14.0"
-source = "git+https://github.com/Avarok-Cybersecurity/Citadel-Protocol?rev=7a9a7c3d#7a9a7c3db42809de495b0802233c35bf2b23db3d"
+source = "git+https://github.com/Avarok-Cybersecurity/Citadel-Protocol?rev=5acc5984#5acc59841803818500fbc6252c4c78624bfee6be"
 dependencies = [
  "anyhow",
  "bytes",
@@ -1411,7 +1411,7 @@ dependencies = [
 [[package]]
 name = "citadel_treekem"
 version = "0.14.0"
-source = "git+https://github.com/Avarok-Cybersecurity/Citadel-Protocol?rev=7a9a7c3d#7a9a7c3db42809de495b0802233c35bf2b23db3d"
+source = "git+https://github.com/Avarok-Cybersecurity/Citadel-Protocol?rev=5acc5984#5acc59841803818500fbc6252c4c78624bfee6be"
 dependencies = [
  "arrayvec",
  "bincode",
@@ -1430,7 +1430,7 @@ dependencies = [
 [[package]]
 name = "citadel_types"
 version = "0.14.0"
-source = "git+https://github.com/Avarok-Cybersecurity/Citadel-Protocol?rev=7a9a7c3d#7a9a7c3db42809de495b0802233c35bf2b23db3d"
+source = "git+https://github.com/Avarok-Cybersecurity/Citadel-Protocol?rev=5acc5984#5acc59841803818500fbc6252c4c78624bfee6be"
 dependencies = [
  "bincode",
  "bytes",
@@ -1451,7 +1451,7 @@ dependencies = [
 [[package]]
 name = "citadel_user"
 version = "0.14.0"
-source = "git+https://github.com/Avarok-Cybersecurity/Citadel-Protocol?rev=7a9a7c3d#7a9a7c3db42809de495b0802233c35bf2b23db3d"
+source = "git+https://github.com/Avarok-Cybersecurity/Citadel-Protocol?rev=5acc5984#5acc59841803818500fbc6252c4c78624bfee6be"
 dependencies = [
  "async-trait",
  "bincode",
@@ -1491,7 +1491,7 @@ dependencies = [
 [[package]]
 name = "citadel_wire"
 version = "0.14.0"
-source = "git+https://github.com/Avarok-Cybersecurity/Citadel-Protocol?rev=7a9a7c3d#7a9a7c3db42809de495b0802233c35bf2b23db3d"
+source = "git+https://github.com/Avarok-Cybersecurity/Citadel-Protocol?rev=5acc5984#5acc59841803818500fbc6252c4c78624bfee6be"
 dependencies = [
  "anyhow",
  "async-trait-with-sync",
@@ -3771,7 +3771,7 @@ dependencies = [
 [[package]]
 name = "netbeam"
 version = "0.14.0"
-source = "git+https://github.com/Avarok-Cybersecurity/Citadel-Protocol?rev=7a9a7c3d#7a9a7c3db42809de495b0802233c35bf2b23db3d"
+source = "git+https://github.com/Avarok-Cybersecurity/Citadel-Protocol?rev=5acc5984#5acc59841803818500fbc6252c4c78624bfee6be"
 dependencies = [
  "anyhow",
  "async-stream",

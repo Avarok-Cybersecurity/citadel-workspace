@@ -26,7 +26,7 @@ import { agentMode, type AgentMode } from './lib/mobile-onboarding/agent-mode';
 // asking about unsaved editor text first, which only an open workspace can have.
 // Off the landing path: neither draws anything until an update waits or this tab follows another.
 const PwaUpdatePrompt: LazyExoticComponent<() => null> = lazy(() => import("./components/pwa/PwaUpdatePrompt").then((m) => ({ default: m.PwaUpdatePrompt })));
-const AgentInAnotherTabNotice: LazyExoticComponent<typeof import("./components/agent-setup/AgentInAnotherTabNotice").AgentInAnotherTabNotice> = lazy(() => import("./components/agent-setup/AgentInAnotherTabNotice").then((m) => ({ default: m.AgentInAnotherTabNotice })));
+const AgentNotices: LazyExoticComponent<typeof import("./components/agent-setup/AgentNotices").AgentNotices> = lazy(() => import("./components/agent-setup/AgentNotices").then((m) => ({ default: m.AgentNotices })));
 const SessionEndedWatcher: LazyExoticComponent<() => null> = lazy(() => import("./components/SessionEndedWatcher").then((m) => ({ default: m.SessionEndedWatcher })));
 const ServerReconnectWatcher: LazyExoticComponent<() => null> = lazy(() => import("./components/ServerReconnectWatcher").then((m) => ({ default: m.ServerReconnectWatcher })));
 const SignInNeededWatcher: LazyExoticComponent<() => JSX.Element | null> = lazy(() => import("./components/SignInNeededWatcher").then((m) => ({ default: m.SignInNeededWatcher })));
@@ -86,7 +86,7 @@ const App: () => JSX.Element = (): JSX.Element => {
             <Suspense fallback={null}><PwaUpdatePrompt /></Suspense>
             <ThemeColorSync />
             <OfflineBanner />
-            <Suspense fallback={null}><AgentInAnotherTabNotice readiness={transportReadiness} /></Suspense>
+            <Suspense fallback={null}><AgentNotices readiness={transportReadiness} /></Suspense>
             <PersistFailureNotice />
             <PeerRefusalNotice />
             <SecurityKeyPromptHost />

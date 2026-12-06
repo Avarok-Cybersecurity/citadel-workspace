@@ -36,6 +36,11 @@ export const AGENT_SETUP_COPY = {
     notice: 'Citadel is running in another tab of this browser. This tab works through that one.',
     dismissLabel: 'Hide this notice',
   },
+  /** When the installed agent's changes stop being copied back into this browser's standby. */
+  notCopying: {
+    notice: 'Changes made through the Citadel Agent are not being copied to this browser right now. Citadel keeps trying.',
+    dismissLabel: 'Hide this notice',
+  },
   noDevice: 'The agent runs on a desktop or laptop; this device cannot host one.',
   mac: {
     button: 'Download Citadel for Mac',

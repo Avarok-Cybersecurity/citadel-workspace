@@ -11,7 +11,7 @@ import {
   requestPersistentStorage,
   type PersistenceSurface,
   type StoragePersistence,
-} from 'citadel-internal-service-wasm-client';
+} from 'citadel-internal-service-wasm-client/agent-store';
 import type { PersistentStorageOutcome, RequestPersistentStorage } from '@/lib/mobile-onboarding/lane-seams';
 
 const OUTCOME: Readonly<Record<StoragePersistence, PersistentStorageOutcome>> = {

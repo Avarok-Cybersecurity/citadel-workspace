@@ -1,15 +1,15 @@
 /**
  * This page moving from the in-page agent to the installed one that has just answered, and back
  * when it dies (citadel-internal-service docs/AGENT-HANDOVER.md), over the client library's
- * `handOverToInstalledAgent` and `mirrorInstalledAgent`.
+ * `handOverToInstalledAgent` and `startMirroring`.
  *
  * Pure over its steps and clock (SBIO): websocket/installed-agent-handover-wiring.ts hands in the
  * page's socket; the tests script the agents as the library's `HandoverPort`s.
  */
 import {
-  HandoverRefusedError, handOverToInstalledAgent, leaseLapsesInMs, mirrorInstalledAgent,
+  HandoverRefusedError, handOverToInstalledAgent, leaseLapsesInMs, startMirroring,
   type AccountRecordKey, type HandedOver, type HandoverPort, type HandoverRefusal, type InPageAgent,
-  type InternalServiceResponse, type StandbyAgent, type WriterLease,
+  type InternalServiceResponse, type MirrorResult, type MirrorTimer, type Mirroring, type StandbyAgent, type WriterLease,
 } from 'citadel-internal-service-wasm-client';
 
 export interface Clock {
@@ -25,21 +25,31 @@ export interface PageHandoverSteps {
   endInPage(): Promise<void>;
   /** Opens the page's client on the installed agent. */
   bindInstalled(): Promise<void>;
+  /** From the transport config: the mirror interval must be shorter than the lease it renews. */
   readonly leaseTtlMs: number;
   readonly mirrorEveryMs: number;
   /** How long the installed agent may take to sign the moved sessions in before the page claims. */
   readonly signInWithinMs: number;
   readonly clock: Clock;
-  /** Runs `run` every `ms`; returns what stops it. */
-  every(run: () => void, ms: number): () => void;
-  /** A mirror that did not land: the next one tries again, and the lease bounds what is lost. */
-  mirrorFailed(error: unknown): void;
+  /** The page's timer, for the library's mirror schedule. */
+  readonly timer: MirrorTimer;
+  /** Each mirror's outcome, failures included: the next one tries again; the lease bounds the loss. */
+  onMirror(result: MirrorResult): void;
+  /** Mirroring stopped (a transport change, or the installed agent released): no outcome is due. */
+  mirroringStopped(): void;
+  /**
+   * Calls `bound` whenever the page's client is on the installed agent again and `left` whenever
+   * it leaves it (any transport change); returns what stops watching.
+   */
+  watchBinding(bound: () => void, left: () => void): () => void;
   /** Sessions the installed agent had not signed in within `signInWithinMs`. */
   notSignedIn(cids: readonly bigint[]): void;
 }
 
 /** The installed agent as this page's writer, mirrored into the browser's standby. */
 export interface InstalledAgentWriter {
+  /** Whether a mirror schedule runs now: stopped on each transport change, again on re-binding. */
+  mirroring(): boolean;
   /**
    * The installed agent is gone: stop mirroring, wait until its lease lapses, and end the
    * standby, so the in-page agent may start as the writer over the mirrored records.
@@ -96,18 +106,28 @@ export async function handOverThisPage(steps: PageHandoverSteps): Promise<Instal
   const late: bigint[] = await untilSettled(handed.installed, movedSessions(handed.written), steps.clock, steps.signInWithinMs);
   if (late.length > 0) steps.notSignedIn(late);
   let lease: WriterLease = handed.lease;
-  let inFlight: boolean = false;
-  const stop: () => void = steps.every((): void => {
-    // One at a time: a slow mirror is not overtaken by the next, which would export the same.
-    if (inFlight) return;
-    inFlight = true;
-    mirrorInstalledAgent(handed.installed, handed.standby, ttl)
-      .then((renewed: WriterLease): void => { lease = renewed; }, (error: unknown): void => steps.mirrorFailed(error))
-      .finally((): void => { inFlight = false; });
-  }, steps.mirrorEveryMs);
+  let schedule: Mirroring | null = null;
+  const stopMirroring = (): void => {
+    if (schedule === null) return;
+    schedule.stop();
+    schedule = null;
+    steps.mirroringStopped();
+  };
+  const mirror = (): void => {
+    if (schedule !== null) return;
+    // The installed agent through the page's client, whichever socket that is now: a re-bind after
+    // a blip mirrors on the new one.
+    schedule = startMirroring(handed.installed, handed.standby, { intervalMs: steps.mirrorEveryMs, leaseTtlMs: ttl },
+      (result: MirrorResult): void => { if ('lease' in result) lease = result.lease; steps.onMirror(result); }, steps.timer);
+  };
+  mirror();
+  const unwatch: () => void = steps.watchBinding(mirror, stopMirroring);
   return {
+    mirroring: (): boolean => schedule !== null,
     release: async (clock: Clock): Promise<void> => {
-      stop();
+      unwatch();
+      // Before the standby closes: a mirror into a closed standby would only fail.
+      stopMirroring();
       await clock.sleep(leaseLapsesInMs(lease, clock.now()));
       (standby as StandbyAgent | null)?.close('the installed agent is gone; the in-page agent takes over');
     },

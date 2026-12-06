@@ -7,7 +7,7 @@
  * reaches the service, whose start-up imports that module.
  */
 import { toast } from 'sonner';
-import type { InPageAgent } from 'citadel-internal-service-wasm-client';
+import type { InPageAgent, MirrorResult, MirrorTimer } from 'citadel-internal-service-wasm-client';
 import type { WorkspaceClient } from 'citadel-workspace-client-ts';
 import { websocketService } from '../websocket-service';
 import { instanceManager } from '../multi-instance';
@@ -18,7 +18,8 @@ import { leaderClientAgent } from './leader-client-agent';
 import { agentMode } from '../mobile-onboarding/agent-mode';
 import { mobileSeam, type InPageAgentSource } from '../mobile-onboarding/lane-seams';
 import { IN_PAGE_AGENT, MIRROR_INSTALLED_AGENT_EVERY_MS } from '../mobile-onboarding/in-page-agent';
-import { transportReadiness } from '../mobile-onboarding/transport-readiness';
+import { transportReadiness, type TransportReadiness } from '../mobile-onboarding/transport-readiness';
+import { mirrorStatus } from '../mobile-onboarding/mirror-status';
 import { PAGE_CLOCK, installedAgentIsTheWriter, pinTransport } from '../mobile-onboarding/resolve-agent-transport';
 import {
   HandoverUnmirroredError, handOverThisPage, handoverFailureText, type InstalledAgentWriter,
@@ -26,6 +27,20 @@ import {
 
 /** The installed agent signs each moved session in with its resume credential: a server round trip each. */
 const HANDOVER_SIGN_IN_MS: number = 20_000;
+
+const PAGE_TIMER: MirrorTimer = {
+  set: (run: () => void, ms: number): unknown => window.setTimeout(run, ms),
+  clear: (handle: unknown): void => window.clearTimeout(handle as number),
+};
+
+/** The page's client on the installed agent (loopback) again, or leaving it: transport readiness says. */
+function watchBinding(bound: () => void, left: () => void): () => void {
+  return transportReadiness.subscribe((): void => {
+    const now: TransportReadiness = transportReadiness.get();
+    if (now.kind === 'ready' && now.mode === 'loopback') bound();
+    else left();
+  });
+}
 
 async function reopenOn(mode: 'loopback' | 'worker' | null): Promise<void> {
   pinTransport(mode);
@@ -55,8 +70,10 @@ export async function handOverToTheInstalledAgent(): Promise<void> {
       mirrorEveryMs: MIRROR_INSTALLED_AGENT_EVERY_MS,
       signInWithinMs: HANDOVER_SIGN_IN_MS,
       clock: PAGE_CLOCK,
-      every: (run: () => void, ms: number): (() => void) => { const id: number = window.setInterval(run, ms); return (): void => window.clearInterval(id); },
-      mirrorFailed: (error: unknown): void => debugLog('Handover', 'a mirror into the browser did not land', error),
+      timer: PAGE_TIMER,
+      onMirror: (result: MirrorResult): void => mirrorStatus.report(result),
+      mirroringStopped: (): void => mirrorStatus.stopped(),
+      watchBinding,
       notSignedIn: (cids: readonly bigint[]): void => console.warn(`The Citadel Agent had not signed ${cids.length} moved session(s) in within ${HANDOVER_SIGN_IN_MS} ms.`),
     });
     installedAgentIsTheWriter(writer);

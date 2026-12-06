@@ -176,7 +176,10 @@ async function run(engine, spki, authorityFile) {
     expect(kinds(proxy.seen.fromAgent).includes('AccountRecordsImported'), 'and took them');
     expect((await modeOf(page)) === 'loopback' && (await sessionsOf(page)).includes(cid), 'the installed agent signed the session in, with no password');
     await until('the page claimed it on the installed agent', async () => proxy.seen.fromPage.some((f) => f.kind === 'ConnectionManagement' && f.text.includes(cid)), ANSWER_MS);
-    await until('and mirrors the installed agent back into the browser', async () => proxy.seen.fromPage.some((f) => f.kind === 'ExportAccountRecords' && !/"renew_lease_for_ms":null/.test(f.text)), ANSWER_MS);
+    const mirrors = () => proxy.seen.fromPage.filter((f) => f.kind === 'ExportAccountRecords' && !/"renew_lease_for_ms":null/.test(f.text)).length;
+    await until('and mirrors the installed agent back into the browser', async () => mirrors() >= 1, ANSWER_MS);
+    // The handover's own mirror is the first; the schedule's are the ones after it.
+    await until('and keeps mirroring on a schedule while it lives', async () => mirrors() >= 2, ANSWER_MS);
 
     ended(agent);
     agent = null;

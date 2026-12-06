@@ -6,7 +6,8 @@
  * wrapper below gathers those from the browser (SBIO), says which it chose and, on a computer
  * running the in-page agent, keeps looking for the installed one.
  */
-import { createAgentTransport, type AgentTransport, type AgentTransportConfig, type InPageAgent } from 'citadel-internal-service-wasm-client';
+import type { AgentTransport, AgentTransportConfig, InPageAgent } from 'citadel-internal-service-wasm-client';
+import { createLoopbackTransport } from 'citadel-internal-service-wasm-client/loopback-transport';
 import { detectDeviceProfile, readDeviceSignals, type DeviceProfile } from './device-profile';
 import { mobileSeam, type InPageAgentSource } from './lane-seams';
 import type { Clock, InstalledAgentWriter } from './installed-agent-handover';
@@ -136,7 +137,10 @@ export async function agentTransportForThisPage(loopbackUrl: string): Promise<Ch
     installedWriter = null;
     await writer.release(PAGE_CLOCK);
   }
-  const transport: AgentTransport = createAgentTransport(config);
+  // The worker's code (and its WebRTC host) loads only when this page runs the in-page agent.
+  const transport: AgentTransport = config.kind === 'worker'
+    ? (await import('citadel-internal-service-wasm-client/worker-transport')).createWorkerTransport(config)
+    : createLoopbackTransport(config.url);
   // One watch, for the client being opened: an earlier client's would hand over from the wrong one.
   stopWatching();
   if (config.kind === 'worker' && profile.kind === 'desktop' && pinned === null) {

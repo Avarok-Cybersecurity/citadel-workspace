@@ -6,7 +6,7 @@
  *
  * Pure over its IO (SBIO); websocket/initialization.ts hands in the page's.
  */
-import { AgentStoreHeldError } from 'citadel-internal-service-wasm-client';
+import { AgentStoreHeldError } from 'citadel-internal-service-wasm-client/agent-errors';
 import type { TransportReadinessSource } from './transport-readiness';
 
 export interface FollowTheHolderIO {

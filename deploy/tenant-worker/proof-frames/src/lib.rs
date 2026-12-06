@@ -88,9 +88,9 @@ fn answer(answer: &Answer) -> Value {
     match answer {
         Answer::Published => json!({ "published": true }),
         Answer::Acked => json!({ "acked": true }),
-        Answer::Devices(set) => {
+        Answer::Devices(set, revocations) => {
             let devices: Vec<Value> = set.0.iter().map(|e| json!(device_hex(&e.device))).collect();
-            json!({ "devices": devices })
+            json!({ "devices": devices, "revocations": revocations.is_some() })
         }
         Answer::Deposited(d) => json!({ "deposited": d.pointer.cursor.0 }),
         Answer::Taken(batch) => {

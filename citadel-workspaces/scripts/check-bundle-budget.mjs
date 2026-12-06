@@ -338,7 +338,11 @@ const dist = join(root, 'dist');
  * typescript-client's worker, RTC and agent-store transports (about 30 KB). Follow-up: load
  * onboarding, push, the PWA prompt and the non-default transports on first use, then lower this.
  *
- * 359.6 -> 361.9 (2026-12-05), feat/mobile-onboarding with feat/mobile-devices-r3 merged in: the
+ * 359.6 -> 360.0 (2026-12-05), measured at 359.9 when master's managed links (#353) merged into
+ * feat/mobile-devices-r3: its server-link watch (lib/reconnect/server-link.ts) is on the landing
+ * path by design (see 352.8 above), and fitted master's budget only without the mobile lanes.
+ *
+ * 360.0 -> 361.9 (2026-12-05), feat/mobile-onboarding with feat/mobile-devices-r3 merged in: the
  * onboarding lane's own work that 359.5 never included (the persistence lane's durable in-page
  * agent and handover to the installed one, the held-store fallback, transport readiness and the
  * request queue). Measured 364.7 after the merge; first-use loading took it to just over 361.8: the in-page
@@ -352,8 +356,21 @@ const dist = join(root, 'dist');
  * - onboarding's transport choice, loopback probe, readiness and queue: they start at boot.
  * - push's page wake: it must read the address and the worker's messages before the router.
  * - the install copy (agent-setup-copy.ts, 5.3 KB): one module by rule (agent-setup-has-one-home).
+ *
+ * 361.9 -> 362.2 (2026-12-05; measured just over 362.1), the installed agent's mirror on the library's schedule: the schedule,
+ * its status and its notice load lazily (AgentNotices takes the another-tab notice's place, so one
+ * lazy module serves both); what stays is the notice's copy, in agent-setup-copy.ts by the same
+ * rule, and the entry's preload map naming the new chunks.
+ *
+ * 362.2 -> 358.6 (2026-12-05; measured 358.54 with feat/mobile-devices-r3 b29b4c69 merged, whose
+ * server-link watch is the 0.4 KB of its 360.0 entry above): the agent client's narrow entry points
+ * (citadel-internal-service d51a928, in agent f21a2ca). The page's eager modules and citadel-workspace-client-ts
+ * import its subpaths (client, type-guards, types, agent-errors, agent-store, loopback-transport)
+ * instead of its barrel, and the worker transport loads only when the page runs the in-page agent,
+ * so the worker, WebRTC host and transport selection left app-services. A new eager import of the
+ * barrel would put them back: import a subpath instead.
  */
-const BUDGET_KB = 361.9;
+const BUDGET_KB = 358.6;
 
 /**
  * Modules that must stay OFF the critical path, checked against the source
@@ -446,6 +463,13 @@ const DEFERRED_MODULES = [
   'src/components/agent-setup/AgentInAnotherTabNotice.tsx',
   // The agent's download instructions load when the connection dialog shows them (LazyAgentSetup).
   'src/components/agent-setup/AgentSetup.tsx',
+  // Draw nothing until this tab follows another, or a mirror into this browser fails.
+  'src/components/agent-setup/AgentNotices.tsx',
+  'src/components/agent-setup/MirrorStatusNotice.tsx',
+  'src/lib/mobile-onboarding/mirror-status.ts',
+  // The in-page agent's transport and WebRTC host: loaded when the page runs the in-page agent.
+  'typescript-client/dist/transport/worker-agent.js',
+  'typescript-client/dist/transport/rtc-page-host.js',
 ];
 
 /**
