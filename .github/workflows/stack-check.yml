@@ -10,8 +10,7 @@ name: Stack check
 #   gates   every node gate and static, browser-free npm gate of validate.yml, derived as
 #           preflight derives them, over that pkg (scripts/stack-check.mjs gates)
 #   builds  the vendored codec rebuilt and compared, the agent's persisted formats against the
-#           agent the parent pins now, and whether the agent would need a version bump
-#           (reported, not failed: the PR that moves the pin makes the bump)
+#           pinned agent, and whether the agent would need a version bump (reported, not failed)
 # Started by a lower repository's PR (its stack-check.yml, with the types-sync App, which can
 # send repository_dispatch but not post statuses), or by hand; every ref is explicit. The
 # verdict goes back as repository_dispatch `stack-check-result`, which that repository's
@@ -107,6 +106,7 @@ jobs:
           cache-dependency-path: package-lock.json
       - name: The SDK re-pin moves SDK lines only
         run: node --test scripts/lib/sdk-pin.test.mjs
+      - uses: ./.github/actions/rust-toolchain
       - uses: ./.github/actions/stack-tree
         with:
           sdk: ${{ needs.refs.outputs.sdk }}
@@ -141,6 +141,9 @@ jobs:
           node-version: '20'
           cache: npm
           cache-dependency-path: package-lock.json
+      - uses: ./.github/actions/rust-toolchain
+      # Vendored builds as THIS runner builds the pinned stack (scripts/stack-check.mjs says why).
+      - run: node scripts/stack-check.mjs gates --rebase
       - uses: ./.github/actions/stack-tree
         with:
           sdk: ${{ needs.refs.outputs.sdk }}
@@ -151,9 +154,8 @@ jobs:
         with:
           name: stack-pkg
           path: citadel-workspace-client-ts/pkg
-      - name: No pkg was built for this agent
-        if: needs.pkg.result != 'success'
-        run: echo "::warning::the pkg build failed; the gates below judge the committed pkg, built for the agent the parent pins"
+      - if: needs.pkg.result != 'success'
+        run: echo "::warning::no pkg was built for this agent; the gates judge the committed one"
       # npm ci, the agent client's WASM glue from that pkg, both TypeScript clients built: the
       # one setup the hooks' gates need, as every clone gets it.
       - run: sh scripts/bootstrap.sh
@@ -175,12 +177,7 @@ jobs:
           node-version: '20'
           cache: npm
           cache-dependency-path: package-lock.json
-      - uses: ./.github/actions/stack-tree
-        id: tree
-        with:
-          sdk: ${{ needs.refs.outputs.sdk }}
-          ilm: ${{ needs.refs.outputs.ilm }}
-          agent: ${{ needs.refs.outputs.agent }}
+      - uses: ./.github/actions/rust-toolchain
       - name: The compiler the codec pins
         working-directory: citadel-workspace-codec
         run: rustup toolchain install
@@ -190,6 +187,13 @@ jobs:
           test -n "$version" || { echo "::error::no wasm-bindgen in citadel-workspace-codec/Cargo.lock"; exit 1; }
           cargo install wasm-bindgen-cli --locked --version "$version" --root "$RUNNER_TEMP/wasm-bindgen-$version"
           echo "$RUNNER_TEMP/wasm-bindgen-$version/bin" >> "$GITHUB_PATH"
+      - run: node scripts/stack-check.mjs builds --rebase # as for the gates, above
+      - uses: ./.github/actions/stack-tree
+        id: tree
+        with:
+          sdk: ${{ needs.refs.outputs.sdk }}
+          ilm: ${{ needs.refs.outputs.ilm }}
+          agent: ${{ needs.refs.outputs.agent }}
       - name: Rebuilt and compared
         run: node scripts/stack-check.mjs builds --agent-base "${{ steps.tree.outputs.agent_base }}"
       - name: Would the downloadable agent need a version bump

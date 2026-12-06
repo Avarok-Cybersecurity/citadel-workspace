@@ -1,8 +1,8 @@
 name: The stack asked for, committed locally
 description: >-
-  Rust for the lockfile refresh, then scripts/stack-check-tree.sh: the agent submodule, ILM inside
-  it and every SDK pin moved onto the commits given, each repository's change committed locally.
-  For stack-check.yml's jobs, on a fresh checkout of the parent; nothing is pushed.
+  scripts/stack-check-tree.sh: the agent submodule, ILM inside it and every SDK pin moved onto the
+  commits given, each repository's change committed locally. For stack-check.yml's jobs, on a
+  fresh checkout of the parent after ./.github/actions/rust-toolchain; nothing is pushed.
 inputs:
   sdk:
     description: Full 40-character Citadel-Protocol commit
@@ -20,7 +20,6 @@ outputs:
 runs:
   using: composite
   steps:
-    - uses: ./.github/actions/rust-toolchain
     - id: tree
       shell: bash
       env:

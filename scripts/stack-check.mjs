@@ -9,7 +9,16 @@
  *   node scripts/stack-check.mjs builds --agent-base <sha>   the vendored codec rebuilt and
  *                                                            compared, and the agent's persisted
  *                                                            formats judged against <sha>
+ *   node scripts/stack-check.mjs <part> --rebase             the part's vendored builds, written
+ *                                                            for the stack as it stands
  *   node scripts/stack-check.mjs <part> --print              the list, run nothing
+ *
+ * A vendored build's --check (`node scripts/build-*.mjs --check`: the codec, the app fixtures, the
+ * first-party apps) compares against bytes built on some other machine, and the same source
+ * builds other bytes on another host (the committed codec is the Mac's; a Linux runner's
+ * differs). So the stack check writes them with --rebase on the PINNED stack first, on its own
+ * runner, and the --check after the move asks the one question it can answer: does the stack
+ * change what is vendored, so the PR that moves the pin must regenerate it?
  *
  * The gates are validate.yml's, derived as preflight derives them (lib/preflight-derived.mjs), so
  * a gate added there is run here with no edit (the app fixtures' --check is one). Left out, by
@@ -31,6 +40,10 @@ const flag = (name) => {
   return at < 0 ? null : (process.argv[at + 1] ?? '');
 };
 const check = (name, cmd, args, cwd) => ({ name, cmd, args, cwd, env: {} });
+const REBASE = process.argv.includes('--rebase');
+const rebuilds = (c) => c.cmd === 'node' && /^scripts\/build-[\w-]+\.mjs$/.test(c.args[0]) && c.args.includes('--check');
+const writer = (c) => ({ ...c, name: `${c.name}, written for the pinned stack`, args: c.args.filter((a) => a !== '--check') });
+const CODEC = check('the vendored workspace codec rebuilds byte for byte', 'node', ['scripts/build-workspace-codec.mjs', '--check'], ROOT);
 
 function gates() {
   const { checks } = derivedHookChecks(ROOT);
@@ -38,13 +51,14 @@ function gates() {
 }
 
 function builds() {
+  if (REBASE) return [CODEC];
   const base = flag('--agent-base');
   if (!/^[0-9a-f]{40}$/.test(base ?? '')) {
     console.error(`stack-check: builds needs --agent-base <the agent commit the parent pins now>, not '${base ?? ''}'.`);
     process.exit(2);
   }
   return [
-    check('the vendored workspace codec rebuilds byte for byte', 'node', ['scripts/build-workspace-codec.mjs', '--check'], ROOT),
+    CODEC,
     check(`persisted formats are append-only since the pinned agent ${base.slice(0, 12)}`, 'python3',
       ['ci/check-persisted-enums-are-append-only.py', '--base', base], AGENT),
   ];
@@ -55,20 +69,21 @@ if (!PARTS[part]) {
   console.error(`stack-check: name a part, one of ${Object.keys(PARTS).join(', ')}; got '${part ?? ''}'.`);
   process.exit(2);
 }
-const checks = PARTS[part]();
+const checks = REBASE ? PARTS[part]().filter(rebuilds).map(writer) : PARTS[part]();
 if (process.argv.includes('--print')) {
   writeFileSync(1, `${checks.map((c) => `${c.name}\t${c.cmd} ${c.args.join(' ')}`).join('\n')}\n`);
   process.exit(0);
 }
 
 const started = Date.now();
-console.log(`stack-check ${part}: ${checks.length} checks`);
+console.log(`stack-check ${part}${REBASE ? ' --rebase' : ''}: ${checks.length} checks`);
 const failed = await runChecks(checks);
 const took = `${((Date.now() - started) / 1000).toFixed(0)} s`;
 if (process.env.GITHUB_STEP_SUMMARY) {
+  const label = `${part}${REBASE ? ' --rebase' : ''}`;
   const lines = failed.length === 0
-    ? [`### ${part}: all ${checks.length} passed (${took})`]
-    : [`### ${part}: ${failed.length} of ${checks.length} failed (${took})`, ...failed.map((f) => `- ${f.name}`)];
+    ? [`### ${label}: all ${checks.length} passed (${took})`]
+    : [`### ${label}: ${failed.length} of ${checks.length} failed (${took})`, ...failed.map((f) => `- ${f.name}`)];
   appendFileSync(process.env.GITHUB_STEP_SUMMARY, `${lines.join('\n')}\n\n`);
 }
 if (failed.length > 0) {

@@ -29,10 +29,12 @@ agent_base=$(git -C "$ROOT" rev-parse HEAD:citadel-internal-service)
 echo "The parent pins agent $agent_base; moving to agent $AGENT_REF, ILM $ILM_REF, SDK $SDK_REF."
 if [ -n "${GITHUB_OUTPUT:-}" ]; then echo "agent_base=$agent_base" >> "$GITHUB_OUTPUT"; fi
 
-git -C "$AGENT" fetch --quiet --no-tags origin "$AGENT_REF"
+# --no-recurse-submodules: a fetch otherwise also fetches every ILM commit the new agent history
+# names, and one no ILM ref still reaches is refused ("not our ref"), failing the move.
+git -C "$AGENT" fetch --quiet --no-tags --no-recurse-submodules origin "$AGENT_REF"
 git -C "$AGENT" checkout --quiet --detach "$AGENT_REF"
 git -C "$AGENT" submodule update --quiet --init --recursive
-git -C "$ILM" fetch --quiet --no-tags origin "$ILM_REF"
+git -C "$ILM" fetch --quiet --no-tags --no-recurse-submodules origin "$ILM_REF"
 git -C "$ILM" checkout --quiet --detach "$ILM_REF"
 
 node "$ROOT/scripts/stack-check-pin-sdk.mjs" "$SDK_REF"
