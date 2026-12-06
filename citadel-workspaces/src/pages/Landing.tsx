@@ -28,6 +28,8 @@ import { useJoinLink } from './use-join-link';
 import { useHasOrphanSessions } from './use-orphan-sessions';
 import { LazySettingsModal } from '@/components/LazySettingsModal';
 import { SignedOutNotice } from '@/components/signed-out/SignedOutNotice';
+import { BROWSER_ONBOARDING_STORE } from '@/components/mobile-onboarding/browser-onboarding-store';
+import { MobileOnboardingGate } from '@/components/mobile-onboarding/MobileOnboardingGate';
 
 export const Landing: () => JSX.Element = (): JSX.Element => {
   const navigate: NavigateFunction = useNavigate();
@@ -97,6 +99,7 @@ export const Landing: () => JSX.Element = (): JSX.Element => {
   usePendingRedirectSignIn(startLogin, setServerAddress);
 
   return (
+    <MobileOnboardingGate>
     <div className="h-dvh flex items-center relative overflow-hidden bg-background">
       {/* Orphan sessions navbar */}
       <OrphanSessionsNavbar />
@@ -167,7 +170,7 @@ export const Landing: () => JSX.Element = (): JSX.Element => {
             <Button
               onClick={startPlainLogin}
               data-testid="sign-in-button"
-              className="bg-primary text-primary-foreground hover:bg-primary/90 text-sm font-medium px-6 h-11 transition-all duration-200 w-full sm:w-auto flex items-center gap-2 rounded-lg shadow-lg shadow-primary-accent/20 hover:shadow-primary-accent/30"
+              className="bg-primary text-primary-foreground hover:bg-primary/90 text-sm font-medium px-6 h-[44px] transition-all duration-200 w-full sm:w-auto flex items-center gap-2 rounded-lg shadow-lg shadow-primary-accent/20 hover:shadow-primary-accent/30"
               size="lg"
             >
               <LogIn className="w-4 h-4" />
@@ -178,7 +181,7 @@ export const Landing: () => JSX.Element = (): JSX.Element => {
               onClick={startRegistration}
               data-testid="create-account-button"
               variant="outline"
-              className="border-surface text-foreground/80 hover:bg-card hover:text-foreground hover:border-primary-accent/50 text-sm font-medium px-6 h-11 transition-all duration-200 w-full sm:w-auto flex items-center gap-2 rounded-lg"
+              className="border-surface text-foreground/80 hover:bg-card hover:text-foreground hover:border-primary-accent/50 text-sm font-medium px-6 h-[44px] transition-all duration-200 w-full sm:w-auto flex items-center gap-2 rounded-lg"
               size="lg"
             >
               Create Account
@@ -187,19 +190,19 @@ export const Landing: () => JSX.Element = (): JSX.Element => {
           </div>
 
           <CreateWorkspaceCta />
-          <SignedOutNotice />
+          <SignedOutNotice store={BROWSER_ONBOARDING_STORE} />
           <div className="mt-6 flex items-center gap-4">
             <ManageAccountsButton />
             <div className="w-[1px] h-4 bg-border" />
             <Button
               variant="ghost"
               size="sm"
-              // min-h-[24px] is the WCAG 2.2 target-size floor, in CSS px: the root font size is a
+              // min-h-[44px] is the product's tap floor (WCAG 2.2's is 24), in CSS px: the root font size is a
               // user setting (14px by default), so a rem-based min-h-6 measured 21px. `h-auto`
               // collapsed this to its 16px text, which is a hard thing to hit
               // with a thumb — and axe does not measure target size, so nothing
               // reported it.
-              className="gap-2 text-muted-foreground hover:text-foreground/80 hover:bg-transparent px-0 min-h-[24px] text-xs"
+              className="gap-2 text-muted-foreground hover:text-foreground/80 hover:bg-transparent px-0 min-h-[44px] text-xs"
               onClick={() => setSettingsOpen(true)}
             >
               <Settings className="h-3.5 w-3.5" />
@@ -207,7 +210,7 @@ export const Landing: () => JSX.Element = (): JSX.Element => {
             </Button>
             {/* Renders only when the browser has actually offered an install
                 prompt and we are not already running installed — see usePwaInstall. */}
-            <InstallAppButton className="gap-2 text-muted-foreground hover:text-foreground/80 text-xs inline-flex items-center min-h-[24px]" />
+            <InstallAppButton className="gap-2 text-muted-foreground hover:text-foreground/80 text-xs inline-flex items-center min-h-[44px]" />
           </div>
 
           {/* Security badge */}
@@ -239,6 +242,7 @@ export const Landing: () => JSX.Element = (): JSX.Element => {
       {/* Settings modal */}
       <LazySettingsModal open={settingsOpen} onOpenChange={setSettingsOpen} tab="general" />
     </div>
+    </MobileOnboardingGate>
   );
 };
 

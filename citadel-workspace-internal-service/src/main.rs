@@ -96,6 +96,11 @@ struct Options {
     /// its public address from. Required; INTERNAL_SERVICE_STUN_SERVERS overrides it.
     #[arg(long)]
     stun_servers: Option<String>,
+    /// When a direct P2P route is trusted and when it is demoted to the server relay, e.g.
+    /// `probe_interval_ms=2000,probe_timeout_ms=10000,ack_timeout_ms=10000`. Required;
+    /// INTERNAL_SERVICE_DIRECT_PATH overrides it.
+    #[arg(long)]
+    direct_path: Option<String>,
     /// Serve plain `ws://` instead of `wss://`.
     ///
     /// Only correct when the page is itself on loopback and reaches the agent

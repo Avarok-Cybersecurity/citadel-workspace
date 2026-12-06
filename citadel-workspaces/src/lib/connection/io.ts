@@ -50,8 +50,7 @@ export class ConnectionIO {
   async initWebSocket(): Promise<void> { return this.ws.initWebSocket(); }
   setOrphanMode(enabled: boolean): void { this.ws.setOrphanMode(enabled); }
   async sendWebSocketMessage(message: unknown): Promise<void> { return this.ws.sendWebSocketMessage(message); }
-  canSendRequests(): boolean { return this.ws.canSendRequests(); }
-  async waitForWebSocketInit(): Promise<void> { return this.ws.waitForWebSocketInit(); }
+  agentTransportFailed(): boolean { return this.ws.agentTransportFailed(); }
   async disconnect(cid: bigint): Promise<void> { return this.ws.disconnect(cid); }
   /** The agent's accounts with the server each is on (GetAccountInformation); loaded when asked. */
   async agentAccounts(): Promise<AccountHost[]> {

@@ -23,7 +23,6 @@ import { markBackgroundSend, type SendDelivery } from '../p2p/send-failure';
 async function dispatchP2PMessage(
   config: P2PConfig, cid: bigint, targetCid: bigint, messageBytes: Uint8Array, callerLabel: string, delivery: SendDelivery
 ): Promise<void> {
-  await config.init();
   if (cid === undefined || cid === null) {
     throw new Error('CID is required to send P2P message');
   }

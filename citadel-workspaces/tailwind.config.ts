@@ -111,6 +111,7 @@ export default {
           // which pins its lightness, and as text it was 3.54:1 on its own
           // bg-success/20 tint -- the "Active" badge.
           emphasis: "hsl(var(--success-emphasis))",
+          "emphasis-hover": "hsl(var(--success-emphasis-hover))",
         },
         "read-receipt": "hsl(var(--read-receipt))",
         warning: {

@@ -1,7 +1,6 @@
-import { InternalServiceWasmClient } from 'citadel-internal-service-wasm-client';
+import { InternalServiceWasmClient } from 'citadel-internal-service-wasm-client/client';
 import type { WasmClientConfig, InternalServiceRequest, InternalServiceResponse, WasmModule, SecurityLevel } from 'citadel-internal-service-wasm-client';
-import { isResponseType } from 'citadel-internal-service-wasm-client';
-import { isVariant } from 'citadel-internal-service-wasm-client';
+import { isResponseType, isVariant } from 'citadel-internal-service-wasm-client/type-guards';
 import type { WorkspaceProtocolPayload, WorkspaceProtocolRequest, WorkspaceProtocolResponse } from './types/workspace-types.js';
 import { decodeWorkspacePayload, encodeWorkspaceRequest, loadWorkspaceCodec } from './workspace-codec.js';
 import { WorkspaceAuth } from './auth.js';

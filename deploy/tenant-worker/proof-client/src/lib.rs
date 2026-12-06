@@ -4,6 +4,8 @@
 //! It is the SDK's own browser client (the WebSocket transport in `wasm_io`), not a stand-in:
 //! every byte it sends crosses the Durable Object's WebSocket into the Citadel node there.
 
+mod server_frames;
+pub use citadel_tenant_proof_frames::*;
 mod session;
 mod session_kernel;
 
@@ -265,12 +267,15 @@ pub async fn run_proof(
         use_tls: false,
         endpoint,
         pre_built_stream: None,
+        // A proof client dials its server and never a peer, so it holds no WebRTC.
+        rtc_host: std::sync::Arc::new(citadel_sdk::prelude::NoRtcHost),
     };
     DefaultNodeBuilder::default()
         .with_node_type(NodeType::Peer)
         // Required by the SDK for every node, and only ever handed to a peer connection's ICE
         // agent: a proof client dials its server and never a peer, so these are never contacted.
         .with_stun_servers(citadel_sdk::test_common::LOCALHOST_STUN_SERVERS)
+        .with_direct_path(citadel_sdk::prelude::PRODUCTION_DIRECT_PATH_POLICY)
         // The tenant server's maximum (the SDK's test one is the same Custom(10)), and the links
         // this release runs: both required, with no default.
         .with_max_security_level(citadel_sdk::test_common::localhost_max_security_level())

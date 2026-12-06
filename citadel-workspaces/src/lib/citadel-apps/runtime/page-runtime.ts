@@ -6,7 +6,8 @@
  * The ML-DSA-65 check is the wasm client's (verifier.ts), loaded with the first app to verify.
  * Unwired, stated rather than defaulted: theme tokens beyond the few below.
  */
-import { loadWasmModule } from 'citadel-workspace-client-ts';
+// From the client's barrel: this module loads lazily, so the transports it re-exports stay off the landing path.
+import { loadWasmModule } from 'citadel-internal-service-wasm-client';
 import { eventEmitter } from '@/lib/event-emitter';
 import { websocketService } from '@/lib/websocket-service';
 import { agentCapabilities, type AgentOffers } from '@/lib/agent-conversations/capabilities';

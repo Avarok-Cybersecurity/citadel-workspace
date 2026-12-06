@@ -311,6 +311,16 @@ const dist = join(root, 'dist');
  * pairing every server frame passes through (REL-1127 APP-AVAIL). Lower it by moving the ring's
  * formatter behind the first flush if a future measurement shows that is safe.
  *
+ * 352 -> 353 (2026-12-04), for signing in with another device (feat/mobile-devices). This branch
+ * measured 352.5 with the sign-in card's change reverted (Login.tsx and login-with-password.ts
+ * from HEAD, measured and restored byte-identical), so 0.5 KB was already over before it and is
+ * not traced here; the card's "Sign in with another device" adds 0.1 (352.6): the button, the
+ * lazy loader's entry and its one line of copy (device-pairing/entry-copy.ts, kept apart from the
+ * flow's copy for this). The flow, the QR encoder and the camera decoder (zxing_reader.wasm)
+ * load only when the button is pressed or Settings opens. Find the 0.5 KB before raising again.
+ *
+ * 353 -> 353.8 with master merged in: the 0.8 KB managed links added there, on top of the
+ * device sign-in raise above. As measured on master:
  * 352 -> 352.8 (2026-12-05), for managed links (R1, PR #352). Master measured 351.5; R1 352.3,
  * all of it in the entry chunk, measured by building with master's copies of R1's ten UI sources
  * and restoring them. It is the connection strip's numbered retry row ("Reconnecting (attempt 4,
@@ -330,8 +340,55 @@ const dist = join(root, 'dist');
  * what reads it: OfflineBanner, WorkspaceView, the reconnect pause, the outdated-agent notice, the
  * documents transport, held edits) built from their copies before it. The link's state has to be
  * read from the first frame, as the retry row's is, so it stays on the landing page.
+ *
+ * 353.8 -> 359.6 (2026-12-05), for the mobile lanes on feat/mobile-devices-r3, measured at
+ * 359.5 after master merged in. The persist lane's storage seam in main.tsx is 0.2 (359.3
+ * without it, restored byte-identical). The other 5.5 is what the onboarding, push, PWA and
+ * transport lanes put on the landing path, about 106 KB of source in all: onboarding's
+ * transport choice, loopback probe, device profile, invite hand-off and gate (about 20 KB);
+ * push's wake and support checks (about 10 KB); the PWA register prompt (about 6.6 KB); and
+ * typescript-client's worker, RTC and agent-store transports (about 30 KB). Follow-up: load
+ * onboarding, push, the PWA prompt and the non-default transports on first use, then lower this.
+ *
+ * 359.6 -> 360.0 (2026-12-05), measured at 359.9 when master's managed links (#353) merged into
+ * feat/mobile-devices-r3: its server-link watch (lib/reconnect/server-link.ts) is on the landing
+ * path by design (see 352.8 above), and fitted master's budget only without the mobile lanes.
+ *
+ * 360.0 -> 361.9 (2026-12-05), feat/mobile-onboarding with feat/mobile-devices-r3 merged in: the
+ * onboarding lane's own work that 359.5 never included (the persistence lane's durable in-page
+ * agent and handover to the installed one, the held-store fallback, transport readiness and the
+ * request queue). Measured 364.7 after the merge; first-use loading took it to just over 361.8: the in-page
+ * agent's construction, the installed-lease read, the service-worker registration, the PWA update
+ * prompt, the another-tab notice, and the agent's download instructions in the connection dialog
+ * (LazyAgentSetup, 2.9 KB). What stays, and why:
+ * - typescript-client's worker, RTC, standby, handover and store transports (about 11 KB in
+ *   app-services). The page loads them lazily already; the library's single "." export makes
+ *   every page import go through its barrel, whose re-exports put them in the entry's graph.
+ *   Subpath exports for the transports, used by the eager page modules, would take them off.
+ * - onboarding's transport choice, loopback probe, readiness and queue: they start at boot.
+ * - push's page wake: it must read the address and the worker's messages before the router.
+ * - the install copy (agent-setup-copy.ts, 5.3 KB): one module by rule (agent-setup-has-one-home).
+ *
+ * 361.9 -> 362.2 (2026-12-05; measured just over 362.1), the installed agent's mirror on the library's schedule: the schedule,
+ * its status and its notice load lazily (AgentNotices takes the another-tab notice's place, so one
+ * lazy module serves both); what stays is the notice's copy, in agent-setup-copy.ts by the same
+ * rule, and the entry's preload map naming the new chunks.
+ *
+ * 362.2 -> 358.6 (2026-12-05; measured 358.54 with feat/mobile-devices-r3 b29b4c69 merged, whose
+ * server-link watch is the 0.4 KB of its 360.0 entry above): the agent client's narrow entry points
+ * (the agent repo's d51a928, in agent f21a2ca). The page's eager modules and citadel-workspace-client-ts
+ * import its subpaths (client, type-guards, types, agent-errors, agent-store, loopback-transport)
+ * instead of its barrel, and the worker transport loads only when the page runs the in-page agent,
+ * so the worker, WebRTC host and transport selection left app-services. A new eager import of the
+ * barrel would put them back: import a subpath instead.
+ *
+ * 358.6 -> 359.5 (2026-12-06), master merged into feat/mobile-onboarding with the Citadel Docs batch
+ * (#354), whose 352.8 -> 353.3 entry above gives the reason: the document context menu's icons in the
+ * vendor-icons chunk the landing page loads. Measured 359.39 and 359.41 on two builds; the agent client's move from f21a2ca to
+ * 7ae1baa adds nothing (359.4 with its typescript-client source at f21a2ca, restored). Lower it with
+ * that entry's follow-up: icons used only behind a lazy route out of vendor-icons.
  */
-const BUDGET_KB = 353.7;
+const BUDGET_KB = 359.5;
 
 /**
  * Modules that must stay OFF the critical path, checked against the source
@@ -416,6 +473,21 @@ const DEFERRED_MODULES = [
   'src/lib/recovery-route/permission-how.ts',
   'src/components/bug-report/BugReportHost.tsx',
   'src/components/bug-report/BugReportDialog.tsx',
+  // The in-page agent is made, and a held lease read, only once the worker is chosen; the update
+  // prompt and the follow-another-tab notice draw nothing until there is something to say.
+  'src/lib/mobile-onboarding/make-in-page-agent.ts',
+  'src/lib/mobile-onboarding/installed-lease.ts',
+  'src/components/pwa/PwaUpdatePrompt.tsx',
+  'src/components/agent-setup/AgentInAnotherTabNotice.tsx',
+  // The agent's download instructions load when the connection dialog shows them (LazyAgentSetup).
+  'src/components/agent-setup/AgentSetup.tsx',
+  // Draw nothing until this tab follows another, or a mirror into this browser fails.
+  'src/components/agent-setup/AgentNotices.tsx',
+  'src/components/agent-setup/MirrorStatusNotice.tsx',
+  'src/lib/mobile-onboarding/mirror-status.ts',
+  // The in-page agent's transport and WebRTC host: loaded when the page runs the in-page agent.
+  'typescript-client/dist/transport/worker-agent.js',
+  'typescript-client/dist/transport/rtc-page-host.js',
 ];
 
 /**

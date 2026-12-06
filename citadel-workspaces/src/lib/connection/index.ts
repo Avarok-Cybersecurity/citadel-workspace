@@ -36,7 +36,6 @@ export type {
 export {
   CACHE_TTL_MS,
   GET_SESSIONS_TIMEOUT_MS,
-  WEBSOCKET_INIT_TIMEOUT_MS,
   SET_USER_TIMEOUT_MS,
 } from './constants';
 

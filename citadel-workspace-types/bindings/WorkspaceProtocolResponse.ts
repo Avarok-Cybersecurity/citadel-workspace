@@ -95,7 +95,7 @@ revfs_storage_quota_mb: bigint,
  * `Some(true)` from a kernel that reads a request frame's `request_id` and pairs each
  * such answer with `Answered`; absent from one built before (request_frame.rs).
  */
-request_ids?: boolean, } } | { "IceServers": { ice_servers: Array<IceServer>, expires_at: bigint, } } | { "IceServersUnavailable": { reason: string, } } | { "Answered": { request_id: bigint, digest: string, } } | { "SignInSettings": SignInSettings } | { "BillingPortal": BillingPortalAnswer } | { "Node": DomainNode } | { "Nodes": Array<DomainNode> } | { "TreeStructure": { root: TreeNode, } } | { "TreeSchema": TreeSchema } | { "NodeTypes": Array<CustomNodeType> } | { "NodeDeleted": { node_id: string, 
+request_ids?: boolean, } } | { "IceServers": { ice_servers: Array<IceServer>, expires_at: bigint, } } | { "IceServersUnavailable": { reason: string, } } | { "PushKey": { application_server_key: string, } } | { "PushTargetRegistered": { device_id: string, } } | { "PushTargetUnregistered": { device_id: string, } } | { "PushUnavailable": { reason: string, } } | { "Answered": { request_id: bigint, digest: string, } } | { "SignInSettings": SignInSettings } | { "BillingPortal": BillingPortalAnswer } | { "Node": DomainNode } | { "Nodes": Array<DomainNode> } | { "TreeStructure": { root: TreeNode, } } | { "TreeSchema": TreeSchema } | { "NodeTypes": Array<CustomNodeType> } | { "NodeDeleted": { node_id: string, 
 /**
  * IDs of child nodes that were also deleted (if cascade was true)
  */

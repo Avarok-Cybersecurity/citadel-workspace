@@ -24,6 +24,13 @@ export const TURNSTILE_ORIGIN = "https://challenges.cloudflare.com";
 export const WEB_ANALYTICS_SCRIPT_ORIGIN = "https://static.cloudflareinsights.com";
 export const WEB_ANALYTICS_REPORT_ORIGIN = "https://cloudflareinsights.com";
 
+/**
+ * Hosted workspaces (`<org>.work.avarok.net`), which the in-page agent dials itself as
+ * `wss://<host>/` (citadel-workspaces/src/lib/workspace-address.ts TENANT_HOST). One label under
+ * our own suffix, TLS only: never a bare `wss:` scheme, which would let a script reach any host.
+ */
+export const TENANT_WORKSPACE_SOCKETS = "wss://*.work.avarok.net";
+
 /** Where the page finds the control plane (dispatch.mjs answers `/api/*` on this host). */
 export const CONTROL_PLANE_PATH = "/api";
 
@@ -43,7 +50,7 @@ export const FORM_ACTIONS = ["'self'", ...completionOrigins()].join(" ");
  * and vite's PRODUCTION_CSP to one policy.
  */
 export function contentSecurityPolicy(loopbackAgent) {
-  const connect = ["'self'", loopbackAgent, WEB_ANALYTICS_REPORT_ORIGIN].filter(Boolean).join(" ");
+  const connect = ["'self'", loopbackAgent, TENANT_WORKSPACE_SOCKETS, WEB_ANALYTICS_REPORT_ORIGIN].filter(Boolean).join(" ");
   return [
     "default-src 'self'",
     `script-src 'self' 'wasm-unsafe-eval' 'unsafe-eval' ${TURNSTILE_ORIGIN} ${WEB_ANALYTICS_SCRIPT_ORIGIN}`,

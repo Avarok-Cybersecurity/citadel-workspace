@@ -31,6 +31,9 @@ SHAPES = {
     "CitadelAgentStunServers": r"[a-z0-9.-]+:[0-9]{1,5}(,[a-z0-9.-]+:[0-9]{1,5}){2}",
     # How long the portable identity stays unlocked: whole seconds above zero, as the agent takes it.
     "CitadelAgentIdentityUnlockIdleSecs": r"[1-9][0-9]{0,5}",
+    # When a direct P2P route is trusted and when it falls back to the relay, as --direct-path
+    # takes it: the SDK's production policy (PRODUCTION_DIRECT_PATH_POLICY).
+    "CitadelAgentDirectPath": r"probe_interval_ms=[1-9][0-9]{0,6},probe_timeout_ms=[1-9][0-9]{0,6},ack_timeout_ms=[1-9][0-9]{0,6}",
 }
 
 

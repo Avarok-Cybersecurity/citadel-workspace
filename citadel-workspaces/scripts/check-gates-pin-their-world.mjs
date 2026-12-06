@@ -24,8 +24,16 @@ const SCRIPTS = resolve(dirname(fileURLToPath(import.meta.url)));
 /**
  * check-agent-down.mjs owns this decision on purpose: the agent being down IS
  * its subject, and it varies the port deliberately across its own cases.
+ * prove-the-screen-is-never-held.mjs likewise: which agent answers the port, and
+ * how late, is what it measures, so it points the preview at its own slow proxy.
+ * prove-the-page-hands-over.mjs too: an installed agent appearing on the port, and dying, is
+ * what it measures, so it points the dev server at its own agent and proxy.
+ * prove-a-tab-refused-the-store-follows.mjs too: no installed agent is its premise, so it
+ * points the preview at a port it chose and nothing listens on.
+ * prove-the-sign-in-stays-open-while-the-agent-is-chosen.mjs too, for the same premise.
  */
-const OWNS_ITS_WORLD = ['check-agent-down.mjs'];
+const OWNS_ITS_WORLD = ['check-agent-down.mjs', 'prove-the-screen-is-never-held.mjs', 'prove-the-page-hands-over.mjs', 'prove-a-tab-refused-the-store-follows.mjs',
+  'prove-the-sign-in-stays-open-while-the-agent-is-chosen.mjs'];
 
 const problems = [];
 let checked = 0;

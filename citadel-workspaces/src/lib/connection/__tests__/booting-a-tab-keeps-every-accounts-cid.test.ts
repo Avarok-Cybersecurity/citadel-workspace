@@ -21,7 +21,7 @@ vi.mock('../io', () => {
   } as StoredSessions;
   const known: Record<string, unknown> = {
     onEvent: (): (() => void) => (): void => {},
-    canSendRequests: (): boolean => false,
+    agentTransportFailed: (): boolean => true,
     loadSessionsFromLocalDB: async (): Promise<StoredSessions> => structuredClone(stored),
     storeSessionsToLocalDB: async (s: StoredSessions): Promise<void> => { writes.push(structuredClone(s)); },
   };

@@ -26,7 +26,7 @@ case_dead_mirror() { # <scripts> : update hangs on attempt 1; the kill frees the
   [ "$CODE" -eq 0 ] && installed && count_in updates 2 && cut_short \
     && has "apt-get update: killed at its deadline; apt's locks are free" \
     && has "attempt 1/3 failed: hit its" && ! has "waiting for apt's locks" && never_locked \
-    && has "Chromium installed (attempt 2/3)"
+    && has "chromium installed (attempt 2/3)"
 }
 case_bounded_connections() { # <scripts> : every network apt-get carries the per-connection timeout and per-file retries
   run "$1" "$BIN" 0 "$(mktemp -d "$WORK/archives.XXXX")"
@@ -36,7 +36,7 @@ case_bounded_connections() { # <scripts> : every network apt-get carries the per
 }
 case_hung_browser() { # <scripts> : the browser download is bounded too, and attempt 2 installs it
   FAKE_BROWSER="hang 0" run "$1" "$BIN" 0 "$(mktemp -d "$WORK/archives.XXXX")"
-  [ "$CODE" -eq 0 ] && count_in browsers 2 && cut_short && has "Chromium installed (attempt 2/3)"
+  [ "$CODE" -eq 0 ] && count_in browsers 2 && cut_short && has "chromium installed (attempt 2/3)"
 }
 case_survivor_ends_the_run() { # <scripts> : a lock holder the kill missed fails at once, named
   FAKE_UPDATE="hang ok" run "$1" "$BIN" 0 "$(mktemp -d "$WORK/archives.XXXX")"
@@ -67,7 +67,7 @@ case_direct_third_party_broken() { # <scripts>
 }
 case_third_party_broken() { # <scripts> : the browser install's mirror fetch, likewise
   FAKE_BROKEN_SOURCE=$BROKEN run "$1" "$BIN" 0 "$(mktemp -d "$WORK/archives.XXXX")"
-  [ "$CODE" -eq 0 ] && installed && only_ubuntu_read 3 && has "Chromium installed (attempt 1/3)"
+  [ "$CODE" -eq 0 ] && installed && only_ubuntu_read 3 && has "chromium installed (attempt 1/3)"
 }
 # A runner with no source naming only the mirror list: the run fails naming what it read.
 NO_UBUNTU_ETC="$WORK/etc-no-ubuntu"; mkdir -p "$NO_UBUNTU_ETC/sources.list.d"
@@ -138,7 +138,7 @@ control "case_bounded_connections passed with no connection timeout" \
 
 NO_BROWSER_DEADLINE="$WORK/no-browser-deadline"; subject_copy "$NO_BROWSER_DEADLINE"
 mutate "$NO_BROWSER_DEADLINE/install-chromium.sh" \
-  's/^  timeout --kill-after="\$KILL_GRACE_SECONDS" "\$left" npx playwright install chromium$/  npx playwright install chromium/'
+  's/^  timeout --kill-after="\$KILL_GRACE_SECONDS" "\$left" npx playwright install "\${BROWSERS\[@\]}"$/  npx playwright install "${BROWSERS[@]}"/'
 control "case_hung_browser passed with the browser deadline removed" case_hung_browser "$NO_BROWSER_DEADLINE"
 
 summary="including controls on the order under sudo, the post-kill check, the connection timeout,"

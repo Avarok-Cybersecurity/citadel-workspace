@@ -13,17 +13,8 @@ import { debugLog } from '../debug-config';
 
 const UNSET_LEVEL: ChatSecurityLevel = 'Standard';
 
-export interface MessengerConfig {
-  init: () => Promise<void>;
-}
-
+/** Waits for no transport itself: the send goes through the service's request queue. */
 export class MessengerOperations {
-  private readonly config: MessengerConfig;
-
-  constructor(config: MessengerConfig) {
-    this.config = config;
-  }
-
   async sendP2PMessageReliable(
     localCid: bigint,
     peerCid: bigint,
@@ -31,8 +22,6 @@ export class MessengerOperations {
     securityLevel?: ChatSecurityLevel,
     compressionHint?: CompressionHint
   ): Promise<void> {
-    await this.config.init();
-
     if (localCid === undefined || localCid === null) {
       throw new Error('Local CID is required to send reliable P2P message');
     }

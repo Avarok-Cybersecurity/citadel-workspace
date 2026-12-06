@@ -80,3 +80,26 @@ impl<R: Ratchet + Send + Sync + 'static> crate::kernel::sign_in::name_policy::Ac
             .map_err(|e| e.to_string())
     }
 }
+
+/// Push registration reads the identity key and revocation list the account published to this
+/// server (`push_wake_keys`). Without a `NodeRemote` there is no account store, so nothing was
+/// published: `None`, which refuses every registration.
+#[async_trait::async_trait]
+impl<R: Ratchet + Send + Sync + 'static> crate::kernel::push_wake_keys::PublishedIdentities
+    for BackendTransactionManager<R>
+{
+    async fn published(
+        &self,
+        cid: u64,
+    ) -> Result<Option<citadel_user::device_roster::PublishedRevocations>, String> {
+        let node_remote = self.node_remote.read().clone();
+        let Some(remote) = node_remote else {
+            return Ok(None);
+        };
+        remote
+            .account_manager()
+            .published_device_identity(cid)
+            .await
+            .map_err(|e| format!("Could not read the device identity of account {cid}: {e}"))
+    }
+}
