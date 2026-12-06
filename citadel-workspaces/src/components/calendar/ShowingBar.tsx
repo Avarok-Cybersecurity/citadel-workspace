@@ -4,7 +4,8 @@
  * colour that shows or hides it; one that cannot be read says why beside its name. Every control
  * is 44px or more.
  */
-import { Layers, MapPin } from 'lucide-react';
+import { Layers } from 'lucide-react';
+import { MapPin } from './calendar-icons';
 import { cn } from '@/lib/utils';
 import type { CalendarSource } from '@/lib/calendar/sources/calendar-sources';
 import type { ViewMode } from '@/lib/calendar/sources/aggregate';

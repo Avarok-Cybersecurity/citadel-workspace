@@ -5,7 +5,8 @@
  * The row folds away to one line and stays folded on this device (guide-prefs.ts).
  */
 import type { ComponentType } from 'react';
-import { CalendarPlus, CalendarRange, ChevronDown, ChevronUp, FileDown, Layers, Users } from 'lucide-react';
+import { ChevronDown, ChevronUp, Layers, Users } from 'lucide-react';
+import { CalendarPlus, CalendarRange, FileDown } from '../calendar-icons';
 import { Button } from '@/components/ui/button';
 import type { GuideTask } from '@/lib/calendar/guide/guide-flow';
 

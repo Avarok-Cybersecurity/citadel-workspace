@@ -1,6 +1,6 @@
 /**
  * Each calendar source's colour (lib/calendar/sources), as the classes its chips, dots and legend
- * swatches draw with, over the `--calendar-*` tokens in index.css (a value per theme): a solid edge
+ * swatches draw with, over the `--calendar-*` tokens in calendar.css (a value per theme): a solid edge
  * and a soft wash of the same colour, fainter in dark, where a tenth of these bright colours took
  * the muted and red words on a chip under 4.5:1. Written out whole so Tailwind sees every class.
  * Colour is never the only signal: a chip's words say where it comes from, and the legend names

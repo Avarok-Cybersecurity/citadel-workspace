@@ -9,6 +9,7 @@ import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
 import { useWorkspace } from '@/contexts/WorkspaceContext';
 import type { ChatPlace } from '@/lib/citadel-apps/chat-scope';
+import '../calendar.css';
 
 const ChatCalendar: React.LazyExoticComponent<(props: { chat: ChatPlace; me: string }) => JSX.Element> = lazy(() => import('./ChatCalendar'));
 

@@ -3,7 +3,8 @@
  * the choices that answer it. A page whose answer finishes the task does it through the actions
  * (guide-types.ts) and reports it done.
  */
-import { CalendarDays, CalendarPlus, Clock, FileUp, Globe2, Layers, Moon, Sun, Sunrise, Sunset, User, Users } from 'lucide-react';
+import { CalendarDays, Clock, Layers, Moon, Sun, User, Users } from 'lucide-react';
+import { CalendarPlus, FileUp, Globe2, Sunrise, Sunset } from '../calendar-icons';
 import type { CivilDate } from '@/lib/calendar/generated/CivilDate';
 import type { EventDraft } from '@/lib/calendar/event-draft';
 import { addDraft, findDays, freeStarts, LENGTHS, meetingDraft, parseClockAnswer, parseDate, PART_OF_DAY, weekFocus } from '@/lib/calendar/guide/guide-actions';

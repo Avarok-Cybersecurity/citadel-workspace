@@ -26,6 +26,8 @@ import { glueInstance } from '@/lib/citadel-apps/host/glue-instance';
 import { STANDARD_HOST_POLICY } from '@/lib/citadel-apps/host/limits';
 import { treeNodesPort } from '@/lib/citadel-apps/runtime/nodes-port';
 import { encodeSettings, SETTINGS_KEY } from '@/lib/calendar/zones';
+// The Calendar's stylesheet loads with it, as its entries (CalendarMount, the chat button) load it.
+import '@/components/calendar/calendar.css';
 
 const GUIDE_PREFS = deviceGuidePrefs();
 const PAGE_CLOCK = pinnedClock();

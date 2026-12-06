@@ -36,6 +36,7 @@ import { pageOpenedFiles } from '@/lib/citadel-apps/runtime/page-opened-files';
 import { UnreadablePanel } from './UnreadablePanel';
 import { RecoveryNotice } from '@/components/recovery-route/RecoveryNotice';
 import { recovery } from '@/lib/recovery-route/recovery';
+import './calendar.css';
 
 type EngineState = { kind: 'loading' } | { kind: 'ready'; engine: CalendarEngine } | { kind: 'failed' };
 

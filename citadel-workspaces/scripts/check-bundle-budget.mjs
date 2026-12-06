@@ -319,19 +319,39 @@ const dist = join(root, 'dist');
  * on the landing page: a reload while the server is out of reach comes back to that row alone,
  * and a watch that loaded later would miss the retries reported before it did.
  *
- * 352.8 -> 354.6 (2026-12-06), for the friendlier Calendar and calendars in chats (PR #360).
- * Master measured 352.7; the PR 354.5, measured by building with master's src/ in place of the
- * PR's and restoring it. No Calendar module is on the path; all of it loads with CalendarMount
- * or the chat header's lazy ChatCalendar. The growth is in two shared assets: the one global
- * stylesheet, +1.2 KB (22.9 -> 24.1), the utility classes the guide, its slides and the chat
- * calendar use, which Tailwind emits into index.css whichever chunk uses them; and vendor-icons,
- * +0.5 KB (12.4 -> 12.9), the eight icons only the Calendar imports (CalendarPlus, CalendarRange,
- * FileDown, FileUp, Globe2, MapPin, Sunrise, Sunset), which vite.config.ts's manualChunks puts in
- * the one lucide chunk with every other icon. The entry chunk is +0.1 KB (the chat scopes in
- * manifest-shape.ts and the chat header's slot). Lower it by splitting the icons by the surface
- * that uses them, so a lazy surface's icons load with it.
+ * 352.8 -> 353.1 (2026-12-06), for the friendlier Calendar and calendars in chats (PR #360).
+ * Master measured 361,149 B gzip and the PR 361,389 B (+240 B), building master's src/ and build
+ * configs in place of the PR's and restoring them; 122 B over 352.8. Rebuilding the same tree
+ * moved the entry chunk by up to 33 B (352.92 to 352.95 KB by this script), so the budget keeps
+ * the ~0.15 KB above it that 352.8 kept above master, rather than 50 B a rebuild could eat. The Calendar's code, its
+ * icons and its classes all load with it now: the eight icons only it draws are a chunk of their
+ * own (calendar-icons.ts, src/build/lazy-icons.ts; vendor-icons -35 B) and its classes and
+ * colour tokens are a stylesheet of its own (calendar.css, scripts/lib/lazy-stylesheet.mjs),
+ * both listed in DEFERRED_ASSETS. What stays is index.css +131 B and the entry chunk +133 B.
+ * The CSS is net of 83 Calendar-only classes leaving and 73 staying: those a landing class the
+ * Calendar also uses may need to override (`w-[170px]` before `w-full`, `transition-[…]` before
+ * `duration-200`, the source tints before `bg-primary`), some of them new here. They keep
+ * their Tailwind position on the landing page, because a class only the lazy sheet held would
+ * come after every landing class and win where Tailwind meant it to lose. The set is
+ * conservative (any landing class the Calendar's sources use, not only one on the same
+ * element). The entry chunk's growth is its preload map: the Calendar's lazy imports now list
+ * its stylesheet and icon chunk beside its code. Lower it by narrowing that set to classes that
+ * share an element, which needs the class lists per element rather than per source tree.
  */
-const BUDGET_KB = 354.6;
+const BUDGET_KB = 353.1;
+
+/**
+ * Assets that must stay OFF the critical path, by the file name the build gives them: what a
+ * surface loads with itself rather than with its modules. Each must also be in dist/, so a rename
+ * or a merge back into a landing asset (an eager import of the stylesheet makes it part of
+ * index.css) fails here instead of passing by finding nothing.
+ */
+const DEFERRED_ASSETS = [
+  // The Calendar's classes and colour tokens (components/calendar/calendar.css).
+  { name: /^calendar-[\w-]+\.css$/, what: "the Calendar's stylesheet (components/calendar/calendar.css)" },
+  // The icons only the Calendar draws (components/calendar/calendar-icons.ts, src/build/lazy-icons.ts).
+  { name: /^calendar-icons-[\w-]+\.js$/, what: "the Calendar's icons (components/calendar/calendar-icons.ts)" },
+];
 
 /**
  * Modules that must stay OFF the critical path, checked against the source
@@ -531,6 +551,20 @@ for (const mod of DEFERRED_MODULES) {
     deferralBroken = true;
   } else {
     console.log(`\n  off the critical path, as intended: ${mod}`);
+  }
+}
+const landingFiles = assets.map((href) => href.split('/').pop());
+const builtFiles = readdirSync(join(dist, 'assets'));
+for (const { name, what } of DEFERRED_ASSETS) {
+  const eager = landingFiles.filter((f) => name.test(f));
+  if (eager.length > 0) {
+    console.error(`\n${what} is on the landing critical path (${eager.join(', ')}).`);
+    deferralBroken = true;
+  } else if (!builtFiles.some((f) => name.test(f))) {
+    console.error(`\n${what} is not a file of its own in dist/assets (${name}): it was merged into another asset or renamed. Update DEFERRED_ASSETS if renamed.`);
+    deferralBroken = true;
+  } else {
+    console.log(`\n  off the critical path, as intended: ${what}`);
   }
 }
 if (deferralBroken) {

@@ -25,6 +25,8 @@ import { VIEWER } from '@/lib/calendar/__tests__/placement-fixture';
 import { glueInstance } from '@/lib/citadel-apps/host/glue-instance';
 import { STANDARD_HOST_POLICY } from '@/lib/citadel-apps/host/limits';
 import { treeNodesPort } from '@/lib/citadel-apps/runtime/nodes-port';
+// The Calendar's stylesheet loads with it, as its entries (CalendarMount, the chat button) load it.
+import '@/components/calendar/calendar.css';
 
 /** This browser's own setting for the guide row, as the mounted Calendar keeps it. */
 const GUIDE_PREFS = deviceGuidePrefs();

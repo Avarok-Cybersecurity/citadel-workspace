@@ -1,5 +1,12 @@
 import type { Config } from "tailwindcss";
 
+/**
+ * The Calendar's sources. Their classes are not in the stylesheet every page loads: the Calendar
+ * builds its own (components/calendar/calendar.css, tailwind.calendar.config.ts), which loads with
+ * it and holds only the classes this one lacks (scripts/lib/drop-landing-rules.mjs).
+ */
+export const CALENDAR_SOURCES: string = "./src/components/calendar/**/*.{ts,tsx}";
+
 export default {
   darkMode: ["class"],
   content: [
@@ -7,6 +14,7 @@ export default {
     "./components/**/*.{ts,tsx}",
     "./app/**/*.{ts,tsx}",
     "./src/**/*.{ts,tsx}",
+    `!${CALENDAR_SOURCES}`,
   ],
   prefix: "",
   theme: {

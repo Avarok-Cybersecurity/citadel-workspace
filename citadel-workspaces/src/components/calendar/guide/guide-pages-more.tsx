@@ -3,7 +3,8 @@
  * picking which calendars to show, each with its colour.
  */
 import { useId, useState } from 'react';
-import { Check, FileUp } from 'lucide-react';
+import { Check } from 'lucide-react';
+import { FileUp } from '../calendar-icons';
 import { Button } from '@/components/ui/button';
 import { RecoveryNotice } from '@/components/recovery-route/RecoveryNotice';
 import { recovery } from '@/lib/recovery-route/recovery';

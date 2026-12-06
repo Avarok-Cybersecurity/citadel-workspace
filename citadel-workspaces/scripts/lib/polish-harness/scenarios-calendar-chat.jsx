@@ -44,6 +44,8 @@ import { TooltipProvider } from '@/components/ui/tooltip';
 import { PermissionsProvider } from '@/contexts/PermissionsContext';
 import { workspaceState } from './workspace-state';
 import manifestText from '../../../../apps/first-party/calendar/manifest.json?raw';
+// The Calendar's stylesheet loads with it, as its entries (CalendarMount, the chat button) load it.
+import '@/components/calendar/calendar.css';
 
 const PAGE_CLOCK = pinnedClock();
 const ZONE = 'America/New_York';
