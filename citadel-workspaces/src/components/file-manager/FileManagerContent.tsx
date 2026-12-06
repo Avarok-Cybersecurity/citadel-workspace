@@ -25,11 +25,13 @@ import { parentPath } from '@/lib/revfs/tree-queries';
 import { loadCdocRuntime } from '@/lib/cdoc/runtime-loader';
 import { browserDocumentFiles } from '@/lib/document-files';
 import type { RevfsNode } from '@/types/revfs-types';
-import type { ReactNode } from 'react';
+import { useMemo, type ReactNode } from 'react';
+import type { RecentStore } from '@/lib/chat/recent/recent-store';
+import { isLiveDocument } from '@/lib/revfs/file-states';
 import { DocsFileScreen } from './DocsFileScreen';
 import { RecentlyOpened } from './recent/RecentlyOpened';
 import { SharedLiveDocuments } from './recent/SharedLiveDocuments';
-import { agentRecentStore } from '@/lib/chat/recent/agent-recent-store';
+import { foldersRecentStore } from '@/lib/chat/recent/agent-recent-store';
 import { appTranscripts } from '@/lib/chat/recent/messenger-transcripts';
 
 function OpenedFile({ fm, v, node }: { fm: UseFileManagerContentResult; v: FileManagerView; node: RevfsNode }): JSX.Element {
@@ -56,6 +58,8 @@ function Body({ fm, v, shown, footer, opened }: { fm: UseFileManagerContentResul
 export const FileManagerContent: () => JSX.Element = (): JSX.Element => {
   const fm: UseFileManagerContentResult = useFileManagerContent();
   const v: FileManagerView = useFileManagerView(fm);
+  const { registeredPeers } = fm;
+  const recentStore: RecentStore = useMemo((): RecentStore => foldersRecentStore((): readonly bigint[] => registeredPeers.map((p) => p.cid)), [registeredPeers]);
 
   const shown: FileManagerScreen = fileManagerScreen({
     myCid: fm.myCid, storage: fm.storage, peersLoading: fm.peersLoading, peerRegistered: fm.peerRegistered,
@@ -65,7 +69,8 @@ export const FileManagerContent: () => JSX.Element = (): JSX.Element => {
   const at: RevfsNode | null = browsing && fm.tree ? findNodeByPath(fm.tree, fm.currentPath) : null;
   // The address names a folder to list, or a file opened in its app.
   const folder: RevfsNode | null = at?.type === 'directory' ? at : null;
-  const opened: RevfsNode | null = at?.type === 'file' ? at : null;
+  // A live document's entry opens in its chat (use-open-live-document.ts), never as a file here.
+  const opened: RevfsNode | null = at?.type === 'file' && !isLiveDocument(at) ? at : null;
   const peerName: string | null = fm.storageMode === TreeScope.Peer && fm.peerRegistered ? fm.storageLabel : null;
   const recent: boolean = fm.place.location.recent;
   // What two peers have in common opens on their storage's top folder: its files, and the live
@@ -110,7 +115,7 @@ export const FileManagerContent: () => JSX.Element = (): JSX.Element => {
       )}
       <div className="flex min-h-0 flex-1 flex-col">
         {sharedWith !== null && <SharedLiveDocuments transcripts={appTranscripts} peerCid={sharedWith} peers={fm.registeredPeers} />}
-        {recent ? <RecentlyOpened store={agentRecentStore} account={fm.myCid} peers={fm.registeredPeers} /> : <Body fm={fm} v={v} shown={shown} footer={footer} opened={opened} />}
+        {recent ? <RecentlyOpened store={recentStore} account={fm.myCid} peers={fm.registeredPeers} /> : <Body fm={fm} v={v} shown={shown} footer={footer} opened={opened} />}
       </div>
       {!browsing && footer}
       <FileManagerModals fm={fm} v={v} />
