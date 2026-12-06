@@ -9,4 +9,8 @@ export function overrides(early: Utility, late: Utility): boolean;
 export function lazySheetPlan(paths: { landingConfigPath: string; lazyConfigPath: string }): Promise<{ landingConfig: Config; kept: string[] }>;
 export function ruleKey(rule: Rule | AtRule): string;
 export function dropRules(root: Root, landing: Root): void;
-export function dropLandingRules(options: { landing: string; landingConfig: Config; lazy: readonly string[] }): Plugin;
+/** The plan, made once, on first call. */
+export type Plan = () => Promise<{ landingConfig: Config; kept: string[] }>;
+export function deferredPlan(paths: { landingConfigPath: string; lazyConfigPath: string }): Plan;
+export function plannedTailwind(plan: Plan): Plugin;
+export function dropLandingRules(options: { landing: string; plan: Plan; lazy: readonly string[] }): Plugin;

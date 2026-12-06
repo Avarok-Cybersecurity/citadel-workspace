@@ -89,6 +89,29 @@ export async function lazySheetPlan({ landingConfigPath, lazyConfigPath }) {
   return { landingConfig: { ...landing, safelist: [...(landing.safelist ?? []), ...keep] }, kept: keep };
 }
 
+/**
+ * The plan, made on the first stylesheet that needs it. Vite loads the PostCSS config for every
+ * command, `vite preview` included, where no CSS is processed; planning at load cost each of them
+ * two Tailwind builds before anything was served.
+ */
+export function deferredPlan(paths) {
+  let planned = null;
+  return () => (planned ??= lazySheetPlan(paths));
+}
+
+/** Tailwind, run with the planned landing config; Tailwind's file dependencies reach the caller. */
+export function plannedTailwind(plan) {
+  return {
+    postcssPlugin: 'planned-tailwind',
+    async Once(root, { result }) {
+      const { landingConfig } = await plan();
+      const out = await postcss([tailwindcss(landingConfig)]).process(root, { ...result.opts, map: false });
+      if (out.root !== root) root.removeAll().append(out.root.nodes);
+      result.messages.push(...out.messages);
+    },
+  };
+}
+
 /** A rule's identity: the at-rules around it, its selector and its declarations, as written. */
 export function ruleKey(rule) {
   const around = [];
@@ -111,12 +134,13 @@ export function dropRules(root, landing) {
 }
 
 /** The PostCSS plugin: trims each `lazy` stylesheet (a path suffix) against the landing one. */
-export function dropLandingRules({ landing, landingConfig, lazy }) {
+export function dropLandingRules({ landing, plan, lazy }) {
   return {
     postcssPlugin: 'drop-landing-rules',
     async OnceExit(root, { result }) {
       const from = (result.opts.from ?? '').replace(/\\/g, '/').split('?')[0];
       if (!lazy.some((suffix) => from.endsWith(suffix))) return;
+      const { landingConfig } = await plan();
       const built = await postcss([tailwindcss(landingConfig), autoprefixer()]).process(readFileSync(landing, 'utf8'), { from: landing });
       dropRules(root, built.root);
     },
