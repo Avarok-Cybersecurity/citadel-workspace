@@ -3,6 +3,9 @@ use std::fs;
 use std::path::Path;
 use std::process::Command;
 
+/// Set to `1` to rebuild the WASM client and copy it over the tracked outputs.
+const BUILD_WASM_VAR: &str = "CITADEL_BUILD_WASM";
+
 fn main() {
     println!("cargo:rerun-if-changed=build.rs");
 
@@ -70,7 +73,14 @@ fn main() {
         }
     }
 
-    // Check if we should skip WASM building (e.g., in CI or Docker)
+    // OPT-IN. This script overwrites TRACKED files (citadel-workspace-client-ts/pkg,
+    // the committed CI binary, and the generated client types), so a plain
+    // `cargo check` or kernel `cargo test` used to rewrite them, and only the
+    // pre-commit hook noticed. Building and copying now happen only when asked.
+    println!("cargo:rerun-if-env-changed={BUILD_WASM_VAR}");
+    if env::var(BUILD_WASM_VAR).as_deref() != Ok("1") {
+        return;
+    }
     if env::var("SKIP_WASM_BUILD").is_ok() {
         println!("cargo:warning=Skipping WASM build due to SKIP_WASM_BUILD environment variable");
         return;
