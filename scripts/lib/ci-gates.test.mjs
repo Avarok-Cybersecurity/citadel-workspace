@@ -180,3 +180,25 @@ test('the Node requirement is the major covering the most gates, with the rest r
   assert.throws(() => nodeRequirement([g('d', [])]), /pins a Node version/);
   assert.throws(() => nodeRequirement([g('a', [20]), g('c', [22])]), /evenly/);
 });
+
+test('a build on its own step counts: a later step in that directory reads it', () => {
+  const text = `name: t
+jobs:
+  production-build:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: parent/citadel-workspaces
+    steps:
+      - name: Build the production bundle
+        run: npm run build
+      - name: PWA
+        run: npm run check:pwa
+      - name: Another directory
+        run: node scripts/check-after.mjs
+        working-directory: parent
+`;
+  const reads = new Map(deriveGates({ text, source: 'parent', resolveDir, seen: new Map() }).map((g) => [g.argv.join(' '), g.readsBuild]));
+  assert.equal(reads.get('npm run check:pwa'), true, 'the bare build step wrote the dist/ it judges');
+  assert.equal(reads.get('node scripts/check-after.mjs'), false, 'nothing was built in that directory');
+});

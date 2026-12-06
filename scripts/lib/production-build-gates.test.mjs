@@ -12,16 +12,24 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { selectChecks } from './change-tiers.mjs';
 import { derivedHookChecks } from './preflight-derived.mjs';
+import { CI_ONLY } from './preflight-ci-only.mjs';
 
 const ROOT = join(fileURLToPath(new URL('.', import.meta.url)), '..', '..');
 const plan = derivedHookChecks(ROOT);
-const production = plan.checks.filter((c) => c.buildsDist || c.readsBuild);
+// A gate left to CI (lib/preflight-ci-only.mjs: Lighthouse drives a browser) is in no hook by design.
+const production = plan.checks.filter((c) => (c.buildsDist || c.readsBuild) && !c.tiers.has(CI_ONLY));
 const names = (hook, paths) => new Set(selectChecks(plan.checks, hook, paths, []).map((c) => c.name));
 
 test('the production build and the bundle budget are hook gates', () => {
   assert.ok(production.some((c) => c.name === 'run check:bundle'), 'check:bundle is not a hook gate: #352 again');
   assert.ok(production.some((c) => c.buildsDist), 'the build before it is not a hook gate');
   assert.ok(!plan.skipped.some(([name]) => name === 'run check:bundle'), 'check:bundle is listed as skipped');
+});
+
+test('the gates that judge dist/ on later steps of the production job read the build too', () => {
+  for (const name of ['run check:pwa', 'run check:sourcemaps']) {
+    assert.ok(production.some((c) => c.name === name), `${name} judges the dist/ a bare build step wrote, so a tier must build first`);
+  }
 });
 
 test('a UI source change selects every one of them at pre-push and none at pre-commit', () => {

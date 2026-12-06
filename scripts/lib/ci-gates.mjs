@@ -100,8 +100,12 @@ export function deriveGates({ text, source, resolveDir, seen }) {
         } catch (error) {
           throw new Error(`${source} job '${job.id}' step '${step.name ?? step.run}': ${error.message}`);
         }
-        if (chains.length === 0) continue;
         const wd = substitute(step.wd ?? job.defaultWd ?? '.', row);
+        if (chains.length === 0) {
+          // A build on a step of its own (`npm run build`, no gate after it) builds dist/ all the same.
+          if (PREREQUISITE.test(substitute(step.run, row).trim()) && !wd.includes('${{')) built.add(resolveDir(wd));
+          continue;
+        }
         if (wd.includes('${{')) throw new Error(`${source} job '${job.id}': cannot resolve working-directory '${wd}'`);
         const cwd = resolveDir(wd);
         const env = { ...topEnv, ...literal(job.env), ...literal(step.env) };
