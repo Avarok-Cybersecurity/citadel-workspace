@@ -11,13 +11,12 @@
  * never pass through an install, and what a hearer must do here is merge under the same lock.
  */
 import type { ChatTabs } from './chat-ports';
+import type { ExclusiveLocks } from '@/lib/storage/web-locks';
+
+export { webLocks, type ExclusiveLocks } from '@/lib/storage/web-locks';
 
 export const CHAT_TABS_CHANNEL: string = 'citadel-chat-documents';
 
-/** A browser-wide exclusive lock by name (the Web Locks API's default mode). */
-export interface ExclusiveLocks {
-  run<T>(name: string, step: () => Promise<T>): Promise<T>;
-}
 
 /** What a BroadcastChannel offers: other windows' messages arrive, this window's own never do. */
 export interface TabChannel {
@@ -55,18 +54,6 @@ export function chatTabs(locks: ExclusiveLocks, channel: TabChannel): ChatTabs {
       const listener: Listener = { account, heard };
       listeners.add(listener);
       return (): void => { listeners.delete(listener); };
-    },
-  };
-}
-
-/** The Web Locks API, looked up at each turn. Its absence fails that turn, never "this window is the only writer". */
-export function webLocks(): ExclusiveLocks {
-  return {
-    run: async <T>(name: string, step: () => Promise<T>): Promise<T> => {
-      const locks: LockManager | undefined = typeof navigator === 'undefined' ? undefined : navigator.locks;
-      if (!locks) throw new Error('This browser has no Web Locks API, so two windows could write a chat document over each other');
-      // The step's promise is the lock's: held until it settles; request() answers with its outcome.
-      return await locks.request(name, step);
     },
   };
 }

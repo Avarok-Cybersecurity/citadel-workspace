@@ -27,7 +27,7 @@ import type { CdocChatCommandEvent } from '@/types/cdoc-chat-sync';
 import type { ExclusiveLocks, TabChannel } from '../../chat-tabs';
 import { memoryExclusiveLocks } from './browser-tabs';
 import { FakeAgentLocalDb } from './fake-agent-local-db';
-import { apartSnapshotDiff } from './apart-snapshot-diff';
+import { apartSnapshotDiff } from '../../../collab/__tests__/doubles/real-replicas';
 
 export interface Browser {
   readonly db: FakeAgentLocalDb;

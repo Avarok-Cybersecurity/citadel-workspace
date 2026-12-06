@@ -7,14 +7,14 @@
 //! lost from that snapshot, so it is an error, never a smaller snapshot.
 
 use super::crdt::{clocks, Clocks};
-use cdoc_crdt::{blank, ClientId, Doc};
+use cdoc_crdt::{blank, ClientId, Doc, PendingLimits};
 use citadel_workspace_types::documents::DocumentUpdate;
 
 /// The replica the server builds in. It never edits, so its client id is never written; it
 /// only has to be one `blank` accepts.
 const SERVER_REPLICA: ClientId = ClientId(u64::MAX);
 
-/// The v2 snapshot of `base` with every update in `tail` applied, and the state vector it
+/// The snapshot (in cdoc-crdt's `FORMAT_VERSION`) of `base` with every update in `tail` applied, and the state vector it
 /// holds. `Err` says why not.
 pub(crate) fn materialise(
     base: Option<&[u8]>,
@@ -25,9 +25,23 @@ pub(crate) fn materialise(
             .map_err(|e| format!("the stored snapshot does not decode: {e}"))?,
         None => blank(SERVER_REPLICA).map_err(|e| format!("the blank document: {e}"))?,
     };
+    // Room to buffer the whole log (every operation is at least a byte of it), so nothing the
+    // log holds is dropped: what still waits at the end is the error below.
+    let log_bytes = tail.iter().map(|u| u.update.len()).sum();
+    let limits = PendingLimits {
+        max_ops: log_bytes,
+        max_bytes: log_bytes,
+    };
     for update in tail {
-        doc.apply_update(&update.update)
+        let applied = doc
+            .apply_update(&update.update, limits)
             .map_err(|e| format!("update {} does not apply: {e}", update.seq))?;
+        if applied.dropped > 0 {
+            return Err(format!(
+                "update {} overflowed the log's own size",
+                update.seq
+            ));
+        }
     }
     if doc.has_pending() {
         return Err(

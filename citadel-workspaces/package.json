@@ -32,6 +32,8 @@
     "check:account-switch": "node scripts/check-account-switch-geometry.mjs",
     "check:docs-crispness": "node scripts/check-docs-crispness.mjs",
     "check:docs-pane-states": "node scripts/check-docs-pane-states.mjs",
+    "check:docs-stable-caret": "node scripts/check-docs-stable-caret.mjs",
+    "check:docs-context-menu": "node scripts/check-docs-context-menu.mjs",
     "check:doc-dock": "node scripts/check-doc-dock-geometry.mjs",
     "check:app-zone": "node scripts/check-app-zone-geometry.mjs",
     "check:app-page": "node scripts/check-app-page.mjs",

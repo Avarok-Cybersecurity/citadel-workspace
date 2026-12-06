@@ -55,14 +55,14 @@ function StyleOption({ style, current, onChoose }: { style: DocumentStyle; curre
   );
 }
 
-export function StylesGallery(): JSX.Element {
+export function StylesGallery({ className }: { className?: string }): JSX.Element {
   const { caret, run }: Ribbon = useRibbon();
   const [opened, setOpened] = useState<number>(0);
   const sheet: DocumentStyles = useDocumentStyles(useEditorController(), opened);
   const currentId: string | null = caretParagraph(caret, 'style');
   const current: DocumentStyle | undefined = sheet.kind === 'ready' ? sheet.styles.find((s: DocumentStyle): boolean => s.id === currentId) : undefined;
   return (
-    <RibbonMenu testId="ribbon-styles" label="Styles" icon={Pilcrow} text={current === undefined ? 'Styles' : styleDisplayName(current)} widthPx={260}
+    <RibbonMenu testId="ribbon-styles" label="Styles" icon={Pilcrow} text={current === undefined ? 'Styles' : styleDisplayName(current)} widthPx={260} className={className}
       onOpen={(): void => setOpened((n: number): number => n + 1)}>
       {(close: () => void): JSX.Element | JSX.Element[] => {
         if (sheet.kind !== 'ready') {

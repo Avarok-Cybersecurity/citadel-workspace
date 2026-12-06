@@ -50,6 +50,8 @@ interface UseP2PTabsOptions {
   /** Null where the conversation has no live documents. */
   documents: DocumentPort | null;
   currentUserCid: bigint | undefined;
+  /** Told of each document shown, opened or made here: the chat's Recent menu records it. */
+  onShown: (document: ChatDocumentLink) => void;
 }
 
 export interface P2PTabs {
@@ -70,7 +72,7 @@ export interface P2PTabs {
   retryDocument: (documentId: string) => void;
 }
 
-export function useP2PTabs({ documents: port, currentUserCid }: UseP2PTabsOptions): P2PTabs {
+export function useP2PTabs({ documents: port, currentUserCid, onShown }: UseP2PTabsOptions): P2PTabs {
   const [tabs, setTabs] = useState<ChatTab[]>([MESSAGES_TAB]);
   const [activeTabId, setActiveTabId] = useState('messages');
   const [messagesHasUnread, setMessagesHasUnread] = useState(false);
@@ -118,6 +120,7 @@ export function useP2PTabs({ documents: port, currentUserCid }: UseP2PTabsOption
   const showDocument: (target: Omit<ChatDocumentTarget, 'selfCid'>) => void = useCallback((target: Omit<ChatDocumentTarget, 'selfCid'>): void => {
     // Without an account the pane says so (P2PChat); there is nothing to open it as.
     if (currentUserCid !== undefined) openDocument({ ...target, selfCid: currentUserCid });
+    onShown({ documentId: target.docId, title: target.title });
     const existingTab: ChatTab | undefined = tabsRef.current.find(t => t.documentId === target.docId);
     if (existingTab) {
       setActiveTabId(existingTab.id);
@@ -126,7 +129,7 @@ export function useP2PTabs({ documents: port, currentUserCid }: UseP2PTabsOption
     const newTab: ChatTab = createLiveDocumentTab(target.docId, target.title);
     setTabs(prev => [...prev, newTab]);
     setActiveTabId(newTab.id);
-  }, [currentUserCid, openDocument]);
+  }, [currentUserCid, openDocument, onShown]);
 
   const handleOpenDocument: (link: ChatDocumentLink) => void = useCallback(({ documentId, title }: ChatDocumentLink): void => {
     if (port === null) return;

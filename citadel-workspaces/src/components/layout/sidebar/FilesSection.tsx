@@ -15,6 +15,7 @@ import {
   SidebarMenuButton,
 } from "@/components/ui/sidebar";
 import { FilePreviewDialog } from "./FilePreviewDialog";
+import { useBrowserSavedFileIO, type SavedFileIO } from '@/lib/received-files/saved-file-io';
 import { useNavigate, useLocation } from "react-router-dom";
 import { fileManagerHref } from "@/lib/file-manager-location";
 import { fileTransferService, FILE_TRANSFER_EVENTS, type FileTransfer } from "@/lib/file-transfer";
@@ -33,6 +34,7 @@ export const FilesSection: () => JSX.Element = (): JSX.Element => {
   const confirm: ReturnType<typeof useConfirm> = useConfirm();
   const navigate: NavigateFunction = useNavigate();
   const location: ReturnType<typeof useLocation> = useLocation();
+  const savedFileIO: SavedFileIO = useBrowserSavedFileIO();
 
   /**
    * What reached this agent: completed incoming transfers, and files this
@@ -52,8 +54,9 @@ export const FilesSection: () => JSX.Element = (): JSX.Element => {
       .filter(t => t.state === 'complete' && t.isIncoming);
 
     let pulls: RevfsDownloadRecord[] = [];
+    let owner: bigint | null = null;
     try {
-      const owner: bigint | null = await getCurrentCid();
+      owner = await getCurrentCid();
       if (owner !== null) pulls = await revfsDownloadHistory.list(owner);
     } catch (error: unknown) {
       // The transfers are still worth showing when the history cannot be read.
@@ -62,7 +65,7 @@ export const FilesSection: () => JSX.Element = (): JSX.Element => {
     if (ticket !== latest.current) return;
     setFiles(newestFirst([
       ...transfers.map(t => transferDetails(t, usernameForCid)),
-      ...pulls.map(revfsDownloadDetails),
+      ...pulls.map((record: RevfsDownloadRecord) => revfsDownloadDetails(record, owner)),
     ]));
   }, [registeredPeers]);
 
@@ -168,6 +171,7 @@ export const FilesSection: () => JSX.Element = (): JSX.Element => {
         isOpen={isPreviewOpen}
         onClose={handleClosePreview}
         failure={null}
+        io={savedFileIO}
       />
     </>
   );

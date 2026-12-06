@@ -120,7 +120,9 @@ async fn write(kernel: &Kernel, updates: u8, snapshot_upto: u64) {
         author.insert_text(author.len(), "x").expect("type");
         let update = author.encode_diff(&before);
         if u64::from(i) < snapshot_upto {
-            reader.apply_update(&update).expect("apply");
+            reader
+                .apply_update(&update, crate::kernel::documents::crdt::TEST_PENDING)
+                .expect("apply");
         }
         let append = DocumentsRequest::Append {
             node_id: NODE.to_string(),

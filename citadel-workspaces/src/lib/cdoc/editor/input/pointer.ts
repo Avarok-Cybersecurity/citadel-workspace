@@ -49,6 +49,11 @@ export function autoScrollStep(clientY: number, view: { readonly top: number; re
   return 0;
 }
 
+/** A press on a control of the page's own (a table border's handle), marked `data-no-select`, is that control's, not a selection. */
+function ownControl(target: EventTarget | null): boolean {
+  return target instanceof Element && target.closest('[data-no-select]') !== null;
+}
+
 export function attachPointer(surface: EventTarget, editor: EditorController, options: PointerOptions): () => void {
   let dragAnchor: EditorPosition | null = null;
   let inFlight: boolean = false;
@@ -90,7 +95,7 @@ export function attachPointer(surface: EventTarget, editor: EditorController, op
 
   const onDown = (event: Event): void => {
     const e: PointerEvent = event as PointerEvent;
-    if (e.button !== 0) return;
+    if (e.button !== 0 || ownControl(e.target)) return;
     const point: PagePoint | null = options.locate(e.target, e.clientX, e.clientY);
     if (point === null) return;
     e.preventDefault();

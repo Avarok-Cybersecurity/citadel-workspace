@@ -52,7 +52,7 @@ describe('the upload target', () => {
 function topBar(path: string): void {
   render(
     <FileManagerTopBar
-      storage={{ kind: 'server' }} peers={[]} peersLoading={false} peerName={null} onOpenStorage={vi.fn()}
+      storage={{ kind: 'server' }} peers={[]} peersLoading={false} peerName={null} onOpenStorage={vi.fn()} recent={false} onOpenRecent={vi.fn()}
       folder={{ filterText: '', onFilterChange: vi.fn(), onNewFolder: vi.fn(), onUpload: vi.fn(), upload: uploadAvailability(path, OFFERED) }}
       transfers={{ active: 0, open: false, onToggle: vi.fn() }}
     />,

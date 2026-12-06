@@ -57,9 +57,25 @@ jobs:
         env:
           POLISH_ENGINES: chromium
         working-directory: parent/citadel-workspaces
+  production:
+    defaults:
+      run:
+        working-directory: parent
+    steps:
+      - name: Generate the WASM glue
+        run: docker compose up --build --exit-code-from sync-wasm-client sync-wasm-client
       - name: Bundle
         run: npm run build && npm run check:bundle
         working-directory: parent/citadel-workspaces
+      - name: PWA
+        run: npm run check:pwa
+        working-directory: parent/citadel-workspaces
+      - name: Root gate after the build
+        run: node scripts/check-after.mjs
+      - name: Images
+        run: |
+          docker compose -f docker-compose.production.yml build server
+          node scripts/check-production-image.mjs
 `;
 
 const resolveDir = (wd) => {
@@ -102,9 +118,12 @@ test('every gate is derived with the directory CI gives its step', () => {
     'node scripts/check-a.mjs',
     'node --test scripts/lib/a.test.mjs',
     'npm run check:chat-polish',
+    'npm run check:ui-sweep',
     'npm run build',
     'npm run check:bundle',
-    'npm run check:ui-sweep',
+    'npm run check:pwa',
+    'node scripts/check-after.mjs',
+    'node scripts/check-production-image.mjs',
   ]);
   assert.equal(byCommand.get('npm run check:gates-invoked').cwd, '/root/citadel-workspaces');
   assert.equal(byCommand.get('node scripts/check-file-length.mjs --strict').cwd, '/root');
@@ -118,10 +137,23 @@ test('the gate step runs once per matrix row it applies to, deduplicated', () =>
   assert.deepEqual(lengthGates[0].sources, ['ui:lint', 'ui:lint']);
 });
 
-test('a job that installs a browser makes its gates heavy; a plain job does not', () => {
+test('a step that brings Docker up or installs a browser makes its own gates heavy, not its siblings', () => {
   const heavy = new Map(gates().map((g) => [g.argv.join(' '), g.heavy]));
-  assert.equal(heavy.get('npm run check:chat-polish'), true);
+  assert.equal(heavy.get('node scripts/check-production-image.mjs'), true, 'its own step builds the images');
+  assert.equal(heavy.get('npm run check:bundle'), false, '#352: a Docker job is not a Docker step');
+  assert.equal(heavy.get('npm run build'), false);
+  assert.equal(heavy.get('npm run check:pwa'), false);
+  assert.equal(heavy.get('npm run check:chat-polish'), false, 'Chromium is installed by another step; a browser gate is told by its script');
   assert.equal(heavy.get('npm run check:gates-invoked'), false);
+});
+
+test('a gate reads the build when its chain or an earlier step of its job built in its directory', () => {
+  const reads = new Map(gates().map((g) => [g.argv.join(' '), g.readsBuild]));
+  assert.equal(reads.get('npm run check:bundle'), true, 'the build is its own chain');
+  assert.equal(reads.get('npm run check:pwa'), true, 'a later step judges the same dist/');
+  assert.equal(reads.get('npm run build'), false, 'the build itself reads none');
+  assert.equal(reads.get('node scripts/check-after.mjs'), false, 'another directory built nothing');
+  assert.equal(reads.get('npm run check:chat-polish'), false, 'another job built nothing');
 });
 
 test('a working directory outside the mapped checkout fails loudly', () => {

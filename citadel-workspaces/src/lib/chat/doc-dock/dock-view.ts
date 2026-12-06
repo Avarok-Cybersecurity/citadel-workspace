@@ -19,17 +19,17 @@ export type DockMotion = 'dock' | 'undock' | 'fold' | 'unfold';
 interface ShownInput {
   readonly tabs: readonly DockTab[];
   readonly activeTabId: string;
-  /** The document tab chosen last, which stays beside the conversation when Messages is chosen. */
-  readonly lastDocumentTabId: string | null;
-  /** Whether the conversation can sit beside a document (dock-geometry's dockFits). */
-  readonly side: boolean;
 }
 
-/** The document tab whose document is shown, or null for none. */
-export function shownDocumentTab({ tabs, activeTabId, lastDocumentTabId, side }: ShownInput): string | null {
-  const isOpenDocument = (id: string | null): boolean => tabs.some((t: DockTab): boolean => t.id === id && t.type === 'live_document');
-  if (isOpenDocument(activeTabId)) return activeTabId;
-  return side && isOpenDocument(lastDocumentTabId) ? lastDocumentTabId : null;
+/**
+ * The document tab whose document is shown, or null for none. The chosen tab alone decides: a
+ * document tab shows its document (the conversation docked beside it where there is room), and
+ * Messages shows the conversation by itself, the document closed and nothing docked. A second
+ * source (the document chosen last, kept beside the conversation) once left the document on
+ * screen after Messages was chosen.
+ */
+export function shownDocumentTab({ tabs, activeTabId }: ShownInput): string | null {
+  return tabs.some((t: DockTab): boolean => t.id === activeTabId && t.type === 'live_document') ? activeTabId : null;
 }
 
 export function dockView({ side, collapsed, shownDocument }: { side: boolean; collapsed: boolean; shownDocument: string | null }): DockView {
