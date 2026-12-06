@@ -7,7 +7,7 @@
  * moved to the worker can never be transferred again, so a remount (StrictMode, a key change)
  * must get a fresh element, never reuse the old one.
  */
-import { useEffect, useRef, useState, type MutableRefObject, type RefObject } from 'react';
+import { useEffect, useRef, useState, type MutableRefObject, type ReactNode, type RefObject } from 'react';
 import type { LinkArea } from '@/lib/cdoc/paint/page-painter';
 import type { PageRenderer } from '@/lib/cdoc/paint/page-renderer';
 import { RASTERIZER_OPTIONS } from '@/lib/cdoc/paint/paint-config';
@@ -28,6 +28,8 @@ interface PageCanvasProps {
   readonly priority: PaintPriority;
   /** Null for a page nobody edits: no overlays at all. */
   readonly overlay: PageOverlaysProps | null;
+  /** What the editor adds over the page (table border handles); null for a page nobody edits. */
+  readonly decoration: ReactNode;
 }
 
 interface Mounted {
@@ -37,7 +39,7 @@ interface Mounted {
 
 let nextSlot: number = 0;
 
-export function PageCanvas({ renderer, placed, zoom, dpr, pageCount, onPaintError, revision, priority, overlay }: PageCanvasProps): JSX.Element {
+export function PageCanvas({ renderer, placed, zoom, dpr, pageCount, onPaintError, revision, priority, overlay, decoration }: PageCanvasProps): JSX.Element {
   const priorityNow: MutableRefObject<PaintPriority> = useRef<PaintPriority>(priority);
   priorityNow.current = priority;
   const host: RefObject<HTMLDivElement> = useRef<HTMLDivElement>(null);
@@ -91,6 +93,7 @@ export function PageCanvas({ renderer, placed, zoom, dpr, pageCount, onPaintErro
       style={{ top, left, width: box.width, height: box.height, backgroundColor: RASTERIZER_OPTIONS.paper }}
     >
       {overlay !== null && <PageOverlays {...overlay} />}
+      {decoration}
       {links.map((link: LinkArea, i: number) => (
         <a
           key={`${i}:${link.target}`}

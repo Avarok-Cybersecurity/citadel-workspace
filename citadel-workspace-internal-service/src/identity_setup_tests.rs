@@ -93,6 +93,7 @@ async fn a_kernel_s_answer_verifies_the_pinned_server() {
         bind,
         citadel_internal_service::SERVER_RECONNECT,
         common::test_transfers(),
+        common::test_launcher(),
         common::TEST_SERVER_CERTIFICATE,
     )
     .await

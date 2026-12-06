@@ -561,10 +561,10 @@ jobs:
         run: node --test scripts/lib/publish-validation-decision.test.mjs
       - name: Preflight derives CI's gates, tiers a change, and plans merge previews correctly
         if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
-        run: node --test scripts/lib/ci-gates.test.mjs scripts/lib/change-tiers.test.mjs scripts/lib/changed-paths.test.mjs scripts/lib/push-remote.test.mjs scripts/lib/prerequisites.test.mjs scripts/lib/ui-test-reads.test.mjs scripts/lib/merge-preview-planning.test.mjs
+        run: node --test scripts/lib/ci-gates.test.mjs scripts/lib/change-tiers.test.mjs scripts/lib/changed-paths.test.mjs scripts/lib/push-remote.test.mjs scripts/lib/prerequisites.test.mjs scripts/lib/ui-test-reads.test.mjs scripts/lib/merge-preview-planning.test.mjs scripts/lib/production-build-gates.test.mjs scripts/lib/preflight-build-first.test.mjs scripts/lib/agent-release-tier.test.mjs
       - name: A hook skips a gate only on a pass stamped over identical inputs
         if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
-        run: node --test scripts/lib/preflight-stamp.test.mjs scripts/lib/preflight-stamp-io.test.mjs scripts/lib/preflight-stamp-keys.test.mjs
+        run: node --test scripts/lib/preflight-stamp.test.mjs scripts/lib/preflight-stamp-io.test.mjs scripts/lib/preflight-stamp-keys.test.mjs scripts/lib/preflight-build-stamps.test.mjs
       - name: The pre-push hook verifies the tier's stamps, pre-push covers what pre-commit leaves out, the hook lock is never broken while held, and node_modules is the one the lockfile describes
         if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
         run: node --test scripts/lib/preflight-push.test.mjs scripts/lib/hook-lock.test.mjs scripts/lib/hook-lock-queue.test.mjs scripts/lib/cargo-gates.test.mjs scripts/lib/installed-modules.test.mjs scripts/lib/scratch-git.test.mjs scripts/lib/root-vitest.test.mjs scripts/lib/preflight-ci-only.test.mjs
@@ -1974,6 +1974,12 @@ jobs:
           - { name: UI sweep geometry, run: 'npm run check:ui-sweep' }
           - { name: Docs text crispness, run: 'npm run check:docs-crispness' }
           - { name: Docs pane states, run: 'npm run check:docs-pane-states' }
+          # Two pages edit one live document: the other person's typing and line breaks above and at
+          # your caret never move it, never scroll your view, and your own typing still reveals it.
+          - { name: Docs stable caret, run: 'npm run check:docs-stable-caret' }
+          # The document's context menu (pointer, Shift+F10, the menu key) and table borders, at 1280 and 390 px:
+          # on screen, 44px rows, axe clean light and dark, and a peer's page shows each table edit and resize.
+          - { name: Docs context menu, run: 'npm run check:docs-context-menu' }
           # A live document open in a chat: the conversation docked beside it (tabs below 1024px), three rows over
           # the page at desktop, its share of the window, 44px chrome, no overlap at 2000/1280/390/375 px, axe, and the dock's motion per tier.
           - { name: Doc dock geometry, run: 'npm run check:doc-dock' }
@@ -3466,6 +3472,29 @@ jobs:
         working-directory: deploy/tenant-worker
         run: timeout 20m npx --no-install vitest run
 
+  cdoc-engine:
+    name: The vendored document engine is what its citadel-docs commit builds
+    # citadel-workspaces/vendor/cdoc/PROVENANCE.json names a citadel-docs commit and toolchain; that
+    # commit is rebuilt with its own pinned recipe and every vendored file must be byte-identical.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/no-nested-ui-repo
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: npm
+          cache-dependency-path: package-lock.json
+      - name: The citadel-docs commit the engine records
+        id: recorded
+        run: echo "commit=$(jq -r .citadel_docs_commit citadel-workspaces/vendor/cdoc/PROVENANCE.json)" >> "$GITHUB_OUTPUT"
+      - uses: ./.github/actions/cdoc-engine-source
+        with:
+          commit: ${{ steps.recorded.outputs.commit }}
+      - run: node --test scripts/lib/cdoc-engine-vendor.test.mjs
+      - run: node scripts/build-cdoc-engine.mjs --check
+
   wasm-rebuild-diff:
     uses: ./.github/workflows/wasm-rebuild-diff.yml
 
@@ -3490,6 +3519,7 @@ jobs:
       - production-build
       - production-bundle-browser
       - integration-stack
+      - cdoc-engine
       - tenant-worker-tests
     # It only reads a JSON blob; the timeout is the house rule, not a need.
     timeout-minutes: 5

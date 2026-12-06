@@ -6,6 +6,7 @@ import { SettingsModal } from "@/components/SettingsModal";
 import { useGuardedNavigate, type GuardedNavigate } from '@/hooks/use-guarded-navigate';
 import { OfficeBreadcrumbs } from './OfficeBreadcrumbs';
 import { useShareLauncher, type ShareLauncher } from '@/components/share/use-share-launcher';
+import { OfficeHeaderSlotContext } from './office-header-slot';
 
 interface OfficeLayoutProps {
   title: string;
@@ -35,6 +36,7 @@ export const OfficeLayout = ({
 }: OfficeLayoutProps): JSX.Element => {
   const navigate: GuardedNavigate = useGuardedNavigate();
   const [showSettingsModal, setShowSettingsModal] = useState(false);
+  const [headerSlot, setHeaderSlot] = useState<HTMLElement | null>(null);
   const share: ShareLauncher = useShareLauncher();
 
   return (
@@ -43,12 +45,14 @@ export const OfficeLayout = ({
         <div className="flex justify-between items-center gap-2 px-4 py-2 border-b border-border bg-card">
           {/* The page heading is the breadcrumbs' last segment. */}
           <OfficeBreadcrumbs nodeId={nodeId} current={title} />
-          <div className="flex shrink-0 items-center space-x-2">
+          {/* What the page below moves up into this row (office-header-slot.ts); takes no room while empty. */}
+          <div ref={setHeaderSlot} className="flex min-w-0 max-w-[65%] shrink items-stretch self-stretch empty:hidden" data-testid="office-header-slot" />
+          <div className="flex shrink-0 items-center space-x-2" data-testid="office-header-actions">
             {nodeId !== null && (
               <Button
                 variant="ghost"
                 size="icon"
-                className="text-foreground/80 hover:bg-primary-accent/15 hover:text-foreground"
+                className="h-[44px] min-w-[44px] text-foreground/80 hover:bg-primary-accent/15 hover:text-foreground"
                 onClick={() => share.open({ kind: 'node', nodeId, name: title })}
                 aria-label={`Share ${title}`}
                 title="Share"
@@ -60,7 +64,7 @@ export const OfficeLayout = ({
             <Button
               variant="ghost"
               size="icon"
-              className="text-foreground/80 hover:bg-primary-accent/15 hover:text-foreground"
+              className="h-[44px] min-w-[44px] text-foreground/80 hover:bg-primary-accent/15 hover:text-foreground"
               onClick={() => void navigate('/messages')}
               title="Messages"
               data-testid="office-messages"
@@ -70,7 +74,7 @@ export const OfficeLayout = ({
             <Button
               variant="ghost"
               size="icon"
-              className="text-foreground/80 hover:bg-primary-accent/15 hover:text-foreground"
+              className="h-[44px] min-w-[44px] text-foreground/80 hover:bg-primary-accent/15 hover:text-foreground"
               onClick={() => setShowSettingsModal(true)}
               title="Settings"
             >
@@ -80,7 +84,7 @@ export const OfficeLayout = ({
               <>
                 <Button
                   variant="ghost"
-                  className="text-foreground/80 hover:bg-primary-accent/15 hover:text-foreground"
+                  className="h-[44px] min-w-[44px] text-foreground/80 hover:bg-primary-accent/15 hover:text-foreground"
                   onClick={onEditToggle}
                   data-testid="office-cancel-edit"
                 >
@@ -88,7 +92,7 @@ export const OfficeLayout = ({
                 </Button>
                 <Button
                   onClick={onSave}
-                  className="bg-primary text-primary-foreground hover:bg-primary/90"
+                  className="h-[44px] bg-primary text-primary-foreground hover:bg-primary/90"
                   data-testid="office-save-content"
                 >
                   Save Changes
@@ -101,7 +105,7 @@ export const OfficeLayout = ({
               >
                 <Button
                   variant="outline"
-                  className="border-primary-accent/50 text-primary-accent hover:bg-primary-accent/15 hover:text-foreground hover:border-primary-accent"
+                  className="h-[44px] border-primary-accent/50 text-primary-accent hover:bg-primary-accent/15 hover:text-foreground hover:border-primary-accent"
                   onClick={canEdit ? onEditToggle : undefined}
                   // "Edit" is the most generic label in the app, and two specs
                   // were pressing this by it with `.first()` -- which is how a
@@ -116,7 +120,7 @@ export const OfficeLayout = ({
           </div>
         </div>
         <div className="flex-1 overflow-y-auto">
-          {children}
+          <OfficeHeaderSlotContext.Provider value={headerSlot}>{children}</OfficeHeaderSlotContext.Provider>
         </div>
       </div>
 

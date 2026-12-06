@@ -7,30 +7,37 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { UI, readsWholeRepo } from './change-tiers.mjs';
-import { NOT_ON_PRE_COMMIT, PARENT_WORKFLOW, derivedChecks, gateKey } from './preflight-plan.mjs';
+import { NOT_ON_PRE_COMMIT, PARENT_WORKFLOW, derivedChecks } from './preflight-plan.mjs';
 import { cargoGates } from './cargo-gates.mjs';
 import { scriptDrivesABrowser } from './preflight-stamp-io.mjs';
 import { uiTestReads } from './ui-test-reads.mjs';
 import { leaveToCi } from './preflight-ci-only.mjs';
 
+/** Root files a production build reads beyond its own directory: the workspace manifest and lockfile. */
+export const BUILD_INPUTS = ['package.json', 'package-lock.json'];
+
 /** @param {string} root @returns {{ checks: object[], skipped: [string, string][] }} throws when the workflow cannot be read */
 export function derivedHookChecks(root) {
   const plan = derivedChecks(root);
-  const checks = plan.checks.map((c) => {
+  // A gate whose own CI step brings Docker up or installs a browser is named, never dropped in silence.
+  const heavy = plan.checks.filter((c) => c.kind === 'heavy').map((c) => [c.name, 'its CI step brings Docker up or installs a browser']);
+  const checks = plan.checks.filter((c) => c.kind !== 'heavy').map((c) => {
     const ui = c.area === 'citadel-workspaces' || c.area === 'citadel-workspace-client-ts';
-    if (c.kind === 'heavy') return { ...c, tiers: new Set() };
     const source = c.script ? readFileSync(join(root, c.script), 'utf8') : '';
     // A gate that drives a browser or a built bundle waits for pre-push (stamped) and CI: on a
     // commit they cost ~690 of 707 s, and 7 of them judged a dist/ nothing rebuilds for a commit.
     const browser = c.script !== null && scriptDrivesABrowser(root, c.script);
-    const slow = NOT_ON_PRE_COMMIT.has(gateKey([c.cmd, ...c.args])) || browser;
+    // A production build and what judges it: a commit rebuilds nothing, so they wait for pre-push,
+    // and they also read the installed dependencies, so the root manifest and lockfile are inputs.
+    const build = c.buildsDist || c.readsBuild;
+    const slow = NOT_ON_PRE_COMMIT.has(c.key) || browser || build;
     return leaveToCi({
       ...c,
       tiers: new Set([ui ? 'ui' : 'parent', ...(slow ? ['not-pre-commit'] : [])]),
-      relevance: { script: c.script, source, cwdArea: c.area, wholeRepo: readsWholeRepo(source), browser },
+      relevance: { script: c.script, source, cwdArea: c.area, wholeRepo: readsWholeRepo(source), browser, inputs: build ? BUILD_INPUTS : [] },
     });
   });
-  return { checks, skipped: plan.skipped };
+  return { checks, skipped: [...plan.skipped, ...heavy] };
 }
 
 /** The parent paths the UI's unit tests read (lib/ui-test-reads.mjs), from the tracked test files. */

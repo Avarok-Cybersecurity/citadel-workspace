@@ -198,7 +198,7 @@ test.describe.serial('Secure links', () => {
     await expect.poll((): string => new URL(bob.url()).pathname, { timeout: 60_000 }).toBe(target.pathname);
     const here: URLSearchParams = new URL(bob.url()).searchParams;
     for (const [key, value] of target.searchParams) expect(here.get(key), `the link's ${key}`).toBe(value);
-    await expect(bob.getByRole('group', { name: 'Storage' })).toBeVisible({ timeout: 30_000 });
+    await expect(bob.getByRole('group', { name: 'Show' })).toBeVisible({ timeout: 30_000 });
   });
 
   test("Alice's Security tab no longer lists the used link", async () => {

@@ -8,6 +8,7 @@ import { describe, expect, it } from 'vitest';
 import type { CdocChatCommandEvent, CdocChatSyncPayload } from '@/types/cdoc-chat-sync';
 import { typeInto } from '../../collab/__tests__/doubles/real-replicas';
 import { CHAT_SYNC } from '../chat-config';
+import { CDOC_CRDT_OLDEST_DOC_VERSION } from '../../collab/relay-limits';
 import { recordClosedDocumentCommand, type InboxOutcome } from '../chat-inbox';
 import { localDbChatStore } from '../chat-local-db';
 import { aloneInBrowser } from './doubles/browser-tabs';
@@ -63,6 +64,8 @@ describe('a closed chat document', () => {
     expect(await recordClosedDocumentCommand(ALICE, { peerCid: BOB, recipient_cid: ALICE, payload: { ...update, doc_version: CHAT_SYNC.docVersion + 1 } }, store, CHAT_SYNC)).toBe('refused');
     expect(await store.loadPending(doc)).toEqual([]);
     expect(await recordClosedDocumentCommand(ALICE, { peerCid: BOB, recipient_cid: ALICE, payload: update }, store, CHAT_SYNC)).toBe('recorded');
-    expect((await store.loadPending(doc)).map((u: Uint8Array): number[] => Array.from(u))).toEqual([[1, 2]]);
+    // A peer on the format before (2, still read) is heard too.
+    expect(await recordClosedDocumentCommand(ALICE, { peerCid: BOB, recipient_cid: ALICE, payload: { ...update, doc_version: CDOC_CRDT_OLDEST_DOC_VERSION } }, store, CHAT_SYNC)).toBe('recorded');
+    expect((await store.loadPending(doc)).map((u: Uint8Array): number[] => Array.from(u))).toEqual([[1, 2], [1, 2]]);
   });
 });

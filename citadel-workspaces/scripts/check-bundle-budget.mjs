@@ -319,26 +319,39 @@ const dist = join(root, 'dist');
  * on the landing page: a reload while the server is out of reach comes back to that row alone,
  * and a watch that loaded later would miss the retries reported before it did.
  *
- * 352.8 -> 353.1 (2026-12-06), for the friendlier Calendar and calendars in chats (PR #360).
- * Master measured 361,149 B gzip and the PR 361,389 B (+240 B), building master's src/ and build
- * configs in place of the PR's and restoring them; 122 B over 352.8. Rebuilding the same tree
- * moved the entry chunk by up to 33 B (352.92 to 352.95 KB by this script), so the budget keeps
- * the ~0.15 KB above it that 352.8 kept above master, rather than 50 B a rebuild could eat. The Calendar's code, its
- * icons and its classes all load with it now: the eight icons only it draws are a chunk of their
- * own (calendar-icons.ts, src/build/lazy-icons.ts; vendor-icons -35 B) and its classes and
- * colour tokens are a stylesheet of its own (calendar.css, scripts/lib/lazy-stylesheet.mjs),
- * both listed in DEFERRED_ASSETS. What stays is index.css +131 B and the entry chunk +133 B.
- * The CSS is net of 83 Calendar-only classes leaving and 73 staying: those a landing class the
- * Calendar also uses may need to override (`w-[170px]` before `w-full`, `transition-[…]` before
- * `duration-200`, the source tints before `bg-primary`), some of them new here. They keep
- * their Tailwind position on the landing page, because a class only the lazy sheet held would
- * come after every landing class and win where Tailwind meant it to lose. The set is
- * conservative (any landing class the Calendar's sources use, not only one on the same
- * element). The entry chunk's growth is its preload map: the Calendar's lazy imports now list
- * its stylesheet and icon chunk beside its code. Lower it by narrowing that set to classes that
- * share an element, which needs the class lists per element rather than per source tree.
+ * 352.8 -> 353.3 (2026-12-05), for the Citadel Docs batch. It measured 353.2; with the nine icons the
+ * document's context menu brought (menu-items.ts: table, image and clipboard commands) aliased
+ * to one the app already had, 352.7. lucide icons share the vendor-icons chunk, which the landing
+ * page loads, so a new icon anywhere costs ~55 B here. Recently opened and the phone ribbon's
+ * Actions add nothing. Lower it by taking icons used only behind a lazy route out of that chunk.
+ *
+ * 353.3 -> 353.7 (2026-12-05), merging master's managed links on every node (#353) into the batch:
+ * 353.6, and 353.2 with #353's seven UI sources (the server link's derivation, server-link.ts, and
+ * what reads it: OfflineBanner, WorkspaceView, the reconnect pause, the outdated-agent notice, the
+ * documents transport, held edits) built from their copies before it. The link's state has to be
+ * read from the first frame, as the retry row's is, so it stays on the landing page.
+ *
+ * 353.7 -> 353.9 (2026-12-06), for the friendlier Calendar and calendars in chats (PR #360).
+ * Master (33ec1365) measured 362,043 B gzip and the PR merged onto it 362,273 B (+230 B),
+ * building master's src/ and build configs in place of the PR's and restoring them; 84 B over
+ * 353.7. Rebuilding the same tree moves the entry chunk by up to ~35 B, so the budget keeps about
+ * the 0.13 KB above the PR that 353.7 kept above master, rather than a margin a rebuild could eat.
+ * The Calendar's code, its icons and its classes all load with it: the eight icons only it draws
+ * are a chunk of their own (calendar-icons.ts, src/build/lazy-icons.ts; vendor-icons -37 B) and
+ * its classes and colour tokens are a stylesheet of its own (calendar.css,
+ * scripts/lib/lazy-stylesheet.mjs), both listed in DEFERRED_ASSETS. What stays is index.css
+ * +125 B and the entry chunk +128 B. The CSS is net of 83 Calendar-only classes leaving and 73
+ * staying: those a landing class the Calendar also uses may need to override (`w-[170px]` before
+ * `w-full`, `transition-[…]` before `duration-200`, the source tints before `bg-primary`), some
+ * of them new here. They keep their Tailwind position on the landing page, because a class only
+ * the lazy sheet held would come after every landing class and win where Tailwind meant it to
+ * lose. The set is conservative (any landing class the Calendar's sources use, not only one on
+ * the same element). The entry chunk's growth is its preload map: the Calendar's lazy imports
+ * now list its stylesheet and icon chunk beside its code. Lower it by narrowing that set to
+ * classes that share an element, which needs the class lists per element rather than per source
+ * tree; src/build/lazy-icons.ts is also the way to take other lazy-only icons out of vendor-icons.
  */
-const BUDGET_KB = 353.1;
+const BUDGET_KB = 353.9;
 
 /**
  * Assets that must stay OFF the critical path, by the file name the build gives them: what a
@@ -439,7 +452,7 @@ const DEFERRED_MODULES = [
 ];
 
 /**
- * The Citadel Docs binaries (public/cdoc, vendored by scripts/sync-cdoc-wasm.sh), in bytes:
+ * The Citadel Docs binaries (public/cdoc, vendored by the parent's scripts/build-cdoc-engine.mjs), in bytes:
  * the editor artefact, which the worker fetches when a document opens, and the PDF artefact,
  * fetched on the first PDF export. Never on the critical path, but each is precached with its
  * glue, so it is part of every install and must stay under workbox's per-file cap
@@ -465,9 +478,14 @@ const DEFERRED_MODULES = [
  * Split (2026-10-18, citadel-docs 791ffeb, #39 and #43 with the patterns out of the binary):
  *   the editor artefact is 3,731,952 bytes, budget 3,900,000 (measured plus ~4.5%), under the
  *   restored 4 MiB cap; the PDF artefact is 2,248,236, budget 2,350,000 (plus ~4.5%).
+ * Editor 4,130,000 (2026-12-05): citadel-docs e6e1cfd adds the document's context menu, tables
+ *   resized by their borders with per-column widths, and format 3 runs: 3,950,967 bytes; measured
+ *   plus ~4.5%, still under the 4 MiB precache cap (4,194,304), which it must not pass.
+ *   Headroom under that cap is now 243,337 bytes (~240 KB): the next engine growth of that size
+ *   needs the per-app wasm split, or the cap raised beside the budget, not just a budget bump.
  */
 const CDOC_ARTEFACTS = [
-  { name: 'editor', budget: 3_900_000, loaded: 'loaded on document open' },
+  { name: 'editor', budget: 4_130_000, loaded: 'loaded on document open' },
   { name: 'pdf', budget: 2_350_000, loaded: 'loaded on the first PDF export' },
 ];
 

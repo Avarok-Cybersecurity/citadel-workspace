@@ -20,7 +20,7 @@ describe('share targets', () => {
   it('a file in peer storage opens the file manager at its folder and item, for the peer', () => {
     const t: ShareTarget = at({ kind: 'file', name: 'q3 plan.pdf', peer: 'bob', location: { storage: { kind: 'peer', cid: 7n }, path: '/Docs', item: 'q3 plan.pdf', via: 42n } });
     expect(t.href.startsWith('/workspace?')).toBe(true);
-    expect(parseFileManagerLocation(query(t.href))).toEqual({ storage: { kind: 'peer', cid: 7n }, path: '/Docs', item: 'q3 plan.pdf', via: 42n });
+    expect(parseFileManagerLocation(query(t.href))).toEqual({ storage: { kind: 'peer', cid: 7n }, path: '/Docs', item: 'q3 plan.pdf', via: 42n, recent: false });
     expect(t.defaultGrant).toEqual({ Members: ['bob'] });
     expect(kindOfTarget(t.href)).toBe('file');
   });

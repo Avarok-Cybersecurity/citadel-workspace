@@ -17,6 +17,7 @@
  * writes leaves updates the snapshot already holds, which the CRDT absorbs on reopen.
  */
 import type { Clock } from '@/lib/host-ports/clock';
+import { readsDocVersion } from '../collab/relay-limits';
 import type { ChatSyncConfig } from './chat-config';
 import type { ChatStoreBackend, StoredBase } from './chat-ports';
 import { ChatSyncError, type ChatSyncProblem } from './chat-problems';
@@ -104,7 +105,7 @@ export class ChatReplicaStore {
   private async absorb(): Promise<void> {
     const [stored, pending]: [StoredBase | null, readonly Uint8Array[]] = await Promise.all([this.backend.loadBase(this.docId), this.backend.loadPending(this.docId)]);
     if (stored !== null && (this.base === null || !sameBytes(stored.snapshot, this.base))) {
-      if (stored.docVersion !== this.config.docVersion) {
+      if (!readsDocVersion(stored.docVersion, this.config.docVersion)) {
         throw new ChatSyncError({ kind: 'docVersionMismatch', expected: this.config.docVersion, received: stored.docVersion, where: 'the stored copy' });
       }
       await this.host.absorbSnapshot(stored.snapshot);

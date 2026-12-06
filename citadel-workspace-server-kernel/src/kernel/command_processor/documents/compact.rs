@@ -90,10 +90,11 @@ async fn compact<R: Ratchet + Send + Sync + 'static>(
             .await?;
         (base, tail, head.latest_seq)
     };
-    let doc_version = tail
-        .last()
-        .map(|update| update.doc_version)
-        .ok_or_else(|| NetworkError::msg("a non-empty log read no updates"))?;
+    if tail.is_empty() {
+        return Err(NetworkError::msg("a non-empty log read no updates"));
+    }
+    // The snapshot is in the format this server's cdoc-crdt writes, whatever its updates were in.
+    let doc_version = u32::from(cdoc_crdt::FORMAT_VERSION);
     let (bytes, held) = crate::platform::run_blocking(move || materialise(base.as_deref(), &tail))
         .await
         .map_err(NetworkError::msg)?

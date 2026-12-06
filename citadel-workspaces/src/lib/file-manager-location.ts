@@ -9,6 +9,10 @@
  * than becoming some other storage: opening the wrong member's files because a
  * link was mistyped is the defect this replaces.
  *
+ *   /workspace?section=files&list=recent
+ *
+ * shows Recently opened (documents and files opened in any chat) instead of a storage.
+ *
  * `via` is the CID of whoever copied a PEER link. Peer storage belongs to a
  * pair, so the person a link is most likely sent to is the other half of that
  * pair, and for them `peer_id` names themselves. `resolveStorage` turns that
@@ -16,10 +20,12 @@
  */
 import { normalizePath } from '@/lib/revfs/tree-queries';
 import {
-  FILE_MANAGER_SECTION, buildWorkspacePath, enterSection, getWorkspacePath,
+  FILE_MANAGER_KEYS, FILE_MANAGER_SECTION, buildWorkspacePath, enterSection, getWorkspacePath,
 } from '@/lib/workspace-navigation';
 
 export const SERVER_PEER_ID = 'server' as const;
+const LIST_KEY = 'list' as const;
+const RECENT_LIST = 'recent' as const;
 
 export type StorageRef =
   | { kind: 'server' }
@@ -31,6 +37,8 @@ export interface FileManagerLocation {
   path: string;
   item: string | null;
   via: bigint | null;
+  /** Recently opened is shown in place of the storage. */
+  recent: boolean;
 }
 
 /** A place the file manager can be sent to: an unreadable storage is never a destination. */
@@ -62,6 +70,7 @@ export function parseFileManagerLocation(params: URLSearchParams): FileManagerLo
     path: normalizePath(params.get('path') ?? '/'),
     item: item === '' ? null : item,
     via: readCid(params.get('via')),
+    recent: params.get(LIST_KEY) === RECENT_LIST,
   };
 }
 
@@ -80,6 +89,16 @@ function writeTarget(params: URLSearchParams, target: FileManagerTarget): void {
   params.set('path', normalizePath(target.path));
   if (target.item === null) params.delete('item'); else params.set('item', target.item);
   if (target.via === null) params.delete('via'); else params.set('via', target.via.toString());
+  params.delete(LIST_KEY);
+}
+
+/** The in-app route to Recently opened: none of a storage's keys ride along. */
+export function recentlyOpenedHref(search: string): string {
+  const params: URLSearchParams = new URLSearchParams(search);
+  enterSection(params, FILE_MANAGER_SECTION);
+  for (const key of FILE_MANAGER_KEYS) params.delete(key);
+  params.set(LIST_KEY, RECENT_LIST);
+  return buildWorkspacePath(params);
 }
 
 /** The in-app route to `target`, keeping the caller's unrelated parameters. */

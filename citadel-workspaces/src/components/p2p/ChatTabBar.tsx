@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { MessageSquare, FileText, Pencil, X, type LucideIcon } from 'lucide-react';
 import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuTrigger } from '@/components/ui/context-menu';
 import { RenameDocumentDialog } from './RenameDocumentDialog';
@@ -20,6 +20,10 @@ interface ChatTabBarProps {
   onTabRename: (documentId: string, title: string) => Promise<void>;
   /** Whether a document's rename is carried: no rename is offered for one that would refuse it. */
   renamable: (documentId: string) => boolean;
+  /** Drawn at the row's end, outside its scroll: the chat's Recent menu, or null for none. */
+  trailing: ReactNode;
+  /** Sharing a document's title bar: on a phone, Messages is its icon (named for assistive tech), leaving the room to the document's tab. */
+  inTitleBar: boolean;
 }
 
 interface TabProps {
@@ -28,11 +32,14 @@ interface TabProps {
   onSelect: () => void;
   onClose?: () => void;
   onRename?: () => void;
+  /** In a document's title bar: on a phone, Messages is its icon and a document's title is shorter, so the bar fits. */
+  inTitleBar: boolean;
 }
 
-function Tab({ tab, active, onSelect, onClose, onRename }: TabProps): JSX.Element {
+function Tab({ tab, active, onSelect, onClose, onRename, inTitleBar }: TabProps): JSX.Element {
   const Icon: LucideIcon = tab.type === 'messages' ? MessageSquare : FileText;
   const showNotificationDot: boolean | undefined = tab.hasUnread && !active;
+  const narrowLabel: string = !inTitleBar ? 'max-w-[120px]' : tab.type === 'messages' ? 'sr-only sm:not-sr-only' : 'max-w-[88px] sm:max-w-[120px]';
 
   const body: JSX.Element = (
     // The tab and its close control are SIBLINGS. A real <button> nested inside
@@ -57,10 +64,10 @@ function Tab({ tab, active, onSelect, onClose, onRename }: TabProps): JSX.Elemen
         onKeyDown={onRename ? (e): void => { if (e.key === 'F2') { e.preventDefault(); onRename(); } } : undefined}
         aria-current={active ? 'page' : undefined}
         data-testid={`chat-tab-${tab.id}`}
-        className="flex min-h-[44px] items-center gap-1.5 px-3 cursor-pointer bg-transparent text-inherit"
+        className="flex min-h-[44px] min-w-[44px] items-center justify-center gap-1.5 px-3 cursor-pointer bg-transparent text-inherit"
       >
         <Icon className="h-4 w-4 flex-shrink-0" aria-hidden="true" />
-        <span className="text-sm font-medium truncate max-w-[120px]">{tab.title}</span>
+        <span className={`text-sm font-medium truncate ${narrowLabel}`}>{tab.title}</span>
         {showNotificationDot && (
           <>
             <span className="notification-dot animate-pulse-green" aria-hidden="true" />
@@ -103,21 +110,26 @@ function Tab({ tab, active, onSelect, onClose, onRename }: TabProps): JSX.Elemen
   );
 }
 
-export function ChatTabBar({ tabs, activeTabId, onTabSelect, onTabClose, onTabRename, renamable }: ChatTabBarProps): JSX.Element {
+export function ChatTabBar({ tabs, activeTabId, onTabSelect, onTabClose, onTabRename, renamable, trailing, inTitleBar }: ChatTabBarProps): JSX.Element {
   const [renamingId, setRenamingId] = useState<string | null>(null);
   const renaming: ChatTab | undefined = tabs.find((t) => t.id === renamingId);
   return (
-    <div className="flex items-center border-b border-surface/50 bg-background overflow-x-auto">
+    // Below md (a phone's title bar) the tabs give way and scroll; wider, the title bar's chip gives way first.
+    <div className="flex items-center border-b border-surface/50 bg-background max-md:min-w-0">
+      <div className="flex min-w-0 flex-1 items-center overflow-x-auto">
       {tabs.map((tab) => (
         <Tab
           key={tab.id}
           tab={tab}
           active={tab.id === activeTabId}
           onSelect={() => onTabSelect(tab.id)}
+          inTitleBar={inTitleBar}
           onClose={tab.type === 'live_document' ? (): void => onTabClose(tab.id) : undefined}
           onRename={tab.type === 'live_document' && tab.documentId !== undefined && renamable(tab.documentId) ? (): void => setRenamingId(tab.id) : undefined}
         />
       ))}
+      </div>
+      {trailing}
       <RenameDocumentDialog
         open={renaming !== undefined}
         currentTitle={renaming?.title ?? ''}

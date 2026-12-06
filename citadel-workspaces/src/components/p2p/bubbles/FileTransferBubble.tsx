@@ -1,6 +1,6 @@
 import { useContext, useMemo } from 'react';
 import { X, Check } from 'lucide-react';
-import { getBubbleStyles, BUBBLE_MAX_WIDTH , type FileTransferBubbleProps } from './types';
+import { getBubbleStyles, BUBBLE_BOX, BUBBLE_MAX_WIDTH, type FileTransferBubbleProps } from './types';
 import { BubbleFooter } from './BubbleFooter';
 import { debugLog } from '@/lib/debug-config';
 import { formatBytes, getStatusContent } from './file-transfer-helpers';
@@ -134,7 +134,7 @@ export function FileTransferBubble({
       data-testid="file-transfer-bubble"
       data-transfer-state={state}
       data-is-own={String(isOwn)}
-      className={`${BUBBLE_MAX_WIDTH} rounded-lg px-3 py-2 ${bubbleStyles}`}
+      className={`${BUBBLE_MAX_WIDTH} ${BUBBLE_BOX} ${bubbleStyles}`}
     >
       <div>
         <TransferPicture message={message} isOwn={isOwn} />

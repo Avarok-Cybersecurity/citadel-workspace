@@ -12,6 +12,7 @@
 import type { CdocChatTitleStamp } from '@/types/cdoc-chat-sync';
 import type { EditorController, EditorOrigin } from '../editor/controller';
 import type { Keeper } from '../collab/replica-keeper';
+import { readsDocVersion } from '../collab/relay-limits';
 import type { ChatSyncConfig } from './chat-config';
 import type { ChatIndexEntry, ChatStoreBackend, SnapshotDiff, StoredBase } from './chat-ports';
 import { ChatSyncError, type ChatSyncProblem } from './chat-problems';
@@ -57,7 +58,7 @@ async function readCopy(store: ChatStoreBackend, docId: string): Promise<StoredC
 
 function checkCopy(copy: StoredCopy, docId: string, peerCid: bigint, docVersion: number): void {
   if (copy.entry !== null && copy.entry.peerCid !== peerCid) throw new ChatSyncError({ kind: 'otherChat', docId });
-  if (copy.base !== null && copy.base.docVersion !== docVersion) {
+  if (copy.base !== null && !readsDocVersion(copy.base.docVersion, docVersion)) {
     throw new ChatSyncError({ kind: 'docVersionMismatch', expected: docVersion, received: copy.base.docVersion, where: 'the stored copy' });
   }
 }

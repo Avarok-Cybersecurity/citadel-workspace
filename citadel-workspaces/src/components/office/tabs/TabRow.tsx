@@ -25,6 +25,8 @@ interface TabRowProps {
   /** Opens the marketplace to add a tab; absent when this person may not add one. */
   onAdd: (() => void) | null;
   trailing: ReactNode;
+  /** Standing in the office header's row (NodeTabs): the header's border and padding are its own. */
+  inHeader: boolean;
 }
 
 type Edges = { start: boolean; end: boolean };
@@ -67,12 +69,15 @@ function TabLabel({ tab, names }: { tab: NodeTab; names: ReadonlyMap<string, App
   );
 }
 
-export function TabRow({ tabs, names, menu, onAdd, trailing }: TabRowProps): JSX.Element {
+const OWN_ROW: string = 'flex-shrink-0 border-b border-border px-[8px] sm:px-[16px]';
+const IN_HEADER: string = 'flex-1';
+
+export function TabRow({ tabs, names, menu, onAdd, trailing, inHeader }: TabRowProps): JSX.Element {
   const scroller: React.RefObject<HTMLDivElement> = useRef<HTMLDivElement>(null);
   const edges: Edges = useHiddenEdges(scroller);
   const mask: string | undefined = fade(edges);
   return (
-    <div className="flex min-w-0 flex-shrink-0 items-stretch gap-[4px] border-b border-border px-[8px] sm:px-[16px]" data-testid="node-tab-row">
+    <div className={`flex min-w-0 items-stretch gap-[4px] ${inHeader ? IN_HEADER : OWN_ROW}`} data-testid="node-tab-row" data-in-header={inHeader}>
       <div
         ref={scroller}
         className="min-w-0 flex-1 snap-x snap-mandatory overflow-x-auto overflow-y-hidden [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
