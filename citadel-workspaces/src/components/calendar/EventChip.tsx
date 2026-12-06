@@ -1,12 +1,15 @@
 /**
- * One event on a calendar. Own events carry the primary bar; inherited and up-pulled events the
- * muted bar and a "From <node>" caption; a cancelled event is struck through and says so; a busy
+ * One event on a calendar, in its source's colour (tints.ts): a soft wash with a solid edge, lifted
+ * a little on hover where motion is welcome. Inherited and up-pulled events carry a dashed edge and
+ * a "From <node>" caption; a cancelled event is struck through and says so; a busy
  * time reads "Busy". Colour is never the only signal (design §3.9).
  */
 import { cn } from '@/lib/utils';
 import { chipLabel, chipWords, type ChipWords } from '@/lib/calendar/chip-label';
 import type { Chip } from '@/lib/calendar/placement';
+import type { Tint } from '@/lib/calendar/sources/calendar-sources';
 import { ZoneBadge } from './ZoneBadge';
+import { TINT_CHIP } from './tints';
 
 export type ChipDensity = 'cell' | 'column' | 'row';
 
@@ -15,6 +18,8 @@ interface EventChipProps {
   displayZone: string;
   nodeName: (id: string) => string;
   density: ChipDensity;
+  /** The colour of the calendar it comes from. */
+  tint: Tint;
   /** Inside a grid the grid is the tab stop, so its chips are reached through the day instead. */
   inGrid: boolean;
   onOpen: (chip: Chip) => void;
@@ -22,17 +27,18 @@ interface EventChipProps {
   style?: React.CSSProperties;
 }
 
-const TONE: Record<Chip['origin'], string> = {
-  own: 'border-primary bg-primary/10',
-  inherited: 'border-muted-foreground bg-muted',
-  up_pulled: 'border-muted-foreground bg-muted',
+const EDGE: Record<Chip['origin'], string> = {
+  own: 'border-solid',
+  inherited: 'border-dashed',
+  up_pulled: 'border-dashed',
 };
 
 function Words({ words, density, zone }: { words: ChipWords; density: ChipDensity; zone: string }): JSX.Element {
   const title: JSX.Element = <span className={cn('truncate font-medium', words.cancelled && 'line-through')}>{words.title}</span>;
   return (
     <>
-      <span className={cn('flex min-w-0 items-center gap-1', density === 'row' && 'w-28 shrink-0')}>
+      {/* The time keeps its width beside a title that truncates: shrunk, it ran under the title. */}
+      <span className={cn('flex items-center gap-1', density === 'column' ? 'min-w-0' : 'shrink-0', density === 'row' && 'w-28')}>
         <span className="shrink-0 tabular-nums text-muted-foreground">{words.time}</span>
         {density === 'row' && words.clock !== null && <span className="shrink-0 text-xs text-muted-foreground">{words.clock}</span>}
         {words.badge !== null && density !== 'cell' && <ZoneBadge label={words.badge} zone={zone} />}
@@ -46,7 +52,7 @@ function Words({ words, density, zone }: { words: ChipWords; density: ChipDensit
   );
 }
 
-export function EventChip({ chip, displayZone, nodeName, density, inGrid, onOpen, className, style }: EventChipProps): JSX.Element {
+export function EventChip({ chip, displayZone, nodeName, density, tint, inGrid, onOpen, className, style }: EventChipProps): JSX.Element {
   const words: ChipWords = chipWords(chip, displayZone, nodeName);
   return (
     <button
@@ -55,18 +61,21 @@ export function EventChip({ chip, displayZone, nodeName, density, inGrid, onOpen
       aria-label={chipLabel(chip, displayZone, nodeName)}
       data-testid="calendar-event-chip"
       data-origin={chip.origin}
+      data-tint={tint}
       onClick={(e: React.MouseEvent): void => {
         e.stopPropagation();
         onOpen(chip);
       }}
       style={style}
       className={cn(
-        'flex w-full min-w-0 overflow-hidden rounded-sm border-l-4 text-left text-xs text-foreground',
+        'flex w-full min-w-0 overflow-hidden rounded-md border-l-4 text-left text-xs text-foreground shadow-sm',
+        'transition-[background-color,transform,box-shadow] duration-150 motion-safe:hover:-translate-y-px motion-safe:hover:shadow',
         'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
         density === 'cell' && 'items-center gap-1 px-1 py-0.5',
         density === 'column' && 'flex-col items-stretch px-1.5 py-1',
         density === 'row' && 'min-h-[44px] items-center gap-3 px-3 py-2 text-sm',
-        TONE[chip.origin],
+        TINT_CHIP[tint],
+        EDGE[chip.origin],
         className,
       )}
     >

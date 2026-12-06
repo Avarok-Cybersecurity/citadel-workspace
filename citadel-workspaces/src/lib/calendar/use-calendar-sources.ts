@@ -3,7 +3,8 @@
  * whenever a change touches it (change-routing.ts), whether the kernel said so (`StorageChanged`)
  * or another window did on the `cal` topic. The node's own events, what members posted, the
  * member's private events, what ancestors project here, and what the pages below pull up; the
- * last two need the tree around the node, walked once per mount (tree-walk.ts).
+ * last two need the tree around the node, walked once per mount (tree-walk.ts). A chat's pane
+ * reads the chat's events and the member's own, and walks nothing.
  *
  * Two reads of one source can be in flight at once (a change arriving mid-read); only the newest
  * one's answer is kept, so an older, slower read cannot overwrite a newer one.
@@ -20,7 +21,10 @@ import { readSource } from './read-sources';
 import type { CalendarAction, CalendarEntry, EntrySource } from './store';
 import { chainOf, descendantsOf } from './tree-walk';
 
-const SOURCES: readonly EntrySource[] = ['node', 'authored', 'private', 'inherited', 'up_pulled'];
+/** What a pane reads: a page's sources, or a chat's (its own events and the member's), which nothing propagates to. */
+const SOURCES: Readonly<Record<Place, readonly EntrySource[]>> = { page: ['node', 'authored', 'private', 'inherited', 'up_pulled'], chat: ['chat', 'private'] };
+
+export type Place = 'page' | 'chat';
 
 interface Got {
   readonly entries: CalendarEntry[];
@@ -48,10 +52,11 @@ async function readOne(ports: CalendarPorts, engine: CalendarEngine, source: Ent
   return { ...(await readSource(ports, engine, source, node)), limitedTo: null };
 }
 
-export function useCalendarSources(ports: CalendarPorts, engine: CalendarEngine, node: string, dispatch: (action: CalendarAction) => void): void {
+export function useCalendarSources(ports: CalendarPorts, engine: CalendarEngine, node: string, place: Place, dispatch: (action: CalendarAction) => void): void {
   useEffect(() => {
     let live: boolean = true;
-    const around: Promise<Around> = aroundOf(ports, engine, node);
+    const alone: Around = { node, chain: [node], below: new Set() };
+    const around: Promise<Around> = place === 'chat' ? Promise.resolve(alone) : aroundOf(ports, engine, node);
     const latest: Map<EntrySource, number> = new Map();
     const read = async (source: EntrySource): Promise<void> => {
       const turn: number = (latest.get(source) ?? 0) + 1;
@@ -68,17 +73,18 @@ export function useCalendarSources(ports: CalendarPorts, engine: CalendarEngine,
     const reread = (sources: readonly EntrySource[]): void => {
       if (live) for (const source of sources) void read(source);
     };
-    for (const source of SOURCES) void read(source);
+    for (const source of SOURCES[place]) void read(source);
     // A walk of the tree that failed leaves only this node's own keys routable; up_pulled says it failed.
     const route = (pick: (a: Around) => EntrySource[]): void => {
-      void around.then((a: Around) => reread(pick(a)), (): void => reread(pick({ node, chain: [node], below: new Set() })));
+      void around.then((a: Around) => reread(pick(a)), (): void => reread(pick(alone)));
     };
     const offStorage: Unsubscribe = ports.onStorageChanged((change: StorageChange): void => route((a: Around) => sourcesOfStorageChange(change, a)));
-    const offTopic: () => void = listenCal(ports, engine, (change: CalChange): void => route((a: Around) => sourcesOfTopicChange(change, a)));
+    // Another window's change in a chat can only be to the chat's events: its private ones are not announced.
+    const offTopic: () => void = listenCal(ports, engine, (change: CalChange): void => route((a: Around) => (place === 'chat' ? ['chat'] : sourcesOfTopicChange(change, a))));
     return (): void => {
       live = false;
       offStorage();
       offTopic();
     };
-  }, [ports, engine, node, dispatch]);
+  }, [ports, engine, node, place, dispatch]);
 }

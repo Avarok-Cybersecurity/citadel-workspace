@@ -9,7 +9,8 @@ import { formatDayLong, formatDayShort, formatMonth, zoneAbbreviation } from '@/
 import type { CivilDate } from '@/lib/calendar/generated/CivilDate';
 import type { CivilDateTime } from '@/lib/calendar/generated/CivilDateTime';
 import { place, type Chip, type GridPlacement } from '@/lib/calendar/placement';
-import type { CalendarAction, CalendarState, CalendarView } from '@/lib/calendar/store';
+import type { CalendarAction, CalendarEntry, CalendarState, CalendarView } from '@/lib/calendar/store';
+import type { Tint } from '@/lib/calendar/sources/calendar-sources';
 import { AgendaView } from './AgendaView';
 import { CalendarNotices } from './CalendarNotices';
 import { CalendarToolbar } from './CalendarToolbar';
@@ -19,6 +20,10 @@ import { WeekView } from './WeekView';
 
 export interface CalendarTabProps {
   state: CalendarState;
+  /** What to show (sources/aggregate.ts): the context's events, or every calendar left on. */
+  entries: ReadonlyMap<string, CalendarEntry>;
+  /** The colour of the calendar an entry comes from, by its key. */
+  tintOf: (entryKey: string) => Tint;
   dispatch: (action: CalendarAction) => void;
   engine: CalendarEngine;
   /** The member reading: whose busy-only events show their titles. */
@@ -48,12 +53,12 @@ function headingFor(view: CalendarView, cursor: CivilDate, days: CivilDate[]): s
   return formatMonth(cursor);
 }
 
-export function CalendarTab({ state, dispatch, engine, viewer, displayZone, node, nodeName, now, onOpenChip, onCreate }: CalendarTabProps): JSX.Element {
+export function CalendarTab({ state, entries, tintOf, dispatch, engine, viewer, displayZone, node, nodeName, now, onOpenChip, onCreate }: CalendarTabProps): JSX.Element {
   const { view, cursor } = state;
   const today: CivilDate = now.date;
   const [focusAgenda, setFocusAgenda] = useState<boolean>(false);
   const days: CivilDate[] = useMemo(() => daysFor(view, cursor, engine), [view, cursor, engine]);
-  const placement: GridPlacement = useMemo(() => place(state.entries.values(), days, displayZone, viewer, engine), [state.entries, days, displayZone, viewer, engine]);
+  const placement: GridPlacement = useMemo(() => place(entries.values(), days, displayZone, viewer, engine), [entries, days, displayZone, viewer, engine]);
   const nodeRuler: { zone: string; hourStarts: bigint[]; } | null = useMemo(() => {
     if (node.zone === null || node.zone === displayZone || (view !== 'week' && view !== 'day')) return null;
     const first: CivilDate = days[0] as CivilDate;
@@ -75,7 +80,8 @@ export function CalendarTab({ state, dispatch, engine, viewer, displayZone, node
     dispatch({ type: 'focus', date });
   };
 
-  const shared: { cursor: CivilDate; today: CivilDate; placement: GridPlacement; displayZone: string; nodeName: (id: string) => string; nav: CalendarEngine; onOpenChip: (chip: Chip) => void; onFocus: (date: CivilDate) => void; onOpenDay: (date: CivilDate) => void; onCreate: ((date: CivilDate) => void) | null; onMore: (date: CivilDate) => void; } = { cursor, today, placement, displayZone, nodeName, nav: engine, onOpenChip, onFocus, onOpenDay: openDay, onCreate, onMore: openDay };
+  const chipTint: (chip: Chip) => Tint = useCallback((chip: Chip): Tint => tintOf(chip.entryKey), [tintOf]);
+  const shared: { cursor: CivilDate; today: CivilDate; placement: GridPlacement; displayZone: string; nodeName: (id: string) => string; nav: CalendarEngine; onOpenChip: (chip: Chip) => void; tintOf: (chip: Chip) => Tint; onFocus: (date: CivilDate) => void; onOpenDay: (date: CivilDate) => void; onCreate: ((date: CivilDate) => void) | null; onMore: (date: CivilDate) => void; } = { cursor, today, placement, displayZone, nodeName, nav: engine, onOpenChip, tintOf: chipTint, onFocus, onOpenDay: openDay, onCreate, onMore: openDay };
   return (
     <div className="flex min-w-0 flex-col gap-3" data-testid="calendar-tab">
       <CalendarToolbar

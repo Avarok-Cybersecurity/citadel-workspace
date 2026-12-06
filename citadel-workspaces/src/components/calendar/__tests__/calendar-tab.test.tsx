@@ -24,7 +24,7 @@ function Tab({ view, zone = 'America/New_York' }: { view: CalendarView; zone?: s
   });
   const withOthers: CalendarState = JULY_WEEK.filter((e) => e.source !== 'node').reduce((s, e) => ({ ...s, entries: new Map([...s.entries, [e.key, e]]) }), state);
   return (
-    <CalendarTab state={withOthers} dispatch={dispatch} engine={engine} viewer={VIEWER} displayZone={zone}
+    <CalendarTab state={withOthers} entries={withOthers.entries} tintOf={(): 'violet' => 'violet'} dispatch={dispatch} engine={engine} viewer={VIEWER} displayZone={zone}
       node={{ id: 'n1', name: 'Platform', zone: 'America/New_York' }} nodeName={(id: string): string => NAMES[id] ?? id}
       now={NOW} onOpenChip={(): void => {}} onCreate={(): void => {}} />
   );

@@ -1990,6 +1990,9 @@ jobs:
           # The Calendar's grids and views on the shipped engine: every day reached by keyboard through
           # one roving tab stop, 44px targets and no sideways scroll at 375px, axe clean at rest.
           - { name: Calendar grid and views, run: 'npm run check:calendar-grid' }
+          # The Calendar's guide row and its paths, the context and everything views, and the Calendar added at
+          # every place it offers (a member, a page, the workspace, a group chat, a chat): 44px, axe, at 1280 and 390.
+          - { name: Calendar guide and views, run: 'npm run check:calendar-guide' }
           - { name: Docs scroll frames, run: 'npm run check:cdoc-scroll-perf' }
     # Measured about 4 minutes for the gate plus 3-4 of setup in UI run 113773787106; this bounds a hang.
     timeout-minutes: 15

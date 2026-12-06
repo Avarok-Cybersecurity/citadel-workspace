@@ -31,11 +31,7 @@ pub(super) async fn people<R: Ratchet + Send + Sync + 'static>(
     scope: &InstallScope,
 ) -> Step<Vec<String>> {
     let mut users = members(kernel).await?;
-    match scope {
-        InstallScope::Users(named) => users.extend(named.iter().cloned()),
-        InstallScope::SelfOnly(user) => users.push(user.clone()),
-        _ => {}
-    }
+    users.extend(scope.named_members().iter().cloned());
     Ok(users)
 }
 
