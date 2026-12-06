@@ -14,6 +14,9 @@ import { readFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { deriveGates, nodeRequirement } from './ci-gates.mjs';
 
+/** The package whose production build is dist/ (preflight-build-first.mjs). */
+const BUNDLE_AREA = 'citadel-workspaces';
+
 /**
  * Gates that genuinely cannot run on a checkout, keyed by command, with what they need.
  * The key is the script path (`scripts/x.mjs`) or the whole npm command.
@@ -115,8 +118,9 @@ export function derivedChecks(root) {
       env: gate.env,
       kind: gate.heavy ? 'heavy' : 'static',
       // The `npm run build` before a gate builds dist/; `readsBuild` gates judge it (lib/ci-gates.mjs).
-      buildsDist: gate.prerequisite,
-      readsBuild: gate.readsBuild,
+      // dist/ is the UI bundle: a build in another package (client-ts, before its tests) is not it.
+      buildsDist: gate.prerequisite && area === BUNDLE_AREA,
+      readsBuild: gate.readsBuild && area === BUNDLE_AREA,
       area,
       script: script ? relative(root, script) : null,
       sources: gate.sources,

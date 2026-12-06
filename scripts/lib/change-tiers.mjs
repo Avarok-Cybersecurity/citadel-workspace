@@ -48,23 +48,25 @@ export function crateOf(path, crateDirs) {
  * when its own source mentions the change's top-level directory, or the changed file itself is
  * the gate. A gate that reads everything through `git ls-files` names no directory; those are
  * matched by the `wholeRepo` flag the caller computes, and always run.
- * `inputs` names single files outside its area it reads: a production build's root manifest and lockfile.
+ * A gate that DECLARES its inputs (a production build and what judges it: preflight-derived.mjs,
+ * BUILD_INPUTS) is selected by those paths alone. Its source is not read: a history comment that
+ * named docs/ or the agent put a build on pushes that cannot move the bundle, and a build costs a
+ * lock and a minute.
  */
 export function gateIsRelevant({ script, source, cwdArea, wholeRepo, browser, inputs }, paths) {
   if (typeof browser !== 'boolean') throw new Error(`gate ${script}: relevance.browser must be true or false`);
   if (!Array.isArray(inputs)) throw new Error(`gate ${script}: relevance.inputs must list the paths it reads beyond its area`);
+  if (inputs.length > 0) return paths.some((path) => path === script || readsPath(inputs, path));
   if (wholeRepo) return true;
   return paths.some((path) => {
-    if (path === script || inputs.includes(path)) return true;
+    if (path === script) return true;
     const top = path.split('/')[0];
     if (cwdArea !== null && top === cwdArea) return true;
     // A static gate costs ~0.1 s in parallel, so a wide match is free and a narrow one was tried:
     // it dropped `doc file refs` (it walks from '.') and `sync image has its scripts` (it follows
     // the paths another script names) off directories they read. A browser gate costs minutes and
-    // reads citadel-workspaces/ through its harness or dist/, so it gets the whole-name match. So
-    // does a production build and what judges it: "Citadel Docs" in the bundle report put a build
-    // on every docs push.
-    return browser || inputs.length > 0 ? namesTopLevel(source, top) : source.includes(top);
+    // reads citadel-workspaces/ through its harness or dist/, so it gets the whole-name match.
+    return browser ? namesTopLevel(source, top) : source.includes(top);
   });
 }
 

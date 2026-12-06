@@ -40,6 +40,19 @@ test('a gate is relevant when its source names the top-level directory, or it is
   assert.equal(gateIsRelevant({ ...gate, source: '', cwdArea: 'citadel-workspaces' }, ['citadel-workspaces/x']), true);
 });
 
+test('a gate with declared inputs is selected by them alone: prose in its source selects nothing', () => {
+  // A history comment naming docs/ and the agent once put a production build on such pushes.
+  const source = "// was moved out of docs/ when citadel-internal-service grew its own copy\nexecFileSync('git', ['ls-files'])";
+  const gate = { script: 'citadel-workspaces/scripts/check-bundle-budget.mjs', source, cwdArea: 'citadel-workspaces', wholeRepo: true, browser: false,
+    inputs: ['citadel-workspaces', 'citadel-internal-service/typescript-client', 'package-lock.json'] };
+  assert.equal(gateIsRelevant(gate, ['docs/TESTING.md']), false, 'prose names docs/');
+  assert.equal(gateIsRelevant(gate, ['citadel-internal-service', 'citadel-internal-service/citadel-internal-service/src/lib.rs']), false, 'prose names the agent');
+  assert.equal(gateIsRelevant(gate, ['citadel-internal-service', 'citadel-internal-service/typescript-client/src/index.ts']), true);
+  assert.equal(gateIsRelevant(gate, ['package-lock.json']), true);
+  assert.equal(gateIsRelevant(gate, ['package-lock.json.bak']), false, 'an input is a path, not a prefix of a name');
+  assert.equal(gateIsRelevant(gate, ['citadel-workspaces/scripts/check-bundle-budget.mjs']), true);
+});
+
 test('a gate that lists every tracked file reads the whole repo', () => {
   assert.equal(readsWholeRepo("execFileSync('git', ['ls-files'])"), true);
   assert.equal(readsWholeRepo("readdirSync(join(ROOT, 'docs'))"), false);
