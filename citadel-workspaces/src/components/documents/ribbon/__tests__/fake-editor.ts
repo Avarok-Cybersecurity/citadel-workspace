@@ -56,7 +56,7 @@ const NOWHERE: EditorPosition = new Uint8Array([0, 0]) as EditorPosition;
 export function editorState(caretFormatting: CaretFormatting, overrides: Partial<EditorState> = {}): EditorState {
   return {
     anchor: NOWHERE, head: NOWHERE, caret: null, selectionRects: [], caretPage: 0, pageCount: 1, composing: false, caretFormatting,
-    created: [], selectionText: { complete: true, text: '' }, story: { kind: 'body' }, ...overrides,
+    created: [], selectionText: { complete: true, text: '' }, story: { kind: 'body' }, origin: { kind: 'local' }, ...overrides,
   };
 }
 

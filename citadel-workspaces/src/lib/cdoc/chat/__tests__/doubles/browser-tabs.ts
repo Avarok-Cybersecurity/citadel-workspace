@@ -5,17 +5,9 @@
  */
 import type { ChatTabs } from '../../chat-ports';
 import { chatTabs, type ExclusiveLocks } from '../../chat-tabs';
+import { memoryExclusiveLocks } from '@/lib/storage/__tests__/doubles/memory-locks';
 
-export function memoryExclusiveLocks(): ExclusiveLocks {
-  const tails: Map<string, Promise<void>> = new Map<string, Promise<void>>();
-  return {
-    run: <T>(name: string, step: () => Promise<T>): Promise<T> => {
-      const next: Promise<T> = (tails.get(name) ?? Promise.resolve()).then(step);
-      tails.set(name, next.then((): void => undefined, (): void => undefined));
-      return next;
-    },
-  };
-}
+export { memoryExclusiveLocks };
 
 /**
  * Gives jsdom's navigator the Web Locks API's exclusive request (what webLocks() uses), backed by

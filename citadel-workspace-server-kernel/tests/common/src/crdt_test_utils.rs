@@ -1,7 +1,14 @@
 //! Real CRDT bytes for the Documents tests: the relay decodes every update and snapshot, so
 //! made-up bytes are refused before anything else is tested.
 
-use cdoc_crdt::{blank, ClientId, Doc};
+use cdoc_crdt::{blank, ClientId, Doc, PendingLimits};
+
+/// The test replicas' buffer for early operations: room for any log a test writes (PCND:
+/// cdoc-crdt has no default).
+const PENDING: PendingLimits = PendingLimits {
+    max_ops: 1 << 16,
+    max_bytes: 1 << 24,
+};
 
 /// One editor's replica, opened blank as an editor opens a new document. Each edit returns the
 /// update it makes, the bytes an editor appends.
@@ -26,7 +33,7 @@ impl Replica {
 
     /// Takes in another replica's update.
     pub fn absorb(&mut self, update: &[u8]) {
-        self.doc.apply_update(update).expect("apply");
+        self.doc.apply_update(update, PENDING).expect("apply");
     }
 
     /// A replica loaded from a snapshot, as a reader the server sent one has.

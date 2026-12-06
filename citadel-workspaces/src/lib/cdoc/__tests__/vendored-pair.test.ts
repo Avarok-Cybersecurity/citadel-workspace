@@ -1,5 +1,5 @@
 /**
- * The vendored cdoc-wasm is one fresh set. scripts/sync-cdoc-wasm.sh writes both artefacts
+ * The vendored cdoc-wasm is one fresh set. scripts/build-cdoc-engine.mjs (the parent's) writes both artefacts
  * (editor and PDF: binary, glue, declarations), the hyphenation patterns and PROVENANCE.json in
  * one run; a file changed by anything else (a hand copy, a merge that took one side, a stale
  * rebuild) no longer matches the hashes recorded beside it, and a glue from one build against a
@@ -52,12 +52,12 @@ describe('the vendored cdoc-wasm set', () => {
 
     it('has the binary PROVENANCE recorded', () => {
       const binary: string = publicPath(url);
-      expect(sha256(binary), 'public/cdoc changed without re-running scripts/sync-cdoc-wasm.sh').toBe(recorded().wasm_sha256);
+      expect(sha256(binary), 'public/cdoc changed without re-running scripts/build-cdoc-engine.mjs').toBe(recorded().wasm_sha256);
       expect(statSync(binary).size).toBe(recorded().wasm_bytes);
     });
 
     it('has the glue and declarations PROVENANCE recorded', () => {
-      expect(sha256(join(GENERATED, `cdoc_wasm_${name}.js`)), 'the glue changed without re-running the sync').toBe(recorded().glue_sha256);
+      expect(sha256(join(GENERATED, `cdoc_wasm_${name}.js`)), 'the glue changed without re-running scripts/build-cdoc-engine.mjs').toBe(recorded().glue_sha256);
       expect(sha256(join(GENERATED, `cdoc_wasm_${name}.d.ts`))).toBe(recorded().dts_sha256);
     });
 

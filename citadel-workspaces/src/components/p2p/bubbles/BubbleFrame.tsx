@@ -8,7 +8,7 @@
 import type { ReactNode } from 'react';
 import { AlertCircle } from 'lucide-react';
 import { MemberAvatar } from '@/components/shared/MemberAvatar';
-import { getBubbleStyles, BUBBLE_MAX_WIDTH, type ReplyableBubbleProps } from './types';
+import { getBubbleStyles, BUBBLE_BOX, BUBBLE_MAX_WIDTH, type ReplyableBubbleProps } from './types';
 import { ReplyQuote } from '@/components/chat/shared/ReplyQuote';
 import { BubbleFooter } from './BubbleFooter';
 import { ReactionChips } from '@/components/chat/shared/reactions/ReactionChips';
@@ -42,7 +42,7 @@ export function BubbleFrame({
         {showSenderName && !isOwn && (
           <span className="text-xs text-muted-foreground mb-1 px-1">{displayName}</span>
         )}
-        <div className={`min-w-0 rounded-lg px-3 py-2 ${getBubbleStyles(isOwn, isFailed)}`}>
+        <div className={`${BUBBLE_BOX} ${getBubbleStyles(isOwn, isFailed)}`} data-testid="message-bubble">
           {message.reply_to && <ReplyQuote quoted={quoted} isOwn={isOwn} />}
           {body}
           {isOwn && isFailed && (

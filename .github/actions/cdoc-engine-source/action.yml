@@ -1,0 +1,33 @@
+name: Document engine source
+description: >
+  citadel-docs at one commit, checked out where scripts/build-cdoc-engine.mjs builds it from
+  (target/cdoc-engine/citadel-docs), with the tools that commit pins: its rust-toolchain.toml's
+  compiler and wasm32 target, and its wasm-ship-tools action's wasm-bindgen (Cargo.lock) and
+  wasm-opt (scripts/wasm-tools.env). One place, for the validate check and the vendor workflow.
+inputs:
+  commit:
+    description: Full 40-character citadel-docs commit
+    required: true
+runs:
+  using: composite
+  steps:
+    - name: A full commit id
+      shell: bash
+      env:
+        COMMIT: ${{ inputs.commit }}
+      run: |
+        printf '%s' "$COMMIT" | grep -Eq '^[0-9a-f]{40}$' \
+          || { echo "::error::'$COMMIT' is not a full 40-character citadel-docs commit"; exit 1; }
+    - uses: actions/checkout@v4
+      with:
+        repository: Avarok-Cybersecurity/citadel-docs
+        ref: ${{ inputs.commit }}
+        path: target/cdoc-engine/citadel-docs
+        persist-credentials: false
+    - name: The commit's own compiler (rust-toolchain.toml)
+      shell: bash
+      working-directory: target/cdoc-engine/citadel-docs
+      run: rustup toolchain install && rustc --version
+    - uses: ./target/cdoc-engine/citadel-docs/.github/actions/wasm-ship-tools
+      with:
+        directory: target/cdoc-engine/citadel-docs

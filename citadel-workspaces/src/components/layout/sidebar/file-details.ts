@@ -12,6 +12,7 @@ import { peerDisplayName } from '@/lib/peer-display';
 import { formatDateTime } from '@/lib/format-time';
 import type { FileTransfer } from '@/lib/file-transfer';
 import type { RevfsDownloadRecord } from '@/lib/revfs/download-history';
+import type { AgentFileKey } from '@/lib/received-files/agent-file-action';
 
 export interface FileDetails {
   id: string;
@@ -25,6 +26,8 @@ export interface FileDetails {
   createdAt: string;
   /** Where the agent saved it, on the agent's filesystem. Not a URL. */
   savedTo: string;
+  /** How the agent knows it (the session, the source, the path it reported); null where it reported none. */
+  agentKey: AgentFileKey | null;
 }
 
 /** A row and the moment it arrived, so two sources can be ordered together. */
@@ -49,11 +52,15 @@ export function transferDetails(
       provenance: `Sent by ${name}`,
       createdAt: formatDateTime(transfer.updatedAt),
       savedTo: transfer.downloadPath ?? '',
+      agentKey: transfer.isIncoming && transfer.downloadPath
+        ? { cid: BigInt(transfer.recipient_cid), peerCid: BigInt(transfer.sender_cid), savedPath: transfer.downloadPath }
+        : null,
     },
   };
 }
 
-export function revfsDownloadDetails(record: RevfsDownloadRecord): DatedFileDetails {
+/** `owner`: the account that pulled it, whose session the agent recorded the pull on; null when unknown. */
+export function revfsDownloadDetails(record: RevfsDownloadRecord, owner: bigint | null): DatedFileDetails {
   return {
     at: record.downloadedAt,
     details: {
@@ -65,6 +72,7 @@ export function revfsDownloadDetails(record: RevfsDownloadRecord): DatedFileDeta
       provenance: `Downloaded from ${record.sourceLabel}`,
       createdAt: formatDateTime(record.downloadedAt),
       savedTo: record.savedTo,
+      agentKey: owner === null || record.savedTo === '' ? null : { cid: owner, peerCid: record.sourceCid, savedPath: record.savedTo },
     },
   };
 }

@@ -14,6 +14,8 @@ interface NodeChatHeaderProps {
   typing: readonly string[];
   /** The channel's rules; null when it has none. */
   rules: string | null;
+  /** The roster and typing line are in the document's title bar (NodeChatTitleNote): only the rules stay. */
+  documentShown: boolean;
 }
 
 export function typingSentence(names: readonly string[]): string | null {
@@ -28,15 +30,32 @@ export function rosterSummary(roster: readonly RosterEntry[]): string {
   return `${roster.length} member${roster.length === 1 ? '' : 's'}, ${online} online`;
 }
 
-export function NodeChatHeader({ roster, typing, rules }: NodeChatHeaderProps): JSX.Element {
+/** Who is typing, always mounted, so a screen reader hears each change rather than only the first. */
+function TypingLine({ typed }: { typed: string | null }): JSX.Element {
+  return <span className="min-w-0 truncate text-primary-accent motion-safe:animate-pulse" aria-live="polite" data-testid="node-chat-typing">{typed ?? ''}</span>;
+}
+
+/** The header's roster and typing line where they stand in a document's title bar: whoever is typing, else the counts. */
+export function NodeChatTitleNote({ roster, typing }: { roster: readonly RosterEntry[] | null; typing: readonly string[] }): JSX.Element {
   const typed: string | null = typingSentence(typing);
   return (
+    <>
+      {typed === null && roster !== null && <span data-testid="node-chat-roster">{rosterSummary(roster)}</span>}
+      <TypingLine typed={typed} />
+    </>
+  );
+}
+
+export function NodeChatHeader({ roster, typing, rules, documentShown }: NodeChatHeaderProps): JSX.Element | null {
+  if (documentShown && rules === null) return null;
+  return (
     <div className="border-b border-border" data-testid="node-chat-header">
-      <div className="flex min-h-11 flex-wrap items-center gap-x-3 gap-y-1 px-4 py-2 text-sm">
-        {roster !== null && <span className="text-muted-foreground" data-testid="node-chat-roster">{rosterSummary(roster)}</span>}
-        {/* Always mounted, so a screen reader hears each change rather than only the first. */}
-        <span className="min-w-0 truncate text-primary-accent motion-safe:animate-pulse" aria-live="polite" data-testid="node-chat-typing">{typed ?? ''}</span>
-      </div>
+      {!documentShown && (
+        <div className="flex min-h-11 flex-wrap items-center gap-x-3 gap-y-1 px-4 py-2 text-sm">
+          {roster !== null && <span className="text-muted-foreground" data-testid="node-chat-roster">{rosterSummary(roster)}</span>}
+          <TypingLine typed={typingSentence(typing)} />
+        </div>
+      )}
       {rules !== null && (
         <div className="px-4 py-2 bg-primary/20 border-t border-primary/40" data-testid="channel-rules">
           <p className="text-sm text-primary-accent">{rules}</p>

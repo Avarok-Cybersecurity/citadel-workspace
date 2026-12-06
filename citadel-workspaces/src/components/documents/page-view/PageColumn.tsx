@@ -9,10 +9,11 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, typ
 import type { PageRenderer } from '@/lib/cdoc/paint/page-renderer';
 import { deviceScale, type DeviceScale } from '@/lib/cdoc/paint/units';
 import type { OverlayScene } from '@/lib/cdoc/paint/overlay-painter';
-import type { PageRect } from '@/lib/cdoc/editor/controller';
+import type { AnchorMove, PageRect, StateOrigin } from '@/lib/cdoc/editor/controller';
+import { useSteadyView } from './use-steady-view';
 import type { OverlayContextOf } from './PageOverlays';
 import { PageCanvas } from './PageCanvas';
-import { currentPage, deviceResidue, layoutPages, pageLeft, pagePointBy, revealScrollTop, type PageBox, type PageLayout } from './page-layout';
+import { currentPage, deviceResidue, layoutPages, pageLeft, pagePointBy, type PageBox, type PageLayout } from './page-layout';
 import { useWarmPages, type WarmPages } from './use-warm-pages';
 import type { PaintAhead } from './warm-pages';
 import type { PagePoint } from '@/lib/cdoc/editor/input/pointer';
@@ -20,8 +21,6 @@ import { INITIAL_ZOOM, zoomBySteps, zoomByWheel } from './zoom';
 
 /** Space between pages and around the column, CSS px. */
 export const PAGE_GAP_PX: number = 24;
-/** Room kept between the caret and the viewport's top or bottom when it is scrolled into view, CSS px. */
-const CARET_MARGIN_PX: number = 24;
 
 export interface PageStatus {
   readonly current: number;
@@ -30,6 +29,8 @@ export interface PageStatus {
 
 export interface ColumnEditing {
   readonly revisionOf: (page: number) => number;
+  /** What the editor puts over a page besides its overlays (the table borders' handles). */
+  readonly decorate: (page: number, scale: DeviceScale) => ReactNode;
   readonly sceneOf: (page: number, scale: DeviceScale) => OverlayScene;
   readonly overlayContext: OverlayContextOf;
   /** The local caret: the hidden textarea sits there, so an IME's candidate window does too. */
@@ -42,6 +43,12 @@ export interface ColumnEditing {
   readonly focusRing: boolean;
   /** PageUp and PageDown: put the caret at a page point, extending the selection or not. */
   readonly moveCaretTo: (point: PagePoint, extend: boolean) => void;
+  /** What produced the editor's latest state: only a local one scrolls the caret into view (use-steady-view.ts). */
+  readonly origin: StateOrigin;
+  /** The content at these page points is what peers' updates must not move on screen. */
+  readonly anchorScrollAt: (points: readonly PagePoint[]) => void;
+  /** Subscribes to how far each peer's update moved that content. */
+  readonly anchorMoves: (listener: (move: AnchorMove) => void) => () => void;
 }
 
 export interface PageColumnProps {
@@ -83,11 +90,6 @@ function place(box: PageBox, columnWidth: number, origin: ColumnOrigin, dpr: num
 function caretBox(layout: PageLayout, caret: PageRect | null, columnWidth: number, origin: ColumnOrigin, dpr: number): Placed | undefined {
   const box: PageBox | undefined = caret === null ? undefined : layout.boxes[caret.page];
   return box === undefined ? undefined : place(box, columnWidth, origin, dpr);
-}
-
-function samePlace(a: PageRect | null, b: PageRect | null): boolean {
-  if (a === null || b === null) return a === b;
-  return a.page === b.page && a.rect.x === b.rect.x && a.rect.y === b.rect.y && a.rect.height === b.rect.height;
 }
 
 function caretAnchor(placed: Placed | undefined, caret: PageRect | null, scale: DeviceScale): { top: number; left: number } {
@@ -182,21 +184,10 @@ export function PageColumn({ renderer, sizes, zoom, dpr, onZoomChange, onPageSta
     return true;
   };
 
-  // The caret stays in view after every command: a move that takes it off screen scrolls to it.
-  // Only a caret that moved does; a zoom, a relayout, or a state that left it where it was (every
-  // viewport report answers with one) under a caret the person scrolled away from does not.
-  const revealed: MutableRefObject<PageRect | null> = useRef<PageRect | null>(null);
-  useEffect((): void => {
-    if (samePlace(revealed.current, caret)) return;
-    revealed.current = caret;
-    const el: HTMLDivElement | null = scroller.current;
-    const box: PageBox | undefined = caret === null || layout === null ? undefined : layout.boxes[caret.page];
-    if (el === null || caret === null || box === undefined) return;
-    const css: number = deviceScale(zoom, dpr).css;
-    const top: number = box.top + caret.rect.y * css;
-    const to: number | null = revealScrollTop(top, top + caret.rect.height * css, el.scrollTop, el.clientHeight, CARET_MARGIN_PX);
-    if (to !== null) el.scrollTop = to;
-  }, [caret, layout, zoom, dpr, scroller]);
+  useSteadyView({
+    scroller, layout, css: deviceScale(zoom, dpr).css, viewTop: viewport.top, viewHeight: viewport.height, caret,
+    origin: editing?.origin ?? null, anchorScrollAt: editing?.anchorScrollAt ?? null, anchorMoves: editing?.anchorMoves ?? null,
+  });
 
   const [paintError, setPaintError] = useState<string | null>(null);
   const onPaintError: (error: unknown) => void = useCallback((error: unknown): void => setPaintError(messageOf(error)), []);
@@ -229,6 +220,7 @@ export function PageColumn({ renderer, sizes, zoom, dpr, onZoomChange, onPageSta
             <PageCanvas
               key={box.pageNumber} renderer={renderer} placed={place(box, columnWidth, origin, dpr)} zoom={zoom} dpr={dpr} pageCount={total}
               onPaintError={onPaintError} revision={editing?.revisionOf(box.pageNumber) ?? 0} priority={warm.visible.has(box.pageNumber) ? 'visible' : 'ahead'}
+              decoration={editing?.decorate(box.pageNumber, deviceScale(zoom, dpr)) ?? null}
               overlay={editing === null || sizes === null ? null : {
                 width: sizes[2 * box.pageNumber], height: sizes[2 * box.pageNumber + 1],
                 scene: editing.sceneOf(box.pageNumber, deviceScale(zoom, dpr)), contextOf: editing.overlayContext, caretShown: editing.caretShown,

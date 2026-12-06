@@ -29,8 +29,8 @@ export const NO_ACTIONS = {
 
 const ME = 1n;
 const ADA_CID = 2n;
-const ADA = { cid: ADA_CID, username: 'ada', displayName: 'Ada Lovelace', isOnline: true, isConnected: true, connectionPath: null };
-const GRACE = { cid: 3n, username: 'grace', displayName: 'Grace Hopper', isOnline: true, isConnected: false, connectionPath: null };
+export const ADA = { cid: ADA_CID, username: 'ada', displayName: 'Ada Lovelace', isOnline: true, isConnected: true, connectionPath: null };
+export const GRACE = { cid: 3n, username: 'grace', displayName: 'Grace Hopper', isOnline: true, isConnected: false, connectionPath: null };
 const today = (h, m) => new Date().setHours(h, m, 0, 0);
 
 const file = (dir, name, size, type, by, at, state) => ({
@@ -59,8 +59,14 @@ const TRANSFERS = [
   { id: 't3', name: 'launch-slides.pptx', status: 'failed', percent: 18, figure: 'Failed', line: 'To Ada Lovelace · the connection dropped' },
 ];
 
-/** The screen the redesign draws, from the parts FileManagerContent assembles, in a given state. */
-function Screen({ path = '/', view = 'list', selected = [], transfers = false, filter = '', storage = { kind: 'peer', cid: ADA_CID } }) {
+/**
+ * The screen the redesign draws, from the parts FileManagerContent assembles, in a given state.
+ * `recent` replaces the address bar and folder (Recently opened); `above` sits over the folder.
+ * @param {{ path?: string, view?: 'list' | 'grid', selected?: string[], transfers?: boolean, filter?: string,
+ *   storage?: { kind: 'server' } | { kind: 'peer', cid: bigint }, recent?: import('react').ReactNode | null,
+ *   above?: import('react').ReactNode, state?: import('@/contexts/WorkspaceContext').WorkspaceState }} props
+ */
+export function Screen({ path = '/', view = 'list', selected = [], transfers = false, filter = '', storage = { kind: 'peer', cid: ADA_CID }, recent = null, above = null, state = undefined }) {
   const isPeer = storage.kind === 'peer';
   const storageLabel = isPeer ? ADA.displayName : 'Server';
   const storageName = isPeer ? `Shared with ${ADA.displayName}` : 'Server Storage';
@@ -83,19 +89,21 @@ function Screen({ path = '/', view = 'list', selected = [], transfers = false, f
     </>
   );
   return (
-    <Shell>
+    <Shell state={state}>
       <div style={{ height: '100vh', width: '100%' }} className="flex min-w-0 flex-col bg-background" data-testid="fm-screen">
         <FileManagerTopBar
           storage={storage} peers={[ADA, GRACE]} peersLoading={false} peerName={isPeer ? storageLabel : null} onOpenStorage={NOTHING}
-          folder={{ filterText: filter, onFilterChange: NOTHING, onNewFolder: NOTHING, onUpload: NOTHING, upload: { kind: 'offered' } }}
+          recent={recent !== null} onOpenRecent={NOTHING}
+          folder={recent !== null ? null : { filterText: filter, onFilterChange: NOTHING, onNewFolder: NOTHING, onUpload: NOTHING, upload: { kind: 'offered' } }}
           transfers={{ active: 1, open: transfers, onToggle: NOTHING }}
         />
-        <FileManagerAddressBar
+        {recent}
+        {recent === null && <FileManagerAddressBar
           tree={TREE} path={path} onOpenFolder={NOTHING} back={path === '/' ? null : NOTHING} up={path === '/' ? null : NOTHING}
           countLabel={open ? itemCountLabel(open.children ?? []) : null} sortField="name" sortDirection="asc" onSortChange={NOTHING}
           view={view} onViewChange={NOTHING} onRefresh={NOTHING} refreshLabel={isPeer ? 'Sync with peer' : 'Refresh'}
-        />
-        <div className="flex min-h-0 flex-1 flex-col"><FileManagerBrowser fm={fm} v={v} tree={TREE} footer={footer} /></div>
+        />}
+        {recent === null && <div className="flex min-h-0 flex-1 flex-col">{above}<FileManagerBrowser fm={fm} v={v} tree={TREE} footer={footer} /></div>}
       </div>
     </Shell>
   );

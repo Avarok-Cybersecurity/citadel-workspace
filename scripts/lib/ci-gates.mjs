@@ -8,7 +8,9 @@
  *   npm run check:<name>              npm test
  *
  * plus `npm run build` when it is the first link of a chain ending in a gate
- * (`npm run build && npm run check:bundle`): the gate reads what the build wrote.
+ * (`npm run build && npm run check:bundle`): the gate reads what the build wrote. So does every
+ * gate in a LATER step of that job in the same directory (`readsBuild`): the PWA, source-map and
+ * Lighthouse steps judge the dist/ the bundle step built.
  */
 import { readJobs, stepRuns, substitute, workflowEnv } from './workflow-steps.mjs';
 
@@ -16,9 +18,12 @@ const GATE = /^(node\s+(--test\s+\S|(\.\.\/)?scripts\/[A-Za-z0-9_/-]+\.mjs)|npm\
 const PREREQUISITE = /^npm\s+run\s+build$/;
 const UNSAFE = /[|;<>`$(){}]/;
 /**
- * A job that installs a browser or brings Docker up runs gates that need more than the source:
- * a build, a browser, a served app. Such a gate is `heavy` only if EVERY job that runs it is --
- * the file-length gate runs in the Docker job too, and in a plain lint job.
+ * A STEP that installs a browser or brings Docker up runs gates that need more than the source.
+ * Classified by the step, not its job: the Production Docker Build job brings Docker up for the
+ * WASM glue and the images, but its bundle, PWA, source-map and Lighthouse steps need only a
+ * `vite build`, and marking them heavy for their job's sake kept every one of them off the hooks
+ * (#352 went red on a 0.8 KB budget overrun no local tier could see). A gate is `heavy` only if
+ * EVERY step that runs it is.
  */
 const HEAVY = /install-chromium\.sh|playwright install|docker compose/;
 
@@ -85,6 +90,8 @@ export function deriveGates({ text, source, resolveDir, seen }) {
   const gates = [];
   for (const job of readJobs(text)) {
     for (const row of job.rows) {
+      // The directories an earlier step of this job built (`npm run build && …`): later gates there read that build.
+      const built = new Set();
       for (const step of job.steps) {
         if (step.run === null || !stepRuns(step.if, row)) continue;
         let chains;
@@ -98,18 +105,20 @@ export function deriveGates({ text, source, resolveDir, seen }) {
         if (wd.includes('${{')) throw new Error(`${source} job '${job.id}': cannot resolve working-directory '${wd}'`);
         const cwd = resolveDir(wd);
         const env = { ...topEnv, ...literal(job.env), ...literal(step.env) };
-        const heavy = job.steps.some((s) => HEAVY.test(s.run ?? ''));
+        const heavy = HEAVY.test(step.run);
         for (const chain of chains) {
           for (const [i, command] of chain.entries()) {
             const key = `${cwd}\0${command.join(' ')}`;
             const known = seen.get(key);
+            const prerequisite = i < chain.length - 1;
+            const readsBuild = !prerequisite && (i > 0 || built.has(cwd));
             if (known) {
               known.sources.push(`${source}:${job.id}`);
               known.heavy = known.heavy && heavy;
+              known.readsBuild = known.readsBuild && readsBuild;
               if (job.nodeMajor !== null) known.nodeMajors.add(job.nodeMajor);
               continue;
             }
-            const prerequisite = i < chain.length - 1;
             const gate = {
               label: prerequisite ? `${label(command)} (for ${label(chain[chain.length - 1])})` : label(command),
               argv: command,
@@ -119,10 +128,12 @@ export function deriveGates({ text, source, resolveDir, seen }) {
               nodeMajors: new Set(job.nodeMajor === null ? [] : [job.nodeMajor]),
               prerequisite,
               heavy,
+              readsBuild,
             };
             seen.set(key, gate);
             gates.push(gate);
           }
+          if (chain.length > 1) built.add(cwd);
         }
       }
     }

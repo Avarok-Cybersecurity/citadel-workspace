@@ -10,7 +10,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type MutableRefObject } from 'react';
 import { useLocation, useNavigate, type NavigateFunction } from 'react-router-dom';
 import {
-  parseFileManagerLocation, resolveStorage, fileManagerHref,
+  parseFileManagerLocation, resolveStorage, fileManagerHref, recentlyOpenedHref,
   type FileManagerLocation, type FileManagerTarget, type StorageRef,
 } from '@/lib/file-manager-location';
 import { parentPath } from '@/lib/revfs/tree-queries';
@@ -27,6 +27,8 @@ export interface FileManagerPlace {
   /** Opens a file in its app (Citadel Docs): the address names the file, Back returns to its folder. */
   openFile: (path: string) => void;
   openStorage: (storage: OpenableStorage) => void;
+  /** Shows Recently opened in place of a storage; `location.recent` says it is shown. */
+  openRecent: () => void;
   /** Null when there is no folder to go back to, or nothing above. */
   back: (() => void) | null;
   up: (() => void) | null;
@@ -75,6 +77,10 @@ export function useFileManagerPlace(myCid: bigint | null): FileManagerPlace {
     go({ storage: next, path: '/', item: null, via: null });
   }, [go]);
 
+  const openRecent: () => void = useCallback((): void => {
+    void navigate(recentlyOpenedHref(routerLocation.search));
+  }, [navigate, routerLocation.search]);
+
   const previous: { visited: VisitedFolders; to: string } | null = goBack(visited);
   const back: (() => void) | null = previous === null || openable === null ? null : (): void => {
     setVisited(previous.visited);
@@ -86,5 +92,5 @@ export function useFileManagerPlace(myCid: bigint | null): FileManagerPlace {
     openable === null ? null : { storage: openable, path: at, item, via: openable.kind === 'peer' ? myCid : null }
   ), [openable, myCid]);
 
-  return { location, storage, path, openFolder: openPath, openFile: openPath, openStorage, back, up, locate };
+  return { location, storage, path, openFolder: openPath, openFile: openPath, openStorage, openRecent, back, up, locate };
 }

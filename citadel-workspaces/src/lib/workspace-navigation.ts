@@ -77,12 +77,13 @@ export const FILE_MANAGER_SECTION = 'files' as const;
 
 /**
  * The query keys the file manager owns: whose storage (`peer_id`), which folder
- * (`path`), which item a link points at (`item`), and who copied a peer link
- * (`via`; see file-manager-location.ts). Spelled once, here, so that every way
+ * (`path`), which item a link points at (`item`), who copied a peer link
+ * (`via`; see file-manager-location.ts), and a list shown instead of a storage
+ * (`list=recent`, Recently opened). Spelled once, here, so that every way
  * out of the section can drop all of them -- a key one exit forgot would ride
  * along into the next view and come back the next time the file manager opened.
  */
-export const FILE_MANAGER_KEYS = ['peer_id', 'path', 'item', 'via'] as const;
+export const FILE_MANAGER_KEYS = ['peer_id', 'path', 'item', 'via', 'list'] as const;
 
 /** The keys the workspace view reads, which a section replaces. */
 const WORKSPACE_VIEW_KEYS = ['nodeId', 'showP2P', 'channel', 'p2pUser'] as const;

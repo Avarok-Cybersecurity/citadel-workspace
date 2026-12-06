@@ -1,4 +1,5 @@
 import { FilePreviewDialog } from '@/components/layout/sidebar/FilePreviewDialog';
+import { useBrowserSavedFileIO, type SavedFileIO } from '@/lib/received-files/saved-file-io';
 import { FileTransferModal } from './FileTransferModal';
 import type { ChatFileSend } from './hooks/use-chat-file-send';
 import type React from 'react';
@@ -21,6 +22,7 @@ function PeerAlwaysAccept({ peerCid, peerName, accept }: { peerCid: bigint; peer
  * the composer like a dropped one, to go with the next Send.
  */
 export function ChatFileDialogs({ send, files, picker, peerName }: { send: ChatFileSend; files: FilePort; picker: TestIdAttribute; peerName: string }): JSX.Element {
+  const savedFileIO: SavedFileIO = useBrowserSavedFileIO();
   const { fileTransfer } = send;
   const onPicked = (e: React.ChangeEvent<HTMLInputElement>): void => {
     const files: File[] = Array.from(e.target.files ?? []);
@@ -32,7 +34,7 @@ export function ChatFileDialogs({ send, files, picker, peerName }: { send: ChatF
       {files.dialogKey !== null
         ? <FileTransferModal isOpen={send.dialogOpen} onClose={send.closeDialog} onSendFile={fileTransfer.handleSendFile} peerCid={files.dialogKey} />
         : <input ref={send.pickerRef} type="file" multiple className="hidden" onChange={onPicked} aria-hidden="true" tabIndex={-1} {...picker} />}
-      <FilePreviewDialog file={fileTransfer.openedFile} isOpen={fileTransfer.openedFile !== null} onClose={fileTransfer.closeOpenedFile} failure={fileTransfer.openFailure} />
+      <FilePreviewDialog file={fileTransfer.openedFile} isOpen={fileTransfer.openedFile !== null} onClose={fileTransfer.closeOpenedFile} failure={fileTransfer.openFailure} io={savedFileIO} />
       {files.dialogKey !== null && <PeerAlwaysAccept peerCid={BigInt(files.dialogKey)} peerName={peerName} accept={fileTransfer.handleAcceptTransfer} />}
     </>
   );

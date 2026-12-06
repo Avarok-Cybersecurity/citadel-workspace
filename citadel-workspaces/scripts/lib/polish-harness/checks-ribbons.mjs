@@ -14,6 +14,9 @@ async function openRibbon(page, url, scenario) {
 }
 
 async function showTab(page, tab) {
+  // On a phone the tabs are under the one row's More.
+  const more = page.getByTestId('docs-ribbon-more');
+  if (await more.count() > 0 && await more.getAttribute('aria-expanded') !== 'true') await more.click();
   await page.getByTestId(`docs-ribbon-tab-${tab}`).click();
   await page.getByTestId(`ribbon-${tab}-toolbar`).waitFor({ state: 'visible' });
   await settled(page);
@@ -103,10 +106,11 @@ async function popoversStayOnScreen({ page, url, viewport }) {
 /** A long refusal in the status line never pushes the toolbar down (on a phone the line sits under it). */
 async function statusNeverMovesTheToolbar({ page, url }) {
   await openRibbon(page, url, 'docs-ribbon-refusing');
-  const toolbar = page.getByTestId('ribbon-home-toolbar');
+  // Undo's toolbar: Home's, or on a phone the one row.
+  const toolbar = page.getByTestId('ribbon-undo').locator('xpath=ancestor::*[@role="toolbar"][1]');
   const before = await toolbar.evaluate((el) => el.getBoundingClientRect().top);
-  await page.getByTestId('docs-ribbon-tab-home').focus();
-  // Undo is a command at every width (its group never collapses); this one is refused.
+  await page.getByTestId('ribbon-undo').focus();
+  // Undo is a command at every width (in Home, or the phone's row); this one is refused.
   await page.getByTestId('ribbon-undo').click();
   const status = page.getByTestId('docs-ribbon-status');
   await status.filter({ hasText: 'Could not undo.' }).waitFor({ state: 'visible', timeout: 3000 });

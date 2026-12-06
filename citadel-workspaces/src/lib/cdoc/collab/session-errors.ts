@@ -5,13 +5,14 @@
 import type { DocumentRefusal } from 'citadel-workspace-client-ts';
 import type { MissingUnit } from '../editor/controller';
 import { SENDING_PAUSED_TEXT } from '@/lib/document-save/save-status-text';
+import { docVersionText } from './relay-limits';
 
 export type DocumentSessionProblem =
   /** The server refused a Documents request. */
   | { readonly kind: 'refused'; readonly refusal: DocumentRefusal }
   /** The server answered a request with "Permission denied: …". */
   | { readonly kind: 'permissionDenied'; readonly message: string }
-  /** A payload's `doc_version` is not the one this client reads and writes. */
+  /** A payload's `doc_version` is one this client does not read; `expected` is the one it writes. */
   | { readonly kind: 'docVersionMismatch'; readonly expected: number; readonly received: number; readonly where: string }
   /** A local payload is over the server's limit, so it was never sent. */
   | { readonly kind: 'tooLarge'; readonly what: 'update' | 'snapshot' | 'awareness'; readonly sizeBytes: number; readonly maxBytes: number }
@@ -45,7 +46,7 @@ function describeProblem(problem: DocumentSessionProblem): string {
     case 'permissionDenied':
       return problem.message;
     case 'docVersionMismatch':
-      return `${problem.where} is in document format ${problem.received}; this client reads format ${problem.expected}`;
+      return docVersionText(problem.where, problem.received, problem.expected);
     case 'tooLarge':
       return `The ${problem.what} is ${problem.sizeBytes} bytes; the server accepts at most ${problem.maxBytes}`;
     case 'editorFailed':
@@ -57,6 +58,11 @@ function describeProblem(problem: DocumentSessionProblem): string {
     case 'sendFailed':
       return `The ${problem.request} request could not be sent: ${causeOf(problem.cause)}`;
   }
+}
+
+/** A payload from a newer Citadel than this one: the document cannot open here until this app is updated. */
+export function needsNewerApp(problem: DocumentSessionProblem): boolean {
+  return problem.kind === 'docVersionMismatch' && problem.received > problem.expected;
 }
 
 /**

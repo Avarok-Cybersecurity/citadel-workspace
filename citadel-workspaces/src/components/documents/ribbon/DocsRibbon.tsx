@@ -6,10 +6,11 @@
  *
  * At desktop width the tabs and the chosen tab's toolbar share ONE row, the toolbar's overflow in
  * its More (RibbonOverflowToolbar), and the status line sits in the host's status bar
- * (`statusSlot`), under the page instead of over it. On a phone the tabs keep their row, the
- * groups fold to buttons, and the status line sits under the toolbar.
+ * (`statusSlot`), under the page instead of over it. On a phone the ribbon is one row of the
+ * most-used actions and More (PhoneRibbon), which discloses the tabs with their groups folded to
+ * buttons; the status line sits under it.
  */
-import { useState } from 'react';
+import { useCallback, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { TooltipProvider } from '@/components/ui/tooltip';
@@ -22,6 +23,8 @@ import { HomeRibbon } from './HomeRibbon';
 import { InsertRibbon } from './InsertRibbon';
 import { StoryBar } from './HeaderFooter';
 import { LayoutRibbon } from './LayoutRibbon';
+import { PhoneRibbon } from './PhoneRibbon';
+import { DocumentActionsContext, type OfferDocumentActions, type OpenDocumentActions } from './document-actions';
 import { useEditorController, useEditorState, type RibbonEditor } from './editor-context';
 import { RibbonContext, useRibbonValue, type Ribbon } from './ribbon-context';
 import type { RibbonEnvironment } from './ribbon-environment';
@@ -45,14 +48,19 @@ export interface DocsRibbonProps {
   readonly pictures: string | null;
   /** Where the status line sits at desktop width (the host's status bar); null puts it under the toolbar. */
   readonly statusSlot: HTMLElement | null;
+  /** What else drives the editor through this ribbon's runner (the page view's context menu). */
+  readonly children?: ReactNode;
 }
 
-export function DocsRibbon({ edit, commentAuthor, environment, pictures, statusSlot }: DocsRibbonProps): JSX.Element | null {
+export function DocsRibbon({ edit, commentAuthor, environment, pictures, statusSlot, children }: DocsRibbonProps): JSX.Element | null {
   const editor: RibbonEditor | null = useEditorController();
   const state: EditorState | null = useEditorState(editor);
   const compact: boolean = useIsMobile();
   const ribbon: Ribbon = useRibbonValue(editor, state, edit, environment, compact);
   const [tab, setTab] = useState<RibbonTab>('home');
+  // What opens the page view's context menu at the caret, once the page view offers it.
+  const [documentActions, setDocumentActions] = useState<OpenDocumentActions | null>(null);
+  const offerDocumentActions: OfferDocumentActions = useCallback((open: OpenDocumentActions | null): void => setDocumentActions((): OpenDocumentActions | null => open), []);
   // No ribbon until the editor has opened: controls with nothing to drive would only say so.
   if (editor === null) return null;
   // Where it never moves the toolbar: under it (a phone, or no status bar to sit in), where it
@@ -87,11 +95,12 @@ export function DocsRibbon({ edit, commentAuthor, environment, pictures, statusS
         <CdocFontFaces />
         <Tabs value={tab} onValueChange={(next: string): void => setTab(next as RibbonTab)} data-testid="docs-ribbon"
           className="border-b border-border bg-card px-2 py-1 sm:px-4">
-          {compact ? <>{tabs}<div className="mt-1">{contents}</div></> : <div className="flex min-w-0 items-center gap-2">{tabs}{contents}</div>}
+          {compact ? <PhoneRibbon tabs={tabs} contents={contents} documentActions={documentActions} /> : <div className="flex min-w-0 items-center gap-2">{tabs}{contents}</div>}
           <StoryBar />
           {compact || statusSlot === null ? status : createPortal(status, statusSlot)}
         </Tabs>
       </TooltipProvider>
+      <DocumentActionsContext.Provider value={offerDocumentActions}>{children}</DocumentActionsContext.Provider>
     </RibbonContext.Provider>
   );
 }

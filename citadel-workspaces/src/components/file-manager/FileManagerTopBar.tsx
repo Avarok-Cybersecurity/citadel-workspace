@@ -1,9 +1,9 @@
 /**
- * The file manager's top bar: which storage (a segmented P2P / Server switch,
- * with the peer inside P2P), a filter for the open folder, the transfers button
- * and New.
+ * The file manager's top bar: what is shown (a segmented Recent / P2P / Server
+ * switch, with the peer inside P2P), a filter for the open folder, the transfers
+ * button and New. Recent comes first: it is where a person goes back to work.
  */
-import { ArrowUpDown, ChevronDown, FolderPlus, Plus, Search, Server, Share2, Upload, X } from 'lucide-react';
+import { ArrowUpDown, ChevronDown, FolderPlus, History, Plus, Search, Server, Share2, Upload, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
@@ -21,6 +21,9 @@ export interface FileManagerTopBarProps {
   /** The open peer's name, or null when no peer storage is open. */
   peerName: string | null;
   onOpenStorage: (storage: OpenableStorage) => void;
+  /** Recently opened is shown instead of a storage. */
+  recent: boolean;
+  onOpenRecent: () => void;
   /** Null while there is no folder on screen to filter or add to. */
   folder: {
     filterText: string;
@@ -37,16 +40,19 @@ const SEGMENT: string = 'inline-flex h-[30px] items-center gap-[6px] rounded-[5p
 const ON: string = 'bg-primary text-primary-foreground';
 const OFF: string = 'text-muted-foreground hover:bg-surface hover:text-foreground';
 
-function StorageSwitch({ storage, peers, peersLoading, peerName, onOpenStorage }: Omit<FileManagerTopBarProps, 'folder' | 'transfers'>): JSX.Element {
-  const isServer: boolean = storage.kind === 'server';
-  const isP2P: boolean = !isServer;
+function StorageSwitch({ storage, peers, peersLoading, peerName, onOpenStorage, recent, onOpenRecent }: Omit<FileManagerTopBarProps, 'folder' | 'transfers'>): JSX.Element {
+  const isServer: boolean = !recent && storage.kind === 'server';
+  const isP2P: boolean = !recent && storage.kind !== 'server';
   const selected: bigint | null = storage.kind === 'peer' ? storage.cid : null;
   const choose = (cid: bigint): void => onOpenStorage({ kind: 'peer', cid });
   const pickerLabel: string = peerName === null ? 'Choose a peer' : `Peer: ${peerName}. Choose another`;
   const menu: JSX.Element = <StoragePeerMenuItems peers={peers} loading={peersLoading} selected={selected} onChoose={choose} />;
   return (
     <div className="flex min-w-0 items-center gap-[8px]">
-      <div className="inline-flex shrink-0 items-center gap-[4px] rounded-[7px] border border-border bg-background p-[2px]" role="group" aria-label="Storage">
+      <div className="inline-flex shrink-0 items-center gap-[4px] rounded-[7px] border border-border bg-background p-[2px]" role="group" aria-label="Show">
+        <button type="button" className={cn(SEGMENT, recent ? ON : OFF)} aria-pressed={recent} aria-label="Recently opened" onClick={onOpenRecent} data-testid="storage-recent">
+          <History className="h-[14px] w-[14px]" aria-hidden="true" />Recent
+        </button>
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
             <button type="button" className={cn(SEGMENT, isP2P ? ON : OFF)} aria-pressed={isP2P} aria-label="P2P Storage, end-to-end encrypted" data-testid="storage-p2p">
@@ -80,7 +86,7 @@ export function FileManagerTopBar(props: FileManagerTopBarProps): JSX.Element {
   const transfersLabel: string = transfers.active > 0 ? `Transfers, ${transfers.active} active` : 'Transfers';
   return (
     <div className="flex flex-wrap items-center gap-x-[12px] gap-y-[8px] border-b border-border bg-card px-[16px] py-[10px]">
-      <StorageSwitch storage={props.storage} peers={props.peers} peersLoading={props.peersLoading} peerName={props.peerName} onOpenStorage={props.onOpenStorage} />
+      <StorageSwitch storage={props.storage} peers={props.peers} peersLoading={props.peersLoading} peerName={props.peerName} onOpenStorage={props.onOpenStorage} recent={props.recent} onOpenRecent={props.onOpenRecent} />
       {folder && (
         <div className="relative order-last w-full md:order-none md:ml-auto md:w-[280px] lg:w-[340px]">
           <Search className="pointer-events-none absolute left-[10px] top-1/2 h-[14px] w-[14px] -translate-y-1/2 text-muted-foreground" aria-hidden="true" />

@@ -7,6 +7,7 @@
  */
 import { pageSizeCss, type DeviceScale } from '@/lib/cdoc/paint/units';
 import type { PagePoint } from '@/lib/cdoc/editor/input/pointer';
+import type { PageRect } from '@/lib/cdoc/editor/controller';
 
 export interface PageBox {
   readonly pageNumber: number;
@@ -102,4 +103,20 @@ export function revealScrollTop(top: number, bottom: number, viewTop: number, vi
   if (top - margin < viewTop) return Math.max(0, top - margin);
   if (bottom + margin > viewTop + viewHeight) return bottom + margin - viewHeight;
   return null;
+}
+
+/**
+ * The page point at `y` CSS px down the column (from a gap between pages, the next page's top):
+ * where the content the scroll anchors keep still is found (use-steady-view.ts).
+ */
+export function pointAtColumnY(layout: PageLayout, y: number, css: number): PagePoint | null {
+  const box: PageBox | undefined = layout.boxes.find((b: PageBox): boolean => b.top + b.height > y);
+  if (box === undefined) return null;
+  return { page: box.pageNumber, x: 0, y: Math.round(Math.max(0, y - box.top) / css) };
+}
+
+/** Where a page rect's top is in the column, CSS px. */
+export function columnTop(layout: PageLayout, at: PageRect, css: number): number | null {
+  const box: PageBox | undefined = layout.boxes[at.page];
+  return box === undefined ? null : box.top + at.rect.y * css;
 }

@@ -25,6 +25,7 @@ import { nodeOpeningPorts } from '@/components/p2p/chat-document/use-chat-docume
 import { dbDelete, dbPut } from '@/lib/storage-utils';
 import { readMarkKey } from '@/lib/chat/read-marks/read-mark-store';
 import { EMOJI_USAGE_KEY } from '@/lib/reactions/emoji-usage-store';
+import { harnessRecentStore } from '../harness-recent-store.js';
 
 const CHANNEL = 'chat-ux';
 const SELF = { cid: 1n, username: 'me', displayName: 'Me' };
@@ -96,13 +97,13 @@ function ChatUx({ markAt }) {
   const transport = useMemo(() => createNodeTransport({
     channelId: CHANNEL, nodeId: 'harness-node', channelName: 'Engine room', self: SELF,
     sendGate: createValueStore('harness-gate', /** @type {import('@/components/chat/group-restriction').GroupRestriction} */ ('allowed')), io, mintLocalId: () => `local-${Date.now()}`, now: Date.now,
-    roster: createValueStore('harness-roster', /** @type {readonly import('@/lib/chat/transport/read-receipts').RosterEntry[] | null} */ ([])), clock: browserClock, opening: nodeOpeningPorts('harness-chat-ux', () => false),
+    roster: createValueStore('harness-roster', /** @type {readonly import('@/lib/chat/transport/read-receipts').RosterEntry[] | null} */ ([])), clock: browserClock, opening: nodeOpeningPorts('harness-chat-ux', () => false), recent: harnessRecentStore,
   }), []);
   if (!ready) return null;
   return (
     <div style={{ height: '100vh' }} className="bg-background">
       <ConfirmDialogProvider><TooltipProvider>
-        <ChatPane transport={transport} pause={null} header={() => null} />
+        <ChatPane transport={transport} pause={null} header={() => null} titleBarNote={null} />
       </TooltipProvider></ConfirmDialogProvider>
     </div>
   );

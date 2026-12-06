@@ -13,6 +13,7 @@ import type { EditorOrigin } from '../../../editor/controller';
 import { createEditorOpener } from '../../../editor/editor-opener';
 import type { EditorSession } from '../../../editor/editor-session';
 import { NO_PICTURES } from '../../../__tests__/no-pictures';
+import type { SnapshotDiff } from '../../ports';
 
 export interface ReplicaSource<R> {
   readonly open: (from: EditorOrigin) => Promise<R>;
@@ -46,6 +47,20 @@ export async function baseSnapshot(): Promise<Uint8Array> {
   replica.dispose();
   return bytes;
 }
+
+/**
+ * SnapshotDiff for tests: the production shape (a runtime of its own, one replica in it over the
+ * snapshot, its diff, both gone) on the in-process runtime, because jsdom has no Worker for the
+ * app's (chat/chat-snapshot-diff.ts) to spawn.
+ */
+export const apartSnapshotDiff: SnapshotDiff = async (snapshot: Uint8Array, stateVector: Uint8Array): Promise<Uint8Array> => {
+  const replica: EditorSession = await realReplicas().open({ kind: 'snapshot', snapshot });
+  try {
+    return await replica.encodeDiff(stateVector);
+  } finally {
+    replica.dispose();
+  }
+};
 
 /** Types `text` one keystroke at a time: one local update each. */
 export async function typeInto(editor: EditorSession, text: string): Promise<void> {

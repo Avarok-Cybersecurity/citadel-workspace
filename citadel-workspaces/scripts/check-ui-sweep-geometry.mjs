@@ -21,6 +21,8 @@
  * The upload toast that says a push waits for the earlier transfer fits the screen and wraps a long file name.
  * An app tab's tall views (the Calendar's notification settings, its event form) scroll to their last element and clip nothing,
  * and nothing any scenario draws clips content it cannot show.
+ * Recently opened (first in the file manager's switch) and a peer view's live documents: 44px rows that open
+ * their chat, asking it to open that document, axe clean.
  * A HEIC and a TIFF in the picture viewer are decoded and drawn at their size inside the stage; a damaged one says why.
  * Serves the real components (see lib/polish-harness) and asserts bounding boxes, in Chromium and WebKit,
  * light and dark, at desktop and phone widths.
@@ -48,6 +50,8 @@ import { APP_SETTINGS_CHECKS } from './lib/polish-harness/checks-app-settings.mj
 import { DEV_MODE_CHECKS } from './lib/polish-harness/checks-dev-mode.mjs';
 import { AT_REST_CHECKS } from './lib/polish-harness/checks-at-rest.mjs';
 import { FILE_OPENER_CHECKS } from './lib/polish-harness/checks-file-openers.mjs';
+import { SAVED_FILE_CHECKS } from './lib/polish-harness/checks-saved-file.mjs';
+import { RECENTLY_OPENED_CHECKS } from './lib/polish-harness/checks-recently-opened.mjs';
 import { OUTAGE_CHECKS } from './lib/polish-harness/checks-outage.mjs';
 import { RECOVERY_ROUTE_CHECKS } from './lib/polish-harness/checks-recovery-route.mjs';
 import { UPLOAD_TOAST_CHECKS } from './lib/polish-harness/checks-upload-toast.mjs';
@@ -56,4 +60,4 @@ import { CLIPPING_CHECKS } from './lib/polish-harness/checks-clipping.mjs';
 import { PHOTO_CHECKS } from './lib/polish-harness/checks-photos.mjs';
 import { INSTALL_REFUSED_CHECKS } from './lib/polish-harness/checks-install-refused.mjs';
 
-process.exit(await runChecks({ ...PEOPLE_CHECKS, ...OVERLAY_CHECKS, ...CONTROL_CHECKS, ...SPACING_CHECKS, ...SIDEBAR_CHECKS, ...PERMISSION_CHECKS, ...FILE_MANAGER_CHECKS, ...BREADCRUMB_CHECKS, ...SHARE_CHECKS, ...RIBBON_CHECKS, ...APP_TOOLBAR_CHECKS, ...PEER_CONSENT_CHECKS, ...NODE_TAB_CHECKS, ...SERVER_FILE_CHECKS, ...DIALOG_FOOTER_CHECKS, ...SIGN_IN_CHECKS, ...RECOVERY_CHECKS, ...OUTAGE_CHECKS, ...RECOVERY_ROUTE_CHECKS, ...UPLOAD_TOAST_CHECKS, ...APP_SETTINGS_CHECKS, ...BILLING_CHECKS, ...FILE_OPENER_CHECKS, ...DEV_MODE_CHECKS, ...AT_REST_CHECKS, ...APP_OVERFLOW_CHECKS, ...INSTALL_REFUSED_CHECKS, ...CLIPPING_CHECKS, ...PHOTO_CHECKS }));
+process.exit(await runChecks({ ...PEOPLE_CHECKS, ...OVERLAY_CHECKS, ...CONTROL_CHECKS, ...SPACING_CHECKS, ...SIDEBAR_CHECKS, ...PERMISSION_CHECKS, ...FILE_MANAGER_CHECKS, ...BREADCRUMB_CHECKS, ...SHARE_CHECKS, ...RIBBON_CHECKS, ...APP_TOOLBAR_CHECKS, ...PEER_CONSENT_CHECKS, ...NODE_TAB_CHECKS, ...SERVER_FILE_CHECKS, ...DIALOG_FOOTER_CHECKS, ...SIGN_IN_CHECKS, ...RECOVERY_CHECKS, ...OUTAGE_CHECKS, ...RECOVERY_ROUTE_CHECKS, ...UPLOAD_TOAST_CHECKS, ...APP_SETTINGS_CHECKS, ...BILLING_CHECKS, ...FILE_OPENER_CHECKS, ...SAVED_FILE_CHECKS, ...RECENTLY_OPENED_CHECKS, ...DEV_MODE_CHECKS, ...AT_REST_CHECKS, ...APP_OVERFLOW_CHECKS, ...INSTALL_REFUSED_CHECKS, ...CLIPPING_CHECKS, ...PHOTO_CHECKS }));
