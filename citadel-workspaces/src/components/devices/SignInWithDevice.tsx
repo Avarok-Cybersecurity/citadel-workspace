@@ -46,7 +46,7 @@ function Step({ state, view, onBack }: { state: JoinState; view: JoinView; onBac
           <Busy text={PAIRING_COPY.joinWaitingScan} />
         </div>
       );
-    case 'comparing': return <ShortCodeCompare shortCode={state.shortCode} detail={null} onAnswer={view.answer} busy={false} />;
+    case 'comparing': return <ShortCodeCompare shortCode={state.shortCode} detail={null} onAnswer={view.answer} busy={view.answering} />;
     case 'waiting': return <Busy text={PAIRING_COPY.joinWaitingGrant} />;
     case 'signing-in': return <Busy text={PAIRING_COPY.joinSigningIn} />;
     case 'joined': return <Busy text={PAIRING_COPY.joinSigningIn} />;

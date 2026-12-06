@@ -2,12 +2,15 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { JoinFlow, type JoinState } from '@/lib/device-pairing/join-flow';
 import type { Joined } from '@/lib/device-pairing/pairing-agent';
 import type { SessionSecuritySettings } from '@/lib/security-utils';
+import { useAgentAction, type AgentAction } from '@/hooks/use-agent-action';
 import type { PairingPorts } from './pairing-ports';
 
 export interface JoinView {
   state: JoinState | null;
   start: (label: string) => void;
   answer: (codesMatch: boolean) => void;
+  /** An answer is out to the agent: the compare buttons wait, and a second press is not sent. */
+  answering: boolean;
   reset: () => void;
 }
 
@@ -30,5 +33,7 @@ export function useJoinFlow(ports: PairingPorts, securitySettings: SessionSecuri
     setState(next.state);
     void next.start(label, ports.origin);
   }, [ports, securitySettings]);
-  return { state, start, answer: (m: boolean): void => { void flow.current?.answer(m); }, reset };
+  const answering: AgentAction = useAgentAction();
+  const answer: (m: boolean) => void = (m: boolean): void => { void answering.run(async (): Promise<void> => { await flow.current?.answer(m); }); };
+  return { state, start, answer, answering: answering.pending, reset };
 }

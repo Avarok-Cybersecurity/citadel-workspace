@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import type { AccountDevice, AccountDevices, DeviceStanding, Revoked } from '@/lib/device-pairing/account-devices';
 import { PAIRING_COPY } from '@/lib/device-pairing/pairing-copy';
+import { useAgentAction, type AgentAction } from '@/hooks/use-agent-action';
 import type { PairingPorts } from './pairing-ports';
 
 export interface AccountDevicesView {
@@ -16,11 +17,12 @@ export interface AccountDevicesView {
 export function useAccountDevices(ports: PairingPorts, cid: bigint): AccountDevicesView {
   const [standing, setStanding] = useState<DeviceStanding | null>(null);
   const [devices, setDevices] = useState<AccountDevice[]>([]);
-  const [busy, setBusy] = useState<boolean>(true);
+  const [loading, setLoading] = useState<boolean>(true);
+  const removing: AgentAction = useAgentAction();
   const [message, setMessage] = useState<string | null>(null);
   const reload: () => Promise<void> = useCallback(async (): Promise<void> => {
     const agent: AccountDevices = ports.accountDevices(cid);
-    setBusy(true);
+    setLoading(true);
     try {
       const [s, l] = await Promise.all([agent.standing(), agent.list()]);
       setStanding(s);
@@ -29,20 +31,22 @@ export function useAccountDevices(ports: PairingPorts, cid: bigint): AccountDevi
     } catch (e: unknown) {
       setMessage(`${PAIRING_COPY.listFailed} ${e instanceof Error ? e.message : String(e)}`);
     } finally {
-      setBusy(false);
+      setLoading(false);
     }
   }, [ports, cid]);
   useEffect(() => { void reload(); }, [reload]);
   const revoke = async (device: AccountDevice): Promise<void> => {
-    setBusy(true);
-    try {
-      const r: Revoked = await ports.accountDevices(cid).revoke(device.device_id_hex);
-      setMessage(r.published ? PAIRING_COPY.revoked : PAIRING_COPY.revokedNotPublished(r.notPublished ?? ''));
+    await removing.run(async (): Promise<void> => {
+      try {
+        const r: Revoked = await ports.accountDevices(cid).revoke(device.device_id_hex);
+        setMessage(r.published ? PAIRING_COPY.revoked : PAIRING_COPY.revokedNotPublished(r.notPublished ?? ''));
+      } catch (e: unknown) {
+        setMessage(e instanceof Error ? e.message : String(e));
+        return;
+      }
       await reload();
-    } catch (e: unknown) {
-      setMessage(e instanceof Error ? e.message : String(e));
-      setBusy(false);
-    }
+    });
   };
+  const busy: boolean = loading || removing.pending;
   return { standing, devices, busy, message, reload, revoke };
 }

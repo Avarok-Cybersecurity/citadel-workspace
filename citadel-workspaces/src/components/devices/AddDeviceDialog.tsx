@@ -35,7 +35,7 @@ function Step({ ports, view, onAgain, onClose }: {
   switch (s.step) {
     case 'scanning': return <QrScanner ports={ports} onCode={view.scan} />;
     case 'fetching': return <Busy text={PAIRING_COPY.reading} />;
-    case 'comparing': return <ShortCodeCompare shortCode={s.shortCode} detail={PAIRING_COPY.asking(s.deviceLabel)} onAnswer={view.answer} busy={false} />;
+    case 'comparing': return <ShortCodeCompare shortCode={s.shortCode} detail={PAIRING_COPY.asking(s.deviceLabel)} onAnswer={view.answer} busy={view.answering} />;
     case 'sealing': return <Busy text={PAIRING_COPY.sealing} />;
     case 'sent': return <p role="status" className="text-sm" data-testid="pairing-approved">{PAIRING_COPY.approved}</p>;
     case 'awaiting-proof':

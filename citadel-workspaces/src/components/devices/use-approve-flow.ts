@@ -1,12 +1,15 @@
 import { useCallback, useMemo, useState } from 'react';
 import { ApproveFlow, type ApproveState } from '@/lib/device-pairing/approve-flow';
 import type { ApprovingAgent } from '@/lib/device-pairing/pairing-agent';
+import { useAgentAction, type AgentAction } from '@/hooks/use-agent-action';
 import type { PairingPorts } from './pairing-ports';
 
 export interface ApproveView {
   state: ApproveState;
   scan: (text: string) => Promise<boolean>;
   answer: (codesMatch: boolean) => void;
+  /** An answer is out to the agent: the compare buttons wait, and a second press is not sent. */
+  answering: boolean;
   restart: () => void;
   cancel: () => void;
 }
@@ -23,10 +26,12 @@ export function useApproveFlow(ports: PairingPorts, cid: bigint, handover: boole
     [agent, ports, handover],
   );
   const [flow, setFlow] = useState<ApproveFlow>(make);
+  const answering: AgentAction = useAgentAction();
   return {
     state,
     scan: (text: string) => flow.scan(text),
-    answer: (codesMatch: boolean): void => { void flow.answer(codesMatch); },
+    answer: (codesMatch: boolean): void => { void answering.run((): Promise<void> => flow.answer(codesMatch)); },
+    answering: answering.pending,
     restart: (): void => { flow.cancel(); setFlow(make()); setState({ step: 'scanning' }); },
     cancel: () => flow.cancel(),
   };
