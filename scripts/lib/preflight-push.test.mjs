@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { selectChecks } from './change-tiers.mjs';
+import { CI_ONLY } from './preflight-ci-only.mjs';
 import { derivedHookChecks } from './preflight-derived.mjs';
 import { PRE_PUSH_COMMAND, checkoutProblem, noRefsMessage, pushMode, unstampedChecks, verifyFailure } from './preflight-push.mjs';
 
@@ -38,8 +39,9 @@ test('the refusals name the one command, and say nothing was pushed', () => {
 
 // The proof that taking gates out of pre-commit weakened nothing, over the REAL gate list derived
 // from validate.yml: for every top-level directory of this repository, every gate pre-commit would
-// have run before (or runs now) is selected by pre-push for the same change.
-test('every gate the pre-commit tier leaves out is selected by pre-push for the same paths', () => {
+// have run before (or runs now) is selected by pre-push for the same change, unless it is one of
+// the slow kinds left to CI (lib/preflight-ci-only.mjs), which every derived gate is run by.
+test('every gate the pre-commit tier leaves out is selected by pre-push or left to CI', () => {
   const { checks } = derivedHookChecks(ROOT);
   const left = checks.filter((c) => c.tiers.has('not-pre-commit'));
   assert.ok(left.some((c) => c.relevance?.browser), 'the browser gates must be among them, or this proves nothing');
@@ -50,16 +52,20 @@ test('every gate the pre-commit tier leaves out is selected by pre-push for the 
     const nowRuns = new Set(selectChecks(checks, 'pre-commit', paths, []).map((c) => c.name));
     const atPush = new Set(selectChecks(checks, 'pre-push', paths, []).map((c) => c.name));
     for (const name of wouldHaveRun) {
-      if (!nowRuns.has(name)) assert.ok(atPush.has(name), `${name}: left out of pre-commit for ${top}/, and pre-push does not run it`);
+      const ci = checks.find((c) => c.name === name).tiers.has(CI_ONLY);
+      if (!nowRuns.has(name)) assert.ok(atPush.has(name) || ci, `${name}: left out of pre-commit for ${top}/, and neither pre-push nor CI runs it`);
     }
   }
 });
 
-test('a UI change still selects every browser gate at pre-push, and none at pre-commit', () => {
+test('a UI change leaves every browser gate to CI and a full preflight, and keeps the bundle budget at pre-push', () => {
   const { checks } = derivedHookChecks(ROOT);
   const browser = checks.filter((c) => c.relevance?.browser).map((c) => c.name);
+  assert.ok(browser.length > 5, 'the browser gates must be derived, or this proves nothing');
   const paths = ['citadel-workspaces/src/App.tsx'];
   const at = (hook) => new Set(selectChecks(checks, hook, paths, []).map((c) => c.name));
-  assert.deepEqual(browser.filter((n) => !at('pre-push').has(n)), []);
+  assert.deepEqual(browser.filter((n) => at('pre-push').has(n)), []);
   assert.deepEqual(browser.filter((n) => at('pre-commit').has(n)), []);
+  assert.deepEqual(browser.filter((n) => !at('full').has(n)), []);
+  assert.ok(at('pre-push').has('run check:bundle'), 'the budget failed late in CI; it stays in the hook');
 });

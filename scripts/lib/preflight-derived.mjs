@@ -11,6 +11,7 @@ import { NOT_ON_PRE_COMMIT, PARENT_WORKFLOW, derivedChecks, gateKey } from './pr
 import { cargoGates } from './cargo-gates.mjs';
 import { scriptDrivesABrowser } from './preflight-stamp-io.mjs';
 import { uiTestReads } from './ui-test-reads.mjs';
+import { leaveToCi } from './preflight-ci-only.mjs';
 
 /** @param {string} root @returns {{ checks: object[], skipped: [string, string][] }} throws when the workflow cannot be read */
 export function derivedHookChecks(root) {
@@ -23,11 +24,11 @@ export function derivedHookChecks(root) {
     // commit they cost ~690 of 707 s, and 7 of them judged a dist/ nothing rebuilds for a commit.
     const browser = c.script !== null && scriptDrivesABrowser(root, c.script);
     const slow = NOT_ON_PRE_COMMIT.has(gateKey([c.cmd, ...c.args])) || browser;
-    return {
+    return leaveToCi({
       ...c,
       tiers: new Set([ui ? 'ui' : 'parent', ...(slow ? ['not-pre-commit'] : [])]),
       relevance: { script: c.script, source, cwdArea: c.area, wholeRepo: readsWholeRepo(source), browser },
-    };
+    });
   });
   return { checks, skipped: plan.skipped };
 }
@@ -46,7 +47,7 @@ export function uiTestReadsIn(root) {
  * @param {string} root @param {string[]} covered repo-relative workspaces with hand-written checks
  */
 export function cargoWorkspaceChecks(root, covered) {
-  return cargoGates({ text: readFileSync(join(root, PARENT_WORKFLOW), 'utf8'), covered }).map((g) => ({
+  return cargoGates({ text: readFileSync(join(root, PARENT_WORKFLOW), 'utf8'), covered }).map((g) => leaveToCi({
     name: `${g.wd}: ${g.argv.join(' ')}`,
     cmd: g.argv[0],
     args: g.argv.slice(1),

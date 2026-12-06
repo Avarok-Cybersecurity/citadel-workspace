@@ -39,7 +39,8 @@ function runOne({ cmd, args, cwd, env }) {
   });
 }
 
-const parallelSafe = (check) => check.cmd === 'node';
+/** Whether a check may share the node pool; anything else runs alone, and holds the hook lock. */
+export const parallelSafe = (check) => check.cmd === 'node' && check.serial !== true;
 const seconds = (ms) => `${(ms / 1000).toFixed(1)}s`;
 
 /**
@@ -65,19 +66,6 @@ export async function runChecks(checks, onPass = null) {
   await Promise.all(Array.from({ length: Math.min(availableParallelism(), pool.length) }, worker));
   for (const check of serial) report(check, await runOne(check));
   return failed;
-}
-
-/** Runs checks that must pass before anything else means anything; exits on the first failure. */
-export async function runFatal(checks) {
-  for (const check of checks) {
-    const result = await runOne(check);
-    console.log(`  ${check.name} … ${result.ok ? 'ok' : 'FAILED'} (${seconds(result.ms)})`);
-    if (!result.ok) {
-      console.error(`\n${result.output}\n`);
-      console.error('Stopping here. Every remaining check reads this tree, so they would all fail\nfor this one reason and bury it.');
-      process.exit(1);
-    }
-  }
 }
 
 export function printFailures(failed, total) {
