@@ -18,6 +18,8 @@ import { selectionPanel, type SelectionPanel } from './selection-panel';
 import { useTransfers, type Transfers } from './useTransfers';
 import { toast } from 'sonner';
 import { activateFile, openersOfNode } from './file-openers';
+import { isLiveDocument } from '@/lib/revfs/file-states';
+import { openLiveOrSay, useOpenLiveDocument } from './use-open-live-document';
 import type { FileOpener, Openers } from '@/lib/citadel-apps/openers/openers';
 import { extensionOf } from '@/lib/citadel-apps/openers/file-extension';
 import { openInInstalled } from '@/lib/citadel-apps/openers/open-installed';
@@ -58,6 +60,7 @@ export function useFileManagerView(fm: UseFileManagerContentResult): FileManager
   const openers: FileOpeners = useFileOpeners();
   const { available, lastChoices, installed } = openers;
   const { fileReader } = fm;
+  const openLive: (node: RevfsNode) => boolean = useOpenLiveDocument(storage, myCid, registeredPeers);
   // A page app opens the file at its own address, so Back returns to its folder; an installed app
   // is handed it and shown in its tab.
   const openIn: VFSItemActions['openIn'] = useCallback((app: FileOpener, node: RevfsNode): void => {
@@ -88,7 +91,10 @@ export function useFileManagerView(fm: UseFileManagerContentResult): FileManager
     const openersOf = (node: RevfsNode): Openers | null => openersOfNode(node, available, lastChoices.of(extensionOf(node.name)));
     return {
       openFolder,
-      openFile: (node: RevfsNode): void => activateFile(node, { openersOf, openIn, download: handleDownload }, (notice: string): void => { toast.info(notice); }),
+      openFile: (node: RevfsNode): void => {
+        if (!isLiveDocument(node)) { activateFile(node, { openersOf, openIn, download: handleDownload }, (notice: string): void => { toast.info(notice); }); return; }
+        openLiveOrSay(node, openLive);
+      },
       openersOf,
       openIn,
       inspect: handleInfo,
@@ -107,7 +113,7 @@ export function useFileManagerView(fm: UseFileManagerContentResult): FileManager
       refresh: (): void => { void handleSync(); },
       drop: (target: string, files: FileList): void => { void handleDrop(target, files); },
     };
-  }, [available, lastChoices, openFolder, openIn, handleDownload, handleInfo, share, handleDelete, handleDeleteMultiple, handleRename,
+  }, [available, lastChoices, openFolder, openIn, openLive, handleDownload, handleInfo, share, handleDelete, handleDeleteMultiple, handleRename,
     handleCut, handleCutMultiple, handleCopy, handleCopyMultiple, handlePaste, handleNewFolder, handleUploadFile, handleSync, handleDrop]);
 
   const panel: SelectionPanel = useMemo((): SelectionPanel => selectionPanel(fm.tree, fm.selectedPaths), [fm.tree, fm.selectedPaths]);

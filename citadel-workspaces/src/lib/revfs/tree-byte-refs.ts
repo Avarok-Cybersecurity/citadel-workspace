@@ -19,6 +19,7 @@
 
 import type { RevfsNode } from '@/types/revfs-types';
 import { findNode } from './tree-queries';
+import { isLiveDocument } from './file-states';
 
 /**
  * Counts the file nodes in `tree` whose bytes live under `virtualDirectory`.
@@ -56,4 +57,12 @@ export function byteKeyFor(tree: RevfsNode, filePath: string, fileId: string): s
   const replacedHoldsIt: number =
     replaced?.type === 'file' && replaced.fileMetadata?.virtualDirectory === filePath ? 1 : 0;
   return countByteKeyRefs(tree, filePath) - replacedHoldsIt > 0 ? `${filePath}.${fileId}` : filePath;
+}
+
+/**
+ * Whether removing `node` from `tree` must delete its bytes: it names stored bytes (a live
+ * document's entry names none) and no copy still points at them.
+ */
+export function removalDeletesBytes(tree: RevfsNode, node: RevfsNode): boolean {
+  return node.fileMetadata !== undefined && !isLiveDocument(node) && countByteKeyRefs(tree, node.fileMetadata.virtualDirectory) <= 1;
 }
