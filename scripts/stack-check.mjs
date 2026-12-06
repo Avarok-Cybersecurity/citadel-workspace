@@ -41,7 +41,11 @@ const flag = (name) => {
 };
 const check = (name, cmd, args, cwd) => ({ name, cmd, args, cwd, env: {} });
 const REBASE = process.argv.includes('--rebase');
-const rebuilds = (c) => c.cmd === 'node' && /^scripts\/build-[\w-]+\.mjs$/.test(c.args[0]) && c.args.includes('--check');
+// Named, not matched: only these write when --check is dropped and build host-dependent bytes from
+// the stack. Others differ (build-cdoc-engine.mjs takes a citadel-docs commit, and its --check
+// already rebuilds that commit on Linux), so a new builder is judged by its plain --check.
+const HOST_BUILT = new Set(['scripts/build-workspace-codec.mjs', 'scripts/build-app-fixtures.mjs', 'scripts/build-first-party-apps.mjs']);
+const rebuilds = (c) => c.cmd === 'node' && HOST_BUILT.has(c.args[0]) && c.args.includes('--check');
 const writer = (c) => ({ ...c, name: `${c.name}, written for the pinned stack`, args: c.args.filter((a) => a !== '--check') });
 const CODEC = check('the vendored workspace codec rebuilds byte for byte', 'node', ['scripts/build-workspace-codec.mjs', '--check'], ROOT);
 
