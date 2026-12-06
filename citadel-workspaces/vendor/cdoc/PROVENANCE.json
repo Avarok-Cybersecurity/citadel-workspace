@@ -1,5 +1,5 @@
 {
-  "citadel_docs_commit": "e6e1cfdf91d30b6564f82e3fd50dcc01528ff4db",
+  "citadel_docs_commit": "830f2cbdf8ecadf936a75d467c0e6d2442d04758",
   "wasm_bindgen_version": "0.2.129",
   "wasm_opt_version": "123",
   "rustc": "rustc 1.99.0 (b940084d7 2026-09-28)",
@@ -11,14 +11,14 @@
   ],
   "artefacts": {
     "editor": {
-      "wasm_sha256": "8084213df5d8d1c5dbc366392d5f62ed65bd4a76ffd3c5e768407c9b35054889",
-      "wasm_bytes": 3950967,
-      "glue_sha256": "431ee871e52354b5af5b5b845acdac4699c09e8cf17b47dbbf24a5e1e41512c9",
-      "dts_sha256": "90c5dc2a9c32dc18dae6cf3605cef7002e5fea86abcd786b0870c19921358b86"
+      "wasm_sha256": "32f09a880a831bdc797e7c03bb97bfd0003f2ead4524da201b3a307f71ebcb88",
+      "wasm_bytes": 3978062,
+      "glue_sha256": "55d042b990658b8aea89d1952b28185fd17344ef92ef8aa45d6dd6b6de43467e",
+      "dts_sha256": "afe23c42cd35f82d3e1335c524fe477740248456dfacd803e517cf7fdfbb0332"
     },
     "pdf": {
-      "wasm_sha256": "07c8949afcf8dd0f500226b647abd15c5ad21153d866c0880f55ab55aa7279c6",
-      "wasm_bytes": 2287782,
+      "wasm_sha256": "521744af9ce7b559101cfdb4c9d25b4ca87906699930b800c12b03cb762db430",
+      "wasm_bytes": 2296346,
       "glue_sha256": "3ca64763c54bafb09426beb2aeaa02140f3da464f91c6e1aa7670025ef166066",
       "dts_sha256": "d5d7bd7448604f629363af2317a8020fb012f24d6bc72820e34220b11decaf56"
     }

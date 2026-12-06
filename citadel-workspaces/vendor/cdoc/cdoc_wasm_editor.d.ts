@@ -55,7 +55,7 @@ export class EditorHandle {
      */
     static blank(client: bigint, fonts: EditorSealedFonts): EditorHandle;
     /**
-     * The context record (`"CDX" 0x01`): the link around the caret, the image selected or
+     * The context record (`"CDX" 0x02`): the link around the caret, the image selected or
      * beside the caret, the caret's table cell (docs/edit-commands.md).
      */
     context(): Uint8Array;
@@ -97,6 +97,11 @@ export class EditorHandle {
      */
     hitTest(page: number, x: number, y: number): Uint8Array;
     /**
+     * The image frames record (`"CDM" 0x01`) of the images drawn on `page`: each image's
+     * gaps, box, size and crop, and whether it is the selection.
+     */
+    imageFrames(page: number): Uint8Array;
+    /**
      * The image record (`"CDB" 0x01 mime:str bytes:bytes`) of an image the editor holds, for
      * the canvas painter; an unknown id fails by name.
      */
@@ -106,6 +111,11 @@ export class EditorHandle {
      * a cache.
      */
     images(): Uint8Array;
+    /**
+     * The landing record (`"CDN" 0x01`) of `(x, y)` (Pt100) on `page`: where the caret
+     * would go, for showing where a dragged or dropped image lands.
+     */
+    landing(page: number, x: number, y: number): Uint8Array;
     /**
      * The document as model JSON, for an artefact that does not edit (the PDF artefact:
      * `model_to_pm`, then `pm_to_pdf`).
@@ -473,7 +483,9 @@ export interface InitOutput {
     readonly editorhandle_gc: (a: number, b: number, c: number) => [number, number, number, number];
     readonly editorhandle_hitTest: (a: number, b: number, c: number, d: number) => [number, number, number, number];
     readonly editorhandle_image: (a: number, b: number, c: number) => [number, number, number, number];
+    readonly editorhandle_imageFrames: (a: number, b: number) => [number, number, number, number];
     readonly editorhandle_images: (a: number) => [number, number];
+    readonly editorhandle_landing: (a: number, b: number, c: number, d: number) => [number, number, number, number];
     readonly editorhandle_modelJson: (a: number) => [number, number];
     readonly editorhandle_open: (a: number, b: number, c: bigint, d: number) => [number, number, number];
     readonly editorhandle_pageCount: (a: number) => number;
