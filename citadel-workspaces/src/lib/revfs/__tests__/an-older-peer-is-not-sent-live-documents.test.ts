@@ -10,6 +10,7 @@ import { applyPlaceLiveDocument, liveDocumentsIn, placeLiveDocument, snapshotFor
 import { createDefaultTree } from '../tree-queries';
 import { LIVE_DOCUMENTS_FEATURE, RevfsOpType, type RevfsNode, type RevfsOperation } from '@/types/revfs-types';
 import type { RevfsIntent } from '@/types/revfs-intents';
+import type { RevfsService } from '../revfs-service';
 
 const request = (features?: readonly string[]): RevfsOperation => ({ op_id: 'q', op_type: RevfsOpType.SyncRequest, path: '/', features, timestamp: 1 });
 const withEntry: RevfsNode = placeLiveDocument(createDefaultTree(), { id: 'cdoc-plan', title: 'Plan' }, ALICE, 1).tree;
@@ -25,7 +26,7 @@ describe('a SyncResponse', () => {
   });
 
   it('is asked for by this client naming the feature', async () => {
-    const service = createTestService(defaultIntentHandler());
+    const service: RevfsService = createTestService(defaultIntentHandler());
     await service.requestSync(ALICE, BOB, 10);
     const sent: RevfsOperation[] = getExecuteCalls(service)
       .flatMap((i: RevfsIntent): RevfsOperation[] => (i.type === 'send-revfs-op' ? [i.operation] : []));
