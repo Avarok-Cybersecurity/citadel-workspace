@@ -77,7 +77,10 @@ if (process.argv.includes('--print')) {
 
 const started = Date.now();
 console.log(`stack-check ${part}${REBASE ? ' --rebase' : ''}: ${checks.length} checks`);
-const failed = await runChecks(checks);
+// The writers one at a time: run together, two of them installed the same rustup toolchain at
+// once and one lost the race for its download. (After them, the toolchains are all there.)
+const failed = [];
+for (const batch of REBASE ? checks.map((c) => [c]) : [checks]) failed.push(...await runChecks(batch));
 const took = `${((Date.now() - started) / 1000).toFixed(0)} s`;
 if (process.env.GITHUB_STEP_SUMMARY) {
   const label = `${part}${REBASE ? ' --rebase' : ''}`;
