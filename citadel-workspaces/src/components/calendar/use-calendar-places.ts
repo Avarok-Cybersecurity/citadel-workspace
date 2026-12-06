@@ -34,7 +34,13 @@ export function pagesInTreeOrder(nodes: Readonly<Record<string, PlaceNode>>): Pa
 export const chatLabel = (chat: ChatPlace): string =>
   chat.kind === 'peer_chat' ? `Chat with ${chat.peer}` : `Group chat with ${chat.members.length === 1 ? '1 other' : `${chat.members.length} others`}`;
 
-export function useCalendarPlaces(installs: readonly { scope: InstallScope }[] | null, me: string, nodeId: string, nodes: Readonly<Record<string, PlaceNode>>): { sources: readonly CalendarSource[]; context: CalendarSource } {
+/** Every calendar the member can see, and the one the Calendar opened on. */
+export interface CalendarPlaces {
+  readonly sources: readonly CalendarSource[];
+  readonly context: CalendarSource;
+}
+
+export function useCalendarPlaces(installs: readonly { scope: InstallScope }[] | null, me: string, nodeId: string, nodes: Readonly<Record<string, PlaceNode>>): CalendarPlaces {
   return useMemo(() => {
     const reaching: readonly { scope: InstallScope }[] = installs ?? [{ scope: { Node: nodeId } }];
     const sources: CalendarSource[] = accessibleSources({ installs: reaching, me, pages: pagesInTreeOrder(nodes), chatLabel });

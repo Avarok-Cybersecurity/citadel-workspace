@@ -6,6 +6,7 @@ import { describe, expect, it } from 'vitest';
 import { addDraft, findDays, freeStarts, meetingDraft, weekFocus, type DayMath } from '../guide/guide-actions';
 import type { CivilDate } from '../generated/CivilDate';
 import type { Chip } from '../placement';
+import type { EventDraft } from '../event-draft';
 
 const TODAY: CivilDate = { y: 2024, m: 7, d: 16 };
 const math: DayMath = { addDays: (d: CivilDate, n: number): CivilDate => ({ ...d, d: d.d + n }) };
@@ -17,7 +18,7 @@ const busy = (from: number, to: number, cancelled: boolean = false): Chip => ({
 
 describe('adding an event', () => {
   it('makes a morning hour today, posted on the page for everyone', () => {
-    const d = addDraft({ 'add.title': 'Dentist', 'add.day': 'today', 'add.time': 'morning', 'add.length': '60', 'add.who': 'everyone' }, TODAY, math, true);
+    const d: EventDraft = addDraft({ 'add.title': 'Dentist', 'add.day': 'today', 'add.time': 'morning', 'add.length': '60', 'add.who': 'everyone' }, TODAY, math, true);
     expect(d).toMatchObject({ title: 'Dentist', date: TODAY, allDay: false, start: '09:00', end: '10:00', visibility: 'public', destination: 'authored' });
   });
 

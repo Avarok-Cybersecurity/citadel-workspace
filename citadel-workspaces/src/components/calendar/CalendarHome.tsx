@@ -65,7 +65,7 @@ export function CalendarHome(props: CalendarHomeProps): JSX.Element {
   const shown: Aggregate = useMemo(() => aggregate(reads, shownSources(mode, context.id, on)), [reads, mode, context.id, on]);
   const everything: Aggregate = useMemo(() => aggregate(reads, new Set(sources.map((s: CalendarSource) => s.id))), [reads, sources]);
   const tints: ReadonlyMap<string, Tint> = useMemo(() => new Map(sources.map((s: CalendarSource) => [s.id, s.tint])), [sources]);
-  const tintOf = useCallback((entryKey: string): Tint => {
+  const tintOf: (entryKey: string) => Tint = useCallback((entryKey: string): Tint => {
     const tint: Tint | undefined = tints.get(shown.sourceOf.get(entryKey) ?? '');
     if (tint === undefined) throw new Error(`the calendar shows ${entryKey}, which came from no source it knows`);
     return tint;

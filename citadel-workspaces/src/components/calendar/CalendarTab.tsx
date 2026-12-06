@@ -80,7 +80,7 @@ export function CalendarTab({ state, entries, tintOf, dispatch, engine, viewer, 
     dispatch({ type: 'focus', date });
   };
 
-  const chipTint = useCallback((chip: Chip): Tint => tintOf(chip.entryKey), [tintOf]);
+  const chipTint: (chip: Chip) => Tint = useCallback((chip: Chip): Tint => tintOf(chip.entryKey), [tintOf]);
   const shared: { cursor: CivilDate; today: CivilDate; placement: GridPlacement; displayZone: string; nodeName: (id: string) => string; nav: CalendarEngine; onOpenChip: (chip: Chip) => void; tintOf: (chip: Chip) => Tint; onFocus: (date: CivilDate) => void; onOpenDay: (date: CivilDate) => void; onCreate: ((date: CivilDate) => void) | null; onMore: (date: CivilDate) => void; } = { cursor, today, placement, displayZone, nodeName, nav: engine, onOpenChip, tintOf: chipTint, onFocus, onOpenDay: openDay, onCreate, onMore: openDay };
   return (
     <div className="flex min-w-0 flex-col gap-3" data-testid="calendar-tab">

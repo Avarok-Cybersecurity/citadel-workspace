@@ -54,7 +54,7 @@ import type { GuidePrefs } from '@/lib/calendar/guide/guide-prefs';
 import type { OpenedFile } from '@/lib/citadel-apps/runtime/opened-files';
 import { CalendarHome } from './CalendarHome';
 import { OpenedIcs } from './OpenedIcs';
-import { useCalendarPlaces } from './use-calendar-places';
+import { useCalendarPlaces, type CalendarPlaces } from './use-calendar-places';
 
 /** Below this width the Calendar opens on Agenda, which reads as a list on a phone. */
 const NARROW_PX: number = 640;
@@ -93,7 +93,7 @@ export function CalendarPane({ ports, engine, nodeId, me, displayZone, deviceZon
   const [panel, setPanel] = useState<Panel>(linked === null ? { kind: 'none' } : { kind: 'book', moving: null });
   const [open, setOpen] = useState<Chip | null>(null);
   const [picked, setPicked] = useState<OpenedFile | null>(null);
-  const places = useCalendarPlaces(installs, me, nodeId, ws.nodes);
+  const places: CalendarPlaces = useCalendarPlaces(installs, me, nodeId, ws.nodes);
   useCalendarSources(ports, engine, nodeId, dispatch);
   const consent: SdkConsent = useSdkConsent();
   const { client, host } = useBookings(ports, engine, nodeId, me, held, consent.ask);

@@ -5,6 +5,7 @@
  */
 import { CalendarDays, CalendarPlus, Clock, FileUp, Globe2, Layers, Moon, Sun, Sunrise, Sunset, User, Users } from 'lucide-react';
 import type { CivilDate } from '@/lib/calendar/generated/CivilDate';
+import type { EventDraft } from '@/lib/calendar/event-draft';
 import { addDraft, findDays, freeStarts, LENGTHS, meetingDraft, parseClockAnswer, parseDate, PART_OF_DAY, weekFocus } from '@/lib/calendar/guide/guide-actions';
 import type { GuideAnswer, Answers, PageId } from '@/lib/calendar/guide/guide-flow';
 import { dateKey } from '@/lib/calendar/grid-keyboard';
@@ -54,7 +55,7 @@ function Body({ props }: { props: GuidePageProps }): JSX.Element {
     case 'add.length': case 'find.length': return <LengthChoices props={props} />;
     case 'add.who': return <Choices items={[item('everyone', `Everyone on ${data.placeName}`, 'They will see it on this calendar', Users), item('me', 'Just me', 'Nobody else sees it', User)]} chosen={null} onChoose={onAnswer} />;
     case 'add.confirm': {
-      const draft = addDraft(answers, data.today, data.math, data.shared);
+      const draft: EventDraft = addDraft(answers, data.today, data.math, data.shared);
       const when: string = draft.allDay ? `${data.dayWords(draft.date)}, all day` : `${data.dayWords(draft.date)} at ${data.clockWords(parseClockAnswer(draft.start))}`;
       return <ConfirmPage summary={`“${draft.title}”, ${when}${draft.visibility === 'private' ? ', just for you' : `, for everyone on ${data.placeName}`}.`} action="Add it"
         onConfirm={async (): Promise<string | null> => { const why: string | null = await actions.addEvent(draft, []); if (why === null) onDone(`Added “${draft.title}” to ${data.dayWords(draft.date)}.`); return why; }} />;
@@ -65,7 +66,7 @@ function Body({ props }: { props: GuidePageProps }): JSX.Element {
     case 'find.confirm': {
       const [day, clock] = str(answers['find.slot']).split(' ');
       const people: readonly string[] = list(answers['find.people']);
-      const draft = meetingDraft(people, parseDate(day ?? ''), parseClockAnswer(clock ?? ''), Number(str(answers['find.length'])));
+      const draft: EventDraft = meetingDraft(people, parseDate(day ?? ''), parseClockAnswer(clock ?? ''), Number(str(answers['find.length'])));
       return <ConfirmPage summary={`A meeting with ${people.join(', ')} on ${data.dayWords(draft.date)} at ${data.clockWords(parseClockAnswer(draft.start))}, for ${lengthWords(Number(str(answers['find.length']))).toLowerCase()}.`} action="Add it to the calendar"
         onConfirm={async (): Promise<string | null> => { const why: string | null = await actions.addEvent(draft, people); if (why === null) onDone(`Added your meeting with ${people.join(', ')}.`); return why; }} />;
     }

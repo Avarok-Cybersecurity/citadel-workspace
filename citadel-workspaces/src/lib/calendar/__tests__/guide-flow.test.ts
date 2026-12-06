@@ -13,7 +13,7 @@ function walk(task: GuideTask, world: GuideWorld, replies: GuideAnswer[]): { see
   let state: GuideState = start(task, world);
   const seen: PageId[] = [current(state)];
   for (const reply of replies) {
-    const r = answer(state, reply, world);
+    const r: { state: GuideState; done: boolean } = answer(state, reply, world);
     state = r.state;
     if (r.done) return { seen, done: true, state };
     seen.push(current(state));
@@ -57,7 +57,7 @@ describe('moving through it', () => {
     const { state } = walk('add', SHARED, ['Dentist', 'pick', '2024-07-20']);
     const onDay: GuideState = back(back(state) as GuideState) as GuideState;
     expect(current(onDay)).toBe('add.day');
-    const today = answer(onDay, 'today', SHARED).state;
+    const today: GuideState = answer(onDay, 'today', SHARED).state;
     expect(current(today)).toBe('add.time');
     expect(today.answers['add.date']).toBeUndefined();
     expect(pagesFor('add', today.answers, SHARED)).not.toContain('add.date');

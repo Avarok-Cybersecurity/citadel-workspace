@@ -5,7 +5,7 @@ const node = (id: string, parent_id: string | null, children: string[]): PlaceNo
 
 describe('the places the Calendar lists', () => {
   it('lists pages as the sidebar does: each before the pages below it, in its children’s order', () => {
-    const tree = { b: node('b', 'root', ['b1']), root: node('root', null, ['b', 'a']), a: node('a', 'root', []), b1: node('b1', 'b', []) };
+    const tree: Record<string, PlaceNode> = { b: node('b', 'root', ['b1']), root: node('root', null, ['b', 'a']), a: node('a', 'root', []), b1: node('b1', 'b', []) };
     expect(pagesInTreeOrder(tree).map((p) => p.id)).toEqual(['root', 'b', 'b1', 'a']);
   });
 

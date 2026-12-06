@@ -4,10 +4,10 @@
  * the task nears its end, and Close to leave it. Focus moves to each new question so a screen
  * reader hears it.
  */
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, type RefObject } from 'react';
 import { ArrowLeft, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { current, progress, type GuideAnswer, type GuideState, type GuideWorld } from '@/lib/calendar/guide/guide-flow';
+import { current, progress, type GuideAnswer, type GuideState, type GuideWorld, type PageId } from '@/lib/calendar/guide/guide-flow';
 import { TILES } from './GuideRow';
 import { GuidePage } from './GuidePage';
 import type { GuideActions, GuideData } from './guide-types';
@@ -25,8 +25,8 @@ export interface GuideSlidesProps {
 
 export function GuideSlides({ state, world, data, actions, onAnswer, onBack, onClose, onDone }: GuideSlidesProps): JSX.Element {
   const { step, of } = progress(state, world);
-  const page = current(state);
-  const box = useRef<HTMLDivElement>(null);
+  const page: PageId = current(state);
+  const box: RefObject<HTMLDivElement> = useRef<HTMLDivElement>(null);
   useEffect((): void => { box.current?.querySelector<HTMLElement>('[data-testid="calendar-guide-question"]')?.focus(); }, [page]);
   const title: string = TILES.find((t) => t.task === state.task)?.label ?? '';
   return (

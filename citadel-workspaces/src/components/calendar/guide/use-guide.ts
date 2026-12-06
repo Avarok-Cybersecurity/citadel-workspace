@@ -32,7 +32,7 @@ export function useGuide(prefs: GuidePrefs, world: GuideWorld): Guide {
     });
     return (): void => { live = false; };
   }, [prefs]);
-  const minimise = useCallback((next: boolean): void => {
+  const minimise: (next: boolean) => void = useCallback((next: boolean): void => {
     setMinimised(next);
     prefs.writeMinimised(next).catch((e: unknown): void => console.error('[calendar] whether the guide is folded could not be kept on this device', e));
   }, [prefs]);
@@ -41,7 +41,7 @@ export function useGuide(prefs: GuidePrefs, world: GuideWorld): Guide {
     begin: (task: GuideTask): void => { setSaid(null); setState(start(task, world)); },
     reply: (value: GuideAnswer): void => {
       if (state === null) return;
-      const next = answer(state, value, world);
+      const next: { state: GuideState; done: boolean } = answer(state, value, world);
       if (!next.done) setState(next.state);
     },
     back: (): void => setState(state === null ? null : back(state)),

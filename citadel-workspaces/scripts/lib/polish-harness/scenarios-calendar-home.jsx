@@ -35,7 +35,8 @@ const TREE = {
   n1: domainNode({ id: 'n1', name: 'Platform', parent_id: 'company', children: [], metadata: new Uint8Array() }),
   n2: domainNode({ id: 'n2', name: 'Design', parent_id: 'company', children: [], metadata: new Uint8Array() }),
 };
-const member = (username) => ({ username, role: 'member' });
+/** A member as the workspace context holds one: only the names are read here. */
+const member = (username) => ({ id: username, createdAt: 0, updatedAt: 0, username, displayName: username, isOnline: null, banned: false });
 const MEMBERS = { [VIEWER]: member(VIEWER), bob: member('bob'), carol: member('carol') };
 const once = (from, to) => ({ once: { start_ms: utc(from), end_ms: utc(to) } });
 
