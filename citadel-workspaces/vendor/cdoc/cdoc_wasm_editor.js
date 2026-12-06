@@ -161,6 +161,20 @@ export class EditorHandle {
         return EditorHandle.__wrap(ret[0]);
     }
     /**
+     * The context record (`"CDX" 0x01`): the link around the caret, the image selected or
+     * beside the caret, the caret's table cell (docs/edit-commands.md).
+     * @returns {Uint8Array}
+     */
+    context() {
+        const ret = wasm.editorhandle_context(this.__wbg_ptr);
+        if (ret[3]) {
+            throw takeFromExternrefTable0(ret[2]);
+        }
+        var v1 = getArrayU8FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 1, 1);
+        return v1;
+    }
+    /**
      * Adds to `images` every image this editor holds that its pages draw, for the PDF
      * artefact's `RenderAssets.addImage`.
      * @param {ImageStore} images
@@ -482,6 +496,21 @@ export class EditorHandle {
      */
     styles() {
         const ret = wasm.editorhandle_styles(this.__wbg_ptr);
+        if (ret[3]) {
+            throw takeFromExternrefTable0(ret[2]);
+        }
+        var v1 = getArrayU8FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 1, 1);
+        return v1;
+    }
+    /**
+     * The table frames record (`"CDF" 0x01`) of the body tables on `page`: each table's
+     * sizes and its cells' boxes, for resizing columns and rows by their borders.
+     * @param {number} page
+     * @returns {Uint8Array}
+     */
+    tableFrames(page) {
+        const ret = wasm.editorhandle_tableFrames(this.__wbg_ptr, page);
         if (ret[3]) {
             throw takeFromExternrefTable0(ret[2]);
         }

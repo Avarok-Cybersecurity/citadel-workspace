@@ -7,7 +7,7 @@ const tabs: ChatTab[] = [MESSAGES_TAB, createLiveDocumentTab('doc-1', 'Draft')];
 
 /** `renamable` defaults to true: every case but one is a direct chat's document, which renames. */
 function setup(onTabRename: (id: string, title: string) => Promise<void>, renamable: boolean = true): void {
-  render(<ChatTabBar tabs={tabs} activeTabId="messages" onTabSelect={vi.fn()} onTabClose={vi.fn()} onTabRename={onTabRename} renamable={(): boolean => renamable} />);
+  render(<ChatTabBar tabs={tabs} activeTabId="messages" onTabSelect={vi.fn()} onTabClose={vi.fn()} onTabRename={onTabRename} renamable={(): boolean => renamable} trailing={null} inTitleBar={false} />);
 }
 const docTab = (): HTMLElement => screen.getByRole('button', { name: /^Draft$/ });
 

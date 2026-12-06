@@ -6,7 +6,7 @@
  * a short, long or mis-tagged record throws.
  */
 import type { AddedImage, EditorPosition, PageRect, PeerView } from '../controller';
-import { RecordError } from './record-writer';
+import { RecordError, RecordWriter } from './record-writer';
 
 const utf8: TextDecoder = new TextDecoder('utf-8', { fatal: true });
 
@@ -124,6 +124,11 @@ export function decodeAwareness(bytes: Uint8Array): Awareness {
   const head: EditorPosition = r.position();
   r.end();
   return { client, anchor, head };
+}
+
+/** The record decodeAwareness reads (cdoc-edit awareness.rs: "CDA" 1, client, anchor, head). */
+export function encodeAwareness(a: Awareness): Uint8Array {
+  return new RecordWriter().raw(new TextEncoder().encode('CDA')).u8(1).uv(a.client, 'awareness client').raw(a.anchor).raw(a.head).finish();
 }
 
 export function decodePeerView(bytes: Uint8Array): PeerView {

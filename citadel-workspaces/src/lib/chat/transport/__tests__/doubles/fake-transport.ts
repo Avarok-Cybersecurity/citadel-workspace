@@ -90,6 +90,8 @@ export function fakeTransport(options: FakeOptions): { transport: ChatTransport;
     kind: options.kind,
     conversationKey: `fake:${options.kind}`,
     self: options.self,
+    // The pane tests here are about sending and reading; the Recent menu has its own (recent-menu tests).
+    recent: null,
     counterpart: { name: options.counterpart, username: null, greeting: `Be the first to write in ${options.counterpart}.`, emptyHeading: 'No messages yet' },
     features: chatFeatures(ports, options.stated),
     sendGate: createValueStore<GroupRestriction>('fake-send-gate', options.sendGate),

@@ -8,6 +8,7 @@
  */
 import type { CdocChatCommandEvent, CdocChatSync } from '@/types/cdoc-chat-sync';
 import type { ChatSyncConfig } from './chat-config';
+import { readsDocVersion } from '../collab/relay-limits';
 import type { ChatIndexEntry, ChatStoreBackend } from './chat-ports';
 import { isChatDocId, laterTitle, readChatSync } from './chat-wire';
 import { isOpenHere } from './open-chat-documents';
@@ -23,7 +24,7 @@ async function record(account: bigint, event: CdocChatCommandEvent, store: ChatS
   if (isOpenHere(account, payload.doc_id)) return 'open here';
   const entry: ChatIndexEntry | null = await store.loadEntry(payload.doc_id);
   if (entry === null || entry.peerCid !== event.peerCid) return 'not kept';
-  if (payload.doc_version !== config.docVersion) return 'refused';
+  if (!readsDocVersion(payload.doc_version, config.docVersion)) return 'refused';
   const sync: CdocChatSync = readChatSync(payload);
   if (sync.kind === 'rename') {
     if (!laterTitle(entry.title, sync.title)) return 'nothing to record';

@@ -4,11 +4,15 @@
  * outside any clipboard event, so the text goes through the Clipboard API. Cut deletes only
  * once the text is on the clipboard, so a refused write loses nothing.
  */
-import type { EditorState, SelectionText } from '@/lib/cdoc/editor/controller';
+import { CLEAR_FORMATTING } from '@/lib/cdoc/editor/caret-formatting';
+import type { EditorCommand, EditorState, SelectionText } from '@/lib/cdoc/editor/controller';
 import { pastedTextCommands } from '@/lib/cdoc/editor/input/pasted-text';
 import type { RibbonEditor } from './editor-context';
 import { shortcutLabel } from './RibbonButton';
 import type { RibbonEnvironment } from './ribbon-environment';
+
+/** Why Cut and Copy cannot act on a caret. */
+export const NOTHING_SELECTED: string = 'Select some text first.';
 
 /** Whether there is a selection to copy: a caret's text is complete and empty. */
 export function hasSelection(selected: SelectionText): boolean {
@@ -47,8 +51,19 @@ export async function cutSelection(editor: RibbonEditor, environment: RibbonEnvi
   return editor.execute({ name: 'cut' });
 }
 
-export async function pasteClipboard(editor: RibbonEditor, environment: RibbonEnvironment): Promise<void> {
+/**
+ * Pastes the clipboard's text. It takes the formatting at the cursor, as typing does; `plain`
+ * drops that formatting instead, so the text comes in as its paragraph's style sets it.
+ */
+export async function pasteClipboard(editor: RibbonEditor, environment: RibbonEnvironment, plain: boolean): Promise<void> {
   const text: string = await environment.readClipboard().catch((error: unknown): never => { throw refusal(error, 'paste', environment); });
   if (text === '') throw new Error('The clipboard has no text to paste.');
-  for (const command of pastedTextCommands(text)) await editor.execute(command);
+  for (const command of plain ? plainPasteCommands(text, hasSelection(editor.state.selectionText)) : pastedTextCommands(text)) await editor.execute(command);
+}
+
+/** The selection deleted, the cursor's formatting cleared, then the text: one paste. */
+function plainPasteCommands(text: string, selected: boolean): readonly EditorCommand[] {
+  const pasted: readonly EditorCommand[] = pastedTextCommands(text);
+  const before: readonly EditorCommand[] = selected ? [{ name: 'deleteBackward', unit: 'char' }] : [];
+  return [pasted[0], ...before, { name: 'setRunProperty', patch: CLEAR_FORMATTING }, ...pasted.slice(1)];
 }

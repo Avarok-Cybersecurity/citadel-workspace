@@ -40,7 +40,7 @@ export async function openFileManagerFromSidebar(page: Page): Promise<boolean> {
   const button: Locator = page.getByTestId('file-manager-button');
   if (!(await isVisibleWithin(button, 10_000))) return false;
   await button.click();
-  return isVisibleWithin(page.getByRole('group', { name: 'Storage' }), 10_000);
+  return isVisibleWithin(page.getByRole('group', { name: 'Show' }), 10_000);
 }
 
 /** Switch to `username`'s shared storage through the P2P segment's peer menu. */

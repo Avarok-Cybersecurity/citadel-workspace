@@ -1,16 +1,14 @@
 /**
  * What every control shares: disabled with a reason (no editor yet, no right to edit, an IME
  * composition open), a refused command shown and the ribbon left usable, keyboard roving
- * within a tab, and groups collapsing at phone width.
+ * within a tab. The phone's one-row ribbon is phone-ribbon.test.tsx.
  */
 import { act, screen, waitFor } from '@testing-library/react';
 import userEvent, { type UserEvent } from '@testing-library/user-event';
-import { afterEach, describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { FakeEditor, editorState, knownCaret } from './fake-editor';
 import { MAY_EDIT, renderRibbon } from './render-ribbon';
 
-const DESKTOP_WIDTH: number = window.innerWidth;
-afterEach((): void => { window.innerWidth = DESKTOP_WIDTH; });
 
 describe('a ribbon that cannot run commands', () => {
   it('is not there at all before an editor exists, rather than a ribbon of dead controls', () => {
@@ -124,29 +122,5 @@ describe('keyboard', () => {
   it('gives every control a type="button" or a form role, never a submit by accident', () => {
     renderRibbon({ editor: new FakeEditor({ known: false }), edit: MAY_EDIT, commentAuthor: 'Ada' });
     for (const button of screen.getByTestId('docs-ribbon').querySelectorAll('button')) expect(button).toHaveAttribute('type', 'button');
-  });
-});
-
-describe('at phone width', () => {
-  it('leaves a folded group’s popover on Tab, back to its button, instead of cycling inside it', async () => {
-    window.innerWidth = 390;
-    renderRibbon({ editor: new FakeEditor({ known: false }), edit: MAY_EDIT, commentAuthor: 'Ada' });
-    const user: UserEvent = userEvent.setup();
-    await user.click(screen.getByTestId('ribbon-font-open'));
-    await screen.findByTestId('ribbon-mark-bold');
-    await user.keyboard('{Tab}');
-    await waitFor((): void => expect(screen.queryByTestId('ribbon-mark-bold')).toBeNull());
-    expect(screen.getByTestId('ribbon-font-open')).toHaveFocus();
-  });
-
-  it('collapses each group into one button whose popover holds the same controls', async () => {
-    window.innerWidth = 390;
-    const editor: FakeEditor = new FakeEditor({ known: false });
-    renderRibbon({ editor, edit: MAY_EDIT, commentAuthor: 'Ada' });
-    expect(screen.queryByTestId('ribbon-mark-bold')).toBeNull();
-    const user: UserEvent = userEvent.setup();
-    await user.click(screen.getByTestId('ribbon-font-open'));
-    await user.click(await screen.findByTestId('ribbon-mark-bold'));
-    await waitFor((): void => expect(editor.sent).toEqual([{ name: 'toggleMark', mark: 'bold' }]));
   });
 });

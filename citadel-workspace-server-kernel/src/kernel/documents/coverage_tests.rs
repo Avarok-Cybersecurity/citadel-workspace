@@ -1,6 +1,6 @@
 use super::coverage::{coverage, covering};
 use super::log::LogHead;
-use crate::kernel::documents::crdt::{first_uncovered, snapshot_clocks};
+use crate::kernel::documents::crdt::{first_uncovered, snapshot_clocks, TEST_PENDING};
 use cdoc_crdt::{ClientId, Doc};
 use citadel_workspace_types::documents::DocumentUpdate;
 
@@ -28,7 +28,7 @@ fn alice_log() -> (Doc, Vec<DocumentUpdate>) {
 fn after(log: &[DocumentUpdate], upto: u64) -> Doc {
     let mut doc = Doc::new(ClientId(9));
     for u in log.iter().filter(|u| u.seq <= upto) {
-        doc.apply_update(&u.update).expect("apply");
+        doc.apply_update(&u.update, TEST_PENDING).expect("apply");
     }
     doc
 }
@@ -89,7 +89,7 @@ fn what_an_earlier_snapshot_covered_is_still_needed() {
     let at = coverage(&head, 3, &log[2..]).expect("decodes");
     let only_three = {
         let mut d = Doc::new(ClientId(9));
-        let _ = d.apply_update(&log[2].update);
+        let _ = d.apply_update(&log[2].update, TEST_PENDING);
         d
     };
     let held = snapshot_clocks(&only_three.encode_snapshot()).expect("snapshot");

@@ -11,6 +11,13 @@ import type { Clock } from '@/lib/host-ports/clock';
 import type { LinkState } from '@/lib/host-ports/link-state';
 
 /** This tab's session's Documents traffic with the workspace server. */
+/**
+ * What a stored snapshot holds beyond `stateVector`, as one update: read by a replica opened over
+ * the snapshot in a runtime of its own. A cdoc runtime holds one editor, so a replica opened in
+ * the shown document's runtime would replace the shown replica there.
+ */
+export type SnapshotDiff = (snapshot: Uint8Array, stateVector: Uint8Array) => Promise<Uint8Array>;
+
 export interface DocumentsTransport {
   /** The session the requests are sent as (the kernel's `author_cid` / `from_cid` for ours). */
   readonly selfCid: bigint;
@@ -120,6 +127,8 @@ export interface DocumentSessionPorts {
   /** `null`: no local cache, every open pulls the whole document. */
   readonly cache: DocumentCache | null;
   readonly openEditor: EditorOpener;
+  /** A snapshot's edits the replica on screen lacks: a newer snapshot is merged into it, never opened over it. */
+  readonly snapshotDiff: SnapshotDiff;
   readonly identify: PeerIdentity;
   /** This tab's Append and Pull pacers for the account (request-pacer.ts), shared by its documents. */
   readonly pacing: DocumentPacing;

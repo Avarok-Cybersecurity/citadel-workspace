@@ -318,8 +318,20 @@ const dist = join(root, 'dist');
  * agent's SupervisorNotification (retry-watch.ts, wired in ServerReconnectWatcher). Both must be
  * on the landing page: a reload while the server is out of reach comes back to that row alone,
  * and a watch that loaded later would miss the retries reported before it did.
+ *
+ * 352.8 -> 353.3 (2026-12-05), for the Citadel Docs batch. It measured 353.2; with the nine icons the
+ * document's context menu brought (menu-items.ts: table, image and clipboard commands) aliased
+ * to one the app already had, 352.7. lucide icons share the vendor-icons chunk, which the landing
+ * page loads, so a new icon anywhere costs ~55 B here. Recently opened and the phone ribbon's
+ * Actions add nothing. Lower it by taking icons used only behind a lazy route out of that chunk.
+ *
+ * 353.3 -> 353.7 (2026-12-05), merging master's managed links on every node (#353) into the batch:
+ * 353.6, and 353.2 with #353's seven UI sources (the server link's derivation, server-link.ts, and
+ * what reads it: OfflineBanner, WorkspaceView, the reconnect pause, the outdated-agent notice, the
+ * documents transport, held edits) built from their copies before it. The link's state has to be
+ * read from the first frame, as the retry row's is, so it stays on the landing page.
  */
-const BUDGET_KB = 352.8;
+const BUDGET_KB = 353.7;
 
 /**
  * Modules that must stay OFF the critical path, checked against the source
@@ -407,7 +419,7 @@ const DEFERRED_MODULES = [
 ];
 
 /**
- * The Citadel Docs binaries (public/cdoc, vendored by scripts/sync-cdoc-wasm.sh), in bytes:
+ * The Citadel Docs binaries (public/cdoc, vendored by the parent's scripts/build-cdoc-engine.mjs), in bytes:
  * the editor artefact, which the worker fetches when a document opens, and the PDF artefact,
  * fetched on the first PDF export. Never on the critical path, but each is precached with its
  * glue, so it is part of every install and must stay under workbox's per-file cap
@@ -433,9 +445,14 @@ const DEFERRED_MODULES = [
  * Split (2026-10-18, citadel-docs 791ffeb, #39 and #43 with the patterns out of the binary):
  *   the editor artefact is 3,731,952 bytes, budget 3,900,000 (measured plus ~4.5%), under the
  *   restored 4 MiB cap; the PDF artefact is 2,248,236, budget 2,350,000 (plus ~4.5%).
+ * Editor 4,130,000 (2026-12-05): citadel-docs e6e1cfd adds the document's context menu, tables
+ *   resized by their borders with per-column widths, and format 3 runs: 3,950,967 bytes; measured
+ *   plus ~4.5%, still under the 4 MiB precache cap (4,194,304), which it must not pass.
+ *   Headroom under that cap is now 243,337 bytes (~240 KB): the next engine growth of that size
+ *   needs the per-app wasm split, or the cap raised beside the budget, not just a budget bump.
  */
 const CDOC_ARTEFACTS = [
-  { name: 'editor', budget: 3_900_000, loaded: 'loaded on document open' },
+  { name: 'editor', budget: 4_130_000, loaded: 'loaded on document open' },
   { name: 'pdf', budget: 2_350_000, loaded: 'loaded on the first PDF export' },
 ];
 

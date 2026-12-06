@@ -47,6 +47,16 @@ function fields(w: RecordWriter, c: EditorCommand): void {
     case 'goToFootnote': w.uv(c.id, 'footnote id'); return;
     case 'editHeaderFooter': w.u8(code(FURNITURE, c.furniture)).uv(c.section, 'section').u8(code(HEADER_FOOTER_KINDS, c.which)); return;
     case 'insertLink': w.str(c.href); return;
+    case 'setImageAlt': w.str(c.alt); return;
+    case 'setColumnWidths':
+      w.raw(c.at).uv(c.widths.length, 'column count');
+      for (const width of c.widths) w.pt(width, 'column width');
+      return;
+    case 'setRowHeight':
+      w.raw(c.at).uv(c.row, 'row');
+      if (c.height.kind === 'auto') w.u8(0);
+      else w.u8(c.height.kind === 'atLeast' ? 1 : 2).pt(c.height.height, 'row height');
+      return;
     case 'insertComment': w.value(c.comment); return;
     case 'replace': w.raw(c.from).raw(c.to).str(c.text); return;
     case 'setSelection': w.raw(c.anchor).raw(c.head); return;
@@ -56,7 +66,7 @@ function fields(w: RecordWriter, c: EditorCommand): void {
     case 'compositionUpdate': w.str(c.text).uv(c.caret, 'composition caret'); return;
     case 'splitParagraph': case 'insertTab': case 'clearNumbering': case 'indent': case 'outdent':
     case 'insertRowAbove': case 'insertRowBelow': case 'insertColumnLeft': case 'insertColumnRight':
-    case 'deleteRow': case 'deleteColumn': case 'deleteTable': case 'mergeCells': case 'removeLink':
+    case 'deleteRow': case 'deleteColumn': case 'deleteTable': case 'mergeCells': case 'splitCell': case 'removeLink':
     case 'selectAll': case 'returnToBody': case 'undo': case 'redo': case 'breakUndoGroup': case 'insertNewFootnote': case 'cut':
     case 'compositionStart': case 'compositionCommit': case 'compositionCancel':
       return;

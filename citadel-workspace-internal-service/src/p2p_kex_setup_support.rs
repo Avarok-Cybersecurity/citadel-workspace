@@ -36,6 +36,7 @@ pub(super) async fn agent(data: &std::path::Path) -> SocketAddr {
         bind,
         SERVER_RECONNECT,
         common::test_transfers(),
+        common::test_launcher(),
         common::TEST_SERVER_CERTIFICATE,
     )
     .await

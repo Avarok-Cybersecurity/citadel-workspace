@@ -50,7 +50,7 @@ export class DocumentSync {
   private readable: boolean = true;
 
   constructor(private readonly config: DocumentSessionConfig, private readonly ports: DocumentSessionPorts, private readonly host: SyncHost) {
-    this.replica = new ReplicaInStep(config.docVersion, ports.openEditor, host);
+    this.replica = new ReplicaInStep(config.docVersion, ports.openEditor, ports.snapshotDiff, host);
     this.edits = new LocalEdits(config, ports.cache, { report: host.report, changed: host.changed });
     const snapshotHost: SnapshotHost = { report: host.report, linkUp: host.linkUp, alone: host.alone, writable: (): boolean => this.writable };
     this.snapshots = new SnapshotPolicy(config, ports, snapshotHost, (request: DocumentsRequest, name: string): Promise<void> => this.send(request, name));
@@ -170,7 +170,7 @@ export class DocumentSync {
   private async onUpdates(page: Updates): Promise<void> {
     this.stopPullTimer();
     this.held.pulls.succeeded();
-    if (page.snapshot && page.snapshot.upto_seq > this.replica.cursor.seq && !(await this.replica.adoptSnapshot(page.snapshot, (): readonly PendingUpdate[] => this.edits.all()))) return;
+    if (page.snapshot && page.snapshot.upto_seq > this.replica.cursor.seq && !(await this.replica.adoptSnapshot(page.snapshot))) return;
     if (!this.replica.editor) await this.replica.open({ kind: 'blank' }, this.replica.cursor.seq);
     let gap: boolean = false;
     for (const entry of page.updates) {

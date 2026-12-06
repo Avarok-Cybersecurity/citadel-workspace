@@ -9,7 +9,7 @@ import type { DocumentSessionConfig, DocumentCache } from '../../ports';
 import { CDOC_CRDT_DOC_VERSION, DOCUMENTS_RELAY_LIMITS } from '../../relay-limits';
 import type { DocumentSessionError } from '../../session-errors';
 import { ManualClock } from './manual-clock';
-import { baseSnapshot, type ReplicaSource } from './real-replicas';
+import { apartSnapshotDiff, baseSnapshot, type ReplicaSource } from './real-replicas';
 import { ScriptedKernel, type ScriptedKernelConfig } from './scripted-kernel';
 import { RequestPacer, type DocumentPacing } from '../../request-pacer';
 
@@ -81,6 +81,7 @@ export function openTab<R extends EditorController>(kernel: ScriptedKernel, cloc
     clock,
     cache,
     openEditor: replicas.open,
+    snapshotDiff: apartSnapshotDiff,
     identify: (who: bigint): { readonly name: string; readonly color: HexColor } => ({ name: who === ALICE ? 'Alice' : 'Bob', color: COLORS[who.toString()] }),
     pacing: pacingFor(kernel, clock),
   });

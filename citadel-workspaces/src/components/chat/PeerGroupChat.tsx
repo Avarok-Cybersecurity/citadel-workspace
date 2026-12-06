@@ -33,5 +33,5 @@ export function PeerGroupChat({ groupId, groupName, readerId, readerName, reader
   const transport: ChatTransport = useMemo((): ChatTransport => createPeerGroupTransport({
     groupId, groupName, self, sendGate, io: peerGroupChatIO(groupId),
   }), [groupId, groupName, self, sendGate]);
-  return <ChatPane transport={transport} pause={null} header={(): null => null} />;
+  return <ChatPane transport={transport} pause={null} header={(): null => null} titleBarNote={null} />;
 }

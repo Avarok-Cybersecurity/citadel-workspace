@@ -3,7 +3,7 @@
  * Prints `NAME=VALUE`: the cargo environment variable that adds this repository's
  * --remap-path-prefix flags (scripts/lib/remap-paths.mjs) for one target, for builders that are
  * not node scripts (sync-wasm-clients.sh, the tenant worker's build.sh, the agent's release build,
- * build.rs, sync-cdoc-wasm.sh).
+ * build.rs).
  *
  *   node scripts/remap-path-env.mjs --toolchain-dir <dir> <target-triple> [<dir>=<label> ...]
  *   node scripts/remap-path-env.mjs --cflags|--cxxflags <target-triple> [<dir>=<label> ...]

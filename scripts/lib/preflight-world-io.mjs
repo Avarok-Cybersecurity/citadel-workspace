@@ -20,6 +20,14 @@ import { blobId, envInKey, worldDigest } from './preflight-stamp.mjs';
 export const WORLD_IGNORED_INPUTS = ['citadel-workspaces/dist', 'citadel-workspaces/public/wasm',
   'citadel-workspace-client-ts/dist', 'citadel-internal-service/typescript-client/dist'];
 
+/**
+ * What the production build writes. Only the gates that read it are keyed on it (`buildDigest` is
+ * the world without it): every build writes a new dist/ (vite.config.ts stamps __BUILD_SEQ__ from
+ * the clock), so a key over it held by any other gate, the build included, died with each build.
+ */
+const BUILD_OUTPUT = `ignored:${WORLD_IGNORED_INPUTS[0]}`;
+const isBuildOutput = (label) => label === BUILD_OUTPUT || label.startsWith(`${BUILD_OUTPUT}/`);
+
 /** Directories whose `.env*` files vite loads (they are gitignored as `*.local`). */
 const ENV_FILE_DIRS = ['citadel-workspaces'];
 
@@ -163,7 +171,7 @@ export function isAgentInput(label) {
  * The world's digest, or why it cannot be keyed (stamps off; not an error).
  * Throws on any read that fails: an error is never a match.
  * @param {string} root the parent checkout  @param {Record<string, string|undefined>} env
- * @returns {{ digest: string, agentDigest: string, files: number, entries: [string, string][] } | { unkeyable: string }}
+ * @returns {{ digest: string, agentDigest: string, buildDigest: string, files: number, entries: [string, string][] } | { unkeyable: string }}
  */
 export function readWorld(root, env) {
   const entries = new Map();
@@ -185,5 +193,6 @@ export function readWorld(root, env) {
   toolchain(root, env, entries);
   for (const [name, value] of envInKey(env)) entries.set(`env:${name}`, value);
   const all = [...entries];
-  return { digest: worldDigest(all), agentDigest: worldDigest(all.filter(([label]) => isAgentInput(label))), files, entries: all };
+  return { digest: worldDigest(all), agentDigest: worldDigest(all.filter(([label]) => isAgentInput(label))),
+    buildDigest: worldDigest(all.filter(([label]) => !isBuildOutput(label))), files, entries: all };
 }

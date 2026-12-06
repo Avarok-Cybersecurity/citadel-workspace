@@ -3,6 +3,7 @@
  * format (refused, never applied), what could not be read, sent, stored or applied.
  */
 import type { PresenceProblem } from '../collab/document-presence';
+import { docVersionText } from '../collab/relay-limits';
 
 export type ChatSyncProblem =
   | PresenceProblem
@@ -30,7 +31,7 @@ const causeOf = (cause: unknown): string => (cause instanceof Error ? cause.mess
 export function describeChatProblem(problem: ChatSyncProblem): string {
   switch (problem.kind) {
     case 'docVersionMismatch':
-      return `${problem.where === 'the peer' ? 'The other person\'s copy' : 'The copy on this device'} is in document format ${problem.received}; this client reads format ${problem.expected}, so it was not applied`;
+      return `${docVersionText(problem.where === 'the peer' ? 'the other person\'s copy' : 'the copy on this device', problem.received, problem.expected)}. It was not applied`;
     case 'unreadable':
       return `${problem.what} could not be read: ${causeOf(problem.cause)}`;
     case 'storeFailed':
