@@ -13,9 +13,24 @@ const row = (page, id) => page.locator(`[data-message-id="${id}"] [data-testid="
 const menu = (page) => page.getByTestId('bubble-menu');
 const textOf = (i) => `The tables from yesterday need a second pair of eyes before we publish them. (${i})`;
 
+/**
+ * Open, placed and still. Radix mounts the menu off-screen (translate(0, -200%)) until it has
+ * measured it, then it zooms in: "visible" alone is true for a frame or two before either is done,
+ * and a box read or a click then lands on where the menu is not.
+ */
+async function settled(page) {
+  await menu(page).waitFor({ state: 'visible', timeout: 3000 });
+  await page.waitForFunction(() => {
+    const content = document.querySelector('[data-testid="bubble-menu"]');
+    const wrapper = content?.closest('[data-radix-popper-content-wrapper]');
+    if (!content || !wrapper || wrapper.style.transform.includes('-200%')) return false;
+    return content.getAnimations({ subtree: true }).every((a) => a.playState !== 'running');
+  }, undefined, { timeout: 3000 });
+}
+
 async function rightClick(page, id) {
   await row(page, id).locator('p').first().click({ button: 'right' });
-  await menu(page).waitFor({ state: 'visible', timeout: 3000 });
+  await settled(page);
 }
 
 async function closeMenu(page) {
@@ -72,7 +87,7 @@ async function aLongPressOpensTheMenuAndATapDoesNot({ page, url }) {
     await page.waitForTimeout(400);
     assert.equal(await menu(page).count(), 0, 'a tap opened the menu');
     await press(650);
-    await menu(page).waitFor({ state: 'visible', timeout: 3000 });
+    await settled(page);
     assert.equal(await page.evaluate(() => window.buzzes), 1, 'no haptic tick on the long press');
     assert.ok(await page.evaluate(() => document.getSelection().isCollapsed), 'the long press selected text');
     await closeMenu(page);
@@ -85,7 +100,7 @@ async function theKeyboardOpensTheMenuAndGetsFocusBack({ page, url }) {
     for (const key of ['Shift+F10', 'ContextMenu']) {
       await row(page, 'm29').focus();
       await page.keyboard.press(key);
-      await menu(page).waitFor({ state: 'visible', timeout: 3000 });
+      await settled(page);
       assert.ok(await menu(page).evaluate((m) => m.contains(document.activeElement)), `${key}: focus did not move into the menu`);
       await closeMenu(page);
       assert.ok(await row(page, 'm29').evaluate((r) => r === document.activeElement), `${key}: focus did not come back to the message`);
