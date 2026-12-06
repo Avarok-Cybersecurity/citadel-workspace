@@ -41,6 +41,14 @@ export function isDeletableState(state: RevfsFileState | undefined): boolean {
   );
 }
 
+/**
+ * A live document's entry (lib/revfs/live-documents.ts): metadata only. No bytes exist for it
+ * anywhere, so removing it must never ask a backend to delete any.
+ */
+export function isLiveDocument(node: RevfsNode): boolean {
+  return node.type === 'file' && node.fileState === RevfsFileState.LiveDocument;
+}
+
 export function flipFileState(state: RevfsFileState): RevfsFileState {
   switch (state) {
     case RevfsFileState.Hosted: return RevfsFileState.Remote;

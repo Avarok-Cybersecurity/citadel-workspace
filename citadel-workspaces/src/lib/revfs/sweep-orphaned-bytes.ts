@@ -6,6 +6,7 @@
  */
 import { debugLog } from '@/lib/debug-config';
 import { countByteKeyRefs } from './tree-byte-refs';
+import { isLiveDocument } from './file-states';
 import type { RevfsIO } from './revfs-io';
 import type { RevfsIntentResult } from '@/types/revfs-intents';
 import type { RevfsNode } from '@/types/revfs-types';
@@ -40,6 +41,7 @@ export async function sweepOrphanedBytes(
       debugLog('RevfsDirOps', `rmdir: no metadata for ${file.path}, cannot delete remotely`);
       continue;
     }
+    if (isLiveDocument(file)) continue; // metadata only: there are no bytes to delete
     const byteKey: string = file.fileMetadata.virtualDirectory;
     if (byteKey !== '') {
       if (sweptKeys.has(byteKey)) continue;

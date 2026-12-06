@@ -21,6 +21,7 @@ import {
 import { flipNodeStates } from './file-states';
 import { applied, refused, type RemoteOpOutcome } from './remote-op-outcome';
 import { applyRelocation } from './tree-relocation';
+import { applyPlaceLiveDocument } from './live-documents';
 
 // ============================================================================
 // Apply Remote Operation
@@ -118,6 +119,11 @@ export function applyRemoteOpWithOutcome(
         parentNode.updatedAt = op.timestamp;
       }
       break;
+    }
+
+    case RevfsOpType.PlaceLiveDocument: {
+      const placed: RevfsNode | null = applyPlaceLiveDocument(newTree, op);
+      return placed === null ? refused(newTree) : applied(placed);
     }
 
     case RevfsOpType.SyncResponse: {

@@ -561,10 +561,10 @@ jobs:
         run: node --test scripts/lib/publish-validation-decision.test.mjs
       - name: Preflight derives CI's gates, tiers a change, and plans merge previews correctly
         if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
-        run: node --test scripts/lib/ci-gates.test.mjs scripts/lib/change-tiers.test.mjs scripts/lib/changed-paths.test.mjs scripts/lib/push-remote.test.mjs scripts/lib/prerequisites.test.mjs scripts/lib/ui-test-reads.test.mjs scripts/lib/merge-preview-planning.test.mjs scripts/lib/production-build-gates.test.mjs scripts/lib/preflight-build-first.test.mjs scripts/lib/agent-release-tier.test.mjs
+        run: node --test scripts/lib/ci-gates.test.mjs scripts/lib/ci-step-coverage.test.mjs scripts/lib/change-tiers.test.mjs scripts/lib/changed-paths.test.mjs scripts/lib/push-remote.test.mjs scripts/lib/prerequisites.test.mjs scripts/lib/ui-test-reads.test.mjs scripts/lib/merge-preview-planning.test.mjs scripts/lib/production-build-gates.test.mjs scripts/lib/preflight-build-first.test.mjs scripts/lib/agent-release-tier.test.mjs
       - name: A hook skips a gate only on a pass stamped over identical inputs
         if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
-        run: node --test scripts/lib/preflight-stamp.test.mjs scripts/lib/preflight-stamp-io.test.mjs scripts/lib/preflight-stamp-keys.test.mjs scripts/lib/preflight-build-stamps.test.mjs
+        run: node --test scripts/lib/preflight-stamp.test.mjs scripts/lib/preflight-stamp-io.test.mjs scripts/lib/playwright-builds.test.mjs scripts/lib/preflight-stamp-keys.test.mjs scripts/lib/preflight-build-stamps.test.mjs
       - name: The pre-push hook verifies the tier's stamps, pre-push covers what pre-commit leaves out, the hook lock is never broken while held, and node_modules is the one the lockfile describes
         if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
         run: node --test scripts/lib/preflight-push.test.mjs scripts/lib/hook-lock.test.mjs scripts/lib/hook-lock-queue.test.mjs scripts/lib/cargo-gates.test.mjs scripts/lib/installed-modules.test.mjs scripts/lib/scratch-git.test.mjs scripts/lib/root-vitest.test.mjs scripts/lib/preflight-ci-only.test.mjs
@@ -1312,11 +1312,13 @@ jobs:
         working-directory: citadel-workspace-client-ts
       - name: Run Type Check - integration-tests
         if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
-        # Symlink playwright for NodeNext resolution
+        # Symlink playwright for NodeNext resolution. Run in the package's own directory, as the
+        # other type checks are: preflight derives a gate from the directory CI gives its step.
         run: |
-          mkdir -p citadel-workspaces/integration-tests/node_modules
-          ln -sf ${{ github.workspace }}/node_modules/playwright citadel-workspaces/integration-tests/node_modules/playwright
-          npm run typecheck -w cw-integration-tests
+          mkdir -p node_modules
+          ln -sf ${{ github.workspace }}/node_modules/playwright node_modules/playwright
+          npm run typecheck
+        working-directory: citadel-workspaces/integration-tests
       - name: Enforce 250-line file limit
         if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
         # The rule and its skip list live in the script, not here, so the same
@@ -1518,7 +1520,15 @@ jobs:
         if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
         # The weighted share of one-step ways out among drawn surfaces, dead ends counting zero
         # (src/lib/recovery-route/score.ts). Its history is ux-score.baseline.json's git log.
-        run: npm run check:ux-score -- --json ux-score.json && cat ux-score.json >> "$GITHUB_STEP_SUMMARY"
+        # The check alone, so preflight derives it; the summary below writes the score for the run.
+        id: ux-score
+        run: npm run check:ux-score
+        working-directory: citadel-workspaces
+      - name: Write the UX score to the run summary
+        if: ${{ !cancelled() && steps.ux-score.outcome == 'success' }}
+        run: |
+          npm run check:ux-score -- --json "$RUNNER_TEMP/ux-score.json"
+          cat "$RUNNER_TEMP/ux-score.json" >> "$GITHUB_STEP_SUMMARY"
         working-directory: citadel-workspaces
       - name: Check the harness scenarios gain no type error
         if: ${{ !cancelled() && steps.ready.outcome == 'success' }}

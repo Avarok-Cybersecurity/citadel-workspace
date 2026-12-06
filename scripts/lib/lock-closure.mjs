@@ -4,7 +4,7 @@
 // "changed": a false "needs a bump" costs a release, a false "unchanged" ships a stale agent.
 
 /** Parse the [[package]] entries of a Cargo.lock (TOML, in the fixed shape cargo writes). */
-function packages(lock) {
+export function packages(lock) {
   return lock.split(/^\[\[package\]\]$/m).slice(1).map((block) => {
     const field = (key) => new RegExp(`^${key} = "([^"]*)"$`, "m").exec(block)?.[1] ?? "";
     const deps = /^dependencies = \[\n([\s\S]*?)^\]/m.exec(block)?.[1] ?? "";
