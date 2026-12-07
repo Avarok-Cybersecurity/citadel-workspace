@@ -330,8 +330,13 @@ const dist = join(root, 'dist');
  * what reads it: OfflineBanner, WorkspaceView, the reconnect pause, the outdated-agent notice, the
  * documents transport, held edits) built from their copies before it. The link's state has to be
  * read from the first frame, as the retry row's is, so it stays on the landing page.
+ *
+ * 353.7 -> 353.8 (2026-12-06), for the picture controls (crop, resize, move, drop). It measured
+ * 353.8, and 353.7 with the context menu's new Crop icon aliased to one the app already had
+ * (built both ways, the menu restored byte-identical): the icon is the whole of it, ~55 B in the
+ * shared vendor-icons chunk. The handles, drop zone and preview are behind the document route.
  */
-const BUDGET_KB = 353.7;
+const BUDGET_KB = 353.8;
 
 /**
  * Modules that must stay OFF the critical path, checked against the source

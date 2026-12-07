@@ -37,6 +37,8 @@ export function serveEditor(engine: CdocEngine, editor: EditorEngine, req: Edito
     case 'styles': return { record: editor.styles() };
     case 'context': return { record: editor.context() };
     case 'tableFrames': return { record: editor.tableFrames(req.page) };
+    case 'imageFrames': return { record: editor.imageFrames(req.page) };
+    case 'landing': return { record: editor.landing(req.page, req.x, req.y) };
     case 'exportAs':
       if (req.target.format === 'pdf') return engine.writePdf(editor, req.target.nowRfc3339).then((bytes: Uint8Array) => ({ bytes, reportJson: null }));
       return editor.exportAs(req.target);

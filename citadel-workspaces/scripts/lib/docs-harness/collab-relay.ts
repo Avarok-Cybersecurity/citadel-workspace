@@ -7,11 +7,11 @@
  *
  * `window.docsHarnessCollab` reports how many updates this page sent and applied, inserts text
  * as a paste would (one update, for a long document fast) and a table at the caret, reads the
- * whole text and the first page's tables, and holds this page's updates back until released (two
+ * whole text, the first page's tables and the pictures on every page, and holds this page's updates back until released (two
  * people typing before either sees the other).
  */
 import type { EditorSession } from '@/lib/cdoc/editor/editor-session';
-import type { EditorOrigin, RowHeightRule, TableFrame } from '@/lib/cdoc/editor/controller';
+import type { EditorOrigin, ImageCrop, ImageFrame, RowHeightRule, TableFrame } from '@/lib/cdoc/editor/controller';
 import type { ReplicaKeeper } from '@/components/documents/use-docs-document';
 
 export interface HarnessCollab {
@@ -21,6 +21,8 @@ export interface HarnessCollab {
   readonly insertTable: (rows: number, cols: number) => Promise<void>;
   /** The first page's body tables, as this page's replica has them (check-docs-context-menu.mjs). */
   readonly tables: () => Promise<readonly TableShape[]>;
+  /** The pictures on every page, in page order, as this page's replica has them (check-docs-images.mjs). */
+  readonly images: () => Promise<readonly ImageShape[]>;
   /** Resolves once every request the page made so far (a scroll anchor's included) is answered. */
   readonly settled: () => Promise<void>;
   /** Selects everything and reads it: the caret is lost, so a check reads it last. */
@@ -36,6 +38,16 @@ export interface TableShape {
   readonly cols: number;
   readonly widths: readonly number[];
   readonly heights: readonly RowHeightRule[];
+}
+
+export interface ImageShape {
+  readonly page: number;
+  readonly width: number;
+  readonly height: number;
+  readonly crop: ImageCrop | null;
+  readonly selected: boolean;
+  /** Its box on its page, Pt100. */
+  readonly y: number;
 }
 
 declare global {
@@ -77,6 +89,13 @@ export function relayKeeper(room: string): ReplicaKeeper {
         tables: async (): Promise<readonly TableShape[]> => (await opened.tableFrames(0)).map((f: TableFrame): TableShape => ({
           rows: f.sizes.rowHeights.length, cols: f.sizes.columnWidths.length, widths: f.sizes.columnWidths, heights: f.sizes.rowHeights,
         })),
+        images: async (): Promise<readonly ImageShape[]> => {
+          const pages: number[] = Array.from({ length: opened.pageSizes.length / 2 }, (_: unknown, i: number): number => i);
+          const frames: (readonly ImageFrame[])[] = await Promise.all(pages.map((p: number) => opened.imageFrames(p)));
+          return frames.flatMap((on: readonly ImageFrame[], page: number) => on.map((f: ImageFrame): ImageShape => ({
+            page, width: f.width, height: f.height, crop: f.crop, selected: f.selected, y: f.rect.y,
+          })));
+        },
         settled: async (): Promise<void> => { await opened.awareness(); },
         allText: async (): Promise<string> => {
           await opened.execute({ name: 'selectAll' });
