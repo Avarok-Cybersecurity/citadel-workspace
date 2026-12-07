@@ -46,7 +46,7 @@ out="$(xcrun notarytool submit "$upload" --key "$key" --key-id "$NOTARY_KEY_ID" 
 rc=$?
 set -e
 echo "$out"
-if [ "$rc" -ne 0 ] || ! printf '%s' "$out" | grep -q "status: Accepted"; then
+if [ "$rc" -ne 0 ] || ! grep -q "status: Accepted" <<<"$out"; then
   id="$(printf '%s' "$out" | awk '/id:/ {print $2; exit}')"
   echo "::error::notarisation did not return Accepted." >&2
   [ -n "$id" ] && xcrun notarytool log "$id" --key "$key" --key-id "$NOTARY_KEY_ID" \

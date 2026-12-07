@@ -43,7 +43,7 @@ assert text.endswith(tail), "the launcher no longer ends with its pass-through l
 open(sys.argv[2], "w").write(text[: -len(tail)] + "  --a-new-setting '@CitadelAgentIdentityUnlockIdleSecs@' \\\n" + tail)
 PY
 grep -q -- "--a-new-setting" "$work/next.in" || fail "the test could not add a setting to the template"
-python3 "$LIB" "$PLIST" launch-asset "$work/next.in" | grep -q "\"--a-new-setting\":\"$idle\"" \
+grep -q "\"--a-new-setting\":\"$idle\"" <<<"$(python3 "$LIB" "$PLIST" launch-asset "$work/next.in")" \
   && ok "a setting added to the launcher reaches the asset" || fail "a setting added to the launcher is missing from the asset"
 
 printf '%s\n' "exec x \\" "  --x '@NoSuchKey@' \\" '  "$@"' > "$work/unknown.in"

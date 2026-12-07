@@ -58,7 +58,7 @@ runs:
         echo "$WASM_PACK_SHA256  $dir/$name.tar.gz" | sha256sum --check --strict
         tar -xzf "$dir/$name.tar.gz" -C "$dir"
         install -m 0755 "$dir/$name/wasm-pack" "$HOME/.cargo/bin/wasm-pack"
-        wasm-pack --version | grep -qx "wasm-pack $WASM_PACK_VERSION"
+        grep -qx "wasm-pack $WASM_PACK_VERSION" <<<"$(wasm-pack --version)"
     - name: UI dependencies
       shell: bash
       run: timeout 15m npm ci --no-audit --no-fund

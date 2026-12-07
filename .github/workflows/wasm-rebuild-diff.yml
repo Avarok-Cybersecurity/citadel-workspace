@@ -49,7 +49,7 @@ jobs:
         env:
           AGENT_REF: ${{ inputs.agent_ref }}
         run: |
-          if ! printf '%s' "$AGENT_REF" | grep -Eq '^[0-9a-f]{40}$'; then
+          if ! grep -Eq '^[0-9a-f]{40}$' <<<"$AGENT_REF"; then
             echo "::error::agent_ref must be a full 40-character lowercase commit id, not '$AGENT_REF'"
             exit 1
           fi

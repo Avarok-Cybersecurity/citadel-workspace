@@ -69,7 +69,7 @@ rm -f "$PORTFILE"
 # an .env that carries it.
 for topo in server-only full; do
   out=$($S --tenant a --topology "$topo" $([ "$topo" = full ] && echo "--loopback-origin wss://local.avarok.net:12345") --dry-run 2>/dev/null || true)
-  if echo "$out" | grep -q "^INTERNAL_SERVICE_BIND_HOST=127.0.0.1$"; then
+  if grep -q "^INTERNAL_SERVICE_BIND_HOST=127.0.0.1$" <<<"$out"; then
     echo "  ok: agent binds loopback ($topo)"
   else
     echo "  FAIL: agent is not pinned to loopback in $topo"
@@ -130,7 +130,7 @@ done
 # A dry run is what an operator pastes where others can see it. The master password has always
 # been redacted there; the tunnel token was printed in full.
 out=$(TUNNEL_TOKEN=tunnel-token-not-a-placeholder $S --tenant ok9 --topology full --loopback-origin wss://local.avarok.net:12345 --ingress tunnel --domain w.example --dry-run 2>/dev/null || true)
-if echo "$out" | grep -q "tunnel-token-not-a-placeholder"; then
+if grep -q "tunnel-token-not-a-placeholder" <<<"$out"; then
   echo "  FAIL: --dry-run printed the live TUNNEL_TOKEN"; fails=$((fails+1))
 else
   echo "  ok: --dry-run redacts the tunnel token"

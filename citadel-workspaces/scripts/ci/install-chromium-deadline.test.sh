@@ -32,7 +32,7 @@ case_bounded_connections() { # <scripts> : every network apt-get carries the per
   run "$1" "$BIN" 0 "$(mktemp -d "$WORK/archives.XXXX")"
   local t='[Acquire::http::Timeout=30 Acquire::https::Timeout=30 Acquire::Retries=3'
   [ "$CODE" -eq 0 ] && logged "apt-get update $t" && logged "apt-get install -y --download-only" \
-    && grep -- "--download-only" "$STATE/log" | grep -qF -- "$t"
+    && grep -qF -- "$t" <<<"$(grep -- "--download-only" "$STATE/log")"
 }
 case_hung_browser() { # <scripts> : the browser download is bounded too, and attempt 2 installs it
   FAKE_BROWSER="hang 0" run "$1" "$BIN" 0 "$(mktemp -d "$WORK/archives.XXXX")"
@@ -58,7 +58,7 @@ case_direct_installs() { # <scripts>
 readonly BROKEN=https://packages.microsoft.com/ubuntu/24.04/prod
 only_ubuntu_read() { # <apt-get calls> : that many, and each read the Ubuntu source and no other
   [ "$(grep -c '^  read sources: ' "$STATE/log")" -eq "$1" ] \
-    && ! grep '^  read sources: ' "$STATE/log" | grep -qvx '  read sources: ubuntu.sources'
+    && [ -z "$(grep '^  read sources: ' "$STATE/log" | grep -vx '  read sources: ubuntu.sources')" ]
 }
 case_direct_third_party_broken() { # <scripts>
   FAKE_BROKEN_SOURCE=$BROKEN FAKE_PKGS=musl-tools run_script "$1/apt-bounded.sh" "$BIN" 0 \

@@ -154,8 +154,8 @@ for _ in $(seq 1 12); do
   page=""; sleep 5
 done
 [ -n "$page" ] || fail "https://work.avarok.net/create did not answer within 60s"
-printf '%s' "$page" | grep -q 'name="citadel-control-plane" content="/api"' || fail "the page does not carry the control-plane meta tag"
-curl -fsSI https://work.avarok.net/ | grep -qi '^content-security-policy:.*challenges.cloudflare.com' || fail "the page's CSP does not allow Turnstile"
+grep -q 'name="citadel-control-plane" content="/api"' <<<"$page" || fail "the page does not carry the control-plane meta tag"
+grep -qi '^content-security-policy:.*challenges.cloudflare.com' <<<"$(curl -fsSI https://work.avarok.net/)" || fail "the page's CSP does not allow Turnstile"
 status="$(curl -s -o /dev/null -w '%{http_code}' https://smoke-probe.work.avarok.net/)"
 [ "$status" = 426 ] || fail "a tenant host answered a plain request with $status, not 426"
 

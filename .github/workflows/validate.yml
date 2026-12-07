@@ -706,6 +706,12 @@ jobs:
         # locally and failed in CI. The required flags are read off the lint
         # job below, so tightening CI is what makes this demand more.
         run: node scripts/check-lint-scripts-match-ci.mjs
+      - name: No pipe into a quiet grep under pipefail
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        # `cmd | grep -q` under pipefail reads a match as a failure when grep exits before cmd is
+        # done writing (SIGPIPE, 141): Production Docker Build's persistence check failed a
+        # CSS-only PR that way (run 47710287007). Grep a captured string instead.
+        run: node --test scripts/lib/piped-quiet-grep.test.mjs && node scripts/check-no-piped-quiet-grep.mjs
       - name: Every nginx location carries the full header set
         if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
         # add_header does not inherit into a block that adds any header of its
@@ -3181,14 +3187,14 @@ jobs:
           # failures even on healthy services.
           docker compose -f docker-compose.production.yml up -d server internal-service
           echo "Waiting for server to become healthy..."
-          timeout 180 bash -c 'until docker compose -f docker-compose.production.yml ps server --format json | grep -qw healthy; do sleep 5; echo "Waiting..."; done' || {
+          timeout 180 bash -c 'until grep -qw healthy <<<"$(docker compose -f docker-compose.production.yml ps server --format json)"; do sleep 5; echo "Waiting..."; done' || {
             echo "Server failed to become healthy"
             docker compose -f docker-compose.production.yml logs server
             exit 1
           }
           echo "Server is healthy"
           echo "Waiting for internal-service to become healthy..."
-          timeout 180 bash -c 'until docker compose -f docker-compose.production.yml ps internal-service --format json | grep -qw healthy; do sleep 5; echo "Waiting..."; done' || {
+          timeout 180 bash -c 'until grep -qw healthy <<<"$(docker compose -f docker-compose.production.yml ps internal-service --format json)"; do sleep 5; echo "Waiting..."; done' || {
             echo "Internal-service failed to become healthy"
             docker compose -f docker-compose.production.yml logs internal-service
             exit 1
@@ -3215,7 +3221,7 @@ jobs:
           # Sanity: the served root must contain the SPA shell. A
           # successful 200 from a misconfigured root (e.g. nginx default
           # welcome page) would otherwise mask a Dockerfile regression.
-          if ! curl -fsS http://localhost:8080/ | grep -q -i '<div id="root"'; then
+          if ! grep -q -i '<div id="root"' <<<"$(curl -fsS http://localhost:8080/)"; then
             echo "UI served a 200 but the response does not look like the SPA shell"
             curl -fsS http://localhost:8080/ | head -40
             exit 1
@@ -3257,7 +3263,7 @@ jobs:
           restart_at=$(date -u +%Y-%m-%dT%H:%M:%SZ)
           echo "Restarting the server against the same data volume (window starts ${restart_at})..."
           $compose restart server
-          timeout 180 bash -c 'until docker compose -f docker-compose.production.yml ps server --format json | grep -qw healthy; do sleep 5; done' || {
+          timeout 180 bash -c 'until grep -qw healthy <<<"$(docker compose -f docker-compose.production.yml ps server --format json)"; do sleep 5; done' || {
             echo "::error::Server did not come back healthy after restart"
             $compose logs server 2>&1 | tail -40
             exit 1
@@ -3275,7 +3281,7 @@ jobs:
           # Positive confirmation, not just an absence: the guard must actually have run and said
           # so. Without this, a server that failed to reach the seeding code at all would also
           # produce zero creations and pass.
-          if ! $compose logs server --since "$restart_at" 2>&1 | grep -q "already seeded; skipping"; then
+          if ! grep -q "already seeded; skipping" <<<"$($compose logs server --since "$restart_at" 2>&1)"; then
             echo "::error::The restarted server never reported skipping the seed. It may not have reached the guard at all - this check cannot confirm the behaviour."
             $compose logs server --since "$restart_at" 2>&1 | tail -30
             exit 1
@@ -3465,7 +3471,7 @@ jobs:
           echo "$WASM_PACK_SHA256  $dir/$name.tar.gz" | sha256sum --check --strict
           tar -xzf "$dir/$name.tar.gz" -C "$dir"
           install -m 0755 "$dir/$name/wasm-pack" "$HOME/.cargo/bin/wasm-pack"
-          wasm-pack --version | grep -qx "wasm-pack $WASM_PACK_VERSION"
+          grep -qx "wasm-pack $WASM_PACK_VERSION" <<<"$(wasm-pack --version)"
       - name: Dependencies
         working-directory: deploy/tenant-worker
         run: timeout 15m npm ci --no-audit --no-fund
