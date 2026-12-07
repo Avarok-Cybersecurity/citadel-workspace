@@ -3404,12 +3404,13 @@ jobs:
         with:
           name: production-dist
           path: citadel-workspaces/dist
-      - name: Install Chromium
-        # The one browser install (its action.yml says what it caches and why).
+      - name: Install Chromium and WebKit
+        # The one browser install (its action.yml says what it caches and why). WebKit for
+        # check:pwa-push's iPhone leg: an installed app's wake key made in WebKit's worker.
         uses: ./citadel-workspaces/.github/actions/install-chromium
         with:
           working-directory: citadel-workspaces
-          browsers: chromium
+          browsers: chromium webkit
 
       - name: PWA offline behaviour
         # The app tells the user "will now load without a connection" once the
@@ -3422,7 +3423,8 @@ jobs:
 
       - name: PWA push notifications
         # A push delivered over CDP shows one generic notification (never the payload), a
-        # second replaces it, and its click wakes the app (scripts/check-pwa-push.mjs).
+        # second replaces it, and its click wakes the app; in WebKit too, the worker makes and
+        # keeps the wake key (scripts/check-pwa-push.mjs).
         run: npm run check:pwa-push
         working-directory: citadel-workspaces
 
