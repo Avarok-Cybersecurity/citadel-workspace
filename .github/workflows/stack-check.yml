@@ -79,7 +79,7 @@ jobs:
           node-version: '20'
           cache: npm
           cache-dependency-path: package-lock.json
-      - run: node --test scripts/lib/sdk-pin.test.mjs # the SDK re-pin moves SDK lines only
+      - run: node --test scripts/lib/sdk-pin.test.mjs # the SDK re-pin and what it reports moving
       - uses: ./.github/actions/rust-toolchain
       - name: The pinned toolchain
         run: bash scripts/install-wasm-toolchain.sh

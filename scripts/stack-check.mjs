@@ -53,6 +53,9 @@ const skippedHere = [];
 const NOT_HERE = new Map([
   ['scripts/agent-release-state.mjs', "asked by builds in report mode: the PR that moves the pin makes the bump"],
   ['scripts/build-cdoc-engine.mjs', 'builds the citadel-docs commit the UI vendors, which no SDK, ILM or agent commit moves'],
+  // validate runs it only when `runner.os == 'macOS'`; the derivation keeps that step (right for
+  // preflight on a Mac), and these jobs are Linux: a repository_dispatch may not reach the Mac pool.
+  ['scripts/test-macos-agent-updater.sh', 'needs swiftc and AppKit; validate runs it on the Mac pool, release-agent.yml on the notarised app'],
 ]);
 
 function gates() {
