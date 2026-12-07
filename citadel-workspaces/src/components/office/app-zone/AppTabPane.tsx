@@ -18,6 +18,7 @@ import { AppZoneRequired, placeholderFor, type PlaceholderView } from './AppZone
 import type { ZoneProps, ZoneView } from './zone-state';
 import { usePlacedApp, useRuntimeMount, type PlacedApp } from './use-placed-app';
 import { TopicJoinNotice } from './TopicJoinNotice';
+import { AppBoundary } from '@/components/office/app-zone/boundary/AppBoundary';
 
 /** The placeholder's height in a tab: the panel fills the pane, the placeholder sits at its top. */
 const PLACEHOLDER_HEIGHT: number = 240;
@@ -84,11 +85,19 @@ function PlacedTab({ appId, tabId, env }: AppTabPaneProps & { env: AppZoneEnviro
   if (view.kind === 'ready' && !waiting && env.me !== null) {
     const mounts: ReturnType<typeof mountFor> = mountFor(view.app.manifest.sdk.abi);
     if (mounts === 'worker' && env.runtime !== null) {
-      return <TabRuntimeHost runtime={env.runtime} view={view} reasonFor={reasonFor} tabId={tabId} nodeId={env.nodeId} me={env.me} />;
+      return (
+        <AppBoundary env={env} install={view.install} name={view.app.manifest.name} surface="visible">
+          <TabRuntimeHost runtime={env.runtime} view={view} reasonFor={reasonFor} tabId={tabId} nodeId={env.nodeId} me={env.me} />
+        </AppBoundary>
+      );
     }
     const load: GlueTabLoader | null = mounts === 'glue' ? glueTab(appId) : null;
     if (load !== null && env.runtime !== null) {
-      return <GlueTabHost runtime={env.runtime} load={load} tab={{ install: view.install, manifest: view.app.manifest, nodeId: env.nodeId, me: env.me, tabId }} />;
+      return (
+        <AppBoundary env={env} install={view.install} name={view.app.manifest.name} surface="visible">
+          <GlueTabHost runtime={env.runtime} load={load} tab={{ install: view.install, manifest: view.app.manifest, nodeId: env.nodeId, me: env.me, tabId }} />
+        </AppBoundary>
+      );
     }
   }
   const shown: PlaceholderView = placeholderFor(view, waiting);

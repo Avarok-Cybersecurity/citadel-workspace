@@ -17,8 +17,8 @@ const KANBAN: ListedApp = listedApps([listingOf({ id: 'com.acme.kanban', name: '
 
 function env(installs: AppInstall[], runtime: AppZoneRuntime): AppZoneEnvironment {
   return {
-    nodeId: 'n-2', me: 'alice', ancestors: [], mayInstall: 'yes', runtime,
-    data: { listing: async () => ({ ok: true, value: KANBAN }), installs: async () => ({ ok: true, value: installs }), setDisabledForMe: async (_i: string, d: boolean) => ({ ok: true, value: d }), setPeerConsentForMe: ANSWER_TAKEN },
+    nodeId: 'n-2', me: 'alice', ancestors: [], mayInstall: 'yes', managesApps: 'no', runtime,
+    data: { listing: async () => ({ ok: true, value: KANBAN }), installs: async () => ({ ok: true, value: installs }), setDisabledForMe: async (_i: string, d: boolean) => ({ ok: true, value: d }), setPeerConsentForMe: ANSWER_TAKEN, uninstall: async () => ({ ok: false, refusal: 'Unavailable' }) },
     // Nothing here presses "Try again": the data never fails to load.
     reload: (): void => undefined,
     openLink: () => undefined, linkUrl: () => '', copyText: async () => undefined, ...zoneClaims(),

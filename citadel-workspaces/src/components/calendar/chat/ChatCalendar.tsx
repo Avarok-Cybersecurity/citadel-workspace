@@ -23,6 +23,7 @@ import { WORKSPACE_ROOT_ID } from '@/lib/workspace-constants';
 import type { AppsResult } from '@/lib/workspace-service/apps-operations';
 import { CalendarCore } from '../CalendarMount';
 import { UnreadablePanel } from '../UnreadablePanel';
+import { AppBoundary } from '@/components/office/app-zone/boundary/AppBoundary';
 
 /** What the chat's binding is named, as a tab's id names what it binds. */
 const CHAT_TAB: string = 'chat';
@@ -84,7 +85,8 @@ export function ChatCalendarHere({ chat, me }: ChatCalendarProps): JSX.Element {
         recordDisabledForMe(view.install.id, r.value);
       }} />;
     case 'ready':
-      return env.runtime === null ? <Say>Apps cannot run on this page.</Say> : <Running runtime={env.runtime} view={view} chat={chat} me={me} />;
+      if (env.runtime === null) return <Say>Apps cannot run on this page.</Say>;
+      return <AppBoundary env={env} install={view.install} name={view.manifest.name} surface="visible"><Running runtime={env.runtime} view={view} chat={chat} me={me} /></AppBoundary>;
   }
 }
 

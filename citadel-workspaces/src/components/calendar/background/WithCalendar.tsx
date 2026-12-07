@@ -25,6 +25,7 @@ import { loadCalendarWasm } from '@/lib/calendar/engine/load-calendar-wasm';
 import { withNoticePrefs } from '@/lib/calendar/notice-gate';
 import { calendarPorts, type CalendarPorts } from '@/lib/calendar/ports';
 import { WORKSPACE_ROOT_ID } from '@/lib/workspace-constants';
+import { AppBoundary } from '@/components/office/app-zone/boundary/AppBoundary';
 
 export type CalendarReach =
   | { readonly kind: 'waiting' }
@@ -76,7 +77,11 @@ function Placed({ me, purpose, children }: WithCalendarProps): JSX.Element {
     const icon: AppIcon | null = typeof facts.listing === 'object' ? facts.listing.manifest.icon : null;
     return <>{children({ kind: 'placeholder', view: placeholderFor(view, waiting), actions, icon })}</>;
   }
-  return <Bound runtime={env.runtime} tab={{ install: view.install, manifest: view.app.manifest, tabId: purpose, nodeId: WORKSPACE_ROOT_ID, me }}>{children}</Bound>;
+  return (
+    <AppBoundary env={env} install={view.install} name={view.app.manifest.name} surface={purpose === 'background' ? 'background' : 'visible'}>
+      <Bound runtime={env.runtime} tab={{ install: view.install, manifest: view.app.manifest, tabId: purpose, nodeId: WORKSPACE_ROOT_ID, me }}>{children}</Bound>
+    </AppBoundary>
+  );
 }
 
 export function WithCalendar(props: WithCalendarProps): JSX.Element {

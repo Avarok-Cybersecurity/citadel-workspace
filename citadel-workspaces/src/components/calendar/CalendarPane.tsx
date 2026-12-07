@@ -55,6 +55,8 @@ import type { OpenedFile } from '@/lib/citadel-apps/runtime/opened-files';
 import { CalendarHome } from './CalendarHome';
 import { OpenedIcs } from './OpenedIcs';
 import { useCalendarPlaces, type CalendarPlaces } from './use-calendar-places';
+import { useLevelName } from '@/hooks/use-level-name';
+import { WORKSPACE_ROOT_ID } from '@/lib/workspace-constants';
 import type { CalendarContext } from '@/lib/calendar/sources/calendar-sources';
 import type { ChatReader } from '@/lib/calendar/sources/chat-reads';
 
@@ -97,13 +99,13 @@ export function CalendarPane({ ports, engine, nodeId, me, displayZone, deviceZon
   const [open, setOpen] = useState<Chip | null>(null);
   const [picked, setPicked] = useState<OpenedFile | null>(null);
   const here: CalendarContext = useMemo(() => ({ kind: 'page', nodeId }), [nodeId]);
-  const places: CalendarPlaces = useCalendarPlaces(installs, me, here, ws.nodes);
+  const places: CalendarPlaces = useCalendarPlaces(installs, me, here, ws.nodes, useLevelName()(WORKSPACE_ROOT_ID));
   useCalendarSources(ports, engine, nodeId, 'page', dispatch);
   const consent: SdkConsent = useSdkConsent();
   const { client, host } = useBookings(ports, engine, nodeId, me, held, consent.ask);
-  const nodeName: (id: string) => string = useCallback((id: string): string => ws.nodes[id]?.name ?? 'a page you cannot see', [ws.nodes]);
+  const nodeName: (id: string) => string = useCallback((id: string): string => places.tree[id]?.name ?? 'a page you cannot see', [places.tree]);
   const zone: string | null = useMemo(() => nodeZone(ws.nodes, nodeId, ws.workspace?.metadata), [ws.nodes, nodeId, ws.workspace?.metadata]);
-  const node: { id: string; name: string; } = { id: nodeId, name: ws.nodes[nodeId]?.name ?? 'This page' };
+  const node: { id: string; name: string; } = { id: nodeId, name: places.tree[nodeId]?.name ?? 'This page' };
   const close = (): void => setPanel({ kind: 'none' });
   /** A new event starts with the member's chosen reminders, read as it is opened so a change elsewhere holds. */
   const create = (date: CivilDate): void => {

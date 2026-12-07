@@ -10,6 +10,7 @@ import { withWorkspaceRoot, type PageNode } from '@/lib/citadel-apps/runtime/nod
 import { useLevelName } from '@/hooks/use-level-name';
 import { WORKSPACE_ROOT_ID } from '@/lib/workspace-constants';
 import type { AppTabMount, AppZoneRuntime, FirstPartyWorld, GlueBound, GlueHandle } from './app-zone-environment';
+import { AppStopped, useAppFailure, type ReportAppFailure } from './boundary/app-failure';
 
 export type GlueBinding = { kind: 'binding' } | GlueBound;
 
@@ -29,6 +30,7 @@ export function useGlueBinding(runtime: AppZoneRuntime, tab: AppTabMount): GlueB
   const firstParty: FirstPartyWorld = useFirstPartyWorld();
   const [binding, setBinding] = useState<GlueBinding>({ kind: 'binding' });
   const { install, manifest, tabId, nodeId, me } = tab;
+  const report: ReportAppFailure = useAppFailure();
   useEffect(() => {
     let live: boolean = true;
     setBinding({ kind: 'binding' });
@@ -36,11 +38,15 @@ export function useGlueBinding(runtime: AppZoneRuntime, tab: AppTabMount): GlueB
       install, manifest, tabId, nodeId, me,
       firstParty,
     });
-    void handle.ready.then((bound: GlueBound): void => { if (live) setBinding(bound); });
+    void handle.ready.then((bound: GlueBound): void => {
+      if (!live) return;
+      setBinding(bound);
+      if (bound.kind === 'stopped') report(new AppStopped(bound.why));
+    });
     return (): void => {
       live = false;
       void handle.close();
     };
-  }, [runtime, install, manifest, tabId, nodeId, me, firstParty]);
+  }, [runtime, install, manifest, tabId, nodeId, me, firstParty, report]);
   return binding;
 }

@@ -54,13 +54,13 @@ function environment(glue) {
   /** @type {import('@/components/office/app-zone/app-zone-environment').GlueHandle} */
   const bound = { ready: Promise.resolve(ready), close: async () => undefined };
   return {
-    nodeId: 'n1', me: VIEWER, ancestors: ['company'], mayInstall: 'yes',
+    nodeId: 'n1', me: VIEWER, ancestors: ['company'], mayInstall: 'yes', managesApps: 'no',
     runtime: { mount: REFUSE, mountPane: REFUSE, mountPage: REFUSE, bindGlue: () => bound },
     data: {
       listing: async () => ({ ok: true, value: LISTED }),
       installs: async () => ({ ok: true, value: [INSTALL] }),
       setDisabledForMe: async (_id, disabled) => ({ ok: true, value: disabled }),
-      setPeerConsentForMe: REFUSE,
+      setPeerConsentForMe: REFUSE, uninstall: async () => ({ ok: false, refusal: 'Unavailable' }),
     },
     reload: () => undefined, openLink: () => undefined, linkUrl: () => '', copyText: async () => undefined, ...zoneClaims(),
   };
