@@ -4,6 +4,7 @@
 #   failure  the check ran and the stack failed it (FAILED: the jobs' `failed` outputs, joined)
 #   success  neither
 # MOVES (optional): crates the SDK's lockfile refresh moved, one per line, each printed as a warning.
+# NOTES (optional): what the PR that moves the pin must also do (stack-check.mjs builds), likewise.
 # The run itself goes red only for error (.github/actions/stack-judged says why). Writes state and
 # description to $GITHUB_OUTPUT.
 set -euo pipefail
@@ -24,4 +25,13 @@ if [ -n "${MOVES:-}" ]; then
         echo "::warning title=moves with the SDK::$move"
         echo "- $move" >> "${GITHUB_STEP_SUMMARY:-/dev/null}"
     done <<< "$MOVES"
+fi
+# Vendored bytes the moved stack rebuilds differently: the bump PR's own --check enforces them.
+if [ -n "${NOTES:-}" ]; then
+    echo "#### What the bump must also do" >> "${GITHUB_STEP_SUMMARY:-/dev/null}"
+    while IFS= read -r note; do
+        [ -n "$note" ] || continue
+        echo "::warning title=the bump must::$note"
+        echo "- $note" >> "${GITHUB_STEP_SUMMARY:-/dev/null}"
+    done <<< "$NOTES"
 fi

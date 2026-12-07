@@ -54,7 +54,7 @@ for (const lock of tracked.filter((p) => /(^|\/)Cargo\.lock$/.test(p) && read(p)
   console.log(`  ${lock}: refreshed; ${added.length} crate(s) added, ${dropped.length} dropped`);
   for (const k of added) console.log(`    + ${k}`);
   for (const k of dropped) console.log(`    - ${k}`);
-  moves.push(...moved.map((m) => `${lock}: ${m}`));
+  moves.push(...[...moved, ...added.map((k) => `${k} added`), ...dropped.map((k) => `${k} dropped`)].map((m) => `${lock}: ${m}`));
 }
 for (const m of moves) console.log(`::warning title=moves with the SDK::${m}`);
 // For the verdict, which prints every one (stack-check.yml): `moves`, one per line.

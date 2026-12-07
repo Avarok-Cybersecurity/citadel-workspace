@@ -1,11 +1,9 @@
 name: Stack check
 
-# The parent's cheap gates over an SDK, ILM or agent change on its FIRST push. On a throwaway
-# checkout of this workflow's commit (master's head for a repository_dispatch) the stack is moved
-# onto the commits asked for (.github/actions/stack-tree), nothing pushed; then every failure is
-# reported: pkg, gates (validate.yml's cheap gates, as preflight derives them: stack-check.mjs),
-# builds (codec, persisted formats, version). Started by a lower repository's PR or by hand; the
-# verdict returns as `stack-check-result`, posted there as the "stack-check" status (stack-judged).
+# The parent's cheap gates over an SDK, ILM or agent change on its FIRST push: on a throwaway
+# checkout of this workflow's commit the stack is moved (.github/actions/stack-tree), nothing pushed,
+# and every failure of pkg, gates (stack-check.mjs) and builds is reported. The verdict returns to
+# the lower repository as `stack-check-result`, posted there as the "stack-check" status.
 
 run-name: >-
   Stack check: agent ${{ inputs.agent_ref || github.event.client_payload.agent_ref }},
@@ -27,7 +25,7 @@ on:
         description: 'Full 40-character citadel-agent (citadel-internal-service) commit'
         required: true
       report_repo:
-        description: 'Repository to report the verdict to (Citadel-Protocol or citadel-agent); empty for none'
+        description: 'Repository to report the verdict to (Citadel-Protocol, citadel-agent or intersession-layer-messaging); empty for none'
         required: false
       report_sha:
         description: 'Full 40-character commit in report_repo that gets the "stack-check" status'
@@ -163,6 +161,7 @@ jobs:
     outputs:
       failed: ${{ steps.judged.outputs.failed }}
       moves: ${{ steps.tree.outputs.moves }}
+      notes: ${{ steps.builds.outputs.notes }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -222,6 +221,7 @@ jobs:
           RESULTS: refs=${{ needs.refs.result }} pkg=${{ needs.pkg.result }} gates=${{ needs.gates.result }} builds=${{ needs.builds.result }}
           FAILED: ${{ needs.pkg.outputs.failed }},${{ needs.gates.outputs.failed }},${{ needs.builds.outputs.failed }}
           MOVES: ${{ needs.builds.outputs.moves }}
+          NOTES: ${{ needs.builds.outputs.notes }}
         run: bash scripts/stack-check-verdict.sh
       - uses: actions/create-github-app-token@v1
         if: needs.refs.outputs.report_repo != ''
