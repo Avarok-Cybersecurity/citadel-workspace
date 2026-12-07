@@ -230,6 +230,7 @@ jobs:
               -e INTERNAL_SERVICE_ALLOWED_ORIGINS=http://localhost:5291
               -e INTERNAL_SERVICE_STUN_SERVERS=stun.cloudflare.com:3478,stun1.l.google.com:19302,stun4.l.google.com:19302
               -e INTERNAL_SERVICE_IDENTITY_UNLOCK_IDLE_SECS=900
+              -e INTERNAL_SERVICE_DIRECT_PATH=probe_interval_ms=2000,probe_timeout_ms=10000,ack_timeout_ms=10000
 
     steps:
       # FIRST, before the checkout and before ~8 minutes of build. A missing

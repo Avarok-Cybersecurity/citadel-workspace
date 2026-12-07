@@ -43,6 +43,10 @@ const RENDERED_INDIRECTLY = new Map([
   // Loaded by import() after first paint so neither is on a critical path, and rendered from state.
   ['PageCalendarBackground', 'calendar/background/CalendarInBackground.tsx imports it, rendered as <Background /> in AppLayout'],
   ['CalendarNotificationsHere', 'settings/NotificationsSettingsTab.tsx loadCalendar imports it, rendered as <Calendar />'],
+  ['DevicePushSettings', 'settings/NotificationsSettingsTab.tsx loadDevicePush imports it, rendered as <DevicePush />'],
+  // Phone onboarding loads only on phones, by import(), so a computer never downloads it.
+  ['MobileOnboardingHost', 'mobile-onboarding/MobileOnboardingGate.tsx lazy-imports it as Host, rendered as <Host> in Landing'],
+  ['MobilePostSignInSteps', 'mobile-onboarding/MobileOnboardingGate.tsx lazy-imports it as PostSignIn, rendered in WorkspaceShell'],
 ]);
 
 const isTest = (file) => file.includes('__tests__') || /\.test\.tsx?$/.test(file);

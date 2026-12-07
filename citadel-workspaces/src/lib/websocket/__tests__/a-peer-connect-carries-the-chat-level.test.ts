@@ -19,7 +19,6 @@ function rig(levelFor: (cid: bigint, peer: bigint) => ChatSecurityLevel): { ops:
   const sent: Sent[] = [];
   const asked: Array<[bigint, bigint]> = [];
   const ops: P2POperations = new P2POperations({
-    init: async (): Promise<void> => {},
     sendMessage: async (message: unknown): Promise<void> => {
       const body: Sent = message as Sent;
       sent.push(body);

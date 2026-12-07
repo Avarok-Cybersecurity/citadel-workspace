@@ -36,6 +36,8 @@ env:
   INTERNAL_SERVICE_STUN_SERVERS: "stun.cloudflare.com:3478,stun1.l.google.com:19302,stun4.l.google.com:19302"
   # And how long the portable identity stays unlocked, in seconds.
   INTERNAL_SERVICE_IDENTITY_UNLOCK_IDLE_SECS: "900"
+  # And when a direct P2P route is trusted and when it falls back to the relay.
+  INTERNAL_SERVICE_DIRECT_PATH: "probe_interval_ms=2000,probe_timeout_ms=10000,ack_timeout_ms=10000"
 
 jobs:
   # Jobs whose runs-on is the long `vars.CITADEL_MAC_RUNNER` expression may run on
@@ -262,6 +264,14 @@ jobs:
           test -n "$version" || { echo "::error::no wasm-bindgen in citadel-workspace-codec/Cargo.lock"; exit 1; }
           cargo install wasm-bindgen-cli --locked --version "$version" --root "$RUNNER_TEMP/wasm-bindgen-$version"
           PATH="$RUNNER_TEMP/wasm-bindgen-$version/bin:$PATH" node scripts/build-workspace-codec.mjs --check
+      # The wake seal (citadel-wake-seal): a push's wake notice sealed to the device's ML-KEM-768
+      # key. One raw binary serves the service worker and the tenant object; it must be what the
+      # source builds.
+      - name: Wake seal - fmt, clippy for wasm32, tests, vendored binary matches the source
+        run: |
+          (cd citadel-wake-seal && cargo fmt --check && cargo test --locked && cargo clippy --locked --all-targets -- -D warnings \
+            && cargo clippy --locked --target wasm32-unknown-unknown -- -D warnings)
+          node scripts/build-wake-seal.mjs --check
       - name: The committed first-party apps rebuild byte-for-byte from their source
         run: node scripts/build-first-party-apps.mjs --check
       - name: First-party app signer - fmt, clippy and tests
@@ -1151,6 +1161,9 @@ jobs:
         if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
         run: node scripts/check-wasm-matches-its-source.mjs
 
+      - name: The committed in-page agent matches its source
+        run: node scripts/check-agent-wasm-matches-its-source.mjs
+
       - name: The committed WASM ships without its name section
         if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
         run: node scripts/check-wasm-ships-without-names.mjs
@@ -1981,7 +1994,7 @@ jobs:
   # and assert bounding boxes in Chromium. GitHub-hosted, never the shared Mac: the scroll-frame
   # gate is a timing measurement.
   #
-  # One job, each gate its own step, where it was a sixteen-leg matrix: every leg paid ~1.5 minutes
+  # One job, each gate its own step, where it was an eighteen-leg matrix: every leg paid ~1.5 minutes
   # of checkout, npm ci, two client builds and a Chromium install for a gate of ~1.5 (run
   # 47822819124: 41 runner-minutes, 25 of them gates). The gates run one after another, so the
   # scroll-frame measurement still has the runner to itself. A red gate does not hide the others:
@@ -1991,8 +2004,9 @@ jobs:
   ui-browser-gates:
     needs: [fast-gates, clippy, app-sdk, wasm-rebuild-diff]
     name: UI browser gates, and the vendored document engine
-    # The gates summed ~25 minutes as separate jobs, the engine check ~3; this bounds a hang.
-    timeout-minutes: 60
+    # The gates summed ~25 minutes as separate jobs, the engine check ~3, and phone onboarding adds a
+    # production build (~2) and a WebKit install (~3 cold); this bounds a hang.
+    timeout-minutes: 70
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
@@ -2008,17 +2022,22 @@ jobs:
         run: npm ci
         # Each registry request is bounded and retried by .npmrc; this bounds the whole install.
         timeout-minutes: 15
+      - name: Place the committed WASM glue the agent client imports
+        # The phone onboarding leg's production build resolves it, as fast-gates' bundle build does.
+        run: scripts/place-committed-wasm-glue.sh
       - name: Build citadel-internal-service typescript-client
         run: npm run build
         working-directory: citadel-internal-service/typescript-client
       - name: Build citadel-workspace-client-ts
         run: npm run build
         working-directory: citadel-workspace-client-ts
-      - name: Install Chromium
+      - name: Install Chromium and WebKit
         id: ready
         uses: ./citadel-workspaces/.github/actions/install-chromium
         with:
           working-directory: citadel-workspaces
+          # One install for every gate: Chromium for all of them, WebKit for phone onboarding's iPhone.
+          browsers: chromium webkit
       # Each gate's whole command: check-every-gate-is-invoked.mjs reads the workflow text for `npm run <gate>`.
       - name: Chat polish geometry
         if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
@@ -2048,6 +2067,15 @@ jobs:
         if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
         timeout-minutes: 12
         run: npm run check:peer-identity
+        env:
+          POLISH_ENGINES: chromium
+        working-directory: citadel-workspaces
+      # Adding a device: two pages pair over a camera-read QR code (canvas captureStream), digits match and the
+      # grant arrives; a hello changed in transit ends with no grant; 44px, inside 390px, axe clean.
+      - name: Device pairing
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        timeout-minutes: 12
+        run: npm run check:device-pairing
         env:
           POLISH_ENGINES: chromium
         working-directory: citadel-workspaces
@@ -2148,6 +2176,27 @@ jobs:
         if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
         timeout-minutes: 12
         run: npm run check:cdoc-scroll-perf
+        env:
+          POLISH_ENGINES: chromium
+        working-directory: citadel-workspaces
+      # A first-time phone user from an invite link to the step they should be on: iPhone in WebKit and
+      # Pixel in Chromium, installed and not, the in-app browsers links open in, and a desktop that must see
+      # the landing page unchanged; axe, sideways scroll and 44px targets in dark and light. It serves the
+      # production bundle, so it builds it first (preflight runs the build as its prerequisite too). Last
+      # of the gates, so the bundle it builds is in place for no other gate.
+      # The build is its own step, not `npm run build && …`: preflight would then run the build as
+      # a pre-push gate, and since the bundle's chunk names differ run to run, the tier's world
+      # would change under it and no pass could ever be stamped. Locally the gate reads the
+      # bundle the developer built before the tier, as check:mobile and check:a11y do.
+      - name: Build the production bundle the gate serves
+        id: onboarding-build
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        run: npm run build
+        working-directory: citadel-workspaces
+      - name: Phone onboarding
+        if: ${{ !cancelled() && steps.onboarding-build.outcome == 'success' }}
+        timeout-minutes: 12
+        run: npm run check:mobile-onboarding
         env:
           POLISH_ENGINES: chromium
         working-directory: citadel-workspaces
@@ -2373,6 +2422,7 @@ jobs:
         uses: ./citadel-workspaces/.github/actions/install-chromium
         with:
           working-directory: .
+          browsers: chromium
       - name: Symlink workspace deps for integration-tests build
         # `tsc` in integration-tests resolves modules with NodeNext
         # which walks node_modules up the directory tree. After the
@@ -2547,6 +2597,7 @@ jobs:
         uses: ./citadel-workspaces/.github/actions/install-chromium
         with:
           working-directory: .
+          browsers: chromium
       - name: Symlink workspace deps for integration-tests
         run: |
           mkdir -p citadel-workspaces/integration-tests/node_modules
@@ -2897,6 +2948,7 @@ jobs:
         uses: ./citadel-workspaces/.github/actions/install-chromium
         with:
           working-directory: citadel-workspaces
+          browsers: chromium
       - name: Smoke Test - the production image in a real browser
         # The only check that drives a browser against the artefact users get.
         # Every Playwright spec runs on the Vite dev server, which sends no CSP
@@ -3351,11 +3403,13 @@ jobs:
         with:
           name: production-dist
           path: citadel-workspaces/dist
-      - name: Install Chromium
-        # The one browser install (its action.yml says what it caches and why).
+      - name: Install Chromium and WebKit
+        # The one browser install (its action.yml says what it caches and why). WebKit for
+        # check:pwa-push's iPhone leg: an installed app's wake key made in WebKit's worker.
         uses: ./citadel-workspaces/.github/actions/install-chromium
         with:
           working-directory: citadel-workspaces
+          browsers: chromium webkit
 
       - name: PWA offline behaviour
         # The app tells the user "will now load without a connection" once the
@@ -3364,6 +3418,13 @@ jobs:
         # installed app opening to a blank page with no connection, and every
         # other check would stay green.
         run: npm run check:pwa-offline
+        working-directory: citadel-workspaces
+
+      - name: PWA push notifications
+        # A push delivered over CDP shows one generic notification (never the payload), a
+        # second replaces it, and its click wakes the app; in WebKit too, the worker makes and
+        # keeps the wake key (scripts/check-pwa-push.mjs).
+        run: npm run check:pwa-push
         working-directory: citadel-workspaces
 
       - name: PWA update flow
@@ -3417,6 +3478,7 @@ jobs:
         # button on every dialog in the app, with every a11y gate green.
         run: npm run check:mobile
         working-directory: citadel-workspaces
+
   # The committed WASM pkg is what its source builds to (TYPES-SYNC D3).
   tenant-worker-tests:
     needs: [fast-gates, clippy, app-sdk, wasm-rebuild-diff]
@@ -3472,6 +3534,12 @@ jobs:
       - name: The suite
         working-directory: deploy/tenant-worker
         run: timeout 20m npx --no-install vitest run
+      # Two real Citadel clients (proof-client, built above by build.sh) against the object under
+      # `wrangler dev` in local mode: publish, deposit, a server restart, take, ack. Nothing is
+      # deployed and no secret is read; the Turnstile secret is Cloudflare's public testing one.
+      - name: The mailbox end to end against wrangler dev
+        working-directory: deploy/tenant-worker
+        run: timeout 10m node mailbox-e2e.mjs "$RUNNER_TEMP/mailbox-e2e"
 
   wasm-rebuild-diff:
     uses: ./.github/workflows/wasm-rebuild-diff.yml

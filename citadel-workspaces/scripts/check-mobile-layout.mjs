@@ -15,7 +15,7 @@
  * screens someone meets before they have any reason to persevere.
  */
 import { spawn } from 'node:child_process';
-import { spawnPreview, dismissConnectionFailure } from './lib/preview-world.mjs';
+import { spawnPreview, dismissConnectionFailure, withoutTheInPageAgent } from './lib/preview-world.mjs';
 import { assertParity, newParityContext } from './lib/ci-parity.mjs';
 import { existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -108,7 +108,7 @@ async function main() {
     const context = await newParityContext(browser, {
       viewport: { width, height: 667 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2,
     });
-    await serveSignInIssuer(context, APP_ROOT);
+    await serveSignInIssuer(context, APP_ROOT); await withoutTheInPageAgent(context);
     const page = await context.newPage();
 
     // Testids, not button copy.

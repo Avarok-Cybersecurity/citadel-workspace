@@ -22,7 +22,6 @@ function opsThatCapture(): {
 } {
   let seen: string | undefined;
   const ops: DisconnectOperations = new DisconnectOperations({
-    init: async (): Promise<void> => {},
     sendRequest: async (request: unknown): Promise<void> => {
       const body: { Disconnect?: { request_id: string } } = request as { Disconnect?: { request_id: string } };
       seen = body.Disconnect?.request_id;

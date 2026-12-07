@@ -18,10 +18,6 @@ export const CACHE_TTL_MS: number = INTERVAL.HEARTBEAT_MS;
  */
 export const GET_SESSIONS_TIMEOUT_MS: number = TIMEOUT.CLAIM_SESSION_MS;
 
-/**
- * Timeout for WebSocket initialization during startup (milliseconds).
- */
-export const WEBSOCKET_INIT_TIMEOUT_MS: number = TIMEOUT.SESSION_MANAGEMENT_MS;
 
 /**
  * Timeout for setSelectedUser operation (milliseconds).

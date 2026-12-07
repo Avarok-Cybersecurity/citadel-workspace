@@ -1,0 +1,132 @@
+/**
+ * Web Push in the app's service worker: imported by the generated worker (vite.config.ts,
+ * workbox `importScripts`), so it is a classic script; it imports the wake seal's loader and
+ * this device's wake key (public/wake-seal/).
+ *
+ * A push carries the server's wake notice and nothing else: no content, no sender. Inside the
+ * push service's P-256 layer the notice is sealed to this device's ML-KEM-768 wake key, which
+ * only this worker holds; a push that does not open with it (another key, altered, or no inner
+ * layer at all) is dropped, never shown. Every wake shows the same generic notification, one at
+ * a time under one tag. Clicking it opens or focuses the app and hands the opened notice to the
+ * page, which runs the wake path (src/lib/push/wake.ts) and fetches what is waiting.
+ *
+ * The page asks for the wake key's public half to register with (src/lib/push/push-browser.ts)
+ * by posting `{type: WAKE_KEY_MESSAGE}` with a MessagePort; the answer is `{publicKey}` or
+ * `{error}` on that port.
+ */
+(function installPushHandlers(scope) {
+  'use strict';
+
+  scope.importScripts('/wake-seal/wake-seal.js', '/wake-seal/device-wake-key.js');
+
+  var TITLE = 'Citadel Workspaces';
+  var BODY = 'New message';
+  /** One notification at a time: a newer push replaces the older one instead of stacking. */
+  var TAG = 'citadel-wake';
+  /** src/lib/push/wake.ts and push-browser.ts read these; the worker's test holds them equal. */
+  var WAKE_MESSAGE = 'citadel-push-wake';
+  var WAKE_KEY_MESSAGE = 'citadel-wake-key';
+  var WAKE_PATH = '/?wake=push';
+  var SEAL_URL = '/wake-seal/wake_seal.wasm';
+
+  var sealing = null;
+  /** The wake seal, from the precache (the push may come with no network) or else the network. */
+  function seal() {
+    sealing = sealing || scope.caches.match(SEAL_URL, { ignoreSearch: true })
+      .then(function (cached) { return cached || scope.fetch(SEAL_URL); })
+      .then(function (response) {
+        if (!response.ok) throw new Error('the wake seal could not be loaded: ' + response.status);
+        return response.arrayBuffer();
+      })
+      .then(function (bytes) { return scope.CitadelWakeSeal.instantiate(bytes); })
+      .catch(function (error) { sealing = null; throw error; });
+    return sealing;
+  }
+
+  var wakeKey = scope.CitadelDeviceWakeKey.create({
+    subtle: scope.crypto.subtle,
+    random: function (n) { return scope.crypto.getRandomValues(new Uint8Array(n)); },
+    store: scope.CitadelDeviceWakeKey.indexedDbStore(scope.indexedDB),
+    seal: seal,
+  });
+
+  function toBase64url(bytes) {
+    var binary = '';
+    for (var i = 0; i < bytes.length; i++) binary += String.fromCharCode(bytes[i]);
+    return scope.btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  }
+
+  function fromBase64url(text) {
+    var binary = scope.atob(text.replace(/-/g, '+').replace(/_/g, '/'));
+    var bytes = new Uint8Array(binary.length);
+    for (var i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+    return bytes;
+  }
+
+  /**
+   * The opened notice as base64url; rejects for a push that is not a wake sealed to this device.
+   * The payload is the sealed notice as base64url text (deploy/tenant-worker/control/push/wake-seal.mjs).
+   */
+  function openedNotice(data) {
+    var text = data ? data.text() : '';
+    if (!/^[A-Za-z0-9_-]+$/.test(text)) {
+      var bare = new Error('the push carries no sealed wake notice');
+      bare.code = 'not-sealed';
+      return Promise.reject(bare);
+    }
+    return wakeKey.open(fromBase64url(text)).then(toBase64url);
+  }
+
+  function showWake(notice) {
+    return scope.registration.showNotification(TITLE, {
+      body: BODY,
+      tag: TAG,
+      renotify: false,
+      icon: '/icons/icon-192.png',
+      badge: '/icons/icon-192.png',
+      data: { notice: notice },
+    });
+  }
+
+  function sameOrigin(client) {
+    try {
+      return new URL(client.url).origin === scope.location.origin;
+    } catch (e) {
+      return false;
+    }
+  }
+
+  function openApp(notice) {
+    return scope.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(function (windows) {
+      var app = windows.filter(sameOrigin)[0];
+      if (app) {
+        app.postMessage({ type: WAKE_MESSAGE, notice: notice });
+        return app.focus();
+      }
+      var url = notice === null ? WAKE_PATH : WAKE_PATH + '&notice=' + notice;
+      return scope.clients.openWindow(url);
+    });
+  }
+
+  scope.addEventListener('push', function (event) {
+    event.waitUntil(openedNotice(event.data).then(showWake, function (error) {
+      scope.console.warn('[push] dropped a push that is not a wake notice sealed to this device: ' + ((error && (error.code || error.message)) || error));
+    }));
+  });
+
+  scope.addEventListener('notificationclick', function (event) {
+    event.notification.close();
+    var data = event.notification.data;
+    event.waitUntil(openApp(data && typeof data.notice === 'string' ? data.notice : null));
+  });
+
+  scope.addEventListener('message', function (event) {
+    var data = event.data;
+    var port = event.ports && event.ports[0];
+    if (!data || data.type !== WAKE_KEY_MESSAGE || !port) return;
+    event.waitUntil(wakeKey.publicKey().then(
+      function (publicKey) { port.postMessage({ publicKey: publicKey }); },
+      function (error) { port.postMessage({ error: String((error && error.message) || error) }); },
+    ));
+  });
+})(self);

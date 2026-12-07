@@ -25,6 +25,8 @@ citadel-support-signature = { path = "../../../citadel-support-signature" }
 toml = "0.8"
 # work.avarok.net's issuer identity (issuer.rs): the proof, the assertion and the issuer-only document.
 citadel-identity = { path = "../../../citadel-internal-service/citadel-identity" }
+# The mailbox's types (mailbox.rs): the store and its rules are the kernel's, over the object's SQL.
+citadel-multipath = { path = "../../../citadel-internal-service/citadel-multipath", features = ["std"] }
 sha3 = "0.10"
 
 # Keep the name section through wasm-opt so a panic inside the Durable Object prints Rust

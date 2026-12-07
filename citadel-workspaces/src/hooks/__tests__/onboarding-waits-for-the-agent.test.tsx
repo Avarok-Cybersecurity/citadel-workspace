@@ -21,22 +21,10 @@ import { renderHook, act } from '@testing-library/react';
  * the failure this whole feature is; "opens when healthy" alone would pass for
  * the stacking behaviour that shipped.
  *
- * WHAT THIS DOES NOT GUARANTEE. `useServiceHealth` starts optimistic and only
- * learns otherwise from a `service-health` event, which `healthCheckService`
- * emits on a 10-second poll. So a click in the first seconds of a page load can
- * still open the dialog before the first poll reports. The third test is the
- * one that covers that window: the dialog CLOSES when health arrives, rather
- * than staying up under the retry modal. Closing the window entirely would mean
- * driving this from the connection-retry state itself, which lives in
- * `useConnectionHandler` inside WorkspaceApp and is not reachable from Landing
- * without new plumbing. Stated here rather than implied, because a guard whose
- * reach is assumed wider than it is stops anyone looking again.
+ * Reachable is this tab's transport readiness, driven here for real (no mock): only a FAILED
+ * transport closes or refuses the dialog. While one is being chosen -- the in-page agent starting,
+ * a leader change -- it opens and stays open; what is pressed in it waits for the agent.
  */
-const health: { isHealthy: boolean } = { isHealthy: true };
-vi.mock('@/hooks/use-service-health', () => ({
-  useServiceHealth: (): { isHealthy: boolean } => ({ isHealthy: health.isHealthy }),
-}));
-
 // Production, so `isOnboardingEnabled()` is true — the dialog is a prod-only
 // feature and a dev-defaulted gate would make every assertion here vacuous.
 vi.mock('@/lib/debug-config', () => ({
@@ -49,10 +37,13 @@ vi.mock('@/lib/workspace-init-prompt', () => ({
 }));
 
 import { useOnboardingIntent } from '../useOnboardingIntent';
+import { AgentTransportFailedError, transportReadiness } from '@/lib/mobile-onboarding/transport-readiness';
+
+const fail = (): void => transportReadiness.failed(new AgentTransportFailedError('did-not-open', 'refused'));
 
 describe('the intent dialog and the unreachable agent', () => {
   beforeEach(() => {
-    health.isHealthy = true;
+    act(() => transportReadiness.ready('worker'));
   });
 
   it('opens when the agent is reachable', () => {
@@ -67,7 +58,7 @@ describe('the intent dialog and the unreachable agent', () => {
   });
 
   it('does not open while the agent is unreachable', () => {
-    health.isHealthy = false;
+    act(fail);
     const beginWizard: Mock = vi.fn();
     const { result } = renderHook(() => useOnboardingIntent(beginWizard, vi.fn()));
 
@@ -86,10 +77,22 @@ describe('the intent dialog and the unreachable agent', () => {
     act(() => result.current.request());
     expect(result.current.open).toBe(true);
 
-    health.isHealthy = false;
+    act(fail);
     rerender();
 
     expect(result.current.open).toBe(false);
+  });
+
+  it('opens, and stays open, while a transport is being chosen', () => {
+    act(() => transportReadiness.selecting());
+    const beginWizard: Mock = vi.fn();
+    const { result } = renderHook(() => useOnboardingIntent(beginWizard, vi.fn()));
+
+    act(() => result.current.request());
+    expect(result.current.open).toBe(true);
+    act(() => transportReadiness.ready('worker'));
+    act(() => transportReadiness.selecting());
+    expect(result.current.open).toBe(true);
   });
 
   it('still runs the wizard after an answer', () => {

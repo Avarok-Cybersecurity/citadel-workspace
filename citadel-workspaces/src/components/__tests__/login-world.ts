@@ -44,7 +44,6 @@ export async function websocketServiceDouble(orig: () => Promise<Record<string, 
   const real: typeof import('@/lib/websocket-service') = (await orig()) as typeof import('@/lib/websocket-service');
   const { AuthOperations } = await import('@/lib/websocket/auth-operations');
   const ops = (): InstanceType<typeof AuthOperations> => new AuthOperations({
-    init: async (): Promise<void> => undefined,
     sendRequest: (request: unknown): Promise<void> => loginWorld.w.agent.send(request as Record<string, unknown>),
     claimSession: async (): Promise<unknown> => undefined, disconnect: async (): Promise<void> => undefined,
   });

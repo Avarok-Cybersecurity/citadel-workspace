@@ -58,6 +58,7 @@ PORT="$(python3 -c 'import socket;s=socket.socket();s.bind(("127.0.0.1",0));prin
 INTERNAL_SERVICE_ALLOWED_ORIGINS="http://localhost:5291" \
 INTERNAL_SERVICE_STUN_SERVERS="stun.cloudflare.com:3478,stun1.l.google.com:19302,stun4.l.google.com:19302" \
 INTERNAL_SERVICE_IDENTITY_UNLOCK_IDLE_SECS=900 \
+INTERNAL_SERVICE_DIRECT_PATH="probe_interval_ms=2000,probe_timeout_ms=10000,ack_timeout_ms=10000" \
   "$BIN" --bind "127.0.0.1:$PORT" --backend filesystem --data-dir "$WORK/data" >"$WORK/agent.log" 2>&1 &
 AGENT_PID=$!
 

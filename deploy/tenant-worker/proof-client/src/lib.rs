@@ -4,8 +4,11 @@
 //! It is the SDK's own browser client (the WebSocket transport in `wasm_io`), not a stand-in:
 //! every byte it sends crosses the Durable Object's WebSocket into the Citadel node there.
 
+mod server_frames;
+pub use citadel_tenant_proof_frames::*;
 mod session;
 mod session_kernel;
+mod vouch;
 
 use citadel_sdk::prelude::*;
 use citadel_workspace_types::{
@@ -59,7 +62,8 @@ impl Report {
 
 struct ProofKernel {
     remote: citadel_io_mutex::Mutex<Option<NodeRemote<StackedRatchet>>>,
-    server_addr: std::net::SocketAddr,
+    /// Registered to, so the account keeps it: a browser client signs back in only at a URL.
+    endpoint: citadel_io::WebSocketEndpoint,
     username: String,
     password: String,
     requests: u32,
@@ -112,8 +116,8 @@ impl ProofKernel {
     async fn run(&self, remote: NodeRemote<StackedRatchet>) -> Result<(), NetworkError> {
         let t0 = performance_now();
         let _ = remote
-            .register(
-                self.server_addr,
+            .register_to_endpoint(
+                self.endpoint.clone(),
                 "Proof User",
                 self.username.as_str(),
                 self.password.as_str(),
@@ -234,13 +238,12 @@ impl NetKernel<StackedRatchet> for ProofKernel {
     }
 }
 
-/// Run the proof. `server_addr` is what the connection settings carry; `endpoint`, when given,
-/// is the WebSocket URL actually dialled (a hostname and path the address cannot express).
+/// Run the proof against `endpoint`, the WebSocket URL the client dials and registers to (a
+/// hostname and path an address cannot express).
 /// Resolves with a JSON report, rejects with the first error.
 #[wasm_bindgen]
 pub async fn run_proof(
-    server_addr: String,
-    endpoint: Option<String>,
+    endpoint: String,
     username: String,
     password: String,
     requests: u32,
@@ -248,13 +251,12 @@ pub async fn run_proof(
     on_phase: js_sys::Function,
 ) -> Result<String, JsError> {
     tenant_console_log::init(&log_filter);
-    let server_addr: std::net::SocketAddr = server_addr
-        .parse()
-        .map_err(|e| JsError::new(&format!("bad server address: {e}")))?;
+    let parsed = citadel_io::WebSocketEndpoint::parse(&endpoint)
+        .map_err(|e| JsError::new(&format!("bad endpoint: {e:?}")))?;
     let report = Arc::new(citadel_io_mutex::Mutex::new(Report::default()));
     let kernel = ProofKernel {
         remote: citadel_io_mutex::Mutex::new(None),
-        server_addr,
+        endpoint: parsed,
         username,
         password,
         requests,
@@ -263,14 +265,17 @@ pub async fn run_proof(
     };
     let client_config = WasmClientConfig {
         use_tls: false,
-        endpoint,
+        endpoint: Some(endpoint),
         pre_built_stream: None,
+        // A proof client dials its server and never a peer, so it holds no WebRTC.
+        rtc_host: std::sync::Arc::new(citadel_sdk::prelude::NoRtcHost),
     };
     DefaultNodeBuilder::default()
         .with_node_type(NodeType::Peer)
         // Required by the SDK for every node, and only ever handed to a peer connection's ICE
         // agent: a proof client dials its server and never a peer, so these are never contacted.
         .with_stun_servers(citadel_sdk::test_common::LOCALHOST_STUN_SERVERS)
+        .with_direct_path(citadel_sdk::prelude::PRODUCTION_DIRECT_PATH_POLICY)
         // The tenant server's maximum (the SDK's test one is the same Custom(10)), and the links
         // this release runs: both required, with no default.
         .with_max_security_level(citadel_sdk::test_common::localhost_max_security_level())

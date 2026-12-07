@@ -5,16 +5,24 @@ import { defineConfig } from 'vite';
 import react from "@vitejs/plugin-react-swc";
 import { VitePWA } from 'vite-plugin-pwa';
 import path from "path";
-import { stripWsPrefix } from "./src/lib/websocket-service/proxy-path";
+import { stripWsPrefix } from "./src/lib/websocket-service/proxy-path"; import { withDevWorkspaceSocket } from "./src/lib/csp/dev-workspace-socket";
+import { IN_PAGE_AGENT_WASM_CACHE, IN_PAGE_AGENT_WASM_PATH } from "./src/lib/mobile-onboarding/agent-wasm-cache";
 import { manifestForBuild, checkedMinSeq, crateVersion, recordedUxScore } from "./src/lib/pwa/version-manifest";
 import { MIN_BUILD_SEQ } from "./src/lib/pwa/min-build-seq";
 import { VERSION_MANIFEST_PATH } from "./src/lib/pwa/deployed-version";
 import { KIT_MANIFEST } from "./src/pwa/kit-manifest.generated";
 import { serviceChunkFor, sharedServiceDependencyChunkFor } from "./src/build/service-chunks";
 import { appCataloguePlugin } from "./src/build/app-catalogue-asset";
+import { packageAlias, type PackageExports } from "./src/build/package-alias";
+import { installedPackageDir } from "./src/build/installed-package-dir";
 import { isLazyIcon, lucideIconFiles } from "./src/build/lazy-icons";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync, realpathSync } from "node:fs";
 import { createRequire } from "node:module";
+
+// The real directory, not the workspace symlink: a module reached by both paths would load twice,
+// and the copies' classes would not be `instanceof` each other.
+const AGENT_CLIENT_DIR: string = realpathSync(installedPackageDir("citadel-internal-service-wasm-client", __dirname, (dir: string): boolean => existsSync(dir)));
+const AGENT_CLIENT_EXPORTS: PackageExports = (JSON.parse(readFileSync(path.join(AGENT_CLIENT_DIR, "package.json"), "utf8")) as { exports: PackageExports }).exports;
 
 /**
  * The Content-Security-Policy the app ships under.
@@ -37,15 +45,15 @@ import { createRequire } from "node:module";
  * `img-src blob:` is the chat's pictures: shown from object URLs of bytes already sniffed as a
  * raster image (lib/received-files/picture-io.ts). Without it every one was refused and broken.
  *
- * `connect-src 'self'` is the load-bearing part: the agent socket is same-origin (`/ws`),
- * so 'self' covers it and no `ws:`/`wss:` wildcard is needed. A bare scheme source would
- * match ANY host, which would let an XSS payload exfiltrate to an attacker's socket.
+ * `connect-src 'self'` is the load-bearing part: the agent socket is same-origin (`/ws`). The one
+ * other socket is `wss://*.work.avarok.net`, hosted workspaces the in-page agent dials itself. A bare
+ * scheme source would match ANY host, letting an XSS payload exfiltrate to an attacker's socket.
  *
  * `form-action` names the "Sign in with Citadel" returns: the Worker derives them from the
  * allowlist (deploy/tenant-worker/control/ui.mjs FORM_ACTIONS), and this literal is held to it.
  */
 const PRODUCTION_CSP =
-  "default-src 'self'; script-src 'self' 'wasm-unsafe-eval' 'unsafe-eval' https://challenges.cloudflare.com https://static.cloudflareinsights.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://cloudflareinsights.com; frame-src https://challenges.cloudflare.com; worker-src 'self' blob:; object-src 'none'; frame-ancestors 'none'; base-uri 'self'; form-action 'self' https://work.avarok.net https://synchronized.work";
+  "default-src 'self'; script-src 'self' 'wasm-unsafe-eval' 'unsafe-eval' https://challenges.cloudflare.com https://static.cloudflareinsights.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' wss://*.work.avarok.net https://cloudflareinsights.com; frame-src https://challenges.cloudflare.com; worker-src 'self' blob:; object-src 'none'; frame-ancestors 'none'; base-uri 'self'; form-action 'self' https://work.avarok.net https://synchronized.work";
 
 /**
  * Identical to production except for the two script-src sources Vite's dev transform
@@ -55,7 +63,7 @@ const PRODUCTION_CSP =
  * so a violation fails in dev, where someone will notice.
  */
 const DEV_CSP =
-  "default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval' 'wasm-unsafe-eval' https://challenges.cloudflare.com https://static.cloudflareinsights.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://cloudflareinsights.com; frame-src https://challenges.cloudflare.com; worker-src 'self' blob:; object-src 'none'; frame-ancestors 'none'; base-uri 'self'; form-action 'self' https://work.avarok.net https://synchronized.work";
+  "default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval' 'wasm-unsafe-eval' https://challenges.cloudflare.com https://static.cloudflareinsights.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' wss://*.work.avarok.net https://cloudflareinsights.com; frame-src https://challenges.cloudflare.com; worker-src 'self' blob:; object-src 'none'; frame-ancestors 'none'; base-uri 'self'; form-action 'self' https://work.avarok.net https://synchronized.work";
 
 /**
  * Proxy the agent's WebSocket so a locally-served app reaches it at the same same-origin `/ws`
@@ -277,6 +285,9 @@ export default defineConfig(({ mode }) => {
           // assets/*.wasm is a hashed duplicate the bundler emits and nothing
           // ever requests — WASM init passes the stable /wasm/ URL explicitly.
           // Precaching it would double the install for bytes no page fetches.
+          // The one exception is the in-page agent's binary, which IS requested and
+          // is 14.7 MB: too heavy for every install, so it is kept on first use
+          // instead (runtimeCaching below, lib/mobile-onboarding/agent-wasm-cache.ts).
           globIgnores: ['assets/*.wasm', '**/screenshots/*'],
           // Per file, 4 MiB: workbox drops an over-cap file from the precache SILENTLY.
           // The Citadel Docs binary grew past it with the editor (4,222,829 bytes at
@@ -284,6 +295,9 @@ export default defineConfig(({ mode }) => {
           // 5,400,000; the editor/pdf split (citadel-docs #39) brought it back: the editor
           // artefact is 3,731,952 bytes at 791ffeb and the PDF artefact 2,248,236.
           maximumFileSizeToCacheInBytes: 4_194_304,
+          // Web Push (public/push-sw.js): the push and notificationclick handlers, a classic
+          // script the generated worker imports. Precached with the shell by globPatterns.
+          importScripts: ['push-sw.js'],
           // SPA fallback, minus the endpoints that must always hit the network.
           // `/`, never `/index.html`: the Worker's asset handler answers /index.html with a
           // 307 to `/`. Workbox's precache normally hides that, but when the cached copy is
@@ -298,11 +312,19 @@ export default defineConfig(({ mode }) => {
           navigateFallbackDenylist: [/^\/ws$/, /^\/api/],
           cleanupOutdatedCaches: true,
           runtimeCaching: [
-            // There is no .wasm runtime-caching rule here on purpose.
+            // One .wasm rule, and only for a binary whose URL is content-hashed.
             //
             // A runtime rule answers from a generation independent of the
-            // precache, which is exactly how the glue and the binary came
-            // apart. The binary is precached above, with the glue.
+            // precache, which is how the client's glue and binary came apart: they
+            // shared a stable /wasm/ URL. The client binary stays precached above.
+            // The in-page agent's binary is named by its hash, and the precached
+            // glue of each build names exactly its own, so cache-first cannot pair
+            // two builds. Its worker stores it after a start (agent-wasm-cache.ts).
+            {
+              urlPattern: IN_PAGE_AGENT_WASM_PATH,
+              handler: 'CacheFirst',
+              options: { cacheName: IN_PAGE_AGENT_WASM_CACHE, cacheableResponse: { statuses: [200] } },
+            },
           ],
         },
         devOptions: {
@@ -466,7 +488,7 @@ export default defineConfig(({ mode }) => {
       // deliberate decision with a compensating control — see lib/mdx-integrity.ts. The remaining
       // difference is 'unsafe-inline', which only Vite's dev transform needs.
       headers: {
-        'Content-Security-Policy': mode === 'production' ? PRODUCTION_CSP : DEV_CSP
+        'Content-Security-Policy': mode === 'production' ? PRODUCTION_CSP : withDevWorkspaceSocket(DEV_CSP, process.env.DEV_WORKSPACE_SOCKET)
       },
 
       // Configure middleware for WASM files
@@ -502,12 +524,11 @@ export default defineConfig(({ mode }) => {
 
     // Your existing alias configuration
     resolve: {
-      alias: {
-        "@": path.resolve(__dirname, "./src"),
-        // Explicit alias for WASM client to ensure proper resolution
-        // Points to root node_modules since npm workspaces hoists dependencies
-        "citadel-internal-service-wasm-client": path.resolve(__dirname, "../node_modules/citadel-internal-service-wasm-client"),
-      },
+      alias: [
+        { find: "@", replacement: path.resolve(__dirname, "./src") },
+        // The WASM client from root node_modules (npm workspaces hoist it), bare and by subpath.
+        packageAlias("citadel-internal-service-wasm-client", AGENT_CLIENT_DIR, AGENT_CLIENT_EXPORTS),
+      ],
     },
 
     esbuild: {
