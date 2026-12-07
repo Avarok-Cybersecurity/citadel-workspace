@@ -95,7 +95,9 @@ for (const path of WORKFLOWS) {
   // The alternation inside the failure-time `grep -E "…"` over the agent log.
   for (const line of text.split('\n')) {
     if (!/grep\s+-E\s+"/.test(line)) continue;
-    if (!/P2P|Peer/.test(line)) continue;
+    // A capture of the bracketed P2P prefixes, not any grep that names a peer: the teardown
+    // capture matches plain words like `PeerConnectFailure` and is judged by nothing here.
+    if (!/\\\[(P2P|Peer)/.test(line)) continue;
     capturesFound += 1;
     if (path === DUMP_SCRIPT) inDumpScript += 1;
     const pattern = line.match(/grep\s+-E\s+"([^"]*)"/)?.[1];

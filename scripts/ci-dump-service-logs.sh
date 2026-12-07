@@ -50,7 +50,7 @@ teardown() {
   for svc in internal-service server; do
     echo "=== $svc: channel setup and teardown ==="
     docker compose logs -t "$svc" 2>&1 \
-      | grep -E "read stream ended|Dual-connect|Refusing an accept|Simultaneous|Unable to proxy|SHUTDOWN TRIGGER" \
+      | grep -E "read stream ended|Dual-connect|Refusing an accept|Simultaneous|Unable to proxy|SHUTDOWN TRIGGER|overwrote one in the process|PeerConnectFailure|routes end|marking virtual connection inactive|forged" \
       | tail -200 || true
   done
 }
