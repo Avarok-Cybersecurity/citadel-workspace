@@ -3,6 +3,7 @@
 #   error    a job of the stack check itself failed (RESULTS: name=needs.<job>.result pairs)
 #   failure  the check ran and the stack failed it (FAILED: the jobs' `failed` outputs, joined)
 #   success  neither
+# MOVES (optional): crates the SDK's lockfile refresh moved, one per line, each printed as a warning.
 # The run itself goes red only for error (.github/actions/stack-judged says why). Writes state and
 # description to $GITHUB_OUTPUT.
 set -euo pipefail
@@ -14,3 +15,13 @@ elif [ -n "$failed" ]; then state=failure; description="failed: $failed"
 else state=success; description="pkg, gates and builds passed"; fi
 { echo "state=$state"; echo "description=$description"; } >> "$GITHUB_OUTPUT"
 echo "### Verdict: $state ($description)" | tee -a "${GITHUB_STEP_SUMMARY:-/dev/null}"
+# Crates a new SDK moved in the lockfiles: not a failure (the parent PR moving the pin carries the
+# same moves), but every one printed, so the move is seen before that PR is opened.
+if [ -n "${MOVES:-}" ]; then
+    echo "#### Crates that move with this SDK" >> "${GITHUB_STEP_SUMMARY:-/dev/null}"
+    while IFS= read -r move; do
+        [ -n "$move" ] || continue
+        echo "::warning title=moves with the SDK::$move"
+        echo "- $move" >> "${GITHUB_STEP_SUMMARY:-/dev/null}"
+    done <<< "$MOVES"
+fi

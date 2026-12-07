@@ -5,8 +5,7 @@ name: Stack check
 # onto the commits asked for (.github/actions/stack-tree), nothing pushed; then every failure is
 # reported: pkg, gates (validate.yml's cheap gates, as preflight derives them: stack-check.mjs),
 # builds (codec, persisted formats, version). Started by a lower repository's PR or by hand; the
-# verdict goes back as repository_dispatch `stack-check-result`, which that repository posts as
-# its "stack-check" status. It never makes this run red (.github/actions/stack-judged).
+# verdict returns as `stack-check-result`, posted there as the "stack-check" status (stack-judged).
 
 run-name: >-
   Stack check: agent ${{ inputs.agent_ref || github.event.client_payload.agent_ref }},
@@ -111,7 +110,6 @@ jobs:
   gates:
     name: Every cheap parent gate
     needs: [refs, pkg]
-    # Without the pkg the gates still run over the committed one: every failure, never the first.
     if: always() && needs.refs.result == 'success'
     runs-on: ubuntu-24.04
     timeout-minutes: 25
@@ -142,7 +140,7 @@ jobs:
           name: stack-pkg
           path: citadel-workspace-client-ts/pkg
       - if: steps.tree.outcome == 'success' && (needs.pkg.result != 'success' || needs.pkg.outputs.failed != '')
-        run: echo "::warning::no pkg was built for this agent; the gates judge the committed one"
+        run: echo "::warning::no pkg was built for this agent; the gates still run, over the committed one"
       - run: git remote set-head origin master && sh scripts/bootstrap.sh # npm ci, glue, both clients
         id: bootstrap
         if: steps.tree.outcome == 'success'
@@ -164,6 +162,7 @@ jobs:
     timeout-minutes: 25
     outputs:
       failed: ${{ steps.judged.outputs.failed }}
+      moves: ${{ steps.tree.outputs.moves }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -222,6 +221,7 @@ jobs:
         env:
           RESULTS: refs=${{ needs.refs.result }} pkg=${{ needs.pkg.result }} gates=${{ needs.gates.result }} builds=${{ needs.builds.result }}
           FAILED: ${{ needs.pkg.outputs.failed }},${{ needs.gates.outputs.failed }},${{ needs.builds.outputs.failed }}
+          MOVES: ${{ needs.builds.outputs.moves }}
         run: bash scripts/stack-check-verdict.sh
       - uses: actions/create-github-app-token@v1
         if: needs.refs.outputs.report_repo != ''

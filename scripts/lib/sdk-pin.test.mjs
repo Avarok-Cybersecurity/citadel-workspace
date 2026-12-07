@@ -41,10 +41,10 @@ test('an SDK refresh that moves only SDK lines and adds what the SDK needs is cl
   assert.deepEqual(lockChanges(before, after), { moved: [], added: [`new-dep 2.0.0 ${crates}`], dropped: [`old-dep 1.0.0 ${crates}`] });
 });
 
-test('a crate from elsewhere moving to another version, or rewritten, is reported', () => {
+test('a crate from elsewhere moving to another version, or rewritten, is reported with where it went', () => {
   const before = pkg('tokio', '1.40.0', crates) + pkg('hyper', '1.0.0', crates, ['tokio']) + pkg('app', '0.1.0', '', ['tokio']);
   const after = pkg('tokio', '1.41.0', crates) + pkg('hyper', '1.0.0', crates, ['tokio', 'serde']) + pkg('app', '0.1.0', '', ['tokio', 'kem']) + pkg('kem', '0.1.0');
   const { moved, added } = lockChanges(before, after);
-  assert.deepEqual(moved, [`tokio 1.40.0 ${crates} moved to another version or source`, `hyper 1.0.0 ${crates} changed`]);
+  assert.deepEqual(moved, [`tokio 1.40.0 ${crates} moved to tokio 1.41.0 ${crates}`, `hyper 1.0.0 ${crates} changed its dependencies or checksum`]);
   assert.deepEqual(added, ['kem 0.1.0 '], 'a crate of the stack itself, gaining a dependency, is no SDK-refresh error');
 });

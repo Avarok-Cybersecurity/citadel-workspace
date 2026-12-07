@@ -49,10 +49,13 @@ export function lockChanges(before, after) {
   const added = [...now.keys()].filter((k) => !was.has(k));
   const addedNames = new Set(added.map((k) => now.get(k).name));
   const moved = [];
-  for (const k of gone) if (addedNames.has(was.get(k).name)) moved.push(`${k} moved to another version or source`);
+  for (const k of gone) {
+    const name = was.get(k).name;
+    if (addedNames.has(name)) moved.push(`${k} moved to ${added.filter((a) => now.get(a).name === name).join(', ')}`);
+  }
   // A crate of this stack (a path package, no source) may gain dependencies: its source moved too.
   // A published crate's dependency list cannot change because the SDK moved.
-  for (const [k, p] of was) if (p.source && now.has(k) && !same(p, now.get(k))) moved.push(`${k} changed`);
+  for (const [k, p] of was) if (p.source && now.has(k) && !same(p, now.get(k))) moved.push(`${k} changed its dependencies or checksum`);
   const dropped = gone.filter((k) => !addedNames.has(was.get(k).name));
   return { moved, added: added.filter((k) => !gone.some((g) => was.get(g).name === now.get(k).name)), dropped };
 }

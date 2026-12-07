@@ -11,7 +11,8 @@
  *   node scripts/stack-check-pin-sdk.mjs <40-character Citadel-Protocol commit>
  */
 import { execFileSync } from 'node:child_process';
-import { lstatSync, readFileSync, writeFileSync } from 'node:fs';
+import { randomBytes } from 'node:crypto';
+import { appendFileSync, lstatSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { SDK_GIT, lockChanges, repinManifest } from './lib/sdk-pin.mjs';
@@ -43,6 +44,7 @@ if (manifests.length === 0) {
   process.exit(1);
 }
 
+const moves = [];
 for (const lock of tracked.filter((p) => /(^|\/)Cargo\.lock$/.test(p) && read(p).includes(SDK_GIT))) {
   const before = read(lock);
   const sdkPackage = packages(before).find((p) => p.source.startsWith(`git+${SDK_GIT}?`));
@@ -52,6 +54,12 @@ for (const lock of tracked.filter((p) => /(^|\/)Cargo\.lock$/.test(p) && read(p)
   console.log(`  ${lock}: refreshed; ${added.length} crate(s) added, ${dropped.length} dropped`);
   for (const k of added) console.log(`    + ${k}`);
   for (const k of dropped) console.log(`    - ${k}`);
-  for (const m of moved) console.log(`::warning title=moves with the SDK::${lock}: ${m}`);
+  moves.push(...moved.map((m) => `${lock}: ${m}`));
+}
+for (const m of moves) console.log(`::warning title=moves with the SDK::${m}`);
+// For the verdict, which prints every one (stack-check.yml): `moves`, one per line.
+if (process.env.GITHUB_OUTPUT) {
+  const end = `MOVES_${randomBytes(16).toString('hex')}`;
+  appendFileSync(process.env.GITHUB_OUTPUT, `moves<<${end}\n${moves.join('\n')}\n${end}\n`);
 }
 console.log(`stack-check-pin-sdk: ${pins} pin(s) in ${manifests.length} manifest(s) now name ${sha}.`);
