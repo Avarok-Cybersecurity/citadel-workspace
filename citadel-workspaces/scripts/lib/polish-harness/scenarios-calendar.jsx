@@ -25,6 +25,8 @@ import { INTRO, WORKING_HOURS } from '@/lib/calendar/__tests__/booking-fixture';
 import { MemoryStore } from '@/lib/calendar/__tests__/memory-store';
 import { oneWindow } from '@/lib/citadel-apps/runtime/__tests__/one-window';
 import { encodeSettings, SETTINGS_KEY } from '@/lib/calendar/zones';
+// The Calendar's stylesheet loads with it, as its entries (CalendarMount, the chat button) load it.
+import '@/components/calendar/calendar.css';
 
 const NOW = { date: { y: 2024, m: 7, d: 16 }, minute: 600 };
 const NAMES = { company: 'Company', 'team-d': 'Team D — Developer experience and tooling', n1: 'Platform' };
@@ -44,7 +46,7 @@ function Calendar({ view, zone }) {
   if (engine === null) return <p>Loading the calendar</p>;
   return (
     <main className="mx-auto max-w-6xl p-4">
-      <CalendarTab state={state} dispatch={dispatch} engine={engine} viewer={VIEWER} displayZone={zone}
+      <CalendarTab state={state} entries={state.entries} tintOf={() => 'violet'} dispatch={dispatch} engine={engine} viewer={VIEWER} displayZone={zone}
         node={{ id: 'n1', name: 'Platform', zone: 'America/New_York' }} nodeName={(id) => NAMES[id] ?? id}
         now={NOW} onOpenChip={() => {}} onCreate={null} />
     </main>

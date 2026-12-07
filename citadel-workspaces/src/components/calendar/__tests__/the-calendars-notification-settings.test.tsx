@@ -16,6 +16,7 @@ import { member, TopicGroup, treeOf, type Member } from '@/lib/calendar/__tests_
 import { CalendarPane } from '../CalendarPane';
 import type { PageNode } from '@/lib/citadel-apps/runtime/nodes-port';
 import { installFakeNotificationApi, type FakeNotificationApi } from '@/lib/notification-service/__tests__/fake-notification-api';
+import { memoryGuidePrefs } from '@/lib/calendar/__tests__/memory-guide-prefs';
 
 const engine: CalendarEngine = realEngine();
 const TREE: Record<string, PageNode> = treeOf({ a: null });
@@ -32,7 +33,7 @@ function opened(): Map<string, Uint8Array> {
   const state: WorkspaceState = { nodes: TREE, members: {}, workspace: { metadata: [] } } as unknown as WorkspaceState;
   render(
     <WorkspaceContext.Provider value={{ state }}>
-      <CalendarPane ports={amy.ports} engine={engine} nodeId="a" me="amy" displayZone="America/New_York" deviceZone="America/New_York" held={new Set()} mayEditNode />
+      <CalendarPane ports={amy.ports} engine={engine} nodeId="a" me="amy" displayZone="America/New_York" deviceZone="America/New_York" held={new Set()} mayEditNode installs={[{ scope: 'Workspace' }]} guidePrefs={memoryGuidePrefs(null)} readChat={null} />
     </WorkspaceContext.Provider>,
   );
   return values;

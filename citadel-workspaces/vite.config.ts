@@ -15,7 +15,9 @@ import { serviceChunkFor, sharedServiceDependencyChunkFor } from "./src/build/se
 import { appCataloguePlugin } from "./src/build/app-catalogue-asset";
 import { packageAlias, type PackageExports } from "./src/build/package-alias";
 import { installedPackageDir } from "./src/build/installed-package-dir";
+import { isLazyIcon, lucideIconFiles } from "./src/build/lazy-icons";
 import { existsSync, readFileSync, realpathSync } from "node:fs";
+import { createRequire } from "node:module";
 
 // The real directory, not the workspace symlink: a module reached by both paths would load twice,
 // and the copies' classes would not be `instanceof` each other.
@@ -116,6 +118,11 @@ const BUILD_SEQ: number = Math.floor(Date.now() / 1000);
  * The agent crate whose version is the release this build ships with (`agent` in /version.json).
  * Read at build time only; the production Docker build copies it in (docker/ui/Dockerfile).
  */
+/** The icons only the Calendar draws: their own chunk, loaded with it (src/build/lazy-icons.ts). */
+const CALENDAR_ICON_FILES: readonly string[] = lucideIconFiles(
+  readFileSync(path.resolve(__dirname, 'src/components/calendar/calendar-icons.ts'), 'utf8'),
+  readFileSync(path.join(createRequire(path.resolve(__dirname, 'package.json')).resolve('lucide-react/package.json'), '..', 'dist', 'esm', 'lucide-react.js'), 'utf8'),
+);
 const AGENT_CRATE_MANIFEST: string = path.resolve(__dirname, '../citadel-workspace-internal-service/Cargo.toml');
 
 /**
@@ -396,6 +403,9 @@ export default defineConfig(({ mode }) => {
                 return 'vendor-data';
               }
               // Icons
+              if (isLazyIcon(id, CALENDAR_ICON_FILES)) {
+                return 'calendar-icons';
+              }
               if (id.includes('lucide-react')) {
                 return 'vendor-icons';
               }

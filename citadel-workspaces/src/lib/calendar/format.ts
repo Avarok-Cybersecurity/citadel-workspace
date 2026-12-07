@@ -47,3 +47,11 @@ export const formatWeekday = (date: CivilDate): string => formatter('weekday', {
 /** An hour of the day for a ruler: "09:00" or "9 AM", by locale. */
 export const formatHour = (hour: number): string =>
   formatter('hour', { hour: 'numeric', timeZone: 'UTC' }).format(Date.UTC(2000, 0, 1, hour));
+
+/** A time of day given as minutes after midnight: "14:30" or "2:30 PM", by locale. */
+export const formatMinute = (minute: number): string =>
+  formatter('minute', { hour: 'numeric', minute: '2-digit', timeZone: 'UTC' }).format(Date.UTC(2000, 0, 1, Math.floor(minute / 60), minute % 60));
+
+/** "Thursday 8 October", for the guide's plain sentences. */
+export const formatDayPlain = (date: CivilDate): string =>
+  formatter('day-plain', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' }).format(civil(date));

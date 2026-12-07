@@ -46,24 +46,23 @@ pub fn scope_reaches(scope: &InstallScope, username: &str, facts: &dyn AudienceF
         InstallScope::Workspace => true,
         InstallScope::Node(node_id) => facts.views_node(username, node_id),
         InstallScope::NodeTree(node_id) => facts.views_tree(username, node_id),
-        InstallScope::Users(usernames) => usernames.iter().any(|u| u == username),
-        InstallScope::SelfOnly(user) => user == username,
+        InstallScope::Users(_)
+        | InstallScope::SelfOnly(_)
+        | InstallScope::GroupChat { .. }
+        | InstallScope::PeerChat { .. } => scope.named_members().iter().any(|u| u == username),
     }
 }
 
 /// `Ok` only when everyone `scope` reaches is in `audience`. `members` is every member of the
-/// workspace; a `Users` or `SelfOnly` scope naming anyone who is not one is refused outright.
+/// workspace; a scope naming anyone who is not one (`Users`, `SelfOnly`, a chat) is refused
+/// outright.
 pub fn scope_reach_within_audience(
     scope: &InstallScope,
     audience: &AppAudience,
     members: &[String],
     facts: &dyn AudienceFacts,
 ) -> Result<(), AppsRefusal> {
-    let named: &[String] = match scope {
-        InstallScope::Users(usernames) => usernames,
-        InstallScope::SelfOnly(user) => std::slice::from_ref(user),
-        _ => &[],
-    };
+    let named: &[String] = scope.named_members();
     if named.iter().any(|user| !facts.is_member(user)) {
         return Err(AppsRefusal::ScopeOutsideAudience);
     }
