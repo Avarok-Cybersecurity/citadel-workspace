@@ -7,9 +7,11 @@ case "$ARCHIVE" in
   # Mounted and copied out, as a user drags it out of the window; run from the image it would work
   # even if the copy lost its mode bit, which is the thing being checked.
   # The agent inside the app, which is what the app runs; the app itself is smoke-macos-app.sh's.
-  *.dmg)    hdiutil attach -quiet -nobrowse -readonly -mountpoint "$WORK/mnt" "$ARCHIVE"
+  *.dmg)    # shellcheck source=scripts/lib/disk-image-busy.sh
+            . "$LIB/disk-image-busy.sh"
+            disk_image_attach "$WORK/mnt" "$ARCHIVE"
             ditto "$WORK/mnt/Citadel Agent.app/Contents/MacOS/citadel-agent" "$WORK/citadel-agent"
-            hdiutil detach -quiet "$WORK/mnt"; BIN="$WORK/citadel-agent" ;;
+            disk_image_detach "$WORK/mnt"; BIN="$WORK/citadel-agent" ;;
   *)        echo "::error::unknown archive type: $ARCHIVE" >&2; exit 1 ;;
 esac
 
