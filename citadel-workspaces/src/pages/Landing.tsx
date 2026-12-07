@@ -30,6 +30,7 @@ import { LazySettingsModal } from '@/components/LazySettingsModal';
 import { SignedOutNotice } from '@/components/signed-out/SignedOutNotice';
 import { BROWSER_ONBOARDING_STORE } from '@/components/mobile-onboarding/browser-onboarding-store';
 import { MobileOnboardingGate } from '@/components/mobile-onboarding/MobileOnboardingGate';
+import { AgentDownloadChip } from '@/components/agent-setup/AgentDownloadChip';
 
 export const Landing: () => JSX.Element = (): JSX.Element => {
   const navigate: NavigateFunction = useNavigate();
@@ -198,11 +199,9 @@ export const Landing: () => JSX.Element = (): JSX.Element => {
             <Button
               variant="ghost"
               size="sm"
-              // min-h-[44px] is the product's tap floor (WCAG 2.2's is 24), in CSS px: the root font size is a
-              // user setting (14px by default), so a rem-based min-h-6 measured 21px. `h-auto`
-              // collapsed this to its 16px text, which is a hard thing to hit
-              // with a thumb — and axe does not measure target size, so nothing
-              // reported it.
+              // min-h-[44px] is the product's tap floor (WCAG 2.2's is 24), in CSS px: the root font is a user setting
+              // (14px by default), so a rem-based min-h-6 measured 21px. `h-auto` collapsed this to its 16px text,
+              // hard to hit with a thumb; axe does not measure target size, so nothing reported it.
               className="gap-2 text-muted-foreground hover:text-foreground/80 hover:bg-transparent px-0 min-h-[44px] text-xs"
               onClick={() => setSettingsOpen(true)}
             >
@@ -212,6 +211,7 @@ export const Landing: () => JSX.Element = (): JSX.Element => {
             {/* Renders only when the browser has actually offered an install
                 prompt and we are not already running installed — see usePwaInstall. */}
             <InstallAppButton className="gap-2 text-muted-foreground hover:text-foreground/80 text-xs inline-flex items-center min-h-[44px]" />
+            <AgentDownloadChip store={BROWSER_ONBOARDING_STORE} />
           </div>
 
           {/* Security badge */}
