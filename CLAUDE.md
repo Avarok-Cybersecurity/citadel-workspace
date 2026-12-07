@@ -100,7 +100,7 @@ graph TB
 | Submodule | Path | Remote URL |
 |-----------|------|------------|
 | citadel-internal-service | `citadel-internal-service/` | https://github.com/Avarok-Cybersecurity/citadel-internal-service |
-| intersession-layer-messaging | `citadel-internal-service/intersession-layer-messaging/` | https://github.com/tbraun96/intersession-layer-messaging |
+| intersession-layer-messaging | `citadel-internal-service/intersession-layer-messaging/` | https://github.com/Avarok-Cybersecurity/intersession-layer-messaging |
 
 ### Commit/Merge Order (Bottom-Up)
 
