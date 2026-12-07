@@ -35,6 +35,10 @@ export type EditorRequestBody =
   | { readonly kind: 'context' }
   /** The body tables laid out on `page`: the "CDF" table frames record. */
   | { readonly kind: 'tableFrames'; readonly page: number }
+  /** The images drawn on `page`: the "CDM" image frames record. */
+  | { readonly kind: 'imageFrames'; readonly page: number }
+  /** Where (`x`, `y`) Pt100 on `page` would put the caret: the "CDN" landing record. */
+  | { readonly kind: 'landing'; readonly page: number; readonly x: number; readonly y: number }
   /** What the editor holds of a picture: its record, or that it is pending or missing. */
   | { readonly kind: 'image'; readonly contentId: string }
   /** The picture could not be fetched: draw it as a box saying `label` (retry: it may be asked again). */
@@ -80,6 +84,8 @@ export interface EditorResults {
   styles: { readonly record: Uint8Array };
   context: { readonly record: Uint8Array };
   tableFrames: { readonly record: Uint8Array };
+  imageFrames: { readonly record: Uint8Array };
+  landing: { readonly record: Uint8Array };
   image: { readonly lookup: ImageLookup };
   pictureMissing: { readonly contentId: string };
   pictureIds: { readonly ids: readonly string[] };
@@ -94,4 +100,4 @@ export interface EditorResults {
 
 export type EditorKind = EditorRequestBody['kind'];
 
-export const EDITOR_KINDS: readonly EditorKind[] = ['editorOpen', 'apply', 'applyRemote', 'hitTest', 'snapshot', 'awareness', 'peerView', 'pageSizes', 'invalidatePages', 'stateVector', 'encodeDiff', 'encodeDiffChunked', 'gc', 'addImage', 'selectionText', 'styles', 'context', 'tableFrames', 'image', 'pictureMissing', 'pictureIds', 'exportAs', 'missingPatterns'];
+export const EDITOR_KINDS: readonly EditorKind[] = ['editorOpen', 'apply', 'applyRemote', 'hitTest', 'snapshot', 'awareness', 'peerView', 'pageSizes', 'invalidatePages', 'stateVector', 'encodeDiff', 'encodeDiffChunked', 'gc', 'addImage', 'selectionText', 'styles', 'context', 'tableFrames', 'imageFrames', 'landing', 'image', 'pictureMissing', 'pictureIds', 'exportAs', 'missingPatterns'];

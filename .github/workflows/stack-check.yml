@@ -1,14 +1,12 @@
 name: Stack check
 
-# The parent's cheap gates over an SDK, ILM or agent change on its FIRST push, not when a parent
-# PR moves the pin. On a throwaway checkout of this workflow's commit (master's head for a
-# repository_dispatch) the stack is moved onto the commits asked for (.github/actions/stack-tree),
-# nothing pushed; then every failure is reported: pkg (the agent's WASM pkg), gates (validate.yml's
-# node and browser-free npm gates, derived as preflight does: scripts/stack-check.mjs), builds
-# (vendored codec, persisted formats, version bump reported). A lower repository's PR starts it
-# (repository_dispatch, the types-sync App) or someone does by hand. The verdict goes back as
-# repository_dispatch `stack-check-result`, which that repository posts as the commit status
-# "stack-check"; it never makes this run red (.github/actions/stack-judged).
+# The parent's cheap gates over an SDK, ILM or agent change on its FIRST push. On a throwaway
+# checkout of this workflow's commit (master's head for a repository_dispatch) the stack is moved
+# onto the commits asked for (.github/actions/stack-tree), nothing pushed; then every failure is
+# reported: pkg, gates (validate.yml's cheap gates, as preflight derives them: stack-check.mjs),
+# builds (codec, persisted formats, version). Started by a lower repository's PR or by hand; the
+# verdict goes back as repository_dispatch `stack-check-result`, which that repository posts as
+# its "stack-check" status. It never makes this run red (.github/actions/stack-judged).
 
 run-name: >-
   Stack check: agent ${{ inputs.agent_ref || github.event.client_payload.agent_ref }},
@@ -55,6 +53,7 @@ jobs:
       report_repo: ${{ steps.refs.outputs.report_repo }}
       report_sha: ${{ steps.refs.outputs.report_sha }}
     steps:
+      - uses: actions/checkout@v4 # the scripts this job and the verdict run
       - id: refs
         env:
           SDK_REF: ${{ inputs.sdk_ref || github.event.client_payload.sdk_ref }}
@@ -217,6 +216,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
+      - uses: actions/checkout@v4
       - name: The verdict
         id: verdict
         env:
