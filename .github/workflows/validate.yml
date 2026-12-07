@@ -1942,7 +1942,7 @@ jobs:
         run: node --test scripts/lib/npm-tree.test.mjs && node scripts/check-npm-tree-is-valid.mjs
       - name: The site's deploy is refused before the agent is released, never after
         # js-yaml, like the step above: this job has run `npm ci`.
-        run: node --test scripts/lib/deploy-order.test.mjs && node scripts/check-deploy-order.mjs
+        run: node --test scripts/lib/deploy-order.test.mjs scripts/lib/deploy-never-rolls-back.test.mjs && node scripts/check-deploy-order.mjs
       - name: Build citadel-internal-service typescript-client
         # Build the WASM client's TypeScript wrapper first (innermost dependency)
         run: npm run build
