@@ -14,11 +14,12 @@ import { KIT_MANIFEST } from "./src/pwa/kit-manifest.generated";
 import { serviceChunkFor, sharedServiceDependencyChunkFor } from "./src/build/service-chunks";
 import { appCataloguePlugin } from "./src/build/app-catalogue-asset";
 import { packageAlias, type PackageExports } from "./src/build/package-alias";
-import { readFileSync, realpathSync } from "node:fs";
+import { installedPackageDir } from "./src/build/installed-package-dir";
+import { existsSync, readFileSync, realpathSync } from "node:fs";
 
 // The real directory, not the workspace symlink: a module reached by both paths would load twice,
 // and the copies' classes would not be `instanceof` each other.
-const AGENT_CLIENT_DIR: string = realpathSync(path.resolve(__dirname, "../node_modules/citadel-internal-service-wasm-client"));
+const AGENT_CLIENT_DIR: string = realpathSync(installedPackageDir("citadel-internal-service-wasm-client", __dirname, (dir: string): boolean => existsSync(dir)));
 const AGENT_CLIENT_EXPORTS: PackageExports = (JSON.parse(readFileSync(path.join(AGENT_CLIENT_DIR, "package.json"), "utf8")) as { exports: PackageExports }).exports;
 
 /**
