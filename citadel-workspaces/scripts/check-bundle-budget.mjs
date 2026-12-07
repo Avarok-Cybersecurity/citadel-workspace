@@ -335,8 +335,15 @@ const dist = join(root, 'dist');
  * 353.8, and 353.7 with the context menu's new Crop icon aliased to one the app already had
  * (built both ways, the menu restored byte-identical): the icon is the whole of it, ~55 B in the
  * shared vendor-icons chunk. The handles, drop zone and preview are behind the document route.
+ *
+ * 353.8 -> 355.0 (2026-12-07), for holding what arrives before a sign-in settles (sessions/
+ * held-arrivals, arrival-gate, arrival-gate-browser, and the six receive paths that use it). It
+ * measured 354.90 (363,418 B gzip), and 353.8 with master's copies of every source built in the same tree and
+ * restored. It is the whole of it, and it cannot load later: the server's sign-in replay arrives
+ * on the socket the landing page opens, and a gate that loaded after it would miss the very
+ * notifications it exists to hold.
  */
-const BUDGET_KB = 353.8;
+const BUDGET_KB = 355.0;
 
 /**
  * Modules that must stay OFF the critical path, checked against the source
