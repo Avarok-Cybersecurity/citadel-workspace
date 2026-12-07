@@ -184,14 +184,18 @@ never_locked() { ! logged "LOCKED"; }
 count_in() { local n; read -r n <"$STATE/$1"; [ "$n" -eq "$2" ]; }
 installed() { local p; for p in $FAKE_PKGS; do grep -q "^$p " "$STATE/installed" || return 1; done; }
 
-# The scripts as they ship, but for five constants: the apt.conf and apt sources paths move into
-# the scratch dir, an attempt's deadline becomes <deadline> and the kill grace one second.
-subject_copy() { # <dir> <deadline: WORK_DEADLINE_SECONDS or HANG_DEADLINE_SECONDS>
-  [ "$#" -eq 2 ] || { echo "subject_copy: <dir> <deadline> (no default: say which)" >&2; exit 2; }
+# The scripts as they ship, but for six lines: the apt.conf and apt sources paths move into the
+# scratch dir, attempt 1's deadline becomes <first> and every later attempt's <retry>, and the
+# kill grace is one second. Two deadlines keep a hang case's kill (attempt 1, short) apart from
+# the retry that must then succeed (WORK, which nothing reaches).
+subject_copy() { # <dir> <first> <retry>: each WORK_DEADLINE_SECONDS or HANG_DEADLINE_SECONDS
+  [ "$#" -eq 3 ] || { echo "subject_copy: <dir> <first> <retry> (no default: say which)" >&2; exit 2; }
   mkdir -p "$1"; cp "$CI_DIR"/*.sh "$1/"
   mutate "$1/apt-archive-cache.sh" \
     "s|^readonly APT_ARCHIVE_CONF=/etc/apt/apt.conf.d/|readonly APT_ARCHIVE_CONF=$WORK/apt.conf.d/|"
   mutate "$1/install-chromium.sh" "s/^readonly ATTEMPT_TIMEOUT_SECONDS=600$/readonly ATTEMPT_TIMEOUT_SECONDS=$2/"
+  mutate "$1/install-chromium.sh" \
+    "s/^  deadline=\$((SECONDS + ATTEMPT_TIMEOUT_SECONDS))$/  deadline=\$((SECONDS + (attempt == 1 ? ATTEMPT_TIMEOUT_SECONDS : $3)))/"
   mutate "$1/apt-bounded.sh" 's/^readonly KILL_GRACE_SECONDS=30$/readonly KILL_GRACE_SECONDS=1/'
   mutate "$1/apt-bounded.sh" "s|^readonly APT_SOURCE_LIST=/etc/apt/|readonly APT_SOURCE_LIST=$FAKE_APT_ETC/|"
   mutate "$1/apt-bounded.sh" "s|^readonly APT_SOURCE_PARTS=/etc/apt/|readonly APT_SOURCE_PARTS=$FAKE_APT_ETC/|"
@@ -202,9 +206,9 @@ subject_copy() { # <dir> <deadline: WORK_DEADLINE_SECONDS or HANG_DEADLINE_SECON
 #   such cases whose three apt-get calls missed a 5 s deadline (FAKE_CALL_SECONDS reproduces it).
 #   Nothing waits on this one, so it costs nothing; a case that does hang meets RUN_BOUND first.
 readonly WORK_DEADLINE_SECONDS=60
-#   HANG: for a case that waits for the kill, which costs this much real time per hung attempt
-#   (about ten such waits in the deadline test). Their subject is a wall-clock kill, so these
-#   cases stay bound to the clock; they run after the fakes have already run once.
+#   HANG: for the attempt that waits for the kill, which costs this much real time each time
+#   (about ten such waits in the deadline test). Only that attempt has it: what runs before its
+#   hang is one apt-get call at most, and the retry after the kill has WORK.
 readonly HANG_DEADLINE_SECONDS=5
 # A hang outlasts the hang deadline and its grace with room to spare, then ends by itself.
 readonly FAKE_HANG_SECONDS=15

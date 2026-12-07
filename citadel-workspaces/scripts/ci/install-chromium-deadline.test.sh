@@ -6,7 +6,8 @@
 # Ubuntu's `use_pty`, and its apt-get `update` can hang holding the lock, as that one did.
 #
 # Real processes and the real GNU timeout, with the deadline shortened: to HANG_DEADLINE_SECONDS
-# for the cases that wait for a kill, and to WORK_DEADLINE_SECONDS, which nothing reaches, for the rest.
+# for the attempt that waits for a kill, and to WORK_DEADLINE_SECONDS, which nothing reaches, for
+# every other attempt, the retry after a kill included.
 # Each case is run again against a mutant with its mechanism removed and must FAIL there; the
 # first is the old order, the deadline above sudo rather than under it.
 #
@@ -15,9 +16,9 @@ set -euo pipefail
 # shellcheck source-path=SCRIPTDIR source=install-chromium.fakes.sh
 . "$(dirname "${BASH_SOURCE[0]}")/install-chromium.fakes.sh"
 
-SUBJECT="$WORK/subject"; subject_copy "$SUBJECT" "$WORK_DEADLINE_SECONDS"
-# The cases that wait for a kill run against this copy; every other case against SUBJECT.
-HUNG="$WORK/hung"; subject_copy "$HUNG" "$HANG_DEADLINE_SECONDS"
+SUBJECT="$WORK/subject"; subject_copy "$SUBJECT" "$WORK_DEADLINE_SECONDS" "$WORK_DEADLINE_SECONDS"
+# The cases that wait for a kill run against this copy: attempt 1 is killed, the retry has WORK.
+HUNG="$WORK/hung"; subject_copy "$HUNG" "$HANG_DEADLINE_SECONDS" "$WORK_DEADLINE_SECONDS"
 BIN="$WORK/bin"; make_fakes "$BIN" yes yes
 cut_short() { local pid; pid=$(cat "$STATE/hung.pid") && ! kill -0 "$pid" 2>/dev/null \
   && [ ! -e "$STATE/hang-completed" ]; }
@@ -38,7 +39,9 @@ case_bounded_connections() { # <scripts> : every network apt-get carries the per
     && grep -- "--download-only" "$STATE/log" | grep -qF -- "$t"
 }
 case_hung_browser() { # <scripts> : the browser download is bounded too, and attempt 2 installs it
-  FAKE_BROWSER="hang 0" run "$1" "$BIN" 0 "$(mktemp -d "$WORK/archives.XXXX")"
+  # The packages are present, so attempt 1 starts the browser at once: nothing else spends its deadline.
+  PREINSTALLED=$'fonts-unifont 1.0\nxfonts-utils 1.0\n' FAKE_BROWSER="hang 0" \
+    run "$1" "$BIN" 0 "$(mktemp -d "$WORK/archives.XXXX")"
   [ "$CODE" -eq 0 ] && count_in browsers 2 && cut_short && has "Chromium installed (attempt 2/3)"
 }
 case_survivor_ends_the_run() { # <scripts> : a lock holder the kill missed fails at once, named
@@ -75,7 +78,7 @@ case_third_party_broken() { # <scripts> : the browser install's mirror fetch, li
 NO_UBUNTU_ETC="$WORK/etc-no-ubuntu"; mkdir -p "$NO_UBUNTU_ETC/sources.list.d"
 echo "deb http://archive.ubuntu.com/ubuntu noble main" >"$NO_UBUNTU_ETC/sources.list"
 cp "$FAKE_APT_ETC/sources.list.d/microsoft-prod.list" "$NO_UBUNTU_ETC/sources.list.d/"
-NO_UBUNTU="$WORK/no-ubuntu"; subject_copy "$NO_UBUNTU" "$WORK_DEADLINE_SECONDS"
+NO_UBUNTU="$WORK/no-ubuntu"; subject_copy "$NO_UBUNTU" "$WORK_DEADLINE_SECONDS" "$WORK_DEADLINE_SECONDS"
 mutate "$NO_UBUNTU/apt-bounded.sh" "s|^readonly APT_SOURCE_LIST=.*|readonly APT_SOURCE_LIST=$NO_UBUNTU_ETC/sources.list|"
 mutate "$NO_UBUNTU/apt-bounded.sh" "s|^readonly APT_SOURCE_PARTS=.*|readonly APT_SOURCE_PARTS=$NO_UBUNTU_ETC/sources.list.d|"
 case_no_ubuntu_source() { # <scripts>
@@ -96,12 +99,12 @@ expect "case_slow_runner" case_slow_runner "$WORK_DEADLINE_SECONDS"
 control "case_slow_runner passed under the old 5 s deadline for every case" case_slow_runner 5
 
 # Every apt-get reading every source again, as in the failed run.
-ALL_SOURCES="$WORK/all-sources"; subject_copy "$ALL_SOURCES" "$WORK_DEADLINE_SECONDS"
+ALL_SOURCES="$WORK/all-sources"; subject_copy "$ALL_SOURCES" "$WORK_DEADLINE_SECONDS" "$WORK_DEADLINE_SECONDS"
 mutate "$ALL_SOURCES/apt-bounded.sh" 's/^  local only=(.*)$/  local only=(-o APT::Get::List-Cleanup=false)/'
 control "case_direct_third_party_broken passed reading every source" case_direct_third_party_broken "$ALL_SOURCES" "$WORK_DEADLINE_SECONDS"
 control "case_third_party_broken passed reading every source" case_third_party_broken "$ALL_SOURCES"
 # Only the dpkg step reading every source: it would resolve against lists the download did not.
-DPKG_ALL_SOURCES="$WORK/dpkg-all-sources"; subject_copy "$DPKG_ALL_SOURCES" "$WORK_DEADLINE_SECONDS"
+DPKG_ALL_SOURCES="$WORK/dpkg-all-sources"; subject_copy "$DPKG_ALL_SOURCES" "$WORK_DEADLINE_SECONDS" "$WORK_DEADLINE_SECONDS"
 mutate "$DPKG_ALL_SOURCES/apt-bounded.sh" \
   's/^    sudo apt-get install -y --no-download --no-install-recommends "\${only\[@\]}" "\$@"; }/    sudo apt-get install -y --no-download --no-install-recommends "$@"; }/'
 control "case_direct_third_party_broken passed with the dpkg step reading every source" \
@@ -116,11 +119,17 @@ run_script "$SUBJECT/apt-bounded.sh" "$BIN" 0 musl-tools
 expect "apt-bounded.sh with no budget: usage, exit 64, no apt-get" eval '[ "$CODE" -eq 64 ] && ! logged "apt-get"'
 
 expect "case_dead_mirror" case_dead_mirror "$HUNG"
+# A loaded runner again, now after a kill: the retry's three apt-get calls take 2 s each, 6 s
+# in all, past the hang deadline. The retry has WORK; when it shared the hang deadline it failed.
+case_slow_retry() { FAKE_CALL_SECONDS=2 case_dead_mirror "$1"; }
+expect "case_slow_retry" case_slow_retry "$HUNG"
+RETRY_SHORT="$WORK/retry-short"; subject_copy "$RETRY_SHORT" "$HANG_DEADLINE_SECONDS" "$HANG_DEADLINE_SECONDS"
+control "case_slow_retry passed with the retry under the hang deadline" case_slow_retry "$RETRY_SHORT"
 expect "case_bounded_connections" case_bounded_connections "$SUBJECT"
 expect "case_hung_browser" case_hung_browser "$HUNG"
 
 # The old order: the deadline above sudo, which neither relays its TERM nor survives its KILL.
-ABOVE_SUDO="$WORK/above-sudo"; subject_copy "$ABOVE_SUDO" "$HANG_DEADLINE_SECONDS"
+ABOVE_SUDO="$WORK/above-sudo"; subject_copy "$ABOVE_SUDO" "$HANG_DEADLINE_SECONDS" "$WORK_DEADLINE_SECONDS"
 mutate "$ABOVE_SUDO/apt-bounded.sh" \
   's/^  sudo timeout --kill-after="\$KILL_GRACE_SECONDS" "\$left" \\$/  timeout --kill-after="$KILL_GRACE_SECONDS" "$left" sudo \\/'
 control "case_dead_mirror passed with the deadline above sudo" case_dead_mirror "$ABOVE_SUDO"
@@ -133,19 +142,19 @@ cleanup_survivors
 
 # The check after a kill, removed from the old order: the holder is then waited on, 600 s a
 # time, as in the failed run.
-NO_CHECK="$WORK/no-check"; subject_copy "$NO_CHECK" "$HANG_DEADLINE_SECONDS"
+NO_CHECK="$WORK/no-check"; subject_copy "$NO_CHECK" "$HANG_DEADLINE_SECONDS" "$WORK_DEADLINE_SECONDS"
 cp "$ABOVE_SUDO/apt-bounded.sh" "$NO_CHECK/apt-bounded.sh"
 mutate "$NO_CHECK/apt-bounded.sh" 's/^  case "\$status" in 124|137) locks_free_after_kill "apt-get \$1" ;; esac$/  : check removed/'
 control "case_survivor_ends_the_run passed with the post-kill check removed" \
   case_survivor_ends_the_run "$NO_CHECK"
 cleanup_survivors
 
-NO_CONNECTION_TIMEOUT="$WORK/no-connection-timeout"; subject_copy "$NO_CONNECTION_TIMEOUT" "$WORK_DEADLINE_SECONDS"
+NO_CONNECTION_TIMEOUT="$WORK/no-connection-timeout"; subject_copy "$NO_CONNECTION_TIMEOUT" "$WORK_DEADLINE_SECONDS" "$WORK_DEADLINE_SECONDS"
 mutate "$NO_CONNECTION_TIMEOUT/apt-bounded.sh" 's/^    apt-get "\${APT_NETWORK_OPTIONS\[@\]}" "\$@" || status=\$?$/    apt-get "$@" || status=$?/'
 control "case_bounded_connections passed with no connection timeout" \
   case_bounded_connections "$NO_CONNECTION_TIMEOUT"
 
-NO_BROWSER_DEADLINE="$WORK/no-browser-deadline"; subject_copy "$NO_BROWSER_DEADLINE" "$HANG_DEADLINE_SECONDS"
+NO_BROWSER_DEADLINE="$WORK/no-browser-deadline"; subject_copy "$NO_BROWSER_DEADLINE" "$HANG_DEADLINE_SECONDS" "$WORK_DEADLINE_SECONDS"
 mutate "$NO_BROWSER_DEADLINE/install-chromium.sh" \
   's/^  timeout --kill-after="\$KILL_GRACE_SECONDS" "\$left" npx playwright install chromium$/  npx playwright install chromium/'
 control "case_hung_browser passed with the browser deadline removed" case_hung_browser "$NO_BROWSER_DEADLINE"
