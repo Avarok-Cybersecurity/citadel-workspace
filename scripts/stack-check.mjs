@@ -50,7 +50,7 @@ const HOST_BUILT = new Set(['scripts/build-workspace-codec.mjs', 'scripts/build-
 const rebuilds = (c) => c.cmd === 'node' && HOST_BUILT.has(c.args[0]) && c.args.includes('--check');
 const writer = (c) => ({ ...c, name: `${c.name}, written for the pinned stack`, args: c.args.filter((a) => a !== '--check') });
 const CODEC = check('the vendored workspace codec', 'node', ['scripts/build-workspace-codec.mjs', '--check'], ROOT);
-const CODEC_NOTE = 'the SDK bump must run build-workspace-codec.mjs';
+const CODEC_NOTE = 'the pin bump must run build-workspace-codec.mjs';
 
 const skippedHere = [];
 const NOT_HERE = new Map([
