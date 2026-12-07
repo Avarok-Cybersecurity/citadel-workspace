@@ -30,6 +30,7 @@ vi.mock('@/lib/multi-instance/instance-manager', async (importOriginal: () => Pr
 import { eventEmitter } from '@/lib/event-emitter';
 import { instanceInboundRouter } from '@/lib/multi-instance';
 import { sendRequest } from '../send-request';
+import { transportReadiness } from '@/lib/mobile-onboarding/transport-readiness';
 import type { WebSocketServiceCore } from '../core';
 
 const sent: unknown[] = [];
@@ -40,6 +41,8 @@ const service: WebSocketServiceCore = {
 
 beforeEach(() => {
   sent.length = 0;
+  // A request waits for a transport (agent-request-queue.ts); this leader has one.
+  transportReadiness.ready('loopback');
   eventEmitter.emit('instance:leader-changed', { isLeader: true, leaderId: 'leader-tab' });
 });
 

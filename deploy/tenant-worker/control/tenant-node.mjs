@@ -67,12 +67,14 @@ export function argonCost(wasm, env) {
  * server-wasm turn.rs), and apps' usage through its intake (control/apps-usage.mjs, usage.rs);
  * `onExit(outcome)` is told how the node ended, `identity` is its server identity
  * (control/tenant-identity.mjs `host()`, built in this same instance), `billingPortal()` opens this
- * tenant's billing portal (control/billing-portal.mjs `tenantPortal`). The plan gives the
+ * tenant's billing portal (control/billing-portal.mjs `tenantPortal`), `push` keeps members' push
+ * subscriptions (control/push/tenant-push.mjs `host()`), `mailbox` is told of mailbox deposits and
+ * acks (control/push/mailbox-wake.mjs). The plan gives the
  * secure-link limits (control/tenant-links.mjs), read on each use, and
  * the path policy (control/path-policy.mjs), read once here: a plan change reaches the path
  * policy at the node's next start, not on a running node (v1).
  */
-export function startNode(wasm, env, { config, storage, ice, signIn, grants, plan, meter, onExit, identity, billingPortal }) {
+export function startNode(wasm, env, { config, storage, ice, signIn, grants, plan, meter, onExit, identity, billingPortal, push, mailbox }) {
   if (typeof billingPortal !== "function") throw new Error("startNode needs billingPortal(): the tenant's own billing portal");
   const argon = argonCost(wasm, env);
   const ksf = ksfParams(env);
@@ -84,5 +86,5 @@ export function startNode(wasm, env, { config, storage, ice, signIn, grants, pla
   // The sign-in host object also opens the billing portal (server-wasm billing.rs). It is called
   // with no argument and opens THIS tenant's: nothing the kernel passes can name another.
   const host = { ...signIn.host(), openBillingPortal: () => billingPortal() };
-  return new wasm.TenantServer(config, storage, argon, ice, pq, host, grants, links, turnUsage, appsUsage, required(env, "STUN_SERVERS"), pathPolicy, required(env, "LOG_FILTER"), onExit, identity);
+  return new wasm.TenantServer(config, storage, argon, ice, pq, host, grants, links, turnUsage, appsUsage, required(env, "STUN_SERVERS"), pathPolicy, required(env, "LOG_FILTER"), onExit, identity, push, mailbox);
 }

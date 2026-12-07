@@ -5,6 +5,8 @@
  */
 import { useEffect, useState, type ComponentType } from 'react';
 import { CalendarDays } from 'lucide-react';
+import { RecoveryNotice } from '@/components/recovery-route/RecoveryNotice';
+import { recovery } from '@/lib/recovery-route/recovery';
 
 function useLoaded(load: () => Promise<{ default: ComponentType }>): ComponentType | 'loading' | 'failed' {
   const [loaded, setLoaded] = useState<ComponentType | 'loading' | 'failed'>('loading');
@@ -20,15 +22,19 @@ function useLoaded(load: () => Promise<{ default: ComponentType }>): ComponentTy
 }
 
 const loadCalendar = (): Promise<{ default: ComponentType }> => import('@/components/calendar/background/CalendarNotificationsHere');
+const loadDevicePush = (): Promise<{ default: ComponentType }> => import('./DevicePushSettings');
 
 export function NotificationsSettingsTab(): JSX.Element {
   const Calendar: ComponentType | 'loading' | 'failed' = useLoaded(loadCalendar);
+  const DevicePush: ComponentType | 'loading' | 'failed' = useLoaded(loadDevicePush);
   return (
     <div className="space-y-5" data-testid="settings-notifications">
       <div className="space-y-1">
         <h3 className="text-sm font-semibold text-foreground">App notifications</h3>
         <p className="text-sm text-muted-foreground">What each app may tell you, for your account. An app raises notifications only if your admin allowed it to when it was installed.</p>
       </div>
+      {DevicePush === 'failed' && <RecoveryNotice recovery={recovery('push.control-unloaded', {})} message="This device's notification settings could not be loaded." />}
+      {typeof DevicePush === 'function' && <DevicePush />}
       <section aria-labelledby="settings-notify-calendar" className="space-y-3 rounded-lg border border-border bg-card/40 p-3 sm:p-4">
         <h4 id="settings-notify-calendar" className="flex items-center gap-2 text-sm font-semibold text-foreground">
           <CalendarDays className="h-4 w-4 text-primary-accent" aria-hidden="true" />

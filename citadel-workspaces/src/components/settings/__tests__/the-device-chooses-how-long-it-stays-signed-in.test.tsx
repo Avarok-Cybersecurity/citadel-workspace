@@ -42,7 +42,6 @@ describe('how long this device stays signed in', () => {
     saveResumeLifetime(86400);
     const sent: unknown[] = [];
     const auth: AuthOperations = new AuthOperations({
-      init: async (): Promise<void> => undefined,
       sendRequest: async (request: unknown): Promise<void> => { sent.push(request); },
       claimSession: async (): Promise<unknown> => null,
       disconnect: async (): Promise<void> => undefined,

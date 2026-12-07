@@ -26,7 +26,6 @@ function opsThatCapture(): {
 } {
   let seen: string | undefined;
   const ops: P2POperations = new P2POperations({
-    init: async (): Promise<void> => {},
     sendMessage: async (message: unknown): Promise<void> => {
       const body: { PeerConnectAccept?: { request_id: string } } =
         message as { PeerConnectAccept?: { request_id: string } };

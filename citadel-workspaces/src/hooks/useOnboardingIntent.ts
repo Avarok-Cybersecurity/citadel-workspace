@@ -2,7 +2,7 @@ import { useState, useCallback, useEffect } from 'react';
 import { isOnboardingEnabled } from '@/lib/debug-config';
 import { suppressInitPrompt } from '@/lib/workspace-init-prompt';
 import { debugLog } from '@/lib/debug-config';
-import { useServiceHealth } from '@/hooks/use-service-health';
+import { useAgentReachable } from '@/hooks/use-agent-reachable';
 import { askWhyTheAgentIsUnreachable } from '@/lib/agent-attention';
 import { canCreateWorkspaces } from '@/lib/onboarding/control-plane-config';
 
@@ -49,7 +49,7 @@ export function useOnboardingIntent(
   openCreateWorkspace: (path: string) => void,
 ): OnboardingIntentState {
   const [open, setOpen] = useState(false);
-  const { isHealthy } = useServiceHealth();
+  const reachable: boolean = useAgentReachable();
 
   // Not while the agent is unreachable.
   //
@@ -71,11 +71,11 @@ export function useOnboardingIntent(
   // `isOnline` is not this condition: the agent is on localhost and can be dead
   // while the browser is perfectly online, which is exactly the hosted case.
   useEffect((): void => {
-    if (!isHealthy) setOpen(false);
-  }, [isHealthy]);
+    if (!reachable) setOpen(false);
+  }, [reachable]);
 
   const request: () => void = useCallback((): void => {
-    if (isOnboardingEnabled() && isHealthy) {
+    if (isOnboardingEnabled() && reachable) {
       setOpen(true);
       return;
     }
@@ -87,12 +87,12 @@ export function useOnboardingIntent(
     // dismisses it -- which sticks, by design -- this `return` left Create
     // Account doing nothing whatsoever. Same rule, same answer, same helper as
     // Sign In beside it.
-    if (!isHealthy) {
+    if (!reachable) {
       askWhyTheAgentIsUnreachable();
       return;
     }
     beginWizard();
-  }, [beginWizard, isHealthy]);
+  }, [beginWizard, reachable]);
 
   const resolve: (choice?: OnboardingChoice) => void = useCallback((choice?: OnboardingChoice): void => {
     setOpen(false);

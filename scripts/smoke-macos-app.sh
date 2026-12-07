@@ -29,9 +29,11 @@ cleanup() {
 }
 trap cleanup EXIT
 
-hdiutil attach -quiet -nobrowse -readonly -mountpoint "$WORK/mnt" "$DMG"
+# shellcheck source=scripts/lib/disk-image-busy.sh
+. "$(dirname "$0")/lib/disk-image-busy.sh"
+disk_image_attach "$WORK/mnt" "$DMG"
 ditto "$WORK/mnt/Citadel Agent.app" "$APP"
-hdiutil detach -quiet "$WORK/mnt"
+disk_image_detach "$WORK/mnt"
 
 if [ -n "${SMOKE_BIND:-}" ]; then
   plutil -replace CitadelAgentBind -string "$SMOKE_BIND" "$APP/Contents/Info.plist"

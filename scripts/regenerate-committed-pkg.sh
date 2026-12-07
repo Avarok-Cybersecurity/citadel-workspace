@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Rebuild citadel-workspace-client-ts/pkg with the pinned recipe and stamp it.
+# Rebuild citadel-workspace-client-ts/pkg (the page's WASM client) and agent-pkg (the in-page
+# agent a phone runs in a Web Worker) with the pinned recipe, and stamp both.
 #
 # The committed pkg is the Linux build with scripts/wasm-toolchain.env's exact
 # versions: two such builds on different runners are byte-identical, while a
@@ -15,6 +16,8 @@ INTERNAL_SERVICE_ROOT="$WORKSPACE_ROOT/citadel-internal-service"
 source "$WORKSPACE_ROOT/scripts/wasm-toolchain.env"
 # shellcheck source=scripts/lib/wasm-pkg.sh
 source "$WORKSPACE_ROOT/scripts/lib/wasm-pkg.sh"
+# shellcheck source=scripts/lib/agent-wasm-pkg.sh
+source "$WORKSPACE_ROOT/scripts/lib/agent-wasm-pkg.sh"
 
 rustc_version=$(cd "$INTERNAL_SERVICE_ROOT" && rustc --version | awk '{print $2}')
 pack_version=$(wasm-pack --version | awk '{print $2}')
@@ -35,3 +38,6 @@ for file in citadel_internal_service_wasm_client.js citadel_internal_service_was
     cp "$INTERNAL_SERVICE_ROOT/citadel-internal-service-wasm-client/pkg/$file" "$DEST/$file"
 done
 stamp_committed_pkg "$DEST"
+
+build_agent_wasm_pkg
+commit_agent_pkg "$WORKSPACE_ROOT/citadel-workspace-client-ts/agent-pkg"

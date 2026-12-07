@@ -51,16 +51,15 @@ describe('the landing screen and the agent', () => {
   });
 
   it('the gate itself both refuses to open and retreats once open', () => {
-    // Both halves, in the hook that owns them. They cover different moments --
-    // `useServiceHealth` starts optimistic, so a click in the first seconds
-    // still gets through and the retreat is what covers that window. Splitting
-    // them across call sites is how one gets applied and the other forgotten.
+    // Both halves, in the hook that owns them: refuse to open, and retreat once
+    // open, both on a FAILED transport (use-agent-reachable.ts). Splitting them
+    // across call sites is how one gets applied and the other forgotten.
     const gate: string = code(
       readFileSync(join(process.cwd(), 'src', 'hooks', 'use-agent-gate.ts'), 'utf8'),
     );
-    expect(gate).toMatch(/if\s*\(!isHealthy\)\s*\{[\s\S]*?return;/);
-    expect(gate).toMatch(/if\s*\(!isHealthy\)\s*setStep/);
-    expect(gate).toMatch(/useServiceHealth\s*\(/);
+    expect(gate).toMatch(/if\s*\(!reachable\)\s*\{[\s\S]*?return;/);
+    expect(gate).toMatch(/if\s*\(!reachable\)\s*setStep/);
+    expect(gate).toMatch(/useAgentReachable\s*\(/);
   });
 
   it('and the refusal leads somewhere, on BOTH doors', () => {
@@ -87,7 +86,7 @@ describe('the landing screen and the agent', () => {
     }
   });
 
-  it('routes account creation through the health-guarded hook', () => {
+  it('routes account creation through the agent-guarded hook', () => {
     // The other door. Named here so removing EITHER guard fails this file,
     // rather than each being pinned in a place the other's author never opens.
     expect(body).toMatch(/useOnboardingIntent\s*\(/);

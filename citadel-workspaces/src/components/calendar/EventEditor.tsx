@@ -86,7 +86,7 @@ export function EventEditor({ date, reminders, editing, node, above, nodeName, m
 
   const save = async (e: React.FormEvent): Promise<void> => {
     e.preventDefault();
-    const checked: EventCheck = checkEvent(draft, { id: newId(), node: node.id, me, zone: displayZone, nowMs: nowMs() }, engine);
+    const checked: EventCheck = checkEvent(draft, { id: newId(), place: 'page', node: node.id, me, zone: displayZone, nowMs: nowMs() }, engine);
     if (!checked.ok) {
       setErrors(checked.errors);
       return;

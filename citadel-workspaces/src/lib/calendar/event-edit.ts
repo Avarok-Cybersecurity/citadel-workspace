@@ -20,7 +20,7 @@ import type { Visibility } from './generated/Visibility';
 type Stored = { readonly store: CalendarStore; readonly key: string };
 
 const sameStore = (a: CalendarStore, b: CalendarStore): boolean =>
-  a.kind === b.kind && (a.kind === 'user' || (b.kind !== 'user' && a.node === b.node && (a.kind !== 'authored' || (b.kind === 'authored' && a.author === b.author))));
+  a.kind === b.kind && (a.kind === 'user' || a.kind === 'scope' || (b.kind !== 'user' && b.kind !== 'scope' && a.node === b.node && (a.kind !== 'authored' || (b.kind === 'authored' && a.author === b.author))));
 
 /** Where `entry`'s event is stored and under which key. */
 export function storedAt(entry: EventEntry): Stored {
@@ -29,6 +29,7 @@ export function storedAt(entry: EventEntry): Stored {
     case 'node': return { store: { kind: 'node', node: event.origin_node }, key: `${EVENT_PREFIX}${event.id}` };
     case 'authored': return { store: { kind: 'authored', node: event.origin_node, author: event.author }, key: `${EVENT_PREFIX}${event.id}` };
     case 'private': return { store: { kind: 'user' }, key: `${PRIVATE_PREFIX}${event.id}` };
+    case 'chat': return { store: { kind: 'scope' }, key: `${EVENT_PREFIX}${event.id}` };
     case 'up_pulled': throw new Error('an up-pulled event is changed at the page it was made on');
   }
 }
@@ -45,6 +46,7 @@ export function changeableBy(entry: EventEntry, me: string, mayEditNode: boolean
     case 'node': return mayEditNode;
     case 'authored': return event.author === me;
     case 'private': return event.author === me;
+    case 'chat': return event.author === me;
     case 'up_pulled': return false;
   }
 }

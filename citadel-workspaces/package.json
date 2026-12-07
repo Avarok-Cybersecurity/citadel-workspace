@@ -22,11 +22,14 @@
     "check:pwa": "node scripts/check-pwa-installable.mjs",
     "check:lighthouse": "node scripts/check-lighthouse.mjs",
     "check:pwa-offline": "node scripts/check-pwa-offline.mjs",
+    "check:pwa-push": "node scripts/check-pwa-push.mjs",
     "check:sourcemaps": "node scripts/check-source-maps.mjs",
     "check:pwa-update": "node scripts/check-pwa-update.mjs",
     "check:reduced-motion": "node scripts/check-reduced-motion.mjs",
     "check:mobile": "node scripts/check-mobile-layout.mjs",
+    "check:mobile-onboarding": "node scripts/check-mobile-onboarding.mjs",
     "check:peer-identity": "node scripts/check-peer-identity.mjs",
+    "check:device-pairing": "node scripts/check-device-pairing.mjs",
     "check:chat-polish": "node scripts/check-chat-polish-geometry.mjs",
     "check:chat-files": "node scripts/check-chat-files-geometry.mjs",
     "check:account-switch": "node scripts/check-account-switch-geometry.mjs",
@@ -39,6 +42,7 @@
     "check:app-zone": "node scripts/check-app-zone-geometry.mjs",
     "check:app-page": "node scripts/check-app-page.mjs",
     "check:calendar-grid": "node scripts/check-calendar-grid-keyboard.mjs",
+    "check:calendar-guide": "node scripts/check-calendar-guide.mjs",
     "check:ui-sweep": "node scripts/check-ui-sweep-geometry.mjs",
     "check:people-avatars": "node scripts/check-people-are-drawn-by-member-avatar.mjs",
     "check:a11y": "node scripts/check-accessibility.mjs",
@@ -102,7 +106,9 @@
     "sonner": "^1.5.0",
     "tailwind-merge": "^2.5.2",
     "tailwindcss-animate": "^1.0.7",
-    "uuid": "^13.0.0"
+    "uqr": "^0.1.3",
+    "uuid": "^13.0.0",
+    "zxing-wasm": "^3.1.8"
   },
   "devDependencies": {
     "@eslint/js": "^9.18.0",

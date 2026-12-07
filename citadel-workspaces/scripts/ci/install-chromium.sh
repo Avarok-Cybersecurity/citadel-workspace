@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Install Playwright's Chromium and its system packages: the only `playwright install` in CI.
+# Install Playwright's browsers -- Chromium, and WebKit where a gate drives an iPhone's engine --
+# with their system packages: the only `playwright install` in CI.
 #
 # Every workflow step that needs a browser runs this (scripts/check-browser-installs-use-the-
 # script.mjs refuses an inline install). Run it from a directory whose node_modules holds the
@@ -31,9 +32,11 @@
 # attempt starts clean -- no process of the last one survives it -- which is what makes it
 # a second attempt rather than a wait on the first.
 #
-# Usage: install-chromium.sh <apt-archive-dir>
+# Usage: install-chromium.sh <apt-archive-dir> <browser>...
 #   <apt-archive-dir>: absolute; where apt keeps the packages it downloads. Called only by
 #   .github/actions/install-chromium, which caches it. Unused where there is no apt (macOS).
+#   <browser>: chromium or webkit, at least one, named by the step (the action's `browsers`);
+#   there is no default, so a job never installs an engine nobody asked for, or misses one.
 # Exits 0 once installed; non-zero, saying why, after ATTEMPTS failures.
 set -euo pipefail
 
@@ -44,11 +47,20 @@ readonly ATTEMPT_TIMEOUT_SECONDS=600
 # Pause before attempt n is n * this.
 readonly BACKOFF_STEP_SECONDS=15
 
-if [ "$#" -ne 1 ] || [ -z "$1" ]; then
-  echo "usage: install-chromium.sh <apt-archive-dir> (the install-chromium action passes it)" >&2
+if [ "$#" -lt 2 ] || [ -z "$1" ]; then
+  echo "usage: install-chromium.sh <apt-archive-dir> <browser>... (the install-chromium action passes both)" >&2
   exit 64
 fi
 readonly APT_ARCHIVE_DIR=$1
+shift
+for browser in "$@"; do
+  case "$browser" in
+    chromium|webkit) ;;
+    *) echo "::error::install-chromium: '$browser' is not a browser this installs (chromium, webkit)" >&2; exit 64 ;;
+  esac
+done
+readonly BROWSERS=("$@")
+readonly NAMED="${BROWSERS[*]}"
 
 for tool in timeout npx; do
   if ! command -v "$tool" >/dev/null 2>&1; then
@@ -80,9 +92,9 @@ packages=()
 if command -v apt-get >/dev/null 2>&1; then
   trap release_apt_archive_dir EXIT
   use_apt_archive_dir "$APT_ARCHIVE_DIR"
-  list=$(playwright_system_packages) || exit 2
+  list=$(playwright_system_packages "${BROWSERS[@]}") || exit 2
   read -r -a packages <<<"$list"
-  echo "system packages Playwright needs for Chromium: ${#packages[@]}"
+  echo "system packages Playwright needs for $NAMED: ${#packages[@]}"
 else
   echo "no apt-get here: '$APT_ARCHIVE_DIR' is unused, and no system packages are installed"
 fi
@@ -90,13 +102,13 @@ fi
 browser_until() { # <deadline> : the browser download, as the runner user, bounded
   local left
   left=$(seconds_until "$1") || return 124
-  timeout --kill-after="$KILL_GRACE_SECONDS" "$left" npx playwright install chromium
+  timeout --kill-after="$KILL_GRACE_SECONDS" "$left" npx playwright install "${BROWSERS[@]}"
 }
 
 attempt=1
 while :; do
   wait_for_apt_locks
-  echo "installing Chromium with its system packages (attempt $attempt/$ATTEMPTS)"
+  echo "installing $NAMED with their system packages (attempt $attempt/$ATTEMPTS)"
   deadline=$((SECONDS + ATTEMPT_TIMEOUT_SECONDS))
   status=0
   if [ "${#packages[@]}" -gt 0 ]; then
@@ -106,7 +118,7 @@ while :; do
     browser_until "$deadline" || status=$?
   fi
   if [ "$status" -eq 0 ]; then
-    echo "Chromium installed (attempt $attempt/$ATTEMPTS)"
+    echo "$NAMED installed (attempt $attempt/$ATTEMPTS)"
     exit 0
   fi
   reason=$(why_it_failed "$status")

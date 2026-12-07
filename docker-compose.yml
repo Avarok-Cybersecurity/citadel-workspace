@@ -131,6 +131,13 @@ services:
       # deployment this hands the workspace to whoever registers first, so
       # docker-compose.production.yml deliberately leaves it off.
       - WORKSPACE_ALLOW_FIRST_CONNECT_ADMIN=1
+      # Dev only: the browser listener (`[web]`, see crate::web_listener), on
+      # loopback, advertised as itself, so an account made by the installed
+      # agent can be continued in a browser. Production names none; an
+      # operator sets `[web]` or these two (docs/PRODUCTION_DEPLOYMENT.md).
+      # This is the server's port. 12345 is the agent's and is never a server's.
+      - WORKSPACE_WEB_BIND=127.0.0.1:12350
+      - WORKSPACE_WEB_ENDPOINT=ws://127.0.0.1:12350/
     deploy:
       resources:
         limits:
@@ -241,6 +248,8 @@ services:
       - *dev-stun-servers
       # How long the portable identity stays unlocked, in seconds; the agent refuses to start without it.
       - INTERNAL_SERVICE_IDENTITY_UNLOCK_IDLE_SECS=900
+      # When a direct P2P route is trusted and when it falls back to the relay; required.
+      - INTERNAL_SERVICE_DIRECT_PATH=probe_interval_ms=2000,probe_timeout_ms=10000,ack_timeout_ms=10000
     deploy:
       resources:
         limits:
@@ -313,6 +322,9 @@ services:
       - ./citadel-workspaces/tsconfig.app.json:/app/tsconfig.app.json:ro
       - ./citadel-workspaces/tailwind.config.ts:/app/tailwind.config.ts:rw
       - ./citadel-workspaces/postcss.config.js:/app/postcss.config.js:ro
+      # What postcss.config.js loads: the Calendar's Tailwind config and the stylesheet split.
+      - ./citadel-workspaces/tailwind.calendar.config.ts:/app/tailwind.calendar.config.ts:ro
+      - ./citadel-workspaces/scripts/lib/lazy-stylesheet.mjs:/app/scripts/lib/lazy-stylesheet.mjs:ro
       - ./citadel-workspaces/components.json:/app/components.json:ro
 
       # CRITICAL: Mount WASM client dependencies (read-only)

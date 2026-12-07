@@ -13,6 +13,8 @@ import type { AckResult } from '@/lib/multi-instance/outbound-queue-types';
 export interface WorkspaceOpsConfig {
   init: () => Promise<void>;
   getClient: () => WorkspaceClient | null;
+  /** The service's request queue: the leader's send waits there for a transport, in turn. */
+  enqueue: (send: () => Promise<void>) => Promise<void>;
 }
 
 export class WorkspaceOperations {
@@ -31,12 +33,13 @@ export class WorkspaceOperations {
     }
 
     if (instanceManager.isLeader) {
-      const client: WorkspaceClient | null = this.config.getClient();
-      if (!client) {
-        throw new Error('WebSocket client not available (leader without client)');
-      }
       debugLog('WorkspaceOperations', '[Leader] Sending workspace request directly');
-      await client.sendWorkspaceRequest(cid, request as WorkspaceProtocolRequest, 'Standard', wireRequestId);
+      // The client as it is when the request's turn comes: a handover may have replaced it.
+      await this.config.enqueue((): Promise<void> => {
+        const client: WorkspaceClient | null = this.config.getClient();
+        if (!client) throw new Error('WebSocket client not available (leader without client)');
+        return client.sendWorkspaceRequest(cid, request as WorkspaceProtocolRequest, 'Standard', wireRequestId);
+      });
     } else {
       debugLog('WorkspaceOperations', '[Follower] Proxying workspace request through leader');
 

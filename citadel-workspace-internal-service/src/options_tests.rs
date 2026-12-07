@@ -38,6 +38,8 @@ fn every_flag_keeps_its_spelling() {
         "/old",
         "--identity-unlock-idle-secs",
         "60",
+        "--direct-path",
+        "probe_interval_ms=1,probe_timeout_ms=2,ack_timeout_ms=3",
     ])
     .unwrap();
     assert_eq!(options.bind, "127.0.0.1:40123".parse().unwrap());
@@ -46,6 +48,10 @@ fn every_flag_keeps_its_spelling() {
     assert_eq!(options.data_dir.as_deref(), Some("/d"));
     assert_eq!(options.allowed_origins.as_deref(), Some("*"));
     assert_eq!(options.stun_servers.as_deref(), Some("a:1,b:2,c:3"));
+    assert_eq!(
+        options.direct_path.as_deref(),
+        Some("probe_interval_ms=1,probe_timeout_ms=2,ack_timeout_ms=3")
+    );
     assert!(options.no_tls);
     assert!(options.check_launch);
     assert_eq!(options.start_fresh_from.as_deref(), Some("/old".as_ref()));

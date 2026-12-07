@@ -1,0 +1,25 @@
+/**
+ * Makes the in-page agent (in-page-agent.ts) bound to this browser: its Worker, RTCPeerConnection,
+ * MessageChannel and storage. Loaded only when the worker is first chosen (provide-in-page-agent.ts),
+ * so the library's in-page agent, its store probe and handover stay off the landing path.
+ */
+import { createInPageAgent, type InPageAgent, type InPageAgentSettings, type WorkerLike } from 'citadel-internal-service-wasm-client';
+import { inPageAgentSettings } from './in-page-agent';
+
+type PageHost = NonNullable<InPageAgentSettings['rtcPageHost']>;
+
+export function makeInPageAgent(): Promise<InPageAgent> {
+  return createInPageAgent(inPageAgentSettings({
+    // The options must be a static literal: Vite parses them at build time to bundle the worker.
+    // Cast: WorkerLike and the bridge port declare `onmessage` as a property taking `{ data }`, so
+    // under strictFunctionTypes the DOM's Worker and MessagePort (whose handlers take a full
+    // MessageEvent) do not fit them, though the transport only ever reads `data`. A typing fix
+    // in the agent's typescript-client (method syntax) would let both go uncast.
+    createWorker: (): WorkerLike => new Worker(new URL('./in-page-agent.worker.ts', import.meta.url), { type: 'module' }) as unknown as WorkerLike,
+    rtcPageHost: {
+      createPeerConnection: (config: Parameters<PageHost['createPeerConnection']>[0]): ReturnType<PageHost['createPeerConnection']> => new RTCPeerConnection(config),
+      createMessageChannel: (): ReturnType<PageHost['createMessageChannel']> => new MessageChannel() as unknown as ReturnType<PageHost['createMessageChannel']>,
+    },
+    browser: { storage: navigator.storage, indexedDb: globalThis.indexedDB },
+  }));
+}
