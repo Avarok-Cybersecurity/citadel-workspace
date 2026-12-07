@@ -1125,6 +1125,9 @@ jobs:
       - name: The release's launch settings are the packaged launcher's
         if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
         run: bash scripts/test-agent-launch-asset.sh
+      - name: A busy disk image is retried; no other hdiutil failure is
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        run: bash scripts/lib/disk-image-busy.test.sh
       - name: The Stripe catalogue is derived from the approved tier table
         if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
         run: node --test billing/catalogue.test.mjs

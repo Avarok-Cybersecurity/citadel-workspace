@@ -18,6 +18,8 @@ OUT="${2:?usage: package-macos-dmg.sh <app> <out.dmg>}"
 : "${DMGBUILD:?DMGBUILD must name the dmgbuild executable}"
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 SRC="$ROOT/apps/macos-agent"
+# shellcheck source=scripts/lib/disk-image-busy.sh
+. "$ROOT/scripts/lib/disk-image-busy.sh"
 
 [ -d "$APP" ] || { echo "package-macos-dmg: no app at $APP" >&2; exit 1; }
 # The image vouches for what it holds, so what it holds must already be signed for distribution.
@@ -28,9 +30,13 @@ case "$sig" in
   *) echo "package-macos-dmg: $APP is not signed with a Developer ID Application identity" >&2; exit 1 ;;
 esac
 
-rm -f "$OUT"
-"$DMGBUILD" -s "$SRC/dmg-settings.py" -D app="$APP" -D background="$SRC/dmg-background.tiff" \
-  "Citadel Agent" "$OUT"
+# dmgbuild runs hdiutil create, attach, detach and convert, and passes on what hdiutil printed.
+build_image() {
+  rm -f "$OUT"
+  "$DMGBUILD" -s "$SRC/dmg-settings.py" -D app="$APP" -D background="$SRC/dmg-background.tiff" \
+    "Citadel Agent" "$OUT"
+}
+retry_while_busy build_image
 # No hardened runtime: a disk image is not code.
 codesign --force --timestamp --sign "$SIGN_IDENTITY" "$OUT"
 codesign --verify --strict --verbose=2 "$OUT"
