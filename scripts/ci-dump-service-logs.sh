@@ -6,6 +6,9 @@
 #   ci-dump-service-logs.sh udp            the UDP negotiation timings (printed on green runs too:
 #                                          backlog #56 asks how long a SUCCESSFUL negotiation takes)
 #   ci-dump-service-logs.sh test-failure   what a failing test leaves behind in the server and agent
+#   ci-dump-service-logs.sh teardown       channel setup and teardown lines (INFO, so the containers'
+#                                          RUST_LOG=citadel=info must stay), at most 200 per service;
+#                                          the integration batch keeps them for every spec, green or red
 #
 # `-t` on every dump, because without it `docker compose logs` prints no origin times and every
 # line carries the timestamp of the DUMP (run 33356652733: 27 "Peer connection not found" lines that
@@ -42,8 +45,19 @@ test_failure() {
     | grep -vE "ratchet_manager\.rs|endpoint_crypto_container" | tail -120
 }
 
+teardown() {
+  local svc
+  for svc in internal-service server; do
+    echo "=== $svc: channel setup and teardown ==="
+    docker compose logs -t "$svc" 2>&1 \
+      | grep -E "read stream ended|Dual-connect|Refusing an accept|Simultaneous|Unable to proxy|SHUTDOWN TRIGGER" \
+      | tail -200 || true
+  done
+}
+
 case "${1:-}" in
   udp) udp ;;
   test-failure) test_failure ;;
-  *) echo "::error::usage: ci-dump-service-logs.sh udp | test-failure" >&2; exit 2 ;;
+  teardown) teardown ;;
+  *) echo "::error::usage: ci-dump-service-logs.sh udp | test-failure | teardown" >&2; exit 2 ;;
 esac

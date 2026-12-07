@@ -13,7 +13,8 @@
 #
 # A failing spec does not stop the batch. Each failure is an `::error` annotation naming the spec,
 # its backend logs are dumped before the next spec takes the stack down, its screenshots are kept
-# under <out>/screenshots/<name>, and the run summary lists every spec with its result. The exit
+# under <out>/screenshots/<name>, every spec's channel teardown lines (green or red) are kept in
+# <out>/teardown/<name>.log, and the run summary lists every spec with its result. The exit
 # status is non-zero if any spec failed.
 #
 # --dry-run prints, per spec, the directory and command it would run, and nothing else: the CI
@@ -60,7 +61,7 @@ for spec in "$@"; do
   jq -e --arg s "$spec" '.scripts[$s] | type == "string"' "$SUITE/package.json" >/dev/null \
     || die "$SUITE/package.json has no script '$spec'"
 done
-mkdir -p "$out/screenshots"
+mkdir -p "$out/screenshots" "$out/teardown"
 
 # Down with volumes, then up from the images already loaded. A stack that will not come back is
 # that spec's failure (the next spec tries again), with the logs that say why.
@@ -105,6 +106,7 @@ run_spec() { # <spec> <index>
   set -e
   echo "::endgroup::"
   took="$(minutes_since "$began")"
+  "$DUMP" teardown > "$out/teardown/$name.log" 2>&1 || true
   echo "::group::$spec - UDP negotiation timings"
   "$DUMP" udp || true
   echo "::endgroup::"

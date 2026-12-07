@@ -2528,6 +2528,15 @@ jobs:
         # its budget, and a spec's own dump never ran.
         if: failure()
         run: ./scripts/ci-dump-service-logs.sh test-failure
+      - name: Upload each spec's channel teardown lines
+        # Green runs too: how channels end on a passing spec is the baseline a failing one is read against.
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: teardown-batch-${{ matrix.batch }}
+          path: ${{ runner.temp }}/integration-batch/teardown/
+          if-no-files-found: ignore
+          retention-days: 14
       - name: Upload Screenshots on Failure
         if: failure()
         uses: actions/upload-artifact@v4
