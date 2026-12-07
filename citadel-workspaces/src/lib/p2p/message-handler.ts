@@ -12,7 +12,6 @@ import {
   isMessagingLayerPayload,
   isMessageAckPayload,
 } from '@/types/p2p-types';
-import { BroadcastChannelService } from '../broadcast-channel-service';
 import { ensureBigIntOrNull } from '../utils';
 import type { InternalServiceResponse } from 'citadel-workspace-client-ts';
 import { debugLog, debugEnabled } from '@/lib/debug-config';
@@ -23,7 +22,8 @@ import { consumeSendFailure } from './send-failure';
 import { isHiddenAsStranger, productionStrangerGate } from './stranger-message-gate';
 import { peerMessageBytes } from './peer-message-bytes';
 
-import { isForThisSession } from '../sessions/notification-ownership';
+import type { ArrivalGate } from '../sessions/arrival-gate';
+import { messageNotificationGate } from './message-notification-gate';
 import { isPeerMessage, isMessageNotification, type MessageNotificationPayload , type MessageHandlerConfig } from './message-handler-types';
 import { handleMessagingLayerCommand } from './message-handler-routing';
 import { MessageAckHandler } from './message-ack-handler';
@@ -41,9 +41,11 @@ export class MessageHandler {
   private readonly ackHandler: MessageAckHandler;
   private readonly fileTransferHandler: FileTransferMessageHandler;
   private readonly earlierEditorSync: EarlierEditorSync;
+  private readonly arrivals: ArrivalGate<MessageNotificationPayload>;
 
   constructor(config: MessageHandlerConfig) {
     this.config = config;
+    this.arrivals = messageNotificationGate(config.getCurrentCid, (n: MessageNotificationPayload, self: bigint): Promise<void> => this.deliverNotification(n, self));
     this.earlierEditorSync = new EarlierEditorSync(config);
     this.ackHandler = new MessageAckHandler({
       getConversations: config.getConversations,
@@ -98,18 +100,10 @@ export class MessageHandler {
     response: InternalServiceResponse & { MessageNotification: MessageNotificationPayload }
   ): Promise<void> {
     const notification: MessageNotificationPayload = response.MessageNotification;
-    const { message: rawMessage, peer_cid, cid } = notification;
+    const { peer_cid, cid } = notification;
 
-    const currentCid: bigint | null = await this.config.getCurrentCid();
     const peerCidBigint: bigint | undefined = ensureBigIntOrNull(peer_cid) ?? undefined;
     const notificationCidBigint: bigint | undefined = ensureBigIntOrNull(cid) ?? undefined;
-
-    debugLog('MessageHandler', '[P2P] handleWebSocketMessage checking MessageNotification:', {
-      peer_cid: peerCidBigint?.toString(),
-      notification_cid: notificationCidBigint?.toString(),
-      currentCid: currentCid?.toString(),
-      isP2P: peerCidBigint !== undefined && peerCidBigint !== 0n,
-    });
 
     if (peerCidBigint === undefined || peerCidBigint === 0n) {
       debugLog('MessageHandler', '[P2P] Skipping: no peer_cid or peer_cid is 0');
@@ -121,6 +115,17 @@ export class MessageHandler {
       return;
     }
 
+    // Whose it is, decided in arrival order; one for a session this tab is still becoming waits.
+    this.arrivals.offer(notification, notificationCidBigint ?? null);
+    await this.arrivals.idle();
+  }
+
+  /** A peer's message for the session this tab acts as. */
+  private async deliverNotification(notification: MessageNotificationPayload, currentCid: bigint): Promise<void> {
+    const { message: rawMessage } = notification;
+    const peerCidBigint: bigint = ensureBigIntOrNull(notification.peer_cid) ?? 0n;
+    const notificationCidBigint: bigint | undefined = ensureBigIntOrNull(notification.cid) ?? undefined;
+    debugLog('MessageHandler', '[P2P] MessageNotification for this session:', { peer_cid: peerCidBigint.toString(), currentCid: currentCid.toString() });
     try {
       if (!isByteArray(rawMessage)) {
         debugLog('P2PMessageHandler', 'Unexpected message format (expected a Uint8Array):', typeof rawMessage);
@@ -140,24 +145,6 @@ export class MessageHandler {
       }
 
       // `p2p:raw-message` was emitted and re-broadcast to every tab here; nothing listened, so it is gone.
-
-      // The notification's `cid` names the session it is addressed to, and this
-      // tab is very often not that session: the leader holds the WebSocket even
-      // when it is the landing/connect page, logged in as nobody. There used to
-      // be a fallback here (`currentCid ?? notificationCid`) so that a tab with
-      // no cid of its own would adopt the notification's — which made the guard
-      // below vacuous and had a session-less tab store and emit another
-      // account's messages as its own. `isForThisSession` refuses unless both
-      // sides are known and equal; everything it refuses is broadcast to the
-      // follower tabs, where the owner picks it up by matching its cid
-      // (handleP2PNotification does that filtering). This also covers the old
-      // own-outgoing-echo branch: an echo either matches this session's cid
-      // (skipped above as a self-message) or belongs to another session's tab.
-      if (!isForThisSession(notificationCidBigint, currentCid)) {
-        debugLog('MessageHandler', '[P2P] Message not for this tab\'s session, broadcasting to follower tabs');
-        BroadcastChannelService.getInstance().broadcastP2PNotification({ notification, messageBytes: contentBytes });
-        return;
-      }
 
       debugLog('MessageHandler', 'P2P MessageNotification received from peer:', peerCidBigint.toString());
 
