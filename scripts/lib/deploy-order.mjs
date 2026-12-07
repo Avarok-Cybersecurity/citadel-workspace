@@ -7,7 +7,10 @@
  * refused the site (code 10061) and the new agent stood beside the old site. Pure: the caller
  * reads the files (scripts/check-deploy-order.mjs).
  */
+import { DEPLOY_JOB } from './deploy-never-rolls-back.mjs';
+
 export const PREFLIGHT_JOB = 'site-preflight';
+const ROLLBACK_GUARD = /\bscripts\/deploy-never-rolls-back\.mjs\b/;
 const DEPLOY_ACTION = './.github/actions/tenant-worker-deploy';
 
 /** Checks that can refuse a deploy, each of which must run before --preflight stops. */
@@ -75,9 +78,16 @@ export function workflowProblems(workflow) {
       }
     }
   }
+  // Monotonic deploys: plan refuses a rollback (scripts/deploy-never-rolls-back.mjs), before any tag,
+  // and reads production from the job named DEPLOY_JOB, so that job must keep its name.
   const plan = jobs.plan;
-  if (!plan || !steps(plan).some((s) => typeof s.run === 'string' && s.run.includes('git rev-parse origin/master'))) {
-    problems.push("'plan' no longer checks that the commit is master's head");
+  const guard = plan ? steps(plan).findIndex((s) => typeof s.run === 'string' && ROLLBACK_GUARD.test(s.run)) : -1;
+  if (guard < 0) problems.push("'plan' no longer refuses a deploy that would roll production back");
+  else if (steps(plan).findIndex((s) => typeof s.run === 'string' && TAGGERS.some((p) => p.test(s.run))) < guard) {
+    problems.push("'plan' tags before it refuses a rollback");
+  }
+  if (!Object.values(jobs).some((j) => j.name === DEPLOY_JOB && deployMode(j) === 'deploy')) {
+    problems.push(`no deploying job is named '${DEPLOY_JOB}', the name the rollback check reads production from`);
   }
   const verify = Object.keys(jobs).find((n) => steps(jobs[n]).some((s) => typeof s.run === 'string' && s.run.includes('version.json')));
   if (!verify || !Object.keys(jobs).some((n) => deployMode(jobs[n]) === 'deploy' && closure(jobs, verify).has(n))) {

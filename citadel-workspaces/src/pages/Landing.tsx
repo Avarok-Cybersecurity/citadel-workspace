@@ -30,7 +30,7 @@ import { LazySettingsModal } from '@/components/LazySettingsModal';
 import { SignedOutNotice } from '@/components/signed-out/SignedOutNotice';
 import { BROWSER_ONBOARDING_STORE } from '@/components/mobile-onboarding/browser-onboarding-store';
 import { MobileOnboardingGate } from '@/components/mobile-onboarding/MobileOnboardingGate';
-import { AgentDownloadChip } from '@/components/agent-setup/AgentDownloadChip';
+import { LazyAgentDownloadChip } from '@/components/agent-setup/LazyAgentDownloadChip';
 
 export const Landing: () => JSX.Element = (): JSX.Element => {
   const navigate: NavigateFunction = useNavigate();
@@ -211,7 +211,7 @@ export const Landing: () => JSX.Element = (): JSX.Element => {
             {/* Renders only when the browser has actually offered an install
                 prompt and we are not already running installed — see usePwaInstall. */}
             <InstallAppButton className="gap-2 text-muted-foreground hover:text-foreground/80 text-xs inline-flex items-center min-h-[44px]" />
-            <AgentDownloadChip store={BROWSER_ONBOARDING_STORE} />
+            <LazyAgentDownloadChip store={BROWSER_ONBOARDING_STORE} />
           </div>
 
           {/* Security badge */}

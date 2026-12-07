@@ -341,6 +341,11 @@ const dist = join(root, 'dist');
  * documents transport, held edits) built from their copies before it. The link's state has to be
  * read from the first frame, as the retry row's is, so it stays on the landing page.
  *
+ * 353.7 -> 353.8 (2026-12-06), for the picture controls (crop, resize, move, drop). It measured
+ * 353.8, and 353.7 with the context menu's new Crop icon aliased to one the app already had
+ * (built both ways, the menu restored byte-identical): the icon is the whole of it, ~55 B in the
+ * shared vendor-icons chunk. The handles, drop zone and preview are behind the document route.
+ *
  * 353.8 -> 359.6 (2026-12-05), for the mobile lanes on feat/mobile-devices-r3, measured at
  * 359.5 after master merged in. The persist lane's storage seam in main.tsx is 0.2 (359.3
  * without it, restored byte-identical). The other 5.5 is what the onboarding, push, PWA and
@@ -387,8 +392,14 @@ const dist = join(root, 'dist');
  * vendor-icons chunk the landing page loads. Measured 359.39 and 359.41 on two builds; the agent client's move from f21a2ca to
  * 7ae1baa adds nothing (359.4 with its typescript-client source at f21a2ca, restored). Lower it with
  * that entry's follow-up: icons used only behind a lazy route out of vendor-icons.
+ *
+ * 359.5 -> 359.9 (2026-12-07; measured 359.8): master merged into feat/mobile-onboarding with the
+ * picture controls (#371, whose 353.7 -> 353.8 entry above gives the reason) and the rest of its
+ * batch, 359.7 on their own; and the landing page's agent download chip, which a signed-out visitor
+ * on a computer with no installed agent had no other way to reach. Eager it measured 360.4 (its
+ * popover); loaded only once the page runs the in-page agent (LazyAgentDownloadChip) it is 0.1.
  */
-const BUDGET_KB = 359.5;
+const BUDGET_KB = 359.9;
 
 /**
  * Modules that must stay OFF the critical path, checked against the source

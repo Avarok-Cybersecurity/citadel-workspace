@@ -1955,7 +1955,7 @@ jobs:
         run: node --test scripts/lib/npm-tree.test.mjs && node scripts/check-npm-tree-is-valid.mjs
       - name: The site's deploy is refused before the agent is released, never after
         # js-yaml, like the step above: this job has run `npm ci`.
-        run: node --test scripts/lib/deploy-order.test.mjs && node scripts/check-deploy-order.mjs
+        run: node --test scripts/lib/deploy-order.test.mjs scripts/lib/deploy-never-rolls-back.test.mjs && node scripts/check-deploy-order.mjs
       - name: Build citadel-internal-service typescript-client
         # Build the WASM client's TypeScript wrapper first (innermost dependency)
         run: npm run build
@@ -2006,6 +2006,10 @@ jobs:
           # The document's context menu (pointer, Shift+F10, the menu key) and table borders, at 1280 and 390 px:
           # on screen, 44px rows, axe clean light and dark, and a peer's page shows each table edit and resize.
           - { name: Docs context menu, run: 'npm run check:docs-context-menu', browsers: chromium }
+          # Pictures at 1280 and 390 px, the document docked in the chat's drop target: a desktop file dropped on the page is
+          # inserted where it lands (previewed there), the chat keeps its own drops; the line after a picture is below it;
+          # hover and selected borders, corner resize (Shift free), crop, and a dragged picture previewed where it lands.
+          - { name: Docs images, run: 'npm run check:docs-images', browsers: chromium }
           # A live document open in a chat: the conversation docked beside it (tabs below 1024px), three rows over
           # the page at desktop, its share of the window, 44px chrome, no overlap at 2000/1280/390/375 px, axe, and the dock's motion per tier.
           - { name: Doc dock geometry, run: 'npm run check:doc-dock', browsers: chromium }

@@ -33,6 +33,8 @@ export interface DocumentMenuProps {
   readonly scroller: RefObject<HTMLDivElement>;
   readonly options: DocumentMenuOptions;
   readonly onError: (error: unknown) => void;
+  /** Crop mode for the picture just selected. */
+  readonly onCrop: () => void;
 }
 
 interface Opened {
@@ -44,7 +46,7 @@ function inside(rects: readonly PageRect[], p: PagePoint): boolean {
   return rects.some(({ page, rect }: PageRect): boolean => page === p.page && p.x >= rect.x && p.x <= rect.x + rect.width && p.y >= rect.y && p.y <= rect.y + rect.height);
 }
 
-export function DocumentMenu({ editor, surface, scroller, options, onError }: DocumentMenuProps): JSX.Element {
+export function DocumentMenu({ editor, surface, scroller, options, onError, onCrop }: DocumentMenuProps): JSX.Element {
   const ribbon: Ribbon = useRibbon();
   const [opened, setOpened] = useState<Opened | null>(null);
   const [dialog, setDialog] = useState<OpenDialog | null>(null);
@@ -122,6 +124,7 @@ export function DocumentMenu({ editor, surface, scroller, options, onError }: Do
               setDialog({ dialog: d, context });
             },
             pickPicture: (image: ImageAtSelection): void => { replacing.current = image; file.current?.click(); },
+            cropPicture: onCrop,
           });
         }} />
       <MenuDialogs open={dialog} commentAuthor={options.commentAuthor} onClose={(): void => setDialog(null)} />

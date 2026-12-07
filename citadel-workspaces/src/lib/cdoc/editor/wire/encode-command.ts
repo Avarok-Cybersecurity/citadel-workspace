@@ -48,6 +48,12 @@ function fields(w: RecordWriter, c: EditorCommand): void {
     case 'editHeaderFooter': w.u8(code(FURNITURE, c.furniture)).uv(c.section, 'section').u8(code(HEADER_FOOTER_KINDS, c.which)); return;
     case 'insertLink': w.str(c.href); return;
     case 'setImageAlt': w.str(c.alt); return;
+    case 'setImageSize': w.pt(c.width, 'image width').pt(c.height, 'image height'); return;
+    case 'setImageCrop':
+      if (c.crop === null) w.u8(0);
+      else w.u8(1).uv(c.crop.left, 'crop').uv(c.crop.top, 'crop').uv(c.crop.right, 'crop').uv(c.crop.bottom, 'crop');
+      return;
+    case 'moveImage': w.raw(c.from).raw(c.to); return;
     case 'setColumnWidths':
       w.raw(c.at).uv(c.widths.length, 'column count');
       for (const width of c.widths) w.pt(width, 'column width');
