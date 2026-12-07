@@ -52,10 +52,18 @@ test('a preflight that is not the preflight mode, or is missing, is refused', ()
   assert.ok(workflowProblems(gone).length >= 2);
 });
 
-test("the head check and the after-deploy agreement check are still required", () => {
+test("the rollback refusal and the after-deploy agreement check are still required", () => {
+  assert.deepEqual(workflowProblems(workflow()), []);
   const wf = workflow();
-  for (const s of wf.jobs.plan.steps) if (typeof s.run === 'string') s.run = s.run.replace('git rev-parse origin/master', 'true');
-  assert.ok(workflowProblems(wf).some((p) => p.includes("master's head")));
+  for (const s of wf.jobs.plan.steps) if (typeof s.run === 'string') s.run = s.run.replace('scripts/deploy-never-rolls-back.mjs', 'true');
+  assert.ok(workflowProblems(wf).some((p) => p.includes('roll production back')));
+  const late = workflow();
+  const at = late.jobs.plan.steps.findIndex((s) => s.id === 'sha');
+  late.jobs.plan.steps.push(...late.jobs.plan.steps.splice(at, 1));
+  assert.ok(workflowProblems(late).some((p) => p.includes('tags before it refuses a rollback')));
+  const renamed = workflow();
+  renamed.jobs.deploy.name = 'Ship it';
+  assert.ok(workflowProblems(renamed).some((p) => p.includes('reads production from')));
   const noVerify = workflow();
   delete noVerify.jobs.verify;
   assert.ok(workflowProblems(noVerify).some((p) => p.includes('the site and the download agree')));

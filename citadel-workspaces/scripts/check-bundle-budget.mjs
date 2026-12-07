@@ -331,11 +331,16 @@ const dist = join(root, 'dist');
  * documents transport, held edits) built from their copies before it. The link's state has to be
  * read from the first frame, as the retry row's is, so it stays on the landing page.
  *
- * 353.7 -> 353.9 (2026-12-06), for the friendlier Calendar and calendars in chats (PR #360).
- * Master (33ec1365) measured 362,043 B gzip and the PR merged onto it 362,273 B (+230 B),
- * building master's src/ and build configs in place of the PR's and restoring them; 84 B over
- * 353.7. Rebuilding the same tree moves the entry chunk by up to ~35 B, so the budget keeps about
- * the 0.13 KB above the PR that 353.7 kept above master, rather than a margin a rebuild could eat.
+ * 353.7 -> 353.8 (2026-12-06), for the picture controls (crop, resize, move, drop). It measured
+ * 353.8, and 353.7 with the context menu's new Crop icon aliased to one the app already had
+ * (built both ways, the menu restored byte-identical): the icon is the whole of it, ~55 B in the
+ * shared vendor-icons chunk. The handles, drop zone and preview are behind the document route.
+ *
+ * 353.8 -> 354.1 (2026-12-07), for the friendlier Calendar and calendars in chats (PR #360).
+ * Master (9e0fe135, after the picture controls above) measured 362,266 B gzip and the PR merged
+ * onto it 362,515 B (+249 B; +230 B against 33ec1365 the day before), 0.22 KB over 353.8.
+ * Rebuilding the same tree moves the entry chunk by up to ~35 B, so 354.1 leaves 83 B above the
+ * PR: more than a rebuild moves, and no more than that.
  * The Calendar's code, its icons and its classes all load with it: the eight icons only it draws
  * are a chunk of their own (calendar-icons.ts, src/build/lazy-icons.ts; vendor-icons -37 B) and
  * its classes and colour tokens are a stylesheet of its own (calendar.css,
@@ -351,7 +356,7 @@ const dist = join(root, 'dist');
  * classes that share an element, which needs the class lists per element rather than per source
  * tree; src/build/lazy-icons.ts is also the way to take other lazy-only icons out of vendor-icons.
  */
-const BUDGET_KB = 353.9;
+const BUDGET_KB = 354.1;
 
 /**
  * Assets that must stay OFF the critical path, by the file name the build gives them: what a

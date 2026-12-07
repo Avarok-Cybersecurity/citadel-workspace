@@ -1,7 +1,8 @@
 /**
- * What a context menu and the table borders read from the editor (docs/edit-commands.md,
- * Tables): the link, image and table cell at the selection ("CDX"), and the body tables laid
- * out on a page ("CDF"). Sizes are the model's, in Pt100.
+ * What a context menu, the table borders and the image handles read from the editor
+ * (docs/edit-commands.md, Tables and Images): the link, image and table cell at the selection
+ * ("CDX"), the body tables laid out on a page ("CDF"), the images drawn on a page ("CDM") and
+ * where a point lands the caret ("CDN"). Sizes are the model's, in Pt100.
  */
 import type { EditorPosition, PtRect } from './editor-commands';
 import type { Pt100 } from './model-values';
@@ -27,6 +28,20 @@ export interface TableSizes {
   readonly rowHeights: readonly RowHeightRule[];
 }
 
+/**
+ * The share of a picture cut from each edge, in hundred-thousandths of the picture (DOCX
+ * `a:srcRect`); the two crops of an axis leave something (cdoc-model ImageCrop).
+ */
+export interface ImageCrop {
+  readonly left: number;
+  readonly top: number;
+  readonly right: number;
+  readonly bottom: number;
+}
+
+/** The whole picture, in a crop's unit (cdoc-model CROP_WHOLE). */
+export const CROP_WHOLE: number = 100_000;
+
 export interface ImageAtSelection {
   readonly from: EditorPosition;
   readonly to: EditorPosition;
@@ -34,8 +49,29 @@ export interface ImageAtSelection {
   readonly alt: string | null;
   readonly width: Pt100;
   readonly height: Pt100;
+  readonly crop: ImageCrop | null;
   /** The selection is exactly this image; otherwise it is beside a caret. */
   readonly selected: boolean;
+}
+
+/** An image drawn on a page ("CDM"): its gaps, the box it is shown in (page space), its size and crop. */
+export interface ImageFrame {
+  readonly from: EditorPosition;
+  readonly to: EditorPosition;
+  readonly rect: PtRect;
+  readonly contentId: string;
+  readonly width: Pt100;
+  readonly height: Pt100;
+  readonly crop: ImageCrop | null;
+  /** The selection is exactly this image. */
+  readonly selected: boolean;
+}
+
+/** Where a point would put the caret ("CDN"): the gap, and the caret's page and box. */
+export interface Landing {
+  readonly at: EditorPosition;
+  readonly page: number;
+  readonly caret: PtRect;
 }
 
 export interface TableAtSelection {
