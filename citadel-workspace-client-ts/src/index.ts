@@ -1,9 +1,11 @@
 // Re-export the WASM client
-export { InternalServiceWasmClient } from 'citadel-internal-service-wasm-client';
-export type { WasmClientConfig } from 'citadel-internal-service-wasm-client';
-
-// Export all types from citadel-internal-service-wasm-client
-export * from 'citadel-internal-service-wasm-client';
+// From the client's narrow entry points, not its barrel: re-exporting the barrel would put every
+// agent transport (worker, WebRTC, standby, handover) in the graph of whatever imports this package.
+export { InternalServiceWasmClient } from 'citadel-internal-service-wasm-client/client';
+export type { CompressionHint, WasmClientConfig, WasmModule } from 'citadel-internal-service-wasm-client/client';
+export * from 'citadel-internal-service-wasm-client/types';
+export { isResponseType, isRequestType, isVariant } from 'citadel-internal-service-wasm-client/type-guards';
+export type { DiscriminatorOf, ResponseType, RequestType } from 'citadel-internal-service-wasm-client/type-guards';
 
 // Export workspace-specific types
 export * from './types/workspace-types.js';
@@ -30,6 +32,3 @@ export type { AuthSession } from './auth.js';
 // Export session management
 export { WorkspaceSessionManager } from './session.js';
 export type { SessionConfig, WorkspaceSessionInfo } from './session.js';
-
-// Note: isVariant, isResponseType, isRequestType, DiscriminatorOf, ResponseType, RequestType
-// are re-exported via `export * from 'citadel-internal-service-wasm-client'` above.

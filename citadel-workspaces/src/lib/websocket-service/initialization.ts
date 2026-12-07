@@ -8,6 +8,7 @@
 import { loadWorkspaceCodec, type WorkspaceClient } from 'citadel-workspace-client-ts';
 import { debugLog } from '../debug-config';
 import { instanceManager } from '../multi-instance';
+import { isStoreHeld } from '../mobile-onboarding/held-store';
 import { GLOBAL_INIT_KEY } from '../websocket';
 import type { WebSocketServiceCore } from './core';
 
@@ -88,14 +89,25 @@ async function doInit(service: WebSocketServiceCore): Promise<void> {
   debugLog('WebSocketService', `Leader election complete. This tab is ${isLeader ? 'LEADER' : 'FOLLOWER'}`);
 
   if (!isLeader) {
-    service.initOps.initializeAsFollower();
-    service.isInitialized = true;
-    service.client = null;
+    initializeAsFollower(service);
     return;
   }
 
-  service.client = await service.initOps.createWebSocketAsLeader();
+  try {
+    service.client = await service.initOps.createWebSocketAsLeader();
+  } catch (error: unknown) {
+    // Another tab's agent holds the store: this tab has stopped leading and follows it (held-store.ts).
+    if (!isStoreHeld(error)) throw error;
+    initializeAsFollower(service);
+    return;
+  }
   service.isInitialized = true;
+}
+
+function initializeAsFollower(service: WebSocketServiceCore): void {
+  service.initOps.initializeAsFollower();
+  service.isInitialized = true;
+  service.client = null;
 }
 
 /**

@@ -1,5 +1,6 @@
 import { Outlet } from 'react-router-dom';
 import { AppLayout } from './AppLayout';
+import { MobilePostSignInGate } from '@/components/mobile-onboarding/MobileOnboardingGate';
 
 /**
  * The signed-in shell, owned by the route table rather than by each page.
@@ -15,6 +16,7 @@ export function WorkspaceShell(): JSX.Element {
   return (
     <AppLayout>
       <Outlet />
+      <MobilePostSignInGate />
     </AppLayout>
   );
 }

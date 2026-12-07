@@ -204,6 +204,9 @@ async function expectNoBlockingViolations(page: Page, screen: string): Promise<v
   expect(blocking, `${screen} has blocking accessibility violations:\n${detail}`).toEqual([]);
 }
 
+/** The in-page agent's binary, as the dev server (/@fs/...) and a build (/assets/...-hash) name it. */
+const IN_PAGE_AGENT_BINARY: RegExp = /citadel_internal_service_wasm_agent_bg[^/]*\.wasm$/;
+
 /** Click without waiting for stability — the app re-renders while leader election settles. */
 async function click(page: Page, name: RegExp | string): Promise<void> {
   const button = page.getByRole('button', { name }).first();
@@ -268,16 +271,30 @@ test.describe(`Accessibility (first-run surfaces, ${scheme})`, () => {
     await expectNoBlockingViolations(page, `not-found/${scheme}`);
   });
 
+  // Refusing the socket, rather than stopping the agent: the integration
+  // stack shares one backend, so taking the agent down breaks every other
+  // spec running against it. Note page.route() does NOT see websockets —
+  // only routeWebSocket does, and a route() glob here fails silently by
+  // simply never matching, which reads as "the modal never opened".
+  //
+  // A computer with no installed agent runs the in-page one instead of
+  // stopping at a dialog (lib/mobile-onboarding/transport-choice.ts), so a
+  // refused socket alone is the download chip's state, and the dialog is the
+  // state where the in-page agent cannot start either: its binary is refused.
   test('connection-failure modal, including the agent download offer', async ({ page }) => {
-    // Refusing the socket, rather than stopping the agent: the integration
-    // stack shares one backend, so taking the agent down breaks every other
-    // spec running against it. Note page.route() does NOT see websockets —
-    // only routeWebSocket does, and a route() glob here fails silently by
-    // simply never matching, which reads as "the modal never opened".
+    await page.route(IN_PAGE_AGENT_BINARY, (route) => route.abort());
     await page.routeWebSocket('**/ws', (ws) => ws.close());
     await page.goto(config.BASE_URL, { waitUntil: 'commit', timeout: 60_000 });
     await expect(page.getByText(/Don't have the agent running/i)).toBeVisible({ timeout: 120_000 });
     await expectNoBlockingViolations(page, `connection-failure/${scheme}`);
+  });
+
+  test('landing page running the in-page agent, with the agent download offer', async ({ page }) => {
+    await page.routeWebSocket('**/ws', (ws) => ws.close());
+    await page.goto(config.BASE_URL, { waitUntil: 'commit', timeout: 60_000 });
+    await expect(page.getByTestId('agent-download-chip-link')).toBeVisible({ timeout: 120_000 });
+    await expect(page.getByText(/Don't have the agent running/i)).toHaveCount(0);
+    await expectNoBlockingViolations(page, `in-page-agent/${scheme}`);
   });
 
   test('join workspace — address step', async ({ page }) => {

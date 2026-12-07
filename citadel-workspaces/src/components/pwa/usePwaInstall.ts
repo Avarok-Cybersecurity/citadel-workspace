@@ -7,6 +7,7 @@ import {
 } from './install-prompt-store';
 import { debugLog } from '@/lib/debug-config';
 import type { BeforeInstallPromptEvent } from '@/components/pwa/install-prompt-store';
+import { detectDeviceProfile, readDeviceSignals, type DeviceProfile } from '@/lib/mobile-onboarding/device-profile';
 
 /**
  * The `beforeinstallprompt` event, which TypeScript's DOM lib does not declare.
@@ -70,12 +71,11 @@ export function usePwaInstall(): PwaInstallState {
     return outcome === 'accepted';
   }, []);
 
-  // Safari on iOS/iPadOS. Detected by the absence of a Chromium hook rather
-  // than by browser name: iPadOS reports a Mac user-agent, so a name check
-  // misses exactly the device most likely to install this.
-  const isIosSafari: boolean =
-    /iPad|iPhone|iPod/.test(navigator.userAgent) ||
-    (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  // iOS and iPadOS, by the one device detector (device-profile.ts reads iPadOS's Mac
+  // user-agent by its touch points). Not inside another app's web view: there the
+  // Share sheet has no Add to Home Screen, and onboarding asks to leave the app first.
+  const device: DeviceProfile = detectDeviceProfile(readDeviceSignals(navigator));
+  const isIosSafari: boolean = device.kind === 'mobile' && device.os === 'ios' && device.inApp === null;
 
   return {
     canInstall: promptEvent !== null && !isInstalled,

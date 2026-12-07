@@ -28,7 +28,6 @@ describe('this window signing out', () => {
     const heard: Array<SessionEnded | null> = [];
     const off: () => void = eventEmitter.on('websocket-message', (m: unknown) => { heard.push(endedElsewhere(m)); });
     const ops: DisconnectOperations = new DisconnectOperations({
-      init: async (): Promise<void> => {},
       sendRequest: async (request: unknown): Promise<void> => {
         const id: string = (request as { Disconnect: { request_id: string } }).Disconnect.request_id;
         queueMicrotask(() => eventEmitter.emit('websocket-message', { DisconnectNotification: { cid: 7n, peer_cid: null, request_id: id } }));

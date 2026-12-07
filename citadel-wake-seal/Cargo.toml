@@ -1,0 +1,35 @@
+# The inner layer of a Web Push wake notice: the tenant seals the notice to the device's ML-KEM-768
+# key, and only the device's service worker opens it. P-256 (RFC 8291) stays the push services'
+# wrapper around it, so a break of P-256 exposes that a device has mail and nothing else.
+#
+# One raw wasm32 module with no imports serves every side: the tenant Durable Object seals, the
+# service worker makes the device key and opens. Randomness comes in from the caller (each host's
+# crypto.getRandomValues), so the module needs nothing from its host. Its own workspace with a
+# pinned compiler, as the codec is, so the vendored binary rebuilds byte for byte
+# (scripts/build-wake-seal.mjs --check).
+[workspace]
+
+[package]
+name = "citadel-wake-seal"
+version = "0.1.0"
+edition = "2021"
+license = "AGPL-3.0-or-later"
+publish = false
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+# The SDK's ML-KEM (citadel_pqcrypto): the same crate at the same version, so a wake key is the
+# SDK's ML-KEM-768 and nothing parallel to it.
+libcrux-ml-kem = { version = "=0.0.10", default-features = false, features = ["mlkem768"] }
+chacha20poly1305 = { version = "0.10.1", default-features = false, features = ["alloc"] }
+sha3 = { version = "0.10.8", default-features = false }
+
+[profile.release]
+opt-level = "z"
+lto = true
+codegen-units = 1
+panic = "abort"
+debug = false
+strip = true

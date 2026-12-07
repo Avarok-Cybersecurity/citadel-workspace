@@ -4,6 +4,7 @@
 
 use crate::handlers::domain::async_ops::AsyncWorkspaceOperations;
 use crate::kernel::async_kernel::AsyncWorkspaceServerKernel;
+use crate::kernel::push_targets::{PushRequest, PushSubscriptionIn};
 use crate::{WorkspaceProtocolRequest, WorkspaceProtocolResponse};
 use citadel_logging::{debug, info, warn};
 use citadel_sdk::prelude::{NetworkError, Ratchet};
@@ -1208,6 +1209,35 @@ pub async fn process_command_with_user_and_cid<R: Ratchet + Send + Sync + 'stati
         }
 
         WorkspaceProtocolRequest::GetIceServers => Ok(kernel.ice_servers_for(actor_user_id).await),
+        WorkspaceProtocolRequest::GetPushKey => {
+            Ok(kernel.push_for(actor_user_id, PushRequest::Key).await)
+        }
+        WorkspaceProtocolRequest::RegisterPushTarget {
+            device_id,
+            endpoint,
+            p256dh,
+            auth,
+            wake_key,
+            device_certificate,
+        } => {
+            let sub = PushSubscriptionIn {
+                device_id: device_id.clone(),
+                endpoint: endpoint.clone(),
+                p256dh: p256dh.clone(),
+                auth: auth.clone(),
+                wake_key: wake_key.clone(),
+                device_certificate: device_certificate.clone(),
+            };
+            Ok(kernel
+                .push_for(actor_user_id, PushRequest::Register(sub))
+                .await)
+        }
+        WorkspaceProtocolRequest::UnregisterPushTarget { device_id } => {
+            let device_id = device_id.clone();
+            Ok(kernel
+                .push_for(actor_user_id, PushRequest::Unregister { device_id })
+                .await)
+        }
 
         WorkspaceProtocolRequest::ServerIdentityChallenge(challenge) => Ok(
             super::server_identity::challenge(kernel, challenge, requester_cid),

@@ -53,23 +53,59 @@ describe('asking which sessions exist', () => {
 
   beforeEach(() => { state = stateDouble(); });
 
-  it('reports failure rather than emptiness when the tab cannot send', async () => {
+  it('reports failure rather than emptiness when the transport has failed, without asking again', async () => {
+    const send: Mock = vi.fn();
     const io: Record<string, unknown> = {
-      canSendRequests: (): boolean => false,
-      waitForWebSocketInit: (): Promise<void> => Promise.resolve(),
-      sendWebSocketMessage: vi.fn(),
+      agentTransportFailed: (): boolean => true,
+      sendWebSocketMessage: send,
     };
 
     const result: ActiveSessionsResult = await getActiveSessionsResult(state as never, io as never);
 
     expect(result.ok).toBe(false);
     expect(result.sessions).toEqual([]);
+    expect(send).not.toHaveBeenCalled();
+  });
+
+  it('reports failure when the queued request is refused, and forgets it', async () => {
+    const io: Record<string, unknown> = {
+      agentTransportFailed: (): boolean => false,
+      sendWebSocketMessage: (): Promise<void> => Promise.reject(new Error('did not open')),
+    };
+
+    const result: ActiveSessionsResult = await getActiveSessionsResult(state as never, io as never);
+
+    expect(result.ok).toBe(false);
+    expect(state.deletePendingRequest).toHaveBeenCalledTimes(1);
+  });
+
+  it('waits while the transport is chosen, and times the answer from when the request went', async () => {
+    // A Connect pressed while the in-page agent starts, or through a leader change, used to get
+    // "not asked" after 3 s and report a live session as ended.
+    vi.useFakeTimers();
+    state.hasPendingRequest = (): boolean => true; // unanswered until the answer below
+    try {
+      let handOver: () => void = (): void => undefined;
+      const io: Record<string, unknown> = {
+        agentTransportFailed: (): boolean => false,
+        sendWebSocketMessage: (): Promise<void> => new Promise<void>((resolve) => { handOver = resolve; }),
+      };
+      const asked: Promise<ActiveSessionsResult> = getActiveSessionsResult(state as never, io as never);
+      await vi.advanceTimersByTimeAsync(60_000); // the transport takes a minute to be chosen
+      handOver();
+      await vi.advanceTimersByTimeAsync(1_000);
+      const call: unknown[] = (state.setPendingRequest as Mock).mock.calls[0];
+      (call[1] as { resolve: (v: unknown) => void }).resolve({ sessions: [{ cid: 7n }], signed_out: [] });
+
+      const result: ActiveSessionsResult = await asked;
+      expect(result.ok).toBe(true);
+      expect(result.sessions).toEqual([{ cid: 7n }]);
+    } finally { vi.useRealTimers(); }
   });
 
   it('does not cache a failure', async () => {
     const io: Record<string, unknown> = {
-      canSendRequests: (): boolean => false,
-      waitForWebSocketInit: (): Promise<void> => Promise.resolve(),
+      agentTransportFailed: (): boolean => true,
       sendWebSocketMessage: vi.fn(),
     };
 
@@ -83,8 +119,7 @@ describe('asking which sessions exist', () => {
 
   it('caches a real answer, including a genuinely empty one', async () => {
     const io: Record<string, unknown> = {
-      canSendRequests: (): boolean => true,
-      waitForWebSocketInit: (): Promise<void> => Promise.resolve(),
+      agentTransportFailed: (): boolean => false,
       sendWebSocketMessage: vi.fn().mockImplementation(() => {
         // Resolve the pending request the way the response handler would.
         const call: unknown[] = (state.setPendingRequest as Mock).mock.calls[0];

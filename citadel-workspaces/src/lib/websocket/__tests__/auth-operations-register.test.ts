@@ -44,7 +44,6 @@ beforeEach(() => sendSpy.mockClear());
 
 function makeAuth(): AuthOperations {
   return new AuthOperations({
-    init: async () => undefined,
     sendRequest: sendSpy,
     claimSession: async () => undefined,
     disconnect: async () => undefined,

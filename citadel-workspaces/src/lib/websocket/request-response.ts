@@ -52,20 +52,51 @@ export const CONNECTION_LOST: "the connection to the Citadel agent was lost" = '
 /** How a request that got no answer in its budget fails: `<operation> request timed out`. */
 export const REQUEST_TIMED_OUT: 'request timed out' = 'request timed out';
 
+/**
+ * The answer's clock and the socket it rides on, both from the moment the request is sent.
+ *
+ * A request made while the transport is being chosen waits in the request queue
+ * (mobile-onboarding/agent-request-queue.ts) first: timed from the call, its budget ran out in
+ * the queue, and a socket lost while it waited -- one it was never going to use -- failed it.
+ * Stopped before it starts (an answer, or a failed send), it never starts.
+ */
+interface SentClock {
+  start(timeoutMs: number, onTimeout: () => void, onLost: () => void): void;
+  stop(): void;
+}
+
+function sentClock(): SentClock {
+  let stopped: boolean = false;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let stopListeningForLoss: () => void = (): void => undefined;
+  return {
+    start: (timeoutMs: number, onTimeout: () => void, onLost: () => void): void => {
+      if (stopped) return;
+      timer = setTimeout(onTimeout, timeoutMs);
+      stopListeningForLoss = onSocketLost(onLost);
+    },
+    stop: (): void => {
+      stopped = true;
+      clearTimeout(timer);
+      stopListeningForLoss();
+    },
+  };
+}
+
 export function requestResponse<T>(options: RequestResponseOptions<T>): Promise<T> {
   const { request, requestId, sendRequest, timeoutMs, operationName, matcher } = options;
 
   return new Promise<T>((resolve, reject) => {
+    const sent: SentClock = sentClock();
     const cleanup = (): void => {
-      clearTimeout(timeout);
+      sent.stop();
       eventEmitter.off('websocket-message', handler);
-      stopListeningForLoss();
     };
 
-    const timeout: NodeJS.Timeout = setTimeout((): void => {
+    const onTimeout = (): void => {
       cleanup();
       reject(new Error(`${operationName} ${REQUEST_TIMED_OUT}`));
-    }, timeoutMs);
+    };
 
     const onDisconnected = (): void => {
       cleanup();
@@ -88,12 +119,11 @@ export function requestResponse<T>(options: RequestResponseOptions<T>): Promise<
     };
 
     eventEmitter.on('websocket-message', handler);
-    const stopListeningForLoss: () => void = onSocketLost(onDisconnected);
 
-    sendRequest(request, requestId).catch(error => {
-      cleanup();
-      reject(error);
-    });
+    sendRequest(request, requestId).then(
+      (): void => sent.start(timeoutMs, onTimeout, onDisconnected),
+      (error: unknown): void => { cleanup(); reject(error); },
+    );
   });
 }
 
@@ -116,17 +146,17 @@ export function requestResponseSoft(options: {
     matchSuccess, matchFailure, onTimeout, onFailure } = options;
 
   return new Promise<void>((resolve) => {
+    const sent: SentClock = sentClock();
     const cleanup = (): void => {
-      clearTimeout(timeout);
+      sent.stop();
       eventEmitter.off('websocket-message', handler);
-      stopListeningForLoss();
     };
 
-    const timeout: NodeJS.Timeout = setTimeout((): void => {
+    const onTimedOut = (): void => {
       cleanup();
       if (onTimeout) onTimeout();
       resolve();
-    }, timeoutMs);
+    };
 
     // Same reasoning as the strict variant, reported through this one's own
     // failure channel: a soft caller warns and continues, and it should get to
@@ -153,13 +183,15 @@ export function requestResponseSoft(options: {
     };
 
     eventEmitter.on('websocket-message', handler);
-    const stopListeningForLoss: () => void = onSocketLost(onDisconnected);
 
-    sendRequest(request, requestId).catch(error => {
-      cleanup();
-      debugLog('RequestResponse', `Failed to send ${operationName}:`, error);
-      resolve();
-    });
+    sendRequest(request, requestId).then(
+      (): void => sent.start(timeoutMs, onTimedOut, onDisconnected),
+      (error: unknown): void => {
+        cleanup();
+        debugLog('RequestResponse', `Failed to send ${operationName}:`, error);
+        resolve();
+      },
+    );
   });
 }
 
