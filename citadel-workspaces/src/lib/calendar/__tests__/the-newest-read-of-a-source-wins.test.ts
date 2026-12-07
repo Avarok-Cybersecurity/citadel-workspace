@@ -47,7 +47,7 @@ describe('reading a source twice at once', () => {
     }));
     let state: CalendarState = initialCalendar('month', { y: 2024, m: 7, d: 16 });
     const dispatch = (a: CalendarAction): void => { state = calendarReducer(state, a); };
-    renderHook(() => useCalendarSources(ports, engine, 'n1', dispatch));
+    renderHook(() => useCalendarSources(ports, engine, 'n1', 'page', dispatch));
     await waitFor(() => expect(held).toHaveLength(1));
     store.put({ node: { node_id: 'n1' } }, 'cal/event/new', engine.encodeEvent(event({ id: 'new' })));
     for (const l of listeners) l({ backend: { node: { node_id: 'n1' } }, key: 'cal/event/new' });

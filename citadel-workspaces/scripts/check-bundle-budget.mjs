@@ -335,8 +335,41 @@ const dist = join(root, 'dist');
  * 353.8, and 353.7 with the context menu's new Crop icon aliased to one the app already had
  * (built both ways, the menu restored byte-identical): the icon is the whole of it, ~55 B in the
  * shared vendor-icons chunk. The handles, drop zone and preview are behind the document route.
+ *
+ * 353.8 -> 354.1 (2026-12-07), for the friendlier Calendar and calendars in chats (PR #360).
+ * Master (9e0fe135, after the picture controls above) measured 362,266 B gzip and the PR merged
+ * onto it 362,515 B (+249 B; +230 B against 33ec1365 the day before), 0.22 KB over 353.8.
+ * Rebuilding the same tree moves the entry chunk by up to ~35 B, so 354.1 leaves 83 B above the
+ * PR: more than a rebuild moves, and no more than that.
+ * The Calendar's code, its icons and its classes all load with it: the eight icons only it draws
+ * are a chunk of their own (calendar-icons.ts, src/build/lazy-icons.ts; vendor-icons -37 B) and
+ * its classes and colour tokens are a stylesheet of its own (calendar.css,
+ * scripts/lib/lazy-stylesheet.mjs), both listed in DEFERRED_ASSETS. What stays is index.css
+ * +125 B and the entry chunk +128 B. The CSS is net of 83 Calendar-only classes leaving and 73
+ * staying: those a landing class the Calendar also uses may need to override (`w-[170px]` before
+ * `w-full`, `transition-[…]` before `duration-200`, the source tints before `bg-primary`), some
+ * of them new here. They keep their Tailwind position on the landing page, because a class only
+ * the lazy sheet held would come after every landing class and win where Tailwind meant it to
+ * lose. The set is conservative (any landing class the Calendar's sources use, not only one on
+ * the same element). The entry chunk's growth is its preload map: the Calendar's lazy imports
+ * now list its stylesheet and icon chunk beside its code. Lower it by narrowing that set to
+ * classes that share an element, which needs the class lists per element rather than per source
+ * tree; src/build/lazy-icons.ts is also the way to take other lazy-only icons out of vendor-icons.
  */
-const BUDGET_KB = 353.8;
+const BUDGET_KB = 354.1;
+
+/**
+ * Assets that must stay OFF the critical path, by the file name the build gives them: what a
+ * surface loads with itself rather than with its modules. Each must also be in dist/, so a rename
+ * or a merge back into a landing asset (an eager import of the stylesheet makes it part of
+ * index.css) fails here instead of passing by finding nothing.
+ */
+const DEFERRED_ASSETS = [
+  // The Calendar's classes and colour tokens (components/calendar/calendar.css).
+  { name: /^calendar-[\w-]+\.css$/, what: "the Calendar's stylesheet (components/calendar/calendar.css)" },
+  // The icons only the Calendar draws (components/calendar/calendar-icons.ts, src/build/lazy-icons.ts).
+  { name: /^calendar-icons-[\w-]+\.js$/, what: "the Calendar's icons (components/calendar/calendar-icons.ts)" },
+];
 
 /**
  * Modules that must stay OFF the critical path, checked against the source
@@ -541,6 +574,20 @@ for (const mod of DEFERRED_MODULES) {
     deferralBroken = true;
   } else {
     console.log(`\n  off the critical path, as intended: ${mod}`);
+  }
+}
+const landingFiles = assets.map((href) => href.split('/').pop());
+const builtFiles = readdirSync(join(dist, 'assets'));
+for (const { name, what } of DEFERRED_ASSETS) {
+  const eager = landingFiles.filter((f) => name.test(f));
+  if (eager.length > 0) {
+    console.error(`\n${what} is on the landing critical path (${eager.join(', ')}).`);
+    deferralBroken = true;
+  } else if (!builtFiles.some((f) => name.test(f))) {
+    console.error(`\n${what} is not a file of its own in dist/assets (${name}): it was merged into another asset or renamed. Update DEFERRED_ASSETS if renamed.`);
+    deferralBroken = true;
+  } else {
+    console.log(`\n  off the critical path, as intended: ${what}`);
   }
 }
 if (deferralBroken) {

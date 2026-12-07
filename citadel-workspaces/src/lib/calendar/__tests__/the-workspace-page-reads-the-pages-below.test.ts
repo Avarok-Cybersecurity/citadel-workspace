@@ -32,7 +32,7 @@ async function workspacePage(tree: Record<string, PageNode>, setUp: (m: Member) 
   setUp(amy);
   let state: CalendarState = initialCalendar('agenda', { y: 2024, m: 7, d: 16 });
   const dispatch = (a: CalendarAction): void => { state = calendarReducer(state, a); };
-  renderHook(() => useCalendarSources(amy.ports, engine, WORKSPACE_ROOT_ID, dispatch));
+  renderHook(() => useCalendarSources(amy.ports, engine, WORKSPACE_ROOT_ID, 'page', dispatch));
   await waitFor(() => expect(SOURCES.every((s) => state.loads.get(s)?.kind !== undefined && state.loads.get(s)?.kind !== 'loading')).toBe(true));
   return state;
 }

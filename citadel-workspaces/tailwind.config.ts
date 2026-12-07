@@ -1,5 +1,12 @@
 import type { Config } from "tailwindcss";
 
+/**
+ * The Calendar's sources. Their classes are not in the stylesheet every page loads: the Calendar
+ * builds its own (components/calendar/calendar.css, tailwind.calendar.config.ts), which loads with
+ * it and holds only the classes this one lacks (scripts/lib/drop-landing-rules.mjs).
+ */
+export const CALENDAR_SOURCES: string = "./src/components/calendar/**/*.{ts,tsx}";
+
 export default {
   darkMode: ["class"],
   content: [
@@ -7,6 +14,7 @@ export default {
     "./components/**/*.{ts,tsx}",
     "./app/**/*.{ts,tsx}",
     "./src/**/*.{ts,tsx}",
+    `!${CALENDAR_SOURCES}`,
   ],
   prefix: "",
   theme: {
@@ -41,6 +49,16 @@ export default {
         input: "hsl(var(--input))",
         ring: "hsl(var(--ring))",
         "control-border": "hsl(var(--control-border))",
+        calendar: {
+          violet: "hsl(var(--calendar-violet))",
+          sky: "hsl(var(--calendar-sky))",
+          emerald: "hsl(var(--calendar-emerald))",
+          amber: "hsl(var(--calendar-amber))",
+          rose: "hsl(var(--calendar-rose))",
+          teal: "hsl(var(--calendar-teal))",
+          orange: "hsl(var(--calendar-orange))",
+          indigo: "hsl(var(--calendar-indigo))",
+        },
         background: "hsl(var(--background))",
         foreground: "hsl(var(--foreground))",
         primary: {

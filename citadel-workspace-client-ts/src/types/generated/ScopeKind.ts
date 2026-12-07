@@ -3,4 +3,4 @@
 /**
  * The manifest's name for each kind of scope (`scopes`: which an app supports).
  */
-export type ScopeKind = "workspace" | "node" | "node_tree" | "users" | "self";
+export type ScopeKind = "workspace" | "node" | "node_tree" | "users" | "self" | "group_chat" | "peer_chat";

@@ -35,7 +35,8 @@ const TARGET: string = 'h-[44px] min-w-[44px]';
 export function CalendarToolbar({ view, heading, context, onToday, onStep, onView, onNew }: CalendarToolbarProps): JSX.Element {
   return (
     <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-2" data-testid="calendar-toolbar">
-      <div className="flex min-w-0 flex-1 items-center gap-1">
+      {/* A basis, not flex-1: with a zero basis the row stayed on the views' line and shrank under them. */}
+      <div className="flex min-w-0 grow basis-[280px] items-center gap-1">
         <Button variant="outline" className={TARGET} onClick={onToday}>Today</Button>
         <Button variant="ghost" size="icon" className={TARGET} aria-label={`Previous ${STEP[view]}`} onClick={(): void => onStep(-1)}>
           <ChevronLeft className="h-4 w-4" aria-hidden="true" />
@@ -44,12 +45,12 @@ export function CalendarToolbar({ view, heading, context, onToday, onStep, onVie
           <ChevronRight className="h-4 w-4" aria-hidden="true" />
         </Button>
         <div className="flex min-w-0 flex-col">
-          <h2 className="truncate text-base font-semibold" aria-live="polite" data-testid="calendar-heading">{heading}</h2>
+          <h2 className="truncate text-lg font-semibold tracking-tight" aria-live="polite" data-testid="calendar-heading">{heading}</h2>
           <span className="truncate text-xs text-muted-foreground">{context}</span>
         </div>
       </div>
       <div className="flex items-center gap-2">
-        <div role="group" aria-label="View" className="flex overflow-hidden rounded-md border border-border">
+        <div role="group" aria-label="View" className="flex overflow-hidden rounded-lg border border-border bg-muted/40 p-0.5">
           {VIEWS.map(({ view: v, label }) => (
             <button
               key={v}
@@ -57,9 +58,9 @@ export function CalendarToolbar({ view, heading, context, onToday, onStep, onVie
               aria-pressed={v === view}
               onClick={(): void => onView(v)}
               className={cn(
-                'h-[44px] min-w-[44px] rounded-sm px-2.5 text-sm font-medium text-muted-foreground',
+                'h-[44px] min-w-[44px] rounded-md px-2.5 text-sm font-medium text-muted-foreground transition-colors duration-150',
                 'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
-                v === view ? 'bg-primary text-primary-foreground' : 'hover:bg-muted hover:text-foreground',
+                v === view ? 'bg-primary text-primary-foreground shadow-sm' : 'hover:bg-background hover:text-foreground',
               )}
             >
               {label}
