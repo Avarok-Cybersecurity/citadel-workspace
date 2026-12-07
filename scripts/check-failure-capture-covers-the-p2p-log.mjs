@@ -20,9 +20,10 @@
  * a gate naming a response variant that does not exist.
  *
  * So the prefixes are DERIVED from the agent's kernel sources and every one must
- * be matchable by the workflow's pattern. Both workflows are read: the parent's
- * and the UI submodule's, because a capture fixed in one and not the other is
- * the OTHER defect class, and it has happened three times this session.
+ * be matchable by the capture's pattern. The capture now lives once, in
+ * scripts/ci-dump-service-logs.sh, which every test job calls; the workflow is
+ * read too, because a capture fixed in one place and not another is the OTHER
+ * defect class, and it has happened three times.
  *
  * Deliberately NOT checked: that the pattern matches *only* those prefixes.
  * Over-capture costs log lines; under-capture costs the diagnosis.
@@ -33,7 +34,13 @@ import { fileURLToPath } from 'node:url';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const KERNEL = join(ROOT, 'citadel-internal-service', 'citadel-internal-service', 'src', 'kernel');
-const WORKFLOWS = [join(ROOT, '.github/workflows/validate.yml')];
+/**
+ * Where the failure-time captures live: the test jobs' shared dump script (the Playwright job, the
+ * integration batches and the batch runner all call it), and the workflow, in case a step greps
+ * the agent log inline again.
+ */
+const DUMP_SCRIPT = join(ROOT, 'scripts', 'ci-dump-service-logs.sh');
+const WORKFLOWS = [join(ROOT, '.github/workflows/validate.yml'), DUMP_SCRIPT];
 
 /** Bracketed prefixes on the peer / P2P paths, as the agent actually logs them. */
 const PREFIX = /\[(P2P-[A-Z-]+|Peer[A-Za-z]+|PostRegister|UDP-NEGOTIATION)\]/g;
@@ -72,12 +79,13 @@ if (emitted.size < 5) {
 
 const problems = [];
 let capturesFound = 0;
+let inDumpScript = 0;
 
 for (const path of WORKFLOWS) {
   if (!existsSync(path)) {
     console.error(
       `FAIL: ${path} is missing.\n` +
-        'It is the workflow whose failure captures this gate judges.',
+        'It is a file whose failure captures this gate judges.',
     );
     process.exit(1);
   }
@@ -89,6 +97,7 @@ for (const path of WORKFLOWS) {
     if (!/grep\s+-E\s+"/.test(line)) continue;
     if (!/P2P|Peer/.test(line)) continue;
     capturesFound += 1;
+    if (path === DUMP_SCRIPT) inDumpScript += 1;
     const pattern = line.match(/grep\s+-E\s+"([^"]*)"/)?.[1];
     if (!pattern) continue;
     // Does this alternation match the bracketed prefix as it appears in a log?
@@ -107,10 +116,10 @@ for (const path of WORKFLOWS) {
   }
 }
 
-// Second vacuity floor: both workflows carry such a capture.
-if (capturesFound < 2) {
+// Second vacuity floor: the shared dump script carries the capture every test job uses.
+if (inDumpScript < 1) {
   console.error(
-    `FAIL: found ${capturesFound} P2P log capture(s) across the two workflows; both have one.\n` +
+    `FAIL: found ${inDumpScript} P2P log capture(s) in ${relative(ROOT, DUMP_SCRIPT)} (${capturesFound} in all); it has one.\n` +
       'The step changed shape — fix the match rather than leaving this reporting over nothing.',
   );
   process.exit(1);
@@ -132,5 +141,5 @@ if (problems.length > 0) {
 
 console.log(
   `check-failure-capture-covers-the-p2p-log: ${emitted.size} prefix(es) derived from the agent ` +
-    `kernel; all matchable by ${capturesFound} capture(s) across 2 workflow(s).`,
+    `kernel; all matchable by ${capturesFound} capture(s) across ${WORKFLOWS.length} file(s).`,
 );
