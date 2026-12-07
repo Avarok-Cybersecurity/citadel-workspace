@@ -6,6 +6,7 @@
 import { scopedSettingsKey } from './settings-key';
 import { startExpirySweep } from './expiry-sweep';
 import { bindAccountHistory, type TransferHistoryState } from './account-history';
+import { bindHeldTransferChecks } from './agent-held-sync';
 import { loadPersistedTransfers, persistTransfer, persistSettings } from './transfer-persistence';
 import { eventEmitter } from '../event-emitter';
 import { FileTransferState } from './state';
@@ -13,10 +14,7 @@ import { isOpenTransfer } from './transfer-outcome';
 import { FileTransferIO } from './io';
 import { FILE_TRANSFER_EVENTS } from './events';
 import type { IFileTransferIORouter } from './io-router';
-import type {
-  FileTransfer, FileTransferSettings, TransferProgressEvent,
-  IncomingFileTransferMessage,
-} from './types';
+import type { FileTransfer, FileTransferSettings, TransferProgressEvent, IncomingFileTransferMessage } from './types';
 import { debugLog } from '@/lib/debug-config';
 import { handlePeerSignal } from './peer-signals';
 import { resendLostTransfer } from './resend-transfer';
@@ -65,7 +63,7 @@ export class FileTransferService {
     if (this.initialized) return;
     this.setupMessageHandlers();
     await this.loadFromStorage();
-    bindAccountHistory(this.restoring);
+    bindAccountHistory(this.restoring, bindHeldTransferChecks({ ...this.deps, currentCid: () => this.io.getCurrentCid() }));
     startExpirySweep(this.state, this.emitStateChange.bind(this), this.saveTransfer.bind(this));
     wireSendQueue(this.deps, () => this.io.getCurrentCid());
     this.initialized = true;
