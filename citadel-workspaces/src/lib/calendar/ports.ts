@@ -12,6 +12,8 @@
 import type { NotifyAbout } from '@/lib/citadel-apps/sdk/generated/NotifyAbout';
 import type { NotifyKind } from '@/lib/citadel-apps/sdk/generated/NotifyKind';
 import type { NoticeKind } from './notify-prefs';
+import { CALENDAR_APP_ID } from './app-id';
+import { AppFault } from '@/lib/citadel-apps/app-fault';
 import type { DispatchClock } from '@/lib/citadel-apps/host/dispatch';
 import type { GlueInstance, StorageChange, Unsubscribe } from '@/lib/citadel-apps/host/glue-instance';
 import type { OpName } from '@/lib/citadel-apps/host/op-args';
@@ -30,9 +32,10 @@ import type { Route } from '@/lib/citadel-apps/sdk/generated/Route';
 import type { ServeOn } from '@/lib/citadel-apps/sdk/generated/ServeOn';
 import type { Transport } from '@/lib/citadel-apps/sdk/generated/Transport';
 
-export class PortRefused extends Error {
+/** A refused port call: the Calendar's own, so an unhandled one lands on the Calendar's error screen only. */
+export class PortRefused extends AppFault {
   constructor(readonly op: OpName, readonly refused: Refused) {
-    super(`${op} was refused: ${typeof refused === 'string' ? refused : JSON.stringify(refused)}`);
+    super(CALENDAR_APP_ID, `${op} was refused: ${typeof refused === 'string' ? refused : JSON.stringify(refused)}`);
     this.name = 'PortRefused';
   }
 }

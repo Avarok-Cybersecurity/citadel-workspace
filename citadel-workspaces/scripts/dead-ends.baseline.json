@@ -81,6 +81,7 @@
   "src/components/office/app-zone/AppPagePane.tsx:role-alert": 1,
   "src/components/office/app-zone/AppTabPane.tsx:role-alert": 3,
   "src/components/office/app-zone/AppZone.tsx:role-alert": 1,
+  "src/components/office/app-zone/boundary/AppErrorScreen.tsx:role-alert": 1,
   "src/components/office/DocumentRenderError.tsx:role-alert": 1,
   "src/components/office/tabs/use-node-tabs.ts:toast-destructive": 2,
   "src/components/office/use-apply-template.ts:toast-destructive": 1,

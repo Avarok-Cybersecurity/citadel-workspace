@@ -61,18 +61,20 @@ export function CalendarHome(props: CalendarHomeProps): JSX.Element {
   const [mode, setMode] = useState<ViewMode>('context');
   const [on, setOn] = useState<ReadonlySet<string>>(() => new Set(sources.map((s: CalendarSource) => s.id)));
   const loads: ReadonlyMap<string, SourceLoad> = useEverything(ports, engine, sources, context.id, mode === 'everything', props.readChat);
+  const tints: ReadonlyMap<string, Tint> = useMemo(() => new Map(sources.map((s: CalendarSource) => [s.id, s.tint])), [sources]);
+  // A source read before an install changed and no longer listed is not shown: it has no colour, and no switch.
   const reads: SourceRead[] = useMemo(() => [
     ...splitContextRead(context.id, context.nodeId, state.entries.values()),
-    ...[...loads].flatMap(([sourceId, load]: [string, SourceLoad]): SourceRead[] => (load.kind === 'ready' ? [{ sourceId, entries: load.entries }] : [])),
-  ], [context.id, context.nodeId, state.entries, loads]);
+    ...[...loads].flatMap(([sourceId, load]: [string, SourceLoad]): SourceRead[] => (load.kind === 'ready' && tints.has(sourceId) ? [{ sourceId, entries: load.entries }] : [])),
+  ], [context.id, context.nodeId, state.entries, loads, tints]);
   const shown: Aggregate = useMemo(() => aggregate(reads, shownSources(mode, context.id, on)), [reads, mode, context.id, on]);
   const everything: Aggregate = useMemo(() => aggregate(reads, new Set(sources.map((s: CalendarSource) => s.id))), [reads, sources]);
-  const tints: ReadonlyMap<string, Tint> = useMemo(() => new Map(sources.map((s: CalendarSource) => [s.id, s.tint])), [sources]);
   const tintOf: (entryKey: string) => Tint = useCallback((entryKey: string): Tint => {
     const tint: Tint | undefined = tints.get(shown.sourceOf.get(entryKey) ?? '');
-    if (tint === undefined) throw new Error(`the calendar shows ${entryKey}, which came from no source it knows`);
-    return tint;
-  }, [tints, shown]);
+    if (tint !== undefined) return tint;
+    console.warn(`[calendar] ${entryKey} came from no source the calendar lists; it is shown in the context's colour`);
+    return context.tint;
+  }, [tints, shown, context.tint]);
 
   const world: GuideWorld = useMemo(() => ({ shared: context.kind !== 'mine' }), [context.kind]);
   const guide: Guide = useGuide(props.guidePrefs, world);

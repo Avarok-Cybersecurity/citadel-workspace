@@ -27,6 +27,7 @@ import type { ChatReader } from '@/lib/calendar/sources/chat-reads';
 import { calendarReducer, initialCalendar, type CalendarEntry, type CalendarState, type EventEntry } from '@/lib/calendar/store';
 import { useCalendarSources } from '@/lib/calendar/use-calendar-sources';
 import { WORKSPACE_ROOT_ID } from '@/lib/workspace-constants';
+import { useLevelName } from '@/hooks/use-level-name';
 import type { InstallScope } from 'citadel-workspace-client-ts';
 import { CalendarHome } from '../CalendarHome';
 import { EventDetails } from '../EventDetails';
@@ -61,9 +62,9 @@ export function ChatCalendarPane({ ports: given, engine, me, chat, displayZone, 
   const [picked, setPicked] = useState<OpenedFile | null>(null);
   useCalendarSources(ports, engine, WORKSPACE_ROOT_ID, 'chat', dispatch);
   const here: CalendarContext = useMemo(() => ({ kind: 'chat', chat }), [chat]);
-  const places: CalendarPlaces = useCalendarPlaces(installs, me, here, ws.nodes);
+  const places: CalendarPlaces = useCalendarPlaces(installs, me, here, ws.nodes, useLevelName()(WORKSPACE_ROOT_ID));
   const people: readonly string[] = chat.kind === 'peer_chat' ? [chat.peer] : chat.members.filter((m: string) => m !== me);
-  const nodeName: (id: string) => string = useCallback((id: string): string => ws.nodes[id]?.name ?? 'a page you cannot see', [ws.nodes]);
+  const nodeName: (id: string) => string = useCallback((id: string): string => places.tree[id]?.name ?? 'a page you cannot see', [places.tree]);
 
   const saveDraft = async (draft: EventDraft, invite: readonly string[]): Promise<string | null> => {
     const checked: EventCheck = checkEvent(draft, { id: newId(), place: 'chat', node: WORKSPACE_ROOT_ID, me, zone: displayZone, nowMs: nowMs() }, engine);

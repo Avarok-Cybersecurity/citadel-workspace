@@ -102,10 +102,15 @@ export function accessibleSources(input: SourceInput): CalendarSource[] {
   return tinted([{ id: MINE_ID, kind: 'mine', label: MINE_LABEL, nodeId: null }, ...pages, ...chatSources]);
 }
 
-/** The context's own source among `all`; it is always there, since the Calendar was opened on it. */
+/**
+ * The context's own source among `all`. It is always there, since the Calendar was opened on it
+ * (use-calendar-places.ts lists it whatever the installs say). Should that ever not hold, the
+ * member's own calendar is shown instead and the id is said: a render must not fail on a lookup.
+ */
 export function contextSource(context: CalendarContext, all: readonly CalendarSource[]): CalendarSource {
   const id: string = sourceIdOf(context);
   const found: CalendarSource | undefined = all.find((s: CalendarSource) => s.id === id);
-  if (found === undefined) throw new Error(`the Calendar was opened on ${id}, which none of its installs reaches`);
-  return found;
+  if (found !== undefined) return found;
+  console.warn(`[calendar] the Calendar was opened on ${id}, which is not among its sources; showing the member's own calendar`);
+  return all.find((s: CalendarSource) => s.id === MINE_ID) ?? { id: MINE_ID, kind: 'mine', label: MINE_LABEL, tint: TINTS[0], nodeId: null };
 }

@@ -141,7 +141,7 @@ function Chat({ seeded }) {
   // The page reads the installs again when an install changes (AppZonePage.tsx, on `workspace:apps`).
   const transport = { request: async (r, isOurs) => { const a = await world.kernel.request(r, isOurs); if (typeof r === 'object' && 'Install' in r) reload(); return a; } };
   /** @type {import('@/components/office/app-zone/app-zone-environment').AppZoneEnvironment} */
-  const env = { nodeId: WORKSPACE_ROOT_ID, me, ancestors: [], mayInstall: 'yes', data: world.data, reload, runtime: world.runtime, openLink: () => {}, linkUrl: () => '', copyText: async () => {}, ...world.claims };
+  const env = { nodeId: WORKSPACE_ROOT_ID, me, ancestors: [], mayInstall: 'yes', managesApps: 'no', data: world.data, reload, runtime: world.runtime, openLink: () => {}, linkUrl: () => '', copyText: async () => {}, ...world.claims };
   const viewer = { me: 'alice', rootId: WORKSPACE_ROOT_ID, nodeId: null, chat: request?.kind === 'chat' ? request.chat : null, nodeName: () => null, ancestors: () => [], authority: { holds: (p) => (HELD.has(p) ? 'yes' : 'no') }, reach: () => ({ people: 3, pagesBelow: 0 }), members: PEOPLE, serverAddress: null, origin: window.location.origin };
   const state = workspaceState({ nodes: {}, members: Object.fromEntries(PEOPLE.map((p) => [p, member(p)])), workspace: { id: 'w', name: 'Workspace', metadata: new Uint8Array() } });
   return (
