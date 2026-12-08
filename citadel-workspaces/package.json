@@ -27,6 +27,7 @@
     "check:pwa-update": "node scripts/check-pwa-update.mjs",
     "check:reduced-motion": "node scripts/check-reduced-motion.mjs",
     "check:mobile": "node scripts/check-mobile-layout.mjs",
+    "check:mobile-fit": "node scripts/check-mobile-fit.mjs",
     "check:mobile-onboarding": "node scripts/check-mobile-onboarding.mjs",
     "check:peer-identity": "node scripts/check-peer-identity.mjs",
     "check:device-pairing": "node scripts/check-device-pairing.mjs",

@@ -2040,6 +2040,10 @@ jobs:
           # the landing page unchanged; axe, sideways scroll and 44px targets in dark and light. It serves the
           # production bundle, so it builds it first (preflight runs the build as its prerequisite too).
           - { name: Phone onboarding, run: 'npm run check:mobile-onboarding', browsers: chromium webkit }
+          # Every scenario at 390 and 360px as a Pixel (an iPhone in WebKit locally), browser and installed: no
+          # sideways scroll, no text control under 16px (iOS zooms on focus), nothing over its flex sibling; and
+          # the phone chat: one-row header, one-line composer, the shell riding a driven keyboard, long-press actions.
+          - { name: Phone fit, run: 'npm run check:mobile-fit', browsers: chromium }
     # Measured about 4 minutes for the gate plus 3-4 of setup in UI run 113773787106; this bounds a hang.
     # The phone onboarding leg adds a production build (~2 min) and a WebKit install (~3 cold), hence 20.
     timeout-minutes: 20

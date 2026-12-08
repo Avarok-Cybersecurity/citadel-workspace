@@ -1,0 +1,52 @@
+/**
+ * Conversations inside the real app shell (AppLayout: the fixed shell, the top bar, the sidebar),
+ * for the phone gates (checks-mobile-fit). A chat measured on a bare page cannot show the shell
+ * following the keyboard, the top bar's share of the screen, or anything the shell pushes sideways.
+ * Inputs are typed in; no component is replaced.
+ */
+import { useEffect } from 'react';
+import { MemoryRouter } from 'react-router-dom';
+import { startKeyboardInsetTracking } from '@/lib/pwa/keyboard-inset';
+import { TooltipProvider } from '@/components/ui/tooltip';
+import { WorkspaceProvider } from '@/contexts/WorkspaceContext';
+import { PermissionsProvider } from '@/contexts/PermissionsContext';
+import { ConfirmDialogProvider } from '@/components/shared/confirm-dialog';
+import { AppLayout } from '@/components/layout/AppLayout';
+import { P2PChat } from '@/components/p2p/P2PChat';
+import { FileTransferModal } from '@/components/p2p/FileTransferModal';
+import { NodeChatPane } from './scenarios-node-chat.jsx';
+import { ADA } from './scenarios-people.jsx';
+
+const STATE = {
+  members: { ada: ADA, me: { id: 'me', username: 'me', displayName: 'Me', role: 'owner', isOnline: true } },
+  currentUser: { id: 'me', username: 'me', name: 'Me' },
+  workspace: { id: 'w', name: 'Stealth Inference Research', metadata: new Uint8Array() },
+  nodes: {}, treeSchema: null, loading: { workspace: false, members: false, nodes: false },
+};
+
+function InApp({ children }) {
+  // As main.tsx starts it for the app: the shell follows the visual viewport.
+  useEffect(() => startKeyboardInsetTracking(), []);
+  return (
+    <MemoryRouter initialEntries={['/workspace']}>
+      <WorkspaceProvider state={STATE}>
+        <PermissionsProvider>
+          <ConfirmDialogProvider>
+            <TooltipProvider>
+              <AppLayout><div className="h-full bg-background">{children}</div></AppLayout>
+            </TooltipProvider>
+          </ConfirmDialogProvider>
+        </PermissionsProvider>
+      </WorkspaceProvider>
+    </MemoryRouter>
+  );
+}
+
+const DmWithAda = () => <P2PChat onBack={() => {}} peerCid={2n} peerName="Ada Lovelace" peerUsername="ada" currentUserCid={1n} currentUserName="Me" />;
+
+export const MOBILE_APP_SCENARIOS = {
+  'app-dm': () => <InApp><DmWithAda /></InApp>,
+  // The attach flow's dialog over the chat it was opened from (a file is chosen by the check).
+  'app-send-file': () => <InApp><DmWithAda /><FileTransferModal isOpen onClose={() => {}} onSendFile={async () => {}} peerCid="2" /></InApp>,
+  'app-channel': () => <InApp><NodeChatPane /></InApp>,
+};

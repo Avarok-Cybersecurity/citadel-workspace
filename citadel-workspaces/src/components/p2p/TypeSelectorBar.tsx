@@ -21,7 +21,7 @@ function TypeButton({ icon, label, active, onClick }: TypeButtonProps): JSX.Elem
       type="button"
       onClick={onClick}
       className={`
-        flex items-center gap-1.5 px-2.5 py-1.5 rounded-md text-xs font-medium
+        flex items-center justify-center gap-1.5 px-2.5 py-1.5 max-md:min-h-[44px] max-md:min-w-[44px] rounded-md text-xs font-medium
         transition-all duration-150 ease-in-out
         ${active
           ? 'bg-primary text-primary-foreground shadow-sm'

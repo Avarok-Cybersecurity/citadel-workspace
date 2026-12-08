@@ -1,14 +1,9 @@
 import ReactMarkdown, { type Components } from 'react-markdown';
 import { memo , type ReactNode , type NamedExoticComponent } from 'react';
-import { AlertCircle, MoreVertical, Edit2, Trash2 } from 'lucide-react';
+import { AlertCircle, Edit2, Trash2 } from 'lucide-react';
 import { MemberAvatar } from '@/components/shared/MemberAvatar';
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from '@/components/ui/dropdown-menu';
-import { Button } from '@/components/ui/button';
+import { DropdownMenuItem } from '@/components/ui/dropdown-menu';
+import { MessageActions, useMessageActions, BUBBLE_PRESSABLE, type MessageActionsBinding } from './MessageActions';
 import { getBubbleStyles, BUBBLE_BOX, BUBBLE_MAX_WIDTH, type ReplyableBubbleProps } from './types';
 import { ReplyQuote } from '@/components/chat/shared/ReplyQuote';
 import { ReplyMenuItem } from '@/components/chat/shared/ReplyMenuItem';
@@ -105,6 +100,7 @@ export function MarkdownBubble({
   reactions,
 }: ReplyableBubbleProps): JSX.Element {
   const handoff: MenuFocusHandoff = useMenuFocusHandoff(focusComposer);
+  const actions: MessageActionsBinding = useMessageActions();
   const isFailed: boolean = message.status === 'failed';
   const bubbleStyles: string = getBubbleStyles(isOwn, isFailed);
   const displayName: string = senderName || 'Unknown';
@@ -133,7 +129,7 @@ export function MarkdownBubble({
           </span>
         )}
 
-        <div className={`${BUBBLE_BOX} ${bubbleStyles}`} data-testid="message-bubble">
+        <div className={`${BUBBLE_BOX} ${bubbleStyles} ${hasActions ? BUBBLE_PRESSABLE : ''}`} data-testid="message-bubble" {...(hasActions ? actions.bubbleHandlers : {})}>
           {message.reply_to && <ReplyQuote quoted={quoted} isOwn={isOwn} />}
           {/* Own bubbles invert UNCONDITIONALLY, because they are dark in both
               themes: `bg-primary text-primary-foreground`, and --primary is a
@@ -164,16 +160,9 @@ export function MarkdownBubble({
         {reactions && <ReactionChips binding={reactions} isOwn={isOwn} />}
       </div>
 
-      {/* Message Actions Dropdown */}
+      {/* Message actions: ⋮ with a mouse, long press or tap on a touchscreen (MessageActions.tsx). */}
       {hasActions && (
-        <div className="reveal-on-hover flex-shrink-0 self-center">
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <Button variant="ghost" size="icon" className="tap-target h-6 w-6" aria-label="Message actions">
-                <MoreVertical className="h-4 w-4 text-muted-foreground" aria-hidden="true" />
-              </Button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align={isOwn ? 'start' : 'end'} onCloseAutoFocus={handoff.onCloseAutoFocus}>
+        <MessageActions binding={actions} isOwn={isOwn} copyText={message.content || null} onCloseAutoFocus={handoff.onCloseAutoFocus}>
               {onReply && <ReplyMenuItem onSelect={handoff.toComposer(onReply)} />}
               {isOwn && onEdit && (
                 <DropdownMenuItem onClick={handoff.toComposer(onEdit)}>
@@ -191,9 +180,7 @@ export function MarkdownBubble({
                 </DropdownMenuItem>
               )}
               {reactions && <ReactionMenuItems onReact={reactions.onReact} />}
-            </DropdownMenuContent>
-          </DropdownMenu>
-        </div>
+        </MessageActions>
       )}
     </div>
   );
