@@ -10,7 +10,7 @@ import { withWorkspaceRoot, type PageNode } from '@/lib/citadel-apps/runtime/nod
 import { useLevelName } from '@/hooks/use-level-name';
 import { WORKSPACE_ROOT_ID } from '@/lib/workspace-constants';
 import type { AppTabMount, AppZoneRuntime, FirstPartyWorld, GlueBound, GlueHandle } from './app-zone-environment';
-import { AppStopped, useAppFailure, type ReportAppFailure } from './boundary/app-failure';
+import { AppStopped, useAppRun, type AppRun } from './boundary/app-failure';
 
 export type GlueBinding = { kind: 'binding' } | GlueBound;
 
@@ -30,7 +30,7 @@ export function useGlueBinding(runtime: AppZoneRuntime, tab: AppTabMount): GlueB
   const firstParty: FirstPartyWorld = useFirstPartyWorld();
   const [binding, setBinding] = useState<GlueBinding>({ kind: 'binding' });
   const { install, manifest, tabId, nodeId, me } = tab;
-  const report: ReportAppFailure = useAppFailure();
+  const { report }: AppRun = useAppRun();
   useEffect(() => {
     let live: boolean = true;
     setBinding({ kind: 'binding' });

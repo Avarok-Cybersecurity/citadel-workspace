@@ -21,6 +21,7 @@ import type { CalendarAction, CalendarState } from '@/lib/calendar/store';
 import { aggregate, shownSources, splitContextRead, type Aggregate, type SourceRead, type ViewMode } from '@/lib/calendar/sources/aggregate';
 import type { CalendarSource, Tint } from '@/lib/calendar/sources/calendar-sources';
 import { useEverything, type SourceLoad } from '@/lib/calendar/sources/use-everything';
+import { listedReads, tintOfEntry } from '@/lib/calendar/sources/listed-reads';
 import type { ChatReader } from '@/lib/calendar/sources/chat-reads';
 import type { OpenedFile } from '@/lib/citadel-apps/runtime/opened-files';
 import { CalendarTab } from './CalendarTab';
@@ -62,19 +63,10 @@ export function CalendarHome(props: CalendarHomeProps): JSX.Element {
   const [on, setOn] = useState<ReadonlySet<string>>(() => new Set(sources.map((s: CalendarSource) => s.id)));
   const loads: ReadonlyMap<string, SourceLoad> = useEverything(ports, engine, sources, context.id, mode === 'everything', props.readChat);
   const tints: ReadonlyMap<string, Tint> = useMemo(() => new Map(sources.map((s: CalendarSource) => [s.id, s.tint])), [sources]);
-  // A source read before an install changed and no longer listed is not shown: it has no colour, and no switch.
-  const reads: SourceRead[] = useMemo(() => [
-    ...splitContextRead(context.id, context.nodeId, state.entries.values()),
-    ...[...loads].flatMap(([sourceId, load]: [string, SourceLoad]): SourceRead[] => (load.kind === 'ready' && tints.has(sourceId) ? [{ sourceId, entries: load.entries }] : [])),
-  ], [context.id, context.nodeId, state.entries, loads, tints]);
+  const reads: SourceRead[] = useMemo(() => listedReads(splitContextRead(context.id, context.nodeId, state.entries.values()), loads, tints), [context.id, context.nodeId, state.entries, loads, tints]);
   const shown: Aggregate = useMemo(() => aggregate(reads, shownSources(mode, context.id, on)), [reads, mode, context.id, on]);
   const everything: Aggregate = useMemo(() => aggregate(reads, new Set(sources.map((s: CalendarSource) => s.id))), [reads, sources]);
-  const tintOf: (entryKey: string) => Tint = useCallback((entryKey: string): Tint => {
-    const tint: Tint | undefined = tints.get(shown.sourceOf.get(entryKey) ?? '');
-    if (tint !== undefined) return tint;
-    console.warn(`[calendar] ${entryKey} came from no source the calendar lists; it is shown in the context's colour`);
-    return context.tint;
-  }, [tints, shown, context.tint]);
+  const tintOf: (entryKey: string) => Tint = useCallback((entryKey: string): Tint => tintOfEntry(tints, shown.sourceOf, entryKey, context.tint), [tints, shown, context.tint]);
 
   const world: GuideWorld = useMemo(() => ({ shared: context.kind !== 'mine' }), [context.kind]);
   const guide: Guide = useGuide(props.guidePrefs, world);

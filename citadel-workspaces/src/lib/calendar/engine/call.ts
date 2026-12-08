@@ -1,7 +1,11 @@
 /**
  * One glue call, typed at the engine's edge: the core's refusal is rethrown as a
- * `CalendarRefusal` with the core's code, anything else as it was.
+ * `CalendarRefusal` with the core's code; the core trapping (a Rust panic is a wasm trap) as a
+ * `CalendarPanic`, the Calendar's own fault, so one nothing caught reaches the Calendar's error
+ * screen (components/office/app-zone/boundary) and no other app's; anything else as it was.
  */
+import { AppFault } from '@/lib/citadel-apps/app-fault';
+import { CALENDAR_APP_ID } from '../app-id';
 import type { Refusal } from '../generated/Refusal';
 import type { RefusalCode } from '../generated/RefusalCode';
 
@@ -17,18 +21,27 @@ export class CalendarRefusal extends Error {
   }
 }
 
+/** The core trapped: its state can no longer be trusted, so the Calendar stops. */
+export class CalendarPanic extends AppFault {
+  constructor(trap: Error) {
+    super(CALENDAR_APP_ID, `the Calendar's core stopped: ${trap.message}`);
+    this.name = 'CalendarPanic';
+  }
+}
+
 function isRefusal(thrown: unknown): thrown is Refusal {
   if (typeof thrown !== 'object' || thrown === null) return false;
   const fields: Record<string, unknown> = thrown as Record<string, unknown>;
   return typeof fields.code === 'string' && (fields.detail === null || typeof fields.detail === 'string');
 }
 
-/** Runs one glue call; the core's refusal is rethrown typed, anything else as it was. */
+/** Runs one glue call; the core's refusal or trap is rethrown typed, anything else as it was. */
 export function call<T>(body: () => unknown): T {
   try {
     return body() as T;
   } catch (thrown: unknown) {
     if (isRefusal(thrown)) throw new CalendarRefusal(thrown);
+    if (thrown instanceof WebAssembly.RuntimeError) throw new CalendarPanic(thrown);
     throw thrown;
   }
 }
