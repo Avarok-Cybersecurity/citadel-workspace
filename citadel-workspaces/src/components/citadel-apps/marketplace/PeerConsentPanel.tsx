@@ -31,8 +31,8 @@ export function PeerConsentPanel({ appName, asks, blocked, busy, onSet, onAnswer
   const open: number = asks.filter((a: MemberAsk) => a.allowed === null).length;
   const unanswered: boolean = open > 0;
   const hint: string = useId();
-  const list = useRef<HTMLUListElement>(null);
-  const answering = useRef<boolean>(false);
+  const list: React.RefObject<HTMLUListElement> = useRef<HTMLUListElement>(null);
+  const answering: React.MutableRefObject<boolean> = useRef<boolean>(false);
   // Answered from here: the buttons go, so focus moves to the first switch rather than the page.
   useEffect(() => {
     if (unanswered || !answering.current) return;
