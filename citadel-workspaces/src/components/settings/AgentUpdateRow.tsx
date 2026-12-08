@@ -1,5 +1,5 @@
 /**
- * The agent's updater settings: install automatically when nobody is signed in (on until the
+ * The agent's updater settings: install automatically while the member is away (on until the
  * user turns it off), and Check now. Agent-wide, not per account. Hidden when the agent has no
  * updater (before 0.8.7, or a build without one). All of it is the shared updater
  * (components/agent-update): this row only arranges it.
