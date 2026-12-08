@@ -444,7 +444,13 @@ const dist = join(root, 'dist');
  * data carries on every signed-in page. The rest of it (the chat install choice, the column's
  * chat picker, the answer-together buttons) is in lazy chunks, off the critical path.
  */
-const BUDGET_KB = 361.5;
+/*
+ * 361.5 -> 361.7 (2026-12-08; measured 361.61, 0.11 KB over), the landing text index.html carries
+ * for crawlers and no-JS readers styled as a calm version of the landing (#static-landing in
+ * index.css): before it, the first paint was black text on white until the bundle ran. It has to
+ * be in the stylesheet the first paint waits for, so it cannot move off the critical path.
+ */
+const BUDGET_KB = 361.7;
 
 /**
  * Assets that must stay OFF the critical path, by the file name the build gives them: what a
