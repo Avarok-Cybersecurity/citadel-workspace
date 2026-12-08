@@ -7,6 +7,7 @@
  */
 import { useSyncExternalStore } from 'react';
 import type { AppLink } from './app-link';
+import type { ChatPlace } from './chat-scope';
 import { notifyEach } from '@/lib/notify-listeners';
 
 /** The node a tab is being added to, and how: the node pane's own write (use-node-tabs.ts). */
@@ -18,7 +19,8 @@ export interface TabTarget {
   add: (appId: string) => Promise<boolean>;
 }
 
-export type AppsModalRequest = { kind: 'browse' } | { kind: 'link'; link: AppLink } | { kind: 'tab'; target: TabTarget };
+/** `chat`: opened from a chat, so the chat itself is offered as where an app goes. */
+export type AppsModalRequest = { kind: 'browse' } | { kind: 'link'; link: AppLink } | { kind: 'tab'; target: TabTarget } | { kind: 'chat'; chat: ChatPlace };
 
 let current: AppsModalRequest | null = null;
 const listeners: Set<() => void> = new Set();

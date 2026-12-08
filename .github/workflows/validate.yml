@@ -716,6 +716,11 @@ jobs:
         # locally and failed in CI. The required flags are read off the lint
         # job below, so tightening CI is what makes this demand more.
         run: node scripts/check-lint-scripts-match-ci.mjs
+      - name: The dev ui container is healthy only when Vite serves the app
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        # Runs docker-compose.yml's own ui healthcheck against a real Vite: one whose config throws
+        # must read unhealthy (#361 went "Healthy" half a second after vite.config.ts threw).
+        run: node --test scripts/lib/ui-healthcheck.test.mjs
       - name: Every nginx location carries the full header set
         if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
         # add_header does not inherit into a block that adds any header of its
@@ -1125,6 +1130,9 @@ jobs:
       - name: The release's launch settings are the packaged launcher's
         if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
         run: bash scripts/test-agent-launch-asset.sh
+      - name: A busy disk image is retried; no other hdiutil failure is
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        run: bash scripts/lib/disk-image-busy.test.sh
       - name: The Stripe catalogue is derived from the approved tier table
         if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
         run: node --test billing/catalogue.test.mjs
@@ -1955,7 +1963,7 @@ jobs:
         run: node --test scripts/lib/npm-tree.test.mjs && node scripts/check-npm-tree-is-valid.mjs
       - name: The site's deploy is refused before the agent is released, never after
         # js-yaml, like the step above: this job has run `npm ci`.
-        run: node --test scripts/lib/deploy-order.test.mjs && node scripts/check-deploy-order.mjs
+        run: node --test scripts/lib/deploy-order.test.mjs scripts/lib/deploy-never-rolls-back.test.mjs && node scripts/check-deploy-order.mjs
       - name: Build citadel-internal-service typescript-client
         # Build the WASM client's TypeScript wrapper first (innermost dependency)
         run: npm run build
@@ -2006,6 +2014,10 @@ jobs:
           # The document's context menu (pointer, Shift+F10, the menu key) and table borders, at 1280 and 390 px:
           # on screen, 44px rows, axe clean light and dark, and a peer's page shows each table edit and resize.
           - { name: Docs context menu, run: 'npm run check:docs-context-menu', browsers: chromium }
+          # Pictures at 1280 and 390 px, the document docked in the chat's drop target: a desktop file dropped on the page is
+          # inserted where it lands (previewed there), the chat keeps its own drops; the line after a picture is below it;
+          # hover and selected borders, corner resize (Shift free), crop, and a dragged picture previewed where it lands.
+          - { name: Docs images, run: 'npm run check:docs-images', browsers: chromium }
           # A live document open in a chat: the conversation docked beside it (tabs below 1024px), three rows over
           # the page at desktop, its share of the window, 44px chrome, no overlap at 2000/1280/390/375 px, axe, and the dock's motion per tier.
           - { name: Doc dock geometry, run: 'npm run check:doc-dock', browsers: chromium }
@@ -2016,6 +2028,12 @@ jobs:
           # The Calendar's grids and views on the shipped engine: every day reached by keyboard through
           # one roving tab stop, 44px targets and no sideways scroll at 375px, axe clean at rest.
           - { name: Calendar grid and views, run: 'npm run check:calendar-grid', browsers: chromium }
+          # The Calendar's guide row and its paths, the context and everything views, and the Calendar added at
+          # every place it offers (a member, a page, the workspace, a group chat, a chat): 44px, axe, at 1280 and 390.
+          - { name: Calendar guide and views, run: 'npm run check:calendar-guide', browsers: chromium }
+          # A custom length by keyboard, a half-hour event's name inside its box, right-click to add at a time,
+          # an event's popover beside its chip, and step 4 sliding in without widening its pane (motion on).
+          - { name: Calendar polish, run: 'npm run check:calendar-polish', browsers: chromium }
           - { name: Docs scroll frames, run: 'npm run check:cdoc-scroll-perf', browsers: chromium }
           # A first-time phone user from an invite link to the step they should be on: iPhone in WebKit and
           # Pixel in Chromium, installed and not, the in-app browsers links open in, and a desktop that must see
@@ -2393,6 +2411,8 @@ jobs:
           docker compose logs -t server 2>&1 | tail -50
           echo "=== internal-service logs ==="
           docker compose logs -t internal-service 2>&1 | tail -50
+          echo "=== ui (Vite) logs ==="
+          docker compose logs -t ui 2>&1 | tail -80
       - name: Clean Docker Build Cache
         run: |
           docker builder prune -af
@@ -2464,6 +2484,9 @@ jobs:
           echo "=== server (tail, ratchet noise dropped) ==="
           docker compose logs -t server 2>&1 \
             | grep -vE "ratchet_manager\.rs|endpoint_crypto_container" | tail -120
+          # Vite's own output: a vite.config.ts that threw at startup (#361) showed nowhere else.
+          echo "=== ui (Vite) ==="
+          docker compose logs -t ui 2>&1 | tail -80
           # The P2P causal chain, which a blind tail cannot show.
           #
           # Run 33347976897 (file-manager) needed exactly this and did not have
@@ -2588,6 +2611,8 @@ jobs:
           docker compose logs sync-wasm-client 2>&1 | tail -200
           docker compose logs -t server 2>&1 | tail -50
           docker compose logs -t internal-service 2>&1 | tail -50
+          echo "=== ui (Vite) logs ==="
+          docker compose logs -t ui 2>&1 | tail -80
       - name: Clean Docker Build Cache
         run: |
           docker builder prune -af
@@ -2668,6 +2693,9 @@ jobs:
           echo "=== server (tail, ratchet noise dropped) ==="
           docker compose logs -t server 2>&1 \
             | grep -vE "ratchet_manager\.rs|endpoint_crypto_container" | tail -120
+          # Vite's own output: a vite.config.ts that threw at startup (#361) showed nowhere else.
+          echo "=== ui (Vite) ==="
+          docker compose logs -t ui 2>&1 | tail -80
           # The P2P causal chain, which a blind tail cannot show.
           #
           # Run 33347976897 (file-manager) needed exactly this and did not have
@@ -3394,12 +3422,13 @@ jobs:
         with:
           name: production-dist
           path: citadel-workspaces/dist
-      - name: Install Chromium
-        # The one browser install (its action.yml says what it caches and why).
+      - name: Install Chromium and WebKit
+        # The one browser install (its action.yml says what it caches and why). WebKit for
+        # check:pwa-push's iPhone leg: an installed app's wake key made in WebKit's worker.
         uses: ./citadel-workspaces/.github/actions/install-chromium
         with:
           working-directory: citadel-workspaces
-          browsers: chromium
+          browsers: chromium webkit
 
       - name: PWA offline behaviour
         # The app tells the user "will now load without a connection" once the
@@ -3412,7 +3441,8 @@ jobs:
 
       - name: PWA push notifications
         # A push delivered over CDP shows one generic notification (never the payload), a
-        # second replaces it, and its click wakes the app (scripts/check-pwa-push.mjs).
+        # second replaces it, and its click wakes the app; in WebKit too, the worker makes and
+        # keeps the wake key (scripts/check-pwa-push.mjs).
         run: npm run check:pwa-push
         working-directory: citadel-workspaces
 

@@ -28,9 +28,12 @@ import { OwnScratchpadHint } from '@/components/scratchpad/OwnScratchpadHint';
 import { MemberActionItems } from './MemberActionItems';
 import type { MemberActionBlocks } from './member-actions-gate';
 import { blocksForMember } from '@/lib/member-access';
+import { formatUnreadCount } from '@/lib/format-unread';
+import { Badge } from '@/components/ui/badge';
+import { cn } from '@/lib/utils';
 import type { WorkspaceMember } from '@/types/workspace-entities';
 
-const MEMBERS_TO_SHOW: number = 5;
+export const MEMBERS_TO_SHOW: number = 5;
 
 interface MemberListItemsProps {
   members: WorkspaceMember[];
@@ -47,6 +50,10 @@ interface MemberListItemsProps {
   onRemoveMember: (member: WorkspaceMember) => void;
   onManagePermissions: (member: WorkspaceMember) => void;
   onShowAllMembers: () => void;
+  /** Rows as thin as Conversations' (one line, the access level beside the name), once someone moved there (use-member-dedupe.ts). */
+  compact: boolean;
+  /** The unread count of a member whose chat is listed here rather than under Conversations. */
+  unreadOf: (username: string) => number | undefined;
 }
 
 export function MemberListItems({
@@ -60,6 +67,8 @@ export function MemberListItems({
   onRemoveMember,
   onManagePermissions,
   onShowAllMembers,
+  compact,
+  unreadOf,
 }: MemberListItemsProps): JSX.Element {
   // Right-click on a row opens the same menu as its ⋯ button: one menu, two ways in.
   const [menuFor, setMenuFor] = useState<string | null>(null);
@@ -69,6 +78,7 @@ export function MemberListItems({
         const via: string | null = member.accessVia === undefined ? null : nameOfLevel(member.accessVia);
         const openChat: (() => void) | null = openChatWith(member);
         const hasMenu: boolean = currentUsername !== member.username;
+        const unread: number | undefined = unreadOf(member.username);
         return (
         // animate-fade-in moves onto the items: the wrapper that carried it was
         // a <div> rendered directly inside <SidebarMenu>, which is a <ul>. That
@@ -82,18 +92,24 @@ export function MemberListItems({
             <Tooltip>
               <TooltipTrigger asChild>
                 <SidebarMenuButton
-                  className="text-foreground hover:bg-primary-accent/15 hover:text-foreground transition-colors min-w-0 flex-1"
+                  className={cn('text-foreground hover:bg-primary-accent/15 hover:text-foreground transition-colors min-w-0 flex-1', compact && 'h-8 py-1 [@media(pointer:coarse)]:h-auto [@media(pointer:coarse)]:min-h-[44px]')}
                   onClick={openChat ?? undefined}
                   data-testid={`member-row-${member.username}`}
                 >
                   {/* min-w-0 down the chain so the NAME gives way; see a-role-badge-is-never-clipped. */}
                   <div className="flex items-center gap-2 min-w-0 flex-1">
                     <MemberAvatar username={member.username} name={member.displayName || member.username} />
-                    <span className="flex min-w-0 flex-1 flex-col">
-                      <span className="min-w-0 truncate">{member.displayName || member.username}</span>
+                    <span className={cn('flex min-w-0 flex-1', compact ? 'items-baseline gap-1.5' : 'flex-col')}>
+                      <span className={cn('min-w-0 truncate', compact && 'shrink text-sm')}>{member.displayName || member.username}</span>
                       {via !== null && <span className="min-w-0 truncate text-xs text-muted-foreground" data-testid="member-access-via">via {via}</span>}
-                      {!hasMenu && <OwnScratchpadHint />}
+                      {!hasMenu && !compact && <OwnScratchpadHint />}
                     </span>
+                    {unread !== undefined && unread > 0 && (
+                      <Badge className="h-5 min-w-[20px] shrink-0 px-1.5 bg-primary text-primary-foreground" data-testid={`member-unread-${member.username}`}>
+                        {formatUnreadCount(unread)}
+                        <span className="sr-only"> unread messages</span>
+                      </Badge>
+                    )}
                     <RoleIcon holder={member} />
                   </div>
                 </SidebarMenuButton>

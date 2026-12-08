@@ -69,10 +69,11 @@ export function AppFlow({ app, installs, deps, viewer, onInstalled, onDone, onSh
   };
 
   const s: FlowState = state;
-  const ctx: ScopeContext = { scopes: m.scopes, audience: m.audience, nodeId: viewer.nodeId, rootId: viewer.rootId, authority: viewer.authority };
+  const ctx: ScopeContext = { scopes: m.scopes, audience: m.audience, nodeId: viewer.nodeId, chat: viewer.chat, rootId: viewer.rootId, authority: viewer.authority };
   const chooseScope = (): void => {
     dispatch({ kind: 'choose-scope' });
-    const preferred: ScopeChoice | null = forTab === null ? null : preferredTabScope(scopeOptions(ctx));
+    const chatChoice: ScopeOption | undefined = viewer.chat === null ? undefined : scopeOptions(ctx).find((o: ScopeOption) => o.choice === viewer.chat?.kind && o.enabled);
+    const preferred: ScopeChoice | null = chatChoice !== undefined ? chatChoice.choice : forTab === null ? null : preferredTabScope(scopeOptions(ctx));
     if (preferred !== null) dispatch({ kind: 'select', choice: preferred, people: [] });
   };
   if (s.step === 'detail') return <ListingDetail app={app} installs={mine} onInstall={chooseScope} />;
@@ -80,13 +81,14 @@ export function AppFlow({ app, installs, deps, viewer, onInstalled, onDone, onSh
   if (s.step === 'scope') {
     const go = (): void => {
       if (s.choice === null) return;
-      const scope: InstallScope | null = installScopeOf(s.choice, viewer.me, viewer.nodeId, s.people);
+      const scope: InstallScope | null = installScopeOf(s.choice, viewer.me, viewer.nodeId, s.people, viewer.chat);
       if (scope !== null) dispatch({ kind: 'consent', scope });
     };
     return (
       <ScopePicker
         options={scopeOptions(ctx)}
         nodeName={viewer.nodeId === null ? null : viewer.nodeName(viewer.nodeId)}
+        chat={viewer.chat}
         members={viewer.members.filter((name: string) => name !== viewer.me)}
         selection={{ choice: s.choice, people: s.people }}
         onSelect={(next) => dispatch({ kind: 'select', choice: next.choice, people: next.people })}

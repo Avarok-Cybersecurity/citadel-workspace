@@ -6,14 +6,15 @@
  */
 import {
   SET_VIEWPORT_OPCODE, type AddedImage, type EditorCommand, type EditorCommands, type EditorContext, type EditorController, type EditorEvents,
-  type EditorOrigin, type EditorPosition, type EditorState, type PeerView, type RemoteApplied, type SelectAt, type StateOrigin, type TableFrame,
+  type EditorOrigin, type EditorPosition, type EditorState, type PeerView, type RemoteApplied, type SelectAt, type StateOrigin, type TableFrame, type ImageFrame, type Landing,
 } from './controller';
-import { decodeContext, decodeFrames } from './wire/decode-context';
+import { decodeContext } from './wire/decode-context';
+import { imageFramesOn, landingOn, pictureOn, tableFramesOn } from './frame-queries';
 import { Emitter } from './emitter';
 import { encodeCommand } from './wire/encode-command';
 import { decodeAddedImage, decodeAwareness, decodeCollected, decodePeerView, type Awareness, type Collected } from './wire/decode-records';
 import { decodeResult, type EditorResult } from './wire/decode-result';
-import { decodeChunks, decodeStyles, type DocumentStyle } from './wire/decode-v4-records';
+import { decodeChunks, decodeStyles, type DocumentStyle, type HeldImage } from './wire/decode-v4-records';
 import { readExportReport, readImportReport } from './file-reports';
 import { RecordWriter } from './wire/record-writer';
 import type { ExportedFile, ExportTarget, ImportReport } from './file-formats';
@@ -191,9 +192,10 @@ export class EditorSession implements EditorController, EditorView {
     return this.serial(async (): Promise<EditorContext> => decodeContext((await this.deps.client.request({ kind: 'context' })).record));
   }
 
-  tableFrames(page: number): Promise<readonly TableFrame[]> {
-    return this.serial(async (): Promise<readonly TableFrame[]> => decodeFrames((await this.deps.client.request({ kind: 'tableFrames', page })).record));
-  }
+  tableFrames(page: number): Promise<readonly TableFrame[]> { return this.serial((): Promise<readonly TableFrame[]> => tableFramesOn(this.deps.client, page)); }
+  imageFrames(page: number): Promise<readonly ImageFrame[]> { return this.serial((): Promise<readonly ImageFrame[]> => imageFramesOn(this.deps.client, page)); }
+  landing(page: number, x: number, y: number): Promise<Landing> { return this.serial((): Promise<Landing> => landingOn(this.deps.client, page, x, y)); }
+  picture(contentId: string): Promise<HeldImage | null> { return this.serial((): Promise<HeldImage | null> => pictureOn(this.deps.client, contentId)); }
 
   async exportAs(target: ExportTarget): Promise<ExportedFile> {
     const absent: string[] = await this.pictures.bringAll();

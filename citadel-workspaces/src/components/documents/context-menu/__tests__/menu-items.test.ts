@@ -10,7 +10,7 @@ import { menuSections, NOT_MERGEABLE, NOT_MERGED, type MenuInput, type MenuItem,
 
 const P: EditorPosition = new Uint8Array([0]) as EditorPosition;
 const PLAIN: EditorContext = { link: null, image: null, table: null };
-const IMAGE: ImageAtSelection = { from: P, to: P, contentId: 'c1', alt: null, width: 100, height: 100, selected: true };
+const IMAGE: ImageAtSelection = { from: P, to: P, contentId: 'c1', alt: null, width: 100, height: 100, crop: null, selected: true };
 const TABLE: TableAtSelection = {
   cell: { row: 0, col: 0, rowSpan: 1, colSpan: 1 }, rows: 2, cols: 2, canMerge: false,
   sizes: { at: P, columnWidths: [5000, 5000], rowHeights: [{ kind: 'auto' }, { kind: 'auto' }] },
@@ -47,7 +47,7 @@ describe('the context menu’s items', () => {
   it('on a picture, inside a table: the picture’s and the table’s items, before the link’s', () => {
     const sections: readonly MenuSection[] = menuSections(input({ context: { link: null, image: IMAGE, table: TABLE } }));
     expect(sections.map((s: MenuSection) => s.id)).toEqual(['clipboard', 'image', 'table', 'link', 'comment']);
-    expect(sections[1].items.map((i: MenuItem) => i.id)).toEqual(['image-replace', 'image-alt', 'image-delete']);
+    expect(sections[1].items.map((i: MenuItem) => i.id)).toEqual(['image-replace', 'image-alt', 'image-crop', 'image-reset-crop', 'image-delete']);
     expect(sections[2].items.map((i: MenuItem) => i.id)).toEqual([
       'row-above', 'row-below', 'column-left', 'column-right', 'row-delete', 'column-delete', 'table-delete', 'cells-merge', 'cell-split', 'column-width', 'row-height',
     ]);

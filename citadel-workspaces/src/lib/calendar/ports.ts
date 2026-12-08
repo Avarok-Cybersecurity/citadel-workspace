@@ -6,11 +6,14 @@
  * Calendar shows it, it never stands in a value for one.
  *
  * Storage addresses a store, not a backend: the member's own (`user`), a node's official events
- * (`node`), and what members posted on a node (`authored`, `author` null for every author).
+ * (`node`), what members posted on a node (`authored`, `author` null for every author), and the
+ * install's shared store (`scope`), which for a chat's install is the chat's calendar.
  */
 import type { NotifyAbout } from '@/lib/citadel-apps/sdk/generated/NotifyAbout';
 import type { NotifyKind } from '@/lib/citadel-apps/sdk/generated/NotifyKind';
 import type { NoticeKind } from './notify-prefs';
+import { CALENDAR_APP_ID } from './app-id';
+import { AppFault } from '@/lib/citadel-apps/app-fault';
 import type { DispatchClock } from '@/lib/citadel-apps/host/dispatch';
 import type { GlueInstance, StorageChange, Unsubscribe } from '@/lib/citadel-apps/host/glue-instance';
 import type { OpName } from '@/lib/citadel-apps/host/op-args';
@@ -29,9 +32,10 @@ import type { Route } from '@/lib/citadel-apps/sdk/generated/Route';
 import type { ServeOn } from '@/lib/citadel-apps/sdk/generated/ServeOn';
 import type { Transport } from '@/lib/citadel-apps/sdk/generated/Transport';
 
-export class PortRefused extends Error {
+/** A refused port call: the Calendar's own, so an unhandled one lands on the Calendar's error screen only. */
+export class PortRefused extends AppFault {
   constructor(readonly op: OpName, readonly refused: Refused) {
-    super(`${op} was refused: ${typeof refused === 'string' ? refused : JSON.stringify(refused)}`);
+    super(CALENDAR_APP_ID, `${op} was refused: ${typeof refused === 'string' ? refused : JSON.stringify(refused)}`);
     this.name = 'PortRefused';
   }
 }
@@ -51,10 +55,11 @@ export function refusalCopy(refused: Refused): string {
 export type CalendarStore =
   | { readonly kind: 'user' }
   | { readonly kind: 'node'; readonly node: string }
-  | { readonly kind: 'authored'; readonly node: string; readonly author: string | null };
+  | { readonly kind: 'authored'; readonly node: string; readonly author: string | null }
+  | { readonly kind: 'scope' };
 
 export function backendOf(store: CalendarStore): KvBackend {
-  if (store.kind === 'user') return 'user';
+  if (store.kind === 'user' || store.kind === 'scope') return store.kind;
   if (store.kind === 'node') return { node: { node_id: store.node } };
   return { node_authored: { node_id: store.node, author: store.author } };
 }

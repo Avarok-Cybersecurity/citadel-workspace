@@ -14,7 +14,7 @@ import type { IhttpPort, StoragePort } from '@/lib/citadel-apps/host/ports';
 import { ManualClock } from '@/lib/citadel-apps/host/__tests__/fakes';
 import { MemoryStore } from '@/lib/calendar/__tests__/memory-store';
 import { oneWindow, type OneWindow } from '@/lib/citadel-apps/runtime/__tests__/one-window';
-import { CalendarMount } from '../CalendarMount';
+import { CalendarCore, CalendarMount } from '../CalendarMount';
 import type { DomainNode } from 'citadel-workspace-client-ts';
 
 /**
@@ -84,4 +84,14 @@ export function mountCalendarAs(glue: GlueInstance, me: string, mayEditNode: boo
       <CalendarMount glue={glue} install={install} manifest={manifest} nodeId="n1" me={me} tabId="calendar" mayEditNode={mayEditNode} />
     </WorkspaceContext.Provider>,
   );
+}
+
+/** The Calendar as the column beside the page draws it (side/CalendarSide.tsx), as `install`; returns its unmount. */
+export function mountColumnAs(glue: GlueInstance, me: string, install: AppInstall, manifest: AppManifest): () => void {
+  const state: WorkspaceState = { nodes: { n1: NODE }, members: {}, workspace: { metadata: [] } } as unknown as WorkspaceState;
+  return render(
+    <WorkspaceContext.Provider value={{ state }}>
+      <CalendarCore glue={glue} install={install} manifest={manifest} nodeId="n1" me={me} tabId="side" mayEditNode={false} chat={null} narrow opened={null} />
+    </WorkspaceContext.Provider>,
+  ).unmount;
 }

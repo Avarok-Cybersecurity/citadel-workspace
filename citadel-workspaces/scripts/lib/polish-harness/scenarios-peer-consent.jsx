@@ -9,7 +9,7 @@ function Panel({ consent, blocked }) {
   return (
     <div style={{ padding: 16 }}>
       <PeerConsentPanel appName="Compute Pool — distributed prime counting for the whole engineering floor" asks={memberAsks(GRANTED, consent)}
-        blocked={blocked} busy={false} onSet={NOOP} onBlock={NOOP} />
+        blocked={blocked} busy={false} onSet={NOOP} onAnswerOpen={NOOP} onBlock={NOOP} />
     </div>
   );
 }

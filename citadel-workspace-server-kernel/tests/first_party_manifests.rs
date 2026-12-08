@@ -38,7 +38,18 @@ fn the_calendar_is_a_glue_app_tab_installed_for_the_workspace() {
     assert_eq!(calendar.id, "net.avarok.calendar");
     assert_eq!(calendar.sdk.abi, ABI_FIRST_PARTY_GLUE);
     assert_eq!(calendar.surfaces, [AppSurface::NodeTab]);
-    assert_eq!(calendar.scopes, [ScopeKind::Workspace]);
+    // Provisioned for the workspace; a member may also add it to one page, for themselves, or
+    // to a group or direct chat.
+    assert_eq!(
+        calendar.scopes,
+        [
+            ScopeKind::Workspace,
+            ScopeKind::Node,
+            ScopeKind::SelfOnly,
+            ScopeKind::GroupChat,
+            ScopeKind::PeerChat
+        ]
+    );
     assert_eq!(
         calendar.opens,
         Some(FileOpens {

@@ -9,6 +9,8 @@ export function covers(scope: InstallScope, me: string, nodeId: string, ancestor
   if (scope === 'Workspace') return true;
   if ('SelfOnly' in scope) return scope.SelfOnly === me;
   if ('Users' in scope) return scope.Users.includes(me);
+  // A chat's install lives in the chat, never on a page.
+  if ('GroupChat' in scope || 'PeerChat' in scope) return false;
   if ('Node' in scope) return scope.Node === nodeId;
   return scope.NodeTree === nodeId || ancestors.includes(scope.NodeTree);
 }

@@ -19,7 +19,8 @@ import {
 } from "@/components/ui/sidebar";
 import { useWorkspace } from '@/contexts/WorkspaceContext';
 import { Button } from "@/components/ui/button";
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useRef, type RefObject } from "react";
+import { useMemberDedupe, type MemberDedupe } from './use-member-dedupe';
 import { getEntityMetadata } from "@/lib/entity-type-registry";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { peerRegistrationStore } from "@/lib/peer-registration-store";
@@ -84,6 +85,9 @@ export const MembersSection: () => JSX.Element = (): JSX.Element => {
   // No node selected is the workspace view, whose members are the root's.
   const activeDomainId: string = currentNodeId ?? WORKSPACE_ROOT_ID;
   const { members, isLoadingMembers, membersUnavailable, membersHidden } = useDomainMembers(activeDomainId);
+  // One row per person: a member with a direct chat is listed in one place (use-member-dedupe.ts).
+  const sectionRef: RefObject<HTMLDivElement> = useRef<HTMLDivElement>(null);
+  const once: MemberDedupe = useMemberDedupe(members, peersWithConversations, sectionRef);
 
   const handleEditMember = (m: WorkspaceMember): void => { setSelectedMember(m); setShowEditModal(true); };
   const handleRemoveMember = (m: WorkspaceMember): void => { setSelectedMember(m); setShowRemoveModal(true); };
@@ -108,7 +112,7 @@ export const MembersSection: () => JSX.Element = (): JSX.Element => {
 
   return (
     <>
-      <SidebarGroup className="flex-shrink-0 min-h-[4rem] mb-4">
+      <SidebarGroup ref={sectionRef} className="flex-shrink-0 min-h-[4rem] mb-4">
         <div className="flex items-center justify-between gap-2 px-3 mb-2">
           <div className="flex min-w-0 items-center gap-2">
             <SidebarGroupLabel className="text-primary-accent font-semibold m-0 px-0 min-w-0 shrink truncate" title={getLocationText()}>
@@ -129,7 +133,9 @@ export const MembersSection: () => JSX.Element = (): JSX.Element => {
               <MemberListBody
                 isLoading={isLoadingMembers}
                 activeDomainId={activeDomainId}
-                members={members}
+                members={once.members}
+                compact={once.compact}
+                unreadOf={once.unreadOf}
                 peerCount={filteredRegisteredPeers.length + registeredPeers.length}
                 contacts={registeredPeers}
                 membersUnavailable={membersUnavailable}
@@ -177,7 +183,7 @@ export const MembersSection: () => JSX.Element = (): JSX.Element => {
           </div>
           <SidebarGroupContent>
             <SidebarMenu>
-              {peersWithConversations.map((conv) => (
+              {once.chats.map((conv) => (
                 <PausablePeerRow key={conv.peerCid} cid={conv.peerCid} username={conv.peerUsername} displayName={conv.peerDisplayName} isOnline={conv.isOnline} isConnected={conv.isConnected} connectionPath={conv.connectionPath} unreadCount={conv.unreadCount} isActive={conv.peerCid === active.peerCid} onClick={() => void handlePeerClick(conv.peerCid, conv.peerUsername)} />
               ))}
               {groupConversations.map((group) => (

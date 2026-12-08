@@ -91,7 +91,9 @@ export function startCalendarBackground(d: BackgroundDeps): () => void {
       await ports.notify('reminders', title, missedSummary(late, (due: Due): string => `${due.title} (${startOf(d, zone, due.fire.start_ms)})`), null);
     },
   });
-  const handle = (): void => { runner.tick().catch((e: unknown): void => d.report('[calendar] reminders could not be handled', e)); };
+  let stopped: boolean = false;
+  // A tick in flight when the work stops meets its ports closing: that is the stop, not a failure.
+  const handle = (): void => { runner.tick().catch((e: unknown): void => { if (!stopped) d.report('[calendar] reminders could not be handled', e); }); };
   handle();
   const offTakes: Unsubscribe = d.agent.onTakesChange((): void => { handover.forget(); handle(); });
   const offFired: Unsubscribe = d.agent.listFired();
@@ -101,9 +103,10 @@ export function startCalendarBackground(d: BackgroundDeps): () => void {
     turn = turn.then(async (): Promise<void> => {
       const zone: string = await zoneOf(d);
       await tellAbout(change, { ports, engine, me: d.me, nodeName: d.nodeName, when: (event: Event): string => startOf(d, zone, startMsOf(d, event)) });
-    }).catch((e: unknown): void => d.report('[calendar] a change could not be told', e));
+    }).catch((e: unknown): void => { if (!stopped) d.report('[calendar] a change could not be told', e); });
   });
   return (): void => {
+    stopped = true;
     runner.stop();
     off();
     offTakes();

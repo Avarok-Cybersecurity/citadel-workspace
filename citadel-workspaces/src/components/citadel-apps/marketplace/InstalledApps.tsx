@@ -14,6 +14,7 @@ import { checkForUpdate, setDisabledForMe, uninstallApp, type AppsResult, type U
 import { recordDisabledForMe, useDisabledForMe } from '@/lib/citadel-apps/disabled-for-me';
 import { InstalledPeerConsent } from './InstalledPeerConsent';
 import { UninstallConfirm } from './UninstallConfirm';
+import { mayUninstall } from '@/lib/citadel-apps/app-fault';
 import type { MarketplaceDeps, MarketplaceViewer } from './marketplace-types';
 
 interface InstalledAppsProps {
@@ -64,7 +65,7 @@ export function InstalledApps({ installs, apps, deps, viewer, onChanged, onRemov
         const name: string = findListedApp(apps, install.app_id)?.manifest.name ?? install.app_id;
         const off: boolean = disabled.has(install.id);
         const waiting: string | null = stateCopy(install, name);
-        const mayRemove: boolean = install.installed_by === viewer.me || manage;
+        const mayRemove: boolean = mayUninstall(install.installed_by, viewer.me, manage);
         return (
           <li key={install.id} className="flex flex-col gap-[8px] rounded-lg border border-border p-[12px]" data-testid="apps-installed-row" data-install-id={install.id}>
             <div className="flex flex-col">

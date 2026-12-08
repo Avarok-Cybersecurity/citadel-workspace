@@ -10,23 +10,30 @@ use citadel_multipath::server::{
 };
 use citadel_multipath::wire::SealedEnvelope;
 use citadel_multipath::{Cid, Cursor, DeviceId, Instant};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use tokio::sync::mpsc::{unbounded_channel, UnboundedReceiver, UnboundedSender};
 
-type Live = HashMap<DeviceId, (u64, UnboundedSender<Vec<u8>>)>;
+/// A live session: which one it is, its forwarding queue, and whose listings it fetched.
+struct Live {
+    token: u64,
+    queue: UnboundedSender<Vec<u8>>,
+    watching: HashSet<Cid>,
+}
 
-/// Every live session's forwarding queue, by device. A device that signs in again replaces its
-/// entry; the older session's ending then leaves the newer one's alone.
+type Lives = HashMap<DeviceId, Live>;
+
+/// Every live session, by device. A device that signs in again replaces its entry, and with it
+/// what the older session watched; the older session's ending then leaves the newer one's alone.
 #[derive(Clone, Default)]
 pub(super) struct Sessions {
-    live: Arc<Mutex<Live>>,
+    live: Arc<Mutex<Lives>>,
     next: Arc<AtomicU64>,
 }
 
 impl Sessions {
-    fn with<T>(&self, f: impl FnOnce(&mut Live) -> T) -> T {
+    fn with<T>(&self, f: impl FnOnce(&mut Lives) -> T) -> T {
         // A poisoned map only means a panic elsewhere mid-insert; its entries are still whole.
         let mut live = self.live.lock().unwrap_or_else(|p| p.into_inner());
         f(&mut live)
@@ -41,7 +48,22 @@ impl Router for Sessions {
     fn forward(&self, device: DeviceId, frame: Vec<u8>) -> bool {
         self.with(|live| {
             live.get(&device)
-                .is_some_and(|(_, tx)| tx.send(frame).is_ok())
+                .is_some_and(|session| session.queue.send(frame).is_ok())
+        })
+    }
+
+    fn watch(&self, session: DeviceId, cid: Cid) {
+        self.with(|live| {
+            if let Some(session) = live.get_mut(&session) {
+                session.watching.insert(cid);
+            }
+        })
+    }
+
+    fn watchers(&self, cid: Cid) -> Vec<DeviceId> {
+        self.with(|live| {
+            let watching = live.iter().filter(|(_, s)| s.watching.contains(&cid));
+            watching.map(|(device, _)| *device).collect()
         })
     }
 }
@@ -111,9 +133,12 @@ impl SessionMailbox {
     pub(super) fn open(mailbox: &KernelMailbox, user_id: &str, device: DeviceId) -> Self {
         let (tx, outbound) = unbounded_channel();
         let token = mailbox.sessions.next.fetch_add(1, Ordering::Relaxed);
-        mailbox
-            .sessions
-            .with(|live| live.insert(device, (token, tx)));
+        let session = Live {
+            token,
+            queue: tx,
+            watching: HashSet::new(),
+        };
+        mailbox.sessions.with(|live| live.insert(device, session));
         let service = Service {
             store: HostStore {
                 host: mailbox.host.clone(),
@@ -152,7 +177,7 @@ impl Drop for SessionMailbox {
         let (device, token) = (self.device, self.token);
         let sessions = &self.service.router;
         sessions.with(|live| {
-            if live.get(&device).is_some_and(|(t, _)| *t == token) {
+            if live.get(&device).is_some_and(|s| s.token == token) {
                 live.remove(&device);
             }
         });

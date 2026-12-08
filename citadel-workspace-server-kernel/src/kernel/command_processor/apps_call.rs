@@ -90,7 +90,11 @@ async fn target_of<R: Ratchet + Send + Sync + 'static>(
                 .await?;
             subtree(&nodes, id).contains(&node)
         }
-        InstallScope::Workspace | InstallScope::Users(_) | InstallScope::SelfOnly(_) => true,
+        InstallScope::Workspace
+        | InstallScope::Users(_)
+        | InstallScope::SelfOnly(_)
+        | InstallScope::GroupChat { .. }
+        | InstallScope::PeerChat { .. } => true,
     };
     Ok(within.then_some(node))
 }

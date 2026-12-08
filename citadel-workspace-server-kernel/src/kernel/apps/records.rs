@@ -188,11 +188,14 @@ pub struct PeerSettings {
 }
 
 impl UserApps {
-    /// What this member allowed for `install_id`: `PeerConsent::NONE` if they never said.
-    pub fn consent(&self, install_id: &str) -> PeerConsent {
+    /// What this member allowed for `install_id`, or `default` if they never said. A block
+    /// alone records no answer (`at_ms` 0), so it keeps the default.
+    pub fn consent_or(&self, install_id: &str, default: PeerConsent) -> PeerConsent {
         self.peer
             .get(install_id)
-            .map_or(PeerConsent::NONE, |p| p.consent)
+            .map(|p| p.consent)
+            .filter(|c| c.at_ms != 0)
+            .unwrap_or(default)
     }
 
     pub fn blocked(&self, install_id: &str) -> BTreeSet<String> {
@@ -202,15 +205,24 @@ impl UserApps {
             .unwrap_or_default()
     }
 
-    /// The settings as the member reads them back, for the installs in `ids`.
-    pub fn for_me<'a>(&self, ids: impl IntoIterator<Item = &'a str>) -> Vec<PeerForMe> {
-        ids.into_iter()
-            .filter_map(|id| {
-                let p = self.peer.get(id)?;
+    /// The settings as the member reads them back, for each install with its default
+    /// (`consent_default`): one the member never said anything about and whose default allows
+    /// nothing is left out, which a page reads as "not answered".
+    pub fn for_me<'a>(
+        &self,
+        installs: impl IntoIterator<Item = (&'a str, PeerConsent)>,
+    ) -> Vec<PeerForMe> {
+        installs
+            .into_iter()
+            .filter_map(|(id, default)| {
+                let consent = self.consent_or(id, default);
+                if consent.at_ms == 0 && !self.peer.contains_key(id) {
+                    return None;
+                }
                 Some(PeerForMe {
                     install_id: id.to_string(),
-                    consent: p.consent,
-                    blocked: p.blocked.iter().cloned().collect(),
+                    consent,
+                    blocked: self.blocked(id).into_iter().collect(),
                 })
             })
             .collect()

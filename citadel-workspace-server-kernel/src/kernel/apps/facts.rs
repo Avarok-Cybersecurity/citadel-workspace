@@ -98,6 +98,24 @@ impl ViewsNeeded {
 pub fn authority_node<'a>(scope: &'a InstallScope, root: &'a str) -> &'a str {
     match scope {
         InstallScope::Node(node_id) | InstallScope::NodeTree(node_id) => node_id,
-        InstallScope::Workspace | InstallScope::Users(_) | InstallScope::SelfOnly(_) => root,
+        InstallScope::Workspace
+        | InstallScope::Users(_)
+        | InstallScope::SelfOnly(_)
+        | InstallScope::GroupChat { .. }
+        | InstallScope::PeerChat { .. } => root,
+    }
+}
+
+/// What a member must hold to write an install's shared (`storage.scope`) namespace: editing the
+/// content its node holds, except in a chat, whose shared store is the chat's and is written by
+/// anyone who may talk in it. Who is in the chat is the scope's reach, checked before this.
+pub fn scope_write_permission(scope: &InstallScope) -> Permission {
+    match scope {
+        InstallScope::GroupChat { .. } | InstallScope::PeerChat { .. } => Permission::SendMessages,
+        InstallScope::Workspace
+        | InstallScope::Node(_)
+        | InstallScope::NodeTree(_)
+        | InstallScope::Users(_)
+        | InstallScope::SelfOnly(_) => Permission::EditContent,
     }
 }

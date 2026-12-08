@@ -18,6 +18,9 @@
  *   store a check can hold or fail (picture-reopen.ts).
  * - `?collab=<room>`: a blank document every page of the room edits live, its updates relayed
  *   between the pages (collab-relay.ts, check-docs-stable-caret.mjs).
+ * - `?beside=chat`: the host inside the chat's real drop target beside a stand-in conversation,
+ *   as ChatPane docks a document; what the chat would stage for a message is listed in
+ *   `[data-testid="harness-chat-staged"]` (check-docs-images.mjs).
  */
 import { useState } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
@@ -37,6 +40,7 @@ import type { PicturePlan } from '@/lib/cdoc/pictures/picture-plan';
 import { memoryPicturePlan, memoryPictures, type MemoryPictures } from '@/lib/cdoc/pictures/__tests__/doubles/memory-pictures';
 import { exposePictures, snapshotKeeper } from './picture-reopen';
 import { relayKeeper } from './collab-relay';
+import { ChatDropTarget } from '@/components/p2p/ChatDropTarget';
 
 declare global {
   interface Window {
@@ -108,5 +112,19 @@ function Host(): JSX.Element {
     </div>
   );
 }
-const host: JSX.Element = <Host />;
+/** The chat's drop target around the document and a stand-in conversation, as ChatPane wraps a docked document. */
+function BesideChat({ children }: { readonly children: JSX.Element }): JSX.Element {
+  const [staged, setStaged] = useState<readonly string[]>([]);
+  return (
+    <ChatDropTarget className="flex h-screen min-h-0" testId="harness-chat-drop" recipient="Harness peer" hint="They wait above the message box until you press Send."
+      unavailable={null} onFiles={(files: readonly File[]): void => setStaged((was: readonly string[]) => [...was, ...files.map((f: File): string => f.name)])}>
+      <div className="flex min-h-0 min-w-0 flex-1 flex-col">{children}</div>
+      <aside data-testid="harness-chat" className="hidden w-72 shrink-0 flex-col border-l bg-background p-4 text-sm md:flex">
+        <p className="font-medium text-foreground">Messages</p>
+        <output data-testid="harness-chat-staged" className="mt-2 text-muted-foreground">{staged.join(', ')}</output>
+      </aside>
+    </ChatDropTarget>
+  );
+}
+const host: JSX.Element = params.get('beside') === 'chat' ? <BesideChat><Host /></BesideChat> : <Host />;
 app.render(params.get('sidebar') === '1' ? <SidebarProvider><SidebarState />{host}</SidebarProvider> : host);

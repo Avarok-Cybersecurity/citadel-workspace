@@ -1,6 +1,7 @@
 /**
  * The Installed tab's direct connections: shown only for an install granted a P2P or topic
- * capability; a switch sends this member's whole answer and shows what the server answered; a
+ * capability; unanswered, the open planes are answered together and no single switch can answer
+ * the others; answered, a switch sends this member's whole answer and shows what the server answered; a
  * block names one person, and unblocking takes them off. The kernel is the in-memory fake
  * (src/test/apps-kernel-fake.ts), the modal and the store the production ones.
  */
@@ -37,12 +38,31 @@ describe('a member’s direct connections', () => {
     expect(screen.getAllByTestId('apps-peer-disclosure')).toHaveLength(2);
   });
 
-  it('a switch sends the whole answer and shows the server’s', async () => {
+  it('unanswered, one switch cannot answer the other planes: they are answered together', async () => {
     const h: Harness = await installed(P2P);
     fireEvent.click(screen.getByTestId('apps-installed-peer-toggle'));
     fireEvent.click(screen.getByTestId('apps-peer-allow-serve'));
+    expect(sent(h, 'SetPeerConsentForMe')).toEqual([]);
+    expect(['serve', 'call', 'topics'].map((p: string) => ask(p).dataset.allowed)).toEqual(['null', 'null', 'null']);
+    expect(screen.getByTestId('apps-peer-allow-open').textContent).toBe('Allow all 3');
+    fireEvent.click(screen.getByTestId('apps-peer-allow-open'));
+    await waitFor(() => expect(ask('topics').dataset.allowed).toBe('true'));
+    expect(sent(h, 'SetPeerConsentForMe')).toEqual([{ SetPeerConsentForMe: { install_id: 'i-p2p', serve: true, call: true, topics: true } }]);
+    expect(screen.queryByTestId('apps-peer-answer-open')).toBeNull();
+    expect(document.activeElement).toBe(screen.getByTestId('apps-peer-allow-serve'));
+  });
+
+  it('answered, a switch sends the whole answer and shows the server’s', async () => {
+    const h: Harness = await installed(P2P);
+    fireEvent.click(screen.getByTestId('apps-installed-peer-toggle'));
+    fireEvent.click(screen.getByTestId('apps-peer-decline-open'));
+    await waitFor(() => expect(ask('serve').dataset.allowed).toBe('false'));
+    fireEvent.click(screen.getByTestId('apps-peer-allow-serve'));
     await waitFor(() => expect(ask('serve').dataset.allowed).toBe('true'));
-    expect(sent(h, 'SetPeerConsentForMe')).toEqual([{ SetPeerConsentForMe: { install_id: 'i-p2p', serve: true, call: false, topics: false } }]);
+    expect(sent(h, 'SetPeerConsentForMe')).toEqual([
+      { SetPeerConsentForMe: { install_id: 'i-p2p', serve: false, call: false, topics: false } },
+      { SetPeerConsentForMe: { install_id: 'i-p2p', serve: true, call: false, topics: false } },
+    ]);
     expect(ask('call').dataset.allowed).toBe('false');
     fireEvent.click(screen.getByTestId('apps-peer-allow-serve'));
     await waitFor(() => expect(ask('serve').dataset.allowed).toBe('false'));

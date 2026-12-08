@@ -45,7 +45,7 @@ export class TeamEngine {
     return call((): unknown => this.glue.pickPoll(poll, proposal, eventId));
   }
   seatsLeft(seats: number, taken: number): number {
-    return this.glue.seatsLeft(seats, taken);
+    return call((): unknown => this.glue.seatsLeft(seats, taken));
   }
   collectiveOutcome(answers: [string, HostAnswer][]): CollectiveOutcome {
     return call((): unknown => this.glue.collectiveOutcome(answers));

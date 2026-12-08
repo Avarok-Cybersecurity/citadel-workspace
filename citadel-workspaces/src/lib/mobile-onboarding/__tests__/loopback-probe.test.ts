@@ -57,12 +57,24 @@ describe('probeLoopbackAgent', () => {
     expect(Date.now() - started).toBeLessThan(TIMEOUT_MS * 4);
   });
 
-  it('does not dial when the browser has refused loopback', async () => {
-    let dialled: number = 0;
-    const counting = (url: string): ProbeSocket => { dialled += 1; return openSocket(url); };
+  // A page served from loopback reaches loopback with no permission at all, whatever the reading
+  // says. Chrome reads `denied` there after any grantPermissions call, which denies every
+  // permission it does not list (measured on Chrome 147: denied, and the socket opened).
+  it('reports an agent that answers as answering even where the permission reads denied', async () => {
     const url: string = await answeringAgent();
-    expect(await probeLoopbackAgent({ permissions: permissions('denied'), url, openSocket: counting, timeoutMs: TIMEOUT_MS })).toBe('blocked-by-browser');
-    expect(dialled).toBe(0);
+    expect(await probeLoopbackAgent({ permissions: permissions('denied'), url, openSocket, timeoutMs: TIMEOUT_MS })).toBe('answers');
+  });
+
+  it('names the browser as the obstacle when the permission is denied and nothing answers', async () => {
+    const { url, server } = await listener((s) => s.destroy());
+    server.close();
+    expect(await probeLoopbackAgent({ permissions: permissions('denied'), url, openSocket, timeoutMs: TIMEOUT_MS })).toBe('blocked-by-browser');
+  });
+
+  it('reports silence, not the browser, when nothing answers and the permission is not denied', async () => {
+    const { url, server } = await listener((s) => s.destroy());
+    server.close();
+    expect(await probeLoopbackAgent({ permissions: permissions('granted'), url, openSocket, timeoutMs: TIMEOUT_MS })).toBe('silent');
   });
 
   it('dials when the browser has yet to ask, which is how the permission is requested', async () => {
