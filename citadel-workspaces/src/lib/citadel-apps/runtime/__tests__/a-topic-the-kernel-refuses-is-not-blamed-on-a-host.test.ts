@@ -16,8 +16,8 @@ import { joinWords } from '@/components/office/app-zone/TopicJoinNotice';
 import type { AgentLink } from '../agent-link';
 import { InstallPlaneRegistry } from '../install-plane-registry';
 import { PeerAuthority } from '../peer-authority';
-import { topicPort } from '../topic-port';
-import { rejoining, type TopicJoin } from '../topic-rejoin';
+import { topicPort, type OwnedTopicPort } from '../topic-port';
+import { rejoining, type RejoiningTopicPort, type TopicJoin } from '../topic-rejoin';
 
 const ME: bigint = 100n;
 
@@ -34,14 +34,14 @@ function opened(kernelSays: TopicGroupAnswer): { shown: TopicJoin[]; open: () =>
   };
   const admit = async (peerCid: bigint): Promise<PeerAuthorization> => ({ ok: true, peer: { username: 'amy', cid: peerCid, app_id: 'a', install_id: 'i' }, untilMs: 60_000n });
   const authority: PeerAuthority = new PeerAuthority(admit, () => 0, 30);
-  const inner = topicPort({
+  const inner: OwnedTopicPort = topicPort({
     seat: new InstallPlaneRegistry().attach('cal', 'net.avarok.calendar'), cid: ME, agent, topics: ['cal'],
     limits: { max_msg_bytes: 64, max_msgs_per_s: 2 }, timeoutMs: 1000, authority,
     topicGroup: async (): Promise<TopicGroupAnswer> => kernelSays,
     record: { group: () => undefined, request: () => undefined }, refused: () => undefined, notAMember: () => undefined,
   });
   const shown: TopicJoin[] = [];
-  const port = rejoining(inner, {
+  const port: RejoiningTopicPort = rejoining(inner, {
     intervalMs: 1000, wait: { everyMs: 30_000, forMs: 300_000 }, nowMs: (): number => Date.now(),
     after: (ms: number, fire: () => void): (() => void) => { const t: ReturnType<typeof setTimeout> = setTimeout(fire, ms); return (): void => clearTimeout(t); },
     owner: async () => null, presence: () => null, consentChanges: () => (): void => undefined,
@@ -52,7 +52,7 @@ function opened(kernelSays: TopicGroupAnswer): { shown: TopicJoin[]; open: () =>
 
 async function waitOf(kernelSays: TopicGroupAnswer): Promise<Extract<TopicJoin, { kind: 'waiting' }>> {
   vi.useFakeTimers();
-  const r = opened(kernelSays);
+  const r: { shown: TopicJoin[]; open: () => Promise<unknown> } = opened(kernelSays);
   await r.open();
   await vi.advanceTimersByTimeAsync(5_000);
   const last: TopicJoin | undefined = r.shown.at(-1);
@@ -64,7 +64,7 @@ describe('a topic the kernel will not give this member', () => {
   afterEach(() => { vi.useRealTimers(); });
 
   it('is said as unavailable here, never as a host who did not let them in', async () => {
-    const wait = await waitOf('unavailable');
+    const wait: Extract<TopicJoin, { kind: 'waiting' }> = await waitOf('unavailable');
     expect(wait).toEqual({ kind: 'waiting', reason: 'unavailable', owner: null, wake: { kind: 'manual' } });
     const words: string = joinWords(wait, 'Calendar');
     expect(words).not.toMatch(/did not let you in/);
@@ -72,7 +72,7 @@ describe('a topic the kernel will not give this member', () => {
   });
 
   it('with no answer from the kernel, tries again by itself rather than waiting on Try again', async () => {
-    const wait = await waitOf('no-answer');
+    const wait: Extract<TopicJoin, { kind: 'waiting' }> = await waitOf('no-answer');
     expect(wait.reason).toBe('timeout');
     expect(wait.wake.kind).toBe('auto');
   });

@@ -8,9 +8,9 @@ import { Button } from '@/components/ui/button';
 import { setPutAway, setSheetOpen, useCalendarSide, type CalendarSideState } from './calendar-side-store';
 import { SIDE_COLUMN_MIN_PX } from './side-layout';
 import { useMinWidth } from '@/hooks/use-min-width';
-import { deviceSidePrefs } from './side-prefs';
+import { deviceSidePrefs, type SidePrefs } from './side-prefs';
 
-const PREFS = deviceSidePrefs();
+const PREFS: SidePrefs = deviceSidePrefs();
 
 function putAway(next: boolean): void {
   setPutAway(next);

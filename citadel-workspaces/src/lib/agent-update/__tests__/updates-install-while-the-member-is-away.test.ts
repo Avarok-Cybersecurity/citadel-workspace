@@ -6,8 +6,8 @@
  * TEST FAKE: the window's ports (clock, input, channel, timer) are in-memory: they are its only I/O.
  */
 import { describe, expect, it } from 'vitest';
-import { idleVerdict, installNow, type UpdaterNow, type WindowReport } from '../idle-install';
-import { startWindowActivity, type ActivityPorts, type Said } from '../window-activity';
+import { idleVerdict, installNow, type IdleVerdict, type UpdaterNow, type WindowReport } from '../idle-install';
+import { startWindowActivity, type ActivityPorts, type Said, type WindowActivity } from '../window-activity';
 
 const QUIET: number = 15 * 60_000;
 const STALE: number = 90_000;
@@ -22,7 +22,7 @@ describe('whether the member is away', () => {
 
   it('is not away while any window is in a call, a transfer, a draft or an unsaved edit', () => {
     for (const [busy, why] of [['call', /call/], ['transfer', /uploaded or downloaded/], ['draft', /not sent/], ['unsaved', /not saved/]] as const) {
-      const v = idleVerdict([at(0, NOW), at(0, NOW, [busy])], NOW, QUIET, STALE);
+      const v: IdleVerdict = idleVerdict([at(0, NOW), at(0, NOW, [busy])], NOW, QUIET, STALE);
       expect(v.idle).toBe(false);
       if (!v.idle) expect(v.why).toMatch(why);
     }
@@ -49,7 +49,7 @@ describe('asking the agent to install', () => {
 });
 
 function fakeWindow(start: number): { ports: ActivityPorts; input: () => void; tick: () => void; hear: (s: Said) => void; clock: { now: number }; posted: Said[]; busy: { now: WindowReport['busy'] } } {
-  const clock = { now: start };
+  const clock: { now: number } = { now: start };
   const busy: { now: WindowReport['busy'] } = { now: [] };
   const posted: Said[] = [];
   let onInput: () => void = () => undefined;
@@ -57,19 +57,19 @@ function fakeWindow(start: number): { ports: ActivityPorts; input: () => void; t
   let timer: () => void = () => undefined;
   const ports: ActivityPorts = {
     now: () => clock.now,
-    onInput: (run) => { onInput = run; return () => { onInput = () => undefined; }; },
+    onInput: (run) => { onInput = run; return (): void => { onInput = (): undefined => undefined; }; },
     busyNow: () => [...busy.now],
     post: (s) => { posted.push(s); },
-    listen: (h) => { heard = h; return () => { heard = () => undefined; }; },
-    every: (_ms, run) => { timer = run; return () => { timer = () => undefined; }; },
+    listen: (h) => { heard = h; return (): void => { heard = (): undefined => undefined; }; },
+    every: (_ms, run) => { timer = run; return (): void => { timer = (): undefined => undefined; }; },
   };
   return { ports, input: () => onInput(), tick: () => timer(), hear: (s) => heard(s), clock, posted, busy };
 }
 
 describe('a window reports in', () => {
   it('says its own input and business, and hears every other window but itself', () => {
-    const w = fakeWindow(1_000);
-    const activity = startWindowActivity(w.ports, 'me', 30_000);
+    const w: ReturnType<typeof fakeWindow> = fakeWindow(1_000);
+    const activity: WindowActivity = startWindowActivity(w.ports, 'me', 30_000);
     expect(w.posted).toEqual([{ from: 'me', lastInputMs: 1_000, busy: [], reportedMs: 1_000 }]);
     w.clock.now = 5_000; w.input(); w.busy.now = ['draft']; w.tick();
     expect(w.posted.at(-1)).toEqual({ from: 'me', lastInputMs: 5_000, busy: ['draft'], reportedMs: 5_000 });

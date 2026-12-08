@@ -4,9 +4,9 @@
  * else, including a look-alike host or a link that is not https, is left as text.
  */
 import { describe, expect, it } from 'vitest';
-import { eventFacts } from '../event-facts';
+import { eventFacts, type EventFacts } from '../event-facts';
 import { entryKey, type CalendarEntry } from '../store';
-import { videoLinksIn, videoServiceOf } from '../video-links';
+import { videoLinksIn, videoServiceOf, type VideoLink } from '../video-links';
 import { event } from './event-fixture';
 import { inherited } from './placement-fixture';
 
@@ -29,7 +29,7 @@ describe('video calls in an event', () => {
   });
 
   it('finds links inside prose, drops trailing punctuation and lists each once', () => {
-    const found = videoLinksIn(['Join at https://meet.google.com/abc-defg-hij.', null, '(https://meet.google.com/abc-defg-hij) or https://zoom.us/j/123456789, thanks']);
+    const found: VideoLink[] = videoLinksIn(['Join at https://meet.google.com/abc-defg-hij.', null, '(https://meet.google.com/abc-defg-hij) or https://zoom.us/j/123456789, thanks']);
     expect(found).toEqual([
       { service: 'Google Meet', url: 'https://meet.google.com/abc-defg-hij' },
       { service: 'Zoom', url: 'https://zoom.us/j/123456789' },
@@ -41,7 +41,7 @@ describe('video calls in an event', () => {
       location: { text: { text: 'https://zoom.us/j/111222333' } }, body: 'Backup: https://meet.google.com/abc-defg-hij', hosts: ['alice'],
       invitees: [{ member: { username: 'bob' } }, { member: { username: 'alice' } }],
     }) };
-    const facts = eventFacts(entry);
+    const facts: EventFacts = eventFacts(entry);
     expect(facts.video.map((v) => v.service)).toEqual(['Zoom', 'Google Meet']);
     expect(facts.attendees).toEqual(['alice', 'bob']);
     expect(facts.place).toBe('https://zoom.us/j/111222333');
@@ -49,7 +49,7 @@ describe('video calls in an event', () => {
   });
 
   it('says only the kind of place for an event inherited from above, never its text', () => {
-    const facts = eventFacts(inherited);
+    const facts: EventFacts = eventFacts(inherited);
     expect(facts.description).toBeNull();
     expect(facts.video).toEqual([]);
     expect(eventFacts(undefined)).toEqual({ place: null, description: null, attendees: [], video: [] });
