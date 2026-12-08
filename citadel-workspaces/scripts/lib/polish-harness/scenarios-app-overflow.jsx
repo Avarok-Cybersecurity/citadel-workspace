@@ -60,7 +60,7 @@ function environment(glue) {
       listing: async () => ({ ok: true, value: LISTED }),
       installs: async () => ({ ok: true, value: [INSTALL] }),
       setDisabledForMe: async (_id, disabled) => ({ ok: true, value: disabled }),
-      setPeerConsentForMe: REFUSE, uninstall: async () => ({ ok: false, refusal: 'Unavailable' }),
+      setPeerConsentForMe: REFUSE, uninstall: async () => ({ ok: false, refusal: 'Unavailable' }), install: REFUSE,
     },
     reload: () => undefined, openLink: () => undefined, linkUrl: () => '', copyText: async () => undefined, ...zoneClaims(),
   };
