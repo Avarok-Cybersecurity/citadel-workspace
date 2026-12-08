@@ -32,7 +32,7 @@ function ui(state: WorkspaceState, members: WorkspaceMember[]): JSX.Element {
   return (
     <WorkspaceProvider state={state}><TooltipProvider><SidebarProvider>
       <MemberListItems members={members} blocks={{ managePermissions: null, changeRole: null, remove: null }} nameOfLevel={(id: string): string => id} currentUsername="thomas" onEditMember={(): void => {}} openFilesOf={() => null} openChatWith={(): null => null}
-        onRemoveMember={(): void => {}} onManagePermissions={(): void => {}} onShowAllMembers={(): void => {}} />
+        onRemoveMember={(): void => {}} onManagePermissions={(): void => {}} onShowAllMembers={(): void => {}} compact={false} unreadOf={(): undefined => undefined} />
     </SidebarProvider></TooltipProvider></WorkspaceProvider>
   );
 }
