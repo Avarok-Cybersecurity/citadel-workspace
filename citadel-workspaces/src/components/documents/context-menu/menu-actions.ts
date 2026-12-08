@@ -13,6 +13,8 @@ export interface MenuSurface {
   readonly openDialog: (dialog: MenuDialog) => void;
   /** Asks for a picture file to replace `image` with. */
   readonly pickPicture: (image: ImageAtSelection) => void;
+  /** Shows the selected picture's crop handles. */
+  readonly cropPicture: () => void;
 }
 
 const NO_IMAGE: string = 'There is no picture here any more.';
@@ -48,6 +50,20 @@ export function chooseMenuItem(item: MenuItem, context: EditorContext, ribbon: R
       }
       if (act.operation === 'replace') {
         surface.pickPicture(image);
+        return;
+      }
+      if (act.operation === 'crop') {
+        void attempt('crop the picture', async (e: RibbonEditor): Promise<void> => {
+          await selectImage(e, image);
+          surface.cropPicture();
+        });
+        return;
+      }
+      if (act.operation === 'resetCrop') {
+        void attempt('reset the crop', async (e: RibbonEditor): Promise<void> => {
+          await selectImage(e, image);
+          await e.execute({ name: 'setImageCrop', crop: null });
+        });
         return;
       }
       void attempt('delete the picture', async (e: RibbonEditor): Promise<void> => {

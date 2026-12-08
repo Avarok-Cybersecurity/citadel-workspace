@@ -56,6 +56,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "ahash"
+version = "0.8.15"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "3019c0b8d883a8a17df3129e417ef463c087807d245e8881a31d583dee1c0519"
+dependencies = [
+ "cfg-if 1.0.4",
+ "getrandom 0.4.1",
+ "once_cell",
+ "version_check",
+ "zerocopy 0.8.39",
+]
+
+[[package]]
 name = "aho-corasick"
 version = "1.1.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -334,7 +347,7 @@ dependencies = [
 [[package]]
 name = "async_ip"
 version = "0.14.0"
-source = "git+https://github.com/Avarok-Cybersecurity/Citadel-Protocol?rev=8e94afde#8e94afde9faa00a4b90ed9480287ebe594c459eb"
+source = "git+https://github.com/Avarok-Cybersecurity/Citadel-Protocol?rev=5acc5984#5acc59841803818500fbc6252c4c78624bfee6be"
 dependencies = [
  "async-trait",
  "auto_impl",
@@ -492,17 +505,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "bincode"
-version = "2.0.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "36eaf5d7b090263e8150820482d5d93cd964a81e4019913c972f4edcc6edb740"
-dependencies = [
- "bincode_derive",
- "serde",
- "unty",
-]
-
-[[package]]
 name = "bincode2"
 version = "2.0.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -510,15 +512,6 @@ checksum = "f49f6183038e081170ebbbadee6678966c7d54728938a3e7de7f4e780770318f"
 dependencies = [
  "byteorder",
  "serde",
-]
-
-[[package]]
-name = "bincode_derive"
-version = "2.0.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "bf95709a440f45e986983918d0e8a1f30a9b1df04918fc828670606804ac3c09"
-dependencies = [
- "virtue",
 ]
 
 [[package]]
@@ -906,11 +899,14 @@ dependencies = [
  "citadel-ihttp-types",
  "citadel-internal-service-connector",
  "citadel-internal-service-types",
+ "citadel-kem-seal",
  "citadel-multipath",
  "citadel-release-signature",
+ "citadel_crypt",
  "citadel_io",
  "citadel_proto",
  "citadel_sdk",
+ "citadel_user",
  "futures",
  "getrandom 0.3.4",
  "hex",
@@ -918,6 +914,7 @@ dependencies = [
  "if-watch",
  "intersession-layer-messaging",
  "libc",
+ "log",
  "parking_lot",
  "regex",
  "reqwest",
@@ -936,7 +933,9 @@ dependencies = [
  "tracing-log",
  "tracing-subscriber",
  "uuid",
+ "wasmtimer 0.4.3",
  "wayland-backend",
+ "web-time",
  "windows-sys 0.61.2",
  "zeroize",
 ]
@@ -951,6 +950,7 @@ dependencies = [
  "citadel-internal-service-types",
  "citadel_io",
  "citadel_logging",
+ "citadel_user",
  "futures",
  "futures-util",
  "intersession-layer-messaging",
@@ -1008,6 +1008,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "citadel-kem-seal"
+version = "0.1.0"
+dependencies = [
+ "chacha20poly1305",
+ "libcrux-ml-kem",
+ "sha3",
+]
+
+[[package]]
 name = "citadel-multipath"
 version = "0.1.0"
 dependencies = [
@@ -1051,7 +1060,7 @@ dependencies = [
 
 [[package]]
 name = "citadel-workspace-internal-service"
-version = "0.15.13"
+version = "0.15.15"
 dependencies = [
  "citadel-internal-service",
  "citadel-internal-service-connector",
@@ -1089,8 +1098,8 @@ dependencies = [
  "auto_impl",
  "base64 0.22.1",
  "bcrypt",
- "bincode 1.3.3",
- "bincode 2.0.1",
+ "bincode",
+ "bincode2",
  "cdoc-crdt",
  "chrono",
  "ciborium",
@@ -1104,6 +1113,8 @@ dependencies = [
  "citadel-internal-service-connector",
  "citadel-internal-service-test-common",
  "citadel-internal-service-types",
+ "citadel-kem-seal",
+ "citadel-multipath",
  "citadel-support-signature",
  "citadel-workspace-server-kernel-test-common",
  "citadel-workspace-types",
@@ -1121,6 +1132,7 @@ dependencies = [
  "parking_lot",
  "reqwest",
  "rstest",
+ "rusqlite",
  "serde",
  "serde_json",
  "sha2",
@@ -1138,6 +1150,8 @@ name = "citadel-workspace-server-kernel-test-common"
 version = "0.1.0"
 dependencies = [
  "async-trait",
+ "base64 0.22.1",
+ "bincode",
  "cdoc-crdt",
  "citadel-identity",
  "citadel-internal-service",
@@ -1148,6 +1162,7 @@ dependencies = [
  "citadel-workspace-types",
  "citadel_logging",
  "citadel_sdk",
+ "citadel_user",
  "futures",
  "hex",
  "serde_json",
@@ -1184,13 +1199,13 @@ dependencies = [
 [[package]]
 name = "citadel_crypt"
 version = "0.14.0"
-source = "git+https://github.com/Avarok-Cybersecurity/Citadel-Protocol?rev=8e94afde#8e94afde9faa00a4b90ed9480287ebe594c459eb"
+source = "git+https://github.com/Avarok-Cybersecurity/Citadel-Protocol?rev=5acc5984#5acc59841803818500fbc6252c4c78624bfee6be"
 dependencies = [
  "arrayvec",
  "async-trait",
  "atomic",
  "auto_impl",
- "bincode 1.3.3",
+ "bincode",
  "bitvec",
  "blake3",
  "bytemuck",
@@ -1220,9 +1235,9 @@ dependencies = [
 [[package]]
 name = "citadel_io"
 version = "0.14.0"
-source = "git+https://github.com/Avarok-Cybersecurity/Citadel-Protocol?rev=8e94afde#8e94afde9faa00a4b90ed9480287ebe594c459eb"
+source = "git+https://github.com/Avarok-Cybersecurity/Citadel-Protocol?rev=5acc5984#5acc59841803818500fbc6252c4c78624bfee6be"
 dependencies = [
- "bincode 1.3.3",
+ "bincode",
  "bytes",
  "citadel_io_macros",
  "futures",
@@ -1240,7 +1255,7 @@ dependencies = [
 [[package]]
 name = "citadel_io_macros"
 version = "0.14.0"
-source = "git+https://github.com/Avarok-Cybersecurity/Citadel-Protocol?rev=8e94afde#8e94afde9faa00a4b90ed9480287ebe594c459eb"
+source = "git+https://github.com/Avarok-Cybersecurity/Citadel-Protocol?rev=5acc5984#5acc59841803818500fbc6252c4c78624bfee6be"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -1250,7 +1265,7 @@ dependencies = [
 [[package]]
 name = "citadel_link"
 version = "0.1.0"
-source = "git+https://github.com/Avarok-Cybersecurity/Citadel-Protocol?rev=8e94afde#8e94afde9faa00a4b90ed9480287ebe594c459eb"
+source = "git+https://github.com/Avarok-Cybersecurity/Citadel-Protocol?rev=5acc5984#5acc59841803818500fbc6252c4c78624bfee6be"
 dependencies = [
  "citadel_media",
  "citadel_negotiation",
@@ -1261,7 +1276,7 @@ dependencies = [
 [[package]]
 name = "citadel_logging"
 version = "0.14.0"
-source = "git+https://github.com/Avarok-Cybersecurity/Citadel-Protocol?rev=8e94afde#8e94afde9faa00a4b90ed9480287ebe594c459eb"
+source = "git+https://github.com/Avarok-Cybersecurity/Citadel-Protocol?rev=5acc5984#5acc59841803818500fbc6252c4c78624bfee6be"
 dependencies = [
  "tracing",
  "tracing-subscriber",
@@ -1270,7 +1285,7 @@ dependencies = [
 [[package]]
 name = "citadel_media"
 version = "0.14.0"
-source = "git+https://github.com/Avarok-Cybersecurity/Citadel-Protocol?rev=8e94afde#8e94afde9faa00a4b90ed9480287ebe594c459eb"
+source = "git+https://github.com/Avarok-Cybersecurity/Citadel-Protocol?rev=5acc5984#5acc59841803818500fbc6252c4c78624bfee6be"
 dependencies = [
  "bytes",
 ]
@@ -1278,9 +1293,9 @@ dependencies = [
 [[package]]
 name = "citadel_negotiation"
 version = "0.14.0"
-source = "git+https://github.com/Avarok-Cybersecurity/Citadel-Protocol?rev=8e94afde#8e94afde9faa00a4b90ed9480287ebe594c459eb"
+source = "git+https://github.com/Avarok-Cybersecurity/Citadel-Protocol?rev=5acc5984#5acc59841803818500fbc6252c4c78624bfee6be"
 dependencies = [
- "bincode 1.3.3",
+ "bincode",
  "citadel_io",
  "citadel_types",
  "serde",
@@ -1290,7 +1305,7 @@ dependencies = [
 [[package]]
 name = "citadel_phrase"
 version = "0.14.0"
-source = "git+https://github.com/Avarok-Cybersecurity/Citadel-Protocol?rev=8e94afde#8e94afde9faa00a4b90ed9480287ebe594c459eb"
+source = "git+https://github.com/Avarok-Cybersecurity/Citadel-Protocol?rev=5acc5984#5acc59841803818500fbc6252c4c78624bfee6be"
 dependencies = [
  "sha3",
  "zeroize",
@@ -1299,12 +1314,12 @@ dependencies = [
 [[package]]
 name = "citadel_pqcrypto"
 version = "0.14.0"
-source = "git+https://github.com/Avarok-Cybersecurity/Citadel-Protocol?rev=8e94afde#8e94afde9faa00a4b90ed9480287ebe594c459eb"
+source = "git+https://github.com/Avarok-Cybersecurity/Citadel-Protocol?rev=5acc5984#5acc59841803818500fbc6252c4c78624bfee6be"
 dependencies = [
  "aes",
  "aes-gcm",
  "ascon-aead",
- "bincode 1.3.3",
+ "bincode",
  "bytes",
  "chacha20poly1305",
  "citadel_io",
@@ -1327,7 +1342,7 @@ dependencies = [
 [[package]]
 name = "citadel_proto"
 version = "0.14.0"
-source = "git+https://github.com/Avarok-Cybersecurity/Citadel-Protocol?rev=8e94afde#8e94afde9faa00a4b90ed9480287ebe594c459eb"
+source = "git+https://github.com/Avarok-Cybersecurity/Citadel-Protocol?rev=5acc5984#5acc59841803818500fbc6252c4c78624bfee6be"
 dependencies = [
  "anyhow",
  "async-stream",
@@ -1373,7 +1388,7 @@ dependencies = [
 [[package]]
 name = "citadel_sdk"
 version = "0.14.0"
-source = "git+https://github.com/Avarok-Cybersecurity/Citadel-Protocol?rev=8e94afde#8e94afde9faa00a4b90ed9480287ebe594c459eb"
+source = "git+https://github.com/Avarok-Cybersecurity/Citadel-Protocol?rev=5acc5984#5acc59841803818500fbc6252c4c78624bfee6be"
 dependencies = [
  "anyhow",
  "bytes",
@@ -1396,10 +1411,10 @@ dependencies = [
 [[package]]
 name = "citadel_treekem"
 version = "0.14.0"
-source = "git+https://github.com/Avarok-Cybersecurity/Citadel-Protocol?rev=8e94afde#8e94afde9faa00a4b90ed9480287ebe594c459eb"
+source = "git+https://github.com/Avarok-Cybersecurity/Citadel-Protocol?rev=5acc5984#5acc59841803818500fbc6252c4c78624bfee6be"
 dependencies = [
  "arrayvec",
- "bincode 1.3.3",
+ "bincode",
  "blake3",
  "chacha20poly1305",
  "citadel_io",
@@ -1415,9 +1430,9 @@ dependencies = [
 [[package]]
 name = "citadel_types"
 version = "0.14.0"
-source = "git+https://github.com/Avarok-Cybersecurity/Citadel-Protocol?rev=8e94afde#8e94afde9faa00a4b90ed9480287ebe594c459eb"
+source = "git+https://github.com/Avarok-Cybersecurity/Citadel-Protocol?rev=5acc5984#5acc59841803818500fbc6252c4c78624bfee6be"
 dependencies = [
- "bincode 1.3.3",
+ "bincode",
  "bytes",
  "citadel_io",
  "getrandom 0.2.17",
@@ -1436,12 +1451,13 @@ dependencies = [
 [[package]]
 name = "citadel_user"
 version = "0.14.0"
-source = "git+https://github.com/Avarok-Cybersecurity/Citadel-Protocol?rev=8e94afde#8e94afde9faa00a4b90ed9480287ebe594c459eb"
+source = "git+https://github.com/Avarok-Cybersecurity/Citadel-Protocol?rev=5acc5984#5acc59841803818500fbc6252c4c78624bfee6be"
 dependencies = [
  "async-trait",
- "bincode 1.3.3",
+ "bincode",
  "bstr",
  "bytes",
+ "chacha20poly1305",
  "chrono",
  "citadel_crypt",
  "citadel_io",
@@ -1454,6 +1470,7 @@ dependencies = [
  "hkdf",
  "hmac",
  "itertools 0.14.0",
+ "js-sys",
  "log",
  "multimap",
  "openssl",
@@ -1465,18 +1482,21 @@ dependencies = [
  "sqlx",
  "uuid",
  "voprf",
+ "wasm-bindgen",
+ "wasm-bindgen-futures",
+ "web-sys",
  "zeroize",
 ]
 
 [[package]]
 name = "citadel_wire"
 version = "0.14.0"
-source = "git+https://github.com/Avarok-Cybersecurity/Citadel-Protocol?rev=8e94afde#8e94afde9faa00a4b90ed9480287ebe594c459eb"
+source = "git+https://github.com/Avarok-Cybersecurity/Citadel-Protocol?rev=5acc5984#5acc59841803818500fbc6252c4c78624bfee6be"
 dependencies = [
  "anyhow",
  "async-trait-with-sync",
  "async_ip",
- "bincode 1.3.3",
+ "bincode",
  "bytes",
  "citadel_io",
  "citadel_types",
@@ -2251,6 +2271,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "fallible-iterator"
+version = "0.3.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "2acce4a10f12dc2fb14a218589d4f1f62ef011b2d0cc4b3cb1bba8e94da14649"
+
+[[package]]
+name = "fallible-streaming-iterator"
+version = "0.1.9"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "7360491ce676a36bf9bb3c56c1aa791658183a54d2744120f27285738d90465a"
+
+[[package]]
 name = "fastbloom"
 version = "0.17.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2688,6 +2720,9 @@ name = "hashbrown"
 version = "0.14.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "e5274423e17b7c9fc20b6e7e208532f9b19825d82dfd615708b70edd83df41f1"
+dependencies = [
+ "ahash",
+]
 
 [[package]]
 name = "hashbrown"
@@ -2705,6 +2740,15 @@ name = "hashbrown"
 version = "0.16.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "841d1cc9bed7f9236f321df977030373f4a4163ae1a7dbfe1a51a2c1a51d9100"
+
+[[package]]
+name = "hashlink"
+version = "0.9.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "6ba4ff7128dee98c7dc9794b6a411377e1404dba1c97deb8d1a55297bd25d8af"
+dependencies = [
+ "hashbrown 0.14.5",
+]
 
 [[package]]
 name = "hashlink"
@@ -3727,12 +3771,12 @@ dependencies = [
 [[package]]
 name = "netbeam"
 version = "0.14.0"
-source = "git+https://github.com/Avarok-Cybersecurity/Citadel-Protocol?rev=8e94afde#8e94afde9faa00a4b90ed9480287ebe594c459eb"
+source = "git+https://github.com/Avarok-Cybersecurity/Citadel-Protocol?rev=5acc5984#5acc59841803818500fbc6252c4c78624bfee6be"
 dependencies = [
  "anyhow",
  "async-stream",
  "async-trait",
- "bincode 1.3.3",
+ "bincode",
  "bytes",
  "citadel_io",
  "futures",
@@ -4841,6 +4885,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "rusqlite"
+version = "0.32.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "7753b721174eb8ff87a9a0e799e2d7bc3749323e773db92e0984debb00019d6e"
+dependencies = [
+ "bitflags 2.11.0",
+ "fallible-iterator",
+ "fallible-streaming-iterator",
+ "hashlink 0.9.1",
+ "libsqlite3-sys",
+ "smallvec",
+]
+
+[[package]]
 name = "rust-argon2"
 version = "3.0.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -5121,9 +5179,9 @@ dependencies = [
 
 [[package]]
 name = "serde_json"
-version = "1.0.149"
+version = "1.0.157"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "83fc039473c5595ace860d8c4fafa220ff474b3fc6bfdb4293327f1a37e94d86"
+checksum = "debc07d7854b58dfc9e9b75c1ed833dbc8fa7e5a1458fc0c7e33d217567eb9cc"
 dependencies = [
  "itoa",
  "memchr",
@@ -5518,7 +5576,7 @@ dependencies = [
  "futures-io",
  "futures-util",
  "hashbrown 0.15.5",
- "hashlink",
+ "hashlink 0.10.0",
  "indexmap",
  "log",
  "memchr",
@@ -6449,12 +6507,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "8ecb6da28b8a351d773b68d5825ac39017e680750f980f3a1a85cd8dd28a47c1"
 
 [[package]]
-name = "unty"
-version = "0.0.4"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "6d49784317cd0d1ee7ec5c716dd598ec5b4483ea832a2dced265471cc0f690ae"
-
-[[package]]
 name = "url"
 version = "2.5.8"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -6521,12 +6573,6 @@ name = "version_check"
 version = "0.9.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "0b928f33d975fc6ad9f86c8f283853ad26bdd5b10b7f1542aa2fa15e2289105a"
-
-[[package]]
-name = "virtue"
-version = "0.0.18"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "051eb1abcf10076295e815102942cc58f9d5e3b4560e46e53c21e8ff6f3af7b1"
 
 [[package]]
 name = "voprf"

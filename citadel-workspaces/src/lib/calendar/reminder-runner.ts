@@ -126,7 +126,7 @@ export class ReminderRunner {
     if (!this.stopped) {
       const wait: number = schedule.nextMs === null ? this.deps.rescanMs : Math.min(Number(schedule.nextMs - now), this.deps.rescanMs);
       this.cancel = this.deps.clock.after(wait, (): void => {
-        this.tick().catch((e: unknown): void => console.error('[calendar] reminders could not be handled', e));
+        this.tick().catch((e: unknown): void => { if (!this.stopped) console.error('[calendar] reminders could not be handled', e); });
       });
     }
     return schedule.missed;

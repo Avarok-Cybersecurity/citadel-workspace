@@ -27,7 +27,7 @@ import { dirname, resolve, join } from 'node:path';
 import { createConnection } from 'node:net';
 import { chromium } from 'playwright';
 import { AxeBuilder } from '@axe-core/playwright';
-import { freePort } from './lib/free-port.mjs';
+import { freePort } from './lib/free-port.mjs'; import { withoutTheInPageAgent } from './lib/preview-world.mjs';
 
 const APP_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const PORT = await freePort(); // chosen per run: concurrent runs cannot collide (lib/free-port.mjs)
@@ -101,7 +101,7 @@ async function main() {
   // crashed on a later step, reporting neither.
   let crashed = null;
   try {
-    const context = await browser.newContext({ viewport: { width: 375, height: 667 } });
+    const context = await browser.newContext({ viewport: { width: 375, height: 667 } }); await withoutTheInPageAgent(context);
     const page = await context.newPage();
     await page.goto(APP, { waitUntil: 'domcontentloaded' });
 

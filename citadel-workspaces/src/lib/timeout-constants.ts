@@ -81,7 +81,7 @@ export const TIMEOUT: { readonly SERVER_REQUEST_MS: 5000; readonly DISCONNECT_RE
   AGENT_UPDATE_CHECK_MS: 600000,
 } as const;
 
-export const INTERVAL: { readonly HEALTH_CHECK_MS: 30000; readonly HEARTBEAT_MS: 2000; readonly LEADER_ELECTION_MS: 3000; readonly LEADER_TIMEOUT_MS: 5000; readonly LEADER_CHALLENGE_MS: 1000; readonly CLEANUP_MS: 60000; readonly REQUEST_TRACKING_MS: 300000; readonly PERMISSION_CACHE_MS: 60000; readonly DEPLOYED_VERSION_MS: 600000; readonly STALE_HIDDEN_RELOAD_MS: 60000; } = {
+export const INTERVAL: { readonly HEALTH_CHECK_MS: 30000; readonly HEARTBEAT_MS: 2000; readonly LEADER_ELECTION_MS: 3000; readonly LEADER_TIMEOUT_MS: 5000; readonly LEADER_CHALLENGE_MS: 1000; readonly CLEANUP_MS: 60000; readonly REQUEST_TRACKING_MS: 300000; readonly PERMISSION_CACHE_MS: 60000; readonly DEPLOYED_VERSION_MS: 600000; readonly STALE_HIDDEN_RELOAD_MS: 60000; readonly AUTO_UPDATE_IDLE_MS: 900000; readonly AUTO_UPDATE_REPORT_MS: 30000; } = {
   /** Health check polling interval */
   HEALTH_CHECK_MS: 30000,
   /** WebSocket heartbeat/keep-alive interval */
@@ -113,6 +113,16 @@ export const INTERVAL: { readonly HEALTH_CHECK_MS: 30000; readonly HEARTBEAT_MS:
    * itself (stale-auto-reload.ts): long enough that nobody is in the middle of using it.
    */
   STALE_HIDDEN_RELOAD_MS: 60000,
+  /**
+   * How long nobody may have used any window of the app before a downloaded agent update installs
+   * by itself (agent-update/idle-install.ts). Installing restarts the agent and signs every account
+   * out, so this is set past the pauses of someone still at work -- reading a long document or
+   * thread, a short break -- and in line with the 10-15 minutes desktops wait before locking an
+   * idle screen. Calls, transfers, unsent messages and unsaved edits hold it whatever the time.
+   */
+  AUTO_UPDATE_IDLE_MS: 900000,
+  /** How often each window tells the others when it was last used and whether it is busy. */
+  AUTO_UPDATE_REPORT_MS: 30000,
 } as const;
 
 export const POLLING: { readonly P2P_REGISTRATION_INTERVAL_MS: 30000; readonly SERVER_POLL_INTERVAL_MS: 60000; readonly OUTGOING_REQUESTS_INTERVAL_MS: 300000; readonly GET_SESSIONS_POLL_INTERVAL_MS: 5000; } = {

@@ -18,7 +18,6 @@ import { eventEmitter } from '@/lib/event-emitter';
 
 let sent: Array<{ Message: { request_id: string } }> = [];
 const config: P2PConfig = {
-  init: async (): Promise<void> => undefined,
   sendMessage: async (m: unknown): Promise<void> => { sent.push(m as { Message: { request_id: string } }); },
   isLeader: (): boolean => true,
   turnFor: (() => null) as unknown as P2PConfig['turnFor'],

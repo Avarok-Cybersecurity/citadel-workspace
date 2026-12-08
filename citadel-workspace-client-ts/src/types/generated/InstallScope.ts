@@ -3,4 +3,4 @@
 /**
  * Where an install runs.
  */
-export type InstallScope = "Workspace" | { "Node": string } | { "NodeTree": string } | { "Users": Array<string> } | { "SelfOnly": string };
+export type InstallScope = "Workspace" | { "Node": string } | { "NodeTree": string } | { "Users": Array<string> } | { "SelfOnly": string } | { "GroupChat": { group_id: string, members: Array<string>, } } | { "PeerChat": { members: Array<string>, } };

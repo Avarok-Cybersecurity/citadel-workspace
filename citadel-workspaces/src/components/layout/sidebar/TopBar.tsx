@@ -1,6 +1,7 @@
 import { Menu, LogOut, ArrowLeft, Download } from "lucide-react";
 import { useOwnStanding } from './use-persist-own-standing';
 import { Button } from "@/components/ui/button";
+import { CalendarSideButton } from "@/components/calendar/side/CalendarSideButton";
 import { useSidebar } from "@/components/ui/sidebar";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { CitadelLogo } from '@/components/brand/CitadelLogo';
@@ -26,6 +27,7 @@ import { openAppsModal } from "@/lib/citadel-apps/apps-modal-store";
 import { getUserInitials } from "@/lib/workspace-metadata-service";
 import { LeaderIndicator } from "@/components/ui/leader-indicator";
 import { DevModeOnly } from "@/components/DevModeOnly";
+import { TopBarAgentDownloadChip } from "@/components/agent-setup/TopBarAgentDownloadChip";
 import { useSelfName, type SelfName } from "@/hooks/use-self-name";
 import { useState } from "react";
 import { ExitConfirmModal } from "@/components/ExitConfirmModal";
@@ -122,9 +124,8 @@ export const TopBar = ({ currentWorkspace }: TopBarProps): JSX.Element => {
           what gives way when space runs short. */}
       <div className="flex items-center space-x-2 flex-shrink-0">
         {/* Internal multi-tab state: shown only with Settings -> Advanced -> Dev mode on. */}
-        <DevModeOnly><LeaderIndicator /></DevModeOnly>
-        <NotificationCenter />
-
+        <DevModeOnly><LeaderIndicator /></DevModeOnly><TopBarAgentDownloadChip />
+        <CalendarSideButton /><NotificationCenter />
 
         <DropdownMenu>
           <DropdownMenuTrigger asChild>

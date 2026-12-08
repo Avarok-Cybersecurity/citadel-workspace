@@ -4,7 +4,7 @@
  * `commands` and `execute` are derived from.
  */
 import type { CommentValue, PageSetupPatch, ParagraphPatch, Pt100, RunPatch } from './model-values';
-import type { RowHeightRule } from './context-values';
+import type { ImageCrop, RowHeightRule } from './context-values';
 
 /**
  * A CRDT position (`client:uv clock:uv`), opaque: copied out of a result or a hit test and
@@ -92,6 +92,12 @@ export type EditorCommand =
   | { readonly name: 'removeLink' }
   /** The selected image's alternative text; empty removes it. The selection must be exactly one image. */
   | { readonly name: 'setImageAlt'; readonly alt: string }
+  /** The selected image's display size (Pt100). The selection must be exactly one image. */
+  | { readonly name: 'setImageSize'; readonly width: Pt100; readonly height: Pt100 }
+  /** The selected image's crop, keeping its scale; null shows all of it. */
+  | { readonly name: 'setImageCrop'; readonly crop: ImageCrop | null }
+  /** The image just after `from` moved to the gap `to`, and selected there. */
+  | { readonly name: 'moveImage'; readonly from: EditorPosition; readonly to: EditorPosition }
   | { readonly name: 'insertComment'; readonly comment: CommentValue }
   | { readonly name: 'replace'; readonly from: EditorPosition; readonly to: EditorPosition; readonly text: string }
   /** The story the caret is in: the body, or the header, footer or footnote being edited. */
@@ -158,6 +164,9 @@ export const COMMAND_OPCODES: { readonly [N in EditorCommandName]: number } = {
   insertLink: 0x22,
   removeLink: 0x23,
   setImageAlt: 0x27,
+  setImageSize: 0x28,
+  setImageCrop: 0x29,
+  moveImage: 0x2a,
   insertComment: 0x24,
   replace: 0x30,
   selectAll: 0x31,

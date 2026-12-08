@@ -1,6 +1,7 @@
 import { AutoUpdateToggle } from './AutoUpdateToggle';
 import { UpdateStatusPanel } from './UpdateStatusPanel';
 import { AgentSection } from './AgentSection';
+import { INTERVAL } from '@/lib/timeout-constants';
 import type { UpdateView } from '@/lib/agent-update/update-view';
 import { useUpdateView } from './use-update-view';
 import type { RestartControl } from './use-restart-to-update';
@@ -17,7 +18,7 @@ export function AgentUpdatesTab({ updater, restart }: { updater: Updater; restar
       </AgentSection>
       <AgentSection title="Automatic updates">
         <AutoUpdateToggle checked={updater.settings.autoInstall} onChange={updater.setAutoInstall}
-          description="The agent looks for a verified release on its own. It installs a downloaded one as soon as no account is signed in, because restarting ends every session." />
+          description={`The agent looks for a verified release on its own. It installs a downloaded one once nobody has used the app for ${INTERVAL.AUTO_UPDATE_IDLE_MS / 60_000} minutes and no call, transfer, unsent message or unsaved edit is open, or when no account is signed in, because restarting ends every session.`} />
         {updater.settingError !== null && <p role="alert" className="text-sm text-destructive-emphasis" data-testid="agent-setting-error">{updater.settingError}</p>}
       </AgentSection>
     </div>

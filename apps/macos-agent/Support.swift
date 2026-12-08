@@ -11,6 +11,8 @@ struct AgentSettings {
     let stunServers: String
     /// How long the portable identity stays unlocked, whole seconds, as --identity-unlock-idle-secs takes it.
     let identityUnlockIdleSecs: String
+    /// When a direct P2P route is trusted and when it falls back to the relay, as --direct-path takes it.
+    let directPath: String
 
     init(bundle: Bundle) throws {
         func string(_ key: String) throws -> String {
@@ -40,6 +42,7 @@ struct AgentSettings {
             throw SettingsError.invalid("CitadelAgentIdentityUnlockIdleSecs", idle)
         }
         identityUnlockIdleSecs = idle
+        directPath = try string("CitadelAgentDirectPath")
     }
 
     /// The same flags the README gives a terminal user, spelled out rather than left to defaults.
@@ -49,7 +52,8 @@ struct AgentSettings {
          "--data-dir", dataDirectory.path,
          "--allowed-origins", workspaceURL.absoluteString,
          "--stun-servers", stunServers,
-         "--identity-unlock-idle-secs", identityUnlockIdleSecs]
+         "--identity-unlock-idle-secs", identityUnlockIdleSecs,
+         "--direct-path", directPath]
     }
 }
 

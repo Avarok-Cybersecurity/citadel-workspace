@@ -1,7 +1,7 @@
 name: Install Chromium
 description: >-
-  The one browser install in CI, in both repositories: Playwright's Chromium and its system
-  packages via scripts/ci/install-chromium.sh, with the browser and the apt packages restored
+  The one browser install in CI, in both repositories: Playwright's Chromium (and WebKit where a
+  step names it) and their system packages via scripts/ci/install-chromium.sh, with the browser and the apt packages restored
   from and saved to the Actions cache so neither depends on a mirror's speed on the day.
 
 # Why the caches: on 2026-10-22 the Azure apt mirror served the ~21 MB of fonts and X libraries
@@ -26,6 +26,11 @@ inputs:
   working-directory:
     description: A directory whose node_modules resolves the LOCKED playwright (run after npm ci).
     required: true
+  browsers:
+    description: >-
+      The engines to install, space-separated: `chromium`, or `chromium webkit` for a gate that
+      drives an iPhone's engine. No default: every step says what it drives.
+    required: true
 
 runs:
   using: composite
@@ -34,21 +39,27 @@ runs:
       id: keys
       shell: bash
       working-directory: ${{ inputs.working-directory }}
+      env:
+        BROWSERS: ${{ inputs.browsers }}
       run: |
         set -euo pipefail
         echo "debs-dir=${HOME}/.cache/chromium-apt-archives" >>"$GITHUB_OUTPUT"
         [ "$RUNNER_OS" = Linux ] || exit 0
         version=$(node -p "require('playwright/package.json').version")
+        # The set of engines is part of both keys: a Chromium-only archive restored for a
+        # WebKit step would install WebKit's packages from the mirror every time.
+        engines=$(tr ' ' '-' <<<"$BROWSERS")
+        case "$engines" in ''|*[!a-z-]*) echo "::error::browsers '$BROWSERS' is not a space-separated list of engines"; exit 1 ;; esac
         if [ -z "${ImageOS:-}" ] || [ -z "${ImageVersion:-}" ]; then
           echo "::error::ImageOS/ImageVersion unset: not a GitHub-hosted image, so the apt cache has no key"
           exit 1
         fi
         {
-          echo "browsers=ms-playwright-${RUNNER_OS}-${RUNNER_ARCH}-${version}"
-          echo "debs-prefix=chromium-apt-v2-${ImageOS}-${RUNNER_ARCH}-${version}-"
-          echo "debs=chromium-apt-v2-${ImageOS}-${RUNNER_ARCH}-${version}-${ImageVersion}"
+          echo "browsers=ms-playwright-${RUNNER_OS}-${RUNNER_ARCH}-${version}-${engines}"
+          echo "debs-prefix=chromium-apt-v2-${ImageOS}-${RUNNER_ARCH}-${version}-${engines}-"
+          echo "debs=chromium-apt-v2-${ImageOS}-${RUNNER_ARCH}-${version}-${engines}-${ImageVersion}"
         } >>"$GITHUB_OUTPUT"
-        echo "playwright ${version} on ${ImageOS} ${ImageVersion} (${RUNNER_ARCH})"
+        echo "playwright ${version} on ${ImageOS} ${ImageVersion} (${RUNNER_ARCH}): ${BROWSERS}"
 
     - name: Restore the browser
       id: browsers
@@ -67,12 +78,15 @@ runs:
         key: ${{ steps.keys.outputs.debs }}
         restore-keys: ${{ steps.keys.outputs.debs-prefix }}
 
-    - name: Install Chromium with its system packages
+    - name: Install the browsers with their system packages
       shell: bash
       working-directory: ${{ inputs.working-directory }}
-      run: bash "$GITHUB_ACTION_PATH/../../../scripts/ci/install-chromium.sh" "$DEBS_DIR"
+      # BROWSERS is split into one argument per engine on purpose.
+      # shellcheck disable=SC2086
+      run: bash "$GITHUB_ACTION_PATH/../../../scripts/ci/install-chromium.sh" "$DEBS_DIR" $BROWSERS
       env:
         DEBS_DIR: ${{ steps.keys.outputs.debs-dir }}
+        BROWSERS: ${{ inputs.browsers }}
 
     - name: Save the browser
       if: runner.os == 'Linux' && steps.browsers.outputs.cache-hit != 'true'

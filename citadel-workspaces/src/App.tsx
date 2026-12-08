@@ -1,4 +1,4 @@
-import { lazy, Suspense , type LazyExoticComponent } from "react";
+import { lazy, Suspense, useSyncExternalStore, type LazyExoticComponent } from "react";
 import { ThemeProvider } from "next-themes";
 import { ConfirmDialogProvider } from "@/components/shared/confirm-dialog";
 import { PromptDialogProvider } from "@/components/shared/prompt-dialog";
@@ -12,21 +12,30 @@ import WorkspaceApp from "./components/WorkspaceApp";
 import { DocumentTitle } from './components/DocumentTitle';
 import { useSendFailureToasts } from '@/hooks/use-send-failure-toasts';
 import { AppErrorBoundary } from "./components/AppErrorBoundary";
-import { PwaUpdatePrompt } from "./components/pwa/PwaUpdatePrompt";
 import { ThemeColorSync } from "./components/theme/ThemeColorSync";
 import { OfflineBanner } from "./components/pwa/OfflineBanner";
+import { transportReadiness } from "./lib/mobile-onboarding/transport-readiness";
 import { PersistFailureNotice } from "./components/PersistFailureNotice";
 import { PeerRefusalNotice } from "./components/PeerRefusalNotice";
 import { SecurityKeyPromptHost } from "./components/sign-in/SecurityKeyPromptHost";
 import { CallLayer } from "./components/call/CallLayer";
 import { OngoingCallBar } from "./components/call/OngoingCallBar";
+import { agentMode, type AgentMode } from './lib/mobile-onboarding/agent-mode';
 
 // Off the landing critical path (check-bundle-budget): both leave a workspace whose session ended,
 // asking about unsaved editor text first, which only an open workspace can have.
+// Off the landing path: neither draws anything until an update waits or this tab follows another.
+const PwaUpdatePrompt: LazyExoticComponent<() => null> = lazy(() => import("./components/pwa/PwaUpdatePrompt").then((m) => ({ default: m.PwaUpdatePrompt })));
+const AgentNotices: LazyExoticComponent<typeof import("./components/agent-setup/AgentNotices").AgentNotices> = lazy(() => import("./components/agent-setup/AgentNotices").then((m) => ({ default: m.AgentNotices })));
 const SessionEndedWatcher: LazyExoticComponent<() => null> = lazy(() => import("./components/SessionEndedWatcher").then((m) => ({ default: m.SessionEndedWatcher })));
 const ServerReconnectWatcher: LazyExoticComponent<() => null> = lazy(() => import("./components/ServerReconnectWatcher").then((m) => ({ default: m.ServerReconnectWatcher })));
 const SignInNeededWatcher: LazyExoticComponent<() => JSX.Element | null> = lazy(() => import("./components/SignInNeededWatcher").then((m) => ({ default: m.SignInNeededWatcher })));
 const AgentUpdateWatcher: LazyExoticComponent<() => JSX.Element | null> = lazy(() => import("./components/agent-update/AgentUpdateWatcher").then((m) => ({ default: m.AgentUpdateWatcher })));
+/** The in-page agent ships with the page: only an installed agent has updates to offer. */
+function InstalledAgentUpdates(): JSX.Element | null {
+  const mode: AgentMode = useSyncExternalStore(agentMode.subscribe, agentMode.get);
+  return mode === 'worker' ? null : <AgentUpdateWatcher />;
+}
 // The ways out's ports and the bug reporter: needed once a notice offers a control, never for first paint.
 const RecoveryPortsProvider: LazyExoticComponent<() => JSX.Element> = lazy(() => import("./components/recovery-route/RecoveryPortsProvider").then((m) => ({ default: m.RecoveryPortsProvider })));
 
@@ -74,9 +83,10 @@ const App: () => JSX.Element = (): JSX.Element => {
               on which feature raised it. useToast() now renders through Sonner.
             */}
             <Sonner />
-            <PwaUpdatePrompt />
+            <Suspense fallback={null}><PwaUpdatePrompt /></Suspense>
             <ThemeColorSync />
             <OfflineBanner />
+            <Suspense fallback={null}><AgentNotices readiness={transportReadiness} /></Suspense>
             <PersistFailureNotice />
             <PeerRefusalNotice />
             <SecurityKeyPromptHost />
@@ -87,7 +97,7 @@ const App: () => JSX.Element = (): JSX.Element => {
             <CallLayer>
             <BrowserRouter>
               <DocumentTitle />
-              <Suspense fallback={null}><ServerReconnectWatcher /><SessionEndedWatcher /><SignInNeededWatcher /><AgentUpdateWatcher /></Suspense>
+              <Suspense fallback={null}><ServerReconnectWatcher /><SessionEndedWatcher /><SignInNeededWatcher /><InstalledAgentUpdates /></Suspense>
               {/* Inside the router because its Return button navigates, above
                   the routes because a running call has to stay visible on all
                   of them. It lived in CallLayer, which is above the router --

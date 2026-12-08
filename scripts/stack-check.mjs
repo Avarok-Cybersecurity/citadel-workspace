@@ -24,7 +24,7 @@
  * a gate added there is run here with no edit (the app fixtures' --check is one). Left out, by
  * rule rather than by name: the heavy gates (builds of the whole UI), the ones that drive a
  * browser, and the cargo fmt/clippy/test jobs; preflight's NEEDS_MORE_THAN_A_CHECKOUT is already
- * left out of the derivation.
+ * left out of the derivation. By name, with why, only NOT_HERE below; both print as skipped.
  */
 import { appendFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -41,13 +41,25 @@ const flag = (name) => {
 };
 const check = (name, cmd, args, cwd) => ({ name, cmd, args, cwd, env: {} });
 const REBASE = process.argv.includes('--rebase');
-const rebuilds = (c) => c.cmd === 'node' && /^scripts\/build-[\w-]+\.mjs$/.test(c.args[0]) && c.args.includes('--check');
+// Named, not matched: only these write when --check is dropped and build host-dependent bytes from
+// the stack. Others differ (build-cdoc-engine.mjs takes a citadel-docs commit, and its --check
+// already rebuilds that commit on Linux), so a new builder is judged by its plain --check.
+const HOST_BUILT = new Set(['scripts/build-workspace-codec.mjs', 'scripts/build-app-fixtures.mjs', 'scripts/build-first-party-apps.mjs']);
+const rebuilds = (c) => c.cmd === 'node' && HOST_BUILT.has(c.args[0]) && c.args.includes('--check');
 const writer = (c) => ({ ...c, name: `${c.name}, written for the pinned stack`, args: c.args.filter((a) => a !== '--check') });
 const CODEC = check('the vendored workspace codec rebuilds byte for byte', 'node', ['scripts/build-workspace-codec.mjs', '--check'], ROOT);
 
+const skippedHere = [];
+const NOT_HERE = new Map([
+  ['scripts/agent-release-state.mjs', "asked by builds in report mode: the PR that moves the pin makes the bump"],
+  ['scripts/build-cdoc-engine.mjs', 'builds the citadel-docs commit the UI vendors, which no SDK, ILM or agent commit moves'],
+]);
+
 function gates() {
   const { checks } = derivedHookChecks(ROOT);
-  return checks.filter((c) => c.kind !== 'heavy' && (c.cmd === 'node' || !c.relevance?.browser));
+  const cheap = checks.filter((c) => c.kind !== 'heavy' && (c.cmd === 'node' || !c.relevance?.browser));
+  skippedHere.push(...cheap.filter((c) => NOT_HERE.has(c.key)).map((c) => `${c.name} … skipped here (${NOT_HERE.get(c.key)})`));
+  return cheap.filter((c) => !NOT_HERE.has(c.key));
 }
 
 function builds() {
@@ -77,6 +89,7 @@ if (process.argv.includes('--print')) {
 
 const started = Date.now();
 console.log(`stack-check ${part}${REBASE ? ' --rebase' : ''}: ${checks.length} checks`);
+if (!REBASE) for (const line of skippedHere) console.log(`  ${line}`);
 // The writers one at a time: run together, two of them installed the same rustup toolchain at
 // once and one lost the race for its download. (After them, the toolchains are all there.)
 const failed = [];

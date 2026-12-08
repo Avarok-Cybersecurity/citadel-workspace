@@ -24,6 +24,8 @@ import { instanceManager } from './instance-manager';
 import { eventEmitter } from '../event-emitter';
 import { claimedFromChannel, SESSION_CLAIMED, type ClaimedEvent } from './claim-relay';
 import { noticesHeardFromChannel } from './notices-heard-relay';
+import { agentModeFromChannel } from './agent-mode-relay';
+import { agentMode } from '../mobile-onboarding/agent-mode';
 import { noticesHeard } from '../agent-conversations/capabilities';
 import { isFromAnOlderLeadership } from './version-skew';
 import { MEDIA_FRAME_OUT } from './media-frame-relay';
@@ -81,6 +83,11 @@ export function dispatchChannelMessage(
       // The leader holds what its own socket said; a follower takes the leader's word.
       const heard: boolean | null = noticesHeardFromChannel(message.payload);
       if (heard !== null && !instanceManager.isLeader && !isFromAnOlderLeadership(message)) noticesHeard.set(heard);
+      break;
+    }
+    case 'agent-mode': {
+      const mode: 'worker' | 'loopback' | null = agentModeFromChannel(message.payload);
+      if (mode !== null && !instanceManager.isLeader && !isFromAnOlderLeadership(message)) agentMode.set(mode);
       break;
     }
     case 'agent-socket': {

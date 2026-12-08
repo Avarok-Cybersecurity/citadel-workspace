@@ -26,7 +26,8 @@ import { GroupSettingsPanel } from '@/components/chat/GroupSettingsPanel';
 import type { GroupSettingsTab } from '@/components/chat/group-settings-types';
 import { PeerGroupChat } from '@/components/chat/PeerGroupChat';
 import { useGroupConversations } from '@/hooks/use-group-conversations';
-import type { GroupConversation } from '@/types/group';
+import type { GroupConversation, GroupMember } from '@/types/group';
+import { ChatCalendarButton } from '@/components/calendar/chat/ChatCalendarButton';
 import { connectionManager } from '@/lib/connection';
 import { debugLog } from '@/lib/debug-config';
 import { groupGoneMessage, type GoneMessage } from '@/lib/group-conversations/group-gone-message';
@@ -178,6 +179,7 @@ export function GroupChatPage(): JSX.Element {
             <GroupCallControls home={{ kind: 'group', roomId: group.id }} roomName={group.name} members={members} notConnected={[]} />
           ) : null
         }
+        calendar={<ChatCalendarButton chat={{ kind: 'group_chat', groupId: group.id, members: group.members.map((m: GroupMember) => m.username) }} chatName={group.name} />}
       />
 
       {/* Docked above the messages, scoped to this group's call and no other. */}

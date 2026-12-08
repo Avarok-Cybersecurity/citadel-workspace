@@ -19,8 +19,7 @@ const alice: SignedOutSession = { cid: 7n, username: 'alice', reason: 'CID not r
 function agentAnswering(state: ConnectionState, body: Record<string, unknown>): { io: never; asked: () => number } {
   let asked: number = 0;
   const io: Record<string, unknown> = {
-    canSendRequests: (): boolean => true,
-    waitForWebSocketInit: (): Promise<void> => Promise.resolve(),
+    agentTransportFailed: (): boolean => false,
     sendWebSocketMessage: vi.fn(async (message: { GetSessions: { request_id: string } }): Promise<void> => {
       asked++;
       state.getPendingRequest(message.GetSessions.request_id)?.resolve({ ...body, request_id: message.GetSessions.request_id });

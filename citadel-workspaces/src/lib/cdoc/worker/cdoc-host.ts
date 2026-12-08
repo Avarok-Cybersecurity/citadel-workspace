@@ -133,7 +133,7 @@ export class CdocHost {
         return { contentId: req.contentId };
       case 'pictureIds': return { ids: referencedPictureIds(this.requireEditor().modelJson()) };
       case 'apply': case 'applyRemote': case 'hitTest': case 'snapshot': case 'awareness': case 'peerView': case 'pageSizes':
-      case 'stateVector': case 'encodeDiff': case 'encodeDiffChunked': case 'gc': case 'addImage': case 'selectionText': case 'styles': case 'context': case 'tableFrames': case 'exportAs': case 'missingPatterns':
+      case 'stateVector': case 'encodeDiff': case 'encodeDiffChunked': case 'gc': case 'addImage': case 'selectionText': case 'styles': case 'context': case 'tableFrames': case 'imageFrames': case 'landing': case 'exportAs': case 'missingPatterns':
         return serveEditor(engine, this.requireEditor(), req);
       default: {
         const unrouted: never = req;

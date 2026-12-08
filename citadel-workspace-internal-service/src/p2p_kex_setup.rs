@@ -3,8 +3,9 @@
 //! signed with is pinned beside the accounts. A node built without it signs and checks nothing,
 //! so every P2P link it makes is unverified.
 //!
-//! The pins follow the account backend, as the identity's own record does (identity_setup.rs):
-//! they persist exactly when the accounts they belong to do.
+//! The pins, and each account's device standing (root or certified device), follow the account
+//! backend, as the identity's own record does (identity_setup.rs): they persist exactly when the
+//! accounts they belong to do.
 
 use citadel_internal_service::kernel::{p2p_kex, CitadelWorkspaceService};
 use citadel_internal_service_connector::io_interface::IOInterface;
@@ -17,7 +18,7 @@ pub async fn kex_identity<T: IOInterface, R: Ratchet>(
     backend: &BackendType,
 ) -> Result<P2pKexIdentities, String> {
     service
-        .p2p_kex_identity(p2p_kex::peer_key_store_for(backend)?)
+        .p2p_kex_identity(p2p_kex::KexStores::for_backend(backend)?)
         .await
 }
 

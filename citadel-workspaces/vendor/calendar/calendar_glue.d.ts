@@ -34,6 +34,8 @@ export class CalendarEngine {
     resolve(zone: any, local: any): any;
 }
 
+export function __wbg_reset_state(): void;
+
 export function addDays(date: any, days: number): any;
 
 export function addMonths(date: any, months: number): any;
@@ -228,6 +230,13 @@ export function seatsLeft(seats: number, taken: number): number;
 export function shownUpAt(event: any, reader_chain: any): any;
 
 /**
+ * Instantiation's start function, empty. It exists so the glue's `__wbg_reset_state`, which
+ * always calls one, can put a fresh instance in place of one that trapped
+ * (citadel-workspaces/src/lib/calendar/engine/core-instance.ts).
+ */
+export function start(): void;
+
+/**
  * `votes`: `[voter, vote][]`. Each proposal with who said yes and maybe.
  */
 export function tallyPoll(poll: any, votes: any): any;
@@ -326,6 +335,7 @@ export interface InitOutput {
     readonly sdkView: (a: number, b: number, c: number) => void;
     readonly seatsLeft: (a: number, b: number) => number;
     readonly shownUpAt: (a: number, b: number, c: number) => void;
+    readonly start: () => void;
     readonly tallyPoll: (a: number, b: number, c: number) => void;
     readonly upPullTargets: (a: number, b: number) => void;
     readonly weekOf: (a: number, b: number) => void;
@@ -335,6 +345,7 @@ export interface InitOutput {
     readonly __wbindgen_export3: (a: number) => void;
     readonly __wbindgen_add_to_stack_pointer: (a: number) => number;
     readonly __wbindgen_export4: (a: number, b: number, c: number) => void;
+    readonly __wbindgen_start: () => void;
 }
 
 export type SyncInitInput = BufferSource | WebAssembly.Module;

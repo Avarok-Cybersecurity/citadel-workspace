@@ -3,7 +3,7 @@
 //!
 //! The namespace comes from the install (app id and scope key) and the session (the member),
 //! never from the call. A shared write also takes the member's own permission: `EditContent`
-//! on the scope's node for `storage.scope` and for deleting a blob, `EditMdx` on the node for
+//! on the scope's node for `storage.scope` (`SendMessages` in a chat's, `scope_write_permission`) and for deleting a blob, `EditMdx` on the node for
 //! `storage.node`, `ViewContent` on the node for `storage.node.authored`, whose writes land in
 //! the caller's own namespace only (`kernel::apps::storage_authored`). Every write is decided and made under `APPS_LOCK`, against the install as it
 //! is then (`apps_call_storage_write`), so an uninstall's purge and a write never interleave and
@@ -18,6 +18,7 @@ use super::apps_call_blob::{blob_delete, blob_get, blob_put};
 use super::apps_call_storage_authored::list_authored;
 use super::apps_call_storage_write::{kv_write, Write};
 use super::apps_gather::holds_at;
+use crate::kernel::apps::facts::scope_write_permission;
 use crate::kernel::apps::storage::*;
 use crate::kernel::apps::storage_authored::{authored_namespace, Access};
 use crate::kernel::apps::storage_write::app_visible;
@@ -69,11 +70,15 @@ type Addressed = Option<(Namespace, Option<Permission>)>;
 fn namespace_of(
     backend: &KvBackend,
     caller: &Caller<'_>,
+    install: &AppInstall,
     access: Access,
 ) -> Result<Addressed, StorageRefusal> {
     Ok(match backend {
         KvBackend::User => Some((Namespace::User(caller.user.to_string()), None)),
-        KvBackend::Scope => Some((Namespace::Scope, Some(Permission::EditContent))),
+        KvBackend::Scope => Some((
+            Namespace::Scope,
+            Some(scope_write_permission(&install.scope)),
+        )),
         KvBackend::Node { node_id } => {
             Some((Namespace::Node(node_id.clone()), Some(Permission::EditMdx)))
         }
@@ -123,7 +128,8 @@ pub(super) async fn serve_storage<R: Ratchet + Send + Sync + 'static>(
     let backend = &kernel.domain_operations.backend_tx_manager;
     let (kv, writes): (&KvBackend, Vec<KvWrite<'_>>) = match op {
         StorageOps::KvGet(a) => {
-            let Some((namespace, _)) = addressed!(namespace_of(&a.backend, caller, Access::Read))
+            let Some((namespace, _)) =
+                addressed!(namespace_of(&a.backend, caller, install, Access::Read))
             else {
                 return Ok(unavailable("host_local"));
             };
@@ -138,7 +144,8 @@ pub(super) async fn serve_storage<R: Ratchet + Send + Sync + 'static>(
             }));
         }
         StorageOps::KvList(a) => {
-            let Some((namespace, _)) = addressed!(namespace_of(&a.backend, caller, Access::Read))
+            let Some((namespace, _)) =
+                addressed!(namespace_of(&a.backend, caller, install, Access::Read))
             else {
                 return Ok(unavailable("host_local"));
             };
@@ -177,7 +184,8 @@ pub(super) async fn serve_storage<R: Ratchet + Send + Sync + 'static>(
             return Ok(unavailable("files"));
         }
     };
-    let Some((namespace, needs)) = addressed!(namespace_of(kv, caller, Access::Write)) else {
+    let Some((namespace, needs)) = addressed!(namespace_of(kv, caller, install, Access::Write))
+    else {
         return Ok(unavailable("host_local"));
     };
     if let Some(Err(why)) = writes

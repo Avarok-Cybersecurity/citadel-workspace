@@ -230,6 +230,7 @@ jobs:
               -e INTERNAL_SERVICE_ALLOWED_ORIGINS=http://localhost:5291
               -e INTERNAL_SERVICE_STUN_SERVERS=stun.cloudflare.com:3478,stun1.l.google.com:19302,stun4.l.google.com:19302
               -e INTERNAL_SERVICE_IDENTITY_UNLOCK_IDLE_SECS=900
+              -e INTERNAL_SERVICE_DIRECT_PATH=probe_interval_ms=2000,probe_timeout_ms=10000,ack_timeout_ms=10000
 
     steps:
       # FIRST, before the checkout and before ~8 minutes of build. A missing
@@ -458,8 +459,10 @@ jobs:
   #
   # The same condition as `publish`: the full validation passed here, or the gate proved this
   # exact tree passed it as the merged PR -- never on a skip for any other reason. Master only,
-  # as the old trigger's `branches: [master]` was. Deploy itself still refuses a commit that is no
-  # longer master's head, and owns the agent release (plan -> tag -> release-agent.yml).
+  # as the old trigger's `branches: [master]` was. Deploy itself refuses a commit that would roll
+  # production back (older than what is deployed, or off master), not one that is merely no longer
+  # master's head: a merge must not fail the deploy in flight. Deploy runs one at a time, in order,
+  # and owns the agent release (plan -> tag -> release-agent.yml).
   # A dispatch made with the workflow token is the one event that token may start a run with.
   deploy:
     name: Start the deploy

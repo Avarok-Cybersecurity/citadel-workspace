@@ -6,23 +6,16 @@
  * Connect a typed password does: the password comes from the envelope instead
  * of the keyboard, and nothing past this point can tell the difference.
  */
-// Imported for its side effect: it is the listener for the 'session:activated' this
-// module emits. Signed in from a freshly loaded landing page, nothing else had loaded
-// it yet, the event reached nobody, and the P2P registry never started (live: presence
-// unknown for everyone, peer lists empty, on every password sign-in).
-import '@/lib/session-startup-service';
 import { isConnectAlreadyInProgress } from '@/lib/connection/is-connect-in-progress';
 import { websocketService } from "@/lib/websocket-service";
 import { connectionManager } from "@/lib/connection";
-import { eventEmitter } from "@/lib/event-emitter";
-import { postAuthSetup } from '@/lib/post-auth-setup';
-import { setSelectedUser } from "@/lib/tab-context";
 import { debugLog } from '@/lib/debug-config';
 import { awaitConnectOutcome, type ConnectOutcome } from '@/lib/connection/await-connect-outcome';
 import { mapSecuritySettings, type SessionSecuritySettings } from '@/lib/security-utils';
 import type { StoredSessions, StoredSession } from '@/types/session-types';
 import type { SessionInformation } from 'citadel-workspace-client-ts';
-import { sessionLabel, type SessionLabel } from '@/lib/sessions/session-label';
+import type { SessionLabel } from '@/lib/sessions/session-label';
+import { activateSession, labelSession } from './sign-in/activate-session';
 import type { SecuritySettingsState } from './useLoginHandler';
 import { watchKeyChallenges } from '@/lib/sign-in/challenge-watch';
 import type { SignInFactors } from '@/lib/sign-in/types';
@@ -56,11 +49,7 @@ export async function loginWithPassword(
   const storedSessions: StoredSessions = connectionManager.getStoredSessions();
   const storedSession: StoredSession | undefined = storedSessions.sessions.find(s => s.username === username.trim());
   const server: string = requireSignInServer(agentAccounts, username, scope, storedSession?.serverAddress.trim() || null);
-  const labelFor = async (cid: bigint): Promise<SessionLabel> => {
-    connectionManager.invalidateSessionCache();
-    const live: SessionInformation[] = await connectionManager.getActiveSessions();
-    return sessionLabel(cid, username.trim(), live, storedSession);
-  };
+  const labelFor = (cid: bigint): Promise<SessionLabel> => labelSession(cid, username, storedSession);
 
   const requestId: `${string}-${string}-${string}-${string}-${string}` = crypto.randomUUID();
   const outcomePromise: Promise<ConnectOutcome> = awaitConnectOutcome(requestId, CONNECT_TIMEOUT_MS);
@@ -110,22 +99,7 @@ export async function loginWithPassword(
   }
 
   const cid: bigint = outcome.cid;
-  const { serverAddress, fullName } = await labelFor(cid);
-  await connectionManager.handleAuthSuccess({
-    username, fullName, serverAddress,
-    // Stored as chosen too. Persisting the defaults here meant every
-    // reconnect silently downgraded to them as well.
-    securitySettings: chosenSettings, cid,
-  });
-
-  await setSelectedUser({ selectedUsername: username.trim(), selectedServerAddress: serverAddress, selectedCid: cid });
-  await postAuthSetup(cid);
-
-
-  eventEmitter.emit('session:activated', {
-    cid: cid.toString(), username: username.trim(),
-    serverAddress, activationType: 'login',
-  });
+  const { serverAddress } = await activateSession(cid, username, chosenSettings, storedSession);
   // The agent hosts the account's messaging: nothing in this window can fail to start it.
   return { kind: 'signed-in', cid, messagingReady: true, serverAddress };
 }

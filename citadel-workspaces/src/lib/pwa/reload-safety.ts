@@ -10,11 +10,14 @@
  */
 import { notifyEach } from '@/lib/notify-listeners';
 
-const holds: Map<symbol, string> = new Map<symbol, string>();
+/** What holds a reload: a call (or screen share), an upload, an unsaved edit. */
+export type ReloadHold = 'call' | 'upload' | 'unsaved edit';
+
+const holds: Map<symbol, ReloadHold> = new Map<symbol, ReloadHold>();
 const listeners: Set<() => void> = new Set<() => void>();
 
 /** Hold reloads for `reason` until the returned release is called (once; again is a no-op). */
-export function holdReload(reason: string): () => void {
+export function holdReload(reason: ReloadHold): () => void {
   const key: symbol = Symbol(reason);
   holds.set(key, reason);
   return (): void => {
@@ -25,6 +28,11 @@ export function holdReload(reason: string): () => void {
 
 export function reloadIsSafe(): boolean {
   return holds.size === 0;
+}
+
+/** What holds reloads now, each once. */
+export function reloadHolds(): ReloadHold[] {
+  return [...new Set(holds.values())];
 }
 
 /** Calls back when the last hold is released. */

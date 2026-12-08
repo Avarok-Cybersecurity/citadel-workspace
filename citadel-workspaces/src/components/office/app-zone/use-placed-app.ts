@@ -19,6 +19,7 @@ import type { AppZoneEnvironment, AppZoneHandle, ZoneHost } from './app-zone-env
 import { closeReasonFor, type ZoneNext } from './zone-close-reason';
 import { boundTo, zoneView, type ZoneFacts, type ZoneProps, type ZoneView } from './zone-state';
 import { useZoneFacts } from './use-zone-facts';
+import { AppStopped, useAppRun, type AppRun } from './boundary/app-failure';
 
 export interface PlaceholderActions {
   onInstall: () => void;
@@ -89,7 +90,9 @@ export function usePlacedApp(props: ZoneProps, env: AppZoneEnvironment, kind: Pl
 /**
  * Mounts the running app into the host's two slots and closes it with `reasonFor` when it goes.
  * The previous instance's close is settled first (zone-close.ts): the next one (another release)
- * starts only after it, so it never joins a topic the last one is still leaving.
+ * starts only after it, so it never joins a topic the last one is still leaving. The wait is the
+ * boundary's (boundary/app-failure.ts), so it holds across "Reload app" too. Once the host says
+ * the app stopped (zone-surface.ts `data-app-state`), its words go to the app's boundary.
  */
 export function useRuntimeMount(
   running: AppInstall,
@@ -98,13 +101,17 @@ export function useRuntimeMount(
 ): { host: React.RefObject<HTMLDivElement>; toolbar: React.RefObject<HTMLDivElement> } {
   const host: React.RefObject<HTMLDivElement> = useRef<HTMLDivElement>(null);
   const toolbar: React.RefObject<HTMLDivElement> = useRef<HTMLDivElement>(null);
-  const closed: React.MutableRefObject<Promise<void>> = useRef<Promise<void>>(Promise.resolve());
+  const { report, closed }: AppRun = useAppRun();
   useEffect(() => {
     const canvas: HTMLDivElement | null = host.current;
     const bar: HTMLDivElement | null = toolbar.current;
     if (canvas === null || bar === null) return undefined;
     let live: boolean = true;
     let handle: AppZoneHandle | null = null;
+    const watch: MutationObserver = new MutationObserver((): void => {
+      if (canvas.dataset.appState === 'stopped') report(new AppStopped(canvas.textContent ?? ''));
+    });
+    watch.observe(canvas, { attributes: true, attributeFilter: ['data-app-state'] });
     void closed.current.then((): void => {
       if (live) handle = mount({ canvas, toolbar: bar });
     });
@@ -113,8 +120,9 @@ export function useRuntimeMount(
     // (still waiting on the last close) has nothing to close, and the last close is still the wait.
     return (): void => {
       live = false;
+      watch.disconnect();
       if (handle !== null) closed.current = handle.close(reasonFor(running));
     };
-  }, [running, mount, reasonFor]);
+  }, [running, mount, reasonFor, report, closed]);
   return { host, toolbar };
 }

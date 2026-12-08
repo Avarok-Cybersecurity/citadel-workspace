@@ -3,18 +3,18 @@
  * read to their ends; every count is checked against the bytes left before anything is sized.
  */
 import type { EditorPosition, PtRect } from '../editor-commands';
-import type { EditorContext, GridCell, ImageAtSelection, RowHeightRule, TableAtSelection, TableFrame, TableSizes } from '../context-values';
+import type { EditorContext, GridCell, ImageAtSelection, ImageCrop, RowHeightRule, TableAtSelection, TableFrame, TableSizes } from '../context-values';
 import { RecordReader } from './decode-records';
 import { RecordError } from './record-writer';
 
-function optional<T>(r: RecordReader, read: () => T): T | null {
+export function optional<T>(r: RecordReader, read: () => T): T | null {
   const tag: number = r.u8();
   if (tag === 0) return null;
   if (tag === 1) return read();
   throw new RecordError(`option tag ${tag}`);
 }
 
-function flag(r: RecordReader): boolean {
+export function flag(r: RecordReader): boolean {
   const b: number = r.u8();
   if (b > 1) throw new RecordError(`flag ${b}`);
   return b === 1;
@@ -39,17 +39,21 @@ function sizes(r: RecordReader): TableSizes {
   return { at, columnWidths, rowHeights };
 }
 
-function rect(r: RecordReader): PtRect {
+export function rect(r: RecordReader): PtRect {
   return { x: r.zz(), y: r.zz(), width: r.zz(), height: r.zz() };
+}
+
+export function crop(r: RecordReader): ImageCrop | null {
+  return optional(r, (): ImageCrop => ({ left: r.uv(), top: r.uv(), right: r.uv(), bottom: r.uv() }));
 }
 
 export function decodeContext(bytes: Uint8Array): EditorContext {
   const r: RecordReader = new RecordReader(bytes);
-  r.magic('CDX', 1);
+  r.magic('CDX', 2);
   const link: string | null = optional(r, (): string => r.str());
   const image: ImageAtSelection | null = optional(r, (): ImageAtSelection => ({
     from: r.position(), to: r.position(), contentId: r.str(), alt: optional(r, (): string => r.str()),
-    width: r.zz(), height: r.zz(), selected: flag(r),
+    width: r.zz(), height: r.zz(), crop: crop(r), selected: flag(r),
   }));
   const table: TableAtSelection | null = optional(r, (): TableAtSelection => ({
     cell: gridCell(r), rows: r.uv(), cols: r.uv(), canMerge: flag(r), sizes: sizes(r),

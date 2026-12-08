@@ -182,14 +182,15 @@ async function testProfileEdit(page: Page): Promise<boolean> {
   if (!(await isVisibleWithin(dialog, 3000))) return false;
 
   // Try editing display name
-  const nameInput = page.locator('input[name="displayName"], input[placeholder*="name"], input[placeholder*="Name"]').first();
+  // Within the dialog: the Calendar column beside the page has fields and a submit of its own.
+  const nameInput = dialog.locator('input[name="displayName"], input[placeholder*="name"], input[placeholder*="Name"]').first();
   if (await isVisibleWithin(nameInput, 3000)) {
     const originalValue = await nameInput.inputValue();
     await nameInput.fill('Updated Name');
     await sleep(300);
 
     // Look for Save button
-    const saveBtn = page.locator('button:has-text("Save"), button:has-text("Update"), button[type="submit"]').first();
+    const saveBtn = dialog.locator('button:has-text("Save"), button:has-text("Update"), button[type="submit"]').first();
     if (await isVisibleWithin(saveBtn, 2000)) {
       console.log('  Profile edit fields found and editable');
       // Restore original value
