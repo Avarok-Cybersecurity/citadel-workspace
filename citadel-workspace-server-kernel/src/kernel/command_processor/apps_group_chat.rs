@@ -1,20 +1,39 @@
 //! `SetGroupChatMember`: a peer group's installs follow who is in the group. The kernel cannot see
-//! a peer group, so a `GroupChat` install names its members; when one joins or leaves, a member
-//! the install already names says so, and the install reaches the joiner, or stops reaching the
-//! one who left, from then on. Its store is keyed by the group's id (`group:<id>`), so the
-//! calendar is the same one before and after. The other members are told to read their installs
-//! again (apps_notice.rs), so a page that lost one drops it.
+//! a peer group, so a `GroupChat` install names its members, and the kernel cannot check a claim
+//! about the group against the group itself. So it takes such a claim only from those the install
+//! already trusts with the whole install: its installer, or someone who manages the workspace's
+//! apps. Anyone else may say only that they themselves left. When the installer leaves, the
+//! earliest-joined member still named takes the installer's place, so the group's updates go on.
+//! The store is keyed by the group's id (`group:<id>`), so the calendar stays the same one; the
+//! other members are told to read their installs again (apps_notice.rs).
 
 use super::apps::{finish, Answer, Caller, Step};
 use super::apps_ihttp_target::reaches;
+use super::apps_member::is_manager;
 use crate::kernel::async_kernel::AsyncWorkspaceServerKernel;
 use crate::kernel::transaction::apps_store::APPS_LOCK;
 use citadel_sdk::prelude::Ratchet;
 use citadel_workspace_types::apps::InstallScope;
 use citadel_workspace_types::apps_install::{AppInstall, AppsRefusal};
 use citadel_workspace_types::apps_responses::AppsResponse;
+use citadel_workspace_types::structs::Permission;
 
-/// `install` with `username` in or out of its members; None if that changes nothing. Pure.
+/// Whether `caller` may say `username` joined (`member`) or left `install`: its installer or an
+/// apps manager may say either of anyone; a member named in it, only that they left. Pure.
+pub(super) fn may_set_member(
+    install: &AppInstall,
+    caller: &str,
+    manager: bool,
+    username: &str,
+    member: bool,
+) -> bool {
+    let leaving_myself =
+        !member && username == caller && install.scope.named_members().iter().any(|m| m == caller);
+    manager || install.installed_by == caller || leaving_myself
+}
+
+/// `install` with `username` in or out of its members, the installer handed to the earliest-joined
+/// member left when it was they who left; None if that changes nothing. Pure.
 pub(super) fn with_member(
     install: &AppInstall,
     username: &str,
@@ -32,6 +51,11 @@ pub(super) fn with_member(
             members.push(username.to_string());
         } else {
             members.retain(|m| m != username);
+            if next.installed_by == username {
+                if let Some(earliest) = members.first() {
+                    next.installed_by = earliest.clone();
+                }
+            }
         }
     }
     Some(next)
@@ -55,6 +79,7 @@ async fn set_member<R: Ratchet + Send + Sync + 'static>(
     member: bool,
 ) -> Step<AppsResponse> {
     let backend = &kernel.domain_operations.backend_tx_manager;
+    let manager = is_manager(kernel, caller).await?;
     let _guard = APPS_LOCK.lock().await;
     let callers: Vec<AppInstall> = backend
         .all_app_installs()
@@ -63,13 +88,22 @@ async fn set_member<R: Ratchet + Send + Sync + 'static>(
         .filter(
             |i| matches!(&i.scope, InstallScope::GroupChat { group_id: g, .. } if g == group_id),
         )
-        .filter(|i| i.scope.named_members().iter().any(|m| m == caller.user))
+        .filter(|i| manager || i.scope.named_members().iter().any(|m| m == caller.user))
         .collect();
     if callers.is_empty() {
         return Err(AppsRefusal::Unavailable.into());
     }
+    // Each install is changed only by those it trusts; another installer's install in the same
+    // group is theirs to change.
+    let trusted: Vec<&AppInstall> = callers
+        .iter()
+        .filter(|i| may_set_member(i, caller.user, manager, username, member))
+        .collect();
+    if trusted.is_empty() {
+        return Err(AppsRefusal::PermissionRequired(Permission::AppManage).into());
+    }
     let mut changed = Vec::new();
-    for install in &callers {
+    for install in trusted {
         let Some(next) = with_member(install, username, member) else {
             continue;
         };

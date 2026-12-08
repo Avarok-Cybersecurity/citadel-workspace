@@ -173,9 +173,11 @@ pub enum AppsRequest {
         frame: Vec<u8>,
     },
     /// A peer group's member joined (`member`) or left: every `GroupChat` install for
-    /// `group_id` the caller is named in reaches them from now on, or no longer does. The kernel
-    /// cannot see a peer group, so it takes the word of a member the installs already name, as
-    /// it took the installer's list; a joiner must still be inside the app's audience.
+    /// `group_id` the caller is named in (every one, for an apps manager) reaches them from now
+    /// on, or no longer does. The kernel cannot see a peer group, so only an install's installer
+    /// or an apps manager may say this of anyone; a member may say only that they left. A joiner
+    /// must be inside the app's audience; an installer who leaves hands the install to the
+    /// earliest-joined member left.
     SetGroupChatMember {
         group_id: String,
         username: String,

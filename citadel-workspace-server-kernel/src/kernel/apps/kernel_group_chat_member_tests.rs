@@ -1,8 +1,9 @@
 //! A group chat's Calendar follows the group: someone who joins reaches it, someone who leaves no
 //! longer does, the store stays the group's own throughout, and the other members are told to
-//! read their installs again. Only a member the group's installs already name may say who
-//! joined or left, a joiner must be someone the app may reach, and the last member cannot be
-//! taken out (they remove the Calendar instead).
+//! read their installs again. The kernel cannot check a claim about the group, so only the
+//! installer or an apps manager may add anyone or remove someone else; a member may only leave.
+//! An installer who leaves hands the install to the earliest-joined member left. A joiner must be
+//! someone the app may reach, and the last member cannot be taken out (they remove it instead).
 
 use super::kernel_call_tests::{get, set, value};
 use super::kernel_chat_first_party_tests::add;
@@ -104,18 +105,93 @@ async fn whoever_joins_the_group_reaches_its_calendar_and_whoever_leaves_does_no
     );
 }
 
+const NOT_YOURS: AppsResponse = AppsResponse::Refused(AppsRefusal::PermissionRequired(
+    citadel_workspace_types::structs::Permission::AppManage,
+));
+
 #[tokio::test]
-async fn only_a_member_the_group_s_installs_name_may_say_who_is_in_it() {
+async fn someone_outside_the_group_cannot_add_themselves() {
     let (kernel, _) = provisioned().await;
     let id = group_install(&kernel, &["alice", "bob"]).await;
-    for outsider in ["ed", "boss"] {
-        assert_eq!(
-            ask(&kernel, outsider, set_member(outsider, true)).await,
-            AppsResponse::Refused(AppsRefusal::Unavailable),
-            "{outsider} is not in the group"
-        );
-    }
+    assert_eq!(
+        ask(&kernel, "ed", set_member("ed", true)).await,
+        AppsResponse::Refused(AppsRefusal::Unavailable),
+        "ed is not in the group"
+    );
     assert!(!reads(&kernel, "ed", &id).await);
+}
+
+#[tokio::test]
+async fn a_member_who_did_not_add_it_cannot_add_anyone() {
+    let (kernel, _) = provisioned().await;
+    let id = group_install(&kernel, &["alice", "bob"]).await;
+    assert_eq!(ask(&kernel, "bob", set_member("ed", true)).await, NOT_YOURS);
+    assert!(!reads(&kernel, "ed", &id).await, "bob could not let ed in");
+}
+
+#[tokio::test]
+async fn a_member_who_did_not_add_it_cannot_remove_another_only_themselves() {
+    let (kernel, _) = provisioned().await;
+    let id = group_install(&kernel, &["alice", "bob", "ed"]).await;
+    assert_eq!(
+        ask(&kernel, "bob", set_member("ed", false)).await,
+        NOT_YOURS
+    );
+    assert!(reads(&kernel, "ed", &id).await, "bob could not lock ed out");
+    assert_eq!(
+        ask(&kernel, "bob", set_member("bob", false)).await,
+        changed(GROUP, "bob", false, &[&id])
+    );
+    assert!(!reads(&kernel, "bob", &id).await);
+}
+
+#[tokio::test]
+async fn an_apps_manager_may_add_someone_to_a_group_they_are_not_in() {
+    let (kernel, _) = provisioned().await;
+    let id = group_install(&kernel, &["alice", "bob"]).await;
+    assert_eq!(
+        ask(&kernel, "boss", set_member("ed", true)).await,
+        changed(GROUP, "ed", true, &[&id])
+    );
+    assert!(reads(&kernel, "ed", &id).await);
+}
+
+#[tokio::test]
+async fn an_installer_who_leaves_hands_the_install_to_the_earliest_joined_member_left() {
+    let (kernel, _) = provisioned().await;
+    let id = group_install(&kernel, &["alice", "bob"]).await;
+    assert_eq!(
+        ask(&kernel, "alice", set_member("ed", true)).await,
+        changed(GROUP, "ed", true, &[&id])
+    );
+    assert_eq!(
+        ask(&kernel, "alice", set_member("alice", false)).await,
+        changed(GROUP, "alice", false, &[&id])
+    );
+    assert!(!reads(&kernel, "alice", &id).await, "alice left");
+    assert_eq!(
+        ask(&kernel, "ed", set_member("bob", false)).await,
+        NOT_YOURS,
+        "ed joined after bob"
+    );
+    assert_eq!(
+        ask(&kernel, "bob", set_member("ed", false)).await,
+        changed(GROUP, "ed", false, &[&id]),
+        "bob holds it now"
+    );
+    let removed = ask(
+        &kernel,
+        "bob",
+        AppsRequest::Uninstall {
+            install_id: id.clone(),
+            purge_storage: false,
+        },
+    )
+    .await;
+    assert!(
+        matches!(removed, AppsResponse::Uninstalled { .. }),
+        "bob may remove it as its installer: {removed:?}"
+    );
 }
 
 #[tokio::test]
