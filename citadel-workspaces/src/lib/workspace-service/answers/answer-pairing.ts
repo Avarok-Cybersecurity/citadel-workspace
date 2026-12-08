@@ -8,7 +8,9 @@
  *
  * Every frame is held here for a short while; a pairing frame takes the held frame its digest
  * names. One that names no held frame -- the agent kept the answer, or it aged out -- ends its
- * request with no answer, never with another frame. Nothing is held unless the server pairs.
+ * request with no answer, never with another frame. Nothing is held unless the server pairs, or a
+ * request already sent with an id still waits: the page sets its connection again while it sets
+ * a session up, and a request in flight then must not lose the answer its pairing frame names.
  */
 import { isVariant, type WorkspaceProtocolResponse } from 'citadel-workspace-client-ts';
 
@@ -37,7 +39,7 @@ export class AnswerPairing {
   /** Set from ServerCapabilities; cleared whenever the session's connection is set again. */
   setServerPairs(pairs: boolean): void {
     this.pairs = pairs;
-    if (!pairs) this.held = [];
+    if (!pairs && this.waiting.size === 0) this.held = [];
   }
 
   /** The answer to `requestId`, once its pairing frame names it; null when it names none held. */
@@ -57,7 +59,7 @@ export class AnswerPairing {
       });
       return true;
     }
-    if (!this.pairs) return false;
+    if (!this.pairs && this.waiting.size === 0) return false;
     const at: number = this.now();
     this.held = [...this.fresh(at), { bytes, response, at }].slice(-HELD_FRAMES);
     return false;
