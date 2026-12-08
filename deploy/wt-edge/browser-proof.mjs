@@ -12,8 +12,9 @@
  * (serverCertificateHashes) instead of the WebPKI. With --expect-edge up it proves:
  *   1. a session to an existing workspace is ready (the edge dialled it and it took the socket),
  *      and a bidirectional stream carries bytes to it;
- *   2. a session to a workspace that does not exist is refused (negative control: an edge that
- *      answered without dialling would pass 1 and fail here);
+ *   2. a session to a workspace that does not exist is refused, and promptly (negative control: an
+ *      edge that answered without dialling would pass 1 and fail here; a lost path fails the same
+ *      way in the browser, but only after its handshake timeout, so a slow failure is not a refusal);
  *   3. the race picks WebTransport.
  * With --expect-edge down it proves the race falls back to the WebSocket, and how long it took.
  */
@@ -91,6 +92,9 @@ try {
       { target, hash: args["cert-hash"] ?? null, headStart: HEAD_START_MS },
     );
 
+  // The edge refuses after one QUIC handshake and one upstream dial (about 0.5-1 s); Chromium gives
+  // up on a path that drops packets only after 4 s or more.
+  const REFUSED_WITHIN_MS = 3000;
   const wt = (s) => `https://${s}.wt.avarok.net${port}/`;
   const ws = (s) => `wss://${s}.work.avarok.net/`;
   if (expect === "up") {
@@ -98,7 +102,7 @@ try {
     check(`a session to ${slug} is ready and carries bytes`, real.ok, JSON.stringify(real));
     const missing = `no-such-workspace-${Date.now()}`;
     const refused = await probe({ kind: "session", wt: wt(missing) });
-    check("a session to a workspace that does not exist is refused", !refused.ok, JSON.stringify(refused));
+    check("a session to a workspace that does not exist is refused", !refused.ok && refused.ms < REFUSED_WITHIN_MS, JSON.stringify(refused));
     const race = await probe({ kind: "race", wt: wt(slug), ws: ws(slug) });
     check("the race picks WebTransport", race.route === "webtransport", JSON.stringify(race));
   } else {
