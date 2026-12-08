@@ -5,8 +5,8 @@
  * when the server refuses, with a way to try again. Opened, the question has focus; cancelled (or Escape), focus is back on
  * the button. Over the real uninstall rule and the marketplace's confirmation.
  */
-import { describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { describe, expect, it, vi, type Mock } from 'vitest';
+import { fireEvent, render, screen, waitFor, within, type RenderResult } from '@testing-library/react';
 import type { AppInstall } from 'citadel-workspace-client-ts';
 import { installOf } from '@/test/app-install-fixture';
 import { CALENDAR_APP_ID } from '@/lib/calendar/app-id';
@@ -19,9 +19,11 @@ const INSTALL: AppInstall = installOf(CALENDAR_APP_ID, { PeerChat: { members: ['
 
 type Asked = { installId: string; purge: boolean };
 
-const NOTHING = (): void => undefined;
+const NOTHING: () => void = (): void => undefined;
 
-function envFor(me: string, managesApps: Tri, answer: AppsResult<string>): { env: Pick<AppZoneEnvironment, 'me' | 'managesApps' | 'data'>; asked: Asked[] } {
+type Env = { env: Pick<AppZoneEnvironment, 'me' | 'managesApps' | 'data'>; asked: Asked[] };
+
+function envFor(me: string, managesApps: Tri, answer: AppsResult<string>): Env {
   const asked: Asked[] = [];
   const refuse = (): never => { throw new Error('removing asks for nothing else'); };
   const data: ZoneDataPort = {
@@ -33,8 +35,8 @@ function envFor(me: string, managesApps: Tri, answer: AppsResult<string>): { env
 
 describe("whoever added a chat's Calendar may remove it", () => {
   it('is offered to whoever added it, says everyone loses it, and keeps the events when asked to', async () => {
-    const { env, asked } = envFor('alice', 'no', { ok: true, value: 'with-bob' });
-    const removed = vi.fn();
+    const { env, asked }: Env = envFor('alice', 'no', { ok: true, value: 'with-bob' });
+    const removed: Mock<() => void> = vi.fn<() => void>();
     render(<ChatCalendarRemove env={env} install={INSTALL} onRemoved={removed} />);
     fireEvent.click(screen.getByRole('button', { name: 'Remove from this chat' }));
     expect(screen.getByTestId('chat-calendar-remove').textContent).toContain('Everyone in this chat loses its Calendar, not only you.');
@@ -47,7 +49,7 @@ describe("whoever added a chat's Calendar may remove it", () => {
   });
 
   it('gives focus back to its button when cancelled, by Cancel or Escape', async () => {
-    const { env, asked } = envFor('alice', 'no', { ok: true, value: 'with-bob' });
+    const { env, asked }: Env = envFor('alice', 'no', { ok: true, value: 'with-bob' });
     render(<ChatCalendarRemove env={env} install={INSTALL} onRemoved={NOTHING} />);
     fireEvent.click(screen.getByRole('button', { name: 'Remove from this chat' }));
     fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
@@ -59,17 +61,17 @@ describe("whoever added a chat's Calendar may remove it", () => {
   });
 
   it('is offered to someone who manages the apps, and to no other member', () => {
-    const admin = envFor('boss', 'yes', { ok: true, value: 'with-bob' });
-    const { unmount } = render(<ChatCalendarRemove env={admin.env} install={INSTALL} onRemoved={NOTHING} />);
+    const admin: Env = envFor('boss', 'yes', { ok: true, value: 'with-bob' });
+    const { unmount }: RenderResult = render(<ChatCalendarRemove env={admin.env} install={INSTALL} onRemoved={NOTHING} />);
     expect(screen.getByRole('button', { name: 'Remove from this chat' })).toBeTruthy();
     unmount();
-    const bob = envFor('bob', 'no', { ok: true, value: 'with-bob' });
+    const bob: Env = envFor('bob', 'no', { ok: true, value: 'with-bob' });
     render(<ChatCalendarRemove env={bob.env} install={INSTALL} onRemoved={NOTHING} />);
     expect(screen.queryByTestId('chat-calendar-remove')).toBeNull();
   });
 
   it("says why when the server refuses, and removes it again with the same choice on Try again", async () => {
-    const { env, asked } = envFor('alice', 'no', { ok: false, refusal: 'Unavailable' });
+    const { env, asked }: Env = envFor('alice', 'no', { ok: false, refusal: 'Unavailable' });
     render(<ChatCalendarRemove env={env} install={INSTALL} onRemoved={NOTHING} />);
     const outcome: HTMLElement = screen.getByTestId('chat-calendar-remove-outcome');
     expect(outcome.getAttribute('aria-live')).toBe('assertive');

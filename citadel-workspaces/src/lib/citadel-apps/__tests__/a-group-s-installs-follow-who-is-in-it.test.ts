@@ -5,7 +5,7 @@
  * only means "no install of this group names you" is quiet; any other is reported. Stopped, it
  * tells nothing more. Over the real follower, with the page's event emitter.
  */
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi, type MockInstance } from 'vitest';
 import { EventEmitter } from '@/lib/event-emitter';
 import type { AppsResult } from '@/lib/workspace-service/apps-operations';
 import { followGroupChatMembership, type GroupChatMembershipIo, type MembershipEvent } from '../group-chat-membership';
@@ -13,7 +13,9 @@ import { followGroupChatMembership, type GroupChatMembershipIo, type MembershipE
 type Sent = { groupId: string; username: string; member: boolean };
 type Change = { groupId: string; memberCid: bigint };
 
-function page(answer: AppsResult<string[]>): { io: GroupChatMembershipIo; sent: Sent[]; emit: (event: MembershipEvent, change: Change) => void } {
+type Page = { io: GroupChatMembershipIo; sent: Sent[]; emit: (event: MembershipEvent, change: Change) => void };
+
+function page(answer: AppsResult<string[]>): Page {
   const events: EventEmitter = new EventEmitter();
   const sent: Sent[] = [];
   const names: ReadonlyMap<bigint, string> = new Map<bigint, string>([[7n, 'dana'], [8n, 'erin']]);
@@ -34,7 +36,7 @@ afterEach(() => vi.restoreAllMocks());
 
 describe("a group's installs follow who is in it", () => {
   it('tells the server who joined and who left, by username, and nothing once stopped', async () => {
-    const p = page({ ok: true, value: ['cal'] });
+    const p: Page = page({ ok: true, value: ['cal'] });
     const stop: () => void = followGroupChatMembership(p.io);
     p.emit('group:member-joined', { groupId: '5:9', memberCid: 7n });
     p.emit('group:member-left', { groupId: '5:9', memberCid: 8n });
@@ -46,13 +48,13 @@ describe("a group's installs follow who is in it", () => {
   });
 
   it('is quiet when no install of the group names this member, and says so for any other refusal', async () => {
-    const errors = vi.spyOn(console, 'error').mockImplementation((): void => undefined);
-    const quiet = page({ ok: false, refusal: 'Unavailable' });
+    const errors: MockInstance<typeof console.error> = vi.spyOn(console, 'error').mockImplementation((): void => undefined);
+    const quiet: Page = page({ ok: false, refusal: 'Unavailable' });
     followGroupChatMembership(quiet.io);
     quiet.emit('group:member-joined', { groupId: '5:9', memberCid: 7n });
     await settle();
     expect(errors).not.toHaveBeenCalled();
-    const loud = page({ ok: false, refusal: 'ScopeOutsideAudience' });
+    const loud: Page = page({ ok: false, refusal: 'ScopeOutsideAudience' });
     followGroupChatMembership(loud.io);
     loud.emit('group:member-joined', { groupId: '5:9', memberCid: 7n });
     await settle();
