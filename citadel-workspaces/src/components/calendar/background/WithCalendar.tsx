@@ -72,7 +72,8 @@ function Bound({ runtime, tab, children }: { runtime: AppZoneRuntime; tab: AppTa
   return <>{children({ kind: 'ready', ports, engine, name: tab.manifest.name, tab, glue: binding.instance })}</>;
 }
 
-function Placed({ me, purpose, children }: WithCalendarProps): JSX.Element {
+/** The same, inside a zone environment a caller already provides (one apps read for the caller and the Calendar). */
+export function WithCalendarHere({ me, purpose, children }: WithCalendarProps): JSX.Element {
   const env: AppZoneEnvironment | null = useContext(AppZoneContext);
   if (env === null) throw new Error('WithCalendar renders its own zone environment');
   const { view, waiting, actions, facts }: PlacedApp = usePlacedApp({ app: CALENDAR_APP_ID, zone: purpose, height: 0, floor: null }, env, 'tab', null);
@@ -92,7 +93,7 @@ function Placed({ me, purpose, children }: WithCalendarProps): JSX.Element {
 export function WithCalendar(props: WithCalendarProps): JSX.Element {
   return (
     <AppZonePage nodeId={WORKSPACE_ROOT_ID} runtime={pageZoneRuntime}>
-      <Placed {...props} />
+      <WithCalendarHere {...props} />
     </AppZonePage>
   );
 }

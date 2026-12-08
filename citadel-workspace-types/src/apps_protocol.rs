@@ -172,6 +172,15 @@ pub enum AppsRequest {
         #[serde(with = "citadel_internal_service_types::wire_bytes")]
         frame: Vec<u8>,
     },
+    /// A peer group's member joined (`member`) or left: every `GroupChat` install for
+    /// `group_id` the caller is named in reaches them from now on, or no longer does. The kernel
+    /// cannot see a peer group, so it takes the word of a member the installs already name, as
+    /// it took the installer's list; a joiner must still be inside the app's audience.
+    SetGroupChatMember {
+        group_id: String,
+        username: String,
+        member: bool,
+    },
 }
 
 /// Where the manifest an install or update takes comes from.

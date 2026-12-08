@@ -17,6 +17,9 @@ import { useEffect, useState } from 'react';
 import * as glue from '../../../vendor/calendar/calendar_glue.js';
 import wasmUrl from '../../../public/calendar/calendar_glue_bg.wasm?url';
 import { ChatCalendarHere } from '@/components/calendar/chat/ChatCalendar';
+import { CalendarSideHere } from '@/components/calendar/side/CalendarSide';
+import { SIDE_COLUMN_CLASS, SIDE_SHEET_CLASS } from '@/components/calendar/side/CalendarSideHost';
+import { SIDE_COLUMN_MIN_PX } from '@/components/calendar/side/side-layout';
 import { ChatCalendarButton } from '@/components/calendar/chat/ChatCalendarButton';
 import { P2PChatHeader } from '@/components/p2p/P2PChatHeader';
 import { AppsModal } from '@/components/citadel-apps/marketplace/AppsModal';
@@ -66,6 +69,8 @@ const CHAT_INSTALLS = [
   installOf(CALENDAR_APP_ID, { GroupChat: { group_id: 'g-design', members: PEOPLE } }, { id: 'design', granted: GRANTED }),
   installOf(CALENDAR_APP_ID, { PeerChat: { members: ['alice', 'carol'] } }, { id: 'with-carol', granted: GRANTED }),
 ];
+/** The workspace's Calendar, for the column: without topics it starts as is; with them it asks first. */
+const workspaceInstall = (asks) => installOf(CALENDAR_APP_ID, 'Workspace', { id: 'ws', granted: asks ? [...GRANTED, 'group.topic.subscribe', 'group.topic.publish'] : GRANTED });
 const member = (username) => ({ id: username, createdAt: 0, updatedAt: 0, username, displayName: username, isOnline: null, banned: false });
 const once = (from, to) => ({ once: { start_ms: utc(from), end_ms: utc(to) } });
 
@@ -124,24 +129,30 @@ function runtimeOver(storeOf) {
  * @property {ReturnType<typeof zoneClaims>} claims
  */
 
-function Chat({ seeded }) {
+/**
+ * `column`: null draws the chat's Calendar; otherwise the Calendar column, `asks` whether its workspace install waits on alice's OK.
+ * @param {{ seeded: boolean, column?: { asks: boolean } | null }} props
+ */
+function Chat({ seeded, column = null }) {
+  const columnAsks = column === null ? null : column.asks;
   const [world, setWorld] = useState(/** @type {World | null} */ (null));
   const [me, setMe] = useState('alice');
   useEffect(() => {
     glue.default({ module_or_path: wasmUrl }).then(() => {
       const engine = new CalendarEngine(glue, intlOffsetAt());
-      const kernel = new FakeAppsKernel({ me: 'alice', visible: [CALENDAR], hidden: [], installs: seeded ? [...CHAT_INSTALLS] : [], permissions: HELD, disabled: new Set() });
+      const kernel = new FakeAppsKernel({ me: 'alice', visible: [CALENDAR], hidden: [], installs: [...(columnAsks === null ? [] : [workspaceInstall(columnAsks)]), ...(seeded ? CHAT_INSTALLS : [])], permissions: HELD, disabled: new Set() });
       window.__installs = () => kernel.world.installs.map((i) => i.scope);
       setWorld({ kernel, runtime: runtimeOver(stores(engine, seeded)), data: zoneDataFrom(kernel), claims: zoneClaims() });
     });
-  }, [seeded]);
+  }, [seeded, columnAsks]);
   const request = useAppsModalRequest();
   if (world === null) return <p>Loading the calendar</p>;
   const reload = () => setWorld((w) => (w === null ? w : { ...w, data: zoneDataFrom(w.kernel) }));
   // The page reads the installs again when an install changes (AppZonePage.tsx, on `workspace:apps`).
   const transport = { request: async (r, isOurs) => { const a = await world.kernel.request(r, isOurs); if (typeof r === 'object' && 'Install' in r) reload(); return a; } };
   /** @type {import('@/components/office/app-zone/app-zone-environment').ZoneDataPort} */
-  const data = { ...world.data, install: async (choice) => { const r = await world.data.install(choice); reload(); return r; } };
+  // The page reads its installs again after an install changes (AppZonePage.tsx, on `workspace:apps`); here, after the fake's answer.
+  const data = { ...world.data, install: async (choice) => { const r = await world.data.install(choice); reload(); return r; }, uninstall: async (id, purge) => { const r = await world.data.uninstall(id, purge); reload(); return r; } };
   /** @type {import('@/components/office/app-zone/app-zone-environment').AppZoneEnvironment} */
   const env = { nodeId: WORKSPACE_ROOT_ID, me, ancestors: [], mayInstall: 'yes', managesApps: 'no', data, reload, runtime: world.runtime, openLink: () => {}, linkUrl: () => '', copyText: async () => {}, ...world.claims };
   const viewer = { me: 'alice', rootId: WORKSPACE_ROOT_ID, nodeId: null, chat: request?.kind === 'chat' ? request.chat : null, nodeName: () => null, ancestors: () => [], authority: { holds: (p) => (HELD.has(p) ? 'yes' : 'no') }, reach: () => ({ people: 3, pagesBelow: 0 }), members: PEOPLE, serverAddress: null, origin: window.location.origin };
@@ -152,7 +163,10 @@ function Chat({ seeded }) {
       <main className="mx-auto w-full min-w-0 max-w-6xl">
         {seeded && me === 'alice' && <button type="button" className="m-[16px] h-[44px] rounded-xl border border-control-border px-[16px]" data-testid="harness-as-bob" onClick={() => setMe('bob')}>Open as bob</button>}
         <AppZoneContext.Provider value={env}>
-          <ChatCalendarHere key={me} chat={me === 'alice' ? DESIGN : AS_BOB} me={me} narrow={false} />
+          {columnAsks === null
+            ? <ChatCalendarHere key={me} chat={me === 'alice' ? DESIGN : AS_BOB} me={me} narrow={false} />
+            // The column's own box where the app shows a column, the sheet's where it shows a sheet (CalendarSideHost.tsx).
+            : <aside aria-label="Calendar" data-testid="calendar-side" className={window.innerWidth >= SIDE_COLUMN_MIN_PX ? `${SIDE_COLUMN_CLASS} h-[800px]` : `${SIDE_SHEET_CLASS} h-[800px]`}><CalendarSideHere me={me} /></aside>}
         </AppZoneContext.Provider>
       </main>
       {request !== null && <AppsModal open onOpenChange={(open) => { if (!open) closeAppsModal(); }} request={request} deps={{ transport, fetchText: async () => JSON.stringify({ format: 1, catalogue_version: 1, entries: [] }), clock: browserClock }} viewer={viewer} />}
@@ -189,4 +203,6 @@ export const CALENDAR_CHAT_SCENARIOS = {
   'calendar-chat': () => <Chat seeded />,
   'calendar-chat-absent': () => <Chat seeded={false} />,
   'calendar-chat-header': () => <Header />,
+  'calendar-column': () => <Chat seeded column={{ asks: false }} />,
+  'calendar-column-asks': () => <Chat seeded={false} column={{ asks: true }} />,
 };

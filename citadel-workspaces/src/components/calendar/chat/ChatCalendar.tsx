@@ -29,6 +29,7 @@ import type { AppsResult } from '@/lib/workspace-service/apps-operations';
 import { RecoveryNotice } from '@/components/recovery-route/RecoveryNotice';
 import { recovery } from '@/lib/recovery-route/recovery';
 import { CalendarCore } from '../CalendarMount';
+import { ChatCalendarRemove } from './ChatCalendarRemove';
 import { UnreadablePanel } from '../UnreadablePanel';
 import { AppBoundary } from '@/components/office/app-zone/boundary/AppBoundary';
 
@@ -103,13 +104,18 @@ function TurnedOff({ turnOn }: { turnOn: () => Promise<void> }): JSX.Element {
 export function ChatCalendarHere({ chat, me, narrow }: ChatCalendarProps): JSX.Element {
   const env: AppZoneEnvironment | null = useContext(AppZoneContext);
   const [added, setAdded] = useState<boolean>(false);
+  // Removed from here: the offer to add it again takes focus, as the Calendar does once added.
+  const [removed, setRemoved] = useState<boolean>(false);
   if (env === null) throw new Error('ChatCalendarHere is shown inside a zone environment (ChatCalendar provides one)');
   const view: ChatCalendarView = chatCalendarView(useZoneFacts(env, CALENDAR_APP_ID), chat);
   switch (view.kind) {
     case 'loading': return <Say>Looking for this chat’s Calendar…</Say>;
     case 'failed': return <div className="m-[16px]"><UnreadablePanel what="This chat’s Calendar" reason="the server did not answer" retry={async (): Promise<void> => env.reload()} /></div>;
     case 'unavailable': return <Say>The Calendar is not available in this workspace.</Say>;
-    case 'absent': return <NotAdded chat={chat} app={view.app} me={me} install={env.data.install} onAdded={(): void => setAdded(true)} />;
+    case 'absent': {
+      const offer: JSX.Element = <NotAdded chat={chat} app={view.app} me={me} install={env.data.install} onAdded={(): void => { setRemoved(false); setAdded(true); }} />;
+      return removed ? <div ref={focusOnMount} tabIndex={-1} aria-label="The Calendar was removed from this chat" className="outline-none" data-testid="chat-calendar-removed">{offer}</div> : offer;
+    }
     case 'waiting': return <Say>This chat’s Calendar is waiting for a workspace admin to approve its new version.</Say>;
     case 'disabled':
       return <TurnedOff turnOn={async (): Promise<void> => {
@@ -119,7 +125,12 @@ export function ChatCalendarHere({ chat, me, narrow }: ChatCalendarProps): JSX.E
       }} />;
     case 'ready': {
       if (env.runtime === null) return <Say>Apps cannot run on this page.</Say>;
-      const running: JSX.Element = <AppBoundary env={env} install={view.install} name={view.manifest.name} surface="visible"><Running runtime={env.runtime} view={view} chat={chat} me={me} narrow={narrow} /></AppBoundary>;
+      const running: JSX.Element = (
+        <>
+          <ChatCalendarRemove env={env} install={view.install} onRemoved={(): void => { setAdded(false); setRemoved(true); }} />
+          <AppBoundary env={env} install={view.install} name={view.manifest.name} surface="visible"><Running runtime={env.runtime} view={view} chat={chat} me={me} narrow={narrow} /></AppBoundary>
+        </>
+      );
       return added ? <div ref={focusOnMount} tabIndex={-1} aria-label="This chat’s Calendar" className="outline-none" data-testid="chat-calendar-added">{running}</div> : running;
     }
   }

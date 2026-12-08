@@ -118,9 +118,30 @@ async function theHeaderCarriesTheWayIn({ page, url, viewport }) {
   assert.equal(await page.getByRole('dialog').getByRole('heading').first().textContent(), 'Calendar · file_alice_1794760367429');
 }
 
+/** Whoever added the chat's Calendar may take it out, saying everyone loses it; another member is not offered it. */
+async function whoAddedItMayRemoveIt({ page, url, viewport }) {
+  await chat(page, url, viewport);
+  const start = page.getByTestId('chat-calendar-remove-start');
+  const box = await start.boundingBox();
+  assert.ok(box !== null && box.height >= 44 && box.x + box.width <= viewport.width + 0.5, `a reachable control: ${JSON.stringify(box)}`);
+  await start.click();
+  assert.match(await page.getByTestId('chat-calendar-remove').textContent() ?? '', /Everyone in this chat loses its Calendar/);
+  assert.ok(await page.getByTestId('apps-uninstall-go').isDisabled(), 'no default for the chat’s saved events');
+  await page.getByTestId('apps-uninstall-keep').check();
+  await page.getByTestId('apps-uninstall-go').click();
+  await page.getByTestId('chat-calendar-absent').waitFor({ state: 'visible', timeout: 10000 });
+  assert.equal(await page.evaluate(() => document.activeElement?.getAttribute('data-testid')), 'chat-calendar-removed', 'focus lands on the offer to add it again');
+  assert.deepEqual(await page.evaluate(() => window.__installs()), [{ PeerChat: { members: ['alice', 'carol'] } }], 'only this chat’s Calendar went');
+  await chat(page, url, viewport);
+  await page.getByTestId('harness-as-bob').click();
+  await page.getByTestId('calendar-tab').waitFor({ state: 'visible', timeout: 10000 });
+  assert.equal(await page.getByTestId('chat-calendar-remove').count(), 0, 'bob did not add it, so he is not offered to remove it');
+}
+
 export const CALENDAR_CHAT_CHECKS = {
   addsForTheChatAndEachMemberSeesIt: addsForTheChatAndEachMemberSeesIt,
   everythingReadsTheOtherChatThroughItsInstall: everythingReadsTheOtherChatThroughItsInstall,
   aChatWithoutOneOffersToAddIt: aChatWithoutOneOffersToAddIt,
   theHeaderCarriesTheWayIn: theHeaderCarriesTheWayIn,
+  whoAddedItMayRemoveIt: whoAddedItMayRemoveIt,
 };

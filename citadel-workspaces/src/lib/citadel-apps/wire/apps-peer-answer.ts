@@ -5,13 +5,15 @@
  * these is not one of these.
  */
 import type { IhttpFrom, PeerConsent, PeerDirection, PeerForMe } from 'citadel-workspace-client-ts';
-import { exactly, isString, single } from './install-shape';
+import { exactly, isString, isStrings, single } from './install-shape';
 
 export type PeerAnswer =
   | { kind: 'peer-consent'; installId: string; consent: PeerConsent }
   | { kind: 'peer-blocked'; installId: string; username: string; blocked: boolean }
   | { kind: 'peer-authorized'; installId: string; peer: IhttpFrom; direction: PeerDirection; untilMs: bigint }
-  | { kind: 'topic-group'; installId: string; topic: string; groupKey: string | null };
+  | { kind: 'topic-group'; installId: string; topic: string; groupKey: string | null }
+  /** A group's installs now reach `username` (`member`) or no longer do; `installIds`: those that changed. */
+  | { kind: 'group-chat-member'; groupId: string; username: string; member: boolean; installIds: string[] };
 
 const isU64 = (v: unknown): v is bigint => typeof v === 'bigint' && v >= 0n && v < 2n ** 64n;
 const isBool = (v: unknown): v is boolean => typeof v === 'boolean';
@@ -43,6 +45,10 @@ export function readPeerAnswer(payload: unknown): PeerAnswer | null {
   if (single(payload, 'TopicGroup', (x: unknown) => exactly(x, { install_id: isString, topic: isString, group_key: optionalString }))) {
     const t: Json = inner(payload, 'TopicGroup');
     return { kind: 'topic-group', installId: t.install_id as string, topic: t.topic as string, groupKey: (t.group_key ?? null) as string | null };
+  }
+  if (single(payload, 'GroupChatMemberSet', (x: unknown) => exactly(x, { group_id: isString, username: isString, member: isBool, install_ids: isStrings }))) {
+    const g: Json = inner(payload, 'GroupChatMemberSet');
+    return { kind: 'group-chat-member', groupId: g.group_id as string, username: g.username as string, member: g.member as boolean, installIds: g.install_ids as string[] };
   }
   return null;
 }

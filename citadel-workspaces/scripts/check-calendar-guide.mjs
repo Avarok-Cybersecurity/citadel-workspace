@@ -10,7 +10,8 @@ import { runChecks } from './lib/polish-harness/run-checks.mjs';
 import { CALENDAR_GUIDE_CHECKS } from './lib/polish-harness/checks-calendar-guide.mjs';
 import { CALENDAR_SHOWING_CHECKS } from './lib/polish-harness/checks-calendar-showing.mjs';
 import { CALENDAR_CHAT_CHECKS } from './lib/polish-harness/checks-calendar-chat.mjs';
+import { CALENDAR_COLUMN_CHECKS } from './lib/polish-harness/checks-calendar-column.mjs';
 
 const only = process.env.CALENDAR_CHECKS?.split(',');
-const all = { ...CALENDAR_GUIDE_CHECKS, ...CALENDAR_SHOWING_CHECKS, ...CALENDAR_CHAT_CHECKS };
+const all = { ...CALENDAR_GUIDE_CHECKS, ...CALENDAR_SHOWING_CHECKS, ...CALENDAR_CHAT_CHECKS, ...CALENDAR_COLUMN_CHECKS };
 process.exit(await runChecks(only === undefined ? all : Object.fromEntries(only.map((n) => { if (!all[n]) throw new Error(`no check ${n}`); return [n, all[n]]; }))));

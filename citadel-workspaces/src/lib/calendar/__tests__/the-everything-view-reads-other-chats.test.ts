@@ -15,6 +15,7 @@ import { CALENDAR_APP_ID } from '../app-id';
 import type { CalendarEngine } from '../engine/calendar-engine';
 import { accessibleSources, type CalendarSource } from '../sources/calendar-sources';
 import { chatReader, ChatUnbound, type ChatReader } from '../sources/chat-reads';
+import type { AppsPushes } from '@/lib/citadel-apps/runtime/storage-changed';
 import { CHAT_ELSEWHERE, useEverything, type SourceLoad } from '../sources/use-everything';
 import { event, realEngine } from './engine-rig';
 import { memberGlue, member, TopicGroup, treeOf, type Member } from './tree-rig';
@@ -52,6 +53,13 @@ function binder(stores: Map<string, Map<string, Uint8Array>>, stopped: ReadonlyS
   return { bind, open: () => open, most: () => most, closed };
 }
 
+/** The server's pushes, as a test sends them: none unless `push` is called. */
+const NO_PUSHES: AppsPushes = (): (() => void) => (): void => {};
+function pushesHere(): { pushes: AppsPushes; push: (answer: unknown) => void } {
+  const listeners: Set<(answer: unknown) => void> = new Set();
+  return { pushes: (l: (answer: unknown) => void): (() => void) => { listeners.add(l); return (): void => { listeners.delete(l); }; }, push: (answer: unknown): void => listeners.forEach((l) => l(answer)) };
+}
+
 const chatsById = (): Map<string, AppInstall> => new Map([['group:g-design', design], ['peer:bob', withBob]]);
 const sources: CalendarSource[] = accessibleSources({ installs: INSTALLS, me: 'amy', pages: [{ id: 'n1', name: 'Planning', parentId: null }], chatLabel: (c) => c.kind });
 
@@ -65,7 +73,7 @@ const titles = (load: SourceLoad | undefined): unknown => (load?.kind === 'ready
 describe("the everything view's chats", () => {
   it("reads each chat's events through its own install, one at a time, and lets each go", async () => {
     const b: Binder = binder(chatStores());
-    const result: { current: ReadonlyMap<string, SourceLoad> } = everything(chatReader(chatsById(), b.bind, engine));
+    const result: { current: ReadonlyMap<string, SourceLoad> } = everything(chatReader(chatsById(), b.bind, engine, NO_PUSHES));
     await waitFor(() => expect(b.closed).toHaveLength(2));
     await waitFor(() => expect(titles(result.current.get('peer:bob'))).toEqual([['chat', 'Lunch with Bob']]));
     expect(titles(result.current.get('group:g-design'))).toEqual([['chat', 'Design review']]);
@@ -74,7 +82,7 @@ describe("the everything view's chats", () => {
 
   it('says why a chat could not be read, and still reads the others', async () => {
     const b: Binder = binder(chatStores(), new Set(['design']));
-    const result: { current: ReadonlyMap<string, SourceLoad> } = everything(chatReader(chatsById(), b.bind, engine));
+    const result: { current: ReadonlyMap<string, SourceLoad> } = everything(chatReader(chatsById(), b.bind, engine, NO_PUSHES));
     await waitFor(() => expect(titles(result.current.get('peer:bob'))).toEqual([['chat', 'Lunch with Bob']]));
     expect(result.current.get('group:g-design')).toEqual({ kind: 'failed', reason: 'This page is already running as many apps as it can, so Calendar was not started.' });
     expect(b.closed.sort()).toEqual(['design', 'with-bob']);
@@ -85,8 +93,24 @@ describe("the everything view's chats", () => {
     await waitFor(() => expect(result.current.get('peer:bob')).toEqual({ kind: 'failed', reason: CHAT_ELSEWHERE }));
   });
 
+  it("reads a chat again when the server says its store changed, and only that chat", async () => {
+    const stores: Map<string, Map<string, Uint8Array>> = chatStores();
+    const b: Binder = binder(stores);
+    const server: { pushes: AppsPushes; push: (answer: unknown) => void } = pushesHere();
+    const result: { current: ReadonlyMap<string, SourceLoad> } = everything(chatReader(chatsById(), b.bind, engine, server.pushes));
+    await waitFor(() => expect(b.closed).toHaveLength(2));
+    member('bob', stores.get('with-bob') as Map<string, Uint8Array>, tree, group).store.put('scope', 'cal/event/tea', engine.encodeEvent(event({ id: 'tea', origin_node: WORKSPACE_ROOT_ID, author: 'bob', title: 'Tea with Bob' })));
+    // Another install's change, and a node's, are not this chat's.
+    server.push({ StorageChanged: { install_id: 'design', backend: 'scope', keys: ['cal/event/x'] } });
+    server.push({ StorageChanged: { install_id: 'with-bob', backend: { node: { node_id: 'n1' } }, keys: ['cal/event/x'] } });
+    await new Promise((r) => setTimeout(r, 50));
+    expect(b.closed.filter((id: string) => id === 'with-bob')).toHaveLength(1);
+    server.push({ StorageChanged: { install_id: 'with-bob', backend: 'scope', keys: ['cal/event/tea'] } });
+    await waitFor(() => expect(titles(result.current.get('peer:bob'))).toEqual(expect.arrayContaining([['chat', 'Tea with Bob']])));
+  });
+
   it('refuses a chat the Calendar is no longer in', async () => {
-    const read: ChatReader = chatReader(new Map(), binder(chatStores()).bind, engine);
-    await expect(read('peer:bob')).rejects.toBeInstanceOf(ChatUnbound);
+    const read: ChatReader = chatReader(new Map(), binder(chatStores()).bind, engine, NO_PUSHES);
+    await expect(read.read('peer:bob')).rejects.toBeInstanceOf(ChatUnbound);
   });
 });

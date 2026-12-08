@@ -17,7 +17,7 @@ import type { ZoneFacts } from '@/components/office/app-zone/zone-state';
 import { CALENDAR_APP_ID } from '@/lib/calendar/app-id';
 import { WORKSPACE_ROOT_ID } from '@/lib/workspace-constants';
 import { CalendarCore } from '../CalendarMount';
-import { WithCalendar, type CalendarReach } from '../background/WithCalendar';
+import { WithCalendarHere, type CalendarReach } from '../background/WithCalendar';
 import { ChatCalendarHere } from '../chat/ChatCalendar';
 import { chatLabel } from '../use-calendar-places';
 import { sideCalendars, WORKSPACE_CALENDAR, type SideCalendar } from './side-calendars';
@@ -30,7 +30,7 @@ function Quiet({ children }: { children: string }): JSX.Element {
 
 function WorkspaceCalendar({ me }: { me: string }): JSX.Element {
   return (
-    <WithCalendar me={me} purpose={SIDE_TAB}>
+    <WithCalendarHere me={me} purpose={SIDE_TAB}>
       {(reach: CalendarReach): JSX.Element => {
         if (reach.kind === 'waiting') return <Quiet>Loading the Calendar…</Quiet>;
         if (reach.kind === 'absent') return <Quiet>{reach.why}</Quiet>;
@@ -39,7 +39,7 @@ function WorkspaceCalendar({ me }: { me: string }): JSX.Element {
         }
         return <CalendarCore glue={reach.glue} install={reach.tab.install} manifest={reach.tab.manifest} nodeId={WORKSPACE_ROOT_ID} me={me} tabId={SIDE_TAB} mayEditNode={false} chat={null} narrow opened={null} />;
       }}
-    </WithCalendar>
+    </WithCalendarHere>
   );
 }
 
@@ -57,7 +57,8 @@ function Picker({ calendars, chosen, onChoose }: { calendars: readonly SideCalen
   );
 }
 
-function SideBody({ me }: { me: string }): JSX.Element {
+/** The column inside a zone environment the caller provides; the default export provides the page's. */
+export function CalendarSideHere({ me }: { me: string }): JSX.Element {
   const env: AppZoneEnvironment | null = useContext(AppZoneContext);
   if (env === null) throw new Error('CalendarSide renders its own zone environment');
   const facts: ZoneFacts = useZoneFacts(env, CALENDAR_APP_ID);
@@ -76,7 +77,7 @@ function SideBody({ me }: { me: string }): JSX.Element {
 export default function CalendarSide({ me }: { me: string }): JSX.Element {
   return (
     <AppZonePage nodeId={WORKSPACE_ROOT_ID} runtime={pageZoneRuntime}>
-      <SideBody me={me} />
+      <CalendarSideHere me={me} />
     </AppZonePage>
   );
 }

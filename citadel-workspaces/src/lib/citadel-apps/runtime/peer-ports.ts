@@ -57,7 +57,7 @@ export interface PeerPorts {
  * answers arrive as themselves; another member's only as the server's content-free notices.
  */
 const CHANGES: ReadonlySet<AppsAnswer['kind']> = new Set<AppsAnswer['kind']>([
-  'installed', 'updated', 'uninstalled', 'consented', 'disabled-for-me', 'peer-consent', 'peer-blocked', 'installs-changed', 'peer-answers-changed',
+  'installed', 'updated', 'uninstalled', 'consented', 'disabled-for-me', 'peer-consent', 'peer-blocked', 'installs-changed', 'peer-answers-changed', 'group-chat-member',
 ]);
 
 /** A member's answer changed: a joiner refused before may be admitted now (topic-rejoin.ts). */

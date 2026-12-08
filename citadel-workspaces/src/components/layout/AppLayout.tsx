@@ -15,6 +15,7 @@ import { CalendarInBackground } from "@/components/calendar/background/CalendarI
 import { CalendarSideHost } from "@/components/calendar/side/CalendarSideHost";
 import { CloseMobileSidebarOnPageChange } from "./close-mobile-sidebar-on-page-change";
 import { PageChangeFocusTarget } from "./page-change-focus-target";
+import { followPageGroupChatMembership } from "@/lib/citadel-apps/page-group-chat-membership";
 
 interface AppLayoutProps {
   children: React.ReactNode;
@@ -25,6 +26,10 @@ export const AppLayout = ({ children }: AppLayoutProps): JSX.Element => {
   // than to the default office. Inside AppLayout because that is exactly the
   // set of routes worth returning to -- the pre-auth screens do not mount it.
   useRememberLocation();
+  // A peer group's app installs follow who is in the group (group-chat-membership.ts). Here, not
+  // in WorkspaceApp: this layout is off the landing page's critical path, and is mounted for exactly
+  // the signed-in pages whose sessions hear about group members.
+  useEffect(() => followPageGroupChatMembership(), []);
 
   return (
     <SidebarProvider>
