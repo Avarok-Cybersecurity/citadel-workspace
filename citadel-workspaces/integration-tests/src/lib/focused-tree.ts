@@ -117,6 +117,10 @@ async function walkTo(page: Page, path: string[], nodeName: string): Promise<str
  */
 export async function revealNode(page: Page, nodeName: string, timeout = 10_000): Promise<string | null> {
   const deadline: number = Date.now() + timeout;
+  // The sidebar is drawn once the workspace's nodes load, which after a reload can take longer than
+  // one step's wait: the filter is waited for within this call's own budget, so a sidebar still
+  // loading is not read as one without a filter (findNodePath throws for that).
+  await isVisibleWithin(page.getByTestId('tree-search-toggle').or(page.getByTestId('tree-empty')).first(), timeout);
   do {
     const onScreen: Locator = treeRow(page, nodeName).first();
     if (await onScreen.isVisible()) {
