@@ -5,6 +5,10 @@
  * The explanation is a popover from its own button; the link goes to the agent download page.
  * The link is a HotButton: green until first hovered or focused, then settled. Settled and
  * dismissed are separate states, each kept on this device.
+ *
+ * Two audiences: `this-device`, a computer, downloads the agent here; `a-computer`, a phone, where
+ * no agent runs, is offered the desktop app for later on a computer. Two layouts: `icon` for the
+ * top bar, and `row` for the phone's navigation drawer, which has the room to say it in words.
  */
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import { Link } from 'react-router-dom';
@@ -19,14 +23,17 @@ import { AgentDownloadIcon } from './AgentDownloadIcon';
 
 export const DOWNLOAD_CHIP_DISMISSED_KEY: string = 'agent-download-chip:dismissed';
 export const DOWNLOAD_CHIP_LINK_ID: string = 'agent-download-chip-link';
-const COPY: typeof AGENT_SETUP_COPY.inPageChip = AGENT_SETUP_COPY.inPageChip;
+type ChipCopy = { readonly label: string; readonly whyLabel: string; readonly why: string; readonly dismissLabel: string };
+export type ChipAudience = 'this-device' | 'a-computer';
+export type ChipLayout = 'icon' | 'row';
+const COPY: { readonly [K in ChipAudience]: ChipCopy } = { 'this-device': AGENT_SETUP_COPY.inPageChip, 'a-computer': AGENT_SETUP_COPY.phoneChip };
 // Sized in px: the root font is 14px, so rem sizes would fall short of a 44px target.
 const TARGET: string = 'inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring';
 
 /** 'unknown' until the store has answered, so a dismissed chip never flashes in. */
 type Dismissal = 'unknown' | 'shown' | 'dismissed';
 
-export function AgentDownloadChip({ store }: { store: OnboardingStoreIO }): JSX.Element | null {
+export function AgentDownloadChip({ store, audience, layout }: { store: OnboardingStoreIO; audience: ChipAudience; layout: ChipLayout }): JSX.Element | null {
   const mode: AgentMode = useSyncExternalStore(agentMode.subscribe, agentMode.get);
   const [dismissal, setDismissal] = useState<Dismissal>('unknown');
   useEffect(() => {
@@ -42,22 +49,25 @@ export function AgentDownloadChip({ store }: { store: OnboardingStoreIO }): JSX.
     setDismissal('dismissed');
     store.put(DOWNLOAD_CHIP_DISMISSED_KEY, true).catch((e: unknown): void => console.error('Could not remember dismissing the agent download chip', e));
   };
+  const copy: ChipCopy = COPY[audience];
+  const inWords: boolean = layout === 'row';
   return (
-    <div data-testid="agent-download-chip" className="flex items-center rounded-md border border-border text-xs">
-      <HotButton id={DOWNLOAD_CHIP_LINK_ID} store={store} detectionEvent="hover" asChild={true} defaultState="text-foreground" mutatedState={HOT_ATTENTION} className={`${TARGET} hover:bg-primary-accent/15`}>
-        <Link to={routePaths.agent} data-testid="agent-download-chip-link" aria-label={COPY.label}>
+    <div data-testid="agent-download-chip" data-audience={audience} className={`flex items-center rounded-md border border-border text-xs ${inWords ? 'w-full' : ''}`}>
+      <HotButton id={DOWNLOAD_CHIP_LINK_ID} store={store} detectionEvent="hover" asChild={true} defaultState="text-foreground" mutatedState={HOT_ATTENTION} className={`${TARGET} hover:bg-primary-accent/15 ${inWords ? 'min-w-0 flex-1 justify-start gap-2 px-2' : ''}`}>
+        <Link to={routePaths.agent} data-testid="agent-download-chip-link" aria-label={copy.label}>
           <AgentDownloadIcon />
+          {inWords && <span className="truncate text-sm" aria-hidden="true">{copy.label}</span>}
         </Link>
       </HotButton>
       <Popover>
         <PopoverTrigger asChild>
-          <button type="button" aria-label={COPY.whyLabel} className={`${TARGET} text-muted-foreground hover:bg-primary-accent/15`}>
+          <button type="button" aria-label={copy.whyLabel} className={`${TARGET} text-muted-foreground hover:bg-primary-accent/15`}>
             <Info className="h-4 w-4" aria-hidden="true" />
           </button>
         </PopoverTrigger>
-        <PopoverContent data-testid="agent-download-chip-why" className="max-w-xs text-sm">{COPY.why}</PopoverContent>
+        <PopoverContent data-testid="agent-download-chip-why" className="max-w-xs text-sm">{copy.why}</PopoverContent>
       </Popover>
-      <button type="button" aria-label={COPY.dismissLabel} onClick={dismiss} className={`${TARGET} text-muted-foreground hover:bg-primary-accent/15`}>
+      <button type="button" aria-label={copy.dismissLabel} onClick={dismiss} className={`${TARGET} text-muted-foreground hover:bg-primary-accent/15`}>
         <X className="h-4 w-4" aria-hidden="true" />
       </button>
     </div>

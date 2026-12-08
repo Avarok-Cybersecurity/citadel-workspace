@@ -10,7 +10,7 @@ import { UPDATE_AGENT_COPY, type OutageView } from '@/lib/reconnect/outdated-age
  */
 export function UpdateAgentNotice({ view, onRetry }: { view: Extract<OutageView, { kind: 'update-agent' }>; onRetry: () => void }): JSX.Element {
   return (
-    <div className="fixed inset-0 z-[105] flex items-center justify-center bg-background px-4" data-testid="update-agent-notice">
+    <div className="fixed inset-0 z-outage flex items-center justify-center bg-background px-4" data-testid="update-agent-notice">
       <div role="alert" className="flex w-full max-w-md flex-col items-center gap-3 text-center">
         <Download className="h-12 w-12 text-muted-foreground" aria-hidden="true" />
         <h1 className="text-lg font-medium text-foreground" data-testid="update-agent-title">{UPDATE_AGENT_COPY.title}</h1>

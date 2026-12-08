@@ -11,6 +11,7 @@ import { useCallback } from 'react';
 import { useLocation } from 'react-router-dom';
 import { buildWorkspacePath, leaveSection } from '@/lib/workspace-navigation';
 import { useGuardedNavigate, type GuardedNavigate } from './use-guarded-navigate';
+import type { NavigationDrawerState } from '@/lib/navigation-drawer';
 
 /** The URL that opens `nodeId`, from the current search. */
 export function selectNodePath(search: string, nodeId: string): string {
@@ -25,10 +26,12 @@ export function selectNodePath(search: string, nodeId: string): string {
   return buildWorkspacePath(params);
 }
 
-export type SelectNode = (nodeId: string) => Promise<void>;
+/** `drawer` is the tree's own state (KEEP_NAVIGATION_OPEN), which keeps the phone's drawer open. */
+export type SelectNode = (nodeId: string, drawer?: NavigationDrawerState) => Promise<void>;
 
 export function useSelectNode(): SelectNode {
   const { search }: ReturnType<typeof useLocation> = useLocation();
   const navigate: GuardedNavigate = useGuardedNavigate();
-  return useCallback((nodeId: string): Promise<void> => navigate(selectNodePath(search, nodeId)), [search, navigate]);
+  return useCallback((nodeId: string, drawer?: NavigationDrawerState): Promise<void> =>
+    navigate(selectNodePath(search, nodeId), drawer === undefined ? undefined : { state: drawer }), [search, navigate]);
 }

@@ -44,6 +44,29 @@ export default {
       fontSize: {
         xs: ['max(12px, 0.75rem)', { lineHeight: 'max(16px, 1rem)' }],
       },
+      /**
+       * The stacking order of everything fixed or portalled over the app, lowest first. One scale,
+       * named by role, so a new surface picks a role instead of a number.
+       *
+       * Below these sit the page's own layers and the app's fixed chrome (the header, z-50), and the
+       * sign-in steps' full-screen dialogs (z-50), which the connection strip must stay above.
+       *
+       * - loader / outage: full-screen surfaces that hold the app while something is wrong. The
+       *   outage page outranks a loader, since it says why the loading will not finish.
+       * - banner: the connection, deploy and agent-update strips. Above loaders and outages,
+       *   because the strip is what explains them.
+       * - overlay: what the person opened: the navigation drawer, sheets, dialogs, popovers,
+       *   tooltips and menus. Above banners: a strip painted over an open drawer or a tooltip hid
+       *   the very thing just tapped (the phone's top-bar tooltip and drawer, 2026-12).
+       * - alert: a ringing call. Time-limited and answerable, so above anything open.
+       */
+      zIndex: {
+        loader: '100',
+        outage: '105',
+        banner: '110',
+        overlay: '120',
+        alert: '130',
+      },
       colors: {
         border: "hsl(var(--border))",
         input: "hsl(var(--input))",

@@ -11,7 +11,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, render, screen } from '@testing-library/react';
 import { RetryStatus } from '../RetryStatus';
-import { applyRetryNotice, NO_RETRIES, readRetryNotice, shownRetry, type RetryNotice, type RetryProgress, type RetryState } from '@/lib/reconnect/retry-progress';
+import { applyRetryNotice, NO_RETRIES, readRetryNotice, shownRetry, type RetryNotice, type RetryState, type ShownRetryProgress } from '@/lib/reconnect/retry-progress';
 
 const CID: bigint = 41n;
 const T0: number = 1_700_000_000_000;
@@ -27,8 +27,8 @@ function apply(state: RetryState, message: unknown): RetryState {
   return applyRetryNotice(state, notice, Date.now());
 }
 
-function shown(state: RetryState): RetryProgress {
-  const progress: RetryProgress | null = shownRetry(state);
+function shown(state: RetryState): ShownRetryProgress {
+  const progress: ShownRetryProgress | null = shownRetry(state);
   if (progress === null) throw new Error('nothing shown');
   return progress;
 }
@@ -71,19 +71,20 @@ describe('a retry the agent reports', () => {
   });
 
   it('shows a long wait in minutes and a last attempt with no countdown', () => {
-    const watch: RetryState = apply(NO_RETRIES, wire('Degraded', 2, 125_000, 'NetworkWatch'));
-    const { rerender } = render(<RetryStatus progress={shown(watch)} />);
-    expect(text()).toBe('Network changes may be noticed late (attempt 2, next check in 2m 5s)');
+    const { rerender } = render(<RetryStatus progress={shown(apply(NO_RETRIES, wire('Degraded', 2, 125_000)))} />);
+    expect(text()).toBe('Reconnecting (attempt 2, next try in 2m 5s)');
     rerender(<RetryStatus progress={shown(apply(NO_RETRIES, wire('Degraded', 6, undefined)))} />);
     expect(text()).toBe('Reconnecting (attempt 6)');
   });
 
-  it('is cleared by how the attempts ended, and the session link outranks the network watch', () => {
-    let state: RetryState = apply(NO_RETRIES, wire('Degraded', 1, 1000, 'NetworkWatch'));
+  it('is cleared by how the attempts ended, and never shows the network watch, which nobody can act on', () => {
+    let state: RetryState = apply(NO_RETRIES, wire('Degraded', 8, 48_000, 'NetworkWatch'));
+    expect(state.NetworkWatch?.attempt, 'kept, for the link state').toBe(8);
+    expect(shownRetry(state), 'the phone banner "Network changes may be noticed late (attempt 8, next check in 48s)"').toBeNull();
     state = apply(state, wire('Degraded', 2, 4000, 'ServerSignIn'));
     expect(shown(state).target).toBe('ServerSignIn');
     state = apply(state, wire('Healed', 3, undefined, 'ServerSignIn'));
-    expect(shown(state).target).toBe('NetworkWatch');
+    expect(shownRetry(state)).toBeNull();
     for (const ending of ['Healed', 'GaveUp', 'SigningInAgain']) {
       expect(shownRetry(apply(apply(NO_RETRIES, wire('Degraded', 1, 1000)), wire(ending, 2, undefined)))).toBeNull();
     }

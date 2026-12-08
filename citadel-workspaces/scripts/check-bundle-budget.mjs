@@ -443,8 +443,15 @@ const dist = join(root, 'dist');
  * Calendar to the chat: the zone data port's `install` (zone-data.ts), which the page's apps
  * data carries on every signed-in page. The rest of it (the chat install choice, the column's
  * chat picker, the answer-together buttons) is in lazy chunks, off the critical path.
+ *
+ * 361.5 -> 362.0 (2026-12-08; measured 361.8), the phone fixes from the owner's iPhone report: the
+ * in-page agent, which a phone starts from the landing page, now forwards the browser's network
+ * signals to its worker (typescript-client network-signals.ts, in the in-page-agent chunk), and the
+ * shared stylesheet carries the z-index scale's role classes and the strip's keyboard-aware offset.
+ * The drawer's download row, the agent page's back control and the tree's page entrance load with
+ * the signed-in shell, off the critical path.
  */
-const BUDGET_KB = 361.5;
+const BUDGET_KB = 362.0;
 
 /**
  * Assets that must stay OFF the critical path, by the file name the build gives them: what a

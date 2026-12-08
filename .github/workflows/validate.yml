@@ -2000,6 +2000,9 @@ jobs:
           - { name: Chat files geometry, run: 'npm run check:chat-files', browsers: chromium }
           # The switcher's signed-out account row and the sign-in it opens, at 375px too, under Full and Lite motion.
           - { name: Account switch geometry, run: 'npm run check:account-switch', browsers: chromium }
+          # The phone's chrome: the connection strip under the open drawer and tooltips, the download row in the
+          # drawer, the agent page's own way back as an installed app, and offline->online heard by the in-page agent.
+          - { name: Mobile chrome, run: 'npm run check:mobile-chrome', browsers: chromium }
           # A peer's identity mark, safety number and changed-key screen at 390px and 375px: fit, 44px answers, axe clean.
           - { name: Peer identity geometry, run: 'npm run check:peer-identity', browsers: chromium }
           # Adding a device: two pages pair over a camera-read QR code (canvas captureStream), digits match and the

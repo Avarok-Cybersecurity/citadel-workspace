@@ -28,6 +28,7 @@
     "check:reduced-motion": "node scripts/check-reduced-motion.mjs",
     "check:mobile": "node scripts/check-mobile-layout.mjs",
     "check:mobile-onboarding": "node scripts/check-mobile-onboarding.mjs",
+    "check:mobile-chrome": "node scripts/check-mobile-chrome.mjs",
     "check:peer-identity": "node scripts/check-peer-identity.mjs",
     "check:device-pairing": "node scripts/check-device-pairing.mjs",
     "check:chat-polish": "node scripts/check-chat-polish-geometry.mjs",

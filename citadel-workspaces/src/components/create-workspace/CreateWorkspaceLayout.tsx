@@ -23,7 +23,7 @@ export interface CreateWorkspaceLayoutProps {
  */
 export function CreateWorkspaceLayout({ stepNumber, stepLabels, children }: CreateWorkspaceLayoutProps): JSX.Element {
   return (
-    <div className="relative min-h-dvh overflow-x-hidden bg-background text-foreground">
+    <div className="relative min-h-dvh overflow-x-hidden bg-background pt-[var(--offline-banner-height,0px)] text-foreground">
       <div
         aria-hidden="true"
         className="pointer-events-none fixed inset-0 opacity-[0.03]"

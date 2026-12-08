@@ -14,11 +14,17 @@
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import tailwind from '../../../../tailwind.config';
 
 const src = (p: string): string => readFileSync(join(process.cwd(), 'src', p), 'utf8');
 
-/** The numeric z-index a Tailwind class encodes, e.g. z-40 or z-[110]. */
+/** The app's one stacking scale (tailwind.config.ts `zIndex`), by role. */
+const SCALE: Record<string, string> = (tailwind.theme?.extend?.zIndex ?? {}) as Record<string, string>;
+
+/** The numeric z-index a Tailwind class encodes, e.g. z-40, z-[110] or a role on the scale (z-banner). */
 function zIndex(className: string): number {
+  const role: RegExpMatchArray | null = className.match(/z-([a-z]+)\b/);
+  if (role && SCALE[role[1]] !== undefined) return Number(SCALE[role[1]]);
   const bracketed: RegExpMatchArray | null = className.match(/z-\[(\d+)\]/);
   if (bracketed) return Number(bracketed[1]);
   const plain: RegExpMatchArray | null = className.match(/z-(\d+)/);
@@ -44,10 +50,25 @@ describe('offline banner layering', () => {
 
   it('outranks the blocking LoadingModal', () => {
     const modal: string = src('components/LoadingModal.tsx');
-    const modalZ: number = zIndex(modal.match(/fixed inset-0 z-\[?\d+\]?/)?.[0] ?? '');
+    const modalZ: number = zIndex(modal.match(/fixed inset-0 z-\S+/)?.[0] ?? '');
 
     expect(modalZ).toBeGreaterThan(0);
     expect(bannerZ).toBeGreaterThan(modalZ);
+  });
+
+  it('stays under what the person opens: the drawer, sheets, dialogs, popovers, tooltips and menus', () => {
+    // A strip over an open drawer or a just-tapped tooltip hid the thing tapped (the phone, 2026-12).
+    const opened: Record<string, RegExp> = {
+      'ui/sheet.tsx': /"fixed z-\S+ gap-4/, 'ui/dialog.tsx': /"fixed left-\[50%\] top-\[\S+\] z-\S+/, 'ui/alert-dialog.tsx': /"fixed left-\[50%\] top-\[50%\] z-\S+/,
+      'ui/popover.tsx': /"z-\S+ w-72/, 'ui/tooltip.tsx': /"z-\S+ overflow-hidden/, 'ui/dropdown-menu.tsx': /"z-\S+ min-w-\[8rem\] overflow-hidden rounded-md border border-border/,
+    };
+    for (const [file, pattern] of Object.entries(opened)) {
+      const z: number = zIndex(src(`components/${file}`).match(pattern)?.[0] ?? '');
+      expect(z, file).toBeGreaterThan(bannerZ);
+    }
+    // A ringing call stays answerable over anything open.
+    const call: number = zIndex(src('components/call/IncomingCallCard.tsx').match(/fixed inset-x-3 top-16 z-\S+/)?.[0] ?? '');
+    expect(call).toBeGreaterThan(zIndex('z-overlay'));
   });
 
   it('stays below the header rather than covering its controls', () => {
