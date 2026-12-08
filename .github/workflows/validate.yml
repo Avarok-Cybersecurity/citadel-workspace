@@ -1138,6 +1138,9 @@ jobs:
       - name: A stack artifact that downloads short or altered stops its job, naming it
         if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
         run: bash scripts/test-artifact-seal.sh
+      - name: A wait for a log line finds a late line, and fails at its deadline with the log's tail
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        run: bash scripts/test-wait-for-log-line.sh
       - name: The agent README names the directory that holds the account
         if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
         run: node scripts/check-agent-readme-names-the-data-dir.mjs
@@ -3072,6 +3075,13 @@ jobs:
             $compose logs server 2>&1 | tail -40
             exit 1
           }
+
+          # Healthy means port 12349 is open, and the port opens BEFORE the seed guard runs: counting
+          # here at once raced the guard and failed #369 on a correct server (and could pass a wrong
+          # one, with nothing created YET). So wait, bounded, for this boot's seeding decision -
+          # the guard's skip or a first creation - and judge the log only after it.
+          ./scripts/wait-for-log-line.sh 120 "already seeded; skipping|Creating (office|room) node" \
+            docker compose -f docker-compose.production.yml logs server --since "$restart_at"
 
           created_after_restart=$($compose logs server --since "$restart_at" 2>&1 | grep -cE "Creating (office|room) node" || true)
           echo "Nodes created by the restarted server: ${created_after_restart}"
