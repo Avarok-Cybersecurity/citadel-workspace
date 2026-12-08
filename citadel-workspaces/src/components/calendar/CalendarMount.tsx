@@ -49,14 +49,19 @@ function Status({ children }: { children: React.ReactNode }): JSX.Element {
 export function CalendarMount(props: GlueTabProps): JSX.Element {
   // The tab is the whole Calendar, so the one beside the page (side/) steps aside while it is open.
   useNeedsFullWidth(true);
-  return <CalendarCore {...props} chat={null} narrow={false} />;
+  // Only the tab takes the files a member opened in the Calendar (the inbox's 'node_tab' surface):
+  // the column and a chat's Calendar took them too, and the last to register won, so a file opened
+  // from the file browser went to the column, which then stepped aside for the tab and dropped it.
+  const opened: OpenedFileState = useOpenedFile(pageOpenedFiles, props.install.app_id, props.manifest);
+  return <CalendarCore {...props} chat={null} narrow={false} opened={opened} />;
 }
 
 /**
  * `chat`: the chat it was opened in, whose install `glue` is bound to; null on a page. `narrow`:
  * drawn in a column beside the page rather than across it, so it opens on Agenda at any screen width.
+ * `opened`: the file a member opened in the Calendar, for the tab only; null wherever else it is drawn.
  */
-export function CalendarCore({ glue, install, manifest, nodeId, me, mayEditNode, chat, narrow }: GlueTabProps & { chat: ChatPlace | null; narrow: boolean }): JSX.Element {
+export function CalendarCore({ glue, manifest, nodeId, me, mayEditNode, chat, narrow, opened }: GlueTabProps & { chat: ChatPlace | null; narrow: boolean; opened: OpenedFileState | null }): JSX.Element {
   const ports: CalendarPorts = useMemo(() => withNoticePrefs(calendarPorts(glue), (system: boolean): void => recordAppNoticeDelivery(CALENDAR_APP_ID, system)), [glue]);
   const [loaded, setLoaded] = useState<EngineState>({ kind: 'loading' });
   useEffect(() => {
@@ -68,7 +73,6 @@ export function CalendarCore({ glue, install, manifest, nodeId, me, mayEditNode,
     return (): void => { live = false; };
   }, []);
   const settings: SettingsState = useCalendarSettings(ports);
-  const opened: OpenedFileState = useOpenedFile(pageOpenedFiles, install.app_id, manifest);
   const deviceZone: string = Intl.DateTimeFormat().resolvedOptions().timeZone;
   const env: AppZoneEnvironment | null = useContext(AppZoneContext);
   const here: InstallsHere = useInstallsHere(env);
@@ -87,7 +91,7 @@ export function CalendarCore({ glue, install, manifest, nodeId, me, mayEditNode,
   return (
     <>
       <CalendarPane ports={ports} engine={loaded.engine} narrow={narrow} nodeId={nodeId} me={me} displayZone={displayZone} deviceZone={deviceZone} held={glue.held} mayEditNode={mayEditNode} installs={installs} guidePrefs={guidePrefs} readChat={readChat} />
-      {opened.file !== null && <OpenedIcs file={opened.file} ports={ports} engine={loaded.engine} displayZone={displayZone} nodeId={nodeId} me={me} onDone={opened.done} />}
+      {opened !== null && opened.file !== null && <OpenedIcs file={opened.file} ports={ports} engine={loaded.engine} displayZone={displayZone} nodeId={nodeId} me={me} onDone={opened.done} />}
     </>
   );
 }

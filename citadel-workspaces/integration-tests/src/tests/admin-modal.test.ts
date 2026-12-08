@@ -285,14 +285,16 @@ async function runTest(): Promise<boolean> {
       await addNodeBtn.click();
       await sleep(500);
 
-      // Fill the NodeManagementModal
-      const nameInput = page.locator('input#name, input[id="name"]').first();
+      // Fill the NodeManagementModal. Scoped to the dialog: the Calendar column beside the page has
+      // its own form (its submit button matched the unscoped locator and the click hit the overlay).
+      const modal = page.getByRole('dialog');
+      const nameInput = modal.locator('input#name, input[id="name"]').first();
       if (await isVisibleWithin(nameInput, 3000)) {
         await nameInput.fill(TEST_OFFICE_NAME);
         await sleep(200);
 
         // Click the submit/create button
-        const submitBtn = page.locator('button[type="submit"], button:has-text("Create")').first();
+        const submitBtn = modal.locator('button[type="submit"], button:has-text("Create")').first();
         if (await isVisibleWithin(submitBtn, 2000)) {
           await submitBtn.click();
           await sleep(2000);

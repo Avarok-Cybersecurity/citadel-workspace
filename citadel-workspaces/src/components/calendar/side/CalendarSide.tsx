@@ -37,7 +37,7 @@ function WorkspaceCalendar({ me }: { me: string }): JSX.Element {
         if (reach.kind === 'placeholder') {
           return <div className="mx-[16px]"><AppZoneRequired placement="column" appId={CALENDAR_APP_ID} floor={null} height={0} view={reach.view} icon={reach.icon} {...reach.actions} /></div>;
         }
-        return <CalendarCore glue={reach.glue} install={reach.tab.install} manifest={reach.tab.manifest} nodeId={WORKSPACE_ROOT_ID} me={me} tabId={SIDE_TAB} mayEditNode={false} chat={null} narrow />;
+        return <CalendarCore glue={reach.glue} install={reach.tab.install} manifest={reach.tab.manifest} nodeId={WORKSPACE_ROOT_ID} me={me} tabId={SIDE_TAB} mayEditNode={false} chat={null} narrow opened={null} />;
       }}
     </WithCalendar>
   );

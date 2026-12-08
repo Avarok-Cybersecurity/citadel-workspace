@@ -54,7 +54,7 @@ function Running({ runtime, view, chat, me, narrow }: { runtime: AppZoneRuntime;
   const binding: GlueBinding = useGlueBinding(runtime, { install, manifest, tabId: CHAT_TAB, nodeId: WORKSPACE_ROOT_ID, me });
   if (binding.kind === 'stopped') return <Say>{binding.why}</Say>;
   if (binding.kind === 'binding') return <Say>Opening this chat’s Calendar…</Say>;
-  return <CalendarCore glue={binding.instance} install={install} manifest={manifest} nodeId={WORKSPACE_ROOT_ID} me={me} tabId={CHAT_TAB} mayEditNode={false} chat={chat} narrow={narrow} />;
+  return <CalendarCore glue={binding.instance} install={install} manifest={manifest} nodeId={WORKSPACE_ROOT_ID} me={me} tabId={CHAT_TAB} mayEditNode={false} chat={chat} narrow={narrow} opened={null} />;
 }
 
 function NotAdded({ chat, app, me, install, onAdded }: { chat: ChatPlace; app: ListedApp; me: string; install: AppZoneEnvironment['data']['install']; onAdded: () => void }): JSX.Element {
