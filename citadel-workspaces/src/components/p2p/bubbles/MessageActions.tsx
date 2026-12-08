@@ -7,7 +7,7 @@
  * the menu (the gesture every phone messenger uses), and a tap on the bubble shows its ⋮, so the
  * actions are discoverable without knowing the gesture.
  */
-import { useCallback, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useRef, useState, type MutableRefObject, type ReactNode } from 'react';
 import { Copy, MoreVertical } from 'lucide-react';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { Button } from '@/components/ui/button';
@@ -39,13 +39,13 @@ export interface MessageActionsBinding {
 export function useMessageActions(): MessageActionsBinding {
   const [open, setOpenState] = useState<boolean>(false);
   const [tapped, setTapped] = useState<boolean>(false);
-  const press = useRef<PressStart | null>(null);
-  const longPressed = useRef<boolean>(false);
-  const clear = useCallback((): void => {
+  const press: MutableRefObject<PressStart | null> = useRef<PressStart | null>(null);
+  const longPressed: MutableRefObject<boolean> = useRef<boolean>(false);
+  const clear: () => void = useCallback((): void => {
     if (press.current !== null) clearTimeout(press.current.timer);
     press.current = null;
   }, []);
-  const setOpen = useCallback((next: boolean): void => {
+  const setOpen: (next: boolean) => void = useCallback((next: boolean): void => {
     setOpenState(next);
     if (!next) setTapped(false);
   }, []);

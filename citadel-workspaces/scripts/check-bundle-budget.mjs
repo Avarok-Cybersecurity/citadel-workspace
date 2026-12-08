@@ -443,8 +443,15 @@ const dist = join(root, 'dist');
  * Calendar to the chat: the zone data port's `install` (zone-data.ts), which the page's apps
  * data carries on every signed-in page. The rest of it (the chat install choice, the column's
  * chat picker, the answer-together buttons) is in lazy chunks, off the critical path.
+ *
+ * 361.5 -> 362.2 (2026-12-08; measured 362.1, all of it the shared stylesheet, 24.3 KB), the
+ * phone chat: touch-controls.css (the 16px floor that stops iOS zooming on focus, which the
+ * sign-in fields on the landing page need, so it cannot load later) and the new phone classes
+ * on the shell, top bar, chat header, composer and bubbles, which the one stylesheet carries for
+ * every page. The keyboard tracking (keyboard-inset.ts) was already on the path; it grew by a
+ * few lines. 362.2 leaves ~100 B above it, for the rebuild drift noted at 354.1.
  */
-const BUDGET_KB = 361.5;
+const BUDGET_KB = 362.2;
 
 /**
  * Assets that must stay OFF the critical path, by the file name the build gives them: what a

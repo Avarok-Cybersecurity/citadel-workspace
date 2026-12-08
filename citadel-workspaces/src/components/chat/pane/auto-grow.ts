@@ -5,7 +5,7 @@
  * implement that property. The height is cleared before measuring so the box can also shrink when
  * text is deleted; the CSS min-height still decides the resting size.
  */
-import { useCallback, useLayoutEffect, useRef, type ForwardedRef, type RefCallback } from 'react';
+import { useCallback, useLayoutEffect, useRef, type ForwardedRef, type MutableRefObject, type RefCallback } from 'react';
 
 /** The tallest the composer grows before it scrolls, in CSS px: about six lines at 16px. */
 export const COMPOSER_MAX_HEIGHT_PX: number = 160;
@@ -28,7 +28,7 @@ function placeholderHeight(el: HTMLTextAreaElement, placeholder: string): number
 
 /** `value` and `placeholder` both decide the height: an empty box shows its placeholder, which may wrap. */
 export function useAutoGrow(forwarded: ForwardedRef<HTMLTextAreaElement>, value: string, placeholder: string): RefCallback<HTMLTextAreaElement> {
-  const own = useRef<HTMLTextAreaElement | null>(null);
+  const own: MutableRefObject<HTMLTextAreaElement | null> = useRef<HTMLTextAreaElement | null>(null);
   const attach: RefCallback<HTMLTextAreaElement> = useCallback((el: HTMLTextAreaElement | null): void => {
     own.current = el;
     if (typeof forwarded === 'function') forwarded(el);

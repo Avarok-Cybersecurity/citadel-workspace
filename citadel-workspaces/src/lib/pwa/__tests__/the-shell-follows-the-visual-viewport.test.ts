@@ -7,9 +7,9 @@ import { shellBoxFor, startKeyboardInsetTracking, type ShellBox, type ShellBoxSi
  * of the logic: the same listener and the same sink interface the app uses.
  */
 class FakeViewport extends EventTarget {
-  height = 844;
-  offsetTop = 0;
-  scale = 1;
+  height: number = 844;
+  offsetTop: number = 0;
+  scale: number = 1;
   set(next: { height?: number; offsetTop?: number; scale?: number }, event: 'resize' | 'scroll'): void {
     Object.assign(this, next);
     this.dispatchEvent(new Event(event));
@@ -37,10 +37,10 @@ describe('the shell box', () => {
 
 describe('tracking the keyboard', () => {
   it('shrinks onto the keyboard, follows the pan, and returns exactly to where it started', () => {
-    const viewport = new FakeViewport();
-    const sink = recording();
-    const stop = startKeyboardInsetTracking(viewport as unknown as VisualViewport, sink);
-    const before = sink.seen.at(-1);
+    const viewport: FakeViewport = new FakeViewport();
+    const sink: ReturnType<typeof recording> = recording();
+    const stop: () => void = startKeyboardInsetTracking(viewport as unknown as VisualViewport, sink);
+    const before: ShellBox | null | undefined = sink.seen.at(-1);
     viewport.set({ height: 480 }, 'resize');
     viewport.set({ offsetTop: 280 }, 'scroll');
     expect(sink.seen.at(-1)).toEqual({ height: 480, top: 280 });
@@ -53,7 +53,7 @@ describe('tracking the keyboard', () => {
   });
 
   it('does nothing where there is no visual viewport', () => {
-    const sink = recording();
+    const sink: ReturnType<typeof recording> = recording();
     startKeyboardInsetTracking(null, sink)();
     expect(sink.seen).toEqual([]);
   });
