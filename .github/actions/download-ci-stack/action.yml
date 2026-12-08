@@ -1,0 +1,34 @@
+# The stack the integration-stack legs built for this run, one artifact per service, into the one
+# directory validate.yml's "Load the stack" step reads.
+#
+# One download step per artifact, by name, never `pattern: ci-stack-*` with merge-multiple: that
+# step listed all four artifacts and exited 0 with only ui and sync-wasm-client written -- the
+# 1.4 GB server and 1.5 GB internal-service downloads never finished, and nothing said so until
+# the load step found server.tar.zst with no seal (run 48121784268, job 147792597901; #388's
+# native-file-picker leg the same way). By name, each step verifies its own digest and fails on
+# its own. The names are the stack script's SERVICES; one missing here fails load as "missing".
+name: Download the CI stack
+description: Downloads each ci-stack-<service> artifact by name into one directory.
+inputs:
+  path:
+    description: The directory the "Load the stack" step reads.
+    required: true
+runs:
+  using: composite
+  steps:
+    - uses: actions/download-artifact@v4
+      with:
+        name: ci-stack-sync-wasm-client
+        path: ${{ inputs.path }}
+    - uses: actions/download-artifact@v4
+      with:
+        name: ci-stack-server
+        path: ${{ inputs.path }}
+    - uses: actions/download-artifact@v4
+      with:
+        name: ci-stack-internal-service
+        path: ${{ inputs.path }}
+    - uses: actions/download-artifact@v4
+      with:
+        name: ci-stack-ui
+        path: ${{ inputs.path }}
