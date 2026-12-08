@@ -7,6 +7,7 @@
 import type { AppInstall, AppManifest } from 'citadel-workspace-client-ts';
 import { scopeIsChat, type ChatPlace } from '@/lib/citadel-apps/chat-scope';
 import type { ZoneFacts } from '@/components/office/app-zone/zone-state';
+import type { ListedApp } from '@/lib/citadel-apps/listing-model';
 import { CALENDAR_APP_ID } from './app-id';
 
 export type ChatCalendarView =
@@ -16,7 +17,8 @@ export type ChatCalendarView =
   /** The workspace's server does not offer the Calendar, or refused to say who has it. */
   | { readonly kind: 'unavailable' }
   /** No Calendar has been added to this chat. */
-  | { readonly kind: 'absent' }
+  /** Not added: `app` is the listing it would be added from. */
+  | { readonly kind: 'absent'; readonly app: ListedApp }
   /** Added, and turned off by this member: they can turn it back on. */
   | { readonly kind: 'disabled'; readonly install: AppInstall }
   /** Added, and waiting on an admin (a new version to agree to, or suspended). */
@@ -29,7 +31,7 @@ export function chatCalendarView(facts: ZoneFacts, chat: ChatPlace): ChatCalenda
   if (facts.installs === 'loading' || facts.listing === 'loading' || facts.me === null) return { kind: 'loading' };
   const me: string = facts.me;
   const ours: AppInstall[] = facts.installs.filter((i: AppInstall) => i.app_id === CALENDAR_APP_ID && scopeIsChat(i.scope, chat, me));
-  if (ours.length === 0) return { kind: 'absent' };
+  if (ours.length === 0) return { kind: 'absent', app: facts.listing };
   const on: AppInstall[] = ours.filter((i: AppInstall) => !facts.disabledForMe.has(i.id));
   if (on.length === 0) return { kind: 'disabled', install: ours[0] as AppInstall };
   const active: AppInstall | undefined = on.find((i: AppInstall) => i.state === 'Active');

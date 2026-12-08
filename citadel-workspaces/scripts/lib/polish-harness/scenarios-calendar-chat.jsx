@@ -9,7 +9,7 @@
  *
  * `calendar-chat` opens with the Calendar added; the harness's own "Open as bob" button (not the
  * app's) reopens it as bob over the same stores, as bob's own browser would. `calendar-chat-absent`
- * opens a chat without one, and its "Add" goes through the real marketplace to the fake kernel.
+ * opens a chat without one, and its "Add" installs it at the chat, through the zone's data port, to the fake kernel.
  * `calendar-chat-header` is a direct chat's real header with the way in beside its other actions.
  * The stores' keys and a decoder are on `window` for the checks; they are the harness's.
  */
@@ -141,15 +141,17 @@ function Chat({ seeded }) {
   // The page reads the installs again when an install changes (AppZonePage.tsx, on `workspace:apps`).
   const transport = { request: async (r, isOurs) => { const a = await world.kernel.request(r, isOurs); if (typeof r === 'object' && 'Install' in r) reload(); return a; } };
   /** @type {import('@/components/office/app-zone/app-zone-environment').AppZoneEnvironment} */
-  const env = { nodeId: WORKSPACE_ROOT_ID, me, ancestors: [], mayInstall: 'yes', data: world.data, reload, runtime: world.runtime, openLink: () => {}, linkUrl: () => '', copyText: async () => {}, ...world.claims };
+  const data = { ...world.data, install: async (choice) => { const r = await world.data.install(choice); reload(); return r; } };
+  const env = { nodeId: WORKSPACE_ROOT_ID, me, ancestors: [], mayInstall: 'yes', data, reload, runtime: world.runtime, openLink: () => {}, linkUrl: () => '', copyText: async () => {}, ...world.claims };
   const viewer = { me: 'alice', rootId: WORKSPACE_ROOT_ID, nodeId: null, chat: request?.kind === 'chat' ? request.chat : null, nodeName: () => null, ancestors: () => [], authority: { holds: (p) => (HELD.has(p) ? 'yes' : 'no') }, reach: () => ({ people: 3, pagesBelow: 0 }), members: PEOPLE, serverAddress: null, origin: window.location.origin };
   const state = workspaceState({ nodes: {}, members: Object.fromEntries(PEOPLE.map((p) => [p, member(p)])), workspace: { id: 'w', name: 'Workspace', metadata: new Uint8Array() } });
   return (
     <WorkspaceContext.Provider value={{ state }}>
-      <main className="mx-auto max-w-6xl">
+      {/* min-w-0: the harness root is a flex row; without it this column would grow to its content's width. */}
+      <main className="mx-auto w-full min-w-0 max-w-6xl">
         {seeded && me === 'alice' && <button type="button" className="m-[16px] h-[44px] rounded-xl border border-control-border px-[16px]" data-testid="harness-as-bob" onClick={() => setMe('bob')}>Open as bob</button>}
         <AppZoneContext.Provider value={env}>
-          <ChatCalendarHere key={me} chat={me === 'alice' ? DESIGN : AS_BOB} me={me} />
+          <ChatCalendarHere key={me} chat={me === 'alice' ? DESIGN : AS_BOB} me={me} narrow={false} />
         </AppZoneContext.Provider>
       </main>
       {request !== null && <AppsModal open onOpenChange={(open) => { if (!open) closeAppsModal(); }} request={request} deps={{ transport, fetchText: async () => JSON.stringify({ format: 1, catalogue_version: 1, entries: [] }), clock: browserClock }} viewer={viewer} />}

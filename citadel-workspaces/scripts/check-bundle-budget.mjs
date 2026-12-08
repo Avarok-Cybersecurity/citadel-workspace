@@ -438,8 +438,13 @@ const dist = join(root, 'dist');
  * reload-safety, which the idle auto-install reads. What they show loads lazily: the Calendar's
  * column and sheet, the event popover, the new-event menu and the custom-length dialog are their
  * own chunks, off the critical path.
+ *
+ * 361.4 -> 361.5 (2026-12-07; measured 361.4 rounded, 0.0 KB over), a chat member adding the
+ * Calendar to the chat: the zone data port's `install` (zone-data.ts), which the page's apps
+ * data carries on every signed-in page. The rest of it (the chat install choice, the column's
+ * chat picker, the answer-together buttons) is in lazy chunks, off the critical path.
  */
-const BUDGET_KB = 361.4;
+const BUDGET_KB = 361.5;
 
 /**
  * Assets that must stay OFF the critical path, by the file name the build gives them: what a

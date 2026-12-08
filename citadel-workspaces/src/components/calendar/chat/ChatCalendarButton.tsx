@@ -11,7 +11,7 @@ import { useWorkspace } from '@/contexts/WorkspaceContext';
 import type { ChatPlace } from '@/lib/citadel-apps/chat-scope';
 import '../calendar.css';
 
-const ChatCalendar: React.LazyExoticComponent<(props: { chat: ChatPlace; me: string }) => JSX.Element> = lazy(() => import('./ChatCalendar'));
+const ChatCalendar: React.LazyExoticComponent<(props: { chat: ChatPlace; me: string; narrow: boolean }) => JSX.Element> = lazy(() => import('./ChatCalendar'));
 
 interface ChatCalendarButtonProps {
   readonly chat: ChatPlace;
@@ -37,7 +37,7 @@ export function ChatCalendarButton({ chat, chatName }: ChatCalendarButtonProps):
         <div className="min-h-0 flex-1 overflow-y-auto">
           {open && (
             <Suspense fallback={<p role="status" className="m-[16px] text-sm text-muted-foreground">Opening this chat’s Calendar…</p>}>
-              <ChatCalendar chat={chat} me={me} />
+              <ChatCalendar chat={chat} me={me} narrow={false} />
             </Suspense>
           )}
         </div>

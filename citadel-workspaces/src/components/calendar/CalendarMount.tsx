@@ -83,7 +83,7 @@ export function CalendarCore({ glue, install, manifest, nodeId, me, mayEditNode,
     return <ZoneQuestion deviceZone={deviceZone} saving={settings.saving} error={settings.error} onChoose={(choice: DisplayZoneChoice): void => settings.choose(choice)} />;
   }
   const displayZone: string = displayZoneOf(settings.settings.displayZone, deviceZone);
-  if (chat !== null) return <ChatCalendarPane ports={ports} engine={loaded.engine} me={me} chat={chat} displayZone={displayZone} installs={installs} guidePrefs={guidePrefs} readChat={readChat} />;
+  if (chat !== null) return <ChatCalendarPane ports={ports} engine={loaded.engine} narrow={narrow} me={me} chat={chat} displayZone={displayZone} installs={installs} guidePrefs={guidePrefs} readChat={readChat} />;
   return (
     <>
       <CalendarPane ports={ports} engine={loaded.engine} narrow={narrow} nodeId={nodeId} me={me} displayZone={displayZone} deviceZone={deviceZone} held={glue.held} mayEditNode={mayEditNode} installs={installs} guidePrefs={guidePrefs} readChat={readChat} />
