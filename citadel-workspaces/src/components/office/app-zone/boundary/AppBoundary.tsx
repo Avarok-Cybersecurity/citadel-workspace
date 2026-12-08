@@ -3,14 +3,14 @@
  * Calendar, the Calendar's background and settings): whatever goes wrong in the app -- a render
  * error, its worker or binding stopping, an unhandled rejection of its own (`AppFault`, e.g. a port
  * refused because its host closed) -- shows that app's error screen in its place (AppErrorScreen)
- * and nothing else. "Reload app" remounts the app with fresh state. An app with no surface of its
+ * and nothing else. "Reload app" remounts the app with fresh state, once its last instance closed. An app with no surface of its
  * own (the Calendar's background work) has nowhere to show a screen: it stops and says so in the log.
  */
 import { Component, Fragment, type ErrorInfo, type ReactNode } from 'react';
 import type { AppInstall } from 'citadel-workspace-client-ts';
 import { AppFault } from '@/lib/citadel-apps/app-fault';
 import type { AppZoneEnvironment } from '../app-zone-environment';
-import { AppFailureContext } from './app-failure';
+import { AppRunContext, type AppRun } from './app-failure';
 import { AppErrorScreen } from './AppErrorScreen';
 import { uninstallChoice, type Uninstall } from './uninstall-choice';
 
@@ -58,6 +58,9 @@ export class AppBoundaryCore extends Component<CoreProps, CoreState> {
     this.setState({ failure: asError(failure) });
   };
 
+  /** Kept across "Reload app": the instance the screen replaced closes before the next one starts. */
+  private readonly run: AppRun = { report: this.report, closed: { current: Promise.resolve() } };
+
   private readonly claim = (event: PromiseRejectionEvent): void => {
     const reason: unknown = event.reason;
     if (!(reason instanceof AppFault) || reason.appId !== this.props.appId) return;
@@ -74,9 +77,9 @@ export class AppBoundaryCore extends Component<CoreProps, CoreState> {
     if (failure !== null && this.props.surface === 'background') return null;
     if (failure !== null) return <AppErrorScreen name={this.props.name} failure={failure} onReload={this.reload} uninstall={this.props.uninstall} />;
     return (
-      <AppFailureContext.Provider value={this.report}>
+      <AppRunContext.Provider value={this.run}>
         <Fragment key={generation}>{this.props.children}</Fragment>
-      </AppFailureContext.Provider>
+      </AppRunContext.Provider>
     );
   }
 }

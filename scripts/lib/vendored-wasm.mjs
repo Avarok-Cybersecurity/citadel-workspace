@@ -61,15 +61,16 @@ export function buildWasm({ root, cwd, cargoArgs, targetDir, wasmFile, fail }) {
 }
 
 /**
- * buildWasm, then wasm-bindgen into a scratch directory. `use(out)` reads the output
- * there; the directory is removed afterwards.
+ * buildWasm, then wasm-bindgen (with `bindgenArgs`) into a scratch directory. `use(out)` reads the
+ * output there; the directory is removed afterwards.
  */
-export function buildAndBind({ root, cwd, cargoArgs, targetDir, wasmFile, name, fail }, use) {
+export function buildAndBind({ root, cwd, cargoArgs, bindgenArgs, targetDir, wasmFile, name, fail }, use) {
+  if (!Array.isArray(bindgenArgs)) fail('buildAndBind needs bindgenArgs (an array, empty for none).');
   const run = runner(fail);
   const built = buildWasm({ root, cwd, cargoArgs, targetDir, wasmFile, fail });
   const out = mkdtempSync(join(tmpdir(), `${name}-`));
   try {
-    run('wasm-bindgen', ['--target', 'web', '--out-name', name, '--out-dir', out, built]);
+    run('wasm-bindgen', ['--target', 'web', ...bindgenArgs, '--out-name', name, '--out-dir', out, built]);
     return use(out);
   } finally {
     rmSync(out, { recursive: true, force: true });

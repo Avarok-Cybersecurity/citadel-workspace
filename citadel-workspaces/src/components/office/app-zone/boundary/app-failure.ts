@@ -1,9 +1,10 @@
 /**
- * How a running app's failure that is not a render error reaches the boundary that runs it
- * (AppBoundary.tsx): its worker or frame stopped (use-placed-app.ts `useRuntimeMount`), its glue
- * binding stopped (use-glue-binding.ts). Each is shown on that app's error screen, over that app only.
+ * What the boundary an app runs in (AppBoundary.tsx) gives what starts it: how a failure that is
+ * not a render error reaches its screen -- its worker or frame stopped (use-placed-app.ts
+ * `useRuntimeMount`), its glue binding stopped (use-glue-binding.ts) -- and the close of its last
+ * instance, which outlives a "Reload app" so the next instance starts only after it.
  */
-import { createContext, useContext } from 'react';
+import { createContext, useContext, useRef, type MutableRefObject } from 'react';
 
 export type ReportAppFailure = (failure: unknown) => void;
 
@@ -15,17 +16,25 @@ export class AppStopped extends Error {
   }
 }
 
-export const AppFailureContext: React.Context<ReportAppFailure | null> = createContext<ReportAppFailure | null>(null);
-
-/**
- * The reporter of the boundary this app runs in. Every app is started inside one (a source check
- * holds the mount sites to it); one started outside cannot reach a screen, so its failure is logged.
- */
-export function useAppFailure(): ReportAppFailure {
-  const report: ReportAppFailure | null = useContext(AppFailureContext);
-  return report ?? outside;
+export interface AppRun {
+  readonly report: ReportAppFailure;
+  /** Settles when the app's last instance has closed; the next one waits for it. */
+  readonly closed: MutableRefObject<Promise<void>>;
 }
+
+export const AppRunContext: React.Context<AppRun | null> = createContext<AppRun | null>(null);
 
 const outside: ReportAppFailure = (failure: unknown): void => {
   console.error('[apps] an app failed outside an AppBoundary, so no error screen can show it', failure);
 };
+
+/**
+ * The run of the boundary this app is in. Every app is started inside one (a source check holds
+ * the mount sites to it); one started outside cannot reach a screen, so its failure is logged, and
+ * its close is waited on only for as long as the component that started it lives.
+ */
+export function useAppRun(): AppRun {
+  const own: MutableRefObject<Promise<void>> = useRef<Promise<void>>(Promise.resolve());
+  const run: AppRun | null = useContext(AppRunContext);
+  return run ?? { report: outside, closed: own };
+}

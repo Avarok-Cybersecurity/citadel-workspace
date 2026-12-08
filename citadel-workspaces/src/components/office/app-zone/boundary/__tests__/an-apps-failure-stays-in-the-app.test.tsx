@@ -119,6 +119,25 @@ describe('an app that fails', () => {
   });
 });
 
+describe('reloading a worker app', () => {
+  it('starts the new instance only once the one the screen replaced has closed', async () => {
+    vi.spyOn(console, 'error').mockImplementation((): void => undefined);
+    let closeOld: () => void = (): void => undefined;
+    const mounts: ZoneHost[] = [];
+    const mount = (host: ZoneHost): AppZoneHandle => {
+      mounts.push(host);
+      if (mounts.length === 1) queueMicrotask((): void => { host.canvas.textContent = 'Kanban stopped.'; host.canvas.dataset.appState = 'stopped'; });
+      return { close: (): Promise<void> => new Promise<void>((done: () => void): void => { closeOld = done; }) };
+    };
+    render(<AppZoneContext.Provider value={env('no', { mount, mountPane: NO_TABS, mountPage: NO_PAGES, bindGlue: NO_GLUE })}><AppZone app={APP} zone="board" height={300} /></AppZoneContext.Provider>);
+    fireEvent.click(await screen.findByTestId('app-error-reload'));
+    await act(async (): Promise<void> => { await Promise.resolve(); });
+    expect(mounts).toHaveLength(1);
+    await act(async (): Promise<void> => { closeOld(); await Promise.resolve(); });
+    await waitFor(() => expect(mounts).toHaveLength(2));
+  });
+});
+
 describe('uninstalling a failed app', () => {
   it('is not offered to a member who neither installed it nor manages apps', () => {
     vi.spyOn(console, 'error').mockImplementation((): void => undefined);

@@ -108,6 +108,8 @@ mod apps_call_storage_authored;
 mod apps_call_storage_write;
 /// The reads the apps decisions need, made before they decide, and what an install may do now.
 pub mod apps_gather;
+#[cfg(test)]
+mod apps_gather_tests;
 /// The kernel's own writes to a document's required-apps header.
 mod apps_header;
 /// `HostNetGrant`: what an install may reach from the member's machine.
