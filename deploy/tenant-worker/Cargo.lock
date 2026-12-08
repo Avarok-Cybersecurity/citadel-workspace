@@ -768,6 +768,7 @@ dependencies = [
  "citadel-workspace-types",
  "citadel_io",
  "citadel_sdk",
+ "citadel_user",
  "futures",
  "js-sys",
  "log",

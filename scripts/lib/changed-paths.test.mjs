@@ -8,7 +8,7 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, mkdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import { pushedPaths } from './changed-paths.mjs';
+import { pushedPaths, stagedPaths } from './changed-paths.mjs';
 import { adoptScratchEnv, scratchGit } from './scratch-git.mjs';
 
 // Every repository here is scratch: no outer -c, global config or credential helper reaches them (lib/scratch-git.mjs).
@@ -109,4 +109,52 @@ test('a remote without a recorded default branch compares a new branch with orig
   // mirror has no fetched refs and no HEAD: every commit is new to it, so the base is the merge base with origin's default
   assert.deepEqual(pushedPaths(work, '', 'mirror', newBranch(work)).paths.sort(),
     ['citadel-internal-service/src/lib.rs', 'citadel-workspaces/src/App.tsx']);
+});
+
+/** A parent with the agent as a real submodule, pushed; then an agent commit touching `inner` and the pointer bump. */
+function pointerBump(t, inner) {
+  const root = mkdtempSync(join(SCRATCH, 'sub-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const agent = join(root, 'agent');
+  run(root, 'init', '-q', '-b', 'master', agent);
+  commit(agent, 'typescript-client/src/index.ts', 'one');
+  commit(agent, 'citadel-internal-service/src/lib.rs', 'one');
+  const origin = join(root, 'origin.git');
+  const work = join(root, 'work');
+  run(root, 'init', '-q', '--bare', '-b', 'master', origin);
+  run(root, 'clone', '-q', origin, work);
+  run(work, 'checkout', '-q', '-b', 'master');
+  run(work, 'submodule', 'add', '-q', agent, 'citadel-internal-service');
+  run(work, 'commit', '-q', '-m', 'agent');
+  run(work, 'push', '-q', '-u', 'origin', 'master');
+  run(work, 'remote', 'set-head', 'origin', 'master');
+  run(work, 'checkout', '-q', '-b', 'feat');
+  commit(join(work, 'citadel-internal-service'), inner, 'two');
+  run(work, 'add', 'citadel-internal-service');
+  return work;
+}
+
+test('a pointer bump is judged by the files it changed inside the submodule, pointer kept', (t) => {
+  const work = pointerBump(t, 'typescript-client/src/index.ts');
+  assert.deepEqual(stagedPaths(work, '').sort(), ['citadel-internal-service', 'citadel-internal-service/typescript-client/src/index.ts']);
+  run(work, 'commit', '-q', '-m', 'bump');
+  assert.deepEqual(pushedPaths(work, '', 'origin', newBranch(work)).paths.sort(),
+    ['citadel-internal-service', 'citadel-internal-service/typescript-client/src/index.ts']);
+});
+
+test('a pointer bump that changed only agent Rust names only that file inside it', (t) => {
+  const work = pointerBump(t, 'citadel-internal-service/src/lib.rs');
+  run(work, 'commit', '-q', '-m', 'bump');
+  assert.deepEqual(pushedPaths(work, '', 'origin', newBranch(work)).paths.sort(),
+    ['citadel-internal-service', 'citadel-internal-service/citadel-internal-service/src/lib.rs']);
+});
+
+test('inside a hook, which exports the parent\'s GIT_DIR, a pointer bump is still read from the submodule', (t) => {
+  const work = pointerBump(t, 'typescript-client/src/index.ts');
+  run(work, 'commit', '-q', '-m', 'bump');
+  const saved = process.env.GIT_DIR;
+  process.env.GIT_DIR = join(work, '.git');
+  t.after(() => (saved === undefined ? delete process.env.GIT_DIR : (process.env.GIT_DIR = saved)));
+  assert.deepEqual(pushedPaths(work, '', 'origin', newBranch(work)).paths.sort(),
+    ['citadel-internal-service', 'citadel-internal-service/typescript-client/src/index.ts']);
 });

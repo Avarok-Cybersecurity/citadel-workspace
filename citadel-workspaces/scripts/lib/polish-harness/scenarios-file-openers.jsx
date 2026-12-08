@@ -16,6 +16,8 @@ import { AttachmentIOContext } from '@/components/chat/attachments/attachment-io
 import { RevfsFileState } from '@/types/revfs-types';
 import { IcsImportReview } from '@/components/calendar/IcsImportReview';
 import { NotebookPen } from 'lucide-react';
+// The Calendar's stylesheet loads with it, as its entries (CalendarMount, the chat button) load it.
+import '@/components/calendar/calendar.css';
 
 const NOOP = () => {};
 const DOCX = { name: 'Quarterly-plan.docx', path: '/Reports/Quarterly-plan.docx', type: 'file', fileState: RevfsFileState.Remote, createdAt: 0, updatedAt: 0, fileMetadata: { fileSize: 2048 } };

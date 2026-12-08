@@ -13,6 +13,7 @@ import type { CivilDate } from '@/lib/calendar/generated/CivilDate';
 import type { CivilDateTime } from '@/lib/calendar/generated/CivilDateTime';
 import { layoutLanes, type Laned } from '@/lib/calendar/lanes';
 import type { Chip, GridPlacement } from '@/lib/calendar/placement';
+import type { Tint } from '@/lib/calendar/sources/calendar-sources';
 import { EventChip } from './EventChip';
 import { HOURS, TimeRuler } from './TimeRuler';
 import { useRovingGrid, type GridHandlers } from './use-roving-grid';
@@ -38,6 +39,7 @@ interface WeekViewProps extends GridHandlers {
   nodeName: (id: string) => string;
   nav: GridNav;
   onOpenChip: (chip: Chip) => void;
+  tintOf: (chip: Chip) => Tint;
   onMore: (date: CivilDate) => void;
 }
 
@@ -53,6 +55,7 @@ function Column({ chips, isToday, now, props }: { chips: Chip[]; isToday: boolea
           displayZone={props.displayZone}
           nodeName={props.nodeName}
           density="column"
+          tint={props.tintOf(item.chip)}
           inGrid
           onOpen={props.onOpenChip}
           className="absolute min-h-[44px] sm:min-h-[20px]"
@@ -65,7 +68,7 @@ function Column({ chips, isToday, now, props }: { chips: Chip[]; isToday: boolea
         />
       ))}
       {isToday && (
-        <div className="pointer-events-none absolute inset-x-0 z-10 border-t-2 border-destructive" style={{ top: `${(now.minute / 1440) * 100}%` }} data-testid="calendar-now-line">
+        <div className="pointer-events-none absolute inset-x-0 z-10 border-t-2 border-destructive before:absolute before:-left-1 before:-top-[5px] before:h-2 before:w-2 before:rounded-full before:bg-destructive" style={{ top: `${(now.minute / 1440) * 100}%` }} data-testid="calendar-now-line">
           <span className="sr-only">Now</span>
         </div>
       )}
@@ -79,7 +82,7 @@ function AllDay({ chips, shown, className, day, props }: { chips: Chip[]; shown:
   return (
     <div className={cn('min-w-0 flex-col gap-1', className)}>
       {chips.slice(0, extra > 0 ? shown - 1 : shown).map((chip: Chip) => (
-        <EventChip key={chip.id} chip={chip} displayZone={props.displayZone} nodeName={props.nodeName} density="cell" inGrid onOpen={props.onOpenChip} className="min-h-[44px] sm:min-h-0" />
+        <EventChip key={chip.id} chip={chip} displayZone={props.displayZone} nodeName={props.nodeName} density="cell" tint={props.tintOf(chip)} inGrid onOpen={props.onOpenChip} className="min-h-[44px] sm:min-h-0" />
       ))}
       {extra > 0 && (
         <button
@@ -111,7 +114,7 @@ export function WeekView(props: WeekViewProps): JSX.Element {
   }, []);
 
   return (
-    <div ref={scroller} className="relative flex max-h-[70vh] min-w-0 snap-x snap-mandatory overflow-auto scroll-pl-14 rounded-md border border-border [container-type:inline-size] sm:snap-none" data-testid={`calendar-${view}-view`}>
+    <div ref={scroller} className="relative flex max-h-[70vh] min-w-0 snap-x snap-mandatory overflow-auto scroll-pl-14 rounded-xl border border-border bg-card shadow-sm [container-type:inline-size] sm:snap-none" data-testid={`calendar-${view}-view`}>
       <TimeRuler heading={zoneAbbreviation(displayZone, placement.fromMs)} hourStarts={null} zone={displayZone} hourClass={HOUR_CLASS} headClass={HEAD_CLASS} />
       {nodeRuler !== null && <TimeRuler heading={zoneAbbreviation(nodeRuler.zone, placement.fromMs)} hourStarts={nodeRuler.hourStarts} zone={nodeRuler.zone} hourClass={HOUR_CLASS} headClass={HEAD_CLASS} />}
       <div ref={grid.gridRef} role="grid" aria-label={view === 'week' ? 'Week' : 'Day'} className="flex min-w-0 flex-1">
@@ -137,10 +140,11 @@ export function WeekView(props: WeekViewProps): JSX.Element {
                   'min-w-[calc(100cqw-56px)] flex-1 snap-start border-r border-border last:border-r-0 sm:min-w-[96px]',
                   'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring',
                   view === 'day' && 'sm:min-w-0',
+                  isToday && 'bg-primary/5 dark:bg-primary/10',
                 )}
               >
-                <div className={cn('sticky top-0 z-10 flex flex-col gap-1 border-b border-border bg-background p-1', HEAD_CLASS)}>
-                  <span className={cn('self-start rounded-sm px-1 text-sm font-medium', isToday && 'bg-primary text-primary-foreground')}>{formatDayShort(day)}</span>
+                <div className={cn('sticky top-0 z-10 flex flex-col gap-1 border-b border-border bg-card p-1', HEAD_CLASS)}>
+                  <span className={cn('self-start rounded-full px-2 text-sm font-medium', isToday && 'bg-primary font-semibold text-primary-foreground shadow-sm')}>{formatDayShort(day)}</span>
                   <AllDay chips={allDay} shown={ALL_DAY_SHOWN.phone} className="flex sm:hidden" day={day} props={props} />
                   <AllDay chips={allDay} shown={ALL_DAY_SHOWN.desktop} className="hidden sm:flex" day={day} props={props} />
                 </div>

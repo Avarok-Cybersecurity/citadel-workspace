@@ -13,7 +13,6 @@ use citadel_workspace_types::{
 use futures::channel::oneshot;
 use futures::StreamExt;
 use std::cell::RefCell;
-use std::net::SocketAddr;
 use std::rc::Rc;
 use wasm_bindgen::prelude::*;
 use wasm_bindgen_futures::future_to_promise;
@@ -28,7 +27,9 @@ pub(crate) struct Channel {
 
 pub(crate) struct Inner {
     remote: NodeRemote<StackedRatchet>,
-    server_addr: SocketAddr,
+    /// The URL the client dials and registers to. The account keeps it, so a browser client can
+    /// sign back in: it cannot dial a TCP address, and refuses an account that named none.
+    endpoint: citadel_io::WebSocketEndpoint,
     /// The tenant's canonical domain, which an account's recovery phrase is bound to.
     recovery_domain: String,
     pub(crate) channel: RefCell<Option<Channel>>,
@@ -48,20 +49,17 @@ fn credentials(username: &str, password: &str) -> AuthenticationRequest {
     AuthenticationRequest::credentialed(username, password)
 }
 
-/// Start a client node dialling `endpoint`. `server_addr` is what the connection settings carry;
-/// `recovery_domain` is the tenant's canonical domain, as the agent derives it for a recovery
+/// Start a client node dialling, and registering to, `endpoint`; `recovery_domain` is the tenant's canonical domain, as the agent derives it for a recovery
 /// phrase.
 #[wasm_bindgen]
 pub async fn start_client(
-    server_addr: String,
     endpoint: String,
     recovery_domain: String,
     log_filter: String,
 ) -> Result<ProofClient, JsError> {
     tenant_console_log::init(&log_filter);
-    let server_addr: SocketAddr = server_addr
-        .parse()
-        .map_err(|e| JsError::new(&format!("bad server address: {e}")))?;
+    let parsed = citadel_io::WebSocketEndpoint::parse(&endpoint)
+        .map_err(|e| JsError::new(&format!("bad endpoint: {e:?}")))?;
     let (remote_tx, remote_rx) = oneshot::channel();
     let (stop_tx, stop_rx) = oneshot::channel();
     let kernel = SessionKernel {
@@ -102,7 +100,7 @@ pub async fn start_client(
     Ok(ProofClient {
         inner: Rc::new(Inner {
             remote,
-            server_addr,
+            endpoint: parsed,
             recovery_domain,
             channel: RefCell::new(None),
             stop_tx: RefCell::new(Some(stop_tx)),
@@ -125,8 +123,8 @@ impl ProofClient {
         future_to_promise(async move {
             let registered = inner
                 .remote
-                .register_admitted(
-                    inner.server_addr,
+                .register_to_endpoint_admitted(
+                    inner.endpoint.clone(),
                     "Proof User",
                     username.as_str(),
                     password.as_str(),
@@ -161,7 +159,19 @@ impl ProofClient {
                 SignInFactors::password(password.as_str()).with_admission(token),
             ),
         };
-        self.open(request)
+        self.open(request, None)
+    }
+
+    /// Log in, publish a new identity for the account, and certify under it the device this
+    /// session signed in as (vouch.rs). Resolves with JSON `{ cid, key_hex }`: `key_hex` is
+    /// `mailbox_key` as a published mailbox key the server's key check accepts.
+    pub fn connect_vouched(
+        &self,
+        username: String,
+        password: String,
+        mailbox_key: Vec<u8>,
+    ) -> js_sys::Promise {
+        self.open(credentials(&username, &password), Some(mailbox_key))
     }
 
     /// Sign in with the account's recovery phrase (a restricted recovery session), with
@@ -182,13 +192,13 @@ impl ProofClient {
                     Some(token) => factors.with_admission(token),
                     None => factors,
                 };
-                self.open(AuthenticationRequest::sign_in(username, factors))
+                self.open(AuthenticationRequest::sign_in(username, factors), None)
             }
             Err(e) => js_sys::Promise::reject(&js_err(e)),
         }
     }
 
-    fn open(&self, request: AuthenticationRequest) -> js_sys::Promise {
+    fn open(&self, request: AuthenticationRequest, vouch: Option<Vec<u8>>) -> js_sys::Promise {
         let inner = self.inner.clone();
         future_to_promise(async move {
             let conn = inner
@@ -205,10 +215,24 @@ impl ProofClient {
                 .await
                 .map_err(js_err)?;
             let cid = conn.cid;
+            let vouched = match vouch {
+                Some(key) => Some(
+                    crate::vouch::publish_identity_and_vouch(&conn, key)
+                        .await
+                        .map_err(js_err)?,
+                ),
+                None => None,
+            };
             let session = conn.remote.clone();
             let (tx, rx) = conn.split();
             *inner.channel.borrow_mut() = Some(Channel { tx, rx, session });
-            Ok(JsValue::from_str(&cid.to_string()))
+            Ok(JsValue::from_str(&match vouched {
+                None => cid.to_string(),
+                Some(key) => {
+                    let key_hex: String = key.iter().map(|b| format!("{b:02x}")).collect();
+                    serde_json::json!({ "cid": cid.to_string(), "key_hex": key_hex }).to_string()
+                }
+            }))
         })
     }
 

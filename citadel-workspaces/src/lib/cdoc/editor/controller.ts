@@ -15,13 +15,13 @@ import type { ExportedFile, ExportTarget, ImportFormat, ImportReport } from './f
 import type { PeerOverlay } from './peer-overlay';
 import type { Created, RemoteReport, SelectionText } from './wire/decode-result';
 import type { Story } from './editor-commands';
-import type { DocumentStyle } from './wire/decode-v4-records';
+import type { DocumentStyle, HeldImage } from './wire/decode-v4-records';
 import type { Collected } from './wire/decode-records';
-import type { EditorContext, TableFrame } from './context-values';
+import type { EditorContext, ImageFrame, Landing, TableFrame } from './context-values';
 
 export * from './context-values';
 
-export type { DocumentStyle } from './wire/decode-v4-records';
+export type { DocumentStyle, HeldImage } from './wire/decode-v4-records';
 
 export type { Created, MissingUnit, RemoteReport, SelectionText } from './wire/decode-result';
 
@@ -192,6 +192,12 @@ export interface EditorController {
   context(): Promise<EditorContext>;
   /** The body tables laid out on zero-based `page`, for resizing their columns and rows by their borders. */
   tableFrames(page: number): Promise<readonly TableFrame[]>;
+  /** The images drawn on zero-based `page`, for selecting, resizing, cropping and moving them. */
+  imageFrames(page: number): Promise<readonly ImageFrame[]>;
+  /** Where (`x`, `y`) Pt100 on `page` would put the caret, for showing where a dragged image lands. */
+  landing(page: number, x: number, y: number): Promise<Landing>;
+  /** A picture the editor holds (its type and bytes), or null while it is on its way or missing. */
+  picture(contentId: string): Promise<HeldImage | null>;
   /** The document's style sheet, each style as it resolves, for the styles gallery. */
   styles(): Promise<DocumentStyle[]>;
   /** The live document as a file. */

@@ -9,6 +9,7 @@ import type { Clock } from '@/lib/host-ports/clock';
 import type { FetchText } from '@/lib/citadel-apps/listing-model';
 import type { Authority } from '@/lib/citadel-apps/scope-options';
 import type { Reach } from '@/lib/citadel-apps/scope-sentence';
+import type { ChatPlace } from '@/lib/citadel-apps/chat-scope';
 
 export interface MarketplaceDeps {
   transport: AppsTransport;
@@ -22,6 +23,8 @@ export interface MarketplaceViewer {
   rootId: string;
   /** The page it was opened on (or a link named); null for none. */
   nodeId: string | null;
+  /** The chat it was opened from; null when it was not. */
+  chat: ChatPlace | null;
   nodeName: (nodeId: string) => string | null;
   /** A page's ancestors, nearest first. */
   ancestors: (nodeId: string) => readonly string[];

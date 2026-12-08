@@ -284,9 +284,9 @@ fi
 # DEST3 was declared and mkdir'd at the top of this script and then never
 # written to, so the tracked copy under citadel-workspace-client-ts/pkg drifted
 # away from the two live ones. It is not unmaintained, which is what makes it
-# dangerous: citadel-workspace-internal-service/build.rs writes the same path,
-# so an ordinary `cargo build` refreshes it while a sync does not. Two producers
-# for one tracked artifact means whichever ran last wins, silently.
+# dangerous: citadel-workspace-internal-service/build.rs writes the same path
+# when CITADEL_BUILD_WASM=1 (it used to on every plain `cargo build`). Two
+# producers for one tracked artifact means whichever ran last wins, silently.
 #
 # No cache-busting rewrite here on purpose. That `?v=$TIMESTAMP` edit is what
 # makes the other two copies byte-different on every run; leaving it off keeps

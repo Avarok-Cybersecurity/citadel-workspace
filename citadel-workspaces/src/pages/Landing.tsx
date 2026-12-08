@@ -30,6 +30,7 @@ import { LazySettingsModal } from '@/components/LazySettingsModal';
 import { SignedOutNotice } from '@/components/signed-out/SignedOutNotice';
 import { BROWSER_ONBOARDING_STORE } from '@/components/mobile-onboarding/browser-onboarding-store';
 import { MobileOnboardingGate } from '@/components/mobile-onboarding/MobileOnboardingGate';
+import { LazyAgentDownloadChip } from '@/components/agent-setup/LazyAgentDownloadChip';
 
 export const Landing: () => JSX.Element = (): JSX.Element => {
   const navigate: NavigateFunction = useNavigate();
@@ -100,7 +101,8 @@ export const Landing: () => JSX.Element = (): JSX.Element => {
 
   return (
     <MobileOnboardingGate>
-    <div className="h-dvh flex items-center relative overflow-hidden bg-background">
+    {/* Scrolls when taller than the screen; main's my-auto centres without pushing above the top. */}
+    <div className="h-dvh flex relative overflow-x-hidden overflow-y-auto bg-background">
       {/* Orphan sessions navbar */}
       <OrphanSessionsNavbar />
 
@@ -143,7 +145,7 @@ export const Landing: () => JSX.Element = (): JSX.Element => {
           background layers are deliberately outside it, since a landmark that
           swallows the navigation is no more useful than none. */}
       <main className={cn(
-        "container mx-auto px-6 sm:px-8 lg:px-12 py-10 md:py-0 relative z-10",
+        "container mx-auto my-auto px-6 sm:px-8 lg:px-12 py-10 md:py-0 relative z-10",
         hasOrphanSessions && "pt-24"
       )}>
         <div className="max-w-xl lg:max-w-2xl animate-fade-in">
@@ -197,11 +199,9 @@ export const Landing: () => JSX.Element = (): JSX.Element => {
             <Button
               variant="ghost"
               size="sm"
-              // min-h-[44px] is the product's tap floor (WCAG 2.2's is 24), in CSS px: the root font size is a
-              // user setting (14px by default), so a rem-based min-h-6 measured 21px. `h-auto`
-              // collapsed this to its 16px text, which is a hard thing to hit
-              // with a thumb — and axe does not measure target size, so nothing
-              // reported it.
+              // min-h-[44px] is the product's tap floor (WCAG 2.2's is 24), in CSS px: the root font is a user setting
+              // (14px by default), so a rem-based min-h-6 measured 21px. `h-auto` collapsed this to its 16px text,
+              // hard to hit with a thumb; axe does not measure target size, so nothing reported it.
               className="gap-2 text-muted-foreground hover:text-foreground/80 hover:bg-transparent px-0 min-h-[44px] text-xs"
               onClick={() => setSettingsOpen(true)}
             >
@@ -211,6 +211,7 @@ export const Landing: () => JSX.Element = (): JSX.Element => {
             {/* Renders only when the browser has actually offered an install
                 prompt and we are not already running installed — see usePwaInstall. */}
             <InstallAppButton className="gap-2 text-muted-foreground hover:text-foreground/80 text-xs inline-flex items-center min-h-[44px]" />
+            <LazyAgentDownloadChip store={BROWSER_ONBOARDING_STORE} />
           </div>
 
           {/* Security badge */}

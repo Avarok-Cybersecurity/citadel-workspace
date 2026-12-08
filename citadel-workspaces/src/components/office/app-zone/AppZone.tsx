@@ -15,6 +15,7 @@ import { AppZoneRequired, placeholderFor, type PlaceholderView } from './AppZone
 import { readZoneProps, type ZoneProps, type ZoneView } from './zone-state';
 import { usePlacedApp, useRuntimeMount, type PlacedApp } from './use-placed-app';
 import { TopicJoinNotice } from './TopicJoinNotice';
+import { AppBoundary } from '@/components/office/app-zone/boundary/AppBoundary';
 
 interface AppZoneMdxProps {
   app?: unknown;
@@ -55,7 +56,11 @@ function PlacedZone({ props, env }: { props: ZoneProps; env: AppZoneEnvironment 
   const { facts, view, waiting, reasonFor, actions }: PlacedApp = usePlacedApp(props, env, 'zone', null);
   // `ready` is only decided once `me` is known (zone-state.ts).
   if (view.kind === 'ready' && !waiting && env.runtime !== null && env.me !== null) {
-    return <RuntimeHost runtime={env.runtime} view={view} reasonFor={reasonFor} props={props} nodeId={env.nodeId} me={env.me} />;
+    return (
+      <AppBoundary env={env} install={view.install} name={view.app.manifest.name} surface="visible">
+        <RuntimeHost runtime={env.runtime} view={view} reasonFor={reasonFor} props={props} nodeId={env.nodeId} me={env.me} />
+      </AppBoundary>
+    );
   }
   const shown: PlaceholderView = placeholderFor(view, waiting);
   return (

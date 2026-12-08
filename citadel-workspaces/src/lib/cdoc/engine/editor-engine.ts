@@ -151,6 +151,20 @@ export class EditorEngine {
     return this.handle.tableFrames(page);
   }
 
+  /** The "CDM" image frames record of the images drawn on `page`. */
+  imageFrames(page: number): Uint8Array {
+    checkPage(page, this.pageCount);
+    return this.handle.imageFrames(page);
+  }
+
+  /** The "CDN" landing record of (`x`, `y`) Pt100 on `page`: where the caret would go. */
+  landing(page: number, x: number, y: number): Uint8Array {
+    checkPage(page, this.pageCount);
+    checkPt(x, 'x');
+    checkPt(y, 'y');
+    return this.handle.landing(page, x, y);
+  }
+
   /** The "CDB" record of a held image; an unknown id fails by name. */
   image(contentId: string): Uint8Array {
     return this.handle.image(contentId);

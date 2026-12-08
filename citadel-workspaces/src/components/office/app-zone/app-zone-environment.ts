@@ -98,6 +98,8 @@ export interface ZoneDataPort {
   setDisabledForMe: (installId: string, disabled: boolean) => Promise<AppsResult<boolean>>;
   /** This person's answer to an install's P2P and topic questions (`SetPeerConsentForMe`). */
   setPeerConsentForMe: (installId: string, answer: ConsentChoice) => Promise<AppsResult<PeerConsent>>;
+  /** Removes an install (`Uninstall`); whether its stored data goes too is the member's choice. */
+  uninstall: (installId: string, purgeStorage: boolean) => Promise<AppsResult<string>>;
 }
 
 export interface AppZoneEnvironment {
@@ -107,6 +109,8 @@ export interface AppZoneEnvironment {
   ancestors: readonly string[];
   /** Whether this person may install apps for themselves (`AppInstall`). */
   mayInstall: Tri;
+  /** Whether this person manages the workspace's apps (`AppManage`): they may uninstall anyone's install. */
+  managesApps: Tri;
   data: ZoneDataPort;
   /** Ask for the page's apps data again (a placeholder's "Try again"), as an install change does. */
   reload: () => void;

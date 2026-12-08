@@ -11,7 +11,7 @@ import type { EventCheck } from '@/lib/calendar/event-draft';
 import type { CalendarEngine } from '@/lib/calendar/engine/calendar-engine';
 
 const engine: CalendarEngine = realEngine();
-const ctx: DraftContext = { id: 'e9', node: 'n1', me: 'amy', zone: NY, nowMs: 5n };
+const ctx: DraftContext = { id: 'e9', place: 'page', node: 'n1', me: 'amy', zone: NY, nowMs: 5n };
 const draft: EventDraft = {
   title: 'Planning', notes: '', date: { y: 2024, m: 7, d: 15 }, allDay: false, start: '09:00', end: '10:30',
   location: { kind: 'in_app' }, visibility: 'public', destination: 'authored', down: false, upTo: null, reminders: [],
@@ -42,6 +42,15 @@ describe('the event editor', () => {
     expect(propagate({ destination: 'node' })).toEqual({ down: true, up_to: 'root' });
     expect(propagate({ destination: 'authored' })).toEqual({ down: false, up_to: 'root' });
     expect(propagate({ destination: 'node', visibility: 'private' })).toEqual({ down: false, up_to: null });
+  });
+
+  it("keeps a shared event made in a chat in the chat's own store, where it goes nowhere else", () => {
+    const inChat: DraftContext = { ...ctx, place: 'chat' };
+    const shared: EventCheck = checkEvent({ ...draft, destination: 'node', down: true, upTo: 'root' }, inChat, engine);
+    if (!shared.ok) throw new Error([...shared.errors.values()].join('; '));
+    expect([shared.store, shared.key, shared.event.propagate]).toEqual([{ kind: 'scope' }, 'cal/event/e9', { down: false, up_to: null }]);
+    const mine: EventCheck = checkEvent({ ...draft, visibility: 'private' }, inChat, engine);
+    expect(mine.ok && [mine.store, mine.key]).toEqual([{ kind: 'user' }, 'cal/private/e9']);
   });
 
   it('places a time in the spring-forward gap as the core resolves it, never before the start', () => {

@@ -13,13 +13,15 @@ const holding = (held: ReadonlyArray<string>, unknown: ReadonlyArray<string> = [
   holds: (p: Permission, domain: string): Tri => (unknown.includes(`${p}@${domain}`) ? 'unknown' : held.includes(`${p}@${domain}`) || held.includes(p) ? 'yes' : 'no'),
 });
 const ctx = (over: Partial<ScopeContext> = {}): ScopeContext => ({
-  scopes: ['workspace', 'node', 'node_tree', 'users', 'self'], audience: { kind: 'global' }, nodeId: 'n-1', rootId: ROOT,
+  scopes: ['workspace', 'node', 'node_tree', 'users', 'self'], audience: { kind: 'global' }, nodeId: 'n-1', chat: null, rootId: ROOT,
   authority: holding(['AppInstall', 'AppInstallScoped', 'UpdateNodeSettings']), ...over,
 });
 
 describe('the scope choices', () => {
-  it('offers every choice to someone who holds everything', () => {
-    expect(scopeOptions(ctx()).every((o) => o.enabled && o.reason === null)).toBe(true);
+  it('offers every choice the app supports to someone who holds everything', () => {
+    const supported: ScopeOption[] = scopeOptions(ctx()).filter((o) => ctx().scopes.includes(o.choice));
+    expect(supported.map((o) => o.choice)).toEqual(['self', 'workspace', 'node', 'node_tree', 'users']);
+    expect(supported.every((o) => o.enabled && o.reason === null)).toBe(true);
   });
 
   it('Just for me needs AppInstall; control: offered with it', () => {
@@ -64,12 +66,12 @@ describe('the scope choices', () => {
 
 describe('the install scope a choice stands for', () => {
   it('maps each choice, and refuses one missing what it names', () => {
-    expect(installScopeOf('self', 'alice', null, [])).toEqual({ SelfOnly: 'alice' });
-    expect(installScopeOf('workspace', 'alice', null, [])).toBe('Workspace');
-    expect(installScopeOf('node', 'alice', 'n-1', [])).toEqual({ Node: 'n-1' });
-    expect(installScopeOf('node_tree', 'alice', null, [])).toBeNull();
-    expect(installScopeOf('users', 'alice', null, ['bob', 'bob', 'carol'])).toEqual({ Users: ['bob', 'carol'] });
-    expect(installScopeOf('users', 'alice', null, [])).toBeNull();
+    expect(installScopeOf('self', 'alice', null, [], null)).toEqual({ SelfOnly: 'alice' });
+    expect(installScopeOf('workspace', 'alice', null, [], null)).toBe('Workspace');
+    expect(installScopeOf('node', 'alice', 'n-1', [], null)).toEqual({ Node: 'n-1' });
+    expect(installScopeOf('node_tree', 'alice', null, [], null)).toBeNull();
+    expect(installScopeOf('users', 'alice', null, ['bob', 'bob', 'carol'], null)).toEqual({ Users: ['bob', 'carol'] });
+    expect(installScopeOf('users', 'alice', null, [], null)).toBeNull();
   });
 
   it('the domain that decides grants is the page for page scopes and the root otherwise', () => {

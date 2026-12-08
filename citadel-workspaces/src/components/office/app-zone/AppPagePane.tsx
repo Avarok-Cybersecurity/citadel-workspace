@@ -4,11 +4,11 @@
  * to the one install the node names. A ready Citadel App ABI app is mounted through the page's
  * runtime (`mountPage`) in a host that fills the pane and tells the app both of its dimensions,
  * with no editor and no zone frame around it. While it loads, a skeleton of the pane; when it
- * stops, the host's words and a way to try again; otherwise the placeholder, worded for a page.
+ * stops, its boundary's error screen (boundary/AppBoundary.tsx), with the host's words and "Reload
+ * app"; otherwise the placeholder, worded for a page.
  */
 import { useCallback, useContext, useEffect, useState } from 'react';
 import type { AppInstall } from 'citadel-workspace-client-ts';
-import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { mountFor } from '@/lib/citadel-apps/first-party/registry';
 import type { NodeAppPage } from '@/lib/citadel-apps/node-app-metadata';
@@ -19,6 +19,7 @@ import { AppZoneRequired, placeholderFor, type PlaceholderView } from './AppZone
 import type { ZoneProps, ZoneView } from './zone-state';
 import { usePlacedApp, useRuntimeMount, type PlacedApp } from './use-placed-app';
 import { TopicJoinNotice } from './TopicJoinNotice';
+import { AppBoundary } from '@/components/office/app-zone/boundary/AppBoundary';
 
 /** The placeholder's height on a page: it sits at the top of the pane, as a tab's does. */
 const PLACEHOLDER_HEIGHT: number = 240;
@@ -60,10 +61,9 @@ interface PageHostProps {
   reasonFor: (running: AppInstall) => CloseReason;
   nodeId: string;
   me: string;
-  onRetry: () => void;
 }
 
-function PageRuntimeHost({ runtime, view, reasonFor, nodeId, me, onRetry }: PageHostProps): JSX.Element {
+function PageRuntimeHost({ runtime, view, reasonFor, nodeId, me }: PageHostProps): JSX.Element {
   const { install, app } = view;
   const mount: (slots: ZoneHost) => AppZoneHandle = useCallback((slots: ZoneHost): AppZoneHandle =>
     runtime.mountPage(slots, { install, manifest: app.manifest, nodeId, me }),
@@ -78,11 +78,6 @@ function PageRuntimeHost({ runtime, view, reasonFor, nodeId, me, onRetry }: Page
         {/* In flow, not absolute: the surface makes its host `position: relative` to place the status over the canvas. */}
         <div ref={host} data-testid="app-page-host" className="h-full w-full" />
         {state === 'starting' && <PageSkeleton label={`Starting ${app.manifest.name}…`} />}
-        {state === 'stopped' && (
-          <div className="absolute inset-x-0 bottom-[24px] flex justify-center">
-            <Button variant="outline" className="min-h-[44px] min-w-[44px]" onClick={onRetry} data-testid="app-page-retry">Try again</Button>
-          </div>
-        )}
       </div>
     </div>
   );
@@ -91,12 +86,15 @@ function PageRuntimeHost({ runtime, view, reasonFor, nodeId, me, onRetry }: Page
 function PlacedPage({ page, env }: { page: NodeAppPage; env: AppZoneEnvironment }): JSX.Element {
   const props: ZoneProps = { app: page.app, zone: PAGE_PLACEMENT_ID, height: PLACEHOLDER_HEIGHT, floor: null };
   const { facts, view, waiting, reasonFor, actions }: PlacedApp = usePlacedApp(props, env, 'page', page.installId);
-  const [attempt, setAttempt] = useState<number>(0);
   if (view.kind === 'loading') {
     return <div className="relative h-full min-h-[320px] w-full" role="status" aria-label="Loading this page’s app"><PageSkeleton label="Loading this page’s app…" /></div>;
   }
   if (view.kind === 'ready' && !waiting && env.me !== null && env.runtime !== null && mountFor(view.app.manifest.sdk.abi) === 'worker') {
-    return <PageRuntimeHost key={attempt} runtime={env.runtime} view={view} reasonFor={reasonFor} nodeId={env.nodeId} me={env.me} onRetry={(): void => setAttempt((n: number): number => n + 1)} />;
+    return (
+      <AppBoundary env={env} install={view.install} name={view.app.manifest.name} surface="visible">
+        <PageRuntimeHost runtime={env.runtime} view={view} reasonFor={reasonFor} nodeId={env.nodeId} me={env.me} />
+      </AppBoundary>
+    );
   }
   // A first-party glue app draws its own tab component and has no page; it is placed here as one that cannot be.
   const shown: PlaceholderView = view.kind !== 'ready' || waiting || env.runtime === null

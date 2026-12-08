@@ -322,6 +322,9 @@ services:
       - ./citadel-workspaces/tsconfig.app.json:/app/tsconfig.app.json:ro
       - ./citadel-workspaces/tailwind.config.ts:/app/tailwind.config.ts:rw
       - ./citadel-workspaces/postcss.config.js:/app/postcss.config.js:ro
+      # What postcss.config.js loads: the Calendar's Tailwind config and the stylesheet split.
+      - ./citadel-workspaces/tailwind.calendar.config.ts:/app/tailwind.calendar.config.ts:ro
+      - ./citadel-workspaces/scripts/lib/lazy-stylesheet.mjs:/app/scripts/lib/lazy-stylesheet.mjs:ro
       - ./citadel-workspaces/components.json:/app/components.json:ro
 
       # CRITICAL: Mount WASM client dependencies (read-only)

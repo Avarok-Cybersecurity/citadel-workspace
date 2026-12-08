@@ -4,7 +4,7 @@
  * the header in VFSListView, so they line up without a table.
  */
 import { Folder } from 'lucide-react';
-import { isDownloadableState } from '@/lib/revfs/file-states';
+import { opensOnActivation } from './item-permissions';
 import { cn } from '@/lib/utils';
 import { VFSContextMenu } from './VFSContextMenu';
 import { VFSRenameInput } from './VFSRenameInput';
@@ -34,7 +34,7 @@ export function VFSListRow(props: VFSItemViewProps): JSX.Element {
         aria-pressed={isSelected}
         data-testid={`vfs-item-${node.name}`}
         data-vfs-item=""
-        title={openTitle(node, !isDir && isDownloadableState(node.fileState))}
+        title={openTitle(node, opensOnActivation(node))}
         onClick={act.onClick}
         onDoubleClick={act.onDoubleClick}
         onKeyDown={act.onKeyDown}

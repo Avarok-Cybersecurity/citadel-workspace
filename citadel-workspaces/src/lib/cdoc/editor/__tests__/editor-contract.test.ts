@@ -16,6 +16,7 @@ const DOCUMENTED: ReadonlyArray<readonly [number, string]> = [
   [0x0d, 'Indent'], [0x0e, 'Outdent'], [0x0f, 'SetSectionProperty'], [0x10, 'InsertTable'], [0x11, 'InsertRowAbove'], [0x12, 'InsertRowBelow'],
   [0x13, 'InsertColumnLeft'], [0x14, 'InsertColumnRight'], [0x15, 'DeleteRow'], [0x16, 'DeleteColumn'],
   [0x17, 'DeleteTable'], [0x18, 'MergeCells'], [0x1a, 'SplitCell'], [0x1b, 'SetColumnWidths'], [0x1c, 'SetRowHeight'], [0x20, 'InsertImage'], [0x21, 'InsertFootnote'], [0x25, 'InsertNewFootnote'], [0x26, 'InsertImageFitted'], [0x22, 'InsertLink'], [0x27, 'SetImageAlt'],
+  [0x28, 'SetImageSize'], [0x29, 'SetImageCrop'], [0x2a, 'MoveImage'],
   [0x23, 'RemoveLink'], [0x24, 'InsertComment'], [0x30, 'Replace'], [0x31, 'SelectAll'], [0x32, 'SetSelection'], [0x33, 'Cut'],
   [0x34, 'EditHeaderFooter'], [0x35, 'GoToFootnote'], [0x36, 'ReturnToBody'],
   [0x40, 'Undo'], [0x41, 'Redo'], [0x42, 'BreakUndoGroup'], [0x43, 'MoveCaret'], [0x44, 'SelectWord'],
@@ -46,7 +47,7 @@ describe('the editor worker kinds', () => {
   // Exhaustive at compile time: a kind added to EditorRequestBody is a type error here.
   const EVERY: { readonly [K in EditorKind]: K } = {
     editorOpen: 'editorOpen', apply: 'apply', applyRemote: 'applyRemote', hitTest: 'hitTest',
-    snapshot: 'snapshot', awareness: 'awareness', peerView: 'peerView', pageSizes: 'pageSizes', invalidatePages: 'invalidatePages', stateVector: 'stateVector', encodeDiff: 'encodeDiff', encodeDiffChunked: 'encodeDiffChunked', gc: 'gc', addImage: 'addImage', selectionText: 'selectionText', styles: 'styles', context: 'context', tableFrames: 'tableFrames', image: 'image', pictureMissing: 'pictureMissing', pictureIds: 'pictureIds', exportAs: 'exportAs', missingPatterns: 'missingPatterns',
+    snapshot: 'snapshot', awareness: 'awareness', peerView: 'peerView', pageSizes: 'pageSizes', invalidatePages: 'invalidatePages', stateVector: 'stateVector', encodeDiff: 'encodeDiff', encodeDiffChunked: 'encodeDiffChunked', gc: 'gc', addImage: 'addImage', selectionText: 'selectionText', styles: 'styles', context: 'context', tableFrames: 'tableFrames', imageFrames: 'imageFrames', landing: 'landing', image: 'image', pictureMissing: 'pictureMissing', pictureIds: 'pictureIds', exportAs: 'exportAs', missingPatterns: 'missingPatterns',
   };
 
   it('lists each kind once', () => {

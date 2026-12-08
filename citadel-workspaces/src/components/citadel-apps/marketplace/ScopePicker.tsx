@@ -1,11 +1,12 @@
 /**
- * Where to install: "Just for me", or "Workspace…", which opens the wider choices -- everyone,
+ * Where to install: the chat it was opened from (when it was), "Just for me", or "Workspace…", which opens the wider choices -- everyone,
  * this page, this page and the pages below it, chosen people. A choice the person cannot make is
  * shown disabled with its reason as visible text (a phone never shows a hover title).
  */
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import type { ScopeChoice, ScopeOption } from '@/lib/citadel-apps/scope-options';
+import type { ChatPlace } from '@/lib/citadel-apps/chat-scope';
 
 export interface ScopeSelection {
   choice: ScopeChoice | null;
@@ -15,6 +16,8 @@ export interface ScopeSelection {
 interface ScopePickerProps {
   options: readonly ScopeOption[];
   nodeName: string | null;
+  /** The chat the marketplace was opened from, offered first; null when it was not. */
+  chat: ChatPlace | null;
   /** Members who may be chosen, the installer left out. */
   members: readonly string[];
   selection: ScopeSelection;
@@ -33,6 +36,8 @@ export function scopeLabel(choice: ScopeChoice, nodeName: string | null): string
     case 'node': return `Everyone on ${page}`;
     case 'node_tree': return `Everyone on ${page} and the pages below it`;
     case 'users': return 'Chosen people';
+    case 'group_chat': return 'Everyone in this group chat';
+    case 'peer_chat': return 'This chat';
   }
 }
 
@@ -51,8 +56,8 @@ function Choice({ option, label, checked, onPick }: { option: ScopeOption; label
   );
 }
 
-export function ScopePicker({ options, nodeName, members, selection, onSelect, onContinue, onBack }: ScopePickerProps): JSX.Element {
-  const [expanded, setExpanded] = useState<boolean>(selection.choice !== null && selection.choice !== 'self');
+export function ScopePicker({ options, nodeName, chat, members, selection, onSelect, onContinue, onBack }: ScopePickerProps): JSX.Element {
+  const [expanded, setExpanded] = useState<boolean>(selection.choice !== null && selection.choice !== 'self' && selection.choice !== chat?.kind);
   const option = (choice: ScopeChoice): ScopeOption => options.find((o: ScopeOption) => o.choice === choice) as ScopeOption;
   const pick = (choice: ScopeChoice): void => onSelect({ choice, people: choice === 'users' ? selection.people : [] });
   const togglePerson = (name: string): void => onSelect({
@@ -64,6 +69,7 @@ export function ScopePicker({ options, nodeName, members, selection, onSelect, o
       <fieldset className="flex flex-col gap-[4px]">
         <legend className="mb-[4px] text-sm font-medium text-foreground">Who gets this app?</legend>
         <ul className="flex flex-col gap-[2px]">
+          {chat !== null && <Choice option={option(chat.kind)} label={scopeLabel(chat.kind, nodeName)} checked={selection.choice === chat.kind} onPick={() => pick(chat.kind)} />}
           <Choice option={option('self')} label={scopeLabel('self', nodeName)} checked={selection.choice === 'self'} onPick={() => pick('self')} />
         </ul>
         <Button variant="ghost" className="min-h-[44px] justify-start" aria-expanded={expanded} onClick={() => setExpanded(!expanded)} data-testid="apps-scope-wider">
