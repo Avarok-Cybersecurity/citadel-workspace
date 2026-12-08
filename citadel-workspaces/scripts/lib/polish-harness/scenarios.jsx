@@ -79,6 +79,8 @@ function SidebarMembers() {
               onRemoveMember={NOOP}
               onManagePermissions={NOOP}
               onShowAllMembers={NOOP}
+              compact={false}
+              unreadOf={() => undefined}
             />
           </SidebarMenu>
         </div>

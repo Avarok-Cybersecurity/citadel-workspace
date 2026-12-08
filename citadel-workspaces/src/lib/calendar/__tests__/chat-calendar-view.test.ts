@@ -25,8 +25,8 @@ describe("a chat's Calendar", () => {
     const others: AppInstall[] = [installOf(CALENDAR_APP_ID, 'Workspace', { id: 'ws' }), installOf(CALENDAR_APP_ID, { GroupChat: { group_id: 'g-ops', members: ['alice'] } }, { id: 'ops' }), installOf(CALENDAR_APP_ID, { PeerChat: { members: ['alice', 'carol'] } }, { id: 'carol' })];
     expect(chatCalendarView(facts({ installs: [...others, designs, withBob] }), DESIGN)).toEqual({ kind: 'ready', install: designs, manifest: CALENDAR.manifest });
     expect(chatCalendarView(facts({ installs: [...others, designs, withBob] }), WITH_BOB)).toEqual({ kind: 'ready', install: withBob, manifest: CALENDAR.manifest });
-    expect(chatCalendarView(facts({ installs: others }), DESIGN)).toEqual({ kind: 'absent' });
-    expect(chatCalendarView(facts({ installs: [installOf('com.acme.kanban', designs.scope)] }), DESIGN)).toEqual({ kind: 'absent' });
+    expect(chatCalendarView(facts({ installs: others }), DESIGN)).toEqual({ kind: 'absent', app: CALENDAR });
+    expect(chatCalendarView(facts({ installs: [installOf('com.acme.kanban', designs.scope)] }), DESIGN)).toEqual({ kind: 'absent', app: CALENDAR });
   });
 
   it('says when it is turned off, waiting on an admin, still loading, unreadable or not offered', () => {

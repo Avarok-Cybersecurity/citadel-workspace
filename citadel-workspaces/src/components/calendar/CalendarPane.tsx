@@ -31,6 +31,8 @@ import { BookingSetup } from './BookingSetup';
 import { BookWith } from './BookWith';
 import { PollsPanel } from './PollsPanel';
 import { EventDetails } from './EventDetails';
+import type { EventFacts } from '@/lib/calendar/event-facts';
+import type { OpenedChip } from '@/lib/calendar/grid-actions';
 import { EventEditor } from './EventEditor';
 import { useAbove } from './use-above';
 import { SdkAppsPanel } from './SdkAppsPanel';
@@ -74,6 +76,8 @@ export interface CalendarPaneProps {
   held: ReadonlySet<Capability>;
   /** Whether the member holds `EditMdx` on this node: who may change its own events. */
   mayEditNode: boolean;
+  /** Drawn in a column beside the page (side/CalendarSide.tsx): opens on Agenda, as on a phone. */
+  narrow: boolean;
   /** The Calendar's installs that reach the member; null while not yet known. */
   installs: readonly { scope: InstallScope }[] | null;
   /** Whether the guide row is folded on this device. */
@@ -81,22 +85,23 @@ export interface CalendarPaneProps {
   readChat: ChatReader | null;
 }
 
-type Panel = { kind: 'none' } | { kind: 'new'; date: CivilDate; reminders: readonly number[] } | { kind: 'edit'; entry: EventEntry } | { kind: 'setup' } | { kind: 'polls' } | { kind: 'apps' } | { kind: 'notifications' }
+type Panel = { kind: 'none' } | { kind: 'new'; date: CivilDate; slot: number | null; reminders: readonly number[] } | { kind: 'edit'; entry: EventEntry } | { kind: 'setup' } | { kind: 'polls' } | { kind: 'apps' } | { kind: 'notifications' }
   /** `moving`: the booking this one replaces, with the host and type it was made with. */
   | { kind: 'book'; moving: { id: string; host: string; typeId: string } | null };
 
 const newId = (): string => crypto.randomUUID();
 const nowOf = (ports: CalendarPorts): bigint => BigInt(Math.floor(ports.clock.now()));
 
-export function CalendarPane({ ports, engine, nodeId, me, displayZone, deviceZone, held, mayEditNode, installs, guidePrefs, readChat }: CalendarPaneProps): JSX.Element {
+export function CalendarPane({ ports, engine, narrow, nodeId, me, displayZone, deviceZone, held, mayEditNode, installs, guidePrefs, readChat }: CalendarPaneProps): JSX.Element {
   const { state: ws } = useWorkspace();
   const now: CivilDateTime = useMinuteClock(engine, displayZone, ports.clock);
   const nowMs: bigint = useMemo(() => engine.instantOf(displayZone, now), [engine, displayZone, now]);
   const [state, dispatch] = useReducer(calendarReducer, undefined, (): CalendarState =>
-    initialCalendar(window.innerWidth < NARROW_PX ? 'agenda' : 'month', now.date));
+    initialCalendar(narrow || window.innerWidth < NARROW_PX ? 'agenda' : 'month', now.date));
   const [linked] = useState(() => bookingTargetOf(window.location.search, nodeId));
   const [panel, setPanel] = useState<Panel>(linked === null ? { kind: 'none' } : { kind: 'book', moving: null });
-  const [open, setOpen] = useState<Chip | null>(null);
+  const [opened, setOpened] = useState<OpenedChip | null>(null);
+  const open: Chip | null = opened?.chip ?? null;
   const [picked, setPicked] = useState<OpenedFile | null>(null);
   const here: CalendarContext = useMemo(() => ({ kind: 'page', nodeId }), [nodeId]);
   const places: CalendarPlaces = useCalendarPlaces(installs, me, here, ws.nodes, useLevelName()(WORKSPACE_ROOT_ID));
@@ -108,10 +113,10 @@ export function CalendarPane({ ports, engine, nodeId, me, displayZone, deviceZon
   const node: { id: string; name: string; } = { id: nodeId, name: places.tree[nodeId]?.name ?? 'This page' };
   const close = (): void => setPanel({ kind: 'none' });
   /** A new event starts with the member's chosen reminders, read as it is opened so a change elsewhere holds. */
-  const create = (date: CivilDate): void => {
-    readPrefs(ports.storage).then((p) => setPanel({ kind: 'new', date, reminders: p.leadMinutes }), (e: unknown): void => {
+  const create = (date: CivilDate, slot: number | null): void => {
+    readPrefs(ports.storage).then((p) => setPanel({ kind: 'new', date, slot, reminders: p.leadMinutes }), (e: unknown): void => {
       console.error('[calendar] the notification settings could not be read; the new event starts with no reminder', e);
-      setPanel({ kind: 'new', date, reminders: [] });
+      setPanel({ kind: 'new', date, slot, reminders: [] });
     });
   };
 
@@ -161,7 +166,7 @@ export function CalendarPane({ ports, engine, nodeId, me, displayZone, deviceZon
   const reschedule = async (id: string, bookedWith: string): Promise<void> => {
     const ack: Booking | null = await bookingAckOf(ports, engine, nodeId, bookedWith, id);
     if (ack === null) throw new Error(`${bookedWith} holds no booking ${id}`);
-    setOpen(null);
+    setOpened(null);
     setPanel({ kind: 'book', moving: { id, host: bookedWith, typeId: ack.type_id } });
   };
   const cancelBooking = async (reason: string | null): Promise<string | null> => {
@@ -179,12 +184,12 @@ export function CalendarPane({ ports, engine, nodeId, me, displayZone, deviceZon
         </Button>
       )}
       {panel.kind === 'new' && (
-        <EventEditor date={panel.date} reminders={panel.reminders} editing={null} node={node} above={above} nodeName={nodeName} me={me} displayZone={displayZone} engine={engine} newId={newId} nowMs={(): bigint => nowOf(ports)} onSave={saveEvent} onClose={close} />
+        <EventEditor date={panel.date} slot={panel.slot} reminders={panel.reminders} editing={null} node={node} above={above} nodeName={nodeName} me={me} displayZone={displayZone} engine={engine} newId={newId} nowMs={(): bigint => nowOf(ports)} onSave={saveEvent} onClose={close} />
       )}
       {panel.kind === 'edit' && (
-        <EventEditor key={panel.entry.key} date={now.date} reminders={[]} editing={{ draft: draftOf(panel.entry.event, displayZone, engine, panel.entry.source), kept: panel.entry.source === 'node' ? 'node' : panel.entry.source === 'private' ? 'private' : 'authored' }}
+        <EventEditor key={panel.entry.key} date={now.date} slot={null} reminders={[]} editing={{ draft: draftOf(panel.entry.event, displayZone, engine, panel.entry.source), kept: panel.entry.source === 'node' ? 'node' : panel.entry.source === 'private' ? 'private' : 'authored' }}
           node={node} above={above} nodeName={nodeName} me={me} displayZone={displayZone} engine={engine} newId={(): string => panel.entry.event.id} nowMs={(): bigint => nowOf(ports)}
-          onSave={(checked, progress): Promise<SaveOutcome> => saveRevision(ports, engine, panel.entry, checked, progress)} onClose={(): void => { setOpen(null); close(); }} />
+          onSave={(checked, progress): Promise<SaveOutcome> => saveRevision(ports, engine, panel.entry, checked, progress)} onClose={(): void => { setOpened(null); close(); }} />
       )}
       {panel.kind === 'setup' && <BookingSetup ports={ports} engine={engine} node={node} me={me} displayZone={displayZone} deviceZone={deviceZone} today={now.date} origin={window.location.origin} newId={newId} mayEditNode={mayEditNode} />}
       {panel.kind === 'apps' && <SdkAppsPanel ports={ports} engine={engine} />}
@@ -202,8 +207,9 @@ export function CalendarPane({ ports, engine, nodeId, me, displayZone, deviceZon
       {panel.kind === 'none' && (
         <CalendarHome ports={ports} engine={engine} state={state} dispatch={dispatch} me={me} displayZone={displayZone} now={now} node={{ ...node, zone }} nodeName={nodeName}
           sources={places.sources} context={places.context} readChat={readChat} people={Object.keys(ws.members).filter((m: string) => m !== me)} guidePrefs={guidePrefs}
-          onOpenChip={setOpen} onCreate={create} saveDraft={saveDraft} openFile={setPicked}
-          details={open === null ? null : <EventDetails chip={open} displayZone={displayZone} nodeName={nodeName} onClose={(): void => setOpen(null)} onCancelBooking={role === null ? null : cancelBooking}
+          onOpenChip={(chip: Chip, anchor: HTMLElement): void => setOpened({ chip, anchor })} onCreate={create} saveDraft={saveDraft} openFile={setPicked}
+          opened={opened} onCloseDetails={(): void => setOpened(null)}
+          details={(chip: Chip, facts: EventFacts): JSX.Element => <EventDetails chip={chip} facts={facts} displayZone={displayZone} nodeName={nodeName} onClose={(): void => setOpened(null)} onCancelBooking={role === null ? null : cancelBooking}
             onReschedule={role?.kind === 'booker' && client !== null ? (): void => { const { id, host: bookedWith } = role; reschedule(id, bookedWith).catch((e: unknown): void => { console.error('[calendar] the booking to move could not be read', e); }); } : null}
             onEdit={changeable === null ? null : (): void => setPanel({ kind: 'edit', entry: changeable })}
             onCancelEvent={changeable === null ? null : (reason: string | null): Promise<string | null> => cancelEvent(ports, engine, changeable, me, reason, nowOf(ports), nodeName)} />} />

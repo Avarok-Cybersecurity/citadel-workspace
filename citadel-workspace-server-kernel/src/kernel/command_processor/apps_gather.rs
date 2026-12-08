@@ -6,12 +6,14 @@
 use super::first_party_provisioning::made_by_provisioning;
 use crate::handlers::domain::async_ops::AsyncPermissionOperations;
 use crate::kernel::apps::audience::scope_reaches;
+use crate::kernel::apps::consent_default::{default_consent, is_first_party_install};
 use crate::kernel::apps::facts::{authority_node, GatheredFacts, PermissionSnapshot, ViewsNeeded};
 use crate::kernel::apps::peer_rules::with_consent;
-use crate::kernel::apps::rules::{effective_capabilities, provisioning_holds};
+use crate::kernel::apps::rules::{chat_first_party, effective_capabilities, provisioning_holds};
 use crate::kernel::async_kernel::AsyncWorkspaceServerKernel;
 use crate::WORKSPACE_ROOT_ID;
 use citadel_sdk::prelude::{NetworkError, Ratchet};
+use citadel_workspace_types::apps::peer::PeerConsent;
 use citadel_workspace_types::apps::Capability;
 use citadel_workspace_types::apps_install::AppInstall;
 use citadel_workspace_types::structs::{DomainNode, Permission};
@@ -40,7 +42,17 @@ pub(super) async fn installer_snapshot<R: Ratchet + Send + Sync + 'static>(
     install: &AppInstall,
     authority: &str,
 ) -> Result<PermissionSnapshot, NetworkError> {
-    if made_by_provisioning(install) {
+    let recorded = kernel
+        .domain_operations
+        .backend_tx_manager
+        .first_party_releases()
+        .await?;
+    let own_chat = chat_first_party(
+        &install.scope,
+        &install.installed_by,
+        is_first_party_install(install, &recorded),
+    );
+    if made_by_provisioning(install) || own_chat {
         let held = Permission::ALL_VARIANTS
             .into_iter()
             .filter(|p| provisioning_holds(*p));
@@ -158,6 +170,22 @@ pub(super) async fn gather<R: Ratchet + Send + Sync + 'static>(
 /// install does not reach the acting member, and no P2P or topic capability the member did not
 /// allow for themselves. Read at the time of the call, so a role change
 /// applies at the next one. The runtime's `Call` handler asks this.
+/// What a member who never answered has allowed of `install` (`consent_default`).
+pub(super) async fn default_consent_for<R: Ratchet + Send + Sync + 'static>(
+    kernel: &AsyncWorkspaceServerKernel<R>,
+    install: &AppInstall,
+) -> Result<PeerConsent, NetworkError> {
+    let recorded = kernel
+        .domain_operations
+        .backend_tx_manager
+        .first_party_releases()
+        .await?;
+    Ok(default_consent(
+        install,
+        is_first_party_install(install, &recorded),
+    ))
+}
+
 pub async fn effective_for<R: Ratchet + Send + Sync + 'static>(
     kernel: &AsyncWorkspaceServerKernel<R>,
     install: &AppInstall,
@@ -184,7 +212,7 @@ pub async fn effective_for<R: Ratchet + Send + Sync + 'static>(
         .await?;
     Ok(with_consent(
         effective,
-        &mine.consent(&install.id),
+        &mine.consent_or(&install.id, default_consent_for(kernel, install).await?),
         mine.disabled.contains(&install.id),
     ))
 }

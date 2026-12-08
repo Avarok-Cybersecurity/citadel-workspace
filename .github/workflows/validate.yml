@@ -716,6 +716,11 @@ jobs:
         # locally and failed in CI. The required flags are read off the lint
         # job below, so tightening CI is what makes this demand more.
         run: node scripts/check-lint-scripts-match-ci.mjs
+      - name: The dev ui container is healthy only when Vite serves the app
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        # Runs docker-compose.yml's own ui healthcheck against a real Vite: one whose config throws
+        # must read unhealthy (#361 went "Healthy" half a second after vite.config.ts threw).
+        run: node --test scripts/lib/ui-healthcheck.test.mjs
       - name: Every nginx location carries the full header set
         if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
         # add_header does not inherit into a block that adds any header of its
@@ -2026,6 +2031,9 @@ jobs:
           # The Calendar's guide row and its paths, the context and everything views, and the Calendar added at
           # every place it offers (a member, a page, the workspace, a group chat, a chat): 44px, axe, at 1280 and 390.
           - { name: Calendar guide and views, run: 'npm run check:calendar-guide', browsers: chromium }
+          # A custom length by keyboard, a half-hour event's name inside its box, right-click to add at a time,
+          # an event's popover beside its chip, and step 4 sliding in without widening its pane (motion on).
+          - { name: Calendar polish, run: 'npm run check:calendar-polish', browsers: chromium }
           - { name: Docs scroll frames, run: 'npm run check:cdoc-scroll-perf', browsers: chromium }
           # A first-time phone user from an invite link to the step they should be on: iPhone in WebKit and
           # Pixel in Chromium, installed and not, the in-app browsers links open in, and a desktop that must see
@@ -2403,6 +2411,8 @@ jobs:
           docker compose logs -t server 2>&1 | tail -50
           echo "=== internal-service logs ==="
           docker compose logs -t internal-service 2>&1 | tail -50
+          echo "=== ui (Vite) logs ==="
+          docker compose logs -t ui 2>&1 | tail -80
       - name: Clean Docker Build Cache
         run: |
           docker builder prune -af
@@ -2474,6 +2484,9 @@ jobs:
           echo "=== server (tail, ratchet noise dropped) ==="
           docker compose logs -t server 2>&1 \
             | grep -vE "ratchet_manager\.rs|endpoint_crypto_container" | tail -120
+          # Vite's own output: a vite.config.ts that threw at startup (#361) showed nowhere else.
+          echo "=== ui (Vite) ==="
+          docker compose logs -t ui 2>&1 | tail -80
           # The P2P causal chain, which a blind tail cannot show.
           #
           # Run 33347976897 (file-manager) needed exactly this and did not have
@@ -2598,6 +2611,8 @@ jobs:
           docker compose logs sync-wasm-client 2>&1 | tail -200
           docker compose logs -t server 2>&1 | tail -50
           docker compose logs -t internal-service 2>&1 | tail -50
+          echo "=== ui (Vite) logs ==="
+          docker compose logs -t ui 2>&1 | tail -80
       - name: Clean Docker Build Cache
         run: |
           docker builder prune -af
@@ -2678,6 +2693,9 @@ jobs:
           echo "=== server (tail, ratchet noise dropped) ==="
           docker compose logs -t server 2>&1 \
             | grep -vE "ratchet_manager\.rs|endpoint_crypto_container" | tail -120
+          # Vite's own output: a vite.config.ts that threw at startup (#361) showed nowhere else.
+          echo "=== ui (Vite) ==="
+          docker compose logs -t ui 2>&1 | tail -80
           # The P2P causal chain, which a blind tail cannot show.
           #
           # Run 33347976897 (file-manager) needed exactly this and did not have

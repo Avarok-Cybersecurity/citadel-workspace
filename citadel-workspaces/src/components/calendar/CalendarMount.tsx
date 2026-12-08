@@ -36,6 +36,7 @@ import { pageOpenedFiles } from '@/lib/citadel-apps/runtime/page-opened-files';
 import { UnreadablePanel } from './UnreadablePanel';
 import { RecoveryNotice } from '@/components/recovery-route/RecoveryNotice';
 import { recovery } from '@/lib/recovery-route/recovery';
+import { useNeedsFullWidth } from './side/calendar-side-store';
 import './calendar.css';
 
 type EngineState = { kind: 'loading' } | { kind: 'ready'; engine: CalendarEngine } | { kind: 'failed' };
@@ -46,11 +47,21 @@ function Status({ children }: { children: React.ReactNode }): JSX.Element {
 
 /** The Calendar as a node's tab shows it. */
 export function CalendarMount(props: GlueTabProps): JSX.Element {
-  return <CalendarCore {...props} chat={null} />;
+  // The tab is the whole Calendar, so the one beside the page (side/) steps aside while it is open.
+  useNeedsFullWidth(true);
+  // Only the tab takes the files a member opened in the Calendar (the inbox's 'node_tab' surface):
+  // the column and a chat's Calendar took them too, and the last to register won, so a file opened
+  // from the file browser went to the column, which then stepped aside for the tab and dropped it.
+  const opened: OpenedFileState = useOpenedFile(pageOpenedFiles, props.install.app_id, props.manifest);
+  return <CalendarCore {...props} chat={null} narrow={false} opened={opened} />;
 }
 
-/** `chat`: the chat it was opened in, whose install `glue` is bound to; null on a page. */
-export function CalendarCore({ glue, install, manifest, nodeId, me, mayEditNode, chat }: GlueTabProps & { chat: ChatPlace | null }): JSX.Element {
+/**
+ * `chat`: the chat it was opened in, whose install `glue` is bound to; null on a page. `narrow`:
+ * drawn in a column beside the page rather than across it, so it opens on Agenda at any screen width.
+ * `opened`: the file a member opened in the Calendar, for the tab only; null wherever else it is drawn.
+ */
+export function CalendarCore({ glue, manifest, nodeId, me, mayEditNode, chat, narrow, opened }: GlueTabProps & { chat: ChatPlace | null; narrow: boolean; opened: OpenedFileState | null }): JSX.Element {
   const ports: CalendarPorts = useMemo(() => withNoticePrefs(calendarPorts(glue), (system: boolean): void => recordAppNoticeDelivery(CALENDAR_APP_ID, system)), [glue]);
   const [loaded, setLoaded] = useState<EngineState>({ kind: 'loading' });
   useEffect(() => {
@@ -62,7 +73,6 @@ export function CalendarCore({ glue, install, manifest, nodeId, me, mayEditNode,
     return (): void => { live = false; };
   }, []);
   const settings: SettingsState = useCalendarSettings(ports);
-  const opened: OpenedFileState = useOpenedFile(pageOpenedFiles, install.app_id, manifest);
   const deviceZone: string = Intl.DateTimeFormat().resolvedOptions().timeZone;
   const env: AppZoneEnvironment | null = useContext(AppZoneContext);
   const here: InstallsHere = useInstallsHere(env);
@@ -77,11 +87,11 @@ export function CalendarCore({ glue, install, manifest, nodeId, me, mayEditNode,
     return <ZoneQuestion deviceZone={deviceZone} saving={settings.saving} error={settings.error} onChoose={(choice: DisplayZoneChoice): void => settings.choose(choice)} />;
   }
   const displayZone: string = displayZoneOf(settings.settings.displayZone, deviceZone);
-  if (chat !== null) return <ChatCalendarPane ports={ports} engine={loaded.engine} me={me} chat={chat} displayZone={displayZone} installs={installs} guidePrefs={guidePrefs} readChat={readChat} />;
+  if (chat !== null) return <ChatCalendarPane ports={ports} engine={loaded.engine} narrow={narrow} me={me} chat={chat} displayZone={displayZone} installs={installs} guidePrefs={guidePrefs} readChat={readChat} />;
   return (
     <>
-      <CalendarPane ports={ports} engine={loaded.engine} nodeId={nodeId} me={me} displayZone={displayZone} deviceZone={deviceZone} held={glue.held} mayEditNode={mayEditNode} installs={installs} guidePrefs={guidePrefs} readChat={readChat} />
-      {opened.file !== null && <OpenedIcs file={opened.file} ports={ports} engine={loaded.engine} displayZone={displayZone} nodeId={nodeId} me={me} onDone={opened.done} />}
+      <CalendarPane ports={ports} engine={loaded.engine} narrow={narrow} nodeId={nodeId} me={me} displayZone={displayZone} deviceZone={deviceZone} held={glue.held} mayEditNode={mayEditNode} installs={installs} guidePrefs={guidePrefs} readChat={readChat} />
+      {opened !== null && opened.file !== null && <OpenedIcs file={opened.file} ports={ports} engine={loaded.engine} displayZone={displayZone} nodeId={nodeId} me={me} onDone={opened.done} />}
     </>
   );
 }

@@ -39,8 +39,12 @@ export function pagesInTreeOrder(nodes: Readonly<Record<string, PlaceNode>>): Pa
   return out;
 }
 
+/** Who else is in a group chat, by name: two chats of the same size still read apart. */
+const namesOf = (members: readonly string[]): string =>
+  members.length <= 3 ? members.join(', ') : `${members.slice(0, 2).join(', ')} and ${members.length - 2} others`;
+
 export const chatLabel = (chat: ChatPlace): string =>
-  chat.kind === 'peer_chat' ? `Chat with ${chat.peer}` : `Group chat with ${chat.members.length === 1 ? '1 other' : `${chat.members.length} others`}`;
+  chat.kind === 'peer_chat' ? `Chat with ${chat.peer}` : `Group chat with ${namesOf(chat.members)}`;
 
 /** Every calendar the member can see, the one the Calendar opened on, and the tree they are named in. */
 export interface CalendarPlaces {

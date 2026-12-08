@@ -34,10 +34,14 @@ describe('the per-member P2P requests', () => {
       .toEqual({ ok: false, refusal: 'NoAnswer' });
   });
 
-  it('TopicGroup: a held group, none held, or refused', async () => {
+  it('TopicGroup: a held group, none held, the kernel refusing the member the topic, or no answer', async () => {
     const t = (groupKey: string | null): { TopicGroup: Record<string, unknown> } => ({ TopicGroup: { install_id: 'i-1', topic: 'pool', group_key: groupKey } });
     expect(await topicGroup(kernel(t('5:9')), 'i-1', 'pool', null, null)).toBe('5:9');
     expect(await topicGroup(kernel(t(null)), 'i-1', 'pool', null, null)).toBeNull();
-    expect(await topicGroup(kernel({ Refused: 'NoHost' }), 'i-1', 'pool', null, null)).toBe('refused');
+    // A kernel refusal is about this member, never a host's: no other member was asked.
+    expect(await topicGroup(kernel({ Refused: 'Unavailable' }), 'i-1', 'pool', null, null)).toBe('unavailable');
+    expect(await topicGroup(kernel({ Refused: 'NoHost' }), 'i-1', 'pool', null, null)).toBe('unavailable');
+    // Another topic's answer is not ours: nothing readable came back, which may answer next time.
+    expect(await topicGroup(kernel({ TopicGroup: { install_id: 'i-1', topic: 'other', group_key: '5:9' } }), 'i-1', 'pool', null, null)).toBe('no-answer');
   });
 });

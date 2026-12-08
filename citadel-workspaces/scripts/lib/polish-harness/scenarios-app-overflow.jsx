@@ -60,7 +60,7 @@ function environment(glue) {
       listing: async () => ({ ok: true, value: LISTED }),
       installs: async () => ({ ok: true, value: [INSTALL] }),
       setDisabledForMe: async (_id, disabled) => ({ ok: true, value: disabled }),
-      setPeerConsentForMe: REFUSE, uninstall: async () => ({ ok: false, refusal: 'Unavailable' }),
+      setPeerConsentForMe: REFUSE, uninstall: async () => ({ ok: false, refusal: 'Unavailable' }), install: REFUSE,
     },
     reload: () => undefined, openLink: () => undefined, linkUrl: () => '', copyText: async () => undefined, ...zoneClaims(),
   };
@@ -108,7 +108,7 @@ function waitingOnTheTopic() {
   if (!seeded) {
     seeded = true;
     offerTopicRetry(INSTALL.id, () => undefined);
-    showTopicJoin(INSTALL.id, 'cal', { kind: 'waiting', reason: 'owner-offline', owner: { username: 'a-member-whose-username-runs-long', cid: 5n }, wake: { kind: 'auto', deadlineMs: Date.UTC(2026, 10, 27, 15, 5) } });
+    showTopicJoin(INSTALL.id, 'cal', { kind: 'waiting', reason: 'refused', owner: { username: 'a-member-whose-username-runs-long', cid: 5n }, wake: { kind: 'manual' } });
   }
   return <Page />;
 }

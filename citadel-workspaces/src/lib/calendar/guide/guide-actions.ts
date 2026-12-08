@@ -11,8 +11,6 @@ import type { Answers } from './guide-flow';
 
 /** The start each part of the day stands for, in minutes after midnight. */
 export const PART_OF_DAY: Readonly<Record<'morning' | 'afternoon' | 'evening', number>> = { morning: 9 * 60, afternoon: 14 * 60, evening: 18 * 60 };
-/** The lengths offered, in minutes. */
-export const LENGTHS: readonly number[] = [30, 60, 120];
 /** The part of a day a meeting is looked for in, and how far apart its offered starts are. */
 export const WORKING_DAY: Readonly<{ from: number; to: number; step: number }> = { from: 9 * 60, to: 18 * 60, step: 30 };
 /** The most free times one page offers. */

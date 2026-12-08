@@ -26,6 +26,9 @@ export interface AgentUpdate {
 
 export const agentUpdate: ValueStore<AgentUpdate | null> = createValueStore<AgentUpdate | null>('agent-update', null);
 
+/** Why the ready update has not installed by itself yet (idle-install.ts `heldBack`); null when nothing waits. */
+export const installHeldBack: ValueStore<string | null> = createValueStore<string | null>('agent-install-held-back', null);
+
 /** Beyond the typed fields, the channel, download progress and ML-DSA verdict, when the agent says. */
 export interface UpdaterSettings extends StatusExtras {
   current: string;

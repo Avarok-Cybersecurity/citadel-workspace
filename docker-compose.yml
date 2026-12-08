@@ -345,6 +345,16 @@ services:
         limits:
           memory: 1G
           cpus: '1.0'
+    # Vite answering with the app shell, not a running container: with no check, `up --wait` called
+    # the container ready half a second after vite.config.ts threw at startup (#361), and every spec
+    # after it failed with nothing in the logs. Exec form, no shell; scripts/lib/ui-healthcheck.test.mjs
+    # runs this command against a Vite whose config throws.
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:5291/').then(async (r) => process.exit(r.ok && (await r.text()).includes('id=\"root\"') ? 0 : 1), () => process.exit(1))"]
+      interval: 5s
+      timeout: 5s
+      retries: 6
+      start_period: 120s
     depends_on:
       sync-wasm-client:
         condition: service_completed_successfully
