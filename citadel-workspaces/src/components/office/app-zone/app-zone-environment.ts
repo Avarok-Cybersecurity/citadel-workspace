@@ -100,6 +100,8 @@ export interface ZoneDataPort {
   setPeerConsentForMe: (installId: string, answer: ConsentChoice) => Promise<AppsResult<PeerConsent>>;
   /** Install as this person (`Install`): what a chat member does adding a first-party app to the chat. */
   install: (choice: InstallChoice) => Promise<AppsResult<AppInstall>>;
+  /** Removes an install (`Uninstall`); whether its stored data goes too is the member's choice. */
+  uninstall: (installId: string, purgeStorage: boolean) => Promise<AppsResult<string>>;
 }
 
 export interface AppZoneEnvironment {
@@ -109,6 +111,8 @@ export interface AppZoneEnvironment {
   ancestors: readonly string[];
   /** Whether this person may install apps for themselves (`AppInstall`). */
   mayInstall: Tri;
+  /** Whether this person manages the workspace's apps (`AppManage`): they may uninstall anyone's install. */
+  managesApps: Tri;
   data: ZoneDataPort;
   /** Ask for the page's apps data again (a placeholder's "Try again"), as an install change does. */
   reload: () => void;

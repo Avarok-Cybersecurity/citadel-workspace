@@ -11,7 +11,7 @@
 import type { AppInstall, AppListing, PeerConsent } from 'citadel-workspace-client-ts';
 import type { ConsentChoice } from '@/lib/citadel-apps/member-consent-types';
 import { setPeerConsentForMe } from '@/lib/workspace-service/apps-peer-operations';
-import { getListing, installApp, listInstalls, setDisabledForMe, type AppsResult, type AppsTransport, type InstallChoice, type InstallsView } from '@/lib/workspace-service/apps-operations';
+import { getListing, installApp, listInstalls, setDisabledForMe, uninstallApp, type AppsResult, type AppsTransport, type InstallChoice, type InstallsView } from '@/lib/workspace-service/apps-operations';
 import { getRelease, type Release } from '@/lib/workspace-service/apps-runtime-operations';
 import { adoptDisabledForMe } from '@/lib/citadel-apps/disabled-for-me';
 import { adoptPeerForMe } from '@/lib/citadel-apps/peer-for-me';
@@ -70,6 +70,7 @@ export function zoneDataFrom(transport: AppsTransport): ZoneDataPort {
     setDisabledForMe: (installId: string, disabled: boolean): Promise<AppsResult<boolean>> => setDisabledForMe(transport, installId, disabled),
     setPeerConsentForMe: (installId: string, answer: ConsentChoice): Promise<AppsResult<PeerConsent>> => setPeerConsentForMe(transport, installId, answer),
     install: (choice: InstallChoice): Promise<AppsResult<AppInstall>> => installApp(transport, choice),
+    uninstall: (installId: string, purgeStorage: boolean): Promise<AppsResult<string>> => uninstallApp(transport, installId, purgeStorage),
   };
 }
 

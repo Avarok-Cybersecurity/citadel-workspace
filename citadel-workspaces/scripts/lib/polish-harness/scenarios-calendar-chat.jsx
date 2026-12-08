@@ -142,7 +142,7 @@ function Chat({ seeded }) {
   const transport = { request: async (r, isOurs) => { const a = await world.kernel.request(r, isOurs); if (typeof r === 'object' && 'Install' in r) reload(); return a; } };
   /** @type {import('@/components/office/app-zone/app-zone-environment').AppZoneEnvironment} */
   const data = { ...world.data, install: async (choice) => { const r = await world.data.install(choice); reload(); return r; } };
-  const env = { nodeId: WORKSPACE_ROOT_ID, me, ancestors: [], mayInstall: 'yes', data, reload, runtime: world.runtime, openLink: () => {}, linkUrl: () => '', copyText: async () => {}, ...world.claims };
+  const env = { nodeId: WORKSPACE_ROOT_ID, me, ancestors: [], mayInstall: 'yes', managesApps: 'no', data, reload, runtime: world.runtime, openLink: () => {}, linkUrl: () => '', copyText: async () => {}, ...world.claims };
   const viewer = { me: 'alice', rootId: WORKSPACE_ROOT_ID, nodeId: null, chat: request?.kind === 'chat' ? request.chat : null, nodeName: () => null, ancestors: () => [], authority: { holds: (p) => (HELD.has(p) ? 'yes' : 'no') }, reach: () => ({ people: 3, pagesBelow: 0 }), members: PEOPLE, serverAddress: null, origin: window.location.origin };
   const state = workspaceState({ nodes: {}, members: Object.fromEntries(PEOPLE.map((p) => [p, member(p)])), workspace: { id: 'w', name: 'Workspace', metadata: new Uint8Array() } });
   return (

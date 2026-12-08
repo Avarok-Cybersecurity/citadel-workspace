@@ -30,6 +30,7 @@ import { RecoveryNotice } from '@/components/recovery-route/RecoveryNotice';
 import { recovery } from '@/lib/recovery-route/recovery';
 import { CalendarCore } from '../CalendarMount';
 import { UnreadablePanel } from '../UnreadablePanel';
+import { AppBoundary } from '@/components/office/app-zone/boundary/AppBoundary';
 
 /** What the chat's binding is named, as a tab's id names what it binds. */
 const CHAT_TAB: string = 'chat';
@@ -118,7 +119,7 @@ export function ChatCalendarHere({ chat, me, narrow }: ChatCalendarProps): JSX.E
       }} />;
     case 'ready': {
       if (env.runtime === null) return <Say>Apps cannot run on this page.</Say>;
-      const running: JSX.Element = <Running runtime={env.runtime} view={view} chat={chat} me={me} narrow={narrow} />;
+      const running: JSX.Element = <AppBoundary env={env} install={view.install} name={view.manifest.name} surface="visible"><Running runtime={env.runtime} view={view} chat={chat} me={me} narrow={narrow} /></AppBoundary>;
       return added ? <div ref={focusOnMount} tabIndex={-1} aria-label="This chat’s Calendar" className="outline-none" data-testid="chat-calendar-added">{running}</div> : running;
     }
   }

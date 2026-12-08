@@ -29,11 +29,11 @@ function env(w: Partial<World> = {}): TestEnvironment {
   const opened: unknown[] = [];
   const copied: string[] = [];
   return {
-    opened, copied, nodeId: 'n-2', me: 'alice', ancestors: ['n-1', 'workspace-root'], mayInstall: world.mayInstall, runtime: world.runtime,
+    opened, copied, nodeId: 'n-2', me: 'alice', ancestors: ['n-1', 'workspace-root'], mayInstall: world.mayInstall, managesApps: 'no', runtime: world.runtime,
     data: {
       listing: async () => (world.listing === null ? { ok: false, refusal: 'Unavailable' } : { ok: true, value: world.listing }),
       installs: async () => (world.installs === null ? { ok: false, refusal: 'ServerFeatureUnavailable' } : { ok: true, value: world.installs }),
-      setDisabledForMe: async (_id: string, d: boolean) => ({ ok: true, value: d }), setPeerConsentForMe: ANSWER_TAKEN, install: NO_INSTALL,
+      setDisabledForMe: async (_id: string, d: boolean) => ({ ok: true, value: d }), setPeerConsentForMe: ANSWER_TAKEN, install: NO_INSTALL, uninstall: async () => ({ ok: false, refusal: 'Unavailable' }),
     },
     // Nothing here presses "Try again": the data never fails to load.
     reload: (): void => undefined,

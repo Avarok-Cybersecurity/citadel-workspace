@@ -34,6 +34,7 @@ buildAndBind({
   root: ROOT,
   cwd: CRATE,
   cargoArgs: [],
+  bindgenArgs: [],
   targetDir: join(ROOT, 'target', 'workspace-codec'),
   wasmFile: 'citadel_workspace_codec.wasm',
   name: NAME,

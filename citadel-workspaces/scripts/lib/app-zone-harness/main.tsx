@@ -137,10 +137,10 @@ async function start(): Promise<void> {
     opened: new OpenedFiles(),
   });
   const env: AppZoneEnvironment = {
-    nodeId: 'n-1', me: 'alice', ancestors: [], mayInstall: 'yes', runtime,
+    nodeId: 'n-1', me: 'alice', ancestors: [], mayInstall: 'yes', managesApps: 'no', runtime,
     data: { listing: async () => ({ ok: true, value: listedApps([listing])[0] }), installs: async () => ({ ok: true, value: [install] }), setDisabledForMe: async (_i: string, d: boolean) => ({ ok: true, value: d }),
       // The fixture grants no P2P or topics, so nothing here is asked.
-      setPeerConsentForMe: async (_i: string, c: ConsentChoice) => ({ ok: true, value: { ...c, at_ms: 1n } }),
+      setPeerConsentForMe: async (_i: string, c: ConsentChoice) => ({ ok: true, value: { ...c, at_ms: 1n } }), uninstall: async () => ({ ok: false, refusal: 'Unavailable' }),
       install: async () => { throw new Error('the harness installs nothing'); } },
     // Nothing here presses "Try again": the data never fails to load.
     reload: (): void => undefined,

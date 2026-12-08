@@ -108,7 +108,8 @@ pub(super) async fn members<R: Ratchet + Send + Sync + 'static>(
     Ok(members)
 }
 
-/// `node_id` and every node below it.
+/// `node_id` and every node below it. A top-level space is below the workspace root whether it
+/// names the root as its parent or names none, as `list_nodes` reads it (async_node_ops/read.rs).
 pub(super) fn subtree(nodes: &HashMap<String, DomainNode>, node_id: &str) -> Vec<String> {
     let mut seen: HashSet<String> = HashSet::new();
     let mut queue = vec![node_id.to_string()];
@@ -119,7 +120,7 @@ pub(super) fn subtree(nodes: &HashMap<String, DomainNode>, node_id: &str) -> Vec
         queue.extend(
             nodes
                 .values()
-                .filter(|n| n.parent_id.as_deref() == Some(at.as_str()))
+                .filter(|n| n.parent_id.as_deref().unwrap_or(WORKSPACE_ROOT_ID) == at.as_str())
                 .map(|n| n.id.clone()),
         );
     }

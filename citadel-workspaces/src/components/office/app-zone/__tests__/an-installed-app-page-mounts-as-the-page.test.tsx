@@ -53,11 +53,11 @@ function recordingRuntime(rec: Recording): AppZoneRuntime {
 function env(runtime: AppZoneRuntime, listing: ListedApp | 'pending', installs: AppInstall[], mayInstall: Tri = 'no'): AppZoneEnvironment {
   const never: Promise<never> = new Promise<never>(() => undefined);
   return {
-    nodeId: 'n1', me: 'alice', ancestors: [], mayInstall, runtime,
+    nodeId: 'n1', me: 'alice', ancestors: [], mayInstall, managesApps: 'no', runtime,
     data: {
       listing: () => (listing === 'pending' ? never : Promise.resolve({ ok: true, value: listing })),
       installs: async () => ({ ok: true, value: installs }),
-      setDisabledForMe: async (_i: string, d: boolean) => ({ ok: true, value: d }), setPeerConsentForMe: ANSWER_TAKEN, install: NO_INSTALL,
+      setDisabledForMe: async (_i: string, d: boolean) => ({ ok: true, value: d }), setPeerConsentForMe: ANSWER_TAKEN, install: NO_INSTALL, uninstall: async () => ({ ok: false, refusal: 'Unavailable' }),
     },
     // Nothing here presses "Try again": the data never fails to load.
     reload: (): void => undefined,
@@ -106,15 +106,15 @@ describe('an installed app’s page', () => {
     expect(rec.pages).toEqual([]);
   });
 
-  it('when its app stops, keeps the host’s words and offers Try again, which mounts it afresh', async () => {
+  it('when its app stops, its error screen keeps the host’s words, and Reload app mounts it afresh', async () => {
     const rec: Recording = { ...fresh(), stopNext: true };
     show(env(recordingRuntime(rec), AS_PAGE, [BOUND]));
-    const retry: HTMLElement = await screen.findByRole('button', { name: 'Try again' });
-    expect(screen.getByTestId('app-page-host').textContent).toBe('Synchronized stopped because of an error.');
-    await userEvent.click(retry);
+    const reload: HTMLElement = await screen.findByRole('button', { name: 'Reload app' });
+    expect(screen.getByTestId('app-error-screen').textContent).toContain('Synchronized stopped because of an error.');
+    await userEvent.click(reload);
     await waitFor(() => expect(rec.pages).toHaveLength(2));
     expect(rec.closes).toEqual(['unmount']);
     await waitFor(() => expect(screen.getByTestId('app-page-pane').dataset.pageState).toBe('running'));
-    expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull();
+    expect(screen.queryByTestId('app-error-screen')).toBeNull();
   });
 });

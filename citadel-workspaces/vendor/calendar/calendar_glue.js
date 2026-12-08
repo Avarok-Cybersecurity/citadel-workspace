@@ -12,7 +12,9 @@ export class CalendarEngine {
     }
     free() {
         const ptr = this.__destroy_into_raw();
+        __wbg_call_guard();
         wasm.__wbg_calendarengine_free(ptr, 0);
+
     }
     /**
      * @param {any} zone
@@ -21,7 +23,11 @@ export class CalendarEngine {
      */
     civilOf(zone, utc_ms) {
         try {
+            if (this.__wbg_inst !== undefined && this.__wbg_inst !== __wbg_instance_id) {
+                throw new Error('Invalid stale object from previous Wasm instance');
+            }
             const retptr = wasm.__wbindgen_add_to_stack_pointer(-16);
+            __wbg_call_guard();
             wasm.calendarengine_civilOf(retptr, this.__wbg_ptr, addHeapObject(zone), addHeapObject(utc_ms));
             var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
             var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
@@ -43,7 +49,11 @@ export class CalendarEngine {
      */
     equalPeriod(zone_lock, at_ms) {
         try {
+            if (this.__wbg_inst !== undefined && this.__wbg_inst !== __wbg_instance_id) {
+                throw new Error('Invalid stale object from previous Wasm instance');
+            }
             const retptr = wasm.__wbindgen_add_to_stack_pointer(-16);
+            __wbg_call_guard();
             wasm.calendarengine_equalPeriod(retptr, this.__wbg_ptr, addHeapObject(zone_lock), addHeapObject(at_ms));
             var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
             var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
@@ -66,7 +76,11 @@ export class CalendarEngine {
      */
     expand(recurrence, zone, from_ms, to_ms) {
         try {
+            if (this.__wbg_inst !== undefined && this.__wbg_inst !== __wbg_instance_id) {
+                throw new Error('Invalid stale object from previous Wasm instance');
+            }
             const retptr = wasm.__wbindgen_add_to_stack_pointer(-16);
+            __wbg_call_guard();
             wasm.calendarengine_expand(retptr, this.__wbg_ptr, addHeapObject(recurrence), addHeapObject(zone), addHeapObject(from_ms), addHeapObject(to_ms));
             var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
             var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
@@ -85,7 +99,11 @@ export class CalendarEngine {
      */
     freeSlots(request) {
         try {
+            if (this.__wbg_inst !== undefined && this.__wbg_inst !== __wbg_instance_id) {
+                throw new Error('Invalid stale object from previous Wasm instance');
+            }
             const retptr = wasm.__wbindgen_add_to_stack_pointer(-16);
+            __wbg_call_guard();
             wasm.calendarengine_freeSlots(retptr, this.__wbg_ptr, addHeapObject(request));
             var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
             var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
@@ -106,9 +124,13 @@ export class CalendarEngine {
      */
     importIcs(text, floating) {
         try {
+            if (this.__wbg_inst !== undefined && this.__wbg_inst !== __wbg_instance_id) {
+                throw new Error('Invalid stale object from previous Wasm instance');
+            }
             const retptr = wasm.__wbindgen_add_to_stack_pointer(-16);
             const ptr0 = passStringToWasm0(text, wasm.__wbindgen_export, wasm.__wbindgen_export2);
             const len0 = WASM_VECTOR_LEN;
+            __wbg_call_guard();
             wasm.calendarengine_importIcs(retptr, this.__wbg_ptr, ptr0, len0, addHeapObject(floating));
             var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
             var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
@@ -128,7 +150,11 @@ export class CalendarEngine {
      */
     instantOf(zone, local) {
         try {
+            if (this.__wbg_inst !== undefined && this.__wbg_inst !== __wbg_instance_id) {
+                throw new Error('Invalid stale object from previous Wasm instance');
+            }
             const retptr = wasm.__wbindgen_add_to_stack_pointer(-16);
+            __wbg_call_guard();
             wasm.calendarengine_instantOf(retptr, this.__wbg_ptr, addHeapObject(zone), addHeapObject(local));
             var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
             var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
@@ -146,9 +172,12 @@ export class CalendarEngine {
      * @param {Function} offset_at
      */
     constructor(offset_at) {
-        const ret = wasm.calendarengine_new(addHeapObject(offset_at));
+        let ret;
+        __wbg_call_guard();
+        ret = wasm.calendarengine_new(addHeapObject(offset_at));
         this.__wbg_ptr = ret;
-        CalendarEngineFinalization.register(this, this.__wbg_ptr, this);
+        Object.defineProperty(this, '__wbg_inst', { value: __wbg_instance_id, writable: true });
+        CalendarEngineFinalization.register(this, { ptr: ret, instance: __wbg_instance_id }, this);
         return this;
     }
     /**
@@ -159,7 +188,11 @@ export class CalendarEngine {
      */
     offers(request, slot) {
         try {
+            if (this.__wbg_inst !== undefined && this.__wbg_inst !== __wbg_instance_id) {
+                throw new Error('Invalid stale object from previous Wasm instance');
+            }
             const retptr = wasm.__wbindgen_add_to_stack_pointer(-16);
+            __wbg_call_guard();
             wasm.calendarengine_offers(retptr, this.__wbg_ptr, addHeapObject(request), addHeapObject(slot));
             var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
             var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
@@ -179,7 +212,11 @@ export class CalendarEngine {
      */
     resolve(zone, local) {
         try {
+            if (this.__wbg_inst !== undefined && this.__wbg_inst !== __wbg_instance_id) {
+                throw new Error('Invalid stale object from previous Wasm instance');
+            }
             const retptr = wasm.__wbindgen_add_to_stack_pointer(-16);
+            __wbg_call_guard();
             wasm.calendarengine_resolve(retptr, this.__wbg_ptr, addHeapObject(zone), addHeapObject(local));
             var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
             var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
@@ -195,6 +232,24 @@ export class CalendarEngine {
 }
 if (Symbol.dispose) CalendarEngine.prototype[Symbol.dispose] = CalendarEngine.prototype.free;
 
+export function __wbg_reset_state () {
+    __wbg_instance_id++;
+    cachedDataViewMemory0 = null;
+    cachedUint8ArrayMemory0 = null;
+    if (typeof numBytesDecoded !== 'undefined') numBytesDecoded = 0;
+    if (typeof WASM_VECTOR_LEN !== 'undefined') WASM_VECTOR_LEN = 0;
+    if (typeof heap !== 'undefined') {
+        heap = new Array(1024).fill(undefined);
+        heap = heap.concat([undefined, null, true, false]);
+        if (typeof heap_next !== 'undefined')
+        heap_next = heap.length;
+    }
+    __wbg_reinit_scheduled = false;
+    wasmInstance = new WebAssembly.Instance(wasmModule, __wbg_get_imports());
+    wasm = wasmInstance.exports;
+    wasm.__wbindgen_start();
+}
+
 /**
  * @param {any} date
  * @param {number} days
@@ -203,6 +258,7 @@ if (Symbol.dispose) CalendarEngine.prototype[Symbol.dispose] = CalendarEngine.pr
 export function addDays(date, days) {
     try {
         const retptr = wasm.__wbindgen_add_to_stack_pointer(-16);
+        __wbg_call_guard();
         wasm.addDays(retptr, addHeapObject(date), days);
         var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
         var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
@@ -224,6 +280,7 @@ export function addDays(date, days) {
 export function addMonths(date, months) {
     try {
         const retptr = wasm.__wbindgen_add_to_stack_pointer(-16);
+        __wbg_call_guard();
         wasm.addMonths(retptr, addHeapObject(date), months);
         var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
         var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
@@ -243,6 +300,7 @@ export function addMonths(date, months) {
 export function checkPoll(poll) {
     try {
         const retptr = wasm.__wbindgen_add_to_stack_pointer(-16);
+        __wbg_call_guard();
         wasm.checkPoll(retptr, addHeapObject(poll));
         var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
         var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
@@ -260,6 +318,7 @@ export function checkPoll(poll) {
 export function checkRoutingForm(form) {
     try {
         const retptr = wasm.__wbindgen_add_to_stack_pointer(-16);
+        __wbg_call_guard();
         wasm.checkRoutingForm(retptr, addHeapObject(form));
         var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
         var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
@@ -278,6 +337,7 @@ export function checkRoutingForm(form) {
 export function checkVote(poll, vote) {
     try {
         const retptr = wasm.__wbindgen_add_to_stack_pointer(-16);
+        __wbg_call_guard();
         wasm.checkVote(retptr, addHeapObject(poll), addHeapObject(vote));
         var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
         var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
@@ -297,6 +357,7 @@ export function checkVote(poll, vote) {
 export function collectiveOutcome(answers) {
     try {
         const retptr = wasm.__wbindgen_add_to_stack_pointer(-16);
+        __wbg_call_guard();
         wasm.collectiveOutcome(retptr, addHeapObject(answers));
         var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
         var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
@@ -317,6 +378,7 @@ export function collectiveOutcome(answers) {
 export function collectiveSlots(per_host) {
     try {
         const retptr = wasm.__wbindgen_add_to_stack_pointer(-16);
+        __wbg_call_guard();
         wasm.collectiveSlots(retptr, addHeapObject(per_host));
         var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
         var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
@@ -339,6 +401,7 @@ export function decodeAvailability(bytes) {
         const retptr = wasm.__wbindgen_add_to_stack_pointer(-16);
         const ptr0 = passArray8ToWasm0(bytes, wasm.__wbindgen_export);
         const len0 = WASM_VECTOR_LEN;
+        __wbg_call_guard();
         wasm.decodeAvailability(retptr, ptr0, len0);
         var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
         var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
@@ -361,6 +424,7 @@ export function decodeBooking(bytes) {
         const retptr = wasm.__wbindgen_add_to_stack_pointer(-16);
         const ptr0 = passArray8ToWasm0(bytes, wasm.__wbindgen_export);
         const len0 = WASM_VECTOR_LEN;
+        __wbg_call_guard();
         wasm.decodeBooking(retptr, ptr0, len0);
         var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
         var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
@@ -383,6 +447,7 @@ export function decodeChange(bytes) {
         const retptr = wasm.__wbindgen_add_to_stack_pointer(-16);
         const ptr0 = passArray8ToWasm0(bytes, wasm.__wbindgen_export);
         const len0 = WASM_VECTOR_LEN;
+        __wbg_call_guard();
         wasm.decodeChange(retptr, ptr0, len0);
         var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
         var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
@@ -405,6 +470,7 @@ export function decodeConsent(bytes) {
         const retptr = wasm.__wbindgen_add_to_stack_pointer(-16);
         const ptr0 = passArray8ToWasm0(bytes, wasm.__wbindgen_export);
         const len0 = WASM_VECTOR_LEN;
+        __wbg_call_guard();
         wasm.decodeConsent(retptr, ptr0, len0);
         var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
         var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
@@ -427,6 +493,7 @@ export function decodeEvent(bytes) {
         const retptr = wasm.__wbindgen_add_to_stack_pointer(-16);
         const ptr0 = passArray8ToWasm0(bytes, wasm.__wbindgen_export);
         const len0 = WASM_VECTOR_LEN;
+        __wbg_call_guard();
         wasm.decodeEvent(retptr, ptr0, len0);
         var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
         var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
@@ -449,6 +516,7 @@ export function decodeEventPatch(bytes) {
         const retptr = wasm.__wbindgen_add_to_stack_pointer(-16);
         const ptr0 = passArray8ToWasm0(bytes, wasm.__wbindgen_export);
         const len0 = WASM_VECTOR_LEN;
+        __wbg_call_guard();
         wasm.decodeEventPatch(retptr, ptr0, len0);
         var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
         var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
@@ -471,6 +539,7 @@ export function decodeEventRef(bytes) {
         const retptr = wasm.__wbindgen_add_to_stack_pointer(-16);
         const ptr0 = passArray8ToWasm0(bytes, wasm.__wbindgen_export);
         const len0 = WASM_VECTOR_LEN;
+        __wbg_call_guard();
         wasm.decodeEventRef(retptr, ptr0, len0);
         var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
         var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
@@ -493,6 +562,7 @@ export function decodeEventType(bytes) {
         const retptr = wasm.__wbindgen_add_to_stack_pointer(-16);
         const ptr0 = passArray8ToWasm0(bytes, wasm.__wbindgen_export);
         const len0 = WASM_VECTOR_LEN;
+        __wbg_call_guard();
         wasm.decodeEventType(retptr, ptr0, len0);
         var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
         var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
@@ -515,6 +585,7 @@ export function decodeEvents(bytes) {
         const retptr = wasm.__wbindgen_add_to_stack_pointer(-16);
         const ptr0 = passArray8ToWasm0(bytes, wasm.__wbindgen_export);
         const len0 = WASM_VECTOR_LEN;
+        __wbg_call_guard();
         wasm.decodeEvents(retptr, ptr0, len0);
         var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
         var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
@@ -537,6 +608,7 @@ export function decodeFreeBusy(bytes) {
         const retptr = wasm.__wbindgen_add_to_stack_pointer(-16);
         const ptr0 = passArray8ToWasm0(bytes, wasm.__wbindgen_export);
         const len0 = WASM_VECTOR_LEN;
+        __wbg_call_guard();
         wasm.decodeFreeBusy(retptr, ptr0, len0);
         var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
         var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
@@ -559,6 +631,7 @@ export function decodeHealth(bytes) {
         const retptr = wasm.__wbindgen_add_to_stack_pointer(-16);
         const ptr0 = passArray8ToWasm0(bytes, wasm.__wbindgen_export);
         const len0 = WASM_VECTOR_LEN;
+        __wbg_call_guard();
         wasm.decodeHealth(retptr, ptr0, len0);
         var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
         var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
@@ -581,6 +654,7 @@ export function decodeNewEvent(bytes) {
         const retptr = wasm.__wbindgen_add_to_stack_pointer(-16);
         const ptr0 = passArray8ToWasm0(bytes, wasm.__wbindgen_export);
         const len0 = WASM_VECTOR_LEN;
+        __wbg_call_guard();
         wasm.decodeNewEvent(retptr, ptr0, len0);
         var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
         var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
@@ -603,6 +677,7 @@ export function decodePlacement(bytes) {
         const retptr = wasm.__wbindgen_add_to_stack_pointer(-16);
         const ptr0 = passArray8ToWasm0(bytes, wasm.__wbindgen_export);
         const len0 = WASM_VECTOR_LEN;
+        __wbg_call_guard();
         wasm.decodePlacement(retptr, ptr0, len0);
         var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
         var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
@@ -625,6 +700,7 @@ export function decodePoll(bytes) {
         const retptr = wasm.__wbindgen_add_to_stack_pointer(-16);
         const ptr0 = passArray8ToWasm0(bytes, wasm.__wbindgen_export);
         const len0 = WASM_VECTOR_LEN;
+        __wbg_call_guard();
         wasm.decodePoll(retptr, ptr0, len0);
         var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
         var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
@@ -647,6 +723,7 @@ export function decodePollVote(bytes) {
         const retptr = wasm.__wbindgen_add_to_stack_pointer(-16);
         const ptr0 = passArray8ToWasm0(bytes, wasm.__wbindgen_export);
         const len0 = WASM_VECTOR_LEN;
+        __wbg_call_guard();
         wasm.decodePollVote(retptr, ptr0, len0);
         var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
         var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
@@ -669,6 +746,7 @@ export function decodeProjection(bytes) {
         const retptr = wasm.__wbindgen_add_to_stack_pointer(-16);
         const ptr0 = passArray8ToWasm0(bytes, wasm.__wbindgen_export);
         const len0 = WASM_VECTOR_LEN;
+        __wbg_call_guard();
         wasm.decodeProjection(retptr, ptr0, len0);
         var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
         var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
@@ -691,6 +769,7 @@ export function decodeReminderPlan(bytes) {
         const retptr = wasm.__wbindgen_add_to_stack_pointer(-16);
         const ptr0 = passArray8ToWasm0(bytes, wasm.__wbindgen_export);
         const len0 = WASM_VECTOR_LEN;
+        __wbg_call_guard();
         wasm.decodeReminderPlan(retptr, ptr0, len0);
         var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
         var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
@@ -713,6 +792,7 @@ export function decodeRev(bytes) {
         const retptr = wasm.__wbindgen_add_to_stack_pointer(-16);
         const ptr0 = passArray8ToWasm0(bytes, wasm.__wbindgen_export);
         const len0 = WASM_VECTOR_LEN;
+        __wbg_call_guard();
         wasm.decodeRev(retptr, ptr0, len0);
         var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
         var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
@@ -735,6 +815,7 @@ export function decodeRoutingForm(bytes) {
         const retptr = wasm.__wbindgen_add_to_stack_pointer(-16);
         const ptr0 = passArray8ToWasm0(bytes, wasm.__wbindgen_export);
         const len0 = WASM_VECTOR_LEN;
+        __wbg_call_guard();
         wasm.decodeRoutingForm(retptr, ptr0, len0);
         var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
         var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
@@ -757,6 +838,7 @@ export function decodeSdkRefusal(bytes) {
         const retptr = wasm.__wbindgen_add_to_stack_pointer(-16);
         const ptr0 = passArray8ToWasm0(bytes, wasm.__wbindgen_export);
         const len0 = WASM_VECTOR_LEN;
+        __wbg_call_guard();
         wasm.decodeSdkRefusal(retptr, ptr0, len0);
         var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
         var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
@@ -777,6 +859,7 @@ export function decodeSdkRefusal(bytes) {
 export function encodeAvailability(value) {
     try {
         const retptr = wasm.__wbindgen_add_to_stack_pointer(-16);
+        __wbg_call_guard();
         wasm.encodeAvailability(retptr, addHeapObject(value));
         var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
         var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
@@ -800,6 +883,7 @@ export function encodeAvailability(value) {
 export function encodeBooking(value) {
     try {
         const retptr = wasm.__wbindgen_add_to_stack_pointer(-16);
+        __wbg_call_guard();
         wasm.encodeBooking(retptr, addHeapObject(value));
         var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
         var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
@@ -824,6 +908,7 @@ export function encodeBooking(value) {
 export function encodeChange(change) {
     try {
         const retptr = wasm.__wbindgen_add_to_stack_pointer(-16);
+        __wbg_call_guard();
         wasm.encodeChange(retptr, addHeapObject(change));
         var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
         var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
@@ -847,6 +932,7 @@ export function encodeChange(change) {
 export function encodeConsent(value) {
     try {
         const retptr = wasm.__wbindgen_add_to_stack_pointer(-16);
+        __wbg_call_guard();
         wasm.encodeConsent(retptr, addHeapObject(value));
         var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
         var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
@@ -871,6 +957,7 @@ export function encodeConsent(value) {
 export function encodeEvent(event) {
     try {
         const retptr = wasm.__wbindgen_add_to_stack_pointer(-16);
+        __wbg_call_guard();
         wasm.encodeEvent(retptr, addHeapObject(event));
         var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
         var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
@@ -894,6 +981,7 @@ export function encodeEvent(event) {
 export function encodeEventPatch(value) {
     try {
         const retptr = wasm.__wbindgen_add_to_stack_pointer(-16);
+        __wbg_call_guard();
         wasm.encodeEventPatch(retptr, addHeapObject(value));
         var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
         var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
@@ -917,6 +1005,7 @@ export function encodeEventPatch(value) {
 export function encodeEventRef(value) {
     try {
         const retptr = wasm.__wbindgen_add_to_stack_pointer(-16);
+        __wbg_call_guard();
         wasm.encodeEventRef(retptr, addHeapObject(value));
         var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
         var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
@@ -940,6 +1029,7 @@ export function encodeEventRef(value) {
 export function encodeEventType(value) {
     try {
         const retptr = wasm.__wbindgen_add_to_stack_pointer(-16);
+        __wbg_call_guard();
         wasm.encodeEventType(retptr, addHeapObject(value));
         var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
         var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
@@ -963,6 +1053,7 @@ export function encodeEventType(value) {
 export function encodeEvents(value) {
     try {
         const retptr = wasm.__wbindgen_add_to_stack_pointer(-16);
+        __wbg_call_guard();
         wasm.encodeEvents(retptr, addHeapObject(value));
         var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
         var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
@@ -986,6 +1077,7 @@ export function encodeEvents(value) {
 export function encodeFreeBusy(value) {
     try {
         const retptr = wasm.__wbindgen_add_to_stack_pointer(-16);
+        __wbg_call_guard();
         wasm.encodeFreeBusy(retptr, addHeapObject(value));
         var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
         var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
@@ -1009,6 +1101,7 @@ export function encodeFreeBusy(value) {
 export function encodeHealth(value) {
     try {
         const retptr = wasm.__wbindgen_add_to_stack_pointer(-16);
+        __wbg_call_guard();
         wasm.encodeHealth(retptr, addHeapObject(value));
         var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
         var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
@@ -1032,6 +1125,7 @@ export function encodeHealth(value) {
 export function encodeNewEvent(value) {
     try {
         const retptr = wasm.__wbindgen_add_to_stack_pointer(-16);
+        __wbg_call_guard();
         wasm.encodeNewEvent(retptr, addHeapObject(value));
         var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
         var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
@@ -1055,6 +1149,7 @@ export function encodeNewEvent(value) {
 export function encodePlacement(value) {
     try {
         const retptr = wasm.__wbindgen_add_to_stack_pointer(-16);
+        __wbg_call_guard();
         wasm.encodePlacement(retptr, addHeapObject(value));
         var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
         var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
@@ -1078,6 +1173,7 @@ export function encodePlacement(value) {
 export function encodePoll(value) {
     try {
         const retptr = wasm.__wbindgen_add_to_stack_pointer(-16);
+        __wbg_call_guard();
         wasm.encodePoll(retptr, addHeapObject(value));
         var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
         var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
@@ -1101,6 +1197,7 @@ export function encodePoll(value) {
 export function encodePollVote(value) {
     try {
         const retptr = wasm.__wbindgen_add_to_stack_pointer(-16);
+        __wbg_call_guard();
         wasm.encodePollVote(retptr, addHeapObject(value));
         var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
         var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
@@ -1124,6 +1221,7 @@ export function encodePollVote(value) {
 export function encodeProjection(value) {
     try {
         const retptr = wasm.__wbindgen_add_to_stack_pointer(-16);
+        __wbg_call_guard();
         wasm.encodeProjection(retptr, addHeapObject(value));
         var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
         var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
@@ -1147,6 +1245,7 @@ export function encodeProjection(value) {
 export function encodeReminderPlan(value) {
     try {
         const retptr = wasm.__wbindgen_add_to_stack_pointer(-16);
+        __wbg_call_guard();
         wasm.encodeReminderPlan(retptr, addHeapObject(value));
         var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
         var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
@@ -1170,6 +1269,7 @@ export function encodeReminderPlan(value) {
 export function encodeRev(value) {
     try {
         const retptr = wasm.__wbindgen_add_to_stack_pointer(-16);
+        __wbg_call_guard();
         wasm.encodeRev(retptr, addHeapObject(value));
         var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
         var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
@@ -1193,6 +1293,7 @@ export function encodeRev(value) {
 export function encodeRoutingForm(value) {
     try {
         const retptr = wasm.__wbindgen_add_to_stack_pointer(-16);
+        __wbg_call_guard();
         wasm.encodeRoutingForm(retptr, addHeapObject(value));
         var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
         var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
@@ -1216,6 +1317,7 @@ export function encodeRoutingForm(value) {
 export function encodeSdkRefusal(value) {
     try {
         const retptr = wasm.__wbindgen_add_to_stack_pointer(-16);
+        __wbg_call_guard();
         wasm.encodeSdkRefusal(retptr, addHeapObject(value));
         var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
         var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
@@ -1243,6 +1345,7 @@ export function eventPath(id) {
         const retptr = wasm.__wbindgen_add_to_stack_pointer(-16);
         const ptr0 = passStringToWasm0(id, wasm.__wbindgen_export, wasm.__wbindgen_export2);
         const len0 = WASM_VECTOR_LEN;
+        __wbg_call_guard();
         wasm.eventPath(retptr, ptr0, len0);
         var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
         var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
@@ -1251,6 +1354,7 @@ export function eventPath(id) {
         return getStringFromWasm0(r0, r1);
     } finally {
         wasm.__wbindgen_add_to_stack_pointer(16);
+        __wbg_call_guard();
         wasm.__wbindgen_export4(deferred2_0, deferred2_1, 1);
     }
 }
@@ -1262,6 +1366,7 @@ export function eventPath(id) {
 export function exportIcs(events) {
     try {
         const retptr = wasm.__wbindgen_add_to_stack_pointer(-16);
+        __wbg_call_guard();
         wasm.exportIcs(retptr, addHeapObject(events));
         var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
         var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
@@ -1283,6 +1388,7 @@ export function exportIcs(events) {
 export function fanOutPlan(event, subtree) {
     try {
         const retptr = wasm.__wbindgen_add_to_stack_pointer(-16);
+        __wbg_call_guard();
         wasm.fanOutPlan(retptr, addHeapObject(event), addHeapObject(subtree));
         var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
         var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
@@ -1305,6 +1411,7 @@ export function freeBusyQueryString(query) {
     let deferred2_1;
     try {
         const retptr = wasm.__wbindgen_add_to_stack_pointer(-16);
+        __wbg_call_guard();
         wasm.freeBusyQueryString(retptr, addHeapObject(query));
         var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
         var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
@@ -1321,6 +1428,7 @@ export function freeBusyQueryString(query) {
         return getStringFromWasm0(ptr1, len1);
     } finally {
         wasm.__wbindgen_add_to_stack_pointer(16);
+        __wbg_call_guard();
         wasm.__wbindgen_export4(deferred2_0, deferred2_1, 1);
     }
 }
@@ -1334,6 +1442,7 @@ export function listQueryString(query) {
     let deferred2_1;
     try {
         const retptr = wasm.__wbindgen_add_to_stack_pointer(-16);
+        __wbg_call_guard();
         wasm.listQueryString(retptr, addHeapObject(query));
         var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
         var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
@@ -1350,6 +1459,7 @@ export function listQueryString(query) {
         return getStringFromWasm0(ptr1, len1);
     } finally {
         wasm.__wbindgen_add_to_stack_pointer(16);
+        __wbg_call_guard();
         wasm.__wbindgen_export4(deferred2_0, deferred2_1, 1);
     }
 }
@@ -1365,6 +1475,7 @@ export function mayChangeSdkEvent(event, app_id, rev) {
         const retptr = wasm.__wbindgen_add_to_stack_pointer(-16);
         const ptr0 = passStringToWasm0(app_id, wasm.__wbindgen_export, wasm.__wbindgen_export2);
         const len0 = WASM_VECTOR_LEN;
+        __wbg_call_guard();
         wasm.mayChangeSdkEvent(retptr, addHeapObject(event), ptr0, len0, rev);
         var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
         var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
@@ -1386,6 +1497,7 @@ export function mayChangeSdkEvent(event, app_id, rev) {
 export function monthGrid(year, month) {
     try {
         const retptr = wasm.__wbindgen_add_to_stack_pointer(-16);
+        __wbg_call_guard();
         wasm.monthGrid(retptr, year, month);
         var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
         var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
@@ -1408,6 +1520,7 @@ export function monthGrid(year, month) {
 export function newSdkEvent(request, adding) {
     try {
         const retptr = wasm.__wbindgen_add_to_stack_pointer(-16);
+        __wbg_call_guard();
         wasm.newSdkEvent(retptr, addHeapObject(request), addHeapObject(adding));
         var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
         var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
@@ -1430,6 +1543,7 @@ export function parseFreeBusyQuery(query) {
         const retptr = wasm.__wbindgen_add_to_stack_pointer(-16);
         const ptr0 = passStringToWasm0(query, wasm.__wbindgen_export, wasm.__wbindgen_export2);
         const len0 = WASM_VECTOR_LEN;
+        __wbg_call_guard();
         wasm.parseFreeBusyQuery(retptr, ptr0, len0);
         var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
         var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
@@ -1452,6 +1566,7 @@ export function parseListQuery(query) {
         const retptr = wasm.__wbindgen_add_to_stack_pointer(-16);
         const ptr0 = passStringToWasm0(query, wasm.__wbindgen_export, wasm.__wbindgen_export2);
         const len0 = WASM_VECTOR_LEN;
+        __wbg_call_guard();
         wasm.parseListQuery(retptr, ptr0, len0);
         var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
         var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
@@ -1477,6 +1592,7 @@ export function patchSdkEvent(event, patch, app_id, now_ms) {
         const retptr = wasm.__wbindgen_add_to_stack_pointer(-16);
         const ptr0 = passStringToWasm0(app_id, wasm.__wbindgen_export, wasm.__wbindgen_export2);
         const len0 = WASM_VECTOR_LEN;
+        __wbg_call_guard();
         wasm.patchSdkEvent(retptr, addHeapObject(event), addHeapObject(patch), ptr0, len0, now_ms);
         var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
         var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
@@ -1502,6 +1618,7 @@ export function pickPoll(poll, proposal, event_id) {
         const retptr = wasm.__wbindgen_add_to_stack_pointer(-16);
         const ptr0 = passStringToWasm0(event_id, wasm.__wbindgen_export, wasm.__wbindgen_export2);
         const len0 = WASM_VECTOR_LEN;
+        __wbg_call_guard();
         wasm.pickPoll(retptr, addHeapObject(poll), proposal, ptr0, len0);
         var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
         var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
@@ -1523,6 +1640,7 @@ export function pickPoll(poll, proposal, event_id) {
 export function project(event) {
     try {
         const retptr = wasm.__wbindgen_add_to_stack_pointer(-16);
+        __wbg_call_guard();
         wasm.project(retptr, addHeapObject(event));
         var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
         var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
@@ -1543,6 +1661,7 @@ export function project(event) {
 export function propagationBounds() {
     try {
         const retptr = wasm.__wbindgen_add_to_stack_pointer(-16);
+        __wbg_call_guard();
         wasm.propagationBounds(retptr);
         var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
         var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
@@ -1567,6 +1686,7 @@ export function propagationBounds() {
 export function rankHosts(strategy, hosts, free, confirmed) {
     try {
         const retptr = wasm.__wbindgen_add_to_stack_pointer(-16);
+        __wbg_call_guard();
         wasm.rankHosts(retptr, addHeapObject(strategy), addHeapObject(hosts), addHeapObject(free), addHeapObject(confirmed));
         var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
         var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
@@ -1589,6 +1709,7 @@ export function rankHosts(strategy, hosts, free, confirmed) {
 export function reconcile(projection, origin) {
     try {
         const retptr = wasm.__wbindgen_add_to_stack_pointer(-16);
+        __wbg_call_guard();
         wasm.reconcile(retptr, addHeapObject(projection), addHeapObject(origin));
         var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
         var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
@@ -1611,6 +1732,7 @@ export function reconcile(projection, origin) {
 export function route(form, answers) {
     try {
         const retptr = wasm.__wbindgen_add_to_stack_pointer(-16);
+        __wbg_call_guard();
         wasm.route(retptr, addHeapObject(form), addHeapObject(answers));
         var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
         var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
@@ -1639,6 +1761,7 @@ export function sdkGate(route, caller, acting, consent) {
         const len0 = WASM_VECTOR_LEN;
         const ptr1 = passStringToWasm0(acting, wasm.__wbindgen_export, wasm.__wbindgen_export2);
         const len1 = WASM_VECTOR_LEN;
+        __wbg_call_guard();
         wasm.sdkGate(retptr, addHeapObject(route), ptr0, len0, ptr1, len1, addHeapObject(consent));
         var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
         var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
@@ -1658,6 +1781,7 @@ export function sdkGate(route, caller, acting, consent) {
 export function sdkHealth() {
     try {
         const retptr = wasm.__wbindgen_add_to_stack_pointer(-16);
+        __wbg_call_guard();
         wasm.sdkHealth(retptr);
         var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
         var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
@@ -1682,6 +1806,7 @@ export function sdkProjectionView(event_id, projection) {
         const retptr = wasm.__wbindgen_add_to_stack_pointer(-16);
         const ptr0 = passStringToWasm0(event_id, wasm.__wbindgen_export, wasm.__wbindgen_export2);
         const len0 = WASM_VECTOR_LEN;
+        __wbg_call_guard();
         wasm.sdkProjectionView(retptr, ptr0, len0, addHeapObject(projection));
         var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
         var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
@@ -1704,6 +1829,7 @@ export function sdkProjectionView(event_id, projection) {
 export function sdkRateAdmit(recent_ms, now_ms) {
     try {
         const retptr = wasm.__wbindgen_add_to_stack_pointer(-16);
+        __wbg_call_guard();
         wasm.sdkRateAdmit(retptr, addHeapObject(recent_ms), now_ms);
         var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
         var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
@@ -1728,6 +1854,7 @@ export function sdkRoute(method, path) {
         const retptr = wasm.__wbindgen_add_to_stack_pointer(-16);
         const ptr0 = passStringToWasm0(path, wasm.__wbindgen_export, wasm.__wbindgen_export2);
         const len0 = WASM_VECTOR_LEN;
+        __wbg_call_guard();
         wasm.sdkRoute(retptr, addHeapObject(method), ptr0, len0);
         var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
         var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
@@ -1747,6 +1874,7 @@ export function sdkRoute(method, path) {
 export function sdkRoutes() {
     try {
         const retptr = wasm.__wbindgen_add_to_stack_pointer(-16);
+        __wbg_call_guard();
         wasm.sdkRoutes(retptr);
         var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
         var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
@@ -1767,6 +1895,7 @@ export function sdkRoutes() {
 export function sdkStatus(code) {
     try {
         const retptr = wasm.__wbindgen_add_to_stack_pointer(-16);
+        __wbg_call_guard();
         wasm.sdkStatus(retptr, addHeapObject(code));
         var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
         var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
@@ -1789,6 +1918,7 @@ export function sdkStatus(code) {
 export function sdkView(event, include) {
     try {
         const retptr = wasm.__wbindgen_add_to_stack_pointer(-16);
+        __wbg_call_guard();
         wasm.sdkView(retptr, addHeapObject(event), addHeapObject(include));
         var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
         var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
@@ -1808,7 +1938,9 @@ export function sdkView(event, include) {
  * @returns {number}
  */
 export function seatsLeft(seats, taken) {
-    const ret = wasm.seatsLeft(seats, taken);
+    let ret;
+    __wbg_call_guard();
+    ret = wasm.seatsLeft(seats, taken);
     return ret;
 }
 
@@ -1820,6 +1952,7 @@ export function seatsLeft(seats, taken) {
 export function shownUpAt(event, reader_chain) {
     try {
         const retptr = wasm.__wbindgen_add_to_stack_pointer(-16);
+        __wbg_call_guard();
         wasm.shownUpAt(retptr, addHeapObject(event), addHeapObject(reader_chain));
         var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
         var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
@@ -1834,6 +1967,16 @@ export function shownUpAt(event, reader_chain) {
 }
 
 /**
+ * Instantiation's start function, empty. It exists so the glue's `__wbg_reset_state`, which
+ * always calls one, can put a fresh instance in place of one that trapped
+ * (citadel-workspaces/src/lib/calendar/engine/core-instance.ts).
+ */
+export function start() {
+    __wbg_call_guard();
+    wasm.start();
+}
+
+/**
  * `votes`: `[voter, vote][]`. Each proposal with who said yes and maybe.
  * @param {any} poll
  * @param {any} votes
@@ -1842,6 +1985,7 @@ export function shownUpAt(event, reader_chain) {
 export function tallyPoll(poll, votes) {
     try {
         const retptr = wasm.__wbindgen_add_to_stack_pointer(-16);
+        __wbg_call_guard();
         wasm.tallyPoll(retptr, addHeapObject(poll), addHeapObject(votes));
         var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
         var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
@@ -1862,6 +2006,7 @@ export function tallyPoll(poll, votes) {
 export function upPullTargets(descendants) {
     try {
         const retptr = wasm.__wbindgen_add_to_stack_pointer(-16);
+        __wbg_call_guard();
         wasm.upPullTargets(retptr, addHeapObject(descendants));
         var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
         var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
@@ -1882,6 +2027,7 @@ export function upPullTargets(descendants) {
 export function weekOf(date) {
     try {
         const retptr = wasm.__wbindgen_add_to_stack_pointer(-16);
+        __wbg_call_guard();
         wasm.weekOf(retptr, addHeapObject(date));
         var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
         var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
@@ -1902,6 +2048,7 @@ export function weekOf(date) {
 export function weekdayOf(date) {
     try {
         const retptr = wasm.__wbindgen_add_to_stack_pointer(-16);
+        __wbg_call_guard();
         wasm.weekdayOf(retptr, addHeapObject(date));
         var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
         var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
@@ -2147,9 +2294,20 @@ function __wbg_get_imports() {
     };
 }
 
+function __wbg_call_guard() {
+    if (__wbg_reinit_scheduled) {
+        __wbg_reset_state();
+        return;
+    }
+}
+
+
+let __wbg_instance_id = 0;
 const CalendarEngineFinalization = (typeof FinalizationRegistry === 'undefined')
     ? { register: () => {}, unregister: () => {} }
-    : new FinalizationRegistry(ptr => wasm.__wbg_calendarengine_free(ptr, 1));
+    : new FinalizationRegistry(({ ptr, instance }) => {
+    if (instance === __wbg_instance_id) wasm.__wbg_calendarengine_free(ptr, 1);
+});
 
 function addHeapObject(obj) {
     if (heap_next === heap.length) heap.push(heap.length + 1);
@@ -2319,6 +2477,8 @@ function passStringToWasm0(arg, malloc, realloc) {
     return ptr;
 }
 
+let __wbg_reinit_scheduled = false;
+
 function takeObject(idx) {
     const ret = getObject(idx);
     dropObject(idx);
@@ -2361,6 +2521,7 @@ function __wbg_finalize_init(instance, module) {
     wasmModule = module;
     cachedDataViewMemory0 = null;
     cachedUint8ArrayMemory0 = null;
+    wasm.__wbindgen_start();
     return wasm;
 }
 
