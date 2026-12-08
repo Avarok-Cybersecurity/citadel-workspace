@@ -1,0 +1,11 @@
+{
+  "comment": "The WebTransport edge's region policy, applied hourly by scripts/wt-edge-scale.mjs. The app, its primary region and its session cap are read from fly.toml. max_regions bounds the spend: each region is one more always-on machine (shared-cpu-1x 256MB, about $2.19-2.60/month) plus its egress. Raise it deliberately.",
+  "org": "personal",
+  "candidate_regions": ["fra", "sin", "gru", "syd", "lax"],
+  "max_regions": 1,
+  "window_hours": 24,
+  "add_when_rtt_ms_above": 120,
+  "add_when_samples_at_least": 20,
+  "remove_when_sessions_below": 1,
+  "capacity_warn_fraction": 0.8
+}

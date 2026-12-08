@@ -38,6 +38,35 @@ export function socketOriginRefused(request, cfg) {
   return refuse("cross-origin", "a workspace accepts sockets from its own site only", 403);
 }
 
+/** Set by the WebTransport edge (deploy/wt-edge/src/upstream.rs, the other end of these names). */
+export const EDGE_CLIENT_ADDRESS_HEADER = "x-citadel-edge-client-ip";
+export const EDGE_SECRET_HEADER = "x-citadel-edge-secret";
+const IP_SHAPE = /^[0-9a-fA-F:.]{2,45}$/;
+
+/**
+ * The address a socket's client connects from (plan R6, D2). Behind the WebTransport edge,
+ * Cloudflare sees the edge, so the edge names the client in a header, believed only with the edge
+ * secret both sides hold (WT_EDGE_SECRET). Without that secret configured, no claim is believed
+ * and nothing is refused: the address is Cloudflare's. With it, a claim that does not carry it is
+ * refused, so a client cannot choose its own address by sending the header itself.
+ * Returns `{ ip }` or `{ refusal }`.
+ */
+export function clientAddress(request, cfg) {
+  const direct = { ip: request.headers.get("cf-connecting-ip") };
+  const claimed = request.headers.get(EDGE_CLIENT_ADDRESS_HEADER);
+  const presented = request.headers.get(EDGE_SECRET_HEADER);
+  if ((claimed === null && presented === null) || cfg.edgeSecret === null) return direct;
+  if (claimed === null || presented === null || !IP_SHAPE.test(claimed) || !sameSecret(presented, cfg.edgeSecret)) {
+    return { refusal: refuse("edge-unauthenticated", "a forwarded client address needs the edge's secret", 403) };
+  }
+  return { ip: claimed };
+}
+
+function sameSecret(presented, expected) {
+  const [a, b] = [new TextEncoder().encode(presented), new TextEncoder().encode(expected)];
+  return a.byteLength === b.byteLength && crypto.subtle.timingSafeEqual(a, b);
+}
+
 /** A tenant host serves one thing, the workspace's WebSocket; anything else is told only that. */
 export const upgradeRequired = () =>
   new Response("a workspace is reached over a WebSocket", {
@@ -74,6 +103,12 @@ function uiConfig(env) {
   // The landing page names itself canonical by it (control/ui.mjs landingHeaders).
   const publicOrigin = required(env, "PUBLIC_ORIGIN");
   return { loopbackAgent, defaultServer, webAnalyticsToken, publicOrigin };
+}
+
+function edgeSecret(env) {
+  const value = optional(env, "WT_EDGE_SECRET");
+  if (value !== null && !/^[0-9a-f]{64,}$/.test(value)) throw new Error("WT_EDGE_SECRET is at least 64 hex digits");
+  return value;
 }
 
 export const optional = (env, name) => (env[name] === undefined || env[name] === "" ? null : env[name]);
@@ -161,6 +196,8 @@ export function config(env) {
       ? { secret: env.TURNSTILE_SECRET, hostnames: required(env, "TURNSTILE_HOSTNAMES") }
       : null,
     stripeKey: optional(env, "STRIPE_SECRET_KEY"),
+    // Shared with the WebTransport edge (clientAddress); unset, no forwarded address is believed.
+    edgeSecret: edgeSecret(env),
     webhookSecret: optional(env, "STRIPE_WEBHOOK_SECRET"),
     // The customer portal configuration (bpc_...) to open. Never Stripe's default: the Stripe
     // account is shared with another product, whose default portal would then be shown to

@@ -1,0 +1,120 @@
+//! The edge's settings, every one explicit: a missing or malformed setting refuses to start.
+
+use std::net::SocketAddr;
+use std::time::Duration;
+
+use crate::route::Router;
+
+/// The relay's read size, and therefore the smallest burst a session's byte bucket may have.
+pub const CHUNK_BYTES: usize = 16 * 1024;
+/// The shortest edge secret accepted: 32 bytes of entropy, hex-encoded.
+pub const MIN_SECRET_LEN: usize = 64;
+
+/// The caps a session and the edge as a whole run under.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Limits {
+    /// Sessions relayed at once; one more is refused before its TLS handshake.
+    pub max_sessions: usize,
+    /// Sessions relayed at once from one client address.
+    pub max_sessions_per_ip: usize,
+    /// Sustained bytes per second, per session and per direction.
+    pub bytes_per_second: u64,
+    /// The most bytes a session may send at once before the rate applies.
+    pub burst_bytes: u64,
+    /// A session that relays no byte either way for this long is closed.
+    pub idle_timeout: Duration,
+    /// How long the edge waits for the workspace's WebSocket to open.
+    pub upstream_connect_timeout: Duration,
+    /// How often the edge pings the workspace's WebSocket, which keeps that leg open while the
+    /// session is quiet. Pings are not relayed bytes: they do not reset `idle_timeout`.
+    pub upstream_ping_interval: Duration,
+}
+
+/// Everything the edge is configured by.
+pub struct Settings {
+    /// `host:port` of the UDP socket; on fly.io `fly-global-services:443`.
+    pub listen: String,
+    /// The plain-HTTP status socket (health and metrics), never published.
+    pub status_listen: SocketAddr,
+    pub router: Router,
+    /// Shared with the workspaces' ingress: it is what makes the forwarded client address true.
+    pub edge_secret: String,
+    pub tls_cert_pem: String,
+    pub tls_key_pem: String,
+    pub limits: Limits,
+}
+
+impl std::fmt::Debug for Settings {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Settings")
+            .field("listen", &self.listen)
+            .field("status_listen", &self.status_listen)
+            .field("router", &self.router)
+            .field("limits", &self.limits)
+            .finish_non_exhaustive()
+    }
+}
+
+impl Settings {
+    /// Reads every setting through `var` (the process environment in `main`).
+    pub fn from_vars(var: impl Fn(&str) -> Option<String>) -> Result<Self, String> {
+        let get = |name: &str| -> Result<String, String> {
+            match var(name) {
+                Some(value) if !value.trim().is_empty() => Ok(value),
+                _ => Err(format!("{name} is not set")),
+            }
+        };
+        let count = |name: &str| -> Result<u64, String> {
+            let value = get(name)?;
+            match value.trim().parse::<u64>() {
+                Ok(n) if n > 0 => Ok(n),
+                _ => Err(format!(
+                    "{name} is a whole number above zero, not {value:?}"
+                )),
+            }
+        };
+        let seconds = |name: &str| count(name).map(Duration::from_secs);
+
+        let edge_secret = get("EDGE_SECRET")?;
+        if edge_secret.len() < MIN_SECRET_LEN || !edge_secret.bytes().all(|b| b.is_ascii_hexdigit())
+        {
+            return Err(format!(
+                "EDGE_SECRET is at least {MIN_SECRET_LEN} hex digits"
+            ));
+        }
+        let status_listen = get("EDGE_STATUS_LISTEN")?
+            .parse::<SocketAddr>()
+            .map_err(|e| format!("EDGE_STATUS_LISTEN is an ip:port: {e}"))?;
+        let limits = Limits {
+            max_sessions: usize::try_from(count("EDGE_MAX_SESSIONS")?)
+                .map_err(|e| e.to_string())?,
+            max_sessions_per_ip: usize::try_from(count("EDGE_MAX_SESSIONS_PER_IP")?)
+                .map_err(|e| e.to_string())?,
+            bytes_per_second: count("EDGE_BYTES_PER_SECOND")?,
+            burst_bytes: count("EDGE_BURST_BYTES")?,
+            idle_timeout: seconds("EDGE_IDLE_TIMEOUT_SECS")?,
+            upstream_connect_timeout: seconds("EDGE_UPSTREAM_CONNECT_TIMEOUT_SECS")?,
+            upstream_ping_interval: seconds("EDGE_UPSTREAM_PING_SECS")?,
+        };
+        if limits.max_sessions_per_ip > limits.max_sessions {
+            return Err("EDGE_MAX_SESSIONS_PER_IP is at most EDGE_MAX_SESSIONS".into());
+        }
+        if limits.burst_bytes < CHUNK_BYTES as u64 {
+            return Err(format!(
+                "EDGE_BURST_BYTES is at least {CHUNK_BYTES}, one read"
+            ));
+        }
+        if limits.upstream_ping_interval >= limits.idle_timeout {
+            return Err("EDGE_UPSTREAM_PING_SECS is below EDGE_IDLE_TIMEOUT_SECS".into());
+        }
+        Ok(Self {
+            listen: get("EDGE_LISTEN")?,
+            status_listen,
+            router: Router::new(&get("EDGE_HOST_SUFFIX")?, &get("EDGE_UPSTREAM_TEMPLATE")?)?,
+            edge_secret,
+            tls_cert_pem: get("EDGE_TLS_CERT_PEM")?,
+            tls_key_pem: get("EDGE_TLS_KEY_PEM")?,
+            limits,
+        })
+    }
+}

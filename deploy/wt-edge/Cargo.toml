@@ -1,0 +1,32 @@
+[package]
+name = "citadel-wt-edge"
+version = "0.1.0"
+edition = "2021"
+license = "AGPL-3.0-or-later"
+description = "Relays browser WebTransport sessions to hosted workspaces' WebSocket ingress."
+publish = false
+
+# Its own workspace: fly's remote builder builds it alone from this directory (Dockerfile), and a
+# `cargo build --workspace` at the repository root never pulls QUIC into the agent's tree.
+[workspace]
+
+[dependencies]
+# aws-lc-rs, not ring: its rustls provider offers the hybrid X25519MLKEM768 key exchange first
+# (plan D3), on the browser-facing QUIC and on the edge's own wss:// dial alike.
+wtransport = { version = "=0.7.2", default-features = false, features = ["aws-lc-rs"] }
+rustls = { version = "0.23", default-features = false, features = ["aws_lc_rs", "std", "logging"] }
+webpki-roots = "1"
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "time", "io-util", "sync"] }
+tokio-tungstenite = { version = "0.28", default-features = false, features = ["connect", "handshake", "__rustls-tls"] }
+futures-util = { version = "0.3", default-features = false, features = ["sink", "std"] }
+log = "0.4"
+env_logger = { version = "0.11", default-features = false }
+
+[dev-dependencies]
+wtransport = { version = "=0.7.2", default-features = false, features = ["aws-lc-rs", "self-signed", "dangerous-configuration"] }
+
+[profile.release]
+overflow-checks = true
+lto = "thin"
+codegen-units = 1
+strip = true

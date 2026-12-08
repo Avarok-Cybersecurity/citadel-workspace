@@ -13,7 +13,7 @@
  */
 import { DurableObject } from "cloudflare:workers";
 import { dispatch, ioFor, tenantFor } from "./control/dispatch.mjs";
-import { config, isWebSocketUpgrade, json, required, socketOriginRefused, turnConfig, upgradeRequired } from "./control/http.mjs";
+import { clientAddress, config, isWebSocketUpgrade, json, required, socketOriginRefused, turnConfig, upgradeRequired } from "./control/http.mjs";
 import { IceMinter } from "./control/ice.mjs";
 import { Provisioning } from "./control/provisioning.mjs";
 import { Meter, periodAt, relayBytes } from "./control/meter.mjs";
@@ -200,8 +200,11 @@ export class WorkspaceServerV2 extends TenantObjectCalls(DurableObject) {
   async fetch(request) {
     // Stats are an RPC the Worker gates (dispatch.mjs); a request is served only as a socket.
     if (!isWebSocketUpgrade(request)) return upgradeRequired();
-    const foreign = socketOriginRefused(request, config(this.env));
+    const cfg = config(this.env);
+    const foreign = socketOriginRefused(request, cfg);
     if (foreign) return foreign;
+    const address = clientAddress(request, cfg);
+    if (address.refusal) return address.refusal;
     if (this.exit !== null) return new Response(`node exited: ${this.exit}`, { status: 503 });
     if (!this.provisioning.ready()) return new Response("this workspace has not been provisioned", { status: 503 });
     this.signIn.serving(tenantFor(new URL(request.url), config(this.env)));
@@ -215,7 +218,7 @@ export class WorkspaceServerV2 extends TenantObjectCalls(DurableObject) {
     this.accepted += 1;
     const client = acceptSocket({
       node: this.server, signIn: this.signIn, meter: this.meter, id: this.accepted, maxFrameBytes: limits.max_frame_bytes,
-      ip: request.headers.get("cf-connecting-ip"), now: Date.now, onIdle: () => this.#flush(Date.now()),
+      ip: address.ip, now: Date.now, onIdle: () => this.#flush(Date.now()),
     });
     await this.#arm(false);
     return new Response(null, { status: 101, webSocket: client });
