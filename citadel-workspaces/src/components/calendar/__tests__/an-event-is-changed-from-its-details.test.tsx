@@ -39,11 +39,13 @@ async function opened(mayEditNode: boolean): Promise<Map<string, Uint8Array>> {
   const state: WorkspaceState = { nodes: TREE, members: {}, workspace: { metadata: [] } } as unknown as WorkspaceState;
   render(
     <WorkspaceContext.Provider value={{ state }}>
-      <CalendarPane ports={amy.ports} engine={engine} nodeId="a" me="amy" displayZone="America/New_York" deviceZone="America/New_York" held={new Set()} mayEditNode={mayEditNode} installs={[{ scope: 'Workspace' }]} guidePrefs={memoryGuidePrefs(null)} readChat={null} />
+      <CalendarPane narrow={false} ports={amy.ports} engine={engine} nodeId="a" me="amy" displayZone="America/New_York" deviceZone="America/New_York" held={new Set()} mayEditNode={mayEditNode} installs={[{ scope: 'Workspace' }]} guidePrefs={memoryGuidePrefs(null)} readChat={null} />
     </WorkspaceContext.Provider>,
   );
   fireEvent.click((await screen.findAllByRole('button', { name: /All hands/ }))[0] as HTMLElement);
-  await screen.findByTestId('calendar-event-details');
+  // The details open in a popover loaded on first use (EventPopover.tsx): its import can outlast
+  // findBy's 1s default when the suite runs alongside others.
+  await screen.findByTestId('calendar-event-details', undefined, { timeout: 10_000 });
   return values;
 }
 
@@ -55,8 +57,9 @@ describe("changing one of the node's own events from its details", () => {
   it('cancels it, recording who, and takes it off every page below', async () => {
     const values: Map<string, Uint8Array> = await opened(true);
     expect(projections(values)).toEqual(BELOW);
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel event…' }));
     fireEvent.change(screen.getByLabelText('Reason (optional)'), { target: { value: 'moved online' } });
-    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Cancel event' })); });
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Cancel the event' })); });
     await screen.findByText('The event is cancelled.');
     expect(projections(values)).toEqual([]);
     expect(origin(values)).toMatchObject({ rev: 2, status: { cancelled: { by: 'amy', reason: 'moved online' } } });
@@ -87,6 +90,6 @@ describe("changing one of the node's own events from its details", () => {
   it('is offered to no one without EditMdx on the node', async () => {
     await opened(false);
     expect(screen.queryByRole('button', { name: 'Edit event' })).toBeNull();
-    expect(screen.queryByRole('button', { name: 'Cancel event' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Cancel event…' })).toBeNull();
   });
 });

@@ -5,4 +5,4 @@
  * downloads first. An icon another surface also draws belongs in neither: import it from
  * lucide-react as usual. check-bundle-budget.mjs fails if this chunk reaches the landing page.
  */
-export { CalendarPlus, CalendarRange, FileDown, FileUp, Globe2, MapPin, Sunrise, Sunset } from 'lucide-react';
+export { CalendarPlus, CalendarRange, FileDown, FileUp, Globe2, MapPin, SlidersHorizontal, Sunrise, Sunset } from 'lucide-react';

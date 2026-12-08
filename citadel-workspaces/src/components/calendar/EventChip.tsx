@@ -10,8 +10,10 @@ import type { Chip } from '@/lib/calendar/placement';
 import type { Tint } from '@/lib/calendar/sources/calendar-sources';
 import { ZoneBadge } from './ZoneBadge';
 import { TINT_CHIP } from './tints';
+import type { OpenChip } from '@/lib/calendar/grid-actions';
 
-export type ChipDensity = 'cell' | 'column' | 'row';
+/** `short`: a timed event under an hour in Week or Day, whose box holds one line (WeekView.tsx). */
+export type ChipDensity = 'cell' | 'column' | 'short' | 'row';
 
 interface EventChipProps {
   chip: Chip;
@@ -22,7 +24,7 @@ interface EventChipProps {
   tint: Tint;
   /** Inside a grid the grid is the tab stop, so its chips are reached through the day instead. */
   inGrid: boolean;
-  onOpen: (chip: Chip) => void;
+  onOpen: OpenChip;
   className?: string;
   style?: React.CSSProperties;
 }
@@ -34,7 +36,19 @@ const EDGE: Record<Chip['origin'], string> = {
 };
 
 function Words({ words, density, zone }: { words: ChipWords; density: ChipDensity; zone: string }): JSX.Element {
-  const title: JSX.Element = <span className={cn('truncate font-medium', words.cancelled && 'line-through')}>{words.title}</span>;
+  const short: boolean = density === 'short';
+  const title: JSX.Element = <span className={cn('truncate font-medium', words.cancelled && 'line-through', short && 'min-w-0 [@media(hover:hover)]:group-hover/chip:whitespace-normal [@media(hover:hover)]:group-hover/chip:break-words')} data-testid="calendar-chip-title">{words.title}</span>;
+  if (short) {
+    // Time and name on one line, the name cut with an ellipsis; where a pointer can hover, hovering
+    // opens the box downward and the whole name wraps into it (class names written out whole, so
+    // Tailwind sees them). Where it was made and whether it is cancelled are in its popover, a tap away.
+    return (
+      <span className="flex min-w-0 items-center gap-1 [@media(hover:hover)]:group-hover/chip:items-start">
+        <span className="shrink-0 tabular-nums text-muted-foreground">{words.time}</span>
+        {title}
+      </span>
+    );
+  }
   return (
     <>
       {/* The time keeps its width beside a title that truncates: shrunk, it ran under the title. */}
@@ -62,9 +76,9 @@ export function EventChip({ chip, displayZone, nodeName, density, tint, inGrid, 
       data-testid="calendar-event-chip"
       data-origin={chip.origin}
       data-tint={tint}
-      onClick={(e: React.MouseEvent): void => {
+      onClick={(e: React.MouseEvent<HTMLButtonElement>): void => {
         e.stopPropagation();
-        onOpen(chip);
+        onOpen(chip, e.currentTarget);
       }}
       style={style}
       className={cn(
@@ -73,6 +87,7 @@ export function EventChip({ chip, displayZone, nodeName, density, tint, inGrid, 
         'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
         density === 'cell' && 'items-center gap-1 px-1 py-0.5',
         density === 'column' && 'flex-col items-stretch px-1.5 py-1',
+        density === 'short' && cn('group/chip items-start px-1.5 py-0.5', '[@media(hover:hover)]:hover:z-30 [@media(hover:hover)]:hover:min-h-[64px] [@media(hover:hover)]:hover:shadow-md motion-safe:transition-[min-height,box-shadow,background-color] motion-safe:duration-200 motion-safe:ease-out'),
         density === 'row' && 'min-h-[44px] items-center gap-3 px-3 py-2 text-sm',
         TINT_CHIP[tint],
         EDGE[chip.origin],
