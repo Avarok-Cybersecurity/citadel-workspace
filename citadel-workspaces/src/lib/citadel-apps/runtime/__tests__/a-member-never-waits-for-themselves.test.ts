@@ -35,6 +35,7 @@ describe('who a topic join waits for', () => {
   it('is nobody when the kernel holds no group or would not say', async () => {
     const { authority } = names();
     expect(await ownerOf(null, 'cal', ME, authority)).toBeNull();
-    expect(await ownerOf('refused', 'cal', ME, authority)).toBeNull();
+    expect(await ownerOf('unavailable', 'cal', ME, authority)).toBeNull();
+    expect(await ownerOf('no-answer', 'cal', ME, authority)).toBeNull();
   });
 });

@@ -34,4 +34,5 @@ exec "$here/citadel-agent" \
   --allowed-origins '@CitadelWorkspaceOrigin@' \
   --stun-servers '@CitadelAgentStunServers@' \
   --identity-unlock-idle-secs '@CitadelAgentIdentityUnlockIdleSecs@' \
+  --direct-path '@CitadelAgentDirectPath@' \
   "$@"

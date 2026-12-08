@@ -4,6 +4,7 @@
  * properties of the session, not of a chat, so they stay out of the shared pane.
  */
 import { P2PChatHeader } from './P2PChatHeader';
+import { ChatCalendarButton } from '@/components/calendar/chat/ChatCalendarButton';
 import { PausedBanner } from './PausedBanner';
 import { ConnectRequestBanner } from './ConnectRequestBanner';
 import { DockedCall } from './DockedCall';
@@ -61,6 +62,7 @@ export function PeerChatTop({ sessionCid, peer, knowsUsername, status, pause, ca
         onSettingsClick={status.openSettings ?? ((): void => undefined)}
         onOpenFiles={openFiles}
         onShare={knowsUsername ? (): void => share.open({ kind: 'peer-chat', peerUsername: peer.username, peerName: peer.name }) : undefined}
+        calendar={knowsUsername ? <ChatCalendarButton chat={{ kind: 'peer_chat', peer: peer.username }} chatName={peer.name} /> : undefined}
         call={{
           canCall: status.connected,
           inCall: call.active,

@@ -3,8 +3,10 @@
  * Shared by the dead-end gate and the UX score, so the two never disagree about what a dead end is.
  *
  * A RAW sink is a failure shown by hand: a destructive toast with no action, `toast.error` with no
- * action, `role="alert"`, `<Alert variant="destructive">`, `window.alert`. Each is a dead-end
- * candidate: it may carry a way out in its text or beside it, but nothing declares one.
+ * action, `role="alert"` with no control inside it, `<Alert variant="destructive">`, `window.alert`.
+ * Each is a dead-end candidate: it may carry a way out in its text or beside it, but nothing
+ * declares one. An alert that holds a button with an `onClick` (an app's error screen with "Reload
+ * app") offers its way out in place, as a toast with an action does, and is not one.
  * A DECLARED sink goes through the one renderer (`<RecoveryNotice>`, `recoveryToast()`) and so
  * names a surface whose plan says what to do next.
  *
@@ -29,6 +31,27 @@ function hasProperty(object, name) {
 function stringProperty(object, name) {
   const found = object.properties.find((p) => ts.isPropertyAssignment(p) && p.name && ts.isIdentifier(p.name) && p.name.text === name);
   return found && ts.isStringLiteralLike(found.initializer) ? found.initializer.text : null;
+}
+
+function hasAttribute(node, name) {
+  return node.attributes.properties.some((attr) => ts.isJsxAttribute(attr) && attr.name && attr.name.getText() === name);
+}
+
+/** Whether the element `opening` opens holds a button someone can press: `<Button>` or `<button>` with an `onClick`. */
+function holdsAction(opening) {
+  const element = opening.parent;
+  if (!element || !ts.isJsxElement(element)) return false;
+  let found = false;
+  const look = (node) => {
+    if (found) return;
+    if ((ts.isJsxOpeningElement(node) || ts.isJsxSelfClosingElement(node)) && ['Button', 'button'].includes(node.tagName.getText()) && hasAttribute(node, 'onClick')) {
+      found = true;
+      return;
+    }
+    ts.forEachChild(node, look);
+  };
+  element.children.forEach(look);
+  return found;
 }
 
 function jsxStringAttribute(node, name) {
@@ -65,7 +88,7 @@ export function sinksOf(fileName, text) {
       const tag = node.tagName.getText(source);
       if (tag === 'RecoveryNotice') declared += 1;
       else if (tag === 'Alert' && jsxStringAttribute(node, 'variant') === 'destructive') add('alert-destructive');
-      else if (jsxStringAttribute(node, 'role') === 'alert') add('role-alert');
+      else if (jsxStringAttribute(node, 'role') === 'alert' && !(ts.isJsxOpeningElement(node) && holdsAction(node))) add('role-alert');
     }
     // Copy that answers every case it was not written for: a map that may miss keys, or a switch
     // whose default returns a sentence. A new wire variant then reads as the old generic words.

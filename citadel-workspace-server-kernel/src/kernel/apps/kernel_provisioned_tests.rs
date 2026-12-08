@@ -17,17 +17,17 @@ use citadel_app_sdk_types::ops::StorageOps;
 use citadel_app_sdk_types::{HostCall, HostReply, Refused};
 use citadel_app_signature::{sha256, AppSigningKey, ArtifactDigests};
 use citadel_workspace_types::apps::{Capability, InstallScope};
-use citadel_workspace_types::apps_install::{AppsRefusal, InstallState};
+use citadel_workspace_types::apps_install::InstallState;
 use citadel_workspace_types::apps_protocol::{AppsRequest, ListingOffer};
 use citadel_workspace_types::apps_responses::AppsResponse;
 use citadel_workspace_types::structs::User;
 
-const CALENDAR: &str = "net.avarok.calendar";
+pub(crate) const CALENDAR: &str = "net.avarok.calendar";
 
 /// The committed Calendar at `version`, published by `key` over `module`: manifest and signature.
 /// `sdk` replaces its ABI: only the first-party key may publish on the glue ABI, which no test
 /// holds, so an update a test signs is on the app ABI.
-fn calendar(
+pub(crate) fn calendar(
     key: &AppSigningKey,
     version: &str,
     module: &[u8],
@@ -53,7 +53,7 @@ fn calendar(
 }
 
 /// A workspace provisioned with the Calendar, and the install's id.
-async fn provisioned() -> (Kernel, String) {
+pub(crate) async fn provisioned() -> (Kernel, String) {
     let kernel = workspace_serving(wasm(1, 4096)).await;
     let (key, module) = (publisher(1), wasm(5, 4096));
     let (manifest, signature) = calendar(&key, "0.1.0", &module, None);
@@ -88,7 +88,7 @@ fn list(prefix: &str) -> HostCall {
     }))
 }
 
-async fn topic(kernel: &Kernel, who: &str, id: &str) -> AppsResponse {
+pub(crate) async fn topic(kernel: &Kernel, who: &str, id: &str) -> AppsResponse {
     let request = AppsRequest::TopicGroup {
         install_id: id.into(),
         topic: "cal".into(),
@@ -98,7 +98,7 @@ async fn topic(kernel: &Kernel, who: &str, id: &str) -> AppsResponse {
     ask_on(kernel, who, None, request).await
 }
 
-async fn allow_topics(kernel: &Kernel, who: &str, id: &str) {
+pub(crate) async fn allow_topics(kernel: &Kernel, who: &str, id: &str) {
     let request = AppsRequest::SetPeerConsentForMe {
         install_id: id.into(),
         serve: false,
@@ -130,24 +130,6 @@ async fn a_provisioned_install_still_takes_the_acting_member_s_own_view() {
     let read: HostReply<serde::de::IgnoredAny> =
         call(&kernel, "carol", &id, &get(KvBackend::User, "k")).await;
     assert_eq!(read, HostReply::Refused(Refused::Ungranted));
-}
-
-#[tokio::test]
-async fn a_provisioned_install_s_topic_answers_a_member_who_allowed_topics() {
-    let (kernel, id) = provisioned().await;
-    for who in ["boss", "alice"] {
-        assert_eq!(
-            topic(&kernel, who, &id).await,
-            AppsResponse::Refused(AppsRefusal::Unavailable),
-            "{who}: not before the member allowed topics"
-        );
-        allow_topics(&kernel, who, &id).await;
-        let answer = topic(&kernel, who, &id).await;
-        assert!(
-            matches!(answer, AppsResponse::TopicGroup { .. }),
-            "{who}: {answer:?}"
-        );
-    }
 }
 
 #[tokio::test]

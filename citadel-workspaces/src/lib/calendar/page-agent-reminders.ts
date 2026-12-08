@@ -11,6 +11,8 @@ import { getCurrentCid } from '@/lib/p2p/current-cid';
 import { syncRemindersToAgent } from './agent-reminders';
 import type { AgentReminders } from './calendar-background';
 import { firedReminderEntry, firedReminderOf } from './fired-reminders';
+import { browserArrivalGate } from '@/lib/sessions/arrival-gate-browser';
+import type { ArrivalGate } from '@/lib/sessions/arrival-gate';
 
 export function pageAgentReminders(appName: string): AgentReminders {
   return {
@@ -21,14 +23,23 @@ export function pageAgentReminders(appName: string): AgentReminders {
       if (cid === null) throw new Error('no session is signed in to hand the reminders to');
       await syncRemindersToAgent(cid, notices);
     },
-    listFired: (): (() => void) => eventEmitter.on('websocket-message', (message: unknown): void => {
-      const fired: AppNoticeNotification | null = firedReminderOf(message);
-      if (fired === null) return;
-      getCurrentCid().then((cid: bigint | null): void => {
-        // Another session's, in a window of this browser that does not act as it.
-        if (cid !== fired.cid) return;
-        notificationService.addNotification(firedReminderEntry(fired, appName));
-      }, (e: unknown): void => { console.error('[calendar] a reminder the agent fired could not be listed', e); });
-    }),
+    listFired: (): (() => void) => {
+      // A reminder the agent fires as the session signs in waits for this window to act as it
+      // (sessions/held-arrivals); another session's, in a window that does not, is not listed.
+      const gate: ArrivalGate<AppNoticeNotification> = browserArrivalGate<AppNoticeNotification, bigint>({
+        label: 'calendar reminders',
+        self: getCurrentCid,
+        cidOf: (self: bigint): bigint => self,
+        deliver: async (fired: AppNoticeNotification): Promise<void> => {
+          notificationService.addNotification(firedReminderEntry(fired, appName));
+        },
+        notOurs: (): void => {},
+      });
+      const unsubscribe: () => void = eventEmitter.on('websocket-message', (message: unknown): void => {
+        const fired: AppNoticeNotification | null = firedReminderOf(message);
+        if (fired !== null) gate.offer(fired, fired.cid);
+      });
+      return (): void => { unsubscribe(); gate.stop(); };
+    },
   };
 }

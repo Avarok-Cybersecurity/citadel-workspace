@@ -5,11 +5,11 @@
  * Leader sends directly via WebSocket; follower proxies through leader.
  */
 
-import type { InternalServiceRequest } from 'citadel-workspace-client-ts';
 import { debugLog } from '../debug-config';
 import { instanceManager, instanceChannel, instanceInboundRouter } from '../multi-instance';
 import type { WebSocketServiceCore } from './core';
 import type { AckResult } from '@/lib/multi-instance/outbound-queue-types';
+import { agentRequestsOf, sendOnTheLeaderClient } from './agent-requests';
 
 /**
  * SINGLE-WEBSOCKET ARCHITECTURE: Send a request to the internal service.
@@ -29,53 +29,66 @@ function embeddedRequestId(request: Record<string, unknown>): string | undefined
   return typeof id === 'string' ? id : undefined;
 }
 
+/** A follower's request is out of this tab once it is with the leader; the leader's ack follows. */
+interface Handed {
+  readonly ackFromLeader: Promise<void> | null;
+}
+
+/**
+ * Queued at the call, before any await (agent-requests.ts): requests made while the transport is
+ * still being chosen go out once it is, in the order they were made, and exactly once.
+ *
+ * A follower's turn ends when its request is handed to the leader, not when the leader acks:
+ * promoted, this tab becomes that leader, and its own queue sends the replayed request -- behind
+ * a turn still waiting for that ack, it never would.
+ */
 export async function sendRequest(
   service: WebSocketServiceCore,
   request: Record<string, unknown>,
   requestId?: string
 ): Promise<void> {
-  await service.init();
+  let handed: Handed = { ackFromLeader: null };
+  await agentRequestsOf(service).submit(async (): Promise<void> => { handed = await sendInTurn(service, request, requestId); });
+  await handed.ackFromLeader;
+}
 
+async function sendInTurn(service: WebSocketServiceCore, request: Record<string, unknown>, requestId: string | undefined): Promise<Handed> {
   const messageType: string = Object.keys(request)[0] || 'unknown';
   debugLog('WebSocketService', `_sendRequest: isLeader=${instanceManager.isLeader}, leaderId=${instanceManager.leaderId}, instanceId=${instanceManager.instanceId}, msgType=${messageType}`);
 
   if (instanceManager.isLeader) {
-    if (!service.client) {
-      debugLog('WebSocketService', `Leader without client, cannot send ${messageType}`);
-      throw new Error('WebSocket client not available (leader without client)');
-    }
     debugLog('WebSocketService', `[Leader] Sending ${messageType} directly`);
     // The answer comes back to THIS tab, whatever session it names. Untracked, it fell to
     // CID routing: a claim the leader made for a follower's session was answered to the
     // follower, and the leader timed out on a claim that had succeeded (seen live).
     const ownId: string | undefined = requestId ?? embeddedRequestId(request);
     if (ownId !== undefined) instanceInboundRouter.registerPendingRequest(ownId, instanceManager.instanceId);
-    await service.client.sendDirectToInternalService(request as InternalServiceRequest);
-  } else {
-    debugLog('WebSocketService', `[Follower] Proxying ${messageType} through leader ${instanceManager.leaderId}`);
-    // Key the leader's pending map on the id the RESPONSE will carry.
-    //
-    // A fresh UUID here is a DIFFERENT id from the `request_id` embedded in the
-    // payload, and the internal service echoes the embedded one. So the leader's
-    // routeByRequestId missed, routeByCid got null (GetSessions replies with
-    // cid 0, which is falsy), and the response was processed locally on the
-    // leader — a tab with no such pending request — while the follower waited
-    // out its timeout.
-    //
-    // Connect and Register work from followers precisely because they pass
-    // their embedded requestId through explicitly. Deriving it here fixes every
-    // sendMessage()-based flow at once rather than one more call site.
-    const id: string = requestId ?? embeddedRequestId(request) ?? crypto.randomUUID();
+    await sendOnTheLeaderClient(service, request);
+    return { ackFromLeader: null };
+  }
+  debugLog('WebSocketService', `[Follower] Proxying ${messageType} through leader ${instanceManager.leaderId}`);
+  // Key the leader's pending map on the id the RESPONSE will carry.
+  //
+  // A fresh UUID here is a DIFFERENT id from the `request_id` embedded in the
+  // payload, and the internal service echoes the embedded one. So the leader's
+  // routeByRequestId missed, routeByCid got null (GetSessions replies with
+  // cid 0, which is falsy), and the response was processed locally on the
+  // leader — a tab with no such pending request — while the follower waited
+  // out its timeout.
+  //
+  // Connect and Register work from followers precisely because they pass
+  // their embedded requestId through explicitly. Deriving it here fixes every
+  // sendMessage()-based flow at once rather than one more call site.
+  const id: string = requestId ?? embeddedRequestId(request) ?? crypto.randomUUID();
 
-    instanceInboundRouter.registerPendingRequest(id, instanceManager.instanceId);
+  instanceInboundRouter.registerPendingRequest(id, instanceManager.instanceId);
 
-    const result: AckResult = await instanceChannel.sendToLeader(request, id);
-
+  const ackFromLeader: Promise<void> = instanceChannel.sendToLeader(request, id).then((result: AckResult): void => {
     if (result.status === 'error') {
       debugLog('WebSocketService', `Follower proxy failed for ${messageType}: ${result.error}`);
       throw new Error(`Leader failed to send request: ${result.error}`);
     }
-
     debugLog('WebSocketService', `[Follower] Request ${messageType} proxied successfully`);
-  }
+  });
+  return { ackFromLeader };
 }

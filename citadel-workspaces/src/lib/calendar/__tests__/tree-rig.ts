@@ -6,7 +6,7 @@
  * kernel refuses it.
  */
 import type { Capability } from '@/lib/citadel-apps/host/capabilities';
-import { glueInstance } from '@/lib/citadel-apps/host/glue-instance';
+import { glueInstance, type GlueInstance } from '@/lib/citadel-apps/host/glue-instance';
 import { STANDARD_HOST_POLICY, type HostPolicy } from '@/lib/citadel-apps/host/limits';
 import type { TopicArrival, TopicPort } from '@/lib/citadel-apps/host/ports';
 import { ManualClock, oneClock } from '@/lib/citadel-apps/host/__tests__/fakes';
@@ -21,7 +21,7 @@ import type { IhttpFrom } from 'citadel-workspace-client-ts';
  */
 const POLICY: HostPolicy = { ...STANDARD_HOST_POLICY, serverCallsPerSecond: 100_000 };
 
-const HELD: Capability[] = ['storage.user', 'storage.node', 'storage.node.authored', 'nodes.read', 'group.topic.subscribe', 'group.topic.publish'];
+const HELD: Capability[] = ['storage.user', 'storage.scope', 'storage.node', 'storage.node.authored', 'nodes.read', 'group.topic.subscribe', 'group.topic.publish'];
 
 /** A tree from `child: parent` pairs; a parent of null is a root. */
 export function treeOf(parents: Record<string, string | null>): Record<string, PageNode> {
@@ -72,13 +72,19 @@ export interface Member {
 }
 
 export function member(me: string, values: Map<string, Uint8Array>, tree: Record<string, PageNode>, group: TopicGroup): Member {
+  const { store, glue } = memberGlue(me, values, tree, group);
+  return { store, ports: calendarPorts(glue) };
+}
+
+/** One member's glue instance over `values`, as a binding to one install hands it out. */
+export function memberGlue(me: string, values: Map<string, Uint8Array>, tree: Record<string, PageNode>, group: TopicGroup): { store: MemoryStore; glue: GlueInstance } {
   const store: MemoryStore = new MemoryStore(me, values);
-  const ports: CalendarPorts = calendarPorts(glueInstance({
+  const glue: GlueInstance = glueInstance({
     appId: 'net.avarok.calendar',
     ports: { storage: store.port(), nodes: treeNodesPort('Workspace', () => tree), topic: group.port(me) },
     held: new Set<Capability>(HELD), policy: POLICY,
     limits: { topics: { max_msg_bytes: 1024, max_msgs_per_s: 2 }, p2p: null },
     ...oneClock(new ManualClock(Date.now())), pageUrl: 'https://w.example/n1', storageChanges: () => () => {},
-  }));
-  return { store, ports };
+  });
+  return { store, glue };
 }

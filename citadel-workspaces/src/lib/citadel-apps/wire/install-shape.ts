@@ -28,7 +28,9 @@ export const isCapability = (v: unknown): v is Capability => isString(v) && (CAP
 
 export function isInstallScope(v: unknown): v is InstallScope {
   return v === 'Workspace' || single(v, 'Node', isString) || single(v, 'NodeTree', isString)
-    || single(v, 'Users', isStrings) || single(v, 'SelfOnly', isString);
+    || single(v, 'Users', isStrings) || single(v, 'SelfOnly', isString)
+    || single(v, 'GroupChat', (x: unknown) => exactly(x, { group_id: isString, members: isStrings }))
+    || single(v, 'PeerChat', (x: unknown) => exactly(x, { members: isStrings }));
 }
 
 function isInstallState(v: unknown): v is InstallState {

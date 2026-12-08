@@ -13,6 +13,7 @@ const SOURCE: Record<EntrySource, string> = {
   inherited: 'events from the pages above',
   up_pulled: 'events from the pages below',
   private: 'your private events',
+  chat: "this chat's events",
 };
 
 const REASON: Partial<Record<Unplaced['code'], string>> = {

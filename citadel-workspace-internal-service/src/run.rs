@@ -13,6 +13,7 @@ use crate::{
     app_net, apps_authority, fresh_start, identity_setup, log_setup, notice_token, p2p_kex_setup,
     parse_options, server_certificate, telemetry, Options, BUILTIN_TLS_CERT, BUILTIN_TLS_KEY,
 };
+use citadel_internal_service::direct_path::{self, DIRECT_PATH_ENV};
 use citadel_internal_service::kernel::{revfs_seed, CitadelWorkspaceService};
 use citadel_internal_service::stun::{StunServers, STUN_SERVERS_ENV};
 use citadel_internal_service::{
@@ -109,6 +110,12 @@ pub(crate) async fn run() -> Result<(), Box<dyn Error>> {
         opts.identity_unlock_idle_secs.as_deref(),
     )?;
     let identity = identity_setup::identity_config(unlock_idle, &backend_type)?;
+    // When a direct P2P route is trusted and when it falls back to the relay: required, with no
+    // default here or in the SDK (citadel_internal_service::direct_path).
+    let direct_path = direct_path::resolve(
+        std::env::var(DIRECT_PATH_ENV).ok().as_deref(),
+        opts.direct_path.as_deref(),
+    )?;
 
     let skips_verification = server_certificate::skips_verification(
         opts.dangerous.unwrap_or(false),
@@ -199,6 +206,7 @@ pub(crate) async fn run() -> Result<(), Box<dyn Error>> {
     let mut node_builder = NodeBuilder::<StackedRatchet>::default();
     let mut builder = stun_servers
         .apply(&mut node_builder)
+        .with_direct_path(direct_path)
         .with_backend(backend_type)
         .with_node_type(NodeType::Peer)
         // The owner's production maximum for the agent (2026-11-18); the SDK has no default.

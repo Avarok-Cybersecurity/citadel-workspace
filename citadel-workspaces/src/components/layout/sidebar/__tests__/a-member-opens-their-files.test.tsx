@@ -26,7 +26,7 @@ function list(opened: string[]): void {
     <SidebarProvider><TooltipProvider>
       <MemberListItems members={[member('thomas'), member('me')]} blocks={{ managePermissions: null, changeRole: null, remove: null }}
         nameOfLevel={(id: string): string => id} openChatWith={() => null} openFilesOf={openFilesOf} currentUsername="me"
-        onEditMember={vi.fn()} onRemoveMember={vi.fn()} onManagePermissions={vi.fn()} onShowAllMembers={vi.fn()} />
+        onEditMember={vi.fn()} onRemoveMember={vi.fn()} onManagePermissions={vi.fn()} onShowAllMembers={vi.fn()} compact={false} unreadOf={(): undefined => undefined} />
     </TooltipProvider></SidebarProvider>,
   );
 }

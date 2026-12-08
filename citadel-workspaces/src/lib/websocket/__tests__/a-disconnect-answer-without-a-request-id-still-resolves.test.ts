@@ -12,7 +12,6 @@ const CID: bigint = 4242n;
 function started(): { pending: Promise<void>; sent: () => boolean } {
   let sent: boolean = false;
   const ops: DisconnectOperations = new DisconnectOperations({
-    init: async (): Promise<void> => {},
     sendRequest: async (): Promise<void> => { sent = true; },
   });
   return { pending: ops.disconnect(CID), sent: (): boolean => sent };

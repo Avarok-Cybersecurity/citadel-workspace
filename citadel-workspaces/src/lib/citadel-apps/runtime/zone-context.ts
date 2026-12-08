@@ -1,7 +1,7 @@
 /**
  * What an instance is told at `app_init` about where it runs (`AppContext`), and the scope key its
- * install is addressed by: `workspace`, `node:<id>`, `tree:<id>`, `self:<username>`, or `users:`
- * and 32 hex of sha256 over the sorted, distinct usernames joined by newlines, exactly as
+ * install is addressed by: `workspace`, `node:<id>`, `tree:<id>`, `self:<username>`, `group:<id>`,
+ * or `users:`/`peer:` and 32 hex of sha256 over the sorted, distinct usernames joined by newlines, exactly as
  * `InstallScope::scope_key` in citadel-workspace-types computes it.
  */
 import type { AppInstall, InstallScope } from 'citadel-workspace-client-ts';
@@ -10,12 +10,15 @@ import type { AppContext } from '../sdk/generated/AppContext';
 import type { AppScope } from '../sdk/generated/AppScope';
 import type { Surface } from '../sdk/generated/Surface';
 import type { Capability } from '../host/capabilities';
+import { namedMembers } from '../chat-scope';
 
 export function appScopeOf(scope: InstallScope): AppScope {
   if (scope === 'Workspace') return 'workspace';
   if ('Node' in scope) return { node: { node_id: scope.Node } };
   if ('NodeTree' in scope) return { node_tree: { node_id: scope.NodeTree } };
   if ('Users' in scope) return { users: { usernames: [...scope.Users] } };
+  // The SDK has no chat scope: an app in a chat is told who it runs for, as for chosen people.
+  if ('GroupChat' in scope || 'PeerChat' in scope) return { users: { usernames: [...namedMembers(scope)] } };
   return { self_only: { username: scope.SelfOnly } };
 }
 
@@ -24,9 +27,11 @@ export async function scopeKeyOf(scope: InstallScope, sha256Hex: (bytes: Uint8Ar
   if ('Node' in scope) return `node:${scope.Node}`;
   if ('NodeTree' in scope) return `tree:${scope.NodeTree}`;
   if ('SelfOnly' in scope) return `self:${scope.SelfOnly}`;
-  const distinct: string[] = [...new Set(scope.Users)].sort((a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0));
+  if ('GroupChat' in scope) return `group:${scope.GroupChat.group_id}`;
+  const people: readonly string[] = 'Users' in scope ? scope.Users : scope.PeerChat.members;
+  const distinct: string[] = [...new Set(people)].sort((a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0));
   const digest: string = await sha256Hex(new TextEncoder().encode(distinct.join('\n')));
-  return `users:${digest.slice(0, 32)}`;
+  return `${'Users' in scope ? 'users' : 'peer'}:${digest.slice(0, 32)}`;
 }
 
 export interface ZonePlacement {

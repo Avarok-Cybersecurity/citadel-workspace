@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { WorkspaceClient } from '../WorkspaceClient.js';
 import type { WorkspaceClientConfig } from '../WorkspaceClient.js';
+import { createAgentTransport } from 'citadel-internal-service-wasm-client';
 import type {
   ConnectSuccess,
   InternalServiceRequest,
@@ -37,7 +38,7 @@ function makeClient(received?: InternalServiceResponse[]): {
   config: WorkspaceClientConfig;
 } {
   const config: WorkspaceClientConfig = {
-    websocketUrl: 'ws://test-not-connected',
+    transport: createAgentTransport({ kind: 'loopback-websocket', url: 'ws://test-not-connected' }),
     messageHandler: (message) => {
       received?.push(message);
     },

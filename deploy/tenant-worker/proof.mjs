@@ -20,8 +20,6 @@ if (!endpoint) {
   console.error("usage: node proof.mjs <ws-endpoint> [requests]");
   process.exit(2);
 }
-// The address the connection settings carry; the endpoint URL is what is actually dialled.
-const serverAddr = "127.0.0.1:8787";
 const username = `proof${Date.now()}`;
 const password = randomBytes(12).toString("hex");
 
@@ -54,7 +52,7 @@ const onPhase = (name) => {
 const t0 = performance.now();
 try {
   const report = JSON.parse(
-    await run_proof(serverAddr, endpoint, username, password, requests, process.env.LOG_FILTER ?? "citadel=warn", onPhase),
+    await run_proof(endpoint, username, password, requests, process.env.LOG_FILTER ?? "citadel=warn", onPhase),
   );
   report.total_ms = performance.now() - t0;
   report.server_cpu_ms_by_phase = Object.fromEntries(phases);

@@ -64,7 +64,7 @@ describe('the update panel', () => {
     const agent: FakeUpdater = fakeUpdater(available(true));
     agent.silent = true;
     render(<Panel u={update(true)} />);
-    expect(screen.getByTestId('agent-update-ready-explainer')).toHaveTextContent(/next time no account is signed in/);
+    expect(screen.getByTestId('agent-update-ready-explainer')).toHaveTextContent(/next time you are away from the app, or no account is signed in/);
     fireEvent.click(screen.getByTestId('agent-update-restart'));
     expect(agent.asked).toEqual([]);
     fireEvent.click(await screen.findByTestId('agent-update-confirm'));

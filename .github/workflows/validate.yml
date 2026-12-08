@@ -36,6 +36,8 @@ env:
   INTERNAL_SERVICE_STUN_SERVERS: "stun.cloudflare.com:3478,stun1.l.google.com:19302,stun4.l.google.com:19302"
   # And how long the portable identity stays unlocked, in seconds.
   INTERNAL_SERVICE_IDENTITY_UNLOCK_IDLE_SECS: "900"
+  # And when a direct P2P route is trusted and when it falls back to the relay.
+  INTERNAL_SERVICE_DIRECT_PATH: "probe_interval_ms=2000,probe_timeout_ms=10000,ack_timeout_ms=10000"
 
 jobs:
   # Jobs whose runs-on is the long `vars.CITADEL_MAC_RUNNER` expression may run on
@@ -278,6 +280,14 @@ jobs:
           test -n "$version" || { echo "::error::no wasm-bindgen in citadel-workspace-codec/Cargo.lock"; exit 1; }
           cargo install wasm-bindgen-cli --locked --version "$version" --root "$RUNNER_TEMP/wasm-bindgen-$version"
           PATH="$RUNNER_TEMP/wasm-bindgen-$version/bin:$PATH" node scripts/build-workspace-codec.mjs --check
+      # The wake seal (citadel-wake-seal): a push's wake notice sealed to the device's ML-KEM-768
+      # key. One raw binary serves the service worker and the tenant object; it must be what the
+      # source builds.
+      - name: Wake seal - fmt, clippy for wasm32, tests, vendored binary matches the source
+        run: |
+          (cd citadel-wake-seal && cargo fmt --check && cargo test --locked && cargo clippy --locked --all-targets -- -D warnings \
+            && cargo clippy --locked --target wasm32-unknown-unknown -- -D warnings)
+          node scripts/build-wake-seal.mjs --check
       - name: The committed first-party apps rebuild byte-for-byte from their source
         run: node scripts/build-first-party-apps.mjs --check
       - name: First-party app signer - fmt, clippy and tests
@@ -561,7 +571,7 @@ jobs:
         run: node --test scripts/lib/publish-validation-decision.test.mjs
       - name: Preflight derives CI's gates, tiers a change, and plans merge previews correctly
         if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
-        run: node --test scripts/lib/ci-gates.test.mjs scripts/lib/change-tiers.test.mjs scripts/lib/changed-paths.test.mjs scripts/lib/push-remote.test.mjs scripts/lib/prerequisites.test.mjs scripts/lib/ui-test-reads.test.mjs scripts/lib/merge-preview-planning.test.mjs scripts/lib/production-build-gates.test.mjs scripts/lib/preflight-build-first.test.mjs scripts/lib/agent-release-tier.test.mjs
+        run: node --test scripts/lib/ci-gates.test.mjs scripts/lib/ci-step-coverage.test.mjs scripts/lib/change-tiers.test.mjs scripts/lib/changed-paths.test.mjs scripts/lib/push-remote.test.mjs scripts/lib/prerequisites.test.mjs scripts/lib/ui-test-reads.test.mjs scripts/lib/merge-preview-planning.test.mjs scripts/lib/production-build-gates.test.mjs scripts/lib/preflight-build-first.test.mjs scripts/lib/agent-release-tier.test.mjs
       - name: A hook skips a gate only on a pass stamped over identical inputs
         if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
         run: node --test scripts/lib/preflight-stamp.test.mjs scripts/lib/preflight-stamp-io.test.mjs scripts/lib/playwright-builds.test.mjs scripts/lib/preflight-stamp-keys.test.mjs scripts/lib/preflight-build-stamps.test.mjs
@@ -706,6 +716,11 @@ jobs:
         # locally and failed in CI. The required flags are read off the lint
         # job below, so tightening CI is what makes this demand more.
         run: node scripts/check-lint-scripts-match-ci.mjs
+      - name: The dev ui container is healthy only when Vite serves the app
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        # Runs docker-compose.yml's own ui healthcheck against a real Vite: one whose config throws
+        # must read unhealthy (#361 went "Healthy" half a second after vite.config.ts threw).
+        run: node --test scripts/lib/ui-healthcheck.test.mjs
       - name: Every nginx location carries the full header set
         if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
         # add_header does not inherit into a block that adds any header of its
@@ -1115,6 +1130,9 @@ jobs:
       - name: The release's launch settings are the packaged launcher's
         if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
         run: bash scripts/test-agent-launch-asset.sh
+      - name: A busy disk image is retried; no other hdiutil failure is
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        run: bash scripts/lib/disk-image-busy.test.sh
       - name: The Stripe catalogue is derived from the approved tier table
         if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
         run: node --test billing/catalogue.test.mjs
@@ -1158,6 +1176,9 @@ jobs:
       - name: The committed WASM matches its source
         if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
         run: node scripts/check-wasm-matches-its-source.mjs
+
+      - name: The committed in-page agent matches its source
+        run: node scripts/check-agent-wasm-matches-its-source.mjs
 
       - name: The committed WASM ships without its name section
         if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
@@ -1312,11 +1333,13 @@ jobs:
         working-directory: citadel-workspace-client-ts
       - name: Run Type Check - integration-tests
         if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
-        # Symlink playwright for NodeNext resolution
+        # Symlink playwright for NodeNext resolution. Run in the package's own directory, as the
+        # other type checks are: preflight derives a gate from the directory CI gives its step.
         run: |
-          mkdir -p citadel-workspaces/integration-tests/node_modules
-          ln -sf ${{ github.workspace }}/node_modules/playwright citadel-workspaces/integration-tests/node_modules/playwright
-          npm run typecheck -w cw-integration-tests
+          mkdir -p node_modules
+          ln -sf ${{ github.workspace }}/node_modules/playwright node_modules/playwright
+          npm run typecheck
+        working-directory: citadel-workspaces/integration-tests
       - name: Enforce 250-line file limit
         if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
         # The rule and its skip list live in the script, not here, so the same
@@ -1518,7 +1541,15 @@ jobs:
         if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
         # The weighted share of one-step ways out among drawn surfaces, dead ends counting zero
         # (src/lib/recovery-route/score.ts). Its history is ux-score.baseline.json's git log.
-        run: npm run check:ux-score -- --json ux-score.json && cat ux-score.json >> "$GITHUB_STEP_SUMMARY"
+        # The check alone, so preflight derives it; the summary below writes the score for the run.
+        id: ux-score
+        run: npm run check:ux-score
+        working-directory: citadel-workspaces
+      - name: Write the UX score to the run summary
+        if: ${{ !cancelled() && steps.ux-score.outcome == 'success' }}
+        run: |
+          npm run check:ux-score -- --json "$RUNNER_TEMP/ux-score.json"
+          cat "$RUNNER_TEMP/ux-score.json" >> "$GITHUB_STEP_SUMMARY"
         working-directory: citadel-workspaces
       - name: Check the harness scenarios gain no type error
         if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
@@ -1932,7 +1963,7 @@ jobs:
         run: node --test scripts/lib/npm-tree.test.mjs && node scripts/check-npm-tree-is-valid.mjs
       - name: The site's deploy is refused before the agent is released, never after
         # js-yaml, like the step above: this job has run `npm ci`.
-        run: node --test scripts/lib/deploy-order.test.mjs && node scripts/check-deploy-order.mjs
+        run: node --test scripts/lib/deploy-order.test.mjs scripts/lib/deploy-never-rolls-back.test.mjs && node scripts/check-deploy-order.mjs
       - name: Build citadel-internal-service typescript-client
         # Build the WASM client's TypeScript wrapper first (innermost dependency)
         run: npm run build
@@ -1964,38 +1995,57 @@ jobs:
       matrix:
         gate:
         # The whole command: check-every-gate-is-invoked.mjs reads the workflow text for `npm run <gate>`.
-          - { name: Chat polish geometry, run: 'npm run check:chat-polish' }
+          - { name: Chat polish geometry, run: 'npm run check:chat-polish', browsers: chromium }
           # The chat's pictures, viewer, always-accept question and composer-staged files at 375px too, under Full and Lite motion.
-          - { name: Chat files geometry, run: 'npm run check:chat-files' }
+          - { name: Chat files geometry, run: 'npm run check:chat-files', browsers: chromium }
           # Where a chat opens (first unread or bottom), the new-messages chip, a late picture moving nothing, and a
           # message's context menu by right-click, long press and keyboard: reactions, most-used order, Copy.
-          - { name: Chat open and menu, run: 'npm run check:chat-ux' }
+          - { name: Chat open and menu, run: 'npm run check:chat-ux', browsers: chromium }
           # The switcher's signed-out account row and the sign-in it opens, at 375px too, under Full and Lite motion.
-          - { name: Account switch geometry, run: 'npm run check:account-switch' }
+          - { name: Account switch geometry, run: 'npm run check:account-switch', browsers: chromium }
           # A peer's identity mark, safety number and changed-key screen at 390px and 375px: fit, 44px answers, axe clean.
-          - { name: Peer identity geometry, run: 'npm run check:peer-identity' }
-          - { name: UI sweep geometry, run: 'npm run check:ui-sweep' }
-          - { name: Docs text crispness, run: 'npm run check:docs-crispness' }
-          - { name: Docs pane states, run: 'npm run check:docs-pane-states' }
+          - { name: Peer identity geometry, run: 'npm run check:peer-identity', browsers: chromium }
+          # Adding a device: two pages pair over a camera-read QR code (canvas captureStream), digits match and the
+          # grant arrives; a hello changed in transit ends with no grant; 44px, inside 390px, axe clean.
+          - { name: Device pairing, run: 'npm run check:device-pairing', browsers: chromium }
+          - { name: UI sweep geometry, run: 'npm run check:ui-sweep', browsers: chromium }
+          - { name: Docs text crispness, run: 'npm run check:docs-crispness', browsers: chromium }
+          - { name: Docs pane states, run: 'npm run check:docs-pane-states', browsers: chromium }
           # Two pages edit one live document: the other person's typing and line breaks above and at
           # your caret never move it, never scroll your view, and your own typing still reveals it.
-          - { name: Docs stable caret, run: 'npm run check:docs-stable-caret' }
+          - { name: Docs stable caret, run: 'npm run check:docs-stable-caret', browsers: chromium }
           # The document's context menu (pointer, Shift+F10, the menu key) and table borders, at 1280 and 390 px:
           # on screen, 44px rows, axe clean light and dark, and a peer's page shows each table edit and resize.
-          - { name: Docs context menu, run: 'npm run check:docs-context-menu' }
+          - { name: Docs context menu, run: 'npm run check:docs-context-menu', browsers: chromium }
+          # Pictures at 1280 and 390 px, the document docked in the chat's drop target: a desktop file dropped on the page is
+          # inserted where it lands (previewed there), the chat keeps its own drops; the line after a picture is below it;
+          # hover and selected borders, corner resize (Shift free), crop, and a dragged picture previewed where it lands.
+          - { name: Docs images, run: 'npm run check:docs-images', browsers: chromium }
           # A live document open in a chat: the conversation docked beside it (tabs below 1024px), three rows over
           # the page at desktop, its share of the window, 44px chrome, no overlap at 2000/1280/390/375 px, axe, and the dock's motion per tier.
-          - { name: Doc dock geometry, run: 'npm run check:doc-dock' }
-          - { name: App zone geometry, run: 'npm run check:app-zone' }
+          - { name: Doc dock geometry, run: 'npm run check:doc-dock', browsers: chromium }
+          - { name: App zone geometry, run: 'npm run check:app-zone', browsers: chromium }
           # An installed synchronized.work app as a node's page: the committed module, the real session port and notify path,
           # the agent a script of the transcript recorded from the real node; at 390x844 too.
-          - { name: App page session, run: 'npm run check:app-page' }
+          - { name: App page session, run: 'npm run check:app-page', browsers: chromium }
           # The Calendar's grids and views on the shipped engine: every day reached by keyboard through
           # one roving tab stop, 44px targets and no sideways scroll at 375px, axe clean at rest.
-          - { name: Calendar grid and views, run: 'npm run check:calendar-grid' }
-          - { name: Docs scroll frames, run: 'npm run check:cdoc-scroll-perf' }
+          - { name: Calendar grid and views, run: 'npm run check:calendar-grid', browsers: chromium }
+          # The Calendar's guide row and its paths, the context and everything views, and the Calendar added at
+          # every place it offers (a member, a page, the workspace, a group chat, a chat): 44px, axe, at 1280 and 390.
+          - { name: Calendar guide and views, run: 'npm run check:calendar-guide', browsers: chromium }
+          # A custom length by keyboard, a half-hour event's name inside its box, right-click to add at a time,
+          # an event's popover beside its chip, and step 4 sliding in without widening its pane (motion on).
+          - { name: Calendar polish, run: 'npm run check:calendar-polish', browsers: chromium }
+          - { name: Docs scroll frames, run: 'npm run check:cdoc-scroll-perf', browsers: chromium }
+          # A first-time phone user from an invite link to the step they should be on: iPhone in WebKit and
+          # Pixel in Chromium, installed and not, the in-app browsers links open in, and a desktop that must see
+          # the landing page unchanged; axe, sideways scroll and 44px targets in dark and light. It serves the
+          # production bundle, so it builds it first (preflight runs the build as its prerequisite too).
+          - { name: Phone onboarding, run: 'npm run check:mobile-onboarding', browsers: chromium webkit }
     # Measured about 4 minutes for the gate plus 3-4 of setup in UI run 113773787106; this bounds a hang.
-    timeout-minutes: 15
+    # The phone onboarding leg adds a production build (~2 min) and a WebKit install (~3 cold), hence 20.
+    timeout-minutes: 20
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
@@ -2011,6 +2061,9 @@ jobs:
         run: npm ci
         # Each registry request is bounded and retried by .npmrc; this bounds the whole install.
         timeout-minutes: 15
+      - name: Place the committed WASM glue the agent client imports
+        # The phone onboarding leg's production build resolves it, as fast-gates' bundle build does.
+        run: scripts/place-committed-wasm-glue.sh
       - name: Build citadel-internal-service typescript-client
         run: npm run build
         working-directory: citadel-internal-service/typescript-client
@@ -2021,6 +2074,15 @@ jobs:
         uses: ./citadel-workspaces/.github/actions/install-chromium
         with:
           working-directory: citadel-workspaces
+          browsers: ${{ matrix.gate.browsers }}
+      # Its own step, not `npm run build && …` in the row: preflight would then run the build as
+      # a pre-push gate, and since the bundle's chunk names differ run to run, the tier's world
+      # would change under it and no pass could ever be stamped. Locally the gate reads the
+      # bundle the developer built before the tier, as check:mobile and check:a11y do.
+      - name: Build the production bundle the gate serves
+        if: ${{ matrix.gate.name == 'Phone onboarding' }}
+        run: npm run build
+        working-directory: citadel-workspaces
       - name: ${{ matrix.gate.name }}
         run: ${{ matrix.gate.run }}
         env:
@@ -2300,6 +2362,7 @@ jobs:
         uses: ./citadel-workspaces/.github/actions/install-chromium
         with:
           working-directory: .
+          browsers: chromium
       - name: Symlink workspace deps for integration-tests build
         # `tsc` in integration-tests resolves modules with NodeNext
         # which walks node_modules up the directory tree. After the
@@ -2351,6 +2414,8 @@ jobs:
           docker compose logs -t server 2>&1 | tail -50
           echo "=== internal-service logs ==="
           docker compose logs -t internal-service 2>&1 | tail -50
+          echo "=== ui (Vite) logs ==="
+          docker compose logs -t ui 2>&1 | tail -80
       - name: Clean Docker Build Cache
         run: |
           docker builder prune -af
@@ -2422,6 +2487,9 @@ jobs:
           echo "=== server (tail, ratchet noise dropped) ==="
           docker compose logs -t server 2>&1 \
             | grep -vE "ratchet_manager\.rs|endpoint_crypto_container" | tail -120
+          # Vite's own output: a vite.config.ts that threw at startup (#361) showed nowhere else.
+          echo "=== ui (Vite) ==="
+          docker compose logs -t ui 2>&1 | tail -80
           # The P2P causal chain, which a blind tail cannot show.
           #
           # Run 33347976897 (file-manager) needed exactly this and did not have
@@ -2503,6 +2571,7 @@ jobs:
         uses: ./citadel-workspaces/.github/actions/install-chromium
         with:
           working-directory: .
+          browsers: chromium
       - name: Symlink workspace deps for integration-tests
         run: |
           mkdir -p citadel-workspaces/integration-tests/node_modules
@@ -2545,6 +2614,8 @@ jobs:
           docker compose logs sync-wasm-client 2>&1 | tail -200
           docker compose logs -t server 2>&1 | tail -50
           docker compose logs -t internal-service 2>&1 | tail -50
+          echo "=== ui (Vite) logs ==="
+          docker compose logs -t ui 2>&1 | tail -80
       - name: Clean Docker Build Cache
         run: |
           docker builder prune -af
@@ -2625,6 +2696,9 @@ jobs:
           echo "=== server (tail, ratchet noise dropped) ==="
           docker compose logs -t server 2>&1 \
             | grep -vE "ratchet_manager\.rs|endpoint_crypto_container" | tail -120
+          # Vite's own output: a vite.config.ts that threw at startup (#361) showed nowhere else.
+          echo "=== ui (Vite) ==="
+          docker compose logs -t ui 2>&1 | tail -80
           # The P2P causal chain, which a blind tail cannot show.
           #
           # Run 33347976897 (file-manager) needed exactly this and did not have
@@ -3141,6 +3215,7 @@ jobs:
         uses: ./citadel-workspaces/.github/actions/install-chromium
         with:
           working-directory: citadel-workspaces
+          browsers: chromium
       - name: Smoke Test - the production image in a real browser
         # The only check that drives a browser against the artefact users get.
         # Every Playwright spec runs on the Vite dev server, which sends no CSP
@@ -3350,11 +3425,13 @@ jobs:
         with:
           name: production-dist
           path: citadel-workspaces/dist
-      - name: Install Chromium
-        # The one browser install (its action.yml says what it caches and why).
+      - name: Install Chromium and WebKit
+        # The one browser install (its action.yml says what it caches and why). WebKit for
+        # check:pwa-push's iPhone leg: an installed app's wake key made in WebKit's worker.
         uses: ./citadel-workspaces/.github/actions/install-chromium
         with:
           working-directory: citadel-workspaces
+          browsers: chromium webkit
 
       - name: PWA offline behaviour
         # The app tells the user "will now load without a connection" once the
@@ -3363,6 +3440,13 @@ jobs:
         # installed app opening to a blank page with no connection, and every
         # other check would stay green.
         run: npm run check:pwa-offline
+        working-directory: citadel-workspaces
+
+      - name: PWA push notifications
+        # A push delivered over CDP shows one generic notification (never the payload), a
+        # second replaces it, and its click wakes the app; in WebKit too, the worker makes and
+        # keeps the wake key (scripts/check-pwa-push.mjs).
+        run: npm run check:pwa-push
         working-directory: citadel-workspaces
 
       - name: PWA update flow
@@ -3416,6 +3500,7 @@ jobs:
         # button on every dialog in the app, with every a11y gate green.
         run: npm run check:mobile
         working-directory: citadel-workspaces
+
   # The committed WASM pkg is what its source builds to (TYPES-SYNC D3).
   tenant-worker-tests:
     needs: [fast-gates, clippy, app-sdk, wasm-rebuild-diff]
@@ -3471,6 +3556,12 @@ jobs:
       - name: The suite
         working-directory: deploy/tenant-worker
         run: timeout 20m npx --no-install vitest run
+      # Two real Citadel clients (proof-client, built above by build.sh) against the object under
+      # `wrangler dev` in local mode: publish, deposit, a server restart, take, ack. Nothing is
+      # deployed and no secret is read; the Turnstile secret is Cloudflare's public testing one.
+      - name: The mailbox end to end against wrangler dev
+        working-directory: deploy/tenant-worker
+        run: timeout 10m node mailbox-e2e.mjs "$RUNNER_TEMP/mailbox-e2e"
 
   cdoc-engine:
     name: The vendored document engine is what its citadel-docs commit builds

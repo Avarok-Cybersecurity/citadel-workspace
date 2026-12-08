@@ -63,7 +63,7 @@ pub(crate) fn manifest(spec: &Spec, key: &AppSigningKey, wasm: &[u8]) -> Vec<u8>
         "categories": ["planning"],
         "audience": spec.audience,
         "surfaces": ["canvas_pane"],
-        "scopes": ["workspace", "node", "node_tree", "users", "self"],
+        "scopes": ["workspace", "node", "node_tree", "users", "self", "group_chat", "peer_chat"],
         "capabilities": spec.capabilities,
         "limits": spec.limits,
         "artifact": {

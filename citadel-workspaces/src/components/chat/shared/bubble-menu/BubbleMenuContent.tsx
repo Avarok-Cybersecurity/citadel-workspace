@@ -10,6 +10,7 @@ import { useState } from 'react';
 import { Copy, Edit2, Info, Reply, TextSelect, Trash2 } from 'lucide-react';
 import { ContextMenuContent, ContextMenuItem, ContextMenuSeparator } from '@/components/ui/context-menu';
 import { MessageStatusDetails } from '@/components/p2p/bubbles/MessageStatusDetails';
+import { useDeliveryOverdue } from '@/components/p2p/bubbles/use-delivery-overdue';
 import type { PaneMessage } from '@/lib/chat/transport/chat-transport';
 import type { ReactionBinding } from '../reactions/reaction-binding';
 import { ReactionBar } from './ReactionBar';
@@ -37,6 +38,7 @@ const ROW: string = 'min-h-[44px] gap-3 rounded-lg px-3 text-sm';
 export function BubbleMenuContent({ message, isOwn, actions, reactions, onCloseAutoFocus }: BubbleMenuContentProps): JSX.Element {
   const [expanded, setExpanded] = useState<boolean>(false);
   const [info, setInfo] = useState<boolean>(false);
+  const overdue: boolean = useDeliveryOverdue(message);
   const { onReply, onEdit, onDelete, onCopy, onSelectText } = actions;
   return (
     <ContextMenuContent
@@ -77,7 +79,7 @@ export function BubbleMenuContent({ message, isOwn, actions, reactions, onCloseA
         </ContextMenuItem>
         {info && (
           <div className="mx-1 mb-1 rounded-md border border-border bg-background p-2" data-testid="bubble-info">
-            <MessageStatusDetails message={message} isOwn={isOwn} />
+            <MessageStatusDetails message={message} isOwn={isOwn} overdue={overdue} />
           </div>
         )}
         {isOwn && onDelete && (

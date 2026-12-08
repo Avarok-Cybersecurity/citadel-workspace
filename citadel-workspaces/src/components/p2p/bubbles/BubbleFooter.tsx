@@ -6,6 +6,7 @@ import { AwaitingAcceptContext, sendsWhenAcceptedCopy } from './awaiting-accept'
 import { DeliveryTicksContext, reportsRecipient } from './delivery-ticks';
 import { StatusPanel, StatusTick } from '@/components/shared/StatusDetails';
 import { MessageStatusDetails, messageStatusLabel } from './MessageStatusDetails';
+import { useDeliveryOverdue } from './use-delivery-overdue';
 
 interface BubbleFooterProps {
   message: PaneMessage;
@@ -39,6 +40,8 @@ export function BubbleFooter({ message, isOwn, onRetry }: BubbleFooterProps): JS
   const [detailsOpen, setDetailsOpen] = useState<boolean>(false);
   const panelId: string = useId();
   const awaitingAcceptFrom: string | null = useContext(AwaitingAcceptContext);
+  const overdue: boolean = useDeliveryOverdue(message);
+  const label: string = messageStatusLabel(message, overdue);
 
   return (
     <>
@@ -59,7 +62,7 @@ export function BubbleFooter({ message, isOwn, onRetry }: BubbleFooterProps): JS
           </span>
         )}
         {isOwn && statusIcon && (
-          <StatusTick label={messageStatusLabel(message)} open={detailsOpen} onToggle={() => setDetailsOpen(!detailsOpen)} panelId={panelId}>
+          <StatusTick label={label} open={detailsOpen} onToggle={() => setDetailsOpen(!detailsOpen)} panelId={panelId}>
             {statusIcon}
           </StatusTick>
         )}
@@ -78,11 +81,15 @@ export function BubbleFooter({ message, isOwn, onRetry }: BubbleFooterProps): JS
       </div>
       {detailsOpen && statusIcon && (
         <StatusPanel id={panelId}>
-          <MessageStatusDetails message={message} isOwn={isOwn} />
+          <MessageStatusDetails message={message} isOwn={isOwn} overdue={overdue} />
         </StatusPanel>
       )}
       {isOwn && message.status === 'pending' && awaitingAcceptFrom !== null && (
         <p className="text-xs mt-1" data-testid="message-held-note">{sendsWhenAcceptedCopy(awaitingAcceptFrom)}</p>
+      )}
+      {/* Never a silent single tick: a direct message whose receipt is overdue says it has not arrived. */}
+      {isOwn && overdue && message.status === 'sent' && (
+        <p className="text-xs mt-1" data-testid="message-undelivered-note">{label}</p>
       )}
       {isOwn && message.sendNote !== undefined && (
         <p className={`text-xs mt-1 ${message.sendNote.failed ? 'text-destructive-emphasis' : ''}`} data-testid="message-send-note">{message.sendNote.text}</p>

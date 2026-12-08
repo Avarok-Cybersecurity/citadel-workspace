@@ -18,6 +18,9 @@ import { ancestorIdsOf } from '@/components/layout/sidebar/tree-node-utils';
 import { AppZoneContext, zoneClaims, type AppZoneEnvironment, type AppZoneRuntime } from './app-zone-environment';
 import { changesInstalls, zoneDataFrom } from './zone-data';
 
+// A known yes, a known no, or not known yet -- which shows an action, its refusal, or neither.
+const triOf = (result: ReturnType<typeof usePermission>): Tri => (confirms(result) ? 'yes' : permits(result) ? 'unknown' : 'no');
+
 interface AppZonePageProps {
   nodeId: string;
   runtime: AppZoneRuntime | null;
@@ -27,8 +30,8 @@ interface AppZonePageProps {
 export function AppZonePage({ nodeId, runtime, children }: AppZonePageProps): JSX.Element {
   const { state } = useWorkspace();
   const install: ReturnType<typeof usePermission> = usePermission(WORKSPACE_ROOT_ID, 'AppInstall');
-  // A known yes, a known no, or not known yet -- which shows Install, Ask an admin, or neither.
-  const mayInstall: Tri = confirms(install) ? 'yes' : permits(install) ? 'unknown' : 'no';
+  const mayInstall: Tri = triOf(install);
+  const managesApps: Tri = triOf(usePermission(WORKSPACE_ROOT_ID, 'AppManage'));
   const claims: ReturnType<typeof zoneClaims> = useMemo(zoneClaims, []);
   const me: string | null = state.currentUser?.username ?? null;
   const ancestors: string[] = useMemo((): string[] => ancestorIdsOf(state.nodes, nodeId), [state.nodes, nodeId]);
@@ -41,12 +44,12 @@ export function AppZonePage({ nodeId, runtime, children }: AppZonePageProps): JS
   const reload: () => void = useCallback((): void => setData(zoneDataFrom(sessionAppsTransport)), []);
 
   const env: AppZoneEnvironment = useMemo((): AppZoneEnvironment => ({
-    nodeId, me, ancestors, mayInstall, data, reload, runtime,
+    nodeId, me, ancestors, mayInstall, managesApps, data, reload, runtime,
     openLink: (link: AppLink): void => openAppsModal({ kind: 'link', link }),
     linkUrl: (link: AppLink): string => appLinkUrl(window.location.origin, link),
     copyText: (text: string): Promise<void> => navigator.clipboard.writeText(text),
     ...claims,
-  }), [nodeId, me, ancestors, mayInstall, data, reload, runtime, claims]);
+  }), [nodeId, me, ancestors, mayInstall, managesApps, data, reload, runtime, claims]);
 
   return <AppZoneContext.Provider value={env}>{children}</AppZoneContext.Provider>;
 }

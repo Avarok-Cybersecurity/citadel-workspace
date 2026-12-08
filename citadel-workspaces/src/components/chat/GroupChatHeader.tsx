@@ -43,6 +43,8 @@ interface GroupChatHeaderProps {
   onLeaveGroup: () => Promise<void>;
   /** Call entry/leave controls, supplied by the surface that knows the roster. */
   callControls?: ReactNode;
+  /** The way into the group's Calendar (ChatCalendarButton); omitted where not wired up. */
+  calendar?: ReactNode;
 }
 
 // ============================================================================
@@ -54,6 +56,7 @@ export function GroupChatHeader({
   onOpenSettings,
   onLeaveGroup,
   callControls,
+  calendar,
 }: GroupChatHeaderProps): JSX.Element {
   const { isOwner, can } = useGroupPermissions(group);
   const [showLeaveConfirm, setShowLeaveConfirm] = useState(false);
@@ -101,6 +104,7 @@ export function GroupChatHeader({
       {/* Right: Actions */}
       <div className="flex items-center gap-2 shrink-0">
         {callControls}
+        {calendar}
         {/* Settings Dropdown */}
         <DropdownMenu>
           <DropdownMenuTrigger asChild>

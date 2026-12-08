@@ -10,7 +10,7 @@ export const CATEGORIES: readonly AppCategory[] = ['planning', 'productivity', '
 export const SURFACES: readonly AppSurface[] = ['canvas_pane', 'md_zone', 'node_tab', 'node_page'];
 /** The surfaces seen by everyone on a node, which need a scope that reaches one (node-page-abi §1). */
 export const NODE_SURFACES: readonly AppSurface[] = ['node_tab', 'node_page'];
-export const SCOPE_KINDS: readonly ScopeKind[] = ['workspace', 'node', 'node_tree', 'users', 'self'];
+export const SCOPE_KINDS: readonly ScopeKind[] = ['workspace', 'node', 'node_tree', 'users', 'self', 'group_chat', 'peer_chat'];
 /** The scopes whose install everyone on some node sees, which a node tab needs (`ScopeKind::reaches_a_node` in Rust). */
 export const NODE_REACHING_SCOPES: readonly ScopeKind[] = ['workspace', 'node', 'node_tree'];
 /** The SDK's closed list (generated from citadel-app-sdk-types), which the Rust manifest reads too. */

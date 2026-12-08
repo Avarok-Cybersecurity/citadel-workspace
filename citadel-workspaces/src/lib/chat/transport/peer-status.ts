@@ -11,15 +11,34 @@ import { eventEmitter } from '@/lib/event-emitter';
 import { MessagingLayerType } from '@/types/messaging-layer';
 import type { AcceptancePort, StatusChange, StatusPort, StatusProbe, StatusSnapshot } from './chat-transport';
 
+/** Whether a registry refresh lists `cid` as registered. */
+export function listsRegistered(update: { registeredPeers?: readonly { cid: bigint }[] }, cid: bigint): boolean {
+  return update.registeredPeers?.some((p: { cid: bigint }): boolean => p.cid === cid) ?? false;
+}
+
+/**
+ * Acceptance arrives two ways. A registration this tab sees happen emits 'p2p:peer-registered';
+ * one it never saw (accepted while the chat was closed, in another window, or before the
+ * registry had loaded) shows up only in the periodic refresh, 'p2p:peers-updated'. Hearing only
+ * the first left "it sends when they accept" in the composer of a chat already accepted and
+ * connected.
+ */
 function peerAcceptance(peer: ChatPeer): AcceptancePort {
   return {
     accepted: (): boolean => p2pRegistrationService.isPeerRegistered(peer.cid),
-    onAccepted: (listener: () => void): (() => void) =>
-      eventEmitter.on('p2p:peer-registered', ({ peer: registered }: { peer: { cid: bigint } }): void => {
-        if (registered.cid !== peer.cid) return;
-        p2pAutoConnectService.poll();
-        listener();
-      }),
+    onAccepted: (listener: () => void): (() => void) => {
+      const stops: (() => void)[] = [
+        eventEmitter.on('p2p:peer-registered', ({ peer: registered }: { peer: { cid: bigint } }): void => {
+          if (registered.cid !== peer.cid) return;
+          p2pAutoConnectService.poll();
+          listener();
+        }),
+        eventEmitter.on('p2p:peers-updated', (update: { registeredPeers?: readonly { cid: bigint }[] }): void => {
+          if (listsRegistered(update, peer.cid)) listener();
+        }),
+      ];
+      return (): void => { for (const stop of stops) stop(); };
+    },
   };
 }
 

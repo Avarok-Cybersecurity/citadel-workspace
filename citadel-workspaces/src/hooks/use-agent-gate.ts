@@ -1,5 +1,5 @@
 import { useCallback, useEffect } from 'react';
-import { useServiceHealth } from '@/hooks/use-service-health';
+import { useAgentReachable } from '@/hooks/use-agent-reachable';
 import { askWhyTheAgentIsUnreachable } from '@/lib/agent-attention';
 
 /**
@@ -26,12 +26,10 @@ import { askWhyTheAgentIsUnreachable } from '@/lib/agent-attention';
  * agent is on localhost and can be dead while the browser is perfectly online,
  * which is exactly the hosted case.
  *
- * LIMIT, stated because a guard whose reach is assumed wider than it is stops
- * anyone looking again: `useServiceHealth` starts optimistic and learns
- * otherwise from a 10-second poll, so a click in the first seconds of a page
- * load still gets through. `closeWhenUnreachable` is what covers that window —
- * the flow closes when health arrives rather than staying open under the retry
- * dialog.
+ * Reachable is this tab's transport not having FAILED (use-agent-reachable.ts), not the health
+ * poll: while a transport is being chosen -- the in-page agent starting, a leader change, a
+ * handover -- the door opens and stays open, and what is pressed in it waits for the agent with
+ * its button showing so. Gated on the poll, the sign-in closed under the user mid-press.
  */
 /**
  * A handler that enters `step` only when the agent is answering, and retreats to
@@ -47,13 +45,13 @@ export function useAgentGatedStep<T extends string>(
   step: T,
   closedStep: T,
 ): () => void {
-  const { isHealthy } = useServiceHealth();
+  const reachable: boolean = useAgentReachable();
 
   useEffect((): void => {
-    if (!isHealthy) setStep((current: T): T => (current === step ? closedStep : current));
+    if (!reachable) setStep((current: T): T => (current === step ? closedStep : current));
     // `setStep` is a state setter and stable; `step`/`closedStep` are literals.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isHealthy]);
+  }, [reachable]);
 
   return useCallback((): void => {
     // Deliberately not a fallthrough to some other flow: everything behind this
@@ -72,11 +70,11 @@ export function useAgentGatedStep<T extends string>(
     //
     // So the refusal now points somewhere. Asking for a door that needs the
     // agent is a request to see what is wrong.
-    if (!isHealthy) {
+    if (!reachable) {
       askWhyTheAgentIsUnreachable();
       return;
     }
     setStep((): T => step);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isHealthy]);
+  }, [reachable]);
 }

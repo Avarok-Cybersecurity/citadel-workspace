@@ -21,6 +21,8 @@ export function scopeSentence(scope: InstallScope, reach: Reach, nodeName: (id: 
   if (scope === 'Workspace') return `Everyone in this workspace${people(reach.people)}`;
   if ('SelfOnly' in scope) return 'Just you';
   if ('Users' in scope) return `${names(scope.Users)}${people(scope.Users.length)}`;
+  if ('GroupChat' in scope) return `Everyone in this group chat${people(scope.GroupChat.members.length)}`;
+  if ('PeerChat' in scope) return `You and ${names(scope.PeerChat.members.slice(1))}, in your chat`;
   if ('Node' in scope) return `Everyone who can open ${page(scope.Node)}${people(reach.people)}`;
   const below: string = reach.pagesBelow === null ? 'the pages below it' : `the ${reach.pagesBelow} ${reach.pagesBelow === 1 ? 'page' : 'pages'} below it`;
   return `Everyone on ${page(scope.NodeTree)} and ${below}${people(reach.people)}`;

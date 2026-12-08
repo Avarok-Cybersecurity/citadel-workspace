@@ -20,7 +20,6 @@ import type { SignInFactors } from '../sign-in/types';
 import { loadResumeLifetime } from '../resume/lifetime';
 
 export interface AuthConfig {
-  init: () => Promise<void>;
   sendRequest: (request: unknown, requestId?: string) => Promise<void>;
   claimSession: (cid: bigint, onlyIfOrphaned: boolean) => Promise<unknown>;
   disconnect: (cid: bigint) => Promise<void>;
@@ -42,8 +41,6 @@ export class AuthOperations {
     sessionSecuritySettings?: SessionSecuritySettings
   ): Promise<void> {
     if (serverAddress.trim() === '') throw new Error(`No server is recorded for ${username}; sign in again from the sign-in form`);
-    await this.config.init();
-
     debugLog('AuthOperations', `[Connect] Connecting user: ${username}`);
 
     // No session lookup before authenticating. Connect goes to the server with
@@ -120,8 +117,6 @@ export class AuthOperations {
     serverPassword?: string,
     sessionSecuritySettings?: SessionSecuritySettings
   ): Promise<void> {
-    await this.config.init();
-
     // Resolve hostname to IP if needed (DNS resolution)
     const resolvedAddr: string = await resolveServerAddress(serverAddr);
     debugLog('AuthOperations', `[Register] Resolved address: ${serverAddr} -> ${resolvedAddr}`);

@@ -12,7 +12,6 @@ import { TIMEOUT } from '../timeout-constants';
 import { isNone } from '../wire/none';
 
 export interface DisconnectConfig {
-  init: () => Promise<void>;
   sendRequest: (request: unknown, requestId?: string) => Promise<void>;
 }
 
@@ -32,8 +31,6 @@ export class DisconnectOperations {
     if (cid === undefined || cid === null) {
       throw new Error('CID is required to disconnect a session');
     }
-
-    await this.config.init();
 
     const requestId: `${string}-${string}-${string}-${string}-${string}` = crypto.randomUUID();
     const request: { Disconnect: { request_id: `${string}-${string}-${string}-${string}-${string}`; cid: bigint; }; } = {
@@ -98,8 +95,6 @@ export class DisconnectOperations {
    * Use this for complete cleanup between test runs.
    */
   async deregister(cid: bigint): Promise<void> {
-    await this.config.init();
-
     const requestId: `${string}-${string}-${string}-${string}-${string}` = crypto.randomUUID();
     const request: { Deregister: { request_id: `${string}-${string}-${string}-${string}-${string}`; cid: bigint; }; } = {
       Deregister: { request_id: requestId, cid }

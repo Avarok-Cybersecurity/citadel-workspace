@@ -12,6 +12,7 @@ import { FilesSection } from "./sidebar/FilesSection";
 import { AdminSettingsSection } from "./sidebar/AdminSettingsSection";
 import { TermsGate } from "@/components/terms/TermsGate";
 import { CalendarInBackground } from "@/components/calendar/background/CalendarInBackground";
+import { CalendarSideHost } from "@/components/calendar/side/CalendarSideHost";
 import { CloseMobileSidebarOnPageChange } from "./close-mobile-sidebar-on-page-change";
 import { PageChangeFocusTarget } from "./page-change-focus-target";
 
@@ -88,6 +89,7 @@ export const AppLayout = ({ children }: AppLayoutProps): JSX.Element => {
         >
           {children}
         </main>
+        <CalendarSideHost />
       </div>
       <TermsGate />
       <CalendarInBackground />

@@ -1,0 +1,13 @@
+[package]
+name = "citadel-tenant-proof-frames"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+# The proof client's server-operation codec, apart from the client so it tests natively: the
+# client links the SDK's wasm transport, which does not build for the host.
+[dependencies]
+citadel-multipath = { path = "../../../citadel-internal-service/citadel-multipath" }
+minicbor = { version = "2", default-features = false, features = ["alloc"] }
+serde_json = { workspace = true }
+wasm-bindgen = { workspace = true }

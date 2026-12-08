@@ -24,6 +24,13 @@ export const TURNSTILE_ORIGIN = "https://challenges.cloudflare.com";
 export const WEB_ANALYTICS_SCRIPT_ORIGIN = "https://static.cloudflareinsights.com";
 export const WEB_ANALYTICS_REPORT_ORIGIN = "https://cloudflareinsights.com";
 
+/**
+ * Hosted workspaces (`<org>.work.avarok.net`), which the in-page agent dials itself as
+ * `wss://<host>/` (citadel-workspaces/src/lib/workspace-address.ts TENANT_HOST). One label under
+ * our own suffix, TLS only: never a bare `wss:` scheme, which would let a script reach any host.
+ */
+export const TENANT_WORKSPACE_SOCKETS = "wss://*.work.avarok.net";
+
 /** Where the page finds the control plane (dispatch.mjs answers `/api/*` on this host). */
 export const CONTROL_PLANE_PATH = "/api";
 
@@ -43,7 +50,7 @@ export const FORM_ACTIONS = ["'self'", ...completionOrigins()].join(" ");
  * and vite's PRODUCTION_CSP to one policy.
  */
 export function contentSecurityPolicy(loopbackAgent) {
-  const connect = ["'self'", loopbackAgent, WEB_ANALYTICS_REPORT_ORIGIN].filter(Boolean).join(" ");
+  const connect = ["'self'", loopbackAgent, TENANT_WORKSPACE_SOCKETS, WEB_ANALYTICS_REPORT_ORIGIN].filter(Boolean).join(" ");
   return [
     "default-src 'self'",
     `script-src 'self' 'wasm-unsafe-eval' 'unsafe-eval' ${TURNSTILE_ORIGIN} ${WEB_ANALYTICS_SCRIPT_ORIGIN}`,
@@ -163,7 +170,10 @@ export function webAnalyticsBeacon(token) {
 /**
  * The route a page is being shown at, or null when it is fetched to be stored. The service worker
  * precaches "/" and serves that copy for EVERY route, so its fetch (a browser fetch, which carries a
- * Sec-Fetch-Mode other than "navigate") must not keep anything meant for "/" alone. A request with
+ * Sec-Fetch-Mode other than "navigate") must not keep anything meant for "/" alone -- the landing
+ * headers included. Workbox looks its copy up with the navigation's own headers, so a copy stored
+ * with `Vary: Accept` never matched: every visit to "/" went to the network, and failed offline.
+ * Nor is that fetch negotiated, so its answer truly does not vary. A request with
  * no Sec-Fetch-Mode comes from outside a browser (a crawler, curl) and asks for the document at its
  * path, so it gets what a person navigating there gets: anything else would show crawlers a page
  * people never see.
@@ -207,7 +217,8 @@ function withMeta(response, meta, analyticsToken, route) {
 export async function serveUi(assets, ui, request) {
   if (!assets) throw new Error("the ASSETS binding is not configured (wrangler.toml [assets])");
   const url = new URL(request.url);
-  const markdown = url.pathname === LANDING_PATH && landingMarkdownWanted(request);
+  const route = shownRoute(request);
+  const markdown = route === LANDING_PATH && landingMarkdownWanted(request);
   const served = markdown ? new URL(LANDING_MARKDOWN_PATH, url) : url;
   const rule = fileRule(served.pathname);
   const found = await assets.fetch(markdown ? new Request(served, request) : request);
@@ -228,12 +239,12 @@ export async function serveUi(assets, ui, request) {
     response.headers.set("cache-control", "no-store");
   }
   const twin = served.pathname === LANDING_MARKDOWN_PATH;
-  if ((url.pathname === LANDING_PATH || twin) && !missing) {
+  if ((route === LANDING_PATH || twin) && !missing) {
     for (const [name, value] of Object.entries(landingHeaders(ui.publicOrigin, twin))) response.headers.set(name, value);
   }
   if (missing || !isHtml(response)) return response;
   // The page already carries the beacon (above), so the edge must not add a second one; no-transform
   // is the header Cloudflare honours for that. Caching is unchanged.
   if (ui.webAnalyticsToken) response.headers.set("cache-control", `${rule.cache}, no-transform`);
-  return withMeta(response, pageMeta(ui), ui.webAnalyticsToken, shownRoute(request));
+  return withMeta(response, pageMeta(ui), ui.webAnalyticsToken, route);
 }

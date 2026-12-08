@@ -3,25 +3,40 @@ import { useCopyToClipboard } from '@/hooks/use-copy-to-clipboard';
 import { interactive } from '@/lib/a11y';
 import { formatPreciseDateTime } from '@/lib/format-time';
 import { receiptSummary } from '@/lib/chat/transport/read-receipts';
+import { NOT_DELIVERED_LABEL, SENT_LABEL } from '@/lib/chat/transport/delivery-wait';
 
 interface MessageStatusDetailsProps {
   message: PaneMessage;
   /** Delivery is the sender's to know: someone else's message shows no status row. */
   isOwn: boolean;
+  /** A direct message still `sent` past its receipt's due time (delivery-wait.ts). */
+  overdue: boolean;
 }
 
 const statusLabels: Record<PaneMessage['status'], string> = {
   pending: 'Enqueued (waiting to send)',
-  sent: 'Sent to server',
+  sent: SENT_LABEL,
   delivered: 'Delivered to peer',
   read: 'Seen by peer',
   failed: 'Failed to send'
 };
 
-/** A channel's "read" is every member's, and its receipt says so; a direct chat's is the peer's. */
-export function messageStatusLabel(message: PaneMessage): string {
+/**
+ * A channel's "read" is every member's, and its receipt says so; a direct chat's is the peer's.
+ * A channel message's `sent` is the server's, and stays "Sent to server".
+ */
+export function messageStatusLabel(message: PaneMessage, overdue: boolean): string {
   if (message.receipt !== undefined && message.status === 'read') return 'Seen by everyone';
+  if (message.status === 'sent') {
+    if (!isDirect(message)) return 'Sent to server';
+    return overdue ? NOT_DELIVERED_LABEL : SENT_LABEL;
+  }
   return statusLabels[message.status];
+}
+
+/** A direct chat's message names its recipient; a channel message names none. */
+export function isDirect(message: PaneMessage): boolean {
+  return message.recipient_cid !== undefined;
 }
 
 const statusColors: Record<PaneMessage['status'], string> = {
@@ -76,7 +91,7 @@ function Row({ label, value, valueClassName = 'text-foreground', copyable, fullV
   );
 }
 
-export function MessageStatusDetails({ message, isOwn }: MessageStatusDetailsProps): JSX.Element {
+export function MessageStatusDetails({ message, isOwn, overdue }: MessageStatusDetailsProps): JSX.Element {
   return (
     <div className="space-y-1 text-xs min-w-[200px]">
       <div className="font-semibold text-foreground border-b border-border pb-1 mb-2">
@@ -85,7 +100,7 @@ export function MessageStatusDetails({ message, isOwn }: MessageStatusDetailsPro
       {isOwn && (
         <Row
           label="Status"
-          value={messageStatusLabel(message)}
+          value={messageStatusLabel(message, overdue)}
           valueClassName={statusColors[message.status]}
         />
       )}

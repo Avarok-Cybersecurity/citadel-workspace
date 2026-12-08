@@ -161,7 +161,7 @@ export class EditorHandle {
         return EditorHandle.__wrap(ret[0]);
     }
     /**
-     * The context record (`"CDX" 0x01`): the link around the caret, the image selected or
+     * The context record (`"CDX" 0x02`): the link around the caret, the image selected or
      * beside the caret, the caret's table cell (docs/edit-commands.md).
      * @returns {Uint8Array}
      */
@@ -300,6 +300,21 @@ export class EditorHandle {
         return v1;
     }
     /**
+     * The image frames record (`"CDM" 0x01`) of the images drawn on `page`: each image's
+     * gaps, box, size and crop, and whether it is the selection.
+     * @param {number} page
+     * @returns {Uint8Array}
+     */
+    imageFrames(page) {
+        const ret = wasm.editorhandle_imageFrames(this.__wbg_ptr, page);
+        if (ret[3]) {
+            throw takeFromExternrefTable0(ret[2]);
+        }
+        var v1 = getArrayU8FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 1, 1);
+        return v1;
+    }
+    /**
      * The image record (`"CDB" 0x01 mime:str bytes:bytes`) of an image the editor holds, for
      * the canvas painter; an unknown id fails by name.
      * @param {string} content_id
@@ -323,6 +338,23 @@ export class EditorHandle {
      */
     images() {
         const ret = wasm.editorhandle_images(this.__wbg_ptr);
+        var v1 = getArrayU8FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 1, 1);
+        return v1;
+    }
+    /**
+     * The landing record (`"CDN" 0x01`) of `(x, y)` (Pt100) on `page`: where the caret
+     * would go, for showing where a dragged or dropped image lands.
+     * @param {number} page
+     * @param {number} x
+     * @param {number} y
+     * @returns {Uint8Array}
+     */
+    landing(page, x, y) {
+        const ret = wasm.editorhandle_landing(this.__wbg_ptr, page, x, y);
+        if (ret[3]) {
+            throw takeFromExternrefTable0(ret[2]);
+        }
         var v1 = getArrayU8FromWasm0(ret[0], ret[1]).slice();
         wasm.__wbindgen_free(ret[0], ret[1] * 1, 1);
         return v1;

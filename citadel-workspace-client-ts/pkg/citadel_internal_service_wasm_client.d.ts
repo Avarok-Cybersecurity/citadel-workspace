@@ -7,6 +7,12 @@ export function get_version(): string;
 
 export function init(ws_url: string): Promise<void>;
 
+/**
+ * As `init`, over a port the page hands in rather than a socket this client opens: how the
+ * in-page agent's Worker is reached (typescript-client `WorkerAgentTransport`).
+ */
+export function init_with_port(port: any): Promise<void>;
+
 export function is_initialized(): boolean;
 
 export function main(): void;
@@ -14,6 +20,11 @@ export function main(): void;
 export function next_message(): Promise<any>;
 
 export function restart(ws_url: string): Promise<void>;
+
+/**
+ * As `restart`, over a port.
+ */
+export function restart_with_port(port: any): Promise<void>;
 
 export function send_direct_to_internal_service(message: any): Promise<void>;
 
@@ -48,21 +59,24 @@ export type InitInput = RequestInfo | URL | Response | BufferSource | WebAssembl
 
 export interface InitOutput {
     readonly memory: WebAssembly.Memory;
-    readonly verify_app_signature: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number, l: number) => number;
     readonly close_connection: () => any;
     readonly get_version: () => [number, number];
     readonly init: (a: number, b: number) => any;
+    readonly init_with_port: (a: any) => any;
     readonly is_initialized: () => number;
     readonly main: () => void;
     readonly next_message: () => any;
     readonly restart: (a: number, b: number) => any;
+    readonly restart_with_port: (a: any) => any;
     readonly send_direct_to_internal_service: (a: any) => any;
     readonly send_media_frame: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number) => [number, number];
     readonly types_hash: () => [number, number];
-    readonly wasm_bindgen_cc237382cae7951a___closure__destroy___dyn_core_d941ad8722425d2e___ops__function__FnMut__web_sys_bbe101c49023962b___features__gen_CloseEvent__CloseEvent____Output_______: (a: number, b: number) => void;
+    readonly verify_app_signature: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number, l: number) => number;
+    readonly wasm_bindgen_cc237382cae7951a___closure__destroy___dyn_core_d941ad8722425d2e___ops__function__FnMut__alloc_98d089680bbbc9df___string__String____Output_______: (a: number, b: number) => void;
     readonly wasm_bindgen_cc237382cae7951a___closure__destroy___dyn_core_d941ad8722425d2e___ops__function__FnMut__web_sys_bbe101c49023962b___features__gen_MessageEvent__MessageEvent____Output_______: (a: number, b: number) => void;
     readonly wasm_bindgen_cc237382cae7951a___closure__destroy___dyn_core_d941ad8722425d2e___ops__function__FnMut__wasm_bindgen_cc237382cae7951a___JsValue____Output_______: (a: number, b: number) => void;
     readonly wasm_bindgen_cc237382cae7951a___closure__destroy___dyn_core_d941ad8722425d2e___ops__function__FnMut_____Output_______: (a: number, b: number) => void;
+    readonly wasm_bindgen_cc237382cae7951a___convert__closures_____invoke___alloc_98d089680bbbc9df___string__String_____: (a: number, b: number, c: number, d: number) => void;
     readonly wasm_bindgen_cc237382cae7951a___convert__closures_____invoke___wasm_bindgen_cc237382cae7951a___JsValue__wasm_bindgen_cc237382cae7951a___JsValue_____: (a: number, b: number, c: any, d: any) => void;
     readonly wasm_bindgen_cc237382cae7951a___convert__closures_____invoke___web_sys_bbe101c49023962b___features__gen_CloseEvent__CloseEvent_____: (a: number, b: number, c: any) => void;
     readonly wasm_bindgen_cc237382cae7951a___convert__closures_____invoke___web_sys_bbe101c49023962b___features__gen_MessageEvent__MessageEvent_____: (a: number, b: number, c: any) => void;

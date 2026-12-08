@@ -9,6 +9,7 @@ import {
   agentPlatformCandidates,
   agentRunCommand,
   AGENT_IDENTITY_UNLOCK_IDLE_SECS,
+  AGENT_DIRECT_PATH,
   type AgentPlatform,
 } from '../agent-download';
 import { filesThePublishJobCollects } from './release-workflow';
@@ -139,6 +140,24 @@ describe('the run command only uses flags the agent has', () => {
       loopbackOrigin: undefined,
     });
     expect(command).toContain(`--identity-unlock-idle-secs ${String(value)}`);
+  });
+
+  it('carries the direct-path policy the packaged agents start with', () => {
+    const plist: string = readFileSync(
+      join(process.cwd(), '..', 'apps', 'macos-agent', 'Info.plist'),
+      'utf8',
+    );
+    const value: string | undefined = plist.match(
+      /<key>CitadelAgentDirectPath<\/key>\s*<string>([^<]*)<\/string>/,
+    )?.[1];
+    expect(value, 'Info.plist has no CitadelAgentDirectPath').toBeDefined();
+    expect(AGENT_DIRECT_PATH).toBe(value);
+    const command: string = agentRunCommand({
+      platform: 'linux-x64',
+      pageOrigin: 'https://work.example.com',
+      loopbackOrigin: undefined,
+    });
+    expect(command).toContain(`--direct-path ${String(value)}`);
   });
 
   it('every flag in every command it can produce is a real one', () => {

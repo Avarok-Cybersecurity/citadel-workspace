@@ -74,7 +74,8 @@ export function ChatPane({ transport, header, pause, titleBarNote }: ChatPanePro
   const { tabs, messages: list, compose, fileSend } = pane;
   const ids: PaneTestIds = paneTestIds(transport.kind);
   const { counterpart, features, self } = transport;
-  const awaitingAcceptFrom: string | null = list.isRegistered ? null : counterpart.name; // held until then
+  // Held until then. A live link is acceptance too: no link exists between peers who are not registered.
+  const awaitingAcceptFrom: string | null = list.isRegistered || list.isConnected ? null : counterpart.name;
   const { dock } = pane;
   const viewedDocument: string | null = dock.shownTab?.documentId ?? null;
   // The document's title bar is on screen wherever the document is (DocDockLayout shows it in every view but 'conversation').

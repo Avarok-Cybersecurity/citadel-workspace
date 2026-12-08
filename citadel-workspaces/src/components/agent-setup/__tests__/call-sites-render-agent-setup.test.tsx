@@ -18,7 +18,8 @@ describe('call sites', () => {
   it('the connection-failure dialog renders the shared setup, compact', async () => {
     render(<ConnectionRetryModal isOpen onClose={() => undefined} onRetry={never} />);
     const dialog: HTMLElement = await screen.findByTestId('connection-retry-modal');
-    const setup: HTMLElement = within(dialog).getByTestId('agent-setup');
+    // The setup loads with its dialog (LazyAgentSetup), so it arrives after the dialog does.
+    const setup: HTMLElement = await within(dialog).findByTestId('agent-setup');
     expect(setup).toHaveAttribute('data-layout', 'compact');
     expect(within(setup).getByRole('button', { name: AGENT_SETUP_COPY.advanced.toggle })).toBeInTheDocument();
   });
