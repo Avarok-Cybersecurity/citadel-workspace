@@ -108,7 +108,7 @@ function waitingOnTheTopic() {
   if (!seeded) {
     seeded = true;
     offerTopicRetry(INSTALL.id, () => undefined);
-    showTopicJoin(INSTALL.id, 'cal', { kind: 'waiting', reason: 'owner-offline', owner: { username: 'a-member-whose-username-runs-long', cid: 5n }, wake: { kind: 'auto', deadlineMs: Date.UTC(2026, 10, 27, 15, 5) } });
+    showTopicJoin(INSTALL.id, 'cal', { kind: 'waiting', reason: 'refused', owner: { username: 'a-member-whose-username-runs-long', cid: 5n }, wake: { kind: 'manual' } });
   }
   return <Page />;
 }

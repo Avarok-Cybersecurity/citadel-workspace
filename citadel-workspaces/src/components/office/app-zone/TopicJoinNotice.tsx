@@ -1,11 +1,15 @@
 /**
  * How an install's topic joins stand on this page (runtime/topic-rejoin.ts), above the app on every
- * surface it runs on (zone, page, tab): the try under way, then who the member is waiting for, with
- * Try again. Nothing is shown once every topic is joined. A member is never told to wait for
- * themselves: a topic whose group is gone is hosted by whoever opens it next (topic-port.ts), so
- * waiting means another member hosts it and has not let this one in.
+ * surface it runs on (zone, page, tab), as a small inline indicator, and only when something is
+ * wrong: a join under way, or a wait that keeps trying by itself, is normal (an app's changes still
+ * arrive through storage, a little later), so it is not shown. A wait that no longer tries by
+ * itself shows a one-line indicator with Try again; "Why?" opens, in the page's flow, who or what it
+ * waits on. Once Try again is pressed the row says it is trying until the join is in or fails again,
+ * so neither it nor the focus on it vanishes mid-try. A member is never told to wait for themselves: a topic whose group is gone is hosted
+ * by whoever opens it next (topic-port.ts).
  */
-import { useSyncExternalStore } from 'react';
+import { useId, useState, useSyncExternalStore } from 'react';
+import { AlertCircle } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { onTopicJoins, topicJoinsOf, tryTopicAgain } from '@/lib/citadel-apps/topic-join-store';
 import type { TopicJoin } from '@/lib/citadel-apps/runtime/topic-rejoin';
@@ -25,6 +29,9 @@ export function joinWords(join: Exclude<TopicJoin, { kind: 'in' }>, appName: str
   if (join.kind === 'joining') return `Joining ${appName}'s live updates: attempt ${join.attempt} of ${join.of}`;
   const owner: string | null = join.owner?.username ?? null;
   const by: string | null = join.wake.kind === 'auto' ? untilWords(join.wake.deadlineMs) : null;
+  if (join.reason === 'unavailable') {
+    return `${appName}'s live updates are not available to you here, so changes reach you a little later. Ask an admin to check ${appName}'s settings, then try again`;
+  }
   if (join.reason === 'refused') {
     return `${owner ?? `The member hosting ${appName}'s live updates`}${owner === null ? '' : ` hosts ${appName}'s live updates and`} did not let you in. Ask them to allow you, then try again`;
   }
@@ -38,23 +45,58 @@ export function joinWords(join: Exclude<TopicJoin, { kind: 'in' }>, appName: str
   return owner === null ? `${head}. Try again; if it keeps failing, reload the page` : `${head}. Try again once they have it open`;
 }
 
+type Problem = Extract<TopicJoin, { kind: 'waiting' }>;
+
+/** A join worth a member's attention: one that no longer tries by itself, or that someone or something refused. */
+export function isJoinProblem(join: TopicJoin): join is Problem {
+  if (join.kind !== 'waiting' || join.reason === 'owner-offline') return false;
+  return join.reason === 'refused' || join.reason === 'unavailable' || join.wake.kind === 'manual';
+}
+
+const SHORT: Readonly<Record<Problem['reason'], string>> = {
+  refused: 'Live updates: not let in',
+  unavailable: 'Live updates off here',
+  timeout: 'Live updates not connected',
+  'owner-offline': 'Live updates waiting',
+};
+
+function Indicator({ installId, topic, join, appName, retrying, onRetry }: { installId: string; topic: string; join: TopicJoin; appName: string; retrying: boolean; onRetry: () => void }): JSX.Element {
+  const [open, setOpen] = useState<boolean>(false);
+  const id: string = useId();
+  const problem: Problem | null = isJoinProblem(join) ? join : null;
+  // Once Try again is pressed the row stays, saying so, until the join is in or fails again.
+  const trying: boolean = retrying && problem === null;
+  return (
+    <div className="flex min-w-0 flex-col gap-1 text-xs text-muted-foreground" data-reason={problem?.reason ?? 'trying'}>
+      <div className="flex min-w-0 items-center gap-1.5">
+        <AlertCircle className="h-3.5 w-3.5 shrink-0 text-warning-emphasis" aria-hidden="true" />
+        <span role="status" className="min-w-0 truncate" data-testid="topic-join-short">{trying || problem === null ? 'Live updates: trying again…' : SHORT[problem.reason]}</span>
+        {problem !== null && (
+          <button type="button" aria-expanded={open} aria-controls={id} onClick={(): void => setOpen(!open)} data-testid="topic-join-why"
+            className="min-h-[44px] shrink-0 rounded-md px-2 font-medium text-foreground underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+            {open ? 'Hide' : 'Why?'}
+          </button>
+        )}
+        <Button variant="outline" size="sm" className="min-h-[44px] min-w-[44px] shrink-0" aria-disabled={trying} data-testid="topic-join-retry"
+          onClick={(): void => { if (trying) return; onRetry(); tryTopicAgain(installId, topic); }}>
+          {trying ? 'Trying…' : 'Try again'}
+        </Button>
+      </div>
+      {open && problem !== null && <p id={id} className="pb-1" data-testid="topic-join-words">{joinWords(problem, appName)}</p>}
+    </div>
+  );
+}
+
 export function TopicJoinNotice({ installId, appName }: TopicJoinNoticeProps): JSX.Element | null {
   const joins: ReadonlyMap<string, TopicJoin> = useSyncExternalStore(onTopicJoins, (): ReadonlyMap<string, TopicJoin> => topicJoinsOf(installId));
-  const shown: [string, Exclude<TopicJoin, { kind: 'in' }>][] = [...joins.entries()].filter(
-    (e: [string, TopicJoin]): e is [string, Exclude<TopicJoin, { kind: 'in' }>] => e[1].kind !== 'in',
-  );
+  const [retrying, setRetrying] = useState<ReadonlySet<string>>(new Set());
+  const shown: [string, TopicJoin][] = [...joins.entries()].filter(([topic, join]: [string, TopicJoin]) => isJoinProblem(join) || (retrying.has(topic) && join.kind !== 'in'));
   if (shown.length === 0) return null;
   return (
-    // Its own gap above and below: it sits under a tab row's border and over the app, and touched both.
-    <div className="flex flex-col gap-2 py-[8px]" data-testid="topic-join-notice">
-      {shown.map(([topic, join]: [string, Exclude<TopicJoin, { kind: 'in' }>]) => (
-        <div key={topic} role="status" className="flex flex-wrap items-center gap-3 rounded-md border px-3 py-2 text-sm text-muted-foreground">
-          <span>{joinWords(join, appName)}</span>
-          {join.kind === 'waiting' && (
-            <Button variant="outline" className="min-h-[44px] min-w-[44px]" onClick={(): void => tryTopicAgain(installId, topic)} data-testid="topic-join-retry">Try again</Button>
-          )}
-        </div>
-      ))}
+    // Its own gap above and below: it sits under a tab row's border and over the app.
+    <div className="flex flex-col py-[8px]" data-testid="topic-join-notice">
+      {shown.map(([topic, join]: [string, TopicJoin]) => <Indicator key={topic} installId={installId} topic={topic} join={join} appName={appName}
+        retrying={retrying.has(topic)} onRetry={(): void => setRetrying((was: ReadonlySet<string>) => new Set([...was, topic]))} />)}
     </div>
   );
 }
