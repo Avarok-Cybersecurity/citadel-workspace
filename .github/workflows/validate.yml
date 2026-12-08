@@ -2026,6 +2026,9 @@ jobs:
           # The Calendar's guide row and its paths, the context and everything views, and the Calendar added at
           # every place it offers (a member, a page, the workspace, a group chat, a chat): 44px, axe, at 1280 and 390.
           - { name: Calendar guide and views, run: 'npm run check:calendar-guide', browsers: chromium }
+          # A custom length by keyboard, a half-hour event's name inside its box, right-click to add at a time,
+          # an event's popover beside its chip, and step 4 sliding in without widening its pane (motion on).
+          - { name: Calendar polish, run: 'npm run check:calendar-polish', browsers: chromium }
           - { name: Docs scroll frames, run: 'npm run check:cdoc-scroll-perf', browsers: chromium }
           # A first-time phone user from an invite link to the step they should be on: iPhone in WebKit and
           # Pixel in Chromium, installed and not, the in-app browsers links open in, and a desktop that must see

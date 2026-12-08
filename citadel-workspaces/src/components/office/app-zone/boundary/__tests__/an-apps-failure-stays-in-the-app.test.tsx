@@ -17,7 +17,7 @@ import { listedApps, type ListedApp } from '@/lib/citadel-apps/listing-model';
 import { installOf, listingOf } from '@/test/app-manifests';
 import { AppZone } from '../../AppZone';
 import { AppZoneContext, zoneClaims, type AppZoneEnvironment, type AppZoneHandle, type AppZoneRuntime, type ZoneDataPort, type ZoneHost } from '../../app-zone-environment';
-import { ANSWER_TAKEN, NO_GLUE, NO_PAGES, NO_TABS } from '../../__tests__/doubles/no-tabs';
+import { ANSWER_TAKEN, NO_GLUE, NO_INSTALL, NO_PAGES, NO_TABS } from '../../__tests__/doubles/no-tabs';
 import { AppBoundary } from '../AppBoundary';
 import { uninstallChoice } from '../uninstall-choice';
 
@@ -33,7 +33,7 @@ function env(managesApps: AppZoneEnvironment['managesApps'], runtime: AppZoneRun
     listing: async () => ({ ok: true, value: KANBAN }),
     installs: async () => ({ ok: true, value: [INSTALL] }),
     setDisabledForMe: async (_i: string, d: boolean) => ({ ok: true, value: d }),
-    setPeerConsentForMe: ANSWER_TAKEN,
+    setPeerConsentForMe: ANSWER_TAKEN, install: NO_INSTALL,
     uninstall: async (id: string, purge: boolean) => { removed.push({ id, purge }); return { ok: true, value: id }; },
   };
   return {

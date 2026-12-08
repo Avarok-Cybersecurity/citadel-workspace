@@ -15,7 +15,8 @@ describe('the places the Calendar lists', () => {
 
   it('names a chat by who is in it', () => {
     expect(chatLabel({ kind: 'peer_chat', peer: 'bob' })).toBe('Chat with bob');
-    expect(chatLabel({ kind: 'group_chat', groupId: 'g', members: ['bob', 'carol'] })).toBe('Group chat with 2 others');
-    expect(chatLabel({ kind: 'group_chat', groupId: 'g', members: ['bob'] })).toBe('Group chat with 1 other');
+    expect(chatLabel({ kind: 'group_chat', groupId: 'g', members: ['bob', 'carol'] })).toBe('Group chat with bob, carol');
+    expect(chatLabel({ kind: 'group_chat', groupId: 'g', members: ['bob', 'carol', 'dan', 'erin'] })).toBe('Group chat with bob, carol and 2 others');
+    expect(chatLabel({ kind: 'group_chat', groupId: 'g', members: ['bob', 'dan'] })).not.toBe(chatLabel({ kind: 'group_chat', groupId: 'h', members: ['bob', 'carol'] }));
   });
 });

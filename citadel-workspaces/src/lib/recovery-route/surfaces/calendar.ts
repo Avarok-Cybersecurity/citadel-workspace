@@ -11,4 +11,6 @@ export const CALENDAR_SURFACES = {
   'calendar.engine-failed': { cause: 'ours', presentation: 'inline', primary: { kind: 'reload' }, alternatives: [] },
   // The guide's last step (saving what it made) or its file (reading it) did not finish: do it again.
   'calendar.guide-unfinished': { cause: 'environment', presentation: 'inline', primary: { kind: 'retry' }, alternatives: [] },
+  // A chat member's "Add the Calendar to this chat" was refused or not answered: add it again (or choose in Apps).
+  'calendar.chat-not-added': { cause: 'environment', presentation: 'inline', primary: { kind: 'retry' }, alternatives: [] },
 } as const satisfies Record<string, DeclaredPlan>;

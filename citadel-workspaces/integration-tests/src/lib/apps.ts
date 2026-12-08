@@ -132,9 +132,26 @@ async function setPlane(panel: Locator, plane: Plane, allowed: boolean): Promise
   await expect(ask).toHaveAttribute('data-allowed', want, { timeout: UI_MS });
 }
 
+/**
+ * The questions never answered are answered together first (PeerConsentPanel: until then each
+ * switch is off and disabled): all allowed when `planes` covers every one of them, otherwise none,
+ * and the switches then allow `planes` one by one.
+ */
+async function answerOpenTogether(panel: Locator, planes: readonly Plane[]): Promise<void> {
+  await expect(panel.locator('[data-testid="apps-peer-ask"]').first()).toBeVisible({ timeout: UI_MS });
+  const open: Locator = panel.getByTestId('apps-peer-answer-open');
+  if ((await open.count()) === 0) return;
+  const unanswered: string[] = await panel.locator('[data-testid="apps-peer-ask"][data-allowed="null"]')
+    .evaluateAll((asks: Element[]): string[] => asks.map((ask: Element): string => ask.getAttribute('data-plane') ?? ''));
+  const allOfThem: boolean = unanswered.every((plane: string): boolean => (planes as readonly string[]).includes(plane));
+  await open.getByTestId(allOfThem ? 'apps-peer-allow-open' : 'apps-peer-decline-open').click();
+  await expect(panel.locator('[data-testid="apps-peer-ask"][data-allowed="null"]')).toHaveCount(0, { timeout: UI_MS });
+}
+
 /** Allow `planes` for this member; the P2P planes must say what the server sees. */
 export async function consentPeer(page: Page, installId: string, planes: readonly Plane[]): Promise<void> {
   const panel: Locator = await openPeerPanel(page, installId);
+  await answerOpenTogether(panel, planes);
   for (const plane of planes) await setPlane(panel, plane, true);
   if (planes.some((p: Plane) => p !== 'topics')) await expect(panel.getByTestId('apps-peer-disclosure').first()).toBeVisible({ timeout: UI_MS });
   await closeApps(page);

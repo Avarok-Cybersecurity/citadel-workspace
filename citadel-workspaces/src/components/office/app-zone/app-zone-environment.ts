@@ -13,7 +13,7 @@ import type { TreeRead } from '@/lib/citadel-apps/runtime/nodes-port';
 import type { CloseReason } from '@/lib/citadel-apps/sdk/generated/CloseReason';
 import type { ListedApp } from '@/lib/citadel-apps/listing-model';
 import type { Tri } from '@/lib/citadel-apps/scope-options';
-import type { AppsResult } from '@/lib/workspace-service/apps-operations';
+import type { AppsResult, InstallChoice } from '@/lib/workspace-service/apps-operations';
 
 /** One zone the runtime is asked to run. */
 export interface AppZoneMount {
@@ -98,6 +98,8 @@ export interface ZoneDataPort {
   setDisabledForMe: (installId: string, disabled: boolean) => Promise<AppsResult<boolean>>;
   /** This person's answer to an install's P2P and topic questions (`SetPeerConsentForMe`). */
   setPeerConsentForMe: (installId: string, answer: ConsentChoice) => Promise<AppsResult<PeerConsent>>;
+  /** Install as this person (`Install`): what a chat member does adding a first-party app to the chat. */
+  install: (choice: InstallChoice) => Promise<AppsResult<AppInstall>>;
   /** Removes an install (`Uninstall`); whether its stored data goes too is the member's choice. */
   uninstall: (installId: string, purgeStorage: boolean) => Promise<AppsResult<string>>;
 }

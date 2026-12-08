@@ -31,6 +31,6 @@ describe('the icons a lazy surface keeps to itself', () => {
   it("reads the Calendar's own list against the installed lucide-react", () => {
     const barrel: string = readFileSync(join(createRequire(import.meta.url).resolve('lucide-react/package.json'), '..', 'dist', 'esm', 'lucide-react.js'), 'utf8');
     const calendar: string = readFileSync(join(process.cwd(), 'src', 'components', 'calendar', 'calendar-icons.ts'), 'utf8');
-    expect(lucideIconFiles(calendar, barrel)).toHaveLength(8);
+    expect(lucideIconFiles(calendar, barrel)).toHaveLength(9);
   });
 });

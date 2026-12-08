@@ -75,7 +75,7 @@ function Ready({ settings, restart, update }: { settings: UpdaterSettings; resta
     <div className="space-y-3">
       <p className="text-sm text-muted-foreground" data-testid="agent-update-ready-explainer">
         {settings.autoInstall
-          ? 'The agent installs this by itself the next time no account is signed in. To install it now, restart the agent: that signs out every account on this computer.'
+          ? 'The agent installs this by itself the next time you are away from the app, or no account is signed in. To install it now, restart the agent: that signs out every account on this computer.'
           : 'Automatic installs are off, so this waits for you. Restarting the agent installs it and signs out every account on this computer.'}
       </p>
       <RestartToUpdate version={update.latest} from={settings.current} restart={restart} />

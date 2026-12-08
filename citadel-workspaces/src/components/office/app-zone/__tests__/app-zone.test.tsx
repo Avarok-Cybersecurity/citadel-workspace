@@ -7,7 +7,7 @@ import { describe, expect, it, vi, type Mock } from 'vitest';
 import { act, render, screen, waitFor, fireEvent, type RenderResult } from '@testing-library/react';
 import type { AppInstall } from 'citadel-workspace-client-ts';
 import { AppZone } from '../AppZone';
-import { NO_GLUE, NO_PAGES, NO_TABS, ANSWER_TAKEN } from './doubles/no-tabs';
+import { NO_GLUE, NO_PAGES, NO_TABS, ANSWER_TAKEN, NO_INSTALL } from './doubles/no-tabs';
 import { AppZoneContext, zoneClaims, type AppZoneEnvironment, type AppZoneHandle, type AppZoneRuntime, type ZoneHost } from '../app-zone-environment';
 import { listedApps, type ListedApp } from '@/lib/citadel-apps/listing-model';
 import type { Tri } from '@/lib/citadel-apps/scope-options';
@@ -33,7 +33,7 @@ function env(w: Partial<World> = {}): TestEnvironment {
     data: {
       listing: async () => (world.listing === null ? { ok: false, refusal: 'Unavailable' } : { ok: true, value: world.listing }),
       installs: async () => (world.installs === null ? { ok: false, refusal: 'ServerFeatureUnavailable' } : { ok: true, value: world.installs }),
-      setDisabledForMe: async (_id: string, d: boolean) => ({ ok: true, value: d }), setPeerConsentForMe: ANSWER_TAKEN, uninstall: async () => ({ ok: false, refusal: 'Unavailable' }),
+      setDisabledForMe: async (_id: string, d: boolean) => ({ ok: true, value: d }), setPeerConsentForMe: ANSWER_TAKEN, install: NO_INSTALL, uninstall: async () => ({ ok: false, refusal: 'Unavailable' }),
     },
     // Nothing here presses "Try again": the data never fails to load.
     reload: (): void => undefined,

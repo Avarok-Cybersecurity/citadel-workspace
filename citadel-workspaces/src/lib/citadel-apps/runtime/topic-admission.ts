@@ -29,10 +29,11 @@ export const GROUP_GONE: string = 'That group no longer exists';
 export type Asked = 'asked' | 'failed' | 'gone';
 
 /**
- * Why a join left this session out: the owner's host declined it (`refused`), or no admission came
- * in time, whatever the reason on the way (`timeout`: the owner's app closed, an agent that did not answer).
+ * Why a join left this session out: the owner's host declined it (`refused`), the kernel does not
+ * let this member use the topic at all (`unavailable`: no host was asked), or no admission came in
+ * time, whatever the reason on the way (`timeout`: the owner's app closed, an agent that did not answer).
  */
-export type JoinOut = 'refused' | 'timeout';
+export type JoinOut = 'refused' | 'unavailable' | 'timeout';
 
 /** Where a join left this session: in the group, out of it and why, or facing a group that no longer exists. */
 export type Joined = 'in' | JoinOut | 'gone';
