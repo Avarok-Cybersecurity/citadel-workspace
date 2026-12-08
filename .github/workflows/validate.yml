@@ -716,6 +716,11 @@ jobs:
         # locally and failed in CI. The required flags are read off the lint
         # job below, so tightening CI is what makes this demand more.
         run: node scripts/check-lint-scripts-match-ci.mjs
+      - name: The dev ui container is healthy only when Vite serves the app
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        # Runs docker-compose.yml's own ui healthcheck against a real Vite: one whose config throws
+        # must read unhealthy (#361 went "Healthy" half a second after vite.config.ts threw).
+        run: node --test scripts/lib/ui-healthcheck.test.mjs
       - name: Every nginx location carries the full header set
         if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
         # add_header does not inherit into a block that adds any header of its
@@ -2406,6 +2411,8 @@ jobs:
           docker compose logs -t server 2>&1 | tail -50
           echo "=== internal-service logs ==="
           docker compose logs -t internal-service 2>&1 | tail -50
+          echo "=== ui (Vite) logs ==="
+          docker compose logs -t ui 2>&1 | tail -80
       - name: Clean Docker Build Cache
         run: |
           docker builder prune -af
@@ -2477,6 +2484,9 @@ jobs:
           echo "=== server (tail, ratchet noise dropped) ==="
           docker compose logs -t server 2>&1 \
             | grep -vE "ratchet_manager\.rs|endpoint_crypto_container" | tail -120
+          # Vite's own output: a vite.config.ts that threw at startup (#361) showed nowhere else.
+          echo "=== ui (Vite) ==="
+          docker compose logs -t ui 2>&1 | tail -80
           # The P2P causal chain, which a blind tail cannot show.
           #
           # Run 33347976897 (file-manager) needed exactly this and did not have
@@ -2601,6 +2611,8 @@ jobs:
           docker compose logs sync-wasm-client 2>&1 | tail -200
           docker compose logs -t server 2>&1 | tail -50
           docker compose logs -t internal-service 2>&1 | tail -50
+          echo "=== ui (Vite) logs ==="
+          docker compose logs -t ui 2>&1 | tail -80
       - name: Clean Docker Build Cache
         run: |
           docker builder prune -af
@@ -2681,6 +2693,9 @@ jobs:
           echo "=== server (tail, ratchet noise dropped) ==="
           docker compose logs -t server 2>&1 \
             | grep -vE "ratchet_manager\.rs|endpoint_crypto_container" | tail -120
+          # Vite's own output: a vite.config.ts that threw at startup (#361) showed nowhere else.
+          echo "=== ui (Vite) ==="
+          docker compose logs -t ui 2>&1 | tail -80
           # The P2P causal chain, which a blind tail cannot show.
           #
           # Run 33347976897 (file-manager) needed exactly this and did not have
