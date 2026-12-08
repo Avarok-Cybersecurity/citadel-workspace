@@ -10,6 +10,7 @@ import { Sheet, SheetContent, SheetTitle } from '@/components/ui/sheet';
 import { setPutAway, setSheetOpen, useCalendarSide, type CalendarSideState } from './calendar-side-store';
 import { SIDE_COLUMN_MIN_PX, sideShown, type SideShown } from './side-layout';
 import { useMinWidth } from '@/hooks/use-min-width';
+import { LoadingNote } from '../LoadingNote';
 
 const CalendarSide: React.LazyExoticComponent<typeof import('./CalendarSide').default> = lazy(() => import('./CalendarSide'));
 
@@ -25,7 +26,7 @@ export function CalendarSideHost(): JSX.Element | null {
   }, []);
   const shown: SideShown = sideShown(useMinWidth(SIDE_COLUMN_MIN_PX), side.putAway, side.fullWidthPages);
   if (me === null || shown === 'none') return null;
-  const body: JSX.Element = <Suspense fallback={null}><CalendarSide me={me} /></Suspense>;
+  const body: JSX.Element = <Suspense fallback={<LoadingNote text="Loading the Calendar…" at="inline" />}><CalendarSide me={me} /></Suspense>;
   if (shown === 'column') {
     return (
       <aside aria-label="Calendar" data-testid="calendar-side" className="flex h-full w-[400px] shrink-0 flex-col overflow-y-auto overflow-x-hidden border-l border-border/40 bg-muted/20 pt-[calc(3.5rem+var(--offline-banner-height,0px))]">

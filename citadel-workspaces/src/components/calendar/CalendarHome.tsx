@@ -31,6 +31,7 @@ import { GuideSlides } from './guide/GuideSlides';
 import type { GuideActions, GuideData } from './guide/guide-types';
 import { useGuide, type Guide } from './guide/use-guide';
 import type { OpenChip, CreateAt, OpenedChip } from '@/lib/calendar/grid-actions';
+import { LoadingNote } from './LoadingNote';
 
 const EventPopover: React.LazyExoticComponent<typeof import('./EventPopover').default> = lazy(() => import('./EventPopover'));
 
@@ -111,7 +112,7 @@ export function CalendarHome(props: CalendarHomeProps): JSX.Element {
         : guide.minimised !== null && <GuideRow minimised={guide.minimised} onMinimise={guide.minimise} onStart={guide.begin} said={guide.said} />}
       <ShowingBar mode={mode} context={context} sources={sources} on={on} loads={loads} onMode={setMode} onToggle={toggle} />
       {props.opened !== null && (
-        <Suspense fallback={null}>
+        <Suspense fallback={<LoadingNote text="Opening the event…" at={props.opened.anchor.getBoundingClientRect()} />}>
           <EventPopover key={props.opened.chip.id} anchor={props.opened.anchor} onClose={props.onCloseDetails}>
             {props.details(props.opened.chip, eventFacts(shown.entries.get(props.opened.chip.entryKey)))}
           </EventPopover>

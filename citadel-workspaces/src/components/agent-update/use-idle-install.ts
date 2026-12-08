@@ -7,9 +7,9 @@
  */
 import { useEffect } from 'react';
 import { askUpdater } from '@/lib/agent-update/requests';
-import { idleVerdict, installNow, type BusyReason, type IdleVerdict } from '@/lib/agent-update/idle-install';
+import { heldBack, idleVerdict, installNow, type BusyReason, type IdleVerdict, type UpdaterNow } from '@/lib/agent-update/idle-install';
 import { isWindowReport, startWindowActivity, type ActivityPorts, type Said, type WindowActivity } from '@/lib/agent-update/window-activity';
-import { agentUpdate, updaterSettings, type AgentUpdate, type UpdaterSettings } from '@/lib/agent-update/update-state';
+import { agentUpdate, installHeldBack, updaterSettings, type AgentUpdate, type UpdaterSettings } from '@/lib/agent-update/update-state';
 import { exportDrafts } from '@/lib/chat/draft-store';
 import { debugLog } from '@/lib/debug-config';
 import { fileTransferService } from '@/lib/file-transfer/service';
@@ -55,12 +55,14 @@ function pageActivityPorts(channel: BroadcastChannel): ActivityPorts {
 }
 
 function consider(activity: WindowActivity): void {
-  if (!instanceManager.isLeader) return;
   const settings: UpdaterSettings | null = updaterSettings.get();
   const update: AgentUpdate | null = agentUpdate.get();
   if (settings === null) return;
   const verdict: IdleVerdict = idleVerdict(activity.reports(), Date.now(), INTERVAL.AUTO_UPDATE_IDLE_MS, STALE_MS);
-  const version: string | null = installNow({ autoInstall: settings.autoInstall, ready: update?.ready === true ? update.latest : null, lastError: settings.lastError, asked }, verdict);
+  const now: UpdaterNow = { autoInstall: settings.autoInstall, ready: update?.ready === true ? update.latest : null, lastError: settings.lastError, asked };
+  installHeldBack.set(heldBack(now, verdict));
+  if (!instanceManager.isLeader) return;
+  const version: string | null = installNow(now, verdict);
   if (version === null) return;
   asked.add(version);
   askUpdater('UpdateApply').catch((e: unknown): void => debugLog('AgentUpdate', `the idle install of ${version} did not start`, e));

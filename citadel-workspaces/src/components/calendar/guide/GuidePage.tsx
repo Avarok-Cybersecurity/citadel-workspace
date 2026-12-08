@@ -15,6 +15,7 @@ import { dateKey } from '@/lib/calendar/grid-keyboard';
 import { Choices, ConfirmPage, FieldPage, PeoplePage, Question, type ChoiceItem } from './guide-parts';
 import { FilePage, SourcesPage } from './guide-pages-more';
 import type { GuideActions, GuideData } from './guide-types';
+import { LoadingNote } from '../LoadingNote';
 
 export interface GuidePageProps {
   readonly page: PageId;
@@ -46,7 +47,7 @@ function LengthChoices({ props }: { props: GuidePageProps }): JSX.Element {
     <>
       <Choices items={items} chosen={null} onChoose={(v: string): void => { if (v === CUSTOM) { setAsked(true); setAsking(true); } else props.onAnswer(v); }} />
       {asked && (
-        <Suspense fallback={null}>
+        <Suspense fallback={asking ? <LoadingNote text="Opening…" at="center" /> : null}>
           <CustomLengthDialog open={asking} initial={CUSTOM_LENGTH.start} onClose={(): void => setAsking(false)} onChoose={(m: number): void => { setAsking(false); props.onAnswer(String(m)); }} />
         </Suspense>
       )}

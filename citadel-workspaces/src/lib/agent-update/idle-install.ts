@@ -57,6 +57,16 @@ export interface UpdaterNow {
   readonly asked: ReadonlySet<string>;
 }
 
+/**
+ * Why a downloaded update is waiting, in words for under the setting: null when the setting is
+ * off, nothing is ready, an install failed (its error is shown instead) or one is starting.
+ */
+export function heldBack(updater: UpdaterNow, verdict: IdleVerdict): string | null {
+  if (!updater.autoInstall || updater.ready === null || updater.lastError !== null) return null;
+  if (updater.asked.has(updater.ready) || verdict.idle) return null;
+  return `Version ${updater.ready} will install once you are away: ${verdict.why}.`;
+}
+
 /** The version to install now, or null. */
 export function installNow(updater: UpdaterNow, verdict: IdleVerdict): string | null {
   if (!updater.autoInstall || updater.ready === null || updater.lastError !== null) return null;

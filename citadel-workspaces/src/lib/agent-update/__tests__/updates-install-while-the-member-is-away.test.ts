@@ -6,7 +6,7 @@
  * TEST FAKE: the window's ports (clock, input, channel, timer) are in-memory: they are its only I/O.
  */
 import { describe, expect, it } from 'vitest';
-import { idleVerdict, installNow, type IdleVerdict, type UpdaterNow, type WindowReport } from '../idle-install';
+import { heldBack, idleVerdict, installNow, type IdleVerdict, type UpdaterNow, type WindowReport } from '../idle-install';
 import { startWindowActivity, type ActivityPorts, type Said, type WindowActivity } from '../window-activity';
 
 const QUIET: number = 15 * 60_000;
@@ -45,6 +45,22 @@ describe('asking the agent to install', () => {
     expect(installNow({ ...ready, ready: null }, { idle: true })).toBeNull();
     expect(installNow({ ...ready, lastError: 'checksum' }, { idle: true })).toBeNull();
     expect(installNow({ ...ready, asked: new Set(['1.4.0']) }, { idle: true })).toBeNull();
+  });
+});
+
+describe('saying why an install waits', () => {
+  const ready: UpdaterNow = { autoInstall: true, ready: '1.4.0', lastError: null, asked: new Set() };
+  it('names the version and what holds it back while the member is not away', () => {
+    expect(heldBack(ready, { idle: false, why: 'a call or screen share is in progress' }))
+      .toBe('Version 1.4.0 will install once you are away: a call or screen share is in progress.');
+  });
+  it('says nothing once it may install, or with the setting off, nothing ready, a failure or an install asked for', () => {
+    const busy: IdleVerdict = { idle: false, why: 'x' };
+    expect(heldBack(ready, { idle: true })).toBeNull();
+    expect(heldBack({ ...ready, autoInstall: false }, busy)).toBeNull();
+    expect(heldBack({ ...ready, ready: null }, busy)).toBeNull();
+    expect(heldBack({ ...ready, lastError: 'checksum' }, busy)).toBeNull();
+    expect(heldBack({ ...ready, asked: new Set(['1.4.0']) }, busy)).toBeNull();
   });
 });
 
