@@ -76,7 +76,7 @@ export interface CalendarPaneProps {
   held: ReadonlySet<Capability>;
   /** Whether the member holds `EditMdx` on this node: who may change its own events. */
   mayEditNode: boolean;
-  /** Drawn in a column beside the page (side/CalendarSide.tsx): opens on Agenda, as on a phone. */
+  /** Drawn narrow rather than across the page: opens on Agenda, as on a phone. */
   narrow: boolean;
   /** The Calendar's installs that reach the member; null while not yet known. */
   installs: readonly { scope: InstallScope }[] | null;

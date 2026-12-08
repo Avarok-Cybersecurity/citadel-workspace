@@ -1,6 +1,6 @@
 /**
  * What shows while a part of the Calendar loaded on first use (the event popover, the custom
- * length dialog, the Calendar column) is still on its way: a short status where it will appear,
+ * length dialog) is still on its way: a short status where it will appear,
  * so a click is seen to have been heard.
  */
 import type { CSSProperties } from 'react';

@@ -3,7 +3,7 @@
  * decided exactly as a tab decides it (use-placed-app.ts over the page's apps data), bound through
  * the page's runtime as a glue tab is (use-glue-binding.ts), with its core loaded, and its notices
  * under the member's settings (notice-gate.ts). Used by the background work, by the settings a
- * member reaches from the workspace's own Settings, and by the Calendar beside every page; each binding takes one of the page's instance
+ * member reaches from the workspace's own Settings; each binding takes one of the page's instance
  * slots for as long as it is mounted.
  *
  * The binding is not a tab: `bindGlue` reads only the install and the manifest, so `tabId` names
@@ -19,7 +19,6 @@ import { usePlacedApp, type PlacedApp, type PlaceholderActions } from '@/compone
 import { placeholderFor, type PlaceholderView } from '@/components/office/app-zone/AppZoneRequired';
 import { recordAppNoticeDelivery } from '@/lib/citadel-apps/app-notice-delivery';
 import { CALENDAR_APP_ID } from '@/lib/calendar/app-id';
-import type { GlueInstance } from '@/lib/citadel-apps/host/glue-instance';
 import { CalendarEngine } from '@/lib/calendar/engine/calendar-engine';
 import { intlOffsetAt } from '@/lib/calendar/engine/intl-offsets';
 import { loadCalendarWasm } from '@/lib/calendar/engine/load-calendar-wasm';
@@ -38,11 +37,8 @@ export type CalendarReach =
   | { readonly kind: 'placeholder'; readonly view: PlaceholderView; readonly actions: PlaceholderActions; readonly icon: AppIcon | null }
   /** Its binding stopped or its core did not load: `why` says why, for a member to read. */
   | { readonly kind: 'absent'; readonly why: string }
-  /**
-   * `name`: the Calendar's, as its manifest says it, for what is listed from it. `tab`: what was
-   * bound, and `glue` the instance, for a view that draws the Calendar itself (side/CalendarSide.tsx).
-   */
-  | { readonly kind: 'ready'; readonly ports: CalendarPorts; readonly engine: CalendarEngine; readonly name: string; readonly tab: AppTabMount; readonly glue: GlueInstance };
+  /** `name`: the Calendar's, as its manifest says it, for what is listed from it. `tab`: what was bound. */
+  | { readonly kind: 'ready'; readonly ports: CalendarPorts; readonly engine: CalendarEngine; readonly name: string; readonly tab: AppTabMount };
 
 interface WithCalendarProps {
   me: string;
@@ -69,11 +65,10 @@ function Bound({ runtime, tab, children }: { runtime: AppZoneRuntime; tab: AppTa
   if (engine === 'failed') return <>{children({ kind: 'absent', why: 'The Calendar could not be loaded. Reload the page to try again.' })}</>;
   if (ports === null || engine === 'loading') return <>{children({ kind: 'waiting' })}</>;
   if (binding.kind !== 'bound') throw new Error('the Calendar has ports with no binding');
-  return <>{children({ kind: 'ready', ports, engine, name: tab.manifest.name, tab, glue: binding.instance })}</>;
+  return <>{children({ kind: 'ready', ports, engine, name: tab.manifest.name, tab })}</>;
 }
 
-/** The same, inside a zone environment a caller already provides (one apps read for the caller and the Calendar). */
-export function WithCalendarHere({ me, purpose, children }: WithCalendarProps): JSX.Element {
+function Placed({ me, purpose, children }: WithCalendarProps): JSX.Element {
   const env: AppZoneEnvironment | null = useContext(AppZoneContext);
   if (env === null) throw new Error('WithCalendar renders its own zone environment');
   const { view, waiting, actions, facts }: PlacedApp = usePlacedApp({ app: CALENDAR_APP_ID, zone: purpose, height: 0, floor: null }, env, 'tab', null);
@@ -93,7 +88,7 @@ export function WithCalendarHere({ me, purpose, children }: WithCalendarProps): 
 export function WithCalendar(props: WithCalendarProps): JSX.Element {
   return (
     <AppZonePage nodeId={WORKSPACE_ROOT_ID} runtime={pageZoneRuntime}>
-      <WithCalendarHere {...props} />
+      <Placed {...props} />
     </AppZonePage>
   );
 }

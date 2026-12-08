@@ -86,7 +86,7 @@ export function mountCalendarAs(glue: GlueInstance, me: string, mayEditNode: boo
   );
 }
 
-/** The Calendar as the column beside the page draws it (side/CalendarSide.tsx), as `install`; returns its unmount. */
+/** The Calendar drawn other than as its tab (narrow, not the tab), as `install`; returns its unmount. */
 export function mountColumnAs(glue: GlueInstance, me: string, install: AppInstall, manifest: AppManifest): () => void {
   const state: WorkspaceState = { nodes: { n1: NODE }, members: {}, workspace: { metadata: [] } } as unknown as WorkspaceState;
   return render(

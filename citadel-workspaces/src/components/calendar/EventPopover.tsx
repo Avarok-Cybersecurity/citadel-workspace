@@ -1,7 +1,8 @@
 /**
- * An event's details in a small popover beside the chip that opened it, by click, tap or Enter: to
- * its side on a wider screen, below it on a phone, flipping where there is no room, never wider than the
- * screen, scrolling within itself when taller. Escape or a click outside closes it, and focus goes
+ * An event's details in a small popover at the chip that opened it, by click, tap or Enter: beside
+ * it on a wider screen where the side has room for the whole popover, otherwise below it (above
+ * where below has no room), never wider than the screen, scrolling within itself when taller. An
+ * Agenda row spans the page, so it opens below the row: put beside, it was pushed off the screen. Escape or a click outside closes it, and focus goes
  * back to the chip. Loaded only when an event is first opened (CalendarHome.tsx).
  */
 import { useMemo, type ReactNode, type RefObject } from 'react';
@@ -10,6 +11,21 @@ import { useMinWidth } from '@/hooks/use-min-width';
 
 /** Narrower than this a chip is most of a column wide, so its popover opens below it, not beside. */
 const BESIDE_MIN_PX: number = 640;
+/** The popover's width (`w-[min(360px,…)]` below), its gap from the chip, and the margin it keeps from the screen's edge. */
+const WIDTH_PX: number = 360;
+const GAP_PX: number = 8;
+const EDGE_PX: number = 12;
+
+type Side = 'right' | 'left' | 'bottom';
+
+/** Beside the chip only where that side holds the whole popover; below it otherwise. */
+export function sideFor(anchor: { left: number; right: number }, viewportWidth: number, wide: boolean): Side {
+  const needs: number = WIDTH_PX + GAP_PX + EDGE_PX;
+  if (!wide) return 'bottom';
+  if (viewportWidth - anchor.right >= needs) return 'right';
+  if (anchor.left >= needs) return 'left';
+  return 'bottom';
+}
 
 export interface EventPopoverProps {
   /** The chip it describes: what it sits beside and gives focus back to. */
@@ -20,13 +36,14 @@ export interface EventPopoverProps {
 
 export default function EventPopover({ anchor, onClose, children }: EventPopoverProps): JSX.Element {
   const ref: RefObject<HTMLElement> = useMemo(() => ({ current: anchor }), [anchor]);
-  const beside: boolean = useMinWidth(BESIDE_MIN_PX);
+  const wide: boolean = useMinWidth(BESIDE_MIN_PX);
+  const side: Side = useMemo(() => sideFor(anchor.getBoundingClientRect(), window.innerWidth, wide), [anchor, wide]);
   return (
     <PopoverPrimitive.Root open onOpenChange={(open: boolean): void => { if (!open) onClose(); }}>
       <PopoverPrimitive.Anchor virtualRef={ref} />
       <PopoverPrimitive.Portal>
         <PopoverPrimitive.Content
-          side={beside ? 'right' : 'bottom'} align={beside ? 'start' : 'center'} sideOffset={8} collisionPadding={12}
+          side={side} align="start" sideOffset={GAP_PX} collisionPadding={EDGE_PX}
           // EventDetails puts focus on its title, so a screen reader starts with what the event is.
           onOpenAutoFocus={(e: Event): void => e.preventDefault()}
           onCloseAutoFocus={(e: Event): void => { e.preventDefault(); if (anchor.isConnected) anchor.focus(); }}

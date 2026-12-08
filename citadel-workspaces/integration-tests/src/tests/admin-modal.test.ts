@@ -285,8 +285,8 @@ async function runTest(): Promise<boolean> {
       await addNodeBtn.click();
       await sleep(500);
 
-      // Fill the NodeManagementModal. Scoped to the dialog: the Calendar column beside the page has
-      // its own form (its submit button matched the unscoped locator and the click hit the overlay).
+      // Fill the NodeManagementModal. Scoped to the dialog: a form on the page behind it once matched
+      // the unscoped submit locator and the click hit the overlay.
       const modal = page.getByRole('dialog');
       const nameInput = modal.locator('input#name, input[id="name"]').first();
       if (await isVisibleWithin(nameInput, 3000)) {

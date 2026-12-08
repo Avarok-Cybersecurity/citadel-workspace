@@ -36,9 +36,11 @@ export function useEverything(ports: CalendarPorts, engine: CalendarEngine, sour
     if (!active) return undefined;
     let live: boolean = true;
     const set = (id: string, load: SourceLoad): void => { if (live) setLoads((held: ReadonlyMap<string, SourceLoad>) => new Map(held).set(id, load)); };
+    // A re-read keeps what was read until the new set arrives: marked loading, a page's events left the screen meanwhile.
+    const loading = (id: string): void => { if (live) setLoads((held: ReadonlyMap<string, SourceLoad>) => (held.get(id)?.kind === 'ready' ? held : new Map(held).set(id, { kind: 'loading' }))); };
     const pages: CalendarSource[] = sources.filter((s: CalendarSource) => s.kind === 'page' && s.id !== contextId).slice(0, MAX_EVERYTHING_PAGES);
     const read = (s: CalendarSource): void => {
-      set(s.id, { kind: 'loading' });
+      loading(s.id);
       readPage(ports, engine, s.nodeId as string).then((entries: CalendarEntry[]): void => set(s.id, { kind: 'ready', entries }), (e: unknown): void => {
         if (!(e instanceof PortRefused)) console.error(`[calendar] reading ${s.id} for the everything view failed`, e);
         set(s.id, failure(e));

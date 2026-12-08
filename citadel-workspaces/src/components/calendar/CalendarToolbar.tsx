@@ -3,7 +3,7 @@
  * and New. Each control is a labelled button of at least 44px; on a phone the views wrap to a
  * second row rather than shrink.
  */
-import { ChevronLeft, ChevronRight, Plus } from 'lucide-react';
+import { ArrowLeft, ChevronLeft, ChevronRight, Plus } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 import type { CalendarView } from '@/lib/calendar/store';
@@ -28,13 +28,23 @@ interface CalendarToolbarProps {
   onView: (view: CalendarView) => void;
   /** Null while no event can be made here: no New button is drawn rather than one that does nothing. */
   onNew: (() => void) | null;
+  /** A day opened from a grid: "Back to December 2026" and what returns there. Null otherwise. */
+  back: { label: string; go: () => void } | null;
 }
 
 const TARGET: string = 'h-[44px] min-w-[44px]';
 
-export function CalendarToolbar({ view, heading, context, onToday, onStep, onView, onNew }: CalendarToolbarProps): JSX.Element {
+export function CalendarToolbar({ view, heading, context, onToday, onStep, onView, onNew, back }: CalendarToolbarProps): JSX.Element {
   return (
     <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-2" data-testid="calendar-toolbar">
+      {back !== null && (
+        <div className="basis-full">
+          <Button variant="ghost" className={cn(TARGET, '-ml-2 gap-1.5 px-2')} onClick={back.go} data-testid="calendar-back">
+            <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+            <span>{back.label}</span>
+          </Button>
+        </div>
+      )}
       {/* A basis, not flex-1: with a zero basis the row stayed on the views' line and shrank under them. */}
       <div className="flex min-w-0 grow basis-[280px] items-center gap-1">
         <Button variant="outline" className={TARGET} onClick={onToday}>Today</Button>

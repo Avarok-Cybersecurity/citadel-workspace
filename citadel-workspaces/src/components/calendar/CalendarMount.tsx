@@ -36,7 +36,6 @@ import { pageOpenedFiles } from '@/lib/citadel-apps/runtime/page-opened-files';
 import { UnreadablePanel } from './UnreadablePanel';
 import { RecoveryNotice } from '@/components/recovery-route/RecoveryNotice';
 import { recovery } from '@/lib/recovery-route/recovery';
-import { useNeedsFullWidth } from './side/calendar-side-store';
 import './calendar.css';
 
 type EngineState = { kind: 'loading' } | { kind: 'ready'; engine: CalendarEngine } | { kind: 'failed' };
@@ -47,8 +46,6 @@ function Status({ children }: { children: React.ReactNode }): JSX.Element {
 
 /** The Calendar as a node's tab shows it. */
 export function CalendarMount(props: GlueTabProps): JSX.Element {
-  // The tab is the whole Calendar, so the one beside the page (side/) steps aside while it is open.
-  useNeedsFullWidth(true);
   // Only the tab takes the files a member opened in the Calendar (the inbox's 'node_tab' surface):
   // the column and a chat's Calendar took them too, and the last to register won, so a file opened
   // from the file browser went to the column, which then stepped aside for the tab and dropped it.
