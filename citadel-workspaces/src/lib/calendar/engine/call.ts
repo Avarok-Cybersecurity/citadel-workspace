@@ -2,10 +2,13 @@
  * One glue call, typed at the engine's edge: the core's refusal is rethrown as a
  * `CalendarRefusal` with the core's code; the core trapping (a Rust panic is a wasm trap) as a
  * `CalendarPanic`, the Calendar's own fault, so one nothing caught reaches the Calendar's error
- * screen (components/office/app-zone/boundary) and no other app's; anything else as it was.
+ * screen (components/office/app-zone/boundary) and no other app's; anything else as it was. A trap
+ * also poisons the instance, so Reload app gets a fresh one (core-instance.ts); a call on an engine
+ * made over a replaced instance is a `CalendarPanic` too, but poisons nothing.
  */
 import { AppFault } from '@/lib/citadel-apps/app-fault';
 import { CALENDAR_APP_ID } from '../app-id';
+import { markCorePoisoned, STALE_CORE } from './core-instance';
 import type { Refusal } from '../generated/Refusal';
 import type { RefusalCode } from '../generated/RefusalCode';
 
@@ -41,7 +44,11 @@ export function call<T>(body: () => unknown): T {
     return body() as T;
   } catch (thrown: unknown) {
     if (isRefusal(thrown)) throw new CalendarRefusal(thrown);
-    if (thrown instanceof WebAssembly.RuntimeError) throw new CalendarPanic(thrown);
+    if (thrown instanceof WebAssembly.RuntimeError) {
+      markCorePoisoned();
+      throw new CalendarPanic(thrown);
+    }
+    if (thrown instanceof Error && thrown.message === STALE_CORE) throw new CalendarPanic(thrown);
     throw thrown;
   }
 }

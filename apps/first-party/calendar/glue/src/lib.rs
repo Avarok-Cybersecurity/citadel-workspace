@@ -33,6 +33,12 @@ use wasm_bindgen::prelude::*;
 
 type Answer = Result<JsValue, JsValue>;
 
+/// Instantiation's start function, empty. It exists so the glue's `__wbg_reset_state`, which
+/// always calls one, can put a fresh instance in place of one that trapped
+/// (citadel-workspaces/src/lib/calendar/engine/core-instance.ts).
+#[wasm_bindgen(start)]
+fn start() {}
+
 /// The core's zoned questions, bound to the page's offsets.
 #[wasm_bindgen]
 pub struct CalendarEngine {
