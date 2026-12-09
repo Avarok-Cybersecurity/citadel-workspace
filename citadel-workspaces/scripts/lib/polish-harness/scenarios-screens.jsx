@@ -2,6 +2,8 @@
  * The main screens, assembled from the real components with typed-in input. For the UX Oracle's captures
  * and for the geometry walker; nothing here replaces a component.
  */
+import { useContext } from 'react';
+import { createPortal } from 'react-dom';
 import { MemoryRouter } from 'react-router-dom';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { SidebarProvider } from '@/components/ui/sidebar';
@@ -14,6 +16,9 @@ import { SettingsModal } from '@/components/SettingsModal';
 import { DevModeOnly } from '@/components/DevModeOnly';
 import { LeaderIndicator } from '@/components/ui/leader-indicator';
 import { OfficeLayout } from '@/components/office/OfficeLayout';
+import { OfficeHeaderSlotContext } from '@/components/office/office-header-slot';
+import { TabRow } from '@/components/office/tabs/TabRow';
+import { Tabs } from '@/components/ui/tabs';
 import { WORKSPACE_ROOT_ID } from '@/lib/workspace-constants';
 import Landing from '@/pages/Landing';
 import { ADA } from './scenarios-people.jsx';
@@ -70,6 +75,27 @@ function OfficeHeader() {
   );
 }
 
+const MOVED_TABS = [{ key: 'content', kind: 'content' }, { key: 'chat', kind: 'chat' }, { key: 'app:calendar', kind: 'app', appId: 'calendar' }];
+/** The node's tab row moved up into the header, as NodeTabs moves it while a chat shows a document beside it. */
+function MovedTabs() {
+  const slot = useContext(OfficeHeaderSlotContext);
+  return slot === null ? null : createPortal(<Tabs value="content"><TabRow tabs={MOVED_TABS} names={new Map()} menu={null} onAdd={NOTHING} trailing={null} inHeader /></Tabs>, slot);
+}
+
+/** The header holding the moved tabs, in a pane `?bar=` px wide: what the app leaves it beside the sidebar and a side panel. */
+function OfficeHeaderTabs() {
+  const bar = Number(new URLSearchParams(window.location.search).get('bar') ?? window.innerWidth);
+  return (
+    <Shell route="/workspace?nodeId=standup" state={DEEP}>
+      <div style={{ width: bar }} data-testid="office-header-pane">
+        <OfficeLayout title={DEEP.nodes.standup.name} nodeId="standup" isEditing={false} onEditToggle={NOTHING} canEdit>
+          <MovedTabs />
+        </OfficeLayout>
+      </div>
+    </Shell>
+  );
+}
+
 const settingsTab = (tab) => () => <Shell><SettingsModal open onOpenChange={NOTHING} tab={tab} /></Shell>;
 /** Advanced, beside the top bar's Dev mode gate as TopBar mounts it, so a check sees the badge come and go. */
 const AdvancedSettings = () => (
@@ -80,4 +106,4 @@ const AdvancedSettings = () => (
 );
 const SignIn = () => <Shell><Landing /></Shell>;
 
-export const SCREEN_SCENARIOS = { settings: settingsTab('general'), 'settings-connections': settingsTab('connections'), 'settings-appearance': settingsTab('appearance'), 'settings-privacy': settingsTab('privacy'), 'settings-notifications': settingsTab('notifications'), 'settings-advanced': AdvancedSettings, landing: SignIn, 'office-header': OfficeHeader };
+export const SCREEN_SCENARIOS = { settings: settingsTab('general'), 'settings-connections': settingsTab('connections'), 'settings-appearance': settingsTab('appearance'), 'settings-privacy': settingsTab('privacy'), 'settings-notifications': settingsTab('notifications'), 'settings-advanced': AdvancedSettings, landing: SignIn, 'office-header': OfficeHeader, 'office-header-tabs': OfficeHeaderTabs };

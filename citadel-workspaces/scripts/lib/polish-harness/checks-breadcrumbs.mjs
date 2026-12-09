@@ -43,4 +43,27 @@ async function breadcrumbsFitTheHeader({ page, url, viewport }) {
   else assert.deepEqual([m.ancestors, m.collapsed], [3, 0], 'at desktop width every level is shown');
 }
 
-export const BREADCRUMB_CHECKS = { breadcrumbsFitTheHeader };
+/**
+ * From 768px the header is one row, also while a node's tabs stand in it (NodeTabs moves them up while
+ * a chat shows a document beside it). Wrapping is for a phone, where the trail takes a row to itself;
+ * at desktop width it put the actions on a second row and grew the header from 61px to 105px, in a pane
+ * as wide as the app leaves the header beside its sidebar and a side panel.
+ */
+const PANE_WIDTHS = [480, 624, 768, 1024];
+
+async function theHeaderIsOneRowWithTheTabsInIt({ page, url, viewport }) {
+  if (viewport.width < 768) return;
+  for (const bar of PANE_WIDTHS) {
+    await page.goto(`${url('office-header-tabs')}&bar=${bar}`);
+    await page.getByTestId('node-tab-row').waitFor({ state: 'visible' });
+    await settled(page);
+    const m = await page.evaluate(() => {
+      const el = (id) => document.querySelector(`[data-testid="${id}"]`);
+      const parts = ['hierarchy-breadcrumbs', 'office-header-slot', 'office-header-actions'].map((id) => el(id).getBoundingClientRect());
+      return { lastTop: Math.max(...parts.map((r) => r.top)), firstBottom: Math.min(...parts.map((r) => r.bottom)), height: el('hierarchy-breadcrumbs').parentElement.getBoundingClientRect().height };
+    });
+    assert.ok(m.lastTop < m.firstBottom, `in a ${bar}px pane the header wraps to a second row (${Math.round(m.height)}px tall)`);
+  }
+}
+
+export const BREADCRUMB_CHECKS = { breadcrumbsFitTheHeader, theHeaderIsOneRowWithTheTabsInIt };
