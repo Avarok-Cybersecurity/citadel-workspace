@@ -5,9 +5,11 @@
  *
  * A push carries the server's wake notice and nothing else: no content, no sender. Inside the
  * push service's P-256 layer the notice is sealed to this device's ML-KEM-768 wake key, which
- * only this worker holds; a push that does not open with it (another key, altered, or no inner
- * layer at all) is dropped, never shown. Every wake shows the same generic notification, one at
- * a time under one tag. Clicking it opens or focuses the app and hands the opened notice to the
+ * only this worker holds; a push that does not open with it (another key, altered, no inner
+ * layer at all, or a device whose wake key was lost) hands the page no notice and shows none of
+ * its text. It still shows the generic notification: WebKit revokes the subscription of a worker
+ * whose push shows nothing (`userVisibleOnly`), which would end push on iOS for good. Every push
+ * shows the same generic notification, one at a time under one tag. Clicking it opens or focuses the app and hands the opened notice to the
  * page, which runs the wake path (src/lib/push/wake.ts) and fetches what is waiting.
  *
  * The page asks for the wake key's public half to register with (src/lib/push/push-browser.ts)
@@ -110,7 +112,8 @@
 
   scope.addEventListener('push', function (event) {
     event.waitUntil(openedNotice(event.data).then(showWake, function (error) {
-      scope.console.warn('[push] dropped a push that is not a wake notice sealed to this device: ' + ((error && (error.code || error.message)) || error));
+      scope.console.warn('[push] a push that is not a wake notice sealed to this device; shown without a notice: ' + ((error && (error.code || error.message)) || error));
+      return showWake(null);
     }));
   });
 
