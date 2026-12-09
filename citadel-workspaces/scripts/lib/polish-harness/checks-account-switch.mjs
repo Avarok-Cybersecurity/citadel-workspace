@@ -31,7 +31,7 @@ async function aSignedOutRowSaysSo({ page, url, viewport }) {
 
 /**
  * The sign-in a signed-out row opens fits the screen, says why inside its card, starts in the
- * empty password field with the username filled, has a 44px submit, and closes on Escape.
+ * empty password field with the username filled, has a 44px submit and Back, and closes on Escape.
  */
 async function theSignInSaysWhy({ page, url, viewport }) {
   await page.goto(url('sign-in-signed-out'));
@@ -48,6 +48,9 @@ async function theSignInSaysWhy({ page, url, viewport }) {
   assert.equal(await page.evaluate(() => document.activeElement?.id), 'password', 'the cursor is not in the password field');
   const submit = await page.getByTestId('login-submit').boundingBox();
   assert.ok(submit.height >= 44 && inside(submit, card), `the submit ${JSON.stringify(submit)} is not a 44px target inside the form`);
+  // Beside the heading's long text it was squeezed to 16x32, under even WCAG's 24px floor.
+  const back = await page.getByRole('button', { name: 'Back' }).boundingBox();
+  assert.ok(back.width >= 44 && back.height >= 44, `Back is a ${Math.round(back.width)}x${Math.round(back.height)} target (needs 44)`);
   await page.keyboard.press('Escape');
   await page.getByTestId('sign-in-closed').waitFor({ timeout: 3000 });
 }
