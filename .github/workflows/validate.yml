@@ -1146,6 +1146,9 @@ jobs:
       - name: A wait for a log line finds a late line, and fails at its deadline with the log's tail
         if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
         run: bash scripts/test-wait-for-log-line.sh
+      - name: An integration batch's restart waits out a port the last server still holds
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        run: bash scripts/test-wait-for-ports-released.sh
       - name: The agent README names the directory that holds the account
         if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
         run: node scripts/check-agent-readme-names-the-data-dir.mjs

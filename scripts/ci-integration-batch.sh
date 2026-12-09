@@ -65,9 +65,27 @@ mkdir -p "$out/screenshots" "$out/teardown"
 
 # Down with volumes, then up from the images already loaded. A stack that will not come back is
 # that spec's failure (the next spec tries again), with the logs that say why.
+#
+# Between the two, the stack's ports must be free, as they are on a fresh runner: with host
+# networking a stopped server leaves its accepted connections in TIME_WAIT on its own port, and a
+# server started inside that minute exits "Address already in use" (job 148166306336, test:tree-move).
+# The ports are read, not listed: the TCP ports listening before a down and not after it, kept
+# across restarts so a stack that a failed restart left half up still has every port waited for.
+# Linux holds TIME_WAIT for 60 s (TCP_TIMEWAIT_LEN, fixed at compile time); twice that is the bound.
+PORT_RELEASE_SECONDS=120
+stack_ports=""
+listening() { ss -Htln | awk '{ n = split($4, a, ":"); print a[n] }' | sort -u; }
+
 restart_stack() {
-  docker compose down -v --remove-orphans \
-    && timeout --kill-after=30s "${start_minutes}m" docker compose up -d --no-build --wait
+  local before after
+  before="$(listening)"
+  docker compose down -v --remove-orphans || return 1
+  after="$(listening)"
+  stack_ports="$(printf '%s\n' "$stack_ports" "$(comm -23 <(printf '%s\n' "$before") <(printf '%s\n' "$after"))" | grep . | sort -u || true)"
+  [ -n "$stack_ports" ] || { echo "::error::no port of the stack was listening before the down"; return 1; }
+  # shellcheck disable=SC2086 # one port per word
+  "$ROOT/scripts/wait-for-ports-released.sh" "$PORT_RELEASE_SECONDS" $stack_ports || return 1
+  timeout --kill-after=30s "${start_minutes}m" docker compose up -d --no-build --wait
 }
 
 declare -a rows=()
