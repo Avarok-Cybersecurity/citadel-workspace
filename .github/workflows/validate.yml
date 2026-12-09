@@ -484,13 +484,14 @@ jobs:
   # only when the setup it needs (checkout, install, the two client builds) did not finish.
   fast-gates:
     name: Tier 0 - every cheap gate
-    # Measured ~1-2 min of setup and ~6 of gates; the budget is headroom over that.
-    timeout-minutes: 20
-    runs-on: >-
-      ${{ vars.CITADEL_MAC_RUNNER == '1'
-          && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
-          && fromJSON('["self-hosted","macOS","ARM64","apple-48gb-metal"]')
-          || 'ubuntu-24.04' }}
+    # Hosted, not the shared Mac. Every other job needs this one, so its wait and its runtime are
+    # on every run's critical path, and the Mac makes both unpredictable: 124 Mac runs since
+    # 2026-11-25 took a median 9.2 min, p90 13.4, max 19.4, and 7 were cancelled, including run
+    # 48400248662's, which waited 33 min for a Mac slot and then hit this 20-minute timeout (the
+    # Mac is shared with local agents' builds at load ~40). Perf-sensitive jobs stay off it. The
+    # budget is headroom over the Mac's slowest green run, re-measured on ubuntu-24.04 in this PR.
+    timeout-minutes: 30
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
         with:
