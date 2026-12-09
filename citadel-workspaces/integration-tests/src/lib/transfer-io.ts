@@ -33,16 +33,22 @@ export async function openSendDialog(page: Page): Promise<boolean> {
 }
 
 /**
- * The receiver clicks the completed file in its bubble and the browser downloads it, as in
- * a-received-picture-opens-and-downloads.spec.ts: the bytes come from the receiver's agent
- * over ReadPulledFileChunk. Null when no download came.
+ * The receiver chooses Download from the completed bubble's menu and the browser downloads it:
+ * the bytes come from the receiver's agent over ReadPulledFileChunk. Null when no download came.
+ *
+ * The menu, not a click on the file: a click opens the file in the app registered for its
+ * extension, and a .txt opens in Citadel Docs (a-received-file-opens-in-its-app.test.tsx). Only a
+ * file no app opens downloads on a click, as the picture does in
+ * a-received-picture-opens-and-downloads.spec.ts.
  */
 export async function downloadReceived(page: Page, fileName: string, withinMs: number): Promise<Uint8Array | null> {
-  const open: Locator = page.locator('[data-testid="file-transfer-bubble"][data-transfer-state="complete"]')
-    .filter({ hasText: fileName }).getByTestId('file-transfer-open');
-  if (!(await isVisibleWithin(open, withinMs))) return null;
+  const menu: Locator = page.locator('[data-testid="file-transfer-bubble"][data-transfer-state="complete"]')
+    .filter({ hasText: fileName }).getByTestId('chat-file-menu');
+  if (!(await isVisibleWithin(menu, withinMs))) return null;
   try {
-    const [download]: [Download, void] = await Promise.all([page.waitForEvent('download', { timeout: withinMs }), open.click()]);
+    await menu.click();
+    const item: Locator = page.getByTestId('chat-file-download');
+    const [download]: [Download, void] = await Promise.all([page.waitForEvent('download', { timeout: withinMs }), item.click({ timeout: withinMs })]);
     return new Uint8Array(await readFile(await download.path()));
   } catch (error: unknown) {
     console.log(`  ${fileName}: no download: ${String(error)}`);

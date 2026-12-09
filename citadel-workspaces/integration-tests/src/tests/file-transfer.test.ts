@@ -8,7 +8,7 @@
  * 5. Bob is offered it, accepts, and the bubble reaches `complete`
  * 6. Alice sends three more; Bob accepts each
  * 7. Bob's FILES list shows all four, newest first
- * 8. Bob downloads each from its bubble, and the bytes equal what Alice sent
+ * 8. Bob downloads each from its bubble's menu, and the bytes equal what Alice sent
  *
  * The verdict is judgeFileTransfers (lib/transfer-verdict.ts): a refused send, a file never
  * offered or never completed, bytes that differ, or a FILES list that is not exactly the four
