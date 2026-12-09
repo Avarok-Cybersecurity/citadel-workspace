@@ -1,4 +1,5 @@
 import type { Config } from "tailwindcss";
+import plugin from "tailwindcss/plugin";
 
 /**
  * The Calendar's sources. Their classes are not in the stylesheet every page loads: the Calendar
@@ -249,5 +250,10 @@ export default {
       },
     },
   },
-  plugins: [require("tailwindcss-animate"), require("@tailwindcss/typography")],
+  plugins: [
+    require("tailwindcss-animate"),
+    require("@tailwindcss/typography"),
+    // `coarse:` is a touch screen's: its targets are held to --touch-target (index.css), a mouse's are not.
+    plugin(({ addVariant }) => { addVariant("coarse", "@media (pointer: coarse)"); }),
+  ],
 } satisfies Config;
