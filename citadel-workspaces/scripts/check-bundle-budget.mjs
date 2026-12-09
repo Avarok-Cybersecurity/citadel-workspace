@@ -443,8 +443,13 @@ const dist = join(root, 'dist');
  * Calendar to the chat: the zone data port's `install` (zone-data.ts), which the page's apps
  * data carries on every signed-in page. The rest of it (the chat install choice, the column's
  * chat picker, the answer-together buttons) is in lazy chunks, off the critical path.
+ *
+ * 361.5 -> 361.6 (2026-12-09; measured 361.49 locally, over 361.5 in CI), #400's phone fixes on
+ * the landing path: Back's 44px box in Login.tsx, the landing row's flex-wrap gap-x-4 gap-y-1,
+ * and text-destructive-emphasis on the hand-off. They are shared-stylesheet classes (153.60 ->
+ * 153.83 kB raw), so they load with the landing page. 361.6 leaves ~110 B, as at 361.2.
  */
-const BUDGET_KB = 361.5;
+const BUDGET_KB = 361.6;
 
 /**
  * Assets that must stay OFF the critical path, by the file name the build gives them: what a
