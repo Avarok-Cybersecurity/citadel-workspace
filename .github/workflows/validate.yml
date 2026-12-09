@@ -3648,11 +3648,9 @@ jobs:
       - tenant-worker-tests
     # It only reads a JSON blob; the timeout is the house rule, not a need.
     timeout-minutes: 5
-    runs-on: >-
-      ${{ vars.CITADEL_MAC_RUNNER == '1'
-          && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
-          && fromJSON('["self-hosted","macOS","ARM64","apple-48gb-metal"]')
-          || 'ubuntu-24.04' }}
+    # Hosted, never the Mac: a seconds-long job queued behind Mac slots held every run's verdict, and
+    # a superseded run's aggregate left queued on the Mac after cancel blocked its concurrency group.
+    runs-on: ubuntu-24.04
     steps:
       - name: Every validation job succeeded
         env:
