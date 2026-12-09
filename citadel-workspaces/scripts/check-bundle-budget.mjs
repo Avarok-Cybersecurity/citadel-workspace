@@ -443,8 +443,14 @@ const dist = join(root, 'dist');
  * Calendar to the chat: the zone data port's `install` (zone-data.ts), which the page's apps
  * data carries on every signed-in page. The rest of it (the chat install choice, the column's
  * chat picker, the answer-together buttons) is in lazy chunks, off the critical path.
+ *
+ * 361.5 -> 361.8 (2026-12-09; measured 361.7), Reload on an out-of-date tab waiting for the new
+ * service worker to finish installing before it reloads (apply-waiting-update.ts, a bounded
+ * install wait and one shared attempt), and the deploy banner's "Updating…" state. It stays
+ * eager: the tab running it is by definition a superseded build, whose lazy chunks a deploy may
+ * already have removed from the server, so the recovery path cannot depend on fetching one.
  */
-const BUDGET_KB = 361.5;
+const BUDGET_KB = 361.8;
 
 /**
  * Assets that must stay OFF the critical path, by the file name the build gives them: what a
