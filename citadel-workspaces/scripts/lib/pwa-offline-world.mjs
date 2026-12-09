@@ -13,7 +13,8 @@
  *   "the agent module failed to load: TypeError: Failed to fetch", and the check, which listens
  *   across the reload, blamed the offline start for it.
  */
-import { spawnPreview } from './preview-world.mjs';
+import { connect } from 'node:net';
+import { endPreviewGroup, spawnPreviewGroup } from './preview-world.mjs';
 
 const POLL_MS = 250;
 
@@ -23,6 +24,18 @@ async function answers(origin) {
   } catch {
     return false; // Not listening.
   }
+}
+
+/**
+ * Whether a FRESH connection to the port is accepted. Not `fetch`: its pool keeps a socket alive
+ * across calls, so a stopped server could look up through a connection opened before the stop.
+ */
+function accepts(port) {
+  return new Promise((resolve) => {
+    const socket = connect({ host: 'localhost', port });
+    socket.once('connect', () => { socket.destroy(); resolve(true); });
+    socket.once('error', () => resolve(false));
+  });
 }
 
 async function until(condition, timeoutMs) {
@@ -40,16 +53,16 @@ export function previewServer(appRoot, port, timeoutMs) {
   let proc = null;
   return {
     async start() {
-      proc = spawnPreview(appRoot, port);
+      proc = spawnPreviewGroup(appRoot, port);
       if (!(await until(() => answers(origin), timeoutMs))) throw new Error(`preview server did not start on ${origin} within ${timeoutMs}ms`);
     },
     async stop() {
-      proc?.kill();
+      if (proc !== null) endPreviewGroup(proc);
       proc = null;
-      if (!(await until(async () => !(await answers(origin)), timeoutMs))) throw new Error(`preview server on ${origin} still answers ${timeoutMs}ms after it was stopped`);
+      if (!(await until(async () => !(await accepts(port)), timeoutMs))) throw new Error(`port ${port} still accepts connections ${timeoutMs}ms after the preview server was stopped`);
     },
     kill() {
-      proc?.kill();
+      if (proc !== null) endPreviewGroup(proc);
     },
   };
 }
