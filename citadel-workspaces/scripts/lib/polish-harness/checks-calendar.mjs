@@ -74,8 +74,35 @@ const accessible = (scenario) => async ({ page, url, viewport }) => {
   assert.deepEqual(serious.map((v) => `${v.id}: ${v.nodes.length}`), [], `axe: ${serious.map((v) => `${v.id} at ${v.nodes[0]?.target}`).join('; ')}`);
 };
 
+/**
+ * With the node's zone beside the member's, Week shows two rulers. On a phone the days scroll
+ * sideways under them, and both rulers stayed pinned at left 0, one drawn over the other (the
+ * audit read "9:08 AM" where 9:00 and 8:00 overprinted). Scrolled, the rulers sit side by side and
+ * a day scrolled to (where a phone's snap lands it) starts where the second ruler ends, not under it,
+ * and on a phone ends at the pane's edge.
+ */
+async function theTwoRulersSitSideBySide({ page, url, viewport }) {
+  await open(page, url, 'calendar-week', viewport.width, viewport.height);
+  const view = page.getByTestId('calendar-week-view');
+  // Brought into view the way a snap lands it: at the scroller's start, less its scroll padding.
+  await view.locator('[data-testid="calendar-day-column"]').nth(2).evaluate((day) => day.scrollIntoView({ block: 'nearest', inline: 'start' }));
+  await page.waitForTimeout(300);
+  const m = await view.evaluate((el) => {
+    const rulers = [...el.querySelectorAll('[data-testid="calendar-time-ruler"]')].map((r) => r.getBoundingClientRect());
+    const edge = Math.max(...rulers.map((r) => r.right));
+    const day = el.querySelectorAll('[data-testid="calendar-day-column"]')[2].getBoundingClientRect();
+    return { rulers: rulers.map((r) => [Math.round(r.left), Math.round(r.right)]), edge, snapped: day.left, dayEnd: day.right, paneEnd: el.getBoundingClientRect().right, scrolled: el.scrollLeft };
+  });
+  assert.equal(m.rulers.length, 2, 'the scenario shows the member\'s ruler and the node\'s');
+  const [first, second] = m.rulers;
+  assert.ok(second[0] >= first[1] - 0.5, `the node's ruler [${second}] is drawn over the member's [${first}] after scrolling ${m.scrolled}px`);
+  if (m.scrolled > 0) assert.ok(m.snapped >= m.edge - 1, `the day scrolled to starts at ${Math.round(m.snapped)}px, under the rulers that end at ${Math.round(m.edge)}px`);
+  if (viewport.width < 640) assert.ok(m.dayEnd <= m.paneEnd + 1, `on a phone the day is one pane wide beside the rulers, but runs ${Math.round(m.dayEnd - m.paneEnd)}px past it`);
+}
+
 export const CALENDAR_CHECKS = {
   everyDayOfTheMonthIsReachableByKeyboard,
+  theTwoRulersSitSideBySide,
   theMonthFits: fits('calendar-month'),
   theWeekFits: fits('calendar-week'),
   theDayFits: fits('calendar-day'),
