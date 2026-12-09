@@ -443,8 +443,13 @@ const dist = join(root, 'dist');
  * Calendar to the chat: the zone data port's `install` (zone-data.ts), which the page's apps
  * data carries on every signed-in page. The rest of it (the chat install choice, the column's
  * chat picker, the answer-together buttons) is in lazy chunks, off the critical path.
+ *
+ * 361.5 -> 362.1 (2026-12-09; measured 362.0), contact requests stored again after sign-in: the
+ * peer-registration store's read-before-write (read-before-write.ts, account-lists.ts) and its
+ * read on instance:cid-changed. No new chunk. It cannot load later: the store is initialised by
+ * ConnectionManager at boot, and the sign-in replay's PeerRegisterNotifications land in it.
  */
-const BUDGET_KB = 361.5;
+const BUDGET_KB = 362.1;
 
 /**
  * Assets that must stay OFF the critical path, by the file name the build gives them: what a
