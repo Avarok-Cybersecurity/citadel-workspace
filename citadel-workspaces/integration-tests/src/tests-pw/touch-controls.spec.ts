@@ -174,6 +174,16 @@ test('message actions are reachable on a touch device', async ({ browser }) => {
         ).toBeVisible({ timeout: 30_000 });
 
         expect(await navigateToOffice(page, user, 'General'), 'should reach the General office').toBe(true);
+        // On a phone the drawer stays open after a tree selection, so the tree
+        // can be walked (#393, src/lib/navigation-drawer.ts); the page under it
+        // takes no taps until it is closed. Closing it is the person's next
+        // step, with the drawer's own close control.
+        const drawerClose = page.getByTestId('mobile-drawer-close');
+        await expect(drawerClose, 'the drawer should still be open after choosing an office').toBeVisible({
+            timeout: 10_000,
+        });
+        await drawerClose.tap();
+        await expect(drawerClose, 'the drawer should close from its close control').toBeHidden({ timeout: 10_000 });
         expect(await switchToChatTab(page, user), 'should open the office Chat tab').toBe(true);
 
         const text = `touch reachability ${Date.now()}`;
