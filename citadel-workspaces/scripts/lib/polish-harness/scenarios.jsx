@@ -50,6 +50,9 @@ import { RECOVERY_ROUTE_SCENARIOS } from './scenarios-recovery-route.jsx';
 import { UPLOAD_TOAST_SCENARIOS } from './scenarios-upload-toast.jsx';
 import { APP_OVERFLOW_SCENARIOS } from './scenarios-app-overflow.jsx';
 import { INSTALL_REFUSED_SCENARIOS } from './scenarios-install-refused.jsx';
+import { PUSH_SCENARIOS } from './scenarios-push.jsx';
+import { AGENT_CHIP_SCENARIOS } from './scenarios-agent-chip.jsx';
+import { DEVICE_PAIRING_SCENARIOS } from './scenarios-device-pairing.jsx';
 
 const person = (username, role, title) => ({
   id: username, username, displayName: username[0].toUpperCase() + username.slice(1), role, title, isOnline: true,
@@ -76,6 +79,8 @@ function SidebarMembers() {
               onRemoveMember={NOOP}
               onManagePermissions={NOOP}
               onShowAllMembers={NOOP}
+              compact={false}
+              unreadOf={() => undefined}
             />
           </SidebarMenu>
         </div>
@@ -157,4 +162,4 @@ function DropUnavailable({ state }) {
   );
 }
 
-export const SCENARIOS = { 'document-open': () => <DropUnavailable state={{ carriesFiles: true, viewingDocument: true, paused: false }} />, 'paused-drag': () => <DropUnavailable state={{ carriesFiles: true, viewingDocument: false, paused: true }} />, 'p2p-chat': WholeChat, 'sidebar-members': SidebarMembers, 'p2p-conversation': P2PConversation, ...PEOPLE_SCENARIOS, ...OVERLAY_SCENARIOS, ...SPACING_SCENARIOS, ...SCREEN_SCENARIOS, ...SIDEBAR_SCENARIOS, ...PERMISSION_SCENARIOS, ...FILE_MANAGER_SCENARIOS, ...SHARE_SCENARIOS, ...RIBBON_SCENARIOS, ...APP_TOOLBAR_SCENARIOS, ...PEER_CONSENT_SCENARIOS, ...NODE_TAB_SCENARIOS, ...CALENDAR_SCENARIOS, ...CALENDAR_CHANGE_SCENARIOS, ...CALENDAR_TEAM_SCENARIOS, ...CALENDAR_HOME_SCENARIOS, ...CALENDAR_INSTALL_SCENARIOS, ...CALENDAR_CHAT_SCENARIOS, ...NODE_CHAT_SCENARIOS, ...SCRATCHPAD_SCENARIOS, ...SERVER_FILE_SCENARIOS, ...CHAT_FILE_SCENARIOS, ...ACCOUNT_SWITCH_SCENARIOS, ...SIGN_IN_SCENARIOS, ...RECOVERY_SCENARIOS, ...PEER_IDENTITY_SCENARIOS, ...OUTAGE_SCENARIOS, ...RECOVERY_ROUTE_SCENARIOS, ...UPLOAD_TOAST_SCENARIOS, ...APP_SETTINGS_SCENARIOS, ...BILLING_SCENARIOS, ...FILE_OPENER_SCENARIOS, ...SAVED_FILE_SCENARIOS, ...RECENTLY_OPENED_SCENARIOS, ...AT_REST_SCENARIOS, ...APP_OVERFLOW_SCENARIOS, ...INSTALL_REFUSED_SCENARIOS, ...PHOTO_SCENARIOS };
+export const SCENARIOS = { 'document-open': () => <DropUnavailable state={{ carriesFiles: true, viewingDocument: true, paused: false }} />, 'paused-drag': () => <DropUnavailable state={{ carriesFiles: true, viewingDocument: false, paused: true }} />, 'p2p-chat': WholeChat, 'sidebar-members': SidebarMembers, 'p2p-conversation': P2PConversation, ...PEOPLE_SCENARIOS, ...OVERLAY_SCENARIOS, ...SPACING_SCENARIOS, ...SCREEN_SCENARIOS, ...SIDEBAR_SCENARIOS, ...PERMISSION_SCENARIOS, ...FILE_MANAGER_SCENARIOS, ...SHARE_SCENARIOS, ...RIBBON_SCENARIOS, ...APP_TOOLBAR_SCENARIOS, ...PEER_CONSENT_SCENARIOS, ...NODE_TAB_SCENARIOS, ...CALENDAR_SCENARIOS, ...CALENDAR_CHANGE_SCENARIOS, ...CALENDAR_TEAM_SCENARIOS, ...CALENDAR_HOME_SCENARIOS, ...CALENDAR_INSTALL_SCENARIOS, ...CALENDAR_CHAT_SCENARIOS, ...NODE_CHAT_SCENARIOS, ...SCRATCHPAD_SCENARIOS, ...SERVER_FILE_SCENARIOS, ...CHAT_FILE_SCENARIOS, ...ACCOUNT_SWITCH_SCENARIOS, ...SIGN_IN_SCENARIOS, ...RECOVERY_SCENARIOS, ...PEER_IDENTITY_SCENARIOS, ...OUTAGE_SCENARIOS, ...RECOVERY_ROUTE_SCENARIOS, ...UPLOAD_TOAST_SCENARIOS, ...APP_SETTINGS_SCENARIOS, ...BILLING_SCENARIOS, ...FILE_OPENER_SCENARIOS, ...SAVED_FILE_SCENARIOS, ...RECENTLY_OPENED_SCENARIOS, ...AT_REST_SCENARIOS, ...APP_OVERFLOW_SCENARIOS, ...INSTALL_REFUSED_SCENARIOS, ...PHOTO_SCENARIOS, ...PUSH_SCENARIOS, ...AGENT_CHIP_SCENARIOS, ...DEVICE_PAIRING_SCENARIOS };

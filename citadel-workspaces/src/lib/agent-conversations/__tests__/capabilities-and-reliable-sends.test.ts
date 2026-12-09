@@ -89,7 +89,7 @@ describe('a reliable send', () => {
       const body: Record<string, unknown> = request.SendReliable as Record<string, unknown>;
       queueMicrotask(() => eventEmitter.emit('websocket-message', { SendReliableAccepted: { request_id: body.request_id } }));
     });
-    const ops: MessengerOperations = new MessengerOperations({ init: async (): Promise<void> => {} });
+    const ops: MessengerOperations = new MessengerOperations();
 
     await ops.sendP2PMessageReliable(5n, 6n, new Uint8Array([1, 2, 3]), 'High', 'text');
     await ops.sendP2PMessageReliable(5n, 6n, new Uint8Array([4]));

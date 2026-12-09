@@ -9,6 +9,8 @@ crate-type = ["cdylib"]
 
 [dependencies]
 citadel_sdk = { workspace = true }
+# The identity, certificate and mailbox key types a vouched mailbox key is made of (vouch.rs).
+citadel_user = { workspace = true }
 citadel-workspace-types = { workspace = true }
 wasm-bindgen = { workspace = true }
 wasm-bindgen-futures = { workspace = true }
@@ -16,6 +18,9 @@ js-sys = { workspace = true }
 web-sys = { workspace = true }
 tenant-console-log = { path = "../console-log" }
 serde_json = { workspace = true }
+# The server operations' frames, the same crate the agent and the server speak them with.
+citadel-multipath = { path = "../../../citadel-internal-service/citadel-multipath" }
+citadel-tenant-proof-frames = { path = "../proof-frames" }
 futures = "0.3"
 log = "0.4"
-citadel_io = { git = "https://github.com/Avarok-Cybersecurity/Citadel-Protocol", rev = "8e94afde", default-features = false }
+citadel_io = { git = "https://github.com/Avarok-Cybersecurity/Citadel-Protocol", rev = "abe026d9", default-features = false }

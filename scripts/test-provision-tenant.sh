@@ -127,6 +127,15 @@ for key in UnlockIdleSecs:UNLOCK_IDLE; do
   fi
 done
 
+# And its direct-path policy, under the same rule and from the same file.
+want_dp=$(python3 scripts/lib/agent-settings.py apps/macos-agent/Info.plist get CitadelAgentDirectPath 2>/dev/null || true)
+got_dp=$(sed -n 's/^INTERNAL_SERVICE_DIRECT_PATH=//p' <<<"$out")
+if [ -n "$want_dp" ] && [ "$got_dp" = "$want_dp" ]; then
+  echo "  ok: a full tenant carries the agent's direct-path policy deploy.sh requires ($got_dp)"
+else
+  echo "  FAIL: a full tenant's INTERNAL_SERVICE_DIRECT_PATH is [$got_dp], not the agents' [$want_dp]"; fails=$((fails+1))
+fi
+
 # A dry run is what an operator pastes where others can see it. The master password has always
 # been redacted there; the tunnel token was printed in full.
 out=$(TUNNEL_TOKEN=tunnel-token-not-a-placeholder $S --tenant ok9 --topology full --loopback-origin wss://local.avarok.net:12345 --ingress tunnel --domain w.example --dry-run 2>/dev/null || true)

@@ -31,6 +31,7 @@ base64 = "0.22"
 uuid = { workspace = true, features = ["v4"] }
 async-trait = { workspace = true }
 futures = { workspace = true }
+# Device certificates arrive as bincode 1 (push_wake_keys.rs), the encoding the SDK uses.
 bincode = "1.3.3"
 
 # Extra dependencies
@@ -63,6 +64,9 @@ citadel-ihttp-types = { path = "../citadel-internal-service/citadel-ihttp-types"
 # the server key, the challenge, /.well-known/citadel and binding verification. Pure, wasm32 clean.
 citadel-identity = { path = "../citadel-internal-service/citadel-identity" }
 hex = "0.4"
+# The mailbox, device directory and forwarding on members' C2S sessions (kernel::mailbox): the
+# rules, the wire and the service are the multipath crate's, shared with the agent that speaks to them.
+citadel-multipath = { path = "../citadel-internal-service/citadel-multipath", features = ["std"] }
 
 # Native: the production server — SQLite backend, SIGTERM drain.
 [target.'cfg(not(target_family = "wasm"))'.dependencies]
@@ -82,9 +86,11 @@ reqwest = { version = "0.12", default-features = false, features = ["rustls-tls-
 tokio = { version = "1.44.1", default-features = false, features = ["macros", "sync"] }
 # `crypto.getRandomValues`, with the `getrandom_backend="wasm_js"` cfg the tenant worker sets.
 getrandom = { version = "0.3", features = ["wasm_js"] }
-citadel_sdk = { git = "https://github.com/Avarok-Cybersecurity/Citadel-Protocol", rev = "8e94afde", default-features = false }
+citadel_sdk = { git = "https://github.com/Avarok-Cybersecurity/Citadel-Protocol", rev = "abe026d9", default-features = false }
 
 [dev-dependencies]
+# SQLite, the engine a Durable Object's storage runs, under the mailbox's SQL store (mailbox_sql_store.rs).
+rusqlite = { version = "0.32", features = ["bundled"] }
 citadel_sdk = { workspace = true, features = ["localhost-testing", "multi-threaded"] }
 citadel-internal-service = { path = "../citadel-internal-service/citadel-internal-service" }
 citadel-internal-service-connector = { path = "../citadel-internal-service/citadel-internal-service-connector" }
@@ -93,9 +99,12 @@ citadel-internal-service-types = { path = "../citadel-internal-service/citadel-i
 common = { path = "./tests/common", package = "citadel-workspace-server-kernel-test-common" }
 # The signed support request, verified before the kernel serves it (support_reads_are_signed.rs).
 citadel-support-signature = { path = "../citadel-support-signature" }
+# A real ML-KEM-768 mailbox key, against the provisioned key cap (a_real_mailbox_key_fits_the_provisioned_cap.rs).
+citadel-kem-seal = { path = "../citadel-internal-service/citadel-kem-seal" }
 
 # Frames a hostile peer writes without `encode`, for the shared frame corpus (ihttp_corpus.rs).
 ciborium = { version = "0.2.2", default-features = false, features = ["std"] }
 rstest = { workspace = true }
-bincode = { workspace = true }
+# The agent encodes device certificates with bincode2 (push_wake_keys_tests.rs proves the kernel reads them).
+bincode2 = { version = "2.0.1", default-features = false }
 libc = "0.2"

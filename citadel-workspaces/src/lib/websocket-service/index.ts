@@ -13,12 +13,27 @@ import { instanceChannel } from '../multi-instance/instance-channel';
 import { TIMEOUT } from '../timeout-constants';
 import { installClaimRelay } from '../multi-instance/claim-relay';
 import { installNoticesHeardRelay } from '../multi-instance/notices-heard-relay';
+import { installAgentModeRelay } from '../multi-instance/agent-mode-relay';
+import { agentMode } from '../mobile-onboarding/agent-mode';
 import { noticesHeard } from '../agent-conversations/capabilities';
 import { installMediaFrameRelay } from '../multi-instance/media-frame-relay';
 import { installEndedSessionRelease } from '../sessions/release-ended-session';
+import { leaderOutboundHandler } from '../multi-instance/leader-outbound-handler';
+import { transportReadiness, type TransportReadiness } from '../mobile-onboarding/transport-readiness';
+import { agentRequestsOf, sendOnTheLeaderClient } from './agent-requests';
 
 // Singleton instance - preserves original API
 export const websocketService: WebSocketServiceCore = new WebSocketServiceCore();
+
+// What the leader sends for followers waits in the same line as its own requests; see agent-requests.ts.
+leaderOutboundHandler.setWebSocketSendFunction((message: Record<string, unknown>): Promise<void> =>
+  agentRequestsOf(websocketService).submit((): Promise<void> => sendOnTheLeaderClient(websocketService, message)));
+
+// The leader's mode is the transport it has ready; followers hear it from the relay below.
+transportReadiness.subscribe((): void => {
+  const now: TransportReadiness = transportReadiness.get();
+  if (now.kind === 'ready') agentMode.set(now.mode);
+});
 
 // The leader carries every tab's sessions on its one connection; see follower-session-claims.ts.
 installFollowerSessionClaims({
@@ -62,4 +77,12 @@ installNoticesHeardRelay({
   store: noticesHeard,
   isLeader: (): boolean => instanceManager.isLeader,
   send: (heard: boolean): void => instanceChannel.send({ type: 'notices-heard', targetInstanceId: '*', payload: { heard } }),
+});
+
+// How the leader runs the agent reaches every tab, so the download chip shows in each; see agent-mode-relay.ts.
+installAgentModeRelay({
+  store: agentMode,
+  isLeader: (): boolean => instanceManager.isLeader,
+  on: (event: string, handler: (payload: unknown) => void): void => { eventEmitter.on(event, handler); },
+  send: (mode: 'worker' | 'loopback'): void => instanceChannel.send({ type: 'agent-mode', targetInstanceId: '*', payload: { mode } }),
 });

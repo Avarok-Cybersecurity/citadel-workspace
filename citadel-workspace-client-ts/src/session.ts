@@ -1,7 +1,7 @@
 import { notifyEach } from './notify-listeners.js';
 import { WorkspaceClient } from './WorkspaceClient.js';
 import { WorkspaceAuth } from './auth.js';
-import { isVariant } from 'citadel-internal-service-wasm-client';
+import { isVariant } from 'citadel-internal-service-wasm-client/type-guards';
 import type { WorkspaceProtocolResponse } from './types/workspace-types.js';
 
 export interface SessionConfig {

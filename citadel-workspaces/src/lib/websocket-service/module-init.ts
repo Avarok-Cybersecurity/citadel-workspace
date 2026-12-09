@@ -46,6 +46,7 @@ export interface ServiceCallbacks {
   disconnect: (cid: bigint) => Promise<void>;
   releaseSession: (cid: bigint) => void;
   getClient: () => WorkspaceClient | null;
+  enqueue: (send: () => Promise<void>) => Promise<void>;
   onClientCreated: (client: WorkspaceClient) => void;
   onClientReset: () => void;
 }
@@ -56,8 +57,7 @@ export function createServiceModules(
   errorHandler: ((error: Error) => void) | undefined,
   callbacks: ServiceCallbacks
 ): ServiceModules {
-  const moduleConfig: { init: () => Promise<void>; sendRequest: (req: unknown, reqId?: string) => Promise<void>; getClient: () => WorkspaceClient | null; } = {
-    init: callbacks.init,
+  const moduleConfig: { sendRequest: (req: unknown, reqId?: string) => Promise<void>; getClient: () => WorkspaceClient | null; } = {
     sendRequest: (req: unknown, reqId?: string): Promise<void> => callbacks.sendRequest(req as Record<string, unknown>, reqId),
     getClient: callbacks.getClient,
   };
@@ -73,10 +73,10 @@ export function createServiceModules(
   const workspaceOps: WorkspaceOperations = new WorkspaceOperations({
     init: callbacks.init,
     getClient: callbacks.getClient,
+    enqueue: callbacks.enqueue,
   });
 
   const p2pOps: P2POperations = new P2POperations({
-    init: callbacks.init,
     sendMessage: (msg: unknown) => callbacks.sendMessage(msg as Record<string, unknown>),
     isLeader: () => instanceManager.isLeader,
     turnFor: lazyTurnSource(async () => (await import('../ice-servers/workspace-turn-source')).createWorkspaceTurnSource({
@@ -89,17 +89,13 @@ export function createServiceModules(
       (await import('@/lib/p2p/chat-advanced-settings')).chatAdvancedSettings.openingLevel(cid, peerCid),
   });
 
-  const messengerOps: MessengerOperations = new MessengerOperations({
-    init: callbacks.init,
-  });
+  const messengerOps: MessengerOperations = new MessengerOperations();
 
   const disconnectOps: DisconnectOperations = new DisconnectOperations({
-    init: callbacks.init,
     sendRequest: (req: unknown, reqId?: string) => callbacks.sendRequest(req as Record<string, unknown>, reqId),
   });
 
   const authOps: AuthOperations = new AuthOperations({
-    init: callbacks.init,
     sendRequest: (req: unknown, reqId?: string) => callbacks.sendRequest(req as Record<string, unknown>, reqId),
     claimSession: callbacks.claimSession,
     disconnect: callbacks.disconnect,

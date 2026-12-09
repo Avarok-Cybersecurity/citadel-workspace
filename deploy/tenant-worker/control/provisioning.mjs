@@ -117,6 +117,18 @@ export class Provisioning {
       `citadel_wss = ${JSON.stringify(`wss://${identity.canonical_domain}/citadel`)}`,
       `registration_names = ${JSON.stringify(this.#registrationNames())}`,
     );
+    // Required too. The object holds its mailbox's index in memory, so the total stays small.
+    lines.push(
+      "[mailbox]",
+      "max_ttl_ms = 86400000",
+      // A certified ML-KEM-768 key (PublishedMailboxKey) is about 9.8 KB.
+      "max_key_bytes = 16384",
+      "max_take = 64",
+      "device_items = 1000",
+      "device_bytes = 8388608",
+      "total_items = 20000",
+      "total_bytes = 16777216",
+    );
     // Last: a table takes every key after it. Required; the kernel refuses to start without it.
     lines.push(
       "[documents]",

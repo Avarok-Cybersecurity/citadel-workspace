@@ -5,6 +5,7 @@ use super::apps::{audit_entry, finish, Answer, Caller, Step};
 use super::apps_gather::{gather, members, scope_node_exists, snapshot};
 use super::apps_header::rewrite_mdx;
 use super::apps_offer::{commit_artifact, obtain_artifact, resolve_offer};
+use crate::kernel::apps::consent_default::is_recorded_first_party;
 use crate::kernel::apps::facts::{authority_node, ViewsNeeded};
 use crate::kernel::apps::install::{decide_install, stores_module, InstallInput};
 use crate::kernel::apps::md_header::inject;
@@ -73,6 +74,15 @@ async fn install_steps<R: Ratchet + Send + Sync + 'static>(
         at_authority: &at_authority,
         scope_node_exists: scope_node_exists(kernel, authority).await?,
         facts: &facts,
+        recorded_first_party: is_recorded_first_party(
+            &kernel
+                .domain_operations
+                .backend_tx_manager
+                .first_party_releases()
+                .await?,
+            &manifest.id,
+            &manifest.publisher.mldsa65_public_key,
+        ),
     })?;
     // A glue release's module is in the UI bundle: there is none to store. Any other release's
     // is obtained and checked against its sha256, a first-party one's included.

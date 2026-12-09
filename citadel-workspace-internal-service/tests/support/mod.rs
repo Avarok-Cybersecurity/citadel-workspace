@@ -34,10 +34,17 @@ pub fn launcher_0_10_6(bind: &str, data_dir: &Path) -> Vec<String> {
 /// packaged launchers pass it (apps/macos-agent/Info.plist's `CitadelAgentIdentityUnlockIdleSecs`).
 pub const UNLOCK_IDLE_FLAG: &str = "--identity-unlock-idle-secs";
 
-/// What this version's launchers pass: the 0.10.6 launcher's arguments and the unlock idle.
+/// When a direct P2P route is trusted and when it falls back to the relay, which this version
+/// also requires, as the packaged launchers pass it (Info.plist's `CitadelAgentDirectPath`).
+pub const DIRECT_PATH_FLAG: &str = "--direct-path";
+pub const DIRECT_PATH: &str = "probe_interval_ms=2000,probe_timeout_ms=10000,ack_timeout_ms=10000";
+
+/// What this version's launchers pass: the 0.10.6 launcher's arguments, the unlock idle and the
+/// direct-path policy.
 pub fn launcher(bind: &str, data_dir: &Path) -> Vec<String> {
     let mut args = launcher_0_10_6(bind, data_dir);
     args.extend([UNLOCK_IDLE_FLAG.to_string(), "900".to_string()]);
+    args.extend([DIRECT_PATH_FLAG.to_string(), DIRECT_PATH.to_string()]);
     args
 }
 
@@ -62,10 +69,11 @@ pub fn without_stun(args: Vec<String>) -> Vec<String> {
 }
 
 /// The settings CI exports for its stack; a test that runs the binary decides them itself.
-const AGENT_ENV: [&str; 3] = [
+const AGENT_ENV: [&str; 4] = [
     "INTERNAL_SERVICE_ALLOWED_ORIGINS",
     "INTERNAL_SERVICE_STUN_SERVERS",
     "INTERNAL_SERVICE_IDENTITY_UNLOCK_IDLE_SECS",
+    "INTERNAL_SERVICE_DIRECT_PATH",
 ];
 
 /// This test process without any of `AGENT_ENV`, for a test whose agent production code

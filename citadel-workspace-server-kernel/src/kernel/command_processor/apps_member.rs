@@ -8,6 +8,7 @@ use super::apps_gather::{gather, holds_at};
 use super::apps_ihttp_end::end_member_relay;
 use super::apps_offer::listing_of;
 use crate::kernel::apps::audience::scope_reaches;
+use crate::kernel::apps::consent_default::{default_consent, is_first_party_install};
 use crate::kernel::apps::facts::{GatheredFacts, ViewsNeeded};
 use crate::kernel::apps::records::{StoredRelease, AUDIT_PAGE};
 use crate::kernel::async_kernel::AsyncWorkspaceServerKernel;
@@ -85,7 +86,11 @@ pub(super) async fn list_installs<R: Ratchet + Send + Sync + 'static>(
         .filter(|install| mine.disabled.contains(&install.id))
         .map(|install| install.id.clone())
         .collect();
-    let peer_for_me = mine.for_me(installs.iter().map(|i| i.id.as_str()));
+    let recorded = backend.first_party_releases().await?;
+    let peer_for_me = mine.for_me(installs.iter().map(|i| {
+        let first_party = is_first_party_install(i, &recorded);
+        (i.id.as_str(), default_consent(i, first_party))
+    }));
     finish(Ok(AppsResponse::Installs {
         installs,
         disabled_for_me,

@@ -69,7 +69,7 @@
        Management is text-success on bg-success/20 -- and 4.62:1 on --card,
        barely over. These clear 4.5:1 on background, card, and the /10, /15 and
        /20 tints, which is every surface they are read on. */
-    --success-emphasis: 160 84% 23%;
+    --success-emphasis: 160 84% 23%; --success-emphasis-hover: 160 84% 17%;
     --warning-emphasis: 38 92% 27%;
     /* "Seen" double tick. Sits on your own bubble (bg-primary) in both themes: 5.25:1 light, 3.58:1 dark, above the 3:1 a graphic needs. */
     --read-receipt: 199 100% 80%;
@@ -150,7 +150,7 @@
     --success-foreground: 235 18% 13%;
     --warning: 38 92% 50%;          /* was #F59E0B */
     --warning-foreground: 235 18% 13%;
-    --success-emphasis: 160 84% 41%;
+    --success-emphasis: 160 84% 41%; --success-emphasis-hover: 160 84% 35%;
     --warning-emphasis: 38 92% 50%;
     /* "Seen" double tick. Sits on your own bubble (bg-primary) in both themes: 5.25:1 light, 3.58:1 dark, above the 3:1 a graphic needs. */
     --read-receipt: 199 100% 80%;

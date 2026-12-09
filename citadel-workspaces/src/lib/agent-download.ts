@@ -144,6 +144,14 @@ export const AGENT_STUN_SERVERS: string =
 export const AGENT_IDENTITY_UNLOCK_IDLE_SECS: string = '900';
 
 /**
+ * When the agent trusts a direct peer-to-peer route, and when it gives one up for the relay (it
+ * will not start without --direct-path): the SDK's production policy, the value the Mac app's
+ * Info.plist passes (`CitadelAgentDirectPath`), which a test here reads it against.
+ */
+export const AGENT_DIRECT_PATH: string =
+  'probe_interval_ms=2000,probe_timeout_ms=10000,ack_timeout_ms=10000';
+
+/**
  * The folder, under the home directory, the agent keeps the account in: the one every installer
  * passes (`CitadelAgentDataDirectoryName` in the Mac app's Info.plist, which a test here reads it
  * against). The agent has no default folder and refuses to start without one, so the command
@@ -188,6 +196,7 @@ export function agentRunCommand({ platform, pageOrigin, loopbackOrigin }: RunCom
     `--allowed-origins ${pageOrigin}`,
     `--stun-servers ${AGENT_STUN_SERVERS}`,
     `--identity-unlock-idle-secs ${AGENT_IDENTITY_UNLOCK_IDLE_SECS}`,
+    `--direct-path ${AGENT_DIRECT_PATH}`,
   ];
   // NO loopback flags. This used to append `--loopback-host` and
   // `--loopback-cert-url`, and the agent has never had either:

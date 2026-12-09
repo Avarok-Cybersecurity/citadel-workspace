@@ -47,10 +47,11 @@ export const PRICES = {
  * it accepts them.
  */
 /**
+ * `push.status` is what the push service answers every push with (201: accepted, as FCM does).
  * `turn` is how Cloudflare Realtime TURN answers `generate-ice-servers`: `{status, body}`, by
  * default a 201 with a STUN and a TURN server whose credentials are numbered by call.
  */
-export function outbound({ turnstile = { success: true, hostname: "example.com" }, checkout, expire = {}, meterEvents = { failures: 0 }, subscriptions = { failures: 0 }, turn } = {}) {
+export function outbound({ turnstile = { success: true, hostname: "example.com" }, checkout, expire = {}, meterEvents = { failures: 0 }, subscriptions = { failures: 0 }, turn, push = { status: 201 } } = {}) {
   let turnCalls = 0;
   let meterFailures = meterEvents.failures;
   let subscriptionFailures = subscriptions.failures;
@@ -121,6 +122,8 @@ export function outbound({ turnstile = { success: true, hostname: "example.com" 
         return Response.json({ id: "bps_1", url: "https://billing.stripe.com/p/session/test_1" });
       }
     }
+    // A browser's push service (control/push/web-push-notify.mjs): Chromium's host, answered here.
+    if (url.hostname === "fcm.googleapis.com") return new Response(null, { status: push.status });
     return new Response("unexpected outbound request in a test", { status: 599 });
   });
   return { calls, spy };
@@ -211,13 +214,12 @@ export async function openSocket(slug, origin = null) {
   return { ws, closed };
 }
 
-/**
- * `bytes` bytes that open a Citadel frame and never finish it: the node waits for the rest, so the
- * socket stays open (a complete frame of nonsense would have the node close it).
- */
+/** `bytes` bytes opening a frame that declares 4096, the SDK's longest first frame (link/reattach
+ * MAX_FIRST_FRAME_LEN), and never finishing it: the node waits, so the socket stays open. */
 export function unfinishedFrame(bytes) {
+  if (bytes >= 4096) throw new Error("an unfinished frame must be shorter than the 4096 bytes it declares");
   const b = new Uint8Array(bytes);
-  new DataView(b.buffer).setUint32(0, 1024 * 1024);
+  new DataView(b.buffer).setUint32(0, 4096);
   return b;
 }
 

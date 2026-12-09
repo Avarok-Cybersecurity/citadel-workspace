@@ -87,22 +87,14 @@ async function aChatWithoutOneOffersToAddIt({ page, url, viewport }) {
   const addIt = page.getByRole('button', { name: 'Add the Calendar to this chat' });
   const box = await addIt.boundingBox();
   assert.ok(box !== null && box.height >= 44, `a target a finger can hit: ${box?.height}`);
+  // One press adds it for the whole chat: no marketplace, no scope to pick, no capability to agree to.
   await addIt.click();
-  await page.getByTestId('apps-tab-workspace').click();
-  await page.getByTestId('apps-listing-card').click();
-  await page.getByTestId('apps-detail-install').click();
-  await page.getByTestId('apps-scope-picker').waitFor({ state: 'visible' });
-  assert.ok(await page.getByTestId('apps-scope-group_chat').isChecked(), 'this chat is already chosen');
-  await page.getByTestId('apps-scope-continue').click();
-  await page.getByTestId('apps-consent').waitFor({ state: 'visible' });
-  await page.mouse.move(10, 10);
-  await page.mouse.move(20, 20);
-  await page.waitForFunction(() => !document.querySelector('[data-testid="apps-consent-install"]')?.disabled, undefined, { timeout: 5000 });
-  await page.getByTestId('apps-consent-install').click();
-  await page.getByTestId('apps-install-done').waitFor({ state: 'visible', timeout: 10000 });
-  assert.deepEqual(await page.evaluate(() => window.__installs()), [{ GroupChat: { group_id: 'g-design', members: ['alice', 'bob', 'carol'] } }]);
-  await page.keyboard.press('Escape');
   await page.getByTestId(PANE).waitFor({ state: 'visible', timeout: 10000 });
+  assert.equal(await page.getByRole('dialog').count(), 0, 'no marketplace opened');
+  assert.equal(await page.evaluate(() => document.activeElement?.getAttribute('data-testid')), 'chat-calendar-added', 'focus moves to the Calendar just added, not the page');
+  const right = await page.getByTestId(PANE).evaluate((el) => Math.max(...[el, ...el.querySelectorAll('*')].map((e) => e.getBoundingClientRect().right)));
+  assert.ok(right <= viewport.width + 0.5, `the Calendar fits the screen: its right edge is at ${right} of ${viewport.width}`);
+  assert.deepEqual(await page.evaluate(() => window.__installs()), [{ GroupChat: { group_id: 'g-design', members: ['alice', 'bob', 'carol'] } }]);
   await page.getByTestId('calendar-tab').waitFor({ state: 'visible' });
 }
 

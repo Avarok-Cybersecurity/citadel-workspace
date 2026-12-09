@@ -6,7 +6,7 @@
  * does through the pane's own paths: an event is saved as the editor saves one, a file is reviewed
  * as an opened file is.
  */
-import { useCallback, useMemo, useState } from 'react';
+import { lazy, Suspense, useCallback, useMemo, useState } from 'react';
 import type { CalendarEngine } from '@/lib/calendar/engine/calendar-engine';
 import { formatDayPlain, formatMinute } from '@/lib/calendar/format';
 import type { CivilDate } from '@/lib/calendar/generated/CivilDate';
@@ -16,11 +16,13 @@ import type { EventDraft } from '@/lib/calendar/event-draft';
 import type { GuidePrefs } from '@/lib/calendar/guide/guide-prefs';
 import type { GuideWorld } from '@/lib/calendar/guide/guide-flow';
 import { place, type Chip } from '@/lib/calendar/placement';
+import { eventFacts, type EventFacts } from '@/lib/calendar/event-facts';
 import type { CalendarPorts } from '@/lib/calendar/ports';
 import type { CalendarAction, CalendarState } from '@/lib/calendar/store';
 import { aggregate, shownSources, splitContextRead, type Aggregate, type SourceRead, type ViewMode } from '@/lib/calendar/sources/aggregate';
 import type { CalendarSource, Tint } from '@/lib/calendar/sources/calendar-sources';
 import { useEverything, type SourceLoad } from '@/lib/calendar/sources/use-everything';
+import { listedReads, tintOfEntry } from '@/lib/calendar/sources/listed-reads';
 import type { ChatReader } from '@/lib/calendar/sources/chat-reads';
 import type { OpenedFile } from '@/lib/citadel-apps/runtime/opened-files';
 import { CalendarTab } from './CalendarTab';
@@ -29,6 +31,10 @@ import { GuideRow } from './guide/GuideRow';
 import { GuideSlides } from './guide/GuideSlides';
 import type { GuideActions, GuideData } from './guide/guide-types';
 import { useGuide, type Guide } from './guide/use-guide';
+import type { OpenChip, CreateAt, OpenedChip } from '@/lib/calendar/grid-actions';
+import { LoadingNote } from './LoadingNote';
+
+const EventPopover: React.LazyExoticComponent<typeof import('./EventPopover').default> = lazy(() => import('./EventPopover'));
 
 export interface CalendarHomeProps {
   readonly ports: CalendarPorts;
@@ -47,10 +53,13 @@ export interface CalendarHomeProps {
   readonly readChat: ChatReader | null;
   readonly people: readonly string[];
   readonly guidePrefs: GuidePrefs;
-  /** The open event's details, drawn above the calendar; null when none is open. */
-  readonly details: JSX.Element | null;
-  readonly onOpenChip: (chip: Chip) => void;
-  readonly onCreate: ((date: CivilDate) => void) | null;
+  /** The event opened from its chip, whose details show in a popover beside it; null when none is. */
+  readonly opened: OpenedChip | null;
+  /** The opened event's details, given what its entry says beyond the chip. */
+  readonly details: (chip: Chip, facts: EventFacts) => JSX.Element;
+  readonly onCloseDetails: () => void;
+  readonly onOpenChip: OpenChip;
+  readonly onCreate: CreateAt | null;
   /** Saves a draft as the editor does; resolves null once saved, else why not. */
   readonly saveDraft: (draft: EventDraft, invite: readonly string[]) => Promise<string | null>;
   readonly openFile: (file: OpenedFile) => void;
@@ -61,18 +70,11 @@ export function CalendarHome(props: CalendarHomeProps): JSX.Element {
   const [mode, setMode] = useState<ViewMode>('context');
   const [on, setOn] = useState<ReadonlySet<string>>(() => new Set(sources.map((s: CalendarSource) => s.id)));
   const loads: ReadonlyMap<string, SourceLoad> = useEverything(ports, engine, sources, context.id, mode === 'everything', props.readChat);
-  const reads: SourceRead[] = useMemo(() => [
-    ...splitContextRead(context.id, context.nodeId, state.entries.values()),
-    ...[...loads].flatMap(([sourceId, load]: [string, SourceLoad]): SourceRead[] => (load.kind === 'ready' ? [{ sourceId, entries: load.entries }] : [])),
-  ], [context.id, context.nodeId, state.entries, loads]);
+  const tints: ReadonlyMap<string, Tint> = useMemo(() => new Map(sources.map((s: CalendarSource) => [s.id, s.tint])), [sources]);
+  const reads: SourceRead[] = useMemo(() => listedReads(splitContextRead(context.id, context.nodeId, state.entries.values()), loads, tints), [context.id, context.nodeId, state.entries, loads, tints]);
   const shown: Aggregate = useMemo(() => aggregate(reads, shownSources(mode, context.id, on)), [reads, mode, context.id, on]);
   const everything: Aggregate = useMemo(() => aggregate(reads, new Set(sources.map((s: CalendarSource) => s.id))), [reads, sources]);
-  const tints: ReadonlyMap<string, Tint> = useMemo(() => new Map(sources.map((s: CalendarSource) => [s.id, s.tint])), [sources]);
-  const tintOf: (entryKey: string) => Tint = useCallback((entryKey: string): Tint => {
-    const tint: Tint | undefined = tints.get(shown.sourceOf.get(entryKey) ?? '');
-    if (tint === undefined) throw new Error(`the calendar shows ${entryKey}, which came from no source it knows`);
-    return tint;
-  }, [tints, shown]);
+  const tintOf: (entryKey: string) => Tint = useCallback((entryKey: string): Tint => tintOfEntry(tints, shown.sourceOf, entryKey, context.tint), [tints, shown, context.tint]);
 
   const world: GuideWorld = useMemo(() => ({ shared: context.kind !== 'mine' }), [context.kind]);
   const guide: Guide = useGuide(props.guidePrefs, world);
@@ -103,7 +105,13 @@ export function CalendarHome(props: CalendarHomeProps): JSX.Element {
         ? <GuideSlides state={guide.state} world={world} data={data} actions={actions} onAnswer={guide.reply} onBack={(): void => guide.back()} onClose={guide.close} onDone={guide.done} />
         : guide.minimised !== null && <GuideRow minimised={guide.minimised} onMinimise={guide.minimise} onStart={guide.begin} said={guide.said} />}
       <ShowingBar mode={mode} context={context} sources={sources} on={on} loads={loads} onMode={setMode} onToggle={toggle} />
-      {props.details}
+      {props.opened !== null && (
+        <Suspense fallback={<LoadingNote text="Opening the event…" at={props.opened.anchor.getBoundingClientRect()} />}>
+          <EventPopover key={props.opened.chip.id} anchor={props.opened.anchor} onClose={props.onCloseDetails}>
+            {props.details(props.opened.chip, eventFacts(shown.entries.get(props.opened.chip.entryKey)))}
+          </EventPopover>
+        </Suspense>
+      )}
       <CalendarTab
         state={state} entries={shown.entries} tintOf={tintOf} dispatch={dispatch} engine={engine} viewer={me} displayZone={displayZone}
         node={props.node} nodeName={props.nodeName} now={now} onOpenChip={props.onOpenChip} onCreate={props.onCreate}

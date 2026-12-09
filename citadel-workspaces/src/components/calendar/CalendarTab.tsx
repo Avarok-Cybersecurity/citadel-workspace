@@ -17,6 +17,7 @@ import { CalendarToolbar } from './CalendarToolbar';
 import { MonthView } from './MonthView';
 import { HOURS } from './TimeRuler';
 import { WeekView } from './WeekView';
+import type { OpenChip, CreateAt } from '@/lib/calendar/grid-actions';
 
 export interface CalendarTabProps {
   state: CalendarState;
@@ -35,9 +36,9 @@ export interface CalendarTabProps {
   nodeName: (id: string) => string;
   /** The current day and minute on the display zone's clock. */
   now: CivilDateTime;
-  onOpenChip: (chip: Chip) => void;
+  onOpenChip: OpenChip;
   /** Null while no event can be made here (no editor yet, or no right to post). */
-  onCreate: ((date: CivilDate) => void) | null;
+  onCreate: CreateAt | null;
 }
 
 function daysFor(view: CalendarView, cursor: CivilDate, engine: CalendarEngine): CivilDate[] {
@@ -81,7 +82,7 @@ export function CalendarTab({ state, entries, tintOf, dispatch, engine, viewer, 
   };
 
   const chipTint: (chip: Chip) => Tint = useCallback((chip: Chip): Tint => tintOf(chip.entryKey), [tintOf]);
-  const shared: { cursor: CivilDate; today: CivilDate; placement: GridPlacement; displayZone: string; nodeName: (id: string) => string; nav: CalendarEngine; onOpenChip: (chip: Chip) => void; tintOf: (chip: Chip) => Tint; onFocus: (date: CivilDate) => void; onOpenDay: (date: CivilDate) => void; onCreate: ((date: CivilDate) => void) | null; onMore: (date: CivilDate) => void; } = { cursor, today, placement, displayZone, nodeName, nav: engine, onOpenChip, tintOf: chipTint, onFocus, onOpenDay: openDay, onCreate, onMore: openDay };
+  const shared: { cursor: CivilDate; today: CivilDate; placement: GridPlacement; displayZone: string; nodeName: (id: string) => string; nav: CalendarEngine; onOpenChip: OpenChip; tintOf: (chip: Chip) => Tint; onFocus: (date: CivilDate) => void; onOpenDay: (date: CivilDate) => void; onCreate: CreateAt | null; onMore: (date: CivilDate) => void; } = { cursor, today, placement, displayZone, nodeName, nav: engine, onOpenChip, tintOf: chipTint, onFocus, onOpenDay: openDay, onCreate, onMore: openDay };
   return (
     <div className="flex min-w-0 flex-col gap-3" data-testid="calendar-tab">
       <CalendarToolbar
@@ -91,7 +92,7 @@ export function CalendarTab({ state, entries, tintOf, dispatch, engine, viewer, 
         onToday={(): void => onFocus(today)}
         onStep={onStep}
         onView={onView}
-        onNew={onCreate === null ? null : (): void => onCreate(cursor)}
+        onNew={onCreate === null ? null : (): void => onCreate(cursor, null)}
       />
       <CalendarNotices loads={state.loads} placement={placement} />
       {view === 'month' && <MonthView {...shared} days={days} />}

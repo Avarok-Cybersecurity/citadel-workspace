@@ -19,7 +19,6 @@ import type { ChatSecurityLevel } from '@/lib/p2p/chat-advanced-settings';
 import type { SendDelivery } from '@/lib/p2p/send-failure';
 
 export interface P2PConfig {
-  init: () => Promise<void>;
   sendMessage: (message: unknown) => Promise<void>;
   isLeader: () => boolean;
   /** Relay servers for the session that sends PeerConnect or PeerConnectAccept; null when none. */
@@ -53,8 +52,6 @@ export class P2POperations {
    * Open a P2P connection with a peer.
    */
   async openP2PConnection(cid: bigint, targetCid: bigint): Promise<void> {
-    await this.config.init();
-
     if (cid === undefined || cid === null) {
       throw new Error('CID is required to open P2P connection');
     }
@@ -133,8 +130,6 @@ export class P2POperations {
   }
 
   private async answerPeerConnect(cid: bigint, peerCid: bigint, notification: Record<string, unknown> | null, accept: boolean): Promise<void> {
-    await this.config.init();
-
     if (cid === undefined || cid === null || peerCid === undefined || peerCid === null) {
       throw new Error('CID and peerCid are required to answer a P2P connection');
     }

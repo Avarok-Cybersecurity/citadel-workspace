@@ -12,9 +12,10 @@ import { debugLog, warnLog } from '@/lib/debug-config';
 import { narrowWebSocketMessage, hasVariant, getVariant } from '@/lib/ws-message-boundary';
 import type { BroadcastStateSyncData, WebSocketMessage } from '@/types/ws-message-types';
 import type { AutoConnectState } from './state';
-import { getCurrentCid } from './cid-resolver';
-import { connectToPeer, handleConnectionSuccess, handlePeerDisconnect } from './connection-logic';
-import { handleIncomingPeerConnect, offerAdmitted, type IncomingOffer } from './incoming-connect';
+import { connectToPeer } from './connection-logic';
+import { offerAdmitted, type IncomingOffer } from './incoming-connect';
+import { sessionSteps, type SessionStep } from './session-steps';
+import type { ArrivalGate } from '@/lib/sessions/arrival-gate';
 import { incomingAnswer, linkAdmitted } from './pause-gate';
 import { installPollingLifecycle } from './polling-lifecycle';
 import { parsePeerPathReport } from '@/lib/ice-servers/path';
@@ -116,12 +117,13 @@ function setupWebSocketMessageHandler(
   state: AutoConnectState,
   broadcastPeerConnected: BroadcastPeerConnected
 ): void {
+  const steps: ArrivalGate<SessionStep> = sessionSteps(state, broadcastPeerConnected);
   eventEmitter.on('websocket-message', async (raw: unknown) => {
     const message: WebSocketMessage | null = narrowWebSocketMessage(raw);
     if (!message) return;
 
     if (hasVariant(message, 'PeerConnectSuccess')) {
-      await handlePeerConnectSuccess(state, message, broadcastPeerConnected);
+      await handlePeerConnectSuccess(state, message, broadcastPeerConnected, steps);
     }
 
     if (hasVariant(message, 'PeerConnectNotification')) {
@@ -140,23 +142,18 @@ function setupWebSocketMessageHandler(
             }, (err: unknown): void => warnLog('P2PAutoConnectService', 'offer admission check failed:', err));
         }
       }
-      handleIncomingPeerConnect(
-        state,
-        notification as IncomingOffer,
-        broadcastPeerConnected
-      ).catch((err) => {
-        debugLog('P2PAutoConnectService', 'handleIncomingPeerConnect failed:', err);
-      });
+      const target: unknown = notification.cid;
+      steps.offer({ kind: 'offer', notification: notification as IncomingOffer }, typeof target === 'bigint' ? target : null);
     }
 
     if (hasVariant(message, 'PeerDisconnect')) {
-      await handleDisconnectVariant(state, message, 'PeerDisconnect');
+      await handleDisconnectVariant(state, message, 'PeerDisconnect', steps);
     }
 
     if (hasVariant(message, 'DisconnectNotification')) {
       const v: Record<string, unknown> = getVariant(message, 'DisconnectNotification')!;
       if (v.peer_cid) {
-        await handleDisconnectVariant(state, message, 'DisconnectNotification');
+        await handleDisconnectVariant(state, message, 'DisconnectNotification', steps);
       }
     }
   });
@@ -165,7 +162,8 @@ function setupWebSocketMessageHandler(
 async function handlePeerConnectSuccess(
   state: AutoConnectState,
   message: WebSocketMessage,
-  broadcastPeerConnected: BroadcastPeerConnected
+  broadcastPeerConnected: BroadcastPeerConnected,
+  steps: ArrivalGate<SessionStep>,
 ): Promise<void> {
   const v: Record<string, unknown> = getVariant(message, 'PeerConnectSuccess')!;
   const messageCid: bigint | undefined = v.cid as bigint | undefined;
@@ -185,18 +183,14 @@ async function handlePeerConnectSuccess(
     broadcastPeerConnected(messageCid, peerCid);
   }
 
-  const currentCid: bigint | null = await getCurrentCid();
-  if (messageCid !== undefined && currentCid && messageCid !== currentCid) return;
-
-  if (peerCid !== undefined && peerCid !== currentCid && currentCid) {
-    handleConnectionSuccess(state, currentCid, peerCid, broadcastPeerConnected);
-  }
+  if (peerCid !== undefined) steps.offer({ kind: 'connected', peerCid }, messageCid ?? null);
 }
 
 async function handleDisconnectVariant(
   state: AutoConnectState,
   message: WebSocketMessage,
-  variant: 'PeerDisconnect' | 'DisconnectNotification'
+  variant: 'PeerDisconnect' | 'DisconnectNotification',
+  steps: ArrivalGate<SessionStep>,
 ): Promise<void> {
   const v: Record<string, unknown> = getVariant(message, variant)!;
   const messageCid: bigint | undefined = v.cid as bigint | undefined;
@@ -207,13 +201,5 @@ async function handleDisconnectVariant(
     state.setPeerDisconnected(messageCid, peerCid);
   }
 
-  const currentCid: bigint | null = await getCurrentCid();
-  if (messageCid !== undefined && currentCid && messageCid !== currentCid) return;
-
-  if (peerCid !== undefined && currentCid) {
-    if (variant === 'DisconnectNotification') {
-      debugLog('P2PAutoConnectService', `[P2PAutoConnect] DisconnectNotification: Peer ${peerCid.toString().slice(0, 8)}... session disconnected`);
-    }
-    handlePeerDisconnect(state, currentCid, peerCid);
-  }
+  if (peerCid !== undefined) steps.offer({ kind: 'disconnected', peerCid, variant }, messageCid ?? null);
 }

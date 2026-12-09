@@ -62,7 +62,6 @@ describe('the relay credential', () => {
 
     const sent: Array<Record<string, Record<string, unknown>>> = [];
     const ops: P2POperations = new P2POperations({
-      init: async (): Promise<void> => {},
       isLeader: (): boolean => true,
       sendMessage: async (message: unknown): Promise<void> => {
         const body: Record<string, Record<string, unknown>> = message as Record<string, Record<string, unknown>>;

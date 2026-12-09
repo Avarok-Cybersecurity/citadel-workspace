@@ -1,5 +1,4 @@
 import { createRoot } from 'react-dom/client'
-import { registerSW } from 'virtual:pwa-register'
 import App from './App.tsx'
 import './index.css'
 // Logo colours. Separate from the design tokens on purpose -- see the header
@@ -9,6 +8,11 @@ import './styles/brand-tokens.css'
 // Initialize WASM peer bridge (provides peer connection state to WASM ILM via JS callback)
 import { initWasmPeerBridge } from './lib/wasm-peer-bridge'
 initWasmPeerBridge();
+
+// The agent a phone runs inside the page (computers use the installed one): registered before
+// anything builds a transport.
+import { provideInPageAgent } from './lib/mobile-onboarding/provide-in-page-agent'
+provideInPageAgent();
 
 // Expose singleton services on window for dev tools and integration testing.
 //
@@ -45,6 +49,9 @@ import { startKeyboardInsetTracking } from '@/lib/pwa/keyboard-inset';
 import { watchThisBuild } from '@/lib/pwa/watch-deployed-version';
 import { browserSessionStorage, reloadKeepingDrafts, restoreHandedOffDrafts } from '@/lib/chat/draft-handoff';
 import { captureBootLinks } from '@/lib/boot-links';
+import { lazySessionPort, startPageWake } from '@/lib/push/page-wake';
+import { subscribeToPushFromGesture } from '@/lib/push/onboarding-seam';
+import { provideMobileSeam } from '@/lib/mobile-onboarding/lane-seams';
 import { applyAppearanceSettings, loadAppearanceSettings } from './lib/appearance-settings';
 import { initPrivacySettingsSync } from './lib/privacy-settings';
 import { provideAtRestRootStore, type AtRestRootStore } from './lib/at-rest/root-store-port';
@@ -52,6 +59,7 @@ import { consoleRingSnapshot, installConsoleRing } from './lib/bug-report/ring';
 import { redactText } from './lib/bug-report/redact';
 import { domFallback } from './lib/recovery-route/dom-fallback';
 import { describeFailure } from './lib/failure-message';
+import { persistentStorageSeam } from './lib/mobile-persist/persistent-storage';
 
 // First, so a report can hold what went wrong while the app was still starting.
 installConsoleRing(console, Date.now);
@@ -74,6 +82,10 @@ applyAppearanceSettings(loadAppearanceSettings());
 initPrivacySettingsSync();
 // Encryption at rest keeps its root in the agent; the store loads with the first root needed.
 provideAtRestRootStore(async (): Promise<AtRestRootStore> => (await import('./lib/at-rest/agent-root-store')).agentRootStore);
+// Phone onboarding's notifications step turns push on through the push lane (lib/push/onboarding-seam.ts).
+provideMobileSeam('subscribeToPush', subscribeToPushFromGesture);
+// Onboarding's "keep my data" step asks through this; only on a person's tap (MobilePostSignInSteps).
+provideMobileSeam('requestPersistentStorage', persistentStorageSeam(navigator.storage));
 
 // Construct the P2P messenger during boot so its 'websocket-message'
 // subscription — the gate the inbound router acks forwarded messages on —
@@ -146,6 +158,9 @@ try {
   //
   // Registration is idempotent per scope, so PwaUpdatePrompt's hook attaches to
   // this same registration and keeps owning the toast and the reload action.
+  // Loaded rather than imported: the registration code stays off the landing path, and it still
+  // runs outside React, so a crashed render cannot stop it.
+  void import('virtual:pwa-register').then(({ registerSW }): void => {
   const updateSW: (reloadPage?: boolean) => Promise<void> = registerSW({
     immediate: true,
     // onNeedReload is what suppresses the library's automatic reload.
@@ -163,6 +178,7 @@ try {
     onRegisterError: (error: unknown) => console.error('Service worker registration failed:', error),
   });
   void updateSW;
+  }, (error: unknown): void => console.error('Service worker registration could not load:', error));
 
   // Recover a window whose chunks were replaced underneath it.
   //
@@ -211,6 +227,8 @@ try {
   captureBootLinks(window.location, browserSessionStorage(), (url: string): void => {
     window.history.replaceState(window.history.state, '', url);
   });
+  // Opened or focused from a push notification (public/push-sw.js): fetch what is waiting.
+  startPageWake(lazySessionPort);
 
   const root: ReturnType<typeof createRoot> = createRoot(rootElement);
   root.render(<App />);

@@ -20,7 +20,7 @@
  * are dominated by advice that would make this a running argument with the
  * designer rather than a defect gate.
  */
-import { spawnPreview, dismissConnectionFailure } from './lib/preview-world.mjs';
+import { spawnPreview, dismissConnectionFailure, withoutTheInPageAgent } from './lib/preview-world.mjs';
 import { existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, resolve, join } from 'node:path';
@@ -100,7 +100,7 @@ async function main() {
   try {
     // A phone viewport, because that is where a layout runs out of room and
     // starts producing the overlaps and clipped labels axe can see.
-    const context = await browser.newContext({ viewport: { width: 375, height: 667 } });
+    const context = await browser.newContext({ viewport: { width: 375, height: 667 } }); await withoutTheInPageAgent(context);
     await context.addInitScript(INSTALL_SCOPE);
     await serveSignInIssuer(context, APP_ROOT);
     const page = await context.newPage();

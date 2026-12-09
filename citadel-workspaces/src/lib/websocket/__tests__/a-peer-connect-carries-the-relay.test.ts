@@ -47,7 +47,6 @@ function rig(answer: (cid: bigint) => unknown): Rig {
     request: async (cid: bigint): Promise<unknown> => { asked.push(cid); return answer(cid); },
   };
   const ops: P2POperations = new P2POperations({
-    init: async (): Promise<void> => {},
     sendMessage: async (message: unknown): Promise<void> => {
       const body: Sent = message as Sent;
       sent.push(body);

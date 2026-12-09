@@ -10,7 +10,8 @@ import { sendPeerRegisterRequest } from '@/lib/p2p/send-peer-registration';
 import { failOnSocketLoss } from '../websocket/request-response';
 import { broadcastChannelService } from '../broadcast-channel-service';
 import { debugLog } from '@/lib/debug-config';
-import { isForThisSession } from '@/lib/sessions/notification-ownership';
+import { browserArrivalGate } from '@/lib/sessions/arrival-gate-browser';
+import type { ArrivalGate } from '@/lib/sessions/arrival-gate';
 import type { WebSocketMessage } from '@/types/ws-message-types';
 import { eventEmitter } from '../event-emitter';
 import type { Peer, PendingRequestEntry } from './types';
@@ -163,23 +164,33 @@ function handlePeerRegisterNotification(data: Record<string, unknown>, ctx: Regi
     // forward fallback, and a stale instance registry). Without this, a
     // registration request for account B landing here made account A accept
     // it -- registering A with the stranger who asked for B, under A's own
-    // cid, while B never saw the request at all.
-    //
-    // `p2p-auto-connect-service/incoming-connect.ts` already made exactly this
-    // check and it was never propagated here. See
-    // lib/sessions/notification-ownership.ts.
-    void (async (): Promise<void> => {
-      const ourCid: bigint | null = await getCurrentCid();
-      if (!isForThisSession(notificationCid, ourCid)) {
-        debugLog('P2PRegistrationService', `Ignoring PeerRegisterNotification for session ${String(notificationCid)}; this tab is ${String(ourCid)}`);
-        return;
-      }
-      await ctx.handleIncomingRegistration(notificationCid, peerCid, peerUsername);
-    })().catch(error => {
-      debugLog('P2PRegistrationService', 'Failed to handle incoming registration:', error);
-    });
+    // cid, while B never saw the request at all. One for a session this tab
+    // is still becoming (the agent replays pending requests at sign-in) waits
+    // for it: see lib/sessions/held-arrivals.ts.
+    incomingRegistrations().offer({ ctx, peerCid, peerUsername }, notificationCid);
   }
   eventEmitter.emit('p2p:peer-registered-with-us', { peerCid, peerUsername });
+}
+
+interface IncomingRegistration {
+  readonly ctx: RegistrationContext;
+  readonly peerCid: bigint;
+  readonly peerUsername: string | undefined;
+}
+
+let incoming: ArrivalGate<IncomingRegistration> | null = null;
+
+function incomingRegistrations(): ArrivalGate<IncomingRegistration> {
+  incoming ??= browserArrivalGate<IncomingRegistration, bigint>({
+    label: 'P2PRegistrationService',
+    self: getCurrentCid,
+    cidOf: (self: bigint): bigint => self,
+    deliver: (r: IncomingRegistration, self: bigint): Promise<void> => r.ctx.handleIncomingRegistration(self, r.peerCid, r.peerUsername),
+    notOurs: (r: IncomingRegistration): void => {
+      debugLog('P2PRegistrationService', `Ignoring a PeerRegisterNotification from ${String(r.peerCid)}: not this tab's session`);
+    },
+  });
+  return incoming;
 }
 
 /** Register a specific peer via PeerRegister request. */

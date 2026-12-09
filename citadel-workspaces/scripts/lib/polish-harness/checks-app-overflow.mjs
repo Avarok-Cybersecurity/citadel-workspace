@@ -79,9 +79,12 @@ async function theTopicNoticeStandsClearOfTheTabRow({ page, url, viewport }) {
     await page.goto(url('app-tab-topic-waiting'));
     await page.getByRole('tab', { name: 'Calendar' }).click();
     await page.getByTestId('topic-join-notice').waitFor({ state: 'visible' });
+    // The indicator is one line with Try again; "Why?" opens its reason in the page's flow.
+    await page.getByTestId('topic-join-why').click();
+    await page.getByTestId('topic-join-words').waitFor({ state: 'visible' });
     const m = await page.evaluate(({ panelSel }) => {
       const box = (el) => { const r = el.getBoundingClientRect(); return { top: r.top, bottom: r.bottom, left: r.left, right: r.right }; };
-      const status = document.querySelector('[data-testid="topic-join-notice"] [role="status"]');
+      const status = document.querySelector('[data-testid="topic-join-notice"] > [data-reason]');
       const panel = document.querySelector(panelSel);
       const retry = status.querySelector('[data-testid="topic-join-retry"]');
       const b = box(status);

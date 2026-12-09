@@ -11,7 +11,6 @@ import { debugLog } from '../debug-config';
 import { TIMEOUT } from '../timeout-constants';
 
 export interface FilePickerConfig {
-  init: () => Promise<void>;
   sendRequest: (request: unknown, requestId?: string) => Promise<void>;
 }
 
@@ -30,8 +29,6 @@ export class FilePicker {
     title?: string,
     allowedExtensions?: string[]
   ): Promise<FilePickerResult> {
-    await this.config.init();
-
     const requestId: `${string}-${string}-${string}-${string}-${string}` = crypto.randomUUID();
     const request: { PickFile: { request_id: `${string}-${string}-${string}-${string}-${string}`; cid: bigint; title: string | null; allowed_extensions: string[] | null; }; } = {
       PickFile: {

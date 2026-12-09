@@ -65,7 +65,7 @@ describe('a sidebar member row', () => {
       <SidebarProvider><TooltipProvider>
         <MemberListItems members={members} blocks={NONE} nameOfLevel={(id: string): string => (id === 'workspace-root' ? 'mac2' : id)}
           currentUsername="me" onEditMember={() => undefined} openFilesOf={() => null} openChatWith={(): null => null} onRemoveMember={() => undefined}
-          onManagePermissions={() => undefined} onShowAllMembers={() => undefined} />
+          onManagePermissions={() => undefined} onShowAllMembers={() => undefined} compact={false} unreadOf={(): undefined => undefined} />
       </TooltipProvider></SidebarProvider>,
     );
   }
