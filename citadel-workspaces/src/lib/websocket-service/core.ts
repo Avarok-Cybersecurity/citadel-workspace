@@ -25,10 +25,10 @@ import type { SendDelivery } from '@/lib/p2p/send-failure';
 import type { SignInFactors } from '@/lib/sign-in/types';
 import { pageTypesHash } from '@/lib/agent-update/types-step';
 import { refuseSelfSend } from '@/lib/scratchpad/self-conversation';
+import { AnnouncedServiceState } from './announced-state';
 
-export class WebSocketServiceCore {
-  client: WorkspaceClient | null = null;
-  isInitialized: boolean = false;
+/** `client` and `isInitialized` announce each change (announced-state.ts). */
+export class WebSocketServiceCore extends AnnouncedServiceState {
   initializationPromise: Promise<void> | null = null;
 
   private readonly modules: ServiceModules;
@@ -39,6 +39,7 @@ export class WebSocketServiceCore {
   get initOps(): ServiceModules['initOps'] { return this.modules.initOps; }
 
   constructor(config: WebSocketServiceConfig = {}) {
+    super();
     // Resolves to a same-origin `/ws` path; resolve-url.ts owns that policy and explains it.
     // `window` is guarded rather than assumed: the guard is defensive (the only construction site
     // is the module-scope singleton in index.ts, and the import cycle above makes this module

@@ -13,7 +13,7 @@
  * One WebSocket is opened and closed: open is an agent answering; an error, a close or the bound
  * passing first is silence, or the browser in the way when its permission reads denied.
  */
-import { readLoopbackAccess, type LoopbackAccessReading } from '@/lib/loopback-permission';
+import { readLoopbackAccess, type LoopbackAccessReading, type LoopbackDialLedger } from '@/lib/loopback-permission';
 import type { LoopbackProbe } from './transport-choice';
 
 /**
@@ -33,6 +33,8 @@ export interface LoopbackProbeDeps {
   readonly url: string;
   readonly openSocket: (url: string) => ProbeSocket;
   readonly timeoutMs: number;
+  /** Told of each dial and the permission it was made under: a grant decides on it (loopback-permission.ts). */
+  readonly dials: LoopbackDialLedger;
 }
 
 export async function probeLoopbackAgent(deps: LoopbackProbeDeps): Promise<Exclude<LoopbackProbe, 'not-probed'>> {
@@ -57,6 +59,7 @@ export async function probeLoopbackAgent(deps: LoopbackProbeDeps): Promise<Exclu
     };
     const timer: ReturnType<typeof setTimeout> = setTimeout(() => settle('unanswered'), deps.timeoutMs);
     try {
+      deps.dials.dialled(access.state);
       socket = deps.openSocket(deps.url);
     } catch {
       // The constructor itself refused (a malformed URL, a blocked scheme): nothing answers.
