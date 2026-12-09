@@ -21,8 +21,9 @@
 #   fuser, pgrep  report the foreign lock and any live apt-get holding lock.pid.
 #             Each call first waits $FAKE_CALL_SECONDS of real time when set: a loaded runner, where a
 #             freshly written script's first run is slow (run 47751253234 on a shared Mac).
-#   npx       prints `install-deps --dry-run` for $FAKE_PKGS; `install chromium` follows
-#             $FAKE_BROWSER per call (an exit code, or hang); anything else is refused.
+#   npx       prints `install-deps --dry-run <browsers>` for $FAKE_PKGS, plus $FAKE_WEBKIT_PKGS
+#             when webkit is named; `install <browsers>` follows $FAKE_BROWSER per call (an exit
+#             code, or hang) and logs the browsers it was given; anything else is refused.
 
 FAKES_REAL_SLEEP=$(command -v sleep)
 FAKES_REAL_TIMEOUT=$(command -v timeout || command -v gtimeout || true)
@@ -119,12 +120,13 @@ EOF
   printf '#!/bin/bash\n%s\n' "$hang" >"$bin/npx"
   cat >>"$bin/npx" <<'EOF'
 case "$*" in
-  "playwright install-deps --dry-run chromium")
-    echo "sudo -- sh -c \"apt-get update&& apt-get install -y --no-install-recommends $FAKE_PKGS\"" ;;
-  "playwright install chromium")
+  "playwright install-deps --dry-run "*)
+    pkgs=$FAKE_PKGS; case " $* " in *" webkit "*) pkgs="$pkgs $FAKE_WEBKIT_PKGS" ;; esac
+    echo "sudo -- sh -c \"apt-get update&& apt-get install -y --no-install-recommends $pkgs\"" ;;
+  "playwright install "*)
     read -r n <"$STATE/browsers"; n=$((n + 1)); echo "$n" >"$STATE/browsers"
     modes=($FAKE_BROWSER); mode=${modes[$((n - 1))]:-0}
-    echo "browser install $n -> $mode" >>"$STATE/log"
+    echo "browser install $n -> $mode (${*:3})" >>"$STATE/log"
     if [ "$mode" = hang ]; then hang; fi
     exit "$mode" ;;
   *) echo "npx refused: $*" >>"$STATE/log"; exit 99 ;;
@@ -134,7 +136,9 @@ EOF
 }
 
 # run <scripts-dir> <bin> <release_at> <archive-dir> -> sets OUT, CODE, STATE
-run() { run_script "$1/install-chromium.sh" "$2" "$3" "$4"; }
+# The browsers are $BROWSERS, word-split; chromium unless a case names more, because every CI
+# caller but the phone onboarding gate asks for Chromium alone.
+run() { run_script "$1/install-chromium.sh" "$2" "$3" "$4" ${BROWSERS:-chromium}; }
 # run_script <script> <bin> <release_at> <argument>... : any of the scripts, run directly
 # shellcheck disable=SC2034 # OUT and CODE are read by the tests that source this
 run_script() {
@@ -148,11 +152,12 @@ run_script() {
   OUT=$("$FAKES_REAL_TIMEOUT" -k 1 "$RUN_BOUND_SECONDS" env -i PATH="$bin" STATE="$STATE" \
     REAL_SLEEP="$FAKES_REAL_SLEEP" FAKE_HANG_SECONDS="$FAKE_HANG_SECONDS" FAKE_APT_CONF="$FAKE_APT_CONF" \
     FAKE_APT_ETC="$FAKE_APT_ETC" FAKE_BROKEN_SOURCE="${FAKE_BROKEN_SOURCE:-}" FAKE_CALL_SECONDS="${FAKE_CALL_SECONDS:-}" \
-    FAKE_UPDATE="${FAKE_UPDATE:-}" FAKE_BROWSER="${FAKE_BROWSER:-}" FAKE_PKGS="$FAKE_PKGS" \
+    FAKE_UPDATE="${FAKE_UPDATE:-}" FAKE_BROWSER="${FAKE_BROWSER:-}" FAKE_PKGS="$FAKE_PKGS" FAKE_WEBKIT_PKGS="$FAKE_WEBKIT_PKGS" \
     "$BASH_BIN" "$script" "$@" 2>&1) || CODE=$?
 }
 
 FAKE_PKGS="fonts-unifont xfonts-utils"
+FAKE_WEBKIT_PKGS="libwoff1"
 FAKE_APT_CONF="$WORK/apt.conf.d/99citadel-chromium-archives"
 mkdir -p "$WORK/apt.conf.d"
 # The ubuntu-24.04 runner's sources, as in run 45915480397: the archive through the mirror list,
@@ -182,7 +187,7 @@ has() { grep -qF -- "$1" <<<"$OUT"; }
 logged() { grep -qF -- "$1" "$STATE/log"; }
 never_locked() { ! logged "LOCKED"; }
 count_in() { local n; read -r n <"$STATE/$1"; [ "$n" -eq "$2" ]; }
-installed() { local p; for p in $FAKE_PKGS; do grep -q "^$p " "$STATE/installed" || return 1; done; }
+installed() { local p; for p in $FAKE_PKGS ${INSTALLED_EXTRA:-}; do grep -q "^$p " "$STATE/installed" || return 1; done; }
 
 # The scripts as they ship, but for six lines: the apt.conf and apt sources paths move into the
 # scratch dir, attempt 1's deadline becomes <first> and every later attempt's <retry>, and the

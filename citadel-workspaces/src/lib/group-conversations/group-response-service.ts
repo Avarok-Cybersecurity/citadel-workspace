@@ -15,7 +15,9 @@ import { eventEmitter } from '../event-emitter';
 import { connectionManager } from '../connection';
 import type { StoredSession } from '@/types/session-types';
 import { getSelectedUser } from '../tab-context';
-import { isForThisSession, notificationCid } from '@/lib/sessions/notification-ownership';
+import { messageVariant, notificationCid } from '@/lib/sessions/notification-ownership';
+import { browserArrivalGate } from '@/lib/sessions/arrival-gate-browser';
+import type { ArrivalGate } from '@/lib/sessions/arrival-gate';
 import { debugLog } from '@/lib/debug-config';
 import { toGroupEvents } from './group-events';
 import { withoutAppTopics } from './app-topic-filter';
@@ -29,8 +31,10 @@ import type { TabUserContext } from '@/lib/tab-context';
 
 let started: boolean = false;
 
+interface GroupSelf { readonly cid: bigint; readonly username: string }
+
 /** Exported for its test: the fallback chain is the thing under test. */
-export async function resolveSelfForTest(): Promise<{ cid: bigint; username: string } | null> {
+export async function resolveSelfForTest(): Promise<GroupSelf | null> {
   return resolveSelf();
 }
 
@@ -43,11 +47,17 @@ export async function resolveSelfForTest(): Promise<{ cid: bigint; username: str
  */
 const fallbackUsernames: Map<bigint, string> = new Map<bigint, string>();
 
-async function resolveSelf(): Promise<{ cid: bigint; username: string } | null> {
+async function resolveSelf(): Promise<GroupSelf | null> {
   const cid: bigint | undefined = connectionManager.getConnectionInfo()?.cid;
   if (cid === undefined || cid === null) return null;
 
   const tab: TabUserContext | null = await getSelectedUser();
+  // Mid sign-in the tab can still name the account it showed before: its name is not this cid's.
+  // The new session's own stored record, or nobody yet (its notifications wait; arrival-gate).
+  if (tab?.selectedCid !== undefined && tab.selectedCid !== null && tab.selectedCid !== cid) {
+    const own: StoredSession | undefined = connectionManager.getStoredSessionsArray().find((s: StoredSession): boolean => s.cid === cid);
+    return own === undefined ? null : { cid, username: own.username };
+  }
   const selected: string | undefined = tab?.selectedUsername;
   if (selected) return { cid, username: selected };
 
@@ -102,58 +112,51 @@ function withResolvedNames(event: GroupEvent, selfUsername: string): Record<stri
   }
 }
 
+/** One group response, for the session this tab now is. */
+function emitGroupEvents(message: Record<string, unknown>, self: GroupSelf): void {
+  // The wire names peers only by CID; the registration roster is the one authority for their
+  // names, asked the same way calls ask it. The fallback for a peer the roster has not loaded is a
+  // short handle -- non-empty on purpose, because an invite whose inviter has no name at all is
+  // dropped as malformed. It used to be `cid.toString()`, which is how an invitee's group came to
+  // be titled "<twenty digits>'s Group" and every member's message signed with the same digits.
+  // App topics are the app host's groups, never conversations (app-topic-filter.ts).
+  for (const event of withoutAppTopics(toGroupEvents(message, self.cid, self.username, rosterPeerName), appTopicGroups)) {
+    // A message can bring a group this browser has never seen; see member-group-record.
+    const payload: Record<string, unknown> = withResolvedNames(event, self.username);
+    debugLog('GroupResponseService', `${event.name}`, payload);
+    eventEmitter.emit(event.name, payload);
+  }
+}
+
 export function startGroupResponseService(): void {
   if (started) return;
   started = true;
 
+  // Held, not dropped, while this tab is still becoming the session a group notification names:
+  // the server replays group messages and restored groups at sign-in, before the tab knows who it
+  // is, and a group message has no history to fetch back (group-transcript). See held-arrivals.
+  const gate: ArrivalGate<Record<string, unknown>> = browserArrivalGate<Record<string, unknown>, GroupSelf>({
+    label: 'GroupResponseService',
+    self: resolveSelf,
+    cidOf: (self: GroupSelf): bigint => self.cid,
+    deliver: async (message: Record<string, unknown>, self: GroupSelf): Promise<void> => emitGroupEvents(message, self),
+    // Addressed to another tab's session. The router has three documented paths that hand a
+    // notification to a tab that does not own its cid (the 2s orphan buffer, the un-acked forward
+    // fallback, a stale instance registry), and `group:invite-received` is AUTO-ACCEPTED under
+    // this tab's own cid: an invitation for account B, acted on here, made account A join.
+    notOurs: (message: Record<string, unknown>): void => {
+      debugLog('GroupResponseService', `Ignoring a group response addressed to session ${String(notificationCid(message))}`);
+    },
+  });
+
   eventEmitter.on('websocket-message', (raw: unknown) => {
     if (!raw || typeof raw !== 'object') return;
     const message: Record<string, unknown> = raw as Record<string, unknown>;
-
-    void (async (): Promise<void> => {
-      const self: { cid: bigint; username: string; } | null = await resolveSelf();
-      if (!self) return;
-
-      // Addressed to THIS tab's session, or not ours to act on.
-      //
-      // The router has three documented paths that hand a notification to a tab
-      // that does not own its cid (the 2s orphan buffer, the un-acked forward
-      // fallback, and a stale instance registry). `group:invite-received` is
-      // AUTO-ACCEPTED downstream, and the accept is sent under this tab's own
-      // cid -- so an invitation addressed to account B, landing here, made
-      // account A join a group it was never invited to, while B never saw the
-      // invitation at all.
-      //
-      // A cid of null means the message names no session (a proxied
-      // request/response, or a deliberate fan-out) and is not filtered here --
-      // the same rule `notificationCid` documents for the legacy broadcast
-      // path, which already had this guard and was never propagated to this one.
-      const addressedTo: bigint | null = notificationCid(message);
-      if (addressedTo !== null && !isForThisSession(addressedTo, self.cid)) {
-        debugLog('GroupResponseService', `Ignoring a group response addressed to session ${String(addressedTo)}; this tab is ${String(self.cid)}`);
-        return;
-      }
-
-      // The wire names peers only by CID; the registration roster is the one
-      // authority for their names, asked the same way calls ask it. The
-      // fallback for a peer the roster has not loaded is a short handle --
-      // non-empty on purpose, because an invite whose inviter has no name at
-      // all is dropped as malformed. It used to be `cid.toString()`, which is
-      // how an invitee's group came to be titled "<twenty digits>'s Group" and
-      // every member's message signed with the same twenty digits.
-      // App topics are the app host's groups, never conversations (app-topic-filter.ts).
-      for (const event of withoutAppTopics(toGroupEvents(message, self.cid, self.username, rosterPeerName), appTopicGroups)) {
-        // A message can bring a group this browser has never seen; see member-group-record.
-        const payload: Record<string, unknown> = withResolvedNames(event, self.username);
-        debugLog('GroupResponseService', `${event.name}`, payload);
-        eventEmitter.emit(event.name, payload);
-      }
-    })().catch((error) => {
-      // `void` alone marks the promise handled for lint but does NOT catch —
-      // a malformed group key throws by design, and unhandled it would surface
-      // as an unhandled rejection rather than a log line.
-      debugLog('GroupResponseService', 'Failed to handle a group response', error);
-    });
+    // The group plane's variants all begin `Group` (group-events); nothing else is mapped here.
+    if (!(messageVariant(message) ?? '').startsWith('Group')) return;
+    // A cid of null names no session (a proxied response, a fan-out): it waits only for the tab to
+    // be someone, the rule `notificationCid` documents.
+    gate.offer(message, notificationCid(message));
   });
 
   debugLog('GroupResponseService', 'Listening for group responses');

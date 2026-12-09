@@ -1,0 +1,34 @@
+/*
+ * The Calendar's own stylesheet, loaded with it (CalendarMount, the chat header's Calendar
+ * button, the Calendar's notification settings) and never by a page that does not show it.
+ * Tailwind builds it from the Calendar's sources alone (tailwind.calendar.config.ts), and every
+ * rule the landing stylesheet already has is dropped from it, so it only ever adds; a class that
+ * a landing class may need to override stays on the landing page in its Tailwind position
+ * (scripts/lib/lazy-stylesheet.mjs). check-bundle-budget.mjs fails if it reaches the landing page.
+ */
+@config "../../../tailwind.calendar.config.ts";
+@tailwind utilities;
+
+:root {
+  /* The Calendar's source colours (components/calendar/tints.ts), one per calendar shown together. Each clears 3:1 against white as a control edge, and white text on it as a swatch. */
+  --calendar-violet: 262 83% 58%;
+  --calendar-sky: 200 98% 39%;
+  --calendar-emerald: 161 94% 30%;
+  --calendar-amber: 26 90% 37%;
+  --calendar-rose: 347 77% 50%;
+  --calendar-teal: 175 84% 32%;
+  --calendar-orange: 21 90% 48%;
+  --calendar-indigo: 243 75% 59%;
+}
+
+.dark {
+  /* The Calendar's source colours (components/calendar/tints.ts), one per calendar shown together. Each clears 3:1 against --background and --card as a control edge. */
+  --calendar-violet: 255 92% 76%;
+  --calendar-sky: 198 93% 60%;
+  --calendar-emerald: 158 64% 52%;
+  --calendar-amber: 43 96% 56%;
+  --calendar-rose: 351 95% 71%;
+  --calendar-teal: 172 66% 50%;
+  --calendar-orange: 27 96% 61%;
+  --calendar-indigo: 234 89% 74%;
+}

@@ -26,6 +26,8 @@ interface MemberListBodyProps {
   onRemoveMember: (member: WorkspaceMember) => void;
   onManagePermissions: (member: WorkspaceMember) => void;
   onShowAllMembers: () => void;
+  compact: boolean;
+  unreadOf: (username: string) => number | undefined;
 }
 
 /**
@@ -55,6 +57,8 @@ export function MemberListBody({
   onRemoveMember,
   onManagePermissions,
   onShowAllMembers,
+  compact,
+  unreadOf,
 }: MemberListBodyProps): JSX.Element | null {
   const blocks: MemberActionBlocks = useMemberActionBlocks(activeDomainId);
   const nameOfLevel: (levelId: string) => string = useLevelName();
@@ -88,6 +92,8 @@ export function MemberListBody({
       onRemoveMember={onRemoveMember}
       onManagePermissions={onManagePermissions}
       onShowAllMembers={onShowAllMembers}
+      compact={compact}
+      unreadOf={unreadOf}
     />
   );
 }

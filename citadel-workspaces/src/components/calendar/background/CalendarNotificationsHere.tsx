@@ -8,6 +8,7 @@ import { CalendarNotifications } from '../CalendarNotifications';
 import { WithCalendar, type CalendarReach } from './WithCalendar';
 import { AppZoneRequired } from '@/components/office/app-zone/AppZoneRequired';
 import { CALENDAR_APP_ID } from '@/lib/calendar/app-id';
+import '../calendar.css';
 
 export default function CalendarNotificationsHere(): JSX.Element {
   const { state } = useWorkspace();

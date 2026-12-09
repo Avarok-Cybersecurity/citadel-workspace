@@ -1,5 +1,6 @@
 /**
- * Keeps this window's view of the agent's updater current: every `UpdateAvailable` the agent
+ * Keeps this window's view of the agent's updater current, and installs a downloaded update once
+ * nobody is using the app (use-idle-install.ts): every `UpdateAvailable` the agent
  * broadcasts, its status once at start (an agent before 0.8.7 does not answer, and then there is
  * simply nothing to show), and the site's latest release (released-agent.ts). Shows the banner
  * when there is something newer than the agent runs, or a restart to report on.
@@ -27,6 +28,7 @@ import type { RestartPhase } from '@/lib/agent-update/restart-flow';
 import type { TypesStep } from '@/lib/agent-update/types-step';
 import { AgentUpdateBanner } from './AgentUpdateBanner';
 import { TypesStepBanner, useTypesStep } from './TypesStepBanner';
+import { useIdleInstall } from './use-idle-install';
 
 /** The releases this window has already asked a stale agent to check for. */
 const askedToCatchUp: Set<string> = new Set<string>();
@@ -37,6 +39,7 @@ export function AgentUpdateWatcher(): JSX.Element | null {
   const released: string | null = useSyncExternalStore(releasedAgent.subscribe, releasedAgent.get);
   const phase: RestartPhase = useSyncExternalStore(restartPhase.subscribe, restartPhase.get);
   const onAgentPage: boolean = useLocation().pathname === '/agent';
+  useIdleInstall();
   const family: InstallerFamily | undefined = useMemo(() => installerFamily(agentPlatformCandidates()), []);
   useEffect(() => {
     const off: () => void = eventEmitter.on('websocket-message', (message: unknown): void => {

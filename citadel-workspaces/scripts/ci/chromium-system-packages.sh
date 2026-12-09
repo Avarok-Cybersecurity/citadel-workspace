@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Playwright's system packages for Chromium: from the cached archives when they cover the list,
+# Playwright's system packages for the browsers asked for: from the cached archives when they cover the list,
 # from the mirror only for what they do not. Sourced by install-chromium.sh.
 #
 # Run 44530131940 restored an exact cache hit -- the packages an earlier run on this very image
@@ -20,10 +20,10 @@
 # Requires use_apt_archive_dir (apt-archive-cache.sh) to have pointed apt at <archive-dir>, so
 # step 3's downloads land there and are cached for the next run.
 
-playwright_system_packages() { # prints Playwright's apt packages for Chromium, space-separated
+playwright_system_packages() { # <browser>... : prints Playwright's apt packages for them, space-separated
   local plan list
-  plan=$(npx playwright install-deps --dry-run chromium) || {
-    echo "::error::'npx playwright install-deps --dry-run chromium' failed" >&2
+  plan=$(npx playwright install-deps --dry-run "$@") || {
+    echo "::error::'npx playwright install-deps --dry-run $*' failed" >&2
     return 2
   }
   # It prints the command it would run:

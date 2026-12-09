@@ -17,6 +17,7 @@ import { resolveWebsocketUrl, readLoopbackAgentOrigin } from './resolve-url';
 import { createServiceModules, type ServiceModules } from './module-init';
 import { initService, waitForInit as waitForInitFn, resetService } from './initialization';
 import { sendRequest as sendRequestFn } from './send-request';
+import { agentRequestsOf } from './agent-requests';
 import { heldOutboxOver } from './paused-outbox';
 import type { HeldOutbox, ReliableSendOptions } from '@/lib/p2p-pause/outbox';
 import type { ChatSecurityLevel } from '@/lib/p2p/chat-advanced-settings';
@@ -61,6 +62,7 @@ export class WebSocketServiceCore {
         disconnect: (cid) => this.disconnect(cid),
         releaseSession: (cid) => this.releaseSession(cid),
         getClient: () => this.client,
+        enqueue: (send: () => Promise<void>): Promise<void> => agentRequestsOf(this).submit(send),
         onClientCreated: (client) => { this.client = client; this.isInitialized = true; pageTypesHash.set(client.typesHash()); },
         onClientReset: () => { this.client = null; this.isInitialized = false; this.initializationPromise = null; },
       }
@@ -84,7 +86,6 @@ export class WebSocketServiceCore {
   }
 
   async sendRequest(request: Record<string, unknown>): Promise<void> {
-    await this.init();
     return this._sendRequest(request);
   }
 

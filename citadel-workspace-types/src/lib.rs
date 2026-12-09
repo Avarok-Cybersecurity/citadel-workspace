@@ -370,6 +370,40 @@ pub enum WorkspaceProtocolRequest {
     /// requests). A client that gets no servers falls back to direct connections.
     GetIceServers,
 
+    // ========== Push notifications ==========
+    /// Ask for the key a browser subscribes to this server's pushes with (`PushKey`), or learn
+    /// that it sends none (`PushUnavailable`).
+    GetPushKey,
+
+    /// Store this device's push subscription (`PushSubscription.toJSON()`: `endpoint`, and the
+    /// base64url `p256dh` and `auth` keys) for the signed-in account, replacing that device's
+    /// earlier one. While the device's app is closed, the server pushes it a generic wake notice
+    /// (never content or a sender) when something waits for it. `PushTargetRegistered` or
+    /// `PushUnavailable`.
+    ///
+    /// `wake_key` is the device's ML-KEM-768 public key (base64url, 1184 bytes): every notice is
+    /// sealed to it (citadel-wake-seal) inside the push service's P-256 layer, so a break of P-256
+    /// exposes only that the device has mail. A registration without a valid one is refused;
+    /// there is no plaintext fallback.
+    ///
+    /// `device_certificate` is the device's certificate (base64url bincode), made by the
+    /// account's identity: it must be for `device_id` (32 lowercase hex characters) and name
+    /// `wake_key` by its digest, and the account's published revocation list must not revoke it.
+    /// Anything else is refused, so a session alone cannot point the account's wakes elsewhere.
+    RegisterPushTarget {
+        device_id: String,
+        endpoint: String,
+        p256dh: String,
+        auth: String,
+        wake_key: String,
+        device_certificate: String,
+    },
+
+    /// Forget this device's push subscription. `PushTargetUnregistered`.
+    UnregisterPushTarget {
+        device_id: String,
+    },
+
     // ========== Sign-in ==========
     /// Read this workspace's sign-in settings (`sign_in::SignInSettings`). Any member may read
     /// them; whether a check is required is public anyway (the host's discovery endpoint says
@@ -779,6 +813,27 @@ pub enum WorkspaceProtocolResponse {
 
     /// No relay servers are available to this member now, and why.
     IceServersUnavailable {
+        reason: String,
+    },
+
+    /// The base64url uncompressed P-256 key to pass as `applicationServerKey`.
+    PushKey {
+        application_server_key: String,
+    },
+
+    /// The device's subscription is stored.
+    PushTargetRegistered {
+        device_id: String,
+    },
+
+    /// The device's subscription is gone.
+    PushTargetUnregistered {
+        device_id: String,
+    },
+
+    /// No push for this member or device, and why (the server sends none, the subscription was
+    /// refused, or the account is not a member).
+    PushUnavailable {
         reason: String,
     },
 

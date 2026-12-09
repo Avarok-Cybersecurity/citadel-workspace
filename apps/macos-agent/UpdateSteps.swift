@@ -60,14 +60,38 @@ enum UpdateSteps {
         return (p.terminationStatus, String(decoding: data, as: UTF8.self))
     }
 
+    /// hdiutil now and then answers "Resource busy" while diskarbitrationd or XProtect still holds
+    /// the device (Deploy for 679e46f1, 2026-12-07). That named transient, and only it, is run
+    /// again: up to `busyAttempts` runs, pausing 2, 4, 8 s... between them. Any other failure is
+    /// returned at once. scripts/lib/disk-image-busy.sh applies the same rule in the shell.
+    static let busyAttempts = 5
+    static let busyPauseSeconds: TimeInterval = 2
+    static let busyMessage = "Resource busy"
+
+    static func runRetryingBusy(_ tool: String, _ arguments: [String], pause: (TimeInterval) -> Void) throws -> (status: Int32, output: String) {
+        var attempt = 1
+        while true {
+            let result = try run(tool, arguments)
+            if result.status == 0 || !result.output.contains(busyMessage) || attempt >= busyAttempts { return result }
+            pause(busyPauseSeconds * Double(1 << (attempt - 1)))
+            attempt += 1
+        }
+    }
+
+    /// hdiutil, run again while it answers "Resource busy".
+    @discardableResult
+    static func hdiutil(_ arguments: [String]) throws -> (status: Int32, output: String) {
+        try runRetryingBusy("/usr/bin/hdiutil", arguments, pause: { Thread.sleep(forTimeInterval: $0) })
+    }
+
     /// Mounts `image` read-only where nothing else sees it, copies the app out, and detaches.
     static func extract(image: URL, to destination: URL) throws {
         let mountPoint = FileManager.default.temporaryDirectory.appendingPathComponent("citadel-update-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: mountPoint, withIntermediateDirectories: false)
         defer { try? FileManager.default.removeItem(at: mountPoint) }
-        let attach = try run("/usr/bin/hdiutil", ["attach", "-readonly", "-nobrowse", "-noautoopen", "-mountpoint", mountPoint.path, image.path])
+        let attach = try hdiutil(["attach", "-readonly", "-nobrowse", "-noautoopen", "-mountpoint", mountPoint.path, image.path])
         guard attach.status == 0 else { throw Failure("the disk image did not mount: \(attach.output)") }
-        defer { _ = try? run("/usr/bin/hdiutil", ["detach", "-force", mountPoint.path]) }
+        defer { _ = try? hdiutil(["detach", "-force", mountPoint.path]) }
         let app = mountPoint.appendingPathComponent(appName)
         guard FileManager.default.fileExists(atPath: app.path) else { throw Failure("the disk image holds no \(appName)") }
         let copy = try run("/usr/bin/ditto", [app.path, destination.path])

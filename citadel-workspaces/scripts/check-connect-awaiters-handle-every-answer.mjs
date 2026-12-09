@@ -2,7 +2,8 @@
 /**
  * A Connect has three terminal answers. Anything awaiting one handles all three.
  *
- * `connect.rs` settles a Connect with exactly `ConnectSuccess`,
+ * `connect.rs` (with `connect_install.rs`, which records the session it signed in)
+ * settles a Connect with exactly `ConnectSuccess`,
  * `ConnectFailure` or `SessionAlreadyActive`. An awaiter that matches only some
  * of them does not fail — it waits, to its own 30-second timeout, and then
  * reports the timeout as the cause. The user is told "Registration timed out"
@@ -34,10 +35,11 @@ import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const UI = resolve(dirname(fileURLToPath(import.meta.url)), '..');
-const CONNECT_RS = resolve(
-  UI, '..', 'citadel-internal-service', 'citadel-internal-service',
-  'src', 'kernel', 'requests', 'connect.rs',
-);
+const REQUESTS = resolve(UI, '..', 'citadel-internal-service', 'citadel-internal-service', 'src', 'kernel', 'requests');
+const CONNECT_RS = join(REQUESTS, 'connect.rs');
+// Where connect.rs records a signed-in session and answers ConnectSuccess, present once the
+// recording half was extracted so a kept session is recorded the same way.
+const CONNECT_INSTALL_RS = join(REQUESTS, 'connect_install.rs');
 
 if (!existsSync(CONNECT_RS)) {
   console.error(
@@ -51,7 +53,7 @@ if (!existsSync(CONNECT_RS)) {
 
 /** Bound to `response`, so returned in a HandledRequestResult: an ANSWER. */
 const TERMINAL = new Set(
-  [...readFileSync(CONNECT_RS, 'utf8')
+  [...[CONNECT_RS, CONNECT_INSTALL_RS].filter(existsSync).map((f) => readFileSync(f, 'utf8')).join('\n')
     .matchAll(/let\s+response\s*=\s*InternalServiceResponse::(\w+)/g)].map((m) => m[1]),
 );
 

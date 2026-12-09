@@ -30,6 +30,20 @@ if (typeof window !== 'undefined' && !window.matchMedia) {
 }
 
 /**
+ * jsdom's user agent ("Mozilla/5.0 (darwin) ... jsdom/x") names no real browser, so the
+ * device detection that picks the agent transport (lib/mobile-onboarding/device-profile.ts)
+ * rightly calls it an unknown platform and refuses to connect. The suite runs as desktop
+ * Chrome on Linux, CI's platform: not a Mac, so keyboard hints stay Ctrl as jsdom's own
+ * agent left them. A test about phones or Macs sets its own.
+ */
+if (typeof navigator !== 'undefined') {
+  Object.defineProperty(navigator, 'userAgent', {
+    configurable: true,
+    get: (): string => 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/123.0.0.0 Safari/537.36',
+  });
+}
+
+/**
  * jsdom does not implement the Pointer Capture API.
  *
  * Anything that drags calls `setPointerCapture` on pointerdown — Sonner's

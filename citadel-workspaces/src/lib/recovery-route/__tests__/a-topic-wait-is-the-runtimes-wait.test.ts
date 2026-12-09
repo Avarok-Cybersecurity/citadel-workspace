@@ -1,7 +1,7 @@
 /**
  * The topic plans are the runtime's waiting state (runtime/topic-rejoin.ts), not a second model of
  * it: each reason has its plan, a reason the runtime waits out by itself is a wait for exactly the
- * runtime's window, the one it never waits out (refused) is a manual route, and a wait on this
+ * runtime's window, the ones it never waits out (refused, unavailable) are manual routes, and a wait on this
  * session is the reported bug.
  */
 import { describe, expect, it } from 'vitest';
@@ -15,10 +15,10 @@ const waiting = (reason: TopicWaitReason, ownerCid: bigint | null): Waiting => (
   kind: 'waiting',
   reason,
   owner: ownerCid === null ? null : { username: 'bob', cid: ownerCid },
-  wake: reason === 'refused' ? { kind: 'manual' } : { kind: 'auto', deadlineMs: 1_000 },
+  wake: reason === 'refused' || reason === 'unavailable' ? { kind: 'manual' } : { kind: 'auto', deadlineMs: 1_000 },
 });
 
-const REASONS: readonly TopicWaitReason[] = ['owner-offline', 'refused', 'timeout'];
+const REASONS: readonly TopicWaitReason[] = ['owner-offline', 'refused', 'unavailable', 'timeout'];
 
 describe('a topic wait is the runtime’s wait', () => {
   it('picks the plan of the reason', () => {

@@ -11,6 +11,7 @@ import { useEffect, useState } from 'react';
 import * as glue from '../../../vendor/calendar/calendar_glue.js';
 import wasmUrl from '../../../public/calendar/calendar_glue_bg.wasm?url';
 import { CalendarPane } from '@/components/calendar/CalendarPane';
+import { deviceGuidePrefs } from '@/lib/calendar/guide/guide-prefs';
 import { WorkspaceContext } from '@/contexts/WorkspaceContext';
 import { domainNode, workspaceState } from './workspace-state';
 import { CalendarEngine } from '@/lib/calendar/engine/calendar-engine';
@@ -24,6 +25,11 @@ import { VIEWER } from '@/lib/calendar/__tests__/placement-fixture';
 import { glueInstance } from '@/lib/citadel-apps/host/glue-instance';
 import { STANDARD_HOST_POLICY } from '@/lib/citadel-apps/host/limits';
 import { treeNodesPort } from '@/lib/citadel-apps/runtime/nodes-port';
+// The Calendar's stylesheet loads with it, as its entries (CalendarMount, the chat button) load it.
+import '@/components/calendar/calendar.css';
+
+/** This browser's own setting for the guide row, as the mounted Calendar keeps it. */
+const GUIDE_PREFS = deviceGuidePrefs();
 
 const PAGE_CLOCK = pinnedClock();
 const TREE = {
@@ -78,7 +84,7 @@ function Changes() {
   return (
     <WorkspaceContext.Provider value={{ state }}>
       <main className="mx-auto max-w-6xl">
-        <CalendarPane ports={ready.ports} engine={ready.engine} nodeId="n1" me={VIEWER} displayZone={ZONE} deviceZone={ZONE} held={new Set(['ihttp.call'])} mayEditNode />
+        <CalendarPane narrow={false} ports={ready.ports} engine={ready.engine} nodeId="n1" me={VIEWER} displayZone={ZONE} deviceZone={ZONE} held={new Set(['ihttp.call'])} mayEditNode installs={[{ scope: 'Workspace' }]} guidePrefs={GUIDE_PREFS} readChat={null} />
       </main>
     </WorkspaceContext.Provider>
   );

@@ -17,6 +17,7 @@
 
 import { eventEmitter } from '../event-emitter';
 import { waitForSocket } from './wait-for-socket';
+import { NoLongerLeadingError } from './no-longer-leading';
 import { instanceChannel } from './instance-channel';
 import { instanceManager } from './instance-manager';
 import type { ProxyResponseData } from './outbound-queue-types';
@@ -185,6 +186,10 @@ class LeaderOutboundHandler {
       this.sendAck(request.senderInstanceId, request.requestId, 'processed');
       debugLog('LeaderOutboundHandler', `[LeaderOutboundHandler] Sent and ACKed ${request.requestId}`);
     } catch (error) {
+      if (error instanceof NoLongerLeadingError) {
+        debugLog('LeaderOutboundHandler', `Not sent, no longer leading: ${request.requestId} goes to the next leader`);
+        return;
+      }
       const errorMessage: string = error instanceof Error ? error.message : 'Unknown error';
       debugLog('LeaderOutboundHandler', `Failed to process ${request.requestId}:`, error);
       this.sendAck(request.senderInstanceId, request.requestId, 'error', errorMessage);

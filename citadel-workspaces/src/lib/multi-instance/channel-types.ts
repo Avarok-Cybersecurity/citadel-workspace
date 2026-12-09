@@ -34,6 +34,8 @@ export type ChannelMessageType =
   | 'session-claimed'
   // Whether anything shows the agent's notices changed; see notices-heard-relay.ts.
   | 'notices-heard'
+  // How the leader runs the agent (installed or in-page); see agent-mode-relay.ts.
+  | 'agent-mode'
   // A follower's encoded media frame for the leader's socket; see media-frame-relay.ts.
   | 'media-frame-out'
   // Call coordination between tabs, put on the receiving tab's bus unchanged;

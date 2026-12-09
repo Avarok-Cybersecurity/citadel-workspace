@@ -3,7 +3,10 @@
 
 use super::audience::scope_reach_within_audience;
 use super::facts::{GatheredFacts, PermissionSnapshot};
-use super::rules::{action_permissions, check_grant, may_install_at, AppsAction};
+use super::rules::{
+    action_permissions, chat_first_party, check_grant, may_install_at, provisioning_holds,
+    AppsAction,
+};
 use citadel_app_signature::{sha256, sha256_from_hex, verify, ArtifactDigests};
 use citadel_workspace_types::apps::{Capability, InstallScope};
 use citadel_workspace_types::apps_install::{AppsRefusal, GrantDetails};
@@ -92,6 +95,9 @@ pub struct InstallInput<'a> {
     /// Whether the node a `Node` or `NodeTree` scope names exists.
     pub scope_node_exists: bool,
     pub facts: &'a GatheredFacts,
+    /// The release is the first-party one this workspace recorded for its app id
+    /// (`consent_default::is_recorded_first_party`).
+    pub recorded_first_party: bool,
 }
 
 /// What an accepted install records.
@@ -112,7 +118,8 @@ pub fn decide_install(input: &InstallInput<'_>) -> Result<InstallPlan, AppsRefus
     if key != input.pinned_publisher_key {
         return Err(AppsRefusal::BadSignature);
     }
-    let root = |p: Permission| input.at_root.holds(p);
+    let own_chat = chat_first_party(input.scope, input.installer, input.recorded_first_party);
+    let root = |p: Permission| own_chat || input.at_root.holds(p);
     may_install_at(input.scope, &manifest.scopes, input.installer, &root)?;
     let node_scope = matches!(
         input.scope,
@@ -122,13 +129,19 @@ pub fn decide_install(input: &InstallInput<'_>) -> Result<InstallPlan, AppsRefus
         return Err(AppsRefusal::Unavailable);
     }
     let for_others = input.scope != &InstallScope::SelfOnly(input.installer.to_string());
-    if for_others && !input.at_authority.holds(Permission::UpdateNodeSettings) {
+    if for_others && !own_chat && !input.at_authority.holds(Permission::UpdateNodeSettings) {
         return Err(AppsRefusal::PermissionRequired(
             Permission::UpdateNodeSettings,
         ));
     }
     let granted: BTreeSet<Capability> = input.granted.iter().copied().collect();
-    let authority = |p: Permission| input.at_authority.holds(p);
+    let authority = |p: Permission| {
+        if own_chat {
+            provisioning_holds(p)
+        } else {
+            input.at_authority.holds(p)
+        }
+    };
     check_grant(
         &manifest.capabilities,
         &granted,

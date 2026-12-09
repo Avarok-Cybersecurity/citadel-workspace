@@ -64,6 +64,7 @@ where
     };
     let client = DefaultNodeBuilder::default()
         .with_stun_servers(citadel_sdk::test_common::LOCALHOST_STUN_SERVERS)
+        .with_direct_path(citadel_sdk::prelude::DirectPathPolicy::CONSERVATIVE)
         .with_backend(BackendType::InMemory)
         .with_insecure_skip_cert_verification()
         .as_test_node()

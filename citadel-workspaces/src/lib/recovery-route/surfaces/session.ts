@@ -20,4 +20,7 @@ export const SESSION_SURFACES = {
   'session.takeover-failed': { cause: 'ours', presentation: 'toast', primary: { kind: 'sign-in-again' }, alternatives: [] },
   'session.messaging-unavailable': { cause: 'ours', presentation: 'toast', primary: { kind: 'reload' }, alternatives: [] },
   'session.setup-failed': { cause: 'ours', presentation: 'toast', primary: { kind: 'retry' }, alternatives: [] },
+  // The installed agent did not take this browser's accounts: the in-page agent keeps running them,
+  // so nothing is lost and nothing needs doing; the person is told why the agent is not in use.
+  'session.handover-not-done': { cause: 'environment', presentation: 'toast', primary: { kind: 'acknowledge', why: 'informational' }, alternatives: [] },
 } as const satisfies Record<string, DeclaredPlan>;

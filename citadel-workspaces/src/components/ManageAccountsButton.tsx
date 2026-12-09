@@ -32,7 +32,7 @@ export function ManageAccountsButton(): JSX.Element {
         size="sm"
         ref={triggerRef}
         data-testid="manage-accounts-button"
-        className="gap-2 border-primary-accent text-primary-accent hover:bg-primary-accent/20"
+        className="min-h-[44px] gap-2 border-primary-accent text-primary-accent hover:bg-primary-accent/20"
         onClick={() => setDialogOpen(true)}
       >
         <Users className="h-4 w-4" />

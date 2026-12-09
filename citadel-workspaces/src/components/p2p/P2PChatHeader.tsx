@@ -38,6 +38,8 @@ interface P2PChatHeaderProps {
   onOpenFiles: (() => void) | null;
   /** Share this conversation; omitted where sharing is not wired up. */
   onShare?: () => void;
+  /** The way into this chat's Calendar (ChatCalendarButton); omitted where not wired up. */
+  calendar?: React.ReactNode;
   /** Omitted where calling is not wired up, so the header stays usable. */
   call?: {
     canCall: boolean;
@@ -112,6 +114,7 @@ export function P2PChatHeader({
   onSettingsClick,
   onOpenFiles,
   onShare,
+  calendar,
   call,
 }: P2PChatHeaderProps): JSX.Element {
   const statusDisplay: StatusDisplay = paused
@@ -165,6 +168,7 @@ export function P2PChatHeader({
               onLeave={call.onLeave}
             />
           )}
+          {calendar}
           {/* Disabled with the reason rather than hidden: the storage exists once you are registered peers. */}
           <Button
             variant="ghost"

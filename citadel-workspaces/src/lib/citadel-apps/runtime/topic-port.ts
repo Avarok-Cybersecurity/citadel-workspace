@@ -29,6 +29,7 @@ import { agentAsk, bytesOf, variantOf, type AgentLink, type AgentOutcome, type J
 import type { PlaneSeat } from './install-plane-registry';
 import type { PeerAuthority } from './peer-authority';
 import { askToJoin, joinAdmitted, type Joined, type JoinOut } from './topic-admission';
+import type { TopicGroupAnswer } from '@/lib/workspace-service/apps-peer-operations';
 import { LIMIT_TOPIC_BYTES, LIMIT_TOPIC_RATE } from '../sdk/generated/AbiConstants';
 import { mayOpen, readTopicMessage, topicEnvelope, type TopicLimits } from './topic-model';
 import { ownedBytes } from '@/lib/utils/encoding-utils';
@@ -40,7 +41,7 @@ export interface TopicDeps {
   readonly topics: readonly string[];
   readonly limits: TopicLimits;
   /** AppsRequest::TopicGroup: the group id the kernel holds for this topic (null: none), after claiming `claim` if none was, or if `replaces` was; `refused` when it would not say. */
-  readonly topicGroup: (topic: string, claim: string | null, replaces: string | null) => Promise<string | null | 'refused'>;
+  readonly topicGroup: (topic: string, claim: string | null, replaces: string | null) => Promise<TopicGroupAnswer>;
   readonly authority: PeerAuthority;
   /** This instance's place among the install's instances on the page. */
   readonly seat: PlaneSeat;
@@ -141,20 +142,21 @@ export function topicPort(d: TopicDeps): OwnedTopicPort {
     d.record.group(mine);
     // Joiners can find the group as soon as the kernel holds the claim, before this open is done.
     opening.set(mine, name);
-    const kept: string | null | 'refused' = await d.topicGroup(name, mine, ended);
+    const kept: TopicGroupAnswer = await d.topicGroup(name, mine, ended);
     if (kept === mine) return mine;
     // Another member claimed first (or the claim was refused): theirs is the topic's, ours goes.
     opening.delete(mine);
     void leave(mine, null);
-    if (kept === null || kept === 'refused' || kept === ended) return out(name, kept === 'refused' ? 'refused' : 'timeout');
+    if (kept === 'unavailable') return out(name, 'unavailable');
+    if (kept === null || kept === 'no-answer' || kept === ended) return out(name, 'timeout');
     const joinedKept: Joined = await enter(kept, name);
     return joinedKept === 'in' ? kept : out(name, joinedKept === 'refused' ? 'refused' : 'timeout');
   };
   /** The topic's group: the recorded one joined, or one created here when none is recorded or it is gone. */
   const groupFor = async (name: string): Promise<string | null> => {
     await settled();
-    const held: string | null | 'refused' = await d.topicGroup(name, null, null);
-    if (held === 'refused') return out(name, 'refused');
+    const held: TopicGroupAnswer = await d.topicGroup(name, null, null);
+    if (held === 'unavailable' || held === 'no-answer') return out(name, held === 'unavailable' ? 'unavailable' : 'timeout');
     if (held === null) return founded(name, null);
     const joinedHeld: Joined = await enter(held, name);
     if (joinedHeld === 'in') return held;

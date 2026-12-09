@@ -44,6 +44,14 @@ pub enum InstallScope {
     Users(Vec<String>),
     /// "Just for me": the installer only.
     SelfOnly(String),
+    /// A peer group chat: its id, and its members when it was installed. The kernel cannot see a
+    /// peer group, so who it reaches is the members named here, as `Users`.
+    GroupChat {
+        group_id: String,
+        members: Vec<String>,
+    },
+    /// A direct chat between exactly two members.
+    PeerChat { members: Vec<String> },
 }
 
 /// The manifest's name for each kind of scope (`scopes`: which an app supports).
@@ -57,6 +65,8 @@ pub enum ScopeKind {
     Users,
     #[serde(rename = "self")]
     SelfOnly,
+    GroupChat,
+    PeerChat,
 }
 
 /// The longest node id or username a scope may name.
@@ -78,30 +88,59 @@ impl InstallScope {
             Self::NodeTree(_) => ScopeKind::NodeTree,
             Self::Users(_) => ScopeKind::Users,
             Self::SelfOnly(_) => ScopeKind::SelfOnly,
+            Self::GroupChat { .. } => ScopeKind::GroupChat,
+            Self::PeerChat { .. } => ScopeKind::PeerChat,
+        }
+    }
+
+    /// The members a scope names outright: who a `Users`, `SelfOnly` or chat install reaches.
+    /// Empty for a scope that reaches people through the workspace or a node.
+    pub fn named_members(&self) -> &[String] {
+        match self {
+            Self::Users(users) => users,
+            Self::SelfOnly(user) => std::slice::from_ref(user),
+            Self::GroupChat { members, .. } | Self::PeerChat { members } => members,
+            Self::Workspace | Self::Node(_) | Self::NodeTree(_) => &[],
         }
     }
 
     /// The key storage and internal HTTP address this scope by: `workspace`, `node:<id>`,
-    /// `tree:<id>`, `self:<username>`, or `users:` and 32 hex of the digest of the sorted,
-    /// distinct usernames (so the same people in any order are one scope). None for a scope
-    /// naming an id that is empty, longer than `MAX_SCOPE_ID_BYTES`, or not printable ASCII
-    /// without `/`, and for an empty `Users`.
+    /// `tree:<id>`, `self:<username>`, `group:<id>`, or `users:`/`peer:` and 32 hex of the digest
+    /// of the sorted, distinct usernames (so the same people in any order are one scope). A group
+    /// chat is keyed by its id alone, so its calendar outlives a change of members. None for a
+    /// scope naming an id that is empty, longer than `MAX_SCOPE_ID_BYTES`, or not printable ASCII
+    /// without `/`, for an empty `Users` or group, and for a peer chat not of two distinct people.
     pub fn scope_key(&self) -> Option<String> {
         let id_ok = |id: &str| {
             !id.is_empty()
                 && id.len() <= MAX_SCOPE_ID_BYTES
                 && id.bytes().all(|b| b.is_ascii_graphic() && b != b'/')
         };
+        let digest_of = |users: &[String]| {
+            let distinct: BTreeSet<&str> = users.iter().map(String::as_str).collect();
+            let joined = distinct.into_iter().collect::<Vec<_>>().join("\n");
+            hex::encode(Sha256::digest(joined.as_bytes()))[..32].to_string()
+        };
+        let distinct = |users: &[String]| users.iter().collect::<BTreeSet<_>>().len();
         match self {
             Self::Workspace => Some("workspace".to_string()),
             Self::Node(id) if id_ok(id) => Some(format!("node:{id}")),
             Self::NodeTree(id) if id_ok(id) => Some(format!("tree:{id}")),
             Self::SelfOnly(user) if id_ok(user) => Some(format!("self:{user}")),
             Self::Users(users) if !users.is_empty() && users.iter().all(|u| id_ok(u)) => {
-                let distinct: BTreeSet<&str> = users.iter().map(String::as_str).collect();
-                let joined = distinct.into_iter().collect::<Vec<_>>().join("\n");
-                let digest = hex::encode(Sha256::digest(joined.as_bytes()));
-                Some(format!("users:{}", &digest[..32]))
+                Some(format!("users:{}", digest_of(users)))
+            }
+            Self::GroupChat { group_id, members }
+                if id_ok(group_id) && !members.is_empty() && members.iter().all(|u| id_ok(u)) =>
+            {
+                Some(format!("group:{group_id}"))
+            }
+            Self::PeerChat { members }
+                if members.len() == 2
+                    && distinct(members) == 2
+                    && members.iter().all(|u| id_ok(u)) =>
+            {
+                Some(format!("peer:{}", digest_of(members)))
             }
             _ => None,
         }

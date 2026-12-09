@@ -38,7 +38,7 @@ import { dirname, resolve, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
 import { AxeBuilder } from '@axe-core/playwright';
-import { spawnPreview, dismissConnectionFailure } from './lib/preview-world.mjs';
+import { spawnPreview, dismissConnectionFailure, withoutTheInPageAgent } from './lib/preview-world.mjs';
 import { mockControlPlane } from './lib/create-control-plane-mock.mjs';
 import { walkCoupons } from './lib/coupon-walkthrough.mjs';
 import { freePort } from './lib/free-port.mjs';
@@ -110,7 +110,7 @@ async function inspect(page, label) {
 async function run(browser, theme, vp) {
   // Service workers blocked: the PWA's worker answers later navigations from
   // its precache, which would skip the meta fill-in below and the mocks.
-  const context = await browser.newContext({ viewport: vp, colorScheme: theme, bypassCSP: true, serviceWorkers: 'block' });
+  const context = await browser.newContext({ viewport: vp, colorScheme: theme, bypassCSP: true, serviceWorkers: 'block' }); await withoutTheInPageAgent(context);
   await context.addInitScript((t) => { try { localStorage.setItem('citadel:theme', t); } catch { /* storage refused */ } }, theme);
   await context.route(/challenges\.cloudflare\.com\/turnstile/, (r) => r.fulfill({ contentType: 'text/javascript', body: TURNSTILE_STUB }));
   await context.route(/checkout\.stripe\.com/, stripeStub);

@@ -36,6 +36,8 @@ env:
   INTERNAL_SERVICE_STUN_SERVERS: "stun.cloudflare.com:3478,stun1.l.google.com:19302,stun4.l.google.com:19302"
   # And how long the portable identity stays unlocked, in seconds.
   INTERNAL_SERVICE_IDENTITY_UNLOCK_IDLE_SECS: "900"
+  # And when a direct P2P route is trusted and when it falls back to the relay.
+  INTERNAL_SERVICE_DIRECT_PATH: "probe_interval_ms=2000,probe_timeout_ms=10000,ack_timeout_ms=10000"
 
 jobs:
   # Jobs whose runs-on is the long `vars.CITADEL_MAC_RUNNER` expression may run on
@@ -47,11 +49,13 @@ jobs:
   # pull request must never execute on that machine.
   # scripts/check-mac-runner-is-fork-safe.mjs refuses any other spelling.
   clippy:
-    name: Cargo Clippy - every crate
+    name: Cargo Clippy - every crate, and the release tools build and pass their tests
     # A hung job otherwise runs to GitHub's 360-minute default: six hours of a
     # runner, and six hours before anyone learns anything. The longest observed
-    # here is 3m per crate; this is generous headroom over it, not a target.
-    timeout-minutes: 25
+    # here is 3m per crate, and the release tools (once their own 30-minute job,
+    # observed under 2m) about 2 more; this is generous headroom, not a target.
+    timeout-minutes: 40
+    # The Mac pool when it is on (a cargo-only job: no Docker, no apt); the hosted pool otherwise.
     runs-on: >-
       ${{ vars.CITADEL_MAC_RUNNER == '1'
           && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
@@ -108,35 +112,17 @@ jobs:
         if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
         run: cargo clippy --workspace --all-targets -- -D warnings
         working-directory: citadel-internal-service
-
-  # tools/release-sign is its own workspace, so the crate matrices above never build it. The release
-  # workflow tests it too, but only when an agent is released: here a PR that breaks it, or puts the
-  # placeholder back where the agent's release key belongs, fails before it merges.
-  # tools/telemetry-read (Avarok support's signed telemetry reads) is its own workspace too. It
-  # depends on citadel-workspace-types, whose agent-side types load the agent's workspace, nested
-  # submodules included; hence recursive.
-  # tools/coupon-admin (the owner's signed coupon issue and revoke) and tools/control-request (the
-  # origin, flags and post-quantum HTTPS it shares with telemetry-read) are their own workspaces
-  # too; coupon-admin reads billing/tiers.json and control/ice.mjs at build time.
-  release-sign:
-    needs: [fast-gates, clippy, app-sdk, wasm-rebuild-diff]
-    name: release-sign, telemetry-read, coupon-admin and control-request build and pass their tests
-    timeout-minutes: 30
-    # The Mac pool when it is on (a cargo-only job: no Docker, no apt); the hosted pool otherwise.
-    runs-on: >-
-      ${{ vars.CITADEL_MAC_RUNNER == '1'
-          && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
-          && fromJSON('["self-hosted","macOS","ARM64","apple-48gb-metal"]')
-          || 'ubuntu-24.04' }}
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          submodules: recursive
-      - uses: ./.github/actions/no-nested-ui-repo
-      # The toolchain the other Rust gate jobs set up; a self-hosted runner has its own
-      # RUSTUP_HOME, not the hosted image's preinstalled toolchain.
-      - id: ready
-        uses: ./.github/actions/rust-toolchain
+      # ---- The release tools, folded in from their own job (same runner pool, same toolchain).
+      # tools/release-sign is its own workspace, so the crate matrices above never build it. The release
+      # workflow tests it too, but only when an agent is released: here a PR that breaks it, or puts the
+      # placeholder back where the agent's release key belongs, fails before it merges.
+      # tools/telemetry-read (Avarok support's signed telemetry reads) is its own workspace too. It
+      # depends on citadel-workspace-types, whose agent-side types load the agent's workspace, nested
+      # submodules included; hence recursive.
+      # tools/coupon-admin (the owner's signed coupon issue and revoke) and tools/control-request (the
+      # origin, flags and post-quantum HTTPS it shares with telemetry-read) are their own workspaces
+      # too; coupon-admin reads billing/tiers.json and control/ice.mjs at build time.
+      # Each step keeps its own `if:`, so a red crate above does not hide them, or they it.
       - run: cargo fmt --manifest-path tools/release-sign/Cargo.toml --check
         if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
       - run: cargo clippy --locked --all-targets --manifest-path tools/release-sign/Cargo.toml -- -D warnings
@@ -278,6 +264,14 @@ jobs:
           test -n "$version" || { echo "::error::no wasm-bindgen in citadel-workspace-codec/Cargo.lock"; exit 1; }
           cargo install wasm-bindgen-cli --locked --version "$version" --root "$RUNNER_TEMP/wasm-bindgen-$version"
           PATH="$RUNNER_TEMP/wasm-bindgen-$version/bin:$PATH" node scripts/build-workspace-codec.mjs --check
+      # The wake seal (citadel-wake-seal): a push's wake notice sealed to the device's ML-KEM-768
+      # key. One raw binary serves the service worker and the tenant object; it must be what the
+      # source builds.
+      - name: Wake seal - fmt, clippy for wasm32, tests, vendored binary matches the source
+        run: |
+          (cd citadel-wake-seal && cargo fmt --check && cargo test --locked && cargo clippy --locked --all-targets -- -D warnings \
+            && cargo clippy --locked --target wasm32-unknown-unknown -- -D warnings)
+          node scripts/build-wake-seal.mjs --check
       - name: The committed first-party apps rebuild byte-for-byte from their source
         run: node scripts/build-first-party-apps.mjs --check
       - name: First-party app signer - fmt, clippy and tests
@@ -562,6 +556,11 @@ jobs:
       - name: Preflight derives CI's gates, tiers a change, and plans merge previews correctly
         if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
         run: node --test scripts/lib/ci-gates.test.mjs scripts/lib/ci-step-coverage.test.mjs scripts/lib/change-tiers.test.mjs scripts/lib/changed-paths.test.mjs scripts/lib/push-remote.test.mjs scripts/lib/prerequisites.test.mjs scripts/lib/ui-test-reads.test.mjs scripts/lib/merge-preview-planning.test.mjs scripts/lib/production-build-gates.test.mjs scripts/lib/preflight-build-first.test.mjs scripts/lib/agent-release-tier.test.mjs
+      # scripts/compare-ci-commands.mjs proves a job consolidation keeps every check; this holds its
+      # inventory to the integration batch script's own --dry-run.
+      - name: The CI command inventory expands integration batches as the batch script runs them
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        run: node --test scripts/lib/ci-commands.test.mjs
       - name: A hook skips a gate only on a pass stamped over identical inputs
         if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
         run: node --test scripts/lib/preflight-stamp.test.mjs scripts/lib/preflight-stamp-io.test.mjs scripts/lib/playwright-builds.test.mjs scripts/lib/preflight-stamp-keys.test.mjs scripts/lib/preflight-build-stamps.test.mjs
@@ -706,6 +705,11 @@ jobs:
         # locally and failed in CI. The required flags are read off the lint
         # job below, so tightening CI is what makes this demand more.
         run: node scripts/check-lint-scripts-match-ci.mjs
+      - name: The dev ui container is healthy only when Vite serves the app
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        # Runs docker-compose.yml's own ui healthcheck against a real Vite: one whose config throws
+        # must read unhealthy (#361 went "Healthy" half a second after vite.config.ts threw).
+        run: node --test scripts/lib/ui-healthcheck.test.mjs
       - name: Every nginx location carries the full header set
         if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
         # add_header does not inherit into a block that adds any header of its
@@ -1115,6 +1119,12 @@ jobs:
       - name: The release's launch settings are the packaged launcher's
         if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
         run: bash scripts/test-agent-launch-asset.sh
+      - name: A busy disk image is retried; no other hdiutil failure is
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        run: bash scripts/lib/disk-image-busy.test.sh
+      - name: A run artifact is fetched whole or not at all
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        run: bash scripts/lib/fetch-run-artifact.test.sh
       - name: The Stripe catalogue is derived from the approved tier table
         if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
         run: node --test billing/catalogue.test.mjs
@@ -1136,6 +1146,12 @@ jobs:
       - name: A stack artifact that downloads short or altered stops its job, naming it
         if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
         run: bash scripts/test-artifact-seal.sh
+      - name: A wait for a log line finds a late line, and fails at its deadline with the log's tail
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        run: bash scripts/test-wait-for-log-line.sh
+      - name: An integration batch's restart waits out a port the last server still holds
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        run: bash scripts/test-wait-for-ports-released.sh
       - name: The agent README names the directory that holds the account
         if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
         run: node scripts/check-agent-readme-names-the-data-dir.mjs
@@ -1158,6 +1174,9 @@ jobs:
       - name: The committed WASM matches its source
         if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
         run: node scripts/check-wasm-matches-its-source.mjs
+
+      - name: The committed in-page agent matches its source
+        run: node scripts/check-agent-wasm-matches-its-source.mjs
 
       - name: The committed WASM ships without its name section
         if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
@@ -1838,25 +1857,20 @@ jobs:
 
   rust-tests:
     needs: [fast-gates, clippy, app-sdk, wasm-rebuild-diff]
-    name: Rust Tests - ${{ matrix.crate }}
+    # One job for the root workspace's crates, each its own step: they share one target directory,
+    # so the dependency graph compiles once instead of once per crate (five jobs, ~33 runner-minutes,
+    # ~19 of them testing, in run 47822819124). A red crate does not hide the others: every step runs
+    # unless the toolchain did not install.
+    name: Rust Tests - root workspace crates
     # A hung job otherwise runs to GitHub's 360-minute default: six hours of a
-    # runner, and six hours before anyone learns anything. The longest observed
-    # here is 3m; this is generous headroom over it, not a target.
-    timeout-minutes: 25
+    # runner, and six hours before anyone learns anything. The crates' tests took
+    # ~19 minutes summed as separate jobs; this is generous headroom, not a target.
+    timeout-minutes: 45
     # GitHub-hosted, never the shared Mac: this job's results depend on wall-clock time (test
     # timeouts, reply budgets), and the Mac is shared with other jobs and other organisations.
     # A 1.4 s test hit its 5 s timeout there at load 76 (2026-10-16). Owner: "anything perf
     # sensitive should be on a github runner".
     runs-on: ubuntu-24.04
-    strategy:
-      fail-fast: false
-      matrix:
-        crate:
-          - citadel-workspace-types
-          - citadel-workspace-internal-service
-          - citadel-workspace-server-kernel
-          - citadel-workspace-executor
-          - citadel-support-signature
     steps:
       - uses: actions/checkout@v4
         with:
@@ -1864,20 +1878,17 @@ jobs:
       - uses: ./.github/actions/no-nested-ui-repo
       - name: Free Disk Space
         uses: ./.github/actions/free-runner-disk
-      - uses: ./.github/actions/rust-toolchain
-      - name: Run Cargo Test
-        run: cargo test -p ${{ matrix.crate }}
+      - id: ready
+        uses: ./.github/actions/rust-toolchain
+      - name: Cargo Test - citadel-workspace-types
+        id: types
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        run: cargo test -p citadel-workspace-types
         # Line tables only: backtraces keep their files and lines, and the 120-odd kernel test
         # binaries stop filling the hosted runner's disk at link time (ENOSPC on 2026-10-18,
         # once the Documents relay linked cdoc-crdt into each of them).
         env:
           CARGO_PROFILE_DEV_DEBUG: line-tables-only
-      # The agent's updater wiring (update_setup.rs) is behind `self-update`, which only the
-      # release builds turn on (build-agent): without the flag its tests are not compiled.
-      - name: Run Cargo Test (self-update)
-        if: matrix.crate == 'citadel-workspace-internal-service'
-        run: cargo test -p citadel-workspace-internal-service --features self-update
-
       # check-generated-types-fresh compares the committed bindings against the
       # client's copy. Both can be stale and identical: the bindings are only
       # rewritten when someone runs this crate's ts-rs export tests, and nothing
@@ -1889,8 +1900,38 @@ jobs:
       # degrading. The step above has just regenerated them, so this diff is the
       # freshness check the parity gate cannot make.
       - name: Committed bindings match the Rust types
-        if: matrix.crate == 'citadel-workspace-types'
+        if: ${{ !cancelled() && steps.types.outcome == 'success' }}
         run: git diff --exit-code -- citadel-workspace-types/bindings
+      - name: Cargo Test - citadel-workspace-internal-service
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        run: cargo test -p citadel-workspace-internal-service
+        env:
+          CARGO_PROFILE_DEV_DEBUG: line-tables-only
+      # The agent's updater wiring (update_setup.rs) is behind `self-update`, which only the
+      # release builds turn on (build-agent): without the flag its tests are not compiled.
+      # The same debug-info profile as the step above (it had none when it ran in a job of its
+      # own): sharing a target with four other crates, a second full-debug build of the agent's
+      # dependency graph is the disk this job cannot spare. Which tests compile and run is unchanged.
+      - name: Cargo Test - citadel-workspace-internal-service (self-update)
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        run: cargo test -p citadel-workspace-internal-service --features self-update
+        env:
+          CARGO_PROFILE_DEV_DEBUG: line-tables-only
+      - name: Cargo Test - citadel-workspace-server-kernel
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        run: cargo test -p citadel-workspace-server-kernel
+        env:
+          CARGO_PROFILE_DEV_DEBUG: line-tables-only
+      - name: Cargo Test - citadel-workspace-executor
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        run: cargo test -p citadel-workspace-executor
+        env:
+          CARGO_PROFILE_DEV_DEBUG: line-tables-only
+      - name: Cargo Test - citadel-support-signature
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        run: cargo test -p citadel-support-signature
+        env:
+          CARGO_PROFILE_DEV_DEBUG: line-tables-only
 
   unit-tests:
     needs: [fast-gates, clippy, app-sdk, wasm-rebuild-diff]
@@ -1957,48 +1998,21 @@ jobs:
   # validate.yml when the UI was folded into citadel-workspaces/. jsdom has no layout, so a hover
   # card lying across the rows above it passes every unit test; these serve the real components
   # and assert bounding boxes in Chromium. GitHub-hosted, never the shared Mac: the scroll-frame
-  # leg is a timing measurement.
+  # gate is a timing measurement.
+  #
+  # One job, each gate its own step, where it was an eighteen-leg matrix: every leg paid ~1.5 minutes
+  # of checkout, npm ci, two client builds and a Chromium install for a gate of ~1.5 (run
+  # 47822819124: 41 runner-minutes, 25 of them gates). The gates run one after another, so the
+  # scroll-frame measurement still has the runner to itself. A red gate does not hide the others:
+  # every gate step runs unless the setup did not finish, and each is named in the check's list.
+  # The vendored document engine's check (once its own job, ~3 minutes) runs here too: Node 20,
+  # Linux, no Docker, the same setup.
   ui-browser-gates:
     needs: [fast-gates, clippy, app-sdk, wasm-rebuild-diff]
-    name: ${{ matrix.gate.name }}
-    strategy:
-      fail-fast: false
-      matrix:
-        gate:
-        # The whole command: check-every-gate-is-invoked.mjs reads the workflow text for `npm run <gate>`.
-          - { name: Chat polish geometry, run: 'npm run check:chat-polish' }
-          # The chat's pictures, viewer, always-accept question and composer-staged files at 375px too, under Full and Lite motion.
-          - { name: Chat files geometry, run: 'npm run check:chat-files' }
-          # The switcher's signed-out account row and the sign-in it opens, at 375px too, under Full and Lite motion.
-          - { name: Account switch geometry, run: 'npm run check:account-switch' }
-          # A peer's identity mark, safety number and changed-key screen at 390px and 375px: fit, 44px answers, axe clean.
-          - { name: Peer identity geometry, run: 'npm run check:peer-identity' }
-          - { name: UI sweep geometry, run: 'npm run check:ui-sweep' }
-          - { name: Docs text crispness, run: 'npm run check:docs-crispness' }
-          - { name: Docs pane states, run: 'npm run check:docs-pane-states' }
-          # Two pages edit one live document: the other person's typing and line breaks above and at
-          # your caret never move it, never scroll your view, and your own typing still reveals it.
-          - { name: Docs stable caret, run: 'npm run check:docs-stable-caret' }
-          # The document's context menu (pointer, Shift+F10, the menu key) and table borders, at 1280 and 390 px:
-          # on screen, 44px rows, axe clean light and dark, and a peer's page shows each table edit and resize.
-          - { name: Docs context menu, run: 'npm run check:docs-context-menu' }
-          # Pictures at 1280 and 390 px, the document docked in the chat's drop target: a desktop file dropped on the page is
-          # inserted where it lands (previewed there), the chat keeps its own drops; the line after a picture is below it;
-          # hover and selected borders, corner resize (Shift free), crop, and a dragged picture previewed where it lands.
-          - { name: Docs images, run: 'npm run check:docs-images' }
-          # A live document open in a chat: the conversation docked beside it (tabs below 1024px), three rows over
-          # the page at desktop, its share of the window, 44px chrome, no overlap at 2000/1280/390/375 px, axe, and the dock's motion per tier.
-          - { name: Doc dock geometry, run: 'npm run check:doc-dock' }
-          - { name: App zone geometry, run: 'npm run check:app-zone' }
-          # An installed synchronized.work app as a node's page: the committed module, the real session port and notify path,
-          # the agent a script of the transcript recorded from the real node; at 390x844 too.
-          - { name: App page session, run: 'npm run check:app-page' }
-          # The Calendar's grids and views on the shipped engine: every day reached by keyboard through
-          # one roving tab stop, 44px targets and no sideways scroll at 375px, axe clean at rest.
-          - { name: Calendar grid and views, run: 'npm run check:calendar-grid' }
-          - { name: Docs scroll frames, run: 'npm run check:cdoc-scroll-perf' }
-    # Measured about 4 minutes for the gate plus 3-4 of setup in UI run 113773787106; this bounds a hang.
-    timeout-minutes: 15
+    name: UI browser gates, and the vendored document engine
+    # The gates summed ~25 minutes as separate jobs, the engine check ~3, and phone onboarding adds a
+    # production build (~2) and a WebKit install (~3 cold); this bounds a hang.
+    timeout-minutes: 70
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
@@ -2014,23 +2028,226 @@ jobs:
         run: npm ci
         # Each registry request is bounded and retried by .npmrc; this bounds the whole install.
         timeout-minutes: 15
+      - name: Place the committed WASM glue the agent client imports
+        # The phone onboarding leg's production build resolves it, as fast-gates' bundle build does.
+        run: scripts/place-committed-wasm-glue.sh
       - name: Build citadel-internal-service typescript-client
         run: npm run build
         working-directory: citadel-internal-service/typescript-client
       - name: Build citadel-workspace-client-ts
         run: npm run build
         working-directory: citadel-workspace-client-ts
-      - name: Install Chromium
+      - name: Install Chromium and WebKit
+        id: ready
         uses: ./citadel-workspaces/.github/actions/install-chromium
         with:
           working-directory: citadel-workspaces
-      - name: ${{ matrix.gate.name }}
-        run: ${{ matrix.gate.run }}
+          # One install for every gate: Chromium for all of them, WebKit for phone onboarding's iPhone.
+          browsers: chromium webkit
+      # Each gate's whole command: check-every-gate-is-invoked.mjs reads the workflow text for `npm run <gate>`.
+      - name: Chat polish geometry
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        timeout-minutes: 12
+        run: npm run check:chat-polish
         env:
           POLISH_ENGINES: chromium
         working-directory: citadel-workspaces
+      # The chat's pictures, viewer, always-accept question and composer-staged files at 375px too, under Full and Lite motion.
+      - name: Chat files geometry
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        timeout-minutes: 12
+        run: npm run check:chat-files
+        env:
+          POLISH_ENGINES: chromium
+        working-directory: citadel-workspaces
+      # The switcher's signed-out account row and the sign-in it opens, at 375px too, under Full and Lite motion.
+      - name: Account switch geometry
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        timeout-minutes: 12
+        run: npm run check:account-switch
+        env:
+          POLISH_ENGINES: chromium
+        working-directory: citadel-workspaces
+      # A peer's identity mark, safety number and changed-key screen at 390px and 375px: fit, 44px answers, axe clean.
+      - name: Peer identity geometry
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        timeout-minutes: 12
+        run: npm run check:peer-identity
+        env:
+          POLISH_ENGINES: chromium
+        working-directory: citadel-workspaces
+      # Adding a device: two pages pair over a camera-read QR code (canvas captureStream), digits match and the
+      # grant arrives; a hello changed in transit ends with no grant; 44px, inside 390px, axe clean.
+      - name: Device pairing
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        timeout-minutes: 12
+        run: npm run check:device-pairing
+        env:
+          POLISH_ENGINES: chromium
+        working-directory: citadel-workspaces
+      - name: UI sweep geometry
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        timeout-minutes: 12
+        run: npm run check:ui-sweep
+        env:
+          POLISH_ENGINES: chromium
+        working-directory: citadel-workspaces
+      - name: Docs text crispness
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        timeout-minutes: 12
+        run: npm run check:docs-crispness
+        env:
+          POLISH_ENGINES: chromium
+        working-directory: citadel-workspaces
+      - name: Docs pane states
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        timeout-minutes: 12
+        run: npm run check:docs-pane-states
+        env:
+          POLISH_ENGINES: chromium
+        working-directory: citadel-workspaces
+      # Two pages edit one live document: the other person's typing and line breaks above and at
+      # your caret never move it, never scroll your view, and your own typing still reveals it.
+      - name: Docs stable caret
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        timeout-minutes: 12
+        run: npm run check:docs-stable-caret
+        env:
+          POLISH_ENGINES: chromium
+        working-directory: citadel-workspaces
+      # The document's context menu (pointer, Shift+F10, the menu key) and table borders, at 1280 and 390 px:
+      # on screen, 44px rows, axe clean light and dark, and a peer's page shows each table edit and resize.
+      - name: Docs context menu
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        timeout-minutes: 12
+        run: npm run check:docs-context-menu
+        env:
+          POLISH_ENGINES: chromium
+        working-directory: citadel-workspaces
+      # Pictures at 1280 and 390 px, the document docked in the chat's drop target: a desktop file dropped on the page is
+      # inserted where it lands (previewed there), the chat keeps its own drops; the line after a picture is below it;
+      # hover and selected borders, corner resize (Shift free), crop, and a dragged picture previewed where it lands.
+      - name: Docs images
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        timeout-minutes: 12
+        run: npm run check:docs-images
+        env:
+          POLISH_ENGINES: chromium
+        working-directory: citadel-workspaces
+      # A live document open in a chat: the conversation docked beside it (tabs below 1024px), three rows over
+      # the page at desktop, its share of the window, 44px chrome, no overlap at 2000/1280/390/375 px, axe, and the dock's motion per tier.
+      - name: Doc dock geometry
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        timeout-minutes: 12
+        run: npm run check:doc-dock
+        env:
+          POLISH_ENGINES: chromium
+        working-directory: citadel-workspaces
+      - name: App zone geometry
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        timeout-minutes: 12
+        run: npm run check:app-zone
+        env:
+          POLISH_ENGINES: chromium
+        working-directory: citadel-workspaces
+      # An installed synchronized.work app as a node's page: the committed module, the real session port and notify path,
+      # the agent a script of the transcript recorded from the real node; at 390x844 too.
+      - name: App page session
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        timeout-minutes: 12
+        run: npm run check:app-page
+        env:
+          POLISH_ENGINES: chromium
+        working-directory: citadel-workspaces
+      # The Calendar's grids and views on the shipped engine: every day reached by keyboard through
+      # one roving tab stop, 44px targets and no sideways scroll at 375px, axe clean at rest.
+      - name: Calendar grid and views
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        timeout-minutes: 12
+        run: npm run check:calendar-grid
+        env:
+          POLISH_ENGINES: chromium
+        working-directory: citadel-workspaces
+      # The Calendar's guide row and its paths, the context and everything views, and the Calendar added at
+      # every place it offers (a member, a page, the workspace, a group chat, a chat): 44px, axe, at 1280 and 390.
+      - name: Calendar guide and views
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        timeout-minutes: 12
+        run: npm run check:calendar-guide
+        env:
+          POLISH_ENGINES: chromium
+        working-directory: citadel-workspaces
+      # A custom length by keyboard, a half-hour event's name inside its box, right-click to add at a time,
+      # an event's popover beside its chip, and step 4 sliding in without widening its pane (motion on).
+      - name: Calendar polish
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        timeout-minutes: 12
+        run: npm run check:calendar-polish
+        env:
+          POLISH_ENGINES: chromium
+        working-directory: citadel-workspaces
+      - name: Docs scroll frames
+        id: scroll-frames
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        timeout-minutes: 12
+        run: npm run check:cdoc-scroll-perf
+        env:
+          POLISH_ENGINES: chromium
+        working-directory: citadel-workspaces
+      # A first-time phone user from an invite link to the step they should be on: iPhone in WebKit and
+      # Pixel in Chromium, installed and not, the in-app browsers links open in, and a desktop that must see
+      # the landing page unchanged; axe, sideways scroll and 44px targets in dark and light. It serves the
+      # production bundle, so it builds it first (preflight runs the build as its prerequisite too). Last
+      # of the gates, so the bundle it builds is in place for no other gate.
+      # The build is its own step, not `npm run build && …`: preflight would then run the build as
+      # a pre-push gate, and since the bundle's chunk names differ run to run, the tier's world
+      # would change under it and no pass could ever be stamped. Locally the gate reads the
+      # bundle the developer built before the tier, as check:mobile and check:a11y do.
+      - name: Build the production bundle the gate serves
+        id: onboarding-build
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        run: npm run build
+        working-directory: citadel-workspaces
+      - name: Phone onboarding
+        if: ${{ !cancelled() && steps.onboarding-build.outcome == 'success' }}
+        timeout-minutes: 12
+        run: npm run check:mobile-onboarding
+        env:
+          POLISH_ENGINES: chromium
+        working-directory: citadel-workspaces
+      # The vendored document engine: citadel-workspaces/vendor/cdoc/PROVENANCE.json names a
+      # citadel-docs commit and toolchain; that commit is rebuilt with its own pinned recipe and every
+      # vendored file must be byte-identical. After the gates, so its toolchain install touches none of them.
+      - name: The citadel-docs commit the engine records
+        id: recorded
+        if: ${{ !cancelled() }}
+        run: echo "commit=$(jq -r .citadel_docs_commit citadel-workspaces/vendor/cdoc/PROVENANCE.json)" >> "$GITHUB_OUTPUT"
+      - id: cdoc-source
+        if: ${{ !cancelled() && steps.recorded.outcome == 'success' }}
+        uses: ./.github/actions/cdoc-engine-source
+        with:
+          commit: ${{ steps.recorded.outputs.commit }}
+      - id: cdoc-vendor-tests
+        if: ${{ !cancelled() && steps.cdoc-source.outcome == 'success' }}
+        run: node --test scripts/lib/cdoc-engine-vendor.test.mjs
+      - if: ${{ !cancelled() && steps.cdoc-vendor-tests.outcome == 'success' }}
+        run: node scripts/build-cdoc-engine.mjs --check
+      # Tests that wait on real time run here, on a GitHub-hosted runner, not in Tier 0, which can
+      # land on the shared Mac: the owner's rule, after a loaded Mac failed the deadline test (run
+      # 47751253234). This job already has the checkout and Node, so they cost no job of their own.
+      - name: The browser install waits for apt's locks and keeps its packages
+        if: ${{ !cancelled() }}
+        run: bash scripts/ci/install-chromium.test.sh
+        working-directory: citadel-workspaces
+      - name: The browser install's deadline kills apt-get, so no lock outlives an attempt
+        if: ${{ !cancelled() }}
+        run: bash scripts/ci/install-chromium-deadline.test.sh
+        working-directory: citadel-workspaces
+      - name: The hook lock is never broken while held
+        if: ${{ !cancelled() }}
+        run: node --test scripts/lib/hook-lock.test.mjs
       - name: Upload the scroll pass's frames
-        if: ${{ always() && matrix.gate.name == 'Docs scroll frames' }}
+        if: ${{ always() && steps.scroll-frames.outcome != 'skipped' }}
         uses: actions/upload-artifact@v4
         with:
           name: scroll-frames
@@ -2046,10 +2263,10 @@ jobs:
   # (scripts/ci-stack.sh).
   integration-stack:
     name: Integration stack - ${{ matrix.service }}
-    # No `needs:`, deliberately, unlike every other Docker job here. These four legs ARE the
+    # No `needs:`, deliberately, unlike every other Docker job here. These legs ARE the
     # critical path: the agent's release compile (~17 min) used to start only after the cheap
     # gates (~10 min), so every integration leg began at t~27. Starting at t=0 overlaps the two.
-    # The cost of a lint-red change is these four legs, not the 55 test legs, which still wait
+    # The cost of a lint-red change is these three legs, not the 55 test legs, which still wait
     # for every cheap gate (and for this job). check-expensive-jobs-wait-for-cheap-ones.mjs
     # names this job as its one exemption.
     # The slowest leg is the agent's release compile: 16m43s inside a build that shared four
@@ -2059,7 +2276,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        service: [sync-wasm-client, server, internal-service, ui]
+        # Three legs for four images: the UI image (~1.5 minutes to build) rides with the sync leg,
+        # which finishes well before the agent's compile, instead of paying a runner's ~3.5 minutes of
+        # checkout and disk-freeing for itself. It still uploads its own ci-stack-ui artifact.
+        service: [sync-wasm-client, server, internal-service]
     steps:
       - uses: actions/checkout@v4
         with:
@@ -2088,6 +2308,14 @@ jobs:
           INTERNAL_SERVICE_PORT: '12345'
           WORKSPACE_MASTER_PASSWORD: 'ci-test-password'
         run: ./scripts/ci-stack.sh build ${{ matrix.service }} "$RUNNER_TEMP/ci-stack"
+      # Before the sync, which writes into the checkout: `build` refuses a checkout whose tracked
+      # files are not its commit, and the UI image was always built from a clean one.
+      - name: Build the UI image
+        if: matrix.service == 'sync-wasm-client'
+        env:
+          INTERNAL_SERVICE_PORT: '12345'
+          WORKSPACE_MASTER_PASSWORD: 'ci-test-password'
+        run: ./scripts/ci-stack.sh build ui "$RUNNER_TEMP/ci-stack-ui"
       - name: Run the WASM sync once, for every job
         if: matrix.service == 'sync-wasm-client'
         timeout-minutes: 20
@@ -2107,9 +2335,22 @@ jobs:
           compression-level: 0
           # Long enough to re-run a failed leg; the images are run-scoped and expire on their own.
           retention-days: 3
+      - uses: actions/upload-artifact@v4
+        if: matrix.service == 'sync-wasm-client'
+        with:
+          name: ci-stack-ui
+          path: ${{ runner.temp }}/ci-stack-ui/
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 3
 
   integration-tests:
-    name: Integration Test - ${{ matrix.test }}
+    # The legacy suite (`npm run test:*`, one standalone runner per spec), in batches: one job loads
+    # the stack once and runs its batch one spec after another, each on a freshly started stack
+    # (scripts/ci-integration-batch.sh says how, and why that is the state a job of its own gave a
+    # spec). It was one job per spec: fifty jobs, each ~12 minutes of setup for ~2 of test (run
+    # 47822819124: 742 runner-minutes for 120 of tests), and a single PR filled the org's 20-job pool.
+    name: Integration Tests - batch ${{ matrix.batch }}/4
     # The integration helpers run docker compose only when a run opts in, and only against the project
     # named here, never one derived from a directory (integration-tests/src/lib/compose-guard.ts): a test
     # runner started anywhere else cannot recreate a developer's stack. The name is the one compose derives
@@ -2132,132 +2373,39 @@ jobs:
     # Measured: a full parent run is ~1,281 runner-min and the integration
     # matrix is 87% of it. Gating on every cheap job means a lint-red PR costs
     # ~25 jobs instead of 74.
-    needs: [fast-gates, clippy, app-sdk, wasm-rebuild-diff, rust-tests, release-sign, integration-stack]
+    needs: [fast-gates, clippy, app-sdk, wasm-rebuild-diff, rust-tests, integration-stack]
     # A hung job otherwise runs to GitHub's 360-minute default: six hours of a
-    # runner, and six hours before anyone learns anything. The longest observed
-    # here is 26m; this is generous headroom over it, not a target.
-    timeout-minutes: 55
+    # runner, and six hours before anyone learns anything. A batch is ~40 minutes
+    # of specs and ~8 of setup; this leaves room for two specs that use their whole
+    # 25-minute budget, and it is not a target.
+    timeout-minutes: 110
     runs-on: ubuntu-24.04
     strategy:
       fail-fast: false
       matrix:
+        # Four batches, balanced on each spec's slowest test step over runs 47822819124,
+        # 47783984291 and 47781425159 plus ~0.75 minutes of stack restart: ~38-41 minutes of specs
+        # per batch, against ~8 of setup. Three batches would be ~53 minutes of specs each, over the
+        # hour; five would save little and add a runner. Every spec in the old one-job-per-spec
+        # matrix is in exactly one batch (scripts/lib/ci-commands.test.mjs and
+        # scripts/compare-ci-commands.mjs hold that), and each line names the specs it runs.
+        #
+        # Why some specs are here at all, from the matrix this replaced: the tree specs (validator,
+        # cascade, structure, permissions, deep, move, custom types) ran in no CI job until they were
+        # added; chat-settings, directory, file-manager, notifications, settings, workspace-init and
+        # both revfs specs had npm scripts and no matrix entry; so did group chat (peer-group,
+        # office-chat, room-chat) and the six reconnection specs (C2S drop, P2P drop, and the
+        # combinations); native-file-picker had no npm script at all. multi-window is one account in
+        # several windows (agent 0.8.6); apps-compute-pool is Compute Pool between two members.
         include:
-          - test: test:p2p
-            artifact: p2p
-          - test: test:live-doc
-            artifact: live-doc
-          - test: test:group
-            artifact: group
-          - test: test:group-multiuser
-            artifact: group-multiuser
-          - test: test:crud
-            artifact: crud
-          - test: test:prev-sessions
-            artifact: prev-sessions
-          - test: test:file-transfer
-            artifact: file-transfer
-          - test: test:offline
-            artifact: offline
-          - test: test:hard-disconnect
-            artifact: hard-disconnect
-          - test: test:permissions
-            artifact: permissions
-          - test: test:admin-modal
-            artifact: admin-modal
-          - test: test:security
-            artifact: security
-          - test: test:topbar
-            artifact: topbar
-          - test: test:p2p-types
-            artifact: p2p-types
-          - test: test:settings-controls
-            artifact: settings-controls
-          - test: test:directory-actions
-            artifact: directory-actions
-          - test: test:member-mgmt
-            artifact: member-mgmt
-          - test: test:group-extended
-            artifact: group-extended
-          - test: test:files-extended
-            artifact: files-extended
-          - test: test:mdx-content
-            artifact: mdx-content
-          - test: test:misc
-            artifact: misc
-          - test: test:account-mgmt
-            artifact: account-mgmt
-          - test: test:hierarchy-nav
-            artifact: hierarchy-nav
-          # The tree specs ran in NO CI job at all. Seven of them had npm
-          # scripts and none was in this matrix, so the workspace hierarchy —
-          # including the permission checks that verify a member cannot create
-          # or delete tree structure — was never exercised on a PR.
-          - test: test:tree-validator
-            artifact: tree-validator
-          - test: test:tree-cascade
-            artifact: tree-cascade
-          - test: test:tree-structure
-            artifact: tree-structure
-          - test: test:tree-permissions
-            artifact: tree-permissions
-          - test: test:tree-deep
-            artifact: tree-deep
-          - test: test:tree-move
-            artifact: tree-move
-          - test: test:tree-custom-types
-            artifact: tree-custom-types
-          # Specs that existed with an npm script but were never in this matrix,
-          # so they had never run in CI. Each was verified passing locally before
-          # being added here — an unverified entry just turns the pipeline red.
-          - test: test:chat-settings
-            artifact: chat-settings
-          - test: test:directory
-            artifact: directory
-          - test: test:file-manager
-            artifact: file-manager
-          - test: test:notifications
-            artifact: notifications
-          - test: test:settings
-            artifact: settings
-          - test: test:workspace-init
-            artifact: workspace-init
-          - test: test:revfs:peer
-            artifact: revfs-peer
-          - test: test:revfs:server
-            artifact: revfs-server
-          # Group chat, plus the five reconnection specs. These had scripts but
-          # no matrix entry, so the reconnection paths — C2S drop, P2P drop, and
-          # the combinations — had never been exercised by CI at all.
-          - test: test:peer-group
-            artifact: peer-group
-          - test: test:office-chat
-            artifact: office-chat
-          - test: test:room-chat
-            artifact: room-chat
-          # native-file-picker had no npm script at all, so it was invisible to
-          # both CI and `npm run` — the only spec in the suite with neither.
-          - test: test:native-file-picker
-            artifact: native-file-picker
-          - test: test:reconnect-c2s
-            artifact: reconnect-c2s
-          - test: test:reconnect-p2p-only
-            artifact: reconnect-p2p-only
-          - test: test:reconnect-chat-level
-            artifact: reconnect-chat-level
-          - test: test:reconnect-one-c2s
-            artifact: reconnect-one-c2s
-          - test: test:reconnect-both-c2s
-            artifact: reconnect-both-c2s
-          - test: test:reconnect-p2p-one-c2s
-            artifact: reconnect-p2p-one-c2s
-          # One account in several windows (agent 0.8.6): "Open here too", fan-out
-          # to every window, the sealed re-join token, and logout ending all of them.
-          - test: test:multi-window
-            artifact: multi-window
-          # Compute Pool between two members: install a signed app, per-member P2P consent, P2P
-          # vs relay, the denials, and CID routing of IhttpFrameNotification across two tabs.
-          - test: test:apps-compute-pool
-            artifact: apps-compute-pool
+          - batch: 1
+            tests: test:crud test:file-transfer test:hard-disconnect test:p2p-types test:settings-controls test:directory-actions test:group-extended test:misc test:hierarchy-nav test:tree-permissions test:tree-move test:room-chat test:reconnect-c2s
+          - batch: 2
+            tests: test:prev-sessions test:offline test:permissions test:tree-validator test:tree-cascade test:tree-deep test:tree-custom-types test:directory test:notifications test:peer-group test:native-file-picker test:apps-compute-pool
+          - batch: 3
+            tests: test:p2p test:live-doc test:group test:topbar test:files-extended test:tree-structure test:chat-settings test:settings test:revfs:server test:reconnect-p2p-only test:reconnect-one-c2s test:reconnect-both-c2s test:reconnect-p2p-one-c2s
+          - batch: 4
+            tests: test:group-multiuser test:admin-modal test:security test:member-mgmt test:mdx-content test:account-mgmt test:file-manager test:workspace-init test:revfs:peer test:office-chat test:reconnect-chat-level test:multi-window
     steps:
       - uses: actions/checkout@v4
         with:
@@ -2303,6 +2451,7 @@ jobs:
         uses: ./citadel-workspaces/.github/actions/install-chromium
         with:
           working-directory: .
+          browsers: chromium
       - name: Symlink workspace deps for integration-tests build
         # `tsc` in integration-tests resolves modules with NodeNext
         # which walks node_modules up the directory tree. After the
@@ -2319,11 +2468,10 @@ jobs:
       # The stack the integration-stack legs built for this run: no image build here, and no
       # WASM sync. The base-image pulls (and their retries) moved with the builds.
       - name: Download the stack this run built
-        uses: actions/download-artifact@v4
+        uses: ./.github/actions/download-ci-stack
         with:
-          pattern: ci-stack-*
-          merge-multiple: true
           path: ${{ runner.temp }}/ci-stack
+          token: ${{ github.token }}
       - name: Load the stack, and prove it was built from this checkout
         # Loading ~12 GB of layers; minutes, not tens of them. A hang fails the step.
         timeout-minutes: 15
@@ -2354,6 +2502,8 @@ jobs:
           docker compose logs -t server 2>&1 | tail -50
           echo "=== internal-service logs ==="
           docker compose logs -t internal-service 2>&1 | tail -50
+          echo "=== ui (Vite) logs ==="
+          docker compose logs -t ui 2>&1 | tail -80
       - name: Clean Docker Build Cache
         run: |
           docker builder prune -af
@@ -2363,18 +2513,18 @@ jobs:
       # `cargo +<pin> run` of apps/first-party/signer. Built here so the test step's budget is
       # not spent compiling, with the compiler the app's own rust-toolchain.toml pins.
       - name: Build the app signer
-        if: matrix.test == 'test:apps-compute-pool'
+        if: contains(matrix.tests, 'test:apps-compute-pool')
         run: |
           pin="$(sed -n 's/^channel = "\(.*\)"$/\1/p' apps/first-party/compute-pool/rust-toolchain.toml)"
           test -n "$pin" || { echo "::error::no channel in apps/first-party/compute-pool/rust-toolchain.toml"; exit 1; }
           rustup toolchain install "$pin" --profile minimal
           cargo "+$pin" build --locked --release --manifest-path apps/first-party/signer/Cargo.toml
-      - name: Run Integration Test
-        # A step budget for the same reason as Start Services: a job timeout
-        # would cancel, and cancellation skips the log dump and the screenshot
-        # upload below. Observed maximum 17.5 minutes (test:offline) over
-        # ~2,200 runs; the median is 1.5.
-        timeout-minutes: 25
+      - name: Run Integration Tests
+        # A step budget below the job's for the same reason as Start Services: a job timeout would
+        # cancel, and cancellation skips the log dump and the screenshot upload below. Each spec
+        # keeps the budget its own step had (25 minutes; observed maximum 17.5, test:offline, over
+        # ~2,200 runs; median 1.5), enforced by the batch; a restart gets Start Services' 35.
+        timeout-minutes: 100
         env:
           IN_CI: 'true'
           WORKSPACE_MASTER_PASSWORD: 'ci-test-password'
@@ -2384,10 +2534,9 @@ jobs:
           # `${INTERNAL_SERVICE_PORT:-12345}` fallback works but the
           # test runner's docker compose invocations would log a
           # warning. Match Start Services' value so the runner
-          # inherits the same env.
+          # inherits the same env. The batch's restarts read it too.
           INTERNAL_SERVICE_PORT: '12345'
-        run: npm run ${{ matrix.test }}
-        working-directory: citadel-workspaces/integration-tests
+        run: ./scripts/ci-integration-batch.sh --test-minutes 25 --start-minutes 35 --out "$RUNNER_TEMP/integration-batch" ${{ matrix.tests }}
       # AFTER the test, not only after startup.
       #
       # The pre-test dump has `if: failure()`, which reads as "dump on any
@@ -2398,61 +2547,39 @@ jobs:
       # Admin, or is the workspace awaiting initialization?" is answered by one
       # line in the server log, and that line was never captured.
       - name: UDP negotiation timings
-        # `-t` on every dump below, because without it `docker compose logs`
-        # prints no origin times and every line carries the timestamp of the
-        # DUMP. Run 33356652733 showed 27 "Peer connection not found" lines that
-        # could have been a mid-test failure or teardown noise, and there was no
-        # way to tell which.
-        #
-        # ALWAYS, not `if: failure()`.
-        #
-        # Backlog #56 asks how long a SUCCESSFUL negotiation takes, because
-        # nobody could tell "the budget is marginal" from "the channel never
-        # arrives". A green run is where that number lives, and dumping only on
-        # failure throws away the exact measurement the question needs. Run
-        # 33356652733 went green on all three shards and told us nothing.
+        # ALWAYS, not `if: failure()`: backlog #56 asks how long a SUCCESSFUL negotiation takes, and
+        # a green run is where that number lives. The batch prints each spec's; this is the last's,
+        # and the only one left if the batch step itself was stopped.
         if: always()
-        run: |
-          docker compose logs -t internal-service 2>&1 \
-            | grep -E "\[UDP-NEGOTIATION\]" | tail -40 || true
+        run: ./scripts/ci-dump-service-logs.sh udp
       - name: Dump Service Logs on Test Failure
+        # The batch dumps each failing spec's logs before the next spec takes the stack down. This
+        # is the stack as the batch left it: the one dump there is when the batch step itself hit
+        # its budget, and a spec's own dump never ran.
         if: failure()
-        run: |
-          echo "=== server: membership and refusal decisions ==="
-          docker compose logs -t server 2>&1 \
-            | grep -E "first workspace member|awaits initialization|promoted to Admin|Refusing" \
-            | tail -40 || true
-          echo "=== server (tail, ratchet noise dropped) ==="
-          docker compose logs -t server 2>&1 \
-            | grep -vE "ratchet_manager\.rs|endpoint_crypto_container" | tail -120
-          # The P2P causal chain, which a blind tail cannot show.
-          #
-          # Run 33347976897 (file-manager) needed exactly this and did not have
-          # it: Alice's service logged `sink.send() SUCCEEDED` for every message
-          # after a file transfer while the peer received none of them, and the
-          # one line that separates "the bytes never arrived" from "they arrived
-          # and were not delivered" -- `[PeerChannelCreated] Received P2P
-          # message!` -- was pushed out of the tail by ratchet_manager INFO
-          # spam, which fills all 120 lines on its own.
-          echo "=== internal-service: P2P send/receive chain ==="
-          docker compose logs -t internal-service 2>&1 \
-            | grep -E "\[P2P-[A-Z-]+\]|\[Peer[A-Za-z]+\]|\[PostRegister\]|\[UDP-NEGOTIATION\]|Refusing |Auto-accepted inbound REVFS|Failed to auto-accept" \
-            | tail -80 || true
-          echo "=== internal-service: warnings and errors ==="
-          docker compose logs -t internal-service 2>&1 \
-            | grep -E "WARN|ERROR" | grep -vE "ratchet_manager\.rs" | tail -60 || true
-          echo "=== internal-service (tail, ratchet noise dropped) ==="
-          docker compose logs -t internal-service 2>&1 \
-            | grep -vE "ratchet_manager\.rs|endpoint_crypto_container" | tail -120
+        run: ./scripts/ci-dump-service-logs.sh test-failure
+      - name: Upload each spec's channel teardown lines
+        # Green runs too: how channels end on a passing spec is the baseline a failing one is read against.
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: teardown-batch-${{ matrix.batch }}
+          path: ${{ runner.temp }}/integration-batch/teardown/
+          if-no-files-found: ignore
+          retention-days: 14
       - name: Upload Screenshots on Failure
         if: failure()
         uses: actions/upload-artifact@v4
         with:
-          name: screenshots-${{ matrix.artifact }}
-          path: citadel-workspaces/integration-tests/screenshots/
+          # One folder per failing spec (the batch keeps each one's before the next spec runs), and
+          # the last spec's own folder, for a batch step stopped mid-spec.
+          name: screenshots-batch-${{ matrix.batch }}
+          path: |
+            ${{ runner.temp }}/integration-batch/screenshots/
+            citadel-workspaces/integration-tests/screenshots/
 
   playwright-tests:
-    needs: [fast-gates, clippy, app-sdk, wasm-rebuild-diff, rust-tests, release-sign, integration-stack]
+    needs: [fast-gates, clippy, app-sdk, wasm-rebuild-diff, rust-tests, integration-stack]
     # The @playwright/test suite under integration-tests/src/tests-pw. It existed
     # but ran in NO job, so those specs were dead weight: written, compiled by the
     # typecheck job, and never executed against a running stack.
@@ -2476,7 +2603,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3]
+        # Two shards, where there were three: each shard pays ~8 minutes of setup (download, load and
+        # start the stack, Chromium) and the suite was ~32 minutes of specs over the three in run
+        # 47822819124 (14.3 in the slowest). Two is ~16 each, a shard under ~25 minutes all told.
+        shard: [1, 2]
     steps:
       - uses: actions/checkout@v4
         with:
@@ -2506,6 +2636,7 @@ jobs:
         uses: ./citadel-workspaces/.github/actions/install-chromium
         with:
           working-directory: .
+          browsers: chromium
       - name: Symlink workspace deps for integration-tests
         run: |
           mkdir -p citadel-workspaces/integration-tests/node_modules
@@ -2516,11 +2647,10 @@ jobs:
       # The stack the integration-stack legs built for this run: no image build here, and no
       # WASM sync. The base-image pulls (and their retries) moved with the builds.
       - name: Download the stack this run built
-        uses: actions/download-artifact@v4
+        uses: ./.github/actions/download-ci-stack
         with:
-          pattern: ci-stack-*
-          merge-multiple: true
           path: ${{ runner.temp }}/ci-stack
+          token: ${{ github.token }}
       - name: Load the stack, and prove it was built from this checkout
         # Loading ~12 GB of layers; minutes, not tens of them. A hang fails the step.
         timeout-minutes: 15
@@ -2548,22 +2678,25 @@ jobs:
           docker compose logs sync-wasm-client 2>&1 | tail -200
           docker compose logs -t server 2>&1 | tail -50
           docker compose logs -t internal-service 2>&1 | tail -50
+          echo "=== ui (Vite) logs ==="
+          docker compose logs -t ui 2>&1 | tail -80
       - name: Clean Docker Build Cache
         run: |
           docker builder prune -af
           docker image prune -af
           df -h
       - name: Run Playwright Tests
-        # See Run Integration Test: a step budget keeps the report upload and the
-        # log dump alive when a shard hangs. Observed maximum 11 minutes.
+        # See Run Integration Tests: a step budget keeps the report upload and the
+        # log dump alive when a shard hangs. Observed maximum 14.3 minutes as a
+        # third of the suite; a half is ~16, so 40 here and 35 for Playwright.
         #
-        # `--global-timeout` (22 min) sits UNDER that budget. When the runner
+        # `--global-timeout` (35 min) sits UNDER that budget. When the runner
         # kills the step, Playwright dies before its json reporter's onEnd, so
         # reports/results.json is never written and the flaky-spec report below
         # had no input -- on exactly the slow, retry-heavy shards it exists for
         # (#246, shard 1/3: killed at 25 min mid-retry). Stopping itself first,
         # Playwright marks what did not run and still writes every report.
-        timeout-minutes: 25
+        timeout-minutes: 40
         env:
           IN_CI: 'true'
           # No test.config.json in CI — it is gitignored, so lib/config.ts falls
@@ -2573,7 +2706,7 @@ jobs:
           # silently won.
           WORKSPACE_MASTER_PASSWORD: 'ci-test-password'
           INTERNAL_SERVICE_PORT: '12345'
-        run: npx playwright test --shard=${{ matrix.shard }}/3 --global-timeout=1320000
+        run: npx playwright test --shard=${{ matrix.shard }}/2 --global-timeout=2100000
         working-directory: citadel-workspaces/integration-tests
 
       # `if: always()`, because a retry-pass EXITS ZERO. This step exists for the
@@ -2601,52 +2734,16 @@ jobs:
       # Admin, or is the workspace awaiting initialization?" is answered by one
       # line in the server log, and that line was never captured.
       - name: UDP negotiation timings
-        # `-t` on every dump below, because without it `docker compose logs`
-        # prints no origin times and every line carries the timestamp of the
-        # DUMP. Run 33356652733 showed 27 "Peer connection not found" lines that
-        # could have been a mid-test failure or teardown noise, and there was no
-        # way to tell which.
-        #
-        # ALWAYS, not `if: failure()`.
-        #
-        # Backlog #56 asks how long a SUCCESSFUL negotiation takes, because
-        # nobody could tell "the budget is marginal" from "the channel never
-        # arrives". A green run is where that number lives, and dumping only on
-        # failure throws away the exact measurement the question needs. Run
-        # 33356652733 went green on all three shards and told us nothing.
+        # ALWAYS, not `if: failure()`. Backlog #56 asks how long a SUCCESSFUL negotiation takes,
+        # because nobody could tell "the budget is marginal" from "the channel never arrives". A
+        # green run is where that number lives (run 33356652733 went green and told us nothing).
         if: always()
-        run: |
-          docker compose logs -t internal-service 2>&1 \
-            | grep -E "\[UDP-NEGOTIATION\]" | tail -40 || true
+        run: ./scripts/ci-dump-service-logs.sh udp
       - name: Dump Service Logs on Test Failure
+        # The filters, and the failures behind each, are in scripts/ci-dump-service-logs.sh, which
+        # the integration batches use too.
         if: failure()
-        run: |
-          echo "=== server: membership and refusal decisions ==="
-          docker compose logs -t server 2>&1 \
-            | grep -E "first workspace member|awaits initialization|promoted to Admin|Refusing" \
-            | tail -40 || true
-          echo "=== server (tail, ratchet noise dropped) ==="
-          docker compose logs -t server 2>&1 \
-            | grep -vE "ratchet_manager\.rs|endpoint_crypto_container" | tail -120
-          # The P2P causal chain, which a blind tail cannot show.
-          #
-          # Run 33347976897 (file-manager) needed exactly this and did not have
-          # it: Alice's service logged `sink.send() SUCCEEDED` for every message
-          # after a file transfer while the peer received none of them, and the
-          # one line that separates "the bytes never arrived" from "they arrived
-          # and were not delivered" -- `[PeerChannelCreated] Received P2P
-          # message!` -- was pushed out of the tail by ratchet_manager INFO
-          # spam, which fills all 120 lines on its own.
-          echo "=== internal-service: P2P send/receive chain ==="
-          docker compose logs -t internal-service 2>&1 \
-            | grep -E "\[P2P-[A-Z-]+\]|\[Peer[A-Za-z]+\]|\[PostRegister\]|\[UDP-NEGOTIATION\]|Refusing |Auto-accepted inbound REVFS|Failed to auto-accept" \
-            | tail -80 || true
-          echo "=== internal-service: warnings and errors ==="
-          docker compose logs -t internal-service 2>&1 \
-            | grep -E "WARN|ERROR" | grep -vE "ratchet_manager\.rs" | tail -60 || true
-          echo "=== internal-service (tail, ratchet noise dropped) ==="
-          docker compose logs -t internal-service 2>&1 \
-            | grep -vE "ratchet_manager\.rs|endpoint_crypto_container" | tail -120
+        run: ./scripts/ci-dump-service-logs.sh test-failure
       - name: Upload Playwright Report
         if: failure()
         uses: actions/upload-artifact@v4
@@ -2658,259 +2755,6 @@ jobs:
           path: |
             citadel-workspaces/integration-tests/playwright-report/
             citadel-workspaces/integration-tests/test-results/
-
-  deploy-gate-tests:
-    needs: [fast-gates, clippy, app-sdk, wasm-rebuild-diff, rust-tests, release-sign]
-    # Regression coverage for the release-consistency gate that stands between a `docker
-    # compose pull` and a production restart. It is the mechanism that stops a partially
-    # promoted `latest` from restarting production on two backend images that never shipped
-    # together - so it must not be the one piece of the deploy path that nothing exercises.
-    #
-    # Runs against REAL images with real labels (cheap: a few `FROM busybox` layers), so it
-    # tests `docker image inspect` behaviour rather than a mock of it - including the
-    # `<no value>` string docker prints for an absent label, which is exactly the sort of
-    # detail a stub would paper over.
-    name: Deploy Gate - image revision check
-    # A hung job otherwise runs to GitHub's 360-minute default: six hours of a
-    # runner, and six hours before anyone learns anything. The longest observed
-    # here is 9m; this is generous headroom over it, not a target.
-    timeout-minutes: 40
-    runs-on: ubuntu-24.04
-    steps:
-      - uses: actions/checkout@v4
-      - uses: ./.github/actions/no-nested-ui-repo
-
-      - name: Build fixture images
-        run: |
-          set -euo pipefail
-          printf 'FROM busybox\nLABEL org.opencontainers.image.revision=aaaaaaaaaaaa\n' | docker build -q -t rev-a - >/dev/null
-          printf 'FROM busybox\nLABEL org.opencontainers.image.revision=aaaaaaaaaaaa\n' | docker build -q -t rev-a-copy - >/dev/null
-          printf 'FROM busybox\nLABEL org.opencontainers.image.revision=bbbbbbbbbbbb\n' | docker build -q -t rev-b - >/dev/null
-          printf 'FROM busybox\n' | docker build -q -t rev-none - >/dev/null
-
-      - name: Matching revisions are allowed through
-        run: |
-          set -euo pipefail
-          ./scripts/verify-image-revisions.sh rev-a rev-a-copy
-          echo "PASS: images from the same commit deploy."
-
-      - name: MISMATCHED revisions abort the deploy
-        run: |
-          set -euo pipefail
-          if ./scripts/verify-image-revisions.sh rev-a rev-b; then
-            echo "::error::The gate allowed images from DIFFERENT commits through. A partial 'latest' promotion would restart production on a mismatched pair."
-            exit 1
-          fi
-          echo "PASS: mismatched images are refused."
-
-      - name: A SINGLE image is still inspected
-        # A server-only deployment passes exactly ONE image, so this is a supported production
-        # shape rather than a degenerate call - and it must still be inspected. "Nothing to
-        # compare against" removes the cross-image check, not the provenance check.
-        #
-        # The failure direction is the load-bearing one. An `if [ "$#" -eq 1 ]; then exit 0`
-        # fast path looks harmless and passes both success cases below, but it returns before
-        # `docker image inspect` runs - so a server-only deploy whose pull silently failed, or
-        # whose tag does not exist, would sail through the gate built to catch precisely that.
-        # The end-to-end test cannot see this: its docker stub always inspects successfully.
-        run: |
-          set -euo pipefail
-          ./scripts/verify-image-revisions.sh rev-a
-          echo "PASS: a single labelled image deploys."
-          ./scripts/verify-image-revisions.sh rev-none
-          echo "PASS: a single unlabelled image warns but does not block."
-          if ./scripts/verify-image-revisions.sh definitely-not-pulled:latest 2>/dev/null; then
-            echo "::error::The gate allowed a single image it could not inspect. A server-only deploy whose pull never completed would restart production on a stale or missing image."
-            exit 1
-          fi
-          echo "PASS: a single un-inspectable image is refused."
-
-      - name: --expect refuses images built from a different commit
-        # Cross-checking the images against each other proves they were promoted
-        # TOGETHER, not which commit they are. `git pull` and `docker compose pull`
-        # are independent, so on the ordinary merge-then-deploy workflow - where CI
-        # is often still building the Rust images - `latest` still points at the
-        # previous commit. All images agree, the gate passes, everything restarts,
-        # and "Deploy complete!" prints over the old binaries.
-        #
-        # The failure case is the load-bearing one: a --expect that silently
-        # ignores a mismatch is indistinguishable from not passing it at all.
-        run: |
-          set -euo pipefail
-          ref_a=$(docker image inspect --format '{{index .Config.Labels "org.opencontainers.image.revision"}}' rev-a)
-          ./scripts/verify-image-revisions.sh --expect "$ref_a" rev-a
-          echo "PASS: images matching the expected commit deploy."
-          ./scripts/verify-image-revisions.sh --expect "${ref_a:0:12}" rev-a
-          echo "PASS: the short form of the same sha is accepted."
-          if ./scripts/verify-image-revisions.sh --expect 0000000000000000000000000000000000000000 rev-a 2>/dev/null; then
-            echo "::error::The gate accepted images built from a different commit than the one being deployed. A deploy run before CI finished publishing would ship the previous commit and report success."
-            exit 1
-          fi
-          echo "PASS: a commit mismatch is refused."
-          if ./scripts/verify-image-revisions.sh --expect 2>/dev/null; then
-            echo "::error::--expect with no value was accepted."
-            exit 1
-          fi
-          echo "PASS: --expect requires a value."
-
-      - name: Deploy restart guards - run deploy.sh end to end
-        # The selector test below proves the LIST is right. This proves deploy.sh ACTS on it:
-        # it runs the real script against fixture compose files with a recording `docker` stub on
-        # PATH, and asserts which services were pulled and restarted - and that an omitted service
-        # is never touched. Without this, the headline fix (no unconditional `up -d --no-deps ui`)
-        # has no coverage and could be reintroduced with every other test still green.
-        #
-        # This is not hypothetical: it immediately caught that a server-only deploy still aborted,
-        # because the release gate rejected a single-image deployment as a usage error.
-        run: ./scripts/test-deploy-services.sh
-
-      - name: Deploy service selection covers every compose shape
-        # This selection decides what is pulled, revision-checked AND restarted. Both error
-        # directions are deployment-critical: too few silently skips a declared service while
-        # still reporting success, too many runs `up -d` on an image that was never pulled.
-        # docker-compose.production.yml documents that ui and internal-service are droppable,
-        # so the slimmed shapes are supported configurations, not hypotheticals.
-        run: |
-          set -euo pipefail
-          # PyYAML is declared rather than inherited from the runner image: a runner change would
-          # otherwise turn this deterministic gate into an opaque ModuleNotFoundError.
-          python3 -c 'import yaml' 2>/dev/null || pip install --quiet pyyaml
-          # Fixtures are written into the CHECKOUT, not /tmp. `docker compose -f <file>` takes the
-          # file's directory as the project directory, so a fixture in /tmp resolves `env_file:`
-          # paths and ${VAR} references against /tmp instead of the repo root - the test could then
-          # fail, or silently resolve a variable to empty, for reasons having nothing to do with
-          # service selection, and it would not match how deploy.sh invokes the same command.
-          trap 'rm -f fx-*.yml' EXIT
-
-          # Build fixtures from the real production compose so this tracks the actual file.
-          # Dangling depends_on entries must be stripped or compose rejects the project.
-          python3 - <<'PYEOF'
-          import yaml, pathlib
-          base = yaml.safe_load(open('docker-compose.production.yml'))
-          shapes = {'full':['server','internal-service','ui'], 'server-only':['server'],
-                    'server-ui':['server','ui'], 'server-is':['server','internal-service'],
-                    'no-server':['ui']}
-          for name, keep in shapes.items():
-              d = yaml.safe_load(yaml.safe_dump(base))
-              for svc in list(d['services']):
-                  if svc not in keep: d['services'].pop(svc)
-              for svc, cfg in d['services'].items():
-                  dep = cfg.get('depends_on')
-                  if isinstance(dep, dict):
-                      kept = {k: v for k, v in dep.items() if k in keep}
-                      cfg['depends_on'] = kept
-                      if not kept: cfg.pop('depends_on')
-                  elif isinstance(dep, list):
-                      kept = [x for x in dep if x in keep]
-                      cfg['depends_on'] = kept
-                      if not kept: cfg.pop('depends_on')
-              pathlib.Path(f'fx-{name}.yml').write_text(yaml.safe_dump(d))
-          PYEOF
-
-          check() {  # <fixture> <expected space-separated services>
-            local got
-            got=$(./scripts/select-deploy-services.sh "fx-$1.yml" | tr '\n' ' ' | sed 's/ $//')
-            if [ "$got" != "$2" ]; then
-              echo "::error::selection for '$1' was [$got], expected [$2]. A wrong set here means a half-applied deploy."
-              exit 1
-            fi
-            echo "  $1 -> $got"
-          }
-          check full        "server internal-service ui"
-          check server-only "server"
-          check server-ui   "server ui"
-          check server-is   "server internal-service"
-
-          # A compose file with no server must ABORT, not return an empty set - "nothing to
-          # deploy" reported as a successful no-op deploy is the worst possible outcome.
-          if ./scripts/select-deploy-services.sh fx-no-server.yml >/dev/null 2>&1; then
-            echo "::error::a compose file with no 'server' service was accepted; it must abort."
-            exit 1
-          fi
-          echo "  no-server -> correctly aborts"
-
-          # An unreadable file must fail loudly rather than yield an empty selection.
-          if ./scripts/select-deploy-services.sh fx-definitely-absent.yml >/dev/null 2>&1; then
-            echo "::error::a missing compose file was accepted; it must abort."
-            exit 1
-          fi
-          echo "  missing file -> correctly aborts"
-
-          # DRIFT GUARD: every deployable service the production compose declares must appear in
-          # the selection. The selector filters against a hardcoded DEPLOYABLE list, so a service
-          # added to docker-compose.production.yml but not to that list would be silently dropped
-          # from pull, revision-check and restart - the selector's own documented "too few ->
-          # silently skipped while the run still reports success" failure, and the direction the
-          # shape checks above cannot see.
-          #
-          # This runs against the REAL compose file, not fx-full.yml: the fixture builder keeps a
-          # hardcoded ['server','internal-service','ui'], so it would strip a newly added service
-          # before the assertion ever saw it and this guard would pass while the drift shipped.
-          #
-          # cloudflared is excluded deliberately - it is profile-gated and handled by deploy.sh's
-          # TUNNEL_PROFILE_ACTIVE branch rather than by this selection.
-          # Both sides are captured into variables rather than compared as `diff <(a) <(b)`.
-          # Process substitution discards the child's exit status, so if `docker compose config`
-          # failed, both sides would be EMPTY and diff would report no difference - a guard that
-          # passes precisely when it cannot see anything. Assigning first means `set -e` aborts on
-          # a failed read, and the emptiness check below makes a vacuous pass impossible.
-          declared=$(docker compose -f docker-compose.production.yml config --services | grep -vx cloudflared | sort)
-          selected=$(./scripts/select-deploy-services.sh docker-compose.production.yml | sort)
-          if [ -z "$declared" ] || [ -z "$selected" ]; then
-            echo "::error::could not read services from docker-compose.production.yml; the drift guard cannot run and must not pass silently."
-            exit 1
-          fi
-          if [ "$declared" != "$selected" ]; then
-            echo "::error::docker-compose.production.yml declares a deployable service the selector does not return. Add it to DEPLOYABLE in scripts/select-deploy-services.sh, or it will be silently skipped by pull, revision-check and restart."
-            diff <(printf '%s\n' "$declared") <(printf '%s\n' "$selected") || true
-            exit 1
-          fi
-          echo "  production compose -> no service missing from the selection"
-
-      - name: THREE images are all checked, not just the first two
-        # deploy.sh now passes three images (server, internal-service, ui). The script iterates
-        # over "$@", so this works - but nothing pinned it, and the failure mode of a hardcoded
-        # $1/$2 would be silent: the third image's revision simply never compared, so a UI built
-        # from a different commit would deploy against mismatched backends and the gate would
-        # report success. Assert both directions, with the odd one out LAST so a gate that only
-        # looks at the first two arguments fails this test.
-        run: |
-          set -euo pipefail
-          ./scripts/verify-image-revisions.sh rev-a rev-a-copy rev-a
-          echo "PASS: three images from the same commit deploy."
-          if ./scripts/verify-image-revisions.sh rev-a rev-a-copy rev-b; then
-            echo "::error::The gate ignored the THIRD image. A UI built from a different commit than the backends would deploy unnoticed."
-            exit 1
-          fi
-          echo "PASS: a mismatched third image is refused."
-
-      - name: Unlabelled images warn but do not block
-        # Locally-built and pre-label images carry no revision. Blocking them would strand
-        # anyone deploying an older or locally built image, so the documented behaviour is to
-        # warn and continue - pinned here so it cannot silently become a hard failure.
-        run: |
-          set -euo pipefail
-          ./scripts/verify-image-revisions.sh rev-a rev-none
-          ./scripts/verify-image-revisions.sh rev-none rev-none
-          echo "PASS: unlabelled images fall back to a warning."
-
-      - name: A MISSING image is refused, not treated as unlabelled
-        # `docker image inspect` fails outright for an image that was never pulled. That must NOT
-        # be conflated with "inspected fine, but carries no label" - an image we cannot see is an
-        # image we cannot verify, so it has to fail the gate rather than slip through the
-        # warn-and-continue path. Asserting the FAILURE here is the point: an earlier version of
-        # this step passed whichever way the script behaved, which pinned the bypass instead of
-        # catching it.
-        run: |
-          set -euo pipefail
-          if ./scripts/verify-image-revisions.sh rev-a definitely-not-pulled:latest 2>/dev/null; then
-            echo "::error::The gate ALLOWED an image it could not even inspect. A partially completed 'docker compose pull' would sail straight through the release-consistency check."
-            exit 1
-          fi
-          echo "PASS: an un-inspectable image is refused."
-
-      - name: deploy.sh parses
-        run: bash -n deploy.sh && bash -n scripts/verify-image-revisions.sh
 
   production-build:
     name: Production Docker Build
@@ -2929,7 +2773,7 @@ jobs:
     # Measured: a full parent run is ~1,281 runner-min and the integration
     # matrix is 87% of it. Gating on every cheap job means a lint-red PR costs
     # ~25 jobs instead of 74.
-    needs: [fast-gates, clippy, app-sdk, wasm-rebuild-diff, rust-tests, release-sign]
+    needs: [fast-gates, clippy, app-sdk, wasm-rebuild-diff, rust-tests]
     # A hung job otherwise runs to GitHub's 360-minute default: six hours of a
     # runner, and six hours before anyone learns anything. The longest observed
     # here is 26m; this is generous headroom over it, not a target.
@@ -3144,6 +2988,7 @@ jobs:
         uses: ./citadel-workspaces/.github/actions/install-chromium
         with:
           working-directory: citadel-workspaces
+          browsers: chromium
       - name: Smoke Test - the production image in a real browser
         # The only check that drives a browser against the artefact users get.
         # Every Playwright spec runs on the Vite dev server, which sends no CSP
@@ -3259,6 +3104,13 @@ jobs:
             exit 1
           }
 
+          # Healthy means port 12349 is open, and the port opens BEFORE the seed guard runs: counting
+          # here at once raced the guard and failed #369 on a correct server (and could pass a wrong
+          # one, with nothing created YET). So wait, bounded, for this boot's seeding decision -
+          # the guard's skip or a first creation - and judge the log only after it.
+          ./scripts/wait-for-log-line.sh 120 "already seeded; skipping|Creating (office|room) node" \
+            docker compose -f docker-compose.production.yml logs server --since "$restart_at"
+
           created_after_restart=$($compose logs server --since "$restart_at" 2>&1 | grep -cE "Creating (office|room) node" || true)
           echo "Nodes created by the restarted server: ${created_after_restart}"
 
@@ -3290,6 +3142,251 @@ jobs:
         if: always()
         run: |
           docker compose -f docker-compose.production.yml down -v --remove-orphans 2>/dev/null || true
+      # ---- The deploy gate, folded in from its own job (it builds four busybox fixtures and runs for
+      # seconds; a runner of its own cost more to set up than the gate takes). Each step runs whatever
+      # the production build did, and the fixtures' build decides the rest.
+      # Regression coverage for the release-consistency gate that stands between a `docker
+      # compose pull` and a production restart. It is the mechanism that stops a partially
+      # promoted `latest` from restarting production on two backend images that never shipped
+      # together - so it must not be the one piece of the deploy path that nothing exercises.
+      #
+      # Runs against REAL images with real labels (cheap: a few `FROM busybox` layers), so it
+      # tests `docker image inspect` behaviour rather than a mock of it - including the
+      # `<no value>` string docker prints for an absent label, which is exactly the sort of
+      # detail a stub would paper over.
+      - name: Build fixture images
+        id: deploy-fixtures
+        if: ${{ !cancelled() }}
+        run: |
+          set -euo pipefail
+          printf 'FROM busybox\nLABEL org.opencontainers.image.revision=aaaaaaaaaaaa\n' | docker build -q -t rev-a - >/dev/null
+          printf 'FROM busybox\nLABEL org.opencontainers.image.revision=aaaaaaaaaaaa\n' | docker build -q -t rev-a-copy - >/dev/null
+          printf 'FROM busybox\nLABEL org.opencontainers.image.revision=bbbbbbbbbbbb\n' | docker build -q -t rev-b - >/dev/null
+          printf 'FROM busybox\n' | docker build -q -t rev-none - >/dev/null
+      - name: Matching revisions are allowed through
+        if: ${{ !cancelled() && steps.deploy-fixtures.outcome == 'success' }}
+        run: |
+          set -euo pipefail
+          ./scripts/verify-image-revisions.sh rev-a rev-a-copy
+          echo "PASS: images from the same commit deploy."
+      - name: MISMATCHED revisions abort the deploy
+        if: ${{ !cancelled() && steps.deploy-fixtures.outcome == 'success' }}
+        run: |
+          set -euo pipefail
+          if ./scripts/verify-image-revisions.sh rev-a rev-b; then
+            echo "::error::The gate allowed images from DIFFERENT commits through. A partial 'latest' promotion would restart production on a mismatched pair."
+            exit 1
+          fi
+          echo "PASS: mismatched images are refused."
+      - name: A SINGLE image is still inspected
+        if: ${{ !cancelled() && steps.deploy-fixtures.outcome == 'success' }}
+        # A server-only deployment passes exactly ONE image, so this is a supported production
+        # shape rather than a degenerate call - and it must still be inspected. "Nothing to
+        # compare against" removes the cross-image check, not the provenance check.
+        #
+        # The failure direction is the load-bearing one. An `if [ "$#" -eq 1 ]; then exit 0`
+        # fast path looks harmless and passes both success cases below, but it returns before
+        # `docker image inspect` runs - so a server-only deploy whose pull silently failed, or
+        # whose tag does not exist, would sail through the gate built to catch precisely that.
+        # The end-to-end test cannot see this: its docker stub always inspects successfully.
+        run: |
+          set -euo pipefail
+          ./scripts/verify-image-revisions.sh rev-a
+          echo "PASS: a single labelled image deploys."
+          ./scripts/verify-image-revisions.sh rev-none
+          echo "PASS: a single unlabelled image warns but does not block."
+          if ./scripts/verify-image-revisions.sh definitely-not-pulled:latest 2>/dev/null; then
+            echo "::error::The gate allowed a single image it could not inspect. A server-only deploy whose pull never completed would restart production on a stale or missing image."
+            exit 1
+          fi
+          echo "PASS: a single un-inspectable image is refused."
+      - name: --expect refuses images built from a different commit
+        if: ${{ !cancelled() && steps.deploy-fixtures.outcome == 'success' }}
+        # Cross-checking the images against each other proves they were promoted
+        # TOGETHER, not which commit they are. `git pull` and `docker compose pull`
+        # are independent, so on the ordinary merge-then-deploy workflow - where CI
+        # is often still building the Rust images - `latest` still points at the
+        # previous commit. All images agree, the gate passes, everything restarts,
+        # and "Deploy complete!" prints over the old binaries.
+        #
+        # The failure case is the load-bearing one: a --expect that silently
+        # ignores a mismatch is indistinguishable from not passing it at all.
+        run: |
+          set -euo pipefail
+          ref_a=$(docker image inspect --format '{{index .Config.Labels "org.opencontainers.image.revision"}}' rev-a)
+          ./scripts/verify-image-revisions.sh --expect "$ref_a" rev-a
+          echo "PASS: images matching the expected commit deploy."
+          ./scripts/verify-image-revisions.sh --expect "${ref_a:0:12}" rev-a
+          echo "PASS: the short form of the same sha is accepted."
+          if ./scripts/verify-image-revisions.sh --expect 0000000000000000000000000000000000000000 rev-a 2>/dev/null; then
+            echo "::error::The gate accepted images built from a different commit than the one being deployed. A deploy run before CI finished publishing would ship the previous commit and report success."
+            exit 1
+          fi
+          echo "PASS: a commit mismatch is refused."
+          if ./scripts/verify-image-revisions.sh --expect 2>/dev/null; then
+            echo "::error::--expect with no value was accepted."
+            exit 1
+          fi
+          echo "PASS: --expect requires a value."
+      - name: Deploy restart guards - run deploy.sh end to end
+        if: ${{ !cancelled() && steps.deploy-fixtures.outcome == 'success' }}
+        # The selector test below proves the LIST is right. This proves deploy.sh ACTS on it:
+        # it runs the real script against fixture compose files with a recording `docker` stub on
+        # PATH, and asserts which services were pulled and restarted - and that an omitted service
+        # is never touched. Without this, the headline fix (no unconditional `up -d --no-deps ui`)
+        # has no coverage and could be reintroduced with every other test still green.
+        #
+        # This is not hypothetical: it immediately caught that a server-only deploy still aborted,
+        # because the release gate rejected a single-image deployment as a usage error.
+        run: ./scripts/test-deploy-services.sh
+      - name: Deploy service selection covers every compose shape
+        if: ${{ !cancelled() && steps.deploy-fixtures.outcome == 'success' }}
+        # This selection decides what is pulled, revision-checked AND restarted. Both error
+        # directions are deployment-critical: too few silently skips a declared service while
+        # still reporting success, too many runs `up -d` on an image that was never pulled.
+        # docker-compose.production.yml documents that ui and internal-service are droppable,
+        # so the slimmed shapes are supported configurations, not hypotheticals.
+        run: |
+          set -euo pipefail
+          # PyYAML is declared rather than inherited from the runner image: a runner change would
+          # otherwise turn this deterministic gate into an opaque ModuleNotFoundError.
+          python3 -c 'import yaml' 2>/dev/null || pip install --quiet pyyaml
+          # Fixtures are written into the CHECKOUT, not /tmp. `docker compose -f <file>` takes the
+          # file's directory as the project directory, so a fixture in /tmp resolves `env_file:`
+          # paths and ${VAR} references against /tmp instead of the repo root - the test could then
+          # fail, or silently resolve a variable to empty, for reasons having nothing to do with
+          # service selection, and it would not match how deploy.sh invokes the same command.
+          trap 'rm -f fx-*.yml' EXIT
+
+          # Build fixtures from the real production compose so this tracks the actual file.
+          # Dangling depends_on entries must be stripped or compose rejects the project.
+          python3 - <<'PYEOF'
+          import yaml, pathlib
+          base = yaml.safe_load(open('docker-compose.production.yml'))
+          shapes = {'full':['server','internal-service','ui'], 'server-only':['server'],
+                    'server-ui':['server','ui'], 'server-is':['server','internal-service'],
+                    'no-server':['ui']}
+          for name, keep in shapes.items():
+              d = yaml.safe_load(yaml.safe_dump(base))
+              for svc in list(d['services']):
+                  if svc not in keep: d['services'].pop(svc)
+              for svc, cfg in d['services'].items():
+                  dep = cfg.get('depends_on')
+                  if isinstance(dep, dict):
+                      kept = {k: v for k, v in dep.items() if k in keep}
+                      cfg['depends_on'] = kept
+                      if not kept: cfg.pop('depends_on')
+                  elif isinstance(dep, list):
+                      kept = [x for x in dep if x in keep]
+                      cfg['depends_on'] = kept
+                      if not kept: cfg.pop('depends_on')
+              pathlib.Path(f'fx-{name}.yml').write_text(yaml.safe_dump(d))
+          PYEOF
+
+          check() {  # <fixture> <expected space-separated services>
+            local got
+            got=$(./scripts/select-deploy-services.sh "fx-$1.yml" | tr '\n' ' ' | sed 's/ $//')
+            if [ "$got" != "$2" ]; then
+              echo "::error::selection for '$1' was [$got], expected [$2]. A wrong set here means a half-applied deploy."
+              exit 1
+            fi
+            echo "  $1 -> $got"
+          }
+          check full        "server internal-service ui"
+          check server-only "server"
+          check server-ui   "server ui"
+          check server-is   "server internal-service"
+
+          # A compose file with no server must ABORT, not return an empty set - "nothing to
+          # deploy" reported as a successful no-op deploy is the worst possible outcome.
+          if ./scripts/select-deploy-services.sh fx-no-server.yml >/dev/null 2>&1; then
+            echo "::error::a compose file with no 'server' service was accepted; it must abort."
+            exit 1
+          fi
+          echo "  no-server -> correctly aborts"
+
+          # An unreadable file must fail loudly rather than yield an empty selection.
+          if ./scripts/select-deploy-services.sh fx-definitely-absent.yml >/dev/null 2>&1; then
+            echo "::error::a missing compose file was accepted; it must abort."
+            exit 1
+          fi
+          echo "  missing file -> correctly aborts"
+
+          # DRIFT GUARD: every deployable service the production compose declares must appear in
+          # the selection. The selector filters against a hardcoded DEPLOYABLE list, so a service
+          # added to docker-compose.production.yml but not to that list would be silently dropped
+          # from pull, revision-check and restart - the selector's own documented "too few ->
+          # silently skipped while the run still reports success" failure, and the direction the
+          # shape checks above cannot see.
+          #
+          # This runs against the REAL compose file, not fx-full.yml: the fixture builder keeps a
+          # hardcoded ['server','internal-service','ui'], so it would strip a newly added service
+          # before the assertion ever saw it and this guard would pass while the drift shipped.
+          #
+          # cloudflared is excluded deliberately - it is profile-gated and handled by deploy.sh's
+          # TUNNEL_PROFILE_ACTIVE branch rather than by this selection.
+          # Both sides are captured into variables rather than compared as `diff <(a) <(b)`.
+          # Process substitution discards the child's exit status, so if `docker compose config`
+          # failed, both sides would be EMPTY and diff would report no difference - a guard that
+          # passes precisely when it cannot see anything. Assigning first means `set -e` aborts on
+          # a failed read, and the emptiness check below makes a vacuous pass impossible.
+          declared=$(docker compose -f docker-compose.production.yml config --services | grep -vx cloudflared | sort)
+          selected=$(./scripts/select-deploy-services.sh docker-compose.production.yml | sort)
+          if [ -z "$declared" ] || [ -z "$selected" ]; then
+            echo "::error::could not read services from docker-compose.production.yml; the drift guard cannot run and must not pass silently."
+            exit 1
+          fi
+          if [ "$declared" != "$selected" ]; then
+            echo "::error::docker-compose.production.yml declares a deployable service the selector does not return. Add it to DEPLOYABLE in scripts/select-deploy-services.sh, or it will be silently skipped by pull, revision-check and restart."
+            diff <(printf '%s\n' "$declared") <(printf '%s\n' "$selected") || true
+            exit 1
+          fi
+          echo "  production compose -> no service missing from the selection"
+      - name: THREE images are all checked, not just the first two
+        if: ${{ !cancelled() && steps.deploy-fixtures.outcome == 'success' }}
+        # deploy.sh now passes three images (server, internal-service, ui). The script iterates
+        # over "$@", so this works - but nothing pinned it, and the failure mode of a hardcoded
+        # $1/$2 would be silent: the third image's revision simply never compared, so a UI built
+        # from a different commit would deploy against mismatched backends and the gate would
+        # report success. Assert both directions, with the odd one out LAST so a gate that only
+        # looks at the first two arguments fails this test.
+        run: |
+          set -euo pipefail
+          ./scripts/verify-image-revisions.sh rev-a rev-a-copy rev-a
+          echo "PASS: three images from the same commit deploy."
+          if ./scripts/verify-image-revisions.sh rev-a rev-a-copy rev-b; then
+            echo "::error::The gate ignored the THIRD image. A UI built from a different commit than the backends would deploy unnoticed."
+            exit 1
+          fi
+          echo "PASS: a mismatched third image is refused."
+      - name: Unlabelled images warn but do not block
+        if: ${{ !cancelled() && steps.deploy-fixtures.outcome == 'success' }}
+        # Locally-built and pre-label images carry no revision. Blocking them would strand
+        # anyone deploying an older or locally built image, so the documented behaviour is to
+        # warn and continue - pinned here so it cannot silently become a hard failure.
+        run: |
+          set -euo pipefail
+          ./scripts/verify-image-revisions.sh rev-a rev-none
+          ./scripts/verify-image-revisions.sh rev-none rev-none
+          echo "PASS: unlabelled images fall back to a warning."
+      - name: A MISSING image is refused, not treated as unlabelled
+        if: ${{ !cancelled() && steps.deploy-fixtures.outcome == 'success' }}
+        # `docker image inspect` fails outright for an image that was never pulled. That must NOT
+        # be conflated with "inspected fine, but carries no label" - an image we cannot see is an
+        # image we cannot verify, so it has to fail the gate rather than slip through the
+        # warn-and-continue path. Asserting the FAILURE here is the point: an earlier version of
+        # this step passed whichever way the script behaved, which pinned the bypass instead of
+        # catching it.
+        run: |
+          set -euo pipefail
+          if ./scripts/verify-image-revisions.sh rev-a definitely-not-pulled:latest 2>/dev/null; then
+            echo "::error::The gate ALLOWED an image it could not even inspect. A partially completed 'docker compose pull' would sail straight through the release-consistency check."
+            exit 1
+          fi
+          echo "PASS: an un-inspectable image is refused."
+      - name: deploy.sh parses
+        if: ${{ !cancelled() && steps.deploy-fixtures.outcome == 'success' }}
+        run: bash -n deploy.sh && bash -n scripts/verify-image-revisions.sh
 
   # Heavy integration tests on self-hosted runner - currently disabled.
   # All tests moved to the standard integration-tests matrix above.
@@ -3353,11 +3450,13 @@ jobs:
         with:
           name: production-dist
           path: citadel-workspaces/dist
-      - name: Install Chromium
-        # The one browser install (its action.yml says what it caches and why).
+      - name: Install Chromium and WebKit
+        # The one browser install (its action.yml says what it caches and why). WebKit for
+        # check:pwa-push's iPhone leg: an installed app's wake key made in WebKit's worker.
         uses: ./citadel-workspaces/.github/actions/install-chromium
         with:
           working-directory: citadel-workspaces
+          browsers: chromium webkit
 
       - name: PWA offline behaviour
         # The app tells the user "will now load without a connection" once the
@@ -3366,6 +3465,13 @@ jobs:
         # installed app opening to a blank page with no connection, and every
         # other check would stay green.
         run: npm run check:pwa-offline
+        working-directory: citadel-workspaces
+
+      - name: PWA push notifications
+        # A push delivered over CDP shows one generic notification (never the payload), a
+        # second replaces it, and its click wakes the app; in WebKit too, the worker makes and
+        # keeps the wake key (scripts/check-pwa-push.mjs).
+        run: npm run check:pwa-push
         working-directory: citadel-workspaces
 
       - name: PWA update flow
@@ -3419,6 +3525,7 @@ jobs:
         # button on every dialog in the app, with every a11y gate green.
         run: npm run check:mobile
         working-directory: citadel-workspaces
+
   # The committed WASM pkg is what its source builds to (TYPES-SYNC D3).
   tenant-worker-tests:
     needs: [fast-gates, clippy, app-sdk, wasm-rebuild-diff]
@@ -3474,43 +3581,12 @@ jobs:
       - name: The suite
         working-directory: deploy/tenant-worker
         run: timeout 20m npx --no-install vitest run
-
-  cdoc-engine:
-    name: The vendored document engine is what its citadel-docs commit builds
-    # citadel-workspaces/vendor/cdoc/PROVENANCE.json names a citadel-docs commit and toolchain; that
-    # commit is rebuilt with its own pinned recipe and every vendored file must be byte-identical.
-    runs-on: ubuntu-24.04
-    timeout-minutes: 45
-    steps:
-      - uses: actions/checkout@v4
-      - uses: ./.github/actions/no-nested-ui-repo
-      - uses: actions/setup-node@v4
-        with:
-          node-version: '20'
-          cache: npm
-          cache-dependency-path: package-lock.json
-      - name: The citadel-docs commit the engine records
-        id: recorded
-        run: echo "commit=$(jq -r .citadel_docs_commit citadel-workspaces/vendor/cdoc/PROVENANCE.json)" >> "$GITHUB_OUTPUT"
-      - uses: ./.github/actions/cdoc-engine-source
-        with:
-          commit: ${{ steps.recorded.outputs.commit }}
-      - run: node --test scripts/lib/cdoc-engine-vendor.test.mjs
-      - run: node scripts/build-cdoc-engine.mjs --check
-      # Tests that wait on real time run here, on a GitHub-hosted runner, not on the shared Mac:
-      # the owner's rule, after Tier 0 on a loaded Mac failed the deadline test (run 47751253234).
-      # This job already checks out the parent and has Node, so they cost no job of their own.
-      - name: The browser install waits for apt's locks and keeps its packages
-        if: ${{ !cancelled() }}
-        run: bash scripts/ci/install-chromium.test.sh
-        working-directory: citadel-workspaces
-      - name: The browser install's deadline kills apt-get, so no lock outlives an attempt
-        if: ${{ !cancelled() }}
-        run: bash scripts/ci/install-chromium-deadline.test.sh
-        working-directory: citadel-workspaces
-      - name: The hook lock is never broken while held
-        if: ${{ !cancelled() }}
-        run: node --test scripts/lib/hook-lock.test.mjs
+      # Two real Citadel clients (proof-client, built above by build.sh) against the object under
+      # `wrangler dev` in local mode: publish, deposit, a server restart, take, ack. Nothing is
+      # deployed and no secret is read; the Turnstile secret is Cloudflare's public testing one.
+      - name: The mailbox end to end against wrangler dev
+        working-directory: deploy/tenant-worker
+        run: timeout 10m node mailbox-e2e.mjs "$RUNNER_TEMP/mailbox-e2e"
 
   wasm-rebuild-diff:
     uses: ./.github/workflows/wasm-rebuild-diff.yml
@@ -3527,16 +3603,13 @@ jobs:
       - rust-tests
       - windows-agent
       - unix-agents
-      - release-sign
       - unit-tests
       - ui-browser-gates
       - integration-tests
       - playwright-tests
-      - deploy-gate-tests
       - production-build
       - production-bundle-browser
       - integration-stack
-      - cdoc-engine
       - tenant-worker-tests
     # It only reads a JSON blob; the timeout is the house rule, not a need.
     timeout-minutes: 5

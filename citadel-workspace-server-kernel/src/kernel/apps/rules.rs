@@ -108,7 +108,23 @@ pub fn action_permissions(action: AppsAction) -> &'static [Permission] {
     }
 }
 
-/// Whether `installer` may install at `scope` an app supporting `supported` scopes.
+/// Whether `installer` installs a first-party app into a chat they are in, which any member of
+/// that chat may do on their own: the chat's members are the install's whole reach, and the
+/// release is the workspace's own (`consent_default::is_recorded_first_party`). Such an install
+/// grants with what provisioning holds (`provisioning_holds`), when made and on every call, so it
+/// works for a member who holds no install permission and keeps working whoever made it.
+pub fn chat_first_party(scope: &InstallScope, installer: &str, recorded_first_party: bool) -> bool {
+    recorded_first_party
+        && matches!(
+            scope,
+            InstallScope::GroupChat { .. } | InstallScope::PeerChat { .. }
+        )
+        && scope.named_members().iter().any(|m| m == installer)
+}
+
+/// Whether `installer` may install at `scope` an app supporting `supported` scopes. A chat is
+/// installed into only by one of its members: the kernel cannot see a peer chat, so the installer
+/// being in it is the least it can ask.
 pub fn may_install_at(
     scope: &InstallScope,
     supported: &[ScopeKind],
@@ -116,6 +132,13 @@ pub fn may_install_at(
     installer_holds: &dyn Fn(Permission) -> bool,
 ) -> Result<(), AppsRefusal> {
     if !supported.contains(&scope.kind()) || scope.scope_key().is_none() {
+        return Err(AppsRefusal::ScopeNotSupported);
+    }
+    let chat = matches!(
+        scope,
+        InstallScope::GroupChat { .. } | InstallScope::PeerChat { .. }
+    );
+    if chat && !scope.named_members().iter().any(|m| m == installer) {
         return Err(AppsRefusal::ScopeNotSupported);
     }
     let needed = install_permission(scope, installer);

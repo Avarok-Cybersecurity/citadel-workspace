@@ -23,7 +23,6 @@ interface SentAccept { request_id: string; accept: boolean; cid: bigint; peer_ci
 function opsThatCapture(): { ops: P2POperations; sent: () => SentAccept | undefined } {
   let seen: SentAccept | undefined;
   const ops: P2POperations = new P2POperations({
-    init: async (): Promise<void> => {},
     sendMessage: async (message: unknown): Promise<void> => {
       const body: { PeerConnectAccept?: SentAccept } = message as { PeerConnectAccept?: SentAccept };
       if (body.PeerConnectAccept) seen = body.PeerConnectAccept;

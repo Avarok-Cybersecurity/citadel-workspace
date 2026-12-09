@@ -1,0 +1,66 @@
+# Make the Web Push VAPID key (RFC 8292), once, so that it exists only in the Worker's secret store
+# (WEB_PUSH_VAPID_KEY, read by deploy/tenant-worker/control/push/config.mjs).
+#
+# The P-256 private JWK is drawn by Node's WebCrypto inside the runner and piped straight into
+# `wrangler secret put`: never printed, never written to a file, never put in an environment
+# variable or an artefact. Members read the public half from GetPushKey once the Worker has it.
+#
+# Every browser subscription is bound to the key it was made with, so REPLACING the key silently
+# ends push for every subscribed device until it subscribes again. The job therefore refuses when
+# the secret is already set, unless dispatched with `replace: true`.
+#
+#   gh workflow run web-push-vapid-key.yml                 # first time
+#   gh workflow run web-push-vapid-key.yml -f replace=true # rotation, deliberately
+name: Web Push VAPID key
+
+on:
+  workflow_dispatch:
+    inputs:
+      replace:
+        description: "Replace an existing key (every subscribed device must subscribe again)"
+        required: true
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: web-push-vapid-key
+  cancel-in-progress: false
+
+jobs:
+  generate:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    environment: production
+    defaults:
+      run:
+        working-directory: deploy/tenant-worker
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: deploy/tenant-worker/package-lock.json
+      - name: Wrangler
+        run: timeout 10m npm ci --no-audit --no-fund
+      - name: Make the key and store it as the Worker's secret
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CITADEL_CF_DEPLOY_TOKEN }}
+          REPLACE: ${{ inputs.replace }}
+        run: |
+          set -euo pipefail
+          [ -n "$CLOUDFLARE_API_TOKEN" ] || { echo "::error::the CITADEL_CF_DEPLOY_TOKEN secret is not set"; exit 1; }
+          listed="$(CI=1 npx --no-install wrangler secret list --format json)"
+          if printf '%s' "$listed" | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>process.exit(JSON.parse(s).some(x=>x.name==="WEB_PUSH_VAPID_KEY")?0:1))'; then
+            [ "$REPLACE" = "true" ] || { echo "::error::WEB_PUSH_VAPID_KEY is already set; dispatch with replace=true to rotate it"; exit 1; }
+          fi
+          # The JWK goes from WebCrypto to wrangler's stdin and nowhere else.
+          node --input-type=module -e '
+            const k = await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, ["sign"]);
+            const { kty, crv, d, x, y } = await crypto.subtle.exportKey("jwk", k.privateKey);
+            process.stdout.write(JSON.stringify({ kty, crv, d, x, y }));
+          ' | CI=1 npx --no-install wrangler secret put WEB_PUSH_VAPID_KEY > /dev/null
+          echo "WEB_PUSH_VAPID_KEY is set. Deploy (deploy.yml) for tenant objects to read it." >> "$GITHUB_STEP_SUMMARY"

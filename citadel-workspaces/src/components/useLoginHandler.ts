@@ -6,6 +6,7 @@ const LOGIN_FIELD_ORDER: readonly ["username", "password"] = ['username', 'passw
 type LoginField = (typeof LOGIN_FIELD_ORDER)[number];
 import { DEFAULT_SECURITY_SETTINGS } from './security-settings-defaults';
 import { useToast } from "@/hooks/use-toast";
+import { useAgentAction, type AgentAction } from "@/hooks/use-agent-action";
 import { getUserFriendlyErrorMessage, getErrorTitle } from "@/lib/error-messages";
 import { redirectToExistingSession } from './login-session-redirect';
 import { loginWithPassword, type LoginResult } from './login-with-password';
@@ -83,7 +84,7 @@ export function useLoginHandler({ onNext, initialUsername, initialServer, admiss
   const [error, setError] = useState<string | null>(null);
   /** The field a refused submit pointed at, so the form can mark it invalid. */
   const [invalidField, setInvalidField] = useState<LoginField | null>(null);
-  const [loading, setLoading] = useState(false);
+  const action: AgentAction = useAgentAction();
   const [securitySettings, setSecuritySettings] =
     useState<SecuritySettingsState>(DEFAULT_SECURITY_SETTINGS);
 
@@ -114,7 +115,7 @@ export function useLoginHandler({ onNext, initialUsername, initialServer, admiss
     toast({ variant: "destructive", title: getErrorTitle(err), description: getUserFriendlyErrorMessage(err) });
   };
 
-  const begin = (): void => { setLoading(true); setError(null); setInvalidField(null); };
+  const begin = (): void => { setError(null); setInvalidField(null); };
   /** This attempt's human-check token; false when the check is still to be done. */
   const admit = (): string | null | false => { const t: string | null | 'missing' = admission.take(); return t === 'missing' ? false : t; };
 
@@ -131,31 +132,31 @@ export function useLoginHandler({ onNext, initialUsername, initialServer, admiss
     if (!requireUsername(name)) return;
     setUsername(name);
     const admissionToken: string | null | false = admit(); if (admissionToken === false) return;
-    begin();
-    try {
-      await completeLogin(name, { password: null, securityKey: true, admissionToken }, { offerKey: false });
-    } catch (err: unknown) {
-      reportFailure(err);
-    } finally {
-      setLoading(false);
-    }
+    await action.run(async (): Promise<void> => {
+      begin();
+      try {
+        await completeLogin(name, { password: null, securityKey: true, admissionToken }, { offerKey: false });
+      } catch (err: unknown) {
+        reportFailure(err);
+      }
+    });
   };
 
   /** A password sign-in, from the form or from the recovery console's new password. */
   const passwordLogin = async (name: string, secret: string, offerKey: boolean): Promise<void> => {
     const admissionToken: string | null | false = admit(); if (admissionToken === false) return;
-    begin();
-    try {
-      // No pre-emptive claim on a username match: Connect goes to the server with the
-      // credentials, and a live session answers SessionAlreadyActive (the redirect).
-      // `securityKey`: this window can answer a PasswordAndKey account's mid-Connect touch.
-      const available: boolean = passkeysAvailableHere();
-      await completeLogin(name, { password: secret, securityKey: available, admissionToken }, { offerKey: offerKey && available });
-    } catch (err: unknown) {
-      reportFailure(err);
-    } finally {
-      setLoading(false);
-    }
+    await action.run(async (): Promise<void> => {
+      begin();
+      try {
+        // No pre-emptive claim on a username match: Connect goes to the server with the
+        // credentials, and a live session answers SessionAlreadyActive (the redirect).
+        // `securityKey`: this window can answer a PasswordAndKey account's mid-Connect touch.
+        const available: boolean = passkeysAvailableHere();
+        await completeLogin(name, { password: secret, securityKey: available, admissionToken }, { offerKey: offerKey && available });
+      } catch (err: unknown) {
+        reportFailure(err);
+      }
+    });
   };
 
   const handleLogin = async (e: React.FormEvent): Promise<void> => {
@@ -174,7 +175,7 @@ export function useLoginHandler({ onNext, initialUsername, initialServer, admiss
 
   return {
     username, setUsername, password, setPassword, mode, setMode, server, setServer,
-    error, loading, securitySettings, setSecuritySettings, handleLogin, invalidField,
+    error, loading: action.pending, securitySettings, setSecuritySettings, handleLogin, invalidField,
     handleKeyLogin, keyOffer,
     signInWithNewPassword: (user: string, secret: string): Promise<void> => {
       // On the form, as if typed: a human check it asks for, or a failure, is answered from there.

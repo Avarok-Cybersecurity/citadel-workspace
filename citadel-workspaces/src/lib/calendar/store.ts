@@ -13,9 +13,10 @@ export type CalendarView = 'month' | 'week' | 'day' | 'agenda';
 /**
  * Where an entry was read: the node's official events (`node`), events members posted on it
  * (`authored`), an ancestor's projection (`inherited`), a descendant's event whose `up_to`
- * reaches this node (`up_pulled`), or the member's own private events (`private`).
+ * reaches this node (`up_pulled`), the member's own private events (`private`), or a chat's
+ * events, kept in the chat's install (`chat`).
  */
-export type EntrySource = 'node' | 'authored' | 'inherited' | 'up_pulled' | 'private';
+export type EntrySource = 'node' | 'authored' | 'inherited' | 'up_pulled' | 'private' | 'chat';
 
 export type EventEntry = { key: string; source: Exclude<EntrySource, 'inherited'>; event: Event };
 /** `linked`: the reader may open the origin (the core's `reconcile` said `show`, not `show_without_link`). */

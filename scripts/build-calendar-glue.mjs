@@ -40,6 +40,8 @@ buildAndBind({
   root: ROOT,
   cwd: APP,
   cargoArgs: ['-p', 'calendar-glue'],
+  // __wbg_reset_state: a trapped core is poisoned, so Reload app re-instantiates it (load-calendar-wasm.ts).
+  bindgenArgs: ['--experimental-reset-state-function'],
   targetDir: join(ROOT, 'target', 'calendar-glue'),
   wasmFile: `${NAME}.wasm`,
   name: NAME,

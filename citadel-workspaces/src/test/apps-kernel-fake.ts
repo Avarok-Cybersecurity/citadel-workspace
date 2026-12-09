@@ -6,11 +6,12 @@
  * takes. Its rules are written out here, not imported from the UI, so it cannot agree with the UI
  * by construction. `apps-operations-contract.test.ts` runs it through the protocol transport too.
  */
-import type { AppInstall, AppListing, AppManifest, AppsRequest, Capability, InstallScope, ListingOffer, PeerConsent, PeerForMe } from 'citadel-workspace-client-ts';
+import type { AppInstall, AppListing, AppManifest, AppsRequest, Capability, InstallScope, ListingOffer, PeerConsent, PeerForMe, ScopeKind } from 'citadel-workspace-client-ts';
+import { namedMembers, scopeKindOf } from '@/lib/citadel-apps/chat-scope';
 import type { AppsTransport } from '@/lib/workspace-service/apps-operations';
 import { readAppsAnswer, type AppsAnswer } from '@/lib/citadel-apps/wire/apps-answer';
 import { readManifestBytes } from '@/lib/citadel-apps/manifest/manifest-rules';
-import { installOf } from './app-manifests';
+import { installOf } from './app-install-fixture';
 
 const INSTALLER_NEEDS: Partial<Record<Capability, string>> = {
   'nodes.read': 'AppInstallAllowNodeRead', 'storage.user': 'AppInstallAllowStorage', 'net.server': 'AppInstallAllowServerNetwork',
@@ -131,8 +132,9 @@ export class FakeAppsKernel implements AppsTransport {
     if (found === null || !this.offers(req.listing, found.listing)) return { Refused: 'Unavailable' };
     const m: AppManifest = found.manifest;
     const scope: InstallScope = req.scope;
-    const kind: string = scope === 'Workspace' ? 'workspace' : 'SelfOnly' in scope ? 'self' : 'Node' in scope ? 'node' : 'NodeTree' in scope ? 'node_tree' : 'users';
-    if (!(m.scopes as string[]).includes(kind)) return { Refused: 'ScopeNotSupported' };
+    const kind: ScopeKind = scopeKindOf(scope);
+    if (!m.scopes.includes(kind)) return { Refused: 'ScopeNotSupported' };
+    if ((kind === 'group_chat' || kind === 'peer_chat') && !namedMembers(scope).includes(this.world.me)) return { Refused: 'ScopeNotSupported' };
     const needed: string = kind === 'self' ? 'AppInstall' : 'AppInstallScoped';
     if (!this.world.permissions.has(needed)) return { Refused: { PermissionRequired: needed } };
     for (const c of req.granted) {

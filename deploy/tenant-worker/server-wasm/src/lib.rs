@@ -14,6 +14,8 @@ mod ice;
 mod identity;
 mod issuer;
 mod links;
+mod mailbox;
+mod push;
 mod sign_in;
 mod storage;
 mod support;
@@ -28,6 +30,7 @@ use citadel_sdk::prelude::{
     WasmConnectionInjector, WasmIO, WasmListener, WasmStream, WasmWebSocketStream,
 };
 use citadel_workspace_server_kernel::config::ServerConfig;
+use citadel_workspace_server_kernel::kernel::mailbox::config as mailbox_config;
 use citadel_workspace_server_kernel::kernel::sign_in::HostedSignIn;
 use citadel_workspace_server_kernel::kernel::telemetry::HostedTelemetry;
 use citadel_workspace_server_kernel::network::HostedNetwork;
@@ -108,7 +111,9 @@ impl TenantServer {
     /// kernel.toml's `[path_policy]` (`citadel_workspace_server_kernel::path_policy`). `on_exit`
     /// is called with a description of how the node ended, which for a server that should run
     /// until eviction is always a failure. `identity` is the tenant's server identity, built
-    /// from this same `config_toml` and the object's key seed (see `identity`).
+    /// from this same `config_toml` and the object's key seed (see `identity`). `push` keeps
+    /// members' devices' push subscriptions (see `push`). `mailbox` is told when an item waits
+    /// for a device with no live session, and when a device acks (see `mailbox`).
     #[allow(clippy::too_many_arguments)]
     #[wasm_bindgen(constructor)]
     pub fn start(
@@ -127,6 +132,8 @@ impl TenantServer {
         log_filter: &str,
         on_exit: js_sys::Function,
         identity: &identity::ServerIdentityHost,
+        push: push::PushHost,
+        mailbox: mailbox::MailboxWake,
     ) -> Result<TenantServer, JsError> {
         tenant_console_log::init(log_filter);
         let config: ServerConfig = toml::from_str(config_toml)
@@ -148,7 +155,12 @@ impl TenantServer {
             max_security_level: MaxSecurityLevel::new(SecurityLevel::Custom(10))
                 .map_err(|e| JsError::new(&e.to_string()))?,
         };
-        let backend = BackendType::HostSql(storage::backend_handle(storage));
+        let sql = storage::backend_handle(storage);
+        // The kernel resolves [mailbox] again when it starts, from this same config.
+        let mailbox_limits = mailbox_config::resolve(config.mailbox.as_ref())
+            .map_err(|e| JsError::new(&format!("invalid kernel config: {e}")))?;
+        let mailbox = mailbox::host(sql.0.clone(), mailbox_limits.quota, mailbox);
+        let backend = BackendType::HostSql(sql);
         let ice_servers = Some(ice::source(ice));
         let plan_limits = links::sources(links);
         let link_quota = Some(plan_limits.links);
@@ -160,6 +172,7 @@ impl TenantServer {
             settings: Some(host.settings),
         };
         let billing_portal = Some(host.billing_portal);
+        let push_targets = push::targets(push);
         let kernel = telemetry::KernelSlot::default();
         let slot = kernel.clone();
         let telemetry = HostedTelemetry {
@@ -190,6 +203,8 @@ impl TenantServer {
                 network,
                 server_identity,
                 billing_portal,
+                push_targets,
+                mailbox,
             )
             .await;
             let _ = on_exit.call1(&JsValue::NULL, &format!("{outcome:?}").into());
