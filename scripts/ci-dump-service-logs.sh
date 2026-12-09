@@ -33,6 +33,9 @@ test_failure() {
   echo "=== server (tail, ratchet noise dropped) ==="
   docker compose logs -t server 2>&1 \
     | grep -vE "ratchet_manager\.rs|endpoint_crypto_container" | tail -120
+  # Vite's own output: a vite.config.ts that threw at startup (#361) showed nowhere else.
+  echo "=== ui (Vite) ==="
+  docker compose logs -t ui 2>&1 | tail -80
   echo "=== internal-service: P2P send/receive chain ==="
   docker compose logs -t internal-service 2>&1 \
     | grep -E "\[P2P-[A-Z-]+\]|\[Peer[A-Za-z]+\]|\[PostRegister\]|\[UDP-NEGOTIATION\]|Refusing |Auto-accepted inbound REVFS|Failed to auto-accept" \

@@ -7,6 +7,8 @@
  *
  * - `refused`: the owner's host declined. Nothing here can change that, so it ends only by Try
  *   again or a consent change (someone's answer moved).
+ * - `unavailable`: the kernel does not let this member use the topic (TopicGroup refused; no host
+ *   was asked). It ends the same way as `refused`.
  * - `owner-offline`: the owner is shown offline. A try is made each `wait.everyMs` once they are
  *   shown online again, until the deadline.
  * - `timeout`: nothing answered in time (the owner's app is closed, or an agent was slow). A try is
@@ -27,7 +29,7 @@ export const JOIN_ATTEMPTS: number = 3;
 /** How a wait that can end by itself is paced: a try each `everyMs`, for `forMs` after it starts. */
 export const TOPIC_WAIT: Readonly<{ everyMs: number; forMs: number }> = { everyMs: 30_000, forMs: 5 * 60_000 };
 
-export type WaitReason = 'owner-offline' | 'refused' | 'timeout';
+export type WaitReason = 'owner-offline' | 'refused' | 'unavailable' | 'timeout';
 
 /** The member a join waits on: never this session (topic-owner.ts). */
 export interface TopicOwner {
@@ -80,9 +82,10 @@ export function rejoining(port: OwnedTopicPort, d: RejoinDeps): RejoiningTopicPo
 
   /** Shows the wait and, while it may end by itself, arms its next try. */
   const wait = (topic: string, t: Track, owner: TopicOwner | null): void => {
-    const reason: WaitReason = port.outReason(topic) === 'refused' ? 'refused' : owner !== null && d.presence(owner.cid) === false ? 'owner-offline' : 'timeout';
+    const out: string | null = port.outReason(topic);
+    const reason: WaitReason = out === 'refused' || out === 'unavailable' ? out : owner !== null && d.presence(owner.cid) === false ? 'owner-offline' : 'timeout';
     t.deadlineMs ??= d.nowMs() + d.wait.forMs;
-    const auto: boolean = reason !== 'refused' && d.nowMs() < t.deadlineMs;
+    const auto: boolean = reason !== 'refused' && reason !== 'unavailable' && d.nowMs() < t.deadlineMs;
     d.shown(topic, { kind: 'waiting', reason, owner, wake: auto ? { kind: 'auto', deadlineMs: t.deadlineMs } : { kind: 'manual' } });
     if (!auto) return;
     t.cancel = d.after(d.wait.everyMs, (): void => {

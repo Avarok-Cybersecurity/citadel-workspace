@@ -27,9 +27,12 @@ import type { ChatReader } from '@/lib/calendar/sources/chat-reads';
 import { calendarReducer, initialCalendar, type CalendarEntry, type CalendarState, type EventEntry } from '@/lib/calendar/store';
 import { useCalendarSources } from '@/lib/calendar/use-calendar-sources';
 import { WORKSPACE_ROOT_ID } from '@/lib/workspace-constants';
+import { useLevelName } from '@/hooks/use-level-name';
 import type { InstallScope } from 'citadel-workspace-client-ts';
 import { CalendarHome } from '../CalendarHome';
 import { EventDetails } from '../EventDetails';
+import type { EventFacts } from '@/lib/calendar/event-facts';
+import type { OpenedChip } from '@/lib/calendar/grid-actions';
 import { OpenedIcs } from '../OpenedIcs';
 import { useMinuteClock } from '../use-minute-clock';
 import { chatLabel, useCalendarPlaces, type CalendarPlaces } from '../use-calendar-places';
@@ -40,6 +43,8 @@ const NARROW_PX: number = 640;
 export interface ChatCalendarPaneProps {
   readonly ports: CalendarPorts;
   readonly engine: CalendarEngine;
+  /** In a narrow column: opens on Agenda whatever the window's width. */
+  readonly narrow: boolean;
   readonly me: string;
   readonly chat: ChatPlace;
   readonly displayZone: string;
@@ -51,19 +56,19 @@ export interface ChatCalendarPaneProps {
 
 const newId = (): string => crypto.randomUUID();
 
-export function ChatCalendarPane({ ports: given, engine, me, chat, displayZone, installs, guidePrefs, readChat }: ChatCalendarPaneProps): JSX.Element {
+export function ChatCalendarPane({ ports: given, engine, narrow, me, chat, displayZone, installs, guidePrefs, readChat }: ChatCalendarPaneProps): JSX.Element {
   const { state: ws } = useWorkspace();
   const ports: CalendarPorts = useMemo(() => withScopeEcho(given), [given]);
   const now: CivilDateTime = useMinuteClock(engine, displayZone, ports.clock);
   const nowMs = (): bigint => BigInt(Math.floor(ports.clock.now()));
-  const [state, dispatch] = useReducer(calendarReducer, undefined, (): CalendarState => initialCalendar(window.innerWidth < NARROW_PX ? 'agenda' : 'month', now.date));
-  const [open, setOpen] = useState<Chip | null>(null);
+  const [state, dispatch] = useReducer(calendarReducer, undefined, (): CalendarState => initialCalendar(narrow || window.innerWidth < NARROW_PX ? 'agenda' : 'month', now.date));
+  const [opened, setOpened] = useState<OpenedChip | null>(null);
   const [picked, setPicked] = useState<OpenedFile | null>(null);
   useCalendarSources(ports, engine, WORKSPACE_ROOT_ID, 'chat', dispatch);
   const here: CalendarContext = useMemo(() => ({ kind: 'chat', chat }), [chat]);
-  const places: CalendarPlaces = useCalendarPlaces(installs, me, here, ws.nodes);
+  const places: CalendarPlaces = useCalendarPlaces(installs, me, here, ws.nodes, useLevelName()(WORKSPACE_ROOT_ID));
   const people: readonly string[] = chat.kind === 'peer_chat' ? [chat.peer] : chat.members.filter((m: string) => m !== me);
-  const nodeName: (id: string) => string = useCallback((id: string): string => ws.nodes[id]?.name ?? 'a page you cannot see', [ws.nodes]);
+  const nodeName: (id: string) => string = useCallback((id: string): string => places.tree[id]?.name ?? 'a page you cannot see', [places.tree]);
 
   const saveDraft = async (draft: EventDraft, invite: readonly string[]): Promise<string | null> => {
     const checked: EventCheck = checkEvent(draft, { id: newId(), place: 'chat', node: WORKSPACE_ROOT_ID, me, zone: displayZone, nowMs: nowMs() }, engine);
@@ -72,7 +77,7 @@ export function ChatCalendarPane({ ports: given, engine, me, chat, displayZone, 
     return out.kind === 'refused' ? `It was not saved: ${out.reason}.` : null;
   };
 
-  const openEntry: CalendarEntry | undefined = open === null ? undefined : state.entries.get(open.entryKey);
+  const openEntry: CalendarEntry | undefined = opened === null ? undefined : state.entries.get(opened.chip.entryKey);
   const changeable: EventEntry | null = openEntry !== undefined && openEntry.source !== 'inherited' && changeableBy(openEntry, me, false) ? openEntry : null;
 
   return (
@@ -80,8 +85,9 @@ export function ChatCalendarPane({ ports: given, engine, me, chat, displayZone, 
       <CalendarHome ports={ports} engine={engine} state={state} dispatch={dispatch} me={me} displayZone={displayZone} now={now}
         node={{ id: WORKSPACE_ROOT_ID, name: chatLabel(chat), zone: null }} nodeName={nodeName}
         sources={places.sources} context={places.context} readChat={readChat} people={people} guidePrefs={guidePrefs}
-        onOpenChip={setOpen} onCreate={null} saveDraft={saveDraft} openFile={setPicked}
-        details={open === null ? null : <EventDetails chip={open} displayZone={displayZone} nodeName={nodeName} onClose={(): void => setOpen(null)} onCancelBooking={null} onReschedule={null} onEdit={null}
+        onOpenChip={(chip: Chip, anchor: HTMLElement): void => setOpened({ chip, anchor })} onCreate={null} saveDraft={saveDraft} openFile={setPicked}
+        opened={opened} onCloseDetails={(): void => setOpened(null)}
+        details={(chip: Chip, facts: EventFacts): JSX.Element => <EventDetails chip={chip} facts={facts} displayZone={displayZone} nodeName={nodeName} onClose={(): void => setOpened(null)} onCancelBooking={null} onReschedule={null} onEdit={null}
           onCancelEvent={changeable === null ? null : (reason: string | null): Promise<string | null> => cancelEvent(ports, engine, changeable, me, reason, nowMs(), nodeName)} />} />
       {picked !== null && <OpenedIcs file={picked} ports={ports} engine={engine} displayZone={displayZone} nodeId={WORKSPACE_ROOT_ID} me={me} onDone={(): void => setPicked(null)} />}
     </div>

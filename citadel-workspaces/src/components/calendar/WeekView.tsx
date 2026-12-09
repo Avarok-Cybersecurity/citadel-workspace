@@ -14,10 +14,12 @@ import type { CivilDateTime } from '@/lib/calendar/generated/CivilDateTime';
 import { layoutLanes, type Laned } from '@/lib/calendar/lanes';
 import type { Chip, GridPlacement } from '@/lib/calendar/placement';
 import type { Tint } from '@/lib/calendar/sources/calendar-sources';
-import { EventChip } from './EventChip';
+import { EventChip, type ChipDensity } from './EventChip';
+import { NewEventMenu } from './NewEventMenu';
 import { HOURS, TimeRuler } from './TimeRuler';
 import { useRovingGrid, type GridHandlers } from './use-roving-grid';
 import type { DayCell, RovingGrid } from '@/components/calendar/use-roving-grid';
+import type { OpenChip } from '@/lib/calendar/grid-actions';
 
 /** One hour's height: tall enough on a phone that a half-hour event is a 44px target. */
 const HOUR_CLASS: string = 'h-[96px] sm:h-[48px]';
@@ -25,6 +27,10 @@ const HOUR_CLASS: string = 'h-[96px] sm:h-[48px]';
 const HEAD_CLASS: string = 'h-[84px] sm:h-[100px]';
 const SCROLL_TO_HOUR: number = 8;
 const ALL_DAY_SHOWN: { phone: number; desktop: number } = { phone: 1, desktop: 2 };
+/** Under an hour a desktop chip (HOUR_CLASS) is too short for two lines: its time and name share one. */
+const SHORT_MINUTES: number = 60;
+
+export const timedDensity = (fromMinute: number, toMinute: number): ChipDensity => (toMinute - fromMinute < SHORT_MINUTES ? 'short' : 'column');
 
 interface WeekViewProps extends GridHandlers {
   view: 'week' | 'day';
@@ -38,41 +44,43 @@ interface WeekViewProps extends GridHandlers {
   nodeRuler: { zone: string; hourStarts: bigint[] } | null;
   nodeName: (id: string) => string;
   nav: GridNav;
-  onOpenChip: (chip: Chip) => void;
+  onOpenChip: OpenChip;
   tintOf: (chip: Chip) => Tint;
   onMore: (date: CivilDate) => void;
 }
 
-function Column({ chips, isToday, now, props }: { chips: Chip[]; isToday: boolean; now: CivilDateTime; props: WeekViewProps }): JSX.Element {
+function Column({ day, chips, isToday, now, props }: { day: CivilDate; chips: Chip[]; isToday: boolean; now: CivilDateTime; props: WeekViewProps }): JSX.Element {
   const timed: Laned<{ chip: Chip; fromMinute: number; toMinute: number; }>[] = layoutLanes(chips.flatMap((chip: Chip) => (chip.span.kind === 'timed' ? [{ chip, fromMinute: chip.span.fromMinute, toMinute: chip.span.toMinute }] : [])));
   return (
-    <div className="relative">
-      {HOURS.map((h: number) => <div key={h} className={cn('border-b border-dashed border-border/70', HOUR_CLASS)} />)}
-      {timed.map(({ item, lane, lanes }) => (
-        <EventChip
-          key={item.chip.id}
-          chip={item.chip}
-          displayZone={props.displayZone}
-          nodeName={props.nodeName}
-          density="column"
-          tint={props.tintOf(item.chip)}
-          inGrid
-          onOpen={props.onOpenChip}
-          className="absolute min-h-[44px] sm:min-h-[20px]"
-          style={{
-            top: `${(item.fromMinute / 1440) * 100}%`,
-            height: `${((item.toMinute - item.fromMinute) / 1440) * 100}%`,
-            left: `calc(${(lane / lanes) * 100}% + 2px)`,
-            width: `calc(${100 / lanes}% - 4px)`,
-          }}
-        />
-      ))}
-      {isToday && (
-        <div className="pointer-events-none absolute inset-x-0 z-10 border-t-2 border-destructive before:absolute before:-left-1 before:-top-[5px] before:h-2 before:w-2 before:rounded-full before:bg-destructive" style={{ top: `${(now.minute / 1440) * 100}%` }} data-testid="calendar-now-line">
-          <span className="sr-only">Now</span>
-        </div>
-      )}
-    </div>
+    <NewEventMenu date={day} timed onCreate={props.onCreate}>
+      <div className="relative" data-testid="calendar-day-hours">
+        {HOURS.map((h: number) => <div key={h} className={cn('border-b border-border/40', HOUR_CLASS)} />)}
+        {timed.map(({ item, lane, lanes }) => (
+          <EventChip
+            key={item.chip.id}
+            chip={item.chip}
+            displayZone={props.displayZone}
+            nodeName={props.nodeName}
+            density={timedDensity(item.fromMinute, item.toMinute)}
+            tint={props.tintOf(item.chip)}
+            inGrid
+            onOpen={props.onOpenChip}
+            className="absolute min-h-[44px] sm:min-h-[20px]"
+            style={{
+              top: `${(item.fromMinute / 1440) * 100}%`,
+              height: `${((item.toMinute - item.fromMinute) / 1440) * 100}%`,
+              left: `calc(${(lane / lanes) * 100}% + 2px)`,
+              width: `calc(${100 / lanes}% - 4px)`,
+            }}
+          />
+        ))}
+        {isToday && (
+          <div className="pointer-events-none absolute inset-x-0 z-10 border-t-2 border-destructive before:absolute before:-left-1 before:-top-[5px] before:h-2 before:w-2 before:rounded-full before:bg-destructive" style={{ top: `${(now.minute / 1440) * 100}%` }} data-testid="calendar-now-line">
+            <span className="sr-only">Now</span>
+          </div>
+        )}
+      </div>
+    </NewEventMenu>
   );
 }
 
@@ -114,7 +122,7 @@ export function WeekView(props: WeekViewProps): JSX.Element {
   }, []);
 
   return (
-    <div ref={scroller} className="relative flex max-h-[70vh] min-w-0 snap-x snap-mandatory overflow-auto scroll-pl-14 rounded-xl border border-border bg-card shadow-sm [container-type:inline-size] sm:snap-none" data-testid={`calendar-${view}-view`}>
+    <div ref={scroller} className="relative flex max-h-[70vh] min-w-0 snap-x snap-mandatory overflow-auto scroll-pl-14 rounded-xl border border-border/60 bg-card [container-type:inline-size] sm:snap-none" data-testid={`calendar-${view}-view`}>
       <TimeRuler heading={zoneAbbreviation(displayZone, placement.fromMs)} hourStarts={null} zone={displayZone} hourClass={HOUR_CLASS} headClass={HEAD_CLASS} />
       {nodeRuler !== null && <TimeRuler heading={zoneAbbreviation(nodeRuler.zone, placement.fromMs)} hourStarts={nodeRuler.hourStarts} zone={nodeRuler.zone} hourClass={HOUR_CLASS} headClass={HEAD_CLASS} />}
       <div ref={grid.gridRef} role="grid" aria-label={view === 'week' ? 'Week' : 'Day'} className="flex min-w-0 flex-1">
@@ -137,18 +145,18 @@ export function WeekView(props: WeekViewProps): JSX.Element {
                 aria-current={isToday ? 'date' : undefined}
                 data-testid="calendar-day-column"
                 className={cn(
-                  'min-w-[calc(100cqw-56px)] flex-1 snap-start border-r border-border last:border-r-0 sm:min-w-[96px]',
+                  'min-w-[calc(100cqw-56px)] flex-1 snap-start border-r border-border/50 last:border-r-0 sm:min-w-[96px]',
                   'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring',
                   view === 'day' && 'sm:min-w-0',
                   isToday && 'bg-primary/5 dark:bg-primary/10',
                 )}
               >
-                <div className={cn('sticky top-0 z-10 flex flex-col gap-1 border-b border-border bg-card p-1', HEAD_CLASS)}>
+                <div className={cn('sticky top-0 z-10 flex flex-col gap-1 border-b border-border/60 bg-card p-1', HEAD_CLASS)}>
                   <span className={cn('self-start rounded-full px-2 text-sm font-medium', isToday && 'bg-primary font-semibold text-primary-foreground shadow-sm')}>{formatDayShort(day)}</span>
                   <AllDay chips={allDay} shown={ALL_DAY_SHOWN.phone} className="flex sm:hidden" day={day} props={props} />
                   <AllDay chips={allDay} shown={ALL_DAY_SHOWN.desktop} className="hidden sm:flex" day={day} props={props} />
                 </div>
-                <Column chips={chips} isToday={isToday} now={now} props={props} />
+                <Column day={day} chips={chips} isToday={isToday} now={now} props={props} />
               </div>
             );
           })}

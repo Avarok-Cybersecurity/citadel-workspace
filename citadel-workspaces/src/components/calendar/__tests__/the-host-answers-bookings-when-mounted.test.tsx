@@ -138,7 +138,7 @@ describe("the host's Calendar", () => {
     bob.put('user', 'cal/private/m1', engine.encodeEvent({ ...verdict.event, author: 'bob', hosts: ['ana'], visibility: 'private', title: 'Intro call with ana' }));
     mountCalendar(mountRig('bob', bob, { ihttp: relay.port('bob'), held: IHTTP }).glue, 'bob', false);
     fireEvent.click((await screen.findAllByRole('button', { name: /^Intro call with ana/ }))[0] as HTMLElement);
-    fireEvent.click(await screen.findByRole('button', { name: 'Reschedule' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Reschedule' }, { timeout: 10_000 }));
     const page: ReturnType<typeof within> = within(await screen.findByTestId('calendar-booking-page'));
     fireEvent.click(page.getByRole('button', { name: new RegExp(`^${formatDayLong({ y: 2024, m: 7, d: 18 })},`) }));
     fireEvent.click(page.getAllByTestId('calendar-slot')[0] as HTMLElement);
@@ -178,8 +178,10 @@ describe("the host's Calendar", () => {
     mountCalendar(mountRig('bob', bob, { ihttp: relay.port('bob'), held: IHTTP }).glue, 'bob', false);
     const chips: HTMLElement[] = await screen.findAllByRole('button', { name: /^Intro call with ana/ });
     fireEvent.click(chips[0] as HTMLElement);
+    // The details open in a popover loaded on first use (EventPopover.tsx).
+    fireEvent.click(await screen.findByRole('button', { name: 'Cancel booking…' }, { timeout: 10_000 }));
     fireEvent.change(screen.getByLabelText('Reason (optional)'), { target: { value: 'clash' } });
-    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Cancel booking' })); });
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Cancel the booking' })); });
     await screen.findByText('The booking is cancelled.');
     expect(engine.decodeEvent(shared.get('authored:n1:ana|cal/event/k1') as Uint8Array).status).toEqual({ cancelled: { by: 'bob', reason: 'clash' } });
     expect(engine.decodeEvent(shared.get('user:bob|cal/private/k1') as Uint8Array).status).toEqual({ cancelled: { by: 'bob', reason: 'clash' } });

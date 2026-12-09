@@ -423,8 +423,28 @@ const dist = join(root, 'dist');
  * merged into feat/mobile-onboarding, whose 353.8 -> 354.1 entry above gives the reason (the
  * Calendar's lazy imports listed in the entry's preload map, and the index.css classes it shares
  * with the landing page). The branch measured 359.8 before it.
+ *
+ * 360.1 -> 361.2 (2026-12-07), for holding what arrives before a sign-in settles (sessions/
+ * held-arrivals, arrival-gate, arrival-gate-browser, and the six receive paths that use it). It
+ * measured 361.09 with master (after the mobile lanes, #361) merged in, and 360.0 with master's
+ * copies of the five receive-path sources it changes built in the same tree and restored. It is
+ * the whole of it, and it cannot load later: the server's sign-in replay arrives on the socket
+ * the landing page opens, and a gate that loaded after it would miss the very notifications it
+ * exists to hold. 361.2 leaves ~110 B above it, for the rebuild drift noted at 354.1.
+ *
+ * 361.2 -> 361.4 (2026-12-07; measured 361.3), the calendar and sidebar polish: the shared
+ * stylesheet's new classes (one-row members, the live-updates indicator, the Calendar's column and
+ * its top-bar button, which AppLayout and TopBar draw on every signed-in page) and reloadHolds() in
+ * reload-safety, which the idle auto-install reads. What they show loads lazily: the Calendar's
+ * column and sheet, the event popover, the new-event menu and the custom-length dialog are their
+ * own chunks, off the critical path.
+ *
+ * 361.4 -> 361.5 (2026-12-07; measured 361.4 rounded, 0.0 KB over), a chat member adding the
+ * Calendar to the chat: the zone data port's `install` (zone-data.ts), which the page's apps
+ * data carries on every signed-in page. The rest of it (the chat install choice, the column's
+ * chat picker, the answer-together buttons) is in lazy chunks, off the critical path.
  */
-const BUDGET_KB = 360.1;
+const BUDGET_KB = 361.5;
 
 /**
  * Assets that must stay OFF the critical path, by the file name the build gives them: what a

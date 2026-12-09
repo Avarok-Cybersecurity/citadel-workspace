@@ -42,7 +42,7 @@ export class SdkEngine {
     return call((): unknown => this.glue.sdkHealth());
   }
   eventPath(id: string): string {
-    return this.glue.eventPath(id);
+    return call((): unknown => this.glue.eventPath(id));
   }
   listQueryString(q: ListQuery): string {
     return call((): unknown => this.glue.listQueryString(q));

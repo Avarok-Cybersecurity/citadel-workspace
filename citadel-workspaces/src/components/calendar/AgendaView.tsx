@@ -12,6 +12,7 @@ import type { CivilDate } from '@/lib/calendar/generated/CivilDate';
 import type { Chip, GridPlacement } from '@/lib/calendar/placement';
 import type { Tint } from '@/lib/calendar/sources/calendar-sources';
 import { EventChip } from './EventChip';
+import type { OpenChip, CreateAt } from '@/lib/calendar/grid-actions';
 
 interface AgendaViewProps {
   days: CivilDate[];
@@ -22,10 +23,10 @@ interface AgendaViewProps {
   nodeName: (id: string) => string;
   /** Move focus to the cursor day's first event once drawn. */
   focusCursor: boolean;
-  onOpenChip: (chip: Chip) => void;
+  onOpenChip: OpenChip;
   tintOf: (chip: Chip) => Tint;
   /** Null while no event can be made here: the empty state then offers nothing to press. */
-  onCreate: ((date: CivilDate) => void) | null;
+  onCreate: CreateAt | null;
 }
 
 export function AgendaView({ days, cursor, today, placement, displayZone, nodeName, focusCursor, onOpenChip, tintOf, onCreate }: AgendaViewProps): JSX.Element {
@@ -45,7 +46,7 @@ export function AgendaView({ days, cursor, today, placement, displayZone, nodeNa
         icon={CalendarDays}
         title={`Nothing scheduled in ${formatMonth(cursor)}`}
         description="Events posted on this page, and events from the pages above it, appear here."
-        {...(onCreate === null ? {} : { action: { label: 'New event', onClick: (): void => onCreate(cursor) } })}
+        {...(onCreate === null ? {} : { action: { label: 'New event', onClick: (): void => onCreate(cursor, null) } })}
       />
     );
   }

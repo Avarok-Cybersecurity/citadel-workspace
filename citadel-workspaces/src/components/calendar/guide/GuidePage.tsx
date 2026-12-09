@@ -3,16 +3,19 @@
  * the choices that answer it. A page whose answer finishes the task does it through the actions
  * (guide-types.ts) and reports it done.
  */
+import { lazy, Suspense, useState } from 'react';
 import { CalendarDays, Clock, Layers, Moon, Sun, User, Users } from 'lucide-react';
-import { CalendarPlus, FileUp, Globe2, Sunrise, Sunset } from '../calendar-icons';
+import { CalendarPlus, FileUp, Globe2, SlidersHorizontal, Sunrise, Sunset } from '../calendar-icons';
 import type { CivilDate } from '@/lib/calendar/generated/CivilDate';
 import type { EventDraft } from '@/lib/calendar/event-draft';
-import { addDraft, findDays, freeStarts, LENGTHS, meetingDraft, parseClockAnswer, parseDate, PART_OF_DAY, weekFocus } from '@/lib/calendar/guide/guide-actions';
+import { addDraft, findDays, freeStarts, meetingDraft, parseClockAnswer, parseDate, PART_OF_DAY, weekFocus } from '@/lib/calendar/guide/guide-actions';
 import type { GuideAnswer, Answers, PageId } from '@/lib/calendar/guide/guide-flow';
+import { CUSTOM_LENGTH, LENGTHS, lengthWords } from '@/lib/calendar/guide/guide-length';
 import { dateKey } from '@/lib/calendar/grid-keyboard';
 import { Choices, ConfirmPage, FieldPage, PeoplePage, Question, type ChoiceItem } from './guide-parts';
 import { FilePage, SourcesPage } from './guide-pages-more';
 import type { GuideActions, GuideData } from './guide-types';
+import { LoadingNote } from '../LoadingNote';
 
 export interface GuidePageProps {
   readonly page: PageId;
@@ -25,15 +28,31 @@ export interface GuidePageProps {
 }
 
 const item = (value: string, label: string, hint: string | null, icon: ChoiceItem['icon']): ChoiceItem => ({ value, label, hint, icon });
-const lengthWords = (m: number): string => (m === 30 ? 'Half an hour' : m === 60 ? 'An hour' : `${m / 60} hours`);
 const str = (a: GuideAnswer | undefined): string => (typeof a === 'string' ? a : '');
 const list = (a: GuideAnswer | undefined): readonly string[] => (Array.isArray(a) ? a : []);
 /** The place as the guide names it: a page by its name, a chat as "this chat". */
 const named = (d: GuideData): string => (d.placeIsChat ? 'this chat' : d.placeName);
 const where = (d: GuideData): string => (d.placeIsChat ? 'in this chat' : `on ${d.placeName}`);
 
+const CustomLengthDialog: React.LazyExoticComponent<typeof import('./CustomLengthDialog').default> = lazy(() => import('./CustomLengthDialog'));
+const CUSTOM: string = 'custom';
+
+/** The three usual lengths, and "Custom…", which asks for any other in a small window. */
 function LengthChoices({ props }: { props: GuidePageProps }): JSX.Element {
-  return <Choices items={LENGTHS.map((m: number) => item(String(m), lengthWords(m), null, Clock))} chosen={null} onChoose={props.onAnswer} />;
+  const [asking, setAsking] = useState<boolean>(false);
+  // Mounted from the first ask on, so closing it is the dialog's own close and focus goes back.
+  const [asked, setAsked] = useState<boolean>(false);
+  const items: ChoiceItem[] = [...LENGTHS.map((m: number) => item(String(m), lengthWords(m), null, Clock)), item(CUSTOM, 'Custom…', 'Set the hours and minutes', SlidersHorizontal)];
+  return (
+    <>
+      <Choices items={items} chosen={null} onChoose={(v: string): void => { if (v === CUSTOM) { setAsked(true); setAsking(true); } else props.onAnswer(v); }} />
+      {asked && (
+        <Suspense fallback={asking ? <LoadingNote text="Opening…" at="center" /> : null}>
+          <CustomLengthDialog open={asking} initial={CUSTOM_LENGTH.start} onClose={(): void => setAsking(false)} onChoose={(m: number): void => { setAsking(false); props.onAnswer(String(m)); }} />
+        </Suspense>
+      )}
+    </>
+  );
 }
 
 function FreeTimes({ props }: { props: GuidePageProps }): JSX.Element {

@@ -27,7 +27,7 @@ describe('a member row', () => {
       <SidebarProvider><TooltipProvider>
         <MemberListItems members={[member('thomas'), member('stranger')]} blocks={{ managePermissions: null, changeRole: null, remove: null }}
           nameOfLevel={(id: string): string => id} openFilesOf={() => null} openChatWith={openChatWith} currentUsername="me"
-          onEditMember={vi.fn()} onRemoveMember={vi.fn()} onManagePermissions={vi.fn()} onShowAllMembers={vi.fn()} />
+          onEditMember={vi.fn()} onRemoveMember={vi.fn()} onManagePermissions={vi.fn()} onShowAllMembers={vi.fn()} compact={false} unreadOf={(): undefined => undefined} />
       </TooltipProvider></SidebarProvider>,
     );
     fireEvent.click(screen.getByTestId('member-row-thomas'));

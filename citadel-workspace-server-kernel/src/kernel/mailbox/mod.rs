@@ -20,7 +20,9 @@ pub mod verifier;
 pub use host::MailboxHost;
 pub use sessions::SessionMailbox;
 
-use citadel_multipath::server::{is_server_frame, refuse, MailboxLimits, Refusal, StoreError};
+use citadel_multipath::server::{
+    is_server_frame, refuse, tell_watchers, MailboxLimits, Refusal, StoreError,
+};
 use citadel_multipath::{Cid, DeviceId};
 use sessions::Sessions;
 use std::sync::Arc;
@@ -70,7 +72,8 @@ impl KernelMailbox {
 
     /// Account `cid` revoked `devices` (`NodeResult::DevicesRevoked`): each one's box and
     /// everything in it go, and deposits to it are refused. Every device is tried; the first
-    /// failure is returned.
+    /// failure is returned. Every live session holding the account's listing is then told it
+    /// changed, whatever the boxes' fate (`citadel_multipath::server::notice`).
     pub async fn revoke(
         &self,
         cid: u64,
@@ -83,6 +86,7 @@ impl KernelMailbox {
                 first = revoked;
             }
         }
+        tell_watchers(&self.sessions, Cid(cid));
         first
     }
 }

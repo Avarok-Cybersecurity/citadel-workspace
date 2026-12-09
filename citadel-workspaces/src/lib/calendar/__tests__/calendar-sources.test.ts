@@ -3,7 +3,7 @@
  * says it reaches, a page or chat reached twice is one source, the member's own events come first,
  * and a source keeps its colour however the list is filtered.
  */
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { InstallScope } from 'citadel-workspace-client-ts';
 import { accessibleSources, chatOfScope, contextSource, MINE_ID, sourceIdOf, TINTS, type CalendarSource, type PageInfo, type SourceInput } from '../sources/calendar-sources';
 import type { ChatPlace } from '@/lib/citadel-apps/chat-scope';
@@ -67,10 +67,13 @@ describe('the context the Calendar opened on', () => {
     expect(sourceIdOf({ kind: 'chat', chat: { kind: 'group_chat', groupId: 'g1', members: [] } })).toBe('group:g1');
   });
 
-  it('is found among the sources; control: a place no install reaches is an error, not an empty calendar', () => {
+  it('is found among the sources; control: a place missing from them is the member\'s own calendar, said in a warning, not a crash', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation((): void => undefined);
     const all: CalendarSource[] = accessibleSources(input({ Node: 'eng' }));
     expect(contextSource({ kind: 'page', nodeId: 'eng' }, all).label).toBe('Engineering');
-    expect(() => contextSource({ kind: 'page', nodeId: 'ops' }, all)).toThrow(/none of its installs reaches/);
+    expect(contextSource({ kind: 'page', nodeId: 'ops' }, all).id).toBe(MINE_ID);
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining('page:ops'));
+    warn.mockRestore();
   });
 
   it('reads a chat install as the member sees it, and only a chat they are in', () => {
