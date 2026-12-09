@@ -23,9 +23,9 @@ export interface WakeRequest {
 }
 
 /**
- * What a wake asks the agent to do. Today the server's mailbox (take/ack) is not served, so the
- * production port brings the selected session online and the sender's queue delivers; once the
- * mailbox lands, the same port runs `on_notice(notice)` and nothing here changes.
+ * What a wake asks the agent to do. A wake carries no message, so the production port brings the
+ * selected session online: its agent takes the wake from the mailbox and lets it go as it opens,
+ * and the sender's queue delivers the message itself.
  */
 export interface MailboxWakePort {
   fetchWaiting(request: WakeRequest): Promise<void>;
