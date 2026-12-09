@@ -443,8 +443,16 @@ const dist = join(root, 'dist');
  * Calendar to the chat: the zone data port's `install` (zone-data.ts), which the page's apps
  * data carries on every signed-in page. The rest of it (the chat install choice, the column's
  * chat picker, the answer-together buttons) is in lazy chunks, off the critical path.
+ *
+ * 361.5 -> 362.0 (2026-12-09; measured 361.9, and 361.4 with master's copies of the changed sources
+ * built in the same tree and restored), events in place of polling: agent health re-read when its
+ * inputs announce a change (health-monitor, health-signals, and the service's announcing client and
+ * initialised flag), the leader's reconnect hearing 'online', and the outbound handler's socket slot
+ * that a registration releases. All of it is what the landing page's socket and its banner run on,
+ * so none of it can load later. The installed-agent watch, which grew most, loads only where it
+ * runs (page-watch-signals), which took this from 362.4 to 361.9.
  */
-const BUDGET_KB = 361.5;
+const BUDGET_KB = 362.0;
 
 /**
  * Assets that must stay OFF the critical path, by the file name the build gives them: what a

@@ -26,7 +26,7 @@ function leaderThatLostItsSocket(): Rig {
   const rig: Rig = { attempts: 0, admitted: 0, network: new FakeSignal(false), reconnect: null as never };
   rig.reconnect = new LeaderReconnect({
     backoff,
-    wanted: () => true,
+    wanted: (): boolean => true,
     reopen: async (): Promise<void> => {
       rig.attempts += 1;
       backoff.admitAttempt();
@@ -34,7 +34,7 @@ function leaderThatLostItsSocket(): Rig {
       backoff.attemptFailed();
       throw new Error('the agent did not answer');
     },
-    report: () => undefined,
+    report: (): void => undefined,
     network: rig.network,
   });
   rig.reconnect.lost();

@@ -7,6 +7,9 @@ import { networkOnline, pageVisibility } from '@/lib/browser-signals';
 import { pageLoopbackDials, readLoopbackAccess, type LoopbackAccessReading } from '@/lib/loopback-permission';
 import type { InstalledAgentWatchDeps, WatchPermission } from './installed-agent-watch';
 
+// The watch itself, through here: resolve-agent-transport.ts loads this module only where a watch runs.
+export { watchForInstalledAgent } from './installed-agent-watch';
+
 /** Gated when the browser has a loopback permission to hear; ungated when it has none. */
 export function watchPermissionOf(reading: LoopbackAccessReading): WatchPermission {
   const status: PermissionStatus | null = reading.status;

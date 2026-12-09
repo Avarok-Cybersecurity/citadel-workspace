@@ -14,8 +14,8 @@ import type { Clock, InstalledAgentWriter } from './installed-agent-handover';
 import { openAgentClient } from './open-agent-client';
 import { chooseAgentTransport, type LoopbackProbe, type TransportChoice } from './transport-choice';
 import { probeLoopbackAgent, type ProbeSocket } from './loopback-probe';
-import { watchForInstalledAgent, type InstalledAgentWatchConfig } from './installed-agent-watch';
-import { pageWatchSignals, type PageWatchSignals } from './page-watch-signals';
+import type { InstalledAgentWatchConfig } from './installed-agent-watch';
+import type { PageWatchSignals } from './page-watch-signals';
 import { pageLoopbackDials } from '@/lib/loopback-permission';
 import { AgentTransportFailedError, type ReadyTransport } from './transport-readiness';
 
@@ -151,12 +151,14 @@ export async function agentTransportForThisPage(loopbackUrl: string): Promise<Ch
     ? (await import('citadel-internal-service-wasm-client/worker-transport')).createWorkerTransport(config)
     : createLoopbackTransport(config.url);
   const watches: boolean = config.kind === 'worker' && profile.kind === 'desktop' && pinned === null;
-  // Read before the swap below, so no await falls between stopping one watch and starting the next.
-  const signals: PageWatchSignals | null = watches ? await pageWatchSignals() : null;
+  // Loaded only where a watch runs, like the worker's code; read before the swap below, so no
+  // await falls between stopping one watch and starting the next.
+  const watch: typeof import('./page-watch-signals') | null = watches ? await import('./page-watch-signals') : null;
+  const signals: PageWatchSignals | null = watch !== null ? await watch.pageWatchSignals() : null;
   // One watch, for the client being opened: an earlier client's would hand over from the wrong one.
   stopWatchingForInstalledAgent();
-  if (signals !== null) {
-    stopWatching = watchForInstalledAgent({
+  if (watch !== null && signals !== null) {
+    stopWatching = watch.watchForInstalledAgent({
       ...signals,
       config: INSTALLED_AGENT_WATCH,
       probe,

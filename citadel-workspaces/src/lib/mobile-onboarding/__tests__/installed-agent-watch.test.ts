@@ -13,8 +13,8 @@ function ungated(): Pick<InstalledAgentWatchDeps, 'permission' | 'visible' | 'on
     permission: { kind: 'ungated' },
     visible: new FakeSignal(true),
     online: new FakeSignal(true),
-    actionOnGrant: () => { throw new Error('an ungated browser has no grant to act on'); },
-    reload: () => { throw new Error('an ungated watch never reloads'); },
+    actionOnGrant: (): never => { throw new Error('an ungated browser has no grant to act on'); },
+    reload: (): never => { throw new Error('an ungated watch never reloads'); },
   };
 }
 
