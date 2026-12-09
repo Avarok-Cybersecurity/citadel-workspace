@@ -69,6 +69,22 @@ export const PATHS = [
     return `${at} -> ${await account(page)}`;
   }, expect: `install -> account:${INVITE_SERVER}` },
 
+  // The landing page's last row (Manage Accounts, Settings, Safari's install steps, the agent chip)
+  // did not wrap: on an iPhone the steps took a 55px column five lines tall and the chip ran off the right.
+  { name: 'iPhone Safari, no invite, carries on to the landing page', ...IPHONE, start: '/', run: async (page, h) => {
+    const at = await step(page);
+    await page.getByTestId('install-continue-in-browser').click();
+    const row = page.getByTestId('manage-accounts-button').locator('xpath=..');
+    await row.getByText('To install:').waitFor({ timeout: 20_000 });
+    const m = await row.evaluate((el) => ({
+      off: [...el.children].map((c) => c.getBoundingClientRect()).filter((b) => b.width > 0 && (b.left < -1 || b.right > innerWidth + 1)).map((b) => `${Math.round(b.left)}..${Math.round(b.right)}`),
+      hint: Math.round([...el.children].find((c) => c.textContent.includes('To install:')).getBoundingClientRect().width),
+    }));
+    h.record('iPhone landing: the last row stays on the screen', m.off.length === 0, m.off.join(' | '));
+    h.record('iPhone landing: the install steps get a readable line', m.hint >= 200, `${m.hint}px wide`);
+    return `${at} -> landing`;
+  }, expect: 'install -> landing' },
+
   // The manifest's start_url is "/" (iOS 16.4+ opens it), so the invite on Safari's URL does not reach
   // the installed app: the path above. An older iOS opens the page that was added instead; then the
   // invite is on the URL and the paste step is not needed.
