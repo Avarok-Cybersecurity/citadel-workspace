@@ -5,7 +5,7 @@
  * For a defect that cannot be left running in open tabs until people happen to reload them.
  * The reload first asks the service worker for the new build and hands it control, since a
  * plain reload under the old worker would serve the old build again. If it still comes back
- * on the old build (the new worker was not installed yet), it does not reload a second time
+ * on the old build (the new worker did not finish installing in time), it does not reload a second time
  * for that build: that would be a loop. It shows the reload banner instead.
  */
 import { reloadKeepingDrafts, type HandoffStorage } from '@/lib/chat/draft-handoff';
@@ -18,7 +18,8 @@ export interface KillSwitchIO {
   /** This tab's sessionStorage, or null where it is refused. */
   readonly storage: HandoffStorage | null;
   checkWorker: () => Promise<void>;
-  applyWaitingUpdate: () => Promise<boolean>;
+  /** Waits for the new worker to finish installing, then hands it control (apply-waiting-update.ts). */
+  activateNewWorker: () => Promise<boolean>;
   reload: () => void;
   /** Already reloaded once for this build, or no storage to remember it: ask instead. */
   offerReload: () => void;
@@ -48,8 +49,8 @@ export async function runKillSwitch(io: KillSwitchIO): Promise<void> {
     await io.checkWorker();
     // Not taking control is not a reason to stay: a page no worker controls loads from the
     // network, and one still under the old worker is caught by the once-per-build guard above.
-    const tookControl: boolean = await io.applyWaitingUpdate();
-    if (!tookControl) debugLog('PWA', 'Kill switch: no waiting worker took control; reloading anyway');
+    const tookControl: boolean = await io.activateNewWorker();
+    if (!tookControl) debugLog('PWA', 'Kill switch: no new worker took control; reloading anyway');
   } catch (error: unknown) {
     debugLog('PWA', 'Kill switch: the service worker could not be updated first', error);
   }

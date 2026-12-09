@@ -18,60 +18,25 @@
  * Served from a plain static server rather than `vite preview`, because this
  * needs to rewrite a file mid-session and preview owns its own directory.
  */
-import { createServer } from 'node:http';
-import { cp, readFile, writeFile, rm, mkdtemp } from 'node:fs/promises';
+import { cp, rm, mkdtemp } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
-import { dirname, resolve, join, extname, normalize } from 'node:path';
+import { dirname, resolve, join } from 'node:path';
 import { chromium } from 'playwright';
 import { freePort } from './lib/free-port.mjs';
+import { serveStatic, NO_DELAY } from './lib/static-dist-server.mjs';
+import { DEPLOY_MARKER, deployNewBuild, readDeployMarker } from './lib/pwa-deploy.mjs';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const APP_ROOT = resolve(__dirname, '..');
 const DIST = resolve(APP_ROOT, 'dist');
 const PORT = await freePort(); // chosen per run: concurrent runs cannot collide (lib/free-port.mjs)
 const ORIGIN = `http://localhost:${PORT}`;
-const DEPLOY_MARKER = 'PWA-DEPLOYED-BUILD';
-
-const TYPES = {
-  '.html': 'text/html; charset=utf-8',
-  '.js': 'text/javascript; charset=utf-8',
-  '.css': 'text/css; charset=utf-8',
-  '.json': 'application/json; charset=utf-8',
-  '.webmanifest': 'application/manifest+json; charset=utf-8',
-  '.svg': 'image/svg+xml',
-  '.png': 'image/png',
-  '.ico': 'image/x-icon',
-  '.wasm': 'application/wasm',
-};
 
 const results = [];
 function record(name, ok, detail = '') {
   results.push({ name, ok, detail });
-}
-
-function serve(root) {
-  const server = createServer(async (req, res) => {
-    const url = new URL(req.url, ORIGIN);
-    // normalize + prefix check: a static server that joins user input straight
-    // onto a root will serve /../../etc/passwd.
-    const target = normalize(join(root, decodeURIComponent(url.pathname)));
-    let file = target.startsWith(root) ? target : root;
-    if (!existsSync(file) || extname(file) === '') file = join(root, 'index.html');
-    try {
-      const body = await readFile(file);
-      res.writeHead(200, {
-        'Content-Type': TYPES[extname(file)] ?? 'application/octet-stream',
-        // The update algorithm must see the network copy of sw.js, not a cached one.
-        'Cache-Control': 'no-cache',
-      });
-      res.end(body);
-    } catch {
-      res.writeHead(404).end('not found');
-    }
-  });
-  return new Promise((ok) => server.listen(PORT, () => ok(server)));
 }
 
 async function main() {
@@ -82,7 +47,7 @@ async function main() {
 
   const root = await mkdtemp(join(tmpdir(), 'pwa-update-'));
   await cp(DIST, root, { recursive: true });
-  const server = await serve(root);
+  const server = await serveStatic(root, PORT, ORIGIN, NO_DELAY);
   const browser = await chromium.launch();
   const context = await browser.newContext();
   const page = await context.newPage();
@@ -120,46 +85,7 @@ async function main() {
     record('a returning visit is served by that worker', controlled);
     if (!controlled) throw new Error('no controlling service worker after reload');
 
-    // What a deployment looks like to a browser: different sw.js bytes.
-    //
-    // The shell is ALSO given a marker, and its precache revision bumped so the
-    // new worker refetches it rather than serving the copy it already cached.
-    // Without a content difference there is nothing to observe, and "the new
-    // version is live" cannot be asserted at all - only guessed at from
-    // registration internals, which report the same values while a worker is
-    // installing as they do once it has been promoted.
-    const swPath = join(root, 'sw.js');
-    const indexPath = join(root, 'index.html');
-    const before = await readFile(indexPath, 'utf8');
-    if (before.includes(DEPLOY_MARKER)) {
-      throw new Error('the shell already carries the deploy marker before deploying');
-    }
-    // A <meta>, NOT the <title>. The title used to carry this, and stopped
-    // working the moment the app began setting document.title per route: the
-    // marker arrives in the HTML, React hydrates, <DocumentTitle /> overwrites
-    // it, and a check that reads document.title can never see it. That failure
-    // looks exactly like a broken update path, which is the one thing this
-    // check exists to distinguish. A meta element is part of the same shell and
-    // nothing in the app rewrites it.
-    if (!before.includes('</head>')) {
-      throw new Error('cannot mark the shell: no </head> in index.html');
-    }
-    await writeFile(
-      indexPath,
-      before.replace('</head>', `  <meta name="x-deploy-marker" content="${DEPLOY_MARKER}">\n  </head>`),
-    );
-
-    const swSource = await readFile(swPath, 'utf8');
-    const bumped = swSource.replace(
-      /(\{url:"\/",revision:")([^"]+)(")/,
-      (_m, head, rev, tail) => `${head}${'d'.repeat(rev.length)}${tail}`,
-    );
-    if (bumped === swSource) {
-      // Fail loudly rather than silently testing a deployment that changed nothing:
-      // workbox's minified manifest shape is what this pattern depends on.
-      throw new Error('could not bump the shell ("/") precache revision in sw.js - the manifest shape changed, so this check is no longer simulating a real deployment');
-    }
-    await writeFile(swPath, bumped + '\n// deployed\n');
+    await deployNewBuild(root);
 
     const found = await page.evaluate(async () => {
       const reg = await navigator.serviceWorker.getRegistration();
@@ -210,12 +136,7 @@ async function main() {
     // over them passes vacuously - verified, with a no-op Reload handler.
     let activated = false;
     if (actionable) {
-      const readMarker = () =>
-        page.evaluate(
-          () =>
-            document.querySelector('meta[name="x-deploy-marker"]')?.getAttribute('content') ?? '',
-        );
-      const stale = await readMarker();
+      const stale = await readDeployMarker(page);
       if (stale.includes(DEPLOY_MARKER)) {
         throw new Error('the page already showed the new version before the update was taken');
       }

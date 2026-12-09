@@ -1,6 +1,6 @@
 import { VERSION_MANIFEST_PATH } from './deployed-version';
 import { respondToDeploy, startVersionWatch } from './version-watch';
-import { applyWaitingUpdate } from './apply-waiting-update';
+import { activateNewWorker } from './apply-waiting-update';
 import { offerStaleNotice, watchTabStaleness } from './watch-tab-staleness';
 import { INTERVAL } from '@/lib/timeout-constants';
 import { BUILD_SEQ, declareRunningEntry } from '@/lib/multi-instance/build-identity';
@@ -61,7 +61,7 @@ export function watchDeployedVersion(runningEntry: string): () => void {
         runningSeq: BUILD_SEQ,
         storage: browserSessionStorage(),
         checkWorker,
-        applyWaitingUpdate,
+        activateNewWorker: (): Promise<boolean> => activateNewWorker(container),
         reload: (): void => window.location.reload(),
         offerReload: offerStaleNotice,
       })).catch((error: unknown): void => { debugLog('PWA', 'Kill switch failed', error); });

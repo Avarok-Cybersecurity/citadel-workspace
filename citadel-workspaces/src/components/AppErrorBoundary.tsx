@@ -1,6 +1,6 @@
 import type { ReactNode, ErrorInfo } from 'react';
 import { ErrorBoundary } from '@/components/ui/error-boundary';
-import { reloadApplyingAnyWaitingUpdate } from '@/lib/pwa/apply-waiting-update';
+import { reloadIntoTheNewWorker } from '@/lib/pwa/apply-waiting-update';
 import { errorLog } from '@/lib/debug-config';
 
 /**
@@ -83,7 +83,7 @@ export function AppErrorBoundary({ children }: { children: ReactNode }): JSX.Ele
       fallback={
         <FullPageError
           onReload={() => {
-            void reloadApplyingAnyWaitingUpdate(() => window.location.reload());
+            void reloadIntoTheNewWorker(navigator.serviceWorker as ServiceWorkerContainer | undefined, () => window.location.reload());
           }}
         />
       }

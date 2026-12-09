@@ -1,4 +1,4 @@
-import { useSyncExternalStore } from 'react';
+import { useState, useSyncExternalStore } from 'react';
 import { RefreshCw } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { getDeployNotice, subscribeDeployNotice, type DeployNotice } from '@/lib/pwa/deploy-notice';
@@ -22,8 +22,18 @@ const TITLE: Record<DeployNotice['reason'], string> = {
  * The reassurance in the copy is what makes the reload safe to take: sessions
  * live in the agent and survive it, and drafts are carried across it
  * (draft-handoff), so nothing is lost by pressing the button.
+ *
+ * Pressed, it says "Updating…" until the page goes: accepting can wait for the new build to
+ * finish installing (apply-waiting-update.ts), and a button that looks idle meanwhile invites
+ * the second press it ignores.
  */
 export function DeployBanner({ notice }: { notice: DeployNotice }): JSX.Element {
+  const [updating, setUpdating] = useState<boolean>(false);
+  const accept = (): void => {
+    if (updating) return;
+    setUpdating(true);
+    reloadKeepingDrafts(browserSessionStorage(), notice.accept);
+  };
   return (
     <div
       role="status"
@@ -41,9 +51,11 @@ export function DeployBanner({ notice }: { notice: DeployNotice }): JSX.Element 
         size="sm"
         variant="secondary"
         data-testid="deploy-reload"
-        onClick={(): void => reloadKeepingDrafts(browserSessionStorage(), notice.accept)}
+        disabled={updating}
+        aria-busy={updating}
+        onClick={accept}
       >
-        Reload
+        {updating ? 'Updating…' : 'Reload'}
       </Button>
     </div>
   );
