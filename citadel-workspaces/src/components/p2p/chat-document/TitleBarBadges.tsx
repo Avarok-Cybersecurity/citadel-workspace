@@ -1,8 +1,10 @@
 /**
  * What a chat document's title bar says beside its title (or the chat's tabs): who it is kept
  * live with, after the roster the chat's header moved there (`note`), and its rename where one is
- * carried. Where the bar is narrow (a phone) the tabs need its width, so these fold into one
- * "Document details" button whose popover holds the same: the words in full, and Rename.
+ * carried. The chip gives way before the chat's tabs; inside it "shared with" gives way first, then
+ * the note, each cut short with an ellipsis, never left to run on under the bar's buttons. Where
+ * the bar is narrow (a phone) the tabs need its width, so these fold into one "Document details"
+ * button whose popover holds the same: the words in full, and Rename.
  */
 import { useState, type ReactNode } from 'react';
 import { Pencil, Users } from 'lucide-react';
@@ -47,10 +49,10 @@ export function TitleBarBadges({ sharedWith, note, onRename, title, folded }: Ti
   }
   return (
     <>
-      <span className="ml-auto inline-flex min-h-[28px] min-w-[36px] max-w-[24rem] shrink-[100] items-center gap-[6px] rounded-full border border-border px-[10px] text-xs text-muted-foreground" title={sharedWith} data-testid="live-doc-shared-with">
+      <span className="ml-auto inline-flex min-h-[28px] min-w-[36px] max-w-[24rem] shrink-[10000] items-center gap-[6px] rounded-full border border-border px-[10px] text-xs text-muted-foreground" title={sharedWith} data-testid="live-doc-shared-with">
         <Users className="h-[14px] w-[14px] shrink-0" aria-hidden="true" />
-        {note !== null && <span className="shrink-0" data-testid="live-doc-note">{note}<span aria-hidden="true"> ·</span></span>}
-        <span className="truncate">{sharedWith}</span>
+        {note !== null && <span className="min-w-0 truncate" data-testid="live-doc-note">{note}<span aria-hidden="true"> ·</span></span>}
+        <span className="min-w-0 shrink-[100] truncate">{sharedWith}</span>
       </span>
       {onRename !== null && (
         <Button variant="ghost" size="icon" className={ICON_BUTTON} onClick={onRename} data-testid="live-doc-rename" aria-label={`Rename ${title}`} title="Rename">
