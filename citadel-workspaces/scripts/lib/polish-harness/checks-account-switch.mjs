@@ -1,4 +1,5 @@
 import { strict as assert } from 'node:assert';
+import { AxeBuilder } from '@axe-core/playwright';
 
 const settled = (page) => page.waitForFunction(() => document.getAnimations().every((a) => a.playState === 'finished' || a.playState === 'idle'), undefined, { timeout: 5000 });
 const inside = (inner, outer) => inner.x >= outer.x - 0.5 && inner.y >= outer.y - 0.5 && inner.x + inner.width <= outer.x + outer.width + 0.5 && inner.y + inner.height <= outer.y + outer.height + 0.5;
@@ -129,6 +130,9 @@ async function everyRowNamesItsServer({ page, url }) {
     servers.push(await row.getByTestId('login-passkey-server').textContent());
   }
   assert.equal(new Set(servers).size, servers.length, `rows share a server label: ${servers}`);
+  // The server line was drawn at 80% opacity on the primary row: 4.01:1 in the dark theme.
+  const { violations } = await new AxeBuilder({ page }).include('[data-testid="login-passkey-account"]').withRules(['color-contrast']).analyze();
+  assert.deepEqual(violations.flatMap((v) => v.nodes.map((n) => n.failureSummary?.split('\n').pop()?.trim())), [], 'a row\'s text is under 4.5:1');
 }
 
 /**
