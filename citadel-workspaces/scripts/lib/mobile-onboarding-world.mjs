@@ -101,6 +101,8 @@ export const PATHS = [
       (await field.getAttribute('aria-invalid')) === 'true'
       && (await page.getByTestId('handoff-problem').textContent()).includes('not an invite')
       && (await field.evaluate((el) => el === document.activeElement)));
+    // The refusal is text on the page: in the dark theme --destructive measured 3.73:1 here.
+    await h.audit(page, 'iPhone invite hand-off, refused', ONBOARDING_SCOPE);
     await page.getByTestId('handoff-field').fill(`Join us: https://elsewhere.example${INVITE_PATH}&password=x`);
     await page.getByTestId('handoff-submit').click();
     return `${at} -> ${await account(page)}`;

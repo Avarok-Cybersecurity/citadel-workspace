@@ -67,7 +67,7 @@ export function InviteHandoffStep({ dispatch }: { dispatch: (e: OnboardingEvent)
           aria-describedby={problem !== null ? problemId : undefined}
           onChange={(e: React.ChangeEvent<HTMLInputElement>) => { setValue(e.target.value); setProblem(null); }}
         />
-        {problem !== null && <p id={problemId} data-testid="handoff-problem" className="text-sm text-destructive">{problem}</p>}
+        {problem !== null && <p id={problemId} data-testid="handoff-problem" className="text-sm text-destructive-emphasis">{problem}</p>}
         <Button type="submit" variant="outline" className={`${TAP} self-start`} data-testid="handoff-submit">{COPY.submit}</Button>
       </form>
       <Button variant="ghost" className={`${TAP} self-start px-0 text-muted-foreground`} data-testid="handoff-skip" onClick={() => dispatch({ type: 'handoff-skipped' })}>
