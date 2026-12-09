@@ -1133,6 +1133,9 @@ jobs:
       - name: A busy disk image is retried; no other hdiutil failure is
         if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
         run: bash scripts/lib/disk-image-busy.test.sh
+      - name: A run artifact is fetched whole or not at all
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        run: bash scripts/lib/fetch-run-artifact.test.sh
       - name: The Stripe catalogue is derived from the approved tier table
         if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
         run: node --test billing/catalogue.test.mjs
@@ -2376,11 +2379,10 @@ jobs:
       # The stack the integration-stack legs built for this run: no image build here, and no
       # WASM sync. The base-image pulls (and their retries) moved with the builds.
       - name: Download the stack this run built
-        uses: actions/download-artifact@v4
+        uses: ./.github/actions/download-ci-stack
         with:
-          pattern: ci-stack-*
-          merge-multiple: true
           path: ${{ runner.temp }}/ci-stack
+          token: ${{ github.token }}
       - name: Load the stack, and prove it was built from this checkout
         # Loading ~12 GB of layers; minutes, not tens of them. A hang fails the step.
         timeout-minutes: 15
@@ -2579,11 +2581,10 @@ jobs:
       # The stack the integration-stack legs built for this run: no image build here, and no
       # WASM sync. The base-image pulls (and their retries) moved with the builds.
       - name: Download the stack this run built
-        uses: actions/download-artifact@v4
+        uses: ./.github/actions/download-ci-stack
         with:
-          pattern: ci-stack-*
-          merge-multiple: true
           path: ${{ runner.temp }}/ci-stack
+          token: ${{ github.token }}
       - name: Load the stack, and prove it was built from this checkout
         # Loading ~12 GB of layers; minutes, not tens of them. A hang fails the step.
         timeout-minutes: 15
