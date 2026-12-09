@@ -86,6 +86,8 @@ pub async fn start_client(
             pre_built_stream: None,
             // A proof client dials its server and never a peer, so it holds no WebRTC.
             rtc_host: std::sync::Arc::new(citadel_sdk::prelude::NoRtcHost),
+            // The WebSocket alone, as the agent dials until WebTransport routes reach it (R6).
+            webtransport: None,
         })
         .build(kernel)
         .map_err(|e| JsError::new(&e.to_string()))?;
