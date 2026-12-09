@@ -38,9 +38,12 @@ const WORKFLOWS = [join(UI, '..', '.github/workflows/validate.yml')];
 /** A step that brings the stack up. */
 const STARTS_STACK = /docker\s+compose\s+up\b/;
 /** A step that runs tests against it. */
-const RUNS_TESTS = /npm\s+run\s+(test:|\$\{\{\s*matrix\.test)|npx\s+playwright\s+test\b/;
-/** A step that dumps backend logs. */
-const DUMPS_LOGS = /docker\s+compose\s+logs\b/;
+const RUNS_TESTS = /npm\s+run\s+(test:|\$\{\{\s*matrix\.test)|npx\s+playwright\s+test\b|scripts\/ci-integration-batch\.sh\b/;
+/**
+ * A step that dumps backend logs: inline, or through the test jobs' shared dump script (which the
+ * parent's check-service-logs-are-captured.mjs holds to running `docker compose logs`).
+ */
+const DUMPS_LOGS = /docker\s+compose\s+logs\b|scripts\/ci-dump-service-logs\.sh\b/;
 
 /** Split a workflow into jobs, and each job into steps, by indentation. */
 function jobsOf(text) {
