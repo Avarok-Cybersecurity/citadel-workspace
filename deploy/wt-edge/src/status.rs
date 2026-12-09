@@ -1,5 +1,5 @@
-//! The status socket: `GET /healthz` for fly's machine check and `GET /metrics` for its scraper.
-//! Plain HTTP on a private port that fly.toml never publishes; it answers those two paths only.
+//! The status socket: `GET /healthz` for a health check and `GET /metrics` for a scraper.
+//! Plain HTTP on a private port that must never be published; it answers those two paths only.
 
 use std::sync::Arc;
 

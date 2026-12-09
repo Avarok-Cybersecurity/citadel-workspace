@@ -176,15 +176,13 @@ jobs:
         if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
       - run: cargo test --locked --manifest-path tools/coupon-admin/Cargo.toml
         if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
-      # The WebTransport edge (deploy/wt-edge): its own workspace, built for fly by fly's builder.
+      # The WebTransport edge (deploy/wt-edge): its own workspace, built alone from its directory.
       # Its tests run a real QUIC edge between a WebTransport client and a WebSocket server.
       - run: cargo fmt --manifest-path deploy/wt-edge/Cargo.toml --check
         if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
       - run: cargo clippy --locked --all-targets --manifest-path deploy/wt-edge/Cargo.toml -- -D warnings
         if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
       - run: cargo test --locked --manifest-path deploy/wt-edge/Cargo.toml
-        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
-      - run: node --test scripts/lib/wt-edge-scale-policy.test.mjs
         if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
 
   # The Citadel Apps SDK. citadel-app-sdk-types and citadel-app-abi-inspect are members of the

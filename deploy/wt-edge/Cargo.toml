@@ -6,7 +6,7 @@ license = "AGPL-3.0-or-later"
 description = "Relays browser WebTransport sessions to hosted workspaces' WebSocket ingress."
 publish = false
 
-# Its own workspace: fly's remote builder builds it alone from this directory (Dockerfile), and a
+# Its own workspace: the image builds it alone from this directory (Dockerfile), and a
 # `cargo build --workspace` at the repository root never pulls QUIC into the agent's tree.
 [workspace]
 

@@ -27,8 +27,8 @@ pub struct Bound {
     pub shared: Arc<Shared>,
 }
 
-/// Binds the UDP endpoint and the status socket. `listen` is resolved here, so fly.io's
-/// `fly-global-services` name (the only address its UDP replies may leave from) works as is.
+/// Binds the UDP endpoint and the status socket. `listen` is resolved here, so a host name works
+/// as well as an address.
 pub async fn bind(
     settings: Settings,
     upstream_tls: Arc<rustls::ClientConfig>,

@@ -1,6 +1,4 @@
-//! Counters the status socket serves in Prometheus' text format. fly.io scrapes them (fly.toml
-//! `[metrics]`) and labels each sample with the machine's region, which is what the scaling loop
-//! (scripts/wt-edge-scale.mjs) reads.
+//! Counters the status socket serves in Prometheus' text format, for whatever scraper the host runs.
 
 use std::fmt::Write as _;
 use std::sync::atomic::{AtomicU64, Ordering::Relaxed};

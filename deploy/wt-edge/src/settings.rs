@@ -32,7 +32,7 @@ pub struct Limits {
 
 /// Everything the edge is configured by.
 pub struct Settings {
-    /// `host:port` of the UDP socket; on fly.io `fly-global-services:443`.
+    /// `host:port` of the UDP socket, e.g. `0.0.0.0:443`.
     pub listen: String,
     /// The plain-HTTP status socket (health and metrics), never published.
     pub status_listen: SocketAddr,
