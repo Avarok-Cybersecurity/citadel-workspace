@@ -1,34 +1,31 @@
-# The stack the integration-stack legs built for this run, one artifact per service, into the one
-# directory validate.yml's "Load the stack" step reads.
+# The stack the integration-stack legs built for this run, one artifact per service, unzipped into
+# the one directory validate.yml's "Load the stack" step reads.
 #
-# One download step per artifact, by name, never `pattern: ci-stack-*` with merge-multiple: that
-# step listed all four artifacts and exited 0 with only ui and sync-wasm-client written -- the
-# 1.4 GB server and 1.5 GB internal-service downloads never finished, and nothing said so until
-# the load step found server.tar.zst with no seal (run 48121784268, job 147792597901; #388's
-# native-file-picker leg the same way). By name, each step verifies its own digest and fails on
-# its own. The names are the stack script's SERVICES; one missing here fails load as "missing".
+# Not actions/download-artifact@v4. By pattern it listed four artifacts and wrote two (run
+# 48121784268, job 147792597901); split into one step per name it still ended a 1.5 GB download
+# part-way with success, no digest line and nothing written (run 48188632407, job 147986048344).
+# Both were caught only by the load step's seal check. scripts/fetch-run-artifact.sh fetches each
+# zip itself, checks its sha256 against the digest the API states for the artifact, fetches again
+# (3 attempts, 300 s each; observed 15-85 s for the largest) and fails the step if a zip never
+# matches. The names are the stack script's SERVICES; one missing here fails load as "missing".
 name: Download the CI stack
-description: Downloads each ci-stack-<service> artifact by name into one directory.
+description: Fetches each ci-stack-<service> artifact of this run, verified against its API digest.
 inputs:
   path:
     description: The directory the "Load the stack" step reads.
     required: true
+  token:
+    description: A token that can read this run's artifacts (actions read).
+    required: true
 runs:
   using: composite
   steps:
-    - uses: actions/download-artifact@v4
-      with:
-        name: ci-stack-sync-wasm-client
-        path: ${{ inputs.path }}
-    - uses: actions/download-artifact@v4
-      with:
-        name: ci-stack-server
-        path: ${{ inputs.path }}
-    - uses: actions/download-artifact@v4
-      with:
-        name: ci-stack-internal-service
-        path: ${{ inputs.path }}
-    - uses: actions/download-artifact@v4
-      with:
-        name: ci-stack-ui
-        path: ${{ inputs.path }}
+    - name: Fetch each artifact whole
+      shell: bash
+      env:
+        GH_TOKEN: ${{ inputs.token }}
+        DEST: ${{ inputs.path }}
+      run: |
+        for name in ci-stack-sync-wasm-client ci-stack-server ci-stack-internal-service ci-stack-ui; do
+          ./scripts/fetch-run-artifact.sh "$name" "$DEST" 3 300
+        done
