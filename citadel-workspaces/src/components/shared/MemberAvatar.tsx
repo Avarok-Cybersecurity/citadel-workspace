@@ -17,16 +17,18 @@ interface MemberAvatarProps {
   className?: string;
   /** True draws the presence dot, outside the avatar's clip so it is not cut in half. Omit for no dot. */
   online?: boolean;
+  /** An account that is signed out: drawn absent (ui/avatar.tsx), its picture dimmed. */
+  signedOut?: boolean;
 }
 
-export function MemberAvatar({ username, name, className, online }: MemberAvatarProps): JSX.Element {
+export function MemberAvatar({ username, name, className, online, signedOut = false }: MemberAvatarProps): JSX.Element {
   const avatarUrl: string | undefined = useAvatarUrl(username);
   const avatar: JSX.Element = (
     <Avatar className={cn('h-6 w-6 shrink-0 text-xs', className)} data-testid={`member-avatar-${username}`} data-avatar-src={avatarUrl ?? ''}>
       {/* Decorative: the name is rendered beside it, so a meaningful alt would announce the
           person twice. */}
-      {avatarUrl ? <AvatarImage src={avatarUrl} alt="" /> : null}
-      <AvatarFallback className="bg-primary-accent/15 text-primary-accent font-semibold">
+      {avatarUrl ? <AvatarImage src={avatarUrl} alt="" className={signedOut ? 'opacity-60' : undefined} /> : null}
+      <AvatarFallback absent={signedOut} className="font-semibold">
         {getUserInitials(name)}
       </AvatarFallback>
     </Avatar>

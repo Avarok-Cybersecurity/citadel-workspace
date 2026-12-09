@@ -65,6 +65,10 @@ export default {
           DEFAULT: "hsl(var(--primary))",
           foreground: "hsl(var(--primary-foreground))",
         },
+        avatar: {
+          DEFAULT: "hsl(var(--avatar))",
+          foreground: "hsl(var(--avatar-foreground))",
+        },
         secondary: {
           DEFAULT: "hsl(var(--secondary))",
           foreground: "hsl(var(--secondary-foreground))",

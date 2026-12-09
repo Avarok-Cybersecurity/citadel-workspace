@@ -73,6 +73,11 @@
     --warning-emphasis: 38 92% 27%;
     /* "Seen" double tick. Sits on your own bubble (bg-primary) in both themes: 5.25:1 light, 3.58:1 dark, above the 3:1 a graphic needs. */
     --read-receipt: 199 100% 80%;
+    /* A person's initials (ui/avatar.tsx). An OPAQUE fill: as text-primary-accent on bg-primary-accent/15
+       their contrast was whatever the avatar sat on, 4.21:1 on the dark card and 3.75 on a dark surface.
+       Light 6.82:1, dark 5.60:1, wherever the avatar is. */
+    --avatar: 257 45% 93%;
+    --avatar-foreground: var(--primary-accent);
 
     /* Lines and controls */
     --border: 240 15% 88%;
@@ -154,6 +159,8 @@
     --warning-emphasis: 38 92% 50%;
     /* "Seen" double tick. Sits on your own bubble (bg-primary) in both themes: 5.25:1 light, 3.58:1 dark, above the 3:1 a graphic needs. */
     --read-receipt: 199 100% 80%;
+    --avatar: 255 30% 28%;
+    --avatar-foreground: 251 85% 82%;
 
     --border: 222 23% 23%;          /* was #2D3548 */
     --input: 235 25% 10%;           /* was #131420 */
