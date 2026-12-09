@@ -311,6 +311,16 @@ const dist = join(root, 'dist');
  * pairing every server frame passes through (REL-1127 APP-AVAIL). Lower it by moving the ring's
  * formatter behind the first flush if a future measurement shows that is safe.
  *
+ * 352 -> 353 (2026-12-04), for signing in with another device (feat/mobile-devices). This branch
+ * measured 352.5 with the sign-in card's change reverted (Login.tsx and login-with-password.ts
+ * from HEAD, measured and restored byte-identical), so 0.5 KB was already over before it and is
+ * not traced here; the card's "Sign in with another device" adds 0.1 (352.6): the button, the
+ * lazy loader's entry and its one line of copy (device-pairing/entry-copy.ts, kept apart from the
+ * flow's copy for this). The flow, the QR encoder and the camera decoder (zxing_reader.wasm)
+ * load only when the button is pressed or Settings opens. Find the 0.5 KB before raising again.
+ *
+ * 353 -> 353.8 with master merged in: the 0.8 KB managed links added there, on top of the
+ * device sign-in raise above. As measured on master:
  * 352 -> 352.8 (2026-12-05), for managed links (R1, PR #352). Master measured 351.5; R1 352.3,
  * all of it in the entry chunk, measured by building with master's copies of R1's ten UI sources
  * and restoring them. It is the connection strip's numbered retry row ("Reconnecting (attempt 4,
@@ -330,8 +340,124 @@ const dist = join(root, 'dist');
  * what reads it: OfflineBanner, WorkspaceView, the reconnect pause, the outdated-agent notice, the
  * documents transport, held edits) built from their copies before it. The link's state has to be
  * read from the first frame, as the retry row's is, so it stays on the landing page.
+ *
+ * 353.7 -> 353.8 (2026-12-06), for the picture controls (crop, resize, move, drop). It measured
+ * 353.8, and 353.7 with the context menu's new Crop icon aliased to one the app already had
+ * (built both ways, the menu restored byte-identical): the icon is the whole of it, ~55 B in the
+ * shared vendor-icons chunk. The handles, drop zone and preview are behind the document route.
+ *
+ * 353.8 -> 354.1 (2026-12-07), for the friendlier Calendar and calendars in chats (PR #360).
+ * Master (9e0fe135, after the picture controls above) measured 362,266 B gzip and the PR merged
+ * onto it 362,515 B (+249 B; +230 B against 33ec1365 the day before), 0.22 KB over 353.8.
+ * Rebuilding the same tree moves the entry chunk by up to ~35 B, so 354.1 leaves 83 B above the
+ * PR: more than a rebuild moves, and no more than that.
+ * The Calendar's code, its icons and its classes all load with it: the eight icons only it draws
+ * are a chunk of their own (calendar-icons.ts, src/build/lazy-icons.ts; vendor-icons -37 B) and
+ * its classes and colour tokens are a stylesheet of its own (calendar.css,
+ * scripts/lib/lazy-stylesheet.mjs), both listed in DEFERRED_ASSETS. What stays is index.css
+ * +125 B and the entry chunk +128 B. The CSS is net of 83 Calendar-only classes leaving and 73
+ * staying: those a landing class the Calendar also uses may need to override (`w-[170px]` before
+ * `w-full`, `transition-[…]` before `duration-200`, the source tints before `bg-primary`), some
+ * of them new here. They keep their Tailwind position on the landing page, because a class only
+ * the lazy sheet held would come after every landing class and win where Tailwind meant it to
+ * lose. The set is conservative (any landing class the Calendar's sources use, not only one on
+ * the same element). The entry chunk's growth is its preload map: the Calendar's lazy imports
+ * now list its stylesheet and icon chunk beside its code. Lower it by narrowing that set to
+ * classes that share an element, which needs the class lists per element rather than per source
+ * tree; src/build/lazy-icons.ts is also the way to take other lazy-only icons out of vendor-icons.
+ *
+ * 353.8 -> 359.6 (2026-12-05), for the mobile lanes on feat/mobile-devices-r3, measured at
+ * 359.5 after master merged in. The persist lane's storage seam in main.tsx is 0.2 (359.3
+ * without it, restored byte-identical). The other 5.5 is what the onboarding, push, PWA and
+ * transport lanes put on the landing path, about 106 KB of source in all: onboarding's
+ * transport choice, loopback probe, device profile, invite hand-off and gate (about 20 KB);
+ * push's wake and support checks (about 10 KB); the PWA register prompt (about 6.6 KB); and
+ * typescript-client's worker, RTC and agent-store transports (about 30 KB). Follow-up: load
+ * onboarding, push, the PWA prompt and the non-default transports on first use, then lower this.
+ *
+ * 359.6 -> 360.0 (2026-12-05), measured at 359.9 when master's managed links (#353) merged into
+ * feat/mobile-devices-r3: its server-link watch (lib/reconnect/server-link.ts) is on the landing
+ * path by design (see 352.8 above), and fitted master's budget only without the mobile lanes.
+ *
+ * 360.0 -> 361.9 (2026-12-05), feat/mobile-onboarding with feat/mobile-devices-r3 merged in: the
+ * onboarding lane's own work that 359.5 never included (the persistence lane's durable in-page
+ * agent and handover to the installed one, the held-store fallback, transport readiness and the
+ * request queue). Measured 364.7 after the merge; first-use loading took it to just over 361.8: the in-page
+ * agent's construction, the installed-lease read, the service-worker registration, the PWA update
+ * prompt, the another-tab notice, and the agent's download instructions in the connection dialog
+ * (LazyAgentSetup, 2.9 KB). What stays, and why:
+ * - typescript-client's worker, RTC, standby, handover and store transports (about 11 KB in
+ *   app-services). The page loads them lazily already; the library's single "." export makes
+ *   every page import go through its barrel, whose re-exports put them in the entry's graph.
+ *   Subpath exports for the transports, used by the eager page modules, would take them off.
+ * - onboarding's transport choice, loopback probe, readiness and queue: they start at boot.
+ * - push's page wake: it must read the address and the worker's messages before the router.
+ * - the install copy (agent-setup-copy.ts, 5.3 KB): one module by rule (agent-setup-has-one-home).
+ *
+ * 361.9 -> 362.2 (2026-12-05; measured just over 362.1), the installed agent's mirror on the library's schedule: the schedule,
+ * its status and its notice load lazily (AgentNotices takes the another-tab notice's place, so one
+ * lazy module serves both); what stays is the notice's copy, in agent-setup-copy.ts by the same
+ * rule, and the entry's preload map naming the new chunks.
+ *
+ * 362.2 -> 358.6 (2026-12-05; measured 358.54 with feat/mobile-devices-r3 b29b4c69 merged, whose
+ * server-link watch is the 0.4 KB of its 360.0 entry above): the agent client's narrow entry points
+ * (the agent repo's d51a928, in agent f21a2ca). The page's eager modules and citadel-workspace-client-ts
+ * import its subpaths (client, type-guards, types, agent-errors, agent-store, loopback-transport)
+ * instead of its barrel, and the worker transport loads only when the page runs the in-page agent,
+ * so the worker, WebRTC host and transport selection left app-services. A new eager import of the
+ * barrel would put them back: import a subpath instead.
+ *
+ * 358.6 -> 359.5 (2026-12-06), master merged into feat/mobile-onboarding with the Citadel Docs batch
+ * (#354), whose 352.8 -> 353.3 entry above gives the reason: the document context menu's icons in the
+ * vendor-icons chunk the landing page loads. Measured 359.39 and 359.41 on two builds; the agent client's move from f21a2ca to
+ * 7ae1baa adds nothing (359.4 with its typescript-client source at f21a2ca, restored). Lower it with
+ * that entry's follow-up: icons used only behind a lazy route out of vendor-icons.
+ *
+ * 359.5 -> 359.9 (2026-12-07; measured 359.8): master merged into feat/mobile-onboarding with the
+ * picture controls (#371, whose 353.7 -> 353.8 entry above gives the reason) and the rest of its
+ * batch, 359.7 on their own; and the landing page's agent download chip, which a signed-out visitor
+ * on a computer with no installed agent had no other way to reach. Eager it measured 360.4 (its
+ * popover); loaded only once the page runs the in-page agent (LazyAgentDownloadChip) it is 0.1.
+ *
+ * 359.9 -> 360.1 (2026-12-07; measured 360.0 on two builds): master's friendlier Calendar (#360)
+ * merged into feat/mobile-onboarding, whose 353.8 -> 354.1 entry above gives the reason (the
+ * Calendar's lazy imports listed in the entry's preload map, and the index.css classes it shares
+ * with the landing page). The branch measured 359.8 before it.
+ *
+ * 360.1 -> 361.2 (2026-12-07), for holding what arrives before a sign-in settles (sessions/
+ * held-arrivals, arrival-gate, arrival-gate-browser, and the six receive paths that use it). It
+ * measured 361.09 with master (after the mobile lanes, #361) merged in, and 360.0 with master's
+ * copies of the five receive-path sources it changes built in the same tree and restored. It is
+ * the whole of it, and it cannot load later: the server's sign-in replay arrives on the socket
+ * the landing page opens, and a gate that loaded after it would miss the very notifications it
+ * exists to hold. 361.2 leaves ~110 B above it, for the rebuild drift noted at 354.1.
+ *
+ * 361.2 -> 361.4 (2026-12-07; measured 361.3), the calendar and sidebar polish: the shared
+ * stylesheet's new classes (one-row members, the live-updates indicator, the Calendar's column and
+ * its top-bar button, which AppLayout and TopBar draw on every signed-in page) and reloadHolds() in
+ * reload-safety, which the idle auto-install reads. What they show loads lazily: the Calendar's
+ * column and sheet, the event popover, the new-event menu and the custom-length dialog are their
+ * own chunks, off the critical path.
+ *
+ * 361.4 -> 361.5 (2026-12-07; measured 361.4 rounded, 0.0 KB over), a chat member adding the
+ * Calendar to the chat: the zone data port's `install` (zone-data.ts), which the page's apps
+ * data carries on every signed-in page. The rest of it (the chat install choice, the column's
+ * chat picker, the answer-together buttons) is in lazy chunks, off the critical path.
  */
-const BUDGET_KB = 353.7;
+const BUDGET_KB = 361.5;
+
+/**
+ * Assets that must stay OFF the critical path, by the file name the build gives them: what a
+ * surface loads with itself rather than with its modules. Each must also be in dist/, so a rename
+ * or a merge back into a landing asset (an eager import of the stylesheet makes it part of
+ * index.css) fails here instead of passing by finding nothing.
+ */
+const DEFERRED_ASSETS = [
+  // The Calendar's classes and colour tokens (components/calendar/calendar.css).
+  { name: /^calendar-[\w-]+\.css$/, what: "the Calendar's stylesheet (components/calendar/calendar.css)" },
+  // The icons only the Calendar draws (components/calendar/calendar-icons.ts, src/build/lazy-icons.ts).
+  { name: /^calendar-icons-[\w-]+\.js$/, what: "the Calendar's icons (components/calendar/calendar-icons.ts)" },
+];
 
 /**
  * Modules that must stay OFF the critical path, checked against the source
@@ -416,6 +542,21 @@ const DEFERRED_MODULES = [
   'src/lib/recovery-route/permission-how.ts',
   'src/components/bug-report/BugReportHost.tsx',
   'src/components/bug-report/BugReportDialog.tsx',
+  // The in-page agent is made, and a held lease read, only once the worker is chosen; the update
+  // prompt and the follow-another-tab notice draw nothing until there is something to say.
+  'src/lib/mobile-onboarding/make-in-page-agent.ts',
+  'src/lib/mobile-onboarding/installed-lease.ts',
+  'src/components/pwa/PwaUpdatePrompt.tsx',
+  'src/components/agent-setup/AgentInAnotherTabNotice.tsx',
+  // The agent's download instructions load when the connection dialog shows them (LazyAgentSetup).
+  'src/components/agent-setup/AgentSetup.tsx',
+  // Draw nothing until this tab follows another, or a mirror into this browser fails.
+  'src/components/agent-setup/AgentNotices.tsx',
+  'src/components/agent-setup/MirrorStatusNotice.tsx',
+  'src/lib/mobile-onboarding/mirror-status.ts',
+  // The in-page agent's transport and WebRTC host: loaded when the page runs the in-page agent.
+  'typescript-client/dist/transport/worker-agent.js',
+  'typescript-client/dist/transport/rtc-page-host.js',
 ];
 
 /**
@@ -536,6 +677,20 @@ for (const mod of DEFERRED_MODULES) {
     deferralBroken = true;
   } else {
     console.log(`\n  off the critical path, as intended: ${mod}`);
+  }
+}
+const landingFiles = assets.map((href) => href.split('/').pop());
+const builtFiles = readdirSync(join(dist, 'assets'));
+for (const { name, what } of DEFERRED_ASSETS) {
+  const eager = landingFiles.filter((f) => name.test(f));
+  if (eager.length > 0) {
+    console.error(`\n${what} is on the landing critical path (${eager.join(', ')}).`);
+    deferralBroken = true;
+  } else if (!builtFiles.some((f) => name.test(f))) {
+    console.error(`\n${what} is not a file of its own in dist/assets (${name}): it was merged into another asset or renamed. Update DEFERRED_ASSETS if renamed.`);
+    deferralBroken = true;
+  } else {
+    console.log(`\n  off the critical path, as intended: ${what}`);
   }
 }
 if (deferralBroken) {

@@ -140,19 +140,22 @@ async function tab(browser, origin, v) {
   await context.close();
 }
 
+/** A refused app is stopped by the host, and its boundary shows the host's words on the app's error screen, over the zone only. */
 async function refused(browser, origin, v, mode, words) {
   const context = await browser.newContext({ viewport: v.viewport, deviceScaleFactor: v.deviceScaleFactor });
   const page = await context.newPage();
   await page.goto(`${origin}/?mode=${mode}`);
-  await page.locator('[data-testid="app-zone-host"][data-app-state="stopped"]').waitFor({ timeout: 30_000 });
+  const screen = page.getByTestId('app-error-screen');
+  await screen.waitFor({ timeout: 30_000 });
   const label = `${v.name}, ${mode}`;
-  const h = await box(page.getByTestId('app-zone-host'));
-  const s = await box(page.getByTestId('app-zone-status'));
-  check(near(s.x, h.x) && near(s.width, h.width) && near(s.height, h.height), `${label}: the status fills the zone (${s.width.toFixed(0)}x${s.height.toFixed(0)} of ${h.width.toFixed(0)}x${h.height.toFixed(0)})`);
-  const text = await page.getByTestId('app-zone-status').textContent();
-  check(text === words, `${label}: it says "${text}"`);
-  const fits = await page.getByTestId('app-zone-status').evaluate((el) => el.scrollWidth <= el.clientWidth && el.scrollHeight <= el.clientHeight);
-  check(fits, `${label}: its words fit inside it`);
+  const text = await screen.textContent();
+  check(text !== null && text.includes(words), `${label}: its error screen says "${words}" (${text})`);
+  const fits = await screen.evaluate((el) => el.scrollWidth <= el.clientWidth);
+  check(fits, `${label}: its error screen fits its width`);
+  const reload = await box(page.getByTestId('app-error-reload'));
+  check(reload.height >= 44, `${label}: Reload app is at least 44px tall (${reload.height.toFixed(0)})`);
+  const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+  check(overflow <= 0, `${label}: nothing overflows sideways (${overflow}px)`);
   await context.close();
 }
 

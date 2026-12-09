@@ -115,4 +115,15 @@ describe('the leader outbound handler', () => {
 
     expect(runs).toBe(2);
   });
+
+  it('leaves a request it could not send because it stopped leading unacked, for the next leader', async () => {
+    const { NoLongerLeadingError } = await import('../no-longer-leading');
+    becomeLeaderTab();
+    leaderOutboundHandler.setWebSocketSendFunction(async (): Promise<void> => { throw new NoLongerLeadingError(); });
+
+    await leaderOutboundHandler.handleOutboundRequest(request('r-demoted'));
+
+    const acks: unknown[][] = sendAck.mock.calls.filter((call: unknown[]): boolean => call[1] === 'r-demoted');
+    expect(acks, 'no ack: the sender re-sends it to the next leader').toEqual([]);
+  });
 });

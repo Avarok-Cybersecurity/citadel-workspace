@@ -6,7 +6,7 @@
  */
 import type { LucideIcon } from 'lucide-react';
 import {
-  ClipboardPaste, ClipboardType, Columns2, Copy, Grid2x2X, ImageMinus, ImageUp, Link, MessageSquarePlus, MoveHorizontal, MoveVertical,
+  ClipboardPaste, ClipboardType, Columns2, Copy, Crop, Grid2x2X, ImageMinus, ImageUp, Link, MessageSquarePlus, MoveHorizontal, MoveVertical,
   Scissors, SquareSplitHorizontal, TableCellsMerge, TextQuote, Trash2, Unlink, Rows2,
 } from 'lucide-react';
 import type { EditorCommand, EditorContext, SelectionText } from '@/lib/cdoc/editor/controller';
@@ -23,7 +23,7 @@ export type MenuAct =
   | { readonly kind: 'clipboard'; readonly operation: ClipboardAct }
   | { readonly kind: 'dialog'; readonly dialog: MenuDialog }
   /** Acts on the image at the selection, selecting it first. */
-  | { readonly kind: 'image'; readonly operation: 'replace' | 'delete' };
+  | { readonly kind: 'image'; readonly operation: 'replace' | 'delete' | 'crop' | 'resetCrop' };
 
 export interface MenuItem {
   readonly id: string;
@@ -56,6 +56,7 @@ export interface MenuInput {
 
 export const NOT_MERGEABLE: string = 'Select from one cell to another to merge them.';
 export const NOT_MERGED: string = 'This cell is not merged.';
+export const NOT_CROPPED: string = 'This picture is not cropped.';
 
 function item(id: string, label: string, icon: LucideIcon, act: MenuAct, unavailable: string | null, shortcut: Shortcut | null): MenuItem {
   return { id, label, icon, act, unavailable, shortcut };
@@ -117,6 +118,8 @@ function imageSection({ context, editReason, pictures }: MenuInput): MenuSection
     id: 'image', label: 'Image', items: [
       item('image-replace', 'Replace image…', ImageUp, { kind: 'image', operation: 'replace' }, editReason ?? pictures, null),
       item('image-alt', 'Alt text…', TextQuote, { kind: 'dialog', dialog: 'imageAlt' }, editReason, null),
+      item('image-crop', 'Crop', Crop, { kind: 'image', operation: 'crop' }, editReason, null),
+      item('image-reset-crop', 'Reset crop', Crop, { kind: 'image', operation: 'resetCrop' }, editReason ?? (context.image.crop === null ? NOT_CROPPED : null), null),
       item('image-delete', 'Delete image', ImageMinus, { kind: 'image', operation: 'delete' }, editReason, null),
     ],
   };

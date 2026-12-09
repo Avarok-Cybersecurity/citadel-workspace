@@ -22,7 +22,6 @@ export type { P2PConfig } from './p2p-operations';
 
 // Messenger Operations
 export { MessengerOperations } from './messenger-operations';
-export type { MessengerConfig } from './messenger-operations';
 
 // Disconnect Operations
 export { DisconnectOperations } from './disconnect-operations';

@@ -19,8 +19,11 @@
 #             exit 100, as on the runner, when one of them names $FAKE_BROKEN_SOURCE.
 #   dpkg-query  answers from $STATE/installed.
 #   fuser, pgrep  report the foreign lock and any live apt-get holding lock.pid.
-#   npx       prints `install-deps --dry-run` for $FAKE_PKGS; `install chromium` follows
-#             $FAKE_BROWSER per call (an exit code, or hang); anything else is refused.
+#             Each call first waits $FAKE_CALL_SECONDS of real time when set: a loaded runner, where a
+#             freshly written script's first run is slow (run 47751253234 on a shared Mac).
+#   npx       prints `install-deps --dry-run <browsers>` for $FAKE_PKGS, plus $FAKE_WEBKIT_PKGS
+#             when webkit is named; `install <browsers>` follows $FAKE_BROWSER per call (an exit
+#             code, or hang) and logs the browsers it was given; anything else is refused.
 
 FAKES_REAL_SLEEP=$(command -v sleep)
 FAKES_REAL_TIMEOUT=$(command -v timeout || command -v gtimeout || true)
@@ -68,6 +71,7 @@ holder() { [ -f "$STATE/lock.pid" ] && kill -0 "$(cat "$STATE/lock.pid")" 2>/dev
 opts=(); args=()
 while [ $# -gt 0 ]; do if [ "$1" = -o ]; then opts+=("$2"); shift 2; else args+=("$1"); shift; fi; done
 echo "apt-get ${args[*]} [${opts[*]}]" >>"$STATE/log"
+[ -z "$FAKE_CALL_SECONDS" ] || "$REAL_SLEEP" "$FAKE_CALL_SECONDS"
 if foreign || h=$(holder); then
   echo "apt-get LOCKED at ${clock}s" >>"$STATE/log"
   echo "E: Could not get lock /var/lib/apt/lists/lock. It is held by process ${h:-2787} (apt-get)" >&2
@@ -116,12 +120,13 @@ EOF
   printf '#!/bin/bash\n%s\n' "$hang" >"$bin/npx"
   cat >>"$bin/npx" <<'EOF'
 case "$*" in
-  "playwright install-deps --dry-run chromium")
-    echo "sudo -- sh -c \"apt-get update&& apt-get install -y --no-install-recommends $FAKE_PKGS\"" ;;
-  "playwright install chromium")
+  "playwright install-deps --dry-run "*)
+    pkgs=$FAKE_PKGS; case " $* " in *" webkit "*) pkgs="$pkgs $FAKE_WEBKIT_PKGS" ;; esac
+    echo "sudo -- sh -c \"apt-get update&& apt-get install -y --no-install-recommends $pkgs\"" ;;
+  "playwright install "*)
     read -r n <"$STATE/browsers"; n=$((n + 1)); echo "$n" >"$STATE/browsers"
     modes=($FAKE_BROWSER); mode=${modes[$((n - 1))]:-0}
-    echo "browser install $n -> $mode" >>"$STATE/log"
+    echo "browser install $n -> $mode (${*:3})" >>"$STATE/log"
     if [ "$mode" = hang ]; then hang; fi
     exit "$mode" ;;
   *) echo "npx refused: $*" >>"$STATE/log"; exit 99 ;;
@@ -131,7 +136,9 @@ EOF
 }
 
 # run <scripts-dir> <bin> <release_at> <archive-dir> -> sets OUT, CODE, STATE
-run() { run_script "$1/install-chromium.sh" "$2" "$3" "$4"; }
+# The browsers are $BROWSERS, word-split; chromium unless a case names more, because every CI
+# caller but the phone onboarding gate asks for Chromium alone.
+run() { run_script "$1/install-chromium.sh" "$2" "$3" "$4" ${BROWSERS:-chromium}; }
 # run_script <script> <bin> <release_at> <argument>... : any of the scripts, run directly
 # shellcheck disable=SC2034 # OUT and CODE are read by the tests that source this
 run_script() {
@@ -144,12 +151,13 @@ run_script() {
   CODE=0
   OUT=$("$FAKES_REAL_TIMEOUT" -k 1 "$RUN_BOUND_SECONDS" env -i PATH="$bin" STATE="$STATE" \
     REAL_SLEEP="$FAKES_REAL_SLEEP" FAKE_HANG_SECONDS="$FAKE_HANG_SECONDS" FAKE_APT_CONF="$FAKE_APT_CONF" \
-    FAKE_APT_ETC="$FAKE_APT_ETC" FAKE_BROKEN_SOURCE="${FAKE_BROKEN_SOURCE:-}" \
-    FAKE_UPDATE="${FAKE_UPDATE:-}" FAKE_BROWSER="${FAKE_BROWSER:-}" FAKE_PKGS="$FAKE_PKGS" \
+    FAKE_APT_ETC="$FAKE_APT_ETC" FAKE_BROKEN_SOURCE="${FAKE_BROKEN_SOURCE:-}" FAKE_CALL_SECONDS="${FAKE_CALL_SECONDS:-}" \
+    FAKE_UPDATE="${FAKE_UPDATE:-}" FAKE_BROWSER="${FAKE_BROWSER:-}" FAKE_PKGS="$FAKE_PKGS" FAKE_WEBKIT_PKGS="$FAKE_WEBKIT_PKGS" \
     "$BASH_BIN" "$script" "$@" 2>&1) || CODE=$?
 }
 
 FAKE_PKGS="fonts-unifont xfonts-utils"
+FAKE_WEBKIT_PKGS="libwoff1"
 FAKE_APT_CONF="$WORK/apt.conf.d/99citadel-chromium-archives"
 mkdir -p "$WORK/apt.conf.d"
 # The ubuntu-24.04 runner's sources, as in run 45915480397: the archive through the mirror list,
@@ -179,22 +187,31 @@ has() { grep -qF -- "$1" <<<"$OUT"; }
 logged() { grep -qF -- "$1" "$STATE/log"; }
 never_locked() { ! logged "LOCKED"; }
 count_in() { local n; read -r n <"$STATE/$1"; [ "$n" -eq "$2" ]; }
-installed() { local p; for p in $FAKE_PKGS; do grep -q "^$p " "$STATE/installed" || return 1; done; }
+installed() { local p; for p in $FAKE_PKGS ${INSTALLED_EXTRA:-}; do grep -q "^$p " "$STATE/installed" || return 1; done; }
 
 # The scripts as they ship, but for five constants: the apt.conf and apt sources paths move into
-# the scratch dir, and an attempt's deadline and kill grace shrink from minutes to seconds.
-subject_copy() { # <dir>
+# the scratch dir, an attempt's deadline becomes <deadline> and the kill grace one second.
+subject_copy() { # <dir> <deadline: WORK_DEADLINE_SECONDS or HANG_DEADLINE_SECONDS>
+  [ "$#" -eq 2 ] || { echo "subject_copy: <dir> <deadline> (no default: say which)" >&2; exit 2; }
   mkdir -p "$1"; cp "$CI_DIR"/*.sh "$1/"
   mutate "$1/apt-archive-cache.sh" \
     "s|^readonly APT_ARCHIVE_CONF=/etc/apt/apt.conf.d/|readonly APT_ARCHIVE_CONF=$WORK/apt.conf.d/|"
-  mutate "$1/install-chromium.sh" "s/^readonly ATTEMPT_TIMEOUT_SECONDS=600$/readonly ATTEMPT_TIMEOUT_SECONDS=$TEST_DEADLINE_SECONDS/"
+  mutate "$1/install-chromium.sh" "s/^readonly ATTEMPT_TIMEOUT_SECONDS=600$/readonly ATTEMPT_TIMEOUT_SECONDS=$2/"
   mutate "$1/apt-bounded.sh" 's/^readonly KILL_GRACE_SECONDS=30$/readonly KILL_GRACE_SECONDS=1/'
   mutate "$1/apt-bounded.sh" "s|^readonly APT_SOURCE_LIST=/etc/apt/|readonly APT_SOURCE_LIST=$FAKE_APT_ETC/|"
   mutate "$1/apt-bounded.sh" "s|^readonly APT_SOURCE_PARTS=/etc/apt/|readonly APT_SOURCE_PARTS=$FAKE_APT_ETC/|"
 }
-# Ample for the fakes, which finish in milliseconds; a hung one is killed this long into it.
-readonly TEST_DEADLINE_SECONDS=5
-# A hang outlasts the deadline and its grace with room to spare, then ends by itself.
+# Two deadlines, because a case either waits for one or must never meet one.
+#   WORK: for a case in which nothing hangs. The fakes finish in milliseconds, but on a loaded
+#   shared Mac the first run of a freshly written fake took seconds: run 47751253234 failed two
+#   such cases whose three apt-get calls missed a 5 s deadline (FAKE_CALL_SECONDS reproduces it).
+#   Nothing waits on this one, so it costs nothing; a case that does hang meets RUN_BOUND first.
+readonly WORK_DEADLINE_SECONDS=60
+#   HANG: for a case that waits for the kill, which costs this much real time per hung attempt
+#   (about ten such waits in the deadline test). Their subject is a wall-clock kill, so these
+#   cases stay bound to the clock; they run after the fakes have already run once.
+readonly HANG_DEADLINE_SECONDS=5
+# A hang outlasts the hang deadline and its grace with room to spare, then ends by itself.
 readonly FAKE_HANG_SECONDS=15
 # A run that hangs anyway fails here rather than holding the CI job.
 readonly RUN_BOUND_SECONDS=120

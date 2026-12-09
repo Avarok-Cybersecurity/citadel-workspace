@@ -148,3 +148,13 @@ test('a pointer bump that changed only agent Rust names only that file inside it
   assert.deepEqual(pushedPaths(work, '', 'origin', newBranch(work)).paths.sort(),
     ['citadel-internal-service', 'citadel-internal-service/citadel-internal-service/src/lib.rs']);
 });
+
+test('inside a hook, which exports the parent\'s GIT_DIR, a pointer bump is still read from the submodule', (t) => {
+  const work = pointerBump(t, 'typescript-client/src/index.ts');
+  run(work, 'commit', '-q', '-m', 'bump');
+  const saved = process.env.GIT_DIR;
+  process.env.GIT_DIR = join(work, '.git');
+  t.after(() => (saved === undefined ? delete process.env.GIT_DIR : (process.env.GIT_DIR = saved)));
+  assert.deepEqual(pushedPaths(work, '', 'origin', newBranch(work)).paths.sort(),
+    ['citadel-internal-service', 'citadel-internal-service/typescript-client/src/index.ts']);
+});

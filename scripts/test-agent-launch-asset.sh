@@ -20,15 +20,17 @@ trap 'rm -rf "$work"' EXIT
 python3 "$LIB" "$PLIST" launch-asset "$TEMPLATE" > "$work/asset.json" || fail "the asset was not written"
 python3 "$LIB" "$PLIST" render "$TEMPLATE" > "$work/launcher"
 idle="$(python3 "$LIB" "$PLIST" get CitadelAgentIdentityUnlockIdleSecs)"
+direct="$(python3 "$LIB" "$PLIST" get CitadelAgentDirectPath)"
 
 # Every setting is the launcher's `--flag 'value'`, the format is 1, and --bind is not offered.
-python3 - "$work/asset.json" "$work/launcher" "$idle" <<'PY' && ok "the asset is the launcher's flags and values" || fail "the asset is not the launcher's"
+python3 - "$work/asset.json" "$work/launcher" "$idle" "$direct" <<'PY' && ok "the asset is the launcher's flags and values" || fail "the asset is not the launcher's"
 import json, sys
 asset = json.load(open(sys.argv[1]))
 launcher = open(sys.argv[2]).read()
 assert set(asset) == {"v", "settings"} and asset["v"] == 1, asset
 settings = asset["settings"]
 assert settings.get("--identity-unlock-idle-secs") == sys.argv[3], settings
+assert settings.get("--direct-path") == sys.argv[4], settings
 assert "--bind" not in settings, settings
 for flag, value in settings.items():
     assert f"{flag} '{value}'" in launcher, (flag, value)

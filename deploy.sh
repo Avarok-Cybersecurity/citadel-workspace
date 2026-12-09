@@ -215,6 +215,13 @@ if declares_service internal-service; then
         echo "    INTERNAL_SERVICE_IDENTITY_UNLOCK_IDLE_SECS=900"
         exit 1
     fi
+    # When a direct P2P route is trusted and when it falls back to the relay, on the same reasoning.
+    if [[ -z "$(deploy_setting INTERNAL_SERVICE_DIRECT_PATH)" ]]; then
+        echo "ERROR: INTERNAL_SERVICE_DIRECT_PATH is unset or empty."
+        echo "  Set it to the SDK's production policy, the value in .env.example:"
+        echo "    INTERNAL_SERVICE_DIRECT_PATH=probe_interval_ms=2000,probe_timeout_ms=10000,ack_timeout_ms=10000"
+        exit 1
+    fi
 fi
 
 # The hosted UI's one off-origin socket, on exactly the same reasoning.

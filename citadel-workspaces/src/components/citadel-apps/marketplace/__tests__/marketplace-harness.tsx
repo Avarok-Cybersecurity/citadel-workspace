@@ -44,7 +44,8 @@ export function harness(world: Partial<FakeKernelWorld>, globalCatalogue: string
 
 export function viewerHolding(held: ReadonlySet<string>, over: Partial<MarketplaceViewer> = {}): MarketplaceViewer {
   return {
-    me: 'alice', rootId: ROOT, nodeId: 'n-1', nodeName: (id: string): string | null => (id === 'n-1' ? 'Engineering' : null),
+    // Not opened from a chat: a test that is passes `chat` in `over`.
+    me: 'alice', rootId: ROOT, nodeId: 'n-1', chat: null, nodeName: (id: string): string | null => (id === 'n-1' ? 'Engineering' : null),
     // n-1 sits directly under the workspace root.
     ancestors: (id: string): readonly string[] => (id === 'n-1' ? [ROOT] : []),
     authority: { holds: (p: string): Tri => (held.has(p) ? 'yes' : 'no') },

@@ -1,8 +1,8 @@
 {
   "source": "apps/first-party/calendar/glue",
   "wasm_bindgen_version": "0.2.129",
-  "wasm_sha256": "aad3805a90b64f06ffc4de69584cc34baccd9422cc1f6cda8ecae19c719ee356",
-  "wasm_bytes": 1034583,
-  "glue_sha256": "cf8d43892bda449f91fb61ec15b460eef8b6a216a025cea27433268b587858bf",
-  "dts_sha256": "085f7a70a1e5d8202cc90a9bcdcabbd257562425b19cc820f8b4bfe1419e37f4"
+  "wasm_sha256": "be281aaabfb821d1576ddce3044cc24f56f08bb0738bd40828ae99706b9a4f5e",
+  "wasm_bytes": 1034623,
+  "glue_sha256": "7e873cf8409fc35bdccdab9a6e4d88e49dc702dd1c4f16acb96fdb8108bc76fa",
+  "dts_sha256": "e7010fec0c983ab1e1403c500b13be727ad40e05b2ba1cae780057bc662f03ff"
 }

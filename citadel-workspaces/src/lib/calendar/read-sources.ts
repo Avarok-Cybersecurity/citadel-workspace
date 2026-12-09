@@ -19,7 +19,7 @@ import type { AuthoredKey } from '@/lib/citadel-apps/sdk/generated/AuthoredKey';
 export const EVENT_PREFIX: string = 'cal/event/';
 export const PRIVATE_PREFIX: string = 'cal/private/';
 
-export type ReadSource = Extract<EntrySource, 'node' | 'authored' | 'private'>;
+export type ReadSource = Extract<EntrySource, 'node' | 'authored' | 'private' | 'chat'>;
 
 export interface SourceRead {
   readonly entries: CalendarEntry[];
@@ -58,8 +58,8 @@ export async function readSource(ports: CalendarPorts, engine: CalendarEngine, s
     const keys: AuthoredKey[] = await ports.storage.authoredKeys(node, EVENT_PREFIX);
     return decodeAll(ports, engine, source, node, keys.map((k) => ({ store: { kind: 'authored', node, author: k.author }, author: k.author, key: k.key })));
   }
-  const store: CalendarStore = source === 'node' ? { kind: 'node', node } : { kind: 'user' };
-  const keys: string[] = await ports.storage.keys(store, source === 'node' ? EVENT_PREFIX : PRIVATE_PREFIX);
+  const store: CalendarStore = source === 'node' ? { kind: 'node', node } : source === 'chat' ? { kind: 'scope' } : { kind: 'user' };
+  const keys: string[] = await ports.storage.keys(store, source === 'private' ? PRIVATE_PREFIX : EVENT_PREFIX);
   return decodeAll(ports, engine, source, node, keys.map((key: string) => ({ store, author: null, key })));
 }
 
@@ -67,6 +67,7 @@ export async function readSource(ports: CalendarPorts, engine: CalendarEngine, s
 export function sourceOfChange(change: StorageChange, node: string): ReadSource | null {
   const { backend, key } = change;
   if (backend === 'user') return key.startsWith(PRIVATE_PREFIX) ? 'private' : null;
+  if (backend === 'scope') return key.startsWith(EVENT_PREFIX) ? 'chat' : null;
   if (typeof backend !== 'object') return null;
   if ('node' in backend) return backend.node.node_id === node && key.startsWith(EVENT_PREFIX) ? 'node' : null;
   if ('node_authored' in backend) return backend.node_authored.node_id === node && key.startsWith(EVENT_PREFIX) ? 'authored' : null;

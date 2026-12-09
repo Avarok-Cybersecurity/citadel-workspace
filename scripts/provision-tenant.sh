@@ -179,6 +179,9 @@ STUN_SERVERS="$(python3 scripts/lib/agent-settings.py apps/macos-agent/Info.plis
 # How long the portable identity stays unlocked, from the same file on the same reasoning.
 UNLOCK_IDLE_SECS="$(python3 scripts/lib/agent-settings.py apps/macos-agent/Info.plist get CitadelAgentIdentityUnlockIdleSecs)" \
   || die "could not read the agent's identity unlock idle from apps/macos-agent/Info.plist"
+# The agent's direct-path policy, from the same file on the same reasoning.
+DIRECT_PATH="$(python3 scripts/lib/agent-settings.py apps/macos-agent/Info.plist get CitadelAgentDirectPath)" \
+  || die "could not read the agent's direct-path policy from apps/macos-agent/Info.plist"
 
 # The WORKSPACE SERVER binds publicly so each user's own agent can dial in. That
 # is the supported topology and the protocol is E2E encrypted between client and
@@ -205,6 +208,7 @@ INTERNAL_SERVICE_BIND_HOST=$AGENT_BIND_HOST
 INTERNAL_SERVICE_ALLOWED_ORIGINS=$ORIGINS
 INTERNAL_SERVICE_STUN_SERVERS=$STUN_SERVERS
 INTERNAL_SERVICE_IDENTITY_UNLOCK_IDLE_SECS=$UNLOCK_IDLE_SECS
+INTERNAL_SERVICE_DIRECT_PATH=$DIRECT_PATH
 IMAGE_TAG=${IMAGE_TAG:-latest}
 EOF
   # The UI's published port must be the one the vhost proxies to: without it

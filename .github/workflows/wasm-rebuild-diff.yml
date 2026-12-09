@@ -34,7 +34,8 @@ permissions:
 jobs:
   wasm-rebuild-diff:
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    # The client (~5 min) and, since the in-page agent, the whole agent for wasm32 (~15 more).
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
         with:
@@ -67,15 +68,16 @@ jobs:
       - name: Nothing changed
         if: inputs.agent_ref == ''
         run: |
-          changed=$(git status --porcelain -- citadel-workspace-client-ts/pkg)
+          changed=$(git status --porcelain -- citadel-workspace-client-ts/pkg citadel-workspace-client-ts/agent-pkg)
           if [ -n "$changed" ]; then
             echo "$changed"
-            echo "::error::citadel-workspace-client-ts/pkg is not what its source builds to with scripts/wasm-toolchain.env"
+            echo "::error::citadel-workspace-client-ts/pkg or agent-pkg is not what its source builds to with scripts/wasm-toolchain.env"
             echo "A pkg built on a Mac never matches (see scripts/wasm-toolchain.env). Commit this run's"
-            echo "artifact 'pkg-rebuilt' into citadel-workspace-client-ts/pkg, stamp included."
+            echo "artifacts 'pkg-rebuilt' into citadel-workspace-client-ts/pkg and 'agent-pkg-rebuilt' into"
+            echo "citadel-workspace-client-ts/agent-pkg, stamps included."
             exit 1
           fi
-          echo "OK: the committed pkg is byte-for-byte what its source builds to."
+          echo "OK: the committed pkg and agent-pkg are byte-for-byte what their source builds to."
       - uses: actions/upload-artifact@v4
         # Called: the rebuild that differs. Dispatched: the build asked for, only when it finished.
         if: (failure() && inputs.agent_ref == '') || (success() && inputs.agent_ref != '')
@@ -84,4 +86,11 @@ jobs:
           path: |
             citadel-workspace-client-ts/pkg/
             !citadel-workspace-client-ts/pkg/package.json
+          include-hidden-files: true
+      # The in-page agent a phone runs (agent-pkg), under the same rule as the client's pkg above.
+      - uses: actions/upload-artifact@v4
+        if: (failure() && inputs.agent_ref == '') || (success() && inputs.agent_ref != '')
+        with:
+          name: agent-pkg-rebuilt
+          path: citadel-workspace-client-ts/agent-pkg/
           include-hidden-files: true

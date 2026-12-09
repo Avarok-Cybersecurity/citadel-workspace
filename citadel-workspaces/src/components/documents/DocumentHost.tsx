@@ -80,7 +80,8 @@ export function DocumentHost({ nodeId, appId, title, permissions, documentSource
               <p className="hidden shrink-0 text-xs text-muted-foreground sm:block">{app.name}</p>
             </div>
           ) : (
-            // The tabs give way to the badges only after the badges have given way (shrink-[100] on theirs).
+            // The tabs give way only after the badges have: shrink-[10000] on theirs leaves the tabs a
+            // hundredth of a pixel of any shortfall while the badges can shrink, and all of it once they cannot.
             <div className="flex min-w-[88px] shrink items-center">
               <h1 className="sr-only">{title}</h1>
               {lead}

@@ -4,6 +4,7 @@
  * Paths come back relative to the PARENT checkout: a hook in the UI repo prefixes its own paths
  * with `citadel-workspaces/`, so one set of tier rules serves both repos.
  */
+import { execFileSync } from 'node:child_process';
 import { join } from 'node:path';
 import { git } from './overlay.mjs';
 import { defaultBranchOf, pushRemote } from './push-remote.mjs';
@@ -21,6 +22,17 @@ export function stagedPaths(repo, prefix) {
 const GITLINK = '160000';
 
 /**
+ * git in submodule `sub`. A hook runs with the PARENT's GIT_DIR (and, at pre-commit, its index)
+ * exported, which would aim a submodule read at the parent's objects; git names those variables
+ * itself (`rev-parse --local-env-vars`), and they are dropped.
+ */
+function subGit(sub, ...args) {
+  const env = { ...process.env };
+  for (const name of list(git(sub, 'rev-parse', '--local-env-vars'))) delete env[name];
+  return execFileSync('git', args, { cwd: sub, env, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, stdio: ['ignore', 'pipe', 'pipe'] }).trim();
+}
+
+/**
  * The files a submodule pointer change changed INSIDE the submodule, as parent paths. A gate reads
  * files, not pointers: the landing bundle imports citadel-internal-service/typescript-client, so a
  * bump that moves it must select the bundle budget, and one that moves only agent Rust must not.
@@ -35,7 +47,7 @@ function insideSubmodules(repo, prefix, diffArgs) {
     const sub = join(repo, path);
     let names;
     try {
-      names = oldMode === GITLINK && !ZERO.test(from) ? git(sub, 'diff', '--name-only', from, to) : git(sub, 'ls-tree', '-r', '--name-only', to);
+      names = oldMode === GITLINK && !ZERO.test(from) ? subGit(sub, 'diff', '--name-only', from, to) : subGit(sub, 'ls-tree', '-r', '--name-only', to);
     } catch (error) {
       throw new Error(`cannot list what ${path} changed (${from.slice(0, 12)}..${to.slice(0, 12)}) in its checkout: run \`git submodule update --init ${path}\` (${error.message.split('\n')[0]})`);
     }

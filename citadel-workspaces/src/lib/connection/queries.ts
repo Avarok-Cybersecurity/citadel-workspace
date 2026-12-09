@@ -12,10 +12,7 @@ import type { ConnectionIO } from './io';
 import type { StoredSession } from '@/types/session-types';
 import type { SignedOutSession } from 'citadel-workspace-client-ts';
 import type { SessionInformation } from 'citadel-workspace-client-ts';
-import {
-  WEBSOCKET_INIT_TIMEOUT_MS,
-  GET_SESSIONS_TIMEOUT_MS,
-} from './constants';
+import { GET_SESSIONS_TIMEOUT_MS } from './constants';
 import { debugLog } from '@/lib/debug-config';
 import { sessionIsOnServer } from '@/lib/sessions/same-server';
 import { tabSelectedSession } from './tab-session';
@@ -92,42 +89,33 @@ async function fetchActiveSessions(
   io: ConnectionIO,
 ): Promise<ActiveSessionsResult> {
   try {
-    // canSendRequests, not isConnected. A FOLLOWER tab never owns a WASM client
-    // — that is by design — so `isConnected` is false forever there, and this
-    // returned [] WITHOUT ever sending GetSessions, then cached the empty
-    // answer. A second tab in the same browser therefore showed the logged-out
-    // landing page with no Active Sessions strip, permanently.
-    if (!io.canSendRequests()) {
-      try {
-        await Promise.race([
-          io.waitForWebSocketInit(),
-          new Promise((_, reject) =>
-            setTimeout(() => reject(new Error('WebSocket init timeout')), WEBSOCKET_INIT_TIMEOUT_MS)
-          ),
-        ]);
-      } catch {
-        return NO_ANSWER;
-      }
-
-      if (!io.canSendRequests()) {
-        return NO_ANSWER;
-      }
-    }
+    // Asked through the request queue (agent-request-queue.ts), which holds it while this tab's
+    // transport is being chosen -- the in-page agent starting, a leader change -- and sends it once
+    // one is ready; follower tabs send through the leader. The answer's clock starts when the
+    // request has gone. Capping the wait for a transport at 3 s and answering "not asked" made a
+    // Connect pressed early report a live session as ended. A transport that has FAILED is not
+    // asked again from here: the session poll would make every tick a fresh connection attempt.
+    if (io.agentTransportFailed()) return NO_ANSWER;
 
     const requestId: `${string}-${string}-${string}-${string}-${string}` = crypto.randomUUID();
-
+    let rejectAnswer: (reason: Error) => void = (): void => undefined;
     const responsePromise: Promise<WireSessions> = new Promise<WireSessions>((resolve, reject): void => {
+      rejectAnswer = reject;
       state.setPendingRequest(requestId, { resolve: resolve as (value: unknown) => void, reject });
-
-      setTimeout(() => {
-        if (state.hasPendingRequest(requestId)) {
-          state.deletePendingRequest(requestId);
-          reject(new Error('GetSessions request timed out'));
-        }
-      }, GET_SESSIONS_TIMEOUT_MS);
     });
 
-    await io.sendWebSocketMessage({ GetSessions: { request_id: requestId } });
+    try {
+      await io.sendWebSocketMessage({ GetSessions: { request_id: requestId } });
+    } catch (error: unknown) {
+      state.deletePendingRequest(requestId);
+      throw error;
+    }
+    setTimeout(() => {
+      if (state.hasPendingRequest(requestId)) {
+        state.deletePendingRequest(requestId);
+        rejectAnswer(new Error('GetSessions request timed out'));
+      }
+    }, GET_SESSIONS_TIMEOUT_MS);
 
     const response: WireSessions = await failOnSocketLoss('GetSessions', responsePromise);
     return { ok: true, sessions: response.sessions, signedOut: response.signed_out };

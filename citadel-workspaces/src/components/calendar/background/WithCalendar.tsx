@@ -2,8 +2,8 @@
  * The Calendar's ports outside its tab: the workspace's Calendar install that reaches this member,
  * decided exactly as a tab decides it (use-placed-app.ts over the page's apps data), bound through
  * the page's runtime as a glue tab is (use-glue-binding.ts), with its core loaded, and its notices
- * under the member's settings (notice-gate.ts). Used by the background work and by the settings a
- * member reaches from the workspace's own Settings; each binding takes one of the page's instance
+ * under the member's settings (notice-gate.ts). Used by the background work, by the settings a
+ * member reaches from the workspace's own Settings, and by the Calendar beside every page; each binding takes one of the page's instance
  * slots for as long as it is mounted.
  *
  * The binding is not a tab: `bindGlue` reads only the install and the manifest, so `tabId` names
@@ -19,12 +19,14 @@ import { usePlacedApp, type PlacedApp, type PlaceholderActions } from '@/compone
 import { placeholderFor, type PlaceholderView } from '@/components/office/app-zone/AppZoneRequired';
 import { recordAppNoticeDelivery } from '@/lib/citadel-apps/app-notice-delivery';
 import { CALENDAR_APP_ID } from '@/lib/calendar/app-id';
+import type { GlueInstance } from '@/lib/citadel-apps/host/glue-instance';
 import { CalendarEngine } from '@/lib/calendar/engine/calendar-engine';
 import { intlOffsetAt } from '@/lib/calendar/engine/intl-offsets';
 import { loadCalendarWasm } from '@/lib/calendar/engine/load-calendar-wasm';
 import { withNoticePrefs } from '@/lib/calendar/notice-gate';
 import { calendarPorts, type CalendarPorts } from '@/lib/calendar/ports';
 import { WORKSPACE_ROOT_ID } from '@/lib/workspace-constants';
+import { AppBoundary } from '@/components/office/app-zone/boundary/AppBoundary';
 
 export type CalendarReach =
   | { readonly kind: 'waiting' }
@@ -36,8 +38,11 @@ export type CalendarReach =
   | { readonly kind: 'placeholder'; readonly view: PlaceholderView; readonly actions: PlaceholderActions; readonly icon: AppIcon | null }
   /** Its binding stopped or its core did not load: `why` says why, for a member to read. */
   | { readonly kind: 'absent'; readonly why: string }
-  /** `name`: the Calendar's, as its manifest says it, for what is listed from it. */
-  | { readonly kind: 'ready'; readonly ports: CalendarPorts; readonly engine: CalendarEngine; readonly name: string };
+  /**
+   * `name`: the Calendar's, as its manifest says it, for what is listed from it. `tab`: what was
+   * bound, and `glue` the instance, for a view that draws the Calendar itself (side/CalendarSide.tsx).
+   */
+  | { readonly kind: 'ready'; readonly ports: CalendarPorts; readonly engine: CalendarEngine; readonly name: string; readonly tab: AppTabMount; readonly glue: GlueInstance };
 
 interface WithCalendarProps {
   me: string;
@@ -63,7 +68,8 @@ function Bound({ runtime, tab, children }: { runtime: AppZoneRuntime; tab: AppTa
   if (binding.kind === 'stopped') return <>{children({ kind: 'absent', why: binding.why })}</>;
   if (engine === 'failed') return <>{children({ kind: 'absent', why: 'The Calendar could not be loaded. Reload the page to try again.' })}</>;
   if (ports === null || engine === 'loading') return <>{children({ kind: 'waiting' })}</>;
-  return <>{children({ kind: 'ready', ports, engine, name: tab.manifest.name })}</>;
+  if (binding.kind !== 'bound') throw new Error('the Calendar has ports with no binding');
+  return <>{children({ kind: 'ready', ports, engine, name: tab.manifest.name, tab, glue: binding.instance })}</>;
 }
 
 function Placed({ me, purpose, children }: WithCalendarProps): JSX.Element {
@@ -76,7 +82,11 @@ function Placed({ me, purpose, children }: WithCalendarProps): JSX.Element {
     const icon: AppIcon | null = typeof facts.listing === 'object' ? facts.listing.manifest.icon : null;
     return <>{children({ kind: 'placeholder', view: placeholderFor(view, waiting), actions, icon })}</>;
   }
-  return <Bound runtime={env.runtime} tab={{ install: view.install, manifest: view.app.manifest, tabId: purpose, nodeId: WORKSPACE_ROOT_ID, me }}>{children}</Bound>;
+  return (
+    <AppBoundary env={env} install={view.install} name={view.app.manifest.name} surface={purpose === 'background' ? 'background' : 'visible'}>
+      <Bound runtime={env.runtime} tab={{ install: view.install, manifest: view.app.manifest, tabId: purpose, nodeId: WORKSPACE_ROOT_ID, me }}>{children}</Bound>
+    </AppBoundary>
+  );
 }
 
 export function WithCalendar(props: WithCalendarProps): JSX.Element {

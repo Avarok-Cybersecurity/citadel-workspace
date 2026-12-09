@@ -1,6 +1,7 @@
 import { useHeldUsername } from './join/use-held-username';
 import { UsernameHeldElsewhere } from '@/lib/sessions/known-accounts';
 import { useState } from "react";
+import { useAgentAction, type AgentAction } from '@/hooks/use-agent-action';
 import { joinFieldErrors } from './join-field-errors';
 import type { JoinRegistration } from './join-registration-shape';
 import { focusFirstInvalidField } from './join-first-error';
@@ -61,7 +62,7 @@ export function useJoinRegistration(
   terms: HostedTerms,
 ): JoinRegistration {
   const { toast } = useToast();
-  const [isRegistering, setIsRegistering] = useState(false);
+  const action: AgentAction = useAgentAction();
   const [showNotInitializedModal, setShowNotInitializedModal] = useState(false);
   const [showConnectModal, setShowConnectModal] = useState(false);
   const [connectStatus, setConnectStatus] = useState<ConnectStatus>("connecting");
@@ -150,11 +151,12 @@ export function useJoinRegistration(
     if (terms.required && !(await terms.ask())) return; // Cancelled: nothing has been sent.
     const admissionToken: string | null | 'missing' = admission.take();
     if (admissionToken === 'missing') return;
+    await action.run((): Promise<void> => register(admissionToken));
+  };
 
-    setIsRegistering(true);
+  const register = async (admissionToken: string | null): Promise<void> => {
     setShowConnectModal(true);
     setConnectStatus("connecting");
-
     try {
       debugLog('Join', "Registering user:", formData.username, "to", serverAddress);
       const requestId: `${string}-${string}-${string}-${string}-${string}` = crypto.randomUUID();
@@ -208,8 +210,6 @@ export function useJoinRegistration(
       // A wrong server password is fixed on the step before; trying again here would fail the same way.
       if (wrongServerPassword) { toast({ title: 'Wrong server password', description: wrongServerPassword, variant: "destructive" }); return; }
       recoveryToast(recovery('join.registration-failed', { retry: submit }), { title: getErrorTitle(error), description: getUserFriendlyErrorMessage(error) });
-    } finally {
-      setIsRegistering(false);
     }
   };
 
@@ -226,7 +226,7 @@ export function useJoinRegistration(
 
   return {
     formData,
-    isRegistering,
+    isRegistering: action.pending,
     showNotInitializedModal,
     showConnectModal,
     connectStatus,

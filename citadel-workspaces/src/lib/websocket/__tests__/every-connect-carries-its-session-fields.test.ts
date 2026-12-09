@@ -67,7 +67,6 @@ describe('a Connect', () => {
 describe('a peer connection', () => {
   function rig(sent: Body[]): P2POperations {
     return new P2POperations({
-      init: async (): Promise<void> => {},
       sendMessage: async (message: unknown): Promise<void> => { sent.push(message as Body); throw new Error('stop'); },
       isLeader: (): boolean => true,
       turnFor: async (): Promise<null> => null,

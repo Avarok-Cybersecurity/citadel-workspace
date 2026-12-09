@@ -18,7 +18,7 @@
  * backend: everything asserted is on the landing page.
  */
 import { spawn } from 'node:child_process';
-import { spawnPreview, dismissConnectionFailure } from './lib/preview-world.mjs';
+import { spawnPreview, dismissConnectionFailure, withoutTheInPageAgent } from './lib/preview-world.mjs';
 import { existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, resolve, join } from 'node:path';
@@ -73,7 +73,7 @@ async function main() {
   // has failures indistinguishable from its own infrastructure.
   let crashed = null;
   try {
-    const context = await browser.newContext({ reducedMotion: 'reduce' });
+    const context = await browser.newContext({ reducedMotion: 'reduce' }); await withoutTheInPageAgent(context);
     const page = await context.newPage();
     await page.goto(ORIGIN, { waitUntil: 'networkidle' });
 

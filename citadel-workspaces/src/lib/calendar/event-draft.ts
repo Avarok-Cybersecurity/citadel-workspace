@@ -44,6 +44,8 @@ export interface EventDraft {
 
 export interface DraftContext {
   readonly id: string;
+  /** Where it is being made: on a page, or in a chat, whose shared events are the chat's own. */
+  readonly place: 'page' | 'chat';
   readonly node: string;
   readonly me: string;
   /** The zone the member is making it in: their display zone. */
@@ -81,12 +83,13 @@ export function checkEvent(draft: EventDraft, ctx: DraftContext, engine: Pick<Ca
   const when: When = whenOf(draft, ctx.zone, engine, errors);
   const location: Location = locationOf(draft.location, errors);
   if (errors.size > 0) return { ok: false, errors };
+  const chat: boolean = ctx.place === 'chat';
   const event: Event = {
     id: ctx.id, rev: 1, origin_node: ctx.node, author: ctx.me, title, body: draft.notes.trim() === '' ? null : draft.notes.trim(),
     kind: 'plain', status: 'confirmed', when, zone: ctx.zone, location, hosts: [ctx.me], invitees: [], visibility: draft.visibility,
-    propagate: draft.visibility === 'private' ? { down: false, up_to: null } : { down: draft.down && draft.destination === 'node', up_to: draft.upTo }, reminders: [...new Set(draft.reminders)].sort((a: number, b: number) => a - b).map((m: number) => ({ minutes_before: m })), notes_doc: null, source: null, created_ms: ctx.nowMs, updated_ms: ctx.nowMs,
+    propagate: draft.visibility === 'private' || chat ? { down: false, up_to: null } : { down: draft.down && draft.destination === 'node', up_to: draft.upTo }, reminders: [...new Set(draft.reminders)].sort((a: number, b: number) => a - b).map((m: number) => ({ minutes_before: m })), notes_doc: null, source: null, created_ms: ctx.nowMs, updated_ms: ctx.nowMs,
   };
   if (draft.visibility === 'private') return { ok: true, event, store: { kind: 'user' }, key: `${PRIVATE_PREFIX}${ctx.id}` };
-  const store: CalendarStore = draft.destination === 'node' ? { kind: 'node', node: ctx.node } : { kind: 'authored', node: ctx.node, author: ctx.me };
+  const store: CalendarStore = chat ? { kind: 'scope' } : draft.destination === 'node' ? { kind: 'node', node: ctx.node } : { kind: 'authored', node: ctx.node, author: ctx.me };
   return { ok: true, event, store, key: `${EVENT_PREFIX}${ctx.id}` };
 }

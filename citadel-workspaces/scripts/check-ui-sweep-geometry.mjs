@@ -18,6 +18,7 @@
  * A file's open entries (file manager menu and inspector, a chat file's keyboard-reached menu) name the app with its icon, 44px.
  * The outage notice is the whole page, opaque, its icon, sentence, code and Try again centred, at desktop and 390px;
  * each cause says its own sentence. A way out drawn inline and the bug reporter fit a phone, 44px, axe clean.
+ * "Notifications on this device" fits a phone and a desktop in every state, off to on, blocked, unavailable, failed, axe clean.
  * The upload toast that says a push waits for the earlier transfer fits the screen and wraps a long file name.
  * An app tab's tall views (the Calendar's notification settings, its event form) scroll to their last element and clip nothing,
  * and nothing any scenario draws clips content it cannot show.
@@ -59,5 +60,7 @@ import { APP_OVERFLOW_CHECKS } from './lib/polish-harness/checks-app-overflow.mj
 import { CLIPPING_CHECKS } from './lib/polish-harness/checks-clipping.mjs';
 import { PHOTO_CHECKS } from './lib/polish-harness/checks-photos.mjs';
 import { INSTALL_REFUSED_CHECKS } from './lib/polish-harness/checks-install-refused.mjs';
+import { PUSH_CHECKS } from './lib/polish-harness/checks-push.mjs';
+import { AGENT_CHIP_CHECKS } from './lib/polish-harness/checks-agent-chip.mjs';
 
-process.exit(await runChecks({ ...PEOPLE_CHECKS, ...OVERLAY_CHECKS, ...CONTROL_CHECKS, ...SPACING_CHECKS, ...SIDEBAR_CHECKS, ...PERMISSION_CHECKS, ...FILE_MANAGER_CHECKS, ...BREADCRUMB_CHECKS, ...SHARE_CHECKS, ...RIBBON_CHECKS, ...APP_TOOLBAR_CHECKS, ...PEER_CONSENT_CHECKS, ...NODE_TAB_CHECKS, ...SERVER_FILE_CHECKS, ...DIALOG_FOOTER_CHECKS, ...SIGN_IN_CHECKS, ...RECOVERY_CHECKS, ...OUTAGE_CHECKS, ...RECOVERY_ROUTE_CHECKS, ...UPLOAD_TOAST_CHECKS, ...APP_SETTINGS_CHECKS, ...BILLING_CHECKS, ...FILE_OPENER_CHECKS, ...SAVED_FILE_CHECKS, ...RECENTLY_OPENED_CHECKS, ...DEV_MODE_CHECKS, ...AT_REST_CHECKS, ...APP_OVERFLOW_CHECKS, ...INSTALL_REFUSED_CHECKS, ...CLIPPING_CHECKS, ...PHOTO_CHECKS }));
+process.exit(await runChecks({ ...PEOPLE_CHECKS, ...OVERLAY_CHECKS, ...CONTROL_CHECKS, ...SPACING_CHECKS, ...SIDEBAR_CHECKS, ...PERMISSION_CHECKS, ...FILE_MANAGER_CHECKS, ...BREADCRUMB_CHECKS, ...SHARE_CHECKS, ...RIBBON_CHECKS, ...APP_TOOLBAR_CHECKS, ...PEER_CONSENT_CHECKS, ...NODE_TAB_CHECKS, ...SERVER_FILE_CHECKS, ...DIALOG_FOOTER_CHECKS, ...SIGN_IN_CHECKS, ...RECOVERY_CHECKS, ...OUTAGE_CHECKS, ...RECOVERY_ROUTE_CHECKS, ...UPLOAD_TOAST_CHECKS, ...APP_SETTINGS_CHECKS, ...BILLING_CHECKS, ...FILE_OPENER_CHECKS, ...DEV_MODE_CHECKS, ...AT_REST_CHECKS, ...APP_OVERFLOW_CHECKS, ...INSTALL_REFUSED_CHECKS, ...PUSH_CHECKS, ...CLIPPING_CHECKS, ...PHOTO_CHECKS, ...AGENT_CHIP_CHECKS, ...RECENTLY_OPENED_CHECKS, ...SAVED_FILE_CHECKS }));

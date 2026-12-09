@@ -6,12 +6,13 @@
 import { useCallback, useEffect, useRef, type RefObject, type MutableRefObject } from 'react';
 import { dateKey, gridIntent, sameDate, type GridIntent, type GridNav, type GridView } from '@/lib/calendar/grid-keyboard';
 import type { CivilDate } from '@/lib/calendar/generated/CivilDate';
+import type { CreateAt } from '@/lib/calendar/grid-actions';
 
 export interface GridHandlers {
   onFocus: (date: CivilDate) => void;
   onOpenDay: (date: CivilDate) => void;
   /** Null while no event can be made here: `+` and `n` then do nothing and keep their default. */
-  onCreate: ((date: CivilDate) => void) | null;
+  onCreate: CreateAt | null;
 }
 
 export interface DayCell {
@@ -50,7 +51,7 @@ export function useRovingGrid(cursor: CivilDate, view: GridView, nav: GridNav, h
     } else if (intent.kind === 'open') {
       onOpenDay(intent.date);
     } else {
-      onCreate?.(intent.date);
+      onCreate?.(intent.date, null);
     }
   }, [cursor, view, nav, onFocus, onOpenDay, onCreate]);
 

@@ -34,7 +34,6 @@ export const NEEDS_MORE_THAN_A_CHECKOUT = new Map([
 export const NOT_DERIVED = new Map([
   ['Run Type Check - citadel-workspaces', "preflight.mjs runs it by hand as 'typecheck' (CI runs it from the root)"],
   ['Run Unit Tests', "preflight.mjs runs it by hand as 'unit tests', with the parent paths the tests read"],
-  ['Run Integration Test', 'needs the Docker stack'],
   ['Run Playwright Tests', 'needs the Docker stack'],
   ['The suite', "the tenant worker's tests need deploy/tenant-worker's own install (`npm ci` there), which a checkout lacks"],
   ["The macOS app's updater was not tested on this runner", 'a warning that names the test, not a check'],

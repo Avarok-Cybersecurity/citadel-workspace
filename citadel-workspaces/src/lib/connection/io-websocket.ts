@@ -12,6 +12,7 @@
 // by which point the cycle has fully resolved and the singleton is initialized.
 import * as wsModule from '../websocket-service';
 import { markSessionsRead, sessionsHaveBeenRead } from './sessions-read-state';
+import { transportReadiness } from '../mobile-onboarding/transport-readiness';
 import { dropUnaddressedDuplicates } from './drop-unaddressed-duplicates';
 import { failOnSocketLoss } from '../websocket/request-response';
 import { persistJSON, parsePersistedJSON } from '../storage-utils';
@@ -67,17 +68,12 @@ export class ConnectionIOWebSocket {
 
   // `isWebSocketConnected` used to live here, forwarding `isConnected()` --
   // which asks whether THIS tab owns a WASM client and is false in every
-  // follower for ever. It had no callers at all, so it was a trap rather than a
-  // bug: the next caller would have gated a send on it, exactly as four other
-  // call sites already had. `canSendRequests` below is the question to ask.
+  // follower for ever. A send is never gated here: it goes through the request
+  // queue, which waits for a transport or the leader.
 
-  /** Whether a request can reach the internal service — see core.canSendRequests. */
-  canSendRequests(): boolean {
-    return wsModule.websocketService.canSendRequests();
-  }
-
-  async waitForWebSocketInit(): Promise<void> {
-    await wsModule.websocketService.waitForInit();
+  /** This tab's transport has failed (transport-readiness.ts): asking again would be a new attempt. */
+  agentTransportFailed(): boolean {
+    return transportReadiness.get().kind === 'failed';
   }
 
   async disconnect(cid: bigint): Promise<void> {

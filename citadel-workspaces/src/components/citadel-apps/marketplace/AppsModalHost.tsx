@@ -23,6 +23,7 @@ import { LazyAppsModal } from './LazyAppsModal';
 import { useMarketplaceViewer } from './use-marketplace-viewer';
 import { authorityFrom, PermissionProbes, probeKey, type OnProbeAnswer, type ProbeAnswers } from './PermissionProbes';
 import type { MarketplaceDeps, MarketplaceViewer } from './marketplace-types';
+import type { ChatPlace } from '@/lib/citadel-apps/chat-scope';
 
 async function fetchSameOrigin(url: string): Promise<string> {
   const response: Response = await fetch(url, { credentials: 'same-origin' });
@@ -90,7 +91,8 @@ export function AppsModalHost(): JSX.Element | null {
   const authority: Authority = useMemo((): Authority => authorityFrom(answers), [answers]);
 
   const pageNodeId: string | null = new URLSearchParams(location.search).get('nodeId');
-  const viewer: MarketplaceViewer | null = useMarketplaceViewer(pageNodeId, server, authority);
+  const chat: ChatPlace | null = shown?.kind === 'chat' ? shown.chat : null;
+  const viewer: MarketplaceViewer | null = useMarketplaceViewer(pageNodeId, chat, server, authority);
   if (shown === null || viewer === null) return null;
   const requestNodeId: string | null = shown.kind === 'link' ? shown.link.nodeId : shown.kind === 'tab' ? shown.target.nodeId : null;
   const domains: string[] = [WORKSPACE_ROOT_ID, pageNodeId, requestNodeId].filter((d: string | null): d is string => d !== null);

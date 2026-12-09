@@ -12,6 +12,13 @@
  * That cost a red CI leg and a wrong-surface bug in `check-accessibility.mjs`
  * (round 223). Four more gates had the same shape. The world is pinned here, in
  * one place, so the sixth gate inherits it instead of re-deciding it.
+ *
+ * A computer with no installed agent now runs the agent inside the page instead
+ * (mobile-onboarding/transport-choice.ts), so a closed port alone no longer
+ * means "no agent". The gates that measure the no-agent screens also block the
+ * in-page agent's module (`withoutTheInPageAgent`): the app then fails within
+ * seconds and shows the same "Connection Failed" modal. The in-page default is
+ * measured by check:mobile-onboarding and the chip's harness check.
  */
 import { spawn } from 'node:child_process';
 
@@ -65,6 +72,14 @@ export async function dismissConnectionFailure(page, { timeout = 60_000 } = {}) 
   await page.getByTestId('connection-retry-cancel').click();
   await modal.waitFor({ state: 'hidden', timeout: 10_000 });
   await page.evaluate(() => { window.__retryModalDismissed = true; }).catch(() => {});
+}
+
+/** The in-page agent's WebAssembly module, by the name the build gives it (dist/assets). */
+export const IN_PAGE_AGENT_MODULE = /citadel_internal_service_wasm_agent_bg[^/]*\.wasm$/;
+
+/** No agent of either kind: abort the in-page agent's module for every page of `context`. */
+export async function withoutTheInPageAgent(context) {
+  await context.route(IN_PAGE_AGENT_MODULE, (route) => route.abort());
 }
 
 /** The topmost dialog, or the document. Dialogs stack; the top one is the one the user is in. */

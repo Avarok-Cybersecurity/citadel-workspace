@@ -1,0 +1,47 @@
+/**
+ * The chat header's way into the chat's Calendar: a button that opens it over the conversation,
+ * on the chat (ChatCalendar.tsx, loaded only when opened). A chat without a Calendar opens on the
+ * way to add one there.
+ */
+import { lazy, Suspense, useState } from 'react';
+import { CalendarDays } from 'lucide-react';
+import { Button } from '@/components/ui/button';
+import { Dialog, DialogContent, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
+import { useWorkspace } from '@/contexts/WorkspaceContext';
+import type { ChatPlace } from '@/lib/citadel-apps/chat-scope';
+import '../calendar.css';
+
+const ChatCalendar: React.LazyExoticComponent<(props: { chat: ChatPlace; me: string; narrow: boolean }) => JSX.Element> = lazy(() => import('./ChatCalendar'));
+
+interface ChatCalendarButtonProps {
+  readonly chat: ChatPlace;
+  /** What the chat is called, for the window's title. */
+  readonly chatName: string;
+}
+
+export function ChatCalendarButton({ chat, chatName }: ChatCalendarButtonProps): JSX.Element | null {
+  const { state } = useWorkspace();
+  const me: string | null = state.currentUser?.username ?? null;
+  const [open, setOpen] = useState<boolean>(false);
+  if (me === null) return null;
+  return (
+    <Dialog open={open} onOpenChange={setOpen}>
+      <DialogTrigger asChild>
+        <Button variant="ghost" size="icon" aria-label={`Calendar for ${chatName}`} title="Open this chat’s Calendar"
+          className="text-muted-foreground hover:text-foreground hover:bg-surface" data-testid="chat-calendar-button">
+          <CalendarDays className="h-5 w-5" aria-hidden="true" />
+        </Button>
+      </DialogTrigger>
+      <DialogContent className="flex h-[90dvh] max-w-[1100px] flex-col gap-0 overflow-hidden p-0" aria-describedby={undefined} data-testid="chat-calendar">
+        <DialogTitle className="border-b border-border px-[16px] py-[14px] pr-[56px] text-base font-semibold">Calendar · {chatName}</DialogTitle>
+        <div className="min-h-0 flex-1 overflow-y-auto">
+          {open && (
+            <Suspense fallback={<p role="status" className="m-[16px] text-sm text-muted-foreground">Opening this chat’s Calendar…</p>}>
+              <ChatCalendar chat={chat} me={me} narrow={false} />
+            </Suspense>
+          )}
+        </div>
+      </DialogContent>
+    </Dialog>
+  );
+}

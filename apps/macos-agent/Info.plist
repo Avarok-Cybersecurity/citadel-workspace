@@ -46,5 +46,7 @@
 	<string>stun.cloudflare.com:3478,stun1.l.google.com:19302,stun4.l.google.com:19302</string>
 	<key>CitadelAgentIdentityUnlockIdleSecs</key>
 	<string>900</string>
+	<key>CitadelAgentDirectPath</key>
+	<string>probe_interval_ms=2000,probe_timeout_ms=10000,ack_timeout_ms=10000</string>
 </dict>
 </plist>
