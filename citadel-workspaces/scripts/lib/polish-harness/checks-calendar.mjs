@@ -100,9 +100,47 @@ async function theTwoRulersSitSideBySide({ page, url, viewport }) {
   if (viewport.width < 640) assert.ok(m.dayEnd <= m.paneEnd + 1, `on a phone the day is one pane wide beside the rulers, but runs ${Math.round(m.dayEnd - m.paneEnd)}px past it`);
 }
 
+/** Each ruler's zone heading against the visible part of the scroller, scrolled to the evening. */
+async function rulerHeadings(page, view) {
+  const scroller = page.getByTestId(`calendar-${view}-view`);
+  await scroller.waitFor({ state: 'visible' });
+  return scroller.evaluate(async (el) => {
+    el.scrollTop = el.scrollHeight;
+    await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+    const pane = el.getBoundingClientRect();
+    const shown = { top: pane.top + el.clientTop, bottom: pane.top + el.clientTop + el.clientHeight };
+    return [...el.querySelectorAll('[data-testid="calendar-time-ruler"]')].map((ruler) => {
+      const head = ruler.firstElementChild.getBoundingClientRect();
+      return { text: ruler.firstElementChild.textContent.trim(), inView: head.top >= shown.top - 0.5 && head.bottom <= shown.bottom + 0.5, top: Math.round(head.top - shown.top) };
+    });
+  });
+}
+
+/**
+ * With the node's zone beside the member's, Week and Day each label their two rulers with their zones,
+ * and the labels stay in view however far the hours scroll: the rulers were as tall as the pane, not as
+ * their hours, so a heading pinned inside one scrolled away with it once the view opened at 8 AM on a
+ * phone, leaving two unnamed columns of times. One zone draws one ruler, headed by its zone.
+ */
+async function theTwoRulersStayLabelled({ page, url, viewport }) {
+  for (const view of ['week', 'day']) {
+    await open(page, url, 'calendar-week', viewport.width, viewport.height);
+    if (view === 'day') await page.getByRole('button', { name: 'Day', exact: true }).first().click();
+    const heads = await rulerHeadings(page, view);
+    assert.equal(heads.length, 2, `${view}: the scenario shows the member's ruler and the node's`);
+    assert.ok(heads.every((h) => h.text.length > 0) && heads[0].text !== heads[1].text, `${view}: the rulers are headed ${JSON.stringify(heads.map((h) => h.text))}`);
+    for (const h of heads) assert.ok(h.inView, `${view}: scrolled to the evening, the ${h.text} ruler's label is ${-h.top}px above the pane`);
+  }
+  await open(page, url, 'calendar-day', viewport.width, viewport.height);
+  const one = await rulerHeadings(page, 'day');
+  assert.equal(one.length, 1, 'one zone draws one ruler');
+  assert.ok(one[0].text.length > 0, 'the one ruler is headed by its zone');
+}
+
 export const CALENDAR_CHECKS = {
   everyDayOfTheMonthIsReachableByKeyboard,
   theTwoRulersSitSideBySide,
+  theTwoRulersStayLabelled,
   theMonthFits: fits('calendar-month'),
   theWeekFits: fits('calendar-week'),
   theDayFits: fits('calendar-day'),
