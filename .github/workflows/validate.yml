@@ -2509,6 +2509,26 @@ jobs:
           echo "=== internal-service (tail, ratchet noise dropped) ==="
           docker compose logs -t internal-service 2>&1 \
             | grep -vE "ratchet_manager\.rs|endpoint_crypto_container" | tail -120
+      # The dump above is a filtered tail: 120 lines, then greps. The run that
+      # needed it most (job 147934890318, two agents redialling each other in
+      # lockstep for 60 s) kept 200 of the agent's INFO lines and no artifact,
+      # so the supervisor's dial decisions and the SDK's crossing decisions
+      # around the stall were gone. The whole log of every service is kept.
+      - name: Keep the full service logs on failure
+        if: failure()
+        run: |
+          mkdir -p service-logs
+          for service in internal-service server ui; do
+            docker compose logs -t "$service" > "service-logs/$service.log" 2>&1 || true
+          done
+      - name: Upload the full service logs on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: service-logs-${{ matrix.artifact }}
+          path: service-logs/
+          if-no-files-found: error
+          retention-days: 14
       - name: Upload Screenshots on Failure
         if: failure()
         uses: actions/upload-artifact@v4
@@ -2718,6 +2738,26 @@ jobs:
           echo "=== internal-service (tail, ratchet noise dropped) ==="
           docker compose logs -t internal-service 2>&1 \
             | grep -vE "ratchet_manager\.rs|endpoint_crypto_container" | tail -120
+      # The dump above is a filtered tail: 120 lines, then greps. The run that
+      # needed it most (job 147934890318, two agents redialling each other in
+      # lockstep for 60 s) kept 200 of the agent's INFO lines and no artifact,
+      # so the supervisor's dial decisions and the SDK's crossing decisions
+      # around the stall were gone. The whole log of every service is kept.
+      - name: Keep the full service logs on failure
+        if: failure()
+        run: |
+          mkdir -p service-logs
+          for service in internal-service server ui; do
+            docker compose logs -t "$service" > "service-logs/$service.log" 2>&1 || true
+          done
+      - name: Upload the full service logs on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: service-logs-playwright-shard-${{ matrix.shard }}
+          path: service-logs/
+          if-no-files-found: error
+          retention-days: 14
       - name: Upload Playwright Report
         if: failure()
         uses: actions/upload-artifact@v4
