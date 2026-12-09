@@ -443,8 +443,15 @@ const dist = join(root, 'dist');
  * Calendar to the chat: the zone data port's `install` (zone-data.ts), which the page's apps
  * data carries on every signed-in page. The rest of it (the chat install choice, the column's
  * chat picker, the answer-together buttons) is in lazy chunks, off the critical path.
+ *
+ * 361.5 -> 361.9 (2026-12-09; measured 361.8 on two builds, 361.5 at #400's head in the same tree),
+ * the phone audit's follow-ups, all in primitives every page draws, so none can load later: 44px
+ * targets under `pointer: coarse` (the `coarse:` minimums in Button, Input, SelectTrigger and the
+ * dialog and sheet Close, `.tap-target`'s coarse rule and `.tap-floor` in index.css; CSS +0.1, the
+ * class strings in the entry +0.1) and the avatar palette (the `--avatar` tokens and the fallback's
+ * `absent` state). 361.9 leaves ~100 B above it, for the rebuild drift noted at 354.1.
  */
-const BUDGET_KB = 361.5;
+const BUDGET_KB = 361.9;
 
 /**
  * Assets that must stay OFF the critical path, by the file name the build gives them: what a
