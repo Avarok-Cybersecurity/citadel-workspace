@@ -20,7 +20,7 @@
     "macos-agent-dmg": "Notarises and staples the disk image with Apple's notary service and the release's secrets; the dry run exercises it.",
     "linux-agent-packages": "Packages the binary the release's linux-x64 leg already built and smoke-tested; unix-agents builds and gates that binary on every PR, and the dry run exercises the packaging.",
     "windows-agent-msi": "Builds the installer from the release leg's Windows binary and signs it when the Azure signing secrets exist; windows-agent builds and gates that binary on every PR, and the dry run exercises the installer.",
-    "sign-agent-release": "Signs the assembled release assets with the release key; it needs every leg's artefacts, the signing tool is built and tested by validate.yml's release-sign job, and the dry run signs with a throwaway key.",
+    "sign-agent-release": "Signs the assembled release assets with the release key; it needs every leg's artefacts, the signing tool is built and tested by validate.yml's clippy job (its release-tools steps), and the dry run signs with a throwaway key.",
     "publish-agent-release": "Creates the GitHub release and its attestations; nothing exists to publish on a PR, and the UI's contract test holds the asset list it checks.",
     "tenant-worker-deploy": "Runs deploy/tenant-worker/deploy.sh --preflight or the deploy itself with the Cloudflare deploy token, the Stripe key and the first-party signing seed, none of which a PR (or a fork's PR) may receive; every PR runs check-deploy-order.mjs over deploy.sh and deploy.yml, and the throwaway-seed signing step. No PR job runs deploy.sh --dry-run: the Worker's build and gates are exercised first by site-preflight, before any tag or release."
   }
