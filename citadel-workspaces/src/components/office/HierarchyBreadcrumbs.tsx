@@ -29,7 +29,8 @@ function Separator(): JSX.Element {
 export function HierarchyBreadcrumbs({ path, current, onSelect }: HierarchyBreadcrumbsProps): JSX.Element {
   const ancestors: readonly DomainLevel[] = path.slice(0, -1);
   return (
-    <nav aria-label="Breadcrumb" className="min-w-0 flex-1" data-testid="hierarchy-breadcrumbs">
+    // A row of its own below md: beside a header's actions it kept ~42px, and the page's own name read "Da…".
+    <nav aria-label="Breadcrumb" className="min-w-0 flex-1 max-md:basis-full" data-testid="hierarchy-breadcrumbs">
       <ol className="flex min-w-0 items-center gap-[6px]">
         {/* An ancestor shrinks to no less than its button's 28px, the 6px gap and the 14px chevron. */}
         {ancestors.map((level: DomainLevel, index: number) => (

@@ -42,8 +42,8 @@ export const OfficeLayout = ({
   return (
     <div className="h-[calc(100dvh-3.5rem)] overflow-hidden bg-background">
       <div className="h-full flex flex-col">
-        <div className="flex justify-between items-center gap-2 px-4 py-2 border-b border-border bg-card">
-          {/* The page heading is the breadcrumbs' last segment. */}
+        <div className="flex flex-wrap justify-between items-center gap-2 px-4 py-2 border-b border-border bg-card">
+          {/* The page heading is the breadcrumbs' last segment. On a phone it has the first row to itself (HierarchyBreadcrumbs). */}
           <OfficeBreadcrumbs nodeId={nodeId} current={title} />
           {/* What the page below moves up into this row (office-header-slot.ts); takes no room while empty. */}
           <div ref={setHeaderSlot} className="flex min-w-0 max-w-[65%] shrink items-stretch self-stretch empty:hidden" data-testid="office-header-slot" />
