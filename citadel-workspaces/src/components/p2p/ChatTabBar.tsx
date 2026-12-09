@@ -114,9 +114,11 @@ export function ChatTabBar({ tabs, activeTabId, onTabSelect, onTabClose, onTabRe
   const [renamingId, setRenamingId] = useState<string | null>(null);
   const renaming: ChatTab | undefined = tabs.find((t) => t.id === renamingId);
   return (
-    // Below md (a phone's title bar) the tabs give way and scroll; wider, the title bar's chip gives way first.
-    <div className="flex items-center border-b border-surface/50 bg-background max-md:min-w-0">
-      <div className="flex min-w-0 flex-1 items-center overflow-x-auto">
+    // In a title bar the chip gives way first (shrink-[10000]), then the tabs scroll: on a phone, and
+    // beside a docked conversation, where the document's column is narrow at any window width. No
+    // scrollbar, as the room's tabs (TabRow): a classic one would make the bar taller than its row.
+    <div className="flex min-w-0 items-center border-b border-surface/50 bg-background">
+      <div className="flex min-w-0 flex-1 items-center overflow-x-auto overflow-y-hidden [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
       {tabs.map((tab) => (
         <Tab
           key={tab.id}
