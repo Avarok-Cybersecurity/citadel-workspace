@@ -9,23 +9,12 @@ import { act, fireEvent, render, screen } from '@testing-library/react';
 import { TextBubble } from '@/components/p2p/bubbles/TextBubble';
 import type { P2PMessage } from '@/lib/p2p';
 import { LONG_PRESS_MS } from '../use-long-press';
+import { installPointerEventShape } from './doubles/pointer-event-shape';
 import { TOUCH_HIDDEN } from '../use-touch-reveal';
 
 afterEach(() => { vi.useRealTimers(); });
 
-// jsdom has no PointerEvent, so a dispatched pointerdown carried no pointerType and no isPrimary.
-if (typeof window.PointerEvent === 'undefined') {
-  class PointerEventShape extends MouseEvent {
-    readonly pointerType: string;
-    readonly isPrimary: boolean;
-    constructor(type: string, init: PointerEventInit = {}) {
-      super(type, init);
-      this.pointerType = init.pointerType ?? '';
-      this.isPrimary = init.isPrimary ?? false;
-    }
-  }
-  vi.stubGlobal('PointerEvent', PointerEventShape);
-}
+installPointerEventShape();
 
 const message: P2PMessage = { id: 'm1', content: 'hello there', sender_cid: 2n, recipient_cid: 1n, timestamp: 1, index: 0, status: 'delivered', message_type: 'text' };
 const text = (): HTMLElement => screen.getByText('hello there');

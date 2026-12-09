@@ -103,7 +103,7 @@ export function BubbleMenu({ message, isOwn, senderName, copyText, onEdit, onDel
         asChild
         onPointerDown={longPress.onPointerDown} onPointerMove={longPress.onPointerMove}
         onPointerUp={longPress.onPointerUp} onPointerCancel={longPress.onPointerCancel}
-        onClickCapture={longPress.onClickCapture} onClick={reveal.onClick} onContextMenu={onContextMenu} onKeyDown={onKeyDown}
+        onClick={reveal.onClick} onContextMenu={onContextMenu} onKeyDown={onKeyDown}
       >
         <div
           ref={row}

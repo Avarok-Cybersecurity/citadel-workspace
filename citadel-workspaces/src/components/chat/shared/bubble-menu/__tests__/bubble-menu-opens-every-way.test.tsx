@@ -10,23 +10,11 @@ import { TextBubble } from '@/components/p2p/bubbles/TextBubble';
 import type { P2PMessage } from '@/lib/p2p';
 import type { ReactionBinding } from '@/components/chat/shared/reactions/reaction-binding';
 import { LONG_PRESS_MS } from '../use-long-press';
+import { installPointerEventShape } from './doubles/pointer-event-shape';
 
 afterEach(() => { vi.useRealTimers(); });
 
-// jsdom has no PointerEvent, so a dispatched pointerdown carried no pointerType and no isPrimary.
-// The browser's own shape, not a stand-in for anything of ours.
-if (typeof window.PointerEvent === 'undefined') {
-  class PointerEventShape extends MouseEvent {
-    readonly pointerType: string;
-    readonly isPrimary: boolean;
-    constructor(type: string, init: PointerEventInit = {}) {
-      super(type, init);
-      this.pointerType = init.pointerType ?? '';
-      this.isPrimary = init.isPrimary ?? false;
-    }
-  }
-  vi.stubGlobal('PointerEvent', PointerEventShape);
-}
+installPointerEventShape();
 
 /** The action rows, not the reaction bar's emojis or its "+". */
 const isAction = (e: HTMLElement): boolean => !e.hasAttribute('data-emoji') && e.getAttribute('data-testid') !== 'reaction-more';

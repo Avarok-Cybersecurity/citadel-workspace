@@ -5,11 +5,13 @@
  * Radix's own touch long press waits 700 ms, which reads as broken; a press here is the only
  * one, so its handler is skipped (default prevented). The browser's own long-press response is
  * the bubble's job to switch off in CSS (no callout, no selection on a coarse pointer), and the
- * `contextmenu` Android raises for the same press, after ours, is swallowed here. A press that
- * opened the menu does not also click what it was on.
+ * `contextmenu` Android raises for the same press, after ours, is swallowed here. Lifting the
+ * finger that opened the menu neither selects the item now under it nor clicks what it was on
+ * (release-guard).
  */
-import { useCallback, useRef, type MutableRefObject, type PointerEvent, type MouseEvent } from 'react';
+import { useCallback, useEffect, useRef, type MutableRefObject, type PointerEvent, type MouseEvent } from 'react';
 import { isOurs } from './open-menu';
+import { guardRelease, type EndGuard } from './release-guard';
 
 export const LONG_PRESS_MS: number = 450;
 /** Further than this and the finger is scrolling, not pressing. */
@@ -24,7 +26,6 @@ export interface LongPressHandlers {
   onPointerUp: () => void;
   onPointerCancel: () => void;
   onContextMenu: (event: MouseEvent<HTMLElement>) => void;
-  onClickCapture: (event: MouseEvent<HTMLElement>) => void;
 }
 
 interface Press {
@@ -38,6 +39,8 @@ interface Press {
 export function useLongPress(onLongPress: (target: HTMLElement) => void, now: () => number): LongPressHandlers {
   const press: MutableRefObject<Press | null> = useRef<Press | null>(null);
   const firedAt: MutableRefObject<number | null> = useRef<number | null>(null);
+  const endGuard: MutableRefObject<EndGuard | null> = useRef<EndGuard | null>(null);
+  useEffect(() => (): void => { endGuard.current?.(); }, []);
   const cancel: () => void = useCallback((): void => {
     if (press.current !== null) clearTimeout(press.current.timer);
     press.current = null;
@@ -52,13 +55,16 @@ export function useLongPress(onLongPress: (target: HTMLElement) => void, now: ()
       event.preventDefault();
       cancel();
       const target: HTMLElement = event.currentTarget;
+      const pointerId: number = event.pointerId;
       press.current = {
-        pointerId: event.pointerId,
+        pointerId,
         x: event.clientX,
         y: event.clientY,
         timer: setTimeout((): void => {
           press.current = null;
           firedAt.current = now();
+          endGuard.current?.();
+          endGuard.current = guardRelease(target.ownerDocument, pointerId);
           if (typeof navigator.vibrate === 'function') navigator.vibrate(HAPTIC_MS);
           onLongPress(target);
         }, LONG_PRESS_MS),
@@ -73,12 +79,6 @@ export function useLongPress(onLongPress: (target: HTMLElement) => void, now: ()
     onContextMenu: (event: MouseEvent<HTMLElement>): void => {
       if (isOurs(event.nativeEvent)) return;
       if (firedAt.current !== null && now() - firedAt.current < ECHO_MS) event.preventDefault();
-    },
-    onClickCapture: (event: MouseEvent<HTMLElement>): void => {
-      if (firedAt.current === null || now() - firedAt.current >= ECHO_MS) return;
-      firedAt.current = null;
-      event.preventDefault();
-      event.stopPropagation();
     },
   };
 }
