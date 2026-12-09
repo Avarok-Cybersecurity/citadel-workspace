@@ -7,6 +7,9 @@
  * Edit and Reply hand it to the composer instead (menu-focus-handoff); Select text hands it to
  * the selection.
  *
+ * On a touchscreen the button is not drawn until the message is tapped (use-touch-reveal), so a
+ * long press is the menu's gesture there and the button only its discoverable fallback.
+ *
  * The row is the trigger: focusable, so the keyboard can ask for its menu. On a coarse pointer
  * its text is not selectable and the browser's callout is off, or a long press would select a
  * word instead of opening the menu; "Select text" selects it on request.
@@ -24,6 +27,7 @@ import { useMenuFocusHandoff, type MenuFocusHandoff } from '../menu-focus-handof
 import { BubbleMenuContent, type BubbleActions } from './BubbleMenuContent';
 import { isMenuKey, isOurs, isPointless, openMenuAt, pointBelow } from './open-menu';
 import { useLongPress, type LongPressHandlers } from './use-long-press';
+import { useTouchReveal, type TouchReveal } from './use-touch-reveal';
 import { BUBBLE_TEXT_ATTRIBUTE, selectContents } from './select-text';
 
 interface BubbleMenuProps {
@@ -51,6 +55,7 @@ export function BubbleMenu({ message, isOwn, senderName, copyText, onEdit, onDel
   const pendingSelect: MutableRefObject<boolean> = useRef<boolean>(false);
   const openBelow = (from: Element): void => { if (row.current) openMenuAt(row.current, pointBelow(from, isOwn)); };
   const longPress: LongPressHandlers = useLongPress((target: HTMLElement): void => openBelow(target), Date.now);
+  const reveal: TouchReveal = useTouchReveal();
 
   // Selected on request, then selectable until the selection is let go.
   useEffect(() => {
@@ -93,12 +98,12 @@ export function BubbleMenu({ message, isOwn, senderName, copyText, onEdit, onDel
   };
 
   return (
-    <ContextMenu>
+    <ContextMenu onOpenChange={reveal.onOpenChange}>
       <ContextMenuTrigger
         asChild
         onPointerDown={longPress.onPointerDown} onPointerMove={longPress.onPointerMove}
         onPointerUp={longPress.onPointerUp} onPointerCancel={longPress.onPointerCancel}
-        onClickCapture={longPress.onClickCapture} onContextMenu={onContextMenu} onKeyDown={onKeyDown}
+        onClickCapture={longPress.onClickCapture} onClick={reveal.onClick} onContextMenu={onContextMenu} onKeyDown={onKeyDown}
       >
         <div
           ref={row}
@@ -114,7 +119,7 @@ export function BubbleMenu({ message, isOwn, senderName, copyText, onEdit, onDel
           )}
         >
           {children}
-          <div className="reveal-on-hover flex-shrink-0 self-center">
+          <div className={cn('reveal-on-hover flex-shrink-0 self-center', reveal.hiddenClass)}>
             <Button
               variant="ghost" size="icon" aria-label="Message actions" aria-haspopup="menu"
               className="h-[44px] w-[44px] [@media(pointer:fine)]:h-8 [@media(pointer:fine)]:w-8"

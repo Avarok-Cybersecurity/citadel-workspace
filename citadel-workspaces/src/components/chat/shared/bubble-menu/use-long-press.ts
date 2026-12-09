@@ -28,6 +28,8 @@ export interface LongPressHandlers {
 }
 
 interface Press {
+  /** Only this pointer's moves are the finger drifting: WebKit sends a mouse pointermove after a tap. */
+  readonly pointerId: number;
   readonly x: number;
   readonly y: number;
   readonly timer: ReturnType<typeof setTimeout>;
@@ -43,11 +45,15 @@ export function useLongPress(onLongPress: (target: HTMLElement) => void, now: ()
 
   return {
     onPointerDown: (event: PointerEvent<HTMLElement>): void => {
+      // A new press: the last long press's echoes have come or will not, and this press's own
+      // tap must not be taken for one.
+      firedAt.current = null;
       if (event.pointerType === 'mouse' || !event.isPrimary) return;
       event.preventDefault();
       cancel();
       const target: HTMLElement = event.currentTarget;
       press.current = {
+        pointerId: event.pointerId,
         x: event.clientX,
         y: event.clientY,
         timer: setTimeout((): void => {
@@ -60,7 +66,7 @@ export function useLongPress(onLongPress: (target: HTMLElement) => void, now: ()
     },
     onPointerMove: (event: PointerEvent<HTMLElement>): void => {
       const held: Press | null = press.current;
-      if (held !== null && Math.hypot(event.clientX - held.x, event.clientY - held.y) > LONG_PRESS_SLOP_PX) cancel();
+      if (held !== null && event.pointerId === held.pointerId && Math.hypot(event.clientX - held.x, event.clientY - held.y) > LONG_PRESS_SLOP_PX) cancel();
     },
     onPointerUp: cancel,
     onPointerCancel: cancel,
