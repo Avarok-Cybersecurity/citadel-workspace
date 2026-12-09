@@ -61,21 +61,23 @@ async function closeFilter(page: Page): Promise<void> {
 }
 
 /**
- * Where `nodeName` lives, as the names from the workspace root down to its
- * parent (empty for the root itself). Null when the filter answers that no node
- * has that exact name. Throws when the filter could not be asked at all, so an
- * absent filter is never read as an absent node.
- *
- * `filterWaitMs` is how long the filter may take to appear: a page just loaded or
- * reloaded has no sidebar until the workspace arrives, which on a slow runner took
- * longer than one step (run 48344026941: the member's reload, 7 s to the sidebar).
+ * What the sidebar's filter says about `nodeName`: the names from the workspace
+ * root down to its parent (empty for the root itself), that no node has that
+ * exact name, or that it could not be asked yet. "Not ready" is its own answer,
+ * never "no such node": a page still loading after a reload shows no filter,
+ * and an absent filter must not be read as an absent node (run 48161460283).
  */
-export async function findNodePath(page: Page, nodeName: string, filterWaitMs: number): Promise<string[] | null> {
+export type FilterAnswer =
+  | { readonly kind: 'path'; readonly path: string[] }
+  | { readonly kind: 'no-such-node' }
+  | { readonly kind: 'not-ready'; readonly reason: string };
+
+export async function askFilter(page: Page, nodeName: string): Promise<FilterAnswer> {
   const toggle: Locator = page.getByTestId('tree-search-toggle');
-  if (!(await isVisibleWithin(toggle, filterWaitMs))) {
+  if (!(await isVisibleWithin(toggle, STEP_TIMEOUT_MS))) {
     // The filter is offered only when there is something to filter.
-    if (await page.getByTestId('tree-empty').isVisible()) return null;
-    throw new Error('The hierarchy filter is not on screen');
+    if (await page.getByTestId('tree-empty').isVisible()) return { kind: 'no-such-node' };
+    return { kind: 'not-ready', reason: 'The hierarchy filter is not on screen' };
   }
   // Start from a closed filter: results of an earlier query fade out after a
   // new one renders, and must not be read as its answer.
@@ -86,7 +88,7 @@ export async function findNodePath(page: Page, nodeName: string, filterWaitMs: n
   const answered: Locator = page.getByTestId('tree-search-results').or(page.getByTestId('tree-search-empty'));
   if (!(await isVisibleWithin(answered.first(), STEP_TIMEOUT_MS))) {
     await closeFilter(page);
-    throw new Error(`The hierarchy filter did not answer for "${nodeName}"`);
+    return { kind: 'not-ready', reason: `The hierarchy filter did not answer for "${nodeName}"` };
   }
   const showAll: Locator = page.getByTestId('tree-search-show-all');
   if (await showAll.isVisible()) await showAll.click();
@@ -97,7 +99,7 @@ export async function findNodePath(page: Page, nodeName: string, filterWaitMs: n
   const match: string[] | undefined = titles
     .map((title: string) => title.split(PATH_SEPARATOR))
     .find((segments: string[]) => segments[segments.length - 1] === nodeName);
-  return match ? match.slice(0, -1) : null;
+  return match ? { kind: 'path', path: match.slice(0, -1) } : { kind: 'no-such-node' };
 }
 
 /** Click down `path` (root first) and then `nodeName`. Returns the node's id, or null if a step failed. */
@@ -114,45 +116,50 @@ async function walkTo(page: Page, path: string[], nodeName: string): Promise<str
   return selectRow(treeRow(page, nodeName, path.length + 1).first());
 }
 
-/** What is left of a caller's budget for one wait, never less than one step. */
-function untilDeadline(deadline: number): number {
-  return Math.max(STEP_TIMEOUT_MS, deadline - Date.now());
-}
-
 /**
  * Bring `nodeName` on screen by selecting it, and return its node id. Retries
  * until `timeout`, because a node just created round-trips to the server before
- * the sidebar knows about it. Null when it never appeared.
+ * the sidebar knows about it, and a page just reloaded shows no sidebar for a
+ * while. Null when it never appeared.
  */
 export async function revealNode(page: Page, nodeName: string, timeout = 10_000): Promise<string | null> {
   const deadline: number = Date.now() + timeout;
+  let last: FilterAnswer | null = null;
   do {
     const onScreen: Locator = treeRow(page, nodeName).first();
     if (await onScreen.isVisible()) {
       const id: string | null = await selectRow(onScreen);
       if (id !== null) return id;
     }
-    const path: string[] | null = await findNodePath(page, nodeName, untilDeadline(deadline));
-    if (path !== null) {
-      const id: string | null = await walkTo(page, path, nodeName);
+    const answer: FilterAnswer = await askFilter(page, nodeName);
+    if (answer.kind === 'path') {
+      const id: string | null = await walkTo(page, answer.path, nodeName);
       if (id !== null) {
-        console.log(`  [Tree] Revealed "${nodeName}" (${[...path, nodeName].join(PATH_SEPARATOR)})`);
+        console.log(`  [Tree] Revealed "${nodeName}" (${[...answer.path, nodeName].join(PATH_SEPARATOR)})`);
         return id;
       }
     }
+    last = answer;
     await sleep(RETRY_INTERVAL_MS);
   } while (Date.now() < deadline);
-  console.log(`  [Tree] "${nodeName}" could not be revealed`);
+  console.log(`  [Tree] "${nodeName}" could not be revealed${last?.kind === 'not-ready' ? ` (${last.reason})` : ''}`);
   return null;
 }
 
-/** Whether the workspace has no node named `nodeName`, waiting up to `timeout` for one to go. */
+/**
+ * Whether the workspace has no node named `nodeName`, waiting up to `timeout`
+ * for one to go. Throws when the filter could not be asked by then: a filter
+ * that never answered says nothing about the node.
+ */
 export async function nodeAbsentFromWorkspace(page: Page, nodeName: string, timeout = 10_000): Promise<boolean> {
   const deadline: number = Date.now() + timeout;
+  let last: FilterAnswer;
   do {
-    if ((await findNodePath(page, nodeName, untilDeadline(deadline))) === null && !(await treeRow(page, nodeName).first().isVisible())) return true;
+    last = await askFilter(page, nodeName);
+    if (last.kind === 'no-such-node' && !(await treeRow(page, nodeName).first().isVisible())) return true;
     await sleep(RETRY_INTERVAL_MS);
   } while (Date.now() < deadline);
+  if (last.kind === 'not-ready') throw new Error(last.reason);
   return false;
 }
 
