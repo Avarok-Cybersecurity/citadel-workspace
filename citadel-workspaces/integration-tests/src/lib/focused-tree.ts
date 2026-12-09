@@ -65,10 +65,14 @@ async function closeFilter(page: Page): Promise<void> {
  * parent (empty for the root itself). Null when the filter answers that no node
  * has that exact name. Throws when the filter could not be asked at all, so an
  * absent filter is never read as an absent node.
+ *
+ * `filterWaitMs` is how long the filter may take to appear: a page just loaded or
+ * reloaded has no sidebar until the workspace arrives, which on a slow runner took
+ * longer than one step (run 48344026941: the member's reload, 7 s to the sidebar).
  */
-export async function findNodePath(page: Page, nodeName: string): Promise<string[] | null> {
+export async function findNodePath(page: Page, nodeName: string, filterWaitMs: number): Promise<string[] | null> {
   const toggle: Locator = page.getByTestId('tree-search-toggle');
-  if (!(await isVisibleWithin(toggle, STEP_TIMEOUT_MS))) {
+  if (!(await isVisibleWithin(toggle, filterWaitMs))) {
     // The filter is offered only when there is something to filter.
     if (await page.getByTestId('tree-empty').isVisible()) return null;
     throw new Error('The hierarchy filter is not on screen');
@@ -110,6 +114,11 @@ async function walkTo(page: Page, path: string[], nodeName: string): Promise<str
   return selectRow(treeRow(page, nodeName, path.length + 1).first());
 }
 
+/** What is left of a caller's budget for one wait, never less than one step. */
+function untilDeadline(deadline: number): number {
+  return Math.max(STEP_TIMEOUT_MS, deadline - Date.now());
+}
+
 /**
  * Bring `nodeName` on screen by selecting it, and return its node id. Retries
  * until `timeout`, because a node just created round-trips to the server before
@@ -123,7 +132,7 @@ export async function revealNode(page: Page, nodeName: string, timeout = 10_000)
       const id: string | null = await selectRow(onScreen);
       if (id !== null) return id;
     }
-    const path: string[] | null = await findNodePath(page, nodeName);
+    const path: string[] | null = await findNodePath(page, nodeName, untilDeadline(deadline));
     if (path !== null) {
       const id: string | null = await walkTo(page, path, nodeName);
       if (id !== null) {
@@ -141,7 +150,7 @@ export async function revealNode(page: Page, nodeName: string, timeout = 10_000)
 export async function nodeAbsentFromWorkspace(page: Page, nodeName: string, timeout = 10_000): Promise<boolean> {
   const deadline: number = Date.now() + timeout;
   do {
-    if ((await findNodePath(page, nodeName)) === null && !(await treeRow(page, nodeName).first().isVisible())) return true;
+    if ((await findNodePath(page, nodeName, untilDeadline(deadline))) === null && !(await treeRow(page, nodeName).first().isVisible())) return true;
     await sleep(RETRY_INTERVAL_MS);
   } while (Date.now() < deadline);
   return false;
