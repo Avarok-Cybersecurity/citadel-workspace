@@ -75,6 +75,7 @@ function OfficeHeader() {
   );
 }
 
+/** @type {readonly import('@/lib/node-tabs/tab-list').NodeTab[]} */
 const MOVED_TABS = [{ key: 'content', kind: 'content' }, { key: 'chat', kind: 'chat' }, { key: 'app:calendar', kind: 'app', appId: 'calendar' }];
 /** The node's tab row moved up into the header, as NodeTabs moves it while a chat shows a document beside it. */
 function MovedTabs() {
