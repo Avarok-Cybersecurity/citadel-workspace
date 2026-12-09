@@ -10,14 +10,11 @@ import { clearNotificationsFor } from './notification-cleanup';
 import { recordWithoutLosingIt } from './record-incoming';
 import { instanceManager } from '../multi-instance';
 import { debugLog } from '@/lib/debug-config';
-import { addOutgoing, removeOutgoing, removeOutgoingForPeer, type OutgoingContext } from './outgoing-mutations';
+import { addOutgoing, removeOutgoing, removeOutgoingForPeer, resendDue, type OutgoingContext } from './outgoing-mutations';
+import { pendingList, outgoingList } from './account-lists';
+import type { ReadBeforeWrite } from './read-before-write';
 import { OUTGOING_POLL_INTERVAL_MS } from './constants';
-import type {
-  PendingPeerRequest,
-  OutgoingPeerRequest,
-  KVPendingEntry,
-  PeerRegisterNotification,
-} from './types';
+import type { PendingPeerRequest, OutgoingPeerRequest, KVPendingEntry, PeerRegisterNotification } from './types';
 import {
   getCurrentSessionCid,
   getFilteredPendingRequests,
@@ -29,21 +26,10 @@ import {
   removePendingById,
   removePendingByPeerCid,
 } from './state';
-import {
-  persistPendingToLocalDB,
-  loadPendingFromLocalDB,
-  persistOutgoingToLocalDB,
-  loadOutgoingFromLocalDB,
-} from './persistence';
+import { loadPendingFromLocalDB, loadOutgoingFromLocalDB } from './persistence';
 import { everyKeyWasRead } from './initialisation';
 import type { LoadOutcome } from './local-db-client';
-import {
-  createNotificationWithCallbacks,
-  processIncomingNotification,
-  executeAcceptRequest,
-  executeDeclineRequest,
-  processPollRequest,
-} from './lifecycle';
+import { createNotificationWithCallbacks, processIncomingNotification, executeAcceptRequest, executeDeclineRequest } from './lifecycle';
 import { setupEventListeners } from './event-handlers';
 
 class PeerRegistrationStore {
@@ -54,6 +40,14 @@ class PeerRegistrationStore {
   private isInitializedFlag: boolean = false;
   private initializationPromise: Promise<void> | null = null;
   private pollIntervalId: NodeJS.Timeout | null = null;
+  private readonly pending: ReadBeforeWrite<PendingPeerRequest> = pendingList({
+    kv: this.pendingKVRequests, current: () => this.pendingRequests,
+    replace: (next) => { this.pendingRequests = next; }, surfaced: (added) => this.surfacePending(added),
+  });
+  private readonly outgoing: ReadBeforeWrite<OutgoingPeerRequest> = outgoingList({
+    kv: this.pendingKVRequests, current: () => this.outgoingRequests,
+    replace: (next) => { this.outgoingRequests = next; }, surfaced: () => this.emitOutgoingUpdate(),
+  });
 
   private constructor() {
     setupEventListeners({
@@ -65,6 +59,7 @@ class PeerRegistrationStore {
       removeRequestByPeerCid: (cid) => this.removeRequestByPeerCid(cid),
       isInitialized: () => this.isInitializedFlag,
       getPendingKVRequests: () => this.pendingKVRequests,
+      readCurrentAccount: async () => { await Promise.all([this.pending.read(), this.outgoing.read()]); },
     });
   }
 
@@ -115,8 +110,8 @@ class PeerRegistrationStore {
 
   private outgoingCtx(): OutgoingContext {
     return {
-      requests: this.outgoingRequests,
-      kv: this.pendingKVRequests,
+      current: (): OutgoingPeerRequest[] => this.outgoingRequests,
+      stored: this.outgoing,
       setRequests: (next: OutgoingPeerRequest[]): void => { this.outgoingRequests = next; },
       broadcast: (): Promise<void> => this.emitOutgoingUpdate(),
     };
@@ -139,10 +134,8 @@ class PeerRegistrationStore {
     if (!request) return;
     this.pendingRequests.push(request);
     debugLog('PeerRegistrationStore', '[P2P] Added pending request', request);
-    await recordWithoutLosingIt(request, this.pendingRequests, this.pendingKVRequests, (r) =>
-      this.createNotificationForRequest(r),
-    );
-    await this.emitUpdate();
+    await recordWithoutLosingIt(request, () => this.pending.write(), (r) =>
+      this.createNotificationForRequest(r), () => this.emitUpdate());
   }
 
   public async acceptRequest(requestId: string): Promise<void> {
@@ -165,19 +158,27 @@ class PeerRegistrationStore {
   }
 
   public async removeRequestByPeerCid(peerCid: bigint): Promise<void> {
-    const before: PendingPeerRequest[] = this.pendingRequests;
-    this.pendingRequests = removePendingByPeerCid(this.pendingRequests, peerCid);
-    if (this.pendingRequests.length !== before.length) {
+    const before: PendingPeerRequest[] = this.pending.drop((list: PendingPeerRequest[]) => removePendingByPeerCid(list, peerCid));
+    const changed: boolean = this.pendingRequests.length !== before.length;
+    if (changed) {
       debugLog('PeerRegistrationStore', 'Removed requests from peer', peerCid.toString());
       clearNotificationsFor(before, this.pendingRequests);
       await this.emitUpdate();
-      await persistPendingToLocalDB(this.pendingRequests, this.pendingKVRequests);
     }
+    // An unread key may hold this peer's request even when memory does not.
+    if (changed || this.pending.unread()) await this.pending.write();
   }
 
   public async refreshNotificationsForCurrentSession(): Promise<void> {
     const requests: PendingPeerRequest[] = await this.getPendingRequests();
     for (const r of requests) this.createNotificationForRequest(r);
+    await this.emitUpdate();
+  }
+
+  /** Stored requests a late read found: shown as if they had just arrived. */
+  private async surfacePending(added: PendingPeerRequest[]): Promise<void> {
+    const own: bigint | null = await getCurrentSessionCid();
+    for (const r of added) if (r.cid === own) this.createNotificationForRequest(r);
     await this.emitUpdate();
   }
 
@@ -190,28 +191,18 @@ class PeerRegistrationStore {
   }
 
   private async removeRequest(requestId: string): Promise<void> {
-    const before: PendingPeerRequest[] = this.pendingRequests;
-    this.pendingRequests = removePendingById(this.pendingRequests, requestId);
+    const before: PendingPeerRequest[] = this.pending.drop((list: PendingPeerRequest[]) => removePendingById(list, requestId));
     clearNotificationsFor(before, this.pendingRequests);
     // Announce first: a write that times out or is refused must not keep a
     // removed request on screen until reload. The rejection still reaches the caller.
     await this.emitUpdate();
-    await persistPendingToLocalDB(this.pendingRequests, this.pendingKVRequests);
+    await this.pending.write();
   }
 
   private async pollAndResend(): Promise<void> {
     if (!instanceManager.isLeader) return;
     await this.loadOutgoingFromLocalDB();
-    const now: number = Date.now();
-    if (this.outgoingRequests.length === 0) return;
-    debugLog('PeerRegistrationStore', 'Poll checking', this.outgoingRequests.length, 'outgoing requests');
-    let needsPersist: boolean = false;
-    for (const request of this.outgoingRequests) {
-      const result: "remove" | "updated" | "skip" = await processPollRequest(request, now);
-      if (result === 'remove') { await this.removeOutgoingRequest(request.id); needsPersist = true; }
-      else if (result === 'updated') { needsPersist = true; }
-    }
-    if (needsPersist) await persistOutgoingToLocalDB(this.outgoingRequests, this.pendingKVRequests);
+    await resendDue(this.outgoingCtx(), Date.now());
   }
 
   private async loadFromLocalDB(): Promise<LoadOutcome> {

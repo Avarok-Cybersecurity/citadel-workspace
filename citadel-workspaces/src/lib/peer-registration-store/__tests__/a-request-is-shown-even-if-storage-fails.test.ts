@@ -19,6 +19,16 @@ import { describe, it, expect, beforeEach, vi, type Mock } from 'vitest';
 
 const persist: Mock = vi.fn();
 
+// The write reads the account's key first; an agent with nothing stored
+// answers that read, so only the (mocked) write decides each case.
+vi.mock('@/lib/websocket-service', () => ({
+  websocketService: {
+    sendMessage: vi.fn(async (m: Record<string, unknown>): Promise<void> => {
+      (await import('@/test-utils/local-db-answers')).answerLocalDB(m, 'empty');
+    }),
+  },
+}));
+
 vi.mock('../persistence', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../persistence')>()),
   persistPendingToLocalDB: (...args: unknown[]): unknown => persist(...args),

@@ -189,7 +189,12 @@ export async function acceptRegistrationRequest(
 
   debugLog('P2PRegistrationService', `[P2P] Accepting registration from ${peerUsername || peerCid.toString()}`);
   await registerPeer(peerCid, pendingRequests);
-  await peerRegistrationStore.removeRequestByPeerCid(peerCid);
+  // Bookkeeping, after the accept has happened on the wire. A store that cannot
+  // write its list rejected here, and the accept stopped before it announced
+  // itself and dialled the peer: the "held notification could not be handled".
+  await peerRegistrationStore.removeRequestByPeerCid(peerCid).catch((error: unknown): void => {
+    debugLog('P2PRegistrationService', 'Accepted; could not update the stored request list', error);
+  });
 
   if (registeredPeers) {
     const peer: Peer = registeredPeers.get(peerCid) || peerRecord(peerCid, peerUsername, true);

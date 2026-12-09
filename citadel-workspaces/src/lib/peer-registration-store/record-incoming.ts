@@ -1,7 +1,6 @@
 import { debugLog } from '@/lib/debug-config';
-import { persistPendingToLocalDB } from './persistence';
 import { getCurrentSessionCid } from './state';
-import type { PendingPeerRequest, KVPendingEntry } from './types';
+import type { PendingPeerRequest } from './types';
 
 /**
  * Store an incoming request, and never let storing it hide it.
@@ -21,15 +20,15 @@ import type { PendingPeerRequest, KVPendingEntry } from './types';
  */
 export async function recordWithoutLosingIt(
   request: PendingPeerRequest,
-  pending: PendingPeerRequest[],
-  pendingKV: Map<string, KVPendingEntry>,
+  persist: () => Promise<void>,
   notify: (request: PendingPeerRequest) => void,
+  announce: () => Promise<void>,
 ): Promise<void> {
-  try {
-    await persistPendingToLocalDB(pending, pendingKV);
-  } catch (error) {
+  // Started first, awaited last: the write reads the account's key before it
+  // writes (read-before-write.ts), and a slow read must not hold up the card.
+  const persisted: Promise<void> = persist().catch((error: unknown): void => {
     debugLog('PeerRegistrationStore', 'Could not persist pending requests; showing anyway:', error);
-  }
+  });
 
   try {
     const currentCid: bigint | null = await getCurrentSessionCid();
@@ -37,4 +36,6 @@ export async function recordWithoutLosingIt(
   } catch (error) {
     debugLog('PeerRegistrationStore', 'Could not read the session cid; showing anyway:', error);
   }
+  await announce();
+  await persisted;
 }
