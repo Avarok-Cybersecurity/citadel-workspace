@@ -132,7 +132,9 @@ case "$*" in
   *) echo "npx refused: $*" >>"$STATE/log"; exit 99 ;;
 esac
 EOF
-  chmod +x "$bin"/*
+  # Only the stand-ins written above: chmod follows a symlink, and the real tools linked in are
+  # root-owned on Linux (EPERM there; on the Mac they resolve to the user's Homebrew copies).
+  find "$bin" -maxdepth 1 -type f -exec chmod +x {} +
 }
 
 # run <scripts-dir> <bin> <release_at> <archive-dir> -> sets OUT, CODE, STATE
