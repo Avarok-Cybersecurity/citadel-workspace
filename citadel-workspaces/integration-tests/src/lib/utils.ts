@@ -160,3 +160,16 @@ export async function pollUntil(
     await new Promise((resolve): void => { setTimeout(resolve, intervalMs); });
   }
 }
+
+/**
+ * What is left of a caller's budget for one inner wait, never less than `floorMs`.
+ *
+ * A helper that waits a fixed time inside a caller's larger deadline ends the
+ * caller early whenever the page is slower than that one wait: revealNode was
+ * given 60s after a reload and its filter lookup gave up after 5s (run
+ * 48161460283). An inner wait takes the caller's remaining time instead, so a
+ * thing that never comes still fails, at the caller's deadline.
+ */
+export function untilDeadline(deadline: number, floorMs: number): number {
+  return Math.max(floorMs, deadline - Date.now());
+}

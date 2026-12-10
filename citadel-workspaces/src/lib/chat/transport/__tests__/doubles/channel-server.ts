@@ -9,7 +9,7 @@
  */
 import * as messaging from '@/lib/workspace-service/messaging-operations';
 import * as signals from '@/lib/workspace-service/group-chat-signals';
-import { REACTION_EMOJIS } from '@/lib/reactions/reaction-state';
+import { REACTION_EMOJIS } from '@/lib/reactions/reaction-emojis';
 import type { ProtocolSender } from '@/lib/workspace-service/workspace-operations';
 import { handleGroupVariants } from '@/lib/workspace-response-handler/group-handlers';
 import { eventEmitter } from '@/lib/event-emitter';
