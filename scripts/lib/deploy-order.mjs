@@ -24,8 +24,9 @@ export const REFUSALS = [
 /** Commands that change Cloudflare, none of which may run before --preflight stops. */
 export const CHANGES = [
   ['the D1 migrations', /\bd1 migrations apply\b/],
-  ['the upload', /^\s*wr deploy(?!.*--dry-run)/],
-  ['a secret write', /^\s*(wr|npx --no-install wrangler) secret (put|bulk|delete)\b/],
+  // cf_retry (cf-retry.sh) may prefix a call; a change is still a change.
+  ['the upload', /^\s*(cf_retry )?wr deploy(?!.*--dry-run)/],
+  ['a secret write', /^\s*(cf_retry )?(wr|npx --no-install wrangler) secret (put|bulk|delete)\b/],
 ];
 
 function closure(jobs, name, seen = new Set()) {

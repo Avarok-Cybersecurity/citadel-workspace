@@ -450,8 +450,19 @@ const dist = join(root, 'dist');
  * shared stylesheet carries the z-index scale's role classes and the strip's keyboard-aware offset.
  * The drawer's download row, the agent page's back control and the tree's page entrance load with
  * the signed-in shell, off the critical path.
+ *
+ * 361.5 -> 362.2 (2026-12-08; measured 362.1, all of it the shared stylesheet, 24.3 KB), the
+ * phone chat: touch-controls.css (the 16px floor that stops iOS zooming on focus, which the
+ * sign-in fields on the landing page need, so it cannot load later) and the new phone classes
+ * on the shell, top bar, chat header, composer and bubbles, which the one stylesheet carries for
+ * every page. The keyboard tracking (keyboard-inset.ts) was already on the path; it grew by a
+ * few lines. 362.2 leaves ~100 B above it, for the rebuild drift noted at 354.1.
+ *
+ * 362.2 -> 362.4 (2026-12-10; measured 362.3), the two entries above together: each was measured
+ * from 361.5 without the other, and #393 (network signals, z-index roles, keyboard-aware strip)
+ * merged after #392 (phone chat classes, 16px floor). 362.4 keeps the ~100 B drift margin.
  */
-const BUDGET_KB = 362.0;
+const BUDGET_KB = 362.4;
 
 /**
  * Assets that must stay OFF the critical path, by the file name the build gives them: what a

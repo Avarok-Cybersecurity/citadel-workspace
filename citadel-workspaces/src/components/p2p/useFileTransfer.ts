@@ -205,7 +205,7 @@ export function useFileTransfer({
       const stored: boolean = await sendToTheirStorageNow(BigInt(peerCid), selectedFile);
       if (!stored) throw new Error('Their agent did not confirm it stored the file; it was not added.');
       // Said, not just closed (UX review, finding 3).
-      toast.success(`Put ${selectedFile.name} in your shared storage`, { description: 'Find it in the File Manager.' });
+      toast.success(`Saved an encrypted copy of ${selectedFile.name} to shared storage`, { description: 'Find it in the File Manager.' });
       handleRemoveFile();
       onClose();
     } catch (err) {

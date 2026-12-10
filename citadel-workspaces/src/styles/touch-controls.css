@@ -1,0 +1,42 @@
+/**
+ * No zoom on focus: every text control is at least 16px on a touch or phone-sized screen.
+ *
+ * iOS Safari zooms the page in whenever a focused input, textarea or select computes under 16px,
+ * and never zooms back out on blur. The app's root is 14px (appearance-settings.ts), so `text-sm`
+ * is 12.25px and `text-base` 14px: tapping the chat composer zoomed the page, cut it off on the
+ * left, and left it zoomed and shifted after the keyboard closed (owner, iPhone, 2026-12).
+ *
+ * One rule for the whole app rather than a size on each component: a control added tomorrow with
+ * `text-sm` is covered without anyone remembering iOS. `max(16px, 1em)` keeps a control that
+ * inherits a larger size at that size. `!important` because a utility class on the element
+ * (`text-sm`) would otherwise win; this is a floor, and a floor has to hold.
+ *
+ * Not `maximum-scale=1` / `user-scalable=no` in the viewport meta: those also stop a person from
+ * pinch-zooming, which is an accessibility failure (WCAG 1.4.4). Desktop (fine pointer, wide
+ * screen) is untouched. scripts/check-mobile-fit.mjs measures the computed size at 390 and 360px.
+ */
+@media (pointer: coarse), (max-width: 767px) {
+  input:not([type='checkbox'], [type='radio'], [type='range'], [type='color'], [type='file'], [type='button'], [type='submit'], [type='reset'], [type='image'], [type='hidden']),
+  textarea,
+  select,
+  [contenteditable]:not([contenteditable='false']) {
+    font-size: max(16px, 1em) !important;
+  }
+
+  /* Without this, iOS still rubber-bands the body under the fixed shell. */
+  html:has([data-testid='app-shell']),
+  html:has([data-testid='app-shell']) body {
+    overscroll-behavior: none;
+  }
+}
+
+/*
+ * The signed-in shell is fixed over the visual viewport (AppLayout.tsx, keyboard-inset.ts) and
+ * scrolls its own panes, so the document has nothing to scroll. A frame in which #root measured a
+ * few px over the viewport put up a document scrollbar that narrowed every fixed element (the top
+ * bar measured 382 of 390px), and on iOS a scrollable body is what Safari pans when a field takes
+ * focus. Pre-sign-in pages have no app shell and scroll as before.
+ */
+html:has([data-testid='app-shell']) {
+  overflow: hidden;
+}

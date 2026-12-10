@@ -25,8 +25,10 @@ const url = `https://api.cloudflare.com/client/v4/accounts/${config.account_id}/
 const response = await fetch(url, { headers: { Authorization: `Bearer ${token}` } });
 let live = [];
 if (response.status !== 404) {
+  // A 5xx page need not be JSON; its status is what deploy.sh's cf_retry reads ("HTTP 502").
+  if (!response.ok) fail(`reading ${config.name}'s settings: HTTP ${response.status} ${(await response.text()).slice(0, 300)}`);
   const body = await response.json();
-  if (!response.ok || !body.success) fail(`reading ${config.name}'s settings: HTTP ${response.status} ${JSON.stringify(body.errors)}`);
+  if (!body.success) fail(`reading ${config.name}'s settings: HTTP ${response.status} ${JSON.stringify(body.errors)}`);
   live = body.result.bindings.filter((b) => b.type === "durable_object_namespace");
 }
 const refusals = bindingReuseRefusals(live, config);
