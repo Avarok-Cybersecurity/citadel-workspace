@@ -41,7 +41,10 @@ export function listProps(messages: ChatMessage[]): ListProps {
     onReplyMessage: vi.fn(),
     focusComposer: vi.fn(),
     onReactMessage: null,
+    frequentReactions: ['👍', '❤️', '😂', '🎉'],
+    onReactionAdded: vi.fn(),
     awaitingAcceptFrom: null,
+    unreadFromId: null,
   };
 }
 

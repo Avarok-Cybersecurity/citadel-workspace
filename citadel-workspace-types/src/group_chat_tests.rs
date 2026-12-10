@@ -56,3 +56,10 @@ fn an_entrys_clock_never_goes_back() {
     let stale = apply_reaction(&added, &change("🎉", ALICE, false, 10)).unwrap();
     assert_eq!(stale[0].at, 50);
 }
+
+#[test]
+fn an_emoji_added_to_the_set_after_the_first_six_is_accepted() {
+    let added = apply_reaction(&[], &change("🚀", ALICE, true, 1)).expect("in the set");
+    assert_eq!(added.len(), 1);
+    assert!(REACTION_EMOJIS.starts_with(&["👍", "❤️", "😂", "😮", "😢", "🎉"]));
+}
