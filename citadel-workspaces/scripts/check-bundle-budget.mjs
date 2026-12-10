@@ -451,6 +451,14 @@ const dist = join(root, 'dist');
  * The drawer's download row, the agent page's back control and the tree's page entrance load with
  * the signed-in shell, off the critical path.
  *
+ * 361.5 -> 362.0 (2026-12-09; measured 361.9, and 361.4 with master's copies of the changed sources
+ * built in the same tree and restored), events in place of polling: agent health re-read when its
+ * inputs announce a change (health-monitor, health-signals, and the service's announcing client and
+ * initialised flag), the leader's reconnect hearing 'online', and the outbound handler's socket slot
+ * that a registration releases. All of it is what the landing page's socket and its banner run on,
+ * so none of it can load later. The installed-agent watch, which grew most, loads only where it
+ * runs (page-watch-signals), which took this from 362.4 to 361.9.
+ *
  * 361.5 -> 362.2 (2026-12-08; measured 362.1, all of it the shared stylesheet, 24.3 KB), the
  * phone chat: touch-controls.css (the 16px floor that stops iOS zooming on focus, which the
  * sign-in fields on the landing page need, so it cannot load later) and the new phone classes
@@ -461,8 +469,14 @@ const dist = join(root, 'dist');
  * 362.2 -> 362.4 (2026-12-10; measured 362.3), the two entries above together: each was measured
  * from 361.5 without the other, and #393 (network signals, z-index roles, keyboard-aware strip)
  * merged after #392 (phone chat classes, 16px floor). 362.4 keeps the ~100 B drift margin.
+ *
+ * 362.2 -> 362.5 (2026-12-10; measured 362.42), the two entries above merged: the events in place
+ * of polling (+0.5 KB of script: health, the reconnect's 'online', the socket slot) and the phone
+ * chat (+0.7 KB of the shared stylesheet) each sit on the landing path for the reasons given there,
+ * and each raise was measured without the other. 362.5 leaves ~80 B for the rebuild drift noted
+ * at 354.1.
  */
-const BUDGET_KB = 362.4;
+const BUDGET_KB = 362.5;
 
 /**
  * Assets that must stay OFF the critical path, by the file name the build gives them: what a
