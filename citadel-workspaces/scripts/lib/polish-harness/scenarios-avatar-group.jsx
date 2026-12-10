@@ -81,12 +81,15 @@ function Palette() {
 /** The widest initials there are, then ordinary ones, with no picture to hide them. */
 const WIDE = ['Alice Kim', 'Mia Wong', 'Will Moss', 'Wes Winter', 'Marc Brown'].map((name) => ({ username: name.toLowerCase().replace(' ', '-'), name, online: false }));
 
+/** @type {import('@/components/shared/avatar-group/avatar-group-layout').AvatarGroupSize[]} */
+const SIZES_IN_USE = [20, 28, 32];
+
 /** Every size the app draws a group at, with one, two and three digits of "+N", and nobody left over. */
 function Labels() {
   return (
     <Shell>
       <div className="flex flex-col gap-3 bg-card p-4" data-testid="avatar-labels">
-        {[20, 28, 32].flatMap((size) => [5, 12, 40, 124].map((total) => (
+        {SIZES_IN_USE.flatMap((size) => [5, 12, 40, 124].map((total) => (
           <div key={`${size}-${total}`} data-case={`${size}px +${total - 4}`}>
             <AvatarGroup people={WIDE} total={total} layout="stack" size={size} max={5} surface="card" presence={false} noun={{ one: 'member', many: 'members' }} availablePx={null} onOpen={null} />
           </div>
