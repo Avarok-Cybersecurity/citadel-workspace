@@ -1,0 +1,104 @@
+import { strict as assert } from 'node:assert';
+import { assertGroupBesideTheName, barIsMeasured, measureBar } from './checks-avatar-group.mjs';
+
+/**
+ * The node's name is never spent on its tabs. By bounding box against its siblings, for a short name
+ * and a long one three levels down, on Page, Chat and Calendar, with and without a document asking
+ * for the tabs in the bar: the name keeps a width a person can read, and the name, the member
+ * group, the tabs and the actions cover nothing of each other.
+ *
+ * On a phone the bar never has room for the tabs: they stand on their own row right under it. On a
+ * desktop it has, and they move up as before.
+ *
+ * With the keyboard open the chat still ends on the keyboard, with room for its messages: the extra
+ * row comes out of the conversation, not off the bottom of the screen.
+ */
+
+/** NAME_READABLE_PX (top-bar-room.ts), stated here so the rule and its check cannot drift together. */
+const MIN_NAME_PX = 40;
+const MIN_LOG_PX = 60;
+const PHONE_PX = 600;
+/** Where the bar has room for any of these rooms' tabs, with the sidebar and the calendar's side panel open. */
+const ROOMY_PX = 1920;
+const KEYBOARD = { height: 340, pan: 300 };
+const ROOMS = ['short', 'deep'];
+const TABS = ['page', 'chat', 'calendar'];
+const r = Math.round;
+const overlap = (a, b) => a.left < b.right - 0.5 && b.left < a.right - 0.5 && a.top < b.bottom - 0.5 && b.top < a.bottom - 0.5;
+const at = (b) => `[${r(b.left)}..${r(b.right)}, ${r(b.top)}..${r(b.bottom)}]`;
+
+const tabRow = () => {
+  const row = document.querySelector('[data-testid="node-tab-row"]');
+  const b = row.getBoundingClientRect();
+  return { left: b.left, right: b.right, top: b.top, bottom: b.bottom, inHeader: row.dataset.inHeader === 'true' };
+};
+
+function assertNothingCovers(m, tabs, where) {
+  const kept = Math.min(m.nameNatural, MIN_NAME_PX);
+  assert.ok(m.name.width >= kept - 0.5, `${where}: the name is ${r(m.name.width)}px wide, under ${kept}px`);
+  const parts = { trail: m.nav, name: m.name, tabs, actions: m.actions, ...(m.group === null ? {} : { group: m.group }) };
+  const names = Object.keys(parts);
+  for (const [i, a] of names.entries()) {
+    for (const b of names.slice(i + 1)) {
+      if (a === 'trail' && b === 'name') continue;
+      assert.ok(!overlap(parts[a], parts[b]), `${where}: the ${a} ${at(parts[a])} and the ${b} ${at(parts[b])} cover each other`);
+    }
+  }
+  assert.ok(m.name.right <= m.nav.right + 0.5, `${where}: the name leaves its trail`);
+}
+
+const open = async (page, url, room, tab, beside) => {
+  await page.goto(`${url('node-bar')}&room=${room}&tab=${tab}&beside=${beside ? 1 : 0}`);
+  await barIsMeasured(page);
+};
+
+const theNameKeepsItsRoom = (room) => async ({ page, url, viewport }) => {
+  for (const tab of TABS) {
+    for (const beside of [false, true]) {
+      const where = `${room} name, ${tab}${beside ? ', a document beside' : ''}, ${viewport.width}px`;
+      await open(page, url, room, tab, beside);
+      const m = await page.evaluate(measureBar);
+      const tabs = await page.evaluate(tabRow);
+      assertGroupBesideTheName(m, where);
+      assertNothingCovers(m, tabs, where);
+      // The chat reports for itself that no document is beside it, so only the other tabs ask.
+      const asks = beside && tab !== 'chat';
+      if (viewport.width < PHONE_PX || !asks) {
+        assert.ok(!tabs.inHeader && Math.abs(tabs.top - m.bar.bottom) <= 1, `${where}: the tabs are not on their own row under the bar (${at(tabs)}, bar ${at(m.bar)})`);
+      } else if (viewport.width >= ROOMY_PX) {
+        assert.ok(tabs.inHeader, `${where}: the bar has room for the tabs, and they did not move up`);
+      }
+    }
+  }
+};
+
+const rect = (page, testid) => page.getByTestId(testid).first().evaluate((el) => el.getBoundingClientRect().toJSON());
+const frames = (page) => page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+
+/** As on iOS: the visual viewport shrinks and pans; the layout viewport keeps its size (mobile-fit-probe.mjs). */
+async function theComposerSitsOnTheKeyboard({ page, url, viewport }) {
+  if (viewport.width >= PHONE_PX) return;
+  await open(page, url, 'deep', 'chat', false);
+  const composer = page.getByTestId('chat-composer');
+  await composer.waitFor({ state: 'visible' });
+  const inner = await page.evaluate(() => window.innerHeight);
+  await composer.locator('textarea').focus();
+  await page.evaluate(([h, top]) => window.__keyboard(h, top), [inner - KEYBOARD.height, KEYBOARD.pan]);
+  await frames(page);
+  const where = `${viewport.width}px, keyboard open`;
+  const visible = { top: KEYBOARD.pan, bottom: KEYBOARD.pan + inner - KEYBOARD.height };
+  const box = await rect(page, 'chat-composer');
+  assert.ok(Math.abs(box.bottom - visible.bottom) <= 1, `${where}: the composer ends at ${r(box.bottom)}, not on the keyboard at ${visible.bottom}`);
+  const m = await page.evaluate(measureBar);
+  const tabs = await page.evaluate(tabRow);
+  assertNothingCovers(m, tabs, where);
+  assert.ok(m.bar.top >= visible.top - 0.5, `${where}: the node's bar is off the top of what is visible`);
+  const log = await page.locator('[data-testid$="-chat-view"]').first().evaluate((el) => el.getBoundingClientRect().height);
+  assert.ok(log >= MIN_LOG_PX, `${where}: the messages keep ${r(log)}px`);
+  await page.evaluate(() => window.__keyboard(null, 0));
+}
+
+export const NODE_BAR_CHECKS = {
+  ...Object.fromEntries(ROOMS.map((room) => [`theNameKeepsItsRoom:${room}`, theNameKeepsItsRoom(room)])),
+  theComposerSitsOnTheKeyboard,
+};

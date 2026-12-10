@@ -12,20 +12,23 @@
  *    riding a keyboard that shrinks and pans the visual viewport, message actions by touch; and with
  *    a mouse at 1280px, every ⋮ still beside its bubble.
  * 3. The node top bar's member group (checks-avatar-group), at 390, 768 and 1280px, with a short name,
- *    a long one, a deep trail and tabs moved up into the bar: by bounding box, the group never
+ *    a long one and a deep trail: by bounding box, the group never
  *    overlaps the name, the tabs or the actions, and shows faces, a count or nothing as the room allows.
+ * 4. The node's name beside its tabs (checks-node-bar), at 390, 360, 768, 1280 and 1920px, light and dark:
+ *    the tabs move up into the bar only where the name keeps its room, and the composer rides the keyboard.
  *
  * Chromium runs each phone width twice, in the browser and as an installed app (display-mode:
  * standalone, emulated); WebKit has no way to emulate it. A real iOS keyboard cannot be opened from
  * Playwright: the visual viewport is driven the way the keyboard drives it (mobile-fit-probe.mjs).
- * POLISH_ENGINES picks engines (CI installs Chromium only). MOBILE_FIT_ONLY=chat, =sweep or =group runs
- * only that part; MOBILE_FIT_SCENARIOS=a,b sweeps only those scenarios (for a local rerun).
+ * POLISH_ENGINES picks engines (CI installs Chromium only). MOBILE_FIT_ONLY=chat, =sweep, =group or
+ * =bar runs only that part; MOBILE_FIT_SCENARIOS=a,b sweeps only those scenarios (for a local rerun).
  */
 import { chromium, webkit, devices } from 'playwright';
 import { serveHarness } from './lib/polish-harness/serve.mjs';
 import { fitProblems, installDrivenViewport } from './lib/polish-harness/mobile-fit-probe.mjs';
 import { MOBILE_CHAT_CHECKS } from './lib/polish-harness/checks-mobile-chat.mjs';
 import { AVATAR_GROUP_GEOMETRY } from './lib/polish-harness/checks-avatar-group.mjs';
+import { NODE_BAR_CHECKS } from './lib/polish-harness/checks-node-bar.mjs';
 
 const PROFILES = { webkit: [webkit, devices['iPhone 15']], chromium: [chromium, devices['Pixel 7']] };
 const engines = (process.env.POLISH_ENGINES ?? 'chromium,webkit').split(',').map((name) => {
@@ -36,9 +39,11 @@ const WIDTHS = [390, 360];
 /** The member group is measured at a phone, a tablet and a desktop width. */
 const GROUP_PHONE_WIDTH = 390;
 const GROUP_WIDE_WIDTHS = [768, 1280];
+/** The tabs beside the name also where the bar has room for them all. */
+const BAR_WIDE_WIDTHS = [...GROUP_WIDE_WIDTHS, 1920];
 const MIN_FONT_PX = 16;
 const sweepOnly = process.env.MOBILE_FIT_ONLY;
-if (sweepOnly !== undefined && !['chat', 'sweep', 'group'].includes(sweepOnly)) throw new Error(`MOBILE_FIT_ONLY must be chat, sweep or group; got '${sweepOnly}'`);
+if (sweepOnly !== undefined && !['chat', 'sweep', 'group', 'bar'].includes(sweepOnly)) throw new Error(`MOBILE_FIT_ONLY must be chat, sweep, group or bar; got '${sweepOnly}'`);
 const runs = (part) => sweepOnly === undefined || sweepOnly === part;
 
 let failures = 0;
@@ -90,6 +95,15 @@ async function group(page, origin, label, viewport) {
   }
 }
 
+async function bar(page, origin, label, viewport) {
+  for (const theme of ['light', 'dark']) {
+    const url = (s) => `${origin}/?s=${s}&theme=${theme}&motion=reduced`;
+    for (const [name, check] of Object.entries(NODE_BAR_CHECKS)) {
+      try { await check({ page, url, viewport }); report(`${name} [${label} ${theme}]`, []); } catch (e) { report(`${name} [${label} ${theme}]`, [e.message]); }
+    }
+  }
+}
+
 const harness = await serveHarness();
 try {
   for (const engine of engines) {
@@ -102,15 +116,17 @@ try {
         if (runs('sweep')) await sweep(page, harness.origin, label);
         if (runs('chat')) await chat(page, harness.origin, label, { width, height: 844 }, true);
         if (runs('group') && width === GROUP_PHONE_WIDTH) await group(page, harness.origin, label, { width, height: 844 });
+        if (runs('bar')) await bar(page, harness.origin, label, { width, height: 844 });
         await context.close();
       }
     }
     const desktop = await browser.newContext({ viewport: { width: 1280, height: 800 }, reducedMotion: 'reduce' });
     if (runs('chat')) await chat(await desktop.newPage(), harness.origin, `${engine} 1280px mouse`, { width: 1280, height: 800 }, false);
     await desktop.close();
-    for (const width of runs('group') ? GROUP_WIDE_WIDTHS : []) {
+    for (const width of runs('group') || runs('bar') ? BAR_WIDE_WIDTHS : []) {
       const wide = await browser.newContext({ viewport: { width, height: 800 }, reducedMotion: 'reduce' });
-      await group(await wide.newPage(), harness.origin, `${engine} ${width}px mouse`, { width, height: 800 });
+      if (runs('group') && GROUP_WIDE_WIDTHS.includes(width)) await group(await wide.newPage(), harness.origin, `${engine} ${width}px mouse`, { width, height: 800 });
+      if (runs('bar')) await bar(await wide.newPage(), harness.origin, `${engine} ${width}px mouse`, { width, height: 800 });
       await wide.close();
     }
     await browser.close();

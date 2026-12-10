@@ -1,0 +1,73 @@
+/**
+ * A node as the app frames it: the real shell (AppLayout), top bar (OfficeLayout), tab row (NodeTabs)
+ * and chat (NodeChat), so checks-node-bar.mjs measures the bar, the tabs and the composer in the
+ * room they share. Nothing is stood in for but the page and the Calendar's content.
+ *
+ * `?tab=page|chat|calendar` chooses the tab (chat). `?room=deep` is a room three levels down with a
+ * long name; otherwise a short name at the top. `?beside=1` says a document stands beside the
+ * chat, which asks for the tabs in the bar: in the app only a wide chat says so, and what must hold
+ * is that the bar refuses them where they would take the name's room.
+ */
+import { useEffect, useState } from 'react';
+import { MemoryRouter } from 'react-router-dom';
+import { startKeyboardInsetTracking } from '@/lib/pwa/keyboard-inset';
+import { TooltipProvider } from '@/components/ui/tooltip';
+import { WorkspaceProvider } from '@/contexts/WorkspaceContext';
+import { PermissionsProvider } from '@/contexts/PermissionsContext';
+import { ConfirmDialogProvider } from '@/components/shared/confirm-dialog';
+import { AppLayout } from '@/components/layout/AppLayout';
+import { OfficeLayout } from '@/components/office/OfficeLayout';
+import { NodeTabs } from '@/components/office/tabs/NodeTabs';
+import { useReportDocumentBeside } from '@/components/chat/pane/document-beside';
+import { deriveTabList } from '@/lib/node-tabs/tab-list';
+import { INSTALLS_UNKNOWN, shownTabs } from '@/lib/node-tabs/installed-tabs';
+import { roster } from './scenarios-avatar-group.jsx';
+import { DEEP, treeNode } from './scenarios-screens.jsx';
+import { WORKSPACE_ROOT_ID } from '@/lib/workspace-constants';
+import { workspaceState } from './workspace-state';
+
+const NOTHING = () => {};
+const CALENDAR = 'net.avarok.calendar';
+const TAB_KEYS = { page: 'content', chat: 'chat', calendar: `app:${CALENDAR}` };
+const ROOMS = {
+  short: { id: 'tech', nodes: { tech: treeNode('tech', WORKSPACE_ROOT_ID, 'Space', 'Technology') } },
+  deep: { id: 'standup', nodes: DEEP.nodes },
+};
+
+function Beside({ children }) {
+  useReportDocumentBeside(true);
+  return children;
+}
+
+function NodeBar({ room, tab, beside }) {
+  // As main.tsx starts it for the app: the shell follows the visual viewport.
+  useEffect(() => startKeyboardInsetTracking(), []);
+  const [active, setActive] = useState(TAB_KEYS[tab]);
+  const { id, nodes } = ROOMS[room];
+  const list = deriveTabList({ chatEnabled: true, node: { kind: 'list', appIds: [CALENDAR] }, workspace: { kind: 'absent' } });
+  const model = { list, tabs: shownTabs(list.tabs, INSTALLS_UNKNOWN), active, select: setActive, canConfigure: true, canSetDefault: true, busy: false, change: async () => true };
+  const pane = (text) => { const body = <div className="p-[16px]" data-testid="node-bar-body">{text}</div>; return beside ? <Beside>{body}</Beside> : body; };
+  const state = workspaceState({ nodes, currentUser: { id: 'me', username: 'me', name: 'Me' }, workspace: { id: 'w', name: 'Stealth Inference Research', metadata: new Uint8Array() } });
+  return (
+    <MemoryRouter initialEntries={[`/workspace?nodeId=${id}`]}>
+      <WorkspaceProvider state={state}><PermissionsProvider><ConfirmDialogProvider><TooltipProvider>
+        <AppLayout>
+          <OfficeLayout title={nodes[id].name} nodeId={id} roster={roster(12)} isEditing={false} onEditToggle={NOTHING} canEdit>
+            <NodeTabs model={model} contentView={pane('The page.')} chatChannelId="harness-channel" nodeId={id} roomName={nodes[id].name}
+              currentUserId="me" currentUserName="Me" currentUserCid={1n} rules={null} onAdd={NOTHING} appPanel={() => pane('The calendar.')} />
+          </OfficeLayout>
+        </AppLayout>
+      </TooltipProvider></ConfirmDialogProvider></PermissionsProvider></WorkspaceProvider>
+    </MemoryRouter>
+  );
+}
+
+function one(name, allowed, fallback) {
+  const said = new URLSearchParams(location.search).get(name) ?? fallback;
+  if (!allowed.includes(said)) throw new Error(`?${name}= must be one of ${allowed.join(', ')}; got '${said}'`);
+  return said;
+}
+
+export const NODE_BAR_SCENARIOS = {
+  'node-bar': () => <NodeBar room={one('room', Object.keys(ROOMS), 'short')} tab={one('tab', Object.keys(TAB_KEYS), 'chat')} beside={one('beside', ['0', '1'], '0') === '1'} />,
+};

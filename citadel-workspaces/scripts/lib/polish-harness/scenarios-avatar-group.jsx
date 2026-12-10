@@ -3,10 +3,7 @@
  * MemberAvatar, so checks-avatar-group.mjs can measure the bar at every width and the initials in both
  * themes. The roster is what useDomainMembers would hand BaseOffice.
  */
-import { useContext } from 'react';
-import { createPortal } from 'react-dom';
 import { OfficeLayout } from '@/components/office/OfficeLayout';
-import { OfficeHeaderSlotContext } from '@/components/office/office-header-slot';
 import { AvatarGroup } from '@/components/shared/avatar-group/AvatarGroup';
 import { MemberAvatar } from '@/components/shared/MemberAvatar';
 import { AVATAR_SWATCHES, personAvatarSwatch } from '@/lib/avatar-color';
@@ -24,39 +21,23 @@ const people = (count) => Array.from({ length: count }, (_, i) => {
 });
 
 /** @returns {import('@/hooks/use-domain-members').DomainMembers} */
-const roster = (count) => ({ members: people(count), isLoadingMembers: false, membersUnavailable: false, membersHidden: false });
+export const roster = (count) => ({ members: people(count), isLoadingMembers: false, membersUnavailable: false, membersHidden: false });
 
 const SHALLOW = (name) => ({
   ...DEEP,
   nodes: { tech: treeNode('tech', WORKSPACE_ROOT_ID, 'Office', name) },
 });
 
-function Bar({ state, nodeId, title, count, extra }) {
+function Bar({ state, nodeId, title, count }) {
   return (
     <Shell route={`/workspace?nodeId=${nodeId}`} state={state}>
       {/* Placed as AppLayout's <main> places it: the rest of the row, never wider. */}
       <main className="flex-1 overflow-x-hidden">
         <OfficeLayout title={title} nodeId={nodeId} roster={roster(count)} isEditing={false} onEditToggle={NOTHING} canEdit>
           <p style={{ padding: 16 }}>The page under the header.</p>
-          {extra}
         </OfficeLayout>
       </main>
     </Shell>
-  );
-}
-
-/** A room's tabs, moved up into the bar as NodeTabs does while a document sits beside its chat. */
-function SlotTabs() {
-  const slot = useContext(OfficeHeaderSlotContext);
-  if (slot === null) return null;
-  return createPortal(
-    // Shaped as TabRow's in-header row: it fills the slot and its tabs scroll, never clip.
-    <div className="flex min-w-0 flex-1 items-stretch" data-testid="slot-tabs">
-      <div className="flex min-w-0 flex-1 items-center gap-2 overflow-x-auto overflow-y-hidden">
-        {['Page', 'Chat', 'Calendar', 'Files', 'Whiteboard'].map((t) => <span key={t} className="shrink-0 px-3 py-2 text-sm">{t}</span>)}
-      </div>
-    </div>,
-    slot,
   );
 }
 
@@ -101,10 +82,9 @@ function Labels() {
 
 export const AVATAR_GROUP_SCENARIOS = {
   /** Four levels deep, names as long as people give them: the trail folds and truncates beside 12 members. */
-  'office-header': () => <Bar state={DEEP} nodeId="standup" title={DEEP.nodes.standup.name} count={12} extra={null} />,
-  'office-header-short': () => <Bar state={SHALLOW('Technology')} nodeId="tech" title="Technology" count={12} extra={null} />,
-  'office-header-long': () => <Bar state={SHALLOW(LONG)} nodeId="tech" title={LONG} count={40} extra={null} />,
-  'office-header-slot': () => <Bar state={SHALLOW('Technology')} nodeId="tech" title="Technology" count={12} extra={<SlotTabs />} />,
+  'office-header': () => <Bar state={DEEP} nodeId="standup" title={DEEP.nodes.standup.name} count={12} />,
+  'office-header-short': () => <Bar state={SHALLOW('Technology')} nodeId="tech" title="Technology" count={12} />,
+  'office-header-long': () => <Bar state={SHALLOW(LONG)} nodeId="tech" title={LONG} count={40} />,
   'avatar-palette': Palette,
   'avatar-labels': Labels,
 };

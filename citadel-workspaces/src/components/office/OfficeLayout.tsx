@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { MessageSquare, Settings, Share2 } from "lucide-react";
 import { DisabledWithTooltip } from "@/components/ui/DisabledWithTooltip";
@@ -6,10 +6,10 @@ import { SettingsModal } from "@/components/SettingsModal";
 import { useGuardedNavigate, type GuardedNavigate } from '@/hooks/use-guarded-navigate';
 import { OfficeBreadcrumbs } from './OfficeBreadcrumbs';
 import { useShareLauncher, type ShareLauncher } from '@/components/share/use-share-launcher';
-import { OfficeHeaderSlotContext } from './office-header-slot';
+import { OfficeHeaderSlotContext, type OfficeHeaderSlot } from './office-header-slot';
 import { NodeMemberGroup, rosterHasGroup } from './NodeMemberGroup';
-import { useTopBarRoom } from './use-top-bar-room';
-import type { TopBarRoom } from './top-bar-room';
+import { useTopBarRoom, type BarRoom } from './use-top-bar-room';
+import { TABS_SHARE_MAX } from './top-bar-room';
 import type { DomainMembers } from '@/hooks/use-domain-members';
 
 interface OfficeLayoutProps {
@@ -47,10 +47,15 @@ export const OfficeLayout = ({
   const share: ShareLauncher = useShareLauncher();
   const [trailBox, setTrailBox] = useState<HTMLElement | null>(null);
   const hasGroup: boolean = rosterHasGroup(roster);
-  const room: TopBarRoom | null = useTopBarRoom(trailBox, title, hasGroup);
+  const room: BarRoom | null = useTopBarRoom(trailBox, title, hasGroup);
+  const slot: OfficeHeaderSlot | null = useMemo(
+    (): OfficeHeaderSlot | null => (headerSlot === null || room === null ? null : { element: headerSlot, room: room.tabs }),
+    [headerSlot, room],
+  );
 
   return (
-    <div className="h-[calc(100dvh-3.5rem)] overflow-hidden bg-background">
+    // What is visible under the app's top bar: with an on-screen keyboard open, less than the page (lib/pwa/keyboard-inset.ts).
+    <div className="h-[calc(var(--app-height,100dvh)-3.5rem)] overflow-hidden bg-background">
       <div className="h-full flex flex-col">
         <div className="flex justify-between items-center gap-2 px-4 py-2 border-b border-border bg-card" data-testid="office-header-bar">
           {/* The page heading is the breadcrumbs' last segment; the members sit beside it, sharing
@@ -60,7 +65,7 @@ export const OfficeLayout = ({
             <NodeMemberGroup nodeId={nodeId} roster={roster} availablePx={room?.groupAvailablePx ?? 0} />
           </div>
           {/* What the page below moves up into this row (office-header-slot.ts); takes no room while empty. */}
-          <div ref={setHeaderSlot} className="flex min-w-0 max-w-[65%] shrink items-stretch self-stretch empty:hidden" data-testid="office-header-slot" />
+          <div ref={setHeaderSlot} style={{ maxWidth: `${TABS_SHARE_MAX * 100}%` }} className="flex min-w-0 shrink items-stretch self-stretch empty:hidden" data-testid="office-header-slot" />
           <div className="flex shrink-0 items-center space-x-2" data-testid="office-header-actions">
             {nodeId !== null && (
               <Button
@@ -134,7 +139,7 @@ export const OfficeLayout = ({
           </div>
         </div>
         <div className="flex-1 overflow-y-auto">
-          <OfficeHeaderSlotContext.Provider value={headerSlot}>{children}</OfficeHeaderSlotContext.Provider>
+          <OfficeHeaderSlotContext.Provider value={slot}>{children}</OfficeHeaderSlotContext.Provider>
         </div>
       </div>
 

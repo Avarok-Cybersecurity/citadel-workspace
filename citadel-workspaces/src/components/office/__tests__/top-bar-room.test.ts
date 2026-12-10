@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { NAME_RESERVE_MAX_PX, topBarRoom, type TopBarMeasure } from '../top-bar-room';
+import { NAME_READABLE_PX, NAME_RESERVE_MAX_PX, tabsFitBar, tabsRoom, topBarRoom, type BarMeasure, type TopBarMeasure } from '../top-bar-room';
 
 // Test default (rationale): a desktop-sized box with one ancestor; each case overrides what it is about.
 const room = (over: Partial<TopBarMeasure>): ReturnType<typeof topBarRoom> => topBarRoom({ boxPx: 800, gapPx: 8, trailFixedPx: 74, nameNaturalPx: 120, ...over });
@@ -29,5 +29,30 @@ describe('topBarRoom', () => {
       expect(groupAvailablePx).toBeLessThanOrEqual(previous);
       previous = groupAvailablePx;
     }
+  });
+});
+
+// Test default (rationale): the bar measured beside a document at 1180px, three levels down; each case overrides its own part.
+const fits = (tabsPx: number, over: Partial<BarMeasure>): boolean => tabsFitBar(tabsPx, tabsRoom({ innerPx: 928, actionsPx: 206, gapPx: 7, trailFixedPx: 216, nameNaturalPx: 500, ...over }));
+
+describe('tabsFitBar', () => {
+  it('lets the tabs up where the name stays readable beside them, to the pixel', () => {
+    const left: number = 928 - 206 - 2 * 7 - 216 - NAME_READABLE_PX;
+    expect(fits(left, {})).toBe(true);
+    expect(fits(left + 1, {})).toBe(false);
+  });
+
+  it('keeps them on their own row at phone widths, whatever the name', () => {
+    for (const innerPx of [332, 362]) for (const nameNaturalPx of [20, 500]) expect(fits(434, { innerPx, trailFixedPx: 36, nameNaturalPx })).toBe(false);
+  });
+
+  it('asks no more for a short name than its own width', () => {
+    const left: number = 928 - 206 - 2 * 7 - 216 - 12;
+    expect(fits(left, { nameNaturalPx: 12 })).toBe(true);
+  });
+
+  it('counts tabs past their share of the bar at that share, where their row scrolls', () => {
+    expect(fits(5_000, { innerPx: 1_800 })).toBe(true);
+    expect(fits(5_000, { innerPx: 928 })).toBe(false);
   });
 });
