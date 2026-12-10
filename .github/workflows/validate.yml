@@ -472,25 +472,284 @@ jobs:
   # existing doc gate hangs off `if: matrix.project == 'citadel-workspaces'`,
   # so renaming that matrix leg would silently take the gate with it — the same
   # class of disappearance this job exists to detect.
-  # Tier 0: every cheap gate, in one job that every other job but the stack build waits on.
+  # Tier 0: every cheap gate, in three parallel jobs that every other job but the stack build waits
+  # on, through `fast-gates`, which passes only when all three have.
   #
   # These gates finish in seconds to a few minutes, and they were 58% of red rounds; but they
   # sat in fourteen jobs that tier 2 did not all wait for, and the bundle budget ran as step 10
   # of production-build, ~25 minutes in. A cheap failure now ends the run's spending at the
-  # minute this job ends.
+  # minute Tier 0 ends.
   #
   # Every gate step runs `if: !cancelled() && steps.ready.outcome == 'success'`: it runs
   # whatever an earlier GATE did, so one red run lists every failing gate, and is skipped
   # only when the setup it needs (checkout, install, the two client builds) did not finish.
+  #
+  # Three jobs, not one, because one job ran out of time on a slow hosted runner. 40 green runs
+  # (2026-12-10) took p50 495 s, p99 631 s; then job 149323076397 (PR #393) ran every step
+  # 3.5-4x slower than #393's previous green run and was cancelled at the 30-minute timeout in
+  # the harness type check: nothing hung, the runner was slow. Split by measured cost, each part
+  # is ~150 s of gates plus ~40 s of setup (p50), so a 4x runner finishes in ~14 minutes, and a
+  # normal run's Tier 0 ends ~5 minutes sooner. Each part's timeout is the larger of its p99 x 3
+  # and its share of that slow run x 1.5, rounded up: the second is the larger for all three.
+  # The setup is the same in each, so every gate keeps the dependencies it had in one job.
   fast-gates:
     name: Tier 0 - every cheap gate
-    # Hosted, not the shared Mac. Every other job needs this one, so its wait and its runtime are
+    needs: [fast-gates-lint, fast-gates-types, fast-gates-checks]
+    # Runs when a part failed too, so it fails naming that part; every job that needs it then skips.
+    if: ${{ !cancelled() }}
+    # It only reads a JSON blob; the timeout is the house rule, not a need.
+    timeout-minutes: 5
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Every Tier 0 part passed
+        env:
+          RESULTS: ${{ toJSON(needs) }}
+        run: |
+          set -euo pipefail
+          bad=$(printf '%s' "$RESULTS" | jq -r 'to_entries[] | select(.value.result != "success") | "\(.key)=\(.value.result)"')
+          if [ -n "$bad" ]; then
+            printf 'Tier 0 parts that did not pass:\n%s\n' "$bad"
+            exit 1
+          fi
+          echo "All three Tier 0 parts passed."
+
+  # Tier 0, part 1: the four ESLint runs (citadel-workspaces alone p50 68 s, max 94 s).
+  fast-gates-lint:
+    name: Tier 0 - ESLint, and every declaration typed
+    # p50 184 s, p99 215 s with setup; the slow run spent ~790 s on these steps and its setup.
+    # Hosted, not the shared Mac: Tier 0 is on every run's critical path (see `fast-gates-checks`).
+    timeout-minutes: 20
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+          # the tracking-identifier check reads every commit since the merge base, and the agent
+          # version gate the agent-v* tags and the history between them
+          fetch-depth: 0
+      - uses: ./.github/actions/no-nested-ui-repo
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          # Restore ~/.npm. Without it every job re-downloads 1154 packages;
+          # `npm ci` at this size costs 1-2 min uncached against 20-40s warm,
+          # and this workflow runs it in dozens of jobs per push.
+          cache: npm
+          cache-dependency-path: package-lock.json
+      - uses: ./.github/actions/rust-toolchain
+      - name: Install Workspace Dependencies
+        # Install from root to resolve file: dependencies between workspaces
+        run: npm ci
+        # Each registry request is bounded and retried by .npmrc; this bounds the whole install.
+        timeout-minutes: 15
+      - name: Place the committed WASM glue the agent client imports
+        # The bundle build below resolves it; production-build gets it from the Docker sync.
+        run: scripts/place-committed-wasm-glue.sh
+      - name: Build citadel-internal-service typescript-client
+        # Build the WASM client's TypeScript wrapper first (innermost dependency)
+        # `npm run build` only. A nested `npm ci` inside a directory that is
+        # already a root workspace re-resolves that subtree and unhoists the
+        # root's devDependencies -- which is why an explicit
+        # `npm install eslint@9.39.2` had to follow it, and why removing that
+        # install alone turned this job into exit 127, `.bin/eslint` not found.
+        # The unit-tests job above has never had the nested `npm ci`, and has
+        # never needed the compensating install.
+        run: npm run build
+        working-directory: citadel-internal-service/typescript-client
+      - name: Build citadel-workspace-client-ts
+        id: ready
+        # Build client-ts to generate dist/ with TypeScript declarations
+        run: npm run build
+        working-directory: citadel-workspace-client-ts
+      - name: ESLint - citadel-workspaces
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        # Symlink hoisted packages and use root eslint binary via .bin.
+        # No `npm install eslint@<version>` first, for the same reason as vitest
+        # above: eslint is a root devDependency, so `npm ci` puts it in
+        # `node_modules/.bin/eslint` -- the binary this step already invokes by
+        # absolute path.
+        run: |
+          mkdir -p node_modules/@eslint
+          ln -sf ${{ github.workspace }}/node_modules/@eslint/js node_modules/@eslint/js
+          ln -sf ${{ github.workspace }}/node_modules/globals node_modules/globals
+          ln -sf ${{ github.workspace }}/node_modules/typescript-eslint node_modules/typescript-eslint
+          ${{ github.workspace }}/node_modules/.bin/eslint . --max-warnings 0
+        working-directory: citadel-workspaces
+      - name: ESLint - citadel-workspace-client-ts
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        # Symlink hoisted packages and use root eslint binary via .bin.
+        # No `npm install eslint@<version>` first, for the same reason as vitest
+        # above: eslint is a root devDependency, so `npm ci` puts it in
+        # `node_modules/.bin/eslint` -- the binary this step already invokes by
+        # absolute path.
+        run: |
+          mkdir -p node_modules/@eslint
+          ln -sf ${{ github.workspace }}/node_modules/@eslint/js node_modules/@eslint/js
+          ln -sf ${{ github.workspace }}/node_modules/globals node_modules/globals
+          ln -sf ${{ github.workspace }}/node_modules/typescript-eslint node_modules/typescript-eslint
+          ${{ github.workspace }}/node_modules/.bin/eslint . --max-warnings 0
+        working-directory: citadel-workspace-client-ts
+      - name: ESLint - integration-tests
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        # Symlink hoisted packages and use root eslint binary via .bin.
+        # No `npm install eslint@<version>` first, for the same reason as vitest
+        # above: eslint is a root devDependency, so `npm ci` puts it in
+        # `node_modules/.bin/eslint` -- the binary this step already invokes by
+        # absolute path.
+        run: |
+          mkdir -p node_modules/@eslint
+          ln -sf ${{ github.workspace }}/node_modules/@eslint/js node_modules/@eslint/js
+          ln -sf ${{ github.workspace }}/node_modules/globals node_modules/globals
+          ln -sf ${{ github.workspace }}/node_modules/typescript-eslint node_modules/typescript-eslint
+          ${{ github.workspace }}/node_modules/.bin/eslint . --max-warnings 0
+        working-directory: citadel-workspaces/integration-tests
+
+      - name: Every declaration carries a type
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        # In the LINT job, not with the other gates: this one runs ESLint
+        # programmatically, and the crate-coverage job installs nothing --
+        # it failed there with `Cannot find package 'eslint'` and took the
+        # other twenty-five gates in that job down with it, which is the
+        # same mistake check-service-logs-are-captured made with js-yaml.
+        #
+        # It was a ratchet, because 951 of 1087 files failed these rules
+        # outright and a gate nobody can pass is a gate that gets switched
+        # off. The baseline could only shrink: 7,823 findings, then 251, then
+        # zero. It is a wall now -- the baseline and its --write lever are
+        # gone, and one untyped declaration anywhere in src/ fails this.
+        # `no-explicit-any` is enforced outright in eslint.config.js; there
+        # were nine and they are gone.
+        run: node scripts/check-explicit-types.mjs
+        working-directory: citadel-workspaces
+
+  # Tier 0, part 2: the bindings regeneration (a `cargo test`, p50 76 s uncached), cargo fmt, the
+  # lockfiles, and the three tsc runs and the harness type check.
+  fast-gates-types:
+    name: Tier 0 - Rust bindings and format, TypeScript types
+    # p50 204 s, p99 232 s with setup; the slow run spent ~840 s on these steps and its setup.
+    # Hosted, not the shared Mac: Tier 0 is on every run's critical path (see `fast-gates-checks`).
+    timeout-minutes: 22
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+          # the tracking-identifier check reads every commit since the merge base, and the agent
+          # version gate the agent-v* tags and the history between them
+          fetch-depth: 0
+      - uses: ./.github/actions/no-nested-ui-repo
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          # Restore ~/.npm. Without it every job re-downloads 1154 packages;
+          # `npm ci` at this size costs 1-2 min uncached against 20-40s warm,
+          # and this workflow runs it in dozens of jobs per push.
+          cache: npm
+          cache-dependency-path: package-lock.json
+      - uses: ./.github/actions/rust-toolchain
+      # Dependencies only, keyed on the toolchain and every Cargo.lock/Cargo.toml, for the bindings
+      # check's `cargo test -p citadel-workspace-types` (its citadel_user dev-dependency is the SDK).
+      # Cargo's fingerprints decide what rebuilds, so a miss only compiles more: the verdict is the
+      # same. Saved from master and merge-queue runs only, so PR branches do not crowd the quota.
+      - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2.9.2
+        with:
+          key: tier0-bindings
+          save-if: ${{ github.event_name != 'pull_request' }}
+      - name: Install Workspace Dependencies
+        # Install from root to resolve file: dependencies between workspaces
+        run: npm ci
+        # Each registry request is bounded and retried by .npmrc; this bounds the whole install.
+        timeout-minutes: 15
+      - name: Place the committed WASM glue the agent client imports
+        # The bundle build below resolves it; production-build gets it from the Docker sync.
+        run: scripts/place-committed-wasm-glue.sh
+      - name: Build citadel-internal-service typescript-client
+        # Build the WASM client's TypeScript wrapper first (innermost dependency)
+        # `npm run build` only. A nested `npm ci` inside a directory that is
+        # already a root workspace re-resolves that subtree and unhoists the
+        # root's devDependencies -- which is why an explicit
+        # `npm install eslint@9.39.2` had to follow it, and why removing that
+        # install alone turned this job into exit 127, `.bin/eslint` not found.
+        # The unit-tests job above has never had the nested `npm ci`, and has
+        # never needed the compensating install.
+        run: npm run build
+        working-directory: citadel-internal-service/typescript-client
+      - name: Build citadel-workspace-client-ts
+        id: ready
+        # Build client-ts to generate dist/ with TypeScript declarations
+        run: npm run build
+        working-directory: citadel-workspace-client-ts
+      - name: Cargo Fmt - citadel-workspace-types
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        run: cargo fmt -p citadel-workspace-types --check
+      - name: Cargo Fmt - citadel-workspace-internal-service
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        run: cargo fmt -p citadel-workspace-internal-service --check
+      - name: Cargo Fmt - citadel-workspace-server-kernel
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        run: cargo fmt -p citadel-workspace-server-kernel --check
+      - name: Cargo Fmt - citadel-workspace-executor
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        run: cargo fmt -p citadel-workspace-executor --check
+      - name: Cargo Fmt - citadel-support-signature
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        run: cargo fmt -p citadel-support-signature --check
+      - name: Cargo Fmt - citadel-internal-service workspace
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        run: cargo fmt --all --check
+        working-directory: citadel-internal-service
+
+      - name: Committed bindings match the Rust types (locally runnable)
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        # The `git diff --exit-code` step in the Rust Tests job asserts the same
+        # thing, but only there: a bare `run:` is invisible to
+        # check-preflight-runs-what-ci-runs, so nothing local could say it. A
+        # doc comment expanded on DomainPermissions went stale for 103 commits.
+        run: node scripts/check-committed-bindings-match-the-rust.mjs
+      - name: Every tracked Cargo.lock resolves with --locked
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        # tools/telemetry-read and tools/coupon-admin reach the SDK through path deps, so a
+        # citadel_sdk re-pin elsewhere left their locks stale, and only their own build jobs said
+        # so (run 45010060046). This judges every tracked lock at once; ~35 s on an empty cargo
+        # cache, all of it crate downloads.
+        run: node --test scripts/lib/lockfile-completeness.test.mjs && node scripts/check-lockfiles-are-complete.mjs
+      - name: Run Type Check - citadel-workspaces
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        # Run from root for bundler moduleResolution (needs hoisted react)
+        run: npx tsc -p citadel-workspaces/tsconfig.app.json --noEmit
+      - name: Run Type Check - citadel-workspace-client-ts
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        run: npm run typecheck
+        working-directory: citadel-workspace-client-ts
+      - name: Run Type Check - integration-tests
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        # Symlink playwright for NodeNext resolution. Run in the package's own directory, as the
+        # other type checks are: preflight derives a gate from the directory CI gives its step.
+        run: |
+          mkdir -p node_modules
+          ln -sf ${{ github.workspace }}/node_modules/playwright node_modules/playwright
+          npm run typecheck
+        working-directory: citadel-workspaces/integration-tests
+      - name: Check the harness scenarios gain no type error
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        # The polish-harness scenarios are .jsx, outside every typecheck, and build real components
+        # and app instances by hand: a required option added to one broke three calendar scenarios
+        # silently. Checked as JavaScript against the real types and ratcheted per file and code.
+        run: node scripts/check-harness-types.mjs
+        working-directory: citadel-workspaces
+
+  # Tier 0, part 3: the ~200 other gates, almost all a few seconds each, and the landing bundle
+  # budget's own build (p50 44 s).
+  fast-gates-checks:
+    name: Tier 0 - every other cheap gate
+    # Hosted, not the shared Mac. Every other job needs Tier 0, so its wait and its runtime are
     # on every run's critical path, and the Mac makes both unpredictable: 124 Mac runs since
     # 2026-11-25 took a median 9.2 min, p90 13.4, max 19.4, and 7 were cancelled, including run
-    # 48400248662's, which waited 33 min for a Mac slot and then hit this 20-minute timeout (the
-    # Mac is shared with local agents' builds at load ~40). Perf-sensitive jobs stay off it. The
-    # budget is headroom over the Mac's slowest green run, re-measured on ubuntu-24.04 in this PR.
-    timeout-minutes: 30
+    # 48400248662's, which waited 33 min for a Mac slot and then hit a 20-minute timeout (the
+    # Mac is shared with local agents' builds at load ~40). Perf-sensitive jobs stay off it.
+    # p50 176 s, p99 200 s with setup; the slow run was cancelled before this part's last steps,
+    # and at its 3.7x pace they come to ~740 s.
+    timeout-minutes: 19
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
@@ -544,25 +803,6 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: node scripts/agent-release-state.mjs --pr
         if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
-      - name: Cargo Fmt - citadel-workspace-types
-        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
-        run: cargo fmt -p citadel-workspace-types --check
-      - name: Cargo Fmt - citadel-workspace-internal-service
-        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
-        run: cargo fmt -p citadel-workspace-internal-service --check
-      - name: Cargo Fmt - citadel-workspace-server-kernel
-        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
-        run: cargo fmt -p citadel-workspace-server-kernel --check
-      - name: Cargo Fmt - citadel-workspace-executor
-        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
-        run: cargo fmt -p citadel-workspace-executor --check
-      - name: Cargo Fmt - citadel-support-signature
-        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
-        run: cargo fmt -p citadel-support-signature --check
-      - name: Cargo Fmt - citadel-internal-service workspace
-        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
-        run: cargo fmt --all --check
-        working-directory: citadel-internal-service
       - name: Check crate coverage
         if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
         run: node scripts/check-crate-coverage.mjs
@@ -925,14 +1165,6 @@ jobs:
         # by one rank. `Permission::for_role(Banned)` is empty and Remove hands
         # out nothing, so the granting check refuses neither.
         run: node scripts/check-acting-on-a-member-is-guarded.mjs
-
-      - name: Committed bindings match the Rust types (locally runnable)
-        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
-        # The `git diff --exit-code` step in the Rust Tests job asserts the same
-        # thing, but only there: a bare `run:` is invisible to
-        # check-preflight-runs-what-ci-runs, so nothing local could say it. A
-        # doc comment expanded on DomainPermissions went stale for 103 commits.
-        run: node scripts/check-committed-bindings-match-the-rust.mjs
 
       - name: Request paths do not wait forever
         if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
@@ -1349,30 +1581,6 @@ jobs:
         run: |
           node --test scripts/lib/ci-first-party-root-rules.test.mjs scripts/lib/ci-first-party-key.test.mjs
           node scripts/check-ci-first-party-root-stays-in-ci.mjs
-      - name: Every tracked Cargo.lock resolves with --locked
-        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
-        # tools/telemetry-read and tools/coupon-admin reach the SDK through path deps, so a
-        # citadel_sdk re-pin elsewhere left their locks stale, and only their own build jobs said
-        # so (run 45010060046). This judges every tracked lock at once; ~35 s on an empty cargo
-        # cache, all of it crate downloads.
-        run: node --test scripts/lib/lockfile-completeness.test.mjs && node scripts/check-lockfiles-are-complete.mjs
-      - name: Run Type Check - citadel-workspaces
-        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
-        # Run from root for bundler moduleResolution (needs hoisted react)
-        run: npx tsc -p citadel-workspaces/tsconfig.app.json --noEmit
-      - name: Run Type Check - citadel-workspace-client-ts
-        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
-        run: npm run typecheck
-        working-directory: citadel-workspace-client-ts
-      - name: Run Type Check - integration-tests
-        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
-        # Symlink playwright for NodeNext resolution. Run in the package's own directory, as the
-        # other type checks are: preflight derives a gate from the directory CI gives its step.
-        run: |
-          mkdir -p node_modules
-          ln -sf ${{ github.workspace }}/node_modules/playwright node_modules/playwright
-          npm run typecheck
-        working-directory: citadel-workspaces/integration-tests
       - name: Enforce 250-line file limit
         if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
         # The rule and its skip list live in the script, not here, so the same
@@ -1387,66 +1595,6 @@ jobs:
         # on relative imports, so Node could not load the package at all.
         run: npm test
         working-directory: citadel-workspace-client-ts
-      - name: ESLint - citadel-workspaces
-        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
-        # Symlink hoisted packages and use root eslint binary via .bin.
-        # No `npm install eslint@<version>` first, for the same reason as vitest
-        # above: eslint is a root devDependency, so `npm ci` puts it in
-        # `node_modules/.bin/eslint` -- the binary this step already invokes by
-        # absolute path.
-        run: |
-          mkdir -p node_modules/@eslint
-          ln -sf ${{ github.workspace }}/node_modules/@eslint/js node_modules/@eslint/js
-          ln -sf ${{ github.workspace }}/node_modules/globals node_modules/globals
-          ln -sf ${{ github.workspace }}/node_modules/typescript-eslint node_modules/typescript-eslint
-          ${{ github.workspace }}/node_modules/.bin/eslint . --max-warnings 0
-        working-directory: citadel-workspaces
-      - name: ESLint - citadel-workspace-client-ts
-        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
-        # Symlink hoisted packages and use root eslint binary via .bin.
-        # No `npm install eslint@<version>` first, for the same reason as vitest
-        # above: eslint is a root devDependency, so `npm ci` puts it in
-        # `node_modules/.bin/eslint` -- the binary this step already invokes by
-        # absolute path.
-        run: |
-          mkdir -p node_modules/@eslint
-          ln -sf ${{ github.workspace }}/node_modules/@eslint/js node_modules/@eslint/js
-          ln -sf ${{ github.workspace }}/node_modules/globals node_modules/globals
-          ln -sf ${{ github.workspace }}/node_modules/typescript-eslint node_modules/typescript-eslint
-          ${{ github.workspace }}/node_modules/.bin/eslint . --max-warnings 0
-        working-directory: citadel-workspace-client-ts
-      - name: ESLint - integration-tests
-        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
-        # Symlink hoisted packages and use root eslint binary via .bin.
-        # No `npm install eslint@<version>` first, for the same reason as vitest
-        # above: eslint is a root devDependency, so `npm ci` puts it in
-        # `node_modules/.bin/eslint` -- the binary this step already invokes by
-        # absolute path.
-        run: |
-          mkdir -p node_modules/@eslint
-          ln -sf ${{ github.workspace }}/node_modules/@eslint/js node_modules/@eslint/js
-          ln -sf ${{ github.workspace }}/node_modules/globals node_modules/globals
-          ln -sf ${{ github.workspace }}/node_modules/typescript-eslint node_modules/typescript-eslint
-          ${{ github.workspace }}/node_modules/.bin/eslint . --max-warnings 0
-        working-directory: citadel-workspaces/integration-tests
-
-      - name: Every declaration carries a type
-        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
-        # In the LINT job, not with the other gates: this one runs ESLint
-        # programmatically, and the crate-coverage job installs nothing --
-        # it failed there with `Cannot find package 'eslint'` and took the
-        # other twenty-five gates in that job down with it, which is the
-        # same mistake check-service-logs-are-captured made with js-yaml.
-        #
-        # It was a ratchet, because 951 of 1087 files failed these rules
-        # outright and a gate nobody can pass is a gate that gets switched
-        # off. The baseline could only shrink: 7,823 findings, then 251, then
-        # zero. It is a wall now -- the baseline and its --write lever are
-        # gone, and one untyped declaration anywhere in src/ fails this.
-        # `no-explicit-any` is enforced outright in eslint.config.js; there
-        # were nine and they are gone.
-        run: node scripts/check-explicit-types.mjs
-        working-directory: citadel-workspaces
       - name: A wire field that is read must exist
         if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
         # getVariant hands back Record<string, unknown>, so every property read
@@ -1583,13 +1731,6 @@ jobs:
         run: |
           npm run check:ux-score -- --json "$RUNNER_TEMP/ux-score.json"
           cat "$RUNNER_TEMP/ux-score.json" >> "$GITHUB_STEP_SUMMARY"
-        working-directory: citadel-workspaces
-      - name: Check the harness scenarios gain no type error
-        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
-        # The polish-harness scenarios are .jsx, outside every typecheck, and build real components
-        # and app instances by hand: a required option added to one broke three calendar scenarios
-        # silently. Checked as JavaScript against the real types and ratcheted per file and code.
-        run: node scripts/check-harness-types.mjs
         working-directory: citadel-workspaces
       - name: Check nothing new outside Citadel Docs imports from it
         if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
@@ -3660,6 +3801,9 @@ jobs:
     needs:
       - tier
       - fast-gates
+      - fast-gates-lint
+      - fast-gates-types
+      - fast-gates-checks
       - clippy
       - app-sdk
       - wasm-rebuild-diff
