@@ -28,6 +28,8 @@ env:
   RUST_LOG: "citadel=warn"
   # Skip WASM build in CI (no wasm-pack installed)
   SKIP_WASM_BUILD: "1"
+  # Every job tests the committed WASM package, the one the live site serves (scripts/lib/wasm-pkg.sh).
+  WASM_PKG_SOURCE: committed
   # The agent refuses to start without an explicit WebSocket origin allowlist
   # (see citadel-internal-service/.../io_interface/origin_policy.rs). The dev
   # compose file hardcodes the dev UI's origins; the PRODUCTION compose file
@@ -1213,6 +1215,10 @@ jobs:
       - name: A WASM binary names the wasm-bindgen that made it, read from its producers section
         if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
         run: node --test scripts/lib/wasm-producers.test.mjs
+
+      - name: One WASM package is tested, published and deployed
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        run: node --test scripts/lib/wasm-pkg-source.test.mjs scripts/lib/shipped-wasm.test.mjs
 
       - name: The committed in-page agent matches its source
         run: node scripts/check-agent-wasm-matches-its-source.mjs
@@ -2938,6 +2944,9 @@ jobs:
         run: npm run build
         working-directory: citadel-workspaces
 
+      - name: The production bundle ships the committed WASM
+        run: ./scripts/check-shipped-wasm-is-the-committed-pkg.mjs --expect client,agent citadel-workspaces/dist
+
       - name: Hand the build to the browser gates
         # production-bundle-browser drives Chromium against exactly this dist/; see there.
         uses: actions/upload-artifact@v4
@@ -3046,6 +3055,8 @@ jobs:
         # Shared with publish-images.yml so the two gates cannot drift into testing
         # different things.
         run: ./scripts/smoke-ui-ws.sh ghcr.io/avarok-cybersecurity/citadel-workspace-ui:latest 18080
+      - name: The production image ships the committed WASM
+        run: ./scripts/check-ui-image-wasm.sh ghcr.io/avarok-cybersecurity/citadel-workspace-ui:latest
       - name: Install Chromium for the image smoke
         # The one browser install (its action.yml says what it caches and why).
         uses: ./citadel-workspaces/.github/actions/install-chromium
