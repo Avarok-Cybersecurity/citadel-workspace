@@ -217,6 +217,29 @@ body {
   flex-direction: column;
 }
 
+/* The landing text index.html sends every visitor and crawler (#static-landing), shown until the
+   app's first render replaces it: a calm version of the landing, in its column (Landing.tsx's
+   main: the container, its padding and the text block's width, centred down the page), its fonts
+   and colours, so the hand-off neither flashes nor moves the text block. */
+#static-landing {
+  @apply mx-auto my-auto w-full max-w-[1400px] px-6 py-10 sm:px-8 lg:px-12 font-body text-foreground;
+}
+#static-landing > * {
+  @apply max-w-xl lg:max-w-2xl;
+}
+#static-landing h1 {
+  @apply mb-6 font-sans text-3xl sm:text-4xl font-bold leading-[1.1] tracking-tight text-foreground;
+}
+#static-landing p {
+  @apply mb-4 text-lg leading-relaxed text-muted-foreground;
+}
+#static-landing ul {
+  @apply mt-6 flex flex-col gap-2;
+}
+#static-landing a {
+  @apply text-primary-accent underline underline-offset-4 hover:text-foreground;
+}
+
 /* Custom scrollbar styling */
 ::-webkit-scrollbar {
   width: 8px;

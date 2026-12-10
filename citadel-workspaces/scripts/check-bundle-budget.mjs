@@ -459,12 +459,20 @@ const dist = join(root, 'dist');
  * so none of it can load later. The installed-agent watch, which grew most, loads only where it
  * runs (page-watch-signals), which took this from 362.4 to 361.9.
  *
+ * 361.5 -> 361.7 (2026-12-08; measured 361.61, 0.11 KB over), the landing text index.html carries
+ * for crawlers and no-JS readers styled as a calm version of the landing (#static-landing in
+ * index.css): before it, the first paint was black text on white until the bundle ran. It has to
+ * be in the stylesheet the first paint waits for, so it cannot move off the critical path.
+ *
  * 361.5 -> 362.2 (2026-12-08; measured 362.1, all of it the shared stylesheet, 24.3 KB), the
  * phone chat: touch-controls.css (the 16px floor that stops iOS zooming on focus, which the
  * sign-in fields on the landing page need, so it cannot load later) and the new phone classes
  * on the shell, top bar, chat header, composer and bubbles, which the one stylesheet carries for
  * every page. The keyboard tracking (keyboard-inset.ts) was already on the path; it grew by a
  * few lines. 362.2 leaves ~100 B above it, for the rebuild drift noted at 354.1.
+ *
+ * 362.2 holds (2026-12-10; measured 362.09), the first-paint landing styles above merged with the
+ * phone chat: both in one tree build within 362.2, so neither needs a raise of its own.
  *
  * 362.2 -> 362.4 (2026-12-10; measured 362.3), the two entries above together: each was measured
  * from 361.5 without the other, and #393 (network signals, z-index roles, keyboard-aware strip)
@@ -482,8 +490,14 @@ const dist = join(root, 'dist');
  * document cursors), and the landing page draws people with MemberAvatar (the account rows), so
  * the palette cannot load later. The AvatarGroup and the top bar's member list are in the lazy
  * Office chunk. 362.4 leaves ~170 B above it, for the rebuild drift noted at 354.1.
+ *
+ * 362.5 -> 363.3 (2026-12-10; measured 363.23, one build of them all), the raises above landing
+ * together in #393: the phone chrome and network signals (#393), the phone chat (#392), events in
+ * place of polling (#398), per-person avatar colours (#422) and the first-paint landing styles
+ * (#390). Each was measured with at most one of the others; each keeps the reason given above.
+ * 363.3 leaves ~70 B for the rebuild drift noted at 354.1.
  */
-const BUDGET_KB = 362.5;
+const BUDGET_KB = 363.3;
 
 /**
  * Assets that must stay OFF the critical path, by the file name the build gives them: what a

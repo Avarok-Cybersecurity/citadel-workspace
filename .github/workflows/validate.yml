@@ -3613,6 +3613,15 @@ jobs:
         run: npm run check:reduced-motion
         working-directory: citadel-workspaces
 
+      - name: First paint is the dark ground and a styled landing
+        # With the bundle held, the page paints from index.html and the stylesheet alone: the app's
+        # default theme and type size (written onto <html> at build) and the landing text styled in
+        # the landing's column, in Chromium and WebKit at 390 and 1280 px; then the hand-off to the
+        # app's first render, with no layout shift. It painted white with unstyled text until the
+        # bundle ran (scripts/check-first-paint.mjs).
+        run: npm run check:first-paint
+        working-directory: citadel-workspaces
+
       - name: Accessibility on the pre-auth screens
         # A separate gate from integration-tests' accessibility.spec.ts, which
         # is better but needs a backend and an account -- so when registration
