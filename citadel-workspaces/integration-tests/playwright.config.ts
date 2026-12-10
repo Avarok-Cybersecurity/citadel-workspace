@@ -2,6 +2,7 @@ import { defineConfig, devices } from '@playwright/test';
 import { readFileSync, existsSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { chromiumLaunchEnv } from './src/lib/chromium-env.js';
 
 /**
  * Playwright Test configuration for Citadel Workspaces integration tests.
@@ -93,6 +94,7 @@ export default defineConfig({
 
         /* Match existing browser.ts anti-throttling flags */
         launchOptions: {
+            env: chromiumLaunchEnv(process.env),
             slowMo: isCI ? 0 : 50,
             args: [
                 // Synthetic camera and microphone. Without these a call test
