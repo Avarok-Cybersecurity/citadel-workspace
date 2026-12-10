@@ -34,7 +34,7 @@ import {
   sendMessage,
   verifyMessageReceived,
   sendAndVerifyMessage,
-  waitForP2PReady,
+  requireP2PConnected,
   takeScreenshot,
   setupConsoleCapture,
   config,
@@ -423,10 +423,7 @@ async function runTest(): Promise<boolean> {
 
     // Wait for P2P readiness with tight timeout (test has 300s budget)
     console.log('  Waiting for P2P readiness (ILM channel establishment)...');
-    const u1Ready = await waitForP2PReady(page1, USER1_NAME, USER2_NAME, 30000);
-    if (!u1Ready) {
-      console.log('  WARNING: User1 P2P not confirmed, continuing anyway...');
-    }
+    await requireP2PConnected([{ page: page1, user: USER1_NAME, peer: USER2_NAME }], 30000);
 
     await takeScreenshot(page1, `${USER1_NAME}_phase8_p2p_reestablished`);
     await takeScreenshot(page2, `${USER2_NAME}_phase8_p2p_reestablished`);
