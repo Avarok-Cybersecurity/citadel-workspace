@@ -36,8 +36,8 @@ test('the gate script a heavy job runs selects that job (derived, not listed by 
   assert.ok(groupsFor('citadel-workspaces/integration-tests/src/tests/file-transfer.test.ts').includes('stack'));
 });
 
-test('the agent pointer runs the agents and the integration stack', () => {
-  const groups = groupsFor('citadel-internal-service');
+test("the agent's source runs the agents and the integration stack", () => {
+  const groups = groupsFor('citadel-internal-service/citadel-internal-service/src/lib.rs');
   assert.ok(groups.includes('agents') && groups.includes('stack'), groups.join());
 });
 

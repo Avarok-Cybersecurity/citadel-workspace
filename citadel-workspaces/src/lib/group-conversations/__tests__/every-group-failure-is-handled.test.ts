@@ -27,8 +27,8 @@ import { GROUP_FAILURE_VARIANTS } from '../group-failure-variants';
  * what shipped. "Every listed name is real" passes for a list of one.
  *
  * The generated types are the source of truth rather than the Rust enum: they
- * are what the browser actually receives, and they live in the submodule this
- * package already depends on.
+ * are what the browser actually receives, and they live in the agent's
+ * client, which this package already depends on.
  */
 /**
  * Where the generated types are, tried in order.
@@ -42,7 +42,7 @@ import { GROUP_FAILURE_VARIANTS } from '../group-failure-variants';
  * These are plain filesystem paths, in the order they occur: the package linked
  * into this workspace, the same link one level up (where npm hoists it when the
  * UI is checked out inside the parent, which is what CI does), and the
- * submodule source it is linked from.
+ * folder it is linked from.
  */
 const CANDIDATES: readonly string[] = [
   join('node_modules', 'citadel-internal-service-wasm-client', 'src', 'types'),
@@ -63,7 +63,7 @@ function generatedFailureVariants(): string[] {
   if (dir === null || !existsSync(dir)) {
     throw new Error(
       'the generated types are at none of the known locations, so nothing here was checked. ' +
-        'They are absent in a standalone worktree of this submodule; CI checks out the parent.',
+        'They are committed in citadel-internal-service/typescript-client/src/types.',
     );
   }
   return readdirSync(dir)
@@ -80,8 +80,7 @@ describe('the group failure arm', () => {
     expect(
       dir,
       `the generated types are at none of ${CANDIDATES.length} known locations, so this test ` +
-        'examined nothing. They are absent in a standalone worktree of this submodule; CI ' +
-        'checks out the parent, where they are one level up.',
+        'examined nothing. They are committed in citadel-internal-service/typescript-client/src/types.',
     ).not.toBeNull();
     expect(generatedFailureVariants().length).toBeGreaterThan(5);
   });

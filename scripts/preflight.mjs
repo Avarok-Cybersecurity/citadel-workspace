@@ -129,8 +129,8 @@ try {
 }
 /** Paths this hook judges, and for pre-push the refs git handed it. */
 function changed() {
-  if (tier === 'pre-commit') return { paths: stagedPaths(ROOT, ''), refs: [] };
-  if (tier === 'pre-push') return pushedPaths(ROOT, '', remote, readFileSync(0, 'utf8'));
+  if (tier === 'pre-commit') return { paths: stagedPaths(ROOT), refs: [] };
+  if (tier === 'pre-push') return pushedPaths(ROOT, remote, readFileSync(0, 'utf8'));
   return { paths: [], refs: [] };
 }
 const { paths, refs } = changed();

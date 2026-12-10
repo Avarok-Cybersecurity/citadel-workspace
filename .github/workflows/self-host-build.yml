@@ -57,12 +57,10 @@ jobs:
 
       - name: Clone as INSTALL.md says, without credentials
         run: |
-          git -c credential.helper= clone --quiet --recurse-submodules "https://github.com/${GITHUB_REPOSITORY}" stranger
+          git -c credential.helper= clone --quiet "https://github.com/${GITHUB_REPOSITORY}" stranger
           cd stranger
           git -c credential.helper= fetch --quiet origin "$SHA"
           git checkout --quiet "$SHA"
-          git -c credential.helper= submodule update --init --recursive --quiet
-          git submodule status --recursive
 
       - name: Configure from the example, as INSTALL.md says
         working-directory: stranger

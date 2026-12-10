@@ -153,7 +153,6 @@ any asset without one.
 Key setup (once, by the owner; the private key never enters a repository or a log):
 
 ```sh
-git submodule update --init citadel-internal-service
 cargo run --release --manifest-path tools/release-sign/Cargo.toml -- keygen \
   --private-key ~/citadel-release-mldsa.key \
   --public-key citadel-internal-service/citadel-internal-service/src/updater/release_public_key.txt

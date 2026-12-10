@@ -40,10 +40,9 @@ first come first served: a later arrival never takes it ahead of a waiter.
 
 The only bypass is git's own, `--no-verify`, for one commit or push.
 
-`node scripts/merge-preview.mjs --repo parent|agent` merges every open PR into master
+`node scripts/merge-preview.mjs` merges every open PR into master
 in a scratch clone, names each one that conflicts (a PR that conflicts with its base gets no CI
-run at all), and runs the static gates and TypeScript build on the combination; `agent` merges
-the agent repo's open PRs and moves its pointer inside the parent's master.
+run at all), and runs the static gates and TypeScript build on the combination.
 
 `CI_PARITY=1` on a geometry or harness run (`npm run check:ui-sweep`, `check:chat-polish`,
 `check:mobile`) makes Chromium report CI's runner (4 cores, deviceMemory 8) so Animations=Auto resolves as
@@ -86,7 +85,7 @@ there is judged as sampled and named.
 | `check-broadcasts-name-their-audience.mjs` | A push must not reach someone the matching pull would refuse. |
 | `check-byte-fields-do-not-print-themselves.mjs` | Every byte-carrying field in the agent's wire types must redact itself under `{:?}`. |
 | `check-cargo-patches-reach-every-workspace.mjs` | Every Cargo workspace that resolves a crate the root manifest patches must carry the same patch. |
-| `check-checkouts-drop-nested-repos.mjs` | Every checkout in validate.yml is followed at once by the no-nested-repos action. |
+| `check-checkouts-drop-nested-repos.mjs` | Every checkout in validate.yml, and in the suites it calls, is followed at once by the no-nested-repos action. |
 | `check-ci-first-party-root-stays-in-ci.mjs` | The CI first-party root (the kernel's `ci-first-party-root` feature) is reachable from the pull-request integration image only, never from a build that publishes or deploys. |
 | `check-ci-job-timeouts.mjs` | Every CI job declares how long it may run. |
 | `check-ci-liveness-recipe-reads-jobs.mjs` | No document may recommend the run-level CI liveness check. |

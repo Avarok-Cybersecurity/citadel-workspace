@@ -122,3 +122,12 @@ test('batchSpecs reads only the batch runner', () => {
   assert.deepEqual(batchSpecs('./scripts/ci-integration-batch.sh --test-minutes 25 --out "$X" test:a test:b:c'), ['test:a', 'test:b:c']);
   assert.equal(batchSpecs('npm run test:a'), null);
 });
+
+test('a called workflow\'s commands count, in its own working directory, and one lost from it is missing', () => {
+  const caller = 'on: push\njobs:\n  suite:\n    uses: ./.github/workflows/suite.yml\n';
+  const suite = (...commands) => `on:\n  workflow_call:\ndefaults:\n  run:\n    working-directory: agent\njobs:\n  tests:\n    runs-on: ubuntu-24.04\n    steps:\n${commands.map((c) => `      - run: ${c}\n`).join('')}`;
+  const full = executedCommands(caller, () => suite('cargo test', 'cargo test -p vfs'));
+  assert.deepEqual(full.map((c) => [c.job, c.wd, c.command]), [['suite / tests', 'agent', 'cargo test'], ['suite / tests', 'agent', 'cargo test -p vfs']]);
+  const short = executedCommands(caller, () => suite('cargo test'));
+  assert.deepEqual(compareInventories(full, short).checksMissing.map((c) => c.command), ['cargo test -p vfs']);
+});

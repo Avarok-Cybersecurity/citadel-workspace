@@ -3,12 +3,11 @@
  * Re-pins every Citadel SDK reference in this repository to the revision the agent pins, refreshes
  * every lock that holds the SDK, and then requires ONE SDK revision across every lock -- the
  * parent's, each sub-workspace's (citadel-workspace-codec, tools/*, deploy/tenant-worker) and the
- * agent's. The types-bump workflow runs it after moving the agent pointer; see
- * scripts/lib/sdk-repin.mjs for why moving the pointer alone left the parent on two revisions.
+ * agent's. The types-bump workflow runs it; see scripts/lib/sdk-repin.mjs for how moving one
+ * workspace's pin alone left this repository on two revisions.
  *
- * The agent is the source of truth because its pointer is what the bot follows: the parent's crates
- * that reach the agent through path dependencies get the agent's SDK whatever the parent says, so
- * the parent can only agree with it, never the other way round.
+ * The agent is the source of truth because the parent's crates that reach it through path
+ * dependencies get the agent's SDK whatever the parent says, so the parent can only agree with it.
  *
  * Usage: node scripts/repin-sdk-to-agent.mjs   (needs cargo; fetches the SDK revision once)
  */
@@ -61,7 +60,7 @@ const locks = [...dirs.map(lockOf), `${AGENT}/Cargo.lock`].map((path) => ({ path
 const stray = skew(locks, rev);
 if (stray.length > 0) {
   console.error(`FAIL: ${stray.length} SDK pin(s) are not the agent's ${rev}:\n  ${stray.join('\n  ')}`);
-  console.error('A manifest outside this repository (the agent, or a nested crate) still names another revision.');
+  console.error('A manifest this did not re-pin still names another revision.');
   process.exit(1);
 }
 console.log(`one SDK revision (${rev}) across ${locks.length} lockfiles`);

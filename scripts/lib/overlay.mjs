@@ -1,7 +1,7 @@
 /**
  * A throwaway copy of the workspace at chosen commits, cheap enough to make per push.
  *
- * Each repo is a `git clone --shared` of this clone's own repo: its objects are borrowed through
+ * It is a `git clone --shared` of this clone: its objects are borrowed through
  * alternates, nothing is written into the source repository, and deleting the directory is the
  * whole cleanup. No Rust target directory is created -- the overlay never runs cargo builds,
  * because two source trees with the same crate names sharing one target link each other's
@@ -17,8 +17,6 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 export const UI_DIR = 'citadel-workspaces';
-export const AGENT_DIR = 'citadel-internal-service';
-const ILM_DIR = 'intersession-layer-messaging';
 const TSC_CLIENT = 'citadel-internal-service/typescript-client';
 const CLIENT_TS = 'citadel-workspace-client-ts';
 
@@ -57,12 +55,6 @@ export function checkout(repo, sha) {
   git(repo, 'checkout', '--quiet', '--detach', sha);
 }
 
-/** Points the parent overlay's gitlink at `sha` and commits it, so pointer-reading gates agree with the checkout. */
-export function recordPointer(parent, path, sha, message) {
-  git(parent, 'update-index', '--cacheinfo', `160000,${sha},${path}`);
-  git(parent, '-c', 'user.name=merge-preview', '-c', 'user.email=merge-preview@localhost', '-c', 'commit.gpgsign=false', 'commit', '--quiet', '--no-verify', '-m', message);
-}
-
 /** Recreates `source`'s node_modules entries in `dest`: relative links (workspace packages) as-is, the rest as absolute links. */
 function linkModules(source, dest) {
   if (!existsSync(source)) return;
@@ -98,40 +90,6 @@ export function typeScriptSteps(root, dir) {
     ['build citadel-workspace-client-ts', ['node', tsc, '-p', join(dir, CLIENT_TS, 'tsconfig.json')]],
     ['typecheck the UI', ['node', tsc, '-p', join(dir, UI_DIR, 'tsconfig.app.json'), '--noEmit']],
   ];
-}
-
-/**
- * Builds the overlay: the parent at `parentSha` (its citadel-workspaces/ is a plain directory),
- * the agent at the commit given (null: whatever the parent records), the agent's ILM at whatever
- * the agent records.
- */
-export function buildOverlay({ root, dir, parentSha, agentSha }) {
-  sharedClone(root, dir);
-  ensureCommit(dir, parentSha);
-  checkout(dir, parentSha);
-  return attachSubmodules(root, dir, agentSha);
-}
-
-/** The agent and ILM shared clones inside a checked-out parent overlay. */
-export function attachSubmodules(root, dir, agentSha) {
-  const agent = agentSha ?? git(dir, 'rev-parse', `HEAD:${AGENT_DIR}`);
-  attach(join(root, AGENT_DIR), join(dir, AGENT_DIR), agent);
-  attachIlm(root, dir);
-  return { agent };
-}
-
-/** The ILM the overlay's agent records -- again after the agent moves. */
-export function attachIlm(root, dir) {
-  const ilm = git(join(dir, AGENT_DIR), 'rev-parse', `HEAD:${ILM_DIR}`);
-  attach(join(root, AGENT_DIR, ILM_DIR), join(dir, AGENT_DIR, ILM_DIR), ilm);
-}
-
-/** A submodule's shared clone, at `sha`, inside the overlay. */
-export function attach(source, dest, sha) {
-  rmSync(dest, { recursive: true, force: true });
-  sharedClone(source, dest);
-  ensureCommit(dest, sha);
-  checkout(dest, sha);
 }
 
 export function removeScratch(dir) {

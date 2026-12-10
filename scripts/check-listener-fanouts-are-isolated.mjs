@@ -90,7 +90,7 @@ for (const dir of [UI_SRC, CLIENT_SRC]) {
   if (found.length === 0) {
     console.error(
       `FAIL: no sources under ${relative(ROOT, dir)} — this gate would pass by\n` +
-        'considering nothing. Populate the submodule, or update the scan root.',
+        'considering nothing. Restore the folder, or update the scan root.',
     );
     process.exit(1);
   }

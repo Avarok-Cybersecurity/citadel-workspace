@@ -17,8 +17,7 @@ import { fileURLToPath } from 'node:url';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 
-// Every Rust service that handles a request. Submodule paths are included when
-// present; a missing one is skipped rather than silently narrowing the scan to
+// Every Rust service that handles a request. A missing one is skipped rather than silently narrowing the scan to
 // nothing -- the count is reported so a shrinking scope is visible.
 const ROOTS = [
   'citadel-workspace-server-kernel/src',

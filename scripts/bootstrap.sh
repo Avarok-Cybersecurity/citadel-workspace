@@ -16,7 +16,6 @@ if [ "$major" -lt 20 ]; then
   exit 1
 fi
 
-git submodule update --init --recursive
 npm ci
 
 scripts/place-committed-wasm-glue.sh

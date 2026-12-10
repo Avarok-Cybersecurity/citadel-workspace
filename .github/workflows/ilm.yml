@@ -1,0 +1,78 @@
+name: ILM suite
+
+# The messaging layer's own jobs (citadel-internal-service/intersession-layer-messaging/), moved
+# here with its source. validate.yml calls this when a change touches ILM or the lock file it builds
+# from (scripts/lib/path-owned-suites.mjs). Its fmt check is the agent workspace's, in validate.yml.
+#
+# Every command runs in ILM's folder, so `--features` is ILM's own; `--config-file` because nextest
+# would otherwise read the agent workspace's config, which runs these timing tests in parallel.
+
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  RUST_BACKTRACE: full
+  # 40 MiB stack
+  RUST_MIN_STACK: 40971520
+  RUST_LOG: "ism=trace"
+  CARGO_INCREMENTAL: 0
+
+defaults:
+  run:
+    working-directory: citadel-internal-service/intersession-layer-messaging
+
+jobs:
+  tests:
+    name: Tests (${{ matrix.os }})
+    strategy:
+      # Each platform finishes on its own, so its measurement gets uploaded.
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/no-nested-repos
+      - uses: ./.github/actions/rust-toolchain
+      - uses: taiki-e/install-action@nextest
+      - run: cargo nextest run --config-file .config/nextest.toml --features=testing
+      # The idle-send timing test writes its measurement to a file, because nextest truncates
+      # captured stdout before the panic. Uploaded on failure, so the bound is judged against a value.
+      - if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: idle-send-measurement-${{ matrix.os }}
+          path: citadel-internal-service/intersession-layer-messaging/target/idle-send-measurement.txt
+          if-no-files-found: ignore
+
+  # The codecs are off by default, so the tests above compile none of them: without this job the
+  # compression module, its bomb guard and every test that negotiates a codec would be green by
+  # never having been built.
+  codecs:
+    name: Clippy, and every codec
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/no-nested-repos
+      - uses: ./.github/actions/rust-toolchain
+      - uses: taiki-e/install-action@nextest
+      - run: rustup component add clippy-preview
+      - run: rustup target add wasm32-unknown-unknown
+      - run: cargo clippy --tests --features=testing -- -D warnings
+      - run: cargo nextest run --config-file .config/nextest.toml --features=testing,compression-brotli,compression-deflate,compression-zstd
+      - run: cargo clippy --tests --features=testing,compression-brotli,compression-deflate,compression-zstd -- -D warnings
+      # Each codec alone: `DynamicCompression::All` and the codec tables are cfg-gated per feature,
+      # and one-feature builds are where those break.
+      - run: cargo clippy --tests --features=testing,compression-brotli -- -D warnings
+      - run: cargo clippy --tests --features=testing,compression-deflate -- -D warnings
+      - run: cargo clippy --tests --features=testing,compression-zstd -- -D warnings
+      # The browser's set: zstd and deflate, no brotli.
+      - run: cargo nextest run --config-file .config/nextest.toml --features=testing,compression-zstd,compression-deflate
+      # The browser is the reason these are pure Rust.
+      - run: cargo build --target wasm32-unknown-unknown --features=compression-brotli,compression-deflate,compression-zstd

@@ -1,17 +1,15 @@
 /**
  * The bundled legal documents are the crate's. Reads the Rust crate's texts and versions straight
- * from the parent checkout (CI runs from the parent). Standalone submodule checkouts have no parent
- * to compare with, so only there is the comparison skipped.
+ * from citadel-workspace-types.
  */
 import { describe, it, expect } from 'vitest';
-import { existsSync, readFileSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { CUSTOMER_TERMS_DOCUMENT, LEGAL_DOCUMENTS, PLATFORM_TERMS_DOCUMENT, type LegalDocument, type LegalDocumentId } from '../legal-documents';
 import { SHOWN_PLATFORM_TERMS_VERSION } from '../platform-terms';
 import { SHOWN_CUSTOMER_TERMS_VERSION } from '../customer-terms';
 
 const TYPES: string = join(process.cwd(), '..', 'citadel-workspace-types', 'src');
-const present: boolean = existsSync(join(TYPES, 'terms.rs'));
 
 const CRATE_FILE: Readonly<Record<LegalDocumentId, string>> = {
   terms: 'platform_terms.md',
@@ -38,7 +36,7 @@ const EFFECTIVE: Readonly<Record<LegalDocumentId, string>> = {
 };
 
 describe.each(LEGAL_DOCUMENTS.map((doc: LegalDocument): [LegalDocumentId, LegalDocument] => [doc.id, doc]))('the bundled %s', (id: LegalDocumentId, doc: LegalDocument) => {
-  it.skipIf(!present)("is the crate's text, byte for byte", () => {
+  it("is the crate's text, byte for byte", () => {
     expect(doc.text).toBe(readFileSync(join(TYPES, CRATE_FILE[id]), 'utf8'));
   });
   it('states its own title and effective date', () => {
@@ -48,10 +46,10 @@ describe.each(LEGAL_DOCUMENTS.map((doc: LegalDocument): [LegalDocumentId, LegalD
 });
 
 describe('the versions the UI sends and shows', () => {
-  it.skipIf(!present)("platform terms name the crate's version", () => {
+  it("platform terms name the crate's version", () => {
     expect(SHOWN_PLATFORM_TERMS_VERSION).toBe(crateVersion('PLATFORM_TERMS_VERSION'));
   });
-  it.skipIf(!present)("customer terms name the crate's version", () => {
+  it("customer terms name the crate's version", () => {
     expect(SHOWN_CUSTOMER_TERMS_VERSION).toBe(crateVersion('CUSTOMER_TERMS_VERSION'));
   });
   it('are the versions the texts themselves state', () => {

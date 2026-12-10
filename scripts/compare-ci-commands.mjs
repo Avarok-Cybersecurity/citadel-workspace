@@ -4,7 +4,8 @@
  *
  *   node scripts/compare-ci-commands.mjs <git-ref> [workflow]     (default .github/workflows/validate.yml)
  *
- * Reads both versions with lib/ci-commands.mjs (matrix rows and integration batches expanded, each
+ * Reads both versions with lib/ci-commands.mjs (matrix rows, integration batches and the local
+ * workflows a job calls expanded, each
  * command keyed by runner and directory) and prints what the new one no longer runs, what it adds,
  * and where a command's environment changed. Exits 1 if a command that runs a test or a gate is
  * missing: that is lost coverage, whatever else changed. Setup and reporting commands that moved or
@@ -25,8 +26,9 @@ if (!ref) {
 
 const beforeText = execFileSync('git', ['show', `${ref}:${workflow}`], { cwd: ROOT, encoding: 'utf8' });
 const afterText = readFileSync(join(ROOT, workflow), 'utf8');
-const before = executedCommands(beforeText);
-const after = executedCommands(afterText);
+const at = (path) => execFileSync('git', ['show', `${ref}:${path.replace(/^\.\//, '')}`], { cwd: ROOT, encoding: 'utf8' });
+const before = executedCommands(beforeText, at);
+const after = executedCommands(afterText, (path) => readFileSync(join(ROOT, path), 'utf8'));
 const result = compareInventories(before, after);
 
 const show = (c) => `    [${c.runsOn}] (${c.wd}) ${c.command.split('\n').join(' ⏎ ').slice(0, 200)}  {${[...c.jobs].join(', ')}}`;

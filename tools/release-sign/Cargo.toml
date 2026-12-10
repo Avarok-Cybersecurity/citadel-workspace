@@ -6,8 +6,7 @@ license = "AGPL-3.0-or-later"
 description = "Signs and verifies Citadel agent release assets with ML-DSA-65."
 publish = false
 
-# Its own workspace: the release workflow builds it alone, with only the agent submodule (not its
-# nested ones) checked out.
+# Its own workspace: the release workflow builds it alone.
 [workspace]
 
 [dependencies]

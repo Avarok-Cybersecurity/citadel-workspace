@@ -60,7 +60,7 @@ const present = TREES.filter((t) => existsSync(t));
 if (present.length === 0) {
   console.error(
     'FAIL: none of the agent source trees are present, so this gate examined nothing.\n' +
-      'Run `git submodule update --init --recursive` first.',
+      'Restore it with `git checkout HEAD -- citadel-internal-service`.',
   );
   process.exit(1);
 }

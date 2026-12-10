@@ -17,15 +17,12 @@ workspace, that is what goes wrong.
 
 - Docker and Docker Compose. Nothing else: the Rust and Node toolchains run
   inside the image builds.
-- A clone **with its submodules** (the agent is a nested submodule, and a plain
-  clone leaves it empty):
+- A clone:
 
   ```bash
-  git clone --recurse-submodules https://github.com/Avarok-Cybersecurity/citadel-workspace
+  git clone https://github.com/Avarok-Cybersecurity/citadel-workspace
   cd citadel-workspace
   ```
-
-  In a clone made without them: `git submodule update --init --recursive`.
 - For the **development** stack only: Rust and Node 20 or newer as well.
 
 The images Avarok publishes are private, so you build all three from this
@@ -46,7 +43,8 @@ open http://localhost:8080
 ```
 
 Then enter the workspace server's address at the login screen. To update, `git
-pull --recurse-submodules` and run the same two commands again.
+pull` and run the same two commands again. (A clone from before the agent became
+part of this repository needs [one step first](../README.md#updating-a-checkout-from-before-the-folders-were-one-repository).)
 
 **The agent runs on your machine on purpose.** It holds your ratchet keys and
 does the crypto; a browser cannot. That is what makes messages and file

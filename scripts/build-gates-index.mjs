@@ -47,7 +47,7 @@ for (const dir of DIRS) {
     // `citadel-workspaces/scripts` lived in a submodule until the UI was folded
     // in. In a worktree without submodules the find failed, this swallowed it, and the generator wrote a
     // 57-gate index -- while a full checkout has 98. `--check` then PASSED on
-    // the truncated index and CI, which does check out submodules, failed with
+    // the truncated index and CI, with a full checkout, failed with
     // "out of date" and no indication of why. The anti-vacuity floor below
     // could not catch it either: it only fires when NO gates are found, and 57
     // is not none.
@@ -114,10 +114,9 @@ first come first served: a later arrival never takes it ahead of a waiter.
 
 The only bypass is git's own, \`--no-verify\`, for one commit or push.
 
-\`node scripts/merge-preview.mjs --repo parent|agent\` merges every open PR into master
+\`node scripts/merge-preview.mjs\` merges every open PR into master
 in a scratch clone, names each one that conflicts (a PR that conflicts with its base gets no CI
-run at all), and runs the static gates and TypeScript build on the combination; \`agent\` merges
-the agent repo's open PRs and moves its pointer inside the parent's master.
+run at all), and runs the static gates and TypeScript build on the combination.
 
 \`CI_PARITY=1\` on a geometry or harness run (\`npm run check:ui-sweep\`, \`check:chat-polish\`,
 \`check:mobile\`) makes Chromium report CI's runner (4 cores, deviceMemory 8) so Animations=Auto resolves as

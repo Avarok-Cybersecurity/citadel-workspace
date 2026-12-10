@@ -2,8 +2,8 @@
 # Builds the UI's production bundle into ui-dist/, the directory wrangler.toml's [assets] serves.
 # ui-dist/ is build output: gitignored, never committed, rebuilt by every deploy (deploy.sh).
 #
-# Builds citadel-workspaces/ (the UI) as the checked-out commit has it. Needs the
-# citadel-internal-service submodule checked out (its typescript-client), and Node >= 22.
+# Builds citadel-workspaces/ (the UI) as the checked-out commit has it, with the
+# agent's typescript-client beside it. Needs Node >= 22.
 #
 # The steps are the production Docker image's (docker/ui/Dockerfile, build stage), which also
 # builds in the repo's npm workspace: the root lockfile, the two client packages built before the
@@ -19,7 +19,7 @@ OUT="$HERE/ui-dist"
 fail() { echo "build-ui: $*" >&2; exit 1; }
 
 for pkg in "$UI" "$TS_CLIENT" "$WS_CLIENT"; do
-  [ -f "$pkg/package.json" ] || fail "$pkg is not checked out (git submodule update --init citadel-internal-service)"
+  [ -f "$pkg/package.json" ] || fail "$pkg is missing from this checkout"
 done
 
 # The browser's WASM client: the tracked, source-stamped build in citadel-workspace-client-ts/pkg,

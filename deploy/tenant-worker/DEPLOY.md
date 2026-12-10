@@ -16,9 +16,8 @@ this directory has been deployed yet; every step below is the operator's.
 ### 1. Tooling and checkout
 
 - Node 22 or later, Rust with the `wasm32-unknown-unknown` target, `wasm-pack`.
-- The parent repository at the revision to ship, with the `citadel-internal-service` submodule
-  checked out (`git submodule update --init citadel-internal-service`). The UI that is built is
-  that revision's `citadel-workspaces/` directory.
+- This repository at the revision to ship. The UI that is built is that revision's
+  `citadel-workspaces/` directory.
 - A Cloudflare API token in a file only you can read (`chmod 600`), with: Account: Workers
   Scripts Edit, D1 Edit; Zone `avarok.net`: Workers Routes Edit. `deploy.sh` reads it from the
   file named by `CITADEL_CF_TOKEN_FILE`. The commands below take it the same way:
@@ -303,7 +302,7 @@ stops before touching D1 if the deploy would be refused.
 
 `wrangler.toml` is used as is; local runs override only what a machine without subdomains, or
 without a real Turnstile pass, needs (the header of `wrangler.toml` lists them). Build first:
-`SKIP_SUBMODULE_CHECK=1 ./build.sh`, and `./build-ui.sh` for anything that serves the real UI.
+`./build.sh`, and `./build-ui.sh` for anything that serves the real UI.
 
 | Run | Overrides | What it proves |
 |---|---|---|

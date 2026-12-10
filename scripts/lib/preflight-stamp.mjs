@@ -8,8 +8,8 @@
  * over the same tree. CI still runs every gate; only a local re-run over identical inputs that
  * already passed here is skipped, and only passes are ever recorded.
  *
- * The key is the WORLD (every tracked and untracked, non-ignored file of the checkout and its
- * submodules by content, the ignored build outputs the gates read, the installed toolchain and
+ * The key is the WORLD (every tracked and untracked, non-ignored file of the checkout by
+ * content, the ignored build outputs the gates read, the installed toolchain and
  * the environment) plus the gate's own argv, directory and env. Wider than any one gate reads,
  * on purpose: a key that misses an input is a false pass, a key that is too wide is a re-run.
  */

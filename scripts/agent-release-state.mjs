@@ -23,7 +23,7 @@ const MANIFEST = "citadel-workspace-internal-service/Cargo.toml";
 // it runs). A change to any of these is a change to what people download.
 export const AGENT_INPUTS = [
   "citadel-workspace-internal-service",
-  "citadel-internal-service", // the submodule: its pointer is the agent's source
+  "citadel-internal-service", // the agent's source, ILM inside it
   "Cargo.toml",
   "apps/macos-agent",
   "packaging",

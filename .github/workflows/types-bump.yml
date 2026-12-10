@@ -1,20 +1,17 @@
 name: Types bump
 
-# Moves this repository onto its producers' newest types, on ONE branch,
+# Moves this repository onto the SDK's newest published types, on ONE branch,
 # bot/types-bump, with ONE PR that each run updates (TYPES-SYNC D2):
-#   - the citadel-internal-service submodule onto the commit the latest
-#     RELEASED agent-v* tag records (never the agent's untagged master head,
-#     and never backwards; the bot never bumps versions), with
-#     citadel-workspace-client-ts/pkg regenerated from it by
-#     scripts/regenerate-committed-pkg.sh, the recipe wasm-rebuild-diff holds
-#     it to;
-#   - @avarok/citadel-protocol-types pinned EXACTLY (TYPES-SYNC D1) in every
-#     workspace that depends on it.
+# @avarok/citadel-protocol-types pinned EXACTLY (TYPES-SYNC D1) in every
+# workspace that depends on it, the agent's own client included, with the
+# committed WASM packages regenerated when the agent's files moved
+# (scripts/regenerate-committed-pkg.sh, the recipe wasm-rebuild-diff holds
+# them to). It never bumps versions.
 # Validate runs on the PR, so a type the page no longer matches is a compile
 # error there, before anything merges.
 #
-# Started by a producer (repository_dispatch `types-released`, from the agent's
-# notify-consumers or the SDK's typescript-publish), nightly in case a dispatch
+# Started by the SDK's typescript-publish (repository_dispatch
+# `types-released`), nightly in case a dispatch
 # was lost, and by hand.
 
 on:
@@ -54,14 +51,13 @@ jobs:
           app-id: ${{ vars.TYPES_SYNC_APP_ID }}
           private-key: ${{ secrets.TYPES_SYNC_APP_PRIVATE_KEY }}
           owner: Avarok-Cybersecurity
-          repositories: citadel-workspace,citadel-agent
+          repositories: citadel-workspace
       # The App's token, not GITHUB_TOKEN: a push or PR made with GITHUB_TOKEN
       # starts no workflow, so Validate would never judge the bump.
       - uses: actions/checkout@v4
         with:
           token: ${{ steps.app.outputs.token }}
           fetch-depth: 0
-          submodules: recursive
       - uses: actions/setup-node@v4
         with:
           node-version: '20'
@@ -69,39 +65,20 @@ jobs:
           cache-dependency-path: package-lock.json
       - name: Start from master
         run: git checkout -B bot/types-bump origin/master
-      # Following the agent's master pulled in agent changes no release held, so
-      # every bump PR failed "The agent's version moves with the agent".
-      - name: The repin and pointer-selection logic pass their tests
-        run: node --test scripts/lib/agent-pointer-target.test.mjs scripts/lib/released-agent-commit.test.mjs scripts/lib/sdk-repin.test.mjs
-      - name: The agent pointer onto its latest released tag
-        id: agent
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: node scripts/agent-pointer-to-release.mjs
-      # The agent's crates reach this workspace through path dependencies, so the
-      # agent's SDK revision arrives with the pointer whatever this repository's
-      # manifests say. Moving the pointer alone left every lock here on two SDK
-      # revisions (PR #306, red from 2026-11-22). Re-pin every manifest to the
+      - name: The repin logic passes its tests
+        run: node --test scripts/lib/sdk-repin.test.mjs
+      # The agent is its own cargo workspace, so the SDK is pinned in several
+      # manifests and locks. One moved without the others left two SDK revisions
+      # in one build (PR #306, red from 2026-11-22): re-pin every manifest to the
       # agent's revision, refresh every lock that holds the SDK (the codec's and
-      # the tools' included), and require one revision everywhere before
-      # committing. Runs whether or not the pointer moved, so a skew already on
-      # master is repaired by the next run.
+      # the tools' included), and require one revision everywhere, so a skew
+      # already on master is repaired by the next run.
       - uses: ./.github/actions/rust-toolchain
       - name: Every SDK pin onto the agent's revision, in every manifest and lock
         run: |
           node scripts/repin-sdk-to-agent.mjs
           node scripts/check-git-deps-agree-across-lockfiles.mjs
           node scripts/check-lockfiles-are-complete.mjs
-      # The pinned recipe wasm-rebuild-diff holds the committed pkg to, so the
-      # bump PR passes it (scripts/wasm-toolchain.env).
-      - name: The pinned WASM toolchain
-        if: steps.agent.outputs.moved == 'true'
-        run: bash scripts/install-wasm-toolchain.sh
-      - name: Regenerate the committed pkg from the new agent
-        if: steps.agent.outputs.moved == 'true'
-        run: |
-          bash scripts/regenerate-committed-pkg.sh
-          node scripts/check-wasm-matches-its-source.mjs
       - name: Which protocol-types version
         id: version
         env:
@@ -129,12 +106,11 @@ jobs:
               const p = JSON.parse(fs.readFileSync(ws + "/package.json", "utf8"));
               if ({ ...p.dependencies, ...p.devDependencies, ...p.peerDependencies }["@avarok/citadel-protocol-types"]) console.log(ws);
             }')
-          # The agent's own client is the agent's to pin (its types-bump); the
-          # pointer move above brings that pin here.
-          users=$(echo "$users" | grep -v '^citadel-internal-service/' || true)
           [ -n "$users" ] || { echo "::error::no workspace depends on @avarok/citadel-protocol-types; the package list changed"; exit 1; }
           args=""; for ws in $users; do args="$args -w $ws"; done
           npm install --save-exact --package-lock-only --ignore-scripts $args "@avarok/citadel-protocol-types@$VERSION"
+          # The agent's client also has a lock of its own, for a build of its folder alone (ci/).
+          (cd citadel-internal-service/typescript-client && npm install --package-lock-only --ignore-scripts --workspaces=false)
           git status --short
       - name: Commit, push and open or update the PR
         env:
@@ -142,7 +118,7 @@ jobs:
           SLUG: ${{ steps.app.outputs.app-slug }}
           VERSION: ${{ steps.version.outputs.version }}
         run: |
-          git add -A citadel-internal-service citadel-workspace-client-ts package-lock.json $(git ls-files -m -- '*package.json' '*Cargo.toml' '*Cargo.lock')
+          git add $(git ls-files -m -- '*package-lock.json' '*package.json' '*Cargo.toml' '*Cargo.lock')
           if git diff --cached --quiet; then
             echo "Already current; nothing to do."
             exit 0
@@ -150,10 +126,17 @@ jobs:
           id=$(gh api "/users/${SLUG}[bot]" --jq .id)
           git config user.name "${SLUG}[bot]"
           git config user.email "${id}+${SLUG}[bot]@users.noreply.github.com"
-          git commit -m "chore(types): follow the agent at $(git -C citadel-internal-service rev-parse --short HEAD) and @avarok/citadel-protocol-types $VERSION"
+          git commit -m "chore(types): follow @avarok/citadel-protocol-types $VERSION"
+          # The packages are stamped with the committed source, so they are built from the commit above.
+          if ! git diff --quiet origin/master HEAD -- citadel-internal-service; then
+            bash scripts/install-wasm-toolchain.sh
+            bash scripts/regenerate-committed-pkg.sh
+            git add citadel-workspace-client-ts/pkg citadel-workspace-client-ts/agent-pkg
+            git diff --cached --quiet || git commit -m "chore(types): the WASM packages from that source"
+          fi
           git push --force origin bot/types-bump
           if [ -z "$(gh pr list --head bot/types-bump --state open --json number --jq '.[].number')" ]; then
             gh pr create --base master --head bot/types-bump \
-              --title "chore(types): follow the agent and @avarok/citadel-protocol-types" \
-              --body "Opened by the types-bump workflow (TYPES-SYNC D2). Each run moves this branch to the agent's master (with the pkg regenerated from it) and the newest published protocol types, pinned exactly; Validate judges whether the page still compiles against them."
+              --title "chore(types): follow @avarok/citadel-protocol-types" \
+              --body "Opened by the types-bump workflow (TYPES-SYNC D2). Each run moves this branch to the newest published protocol types, pinned exactly; Validate judges whether the page still compiles against them."
           fi

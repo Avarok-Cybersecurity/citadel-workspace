@@ -50,14 +50,14 @@ const newBranch = (work) => `refs/heads/feat ${run(work, 'rev-parse', 'HEAD')} r
 test('a UI-only branch cut from a pushed release branch judges only its own paths', (t) => {
   const work = world(t);
   commit(work, 'citadel-workspaces/src/App.tsx', 'ui');
-  assert.deepEqual(pushedPaths(work, '', 'origin', newBranch(work)).paths, ['citadel-workspaces/src/App.tsx']);
+  assert.deepEqual(pushedPaths(work, 'origin', newBranch(work)).paths, ['citadel-workspaces/src/App.tsx']);
 });
 
 test('a new commit touching agent Rust on that branch is still judged', (t) => {
   const work = world(t);
   commit(work, 'citadel-workspaces/src/App.tsx', 'ui');
   commit(work, 'citadel-internal-service/src/kernel.rs', 'agent again');
-  assert.deepEqual(pushedPaths(work, '', 'origin', newBranch(work)).paths.sort(),
+  assert.deepEqual(pushedPaths(work, 'origin', newBranch(work)).paths.sort(),
     ['citadel-internal-service/src/kernel.rs', 'citadel-workspaces/src/App.tsx']);
 });
 
@@ -66,7 +66,7 @@ test('with the release branch unknown to the remote (the old base), the agent pa
   commit(work, 'citadel-workspaces/src/App.tsx', 'ui');
   run(work, 'push', '-q', 'origin', '--delete', 'release');
   run(work, 'update-ref', '-d', 'refs/remotes/origin/release');
-  assert.deepEqual(pushedPaths(work, '', 'origin', newBranch(work)).paths.sort(),
+  assert.deepEqual(pushedPaths(work, 'origin', newBranch(work)).paths.sort(),
     ['citadel-internal-service/src/lib.rs', 'citadel-workspaces/src/App.tsx']);
 });
 
@@ -77,13 +77,13 @@ test('an existing remote branch judges only what is past its remote head', (t) =
   const remoteSha = run(work, 'rev-parse', 'HEAD');
   commit(work, 'citadel-workspaces/src/Other.tsx', 'more');
   const stdin = `refs/heads/feat ${run(work, 'rev-parse', 'HEAD')} refs/heads/feat ${remoteSha}\n`;
-  assert.deepEqual(pushedPaths(work, '', 'origin', stdin).paths, ['citadel-workspaces/src/Other.tsx']);
+  assert.deepEqual(pushedPaths(work, 'origin', stdin).paths, ['citadel-workspaces/src/Other.tsx']);
 });
 
 test('pushing commits the remote already has judges nothing; a deletion judges nothing', (t) => {
   const work = world(t);
-  assert.deepEqual(pushedPaths(work, '', 'origin', newBranch(work)).paths, []);
-  assert.deepEqual(pushedPaths(work, '', 'origin', `(delete) ${ZERO} refs/heads/feat ${run(work, 'rev-parse', 'HEAD')}\n`).paths, []);
+  assert.deepEqual(pushedPaths(work, 'origin', newBranch(work)).paths, []);
+  assert.deepEqual(pushedPaths(work, 'origin', `(delete) ${ZERO} refs/heads/feat ${run(work, 'rev-parse', 'HEAD')}\n`).paths, []);
 });
 
 test('a branch with no remote ancestor falls back to the remote default and does not pass silently', (t) => {
@@ -92,14 +92,14 @@ test('a branch with no remote ancestor falls back to the remote default and does
   run(work, 'rm', '-rq', '--cached', '.');
   commit(work, 'citadel-internal-service/src/lib.rs', 'unrelated');
   const stdin = `refs/heads/lonely ${run(work, 'rev-parse', 'HEAD')} refs/heads/lonely ${ZERO}\n`;
-  assert.throws(() => pushedPaths(work, '', 'origin', stdin), /merge-base/);
+  assert.throws(() => pushedPaths(work, 'origin', stdin), /merge-base/);
 });
 
 test('a push to the remote\'s URL (git passes the URL as $1) judges what the push by name judges', (t) => {
   const work = world(t);
   commit(work, 'citadel-workspaces/src/App.tsx', 'ui');
   const url = run(work, 'remote', 'get-url', 'origin');
-  assert.deepEqual(pushedPaths(work, '', url, newBranch(work)).paths, ['citadel-workspaces/src/App.tsx']);
+  assert.deepEqual(pushedPaths(work, url, newBranch(work)).paths, ['citadel-workspaces/src/App.tsx']);
 });
 
 test('a remote without a recorded default branch compares a new branch with origin\'s', (t) => {
@@ -107,54 +107,6 @@ test('a remote without a recorded default branch compares a new branch with orig
   run(work, 'remote', 'add', 'mirror', run(work, 'remote', 'get-url', 'origin'));
   commit(work, 'citadel-workspaces/src/App.tsx', 'ui');
   // mirror has no fetched refs and no HEAD: every commit is new to it, so the base is the merge base with origin's default
-  assert.deepEqual(pushedPaths(work, '', 'mirror', newBranch(work)).paths.sort(),
+  assert.deepEqual(pushedPaths(work, 'mirror', newBranch(work)).paths.sort(),
     ['citadel-internal-service/src/lib.rs', 'citadel-workspaces/src/App.tsx']);
-});
-
-/** A parent with the agent as a real submodule, pushed; then an agent commit touching `inner` and the pointer bump. */
-function pointerBump(t, inner) {
-  const root = mkdtempSync(join(SCRATCH, 'sub-'));
-  t.after(() => rmSync(root, { recursive: true, force: true }));
-  const agent = join(root, 'agent');
-  run(root, 'init', '-q', '-b', 'master', agent);
-  commit(agent, 'typescript-client/src/index.ts', 'one');
-  commit(agent, 'citadel-internal-service/src/lib.rs', 'one');
-  const origin = join(root, 'origin.git');
-  const work = join(root, 'work');
-  run(root, 'init', '-q', '--bare', '-b', 'master', origin);
-  run(root, 'clone', '-q', origin, work);
-  run(work, 'checkout', '-q', '-b', 'master');
-  run(work, 'submodule', 'add', '-q', agent, 'citadel-internal-service');
-  run(work, 'commit', '-q', '-m', 'agent');
-  run(work, 'push', '-q', '-u', 'origin', 'master');
-  run(work, 'remote', 'set-head', 'origin', 'master');
-  run(work, 'checkout', '-q', '-b', 'feat');
-  commit(join(work, 'citadel-internal-service'), inner, 'two');
-  run(work, 'add', 'citadel-internal-service');
-  return work;
-}
-
-test('a pointer bump is judged by the files it changed inside the submodule, pointer kept', (t) => {
-  const work = pointerBump(t, 'typescript-client/src/index.ts');
-  assert.deepEqual(stagedPaths(work, '').sort(), ['citadel-internal-service', 'citadel-internal-service/typescript-client/src/index.ts']);
-  run(work, 'commit', '-q', '-m', 'bump');
-  assert.deepEqual(pushedPaths(work, '', 'origin', newBranch(work)).paths.sort(),
-    ['citadel-internal-service', 'citadel-internal-service/typescript-client/src/index.ts']);
-});
-
-test('a pointer bump that changed only agent Rust names only that file inside it', (t) => {
-  const work = pointerBump(t, 'citadel-internal-service/src/lib.rs');
-  run(work, 'commit', '-q', '-m', 'bump');
-  assert.deepEqual(pushedPaths(work, '', 'origin', newBranch(work)).paths.sort(),
-    ['citadel-internal-service', 'citadel-internal-service/citadel-internal-service/src/lib.rs']);
-});
-
-test('inside a hook, which exports the parent\'s GIT_DIR, a pointer bump is still read from the submodule', (t) => {
-  const work = pointerBump(t, 'typescript-client/src/index.ts');
-  run(work, 'commit', '-q', '-m', 'bump');
-  const saved = process.env.GIT_DIR;
-  process.env.GIT_DIR = join(work, '.git');
-  t.after(() => (saved === undefined ? delete process.env.GIT_DIR : (process.env.GIT_DIR = saved)));
-  assert.deepEqual(pushedPaths(work, '', 'origin', newBranch(work)).paths.sort(),
-    ['citadel-internal-service', 'citadel-internal-service/typescript-client/src/index.ts']);
 });

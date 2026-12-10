@@ -66,13 +66,13 @@ function gitPackages(text) {
 
 const present = LOCKFILES.filter((l) => existsSync(join(ROOT, l.path)));
 if (present.length < 2) {
-  // A submodule that is not checked out cannot be compared. Say so rather than
+  // A lock file that is not there cannot be compared. Say so rather than
   // passing silently: a gate that reports success on an empty comparison is the
   // failure mode this repository keeps finding.
   const missing = LOCKFILES.filter((l) => !existsSync(join(ROOT, l.path)));
   console.error(
     `SKIP: cannot compare git dependencies — ${missing.map((m) => m.path).join(', ')} ` +
-      `not present. Run \`git submodule update --init --recursive\` first.`,
+      `not present. Restore it with \`git checkout HEAD -- citadel-internal-service\`.`,
   );
   process.exit(1);
 }

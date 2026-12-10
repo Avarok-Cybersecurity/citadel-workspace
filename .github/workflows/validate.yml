@@ -63,6 +63,8 @@ jobs:
       groups: ${{ steps.decide.outputs.groups }}
       # The heavy jobs `all-green` may accept as skipped: the groups not owed, and on a fast-tier PR only.
       skippable: ${{ steps.decide.outputs.skippable }}
+      # The path-owned suites this change does not need, in any tier (scripts/lib/path-owned-suites.mjs).
+      not_needed: ${{ steps.decide.outputs.not_needed }}
     steps:
       # Depth 2: a PR's paths are its merge commit's diff against master, the first parent.
       - uses: actions/checkout@v4
@@ -70,12 +72,19 @@ jobs:
           fetch-depth: 2
           persist-credentials: false
       - uses: ./.github/actions/no-nested-repos
+      - name: The commit the merge queue stacked this run on
+        if: github.event_name == 'merge_group'
+        env:
+          QUEUE_BASE: ${{ github.event.merge_group.base_sha }}
+        # Anonymous, like the checkout above: this repository is public.
+        run: git fetch --no-tags --depth=1 origin "$QUEUE_BASE"
       # The image's own Node: the plan imports only Node builtins, and this job is on every run's
       # critical path, so it installs nothing and restores no cache.
       - name: Whole suite, or the fast tier plus the heavy jobs this change owns
         id: decide
         env:
           EVENT: ${{ github.event_name }}
+          QUEUE_BASE: ${{ github.event.merge_group.base_sha }}
           FAST_TIER: ${{ vars.CI_FAST_TIER }}
           FULL_CI_LABEL: ${{ contains(github.event.pull_request.labels.*.name, 'full-ci') }}
         run: node scripts/fast-tier-plan.mjs
@@ -103,8 +112,6 @@ jobs:
           || 'ubuntu-24.04' }}
     steps:
       - uses: actions/checkout@v4
-        with:
-          submodules: recursive
       - uses: ./.github/actions/no-nested-repos
       - id: ready
         uses: ./.github/actions/rust-toolchain
@@ -157,8 +164,7 @@ jobs:
       # workflow tests it too, but only when an agent is released: here a PR that breaks it, or puts the
       # placeholder back where the agent's release key belongs, fails before it merges.
       # tools/telemetry-read (Avarok support's signed telemetry reads) is its own workspace too. It
-      # depends on citadel-workspace-types, whose agent-side types load the agent's workspace, nested
-      # submodules included; hence recursive.
+      # depends on citadel-workspace-types, whose agent-side types load the agent's workspace.
       # tools/coupon-admin (the owner's signed coupon issue and revoke) and tools/control-request (the
       # origin, flags and post-quantum HTTPS it shares with telemetry-read) are their own workspaces
       # too; coupon-admin reads billing/tiers.json and control/ice.mjs at build time.
@@ -216,8 +222,6 @@ jobs:
           || 'ubuntu-24.04' }}
     steps:
       - uses: actions/checkout@v4
-        with:
-          submodules: recursive
       - uses: ./.github/actions/no-nested-repos
       - uses: ./.github/actions/rust-toolchain
       - uses: taiki-e/install-action@nextest
@@ -373,8 +377,6 @@ jobs:
       MIN_CERT_DAYS: 0 # valid now; only a published build needs 30
     steps:
       - uses: actions/checkout@v4
-        with:
-          submodules: recursive
       - uses: ./.github/actions/no-nested-repos
       # The certificate this leg compiles in (include_bytes!) must be valid now; the 30-day floor
       # is for a build that is published (release-agent.yml), so a near-expiry certificate does
@@ -455,8 +457,6 @@ jobs:
             target: x86_64-apple-darwin
     steps:
       - uses: actions/checkout@v4
-        with:
-          submodules: recursive
       - uses: ./.github/actions/no-nested-repos
       # The certificate this leg compiles in (include_bytes!) must be valid now; the 30-day floor
       # is for a build that is published (release-agent.yml), so a near-expiry certificate does
@@ -546,7 +546,6 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          submodules: recursive
           # the tracking-identifier check reads every commit since the merge base, and the agent
           # version gate the agent-v* tags and the history between them
           fetch-depth: 0
@@ -656,7 +655,6 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          submodules: recursive
           # the tracking-identifier check reads every commit since the merge base, and the agent
           # version gate the agent-v* tags and the history between them
           fetch-depth: 0
@@ -777,7 +775,6 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          submodules: recursive
           # the tracking-identifier check reads every commit since the merge base, and the agent
           # version gate the agent-v* tags and the history between them
           fetch-depth: 0
@@ -853,7 +850,7 @@ jobs:
         run: node --test scripts/lib/publish-validation-decision.test.mjs
       - name: Preflight derives CI's gates, tiers a change, and plans merge previews correctly
         if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
-        run: node --test scripts/lib/ci-gates.test.mjs scripts/lib/ci-step-coverage.test.mjs scripts/lib/change-tiers.test.mjs scripts/lib/changed-paths.test.mjs scripts/lib/push-remote.test.mjs scripts/lib/prerequisites.test.mjs scripts/lib/ui-test-reads.test.mjs scripts/lib/merge-preview-planning.test.mjs scripts/lib/production-build-gates.test.mjs scripts/lib/preflight-build-first.test.mjs scripts/lib/agent-release-tier.test.mjs scripts/lib/fast-tier-plan.test.mjs
+        run: node --test scripts/lib/ci-gates.test.mjs scripts/lib/ci-step-coverage.test.mjs scripts/lib/change-tiers.test.mjs scripts/lib/changed-paths.test.mjs scripts/lib/push-remote.test.mjs scripts/lib/prerequisites.test.mjs scripts/lib/ui-test-reads.test.mjs scripts/lib/merge-preview-planning.test.mjs scripts/lib/production-build-gates.test.mjs scripts/lib/preflight-build-first.test.mjs scripts/lib/agent-release-tier.test.mjs scripts/lib/fast-tier-plan.test.mjs scripts/lib/path-owned-suites.test.mjs scripts/lib/source-trees.test.mjs
       # scripts/compare-ci-commands.mjs proves a job consolidation keeps every check; this holds its
       # inventory to the integration batch script's own --dry-run.
       - name: The CI command inventory expands integration batches as the batch script runs them
@@ -870,7 +867,6 @@ jobs:
         run: node --test scripts/lib/retry-passes.test.mjs
       - name: Every required check is produced, every release step has a PR twin, no dispatch is blind
         if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
-        # Reads the agent submodule's workflows too, which this job's recursive checkout provides.
         run: node --test scripts/lib/workflow-graph.test.mjs scripts/lib/merge-blockers.test.mjs && node scripts/check-workflow-graph.mjs
       - name: A workflow dispatch is verified by its run, never repeated after a POST that landed
         if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
@@ -2028,10 +2024,8 @@ jobs:
     # intersession-layer-messaging. `rust-tests` below is the ROOT workspace
     # only; `-p <crate>` cannot reach a separate workspace.
     #
-    # The submodule's own workflow runs these, but on pull_request TO THAT REPO.
-    # CLAUDE.md has developers editing inside citadel-internal-service/ in this
-    # worktree, so a main-repo PR carrying those changes passed with zero test
-    # execution.
+    # This is also the Linux leg of the agent suite (agent.yml has macOS and Windows), and it
+    # runs on every change, not only the agent's.
     name: Rust Tests - citadel-internal-service workspace
     # A hung job otherwise runs to GitHub's 360-minute default: six hours of a
     # runner, and six hours before anyone learns anything. The longest observed
@@ -2044,8 +2038,6 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
-        with:
-          submodules: recursive
       - uses: ./.github/actions/no-nested-repos
       - name: Free Disk Space
         uses: ./.github/actions/free-runner-disk
@@ -2090,8 +2082,6 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
-        with:
-          submodules: recursive
       - uses: ./.github/actions/no-nested-repos
       - name: Free Disk Space
         uses: ./.github/actions/free-runner-disk
@@ -2164,8 +2154,6 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
-        with:
-          submodules: recursive
       - uses: ./.github/actions/no-nested-repos
       - uses: actions/setup-node@v4
         with:
@@ -2234,8 +2222,6 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
-        with:
-          submodules: recursive
       - uses: ./.github/actions/no-nested-repos
       - uses: actions/setup-node@v4
         with:
@@ -2531,8 +2517,6 @@ jobs:
         service: [sync-wasm-client, server, internal-service]
     steps:
       - uses: actions/checkout@v4
-        with:
-          submodules: recursive
       - uses: ./.github/actions/no-nested-repos
       - name: Free Disk Space
         uses: ./.github/actions/free-runner-disk
@@ -2657,8 +2641,6 @@ jobs:
             tests: test:group-multiuser test:admin-modal test:security test:member-mgmt test:mdx-content test:account-mgmt test:file-manager test:workspace-init test:revfs:peer test:office-chat test:reconnect-chat-level test:multi-window
     steps:
       - uses: actions/checkout@v4
-        with:
-          submodules: recursive
       - uses: ./.github/actions/no-nested-repos
       - name: Free Disk Space
         uses: ./.github/actions/free-runner-disk
@@ -2875,8 +2857,6 @@ jobs:
         shard: [1, 2]
     steps:
       - uses: actions/checkout@v4
-        with:
-          submodules: recursive
       - uses: ./.github/actions/no-nested-repos
       - name: Free Disk Space
         uses: ./.github/actions/free-runner-disk
@@ -3063,8 +3043,6 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
-        with:
-          submodules: recursive
       - uses: ./.github/actions/no-nested-repos
       - name: Free Disk Space
         uses: ./.github/actions/free-runner-disk
@@ -3723,8 +3701,6 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
-        with:
-          submodules: recursive
       - uses: ./.github/actions/no-nested-repos
       - name: Set up Node for the production-bundle gates
         uses: actions/setup-node@v4
@@ -3841,8 +3817,6 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
-        with:
-          submodules: recursive
       - uses: ./.github/actions/no-nested-repos
       # deploy.sh repeats a Cloudflare read on a 5xx/429 and nothing that changes state; a fake
       # wrangler and curl, so it needs no token and runs here, on the Linux the deploy runs on.
@@ -3880,6 +3854,21 @@ jobs:
   wasm-rebuild-diff:
     uses: ./.github/workflows/wasm-rebuild-diff.yml
 
+  # The agent's and its messaging layer's own suites, which ran in their own repositories until
+  # those were folded in: each runs when the change touches what it tests, in every tier. Skipped
+  # otherwise, the skip is recorded as `not_needed` for all-green and for Publish Images
+  # (scripts/lib/path-owned-suites.mjs, whose names these are).
+  agent-suite:
+    name: Agent suite
+    needs: [tier, fast-gates, clippy, app-sdk, wasm-rebuild-diff]
+    if: ${{ !contains(fromJSON(needs.tier.outputs.not_needed), 'agent-suite') }}
+    uses: ./.github/workflows/agent.yml
+  ilm-suite:
+    name: ILM suite
+    needs: [tier, fast-gates, clippy, app-sdk, wasm-rebuild-diff]
+    if: ${{ !contains(fromJSON(needs.tier.outputs.not_needed), 'ilm-suite') }}
+    uses: ./.github/workflows/ilm.yml
+
   all-green:
     name: Validation passed
     if: always()
@@ -3904,6 +3893,8 @@ jobs:
       - production-bundle-browser
       - integration-stack
       - tenant-worker-tests
+      - agent-suite
+      - ilm-suite
     # It only reads a JSON blob; the timeout is the house rule, not a need.
     timeout-minutes: 5
     # Hosted, never the Mac: a seconds-long job queued behind Mac slots held every run's verdict, and
@@ -3918,15 +3909,18 @@ jobs:
           # The heavy jobs `tier` let this run skip (scripts/lib/fast-tier-plan.mjs): the groups the PR
           # does not touch, on a fast-tier pull_request run only. Anywhere else a skip is a failure.
           SKIPPABLE: ${{ needs.tier.outputs.skippable }}
+          # The suites the path plan says this change does not need, on any run.
+          NOT_NEEDED: ${{ needs.tier.outputs.not_needed }}
         run: |
           set -euo pipefail
           fast=false
           if [ "$EVENT" = pull_request ] && [ "$FULL" = false ]; then fast=true; fi
           # Name every job that did not succeed, so a red check says which one
           # without anybody opening thirteen logs.
-          bad=$(printf '%s' "$RESULTS" | jq -r --argjson heavy "$SKIPPABLE" --argjson fast "$fast" 'to_entries[]
+          bad=$(printf '%s' "$RESULTS" | jq -r --argjson heavy "$SKIPPABLE" --argjson fast "$fast" --argjson unneeded "$NOT_NEEDED" 'to_entries[]
             | select(.value.result != "success")
             | select(($fast and .value.result == "skipped" and (.key as $k | $heavy | index($k) != null)) | not)
+            | select((.value.result == "skipped" and (.key as $k | $unneeded | index($k) != null)) | not)
             | "\(.key)=\(.value.result)"')
           total=$(printf '%s' "$RESULTS" | jq 'length')
           # Zero needs is not "everything passed", it is "nothing was checked".
@@ -3943,24 +3937,27 @@ jobs:
           if [ "$fast" = true ]; then
             echo "fast tier: every job ran except the heavy ones, which the merge queue's run covers"
           else
-            echo "all $total validation jobs succeeded"
+            echo "every validation job succeeded"
           fi
+          echo "not needed, decided by the path plan: $NOT_NEEDED"
       # The tree this run validated, for Publish Images' gate (scripts/publish-validation-gate.mjs).
       # Only reached when every job above succeeded. The gate trusts this record only from a
       # pull_request run for the merged head of a same-repository PR, so the code that wrote it
       # is that reviewed head merged with master, or from the merge queue's run of master's own
       # commit (the queue fast-forwards master to the commit it tested); and it skips
       # re-validation only when this tree is byte-for-byte the tree master now holds. A
-      # fast-tier run skips jobs, and the gate refuses any run with a job that did not succeed.
+      # fast-tier run skips jobs, and the gate refuses any run with a job that did not succeed,
+      # except a suite `not_needed` names.
       - name: Record the tree this run validated
         env:
           GH_TOKEN: ${{ github.token }}
+          NOT_NEEDED: ${{ needs.tier.outputs.not_needed }}
         run: |
           set -euo pipefail
           mkdir -p "$RUNNER_TEMP/validated"
           tree="$(gh api "repos/$GITHUB_REPOSITORY/git/commits/$GITHUB_SHA" --jq .tree.sha)"
-          printf '{"sha":"%s","tree":"%s","event":"%s","run_id":"%s"}\n' \
-            "$GITHUB_SHA" "$tree" "$GITHUB_EVENT_NAME" "$GITHUB_RUN_ID" > "$RUNNER_TEMP/validated/validated-tree.json"
+          printf '{"sha":"%s","tree":"%s","event":"%s","run_id":"%s","not_needed":%s}\n' \
+            "$GITHUB_SHA" "$tree" "$GITHUB_EVENT_NAME" "$GITHUB_RUN_ID" "$NOT_NEEDED" > "$RUNNER_TEMP/validated/validated-tree.json"
           cat "$RUNNER_TEMP/validated/validated-tree.json"
       - uses: actions/upload-artifact@v4
         with:

@@ -60,7 +60,7 @@ const TOO_NEW = [...ARRIVED_IN].filter(([, since]) => since > FLOOR);
 
 const SKIP = new Set(['node_modules', 'dist', 'target', '.git', 'coverage']);
 
-/** Every gate script in this repo and its submodules. */
+/** Every gate script in this repo. */
 function gates(dir, out = []) {
   for (const entry of readdirSync(dir)) {
     if (SKIP.has(entry)) continue;

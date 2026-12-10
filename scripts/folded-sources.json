@@ -1,5 +1,5 @@
 {
-  "about": "Directories of this repository that were repositories of their own. Each was folded in as plain files from `commit` of `repo`: that commit's tree, byte for byte, is the state the two last agreed on, and so the base of any export back. `tree` is that commit's tree; where a nested repository was folded in too, the tree names it as a gitlink. Read by scripts/check-folded-dirs-are-not-nested-repos.mjs (and the runners' cleanup), scripts/unfold-old-checkout.sh and the agent's persisted-formats check.",
+  "about": "Directories of this repository that were repositories of their own. Each was folded in as plain files from `commit` of `repo`: that commit's tree, byte for byte, is the state the two last agreed on, and so the base of any export back. `tree` is that commit's tree; where a nested repository was folded in too, the tree names it as a gitlink. Read by scripts/check-folded-dirs-are-not-nested-repos.mjs (and the runners' cleanup), scripts/clean-folded-checkouts.mjs and the agent's persisted-formats check.",
   "folded": [
     {
       "path": "citadel-workspaces",

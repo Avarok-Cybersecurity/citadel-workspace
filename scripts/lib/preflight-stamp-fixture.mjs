@@ -1,6 +1,6 @@
 /**
- * Real git repositories in a temp directory for the stamp tests: no mocks. A parent with the UI as
- * a real submodule, a built dist/, a harness, an installed playwright, a tracked lockfile and an
+ * Real git repositories in a temp directory for the stamp tests: no mocks. A checkout with the UI's
+ * folder, a built dist/, a harness, an installed playwright, a tracked lockfile and an
  * agent workspace directory (keyed on its own: preflight-world-io.mjs, isAgentInput).
  */
 import assert from 'node:assert/strict';
@@ -17,10 +17,11 @@ process.on('exit', () => rmSync(SCRATCH, { recursive: true, force: true }));
 export const { git: sh } = scratchGit(SCRATCH);
 export const put = (path, text) => { mkdirSync(join(path, '..'), { recursive: true }); writeFileSync(path, text); };
 
-/** A parent with the UI as a real submodule, a built dist/, a harness and an installed playwright. */
+/** A checkout with the UI's folder, a built dist/, a harness and an installed playwright. */
 export function fixture() {
   const base = mkdtempSync(join(SCRATCH, 'stamp-'));
-  const ui = join(base, 'ui-origin');
+  const root = join(base, 'parent');
+  const ui = join(root, 'citadel-workspaces');
   put(join(ui, 'package.json'), '{"name":"ui","devDependencies":{"playwright":"*"}}');
   put(join(ui, 'scripts', 'check-a11y.mjs'), "import { go } from './lib/harness.mjs';\ngo();\n");
   put(join(ui, 'scripts', 'lib', 'harness.mjs'), "import { chromium } from 'playwright';\nexport const go = () => chromium;\n");
@@ -30,13 +31,11 @@ export function fixture() {
   put(join(ui, 'scripts', 'lib', 'spawned.mjs'), 'process.exit(0);\n');
   put(join(ui, 'scripts', 'lib', 'dynamic.mjs'), 'export const x = 1;\n');
   put(join(ui, '.gitignore'), 'dist\nnode_modules\n');
-  sh(ui, 'init', '-q'); sh(ui, 'add', '.'); sh(ui, 'commit', '-qm', 'ui');
-  const root = join(base, 'parent');
   put(join(root, 'package.json'), '{"name":"parent","devDependencies":{"playwright":"*"}}');
   put(join(root, '.gitignore'), 'node_modules\n');
   put(join(root, 'package-lock.json'), '{"lockfileVersion":3}');
   put(join(root, 'citadel-internal-service', 'src', 'lib.rs'), 'pub fn f() {}\n');
-  sh(root, 'init', '-q'); sh(root, 'submodule', 'add', '-q', ui, 'citadel-workspaces'); sh(root, 'add', '.'); sh(root, 'commit', '-qm', 'p');
+  sh(root, 'init', '-q'); sh(root, 'add', '.'); sh(root, 'commit', '-qm', 'p');
   put(join(root, 'citadel-workspaces', 'dist', 'index.html'), '<html>built</html>');
   put(join(root, 'node_modules', 'playwright', 'package.json'), '{"version":"1.57.0"}');
   put(join(root, 'node_modules', 'playwright-core', 'package.json'), '{"version":"1.57.0"}');

@@ -99,10 +99,6 @@ jobs:
       publishes: ${{ steps.version.outputs.publishes }}
     steps:
       - uses: actions/checkout@v4
-        with:
-          # Recursive: the key gate also tests citadel-release-signature, a member of the agent's
-          # workspace, and cargo loads that whole workspace, intersession-layer-messaging included.
-          submodules: recursive
       - id: version
         name: The version, and the tag agrees with it
         env:
@@ -165,8 +161,6 @@ jobs:
             asset: citadel-agent-windows-x64.zip
     steps:
       - uses: actions/checkout@v4
-        with:
-          submodules: recursive
 
       - uses: ./.github/actions/build-agent
         with:
@@ -349,8 +343,6 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
-        with:
-          submodules: true
       - uses: actions/download-artifact@v4
         with:
           name: release-sign-tool

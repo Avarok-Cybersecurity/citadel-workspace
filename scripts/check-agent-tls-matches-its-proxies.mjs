@@ -42,8 +42,8 @@ import { readFileSync, existsSync } from 'node:fs';
 
 const DOCKERFILE = 'docker/internal-service/Dockerfile';
 const NGINX = 'docker/ui/nginx.conf.template';
-// The Vite config lives in the UI submodule. Both paths are tried so the gate
-// works from the parent repo and from a UI checkout; finding NEITHER is a
+// The Vite config lives in the UI folder. Both paths are tried so the gate
+// works from the repository root and from that folder; finding NEITHER is a
 // failure, never a skip. A gate that quietly skips its own input is how a
 // proxy scheme goes unread.
 const VITE_PATHS = ['citadel-workspaces/vite.config.ts', 'vite.config.ts'];

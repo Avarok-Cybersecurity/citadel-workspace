@@ -6,9 +6,8 @@
  *
  *   node scripts/check-workflow-graph.mjs
  *
- * Reads the parent's workflows and the agent submodule's (CI checks out recursively); a
- * missing directory is a failure, never a pass. The live branch rule is not read here (that
- * needs an admin-read token): scripts/merge-blockability.mjs compares the JSON with it.
+ * Reads the workflow directories that file names; a missing directory is a failure, never a pass.
+ * The live branch rule is not read here (that needs an admin-read token): scripts/merge-blockability.mjs compares the JSON with it.
  */
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';

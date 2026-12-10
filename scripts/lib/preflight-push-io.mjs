@@ -10,7 +10,7 @@ import { REPO_LOCATORS, worldDifferences } from './preflight-stamp.mjs';
 const cleanEnv = Object.fromEntries(Object.entries(process.env).filter(([k]) => !REPO_LOCATORS.includes(k)));
 const git = (root, ...args) => execFileSync('git', args, { cwd: root, env: cleanEnv, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
 
-/** HEAD, and the tracked paths (submodule pointers and dirty submodules included) that differ from it. */
+/** HEAD, and the tracked paths that differ from it. */
 export function headAndTrackedChanges(root) {
   git(root, 'update-index', '-q', '--refresh');
   const head = git(root, 'rev-parse', 'HEAD').trim();

@@ -1,17 +1,15 @@
 name: Stack check
 
-# The parent's cheap gates over an SDK, ILM or agent change on its FIRST push. On a throwaway
-# checkout of this workflow's commit (master's head for a repository_dispatch) the stack is moved
-# onto the commits asked for (.github/actions/stack-tree), nothing pushed; then every failure is
+# This repository's cheap gates over an SDK change on its FIRST push. On a throwaway
+# checkout of this workflow's commit (master's head for a repository_dispatch) the SDK pins are moved
+# onto the commit asked for (.github/actions/stack-tree), nothing pushed; then every failure is
 # reported: pkg, gates (validate.yml's cheap gates, as preflight derives them: stack-check.mjs),
-# builds (codec, persisted formats, version). Started by a lower repository's PR or by hand; the
+# builds (codec, persisted formats, version). Started by the SDK's PR or by hand; the
 # verdict goes back as repository_dispatch `stack-check-result`, which that repository posts as
 # its "stack-check" status. It never makes this run red (.github/actions/stack-judged).
 
 run-name: >-
-  Stack check: agent ${{ inputs.agent_ref || github.event.client_payload.agent_ref }},
-  ILM ${{ inputs.ilm_ref || github.event.client_payload.ilm_ref }},
-  SDK ${{ inputs.sdk_ref || github.event.client_payload.sdk_ref }}
+  Stack check: SDK ${{ inputs.sdk_ref || github.event.client_payload.sdk_ref }}
 
 on:
   repository_dispatch:
@@ -21,14 +19,8 @@ on:
       sdk_ref:
         description: 'Full 40-character Citadel-Protocol commit'
         required: true
-      ilm_ref:
-        description: 'Full 40-character intersession-layer-messaging commit'
-        required: true
-      agent_ref:
-        description: 'Full 40-character citadel-agent (citadel-internal-service) commit'
-        required: true
       report_repo:
-        description: 'Repository to report the verdict to (Citadel-Protocol or citadel-agent); empty for none'
+        description: 'Repository to report the verdict to (Citadel-Protocol); empty for none'
         required: false
       report_sha:
         description: 'Full 40-character commit in report_repo that gets the "stack-check" status'
@@ -48,8 +40,6 @@ jobs:
     timeout-minutes: 5
     outputs:
       sdk: ${{ steps.refs.outputs.sdk }}
-      ilm: ${{ steps.refs.outputs.ilm }}
-      agent: ${{ steps.refs.outputs.agent }}
       report_repo: ${{ steps.refs.outputs.report_repo }}
       report_sha: ${{ steps.refs.outputs.report_sha }}
     steps:
@@ -57,14 +47,12 @@ jobs:
       - id: refs
         env:
           SDK_REF: ${{ inputs.sdk_ref || github.event.client_payload.sdk_ref }}
-          ILM_REF: ${{ inputs.ilm_ref || github.event.client_payload.ilm_ref }}
-          AGENT_REF: ${{ inputs.agent_ref || github.event.client_payload.agent_ref }}
           REPORT_REPO: ${{ inputs.report_repo || github.event.client_payload.report_repo }}
           REPORT_SHA: ${{ inputs.report_sha || github.event.client_payload.report_sha }}
         run: bash scripts/stack-check-refs.sh
 
   pkg:
-    name: The WASM pkg for that agent
+    name: The WASM pkg for that SDK
     needs: refs
     runs-on: ubuntu-24.04
     timeout-minutes: 20
@@ -72,8 +60,6 @@ jobs:
       failed: ${{ steps.judged.outputs.failed }}
     steps:
       - uses: actions/checkout@v4
-        with:
-          submodules: recursive
       - uses: actions/setup-node@v4
         with:
           node-version: '20'
@@ -88,8 +74,6 @@ jobs:
         continue-on-error: true # a judgment of the stack; see .github/actions/stack-judged
         with:
           sdk: ${{ needs.refs.outputs.sdk }}
-          ilm: ${{ needs.refs.outputs.ilm }}
-          agent: ${{ needs.refs.outputs.agent }}
       - name: Build the pkg
         id: build
         if: steps.tree.outcome == 'success'
@@ -120,7 +104,6 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          submodules: recursive
           fetch-depth: 0 # origin/master, which gates that read the branch's commits diff against
       - uses: actions/setup-node@v4
         with:
@@ -134,15 +117,13 @@ jobs:
         continue-on-error: true
         with:
           sdk: ${{ needs.refs.outputs.sdk }}
-          ilm: ${{ needs.refs.outputs.ilm }}
-          agent: ${{ needs.refs.outputs.agent }}
       - uses: actions/download-artifact@v4
         if: steps.tree.outcome == 'success' && needs.pkg.result == 'success' && needs.pkg.outputs.failed == ''
         with:
           name: stack-pkg
           path: citadel-workspace-client-ts/pkg
       - if: steps.tree.outcome == 'success' && (needs.pkg.result != 'success' || needs.pkg.outputs.failed != '')
-        run: echo "::warning::no pkg was built for this agent; the gates judge the committed one"
+        run: echo "::warning::no pkg was built for this SDK; the gates judge the committed one"
       - run: git remote set-head origin master && sh scripts/bootstrap.sh # npm ci, glue, both clients
         id: bootstrap
         if: steps.tree.outcome == 'success'
@@ -167,7 +148,6 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          submodules: recursive
           fetch-depth: 0 # the agent-v* tags and the history the version gate diffs
       - uses: actions/setup-node@v4
         with:
@@ -190,13 +170,11 @@ jobs:
         continue-on-error: true
         with:
           sdk: ${{ needs.refs.outputs.sdk }}
-          ilm: ${{ needs.refs.outputs.ilm }}
-          agent: ${{ needs.refs.outputs.agent }}
       - name: Rebuilt and compared
         id: builds
         if: steps.tree.outcome == 'success'
         continue-on-error: true
-        run: node scripts/stack-check.mjs builds --agent-base "${{ steps.tree.outputs.agent_base }}"
+        run: node scripts/stack-check.mjs builds --base "${{ steps.tree.outputs.base }}"
       - name: Would the downloadable agent need a version bump
         if: steps.tree.outcome == 'success'
         env:

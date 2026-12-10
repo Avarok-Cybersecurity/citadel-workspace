@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Every checkout in validate.yml is followed at once by the no-nested-repos action.
+ * Every checkout in validate.yml, and in the suites it calls, is followed at once by the no-nested-repos action.
  *
  * A persistent runner kept a folded submodule's pointer file and module directory, and every
  * gate there that lists files with git judged a dead snapshot and passed (see
@@ -13,13 +13,12 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
-const WORKFLOW = '.github/workflows/validate.yml';
+const WORKFLOWS = ['validate', 'agent', 'ilm'].map((name) => `.github/workflows/${name}.yml`);
 const CLEANUP = './.github/actions/no-nested-repos';
 
-const lines = readFileSync(join(ROOT, WORKFLOW), 'utf8').split('\n');
 const problems = [];
 let checkouts = 0;
-lines.forEach((line, index) => {
+for (const workflow of WORKFLOWS) readFileSync(join(ROOT, workflow), 'utf8').split('\n').forEach((line, index, lines) => {
   const step = /^(\s*)- uses: actions\/checkout@/.exec(line);
   if (!step) return;
   checkouts += 1;
@@ -28,12 +27,12 @@ lines.forEach((line, index) => {
     (later) => later.trim() !== '' && (later.startsWith(`${indent}- `) || !later.startsWith(indent)),
   );
   if (next?.trim() !== `- uses: ${CLEANUP}`) {
-    problems.push(`${WORKFLOW}:${index + 1}: the step after this checkout is '${next?.trim() ?? 'end of file'}'.`);
+    problems.push(`${workflow}:${index + 1}: the step after this checkout is '${next?.trim() ?? 'end of file'}'.`);
   }
 });
 
 if (checkouts === 0) {
-  console.error(`FAIL: no actions/checkout step found in ${WORKFLOW}, so nothing was checked.`);
+  console.error(`FAIL: no actions/checkout step found in ${WORKFLOWS.join(', ')}, so nothing was checked.`);
   process.exit(1);
 }
 if (problems.length > 0) {
@@ -42,4 +41,4 @@ if (problems.length > 0) {
   for (const problem of problems) console.error(`  - ${problem}`);
   process.exit(1);
 }
-console.log(`ok: all ${checkouts} checkouts in ${WORKFLOW} are followed by ${CLEANUP}.`);
+console.log(`ok: all ${checkouts} checkouts in ${WORKFLOWS.join(', ')} are followed by ${CLEANUP}.`);

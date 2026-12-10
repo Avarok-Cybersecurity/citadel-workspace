@@ -76,12 +76,6 @@ pub mod server_feature_refusal;
 pub mod server_identity;
 pub mod sign_in;
 pub mod structs;
-/// The build script's submodule-freshness rule, here so it can be tested.
-///
-/// `build.rs` is not a test target, so logic that lives only there is asserted
-/// rather than known. The classification is pure and lives here; `build.rs`
-/// `include!`s this file and supplies the git calls.
-pub mod submodule_freshness;
 pub mod telemetry;
 pub mod telemetry_metric;
 pub mod telemetry_reads;
