@@ -31,9 +31,34 @@ export const CLOSED_AGENT_PORT = 12399;
  * Same signature as the `spawn` call it replaces, minus the decision.
  */
 export function spawnPreview(appRoot, port) {
+  return previewProcess(appRoot, port, false);
+}
+
+/**
+ * The same preview in a process group of its own, for a gate that stops the server mid-run.
+ *
+ * Killing the `npx` pid is not a stop on Linux: npm hands the signal to the `sh -c` it runs vite
+ * under, and that shell (dash) dies without passing it on, so vite keeps the port. macOS's sh
+ * execs vite in its place, which is why it worked there. End it with `endPreviewGroup`.
+ */
+export function spawnPreviewGroup(appRoot, port) {
+  return previewProcess(appRoot, port, true);
+}
+
+/** Ends what `spawnPreviewGroup` started: npx, the shell and vite, by the group's id. */
+export function endPreviewGroup(proc) {
+  try {
+    process.kill(-proc.pid, 'SIGTERM');
+  } catch (error) {
+    if (error.code !== 'ESRCH') throw error; // ESRCH: nothing left in the group to end.
+  }
+}
+
+function previewProcess(appRoot, port, ownGroup) {
   return spawn('npx', ['vite', 'preview', '--port', String(port), '--strictPort'], {
     cwd: appRoot,
     stdio: 'ignore',
+    detached: ownGroup,
     env: { ...process.env, AGENT_PORT: String(CLOSED_AGENT_PORT) },
   });
 }

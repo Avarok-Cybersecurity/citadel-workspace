@@ -9,8 +9,12 @@ use ts_rs::TS;
 
 /// The fixed set a reaction may be. The chat's picker offers exactly these (the UI's
 /// `REACTION_EMOJIS`, which a UI test reads from this file), and anything else is refused, so a
-/// stored message can never hold an arbitrary string from a client.
-pub const REACTION_EMOJIS: &[&str] = &["👍", "❤️", "😂", "😮", "😢", "🎉"];
+/// stored message can never hold an arbitrary string from a client. Order is the picker's;
+/// entries are only ever added, since a stored reaction outside the set would be refused.
+pub const REACTION_EMOJIS: &[&str] = &[
+    "👍", "❤️", "😂", "😮", "😢", "🎉", "🙏", "🔥", "👏", "😍", "🤔", "😅", "👀", "💯", "✅", "🚀",
+    "😊", "😎", "🙌", "💪", "🤝", "😡", "🥳", "👎", "💡", "⭐", "🤯", "😴", "👋", "🎯", "☕", "❌",
+];
 
 /// One reactor's one emoji on a stored message.
 ///

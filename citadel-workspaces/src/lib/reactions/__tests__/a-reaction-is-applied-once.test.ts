@@ -7,13 +7,8 @@
  * applied, or arriving after the change that superseded it.
  */
 import { describe, it, expect } from 'vitest';
-import {
-  foldReaction,
-  reactionChips,
-  toggleReaction,
-  REACTION_EMOJIS,
-  type ReactionChange,
-} from '../reaction-state';
+import { foldReaction, toggleReaction, type ReactionChange } from '../reaction-state';
+import { reactionChips, REACTION_EMOJIS } from '../reaction-emojis';
 import type { Reaction } from 'citadel-workspace-client-ts';
 
 const ME: bigint = 10n;
@@ -63,8 +58,22 @@ describe('applying a reaction', () => {
     expect(reactionChips(list, ME)).toEqual([{ emoji: THUMBS, count: 1, mine: false, reactorCids: [ALICE] }]);
   });
 
-  it('refuses an emoji outside the offered set', () => {
+  it('refuses what is not an emoji: markup, text, a pictograph padded past the length bound', () => {
     expect(foldReaction(undefined, add(ALICE, '<img src=x>', 1))).toBeNull();
+    expect(foldReaction(undefined, add(ALICE, 'ok', 1))).toBeNull();
+    expect(foldReaction(undefined, add(ALICE, '123', 1))).toBeNull();
+    expect(foldReaction(undefined, add(ALICE, '', 1))).toBeNull();
+    expect(foldReaction(undefined, add(ALICE, '🔥'.repeat(9), 1))).toBeNull();
+  });
+
+  it('accepts every offered emoji, joined, flagged and toned ones included', () => {
+    for (const emoji of [...REACTION_EMOJIS, '👍🏽', '🏳️‍🌈', '🇨🇦', '👨‍👩‍👧']) expect(foldReaction(undefined, add(ALICE, emoji, 1))).not.toBeNull();
+  });
+
+  it('holds an emoji newer than this client knows, and draws no chip for it', () => {
+    const list: Reaction[] | undefined = fold([add(ALICE, '🦄', 1), add(BOB, THUMBS, 2)]);
+    expect(list?.map((r) => r.emoji)).toEqual(['🦄', THUMBS]);
+    expect(reactionChips(list, ME).map((c) => c.emoji)).toEqual([THUMBS]);
   });
 });
 
