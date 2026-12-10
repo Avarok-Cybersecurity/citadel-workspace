@@ -31,6 +31,7 @@
 import { readFileSync, existsSync } from 'node:fs';
 import { execSync } from 'node:child_process';
 import { pkgContentHash, CONTENT_PREFIX } from './lib/pkg-content-hash.mjs';
+import { releaseProducerFailure } from './lib/wasm-producer-gate.mjs';
 
 const STAMP = 'citadel-workspace-client-ts/pkg/.wasm-source-tree';
 const SUBMODULE = 'citadel-internal-service';
@@ -132,4 +133,10 @@ if (recordedContent !== content) {
   console.error(`Run ./sync-wasm-clients.sh, and commit pkg/ and its stamp together.`);
   process.exit(1);
 }
-console.log(`OK: the committed WASM matches the wasm-client source (${actual.slice(0, 12)}) and its stamp's bytes.`);
+const producer = releaseProducerFailure('citadel-workspace-client-ts/pkg/citadel_internal_service_wasm_client_bg.wasm');
+if (producer !== null) {
+  console.error(`::error file=${STAMP}::the committed WASM was not made by the wasm-bindgen release`);
+  console.error(`\nFAIL: ${producer}`);
+  process.exit(1);
+}
+console.log(`OK: the committed WASM matches the wasm-client source (${actual.slice(0, 12)}), its stamp's bytes, and the wasm-bindgen release.`);

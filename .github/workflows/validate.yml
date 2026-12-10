@@ -1210,6 +1210,10 @@ jobs:
         if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
         run: node scripts/check-wasm-matches-its-source.mjs
 
+      - name: A WASM binary names the wasm-bindgen that made it, read from its producers section
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        run: node --test scripts/lib/wasm-producers.test.mjs
+
       - name: The committed in-page agent matches its source
         run: node scripts/check-agent-wasm-matches-its-source.mjs
 
