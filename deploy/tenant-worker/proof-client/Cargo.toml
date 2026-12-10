@@ -23,4 +23,4 @@ citadel-multipath = { path = "../../../citadel-internal-service/citadel-multipat
 citadel-tenant-proof-frames = { path = "../proof-frames" }
 futures = "0.3"
 log = "0.4"
-citadel_io = { git = "https://github.com/Avarok-Cybersecurity/Citadel-Protocol", rev = "abe026d9", default-features = false }
+citadel_io = { git = "https://github.com/Avarok-Cybersecurity/Citadel-Protocol", rev = "d1164fb9", default-features = false }
