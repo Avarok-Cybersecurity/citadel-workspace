@@ -80,7 +80,7 @@ export class ChatDocumentWorld {
     vi.spyOn(messenger, 'getConversationMetadata').mockResolvedValue(null);
     vi.spyOn(messenger, 'getConversation').mockImplementation((peer: bigint): P2PConversation | undefined => {
       const messages: P2PMessage[] | undefined = this.inbox.get(peer);
-      return messages === undefined ? undefined : { peerCid: peer, messages, lastMessageIndex: messages.length, unreadCount: 0, typing: false, lastTypingUpdate: 0, presence: null };
+      return messages === undefined ? undefined : { peerCid: peer, messages, lastMessageIndex: messages.length, unreadCount: 0, totalMessageCount: messages.length, newestMessageTimestamp: messages.at(-1)?.timestamp ?? 0, typing: false, lastTypingUpdate: 0, presence: null };
     });
     vi.spyOn(messenger, 'sendMessage').mockImplementation(this.send);
   }

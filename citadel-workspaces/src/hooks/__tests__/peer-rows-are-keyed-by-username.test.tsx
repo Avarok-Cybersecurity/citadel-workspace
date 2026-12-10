@@ -19,7 +19,7 @@ vi.mock('@/lib/p2p/current-cid', () => ({ getCurrentCid: async (): Promise<bigin
 vi.mock('@/lib/p2p', () => ({
   P2PMessengerManager: {
     getInstance: (): { getAllConversations: () => unknown[]; cleanupStaleConversations: () => Promise<number> } => ({
-      getAllConversations: (): unknown[] => [{ peerCid: 1000n, messages: [{ timestamp: 1 }], unreadCount: 0 }],
+      getAllConversations: (): unknown[] => [{ peerCid: 1000n, messages: [], totalMessageCount: 1, newestMessageTimestamp: 1, unreadCount: 0 }],
       cleanupStaleConversations: async (): Promise<number> => 0,
     }),
   },

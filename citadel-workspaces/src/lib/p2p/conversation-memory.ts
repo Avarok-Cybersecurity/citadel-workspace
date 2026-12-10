@@ -27,6 +27,9 @@ export function holdMessage(cache: MessageCache, conversation: P2PConversation, 
 
   conversation.messages.push(message);
   conversation.lastMessageIndex = Math.max(conversation.lastMessageIndex, message.index);
+  // The agent stores this message too; its next metadata replaces these, until then they say so.
+  conversation.totalMessageCount += 1;
+  conversation.newestMessageTimestamp = Math.max(conversation.newestMessageTimestamp, message.timestamp);
   conversation.messages.sort((a, b) => a.timestamp - b.timestamp);
 
   if (conversation.messages.length > cache.maxMessagesPerConversation) {
