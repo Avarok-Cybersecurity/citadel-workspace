@@ -91,10 +91,12 @@ fn main() {
             "release_domain": release_domain,
             "fetch_beta": sign(&request(fetch("support-beta"), 10, NOW_MS, LIFETIME_MS)),
             "list_grants_again": sign(&request(SupportAction::ListGrants, 11, NOW_MS, LIFETIME_MS)),
-            "list_bug_reports": sign(&request(SupportAction::ListBugReports { since_ms: 0 }, 12, NOW_MS, LIFETIME_MS)),
+            "list_bug_reports": sign(&request(SupportAction::ListBugReports { since_ms: 0, after_id: None }, 12, NOW_MS, LIFETIME_MS)),
+            // The cursor support-bug-reports.test.mjs pages from: the first of two reports in one millisecond.
+            "list_bug_reports_after_one": sign(&request(SupportAction::ListBugReports { since_ms: NOW_MS - 1_000, after_id: Some(BUG_ID.to_string()) }, 16, NOW_MS, LIFETIME_MS)),
             "fetch_bug_report": sign(&request(SupportAction::FetchBugReport { id: BUG_ID.to_string() }, 13, NOW_MS, LIFETIME_MS)),
             "fetch_missing_bug_report": sign(&request(SupportAction::FetchBugReport { id: MISSING_BUG_ID.to_string() }, 14, NOW_MS, LIFETIME_MS)),
-            "list_bug_reports_at_bug": sign(&request(SupportAction::ListBugReports { since_ms: 0 }, 15, NOW_MS, LIFETIME_MS)),
+            "list_bug_reports_at_bug": sign(&request(SupportAction::ListBugReports { since_ms: 0, after_id: None }, 15, NOW_MS, LIFETIME_MS)),
         },
     });
     let text = serde_json::to_string_pretty(&fixtures).expect("serialises") + "\n";

@@ -45,7 +45,8 @@ fn set(target: &Object, name: &str, value: JsValue) -> Result<(), JsError> {
 /// `body` (the request's JSON text) verified against `public_key` for `audience` at `now_ms`.
 /// Resolves to `{ ok: true, nonce, expires_at_ms, action: "list_grants" }`,
 /// `{ ok: true, nonce, expires_at_ms, action: "fetch_telemetry", tenant, query }` (`query` is
-/// `TelemetryQuery` JSON), `{ ..., action: "list_bug_reports", since_ms }`,
+/// `TelemetryQuery` JSON), `{ ..., action: "list_bug_reports", since_ms, after_id }` (`after_id`
+/// a string or null),
 /// `{ ..., action: "fetch_bug_report", id }`, or `{ ok: false, refusal }` saying why it was not
 /// accepted. Throws only
 /// when the arguments themselves are wrong.
@@ -87,9 +88,10 @@ pub fn verify_support_request(
             set(&out, "tenant", tenant.into())?;
             set(&out, "query", query.into())?;
         }
-        SupportAction::ListBugReports { since_ms } => {
+        SupportAction::ListBugReports { since_ms, after_id } => {
             set(&out, "action", "list_bug_reports".into())?;
             set(&out, "since_ms", (since_ms as f64).into())?;
+            set(&out, "after_id", after_id.map_or(JsValue::NULL, JsValue::from))?;
         }
         SupportAction::FetchBugReport { id } => {
             set(&out, "action", "fetch_bug_report".into())?;

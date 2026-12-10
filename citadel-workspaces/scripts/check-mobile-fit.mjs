@@ -11,6 +11,7 @@
  * 2. The chat (checks-mobile-chat): a one-row header, a one-line composer that grows, the shell
  *    riding a keyboard that shrinks and pans the visual viewport, message actions by touch; and with
  *    a mouse at 1280px, every ⋮ still beside its bubble.
+ * 3. "Report a Bug" (checks-report-a-bug), from the account menu to the thank-you, above a keyboard.
  *
  * Chromium runs each phone width twice, in the browser and as an installed app (display-mode:
  * standalone, emulated); WebKit has no way to emulate it. A real iOS keyboard cannot be opened from
@@ -22,6 +23,7 @@ import { chromium, webkit, devices } from 'playwright';
 import { serveHarness } from './lib/polish-harness/serve.mjs';
 import { fitProblems, installDrivenViewport } from './lib/polish-harness/mobile-fit-probe.mjs';
 import { MOBILE_CHAT_CHECKS } from './lib/polish-harness/checks-mobile-chat.mjs';
+import { REPORT_A_BUG_PHONE_CHECKS } from './lib/polish-harness/checks-report-a-bug.mjs';
 
 const PROFILES = { webkit: [webkit, devices['iPhone 15']], chromium: [chromium, devices['Pixel 7']] };
 const engines = (process.env.POLISH_ENGINES ?? 'chromium,webkit').split(',').map((name) => {
@@ -68,7 +70,7 @@ async function sweep(page, origin, label) {
 }
 
 async function chat(page, origin, label, viewport, touch) {
-  for (const [name, check] of Object.entries(MOBILE_CHAT_CHECKS)) {
+  for (const [name, check] of Object.entries({ ...MOBILE_CHAT_CHECKS, ...REPORT_A_BUG_PHONE_CHECKS })) {
     if (!touch && name !== 'messageActionsOpenByTouch') continue;
     const url = (s) => `${origin}/?s=${s}&theme=dark&motion=reduced`;
     try { await check({ page, url, viewport, touch }); report(`${name} [${label}]`, []); } catch (e) { report(`${name} [${label}]`, [e.message]); }
