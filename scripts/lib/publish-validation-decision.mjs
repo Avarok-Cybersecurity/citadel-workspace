@@ -8,8 +8,13 @@
  * full validation, exactly as before. Pure: the facts are gathered by
  * scripts/publish-validation-gate.mjs, so every rule here is tested without the network.
  *
+ * A `merge_group` run of master's own commit proves it directly: the merge queue fast-forwards
+ * master to the very commit it tested, so that run validated exactly this commit (its record must
+ * name it), with the workflow as master holds it.
+ *
  * Why a run's own record of its tree can be trusted: it is read only from a `pull_request`
- * run whose head is the merged PR's final head, in this repository. Such a run executes the
+ * run whose head is the merged PR's final head, in this repository, or from the merge queue's
+ * run of this commit. Such a run executes the
  * workflow from that head merged with a master commit -- both already in master's history --
  * so the code that wrote the record is code master accepted. A record from any other run is
  * never consulted.
@@ -32,14 +37,14 @@ export function mergedPullFor(pulls, sha) {
   return { pull: merged[0] };
 }
 
-/** Successful validate.yml runs of the PR's final head, newest first. */
-export function candidateRuns(runs, pull, repo) {
+/** Successful validate.yml runs of the PR's final head, or the queue's of this commit, newest first. */
+export function candidateRuns(runs, pull, repo, sha) {
   return runs
     .filter(
       (r) =>
-        r.event === 'pull_request' &&
+        ((r.event === 'pull_request' && r.head_sha === pull.head.sha) ||
+          (r.event === 'merge_group' && r.head_sha === sha)) &&
         r.path === VALIDATE_PATH &&
-        r.head_sha === pull.head.sha &&
         r.status === 'completed' &&
         r.conclusion === 'success' &&
         r.repository?.full_name === repo &&
@@ -49,10 +54,11 @@ export function candidateRuns(runs, pull, repo) {
 }
 
 /** Why this run does not prove master's tree, or null when it does. */
-export function runDisqualifier(candidate, record, jobs, masterTree) {
+export function runDisqualifier(candidate, record, jobs, masterTree, sha) {
   if (!record) return 'it recorded no validated tree';
   if (String(record.run_id) !== String(candidate.id)) return `its record names run ${record.run_id}`;
-  if (record.event !== 'pull_request') return `its record is from a ${record.event} event`;
+  if (record.event !== candidate.event) return `its record is from a ${record.event} event`;
+  if (record.event === 'merge_group' && record.sha !== sha) return `its record names commit ${record.sha}`;
   if (record.tree !== masterTree) return `it validated tree ${record.tree}, master's is ${masterTree}`;
   if (!Array.isArray(jobs) || jobs.length === 0) return 'it lists no jobs';
   const notGreen = jobs.filter((j) => j.conclusion !== 'success');
@@ -80,9 +86,9 @@ export function decide(facts) {
   if (pull.head?.repo?.full_name !== repo) {
     return run(`PR #${pull.number} came from ${pull.head?.repo?.full_name ?? 'a deleted fork'}, not ${repo}`);
   }
-  const candidates = candidateRuns(facts.runs ?? [], pull, repo);
+  const candidates = candidateRuns(facts.runs ?? [], pull, repo, sha);
   if (candidates.length === 0) {
-    return run(`PR #${pull.number} has no successful ${VALIDATE_PATH} run for its final head ${pull.head.sha}`);
+    return run(`PR #${pull.number} has no successful ${VALIDATE_PATH} run for its final head ${pull.head.sha}, and the merge queue none for ${sha}`);
   }
   const rejected = [];
   for (const candidate of candidates) {
@@ -91,7 +97,7 @@ export function decide(facts) {
       rejected.push(`run ${candidate.id}: not examined`);
       continue;
     }
-    const why = runDisqualifier(candidate, seen.record, seen.jobs, masterTree);
+    const why = runDisqualifier(candidate, seen.record, seen.jobs, masterTree, sha);
     if (why === null) {
       return {
         validated: true,

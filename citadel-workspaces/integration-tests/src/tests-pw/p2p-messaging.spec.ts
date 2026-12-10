@@ -21,6 +21,7 @@ import {
     verifyMessageReceived,
     sleep, isHeaded,} from '../lib/index.js';
 import { config, isCI } from '../lib/config.js';
+import { chromiumLaunchEnv } from '../lib/chromium-env.js';
 
 /* ── Shared state ── */
 
@@ -55,6 +56,7 @@ const LAUNCH_ARGS = [
 
 async function createSession(label: 'a' | 'b', isFirst: boolean): Promise<UserSession> {
     const browser = await chromium.launch({
+        env: chromiumLaunchEnv(process.env),
         headless: !isHeaded,
         slowMo: isHeaded ? 50 : 0,
         args: LAUNCH_ARGS,

@@ -89,4 +89,17 @@ describe('a received file', () => {
     fireEvent.contextMenu(screen.getByTestId('file-transfer-open'));
     expect(screen.getAllByRole('menuitem').map((i: HTMLElement) => i.textContent)).toEqual(['Download']);
   });
+
+  // test:file-transfer downloads its .txt files this way (integration-tests/src/lib/transfer-io.ts).
+  it('opens a .txt in Docs on a click, and downloads it from its menu', async () => {
+    const { downloads } = bubble('notes.txt', true);
+    fireEvent.click(screen.getByTestId('file-transfer-open'));
+    expect(await screen.findByTestId('chat-file-opened')).toHaveAttribute('data-app', 'docs');
+    expect(downloads).toEqual([]);
+    cleanup();
+    const second: { downloads: string[]; reads: string[] } = bubble('notes.txt', true);
+    fireEvent.keyDown(screen.getByTestId('chat-file-menu'), { key: 'Enter' });
+    fireEvent.click(screen.getByTestId('chat-file-download'));
+    expect(second.downloads).toEqual(['t1']);
+  });
 });

@@ -64,24 +64,27 @@ const io = {
   privacy: () => ({ sendReadReceipts: false, showTypingIndicators: false }),
 };
 
-export function NodeChatScenario() {
+/** The pane alone, for a scenario that gives it its own frame (scenarios-mobile-app, inside the app shell). */
+export function NodeChatPane() {
   const transport = useMemo(() => createNodeTransport({
     channelId: CHANNEL, channelName: 'Engine room', self: { cid: 1n, username: 'me', displayName: 'Me' },
     sendGate: createValueStore('harness-gate', 'allowed'), io, mintLocalId: () => `local-${Date.now()}`, now: Date.now,
     roster: createValueStore('harness-roster', ROSTER), clock: browserClock, opening: nodeOpeningPorts('harness-node', () => false), recent: harnessRecentStore,
   }), []);
   return (
-    <div style={{ height: '100vh' }} className="bg-background">
       <ConfirmDialogProvider><TooltipProvider>
-        <ChatPane
+        <ChatPane headerCarriesRecent={false}
           transport={transport} pause={null}
           // Grace's typing line is held up so the header's longest state is the one measured.
           header={(status) => <NodeChatHeader roster={ROSTER} typing={['Grace Hopper']} rules="Keep it about the engine." documentShown={status.documentShown} />}
           titleBarNote={() => <NodeChatTitleNote roster={ROSTER} typing={['Grace Hopper']} />}
         />
       </TooltipProvider></ConfirmDialogProvider>
-    </div>
   );
+}
+
+export function NodeChatScenario() {
+  return <div style={{ height: '100vh' }} className="bg-background"><NodeChatPane /></div>;
 }
 
 /** The channel's server, for a scenario that replaces only what it is about (scenarios-server-files). */

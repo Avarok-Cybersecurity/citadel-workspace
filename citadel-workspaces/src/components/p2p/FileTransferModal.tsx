@@ -8,7 +8,7 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
-import { Paperclip, Upload, HardDrive } from 'lucide-react';
+import { Paperclip, Upload, Lock } from 'lucide-react';
 import { useFileTransfer } from './useFileTransfer';
 import { FileDropZone } from './FileDropZone';
 
@@ -53,7 +53,8 @@ export function FileTransferModal({
 
   return (
     <Dialog open={isOpen} onOpenChange={(open) => !open && handleClose()}>
-      <DialogContent className="bg-background border-surface text-foreground sm:max-w-md">
+      {/* On a phone, centred in what is visible (keyboard-inset.ts), not in the layout viewport the keyboard covers. */}
+      <DialogContent className="bg-background border-surface text-foreground sm:max-w-md max-md:top-[calc(var(--app-top,0px)+var(--app-height,100dvh)/2)] max-md:max-h-[calc(var(--app-height,100dvh)-2rem)]">
         <DialogHeader>
           <div className="flex items-center gap-3 mb-2">
             <div className="p-2 rounded-lg bg-primary/20">
@@ -92,17 +93,9 @@ export function FileTransferModal({
             className="hidden"
           />
 
-          {selectedFile && storageRefusal && (
-            <p className="text-xs text-muted-foreground" data-testid="storage-refusal">{storageRefusal}</p>
-          )}
-
           {/* Always present, so a screen reader announces the text when it arrives. */}
           <p role="status" className={ceilingFailure ? 'text-sm text-warning-emphasis bg-warning/10 p-2 rounded' : 'sr-only'}>
             {ceilingFailure ?? ''}
-          </p>
-
-          <p id="send-to-storage-help" className="text-xs text-muted-foreground">
-            Send to their storage puts it in the storage you share with them (File Manager). They open it by asking you, so you must be online then.
           </p>
 
           {error && (
@@ -112,32 +105,21 @@ export function FileTransferModal({
           )}
         </div>
 
+        {/* Send is the one way to send (owner, "One way to send files"); it stays the primary action. */}
         <DialogFooter className="gap-2 sm:gap-0">
           <Button
             variant="ghost"
             onClick={handleClose}
             disabled={isSending || isStoring}
-            className="text-muted-foreground hover:text-foreground hover:bg-foreground/5"
+            className="text-muted-foreground hover:text-foreground hover:bg-foreground/5 max-sm:h-[44px] max-sm:w-full"
           >
             Cancel
-          </Button>
-          <Button
-            variant="outline"
-            onClick={handleSendToStorage}
-            disabled={!selectedFile || isSending || isStoring || storageRefusal !== null}
-            aria-describedby="send-to-storage-help"
-            data-testid="send-to-their-storage"
-          >
-            <span className="flex items-center gap-2">
-              <HardDrive className="h-4 w-4" />
-              {isStoring ? 'Putting it there...' : 'Send to their storage'}
-            </span>
           </Button>
           <Button
             data-testid="file-send"
             onClick={handleSend}
             disabled={!selectedFile || isSending || isStoring}
-            className="text-primary-foreground bg-primary"
+            className="text-primary-foreground bg-primary max-sm:h-[44px] max-sm:w-full"
           >
             {isSending ? 'Sending...' : (
               <span className="flex items-center gap-2">
@@ -147,6 +129,31 @@ export function FileTransferModal({
             )}
           </Button>
         </DialogFooter>
+
+        {/* Not a way of sending: a separate, explicit act that leaves an encrypted copy in the storage
+            you share, which they fetch later from your device (lib/revfs/send-to-their-storage).
+            Set apart below a rule, in the secure tone with a lock, and named for what it does. */}
+        <div className="space-y-1.5 border-t border-border pt-4" data-testid="storage-copy-section">
+          <Button
+            variant="outline"
+            onClick={handleSendToStorage}
+            disabled={!selectedFile || isSending || isStoring || storageRefusal !== null}
+            aria-describedby="send-to-storage-help"
+            data-testid="send-to-their-storage"
+            className="h-auto min-h-[44px] w-full whitespace-normal border-success/40 bg-success/10 text-success-emphasis hover:bg-success/20 hover:text-success-emphasis"
+          >
+            <span className="flex items-center gap-2 text-left">
+              <Lock className="h-4 w-4 shrink-0" aria-hidden="true" />
+              {isStoring ? 'Saving the encrypted copy…' : 'Save encrypted copy to shared storage'}
+            </span>
+          </Button>
+          <p id="send-to-storage-help" className="text-xs text-muted-foreground">
+            They can open it later from File Manager, by asking your device, so you need to be online then.
+          </p>
+          {selectedFile && storageRefusal && (
+            <p className="text-xs text-muted-foreground" data-testid="storage-refusal">{storageRefusal}</p>
+          )}
+        </div>
       </DialogContent>
     </Dialog>
   );

@@ -22,6 +22,7 @@ import {
     loginAfterDisconnect, isHeaded,} from '../lib/index.js';
 import { config, isCI } from '../lib/config.js';
 import { forwardConsole } from '../lib/forward-console.js';
+import { chromiumLaunchEnv } from '../lib/chromium-env.js';
 
 /* ── Fixture types ── */
 
@@ -79,6 +80,7 @@ const COMMON_ARGS = [
 
 export async function createUserSession(label: string): Promise<UserSession> {
     const browser = await chromium.launch({
+        env: chromiumLaunchEnv(process.env),
         headless: !isHeaded,
         slowMo: isHeaded ? 50 : 0,
         args: [...COMMON_ARGS, ...(isCI ? CI_ARGS : [])],
@@ -136,6 +138,7 @@ async function loginAdminSession(): Promise<UserSession> {
     const { username, password } = adminCredentials();
 
     const browser = await chromium.launch({
+        env: chromiumLaunchEnv(process.env),
         headless: !isHeaded,
         slowMo: isHeaded ? 50 : 0,
         args: [...COMMON_ARGS, ...(isCI ? CI_ARGS : [])],

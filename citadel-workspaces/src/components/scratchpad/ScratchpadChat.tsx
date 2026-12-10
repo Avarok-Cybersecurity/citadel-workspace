@@ -59,5 +59,5 @@ const header = (): JSX.Element => <ScratchpadHeader />;
 
 /** The scratchpad as it is shown, over any scratchpad transport (the polish harness renders this). */
 export function ScratchpadPane({ transport }: { transport: ChatTransport }): JSX.Element {
-  return <ChatPane transport={transport} pause={null} header={header} titleBarNote={null} />;
+  return <ChatPane headerCarriesRecent={false} transport={transport} pause={null} header={header} titleBarNote={null} />;
 }

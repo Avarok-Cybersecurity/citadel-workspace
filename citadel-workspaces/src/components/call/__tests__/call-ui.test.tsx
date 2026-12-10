@@ -284,7 +284,7 @@ describe('CallEntryButtons', () => {
   it('offers audio and video separately', async () => {
     const onStartCall: Mock = vi.fn();
     render(
-      <CallEntryButtons targetName="Alice" canCall inCall={false} capability={supported} onStartCall={onStartCall} onLeave={vi.fn()} />,
+      <CallEntryButtons video targetName="Alice" canCall inCall={false} capability={supported} onStartCall={onStartCall} onLeave={vi.fn()} />,
     );
 
     await userEvent.click(screen.getByRole('button', { name: /start audio call with alice/i }));
@@ -298,7 +298,7 @@ describe('CallEntryButtons', () => {
     // A control that disappears teaches the user the feature does not exist;
     // one that explains itself teaches them what to fix.
     render(
-      <CallEntryButtons targetName="Alice" canCall={false} inCall={false} capability={supported} onStartCall={vi.fn()} onLeave={vi.fn()} />,
+      <CallEntryButtons video targetName="Alice" canCall={false} inCall={false} capability={supported} onStartCall={vi.fn()} onLeave={vi.fn()} />,
     );
 
     expect(screen.getByTestId('call-unavailable')).toBeInTheDocument();
@@ -308,6 +308,7 @@ describe('CallEntryButtons', () => {
   it('is disabled with the browser’s own reason when calls are unsupported', () => {
     render(
       <CallEntryButtons
+        video
         targetName="Alice"
         canCall
         inCall={false}
@@ -324,7 +325,7 @@ describe('CallEntryButtons', () => {
     // Offering "call" during a call is how people start a second one by mistake.
     const onLeave: Mock = vi.fn();
     render(
-      <CallEntryButtons targetName="Alice" canCall inCall capability={supported} onStartCall={vi.fn()} onLeave={onLeave} />,
+      <CallEntryButtons video targetName="Alice" canCall inCall capability={supported} onStartCall={vi.fn()} onLeave={onLeave} />,
     );
 
     expect(screen.queryByTestId('call-start-audio')).not.toBeInTheDocument();

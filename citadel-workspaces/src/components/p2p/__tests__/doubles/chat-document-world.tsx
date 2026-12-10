@@ -121,7 +121,7 @@ export class ChatDocumentWorld {
 export function chatOf(self: bigint, peer: bigint): JSX.Element {
   return (
     <div data-testid={`chat-of-${NAMES.get(self) ?? ''}`}>
-      <P2PChat peerCid={peer} peerName={NAMES.get(peer)} peerUsername={NAMES.get(peer)?.toLowerCase()} currentUserCid={self} currentUserName={NAMES.get(self)} />
+      <P2PChat onBack={null} peerCid={peer} peerName={NAMES.get(peer)} peerUsername={NAMES.get(peer)?.toLowerCase()} currentUserCid={self} currentUserName={NAMES.get(self)} />
     </div>
   );
 }
