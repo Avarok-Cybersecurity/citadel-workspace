@@ -501,8 +501,15 @@ const dist = join(root, 'dist');
  * the phone audit's follow-ups, all in primitives every page draws, so none can load later: 44px
  * targets under `pointer: coarse` (the `coarse:` minimums in Button, Input, SelectTrigger and the
  * dialog and sheet Close, `.tap-target`'s coarse rule and `.tap-floor` in index.css; CSS +0.1, the
- * class strings in the entry +0.1) and the avatar palette (the `--avatar` tokens and the fallback's
- * `absent` state). Measured again below, with #393.
+ * class strings in the entry +0.1) and the avatar fallback's `absent` state.
+ *
+ * 361.5 -> 361.6 (2026-12-09; measured 361.49 locally, over 361.5 in CI), #400's phone fixes on
+ * the landing path: Back's 44px box in Login.tsx, the landing row's flex-wrap gap-x-4 gap-y-1,
+ * and text-destructive-emphasis on the hand-off. They are shared-stylesheet classes (153.60 ->
+ * 153.83 kB raw), so they load with the landing page. 361.6 leaves ~110 B, as at 361.2.
+ *
+ * 363.3 -> 363.7 (2026-12-10; measured 363.6), the two entries above (#404 and #400) on top of #393,
+ * each first measured from 361.5 without it; each keeps the reason given above.
  */
 const BUDGET_KB = 363.7;
 

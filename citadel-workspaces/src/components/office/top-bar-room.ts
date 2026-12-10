@@ -8,11 +8,18 @@
  * 3. Only once the group is gone does the name truncate below its reserve.
  * The actions sit outside this box and never shrink.
  *
- * One rule at every width: on a desktop the reserve is 160px, on a 390px phone 30% of the
- * box. The DOM is read by use-top-bar-room.ts and nowhere else.
+ * In a box too narrow for faces and a name (a phone's, or a desktop's with the tabs in the bar) the
+ * reserve grows to all that the group's count leaves: the count says who is here, and a name cut to
+ * "Te…" for two faces says nothing. The DOM is read by use-top-bar-room.ts and nowhere else.
  */
+import { COUNT_PILL_PX } from '@/components/shared/avatar-group/avatar-group-layout';
+
 export const NAME_RESERVE_MAX_PX: number = 160;
 export const NAME_RESERVE_SHARE: number = 0.3;
+/** Under this, the box holds a name and a count, not a name and faces. */
+export const NARROW_BOX_PX: number = 240;
+/** The bar's member group's circles (NodeMemberGroup). */
+export const NODE_GROUP_SIZE: 28 = 28;
 
 /** The least of the name that still tells one node from another; a shorter name needs only its own width. */
 export const NAME_READABLE_PX: number = 40;
@@ -38,7 +45,9 @@ export interface TopBarRoom {
 }
 
 export function topBarRoom({ boxPx, gapPx, trailFixedPx, nameNaturalPx }: TopBarMeasure): TopBarRoom {
-  const reserve: number = Math.min(NAME_RESERVE_MAX_PX, Math.floor(boxPx * NAME_RESERVE_SHARE));
+  const share: number = Math.floor(boxPx * NAME_RESERVE_SHARE);
+  const besideCount: number = boxPx - trailFixedPx - gapPx - COUNT_PILL_PX[NODE_GROUP_SIZE];
+  const reserve: number = Math.min(NAME_RESERVE_MAX_PX, boxPx < NARROW_BOX_PX ? Math.max(share, besideCount) : share);
   const nameFloor: number = Math.min(nameNaturalPx, reserve);
   return {
     nameMinPx: Math.max(0, Math.min(nameFloor, boxPx - trailFixedPx)),

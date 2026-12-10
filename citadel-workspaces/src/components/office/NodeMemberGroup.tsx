@@ -16,6 +16,7 @@ import { NodeMembersDialog } from '@/components/member/NodeMembersDialog';
 import { nodeMembersLabel } from '@/components/layout/sidebar/members-section-label';
 import { useWorkspace } from '@/contexts/WorkspaceContext';
 import { isMemberOnline } from '@/lib/presence';
+import { NODE_GROUP_SIZE } from './top-bar-room';
 import type { DomainMembers } from '@/hooks/use-domain-members';
 import type { WorkspaceMember } from '@/types/workspace-entities';
 
@@ -32,8 +33,6 @@ interface NodeMemberGroupProps {
   availablePx: number;
 }
 
-const SIZE: 28 = 28;
-
 export function NodeMemberGroup({ nodeId, roster, availablePx }: NodeMemberGroupProps): JSX.Element | null {
   const { state } = useWorkspace();
   const [open, setOpen] = useState(false);
@@ -44,7 +43,7 @@ export function NodeMemberGroup({ nodeId, roster, availablePx }: NodeMemberGroup
     [roster.members],
   );
   if (roster.isLoadingMembers) {
-    return availablePx < SIZE ? null : <span aria-hidden="true" className="h-[28px] w-[28px] shrink-0 rounded-full bg-muted motion-safe:animate-pulse" data-testid="avatar-group-loading" />;
+    return availablePx < NODE_GROUP_SIZE ? null : <span aria-hidden="true" className="h-[28px] w-[28px] shrink-0 rounded-full bg-muted motion-safe:animate-pulse" data-testid="avatar-group-loading" />;
   }
   if (!rosterHasGroup(roster)) return null;
   return (
@@ -53,7 +52,7 @@ export function NodeMemberGroup({ nodeId, roster, availablePx }: NodeMemberGroup
         people={people}
         total={people.length}
         layout="stack"
-        size={SIZE}
+        size={NODE_GROUP_SIZE}
         max={5}
         surface="card"
         presence

@@ -16,10 +16,8 @@ import { assertGroupBesideTheName, barIsMeasured, measureBar } from './checks-av
 
 /** NAME_READABLE_PX (top-bar-room.ts), stated here so the rule and its check cannot drift together. */
 const MIN_NAME_PX = 40;
-/** On a phone the name and the members have the bar's first row to themselves: beside the actions the name kept 45px. */
-const PHONE_NAME_PX = 150;
-/** From here the bar is one row, whatever asks to stand in it. */
-const ONE_ROW_PX = 768;
+/** What a phone's name keeps beside the member count and four 44px actions, by width; it kept 45px at 390. */
+const PHONE_NAME_PX = { 360: 50, 390: 80 };
 const MIN_LOG_PX = 60;
 const PHONE_PX = 600;
 /** Where the bar has room for any of these rooms' tabs, with the sidebar and the calendar's side panel open. */
@@ -66,13 +64,13 @@ const theNameKeepsItsRoom = (room) => async ({ page, url, viewport }) => {
       assertGroupBesideTheName(m, where);
       assertNothingCovers(m, tabs, where);
       if (viewport.width < PHONE_PX) {
-        const kept = Math.min(m.nameNatural, PHONE_NAME_PX);
+        const kept = Math.min(m.nameNatural, PHONE_NAME_PX[viewport.width]);
         assert.ok(m.name.width >= kept - 0.5, `${where}: on a phone the name is ${r(m.name.width)}px wide, under ${kept}px`);
         assert.ok(m.group !== null, `${where}: on a phone the member count is not shown`);
-      } else if (viewport.width >= ONE_ROW_PX) {
-        const parts = [m.trail, m.actions, ...(m.slot === null ? [] : [m.slot])];
-        assert.ok(Math.max(...parts.map((p) => p.top)) < Math.min(...parts.map((p) => p.bottom)), `${where}: the bar wraps to a second row (${r(m.bar.height)}px tall)`);
       }
+      // One row at every width: a second one comes off the conversation, or off a phone's open document.
+      const parts = [m.trail, m.actions, ...(m.slot === null ? [] : [m.slot])];
+      assert.ok(Math.max(...parts.map((p) => p.top)) < Math.min(...parts.map((p) => p.bottom)), `${where}: the bar wraps to a second row (${r(m.bar.height)}px tall)`);
       // The chat reports for itself that no document is beside it, so only the other tabs ask.
       const asks = beside && tab !== 'chat';
       if (viewport.width < PHONE_PX || !asks) {
