@@ -124,3 +124,33 @@ test('malformed object names validate', () => {
   assert.equal(decide(facts({ masterTree: '' })).validated, false);
   assert.equal(decide(facts({ sha: 'abc' })).validated, false);
 });
+
+// The merge queue's run of master's own commit: master is fast-forwarded to the commit the queue
+// tested, so its run proves exactly this commit, not a tree that happens to match.
+const qrun = (id, over = {}) => vrun(id, { event: 'merge_group', head_sha: SHA, ...over });
+const qrecord = (id, over = {}) => record(id, { event: 'merge_group', sha: SHA, ...over });
+const queued = (run, rec, jobs = green) =>
+  facts({ runs: [run], evidence: new Map([[run.id, { record: rec, jobs }]]) });
+
+test("skips when the merge queue's run of this very commit passed every job", () => {
+  const d = decide(queued(qrun(7), qrecord(7)));
+  assert.equal(d.validated, true);
+  assert.equal(d.run, 7);
+});
+
+test('a merge queue run of another commit, or whose record names another commit, validates', () => {
+  assert.equal(decide(queued(qrun(7, { head_sha: 'e'.repeat(40) }), qrecord(7))).validated, false);
+  const d = decide(queued(qrun(7), qrecord(7, { sha: 'e'.repeat(40) })));
+  assert.equal(d.validated, false);
+  assert.match(d.reason, /names commit e+/);
+});
+
+test("a record whose event is not its run's event validates", () => {
+  assert.equal(decide(queued(qrun(7), qrecord(7, { event: 'pull_request' }))).validated, false);
+  assert.equal(decide(facts({ evidence: new Map([[5, { record: record(5, { event: 'merge_group' }), jobs: green }]]) })).validated, false);
+});
+
+test('a merge queue run with a job not green validates', () => {
+  const jobs = [...green, { name: 'Integration Tests - batch 1/4', conclusion: 'skipped' }];
+  assert.equal(decide(queued(qrun(7), qrecord(7), jobs)).validated, false);
+});
