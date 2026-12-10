@@ -9,8 +9,12 @@
  * in the app. The check opens the document from its message, as a person does. `?theme=dark` and
  * `?motion=lite` set what the app's settings set. `?room=engine` and `?room=deep` end the tab row in
  * the app's call buttons, for what they leave the name; `deep` is a room three levels down with a
- * long name and a dozen members. The page without `room` has no call buttons: they are 35px with a
- * mouse, under the 44px this gate asks of the chrome.
+ * long name and a dozen members.
+ *
+ * NOT COVERED: without `room` the call buttons are left out, so this gate's 44px rule never sees them.
+ * It drives a mouse, where they are the shared icon Button's 35px by decision: 44px is for touch. On a
+ * touch screen they measured 35px too (2026-12-10), until that Button has a coarse-pointer minimum (#404);
+ * with one they measured 44px, at 390 and 1024px in both engines.
  *
  * A second document is shared earlier in the channel, and the account's Recent list is kept in
  * sessionStorage (harness-recent-store.js), so a reload signs out and back in on the same agent.
