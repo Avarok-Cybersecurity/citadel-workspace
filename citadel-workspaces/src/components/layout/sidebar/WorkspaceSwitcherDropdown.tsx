@@ -60,7 +60,7 @@ export function WorkspaceSwitcherDropdown({
               aria-label={workspace.signedIn === false ? `Sign in to ${workspace.username} on ${workspace.serverAddress} (signed out)` : undefined}
               data-testid={workspace.signedIn === false ? 'switcher-account-signed-out' : undefined}
             >
-              <MemberAvatar username={workspace.username} name={workspace.fullName || workspace.username} className={workspace.signedIn === false ? "h-8 w-8 text-sm opacity-60" : "h-8 w-8 text-sm"} />
+              <MemberAvatar username={workspace.username} name={workspace.fullName || workspace.username} className="h-8 w-8 text-sm" signedOut={workspace.signedIn === false} />
               <div className="flex-1 min-w-0">
                 <span className="font-semibold block text-sm truncate">
                   {workspace.fullName || workspace.username}

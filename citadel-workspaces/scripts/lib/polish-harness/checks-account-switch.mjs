@@ -1,4 +1,5 @@
 import { strict as assert } from 'node:assert';
+import { AxeBuilder } from '@axe-core/playwright';
 
 const settled = (page) => page.waitForFunction(() => document.getAnimations().every((a) => a.playState === 'finished' || a.playState === 'idle'), undefined, { timeout: 5000 });
 const inside = (inner, outer) => inner.x >= outer.x - 0.5 && inner.y >= outer.y - 0.5 && inner.x + inner.width <= outer.x + outer.width + 0.5 && inner.y + inner.height <= outer.y + outer.height + 0.5;
@@ -31,7 +32,7 @@ async function aSignedOutRowSaysSo({ page, url, viewport }) {
 
 /**
  * The sign-in a signed-out row opens fits the screen, says why inside its card, starts in the
- * empty password field with the username filled, has a 44px submit, and closes on Escape.
+ * empty password field with the username filled, has a 44px submit and Back, and closes on Escape.
  */
 async function theSignInSaysWhy({ page, url, viewport }) {
   await page.goto(url('sign-in-signed-out'));
@@ -48,6 +49,9 @@ async function theSignInSaysWhy({ page, url, viewport }) {
   assert.equal(await page.evaluate(() => document.activeElement?.id), 'password', 'the cursor is not in the password field');
   const submit = await page.getByTestId('login-submit').boundingBox();
   assert.ok(submit.height >= 44 && inside(submit, card), `the submit ${JSON.stringify(submit)} is not a 44px target inside the form`);
+  // Beside the heading's long text it was squeezed to 16x32, under even WCAG's 24px floor.
+  const back = await page.getByRole('button', { name: 'Back' }).boundingBox();
+  assert.ok(back.width >= 44 && back.height >= 44, `Back is a ${Math.round(back.width)}x${Math.round(back.height)} target (needs 44)`);
   await page.keyboard.press('Escape');
   await page.getByTestId('sign-in-closed').waitFor({ timeout: 3000 });
 }
@@ -126,6 +130,9 @@ async function everyRowNamesItsServer({ page, url }) {
     servers.push(await row.getByTestId('login-passkey-server').textContent());
   }
   assert.equal(new Set(servers).size, servers.length, `rows share a server label: ${servers}`);
+  // The server line was drawn at 80% opacity on the primary row: 4.01:1 in the dark theme.
+  const { violations } = await new AxeBuilder({ page }).include('[data-testid="login-passkey-account"]').withRules(['color-contrast']).analyze();
+  assert.deepEqual(violations.flatMap((v) => v.nodes.map((n) => n.failureSummary?.split('\n').pop()?.trim())), [], 'a row\'s text is under 4.5:1');
 }
 
 /**

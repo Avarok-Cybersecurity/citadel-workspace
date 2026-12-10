@@ -1,4 +1,5 @@
 import { strict as assert } from 'node:assert';
+import { AxeBuilder } from '@axe-core/playwright';
 import { MEMBERS_FILTER_CHECKS } from './checks-members-filter.mjs';
 
 /**
@@ -40,4 +41,20 @@ async function thePresenceDotIsWhole({ page, url }) {
   }
 }
 
-export const PEOPLE_CHECKS = { everyPersonKeepsTheirPicture, thePresenceDotIsWhole, ...MEMBERS_FILTER_CHECKS };
+/**
+ * A person's initials clear 4.5:1 in both themes: a member in the list (text-primary-accent on a 15% tint
+ * of itself measured 4.21:1 on the dark card) and a signed-out account in the switcher (dimmed to 60%
+ * opacity: 2.69:1 light, 2.59:1 dark).
+ */
+async function avatarInitialsAreReadable({ page, url }) {
+  for (const [scenario, ready] of [['members-filter-everyone', '[data-avatar]'], ['switcher-signed-out', '[data-testid="switcher-account-signed-out"]']]) {
+    await page.goto(url(scenario));
+    await page.locator(ready).first().waitFor({ state: 'visible' });
+    await page.waitForFunction(() => document.getAnimations().every((a) => a.playState !== 'running'), undefined, { timeout: 5000 });
+    const { violations } = await new AxeBuilder({ page }).include('[data-avatar]').withRules(['color-contrast']).analyze();
+    const low = violations.flatMap((v) => v.nodes.map((n) => `${n.target.join(' ')}: ${n.any[0]?.message.split('(')[0].trim()}`));
+    assert.deepEqual(low, [], `${scenario}: initials under 4.5:1`);
+  }
+}
+
+export const PEOPLE_CHECKS = { everyPersonKeepsTheirPicture, thePresenceDotIsWhole, avatarInitialsAreReadable, ...MEMBERS_FILTER_CHECKS };

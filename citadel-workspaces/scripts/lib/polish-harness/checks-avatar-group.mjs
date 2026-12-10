@@ -12,9 +12,9 @@ import { settled } from './checks-controls.mjs';
 const HIT_PX = 44;
 /** One rule, its outcome per width (top-bar-room.ts, avatar-group-layout.ts). Unlisted widths assert geometry only. */
 const EXPECTED_MODE = {
-  'office-header': { 390: 'count', 1280: 'faces' },
-  'office-header-short': { 390: 'count', 768: 'faces', 1280: 'faces' },
-  'office-header-long': { 390: 'count', 768: 'faces', 1280: 'faces' },
+  'office-header': { 390: 'faces', 1280: 'faces' },
+  'office-header-short': { 390: 'faces', 768: 'faces', 1280: 'faces' },
+  'office-header-long': { 390: 'faces', 768: 'faces', 1280: 'faces' },
 };
 export const AVATAR_GROUP_SCENARIOS = Object.keys(EXPECTED_MODE);
 
@@ -53,12 +53,14 @@ export function assertGroupBesideTheName(m, where) {
   assert.ok(m.pageScroll <= 0, `${where}: the page scrolls sideways by ${m.pageScroll}px`);
   assert.ok(m.barScroll <= 0, `${where}: the bar overflows by ${m.barScroll}px`);
   const end = m.slot ?? m.actions;
-  assert.ok(m.trail.right <= end.left + 0.5, `${where}: the trail [${r(m.trail.left)}, ${r(m.trail.right)}] runs under ${m.slot ? 'the tabs' : 'the actions'} at ${r(end.left)}`);
+  // On a phone the trail and the group have the bar's first row to themselves, and end above the rest.
+  const above = m.trail.bottom <= Math.min(end.top, m.actions.top) + 0.5;
+  assert.ok(above || m.trail.right <= end.left + 0.5, `${where}: the trail [${r(m.trail.left)}, ${r(m.trail.right)}] runs under ${m.slot ? 'the tabs' : 'the actions'} at ${r(end.left)}`);
   if (m.group === null) return;
   assert.ok(m.nav.right <= m.group.left + 0.5, `${where}: the name ends at ${r(m.nav.right)}, over the group starting at ${r(m.group.left)}`);
   assert.ok(m.name.right <= m.group.left + 0.5, `${where}: the name's heading ends at ${r(m.name.right)}, over the group at ${r(m.group.left)}`);
-  assert.ok(m.group.right <= end.left + 0.5, `${where}: the group ends at ${r(m.group.right)}, over ${m.slot ? 'the tabs' : 'the actions'} at ${r(end.left)}`);
-  assert.ok(m.group.right <= m.actions.left + 0.5, `${where}: the group ends at ${r(m.group.right)}, over the actions at ${r(m.actions.left)}`);
+  assert.ok(above || m.group.right <= end.left + 0.5, `${where}: the group ends at ${r(m.group.right)}, over ${m.slot ? 'the tabs' : 'the actions'} at ${r(end.left)}`);
+  assert.ok(above || m.group.right <= m.actions.left + 0.5, `${where}: the group ends at ${r(m.group.right)}, over the actions at ${r(m.actions.left)}`);
   for (const f of m.faces) {
     assert.ok(f.left >= m.group.left - 0.5 && f.right <= m.group.right + 0.5 && f.top >= m.bar.top && f.bottom <= m.bar.bottom,
       `${where}: ${f.id} [${r(f.left)}, ${r(f.right)}] leaves the group [${r(m.group.left)}, ${r(m.group.right)}] or the bar`);

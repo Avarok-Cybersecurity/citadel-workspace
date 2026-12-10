@@ -496,8 +496,15 @@ const dist = join(root, 'dist');
  * place of polling (#398), per-person avatar colours (#422) and the first-paint landing styles
  * (#390). Each was measured with at most one of the others; each keeps the reason given above.
  * 363.3 leaves ~70 B for the rebuild drift noted at 354.1.
+ *
+ * 361.5 -> 361.9 (2026-12-09; measured 361.8 on two builds, 361.5 at #400's head in the same tree),
+ * the phone audit's follow-ups, all in primitives every page draws, so none can load later: 44px
+ * targets under `pointer: coarse` (the `coarse:` minimums in Button, Input, SelectTrigger and the
+ * dialog and sheet Close, `.tap-target`'s coarse rule and `.tap-floor` in index.css; CSS +0.1, the
+ * class strings in the entry +0.1) and the avatar palette (the `--avatar` tokens and the fallback's
+ * `absent` state). Measured again below, with #393.
  */
-const BUDGET_KB = 363.3;
+const BUDGET_KB = 363.7;
 
 /**
  * Assets that must stay OFF the critical path, by the file name the build gives them: what a

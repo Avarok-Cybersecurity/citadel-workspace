@@ -57,10 +57,11 @@ export const OfficeLayout = ({
     // What is visible under the app's top bar: with an on-screen keyboard open, less than the page (lib/pwa/keyboard-inset.ts).
     <div className="h-[calc(var(--app-height,100dvh)-3.5rem)] overflow-hidden bg-background">
       <div className="h-full flex flex-col">
-        <div className="flex justify-between items-center gap-2 px-4 py-2 border-b border-border bg-card" data-testid="office-header-bar">
+        <div className="flex max-md:flex-wrap justify-between items-center gap-2 px-4 py-2 border-b border-border bg-card" data-testid="office-header-bar">
           {/* The page heading is the breadcrumbs' last segment; the members sit beside it, sharing
-              this box by one rule (top-bar-room.ts). Nothing is drawn until it is measured. */}
-          <div ref={setTrailBox} className="flex min-w-0 flex-1 items-center gap-2" data-testid="office-header-trail" data-measured={room !== null}>
+              this box by one rule (top-bar-room.ts). Nothing is drawn until it is measured.
+              Below md it has the first row to itself: beside the actions the name kept 45px ("Te…"). */}
+          <div ref={setTrailBox} className="flex min-w-0 flex-1 max-md:basis-full items-center gap-2" data-testid="office-header-trail" data-measured={room !== null}>
             <OfficeBreadcrumbs nodeId={nodeId} current={title} foldOnPhone={hasGroup} currentMinPx={room?.nameMinPx ?? 0} />
             <NodeMemberGroup nodeId={nodeId} roster={roster} availablePx={room?.groupAvailablePx ?? 0} />
           </div>
