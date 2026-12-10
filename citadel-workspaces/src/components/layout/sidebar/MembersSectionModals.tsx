@@ -38,7 +38,10 @@ import { useLevelName } from '@/hooks/use-level-name';
 interface MembersSectionModalsProps {
   currentNodeId: string | null;
   currentUsername?: string;
+  /** Every member, in the sidebar's order (use-member-dedupe.ts). */
   members: WorkspaceMember[];
+  /** A member's unread messages, as their sidebar row shows. */
+  unreadOf: (username: string) => number;
   registeredPeers: RegisteredPeer[];
   locationText: string;
   // Modal visibility
@@ -78,6 +81,7 @@ export function MembersSectionModals({
   currentNodeId,
   currentUsername,
   members,
+  unreadOf,
   registeredPeers,
   locationText,
   showAddModal, showEditModal, showRemoveModal,
@@ -127,6 +131,7 @@ export function MembersSectionModals({
                 <AllMembersRow
                   key={member.id}
                   member={member}
+                  unread={unreadOf(member.username)}
                   currentUsername={currentUsername}
                   blocks={memberBlocks}
                   nameOfLevel={nameOfLevel}

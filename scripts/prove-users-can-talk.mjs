@@ -190,16 +190,17 @@ async function connect(from, to) {
   record(`${to.name} accepts ${from.name}`, true);
 }
 
-/** `from` sends to `to`, and `to` must render it. */
+const peerRow = (page, username, contact) => page.locator(`[data-peer-cid][data-peer-username=${JSON.stringify(username)}]${contact ? '[data-contact="true"]' : ''}`);
+/** `from` sends to `to`, and `to` must render it. Rows are found as integration-tests' lib/p2p/peer-row.ts finds them. */
 async function say(from, to, text) {
-  await from.page.getByTestId(`peer-row-${to.name}`).first().click();
+  await peerRow(from.page, to.name, false).first().click();
   await from.page.waitForTimeout(4_000);
   const input = from.page.getByTestId('p2p-message-input');
   await input.waitFor({ state: 'visible', timeout: 30_000 });
   await input.fill(text);
   await input.press('Enter');
 
-  await to.page.getByTestId(`peer-row-${from.name}`).first().click().catch(() => {});
+  await peerRow(to.page, from.name, false).first().click().catch(() => {});
   for (let i = 0; i < 24; i++) {
     await to.page.waitForTimeout(2_500);
     if (await to.page.getByText(text, { exact: false }).count()) {
@@ -217,8 +218,8 @@ try {
       const a = people[i], b = people[j];
       await connect(a, b);
       await a.page.waitForTimeout(15_000);
-      record(`${a.name} lists ${b.name}`, (await a.page.getByTestId(`peer-row-${b.name}`).count()) > 0);
-      record(`${b.name} lists ${a.name}`, (await b.page.getByTestId(`peer-row-${a.name}`).count()) > 0);
+      record(`${a.name} lists ${b.name}`, (await peerRow(a.page, b.name, true).count()) > 0);
+      record(`${b.name} lists ${a.name}`, (await peerRow(b.page, a.name, true).count()) > 0);
       await say(a, b, `hello-${a.name}-to-${b.name}-${stamp}`);
       await say(b, a, `hello-${b.name}-to-${a.name}-${stamp}`);
     }

@@ -22,9 +22,25 @@ export interface PeerRowPause {
   onResume: () => void;
 }
 
-export function PeerRowPauseMenu({ displayName, pause }: { displayName: string; pause: PeerRowPause }): JSX.Element {
+/** Pause or Resume, with what it means: the contact row's menu, and the member row's (MemberActionItems). */
+export function PauseMenuItems({ displayName, pause }: { displayName: string; pause: PeerRowPause }): JSX.Element {
   const paused: boolean = pause.status === 'paused';
   const decided: boolean = pause.status === 'paused' || pause.status === 'active';
+  return decided ? (
+    <>
+      <DropdownMenuItem disabled={pause.busy} onClick={paused ? pause.onResume : pause.onPause}>
+        {paused ? PAUSE_COPY.resume : PAUSE_COPY.pause}
+      </DropdownMenuItem>
+      <p className="max-w-[16rem] px-2 pb-1.5 text-xs text-muted-foreground">
+        {pauseExplanation(displayName, paused ? 'paused' : 'active')}
+      </p>
+    </>
+  ) : (
+    <DropdownMenuItem disabled>{pause.status === 'loading' ? 'Checking…' : PAUSE_COPY.unreadable}</DropdownMenuItem>
+  );
+}
+
+export function PeerRowPauseMenu({ displayName, pause }: { displayName: string; pause: PeerRowPause }): JSX.Element {
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
@@ -38,18 +54,7 @@ export function PeerRowPauseMenu({ displayName, pause }: { displayName: string; 
         </button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end">
-        {decided ? (
-          <>
-            <DropdownMenuItem disabled={pause.busy} onClick={paused ? pause.onResume : pause.onPause}>
-              {paused ? PAUSE_COPY.resume : PAUSE_COPY.pause}
-            </DropdownMenuItem>
-            <p className="max-w-[16rem] px-2 pb-1.5 text-xs text-muted-foreground">
-              {pauseExplanation(displayName, paused ? 'paused' : 'active')}
-            </p>
-          </>
-        ) : (
-          <DropdownMenuItem disabled>{pause.status === 'loading' ? 'Checking…' : PAUSE_COPY.unreadable}</DropdownMenuItem>
-        )}
+        <PauseMenuItems displayName={displayName} pause={pause} />
       </DropdownMenuContent>
     </DropdownMenu>
   );

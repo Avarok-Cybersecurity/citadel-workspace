@@ -5,6 +5,7 @@
 import type { Page } from 'playwright';
 import { sleep } from '../utils.js';
 import { takeScreenshot } from '../screenshots.js';
+import { contactRow } from './peer-row.js';
 import { UxIssueTracker } from '../ux-tracker.js';
 
 /**
@@ -148,10 +149,10 @@ export async function connectP2P(
     //
     // The row's own status text is the right thing to read: it is the string a
     // screen reader is given, so asserting it also keeps that affordance honest.
-    const peerRow = page.getByTestId(`peer-row-${peerUsername}`);
+    const row = contactRow(page, peerUsername);
     let peerVisible = false;
     for (let attempt = 0; attempt < attempts && !peerVisible; attempt += 1) {
-      const text: string | null = await peerRow.first().textContent().catch(() => null);
+      const text: string | null = await row.first().textContent().catch(() => null);
       peerVisible = (text ?? '').includes('Connected');
       if (!peerVisible) await sleep(1000);
     }
@@ -272,11 +273,12 @@ export async function disconnectP2P(
         }
 
         if (!peerCid) {
-          // DOM fallback: extract CID from sidebar data-peer-cid attribute
-          const allPeerRows = Array.from(document.querySelectorAll('[data-peer-cid]'));
+          // DOM fallback: the CID on the row that addresses the peer (peer-row.ts's
+          // PEER_ROW_SELECTOR; spelled here because this runs in the page). By the
+          // username it carries: a display name can contain another's username.
+          const allPeerRows = Array.from(document.querySelectorAll('[data-peer-cid][data-peer-username]'));
           for (const row of allPeerRows) {
-            const text = row.textContent || '';
-            if (text.toLowerCase().includes(peerUser.toLowerCase())) {
+            if ((row as HTMLElement).dataset.peerUsername?.toLowerCase() === peerUser.toLowerCase()) {
               const cidStr = (row as HTMLElement).dataset.peerCid;
               if (cidStr) {
                 try { peerCid = BigInt(cidStr); } catch { peerCid = cidStr; }
@@ -419,8 +421,8 @@ export async function waitForP2PConnection(
       // FALLBACK: the row's own status. Same dead heading as above; this
       // fallback could not fire, so every edge case it was written for went to
       // the timeout instead.
-      const peerRow = page.getByTestId(`peer-row-${peerUsername}`).first();
-      const rowText: string | null = await peerRow.textContent().catch(() => null);
+      const row = contactRow(page, peerUsername).first();
+      const rowText: string | null = await row.textContent().catch(() => null);
       const isVisible: boolean = (rowText ?? '').includes('Connected');
 
       if (isVisible) {

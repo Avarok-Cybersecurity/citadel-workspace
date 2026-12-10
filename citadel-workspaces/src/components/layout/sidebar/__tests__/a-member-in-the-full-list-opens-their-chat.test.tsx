@@ -17,7 +17,7 @@ const noop = (): void => {};
 
 function renderRow(onOpenChat: (() => void) | null, currentUsername: string): void {
   render(
-    <AllMembersRow member={member} currentUsername={currentUsername} blocks={NO_BLOCKS} nameOfLevel={(id: string): string => id}
+    <AllMembersRow member={member} unread={0} currentUsername={currentUsername} blocks={NO_BLOCKS} nameOfLevel={(id: string): string => id}
       onManagePermissions={noop} onEditMember={noop} onRemoveMember={noop} onOpenFiles={null} onOpenChat={onOpenChat} />,
   );
 }

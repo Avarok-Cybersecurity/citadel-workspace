@@ -9,12 +9,17 @@ import type { RegisteredPeer } from '@/hooks/use-registered-peers';
 import { useMemberChatOpener, type MemberChatOpener } from './use-member-chat-opener';
 import { useMemberFilesOpener, type MemberFilesOpener } from './use-member-files-opener';
 import type { WorkspaceMember } from '@/types/workspace-entities';
+import type { MemberRow } from './use-member-dedupe';
 
 interface MemberListBodyProps {
   isLoading: boolean;
   /** The domain the list is for: the selected node, or the workspace root. */
   activeDomainId: string;
-  members: WorkspaceMember[];
+  /** The member rows to draw, in order, and how many members there are in all. */
+  rows: readonly MemberRow[];
+  total: number;
+  /** The peer whose chat is on screen, by CID. */
+  activePeerCid: string | null;
   peerCount: number;
   /** Your registered peers: a member who is one of them opens the conversation when clicked. */
   contacts: readonly RegisteredPeer[];
@@ -26,8 +31,6 @@ interface MemberListBodyProps {
   onRemoveMember: (member: WorkspaceMember) => void;
   onManagePermissions: (member: WorkspaceMember) => void;
   onShowAllMembers: () => void;
-  compact: boolean;
-  unreadOf: (username: string) => number | undefined;
 }
 
 /**
@@ -47,7 +50,9 @@ interface MemberListBodyProps {
 export function MemberListBody({
   isLoading,
   activeDomainId,
-  members,
+  rows,
+  total,
+  activePeerCid,
   peerCount,
   contacts,
   membersUnavailable,
@@ -57,8 +62,6 @@ export function MemberListBody({
   onRemoveMember,
   onManagePermissions,
   onShowAllMembers,
-  compact,
-  unreadOf,
 }: MemberListBodyProps): JSX.Element | null {
   const blocks: MemberActionBlocks = useMemberActionBlocks(activeDomainId);
   const nameOfLevel: (levelId: string) => string = useLevelName();
@@ -76,24 +79,23 @@ export function MemberListBody({
     );
   }
   if (membersHidden) return <MembersHiddenNotice domainId={activeDomainId} />;
-  if (members.length === 0 && peerCount === 0) {
+  if (total === 0 && peerCount === 0) {
     return <MembersEmptyState unavailable={membersUnavailable} domainId={activeDomainId} />;
   }
-  if (members.length === 0) return null;
+  if (total === 0) return null;
   return (
     <MemberListItems
-      members={members}
+      rows={rows}
+      total={total}
+      activePeerCid={activePeerCid}
       blocks={blocks}
       nameOfLevel={nameOfLevel}
       openChatWith={openChatWith}
       openFilesOf={openFilesOf}
-      currentUsername={currentUsername}
       onEditMember={onEditMember}
       onRemoveMember={onRemoveMember}
       onManagePermissions={onManagePermissions}
       onShowAllMembers={onShowAllMembers}
-      compact={compact}
-      unreadOf={unreadOf}
     />
   );
 }

@@ -10,6 +10,8 @@ import { MoreVertical } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { MemberAvatar } from '@/components/shared/MemberAvatar';
+import { Badge } from '@/components/ui/badge';
+import { formatUnreadCount } from '@/lib/format-unread';
 import { OwnScratchpadHint } from '@/components/scratchpad/OwnScratchpadHint';
 import { MemberRoleBadge } from '@/components/shared/MemberRoleBadge';
 import { blocksForMember } from '@/lib/member-access';
@@ -19,6 +21,8 @@ import type { MemberActionBlocks } from './member-actions-gate';
 
 interface AllMembersRowProps {
   member: WorkspaceMember;
+  /** Their unread messages, as the sidebar row shows them. */
+  unread: number;
   /** The reader: nothing to do to yourself, so no menu. */
   currentUsername: string | undefined;
   blocks: MemberActionBlocks;
@@ -32,7 +36,7 @@ interface AllMembersRowProps {
   onOpenFiles: (() => void) | null;
 }
 
-export function AllMembersRow({ member, currentUsername, blocks, nameOfLevel, onManagePermissions, onEditMember, onRemoveMember, onOpenChat, onOpenFiles }: AllMembersRowProps): JSX.Element {
+export function AllMembersRow({ member, unread, currentUsername, blocks, nameOfLevel, onManagePermissions, onEditMember, onRemoveMember, onOpenChat, onOpenFiles }: AllMembersRowProps): JSX.Element {
   const hasMenu: boolean = currentUsername !== member.username;
   // Right-click opens the same menu as the ⋯ button.
   const [menuOpen, setMenuOpen] = useState(false);
@@ -60,6 +64,12 @@ export function AllMembersRow({ member, currentUsername, blocks, nameOfLevel, on
         {member.title && <p className="text-xs text-foreground/80" data-testid="member-title">{member.title}</p>}
         {member.email && <p className="text-xs text-muted-foreground" data-testid="member-email">{member.email}</p>}
       </div>
+      {unread > 0 && (
+        <Badge className="h-5 min-w-[20px] shrink-0 px-1.5 bg-primary text-primary-foreground" data-testid={`all-members-unread-${member.username}`}>
+          {formatUnreadCount(unread)}
+          <span className="sr-only"> unread messages</span>
+        </Badge>
+      )}
       </button>
       <MemberRoleBadge holder={member} className="text-xs" />
       {hasMenu && (

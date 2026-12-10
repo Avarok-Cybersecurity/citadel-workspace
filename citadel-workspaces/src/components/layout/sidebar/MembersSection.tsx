@@ -1,6 +1,5 @@
 /** Sidebar section displaying workspace members, P2P peers, and conversations. */
 
-import { Plus } from "lucide-react";
 import { MemberListBody } from './MemberListBody';
 import { PendingRequestsBadge } from './PendingRequestsBadge';
 import { membersSectionLabel } from './members-section-label';
@@ -15,18 +14,14 @@ import {
   SidebarGroupContent,
   SidebarGroupLabel,
   SidebarMenu,
-  SidebarMenuItem,
 } from "@/components/ui/sidebar";
 import { useWorkspace } from '@/contexts/WorkspaceContext';
-import { Button } from "@/components/ui/button";
-import { useState, useEffect, useCallback, useRef, type RefObject } from "react";
-import { useMemberDedupe, type MemberDedupe } from './use-member-dedupe';
+import { useState, useEffect, useCallback } from "react";
+import { useSidebarPeople, type SidebarPeople } from './use-member-dedupe';
+import { ConversationsSection } from './ConversationsSection';
 import { getEntityMetadata } from "@/lib/entity-type-registry";
-import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { peerRegistrationStore } from "@/lib/peer-registration-store";
-import { GroupConversationRow } from "./GroupConversationRow";
 import { GroupInviteList } from "./GroupInviteList";
-import { PausablePeerRow } from "./PausablePeerRow";
 import { useGroupConversations, useRegisteredPeers, useConversationPeers, useEventListener } from '@/hooks';
 import { useDomainMembers } from '@/hooks/use-domain-members';
 import { debugLog } from '@/lib/debug-config';
@@ -34,7 +29,8 @@ import type { WorkspaceMember } from '@/types/workspace-entities';
 import { MembersSectionModals } from './MembersSectionModals';
 import { START_NEW_GROUP_EVENT } from '@/lib/group-conversations/group-removal-notice';
 import { WORKSPACE_ROOT_ID } from '@/lib/workspace-constants';
-import type { RegisteredPeer } from '@/hooks/use-registered-peers';
+import { useTabIdentity } from '@/hooks/use-tab-identity';
+import { selfCid, type TabIdentity } from '@/lib/tab-identity';
 import type { DomainNode } from '@/components/layout/sidebar/tree-node-types';
 
 export const MembersSection: () => JSX.Element = (): JSX.Element => {
@@ -63,9 +59,7 @@ export const MembersSection: () => JSX.Element = (): JSX.Element => {
   const { groups: groupConversations, createGroup } = useGroupConversations();
   const { registeredPeers } = useRegisteredPeers();
   const { peersWithConversations, conversationsLoaded } = useConversationPeers({ registeredPeers });
-
-  const conversationPeerCids: Set<string> = new Set(peersWithConversations.map(c => c.peerCid));
-  const filteredRegisteredPeers: RegisteredPeer[] = registeredPeers.filter(p => !conversationPeerCids.has(p.cid));
+  const me: TabIdentity | null = useTabIdentity();
 
   const updatePendingCount: () => Promise<void> = useCallback(async (): Promise<void> => {
     const count: number = await peerRegistrationStore.getPendingCount();
@@ -85,9 +79,11 @@ export const MembersSection: () => JSX.Element = (): JSX.Element => {
   // No node selected is the workspace view, whose members are the root's.
   const activeDomainId: string = currentNodeId ?? WORKSPACE_ROOT_ID;
   const { members, isLoadingMembers, membersUnavailable, membersHidden } = useDomainMembers(activeDomainId);
-  // One row per person: a member with a direct chat is listed in one place (use-member-dedupe.ts).
-  const sectionRef: RefObject<HTMLDivElement> = useRef<HTMLDivElement>(null);
-  const once: MemberDedupe = useMemberDedupe(members, peersWithConversations, sectionRef);
+  // One row per person: a member carries their chat; Conversations holds the rest (use-member-dedupe.ts).
+  const people: SidebarPeople = useSidebarPeople({
+    members, contacts: registeredPeers, chats: peersWithConversations, groups: groupConversations,
+    currentUsername: state.currentUser?.username, selfCid: selfCid(me, connectionManager.getConnectionInfo()) ?? null,
+  });
 
   const handleEditMember = (m: WorkspaceMember): void => { setSelectedMember(m); setShowEditModal(true); };
   const handleRemoveMember = (m: WorkspaceMember): void => { setSelectedMember(m); setShowRemoveModal(true); };
@@ -112,7 +108,7 @@ export const MembersSection: () => JSX.Element = (): JSX.Element => {
 
   return (
     <>
-      <SidebarGroup ref={sectionRef} className="flex-shrink-0 min-h-[4rem] mb-4">
+      <SidebarGroup className="flex-shrink-0 min-h-[4rem] mb-4">
         <div className="flex items-center justify-between gap-2 px-3 mb-2">
           <div className="flex min-w-0 items-center gap-2">
             <SidebarGroupLabel className="text-primary-accent font-semibold m-0 px-0 min-w-0 shrink truncate" title={getLocationText()}>
@@ -133,10 +129,10 @@ export const MembersSection: () => JSX.Element = (): JSX.Element => {
               <MemberListBody
                 isLoading={isLoadingMembers}
                 activeDomainId={activeDomainId}
-                members={once.members}
-                compact={once.compact}
-                unreadOf={once.unreadOf}
-                peerCount={filteredRegisteredPeers.length + registeredPeers.length}
+                rows={people.members}
+                total={people.allMembers.length}
+                activePeerCid={active.peerCid}
+                peerCount={registeredPeers.length}
                 contacts={registeredPeers}
                 membersUnavailable={membersUnavailable}
                 membersHidden={membersHidden}
@@ -149,15 +145,6 @@ export const MembersSection: () => JSX.Element = (): JSX.Element => {
             </SidebarMenu>
           </ScrollArea>
 
-          {filteredRegisteredPeers.length > 0 && (
-            <div className="mt-2 border-t border-card pt-2">
-              <SidebarMenu>
-                {filteredRegisteredPeers.map((peer) => (
-                  <PausablePeerRow key={peer.cid} cid={peer.cid} username={peer.username} displayName={peer.displayName} isOnline={peer.isOnline} isConnected={peer.isConnected} connectionPath={peer.connectionPath} isActive={peer.cid === active.peerCid} onClick={() => void handlePeerClick(peer.cid, peer.username)} />
-                ))}
-              </SidebarMenu>
-            </div>
-          )}
         </SidebarGroupContent>
       </SidebarGroup>
 
@@ -169,41 +156,20 @@ export const MembersSection: () => JSX.Element = (): JSX.Element => {
           to add is a dead end, and offering it is worse than not. */}
       <GroupInviteList />
       {(registeredPeers.length > 0 || groupConversations.length > 0) && (
-        <SidebarGroup className="flex-shrink-0 min-h-[2rem] mb-4">
-          <div className="flex items-center justify-between px-3">
-            <SidebarGroupLabel className="text-primary-accent font-semibold text-xs px-0">CONVERSATIONS</SidebarGroupLabel>
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <Button variant="ghost" size="sm" aria-label="New group chat" data-testid="new-group-chat-button" className="tap-target h-6 w-6 p-0 text-primary-accent hover:text-primary-foreground hover:bg-primary" onClick={() => setShowCreateGroupDialog(true)}>
-                  <Plus className="h-3.5 w-3.5" />
-                </Button>
-              </TooltipTrigger>
-              <TooltipContent><p>New Group Chat</p></TooltipContent>
-            </Tooltip>
-          </div>
-          <SidebarGroupContent>
-            <SidebarMenu>
-              {once.chats.map((conv) => (
-                <PausablePeerRow key={conv.peerCid} cid={conv.peerCid} username={conv.peerUsername} displayName={conv.peerDisplayName} isOnline={conv.isOnline} isConnected={conv.isConnected} connectionPath={conv.connectionPath} unreadCount={conv.unreadCount} isActive={conv.peerCid === active.peerCid} onClick={() => void handlePeerClick(conv.peerCid, conv.peerUsername)} />
-              ))}
-              {groupConversations.map((group) => (
-                <GroupConversationRow key={group.id} group={group} isActive={group.id === active.groupId} />
-              ))}
-              {conversationsLoaded && peersWithConversations.length === 0 && groupConversations.length === 0 && (
-                <SidebarMenuItem className="px-3 py-2 text-sm text-muted-foreground">
-                  No conversations yet. Pick somebody above, or use the button to
-                  start a group.
-                </SidebarMenuItem>
-              )}
-            </SidebarMenu>
-          </SidebarGroupContent>
-        </SidebarGroup>
+        <ConversationsSection
+          rows={people.conversations}
+          noneAtAll={conversationsLoaded && peersWithConversations.length === 0 && groupConversations.length === 0}
+          active={active}
+          onOpenPeer={(cid: bigint, username: string) => void handlePeerClick(cid.toString(), username)}
+          onNewGroup={() => setShowCreateGroupDialog(true)}
+        />
       )}
 
       <MembersSectionModals
         currentNodeId={currentNodeId}
         currentUsername={state.currentUser?.username}
-        members={members}
+        members={people.allMembers.map((row) => row.member)}
+        unreadOf={(username: string) => people.allMembers.find((row) => row.member.username === username)?.unread ?? 0}
         registeredPeers={registeredPeers}
         locationText={getLocationText()}
         showAddModal={showAddModal}

@@ -82,7 +82,7 @@ describe('a sidebar peer row', () => {
   it('is addressed by username and shows the display name', () => {
     render(
       <SidebarProvider>
-        <PeerListRow cid="1000" username="bob0924" displayName="Bob Brown" isOnline isConnected connectionPath={null} onClick={vi.fn()} />
+        <PeerListRow isContact cid="1000" username="bob0924" displayName="Bob Brown" isOnline isConnected connectionPath={null} onClick={vi.fn()} />
       </SidebarProvider>,
     );
     expect(screen.getByTestId('peer-row-bob0924')).toHaveTextContent('Bob Brown');

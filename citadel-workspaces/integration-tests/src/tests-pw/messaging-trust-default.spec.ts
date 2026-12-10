@@ -9,7 +9,7 @@
  */
 import { expect } from '@playwright/test';
 import { multiUserTest as test } from '../fixtures/multi-user.fixture.js';
-import { openConversation, sendMessage, verifyMessageReceived } from '../lib/index.js';
+import { openConversation, sendMessage, verifyMessageReceived, contactRow } from '../lib/index.js';
 import { openChatFromMemberList } from './messaging-trust-helpers.js';
 
 test('two colleagues connect and chat with no request to accept', async ({ userA, userB }) => {
@@ -24,7 +24,7 @@ test('two colleagues connect and chat with no request to accept', async ({ userA
   await expect(userA.page.getByTestId('p2p-connect-banner')).toHaveCount(0);
 
   // B was never asked, and is connected anyway.
-  await expect(userB.page.getByTestId(`peer-row-${userA.username}`)).toHaveCount(1, { timeout: 60_000 });
+  await expect(contactRow(userB.page, userA.username)).toHaveCount(1, { timeout: 60_000 });
   await expect(userB.page.getByTestId('pending-requests-badge')).toHaveCount(0);
 
   const text = `trusted hello ${Date.now()}`;
