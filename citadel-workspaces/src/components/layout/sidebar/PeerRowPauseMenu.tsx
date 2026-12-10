@@ -11,9 +11,11 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
-import { MoreHorizontal } from 'lucide-react';
+import { MoreVertical } from 'lucide-react';
 import { PAUSE_COPY, pauseExplanation } from '@/lib/p2p-pause/pause-copy';
 import type { PauseView } from '@/components/p2p/hooks/use-peer-pause';
+import { cn } from '@/lib/utils';
+import { ACTIONS_BOX, ACTIONS_ICON } from './sidebar-row-layout';
 
 export interface PeerRowPause {
   status: PauseView;
@@ -48,9 +50,9 @@ export function PeerRowPauseMenu({ displayName, pause }: { displayName: string; 
           type="button"
           aria-label={`Connection options for ${displayName}`}
           data-testid={`peer-row-menu-${displayName}`}
-          className="tap-target absolute right-1 top-1/2 flex h-6 w-6 -translate-y-1/2 items-center justify-center rounded text-muted-foreground hover:bg-surface hover:text-foreground"
+          className={cn(ACTIONS_BOX, 'absolute right-0 top-1/2 flex -translate-y-1/2 items-center justify-center rounded text-foreground hover:bg-surface')}
         >
-          <MoreHorizontal className="h-4 w-4" aria-hidden="true" />
+          <MoreVertical className={ACTIONS_ICON} aria-hidden="true" />
         </button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end">

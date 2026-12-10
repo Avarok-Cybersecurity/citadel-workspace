@@ -17,6 +17,8 @@ import { PAUSE_COPY } from "@/lib/p2p-pause/pause-copy";
 import { PeerRowPauseMenu, type PeerRowPause } from "./PeerRowPauseMenu";
 import { MemberAvatar } from '@/components/shared/MemberAvatar';
 import { formatUnreadCount } from '@/lib/format-unread';
+import { cn } from '@/lib/utils';
+import { AVATAR_BOX, ROOM_FOR_ACTIONS, ROW_GAP, UNREAD_BADGE } from './sidebar-row-layout';
 
 interface PeerListRowProps {
   cid: string;
@@ -78,20 +80,20 @@ export function PeerListRow({
         // exists only as a background is invisible to a screen reader and to
         // anyone who cannot separate these two purples.
         aria-current={isActive ? 'page' : undefined}
-        className={`${rowClass(isActive)} h-8 py-1${pause ? ' pr-8' : ''}`}
+        className={cn(rowClass(isActive), 'h-8 py-1', pause && ROOM_FOR_ACTIONS)}
       >
-        <div className="flex items-center gap-2 w-full">
+        <div className={cn('flex w-full items-center', ROW_GAP)}>
           {/* Avatar with status indicator */}
-          <div className="relative w-6 h-6 flex-shrink-0">
+          <div className={cn('relative', AVATAR_BOX)}>
             <MemberAvatar username={username} name={displayName} />
             <PeerPresenceDot isOnline={isOnline} isConnected={isConnected} connectionPath={connectionPath} paused={paused} announce />
           </div>
-          <span className="min-w-0 flex-1 truncate text-sm">{displayName}</span>
+          <span className="min-w-0 flex-1 truncate text-sm" data-testid="peer-name">{displayName}</span>
           {/* Visible word too: the grey dot alone reads as "offline". */}
           {paused && <span aria-hidden="true" className="shrink-0 text-xs text-muted-foreground">{PAUSE_COPY.statusLabel}</span>}
           {/* Unread count badge */}
           {unreadCount !== undefined && unreadCount > 0 && (
-            <Badge className="h-5 min-w-[20px] px-1.5 bg-primary text-primary-foreground">
+            <Badge className={UNREAD_BADGE}>
               {formatUnreadCount(unreadCount)}
               <span className="sr-only"> unread messages</span>
             </Badge>

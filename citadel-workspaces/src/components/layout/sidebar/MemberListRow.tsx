@@ -30,9 +30,7 @@ import type { MemberRow } from './use-member-dedupe';
 import type { PeerRowPause } from './PeerRowPauseMenu';
 import { PeerPresenceDot, PresenceWords } from './PeerPresenceDot';
 import { rowClass } from './selected-row';
-
-/** The ⋮ and your own row's empty slot: one size, in px (the root font is 14px, so h-6 is 21px). */
-export const ACTIONS_BOX: string = 'h-[24px] w-[24px] shrink-0';
+import { ACTIONS_BOX, ACTIONS_ICON, AVATAR_BOX, ROW_GAP, TRAILING, UNREAD_BADGE } from './sidebar-row-layout';
 
 export interface MemberListRowProps {
   readonly row: MemberRow;
@@ -70,7 +68,7 @@ function MemberRowView({ row, isActive, blocks, via, openChat, openFiles, onEdit
         <Tooltip>
           <TooltipTrigger asChild>
             <SidebarMenuButton
-              className={cn(rowClass(isActive), 'min-w-0 flex-1 h-auto min-h-[44px]')}
+              className={cn(rowClass(isActive), 'min-w-0 flex-1 h-auto min-h-[44px] pr-[2px]')}
               onClick={openChat ?? undefined}
               aria-current={isActive ? 'page' : undefined}
               data-testid={`member-row-${member.username}`}
@@ -79,8 +77,8 @@ function MemberRowView({ row, isActive, blocks, via, openChat, openFiles, onEdit
               data-contact={contact !== undefined ? 'true' : undefined}
             >
               {/* min-w-0 down the chain so the NAME gives way; see a-role-badge-is-never-clipped. */}
-              <div className="flex items-center gap-2 min-w-0 flex-1">
-                <div className="relative shrink-0">
+              <div className={cn('flex min-w-0 flex-1 items-center', ROW_GAP)}>
+                <div className={cn('relative', AVATAR_BOX)}>
                   <MemberAvatar username={member.username} name={name} />
                   {contact !== undefined && <PeerPresenceDot isOnline={contact.isOnline} isConnected={contact.isConnected} connectionPath={contact.connectionPath} paused={paused} announce={false} />}
                 </div>
@@ -92,14 +90,16 @@ function MemberRowView({ row, isActive, blocks, via, openChat, openFiles, onEdit
                     {isSelf && <OwnScratchpadHint />}
                   </span>
                 </span>
-                {paused && <span aria-hidden="true" className="shrink-0 text-xs text-muted-foreground">{PAUSE_COPY.statusLabel}</span>}
-                {unread > 0 && (
-                  <Badge className="h-5 min-w-[20px] shrink-0 px-1.5 bg-primary text-primary-foreground" data-testid={`member-unread-${member.username}`}>
-                    {formatUnreadCount(unread)}
-                    <span className="sr-only"> unread messages</span>
-                  </Badge>
-                )}
-                <RoleIcon holder={member} />
+                <span className={TRAILING}>
+                  {paused && <span aria-hidden="true" className="shrink-0 text-xs text-muted-foreground">{PAUSE_COPY.statusLabel}</span>}
+                  {unread > 0 && (
+                    <Badge className={UNREAD_BADGE} data-testid={`member-unread-${member.username}`}>
+                      {formatUnreadCount(unread)}
+                      <span className="sr-only"> unread messages</span>
+                    </Badge>
+                  )}
+                  <RoleIcon holder={member} />
+                </span>
                 <span className="sr-only">{[via === null ? null : `via ${via}`, isSelf ? 'Your scratchpad' : null].filter(Boolean).join(', ')}</span>
               </div>
             </SidebarMenuButton>
@@ -120,7 +120,7 @@ function MemberRowView({ row, isActive, blocks, via, openChat, openFiles, onEdit
           <DropdownMenu open={menuOpen} onOpenChange={setMenuOpen}>
             <DropdownMenuTrigger asChild>
               <Button variant="ghost" size="icon" className={ACTIONS_BOX} aria-label={`Actions for ${name}`} data-testid={`member-menu-${member.username}`} onClick={(e) => e.stopPropagation()}>
-                <MoreVertical className="h-3 w-3" aria-hidden="true" />
+                <MoreVertical className={ACTIONS_ICON} aria-hidden="true" />
               </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end">

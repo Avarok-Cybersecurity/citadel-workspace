@@ -86,4 +86,79 @@ async function theCapAndTheEmptyLine({ page, url }) {
   await page.getByTestId('no-conversations-yet').waitFor({ state: 'visible', timeout: 3000 });
 }
 
-export const SIDEBAR_PEOPLE_CHECKS = { aMemberRowKeepsItsPartsApart, theChipIsPartOfTheRowAndTheMenuIsNot, eachPersonIsListedOnceInOrder, theCapAndTheEmptyLine };
+/** The app's root font is 14px, so its default sidebar (16rem) is 224px; 256px is that at a 16px root. */
+const SIDEBARS = [{ root: 16, width: 256 }, { root: 14, width: 224 }];
+
+async function eachSidebar(page, measure) {
+  for (const { root, width } of SIDEBARS) {
+    await page.evaluate(([r, w]) => {
+      document.documentElement.style.fontSize = `${r}px`;
+      document.documentElement.style.setProperty('--harness-sidebar', `${w}px`);
+    }, [root, width]);
+    // Reduced motion makes every change a 0.01ms transition: it lands a frame later, not at once.
+    await page.evaluate(async () => {
+      for (let frame = 0; frame < 2; frame += 1) await new Promise((next) => { requestAnimationFrame(next); });
+      await Promise.all(document.getAnimations().map((a) => a.finished.catch(() => undefined)));
+    });
+    const drawn = (await page.getByTestId('sidebar-people').boundingBox()).width;
+    assert.equal(drawn, width, `the harness sidebar is ${drawn}px, not ${width}px`);
+    await measure(`${width}px`);
+  }
+}
+
+const sameEdge = (edges, what) => {
+  const lefts = Object.values(edges);
+  assert.ok(Math.max(...lefts) - Math.min(...lefts) <= 0.5, `${what} differ: ${JSON.stringify(edges)}`);
+};
+
+/** Every row, people and groups, in both sections: one edge for pictures, one for names, one for ⋮. */
+async function everyRowSharesTheSameEdges({ page, url }) {
+  for (const scenario of ['sidebar-people', 'sidebar-people-names']) {
+    await page.goto(url(scenario));
+    await page.locator(ROWS).first().waitFor({ state: 'visible' });
+    await eachSidebar(page, async (at) => {
+      const rows = await page.locator('[data-sidebar="menu-button"]:is([data-testid^="member-row-"], [data-testid^="peer-row-"], [data-testid^="group-row-"])').evaluateAll((els) => els.map((el) => {
+        const left = (selector) => el.querySelector(selector)?.getBoundingClientRect().left ?? null;
+        const menu = el.closest('li').querySelector('[data-testid^="member-menu-"], [data-testid^="peer-row-menu-"], [data-testid="member-actions-slot"]');
+        const box = menu?.getBoundingClientRect();
+        return {
+          id: el.getAttribute('data-testid'),
+          picture: left('[data-testid^="member-avatar-"], [data-testid="group-avatar"]'),
+          name: left('[data-testid="member-name"], [data-testid="peer-name"], [data-testid="group-name"]'),
+          menu: box === undefined ? null : box.left + box.width / 2,
+          icon: menu?.querySelector('svg')?.getBoundingClientRect().width ?? null,
+        };
+      }));
+      for (const kind of ['member-row-', 'peer-row-', 'group-row-']) {
+        assert.ok(rows.some(({ id }) => id.startsWith(kind)), `${scenario} draws no ${kind}`);
+      }
+      const edge = (part) => Object.fromEntries(rows.map((r) => [r.id, r[part]]));
+      for (const part of ['picture', 'name']) {
+        for (const [id, left] of Object.entries(edge(part))) assert.notEqual(left, null, `${id} draws no ${part}`);
+        sameEdge(edge(part), `${scenario} at ${at}: ${part} edges`);
+      }
+      const menus = Object.fromEntries(Object.entries(edge('menu')).filter(([, x]) => x !== null));
+      assert.ok(Object.keys(menus).some((id) => id.startsWith('peer-row-')), 'no contact row drew its ⋮');
+      sameEdge(menus, `${scenario} at ${at}: ⋮ centres`);
+      sameEdge(Object.fromEntries(Object.entries(edge('icon')).filter(([, w]) => w !== null)), `${scenario} at ${at}: ⋮ sizes`);
+    });
+  }
+}
+
+/** Sixteen characters, a single-digit badge, a role chip and a ⋮: the name is whole, the "via" line gives way. */
+async function aSixteenCharacterNameIsWhole({ page, url }) {
+  await page.goto(url('sidebar-people-names'));
+  const row = page.locator(`${ROWS}[data-testid="member-row-alejandro"]`);
+  await row.waitFor({ state: 'visible' });
+  const name = row.getByTestId('member-name');
+  assert.equal((await name.innerText()).length, 16);
+  assert.ok((await page.getByTestId('member-unread-alejandro').innerText()).startsWith('3'));
+  const cut = (el) => el.scrollWidth - el.clientWidth;
+  await eachSidebar(page, async (at) => {
+    const short = await name.evaluate(cut);
+    assert.ok(short <= 0, `"Alejandro Torres" is cut by ${short}px in a ${at} sidebar`);
+    assert.ok(await row.getByTestId('member-access-via').evaluate(cut) > 0, 'the long "via" line is not the one that gives way');
+  });
+}
+
+export const SIDEBAR_PEOPLE_CHECKS = { everyRowSharesTheSameEdges, aSixteenCharacterNameIsWhole, aMemberRowKeepsItsPartsApart, theChipIsPartOfTheRowAndTheMenuIsNot, eachPersonIsListedOnceInOrder, theCapAndTheEmptyLine };

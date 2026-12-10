@@ -36,17 +36,19 @@ beforeEach(async (): Promise<void> => { await loadRoleTable(SEED); });
 afterEach(resetRoles);
 
 describe('a sidebar member row', () => {
-  it('never lets the role icon shrink', () => {
-    expect(renderRow().className).toMatch(/\bshrink-0\b/);
+  it('never lets the role icon, or the group it stands in, shrink', () => {
+    const badge: HTMLElement = renderRow();
+    expect(badge.className).toMatch(/\bshrink-0\b/);
+    expect(badge.parentElement?.className).toMatch(/\bshrink-0\b/);
   });
 
   it('lets every box from the row down to the name shrink below its content', () => {
-    const badge: HTMLElement = renderRow();
+    renderRow();
     const name: HTMLElement = screen.getByText(LONG);
     expect(name.className).toMatch(/\bmin-w-0\b/);
     expect(name.className).toMatch(/\btruncate\b/);
     // Every ancestor up to the row that is a flex item must be allowed below its content width.
-    let box: HTMLElement | null = badge.parentElement;
+    let box: HTMLElement | null = name.parentElement;
     const chain: string[] = [];
     while (box && box.tagName !== 'LI') {
       chain.push(box.className);
