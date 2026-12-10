@@ -4,7 +4,7 @@ import { selfCid } from '@/lib/tab-identity';
 import { P2PPeerList } from "@/components/p2p/P2PPeerList";
 import { P2PChat } from "@/components/p2p/P2PChat";
 import { useLocation, useNavigate } from "react-router-dom";
-import { MessageCircle, Shield, ChevronLeft } from "lucide-react";
+import { MessageCircle, Shield } from "lucide-react";
 import { useState, useEffect, useMemo } from "react";
 import { connectionManager } from "@/lib/connection";
 import { useRegisteredPeers } from "@/hooks";
@@ -94,25 +94,6 @@ const Messages: () => JSX.Element = (): JSX.Element => {
             selectedPeerCid ? 'flex' : 'hidden md:flex'
           }`}
         >
-          {/* The way back, mobile only, and whenever a peer is chosen -- the
-              list is hidden then, whatever this pane goes on to show.
-              Lives here and not in P2PChat: that component also renders
-              office and room chat, where "back to conversations" is not a
-              place the user came from. Full-screen chat without this would
-              strand a phone user in a conversation with no exit. */}
-          {selectedPeerCid && (
-            <button
-              type="button"
-              onClick={() => {
-                setSelectedPeerCid(null);
-                void navigate('/messages', { replace: true });
-              }}
-              className="md:hidden flex items-center gap-2 px-4 py-3 border-b border-border text-sm text-muted-foreground hover:text-foreground"
-            >
-              <ChevronLeft className="h-4 w-4" aria-hidden="true" />
-              Conversations
-            </button>
-          )}
           {/* Not gated on currentUserCid: P2PChat takes it as optional, and
               WorkspaceView renders the same chat without it. */}
           {parsedPeerCid !== undefined ? (
@@ -132,6 +113,13 @@ const Messages: () => JSX.Element = (): JSX.Element => {
                 peerUsername={selectedPeerUsername}
                 currentUserCid={currentUserCid}
                 currentUserName={currentUserName}
+                // The way back on a phone, where the list is hidden while a chat is open: the
+                // chat header's back button (it was a whole row of its own above the header).
+                // Only here: a member's chat in the workspace view was not reached from a list.
+                onBack={(): void => {
+                  setSelectedPeerCid(null);
+                  void navigate('/messages', { replace: true });
+                }}
               />
             </>
           ) : (

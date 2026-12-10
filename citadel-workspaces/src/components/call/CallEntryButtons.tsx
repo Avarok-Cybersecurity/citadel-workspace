@@ -13,6 +13,17 @@ interface CallEntryButtonsProps {
   capability: { supported: boolean; reason?: string };
   onStartCall: (video: boolean) => void;
   onLeave: () => void;
+  /**
+   * Whether the video button is here. A phone's chat header has room for one call button; its
+   * video call is a row in the header's More menu (ChatHeaderActions), which reads the same reason.
+   */
+  video: boolean;
+}
+
+/** Why a call cannot be placed right now, or null when it can. */
+export function callUnavailableReason(targetName: string, canCall: boolean, capability: { supported: boolean; reason?: string }): string | null {
+  if (!capability.supported) return capability.reason ?? 'Calls are not supported in this browser.';
+  return canCall ? null : `${targetName} is not connected right now.`;
 }
 
 /**
@@ -30,6 +41,7 @@ export function CallEntryButtons({
   capability,
   onStartCall,
   onLeave,
+  video,
 }: CallEntryButtonsProps): JSX.Element {
   if (inCall) {
     // One way out, and no second way in: offering "call" during a call is how
@@ -49,11 +61,7 @@ export function CallEntryButtons({
     );
   }
 
-  const reason: string | null = !capability.supported
-    ? capability.reason ?? 'Calls are not supported in this browser.'
-    : !canCall
-      ? `${targetName} is not connected right now.`
-      : null;
+  const reason: string | null = callUnavailableReason(targetName, canCall, capability);
 
   if (reason) {
     return (
@@ -63,11 +71,13 @@ export function CallEntryButtons({
             <Phone className="h-5 w-5" aria-hidden="true" />
           </Button>
         </DisabledWithTooltip>
-        <DisabledWithTooltip disabled tooltip={reason}>
-          <Button variant="ghost" size="icon" disabled aria-label={`Video call ${targetName}`}>
-            <Video className="h-5 w-5" aria-hidden="true" />
-          </Button>
-        </DisabledWithTooltip>
+        {video && (
+          <DisabledWithTooltip disabled tooltip={reason}>
+            <Button variant="ghost" size="icon" disabled aria-label={`Video call ${targetName}`}>
+              <Video className="h-5 w-5" aria-hidden="true" />
+            </Button>
+          </DisabledWithTooltip>
+        )}
       </div>
     );
   }
@@ -85,7 +95,7 @@ export function CallEntryButtons({
       >
         <Phone className="h-5 w-5" aria-hidden="true" />
       </Button>
-      <Button
+      {video && <Button
         variant="ghost"
         size="icon"
         onClick={() => onStartCall(true)}
@@ -95,7 +105,7 @@ export function CallEntryButtons({
         className="text-muted-foreground hover:bg-surface hover:text-foreground"
       >
         <Video className="h-5 w-5" aria-hidden="true" />
-      </Button>
+      </Button>}
     </div>
   );
 }

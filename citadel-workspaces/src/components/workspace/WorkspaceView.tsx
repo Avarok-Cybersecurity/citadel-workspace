@@ -123,7 +123,7 @@ export const WorkspaceView: React.FC<WorkspaceViewProps> = ({ nodeId: nodeParam 
     return (
       <div className="h-full bg-background">
         {/* Keyed by peer — see the note in pages/Messages.tsx. */}
-        <P2PChat
+        <P2PChat onBack={null}
           key={parsedPeerCid.toString()}
           peerCid={parsedPeerCid}
           peerName={rosterDisplayName(state.members, peerName ?? undefined) ?? (peerName || undefined)}

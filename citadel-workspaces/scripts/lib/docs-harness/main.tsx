@@ -27,6 +27,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { SidebarProvider, useSidebar } from '@/components/ui/sidebar';
 import '@/index.css';
 import '@/styles/brand-tokens.css';
+import '@/styles/touch-controls.css';
 import { DocumentHost } from '@/components/documents/DocumentHost';
 import type { DocumentEditing, ReplicaKeeper } from '@/components/documents/use-docs-document';
 import type { EditorSession } from '@/lib/cdoc/editor/editor-session';

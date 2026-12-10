@@ -37,7 +37,7 @@ function inWorkspace(children: ReactElement, member: WorkspaceMember = ADA): Rea
 }
 
 const header: ReactElement = (
-  <P2PChatHeader peerName="Ada Lovelace" peerUsername="ada" peerPresence={ONLINE} peerTyping={false} paused={false}
+  <P2PChatHeader recent={null} onBack={null} peerName="Ada Lovelace" peerUsername="ada" peerPresence={ONLINE} peerTyping={false} paused={false}
     isConnected isRegistered connectionRoute={null} supervisor={null} onSettingsClick={vi.fn()} onOpenFiles={null} />
 );
 

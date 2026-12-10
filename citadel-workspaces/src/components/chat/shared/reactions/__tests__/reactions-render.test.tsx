@@ -8,6 +8,7 @@ import { describe, it, expect, vi } from 'vitest';
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { ReactionChips } from '../ReactionChips';
+import { REACTION_EMOJIS } from '@/lib/reactions/reaction-emojis';
 import { TextBubble } from '@/components/p2p/bubbles/TextBubble';
 import type { ReactionBinding } from '../reaction-binding';
 import type { P2PMessage } from '@/lib/p2p';
@@ -24,6 +25,7 @@ function binding(onReact: (emoji: string) => void = (): void => {}): ReactionBin
     ],
     nameFor: names,
     onReact,
+    frequent: ['👍', '❤️', '😂', '🎉'],
   };
 }
 
@@ -85,9 +87,28 @@ describe('the picker', () => {
   it('is offered on a group message when the group carries reactions', async () => {
     const onReact: (emoji: string) => void = vi.fn();
     render(<TextBubble message={p2pMessage} isOwn={false} quoted={null} showSenderName senderName="ada" onReply={(): void => {}} reactions={binding(onReact)} />);
-    await userEvent.click(within(await openMenu()).getByRole('menuitem', { name: 'React with 👍' }));
-    expect(onReact).toHaveBeenCalledWith('👍');
+    await userEvent.click(within(await openMenu()).getByRole('menuitem', { name: 'React with ❤️' }));
+    expect(onReact).toHaveBeenCalledWith('❤️');
     expect(screen.getAllByTestId('reaction-chip')).toHaveLength(2);
+  });
+
+  it('says an emoji the reader already used takes it back, and choosing it does', async () => {
+    const onReact: (emoji: string) => void = vi.fn();
+    render(<TextBubble message={p2pMessage} isOwn={false} quoted={null} onReply={(): void => {}} reactions={binding(onReact)} />);
+    await userEvent.click(within(await openMenu()).getByRole('menuitem', { name: 'Remove your 👍 reaction' }));
+    expect(onReact).toHaveBeenCalledWith('👍');
+  });
+
+  it('offers the most used first, and "+" unfolds the whole set without closing', async () => {
+    const onReact: (emoji: string) => void = vi.fn();
+    render(<TextBubble message={p2pMessage} isOwn={false} quoted={null} onReply={(): void => {}} reactions={{ ...binding(onReact), frequent: ['🚀', '👍', '❤️', '😂'] }} />);
+    const menu: HTMLElement = await openMenu();
+    expect(within(menu).getAllByTestId('reaction-frequent').map((e) => e.getAttribute('data-emoji'))).toEqual(['🚀', '👍', '❤️', '😂']);
+    expect(within(menu).queryByTestId('reaction-picker')).toBeNull();
+    await userEvent.click(within(menu).getByRole('menuitem', { name: 'More reactions' }));
+    expect(within(screen.getByRole('menu')).getAllByTestId('reaction-pick')).toHaveLength(REACTION_EMOJIS.length);
+    await userEvent.click(within(screen.getByRole('menu')).getByRole('menuitem', { name: 'React with 🎯' }));
+    expect(onReact).toHaveBeenCalledWith('🎯');
   });
 
   it('is not offered where the group cannot carry reactions', async () => {

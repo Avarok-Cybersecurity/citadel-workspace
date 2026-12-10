@@ -135,8 +135,9 @@ describe('the notch', () => {
     rerender(<Harness items={items('a', 'b', 'c')} />);
     expect(live.contains(screen.getByTestId('new-messages-pill'))).toBe(true);
     const view: HTMLElement = screen.getByRole('button', { name: /view/i });
-    expect(view.className).toContain('min-h-11');
-    expect(view.className).toContain('min-w-11');
+    // In px: the root font is 14px, so min-h-11 would be 38.5px.
+    expect(view.className).toContain('min-h-[44px]');
+    expect(view.className).toContain('min-w-[44px]');
     expect(view.tabIndex).toBe(0);
   });
 

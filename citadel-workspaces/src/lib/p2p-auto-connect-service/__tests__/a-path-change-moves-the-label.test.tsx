@@ -29,7 +29,7 @@ const PEER: bigint = 9502n;
 function Harness(): JSX.Element {
   const route: PeerPathReport | null = useConnectionRoute(OURS, PEER);
   return (
-    <P2PChatHeader
+    <P2PChatHeader recent={null} onBack={null}
       peerName="ada" peerUsername="ada" peerPresence={{ status: MessagingLayerType.Online, lastUpdate: 0 }} peerTyping={false}
       isConnected isRegistered paused={false} connectionRoute={route} supervisor={null} onSettingsClick={vi.fn()} onOpenFiles={null}
     />
