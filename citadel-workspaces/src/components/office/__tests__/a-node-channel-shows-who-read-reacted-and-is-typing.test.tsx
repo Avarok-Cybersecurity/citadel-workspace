@@ -121,13 +121,13 @@ describe('a node channel', () => {
 
   it('reacts through the server, and a second press takes the reaction back', async () => {
     await open(ROSTER);
-    const react = async (): Promise<void> => {
+    const react = async (item: string): Promise<void> => {
       await userEvent.click(within(row('Morning all')).getByRole('button', { name: /message actions/i }));
-      await userEvent.click(await screen.findByRole('menuitem', { name: 'React with 👍' }));
+      await userEvent.click(await screen.findByRole('menuitem', { name: item }));
     };
-    await react();
+    await react('React with 👍');
     await screen.findByTestId('reaction-chip');
-    await react();
+    await react('Remove your 👍 reaction');
     await waitFor((): void => { expect(screen.queryByTestId('reaction-chip')).toBeNull(); });
     expect(requests('ReactGroupMessage')).toEqual([
       { group_id: CHANNEL, message_id: 'm1', emoji: '👍', on: true },

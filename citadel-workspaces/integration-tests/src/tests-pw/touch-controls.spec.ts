@@ -125,9 +125,13 @@ test('node actions are reachable on a touch device', async ({ browser }) => {
  *
  * Covered through the office chat rather than a P2P conversation because it
  * needs one account instead of two peers and a negotiated channel — the control
- * under test is the same either way. `TextBubble` (P2P) and `GroupMessageItem`
- * (group/office) both label the trigger "Message actions", so this selector
- * exercises the shared affordance.
+ * under test is the same either way: both render `TextBubble`, whose trigger
+ * (chat/shared/bubble-menu/BubbleMenu.tsx) is labelled "Message actions".
+ *
+ * On a touchscreen the ⋮ is no longer drawn beside every bubble (owner, iPhone,
+ * 2026-12: a column of dots down the screen). The actions are reached the way
+ * phone messengers reach them: a long press on the bubble opens the menu, and a
+ * tap on the bubble shows its ⋮. Both ways are asserted to end in the menu.
  */
 test('message actions are reachable on a touch device', async ({ browser }) => {
     test.setTimeout(300_000);
@@ -193,26 +197,40 @@ test('message actions are reachable on a touch device', async ({ browser }) => {
             timeout: 60_000,
         });
 
-        const actions = page.getByRole('button', { name: 'Message actions' }).first();
+        const bubble = page.getByTestId('message-bubble').filter({ hasText: text }).first();
+        // includeHidden: on a touchscreen the ⋮ stays out of the layout until the bubble is
+        // pressed, and an absent control is the regression this guards, not a hidden one.
+        const row = bubble.locator('xpath=ancestor::*[.//button[@aria-label="Message actions"]][1]');
+        const actions = row.getByRole('button', { name: 'Message actions', includeHidden: true });
         await expect(actions, 'every message should carry an actions control').toBeAttached({
             timeout: 30_000,
         });
+        // checkVisibility walks the ancestors: the hiding lives on the control's WRAPPER.
+        const seen = (): Promise<boolean> =>
+            actions.evaluate((el) => el.checkVisibility({ opacityProperty: true, visibilityProperty: true }));
+        const reply = page.getByRole('menuitem', { name: /Reply/i });
 
-        // checkVisibility, for the reason spelled out in the node test above:
-        // the transparency lives on this control's WRAPPER, so reading the
-        // button's own opacity reports 1 no matter how hidden it is.
-        const seen = await actions.evaluate((el) =>
-            el.checkVisibility({ opacityProperty: true, visibilityProperty: true }));
-        expect(
-            seen,
-            'the message actions control is invisible on a touch device — reply, edit and delete are unreachable on a phone',
-        ).toBe(true);
+        // A long press, as real touch input: a touch held past LONG_PRESS_MS (450, bubble-menu/use-long-press.ts),
+        // not a synthesised pointer event.
+        const box = await bubble.boundingBox();
+        if (box === null) throw new Error('the message bubble is not laid out, so it cannot be pressed');
+        const point = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+        const cdp = await context.newCDPSession(page);
+        await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [point] });
+        await page.waitForTimeout(800);
+        await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+        await expect(reply, 'a long press on a message should open its actions menu').toBeVisible({ timeout: 10_000 });
+        await page.keyboard.press('Escape');
+        await expect(reply, 'the menu should close').toBeHidden({ timeout: 10_000 });
 
+        // A tap on the bubble shows its ⋮, which opens the same menu when tapped.
+        await bubble.tap();
+        await expect.poll(seen, {
+            message: 'tapping a message should show its actions control — reply, edit and delete are unreachable on a phone otherwise',
+            timeout: 10_000,
+        }).toBe(true);
         await actions.tap();
-        await expect(
-            page.getByRole('menuitem', { name: /Reply/i }),
-            'tapping message actions should open the menu',
-        ).toBeVisible({ timeout: 10_000 });
+        await expect(reply, 'tapping message actions should open the menu').toBeVisible({ timeout: 10_000 });
     } finally {
         await context.close();
     }

@@ -2104,6 +2104,15 @@ jobs:
         env:
           POLISH_ENGINES: chromium
         working-directory: citadel-workspaces
+      # Where a chat opens (first unread or bottom), the new-messages chip, a late picture moving nothing, and a
+      # message's context menu by right-click, long press and keyboard: reactions, most-used order, Copy.
+      - name: Chat open and menu
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        timeout-minutes: 12
+        run: npm run check:chat-ux
+        env:
+          POLISH_ENGINES: chromium
+        working-directory: citadel-workspaces
       # The switcher's signed-out account row and the sign-in it opens, at 375px too, under Full and Lite motion.
       - name: Account switch geometry
         if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
