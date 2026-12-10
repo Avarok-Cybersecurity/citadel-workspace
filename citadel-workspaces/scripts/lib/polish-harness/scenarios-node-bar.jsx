@@ -7,6 +7,8 @@
  * long name; otherwise a short name at the top. `?beside=1` says a document stands beside the
  * chat, which asks for the tabs in the bar: in the app only a wide chat says so, and what must hold
  * is that the bar refuses them where they would take the name's room.
+ *
+ * `node-app-page`: a node whose page is an installed app's (AppNodePage), with its chat beside it.
  */
 import { useEffect, useState } from 'react';
 import { MemoryRouter } from 'react-router-dom';
@@ -16,6 +18,7 @@ import { WorkspaceProvider } from '@/contexts/WorkspaceContext';
 import { PermissionsProvider } from '@/contexts/PermissionsContext';
 import { ConfirmDialogProvider } from '@/components/shared/confirm-dialog';
 import { AppLayout } from '@/components/layout/AppLayout';
+import { AppNodePage } from '@/components/workspace/AppNodePage';
 import { OfficeLayout } from '@/components/office/OfficeLayout';
 import { NodeTabs } from '@/components/office/tabs/NodeTabs';
 import { useReportDocumentBeside } from '@/components/chat/pane/document-beside';
@@ -39,26 +42,38 @@ function Beside({ children }) {
   return children;
 }
 
-function NodeBar({ room, tab, beside }) {
+function InApp({ nodeId, nodes, children }) {
   // As main.tsx starts it for the app: the shell follows the visual viewport.
   useEffect(() => startKeyboardInsetTracking(), []);
+  const state = workspaceState({ nodes, currentUser: { id: 'me', username: 'me', name: 'Me' }, workspace: { id: 'w', name: 'Stealth Inference Research', metadata: new Uint8Array() } });
+  return (
+    <MemoryRouter initialEntries={[`/workspace?nodeId=${nodeId}`]}>
+      <WorkspaceProvider state={state}><PermissionsProvider><ConfirmDialogProvider><TooltipProvider>
+        <AppLayout>{children}</AppLayout>
+      </TooltipProvider></ConfirmDialogProvider></PermissionsProvider></WorkspaceProvider>
+    </MemoryRouter>
+  );
+}
+
+/** Its install never answers here (no agent), so the page shows its waiting state; the frame around it is the app's. */
+function NodeAppPage() {
+  const node = { ...treeNode('tech', WORKSPACE_ROOT_ID, 'Space', 'Technology'), chat_enabled: true, chat_channel_id: 'harness-channel' };
+  return <InApp nodeId={node.id} nodes={{ [node.id]: node }}><AppNodePage node={node} page={{ app: 'work.synchronized.app', installId: 'i1' }} /></InApp>;
+}
+
+function NodeBar({ room, tab, beside }) {
   const [active, setActive] = useState(TAB_KEYS[tab]);
   const { id, nodes } = ROOMS[room];
   const list = deriveTabList({ chatEnabled: true, node: { kind: 'list', appIds: [CALENDAR] }, workspace: { kind: 'absent' } });
   const model = { list, tabs: shownTabs(list.tabs, INSTALLS_UNKNOWN), active, select: setActive, canConfigure: true, canSetDefault: true, busy: false, change: async () => true };
   const pane = (text) => { const body = <div className="p-[16px]" data-testid="node-bar-body">{text}</div>; return beside ? <Beside>{body}</Beside> : body; };
-  const state = workspaceState({ nodes, currentUser: { id: 'me', username: 'me', name: 'Me' }, workspace: { id: 'w', name: 'Stealth Inference Research', metadata: new Uint8Array() } });
   return (
-    <MemoryRouter initialEntries={[`/workspace?nodeId=${id}`]}>
-      <WorkspaceProvider state={state}><PermissionsProvider><ConfirmDialogProvider><TooltipProvider>
-        <AppLayout>
-          <OfficeLayout title={nodes[id].name} nodeId={id} roster={roster(12)} isEditing={false} onEditToggle={NOTHING} canEdit>
-            <NodeTabs model={model} contentView={pane('The page.')} chatChannelId="harness-channel" nodeId={id} roomName={nodes[id].name}
-              currentUserId="me" currentUserName="Me" currentUserCid={1n} rules={null} onAdd={NOTHING} appPanel={() => pane('The calendar.')} />
-          </OfficeLayout>
-        </AppLayout>
-      </TooltipProvider></ConfirmDialogProvider></PermissionsProvider></WorkspaceProvider>
-    </MemoryRouter>
+    <InApp nodeId={id} nodes={nodes}>
+      <OfficeLayout title={nodes[id].name} nodeId={id} roster={roster(12)} isEditing={false} onEditToggle={NOTHING} canEdit>
+        <NodeTabs model={model} contentView={pane('The page.')} chatChannelId="harness-channel" nodeId={id} roomName={nodes[id].name}
+          currentUserId="me" currentUserName="Me" currentUserCid={1n} rules={null} onAdd={NOTHING} appPanel={() => pane('The calendar.')} />
+      </OfficeLayout>
+    </InApp>
   );
 }
 
@@ -69,5 +84,6 @@ function one(name, allowed, fallback) {
 }
 
 export const NODE_BAR_SCENARIOS = {
+  'node-app-page': () => <NodeAppPage />,
   'node-bar': () => <NodeBar room={one('room', Object.keys(ROOMS), 'short')} tab={one('tab', Object.keys(TAB_KEYS), 'chat')} beside={one('beside', ['0', '1'], '0') === '1'} />,
 };

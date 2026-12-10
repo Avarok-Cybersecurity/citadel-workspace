@@ -7,8 +7,10 @@
  * chat tab's panel would build the workspace server's transport. Beside it, from 768px up, a
  * stand-in for the app's sidebar at its shipped width (16rem), so the chat gets the width it gets
  * in the app. The check opens the document from its message, as a person does. `?theme=dark` and
- * `?motion=lite` set what the app's settings set. `?room=deep` is a room four levels down with a long
- * name and a dozen members: the header at its fullest.
+ * `?motion=lite` set what the app's settings set. `?room=engine` and `?room=deep` end the tab row in
+ * the app's call buttons, for what they leave the name; `deep` is a room three levels down with a
+ * long name and a dozen members. The page without `room` has no call buttons: they are 35px with a
+ * mouse, under the 44px this gate asks of the chrome.
  *
  * A second document is shared earlier in the channel, and the account's Recent list is kept in
  * sessionStorage (harness-recent-store.js), so a reload signs out and back in on the same agent.
@@ -52,7 +54,9 @@ if (params.get('motion') === 'lite') document.documentElement.classList.add('lit
 /** The app's sidebar is a sheet below 768px (use-mobile.tsx), so the chat is the whole width there. */
 const WITH_SIDEBAR = window.innerWidth >= 768;
 const ROSTER = [{ username: 'me', displayName: 'Me', online: true }, { username: 'ada', displayName: 'Ada Lovelace', online: true }];
-const DEEP = params.get('room') === 'deep';
+const ROOM_ASKED = params.get('room');
+if (![null, 'engine', 'deep'].includes(ROOM_ASKED)) throw new Error(`?room= must be engine or deep; got '${ROOM_ASKED}'`);
+const DEEP = ROOM_ASKED === 'deep';
 const ROOM = { id: 'harness-node', name: DEEP ? 'Platform Reliability and Infrastructure Engineering Working Group' : 'Engine room' };
 /** The levels above the room, top first, as a workspace with several names them. */
 const ABOVE = DEEP ? ['Analytical research', 'Engines and mechanisms', 'Difference engine'] : [];
@@ -120,7 +124,7 @@ function DocDock() {
         <div aria-hidden="true" style={{ height: '3.5rem' }} className="border-b border-border bg-muted" data-testid="top-bar-stand-in" />
         <MemoryRouter><WorkspaceProvider state={STATE}><PermissionsProvider><ConfirmDialogProvider><TooltipProvider>
           <OfficeLayout title={ROOM.name} nodeId={ROOM.id} roster={MEMBERS} isEditing={false} onEditToggle={() => {}} canEdit>
-            <NodeTabs model={tabs} contentView={<p>The room's page.</p>} chatChannelId={null} nodeId={ROOM.id} roomName={ROOM.name} currentUserId="me" currentUserName="Me"
+            <NodeTabs model={tabs} contentView={<p>The room's page.</p>} chatChannelId={ROOM_ASKED === null ? null : 'harness-channel'} nodeId={ROOM.id} roomName={ROOM.name} currentUserId="me" currentUserName="Me"
               currentUserCid={1n} rules={null} onAdd={() => {}} appPanel={() => (
                 <ChatPane headerCarriesRecent={false} transport={transport} pause={null} header={(status) => <NodeChatHeader roster={ROSTER} typing={[]} rules={null} documentShown={status.documentShown} />}
                   titleBarNote={() => <NodeChatTitleNote roster={ROSTER} typing={[]} />} />

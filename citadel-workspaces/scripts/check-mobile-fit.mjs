@@ -7,7 +7,8 @@
  *
  * 1. The sweep: every harness scenario, at 390 and 360px, as an iPhone 15 in WebKit and a Pixel 7
  *    in Chromium (touch, mobile viewport): the document is no wider than the screen, every visible
- *    text control computes at least 16px, and nothing sticks out of the flex parent that sizes it.
+ *    text control computes at least 16px, nothing sticks out of the flex parent that sizes it, and a
+ *    dialog someone types in stays above the keyboard.
  * 2. The chat (checks-mobile-chat): a one-row header, a one-line composer that grows, the shell
  *    riding a keyboard that shrinks and pans the visual viewport, message actions by touch; and with
  *    a mouse at 1280px, every ⋮ still beside its bubble.
@@ -25,7 +26,7 @@
  */
 import { chromium, webkit, devices } from 'playwright';
 import { serveHarness } from './lib/polish-harness/serve.mjs';
-import { fitProblems, installDrivenViewport } from './lib/polish-harness/mobile-fit-probe.mjs';
+import { dialogProblems, fitProblems, installDrivenViewport } from './lib/polish-harness/mobile-fit-probe.mjs';
 import { MOBILE_CHAT_CHECKS } from './lib/polish-harness/checks-mobile-chat.mjs';
 import { AVATAR_GROUP_GEOMETRY } from './lib/polish-harness/checks-avatar-group.mjs';
 import { NODE_BAR_CHECKS } from './lib/polish-harness/checks-node-bar.mjs';
@@ -42,6 +43,8 @@ const GROUP_WIDE_WIDTHS = [768, 1280];
 /** The tabs beside the name also where the bar has room for them all. */
 const BAR_WIDE_WIDTHS = [...GROUP_WIDE_WIDTHS, 1920];
 const MIN_FONT_PX = 16;
+/** What a 340px keyboard leaves of the 844px page, panned as iOS pans it: [height, top]. */
+const ABOVE_THE_KEYBOARD = [504, 300];
 const sweepOnly = process.env.MOBILE_FIT_ONLY;
 if (sweepOnly !== undefined && !['chat', 'sweep', 'group', 'bar'].includes(sweepOnly)) throw new Error(`MOBILE_FIT_ONLY must be chat, sweep, group or bar; got '${sweepOnly}'`);
 const runs = (part) => sweepOnly === undefined || sweepOnly === part;
@@ -75,7 +78,7 @@ async function sweep(page, origin, label) {
   for (const s of scenarios) {
     await page.goto(`${origin}/?s=${s}&theme=dark&motion=reduced`);
     await page.waitForTimeout(250);
-    for (const p of await page.evaluate(fitProblems, MIN_FONT_PX)) problems.push(`${s}: ${p}`);
+    for (const p of [...await page.evaluate(fitProblems, MIN_FONT_PX), ...await page.evaluate(dialogProblems, ABOVE_THE_KEYBOARD)]) problems.push(`${s}: ${p}`);
   }
   report(`every scenario fits [${label}] (${scenarios.length} scenarios)`, problems);
 }

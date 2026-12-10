@@ -57,7 +57,7 @@ export function NewDocumentDialog({ parentName, placement, onCreate, onClose }: 
 
   return (
     <Dialog open onOpenChange={(open: boolean): void => { if (!open && !submitting) onClose(); }}>
-      <DialogContent className="max-h-[90vh] max-w-md overflow-y-auto bg-card border-border" data-testid="new-document-dialog">
+      <DialogContent className="max-h-[calc(var(--app-height,100dvh)*0.9)] max-w-md overflow-y-auto bg-card border-border" data-testid="new-document-dialog">
         <form onSubmit={(event: FormEvent<HTMLFormElement>): void => { void submit(event); }} className="grid gap-4">
           <DialogHeader>
             <DialogTitle className="text-foreground">New document in {parentName}</DialogTitle>

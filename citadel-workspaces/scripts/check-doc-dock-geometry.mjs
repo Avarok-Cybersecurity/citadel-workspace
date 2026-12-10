@@ -39,7 +39,7 @@ import { ENGINES } from './lib/polish-harness/run-checks.mjs';
 import { box, chromeControls, inside, openDocument, overlaps, recordMotion, recordedMotion, settled } from './lib/doc-dock-harness/measure.mjs';
 import { recentSurvivesSignOut } from './lib/doc-dock-harness/recent.mjs';
 import { dividersMeet, longTokensWrap, resizable, tabsReturn, twoRowsOverRibbon } from './lib/doc-dock-harness/polish.mjs';
-import { HEADER_WIDTHS, deepRoomsName } from './lib/doc-dock-harness/name-beside-tabs.mjs';
+import { DOCKS_FROM_PX, HEADER_WIDTHS, ROOMY_PX, nameBesideTabs } from './lib/doc-dock-harness/name-beside-tabs.mjs';
 import { phoneRibbon, phoneRows, reachableAtDesktop } from './lib/doc-dock-harness/phone.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), 'lib', 'doc-dock-harness');
@@ -76,12 +76,12 @@ function check(ok, what) {
   if (!ok) failures++;
 }
 
-async function opened(browser, viewport, theme, motion, room = 'engine') {
+async function opened(browser, viewport, theme, motion, room = null) {
   const context = await browser.newContext({ viewport, reducedMotion: motion === 'reduced' ? 'reduce' : 'no-preference' });
   const page = await context.newPage();
   page.problems = [];
   page.on('pageerror', (e) => page.problems.push(e.message));
-  await page.goto(`${harness.origin}/?theme=${theme}${motion === 'lite' ? '&motion=lite' : ''}${room === 'deep' ? '&room=deep' : ''}`);
+  await page.goto(`${harness.origin}/?theme=${theme}${motion === 'lite' ? '&motion=lite' : ''}${room === null ? '' : `&room=${room}`}`);
   await page.getByText('Engine notes, second draft').first().waitFor({ timeout: 30_000 });
   return { context, page };
 }
@@ -222,7 +222,9 @@ try {
       for (const theme of ['light', 'dark']) {
         for (const viewport of DESKTOPS) { console.log(`\n${engine}, ${viewport.width}px, ${theme}`); await desktop(browser, viewport, theme); }
         for (const viewport of PHONES) { console.log(`\n${engine}, ${viewport.width}px, ${theme}`); await phone(browser, viewport, theme); }
-        for (const viewport of HEADER_WIDTHS) await deepRoomsName(() => opened(browser, viewport, theme, 'reduced', 'deep'), viewport, `${engine}, deep room, ${viewport.width}px ${theme}`, check);
+        for (const [room, upFrom] of [['deep', ROOMY_PX], ['engine', DOCKS_FROM_PX]]) {
+          for (const viewport of HEADER_WIDTHS) await nameBesideTabs(() => opened(browser, viewport, theme, 'reduced', room), viewport, upFrom, `${engine}, ${room} room, ${viewport.width}px ${theme}`, check);
+        }
         for (const viewport of RESIZE_VIEWPORTS) {
           console.log(`\n${engine}, resize, ${viewport.width}px, ${theme}`);
           const { context, page } = await opened(browser, viewport, theme, 'reduced');

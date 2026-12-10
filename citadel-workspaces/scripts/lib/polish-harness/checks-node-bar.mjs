@@ -75,30 +75,46 @@ const theNameKeepsItsRoom = (room) => async ({ page, url, viewport }) => {
 const rect = (page, testid) => page.getByTestId(testid).first().evaluate((el) => el.getBoundingClientRect().toJSON());
 const frames = (page) => page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
 
-/** As on iOS: the visual viewport shrinks and pans; the layout viewport keeps its size (mobile-fit-probe.mjs). */
-async function theComposerSitsOnTheKeyboard({ page, url, viewport }) {
-  if (viewport.width >= PHONE_PX) return;
-  await open(page, url, 'deep', 'chat', false);
+/** As on iOS: the visual viewport shrinks and pans; the layout viewport keeps its size (mobile-fit-probe.mjs). Returns what stays visible. */
+async function assertComposerOnTheKeyboard(page, where) {
   const composer = page.getByTestId('chat-composer');
   await composer.waitFor({ state: 'visible' });
   const inner = await page.evaluate(() => window.innerHeight);
   await composer.locator('textarea').focus();
   await page.evaluate(([h, top]) => window.__keyboard(h, top), [inner - KEYBOARD.height, KEYBOARD.pan]);
   await frames(page);
-  const where = `${viewport.width}px, keyboard open`;
   const visible = { top: KEYBOARD.pan, bottom: KEYBOARD.pan + inner - KEYBOARD.height };
   const box = await rect(page, 'chat-composer');
   assert.ok(Math.abs(box.bottom - visible.bottom) <= 1, `${where}: the composer ends at ${r(box.bottom)}, not on the keyboard at ${visible.bottom}`);
+  const log = await page.locator('[data-testid$="-chat-view"]').first().evaluate((el) => el.getBoundingClientRect().height);
+  assert.ok(log >= MIN_LOG_PX, `${where}: the messages keep ${r(log)}px`);
+  return visible;
+}
+
+async function theComposerSitsOnTheKeyboard({ page, url, viewport }) {
+  if (viewport.width >= PHONE_PX) return;
+  await open(page, url, 'deep', 'chat', false);
+  const where = `${viewport.width}px, keyboard open`;
+  const visible = await assertComposerOnTheKeyboard(page, where);
   const m = await page.evaluate(measureBar);
   const tabs = await page.evaluate(tabRow);
   assertNothingCovers(m, tabs, where);
   assert.ok(m.bar.top >= visible.top - 0.5, `${where}: the node's bar is off the top of what is visible`);
-  const log = await page.locator('[data-testid$="-chat-view"]').first().evaluate((el) => el.getBoundingClientRect().height);
-  assert.ok(log >= MIN_LOG_PX, `${where}: the messages keep ${r(log)}px`);
-  await page.evaluate(() => window.__keyboard(null, 0));
+}
+
+/** A node whose page is an installed app's is framed apart (AppNodePage), and holds the same chat. */
+async function anAppsPageRidesTheKeyboard({ page, url, viewport }) {
+  if (viewport.width >= PHONE_PX) return;
+  await page.goto(url('node-app-page'));
+  await page.getByTestId('node-tab-chat').click();
+  const where = `an app's page, ${viewport.width}px, keyboard open`;
+  const visible = await assertComposerOnTheKeyboard(page, where);
+  const tabs = await page.evaluate(tabRow);
+  assert.ok(tabs.top >= visible.top && tabs.bottom <= visible.bottom, `${where}: the tabs ${at(tabs)} are out of sight`);
 }
 
 export const NODE_BAR_CHECKS = {
   ...Object.fromEntries(ROOMS.map((room) => [`theNameKeepsItsRoom:${room}`, theNameKeepsItsRoom(room)])),
   theComposerSitsOnTheKeyboard,
+  anAppsPageRidesTheKeyboard,
 };

@@ -35,7 +35,7 @@ interface ChatCalendarDialogProps extends ChatCalendarButtonProps {
 export function ChatCalendarDialog({ chat, chatName, me, open, onOpenChange }: ChatCalendarDialogProps): JSX.Element {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="flex h-[90dvh] max-w-[1100px] flex-col gap-0 overflow-hidden p-0" aria-describedby={undefined} data-testid="chat-calendar">
+      <DialogContent className="flex h-[calc(var(--app-height,100dvh)*0.9)] max-w-[1100px] flex-col gap-0 overflow-hidden p-0" aria-describedby={undefined} data-testid="chat-calendar">
         <DialogTitle className="border-b border-border px-[16px] py-[14px] pr-[56px] text-base font-semibold">Calendar · {chatName}</DialogTitle>
         <div className="min-h-0 flex-1 overflow-y-auto">
           {open && (

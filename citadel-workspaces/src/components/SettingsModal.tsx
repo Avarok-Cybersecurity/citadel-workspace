@@ -36,7 +36,7 @@ export function SettingsModal({ open, onOpenChange, tab }: SettingsModalProps): 
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-[720px] bg-background border-border shadow-2xl shadow-black/40 sm:max-h-[85vh] flex flex-col p-0 gap-0 overflow-hidden">
+      <DialogContent className="sm:max-w-[720px] bg-background border-border shadow-2xl shadow-black/40 sm:max-h-[calc(var(--app-height,100dvh)*0.85)] flex flex-col p-0 gap-0 overflow-hidden">
         <DialogHeader className="px-6 pt-6 pb-4 border-b border-border">
           <DialogTitle className="text-xl font-bold text-foreground">Settings</DialogTitle>
           <p className="text-sm text-muted-foreground mt-1">Configure your workspace preferences</p>
