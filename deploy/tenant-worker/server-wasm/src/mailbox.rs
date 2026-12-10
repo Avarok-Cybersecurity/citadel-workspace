@@ -3,10 +3,11 @@
 //! one whose app is closed.
 //!
 //! The object passes `{ deposited(notice), acked(notice) }` (control/push/mailbox-wake.mjs):
-//! `deposited` gets `{ userId, conversation: "direct" | "group", upTo: bigint, expiresMs }`,
-//! `acked` gets `{ userId, upTo: bigint }`, and each returns a Promise. What they resolve to is
-//! the object's business; a rejection is logged here, since a wake-up that failed is retried by
-//! nobody but the sender's own outbox, and the deposit itself stands either way.
+//! `deposited` gets `{ userId, deviceId, conversation: "direct" | "group", upTo: bigint,
+//! expiresMs }`, `acked` gets `{ userId, deviceId, upTo: bigint }`, and each returns a
+//! Promise. What they resolve to is the object's business; a rejection is logged here, since a
+//! wake-up that failed is retried by nobody but the sender's own outbox, and the deposit itself
+//! stands either way.
 
 use crate::host_promise::HostPromise;
 use citadel_multipath::path::{Batch, Deposit, DeviceKey};
@@ -60,12 +61,24 @@ struct Waiting {
     expires_ms: u64,
 }
 
-/// `{ userId, upTo }`, plus `conversation` and `expiresMs` for a deposit, as a JS object;
-/// `upTo` a BigInt, since a cursor is a u64.
-fn notice(user_id: &str, up_to: Cursor, waiting: Option<&Waiting>) -> Result<JsValue, String> {
+/// The device whose box a cursor is in, as its push registration names it: the certified device
+/// id in 32 lowercase hex (the agent's `device_id_hex`).
+fn device_hex(dev: DeviceId) -> String {
+    dev.device.iter().map(|b| format!("{b:02x}")).collect()
+}
+
+/// `{ userId, deviceId, upTo }`, plus `conversation` and `expiresMs` for a deposit, as a JS
+/// object; `upTo` a BigInt, since a cursor is a u64.
+fn notice(
+    user_id: &str,
+    dev: DeviceId,
+    up_to: Cursor,
+    waiting: Option<&Waiting>,
+) -> Result<JsValue, String> {
     let object = Object::new();
     let mut fields = vec![
         ("userId", JsValue::from_str(user_id)),
+        ("deviceId", JsValue::from_str(&device_hex(dev))),
         ("upTo", BigInt::from(up_to.0).into()),
     ];
     if let Some(w) = waiting {
@@ -94,7 +107,7 @@ impl DurableObjectMailbox {
             Err(e) => return failed(what, format!("{e:?}")),
         };
         // Built and called before the await: a JS value is never held across one.
-        let promise = notice(&user, up_to, waiting.as_ref())
+        let promise = notice(&user, dev, up_to, waiting.as_ref())
             .and_then(|n| HostPromise::from_call(call(&self.wake, n)));
         match promise {
             Ok(promise) => {

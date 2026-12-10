@@ -12,7 +12,7 @@ import { config } from './config.js';
 import { waitForAppReady } from './browser.js';
 import { waitForWorkspaceLoaded } from './modals.js';
 import { signedInAs } from './signed-in-as.js';
-import { isVisibleWithin, sleep } from './utils.js';
+import { isVisibleWithin, sleep, untilDeadline } from './utils.js';
 
 /** What a window can be asked before it gets a session another window holds. */
 export type SessionPrompt =
@@ -125,10 +125,18 @@ export async function pressSessionChip(page: Page, username: string): Promise<bo
   return true;
 }
 
-/** The workspace is on screen AND it is `username`'s: chrome alone is the same for every account. */
+/** The least the top bar is given to name the account once the workspace is up, however little budget is left. */
+const NAME_STEP_MS: number = 5_000;
+
+/**
+ * The workspace is on screen AND it is `username`'s: chrome alone is the same for every account.
+ * Both waits share `timeoutMs`. The name settles after the workspace draws, and a fixed 20s for
+ * it fell short of a 60s budget after a slow navigation and ran past a 15s one.
+ */
 export async function showsWorkspaceOf(page: Page, username: string, timeoutMs: number): Promise<boolean> {
+  const deadline: number = Date.now() + timeoutMs;
   if (!(await waitForWorkspaceLoaded(page, timeoutMs))) return false;
-  const who: string | null = await signedInAs(page, 20_000);
+  const who: string | null = await signedInAs(page, untilDeadline(deadline, NAME_STEP_MS));
   if (who !== username) console.log(`  the workspace on screen is ${who ?? 'nobody named'}'s, not ${username}'s`);
   return who === username;
 }
