@@ -24,6 +24,7 @@ import { waitForAppReady, clearBrowserStorage } from './lib/browser.js';
 import { waitForWorkspaceLoaded, closeAnyModals } from './lib/modals.js';
 import { config, isCI, isHeaded } from './lib/config.js';
 import { restartBackendServices } from './lib/service-helpers.js';
+import { chromiumLaunchEnv } from './lib/chromium-env.js';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 
@@ -55,6 +56,7 @@ export default async function globalSetup(): Promise<void> {
   const password = config.DEFAULT_PASSWORD;
 
   const browser = await chromium.launch({
+    env: chromiumLaunchEnv(process.env),
     headless: !isHeaded,
     args: isCI ? ['--no-sandbox', '--disable-dev-shm-usage', '--disable-gpu'] : [],
   });

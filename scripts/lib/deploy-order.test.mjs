@@ -70,7 +70,7 @@ test("the rollback refusal and the after-deploy agreement check are still requir
 });
 
 test('a refusal moved after the preflight stop is refused', () => {
-  const moved = script().replace(/^CLOUDFLARE_API_TOKEN="\$TOKEN" node "\$HERE\/check-do-bindings\.mjs".*\n/m, '');
+  const moved = script().replace(/^.*node "\$HERE\/check-do-bindings\.mjs".*\n/m, '');
   const text = moved.replace('say "D1: migrations, remote"', 'CLOUDFLARE_API_TOKEN="$TOKEN" node "$HERE/check-do-bindings.mjs" ./wrangler.toml\nsay "D1: migrations, remote"');
   assert.notEqual(text, script());
   assert.ok(deployScriptProblems(text).some((p) => p.includes('Durable Object bindings')));

@@ -3609,6 +3609,10 @@ jobs:
         with:
           submodules: recursive
       - uses: ./.github/actions/no-nested-ui-repo
+      # deploy.sh repeats a Cloudflare read on a 5xx/429 and nothing that changes state; a fake
+      # wrangler and curl, so it needs no token and runs here, on the Linux the deploy runs on.
+      - name: The deploy repeats a read on Cloudflare's 5xx and fails a 4xx at once
+        run: bash deploy/tenant-worker/cf-retry.test.sh
       - uses: ./.github/actions/rust-toolchain
       - uses: actions/setup-node@v4
         with:

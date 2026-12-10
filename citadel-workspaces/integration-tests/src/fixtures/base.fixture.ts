@@ -18,6 +18,7 @@ import {
     UxIssueTracker, isHeaded,} from '../lib/index.js';
 import { config, isCI } from '../lib/config.js';
 import type { DiagnosticsHandle } from '../lib/diagnostics.js';
+import { chromiumLaunchEnv } from '../lib/chromium-env.js';
 
 /* ── Fixture types ── */
 
@@ -67,6 +68,7 @@ const COMMON_ARGS = [
 
 async function launchBrowser(): Promise<Browser> {
     return chromium.launch({
+        env: chromiumLaunchEnv(process.env),
         headless: !isHeaded,
         slowMo: isHeaded ? 50 : 0,
         args: [...COMMON_ARGS, ...(isCI ? CI_ARGS : [])],

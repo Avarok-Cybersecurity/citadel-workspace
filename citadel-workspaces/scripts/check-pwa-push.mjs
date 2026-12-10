@@ -9,7 +9,10 @@
  *   2. A notice sealed to that key, sent as the tenant sends it, shows ONE generic notification
  *      carrying the opened notice; a second replaces it rather than stacking. How long the first
  *      took, and whether the worker was running when it was delivered, are printed.
- *   3. A push that is not sealed to this device (plain text, or sealed to another key) shows nothing.
+ *   3. A push that is not sealed to this device (plain text, sealed to another key, a bare notice)
+ *      shows the same generic notification under the same tag: one, carrying no notice and none
+ *      of the push's text. Showing nothing would break `userVisibleOnly`, for which WebKit revokes
+ *      the subscription.
  *   4. Clicking it hands the open app the wake, and the app runs its wake port: the port's module
  *      is loaded on the first wake only, so its request is the proof the wake reached it.
  *   5. Opened from a notification with no window open (`/?wake=push&notice=…`), the app wakes the
@@ -98,15 +101,23 @@ async function chromiumLeg(seal) {
 
     await closeNotifications(page);
     const stranger = seal.keypair(crypto.getRandomValues(new Uint8Array(seal.KEYGEN_RANDOM_LEN)));
-    await push('From Mallory: the launch codes');
-    await push(sealedPayload(seal, stranger.publicKey, FETCH_7));
-    await push(Buffer.from(FETCH_7).toString('base64url'));
+    const strays = ['From Mallory: the launch codes', sealedPayload(seal, stranger.publicKey, FETCH_7), Buffer.from(FETCH_7).toString('base64url')];
+    for (const stray of strays) await push(stray);
+    await until(async () => (await notifications(page)).length > 0);
+    // Settled: each of the three either replaced the one under the tag or stacked beside it.
     await page.waitForTimeout(3_000);
     const unsealed = await notifications(page);
-    record('[chromium] a push not sealed to this device shows nothing: text, another key, a bare notice', unsealed.length === 0, JSON.stringify(unsealed));
+    const [generic] = unsealed;
+    record('[chromium] a push not sealed to this device shows one generic notification: text, another key, a bare notice',
+      unsealed.length === 1 && generic.title === 'Citadel Workspaces' && generic.body === 'New message' && generic.tag === 'citadel-wake',
+      JSON.stringify(unsealed));
+    record('[chromium] it carries no notice and none of the push\'s text', generic?.data?.notice === null && !strays.some((stray) => JSON.stringify(unsealed).includes(stray)),
+      JSON.stringify(generic?.data));
 
+    // The click below must find the sealed wake, not the generic one left from step 3.
+    await closeNotifications(page);
     await push(sealedPayload(seal, wakeKey, FETCH_7));
-    await until(async () => (await notifications(page)).length > 0);
+    await until(async () => (await notifications(page))[0]?.data?.notice === 'AYGCAIEH');
     const worker = context.serviceWorkers().find((w) => w.url().startsWith(ORIGIN));
     record('[chromium] the worker is reachable for the click', Boolean(worker));
     if (!worker) return;

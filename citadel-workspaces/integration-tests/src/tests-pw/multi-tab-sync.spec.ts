@@ -22,6 +22,7 @@ import {
     closeAnyModals,
     sleep, isHeaded,} from '../lib/index.js';
 import { config, isCI } from '../lib/config.js';
+import { chromiumLaunchEnv } from '../lib/chromium-env.js';
 
 /* ── Shared state ── */
 
@@ -39,6 +40,7 @@ let tab2: Page;
 test.describe.serial('Multi-Tab Synchronization', () => {
     test.beforeAll(async () => {
         browser = await chromium.launch({
+            env: chromiumLaunchEnv(process.env),
             headless: !isHeaded,
             slowMo: isHeaded ? 50 : 0,
             args: [

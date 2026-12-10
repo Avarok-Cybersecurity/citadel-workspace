@@ -15,6 +15,7 @@ import { connectPair, expectCallLive, CALL_LAUNCH_ARGS } from './call-helpers.js
 import { config, isHeaded } from '../lib/config.js';
 import { clearBrowserStorage, waitForAppReady } from '../lib/browser.js';
 import { createAccount } from '../lib/account.js';
+import { chromiumLaunchEnv } from '../lib/chromium-env.js';
 
 interface UserSession {
   browser: Browser;
@@ -31,6 +32,7 @@ const USERS: Record<'a' | 'b', { username: string; password: string }> = {
 
 async function createSession(label: 'a' | 'b', isFirst: boolean): Promise<UserSession> {
   const browser: Browser = await chromium.launch({
+    env: chromiumLaunchEnv(process.env),
     headless: !isHeaded,
     slowMo: isHeaded ? 50 : 0,
     args: CALL_LAUNCH_ARGS,
