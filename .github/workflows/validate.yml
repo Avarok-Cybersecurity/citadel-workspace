@@ -857,6 +857,14 @@ jobs:
         # production server image stopped compiling while every gate stayed green.
         run: node scripts/check-docker-manifest-matches-the-crate.mjs
 
+      - name: Root cargo patches reach every workspace
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        # A [patch] applies only in the workspace that declares it. The wtransport fix went into
+        # the root alone, and the Docker server root and the tenant worker kept the unfixed crate.
+        run: |
+          node --test scripts/lib/cargo-patches.test.mjs
+          node scripts/check-cargo-patches-reach-every-workspace.mjs
+
       - name: LocalDB responses are classified by variant
         if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
         # `wait_for_response(..).is_some()` treated a `LocalDBSetKVFailure` as a

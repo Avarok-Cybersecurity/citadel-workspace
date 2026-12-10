@@ -41,3 +41,8 @@ opt-level = 3
 # with quinn-proto 0.11.20+ or quinn 0.12 (see https://github.com/Avarok-Cybersecurity/quinn).
 [patch.crates-io]
 quinn-proto = { git = "https://github.com/Avarok-Cybersecurity/quinn", rev = "5413bbaa53a1df59b25b75da5f572369a0c811f7" }
+# wtransport 0.7.2 plus the upstream fixes for BiagioFesta/wtransport#331 and #327: the server
+# misread a client SETTINGS frame split around the CONNECT stream and closed with
+# H3_EXCESSIVE_LOAD. Why, and when to drop it: the root Cargo.toml.
+wtransport = { git = "https://github.com/Avarok-Cybersecurity/wtransport", rev = "07c803a0e5e309805e560d329ba2bc960660ac2e" }
+wtransport-proto = { git = "https://github.com/Avarok-Cybersecurity/wtransport", rev = "07c803a0e5e309805e560d329ba2bc960660ac2e" }
