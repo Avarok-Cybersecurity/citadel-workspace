@@ -219,3 +219,5 @@ Citadel Workspace is licensed under the GNU Affero General Public License v3.0
 or later (AGPL-3.0-or-later). See [LICENSE](LICENSE).
 
 The Citadel Protocol and the Citadel agent are licensed separately.
+
+<!-- fast-tier control: a docs-only change must run no heavy job -->
