@@ -21,7 +21,7 @@ function AllMembers() {
       <TooltipProvider>
         <div style={{ width: 320, padding: 8 }}>
           {[member('ada', { displayName: 'Ada Lovelace' }), member(LONG, { email: `${LONG}@example-company-with-a-long-name.example.org`, title: 'Principal Engineer, Platform Reliability' })].map((m) => (
-            <AllMembersRow key={m.id} member={m} currentUsername="me" blocks={BLOCKS} nameOfLevel={(id) => id} onManagePermissions={NOTHING} onEditMember={NOTHING} onRemoveMember={NOTHING} onOpenChat={NOTHING} onOpenFiles={NOTHING} />
+            <AllMembersRow key={m.id} member={m} unread={0} currentUsername="me" blocks={BLOCKS} nameOfLevel={(id) => id} onManagePermissions={NOTHING} onEditMember={NOTHING} onRemoveMember={NOTHING} onOpenChat={NOTHING} onOpenFiles={NOTHING} />
           ))}
         </div>
       </TooltipProvider>

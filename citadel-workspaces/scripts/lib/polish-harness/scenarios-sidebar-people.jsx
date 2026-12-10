@@ -22,7 +22,7 @@ const NOOP = () => {};
 const OPEN_NOTHING = () => null;
 const ME = 'thomas';
 
-const member = (username, displayName, role, accessVia) => ({ id: username, username, displayName, role, accessVia, isOnline: true });
+const member = (username, displayName, role, accessVia) => ({ id: username, username, displayName, role, accessVia, isOnline: true, banned: false, createdAt: 0, updatedAt: 0 });
 const contact = (cid, username, displayName, isConnected) => ({ cid, username, displayName, isOnline: true, isConnected, connectionPath: null });
 const chat = (c, unreadCount, lastMessageTime) => ({
   peerCid: c.cid, peerUsername: c.username, peerDisplayName: c.displayName, isOnline: c.isOnline, isConnected: c.isConnected, connectionPath: null, unreadCount, lastMessageTime,

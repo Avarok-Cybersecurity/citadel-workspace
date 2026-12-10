@@ -17,8 +17,10 @@ import { render, screen, act, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import type { MembersPayload } from '@/lib/workspace-events';
 import type { WorkspaceMember } from '@/types/workspace-entities';
-import type { ConversationMetadata } from '@/lib/p2p/p2p-types';
+import type { ConversationMetadata, P2PConversation } from '@/lib/p2p/p2p-types';
 import type { RegisteredPeer } from '@/hooks/use-registered-peers';
+import type { UsePermissionResult } from '@/hooks/use-permission-result';
+import type { TabIdentity } from '@/lib/tab-identity';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { SidebarProvider } from '@/components/ui/sidebar';
 import { ConfirmDialogProvider } from '@/components/shared/confirm-dialog';
@@ -38,7 +40,7 @@ const CONTACTS: RegisteredPeer[] = ([[JOHN, 'john', 'John Doe'], [ALEJANDRO, 'al
 
 let deliver: ((payload: MembersPayload) => void) | null = null;
 vi.mock('@/hooks/use-permission', () => ({
-  usePermission: () => ({ allowed: true, loading: false, reason: null, unanswered: false, answered: true, refresh: async (): Promise<void> => {} }),
+  usePermission: (): UsePermissionResult => ({ allowed: true, loading: false, reason: null, unanswered: false, answered: true, refresh: async (): Promise<void> => {} }),
 }));
 vi.mock('@/lib/workspace-service', () => ({ default: { listMembers: async (): Promise<void> => {} } }));
 vi.mock('@/lib/workspace-events', () => ({
@@ -50,15 +52,15 @@ vi.mock('@/lib/workspace-events', () => ({
   },
 }));
 vi.mock('@/contexts/WorkspaceContext', () => ({
-  useWorkspace: () => ({ state: { nodes: {}, currentUser: { username: 'tbraun' }, workspace: { name: 'Bench' } } }),
+  useWorkspace: (): { state: Record<string, unknown> } => ({ state: { nodes: {}, currentUser: { username: 'tbraun' }, workspace: { name: 'Bench' } } }),
 }));
 vi.mock('@/hooks', async (importOriginal: () => Promise<Record<string, unknown>>) => ({
   ...(await importOriginal()),
-  useGroupConversations: () => ({ groups: [], createGroup: async (): Promise<string> => '' }),
-  useRegisteredPeers: () => ({ registeredPeers: CONTACTS }),
+  useGroupConversations: (): { groups: never[]; createGroup: () => Promise<string> } => ({ groups: [], createGroup: async (): Promise<string> => '' }),
+  useRegisteredPeers: (): { registeredPeers: RegisteredPeer[] } => ({ registeredPeers: CONTACTS }),
   useEventListener: (): void => {},
 }));
-vi.mock('@/hooks/use-tab-identity', () => ({ useTabIdentity: () => ({ username: 'tbraun', cid: ME }) }));
+vi.mock('@/hooks/use-tab-identity', () => ({ useTabIdentity: (): TabIdentity => ({ username: 'tbraun', cid: ME }) }));
 vi.mock('@/lib/tab-context', () => ({ getSelectedUser: async (): Promise<null> => null }));
 vi.mock('@/lib/peer-registration-store', () => ({
   peerRegistrationStore: { getPendingCount: async (): Promise<number> => 0, getPendingRequests: async (): Promise<never[]> => [] },
@@ -70,14 +72,14 @@ vi.mock('@/lib/p2p/message-pagination-store', () => ({
   messagePaginationStore: { loadAllMetadata: async (): Promise<ConversationMetadata[]> => STORE },
 }));
 vi.mock('@/lib/p2p/current-cid', () => ({ getCurrentCid: async (): Promise<bigint> => ME }));
-vi.mock('@/lib/connection', () => ({ connectionManager: { getConnectionInfo: () => ({ cid: ME, serverAddress: 'bench' }) } }));
+vi.mock('@/lib/connection', () => ({ connectionManager: { getConnectionInfo: (): { cid: bigint; serverAddress: string } => ({ cid: ME, serverAddress: 'bench' }) } }));
 vi.mock('@/lib/p2p-auto-connect-service', () => ({
   p2pAutoConnectService: { peerOnlineStatus: (): boolean => true, isPeerConnectedForSession: (): boolean => true, getPeerConnectionInfo: (): null => null },
 }));
 const { ConversationManager } = await import('@/lib/p2p/conversation-manager');
 const manager: InstanceType<typeof ConversationManager> = new ConversationManager({ getCurrentCid: async () => ME, maxMessagesPerConversation: 100, maxQueueSize: 100 });
 vi.mock('@/lib/p2p', () => ({
-  P2PMessengerManager: { getInstance: () => ({ getAllConversations: () => manager.getAllConversations() }) },
+  P2PMessengerManager: { getInstance: (): { getAllConversations: () => P2PConversation[] } => ({ getAllConversations: (): P2PConversation[] => manager.getAllConversations() }) },
 }));
 
 import { MembersSection } from '../MembersSection';
