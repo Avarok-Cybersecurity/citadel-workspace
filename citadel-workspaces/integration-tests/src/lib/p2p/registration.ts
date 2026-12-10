@@ -6,7 +6,7 @@ import type { Page } from 'playwright';
 import { sleep } from '../utils.js';
 import { waitForWorkspaceLoaded, closeAnyModals } from '../modals.js';
 import { takeScreenshot } from '../screenshots.js';
-import { contactRow } from './peer-row.js';
+import { contactRow, withPersonShown } from './peer-row.js';
 import { UxIssueTracker } from '../ux-tracker.js';
 import { isHiddenWithin, isVisibleWithin } from '../utils.js';
 
@@ -341,7 +341,7 @@ export async function acceptP2PRequest(
   // Wait longer for the badge to appear - P2P registration notification may take time
   const MAX_WAIT_ATTEMPTS = 20;
   for (let i = 0; i < MAX_WAIT_ATTEMPTS; i++) {
-    if (requesterUsername !== null && (await contactRow(page, requesterUsername).count()) > 0) {
+    if (requesterUsername !== null && (await withPersonShown(page, requesterUsername, () => contactRow(page, requesterUsername).count())) > 0) {
       console.log(`  ✓ ${requesterUsername} is already a contact: accepted automatically under the workspace's messaging trust`);
       return true;
     }

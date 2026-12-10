@@ -5,7 +5,7 @@
 import type { Page } from 'playwright';
 import { sleep } from '../utils.js';
 import { takeScreenshot } from '../screenshots.js';
-import { contactRow } from './peer-row.js';
+import { contactRow, withPersonShown } from './peer-row.js';
 import { UxIssueTracker } from '../ux-tracker.js';
 
 /**
@@ -149,13 +149,16 @@ export async function connectP2P(
     //
     // The row's own status text is the right thing to read: it is the string a
     // screen reader is given, so asserting it also keeps that affordance honest.
+    // Past the sidebar's first five, their row is in "View all", whose presence is live while it is open.
     const row = contactRow(page, peerUsername);
-    let peerVisible = false;
-    for (let attempt = 0; attempt < attempts && !peerVisible; attempt += 1) {
-      const text: string | null = await row.first().textContent().catch(() => null);
-      peerVisible = (text ?? '').includes('Connected');
-      if (!peerVisible) await sleep(1000);
-    }
+    const peerVisible: boolean = await withPersonShown(page, peerUsername, async (): Promise<boolean> => {
+      for (let attempt = 0; attempt < attempts; attempt += 1) {
+        const text: string | null = await row.first().textContent().catch(() => null);
+        if ((text ?? '').includes('Connected')) return true;
+        await sleep(1000);
+      }
+      return false;
+    });
 
     if (peerVisible) {
       console.log(`  P2P connect to ${peerUsername} SUCCESS`);
@@ -422,7 +425,7 @@ export async function waitForP2PConnection(
       // fallback could not fire, so every edge case it was written for went to
       // the timeout instead.
       const row = contactRow(page, peerUsername).first();
-      const rowText: string | null = await row.textContent().catch(() => null);
+      const rowText: string | null = await withPersonShown(page, peerUsername, () => row.textContent().catch(() => null));
       const isVisible: boolean = (rowText ?? '').includes('Connected');
 
       if (isVisible) {

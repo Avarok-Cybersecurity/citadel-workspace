@@ -31,6 +31,7 @@ import type { WorkspaceMember } from '@/types/workspace-entities';
 import type { RegisteredPeer } from '@/hooks/use-registered-peers';
 import { useGuardedNavigate, type GuardedNavigate } from '@/hooks/use-guarded-navigate';
 import { AllMembersRow } from './AllMembersRow';
+import type { MemberRow } from './use-member-dedupe';
 import { useMemberActionBlocks } from './use-member-action-blocks';
 import type { MemberActionBlocks } from './member-actions-gate';
 import { WORKSPACE_ROOT_ID } from '@/lib/workspace-constants';
@@ -38,10 +39,8 @@ import { useLevelName } from '@/hooks/use-level-name';
 interface MembersSectionModalsProps {
   currentNodeId: string | null;
   currentUsername?: string;
-  /** Every member, in the sidebar's order (use-member-dedupe.ts). */
-  members: WorkspaceMember[];
-  /** A member's unread messages, as their sidebar row shows. */
-  unreadOf: (username: string) => number;
+  /** Every member's row, in the sidebar's order: the planner's (use-member-dedupe.ts). */
+  memberRows: readonly MemberRow[];
   registeredPeers: RegisteredPeer[];
   locationText: string;
   // Modal visibility
@@ -80,8 +79,7 @@ interface MembersSectionModalsProps {
 export function MembersSectionModals({
   currentNodeId,
   currentUsername,
-  members,
-  unreadOf,
+  memberRows,
   registeredPeers,
   locationText,
   showAddModal, showEditModal, showRemoveModal,
@@ -123,15 +121,14 @@ export function MembersSectionModals({
 
       {/* All Members Dialog */}
       <Dialog open={showAllMembersDialog} onOpenChange={onSetShowAllMembersDialog}>
-        <DialogContent className="max-w-2xl border-border">
+        <DialogContent className="max-w-2xl border-border" data-testid="all-members-dialog">
           <DialogHeader><DialogTitle className="text-foreground">{locationText}</DialogTitle></DialogHeader>
           <ScrollArea className="max-h-[60vh]">
             <div className="space-y-2">
-              {members.map((member) => (
+              {memberRows.map((row) => { const member: WorkspaceMember = row.member; return (
                 <AllMembersRow
                   key={member.id}
-                  member={member}
-                  unread={unreadOf(member.username)}
+                  row={row}
                   currentUsername={currentUsername}
                   blocks={memberBlocks}
                   nameOfLevel={nameOfLevel}
@@ -141,7 +138,7 @@ export function MembersSectionModals({
                   onOpenChat={withClose(openChatWith(member))}
                   onOpenFiles={withClose(openFilesOf(member))}
                 />
-              ))}
+              ); })}
             </div>
           </ScrollArea>
         </DialogContent>

@@ -37,11 +37,16 @@ function shown({ isOnline, isConnected, connectionPath, paused }: PeerPresence):
   return { color, label, path };
 }
 
+/** The presence in words: "Connected, via relay", "Offline". For a label that has to carry it too. */
+export function presenceWords(presence: PeerPresence): string {
+  const { label, path }: ShownPresence = shown(presence);
+  return path === null ? label : `${label}, ${path}`;
+}
+
 /** The presence in words, for a screen reader: where the row's reading order wants it. */
 export function PresenceWords(presence: PeerPresence): JSX.Element {
-  const { label, path }: ShownPresence = shown(presence);
   // Colour alone would carry the meaning, which fails WCAG 1.4.1.
-  return <span className="sr-only">{path === null ? label : `${label}, ${path}`}</span>;
+  return <span className="sr-only">{presenceWords(presence)}</span>;
 }
 
 /** The dot; `announce` also puts the words beside it, for a row that reads them first. */

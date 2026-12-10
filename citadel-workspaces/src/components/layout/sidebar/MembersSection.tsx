@@ -168,8 +168,7 @@ export const MembersSection: () => JSX.Element = (): JSX.Element => {
       <MembersSectionModals
         currentNodeId={currentNodeId}
         currentUsername={state.currentUser?.username}
-        members={people.allMembers.map((row) => row.member)}
-        unreadOf={(username: string) => people.allMembers.find((row) => row.member.username === username)?.unread ?? 0}
+        memberRows={people.allMembers}
         registeredPeers={registeredPeers}
         locationText={getLocationText()}
         showAddModal={showAddModal}
