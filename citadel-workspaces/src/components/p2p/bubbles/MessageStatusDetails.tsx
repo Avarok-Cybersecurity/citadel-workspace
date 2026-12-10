@@ -7,6 +7,8 @@ import { NOT_DELIVERED_LABEL, SENT_LABEL } from '@/lib/chat/transport/delivery-w
 
 interface MessageStatusDetailsProps {
   message: PaneMessage;
+  /** Delivery is the sender's to know: someone else's message shows no status row. */
+  isOwn: boolean;
   /** A direct message still `sent` past its receipt's due time (delivery-wait.ts). */
   overdue: boolean;
 }
@@ -89,17 +91,19 @@ function Row({ label, value, valueClassName = 'text-foreground', copyable, fullV
   );
 }
 
-export function MessageStatusDetails({ message, overdue }: MessageStatusDetailsProps): JSX.Element {
+export function MessageStatusDetails({ message, isOwn, overdue }: MessageStatusDetailsProps): JSX.Element {
   return (
     <div className="space-y-1 text-xs min-w-[200px]">
       <div className="font-semibold text-foreground border-b border-border pb-1 mb-2">
         Message Details
       </div>
-      <Row
-        label="Status"
-        value={messageStatusLabel(message, overdue)}
-        valueClassName={statusColors[message.status]}
-      />
+      {isOwn && (
+        <Row
+          label="Status"
+          value={messageStatusLabel(message, overdue)}
+          valueClassName={statusColors[message.status]}
+        />
+      )}
       <Row
         label="Sent"
         value={formatPreciseDateTime(message.timestamp)}
