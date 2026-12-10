@@ -1,8 +1,8 @@
 /**
- * The production `MailboxWakePort`. The server's mailbox (take, then ack) is not served yet, so
- * waking means bringing this tab's selected session back online: the sender's agent is still
- * retrying, and delivers as soon as the session answers. When the mailbox lands this port runs
- * the messenger's `on_notice(notice)` instead, and wake.ts does not change.
+ * The production `MailboxWakePort`. A wake carries no message: what the notice points at in the
+ * mailbox is the wake itself, which the agent takes and lets go as the session's messenger opens.
+ * So waking means bringing this tab's selected session back online: the sender's agent is still
+ * retrying over ILM, and delivers the message as soon as the session answers.
  */
 import { connectionManager } from '@/lib/connection/service';
 import type { MailboxWakePort, WakeRequest } from './wake';
