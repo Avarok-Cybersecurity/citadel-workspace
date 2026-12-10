@@ -7,6 +7,7 @@ import { readFile } from 'node:fs/promises';
 import type { Download, Locator, Page, WebSocket } from 'playwright';
 import { isVisibleWithin, sleep } from './utils.js';
 import { sendRefusalIn } from './transfer-verdict.js';
+import { controlledContentSelector, requireExactlyOne } from './menu-scope.js';
 
 export interface SendRefusals {
   /** Every refusal the agent sent this page so far, oldest first. */
@@ -46,8 +47,13 @@ export async function downloadReceived(page: Page, fileName: string, withinMs: n
     .filter({ hasText: fileName }).getByTestId('chat-file-menu');
   if (!(await isVisibleWithin(menu, withinMs))) return null;
   try {
+    requireExactlyOne(await menu.count(), `${fileName}: the menu button`);
     await menu.click();
-    const item: Locator = page.getByTestId('chat-file-download');
+    await menu.and(page.locator('[aria-expanded="true"]')).waitFor({ state: 'attached', timeout: withinMs });
+    const content: string = controlledContentSelector(await menu.getAttribute('aria-controls'), fileName);
+    const item: Locator = page.locator(content).getByTestId('chat-file-download');
+    await item.waitFor({ state: 'visible', timeout: withinMs });
+    requireExactlyOne(await item.count(), `${fileName}: the Download item`);
     const [download]: [Download, void] = await Promise.all([page.waitForEvent('download', { timeout: withinMs }), item.click({ timeout: withinMs })]);
     return new Uint8Array(await readFile(await download.path()));
   } catch (error: unknown) {
