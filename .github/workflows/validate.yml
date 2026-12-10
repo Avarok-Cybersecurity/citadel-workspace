@@ -870,6 +870,11 @@ jobs:
       - name: The tracking-identifier check's own tests
         if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
         run: node --test scripts/lib/tracking-ids.test.mjs
+      # scripts/monorepo-export.mjs: a folder goes back to its public repository as a branch, and its
+      # crates' publish plan is computed. Nothing here reaches a remote: the tests build their own.
+      - name: A folder's export matches its tree, hides nothing it drops, and never pushes or publishes
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        run: node --test scripts/lib/monorepo-config.test.mjs scripts/lib/export-report.test.mjs scripts/lib/export-message.test.mjs scripts/lib/export-manifest.test.mjs scripts/lib/export-io.test.mjs scripts/lib/publish-plan.test.mjs scripts/lib/publish-io.test.mjs
       - name: No fork's pull request can reach the self-hosted Mac
         if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
         run: node scripts/check-mac-runner-is-fork-safe.mjs
