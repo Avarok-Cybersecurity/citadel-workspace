@@ -18,7 +18,7 @@ AGENT_PKG_FILES=(
 
 # $1 is wasm-pack's --mode, required, as for build_wasm_pkg (wasm-pkg.sh says why).
 build_agent_wasm_pkg() {
-    local mode="${1:?build_agent_wasm_pkg needs wasm-pack's --mode (no-install or normal)}"
+    local mode="${1:?build_agent_wasm_pkg needs a wasm-pack --mode (no-install or normal)}"
     local crate="$INTERNAL_SERVICE_ROOT/$AGENT_CRATE_DIR"
     local remap
     remap="$(node "$WORKSPACE_ROOT/scripts/remap-path-env.mjs" --toolchain-dir "$crate" wasm32-unknown-unknown)" || return 1

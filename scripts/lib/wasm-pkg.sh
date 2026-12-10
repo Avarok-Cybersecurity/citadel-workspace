@@ -16,7 +16,7 @@
 # wasm-bindgen release install-wasm-toolchain.sh put on PATH and never fetch or compile one
 # (a cargo-installed CLI writes different bytes); `normal` for a developer's sync.
 build_wasm_pkg() {
-    local mode="${1:?build_wasm_pkg needs wasm-pack's --mode (no-install or normal)}"
+    local mode="${1:?build_wasm_pkg needs a wasm-pack --mode (no-install or normal)}"
     local crate="$INTERNAL_SERVICE_ROOT/citadel-internal-service-wasm-client"
     local remap
     remap="$(node "$WORKSPACE_ROOT/scripts/remap-path-env.mjs" --toolchain-dir "$crate" wasm32-unknown-unknown)" || return 1
