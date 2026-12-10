@@ -14,6 +14,7 @@
  */
 
 import { isAnimationsPreference, type AnimationsPreference } from './motion-tier';
+import { DEFAULT_ROOT_FONT_PX } from './first-paint-defaults';
 import { applyMotionPreference } from './motion-state';
 import { readDeviceCapabilities } from './device-capabilities';
 
@@ -28,7 +29,7 @@ export interface AppearanceSettings {
 export const APPEARANCE_STORAGE_KEY: "citadel:appearance-settings" = 'citadel:appearance-settings';
 
 export const defaultAppearanceSettings: AppearanceSettings = {
-  fontSize: 14,
+  fontSize: DEFAULT_ROOT_FONT_PX,
   sidebarWidth: 'default',
   showAvatars: true,
   animations: 'auto',
