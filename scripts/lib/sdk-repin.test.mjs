@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { SDK_URL, agentSdkRev, lockSdkPins, manifestSdkRevs, repinManifest, skew, usesSdk } from './sdk-repin.mjs';
+import { SDK_URL, agentSdkRev, lockSdkPins, manifestSdkRevs, manifestSkew, repinManifest, skew, usesSdk } from './sdk-repin.mjs';
 
 const OLD = '21955e30';
 const NEW = '8e94afde';
@@ -86,4 +86,17 @@ test('the bot-branch skew is found in every lock it reached', () => {
 test('a target that is not a commit is refused rather than matching everything', () => {
   assert.throws(() => skew([], ''), /not a commit/);
   assert.throws(() => skew([], 'master'), /not a commit/);
+});
+
+// The shape #393 shipped: the root and every lock moved to the agent's revision, while the server
+// image's substitute root manifest still named an older one, so the image built that one instead.
+test('a manifest naming another revision is skew, one line per revision', () => {
+  assert.deepEqual(manifestSkew(manifest(OLD), NEW, 'docker/workspace-server/Cargo.docker.toml'), [
+    `docker/workspace-server/Cargo.docker.toml pins ${SDK_URL} at ${OLD}, not ${NEW}`,
+  ]);
+});
+
+test('a manifest on the revision, or naming no SDK, is no skew', () => {
+  assert.deepEqual(manifestSkew(manifest(NEW), NEW, 'Cargo.docker.toml'), []);
+  assert.deepEqual(manifestSkew('[dependencies]\nserde = "1"\n', NEW, 'Cargo.docker.toml'), []);
 });

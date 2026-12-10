@@ -30,9 +30,11 @@ const rev = agentSdkRev(read(`${AGENT}/Cargo.toml`), `${AGENT}/Cargo.toml`);
 console.log(`agent pins ${rev}`);
 
 // Symlinks are skipped: citadel-workspace-codec/parent/ mirrors the root with them, and writing
-// through one would rewrite its target a second time.
+// through one would rewrite its target a second time. The server image's substitute manifests
+// (docker/workspace-server/*Cargo.docker.toml) are included: no lock records them, and the image
+// builds whatever SDK they name (scripts/check-docker-workspace-manifest.mjs).
 let moved = 0;
-for (const file of tracked('Cargo.toml', '*/Cargo.toml')) {
+for (const file of tracked('Cargo.toml', '*/Cargo.toml', '*Cargo.docker.toml')) {
   if (lstatSync(join(ROOT, file)).isSymbolicLink()) continue;
   const text = read(file);
   if (manifestSdkRevs(text, file).size === 0) continue;
