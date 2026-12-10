@@ -17,7 +17,7 @@ set -euo pipefail
 # shellcheck source-path=SCRIPTDIR source=install-chromium.fakes.sh
 . "$(dirname "${BASH_SOURCE[0]}")/install-chromium.fakes.sh"
 
-SUBJECT="$WORK/subject"; subject_copy "$SUBJECT" "$WORK_DEADLINE_SECONDS"
+SUBJECT="$WORK/subject"; subject_copy "$SUBJECT" "$WORK_DEADLINE_SECONDS" "$WORK_DEADLINE_SECONDS"
 FUSER_BIN="$WORK/bin-fuser"; make_fakes "$FUSER_BIN" yes yes
 PGREP_BIN="$WORK/bin-pgrep"; make_fakes "$PGREP_BIN" no yes
 BARE_BIN="$WORK/bin-bare"; make_fakes "$BARE_BIN" no no
@@ -49,7 +49,7 @@ run "$SUBJECT" "$FUSER_BIN" 0 "$(fresh_dir)"
 expect "lock free: installs at once, without waiting" eval 'installed && ! has "waiting for"'
 expect "never --with-deps, whose apt-get update cannot be skipped" eval '! logged "npx refused"'
 
-NO_WAIT="$WORK/no-wait"; subject_copy "$NO_WAIT" "$WORK_DEADLINE_SECONDS"
+NO_WAIT="$WORK/no-wait"; subject_copy "$NO_WAIT" "$WORK_DEADLINE_SECONDS" "$WORK_DEADLINE_SECONDS"
 mutate "$NO_WAIT/install-chromium.sh" 's/^  wait_for_apt_locks$/  : wait removed/'
 for c in "${LOCK_CASES[@]}"; do control "$c passed with the wait removed" "$c" "$NO_WAIT" "$FUSER_BIN"; done
 
@@ -75,10 +75,10 @@ expect "no browser named: usage, exit 64, before any install" eval '[ "$CODE" -e
 BROWSERS="chromium firefoxx" run "$SUBJECT" "$FUSER_BIN" 0 "$(fresh_dir)"
 expect "an unknown browser: refused, exit 64, naming it, before any install" \
   eval '[ "$CODE" -eq 64 ] && has "firefoxx" && count_in browsers 0'
-CHROMIUM_ONLY="$WORK/chromium-only"; subject_copy "$CHROMIUM_ONLY" "$WORK_DEADLINE_SECONDS"
+CHROMIUM_ONLY="$WORK/chromium-only"; subject_copy "$CHROMIUM_ONLY" "$WORK_DEADLINE_SECONDS" "$WORK_DEADLINE_SECONDS"
 mutate "$CHROMIUM_ONLY/install-chromium.sh" 's/npx playwright install "\${BROWSERS\[@\]}"/npx playwright install chromium/'
 control "webkit passed with the browser install fixed to chromium" case_webkit_too "$CHROMIUM_ONLY"
-DEPS_CHROMIUM_ONLY="$WORK/deps-chromium-only"; subject_copy "$DEPS_CHROMIUM_ONLY" "$WORK_DEADLINE_SECONDS"
+DEPS_CHROMIUM_ONLY="$WORK/deps-chromium-only"; subject_copy "$DEPS_CHROMIUM_ONLY" "$WORK_DEADLINE_SECONDS" "$WORK_DEADLINE_SECONDS"
 mutate "$DEPS_CHROMIUM_ONLY/chromium-system-packages.sh" 's/install-deps --dry-run "\$@")/install-deps --dry-run chromium)/'
 control "webkit passed with the system packages fixed to chromium's" case_webkit_too "$DEPS_CHROMIUM_ONLY"
 
@@ -115,15 +115,15 @@ for c in case_warm_cache case_partial_cache case_pruned_to_installed; do expect 
 PREINSTALLED=$'fonts-unifont 1.0\nxfonts-utils 1.0\n' run "$SUBJECT" "$FUSER_BIN" 0 "$(fresh_dir)"
 expect "all present: no apt-get at all" eval '[ "$CODE" -eq 0 ] && ! logged "apt-get" && count_in browsers 1'
 
-NO_REDIRECT="$WORK/no-redirect"; subject_copy "$NO_REDIRECT" "$WORK_DEADLINE_SECONDS"
+NO_REDIRECT="$WORK/no-redirect"; subject_copy "$NO_REDIRECT" "$WORK_DEADLINE_SECONDS" "$WORK_DEADLINE_SECONDS"
 mutate "$NO_REDIRECT/install-chromium.sh" 's/^  use_apt_archive_dir "\$APT_ARCHIVE_DIR"$/  : redirect removed/'
 control "cold cache passed with the redirect removed" case_cold_cache "$NO_REDIRECT" "$(fresh_dir)"
-NO_CACHE_FIRST="$WORK/no-cache-first"; subject_copy "$NO_CACHE_FIRST" "$HANG_DEADLINE_SECONDS"
+NO_CACHE_FIRST="$WORK/no-cache-first"; subject_copy "$NO_CACHE_FIRST" "$HANG_DEADLINE_SECONDS" "$WORK_DEADLINE_SECONDS"
 mutate "$NO_CACHE_FIRST/chromium-system-packages.sh" 's/^  if \[ "\${#debs\[@\]}" -gt 0 \]; then$/  if false; then/'
 for c in case_warm_cache case_partial_cache; do
   control "$c passed with the cache-first install removed" "$c" "$NO_CACHE_FIRST"
 done
-NO_PRUNE="$WORK/no-prune"; subject_copy "$NO_PRUNE" "$WORK_DEADLINE_SECONDS"
+NO_PRUNE="$WORK/no-prune"; subject_copy "$NO_PRUNE" "$WORK_DEADLINE_SECONDS" "$WORK_DEADLINE_SECONDS"
 mutate "$NO_PRUNE/apt-archive-cache.sh" 's/^  prune_to_installed "\$apt_archive_dir"$/  : prune removed/'
 control "pruning passed with the prune removed" case_pruned_to_installed "$NO_PRUNE"
 

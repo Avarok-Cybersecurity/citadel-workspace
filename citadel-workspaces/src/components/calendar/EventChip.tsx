@@ -52,7 +52,7 @@ function Words({ words, density, zone }: { words: ChipWords; density: ChipDensit
   return (
     <>
       {/* The time keeps its width beside a title that truncates: shrunk, it ran under the title. */}
-      <span className={cn('flex items-center gap-1', density === 'column' ? 'min-w-0' : 'shrink-0', density === 'row' && 'w-28')}>
+      <span className={cn('flex items-center gap-1', density === 'column' ? 'min-w-0' : 'shrink-0', density === 'row' && 'min-w-28')}>
         <span className="shrink-0 tabular-nums text-muted-foreground">{words.time}</span>
         {density === 'row' && words.clock !== null && <span className="shrink-0 text-xs text-muted-foreground">{words.clock}</span>}
         {words.badge !== null && density !== 'cell' && <ZoneBadge label={words.badge} zone={zone} />}

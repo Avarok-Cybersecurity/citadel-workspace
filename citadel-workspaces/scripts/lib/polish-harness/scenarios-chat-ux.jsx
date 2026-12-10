@@ -103,7 +103,7 @@ function ChatUx({ markAt }) {
   return (
     <div style={{ height: '100vh' }} className="bg-background">
       <ConfirmDialogProvider><TooltipProvider>
-        <ChatPane transport={transport} pause={null} header={() => null} titleBarNote={null} />
+        <ChatPane headerCarriesRecent={false} transport={transport} pause={null} header={() => null} titleBarNote={null} />
       </TooltipProvider></ConfirmDialogProvider>
     </div>
   );

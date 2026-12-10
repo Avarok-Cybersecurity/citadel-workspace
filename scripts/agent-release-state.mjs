@@ -3,7 +3,8 @@
 // lib/agent-release-decision.mjs) and, on GitHub Actions, writes state/version/tag outputs.
 //
 //   node scripts/agent-release-state.mjs            report only
-//   node scripts/agent-release-state.mjs --pr       fail on needs-bump (a PR must bump the version)
+//   node scripts/agent-release-state.mjs --pr       fail on needs-bump (a PR must bump the version);
+//                                                   also judged against its version's unreleased tag
 //
 // Needs the agent-v* tags (CI checks out with fetch-depth 0, tags included) and the published
 // releases, read with `gh api`: GH_TOKEN and GITHUB_REPOSITORY are required. CI passes the run's;
@@ -80,24 +81,30 @@ if (missingTags.length > 0) {
 }
 const releases = publishedReleases();
 const { latestTag, latestReleased, orphans } = releasedVersions(tags, releases);
-let changedSinceLatest = true;
-if (latestTag) {
+function changedSince(tag) {
   try {
-    execFileSync("git", ["diff", "--quiet", latestTag, "HEAD", "--", ...AGENT_INPUTS]);
-    changedSinceLatest = lockChanged(latestTag);
+    execFileSync("git", ["diff", "--quiet", tag, "HEAD", "--", ...AGENT_INPUTS]);
+    return lockChanged(tag);
   } catch (err) {
     if (err.status !== 1) throw err; // 1 = differences; anything else is a real failure
+    return true;
   }
 }
+const changedSinceLatest = latestTag ? changedSince(latestTag) : true;
+const isPr = process.argv.includes("--pr");
+const versionTag = `agent-v${version}`;
+// A deploy moves an unreleased tag to its own commit, so only a PR asks (decide() says why).
+const changedSinceUnreleasedTag =
+  isPr && tags.includes(versionTag) && latestReleased !== version ? changedSince(versionTag) : null;
 
-const d = decide({ version, latestReleased, changedSinceLatest });
+const d = decide({ version, latestReleased, changedSinceLatest, changedSinceUnreleasedTag });
 console.log(`agent: crate ${version}, latest release ${latestTag ?? "(none)"}, inputs changed since it: ${changedSinceLatest} (examined ${AGENT_INPUTS.length} paths)`);
 console.log(`agent: ${d.state} -- ${d.reason}`);
 console.log(`agent: ${tags.length} agent-v* tags, ${releases.length} releases; tags with no published release: ${orphans.join(", ") || "none"}`);
 if (process.env.GITHUB_OUTPUT) {
   appendFileSync(process.env.GITHUB_OUTPUT, `state=${d.state}\nversion=${version}\ntag=agent-v${version}\n`);
 }
-if (process.argv.includes("--pr") && d.state === "needs-bump") {
+if (isPr && d.state === "needs-bump") {
   console.error(`::error::${d.reason}`);
   process.exit(1);
 }
