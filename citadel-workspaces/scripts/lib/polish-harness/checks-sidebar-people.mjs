@@ -23,9 +23,12 @@ async function aMemberRowKeepsItsPartsApart({ page, url }) {
     const id = await row.getAttribute('data-testid');
     const rowBox = await row.boundingBox();
     assert.ok(rowBox.height >= 44 - 0.5, `${id} is ${rowBox.height}px tall, under 44px`);
+    // A row without unread has no badge: ask only when one is drawn, since boundingBox() on a
+    // locator that matches nothing waits out the default timeout (30s a row) before it gives up.
+    const badge = row.locator('[data-testid^="member-unread-"]');
     const parts = {
       name: await row.getByTestId('member-name').boundingBox(),
-      badge: await row.locator('[data-testid^="member-unread-"]').boundingBox().catch(() => null),
+      badge: (await badge.count()) > 0 ? await badge.boundingBox() : null,
       chip: await row.locator('[role="img"][data-role]').boundingBox(),
       menu: await item.locator('[data-testid^="member-menu-"], [data-testid="member-actions-slot"]').boundingBox(),
     };
