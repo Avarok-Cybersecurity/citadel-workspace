@@ -7,9 +7,11 @@
 
 import React from 'react';
 import { MemberAvatar } from '@/components/shared/MemberAvatar';
+import { useIsMobile } from '@/hooks/use-mobile';
 import { Button } from '@/components/ui/button';
-import { FolderOpen, Settings, Share2 } from 'lucide-react';
-import { CallEntryButtons } from '@/components/call/CallEntryButtons';
+import { ChevronLeft } from 'lucide-react';
+import type { ChatPlace } from '@/lib/citadel-apps/chat-scope';
+import { DesktopChatHeaderActions, PhoneChatHeaderActions, type ChatHeaderCall } from './ChatHeaderActions';
 import { MessagingLayerType } from '@/types/messaging-layer';
 import type { PeerPresence } from '@/lib/p2p';
 import { PAUSE_COPY } from '@/lib/p2p-pause/pause-copy';
@@ -38,16 +40,17 @@ interface P2PChatHeaderProps {
   onOpenFiles: (() => void) | null;
   /** Share this conversation; omitted where sharing is not wired up. */
   onShare?: () => void;
-  /** The way into this chat's Calendar (ChatCalendarButton); omitted where not wired up. */
-  calendar?: React.ReactNode;
+  /** This chat's Calendar, opened from the header; omitted where not wired up. */
+  calendar?: ChatPlace;
   /** Omitted where calling is not wired up, so the header stays usable. */
-  call?: {
-    canCall: boolean;
-    inCall: boolean;
-    capability: { supported: boolean; reason?: string };
-    onStartCall: (video: boolean) => void;
-    onLeave: () => void;
-  };
+  call?: ChatHeaderCall;
+  /**
+   * The chat's Recent menu, when the pane folds its one-tab row away on a phone and hands it here;
+   * null where the tab row still carries it.
+   */
+  recent: React.ReactNode;
+  /** Back to the conversation list, drawn on a phone (where the list is hidden); null where there is none. */
+  onBack: (() => void) | null;
 }
 
 interface StatusDisplay {
@@ -116,15 +119,25 @@ export function P2PChatHeader({
   onShare,
   calendar,
   call,
+  recent,
+  onBack,
 }: P2PChatHeaderProps): JSX.Element {
+  const phone: boolean = useIsMobile();
   const statusDisplay: StatusDisplay = paused
     ? { text: PAUSE_COPY.statusLabel, color: 'bg-warning', textColor: 'text-warning-emphasis' }
     : getStatusDisplay(peerPresence, isConnected, isRegistered);
 
   return (
-    <div className="border-b border-surface/50 p-4 bg-background">
-      <div className="flex items-center justify-between">
-        <div className="flex min-w-0 items-center gap-3">
+    // On a phone: one row of avatar, name and a single-line status beside the actions.
+    <div className="border-b border-surface/50 p-4 max-md:py-1 max-md:pl-3 max-md:pr-1 bg-background" data-testid="p2p-chat-header">
+      <div className="flex items-center justify-between gap-2">
+        <div className="flex min-w-0 items-center gap-3 max-md:gap-2">
+          {phone && onBack !== null && (
+            <Button variant="ghost" size="icon" onClick={onBack} aria-label="Conversations" title="Back to conversations"
+              className="-ml-2 h-[44px] w-[44px] shrink-0 text-muted-foreground hover:text-foreground" data-testid="chat-back">
+              <ChevronLeft className="h-5 w-5" aria-hidden="true" />
+            </Button>
+          )}
           <MemberAvatar username={peerUsername} name={peerName} className="h-8 w-8" />
           {/* min-w-0, or the `truncate` below can never fire: a flex item
               defaults to min-width:auto, so this div never becomes narrower
@@ -133,15 +146,16 @@ export function P2PChatHeader({
               carried this exact fix, with a comment, since it was written. */}
           <div className="min-w-0">
             <h3 className="truncate text-base font-semibold text-foreground">{peerName}</h3>
-            {/* Wraps: at phone width the status, path and identity marks outgrow the room the
-                actions leave, and an unwrapped row runs underneath them. */}
-            <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
+            {/* Wraps on a desktop header, which has the height. On a phone it is one line, the path
+                an icon (its words in its tooltip and for assistive tech), clipped rather than wrapped:
+                the wrapped column was a third of the screen. */}
+            <div className={`flex items-center gap-x-2 gap-y-1 text-xs text-muted-foreground ${phone ? 'flex-nowrap gap-x-1.5 overflow-hidden' : 'flex-wrap'}`}>
               <div
-                className={`h-2 w-2 rounded-full ${statusDisplay.color || ''}`}
+                className={`h-2 w-2 shrink-0 rounded-full ${statusDisplay.color || ''}`}
                 style={statusDisplay.customColor ? { backgroundColor: statusDisplay.customColor } : undefined}
               />
-              <span className={statusDisplay.textColor}>{statusDisplay.text}</span>
-              {(isConnected || supervisor === 'healing') && !paused && <ConnectionPathLabel route={connectionRoute} supervisor={supervisor} />}
+              <span className={`${statusDisplay.textColor} ${phone ? 'truncate' : ''}`}>{statusDisplay.text}</span>
+              {(isConnected || supervisor === 'healing') && !paused && <ConnectionPathLabel route={connectionRoute} supervisor={supervisor} compact={phone} />}
               {identity}
               {/* Permanently mounted so the region pre-exists its text; a live
                   region created together with its content is announced
@@ -152,53 +166,9 @@ export function P2PChatHeader({
             </div>
           </div>
         </div>
-        {/* One group, so justify-between has exactly TWO children to separate:
-            identity on the left, actions on the right. With the call buttons as
-            a third sibling they were distributed to the MIDDLE of the header —
-            visibly wrong, and it grew worse as the peer name got shorter.
-            shrink-0 keeps the actions intact when a long name runs out of room. */}
-        <div className="flex shrink-0 items-center gap-1">
-          {call && (
-            <CallEntryButtons
-              targetName={peerName}
-              canCall={call.canCall}
-              inCall={call.inCall}
-              capability={call.capability}
-              onStartCall={call.onStartCall}
-              onLeave={call.onLeave}
-            />
-          )}
-          {calendar}
-          {/* Disabled with the reason rather than hidden: the storage exists once you are registered peers. */}
-          <Button
-            variant="ghost"
-            size="icon"
-            onClick={onOpenFiles ?? undefined}
-            disabled={onOpenFiles === null}
-            aria-label={onOpenFiles === null ? 'Shared files, available once you are registered peers' : `Files shared with ${peerName}`}
-            title={onOpenFiles === null ? 'Available once you are registered peers' : 'Open the files you share'}
-            className="text-muted-foreground hover:text-foreground hover:bg-surface"
-            data-testid="chat-files-button"
-          >
-            <FolderOpen className="h-5 w-5" aria-hidden="true" />
-          </Button>
-          {onShare && (
-            <Button variant="ghost" size="icon" onClick={onShare} aria-label={`Share the chat with ${peerName}`}
-              className="text-muted-foreground hover:text-foreground hover:bg-surface" data-testid="chat-share-button">
-              <Share2 className="h-5 w-5" aria-hidden="true" />
-            </Button>
-          )}
-          <Button
-            variant="ghost"
-            size="icon"
-            onClick={onSettingsClick}
-            aria-label="Chat settings"
-            className="text-muted-foreground hover:text-foreground hover:bg-surface"
-            data-testid="chat-settings-button"
-          >
-            <Settings className="h-5 w-5" aria-hidden="true" />
-          </Button>
-        </div>
+        {phone
+          ? <PhoneChatHeaderActions peerName={peerName} onSettingsClick={onSettingsClick} onOpenFiles={onOpenFiles} onShare={onShare} calendar={calendar} call={call} recent={recent} />
+          : <DesktopChatHeaderActions peerName={peerName} onSettingsClick={onSettingsClick} onOpenFiles={onOpenFiles} onShare={onShare} calendar={calendar} call={call} />}
       </div>
     </div>
   );

@@ -73,11 +73,9 @@ if [ "$MODE" != dry-run ]; then
   [ -s "$CITADEL_FIRST_PARTY_SIGNED_DIR/synchronized-work/module.wasm" ] || fail "CITADEL_FIRST_PARTY_SIGNED_DIR holds no synchronized-work module.wasm"
 fi
 
-# wrangler with the token in its environment, and any line that could echo an auth header dropped.
-# awk, not `grep -v`: grep exits 1 when it prints nothing, which pipefail would read as a failure.
-wr() {
-  CLOUDFLARE_API_TOKEN="$TOKEN" CI=1 npx --no-install wrangler "$@" 2>&1 | awk '!/Bearer|Authorization/'
-}
+# wr (wrangler with the token) and cf_retry (a read repeated on Cloudflare's 5xx/429).
+# shellcheck source-path=SCRIPTDIR source=cf-retry.sh
+. "$HERE/cf-retry.sh"
 
 say "dependencies"
 npm ci --no-audit --no-fund
@@ -113,7 +111,11 @@ say "Stripe: the catalogue matches billing/tiers.json (read-only)"
 node "$ROOT/scripts/stripe-catalogue.mjs" "$CITADEL_STRIPE_KEY_FILE"
 
 say "secrets: every required one is set"
-SECRETS_JSON="$(CLOUDFLARE_API_TOKEN="$TOKEN" CI=1 npx --no-install wrangler secret list --format json 2>/dev/null)" \
+# JSON on stdout; wrangler's notes, minus any auth-header line, on stderr.
+secret_names() {
+  CLOUDFLARE_API_TOKEN="$TOKEN" CI=1 npx --no-install wrangler secret list --format json 2> >(awk '!/Bearer|Authorization/' >&2)
+}
+SECRETS_JSON="$(cf_retry secret_names)" \
   || fail "could not list the Worker's secrets (does citadel-tenant exist? DEPLOY.md step 4 creates it with its secrets)"
 missing="$(printf '%s' "$SECRETS_JSON" | node -e '
   let s = ""; process.stdin.on("data", (d) => (s += d)).on("end", () => {
@@ -126,19 +128,20 @@ echo "set: ${REQUIRED_SECRETS[*]}"
 say "Durable Objects: no deleted class keeps a live binding name"
 # The API refuses that (code 10061) only after the build and the D1 migrations, and the dry run
 # cannot see it, so ask the live Worker first (do-binding-rule.mjs; DEPLOY.md).
-CLOUDFLARE_API_TOKEN="$TOKEN" node "$HERE/check-do-bindings.mjs" ./wrangler.toml
+cf_retry env CLOUDFLARE_API_TOKEN="$TOKEN" node "$HERE/check-do-bindings.mjs" ./wrangler.toml
 
 say "bundle: what wrangler would upload (dry run)"
-wr deploy --dry-run --outdir "$HERE/.deploy-dry-run"
+cf_retry wr deploy --dry-run --outdir "$HERE/.deploy-dry-run"
 
 say "D1: the migrations a deploy would apply (remote, read-only)"
-wr d1 migrations list citadel-control --remote
+cf_retry wr d1 migrations list citadel-control --remote
 
 if [ "$MODE" = preflight ]; then
   echo "preflight OK: every check passed; nothing was changed on Cloudflare"
   exit 0
 fi
 
+# Not repeated on a 5xx: these two change Cloudflare's state (cf-retry.sh says why).
 say "D1: migrations, remote"
 wr d1 migrations apply citadel-control --remote
 
@@ -155,8 +158,15 @@ for _ in $(seq 1 12); do
 done
 [ -n "$page" ] || fail "https://work.avarok.net/create did not answer within 60s"
 grep -q 'name="citadel-control-plane" content="/api"' <<<"$page" || fail "the page does not carry the control-plane meta tag"
-grep -qi '^content-security-policy:.*challenges.cloudflare.com' <<<"$(curl -fsSI https://work.avarok.net/)" || fail "the page's CSP does not allow Turnstile"
-status="$(curl -s -o /dev/null -w '%{http_code}' https://smoke-probe.work.avarok.net/)"
+headers="$(cf_retry curl -fsSI https://work.avarok.net/)" || fail "https://work.avarok.net/ did not answer"
+grep -qi '^content-security-policy:.*challenges.cloudflare.com' <<<"$headers" || fail "the page's CSP does not allow Turnstile"
+# A 5xx or 429 here is Cloudflare's edge, not the answer being checked; any other code is.
+probe_status() {
+  local code; code="$(curl -s -o /dev/null -w '%{http_code}' https://smoke-probe.work.avarok.net/)"
+  case "$code" in 5??|429) echo "HTTP $code"; return 1 ;; esac
+  echo "$code"
+}
+status="$(cf_retry probe_status)" || true
 [ "$status" = 426 ] || fail "a tenant host answered a plain request with $status, not 426"
 
 echo "deploy OK"

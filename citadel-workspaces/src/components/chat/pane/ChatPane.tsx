@@ -35,6 +35,7 @@ import { RecentMenu } from './recent/RecentMenu';
 import { recentItems, type RecentItem } from '@/lib/chat/recent/recent-items';
 import { namedInTranscript } from '@/lib/chat/recent/named-items';
 import { useReportDocumentBeside } from './document-beside';
+import { useIsMobile } from '@/hooks/use-mobile';
 
 const NO_ACCOUNT: ChatDocumentOpening = { kind: 'unopened', reason: { kind: 'no-account' } };
 
@@ -50,6 +51,8 @@ export interface ChatPaneStatus {
   readonly openSettings: (() => void) | null;
   /** A document is on screen (beside the conversation or in its tab): its title bar holds `titleBarNote`. */
   readonly documentShown: boolean;
+  /** The Recent menu, handed to the header while a phone folds the one-tab row away; null otherwise. */
+  readonly recent: ReactNode;
 }
 
 interface ChatPaneProps {
@@ -63,9 +66,16 @@ interface ChatPaneProps {
    * (a channel's roster), so it takes no row of its own; null where nothing moves.
    */
   titleBarNote: ((status: ChatPaneStatus) => ReactNode) | null;
+  /**
+   * Whether `header` draws `status.recent`. Only then can a phone fold away a tab row that holds
+   * nothing but "Messages" (a whole row, for one label and the Recent menu); a header that does not
+   * draw it keeps the row, so the menu is never lost.
+   */
+  headerCarriesRecent: boolean;
 }
 
-export function ChatPane({ transport, header, pause, titleBarNote }: ChatPaneProps): JSX.Element {
+export function ChatPane({ transport, header, pause, titleBarNote, headerCarriesRecent }: ChatPaneProps): JSX.Element {
+  const phone: boolean = useIsMobile();
   const pane: ChatPaneModel = useChatPane(transport, pause);
   const read: ((file: SharedFile) => Promise<Uint8Array>) | null = transport.files?.read ?? null;
   const readTransfer: TransferReader | null = transport.files?.readTransfer ?? null;
@@ -96,11 +106,13 @@ export function ChatPane({ transport, header, pause, titleBarNote }: ChatPanePro
     <RecentMenu items={recentList} failure={recent.failure} onOpenMenu={recent.refresh} onOpenItem={openRecent} />
   );
   const tabBar: JSX.Element = <ChatTabBar tabs={tabs.tabsWithUnread} activeTabId={tabs.activeTabId} onTabSelect={dock.select} onTabClose={tabs.handleCloseTab} onTabRename={tabs.handleRenameDocument} renamable={tabs.renamable} trailing={recentMenu} inTitleBar={documentShown} />;
+  const tabRowFolded: boolean = phone && headerCarriesRecent && !documentShown && tabs.tabsWithUnread.length === 1;
   const focusConversation: () => void = useCallback((): void => { compose.inputRef.current?.focus(); }, [compose.inputRef]);
   const restricted: string | null = restrictionText(pane.sendGate, 'send messages');
   const status: ChatPaneStatus = {
     typing: list.typing, presence: list.peerPresence, connected: list.isConnected, accepted: list.isRegistered,
     openSettings: transport.settings === null ? null : (): void => pane.setSettingsOpen(true), documentShown,
+    recent: tabRowFolded ? recentMenu : null,
   };
 
   return (
@@ -108,7 +120,7 @@ export function ChatPane({ transport, header, pause, titleBarNote }: ChatPanePro
     <TransferReaderContext.Provider value={readTransfer}>
     <ChatDropTarget className="h-full flex flex-col bg-background" testId={ids.root['data-testid']} recipient={counterpart.name} hint="They wait above the message box until you press Send." {...fileSend.drop}>
       {header(status)}
-      {!documentShown && tabBar}
+      {!documentShown && !tabRowFolded && tabBar}
 
       <DocDockLayout dock={dock} unread={tabs.tabsWithUnread[0]?.hasUnread === true} focusConversation={focusConversation}
         document={viewedDocument === null || dock.shownTab === null ? null : (
@@ -157,7 +169,7 @@ export function ChatPane({ transport, header, pause, titleBarNote }: ChatPanePro
                 showMarkdownPreview={compose.showMarkdownPreview} paused={pane.paused} isSending={compose.isSending} awaitingAcceptFrom={awaitingAcceptFrom}
                 onInputChange={compose.setInputMessage} onInputFocus={compose.handleInputFocus}
                 onInputBlur={compose.handleInputBlur} onSubmit={pane.submit}
-                onFileClick={fileSend.openDialog} stagedFiles={fileSend.staged.files} onUnstageFile={fileSend.staged.remove} onFormat={compose.applyFormat} fileDestination={transport.files?.destination ?? null}
+                onFileClick={fileSend.openDialog} stagedFiles={fileSend.staged.files} onUnstageFile={fileSend.staged.remove} onFormat={compose.applyFormat} fileDestination={transport.files?.destination ?? null} destinationRestatedOnAttach={(transport.files?.dialogKey ?? null) !== null}
                 onTogglePreview={(): void => compose.setShowMarkdownPreview((prev: boolean): boolean => !prev)}
                 onMessageTypeChange={compose.handleMessageTypeChange}
               />
