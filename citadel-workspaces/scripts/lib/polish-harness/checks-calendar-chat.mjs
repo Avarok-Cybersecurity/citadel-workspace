@@ -101,6 +101,8 @@ async function aChatWithoutOneOffersToAddIt({ page, url, viewport }) {
 async function theHeaderCarriesTheWayIn({ page, url, viewport }) {
   await page.setViewportSize(viewport);
   await page.goto(url('calendar-chat-header'));
+  // A phone's header keeps the calls and folds the rest into one menu (ChatHeaderActions.tsx).
+  if (viewport.width < 768) await page.getByTestId('chat-more-actions').click();
   const open = page.getByTestId('chat-calendar-button');
   await open.waitFor({ state: 'visible' });
   assert.equal(await open.getAttribute('aria-label'), 'Calendar for file_alice_1794760367429');
@@ -108,7 +110,9 @@ async function theHeaderCarriesTheWayIn({ page, url, viewport }) {
   assert.ok(overflow <= 0, `the header scrolls sideways by ${overflow}px`);
   const boxes = await page.locator('[data-testid="chat-calendar-button"], [data-testid="chat-files-button"], [data-testid="chat-settings-button"]').evaluateAll((ns) => ns.map((n) => n.getBoundingClientRect().toJSON()));
   assert.equal(boxes.length, 3);
-  boxes.forEach((r, i) => boxes.slice(i + 1).forEach((q) => assert.ok(Math.min(r.right, q.right) - Math.max(r.left, q.left) <= 1, 'header actions drawn over each other')));
+  // Both axes: on a phone the actions are rows of one menu, side by side only in x.
+  const across = (r, q, lo, hi) => Math.min(r[hi], q[hi]) - Math.max(r[lo], q[lo]);
+  boxes.forEach((r, i) => boxes.slice(i + 1).forEach((q) => assert.ok(across(r, q, 'left', 'right') <= 1 || across(r, q, 'top', 'bottom') <= 1, 'header actions drawn over each other')));
   assert.ok(boxes.every((r) => r.right <= viewport.width && r.left >= 0), 'every action on screen');
   const scan = await new AxeBuilder({ page }).analyze();
   assert.deepEqual(scan.violations.filter((v) => v.impact === 'serious' || v.impact === 'critical').map((v) => v.id), [], 'axe');

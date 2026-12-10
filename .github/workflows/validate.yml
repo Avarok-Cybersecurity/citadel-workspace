@@ -2239,6 +2239,16 @@ jobs:
         env:
           POLISH_ENGINES: chromium
         working-directory: citadel-workspaces
+      # Every scenario at 390 and 360px as a Pixel (an iPhone in WebKit locally), browser and installed: no
+      # sideways scroll, no text control under 16px (iOS zooms on focus), nothing over its flex sibling; and
+      # the phone chat: one-row header, one-line composer, the shell riding a driven keyboard, long-press actions.
+      - name: Phone fit
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        timeout-minutes: 12
+        run: npm run check:mobile-fit
+        env:
+          POLISH_ENGINES: chromium
+        working-directory: citadel-workspaces
       # A first-time phone user from an invite link to the step they should be on: iPhone in WebKit and
       # Pixel in Chromium, installed and not, the in-app browsers links open in, and a desktop that must see
       # the landing page unchanged; axe, sideways scroll and 44px targets in dark and light. It serves the
