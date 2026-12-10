@@ -93,7 +93,10 @@ async function untilCodes({ page, url }, { decoder, handover = false, ...rules }
   await page.getByTestId('pairing-show-code').click();
   const qr = page.getByTestId('pairing-qr');
   await qr.waitFor({ state: 'visible' });
-  await page.waitForFunction(() => document.querySelector('[data-testid="pairing-qr"]')?.width > 0);
+  // A canvas is 300px wide before anything is drawn on it, so its width proved nothing and a blank
+  // code could be photographed. The code is drawn in one task, white ground first: an opaque
+  // first pixel is that task having run.
+  await page.waitForFunction(() => document.querySelector('[data-testid="pairing-qr"]')?.getContext('2d')?.getImageData(0, 0, 1, 1).data[3] === 255);
   const image = await qr.evaluate((c) => c.toDataURL('image/png'));
   await approver.goto(`${url(handover ? 'device-pairing-handover' : 'device-pairing-approve')}&decoder=${decoder}`);
   const camera = approver.getByTestId('pairing-camera');
