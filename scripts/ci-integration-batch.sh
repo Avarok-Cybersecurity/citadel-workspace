@@ -79,7 +79,10 @@ listening() { ss -Htln | awk '{ n = split($4, a, ":"); print a[n] }' | sort -u; 
 restart_stack() {
   local before after
   before="$(listening)"
-  docker compose down -v --remove-orphans || return 1
+  # -t 0: the previous spec's logs are already dumped and -v discards every volume, so nothing
+  # needs a graceful stop; internal-service and stun ignored SIGTERM and spent the full 10 s
+  # default each, about 20 s of each of the ~46 restarts in a run.
+  docker compose down -t 0 -v --remove-orphans || return 1
   after="$(listening)"
   stack_ports="$(printf '%s\n' "$stack_ports" "$(comm -23 <(printf '%s\n' "$before") <(printf '%s\n' "$after"))" | grep . | sort -u || true)"
   [ -n "$stack_ports" ] || { echo "::error::no port of the stack was listening before the down"; return 1; }

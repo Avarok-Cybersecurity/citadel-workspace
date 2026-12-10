@@ -2,6 +2,9 @@ name: Validate PR
 on:
   workflow_call:
   pull_request:
+  # The merge queue's run of the commit master will become. It always runs the whole suite
+  # (see `tier`), and reports `Validation passed`, which the queue waits on.
+  merge_group:
   # NOT on push to master.
   #
   # publish-images.yml already calls this whole workflow before it publishes
@@ -40,6 +43,35 @@ env:
   INTERNAL_SERVICE_DIRECT_PATH: "probe_interval_ms=2000,probe_timeout_ms=10000,ack_timeout_ms=10000"
 
 jobs:
+  # Whether this run is the whole suite or the fast tier, decided once for every job below.
+  # The fast tier skips only the slow jobs listed in HEAVY in `all-green`, and only on a
+  # pull_request while the repository variable CI_FAST_TIER is '1' and the PR has no `full-ci`
+  # label (read when the run starts: a label added later takes effect on the next push). With the
+  # merge queue on, the queue's merge_group run is the full validation of what master becomes.
+  # Unset, every run is the whole suite, as before the queue.
+  tier:
+    name: Suite tier
+    timeout-minutes: 5
+    runs-on: ubuntu-24.04
+    outputs:
+      full: ${{ steps.decide.outputs.full }}
+    steps:
+      - name: Whole suite or fast tier
+        id: decide
+        env:
+          EVENT: ${{ github.event_name }}
+          FAST_TIER: ${{ vars.CI_FAST_TIER }}
+          FULL_CI_LABEL: ${{ contains(github.event.pull_request.labels.*.name, 'full-ci') }}
+        run: |
+          set -euo pipefail
+          if [ "$EVENT" = pull_request ] && [ "$FAST_TIER" = 1 ] && [ "$FULL_CI_LABEL" != true ]; then
+            full=false
+          else
+            full=true
+          fi
+          echo "event=$EVENT CI_FAST_TIER=${FAST_TIER:-unset} full-ci label=$FULL_CI_LABEL -> full=$full"
+          echo "full=$full" >> "$GITHUB_OUTPUT"
+
   # Jobs whose runs-on is the long `vars.CITADEL_MAC_RUNNER` expression may run on
   # the self-hosted Apple Silicon runners (`apple-48gb-metal`, two slots). They are
   # the ones needing neither Docker nor Linux; everything that brings up
@@ -322,7 +354,8 @@ jobs:
   # and no PR job built for Windows at all: the release pipeline was the first to find out.
   # `--features vendored` because the MSVC runner has no OpenSSL (release-agent.yml, build-agent).
   windows-agent:
-    needs: [fast-gates, clippy, app-sdk, wasm-rebuild-diff]
+    needs: [tier, fast-gates, clippy, app-sdk, wasm-rebuild-diff]
+    if: needs.tier.outputs.full == 'true'
     name: The Windows agent builds, has no console window, and its Windows code passes its tests
     # The release pipeline's Windows build is the longest observed leg at about 16 minutes; this
     # compiles the agent twice (debug for the tests, release for the shipped binary).
@@ -381,7 +414,8 @@ jobs:
   # it the Linux leg was first gated by the production release, where vendored OpenSSL had
   # compiled a remap flag's home path into its `compiler:` string.
   unix-agents:
-    needs: [fast-gates, clippy, app-sdk, wasm-rebuild-diff]
+    needs: [tier, fast-gates, clippy, app-sdk, wasm-rebuild-diff]
+    if: needs.tier.outputs.full == 'true'
     name: The ${{ matrix.target }} agent ships no build-machine home path
     timeout-minutes: 60
     runs-on: ${{ matrix.os }}
@@ -450,13 +484,14 @@ jobs:
   # only when the setup it needs (checkout, install, the two client builds) did not finish.
   fast-gates:
     name: Tier 0 - every cheap gate
-    # Measured ~1-2 min of setup and ~6 of gates; the budget is headroom over that.
-    timeout-minutes: 20
-    runs-on: >-
-      ${{ vars.CITADEL_MAC_RUNNER == '1'
-          && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
-          && fromJSON('["self-hosted","macOS","ARM64","apple-48gb-metal"]')
-          || 'ubuntu-24.04' }}
+    # Hosted, not the shared Mac. Every other job needs this one, so its wait and its runtime are
+    # on every run's critical path, and the Mac makes both unpredictable: 124 Mac runs since
+    # 2026-11-25 took a median 9.2 min, p90 13.4, max 19.4, and 7 were cancelled, including run
+    # 48400248662's, which waited 33 min for a Mac slot and then hit this 20-minute timeout (the
+    # Mac is shared with local agents' builds at load ~40). Perf-sensitive jobs stay off it. The
+    # budget is headroom over the Mac's slowest green run, re-measured on ubuntu-24.04 in this PR.
+    timeout-minutes: 30
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
         with:
@@ -2016,7 +2051,8 @@ jobs:
   # The vendored document engine's check (once its own job, ~3 minutes) runs here too: Node 20,
   # Linux, no Docker, the same setup.
   ui-browser-gates:
-    needs: [fast-gates, clippy, app-sdk, wasm-rebuild-diff]
+    needs: [tier, fast-gates, clippy, app-sdk, wasm-rebuild-diff]
+    if: needs.tier.outputs.full == 'true'
     name: UI browser gates, and the vendored document engine
     # The gates summed ~25 minutes as separate jobs, the engine check ~3, and phone onboarding adds a
     # production build (~2) and a WebKit install (~3 cold); this bounds a hang.
@@ -2271,7 +2307,10 @@ jobs:
     # gates (~10 min), so every integration leg began at t~27. Starting at t=0 overlaps the two.
     # The cost of a lint-red change is these three legs, not the 55 test legs, which still wait
     # for every cheap gate (and for this job). check-expensive-jobs-wait-for-cheap-ones.mjs
-    # names this job as its one exemption.
+    # names this job as its one exemption. `tier` is a few seconds with no setup, and gates it
+    # out of the fast tier, where nothing would use the images.
+    needs: [tier]
+    if: needs.tier.outputs.full == 'true'
     # The slowest leg is the agent's release compile: 16m43s inside a build that shared four
     # cores with the server's (run 38056778313). This bounds a hang, not performance.
     timeout-minutes: 45
@@ -2808,7 +2847,8 @@ jobs:
     # Measured: a full parent run is ~1,281 runner-min and the integration
     # matrix is 87% of it. Gating on every cheap job means a lint-red PR costs
     # ~25 jobs instead of 74.
-    needs: [fast-gates, clippy, app-sdk, wasm-rebuild-diff, rust-tests]
+    needs: [tier, fast-gates, clippy, app-sdk, wasm-rebuild-diff, rust-tests]
+    if: needs.tier.outputs.full == 'true'
     # A hung job otherwise runs to GitHub's 360-minute default: six hours of a
     # runner, and six hours before anyone learns anything. The longest observed
     # here is 26m; this is generous headroom over it, not a target.
@@ -3630,6 +3670,7 @@ jobs:
     name: Validation passed
     if: always()
     needs:
+      - tier
       - fast-gates
       - clippy
       - app-sdk
@@ -3648,20 +3689,28 @@ jobs:
       - tenant-worker-tests
     # It only reads a JSON blob; the timeout is the house rule, not a need.
     timeout-minutes: 5
-    runs-on: >-
-      ${{ vars.CITADEL_MAC_RUNNER == '1'
-          && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
-          && fromJSON('["self-hosted","macOS","ARM64","apple-48gb-metal"]')
-          || 'ubuntu-24.04' }}
+    # Hosted, never the Mac: a seconds-long job queued behind Mac slots held every run's verdict, and
+    # a superseded run's aggregate left queued on the Mac after cancel blocked its concurrency group.
+    runs-on: ubuntu-24.04
     steps:
       - name: Every validation job succeeded
         env:
           RESULTS: ${{ toJSON(needs) }}
+          EVENT: ${{ github.event_name }}
+          FULL: ${{ needs.tier.outputs.full }}
+          # The jobs the fast tier skips. A skip is accepted for these alone, and only on a
+          # pull_request run that `tier` declared fast; anywhere else a skip is a failure.
+          HEAVY: '["windows-agent","unix-agents","ui-browser-gates","integration-stack","integration-tests","playwright-tests","production-build","production-bundle-browser"]'
         run: |
           set -euo pipefail
+          fast=false
+          if [ "$EVENT" = pull_request ] && [ "$FULL" = false ]; then fast=true; fi
           # Name every job that did not succeed, so a red check says which one
           # without anybody opening thirteen logs.
-          bad=$(printf '%s' "$RESULTS" | jq -r 'to_entries[] | select(.value.result != "success") | "\(.key)=\(.value.result)"')
+          bad=$(printf '%s' "$RESULTS" | jq -r --argjson heavy "$HEAVY" --argjson fast "$fast" 'to_entries[]
+            | select(.value.result != "success")
+            | select(($fast and .value.result == "skipped" and (.key as $k | $heavy | index($k) != null)) | not)
+            | "\(.key)=\(.value.result)"')
           total=$(printf '%s' "$RESULTS" | jq 'length')
           # Zero needs is not "everything passed", it is "nothing was checked".
           # A guard that finds nothing must fail, or deleting the list above
@@ -3674,7 +3723,11 @@ jobs:
             echo "::error title=Validation did not pass::$(echo "$bad" | tr '\n' ' ')"
             exit 1
           fi
-          echo "all $total validation jobs succeeded"
+          if [ "$fast" = true ]; then
+            echo "fast tier: every job ran except the heavy ones, which the merge queue's run covers"
+          else
+            echo "all $total validation jobs succeeded"
+          fi
       # The tree this run validated, for Publish Images' gate (scripts/publish-validation-gate.mjs).
       # Only reached when every job above succeeded. The gate trusts this record only from a
       # pull_request run for the merged head of a same-repository PR, so the code that wrote it
