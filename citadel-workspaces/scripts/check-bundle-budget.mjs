@@ -444,13 +444,26 @@ const dist = join(root, 'dist');
  * data carries on every signed-in page. The rest of it (the chat install choice, the column's
  * chat picker, the answer-together buttons) is in lazy chunks, off the critical path.
  *
+ * 361.5 -> 362.2 (2026-12-08; measured 362.1, all of it the shared stylesheet, 24.3 KB), the
+ * phone chat: touch-controls.css (the 16px floor that stops iOS zooming on focus, which the
+ * sign-in fields on the landing page need, so it cannot load later) and the new phone classes
+ * on the shell, top bar, chat header, composer and bubbles, which the one stylesheet carries for
+ * every page. The keyboard tracking (keyboard-inset.ts) was already on the path; it grew by a
+ * few lines. 362.2 leaves ~100 B above it, for the rebuild drift noted at 354.1.
+ *
  * 361.5 -> 361.8 (2026-12-09; measured 361.7), Reload on an out-of-date tab waiting for the new
  * service worker to finish installing before it reloads (apply-waiting-update.ts, a bounded
  * install wait and one shared attempt), and the deploy banner's "Updating…" state. It stays
  * eager: the tab running it is by definition a superseded build, whose lazy chunks a deploy may
  * already have removed from the server, so the recovery path cannot depend on fetching one.
+ *
+ * 362.2 -> 362.4 (2026-12-10; measured 362.2 and 362.3 on two builds, 362.26 the larger), master
+ * merged into fix/pwa-update-waits-for-new-worker: the two entries above, each measured from 361.5
+ * on its own side, together. Neither part can load later, for the reasons each entry gives (the
+ * phone chat's stylesheet for the sign-in fields, and the update wait for a superseded build).
+ * 362.4 leaves ~140 B above the larger build, for the rebuild drift noted at 354.1.
  */
-const BUDGET_KB = 361.8;
+const BUDGET_KB = 362.4;
 
 /**
  * Assets that must stay OFF the critical path, by the file name the build gives them: what a
@@ -548,6 +561,9 @@ const DEFERRED_MODULES = [
   'src/lib/recovery-route/permission-how.ts',
   'src/components/bug-report/BugReportHost.tsx',
   'src/components/bug-report/BugReportDialog.tsx',
+  // The reaction picker's emoji list and chips: read only where a chat is open. The fold that
+  // group events need on the landing path checks an emoji's shape instead (reaction-state.ts).
+  'src/lib/reactions/reaction-emojis.ts',
   // The in-page agent is made, and a held lease read, only once the worker is chosen; the update
   // prompt and the follow-another-tab notice draw nothing until there is something to say.
   'src/lib/mobile-onboarding/make-in-page-agent.ts',

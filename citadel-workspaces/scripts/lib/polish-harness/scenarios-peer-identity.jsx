@@ -17,7 +17,7 @@ function Header({ view }) {
   return (
     <MemoryRouter>
       <TooltipProvider>
-        <P2PChatHeader
+        <P2PChatHeader recent={null} onBack={null}
           peerName={PEER} peerUsername={PEER} peerPresence={null} peerTyping={false}
           isConnected={view.pending === null} isRegistered paused={false}
           connectionRoute={{ path: 'server_relay', upgrading: false }} supervisor={null}

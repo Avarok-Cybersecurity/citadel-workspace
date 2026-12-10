@@ -27,7 +27,7 @@ const callProps: ComponentProps<typeof P2PChatHeader>['call'] = {
 
 function renderHeader(): RenderResult {
   return render(
-    <P2PChatHeader
+    <P2PChatHeader recent={null} onBack={null}
       peerName="Alice Chen"
       peerUsername="alice"
       peerPresence={ONLINE}
@@ -74,7 +74,7 @@ describe('the files button', () => {
   it('opens the storage you share once you are registered peers', async () => {
     const onOpenFiles: Mock = vi.fn();
     render(
-      <P2PChatHeader peerName="Bob" peerUsername="bob" peerPresence={null} peerTyping={false} paused={false}
+      <P2PChatHeader recent={null} onBack={null} peerName="Bob" peerUsername="bob" peerPresence={null} peerTyping={false} paused={false}
         isConnected isRegistered connectionRoute={null} supervisor={null} onSettingsClick={vi.fn()} onOpenFiles={onOpenFiles} />,
     );
     await userEvent.click(screen.getByRole('button', { name: 'Files shared with Bob' }));
@@ -83,7 +83,7 @@ describe('the files button', () => {
 
   it('says why it is unavailable before then, rather than vanishing', () => {
     render(
-      <P2PChatHeader peerName="Bob" peerUsername="bob" peerPresence={null} peerTyping={false} paused={false}
+      <P2PChatHeader recent={null} onBack={null} peerName="Bob" peerUsername="bob" peerPresence={null} peerTyping={false} paused={false}
         isConnected={false} isRegistered={false} connectionRoute={null} supervisor={null} onSettingsClick={vi.fn()} onOpenFiles={null} />,
     );
     expect(screen.getByTestId('chat-files-button')).toBeDisabled();

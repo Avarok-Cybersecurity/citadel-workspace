@@ -4,7 +4,6 @@
  * properties of the session, not of a chat, so they stay out of the shared pane.
  */
 import { P2PChatHeader } from './P2PChatHeader';
-import { ChatCalendarButton } from '@/components/calendar/chat/ChatCalendarButton';
 import { PausedBanner } from './PausedBanner';
 import { ConnectRequestBanner } from './ConnectRequestBanner';
 import { DockedCall } from './DockedCall';
@@ -34,9 +33,10 @@ interface PeerChatTopProps {
   share: ShareLauncher;
   route: PeerPathReport | null;
   supervisor: SupervisorPhase | null;
+  onBack: (() => void) | null;
 }
 
-export function PeerChatTop({ sessionCid, peer, knowsUsername, status, pause, call, share, route, supervisor }: PeerChatTopProps): JSX.Element {
+export function PeerChatTop({ sessionCid, peer, knowsUsername, status, pause, call, share, route, supervisor, onBack }: PeerChatTopProps): JSX.Element {
   const openFiles: (() => void) | null = usePeerFilesOpener(peer.cid, status.accepted);
   const identity: PeerIdentityBinding = usePeerIdentity(sessionCid, peer.cid);
   const acceptKey = async (fingerprint: string): Promise<void> => {
@@ -62,7 +62,9 @@ export function PeerChatTop({ sessionCid, peer, knowsUsername, status, pause, ca
         onSettingsClick={status.openSettings ?? ((): void => undefined)}
         onOpenFiles={openFiles}
         onShare={knowsUsername ? (): void => share.open({ kind: 'peer-chat', peerUsername: peer.username, peerName: peer.name }) : undefined}
-        calendar={knowsUsername ? <ChatCalendarButton chat={{ kind: 'peer_chat', peer: peer.username }} chatName={peer.name} /> : undefined}
+        calendar={knowsUsername ? { kind: 'peer_chat', peer: peer.username } : undefined}
+        recent={status.recent}
+        onBack={onBack}
         call={{
           canCall: status.connected,
           inCall: call.active,

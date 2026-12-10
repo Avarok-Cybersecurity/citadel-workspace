@@ -100,7 +100,7 @@ function ServerFilesScenario({ mode }) {
   return (
     <div style={{ height: '100vh' }} className="bg-background">
       <ConfirmDialogProvider><TooltipProvider>
-        <ChatPane transport={transport} pause={null} header={(status) => <NodeChatHeader roster={ROSTER} typing={[]} rules={null} documentShown={status.documentShown} />}
+        <ChatPane headerCarriesRecent={false} transport={transport} pause={null} header={(status) => <NodeChatHeader roster={ROSTER} typing={[]} rules={null} documentShown={status.documentShown} />}
           titleBarNote={() => <NodeChatTitleNote roster={ROSTER} typing={[]} />} />
       </TooltipProvider></ConfirmDialogProvider>
     </div>

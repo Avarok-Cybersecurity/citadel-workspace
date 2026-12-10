@@ -78,11 +78,11 @@ describe('the dialog', () => {
     fireEvent.change(input, { target: { files: [new File(['abc'], 'notes.txt')] } });
     const storage: HTMLElement = await screen.findByTestId('send-to-their-storage');
     expect(storage.getAttribute('aria-describedby')).toBe('send-to-storage-help');
-    expect(screen.getByText(/you must be online then/)).toBeVisible();
+    expect(screen.getByText(/you need to be online then/)).toBeVisible();
     expect(screen.getByRole('button', { name: /^send$/i }).className).toContain('text-primary-foreground');
     await waitFor(() => expect(storage).not.toBeDisabled());
     await act(async () => { fireEvent.click(storage); });
-    await waitFor(() => expect(toasted).toEqual(['Put notes.txt in your shared storage']));
+    await waitFor(() => expect(toasted).toEqual(["Saved an encrypted copy of notes.txt to shared storage"]));
     // The agent-question notice is always in the tree, so its text is announced (re-review 4).
     expect(screen.getAllByRole('status').length).toBeGreaterThan(0);
   });

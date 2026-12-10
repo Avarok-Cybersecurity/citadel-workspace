@@ -24,6 +24,7 @@ import { INSTALLS_UNKNOWN, shownTabs } from '@/lib/node-tabs/installed-tabs';
 import { WORKSPACE_ROOT_ID } from '@/lib/workspace-constants';
 import '@/index.css';
 import '@/styles/brand-tokens.css';
+import '@/styles/touch-controls.css';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { ConfirmDialogProvider } from '@/components/shared/confirm-dialog';
 import { ChatPane } from '@/components/chat/pane/ChatPane';
@@ -112,7 +113,7 @@ function DocDock() {
           <OfficeLayout title={ROOM.name} nodeId={ROOM.id} isEditing={false} onEditToggle={() => {}} canEdit>
             <NodeTabs model={tabs} contentView={<p>The room's page.</p>} chatChannelId={null} nodeId={ROOM.id} roomName={ROOM.name} currentUserId="me" currentUserName="Me"
               currentUserCid={1n} rules={null} onAdd={() => {}} appPanel={() => (
-                <ChatPane transport={transport} pause={null} header={(status) => <NodeChatHeader roster={ROSTER} typing={[]} rules={null} documentShown={status.documentShown} />}
+                <ChatPane headerCarriesRecent={false} transport={transport} pause={null} header={(status) => <NodeChatHeader roster={ROSTER} typing={[]} rules={null} documentShown={status.documentShown} />}
                   titleBarNote={() => <NodeChatTitleNote roster={ROSTER} typing={[]} />} />
               )} />
           </OfficeLayout>
