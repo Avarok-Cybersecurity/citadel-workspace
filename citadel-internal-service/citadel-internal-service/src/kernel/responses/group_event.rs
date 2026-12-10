@@ -149,6 +149,7 @@ pub async fn handle<T: IOInterface + Sync, R: Ratchet>(
                 reason,
             } => super::group_heard::disconnected(
                 &mut connection.groups,
+                &mut connection.pending_group_invites,
                 implicated_cid,
                 group_key,
                 reason,
