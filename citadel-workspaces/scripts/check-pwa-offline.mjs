@@ -58,6 +58,13 @@ async function main() {
   if (!existsSync(DIST)) {
     fail('dist/ not found — run `npm run build` first.');
   }
+  // Without it the preview answers this address with index.html, the page's client never starts, and
+  // the checks below would report an in-page agent that was never asked to run.
+  const client = resolve(DIST, 'wasm/citadel_internal_service_wasm_client_bg.wasm');
+  if (!existsSync(client) || readFileSync(client).subarray(0, 4).toString('latin1') !== '\0asm') {
+    fail("dist/ holds no WASM client (wasm/citadel_internal_service_wasm_client_bg.wasm), so the page cannot start any agent.\n" +
+      '  From the repository root: scripts/place-committed-wasm-glue.sh citadel-workspaces/public/wasm\n  Then build again: npm run build');
+  }
 
   let chromium;
   try {
