@@ -31,7 +31,9 @@ export type StickEvent =
   | { type: 'scrolled'; geometry: Geometry }
   | { type: 'appended'; count: number; own: boolean }
   | { type: 'resized' }
-  | { type: 'view' };
+  | { type: 'view' }
+  /** The chat opened at its first unread message, `unread` of them below it (lib/chat-scroll/opening). */
+  | { type: 'opened-at-unread'; unread: number };
 
 export interface StickStep {
   state: StickState;
@@ -66,6 +68,9 @@ export function step(state: StickState, event: StickEvent): StickStep {
       return { state, scroll: state.pinned };
     case 'view':
       return { state: { ...state, pinned: true, unseen: 0, following: true }, scroll: true };
+    case 'opened-at-unread':
+      if (event.unread <= 0) return { state, scroll: false };
+      return { state: { ...state, pinned: false, unseen: event.unread, following: false }, scroll: false };
   }
 }
 
