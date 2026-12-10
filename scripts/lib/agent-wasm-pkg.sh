@@ -16,12 +16,14 @@ AGENT_PKG_FILES=(
     citadel_internal_service_wasm_agent_bg.wasm.d.ts
 )
 
+# $1 is wasm-pack's --mode, required, as for build_wasm_pkg (wasm-pkg.sh says why).
 build_agent_wasm_pkg() {
+    local mode="${1:?build_agent_wasm_pkg needs a wasm-pack --mode (no-install or normal)}"
     local crate="$INTERNAL_SERVICE_ROOT/$AGENT_CRATE_DIR"
     local remap
     remap="$(node "$WORKSPACE_ROOT/scripts/remap-path-env.mjs" --toolchain-dir "$crate" wasm32-unknown-unknown)" || return 1
     rm -rf "$crate/pkg"
-    (cd "$crate" && export "$remap" && wasm-pack build --target web --release --out-dir pkg) || return 1
+    (cd "$crate" && export "$remap" && wasm-pack build --mode "$mode" --target web --release --out-dir pkg) || return 1
     [ -d "$crate/pkg" ] || { echo "ERROR: wasm-pack created no agent pkg directory" >&2; return 1; }
     node "$WORKSPACE_ROOT/scripts/strip-wasm-names.mjs" "$crate/pkg/citadel_internal_service_wasm_agent_bg.wasm"
 }
