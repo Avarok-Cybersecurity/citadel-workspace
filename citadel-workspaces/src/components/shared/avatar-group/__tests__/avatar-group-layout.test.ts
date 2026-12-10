@@ -1,8 +1,8 @@
 import { describe, it, expect } from 'vitest';
 import {
-  AVATAR_GROUP_SIZES, AVATAR_OVERLAP_PX, AVATAR_RING_PX, COUNT_PILL_PX, avatarGroupLabel, countText, faceInitials, fitAvatarGroup, labelFontPx, labelRoom,
+  AVATAR_GROUP_SIZES, AVATAR_OVERLAP_PX, AVATAR_RING_PX, COUNT_PILL_PX, avatarGroupLabel, countText, faceInitials, fitAvatarGroup, fitLabel, LABEL_PX,
   overflowText, stackWidthPx,
-  type AvatarGroupFit, type AvatarGroupSize, type FitInput, type LabelRoom,
+  type AvatarGroupFit, type AvatarGroupSize, type FitInput, type LabelFit, type LabelInk,
 } from '../avatar-group-layout';
 
 const NOUN: { one: string; many: string } = { one: 'member', many: 'members' };
@@ -117,22 +117,42 @@ describe('the label of a circle', () => {
     expect(faceInitials('MW', 28)).toBe('MW');
   });
 
-  it('sits between the circle before it and its own ring, at every size', () => {
+  /** Proportional text `em` wide, reaching `reachEm` from the middle of its line: 0.37 for capitals, 0.6 for a "Q" or an "É". */
+  const text = (em: number, reachEm: number = 0.37): LabelInk => ({ widthAt: (fontPx: number): number => em * fontPx, reachEm });
+
+  it('sits between the circle before it and its own ring, corners included, at every size and width of font', () => {
     for (const size of AVATAR_GROUP_SIZES) {
-      const covered: LabelRoom = labelRoom(size, false);
-      const centre: number = size / 2 + covered.shiftPx;
-      expect(centre - covered.widthPx / 2).toBeGreaterThan(AVATAR_OVERLAP_PX[size]);
-      expect(centre + covered.widthPx / 2).toBeLessThan(size - AVATAR_RING_PX);
-      expect(labelRoom(size, true).shiftPx).toBe(0);
+      for (const em of [0.6, 0.95, 1.13, 1.58, 2.29]) {
+        for (const isFirst of [true, false]) {
+          for (const reachEm of [0.37, 0.6]) {
+            const { fontPx, shiftPx }: LabelFit = fitLabel(text(em, reachEm), LABEL_PX[size], size, isFirst);
+            const half: number = (em * fontPx) / 2;
+            const farthest: number = Math.max(Math.abs(shiftPx - half), Math.abs(shiftPx + half));
+            // A first circle's label only has its own ring to clear; another's left side is the covered one.
+            expect(Math.hypot(farthest, fontPx * reachEm)).toBeLessThan(size / 2 - AVATAR_RING_PX);
+            if (!isFirst) expect(shiftPx - half).toBeGreaterThanOrEqual(AVATAR_OVERLAP_PX[size] - size / 2 + 1);
+            else expect(shiftPx).toBe(0);
+          }
+        }
+      }
     }
-    expect(labelRoom(28, false)).toEqual({ widthPx: 19, shiftPx: 1.5 });
   });
 
-  it('keeps its full size while it fits, and shrinks to fit when it does not', () => {
-    expect(labelFontPx(16, 12, 20)).toBe(12);
-    expect(labelFontPx(20, 12, 20)).toBe(12);
-    expect(labelFontPx(24, 12, 20)).toBe(10);
-    for (const naturalPx of [20.1, 22.69, 23.92, 29.4]) expect((labelFontPx(naturalPx, 12, 20) / 12) * naturalPx).toBeLessThanOrEqual(20);
+  it('keeps its full size while it fits, and shrinks no more than it must', () => {
+    expect(fitLabel(text(1), 12, 28, false).fontPx).toBe(12);
+    const { fontPx }: LabelFit = fitLabel(text(2.29), 12, 28, false);
+    expect(fontPx).toBeLessThan(12);
+    expect(fontPx).toBeGreaterThanOrEqual(8);
+  });
+
+  it('believes the width drawn at each size, not the first one scaled', () => {
+    // Whole-pixel glyphs: 12px wide from 10px type up, and no narrower until 9.5px.
+    const rounded = (fontPx: number): number => (fontPx > 9.5 ? 14 : 11);
+    expect(fitLabel({ widthAt: rounded, reachEm: 0.37 }, 12, 20, false).fontPx).toBe(9.5);
+  });
+
+  it('ends even when nothing fits', () => {
+    expect(fitLabel(text(40), 12, 20, false).fontPx).toBe(5);
   });
 });
 

@@ -3,12 +3,14 @@
  * MemberAvatar, so checks-avatar-group.mjs can measure the bar at every width and the initials in both
  * themes. The roster is what useDomainMembers would hand BaseOffice.
  */
+import { useEffect, useState } from 'react';
 import { OfficeLayout } from '@/components/office/OfficeLayout';
 import { AvatarGroup } from '@/components/shared/avatar-group/AvatarGroup';
 import { MemberAvatar } from '@/components/shared/MemberAvatar';
 import { AVATAR_SWATCHES, personAvatarSwatch } from '@/lib/avatar-color';
 import { WORKSPACE_ROOT_ID } from '@/lib/workspace-constants';
 import { Shell, DEEP, treeNode } from './scenarios-screens.jsx';
+import carlitoBold from '../../../public/fonts/cdoc/Carlito-Bold.ttf?url';
 
 const NOTHING = () => {};
 const NAMES = ['Alice Kim', 'Marc Brown', 'John Doe', 'Thomas Braun', 'Priya Nair', 'Kenji Sato', 'Lena Fischer', 'Omar Haddad', 'Sofia Rossi', 'Ade Okafor'];
@@ -59,24 +61,48 @@ function Palette() {
   );
 }
 
-/** The widest initials there are, then ordinary ones, with no picture to hide them. */
-const WIDE = ['Alice Kim', 'Mia Wong', 'Will Moss', 'Wes Winter', 'Marc Brown'].map((name) => ({ username: name.toLowerCase().replace(' ', '-'), name, online: false }));
+/** The widest initials there are, uncovered and covered, two letters and one,
+ * an accent above and a tail below, with no picture to hide them. */
+const LABELLED = [['Alice Kim', 'Mia Wong', 'Will Moss', 'Wes Winter', 'Marc Brown'], ['Wes Winter', 'Winter', 'Maya', 'Émile Åberg', 'Quinn Jones']]
+  .map((names) => names.map((name) => ({ username: name.toLowerCase().replace(' ', '-'), name, online: false })));
 
 /** @type {import('@/components/shared/avatar-group/avatar-group-layout').AvatarGroupSize[]} */
 const SIZES_IN_USE = [20, 28, 32];
 
-/** Every size the app draws a group at, with one, two and three digits of "+N", and nobody left over. */
-function Labels() {
+/**
+ * Every size the app draws a group at, with one, two and three digits of "+N", and nobody left over.
+ * `fontFamily` stands in for the font a system falls back to: the app's own is on Apple systems only.
+ */
+function Labels({ fontFamily }) {
   return (
     <Shell>
-      <div className="flex flex-col gap-3 bg-card p-4" data-testid="avatar-labels">
-        {SIZES_IN_USE.flatMap((size) => [5, 12, 40, 124].map((total) => (
-          <div key={`${size}-${total}`} data-case={`${size}px +${total - 4}`}>
-            <AvatarGroup people={WIDE} total={total} layout="stack" size={size} max={5} surface="card" presence={false} noun={{ one: 'member', many: 'members' }} availablePx={null} onOpen={null} />
+      <div className="flex flex-col gap-3 bg-card p-4" style={{ fontFamily }} data-testid="avatar-labels">
+        {SIZES_IN_USE.flatMap((size) => [[0, 5], [1, 5], [0, 12], [0, 40], [0, 124]].map(([set, total]) => (
+          <div key={`${size}-${set}-${total}`} data-case={`${size}px of ${total}`}>
+            <AvatarGroup people={LABELLED[set]} total={total} layout="stack" size={size} max={5} surface="card" presence={false} noun={{ one: 'member', many: 'members' }} availablePx={null} onOpen={null} />
           </div>
         )))}
       </div>
     </Shell>
+  );
+}
+
+/**
+ * The widest of the fonts systems fall back to: a bold "W" is 1.1em in Verdana and DejaVu Sans. A CI runner
+ * may have neither, so the last is a font the app carries, drawn large enough that its "W" is as wide.
+ */
+const WIDE_STACK = 'Verdana, "DejaVu Sans", "Harness Wide"';
+const WIDE_FACE = `@font-face { font-family: "Harness Wide"; src: url("${carlitoBold}"); font-weight: 600; size-adjust: 125%; }`;
+
+/** Drawn once the font is there: a label is fitted to the font it is first drawn in. */
+function WideLabels() {
+  const [ready, setReady] = useState(false);
+  useEffect(() => { void document.fonts.load('600 12px "Harness Wide"').then((faces) => { if (faces.length === 0) throw new Error('the wide font did not load'); setReady(true); }); }, []);
+  return (
+    <>
+      <style>{WIDE_FACE}</style>
+      {ready && <Labels fontFamily={WIDE_STACK} />}
+    </>
   );
 }
 
@@ -86,5 +112,6 @@ export const AVATAR_GROUP_SCENARIOS = {
   'office-header-short': () => <Bar state={SHALLOW('Technology')} nodeId="tech" title="Technology" count={12} />,
   'office-header-long': () => <Bar state={SHALLOW(LONG)} nodeId="tech" title={LONG} count={40} />,
   'avatar-palette': Palette,
-  'avatar-labels': Labels,
+  'avatar-labels': () => <Labels fontFamily={undefined} />,
+  'avatar-labels-wide': WideLabels,
 };
