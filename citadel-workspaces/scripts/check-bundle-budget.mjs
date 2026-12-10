@@ -450,8 +450,15 @@ const dist = join(root, 'dist');
  * on the shell, top bar, chat header, composer and bubbles, which the one stylesheet carries for
  * every page. The keyboard tracking (keyboard-inset.ts) was already on the path; it grew by a
  * few lines. 362.2 leaves ~100 B above it, for the rebuild drift noted at 354.1.
+ *
+ * 362.2 -> 362.4 (2026-12-10; measured 362.23, and 361.90 with MemberAvatar's colour import
+ * reverted in the same tree), per-person avatar colours: MemberAvatar draws each person's
+ * initials in their own swatch (lib/avatar-color.ts, now its own 0.3 KB chunk, shared with the
+ * document cursors), and the landing page draws people with MemberAvatar (the account rows), so
+ * the palette cannot load later. The AvatarGroup and the top bar's member list are in the lazy
+ * Office chunk. 362.4 leaves ~170 B above it, for the rebuild drift noted at 354.1.
  */
-const BUDGET_KB = 362.2;
+const BUDGET_KB = 362.4;
 
 /**
  * Assets that must stay OFF the critical path, by the file name the build gives them: what a

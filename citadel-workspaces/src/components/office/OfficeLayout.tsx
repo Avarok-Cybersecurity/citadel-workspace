@@ -7,11 +7,17 @@ import { useGuardedNavigate, type GuardedNavigate } from '@/hooks/use-guarded-na
 import { OfficeBreadcrumbs } from './OfficeBreadcrumbs';
 import { useShareLauncher, type ShareLauncher } from '@/components/share/use-share-launcher';
 import { OfficeHeaderSlotContext } from './office-header-slot';
+import { NodeMemberGroup, rosterHasGroup } from './NodeMemberGroup';
+import { useTopBarRoom } from './use-top-bar-room';
+import type { TopBarRoom } from './top-bar-room';
+import type { DomainMembers } from '@/hooks/use-domain-members';
 
 interface OfficeLayoutProps {
   title: string;
   /** The node on screen, for the breadcrumbs; null is the workspace itself. */
   nodeId: string | null;
+  /** The node's members (useDomainMembers), for the group beside its name. */
+  roster: DomainMembers;
   isEditing: boolean;
   onEditToggle: () => void;
   onSave?: () => void;
@@ -23,6 +29,7 @@ interface OfficeLayoutProps {
 export const OfficeLayout = ({
   title,
   nodeId,
+  roster,
   isEditing,
   onEditToggle,
   onSave,
@@ -38,13 +45,20 @@ export const OfficeLayout = ({
   const [showSettingsModal, setShowSettingsModal] = useState(false);
   const [headerSlot, setHeaderSlot] = useState<HTMLElement | null>(null);
   const share: ShareLauncher = useShareLauncher();
+  const [trailBox, setTrailBox] = useState<HTMLElement | null>(null);
+  const hasGroup: boolean = rosterHasGroup(roster);
+  const room: TopBarRoom | null = useTopBarRoom(trailBox, title, hasGroup);
 
   return (
     <div className="h-[calc(100dvh-3.5rem)] overflow-hidden bg-background">
       <div className="h-full flex flex-col">
-        <div className="flex justify-between items-center gap-2 px-4 py-2 border-b border-border bg-card">
-          {/* The page heading is the breadcrumbs' last segment. */}
-          <OfficeBreadcrumbs nodeId={nodeId} current={title} />
+        <div className="flex justify-between items-center gap-2 px-4 py-2 border-b border-border bg-card" data-testid="office-header-bar">
+          {/* The page heading is the breadcrumbs' last segment; the members sit beside it, sharing
+              this box by one rule (top-bar-room.ts). Nothing is drawn until it is measured. */}
+          <div ref={setTrailBox} className="flex min-w-0 flex-1 items-center gap-2" data-testid="office-header-trail" data-measured={room !== null}>
+            <OfficeBreadcrumbs nodeId={nodeId} current={title} foldOnPhone={hasGroup} currentMinPx={room?.nameMinPx ?? 0} />
+            <NodeMemberGroup nodeId={nodeId} roster={roster} availablePx={room?.groupAvailablePx ?? 0} />
+          </div>
           {/* What the page below moves up into this row (office-header-slot.ts); takes no room while empty. */}
           <div ref={setHeaderSlot} className="flex min-w-0 max-w-[65%] shrink items-stretch self-stretch empty:hidden" data-testid="office-header-slot" />
           <div className="flex shrink-0 items-center space-x-2" data-testid="office-header-actions">

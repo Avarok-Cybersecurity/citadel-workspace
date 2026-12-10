@@ -88,7 +88,7 @@ export function GroupChatHeader({
           instead of shoving the call controls off-screen. */}
       <div className="flex items-center gap-3 min-w-0">
         {/* Overlapping Avatars */}
-        {canSeeMembers && <GroupMemberAvatars group={group} />}
+        {canSeeMembers && <GroupMemberAvatars group={group} onOpen={() => onOpenSettings('members')} />}
 
         {/* Group Name & Member Count */}
         <div className="min-w-0">
