@@ -6,7 +6,8 @@
  * stamped by the transport), never from comparing identities here.
  */
 
-import React, { forwardRef, useMemo } from 'react';
+import React, { Fragment, forwardRef, useMemo } from 'react';
+import { UnreadDivider } from '@/components/chat/shared/UnreadDivider';
 import { groupMessagesByDate, quoteP2PReply } from '@/components/chat/shared';
 import { DateSeparator } from '@/components/chat/shared/DateSeparator';
 import { ScrollArea } from '@/components/ui/scroll-area';
@@ -14,7 +15,7 @@ import { Button } from '@/components/ui/button';
 import { MessageBubble } from '@/components/p2p/bubbles';
 import { AwaitingAcceptContext } from '@/components/p2p/bubbles/awaiting-accept';
 import { DeliveryTicksContext } from '@/components/p2p/bubbles/delivery-ticks';
-import { reactionChips } from '@/lib/reactions/reaction-state';
+import { reactionChips, type ReactionChip } from '@/lib/reactions/reaction-emojis';
 import type { ReactionBinding } from '@/components/chat/shared/reactions/reaction-binding';
 import type { ChatDocumentLink } from '@/components/p2p/hooks/useP2PTabs';
 import type { ChatMessage } from '@/lib/chat/transport/chat-transport';
@@ -56,8 +57,13 @@ interface MessageListProps {
   focusComposer: () => void;
   /** Null where the conversation carries no reactions. */
   onReactMessage: ((messageId: string, emoji: string) => void) | null;
+  /** The reaction bar's emojis, most used first; and the count that ranks them, kept on each add. */
+  frequentReactions: readonly string[];
+  onReactionAdded: (emoji: string) => void;
   /** The counterpart's name while they have not accepted; their pending bubbles say they are waiting. */
   awaitingAcceptFrom: string | null;
+  /** The first message unread when the chat opened; the "New messages" divider sits above it. */
+  unreadFromId: string | null;
 }
 
 const authorOf = (m: ChatMessage): string => m.author.name;
@@ -69,8 +75,8 @@ export const MessageList: React.ForwardRefExoticComponent<MessageListProps & Rea
       isLoadingMore, isLoadingHistory, hasMorePages, onLoadOlder, olderPagesError,
       onScroll, onRetryMessage, onOpenDocument,
       onAcceptTransfer, onDeclineTransfer, onCancelTransfer, onOpenFile,
-      onEditMessage, onDeleteMessage, onReplyMessage, focusComposer, onReactMessage,
-      awaitingAcceptFrom,
+      onEditMessage, onDeleteMessage, onReplyMessage, focusComposer, onReactMessage, frequentReactions, onReactionAdded,
+      awaitingAcceptFrom, unreadFromId,
     }: MessageListProps,
     ref: React.ForwardedRef<HTMLDivElement>
   ) {
@@ -83,11 +89,16 @@ export const MessageList: React.ForwardRefExoticComponent<MessageListProps & Rea
       () => new Map(messages.map((m: ChatMessage): [string, ChatMessage] => [m.id, m])),
       [messages],
     );
-    const reactionsFor = (m: ChatMessage): ReactionBinding | undefined => (
-      onReactMessage === null
-        ? undefined
-        : { chips: reactionChips(m.reactions, selfCid), nameFor: reactorName, onReact: (emoji: string): void => onReactMessage(m.id, emoji) }
-    );
+    const reactionsFor = (m: ChatMessage): ReactionBinding | undefined => {
+      if (onReactMessage === null) return undefined;
+      const chips: ReactionChip[] = reactionChips(m.reactions, selfCid);
+      const onReact = (emoji: string): void => {
+        // A use is an add: taking a reaction back is not choosing that emoji again.
+        if (!chips.some((c: ReactionChip): boolean => c.emoji === emoji && c.mine)) onReactionAdded(emoji);
+        onReactMessage(m.id, emoji);
+      };
+      return { chips, nameFor: reactorName, onReact, frequent: frequentReactions };
+    };
 
     return (
       <AwaitingAcceptContext.Provider value={awaitingAcceptFrom}>
@@ -131,8 +142,9 @@ export const MessageList: React.ForwardRefExoticComponent<MessageListProps & Rea
                   with reaction chips (see check-chat-polish-geometry). */}
               <div className="flex flex-col gap-3">
               {dayMessages.map((message: ChatMessage) => (
+              <Fragment key={message.id}>
+              {message.id === unreadFromId && <UnreadDivider />}
               <MessageBubble
-                key={message.id}
                 message={message}
                 isOwn={message.author.own}
                 quoted={message.reply_to ? quoteP2PReply(message.reply_to, byId, authorOf) : null}
@@ -152,6 +164,7 @@ export const MessageList: React.ForwardRefExoticComponent<MessageListProps & Rea
                 focusComposer={focusComposer}
                 reactions={reactionsFor(message)}
               />
+              </Fragment>
               ))}
               </div>
             </div>

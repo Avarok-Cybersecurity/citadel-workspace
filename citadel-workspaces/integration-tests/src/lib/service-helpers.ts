@@ -9,7 +9,7 @@ import { execSync } from 'child_process';
 import { existsSync } from 'fs';
 import * as path from 'path';
 import { fileURLToPath } from 'url';
-import { sleep, waitForServicesAlive } from './utils.js';
+import { sleep, untilDeadline, waitForServicesAlive } from './utils.js';
 import { composeCommand, composeTarget, containerName } from './compose-guard.js';
 
 /**
@@ -21,6 +21,8 @@ import { composeCommand, composeTarget, containerName } from './compose-guard.js
  */
 const CONTAINER_READY_TIMEOUT_MS = 300_000;
 const CONTAINER_POLL_INTERVAL_MS = 2_000;
+/** The least one `compose ps` is given, however little of the ready budget is left. */
+const PS_STEP_MS = 10_000;
 
 /**
  * How many times to nudge a container that has exited.
@@ -132,9 +134,10 @@ export async function restartBackendServices(): Promise<void> {
     let nextRestartAllowedAt = 0;
 
     for (;;) {
+      // From the loop's own deadline: a fixed 10s here threw out of a 300s wait whenever compose was slow to answer.
       const psOutput = execSync(
         composeCommand(target, 'ps -a --format json server internal-service'),
-        { cwd, timeout: 10000 }
+        { cwd, timeout: untilDeadline(deadline, PS_STEP_MS) }
       ).toString();
 
       const containers = psOutput.trim().split('\n')

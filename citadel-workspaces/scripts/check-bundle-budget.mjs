@@ -550,6 +550,9 @@ const DEFERRED_MODULES = [
   'src/lib/recovery-route/permission-how.ts',
   'src/components/bug-report/BugReportHost.tsx',
   'src/components/bug-report/BugReportDialog.tsx',
+  // The reaction picker's emoji list and chips: read only where a chat is open. The fold that
+  // group events need on the landing path checks an emoji's shape instead (reaction-state.ts).
+  'src/lib/reactions/reaction-emojis.ts',
   // The in-page agent is made, and a held lease read, only once the worker is chosen; the update
   // prompt and the follow-another-tab notice draw nothing until there is something to say.
   'src/lib/mobile-onboarding/make-in-page-agent.ts',

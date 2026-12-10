@@ -23,6 +23,8 @@ const SCHEMA = [
   `CREATE TABLE IF NOT EXISTS push_pending (user_id TEXT NOT NULL, device_id TEXT NOT NULL, up_to TEXT NOT NULL,
      expires_ms INTEGER NOT NULL, attempt INTEGER NOT NULL, due_ms INTEGER NOT NULL, PRIMARY KEY (user_id, device_id))`,
   "CREATE INDEX IF NOT EXISTS push_pending_due ON push_pending (due_ms)",
+  // The highest mailbox cursor told per device (a u64 as decimal text, like up_to): `firstTold`.
+  "CREATE TABLE IF NOT EXISTS push_told (user_id TEXT NOT NULL, device_id TEXT NOT NULL, up_to TEXT NOT NULL, PRIMARY KEY (user_id, device_id))",
 ];
 
 const rowToPending = (r) => (r ? { up_to: BigInt(r.up_to), expires_ms: r.expires_ms, attempt: r.attempt, due_ms: r.due_ms } : null);
@@ -110,9 +112,21 @@ export class TenantPush {
     return "Scheduled";
   }
 
-  /** The device ids `userId` registered for push, in no particular order. */
-  devicesOf(userId) {
-    return this.sql.exec("SELECT device_id FROM push_targets WHERE user_id = ?", userId).toArray().map((r) => r.device_id);
+  /**
+   * Whether the deposit at `upTo` (bigint) in `userId`'s device `deviceId`'s mailbox is an item the
+   * object was not told of yet, recording it if so. A sender's outbox deposits again until the
+   * device acks, and a repeat answers with the first deposit's cursor: telling the notifier again
+   * would push again, a reminder the policy rules out. A box's cursors only grow, so one at or
+   * below the highest told is a repeat.
+   */
+  firstTold(userId, deviceId, upTo) {
+    const badDevice = deviceIdRefusal(deviceId);
+    if (badDevice) throw new Error(badDevice);
+    if (typeof upTo !== "bigint") throw new Error("a mailbox cursor is a bigint");
+    const told = this.sql.exec("SELECT up_to FROM push_told WHERE user_id = ? AND device_id = ?", userId, deviceId).toArray()[0];
+    if (told !== undefined && BigInt(told.up_to) >= upTo) return false;
+    this.sql.exec("INSERT OR REPLACE INTO push_told (user_id, device_id, up_to) VALUES (?, ?, ?)", userId, deviceId, upTo.toString());
+    return true;
   }
 
   /** The device acked its mailbox up to `upTo`: a notice it covers is no longer pending. */

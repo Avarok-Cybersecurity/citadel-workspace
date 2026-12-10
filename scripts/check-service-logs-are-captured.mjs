@@ -44,10 +44,14 @@ const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const WORKFLOW = resolve(ROOT, '.github/workflows/validate.yml');
 
 const STARTS_SERVICES = /docker compose (-f \S+ )?up\b/;
-const RUNS_TESTS = /^\s*run:.*(npm run |npx playwright test|npm test)/;
-const DUMPS_LOGS = /docker compose (-f \S+ )?logs/;
+/** The integration batches run their specs through this script (one `npm run test:*` each). */
+const BATCH = 'scripts/ci-integration-batch.sh';
+/** The test jobs' shared log dumps; a step that runs it dumps the logs (checked below that it does). */
+const DUMP_SCRIPT = 'scripts/ci-dump-service-logs.sh';
+const RUNS_TESTS = /^\s*run:.*(npm run |npx playwright test|npm test|scripts\/ci-integration-batch\.sh)/;
+const DUMPS_LOGS = /docker compose (-f \S+ )?logs|scripts\/ci-dump-service-logs\.sh/;
 /** The suite runners: the steps that can wait on a stack for as long as it lets them. */
-const RUNS_SUITE = /^\s*run:.*(npm run \$\{\{ matrix\.test \}\}|npx playwright test)/;
+const RUNS_SUITE = /^\s*run:.*(npm run \$\{\{ matrix\.test \}\}|npx playwright test|scripts\/ci-integration-batch\.sh)/;
 const STEP_START = /^ {6}- /;
 const STEP_BUDGET = /^ {8}timeout-minutes:\s*(\d+)\s*$/;
 const JOB_BUDGET = /^ {4}timeout-minutes:\s*(\d+)\s*$/;
@@ -65,6 +69,18 @@ function stepBudget(body, index) {
 }
 
 const lines = readFileSync(WORKFLOW, 'utf-8').split('\n');
+
+// A step counts as a dump by naming the shared script, so the script must BE one: it must still
+// run `docker compose logs`, and the batch runner must still call it for each failing spec.
+const dumpScript = readFileSync(resolve(ROOT, DUMP_SCRIPT), 'utf-8');
+if (!/docker compose logs\b/.test(dumpScript)) {
+  console.error(`\n  ${DUMP_SCRIPT} no longer runs \`docker compose logs\`, yet steps that call it count as dumps.\n`);
+  process.exit(1);
+}
+if (!/"\$DUMP" test-failure/.test(readFileSync(resolve(ROOT, BATCH), 'utf-8'))) {
+  console.error(`\n  ${BATCH} no longer dumps a failing spec's logs before the next spec takes the stack down.\n`);
+  process.exit(1);
+}
 
 /** Job blocks: a two-space key whose block contains `runs-on:`. */
 const blocks = [];
