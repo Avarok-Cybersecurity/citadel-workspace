@@ -164,6 +164,10 @@ async function scenario(engineName, engine, viewport, origin) {
     await a.getByTestId('editor-input').focus();
     await a.keyboard.press('ContextMenu');
     await a.getByTestId('docs-context-menu').waitFor({ timeout: 5000 });
+    // Until it has finished arriving, as the two openings above wait in inspectMenu: Radix takes
+    // Escape only a render after focus enters the menu, and an Escape inside that window is lost
+    // for good (run 48227817634: 20 ms after the menu appeared, it stayed open).
+    await settled(a);
     const cut = a.getByTestId('docs-menu-cut');
     check(await cut.getAttribute('aria-disabled') === 'true' && (await cut.textContent()).includes('Select some text first.'),
       `${label}: with nothing selected, Cut says why it cannot act`);
