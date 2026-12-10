@@ -31,9 +31,14 @@ interface P2PChatProps {
   peerUsername?: string;
   currentUserCid?: bigint;
   currentUserName?: string;
+  /**
+   * Back to where the conversation was chosen (the Messages list, which a phone hides while a chat
+   * is open); null where the chat is a page of its own (a member's chat in the workspace view).
+   */
+  onBack: (() => void) | null;
 }
 
-export function P2PChat({ peerCid, peerName = 'Peer', peerUsername, currentUserCid, currentUserName = 'You' }: P2PChatProps): JSX.Element {
+export function P2PChat({ peerCid, peerName = 'Peer', peerUsername, currentUserCid, currentUserName = 'You', onBack }: P2PChatProps): JSX.Element {
   // Hooks first, before the early return below: placed after one, React's hook order breaks
   // intermittently at runtime rather than reliably.
   const call: DirectCallBinding = useDirectCall(peerCid, peerName);
@@ -59,9 +64,10 @@ export function P2PChat({ peerCid, peerName = 'Peer', peerUsername, currentUserC
       transport={transport}
       pause={pause.status}
       header={(status: ChatPaneStatus) => (
-        <PeerChatTop sessionCid={currentUserCid ?? null} peer={peer} knowsUsername={peerUsername !== undefined} status={status} pause={pause} call={call} share={share} route={route} supervisor={supervisor} />
+        <PeerChatTop sessionCid={currentUserCid ?? null} peer={peer} knowsUsername={peerUsername !== undefined} status={status} pause={pause} call={call} share={share} route={route} supervisor={supervisor} onBack={onBack} />
       )}
       titleBarNote={null}
+      headerCarriesRecent
     />
   );
 }

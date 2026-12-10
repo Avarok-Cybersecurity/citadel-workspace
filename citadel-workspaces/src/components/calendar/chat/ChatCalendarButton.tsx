@@ -6,7 +6,7 @@
 import { lazy, Suspense, useState } from 'react';
 import { CalendarDays } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { Dialog, DialogContent, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
+import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
 import { useWorkspace } from '@/contexts/WorkspaceContext';
 import type { ChatPlace } from '@/lib/citadel-apps/chat-scope';
 import '../calendar.css';
@@ -19,19 +19,22 @@ interface ChatCalendarButtonProps {
   readonly chatName: string;
 }
 
-export function ChatCalendarButton({ chat, chatName }: ChatCalendarButtonProps): JSX.Element | null {
+/** Who is signed in, which a chat's Calendar opens as; null while unknown (nothing to open yet). */
+export function useCalendarSelf(): string | null {
   const { state } = useWorkspace();
-  const me: string | null = state.currentUser?.username ?? null;
-  const [open, setOpen] = useState<boolean>(false);
-  if (me === null) return null;
+  return state.currentUser?.username ?? null;
+}
+
+interface ChatCalendarDialogProps extends ChatCalendarButtonProps {
+  readonly me: string;
+  readonly open: boolean;
+  readonly onOpenChange: (open: boolean) => void;
+}
+
+/** The chat's Calendar over the conversation, opened by whoever holds `open` (the header's button, or a menu row). */
+export function ChatCalendarDialog({ chat, chatName, me, open, onOpenChange }: ChatCalendarDialogProps): JSX.Element {
   return (
-    <Dialog open={open} onOpenChange={setOpen}>
-      <DialogTrigger asChild>
-        <Button variant="ghost" size="icon" aria-label={`Calendar for ${chatName}`} title="Open this chat’s Calendar"
-          className="text-muted-foreground hover:text-foreground hover:bg-surface" data-testid="chat-calendar-button">
-          <CalendarDays className="h-5 w-5" aria-hidden="true" />
-        </Button>
-      </DialogTrigger>
+    <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="flex h-[90dvh] max-w-[1100px] flex-col gap-0 overflow-hidden p-0" aria-describedby={undefined} data-testid="chat-calendar">
         <DialogTitle className="border-b border-border px-[16px] py-[14px] pr-[56px] text-base font-semibold">Calendar · {chatName}</DialogTitle>
         <div className="min-h-0 flex-1 overflow-y-auto">
@@ -43,5 +46,20 @@ export function ChatCalendarButton({ chat, chatName }: ChatCalendarButtonProps):
         </div>
       </DialogContent>
     </Dialog>
+  );
+}
+
+export function ChatCalendarButton({ chat, chatName }: ChatCalendarButtonProps): JSX.Element | null {
+  const me: string | null = useCalendarSelf();
+  const [open, setOpen] = useState<boolean>(false);
+  if (me === null) return null;
+  return (
+    <>
+      <Button variant="ghost" size="icon" onClick={(): void => setOpen(true)} aria-label={`Calendar for ${chatName}`} title="Open this chat’s Calendar"
+        aria-haspopup="dialog" className="text-muted-foreground hover:text-foreground hover:bg-surface" data-testid="chat-calendar-button">
+        <CalendarDays className="h-5 w-5" aria-hidden="true" />
+      </Button>
+      <ChatCalendarDialog chat={chat} chatName={chatName} me={me} open={open} onOpenChange={setOpen} />
+    </>
   );
 }

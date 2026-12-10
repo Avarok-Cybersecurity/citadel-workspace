@@ -31,14 +31,14 @@ export function FileManagerStatusStrip({ connectedPeers, storageName, usedBytes,
       </span>
       <span aria-hidden="true">·</span>
       <span className="min-w-0 truncate">{storageName}</span>
-      <span className="ml-auto flex items-center gap-[8px]">
+      <span className="ml-auto flex min-w-0 max-w-full items-center gap-[8px]">
         <span
-          className="h-[5px] w-[96px] overflow-hidden rounded-full bg-surface" role="meter"
+          className="h-[5px] w-[96px] shrink-0 overflow-hidden rounded-full bg-surface" role="meter"
           aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(percent)} aria-label={quotaLabel}
         >
           <span className={cn('block h-full rounded-full', percent >= 95 ? 'bg-destructive' : percent >= 80 ? 'bg-warning' : 'bg-primary')} style={{ width: `${percent}%` }} />
         </span>
-        <span className="whitespace-nowrap">{quotaLabel}</span>
+        <span className="min-w-0">{quotaLabel}</span>
       </span>
     </div>
   );
