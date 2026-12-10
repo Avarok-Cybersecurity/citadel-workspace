@@ -24,7 +24,7 @@ export function loadConfig() {
 /** One repository's workflows, and how its `uses: ./...` resolve (against that repository's root). */
 export function repoWorkflows(dir) {
   const path = join(ROOT, dir);
-  if (!existsSync(path)) throw new Error(`${dir} does not exist (submodules not checked out?); nothing was measured there`);
+  if (!existsSync(path)) throw new Error(`${dir} does not exist; nothing was measured there`);
   const files = readdirSync(path).filter((f) => /\.ya?ml$/.test(f)).sort();
   if (files.length === 0) throw new Error(`${dir} holds no workflow; nothing was measured there`);
   const repoRoot = join(path, '..', '..');

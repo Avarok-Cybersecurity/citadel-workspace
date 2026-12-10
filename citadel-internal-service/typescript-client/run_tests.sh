@@ -12,11 +12,11 @@ NC='\033[0m' # No Color
 echo -e "${BLUE}🚀 Starting Citadel WebSocket TypeScript Integration Tests${NC}"
 echo ""
 
-# Get the git repository root directory
-PROJECT_ROOT="$(git rev-parse --show-toplevel)"
+# The agent workspace: the directory holding typescript-client/
+PROJECT_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$PROJECT_ROOT"
 
-echo -e "${YELLOW}📁 Git repository root: $PROJECT_ROOT${NC}"
+echo -e "${YELLOW}📁 Agent workspace: $PROJECT_ROOT${NC}"
 
 # Function to cleanup background processes
 cleanup() {

@@ -49,8 +49,7 @@ function main() {
     ...readdirSync(join(github, 'workflows')).filter((f) => /\.ya?ml$/.test(f)).map((f) => `.github/workflows/${f}`),
     ...readdirSync(join(github, 'actions')).map((d) => `.github/actions/${d}/action.yml`),
   ];
-  // Folded in byte for byte, so it is fixed in the next commit, which removes this line.
-  const all = trackedShellScripts(root).filter((s) => s.path !== 'citadel-internal-service/ci/check-ts-bindings-fresh.sh');
+  const all = trackedShellScripts(root);
   const runs = yamls.flatMap((path) => pipefailRuns(readFileSync(join(root, path), 'utf8')).map((r) => ({ where: `${path} "${r.name}"`, text: r.text })));
   const scripts = all.filter((s) => underPipefail(s, all)).map((s) => ({ where: s.path, text: s.text }));
   if (runs.length < 20 || scripts.length < 30) {

@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # The committed TypeScript wire types must be exactly what the Rust generates.
 #
-# typescript-client/src/types is tracked and consumed by the parent through the
-# submodule pointer, so a Rust type change committed without regenerating ships
+# typescript-client/src/types is tracked and compiled into the page, so a Rust
+# type change committed without regenerating ships
 # a page whose types disagree with the agent it talks to. This CI step used to
 # be `test -f` on three files: a changed field, a new variant, or a hand edit all
 # passed.
@@ -26,7 +26,7 @@ find "$DIR" -maxdepth 1 -name '*.ts' -delete
 STALE=$(git status --porcelain -- "$DIR" | grep -v '^. ' || true)
 if [ -n "$STALE" ]; then
     echo "::error::typescript-client/src/types differs from what the Rust generates"
-    echo "$STALE" | head -50
+    echo "$STALE" | sed -n 1,50p
     git --no-pager diff --stat -- "$DIR" | tail -20
     echo
     echo "FAIL: run ./generate_types.sh and commit typescript-client/src/types."

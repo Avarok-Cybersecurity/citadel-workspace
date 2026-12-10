@@ -5,7 +5,7 @@
  * A new crate added to `members` but not to the Dockerfile fails only in the integration job,
  * after a full image build. This fails in a second, naming the directory.
  *
- * Run from the repository root: `node .github/scripts/check-docker-copies-every-member.mjs`.
+ * Run from the agent workspace: `node ci/check-docker-copies-every-member.mjs`.
  */
 import { readFileSync } from 'node:fs';
 

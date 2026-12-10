@@ -13,8 +13,8 @@ or reordered, or a field is added, removed, retyped or reordered. That is the
 
 ci/persisted-formats.txt names the ROOTS (the types such bytes are encoded
 as). This walks every type reachable from each root through the source --
-field types, variant fields, type aliases, in this repo and in the
-intersession-layer-messaging submodule -- and compares each with its
+field types, variant fields, type aliases, across this workspace,
+intersession-layer-messaging included -- and compares each with its
 definition at the base revision:
 
   * an enum's variants at the base must be a prefix of its variants now, each
@@ -33,15 +33,18 @@ committed as well as a commit in CI.
 from __future__ import annotations
 
 import argparse
+import json
 import os
 import re
 import subprocess
 import sys
 from dataclasses import dataclass, field
 
-ROOT_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+ROOT_DIR = os.path.dirname(os.path.dirname(os.path.realpath(__file__)))
 CONFIG = os.path.join(ROOT_DIR, "ci", "persisted-formats.txt")
-SUBMODULE = "intersession-layer-messaging"
+TOP = subprocess.run(["git", "rev-parse", "--show-toplevel"], cwd=ROOT_DIR, check=True, capture_output=True, text=True).stdout.strip()
+AGENT = os.path.relpath(ROOT_DIR, os.path.realpath(TOP)).replace(os.sep, "/")
+FOLDED = "scripts/folded-sources.json"
 IDENT = re.compile(r"\b[A-Z][A-Za-z0-9_]*\b")
 DECL = re.compile(r"\b(enum|struct|type)\s+([A-Z][A-Za-z0-9_]*)")
 
@@ -68,43 +71,56 @@ def is_source(path: str) -> bool:
 
 def worktree_sources() -> dict[str, str]:
     out: dict[str, str] = {}
-    for repo, prefix in ((ROOT_DIR, ""), (os.path.join(ROOT_DIR, SUBMODULE), SUBMODULE + "/")):
-        for path in git("ls-files", cwd=repo).decode().splitlines():
-            full = os.path.join(repo, path)
-            if is_source(path) and os.path.isfile(full):
-                with open(full, encoding="utf-8") as f:
-                    out[prefix + path] = f.read()
+    for path in git("ls-files").decode().splitlines():
+        full = os.path.join(ROOT_DIR, path)
+        if is_source(path) and os.path.isfile(full):
+            with open(full, encoding="utf-8") as f:
+                out[path] = f.read()
     return out
 
 
-def blobs_at(repo: str, rev: str) -> dict[str, str]:
-    paths = [p for p in git("ls-tree", "-r", "--name-only", rev, cwd=repo).decode().splitlines() if is_source(p)]
-    if not paths:
-        return {}
-    raw = git("cat-file", "--batch", cwd=repo, data="".join(f"{rev}:{p}\n" for p in paths).encode())
+def entries_at(tree: str, *paths: str) -> list[tuple[str, str, str]]:
+    """(kind, object, path) for every file under `tree`, paths from its root."""
+    raw = git("ls-tree", "-r", "-z", "--full-tree", tree, "--", *paths).decode()
+    split = [line.split("\t", 1) for line in raw.split("\0") if line]
+    return [(meta.split()[1], meta.split()[2], path) for meta, path in split]
+
+
+def folded_repo(path: str) -> str:
+    """The repository `path` was, before it was folded into this one as plain files."""
+    with open(os.path.join(TOP, FOLDED), encoding="utf-8") as f:
+        for entry in json.load(f)["folded"]:
+            if entry["path"] == path:
+                return f"https://github.com/{entry['repo']}"
+    raise RuntimeError(f"{path} is a submodule at the base, and {FOLDED} does not name its repository")
+
+
+def base_sources(base: str) -> dict[str, str]:
+    """This workspace's sources at `base`. A base from before the fold records the agent, and ILM
+    inside it, as submodule commits: their objects are fetched from the repositories they were."""
+    found = entries_at(base, AGENT)
+    blobs: list[tuple[str, str]] = []
+    while found:
+        kind, sha, path = found.pop()
+        if kind == "commit":
+            repo = folded_repo(path)
+            try:
+                git("cat-file", "-e", f"{sha}^{{commit}}")
+            except RuntimeError:
+                git("fetch", "--quiet", "--no-tags", repo, sha)  # fails loudly if it cannot
+            found += [(k, s, f"{path}/{p}") for k, s, p in entries_at(sha)]
+        elif is_source(path):
+            blobs.append((sha, path[len(AGENT) + 1 :]))
+    if not blobs:
+        raise RuntimeError(f"{AGENT} holds no Rust source at {base}, so this check would compare nothing")
+    raw = git("cat-file", "--batch", data="".join(f"{sha}\n" for sha, _ in blobs).encode())
     out: dict[str, str] = {}
     pos = 0
-    for path in paths:
+    for _, path in blobs:
         header_end = raw.index(b"\n", pos)
         size = int(raw[pos:header_end].split()[2])
         out[path] = raw[header_end + 1 : header_end + 1 + size].decode("utf-8")
         pos = header_end + 1 + size + 1
-    return out
-
-
-def base_sources(base: str) -> dict[str, str]:
-    out = blobs_at(ROOT_DIR, base)
-    entry = git("ls-tree", base, SUBMODULE).decode().split()
-    if len(entry) < 3 or entry[1] != "commit":
-        raise RuntimeError(f"{SUBMODULE} is not a submodule at {base}")
-    sub = os.path.join(ROOT_DIR, SUBMODULE)
-    sha = entry[2]
-    try:
-        git("cat-file", "-e", f"{sha}^{{commit}}", cwd=sub)
-    except RuntimeError:
-        git("fetch", "--quiet", "origin", sha, cwd=sub)  # fails loudly if it cannot
-    for path, text in blobs_at(sub, sha).items():
-        out[f"{SUBMODULE}/{path}"] = text
     return out
 
 
