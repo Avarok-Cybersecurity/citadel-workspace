@@ -34,10 +34,11 @@ export function loadMissingTransfers(state: TransferHistoryState): Promise<void>
   });
 }
 
-export function bindAccountHistory(state: TransferHistoryState): void {
+/** `afterLoad` runs once the account's records are in memory, e.g. to ask the agent about them. */
+export function bindAccountHistory(state: TransferHistoryState, afterLoad: () => void): void {
   eventEmitter.on('instance:cid-changed', (data: { cid: bigint | null }) => {
     if (data.cid === null) return;
-    void loadMissingTransfers(state);
+    void loadMissingTransfers(state).then(afterLoad);
   });
 }
 
