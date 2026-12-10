@@ -5,9 +5,8 @@ import { useContext, useId, useState } from 'react';
 import { AwaitingAcceptContext, sendsWhenAcceptedCopy } from './awaiting-accept';
 import { DeliveryTicksContext, reportsRecipient } from './delivery-ticks';
 import { StatusPanel, StatusTick } from '@/components/shared/StatusDetails';
-import { isDirect, MessageStatusDetails, messageStatusLabel } from './MessageStatusDetails';
-import { overdueAt } from '@/lib/chat/transport/delivery-wait';
-import { useClockPast } from '@/hooks/use-clock-past';
+import { MessageStatusDetails, messageStatusLabel } from './MessageStatusDetails';
+import { useDeliveryOverdue } from './use-delivery-overdue';
 
 interface BubbleFooterProps {
   message: PaneMessage;
@@ -41,7 +40,7 @@ export function BubbleFooter({ message, isOwn, onRetry }: BubbleFooterProps): JS
   const [detailsOpen, setDetailsOpen] = useState<boolean>(false);
   const panelId: string = useId();
   const awaitingAcceptFrom: string | null = useContext(AwaitingAcceptContext);
-  const overdue: boolean = useClockPast(isDirect(message) ? overdueAt(message.status, message.timestamp) : null);
+  const overdue: boolean = useDeliveryOverdue(message);
   const label: string = messageStatusLabel(message, overdue);
 
   return (
@@ -82,7 +81,7 @@ export function BubbleFooter({ message, isOwn, onRetry }: BubbleFooterProps): JS
       </div>
       {detailsOpen && statusIcon && (
         <StatusPanel id={panelId}>
-          <MessageStatusDetails message={message} overdue={overdue} />
+          <MessageStatusDetails message={message} isOwn={isOwn} overdue={overdue} />
         </StatusPanel>
       )}
       {isOwn && message.status === 'pending' && awaitingAcceptFrom !== null && (

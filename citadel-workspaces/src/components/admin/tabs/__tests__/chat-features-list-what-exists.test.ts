@@ -21,9 +21,11 @@ describe('chat features preview', () => {
   });
 
   it('is backed by a picker in the bubble every chat renders', () => {
-    const bubble: string = read('src/components/p2p/bubbles/TextBubble.tsx');
-    expect(bubble).toContain('<ReactionMenuItems');
-    expect(bubble).toContain('<ReactionChips');
+    expect(read('src/components/p2p/bubbles/TextBubble.tsx')).toContain('<BubbleFrame');
+    const frame: string = read('src/components/p2p/bubbles/BubbleFrame.tsx');
+    expect(frame).toContain('<BubbleMenu');
+    expect(frame).toContain('<ReactionChips');
+    expect(read('src/components/chat/shared/bubble-menu/BubbleMenuContent.tsx')).toContain('<ReactionBar');
     for (const chat of ['src/components/p2p/P2PChat.tsx', 'src/components/chat/PeerGroupChat.tsx', 'src/components/office/NodeChat.tsx']) {
       expect(read(chat), `${chat} renders the one chat pane`).toContain('<ChatPane');
     }

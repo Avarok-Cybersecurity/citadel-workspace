@@ -29,6 +29,9 @@ let nextId = 1n;
 let wrangler = null;
 const clients = [];
 
+/** What server-wasm `mailbox.rs` logged of a notice the object refused or could not be told. */
+const refusedNotices = (output) => output.split("\n").filter((line) => /\[tenant\] mailbox \S+ failed/.test(line));
+
 /** One request frame out, its reply back as JSON; a reply to another id is a failure. */
 async function op(c, build) {
   const id = nextId++;
@@ -80,6 +83,10 @@ try {
     frames.frame_deposit(id, bob.device, bob.device, randomBytes(16).toString("hex"), 1n, body));
   check(results, "a deposit naming Bob as its sender is refused", forged.refused === "NotYours", short(forged));
   await alice.c.disconnect();
+  // The node tells the object of a deposit before it replies (multipath `store_for`), so by now a
+  // notice the object refused, one naming no device's box (mailbox-wake.mjs), has been logged.
+  const toldOfDeposit = refusedNotices(wrangler.output());
+  check(results, "the object took the deposit's wake-up notice", toldOfDeposit.length === 0, toldOfDeposit.join(" | "));
 
   await stopWrangler(wrangler);
   wrangler = await startWrangler(persistTo, DEV_OVERRIDES);
@@ -98,6 +105,8 @@ try {
   check(results, "Bob acked it", acked.ok?.acked === true, short(acked));
   const again = await op(bob.c, (id) => frames.frame_take(id, 0n, 10));
   check(results, "after the ack his mailbox is empty", Array.isArray(again.ok?.taken) && again.ok.taken.length === 0, short(again));
+  const toldOfAck = refusedNotices(wrangler.output());
+  check(results, "the object took the ack's notice", toldOfAck.length === 0, toldOfAck.join(" | "));
   const directory = await op(bob.c, (id) => frames.frame_devices(id, alice.cid));
   check(results, "the directory still lists Alice's device after the restart", directory.ok?.devices?.[0] === alice.device, short(directory));
 } catch (e) {

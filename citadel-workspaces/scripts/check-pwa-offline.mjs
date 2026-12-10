@@ -18,8 +18,7 @@
  * Reuses the prebuilt dist/ that check-lighthouse.mjs also expects, so CI builds
  * once and every production-bundle check verifies the same artefact.
  */
-import { spawn } from 'node:child_process';
-import { spawnPreview } from './lib/preview-world.mjs';
+import { keptInCache, previewServer } from './lib/pwa-offline-world.mjs';
 import { existsSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, resolve } from 'node:path';
@@ -50,20 +49,6 @@ function fail(message) {
   process.exit(1);
 }
 
-async function waitForServer(url, timeoutMs = 30_000) {
-  const deadline = Date.now() + timeoutMs;
-  while (Date.now() < deadline) {
-    try {
-      const response = await fetch(url);
-      if (response.ok) return;
-    } catch {
-      // Not listening yet.
-    }
-    await new Promise((r) => setTimeout(r, 250));
-  }
-  fail(`preview server did not start on ${url} within ${timeoutMs}ms`);
-}
-
 const results = [];
 function record(label, ok, detail) {
   results.push({ label, ok, detail });
@@ -84,11 +69,11 @@ async function main() {
     );
   }
 
-  const preview = spawnPreview(APP_ROOT, PORT);
+  const server = previewServer(APP_ROOT, PORT, 30_000);
 
   let browser;
   try {
-    await waitForServer(ORIGIN);
+    await server.start();
 
     const sw = readFileSync(resolve(DIST, 'sw.js'), 'utf8');
     record('the install does not precache the in-page agent binary', !/citadel_internal_service_wasm_agent_bg-[A-Za-z0-9_-]+\.wasm/.test(sw));
@@ -131,10 +116,9 @@ async function main() {
     await page.waitForTimeout(1_000);
 
     // The first start keeps the binary; offline, the next start can only come from there.
-    const kept = await page.waitForFunction(async ([name, pattern]) => {
-      const keys = await (await caches.open(name)).keys();
-      return keys.some((k) => new RegExp(pattern).test(new URL(k.url).pathname));
-    }, [AGENT_WASM_CACHE, AGENT_WASM.source], { timeout: 60_000, polling: 500 }).then(() => true).catch(() => false);
+    // Polled from Node (lib/pwa-offline-world.mjs): an async predicate never waited. Until the
+    // first start has kept the binary, going offline cuts that start off mid-fetch.
+    const kept = await keptInCache(page, AGENT_WASM_CACHE, AGENT_WASM, 60_000);
     record('the first start keeps the in-page agent binary', kept);
     agentBinaries.length = 0;
     agentFailures.length = 0;
@@ -144,7 +128,10 @@ async function main() {
     await cdp.send('Network.clearBrowserCache');
 
     let told = false;
+    // The page's view of the network, and the network itself: setOffline does not reach the
+    // service worker's own fetches, so with the server up a cache miss was still served.
     await context.setOffline(true);
+    await server.stop();
     const offlineResponse = await page.reload({ waitUntil: 'domcontentloaded' }).catch(() => null);
 
     record('the app still loads with no connection', offlineResponse !== null,
@@ -191,6 +178,7 @@ async function main() {
       record('the user is told they are offline', told);
     }
 
+    await server.start();
     await context.setOffline(false);
 
     // The promise the banner makes is that this state ends when the connection
@@ -213,7 +201,7 @@ async function main() {
     report();
   } finally {
     await browser?.close();
-    preview.kill();
+    server.kill();
   }
 }
 

@@ -8,6 +8,7 @@
  * and `document.hasFocus` (hosting-agent.ts), and the viewport's geometry,
  * `scrollTo`, which jsdom lacks.
  */
+import { OPEN_AT_LATEST } from '@/lib/chat-scroll/opening';
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { render, screen, fireEvent, act, type RenderResult } from '@testing-library/react';
 import { useRef, type RefObject, type MutableRefObject } from 'react';
@@ -33,7 +34,7 @@ function Chat({ hidden = false }: { hidden?: boolean }): JSX.Element {
   const pinnedRef: MutableRefObject<boolean> = useRef<boolean>(true);
   const { messages } = useP2PMessages({ transport, activeTabIdRef: tab, scrollRef: viewport, pinnedRef, onUnreadMessage });
   const onCaughtUp: () => void = useCatchUpRead(transport.history, tab, pinnedRef);
-  const stick: StickToBottom = useStickToBottom(viewport, messages, 'Messages with Alice', undefined, { pinnedRef, onCaughtUp });
+  const stick: StickToBottom = useStickToBottom(viewport, messages, 'Messages with Alice', undefined, { pinnedRef, onCaughtUp, opening: OPEN_AT_LATEST });
   return (
     <div>
       {!hidden && <div
