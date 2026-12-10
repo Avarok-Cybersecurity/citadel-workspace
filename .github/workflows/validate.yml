@@ -1024,6 +1024,19 @@ jobs:
         # A foreground compose start exits 0 whatever its container did; a sync that
         # died after wiping the WASM output read green and failed two steps later.
         run: node scripts/check-compose-up-keeps-the-exit-status.mjs
+      - name: Every tracked shell script parses
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        # #421's first push had an apostrophe in a `${1:?...}` message; only the job that ran the
+        # script said so. Sourced libraries included: no job runs those by name.
+        run: node scripts/check-shell-syntax.mjs
+      - name: Under pipefail, no pipeline ends in a reader that stops at its answer
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        # `logs | grep -q` reported a match as missing on #420: grep left, the writer died of
+        # SIGPIPE, and pipefail made that the pipeline's answer.
+        run: node scripts/check-pipelines-read-to-the-end.mjs
+      - name: The shell gates refuse what they must
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        run: node --test scripts/lib/shell-code.test.mjs scripts/lib/shell-gates.test.mjs
       - name: Helpers survive a target that vanishes
         if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
         # closeAnyModals clicked a Cancel button that was mid-animation; when
@@ -3316,16 +3329,20 @@ jobs:
 
           if [ "$created_after_restart" -ne 0 ]; then
             echo "::error::The restart re-seeded the workspace: it created ${created_after_restart} office/room nodes on top of the existing tree. On a persistent backend this grows an extra copy of the whole tree on EVERY deploy."
-            $compose logs server --since "$restart_at" 2>&1 | grep -E "Creating (office|room) node" | head -20
+            $compose logs server --since "$restart_at" 2>&1 | grep -E "Creating (office|room) node" | sed -n 1,20p
             exit 1
           fi
 
           # Positive confirmation, not just an absence: the guard must actually have run and said
           # so. Without this, a server that failed to reach the seeding code at all would also
           # produce zero creations and pass.
-          if ! $compose logs server --since "$restart_at" 2>&1 | grep -q "already seeded; skipping"; then
+          # Captured, then matched: piped into `grep -q` under pipefail, the match itself read as a
+          # failure on #420, because grep left while the log command was still writing.
+          # A log command that fails leaves its message here, which the check below prints.
+          restart_log=$($compose logs server --since "$restart_at" 2>&1 || true)
+          if ! grep -q "already seeded; skipping" <<<"$restart_log"; then
             echo "::error::The restarted server never reported skipping the seed. It may not have reached the guard at all - this check cannot confirm the behaviour."
-            $compose logs server --since "$restart_at" 2>&1 | tail -30
+            tail -30 <<<"$restart_log"
             exit 1
           fi
           echo "PASS: the restart created no offices or rooms, and the seed-once guard fired."
@@ -3772,7 +3789,7 @@ jobs:
           echo "$WASM_PACK_SHA256  $dir/$name.tar.gz" | sha256sum --check --strict
           tar -xzf "$dir/$name.tar.gz" -C "$dir"
           install -m 0755 "$dir/$name/wasm-pack" "$HOME/.cargo/bin/wasm-pack"
-          wasm-pack --version | grep -qx "wasm-pack $WASM_PACK_VERSION"
+          grep -qx "wasm-pack $WASM_PACK_VERSION" <<<"$(wasm-pack --version)"
       - name: Dependencies
         working-directory: deploy/tenant-worker
         run: timeout 15m npm ci --no-audit --no-fund

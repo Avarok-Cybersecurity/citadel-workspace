@@ -82,7 +82,7 @@ case "$TOPOLOGY" in server-only|full) ;; *) die "--topology must be server-only 
 # was not, so `https://work.example` produced INTERNAL_SERVICE_ALLOWED_ORIGINS=https://https://...
 # (which the agent refuses at start), a trailing slash never matched any browser Origin, and a
 # `;` or `..` reached a root-owned nginx config or wrote outside the tenant directory.
-if [ -n "$DOMAIN" ] && ! echo "$DOMAIN" | grep -Eq '^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$'; then
+if [ -n "$DOMAIN" ] && ! grep -Eq '^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$' <<<"$DOMAIN"; then
   die "--domain '$DOMAIN' must be a lowercase DNS name (no scheme, port, slash or path)"
 fi
 if [ "$INGRESS" != "none" ] && [ -z "$DOMAIN" ]; then
@@ -109,7 +109,7 @@ fi
 # The shape deploy-ui.sh and the image's own validator require: lowercase host,
 # explicit port, no path. Checked here so a tenant is never provisioned with an
 # origin the UI would then refuse.
-if [ -n "$LOOPBACK_ORIGIN" ] && ! echo "$LOOPBACK_ORIGIN" | grep -Eq '^wss://[a-z0-9]([a-z0-9.-]*[a-z0-9])?:[0-9]{1,5}$'; then
+if [ -n "$LOOPBACK_ORIGIN" ] && ! grep -Eq '^wss://[a-z0-9]([a-z0-9.-]*[a-z0-9])?:[0-9]{1,5}$' <<<"$LOOPBACK_ORIGIN"; then
   die "--loopback-origin '$LOOPBACK_ORIGIN' must be wss://<lowercase host>:<port>, with no path"
 fi
 
@@ -129,7 +129,7 @@ if command -v ss >/dev/null 2>&1; then
 elif command -v lsof >/dev/null 2>&1; then
   port_busy() { lsof -nP -iTCP:"$1" -sTCP:LISTEN >/dev/null 2>&1; }
 elif command -v netstat >/dev/null 2>&1; then
-  port_busy() { netstat -an 2>/dev/null | grep -E "^tcp.*[:.]$1[[:space:]].*LISTEN" -q; }
+  port_busy() { grep -Eq "^tcp.*[:.]$1[[:space:]].*LISTEN" <<<"$(netstat -an 2>/dev/null)"; }
 else
   port_busy() { die "no ss, lsof or netstat: cannot tell whether port $1 is free"; }
 fi
