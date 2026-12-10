@@ -599,9 +599,9 @@ jobs:
       - name: A hook skips a gate only on a pass stamped over identical inputs
         if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
         run: node --test scripts/lib/preflight-stamp.test.mjs scripts/lib/preflight-stamp-io.test.mjs scripts/lib/playwright-builds.test.mjs scripts/lib/preflight-stamp-keys.test.mjs scripts/lib/preflight-build-stamps.test.mjs
-      - name: The pre-push hook verifies the tier's stamps, pre-push covers what pre-commit leaves out, the hook lock is never broken while held, and node_modules is the one the lockfile describes
+      - name: The pre-push hook verifies the tier's stamps, pre-push covers what pre-commit leaves out, the hook lock queues its waiters, and node_modules is the one the lockfile describes
         if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
-        run: node --test scripts/lib/preflight-push.test.mjs scripts/lib/hook-lock.test.mjs scripts/lib/hook-lock-queue.test.mjs scripts/lib/cargo-gates.test.mjs scripts/lib/installed-modules.test.mjs scripts/lib/scratch-git.test.mjs scripts/lib/root-vitest.test.mjs scripts/lib/preflight-ci-only.test.mjs
+        run: node --test scripts/lib/preflight-push.test.mjs scripts/lib/hook-lock-queue.test.mjs scripts/lib/cargo-gates.test.mjs scripts/lib/installed-modules.test.mjs scripts/lib/scratch-git.test.mjs scripts/lib/root-vitest.test.mjs scripts/lib/preflight-ci-only.test.mjs
       - name: The flaky-spec report counts only attempts that failed
         if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
         run: node --test scripts/lib/retry-passes.test.mjs
@@ -1828,14 +1828,6 @@ jobs:
         if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
         run: npm run check:event-pairs
         working-directory: citadel-workspaces
-      - name: The browser install waits for apt's locks and keeps its packages
-        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
-        run: bash scripts/ci/install-chromium.test.sh
-        working-directory: citadel-workspaces
-      - name: The browser install's deadline kills apt-get, so no lock outlives an attempt
-        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
-        run: bash scripts/ci/install-chromium-deadline.test.sh
-        working-directory: citadel-workspaces
       - name: Landing bundle budget
         if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
         # Only the UI has a critical path to defend. "Lightning fast" is easy to
@@ -2285,6 +2277,20 @@ jobs:
         run: node --test scripts/lib/cdoc-engine-vendor.test.mjs
       - if: ${{ !cancelled() && steps.cdoc-vendor-tests.outcome == 'success' }}
         run: node scripts/build-cdoc-engine.mjs --check
+      # Tests that wait on real time run here, on a GitHub-hosted runner, not in Tier 0, which can
+      # land on the shared Mac: the owner's rule, after a loaded Mac failed the deadline test (run
+      # 47751253234). This job already has the checkout and Node, so they cost no job of their own.
+      - name: The browser install waits for apt's locks and keeps its packages
+        if: ${{ !cancelled() }}
+        run: bash scripts/ci/install-chromium.test.sh
+        working-directory: citadel-workspaces
+      - name: The browser install's deadline kills apt-get, so no lock outlives an attempt
+        if: ${{ !cancelled() }}
+        run: bash scripts/ci/install-chromium-deadline.test.sh
+        working-directory: citadel-workspaces
+      - name: The hook lock is never broken while held
+        if: ${{ !cancelled() }}
+        run: node --test scripts/lib/hook-lock.test.mjs
       - name: Upload the scroll pass's frames
         if: ${{ always() && steps.scroll-frames.outcome != 'skipped' }}
         uses: actions/upload-artifact@v4
