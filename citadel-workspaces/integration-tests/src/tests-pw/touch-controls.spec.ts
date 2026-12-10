@@ -126,7 +126,7 @@ test('node actions are reachable on a touch device', async ({ browser }) => {
  * Covered through the office chat rather than a P2P conversation because it
  * needs one account instead of two peers and a negotiated channel — the control
  * under test is the same either way: both render `TextBubble`, whose trigger
- * (MessageActions.tsx) is labelled "Message actions".
+ * (chat/shared/bubble-menu/BubbleMenu.tsx) is labelled "Message actions".
  *
  * On a touchscreen the ⋮ is no longer drawn beside every bubble (owner, iPhone,
  * 2026-12: a column of dots down the screen). The actions are reached the way
@@ -200,7 +200,7 @@ test('message actions are reachable on a touch device', async ({ browser }) => {
             actions.evaluate((el) => el.checkVisibility({ opacityProperty: true, visibilityProperty: true }));
         const reply = page.getByRole('menuitem', { name: /Reply/i });
 
-        // A long press, as real touch input: a touch held past LONG_PRESS_MS (450, MessageActions.tsx),
+        // A long press, as real touch input: a touch held past LONG_PRESS_MS (450, bubble-menu/use-long-press.ts),
         // not a synthesised pointer event.
         const box = await bubble.boundingBox();
         if (box === null) throw new Error('the message bubble is not laid out, so it cannot be pressed');

@@ -1,103 +1,17 @@
 import type { ReactNode } from 'react';
-import { AlertCircle, Edit2, Trash2 } from 'lucide-react';
-import { MemberAvatar } from '@/components/shared/MemberAvatar';
-import { DropdownMenuItem } from '@/components/ui/dropdown-menu';
-import { MessageActions, useMessageActions, BUBBLE_PRESSABLE, type MessageActionsBinding } from './MessageActions';
-import { getBubbleStyles, BUBBLE_BOX, BUBBLE_MAX_WIDTH, type ReplyableBubbleProps } from './types';
-import { ReplyQuote } from '@/components/chat/shared/ReplyQuote';
-import { ReplyMenuItem } from '@/components/chat/shared/ReplyMenuItem';
-import { BubbleFooter } from './BubbleFooter';
-import { ReactionChips } from '@/components/chat/shared/reactions/ReactionChips';
-import { ReactionMenuItems } from '@/components/chat/shared/reactions/ReactionMenuItems';
-import { useMenuFocusHandoff, type MenuFocusHandoff } from '@/components/chat/shared/menu-focus-handoff';
+import type { ReplyableBubbleProps } from './types';
+import { BubbleFrame } from './BubbleFrame';
+import { BUBBLE_TEXT_ATTRIBUTE } from '@/components/chat/shared/bubble-menu/select-text';
 
-export function TextBubble({
-  message,
-  isOwn,
-  onRetry,
-  showSenderName,
-  showSenderAvatar,
-  senderName,
-  senderUsername,
-  onEdit,
-  onDelete,
-  onReply,
-  focusComposer,
-  quoted,
-  reactions,
-  children,
-}: ReplyableBubbleProps & { children?: ReactNode }): JSX.Element {
-  const handoff: MenuFocusHandoff = useMenuFocusHandoff(focusComposer);
-  const actions: MessageActionsBinding = useMessageActions();
-  const isFailed: boolean = message.status === 'failed';
-  const bubbleStyles: string = getBubbleStyles(isOwn, isFailed);
-  const displayName: string = senderName || 'Unknown';
-  const hasActions: boolean = Boolean(onEdit || onDelete || onReply || reactions);
-
-  // Show avatar only for non-own messages in group mode
-  const shouldShowAvatar: boolean | undefined = showSenderAvatar && !isOwn;
-
-  return (
-    // min-w-0 here and on the column below, or max-w-[80%] does not hold. A flex
-    // item defaults to min-width:auto, and per spec min-width beats max-width —
-    // so one unbreakable child (a <pre> of code, which does not wrap) widens the
-    // whole row past the message list. Measured before the fix: a single long
-    // code line produced a 762px bubble inside a 600px list, with the pre's
-    // overflow-x-auto inert because nothing constrained its width.
-    <div className={`group flex min-w-0 gap-2 ${BUBBLE_MAX_WIDTH} ${isOwn ? 'flex-row-reverse' : ''}`}>
-      {/* Avatar for non-own messages */}
-      {shouldShowAvatar && (
-        <MemberAvatar username={senderUsername ?? displayName} name={displayName} className="h-8 w-8" />
-      )}
-
-      <div className={`flex min-w-0 flex-col ${isOwn ? 'items-end' : ''}`}>
-        {/* Sender name (group mode) */}
-        {showSenderName && !isOwn && (
-          <span className="text-xs text-muted-foreground mb-1 px-1">
-            {displayName}
-          </span>
-        )}
-
-        <div className={`${BUBBLE_BOX} ${bubbleStyles} ${hasActions ? BUBBLE_PRESSABLE : ''}`} data-testid="message-bubble" {...(hasActions ? actions.bubbleHandlers : {})}>
-          {message.reply_to && <ReplyQuote quoted={quoted} isOwn={isOwn} />}
-          {/* `pre-wrap` only wraps at EXISTING opportunities, and a pasted URL, path or hash has
-              none: the box's `overflow-wrap: anywhere` (BUBBLE_BOX) breaks it inside the bubble. */}
-          {/* What the message carries instead of text (a shared file's card) replaces the text. */}
-          {children ?? <p className="text-sm whitespace-pre-wrap">{message.content}</p>}
-          {/* Inline failure indicator */}
-          {isOwn && isFailed && (
-            <div className="flex items-center gap-1 mt-1.5 text-xs text-destructive-emphasis">
-              <AlertCircle className="h-3 w-3" />
-              <span>Failed to send</span>
-            </div>
-          )}
-          <BubbleFooter message={message} isOwn={isOwn} onRetry={onRetry} />
-        </div>
-        {reactions && <ReactionChips binding={reactions} isOwn={isOwn} />}
-      </div>
-
-      {/* Message actions: ⋮ with a mouse, long press or tap on a touchscreen (MessageActions.tsx). */}
-      {hasActions && (
-        <MessageActions binding={actions} isOwn={isOwn} copyText={children == null && message.content ? message.content : null} onCloseAutoFocus={handoff.onCloseAutoFocus}>
-              {onReply && <ReplyMenuItem onSelect={handoff.toComposer(onReply)} />}
-              {isOwn && onEdit && (
-                <DropdownMenuItem onClick={handoff.toComposer(onEdit)}>
-                  <Edit2 className="h-4 w-4 mr-2" />
-                  Edit
-                </DropdownMenuItem>
-              )}
-              {isOwn && onDelete && (
-                <DropdownMenuItem
-                  onClick={onDelete}
-                  className="text-destructive-emphasis focus:text-destructive-emphasis"
-                >
-                  <Trash2 className="h-4 w-4 mr-2" />
-                  Delete
-                </DropdownMenuItem>
-              )}
-              {reactions && <ReactionMenuItems onReact={reactions.onReact} />}
-        </MessageActions>
-      )}
-    </div>
+/**
+ * A plain-text message, or -- given `children` -- what a message carries instead of text (a
+ * shared file's card), which replaces the text and is not copied as it.
+ */
+export function TextBubble({ children, ...props }: ReplyableBubbleProps & { children?: ReactNode }): JSX.Element {
+  // `pre-wrap` only wraps at EXISTING opportunities, and a pasted URL, path or hash has none: the
+  // box's `overflow-wrap: anywhere` (BUBBLE_BOX, in BubbleFrame) breaks it inside the bubble.
+  const body: ReactNode = children ?? (
+    <p className="text-sm whitespace-pre-wrap" {...{ [BUBBLE_TEXT_ATTRIBUTE]: '' }}>{props.message.content}</p>
   );
+  return <BubbleFrame {...props} body={body} copyText={children === undefined ? props.message.content : null} />;
 }

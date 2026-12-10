@@ -106,3 +106,28 @@ describe('labels and thresholds', () => {
     expect(atBottom(at(500))).toBe(false);
   });
 });
+
+describe('a chat that opened at its first unread message', () => {
+  it('is not pinned, and counts the unread as unseen', () => {
+    const r: StickStep = run(INITIAL_STICK, { type: 'opened-at-unread', unread: 3 });
+    expect(r.state.pinned).toBe(false);
+    expect(r.state.unseen).toBe(3);
+    expect(r.scroll).toBe(false);
+  });
+
+  it('adds later arrivals to the count instead of following them', () => {
+    const r: StickStep = run(INITIAL_STICK, { type: 'opened-at-unread', unread: 3 }, scrolled(at(100)), arrived(2));
+    expect(r.state.unseen).toBe(5);
+    expect(r.scroll).toBe(false);
+  });
+
+  it('is caught up on reaching the bottom', () => {
+    const r: StickStep = run(INITIAL_STICK, { type: 'opened-at-unread', unread: 3 }, scrolled(at(600)));
+    expect(r.state.unseen).toBe(0);
+    expect(r.state.pinned).toBe(true);
+  });
+
+  it('is a plain opening when nothing is unread', () => {
+    expect(run(INITIAL_STICK, { type: 'opened-at-unread', unread: 0 }).state).toEqual(INITIAL_STICK);
+  });
+});

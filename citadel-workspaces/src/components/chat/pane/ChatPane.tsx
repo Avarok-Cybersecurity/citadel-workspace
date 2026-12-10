@@ -30,6 +30,7 @@ import { MessageInput } from './MessageInput';
 import { paneTestIds, type PaneTestIds } from './pane-test-ids';
 import { useChatPane, type ChatPaneModel } from './use-chat-pane';
 import { DocDockLayout } from './doc-dock/DocDockLayout';
+import { browserEmojiUsage } from '@/lib/reactions/emoji-usage-store';
 import { RecentMenu } from './recent/RecentMenu';
 import { recentItems, type RecentItem } from '@/lib/chat/recent/recent-items';
 import { namedInTranscript } from '@/lib/chat/recent/named-items';
@@ -149,6 +150,8 @@ export function ChatPane({ transport, header, pause, titleBarNote, headerCarries
               onReplyMessage={compose.handleReplyMessage}
               focusComposer={(): void => { compose.inputRef.current?.focus(); }}
               onReactMessage={features.reactions ? list.handleReactMessage : null}
+              unreadFromId={pane.opening?.kind === 'unread' ? pane.opening.firstUnreadId : null}
+              frequentReactions={pane.frequentReactions} onReactionAdded={browserEmojiUsage.record}
             />
             <NewMessagesPill count={pane.stick.unseen} onView={pane.stick.reveal} />
             </div>
