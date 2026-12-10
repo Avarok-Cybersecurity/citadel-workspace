@@ -3,7 +3,7 @@
 import { Plus } from "lucide-react";
 import { MemberListBody } from './MemberListBody';
 import { PendingRequestsBadge } from './PendingRequestsBadge';
-import { membersSectionLabel } from './members-section-label';
+import { nodeMembersLabel } from './members-section-label';
 import { MembersHeaderActions } from './MembersHeaderActions';
 import { connectionManager } from '@/lib/connection';
 import { useLocation } from "react-router-dom";
@@ -21,7 +21,6 @@ import { useWorkspace } from '@/contexts/WorkspaceContext';
 import { Button } from "@/components/ui/button";
 import { useState, useEffect, useCallback, useRef, type RefObject } from "react";
 import { useMemberDedupe, type MemberDedupe } from './use-member-dedupe';
-import { getEntityMetadata } from "@/lib/entity-type-registry";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { peerRegistrationStore } from "@/lib/peer-registration-store";
 import { GroupConversationRow } from "./GroupConversationRow";
@@ -35,7 +34,6 @@ import { MembersSectionModals } from './MembersSectionModals';
 import { START_NEW_GROUP_EVENT } from '@/lib/group-conversations/group-removal-notice';
 import { WORKSPACE_ROOT_ID } from '@/lib/workspace-constants';
 import type { RegisteredPeer } from '@/hooks/use-registered-peers';
-import type { DomainNode } from '@/components/layout/sidebar/tree-node-types';
 
 export const MembersSection: () => JSX.Element = (): JSX.Element => {
   const location: ReturnType<typeof useLocation> = useLocation();
@@ -103,12 +101,7 @@ export const MembersSection: () => JSX.Element = (): JSX.Element => {
 
   const handlePeerClick: (cid: string, username: string) => Promise<void> = useOpenConversation();
 
-  const getLocationText = (): string => {
-    const node: DomainNode | undefined = currentNodeId ? state.nodes[currentNodeId] : undefined;
-    return membersSectionLabel({
-      entityLabel: node ? getEntityMetadata(node.entity_type).label : undefined,
-    });
-  };
+  const getLocationText = (): string => nodeMembersLabel(currentNodeId ? state.nodes[currentNodeId] : undefined);
 
   return (
     <>
@@ -230,9 +223,6 @@ export const MembersSection: () => JSX.Element = (): JSX.Element => {
         onSetShowCreateGroupDialog={setShowCreateGroupDialog}
         onClearSelectedMember={() => setSelectedMember(null)}
         onClearPermissionModalData={() => setPermissionModalData(null)}
-        onEditMember={handleEditMember}
-        onRemoveMember={handleRemoveMember}
-        onManagePermissions={handleManagePermissions}
         onCreateGroup={createGroup}
       />
 

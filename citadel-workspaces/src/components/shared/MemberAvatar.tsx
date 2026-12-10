@@ -9,6 +9,7 @@ import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { getUserInitials } from '@/lib/workspace-metadata-service';
 import { useAvatarUrl } from '@/hooks/use-avatar-url';
 import { cn } from '@/lib/utils';
+import { personAvatarSwatch, type AvatarSwatch } from '@/lib/avatar-color';
 
 interface MemberAvatarProps {
   username: string;
@@ -21,12 +22,14 @@ interface MemberAvatarProps {
 
 export function MemberAvatar({ username, name, className, online }: MemberAvatarProps): JSX.Element {
   const avatarUrl: string | undefined = useAvatarUrl(username);
+  // The person's own colours (lib/avatar-color.ts), the same their document cursor wears.
+  const swatch: AvatarSwatch = personAvatarSwatch(username);
   const avatar: JSX.Element = (
     <Avatar className={cn('h-6 w-6 shrink-0 text-xs', className)} data-testid={`member-avatar-${username}`} data-avatar-src={avatarUrl ?? ''}>
       {/* Decorative: the name is rendered beside it, so a meaningful alt would announce the
           person twice. */}
       {avatarUrl ? <AvatarImage src={avatarUrl} alt="" /> : null}
-      <AvatarFallback className="bg-primary-accent/15 text-primary-accent font-semibold">
+      <AvatarFallback className="font-semibold" style={{ backgroundColor: swatch.fill, color: swatch.ink }}>
         {getUserInitials(name)}
       </AvatarFallback>
     </Avatar>

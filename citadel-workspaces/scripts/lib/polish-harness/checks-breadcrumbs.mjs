@@ -1,22 +1,24 @@
 import { strict as assert } from 'node:assert';
-import { settled } from './checks-controls.mjs';
+import { assertGroupBesideTheName, barIsMeasured, measureBar } from './checks-avatar-group.mjs';
 
 /**
  * The header's breadcrumbs fit their bar at every width: nothing scrolls sideways, the trail ends
  * before the actions begin, and every segment shown sits inside the trail (a truncated name is
- * clipped inside its own box, not drawn over a neighbour). On a phone the middle folds into "…";
- * at desktop width every level is shown.
+ * clipped inside its own box, not drawn over a neighbour). The node's member group sits between the
+ * trail and the actions, overlapping neither. On a phone, with a group to show, every ancestor (the
+ * workspace too) folds into "…"; at desktop width every level is shown.
  */
 async function breadcrumbsFitTheHeader({ page, url, viewport }) {
   await page.goto(url('office-header'));
   const trail = page.getByTestId('hierarchy-breadcrumbs');
   await trail.waitFor({ state: 'visible' });
-  await settled(page);
+  await barIsMeasured(page);
   const m = await page.evaluate(() => {
     const box = (el) => { const r = el.getBoundingClientRect(); return { left: r.left, right: r.right, width: r.width }; };
     const nav = document.querySelector('[data-testid="hierarchy-breadcrumbs"]');
-    const bar = nav.parentElement;
-    // By name: the bar also holds a slot for what the page moves up into it (office-header-slot.ts).
+    // By name: the trail and the member group share a box inside the bar, which also holds a slot for
+    // what the page moves up into it (office-header-slot.ts).
+    const bar = nav.closest('[data-testid="office-header-bar"]');
     const actions = bar.querySelector(':scope > [data-testid="office-header-actions"]');
     const shown = (el) => el.getBoundingClientRect().width > 0;
     const segments = [...nav.querySelectorAll('[data-testid="breadcrumb-ancestor"], [data-testid="breadcrumb-collapsed"], [data-testid="breadcrumb-current"]')].filter(shown);
@@ -33,7 +35,10 @@ async function breadcrumbsFitTheHeader({ page, url, viewport }) {
   assert.ok(m.barScroll <= 0, `the header bar overflows by ${m.barScroll}px`);
   assert.ok(m.nav.right <= m.actions.left + 0.5, `the trail runs ${Math.round(m.nav.right - m.actions.left)}px under the actions`);
   for (const s of m.segments) assert.ok(s.left >= m.nav.left - 0.5 && s.right <= m.nav.right + 0.5, `${s.id} [${Math.round(s.left)}, ${Math.round(s.right)}] leaves the trail [${Math.round(m.nav.left)}, ${Math.round(m.nav.right)}]`);
-  if (viewport.width < 768) assert.deepEqual([m.ancestors, m.collapsed], [1, 1], 'on a phone: the workspace, "…", and here');
+  assertGroupBesideTheName(await page.evaluate(measureBar), `office-header ${viewport.width}px`);
+  const hasGroup = await page.getByTestId('avatar-group').count() === 1;
+  assert.ok(hasGroup, 'the bar shows no member group for a node with twelve members');
+  if (viewport.width < 768) assert.deepEqual([m.ancestors, m.collapsed], [0, 1], 'on a phone, beside the members: "…", and here');
   else assert.deepEqual([m.ancestors, m.collapsed], [3, 0], 'at desktop width every level is shown');
 }
 

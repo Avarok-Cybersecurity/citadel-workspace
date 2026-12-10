@@ -13,9 +13,11 @@ interface OfficeBreadcrumbsProps {
   /** The node on screen; null is the workspace itself. */
   nodeId: string | null;
   current: string;
+  foldOnPhone: boolean;
+  currentMinPx: number;
 }
 
-export function OfficeBreadcrumbs({ nodeId, current }: OfficeBreadcrumbsProps): JSX.Element {
+export function OfficeBreadcrumbs({ nodeId, current, foldOnPhone, currentMinPx }: OfficeBreadcrumbsProps): JSX.Element {
   const { state } = useWorkspace();
   const workspaceName: string = useLevelName()(WORKSPACE_ROOT_ID);
   const path: DomainLevel[] = useMemo(
@@ -23,5 +25,5 @@ export function OfficeBreadcrumbs({ nodeId, current }: OfficeBreadcrumbsProps): 
     [state.nodes, nodeId, workspaceName],
   );
   const select: SelectNode = useSelectNode();
-  return <HierarchyBreadcrumbs path={path} current={current} onSelect={(levelId: string): void => { void select(levelId); }} />;
+  return <HierarchyBreadcrumbs path={path} current={current} onSelect={(levelId: string): void => { void select(levelId); }} foldOnPhone={foldOnPhone} currentMinPx={currentMinPx} />;
 }
