@@ -39,7 +39,7 @@ function chatIsWide(width: number): void {
 
 async function openPlan(kind: ChatKind, width: number): Promise<HTMLElement> {
   chatIsWide(width);
-  render(<ConfirmDialogProvider><ChatPane transport={fakeTransport(options(kind)).transport} pause={null} header={() => <div />} titleBarNote={null} /></ConfirmDialogProvider>);
+  render(<ConfirmDialogProvider><ChatPane headerCarriesRecent={false} transport={fakeTransport(options(kind)).transport} pause={null} header={() => <div />} titleBarNote={null} /></ConfirmDialogProvider>);
   await screen.findByText('see you');
   await act(async () => { fireEvent.click(screen.getByText('Launch plan', { selector: 'p' })); });
   return screen.getByTestId('doc-dock');

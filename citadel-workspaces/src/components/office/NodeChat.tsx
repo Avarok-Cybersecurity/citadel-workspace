@@ -61,6 +61,8 @@ export function NodeChat({ nodeId, channelId, channelName, self, sendRestriction
       pause={null}
       header={(status: ChatPaneStatus): JSX.Element | null => <NodeChatHeader roster={shown} typing={status.typing} rules={rules} documentShown={status.documentShown} />}
       titleBarNote={(status: ChatPaneStatus): JSX.Element => <NodeChatTitleNote roster={shown} typing={status.typing} />}
+
+      headerCarriesRecent={false}
     />
   );
 }

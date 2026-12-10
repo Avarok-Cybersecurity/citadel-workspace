@@ -451,8 +451,21 @@ const dist = join(root, 'dist');
  * that a registration releases. All of it is what the landing page's socket and its banner run on,
  * so none of it can load later. The installed-agent watch, which grew most, loads only where it
  * runs (page-watch-signals), which took this from 362.4 to 361.9.
+ *
+ * 361.5 -> 362.2 (2026-12-08; measured 362.1, all of it the shared stylesheet, 24.3 KB), the
+ * phone chat: touch-controls.css (the 16px floor that stops iOS zooming on focus, which the
+ * sign-in fields on the landing page need, so it cannot load later) and the new phone classes
+ * on the shell, top bar, chat header, composer and bubbles, which the one stylesheet carries for
+ * every page. The keyboard tracking (keyboard-inset.ts) was already on the path; it grew by a
+ * few lines. 362.2 leaves ~100 B above it, for the rebuild drift noted at 354.1.
+ *
+ * 362.2 -> 362.5 (2026-12-10; measured 362.42), the two entries above merged: the events in place
+ * of polling (+0.5 KB of script: health, the reconnect's 'online', the socket slot) and the phone
+ * chat (+0.7 KB of the shared stylesheet) each sit on the landing path for the reasons given there,
+ * and each raise was measured without the other. 362.5 leaves ~80 B for the rebuild drift noted
+ * at 354.1.
  */
-const BUDGET_KB = 362.0;
+const BUDGET_KB = 362.5;
 
 /**
  * Assets that must stay OFF the critical path, by the file name the build gives them: what a

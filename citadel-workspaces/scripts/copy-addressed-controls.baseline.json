@@ -8,7 +8,6 @@
   "integration-tests/src/tests/account-management.test.ts": 2,
   "integration-tests/src/tests/admin-modal.test.ts": 1,
   "integration-tests/src/tests/file-manager-extended.test.ts": 1,
-  "integration-tests/src/tests/file-transfer.test.ts": 4,
   "integration-tests/src/tests/misc-routes.test.ts": 1,
   "integration-tests/src/tests/native-file-picker.test.ts": 3,
   "integration-tests/src/tests/permissions.test.ts": 2,

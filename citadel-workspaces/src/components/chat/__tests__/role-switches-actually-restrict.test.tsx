@@ -61,7 +61,7 @@ function composer(restriction: GroupRestriction): JSX.Element {
     ports: { status: false, files: true, documents: false, settings: false, revise: false, reactions: true },
     sendGate: restriction, recordsOnSend: true,
   });
-  return <ConfirmDialogProvider><ChatPane transport={transport} pause={null} header={(): null => null} titleBarNote={null} /></ConfirmDialogProvider>;
+  return <ConfirmDialogProvider><ChatPane headerCarriesRecent={false} transport={transport} pause={null} header={(): null => null} titleBarNote={null} /></ConfirmDialogProvider>;
 }
 
 vi.mock('react-router-dom', () => ({

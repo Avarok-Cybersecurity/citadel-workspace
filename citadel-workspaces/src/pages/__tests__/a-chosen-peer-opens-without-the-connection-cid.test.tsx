@@ -41,8 +41,11 @@ vi.mock('@/components/layout/AppLayout', () => ({
 }));
 vi.mock('@/components/p2p/P2PPeerList', () => ({ P2PPeerList: (): JSX.Element => <div /> }));
 vi.mock('@/components/p2p/P2PChat', () => ({
-  P2PChat: (props: { currentUserCid?: bigint }): JSX.Element => (
-    <div data-testid="chat" data-self={props.currentUserCid?.toString() ?? 'none'} />
+  // The way back is the chat header's (on a phone); the stand-in draws it from what the page passes.
+  P2PChat: (props: { currentUserCid?: bigint; onBack: (() => void) | null }): JSX.Element => (
+    <div data-testid="chat" data-self={props.currentUserCid?.toString() ?? 'none'}>
+      {props.onBack !== null && <button type="button" onClick={props.onBack}>Conversations</button>}
+    </div>
   ),
 }));
 
