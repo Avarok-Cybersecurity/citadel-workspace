@@ -39,7 +39,7 @@ export function StepIndicator({ currentStep, totalSteps, labels }: StepIndicator
             aria-current={isActive ? 'step' : undefined}
           >
             {/* Step circle + label */}
-            <div className="flex flex-col items-center gap-1.5 min-w-[60px]">
+            <div className="flex shrink-0 flex-col items-center gap-1.5 min-w-[60px]">
               <div
                 className={cn(
                   "w-8 h-8 rounded-full flex items-center justify-center text-sm font-bold transition-all duration-300",
@@ -73,7 +73,9 @@ export function StepIndicator({ currentStep, totalSteps, labels }: StepIndicator
               <div
                 aria-hidden="true"
                 className={cn(
-                  "w-12 h-[2px] mx-1 rounded-full transition-colors duration-300",
+                  // A basis, not a width: a width counts whole in the step's minimum, so at 360px the three
+                  // labels and two full connectors overran the row. The connector is what gives.
+                  "basis-12 min-w-[8px] shrink h-[2px] mx-1 rounded-full transition-colors duration-300",
                   step < currentStep ? "bg-success" : "bg-border"
                 )}
               />

@@ -94,8 +94,8 @@ export async function sendThroughBrowser(page: Page, name: string, content: stri
 
 /**
  * The receiver is offered the transfer, accepts it, and the bubble reaches `complete`.
- * The bytes move agent to agent, so the page never holds them and cannot compare content;
- * the bubble carries the file's name and its state, which is what the page knows.
+ * This checks the name and the state only; to compare content, download the file from the
+ * bubble (downloadReceived in transfer-io.ts).
  */
 export async function receiveAndVerify(page: Page, fileName: string, maxWaitMs: number): Promise<{ offered: boolean; transferred: boolean }> {
   const bubble: Locator = page.getByTestId('file-transfer-bubble').filter({ hasText: fileName });

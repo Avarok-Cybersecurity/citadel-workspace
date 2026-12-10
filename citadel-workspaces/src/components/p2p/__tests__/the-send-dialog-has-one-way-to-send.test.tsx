@@ -30,11 +30,16 @@ describe('the send dialog', () => {
   });
 });
 
-describe('Send to their storage', () => {
-  it('is a separate action, offered only once a file is chosen', () => {
+describe('the encrypted copy in shared storage', () => {
+  it('is a separate action, named for what it does, offered only once a file is chosen', () => {
     render(<FileTransferModal isOpen onClose={vi.fn()} onSendFile={vi.fn()} peerCid="42" />);
     const action: HTMLElement = screen.getByTestId('send-to-their-storage');
-    expect(action).toHaveTextContent('Send to their storage');
+    expect(action).toHaveTextContent('Save encrypted copy to shared storage');
+    // Never read as another way to send: its name has no "send" in it, and it sits outside the footer.
+    expect(action.textContent ?? '').not.toMatch(/send/i);
+    expect(action.closest('[data-dialog-footer]')).toBeNull();
+    expect(screen.getByTestId('file-send').closest('[data-dialog-footer]')).not.toBeNull();
+    expect(document.getElementById('send-to-storage-help')?.textContent).toBe('They can open it later from File Manager, by asking your device, so you need to be online then.');
     expect(action).toBeDisabled();
   });
 });

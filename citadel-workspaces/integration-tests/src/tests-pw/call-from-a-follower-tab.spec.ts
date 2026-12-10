@@ -17,6 +17,7 @@ import { chromium, type Page, type Browser, type BrowserContext } from 'playwrig
 import { clearBrowserStorage, waitForAppReady, createAccount, waitForWorkspaceLoaded, closeAnyModals, isHeaded } from '../lib/index.js';
 import { config } from '../lib/config.js';
 import { connectPair, expectCallLive, CALL_LAUNCH_ARGS, type PeerSession } from './call-helpers.js';
+import { chromiumLaunchEnv } from '../lib/chromium-env.js';
 
 const stamp: number = Date.now();
 const PASSWORD: string = 'test12345';
@@ -39,7 +40,7 @@ async function signUp(context: BrowserContext, username: string, isFirst: boolea
 }
 
 async function newBrowser(): Promise<{ browser: Browser; context: BrowserContext }> {
-  const browser: Browser = await chromium.launch({ headless: !isHeaded, args: CALL_LAUNCH_ARGS });
+  const browser: Browser = await chromium.launch({ env: chromiumLaunchEnv(process.env), headless: !isHeaded, args: CALL_LAUNCH_ARGS });
   const context: BrowserContext = await browser.newContext({ permissions: ['camera', 'microphone'] });
   return { browser, context };
 }

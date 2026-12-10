@@ -19,6 +19,7 @@
  */
 import { test, expect, chromium, type Browser, type BrowserContext, type Page } from '@playwright/test';
 import { formatConsoleLine } from '../lib/console-line.js';
+import { chromiumLaunchEnv } from '../lib/chromium-env.js';
 
 const HOSTED_UI_URL: string | undefined = process.env.HOSTED_UI_URL;
 const LOCAL_UI_URL: string | undefined = process.env.LOCAL_UI_URL;
@@ -72,6 +73,7 @@ test.describe('hosted UI → loopback agent', () => {
     // work.test and local.test are not real names; the browser is told where they live. This
     // is what makes the page NON-loopback by host while everything runs on this machine.
     browser = await chromium.launch({
+      env: chromiumLaunchEnv(process.env),
       args: ['--host-resolver-rules=MAP work.test 127.0.0.1, MAP local.test 127.0.0.1'],
     });
     // The agent's certificate is self-signed for this run; a real deployment's is issued.
