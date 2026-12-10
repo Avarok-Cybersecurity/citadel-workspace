@@ -12,8 +12,9 @@ import type { CSSProperties } from 'react';
 import { Users } from 'lucide-react';
 import { MemberAvatar } from '@/components/shared/MemberAvatar';
 import { cn } from '@/lib/utils';
+import { CircleLabel } from './CircleLabel';
 import {
-  AVATAR_OVERLAP_PX, avatarGroupLabel, countText, fitAvatarGroup, overflowText,
+  AVATAR_OVERLAP_PX, avatarGroupLabel, countText, faceInitials, fitAvatarGroup, overflowText,
   type AvatarGroupFit, type AvatarGroupLayout, type AvatarGroupSize, type GroupNoun,
 } from './avatar-group-layout';
 
@@ -45,14 +46,16 @@ interface AvatarGroupProps {
   onOpen: (() => void) | null;
 }
 
+/** The text's size is CircleLabel's, fitted to the part of the circle in sight. */
 const SIZE_CLASS: Readonly<Record<AvatarGroupSize, string>> = {
-  20: 'h-[20px] w-[20px] text-[12px]',
-  24: 'h-[24px] w-[24px] text-[12px]',
-  28: 'h-[28px] w-[28px] text-[12px]',
-  32: 'h-[32px] w-[32px] text-[12px]',
-  40: 'h-[40px] w-[40px] text-[14px]',
-  64: 'h-[64px] w-[64px] text-[22px]',
+  20: 'h-[20px] w-[20px]',
+  24: 'h-[24px] w-[24px]',
+  28: 'h-[28px] w-[28px]',
+  32: 'h-[32px] w-[32px]',
+  40: 'h-[40px] w-[40px]',
+  64: 'h-[64px] w-[64px]',
 };
+/** 2px each: AVATAR_RING_PX. */
 const RING_CLASS: Readonly<Record<AvatarGroupSurface, string>> = {
   card: 'border-2 border-card',
   background: 'border-2 border-background',
@@ -70,12 +73,13 @@ function Circles({ fit, people, size, surface, presence }: { fit: AvatarGroupFit
     <>
       {shown.map((person: AvatarGroupPerson, index: number) => (
         <span key={person.username} className="relative inline-flex" style={place(index)} data-testid="avatar-group-face">
-          <MemberAvatar username={person.username} name={person.name} className={cn(SIZE_CLASS[size], RING_CLASS[surface])} online={presence && person.online === true} />
+          <MemberAvatar username={person.username} name={person.name} className={cn(SIZE_CLASS[size], RING_CLASS[surface])} online={presence && person.online === true}
+            renderInitials={(initials: string): JSX.Element => <CircleLabel text={faceInitials(initials, size)} size={size} isFirst={index === 0} />} />
         </span>
       ))}
       {fit.overflow > 0 && (
-        <span className={cn('relative inline-flex items-center justify-center rounded-full bg-accent font-semibold tracking-tight text-foreground shadow-[inset_0_0_0_1px_hsl(var(--border))]', SIZE_CLASS[size], RING_CLASS[surface])} style={place(shown.length)} data-testid="avatar-group-overflow">
-          {overflowText(fit.overflow)}
+        <span className={cn('relative inline-flex items-center justify-center rounded-full bg-accent font-semibold text-foreground shadow-[inset_0_0_0_1px_hsl(var(--border))]', SIZE_CLASS[size], RING_CLASS[surface])} style={place(shown.length)} data-testid="avatar-group-overflow">
+          <CircleLabel text={overflowText(fit.overflow, size)} size={size} isFirst={false} />
         </span>
       )}
     </>

@@ -18,9 +18,11 @@ interface MemberAvatarProps {
   className?: string;
   /** True draws the presence dot, outside the avatar's clip so it is not cut in half. Omit for no dot. */
   online?: boolean;
+  /** Draws the initials when the circle is partly covered (AvatarGroup). Omit to centre them as they are. */
+  renderInitials?: (initials: string) => JSX.Element;
 }
 
-export function MemberAvatar({ username, name, className, online }: MemberAvatarProps): JSX.Element {
+export function MemberAvatar({ username, name, className, online, renderInitials }: MemberAvatarProps): JSX.Element {
   const avatarUrl: string | undefined = useAvatarUrl(username);
   // The person's own colours (lib/avatar-color.ts), the same their document cursor wears.
   const swatch: AvatarSwatch = personAvatarSwatch(username);
@@ -30,7 +32,7 @@ export function MemberAvatar({ username, name, className, online }: MemberAvatar
           person twice. */}
       {avatarUrl ? <AvatarImage src={avatarUrl} alt="" /> : null}
       <AvatarFallback className="font-semibold" style={{ backgroundColor: swatch.fill, color: swatch.ink }}>
-        {getUserInitials(name)}
+        {renderInitials ? renderInitials(getUserInitials(name)) : getUserInitials(name)}
       </AvatarFallback>
     </Avatar>
   );

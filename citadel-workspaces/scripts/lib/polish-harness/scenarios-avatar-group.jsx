@@ -7,6 +7,7 @@ import { useContext } from 'react';
 import { createPortal } from 'react-dom';
 import { OfficeLayout } from '@/components/office/OfficeLayout';
 import { OfficeHeaderSlotContext } from '@/components/office/office-header-slot';
+import { AvatarGroup } from '@/components/shared/avatar-group/AvatarGroup';
 import { MemberAvatar } from '@/components/shared/MemberAvatar';
 import { AVATAR_SWATCHES, personAvatarSwatch } from '@/lib/avatar-color';
 import { WORKSPACE_ROOT_ID } from '@/lib/workspace-constants';
@@ -77,6 +78,24 @@ function Palette() {
   );
 }
 
+/** The widest initials there are, then ordinary ones, with no picture to hide them. */
+const WIDE = ['Alice Kim', 'Mia Wong', 'Will Moss', 'Wes Winter', 'Marc Brown'].map((name) => ({ username: name.toLowerCase().replace(' ', '-'), name, online: false }));
+
+/** Every size the app draws a group at, with one, two and three digits of "+N", and nobody left over. */
+function Labels() {
+  return (
+    <Shell>
+      <div className="flex flex-col gap-3 bg-card p-4" data-testid="avatar-labels">
+        {[20, 28, 32].flatMap((size) => [5, 12, 40, 124].map((total) => (
+          <div key={`${size}-${total}`} data-case={`${size}px +${total - 4}`}>
+            <AvatarGroup people={WIDE} total={total} layout="stack" size={size} max={5} surface="card" presence={false} noun={{ one: 'member', many: 'members' }} availablePx={null} onOpen={null} />
+          </div>
+        )))}
+      </div>
+    </Shell>
+  );
+}
+
 export const AVATAR_GROUP_SCENARIOS = {
   /** Four levels deep, names as long as people give them: the trail folds and truncates beside 12 members. */
   'office-header': () => <Bar state={DEEP} nodeId="standup" title={DEEP.nodes.standup.name} count={12} extra={null} />,
@@ -84,4 +103,5 @@ export const AVATAR_GROUP_SCENARIOS = {
   'office-header-long': () => <Bar state={SHALLOW(LONG)} nodeId="tech" title={LONG} count={40} extra={null} />,
   'office-header-slot': () => <Bar state={SHALLOW('Technology')} nodeId="tech" title="Technology" count={12} extra={<SlotTabs />} />,
   'avatar-palette': Palette,
+  'avatar-labels': Labels,
 };

@@ -1,7 +1,8 @@
 import { describe, it, expect } from 'vitest';
 import {
-  AVATAR_GROUP_SIZES, COUNT_PILL_PX, avatarGroupLabel, countText, fitAvatarGroup, overflowText, stackWidthPx,
-  type AvatarGroupFit, type AvatarGroupSize, type FitInput,
+  AVATAR_GROUP_SIZES, AVATAR_OVERLAP_PX, AVATAR_RING_PX, COUNT_PILL_PX, avatarGroupLabel, countText, faceInitials, fitAvatarGroup, labelFontPx, labelRoom,
+  overflowText, stackWidthPx,
+  type AvatarGroupFit, type AvatarGroupSize, type FitInput, type LabelRoom,
 } from '../avatar-group-layout';
 
 const NOUN: { one: string; many: string } = { one: 'member', many: 'members' };
@@ -100,11 +101,38 @@ describe('fitAvatarGroup', () => {
 
 describe('count text', () => {
   it('caps at 99+', () => {
-    expect(overflowText(2)).toBe('+2');
-    expect(overflowText(99)).toBe('+99');
-    expect(overflowText(100)).toBe('99+');
+    expect(overflowText(2, 28)).toBe('+2');
+    expect(overflowText(99, 28)).toBe('+99');
+    expect(overflowText(100, 28)).toBe('99+');
     expect(countText(12)).toBe('12');
     expect(countText(100)).toBe('99+');
+  });
+});
+
+describe('the label of a circle', () => {
+  it('says no more than its size can show', () => {
+    expect(overflowText(9, 20)).toBe('+9');
+    expect(overflowText(10, 20)).toBe('9+');
+    expect(faceInitials('MW', 20)).toBe('M');
+    expect(faceInitials('MW', 28)).toBe('MW');
+  });
+
+  it('sits between the circle before it and its own ring, at every size', () => {
+    for (const size of AVATAR_GROUP_SIZES) {
+      const covered: LabelRoom = labelRoom(size, false);
+      const centre: number = size / 2 + covered.shiftPx;
+      expect(centre - covered.widthPx / 2).toBeGreaterThan(AVATAR_OVERLAP_PX[size]);
+      expect(centre + covered.widthPx / 2).toBeLessThan(size - AVATAR_RING_PX);
+      expect(labelRoom(size, true).shiftPx).toBe(0);
+    }
+    expect(labelRoom(28, false)).toEqual({ widthPx: 19, shiftPx: 1.5 });
+  });
+
+  it('keeps its full size while it fits, and shrinks to fit when it does not', () => {
+    expect(labelFontPx(16, 12, 20)).toBe(12);
+    expect(labelFontPx(20, 12, 20)).toBe(12);
+    expect(labelFontPx(24, 12, 20)).toBe(10);
+    for (const naturalPx of [20.1, 22.69, 23.92, 29.4]) expect((labelFontPx(naturalPx, 12, 20) / 12) * naturalPx).toBeLessThanOrEqual(20);
   });
 });
 
