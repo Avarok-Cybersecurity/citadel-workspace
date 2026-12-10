@@ -17,6 +17,9 @@ outputs:
   agent_base:
     description: The agent commit the parent pinned before the move
     value: ${{ steps.tree.outputs.agent_base }}
+  moves:
+    description: Published crates the SDK's lockfile refresh moved, one per line (stack-check-pin-sdk.mjs)
+    value: ${{ steps.tree.outputs.moves }}
 runs:
   using: composite
   steps:

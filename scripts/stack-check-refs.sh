@@ -13,8 +13,8 @@ REPORT_REPO="${REPORT_REPO:-}"
 REPORT_SHA="${REPORT_SHA:-}"
 case "$REPORT_REPO" in
     '') [ -z "$REPORT_SHA" ] || { echo "::error::report_sha without report_repo"; exit 1; } ;;
-    Citadel-Protocol|citadel-agent) hex40 "$REPORT_SHA" || { echo "::error::report_sha must be 40 hex, not '$REPORT_SHA'"; exit 1; } ;;
-    *) echo "::error::report_repo '$REPORT_REPO' is not Citadel-Protocol or citadel-agent"; exit 1 ;;
+    Citadel-Protocol|citadel-agent|intersession-layer-messaging) hex40 "$REPORT_SHA" || { echo "::error::report_sha must be 40 hex, not '$REPORT_SHA'"; exit 1; } ;;
+    *) echo "::error::report_repo '$REPORT_REPO' is not Citadel-Protocol, citadel-agent or intersession-layer-messaging"; exit 1 ;;
 esac
 {
     echo "sdk=$SDK_REF"; echo "ilm=$ILM_REF"; echo "agent=$AGENT_REF"

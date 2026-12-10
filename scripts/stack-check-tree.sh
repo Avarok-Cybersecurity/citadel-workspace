@@ -39,10 +39,14 @@ git -C "$ILM" checkout --quiet --detach "$ILM_REF"
 
 node "$ROOT/scripts/stack-check-pin-sdk.mjs" "$SDK_REF"
 
+# Each job builds this tree afresh, and the WASM stamp records ILM by its commit id: a wall-clock
+# date gave the pkg job and the gates job different ids for the same content, so the stamp the
+# pkg job wrote never matched what the gates job read. A fixed date makes the id a function of
+# the content and the refs alone.
 commit() {
     local repo="$1"
     if [ -n "$(git -C "$repo" status --porcelain --untracked-files=no)" ]; then
-        git -C "$repo" -c user.name=stack-check -c user.email=stack-check@invalid -c commit.gpgsign=false \
+        GIT_AUTHOR_DATE='@0 +0000' GIT_COMMITTER_DATE='@0 +0000' git -C "$repo" -c user.name=stack-check -c user.email=stack-check@invalid -c commit.gpgsign=false \
             commit --quiet --all --message "stack check: agent $AGENT_REF, ILM $ILM_REF, SDK $SDK_REF"
         echo "  committed locally in ${repo#"$ROOT"/}: $(git -C "$repo" rev-parse HEAD)"
     fi

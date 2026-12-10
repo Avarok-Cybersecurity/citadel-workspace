@@ -2,13 +2,17 @@
 /**
  * Pin the whole checked-out stack (parent, agent submodule, ILM inside it) to one SDK commit, as
  * the parent PR that moves the pin would: every tracked manifest's Citadel-Protocol rev, then
- * every tracked Cargo.lock that holds the SDK refreshed with `cargo update --precise`, refusing a
- * refresh that moves anything but the SDK's own lines (lib/sdk-pin.mjs). Used by stack-check.yml.
+ * every tracked Cargo.lock that holds the SDK refreshed with `cargo update -p <sdk> --precise`,
+ * which unlocks only the SDK and what it requires. A published crate that moves with it is what
+ * that SDK needs, and the parent PR moving the pin carries the same move, so each is reported as a
+ * warning (lib/sdk-pin.mjs lists them), not refused: refusing failed every SDK commit that raised
+ * a dependency, judging that it changed rather than whether it works. Used by stack-check.yml.
  *
  *   node scripts/stack-check-pin-sdk.mjs <40-character Citadel-Protocol commit>
  */
 import { execFileSync } from 'node:child_process';
-import { lstatSync, readFileSync, writeFileSync } from 'node:fs';
+import { randomBytes } from 'node:crypto';
+import { appendFileSync, lstatSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { SDK_GIT, lockChanges, repinManifest } from './lib/sdk-pin.mjs';
@@ -40,7 +44,7 @@ if (manifests.length === 0) {
   process.exit(1);
 }
 
-const problems = [];
+const moves = [];
 for (const lock of tracked.filter((p) => /(^|\/)Cargo\.lock$/.test(p) && read(p).includes(SDK_GIT))) {
   const before = read(lock);
   const sdkPackage = packages(before).find((p) => p.source.startsWith(`git+${SDK_GIT}?`));
@@ -50,12 +54,12 @@ for (const lock of tracked.filter((p) => /(^|\/)Cargo\.lock$/.test(p) && read(p)
   console.log(`  ${lock}: refreshed; ${added.length} crate(s) added, ${dropped.length} dropped`);
   for (const k of added) console.log(`    + ${k}`);
   for (const k of dropped) console.log(`    - ${k}`);
-  for (const m of moved) problems.push(`${lock}: ${m}`);
+  moves.push(...[...moved, ...added.map((k) => `${k} added`), ...dropped.map((k) => `${k} dropped`)].map((m) => `${lock}: ${m}`));
 }
-
-if (problems.length > 0) {
-  for (const p of problems) console.error(`::error::${p}`);
-  console.error('stack-check-pin-sdk: refreshing the SDK moved crates that are not the SDK\'s; a pin move would not.');
-  process.exit(1);
+for (const m of moves) console.log(`::warning title=moves with the SDK::${m}`);
+// For the verdict, which prints every one (stack-check.yml): `moves`, one per line.
+if (process.env.GITHUB_OUTPUT) {
+  const end = `MOVES_${randomBytes(16).toString('hex')}`;
+  appendFileSync(process.env.GITHUB_OUTPUT, `moves<<${end}\n${moves.join('\n')}\n${end}\n`);
 }
 console.log(`stack-check-pin-sdk: ${pins} pin(s) in ${manifests.length} manifest(s) now name ${sha}.`);
