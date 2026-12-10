@@ -2,8 +2,10 @@
 /**
  * The wake key in the app's push worker (public/push-sw.js with public/wake-seal/), real files in
  * a fake scope (sw-harness.ts): the worker makes the device's ML-KEM-768 key pair once, hands the
- * page only its public half, keeps the secret wrapped under a non-extractable key, and drops every
- * push that does not open with it: another key, altered, or no inner layer at all.
+ * page only its public half, keeps the secret wrapped under a non-extractable key, and opens no
+ * push that does not open with it: another key, altered, or no inner layer at all. Such a push
+ * still shows the generic notification, carrying no notice and none of its text: WebKit revokes a
+ * subscription whose push shows nothing (userVisibleOnly), so a drop would end push on iOS.
  */
 import { describe, expect, it } from 'vitest';
 import { WAKE_KEY_LENGTH, wakeKeyFrom } from '../wake-key';
@@ -44,42 +46,47 @@ describe("the device's wake key", () => {
 });
 
 describe('a push that is not a wake sealed to this device', () => {
-  async function dropped(sw: FakeWorker, text: string | null): Promise<string[]> {
+  /** Shown, as every push must be, with the generic text only: no notice for the page, nothing of the payload. */
+  async function unopened(sw: FakeWorker, text: string | null): Promise<string[]> {
+    const before: number = sw.shown.length;
     await sw.fire('push', { data: text === null ? null : textPayload(text) });
-    expect(sw.shown).toEqual([]);
+    expect(sw.shown).toHaveLength(before + 1);
+    expect(sw.shown[before].title).toBe('Citadel Workspaces');
+    expect(sw.shown[before].options).toMatchObject({ body: 'New message', tag: 'citadel-wake', renotify: false, data: { notice: null } });
+    if (text !== null) expect(JSON.stringify(sw.shown[before])).not.toContain(text);
     return sw.warnings;
   }
 
-  it('is dropped when sealed to another key', async () => {
+  it('is not opened when sealed to another key', async () => {
     const sw: FakeWorker = worker();
     await keyOf(sw);
     const seal: WakeSeal = await tenantSeal();
     const stranger: KeyPair = seal.keypair(random(seal.KEYGEN_RANDOM_LEN));
-    expect(await dropped(sw, toBase64url(seal.seal(stranger.publicKey, FETCH_7, random(32))))).toEqual([expect.stringMatching(/rejected/)]);
+    expect(await unopened(sw, toBase64url(seal.seal(stranger.publicKey, FETCH_7, random(32))))).toEqual([expect.stringMatching(/rejected/)]);
   });
 
-  it('is dropped when altered', async () => {
+  it('is not opened when altered', async () => {
     const sw: FakeWorker = worker();
     const seal: WakeSeal = await tenantSeal();
     const sealed: Uint8Array = seal.seal(await keyOf(sw), FETCH_7, random(32));
     sealed[sealed.length - 1] ^= 1;
-    expect(await dropped(sw, toBase64url(sealed))).toEqual([expect.stringMatching(/rejected/)]);
+    expect(await unopened(sw, toBase64url(sealed))).toEqual([expect.stringMatching(/rejected/)]);
   });
 
-  it('is dropped when the inner layer is missing: a bare notice, text, or nothing', async () => {
+  it('is not opened when the inner layer is missing: a bare notice, text, or nothing', async () => {
     const sw: FakeWorker = worker();
     await keyOf(sw);
-    await dropped(sw, toBase64url(FETCH_7));
-    await dropped(sw, 'From Mallory: the launch codes');
-    await dropped(sw, null);
+    await unopened(sw, toBase64url(FETCH_7));
+    await unopened(sw, 'From Mallory: the launch codes');
+    await unopened(sw, null);
     expect(sw.warnings).toEqual([expect.stringMatching(/not-sealed/), expect.stringMatching(/not-sealed/), expect.stringMatching(/not-sealed/)]);
   });
 
-  it('is dropped by a device that has no wake key yet', async () => {
+  it('is not opened by a device that has no wake key yet', async () => {
     const sw: FakeWorker = worker();
     const seal: WakeSeal = await tenantSeal();
     const someone: KeyPair = seal.keypair(random(seal.KEYGEN_RANDOM_LEN));
-    expect(await dropped(sw, toBase64url(seal.seal(someone.publicKey, FETCH_7, random(32))))).toEqual([expect.stringMatching(/no-wake-key/)]);
+    expect(await unopened(sw, toBase64url(seal.seal(someone.publicKey, FETCH_7, random(32))))).toEqual([expect.stringMatching(/no-wake-key/)]);
   });
 });
 
