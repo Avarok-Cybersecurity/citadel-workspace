@@ -100,3 +100,11 @@ chrono = { version = "0.4.34", features = ["serde"] }
 # with quinn-proto 0.11.20+ or quinn 0.12 (see https://github.com/Avarok-Cybersecurity/quinn).
 [patch.crates-io]
 quinn-proto = { git = "https://github.com/Avarok-Cybersecurity/quinn", rev = "5413bbaa53a1df59b25b75da5f572369a0c811f7" }
+# wtransport 0.7.2 plus BiagioFesta/wtransport#334's fixes for #327 and #331. A client's SETTINGS
+# frame that reached the server in two packets, with the CONNECT stream between them, was misread:
+# the driver's `select!` dropped a half-done frame read with the bytes it had consumed, and the
+# connection closed with H3_EXCESSIVE_LOAD (263) or H3_FRAME_UNEXPECTED (261). This workspace's
+# server accepts WebTransport through the SDK. The SDK carries the regression test
+# (native_wt_split_settings_tests.rs) and the same patch; drop all three once a release has it.
+wtransport = { git = "https://github.com/Avarok-Cybersecurity/wtransport", rev = "07c803a0e5e309805e560d329ba2bc960660ac2e" }
+wtransport-proto = { git = "https://github.com/Avarok-Cybersecurity/wtransport", rev = "07c803a0e5e309805e560d329ba2bc960660ac2e" }
