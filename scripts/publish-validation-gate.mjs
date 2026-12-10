@@ -52,9 +52,9 @@ function gather() {
   facts.pulls = api(`repos/${repo}/commits/${sha}/pulls`);
   const pull = facts.pulls.find((p) => p.merge_commit_sha === sha);
   if (!pull) return facts;
-  facts.runs = api(
-    `repos/${repo}/actions/workflows/validate.yml/runs?event=pull_request&head_sha=${pull.head.sha}&per_page=20`,
-  ).workflow_runs;
+  const runsOf = (event, head) =>
+    api(`repos/${repo}/actions/workflows/validate.yml/runs?event=${event}&head_sha=${head}&per_page=20`).workflow_runs;
+  facts.runs = [...runsOf('pull_request', pull.head.sha), ...runsOf('merge_group', sha)];
   facts.evidence = new Map();
   const examined = facts.runs
     .filter((r) => r.conclusion === 'success')

@@ -3705,8 +3705,10 @@ jobs:
       # The tree this run validated, for Publish Images' gate (scripts/publish-validation-gate.mjs).
       # Only reached when every job above succeeded. The gate trusts this record only from a
       # pull_request run for the merged head of a same-repository PR, so the code that wrote it
-      # is that reviewed head merged with master; and it skips re-validation only when this
-      # tree is byte-for-byte the tree master now holds.
+      # is that reviewed head merged with master, or from the merge queue's run of master's own
+      # commit (the queue fast-forwards master to the commit it tested); and it skips
+      # re-validation only when this tree is byte-for-byte the tree master now holds. A
+      # fast-tier run skips jobs, and the gate refuses any run with a job that did not succeed.
       - name: Record the tree this run validated
         env:
           GH_TOKEN: ${{ github.token }}
