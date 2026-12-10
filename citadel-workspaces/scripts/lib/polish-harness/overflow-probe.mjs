@@ -27,6 +27,8 @@ export function clippedUnder(selector) {
   for (const el of [root, ...root.querySelectorAll('*')]) {
     if (el.getClientRects().length === 0 || el.matches('html, body, #root, input, textarea, select, .sr-only')) continue;
     const s = getComputedStyle(el);
+    // sr-only applied at a breakpoint (max-md:sr-only) has another class name; its computed clip is the same.
+    if (s.position === 'absolute' && s.clip === 'rect(0px, 0px, 0px, 0px)') continue;
     if (s.textOverflow === 'ellipsis' || (s.webkitLineClamp !== undefined && s.webkitLineClamp !== 'none')) continue;
     const dy = el.scrollHeight - el.clientHeight;
     const dx = el.scrollWidth - el.clientWidth;

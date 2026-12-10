@@ -20,6 +20,7 @@ import {
     UxIssueTracker,
     sleep, isHeaded,} from '../lib/index.js';
 import { config, isCI } from '../lib/config.js';
+import { chromiumLaunchEnv } from '../lib/chromium-env.js';
 
 /* ── Shared state across serial steps ── */
 
@@ -125,6 +126,7 @@ async function loginWithCredentials(
 test.describe.serial('Login Flow', () => {
     test.beforeAll(async () => {
         browser = await chromium.launch({
+            env: chromiumLaunchEnv(process.env),
             headless: !isHeaded,
             slowMo: isHeaded ? 50 : 0,
             args: [

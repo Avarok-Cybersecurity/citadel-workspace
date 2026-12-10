@@ -17,7 +17,6 @@ import { useEffect, useState } from 'react';
 import * as glue from '../../../vendor/calendar/calendar_glue.js';
 import wasmUrl from '../../../public/calendar/calendar_glue_bg.wasm?url';
 import { ChatCalendarHere } from '@/components/calendar/chat/ChatCalendar';
-import { ChatCalendarButton } from '@/components/calendar/chat/ChatCalendarButton';
 import { P2PChatHeader } from '@/components/p2p/P2PChatHeader';
 import { AppsModal } from '@/components/citadel-apps/marketplace/AppsModal';
 import { AppZoneContext, zoneClaims } from '@/components/office/app-zone/app-zone-environment';
@@ -173,11 +172,11 @@ function Header() {
       <TooltipProvider>
         <WorkspaceContext.Provider value={{ state }}>
           <PermissionsProvider>
-          <P2PChatHeader
+          <P2PChatHeader recent={null} onBack={null}
             peerName={LONG_PEER} peerUsername={LONG_PEER} peerPresence={null} peerTyping={false} isConnected isRegistered paused={false}
             connectionRoute={{ path: 'server_relay', upgrading: false }} supervisor={null}
             onSettingsClick={() => {}} onOpenFiles={() => {}} onShare={() => {}}
-            calendar={<ChatCalendarButton chat={{ kind: 'peer_chat', peer: LONG_PEER }} chatName={LONG_PEER} />}
+            calendar={{ kind: 'peer_chat', peer: LONG_PEER }}
             call={{ canCall: true, inCall: false, capability: { supported: true }, onStartCall: () => {}, onLeave: () => {} }}
           />
           </PermissionsProvider>

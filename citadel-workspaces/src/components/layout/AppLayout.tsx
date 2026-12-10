@@ -32,9 +32,11 @@ export const AppLayout = ({ children }: AppLayoutProps): JSX.Element => {
 
   return (
     <SidebarProvider>
-      {/* `--app-height` is published by keyboard-inset.ts on browsers that do
-          not honour `interactive-widget=resizes-content` (i.e. WebKit), and is
-          absent otherwise — so this is dvh everywhere it already worked.
+      {/* Fixed over the visual viewport: keyboard-inset.ts publishes its height
+          and offset as `--app-height` / `--app-top`, so on iOS (which ignores
+          `interactive-widget=resizes-content`) the composer sits on the keyboard
+          and the document has nothing to scroll. Absent (zoomed in, or no
+          visualViewport) it is the full dynamic viewport, as before.
           `pb-[env(safe-area-inset-bottom)]` keeps the composer's bottom edge out
           of the iPhone home-indicator gesture zone in standalone; iOS reserves
           the status bar for us but not the bottom inset, and the value is 0
@@ -47,7 +49,7 @@ export const AppLayout = ({ children }: AppLayoutProps): JSX.Element => {
           that union could never match and the helper could not recognise a mounted
           app anywhere past login. The two live arms hid it: the union kept working
           on the one page it was used on. */}
-      <div data-testid="app-shell" className="h-[var(--app-height,100dvh)] pb-[env(safe-area-inset-bottom)] flex w-full bg-background text-foreground overflow-hidden">
+      <div data-testid="app-shell" className="fixed inset-x-0 top-[var(--app-top,0px)] h-[var(--app-height,100dvh)] pb-[env(safe-area-inset-bottom)] flex w-full bg-background text-foreground overflow-hidden">
         {/* Before the skip link: a page change that took focus with it restarts here. */}
         <PageChangeFocusTarget />
         {/*

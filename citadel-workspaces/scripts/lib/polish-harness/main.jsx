@@ -1,6 +1,7 @@
 import { createRoot } from 'react-dom/client';
 import '@/index.css';
 import '@/styles/brand-tokens.css';
+import '@/styles/touch-controls.css';
 import { SCENARIOS } from './scenarios.jsx';
 
 const params = new URLSearchParams(location.search);

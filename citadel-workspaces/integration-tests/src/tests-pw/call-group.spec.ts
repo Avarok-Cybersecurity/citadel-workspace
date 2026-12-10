@@ -38,6 +38,7 @@ import {
 import { config } from '../lib/config.js';
 import { connectPair, expectCallLive, CALL_LAUNCH_ARGS } from './call-helpers.js';
 import { acceptGroupInvitation } from '../lib/group-invite.js';
+import { chromiumLaunchEnv } from '../lib/chromium-env.js';
 
 interface UserSession {
   browser: Browser;
@@ -64,7 +65,7 @@ let sessionC: UserSession;
 let groupId: string;
 
 async function createSession(label: 'a' | 'b' | 'c', isFirst: boolean): Promise<UserSession> {
-  const browser = await chromium.launch({ headless: !isHeaded, slowMo: isHeaded ? 50 : 0, args: CALL_LAUNCH_ARGS });
+  const browser = await chromium.launch({ env: chromiumLaunchEnv(process.env), headless: !isHeaded, slowMo: isHeaded ? 50 : 0, args: CALL_LAUNCH_ARGS });
   const context = await browser.newContext({
     storageState: undefined,
     permissions: ['camera', 'microphone'],

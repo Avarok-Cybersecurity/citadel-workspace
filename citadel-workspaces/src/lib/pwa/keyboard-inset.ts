@@ -1,59 +1,74 @@
 /**
- * Make the app shell shrink when the on-screen keyboard opens, on browsers that
- * do not honour `interactive-widget=resizes-content`.
+ * Keep the app shell exactly over what the person can see, keyboard or not.
  *
- * That viewport key is what stops `h-dvh` from keeping its full height while the
- * keyboard covers the bottom of the screen — the chat shell is
- * `overflow-hidden` with the composer as its last flex child, so without it the
- * composer ends up underneath the keyboard. The meta tag in index.html says
- * exactly this.
+ * `interactive-widget=resizes-content` (index.html) makes Chromium shrink the layout viewport when
+ * the on-screen keyboard opens. WebKit ignores that key: on iOS the layout viewport keeps its full
+ * height, the keyboard covers its bottom, and Safari pans the visual viewport down to the focused
+ * field. A shell sized from `100dvh` (or `innerHeight`) then leaves the composer under the keyboard,
+ * or slides the top bar off the screen.
  *
- * But `interactive-widget` is a Chromium-only viewport key. WebKit does not
- * implement it, so on iOS — the platform whose installed PWA is the product's
- * primary mobile surface — the bug the meta tag exists to fix was still live.
+ * `visualViewport` is what the person sees. Its height and its offset into the layout viewport are
+ * published as `--app-height` and `--app-top`, and the shell is `position: fixed` at that top with
+ * that height (AppLayout.tsx), so the composer sits directly on the keyboard, the message list takes
+ * the rest, and nothing in the document is left to scroll. When the keyboard closes the viewport
+ * returns to its full size and offset 0, and so does the shell.
  *
- * `visualViewport` is the cross-browser way to ask how much of the page the user
- * can actually see. Publishing its height as `--app-height` lets the shell use
- * it in place of `100dvh`, in the same measured-CSS-variable style the offline
- * banner already uses for its own height.
+ * While the person has pinch-zoomed, the visual viewport is a zoomed-in window onto the page, not
+ * the room the page has: the variables are cleared so zooming never reflows the shell.
  */
 
-/**
- * Below this, a difference is browser chrome retracting rather than a keyboard.
- * A keyboard takes a large fraction of a phone screen; toolbars are tens of px.
- */
-const KEYBOARD_THRESHOLD_PX: number = 120;
+export interface ViewportReading {
+  readonly height: number;
+  readonly offsetTop: number;
+  readonly scale: number;
+}
 
-export function startKeyboardInsetTracking(): () => void {
-  const viewport: VisualViewport | null | undefined = typeof window !== 'undefined' ? window.visualViewport : undefined;
-  if (!viewport) return () => undefined;
+export interface ShellBox {
+  /** CSS px. */
+  readonly height: number;
+  /** CSS px from the top of the layout viewport. */
+  readonly top: number;
+}
 
-  const root: HTMLElement = document.documentElement;
+/** Above this the person has zoomed in; below it, a scale of 1 read with float noise. */
+const ZOOMED_SCALE: number = 1.01;
 
-  const publish = (): void => {
-    const hidden: number = window.innerHeight - viewport.height;
-    if (hidden > KEYBOARD_THRESHOLD_PX) {
-      // `visualViewport.height` excludes the keyboard, which is the number the
-      // shell needs. Chromium already resizes the layout viewport, so there the
-      // difference stays under the threshold and this never fires — the two
-      // mechanisms do not fight.
-      root.style.setProperty('--app-height', `${Math.round(viewport.height)}px`);
-    } else {
-      // Cleared rather than set to a measured full height, so the shell falls
-      // back to `100dvh` and keeps handling retractable browser chrome itself.
+/** The shell's box for a visual viewport, or null where the shell keeps its layout size (zoomed in). */
+export function shellBoxFor(viewport: ViewportReading): ShellBox | null {
+  if (viewport.scale > ZOOMED_SCALE) return null;
+  return { height: Math.round(viewport.height), top: Math.max(0, Math.round(viewport.offsetTop)) };
+}
+
+/** Where the box is published: the document root's style in the app. */
+export interface ShellBoxSink {
+  publish(box: ShellBox | null): void;
+}
+
+export const rootStyleSink = (root: HTMLElement): ShellBoxSink => ({
+  publish(box: ShellBox | null): void {
+    if (box === null) {
       root.style.removeProperty('--app-height');
+      root.style.removeProperty('--app-top');
+      return;
     }
-  };
+    root.style.setProperty('--app-height', `${box.height}px`);
+    root.style.setProperty('--app-top', `${box.top}px`);
+  },
+});
 
+export function startKeyboardInsetTracking(
+  viewport: VisualViewport | null = typeof window === 'undefined' ? null : window.visualViewport,
+  sink: ShellBoxSink = rootStyleSink(document.documentElement),
+): () => void {
+  if (viewport === null) return () => undefined;
+  const publish = (): void => sink.publish(shellBoxFor(viewport));
   publish();
   viewport.addEventListener('resize', publish);
-  // iOS scrolls the visual viewport rather than resizing it in some states, so
-  // height alone can go stale without a resize event.
+  // iOS pans the visual viewport (a scroll, no resize) to bring the focused field into view.
   viewport.addEventListener('scroll', publish);
-
   return () => {
     viewport.removeEventListener('resize', publish);
     viewport.removeEventListener('scroll', publish);
-    root.style.removeProperty('--app-height');
+    sink.publish(null);
   };
 }
