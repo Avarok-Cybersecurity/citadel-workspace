@@ -67,7 +67,7 @@ function page(s: Script): Page {
     delays, late,
     runMirror: async (): Promise<void> => { const run: (() => void) | null = due; due = null; run?.(); await new Promise((r) => setTimeout(r, 0)); },
     back: (): Promise<InstalledAgentWriter | null> => returnThisPage({
-      inPage, installed: port('installed', s), leaseTtlMs: 30_000, mirrorEveryMs: 10_000, signInWithinMs: 5_000,
+      inPage, installed: port('installed', s), boundAgent: port('installed', s), leaseTtlMs: 30_000, mirrorEveryMs: 10_000, signInWithinMs: 5_000,
       clock: { now: (): number => 10_000, sleep: async (): Promise<void> => undefined }, timer,
       onMirror: (): void => undefined, mirroringStopped: (): void => { s.log.push('mirroring stopped'); },
       watchBinding: (): (() => void) => (): void => undefined,
