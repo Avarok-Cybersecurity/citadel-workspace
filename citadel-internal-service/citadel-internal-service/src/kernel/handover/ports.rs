@@ -3,7 +3,7 @@
 //! in-page agent's store-only standby.
 
 use super::manifest::{digest, RecordDigest};
-use super::unsent::UnsentRows;
+use super::unsent::adopt_keeping_unsent;
 use super::Refusal;
 use crate::kernel::files::AgentFiles;
 use crate::kernel::kept_files::accounts::Accounts;
@@ -114,20 +114,16 @@ impl<R: Ratchet> RecordPort for AccountsPort<R> {
         };
         match bytes {
             Some(bytes) => {
-                let unsent = match self.unsent {
-                    Unsent::Kept => Some(UnsentRows::of(&self.backend, cid).await?),
-                    Unsent::Replaced => None,
+                let adopted = match self.unsent {
+                    Unsent::Kept => adopt_keeping_unsent(&self.backend, cid, bytes).await?,
+                    Unsent::Replaced => self
+                        .backend
+                        .adopt_account_record(bytes)
+                        .await
+                        .map_err(store_error)?,
                 };
-                let adopted = self
-                    .backend
-                    .adopt_account_record(bytes)
-                    .await
-                    .map_err(store_error)?;
                 if adopted != cid {
                     return Err(store_error("an account record filed under another CID"));
-                }
-                if let Some(rows) = unsent {
-                    rows.put_back(&self.backend, cid).await?;
                 }
                 let now = self
                     .backend

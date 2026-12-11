@@ -59,7 +59,7 @@ pub async fn stopped(window: Window, node: JoinHandle<()>) {
 /// `window` has the chat with `peer` open, which has its agent dial them.
 pub async fn opens_chat(window: &mut Window, peer: u64) -> Done {
     let wanted = interest(window.cid, peer, Uuid::new_v4());
-    Ok(common::send(&mut window.sink, wanted).await?)
+    common::send(&mut window.sink, wanted).await
 }
 
 pub async fn says(from: &mut Window, to: u64, what: &str) -> Done {
