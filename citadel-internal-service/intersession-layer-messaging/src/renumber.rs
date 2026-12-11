@@ -202,9 +202,17 @@ where
     }
 }
 
-/// Whether `a` and `b` are one message: a row copied before a stop is the same bytes again.
-fn same<M: Serialize>(a: &M, b: &M) -> bool {
-    match (bincode2::serialize(a), bincode2::serialize(b)) {
+/// Whether the row `there` is `copy`: its sender and contents, rebuilt as a copy is, are the
+/// same bytes. Rebuilt, so a field the store adds or drops does not tell them apart. One that
+/// cannot be encoded counts as another message: moved above it, it is sent twice at worst.
+fn same<M: MessageMetadata + Serialize>(there: &M, copy: &M) -> bool {
+    let rebuilt = M::construct_from_parts(
+        there.source_id(),
+        copy.destination_id(),
+        copy.message_id(),
+        there.contents().clone(),
+    );
+    match (bincode2::serialize(&rebuilt), bincode2::serialize(copy)) {
         (Ok(a), Ok(b)) => a == b,
         _ => false,
     }
