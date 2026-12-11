@@ -12,7 +12,7 @@ import { Textarea } from '@/components/ui/textarea';
 import type { BugReportRequest } from '@/lib/bug-report/request';
 import { contactHandle, gatherReport } from '@/lib/bug-report/gather';
 import { MAX_NOTE_CHARS, fitted, type BugReport } from '@/lib/bug-report/report-model';
-import { sendReport, type SendOutcome } from '@/lib/bug-report/send';
+import { bugReportsPath, sendReport, type SendOutcome } from '@/lib/bug-report/send';
 import { ReportPreview } from './ReportPreview';
 import { ReportSent } from './ReportSent';
 import { describeFailure } from '@/lib/failure-message';
@@ -46,9 +46,9 @@ export function BugReportDialog({ request, onClose }: BugReportDialogProps): JSX
     if (report === null) return;
     setSending(true);
     const ready: BugReport = fitted({ ...report, contact: contactMe ? handle : null });
-    sendReport(fetch.bind(window), ready).then(
+    sendReport(fetch.bind(window), bugReportsPath(document), ready).then(
       setOutcome,
-      (error: unknown): void => setOutcome({ kind: 'refused', sentence: describeFailure(error, 'The report could not be sent.') }),
+      (error: unknown): void => setOutcome({ kind: 'refused', status: null, sentence: describeFailure(error, 'The report could not be sent.') }),
     ).finally((): void => setSending(false));
   };
 

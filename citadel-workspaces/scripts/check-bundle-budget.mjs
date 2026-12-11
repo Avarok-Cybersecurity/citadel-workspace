@@ -510,6 +510,11 @@ const dist = join(root, 'dist');
  *
  * 363.3 -> 363.7 (2026-12-10; measured 363.6), the two entries above (#404 and #400) on top of #393,
  * each first measured from 361.5 without it; each keeps the reason given above.
+ *
+ * 363.3 -> 363.7 (2026-12-11; measured 363.6, and 363.2 with src/ at master in the same tree),
+ * "Report a Bug" in the account menu: BugReportHost sits in the app's shell, so its choice between
+ * the two forms and the second lazy import are on the path. The form itself, its sender and the
+ * menu item are not: they are in the lazy ReportABugDialog, ReportSent and WorkspaceShell chunks.
  */
 const BUDGET_KB = 363.7;
 

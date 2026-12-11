@@ -1,6 +1,6 @@
 /** Shapes that must never leave in a report, and text that must survive redaction intact. */
 import { describe, expect, it } from 'vitest';
-import { redactText, routeTemplate } from '../redact';
+import { redactNote, redactText, routeTemplate } from '../redact';
 
 describe('redactText', () => {
   it.each([
@@ -18,6 +18,14 @@ describe('redactText', () => {
   it('ordinary diagnostic text is left as it was', () => {
     const line: string = 'TypeError: Cannot read properties of undefined (reading \'map\') at render (App.tsx:12)';
     expect(redactText(line)).toBe(line);
+  });
+});
+
+describe('redactNote', () => {
+  it('keeps a plain sentence whole, and removes twelve words of a recovery phrase', () => {
+    const prose: string = 'after opening that file the whole window went blank and never came back';
+    expect(redactNote(prose)).toBe(prose);
+    expect(redactNote('abandon ability able about above absent absorb abstract absurd abuse access accident')).toBe('<redacted>');
   });
 });
 

@@ -59,6 +59,8 @@ fn a_command_missing_or_misusing_a_flag_is_refused() {
         format!("list {CONTROL} --tenant acme"),
         format!("fetch {CONTROL} --limit 5"),
         format!("bugs {CONTROL}"),
+        format!("inbox {CONTROL}"),
+        format!("inbox {CONTROL} --since-ms 0 --id br_1"),
         format!("bugs {CONTROL} --since-ms soon"),
         format!("bug {CONTROL}"),
         format!("bug {CONTROL} --id br_1 --tenant acme"),
@@ -106,7 +108,17 @@ fn the_bug_report_reads_parse_and_go_to_their_routes() {
         other => panic!("{other:?}"),
     };
     let list = action(format!("bugs {CONTROL} --since-ms 5"));
-    assert_eq!(list, SupportAction::ListBugReports { since_ms: 5 });
+    let after = |after_id: Option<&str>| SupportAction::ListBugReports {
+        since_ms: 5,
+        after_id: after_id.map(str::to_string),
+    };
+    assert_eq!(list, after(None));
+    let paged = format!("bugs {CONTROL} --since-ms 5 --after-id br_0123456789abcdef01234567");
+    assert_eq!(action(paged), after(Some("br_0123456789abcdef01234567")));
+    let inbox = format!("inbox {CONTROL} --since-ms 5 --after-id br_1");
+    assert!(
+        matches!(parse(&args(&inbox)), Ok(Command::Inbox { after, .. }) if after.since_ms == 5 && after.after_id.as_deref() == Some("br_1"))
+    );
     assert_eq!(Command::path(&list), "/api/support/bugs");
     let one = action(format!("bug {CONTROL} --id br_0123456789abcdef01234567"));
     assert_eq!(

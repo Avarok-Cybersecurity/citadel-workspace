@@ -28,11 +28,11 @@ function crateVersion(constant: string): number {
   return Number(version?.[1]);
 }
 
-/** Each document's effective date: the terms and the notice changed for browser console logs. */
+/** Each document's effective date: the terms changed for browser console logs, the notice for bug reports. */
 const EFFECTIVE: Readonly<Record<LegalDocumentId, string>> = {
   terms: 'October 23, 2026',
   'customer-terms': 'October 14, 2026',
-  privacy: 'October 23, 2026',
+  privacy: 'December 12, 2026',
   dpa: 'October 14, 2026',
   subprocessors: 'October 14, 2026',
 };
