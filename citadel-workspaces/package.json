@@ -44,6 +44,7 @@
     "check:docs-context-menu": "node scripts/check-docs-context-menu.mjs",
     "check:docs-images": "node scripts/check-docs-images.mjs",
     "check:doc-dock": "node scripts/check-doc-dock-geometry.mjs",
+    "check:chat-tab-memory": "node scripts/check-chat-tab-memory.mjs",
     "check:app-zone": "node scripts/check-app-zone-geometry.mjs",
     "check:app-page": "node scripts/check-app-page.mjs",
     "check:calendar-grid": "node scripts/check-calendar-grid-keyboard.mjs",

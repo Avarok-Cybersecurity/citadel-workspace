@@ -18,7 +18,7 @@ type Model = import('../use-node-tabs').NodeTabsModel;
 
 const usePane = (nodeId: string): Model => useNodeTabs({
   nodeId, chatEnabled: true, nodeMetadata: { app_tabs: ['net.avarok.calendar'] }, workspaceMetadata: { default_app_tabs: [] }, here: INSTALLS_UNKNOWN,
-  writer: { writeNodeTabs: async (): Promise<void> => undefined, setDefaultAppTabs: async (): Promise<void> => undefined },
+  writer: { writeNodeTabs: async (): Promise<void> => undefined, setDefaultAppTabs: async (): Promise<void> => undefined }, memory: null,
 });
 
 describe('a tab asked for from outside its pane', () => {

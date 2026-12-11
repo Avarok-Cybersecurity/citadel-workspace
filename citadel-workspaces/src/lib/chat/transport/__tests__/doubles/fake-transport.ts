@@ -9,6 +9,7 @@
 import { createValueStore } from '@/lib/value-store';
 import type { GroupRestriction } from '@/components/chat/group-restriction';
 import type { LinkPreviewPort } from '@/lib/chat/link-card/link-preview-port';
+import type { TabMemoryPort } from '@/lib/chat/tab-memory/tab-memory-store';
 import { chatFeatures, type StatedFeatures } from '../../features';
 import type {
   ChatKind, ChatMessage, ChatSelf, ChatTransport, DocumentInvitation, DocumentPort, FileOpening, FilePort, FileSendReceipt,
@@ -40,6 +41,8 @@ export interface FakeOptions {
   readonly recordsOnSend: boolean;
   /** Makes link cards; a transport without one sends none. */
   readonly previews?: LinkPreviewPort;
+  /** Where the pane keeps its open tabs; none kept without one. */
+  readonly tabMemory?: TabMemoryPort;
 }
 
 export function fakeTransport(options: FakeOptions): { transport: ChatTransport; recorded: Recorded } {
@@ -96,6 +99,7 @@ export function fakeTransport(options: FakeOptions): { transport: ChatTransport;
     self: options.self,
     // The pane tests here are about sending and reading; the Recent menu has its own (recent-menu tests).
     recent: null,
+    tabMemory: options.tabMemory ?? null,
     counterpart: { name: options.counterpart, username: null, greeting: `Be the first to write in ${options.counterpart}.`, emptyHeading: 'No messages yet' },
     features: chatFeatures(ports, options.stated),
     sendGate: createValueStore<GroupRestriction>('fake-send-gate', options.sendGate),

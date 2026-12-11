@@ -5,6 +5,7 @@
  * (straight to the peer, or into their storage from the send dialog). Every feature is present.
  */
 import type { RecentStore } from '@/lib/chat/recent/recent-store';
+import type { TabMemoryStore } from '@/lib/chat/tab-memory/tab-memory-store';
 import { conversationKeyOf, type ChatPlace } from '@/lib/chat/recent/chat-place';
 import { P2PMessengerManager } from '@/lib/p2p/p2p-messenger-manager';
 import type { ChatPeer } from '@/lib/chat/chat-peer';
@@ -102,9 +103,11 @@ export interface PeerTransportParams {
   readonly opening: OpeningPorts;
   /** Where this account's recently opened documents are kept. */
   readonly recent: RecentStore;
+  /** Where this account's open tabs are kept on this device. */
+  readonly tabMemory: TabMemoryStore;
 }
 
-export function createPeerTransport({ peer, self, opening, recent }: PeerTransportParams): ChatTransport {
+export function createPeerTransport({ peer, self, opening, recent, tabMemory }: PeerTransportParams): ChatTransport {
   const messenger: P2PMessengerManager = P2PMessengerManager.getInstance();
   const ports: Pick<ChatTransport, 'send' | 'status' | 'files' | 'documents' | 'settings'> = {
     send: peerSend(messenger, peer),
@@ -119,6 +122,7 @@ export function createPeerTransport({ peer, self, opening, recent }: PeerTranspo
     conversationKey: conversationKeyOf(place),
     self,
     recent: self === null ? null : recent.forChat(self.cid, place),
+    tabMemory: self === null ? null : tabMemory.forChat(self.cid, place),
     counterpart: { name: peer.name, username: peer.username, greeting: `Say hello to ${peer.name}. Messages are end-to-end encrypted.`, emptyHeading: NO_MESSAGES_YET },
     features: chatFeatures(ports, {
       markdown: true, readReceipts: true, securityLevel: true, retention: true, optimistic: true, namesSenders: true, deliveryTicks: true,

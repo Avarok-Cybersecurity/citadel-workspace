@@ -98,7 +98,7 @@ export function ChatPane({ transport, header, pause, titleBarNote, composerNote 
   const recentMenu: JSX.Element | null = !recent.available ? null : (
     <RecentMenu items={recentList} failure={recent.failure} onOpenMenu={recent.refresh} onOpenItem={openRecent} />
   );
-  const tabBar: JSX.Element = <ChatTabBar tabs={tabs.tabsWithUnread} activeTabId={tabs.activeTabId} onTabSelect={dock.select} onTabClose={tabs.handleCloseTab} onTabRename={tabs.handleRenameDocument} renamable={tabs.renamable} trailing={recentMenu} inTitleBar={documentShown} />;
+  const tabBar: JSX.Element = <ChatTabBar tabs={tabs.tabsWithUnread} activeTabId={tabs.activeTabId} onTabSelect={dock.select} onTabClose={tabs.handleCloseTab} onTabMove={tabs.handleMoveTab} onTabRename={tabs.handleRenameDocument} renamable={tabs.renamable} trailing={recentMenu} inTitleBar={documentShown} />;
   // A row of one tab is not drawn. Its Recent list goes into the composer's "+" (ComposerAddMenu), at every
   // width; the row stays only where the chat has no "+" to hold it.
   const tabRowFolded: boolean = (features.files || features.markdown || features.documents) && !documentShown && tabs.tabsWithUnread.length === 1;

@@ -42,6 +42,7 @@ import { memoryPicturePlan, memoryPictures } from '@/lib/cdoc/pictures/__tests__
 import { defaultAppearanceSettings } from '@/lib/appearance-settings';
 import { NODE_CHAT_IO } from '../polish-harness/scenarios-node-chat.jsx';
 import { harnessRecentStore } from '../harness-recent-store.js';
+import { harnessTabMemory } from '../harness-tab-memory.js';
 import { paintHarnessLook } from '../harness-look';
 import { SECOND_DOCUMENT } from './recent-fixture.js';
 import { LONG_TOKEN_MESSAGES } from './long-tokens.js';
@@ -120,7 +121,7 @@ function DocDock() {
   const tabs = useRoomTabs();
   const transport = useMemo(() => createNodeTransport({
     channelId: 'harness-channel', nodeId: 'harness-node', channelName: 'Engine room', self: { cid: 1n, username: 'me', displayName: 'Me' },
-    sendGate: createValueStore('doc-dock-gate', 'allowed'), io: IO, recent: harnessRecentStore, mintLocalId: () => `local-${Date.now()}`, now: Date.now,
+    sendGate: createValueStore('doc-dock-gate', 'allowed'), io: IO, recent: harnessRecentStore, tabMemory: harnessTabMemory, mintLocalId: () => `local-${Date.now()}`, now: Date.now,
     roster: createValueStore('doc-dock-roster', ROSTER), clock: browserClock, opening: OPENING,
   }), []);
   return (
