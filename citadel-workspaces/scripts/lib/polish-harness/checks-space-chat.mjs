@@ -112,7 +112,7 @@ async function searchIsInTheTopBar({ page, url, viewport }) {
   const hit = bar.others.find((o) => o.left < bar.search.right - 0.5 && bar.search.left < o.right - 0.5 && o.top < bar.search.bottom - 0.5 && bar.search.top < o.bottom - 0.5);
   assert.equal(hit, undefined, 'the search button covers another control of the top bar');
   if (phone) assert.ok(bar.search.width >= 43.5 && bar.search.height >= 43.5, `the search button is ${Math.round(bar.search.width)}x${Math.round(bar.search.height)} on a phone`);
-  else assert.ok(bar.search.width >= 240 && Math.abs((bar.search.left + bar.search.right) / 2 - viewport.width / 2) < viewport.width * 0.2, `the search field is ${Math.round(bar.search.width)}px wide at ${Math.round(bar.search.left)}, not in the middle of the bar`);
+  else assert.ok(bar.search.width >= 240 && Math.abs((bar.search.left + bar.search.right) / 2 - viewport.width / 2) <= 1, `the search field is ${Math.round(bar.search.width)}px wide and centred on ${Math.round((bar.search.left + bar.search.right) / 2)}, not on the window's middle (${viewport.width / 2})`);
   await button.click();
   const input = page.getByTestId('search-input');
   await input.fill('rel');
@@ -123,14 +123,19 @@ async function searchIsInTheTopBar({ page, url, viewport }) {
     return {
       dialog: { left: d.left, top: d.top, width: d.width, height: d.height }, font: parseFloat(getComputedStyle(document.querySelector('[data-testid="search-input"]')).fontSize),
       rows: [...document.querySelectorAll('[role="option"]')].map((o) => o.getBoundingClientRect().height), sideways: document.documentElement.scrollWidth > innerWidth + 0.5,
-      text: document.querySelector('[data-testid="search-dialog"]').innerText,
+      text: document.querySelector('[data-testid="search-dialog"]').innerText, radius: getComputedStyle(document.querySelector('[data-testid="search-dialog"]')).borderTopLeftRadius,
+      scrim: getComputedStyle(document.querySelector('[data-surface="scrim"]') ?? document.body).backgroundColor,
     };
   });
   assert.ok(m.font >= 16, `the search field's text is ${m.font}px`);
   assert.ok(!m.sideways, 'the page scrolls sideways with search open');
+  // The scrim keeps your place: the page shows through it (the material's own scrim, at most .6 opaque).
+  const alpha = Number((m.scrim.match(/[\d.]+\)$/) ?? ['1)'])[0].slice(0, -1));
+  assert.ok(m.scrim.startsWith('rgba') && alpha <= 0.6, `the scrim behind a dialog is ${m.scrim}`);
   assert.ok(!/message/i.test(m.text.replace(/Open Messages/g, '')), 'search speaks of messages it cannot search');
   if (phone) {
     assert.ok(m.dialog.left <= 0.5 && m.dialog.top <= 0.5 && m.dialog.width >= viewport.width - 0.5 && m.dialog.height >= viewport.height - 0.5, `search is ${Math.round(m.dialog.width)}x${Math.round(m.dialog.height)} on a phone, not the whole screen`);
+    assert.equal(m.radius, '0px', `full-screen search has ${m.radius} corners, with the scrim showing behind them`);
     assert.ok(m.rows.every((h) => h >= 43.5), `a result is ${Math.round(Math.min(...m.rows))}px tall on a phone`);
   } else assert.ok(m.dialog.left >= 0 && m.dialog.left + m.dialog.width <= viewport.width && m.dialog.top + m.dialog.height <= viewport.height, 'the search panel leaves the window');
 }

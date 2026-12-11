@@ -5,7 +5,7 @@
  *
  * Matching is the tree filter's (fold-for-search): case and accents are ignored.
  */
-import { searchMatcher } from '@/lib/fold-for-search';
+import { foldForSearch, searchMatcher } from '@/lib/fold-for-search';
 import { searchResults, type SearchResult } from '@/components/layout/sidebar/focused-search';
 import type { DomainNode } from '@/components/layout/sidebar/tree-node-types';
 import type { FileDetails } from '@/components/layout/sidebar/file-details';
@@ -44,6 +44,19 @@ export interface SearchSources {
 /** Rows of one kind shown at once: enough to choose from, few enough to read. */
 export const FOUND_PER_GROUP: number = 6;
 
+/** 0 where the title starts with what was typed, 1 where one of its words does, 2 where it is only inside one. */
+function closeness(title: string, folded: string): number {
+  const name: string = foldForSearch(title);
+  if (name.startsWith(folded)) return 0;
+  return name.split(/[^\p{L}\p{N}]+/u).some((word: string): boolean => word.startsWith(folded)) ? 1 : 2;
+}
+
+/** The closest first; the order the source gave is kept among equals (the sort is stable). */
+function ranked(rows: Found[], query: string): Found[] {
+  const folded: string = foldForSearch(query.trim());
+  return [...rows].sort((a: Found, b: Found): number => closeness(a.title, folded) - closeness(b.title, folded));
+}
+
 const actionRows = (keep: (title: string) => boolean): Found[] =>
   SEARCH_ACTIONS.filter((a): boolean => keep(a.title)).map((a): Found => ({ kind: 'action', id: a.id, title: a.title, context: '' }));
 
@@ -65,5 +78,5 @@ export function findEverything(query: string, sources: SearchSources): FoundGrou
   ];
   return groups
     .filter((group: FoundGroup): boolean => group.rows.length > 0)
-    .map((group: FoundGroup): FoundGroup => ({ heading: group.heading, rows: group.rows.slice(0, FOUND_PER_GROUP) }));
+    .map((group: FoundGroup): FoundGroup => ({ heading: group.heading, rows: ranked(group.rows, query).slice(0, FOUND_PER_GROUP) }));
 }

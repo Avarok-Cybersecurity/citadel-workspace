@@ -80,7 +80,7 @@ export const TopBar = ({ currentWorkspace }: TopBarProps): JSX.Element => {
     // <header>, not a div: this is the app's banner, and it completes the
     // landmark set alongside <nav> and <main> in AppLayout. Without it a screen
     // reader has no way to jump to the workspace switcher or the user menu.
-    <header data-surface="topbar" className="fixed top-[var(--app-top,0px)] left-0 right-0 h-14 bg-background border-b border-border flex items-center justify-between pr-4 z-50">
+    <header data-surface="topbar" className="fixed top-[var(--app-top,0px)] left-0 right-0 h-14 bg-background border-b border-border flex items-center justify-between pr-4 md:pl-4 z-50 md:grid md:grid-cols-[minmax(0,1fr)_minmax(0,420px)_minmax(0,1fr)] md:gap-3">
       {/*
         min-w-0 so this group can shrink. Flex children default to
         min-width:auto, meaning they refuse to go narrower than their content —
@@ -119,9 +119,9 @@ export const TopBar = ({ currentWorkspace }: TopBarProps): JSX.Element => {
         <CitadelLogo variant="mark" height={26} className="mr-1 hidden shrink-0 sm:inline-flex" />
         <WorkspaceSwitcher workspaceName={workspaceName} adminRows={<AdminMenuRows />} />
       </div>
-      {/* shrink-0: the way out of the app never gives way. Search leads: in the middle on a desktop. */}
-      <div className="flex items-center space-x-2 flex-shrink-0 md:flex-1 md:justify-end">
-        <div className="md:mr-auto"><TopBarSearch /></div>
+      {/* Search is the middle of three columns from md (centred on the window). shrink-0: the way out never gives way. */}
+      <TopBarSearch />
+      <div className="flex items-center space-x-2 flex-shrink-0 md:justify-end">
         {/* Internal multi-tab state: shown only with Settings -> Advanced -> Dev mode on. */}
         <DevModeOnly><LeaderIndicator /></DevModeOnly><TopBarAgentDownloadChip />
         <NotificationCenter />

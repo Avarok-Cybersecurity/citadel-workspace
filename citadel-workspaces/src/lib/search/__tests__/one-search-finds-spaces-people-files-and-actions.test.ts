@@ -60,6 +60,11 @@ describe('one search', () => {
     expect(headings(findEverything('a', SOURCES))).not.toContain('Messages');
   });
 
+  it('puts names that start with what was typed first, then words that do, then the rest', () => {
+    const nodes: Record<string, DomainNode> = { ...NODES, incident: node('incident', 'eng', 'Incident review'), pre: node('pre', 'eng', 'Prerelease notes') };
+    expect(titles(findEverything('re', { ...SOURCES, nodes }), 'Spaces')).toEqual(['Release train', 'Incident review', 'Platform reliability', 'Prerelease notes']);
+  });
+
   it('shows at most six of a kind', () => {
     const many: SearchSources = { ...SOURCES, members: Array.from({ length: 20 }, (_: unknown, i: number): WorkspaceMember => member(`ann${i}`, `Ann ${i}`)) };
     expect(titles(findEverything('ann', many), 'People')).toHaveLength(6);

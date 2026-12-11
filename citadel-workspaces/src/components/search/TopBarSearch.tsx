@@ -33,7 +33,7 @@ export function TopBarSearch(): JSX.Element {
     <>
       <button
         type="button" aria-label="Search" aria-keyshortcuts="Control+K Meta+K" data-testid="top-bar-search" onClick={(): void => setOpen(true)}
-        className="inline-flex h-[44px] w-[44px] shrink-0 items-center justify-center gap-2 rounded-md text-foreground/80 hover:bg-primary-accent/15 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring md:h-9 md:w-[min(420px,36vw)] md:justify-start md:border md:border-border md:bg-foreground/5 md:px-3 md:text-sm md:text-muted-foreground"
+        className="inline-flex h-[44px] w-[44px] shrink-0 items-center justify-center gap-2 rounded-md text-foreground/80 hover:bg-primary-accent/15 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring md:h-9 md:w-full md:justify-start md:border md:border-border md:bg-foreground/5 md:px-3 md:text-sm md:text-muted-foreground"
       >
         <SearchIcon className="h-5 w-5 shrink-0 md:h-4 md:w-4" aria-hidden="true" />
         <span className="min-w-0 flex-1 truncate text-left max-md:hidden">Search or jump to</span>

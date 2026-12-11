@@ -49,7 +49,7 @@ export function SearchDialog({ open, onOpenChange, find, onPick }: SearchDialogP
   let index: number = -1;
   return (
     <Dialog open={open} onOpenChange={change}>
-      <DialogContent className={PANEL} data-testid="search-dialog">
+      <DialogContent className={PANEL} data-testid="search-dialog" data-fills-phone="">
         <DialogTitle className="sr-only">Search</DialogTitle>
         <DialogDescription className="sr-only">Type to find a space, a person, a file on this device or something to do.</DialogDescription>
         <div className="flex min-h-[56px] shrink-0 items-center gap-3 border-b border-border pl-4 pr-14">

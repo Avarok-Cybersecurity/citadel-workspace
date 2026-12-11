@@ -21,6 +21,8 @@ const DialogOverlay: React.ForwardRefExoticComponent<React.ComponentPropsWithout
 >(({ className, ...props }, ref) => (
   <DialogPrimitive.Overlay
     ref={ref}
+    // The material's own scrim (styles/material.css) where there is one: light enough to keep your place.
+    data-surface="scrim"
     className={cn(
       "fixed inset-0 z-overlay bg-black/80  data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0",
       className

@@ -121,8 +121,14 @@
 :root:is([data-material='solid'], [data-material='glass']) :is([data-surface='float'], [data-surface-overlay] > *) {
   border-radius: var(--m-r-float);
 }
+/* A layer that is the whole screen on a phone (search) has no corners for the scrim to show behind. */
+@media (max-width: 767px) {
+  :root:is([data-material='solid'], [data-material='glass']) [data-surface='float'][data-fills-phone] {
+    border-radius: 0;
+  }
+}
 /* The overlay's own blur would sit under the card's and double the cost; the scrim is enough. */
-:root:is([data-material='solid'], [data-material='glass']) [data-surface-overlay] {
+:root:is([data-material='solid'], [data-material='glass']) :is([data-surface-overlay], [data-surface='scrim']) {
   background: hsl(var(--m-scrim));
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
