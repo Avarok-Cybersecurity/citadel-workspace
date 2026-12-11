@@ -64,6 +64,15 @@ describe('a person in Members and roles', () => {
     expect(screen.getByTestId('person-role-priya')).toHaveTextContent('Owner. Their role is not below yours');
   });
 
+  it("writes the owner's own role as text: it is not lowered from their own row (control: an admin's own row keeps its picker)", () => {
+    row({ roleId: 'owner', isSelf: true });
+    expect(screen.queryByRole('combobox')).toBeNull();
+    expect(screen.getByTestId('person-role-priya')).toHaveTextContent('Owner. You own this workspace.');
+    cleanup();
+    row({ roleId: 'admin', isSelf: true });
+    expect(screen.getByRole('combobox', { name: 'Role for priya' })).toBeInTheDocument();
+  });
+
   it('writes every role as text for someone who cannot manage roles', () => {
     row({ blocks: { ...FREE, changeRole: 'Only someone who can manage roles can change a role.' } });
     expect(screen.queryByRole('combobox')).toBeNull();

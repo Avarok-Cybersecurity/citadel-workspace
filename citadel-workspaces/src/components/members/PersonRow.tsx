@@ -4,7 +4,7 @@
  *
  * Every rule is the one the space's Members tab uses (member-row-rules, the role ladder) and the
  * sidebar's member menu uses (member-actions-gate): nothing is decided here. A role you cannot
- * change is written as text, with why; an action the server would refuse is listed, dimmed, with
+ * change is written as text, with why (an owner's own among them); an action the server would refuse is listed, dimmed, with
  * its reason under the menu, as in the sidebar.
  */
 import type { RoleDefinition } from 'citadel-workspace-client-ts';
@@ -17,6 +17,9 @@ import { MemberRoleSelect } from '@/components/admin/tabs/MemberRoleSelect';
 import { LAST_MANAGER_REASON, type MemberRowRules } from '@/components/admin/tabs/MemberRow';
 import type { MemberData } from '@/components/admin/types';
 import type { MemberActionBlocks } from '@/components/layout/sidebar/member-actions-gate';
+import { OWNER_ROLE_ID } from '@/lib/workspace-roles/role-ladder';
+
+export const OWN_OWNER_ROLE_REASON: string = 'You own this workspace. Your own role is not changed from this list.';
 
 /** The columns, shared with the header: person, role, spaces, more. A phone leaves the spaces out. */
 export const PERSON_GRID: string = 'grid grid-cols-[minmax(0,1fr)_128px_44px] items-center gap-x-[10px] md:grid-cols-[minmax(0,1.6fr)_150px_minmax(0,1fr)_36px] md:gap-x-[12px]';
@@ -40,7 +43,9 @@ interface PersonRowProps {
 export function PersonRow({ member, isSelf, title, spaces, rules, blocks, isUpdatingRole, onRoleChange, onAction }: PersonRowProps): JSX.Element {
   const name: string = member.name || member.username;
   // Why the role cannot be changed from here, or null when it can: no Manage roles, or their role is not below yours.
-  const roleFixed: string | null = blocks.changeRole ?? rules.actOnBlocked;
+  // And an owner's own role: the server lets an owner step down while someone else can manage roles, which
+  // leaves the workspace without an owner until an admin fills the seat. That is not done by a slip in one's own row.
+  const roleFixed: string | null = blocks.changeRole ?? rules.actOnBlocked ?? (isSelf && member.roleId === OWNER_ROLE_ID ? OWN_OWNER_ROLE_REASON : null);
   const roleName: string = rules.roles?.find((role: RoleDefinition): boolean => role.id === member.roleId)?.name ?? member.roleId ?? 'No role';
   const removeBlocked: string | null = blocks.remove ?? rules.actOnBlocked ?? (rules.isOnlyManager ? LAST_MANAGER_REASON : null);
   const reasons: string[] = [...new Set([blocks.managePermissions, rules.banBlocked, removeBlocked].filter((r: string | null): r is string => r !== null))];
