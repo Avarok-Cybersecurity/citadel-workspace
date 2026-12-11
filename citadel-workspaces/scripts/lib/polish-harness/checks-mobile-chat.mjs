@@ -30,9 +30,10 @@ export async function theHeaderIsOneRow({ page, url }) {
   const status = await header.locator('h3 + div').evaluate((el) => el.getBoundingClientRect().height);
   assert.ok(status <= 24, `the status takes ${status}px: more than one line`);
   assert.equal(await page.getByTestId('chat-tab-messages').count(), 0, 'a whole row for the one "Messages" tab');
-  // Call, video call and one menu (checks-direct-chat measures them at a desktop too); Recent is in the composer's "+".
+  // Call, video call and one menu at a desktop (checks-direct-chat); Recent is in the composer's "+".
   assert.equal(await header.getByTestId('chat-recent').count(), 0, 'the Recent menu is a fourth control in the header');
-  assert.equal(await header.locator('[data-testid="chat-header-actions"] button').count(), 3, 'the header does not hold exactly call, video call and the menu');
+  // No call can be placed here (no agent), so a phone draws the menu alone and the name has the row; the menu says why.
+  assert.deepEqual(await header.locator('[data-testid="chat-header-actions"] button').evaluateAll((bs) => bs.map((b) => b.getAttribute('aria-label'))), ['More chat actions'], 'a phone draws call buttons that cannot be used');
   assert.ok(await header.getByTestId('chat-back').isVisible(), 'the way back to the conversation list is in the header');
   assert.deepEqual(await page.evaluate(smallTargets, ['[data-testid="p2p-chat-header"]', TAP]), [], 'header targets a finger can hit');
   await page.getByTestId('chat-more-actions').click();

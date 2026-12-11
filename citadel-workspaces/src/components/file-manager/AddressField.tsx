@@ -69,7 +69,7 @@ export function AddressField({ tree, path, onOpenFolder }: AddressFieldProps): J
   const crumb = (c: Crumb, i: number): JSX.Element => {
     const last: boolean = i === crumbs.length - 1;
     return (
-      <li key={c.path} className={cn('flex items-center gap-[4px]', last ? 'min-w-0' : 'shrink-0', i > 0 && !last && 'hidden md:flex')}>
+      <li key={c.path} className={cn('flex items-center gap-[4px]', last ? 'min-w-0 coarse:min-w-[62px]' : 'shrink-0', i > 0 && !last && 'hidden md:flex')}>
         {i > 0 && <ChevronRight className="h-[13px] w-[13px] shrink-0 text-muted-foreground" aria-hidden="true" />}
         <button
           type="button"
@@ -102,7 +102,8 @@ export function AddressField({ tree, path, onOpenFolder }: AddressFieldProps): J
       <button
         type="button" onClick={startTyping} disabled={tree === null}
         aria-label="Type a path" data-testid="vfs-path-edit"
-        className="flex h-full min-w-[32px] flex-1 items-center justify-end pr-[8px] text-muted-foreground hover:text-foreground coarse:min-w-[44px]"
+        // On a phone a folded path already has "…", which does the same: two 44px targets for one action did not fit 360px.
+        className={cn('flex h-full min-w-[32px] flex-1 items-center justify-end pr-[8px] text-muted-foreground hover:text-foreground coarse:min-w-[44px]', hasMiddle && 'max-md:hidden')}
       >
         <ChevronDown className="h-[14px] w-[14px]" aria-hidden="true" />
       </button>

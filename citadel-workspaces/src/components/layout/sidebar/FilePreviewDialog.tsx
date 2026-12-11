@@ -79,6 +79,7 @@ function SavedLocation({ path }: { path: string }): JSX.Element {
         <Button
           variant="outline"
           size="sm"
+          className="coarse:min-w-[44px]"
           onClick={copy}
           aria-label={copied ? 'File path copied' : 'Copy file path'}
         >

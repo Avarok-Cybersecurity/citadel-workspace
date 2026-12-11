@@ -57,7 +57,7 @@ export function UserProfileCard({
         <Button
           variant="ghost"
           size="sm"
-          className="absolute right-4 top-4 text-muted-foreground hover:text-foreground hover:bg-accent"
+          className="absolute right-4 top-4 coarse:min-w-[44px] text-muted-foreground hover:text-foreground hover:bg-accent"
           aria-label="Close profile"
           onClick={onClose}
         >

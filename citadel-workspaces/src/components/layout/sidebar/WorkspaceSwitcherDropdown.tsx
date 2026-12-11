@@ -89,7 +89,7 @@ export function WorkspaceSwitcherDropdown({
           ))}
           <DropdownMenuItem
             onClick={() => onAddAccountToWorkspace(workspaces[0].workspaceName ?? workspaceKey, workspaces[0].serverAddress)}
-            className="flex items-center gap-3 py-2 cursor-pointer text-muted-foreground w-full pl-8 group bg-transparent focus:bg-primary-accent/15 focus:text-foreground/80"
+            className="flex items-center gap-3 py-2 min-h-[44px] cursor-pointer text-muted-foreground w-full pl-8 group bg-transparent focus:bg-primary-accent/15 focus:text-foreground/80"
           >
             <Plus className="w-4 h-4" />
             <span className="text-sm">Add another account</span>

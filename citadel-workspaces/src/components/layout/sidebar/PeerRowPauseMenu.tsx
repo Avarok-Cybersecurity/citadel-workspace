@@ -50,7 +50,7 @@ export function PeerRowPauseMenu({ displayName, pause }: { displayName: string; 
           type="button"
           aria-label={`Connection options for ${displayName}`}
           data-testid={`peer-row-menu-${displayName}`}
-          className={cn(ACTIONS_BOX, 'absolute right-0 top-1/2 flex -translate-y-1/2 items-center justify-center rounded text-foreground hover:bg-surface')}
+          className={cn(ACTIONS_BOX, 'coarse:h-[44px] coarse:w-[44px] absolute right-0 top-1/2 flex -translate-y-1/2 items-center justify-center rounded text-foreground hover:bg-surface')}
         >
           <MoreVertical className={ACTIONS_ICON} aria-hidden="true" />
         </button>

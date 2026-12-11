@@ -100,7 +100,7 @@ export function FileManagerTopBar(props: FileManagerTopBarProps): JSX.Element {
           />
           {folder.filterText && (
             <button type="button" aria-label="Clear filter" onClick={() => folder.onFilterChange('')}
-              className="absolute right-[4px] top-1/2 grid h-[24px] w-[24px] -translate-y-1/2 place-items-center rounded text-muted-foreground hover:text-foreground">
+              className="absolute right-[4px] top-1/2 grid h-[24px] w-[24px] -translate-y-1/2 place-items-center rounded coarse:right-0 coarse:h-[44px] coarse:w-[44px] text-muted-foreground hover:text-foreground">
               <X className="h-[13px] w-[13px]" aria-hidden="true" />
             </button>
           )}

@@ -44,7 +44,9 @@ export function rowClass(isSelected: boolean): string {
     'transition-colors',
     'hover:bg-primary-accent/15 hover:text-foreground',
     isSelected
-      ? `${SELECTED_OUTLINE} bg-primary-accent/20 text-primary-accent`
+      // The row's own text colour on the tint: in the accent it measured 4.25 to 4.41:1 on a dark page, under 4.5.
+      // The fill and the outline say which row it is; the words stay as readable as any other row's.
+      ? `${SELECTED_OUTLINE} bg-primary-accent/20 text-foreground`
       : 'text-foreground',
   ].join(' ');
 }

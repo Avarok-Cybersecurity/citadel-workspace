@@ -126,8 +126,8 @@ async function anAppsPageRidesTheKeyboard({ page, url, viewport }) {
 
 /**
  * Every action of the bar is in reach at every width, behind its one "⋯": Edit, Share and
- * Settings are rows of that menu, under the names their buttons had, 44px tall, and open the same
- * thing. The bar itself draws only the menu's button, and Cancel and Save while the page is edited.
+ * Settings are rows of that menu, under the names their buttons had, 44px tall; Settings opens the
+ * Settings page and Share its dialog. The bar itself draws only the menu's button, and Cancel and Save while the page is edited.
  */
 async function everyActionIsInReach({ page, url, viewport }) {
   for (const editing of [false, true]) {
@@ -152,15 +152,12 @@ async function everyActionIsInReach({ page, url, viewport }) {
       const b = await item.boundingBox();
       assert.ok(b.height >= 43.5 && b.x >= 0 && b.x + b.width <= viewport.width + 0.5, `${where}: a menu item is ${r(b.width)}x${r(b.height)} at ${r(b.x)}`);
     }
+    // Settings is a page: the row takes the person to it (it was a dialog over the space).
     await page.getByRole('menuitem', { name: 'Settings', exact: true }).click();
-    const dialog = page.getByRole('dialog');
-    await dialog.waitFor({ state: 'visible' });
-    await settled(page);
-    await dialog.getByRole('button', { name: 'Close' }).click();
-    await dialog.waitFor({ state: 'hidden' });
-    await page.waitForFunction(() => document.activeElement?.getAttribute('data-testid') === 'office-more', undefined, { timeout: 2000 })
-      .catch(() => assert.fail(`${where}: closing what the menu opened does not give focus back to the menu's button`));
-    // The menu and the dialog each hold the page while open: let go, the bar answers a tap again.
+    await page.waitForFunction(() => document.querySelector('[data-testid="harness-location"]')?.textContent === '/settings/profile', undefined, { timeout: 5000 })
+      .catch(async () => assert.fail(`${where}: "Settings" did not open the Settings page; the router is at ${await page.getByTestId('harness-location').textContent()}`));
+    await page.getByRole('menu').waitFor({ state: 'detached' });
+    // The menu held the page while open: let go, the bar answers a tap again.
     await named('More actions').click();
     await page.getByRole('menuitem', { name: 'Share Technology', exact: true }).click();
     await page.getByRole('dialog').waitFor({ state: 'visible' });

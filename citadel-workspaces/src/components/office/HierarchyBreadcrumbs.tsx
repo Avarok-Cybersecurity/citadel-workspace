@@ -44,7 +44,7 @@ export function HierarchyBreadcrumbs({ path, current, onSelect, foldOnPhone, cur
               type="button"
               onClick={(): void => onSelect(level.id)}
               title={[level.kind, level.name].filter(Boolean).join(' ')}
-              className="min-h-[28px] min-w-[28px] max-w-[180px] truncate rounded px-1 text-sm text-muted-foreground transition-colors hover:text-primary-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              className="min-h-[28px] min-w-[28px] coarse:min-h-[44px] coarse:min-w-[44px] max-w-[180px] truncate rounded px-1 text-sm text-muted-foreground transition-colors hover:text-primary-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             >
               {level.name}
             </button>

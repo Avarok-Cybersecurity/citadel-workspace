@@ -20,7 +20,7 @@ export function AgentUpdateRow(): JSX.Element | null {
     <div className={SETTING_BLOCK} data-testid="agent-update-settings">
       <AutoUpdateToggle checked={settings.autoInstall} onChange={updater.setAutoInstall} description={versionLine(settings, updater.update)} />
       <div className="flex items-center justify-between gap-3">
-        {shown ? <p role="alert" className="text-xs text-destructive">{shown}</p> : <span />}
+        {shown ? <p role="alert" className="text-xs text-destructive-emphasis">{shown}</p> : <span />}
         <CheckNowButton checking={updater.checking} onCheck={updater.check} />
       </div>
     </div>

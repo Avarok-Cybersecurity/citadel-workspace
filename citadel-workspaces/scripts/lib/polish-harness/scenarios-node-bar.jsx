@@ -11,7 +11,7 @@
  * `node-app-page`: a node whose page is an installed app's (AppNodePage), with its chat beside it.
  */
 import { useEffect, useState } from 'react';
-import { MemoryRouter } from 'react-router-dom';
+import { MemoryRouter, useLocation } from 'react-router-dom';
 import { startKeyboardInsetTracking } from '@/lib/pwa/keyboard-inset';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { WorkspaceProvider } from '@/contexts/WorkspaceContext';
@@ -42,6 +42,12 @@ function Beside({ children }) {
   return children;
 }
 
+/** Where the router is, for a check of something that navigates: the harness draws one page whatever the path. */
+function Where() {
+  const { pathname } = useLocation();
+  return <output data-testid="harness-location" className="sr-only">{pathname}</output>;
+}
+
 function InApp({ nodeId, nodes, children }) {
   // As main.tsx starts it for the app: the shell follows the visual viewport.
   useEffect(() => startKeyboardInsetTracking(), []);
@@ -50,6 +56,7 @@ function InApp({ nodeId, nodes, children }) {
     <MemoryRouter initialEntries={[`/workspace?nodeId=${nodeId}`]}>
       <WorkspaceProvider state={state}><PermissionsProvider><ConfirmDialogProvider><TooltipProvider>
         <AppLayout>{children}</AppLayout>
+        <Where />
       </TooltipProvider></ConfirmDialogProvider></PermissionsProvider></WorkspaceProvider>
     </MemoryRouter>
   );

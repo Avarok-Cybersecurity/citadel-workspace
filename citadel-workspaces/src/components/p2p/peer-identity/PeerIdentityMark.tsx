@@ -52,7 +52,7 @@ export function PeerIdentityMark({ peerName, view, onAccept }: PeerIdentityMarkP
         title={IDENTITY_COPY.markHint[kind]}
         data-testid="peer-identity-mark"
         data-kind={kind}
-        className={`inline-flex min-h-[24px] items-center gap-1 rounded-full px-1.5 font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${TONE[kind]}`}
+        className={`inline-flex min-h-[24px] coarse:min-h-[44px] items-center gap-1 rounded-full px-1.5 font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${TONE[kind]}`}
       >
         <Icon className="h-3 w-3" aria-hidden="true" />
         {IDENTITY_COPY.mark[kind]}
