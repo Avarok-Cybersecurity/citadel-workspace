@@ -35,6 +35,7 @@ function settings(over: Partial<InPageAgentSettings> = {}): InPageAgentSettings 
         leaseTtlMs: 15_000,
         rtcPageHost: null,
         networkSignals: { subscribe: () => () => undefined },
+        liveness: { quietMs: 10_000, answerMs: 8_000, graceMs: 2_000 },
         directPathPolicy: DIRECT_PATH,
         browser: { storage: writableOpfs, indexedDb: { open: () => ({}) } },
         ...over,

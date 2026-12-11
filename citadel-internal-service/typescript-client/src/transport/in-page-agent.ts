@@ -9,6 +9,7 @@ import { probeAgentStore, type IndexedDbSurface, type StorageProbeSurface } from
 import type { RtcPageHostDeps } from './rtc-page-types.js';
 import type { NetworkSignals } from './network-signals.js';
 import { StandbyAgent } from './standby-agent.js';
+import type { AgentLivenessPolicy } from './agent-liveness.js';
 
 /**
  * How long a starting agent waits for another over the same store to let it go. A reload ends
@@ -46,6 +47,8 @@ export interface InPageAgentSettings {
     readonly rtcPageHost: RtcPageHostDeps | null;
     /** The browser's network signals (`browserNetworkSignals`), forwarded to the agent's network watch. */
     readonly networkSignals: NetworkSignals;
+    /** When an agent that has gone silent is asked, and when it is replaced (agent-liveness.ts). */
+    readonly liveness: AgentLivenessPolicy;
     /**
      * When a direct P2P route carries traffic: once a sealed probe has round-tripped, sent every
      * `probeIntervalMs`; it is demoted to the relay when no probe is answered for `probeTimeoutMs`
@@ -65,6 +68,7 @@ export interface InPageAgent {
     /** The page host `agent.webrtc` asks for, or null: `createAgentTransport` needs exactly this. */
     readonly rtcPageHost: RtcPageHostDeps | null;
     readonly networkSignals: NetworkSignals;
+    readonly liveness: AgentLivenessPolicy;
     /** False when the agent runs in memory: nothing survives a reload, and no standby exists. */
     readonly durable: boolean;
     /** Starts a standby over the same store, while the installed agent is the writer. */
@@ -108,6 +112,7 @@ export async function createInPageAgent(settings: InPageAgentSettings): Promise<
         readyTimeoutMs,
         rtcPageHost: settings.rtcPageHost,
         networkSignals: settings.networkSignals,
+        liveness: settings.liveness,
         durable: store !== null,
         startStandby: () => StandbyAgent.start(settings.createWorker, base, readyTimeoutMs),
     };

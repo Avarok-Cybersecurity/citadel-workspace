@@ -34,7 +34,7 @@ export interface RecordedCall { method: 'PUT' | 'GET'; slot: PairingSlot; status
 
 export interface MemoryDropBox extends DropBox {
   calls: RecordedCall[];
-  /** The next call of `method` on `slot` answers `status` instead (429 carries retry-after 1). */
+  /** The next call of `method` on `slot` answers `status` instead (429 carries retry-after 1; 0 is no answer at all). */
   refuseNext: (method: 'PUT' | 'GET', slot: PairingSlot, status: number) => void;
   /** Changes what waits in a slot, as something between the two devices might. */
   tamper: (digestHex: string, slot: PairingSlot, change: (body: Uint8Array) => Uint8Array) => void;
@@ -50,7 +50,7 @@ export function memoryDropBox(): MemoryDropBox {
     if (status === undefined) return;
     refusals.delete(`${method} ${slot}`);
     calls.push({ method, slot, status });
-    const problem: DropBoxProblem = status === 409 ? 'already-written' : status === 413 ? 'too-large' : status === 429 ? 'busy' : 'refused';
+    const problem: DropBoxProblem = status === 409 ? 'already-written' : status === 413 ? 'too-large' : status === 429 ? 'busy' : status === 0 ? 'unreachable' : 'refused';
     throw new DropBoxRefusal(problem, `answered ${status}`, status === 429 ? 1 : null);
   };
   return {

@@ -82,4 +82,7 @@ async function everyDialogAnswerIsReachable({ page, url }) {
   assert.deepEqual(failures, []);
 }
 
+// Positions and movement only: see `colourBlind` in run-checks.mjs.
+everyDialogAnswerIsReachable.colourBlind = true;
+
 export const DIALOG_FOOTER_CHECKS = { everyDialogAnswerIsReachable };

@@ -77,9 +77,9 @@ describe('a session whose server link is down', () => {
 
 describe('the code a notice shows', () => {
   it('is one short stable code per kind, none shared', () => {
-    const kinds: OutageKind[] = ['reconnect-slow', 'server-unreachable', 'workspace-timeout'];
+    const kinds: OutageKind[] = ['reconnect-slow', 'server-unreachable', 'workspace-timeout', 'session-not-back'];
     const codes: string[] = kinds.map((kind: OutageKind): string => OUTAGE_CODE[kind]);
-    expect(codes).toEqual(['CW-LINK-SLOW', 'CW-SRV-UNREACHABLE', 'CW-LOAD-TIMEOUT']);
+    expect(codes).toEqual(['CW-LINK-SLOW', 'CW-SRV-UNREACHABLE', 'CW-LOAD-TIMEOUT', 'CW-SESSION-NOT-BACK']);
     expect(new Set(codes).size).toBe(kinds.length);
     for (const code of codes) expect(code).toMatch(/^CW-[A-Z]+(-[A-Z]+)*$/);
   });

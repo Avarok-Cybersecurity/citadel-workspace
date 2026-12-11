@@ -50,9 +50,19 @@ describe('the outage notice, per cause', () => {
     expect(screen.getByTestId('service-unavailable').textContent).not.toMatch(/\bat \w+ \(|Error:/);
   });
 
+  it('a session not signed back in: says so, with Try again and a way to sign in', () => {
+    const retry: Mock<() => void> = vi.fn<() => void>();
+    render(<ServiceUnavailable kind="session-not-back" onRetry={retry} />);
+    expect(title()).toBe('Citadel couldn’t sign you back in. Try again, or sign in with your password.');
+    expect(screen.getByTestId('service-unavailable-code').textContent).toBe('CW-SESSION-NOT-BACK');
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    expect(retry).toHaveBeenCalledTimes(1);
+    expect(screen.getAllByRole('button').length).toBeGreaterThan(1);
+  });
+
   it('offline: says so for every kind, never the server’s sentence', () => {
     vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
-    for (const kind of ['reconnect-slow', 'server-unreachable', 'workspace-timeout'] as const satisfies readonly OutageKind[]) {
+    for (const kind of ['reconnect-slow', 'server-unreachable', 'workspace-timeout', 'session-not-back'] as const satisfies readonly OutageKind[]) {
       render(<ServiceUnavailable kind={kind} onRetry={(): void => undefined} />);
       expect(title()).toBe(OWNER_COPY.offline);
       expect(screen.getByTestId('service-unavailable').textContent).not.toContain(OWNER_COPY.server);

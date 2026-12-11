@@ -14,6 +14,7 @@ export { AgentLeaseHeldError, AgentStoreHeldError } from './transport/agent-erro
 export { StandbyAgent } from './transport/standby-agent.js';
 export { createInPageAgent, NoDurableAgentStoreError, IN_PAGE_STORE_LOCK_WAIT_MS } from './transport/in-page-agent.js';
 export type { InPageAgent, InPageAgentSettings } from './transport/in-page-agent.js';
+export type { AgentLivenessPolicy } from './transport/agent-liveness.js';
 export {
     exportAccountRecords,
     importAccountRecords,

@@ -52,7 +52,7 @@ export function shouldLeaveForConnect(inputs: LoaderInputs): boolean {
 }
 
 function spinnerMessage(inputs: LoaderInputs): string {
-  if (inputs.isAutoClaiming) return 'Connecting to session...';
+  if (inputs.isAutoClaiming) return 'Opening your workspace…';
   if (inputs.reconnectingTo !== null) return inputs.keptTreeLocked ? `${reconnectingMessage(inputs.reconnectingTo)} ${LOCKED_TREE_NOTICE}` : reconnectingMessage(inputs.reconnectingTo);
   if (inputs.workspaceDataTimeout) return 'Workspace data is taking longer than expected...';
   if (inputs.loadingTimeout) return 'Checking connection...';

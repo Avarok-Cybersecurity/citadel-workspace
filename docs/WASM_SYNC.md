@@ -211,7 +211,8 @@ node scripts/dispatch-workflow.mjs --repo Avarok-Cybersecurity/citadel-workspace
 
 CI's job **The agent's version moves with the agent** (`agent-release-in-step`, running
 `scripts/agent-release-state.mjs --pr`) fails a PR with `needs-bump` when it changes any path in
-`AGENT_INPUTS` (in that script) while `citadel-workspace-internal-service/Cargo.toml` still claims
+`AGENT_INPUTS` (in that script; `scripts/lib/in-no-agent.mjs` names the few page-only paths left
+out) while `citadel-workspace-internal-service/Cargo.toml` still claims
 the version that is already released: deploying it would serve a site that expects an agent nobody
 can download.
 

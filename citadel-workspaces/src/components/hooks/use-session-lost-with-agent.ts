@@ -3,6 +3,8 @@ import { eventEmitter } from '@/lib/event-emitter';
 import { connectionManager } from '@/lib/connection';
 import { getCurrentCid } from '@/lib/p2p/current-cid';
 import { watchForSessionLostWithAgent } from '@/lib/connection/sessions-lost-with-agent';
+import { agentMode } from '@/lib/mobile-onboarding/agent-mode';
+import { KEPT_SESSION_RETRY } from '@/lib/sessions/expected-session';
 import type { ToastOptions } from '@/hooks/use-toast';
 import type { AgentSocketState } from '@/lib/multi-instance/agent-socket-state';
 
@@ -22,6 +24,8 @@ export function useSessionLostWithAgent(toast: (options: ToastOptions) => unknow
       return connectionManager.getActiveSessionsResult();
     },
     wait: (ms: number) => new Promise<void>((resolve) => { setTimeout(resolve, ms); }),
+    comesBack: () => agentMode.get() === 'worker',
+    comeBackRetry: KEPT_SESSION_RETRY,
     notifySessionLost: () => {
       toast({
         id: 'session-lost-with-agent',

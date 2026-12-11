@@ -15,19 +15,23 @@ import type { AgentSocketState } from '@/lib/multi-instance/agent-socket-state';
 
 type Handler = (state: AgentSocketState) => void;
 
-interface Harness { deps: SessionLostDeps; fire: (event: 'down' | 'up') => Promise<void>; notify: Mock }
+interface Harness { deps: SessionLostDeps; fire: (event: 'down' | 'up') => Promise<void>; notify: Mock; asked: () => number }
 
-function harness(opts: { currentCid: bigint | null; sessions: ActiveSessionsResult }): Harness {
+function harness(opts: { currentCid: bigint | null; sessions: ActiveSessionsResult; later?: ActiveSessionsResult[]; inPage?: true }): Harness {
   const handlers: Handler[] = [];
   const notify: Mock = vi.fn();
+  let asked: number = 0;
   const deps: SessionLostDeps = {
     onAgentSocket: (handler: Handler) => {
       handlers.push(handler);
       return () => undefined;
     },
     currentCid: async () => opts.currentCid,
-    activeSessions: async () => opts.sessions,
+    activeSessions: async () => { asked += 1; return asked === 1 ? opts.sessions : opts.later?.[asked - 2] ?? opts.sessions; },
     wait: async () => undefined,
+    comesBack: () => opts.inPage === true,
+    // Test policy: four attempts are enough to tell a retry from a give-up.
+    comeBackRetry: { maxAttempts: 4, baseDelayMs: 250, maxDelayMs: 4000 },
     notifySessionLost: notify,
   };
   const fire = async (event: 'down' | 'up'): Promise<void> => {
@@ -35,7 +39,7 @@ function harness(opts: { currentCid: bigint | null; sessions: ActiveSessionsResu
     // The check runs detached from the emit, as it does under the real emitter.
     await new Promise<void>((resolve) => { setTimeout(resolve, 0); });
   };
-  return { deps, fire, notify };
+  return { deps, fire, notify, asked: () => asked };
 }
 
 const session: (cid: bigint) => SessionInformation = (cid: bigint): SessionInformation => ({ cid } as unknown as SessionInformation);
@@ -77,5 +81,32 @@ describe('a session lost with the agent', () => {
     await h.fire('down');
     await h.fire('up');
     expect(h.notify).not.toHaveBeenCalled();
+  });
+
+  // The in-page agent signs its kept sessions in again after it starts, and nobody is told when.
+  it('is not announced while the in-page agent may still sign it in', async () => {
+    const none: ActiveSessionsResult = { ok: true, sessions: [], signedOut: [] };
+    const h: Harness = harness({ currentCid: 7n, inPage: true, sessions: none, later: [none, { ok: true, sessions: [session(7n)], signedOut: [] }] });
+    watchForSessionLostWithAgent(h.deps, 0);
+    await h.fire('down');
+    await h.fire('up');
+    expect(h.asked()).toBe(3);
+    expect(h.notify).not.toHaveBeenCalled();
+  });
+
+  it('is announced when the in-page agent never signs it in, or says the server signed it out', async () => {
+    const never: Harness = harness({ currentCid: 7n, inPage: true, sessions: { ok: true, sessions: [], signedOut: [] } });
+    watchForSessionLostWithAgent(never.deps, 0);
+    await never.fire('down');
+    await never.fire('up');
+    expect(never.asked()).toBe(4);
+    expect(never.notify).toHaveBeenCalledTimes(1);
+
+    const out: Harness = harness({ currentCid: 7n, inPage: true, sessions: { ok: true, sessions: [], signedOut: [{ cid: 7n, username: 'alice', reason: 'refused' }] } });
+    watchForSessionLostWithAgent(out.deps, 0);
+    await out.fire('down');
+    await out.fire('up');
+    expect(out.asked()).toBe(1);
+    expect(out.notify).toHaveBeenCalledTimes(1);
   });
 });

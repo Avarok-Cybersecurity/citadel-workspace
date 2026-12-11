@@ -12,6 +12,7 @@ import { describe, it, expect } from 'vitest';
 import { cidsToClaim, installFollowerSessionClaims, readClaimOutcome } from '../follower-session-claims';
 import type { InstanceInfo } from '../instance-manager-types';
 import { isGoneFromTheAgent, isOwnedByALiveConnection } from '@/lib/sessions/claim-session';
+import { KEPT_SESSION_RETRY } from '@/lib/sessions/expected-session';
 
 type Handler = (payload: unknown) => void;
 
@@ -53,6 +54,10 @@ function world(tabs: InstanceInfo[], opts: { leader: boolean; ownedByThisConnect
     isOwnedByALiveConnection,
     isGoneFromTheAgent,
     reportFailure: (cid: bigint): void => { failures.push(cid); },
+    // An installed agent's "not found" is final; the in-page one's is in a-replacement-agents-sessions-are-claimed-once-back.test.ts.
+    comesBack: (): boolean => false,
+    comeBackRetry: KEPT_SESSION_RETRY,
+    wait: async (): Promise<void> => undefined,
     noteGone: (cid: bigint): void => { gone.push(cid); },
     requestReports: (): void => { reportRequests += 1; },
     unregister: (instanceId: string): void => {

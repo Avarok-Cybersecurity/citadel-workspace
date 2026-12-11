@@ -8,6 +8,7 @@ import { MessageChannel, type MessagePort } from 'node:worker_threads';
 import { StandbyAgent } from './standby-agent.js';
 import { AgentStoreHeldError } from './agent-errors.js';
 import type { InPageAgentConfig, WorkerLike } from './agent-transport.js';
+import { until } from './test-until.js';
 
 const STORE: Omit<InPageAgentConfig, 'role'> = {
     stun_servers: ['a:1', 'b:2', 'c:3'],
@@ -19,7 +20,7 @@ const STORE: Omit<InPageAgentConfig, 'role'> = {
     direct_path: { probe_interval_ms: 2000, probe_timeout_ms: 10000, ack_timeout_ms: 10000 },
 };
 // Test bound (PCND): long enough for a loaded runner, short enough to fail fast.
-const READY_MS = 500;
+const READY_MS = 10_000;
 
 const open: MessagePort[] = [];
 afterEach(() => open.splice(0).forEach((p) => p.close()));
@@ -40,7 +41,6 @@ function channel(): { worker: WorkerLike & { terminated: boolean }; agent: Messa
     return { worker, agent: port2, received };
 }
 
-const tick = () => new Promise((r) => setTimeout(r, 20));
 const lease = { GetWriterLease: { request_id: 'r' } };
 const answer = (n: number) => ({ kind: 'handover', response: { WriterLeaseState: { cid: 0n, lease: null, request_id: `${n}` } } });
 
@@ -56,7 +56,7 @@ describe('standby agent', () => {
         agent.postMessage(answer(2));
         assert.equal(((await first) as { WriterLeaseState: { request_id: string } }).WriterLeaseState.request_id, '1');
         assert.equal(((await second) as { WriterLeaseState: { request_id: string } }).WriterLeaseState.request_id, '2');
-        await tick();
+        await until('the start and a request', () => received.length > 1);
         assert.deepEqual((received[0] as { config: InPageAgentConfig }).config.role, { kind: 'standby' });
         assert.equal((received[1] as { kind: string }).kind, 'handover');
     });

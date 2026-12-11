@@ -13,6 +13,7 @@ import { restrictionText } from '@/components/chat/group-restriction';
 import { NewMessagesPill } from '@/components/chat/NewMessagesPill';
 import { ChatTabBar } from '@/components/p2p/ChatTabBar';
 import { ComposeContextBanner } from '@/components/p2p/ComposeContextBanner';
+import { NotSentNotice } from './NotSentNotice';
 import { ChatDocumentPane } from '@/components/p2p/chat-document/ChatDocumentPane';
 import type { ChatDocumentOpening } from '@/components/p2p/chat-document/chat-document-opening';
 import { LiveDocumentModal } from '@/components/p2p/LiveDocumentModal';
@@ -156,6 +157,7 @@ export function ChatPane({ transport, header, pause, titleBarNote, headerCarries
             <NewMessagesPill count={pane.stick.unseen} onView={pane.stick.reveal} />
             </div>
             <ServerUploadStatus view={fileSend.fileTransfer.upload} />
+            <NotSentNotice reason={compose.inputMessage.trim() === '' ? null : compose.notSent} onRetry={pane.submit} />
             <ComposeContextBanner replyingTo={compose.replyingTo} editingMessage={compose.editingMessage} onCancel={compose.cancelComposeContext} />
             {restricted !== null ? (
               // A role without the permission gets the reason, not a box that silently refuses.

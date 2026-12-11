@@ -10,7 +10,8 @@
 mod support;
 
 use intersession_layer_messaging::{
-    DynamicCompression, FrameExtensions, IlmOptions, MessageMetadata, PIGGYBACK_ACK_WINDOW,
+    DynamicCompression, FrameExtensions, IlmOptions, MessageMetadata, PIGGYBACK_ACK_EVERY,
+    PIGGYBACK_ACK_WINDOW,
 };
 use std::time::{Duration, Instant};
 use support::pair::{outbound_is_empty, pair, receive, settled, standalone_acks};
@@ -154,10 +155,14 @@ async fn a_lost_carrier_frame_is_recovered_by_retransmission() {
     );
 }
 
+/// By what each ACK covered, not by how long the burst took: a slow machine lets the window pass
+/// more often, so its ACKs leave earlier than they need to, and never later.
 #[citadel_io::tokio::test]
 async fn a_burst_is_not_throttled_by_the_ack_window() {
     let (alice, mut bob) = pair(PIGGYBACK, PIGGYBACK).await;
     const BURST: usize = 48;
+    // Alice has eight messages in flight at most (SEND_WINDOW).
+    const HALF_HER_WINDOW: usize = 4;
     let started = Instant::now();
     for n in 0..BURST {
         alice
@@ -166,20 +171,42 @@ async fn a_burst_is_not_throttled_by_the_ack_window() {
             .await
             .expect("send");
     }
+    let mut delivered = Vec::with_capacity(BURST);
     for _ in 0..BURST {
-        receive(&mut bob.inbox, Duration::from_secs(5)).await;
+        let message = receive(&mut bob.inbox, Duration::from_secs(30)).await;
+        delivered.push(message.message_id());
     }
-    assert!(eventually(Duration::from_secs(5), || outbound_is_empty(&alice.backend)).await);
-    let elapsed = started.elapsed();
-    let acks = standalone_acks(&bob.wire.sent().await);
-    // One ACK per PIGGYBACK_ACK_EVERY deliveries, not one per window timer:
-    // held for the timer each time, six windows would cost six timers.
     assert!(
-        acks <= BURST / 2,
-        "{acks} ACKs for {BURST} messages; piggybacking should at least halve them"
+        eventually(Duration::from_secs(30), || outbound_is_empty(
+            &alice.backend
+        ))
+        .await
     );
-    assert!(
-        elapsed < PIGGYBACK_ACK_WINDOW * (BURST as u32 / 8),
-        "{BURST} messages took {elapsed:?}: the ACK window is throttling the send window"
-    );
+
+    // By id: the order two ACKs reach the wire in says nothing about which was decided first.
+    let mut acks = std::collections::BTreeMap::new();
+    for sent in bob.wire.sent().await {
+        if let Kind::Ack(id) = sent.kind {
+            acks.entry(id).or_insert(sent.at);
+        }
+    }
+    let mut acknowledged = 0;
+    for (id, at) in acks {
+        let through = delivered.iter().filter(|d| **d <= id).count();
+        let covers = through - acknowledged;
+        acknowledged = through;
+        // Were a whole window of hers held for the timer, she would stand still until it fired,
+        // once per eight messages.
+        assert!(
+            covers <= HALF_HER_WINDOW,
+            "an ACK was held until it covered {covers} messages: the ACK window is throttling the send window"
+        );
+        // One that covers fewer than a count releases went alone because the timer fired.
+        let after = at.duration_since(started);
+        assert!(
+            covers == 0 || covers == PIGGYBACK_ACK_EVERY as usize || after >= PIGGYBACK_ACK_WINDOW,
+            "an ACK for {covers} message(s) went alone after {after:?}, before the window could have passed"
+        );
+    }
+    assert_eq!(acknowledged, BURST, "every message was acknowledged");
 }

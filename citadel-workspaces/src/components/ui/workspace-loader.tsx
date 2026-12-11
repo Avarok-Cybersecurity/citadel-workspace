@@ -73,6 +73,10 @@ export const WorkspaceLoader: React.FC<WorkspaceLoaderProps> = ({ children }) =>
   // Where the agent on this computer is started or installed (app-routes.tsx).
   const onAgentUnreachable: () => void = useCallback((): void => { void navigate('/agent'); }, [navigate]);
 
+  // The in-page agent is up without this tab's session: said on the page, with a way to try again.
+  const [notBack, setNotBack] = useState(false);
+  const onNotBack: () => void = useCallback((): void => setNotBack(true), []);
+
   // Check for dev mode
   const urlParams: URLSearchParams = new URLSearchParams(window.location.search);
   const isDevMode: boolean = urlParams.get('dev') === 'true' && import.meta.env.VITE_DEV_MODE === 'true';
@@ -92,6 +96,7 @@ export const WorkspaceLoader: React.FC<WorkspaceLoaderProps> = ({ children }) =>
     onHeldElsewhere: heldElsewhere.offer,
     onSessionEnded,
     onAgentUnreachable,
+    onNotBack,
   });
 
   useEffect(() => {
@@ -134,7 +139,7 @@ export const WorkspaceLoader: React.FC<WorkspaceLoaderProps> = ({ children }) =>
     keptTree: kept.kind === 'kept',
     keptTreeLocked: kept.kind === 'locked',
     refused: state.membershipRefused,
-    outage: shownOutage?.kind ?? null,
+    outage: shownOutage?.kind ?? (notBack && isLoading ? 'session-not-back' : null),
   };
   const leaveForConnect: boolean = shouldLeaveForConnect(inputs);
 

@@ -51,6 +51,12 @@ run_worker_first = true
 name = "WORKSPACE_V2"
 class_name = "WorkspaceServerV2"
 
+# The pairing drop box on the host that serves the UI (control/pairing-shard.mjs): 256 small
+# objects holding nothing but pairings, each for ten minutes.
+[[durable_objects.bindings]]
+name = "PAIRING_SHARD"
+class_name = "PairingShard"
+
 # Append-only: a deployed tag is never edited or removed.
 [[migrations]]
 tag = "v1"
@@ -63,6 +69,10 @@ new_sqlite_classes = ["WorkspaceServer"]
 tag = "v2"
 new_sqlite_classes = ["WorkspaceServerV2"]
 deleted_classes = ["WorkspaceServer"]
+
+[[migrations]]
+tag = "v3"
+new_sqlite_classes = ["PairingShard"]
 
 # Argon2 cost of the server's own password hashing (see server-wasm `ArgonCost`). The release
 # default is 64 MiB x 10 passes x 8 lanes, sized for a server box; a Worker isolate has 128 MB in
