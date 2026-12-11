@@ -39,7 +39,7 @@ export function RoleEditor({ table }: { table: WorkspaceRoles }): JSX.Element {
       <Tabs defaultValue="permissions" className="flex min-h-0 flex-1 flex-col">
         <TabsList className="mx-3 mt-3 self-start sm:mx-6">
           <TabsTrigger value="permissions" className="min-h-[32px]" data-testid="role-tab-permissions">Permissions</TabsTrigger>
-          <TabsTrigger value="roles" className="min-h-[32px]" data-testid="role-tab-roles">Roles</TabsTrigger>
+          <TabsTrigger value="roles" className="min-h-[32px]" data-testid="role-tab-roles">Role list</TabsTrigger>
         </TabsList>
         <TabsContent value="permissions" className="mt-0 flex min-h-0 flex-1 flex-col data-[state=inactive]:hidden">
           <PermissionMatrixTable allPermissions={ALL_PERMISSIONS} roles={table.roles} cell={cell} lockOf={lockOf} onToggle={toggle} />

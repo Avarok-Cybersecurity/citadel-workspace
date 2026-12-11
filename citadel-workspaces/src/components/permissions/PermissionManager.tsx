@@ -1,6 +1,6 @@
 /**
  * The workspace's roles and what each may do, everywhere in the workspace: the Roles view of
- * Settings, Members and roles.
+ * Settings, Members and roles (MembersAndRoles).
  *
  * The table is the server's, read live (hooks/use-workspace-roles): there is no copy of any
  * role's permissions in the UI. Until it arrives this says it is loading, never that there are

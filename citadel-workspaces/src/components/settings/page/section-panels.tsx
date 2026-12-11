@@ -39,7 +39,7 @@ function AdvancedPanel(): JSX.Element {
 // The workspace's sections load when opened: most people never see them.
 type Later = LazyExoticComponent<ComponentType>;
 const General: Later = lazy(() => import('@/components/admin/workspace-settings/WorkspaceGeneralSettings').then((m) => ({ default: m.WorkspaceGeneralSettings })));
-const Members: Later = lazy(() => import('@/components/permissions/PermissionManager').then((m) => ({ default: m.PermissionManager })));
+const Members: Later = lazy(() => import('@/components/members/MembersAndRoles').then((m) => ({ default: m.MembersAndRoles })));
 const Apps: Later = lazy(() => import('./AppsSection').then((m) => ({ default: m.AppsSection })));
 const Billing: Later = lazy(() => import('./BillingSection').then((m) => ({ default: m.BillingSection })));
 
@@ -69,7 +69,7 @@ export function sectionSummary(section: SettingsSection, workspaceName: string):
     case 'security': return 'How you sign in, the devices you sign in on, and what this device keeps.';
     case 'advanced': return 'For this device: updates to the local agent, and internals.';
     case 'general': return `The name, icon and rules of ${workspaceName}. Every member sees the name and icon.`;
-    case 'members': return `What each role in ${workspaceName} can do, everywhere in the workspace.`;
+    case 'members': return `Everyone in ${workspaceName}. A role sets what someone can do everywhere; a space can add to it.`;
     case 'apps': return `Apps add tabs and tools to ${workspaceName}.`;
     case 'billing': return `The plan ${workspaceName} is on.`;
   }

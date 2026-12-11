@@ -46,7 +46,7 @@ const RENDERED_INDIRECTLY = new Map([
   ['DevicePushSettings', 'settings/NotificationsSettingsTab.tsx loadDevicePush imports it, rendered as <DevicePush />'],
   // The workspace's sections of the Settings page load when opened, by import(), and are rendered from the address.
   ['WorkspaceGeneralSettings', 'settings/page/section-panels.tsx lazy-imports it as General, rendered as <General /> by SectionPanel'],
-  ['PermissionManager', 'settings/page/section-panels.tsx lazy-imports it as Members, rendered as <Members /> by SectionPanel'],
+  ['MembersAndRoles', 'settings/page/section-panels.tsx lazy-imports it as Members, rendered as <Members /> by SectionPanel'],
   ['AppsSection', 'settings/page/section-panels.tsx lazy-imports it as Apps, rendered as <Apps /> by SectionPanel'],
   ['BillingSection', 'settings/page/section-panels.tsx lazy-imports it as Billing, rendered as <Billing /> by SectionPanel'],
   // Phone onboarding loads only on phones, by import(), so a computer never downloads it.

@@ -67,7 +67,7 @@
 | Workspace init | `WorkspaceInitializationModal` | First-time workspace setup |
 | Workspace not init | `WorkspaceNotInitializedModal` | Prompt when workspace doesn't exist |
 | Connection preferences | Settings → Connections (`ConnectionsSettingsTab`) | Auto-accept P2P registrations, auto-reconnect |
-| Permission manager | `PermissionManager` (Settings → Members and roles) | Role-based permission editing |
+| Members and roles | `MembersAndRoles` (Settings → Members and roles): `PeopleView`, `PermissionManager`, `InvitePanel` | People with their roles and spaces, the role table, invitations |
 | Member management | `MemberManagementModal` | Add/remove members |
 | Room content | `Room` → `RoomContentView` | Room-specific content display |
 
