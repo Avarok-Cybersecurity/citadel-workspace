@@ -92,26 +92,45 @@ const CALL = {
   callId: 'c1', status: 'active', home: { kind: 'direct' }, outgoing: true, caller: null, selfMedia: VIDEO, selfSpeaking: false, reason: null,
   participants: new Map([
     [2n, { cid: 2n, username: 'ada', status: 'active', media: VIDEO, speaking: true }],
-    [3n, { cid: 3n, username: 'grace', status: 'active', media: VIDEO, speaking: false }],
+    // Muted, on a poor connection: the two badges a tile draws over its picture.
+    [3n, { cid: 3n, username: 'grace', status: 'active', media: { audio: false, video: true }, speaking: false }],
   ]),
 };
+const QUALITIES = new Map([[3n, 'poor']]);
+/** The same call with ada showing her screen. */
+const SHARED_CALL = { ...CALL, participants: new Map([[2n, { ...CALL.participants.get(2n), media: { ...VIDEO, screen: true } }], [3n, CALL.participants.get(3n)]]) };
 
-/** A call in progress, docked above its conversation, every camera on something bright. */
-function CallInProgress() {
+/**
+ * A call in progress, docked above its conversation, every camera on something bright.
+ *
+ * A browser will not start a video that has sound until the person has touched the page, and no one
+ * touches a harness page, so the remote tiles would stay blank. The feeds here carry no sound; each
+ * video is muted and started by hand, which changes nothing a tile draws.
+ */
+function CallInProgress({ sharing }) {
   const [streams, setStreams] = useState(null);
   useEffect(() => {
     const mine = brightStream('#ffffff', '#f4f4f4');
     const ada = brightStream('#ffffff', '#ffe9a8');
     const grace = brightStream('#eaf6ff', '#ffffff');
-    setStreams({ local: mine.stream, remote: new Map([[2n, ada.stream], [3n, grace.stream]]) });
-    return () => { mine.stop(); ada.stop(); grace.stop(); };
+    const screen = brightStream('#ffffff', '#ffffff');
+    setStreams({ local: mine.stream, remote: new Map([[2n, ada.stream], [3n, grace.stream]]), screen: screen.stream });
+    return () => { mine.stop(); ada.stop(); grace.stop(); screen.stop(); };
   }, []);
+  useEffect(() => {
+    if (streams === null) return undefined;
+    const start = () => { for (const video of document.querySelectorAll('[data-testid="call-scenario"] video')) { video.muted = true; void video.play().catch(NOTHING); } };
+    start();
+    const timer = setInterval(start, 300);
+    return () => clearInterval(timer);
+  }, [streams]);
   return (
     // The page scrolls: a stage of three tiles and a whole conversation are taller than a window, and
     // squeezing the conversation into what is left would clip it, which is this scenario's doing, not the app's.
     <div className="bg-background" data-testid="call-scenario">
       {streams !== null && (
-        <CallStage call={CALL} selfUsername="me" localStream={streams.local} remoteStreams={streams.remote}
+        <CallStage call={sharing ? SHARED_CALL : CALL} selfUsername="me" localStream={streams.local} remoteStreams={streams.remote} qualities={QUALITIES}
+          remoteScreenStreams={sharing ? new Map([[2n, streams.screen]]) : undefined}
           onToggleMic={NOTHING} onToggleCamera={NOTHING} onToggleScreenShare={NOTHING} onLeave={NOTHING} />
       )}
       <div style={{ height: '100vh' }}><NodeChatPane /></div>
@@ -128,9 +147,20 @@ function CallOverWhite() {
   );
 }
 
+/** The same card over the sharpest thing a backdrop can hold: if the blur is painted, no stripe survives inside it. */
+function CallOverStripes() {
+  return (
+    <div style={{ height: '100vh', background: 'repeating-linear-gradient(90deg, #000000 0 4px, #ffffff 4px 8px)' }} data-testid="striped-backdrop">
+      <IncomingCallCard callerName="Ada Lovelace" callerUsername="ada" media={{ audio: true, video: true }} roomName="Engine room" onAccept={NOTHING} onDecline={NOTHING} />
+    </div>
+  );
+}
+
 export const LOOK_SCENARIOS = {
+  'call-over-stripes': () => <CallOverStripes />,
   'call-over-white': () => <CallOverWhite />,
-  'call-in-progress': () => <CallInProgress />,
+  'call-in-progress': () => <CallInProgress sharing={false} />,
+  'call-screen-share': () => <CallInProgress sharing />,
   'app-space-page': () => <SpacePage />,
   'look-manager': () => <Manager canEdit />,
   'look-manager-member': () => <Manager canEdit={false} />,
