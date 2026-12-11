@@ -328,6 +328,47 @@ matrix has to be maintained by hand and will rot again; a spec moved into
 line. Porting also buys web-first assertions, which is what removes the sleeps
 the legacy suite is built on.
 
+## Which look the geometry checks measure
+
+The app has three materials (classic, solid, textured glass) and, for glass, three strengths.
+What most people see is the default, textured glass with Mist, and that is what every harness page
+paints unless it is told otherwise (`citadel-workspaces/scripts/lib/harness-look.ts`). So the UI
+sweep, phone fit, doc dock, app zone and the other harness checks measure the default look, and the
+checks that run the real bundle (mobile layout, first paint) do too.
+
+To measure another material, compile it into the harness for the whole run, or ask one page:
+
+```bash
+cd citadel-workspaces
+POLISH_MATERIAL=classic npm run check:doc-dock     # or solid
+# one page: add ?material=solid (and ?strength=frost, ?palette=nord) to its URL
+```
+
+**In CI:** doc dock also runs in classic and in solid, about 50 seconds each.
+
+**Not in CI, on purpose: phone fit in classic and in solid.** Both pass (measured 2026-12-10: 238 s
+and 204 s on Chromium), and at about three and a half minutes each they are too slow to add to
+every pull request. Running them only when the theme's own files change would need a new
+path-owned job: an entry in `scripts/lib/path-owned-suites.mjs`, its skip accepted by
+`all-green` and by Publish Images' validation record. That is release machinery, not a one-line
+change, so it has not been built. Until it is, run them by hand after changing
+`citadel-workspaces/src/styles/material.css`, anything under `src/lib/theme/material/`, or the
+shell's layout:
+
+```bash
+cd citadel-workspaces
+POLISH_ENGINES=chromium POLISH_MATERIAL=classic npm run check:mobile-fit
+POLISH_ENGINES=chromium POLISH_MATERIAL=solid   npm run check:mobile-fit
+```
+
+**Translucent layers and contrast.** Every sweep check runs with `prefers-reduced-motion`, and under
+that preference (and Lite motion) the look makes menus and dialogs opaque on purpose, so axe in the
+sweep only ever sees opaque ones. One check takes the preference away, requires the layer to be
+see-through, and reads contrast off the painted pixels
+(`floatingLayersAreTranslucentAndReadableAsPainted`, `lib/polish-harness/painted-contrast.mjs`).
+It reads pixels in Chromium only: Playwright's WebKit does not paint `backdrop-filter` into a
+screenshot, so nothing captured there shows what Safari shows for glass.
+
 ## Troubleshooting
 
 ### Script won't run
