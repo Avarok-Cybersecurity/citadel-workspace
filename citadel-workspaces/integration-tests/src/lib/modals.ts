@@ -155,8 +155,8 @@ export async function waitForWorkspaceLoaded(page: Page, timeout = 60000): Promi
         // Section header. The sidebar list called itself three different
         // things depending on state the user could not see -- "Workspace
         // Members", "Connected Peers", or "<Entity> Members" -- and that was
-        // deliberately unified to `Members`, or `<Entity> Members` when it is
-        // genuinely scoped to an office or room (see membersSectionLabel).
+        // deliberately unified to `Members` (MEMBERS_LABEL,
+        // members-section-label.ts).
         //
         // Both older spellings stayed here as indicators afterwards. Neither
         // can match: "Connected Peers" is now only a doc comment explaining

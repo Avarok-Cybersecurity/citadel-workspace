@@ -239,7 +239,7 @@ async function createNodeViaUI(
     }
     const createChild = page.locator(`[data-testid="create-child-${parentNodeId}"]`);
     if (!(await isVisibleWithin(createChild, 5000))) {
-      console.log('  WARNING: "Add Child" item missing from the parent menu');
+      console.log('  WARNING: "Add space" item missing from the parent menu');
       await page.keyboard.press('Escape');
       return null;
     }
@@ -616,7 +616,7 @@ async function runTest(): Promise<boolean> {
     console.log('STEP 10: MoveNode — SKIPPED');
     console.log('-'.repeat(50));
     console.log("  The sidebar exposes no move affordance: TreeNodeItem's menu offers");
-    console.log('  Edit, Admin Settings, Add Child, Set as Default and Delete, and there');
+    console.log('  Edit, Admin Settings, Add space, Set as Default and Delete, and there');
     console.log('  is no drag-and-drop. MoveNode is covered at the protocol level in');
     console.log('  tree-move-operations.test.ts.');
 

@@ -419,7 +419,7 @@ async function runTest(): Promise<boolean> {
               // Insist the rejection is the depth rejection. Any other failure
               // (permissions, a dropped socket) would otherwise read as the
               // constraint working. The server's message is
-              // "Node 'x' at depth N exceeds schema max_depth M".
+              // "Space 'x' at depth N exceeds schema max_depth M".
               results.maxDepthErrorNamesDepth =
                 depth6Result.error?.toLowerCase().includes('depth') ?? false;
               console.log(`  Error names the depth limit: ${report(results.maxDepthErrorNamesDepth)}`);
