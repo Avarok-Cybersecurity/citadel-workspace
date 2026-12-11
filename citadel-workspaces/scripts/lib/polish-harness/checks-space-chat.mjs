@@ -65,4 +65,28 @@ async function theSpaceHasOneMenu({ page, url }) {
   assert.ok(rows.some((r) => /^Move Calendar left/.test(r)), `the open tab's actions are not in the menu: ${rows.join(' | ')}`);
 }
 
-export const SPACE_CHAT_CHECKS = { theListHasTheScreen, theSpaceHasOneMenu };
+/**
+ * The sidebar reads top to bottom as where you can go: Home and Files, then the spaces, then people.
+ * No heading is in capitals, none is "Hierarchy", and there is no section for a list with nothing in it.
+ */
+async function theSidebarStartsWithHomeAndFiles({ page, url, viewport }) {
+  await page.goto(`${url('space-day')}&tab=chat`);
+  if (viewport.width < 600) await page.getByTestId('sidebar-toggle').click();
+  const nav = page.getByRole('navigation', { name: 'Workspace navigation' });
+  await nav.getByTestId('sidebar-home').waitFor();
+  await settled(page);
+  const read = await nav.evaluate((el) => ({
+    first: [...el.querySelectorAll('button')].slice(0, 2).map((b) => b.textContent.trim()),
+    headings: [...el.querySelectorAll('[data-sidebar="group-label"]')].map((h) => h.textContent.trim()).filter(Boolean),
+    text: el.innerText,
+    small: [...el.querySelectorAll('[data-testid="sidebar-home"], [data-testid="file-manager-button"]')].map((b) => Math.round(b.getBoundingClientRect().height)),
+  }));
+  assert.deepEqual(read.first, ['Home', 'Files'], `the sidebar starts with ${read.first.join(', ')}`);
+  const shouting = read.headings.filter((h) => h.length > 1 && h === h.toUpperCase());
+  assert.deepEqual(shouting, [], `headings in capitals: ${shouting.join(', ')}`);
+  assert.ok(read.headings.includes('Spaces') && !/hierarchy/i.test(read.text), `the tree is headed ${read.headings[0]}`);
+  assert.ok(!/No downloaded files|admin settings/i.test(read.text), 'a section with nothing in it, or the admin section, is still in the sidebar');
+  if (viewport.width < 600) assert.ok(read.small.every((h) => h >= 44), `Home and Files are ${read.small.join(' and ')}px tall on a phone`);
+}
+
+export const SPACE_CHAT_CHECKS = { theListHasTheScreen, theSpaceHasOneMenu, theSidebarStartsWithHomeAndFiles };

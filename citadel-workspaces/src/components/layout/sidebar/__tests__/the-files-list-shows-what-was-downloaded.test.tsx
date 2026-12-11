@@ -10,7 +10,8 @@
  */
 import { describe, it, expect, vi } from 'vitest';
 import { render, screen, act } from '@testing-library/react';
-import { MemoryRouter } from 'react-router-dom';
+import userEvent from '@testing-library/user-event';
+import { MemoryRouter, useLocation } from 'react-router-dom';
 import type { ReactNode } from 'react';
 
 const kv: Map<string, unknown> = new Map();
@@ -26,19 +27,39 @@ const noPeers: { registeredPeers: never[]; isLoading: boolean } = { registeredPe
 vi.mock('@/hooks/use-registered-peers', () => ({ useRegisteredPeers: (): typeof noPeers => noPeers }));
 vi.mock('@/components/shared/confirm-dialog', () => ({ useConfirm: () => async (): Promise<boolean> => true }));
 vi.mock('@/components/ui/sidebar', () => {
-  const Pass = ({ children }: { children?: ReactNode }): JSX.Element => <div>{children}</div>;
-  const Button = ({ children, onClick }: { children?: ReactNode; onClick?: () => void }): JSX.Element =>
-    <button onClick={onClick}>{children}</button>;
+  const Pass = ({ children, ...rest }: { children?: ReactNode; 'data-testid'?: string }): JSX.Element => <div data-testid={rest['data-testid']}>{children}</div>;
+  const Button = ({ children, onClick, ...rest }: { children?: ReactNode; onClick?: () => void; 'data-testid'?: string }): JSX.Element =>
+    <button onClick={onClick} data-testid={rest['data-testid']}>{children}</button>;
   return { SidebarGroup: Pass, SidebarGroupContent: Pass, SidebarGroupLabel: Pass, SidebarMenu: Pass, SidebarMenuItem: Pass, SidebarMenuButton: Button };
 });
 
 const { FilesSection } = await import('../FilesSection');
 const { revfsDownloadHistory } = await import('@/lib/revfs/download-history');
 
-describe('the sidebar FILES list', () => {
-  it('lists a RE-VFS download as soon as it is recorded', async () => {
+/** Where the router is, for a row that goes somewhere. */
+function Where(): JSX.Element {
+  const { pathname, search } = useLocation();
+  return <output data-testid="where">{pathname}{search}</output>;
+}
+
+describe('the top of the sidebar', () => {
+  it('is two rows, Home and Files, with no heading and no "nothing yet" row', async () => {
+    render(<MemoryRouter initialEntries={['/workspace?nodeId=space-1']}><FilesSection /><Where /></MemoryRouter>);
+    const section: HTMLElement = await screen.findByTestId('files-section');
+    expect(Array.from(section.querySelectorAll('button')).map((b: Element): string => b.textContent ?? '')).toEqual(['Home', 'Files']);
+    expect(section).not.toHaveTextContent(/FILES|No downloaded files/);
+  });
+
+  it('Home opens the workspace itself', async () => {
+    render(<MemoryRouter initialEntries={['/workspace?nodeId=space-1']}><FilesSection /><Where /></MemoryRouter>);
+    await userEvent.click(await screen.findByTestId('sidebar-home'));
+    expect(screen.getByTestId('where')).toHaveTextContent(/^\/workspace(\?nodeId=workspace-root)?$/);
+  });
+
+  it('lists a RE-VFS download under Files as soon as it is recorded', async () => {
     render(<MemoryRouter><FilesSection /></MemoryRouter>);
-    expect(await screen.findByTestId('no-files-message')).toBeInTheDocument();
+    await screen.findByTestId('files-section');
+    expect(screen.queryByText('notes.txt')).toBeNull();
 
     await act(async (): Promise<void> => {
       await revfsDownloadHistory.record(7n, {
@@ -48,6 +69,5 @@ describe('the sidebar FILES list', () => {
     });
 
     expect(await screen.findByText('notes.txt')).toBeInTheDocument();
-    expect(screen.queryByTestId('no-files-message')).toBeNull();
   });
 });

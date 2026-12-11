@@ -46,13 +46,15 @@ vi.mock('@/hooks/use-permission', () => ({
 }));
 
 import { AdminSettingsSection } from '../AdminSettingsSection';
+import { AdminMenuRows } from '../AdminMenuRows';
+import { DropdownMenu, DropdownMenuContent } from '@/components/ui/dropdown-menu';
 
 function AsMember(): JSX.Element {
   const { state } = useWorkspace();
   return (
     <WorkspaceContext.Provider value={{ state: { ...state, currentUser: { id: 'pia', username: 'pia', name: 'Pia' } } }}>
       {/* Where the app renders it: the section asks whether Workspace settings may be offered. */}
-      <PermissionsProvider><SidebarProvider><AdminSettingsSection /></SidebarProvider></PermissionsProvider>
+      <PermissionsProvider><SidebarProvider><DropdownMenu open><DropdownMenuContent><AdminMenuRows /></DropdownMenuContent></DropdownMenu><AdminSettingsSection /></SidebarProvider></PermissionsProvider>
     </WorkspaceContext.Provider>
   );
 }
@@ -70,22 +72,22 @@ beforeEach((): void => {
 describe('Plan & billing', () => {
   it('is offered on a resumed tab whose connection record is a bare CID', async () => {
     renderAs();
-    expect(await screen.findByRole('button', { name: /plan & billing/i })).toBeInTheDocument();
+    expect(await screen.findByRole('menuitem', { name: /plan & billing/i })).toBeInTheDocument();
   });
 
   it('is offered when the connection record names the hosted server', async () => {
     connectionAddress = 'acme.work.avarok.net';
     selectedServer = 'somewhere.else:12349';
     renderAs();
-    expect(await screen.findByRole('button', { name: /plan & billing/i })).toBeInTheDocument();
+    expect(await screen.findByRole('menuitem', { name: /plan & billing/i })).toBeInTheDocument();
   });
 
   it('is not offered for a self-hosted server', async () => {
     selectedServer = 'my.server.example:12349';
     renderAs();
     // The section has drawn (its first row), so an absent Plan & billing is a decision, not a wait.
-    await screen.findByRole('button', { name: /role permissions/i });
+    await screen.findByRole('menuitem', { name: /role permissions/i });
     await new Promise((r: (v: void) => void): void => { setTimeout(r, 50); });
-    expect(screen.queryByRole('button', { name: /plan & billing/i })).toBeNull();
+    expect(screen.queryByRole('menuitem', { name: /plan & billing/i })).toBeNull();
   });
 });

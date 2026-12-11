@@ -76,7 +76,7 @@ export function TreeNodesSection({
   onAdminSettings,
   onSetDefault,
   onMoveNode,
-  title = "HIERARCHY",
+  title = "Spaces",
   isLoading = false,
   unavailable = false,
   createBlockedReason = null,
@@ -155,7 +155,7 @@ export function TreeNodesSection({
                 size="icon"
                 className="tap-target h-6 w-6 text-primary-accent hover:bg-primary-accent/15 hover:text-foreground"
                 onClick={() => (searchOpen ? closeSearch() : setSearchOpen(true))}
-                aria-label={searchOpen ? 'Close the filter' : 'Filter the hierarchy'}
+                aria-label={searchOpen ? 'Close the filter' : 'Filter the spaces'}
                 aria-expanded={searchOpen}
                 data-testid="tree-search-toggle"
               >
@@ -179,7 +179,7 @@ export function TreeNodesSection({
               <Input
                 ref={searchInput}
                 placeholder="Filter..."
-                aria-label="Filter the hierarchy"
+                aria-label="Filter the spaces"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 onKeyDown={(e) => { if (e.key === 'Escape') closeSearch(); }}

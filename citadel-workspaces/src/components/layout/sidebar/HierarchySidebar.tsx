@@ -192,7 +192,7 @@ export function HierarchySidebar(): JSX.Element {
         onAdminSettings={handleAdminSettings}
         onSetDefault={handleSetDefault}
         onMoveNode={setMoveNode}
-        title="HIERARCHY"
+        title="Spaces"
         isLoading={state.loading.nodes}
         unavailable={state.nodesUnavailable}
       />

@@ -6,6 +6,7 @@ import { useIsMobile } from "@/hooks/use-mobile";
 import { CitadelLogo } from '@/components/brand/CitadelLogo';
 import { BRAND_NAME } from '@/components/brand/artwork/brand-rules.generated';
 import { WorkspaceSwitcher } from "./WorkspaceSwitcher";
+import { AdminMenuRows } from "./AdminMenuRows";
 import { useInstallAction } from "@/components/pwa/use-install-action";
 import {
   DropdownMenu,
@@ -116,7 +117,7 @@ export const TopBar = ({ currentWorkspace }: TopBarProps): JSX.Element => {
             admin can call anything. Mark alone, at 26px (so the compact cut): the bar
             has no room for a lockup beside the switcher. Hidden below `sm` for width. */}
         <CitadelLogo variant="mark" height={26} className="mr-1 hidden shrink-0 sm:inline-flex" />
-        <WorkspaceSwitcher workspaceName={workspaceName} />
+        <WorkspaceSwitcher workspaceName={workspaceName} adminRows={<AdminMenuRows />} />
       </div>
       {/* shrink-0: these controls are the way out of the app and must never be
           what gives way when space runs short. */}

@@ -36,6 +36,8 @@ export async function openChatFromMemberList(page: Page, peerUsername: string): 
 
 /** Set the workspace's messaging trust from Workspace settings, as an admin, and close it. */
 export async function setWorkspaceTrust(page: Page, trust: WorkspaceTrust): Promise<void> {
+  // The admin rows are in the workspace menu, under the workspace's name.
+  await page.getByTestId('workspace-switcher').click();
   await page.getByTestId('open-workspace-settings').click();
   const dialog = page.getByTestId('workspace-settings-dialog');
   await expect(dialog).toBeVisible({ timeout: 15_000 });

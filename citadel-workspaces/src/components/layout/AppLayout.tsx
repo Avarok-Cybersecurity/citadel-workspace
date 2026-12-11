@@ -76,9 +76,11 @@ export const AppLayout = ({ children }: AppLayoutProps): JSX.Element => {
           <MobileDrawerHeader />
           <SidebarContent>
             <nav aria-label="Workspace navigation">
+              {/* Home and Files, then the spaces, then people. The admin rows are in the workspace menu (TopBar);
+                  their dialogs are mounted here. */}
+              <FilesSection />
               <HierarchySidebar />
               <MembersSection />
-              <FilesSection />
               <AdminSettingsSection />
             </nav>
           </SidebarContent>

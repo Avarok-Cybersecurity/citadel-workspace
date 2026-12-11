@@ -18,9 +18,11 @@ import type { SignInRequest } from "@/lib/sessions/sign-in-request";
 
 interface WorkspaceSwitcherProps {
   workspaceName?: string;
+  /** Rows of the workspace's own, drawn first in its menu; the signed-in shell passes the admin rows. */
+  adminRows?: React.ReactNode;
 }
 
-export const WorkspaceSwitcher = ({ workspaceName }: WorkspaceSwitcherProps): JSX.Element => {
+export const WorkspaceSwitcher = ({ workspaceName, adminRows = null }: WorkspaceSwitcherProps): JSX.Element => {
   // Set when the user chose to move a session another browser window holds, or to sign in to one the agent does not hold.
   const [signInRequest, setSignInRequest] = useState<SignInRequest | null>(null);
   // This tab's person, named as the top bar names them (the current workspace is this tab's).
@@ -133,6 +135,7 @@ export const WorkspaceSwitcher = ({ workspaceName }: WorkspaceSwitcherProps): JS
           onAddAccountToWorkspace={handleAddAccountToWorkspace}
           onAddWorkspace={handleAddWorkspace}
           onManageAccounts={handleManageAccounts}
+          adminRows={adminRows}
         />
       </DropdownMenu>
 

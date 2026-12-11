@@ -14,6 +14,8 @@ interface WorkspaceSwitcherDropdownProps {
   onAddAccountToWorkspace: (workspaceName: string, serverAddress: string) => void;
   onAddWorkspace: () => void;
   onManageAccounts: () => void;
+  /** The workspace's own rows, above the accounts (the admin rows, from the top bar); null for none. */
+  adminRows: React.ReactNode;
 }
 
 export function WorkspaceSwitcherDropdown({
@@ -24,6 +26,7 @@ export function WorkspaceSwitcherDropdown({
   onAddAccountToWorkspace,
   onAddWorkspace,
   onManageAccounts,
+  adminRows,
 }: WorkspaceSwitcherDropdownProps): JSX.Element {
   const groupedWorkspaces: [string, StoredWorkspace[]][] = Object.entries(
     availableWorkspaces
@@ -44,6 +47,7 @@ export function WorkspaceSwitcherDropdown({
       className="w-[var(--radix-dropdown-menu-trigger-width)] bg-background border border-border shadow-xl shadow-black/40 animate-slide-down"
       style={{ "--trigger-width": "var(--radix-dropdown-menu-trigger-width)" } as React.CSSProperties}
     >
+      {adminRows}
       {groupedWorkspaces.map(([workspaceKey, workspaces]) => (
         <div key={workspaceKey} className="mb-1">
           <div className="px-3 py-1.5 text-xs text-muted-foreground font-semibold tracking-wider uppercase flex items-center justify-between">

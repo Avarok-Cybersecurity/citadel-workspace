@@ -9,7 +9,7 @@
  * Stubbed: usePermission, the permission fetch (server I/O); the gate reads its answer through
  * the production `permits`. The section, dialog and contexts are production code.
  */
-import { describe, it, expect, vi } from 'vitest';
+import { beforeEach, describe, it, expect, vi } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
 import { WorkspaceContext } from '@/contexts/WorkspaceContext';
 import { SidebarProvider } from '@/components/ui/sidebar';
@@ -30,6 +30,9 @@ vi.mock('@/components/admin/workspace-settings/MessagingTrustSection', () => ({
 }));
 
 const { AdminSettingsSection } = await import('../AdminSettingsSection');
+const { AdminMenuRows } = await import('../AdminMenuRows');
+const { DropdownMenu, DropdownMenuContent } = await import('@/components/ui/dropdown-menu');
+const { adminDialog } = await import('../use-admin-standing');
 
 type ContextValue = React.ContextType<typeof WorkspaceContext>;
 
@@ -42,12 +45,13 @@ function renderAsOwner(): void {
   } as unknown as ContextValue;
   render(
     <WorkspaceContext.Provider value={value}>
-      <SidebarProvider><AdminSettingsSection /></SidebarProvider>
+      <SidebarProvider><DropdownMenu open><DropdownMenuContent><AdminMenuRows /></DropdownMenuContent></DropdownMenu><AdminSettingsSection /></SidebarProvider>
     </WorkspaceContext.Provider>,
   );
 }
 
-describe('Workspace settings in ADMIN SETTINGS', () => {
+describe('Workspace settings in the workspace menu', () => {
+  beforeEach((): void => adminDialog.set(null));
   it('is offered to someone who may update the workspace, and opens the dialog', () => {
     answer.allowed = true;
     renderAsOwner();

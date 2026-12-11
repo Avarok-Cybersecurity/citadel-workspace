@@ -29,7 +29,7 @@ export function ConversationsSection({ rows, noneAtAll, active, onOpenPeer, onNe
   return (
     <SidebarGroup className="flex-shrink-0 min-h-[2rem] mb-4">
       <div className="flex items-center justify-between px-3">
-        <SidebarGroupLabel className="text-primary-accent font-semibold text-xs px-0">CONVERSATIONS</SidebarGroupLabel>
+        <SidebarGroupLabel className="text-primary-accent font-semibold text-xs px-0">Conversations</SidebarGroupLabel>
         <Tooltip>
           <TooltipTrigger asChild>
             <Button variant="ghost" size="sm" aria-label="New group chat" data-testid="new-group-chat-button" className="tap-target h-6 w-6 p-0 text-primary-accent hover:text-primary-foreground hover:bg-primary" onClick={onNewGroup}>

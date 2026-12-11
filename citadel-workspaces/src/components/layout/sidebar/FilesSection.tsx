@@ -1,4 +1,9 @@
-import { Folder, FileX } from "lucide-react";
+import { Folder, Home } from "lucide-react";
+import { rowClass } from './selected-row';
+import { ROW_HEIGHT } from './sidebar-row-layout';
+import { cn } from '@/lib/utils';
+import { useSelectNode, type SelectNode } from '@/hooks/use-select-node';
+import { WORKSPACE_ROOT_ID } from '@/lib/workspace-constants';
 import { FileTypeIcon } from "@/lib/file-icons/file-icon";
 import { mayLeaveEditor } from '@/lib/leave-editor';
 import { useConfirm } from '@/components/shared/confirm-dialog';
@@ -9,7 +14,6 @@ import { ScrollArea } from "@/components/ui/scroll-area";
 import {
   SidebarGroup,
   SidebarGroupContent,
-  SidebarGroupLabel,
   SidebarMenu,
   SidebarMenuItem,
   SidebarMenuButton,
@@ -105,6 +109,9 @@ export const FilesSection: () => JSX.Element = (): JSX.Element => {
 
   const params: URLSearchParams = new URLSearchParams(location.search);
   const isFileManagerActive: boolean = params.get('section') === 'files';
+  const nodeId: string | null = params.get('nodeId');
+  const isHome: boolean = !isFileManagerActive && location.pathname === '/workspace' && (nodeId === null || nodeId === WORKSPACE_ROOT_ID) && params.get('showP2P') === null;
+  const select: SelectNode = useSelectNode();
 
   const handleFileManagerClick = async (): Promise<void> => {
     // Deletes nodeId from the URL, which unmounts the editor.
@@ -117,52 +124,38 @@ export const FilesSection: () => JSX.Element = (): JSX.Element => {
 
   return (
     <>
-      <SidebarGroup className="flex-shrink-0 min-h-[4rem]" data-testid="files-section">
-        <SidebarGroupLabel className="text-primary-accent font-semibold px-0 ml-3">FILES</SidebarGroupLabel>
+      {/* The two places that are not a space: the workspace itself and its files. What was downloaded
+          to this device is listed under Files when there is any; there is no heading and no "nothing yet" row. */}
+      <SidebarGroup className="flex-shrink-0" data-testid="files-section">
         <SidebarGroupContent>
-          <ScrollArea className="max-h-[30vh]">
-            <SidebarMenu>
-              {files.length === 0 ? (
-                <SidebarMenuItem>
-                  <div
-                    className="px-3 py-2 text-sm text-muted-foreground flex items-center gap-2"
-                    data-testid="no-files-message"
-                  >
-                    <FileX className="h-4 w-4" />
-                    <span>No downloaded files yet</span>
-                  </div>
-                </SidebarMenuItem>
-              ) : (
-                files.map((file) => (
+          <SidebarMenu>
+            <SidebarMenuItem>
+              <SidebarMenuButton isActive={isHome} aria-current={isHome ? 'page' : undefined} className={cn(rowClass(isHome), ROW_HEIGHT)} onClick={() => void select(WORKSPACE_ROOT_ID)} data-testid="sidebar-home">
+                <Home className="h-4 w-4" aria-hidden="true" />
+                <span>Home</span>
+              </SidebarMenuButton>
+            </SidebarMenuItem>
+            <SidebarMenuItem>
+              <SidebarMenuButton isActive={isFileManagerActive} aria-current={isFileManagerActive ? 'page' : undefined} className={cn(rowClass(isFileManagerActive), ROW_HEIGHT)} onClick={() => void handleFileManagerClick()} data-testid="file-manager-button">
+                <Folder className="h-4 w-4" aria-hidden="true" />
+                <span>Files</span>
+              </SidebarMenuButton>
+            </SidebarMenuItem>
+          </SidebarMenu>
+          {files.length > 0 && (
+            <ScrollArea className="max-h-[30vh]">
+              <SidebarMenu className="pl-4" aria-label="Downloaded to this device">
+                {files.map((file) => (
                   <SidebarMenuItem key={file.id} data-testid={`file-item-${file.id}`}>
-                    <SidebarMenuButton
-                      className="text-foreground hover:bg-primary-accent/15 hover:text-foreground transition-colors"
-                      onClick={() => handleFileClick(file)}
-                    >
+                    <SidebarMenuButton className={cn(rowClass(false), ROW_HEIGHT)} onClick={() => handleFileClick(file)}>
                       <FileTypeIcon name={file.name} className="h-4 w-4" />
-                      <span className="truncate" title={`${file.name} (${formatBytes(file.size)})`}>
-                        {file.name}
-                      </span>
+                      <span className="truncate" title={`${file.name} (${formatBytes(file.size)})`}>{file.name}</span>
                     </SidebarMenuButton>
                   </SidebarMenuItem>
-                ))
-              )}
-              <SidebarMenuItem>
-                <SidebarMenuButton
-                  isActive={isFileManagerActive}
-                  // White belongs on a primary fill, not on the page: see selected-states-do-not-borrow-a-solid-fills-foreground.test.ts.
-                  className={`text-foreground hover:bg-primary-accent/15 hover:text-foreground transition-colors ${
-                    isFileManagerActive ? "bg-primary-accent/20 text-primary-accent" : ""
-                  }`}
-                  onClick={() => void handleFileManagerClick()}
-                  data-testid="file-manager-button"
-                >
-                  <Folder className="h-4 w-4" />
-                  <span>File Manager</span>
-                </SidebarMenuButton>
-              </SidebarMenuItem>
-            </SidebarMenu>
-          </ScrollArea>
+                ))}
+              </SidebarMenu>
+            </ScrollArea>
+          )}
         </SidebarGroupContent>
       </SidebarGroup>
 
