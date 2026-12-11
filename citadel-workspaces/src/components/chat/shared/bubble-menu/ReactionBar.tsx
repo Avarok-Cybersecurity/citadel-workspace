@@ -38,7 +38,7 @@ function EmojiItem({ emoji, mine, onReact, testId }: { emoji: string; mine: bool
 export function ReactionBar({ binding, expanded, onExpand }: ReactionBarProps): JSX.Element {
   const mine = (emoji: string): boolean => binding.chips.some((c) => c.emoji === emoji && c.mine);
   return (
-    <div className="rounded-3xl border border-border bg-popover p-1 text-popover-foreground shadow-lg" data-testid="reaction-bar">
+    <div data-surface="float-pill" className="rounded-3xl border border-border bg-popover p-1 text-popover-foreground shadow-lg" data-testid="reaction-bar">
       <div role="group" aria-label="React" className="flex items-center gap-0.5">
         {binding.frequent.map((emoji: string): JSX.Element => (
           <EmojiItem key={emoji} emoji={emoji} mine={mine(emoji)} onReact={binding.onReact} testId="reaction-frequent" />
