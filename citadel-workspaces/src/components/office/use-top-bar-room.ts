@@ -27,7 +27,7 @@ interface BarParts {
 function partsOf(box: HTMLElement): BarParts {
   const bar: HTMLElement | null = box.parentElement;
   const actions: HTMLElement | null = bar?.querySelector<HTMLElement>('[data-testid="office-header-actions"]') ?? null;
-  if (bar === null || actions === null) throw new Error('the trail box is not in a node top bar with its actions');
+  if (bar === null || actions === null) throw new Error('the trail box is not in a top bar with its actions');
   return { box, bar, actions };
 }
 
