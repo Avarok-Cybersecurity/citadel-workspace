@@ -9,7 +9,7 @@
  */
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { render, screen, cleanup, fireEvent, waitFor, act } from '@testing-library/react';
-import { WorkspaceProvider } from '@/contexts/WorkspaceContext';
+import { WorkspaceProvider, type WorkspaceState } from '@/contexts/WorkspaceContext';
 import { findPreset } from '@/lib/theme/presets';
 import { serializeTheme } from '@/lib/theme/theme-serialization';
 import { serializeThemeChoice } from '@/lib/theme/material/appearance-serialization';
@@ -33,7 +33,7 @@ vi.mock('@/lib/workspace-service', () => ({
 
 const root: HTMLElement = document.documentElement;
 const nord = findPreset('nord')!;
-const workspaceWith = (metadata: Uint8Array): Record<string, unknown> => ({ workspace: { id: 'w', name: 'Tidewater', metadata: new TextEncoder().encode(JSON.stringify({ initialized: true, theme: JSON.parse(new TextDecoder().decode(metadata)) as unknown })) } });
+const workspaceWith = (metadata: Uint8Array): WorkspaceState => ({ workspace: { id: 'w', name: 'Tidewater', metadata: new TextEncoder().encode(JSON.stringify({ initialized: true, theme: JSON.parse(new TextDecoder().decode(metadata)) as unknown })) } }) as WorkspaceState;
 const envelope = (bytes: Uint8Array): { v: number; theme: { id: string }; appearance?: { material: string; strength: string } } => JSON.parse(new TextDecoder().decode(bytes)) as never;
 
 function reset(): void {
