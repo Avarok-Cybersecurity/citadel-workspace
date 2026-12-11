@@ -40,9 +40,9 @@ stun_servers = ["stun.cloudflare.com:3478", "stun1.l.google.com:19302", "stun4.l
 # Path to directory-based workspace content (recommended)
 # The directory must contain:
 #   - workspace.json: Workspace metadata
-#   - Subdirectories: Each becomes an office
-#   - Nested subdirectories: Each becomes a room
-#   - CONTENT.md: Required for each office and room
+#   - Subdirectories: Each becomes a space (an "Office" node)
+#   - Nested subdirectories: Each becomes a space inside it (a "Room" node)
+#   - CONTENT.md: Required for each space
 content_base_dir = "./documents/defaults/root"
 
 # =============================================================================
