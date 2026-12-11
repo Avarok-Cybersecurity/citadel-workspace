@@ -96,7 +96,7 @@ function MemberRowView({ row, isActive, blocks, via, openChat, openFiles, onEdit
                     </Badge>
                   )}
                   {isSelf && <OwnScratchpadMark onPoint={setOnScratchpad} />}
-                  <RoleIcon holder={member} />
+                  <RoleIcon holder={member} marksOnly />
                 </span>
               </div>
             </SidebarMenuButton>

@@ -16,6 +16,8 @@ import { NodeTabs } from '@/components/office/tabs/NodeTabs';
 import { deriveTabList } from '@/lib/node-tabs/tab-list';
 import { INSTALLS_UNKNOWN, shownTabs } from '@/lib/node-tabs/installed-tabs';
 import { groupMessagingManager } from '@/lib/group-messaging-manager';
+import { updateGroups } from '@/lib/group-conversations/group-store';
+import { createDefaultRoles } from '@/types/group';
 import { eventEmitter } from '@/lib/event-emitter';
 import { setTreeSchema } from '@/lib/entity-type-registry';
 import { WORKSPACE_ROOT_ID } from '@/lib/workspace-constants';
@@ -56,6 +58,12 @@ const HOME = (spaces) => (
       : (<><h2>No spaces yet</h2><p>An administrator adds the first one with the + beside the workspace in the sidebar. Until then, direct messages, groups and files all work from the sidebar.</p></>)}
   </div>
 );
+const DESIGN_SYNC = {
+  id: 'design-sync', name: 'Design sync', ownerId: 1n, unreadCount: 2, lastMessageTime: Number(at(30)),
+  members: ['mara', 'ines', 'noor', 'teo'].map((username, i) => ({ cid: BigInt(i + 1), username, roleId: i === 0 ? 'owner' : 'member', joinedAt: 0 })),
+  settings: { defaultRoleId: 'member', roles: createDefaultRoles() },
+};
+
 function Day({ tab, node: asked, empty }) {
   const root = asked === 'root';
   const node = root ? WORKSPACE_ROOT_ID : asked;
@@ -63,11 +71,13 @@ function Day({ tab, node: asked, empty }) {
   useState(() => { setTreeSchema(SCHEMA); });
   useEffect(() => {
     groupMessagingManager.handleMessagesLoaded(CHANNEL, MESSAGES, false);
+    // A group conversation with two unread, as the sidebar's Conversations section holds it.
+    updateGroups(() => (empty ? [] : [DESIGN_SYNC]));
     const send = () => eventEmitter.emit('members:loaded', { members: empty ? PEOPLE.slice(0, 1) : PEOPLE, domainId: node, connection: { cid: 1n, request_id: 'space-day' }, accessVia: {} });
     // Again and again: a phone's drawer mounts the sidebar anew, and it asks once it is there.
     const timers = [50, 400].map((ms) => setTimeout(send, ms)); const every = setInterval(send, 600);
     return () => { timers.forEach(clearTimeout); clearInterval(every); };
-  }, [node]);
+  }, [node, empty]);
   const state = workspaceState({ nodes: empty ? {} : NODES, members: Object.fromEntries(PEOPLE.map((p) => [p.id, p])), currentUser: { id: 'mara', username: 'mara', name: 'Mara Lindqvist' }, workspace: { id: 'w', name: 'Tidewater Labs', metadata: new Uint8Array() }, treeSchema: SCHEMA });
   const list = deriveTabList({ chatEnabled: true, node: { kind: 'list', appIds: [CALENDAR] }, workspace: { kind: 'absent' } });
   const model = { list, tabs: shownTabs(list.tabs, INSTALLS_UNKNOWN), active, select: setActive, canConfigure: true, canSetDefault: true, busy: false, change: async () => true };

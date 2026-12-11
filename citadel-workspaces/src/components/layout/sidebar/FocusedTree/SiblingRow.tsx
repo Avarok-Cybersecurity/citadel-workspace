@@ -94,7 +94,7 @@ export const SiblingRow: ForwardRefExoticComponent<SiblingRowProps & RefAttribut
           </span>
           {isRoot && (
             <span className="truncate text-xs text-muted-foreground">
-              <span className="uppercase tracking-[.06em]">{rootLabel(node)}</span>
+              <span >{rootLabel(node)}</span>
               {hasChildren ? ` · ${childCountLabel(children)}` : ''}
             </span>
           )}

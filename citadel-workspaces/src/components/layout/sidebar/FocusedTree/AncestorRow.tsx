@@ -62,7 +62,7 @@ export const AncestorRow: ForwardRefExoticComponent<AncestorRowProps & RefAttrib
           </>
         )}
         <span className="min-w-0 flex-1 truncate">{node.name}</span>
-        {isRoot && <span className="shrink-0 text-xs font-normal uppercase tracking-[.06em] text-muted-foreground">{rootLabel(node)}</span>}
+        {isRoot && <span className="shrink-0 text-xs font-normal text-muted-foreground">{rootLabel(node)}</span>}
         {childCountLabel !== null && !isRoot && <span className="shrink-0 text-xs text-muted-foreground">{childCountLabel}</span>}
       </TreeRow>
     </motion.li>

@@ -91,6 +91,20 @@ async function theSidebarStartsWithHomeAndFiles({ page, url, viewport }) {
   assert.ok(read.headings.includes('Spaces') && !/hierarchy/i.test(read.text), `the tree is headed ${read.headings[0]}`);
   assert.ok(!/No downloaded files|admin settings/i.test(read.text), 'a section with nothing in it, or the admin section, is still in the sidebar');
   if (viewport.width < 600) assert.ok(read.small.every((h) => h >= 44), `Home and Files are ${read.small.join(' and ')}px tall on a phone`);
+  await nav.getByText('Jonas Abel').first().waitFor();
+  // People: a mark for the owner and the administrators only; then the conversations that are nobody's row, with their unread.
+  const people = await nav.evaluate((el) => ({
+    marks: [...el.querySelectorAll('[data-role]')].map((m) => m.dataset.role),
+    group: el.querySelector('[data-testid="group-name"]')?.closest('li')?.innerText.replace(/\s+/g, ' ').trim() ?? null,
+    shouting: [...el.querySelectorAll('*')].filter((n) => n.children.length === 0 && n.textContent.trim().length > 1 && getComputedStyle(n).textTransform === 'uppercase').map((n) => n.textContent.trim()),
+  }));
+  assert.deepEqual([...new Set(people.marks)].sort(), ['admin', 'owner'], `role marks in the sidebar: ${people.marks.join(', ')}`);
+  assert.ok(people.group !== null && /^Design sync 2/.test(people.group), `the Conversations section shows ${people.group}`);
+  assert.deepEqual(people.shouting, [], `text set in capitals: ${people.shouting.join(', ')}`);
+  if (viewport.width < 600) {
+    const heading = await page.getByTestId('drawer-workspace-name').innerText();
+    assert.ok(heading.includes('Tidewater Labs'), `the drawer's heading reads "${heading}"`);
+  }
 }
 
 /**

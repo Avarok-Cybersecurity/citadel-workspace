@@ -29,7 +29,8 @@ interface AddNodeButtonProps {
  * The hierarchy's "+", once for both the empty and the populated tree. In the
  * populated tree it adds inside the selected node, and says so.
  *
- * Disabled, with the reason, whenever pressing it can only end in a refusal:
+ * Disabled, with the reason, whenever pressing it can only end in a refusal (drawn in the muted text
+ * colour, which is still 3:1 on the sidebar; at 40% of the accent it measured 1.8:1 on glass):
  * the schema has not arrived, or the server would refuse this person
  * (CreateNode needs EditTreeStructure on the workspace).
  */
@@ -39,7 +40,7 @@ export function AddNodeButton({ onClick, blockedReason, label, testId }: AddNode
     <Button
       variant="ghost"
       size="icon"
-      className="tap-target h-6 w-6 shrink-0 text-primary-accent hover:bg-primary-accent/15 hover:text-foreground disabled:opacity-40"
+      className="tap-target h-6 w-6 shrink-0 text-primary-accent hover:bg-primary-accent/15 hover:text-foreground disabled:opacity-100 disabled:text-muted-foreground"
       onClick={onClick}
       disabled={blockedReason !== null}
       data-testid={testId}

@@ -60,7 +60,9 @@ describe('the sidebar member list', () => {
 
   it('shows each role as a named icon, not as text', () => {
     renderRows([member('o', 'owner'), member('a', 'admin'), member('m', 'member'), member('g', 'guest')], 'o');
-    const icons: Record<string, string> = { Owner: 'lucide-crown', Admin: 'lucide-shield-check', Member: 'lucide-user', Guest: 'lucide-ticket' };
+    // A member's role is named and not drawn: a person icon on every row said nothing (a-role-badge-is-never-clipped).
+    expect(screen.getByRole('img', { name: 'Member' }).querySelector('svg')).toBeNull();
+    const icons: Record<string, string> = { Owner: 'lucide-crown', Admin: 'lucide-shield-check', Guest: 'lucide-ticket' };
     for (const [name, icon] of Object.entries(icons)) {
       const chip: HTMLElement = screen.getByRole('img', { name });
       expect(chip.querySelector('svg')?.classList.contains(icon), `${name} should draw ${icon}`).toBe(true);

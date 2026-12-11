@@ -20,8 +20,8 @@ import { SEED } from '@/test-utils/role-table';
 
 const LONG: string = 'Maximilian Alexander Featherstonehaugh-Wolfeschlegel';
 
-function renderRow(): HTMLElement {
-  const member: WorkspaceMember = { id: 'max0924', username: 'max0924', displayName: LONG, banned: false, roleId: 'member', isOnline: true } as WorkspaceMember;
+function renderRow(roleId: string = 'admin'): HTMLElement | null {
+  const member: WorkspaceMember = { id: 'max0924', username: 'max0924', displayName: LONG, banned: false, roleId, isOnline: true } as WorkspaceMember;
   render(
     <SidebarProvider>
       <TooltipProvider>
@@ -29,7 +29,7 @@ function renderRow(): HTMLElement {
       </TooltipProvider>
     </SidebarProvider>,
   );
-  return screen.getByRole('img', { name: 'Member' });
+  return screen.queryByRole('img', { name: roleId === 'admin' ? 'Admin' : 'Member' });
 }
 
 beforeEach(async (): Promise<void> => { await loadRoleTable(SEED); });
@@ -37,7 +37,7 @@ afterEach(resetRoles);
 
 describe('a sidebar member row', () => {
   it('never lets the role icon, or the group it stands in, shrink', () => {
-    const badge: HTMLElement = renderRow();
+    const badge: HTMLElement = renderRow() as HTMLElement;
     expect(badge.className).toMatch(/\bshrink-0\b/);
     expect(badge.parentElement?.className).toMatch(/\bshrink-0\b/);
   });
@@ -56,5 +56,12 @@ describe('a sidebar member row', () => {
     }
     expect(chain.length).toBeGreaterThanOrEqual(3);
     for (const cls of chain) expect(cls, `a box in the chain cannot shrink: "${cls}"`).toMatch(/\bmin-w-0\b/);
+  });
+
+  it('marks an owner or an administrator, and leaves an ordinary member\'s row without a mark', () => {
+    // A person icon on every row said nothing: everyone here is a member. The role is still in the row's tooltip and menu.
+    const named: HTMLElement = renderRow('member') as HTMLElement;
+    expect(named.querySelector('svg')).toBeNull();
+    expect(named.className).toMatch(/\bsr-only\b/);
   });
 });
