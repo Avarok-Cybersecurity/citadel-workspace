@@ -14,7 +14,7 @@
  * landing page over its budget (check-bundle-budget). So it is its own strip, pinned under
  * the header and the stack.
  */
-import { useEffect, useMemo, useSyncExternalStore } from 'react';
+import { useEffect, useMemo, useRef, useSyncExternalStore, type RefObject } from 'react';
 import { useLocation } from 'react-router-dom';
 import { eventEmitter } from '@/lib/event-emitter';
 import { agentPlatformCandidates, installerFamily, type InstallerFamily } from '@/lib/agent-download';
@@ -29,6 +29,7 @@ import type { TypesStep } from '@/lib/agent-update/types-step';
 import { AgentUpdateBanner } from './AgentUpdateBanner';
 import { TypesStepBanner, useTypesStep } from './TypesStepBanner';
 import { useIdleInstall } from './use-idle-install';
+import { useStripHeight } from './use-strip-height';
 
 /** The releases this window has already asked a stale agent to check for. */
 const askedToCatchUp: Set<string> = new Set<string>();
@@ -62,9 +63,11 @@ export function AgentUpdateWatcher(): JSX.Element | null {
   // The /agent page shows the same update in full; a strip above it would say it twice. Being
   // out of step is said on every page, /agent too: it explains failures anywhere.
   const showUpdate: boolean = !onAgentPage && (banner !== null || phase.kind !== 'idle');
+  const strip: RefObject<HTMLDivElement> = useRef<HTMLDivElement>(null);
+  useStripHeight(strip, showUpdate || typesWrong);
   if (!showUpdate && !typesWrong) return null;
   return (
-    <div className="fixed inset-x-0 top-[calc(var(--app-header-height,0px)+var(--offline-banner-height,0px))] z-banner">
+    <div ref={strip} className="fixed inset-x-0 top-[calc(var(--app-header-height,0px)+var(--offline-banner-height,0px))] z-banner">
       <TypesStepBanner step={types} />
       {showUpdate ? <AgentUpdateBanner banner={banner} offer={update} family={family} /> : null}
     </div>

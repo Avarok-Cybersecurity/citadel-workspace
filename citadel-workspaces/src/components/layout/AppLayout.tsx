@@ -72,7 +72,7 @@ export const AppLayout = ({ children }: AppLayoutProps): JSX.Element => {
 
         {/* The sidebar IS the app's navigation; naming it lets a screen reader
             skip past it or jump straight to it. */}
-        <Sidebar className="pt-[calc(3.5rem+var(--offline-banner-height,0px))] bg-input border-r border-border transition-transform duration-300 ease-in-out">
+        <Sidebar className="pt-[calc(3.5rem+var(--offline-banner-height,0px)+var(--agent-strip-height,0px))] bg-input border-r border-border transition-transform duration-300 ease-in-out">
           <MobileDrawerHeader />
           <SidebarContent>
             <nav aria-label="Workspace navigation">
@@ -93,7 +93,7 @@ export const AppLayout = ({ children }: AppLayoutProps): JSX.Element => {
           // the first ~36px of this pane — it publishes its measured height and
           // both panes make room. Measured, not hardcoded: the copy wraps to two
           // lines at 375px.
-          className="flex-1 pt-[calc(3.5rem+var(--offline-banner-height,0px))] pl-0 overflow-x-hidden overflow-y-auto h-full focus:outline-none"
+          className="flex-1 pt-[calc(3.5rem+var(--offline-banner-height,0px)+var(--agent-strip-height,0px))] pl-0 overflow-x-hidden overflow-y-auto h-full focus:outline-none"
         >
           {children}
         </main>

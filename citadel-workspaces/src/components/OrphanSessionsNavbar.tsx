@@ -78,7 +78,7 @@ export const OrphanSessionsNavbar: () => JSX.Element | null = (): JSX.Element | 
       {/* Below the update/offline banner, not under it: that strip is fixed at the top of
           a header-less page and swallowed every click on these chips (measured live). */}
       <div
-        className="fixed top-[var(--offline-banner-height,0px)] left-0 right-0 z-50 bg-background/95 backdrop-blur-sm border-b border-border"
+        className="fixed top-[calc(var(--offline-banner-height,0px)+var(--agent-strip-height,0px))] left-0 right-0 z-50 bg-background/95 backdrop-blur-sm border-b border-border"
         data-testid="previous-sessions-navbar"
       >
         <div className="container mx-auto px-6 py-2">
