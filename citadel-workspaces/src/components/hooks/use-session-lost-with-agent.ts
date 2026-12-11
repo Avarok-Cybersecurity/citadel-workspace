@@ -18,6 +18,7 @@ const SESSION_LOST_GRACE_MS: number = 5000;
 export function useSessionLostWithAgent(toast: (options: ToastOptions) => unknown): void {
   useEffect(() => watchForSessionLostWithAgent({
     onAgentSocket: (handler) => eventEmitter.on<AgentSocketState>('agent-socket-state', handler),
+    onSessionRefused: (handler) => eventEmitter.on<bigint>('agent:session-refused', handler),
     currentCid: getCurrentCid,
     activeSessions: () => {
       connectionManager.invalidateSessionCache();
