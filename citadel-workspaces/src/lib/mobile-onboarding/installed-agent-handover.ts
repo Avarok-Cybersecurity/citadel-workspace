@@ -1,66 +1,35 @@
 /**
  * This page moving from the in-page agent to the installed one that has just answered, and back
  * when it dies (citadel-internal-service docs/AGENT-HANDOVER.md), over the client library's
- * `handOverToInstalledAgent` and `startMirroring`.
+ * `handOverToInstalledAgent`; installed-agent-writer.ts keeps the browser's copy from then on.
  *
  * Pure over its steps and clock (SBIO): websocket/installed-agent-handover-wiring.ts hands in the
  * page's socket; the tests script the agents as the library's `HandoverPort`s.
  */
 import {
-  HandoverRefusedError, handOverToInstalledAgent, leaseLapsesInMs, startMirroring,
+  HandoverRefusedError, handOverToInstalledAgent,
   type AccountRecordKey, type HandedOver, type HandoverPort, type HandoverRefusal, type InPageAgent,
-  type InternalServiceResponse, type MirrorResult, type MirrorTimer, type Mirroring, type StandbyAgent, type WriterLease,
+  type InternalServiceResponse, type StandbyAgent,
 } from 'citadel-internal-service-wasm-client';
+import { keepMirrored, type Clock, type InstalledAgentWriter, type MirrorSteps } from './installed-agent-writer';
 
-export interface Clock {
-  now(): number;
-  sleep(ms: number): Promise<void>;
+/** The installed agent signs each session it was given in; the page claims them once it has. */
+export interface SignInSteps {
+  /** How long it may take before the page goes on regardless. */
+  readonly signInWithinMs: number;
+  readonly clock: Clock;
+  /** Sessions it had not signed in by then. */
+  notSignedIn(cids: readonly bigint[]): void;
 }
 
-/** What following the installed agent takes; a handover needs it and more. */
-export interface FollowSteps {
+export interface PageHandoverSteps extends MirrorSteps, SignInSteps {
+  readonly inPage: InPageAgent;
   /** The agent the page's client is bound to now: the in-page agent, then the installed one. */
   readonly boundAgent: HandoverPort;
-  /** From the transport config: the mirror interval must be shorter than the lease it renews. */
-  readonly leaseTtlMs: number;
-  readonly mirrorEveryMs: number;
-  /** The page's timer, for the library's mirror schedule. */
-  readonly timer: MirrorTimer;
-  /** Each mirror's outcome, failures included: the next one tries again; the lease bounds the loss. */
-  onMirror(result: MirrorResult): void;
-  /** Mirroring stopped (a transport change, or the installed agent released): no outcome is due. */
-  mirroringStopped(): void;
-  /**
-   * Calls `bound` whenever the page's client is on the installed agent again and `left` whenever
-   * it leaves it (any transport change); returns what stops watching.
-   */
-  watchBinding(bound: () => void, left: () => void): () => void;
-}
-
-export interface PageHandoverSteps extends FollowSteps {
-  readonly inPage: InPageAgent;
   /** Closes the page's client and the in-page agent's worker with it. */
   endInPage(): Promise<void>;
   /** Opens the page's client on the installed agent. */
   bindInstalled(): Promise<void>;
-  /** How long the installed agent may take to sign the moved sessions in before the page claims. */
-  readonly signInWithinMs: number;
-  readonly clock: Clock;
-  /** Sessions the installed agent had not signed in within `signInWithinMs`. */
-  notSignedIn(cids: readonly bigint[]): void;
-}
-
-/** The installed agent as this page's writer, mirrored into the browser's standby. */
-export interface InstalledAgentWriter {
-  /** The browser's own agent over its store, following this writer. */
-  readonly standby: HandoverPort;
-  /** Whether a mirror schedule runs now: stopped on each transport change, again on re-binding. */
-  mirroring(): boolean;
-  /**
-   * The installed agent is gone: stop mirroring, wait until its lease lapses, and end the
-   * standby, so the in-page agent may start as the writer over the mirrored records.
-   */
-  release(clock: Clock): Promise<void>;
 }
 
 const SIGN_IN_POLL_MS: number = 250;
@@ -97,56 +66,35 @@ async function untilSettled(agent: HandoverPort, cids: readonly bigint[], clock:
   }
 }
 
+/**
+ * Waits for the sessions behind `written`. The accounts are the installed agent's by now, so an
+ * agent that cannot be asked undoes nothing: its sessions are late ones.
+ */
+export async function untilSignedIn(agent: HandoverPort, written: readonly AccountRecordKey[], steps: SignInSteps): Promise<void> {
+  const moved: bigint[] = movedSessions(written);
+  const late: bigint[] = await untilSettled(agent, moved, steps.clock, steps.signInWithinMs).catch((): bigint[] => moved);
+  if (late.length > 0) steps.notSignedIn(late);
+}
+
 export async function handOverThisPage(steps: PageHandoverSteps): Promise<InstalledAgentWriter> {
+  let standby: StandbyAgent | null = null;
+  // The library asks for the standby only once the installed agent has imported and taken the lease.
   let imported: boolean = false;
-  const started: { standby?: StandbyAgent } = {};
   const handed: HandedOver = await handOverToInstalledAgent({
     inPage: steps.boundAgent,
     endInPage: (): Promise<void> => steps.endInPage(),
     bindInstalled: async (): Promise<HandoverPort> => { await steps.bindInstalled(); return steps.boundAgent; },
-    // The library asks for the standby only once the installed agent has imported and taken the lease.
-    startStandby: async (): Promise<HandoverPort> => { imported = true; started.standby = await steps.inPage.startStandby(); return started.standby; },
+    startStandby: async (): Promise<HandoverPort> => { imported = true; standby = await steps.inPage.startStandby(); return standby; },
     leaseTtlMs: BigInt(steps.leaseTtlMs),
-  }).catch((error: unknown): never => { throw imported ? new HandoverUnmirroredError(error) : error; });
-  if (started.standby === undefined) throw new Error('the handover ended without starting a standby');
-  const late: bigint[] = await untilSettled(handed.installed, movedSessions(handed.written), steps.clock, steps.signInWithinMs);
-  if (late.length > 0) steps.notSignedIn(late);
-  return followInstalledAgent(steps, started.standby, handed.lease);
-}
-
-/**
- * Keeps `standby` current with the installed agent, which the page's client is on, until it is
- * released: after a handover, and in a page that opens with the installed agent already the writer.
- */
-export function followInstalledAgent(steps: FollowSteps, standby: StandbyAgent, known: WriterLease | null): InstalledAgentWriter {
-  let lease: WriterLease | null = known;
-  let schedule: Mirroring | null = null;
-  const stopMirroring = (): void => {
-    if (schedule === null) return;
-    schedule.stop();
-    schedule = null;
-    steps.mirroringStopped();
-  };
-  const mirror = (): void => {
-    if (schedule !== null) return;
-    // The installed agent through the page's client, whichever socket that is now: a re-bind after
-    // a blip mirrors on the new one.
-    schedule = startMirroring(steps.boundAgent, standby, { intervalMs: steps.mirrorEveryMs, leaseTtlMs: BigInt(steps.leaseTtlMs) },
-      (result: MirrorResult): void => { if ('lease' in result) lease = result.lease; steps.onMirror(result); }, steps.timer);
-  };
-  mirror();
-  const unwatch: () => void = steps.watchBinding(mirror, stopMirroring);
-  return {
-    standby,
-    mirroring: (): boolean => schedule !== null,
-    release: async (clock: Clock): Promise<void> => {
-      unwatch();
-      // Before the standby closes: a mirror into a closed standby would only fail.
-      stopMirroring();
-      await clock.sleep(leaseLapsesInMs(lease, clock.now()));
-      standby.close('the installed agent is gone; the in-page agent takes over');
-    },
-  };
+  }).catch((error: unknown): never => {
+    if (!imported) throw error;
+    // Nothing copies into it, and while it runs no other tab's can.
+    (standby as StandbyAgent | null)?.close('the first copy failed');
+    throw new HandoverUnmirroredError(error);
+  });
+  await untilSignedIn(handed.installed, handed.written, steps);
+  // Started above: the library answers only once it has. The compiler cannot see a closure assign.
+  return keepMirrored(handed.installed, standby as unknown as StandbyAgent, handed.lease, steps.mirrorEveryMs, steps);
 }
 
 /** What a person is told when a handover did not happen; the page is back on the in-page agent. */
