@@ -2006,6 +2006,10 @@ jobs:
         if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
         run: npm run check:event-pairs
         working-directory: citadel-workspaces
+      - name: The bundle budget adds up its entries
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        run: node --test scripts/lib/bundle-budget.test.mjs
+        working-directory: citadel-workspaces
       - name: Landing bundle budget
         if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
         # Only the UI has a critical path to defend. "Lightning fast" is easy to
