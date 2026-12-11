@@ -38,6 +38,31 @@ async function anOffSwitchIsVisible({ page, url }) {
   assert.ok(ratio >= 3, `an off switch's outline is ${ratio.toFixed(2)}:1 against what it sits on (needs 3:1)`);
 }
 
+/**
+ * A switch's knob is seen on its track in both states, at 3:1 or better (WCAG 1.4.11): on, and off. The knob
+ * was the page's colour, so on a dark page an off switch had no knob to see and an on one a dark knob on purple.
+ */
+async function aSwitchKnobIsSeenOnAndOff({ page, url }) {
+  await page.goto(url('settings-privacy'));
+  await page.locator('[role="switch"]').first().waitFor({ state: 'visible' });
+  await settled(page);
+  const read = (el) => {
+    const channels = (css) => css.match(/[\d.]+/g).slice(0, 4).map(Number);
+    const luminance = ([r, g, b]) => [r, g, b].map((v) => { const c = v / 255; return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; }).reduce((sum, v, i) => sum + v * [0.2126, 0.7152, 0.0722][i], 0);
+    const knob = channels(getComputedStyle(el.firstElementChild).backgroundColor);
+    const track = channels(getComputedStyle(el).backgroundColor);
+    if ((knob[3] ?? 1) < 1 || (track[3] ?? 1) < 1) return { ratio: 0, why: 'a see-through knob or track cannot be measured as a colour' };
+    const [hi, lo] = [luminance(knob), luminance(track)].sort((a, b) => b - a);
+    return { ratio: (hi + 0.05) / (lo + 0.05), why: `knob rgb(${knob.slice(0, 3)}) on track rgb(${track.slice(0, 3)})` };
+  };
+  for (const state of ['checked', 'unchecked']) {
+    const one = page.locator(`[role="switch"][data-state="${state}"]:not([disabled])`).first();
+    assert.ok(await one.count() > 0, `the privacy section has no switch that is ${state}`);
+    const { ratio, why } = await one.evaluate(read);
+    assert.ok(ratio >= 3, `a switch that is ${state} shows its knob at ${ratio.toFixed(2)}:1 (${why}); it needs 3:1`);
+  }
+}
+
 /** In the page: every enabled, focusable control under `min` px either way, less those matching `skip`. */
 function listSmall({ min, skip }) {
   return [...document.querySelectorAll('button, [role="button"], [role="switch"], [role="tab"], [role="checkbox"], input:not([type="hidden"]), select')]
@@ -84,6 +109,7 @@ export const touchTargetsAre44 = (scenario, ready) => async ({ page, url, viewpo
 
 export const CONTROL_CHECKS = {
   anOffSwitchIsVisible,
+  aSwitchKnobIsSeenOnAndOff,
   targetsInTheNodeChat: targetsAreBigEnough('node-chat', '[data-message-id]'),
   targetsInTheConversation: targetsAreBigEnough('p2p-conversation', '[data-message-id]'),
   targetsInSettings: targetsAreBigEnough('settings', '[data-testid="settings-section"]'),
@@ -92,6 +118,8 @@ export const CONTROL_CHECKS = {
   targetsAmongPeople: targetsAreBigEnough('people', '[data-avatar]'),
   targetsInTheOfficeHeader: targetsAreBigEnough('office-header', '[data-testid="hierarchy-breadcrumbs"]'),
   touchTargetsInTheConversation: touchTargetsAre44('p2p-conversation', '[data-message-id]'),
+  // The space's chat holds a reply: its quote is a button that jumps to the original (it was 36px under a finger).
+  touchTargetsInTheNodeChat: touchTargetsAre44('node-chat', '[data-testid="reply-quote"]'),
   touchTargetsInSettings: touchTargetsAre44('settings', '[data-testid="settings-section"]'),
   touchTargetsInFileProperties: touchTargetsAre44('file-properties', '[role="dialog"]'),
   touchTargetsInThePhotoViewer: touchTargetsAre44('photo-viewer', '[role="dialog"]'),

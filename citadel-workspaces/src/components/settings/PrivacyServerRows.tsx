@@ -39,7 +39,8 @@ export function ProfileVisibilityRow(): JSX.Element {
         <Label htmlFor="profile-visibility" className="text-sm font-medium">Profile visibility</Label>
         <p className="text-xs text-muted-foreground">
           Show your picture, email and job title to workspace members you aren&apos;t connected with.
-          When off, the server sends them only to your contacts — admins included. Your name and role stay visible.
+          When off, the server sends them only to people you are connected with. Workspace admins you aren&apos;t
+          connected with don&apos;t get them either. Your name and role stay visible.
         </p>
       </div>
       <Switch id="profile-visibility"

@@ -48,6 +48,8 @@ export function AutoConnectRow(): JSX.Element {
           <p className="text-sm font-medium">{TRUST_SECTION_COPY.personalTitle}</p>
           <p className="text-xs text-muted-foreground">{TRUST_SECTION_COPY.personalHint}</p>
           {workspace === 'Strict' && <p className="text-xs text-muted-foreground mt-1">{TRUST_SECTION_COPY.workspaceIsStrict}</p>}
+          {/* The choices cannot be taken until the server has said what the workspace allows: say so, where they are greyed. */}
+          {workspace === undefined && trust.problem === null && <p role="status" className="text-xs text-muted-foreground mt-1" data-testid="auto-connect-waiting">{TRUST_SECTION_COPY.loading}</p>}
         </div>
       </div>
       <TrustChoiceGroup

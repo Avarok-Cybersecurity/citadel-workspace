@@ -46,14 +46,16 @@ export const TRUST_SECTION_COPY: {
   noNodes: string;
   adminsOnly: string;
   workspaceIsStrict: string;
+  loading: string;
 } = {
   workspaceTitle: 'Messaging trust',
   workspaceHint: 'Who connects with each other without a connect request.',
   personalTitle: 'Who connects with me automatically',
-  personalHint: 'You can only make this stricter than your workspace. Anyone outside it is governed by the setting above.',
+  personalHint: 'You can only make this stricter than your workspace. Anyone it leaves out has to ask first, and “Requests from strangers”, the next setting, decides whether they can.',
   nodePickerLabel: 'Space',
   nodePickerPlaceholder: 'Choose a space',
   noNodes: 'There are no spaces to choose from yet.',
   adminsOnly: 'Only workspace admins can change this.',
   workspaceIsStrict: 'Your workspace asks every time, so there is nothing to narrow.',
+  loading: 'Waiting for the workspace to say what it allows. You can choose once it has.',
 };
