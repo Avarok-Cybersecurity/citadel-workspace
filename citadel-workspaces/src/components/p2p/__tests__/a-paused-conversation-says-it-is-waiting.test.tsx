@@ -29,7 +29,7 @@ function composer(paused: boolean, text: string): void {
       inputMessage={text} messageType="text" recent={null} recipient="Ada Lovelace" showMarkdownPreview={false}
       isSending={false} paused={paused} awaitingAcceptFrom={null}
       onInputChange={vi.fn()} onInputFocus={vi.fn()} onInputBlur={vi.fn()}
-      onSubmit={vi.fn()} onFileClick={vi.fn()} stagedFiles={[]} onUnstageFile={vi.fn()} fileDestination={null} destinationEndToEnd={false} onFormat={vi.fn()}
+      onSubmit={vi.fn()} onFileClick={vi.fn()} stagedFiles={[]} onUnstageFile={vi.fn()} linkCard={null} onRemoveLinkCard={vi.fn()} fileDestination={null} destinationEndToEnd={false} onFormat={vi.fn()}
       onTogglePreview={vi.fn()} onMessageTypeChange={vi.fn()}
     />,
   );

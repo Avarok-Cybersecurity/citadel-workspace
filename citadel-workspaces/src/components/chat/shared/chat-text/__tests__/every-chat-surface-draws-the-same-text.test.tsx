@@ -51,7 +51,7 @@ it('previews in the composer what the bubble will show', () => {
       <MessageInput
         features={{ markdown: true, documents: true, files: true }} testId="composer" inputMessage={TYPED} messageType="markdown" recent={null} recipient="Ada"
         showMarkdownPreview paused={false} isSending={false} awaitingAcceptFrom={null} stagedFiles={[]} fileDestination={null} destinationEndToEnd={false}
-        onInputChange={nothing} onInputFocus={nothing} onInputBlur={nothing} onSubmit={nothing} onFileClick={nothing} onUnstageFile={nothing}
+        onInputChange={nothing} onInputFocus={nothing} onInputBlur={nothing} onSubmit={nothing} onFileClick={nothing} onUnstageFile={nothing} linkCard={null} onRemoveLinkCard={nothing}
         onFormat={nothing} onTogglePreview={nothing} onMessageTypeChange={nothing}
       />
     </MemoryRouter>,

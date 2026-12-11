@@ -165,7 +165,7 @@ export function ChatPane({ transport, header, pause, titleBarNote, composerNote 
                 showMarkdownPreview={compose.showMarkdownPreview} paused={pane.paused} isSending={compose.isSending} awaitingAcceptFrom={awaitingAcceptFrom}
                 onInputChange={compose.setInputMessage} onInputFocus={compose.handleInputFocus}
                 onInputBlur={compose.handleInputBlur} onSubmit={pane.submit}
-                onFileClick={fileSend.openDialog} stagedFiles={fileSend.staged.files} onUnstageFile={fileSend.staged.remove} onFormat={compose.applyFormat} fileDestination={transport.files?.destination ?? null} destinationEndToEnd={transport.files?.endToEnd === true}
+                onFileClick={fileSend.openDialog} stagedFiles={fileSend.staged.files} onUnstageFile={fileSend.staged.remove} linkCard={compose.linkCard.card} onRemoveLinkCard={(): void => { compose.linkCard.dismiss(); compose.inputRef.current?.focus(); }} onFormat={compose.applyFormat} fileDestination={transport.files?.destination ?? null} destinationEndToEnd={transport.files?.endToEnd === true}
                 onTogglePreview={(): void => compose.setShowMarkdownPreview((prev: boolean): boolean => !prev)}
                 onMessageTypeChange={compose.handleMessageTypeChange}
               />

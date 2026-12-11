@@ -7,6 +7,7 @@
  * it; the real one needs a WASM client), the agent's LocalDB (a Map), and the websocket service's
  * byte send, whose spy is the evidence that a scratchpad document sends nothing.
  */
+import type { LinkCard } from '@/lib/chat/link-card/link-card';
 import { memoryRecentStore } from '@/lib/chat/recent/__tests__/doubles/memory-recent-store';
 import { describe, it, expect, afterEach, vi, type MockInstance } from 'vitest';
 import type { SharedFile } from '@/lib/chat/attachments/shared-file';
@@ -63,10 +64,17 @@ describe('the scratchpad transport', () => {
 
   it('writes notes, edits and documents to the account\'s own conversation', async () => {
     const { transport, sent } = world();
-    await transport.send.text({ content: 'buy oat milk', messageType: 'text', reply_to: null, onRecorded: () => undefined });
+    await transport.send.text({ content: 'buy oat milk', messageType: 'text', reply_to: null, card: null, onRecorded: () => undefined });
     await transport.documents?.invite({ docId: 'd1', title: 'Plan', onRecorded: () => undefined });
     expect(sent.map((s: Sent) => [s.to, s.content, s.options?.messageType])).toEqual([[ME, 'buy oat milk', 'text'], [ME, 'Created live document: Plan', 'live_document']]);
     expect(transport.documents?.sharedWith).toBe('Only you can see this document');
+  });
+
+  it('hands a link\'s card on with its message', async () => {
+    const { transport, sent } = world();
+    const card: LinkCard = { url: 'https://example.com/', title: 'A page', siteName: null, picture: null };
+    await transport.send.text({ content: 'https://example.com/', messageType: 'text', reply_to: null, card, onRecorded: () => undefined });
+    expect(sent.map((s: Sent) => s.options?.linkCard)).toEqual([card]);
   });
 
   it('keeps a file on this device and notes it, then reads the same bytes back', async () => {

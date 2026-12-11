@@ -83,7 +83,7 @@ describe('the composer while they have not accepted', () => {
         inputMessage="hello" messageType="text" recent={null} recipient="Ada Lovelace" showMarkdownPreview={false}
         paused={false} isSending={false} awaitingAcceptFrom="Bob"
         onInputChange={vi.fn()} onInputFocus={vi.fn()} onInputBlur={vi.fn()}
-        onSubmit={onSubmit} onFileClick={vi.fn()} stagedFiles={[]} onUnstageFile={vi.fn()} fileDestination={null} destinationEndToEnd={false} onFormat={vi.fn()}
+        onSubmit={onSubmit} onFileClick={vi.fn()} stagedFiles={[]} onUnstageFile={vi.fn()} linkCard={null} onRemoveLinkCard={vi.fn()} fileDestination={null} destinationEndToEnd={false} onFormat={vi.fn()}
         onTogglePreview={vi.fn()} onMessageTypeChange={vi.fn()}
       />,
     );

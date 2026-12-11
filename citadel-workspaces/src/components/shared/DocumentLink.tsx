@@ -25,8 +25,16 @@ import { classifyDocumentLink, type DocumentLinkTarget } from '@/lib/document-li
  */
 const LINK_CLASS: string = 'text-primary-accent hover:text-primary-accent underline';
 
+const LOOKS: Readonly<Record<'text' | 'card', string>> = {
+  text: LINK_CLASS,
+  // A whole card pressed at once: its border says it is one, not an underline under every line.
+  card: 'block rounded-md no-underline transition-opacity hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2',
+};
+
 export interface DocumentLinkProps {
   href?: string;
+  /** Words in a text, unless it is a card (LinkCardView). */
+  look?: keyof typeof LOOKS;
   children?: React.ReactNode;
 }
 
@@ -43,7 +51,7 @@ export const documentAnchor: (props: DocumentLinkProps) => JSX.Element = ({
   children,
 }: DocumentLinkProps): JSX.Element => <DocumentLink href={href}>{children}</DocumentLink>;
 
-export function DocumentLink({ href, children }: DocumentLinkProps): JSX.Element {
+export function DocumentLink({ href, look = 'text', children }: DocumentLinkProps): JSX.Element {
   const location: Location = useLocation();
   // The router owns the path; only the origin has to come from the browser, and
   // it is the origin alone that decides internal vs external. Composing them
@@ -60,21 +68,21 @@ export function DocumentLink({ href, children }: DocumentLinkProps): JSX.Element
       // <Link>, not <a>: this is the whole point. A plain anchor here reloads
       // the document and takes the WASM client and the agent WebSocket with it.
       return (
-        <Link to={target.to} className={LINK_CLASS}>
+        <Link to={target.to} className={LOOKS[look]}>
           {children}
         </Link>
       );
 
     case 'external':
       return (
-        <a href={target.href} className={LINK_CLASS} target="_blank" rel="noopener noreferrer">
+        <a href={target.href} className={LOOKS[look]} target="_blank" rel="noopener noreferrer">
           {children}
         </a>
       );
 
     case 'hash':
       return (
-        <a href={target.href} className={LINK_CLASS}>
+        <a href={target.href} className={LOOKS[look]}>
           {children}
         </a>
       );

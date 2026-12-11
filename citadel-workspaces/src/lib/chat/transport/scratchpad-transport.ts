@@ -19,6 +19,7 @@ import { declaredMime, type SharedFile } from '@/lib/chat/attachments/shared-fil
 import { createValueStore, type ValueStore } from '@/lib/value-store';
 import type { ScratchpadBlobs } from '@/lib/scratchpad/scratchpad-blobs';
 import { SCRATCHPAD_DOCUMENTS, SCRATCHPAD_FILES, SCRATCHPAD_LINE, SCRATCHPAD_TITLE } from '@/lib/scratchpad/self-conversation';
+import { agentLinkPreviews } from '@/lib/agent-conversations/link-previews';
 import { chatFeatures } from './features';
 import { peerHistory } from './peer-history';
 import { peerSend } from './peer-transport';
@@ -137,6 +138,7 @@ export function createScratchpadTransport({ messenger, self, opening, blobs, rea
     sendGate,
     history: notesHistory(peerHistory(messenger, own, self)),
     ...ports,
+    previews: agentLinkPreviews(self.cid),
     reactorName: (): string => 'You',
   };
 }

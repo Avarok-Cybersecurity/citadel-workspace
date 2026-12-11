@@ -14,6 +14,7 @@ import { ConfirmDialogProvider } from '@/components/shared/confirm-dialog';
 import { clearAllDraftsForTests } from '@/lib/chat/draft-store';
 import { ChatPane, type ChatPaneStatus } from '../ChatPane';
 import { fakeTransport, fakeMessage, type FakeOptions, type Recorded } from '@/lib/chat/transport/__tests__/doubles/fake-transport';
+import type { LinkCard } from '@/lib/chat/link-card/link-card';
 import type { ChatTransport } from '@/lib/chat/transport/chat-transport';
 
 afterEach((): void => { cleanup(); clearAllDraftsForTests(); });
@@ -59,6 +60,26 @@ describe('the chat pane over a direct-chat transport', () => {
     fireEvent.change(screen.getByTestId('p2p-message-input'), { target: { value: '**bold**' } });
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Send message' })); });
     await waitFor(() => expect(recorded.texts.map((t) => [t.content, t.messageType])).toEqual([['**bold**', 'markdown']]));
+  });
+});
+
+describe('a link being written', () => {
+  it('shows its card above the box, sends it with the message, and gives the box back on its x', async () => {
+    const asked: string[] = [];
+    const previews: FakeOptions['previews'] = { preview: async (address: string): Promise<LinkCard> => { asked.push(address); return { url: address, title: 'A page', siteName: null, picture: null }; } };
+    const { recorded } = await renderPane({ ...PEER, previews });
+    const box: HTMLElement = screen.getByTestId('p2p-message-input');
+    fireEvent.change(box, { target: { value: 'https://example.com/a' } });
+    expect(await screen.findByTestId('link-card-to-send', undefined, { timeout: 3000 })).toHaveTextContent('example.comA page');
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Send message' })); });
+    await waitFor(() => expect(recorded.texts.map((t) => t.card?.url)).toEqual(['https://example.com/a']));
+    expect(screen.queryByTestId('link-card-to-send')).toBeNull();
+
+    fireEvent.change(box, { target: { value: 'https://example.com/b' } });
+    fireEvent.click(await screen.findByRole('button', { name: 'Remove the preview of example.com' }, { timeout: 3000 }));
+    expect(screen.queryByTestId('link-card-to-send')).toBeNull();
+    expect(box).toHaveFocus();
+    expect(asked).toEqual(['https://example.com/a', 'https://example.com/b']);
   });
 });
 

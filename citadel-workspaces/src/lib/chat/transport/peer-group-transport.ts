@@ -79,6 +79,8 @@ export function createPeerGroupTransport({ groupId, groupName, self, sendGate, i
     sendGate,
     history: withSendNotes(history.port, groupId, memberName),
     ...ports,
+    // The group wire carries plain text and nothing beside it.
+    previews: null,
     // Named from the group's own member list, the way the avatars are, so a reactor reads the same here as in the sidebar.
     reactorName: (cid: bigint): string => {
       if (self !== null && cid === self.cid) return 'You';

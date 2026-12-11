@@ -40,7 +40,7 @@ describe('the direct-message composer', () => {
         onInputFocus={vi.fn()}
         onInputBlur={vi.fn()}
         onSubmit={vi.fn()}
-        onFileClick={vi.fn()} stagedFiles={[]} onUnstageFile={vi.fn()} fileDestination={null} destinationEndToEnd={false}
+        onFileClick={vi.fn()} stagedFiles={[]} onUnstageFile={vi.fn()} linkCard={null} onRemoveLinkCard={vi.fn()} fileDestination={null} destinationEndToEnd={false}
         onFormat={vi.fn()}
         onTogglePreview={vi.fn()}
         onMessageTypeChange={vi.fn()}
