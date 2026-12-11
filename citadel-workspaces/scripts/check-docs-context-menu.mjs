@@ -48,6 +48,22 @@ async function open(context, origin, room) {
 const tables = (page) => page.evaluate(() => window.docsHarnessCollab.tables());
 const settled = (page) => page.waitForFunction(() => document.getAnimations().every((a) => a.playState === 'finished' || a.playState === 'idle'), undefined, { timeout: 5000 });
 
+/**
+ * The menu, once it has finished opening. Radix mounts it off screen with `animation: none` until it
+ * has placed it, so before that there is no animation to wait for: the opening zoom was measured
+ * instead (41.8 px: 44 at 95%), and an Escape sent then was lost for good.
+ */
+async function opened(page) {
+  const menu = page.getByTestId('docs-context-menu');
+  await menu.waitFor({ timeout: 5000 });
+  await menu.evaluate((el) => new Promise((placed) => {
+    const look = () => (el.style.animationName === 'none' ? requestAnimationFrame(look) : placed());
+    look();
+  }));
+  await settled(page);
+  return menu;
+}
+
 /** Waits until `page`'s first table satisfies `ok`; its last reading either way. */
 async function tableWhen(page, ok) {
   const deadline = Date.now() + 10_000;
@@ -64,15 +80,7 @@ const border = (page, kind, index) => page.locator(`[data-testid="table-border-$
 
 /** The menu, checked where it opened: on screen, 44px rows, nothing axe objects to. */
 async function inspectMenu(page, viewport, label) {
-  const menu = page.getByTestId('docs-context-menu');
-  await menu.waitFor({ timeout: 5000 });
-  // Radix mounts it off screen with `animation: none` until it has placed it, so before that there
-  // is no animation to wait for, and the opening zoom is measured instead (41.8 px: 44 at 95%).
-  await menu.evaluate((el) => new Promise((placed) => {
-    const look = () => (el.style.animationName === 'none' ? requestAnimationFrame(look) : placed());
-    look();
-  }));
-  await settled(page);
+  const menu = await opened(page);
   const box = await menu.boundingBox();
   check(box !== null && box.x >= 0 && box.y >= 0 && box.x + box.width <= viewport.width && box.y + box.height <= viewport.height,
     `${label}: the menu is inside the viewport (${box === null ? 'none' : `${box.x.toFixed(0)},${box.y.toFixed(0)} ${box.width.toFixed(0)}x${box.height.toFixed(0)}`})`);
@@ -169,11 +177,9 @@ async function scenario(engineName, engine, viewport, origin) {
     // The menu key; an unavailable item says why; Escape gives the keys back.
     await a.getByTestId('editor-input').focus();
     await a.keyboard.press('ContextMenu');
-    await a.getByTestId('docs-context-menu').waitFor({ timeout: 5000 });
-    // Until it has finished arriving, as the two openings above wait in inspectMenu: Radix takes
-    // Escape only a render after focus enters the menu, and an Escape inside that window is lost
-    // for good (run 48227817634: 20 ms after the menu appeared, it stayed open).
-    await settled(a);
+    // Radix takes Escape only a render after focus enters the menu, and an Escape inside that window
+    // is lost for good (run 48227817634: 20 ms after the menu appeared, it stayed open).
+    await opened(a);
     const cut = a.getByTestId('docs-menu-cut');
     check(await cut.getAttribute('aria-disabled') === 'true' && (await cut.textContent()).includes('Select some text first.'),
       `${label}: with nothing selected, Cut says why it cannot act`);
