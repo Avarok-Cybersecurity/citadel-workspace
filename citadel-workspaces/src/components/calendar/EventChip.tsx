@@ -1,6 +1,8 @@
 /**
  * One event on a calendar, in its source's colour (tints.ts): a soft wash with a solid edge, lifted
- * a little on hover where motion is welcome. Inherited and up-pulled events carry a dashed edge and
+ * a little on hover where motion is welcome. In a month's cell the name comes first and alone: with
+ * the time before it, names were cut to a letter or two ("R…"). The time is on hover there, in every
+ * other view, and always in the chip's accessible name. Inherited and up-pulled events carry a dashed edge and
  * a "From <node>" caption; a cancelled event is struck through and says so; a busy
  * time reads "Busy". Colour is never the only signal (design §3.9).
  */
@@ -48,6 +50,15 @@ function Words({ words, density }: { words: ChipWords; density: ChipDensity }): 
       </span>
     );
   }
+  // A month's cell (and the week's all-day strip): the name has the room; its time is the chip's title.
+  if (density === 'cell') {
+    return (
+      <span className="flex min-w-0 items-center gap-1">
+        {title}
+        {words.cancelled && <span className="shrink-0 text-destructive-emphasis">Cancelled</span>}
+      </span>
+    );
+  }
   return (
     <>
       {/*
@@ -75,6 +86,7 @@ export function EventChip({ chip, displayZone, nodeName, density, tint, inGrid, 
       type="button"
       tabIndex={inGrid ? -1 : 0}
       aria-label={chipLabel(chip, displayZone, nodeName)}
+      title={density === 'cell' ? `${words.time} ${words.title}` : undefined}
       data-testid="calendar-event-chip"
       data-origin={chip.origin}
       data-tint={tint}

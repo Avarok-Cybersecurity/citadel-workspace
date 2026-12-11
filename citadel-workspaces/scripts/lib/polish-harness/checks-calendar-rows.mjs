@@ -12,7 +12,6 @@ import { home, settled } from './calendar-home-probe.mjs';
 const PACIFIC = 'Thomas X Ale Call';
 
 async function toView(page, name) {
-  await page.getByTestId('calendar-guide-minimise').click();
   await page.getByRole('button', { name, exact: true }).click();
   await settled(page);
 }

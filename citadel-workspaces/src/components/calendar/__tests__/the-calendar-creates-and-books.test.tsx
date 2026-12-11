@@ -55,7 +55,9 @@ afterEach((): void => { vi.useRealTimers(); });
 describe('the Calendar tab', () => {
   it('opens the event editor from New, and posts the saved event under the member on the node', async () => {
     const store: MemoryStore = signedIn('amy');
-    fireEvent.click(await screen.findByRole('button', { name: 'New' }));
+    // New is a menu (CalendarToolbar): the form is its first row.
+    fireEvent.keyDown(await screen.findByTestId('calendar-new'), { key: 'Enter' });
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'New event' }));
     // The editor opens once the member's notification settings are read: a new event starts with their reminders.
     fireEvent.change(await screen.findByLabelText('Title'), { target: { value: 'Planning' } });
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Save event' })); });

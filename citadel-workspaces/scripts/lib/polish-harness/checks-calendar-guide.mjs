@@ -1,10 +1,11 @@
 import { strict as assert } from 'node:assert';
-import { choose, fitsAndReads, home, onPage, settled, shownTitles } from './calendar-home-probe.mjs';
+import { choose, fitsAndReads, home, onPage, settled, shownTitles, startTask } from './calendar-home-probe.mjs';
 
 /**
  * The Calendar's guide, "What would you like to do?" (components/calendar/guide/), in a real
- * engine: it fits and reads open, folded and mid-way; folding it is remembered on this device
- * across a reload; each of its paths runs to the end and does what it said; and Back steps back
+ * engine: over a calendar that holds nothing its row fits and reads open, folded and mid-way, and
+ * folding it is remembered on this device across a reload; over a calendar in use it has stepped back
+ * into the New button's menu, the month starts high on the page and its cells say names, not times; each of its paths runs to the end and does what it said; and Back steps back
  * a page at a time, forgetting what a changed answer made moot, and leaves from the first page.
  */
 /** Waits until this device's store holds `value` for the fold (guide-prefs.ts), as a reload would read it. */
@@ -20,10 +21,10 @@ const kept = (page, value) => page.waitForFunction((want) => new Promise((resolv
 const newKeys = async (page, before) => (await page.evaluate(() => window.__calendarKeys())).filter((k) => !before.includes(k) && /cal\/(event|private)\//.test(k));
 
 async function theGuideFitsAndReads({ page, url, viewport }) {
-  await home(page, url, viewport);
+  await home(page, url, viewport, { fresh: true });
   assert.equal(await page.getByTestId('calendar-guide-tiles').locator('button').count(), 5, 'five things to do');
   await fitsAndReads(page, 'the guide row');
-  await page.getByTestId('calendar-guide-tile-add').click();
+  await startTask(page, 'add');
   await page.getByTestId('calendar-guide-field').fill('Lunch with Sam');
   await page.getByTestId('calendar-guide-next').click();
   await choose(page, 'today');
@@ -35,7 +36,7 @@ async function theGuideFitsAndReads({ page, url, viewport }) {
 }
 
 async function foldingTheGuideIsRemembered({ page, url, viewport }) {
-  await home(page, url, viewport);
+  await home(page, url, viewport, { fresh: true });
   const toggle = page.getByTestId('calendar-guide-minimise');
   assert.equal(await toggle.getAttribute('aria-expanded'), 'true');
   await toggle.click();
@@ -56,7 +57,7 @@ async function foldingTheGuideIsRemembered({ page, url, viewport }) {
 async function addingAnEventRunsToTheEnd({ page, url, viewport }) {
   await home(page, url, viewport);
   const before = await page.evaluate(() => window.__calendarKeys());
-  await page.getByTestId('calendar-guide-tile-add').click();
+  await startTask(page, 'add');
   await onPage(page, 'add.title', 'Step 1 of 6');
   await page.getByTestId('calendar-guide-field').fill('Lunch with Sam');
   await page.getByTestId('calendar-guide-next').click();
@@ -81,7 +82,7 @@ async function addingAnEventRunsToTheEnd({ page, url, viewport }) {
 
 async function backStepsBackAndLeavesFromTheStart({ page, url, viewport }) {
   await home(page, url, viewport);
-  await page.getByTestId('calendar-guide-tile-add').click();
+  await startTask(page, 'add');
   await page.getByTestId('calendar-guide-field').fill('Dentist');
   await page.getByTestId('calendar-guide-next').click();
   await choose(page, 'pick');
@@ -95,14 +96,14 @@ async function backStepsBackAndLeavesFromTheStart({ page, url, viewport }) {
   await onPage(page, 'add.title', 'Step 1 of 6');
   assert.equal(await page.getByTestId('calendar-guide-field').inputValue(), 'Dentist', 'the answer given is kept');
   await page.getByTestId('calendar-guide-back').click();
-  await page.getByTestId('calendar-guide-tiles').waitFor({ state: 'visible' });
-  assert.equal(await page.getByTestId('calendar-guide-slides').count(), 0, 'Back on the first page leaves the guide');
+  await page.getByTestId('calendar-guide-slides').waitFor({ state: 'detached' });
+  assert.equal(await page.getByTestId('calendar-guide').count(), 0, 'Back on the first page of a calendar in use leaves the guide, and no row of squares takes its place');
 }
 
 async function findingATimeRunsToTheEnd({ page, url, viewport }) {
   await home(page, url, viewport);
   const before = await page.evaluate(() => window.__calendarKeys());
-  await page.getByTestId('calendar-guide-tile-find').click();
+  await startTask(page, 'find');
   await onPage(page, 'find.people', 'Step 1 of 5');
   await page.getByTestId('calendar-guide-person-bob').click();
   await page.getByTestId('calendar-guide-next').click();
@@ -123,7 +124,7 @@ async function findingATimeRunsToTheEnd({ page, url, viewport }) {
 
 async function seeingMyWeekRunsToTheEnd({ page, url, viewport }) {
   await home(page, url, viewport);
-  await page.getByTestId('calendar-guide-tile-week').click();
+  await startTask(page, 'week');
   await onPage(page, 'week.which', 'Step 1 of 1');
   await choose(page, 'next');
   await page.getByTestId('calendar-guide-done').waitFor({ state: 'visible' });
@@ -132,4 +133,51 @@ async function seeingMyWeekRunsToTheEnd({ page, url, viewport }) {
   assert.match(await page.getByTestId('calendar-heading').textContent(), /22/, 'showing the week of the 22nd');
 }
 
-export const CALENDAR_GUIDE_CHECKS = { theGuideFitsAndReads, foldingTheGuideIsRemembered, addingAnEventRunsToTheEnd, backStepsBackAndLeavesFromTheStart, findingATimeRunsToTheEnd, seeingMyWeekRunsToTheEnd };
+/**
+ * A calendar someone has added an event to: no row of squares above it, "Showing" in its toolbar, the
+ * month starting high on the page (it began 362px down an 800px window), each cell saying its event's
+ * name with the time kept for hover and assistive tech, and the guide's five tasks one press away in
+ * the New button's menu, reached and left by keyboard, every row a 44px target inside the window.
+ */
+async function aCalendarInUseStartsHigher({ page, url, viewport }) {
+  const phone = viewport.width < 640;
+  await home(page, url, viewport);
+  assert.equal(await page.getByTestId('calendar-guide').count(), 0, 'the guide\'s row stands over a calendar that is in use');
+  if (phone) await page.getByRole('button', { name: 'Month', exact: true }).click();
+  await page.getByTestId('calendar-month-grid').waitFor({ state: 'visible' });
+  await settled(page);
+  const m = await page.evaluate(() => {
+    const top = (t) => document.querySelector(`[data-testid="${t}"]`).getBoundingClientRect().top;
+    const chips = [...document.querySelectorAll('[data-testid="calendar-month-grid"] [data-testid="calendar-event-chip"]')];
+    return {
+      startsAt: top('calendar-month-grid') - top('calendar-home'), showingInToolbar: document.querySelector('[data-testid="calendar-toolbar"] [data-testid="calendar-showing"]') !== null,
+      chips: chips.map((c) => ({ text: c.textContent, title: c.title, label: c.getAttribute('aria-label'), ...((n) => ({ nameWidth: n.clientWidth, cut: n.scrollWidth > n.clientWidth + 1 }))(c.querySelector('[data-testid="calendar-chip-title"]')) })),
+    };
+  });
+  assert.ok(m.showingInToolbar, '"Showing" has a row of its own, outside the toolbar');
+  const ceiling = phone ? 260 : 140;
+  assert.ok(m.startsAt <= ceiling, `the month starts ${Math.round(m.startsAt)}px below the top of the Calendar at ${viewport.width}px, more than ${ceiling}px`);
+  assert.ok(m.chips.length >= 4, `only ${m.chips.length} event(s) were found in the month`);
+  for (const chip of m.chips) {
+    assert.ok(!/\d{1,2}:\d{2}|All day/.test(chip.text), `a month cell spends its room on the time: "${chip.text}"`);
+    assert.match(chip.title, /^(\d{1,2}:\d{2}\s[AP]M|All day) \S/, `"${chip.text}" does not give its time on hover`);
+    assert.match(chip.label, /, (\d{1,2}:\d{2}\s[AP]M to |all day)/, `"${chip.text}" does not say its time to assistive tech`);
+  }
+  // A name too long for its cell still keeps most of the cell; with the time before it, it kept a letter or two.
+  const squeezed = m.chips.filter((c) => c.cut && c.nameWidth < (phone ? 24 : 80)).map((c) => `"${c.text}" ${c.nameWidth}px`);
+  assert.deepEqual(squeezed, [], 'an event\'s name is cut to a few letters in its month cell');
+
+  await page.getByTestId('calendar-new').focus();
+  await page.keyboard.press('Enter');
+  await page.getByTestId('calendar-new-menu').waitFor({ state: 'visible' });
+  await settled(page);
+  const rows = await page.getByRole('menuitem').evaluateAll((items) => items.map((i) => { const b = i.getBoundingClientRect(); return { text: i.textContent.trim(), height: b.height, left: b.left, right: b.right, top: b.top, bottom: b.bottom }; }));
+  assert.deepEqual(rows.map((r) => r.text), ['New event', 'Add an event', 'Find a time with people', 'See my week', 'Import or subscribe', 'Change which calendar I’m looking at']);
+  for (const r of rows) assert.ok(r.height >= 43.5 && r.left >= 0 && r.right <= viewport.width + 0.5 && r.top >= 0 && r.bottom <= viewport.height + 0.5, `"${r.text}" is ${Math.round(r.height)}px tall or leaves the window`);
+  await page.keyboard.press('Escape');
+  await page.getByTestId('calendar-new-menu').waitFor({ state: 'detached' });
+  assert.equal(await page.evaluate(() => document.activeElement?.getAttribute('data-testid')), 'calendar-new', 'Escape does not return to the New button');
+  await fitsAndReads(page, 'a calendar in use');
+}
+
+export const CALENDAR_GUIDE_CHECKS = { aCalendarInUseStartsHigher, theGuideFitsAndReads, foldingTheGuideIsRemembered, addingAnEventRunsToTheEnd, backStepsBackAndLeavesFromTheStart, findingATimeRunsToTheEnd, seeingMyWeekRunsToTheEnd };

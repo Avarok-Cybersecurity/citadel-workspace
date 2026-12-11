@@ -1,6 +1,6 @@
 import { strict as assert } from 'node:assert';
 import { AxeBuilder } from '@axe-core/playwright';
-import { choose, fitsAndReads, onPage, settled, shownTitles } from './calendar-home-probe.mjs';
+import { choose, fitsAndReads, onPage, settled, shownTitles, startTask } from './calendar-home-probe.mjs';
 
 /**
  * The Calendar in a chat, in a real engine (scenarios-calendar-chat.jsx). Opened in the design
@@ -17,13 +17,11 @@ async function chat(page, url, viewport, scenario = 'calendar-chat') {
   await page.setViewportSize(viewport);
   await page.goto(url(scenario));
   await page.getByTestId('calendar-tab').waitFor({ state: 'visible', timeout: 10000 });
-  if (await page.getByTestId('calendar-guide').getAttribute('data-minimised') === 'true') await page.getByTestId('calendar-guide-minimise').click();
-  await page.getByTestId('calendar-guide-tiles').waitFor({ state: 'visible' });
   await settled(page);
 }
 
 async function add(page, title, who) {
-  await page.getByTestId('calendar-guide-tile-add').click();
+  await startTask(page, 'add');
   await onPage(page, 'add.title', 'Step 1 of 6');
   await page.getByTestId('calendar-guide-field').fill(title);
   await page.getByTestId('calendar-guide-next').click();
@@ -44,7 +42,10 @@ const savedTitles = (page, where) => page.evaluate((w) => window.__calendarKeys(
 async function addsForTheChatAndEachMemberSeesIt({ page, url, viewport }) {
   await chat(page, url, viewport);
   assert.ok(has(await shownTitles(page), 'Sprint planning'), 'the chat’s own planning');
+  // The chat's calendar is in use, so its guide is in the New button's menu.
+  await page.getByTestId('calendar-new').click();
   assert.match(await page.getByTestId('calendar-guide-tile-add').textContent() ?? '', /Add an event/);
+  await page.keyboard.press('Escape');
   await fitsAndReads(page, 'the chat’s calendar', PANE);
   assert.match(await add(page, 'Design review', 'everyone'), /, for everyone in this chat\.$/);
   assert.deepEqual(await savedTitles(page, 'design#scope|cal/event/'), ['Sprint planning', 'Design review'], 'kept in the chat’s own store');
@@ -101,8 +102,8 @@ async function aChatWithoutOneOffersToAddIt({ page, url, viewport }) {
 async function theHeaderCarriesTheWayIn({ page, url, viewport }) {
   await page.setViewportSize(viewport);
   await page.goto(url('calendar-chat-header'));
-  // A phone's header keeps the calls and folds the rest into one menu (ChatHeaderActions.tsx).
-  if (viewport.width < 768) await page.getByTestId('chat-more-actions').click();
+  // The header keeps the calls and folds the rest into one menu, at every width (ChatHeaderActions.tsx).
+  await page.getByTestId('chat-more-actions').click();
   const open = page.getByTestId('chat-calendar-button');
   await open.waitFor({ state: 'visible' });
   assert.equal(await open.getAttribute('aria-label'), 'Calendar for file_alice_1794760367429');
