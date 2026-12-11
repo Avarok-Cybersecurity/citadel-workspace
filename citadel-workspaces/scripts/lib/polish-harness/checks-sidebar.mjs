@@ -214,6 +214,11 @@ async function anEmptyWorkspaceShowsItsRoot({ page, url, viewport }) {
   assert.ok(add && within(add.height, phone ? 44 : 26), `the Add row under the root is ${add?.height}px tall (expected ${phone ? 44 : 26})`);
 }
 
+// Positions and movement only: see `colourBlind` in run-checks.mjs.
+aSelectionGlides.colourBlind = true;
+aLevelChangeIsOneMotion.colourBlind = true;
+aLiteLevelChangeOverlapsNothing.colourBlind = true;
+
 export const SIDEBAR_CHECKS = {
   anEmptyWorkspaceShowsItsRoot,
   focusedRowsHaveTheirHeights,
