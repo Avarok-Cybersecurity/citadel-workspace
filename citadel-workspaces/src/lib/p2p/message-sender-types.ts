@@ -7,6 +7,7 @@
 import type { P2PMessage, P2PConversation } from './p2p-types';
 import type { P2PAttachment } from '@/types/p2p-types';
 import type { MessageType } from '@/types/message-protocol';
+import type { LinkCard } from '@/lib/chat/link-card/link-card';
 import type { AgentActionDeps } from '../agent-conversations/agent-actions';
 
 export interface SendMessageOptions {
@@ -16,6 +17,8 @@ export interface SendMessageOptions {
   messageType?: MessageType;
   documentId?: string;
   documentTitle?: string;
+  /** The card of a link in the message (lib/chat/link-card). */
+  linkCard?: LinkCard | null;
   /**
    * Fired once the message exists in the transcript as a pending bubble --
    * i.e. once it is visible and, if it later fails, retryable from there.

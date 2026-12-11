@@ -14,6 +14,7 @@ import type { SendMessageOptions } from '../p2p/message-sender-types';
 import type { ChatSecurityLevel } from '../p2p/chat-advanced-settings';
 import { toggleReaction, type ReactionChange } from '../reactions/reaction-state';
 import { agentConversations, type Outgoing } from './requests';
+import { wireCard, type CardOnTheWire } from '@/lib/chat/link-card/link-card';
 import { isSelfConversation, NotesNeedAgentUpdate } from '../scratchpad/self-conversation';
 
 export interface AgentActionDeps {
@@ -58,7 +59,7 @@ export async function sendThroughAgent(
   options?: SendMessageOptions,
 ): Promise<P2PMessage> {
   const cid: bigint = await own(deps, peerCid);
-  const out: Outgoing = {
+  const out: Outgoing & { link_preview?: CardOnTheWire } = {
     content,
     message_type: options?.messageType ?? 'text',
     reply_to: options?.reply_to ?? null,
@@ -67,6 +68,8 @@ export async function sendThroughAgent(
     document_id: options?.documentId ?? null,
     document_title: options?.documentTitle ?? null,
     security_level: await deps.securityLevel(cid, peerCid),
+    // Named only when there is one: only an agent that makes cards is ever sent one.
+    ...(options?.linkCard ? { link_preview: wireCard(options.linkCard) } : {}),
   };
   const requestId: string = crypto.randomUUID();
   let appended: boolean = false;

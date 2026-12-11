@@ -16,6 +16,7 @@ import { CDOC_CHAT_COMMAND_EVENT, type CdocChatCommandEvent } from '@/types/cdoc
 import type { OpeningPorts } from '@/components/p2p/chat-document/chat-document-opening';
 import { createValueStore } from '@/lib/value-store';
 import type { GroupRestriction } from '@/components/chat/group-restriction';
+import { agentLinkPreviews } from '@/lib/agent-conversations/link-previews';
 import { chatFeatures } from './features';
 import { NO_MESSAGES_YET } from './chat-counterpart';
 import { peerHistory } from './peer-history';
@@ -30,8 +31,8 @@ const ACTIVITY_KINDS: ReadonlySet<string> = new Set<string>(['update', 'diff', '
 
 export function peerSend(messenger: P2PMessengerManager, peer: ChatPeer): SendPort {
   return {
-    text: async ({ content, messageType, reply_to, onRecorded }: TextSend): Promise<void> => {
-      await messenger.sendMessage(peer.cid, content, { messageType, reply_to: reply_to ?? undefined, onOptimisticAppend: onRecorded });
+    text: async ({ content, messageType, reply_to, card, onRecorded }: TextSend): Promise<void> => {
+      await messenger.sendMessage(peer.cid, content, { messageType, reply_to: reply_to ?? undefined, linkCard: card, onOptimisticAppend: onRecorded });
     },
     revise: {
       edit: (messageId: string, content: string): Promise<void> => messenger.editMessage(peer.cid, messageId, content),
@@ -127,6 +128,7 @@ export function createPeerTransport({ peer, self, opening, recent }: PeerTranspo
     sendGate: createValueStore<GroupRestriction>(`chat-send-gate:${peer.cid.toString()}`, 'allowed'),
     history: peerHistory(messenger, peer, self),
     ...ports,
+    previews: self === null ? null : agentLinkPreviews(self.cid),
     // Two parties, so a reactor is either the reader or the peer.
     reactorName: (cid: bigint): string => (self !== null && cid === self.cid ? 'You' : peer.name),
   };

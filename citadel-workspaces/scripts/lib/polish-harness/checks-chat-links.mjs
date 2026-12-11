@@ -7,6 +7,11 @@ import { strict as assert } from 'node:assert';
 import { AxeBuilder } from '@axe-core/playwright';
 
 const SIDES = ['peer', 'own'];
+/** Fonts in and nothing moving or fading: until then a colour or a box is measured half way. */
+export const settled = async (page) => {
+  await page.evaluate(() => document.fonts.ready.then(() => undefined));
+  await page.waitForFunction(() => document.getAnimations().every((a) => a.playState !== 'running' || a.effect?.getTiming().iterations === Infinity), undefined, { timeout: 5000 });
+};
 const near = (a, b) => Math.abs(a - b) <= 1;
 
 async function open(page, url) {
@@ -82,6 +87,7 @@ async function formattedTextIsReadable({ page, url }) {
   for (const [scenario, part] of [['chat-links', '.chat-text'], ['chat-links-preview', '[data-testid="markdown-preview"]']]) {
     await page.goto(url(scenario));
     await page.locator(part).first().waitFor({ state: 'visible', timeout: 10_000 });
+    await settled(page);
     const { violations, passes } = await new AxeBuilder({ page }).include(part).disableRules(['region', 'landmark-one-main', 'page-has-heading-one', 'heading-order']).analyze();
     const failures = violations.flatMap((v) => v.nodes.map((n) => `${v.id} ${n.target.join(' ')}: ${n.any[0]?.message ?? ''}`));
     assert.deepEqual(failures, [], `${scenario}: ${failures.join(' | ')}`);

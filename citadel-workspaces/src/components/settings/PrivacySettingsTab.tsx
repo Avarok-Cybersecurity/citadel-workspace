@@ -71,6 +71,17 @@ export function PrivacySettingsTab(): JSX.Element {
           />
         </div>
 
+        <div className={SETTING_ROW}>
+          <div className="min-w-0">
+            <Label htmlFor="link-previews" className="text-sm font-medium">Link previews</Label>
+            <p className="text-xs text-muted-foreground">When you write a link in a direct chat, the Citadel Agent on your computer opens the page and sends its title and picture with your message. The site sees your computer, and never the people you write to.</p>
+          </div>
+          <Switch id="link-previews"
+            checked={settings.previewLinks}
+            onCheckedChange={(v) => update('previewLinks', v)}
+          />
+        </div>
+
         <NotificationPreviewRow />
       </div>
 

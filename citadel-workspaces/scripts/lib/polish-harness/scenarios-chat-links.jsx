@@ -28,17 +28,20 @@ const BLOCKS = [
 /** @type {[string, import('@/types/message-protocol').MessageType, string][]} */
 const TEXTS = [['reported', 'markdown', REPORTED], ['plain', 'text', 'Two lines, and\nhttps://example.com/a-page. Or ada@example.com'], ['long', 'text', LONG], ['longmd', 'markdown', `See ${LONG} today`], ['blocks', 'markdown', BLOCKS]];
 
-const MESSAGES = TEXTS.flatMap(([name, message_type, content], i) => [PEER, ME].map((from, j) => authored({
+/** Each entry once from the peer and once from the reader. */
+export const bothWays = (entries) => entries.flatMap(([name, message_type, content, link_preview], i) => [PEER, ME].map((from, j) => authored({
   id: `${name}-${from === ME ? 'own' : 'peer'}`, content, sender_cid: from, recipient_cid: from === ME ? PEER : ME,
-  timestamp: NOON + (i * 2 + j) * 60_000, index: i * 2 + j, status: 'read', message_type, reply_to: name === 'plain' ? 'reported-peer' : undefined,
+  timestamp: NOON + (i * 2 + j) * 60_000, index: i * 2 + j, status: 'read', message_type, link_preview, reply_to: name === 'plain' ? 'reported-peer' : undefined,
 }, { cid: ME, username: 'me', displayName: 'Me' }, { cid: PEER, name: 'Ada', username: 'ada' })));
 
-function Conversation() {
+const MESSAGES = bothWays(TEXTS);
+
+export function Conversation({ messages = MESSAGES }) {
   return (
     <MemoryRouter><TooltipProvider>
       <div style={{ height: '100vh', display: 'flex', flexDirection: 'column' }} className="bg-background" data-testid="links-pane">
         <MessageList
-          messages={MESSAGES} greeting="" emptyHeading={null} namesSenders={false} deliveryTicks selfCid={ME} reactorName={() => 'Ada'}
+          messages={messages} greeting="" emptyHeading={null} namesSenders={false} deliveryTicks selfCid={ME} reactorName={() => 'Ada'}
           isLoadingMore={false} isLoadingHistory={false} hasMorePages={false} onLoadOlder={nothing} olderPagesError={null}
           onScroll={nothing} onRetryMessage={nothing} onOpenDocument={nothing} onAcceptTransfer={async () => {}} onDeclineTransfer={async () => {}}
           onCancelTransfer={async () => {}} onOpenFile={nothing} onEditMessage={nothing} onDeleteMessage={nothing} onReplyMessage={nothing}
@@ -55,7 +58,7 @@ function Preview() {
       <MessageInput
         features={{ markdown: true, documents: true, files: true }} testId="composer" inputMessage={REPORTED} messageType="markdown" recent={null} recipient="Ada"
         showMarkdownPreview paused={false} isSending={false} awaitingAcceptFrom={null} stagedFiles={[]} fileDestination={null} destinationEndToEnd
-        onInputChange={nothing} onInputFocus={nothing} onInputBlur={nothing} onSubmit={nothing} onFileClick={nothing} onUnstageFile={nothing}
+        onInputChange={nothing} onInputFocus={nothing} onInputBlur={nothing} onSubmit={nothing} onFileClick={nothing} onUnstageFile={nothing} linkCard={null} onRemoveLinkCard={nothing}
         onFormat={nothing} onTogglePreview={nothing} onMessageTypeChange={nothing}
       />
     </TooltipProvider></MemoryRouter>

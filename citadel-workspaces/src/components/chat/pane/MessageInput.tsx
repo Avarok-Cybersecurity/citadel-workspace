@@ -21,6 +21,8 @@ import type { ChatFeatures } from '@/lib/chat/transport/features';
 import type { StagedFile } from '@/lib/chat/staged-files';
 import { StagedFilesStrip } from './StagedFilesStrip';
 import { useAutoGrow } from './auto-grow';
+import { placeCard, type LinkCard } from '@/lib/chat/link-card/link-card';
+import { LinkCardToSend } from '@/components/chat/shared/link-card/LinkCardView';
 
 /** The kinds of message a composer offers, from what the conversation can carry. */
 export function offeredTypes(features: Pick<ChatFeatures, 'markdown' | 'documents'>): MessageType[] {
@@ -53,6 +55,9 @@ interface MessageInputProps {
   /** Files dropped or picked, waiting to go with the next Send; each has an x. */
   stagedFiles: readonly StagedFile[];
   onUnstageFile: (id: number) => void;
+  /** The card of the link in the box, which goes with the next Send; null without one. */
+  linkCard: LinkCard | null;
+  onRemoveLinkCard: () => void;
   /** Where an attached file goes and who can read it, said under the composer; null without files. */
   fileDestination: string | null;
   /** Whether only the people in the conversation can read it: the line's mark is a lock, else the server's. */
@@ -84,6 +89,8 @@ export const MessageInput: React.ForwardRefExoticComponent<MessageInputProps & R
       onFileClick,
       stagedFiles,
       onUnstageFile,
+      linkCard,
+      onRemoveLinkCard,
       fileDestination,
       destinationEndToEnd,
       onFormat,
@@ -136,6 +143,7 @@ export const MessageInput: React.ForwardRefExoticComponent<MessageInputProps & R
 
         <div className="p-4 max-md:px-2 max-md:py-2" data-composer-row="">
           <StagedFilesStrip files={stagedFiles} onRemove={onUnstageFile} />
+          {linkCard !== null && <LinkCardToSend {...placeCard(linkCard, linkCard.url)} onRemove={onRemoveLinkCard} />}
           <form onSubmit={handleSubmit} className="flex items-end gap-2 max-md:gap-1">
             <ComposerAddMenu
               file={features.files ? { onClick: onFileClick, disabled: paused || awaitingAcceptFrom !== null, title: paused ? PAUSE_COPY.fileReason : 'Send a file', describedBy: showsDestination ? destinationId : undefined } : null}
