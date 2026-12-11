@@ -2375,6 +2375,15 @@ jobs:
         env:
           POLISH_ENGINES: chromium
         working-directory: citadel-workspaces
+      # A whole call's sound and pictures through the app's own session and codecs, measured where they arrive; once
+      # as Chromium, once by the route Safari, iPhones and Firefox take (no track transforms, audio worklets).
+      - name: Call media
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        timeout-minutes: 12
+        run: npm run check:call-media
+        env:
+          CALL_ENGINES: chromium
+        working-directory: citadel-workspaces
       # An installed synchronized.work app as a node's page: the committed module, the real session port and notify path,
       # the agent a script of the transcript recorded from the real node; at 390x844 too.
       - name: App page session
