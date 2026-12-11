@@ -9,9 +9,12 @@ import { createLoopbackTransport } from './loopback-websocket.js';
 import { createWorkerTransport } from './worker-agent.js';
 import type { AgentFramePort, AgentTransportConfig, InPageAgentConfig, WasmTransportBindings } from './agent-transport.js';
 import type { NetworkSignals } from './network-signals.js';
+import type { AgentLivenessPolicy } from './agent-liveness.js';
 
 /** No network changes (PCND: the signals are required); nothing here starts an agent. */
 const NO_SIGNALS: NetworkSignals = { subscribe: () => () => undefined };
+/** Never due in a test (PCND: the policy is required). */
+const PATIENT: AgentLivenessPolicy = { quietMs: 60_000, answerMs: 60_000, graceMs: 60_000 };
 
 function wasmRecorder(): WasmTransportBindings & { calls: string[] } {
     const calls: string[] = [];
@@ -55,7 +58,7 @@ describe('transport selection', () => {
                         direct_path: { probe_interval_ms: 2000, probe_timeout_ms: 10000, ack_timeout_ms: 10000 } },
                     readyTimeoutMs,
                     rtcPageHost: null,
-                    networkSignals: NO_SIGNALS,
+                    networkSignals: NO_SIGNALS, liveness: PATIENT,
                 }),
                 /readyTimeoutMs/,
                 String(readyTimeoutMs),
@@ -71,15 +74,15 @@ describe('transport selection', () => {
         const host = { createPeerConnection: () => { throw new Error('not reached'); }, createMessageChannel: () => { throw new Error('not reached'); } };
         const worker = () => { throw new Error('not reached'); };
         assert.throws(
-            () => createAgentTransport({ kind: 'worker', createWorker: worker, agent: agent('page_host'), readyTimeoutMs: 1, rtcPageHost: null, networkSignals: NO_SIGNALS }),
+            () => createAgentTransport({ kind: 'worker', createWorker: worker, agent: agent('page_host'), readyTimeoutMs: 1, rtcPageHost: null, networkSignals: NO_SIGNALS, liveness: PATIENT }),
             /needs an rtcPageHost/,
         );
         assert.throws(
-            () => createAgentTransport({ kind: 'worker', createWorker: worker, agent: agent('none'), readyTimeoutMs: 1, rtcPageHost: host, networkSignals: NO_SIGNALS }),
+            () => createAgentTransport({ kind: 'worker', createWorker: worker, agent: agent('none'), readyTimeoutMs: 1, rtcPageHost: host, networkSignals: NO_SIGNALS, liveness: PATIENT }),
             /must be null/,
         );
         assert.throws(
-            () => createAgentTransport({ kind: 'worker', createWorker: worker, agent: { ...agent('none'), webrtc: undefined } as unknown as InPageAgentConfig, readyTimeoutMs: 1, rtcPageHost: null, networkSignals: NO_SIGNALS }),
+            () => createAgentTransport({ kind: 'worker', createWorker: worker, agent: { ...agent('none'), webrtc: undefined } as unknown as InPageAgentConfig, readyTimeoutMs: 1, rtcPageHost: null, networkSignals: NO_SIGNALS, liveness: PATIENT }),
             /agent.webrtc/,
         );
     });
@@ -101,8 +104,8 @@ describe('building the transport a page chose, without the other', () => {
             role: { kind: 'active', lease_ttl_ms: 15_000 }, webrtc: 'none',
             direct_path: { probe_interval_ms: 2000, probe_timeout_ms: 10000, ack_timeout_ms: 10000 } };
         const worker = () => { throw new Error('not reached'); };
-        assert.throws(() => createWorkerTransport({ kind: 'worker', createWorker: worker, agent, readyTimeoutMs: 0, rtcPageHost: null, networkSignals: NO_SIGNALS }), /readyTimeoutMs/);
-        assert.equal(createWorkerTransport({ kind: 'worker', createWorker: worker, agent, readyTimeoutMs: 1, rtcPageHost: null, networkSignals: NO_SIGNALS }).kind, 'worker');
+        assert.throws(() => createWorkerTransport({ kind: 'worker', createWorker: worker, agent, readyTimeoutMs: 0, rtcPageHost: null, networkSignals: NO_SIGNALS, liveness: PATIENT }), /readyTimeoutMs/);
+        assert.equal(createWorkerTransport({ kind: 'worker', createWorker: worker, agent, readyTimeoutMs: 1, rtcPageHost: null, networkSignals: NO_SIGNALS, liveness: PATIENT }).kind, 'worker');
         assert.throws(
             () => createWorkerTransport({ kind: 'worker', createWorker: worker, agent, readyTimeoutMs: 1, rtcPageHost: null } as unknown as Parameters<typeof createWorkerTransport>[0]),
             /networkSignals/,

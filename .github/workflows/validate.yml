@@ -812,7 +812,7 @@ jobs:
         # Build client-ts to generate dist/ with TypeScript declarations
         run: npm run build
         working-directory: citadel-workspace-client-ts
-      - run: node --test scripts/lib/agent-release-decision.test.mjs
+      - run: node --test scripts/lib/agent-release-decision.test.mjs scripts/lib/in-no-agent.test.mjs
         if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
       - run: node --test scripts/lib/released-versions.test.mjs scripts/lib/tag-action.test.mjs
         if: ${{ !cancelled() && steps.ready.outcome == 'success' }}

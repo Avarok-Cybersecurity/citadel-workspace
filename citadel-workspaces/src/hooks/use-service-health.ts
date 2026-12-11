@@ -32,8 +32,14 @@ export function useServiceHealth(): { isHealthy: boolean } {
       const h: ServiceHealth | undefined = health as ServiceHealth | undefined;
       if (typeof h?.isHealthy === 'boolean') setIsHealthy(h.isHealthy);
     };
+    // A connection just made is the answer; the check that follows it only arrives later.
+    const connected = (): void => setIsHealthy(true);
     eventEmitter.on('service-health', handler);
-    return (): void => eventEmitter.off('service-health', handler);
+    eventEmitter.on('on-ws-connection-success', connected);
+    return (): void => {
+      eventEmitter.off('service-health', handler);
+      eventEmitter.off('on-ws-connection-success', connected);
+    };
   }, []);
 
   return { isHealthy };

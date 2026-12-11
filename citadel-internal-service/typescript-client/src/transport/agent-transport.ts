@@ -10,6 +10,7 @@
 import { createLoopbackTransport } from './loopback-websocket.js';
 import type { RtcPageHostDeps } from './rtc-page-types.js';
 import type { NetworkSignals } from './network-signals.js';
+import type { AgentLivenessPolicy } from './agent-liveness.js';
 import { createWorkerTransport } from './worker-agent.js';
 
 /**
@@ -120,6 +121,8 @@ export type AgentTransportConfig =
           rtcPageHost: RtcPageHostDeps | null;
           /** The browser's network signals, forwarded to the agent: a worker cannot watch the network. */
           networkSignals: NetworkSignals;
+          /** When an agent that has gone silent is asked, and when it is replaced. */
+          liveness: AgentLivenessPolicy;
       };
 
 export type WorkerTransportConfig = Extract<AgentTransportConfig, { kind: 'worker' }>;

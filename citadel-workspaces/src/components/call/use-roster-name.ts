@@ -1,10 +1,7 @@
 import { useEffect, useState } from 'react';
-import { eventEmitter } from '@/lib/event-emitter';
+import { onRosterChange } from '@/lib/on-roster-change';
 import { isPlaceholderName, peerDisplayName } from '@/lib/peer-display';
 import { rosterPeerName } from '@/lib/roster-peer-name';
-
-/** The roster events after which a peer's name may have become known. */
-const ROSTER_CHANGED: readonly string[] = ['p2p:peers-updated', 'p2p:peer-registered', 'p2p:peer-names-learned'];
 
 /**
  * `known`, or -- while `known` is only a placeholder -- the name the roster
@@ -29,10 +26,7 @@ export function useRosterName(cid: bigint | null, known: string): string {
       if (!isPlaceholderName(name)) setLearned({ cid, name });
     };
     refresh();
-    for (const event of ROSTER_CHANGED) eventEmitter.on(event, refresh);
-    return (): void => {
-      for (const event of ROSTER_CHANGED) eventEmitter.off(event, refresh);
-    };
+    return onRosterChange(refresh);
   }, [cid, known]);
 
   // A real username is kept, named as the sidebar names that account (its roster full name).

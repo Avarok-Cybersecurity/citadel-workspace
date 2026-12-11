@@ -33,6 +33,18 @@ describe('the workspace loader', () => {
     expect(shouldLeaveForConnect({ ...TIMED_OUT, reconnectingTo: 'acme.work.example.net' })).toBe(false);
   });
 
+  it('says calmly that it is opening the workspace, and stays, while the session is being claimed', () => {
+    const claiming: LoaderInputs = { ...TIMED_OUT, isAutoClaiming: true };
+    expect(shouldLeaveForConnect(claiming)).toBe(false);
+    expect(loaderView(claiming)).toEqual({ kind: 'spinner', message: 'Opening your workspace…', showConnectButton: false });
+  });
+
+  it('shows the notice, and never /connect, when the in-page agent did not bring the session back', () => {
+    const notBack: LoaderInputs = { ...TIMED_OUT, outage: 'session-not-back' };
+    expect(shouldLeaveForConnect(notBack)).toBe(false);
+    expect(loaderView(notBack)).toEqual({ kind: 'unavailable', outage: 'session-not-back' });
+  });
+
   it('says it is reconnecting, and to where, rather than "taking longer than expected"', () => {
     const view: ReturnType<typeof loaderView> = loaderView({
       ...TIMED_OUT,

@@ -16,12 +16,17 @@
  *     to a server that still held the old link) threw into a generic toast, and
  *     the loader timed out to /connect: a server picker, for an account whose
  *     sign-in form was the one thing that could help. That is its own answer too.
+ *   - An in-page agent starts with the page and answers before its kept sessions are signed in
+ *     again, so every reload read "no sessions" and landed on /connect. An answer without the
+ *     session this tab expects is now "not yet", asked again for a limited time.
  */
 import { pickSessionToClaim, type SessionChoice } from '@/lib/sessions/pick-session-to-claim';
 import { calculateBackoffDelay } from '@/lib/utils/retry-utils';
 import { isEndedByTheAgent, type ClaimOutcome } from '@/lib/sessions/claim-session';
 import type { TabUserContext } from '@/lib/tab-context';
-import type { SessionInformation } from 'citadel-workspace-client-ts';
+import type { ActiveSessionsResult } from '@/lib/connection/queries';
+import type { ExpectedSession } from '@/lib/sessions/expected-session';
+import type { SessionInformation, SignedOutSession } from 'citadel-workspace-client-ts';
 
 export type StartClaim =
   /** Username and server too: the claimant activates the session, and the activation names them. */
@@ -30,13 +35,17 @@ export type StartClaim =
   /** Every attempt went unanswered; nothing about the sessions is known. */
   | { kind: 'agent-unreachable' }
   | { kind: 'held-by-another-connection'; username: string }
+  /** The in-page agent answers, and had not signed the expected session in when the wait ran out. */
+  | { kind: 'not-back-yet'; expected: ExpectedSession }
   /** The agent had the session listed, then ended it: signing in to it is the way back. */
   | { kind: 'session-ended'; username: string; server: string; reason: string };
 
 export interface StartClaimIO {
   /** True once the connection manager is up; false when it is not (yet). */
   ready: () => Promise<boolean>;
-  activeSessions: () => Promise<{ ok: boolean; sessions: SessionInformation[] }>;
+  activeSessions: () => Promise<ActiveSessionsResult>;
+  /** The session an in-page agent may still be signing in; null when none, or with an installed agent. */
+  expected: () => Promise<ExpectedSession | null>;
   selection: () => Promise<TabUserContext | null>;
   clearSelection: () => Promise<void>;
   select: (session: SessionInformation) => Promise<void>;
@@ -52,20 +61,38 @@ export interface StartRetry {
   maxDelayMs: number;
 }
 
-/** The agent's session list, or null when no attempt got an answer. */
-async function reachAgent(io: StartClaimIO, retry: StartRetry): Promise<SessionInformation[] | null> {
+/** The agent's answer, or null when no attempt got one. */
+async function reachAgent(io: StartClaimIO, retry: StartRetry): Promise<ActiveSessionsResult | null> {
   for (let attempt: number = 0; attempt < retry.maxAttempts; attempt++) {
     if (attempt > 0) await io.sleep(calculateBackoffDelay(attempt - 1, retry));
     if (!(await io.ready())) continue;
-    const { ok, sessions } = await io.activeSessions();
-    if (ok) return sessions;
+    const answer: ActiveSessionsResult = await io.activeSessions();
+    if (answer.ok) return answer;
   }
   return null;
 }
 
-export async function claimOnStart(io: StartClaimIO, retry: StartRetry): Promise<StartClaim> {
-  const sessions: SessionInformation[] | null = await reachAgent(io, retry);
-  if (sessions === null) return { kind: 'agent-unreachable' };
+/** Asks again while the in-page agent may still be signing the expected session in. */
+async function awaitExpected(io: StartClaimIO, first: ActiveSessionsResult, retry: StartRetry): Promise<SessionInformation[] | StartClaim> {
+  let answer: ActiveSessionsResult = first;
+  for (let attempt: number = 1; ; attempt++) {
+    const expected: ExpectedSession | null = await io.expected();
+    if (expected === null || answer.sessions.some((s: SessionInformation) => s.cid === expected.cid)) return answer.sessions;
+    const out: SignedOutSession | undefined = answer.signedOut.find((s: SignedOutSession) => s.cid === expected.cid);
+    if (out) return { kind: 'session-ended', username: expected.username, server: expected.server, reason: out.reason };
+    if (attempt >= retry.maxAttempts) return { kind: 'not-back-yet', expected };
+    await io.sleep(calculateBackoffDelay(attempt - 1, retry));
+    io.forgetSessions();
+    answer = await io.activeSessions();
+  }
+}
+
+/** `retry` bounds reaching the agent; `keptRetry` then bounds waiting for the expected session. */
+export async function claimOnStart(io: StartClaimIO, retry: StartRetry, keptRetry: StartRetry): Promise<StartClaim> {
+  const answer: ActiveSessionsResult | null = await reachAgent(io, retry);
+  if (answer === null) return { kind: 'agent-unreachable' };
+  const sessions: SessionInformation[] | StartClaim = await awaitExpected(io, answer, keptRetry);
+  if (!Array.isArray(sessions)) return sessions;
   if (sessions.length === 0) return { kind: 'nothing-to-claim' };
 
   const existing: TabUserContext | null = await io.selection();
