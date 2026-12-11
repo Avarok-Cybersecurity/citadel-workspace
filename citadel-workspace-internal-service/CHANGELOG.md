@@ -2,4 +2,4 @@
 
 ## 0.15.20
 
-- Fixed: chat in a browser without the installed agent could stop working after the first delivered message.
+- Fixed: in a browser without the installed agent, chat could stop working while messages were being delivered.
