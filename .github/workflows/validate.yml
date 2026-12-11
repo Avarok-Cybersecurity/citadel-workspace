@@ -2312,7 +2312,9 @@ jobs:
         working-directory: citadel-workspaces
       - name: UI sweep geometry
         if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
-        timeout-minutes: 12
+        # A guard against a hang, not a target: green runs took 8.6 to 11.7 minutes before the sweep stopped
+        # measuring colour-free checks twice, and the slowest runner was cut off at 12 with nothing failing.
+        timeout-minutes: 16
         run: npm run check:ui-sweep
         env:
           POLISH_ENGINES: chromium
