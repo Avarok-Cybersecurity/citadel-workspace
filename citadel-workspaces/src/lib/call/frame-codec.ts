@@ -22,10 +22,10 @@ import {
 
 /**
  * A frame as the Rust transport expects it: the generated `MediaSend` body less its addressing,
- * with the payload as bytes.
+ * with the payload as bytes and `delivery`, which is for each peer, left to the transport.
  * `timestamp` is microseconds since capture start, a u32 on the wire — see wrapTimestamp.
  */
-export type WireFrame = Omit<AgentRequestBody<'MediaSend'>, 'request_id' | 'cid' | 'peer_cid' | 'payload'> & { payload: Uint8Array };
+export type WireFrame = Omit<AgentRequestBody<'MediaSend'>, 'request_id' | 'cid' | 'peer_cid' | 'delivery' | 'payload'> & { payload: Uint8Array };
 
 /**
  * WebCodecs timestamps are microseconds in a JS number; the wire carries u32.

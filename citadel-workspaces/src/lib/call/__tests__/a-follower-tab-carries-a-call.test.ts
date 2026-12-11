@@ -81,13 +81,13 @@ describe('a follower tab in a call', () => {
   });
 
   it('hands each frame to the leader once, addressed from its own session', () => {
-    transport().sendFrame(22n, frame);
+    transport().sendFrame(22n, frame, false);
 
     expect(channelSend).toHaveBeenCalledTimes(1);
     expect(channelSend).toHaveBeenCalledWith({
       type: MEDIA_FRAME_OUT,
       targetInstanceId: 'leader',
-      payload: { cid: 11n, peerCid: 22n, ...frame },
+      payload: { cid: 11n, peerCid: 22n, ...frame, repeat: false },
     });
   });
 });
@@ -95,10 +95,10 @@ describe('a follower tab in a call', () => {
 describe('the leader tab in a call', () => {
   it('puts its own frames on its socket and relays nothing', () => {
     tab.isLeader = true;
-    transport().sendFrame(22n, frame);
+    transport().sendFrame(22n, frame, true);
 
     expect(sendMediaFrame).toHaveBeenCalledTimes(1);
-    expect(sendMediaFrame).toHaveBeenCalledWith(11n, 22n, 1, 2, 33, 1, frame.payload);
+    expect(sendMediaFrame).toHaveBeenCalledWith(11n, 22n, 1, 2, 33, 1, frame.payload, true);
     expect(channelSend).not.toHaveBeenCalled();
   });
 });

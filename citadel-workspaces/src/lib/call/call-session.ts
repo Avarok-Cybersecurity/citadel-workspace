@@ -162,7 +162,10 @@ export class CallSession {
   }
 
   /** Force the next video frame to be a keyframe, at a peer's request. */
-  requestKeyframe(): void { this.sender.requestKeyframe(); }
+  requestKeyframe(track: number): void { this.sender.requestKeyframe(track); }
+
+  /** The link did not keep up with this track; see SendEncoder. */
+  linkFellBehind(track: number): void { this.sender.linkFellBehind(track); }
 
   applyQualityReport(verdict: LinkVerdict): void { this.sender.applyQualityReport(verdict); }
 

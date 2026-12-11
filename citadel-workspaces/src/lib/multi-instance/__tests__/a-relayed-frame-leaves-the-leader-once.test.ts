@@ -18,7 +18,7 @@ import type { LeaderElectionState } from '../channel-leader-election';
 import type { RelayedFrame } from '@/lib/multi-instance/media-frame-relay';
 
 const payload: RelayedFrame = {
-  cid: 11n, peerCid: 22n, track: 1, kind: 2, timestamp: 33, flags: 1, payload: new Uint8Array([9, 8, 7]),
+  cid: 11n, peerCid: 22n, track: 1, kind: 2, timestamp: 33, flags: 1, payload: new Uint8Array([9, 8, 7]), repeat: true,
 };
 
 function sink(): MediaFrameSink & { sendMediaFrame: Mock } {
@@ -30,7 +30,7 @@ describe('a relayed frame', () => {
     const s: ReturnType<typeof sink> = sink();
     deliverRelayedFrame(payload, true, s);
     expect(s.sendMediaFrame).toHaveBeenCalledTimes(1);
-    expect(s.sendMediaFrame).toHaveBeenCalledWith(11n, 22n, 1, 2, 33, 1, new Uint8Array([9, 8, 7]));
+    expect(s.sendMediaFrame).toHaveBeenCalledWith(11n, 22n, 1, 2, 33, 1, new Uint8Array([9, 8, 7]), true);
   });
 
   it('is not sent by a tab that does not lead', () => {

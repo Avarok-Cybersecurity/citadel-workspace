@@ -16,8 +16,8 @@ export interface CallTransport {
   openSession(peerCid: bigint): Promise<void>;
   /** Release the media session. The peer connection itself stays up. */
   closeSession(peerCid: bigint): Promise<void>;
-  /** Put one encoded frame on the wire. Fire-and-forget. */
-  sendFrame(peerCid: bigint, frame: WireFrame): void;
+  /** Put one encoded frame on the wire, saying whether this peer's link loses some. Fire-and-forget. */
+  sendFrame(peerCid: bigint, frame: WireFrame, repeat: boolean): void;
   /** Send call control on the reliable path. */
   sendSignal(peerCid: bigint, signal: CallSignalPayload): Promise<void>;
 }

@@ -13,7 +13,6 @@ import { useCallback, useEffect, useRef, type Dispatch, type SetStateAction , ty
 import { rosterPeerName } from '@/lib/roster-peer-name';
 import { debugLog } from '@/lib/debug-config';
 import { CallManager } from '@/lib/call/call-manager';
-import { verdictFromLink } from '@/lib/call/congestion';
 import { WebSocketCallTransport } from '@/lib/call/websocket-call-transport';
 import type { CallSession } from '@/lib/call/call-session';
 import type { CallState } from '@/lib/call/call-state';
@@ -136,15 +135,14 @@ export function useCallRuntime({
           }
         },
         resolvePeerName: rosterPeerName,
-      onKeyframeRequested: () => sessionRef.current?.requestKeyframe(),
+      onKeyframeRequested: (track) => sessionRef.current?.requestKeyframe(track),
         // The two ends of quality adaptation. The receiver already judged every
         // peer's link for the participant tiles; these carry that judgement to
         // the peer whose encoder can act on it, and apply theirs to ours.
         // Without them `applyQualityReport` had no caller at all, so congestion
         // never left rung 0 and the whole ladder was inert.
         observedLink: (cid) => sessionRef.current?.connectionQuality(Date.now()).get(cid),
-        onLinkReported: (link) =>
-          sessionRef.current?.applyQualityReport(verdictFromLink(link)),
+        onLinkReported: (verdict) => sessionRef.current?.applyQualityReport(verdict),
       });
       // Re-checked after the two awaits above, exactly as ensureSession
       // re-checks its import: construction started under one identity can

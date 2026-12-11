@@ -14,6 +14,8 @@ import { CallManager } from '../call-manager';
 import type { CallTransport } from '../call-transport';
 import type { CallCodecCapabilities, CallMediaKinds, CallSignalPayload } from '@/types/p2p-commands';
 import { DIRECT_CALL } from '../call-state';
+import type { LinkVerdict } from '../congestion';
+import type { WireFrame } from '../frame-codec';
 
 const AUDIO: CallMediaKinds = { audio: true, video: false, screen: false };
 const CAPS: CallCodecCapabilities = { audio: ['opus'], video: [] };
@@ -21,9 +23,9 @@ const BOB: bigint = 2n;
 
 type Link = 'good' | 'fair' | 'poor' | 'lost';
 
-function harness(observed?: (cid: bigint) => Link | undefined): { manager: CallManager; transport: { openSession: Mock; closeSession: Mock; sendFrame: Mock; sendSignal: Mock; }; reported: Link[]; tick: () => void; heartbeats: () => { kind: "CallHeartbeat"; call_id: string; link?: "good" | "fair" | "poor" | "lost"; }[]; active: () => Promise<void>; } {
+function harness(observed?: (cid: bigint) => Link | undefined): { manager: CallManager; transport: { openSession: Mock; closeSession: Mock; sendFrame: Mock; sendSignal: Mock; }; reported: LinkVerdict[]; tick: () => void; heartbeats: () => { kind: "CallHeartbeat"; call_id: string; link?: "good" | "fair" | "poor" | "lost"; }[]; active: () => Promise<void>; } {
   const timers: Array<() => void> = [];
-  const reported: Link[] = [];
+  const reported: LinkVerdict[] = [];
   const transport: { openSession: Mock; closeSession: Mock; sendFrame: Mock; sendSignal: Mock } = {
     openSession: vi.fn().mockResolvedValue(undefined),
     closeSession: vi.fn().mockResolvedValue(undefined),
@@ -43,7 +45,7 @@ function harness(observed?: (cid: bigint) => Link | undefined): { manager: CallM
     resolvePeerName: (cid: bigint) => `peer-${cid}`,
     onKeyframeRequested: () => undefined,
     observedLink: observed,
-    onLinkReported: (link) => reported.push(link),
+    onLinkReported: (verdict) => reported.push(verdict),
   });
   return {
     manager,
@@ -99,15 +101,29 @@ describe('quality feedback, inbound', () => {
     h = harness();
   });
 
-  it('applies a peer’s verdict on our stream', async () => {
-    await h.active();
-    await h.manager.handleSignal(BOB, 'bob', {
-      kind: 'CallHeartbeat',
-      call_id: 'c1',
-      link: 'poor',
-    });
+  const beat = (link: Link): Promise<void> =>
+    h.manager.handleSignal(BOB, 'bob', { kind: 'CallHeartbeat', call_id: 'c1', link });
+  const frame: WireFrame = { track: 1, kind: 1, timestamp: 0, flags: 1, payload: new Uint8Array(1) };
+  const repeated = (): unknown => {
+    h.manager.sendFrame(frame);
+    return h.transport.sendFrame.mock.lastCall?.[2];
+  };
 
-    expect(h.reported).toEqual(['poor']);
+  it('has the agent repeat audio to a peer whose link loses frames', async () => {
+    await h.active();
+    expect(repeated()).toBe(false);
+    await beat('fair');
+    expect(repeated()).toBe(true);
+    expect(h.reported).toEqual(['holding']);
+    // With the copies it arrives whole, which is not a reason to stop them.
+    await beat('good');
+    expect(repeated()).toBe(true);
+  });
+
+  it('makes the picture smaller when much is missing', async () => {
+    await h.active();
+    await beat('poor');
+    expect(h.reported).toEqual(['struggling']);
   });
 
   it('ignores a heartbeat from a peer that carries no verdict', async () => {

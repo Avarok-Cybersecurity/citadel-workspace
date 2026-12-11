@@ -26,10 +26,10 @@ import type { WireFrame } from './frame-codec';
 import { PeerCodecBook } from './peer-codec-book';
 import { MEDIA_WIRE_VERSION } from './call-constants';
 import { CallDeadline } from './call-deadline';
+import { LinkRemedy } from './link-remedy';
 import type { CallManagerInternals, CallManagerOptions } from './call-manager-internals';
 
-// The manager's two contracts live together in call-manager-internals: what a
-// caller must supply, and what the extracted collaborators are allowed to see.
+// What a caller must supply; what the collaborators may see lives beside it.
 export type { CallManagerOptions } from './call-manager-internals';
 import { CallLivenessBinding } from './call-liveness-binding';
 import { announceSelfMedia, announceSendCodec, handleInboundSignal } from './call-signal-handling';
@@ -48,6 +48,7 @@ export class CallManager {
   /** Codec facts peers told us; consumed by the provider's codec sync. */
   readonly codecs: PeerCodecBook = new PeerCodecBook();
   private readonly deadline: CallDeadline;
+  private readonly links: LinkRemedy = new LinkRemedy();
 
   /** Watches for peers going silent; see call-liveness-binding. */
   private readonly liveness: CallLivenessBinding;
@@ -73,6 +74,7 @@ export class CallManager {
     const next: CallState | null = reduce(this.state, event);
     if (next === this.state) return;
     this.state = next;
+    if (next?.status === 'ended' || next?.status === 'failed') this.links.clear();
     this.deadline.observeState(next);
     this.liveness.observeState(next);
     this.options.onStateChanged(next);
@@ -88,7 +90,7 @@ export class CallManager {
       apply: (event) => this.apply(event),
       keyframeRequested: (track) => o.onKeyframeRequested(track),
       observedLink: (cid) => o.observedLink?.(cid),
-      linkReported: (link) => o.onLinkReported?.(link),
+      linkReported: (cid, link) => o.onLinkReported?.(this.links.report(cid, link)),
       peerSeen: (cid) => this.liveness.peerSeen(cid),
       resolvePeerName: (cid) => o.resolvePeerName(cid),
     };
@@ -119,13 +121,11 @@ export class CallManager {
         : {}),
     };
 
-    // Sent in parallel: a slow or unreachable peer must not delay ringing
-    // everyone else in a group call.
+    // In parallel: an unreachable peer must not delay ringing everyone else.
     await Promise.all(
       invitees.map((invitee) =>
         this.options.transport.sendSignal(invitee.cid, invite).catch(() => {
-          // A signal that cannot be sent is that peer failing to be invited, not
-          // the call failing. They simply never ring.
+          // That peer failing to be invited, not the call failing: they never ring.
           this.apply({ type: 'peer-declined', cid: invitee.cid, reason: 'unsupported' });
         }),
       ),
@@ -230,7 +230,7 @@ export class CallManager {
     for (const participant of state.participants.values()) {
       if (participant.status !== 'active' && participant.status !== 'connecting') continue;
       if (!this.openSessions.has(participant.cid)) continue;
-      this.options.transport.sendFrame(participant.cid, frame);
+      this.options.transport.sendFrame(participant.cid, frame, this.links.repeatsTo(participant.cid));
     }
   }
 

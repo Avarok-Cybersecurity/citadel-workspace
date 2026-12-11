@@ -181,7 +181,19 @@ export class SendEncoder {
   }
 
   /** Force the next video frame to be a keyframe, at a peer's request. */
-  requestKeyframe(): void { this.videoEncoder?.requestKeyframe(); }
+  requestKeyframe(track: number): void {
+    (track === CALL_TRACK_SCREEN ? this.screenEncoder : this.videoEncoder)?.requestKeyframe();
+  }
+
+  /**
+   * The agent dropped frames of this track because the link did not take them,
+   * and sends nothing more of it until a keyframe comes. A smaller one, where
+   * the person left the size to us, or the next frames meet the same end.
+   */
+  linkFellBehind(track: number): void {
+    this.applyQualityReport('struggling');
+    this.requestKeyframe(track);
+  }
 
   /**
    * How the far side says our stream is arriving.

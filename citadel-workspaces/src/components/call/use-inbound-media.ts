@@ -136,6 +136,11 @@ export function useInboundMedia(sessionRef: RefObject<CallSession | null>): void
         // session's onNeedKeyframe callback with the affected track.
         session.acceptGap(peerCid, gap.track, gap.track !== CALL_TRACK_AUDIO);
       }
+
+      const dropped: { track: number } | undefined = message.MediaFramesDroppedNotification as
+        | { track: number }
+        | undefined;
+      if (dropped && isForThisSession(addressedTo, currentCid)) sessionRef.current?.linkFellBehind(dropped.track);
     };
     eventEmitter.on('websocket-message', onMessage);
     return (): void => {
