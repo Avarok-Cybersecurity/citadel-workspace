@@ -10,14 +10,17 @@
  * earned, and the notice is for when it has none. Not after a `Detached`: the user moved the
  * session on purpose, so it comes back when they ask.
  */
+// Imported for its side effect: the listener for the 'session:activated' emitted below.
+import '@/lib/session-startup-service';
+import { eventEmitter } from '@/lib/event-emitter';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { claimSessionForThisTab, type ClaimOutcome } from '@/lib/sessions/claim-session';
-import { onThisTabAttached, onThisTabDetached, onThisTabRefused, type TabAccount } from '@/lib/sessions/detached';
+import { NOT_BACK_COPY, onThisTabAttached, onThisTabDetached, onThisTabRefused, type TabAccount } from '@/lib/sessions/detached';
 import { postAuthSetup } from '@/lib/post-auth-setup';
+import { getSelectedUser, type TabUserContext } from '@/lib/tab-context';
 import { errorLog } from '@/lib/debug-config';
 import type { JoinProof } from '@/lib/sessions/attach-session';
 import { lazyDialog } from '@/components/lazy-dialog';
-import { NOT_BACK_COPY } from '@/lib/sessions/detached';
 import type { DetachedNoticeProps } from './DetachedNotice';
 
 /** A refusal this soon after joining again is not about being attached; joining would only repeat. */
@@ -28,11 +31,21 @@ const LazyDetachedNotice: (props: DetachedNoticeProps) => JSX.Element | null = l
   (): boolean => true,
 );
 
-/** Attached again, what this window missed is read again; false when it has to prove the account first. */
+/** What this window missed while detached: the workspace is read again, and its peers start again. */
+async function catchUp(cid: bigint): Promise<void> {
+  await postAuthSetup(cid);
+  const tab: TabUserContext | null = await getSelectedUser();
+  if (tab?.selectedCid !== cid) return;
+  eventEmitter.emit('session:activated', {
+    cid: cid.toString(), username: tab.selectedUsername, serverAddress: tab.selectedServerAddress, activationType: 'claim',
+  });
+}
+
+/** False when the window has to prove the account first. */
 async function comeBack(cid: bigint): Promise<boolean> {
   const outcome: ClaimOutcome = await claimSessionForThisTab(cid);
   if (outcome.status === 'held-by-another-connection') return false;
-  await postAuthSetup(cid);
+  await catchUp(cid);
   return true;
 }
 
@@ -68,7 +81,7 @@ export function useDetachedWindow(loaded: boolean, leave: (username: string) => 
     return onThisTabAttached((): void => {
       if (returning.current) return;
       setLost(null);
-      postAuthSetup(cid).catch((e: unknown): void => errorLog('Sessions', 'attached again, but the workspace could not be read again', e));
+      catchUp(cid).catch((e: unknown): void => errorLog('Sessions', 'attached again, but the workspace could not be read again', e));
     });
   }, [cid]);
 

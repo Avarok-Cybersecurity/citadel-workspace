@@ -27,6 +27,8 @@ const h: {
   emit: (m: unknown) => void;
 } = vi.hoisted(() => ({ attached: true, claimsFail: false, asked: [], setups: 0, stored: new Map<string, unknown>(), emit: (): void => undefined }));
 
+// The listener opens P2P links; what is checked here is that it is told.
+vi.mock('@/lib/session-startup-service', () => ({}));
 vi.mock('../use-auto-claim-session', () => ({ useAutoClaimSession: (): void => undefined }));
 vi.mock('@/lib/post-auth-setup', () => ({ postAuthSetup: async (): Promise<void> => { h.setups += 1; } }));
 vi.mock('@/lib/tab-context', async (orig: () => Promise<Record<string, unknown>>) => ({
@@ -66,6 +68,7 @@ function attachAnswer(request: Record<string, unknown>): void {
 
 import { WorkspaceLoader } from '../workspace-loader';
 import { emitLocal } from '@/lib/multi-instance/router-forwarding';
+import { eventEmitter } from '@/lib/event-emitter';
 import { browserJoinTokens, rememberJoin } from '@/lib/sessions/join-token';
 import '../DetachedNotice';
 
@@ -87,8 +90,14 @@ function open(loading: boolean = false): void {
   );
 }
 
-beforeEach((): void => { Object.assign(h, { attached: true, claimsFail: false, asked: [], setups: 0, stored: new Map<string, unknown>(), emit: emitLocal }); });
-afterEach((): void => { vi.restoreAllMocks(); });
+const activated: unknown[] = [];
+const onActivated = (event: unknown): void => { activated.push(event); };
+
+beforeEach((): void => {
+  activated.length = 0;
+  eventEmitter.on('session:activated', onActivated);
+  Object.assign(h, { attached: true, claimsFail: false, asked: [], setups: 0, stored: new Map<string, unknown>(), emit: emitLocal }); });
+afterEach((): void => { eventEmitter.off('session:activated', onActivated); vi.restoreAllMocks(); });
 
 describe('a window whose session was moved to another', () => {
   it('says so above an open dialog, and one button and the password bring the account back', async () => {
@@ -126,6 +135,7 @@ describe('a window whose session was moved to another', () => {
     fireEvent.click(await screen.findByTestId('use-here-again'));
     await waitFor(() => expect(screen.queryByTestId('detached-notice')).toBeNull());
     expect(h.asked).toEqual(['token']);
+    expect(activated, 'its peers start again, as after a reload').toEqual([{ cid: '7', username: 'alice', serverAddress: 'w', activationType: 'claim' }]);
   });
 
   it('is let go when another tab of this browser brought it back', async () => {
@@ -135,6 +145,7 @@ describe('a window whose session was moved to another', () => {
     say({ SessionRoleNotification: { cid: CID, role: 'Primary', attached: 2, request_id: null } });
     await waitFor(() => expect(screen.queryByTestId('detached-notice')).toBeNull());
     expect(h.setups).toBe(1);
+    expect(activated).toHaveLength(1);
   });
 });
 
