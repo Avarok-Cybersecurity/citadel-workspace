@@ -16,7 +16,7 @@ import type { DropBox } from './drop-box';
 import type { ApproveAnswer, ApprovingAgent, SealedGrant } from './pairing-agent';
 import { readPairingCode, PairingCodeRefusal, type PairingCode } from './pairing-code';
 import { AgentRefusal } from './agent-ask';
-import { awaitSlot, PairingExpired, stopOf, type PairingStop, type PairingTiming } from './flow-common';
+import { awaitSlot, leaveInSlot, PairingExpired, stopOf, type PairingStop, type PairingTiming } from './flow-common';
 
 export type ApproveState =
   | { step: 'scanning' }
@@ -64,12 +64,12 @@ export function approveStep(state: ApproveState, event: ApproveEvent): ApproveSt
 export interface ApproveDeps {
   agent: ApprovingAgent;
   dropBox: DropBox;
-  /** The workspace's own origin: a code for another workspace's drop box is refused. */
+  /** The origin this page is served from: a code for another site's drop box is refused. */
   ownOrigin: string;
   handover: boolean;
   /** Digests already scanned on this page: the same code is never answered twice. */
   seenDigests: Set<string>;
-  /** How often, and how long, a handover looks for the new primary's proof. */
+  /** The pace of every wait on the drop box, a handover's for the new primary's proof among them. */
   timing: PairingTiming;
 }
 
@@ -128,7 +128,7 @@ export class ApproveFlow {
       const offer: Uint8Array | null = await this.deps.dropBox.take(code.digestHex, 'offer');
       if (offer === null) throw new PairingExpired();
       const answer: ApproveAnswer = await this.deps.agent.begin(code.qrText, offer, this.deps.handover);
-      await this.deps.dropBox.put(code.digestHex, 'hello', answer.hello);
+      await leaveInSlot(this.deps.dropBox, code.digestHex, 'hello', answer.hello, this.deps.timing, this.startedAt);
       this.apply({ kind: 'answered', pairingId: answer.pairingId, shortCode: answer.shortCode, deviceLabel: answer.deviceLabel });
     } catch (error) {
       this.fail(error);
@@ -148,7 +148,7 @@ export class ApproveFlow {
     this.apply({ kind: 'codes-match' });
     try {
       const sealed: SealedGrant = await this.deps.agent.confirm(state.pairingId);
-      await this.deps.dropBox.put(this.digestHex as string, 'grant', sealed.grant);
+      await leaveInSlot(this.deps.dropBox, this.digestHex as string, 'grant', sealed.grant, this.deps.timing, this.startedAt);
       this.apply({ kind: 'sealed', deviceIdHex: sealed.deviceIdHex, handover: this.deps.handover });
     } catch (error) {
       this.fail(error);

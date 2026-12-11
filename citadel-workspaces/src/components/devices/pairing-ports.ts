@@ -12,7 +12,7 @@ import type { GetUserMedia } from '@/lib/device-pairing/camera/camera-scan';
 import type { SessionSecuritySettings } from '@/lib/security-utils';
 
 export interface PairingPorts {
-  /** The workspace's own origin: its drop box, and the origin a new device's code names. */
+  /** The origin the page is served from: its drop box, and the origin a new device's code names. */
   origin: string;
   dropBox: DropBox;
   approvingAgent: (cid: bigint) => ApprovingAgent;

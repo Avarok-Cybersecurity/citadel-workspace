@@ -3,8 +3,10 @@
  * version byte (1) and the SHA3-256 digest of the new device's offer (the SDK's `PairingCode`).
  * The offer itself is too large for a QR code, so it waits in the drop box under that digest.
  *
- * The approving page reads only its own workspace's drop box: a code naming another origin is
- * refused here, before anything is fetched.
+ * The origin is the site whose drop box holds the offer, and one site serves every workspace on it:
+ * it does not say which workspace the new device will join. That is decided by the account of the
+ * person who approves, whose sealed grant names its server. The approving page reads only its own
+ * site's drop box: a code naming another origin is refused here, before anything is fetched.
  */
 import { fromBase64Url } from '@/lib/passkey/bytes';
 

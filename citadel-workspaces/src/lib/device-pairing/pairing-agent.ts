@@ -25,13 +25,15 @@ export type WakeKeyPort = () => Promise<Uint8Array | null>;
 const CONNECT_ANSWERS = ['ConnectSuccess', 'ConnectFailure', 'SessionAlreadyActive'] as const satisfies readonly ResponseVariant[];
 
 /**
- * The SDK's words for the two refusals a person can act on: error 694 (DeviceSignInNeedsMoreFactors,
- * citadel_io error/code.rs) and the server's one-live-session refusal (session_manager.rs
- * SESSION_ALREADY_CONNECTED). Matched on the code and on its text, as either may reach the page.
+ * The words for the refusals a person can act on: the SDK's error 694 (DeviceSignInNeedsMoreFactors,
+ * citadel_io error/code.rs), the server's one-live-session refusal (session_manager.rs
+ * SESSION_ALREADY_CONNECTED), and the agent's for an account of that name held here already
+ * (requests/device_pairing/enrol.rs). Matched on the code and on its text, as either may reach the page.
  */
 export function pairingRefusalKind(message: string): RefusalKind {
   if (/\b694\b|needs its password and a security key|DeviceSignInNeedsMoreFactors/i.test(message)) return 'policy-needs-key';
   if (/Session Already Connected|SESSION_ALREADY_CONNECTED/i.test(message)) return 'signed-in-elsewhere';
+  if (/already holds an account/i.test(message)) return 'account-already-here';
   return 'refused';
 }
 

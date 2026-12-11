@@ -24,7 +24,7 @@ function fakeTiming(): Clock {
   let t: number = 0;
   const waited: number[] = [];
   return {
-    waited, pollMs: 2000, deadlineMs: 600_000, now: (): number => t,
+    waited, pollMs: 2000, deadlineMs: 600_000, offlineMs: 30_000, now: (): number => t,
     wait: async (ms: number): Promise<void> => { waited.push(ms); t += ms; await Promise.resolve(); },
   };
 }
