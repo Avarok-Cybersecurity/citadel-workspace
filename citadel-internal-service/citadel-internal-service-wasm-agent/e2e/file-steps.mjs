@@ -60,9 +60,10 @@ export function matches(to, from, saved, id, seed, size) {
 /** Stores the file `seed` with `to`, sealed, at `path` of `from`'s own filesystem there. */
 export async function storeWith(from, to, path, seed, size, ms) {
     const transferType = { RemoteEncryptedVirtualFilesystem: { virtual_path: path, security_level: 'Standard' } };
+    // An object to keep is taken without asking the person, so there is no offer to accept.
+    await to.page.evaluate(() => window.e2e.forget('FileTransferTickNotification'));
     const refused = await offer(from, to, 'object', seed, size, transferType);
     if (refused !== null) throw new Error(refused);
-    await accept(to, from, ms);
     const { failed } = await reception(to, false, ms);
     if (failed) throw new Error(failed);
 }

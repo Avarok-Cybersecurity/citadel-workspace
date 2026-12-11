@@ -53,9 +53,11 @@ async function cut(from, to, seed) {
     await underWay(from, to, name, seed);
     await from.page.close();
     step(from.name, 'tab closed mid-transfer');
+    await reopen(from);
+    // Told by the sender's return. One that never returns is dropped by the SDK's stall limit or
+    // the server's reattach hold (minutes, citadel_proto's inbound_group_bounds.rs), too long to wait here.
     check(`${to.name} is told`, (await reception(to, false, STEP_MS)).failed, (o) => /Fail/.test(o ?? ''));
     check(`${to.name} keeps nothing of it`, (await received(to)).length, kept);
-    await reopen(from);
     await message(from, to, 'back', STEP_MS);
     const again = await send(from, to, name, seed, SIZE, STEP_MS);
     check(`${name} sent again`, again.outcome);

@@ -30,7 +30,8 @@ export async function keptFiles(backend) {
     const found = [];
     const walk = async (dir, path) => {
         for await (const [name, handle] of dir.entries()) {
-            if (handle.kind === 'directory') await walk(handle, `${path}${name}/`);
+            // One removed while it is listed holds nothing.
+            if (handle.kind === 'directory') await walk(handle, `${path}${name}/`).catch((e) => { if (e.name !== 'NotFoundError') throw e; });
             else found.push(`${path}${name}`);
         }
     };

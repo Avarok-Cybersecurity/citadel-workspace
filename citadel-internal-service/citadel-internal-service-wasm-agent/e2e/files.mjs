@@ -34,10 +34,10 @@ async function sameName(from, to) {
     check(`${to.name} keeps the second photo.png as`, second.saved.split('/').pop(), 'photo (1).png');
     check('the second', second.outcome);
     check('the first, after the second', await matches(to, from, first.saved, first.id, 5, 100));
-    check('the first file asked for as the second', await matches(to, from, first.saved, second.id, 5, 100), (o) => /replaced/.test(o));
+    check('the first file asked for as the second', await matches(to, from, first.saved, second.id, 5, 100), (o) => /changed/.test(o));
 }
 
-/** Refused before it is sent, in words; and what fits is still taken. */
+/** Refused before it is sent, in words. */
 async function noRoom(browser, from, to) {
     if (engine !== 'chromium') return step('check', `${engine} cannot be told how much room there is: skipped`);
     const used = await to.page.evaluate(() => navigator.storage.estimate().then((e) => e.usage));
@@ -58,19 +58,24 @@ async function deleted(who) {
     const files = () => who.page.evaluate(() => window.files.kept());
     // The store is this account's alone, and what it received is filed under who sent it.
     const its = (paths) => paths.filter((p) => p.includes('transfers/') || p.includes('staged/'));
-    const before = its(await files());
-    check(`${who.name} keeps files before`, before.filter((p) => p.includes('transfers/')).length, (n) => n > 0);
-    check(`${who.name} is staging`, before.filter((p) => p.includes('staged/')).length, 1);
+    // What was staged goes in the background, once nothing reads it: so do the files sent above.
+    const settled = async (left) => {
+        const deadline = Date.now() + STEP_MS;
+        for (;;) {
+            const now = its(await files());
+            if (left(now) || Date.now() > deadline) return now;
+            await new Promise((r) => setTimeout(r, 250));
+        }
+    };
+    // Chromium keeps an open writer's bytes beside the file, as `.crswap`: one file being staged, not two.
+    const staging = (paths) => paths.filter((p) => p.includes('staged/') && !p.endsWith('.crswap'));
+    const before = await settled((now) => staging(now).length === 1);
+    check(`${who.name} keeps files before`, before.length - staging(before).length, (n) => n > 0);
+    check(`${who.name} is staging`, staging(before).length, 1);
     await act(who.page, `() => ({ Deregister: { request_id: crypto.randomUUID(), cid: ${who.cid}n } })`);
     const answer = await waitFor(who.page, ['DeregisterSuccess', 'DeregisterFailure'], STEP_MS);
     if (!answer.DeregisterSuccess) throw new Error(JSON.stringify(answer));
-    // Staged files go in the background, once nothing reads them.
-    const deadline = Date.now() + STEP_MS;
-    let left = its(await files());
-    while (left.length > 0 && Date.now() < deadline) {
-        await new Promise((r) => setTimeout(r, 250));
-        left = its(await files());
-    }
+    const left = await settled((now) => now.length === 0);
     check(`${who.name} deleted, files left`, left.join(', '), '');
 }
 
@@ -87,7 +92,7 @@ try {
     alice.cid = await account(alice.page, tcp, 'alice', `alice${stamp}`, null, STEP_MS);
     bob.cid = await account(bob.page, ws, 'bob', `bob${stamp}`, null, STEP_MS);
     carol.cid = await account(carol.page, ws, 'carol', `carol${stamp}`, null, STEP_MS);
-    for (const [from, to] of [[alice, bob], [bob, carol]]) {
+    for (const [from, to] of [[alice, bob], [bob, carol], [alice, carol]]) {
         await pair(from, to, STEP_MS);
         await forgetPairing(from, to);
     }
@@ -98,7 +103,8 @@ try {
         check(`${from.name} to ${to.name}, an empty file`, (await send(from, to, `empty ${seed}.txt`, seed, 0, STEP_MS)).outcome);
     }
     for (const [from, to] of [[alice, bob], [bob, alice], [bob, carol]]) await sameName(from, to);
-    for (const [from, to] of [[alice, bob], [bob, carol]]) await noRoom(browser, from, to);
+    // From alice, whose own files are not under this origin's quota.
+    for (const to of [bob, carol]) await noRoom(browser, alice, to);
     for (const who of [carol, bob]) await deleted(who);
     step('all', 'PASS: files');
 } catch (err) {
