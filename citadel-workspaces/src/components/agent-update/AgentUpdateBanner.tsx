@@ -46,7 +46,7 @@ export function AgentUpdateBanner({ banner, offer, family }: AgentUpdateBannerPr
         <strong className="font-semibold">
           {phase.kind === 'updated' ? `Citadel Agent ${named} is installed` : `Citadel Agent ${named} is available`}
         </strong>
-        {phase.kind === 'restarting' && ' — restarting the agent…'}
+        {phase.kind === 'restarting' && '. Restarting the agent…'}
       </span>
       {settled && <RestartOutcome phase={phase} downloadUrl={(v: string): string => downloadFor(v, offer, family)} />}
       {!settled && banner !== null && (banner.restart ? (

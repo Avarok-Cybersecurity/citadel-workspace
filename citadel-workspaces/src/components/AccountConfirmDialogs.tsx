@@ -29,12 +29,12 @@ export function DeleteConfirmDialog({ open, onOpenChange, username, onConfirm }:
     <AlertDialog open={open} onOpenChange={onOpenChange}>
       <AlertDialogContent className="bg-card border-surface">
         <AlertDialogHeader>
-          <AlertDialogTitle className="text-foreground">Remove Account</AlertDialogTitle>
+          <AlertDialogTitle className="text-foreground">Remove account</AlertDialogTitle>
           <AlertDialogDescription className="text-foreground/80">
             {/*
               Says what it actually does. removeSession() rewrites the saved-session
               list and nothing else: it does not disconnect an active session and it
-              does not delete a single stored message. "Remove Account. This action
+              does not delete a single stored message. "Remove account. This action
               cannot be undone." in a product that sells post-quantum security reads
               as "your data is gone", and a user clearing a shared machine would have
               believed it.
@@ -70,7 +70,7 @@ export function ClearAllConfirmDialog({ open, onOpenChange, onConfirm }: ClearAl
     <AlertDialog open={open} onOpenChange={onOpenChange}>
       <AlertDialogContent className="bg-card border-surface">
         <AlertDialogHeader>
-          <AlertDialogTitle className="text-foreground">Clear All Accounts</AlertDialogTitle>
+          <AlertDialogTitle className="text-foreground">Clear all accounts</AlertDialogTitle>
           <AlertDialogDescription className="text-foreground/80">
             {/*
               The twin of the note above, missed when that one was corrected: this said
@@ -90,7 +90,7 @@ export function ClearAllConfirmDialog({ open, onOpenChange, onConfirm }: ClearAl
             Cancel
           </AlertDialogCancel>
           <AlertDialogAction className="bg-destructive hover:bg-destructive/90" onClick={onConfirm}>
-            Clear All
+            Clear all
           </AlertDialogAction>
         </AlertDialogFooter>
       </AlertDialogContent>

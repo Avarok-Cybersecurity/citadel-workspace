@@ -154,11 +154,48 @@ async function reasonsFitTheScreen({ page, url, viewport }) {
   assert.ok(box.x >= 0 && box.x + box.width <= viewport.width, `the tooltip ${JSON.stringify(box)} leaves the ${viewport.width}px viewport`);
 }
 
+/** A graphic that says a control's state must be seen: 3:1 against what it is drawn on (WCAG 1.4.11). */
+const MIN_GLYPH = 3;
+
+/**
+ * A pressed control (Bold while the caret is in bold) shows it with a tinted fill and its glyph in
+ * the accent colour. The glyph was the fill colour itself: on a dark page it was 2.7:1 against its
+ * own tint, the faintest thing in the ribbon exactly where it says what is on. Read off the pixels,
+ * in Chromium (Playwright's WebKit does not paint what Safari shows): the strongest pixel of the
+ * button against its fill.
+ */
+async function aPressedControlIsSeen({ page, url }) {
+  if (page.context().browser().browserType().name() !== 'chromium') return;
+  await openRibbon(page, url, 'docs-ribbon');
+  const pressed = page.locator('[data-testid="docs-ribbon"] [aria-pressed="true"]').first();
+  await pressed.waitFor({ state: 'visible' });
+  const shot = await page.screenshot({ clip: await pressed.boundingBox() });
+  const ratio = await page.evaluate(async (png) => {
+    const image = new Image();
+    image.src = `data:image/png;base64,${png}`;
+    await image.decode();
+    const canvas = document.createElement('canvas');
+    canvas.width = image.width; canvas.height = image.height;
+    const ctx = canvas.getContext('2d');
+    ctx.drawImage(image, 0, 0);
+    const data = ctx.getImageData(0, 0, canvas.width, canvas.height).data;
+    const lum = (r, g, b) => { const f = (v) => { const c = v / 255; return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; }; return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b); };
+    // The fill, a few pixels in from the corner (inside the rounding); the glyph is the pixel furthest from it.
+    const at = 4 * (Math.round(canvas.height / 2) * canvas.width + 4);
+    const fill = lum(data[at], data[at + 1], data[at + 2]);
+    let best = 1;
+    for (let i = 0; i < data.length; i += 4) { const l = lum(data[i], data[i + 1], data[i + 2]); best = Math.max(best, (Math.max(l, fill) + 0.05) / (Math.min(l, fill) + 0.05)); }
+    return best;
+  }, shot.toString('base64'));
+  assert.ok(ratio >= MIN_GLYPH, `the pressed ${await pressed.getAttribute('aria-label')}'s glyph is ${ratio.toFixed(2)}:1 against its fill, under ${MIN_GLYPH}:1`);
+}
+
 export const RIBBON_CHECKS = {
   ribbonPassesAxe: eachTabPassesAxe('docs-ribbon'),
   ribbonPassesAxeWithAnUnknownCaret: eachTabPassesAxe('docs-ribbon-unknown'),
   ribbonTargetsAndWidth,
   popoversStayOnScreen,
   statusNeverMovesTheToolbar,
+  aPressedControlIsSeen,
   reasonsFitTheScreen,
 };

@@ -20,7 +20,7 @@ test('under Strict the chat offers the request and the peer accepts it', async (
     const banner = admin.page.getByTestId('p2p-connect-banner');
     await expect(banner).toHaveAttribute('data-stage', 'offer', { timeout: 30_000 });
     await expect(banner).toContainText("aren't connected");
-    await expect(admin.page.getByTestId('p2p-message-input')).toHaveAttribute('placeholder', /it sends when they accept$/);
+    await expect(admin.page.getByTestId('p2p-message-input')).toHaveAttribute('placeholder', 'Sends when they accept');
 
     // Written before the request: held. Sending it is not a request -- the offer still stands.
     const held = `held until accepted ${Date.now()}`;
@@ -33,7 +33,7 @@ test('under Strict the chat offers the request and the peer accepts it', async (
     // The badge path only: under Strict the member must be asked.
     expect(await acceptP2PRequest(member.page, member.username), 'the member is shown the request').toBe(true);
     await expect(banner).toHaveCount(0, { timeout: 90_000 });
-    await expect(admin.page.getByTestId('p2p-message-input')).toHaveAttribute('placeholder', 'Type a message...');
+    await expect(admin.page.getByTestId('p2p-message-input')).toHaveAttribute('placeholder', /^Message [^—]*$/);
 
     expect(await openConversation(member.page, member.username, admin.username), 'the member opens the chat').toBe(true);
     expect(await verifyMessageReceived(member.page, member.username, held, 90_000), 'the held message arrives').toBe(true);

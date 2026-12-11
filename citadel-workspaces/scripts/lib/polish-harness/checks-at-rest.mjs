@@ -26,9 +26,9 @@ const theLockSaysWhatIsStored = (stored) => async ({ page, url }) => {
   const serious = violations.filter((v) => v.impact === 'serious' || v.impact === 'critical').map((v) => v.id);
   assert.equal(serious.length, 0, serious.join(', '));
   await page.keyboard.press('Enter');
-  const security = page.getByRole('tab', { name: 'Security' });
-  await security.waitFor({ state: 'visible', timeout: 15000 });
-  assert.equal(await security.getAttribute('aria-selected'), 'true', 'Settings did not open at Security');
+  const opened = page.getByTestId('settings-opened-at');
+  await opened.waitFor({ state: 'visible', timeout: 15000 });
+  assert.equal(await opened.innerText(), 'Sign-in and devices', 'Settings did not open at Sign-in and devices');
 };
 
 export const AT_REST_CHECKS = {

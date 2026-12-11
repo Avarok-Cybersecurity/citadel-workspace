@@ -349,7 +349,7 @@ POLISH_MATERIAL=classic npm run check:doc-dock     # or solid
 **Not in CI, on purpose: phone fit in classic and in solid.** Both pass (measured 2026-12-10: 238 s
 and 204 s on Chromium), and at about three and a half minutes each they are too slow to add to
 every pull request. Running them only when the theme's own files change would need a new
-path-owned job: an entry in `scripts/lib/path-owned-suites.mjs`, its skip accepted by
+path-owned job: an entry in the list of path-owned suites, its skip accepted by
 `all-green` and by Publish Images' validation record. That is release machinery, not a one-line
 change, so it has not been built. Until it is, run them by hand after changing
 `citadel-workspaces/src/styles/material.css`, anything under `src/lib/theme/material/`, or the
@@ -393,6 +393,66 @@ node scripts/ios-safari-shots.mjs --device "iPhone 17 Pro" --out ./ios-shots hom
   with and without `hidetext`, are what contrast is measured from: where they differ is the text.
 - A page cannot report anything back: Safari in the simulator delivered no request from a loopback
   page to a second loopback port. Read the photographs.
+- Both scripts ask for the page from this Mac before booting anything, and stop with the reason when
+  it does not answer. The reason that cost a day: a wrapper that starts a server and then runs the
+  script with `execFileSync` in the same Node process. That call blocks the process, its server
+  answers nobody, and Safari draws a blank page for as long as you wait. Serve from one process and
+  run the script from another.
+
+### Tapping, typing and the keyboard
+
+`simctl` cannot tap. `citadel-workspaces/scripts/ios-safari-drive.mjs` can: it runs a plan (a JSON
+list of steps) through a small XCUITest bundle (`scripts/ios-driver`) that it builds for the
+simulator with `xcodebuild`. No signing, no account, nothing downloaded. It is not in CI.
+
+```bash
+cd citadel-workspaces
+node scripts/ios-safari-drive.mjs --device "iPhone 17 Pro" --plan my.plan.json --set ORIGIN=http://127.0.0.1:5291 --out ./ios-drive
+```
+
+- Steps: `open`, `waitFor`, `tap`, `type`, `scroll`, `rotate`, `keyboard` (`shown` or `hide`),
+  `wait`, `shot`, `list` and `frames`. The header of the script lists them. An element is named by
+  what a person would call it: its `aria-label` or text, a field's placeholder, or its value; a
+  trailing `*` matches the start. `{ "list": true }` prints every name the page has.
+- `frames` measures elements in screen points and can fail the run three ways: `clearOfKeyboard`
+  (nothing listed may reach under the keys or under Safari's bar above them), `visible` (at least
+  half in view, and clear of the element named by `below`, because Safari reports a row scrolled
+  behind a header as if it were drawn) and `sameAs` (back where it was at an earlier `frames`).
+- The software keyboard: the Simulator app connects the Mac's keyboard, and iOS then shows none. The
+  script turns that off for the one simulator (`ConnectHardwareKeyboard`, a preference of the
+  Simulator app) and puts back what was there. On iOS 18 the keys also stay parked below the screen
+  until a key is pressed; `keyboard: shown` types one character and deletes it to bring them up.
+- Each run starts Safari with no tabs kept from earlier runs (only Safari's own list of open tabs
+  inside the simulator is removed), so the page is in the one tab a person would have.
+- A harness page says what a driver cannot otherwise learn: `?watch=<selector>` adds a line only
+  accessibility reads, with that scroller's position, the visual and layout viewport heights and
+  whether the app judges the keyboard open. A `list` step prints it.
+- Known limits. A step cannot read the page's own state, only what accessibility reports. Photographs
+  of a landscape screen are turned upright. A step can take a minute when Safari does not go idle.
+  Open in portrait and rotate afterwards: a page opened on its side did not take the focus on a tap.
+
+### What typing on a phone must look like
+
+While the software keyboard is open on a touch device and the message box has the focus, the
+conversation comes first (`src/styles/keyboard.css` says what gives way, `src/lib/pwa/keyboard-state.ts`
+when, from measured height): the top bar, a space's rules, a tab row and the line under the message
+box step aside and one slim row with the chat's name stays; with very little height (a phone on its
+side) that row goes too and the message box is one compact row. Everything returns when the
+keyboard closes. Three plans prove it in Safari, and `check:mobile-fit` holds the same rule in
+Chromium and WebKit with a driven viewport (`checks-typing-first.mjs`):
+
+```bash
+cd citadel-workspaces
+node scripts/ios-safari-drive.mjs --device "iPhone SE (3rd generation)" --plan scripts/ios-driver/typing-first.plan.json --out ./ios-drive --set ORIGIN=http://127.0.0.1:5291 --set SCENARIO=app-space-chat --set THEME=dark --set "BOX=Message Engine room" --set "NAME=Engine room" --set "LAST=Engine notes, second draft*" --set "AWAY=Keep it about the engine." --set "AWAY2=Kept on the workspace server*"
+```
+
+- `typing-first.plan.json` (upright) and `typing-first-landscape.plan.json`: the message box and Send
+  clear of the keyboard, the last message in view, the rows that step aside gone, and every row back
+  where it was afterwards. The values above are the harness's space chat; a direct chat is
+  `SCENARIO=app-dm` with its own names.
+- `field-above-keyboard.plan.json`: any other field (a form, search) stays above the keyboard:
+  `URL`, `READY` (something on the page), `OPENER` and `OPENER2` (controls to tap first, or any
+  name that is not on the page) and `FIELD`.
 
 ## Troubleshooting
 

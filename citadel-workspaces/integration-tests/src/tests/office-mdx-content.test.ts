@@ -13,6 +13,7 @@
  */
 
 import { Page } from 'playwright';
+import { openSpaceMenu } from '../lib/space-menu.js';
 import {
   sleep,
   createBrowser,
@@ -79,14 +80,11 @@ const editButton = (page: Page) =>
   page.getByTestId('office-edit-content').first();
 
 /**
- * The Edit button while it is still permission-gated. DisabledWithTooltip does
- * NOT set `disabled` on the button — it drops the onClick handler and wraps the
- * button in a `div[aria-disabled="true"]` with `pointer-events: none`. So the
- * button reports itself enabled and clickable in both states; the wrapper is the
- * only thing that tells them apart.
+ * Edit while it is still permission-gated. It is a row of the space's menu
+ * (openSpaceMenu), and a gated row carries aria-disabled="true" and its reason.
  */
 const editButtonGate = (page: Page) =>
-  page.locator('[aria-disabled="true"] button:has-text("Edit")').first();
+  page.locator('[data-testid="office-edit-content"][aria-disabled="true"]').first();
 
 /** MDXEditor's textarea, identified by the placeholder BaseOffice passes it. */
 const mdxTextarea = (page: Page) =>
@@ -123,6 +121,7 @@ async function verifyContentArea(page: Page): Promise<boolean> {
 async function findEditButton(page: Page): Promise<boolean> {
   console.log('\n=== Finding Edit Button ===');
 
+  await openSpaceMenu(page);
   const btn = editButton(page);
   const visible = await isVisibleWithin(btn, 10000);
   console.log(`  Edit button visible: ${visible}`);
@@ -263,6 +262,7 @@ async function testSaveAndPersist(page: Page): Promise<{
   // Also re-enter the editor and read the raw source, since the rendered view
   // strips markdown syntax and could hide a partial save.
   let editorContent = '';
+  await openSpaceMenu(page);
   const btn = editButton(page);
   if (await isVisibleWithin(btn, 10000)) {
     if (await editButtonGate(page).isVisible()) {
@@ -358,6 +358,7 @@ async function runTest(): Promise<boolean> {
       // arrival of EditMdx permission shows up in the DOM. These are deliberate
       // point-in-time probes with no timeout argument: `isVisible({ timeout })`
       // ignores the timeout anyway, and the loop is doing the waiting.
+      await openSpaceMenu(page);
       for (let i = 0; i < 30; i++) {
         await sleep(500);
         if (await editButtonGate(page).isVisible()) continue;

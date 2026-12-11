@@ -58,7 +58,7 @@ export function StepIndicator({ currentStep, totalSteps, labels }: StepIndicator
               {labels && labels[i] && (
                 <span
                   className={cn(
-                    "text-xs font-semibold tracking-wider uppercase",
+                    "text-xs font-semibold",
                     isActive && "text-primary-accent",
                     isCompleted && "text-success-emphasis",
                     !isCompleted && !isActive && "text-muted-foreground"

@@ -77,14 +77,16 @@ describe('a node channel', () => {
 
   it('offers markdown, live documents and files, saying where a file is kept', async () => {
     await open();
+    fireEvent.keyDown(screen.getByTestId('composer-add'), { key: 'Enter' });
     expect(screen.getByTestId('message-type-markdown')).toBeInTheDocument();
     expect(screen.getByTestId('message-type-live-doc')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Send file' })).toBeInTheDocument();
-    expect(screen.getByTestId('attach-destination')).toHaveTextContent("Stored on the workspace server, readable by this channel's members");
+    expect(screen.getByRole('menuitem', { name: 'Send a file' })).toBeInTheDocument();
+    expect(screen.getByTestId('attach-destination')).toHaveTextContent("Kept on the workspace server. Members of this space can read it.");
   });
 
   it('sends markdown as the wire\'s Markdown type', async () => {
     await open();
+    fireEvent.keyDown(screen.getByTestId('composer-add'), { key: 'Enter' });
     fireEvent.click(screen.getByTestId('message-type-markdown'));
     await type('**ship it**');
     await waitFor((): void => { expect(sent()).toEqual([expect.objectContaining({ content: '**ship it**', message_type: 'Markdown' })]); });

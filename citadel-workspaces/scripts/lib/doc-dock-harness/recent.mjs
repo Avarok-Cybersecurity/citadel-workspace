@@ -34,6 +34,9 @@ async function signOutAndIn(page) {
   await page.getByText(FIRST_DOCUMENT.title).first().waitFor({ timeout: 30_000 });
 }
 
+/** Recent where it is something to press: its own button, or a branch of the "+". On a phone's "+" it is a heading over its rows. */
+const PRESSED = '[data-testid="chat-recent"]:is(button, [role="menuitem"])';
+
 async function menuRows(page, viewport, label, check) {
   const menu = page.getByTestId('chat-recent-menu');
   await menu.waitFor({ state: 'visible', timeout: 10_000 });
@@ -46,8 +49,10 @@ async function menuRows(page, viewport, label, check) {
   const rows = await page.getByTestId('chat-recent-item').evaluateAll((els) => els.map((el) => el.getBoundingClientRect().toJSON()));
   check(rows.every((r) => r.height >= MIN_TARGET - 0.5), `${label}: every Recent row is a 44px target (${rows.map((r) => Math.round(r.height)).join(', ')})`);
   check(rows.every((r) => inside(r, { x: 0, y: 0, ...viewport })), `${label}: every Recent row is inside the window`);
-  const trigger = await box(page.getByTestId('chat-recent'));
-  check(trigger.width >= MIN_TARGET - 0.5 && trigger.height >= MIN_TARGET - 0.5, `${label}: Recent is a 44px target (${Math.round(trigger.width)}x${Math.round(trigger.height)})`);
+  if (await page.locator(PRESSED).count() > 0) {
+    const trigger = await box(page.locator(PRESSED));
+    check(trigger.width >= MIN_TARGET - 0.5 && trigger.height >= MIN_TARGET - 0.5, `${label}: Recent is a 44px target (${Math.round(trigger.width)}x${Math.round(trigger.height)})`);
+  }
   const moving = await page.evaluate(() => document.getAnimations().filter((a) => a.effect?.target?.closest?.('[data-testid="chat-recent-menu"]') && Number(a.effect.getComputedTiming().duration) > 1).length);
   check(moving === 0, `${label}: with reduced motion the menu does not animate (${moving} animation(s))`);
   const { violations } = await new AxeBuilder({ page }).include('[data-testid="chat-recent-menu"]').analyze();
@@ -69,7 +74,15 @@ export async function recentSurvivesSignOut(open, viewport, theme, input, check)
   await openFromMessage(page, EARLIER.title);
   await openFromMessage(page, LAST.title);
   await signOutAndIn(page);
+  // After signing back in only "Messages" is open, so its one-tab row is folded and Recent is the last row
+  // of the composer's "+" (ComposerAddMenu); with a document open it is at the end of the tab row instead.
+  const inPlus = await page.getByTestId('chat-recent').count() === 0;
   if (input === 'keyboard') {
+    if (inPlus) {
+      await page.getByTestId('composer-add').focus();
+      await page.keyboard.press('Enter');
+      await page.getByTestId('chat-recent').waitFor({ timeout: 10_000 });
+    }
     await page.getByTestId('chat-recent').focus();
     await page.keyboard.press('Enter');
     await menuRows(page, viewport, label, check);
@@ -78,7 +91,9 @@ export async function recentSurvivesSignOut(open, viewport, theme, input, check)
     await page.keyboard.press('Enter');
     await reopened(page, label, check, 'Enter, Enter');
   } else {
-    await page.getByTestId('chat-recent').click();
+    if (inPlus) await page.getByTestId('composer-add').click();
+    // A phone lists Recent in the "+" itself (a branch has no side to open to); elsewhere it is pressed.
+    if (await page.locator(PRESSED).count() > 0) await page.locator(PRESSED).click();
     await menuRows(page, viewport, label, check);
     await page.getByTestId('chat-recent-item').first().click();
     await reopened(page, label, check, 'two taps');

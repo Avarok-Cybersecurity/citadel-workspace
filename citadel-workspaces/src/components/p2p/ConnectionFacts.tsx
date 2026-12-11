@@ -37,13 +37,13 @@ export function ConnectionFacts({ peerCid, firstContact, transferredBytes }: Con
   </div>
   {firstContact !== null && (
     <div className="flex items-center justify-between gap-4 p-3 rounded-lg bg-surface/50" data-testid="fact-first-contact">
-      <span className="text-sm text-muted-foreground">First Contact</span>
+      <span className="text-sm text-muted-foreground">First contact</span>
       <span className="text-sm text-foreground/80">{formatDay(firstContact)}</span>
     </div>
   )}
   {transferredBytes !== null && (
     <div className="flex items-center justify-between gap-4 p-3 rounded-lg bg-surface/50" data-testid="fact-transferred">
-      <span className="text-sm text-muted-foreground">Files Transferred (size)</span>
+      <span className="text-sm text-muted-foreground">Files transferred (size)</span>
       <span className="text-sm text-foreground/80">{formatBytes(transferredBytes)}</span>
     </div>
   )}

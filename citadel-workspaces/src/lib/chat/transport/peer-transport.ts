@@ -16,6 +16,7 @@ import { CDOC_CHAT_COMMAND_EVENT, type CdocChatCommandEvent } from '@/types/cdoc
 import type { OpeningPorts } from '@/components/p2p/chat-document/chat-document-opening';
 import { createValueStore } from '@/lib/value-store';
 import type { GroupRestriction } from '@/components/chat/group-restriction';
+import { agentLinkPreviews } from '@/lib/agent-conversations/link-previews';
 import { chatFeatures } from './features';
 import { NO_MESSAGES_YET } from './chat-counterpart';
 import { peerHistory } from './peer-history';
@@ -30,8 +31,8 @@ const ACTIVITY_KINDS: ReadonlySet<string> = new Set<string>(['update', 'diff', '
 
 export function peerSend(messenger: P2PMessengerManager, peer: ChatPeer): SendPort {
   return {
-    text: async ({ content, messageType, reply_to, onRecorded }: TextSend): Promise<void> => {
-      await messenger.sendMessage(peer.cid, content, { messageType, reply_to: reply_to ?? undefined, onOptimisticAppend: onRecorded });
+    text: async ({ content, messageType, reply_to, card, onRecorded }: TextSend): Promise<void> => {
+      await messenger.sendMessage(peer.cid, content, { messageType, reply_to: reply_to ?? undefined, linkCard: card, onOptimisticAppend: onRecorded });
     },
     revise: {
       edit: (messageId: string, content: string): Promise<void> => messenger.editMessage(peer.cid, messageId, content),
@@ -46,7 +47,8 @@ function peerFiles(peer: ChatPeer): FilePort {
   const key: string = peer.cid.toString();
   return {
     modes: ['peer', 'their-storage'],
-    destination: `Sent straight to ${peer.name}, encrypted end to end.`,
+    destination: `End-to-end encrypted. Only you and ${peer.name} can read it.`,
+    endToEnd: true,
     dialogKey: key,
     send: async (file: File): Promise<FileSendReceipt> => {
       const id: string = await fileTransferService.sendFile(key, file);
@@ -119,12 +121,13 @@ export function createPeerTransport({ peer, self, opening, recent }: PeerTranspo
     recent: self === null ? null : recent.forChat(self.cid, place),
     counterpart: { name: peer.name, username: peer.username, greeting: `Say hello to ${peer.name}. Messages are end-to-end encrypted.`, emptyHeading: NO_MESSAGES_YET },
     features: chatFeatures(ports, {
-      markdown: true, readReceipts: true, securityLevel: true, retention: true, optimistic: true, namesSenders: false, deliveryTicks: true,
+      markdown: true, readReceipts: true, securityLevel: true, retention: true, optimistic: true, namesSenders: true, deliveryTicks: true,
     }),
     // A direct chat has no roles: whoever is in it may write.
     sendGate: createValueStore<GroupRestriction>(`chat-send-gate:${peer.cid.toString()}`, 'allowed'),
     history: peerHistory(messenger, peer, self),
     ...ports,
+    previews: self === null ? null : agentLinkPreviews(self.cid),
     // Two parties, so a reactor is either the reader or the peer.
     reactorName: (cid: bigint): string => (self !== null && cid === self.cid ? 'You' : peer.name),
   };

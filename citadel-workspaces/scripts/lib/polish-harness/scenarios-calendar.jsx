@@ -48,7 +48,7 @@ function Calendar({ view, zone }) {
     <main className="mx-auto max-w-6xl p-4">
       <CalendarTab state={state} entries={state.entries} tintOf={() => 'violet'} dispatch={dispatch} engine={engine} viewer={VIEWER} displayZone={zone}
         node={{ id: 'n1', name: 'Platform', zone: 'America/New_York' }} nodeName={(id) => NAMES[id] ?? id}
-        now={NOW} onOpenChip={() => {}} onCreate={null} />
+        now={NOW} onOpenChip={() => {}} onCreate={null} onGuide={() => {}} showing={null} sources={null} />
     </main>
   );
 }

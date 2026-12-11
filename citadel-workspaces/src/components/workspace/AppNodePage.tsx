@@ -26,10 +26,11 @@ export function AppNodePage({ node, page }: AppNodePageProps): JSX.Element {
   const chat: ChatSurface | null = useChatSurface(node.id, node);
   const reader: ReaderIdentity = readerIdentity(state.currentUser, tabSession);
   return (
-    // As tall as the page area, as OfficeLayout.
-    <div className="flex h-full flex-col overflow-hidden bg-background" data-testid="app-node-page" data-app-id={page.app}>
-      <div className="flex min-h-[44px] items-center border-b border-border bg-card px-4 py-2">
-        <OfficeBreadcrumbs nodeId={node.id} current={node.name} foldOnPhone={false} currentMinPx={0} />
+    // The height the shell gives the page, as OfficeLayout: the shell knows about its top bar, the keyboard
+    // and when the bar steps aside for someone typing (styles/keyboard.css). A height worked out here knew only the first two.
+    <div className="group/space flex h-full flex-col overflow-hidden bg-background" data-testid="app-node-page" data-app-id={page.app}>
+      <div className="flex min-h-[54px] items-center border-b border-border bg-card px-[18px] group-has-[[data-in-header=false]]/space:border-transparent max-md:px-[14px]" data-surface="over" data-while-typing="slim">
+        <OfficeBreadcrumbs nodeId={node.id} current={node.name} currentMinPx={0} />
       </div>
       <div className={SCROLLING_PANE}>
         <NodePane

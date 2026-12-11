@@ -80,7 +80,7 @@ function NotAdded({ chat, app, me, install, onAdded }: { chat: ChatPlace; app: L
       {state.kind === 'refused' && (
         <div className="flex flex-col items-start gap-2">
           <RecoveryNotice recovery={recovery('calendar.chat-not-added', { retry: async (): Promise<void> => add() })} message={state.why} />
-          <Button variant="outline" className="h-[44px] rounded-xl" onClick={(): void => openAppsModal({ kind: 'chat', chat })}>Open Apps</Button>
+          <Button variant="outline" className="h-[44px] rounded-xl" onClick={(): void => openAppsModal({ kind: 'chat', chat })}>Open apps</Button>
         </div>
       )}
     </div>

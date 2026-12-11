@@ -4,7 +4,9 @@
  * sender that records each request and answers the way the agent does, on the
  * app's event emitter.
  */
-import { describe, it, expect, beforeEach } from 'vitest';
+import { describe, it, expect, beforeEach, vi } from 'vitest';
+import { readLinkCard } from '../../chat/link-card/link-card';
+import { wire } from '../../chat/link-card/__tests__/doubles';
 import type { ConversationEvent } from 'citadel-internal-service-wasm-client';
 import { sendThroughAgent, reactThroughAgent, type AgentActionDeps } from '../agent-actions';
 import { registerConversationSender } from '../requests';
@@ -57,6 +59,15 @@ beforeEach(() => {
 });
 
 describe('sending through the agent', () => {
+  it('names a link card only when the message has one', async () => {
+    answer = (_v: string, body: Record<string, unknown>): void => respond('ConversationFailure', { request_id: body.request_id, message: 'down' });
+    void sendThroughAgent(deps(), BOB, 'https://example.com/a', { linkCard: readLinkCard(wire()) }).catch(() => undefined);
+    void sendThroughAgent(deps(), BOB, 'hi', { linkCard: null }).catch(() => undefined);
+    await vi.waitFor(() => expect(asked).toHaveLength(2));
+    expect(asked[0][1].link_preview).toEqual(wire());
+    expect(asked[1][1]).not.toHaveProperty('link_preview');
+  });
+
   it('clears the composer when the agent announces the stored message, once', async () => {
     let cleared: number = 0;
     answer = (_v: string, body: Record<string, unknown>): void => {

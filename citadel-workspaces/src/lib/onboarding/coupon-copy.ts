@@ -5,7 +5,7 @@
 import type { CouponPreview, CouponRefusal, DiscountPreview } from './coupon-preview';
 import { formatUsd, tierById } from './tiers';
 
-export const COVERED_BY_CODE: string = '$0 — covered by your code';
+export const COVERED_BY_CODE: string = '$0, covered by your code';
 
 export const COUPON_REFUSAL_COPY: Readonly<Record<CouponRefusal, string>> = {
   unavailable: "This code can't be applied to this plan.",

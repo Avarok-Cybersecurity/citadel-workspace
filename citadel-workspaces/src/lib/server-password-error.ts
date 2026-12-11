@@ -16,5 +16,5 @@ const HANDSHAKE_DECRYPT_FAILURE: RegExp = /rekey update error|encryption failure
 
 export function serverPasswordMismatchMessage(errorMessage: string, sentServerPassword: boolean): string | null {
   if (!sentServerPassword || !HANDSHAKE_DECRYPT_FAILURE.test(errorMessage)) return null;
-  return 'The server password did not match this server. Leave it blank unless the server\'s operator gave you one — a claim code or master password is not entered there; you are asked for it after joining.';
+  return 'The server password did not match this server. Leave it blank unless the server\'s operator gave you one. A claim code or master password is not entered there. You are asked for it after joining.';
 }

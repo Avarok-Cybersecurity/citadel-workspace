@@ -23,9 +23,10 @@
  * One person's colours: the circle (`fill`) and their initials on it (`ink`).
  *
  * The ink is stated per swatch, not picked at runtime, so the pair is a fact a
- * test can hold to WCAG AA (4.5:1) -- white initials fail on amber (2.2:1),
- * emerald, red, violet and pink. Both are literal, so the pair reads the same
- * in the light and the dark theme; avatar-color.test.ts and the harness's
+ * test can hold to WCAG AA (4.5:1). The fills are muted and dark enough for white:
+ * the bright ones before them needed black initials on five of seven, and a list of
+ * people was the loudest thing on the screen. Both are literal, so the pair reads the
+ * same in the light and the dark theme; avatar-color.test.ts and the harness's
  * initialsAreReadable check (both themes) measure it.
  */
 export interface AvatarSwatch {
@@ -34,16 +35,15 @@ export interface AvatarSwatch {
 }
 
 const WHITE: string = '#FFFFFF';
-const BLACK: string = '#000000';
 
 export const AVATAR_SWATCHES: readonly AvatarSwatch[] = [
-  { fill: '#6E59A5', ink: WHITE }, // Purple
-  { fill: '#4F46E5', ink: WHITE }, // Indigo
-  { fill: '#10B981', ink: BLACK }, // Emerald
-  { fill: '#F59E0B', ink: BLACK }, // Amber
-  { fill: '#EF4444', ink: BLACK }, // Red
-  { fill: '#8B5CF6', ink: BLACK }, // Violet
-  { fill: '#EC4899', ink: BLACK }, // Pink
+  { fill: '#6946A4', ink: WHITE }, // Violet
+  { fill: '#2A6F58', ink: WHITE }, // Green
+  { fill: '#93531A', ink: WHITE }, // Amber
+  { fill: '#2C5D96', ink: WHITE }, // Blue
+  { fill: '#993358', ink: WHITE }, // Rose
+  { fill: '#20646F', ink: WHITE }, // Teal
+  { fill: '#9B3F31', ink: WHITE }, // Brick
 ];
 
 export const AVATAR_COLORS: readonly string[] = AVATAR_SWATCHES.map((swatch: AvatarSwatch): string => swatch.fill);

@@ -83,7 +83,7 @@ const PERMISSION_DESCRIPTIONS: Record<Permission, string> = {
   AppInstallAllowInternalCall: 'Can let an app they install send requests to apps other members are running',
   AppInstallAllowPeerServe: 'Can let an app they install answer requests sent straight to a member’s device by the same app, without the workspace server in between',
   AppInstallAllowPeerCall: 'Can let an app they install send requests straight to other members’ devices running the same app',
-  AppInstallAllowGroupTopics: 'Can let an app they install join its own channels with the other members who use it',
+  AppInstallAllowGroupTopics: 'Can let an app they install keep its own topics with the other members who use it',
 };
 
 /**

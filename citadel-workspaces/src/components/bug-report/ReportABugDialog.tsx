@@ -60,7 +60,7 @@ export function ReportABugDialog({ open, opener, onClose }: ReportABugDialogProp
         onCloseAutoFocus={(event: Event): void => { event.preventDefault(); if (returnTo.current?.isConnected === true) returnTo.current.focus(); }}
       >
         <DialogHeader>
-          <DialogTitle>Report a Bug</DialogTitle>
+          <DialogTitle>Report a bug</DialogTitle>
           <DialogDescription className="sr-only">Goes to Avarok, who makes Citadel. Your workspace admins do not see it.</DialogDescription>
         </DialogHeader>
         {outcome?.kind === 'sent' ? <ReportSent id={outcome.id} onClose={close} /> : (

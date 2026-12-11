@@ -10,7 +10,7 @@
          dvh accounts for retractable browser chrome, not for the keyboard. -->
     <meta name="viewport" content="width=device-width, initial-scale=1.0, interactive-widget=resizes-content" />
 
-    <title>Citadel Workspaces — Post-Quantum Secure Collaboration</title>
+    <title>Citadel Workspaces · Post-Quantum Secure Collaboration</title>
     <meta
       name="description"
       content="Open-source (AGPL-3.0), self-hostable team workspace. Direct messages, calls, files and live documents are post-quantum end-to-end encrypted."
@@ -26,7 +26,7 @@
     <meta property="og:title" content="Citadel Workspaces" />
     <meta
       property="og:description"
-      content="An open-source team workspace. Direct messages, calls, files and live documents are end-to-end encrypted with post-quantum cryptography; workspace channels are encrypted in transit to your own server, which you can self-host."
+      content="An open-source team workspace. Direct messages, calls, files and live documents are end-to-end encrypted with post-quantum cryptography; a space's chat is encrypted in transit to your own server, which you can self-host."
     />
     <meta property="og:url" content="https://work.avarok.net/" />
     <!-- Absolute: a crawler resolves nothing relative. The card is the kit's
@@ -38,25 +38,13 @@
     <meta property="og:image:alt" content="Citadel Workspaces" />
     <meta property="og:locale" content="en_US" />
     <meta name="twitter:card" content="summary_large_image" />
-    <meta name="twitter:title" content="Citadel Workspaces — Post-Quantum Secure Collaboration" />
+    <meta name="twitter:title" content="Citadel Workspaces · Post-Quantum Secure Collaboration" />
     <meta
       name="twitter:description"
-      content="An open-source team workspace. Direct messages, calls, files and live documents are end-to-end encrypted with post-quantum cryptography; workspace channels are encrypted in transit to your own server, which you can self-host."
+      content="An open-source team workspace. Direct messages, calls, files and live documents are end-to-end encrypted with post-quantum cryptography; a space's chat is encrypted in transit to your own server, which you can self-host."
     />
     <meta name="twitter:image" content="https://work.avarok.net/og-image-1200x630.png" />
     <meta name="twitter:image:alt" content="Citadel Workspaces" />
-
-    <!--
-      The landing hero is a CSS background, so the browser cannot discover it until
-      it has downloaded and parsed the stylesheet AND laid out the element that
-      references it. That late discovery made it the Largest Contentful Paint.
-      Preloading hoists the request to the start of the page load.
-
-      Only "/" shows it. data-route names that route, and the hosted Worker
-      (deploy/tenant-worker/control/ui.mjs) removes the link from every other page;
-      elsewhere it was a wasted download and a "preloaded but not used" warning.
-    -->
-    <link rel="preload" as="image" href="/backgrounds/landing-hero.webp" fetchpriority="high" data-route="/" />
 
     <!-- PWA. The manifest link is injected by vite-plugin-pwa at build time.
          theme-color drives the OS titlebar/status bar of the installed window.
@@ -121,7 +109,7 @@
         "mainEntityOfPage": "https://avarok.net/citadel-workspace/",
         "applicationCategory": "CommunicationApplication",
         "operatingSystem": "Web browser (installable PWA), with the Citadel Agent on macOS, Linux or Windows",
-        "description": "Citadel Workspace is an open-source (AGPL-3.0) team workspace. Direct messages, calls, files and live documents are end-to-end encrypted with post-quantum cryptography; workspace channels are encrypted in transit to your own server, which you can self-host.",
+        "description": "Citadel Workspace is an open-source (AGPL-3.0) team workspace. Direct messages, calls, files and live documents are end-to-end encrypted with post-quantum cryptography; a space's chat is encrypted in transit to your own server, which you can self-host.",
         "license": "https://spdx.org/licenses/AGPL-3.0.html",
         "isAccessibleForFree": true,
         "publisher": { "@id": "https://avarok.net/#organization", "@type": "Organization", "name": "Avarok", "url": "https://avarok.net/" },
@@ -153,12 +141,12 @@
       paints it (index.css, @media (scripting: enabled)): it was a different text
       from the screen that replaced it, so it read as a flicker on every cold load.
       data-route="/" keeps it to the landing page (the hosted
-      Worker drops it from every other route, as it does the hero's preload).
+      Worker drops it from every other route).
       public/index.md is the same text as Markdown; keep the two together.
     -->
     <div id="root"><main id="static-landing" data-route="/">
       <h1>Citadel Workspace: an open-source, post-quantum team workspace</h1>
-      <p>Citadel Workspace gives a team messaging, calls, file sharing and live documents in one place. Direct messages, calls, files and live documents are end-to-end encrypted with post-quantum cryptography; workspace channels are encrypted in transit to your own server, which you can self-host.</p>
+      <p>Citadel Workspace gives a team messaging, calls, file sharing and live documents in one place. Direct messages, calls, files and live documents are end-to-end encrypted with post-quantum cryptography; a space's chat is encrypted in transit to your own server, which you can self-host.</p>
       <p>Each person runs the Citadel Agent on their own computer. It holds their keys and connects them to the people they talk to and to the workspace server. Key exchange is ML-KEM-1024 by default, standardised by NIST in FIPS 203. The Citadel Protocol is pending third-party security audits. Citadel Workspace is licensed AGPL-3.0.</p>
       <ul>
         <li><a href="https://avarok.net/citadel-workspace/">What Citadel Workspace is and how it works</a></li>

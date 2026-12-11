@@ -11,7 +11,6 @@
 import { useState, type MouseEvent } from 'react';
 import { MoreVertical } from 'lucide-react';
 import { SidebarMenuItem, SidebarMenuButton } from '@/components/ui/sidebar';
-import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
@@ -31,7 +30,7 @@ import type { MemberRow } from './use-member-dedupe';
 import type { PeerRowPause } from './PeerRowPauseMenu';
 import { PeerPresenceDot, PresenceWords } from './PeerPresenceDot';
 import { rowClass } from './selected-row';
-import { ACTIONS_BOX, ACTIONS_ICON, AVATAR_BOX, ROW_GAP, ROW_HEIGHT, TRAILING, UNREAD_BADGE } from './sidebar-row-layout';
+import { ACTIONS_BOX, ACTIONS_ICON, ACTIONS_PLACE, AVATAR_BOX, AVATAR_TEXT, QUIET_CONTROL, ROOM_FOR_ACTIONS, ROW_GAP, ROW_HEIGHT, TRAILING, UNREAD_BADGE } from './sidebar-row-layout';
 
 export interface MemberListRowProps {
   readonly row: MemberRow;
@@ -67,11 +66,11 @@ function MemberRowView({ row, isActive, blocks, via, openChat, openFiles, onEdit
   const [menuOpen, setMenuOpen] = useState<boolean>(false);
   return (
     <SidebarMenuItem className="animate-fade-in">
-      <div className="flex items-center w-full min-w-0" onContextMenu={isSelf ? undefined : (e: MouseEvent): void => { e.preventDefault(); setMenuOpen(true); }}>
+      <div className="min-w-0" onContextMenu={isSelf ? undefined : (e: MouseEvent): void => { e.preventDefault(); setMenuOpen(true); }}>
         <Tooltip>
           <TooltipTrigger asChild>
             <SidebarMenuButton
-              className={cn(rowClass(isActive), ROW_HEIGHT, 'min-w-0 flex-1 pr-[2px]')}
+              className={cn(rowClass(isActive), ROW_HEIGHT, ROOM_FOR_ACTIONS, 'min-w-0')}
               onClick={openChat ?? undefined}
               aria-current={isActive ? 'page' : undefined}
               data-testid={`member-row-${member.username}`}
@@ -82,7 +81,7 @@ function MemberRowView({ row, isActive, blocks, via, openChat, openFiles, onEdit
               {/* min-w-0 down the chain so the NAME gives way; see a-role-badge-is-never-clipped. */}
               <div className={cn('flex min-w-0 flex-1 items-center', ROW_GAP)}>
                 <div className={cn('relative', AVATAR_BOX)}>
-                  <MemberAvatar username={member.username} name={name} />
+                  <MemberAvatar username={member.username} name={name} className={cn(AVATAR_BOX, AVATAR_TEXT)} />
                   {contact !== undefined && <PeerPresenceDot isOnline={contact.isOnline} isConnected={contact.isConnected} connectionPath={contact.connectionPath} paused={paused} announce={false} />}
                 </div>
                 <span className="min-w-0 flex-1 truncate" data-testid="member-name">{name}</span>
@@ -95,10 +94,11 @@ function MemberRowView({ row, isActive, blocks, via, openChat, openFiles, onEdit
                       <span className="sr-only"> unread messages</span>
                     </Badge>
                   )}
-                  {isSelf && <OwnScratchpadMark onPoint={setOnScratchpad} />}
-                  <RoleIcon holder={member} />
+                  <RoleIcon holder={member} marksOnly />
                 </span>
               </div>
+              {/* In the column of the other rows' ⋮: your own row has no menu. */}
+              {isSelf && <span className={cn(ACTIONS_BOX, ACTIONS_PLACE, 'inline-flex items-center justify-center')} data-testid="member-actions-slot"><OwnScratchpadMark onPoint={setOnScratchpad} /></span>}
             </SidebarMenuButton>
           </TooltipTrigger>
           {/* To the side, never above: a card on top of its row lies across the rows above it, and
@@ -115,15 +115,12 @@ function MemberRowView({ row, isActive, blocks, via, openChat, openFiles, onEdit
             )}
           </TooltipContent>
         </Tooltip>
-        {/* The slot is kept on your own row too, so every role icon sits in one column. */}
-        {isSelf ? (
-          <span className={ACTIONS_BOX} aria-hidden="true" data-testid="member-actions-slot" />
-        ) : (
+        {!isSelf && (
           <DropdownMenu open={menuOpen} onOpenChange={setMenuOpen}>
             <DropdownMenuTrigger asChild>
-              <Button variant="ghost" size="icon" className={ACTIONS_BOX} aria-label={`Actions for ${name}`} data-testid={`member-menu-${member.username}`} onClick={(e) => e.stopPropagation()}>
+              <button type="button" className={cn(QUIET_CONTROL, ACTIONS_BOX, ACTIONS_PLACE)} aria-label={`Actions for ${name}`} data-testid={`member-menu-${member.username}`}>
                 <MoreVertical className={ACTIONS_ICON} aria-hidden="true" />
-              </Button>
+              </button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end">
               <MemberActionItems

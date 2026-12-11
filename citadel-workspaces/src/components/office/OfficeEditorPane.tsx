@@ -4,6 +4,7 @@
  * editor and put back, byte for byte, on every change, so nobody sees it or deletes it by accident.
  * `content` stays the full stored string, which is what is saved and what the hash is over.
  */
+import '@/styles/page-text.css';
 import { MDXEditor } from '@/components/mdx/MDXEditor';
 import TemplateSelector from '@/components/mdx/TemplateSelector';
 import type { MdxTemplate, TemplateCategory } from '@/lib/mdx-templates';
@@ -22,9 +23,9 @@ interface OfficeEditorPaneProps {
 export function OfficeEditorPane({ content, setContent, isNewContent, templateCategory, level, onSelectTemplate }: OfficeEditorPaneProps): JSX.Element {
   const { header, body }: SplitDocument = splitHeader(content);
   return (
-    <div className="px-6 lg:px-10 pt-8 pb-4 max-w-4xl">
+    <div className="page-column py-[24px]">
       <div className="flex justify-between items-center mb-4">
-        <h2 className="text-lg font-semibold text-foreground">Edit Content</h2>
+        <h2 className="text-lg font-semibold text-foreground">Edit content</h2>
         <div className="flex gap-2">
           {templateCategory && (isNewContent || body.trim() === '') && (
             <TemplateSelector
@@ -33,7 +34,7 @@ export function OfficeEditorPane({ content, setContent, isNewContent, templateCa
               onSelectTemplate={onSelectTemplate}
               buttonVariant="outline"
               buttonSize="sm"
-              buttonText="Use Template"
+              buttonText="Use template"
             />
           )}
         </div>

@@ -1,4 +1,4 @@
-import { LogIn, Plus, Server, Settings, Shield } from "lucide-react";
+import { LayoutGrid, LogIn, Plus, Server, Settings, Shield } from "lucide-react";
 import {
   DropdownMenuContent,
   DropdownMenuItem,
@@ -14,6 +14,10 @@ interface WorkspaceSwitcherDropdownProps {
   onAddAccountToWorkspace: (workspaceName: string, serverAddress: string) => void;
   onAddWorkspace: () => void;
   onManageAccounts: () => void;
+  /** Leave for the first screen, where every account this device knows is listed. */
+  onFirstScreen: () => void;
+  /** The workspace's own rows, above the accounts (the admin rows, from the top bar); null for none. */
+  adminRows: React.ReactNode;
 }
 
 export function WorkspaceSwitcherDropdown({
@@ -24,6 +28,8 @@ export function WorkspaceSwitcherDropdown({
   onAddAccountToWorkspace,
   onAddWorkspace,
   onManageAccounts,
+  onFirstScreen,
+  adminRows,
 }: WorkspaceSwitcherDropdownProps): JSX.Element {
   const groupedWorkspaces: [string, StoredWorkspace[]][] = Object.entries(
     availableWorkspaces
@@ -41,14 +47,15 @@ export function WorkspaceSwitcherDropdown({
     <DropdownMenuContent
       align="start"
       sideOffset={0}
-      className="w-[var(--radix-dropdown-menu-trigger-width)] bg-background border border-border shadow-xl shadow-black/40 animate-slide-down"
+      className="w-[var(--radix-dropdown-menu-trigger-width)] min-w-[272px] bg-background border border-border shadow-xl shadow-black/40 animate-slide-down"
       style={{ "--trigger-width": "var(--radix-dropdown-menu-trigger-width)" } as React.CSSProperties}
     >
+      {adminRows}
       {groupedWorkspaces.map(([workspaceKey, workspaces]) => (
         <div key={workspaceKey} className="mb-1">
-          <div className="px-3 py-1.5 text-xs text-muted-foreground font-semibold tracking-wider uppercase flex items-center justify-between">
+          <div className="px-3 py-1.5 text-xs text-muted-foreground font-semibold flex items-center justify-between">
             <span>{workspaces[0].workspaceName ?? workspaceKey}</span>
-            <span className="text-muted-foreground normal-case tracking-normal font-normal">{workspaces[0].serverAddress}</span>
+            <span className="text-muted-foreground font-normal">{workspaces[0].serverAddress}</span>
           </div>
           {workspaces.map((workspace) => (
             <DropdownMenuItem
@@ -82,7 +89,7 @@ export function WorkspaceSwitcherDropdown({
           ))}
           <DropdownMenuItem
             onClick={() => onAddAccountToWorkspace(workspaces[0].workspaceName ?? workspaceKey, workspaces[0].serverAddress)}
-            className="flex items-center gap-3 py-2 cursor-pointer text-muted-foreground w-full pl-8 group bg-transparent focus:bg-primary-accent/15 focus:text-foreground/80"
+            className="flex items-center gap-3 py-2 min-h-[44px] cursor-pointer text-muted-foreground w-full pl-8 group bg-transparent focus:bg-primary-accent/15 focus:text-foreground/80"
           >
             <Plus className="w-4 h-4" />
             <span className="text-sm">Add another account</span>
@@ -97,7 +104,7 @@ export function WorkspaceSwitcherDropdown({
           <div className="w-8 h-8 rounded bg-primary flex items-center justify-center">
             <Server className="w-5 h-5" />
           </div>
-          <span className="font-semibold text-sm">Join New Workspace</span>
+          <span className="font-semibold text-sm">Add a workspace</span>
         </DropdownMenuItem>
         {availableWorkspaces.length > 0 && (
           <DropdownMenuItem
@@ -107,9 +114,20 @@ export function WorkspaceSwitcherDropdown({
             <div className="w-8 h-8 rounded bg-card flex items-center justify-center">
               <Settings className="w-5 h-5 text-muted-foreground" />
             </div>
-            <span className="font-semibold text-sm">Manage Accounts</span>
+            <span className="font-semibold text-sm">Manage accounts</span>
           </DropdownMenuItem>
         )}
+        {/* The way to the first screen: it was "Exit to Landing" in the account menu, under a confirmation. */}
+        <DropdownMenuItem
+          onClick={onFirstScreen}
+          className="flex items-center gap-3 py-2.5 cursor-pointer text-foreground/80 w-full pl-3 group bg-transparent focus:bg-primary-accent/15 focus:text-foreground"
+          data-testid="switcher-first-screen"
+        >
+          <div className="w-8 h-8 rounded bg-card flex items-center justify-center">
+            <LayoutGrid className="w-5 h-5 text-muted-foreground" aria-hidden="true" />
+          </div>
+          <span className="font-semibold text-sm">All workspaces and accounts</span>
+        </DropdownMenuItem>
       </div>
     </DropdownMenuContent>
   );

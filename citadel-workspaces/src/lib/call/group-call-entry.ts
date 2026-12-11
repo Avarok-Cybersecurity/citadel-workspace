@@ -75,13 +75,13 @@ function startReason(others: number, notConnected: readonly string[], cap: numbe
   // lever.
   if (others === 0 && notConnected.length > 0) {
     const who: string = notConnected.length === 1 ? `${notConnected[0]} isn’t` : `${notConnected.join(', ')} aren’t`;
-    return `${who} connected with you yet. Calls go directly between people — connect with them from Members first.`;
+    return `${who} connected with you yet. Calls go directly between people. Connect with them from Members first.`;
   }
   if (others === 0) {
-    return 'No one else is in this conversation yet — add members to this space to call them.';
+    return 'No one else is in this conversation yet. Add members to this space to call them.';
   }
   if (others > cap) {
-    return `This group is too large for a ${kind} call — calls carry up to ${cap} other people, and this group has ${others}.`;
+    return `This group is too large for a ${kind} call. Calls carry up to ${cap} other people, and this group has ${others}.`;
   }
   return null;
 }

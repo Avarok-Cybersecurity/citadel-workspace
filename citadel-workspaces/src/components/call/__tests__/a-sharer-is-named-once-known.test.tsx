@@ -67,7 +67,7 @@ describe("a peer's screen share", () => {
 
     expect(screen.getByText('alice0924 is sharing')).toBeInTheDocument();
     expect(screen.queryByText(`${placeholder} is sharing`)).toBeNull();
-    expect(screen.getByTestId('call-toggle-screen')).toHaveAccessibleDescription('alice0924 is sharing — one screen at a time');
+    expect(screen.getByTestId('call-toggle-screen')).toHaveAccessibleDescription('alice0924 is sharing. One screen at a time.');
   });
 
   it('keeps a real name it was given', () => {

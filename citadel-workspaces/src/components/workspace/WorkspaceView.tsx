@@ -30,6 +30,11 @@ import { loadKeptTree, useKeptTree, type KeptTree } from '@/hooks/use-kept-tree'
 import { shownNode, type ShownNode } from '@/lib/offline-tree';
 import { pluralLevelLabel } from '@/components/layout/sidebar/FocusedTree/level-labels';
 import { topLevelChildTypes } from '@/components/layout/sidebar/child-type-choice';
+import type { HomePage } from '@/components/home/HomeTop';
+import { HomeAbove } from '@/components/home/HomeAbove';
+
+/** Home is the workspace's own page: the catch-up strip, or a new workspace's setup list, stands above it. */
+const aboveHome = (page: HomePage): JSX.Element => <HomeAbove page={page} />;
 
 interface WorkspaceViewProps {
   nodeId?: string | null;
@@ -165,6 +170,7 @@ export const WorkspaceView: React.FC<WorkspaceViewProps> = ({ nodeId: nodeParam 
       title={entityTitle}
       getInitialContent={getInitialContent}
       nodeId={nodeId || undefined}
+      above={nodeId === null || nodeId === WORKSPACE_ROOT_ID ? aboveHome : undefined}
     />
   );
 };

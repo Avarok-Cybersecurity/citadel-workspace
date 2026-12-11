@@ -79,8 +79,8 @@ export function ParticipantTile({ participant, stream, isSelf, quality = 'good' 
           // Muting our own tile is not cosmetic: without it the local mic
           // routes straight back out of the speakers.
           muted={isSelf}
-          // By position, as the avatar below: Safari resolves a height of 100% in a box shaped by
-          // aspect-ratio against its outer height, so the picture ran 2px past the tile's border.
+          // Pinned to the tile's inside edges, not `h-full`: WebKit resolves a percentage height in an
+          // aspect-ratio box against its border box, so the picture stood 2px taller than the room and lost its last 2px.
           className="absolute inset-0 h-full w-full object-cover"
           aria-label={`${label} video`}
         />

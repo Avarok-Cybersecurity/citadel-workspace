@@ -92,6 +92,11 @@ describe('the member list', () => {
     expect(contactsAsked).toHaveBeenCalled();
   });
 
+  it('says under the title whose members they are, and how many', async () => {
+    open({ members: ROSTER }, true);
+    await waitFor((): void => expect(screen.getByTestId('node-members-whose')).toHaveTextContent(/^Bench: 4 members, \d online$/));
+  });
+
   it('asks for nothing while it is closed', () => {
     open({ members: ROSTER }, false);
     expect(screen.queryByTestId('node-members-dialog')).toBeNull();

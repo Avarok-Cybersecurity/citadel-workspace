@@ -45,7 +45,7 @@ export function GroupConversationRow({
       >
         <div className={cn('flex w-full items-center', ROW_GAP)}>
           <GroupAvatar memberCount={memberCount} />
-          <span className="min-w-0 flex-1 truncate text-sm font-medium" data-testid="group-name">{group.name}</span>
+          <span className="min-w-0 flex-1 truncate" data-testid="group-name">{group.name}</span>
           {group.unreadCount > 0 && (
             <Badge className={UNREAD_BADGE}>
               {formatUnreadCount(group.unreadCount)}

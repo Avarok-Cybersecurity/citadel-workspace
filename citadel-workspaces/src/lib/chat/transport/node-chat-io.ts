@@ -71,7 +71,7 @@ function pageArrives(groupId: string, deadlineKey: string, request: () => Promis
       cancelLoadingDeadline(deadlineKey);
       resolve();
     });
-    armLoadingDeadline(deadlineKey, (): void => { stop(); reject(new Error('The channel did not answer, so its messages could not be loaded.')); });
+    armLoadingDeadline(deadlineKey, (): void => { stop(); reject(new Error('This space did not answer, so its messages could not be loaded.')); });
     request().catch((error: unknown): void => { stop(); cancelLoadingDeadline(deadlineKey); reject(error); });
   });
 }

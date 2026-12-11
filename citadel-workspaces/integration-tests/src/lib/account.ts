@@ -60,7 +60,7 @@ export async function createAccount(page: Page, username: string, options: Creat
   }
 
   // Step 1: Fill workspace address (using role-based selector)
-  const serverInput = page.getByRole('textbox', { name: 'Workspace Address' });
+  const serverInput = page.getByRole('textbox', { name: 'Workspace address' });
   if (await isVisibleWithin(serverInput, 5000)) {
     await serverInput.fill(server);
 
@@ -71,7 +71,7 @@ export async function createAccount(page: Page, username: string, options: Creat
   }
 
   // Step 2: Security Settings - just click NEXT
-  const securityTitle = page.locator('text="Security Settings"');
+  const securityTitle = page.locator('text="Security settings"');
   if (await isVisibleWithin(securityTitle, 3000)) {
     await page.getByTestId('wizard-next').click();
   }
@@ -90,7 +90,7 @@ export async function createAccount(page: Page, username: string, options: Creat
   let rejection: Promise<Rejection> = Promise.resolve({ kind: 'no-error', detail: '' });
 
   // Step 3: User Details form (Create Your Profile)
-  const fullNameInput = page.getByRole('textbox', { name: 'Full Name' });
+  const fullNameInput = page.getByRole('textbox', { name: 'Full name' });
   if (await isVisibleWithin(fullNameInput, 5000)) {
     await fullNameInput.fill(username);
 
@@ -99,8 +99,8 @@ export async function createAccount(page: Page, username: string, options: Creat
       await usernameInput.fill(username);
     }
 
-    const passwordInput = page.getByRole('textbox', { name: 'Profile Password', exact: true });
-    const confirmPasswordInput = page.getByRole('textbox', { name: 'Confirm Profile Password' });
+    const passwordInput = page.getByRole('textbox', { name: 'Profile password', exact: true });
+    const confirmPasswordInput = page.getByRole('textbox', { name: 'Confirm profile password' });
 
     if (await passwordInput.isVisible()) {
       await passwordInput.fill(password);
@@ -177,8 +177,8 @@ export async function createAccount(page: Page, username: string, options: Creat
           .catch(() => false);
         console.log(
           closed
-            ? `  Initialize Workspace modal closed after ${Date.now() - closeWait}ms (server accepted)`
-            : '  Initialize Workspace modal STILL OPEN after 30s — server did not accept the master password'
+            ? `  Initialize workspace modal closed after ${Date.now() - closeWait}ms (server accepted)`
+            : '  Initialize workspace modal STILL OPEN after 30s — server did not accept the master password'
         );
       } else {
         console.log('  Initialize Workspace modal has no visible submit button (init-modal-submit)');

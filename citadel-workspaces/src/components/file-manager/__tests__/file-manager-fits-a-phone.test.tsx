@@ -18,9 +18,8 @@ const read = (p: string): string => stripComments(readFileSync(join(process.cwd(
 describe('the top bar', () => {
   const source: string = read('src/components/file-manager/FileManagerTopBar.tsx');
 
-  it('wraps rather than clipping, and gives the filter its own row on a phone', () => {
+  it('wraps rather than clipping where there is room for a second row', () => {
     expect(source).toMatch(/flex flex-wrap items-center/);
-    expect(source).toMatch(/order-last w-full md:order-none/);
   });
 
   it('shortens the storage labels where they would not fit', () => {
@@ -28,15 +27,11 @@ describe('the top bar', () => {
   });
 
   it('gives the clear-filter button a 24px target', () => {
-    expect(source).toMatch(/h-\[24px\] w-\[24px\][^"]*place-items-center/);
+    expect(read('src/components/file-manager/FolderFilter.tsx')).toMatch(/h-\[24px\] w-\[24px\][^"]*place-items-center/);
   });
 });
 
 describe('the address bar', () => {
-  it('puts the view controls on their own row on a phone', () => {
-    expect(read('src/components/file-manager/FileManagerAddressBar.tsx')).toMatch(/flex min-w-0 flex-1 basis-full items-center gap-\[8px\] md:basis-0/);
-  });
-
   it('collapses the folders between the top and the open one', () => {
     const source: string = read('src/components/file-manager/AddressField.tsx');
     expect(source).toMatch(/i > 0 && !last && 'hidden md:flex'/);

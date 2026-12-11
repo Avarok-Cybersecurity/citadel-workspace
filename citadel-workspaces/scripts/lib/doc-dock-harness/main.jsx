@@ -127,17 +127,18 @@ function DocDock() {
     <div className="flex h-screen min-h-0 bg-background">
       {/* Inline styles: Tailwind scans src/, not this page, so a class only used here is never generated. */}
       {WITH_SIDEBAR && <div aria-hidden="true" style={{ width: '16rem', flexShrink: 0 }} className="border-r border-border bg-muted" data-testid="sidebar-stand-in" />}
-      <div className="min-h-0 min-w-0 flex-1">
-        <div aria-hidden="true" style={{ height: '3.5rem' }} className="border-b border-border bg-muted" data-testid="top-bar-stand-in" />
-        <MemoryRouter><WorkspaceProvider state={STATE}><PermissionsProvider><ConfirmDialogProvider><TooltipProvider>
+      {/* The room fills what the top bar leaves. At the window's whole height below the bar, the page itself scrolled, and WebKit's scrollbar took 8px of the width the dock is decided by. */}
+      <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+        <div aria-hidden="true" style={{ height: '3.5rem', flexShrink: 0 }} className="border-b border-border bg-muted" data-testid="top-bar-stand-in" />
+        <div className="min-h-0 flex-1"><MemoryRouter><WorkspaceProvider state={STATE}><PermissionsProvider><ConfirmDialogProvider><TooltipProvider>
           <OfficeLayout title={ROOM.name} nodeId={ROOM.id} roster={MEMBERS} isEditing={EDITING} onEditToggle={() => {}} canEdit>
             <NodeTabs model={tabs} contentView={<p>The room's page.</p>} chatChannelId={ROOM_ASKED === null ? null : 'harness-channel'} nodeId={ROOM.id} roomName={ROOM.name} currentUserId="me" currentUserName="Me"
               currentUserCid={1n} rules={null} onAdd={() => {}} appPanel={() => (
-                <ChatPane headerCarriesRecent={false} transport={transport} pause={null} header={(status) => <NodeChatHeader roster={ROSTER} typing={[]} rules={null} documentShown={status.documentShown} />}
+                <ChatPane transport={transport} pause={null} header={(status) => <NodeChatHeader roster={ROSTER} typing={[]} rules={null} documentShown={status.documentShown} />}
                   titleBarNote={() => <NodeChatTitleNote roster={ROSTER} typing={[]} />} />
               )} />
           </OfficeLayout>
-        </TooltipProvider></ConfirmDialogProvider></PermissionsProvider></WorkspaceProvider></MemoryRouter>
+        </TooltipProvider></ConfirmDialogProvider></PermissionsProvider></WorkspaceProvider></MemoryRouter></div>
       </div>
     </div>
   );

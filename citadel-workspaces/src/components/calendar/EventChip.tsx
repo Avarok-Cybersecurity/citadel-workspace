@@ -1,6 +1,8 @@
 /**
  * One event on a calendar, in its source's colour (tints.ts): a soft wash with a solid edge, lifted
- * a little on hover where motion is welcome. Inherited and up-pulled events carry a dashed edge and
+ * a little on hover where motion is welcome. In a month's cell the name comes first and alone: with
+ * the time before it, names were cut to a letter or two ("R…"). The time is on hover there, in every
+ * other view, and always in the chip's accessible name. Inherited and up-pulled events carry a dashed edge and
  * a "From <node>" caption; a cancelled event is struck through and says so; a busy
  * time reads "Busy". Colour is never the only signal (design §3.9).
  */
@@ -48,6 +50,15 @@ function Words({ words, density }: { words: ChipWords; density: ChipDensity }): 
       </span>
     );
   }
+  // A month's cell (and the week's all-day strip): the name has the room; its time is the chip's title.
+  if (density === 'cell') {
+    return (
+      <span className="flex min-w-0 items-center gap-1">
+        {title}
+        {words.cancelled && <span className="shrink-0 text-destructive-emphasis">Cancelled</span>}
+      </span>
+    );
+  }
   return (
     <>
       {/*
@@ -75,6 +86,7 @@ export function EventChip({ chip, displayZone, nodeName, density, tint, inGrid, 
       type="button"
       tabIndex={inGrid ? -1 : 0}
       aria-label={chipLabel(chip, displayZone, nodeName)}
+      title={density === 'cell' ? `${words.time} ${words.title}` : undefined}
       data-testid="calendar-event-chip"
       data-origin={chip.origin}
       data-tint={tint}
@@ -85,11 +97,11 @@ export function EventChip({ chip, displayZone, nodeName, density, tint, inGrid, 
       style={style}
       className={cn(
         'flex w-full min-w-0 overflow-hidden rounded-md border-l-4 text-left text-xs text-foreground shadow-sm',
-        'transition-[background-color,transform,box-shadow] duration-150 motion-safe:hover:-translate-y-px motion-safe:hover:shadow',
+        'transition-[filter,transform,box-shadow] duration-150 motion-safe:hover:-translate-y-px motion-safe:hover:shadow hover:brightness-[0.97] dark:hover:brightness-110',
         'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
         density === 'cell' && 'items-center gap-1 px-1 py-0.5',
         density === 'column' && 'flex-col items-stretch px-1.5 py-1',
-        density === 'short' && cn('group/chip items-start px-1.5 py-0.5', '[@media(hover:hover)]:hover:z-30 [@media(hover:hover)]:hover:min-h-[64px] [@media(hover:hover)]:hover:shadow-md motion-safe:transition-[min-height,box-shadow,background-color] motion-safe:duration-200 motion-safe:ease-out'),
+        density === 'short' && cn('group/chip items-start px-1.5 py-0.5', '[@media(hover:hover)]:hover:z-30 [@media(hover:hover)]:hover:min-h-[64px] [@media(hover:hover)]:hover:shadow-md motion-safe:transition-[min-height,box-shadow,filter] motion-safe:duration-200 motion-safe:ease-out'),
         density === 'row' && 'min-h-[44px] items-center gap-3 px-3 py-2 text-sm',
         TINT_CHIP[tint],
         EDGE[chip.origin],

@@ -43,7 +43,7 @@ export default async function globalSetup(): Promise<void> {
   //
   // The legacy specs each restart the services; the Playwright ones never did,
   // so a long run degraded itself — sessions, accounts and tree nodes piled up
-  // across it, the landing page grew an Active Sessions navbar that changed the
+  // across it, the landing page grew a list of session cards that changed the
   // tab order, and workspace loads started timing out. The failures that
   // produces look like product bugs and get investigated as such: office-room-crud
   // failed at the end of a 6-minute run and passed in 37s against a fresh stack.
@@ -84,11 +84,13 @@ export default async function globalSetup(): Promise<void> {
     await waitForWorkspaceLoaded(page, 30_000);
     await closeAnyModals(page);
 
-    // ADMIN SETTINGS is the permission itself, not a proxy for it. The add-node
+    // The top bar marks an administrator's account button (TopBar: the ManageRoles
+    // answer), which is the permission itself, not a proxy for it. The add-node
     // button is enabled for every user once the tree schema loads and only fails
-    // server-side, so it cannot distinguish an admin from a member.
+    // server-side, so it cannot distinguish an admin from a member. (The sidebar's
+    // ADMIN SETTINGS section, which this used to wait for, is rows of the workspace menu now.)
     const initialisedWorkspace = await page
-      .locator('text="ADMIN SETTINGS"')
+      .locator('[data-testid="user-avatar-button"][title="Workspace Administrator"]')
       .first()
       .waitFor({ state: 'visible', timeout: 15_000 })
       .then(() => true)

@@ -30,6 +30,8 @@ export interface FilePort {
   readonly modes: readonly FileMode[];
   /** Said beside the attach control: where the file goes, and who can read it. */
   readonly destination: string;
+  /** Whether only the people in the conversation can read it; else the workspace server keeps it. The line's mark. */
+  readonly endToEnd: boolean;
   /**
    * `onProgress` hears a send the conversation shows no bubble for (a file the server keeps); a
    * transfer that has a bubble reports its progress there and does not call it.

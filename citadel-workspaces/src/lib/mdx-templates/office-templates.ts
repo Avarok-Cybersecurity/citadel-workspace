@@ -24,8 +24,8 @@ _Describe who works here, what the space is used for, and what people should exp
 
 > _Post the most important current announcement here. Replace or remove it once it is no longer relevant._
 
-- _Date — short announcement_
-- _Date — short announcement_
+- _Date: short announcement_
+- _Date: short announcement_
 
 ## Team
 
@@ -192,11 +192,11 @@ _Explain exactly how to report a suspected incident or vulnerability, who to con
 
 ## Incident response
 
-1. **Contain** — _first actions to limit impact_
-2. **Report** — _who to notify and how_
-3. **Investigate** — _how evidence is gathered and preserved_
-4. **Recover** — _how systems are restored_
-5. **Review** — _how lessons learned are recorded_
+1. **Contain**: _first actions to limit impact_
+2. **Report**: _who to notify and how_
+3. **Investigate**: _how evidence is gathered and preserved_
+4. **Recover**: _how systems are restored_
+5. **Review**: _how lessons learned are recorded_
 
 ## On-call rota
 

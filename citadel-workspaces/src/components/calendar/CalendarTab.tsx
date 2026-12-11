@@ -3,7 +3,8 @@
  * the store names, every day and time derived from the core through the engine. A day opened from
  * the grid is the Day view on it, with a way back (use-opened-day.ts). It reads no port and no clock: the mount hands it the store, the engine, the member and node zones, and today.
  */
-import { useCallback, useMemo } from 'react';
+import { useCallback, useMemo, type ReactNode } from 'react';
+import type { GuideTask } from '@/lib/calendar/guide/guide-flow';
 import type { CalendarEngine } from '@/lib/calendar/engine/calendar-engine';
 import { formatDayLong, formatDayShort, formatMonth, zoneAbbreviation } from '@/lib/calendar/format';
 import type { CivilDate } from '@/lib/calendar/generated/CivilDate';
@@ -40,6 +41,12 @@ export interface CalendarTabProps {
   onOpenChip: OpenChip;
   /** Null while no event can be made here (no editor yet, or no right to post). */
   onCreate: CreateAt | null;
+  /** Starts one of the guide's tasks, from the New button's menu. */
+  onGuide: (task: GuideTask) => void;
+  /** The switch between this place's events and everything, drawn in the toolbar. */
+  showing: ReactNode;
+  /** The calendars of the everything view, each shown or hidden, under the toolbar; null in the other view. */
+  sources: ReactNode;
 }
 
 function daysFor(view: CalendarView, cursor: CivilDate, engine: CalendarEngine): CivilDate[] {
@@ -55,7 +62,7 @@ function headingFor(view: CalendarView, cursor: CivilDate, days: CivilDate[]): s
   return formatMonth(cursor);
 }
 
-export function CalendarTab({ state, entries, tintOf, dispatch, engine, viewer, displayZone, node, nodeName, now, onOpenChip, onCreate }: CalendarTabProps): JSX.Element {
+export function CalendarTab({ state, entries, tintOf, dispatch, engine, viewer, displayZone, node, nodeName, now, onOpenChip, onCreate, onGuide, showing, sources }: CalendarTabProps): JSX.Element {
   const { view, cursor } = state;
   const today: CivilDate = now.date;
   const days: CivilDate[] = useMemo(() => daysFor(view, cursor, engine), [view, cursor, engine]);
@@ -90,8 +97,11 @@ export function CalendarTab({ state, entries, tintOf, dispatch, engine, viewer, 
         onStep={onStep}
         onView={onView}
         onNew={onCreate === null ? null : (): void => onCreate(cursor, null)}
+        onGuide={onGuide}
+        showing={showing}
         back={opened.from === null || view !== 'day' ? null : { label: `Back to ${headingFor(opened.from.view, opened.from.cursor, daysFor(opened.from.view, opened.from.cursor, engine))}`, go: opened.back }}
       />
+      {sources}
       <CalendarNotices loads={state.loads} placement={placement} />
       {view === 'month' && <MonthView {...shared} days={days} />}
       {(view === 'week' || view === 'day') && <WeekView {...shared} view={view} days={days} now={now} nodeRuler={nodeRuler} />}

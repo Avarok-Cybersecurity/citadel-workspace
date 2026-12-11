@@ -184,7 +184,7 @@ export async function applyGroupInvite(
   } catch (e) {
     debugLog('UseGroupConversations', 'applyGroupInvite failed:', e);
     toast({
-      title: 'Group Invitation Failed',
+      title: 'Group invitation failed',
       description: `You joined, but the group from ${data.inviterUsername || 'a peer'} could not be shown here. Reload the page to see it.`,
       variant: 'destructive',
     });

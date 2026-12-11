@@ -141,6 +141,8 @@ export function createNodeTransport(params: NodeTransportParams): ChatTransport 
     sendGate: params.sendGate,
     history: history.port,
     ...ports,
+    // The server's message has no field for a card, so one written here has nowhere to go.
+    previews: null,
     reactorName: (cid: bigint): string => (self !== null && cid === self.cid ? 'You' : peerDisplayName({ cid })),
   };
 }

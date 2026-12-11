@@ -63,7 +63,7 @@ export const UserSearchResults: React.FC<UserSearchResultsProps> = ({
             in whatever order it arrived — nothing tracks interaction or
             recency, and there is no last-seen data to sort by. Claiming
             otherwise made an arbitrary five look like a considered five. */}
-        {searchTerm ? 'Search Results' : 'Workspace Members'}
+        {searchTerm ? 'Search results' : 'Workspace members'}
       </CardTitle>
       <CardDescription className="text-muted-foreground">
         {loading
@@ -133,7 +133,7 @@ export const UserSearchResults: React.FC<UserSearchResultsProps> = ({
                     not in the workspace on the strength of a failed query sends
                     them to look somewhere else. */}
                 <p>The search could not be completed</p>
-                <p className="text-xs mt-1">Nobody has been ruled out — try again in a moment.</p>
+                <p className="text-xs mt-1">This does not mean there is no match. Try again in a moment.</p>
               </li>
             )}
             {results.length === 0 && searchTerm && !searchFailed && (

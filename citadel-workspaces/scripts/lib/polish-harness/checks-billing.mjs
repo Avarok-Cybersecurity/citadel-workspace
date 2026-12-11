@@ -21,8 +21,8 @@ async function theAdminRowsAreTheOnesThatDoSomething({ page, url }) {
   await page.goto(url('admin-settings-menu'));
   const menu = page.getByTestId('admin-settings-menu');
   await menu.waitFor({ state: 'visible' });
-  const rows = (await menu.getByRole('button').allInnerTexts()).map((t) => t.trim());
-  assert.deepEqual(rows, ['Workspace settings', 'Role permissions', 'Plan & billing']);
+  const rows = (await menu.getByRole('menuitem').allInnerTexts()).map((t) => t.trim());
+  assert.deepEqual(rows, ['Members and roles', 'Workspace settings', 'Plan and billing']);
   assert.equal(await page.getByText(/admin(istrator)? privileges/i).count(), 0, 'an "Admin Privileges" row or dialog is still drawn');
 }
 
@@ -99,4 +99,16 @@ async function planAndBillingIsTheCurrentDialog({ page, url, viewport }) {
   await axe(page);
 }
 
-export const BILLING_CHECKS = { theAdminRowsAreTheOnesThatDoSomething, planAndBillingIsTheCurrentDialog };
+/** A dialog's close button is a 44px target at a phone's width, whatever the pointer says it is; on a desktop it keeps its 24px. */
+async function aDialogsCloseIsAPhoneTarget({ page, url, viewport }) {
+  await page.goto(url('plan-and-billing'));
+  const close = page.getByTestId('plan-and-billing-dialog').getByRole('button', { name: 'Close' });
+  await close.waitFor({ state: 'visible' });
+  await settled(page);
+  const box = await close.boundingBox();
+  const floor = viewport.width < 600 ? 44 : 24;
+  assert.ok(box.width >= floor - 0.5 && box.height >= floor - 0.5, `the dialog's close button is ${Math.round(box.width)}x${Math.round(box.height)}px at ${viewport.width}px, under ${floor}px`);
+  assert.ok(box.x + box.width <= viewport.width && box.y >= 0, 'the close button runs off the screen');
+}
+
+export const BILLING_CHECKS = { aDialogsCloseIsAPhoneTarget, theAdminRowsAreTheOnesThatDoSomething, planAndBillingIsTheCurrentDialog };

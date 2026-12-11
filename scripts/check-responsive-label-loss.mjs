@@ -84,7 +84,7 @@ if (offenders.length > 0) {
   console.error('Controls that lose their accessible name at narrow widths:\n');
   for (const o of offenders) console.error(`  ${o}`);
   console.error('\nGive the control an aria-label, or use `sr-only` rather than `hidden`');
-  console.error('so the text stays in the accessibility tree. See SettingsModal.tsx.');
+  console.error('so the text stays in the accessibility tree.');
   process.exit(1);
 }
 

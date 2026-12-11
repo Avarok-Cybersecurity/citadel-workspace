@@ -89,7 +89,7 @@ export function ScreenShareView({
         )}
       >
         <Pencil className="h-3 w-3" aria-hidden="true" />
-        Draw to point — marks fade after a few seconds
+        Draw to point. Marks fade after a few seconds.
       </div>
     </figure>
   );

@@ -26,12 +26,24 @@
  * their chat, asking it to open that document, axe clean.
  * Every avatar colour's initials read at AA in both themes; the node top bar's member group opens its list from the keyboard.
  * In a stack of avatars no initial and no "+N" is covered by the circle before it or cut by its own ring.
+ * Home's catch-up strip stands above the workspace's page, 44px items on a phone, 4.5:1 as painted, and is gone on a quiet day;
+ * a new workspace's setup list shows real progress and opens the sidebar's own dialog, through the drawer on a phone.
+ * A direct chat's header holds call, video call and one menu at a desktop and a phone, says it is end-to-end encrypted
+ * beside the name on a desktop; its not-connected notice is one row and who can read it is under the message box.
  * Nothing stands to the right of the page in the signed-in shell, at any width, and nothing in the top bar opens one.
  * A HEIC and a TIFF in the picture viewer are decoded and drawn at their size inside the stage; a damaged one says why.
  * In every look (the default, classic, solid, glass Prism) a space's page is exactly as tall as its panel, its
  * composer's last row inside it, and the workspace switcher's chevron sits beside the name.
  * A floating layer (a dialog, a card over a white picture) is measured translucent, with the motion preference that
  * makes it opaque taken away, and its text clears AA against the pixels actually painted under it.
+ * A space's page is one reading column of at most 680px in the middle of the sheet; the selected tab is a pill.
+ * A message's name and time stand above its bubble, your own time and ticks below it, at one distance from the next.
+ * Settings is a page: its list beside the open section with every name whole, the list then the section on a
+ * phone with a 44px way back, 44px targets in every section, no sideways scroll, and a list a keyboard walks.
+ * Members and roles: people in a table whose cells sit under their headings, a list on a phone with no sideways
+ * scroll, a role changed in its row from the keyboard, and Roles and Invitations opening in place.
+ * The first screen: "Welcome back" and one 64px card per account on a device that has any, a headline and two
+ * buttons on one that has none; the statement and the legal links on both, axe clean, no sideways scroll.
  * Serves the real components (see lib/polish-harness) and asserts bounding boxes, in Chromium and WebKit,
  * light and dark, at desktop and phone widths.
  */
@@ -75,5 +87,16 @@ import { REPORT_A_BUG_CHECKS } from './lib/polish-harness/checks-report-a-bug.mj
 import { AGENT_CHIP_CHECKS } from './lib/polish-harness/checks-agent-chip.mjs';
 import { SHELL_EDGE_CHECKS } from './lib/polish-harness/checks-shell-edge.mjs';
 import { LOOK_CHECKS } from './lib/polish-harness/checks-look.mjs';
+import { SPACE_CHAT_CHECKS } from './lib/polish-harness/checks-space-chat.mjs';
+import { HOME_CHECKS } from './lib/polish-harness/checks-home.mjs';
+import { PAGE_NOTICE_CHECKS } from './lib/polish-harness/checks-page-notices.mjs';
+import { TOP_BAR_CHECKS } from './lib/polish-harness/checks-top-bar.mjs';
+import { SIDEBAR_EDGE_CHECKS } from './lib/polish-harness/checks-sidebar-edge.mjs';
+import { BUBBLE_LINE_CHECKS } from './lib/polish-harness/checks-bubble-lines.mjs';
+import { PAGE_AND_TAB_CHECKS } from './lib/polish-harness/checks-page-and-tabs.mjs';
+import { DIRECT_CHAT_CHECKS } from './lib/polish-harness/checks-direct-chat.mjs';
+import { SETTINGS_CHECKS } from './lib/polish-harness/checks-settings.mjs';
+import { MEMBERS_CHECKS } from './lib/polish-harness/checks-members.mjs';
+import { FIRST_SCREEN_CHECKS } from './lib/polish-harness/checks-first-screen.mjs';
 
-process.exit(await runChecks({ ...PEOPLE_CHECKS, ...OVERLAY_CHECKS, ...CONTROL_CHECKS, ...SPACING_CHECKS, ...SIDEBAR_CHECKS, ...SIDEBAR_PEOPLE_CHECKS, ...PERMISSION_CHECKS, ...FILE_MANAGER_CHECKS, ...BREADCRUMB_CHECKS, ...AVATAR_COLOUR_CHECKS, ...AVATAR_LABEL_CHECKS, ...SHARE_CHECKS, ...RIBBON_CHECKS, ...APP_TOOLBAR_CHECKS, ...PEER_CONSENT_CHECKS, ...NODE_TAB_CHECKS, ...SERVER_FILE_CHECKS, ...DIALOG_FOOTER_CHECKS, ...SIGN_IN_CHECKS, ...RECOVERY_CHECKS, ...OUTAGE_CHECKS, ...RECOVERY_ROUTE_CHECKS, ...UPLOAD_TOAST_CHECKS, ...APP_SETTINGS_CHECKS, ...BILLING_CHECKS, ...FILE_OPENER_CHECKS, ...DEV_MODE_CHECKS, ...AT_REST_CHECKS, ...APP_OVERFLOW_CHECKS, ...INSTALL_REFUSED_CHECKS, ...PUSH_CHECKS, ...CLIPPING_CHECKS, ...PHOTO_CHECKS, ...AGENT_CHIP_CHECKS, ...REPORT_A_BUG_CHECKS, ...RECENTLY_OPENED_CHECKS, ...SAVED_FILE_CHECKS, ...SHELL_EDGE_CHECKS, ...LOOK_CHECKS }));
+process.exit(await runChecks({ ...PEOPLE_CHECKS, ...OVERLAY_CHECKS, ...CONTROL_CHECKS, ...SPACING_CHECKS, ...SIDEBAR_CHECKS, ...SIDEBAR_PEOPLE_CHECKS, ...PERMISSION_CHECKS, ...FILE_MANAGER_CHECKS, ...BREADCRUMB_CHECKS, ...AVATAR_COLOUR_CHECKS, ...AVATAR_LABEL_CHECKS, ...SHARE_CHECKS, ...RIBBON_CHECKS, ...APP_TOOLBAR_CHECKS, ...PEER_CONSENT_CHECKS, ...NODE_TAB_CHECKS, ...SERVER_FILE_CHECKS, ...DIALOG_FOOTER_CHECKS, ...SIGN_IN_CHECKS, ...RECOVERY_CHECKS, ...OUTAGE_CHECKS, ...RECOVERY_ROUTE_CHECKS, ...UPLOAD_TOAST_CHECKS, ...APP_SETTINGS_CHECKS, ...BILLING_CHECKS, ...FILE_OPENER_CHECKS, ...DEV_MODE_CHECKS, ...AT_REST_CHECKS, ...APP_OVERFLOW_CHECKS, ...INSTALL_REFUSED_CHECKS, ...PUSH_CHECKS, ...CLIPPING_CHECKS, ...PHOTO_CHECKS, ...AGENT_CHIP_CHECKS, ...REPORT_A_BUG_CHECKS, ...RECENTLY_OPENED_CHECKS, ...SAVED_FILE_CHECKS, ...SHELL_EDGE_CHECKS, ...LOOK_CHECKS, ...SPACE_CHAT_CHECKS, ...HOME_CHECKS, ...PAGE_AND_TAB_CHECKS, ...TOP_BAR_CHECKS, ...PAGE_NOTICE_CHECKS, ...SIDEBAR_EDGE_CHECKS, ...BUBBLE_LINE_CHECKS, ...DIRECT_CHAT_CHECKS, ...SETTINGS_CHECKS, ...MEMBERS_CHECKS, ...FIRST_SCREEN_CHECKS }));

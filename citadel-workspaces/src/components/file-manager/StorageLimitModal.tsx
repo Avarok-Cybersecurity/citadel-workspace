@@ -54,7 +54,7 @@ export function StorageLimitModal({
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2 text-foreground">
             <AlertCircle className="h-5 w-5 text-destructive" />
-            Storage Limit Reached
+            Storage limit reached
           </DialogTitle>
           <DialogDescription className="text-muted-foreground">
             Not enough space to upload this file.
@@ -67,7 +67,7 @@ export function StorageLimitModal({
             <div className="flex items-center justify-between text-sm">
               <span className="flex items-center gap-1.5 text-muted-foreground">
                 <HardDrive className="h-4 w-4" />
-                Current Usage
+                Current usage
               </span>
               <span className="text-foreground/80">
                 {formatBytes(usedBytes)} / {formatBytes(quotaBytes)}
@@ -122,7 +122,7 @@ export function StorageLimitModal({
               }}
               className="bg-primary text-primary-foreground hover:bg-primary/90"
             >
-              Manage Storage
+              Manage storage
             </Button>
           )}
         </DialogFooter>

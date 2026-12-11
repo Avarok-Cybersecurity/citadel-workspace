@@ -13,6 +13,9 @@ import { resolveLook } from '@/lib/theme/material/look-painter';
 import { useLookInputs } from '../LookSync';
 import { LookPreview } from './LookPreview';
 import { OptionGroup, type LookOption } from './OptionGroup';
+import type { ThemePalette } from '@/lib/theme/theme-types';
+import type { LookInputs } from '@/lib/theme/material/look-store';
+import type { AppearanceChoice } from '@/lib/theme/material/material-types';
 
 /** One answer changed: a value, or undefined for "whatever the workspace uses". */
 type ChoicePatch = { material: Material | undefined } | { strength: GlassStrength | undefined } | { palette: string | undefined };
@@ -26,7 +29,7 @@ const MODE_OPTIONS: readonly LookOption<ColorMode>[] = [
 ];
 
 function Swatch({ theme, mode }: { theme: WorkspaceTheme; mode: ThemeMode }): JSX.Element {
-  const palette = mode === 'dark' ? theme.dark : theme.light;
+  const palette: ThemePalette = mode === 'dark' ? theme.dark : theme.light;
   return (
     <span aria-hidden="true" className="flex h-[24px] w-[36px] shrink-0 overflow-hidden rounded-md border border-border">
       <span className="flex-1" style={{ background: toCssColor(palette.background) }} />
@@ -42,7 +45,7 @@ function Swatch({ theme, mode }: { theme: WorkspaceTheme; mode: ThemeMode }): JS
  * and is kept on this device. Glass strength is only asked while the material in effect is glass.
  */
 export function LookManager(): JSX.Element {
-  const inputs = useLookInputs();
+  const inputs: LookInputs = useLookInputs();
   const { theme: storedMode, setTheme, resolvedTheme } = useTheme();
   const [mounted, setMounted] = useState<boolean>(false);
   const [notKept, setNotKept] = useState<boolean>(false);
@@ -53,7 +56,7 @@ export function LookManager(): JSX.Element {
   const { theme, choice } = resolveLook(inputs, remembered);
   const mode: ThemeMode = resolvedTheme === 'light' ? 'light' : 'dark';
   const personal: PersonalChoice = inputs.personal;
-  const fromWorkspace = workspaceAppearance(workspace);
+  const fromWorkspace: AppearanceChoice = workspaceAppearance(workspace);
   const workspaceTheme: WorkspaceTheme = workspace.savedTheme ?? defaultTheme();
 
   const choose = (patch: ChoicePatch): void => {

@@ -166,20 +166,20 @@ async function runTest(): Promise<boolean> {
     console.log('STEP 1.5: Observe Admin Status After Initialization');
     console.log('─'.repeat(50));
 
-    // AdminSettingsSection (src/components/layout/sidebar/AdminSettingsSection.tsx)
-    // returns null unless state.currentUser.role is Admin, and its group label is
-    // the literal "ADMIN SETTINGS". That makes it the one selector here that is
+    // The workspace menu's admin rows (src/components/layout/sidebar/AdminMenuRows.tsx)
+    // draw nothing unless the account administers the workspace, and the top bar
+    // marks that account's button. That makes it the one selector here that is
     // actually specific to being an admin. The list this replaced also probed
     // `[class*="admin"]` and `text="Admin"`, which match utility classes and any
     // stray occurrence of the word — a hit told you nothing.
     // Left as an observation rather than a gated assertion: this spec is about
     // messaging, and admin-role propagation is asserted by office-room-crud.
-    const adminSection = page.getByText('ADMIN SETTINGS').first();
+    const adminSection = page.locator('[data-testid="user-avatar-button"][title="Workspace Administrator"]').first();
     const adminVisible = await isVisibleWithin(adminSection, 5000);
     if (adminVisible) {
-      console.log('  Admin status confirmed via the ADMIN SETTINGS sidebar section');
+      console.log('  Admin status confirmed via the top bar\'s administrator mark');
     } else {
-      uxTracker.log('suggestion', 'functional', 'ADMIN SETTINGS sidebar section not visible after workspace initialization');
+      uxTracker.log('suggestion', 'functional', 'the administrator mark is not on the account button after workspace initialization');
       console.log('  Admin status not visually confirmed (UX observation, not a test failure)');
     }
 

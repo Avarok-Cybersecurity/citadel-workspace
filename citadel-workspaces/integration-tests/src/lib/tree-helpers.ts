@@ -8,7 +8,7 @@
 import type { Page } from 'playwright';
 import { sleep } from './utils.js';
 import { isHiddenWithin, isVisibleWithin } from './utils.js';
-import { nodeAbsentFromWorkspace, openNodeMenu, openSelectedNodeMenu, revealNode, rootRow, selectRoot, treeRow } from './focused-tree.js';
+import { nodeAbsentFromWorkspace, openNodeMenu, openSelectedNodeMenu, revealNode, hierarchyTree, selectRoot, treeRow } from './focused-tree.js';
 
 // ============================================================================
 // Types
@@ -379,8 +379,8 @@ export async function createOfficeViaUI(
     // The header's "+" adds inside the SELECTED node, so a top-level node needs
     // the workspace root selected first. An empty workspace has no tree yet; its
     // "+" is add-root-node-button and always adds at the top.
-    const rootOrEmpty = rootRow(page).or(page.getByTestId('add-root-node-button')).first();
-    if (await isVisibleWithin(rootOrEmpty, 10_000) && (await rootRow(page).isVisible()) && (await selectRoot(page)) === null) {
+    const rootOrEmpty = hierarchyTree(page).or(page.getByTestId('add-root-node-button')).first();
+    if (await isVisibleWithin(rootOrEmpty, 10_000) && (await hierarchyTree(page).isVisible()) && (await selectRoot(page)) === null) {
       console.log('  [UI] Could not select the workspace root');
       return { success: false, name };
     }

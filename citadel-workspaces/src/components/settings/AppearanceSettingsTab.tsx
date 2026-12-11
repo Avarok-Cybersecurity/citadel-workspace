@@ -1,5 +1,4 @@
 import { useState, useEffect } from 'react';
-import { Monitor, Type, Layout } from 'lucide-react';
 import { Switch } from '@/components/ui/switch';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
@@ -12,6 +11,7 @@ import {
   saveAppearanceSettings,
 } from '@/lib/appearance-settings';
 import { ANIMATIONS_PREFERENCES, isAnimationsPreference, type AnimationsPreference } from '@/lib/motion-tier';
+import { SETTING_BLOCK, SETTING_GROUP_HEADING, SETTING_ROW } from './setting-row';
 
 const ANIMATIONS_LABELS: Record<AnimationsPreference, string> = { auto: 'Auto', full: 'Full', lite: 'Lite', off: 'Off' };
 
@@ -37,7 +37,7 @@ export function AppearanceSettingsTab(): JSX.Element {
   };
 
   return (
-    <div className="space-y-5">
+    <div>
       <LookManager />
 
       {/* The workspace's colours sit beside the personal light/dark choice: this
@@ -46,16 +46,13 @@ export function AppearanceSettingsTab(): JSX.Element {
       <WorkspaceAppearanceSection />
 
       {/* Display Density */}
-      <div className="space-y-3">
-        <div className="flex items-center gap-2 text-sm font-medium text-foreground/80">
-          <Layout className="h-4 w-4 text-primary-accent" />
-          Display
-        </div>
+      <div>
+        <h2 className={SETTING_GROUP_HEADING}>Display</h2>
 
-        <div className="flex items-center justify-between gap-4 p-3 rounded-lg bg-background/50">
+        <div className={SETTING_ROW}>
           <div className="min-w-0">
-            <Label htmlFor="show-avatars" className="text-sm font-medium">Show Avatars</Label>
-            <p className="text-xs text-muted-foreground">Display user avatars in messages and lists</p>
+            <Label htmlFor="show-avatars" className="text-sm font-medium">Show avatars</Label>
+            <p className="text-xs text-muted-foreground">Show people's pictures in messages and lists.</p>
           </div>
           <Switch id="show-avatars"
             checked={settings.showAvatars}
@@ -65,15 +62,12 @@ export function AppearanceSettingsTab(): JSX.Element {
       </div>
 
       {/* Typography */}
-      <div className="space-y-3">
-        <div className="flex items-center gap-2 text-sm font-medium text-foreground/80">
-          <Type className="h-4 w-4 text-primary-accent" />
-          Typography
-        </div>
+      <div>
+        <h2 className={SETTING_GROUP_HEADING}>Typography</h2>
 
-        <div className="p-3 rounded-lg bg-background/50 space-y-2">
+        <div className={SETTING_BLOCK}>
           <div className="flex items-center justify-between gap-4">
-            <Label htmlFor="font-size" className="text-sm font-medium">Font Size</Label>
+            <Label htmlFor="font-size" className="text-sm font-medium">Font size</Label>
             <span className="text-xs text-muted-foreground">{settings.fontSize}px</span>
           </div>
           <Slider id="font-size"
@@ -89,17 +83,14 @@ export function AppearanceSettingsTab(): JSX.Element {
       </div>
 
       {/* Sidebar */}
-      <div className="space-y-3">
-        <div className="flex items-center gap-2 text-sm font-medium text-foreground/80">
-          <Monitor className="h-4 w-4 text-primary-accent" />
-          Layout
-        </div>
+      <div>
+        <h2 className={SETTING_GROUP_HEADING}>Layout</h2>
 
-        <div className="p-3 rounded-lg bg-background/50">
+        <div className={SETTING_BLOCK}>
           <div className="flex items-center justify-between gap-4">
             <div className="min-w-0">
-              <Label htmlFor="sidebar-width" className="text-sm font-medium">Sidebar Width</Label>
-              <p className="text-xs text-muted-foreground">Adjust the navigation sidebar width</p>
+              <Label htmlFor="sidebar-width" className="text-sm font-medium">Sidebar width</Label>
+              <p className="text-xs text-muted-foreground">How wide the sidebar is.</p>
             </div>
             <Select
               value={settings.sidebarWidth}
@@ -117,10 +108,10 @@ export function AppearanceSettingsTab(): JSX.Element {
           </div>
         </div>
 
-        <div className="flex items-center justify-between gap-4 p-3 rounded-lg bg-background/50">
+        <div className={SETTING_ROW}>
           <div className="min-w-0">
             <Label htmlFor="animations" className="text-sm font-medium">Animations</Label>
-            <p className="text-xs text-muted-foreground">Auto uses lighter motion on slower devices</p>
+            <p className="text-xs text-muted-foreground">Auto uses lighter motion on slower devices.</p>
           </div>
           <Select value={settings.animations} onValueChange={(v) => { if (isAnimationsPreference(v)) update('animations', v); }}>
             <SelectTrigger id="animations" className="w-28 h-8 bg-surface text-sm" data-testid="appearance-animations">

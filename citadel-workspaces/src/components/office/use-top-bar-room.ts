@@ -47,7 +47,8 @@ function measure({ box, bar, actions }: BarParts): BarRoom | null {
     const style: CSSStyleDeclaration = getComputedStyle(item);
     trailFixedPx += style.flexShrink === '0' ? item.getBoundingClientRect().width : px(style.minWidth);
   }
-  const nameNaturalPx: number = name.scrollWidth;
+  // scrollWidth is rounded to a whole pixel: half a pixel short draws an ellipsis and costs three letters.
+  const nameNaturalPx: number = name.scrollWidth + 1;
   const barStyle: CSSStyleDeclaration = getComputedStyle(bar);
   return {
     ...topBarRoom({ boxPx: box.clientWidth, gapPx: px(getComputedStyle(box).columnGap), trailFixedPx, nameNaturalPx }),

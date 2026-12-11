@@ -144,7 +144,7 @@ export function AccountManagementDialog({ isOpen, onClose, onRestoreFocus }: Acc
           }}
         >
           <DialogHeader>
-            <DialogTitle className="text-foreground">Manage Accounts</DialogTitle>
+            <DialogTitle className="text-foreground">Manage accounts</DialogTitle>
             <DialogDescription className="text-foreground/80">
               Manage your saved workspace accounts and sessions.
             </DialogDescription>
@@ -157,7 +157,7 @@ export function AccountManagementDialog({ isOpen, onClose, onRestoreFocus }: Acc
             {(activeSessions?.length ?? 0) > 0 && (
               <div className="space-y-2">
                 <h3 className="text-sm font-medium text-muted-foreground flex items-center gap-2">
-                  <Wifi className="h-4 w-4 text-success-emphasis" />Active Sessions ({activeSessions?.length ?? 0})
+                  <Wifi className="h-4 w-4 text-success-emphasis" />Active sessions ({activeSessions?.length ?? 0})
                 </h3>
                 {(activeSessions ?? []).map((session) => (
                   <AccountRow
@@ -178,7 +178,7 @@ export function AccountManagementDialog({ isOpen, onClose, onRestoreFocus }: Acc
             {storedSessions.length > 0 && (
               <div className="space-y-2">
                 <h3 className="text-sm font-medium text-muted-foreground flex items-center gap-2">
-                  <Clock className="h-4 w-4" />Saved Accounts ({storedSessions.length})
+                  <Clock className="h-4 w-4" />Saved accounts ({storedSessions.length})
                 </h3>
                 {storedSessions.map((session) => {
                   const liveSession: SessionInformation | undefined =
@@ -215,14 +215,14 @@ export function AccountManagementDialog({ isOpen, onClose, onRestoreFocus }: Acc
                     void navigate('/?join=1');
                   }}
                 >
-                  Create Account
+                  Create an account
                 </Button>
               </div>
             )}
 
             {storedSessions.length > 0 && (
               <div className="flex justify-end pt-4 border-t border-surface/50">
-                <Button variant="destructive" onClick={() => setClearAllConfirmOpen(true)}>Clear Saved Accounts</Button>
+                <Button variant="destructive" onClick={() => setClearAllConfirmOpen(true)}>Clear saved accounts</Button>
               </div>
             )}
           </div>

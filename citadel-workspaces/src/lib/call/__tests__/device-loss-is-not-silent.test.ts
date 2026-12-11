@@ -14,7 +14,7 @@
  * hangup would tell the user their microphone had been disconnected.
  */
 
-import { describe, it, expect, vi, beforeEach, type Mock } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach, type Mock } from 'vitest';
 import { CallSession } from '../call-session';
 
 interface FakeTrack {
@@ -71,7 +71,15 @@ async function startedSession(cbs: ReturnType<typeof callbacks>): Promise<CallSe
 }
 
 describe('a capture device stopping mid-call', () => {
-  beforeEach(() => { tracks = []; });
+  beforeEach(() => {
+    tracks = [];
+    // jsdom has no media graph. A reader that never yields keeps the pump idle without it throwing.
+    const never: Promise<never> = new Promise((): void => {});
+    vi.stubGlobal('MediaStreamTrackProcessor', class {
+      readable: unknown = { getReader: (): unknown => ({ read: () => never, cancel: () => Promise.resolve() }) };
+    });
+  });
+  afterEach(() => vi.unstubAllGlobals());
 
   it('is reported, with the kind that died', async () => {
     const cbs: ReturnType<typeof callbacks> = callbacks();

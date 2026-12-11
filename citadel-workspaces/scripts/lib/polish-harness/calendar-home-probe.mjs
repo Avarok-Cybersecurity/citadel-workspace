@@ -4,7 +4,8 @@ import { controlEdgesAreSeen } from './control-edges.mjs';
 
 /**
  * The Calendar's home in a page (scenario `calendar-home`, scenarios-calendar-home.jsx): opening
- * it, the guide row shown open, and what every guide and showing check measures: no sideways
+ * it (in use, with its guide in the New button's menu; `fresh`, a calendar that holds nothing, with the
+ * guide row shown open above it), and what every guide and showing check measures: no sideways
  * scroll, the calendar always in view below the guide, the guide's and the showing bar's targets at
  * least 44 by 44 px at every width (every target on a phone), every drawn control edge seen at 3:1
  * (control-edges.mjs), no control in a bar drawn over another, and axe finding nothing serious or
@@ -23,14 +24,32 @@ const targets = (width, pane) => (width < 600 ? [pane] : ['calendar-guide', 'cal
 /** The bars whose controls sit side by side and wrap: none may be drawn over another (a sibling collision no overflow check sees). */
 const BARS = ['calendar-toolbar', 'calendar-guide', 'calendar-guide-slides', 'calendar-showing'].map((t) => `[data-testid="${t}"] :is(button, h2, label)`).join(', ');
 
-export async function home(page, url, viewport) {
+export async function home(page, url, viewport, { fresh = false } = {}) {
   await page.setViewportSize(viewport);
-  await page.goto(url('calendar-home'));
+  await page.goto(`${url('calendar-home')}${fresh ? '&fresh=1' : ''}`);
   await page.getByTestId('calendar-tab').waitFor({ state: 'visible' });
-  await page.getByTestId('calendar-guide').waitFor({ state: 'visible' });
-  if (await page.getByTestId('calendar-guide').getAttribute('data-minimised') === 'true') await page.getByTestId('calendar-guide-minimise').click();
-  await page.getByTestId('calendar-guide-tiles').waitFor({ state: 'visible' });
+  if (fresh) {
+    await page.getByTestId('calendar-guide').waitFor({ state: 'visible' });
+    if (await page.getByTestId('calendar-guide').getAttribute('data-minimised') === 'true') await page.getByTestId('calendar-guide-minimise').click();
+    await page.getByTestId('calendar-guide-tiles').waitFor({ state: 'visible' });
+  } else await page.getByTestId('calendar-event-chip').first().waitFor({ state: 'visible' });
   await settled(page);
+}
+
+/** Starts one of the guide's tasks: from its square where the row is shown, else from the New button's menu. */
+export async function startTask(page, task) {
+  const tile = page.getByTestId(`calendar-guide-tile-${task}`);
+  if (await tile.count() === 0) {
+    await page.getByTestId('calendar-new').click();
+    await tile.waitFor({ state: 'visible' });
+  }
+  await tile.click();
+}
+
+/** Folds the guide row away where one is shown (an empty calendar's); a calendar in use has none to fold. */
+export async function foldGuide(page) {
+  const toggle = page.getByTestId('calendar-guide-minimise');
+  if (await toggle.count() > 0 && await toggle.getAttribute('aria-expanded') === 'true') await toggle.click();
 }
 
 /** `pane`: the pane measured, the page's Calendar unless a chat's (scenarios-calendar-chat.jsx) is named. */
@@ -38,9 +57,10 @@ export async function fitsAndReads(page, what, pane = 'calendar-pane') {
   await settled(page);
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
   assert.ok(overflow <= 0, `${what}: the page scrolls sideways by ${overflow}px`);
-  const guide = await page.locator('[data-testid="calendar-guide"], [data-testid="calendar-guide-slides"]').first().boundingBox();
+  const guides = page.locator('[data-testid="calendar-guide"], [data-testid="calendar-guide-slides"]');
+  const guide = await guides.count() === 0 ? null : await guides.first().boundingBox();
   const tab = await page.getByTestId('calendar-tab').boundingBox();
-  assert.ok(guide !== null && tab !== null && guide.y + guide.height <= tab.y, `${what}: the calendar is not below the guide`);
+  assert.ok(tab !== null && (guide === null || guide.y + guide.height <= tab.y), `${what}: the calendar is not below the guide`);
   const boxes = await page.locator(targets(page.viewportSize().width, pane)).evaluateAll((nodes) => nodes
     .filter((n) => n.getClientRects().length > 0 && !n.classList.contains('sr-only'))
     .map((n) => ({ id: n.getAttribute('data-testid') ?? n.getAttribute('aria-label') ?? (n.textContent || n.tagName).trim().slice(0, 40), ...n.getBoundingClientRect().toJSON() })));

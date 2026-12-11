@@ -7,8 +7,12 @@
   "legal": "/legal/:doc",
   "agent": "/agent",
   "signIn": "/sign-in",
+  "deviceSettings": "/device-settings",
+  "deviceSettingsSection": "/device-settings/:section",
   "workspace": "/workspace",
   "messages": "/messages",
   "directory": "/directory",
+  "settings": "/settings",
+  "settingsSection": "/settings/:section",
   "group": "/groups/:groupId"
 }

@@ -25,7 +25,7 @@ export const ADMISSION_COPY: {
   adminsOnly: 'Only workspace admins can change this.',
   serverUnsupported: "This workspace's server doesn't support this setting yet.",
   required: 'This workspace asks for a quick human check. Complete it, then try again.',
-  failed: "That check didn't go through — please try again",
+  failed: "That check didn't go through. Please try again",
   unavailable: "This workspace asks for a human check, but it couldn't be loaded. Check your connection and try again.",
   completeFirst: 'Complete the human check first.',
   signInAgain: 'Please sign in again',

@@ -33,15 +33,12 @@ beforeAll(() => {
 const row = (id: string): HTMLElement => screen.getByTestId(`tree-node-${id}`);
 
 describe('the focused tree', () => {
-  it('lands on the workspace: one promoted row, its top level beneath it', () => {
+  it('lands on the workspace: its top level listed, and no row for the workspace itself', () => {
     renderHierarchy(ESTATE);
     const tree: HTMLElement = screen.getByRole('tree', { name: 'Workspace hierarchy' });
-    const root: HTMLElement = within(tree).getByTestId(`tree-node-${WORKSPACE_ROOT_ID}`);
-    expect(root).toHaveAttribute('aria-level', '1');
-    expect(root).toHaveAttribute('aria-selected', 'true');
-    expect(root).toHaveAttribute('aria-expanded', 'true');
-    expect(root).toHaveTextContent('Lexelnet');
+    expect(within(tree).queryByTestId(`tree-node-${WORKSPACE_ROOT_ID}`)).toBeNull();
     expect(row('berlin')).toHaveAttribute('aria-level', '2');
+    expect(row('berlin')).toHaveAttribute('aria-selected', 'false');
     expect(row('munich')).toHaveAttribute('aria-selected', 'false');
     // Nothing deeper is mounted until something deeper is selected.
     expect(screen.queryByTestId('tree-node-alex')).toBeNull();

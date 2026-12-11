@@ -27,7 +27,7 @@ interface MessageListProps {
   greeting: string;
   /** Above the greeting in an empty transcript; null shows the greeting alone. */
   emptyHeading: string | null;
-  /** Each message shows its sender's name and picture (a channel), not a two-party thread. */
+  /** Each message shows its sender's name and picture; false where every message is the reader's (the scratchpad). */
   namesSenders: boolean;
   /** The reader's own messages carry delivery ticks (the transport's `deliveryTicks`). */
   deliveryTicks: boolean;
@@ -106,7 +106,7 @@ export const MessageList: React.ForwardRefExoticComponent<MessageListProps & Rea
     return (
       <AwaitingAcceptContext.Provider value={awaitingAcceptFrom}>
       <DeliveryTicksContext.Provider value={deliveryTicks}>
-      <ScrollArea className="flex-1 p-4" ref={ref} onScroll={onScroll}>
+      <ScrollArea className="flex-1 p-4" ref={ref} onScroll={onScroll} data-message-list="">
         {/*
         role="log" carries an implicit aria-live="polite" and aria-relevant="additions", the pattern
         for a running transcript: a message that arrives while you are elsewhere on the page is
@@ -147,7 +147,7 @@ export const MessageList: React.ForwardRefExoticComponent<MessageListProps & Rea
                   Without this gap every message sat flush against the one over it -- most
                   visibly a plain message under a live-document bubble, or under a message
                   with reaction chips (see check-chat-polish-geometry). */}
-              <div className="flex flex-col gap-3">
+              <div className="flex flex-col gap-[14px]">
               {dayMessages.map((message: ChatMessage) => (
               <Fragment key={message.id}>
               {message.id === unreadFromId && <UnreadDivider />}

@@ -13,7 +13,7 @@ import type { RoleChange, RoleDefinition, RolesResponse, WorkspaceRoles } from '
 import { WorkspaceContext } from '@/contexts/WorkspaceContext';
 import { eventEmitter } from '@/lib/event-emitter';
 import { resetRoles } from '@/lib/workspace-roles/roles-store';
-import { PermissionManagerModal } from '../PermissionManagerModal';
+import { PermissionManager } from '../PermissionManager';
 import { ADMIN, GUEST, MEMBER, OWNER, SEED, role, tableOf } from '@/test-utils/role-table';
 
 interface ApiDouble {
@@ -40,7 +40,7 @@ type ContextValue = React.ContextType<typeof WorkspaceContext>;
 
 function openAs(roleId: string): void {
   const value: ContextValue = { state: { nodes: {}, currentUser: { id: 'me', username: 'me', name: 'Me', roleId } } } as unknown as ContextValue;
-  render(<WorkspaceContext.Provider value={value}><PermissionManagerModal isOpen onClose={() => undefined} /></WorkspaceContext.Provider>);
+  render(<WorkspaceContext.Provider value={value}><PermissionManager /></WorkspaceContext.Provider>);
 }
 const announce = (answer: RolesResponse): void => { act(() => { eventEmitter.emit('workspace:roles', { answer }); }); };
 const cell = (roleId: string, permission: string): HTMLElement => screen.getByTestId(`role-grant-${roleId}-${permission}`);
@@ -60,16 +60,12 @@ beforeEach((): void => {
 afterEach(cleanup);
 
 describe('the role editor', () => {
-  it('is a dialog with a title and a description, so Radix has nothing to log', async () => {
-    const logged: string[] = [];
-    const error = vi.spyOn(console, 'error').mockImplementation((...args: unknown[]): void => { logged.push(args.map(String).join(' ')); });
-    const warn = vi.spyOn(console, 'warn').mockImplementation((...args: unknown[]): void => { logged.push(args.map(String).join(' ')); });
+  it('is a named section of the page, not a dialog', async () => {
     openAs('admin');
-    const dialog: HTMLElement = await screen.findByRole('dialog', { name: 'Role permissions' });
-    expect(dialog).toHaveAccessibleDescription('What each role in this workspace may do.');
-    expect(logged.filter((line: string): boolean => /DialogTitle|DialogContent|aria-describedby/.test(line))).toEqual([]);
-    error.mockRestore();
-    warn.mockRestore();
+    expect(await screen.findByRole('region', { name: 'Role permissions' })).toBeInTheDocument();
+    expect(screen.queryByRole('dialog')).toBeNull();
+    // Nothing to close: the page's own list is the way out.
+    expect(screen.queryByRole('button', { name: 'Close' })).toBeNull();
   });
 
   it('says it is loading, never that there are no roles, until the table arrives', async () => {
@@ -106,7 +102,7 @@ describe('the role editor', () => {
   it('is read-only for someone without Manage roles', async () => {
     openAs('member');
     await screen.findByTestId('role-column-member');
-    expect(within(screen.getByRole('dialog')).queryAllByRole('checkbox')).toEqual([]);
+    expect(within(screen.getByRole('region', { name: 'Role permissions' })).queryAllByRole('checkbox')).toEqual([]);
     expect(screen.queryByTestId('role-editor-save')).toBeNull();
   });
 

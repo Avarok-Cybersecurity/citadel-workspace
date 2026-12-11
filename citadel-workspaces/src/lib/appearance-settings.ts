@@ -36,9 +36,9 @@ export const defaultAppearanceSettings: AppearanceSettings = {
 };
 
 const SIDEBAR_WIDTHS: Record<AppearanceSettings['sidebarWidth'], string> = {
-  narrow: '13rem',
-  default: '16rem',
-  wide: '20rem',
+  narrow: 'calc(224rem / 14)',
+  default: 'calc(264rem / 14)',
+  wide: 'calc(312rem / 14)',
 };
 
 /** Bounds match the slider. A stored value outside them is not honoured. */

@@ -45,6 +45,11 @@ export function countedLevels(nodes: readonly DomainNode[]): string {
   return sharedName(nodes.map((n: DomainNode) => n.entity_type)) ? childCountLabel(nodes) : `${nodes.length} spaces`;
 }
 
+/** What one of these levels is called: the types' shared name, or "Space" when they have none. */
+export function singularLevelLabel(types: readonly (NodeEntityType | string)[]): string {
+  return sharedName(types)?.label ?? 'Space';
+}
+
 /** A heading over levels of these types: the plural they share, or "Spaces" for several. */
 export function pluralLevelLabel(types: readonly (NodeEntityType | string)[]): string {
   return sharedName(types)?.pluralLabel ?? 'Spaces';
@@ -53,9 +58,4 @@ export function pluralLevelLabel(types: readonly (NodeEntityType | string)[]): s
 /** A node's own level, by the schema's name for it: "Workspace", "Space", or whatever an admin chose. */
 export function levelLabel(node: DomainNode): string {
   return getEntityMetadata(node.entity_type).label;
-}
-
-/** The root's caption: its own level's label, e.g. "Workspace". */
-export function rootLabel(root: DomainNode): string {
-  return levelLabel(root);
 }

@@ -1,5 +1,4 @@
 import { useEffect, useState } from 'react';
-import { Stethoscope } from 'lucide-react';
 import type { CurrentTerms, MyConsent } from 'citadel-workspace-client-ts';
 import { Switch } from '@/components/ui/switch';
 import { Label } from '@/components/ui/label';
@@ -14,6 +13,7 @@ import { telemetryApi } from '@/lib/telemetry/telemetry-api';
 import { onServerConsent } from '@/lib/telemetry/consent-feed';
 import { describeFailure } from '@/lib/failure-message';
 import { toastSuccess } from '@/lib/toast-helpers';
+import { SETTING_GROUP_HEADING, SETTING_ROW } from './setting-row';
 
 const STORED_LOGS_GO: string = 'The diagnostic logs already stored for you in this workspace are deleted.';
 
@@ -58,12 +58,9 @@ export function DiagnosticsPrivacySection(): JSX.Element {
   });
 
   return (
-    <div className="space-y-3" data-testid="diagnostics-privacy">
-      <div className="flex items-center gap-2 text-sm font-medium text-foreground/80">
-        <Stethoscope className="h-4 w-4 text-primary-accent" />
-        Diagnostics in {workspaceName}
-      </div>
-      <div className="flex items-center justify-between gap-4 p-3 rounded-lg bg-background/50">
+    <div data-testid="diagnostics-privacy">
+      <h2 className={SETTING_GROUP_HEADING}>Diagnostics in {workspaceName}</h2>
+      <div className={SETTING_ROW}>
         <div className="min-w-0">
           <Label htmlFor="share-diagnostics" className="text-sm font-medium">Share diagnostic logs</Label>
           <p className="text-xs text-muted-foreground">{DIAGNOSTICS_SENT} The admins of {workspaceName} can read them. Turning this off deletes what was stored.</p>
@@ -72,7 +69,7 @@ export function DiagnosticsPrivacySection(): JSX.Element {
         <Switch id="share-diagnostics" disabled={consent === null || busy || !consent.terms_current}
           checked={consent?.telemetry_enabled ?? false} onCheckedChange={(on: boolean): void => { void change(on); }} />
       </div>
-      <div className="flex items-center justify-between gap-4 p-3 rounded-lg bg-background/50">
+      <div className={SETTING_ROW}>
         <div className="min-w-0">
           <p className="text-sm font-medium">Delete my diagnostic logs</p>
           <p className="text-xs text-muted-foreground">Removes everything stored for you here. It does not turn sharing off.</p>
@@ -80,13 +77,13 @@ export function DiagnosticsPrivacySection(): JSX.Element {
         <Button variant="outline" size="sm" disabled={consent === null || busy} onClick={(): void => { void deleteLogs(); }}>Delete</Button>
       </div>
       {consent !== null && (
-        <p className="text-xs text-muted-foreground px-3" data-testid="accepted-terms">
+        <p className="pt-[6px] text-xs text-muted-foreground" data-testid="accepted-terms">
           You accepted the platform terms{consent.accepted_platform_version !== null ? ` (version ${consent.accepted_platform_version})` : ''}
           {consent.accepted_workspace_version !== null ? ` and this workspace's terms (version ${consent.accepted_workspace_version})` : ''}.{' '}
           {terms !== null && <button type="button" className="underline text-primary-accent" onClick={(): void => setReading(true)}>Read the terms</button>}
         </p>
       )}
-      {problem && <p role="alert" className="text-xs text-destructive-emphasis px-3">{problem}</p>}
+      {problem && <p role="alert" className="text-xs text-destructive-emphasis">{problem}</p>}
       {reading && terms !== null && <TermsDialog documents={termsTexts(terms)} onClose={(): void => setReading(false)} />}
     </div>
   );

@@ -7,6 +7,9 @@
  *   ?layer=<selector>   mark that layer's corners with two coloured squares, so its place in a
  *                       photograph of the whole screen can be found whatever the browser's chrome
  *   ?hidetext=1         take the layer's text and icons away, leaving what they sat on
+ *   ?watch=<selector>   say, in a line only accessibility reads, where that scroller is and what the
+ *                       viewport measures: the one thing a driver (scripts/ios-safari-drive.mjs, whose
+ *                       `list` step prints it) cannot otherwise learn from a page
  *
  * Two photographs of the same URL, with and without hidetext, are enough to measure contrast as
  * painted: where they differ is the text, in the first is its colour, in the second what it sits on.
@@ -37,9 +40,32 @@ function mark(x: number, y: number, colour: string): void {
   document.body.appendChild(square);
 }
 
+/** Starts with this, so a plan can name it as `watch*`. */
+export const WATCH_PREFIX: string = 'watch ';
+
+export function watchLine(scroller: Element | null, view: { height: number; offsetTop: number } | null, layoutHeight: number, root: HTMLElement): string {
+  const scroll: string = scroller === null ? 'scroller missing' : `scrollTop ${Math.round(scroller.scrollTop)} of ${scroller.scrollHeight - scroller.clientHeight} client ${scroller.clientHeight}`;
+  const seen: string = view === null ? 'no visualViewport' : `visual ${Math.round(view.height)} at ${Math.round(view.offsetTop)}`;
+  return `${WATCH_PREFIX}${scroll}; ${seen}; layout ${layoutHeight}; keyboard ${root.dataset.keyboard ?? 'closed'}`;
+}
+
+function watch(selector: string): void {
+  const line: HTMLOutputElement = document.createElement('output');
+  line.style.cssText = 'position:fixed;left:0;top:0;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap';
+  document.body.appendChild(line);
+  const say = (): void => {
+    const text: string = watchLine(document.querySelector(selector), window.visualViewport, window.innerHeight, document.documentElement);
+    if (line.textContent !== text) line.textContent = text;
+  };
+  say();
+  setInterval(say, 250);
+}
+
 export async function runHarnessProbe(params: URLSearchParams = new URLSearchParams(location.search)): Promise<void> {
   const open: string | null = params.get('open');
   const layer: string | null = params.get('layer');
+  const watched: string | null = params.get('watch');
+  if (watched !== null) watch(watched);
   if (open === null && layer === null) return;
   await later(SETTLE_MS);
   if (open !== null) {

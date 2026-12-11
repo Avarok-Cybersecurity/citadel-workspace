@@ -20,8 +20,11 @@ export type PlacementEngine = Pick<CalendarEngine, 'instantOf' | 'civilOf' | 'ex
 export type ChipOrigin = 'own' | 'inherited' | 'up_pulled';
 export type ChipSpan =
   | { kind: 'all_day' }
-  /** `fromMinute`/`toMinute`: the part of this day it covers, 0 to 1440, on the display zone's clock. */
-  | { kind: 'timed'; startMs: bigint; endMs: bigint; fromMinute: number; toMinute: number };
+  /**
+   * `fromMinute`/`toMinute`: the part of this day it covers, 0 to 1440, on the display zone's clock.
+   * `beganEarlier`/`endsLater`: this day is not the one it starts on, or not the one it ends on.
+   */
+  | { kind: 'timed'; startMs: bigint; endMs: bigint; fromMinute: number; toMinute: number; beganEarlier: boolean; endsLater: boolean };
 
 export interface Chip {
   /** Unique within a day: the entry and the occurrence. */
@@ -98,7 +101,7 @@ export function place(entries: Iterable<CalendarEntry>, days: CivilDate[], displ
       if (!zeroLength && (startMs >= dayEnd || endMs <= dayStart)) return;
       const fromMinute: number = startMs <= dayStart ? 0 : engine.civilOf(displayZone, startMs).minute;
       const toMinute: number = endMs >= dayEnd ? 1440 : engine.civilOf(displayZone, endMs).minute;
-      placed.get(keys[i] as string)?.push({ ...base, id: `${base.entryKey}#${startMs}`, span: { kind: 'timed', startMs, endMs, fromMinute, toMinute } });
+      placed.get(keys[i] as string)?.push({ ...base, id: `${base.entryKey}#${startMs}`, span: { kind: 'timed', startMs, endMs, fromMinute, toMinute, beganEarlier: startMs < dayStart, endsLater: endMs > dayEnd } });
     });
   };
 

@@ -24,6 +24,7 @@ import type { MessageType } from '@/types/message-protocol';
 import type { Dispatch, SetStateAction } from 'react';
 import type { NewChatDocumentInput } from '../LiveDocumentModal';
 import type { ChatDocumentMade } from './useP2PTabs';
+import { useLinkCard, type LinkCardDraft } from './use-link-card';
 
 interface UseP2PComposeParams {
   transport: ChatTransport;
@@ -40,12 +41,12 @@ function textKind(type: MessageType): TextSend['messageType'] {
   throw new Error(`A ${type} message is not typed into the composer`);
 }
 
-export function useP2PCompose({ transport, messages, editMessage, createDocument }: UseP2PComposeParams): { inputRef: RefObject<HTMLTextAreaElement>; inputMessage: string; setInputMessage: Dispatch<SetStateAction<string>>; isSending: boolean; notSent: string | null; messageType: MessageType; showDocModal: boolean; closeDocModal: () => void; showMarkdownPreview: boolean; setShowMarkdownPreview: Dispatch<SetStateAction<boolean>>; applyFormat: (format: string, prefix: string, suffix: string) => void; replyingTo: ChatMessage | null; editingMessage: ChatMessage | null; handleReplyMessage: (messageId: string) => void; handleStartEdit: (messageId: string, content: string) => void; cancelComposeContext: () => void; handleSendMessage: () => Promise<void>; handleDocCreate: (input: NewChatDocumentInput) => Promise<void>; handleMessageTypeChange: (type: MessageType) => void; handleInputFocus: () => void; handleInputBlur: () => void; } {
+export function useP2PCompose({ transport, messages, editMessage, createDocument }: UseP2PComposeParams): { inputRef: RefObject<HTMLTextAreaElement>; inputMessage: string; setInputMessage: Dispatch<SetStateAction<string>>; isSending: boolean; notSent: string | null; messageType: MessageType; showDocModal: boolean; closeDocModal: () => void; showMarkdownPreview: boolean; setShowMarkdownPreview: Dispatch<SetStateAction<boolean>>; applyFormat: (format: string, prefix: string, suffix: string) => void; replyingTo: ChatMessage | null; editingMessage: ChatMessage | null; handleReplyMessage: (messageId: string) => void; handleStartEdit: (messageId: string, content: string) => void; cancelComposeContext: () => void; handleSendMessage: () => Promise<void>; handleDocCreate: (input: NewChatDocumentInput) => Promise<void>; handleMessageTypeChange: (type: MessageType) => void; handleInputFocus: () => void; handleInputBlur: () => void; linkCard: LinkCardDraft; } {
   // Seeded from the draft store, so switching conversations and coming back
   // returns what was typed. The chat is keyed by peer — that keying is the fix
   // for drafts LEAKING between conversations, and it is why the text has to
   // live outside the component to survive the remount.
-  const { conversationKey, send, status } = transport;
+  const { conversationKey, send, status, previews } = transport;
   const [inputMessage, setInputMessage] = useState(() => loadDraft(conversationKey));
   // True between submit and the message appearing in the transcript. The group
   // composer has had this guard since it was written; the P2P one never did, so
@@ -104,6 +105,9 @@ export function useP2PCompose({ transport, messages, editMessage, createDocument
     setReplyingTo(null);
   }, [editingMessage]);
 
+  // An edit changes words only, and a Live Doc is not typed text: neither can carry a card.
+  const linkCard: LinkCardDraft = useLinkCard(editingMessage !== null || messageType === 'live_document' ? null : inputMessage, previews);
+
   const handleSendMessage = async (): Promise<void> => {
     if (isSending) return;
     // Before the empty check: a Live Doc takes its title and seed from the dialog, not from the
@@ -125,6 +129,7 @@ export function useP2PCompose({ transport, messages, editMessage, createDocument
         content: inputMessage,
         messageType: textKind(messageType),
         reply_to: replyingTo?.id ?? null,
+        card: linkCard.card,
         // Clears the composer the moment the bubble exists, rather than when
         // the network round trip finishes. Failures BEFORE that point leave
         // no bubble to retry from, so the text has to survive them.
@@ -185,6 +190,6 @@ export function useP2PCompose({ transport, messages, editMessage, createDocument
     replyingTo, editingMessage,
     handleReplyMessage, handleStartEdit, cancelComposeContext,
     handleSendMessage, handleDocCreate, handleMessageTypeChange,
-    handleInputFocus, handleInputBlur,
+    handleInputFocus, handleInputBlur, linkCard,
   };
 }

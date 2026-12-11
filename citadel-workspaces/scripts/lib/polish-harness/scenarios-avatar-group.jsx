@@ -23,7 +23,7 @@ const people = (count) => Array.from({ length: count }, (_, i) => {
 });
 
 /** @returns {import('@/hooks/use-domain-members').DomainMembers} */
-export const roster = (count) => ({ members: people(count), isLoadingMembers: false, membersUnavailable: false, membersHidden: false });
+export const roster = (count) => ({ members: people(count), isLoadingMembers: false, membersUnavailable: false, membersHidden: false, reloadMembers: () => {} });
 
 const SHALLOW = (name) => ({
   ...DEEP,

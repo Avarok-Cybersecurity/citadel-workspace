@@ -41,7 +41,7 @@ function ClaimCodePanel({ claimCode, onStored }: { readonly claimCode: string; r
       <div className="rounded-xl border border-warning/30 bg-warning/10 p-4">
         <p className="flex items-center gap-2 text-sm font-semibold text-warning-emphasis">
           <AlertTriangle className="h-4 w-4 shrink-0" aria-hidden="true" />
-          Your claim code — shown only once
+          Your claim code, shown only once
         </p>
         <p className="mt-2 text-sm text-foreground">
           Whoever enters this code becomes the owner of the workspace. Store it in your password manager

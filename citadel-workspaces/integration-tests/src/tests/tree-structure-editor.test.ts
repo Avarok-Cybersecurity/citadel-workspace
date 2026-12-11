@@ -41,7 +41,7 @@ import {
   navigateToNodeViaUI,
   openNodeMenu,
   revealNode,
-  rootRow,
+  hierarchyTree,
   selectRoot,
   type TreeNode,
   type DiagnosticsHandle,
@@ -210,9 +210,9 @@ async function createNodeViaUI(
   console.log(`\n  Creating ${nodeType} node: ${name}`);
 
   if (nodeType === 'Office') {
-    // "+" adds inside the selected node: the root, for a top-level node. An
-    // empty workspace has no root row; its add-root-node-button adds at the top.
-    if ((await rootRow(page).isVisible()) && (await selectRoot(page)) === null) {
+    // "+" adds inside the selected node: the root, for a top-level node. A
+    // workspace whose tree is not drawn has add-root-node-button, which adds at the top.
+    if ((await hierarchyTree(page).isVisible()) && (await selectRoot(page)) === null) {
       console.log('  WARNING: could not select the workspace root');
       return null;
     }

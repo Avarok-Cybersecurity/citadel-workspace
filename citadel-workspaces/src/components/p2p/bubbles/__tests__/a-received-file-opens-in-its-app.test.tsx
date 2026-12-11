@@ -69,7 +69,7 @@ describe('a received file', () => {
     expect(screen.getByText('Click to download')).toBeInTheDocument();
     fireEvent.click(screen.getByTestId('file-transfer-open'));
     expect(downloads).toEqual(['t1']);
-    expect(await screen.findByText('Downloading instead — no app here opens .xyz files')).toBeInTheDocument();
+    expect(await screen.findByText('Downloading instead: no app here opens .xyz files')).toBeInTheDocument();
   });
 
   it('only downloads where the conversation cannot read the file, claiming nothing', () => {

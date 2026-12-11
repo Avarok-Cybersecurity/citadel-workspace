@@ -36,6 +36,8 @@ export function useOrphanSessions(): UseOrphanSessionsResult {
   const confirm: ReturnType<typeof useConfirm> = useConfirm();
   const [signInRequest, setSignInRequest] = useState<SignInRequest | null>(null);
   const [sessions, setSessions] = useState<OrphanSessionWithWorkspace[]>([]);
+  // Whether the agent has said which sessions it holds: until then an empty list is not "none".
+  const [answered, setAnswered] = useState<boolean>(false);
   const [disconnectTarget, setDisconnectTarget] = useState<{
     session: SessionInformation;
     workspaceName: string;
@@ -74,6 +76,7 @@ export function useOrphanSessions(): UseOrphanSessionsResult {
         readLastAccessed,
       );
       setSessions(sessionsWithWorkspace);
+      setAnswered(true);
 
       await syncSelectedSessionPeers(sessionsWithWorkspace);
     } catch (error) {
@@ -175,6 +178,7 @@ export function useOrphanSessions(): UseOrphanSessionsResult {
     signInRequest,
     clearTakeover: (): void => setSignInRequest(null),
     sessions,
+    answered,
     disconnectTarget,
     setDisconnectTarget,
     glowingSessionCid,

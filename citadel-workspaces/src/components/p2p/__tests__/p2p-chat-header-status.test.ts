@@ -22,7 +22,7 @@ describe('the DM header status', () => {
     // Registered is true here, as it is for every conversation peer. That must
     // not hide what the peer actually told us.
     const status: ReturnType<typeof getStatusDisplay> = getStatusDisplay(presence(MessagingLayerType.Away), false, true);
-    expect(status.text).toBe('Away');
+    expect(status?.text).toBe('Away');
   });
 
   it('shows a peer custom status text rather than the word Registered', () => {
@@ -31,7 +31,7 @@ describe('the DM header status', () => {
       false,
       true,
     );
-    expect(status.text).toBe('In a meeting');
+    expect(status?.text).toBe('In a meeting');
   });
 
   it('never shows protocol vocabulary as a presence state', () => {
@@ -42,7 +42,7 @@ describe('the DM header status', () => {
       MessagingLayerType.CustomState,
     ]) {
       for (const registered of [true, false]) {
-        const { text } = getStatusDisplay(presence(state), false, registered);
+        const text: string | undefined = getStatusDisplay(presence(state), false, registered)?.text;
         expect(text, `${state}/${registered}`).not.toBe('Registered');
       }
     }
@@ -50,12 +50,12 @@ describe('the DM header status', () => {
 
   it('still puts a live connection ahead of a stale presence value', () => {
     const status: ReturnType<typeof getStatusDisplay> = getStatusDisplay(presence(MessagingLayerType.Offline), true, true);
-    expect(status.text).toBe('Online');
+    expect(status?.text).toBe('Online');
   });
 
   it('distinguishes a registered peer with no presence from an unregistered one', () => {
     const unknown: PeerPresence = presence('nonsense' as unknown as MessagingLayerType);
-    expect(getStatusDisplay(unknown, false, true).text).toBe('Offline');
-    expect(getStatusDisplay(unknown, false, false).text).toBe('Not connected');
+    expect(getStatusDisplay(unknown, false, true)?.text).toBe('Offline');
+    expect(getStatusDisplay(unknown, false, false)?.text).toBe('Not connected');
   });
 });

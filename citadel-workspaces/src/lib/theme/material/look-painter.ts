@@ -14,6 +14,7 @@ import type { AppearanceChoice } from './material-types';
 import type { KeyValueStore } from './personal-choice-store';
 import { resolveAppearance, resolveTheme, type WorkspaceChoice } from './theme-choice';
 import { rememberedWorkspaceChoice } from './workspace-memory';
+import type { PersonalChoice } from '@/lib/theme/material/theme-choice';
 
 /** The palette and the material this window should show, from everything that has a say. */
 export function resolveLook(inputs: LookInputs, remembered: WorkspaceChoice): { theme: WorkspaceTheme; choice: AppearanceChoice } {
@@ -24,7 +25,7 @@ export function resolveLook(inputs: LookInputs, remembered: WorkspaceChoice): { 
   };
   // A preview is of the WORKSPACE's look, so it is shown as the workspace would have it: an admin
   // trying Frost for everyone must see Frost even with their own override set to solid.
-  const personal = inputs.previewTheme !== null || inputs.previewAppearance !== null ? {} : inputs.personal;
+  const personal: PersonalChoice = inputs.previewTheme !== null || inputs.previewAppearance !== null ? {} : inputs.personal;
   return { theme: resolveTheme(workspace, personal, PRESET_THEMES, defaultTheme()), choice: resolveAppearance(workspace, personal) };
 }
 

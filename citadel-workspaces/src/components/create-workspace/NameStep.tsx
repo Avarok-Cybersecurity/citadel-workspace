@@ -117,7 +117,7 @@ export function NameStep(props: NameStepProps): JSX.Element {
 
         {slug.length > 0 && (
           <div className="rounded-lg border border-border bg-background px-4 py-3">
-            <p className="text-xs font-medium uppercase tracking-wider text-muted-foreground">Your workspace will live at</p>
+            <p className="text-xs font-medium text-muted-foreground">Your workspace will live at</p>
             <p data-testid="create-host-preview" className="mt-1 break-all font-mono text-sm text-foreground">
               https://<span className="text-primary-accent">{slug}</span>.{TENANT_DOMAIN}
             </p>

@@ -8,6 +8,7 @@
  */
 import { createValueStore } from '@/lib/value-store';
 import type { GroupRestriction } from '@/components/chat/group-restriction';
+import type { LinkPreviewPort } from '@/lib/chat/link-card/link-preview-port';
 import { chatFeatures, type StatedFeatures } from '../../features';
 import type {
   ChatKind, ChatMessage, ChatSelf, ChatTransport, DocumentInvitation, DocumentPort, FileOpening, FilePort, FileSendReceipt,
@@ -37,6 +38,8 @@ export interface FakeOptions {
   readonly sendGate: GroupRestriction;
   /** Whether a text send records its bubble before resolving. */
   readonly recordsOnSend: boolean;
+  /** Makes link cards; a transport without one sends none. */
+  readonly previews?: LinkPreviewPort;
 }
 
 export function fakeTransport(options: FakeOptions): { transport: ChatTransport; recorded: Recorded } {
@@ -59,6 +62,7 @@ export function fakeTransport(options: FakeOptions): { transport: ChatTransport;
   const files: FilePort | null = !options.ports.files ? null : {
     modes: ['server'],
     destination: 'Stored on the workspace server.',
+    endToEnd: false,
     dialogKey: '2',
     send: async (file: File): Promise<FileSendReceipt> => { call(`files.send:${file.name}`); return { outcome: 'offered' }; },
     accept: async (id: string): Promise<void> => call(`files.accept:${id}`),
@@ -105,6 +109,7 @@ export function fakeTransport(options: FakeOptions): { transport: ChatTransport;
       clearNotices: (): void => call('history.clearNotices'),
     },
     ...ports,
+    previews: options.previews ?? null,
     reactorName: (cid: bigint): string => (cid === options.self?.cid ? 'You' : `member ${cid.toString()}`),
   };
   return {

@@ -70,7 +70,7 @@ export function CreateWorkspaceLayout({ stepNumber, stepLabels, children }: Crea
           {children}
         </div>
         <p className="mt-6 text-center text-xs text-muted-foreground">
-          Direct messages, calls, files and live documents are end-to-end encrypted with post-quantum cryptography; workspace channels are encrypted in transit to the workspace's server.
+          Direct messages, calls, files and live documents are end-to-end encrypted with post-quantum cryptography; a space's chat is encrypted in transit to the workspace's server.
         </p>
         <LegalLinks className="mt-3 flex justify-center" />
       </main>

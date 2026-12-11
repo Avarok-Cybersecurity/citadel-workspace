@@ -35,7 +35,9 @@ async function seeTheBar(page, url, viewport, scenario) {
 
 async function aNewEventsFormReplacesTheCalendar({ page, url, viewport }) {
   await seeTheBar(page, url, viewport, 'calendar-mounted');
-  await page.getByRole('button', { name: 'New', exact: true }).first().click();
+  // New is a menu (CalendarToolbar): the form is its first row.
+  await page.getByTestId('calendar-new').first().click();
+  await page.getByTestId('calendar-new-event').click();
   await page.getByTestId('calendar-event-editor').waitFor({ state: 'visible' });
   await formIsAlone(page, 'a new event');
 }

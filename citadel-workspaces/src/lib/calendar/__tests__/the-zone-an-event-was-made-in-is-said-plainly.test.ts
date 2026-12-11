@@ -8,8 +8,8 @@ import type { Chip } from '../placement';
 
 const START: bigint = BigInt(Date.UTC(2026, 11, 3, 16, 0));
 const chip = (zone: string): Chip => ({
-  id: 'e', entryKey: 'e', title: 'Thomas X Ale Call', zone, origin: 'own', fromNode: null, linked: false, cancelled: false,
-  span: { kind: 'timed', startMs: START, endMs: START + 1_800_000n, fromMinute: 660, toMinute: 690 },
+  id: 'e', entryKey: 'e', title: 'West coast sync', zone, origin: 'own', fromNode: null, linked: false, cancelled: false,
+  span: { kind: 'timed', startMs: START, endMs: START + 1_800_000n, fromMinute: 660, toMinute: 690, beganEarlier: false, endsLater: false },
 });
 const words = (zone: string, display: string): ChipWords => chipWords(chip(zone), display, (id: string): string => id);
 

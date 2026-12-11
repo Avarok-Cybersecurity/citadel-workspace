@@ -15,15 +15,15 @@ interface WorkspaceLogoMarkProps {
 
 export function WorkspaceLogoMark({ logo, name }: WorkspaceLogoMarkProps): JSX.Element {
   if (logo.type === 'image') {
-    return <img src={logo.data} alt={name} data-testid="workspace-logo" className="w-8 h-8 shrink-0 rounded object-cover" />;
+    return <img src={logo.data} alt={name} data-testid="workspace-logo" className="h-[30px] w-[30px] shrink-0 rounded-[9px] object-cover" />;
   }
   return (
     <div
       data-testid="workspace-logo"
       aria-hidden="true"
       className={cn(
-        'w-8 h-8 shrink-0 rounded flex items-center justify-center bg-primary text-primary-foreground font-semibold',
-        logo.type === 'emoji' ? 'text-lg' : 'text-sm',
+        'flex h-[30px] w-[30px] shrink-0 items-center justify-center rounded-[9px] bg-primary font-bold text-primary-foreground',
+        logo.type === 'emoji' ? 'text-lg' : 'text-xs',
       )}
     >
       {logo.data}

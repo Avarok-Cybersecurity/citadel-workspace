@@ -131,7 +131,7 @@ async function aRefusedDownloadSaysWhy(page, width) {
   const file = card(page, 'Engine-room');
   await file.getByTestId('server-file-download').click();
   const alert = file.getByRole('alert');
-  await alert.getByText('You cannot share or open files in this channel.').waitFor({ state: 'visible' });
+  await alert.getByText('You cannot share or open files in this space.').waitFor({ state: 'visible' });
   const { box, button, alert: said } = await cardFits(page, width, file, 'the refused card');
   await notClipped(alert, 'the refusal');
   assert.ok(inside(said, box), `the refusal ${show(said)} overhangs its card ${show(box)}`);
@@ -146,7 +146,7 @@ async function stripFits(page, width, state) {
   for (const p of await strip.locator('p').all()) await notClipped(p, `a line of the ${state} strip`);
   for (const [label, locator] of [
     ['the composer', page.getByTestId('group-message-input')],
-    ['Send file', page.getByRole('button', { name: 'Send file' })],
+    ['the "+" beside the composer', page.getByTestId('composer-add')],
     ['the destination line', page.getByTestId('attach-destination')],
   ]) {
     const other = await measured(locator, label);
@@ -194,11 +194,11 @@ async function theDestinationLineFits(page, width) {
   await settled(page);
   const line = page.getByTestId('attach-destination');
   const box = await measured(line, 'the destination line');
-  assert.equal(await line.textContent(), "Stored on the workspace server, readable by this channel's members");
+  assert.equal(await line.textContent(), "Kept on the workspace server. Members of this space can read it.");
   await inTheViewport(page, box, width, 'the destination line');
   await notClipped(line, 'the destination line');
   for (const [label, locator] of [
-    ['Send file', page.getByRole('button', { name: 'Send file' })],
+    ['the "+" beside the composer', page.getByTestId('composer-add')],
     ['Send message', page.getByRole('button', { name: 'Send message' })],
     ['the composer', page.getByTestId('group-message-input')],
   ]) {
@@ -213,7 +213,7 @@ export const SERVER_FILE_CHECKS = {
   aDownloadingFileKeepsItsPlace: atEachMotion('server-files', aDownloadingFileKeepsItsPlace),
   aRefusedDownloadSaysWhy: atEachMotion('server-files-refusing', aRefusedDownloadSaysWhy),
   anUploadShowsWhatIsStored: atEachMotion('server-files', anUploadShowsWhatIsStored),
-  aSharedUploadSaysSo: atEachMotion('server-files-sharing', anUploadEnds('shared', `Shared ${UPLOAD_NAME} with the channel`)),
-  aRefusedUploadSaysWhy: atEachMotion('server-files-refusing', anUploadEnds('refused', 'Files in this channel can be at most 10 MB.')),
+  aSharedUploadSaysSo: atEachMotion('server-files-sharing', anUploadEnds('shared', `Shared ${UPLOAD_NAME} with this space`)),
+  aRefusedUploadSaysWhy: atEachMotion('server-files-refusing', anUploadEnds('refused', 'Files in this space can be at most 10 MB.')),
   theDestinationLineFits: atEachMotion('server-files', theDestinationLineFits),
 };

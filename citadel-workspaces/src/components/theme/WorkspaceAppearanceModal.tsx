@@ -61,7 +61,7 @@ export function WorkspaceAppearanceModal({
         data-testid="workspace-appearance-modal"
       >
         <DialogHeader>
-          <DialogTitle>Workspace Appearance</DialogTitle>
+          <DialogTitle>Workspace appearance</DialogTitle>
           <DialogDescription>
             {canEdit
               ? 'This theme applies to everyone in the workspace. Each member still chooses light or dark for themselves.'

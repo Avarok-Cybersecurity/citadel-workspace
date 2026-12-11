@@ -62,6 +62,7 @@
     "check:toast-header": "node scripts/check-toast-clears-header.mjs",
     "check:captured-vs-failed": "node scripts/check-captured-is-not-failed.mjs",
     "check:assertions": "node scripts/check-assertions-can-fail.mjs",
+    "check:call-media": "node scripts/check-call-media.mjs",
     "check:cdoc-paint-perf": "node scripts/check-cdoc-paint-perf.mjs",
     "check:cdoc-scroll-perf": "node scripts/check-cdoc-scroll-perf.mjs"
   },

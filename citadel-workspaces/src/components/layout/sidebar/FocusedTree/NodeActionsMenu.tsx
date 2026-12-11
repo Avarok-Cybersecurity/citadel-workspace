@@ -20,6 +20,8 @@ import { documentPlacement, type DocumentPlacement } from '@/components/document
 import { midSentence } from '@/lib/level-text';
 import { addChildLabel, levelLabel } from './level-labels';
 import { Button } from '@/components/ui/button';
+import { cn } from '@/lib/utils';
+import { ACTIONS_BOX, HEADING_CONTROL, QUIET_CONTROL } from '../sidebar-row-layout';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -46,10 +48,13 @@ export interface NodeActions {
 
 interface NodeActionsMenuProps extends NodeActions {
   node: DomainNode;
+  /** On a row the trigger waits for the pointer (where there is one); beside a heading it is always drawn. */
+  shown: 'on-hover' | 'always';
 }
 
 export function NodeActionsMenu({
   node,
+  shown,
   onNodeEdit,
   onNodeDelete,
   onNodeCreate,
@@ -71,12 +76,12 @@ export function NodeActionsMenu({
           <Button
             variant="ghost"
             size="icon"
-            className="tap-target h-5 w-5 reveal-on-hover text-muted-foreground hover:text-foreground hover:bg-card"
+            className={shown === 'on-hover' ? cn(QUIET_CONTROL, ACTIONS_BOX, 'reveal-on-hover data-[state=open]:opacity-100') : HEADING_CONTROL}
             onClick={(e) => e.stopPropagation()}
             aria-label={`Actions for ${node.name}`}
             data-testid={`tree-node-menu-${node.id}`}
           >
-            <MoreVertical className="h-4 w-4" aria-hidden="true" />
+            <MoreVertical className="!size-[16px]" aria-hidden="true" />
           </Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end" sideOffset={8}>
@@ -94,7 +99,7 @@ export function NodeActionsMenu({
               data-testid={`admin-settings-node-${node.id}`}
             >
               <Settings className="h-4 w-4 mr-2" />
-              Admin Settings
+              Admin settings
             </DropdownMenuItem>
           )}
           {onNodeCreate && addLabel !== null && (
@@ -151,7 +156,7 @@ export function NodeActionsMenu({
               data-testid={`set-default-node-${node.id}`}
             >
               <Star className="h-4 w-4 mr-2" />
-              Set as Default
+              Set as default
             </DropdownMenuItem>
           )}
           {onNodeDelete && (

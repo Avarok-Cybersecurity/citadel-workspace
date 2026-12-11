@@ -9,7 +9,7 @@ import { describe, it, expect } from 'vitest';
 import { liveDocSyncLabel, type LiveDocSyncLabel } from '../live-doc-sync-label';
 
 describe('liveDocSyncLabel', () => {
-  const WAITING: string = 'Waiting for Thomas Braun — your edits sync when you connect';
+  const WAITING: string = 'Waiting for Thomas Braun. Your edits sync when you connect.';
 
   it('says it is waiting for the other person while the link is down', () => {
     const label: LiveDocSyncLabel = liveDocSyncLabel('syncing', false, 'Thomas Braun');

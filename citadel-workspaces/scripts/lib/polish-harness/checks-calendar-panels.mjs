@@ -65,7 +65,9 @@ async function anInheritedEventShowsWhereItIsFrom({ page, url, viewport }) {
 
 async function theEventEditorFits({ page, url, viewport }) {
   const width = await mounted(page, url, viewport);
-  await page.getByRole('button', { name: 'New', exact: true }).first().click();
+  // New is a menu (CalendarToolbar): the form is its first row.
+  await page.getByTestId('calendar-new').first().click();
+  await page.getByTestId('calendar-new-event').click();
   await page.getByTestId('calendar-event-editor').waitFor({ state: 'visible' });
   await page.getByLabel('Where').selectOption('in_person');
   await page.getByLabel("One of Platform's own events (for its editors)").check();

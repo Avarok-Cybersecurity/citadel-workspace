@@ -40,7 +40,7 @@ export function outageCause(kind: OutageKind, online: boolean): OutageCause {
  * reconnect, that it is reconnecting.
  */
 export const OUTAGE_TITLE: { readonly [K in OutageCause]: string } = {
-  'server-down': 'The error is on us — please check back soon',
+  'server-down': 'The error is on us. Please check back soon',
   offline: 'You’re offline. Citadel will reconnect automatically when your connection is back.',
   reconnecting: 'Reconnecting to your workspace…',
   'load-timeout': 'Your workspace is taking too long to load',

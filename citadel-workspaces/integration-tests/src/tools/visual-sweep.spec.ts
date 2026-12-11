@@ -68,12 +68,14 @@ async function settle(page: Page): Promise<void> {
 /**
  * A trap in these captures, found the hard way.
  *
- * The settings screenshots show a violet ring around the whole tab panel, in
- * BOTH schemes, and it looks like an unintended selection state. It is not a
- * product defect: this sweep drives the UI with `click({ force: true })` and
- * Escape, so the panel — which Radix makes focusable — ends up matching
- * `:focus-visible`. Measured in a real mouse-driven flow, the same element is
- * the active element with `:focus-visible` false and no outline at all.
+ * The settings screenshots once showed a violet ring around the whole tab panel
+ * of the old settings pop-up, in BOTH schemes, and it looked like an unintended
+ * selection state. It was not a product defect: this sweep drove the UI with
+ * `click({ force: true })` and Escape, so the panel — which Radix makes focusable
+ * — ended up matching `:focus-visible`. Measured in a real mouse-driven flow, the
+ * same element was the active element with `:focus-visible` false and no outline
+ * at all. Settings is a page now and is reached by its address here, but the
+ * rule stands for every other capture.
  *
  * Before "fixing" anything a capture shows, reproduce it with ordinary clicks.
  */
@@ -120,7 +122,7 @@ test.describe.serial('visual sweep', () => {
 
         await page.goto(config.BASE_URL, { waitUntil: 'commit', timeout: 60_000 });
         await waitForAppReady(page, 60_000);
-        await page.getByRole('button', { name: /Manage Accounts/i }).click({ force: true });
+        await page.getByTestId('manage-accounts-button').click({ force: true });
         await page.waitForTimeout(800);
         await shot(page, `accounts-${scheme}-${label}`);
       }
@@ -179,14 +181,12 @@ test.describe.serial('visual sweep', () => {
         await go('/directory');
         await shot(page, `directory-${scheme}-${label}`);
 
-        await go('/workspace');
-        await page.getByTestId('user-avatar-button').click({ force: true }).catch(() => {});
-        await page.waitForTimeout(600);
-        await page.getByRole('menuitem', { name: 'Settings' }).click({ force: true }).catch(() => {});
-        await page.waitForTimeout(1500);
+        // Settings is a page: its first section, and the one densest with controls.
+        await go('/settings/profile');
         await shot(page, `settings-${scheme}-${label}`);
-        await page.keyboard.press('Escape');
-        await page.waitForTimeout(500);
+        await go('/settings/privacy');
+        await shot(page, `settings-privacy-${scheme}-${label}`);
+        await go('/workspace');
       }
       await page.setViewportSize(DESKTOP);
     }
@@ -452,7 +452,7 @@ test('admin surfaces', async ({ browser }) => {
         }
 
         if (!(await openAdminPanel(adminPage))) {
-          throw new Error(`could not open Admin Settings at ${scheme}/${label} — ` +
+          throw new Error(`could not open Admin settings at ${scheme}/${label} — ` +
             'this account should be the workspace administrator');
         }
 

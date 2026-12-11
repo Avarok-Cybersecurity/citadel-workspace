@@ -21,6 +21,8 @@ import type { GroupFileShare } from '@/types/group-file-share';
 import type { SharedFile } from '@/lib/chat/attachments/shared-file';
 import type { ReadReceipt } from './read-receipts';
 import type { MissingHistory } from './missing-history';
+import type { LinkCard } from '@/lib/chat/link-card/link-card';
+import type { LinkPreviewPort } from '@/lib/chat/link-card/link-preview-port';
 
 export type ChatKind = 'peer' | 'node' | 'peer-group' | 'scratchpad';
 
@@ -48,6 +50,8 @@ export interface ChatAuthor {
 export type PaneMessage = Omit<P2PMessage, 'sender_cid' | 'recipient_cid'> & Partial<Pick<P2PMessage, 'sender_cid' | 'recipient_cid'>> & {
   /** Who of a channel's members has seen the reader's own message; absent in a two-party chat. */
   readonly receipt?: ReadReceipt;
+  /** The card its sender put on it, as it arrived: read with `cardOfMessage`, never directly. */
+  readonly link_preview?: unknown;
   /** What the server said became of the reader's own peer-group message (group-send-outcome). */
   readonly sendNote?: { readonly text: string; readonly failed: boolean };
 };
@@ -107,6 +111,8 @@ export interface TextSend {
   readonly content: string;
   readonly messageType: Extract<MessageType, 'text' | 'markdown'>;
   readonly reply_to: string | null;
+  /** The link card shown above the box at Send; null without one. Only a transport with `previews` is given one. */
+  readonly card: LinkCard | null;
   /** Fired once the message is in the transcript, where a later failure can be retried. */
   readonly onRecorded: () => void;
 }
@@ -202,6 +208,8 @@ export interface ChatTransport {
   /** This account's recently opened documents and files here; null where there is no account or nothing to reopen. */
   readonly recent: RecentPort | null;
   readonly settings: SettingsPort | null;
+  /** Makes the cards of links written here; null where the conversation's messages cannot carry one. */
+  readonly previews: LinkPreviewPort | null;
   /** A reactor's name, by the cid the transport says reacted; the reader is "You". */
   reactorName(cid: bigint): string;
 }

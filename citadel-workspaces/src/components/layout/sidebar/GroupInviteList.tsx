@@ -5,7 +5,8 @@
  * be holding its first invitation.
  */
 import { useSyncExternalStore } from 'react';
-import { SidebarGroup, SidebarGroupContent, SidebarGroupLabel } from '@/components/ui/sidebar';
+import { SECTION, SectionHeading } from './SectionHeading';
+import { SidebarGroup, SidebarGroupContent } from '@/components/ui/sidebar';
 import { InviteAnswerButtons, InviteAnswerFailure } from '@/components/group-invites/InviteAnswerButtons';
 import { getPendingInvites, subscribeToInvites, type PendingInvite } from '@/lib/group-conversations/group-invites';
 import { inviteTarget } from '@/hooks/use-group-state-invite';
@@ -28,10 +29,10 @@ export function GroupInviteList(): JSX.Element | null {
   const invites: PendingInvite[] = useSyncExternalStore(subscribeToInvites, getPendingInvites);
   if (invites.length === 0) return null;
   return (
-    <SidebarGroup className="flex-shrink-0 mb-4" data-testid="group-invite-list">
-      <SidebarGroupLabel className="text-primary-accent font-semibold px-0 ml-3">INVITATIONS</SidebarGroupLabel>
+    <SidebarGroup className={SECTION} data-testid="group-invite-list">
+      <SectionHeading title="Invitations" />
       <SidebarGroupContent>
-        <ul className="space-y-2 px-3">
+        <ul className="space-y-2">
           {invites.map((invite) => <InviteRow key={invite.groupId} invite={invite} />)}
         </ul>
       </SidebarGroupContent>

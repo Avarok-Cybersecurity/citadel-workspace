@@ -18,7 +18,7 @@ export const PASSKEY_COPY: {
   enrolSwitch: 'Add a security key after I sign in',
   addButton: 'Add a passkey or security key',
   sectionTitle: 'Sign-in keys',
-  pinNote: 'Security keys need a PIN set first — we require it so a lost key can\'t be used on its own.',
+  pinNote: 'Security keys need a PIN set first. We require it so a lost key can\'t be used on its own.',
   unavailableHere: 'Passkeys need a secure (https or localhost) page in a browser that supports them. Your password still works.',
   chooseAccount: 'Sign in with a passkey as:',
   serverUnknown: 'server not recorded on this device',

@@ -15,6 +15,7 @@ import { MemoryRouter } from 'react-router-dom';
 import { SidebarProvider, SidebarGroup, SidebarGroupContent, SidebarMenu } from '@/components/ui/sidebar';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { ConfirmDialogProvider } from '@/components/shared/confirm-dialog';
+import { SECTION } from '@/components/layout/sidebar/SectionHeading';
 import { MemberListItems } from '@/components/layout/sidebar/MemberListItems';
 import { ConversationsSection } from '@/components/layout/sidebar/ConversationsSection';
 import { sidebarPeople } from '@/components/layout/sidebar/use-member-dedupe';
@@ -46,8 +47,8 @@ function Sidebar({ people, noneAtAll }) {
       <SidebarProvider>
         <TooltipProvider delayDuration={0}>
           {/* Nested as MembersSection nests it: the two sections share an edge only inside the same groups. */}
-          <div style={{ width: 'var(--harness-sidebar, 256px)', margin: 16 }} data-testid="sidebar-people">
-            <SidebarGroup className="mb-4"><SidebarGroupContent><SidebarMenu>
+          <div className="px-[8px]" style={{ width: 'var(--harness-sidebar, 256px)', margin: 16 }} data-testid="sidebar-people">
+            <SidebarGroup className={SECTION}><SidebarGroupContent><SidebarMenu className="gap-[2px]">
               <MemberListItems
                 rows={people.members} total={people.allMembers.length} activePeerCid="4"
                 blocks={{ managePermissions: null, changeRole: null, remove: null }} nameOfLevel={(id) => id}

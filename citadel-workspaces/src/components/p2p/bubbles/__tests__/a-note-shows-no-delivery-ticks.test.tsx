@@ -13,7 +13,7 @@ const note = (status: P2PMessage['status']): P2PMessage =>
   ({ id: `m-${status}`, content: 'n', sender_cid: 1n, recipient_cid: 1n, timestamp: 1, index: 1, status, message_type: 'text' });
 
 function footer(status: P2PMessage['status'], ticks: boolean | null): void {
-  const bubble: JSX.Element = <BubbleFooter message={note(status)} isOwn={true} />;
+  const bubble: JSX.Element = <BubbleFooter message={note(status)} />;
   render(ticks === null ? bubble : <DeliveryTicksContext.Provider value={ticks}>{bubble}</DeliveryTicksContext.Provider>);
 }
 

@@ -21,6 +21,8 @@ const DialogOverlay: React.ForwardRefExoticComponent<React.ComponentPropsWithout
 >(({ className, ...props }, ref) => (
   <DialogPrimitive.Overlay
     ref={ref}
+    // The material's own scrim (styles/material.css) where there is one: light enough to keep your place.
+    data-surface="scrim"
     className={cn(
       "fixed inset-0 z-overlay bg-black/80  data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0",
       className
@@ -88,8 +90,9 @@ const DialogContent: React.ForwardRefExoticComponent<React.ComponentPropsWithout
           applying to absolutely positioned children, because it was overriding
           that floor on this very button. On a touch screen the box is
           --touch-target, grown around the glyph (the negative margin), so the
-          X stays level with the title. */}
-      <DialogPrimitive.Close className="tap-target absolute right-4 top-4 coarse:-m-[calc((var(--touch-target)_-_24px)_/_2)] z-20 inline-flex h-6 w-6 items-center justify-center rounded-sm opacity-70 ring-offset-background transition-opacity hover:opacity-100 focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2 disabled:pointer-events-none data-[state=open]:bg-accent data-[state=open]:text-muted-foreground">
+          X stays level with the title. At a phone's width it is 44px whatever the
+          pointer reports, grown the same way. */}
+      <DialogPrimitive.Close className="tap-target absolute right-4 top-4 coarse:-m-[calc((var(--touch-target)_-_24px)_/_2)] max-md:-m-[10px] max-md:min-h-[44px] max-md:min-w-[44px] z-20 inline-flex h-6 w-6 items-center justify-center rounded-sm opacity-70 ring-offset-background transition-opacity hover:opacity-100 focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2 disabled:pointer-events-none data-[state=open]:bg-accent data-[state=open]:text-muted-foreground">
         <X className="h-4 w-4" />
         <span className="sr-only">Close</span>
       </DialogPrimitive.Close>

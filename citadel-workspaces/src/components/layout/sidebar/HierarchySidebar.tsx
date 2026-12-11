@@ -10,10 +10,13 @@ import { getWorkspacePath } from '@/lib/workspace-navigation';
 import { useSelectNode, type SelectNode } from '@/hooks/use-select-node';
 import { MoveNodeDialog } from './MoveNodeDialog';
 import { TreeNodesSection, type DomainNode } from './TreeNodesSection';
+import { SpaceOnScreen } from './space-on-screen';
+import ROUTE_PATHS from '@/app-route-paths.json';
 import { HierarchySidebarModals } from './HierarchySidebarModals';
 import { WORKSPACE_ROOT_ID } from '@/lib/workspace-constants';
 import { usePermission } from '@/hooks/use-permission';
 import { createBlockedReason } from './AddNodeButton';
+import { useSetupRequest } from '@/lib/home/setup-requests';
 import { childTypeChoice, topLevelChildTypes, type ChildTypeChoice } from './child-type-choice';
 import { useNewDocument, type NewDocumentFlow } from './use-new-document';
 import { sessionCandidates, useNewAppPage, type NewAppPageFlow } from './use-new-app-page';
@@ -144,6 +147,9 @@ export function HierarchySidebar(): JSX.Element {
     setCreateModal({ parentId, entityType: choice.type });
   }, [state.nodes, state.treeSchema, state.workspace?.name, toast]);
 
+  // Home's setup list asks for the first space here (setup-requests.ts).
+  useSetupRequest('space', (): void => handleNodeCreate(null));
+
   const handleAdminSettings: (node: DomainNode) => void = useCallback((node: DomainNode): void => {
     setAdminNode(node);
   }, []);
@@ -175,7 +181,8 @@ export function HierarchySidebar(): JSX.Element {
   }, [toast]);
 
   return (
-    <>
+    // A space is on screen at the workspace's address; anywhere else (Settings, Messages) the tree marks no row.
+    <SpaceOnScreen.Provider value={location.pathname === ROUTE_PATHS.workspace}>
       <TreeNodesSection
         // Until the workspace record arrives there is no name to give the parent.
         workspaceName={state.workspace?.name || 'Workspace'}
@@ -192,7 +199,7 @@ export function HierarchySidebar(): JSX.Element {
         onAdminSettings={handleAdminSettings}
         onSetDefault={handleSetDefault}
         onMoveNode={setMoveNode}
-        title="HIERARCHY"
+        title="Spaces"
         isLoading={state.loading.nodes}
         unavailable={state.nodesUnavailable}
       />
@@ -221,6 +228,6 @@ export function HierarchySidebar(): JSX.Element {
         onCloseEdit={() => setEditNode(null)}
         onCloseAdmin={() => setAdminNode(null)}
       />
-    </>
+    </SpaceOnScreen.Provider>
   );
 }

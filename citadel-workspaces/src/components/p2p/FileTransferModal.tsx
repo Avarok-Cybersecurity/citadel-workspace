@@ -60,7 +60,7 @@ export function FileTransferModal({
             <div className="p-2 rounded-lg bg-primary/20">
               <Paperclip className="h-5 w-5 text-primary-accent" />
             </div>
-            <DialogTitle className="text-lg font-semibold">Send File</DialogTitle>
+            <DialogTitle className="text-lg font-semibold">Send file</DialogTitle>
           </div>
           <DialogDescription className="text-muted-foreground">
             Sent over the Citadel protocol, encrypted end to end. {maxFileSizeBytes === null ? 'Checking how large a file your agent takes…' : `Maximum size: ${formatBytes(maxFileSizeBytes)}`}

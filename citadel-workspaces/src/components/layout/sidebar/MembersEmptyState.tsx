@@ -1,10 +1,11 @@
+import { Button } from '@/components/ui/button';
 import { SidebarMenuItem } from '@/components/ui/sidebar';
 
 /**
  * What the member list says when it has nobody to show.
  *
  * Two different situations, and they were rendered as one. An empty list drew
- * "Nobody else is here yet. Invite someone with the share button above" — a
+ * "Nobody else is here yet. Invite someone…" — a
  * claim about the workspace — and a member load that FAILED left the list empty
  * too, so a request that never arrived was reported as a fact about who is in
  * the room.
@@ -20,33 +21,18 @@ import { SidebarMenuItem } from '@/components/ui/sidebar';
  * without this is whether the empty list belonged to that node (a real false
  * "empty") or to the node being navigated away from (a stale frame).
  */
-export function MembersEmptyState({
-  unavailable,
-  domainId,
-}: {
-  unavailable: boolean;
-  domainId: string;
-}): JSX.Element {
+export function MembersEmptyState({ unavailable, domainId, onRetry }: { unavailable: boolean; domainId: string; onRetry: () => void }): JSX.Element {
   if (unavailable) {
     return (
-      <SidebarMenuItem
-        className="px-3 py-2 text-sm text-muted-foreground"
-        data-testid="members-unavailable"
-        data-domain-id={domainId}
-      >
-        The people in this workspace could not be loaded. Nobody has been ruled out — open
-        another space and come back, or reload, to try again.
+      <SidebarMenuItem className="flex flex-col items-start gap-[6px] px-[10px] py-[6px] text-sm text-muted-foreground" data-testid="members-unavailable" data-domain-id={domainId}>
+        <span>The members list did not load.</span>
+        <Button variant="outline" size="sm" onClick={onRetry} data-testid="members-retry">Try again</Button>
       </SidebarMenuItem>
     );
   }
   return (
-    <SidebarMenuItem
-      className="px-3 py-2 text-sm text-muted-foreground"
-      data-testid="members-empty"
-      data-domain-id={domainId}
-    >
-      Nobody else is here yet. Invite someone with the share button above, or use the add
-      button to find people who have already joined.
+    <SidebarMenuItem className="px-[10px] py-[6px] text-sm text-muted-foreground" data-testid="members-empty" data-domain-id={domainId}>
+      Nobody else is here yet. Invite someone with the button beside Members.
     </SidebarMenuItem>
   );
 }

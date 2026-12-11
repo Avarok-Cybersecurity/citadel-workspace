@@ -135,7 +135,7 @@ function handlePeerRegisterNotification(data: Record<string, unknown>, ctx: Regi
 
     const fallbackName: string = peerUsername || 'Unknown';
     const peer: Peer = ctx.allPeers.get(peerCid) || {
-      cid: peerCid, username: fallbackName, fullName: peerUsername || 'Unknown User',
+      cid: peerCid, username: fallbackName, fullName: peerUsername || 'Unknown user',
       isOnline: true, isRegistered: false
     };
     // NOT marked registered, and NOT added to `registeredPeers`.

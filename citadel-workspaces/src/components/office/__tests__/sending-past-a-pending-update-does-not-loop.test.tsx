@@ -7,7 +7,7 @@
  * produced a NEW array on every render with the same messages in it. The scroll-follow hook keyed
  * its layout effect on that array and answered every run with a state update, which could not be
  * bailed out while the older update was pending; that forced another render, which re-applied the
- * send again: "Maximum update depth exceeded" in <ChatPane headerCarriesRecent={false}>, seen on a phone in CI.
+ * send again: "Maximum update depth exceeded" in <ChatPane>, seen on a phone in CI.
  *
  * MOCKS, and why: only the socket. `@/lib/workspace-service` is the channel-server double, which
  * runs the real messaging operations and response handler; the pane, its hooks, the node

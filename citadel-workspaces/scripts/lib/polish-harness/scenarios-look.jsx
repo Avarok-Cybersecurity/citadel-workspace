@@ -39,7 +39,7 @@ function RingingCall() {
   return (
     <div style={{ height: '100vh' }} className="bg-background">
       <NodeChatPane />
-      <IncomingCallCard callerName="Ada Lovelace" callerUsername="ada" media={{ audio: true, video: true }} roomName="Engine room" onAccept={NOTHING} onDecline={NOTHING} />
+      <IncomingCallCard callerName="Ada Lovelace" callerUsername="ada" media={{ audio: true, video: true, screen: false }} roomName="Engine room" onAccept={NOTHING} onDecline={NOTHING} />
     </div>
   );
 }
@@ -49,10 +49,10 @@ const STATE = workspaceState({
   currentUser: { id: 'me', username: 'me', name: 'Me' },
   workspace: { id: 'w', name: 'Stealth Inference Research', metadata: new Uint8Array() },
 });
-const ROSTER = { members: [], isLoadingMembers: false, membersUnavailable: false, membersHidden: false };
+const ROSTER = { members: [], isLoadingMembers: false, membersUnavailable: false, membersHidden: false, reloadMembers: NOTHING };
 
 /** A space's page as the app draws it: the shell, the page layout with its header bar, and the chat filling the rest. */
-function SpacePage() {
+export function SpacePage({ children = <div className="h-full min-h-0"><NodeChatPane /></div> }) {
   return (
     <MemoryRouter initialEntries={['/workspace']}>
       <WorkspaceProvider state={STATE}>
@@ -61,7 +61,7 @@ function SpacePage() {
             <TooltipProvider>
               <AppLayout>
                 <OfficeLayout title="Engine room" nodeId={null} roster={ROSTER} isEditing={false} onEditToggle={NOTHING} canEdit>
-                  <div className="h-full min-h-0"><NodeChatPane /></div>
+                  {children}
                 </OfficeLayout>
               </AppLayout>
             </TooltipProvider>
@@ -77,6 +77,7 @@ function brightStream(top, bottom) {
   const canvas = document.createElement('canvas');
   canvas.width = 640; canvas.height = 360;
   const ctx = canvas.getContext('2d');
+  if (ctx === null) throw new Error('the harness page has no 2d canvas to paint a camera on');
   const paint = () => {
     const fill = ctx.createLinearGradient(0, 0, 0, 360);
     fill.addColorStop(0, top); fill.addColorStop(1, bottom);
@@ -87,18 +88,24 @@ function brightStream(top, bottom) {
   return { stream: canvas.captureStream(5), stop: () => clearInterval(timer) };
 }
 
-const VIDEO = { audio: true, video: true };
+const VIDEO = { audio: true, video: true, screen: false };
+/** @type {import('@/lib/call/call-state').CallParticipant} */
+const ADA = { cid: 2n, username: 'ada', status: 'active', media: VIDEO, speaking: true };
+/** Muted, on a poor connection: the two badges a tile draws over its picture. @type {import('@/lib/call/call-state').CallParticipant} */
+const GRACE = { cid: 3n, username: 'grace', status: 'active', media: { audio: false, video: true, screen: false }, speaking: false };
+/** @type {import('@/lib/call/call-state').CallState} */
 const CALL = {
   callId: 'c1', status: 'active', home: { kind: 'direct' }, outgoing: true, caller: null, selfMedia: VIDEO, selfSpeaking: false, reason: null,
-  participants: new Map([
-    [2n, { cid: 2n, username: 'ada', status: 'active', media: VIDEO, speaking: true }],
-    // Muted, on a poor connection: the two badges a tile draws over its picture.
-    [3n, { cid: 3n, username: 'grace', status: 'active', media: { audio: false, video: true }, speaking: false }],
-  ]),
+  participants: new Map([[2n, ADA], [3n, GRACE]]),
 };
+/** @type {Map<bigint, import('@/components/call/ParticipantTile').ConnectionQuality>} */
 const QUALITIES = new Map([[3n, 'poor']]);
-/** The same call with ada showing her screen. */
-const SHARED_CALL = { ...CALL, participants: new Map([[2n, { ...CALL.participants.get(2n), media: { ...VIDEO, screen: true } }], [3n, CALL.participants.get(3n)]]) };
+/** The same call with ada showing her screen. @type {import('@/lib/call/call-state').CallState} */
+const SHARED_CALL = { ...CALL, participants: new Map([[2n, { ...ADA, media: { ...VIDEO, screen: true } }], [3n, GRACE]]) };
+
+/** @typedef {{ local: MediaStream, remote: Map<bigint, MediaStream>, screen: MediaStream }} CallStreams */
+/** @returns {CallStreams | null} */
+const noStreamsYet = () => null;
 
 /**
  * A call in progress, docked above its conversation, every camera on something bright.
@@ -107,8 +114,9 @@ const SHARED_CALL = { ...CALL, participants: new Map([[2n, { ...CALL.participant
  * touches a harness page, so the remote tiles would stay blank. The feeds here carry no sound; each
  * video is muted and started by hand, which changes nothing a tile draws.
  */
-function CallInProgress({ sharing }) {
-  const [streams, setStreams] = useState(null);
+/** @param {{ sharing: boolean, children?: import('react').ReactNode }} props */
+export function CallInProgress({ sharing, children = null }) {
+  const [streams, setStreams] = useState(noStreamsYet);
   useEffect(() => {
     const mine = brightStream('#ffffff', '#f4f4f4');
     const ada = brightStream('#ffffff', '#ffe9a8');
@@ -119,7 +127,7 @@ function CallInProgress({ sharing }) {
   }, []);
   useEffect(() => {
     if (streams === null) return undefined;
-    const start = () => { for (const video of document.querySelectorAll('[data-testid="call-scenario"] video')) { video.muted = true; void video.play().catch(NOTHING); } };
+    const start = () => { for (const video of document.querySelectorAll('[data-testid="call-scenario"] video')) { if (!(video instanceof HTMLVideoElement)) continue; video.muted = true; void video.play().catch(NOTHING); } };
     start();
     const timer = setInterval(start, 300);
     return () => clearInterval(timer);
@@ -133,6 +141,7 @@ function CallInProgress({ sharing }) {
           remoteScreenStreams={sharing ? new Map([[2n, streams.screen]]) : undefined}
           onToggleMic={NOTHING} onToggleCamera={NOTHING} onToggleScreenShare={NOTHING} onLeave={NOTHING} />
       )}
+      {streams !== null && children}
       <div style={{ height: '100vh' }}><NodeChatPane /></div>
     </div>
   );
@@ -142,7 +151,7 @@ function CallInProgress({ sharing }) {
 function CallOverWhite() {
   return (
     <div style={{ height: '100vh', background: '#ffffff' }} data-testid="white-backdrop">
-      <IncomingCallCard callerName="Ada Lovelace" callerUsername="ada" media={{ audio: true, video: true }} roomName="Engine room" onAccept={NOTHING} onDecline={NOTHING} />
+      <IncomingCallCard callerName="Ada Lovelace" callerUsername="ada" media={{ audio: true, video: true, screen: false }} roomName="Engine room" onAccept={NOTHING} onDecline={NOTHING} />
     </div>
   );
 }
@@ -151,7 +160,7 @@ function CallOverWhite() {
 function CallOverStripes() {
   return (
     <div style={{ height: '100vh', background: 'repeating-linear-gradient(90deg, #000000 0 4px, #ffffff 4px 8px)' }} data-testid="striped-backdrop">
-      <IncomingCallCard callerName="Ada Lovelace" callerUsername="ada" media={{ audio: true, video: true }} roomName="Engine room" onAccept={NOTHING} onDecline={NOTHING} />
+      <IncomingCallCard callerName="Ada Lovelace" callerUsername="ada" media={{ audio: true, video: true, screen: false }} roomName="Engine room" onAccept={NOTHING} onDecline={NOTHING} />
     </div>
   );
 }

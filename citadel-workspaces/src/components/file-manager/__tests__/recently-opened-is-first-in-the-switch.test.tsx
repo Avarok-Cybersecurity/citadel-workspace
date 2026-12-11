@@ -22,7 +22,7 @@ describe('the file manager switch', () => {
     const onOpenRecent: () => void = vi.fn();
     bar({ onOpenRecent });
     const segments: HTMLElement[] = within(screen.getByRole('group', { name: 'Show' })).getAllByRole('button');
-    expect(segments.map((b: HTMLElement): string | null => b.getAttribute('aria-label'))).toEqual(['Recently opened', 'P2P Storage, end-to-end encrypted', 'Server Storage']);
+    expect(segments.map((b: HTMLElement): string | null => b.getAttribute('aria-label'))).toEqual(['Recently opened', 'P2P Storage, end-to-end encrypted', 'Server storage']);
     await userEvent.click(segments[0] as HTMLElement);
     expect(onOpenRecent).toHaveBeenCalledTimes(1);
   });
@@ -31,10 +31,10 @@ describe('the file manager switch', () => {
     const onOpenStorage: FileManagerTopBarProps['onOpenStorage'] = vi.fn();
     bar({ recent: true, onOpenStorage });
     expect(screen.getByRole('button', { name: 'Recently opened' })).toHaveAttribute('aria-pressed', 'true');
-    expect(screen.getByRole('button', { name: 'Server Storage' })).toHaveAttribute('aria-pressed', 'false');
+    expect(screen.getByRole('button', { name: 'Server storage' })).toHaveAttribute('aria-pressed', 'false');
     expect(screen.getByRole('button', { name: 'P2P Storage, end-to-end encrypted' })).toHaveAttribute('aria-pressed', 'false');
     expect(screen.queryByTestId('storage-peer-picker')).toBeNull();
-    await userEvent.click(screen.getByRole('button', { name: 'Server Storage' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Server storage' }));
     expect(onOpenStorage).toHaveBeenCalledWith({ kind: 'server' });
   });
 });

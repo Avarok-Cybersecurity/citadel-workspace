@@ -17,7 +17,7 @@ work on documents together. This space's chat, files and page are kept by the
 workspace server, encrypted in transit. Direct messages, calls, files and live
 documents between people are end-to-end encrypted with post-quantum cryptography.
 
-Replace this page with whatever your team needs — it is a normal document and
+Replace this page with whatever your team needs. It is a normal document and
 everyone with access can edit it.
 
 ## Getting started
@@ -69,7 +69,7 @@ ${nodeDescription || 'A space for focused work: conversation, files, and shared 
 ## What this page is for
 
 This page belongs to the space and everyone with access can edit it. It works well
-as the thing a newcomer reads first — what the space is for, who is in it, and
+as the thing a newcomer reads first: what the space is for, who is in it, and
 where the important links live.
 
 Some teams keep a short brief here. Others keep decisions, or a list of the

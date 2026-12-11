@@ -1,7 +1,7 @@
 /**
  * Third UX pass on the send flow:
- *  - the delivery ticks on the sender's own bubble take the bubble's foreground
- *    (muted measured 1.09:1 on bg-primary);
+ *  - the delivery ticks stand under the sender's own bubble, on the page, in the page's muted text
+ *    (inside the bubble that colour measured 1.09:1 on bg-primary);
  *  - the toast after Send says what actually happened: preparing, or held for an
  *    offline peer -- never "File Sent" while nothing has been offered.
  * Stand-ins: the transfer service (the hook's port to everything below it) and the toast.
@@ -29,10 +29,10 @@ const transport: ChatTransport = peerTransportFor({ cid: 42n, name: 'Bob' }, nul
 afterEach((): void => { cleanup(); world.toasts = []; });
 
 describe('the sender\'s delivery ticks', () => {
-  it.each(['pending', 'sent', 'delivered'])('%s takes the bubble\'s foreground', (status: string) => {
+  it.each(['pending', 'sent', 'delivered'])('%s takes the page\'s muted text', (status: string) => {
     const message: P2PMessage = { id: 'm', content: 'hi', sender_cid: 7n, recipient_cid: 42n, timestamp: 1, status } as P2PMessage;
-    render(<BubbleFooter message={message} isOwn />);
-    expect(screen.getByTestId(`message-status-${status}`).getAttribute('class')).toContain('text-primary-foreground');
+    render(<BubbleFooter message={message} />);
+    expect(screen.getByTestId(`message-status-${status}`).getAttribute('class')).toContain('text-muted-foreground');
   });
 });
 

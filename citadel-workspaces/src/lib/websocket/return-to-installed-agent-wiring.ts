@@ -12,7 +12,7 @@ import { BrowserStoreUnreadError, unreadBrowserStore } from '../mobile-onboardin
 import { websocketService } from '../websocket-service';
 import { leaderClientAgent } from './leader-client-agent';
 import { saysTheBrowserKeepsTheAccounts } from './handover-not-done';
-import { PAGE_MIRROR_STEPS } from './page-mirror-steps';
+import { keptThingsMove, type KeptThingsMove } from './kept-things-move';
 
 /**
  * The installed agent as the writer, `null` where there was nothing to give, or
@@ -24,7 +24,11 @@ export async function bringBackOnThisPage(inPage: InPageAgent, installed: Handov
   const boundAgent: HandoverPort = {
     request: (r: InternalServiceRequest): Promise<InternalServiceResponse> => (websocketService.client === null ? installed : page).request(r),
   };
-  return returnThisPage({ inPage, installed, boundAgent, goesOnWithoutIt: unreadBrowserStore.goesOnWithoutIt, ...PAGE_MIRROR_STEPS }).catch((error: unknown): 'browser-keeps-them' => {
+  const kept: KeptThingsMove = keptThingsMove();
+  return returnThisPage({ inPage, installed, boundAgent, goesOnWithoutIt: unreadBrowserStore.goesOnWithoutIt, ...kept.steps }).then((writer: InstalledAgentWriter | null): InstalledAgentWriter | null => {
+    if (writer !== null) kept.toWriter(writer);
+    return writer;
+  }).catch((error: unknown): 'browser-keeps-them' => {
     if (isStoreHeld(error) || error instanceof BrowserStoreUnreadError) throw error;
     saysTheBrowserKeepsTheAccounts(error);
     return 'browser-keeps-them';

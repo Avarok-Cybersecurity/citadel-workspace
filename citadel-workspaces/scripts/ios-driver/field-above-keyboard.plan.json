@@ -1,0 +1,15 @@
+{
+  "steps": [
+    {"open": "${URL}"},
+    {"waitFor": "${READY}", "timeout": 40},
+    {"tap": "${OPENER}", "optional": true, "timeout": 3},
+    {"tap": "${OPENER2}", "optional": true, "timeout": 3},
+    {"waitFor": "${FIELD}", "timeout": 15},
+    {"tap": "${FIELD}"},
+    {"keyboard": "shown"},
+    {"frames": ["${FIELD}"], "name": "keyboard up", "clearOfKeyboard": ["${FIELD}"]},
+    {"shot": "field-typing"},
+    {"keyboard": "hide"},
+    {"shot": "field-closed"}
+  ]
+}

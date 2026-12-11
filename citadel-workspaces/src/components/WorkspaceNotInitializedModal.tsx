@@ -37,7 +37,7 @@ export const WorkspaceNotInitializedModal: React.FC<WorkspaceNotInitializedModal
                     <div className="flex items-center gap-2">
                         <AlertCircle className="h-6 w-6 text-warning-emphasis" />
                         <div>
-                            <CardTitle className="text-foreground text-xl">Workspace Not Initialized</CardTitle>
+                            <CardTitle className="text-foreground text-xl">Workspace not initialized</CardTitle>
                             <CardDescription className="text-foreground/80">
                                 Setup required before you can register
                             </CardDescription>
@@ -74,7 +74,7 @@ export const WorkspaceNotInitializedModal: React.FC<WorkspaceNotInitializedModal
                         className="w-full bg-primary hover:bg-primary/90 text-primary-foreground transition-colors"
                     >
                         <ArrowLeft className="mr-2 h-4 w-4" />
-                        Return to Login
+                        Return to sign-in
                     </Button>
                 </CardFooter>
             </Card>

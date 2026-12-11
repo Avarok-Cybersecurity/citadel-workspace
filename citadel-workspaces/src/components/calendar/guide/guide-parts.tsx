@@ -32,7 +32,9 @@ export function Choices({ items, chosen, onChoose }: { items: readonly ChoiceIte
           <li key={item.value}>
             <button
               type="button"
-              onClick={(): void => onChoose(item.value)}
+              // Focused first: Safari does not focus a button it is clicked on, and what a choice opens
+              // (the custom length's dialog) gives focus back to whatever had it.
+              onClick={(e: React.MouseEvent<HTMLButtonElement>): void => { e.currentTarget.focus(); onChoose(item.value); }}
               aria-pressed={chosen === item.value}
               data-testid={`calendar-guide-choice-${item.value}`}
               className={cn(

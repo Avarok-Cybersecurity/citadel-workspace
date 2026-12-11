@@ -13,6 +13,7 @@ import { PermissionsProvider } from '@/contexts/PermissionsContext';
 import { ConfirmDialogProvider } from '@/components/shared/confirm-dialog';
 import { AppLayout } from '@/components/layout/AppLayout';
 import { P2PChat } from '@/components/p2p/P2PChat';
+import { OfficeLayout } from '@/components/office/OfficeLayout';
 import { FileTransferModal } from '@/components/p2p/FileTransferModal';
 import { NodeChatPane } from './scenarios-node-chat.jsx';
 import { ADA } from './scenarios-people.jsx';
@@ -26,6 +27,8 @@ const STATE = workspaceState({
   currentUser: { id: 'me', username: 'me', name: 'Me' },
   workspace: { id: 'w', name: 'Stealth Inference Research', metadata: new Uint8Array() },
 });
+
+const NO_ROSTER = { members: [], isLoadingMembers: false, membersUnavailable: false, membersHidden: false, reloadMembers: () => {} };
 
 export function InApp({ children }) {
   // As main.tsx starts it for the app: the shell follows the visual viewport.
@@ -52,4 +55,12 @@ export const MOBILE_APP_SCENARIOS = {
   // The attach flow's dialog over the chat it was opened from (a file is chosen by the check).
   'app-send-file': () => <InApp><DmWithAda /><FileTransferModal isOpen onClose={() => {}} onSendFile={async () => {}} peerCid="2" /></InApp>,
   'app-channel': () => <InApp><NodeChatPane /></InApp>,
+  // A space's chat as the app frames it: the page's bar with the space's name over the pane (the row that stays, slim, while typing).
+  'app-space-chat': () => (
+    <InApp>
+      <OfficeLayout title="Engine room" nodeId={null} roster={NO_ROSTER} isEditing={false} onEditToggle={() => {}} canEdit>
+        <div className="h-full min-h-0"><NodeChatPane /></div>
+      </OfficeLayout>
+    </InApp>
+  ),
 };

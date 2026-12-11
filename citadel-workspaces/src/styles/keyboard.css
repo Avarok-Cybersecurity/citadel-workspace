@@ -1,0 +1,70 @@
+/*
+ * While someone types on a touch device, the conversation comes first.
+ *
+ * lib/pwa/keyboard-state.ts decides, from measured height alone, whether the software keyboard is
+ * open and whether very little is left, and says so on the root element: data-keyboard="open" or
+ * "tight". This file is the one place that says what gives way. A row takes part by naming its turn:
+ *
+ *   data-while-typing="away"   steps aside whenever the keyboard is open: the app's top bar, a
+ *                              space's rules, a tab row, the line under the message box
+ *   data-while-typing="slim"   the row with the chat's name: stays as one slim row while the
+ *                              keyboard is open, and goes too when the room is tight
+ *   data-while-typing="last"   a notice beside the message box (not connected yet, replying to):
+ *                              untouched while the keyboard is open, gone only when the room is tight
+ *
+ * Only while the message box of a conversation has the focus (data-composer, MessageInput.tsx): a
+ * form, a search or a document being edited keeps the page as it is, and the shell (AppLayout)
+ * already keeps the focused field above the keyboard.
+ *
+ * display: none, not a slide: a hidden row leaves the tab order and what a screen reader reads, and
+ * nothing moves twice, so there is nothing to soften for reduced motion. The message box is never
+ * one of these rows, so the focus and the draft are never touched.
+ */
+
+:root[data-keyboard]:has([data-composer]:focus-within) {
+  /* The offline banner and the toasts hang under the top bar by this; it is away. */
+  --app-header-height: 0px !important;
+}
+
+:root[data-keyboard]:has([data-composer]:focus-within) [data-while-typing="away"],
+:root[data-keyboard="tight"]:has([data-composer]:focus-within) [data-while-typing="slim"],
+:root[data-keyboard="tight"]:has([data-composer]:focus-within) [data-while-typing="last"] {
+  display: none !important;
+}
+
+/* The page began under the top bar (AppLayout's padding); with the bar away it begins at the top. */
+:root[data-keyboard]:has([data-composer]:focus-within) #main-content,
+:root[data-keyboard]:has([data-composer]:focus-within) [data-sidebar="sidebar"] {
+  padding-top: calc(var(--offline-banner-height, 0px) + var(--agent-strip-height, 0px)) !important;
+}
+
+:root[data-keyboard="open"]:has([data-composer]:focus-within) [data-while-typing="slim"] {
+  padding-block: 0 !important;
+}
+
+/* One compact row: the message box and Send always win what is left. */
+:root[data-keyboard="tight"]:has([data-composer]:focus-within) [data-composer-row] {
+  padding-block: 2px !important;
+}
+/*
+ * 44px, a finger's height, while there is room for it. Safari on iOS 27, on its side, leaves the page
+ * 50px and draws its own bar over the lower part of that: there the row shrinks with what is left,
+ * down to one line of text (28px), so what is being typed is still read.
+ */
+:root[data-keyboard="tight"]:has([data-composer]:focus-within) [data-composer-row] {
+  --row: clamp(28px, calc(var(--app-height, 100px) - 22px), 44px);
+}
+:root[data-keyboard="tight"]:has([data-composer]:focus-within) [data-composer-row] textarea {
+  min-height: var(--row) !important;
+  max-height: var(--row) !important;
+  padding-block: 2px !important;
+}
+:root[data-keyboard="tight"]:has([data-composer]:focus-within) [data-composer-row] form > button,
+:root[data-keyboard="tight"]:has([data-composer]:focus-within) [data-composer-row] form > * > button {
+  height: var(--row) !important;
+  min-height: 0 !important;
+}
+/* The list's own margin would take every pixel that is left; the last message gets them. */
+:root[data-keyboard="tight"]:has([data-composer]:focus-within) [data-message-list] {
+  padding-block: 0 !important;
+}

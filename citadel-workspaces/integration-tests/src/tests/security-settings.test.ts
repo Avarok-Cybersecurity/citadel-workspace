@@ -80,7 +80,7 @@ async function navigateToSecuritySettings(page: Page): Promise<boolean> {
     await sleep(1000);
 
     // Fill workspace address
-    const serverInput = page.getByRole('textbox', { name: 'Workspace Address' });
+    const serverInput = page.getByRole('textbox', { name: 'Workspace address' });
     if (!(await isVisibleWithin(serverInput, 5000))) {
       console.log('  Workspace Address input not found');
       return false;
@@ -94,7 +94,7 @@ async function navigateToSecuritySettings(page: Page): Promise<boolean> {
     await sleep(2000);
 
     // Verify Security Settings overlay is visible
-    const securityTitle = page.locator('text="Security Settings"');
+    const securityTitle = page.locator('text="Security settings"');
     const visible = await isVisibleWithin(securityTitle, 5000);
     console.log(`  Security Settings overlay visible: ${visible}`);
     return visible;
@@ -214,7 +214,7 @@ async function testAdvancedSettings(page: Page): Promise<{
 
   try {
     // Find the "ADVANCED SETTINGS" toggle button
-    const advancedToggle = page.locator('button:has-text("Advanced Settings"), button:has-text("Advanced")').first();
+    const advancedToggle = page.locator('button:has-text("Advanced settings"), button:has-text("Advanced")').first();
 
     results.toggleVisible = await isVisibleWithin(advancedToggle, 3000);
     console.log(`  Advanced toggle visible: ${results.toggleVisible}`);
@@ -229,7 +229,7 @@ async function testAdvancedSettings(page: Page): Promise<{
     // comma list mixing a CSS id with the text engine is not parsed as a union of
     // the two, so neither alternative ever matched and the panel looked empty
     // however well it had expanded.
-    const encVisible = await isVisibleWithin(page.getByText('Encryption Algorithm', { exact: true }), 5000);
+    const encVisible = await isVisibleWithin(page.getByText('Encryption algorithm', { exact: true }), 5000);
     const kemVisible = await isVisibleWithin(page.getByText('KEM Algorithm', { exact: true }), 5000);
 
     // Both, not either: the panel exists to expose these parameters, so one
@@ -273,7 +273,7 @@ async function testLoginConfigureButton(page: Page): Promise<{
     // collapsed. The test never opened it, so the button was genuinely not on
     // screen and this and every assertion after it reported a failure the app
     // had not made.
-    const advancedOptions = page.getByRole('button', { name: /Advanced Options/i });
+    const advancedOptions = page.getByRole('button', { name: /Advanced options/i });
     if (await isVisibleWithin(advancedOptions, 10_000)) {
       await advancedOptions.click();
     }
@@ -289,7 +289,7 @@ async function testLoginConfigureButton(page: Page): Promise<{
     await sleep(1000);
 
     // Verify Security Settings opened
-    const securityTitle = page.locator('text="Security Settings"');
+    const securityTitle = page.locator('text="Security settings"');
     results.opensSecuritySettings = await isVisibleWithin(securityTitle, 5000);
     console.log(`  Opens Security Settings: ${results.opensSecuritySettings}`);
 
@@ -392,7 +392,7 @@ async function runTest(): Promise<boolean> {
     }
 
     // Fill user details and create account
-    const fullNameInput = page.getByRole('textbox', { name: 'Full Name' });
+    const fullNameInput = page.getByRole('textbox', { name: 'Full name' });
     if (await isVisibleWithin(fullNameInput, 5000)) {
       await fullNameInput.fill(USERNAME);
       await sleep(300);
@@ -403,8 +403,8 @@ async function runTest(): Promise<boolean> {
         await sleep(300);
       }
 
-      const passwordInput = page.getByRole('textbox', { name: 'Profile Password', exact: true });
-      const confirmPasswordInput = page.getByRole('textbox', { name: 'Confirm Profile Password' });
+      const passwordInput = page.getByRole('textbox', { name: 'Profile password', exact: true });
+      const confirmPasswordInput = page.getByRole('textbox', { name: 'Confirm profile password' });
 
       if (await passwordInput.isVisible()) {
         await passwordInput.fill(PASSWORD);
@@ -427,7 +427,7 @@ async function runTest(): Promise<boolean> {
     if (await isVisibleWithin(masterPwField, 5000)) {
       await masterPwField.fill(config.WORKSPACE_PASSWORD);
       await sleep(500);
-      const initBtn = page.locator('button:has-text("Initialize & Become Admin")');
+      const initBtn = page.locator('button:has-text("Initialize and become admin")');
       if (await initBtn.isVisible()) {
         await initBtn.click();
         await sleep(5000);

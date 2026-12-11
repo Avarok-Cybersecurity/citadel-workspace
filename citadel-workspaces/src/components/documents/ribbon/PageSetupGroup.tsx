@@ -50,7 +50,7 @@ export function PageSetupGroup(): JSX.Element {
   const { caret }: Ribbon = useRibbon();
   const section: PageSetup | null = caret.known ? caret.section : null;
   return (
-    <RibbonGroup label="Page Setup" testId="ribbon-page-setup" collapses={true} icon={FileText}>
+    <RibbonGroup label="Page setup" testId="ribbon-page-setup" collapses={true} icon={FileText}>
       {MENUS.map((menu: SetupMenu): JSX.Element => <SetupMenuButton key={menu.id} menu={menu} section={section} />)}
     </RibbonGroup>
   );

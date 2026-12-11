@@ -71,8 +71,6 @@
        /20 tints, which is every surface they are read on. */
     --success-emphasis: 160 84% 23%; --success-emphasis-hover: 160 84% 17%;
     --warning-emphasis: 38 92% 27%;
-    /* "Seen" double tick. Sits on your own bubble (bg-primary) in both themes: 5.25:1 light, 3.58:1 dark, above the 3:1 a graphic needs. */
-    --read-receipt: 199 100% 80%;
 
     /* Lines and controls */
     --border: 240 15% 88%;
@@ -152,8 +150,6 @@
     --warning-foreground: 235 18% 13%;
     --success-emphasis: 160 84% 41%; --success-emphasis-hover: 160 84% 35%;
     --warning-emphasis: 38 92% 50%;
-    /* "Seen" double tick. Sits on your own bubble (bg-primary) in both themes: 5.25:1 light, 3.58:1 dark, above the 3:1 a graphic needs. */
-    --read-receipt: 199 100% 80%;
 
     --border: 222 23% 23%;          /* was #2D3548 */
     --input: 235 25% 10%;           /* was #131420 */
@@ -221,25 +217,27 @@ body {
    runs scripts never paints it: the app's first render replaces it with a different screen (the
    hero, a phone's onboarding, a workspace), so painting it meant text that appeared and was
    swapped on every cold load (scripts/check-first-paint.mjs). Until the app renders, that browser
-   shows the dark ground alone. A reader that runs no script gets it in the landing's column
-   (Landing.tsx's main: the container, its padding and the text block's width), fonts and colours. */
+   shows the ground alone. A reader that runs no script gets it in the first screen's column
+   (Landing.tsx: one centred column, 560px wide, starting under where the brand mark will be), its
+   fonts and colours. Sizes in px: the first screen's are, and the root font is the reader's to change. */
 @media (scripting: enabled) {
   #static-landing { visibility: hidden; }
 }
 #static-landing {
-  @apply mx-auto my-auto w-full max-w-[1400px] px-6 py-10 sm:px-8 lg:px-12 font-body text-foreground;
+  /* The top padding is the first screen's own, its brand mark (48px drawn) and the gap under it. */
+  @apply mx-auto w-full max-w-[1400px] px-[16px] pb-10 pt-[98px] font-body text-foreground md:px-[20px] md:pt-[124px];
 }
 #static-landing > * {
-  @apply max-w-xl lg:max-w-2xl;
+  @apply mx-auto max-w-[560px];
 }
 #static-landing h1 {
-  @apply mb-6 font-sans text-3xl sm:text-4xl font-bold leading-[1.1] tracking-tight text-foreground;
+  @apply mb-4 text-center font-sans text-[32px] font-bold leading-[1.08] tracking-tight text-foreground md:text-[40px];
 }
 #static-landing p {
-  @apply mb-4 text-lg leading-relaxed text-muted-foreground;
+  @apply mb-4 text-center text-[15px] leading-relaxed text-muted-foreground;
 }
 #static-landing ul {
-  @apply mt-6 flex flex-col gap-2;
+  @apply mt-6 flex flex-col items-center gap-2;
 }
 #static-landing a {
   @apply text-primary-accent underline underline-offset-4 hover:text-foreground;
@@ -354,19 +352,6 @@ h1, h2, h3, h4, h5, h6 {
 
 .prose ul {
   @apply text-foreground;
-}
-
-/* The reader's own chat bubble is dark purple in BOTH themes (bg-primary), so the theme's
- * foreground, which the rules above force onto all prose, is near-black on it in light mode:
- * 2.18:1, measured by the chat polish harness on an own markdown message. The bubble's own
- * foreground is the colour that reads there, for the body, headings, lists and links alike. */
-.prose.own-bubble-prose,
-.prose.own-bubble-prose :is(h1, h2, h3, h4, h5, h6, ul, ol, strong, em, code, blockquote, a) {
-  @apply text-primary-foreground;
-}
-
-.prose.own-bubble-prose a {
-  @apply underline;
 }
 
 /* Smooth workspace switching animations */
@@ -692,39 +677,6 @@ h1, h2, h3, h4, h5, h6 {
     transform: scale(1);
   }
 }
-/*
- * Landing hero scrim.
- *
- * The gradient is horizontal so the copy on the left stays readable over the
- * image on the right — which only works when the two sit side by side. Below md
- * they stack, the image sits BEHIND the text, and a left-to-right fade leaves the
- * headline over the busiest part of the photo. Vertical there instead.
- *
- * Lives here rather than as an inline style because a media query cannot be
- * expressed in one, and this is exactly the case that needs one.
- */
-.landing-scrim {
-  background: linear-gradient(
-    to bottom,
-    hsl(var(--background)) 0%,
-    hsl(var(--background) / 0.92) 55%,
-    hsl(var(--background) / 0.65) 100%
-  );
-}
-
-@media (min-width: 768px) {
-  .landing-scrim {
-    background: linear-gradient(
-      to right,
-      hsl(var(--background)) 0%,
-      hsl(var(--background)) 30%,
-      hsl(var(--background) / 0.7) 60%,
-      hsl(var(--background) / 0.2) 80%,
-      hsl(var(--background) / 0) 100%
-    );
-  }
-}
-
 /* Windows High Contrast / forced-colors.
  *
  * The UA replaces every author colour with a system palette, so a control whose

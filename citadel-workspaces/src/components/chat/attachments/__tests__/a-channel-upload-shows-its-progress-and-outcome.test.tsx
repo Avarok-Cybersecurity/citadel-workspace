@@ -89,9 +89,9 @@ describe('a channel upload', () => {
     expect(screen.getByRole('progressbar', { name: 'Upload of plan.pdf' })).toHaveAttribute('aria-valuenow', '50');
     expect(screen.getByRole('status')).toHaveTextContent('plan.pdf: 50 percent uploaded');
     await answer(wire, 2);
-    expect(await screen.findByText('Shared plan.pdf with the channel')).toBeInTheDocument();
+    expect(await screen.findByText('Shared plan.pdf with this space')).toBeInTheDocument();
     expect(screen.queryByRole('progressbar')).toBeNull();
-    expect(screen.getByRole('status')).toHaveTextContent('plan.pdf is shared with the channel');
+    expect(screen.getByRole('status')).toHaveTextContent('plan.pdf is shared with this space');
     expect(screen.queryByText(/Preparing to send/)).toBeNull();
   });
 
@@ -102,8 +102,8 @@ describe('a channel upload', () => {
     await answer(wire, 2);
     const strip: HTMLElement = await screen.findByTestId('server-upload');
     expect(strip).toHaveTextContent('plan.pdf was not shared');
-    expect(strip).toHaveTextContent('Files in this channel can be at most 10 MB.');
-    expect(screen.getByRole('status')).toHaveTextContent('plan.pdf was not shared. Files in this channel can be at most 10 MB.');
+    expect(strip).toHaveTextContent('Files in this space can be at most 10 MB.');
+    expect(screen.getByRole('status')).toHaveTextContent('plan.pdf was not shared. Files in this space can be at most 10 MB.');
     expect(screen.queryByText('Failed to send file')).toBeNull();
     act((): void => { screen.getByRole('button', { name: 'Dismiss' }).click(); });
     expect(screen.queryByTestId('server-upload')).toBeNull();

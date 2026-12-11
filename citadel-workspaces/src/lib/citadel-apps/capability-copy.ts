@@ -51,8 +51,8 @@ export const CAPABILITY_COPY: Record<Capability, CapabilityCopy> = {
   'ihttp.call': { label: 'Call services other members’ apps offer', risk: 'medium', installerNeeds: 'AppInstallAllowInternalCall' },
   'ihttp.p2p.serve': { label: 'Let other members’ copies of this app run requests on each person’s device', risk: 'high', installerNeeds: 'AppInstallAllowPeerServe' },
   'ihttp.p2p.call': { label: 'Send requests straight to other members’ devices', risk: 'medium', installerNeeds: 'AppInstallAllowPeerCall' },
-  'group.topic.subscribe': { label: 'Listen on this app’s own channels', risk: 'medium', installerNeeds: 'AppInstallAllowGroupTopics' },
-  'group.topic.publish': { label: 'Post on this app’s own channels', risk: 'medium', installerNeeds: 'AppInstallAllowGroupTopics' },
+  'group.topic.subscribe': { label: 'Listen on this app’s own topics', risk: 'medium', installerNeeds: 'AppInstallAllowGroupTopics' },
+  'group.topic.publish': { label: 'Post on this app’s own topics', risk: 'medium', installerNeeds: 'AppInstallAllowGroupTopics' },
   // Mirrors rules.rs: the member's agent reaches the named server for the app, as for net.host.
   'citadel.session': { label: 'Keep a connection to a Citadel server through your Citadel agent', risk: 'high', installerNeeds: 'AppInstallAllowHostNetwork' },
 };
@@ -71,8 +71,8 @@ export const PEER_METADATA_DISCLOSURE: string =
 export const MEMBER_CONSENT_COPY: Partial<Record<Capability, string>> = {
   'ihttp.p2p.serve': 'Let other members’ copies of this app run requests on this device. They talk directly to your device; the workspace server cannot see or filter this traffic. Only members who also installed and allowed it can reach you. You can turn this off at any time in Apps → Installed.',
   'ihttp.p2p.call': 'Let this app send requests directly to other members’ devices. The workspace server cannot see or filter this traffic, but it does see who connects to whom and when.',
-  'group.topic.subscribe': 'Join this app’s channels. Messages there are visible to everyone in the channel (members who installed and allowed this app); the server relays them but cannot read them.',
-  'group.topic.publish': 'Post in this app’s channels. Everyone in the channel (members who installed and allowed this app) sees what it posts; the server relays it but cannot read it.',
+  'group.topic.subscribe': 'Join this app’s topics. Messages there are visible to everyone in the topic (members who installed and allowed this app); the server relays them but cannot read them.',
+  'group.topic.publish': 'Post in this app’s topics. Everyone in the topic (members who installed and allowed this app) sees what it posts; the server relays it but cannot read it.',
 };
 
 /** Granted only to an app signed by the first-party key (`first_party_only` in rules.rs). */

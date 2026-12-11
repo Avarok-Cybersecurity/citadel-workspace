@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react';
-import { ChevronRight, Loader2 } from 'lucide-react';
+import { ChevronDown, Loader2 } from 'lucide-react';
 import { cn } from "@/lib/utils";
 import {
   DropdownMenu,
@@ -18,9 +18,11 @@ import type { SignInRequest } from "@/lib/sessions/sign-in-request";
 
 interface WorkspaceSwitcherProps {
   workspaceName?: string;
+  /** Rows of the workspace's own, drawn first in its menu; the signed-in shell passes the admin rows. */
+  adminRows?: React.ReactNode;
 }
 
-export const WorkspaceSwitcher = ({ workspaceName }: WorkspaceSwitcherProps): JSX.Element => {
+export const WorkspaceSwitcher = ({ workspaceName, adminRows = null }: WorkspaceSwitcherProps): JSX.Element => {
   // Set when the user chose to move a session another browser window holds, or to sign in to one the agent does not hold.
   const [signInRequest, setSignInRequest] = useState<SignInRequest | null>(null);
   // This tab's person, named as the top bar names them (the current workspace is this tab's).
@@ -42,6 +44,7 @@ export const WorkspaceSwitcher = ({ workspaceName }: WorkspaceSwitcherProps): JS
     serverAddress,
     serverPassword,
     handleWorkspaceChange,
+    handleFirstScreen,
     handleAddWorkspace,
     handleAddAccountToWorkspace,
     handleManageAccounts,
@@ -84,7 +87,7 @@ export const WorkspaceSwitcher = ({ workspaceName }: WorkspaceSwitcherProps): JS
             // container by exactly the toggle's width. At 375px that pushed the
             // chevron 56px into the controls on the right, painting it over
             // them. flex-1 asks for the space that is actually left.
-            className="flex items-center gap-3 py-2 hover:bg-primary-accent/10 transition-colors rounded-md flex-1 min-w-0 group bg-transparent pl-3"
+            className="group flex min-h-[44px] min-w-0 flex-1 items-center gap-[8px] rounded-[10px] bg-transparent py-[4px] pl-[4px] pr-[2px] md:gap-[10px] md:pr-[8px] transition-colors hover:bg-foreground/5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring md:min-h-[38px] md:flex-initial"
             // Addressable by name. Two specs looked for `workspace-switcher`
             // and `workspace-name`; neither existed, so their preferred lookup
             // spent three seconds matching nothing on every run before falling
@@ -98,11 +101,12 @@ export const WorkspaceSwitcher = ({ workspaceName }: WorkspaceSwitcherProps): JS
             {/* Not flex-1: the button already takes the row, and a name that also grew pushed the
                 chevron to the far end of it, hundreds of pixels from the name it belongs to. */}
             <div className="min-w-0 text-left" data-testid="workspace-switcher-name">
-              <span className="font-semibold text-foreground block truncate group-hover:text-foreground">
-                {workspaceName || currentWorkspace?.workspaceName || "Select Workspace"}
+              <span className="block truncate text-base font-semibold text-foreground">
+                {workspaceName || currentWorkspace?.workspaceName || "Select workspace"}
               </span>
               {(selfName ?? currentWorkspace?.username) && (
-                <span className="block truncate text-xs text-muted-foreground group-hover:text-muted-foreground" data-testid="workspace-switcher-user">
+                // Said, not drawn: your picture at the other end of the bar is who you are, and its menu has the name.
+                <span className="sr-only" data-testid="workspace-switcher-user">
                   {selfName ?? currentWorkspace?.username}
                 </span>
               )}
@@ -111,15 +115,16 @@ export const WorkspaceSwitcher = ({ workspaceName }: WorkspaceSwitcherProps): JS
               /* Loader2 like the other 33 spinners, and a token colour: this
                  was the app's only hand-rolled border spinner, and `border-white`
                  on the sidebar's 97%-lightness light surface was invisible. */
-              <Loader2 className="w-5 h-5 shrink-0 animate-spin text-foreground mr-2" aria-hidden="true" />
+              <Loader2 className="h-[15px] w-[15px] shrink-0 animate-spin text-foreground" aria-hidden="true" />
             ) : (
-              <ChevronRight
+              // Down: it opens a menu under the name. It pointed sideways, as a way into a page would.
+              <ChevronDown
                 className={cn(
                   // shrink-0 so a long workspace name squeezes the name, which
                   // truncates, rather than this arrow, which cannot. (It is not
                   // what fixed the 375px spill — see the button's own comment.)
-                  "w-5 h-5 shrink-0 text-muted-foreground group-hover:text-foreground transition-transform duration-300 mr-2",
-                  isOpen && "rotate-90"
+                  "-ml-[4px] h-[15px] w-[15px] shrink-0 text-muted-foreground group-hover:text-foreground transition-transform duration-300",
+                  isOpen && "rotate-180"
                 )}
               />
             )}
@@ -133,6 +138,8 @@ export const WorkspaceSwitcher = ({ workspaceName }: WorkspaceSwitcherProps): JS
           onAddAccountToWorkspace={handleAddAccountToWorkspace}
           onAddWorkspace={handleAddWorkspace}
           onManageAccounts={handleManageAccounts}
+          onFirstScreen={() => { void handleFirstScreen(); }}
+          adminRows={adminRows}
         />
       </DropdownMenu>
 

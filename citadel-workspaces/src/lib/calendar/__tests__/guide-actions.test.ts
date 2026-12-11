@@ -12,7 +12,7 @@ const TODAY: CivilDate = { y: 2024, m: 7, d: 16 };
 const math: DayMath = { addDays: (d: CivilDate, n: number): CivilDate => ({ ...d, d: d.d + n }) };
 const week = (d: CivilDate): CivilDate[] => Array.from({ length: 7 }, (_: unknown, i: number) => ({ y: d.y, m: d.m, d: d.d - ((d.d - 15) % 7) + i }));
 const busy = (from: number, to: number, cancelled: boolean = false): Chip => ({
-  id: `${from}`, entryKey: `${from}`, title: 'x', span: { kind: 'timed', startMs: 0n, endMs: 0n, fromMinute: from, toMinute: to },
+  id: `${from}`, entryKey: `${from}`, title: 'x', span: { kind: 'timed', startMs: 0n, endMs: 0n, fromMinute: from, toMinute: to, beganEarlier: false, endsLater: false },
   origin: 'own', fromNode: null, linked: true, cancelled, zone: 'UTC',
 });
 

@@ -14,6 +14,7 @@ import WorkspaceService from '@/lib/workspace-service';
 import { WORKSPACE_ROOT_ID } from '@/lib/workspace-constants';
 import type { WorkspaceTheme } from '@/lib/theme/theme-types';
 import { debugLog } from '@/lib/debug-config';
+import type { AppearanceChoice } from '@/lib/theme/material/material-types';
 
 /**
  * Lazily loaded: the editor carries a colour wheel and every preset palette, and
@@ -99,7 +100,7 @@ export function WorkspaceAppearanceSection(): JSX.Element {
     }
     // The material and strength ride in the same envelope as the palette: saving colours alone
     // would drop them, and the workspace would read as a theme from before materials existed.
-    const appearance = workspaceAppearance(lookStore.get().workspace ?? NOTHING_CHOSEN);
+    const appearance: AppearanceChoice = workspaceAppearance(lookStore.get().workspace ?? NOTHING_CHOSEN);
     await WorkspaceService.updateWorkspaceTheme(serializeThemeChoice(next, appearance), workspaceId);
   }, [workspaceId]);
 
@@ -131,7 +132,7 @@ export function WorkspaceAppearanceSection(): JSX.Element {
           {isDefault && (
             // Distinguishes "the workspace chose Avarok Purple" from "nobody has
             // chosen, so the default is standing in".
-            <p className="text-xs text-muted-foreground">Default — not set for this workspace yet</p>
+            <p className="text-xs text-muted-foreground">Default. Not set for this workspace yet.</p>
           )}
         </div>
         <Button

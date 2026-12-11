@@ -43,6 +43,7 @@ function peerGroupFiles(io: PeerGroupChatIO, groupName: string): FilePort {
   return {
     modes: ['members'],
     destination: `Offered to each member of ${groupName} directly, encrypted end to end.`,
+    endToEnd: true,
     dialogKey: null,
     send: async (file: File): Promise<FileSendReceipt> => { await io.share(file); return { outcome: 'offered' }; },
     // A member's copy arrives as an ordinary offer in their chat with the sender.
@@ -78,6 +79,8 @@ export function createPeerGroupTransport({ groupId, groupName, self, sendGate, i
     sendGate,
     history: withSendNotes(history.port, groupId, memberName),
     ...ports,
+    // The group wire carries plain text and nothing beside it.
+    previews: null,
     // Named from the group's own member list, the way the avatars are, so a reactor reads the same here as in the sidebar.
     reactorName: (cid: bigint): string => {
       if (self !== null && cid === self.cid) return 'You';
