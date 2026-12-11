@@ -172,7 +172,7 @@ function Header() {
       <TooltipProvider>
         <WorkspaceContext.Provider value={{ state }}>
           <PermissionsProvider>
-          <P2PChatHeader recent={null} onBack={null}
+          <P2PChatHeader onBack={null}
             peerName={LONG_PEER} peerUsername={LONG_PEER} peerPresence={null} peerTyping={false} isConnected isRegistered paused={false}
             connectionRoute={{ path: 'server_relay', upgrading: false }} supervisor={null}
             onSettingsClick={() => {}} onOpenFiles={() => {}} onShare={() => {}}

@@ -104,7 +104,7 @@ function ChatUx({ markAt }) {
     // Short where it opens on the unread: eight one-line messages must be more than it can show, at any width.
     <div style={{ height: markAt < MARKS['chat-ux-read'] ? 'min(100vh, 460px)' : '100vh' }} className="bg-background">
       <ConfirmDialogProvider><TooltipProvider>
-        <ChatPane headerCarriesRecent={false} transport={transport} pause={null} header={() => null} titleBarNote={null} />
+        <ChatPane transport={transport} pause={null} header={() => null} titleBarNote={null} />
       </TooltipProvider></ConfirmDialogProvider>
     </div>
   );

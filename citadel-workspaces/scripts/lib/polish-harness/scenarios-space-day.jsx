@@ -40,7 +40,7 @@ const CALENDAR = 'net.avarok.calendar';
 const CHANNEL = 'space-day-channel';
 const TAB_KEYS = { page: 'content', chat: 'chat', calendar: `app:${CALENDAR}` };
 const config = (type, label, plural, icon) => ({ type_name: type, icon, label, plural_label: plural, name_placeholder: '', description_placeholder: '' });
-const SCHEMA = { rules: [{ parent_type: 'Workspace', allowed_child_types: ['Space'] }, { parent_type: 'Space', allowed_child_types: ['Space'] }], entity_type_configs: [config('Workspace', 'Workspace', 'Workspaces', 'building-2'), config('Space', 'Space', 'Spaces', 'folder')] };
+const SCHEMA = { id: 'default', name: 'Default Schema', max_depth: null, rules: [{ parent_type: 'Workspace', allowed_child_types: ['Space'] }, { parent_type: 'Space', allowed_child_types: ['Space'] }], entity_type_configs: [config('Workspace', 'Workspace', 'Workspaces', 'building-2'), config('Space', 'Space', 'Spaces', 'folder')] };
 const NODES = Object.fromEntries([
   treeNode('eng', WORKSPACE_ROOT_ID, 'Space', 'Engineering'),
   { ...treeNode('rel', 'eng', 'Space', 'Platform reliability'), chat_enabled: true, chat_channel_id: CHANNEL },
@@ -108,7 +108,7 @@ const DESIGN_SYNC = {
 const TODAY = [{ id: 'e1', title: 'Importer capacity check', startMs: at(300), time: '2:00 PM', nodeId: WORKSPACE_ROOT_ID, cancelled: false }];
 /** Today's events as the Calendar would report them: handed in once, as TodayEvents does. */
 function Today({ onEvents }) { useEffect(() => { onEvents(q('quiet', '0') === '1' ? [] : TODAY); return () => onEvents([]); }, [onEvents]); return null; }
-const ROSTER = (empty) => ({ members: empty ? PEOPLE.slice(0, 1) : PEOPLE, isLoadingMembers: false, membersUnavailable: false, membersHidden: false });
+const ROSTER = (empty) => ({ members: empty ? PEOPLE.slice(0, 1) : PEOPLE, isLoadingMembers: false, membersUnavailable: false, membersHidden: false, reloadMembers: NOTHING });
 /** What stands above Home's page: the strip, or a new workspace's list for someone who can do every step. */
 function AboveHome({ empty }) {
   // The hide choice as the app holds it, without the browser's store behind it: hidden for this page's life.
@@ -116,7 +116,7 @@ function AboveHome({ empty }) {
   if (!empty) return <HomeTop page={{ canEdit: false, written: true, startEditing: NOTHING, roster: ROSTER(false) }} today={(props) => <Today {...props} />} setup={{ hidden, hide: () => setHidden(true) }} />;
   if (hidden) return null;
   const steps = setupSteps({ workspaceName: 'Tidewater Labs', spaces: 0, members: 1, rosterKnown: true, homeWritten: false, levelName: 'space', can: { createSpace: true, invite: true, writeHome: true } });
-  return <div className="page-column flex flex-col gap-[12px] pt-[24px]" data-testid="home-top"><SetupList workspaceName="Tidewater Labs" steps={steps} onStep={(id) => { if (id !== 'home') requestSetup(id); }} onHide={() => setHidden(true)} /></div>;
+  return <div className="page-column flex flex-col gap-[12px] pt-[24px]" data-testid="home-top"><SetupList workspaceName="Tidewater Labs" steps={steps} onStep={(id) => { if (id === 'space' || id === 'invite') requestSetup(id); }} onHide={() => setHidden(true)} /></div>;
 }
 
 const WRITER = { writeNodeTabs: async () => {}, setDefaultAppTabs: async () => {} };
@@ -150,8 +150,8 @@ function Day({ tab, node: asked, empty }) {
     <MemoryRouter initialEntries={[`/workspace?nodeId=${node}`]}>
       <WorkspaceProvider state={state}><PermissionsProvider><ConfirmDialogProvider><TooltipProvider>
         <AppLayout>
-          <OfficeLayout title={name} nodeId={node} roster={{ members: empty ? PEOPLE.slice(0, 1) : PEOPLE, isLoadingMembers: false, membersUnavailable: false, membersHidden: false }} isEditing={false} onEditToggle={NOTHING} canEdit>
-            <Tabs nodeId={node} contentView={root ? <><AboveHome empty={empty} />{page}</> : page} chatChannelId={CHANNEL} nodeId={node} roomName={name}
+          <OfficeLayout title={name} nodeId={node} roster={{ members: empty ? PEOPLE.slice(0, 1) : PEOPLE, isLoadingMembers: false, membersUnavailable: false, membersHidden: false, reloadMembers: NOTHING }} isEditing={false} onEditToggle={NOTHING} canEdit>
+            <Tabs contentView={root ? <><AboveHome empty={empty} />{page}</> : page} chatChannelId={CHANNEL} nodeId={node} roomName={name}
               currentUserId="mara" currentUserName="Mara Lindqvist" currentUserCid={1n} rules={null} onAdd={NOTHING} appPanel={() => <div className="p-[16px]">The calendar.</div>} />
           </OfficeLayout>
         </AppLayout>

@@ -15,9 +15,6 @@
   "scripts/lib/polish-harness/scenarios-app-toolbar.jsx": {
     "TS18047": 1
   },
-  "scripts/lib/polish-harness/scenarios-at-rest.jsx": {
-    "TS2345": 1
-  },
   "scripts/lib/polish-harness/scenarios-chat-files.jsx": {
     "TS2345": 1,
     "TS2322": 1

@@ -29,10 +29,10 @@ const BLOCKS = [
 const TEXTS = [['reported', 'markdown', REPORTED], ['plain', 'text', 'Two lines, and\nhttps://example.com/a-page. Or ada@example.com'], ['long', 'text', LONG], ['longmd', 'markdown', `See ${LONG} today`], ['blocks', 'markdown', BLOCKS]];
 
 /** Each entry once from the peer and once from the reader. */
-export const bothWays = (entries) => entries.flatMap(([name, message_type, content, link_preview], i) => [PEER, ME].map((from, j) => authored({
+export const bothWays = (entries) => entries.flatMap(([name, message_type, content, link_preview], i) => [PEER, ME].map((from, j) => ({ ...authored({
   id: `${name}-${from === ME ? 'own' : 'peer'}`, content, sender_cid: from, recipient_cid: from === ME ? PEER : ME,
-  timestamp: NOON + (i * 2 + j) * 60_000, index: i * 2 + j, status: 'read', message_type, link_preview, reply_to: name === 'plain' ? 'reported-peer' : undefined,
-}, { cid: ME, username: 'me', displayName: 'Me' }, { cid: PEER, name: 'Ada', username: 'ada' })));
+  timestamp: NOON + (i * 2 + j) * 60_000, index: i * 2 + j, status: 'read', message_type, reply_to: name === 'plain' ? 'reported-peer' : undefined,
+}, { cid: ME, username: 'me', displayName: 'Me' }, { cid: PEER, name: 'Ada', username: 'ada' }), link_preview })));
 
 const MESSAGES = bothWays(TEXTS);
 

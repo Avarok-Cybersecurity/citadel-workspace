@@ -90,7 +90,7 @@ function Page() {
           <TooltipProvider>
             <ConfirmDialogProvider>
               <header className="h-[3.5rem] border-b border-border" aria-label="The app's header" />
-              <OfficeLayout title="Platform" nodeId="n1" roster={{ members: [], isLoadingMembers: false, membersUnavailable: false, membersHidden: false }} isEditing={false} onEditToggle={() => {}} canEdit={false} editDeniedReason="Read only here">
+              <OfficeLayout title="Platform" nodeId="n1" roster={{ members: [], isLoadingMembers: false, membersUnavailable: false, membersHidden: false, reloadMembers: () => {} }} isEditing={false} onEditToggle={() => {}} canEdit={false} editDeniedReason="Read only here">
                 {glue === null ? <p>Loading the calendar</p> : <Tabs glue={glue} />}
               </OfficeLayout>
             </ConfirmDialogProvider>

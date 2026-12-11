@@ -9,14 +9,17 @@ import { MemoryRouter } from 'react-router-dom';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { ConfirmDialogProvider } from '@/components/shared/confirm-dialog';
 import { FirstScreen } from '@/components/first-screen/FirstScreen';
+import { notificationService } from '@/lib/notification-service';
 
 const NOTHING = () => {};
 const LIVE = { cid: 42n, username: 'mara', server_address: 'wss://tidewater.work.avarok.net/', server_host: 'tidewater.work.avarok.net', peer_connections: {}, workspaceName: 'mara', storedSessionIndex: 0 };
+/** @type {import('@/lib/first-screen/saved-accounts').SavedAccountCard[]} */
 const SAVED = [
   { username: 'mara.lindqvist', server: 'harbor-studio.work.avarok.net', person: 'mara.lindqvist', workspace: 'Harbor Studio', state: 'out' },
   { username: 'm.lindqvist-contractor-account', server: 'a-very-long-workspace-address.research-and-development.example.org:12349', person: 'Mara Lindqvist of the Platform Reliability Group', workspace: null, state: 'out' },
 ];
 
+/** @returns {import('@/components/first-screen/use-first-screen-accounts').FirstScreenAccounts} */
 function accounts(count) {
   const sessions = count > 0 ? [LIVE] : [];
   const saved = SAVED.slice(0, Math.max(0, count - 1));
@@ -24,7 +27,7 @@ function accounts(count) {
     live: {
       sessions, answered: true, disconnectTarget: null, setDisconnectTarget: NOTHING, glowingSessionCid: null, notificationCounts: new Map([['42', 3]]),
       loadingModal: { open: false, status: 'disconnecting', workspaceName: '' }, loadActiveSessions: async () => {}, handleNavigate: async () => {}, handleDisconnect: NOTHING,
-      handleConfirmDisconnect: async () => {}, handleLoadingComplete: NOTHING, signInRequest: null, clearTakeover: NOTHING,
+      handleConfirmDisconnect: async () => {}, handleLoadingComplete: NOTHING, notificationService, signInRequest: null, clearTakeover: NOTHING,
     },
     // The signed-in account's workspace is remembered by name, as is the first saved one's; the last was never opened here.
     saved, personOf: () => 'Mara Lindqvist', workspaceOf: () => 'Tidewater Labs', unreadable: false, count: sessions.length + saved.length,
