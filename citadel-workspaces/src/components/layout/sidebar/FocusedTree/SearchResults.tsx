@@ -19,7 +19,7 @@ interface SearchResultsProps {
 export function SearchResults({ results, isMobile, onSelect }: SearchResultsProps): JSX.Element {
   const [showAll, setShowAll] = useState<boolean>(false);
   if (results.length === 0) {
-    return <p className="px-3 py-2 text-sm text-muted-foreground" data-testid="tree-search-empty">No matching nodes</p>;
+    return <p className="px-3 py-2 text-sm text-muted-foreground" data-testid="tree-search-empty">No matching spaces</p>;
   }
   const shown: SearchResult[] = showAll ? results : results.slice(0, SEARCH_RESULT_CAP);
   return (

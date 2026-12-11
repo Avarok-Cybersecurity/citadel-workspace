@@ -215,7 +215,7 @@ export function TreeNodesSection({
                           selectedId={selected.id}
                           isMobile={isMobile}
                           actions={{ onNodeEdit, onNodeDelete: onNodeDelete ? setNodeToDelete : undefined, onNodeCreate: createUnder, onNewDocument, onNewAppPage, onAdminSettings, onSetDefault, onMoveNode }}
-                          // "Add Child" and the Add rows are the same request; not offered when it would be refused.
+                          // "Add space" and the Add rows are the same request; not offered when it would be refused.
                           canAdd={Boolean(onNodeCreate) && createBlockedReason === null}
                           onSelect={handleNodeSelect}
                           onAdd={createUnder}

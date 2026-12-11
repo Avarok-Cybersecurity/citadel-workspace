@@ -11,7 +11,6 @@ import { ChevronDown, ChevronRight, Star } from 'lucide-react';
 import { forwardRef, type ForwardedRef, type ForwardRefExoticComponent, type RefAttributes } from 'react';
 import { motion, type MotionValue } from 'framer-motion';
 import { cn } from '@/lib/utils';
-import { getEntityTypeString } from '@/lib/entity-type-registry';
 import { nodeIcon } from '@/lib/citadel-apps/node-icon';
 import { rowClass } from '../selected-row';
 import type { DomainNode } from '../tree-node-types';
@@ -20,8 +19,9 @@ import { ITEM_CLASS, PresenceScope, useRowItem, useFadeOut, useLeaving } from '.
 import { Unfold } from './tree-boxes';
 import { NodeActionsMenu, type NodeActions } from './NodeActionsMenu';
 import { ChildList } from './ChildRows';
-import { childCountLabel, rootLabel } from './level-labels';
+import { childCountLabel, levelLabel, rootLabel } from './level-labels';
 import { TreeRow } from './TreeRow';
+import { midSentence } from '@/lib/level-text';
 
 interface SiblingRowProps {
   node: DomainNode;
@@ -88,7 +88,7 @@ export const SiblingRow: ForwardRefExoticComponent<SiblingRowProps & RefAttribut
             {node.is_default && (
               <Star
                 className="h-3 w-3 shrink-0 fill-warning text-warning-emphasis"
-                aria-label={`Default ${getEntityTypeString(node.entity_type).toLowerCase()}`}
+                aria-label={`Default ${midSentence(levelLabel(node))}`}
               />
             )}
           </span>

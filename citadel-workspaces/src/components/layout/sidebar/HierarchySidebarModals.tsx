@@ -44,8 +44,8 @@ export function HierarchySidebarModals({
   newDocument,
   newAppPage,
 }: HierarchySidebarModalsProps): JSX.Element {
-  const adminEntityType: string = adminNode
-    ? getEntityTypeString(adminNode.entity_type).toLowerCase()
+  const adminEntityType: string = adminNode && adminNode.entity_type !== 'Workspace'
+    ? getEntityTypeString(adminNode.entity_type)
     : 'workspace';
 
   return (

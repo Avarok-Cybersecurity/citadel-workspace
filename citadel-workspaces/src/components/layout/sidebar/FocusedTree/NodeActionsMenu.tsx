@@ -1,5 +1,5 @@
 /**
- * A node's ⋯ menu: Edit, Admin Settings, Add Child, New document, New app page…, Move…, Share…, Set as Default, Delete.
+ * A node's ⋯ menu: Edit, Admin Settings, Add space, New document, New app page…, Move…, Share…, Set as Default, Delete.
  *
  * Lifted verbatim out of the recursive TreeNodeItem when the sidebar became a
  * focused tree, so the items, their order and their testids are the ones every
@@ -17,7 +17,8 @@ import {
   Blocks,
 } from 'lucide-react';
 import { documentPlacement, type DocumentPlacement } from '@/components/documents/document-placement';
-import { getEntityTypeString } from '@/lib/entity-type-registry';
+import { midSentence } from '@/lib/level-text';
+import { addChildLabel, levelLabel } from './level-labels';
 import { Button } from '@/components/ui/button';
 import {
   DropdownMenu,
@@ -58,7 +59,8 @@ export function NodeActionsMenu({
   onNewDocument,
   onNewAppPage,
 }: NodeActionsMenuProps): JSX.Element {
-  const typeName: string = getEntityTypeString(node.entity_type);
+  const level: string = midSentence(levelLabel(node));
+  const addLabel: string | null = addChildLabel(node);
   const placement: DocumentPlacement = documentPlacement(node.allowed_child_types ?? [], node.name);
   // Every real node can be shared; the synthetic root is the workspace itself.
   const share: ShareLauncher = useShareLauncher();
@@ -83,7 +85,7 @@ export function NodeActionsMenu({
               onClick={() => onNodeEdit(node)}
               data-testid={`edit-node-${node.id}`}
             >
-              Edit {typeName}
+              Edit {level}
             </DropdownMenuItem>
           )}
           {onAdminSettings && (
@@ -95,13 +97,13 @@ export function NodeActionsMenu({
               Admin Settings
             </DropdownMenuItem>
           )}
-          {onNodeCreate && node.allowed_child_types && node.allowed_child_types.length > 0 && (
+          {onNodeCreate && addLabel !== null && (
             <DropdownMenuItem
               onClick={() => onNodeCreate(node.id)}
               data-testid={`create-child-${node.id}`}
             >
               <Plus className="h-4 w-4 mr-2" />
-              Add Child
+              {addLabel}
             </DropdownMenuItem>
           )}
           {onNewDocument && (
@@ -160,7 +162,7 @@ export function NodeActionsMenu({
                 className="text-destructive-emphasis hover:text-destructive-emphasis hover:bg-destructive/15"
                 data-testid={`delete-node-${node.id}`}
               >
-                Delete {typeName}
+                Delete {level}
               </DropdownMenuItem>
             </>
           )}

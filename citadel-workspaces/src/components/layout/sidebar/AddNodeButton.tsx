@@ -3,7 +3,7 @@ import { Button } from "@/components/ui/button";
 import { BlockedReason } from '@/components/shared/BlockedReason';
 import { permits, type UsePermissionResult } from "@/hooks/use-permission-result";
 
-const NO_TREE_EDIT: string = 'You do not have permission to add offices or rooms here. An administrator can grant it.';
+const NO_TREE_EDIT: string = 'You do not have permission to add spaces here. An administrator can grant it.';
 
 /**
  * Why creating cannot succeed, or null when it can: it needs the tree schema
@@ -20,7 +20,7 @@ interface AddNodeButtonProps {
   onClick: () => void;
   /** Null when the button may be pressed; otherwise why it may not, shown as its title. */
   blockedReason: string | null;
-  /** What pressing it does, e.g. "Add Room to Flex HQ"; the accessible name and the title. */
+  /** What pressing it does, e.g. "Add space to Flex HQ"; the accessible name and the title. */
   label: string;
   testId: string;
 }

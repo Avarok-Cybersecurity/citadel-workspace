@@ -45,8 +45,8 @@ describe('an empty workspace', () => {
 
   it('offers the schema\'s top-level type, by its live name, to someone who may add', () => {
     renderHierarchy([]);
-    expect(screen.getByTestId(`add-child-row-${WORKSPACE_ROOT_ID}`)).toHaveTextContent('Add Region');
-    expect(screen.getByTestId('add-node-button')).toHaveAccessibleName(/Add Region to Lexelnet/);
+    expect(screen.getByTestId(`add-child-row-${WORKSPACE_ROOT_ID}`)).toHaveTextContent('Add region');
+    expect(screen.getByTestId('add-node-button')).toHaveAccessibleName(/Add region to Lexelnet/);
     expect(screen.getByTestId('tree-empty')).toHaveTextContent(/Click the \+ button/);
   });
 
