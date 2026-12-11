@@ -84,10 +84,10 @@ export class ReconnectBackoff {
   }
 
   /**
-   * The network came back: what failed while it was gone says nothing about now, so the next
-   * attempt is admitted at once. A failure after it starts the spacing over.
+   * The network came back, or a person asked: what failed before says nothing about now, so the
+   * next attempt is admitted at once. A failure after it starts the spacing over.
    */
-  networkReturned(): void {
+  startOver(): void {
     this.failures = 0;
     this.lastEndedAt = null;
   }

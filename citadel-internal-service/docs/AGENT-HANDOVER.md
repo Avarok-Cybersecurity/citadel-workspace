@@ -166,7 +166,8 @@ again; where another tab has it, this one follows that tab. After a second attem
 that could not read it, the page offers to go on with the installed agent, which has just answered,
 and says what that may cost (`goOnWithoutTheBrowsers`): that agent takes a lease above the
 browser's and goes past the message numbers the browser may have used. The browser's store is left
-as it is, and nothing is copied to it. A later page that can read it gives back what it has: a
+as it is, and nothing is copied to it. The tab keeps the choice over a page load, until the store
+opens again. A later page that can read it gives back what it has: a
 record the installed agent changed since stays, one it left alone is taken.
 
 A repeated hand-back (the page closed before the first mirror) carries the generations the installed agent already has, and leaves alone

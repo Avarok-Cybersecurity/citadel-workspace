@@ -121,7 +121,6 @@ describe('a page that finds the installed agent', () => {
     expect(toasts).toEqual(['The Citadel Agent did not take over']);
   });
 
-  // Last: the choice holds for as long as the page lives, and this file is one page.
   it('counts the attempts that could not read the browser’s store, and goes on without it once told to', async () => {
     unreadable = true;
     await expect(opened()).rejects.toBeInstanceOf(BrowserStoreUnreadError);
@@ -137,5 +136,16 @@ describe('a page that finds the installed agent', () => {
     expect((await opened()).mode).toBe('loopback');
     expect(log).toEqual(['open loopback-websocket', 'installed ImportAccountRecords']);
     expect(unreadBrowserStore.failures()).toBe(0);
+    await opened();
+    expect(unreadBrowserStore.goesOnWithoutIt(), 'a second socket asks nobody again').toBe(true);
+
+    // It opens again: what it has goes back, and the next time it does not, the person is asked anew.
+    unreadable = false;
+    log.length = 0;
+    await opened();
+    expect(log).toContain('browser ExportAccountRecords');
+    letGoOfTheInstalledAgent();
+    unreadable = true;
+    await expect(opened()).rejects.toBeInstanceOf(BrowserStoreUnreadError);
   });
 });

@@ -123,11 +123,11 @@ export class WebSocketInitialization {
     if (this.leadershipListenerRegistered) return;
     this.leadershipListenerRegistered = true;
 
-    installLeadershipListener({
-      createWebSocketAsLeader: () => this.createWebSocketAsLeader(),
-      closeLeaderClient: () => this.closeLeaderClient(),
-    });
+    installLeadershipListener({ createWebSocketAsLeader: () => this.createWebSocketAsLeader(), closeLeaderClient: () => this.closeLeaderClient() });
   }
+
+  /** A person asked to be connected: not after the pause the page leaves by itself. */
+  reconnectNow(): Promise<void> { return this.reconnect.now(); }
 
   /** Initialize as follower (no WebSocket). */
   initializeAsFollower(): void {
