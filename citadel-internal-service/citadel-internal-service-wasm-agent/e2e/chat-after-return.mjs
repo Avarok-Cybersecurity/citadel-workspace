@@ -89,14 +89,16 @@ try {
     if (!back.everUsed || back.kind !== 'given-back') throw new Error('the browser gave nothing back');
     await signedInAgain(alice, STEP_MS);
     await reconnected(alice, bob, STEP_MS);
+    // The browser's agent had 2 and 3 to itself.
+    const { left } = await alice.page.evaluate((t) => window.e2e.moveMessages(t), LEASE_TTL_MS);
+    if (left.length > 0) throw new Error(`conversations left in the browser: ${JSON.stringify(left)}`);
     for (const n of [4, 5]) {
         await says(alice, bob, `a${n}`, STEP_MS);
         await says(bob, alice, `b${n}`, STEP_MS);
     }
     const turns = (...ns) => ns.flatMap((n) => [`a${n}`, `b${n}`]);
     await shows(bob, alice, turns(1, 2, 3, 4, 5));
-    // Each agent keeps the messages of its own turns: 2 and 3 are in the browser's store.
-    await shows(alice, bob, turns(1, 4, 5));
+    await shows(alice, bob, turns(1, 2, 3, 4, 5));
     step('all', 'PASS: the chat went there and back, each message once and in order');
 } catch (err) {
     failed = true;
