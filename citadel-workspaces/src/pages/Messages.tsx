@@ -1,18 +1,14 @@
-import { isPlaceholderName } from '@/lib/peer-display';
 import { useSelfName, type SelfName } from '@/hooks/use-self-name';
 import { selfCid } from '@/lib/tab-identity';
 import { P2PPeerList } from "@/components/p2p/P2PPeerList";
 import { P2PChat } from "@/components/p2p/P2PChat";
 import { useLocation, useNavigate } from "react-router-dom";
 import { MessageCircle, Shield } from "lucide-react";
-import { useState, useEffect, useMemo } from "react";
+import { useState, useEffect } from "react";
 import { connectionManager } from "@/lib/connection";
-import { useRegisteredPeers } from "@/hooks";
-import { peerDisplayName } from "@/lib/peer-display";
 import { tryParseCid } from '@/lib/utils/cid-utils';
-import { workspacePeerWithCid } from '@/lib/workspace-peers';
 import type { NavigateFunction } from 'react-router';
-import type { RegisteredPeer } from '@/hooks/use-registered-peers';
+import { useChatPeer, type ChatPerson } from '@/hooks/use-chat-peer';
 
 const Messages: () => JSX.Element = (): JSX.Element => {
   const location: ReturnType<typeof useLocation> = useLocation();
@@ -27,7 +23,6 @@ const Messages: () => JSX.Element = (): JSX.Element => {
   const channel: string | null = tryParseCid(channelParam) === undefined ? null : channelParam;
   const [selectedPeerCid, setSelectedPeerCid] = useState<string | null>(channel);
   const parsedPeerCid: bigint | undefined = tryParseCid(selectedPeerCid);
-  const { registeredPeers } = useRegisteredPeers();
 
   // The tab's identity first, the connection's second -- see selfCid. The
   // connection's alone gated the whole chat, and the tab identity is what
@@ -36,17 +31,8 @@ const Messages: () => JSX.Element = (): JSX.Element => {
   const currentUserCid: bigint | undefined = selfCid(self, connectionManager.getConnectionInfo());
   const currentUserName: string = self.name || 'You';
 
-  // The roster key for the peer's picture and their connect request; `selectedPeerName` below is
-  // a display name. A contact's, else -- a colleague not connected yet -- the agent's listing.
-  const selectedPeerUsername: string | undefined = useMemo((): string | undefined => {
-    const username: string | undefined = registeredPeers.find((p: RegisteredPeer) => p.cid === selectedPeerCid)?.username
-      ?? (parsedPeerCid === undefined ? undefined : workspacePeerWithCid(parsedPeerCid)?.username);
-    return isPlaceholderName(username) ? undefined : username;
-  }, [selectedPeerCid, parsedPeerCid, registeredPeers]);
-
-  // peerDisplayName, not a truncated CID: the decimal prefix is unreadable and
-  // identical for peers whose CIDs share leading digits. See lib/peer-display.
-  const selectedPeerName: string = selectedPeerCid ? peerDisplayName({ cid: selectedPeerCid, username: selectedPeerUsername }) : '';
+  // Their name for reading, and their username for the picture and the connect request.
+  const { name: selectedPeerName, username: selectedPeerUsername }: ChatPerson = useChatPeer(parsedPeerCid, null);
 
   // Sync URL param with selected peer
   useEffect(() => {
