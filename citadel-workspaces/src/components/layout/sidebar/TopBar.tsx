@@ -7,6 +7,7 @@ import { CitadelLogo } from '@/components/brand/CitadelLogo';
 import { BRAND_NAME } from '@/components/brand/artwork/brand-rules.generated';
 import { WorkspaceSwitcher } from "./WorkspaceSwitcher";
 import { AdminMenuRows } from "./AdminMenuRows";
+import { TopBarSearch } from "@/components/search/TopBarSearch";
 import { useInstallAction } from "@/components/pwa/use-install-action";
 import {
   DropdownMenu,
@@ -17,7 +18,6 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
-
 import NotificationCenter from "@/components/notification/NotificationCenter";
 import { useWorkspace } from '@/contexts/WorkspaceContext';
 import { SettingsModal } from "@/components/SettingsModal";
@@ -119,9 +119,9 @@ export const TopBar = ({ currentWorkspace }: TopBarProps): JSX.Element => {
         <CitadelLogo variant="mark" height={26} className="mr-1 hidden shrink-0 sm:inline-flex" />
         <WorkspaceSwitcher workspaceName={workspaceName} adminRows={<AdminMenuRows />} />
       </div>
-      {/* shrink-0: these controls are the way out of the app and must never be
-          what gives way when space runs short. */}
-      <div className="flex items-center space-x-2 flex-shrink-0">
+      {/* shrink-0: the way out of the app never gives way. Search leads: in the middle on a desktop. */}
+      <div className="flex items-center space-x-2 flex-shrink-0 md:flex-1 md:justify-end">
+        <div className="md:mr-auto"><TopBarSearch /></div>
         {/* Internal multi-tab state: shown only with Settings -> Advanced -> Dev mode on. */}
         <DevModeOnly><LeaderIndicator /></DevModeOnly><TopBarAgentDownloadChip />
         <NotificationCenter />

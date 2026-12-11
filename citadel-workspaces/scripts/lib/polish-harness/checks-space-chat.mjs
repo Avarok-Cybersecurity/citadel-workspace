@@ -89,4 +89,46 @@ async function theSidebarStartsWithHomeAndFiles({ page, url, viewport }) {
   if (viewport.width < 600) assert.ok(read.small.every((h) => h >= 44), `Home and Files are ${read.small.join(' and ')}px tall on a phone`);
 }
 
-export const SPACE_CHAT_CHECKS = { theListHasTheScreen, theSpaceHasOneMenu, theSidebarStartsWithHomeAndFiles };
+/**
+ * One search, in the top bar: a field in the middle on a desktop, a 44px button on a phone, covering
+ * nothing beside it. Open, it finds a space as it is typed; on a phone it is the whole screen, its
+ * field is 16px (no zoom on focus), every result is a touch target and nothing scrolls sideways.
+ */
+async function searchIsInTheTopBar({ page, url, viewport }) {
+  await page.goto(`${url('space-day')}&tab=chat`);
+  const button = page.getByTestId('top-bar-search');
+  await button.waitFor();
+  await settled(page);
+  const phone = viewport.width < 600;
+  const bar = await page.evaluate(() => {
+    const box = (el) => { const b = el.getBoundingClientRect(); return { left: b.left, right: b.right, top: b.top, bottom: b.bottom, width: b.width, height: b.height }; };
+    const header = document.querySelector('header[data-surface="topbar"]');
+    return { search: box(document.querySelector('[data-testid="top-bar-search"]')), others: [...header.querySelectorAll('button')].filter((b) => b.dataset.testid !== 'top-bar-search').map(box) };
+  });
+  const hit = bar.others.find((o) => o.left < bar.search.right - 0.5 && bar.search.left < o.right - 0.5 && o.top < bar.search.bottom - 0.5 && bar.search.top < o.bottom - 0.5);
+  assert.equal(hit, undefined, 'the search button covers another control of the top bar');
+  if (phone) assert.ok(bar.search.width >= 43.5 && bar.search.height >= 43.5, `the search button is ${Math.round(bar.search.width)}x${Math.round(bar.search.height)} on a phone`);
+  else assert.ok(bar.search.width >= 240 && Math.abs((bar.search.left + bar.search.right) / 2 - viewport.width / 2) < viewport.width * 0.2, `the search field is ${Math.round(bar.search.width)}px wide at ${Math.round(bar.search.left)}, not in the middle of the bar`);
+  await button.click();
+  const input = page.getByTestId('search-input');
+  await input.fill('rel');
+  await page.getByRole('option', { name: /Release train/ }).waitFor();
+  await settled(page);
+  const m = await page.evaluate(() => {
+    const d = document.querySelector('[data-testid="search-dialog"]').getBoundingClientRect();
+    return {
+      dialog: { left: d.left, top: d.top, width: d.width, height: d.height }, font: parseFloat(getComputedStyle(document.querySelector('[data-testid="search-input"]')).fontSize),
+      rows: [...document.querySelectorAll('[role="option"]')].map((o) => o.getBoundingClientRect().height), sideways: document.documentElement.scrollWidth > innerWidth + 0.5,
+      text: document.querySelector('[data-testid="search-dialog"]').innerText,
+    };
+  });
+  assert.ok(m.font >= 16, `the search field's text is ${m.font}px`);
+  assert.ok(!m.sideways, 'the page scrolls sideways with search open');
+  assert.ok(!/message/i.test(m.text.replace(/Open Messages/g, '')), 'search speaks of messages it cannot search');
+  if (phone) {
+    assert.ok(m.dialog.left <= 0.5 && m.dialog.top <= 0.5 && m.dialog.width >= viewport.width - 0.5 && m.dialog.height >= viewport.height - 0.5, `search is ${Math.round(m.dialog.width)}x${Math.round(m.dialog.height)} on a phone, not the whole screen`);
+    assert.ok(m.rows.every((h) => h >= 43.5), `a result is ${Math.round(Math.min(...m.rows))}px tall on a phone`);
+  } else assert.ok(m.dialog.left >= 0 && m.dialog.left + m.dialog.width <= viewport.width && m.dialog.top + m.dialog.height <= viewport.height, 'the search panel leaves the window');
+}
+
+export const SPACE_CHAT_CHECKS = { theListHasTheScreen, theSpaceHasOneMenu, theSidebarStartsWithHomeAndFiles, searchIsInTheTopBar };
