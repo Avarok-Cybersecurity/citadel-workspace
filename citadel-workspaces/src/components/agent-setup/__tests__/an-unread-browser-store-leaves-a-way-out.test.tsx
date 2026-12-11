@@ -28,6 +28,8 @@ describe('what this browser saved cannot be read', () => {
     unread(store);
     expect(screen.getByRole('alert').textContent).toContain(COPY.heading);
     expect(screen.getByTestId('browser-store-unread').textContent).toContain(COPY.goOn);
+    // That agent keeps no sign-in of its own: one that started anew has none to go on with.
+    expect(COPY.goOn).toMatch(/sign in again/);
     ended(store, new Error('the agent does not answer'));
     expect(screen.queryByTestId('browser-store-unread')).toBeNull();
     unread(store);

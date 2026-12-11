@@ -62,7 +62,7 @@ export const AGENT_SETUP_COPY = {
   unreadBrowserStore: {
     heading: 'Citadel can’t read what it saved in this browser',
     waiting: 'Nothing is sent until it can, so that nothing is lost. Citadel keeps trying, and reloading the page may help.',
-    goOn: 'You can also go on with the Citadel Agent on this computer. Messages you wrote in this browser that had not gone out may not be sent, and messages that only arrived here may be missing. What this browser saved is not deleted.',
+    goOn: 'You can also go on with the Citadel Agent on this computer. Messages you wrote in this browser that had not gone out may not be sent, and messages that only arrived here may be missing. You may have to sign in again. What this browser saved is not deleted.',
     goOnButton: 'Continue with the Citadel Agent',
     connecting: 'Connecting…',
   },
