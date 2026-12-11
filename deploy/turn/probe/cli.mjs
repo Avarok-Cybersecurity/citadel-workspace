@@ -87,6 +87,8 @@ const closedStepsOf = async (server) =>
         const peer = await udpPeer({ family, stun: address, port: 0, timeoutMs: TIMEOUT_MS });
         try {
           return (await peer.publicAddress()).ip !== undefined;
+        } catch {
+          return false;
         } finally {
           peer.close();
         }

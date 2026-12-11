@@ -62,8 +62,8 @@ async function streamLink({ transport, host, ip, port, ca, timeoutMs }) {
 
 /** A UDP socket outside the server, on `port` (0: any); `stun` (`{ip, port}`) tells it its own public address. */
 export async function udpPeer({ family, stun, port, timeoutMs }) {
-  const socket = dgram.createSocket(family === 6 ? "udp6" : "udp4");
-  await new Promise((ok) => socket.bind(port, ok));
+  const socket = dgram.createSocket(family === 6 ? { type: "udp6", ipv6Only: true } : "udp4");
+  await new Promise((ok, fail) => (socket.once("error", fail), socket.bind(port, () => (socket.off("error", fail), ok()))));
   socket.on("error", () => {});
   const sendTo = (to, bytes) => socket.send(bytes, to.port, to.ip, () => {});
   const receive = (accepts, ms) =>

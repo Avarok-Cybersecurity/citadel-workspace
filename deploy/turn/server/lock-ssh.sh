@@ -2,7 +2,7 @@
 # Key-only SSH on a relay server. Run as root by setup.sh, which holds a session open meanwhile:
 #
 #   lock-ssh.sh apply     write the settings, prove sshd will use them, reload, and put the old
-#                         ones back by itself in 5 minutes unless ...
+#                         ones back by itself 5 minutes after it began unless ...
 #   lock-ssh.sh keep      ... this runs: setup.sh calls it once a NEW key login has worked
 #   lock-ssh.sh restore   what the 5 minutes end in
 #
@@ -33,6 +33,13 @@ case "${1:-}" in
     home="$(getent passwd "$LOGIN" | cut -d: -f6)"
     ssh-keygen -lf "$home/.ssh/authorized_keys" >/dev/null 2>&1 || fail "$LOGIN has no usable authorized_keys: passwords stay on"
     grep -Eqi '^[[:space:]]*Include[[:space:]]+/etc/ssh/sshd_config\.d/\*\.conf' /etc/ssh/sshd_config || fail "sshd_config does not include sshd_config.d"
+    echo "keys that will open $LOGIN, and nothing else will:"
+    ssh-keygen -lf "$home/.ssh/authorized_keys"
+    # Armed before anything changes, so whatever goes wrong below is undone.
+    install -m 755 "$0" /usr/local/sbin/citadel-lock-ssh
+    systemctl stop citadel-ssh-restore.timer 2>/dev/null || true
+    systemd-run --quiet --collect --unit=citadel-ssh-restore --on-active=5min --setenv=SUDO_USER="$LOGIN" /usr/local/sbin/citadel-lock-ssh restore
+    trap 'rm -f "$OURS" "$CLOUD"' ERR EXIT
     # sshd keeps the FIRST value it reads, and reads these files in name order: 00- comes before
     # cloud-init's 50-, which turns passwords back on.
     umask 022
@@ -40,6 +47,7 @@ case "${1:-}" in
 # Written by deploy/turn/server/lock-ssh.sh.
 PubkeyAuthentication yes
 AuthenticationMethods publickey
+AuthorizedKeysFile .ssh/authorized_keys
 PasswordAuthentication no
 KbdInteractiveAuthentication no
 PermitEmptyPasswords no
@@ -52,15 +60,12 @@ AllowAgentForwarding no
 CONF
     # cloud-init writes its own file again on a new instance id; it should agree with ours.
     if [ -d /etc/cloud/cloud.cfg.d ]; then echo 'ssh_pwauth: false' > "$CLOUD"; fi
-    if ! sshd -t; then rm -f "$OURS" "$CLOUD"; fail "sshd refuses the configuration; nothing was changed"; fi
+    sshd -t || fail "sshd refuses the configuration; nothing was changed"
     for user in "$LOGIN" root; do
-      must_say "$user" "passwordauthentication no" "kbdinteractiveauthentication no" "permitrootlogin no" "pubkeyauthentication yes" "authenticationmethods publickey" \
-        || { rm -f "$OURS" "$CLOUD"; exit 1; }
+      must_say "$user" "passwordauthentication no" "kbdinteractiveauthentication no" "permitrootlogin no" "pubkeyauthentication yes" "authenticationmethods publickey"
     done
-    install -m 755 "$0" /usr/local/sbin/citadel-lock-ssh
-    systemctl stop citadel-ssh-restore.timer 2>/dev/null || true
-    systemd-run --quiet --unit=citadel-ssh-restore --on-active=5min --setenv=SUDO_USER="$LOGIN" /usr/local/sbin/citadel-lock-ssh restore
     systemctl reload ssh
+    trap - ERR EXIT
     echo "key-only SSH is on for 5 minutes, until a new login confirms it"
     ;;
   keep)

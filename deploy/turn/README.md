@@ -39,7 +39,7 @@ keys. That is symmetric, so a quantum computer does not break it.
 | `inventory.json` | the servers: names, addresses, hours for updates and reboots (never the same) |
 | `limits.mjs` | ports, limits, and the addresses nothing is relayed to |
 | `render.mjs` | turns those into coturn's configuration, the firewall and the update schedule |
-| `setup.sh` | sets up or updates one server: `ssh`, `relay`, `certificate` |
+| `setup.sh` | sets up or updates one server: `ssh`, `relay`, `reboot`, `certificate` |
 | `share-secret.sh` | copies a server's secret to GitHub without showing it |
 | `server/` | what is installed there |
 | `probe/cli.mjs` | checks the servers from outside, by relaying through them |
@@ -56,18 +56,22 @@ are given.
 2. **The relay.** `./setup.sh turn1 relay`, then `turn2`. It builds the pinned coturn, makes the
    server's secret there, and starts everything. The firewall too is dropped again in 5 minutes
    unless a new login gets through it.
-3. **DNS,** not proxied: `A` and `AAAA` for each `host`, to the addresses in `inventory.json`.
-4. **The certificate.** `./setup.sh turn1 certificate`, then `turn2`. It renews itself from then on,
+3. **Updates and a reboot.** `./setup.sh turn1 reboot`, then `turn2`: it waits for the server to come
+   back and checks that everything started by itself.
+4. **DNS,** not proxied: `A` and `AAAA` for each `host`, to the addresses in `inventory.json`.
+5. **The certificate.** `./setup.sh turn1 certificate`, then `turn2`. It renews itself from then on,
    without dropping a call.
-5. **Prove it** before anyone is given them, with each secret in the environment (`probe/cli.mjs`):
+6. **Prove it** before anyone is given them, with each secret in the environment (`probe/cli.mjs`):
    `relay`, `closed`, and both again with `--ipv6`.
-6. **The secrets.** `./share-secret.sh turn1`, then `turn2`, then `gh workflow run turn-secrets.yml`.
-7. **Use them.** List them in `TURN_POOL` and deploy.
+7. **The secrets.** `./share-secret.sh turn1`, then `turn2`, then `gh workflow run turn-secrets.yml`.
+8. **Use them.** List them in `TURN_POOL` and deploy.
 
 ## Staying up
 
-- **coturn dies:** systemd starts it again after one second, without limit, and at boot.
-- **It runs but does not answer:** `turn-watchdog.timer` asks it every minute and restarts it.
+- **coturn dies:** systemd starts it again, without limit, and at boot: 2 to 3 s without a relay.
+- **It runs but does not answer:** `turn-watchdog.timer` asks it every minute and restarts it. A
+  frozen one was replaced after 29 s; expect up to 80 s.
+- **A server reboots:** it relays again within about 20 s.
 - **A server is down:** the Worker relays bytes through each server every minute over TCP and TLS,
   and after two failures stops giving it out, within about two minutes. Every answer names two
   servers, so a member who already has the dead one's address falls over to the other.
@@ -79,6 +83,51 @@ are given.
 A call in progress on a server that dies is cut, and the app has to connect again. An agent of
 version 0.15 or earlier tries servers one after another, and one that is silent costs it 15.5 s.
 The order of the list is chosen for that (`urlsFor` in `control/turn/pool.mjs`).
+
+Measured on both servers on 2026-12-11 with the agent's own TURN client, one caller on each server,
+one server stopped during the call. The client was made to connect again after 5 s of silence; how
+soon the app does that is the app's part and comes on top.
+
+| What happened | Connecting again took |
+|---|---|
+| coturn killed, back by itself | 0.8 s, on the same server |
+| coturn stopped for good, or still rebooting | 16 s, on the other server (15.5 s of it waiting for the silent one) |
+| the server is full | 0.9 s, on the other server |
+
+## How much one server carries
+
+Measured on 2026-12-11 from one server against the other, both callers of every call on the same
+relay, each direction counted. Voice is 50 packets a second of 200 bytes; video is 1.5 Mbit/s each
+way, what a 720p call sends.
+
+| Calls at once | Over | Lost | The server's CPU |
+|---|---|---|---|
+| 500 voice | UDP | none | 50% |
+| 750 voice | UDP | none in one run, 0.6% in another | 60% |
+| 200 video (610 Mbit/s each way on the wire) | UDP | none | 60% |
+| 400 voice | TLS | none | 79% |
+| 150 video | TLS | none | 83% |
+| 200 video | TLS | 3.5% | 88% |
+
+Above 750 voice or 200 video calls over UDP the sending machine ran out of CPU first, so those are
+what was proven, not the relay's end. The 1 Gbit/s line ends near 320 video calls in any case.
+
+- **Plan with 500 voice or 200 video calls for the pool, not per server,** if one server must be able
+  to carry everything while the other is down.
+- **A call whose callers are on different servers** uses both, each for a little over half the CPU
+  (300 voice calls: 0.7 of 4 cores) and the same line rate as if it carried the call alone. A call
+  where only one side needs the relay, such as a phone in a browser to a desktop, should cost its
+  server the same: the packets take the same path through it. That one was not measured by itself.
+- **A group call** has a connection between every two people: count each pair as a call.
+
+**Full by count** (8192 allocations, or 256 for one member): coturn answers 486 at once and calls in
+progress are untouched. The client takes the next server. The Worker's check is refused too, so new
+members are sent to the other server within about two minutes, and to Cloudflare if both are full.
+
+**Full by traffic comes first, and is not refused.** Nothing in coturn turns a caller away because
+the line or the CPU is busy; packets are lost, and the app lowers its picture quality. The check
+still passes until it is bad. The answer is a third server in `TURN_POOL`. Nothing alerts on this
+yet: each server's hourly bytes are in the control plane's `turn_usage` table, and have to be looked at.
 
 ## Why these limits
 
@@ -145,6 +194,10 @@ and do the other.
 - **"coturn has no newer release":** see "A new coturn".
 
 ## IPv6
+
+The provider says the whole /64 is on the local link, but neighbours in it do not answer, so our two
+servers could not reach each other. `render.mjs` sends the /64 through the gateway instead
+(`ipv6_gateway` in `inventory.json`).
 
 Each server relays over IPv6 as well, but GitHub's runners have none and the Worker's check uses
 IPv4, so nothing watches it continuously. `probe/cli.mjs --ipv6` checks it from a machine that has

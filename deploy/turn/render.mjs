@@ -23,6 +23,7 @@ export function readInventory(inventory) {
     if (!/^[a-z0-9]+$/.test(s.id ?? "")) throw new Error(`inventory: ${JSON.stringify(s.id)} is not an id`);
     if (!HOST.test(s.host ?? "")) throw new Error(`inventory: ${s.id}: host`);
     if (ipBytes(s.ipv4).length !== 4 || ipBytes(s.ipv6).length !== 16) throw new Error(`inventory: ${s.id}: ipv4 or ipv6`);
+    if (ipBytes(s.ipv6_gateway).length !== 16) throw new Error(`inventory: ${s.id}: ipv6_gateway`);
     if (!TIME.test(s.upgrade_at ?? "") || !TIME.test(s.reboot_at ?? "")) throw new Error(`inventory: ${s.id}: upgrade_at and reboot_at are HH:MM`);
   }
   for (const field of ["id", "host", "ipv4", "ipv6", "upgrade_at", "reboot_at"]) {
@@ -99,8 +100,8 @@ table inet turn {
   set briefly { type inet_service; flags timeout; }
 
   # Relayed media is never connection-tracked: the table would fill long before the link does.
-  chain untracked_in { type filter hook prerouting priority raw; udp dport { ${PORTS.turn}, ${relay} } notrack }
-  chain untracked_out { type filter hook output priority raw; udp sport { ${PORTS.turn}, ${relay} } notrack }
+  chain untracked_in { type filter hook prerouting priority raw; udp dport { ${PORTS.turn}, ${relay} } notrack; }
+  chain untracked_out { type filter hook output priority raw; udp sport { ${PORTS.turn}, ${relay} } notrack; }
 
   chain input {
     type filter hook input priority filter; policy drop;
@@ -120,9 +121,13 @@ table inet turn {
   # What the relay may send, whatever coturn thinks. On a relay's own address (ours or another's)
   # only its relay ports: a call between two people who both need a relay crosses them, and every
   # other port there is a service no member may reach through us.
+  # Matched as "is the relay", never "is not": a packet the kernel sends by itself (IPv6 neighbour
+  # discovery, a TCP reset) has no user, matches neither, and must not fall into these rules.
   chain output {
     type filter hook output priority filter; policy accept;
-    meta skuid != "turnserver" accept
+    meta skuid "turnserver" jump relay
+  }
+  chain relay {
     ip daddr @denied4 counter drop
     ip6 daddr @denied6 counter drop
     udp sport ${relay} ip daddr @relays4 udp dport != ${relay} counter drop
@@ -150,6 +155,19 @@ OnCalendar=*-*-* ${server.upgrade_at}:00 UTC
 RandomizedDelaySec=0
 `;
 
+/**
+ * A systemd-networkd drop-in. OVH says the whole /64 is on the wire beside this server, but other
+ * servers in it answer no neighbour discovery: the other relay, and any caller hosted there, were
+ * unreachable over IPv6. The two halves of the /64 are more specific than it, and go to the gateway.
+ */
+export function ipv6Routes({ ipv6, ipv6_gateway }) {
+  const [prefix, gateway] = [ipBytes(ipv6).slice(0, 8), ipBytes(ipv6_gateway).slice(0, 8)];
+  if (prefix.join() !== gateway.join()) throw new Error("inventory: ipv6_gateway is in another /64 than ipv6");
+  const half = (first) => Array.from({ length: 8 }, (_, i) => (i < 4 ? ((prefix[2 * i] << 8) | prefix[2 * i + 1]).toString(16) : i === 4 ? first : "0")).join(":");
+  const via = (destination) => `[Route]\nDestination=${destination}/65\nGateway=${ipv6_gateway}\nGatewayOnLink=yes\n`;
+  return `# Rendered by deploy/turn/render.mjs.\n[Route]\nDestination=${ipv6_gateway}/128\nScope=link\n\n${via(half("0"))}\n${via(half("8000"))}`;
+}
+
 export function render(inventory, id) {
   const { servers, realm, usage_url } = readInventory(inventory);
   const server = servers.find((s) => s.id === id);
@@ -158,6 +176,7 @@ export function render(inventory, id) {
     "turnserver.conf": coturnConf(server, realm),
     "nftables.conf": nftablesConf(servers),
     "52citadel-upgrades": upgradeConf(server),
+    "ipv6-routes.conf": ipv6Routes(server),
     "upgrade-timer.conf": upgradeTimer(server),
     "host": `${server.host}\n`,
     "usage.env": `TURN_SERVER_ID=${server.id}\nTURN_USAGE_URL=${usage_url}\n`,

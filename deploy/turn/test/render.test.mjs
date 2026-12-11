@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { DENIED_PEERS } from "../limits.mjs";
-import { coturnRange, readInventory, render } from "../render.mjs";
+import { coturnRange, ipv6Routes, readInventory, render } from "../render.mjs";
 import { inventory } from "./coturn.mjs";
 
 const changed = (change) => {
@@ -53,4 +53,19 @@ test("a malformed or shared inventory entry is refused", () => {
     [(s) => (s[1].ipv6 = s[0].ipv6), /share ipv6/],
   ]) assert.throws(() => readInventory(changed(change)), why);
   assert.throws(() => render(inventory(), "turn9"), /no server turn9/);
+});
+
+test("IPv6 neighbours are reached through the gateway, both halves of the /64", () => {
+  const server = inventory().servers[0];
+  const text = ipv6Routes(server);
+  assert.deepEqual(text.match(/Destination=.*/g), ["Destination=2604:2dc0:202:300::1/128", "Destination=2604:2dc0:202:300:0:0:0:0/65", "Destination=2604:2dc0:202:300:8000:0:0:0/65"]);
+  assert.equal(text.match(/Gateway=2604:2dc0:202:300::1\n/g).length, 2);
+  assert.throws(() => ipv6Routes({ ...server, ipv6_gateway: "2604::1" }), /another \/64/);
+});
+
+test("the relay's rules catch the relay alone, not packets that have no user", () => {
+  const rules = render(inventory(), "turn1")["nftables.conf"];
+  const output = rules.slice(rules.indexOf("chain output"), rules.indexOf("chain relay"));
+  assert.match(output, /meta skuid "turnserver" jump relay/);
+  assert.doesNotMatch(output, /drop|!=/);
 });

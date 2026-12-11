@@ -3,13 +3,14 @@
 #
 #   ./setup.sh <id> ssh           lock SSH to keys, proving a new key login works before it is kept
 #   ./setup.sh <id> relay         everything else (server/install.sh)
+#   ./setup.sh <id> reboot        install every pending update, reboot, and check it all came back
 #   ./setup.sh <id> certificate   the Let's Encrypt certificate, once the server's DNS records exist
 #
 # <id> is a server of inventory.json. One server at a time: the other carries the calls meanwhile.
 set -euo pipefail
 cd "$(dirname "$0")"
 fail() { echo "setup: $*" >&2; exit 1; }
-[ $# -eq 2 ] || fail "usage: ./setup.sh <id> ssh|relay|certificate"
+[ $# -eq 2 ] || fail "usage: ./setup.sh <id> ssh|relay|reboot|certificate"
 ID="$1"
 ADDRESS="$(node -p 'const s = require("./inventory.json").servers.find((s) => s.id === process.argv[1]); if (!s) throw new Error("no such server"); s.ipv4' "$ID")" \
   || fail "no server $ID in inventory.json"
@@ -58,6 +59,19 @@ case "$2" in
     # The proof that the new firewall lets a login in; only now does it stay, and start at boot.
     fresh 'sudo -n systemctl stop citadel-firewall-drop.timer && sudo -n systemctl enable --quiet nftables && rm -rf turn-setup'
     ;;
+  reboot)
+    boot_of() { fresh cat /proc/sys/kernel/random/boot_id 2>/dev/null; }
+    fresh 'sudo -n env DEBIAN_FRONTEND=noninteractive sh -c "apt-get -o DPkg::Lock::Timeout=600 update -qq && apt-get -o DPkg::Lock::Timeout=600 -y -qq -o Dpkg::Options::=--force-confold full-upgrade >/dev/null"'
+    before="$(boot_of)"
+    began=$SECONDS
+    fresh 'sudo -n systemctl reboot' || true # the connection may close first
+    until now="$(boot_of)" && [ -n "$now" ] && [ "$now" != "$before" ]; do
+      [ $((SECONDS - began)) -lt 600 ] || fail "$ID has not come back in 10 minutes: use the provider's console"
+      sleep 3
+    done
+    echo "logged in again after $((SECONDS - began)) s"
+    fresh 'sudo -n bash -s' < server/after-boot.sh
+    ;;
   certificate) fresh 'sudo -n /usr/local/sbin/turn-certificate issue' ;;
-  *) fail "ssh, relay or certificate, not $2" ;;
+  *) fail "ssh, relay, reboot or certificate, not $2" ;;
 esac

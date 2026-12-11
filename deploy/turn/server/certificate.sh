@@ -21,9 +21,13 @@ give() { # <certificate> <key>: both replaced before the relay is told
 
 case "${1:-}" in
   issue)
-    certbot certonly --standalone --non-interactive --agree-tos --register-unsafely-without-email \
-      --key-type ecdsa --keep-until-expiring --cert-name relay -d "$HOST" \
-      --pre-hook "$SELF open" --deploy-hook "$SELF install"
+    ask() {
+      certbot certonly --standalone --non-interactive --agree-tos --register-unsafely-without-email \
+        --key-type ecdsa --cert-name relay -d "$HOST" --pre-hook "$SELF open" --deploy-hook "$SELF install" "$@"
+    }
+    # First from the staging server: a mistake must not use up the week's real certificates.
+    ask --dry-run
+    ask --keep-until-expiring
     # --keep-until-expiring issues nothing and runs no hook when one is already held.
     RENEWED_LINEAGE=/etc/letsencrypt/live/relay "$SELF" install
     ;;

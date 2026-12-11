@@ -4,6 +4,8 @@
 Description=Citadel TURN relay (coturn)
 Wants=network-online.target
 After=network-online.target nftables.service
+# No relaying without the firewall that limits where the relay may send.
+Requires=nftables.service
 # Never give up: a relay that failed ten times may still work the eleventh.
 StartLimitIntervalSec=0
 

@@ -16,8 +16,10 @@ put() {
 }
 
 say "packages"
-apt-get update -qq
-apt-get install -y -qq nftables certbot unattended-upgrades chrony curl openssl \
+# The server's own daily update may be running: wait for it.
+WAIT=(-o DPkg::Lock::Timeout=600)
+apt-get "${WAIT[@]}" update -qq
+apt-get "${WAIT[@]}" install -y -qq nftables certbot unattended-upgrades chrony curl openssl \
   build-essential pkg-config libssl-dev libevent-dev libsystemd-dev >/dev/null
 
 say "the user the relay runs as"
@@ -64,9 +66,16 @@ if systemctl is-active --quiet ufw; then ufw disable >/dev/null; fi
 nft --check --file nftables.conf
 # Dropped again in 5 minutes unless setup.sh gets a new login through it and stops the timer.
 systemctl stop citadel-firewall-drop.timer 2>/dev/null || true
-systemd-run --quiet --unit=citadel-firewall-drop --on-active=5min /usr/sbin/nft flush ruleset
+LINK="$(ip -o -4 route show default | sed -n '1s/.* dev \([^ ]*\).*/\1/p')"
+[ -e "/run/systemd/network/10-netplan-$LINK.network" ] || { echo "netplan's network file for '$LINK' is not where it was expected" >&2; exit 1; }
+ROUTES="/etc/systemd/network/10-netplan-$LINK.network.d/citadel.conf"
+# The relay goes with it: it never runs without the rules that keep it off our own services.
+systemd-run --quiet --collect --unit=citadel-firewall-drop --on-active=5min /bin/sh -c "systemctl stop coturn; nft flush ruleset; rm -f '$ROUTES'; networkctl reload"
 put nftables.conf /etc/nftables.conf 755 root || true
 nft --file /etc/nftables.conf
+
+say "IPv6 to our neighbours"
+if put ipv6-routes.conf "$ROUTES" 644 root; then networkctl reload; fi
 
 say "the relay"
 put host /etc/turn/host 644 root || true
