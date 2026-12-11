@@ -89,6 +89,20 @@ export async function joinWithProof(deps: AttachDeps, cid: bigint, proof: JoinPr
 }
 
 /**
+ * After this window opened the account with `password`, earn the token a join would, so that once
+ * the account is moved to another window this one comes back with one click. The agent checks the
+ * password against the one the session was opened with; no key is offered, so none is asked for.
+ * The sign-in has already succeeded: where the agent says no, this window simply has no token.
+ */
+export async function earnOpenerToken(deps: AttachDeps, cid: bigint, password: string): Promise<void> {
+  try {
+    await joinWithProof(deps, cid, { password, securityKey: false });
+  } catch (error: unknown) {
+    debugLog('AttachSession', `no session token for ${cid}; moved away, this window will ask for the password`, error);
+  }
+}
+
+/**
  * Join silently, with the token an earlier join earned. `false` when there is
  * none, or the agent no longer honours it (it restarted, or the session ended
  * and was opened again); the token is then forgotten and the caller asks.
