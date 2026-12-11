@@ -126,7 +126,7 @@ const WRITER = { writeNodeTabs: async () => {}, setDefaultAppTabs: async () => {
  * No agent answers a permission here; the person on screen is the owner.
  */
 function Tabs(props) {
-  const tabs = useNodeTabs({ nodeId: props.nodeId, chatEnabled: true, nodeMetadata: { app_tabs: [CALENDAR] }, workspaceMetadata: { default_app_tabs: [] }, here: INSTALLS_UNKNOWN, writer: WRITER });
+  const tabs = useNodeTabs({ nodeId: props.nodeId, chatEnabled: true, nodeMetadata: { app_tabs: [CALENDAR] }, workspaceMetadata: { default_app_tabs: [] }, here: INSTALLS_UNKNOWN, writer: WRITER, memory: null });
   return <NodeTabs {...props} model={{ ...tabs, canConfigure: true, canSetDefault: true }} />;
 }
 

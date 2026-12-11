@@ -68,7 +68,7 @@ function environment(glue) {
 
 function Tabs({ glue }) {
   const env = useMemo(() => environment(glue), [glue]);
-  const model = useNodeTabs({ nodeId: 'n1', chatEnabled: false, nodeMetadata: { app_tabs: [CALENDAR] }, workspaceMetadata: { default_app_tabs: [] }, here: INSTALLS_UNKNOWN, writer: NO_WRITES });
+  const model = useNodeTabs({ nodeId: 'n1', chatEnabled: false, nodeMetadata: { app_tabs: [CALENDAR] }, workspaceMetadata: { default_app_tabs: [] }, here: INSTALLS_UNKNOWN, writer: NO_WRITES, memory: null });
   return (
     <AppZoneContext.Provider value={env}>
       <NodeTabs
