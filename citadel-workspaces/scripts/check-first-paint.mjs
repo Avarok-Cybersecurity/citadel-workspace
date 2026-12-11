@@ -1,5 +1,6 @@
 /**
- * The page's first paint, before any script runs, is the default (dark) theme, and the landing text
+ * The page's first paint, before any script runs, is the default look (textured glass, Mist, dark:
+ * its ground on <html>, written there at build time by src/build/first-paint-html.ts), and the landing text
  * index.html carries for crawlers and no-JS readers is styled like the landing: not a white page of
  * black text that blinks to the app once the bundle runs, as the owner saw in Safari and on desktop.
  *
@@ -60,14 +61,20 @@ const FIRST_PAINT = () => {
   document.documentElement.appendChild(probe);
   const dark = getComputedStyle(probe);
   const expected = { background: dark.backgroundColor, foreground: dark.color, muted: dark.borderTopColor };
+  // The default look paints its ground on <html> and leaves <body> clear; the ground's flat colour is
+  // the one the browser's own chrome takes (--m-chrome-color, lib/theme/material/apply-material.ts).
+  probe.style.backgroundColor = 'hsl(var(--m-chrome-color))';
+  expected.ground = getComputedStyle(probe).backgroundColor;
   probe.remove();
   const h1 = document.querySelector('#static-landing h1');
   const p = document.querySelector('#static-landing p');
   const box = (el) => { const r = el.getBoundingClientRect(); return { left: r.left, top: r.top, right: r.right, bottom: r.bottom }; };
-  const rgb = getComputedStyle(document.body).backgroundColor.match(/\d+(\.\d+)?/g).slice(0, 3).map(Number);
+  const ground = getComputedStyle(document.documentElement).backgroundColor;
+  const rgb = ground.match(/\d+(\.\d+)?/g).slice(0, 3).map(Number);
   return {
     expected,
-    body: getComputedStyle(document.body).backgroundColor,
+    ground,
+    material: document.documentElement.dataset.material ?? null,
     luminance: (0.2126 * rgb[0] + 0.7152 * rgb[1] + 0.0722 * rgb[2]) / 255,
     h1: h1 === null ? null : { font: getComputedStyle(h1).fontFamily, color: getComputedStyle(h1).color, weight: Number(getComputedStyle(h1).fontWeight), box: box(h1) },
     p: p === null ? null : { font: getComputedStyle(p).fontFamily, color: getComputedStyle(p).color, box: box(p) },
@@ -101,8 +108,8 @@ async function firstPaint(name, browserType) {
       await context.addInitScript(OBSERVE_SHIFTS);
       const { page, release } = await openHeld(context);
       const paint = await page.evaluate(FIRST_PAINT);
-      record(`${at}: first paint is the dark ground`, paint.body === paint.expected.background && paint.luminance < 0.2,
-        `body ${paint.body}, dark token ${paint.expected.background}`);
+      record(`${at}: first paint is the default look's dark ground`, paint.material === 'glass' && paint.ground === paint.expected.ground && paint.luminance < 0.2,
+        `material ${paint.material}, <html> ${paint.ground}, the look's ground ${paint.expected.ground}`);
       record(`${at}: the landing text is in the theme's type and colour`, paint.h1 !== null
         && paint.h1.font.includes('SF Pro Display') && paint.h1.color === paint.expected.foreground && paint.h1.weight >= 700
         && paint.p?.font.includes('SF Pro Text') === true && paint.p.color === paint.expected.muted,

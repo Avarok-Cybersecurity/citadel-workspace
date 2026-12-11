@@ -526,8 +526,23 @@ const dist = join(root, 'dist');
  * (#409, +0.5), each measured from a base without the others and each keeping its reason above; and
  * ~0.2 that the rest of the same batch adds, chiefly ui/return-focus.tsx, which the shared dialog
  * primitives import and the landing page draws. 364.9 leaves ~100 B for the rebuild drift noted at 354.1.
+ *
+ * 363.3 -> 369.8 (2026-12-10; measured 369.7), the look: palette x material x glass strength x mode
+ * (owner, 2026-12-10: textured glass + Mist by default, every combination supported). Two things,
+ * both needed before the first paint the bundle makes, so neither can load later without the page
+ * showing one theme and then another:
+ *   ~3.8 KB  the rules that derive a look from a palette (lib/theme/material/): the strengths, the
+ *            worst-case contrast measurement and the raising of opacity until each pair passes.
+ *            They run at boot because a look is derived, not stored, which is what keeps every
+ *            palette x strength passing AA.
+ *   ~2.7 KB  styles/material.css in the shared stylesheet, about 1 KB of it the texture tiles.
+ * The way to give most of the first back, if wanted: store the derived variables beside the choice
+ * and apply that snapshot at boot, loading the rules only when a choice changes.
+ *
+ * 364.9 and 369.8 are both raises from 363.3 (+1.6 and +6.5), made apart; together 371.4, the sum,
+ * not yet measured in one build.
  */
-const BUDGET_KB = 364.9;
+const BUDGET_KB = 371.4;
 
 /**
  * Assets that must stay OFF the critical path, by the file name the build gives them: what a
