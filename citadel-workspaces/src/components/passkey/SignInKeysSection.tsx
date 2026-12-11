@@ -116,7 +116,7 @@ export function SignInKeysSection(): JSX.Element | null {
 
       <p role="status" className="text-xs text-muted-foreground" data-testid="sign-in-keys-status">{k.message ?? ''}</p>
 
-      <StepUpDialog open={stepUp.open} keyAvailable={k.available} onConfirm={stepUp.confirm} onCancel={stepUp.cancel} />
+      <StepUpDialog open={stepUp.open} username={k.account?.username} keyAvailable={k.available} onConfirm={stepUp.confirm} onCancel={stepUp.cancel} />
       <AlertDialog open={removing !== null} onOpenChange={(open) => { if (!open) setRemoving(null); }}>
         <AlertDialogContent>
           <AlertDialogHeader>

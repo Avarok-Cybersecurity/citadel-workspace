@@ -4,6 +4,7 @@
  * type, the identity signing in, and asks for the identity's unlock password, which the agent
  * re-proves for this one signature.
  */
+import { IDENTITY_PASSWORD_ACCOUNT, PasswordAccountField } from '@/components/ui/password-account-field';
 import { useState, type FormEvent } from 'react';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
@@ -59,6 +60,7 @@ export function ConsentDialog(props: ConsentDialogProps): JSX.Element {
           Signing in as <span className="whitespace-nowrap font-mono">{groupFingerprint(idFp)}</span>
         </p>
         <form onSubmit={submit} className="grid gap-2" noValidate>
+          <PasswordAccountField account={IDENTITY_PASSWORD_ACCOUNT} />
           <Label htmlFor="sign-in-unlock-password">Your identity&apos;s unlock password</Label>
           <Input id="sign-in-unlock-password" type="password" autoComplete="current-password" value={password}
             onChange={(e): void => setPassword(e.target.value)} disabled={busy}
