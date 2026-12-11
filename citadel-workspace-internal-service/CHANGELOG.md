@@ -9,6 +9,7 @@
 - Fixed: pairing a device again works when it still holds an old copy of the same account.
 - Fixed: a sign-in that ran out while the page was closed is reported at once. The page waited about 24 seconds.
 - Fixed: raw internal data could appear as a message during a sign-out.
+- Fixed: a message could be lost for good after a reload or crash, and every later message in that direction was held back with it. Updating the sender's agent also frees chats an older agent left stuck this way.
 - Fixed: a file over about 3 MB that was stored with a colleague opens again. The person holding the file needs this version.
 
 ## 0.15.20
