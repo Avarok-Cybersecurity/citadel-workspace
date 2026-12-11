@@ -14,11 +14,11 @@
 //! `initial_message_id` seeds a fresh id space instead. These tests pin the
 //! property that makes it work, and the arithmetic that makes it safe.
 
-use intersession_layer_messaging::message_tracker::MessageTracker;
-use intersession_layer_messaging::testing::InMemoryBackend;
-use intersession_layer_messaging::{platform_timestamp_micros, MessageMetadata};
+use intersession_layer_messaging::testing::{test_queues, InMemoryBackend, InMemoryNetwork};
+use intersession_layer_messaging::{
+    platform_timestamp_micros, Backend, IlmOptions, MessageMetadata, ILM,
+};
 use serde::{Deserialize, Serialize};
-use std::sync::Arc;
 
 /// A message type whose seed is NOT zero, so the wiring below can tell
 /// `initial_message_id` being used from `Default::default()` being used. With
@@ -74,22 +74,30 @@ impl MessageMetadata for SeededMessage {
     }
 }
 
-/// The wiring: `get_next_id` must actually consult `initial_message_id` for a
-/// peer it has never minted for.
+/// The wiring: a send must actually consult `initial_message_id` for a peer it
+/// has never numbered for.
 #[citadel_io::tokio::test]
 async fn a_fresh_peer_starts_at_the_seed() {
-    let backend = Arc::new(InMemoryBackend::<SeededMessage>::new());
-    let tracker = MessageTracker::new(backend).await.expect("tracker");
-
     const PEER: usize = 7;
-    let first = tracker.get_next_id(PEER).await.expect("mint");
+    let (app, _inbox) = citadel_io::tokio::sync::mpsc::unbounded_channel::<SeededMessage>();
+    let wire = InMemoryNetwork::<SeededMessage>::new().add_peer(0).await;
+    let store = InMemoryBackend::new();
+    let ilm = ILM::new(store.clone(), app, wire, IlmOptions::LEGACY, test_queues())
+        .await
+        .expect("ILM");
+    for byte in 0..2u8 {
+        ilm.send_to(PEER, vec![byte]).await.expect("queued");
+    }
+    let mut queued = store.get_pending_outbound().await.expect("read");
+    queued.sort_by_key(|m| m.message_id);
+    let first = queued[0].message_id;
     assert_eq!(
         first, SEED,
         "the counter started at {first} rather than the seed; a store loss \
          would re-issue ids the receiver has already retired"
     );
 
-    let second = tracker.get_next_id(PEER).await.expect("mint");
+    let second = queued[1].message_id;
     assert_eq!(
         second,
         SEED + 1,

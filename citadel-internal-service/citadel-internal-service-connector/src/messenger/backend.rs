@@ -13,14 +13,10 @@ use uuid::Uuid;
 mod rows;
 
 /// Where the tracker value `key` of `cid`'s ILM is among the account's values.
-fn value_key(key: &str, cid: u64) -> String {
-    format!("{key}-{cid}")
-}
-
 /// Where to leave word, with any bytes, that `cid`'s queues are a copy that may be behind what
 /// another agent did with the account: its ILM settles that at its next start (ILM's settle.rs).
 pub fn store_is_behind_key(cid: u64) -> String {
-    value_key(intersession_layer_messaging::STORE_IS_BEHIND, cid)
+    stored_key(intersession_layer_messaging::STORE_IS_BEHIND, cid)
 }
 
 /// ILM's storage for one account, over the agent's LocalDB.
@@ -50,6 +46,11 @@ pub struct CitadelWorkspaceBackend<C: BackendChannel> {
 /// one on a backend error, on a failed `propose_target`, and on the ownership-gate
 /// refusal. So a refused write returned `Ok(())`, the map read as stored, ILM read
 /// as queued, and the sender saw a message as sent that nothing would retransmit.
+/// The LocalDB key a value of account `cid`'s messaging is stored under.
+pub fn stored_key(key: &str, cid: u64) -> String {
+    format!("{key}-{cid}")
+}
+
 pub(crate) fn write_outcome(
     response: InternalServiceResponse,
     what: &str,
@@ -70,7 +71,7 @@ pub(crate) fn write_outcome(
 /// reset and the next-id counter restarts, on an error that should have failed
 /// initialisation. The old queue read drew this distinction; this is the
 /// same mechanism in the batched path, which it was never carried to.
-pub(crate) fn read_outcome(
+pub fn read_outcome(
     response: InternalServiceResponse,
     key: &str,
 ) -> Result<Option<Vec<u8>>, BackendError<WrappedMessage>> {
@@ -161,7 +162,7 @@ impl<C: BackendChannel> CitadelWorkspaceBackend<C> {
                 request_id: Uuid::new_v4(),
                 cid: self.cid,
                 peer_cid: None,
-                key: value_key(key, self.cid),
+                key: stored_key(key, self.cid),
             })
             .collect();
 
@@ -305,7 +306,7 @@ impl<C: BackendChannel> Backend<WrappedMessage> for CitadelWorkspaceBackend<C> {
         value: &[u8],
     ) -> Result<(), BackendError<WrappedMessage>> {
         let request_id = Uuid::new_v4();
-        let unique_key = value_key(key, self.cid);
+        let unique_key = stored_key(key, self.cid);
 
         let request = InternalServiceRequest::LocalDBSetKV {
             request_id,
@@ -328,7 +329,7 @@ impl<C: BackendChannel> Backend<WrappedMessage> for CitadelWorkspaceBackend<C> {
 
     async fn load_value(&self, key: &str) -> Result<Option<Vec<u8>>, BackendError<WrappedMessage>> {
         let request_id = Uuid::new_v4();
-        let unique_key = value_key(key, self.cid);
+        let unique_key = stored_key(key, self.cid);
 
         let request = InternalServiceRequest::LocalDBGetKV {
             request_id,
@@ -382,7 +383,7 @@ impl<C: BackendChannel> Backend<WrappedMessage> for CitadelWorkspaceBackend<C> {
                 request_id: Uuid::new_v4(),
                 cid: self.cid,
                 peer_cid: None,
-                key: value_key(key, self.cid),
+                key: stored_key(key, self.cid),
                 value: value.clone(),
             })
             .collect();

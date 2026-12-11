@@ -60,13 +60,10 @@ export class LeaderReconnect {
   }
 
   private networkChanged(): void {
-    if (!this.deps.network.read() || !this.deps.wanted()) return;
-    this.clearTimer();
-    this.deps.backoff.startOver();
-    void this.attempt();
+    if (this.deps.network.read()) void this.now();
   }
 
-  /** An attempt that waits for no pause: a person asked for it. */
+  /** An attempt that waits for no pause: the network came back, or a person asked for it. */
   async now(): Promise<void> {
     if (!this.deps.wanted()) return;
     this.clearTimer();

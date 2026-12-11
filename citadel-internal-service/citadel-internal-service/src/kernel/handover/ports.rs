@@ -7,6 +7,7 @@ use super::unsent::adopt_keeping_unsent;
 use super::Refusal;
 use crate::kernel::conversations::store_lifecycle::forget_account;
 use crate::kernel::files::AgentFiles;
+use crate::kernel::ilm::rising::exclusive;
 use crate::kernel::kept_files::accounts::Accounts;
 use crate::kernel::kept_files::removal::{self, received_by};
 use crate::kernel::kept_messages::give::AGENT;
@@ -95,9 +96,8 @@ impl<R: Ratchet> RecordPort for AccountsPort<R> {
             .await
             .map_err(store_error)?;
         for cid in accounts_of_this_device(&held) {
-            if let Some(bytes) = self
-                .backend
-                .stored_account_record(cid)
+            let read = self.backend.stored_account_record(cid);
+            if let Some(bytes) = exclusive(cid, read)
                 .await
                 .map_err(store_error)?
             {
@@ -117,14 +117,19 @@ impl<R: Ratchet> RecordPort for AccountsPort<R> {
         };
         match bytes {
             Some(bytes) => {
-                let adopted = match self.unsent {
-                    Unsent::Kept => adopt_keeping_unsent(&self.backend, cid, bytes).await?,
-                    Unsent::Replaced => self
-                        .backend
-                        .adopt_account_record(bytes)
-                        .await
-                        .map_err(store_error)?,
+                // The record carries the account's message counters (its LocalDB values): no
+                // counter write lands while the queue is set aside, replaced and put back.
+                let replace = async {
+                    match self.unsent {
+                        Unsent::Kept => adopt_keeping_unsent(&self.backend, cid, bytes).await,
+                        Unsent::Replaced => self
+                            .backend
+                            .adopt_account_record(bytes)
+                            .await
+                            .map_err(store_error),
+                    }
                 };
+                let adopted = exclusive(cid, replace).await?;
                 if adopted != cid {
                     return Err(store_error("an account record filed under another CID"));
                 }
@@ -138,7 +143,7 @@ impl<R: Ratchet> RecordPort for AccountsPort<R> {
             None => {
                 let held = self.backend.cid_is_registered(cid).await;
                 if held.map_err(store_error)? {
-                    self.remove(cid).await.map_err(store_error)?;
+                    exclusive(cid, self.remove(cid)).await.map_err(store_error)?;
                 }
                 Ok(None)
             }

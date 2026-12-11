@@ -19,6 +19,7 @@
 import type { ConversationManager } from './conversation-manager';
 import type { MessageCache } from './p2p-types';
 import { debugLog } from '@/lib/debug-config';
+import type { SessionActivatedEvent } from '@/lib/session-startup-service';
 
 /** Everything the outgoing account left in the cache. */
 export function clearSessionState(cache: MessageCache, connections: Map<bigint, boolean>): void {
@@ -66,8 +67,23 @@ export function bindConversationSessionReset(
   onReloaded: (loaded: boolean) => void,
   onReloading: () => void,
 ): void {
+  // A load the agent refused because this window was not yet tied to the session (right after
+  // sign-up the CID is known before the Connect answers) is asked once more when the session is
+  // activated here.
+  let retryFor: bigint | null = null;
   listen<{ cid: bigint | null }>('instance:cid-changed', (data) => {
     if (data.cid === null) return;
+    const cid: bigint = data.cid;
+    retryFor = null;
+    onReloading();
+    void resetConversationsForSession(conversationManager).then((loaded: boolean): void => {
+      if (!loaded) retryFor = cid;
+      onReloaded(loaded);
+    });
+  });
+  listen<SessionActivatedEvent>('session:activated', (data) => {
+    if (retryFor === null || BigInt(data.cid) !== retryFor) return;
+    retryFor = null;
     onReloading();
     void resetConversationsForSession(conversationManager).then(onReloaded);
   });
@@ -91,7 +107,13 @@ export function bindCachedMessageLoad(
   listen('on-ws-connection-success', async () => {
     if (isLoaded()) return;
     debugLog('P2PMessengerManager', '[P2P] WebSocket connected, loading cached messages...');
-    await load();
+    try {
+      await load();
+    } catch (error: unknown) {
+      // Not marked loaded, so the next connection asks again.
+      debugLog('P2PMessengerManager', 'Could not load cached messages', error);
+      return;
+    }
     if (isLoaded()) onLoaded();
   });
 }

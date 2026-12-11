@@ -1,6 +1,6 @@
 //! Two peers can legitimately use the same message id, and both must arrive.
 //!
-//! `get_next_id` keeps a counter PER PEER, so every peer's ids start at zero
+//! The numbering keeps a counter PER PEER, so every peer's ids start at zero
 //! and collide across peers. The backend has always keyed inbound by
 //! `(source_id, message_id)` and stores both; only the de-duplication in
 //! `process_inbound` assumed ids were globally unique.

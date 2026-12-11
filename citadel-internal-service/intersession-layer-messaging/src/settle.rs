@@ -85,22 +85,6 @@ where
         Ok(Some((IN_DOUBT, encode::<M, _>(IN_DOUBT, &others)?)))
     }
 
-    /// Leaves every id used toward `peer` behind, whoever used it under this address: the next
-    /// is from the clock (`initial_message_id`). Returns the last id that is left behind.
-    pub(crate) async fn begin_anew(
-        &self,
-        peer: M::PeerId,
-    ) -> Result<M::MessageId, BackendError<M>> {
-        let vacant = {
-            let mut entry = self.next_unique_id.entry(peer).or_default();
-            let vacant = (*entry).max(M::initial_message_id());
-            *entry = vacant + M::MessageId::one();
-            vacant
-        };
-        self.store_next_ids().await?;
-        Ok(vacant)
-    }
-
     /// Every peer this store has a word about is in doubt from here on, and forgotten is what had
     /// arrived and was not delivered.
     async fn doubt_everyone(&self) -> Result<(), BackendError<M>> {
@@ -149,6 +133,10 @@ where
         if !self.tracker.behind {
             return Ok(());
         }
+        // None once another instance numbers for this store: that one settles it.
+        let Some(turn) = self.numbering.wait().await else {
+            return Ok(());
+        };
         self.tracker.doubt_everyone().await?;
         let queued = self.backend.get_pending_outbound().await?;
         let mut rows = queued
@@ -158,16 +146,36 @@ where
         for entry in self.tracker.next_unique_id.iter() {
             rows.entry(*entry.key()).or_default();
         }
+        let mut moved = Vec::new();
         for (peer, mut rows) in rows {
             rows.sort_by_key(|m| m.message_id());
             let vacant = self.tracker.begin_anew(peer).await?;
-            self.renumber(peer, &rows, vacant).await?;
+            moved.push((peer, self.renumber(&turn, peer, &rows, vacant).await?));
         }
         log::warn!(target: "ism", "[ILM-SETTLE] {}: this store was behind; numbered anew toward every peer", self.network.local_id());
         self.tracker.settled.store(true, Ordering::Relaxed);
         self.backend.store_value(SETTLED, &[1]).await?;
         // Last: until then the next start does all of this again.
-        self.backend.store_value(STORE_IS_BEHIND, &[]).await
+        self.backend.store_value(STORE_IS_BEHIND, &[]).await?;
+        // After the turn, as in renumber.rs.
+        drop(turn);
+        self.fanout_moved(moved).await;
+        Ok(())
+    }
+
+    /// `id` is the first numbered for `peer` by this store. One that was ever settled may not know
+    /// of a peer that knows this node, so that peer is told not to wait for anything beneath it.
+    pub(crate) async fn vacate_for_an_unknown_peer(&self, peer: M::PeerId, id: M::MessageId) {
+        if id == M::MessageId::default() || !self.tracker.settled.load(Ordering::Relaxed) {
+            return;
+        }
+        if let Err(e) = self
+            .tracker
+            .record_vacated_through(peer, id - M::MessageId::one())
+            .await
+        {
+            log::error!(target: "ism", "[ILM-SETTLE] could not tell {peer} not to wait beneath msg_id={id}: {e:?}");
+        }
     }
 
     /// `id` came again and is not delivered. If `peer` is in doubt and nothing lower waits, it is

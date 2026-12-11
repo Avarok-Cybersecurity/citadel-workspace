@@ -219,6 +219,9 @@ impl<C: BackendChannel> CitadelWorkspaceBackend<C> {
             stored_map::Decoded::Unreadable(why) => {
                 self.keep_quarantined(queue, blob, &format!("{legacy}: {why}"))
                     .await?;
+                self.delete_keys(vec![legacy]).await?;
+                self.channel.set_aside(self.cid, queue, None);
+                return Ok(all);
             }
         }
         self.delete_keys(vec![legacy]).await?;
@@ -236,7 +239,10 @@ impl<C: BackendChannel> CitadelWorkspaceBackend<C> {
     ) -> Result<()> {
         self.keep_quarantined(queue, bytes, &format!("{key}: {why}"))
             .await?;
-        self.delete_keys(vec![key]).await
+        let peer_cid = queue_row::peer_cid_of(queue, self.cid, &key);
+        self.delete_keys(vec![key]).await?;
+        self.channel.set_aside(self.cid, queue, peer_cid);
+        Ok(())
     }
 
     /// Appended under `quarantine_{queue}-{cid}`, never overwritten: a second

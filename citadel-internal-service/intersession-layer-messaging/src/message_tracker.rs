@@ -53,7 +53,7 @@ pub struct MessageTracker<M: MessageMetadata, B: Backend<M>> {
     pub(crate) in_doubt: DashMap<M::PeerId, ()>,
     pub(crate) settled: std::sync::atomic::AtomicBool,
     /// Queued rows on their way to new ids (renumber.rs).
-    pub(crate) moves: crate::renumber::Moves<M>,
+    pub(crate) moves: crate::move_plan::Moves<M>,
     pub backend: Arc<B>,
 }
 
@@ -96,7 +96,7 @@ where
             crate::settle::STORE_IS_BEHIND,
             crate::settle::IN_DOUBT,
             crate::settle::SETTLED,
-            crate::renumber::MOVING,
+            crate::move_plan::MOVING,
         ];
         let results = tracker.backend.load_values_batched(&keys).await?;
 
@@ -143,7 +143,7 @@ where
             }
         }
 
-        tracker.adopt_settling(results.get(8..).unwrap_or_default())?;
+        tracker.adopt_settling(results.get(8..11).unwrap_or_default())?;
         tracker.adopt_moves(results.get(11).and_then(|bytes| bytes.as_ref()))?;
 
         let stored_sent_through: Option<DashMap<M::PeerId, M::MessageId>> = results
@@ -220,37 +220,7 @@ where
             needs_persist = true;
         }
 
-        // Validate next_unique_id is not behind last_sent or last_acked.
-        // This prevents message ID conflicts when state is partially loaded
-        // (e.g., next_unique_id wasn't persisted but last_sent/last_acked was).
-        for entry in tracker.last_sent.iter() {
-            let peer_id = *entry.key();
-            let last_sent_id = *entry.value();
-            let min_next = last_sent_id + M::MessageId::one();
-
-            let current_next = tracker.next_unique_id.get(&peer_id).map(|v| *v);
-            if current_next.is_none() || current_next.unwrap() < min_next {
-                log::info!(target: "ism", "[RESYNC-INIT] Updating next_unique_id[{:?}] from {:?} to {:?}",
-                    peer_id, current_next, min_next);
-                tracker.next_unique_id.insert(peer_id, min_next);
-                needs_persist = true;
-            }
-        }
-
-        // Also check against last_acked (in case last_sent was cleared but last_acked remains)
-        for entry in tracker.last_acked.iter() {
-            let peer_id = *entry.key();
-            let last_acked_id = *entry.value();
-            let min_next = last_acked_id + M::MessageId::one();
-
-            let current_next = tracker.next_unique_id.get(&peer_id).map(|v| *v);
-            if current_next.is_none() || current_next.unwrap() < min_next {
-                log::info!(target: "ism", "[RESYNC-INIT] Updating next_unique_id[{:?}] from {:?} to {:?} (based on last_acked)",
-                    peer_id, current_next, min_next);
-                tracker.next_unique_id.insert(peer_id, min_next);
-                needs_persist = true;
-            }
-        }
+        needs_persist |= tracker.number_past_what_is_stored().await?;
 
         if needs_persist {
             // Persist all modified state
@@ -324,81 +294,6 @@ where
             ),
         ];
         self.backend.store_values_batched(&entries).await
-    }
-
-    pub async fn get_next_id(&self, peer_id: M::PeerId) -> Result<M::MessageId, BackendError<M>> {
-        // Seeded, not zeroed. See `MessageMetadata::initial_message_id`: a
-        // store loss that re-minted from zero had every message swallowed by
-        // the receiver's surviving delivery frontier.
-        let first = !self.next_unique_id.contains_key(&peer_id);
-        let mut entry = self
-            .next_unique_id
-            .entry(peer_id)
-            .or_insert_with(M::initial_message_id);
-        let current = *entry;
-        *entry = current + M::MessageId::one();
-        drop(entry);
-        // A store that was once behind may not know of a peer that knows this node.
-        if first
-            && current > M::MessageId::default()
-            && self.settled.load(std::sync::atomic::Ordering::Relaxed)
-        {
-            self.record_vacated_through(peer_id, current - M::MessageId::one())
-                .await?;
-        }
-        self.backend
-            .store_value(
-                "next_unique_id",
-                &bincode2::serialize(&self.next_unique_id).unwrap(),
-            )
-            .await?;
-        Ok(current)
-    }
-
-    /// Give back an id that was minted but never entered the outbound queue.
-    ///
-    /// `get_next_id` advances the counter and persists it BEFORE the caller
-    /// knows whether the message will actually be stored. Every failure after
-    /// that point -- backpressure refusal, a failed `store_outbound`, a
-    /// rejected source/destination -- left a number that the receiver would
-    /// wait for and never see. Ids are consumed in order, so the next real
-    /// message arrives as `n+1` with `n` missing: the receiver holds it behind
-    /// the gap, and delivery is strictly ordered, so it would wait until the
-    /// missing id expired at the sender. One refused send would stall that
-    /// peer until something closed the gap.
-    ///
-    /// Only the id at the head of the counter can be returned. If something
-    /// else minted in between, `next_unique_id` has already moved past it and
-    /// rewinding would hand the same number out twice -- a far worse failure
-    /// than the gap. In that case this is a no-op and the gap stands.
-    pub async fn release_unused_id(
-        &self,
-        peer_id: M::PeerId,
-        message_id: M::MessageId,
-    ) -> Result<(), BackendError<M>> {
-        let released = {
-            let mut entry = self.next_unique_id.entry(peer_id).or_default();
-            // The compare and the set happen under the same entry guard, so a
-            // concurrent `get_next_id` cannot slip between them.
-            if *entry == message_id + M::MessageId::one() {
-                *entry = message_id;
-                true
-            } else {
-                false
-            }
-        };
-
-        if !released {
-            log::debug!(target: "ism", "Not reclaiming id {message_id} for peer {peer_id}: another send has already minted past it");
-            return Ok(());
-        }
-
-        self.backend
-            .store_value(
-                "next_unique_id",
-                &bincode2::serialize(&self.next_unique_id).unwrap(),
-            )
-            .await
     }
 
     pub fn can_send(&self, peer_id: &M::PeerId, msg_id: &M::MessageId) -> bool {

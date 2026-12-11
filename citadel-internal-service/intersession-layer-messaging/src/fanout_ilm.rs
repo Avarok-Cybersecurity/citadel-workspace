@@ -109,9 +109,6 @@ where
             if let Err(e) = self.backend.clear_message_outbound(*device, *id).await {
                 log::error!(target: "ism", "[ILM-FANOUT] could not withdraw msg_id={id} for {device}: {e:?}");
             }
-            if let Err(e) = self.tracker.release_unused_id(*device, *id).await {
-                log::warn!(target: "ism", "[ILM-FANOUT] could not give id {id} back for {device}: {e:?}");
-            }
         }
     }
 

@@ -3,6 +3,7 @@
 use crate::kernel::conversations::kv::{ConversationKv, HostKv, KvResult, Written};
 use crate::kernel::conversations::ConversationIo;
 use crate::kernel::handover::THIS_AGENT;
+use crate::kernel::ilm::sending::Outgoing;
 use crate::kernel::ilm::HostIo;
 use crate::kernel::kept_files::accounts::StoredKv;
 use crate::kernel::session_route::SessionRoute;
@@ -95,18 +96,17 @@ impl<T: IOInterface + Sync, R: Ratchet> ConversationIo for CitadelWorkspaceServi
         peer: u64,
         bytes: Vec<u8>,
     ) -> BoxFuture<'static, Result<(), String>> {
-        let host = self.ilm_hosts.get(cid);
+        let registry = self.ilm_hosts.clone();
         Box::pin(async move {
-            let host = host.ok_or_else(|| format!("session {cid} has no agent-hosted ILM"))?;
             // Every P2P command the UI sends is a CBOR command (compression-hints.ts).
-            host.send(
-                peer,
-                Uuid::new_v4(),
-                bytes,
-                SecurityLevel::Standard,
-                Some(CompressionHint::CborCommand),
-            )
-            .await
+            let out = Outgoing {
+                peer_cid: peer,
+                request_id: Uuid::new_v4(),
+                message: bytes,
+                security_level: SecurityLevel::Standard,
+                hint: Some(CompressionHint::CborCommand),
+            };
+            registry.send(cid, out).await
         })
     }
 

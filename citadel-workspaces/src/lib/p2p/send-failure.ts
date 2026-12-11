@@ -20,6 +20,7 @@
  * so a transport that is down stops being invisible.
  */
 import { eventEmitter } from '../event-emitter';
+import { refusedSession } from '@/lib/sessions/ownership-refusal';
 
 /** The shape the agent sends. `peer_cid` is not part of it; see the note above. */
 export interface SendFailure {
@@ -49,7 +50,6 @@ export function failureReason(failure: SendFailure): string {
   // number, never something a person can use (see peer-display). The channel reopens
   // on the next send, so that is what the person is told.
   if (NO_CHANNEL.test(raw)) return 'The connection to this contact is not open yet. It reopens on its own; try again in a moment.';
-  if (NO_SESSION.test(raw)) return 'This account is signed out on this device. Sign in again to go on.';
   return raw.length > 0 ? raw : 'The connection service could not send the message.';
 }
 
@@ -57,10 +57,11 @@ export function failureReason(failure: SendFailure): string {
 const NO_CHANNEL: RegExp = /^Peer connection for \d+ not found$/;
 
 /**
- * `requests/message.rs`: "Connection for {cid} not found", the sender's own session being gone.
- * Every request of that session gets it, typed or not, so it is not told as a message's failure.
+ * `requests/message.rs`: "Connection for {cid} not found": the agent holds no session for the
+ * sender. Every request of that session gets it, and just after the in-page agent restarts it only
+ * means "not yet". Whether the session is gone is sessions-lost-with-agent.ts's to find out and say.
  */
-const NO_SESSION: RegExp = /^Connection for \d+ not found$/;
+const NO_SESSION: RegExp = /^Connection for (\d+) not found$/;
 
 /**
  * How long the same session's failures stay quiet after one is reported.
@@ -110,8 +111,7 @@ export function reportSendFailure(failure: SendFailure, now: number = Date.now()
   const previous: number | undefined = lastReported.get(key);
   if (previous !== undefined && now - previous < REPORT_INTERVAL_MS) return false;
   lastReported.set(key, now);
-  const title: string = NO_SESSION.test((failure.message ?? '').trim()) ? 'Signed out' : 'Message not sent';
-  eventEmitter.emit('p2p:send-failed', { cid: failure.cid, title, reason: failureReason(failure) });
+  eventEmitter.emit('p2p:send-failed', { cid: failure.cid, reason: failureReason(failure) });
   return true;
 }
 
@@ -127,6 +127,13 @@ export function consumeSendFailure(response: unknown): boolean {
   if (!failure) return false;
   // A background send's failure is the sender's to show (the document's sync state).
   if (typeof failure.request_id === 'string' && backgroundRequests.delete(failure.request_id)) return true;
+  // The window has lost its place in the session: use-detached-window.tsx takes it up again, or says so.
+  if (refusedSession(response) !== null) return true;
+  const noSession: RegExpExecArray | null = NO_SESSION.exec((failure.message ?? '').trim());
+  if (noSession) {
+    eventEmitter.emit('agent:session-refused', BigInt(noSession[1]));
+    return true;
+  }
   // The discarded boolean is the RATE LIMIT, not the failure: `false` means this
   // peer's failure was already reported within REPORT_INTERVAL_MS, so the user
   // has the toast on screen. The failure itself is what this function returns,

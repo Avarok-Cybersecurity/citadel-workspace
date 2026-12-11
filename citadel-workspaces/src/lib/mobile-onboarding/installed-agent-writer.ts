@@ -34,8 +34,6 @@ export interface MirrorSteps {
 
 /** The installed agent as this page's writer, mirrored into the browser's standby. */
 export interface InstalledAgentWriter {
-  /** The browser's own agent over its store, following this writer. */
-  readonly standby: HandoverPort;
   /** Whether a mirror schedule runs now: stopped on each transport change, again on re-binding. */
   mirroring(): boolean;
   /**
@@ -75,7 +73,6 @@ export function keepMirrored(
   // Before the standby closes: a mirror into a closed standby would only fail.
   const stop = (): void => { unwatch(); stopMirroring(); };
   return {
-    standby,
     mirroring: (): boolean => schedule !== null,
     release: async (clock: Clock): Promise<void> => {
       stop();

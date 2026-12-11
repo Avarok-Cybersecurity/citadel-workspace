@@ -3,7 +3,7 @@
 use super::TEST_LIMITS;
 use crate::delivery::{Delivery, DeviceDirectory, FirstDevice, JoinPolicy};
 use crate::queues::{AckReport, Queues};
-use crate::MessageMetadata;
+use crate::{MessageMetadata, Numbering};
 use async_trait::async_trait;
 use std::collections::BTreeSet;
 use std::sync::Arc;
@@ -44,5 +44,6 @@ pub fn test_queues<M: MessageMetadata>() -> Queues<M> {
         limits: TEST_LIMITS,
         on_acknowledged: Arc::new(LogAcks),
         delivery: delivery_to(Arc::new(NoRoster)),
+        numbering: Numbering::default(),
     }
 }

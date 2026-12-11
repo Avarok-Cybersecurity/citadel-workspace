@@ -5,6 +5,7 @@ use super::HostIo;
 use citadel_internal_service_connector::messenger::{wire, IlmOptions, ACCOUNT_ILM_OPTIONS};
 use citadel_internal_service_types::MessageNotification;
 use citadel_sdk::logging::{error, info};
+use intersession_layer_messaging::Numbering;
 use parking_lot::Mutex;
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -24,6 +25,8 @@ pub(crate) enum StartError {
     /// Stopped (the session ended) while its stored state was loading.
     StoppedWhileStarting(u64),
     Backend(String),
+    /// The account's store did not answer in time.
+    TimedOut(Duration),
 }
 
 impl std::fmt::Display for StartError {
@@ -34,6 +37,9 @@ impl std::fmt::Display for StartError {
             }
             StartError::Backend(reason) => {
                 write!(f, "its stored state could not be read: {reason}")
+            }
+            StartError::TimedOut(limit) => {
+                write!(f, "its store did not answer within {limit:?}")
             }
         }
     }
@@ -56,17 +62,32 @@ pub(crate) struct Pacing {
     pub roster_refresh: Duration,
     /// What another device of the account sent shows here within this.
     pub own_sync: Duration,
+    /// A start that has not read the account's stored state by then is abandoned and reported.
+    pub start_limit: Duration,
+    /// How long a send refused by a replaced ILM waits for the new one (sending.rs).
+    pub replacement_wait: Duration,
 }
 
 pub(crate) const AGENT_PACING: Pacing = Pacing {
     roster_refresh: Duration::from_secs(10 * 60),
     own_sync: Duration::from_secs(3),
+    start_limit: Duration::from_secs(30),
+    // Under the page's own wait for the answer (LOCALDB_REQUEST_MS, 5 s), so it hears why.
+    replacement_wait: Duration::from_secs(4),
 };
 
 pub(crate) struct IlmRegistry {
     hosts: Mutex<HashMap<u64, Slot>>,
     tickets: AtomicU64,
-    pacing: Pacing,
+    pub(super) pacing: Pacing,
+    /// One per account, kept across its ILMs: a stopped one may still be held by a send.
+    numberings: Mutex<HashMap<u64, Numbering>>,
+    /// Why an account's last start failed, until one succeeds: what a send is told.
+    failures: Mutex<HashMap<u64, String>>,
+    /// Told each time an account's ILM starts running (sending.rs).
+    pub(super) started: tokio::sync::Notify,
+    /// One send at a time per account, in arrival order (sending.rs).
+    pub(super) turns: Mutex<HashMap<u64, Arc<tokio::sync::Mutex<()>>>>,
     /// Held to read while an ILM loads, and to write while none may run.
     standstill: Arc<RwLock<()>>,
 }
@@ -89,6 +110,10 @@ impl IlmRegistry {
             hosts: Mutex::default(),
             tickets: AtomicU64::default(),
             pacing,
+            numberings: Mutex::default(),
+            failures: Mutex::default(),
+            started: tokio::sync::Notify::new(),
+            turns: Mutex::default(),
             standstill: Arc::default(),
         }
     }
@@ -113,10 +138,14 @@ impl IlmRegistry {
             }
         }
 
+        let numbering = self.numberings.lock().entry(cid).or_default().clone();
+        let limit = self.pacing.start_limit;
         let started = {
             let _loading = self.standstill.read().await;
-            IlmHost::start(cid, io, self.pacing).await
-        };
+            citadel_io::time::timeout(limit, IlmHost::start(cid, io, self.pacing, numbering)).await
+        }
+        .map_err(|_| StartError::TimedOut(limit))
+        .and_then(|started| started.map_err(StartError::Backend));
 
         let mut hosts = self.hosts.lock();
         let still_reserved = matches!(hosts.get(&cid), Some(Slot::Starting(t)) if *t == ticket);
@@ -125,18 +154,26 @@ impl IlmRegistry {
                 if still_reserved {
                     hosts.remove(&cid);
                 }
-                error!(target: "citadel", "[ILM-HOST] {cid}: could not load its stored state: {err}");
-                Err(StartError::Backend(err))
+                error!(target: "citadel", "[ILM-HOST] {cid}: could not start: {err}");
+                self.failures.lock().insert(cid, err.to_string());
+                Err(err)
             }
             // Stopped meanwhile: honour it. Dropping the host stops its loops.
             Ok(_) if !still_reserved => Err(StartError::StoppedWhileStarting(cid)),
             Ok(host) => {
                 let host = Arc::new(host);
+                self.failures.lock().remove(&cid);
                 hosts.insert(cid, Slot::Running(host.clone()));
+                self.started.notify_waiters();
                 info!(target: "citadel", "[ILM-HOST] {cid}: the agent now hosts this account's ILM");
                 Ok(Some(host))
             }
         }
+    }
+
+    /// Why the account's messaging failed to start, if its last start failed.
+    pub(crate) fn start_failure(&self, cid: u64) -> Option<String> {
+        self.failures.lock().get(&cid).cloned()
     }
 
     pub(crate) fn get(&self, cid: u64) -> Option<Arc<IlmHost>> {
@@ -154,6 +191,10 @@ impl IlmRegistry {
             .filter(|(_, slot)| matches!(slot, Slot::Running(_)))
             .map(|(cid, _)| *cid)
             .collect()
+    }
+
+    pub(super) fn is_starting(&self, cid: u64) -> bool {
+        matches!(self.hosts.lock().get(&cid), Some(Slot::Starting(_)))
     }
 
     pub(crate) fn is_hosted(&self, cid: u64) -> bool {

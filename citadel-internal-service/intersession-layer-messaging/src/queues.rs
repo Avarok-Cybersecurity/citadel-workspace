@@ -108,13 +108,15 @@ impl<M: MessageMetadata + Clone> AckReport<M>
     }
 }
 
-/// The queue bounds, the delivery sink and who receives what, passed together
-/// to `ILM::new`.
+/// The queue bounds, the delivery sink, who receives what and who numbers it,
+/// passed together to `ILM::new`.
 #[derive(Clone)]
 pub struct Queues<M: MessageMetadata> {
     pub limits: QueueLimits,
     pub on_acknowledged: Arc<dyn AckReport<M>>,
     pub delivery: crate::delivery::Delivery<M>,
+    /// The same one for every instance over one store.
+    pub numbering: crate::Numbering,
 }
 
 #[cfg(test)]

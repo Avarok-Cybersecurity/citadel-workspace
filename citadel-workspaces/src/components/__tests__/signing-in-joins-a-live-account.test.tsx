@@ -101,7 +101,9 @@ describe('signing in to an account open in another window', () => {
   it('moves it when that is what was chosen', async () => {
     signIn({ move: true });
     await waitFor(() => expect(connects()).toHaveLength(1));
-    expect(attaches).toEqual([]);
+    // Taken by the Connect, not joined: the one attach is this window earning its token after it,
+    // offering no key (attach-session.ts earnOpenerToken).
+    await waitFor(() => expect(attaches).toEqual([{ password: 'correct horse battery', key: false }]));
   });
 
   it.each([
