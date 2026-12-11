@@ -8,7 +8,9 @@
  */
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { eventEmitter } from '../../event-emitter';
+import { AGENT_OWNERSHIP_REFUSAL, withPlainRefusal } from '@/lib/sessions/ownership-refusal';
 import {
+  consumeSendFailure,
   readSendFailure,
   failureReason,
   reportSendFailure,
@@ -45,16 +47,22 @@ describe('send failures the agent reports', () => {
     expect(reason).toMatch(/not open/i);
   });
 
-  it('says the account is signed out when its own session is gone, without its CID', () => {
-    const reason: string = failureReason({ message: 'Connection for 13618744872834757255 not found' });
-    expect(reason).not.toMatch(/\d{4,}/);
-    expect(reason).toMatch(/signed out on this device\. Sign in again/);
-    const seen: unknown[] = [];
-    const off: () => void = eventEmitter.on('p2p:send-failed', (e: unknown) => seen.push(e));
-    reportSendFailure({ cid: 7n, message: 'Connection for 7 not found' });
-    reportSendFailure({ cid: 8n, message: 'Send timed out' });
-    off();
-    expect(seen).toMatchObject([{ title: 'Signed out' }, { title: 'Message not sent' }]);
+  // Seen in CI: the page's own request met a new in-page agent before its session was back, and
+  // "Message not sent" covered the Send button though nothing had been sent.
+  it('a request refused for want of its session is not a message that failed', () => {
+    const failed: unknown[] = [];
+    const refused: unknown[] = [];
+    const offs: Array<() => void> = [
+      eventEmitter.on('p2p:send-failed', (e: unknown) => failed.push(e)),
+      eventEmitter.on('agent:session-refused', (cid: unknown) => refused.push(cid)),
+    ];
+    expect(consumeSendFailure({ MessageSendFailure: { cid: 7n, message: 'Connection for 7 not found', request_id: 'r1' } })).toBe(true);
+    // Its session is back, this window not yet in it: the window joins again, or says it is elsewhere.
+    expect(consumeSendFailure(withPlainRefusal({ MessageSendFailure: { cid: 7n, message: AGENT_OWNERSHIP_REFUSAL, request_id: 'r3' } }))).toBe(true);
+    expect(consumeSendFailure({ MessageSendFailure: { cid: 8n, message: 'Send timed out', request_id: 'r2' } })).toBe(true);
+    for (const off of offs) off();
+    expect(refused).toEqual([7n]);
+    expect(failed).toMatchObject([{ cid: 8n }]);
   });
 
   it('emits an event a surface can render', () => {

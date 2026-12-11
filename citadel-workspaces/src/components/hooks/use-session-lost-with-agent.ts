@@ -19,6 +19,7 @@ const SESSION_LOST_GRACE_MS: number = 5000;
 export function useSessionLostWithAgent(toast: (options: ToastOptions) => unknown): void {
   useEffect(() => watchForSessionLostWithAgent({
     onAgentSocket: (handler) => eventEmitter.on<AgentSocketState>('agent-socket-state', handler),
+    onSessionRefused: (handler) => eventEmitter.on<bigint>('agent:session-refused', handler),
     currentCid: getCurrentCid,
     activeSessions: () => {
       connectionManager.invalidateSessionCache();
@@ -36,7 +37,7 @@ export function useSessionLostWithAgent(toast: (options: ToastOptions) => unknow
       toast({
         id: 'session-lost-with-agent',
         title: 'Signed out',
-        description: 'The Citadel agent on this machine restarted, which ended your session. Sign in again to continue.',
+        description: 'The Citadel agent on this machine no longer has your session. Sign in again to continue.',
         variant: 'destructive',
         duration: Infinity,
         // A full load, not a route change: every service in this tab still

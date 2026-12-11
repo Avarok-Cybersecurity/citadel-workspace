@@ -60,7 +60,7 @@ export function SignInPage({ ports }: { ports: () => SignInPorts }): JSX.Element
   const { state, flow } = useSignInFlow(search, ports);
   const device: string = useMemo(() => describeDevice(navigator.userAgent), []);
   return (
-    <main className="min-h-dvh bg-background pt-[var(--offline-banner-height,0px)] text-foreground">
+    <main className="min-h-dvh bg-background pt-[calc(var(--offline-banner-height,0px)+var(--agent-strip-height,0px))] text-foreground">
       <div className="mx-auto w-full max-w-xl px-4 py-6 sm:py-10">
         <header className="mb-6 flex flex-wrap items-center justify-between gap-3">
           <CitadelLogo variant="horizontal" height={30} />

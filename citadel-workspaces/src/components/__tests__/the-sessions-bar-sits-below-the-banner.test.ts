@@ -14,7 +14,7 @@ const source: string = readFileSync(join(process.cwd(), 'src/components/OrphanSe
 
 describe('the landing sessions bar', () => {
   it('is placed below the banner stack', () => {
-    expect(source).toContain('fixed top-[var(--offline-banner-height,0px)]');
+    expect(source).toContain('fixed top-[calc(var(--offline-banner-height,0px)+var(--agent-strip-height,0px))]');
     expect(source).not.toContain('className="fixed top-0 left-0 right-0 z-50');
   });
 });
