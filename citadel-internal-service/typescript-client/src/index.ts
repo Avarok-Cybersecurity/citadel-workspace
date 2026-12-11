@@ -24,12 +24,14 @@ export {
     mirrorInstalledAgent,
     HandoverRefusedError,
 } from './transport/handover.js';
+export { bringAccountsBack } from './transport/handover-return.js';
+export type { BroughtBack } from './transport/handover-return.js';
 export type { HandoverPort, HandOverSteps, HandedOver } from './transport/handover.js';
 export { moveKeptFiles } from './transport/kept-files.js';
 export type { KeptFileLeft, KeptFilesMove, KeptFilesMoved } from './transport/kept-files.js';
 export { startMirroring } from './transport/mirror-schedule.js';
 export type { MirrorResult, MirrorSchedule, MirrorTimer, Mirroring } from './transport/mirror-schedule.js';
-export { probeAgentStore, requestPersistentStorage, storagePersistence } from './transport/agent-store.js';
+export { agentStoreExists, probeAgentStore, requestPersistentStorage, storagePersistence } from './transport/agent-store.js';
 export type { StoragePersistence, StorageProbeSurface, PersistenceSurface, IndexedDbSurface } from './transport/agent-store.js';
 export type {
     AgentTransport,

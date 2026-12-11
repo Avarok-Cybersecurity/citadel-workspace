@@ -11,7 +11,7 @@ import type { InternalServiceResponse } from '../types/InternalServiceResponse.j
 import type { WriterLease } from '../types/WriterLease.js';
 
 const LEASE: WriterLease = { holder: 'InstalledAgent', generation: 2n, expires_at_ms: 10_000n };
-const SCHEDULE = { intervalMs: 5_000, leaseTtlMs: 15_000n };
+const SCHEDULE = { firstAfterMs: 5_000, intervalMs: 5_000, leaseTtlMs: 15_000n };
 
 /** A timer the test fires by hand: what is pending, and at what delay. */
 function manualTimer(): MirrorTimer & { pending: { run: () => void; ms: number }[]; cleared: number } {
@@ -62,7 +62,7 @@ describe('mirror schedule', () => {
     it('refuses an interval that is not shorter than the lease, or not a positive whole number of ms', () => {
         const { installed, standby } = agents();
         const start = (intervalMs: number, leaseTtlMs: bigint) =>
-            startMirroring(installed, standby, { intervalMs, leaseTtlMs }, () => {}, manualTimer());
+            startMirroring(installed, standby, { firstAfterMs: intervalMs, intervalMs, leaseTtlMs }, () => {}, manualTimer());
         assert.throws(() => start(15_000, 15_000n), RangeError);
         assert.throws(() => start(20_000, 15_000n), RangeError);
         assert.throws(() => start(0, 15_000n), RangeError);
@@ -81,6 +81,19 @@ describe('mirror schedule', () => {
         await settle();
         assert.deepEqual(told, [{ lease: LEASE }]);
         assert.deepEqual(timer.pending.map((p) => p.ms), [5_000]);
+    });
+
+    it('mirrors at once where the caller has not, and keeps to the interval after', async () => {
+        const timer = manualTimer();
+        const a = agents();
+        startMirroring(a.installed, a.standby, { ...SCHEDULE, firstAfterMs: 0 }, () => {}, timer);
+        assert.deepEqual(timer.pending.map((p) => p.ms), [0]);
+        fire(timer);
+        await settle();
+        assert.deepEqual(timer.pending.map((p) => p.ms), [5_000]);
+        for (const firstAfterMs of [-1, 0.5, 5_001]) {
+            assert.throws(() => startMirroring(a.installed, a.standby, { ...SCHEDULE, firstAfterMs }, () => {}, timer), RangeError);
+        }
     });
 
     // Control: schedule the next mirror before awaiting this one → a timer is pending mid-mirror.

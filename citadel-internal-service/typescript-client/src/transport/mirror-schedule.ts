@@ -5,15 +5,17 @@
  * mirrors stop. A write the agent makes between two mirrors is lost if it dies before the next;
  * the interval bounds that loss.
  *
- * The caller (the page's agent selector) starts it once the handover has mirrored the first
- * time, and stops it before it closes the standby. Deciding to take over when the lease lapses
+ * The caller (the page's agent selector) starts it once the installed agent has the accounts, and
+ * stops it before it closes the standby. Deciding to take over when the lease lapses
  * stays the caller's: this only mirrors and says how each mirror went.
  */
 import { mirrorInstalledAgent, type HandoverPort } from './handover.js';
 import type { WriterLease } from '../types/WriterLease.js';
 
-/** Both explicit: the interval must be shorter than the lease it renews. */
+/** All explicit: the interval must be shorter than the lease it renews. */
 export interface MirrorSchedule {
+    /** The first mirror's delay: 0 where none was made yet, `intervalMs` after one that landed. */
+    readonly firstAfterMs: number;
     readonly intervalMs: number;
     readonly leaseTtlMs: bigint;
 }
@@ -44,9 +46,12 @@ export function startMirroring(
     onMirror: (result: MirrorResult) => void,
     timer: MirrorTimer,
 ): Mirroring {
-    const { intervalMs, leaseTtlMs } = schedule;
+    const { firstAfterMs, intervalMs, leaseTtlMs } = schedule;
     if (!Number.isSafeInteger(intervalMs) || intervalMs <= 0) {
         throw new RangeError(`the mirror interval must be a positive whole number of ms, not ${intervalMs}`);
+    }
+    if (!Number.isSafeInteger(firstAfterMs) || firstAfterMs < 0 || firstAfterMs > intervalMs) {
+        throw new RangeError(`the first mirror must come within the interval, not after ${firstAfterMs} ms`);
     }
     if (BigInt(intervalMs) >= leaseTtlMs) {
         throw new RangeError(`the mirror interval (${intervalMs} ms) must be shorter than the lease it renews (${leaseTtlMs} ms)`);
@@ -73,7 +78,7 @@ export function startMirroring(
         });
     }
 
-    pending = timer.set(next, intervalMs);
+    pending = timer.set(next, firstAfterMs);
     return {
         stop() {
             stopped = true;

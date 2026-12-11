@@ -5,7 +5,7 @@
  * The onboarding selector only passes it to `createAgentTransport` (`{ kind: 'worker', ...agent }`).
  */
 import type { InPageAgentConfig, WorkerLike } from './agent-transport.js';
-import { probeAgentStore, type IndexedDbSurface, type StorageProbeSurface } from './agent-store.js';
+import { agentStoreExists, probeAgentStore, type IndexedDbSurface, type StorageProbeSurface } from './agent-store.js';
 import type { RtcPageHostDeps } from './rtc-page-types.js';
 import type { NetworkSignals } from './network-signals.js';
 import { StandbyAgent } from './standby-agent.js';
@@ -71,6 +71,8 @@ export interface InPageAgent {
     readonly liveness: AgentLivenessPolicy;
     /** False when the agent runs in memory: nothing survives a reload, and no standby exists. */
     readonly durable: boolean;
+    /** Whether an agent of this browser ever kept accounts in the store: false costs no start. */
+    everUsed(): Promise<boolean>;
     /** Starts a standby over the same store, while the installed agent is the writer. */
     startStandby(): Promise<StandbyAgent>;
 }
@@ -114,6 +116,7 @@ export async function createInPageAgent(settings: InPageAgentSettings): Promise<
         networkSignals: settings.networkSignals,
         liveness: settings.liveness,
         durable: store !== null,
+        everUsed: () => agentStoreExists(base.backend, settings.browser.storage, settings.browser.indexedDb),
         startStandby: () => StandbyAgent.start(settings.createWorker, base, readyTimeoutMs),
     };
 }
