@@ -7,7 +7,8 @@ import type { HandoverPort, InPageAgent, InternalServiceRequest, InternalService
 import type { WorkspaceClient } from 'citadel-workspace-client-ts';
 import type { InstalledAgentWriter } from '../mobile-onboarding/installed-agent-writer';
 import { isStoreHeld } from '../mobile-onboarding/held-store';
-import { BrowserStoreUnreadError, returnThisPage } from '../mobile-onboarding/return-to-installed-agent';
+import { returnThisPage } from '../mobile-onboarding/return-to-installed-agent';
+import { BrowserStoreUnreadError, unreadBrowserStore } from '../mobile-onboarding/unread-browser-store';
 import { websocketService } from '../websocket-service';
 import { leaderClientAgent } from './leader-client-agent';
 import { saysTheBrowserKeepsTheAccounts } from './handover-not-done';
@@ -24,7 +25,7 @@ export async function bringBackOnThisPage(inPage: InPageAgent, installed: Handov
     request: (r: InternalServiceRequest): Promise<InternalServiceResponse> => (websocketService.client === null ? installed : page).request(r),
   };
   const kept: KeptThingsMove = keptThingsMove();
-  return returnThisPage({ inPage, installed, boundAgent, ...kept.steps }).then((writer: InstalledAgentWriter | null): InstalledAgentWriter | null => {
+  return returnThisPage({ inPage, installed, boundAgent, goesOnWithoutIt: unreadBrowserStore.goesOnWithoutIt, ...kept.steps }).then((writer: InstalledAgentWriter | null): InstalledAgentWriter | null => {
     if (writer !== null) kept.toWriter(writer);
     return writer;
   }).catch((error: unknown): 'browser-keeps-them' => {

@@ -9,7 +9,8 @@ import {
   type MirrorTimer, type StandbyAgent, type WriterLease,
 } from 'citadel-internal-service-wasm-client';
 import { openAgentClient } from '../open-agent-client';
-import { BrowserStoreUnreadError, returnThisPage } from '../return-to-installed-agent';
+import { returnThisPage } from '../return-to-installed-agent';
+import { BrowserStoreUnreadError } from '../unread-browser-store';
 import type { InstalledAgentWriter } from '../installed-agent-writer';
 
 const ALICE: bigint = 7n;
@@ -23,9 +24,10 @@ interface Script {
   standby: 'starts' | 'store-held' | 'fails';
   importRefused: boolean;
   sessionsUnanswered: boolean;
+  goesOnWithoutIt: boolean;
 }
 const script = (over: Partial<Script> = {}): Script => ({
-  log: [], everUsed: true, held: BROWSERS_WAS_LAST, standby: 'starts', importRefused: false, sessionsUnanswered: false, ...over,
+  log: [], everUsed: true, held: BROWSERS_WAS_LAST, standby: 'starts', importRefused: false, sessionsUnanswered: false, goesOnWithoutIt: false, ...over,
 });
 
 function port(name: 'standby' | 'installed', s: Script): HandoverPort {
@@ -68,6 +70,7 @@ function page(s: Script): Page {
     runMirror: async (): Promise<void> => { const run: (() => void) | null = due; due = null; run?.(); await new Promise((r) => setTimeout(r, 0)); },
     back: (): Promise<InstalledAgentWriter | null> => returnThisPage({
       inPage, installed: port('installed', s), boundAgent: port('installed', s), leaseTtlMs: 30_000, mirrorEveryMs: 10_000, signInWithinMs: 5_000,
+      goesOnWithoutIt: (): boolean => s.goesOnWithoutIt,
       clock: { now: (): number => 10_000, sleep: async (): Promise<void> => undefined }, timer,
       onMirror: (): void => undefined, mirroringStopped: (): void => { s.log.push('mirroring stopped'); },
       watchBinding: (): (() => void) => (): void => undefined,
@@ -121,6 +124,22 @@ describe('a page that opened on the installed agent', () => {
   it('says that it cannot know, or that another tab does, when the store cannot be read', async () => {
     await expect(page(script({ standby: 'fails' })).back()).rejects.toBeInstanceOf(BrowserStoreUnreadError);
     await expect(page(script({ standby: 'store-held' })).back()).rejects.toBeInstanceOf(AgentStoreHeldError);
+  });
+
+  it('goes on without what cannot be read only when told to, and then copies nothing back', async () => {
+    const s: Script = script({ standby: 'fails', goesOnWithoutIt: true });
+    const p: Page = page(s);
+    expect(await p.back()).toBeNull();
+    expect(s.log).toEqual(['installed ImportAccountRecords']);
+    expect(p.delays).toEqual([]);
+    await expect(page(script({ standby: 'fails', goesOnWithoutIt: true, importRefused: true })).back()).rejects.toBeInstanceOf(HandoverRefusedError);
+  });
+
+  it('gives back what can be read, and follows the tab that has it, even when told to go on without it', async () => {
+    const s: Script = script({ goesOnWithoutIt: true });
+    await page(s).back();
+    expect(s.log).toEqual(GIVEN_BACK);
+    await expect(page(script({ standby: 'store-held', goesOnWithoutIt: true })).back()).rejects.toBeInstanceOf(AgentStoreHeldError);
   });
 
   it('lets the store go at once when another tab leads', async () => {

@@ -81,8 +81,9 @@ Each record carries `RecordGeneration { lease, seq }`, ordered lexicographically
 
 - A side stamps lazily, at export: a record whose digest differs from its manifest stamp gets
   `(current lease generation, next seq)`. An unchanged record keeps its stamp.
-- An import writes each incoming record whose generation is newer than the local stamp, and
-  keeps the local one otherwise. Newest wins.
+- An import first stamps what the agent changed itself under the lease it holds, then writes each
+  incoming record whose generation is newer than the local stamp, and keeps the local one
+  otherwise. Newest wins.
 - Two different records at the same generation can only come from two writers under one
   lease. The import refuses the whole set with `TwoWriters`: nothing is written and the page
   is told (no silent pick).
@@ -161,8 +162,14 @@ browser's store and asks who had the lease last (`bringAccountsBack`):
 
 Where the installed agent does not take them, the page says so and runs the in-page agent, which
 still has all of it. Where the browser's store cannot be read, nothing is sent and the page tries
-again; where another tab has it, this one follows that tab. A repeated hand-back (the page closed
-before the first mirror) carries the generations the installed agent already has, and leaves alone
+again; where another tab has it, this one follows that tab. After a second attempt in a row
+that could not read it, the page offers to go on with the installed agent, which has just answered,
+and says what that may cost (`goOnWithoutTheBrowsers`): that agent takes a lease above the
+browser's and goes past the message numbers the browser may have used. The browser's store is left
+as it is, and nothing is copied to it. A later page that can read it gives back what it has: a
+record the installed agent changed since stays, one it left alone is taken.
+
+A repeated hand-back (the page closed before the first mirror) carries the generations the installed agent already has, and leaves alone
 what that agent changed since; only a kept session, which the installed agent has in memory alone,
 is written again after it restarted.
 

@@ -24,3 +24,16 @@ export async function bringAccountsBack(standby: HandoverPort, installed: Handov
     const taken = await importAccountRecords(installed, records, { TakeLease: { ttl_ms: leaseTtlMs } });
     return { kind: 'given-back', lease: taken.lease, written: taken.written };
 }
+
+/** A lease older than any the browser's agent took: it says whose the accounts may have been. */
+const THE_BROWSERS_UNKNOWN: WriterLease = { holder: 'InPageAgent', generation: 0n, expires_at_ms: 0n };
+
+/**
+ * The installed agent goes on from what it has itself, where what the browser's agent did cannot be
+ * read. It takes a lease above every one that agent took, so what it writes from here on outlasts
+ * what the browser may give back later, and it goes on past the messages that agent may have sent.
+ */
+export async function goOnWithoutTheBrowsers(installed: HandoverPort, leaseTtlMs: bigint): Promise<WriterLease> {
+    const taken = await importAccountRecords(installed, { lease: THE_BROWSERS_UNKNOWN, records: [] }, { TakeLease: { ttl_ms: leaseTtlMs } });
+    return taken.lease;
+}

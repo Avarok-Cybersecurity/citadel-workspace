@@ -24,7 +24,7 @@ export {
     mirrorInstalledAgent,
     HandoverRefusedError,
 } from './transport/handover.js';
-export { bringAccountsBack } from './transport/handover-return.js';
+export { bringAccountsBack, goOnWithoutTheBrowsers } from './transport/handover-return.js';
 export type { BroughtBack } from './transport/handover-return.js';
 export type { HandoverPort, HandOverSteps, HandedOver } from './transport/handover.js';
 export { moveKeptFiles } from './transport/kept-files.js';
