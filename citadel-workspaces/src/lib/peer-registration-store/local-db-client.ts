@@ -41,6 +41,11 @@ import { REQUEST_TIMEOUT_MS } from './constants';
  */
 const readIntoMemory: Set<string> = new Set<string>();
 
+/** Whether `key` has been read, i.e. whether `localDBSet` will write it. */
+export function wasRead(key: string): boolean {
+  return readIntoMemory.has(key);
+}
+
 /** For tests: forget what has been read, so a fresh scenario starts cold. */
 export function resetReadTracking(): void {
   readIntoMemory.clear();

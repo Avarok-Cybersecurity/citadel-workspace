@@ -13,8 +13,11 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 vi.mock('@/lib/websocket-service', () => ({
   websocketService: {
-    // Sent, never answered: the persist can only end by timing out or refusing.
-    sendMessage: vi.fn((): Promise<void> => Promise.resolve()),
+    // Storage that cannot be read: every write is refused, which is one of the
+    // two ways it fails in the field; the other is the timeout.
+    sendMessage: vi.fn(async (m: Record<string, unknown>): Promise<void> => {
+      (await import('@/test-utils/local-db-answers')).answerLocalDB(m, 'unreadable');
+    }),
     claimSession: vi.fn((): Promise<void> => Promise.resolve()),
   },
 }));
@@ -51,8 +54,7 @@ describe('declining a request', () => {
     expect(request?.peer_cid).toBe(42n);
     announced.length = 0;
 
-    // The write is refused here (the key was never read), which is one of the
-    // two ways it fails in the field; the other is the timeout.
+    // The write is refused here: the key's read failed, so it was never read.
     await peerRegistrationStore.declineRequest(request.id).catch((): void => undefined);
 
     expect(await peerRegistrationStore.getPendingCount()).toBe(0);

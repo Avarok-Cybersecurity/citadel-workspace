@@ -515,8 +515,19 @@ const dist = join(root, 'dist');
  * "Report a Bug" in the account menu: BugReportHost sits in the app's shell, so its choice between
  * the two forms and the second lazy import are on the path. The form itself, its sender and the
  * menu item are not: they are in the lazy ReportABugDialog, ReportSent and WorkspaceShell chunks.
+ *
+ * 361.5 -> 362.1 (2026-12-09; measured 362.0), contact requests stored again after sign-in: the
+ * peer-registration store's read-before-write (read-before-write.ts, account-lists.ts) and its
+ * read on instance:cid-changed. No new chunk. It cannot load later: the store is initialised by
+ * ConnectionManager at boot, and the sign-in replay's PeerRegisterNotifications land in it.
+ *
+ * 363.3 -> 364.9 (2026-12-11; measured 364.8, one build of them all), the raises above landing together:
+ * the phone fixes (#400, #404, +0.4), "Report a Bug" (+0.4) and the peer store's read-before-write
+ * (#409, +0.5), each measured from a base without the others and each keeping its reason above; and
+ * ~0.2 that the rest of the same batch adds, chiefly ui/return-focus.tsx, which the shared dialog
+ * primitives import and the landing page draws. 364.9 leaves ~100 B for the rebuild drift noted at 354.1.
  */
-const BUDGET_KB = 363.7;
+const BUDGET_KB = 364.9;
 
 /**
  * Assets that must stay OFF the critical path, by the file name the build gives them: what a

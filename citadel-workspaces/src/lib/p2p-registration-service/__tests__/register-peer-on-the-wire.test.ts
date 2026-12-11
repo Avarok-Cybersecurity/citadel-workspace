@@ -11,7 +11,10 @@ const h: { sent: Array<Record<string, unknown>> } = vi.hoisted((): { sent: Array
 
 vi.mock('@/lib/websocket-service', () => ({
   websocketService: {
-    sendMessage: vi.fn((m: Record<string, unknown>): Promise<void> => { h.sent.push(m); return Promise.resolve(); }),
+    // LocalDB requests are answered as an agent with nothing stored, not recorded as frames.
+    sendMessage: vi.fn(async (m: Record<string, unknown>): Promise<void> => {
+      if (!(await import('@/test-utils/local-db-answers')).answerLocalDB(m, 'empty')) h.sent.push(m);
+    }),
   },
 }));
 

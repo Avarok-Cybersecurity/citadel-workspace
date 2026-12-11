@@ -7,33 +7,36 @@
  * is in flight. Keeping them together makes that shape checkable in one place
  * rather than three.
  *
- * The list and the KV map stay owned by the store; these take them as a
- * context, so nothing here holds state of its own.
+ * The list stays owned by the store; these take it as a context, so nothing
+ * here holds state of its own. `current()` rather than a captured array,
+ * because `read()` can replace the list with one that includes what is stored.
  */
 import { debugLog } from '@/lib/debug-config';
-import { persistOutgoingToLocalDB } from './persistence';
 import { removeOutgoingById, removeOutgoingByPeerCid, hasOutgoingRequestTo } from './state';
-import type { OutgoingPeerRequest, KVPendingEntry } from './types';
+import type { OutgoingPeerRequest } from './types';
+import type { ReadBeforeWrite } from './read-before-write';
+import { processPollRequest } from './lifecycle';
 
 export interface OutgoingContext {
-  requests: OutgoingPeerRequest[];
-  kv: Map<string, KVPendingEntry>;
+  current: () => OutgoingPeerRequest[];
   /** Replaces the store's list; the mutators here never reassign it directly. */
   setRequests: (next: OutgoingPeerRequest[]) => void;
+  /** Read before removing, write after changing: see read-before-write.ts. */
+  stored: ReadBeforeWrite<OutgoingPeerRequest>;
   broadcast: () => Promise<void>;
 }
 
 export async function addOutgoing(ctx: OutgoingContext, request: OutgoingPeerRequest): Promise<void> {
   if (!request.toCid) { debugLog('PeerRegistrationStore', 'Cannot add outgoing request without toCid'); return; }
   if (!request.fromCid) { debugLog('PeerRegistrationStore', 'Cannot add outgoing request without fromCid'); return; }
-  if (hasOutgoingRequestTo(ctx.requests, request.toCid, request.fromCid)) {
+  if (hasOutgoingRequestTo(ctx.current(), request.toCid, request.fromCid)) {
     debugLog('PeerRegistrationStore', 'Duplicate outgoing request to', request.toCid);
     return;
   }
   if (!request.timeLastSent) request.timeLastSent = request.timestamp || Date.now();
-  ctx.requests.push(request);
+  ctx.setRequests([...ctx.current(), request]);
   debugLog('PeerRegistrationStore', 'Added outgoing request', request);
-  await persistOutgoingToLocalDB(ctx.requests, ctx.kv);
+  await ctx.stored.write();
   await ctx.broadcast();
 }
 
@@ -46,25 +49,41 @@ export async function addOutgoing(ctx: OutgoingContext, request: OutgoingPeerReq
 export async function removeOutgoing(
   ctx: OutgoingContext, requestId: string,
 ): Promise<OutgoingPeerRequest | null> {
-  const removed: OutgoingPeerRequest | undefined = ctx.requests.find((r) => r.id === requestId);
-  const next: OutgoingPeerRequest[] = removeOutgoingById(ctx.requests, requestId);
-  if (next.length === ctx.requests.length) return null;
-
-  ctx.setRequests(next);
-  debugLog('PeerRegistrationStore', 'Removed outgoing request', requestId);
-  await persistOutgoingToLocalDB(next, ctx.kv);
-  await ctx.broadcast();
-  return removed ?? null;
+  const before: OutgoingPeerRequest[] = ctx.stored.drop((list: OutgoingPeerRequest[]) => removeOutgoingById(list, requestId));
+  const changed: boolean = ctx.current().length !== before.length;
+  await settle(ctx, changed, `request ${requestId}`);
+  return changed ? before.find((r) => r.id === requestId) ?? null : null;
 }
 
 export async function removeOutgoingForPeer(
   ctx: OutgoingContext, peerCid: bigint, fromCid?: bigint,
 ): Promise<void> {
-  const next: OutgoingPeerRequest[] = removeOutgoingByPeerCid(ctx.requests, peerCid, fromCid);
-  if (next.length === ctx.requests.length) return;
+  const before: OutgoingPeerRequest[] = ctx.stored.drop((list: OutgoingPeerRequest[]) => removeOutgoingByPeerCid(list, peerCid, fromCid));
+  await settle(ctx, ctx.current().length !== before.length, `request to peer ${peerCid.toString()}`);
+}
 
-  ctx.setRequests(next);
-  debugLog('PeerRegistrationStore', 'Removed outgoing request to peer', peerCid.toString());
-  await persistOutgoingToLocalDB(next, ctx.kv);
-  await ctx.broadcast();
+/**
+ * After a drop: announce if memory changed, then write if memory changed or the
+ * key is unread (it may hold what was dropped). Announce first, so a write that
+ * waits on a read or is refused does not keep a removed request on screen.
+ */
+async function settle(ctx: OutgoingContext, changed: boolean, what: string): Promise<void> {
+  if (changed) {
+    debugLog('PeerRegistrationStore', `Removed outgoing ${what}`);
+    await ctx.broadcast();
+  }
+  if (changed || ctx.stored.unread()) await ctx.stored.write();
+}
+
+/** Resend every request whose last send is old enough; drop those that are settled. */
+export async function resendDue(ctx: OutgoingContext, now: number): Promise<void> {
+  if (ctx.current().length === 0) return;
+  debugLog('PeerRegistrationStore', 'Poll checking', ctx.current().length, 'outgoing requests');
+  let needsPersist: boolean = false;
+  for (const request of ctx.current()) {
+    const result: 'remove' | 'updated' | 'skip' = await processPollRequest(request, now);
+    if (result === 'remove') { await removeOutgoing(ctx, request.id); needsPersist = true; }
+    else if (result === 'updated') { needsPersist = true; }
+  }
+  if (needsPersist) await ctx.stored.write();
 }
