@@ -3,7 +3,7 @@ import { useWorkspace } from '@/contexts/WorkspaceContext';
 import { WorkspaceThemeContext } from '@/lib/theme/workspace-theme-context';
 import { deserializeTheme } from '@/lib/theme/theme-serialization';
 import { workspaceChoiceOf } from '@/lib/theme/material/appearance-serialization';
-import { rememberWorkspaceChoice } from '@/lib/theme/material/boot-look';
+import { rememberWorkspaceChoice } from '@/lib/theme/material/workspace-memory';
 import { deviceStorage, lookStore } from '@/lib/theme/material/browser-look';
 import type { WorkspaceChoice } from '@/lib/theme/material/theme-choice';
 import { defaultTheme } from '@/lib/theme/presets';

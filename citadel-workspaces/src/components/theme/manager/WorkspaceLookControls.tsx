@@ -6,7 +6,7 @@ import { describeFailure } from '@/lib/failure-message';
 import { recovery } from '@/lib/recovery-route/recovery';
 import { recoveryToast } from '@/components/recovery-route/recovery-toast';
 import { serializeThemeChoice } from '@/lib/theme/material/appearance-serialization';
-import { rememberedWorkspaceChoice } from '@/lib/theme/material/boot-look';
+import { rememberedWorkspaceChoice } from '@/lib/theme/material/workspace-memory';
 import { deviceStorage, lookStore } from '@/lib/theme/material/browser-look';
 import { MATERIAL_LABELS, STRENGTH_LABELS, describeChoice } from '@/lib/theme/material/look-labels';
 import { GLASS_STRENGTHS, MATERIALS, type AppearanceChoice, type GlassStrength, type Material } from '@/lib/theme/material/material-types';
@@ -54,7 +54,7 @@ export function WorkspaceLookControls({ canEdit, workspaceId }: WorkspaceLookCon
       lookStore.set({ workspace: { savedTheme: workspace.savedTheme ?? defaultTheme(), appearance: staged }, previewAppearance: null });
       setStaged(null);
     } catch (error: unknown) {
-      recoveryToast(recovery('action.failed', { retry: (): void => { void save(); } }), { title: "The workspace's look was not saved", description: describeFailure(error, 'The server did not say why.') });
+      recoveryToast(recovery('action.failed', { retry: save }), { title: "The workspace's look was not saved", description: describeFailure(error, 'The server did not say why.') });
     } finally {
       setSaving(false);
     }

@@ -11,7 +11,6 @@ import { describe, expect, it } from 'vitest';
 import type { Plugin } from 'vite';
 import { firstPaintHtml, firstPaintLook, withFirstPaintDefaults } from '../first-paint-html';
 import { bootLook } from '@/lib/theme/material/boot-look';
-import { MATERIAL_VAR_NAMES } from '@/lib/theme/material/material-css';
 import { DEFAULT_COLOR_MODE, DEFAULT_ROOT_FONT_PX } from '@/lib/first-paint-defaults';
 import { defaultAppearanceSettings } from '@/lib/appearance-settings';
 
@@ -22,16 +21,15 @@ describe("the first paint is the app's defaults", () => {
     expect(DEFAULT_COLOR_MODE).toBe('dark');
   });
 
-  it('paints the default look, exactly as the app applies it at boot to a device that remembers nothing', () => {
+  it('paints the default look, exactly as boot paints it on a device that remembers nothing', () => {
     const el: HTMLElement = document.createElement('div');
     const memory = { getItem: (): null => null, setItem: (): void => undefined, removeItem: (): void => undefined };
-    bootLook(memory, false, el);
+    const painted = bootLook(memory, false, el);
     const { attributes, declarations } = firstPaintLook();
-    expect(attributes).toBe(`data-material="${el.dataset.material}" data-glass="${el.dataset.glass}"`);
+    expect(attributes).toBe(`data-material="${painted.material}" data-glass="${painted.glass}"`);
     const written: Record<string, string> = Object.fromEntries(declarations.split('; ').map((d: string): [string, string] => [d.slice(0, d.indexOf(':')), d.slice(d.indexOf(':') + 2)]));
-    for (const name of [...MATERIAL_VAR_NAMES, '--m-chrome-color', '--background', '--popover', '--primary']) {
-      expect(written[name], name).toBe(el.style.getPropertyValue(name).replace(/"/g, "'"));
-    }
+    expect(Object.keys(written).sort()).toEqual(Object.keys(painted.vars).sort());
+    for (const [name, value] of Object.entries(painted.vars)) expect(written[name], name).toBe(value.replace(/"/g, "'"));
     expect(declarations).not.toContain('"');
   });
 

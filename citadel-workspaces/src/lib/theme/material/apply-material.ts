@@ -1,14 +1,14 @@
 /**
- * Writes a derived look onto the document: the palette's tokens, the material's variables, and the
- * two attributes styles/material.css keys on. The only DOM writer for a look; everything above it
- * is pure.
+ * A derived look, as the snapshot that is painted (look-snapshot.ts): the palette's tokens, the
+ * material's variables and the two attributes styles/material.css keys on. The bridge from the
+ * rules to the document; the rules above it are pure, and the painting below it knows no rule.
  */
 import type { ThemeMode, WorkspaceTheme } from '../theme-types';
-import { applyTheme } from '../apply-theme';
+import { paletteToCssVars } from '../apply-theme';
 import { toCssValue } from '../hsl';
-import { syncThemeColorMeta } from '../theme-color-meta';
 import { deriveLook, type DerivedLook } from './derive-material';
-import { MATERIAL_VAR_NAMES, groundBase, materialCssVars } from './material-css';
+import { paintSnapshot, type LookSnapshot, type LookSnapshots } from './look-snapshot';
+import { groundBase, materialCssVars } from './material-css';
 import type { AppearanceChoice } from './material-types';
 
 /** The opaque colour under the top bar, for the browser's own chrome (theme-color-meta.ts reads it). */
@@ -18,38 +18,24 @@ function root(): HTMLElement | null {
   return typeof document === 'undefined' ? null : document.documentElement;
 }
 
-export function applyLook(look: DerivedLook, target: HTMLElement | null = root()): void {
-  if (!target) return;
-  const vars: Record<string, string> = materialCssVars(look);
-  for (const name of MATERIAL_VAR_NAMES) {
-    const value: string | undefined = vars[name];
-    if (value === undefined) target.style.removeProperty(name);
-    else target.style.setProperty(name, value);
-  }
-  target.dataset.material = look.choice.material;
-  if (look.tokens?.material === 'glass') target.dataset.glass = look.tokens.strength;
-  else delete target.dataset.glass;
-
-  const spec = look.tokens?.spec ?? null;
-  if (look.tokens === null) target.style.removeProperty(CHROME_COLOR_VAR);
-  else target.style.setProperty(CHROME_COLOR_VAR, toCssValue(spec === null ? look.palette.input : groundBase(look.tokens.hue, spec)));
-  syncThemeColorMeta(target);
+export function snapshotOf(look: DerivedLook, radiusRem: number): LookSnapshot {
+  const vars: Record<string, string> = { ...paletteToCssVars(look.palette), '--radius': `${radiusRem}rem`, ...materialCssVars(look) };
+  if (look.tokens !== null) vars[CHROME_COLOR_VAR] = toCssValue(look.tokens.spec === null ? look.palette.input : groundBase(look.tokens.hue, look.tokens.spec));
+  return { material: look.choice.material, glass: look.tokens?.material === 'glass' ? look.tokens.strength : null, vars };
 }
 
-export function clearLook(target: HTMLElement | null = root()): void {
-  if (!target) return;
-  for (const name of MATERIAL_VAR_NAMES) target.style.removeProperty(name);
-  target.style.removeProperty(CHROME_COLOR_VAR);
-  delete target.dataset.material;
-  delete target.dataset.glass;
-  syncThemeColorMeta(target);
+export function lookOf(theme: WorkspaceTheme, mode: ThemeMode, choice: AppearanceChoice): DerivedLook {
+  return deriveLook(mode === 'dark' ? theme.dark : theme.light, mode, choice);
 }
 
-/** Palette and material together, in the order that leaves no frame with one and not the other. */
+/** Both modes of one look, which is what the device remembers so a reload in either mode paints at once. */
+export function snapshotsOf(theme: WorkspaceTheme, choice: AppearanceChoice): LookSnapshots {
+  return { light: snapshotOf(lookOf(theme, 'light', choice), theme.radius), dark: snapshotOf(lookOf(theme, 'dark', choice), theme.radius) };
+}
+
+/** Derive and paint in one step. */
 export function applyThemeLook(theme: WorkspaceTheme, mode: ThemeMode, choice: AppearanceChoice, target: HTMLElement | null = root()): DerivedLook {
-  const look: DerivedLook = deriveLook(mode === 'dark' ? theme.dark : theme.light, mode, choice);
-  const painted: WorkspaceTheme = mode === 'dark' ? { ...theme, dark: look.palette } : { ...theme, light: look.palette };
-  applyTheme(painted, mode, target);
-  applyLook(look, target);
+  const look: DerivedLook = lookOf(theme, mode, choice);
+  paintSnapshot(snapshotOf(look, theme.radius), target);
   return look;
 }

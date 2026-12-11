@@ -4,12 +4,13 @@ import { Button } from '@/components/ui/button';
 import { PRESET_THEMES, defaultTheme } from '@/lib/theme/presets';
 import { toCssColor } from '@/lib/theme/hsl';
 import type { ThemeMode, WorkspaceTheme } from '@/lib/theme/theme-types';
-import { rememberedWorkspaceChoice } from '@/lib/theme/material/boot-look';
+import { rememberedWorkspaceChoice } from '@/lib/theme/material/workspace-memory';
 import { deviceStorage, setPersonalChoice } from '@/lib/theme/material/browser-look';
 import { MATERIAL_LABELS, STRENGTH_LABELS, describeChoice } from '@/lib/theme/material/look-labels';
 import { GLASS_STRENGTHS, MATERIALS, type GlassStrength, type Material } from '@/lib/theme/material/material-types';
 import { overridesAnything, workspaceAppearance, type PersonalChoice, type WorkspaceChoice } from '@/lib/theme/material/theme-choice';
-import { resolveLook, useLookInputs } from '../LookSync';
+import { resolveLook } from '@/lib/theme/material/look-painter';
+import { useLookInputs } from '../LookSync';
 import { LookPreview } from './LookPreview';
 import { OptionGroup, type LookOption } from './OptionGroup';
 
