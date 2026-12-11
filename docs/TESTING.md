@@ -369,6 +369,31 @@ see-through, and reads contrast off the painted pixels
 It reads pixels in Chromium only: Playwright's WebKit does not paint `backdrop-filter` into a
 screenshot, so nothing captured there shows what Safari shows for glass.
 
+## Real Safari, on an iOS simulator
+
+Playwright's WebKit is not Safari, and for anything that depends on what Safari paints (glass above
+all) it is the wrong witness. A Mac with Xcode has the real one. `citadel-workspaces/scripts/ios-safari-shots.mjs`
+boots a simulator, opens each URL in Safari, waits, photographs the whole screen and shuts the
+simulator down again:
+
+```bash
+cd citadel-workspaces
+node scripts/ios-safari-shots.mjs --device "iPhone 17 Pro" --out ./ios-shots home=http://127.0.0.1:5291/
+```
+
+- `xcrun simctl list devices available` names the devices; `--runtime "iOS 18.2"` picks between two
+  with one name. The simulator shares the Mac's network, so `127.0.0.1` there is this machine.
+- It uses only `xcrun simctl`. Nothing is tapped or typed, no setting is changed, nobody is signed
+  in. So a page has to reach the state you want from its URL alone.
+- Give the first URL a spare entry: Safari's first launch after a boot shows its start page for a
+  few seconds, and the first photograph can be of that.
+- The harness pages prepare themselves from the URL (`scripts/lib/harness-probe.ts`): `?open=<selector>`
+  presses a control once the page has drawn, `?layer=<selector>` marks a layer's corners so it can
+  be found in the photograph, and `?hidetext=1` takes its text away. Two photographs of one URL,
+  with and without `hidetext`, are what contrast is measured from: where they differ is the text.
+- A page cannot report anything back: Safari in the simulator delivered no request from a loopback
+  page to a second loopback port. Read the photographs.
+
 ## Troubleshooting
 
 ### Script won't run
