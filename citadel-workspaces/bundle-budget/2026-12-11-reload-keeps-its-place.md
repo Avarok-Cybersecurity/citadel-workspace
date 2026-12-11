@@ -1,0 +1,12 @@
+---
+before: 364.88
+after: 365.57
+---
+The page waiting for the session its own in-page agent is still signing in: which session to expect
+(expected-session.ts), the repeated claim at startup and after that agent dies (claim-on-start.ts,
+follower-session-claims.ts), starting the session again afterwards (activate-after-recovery.ts), and
+the notice for a wait that runs out. An open chat's name from the live lists (use-chat-peer.ts) is
+measured with it, because the two land as one pull request.
+
+It cannot load later: this code decides, while the page starts, whether a reload stays where it was
+or goes to /connect, and it has to be listening before the in-page agent can fail.
