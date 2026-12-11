@@ -108,7 +108,7 @@ impl Engine {
     }
 
     /// Send `message` and record `sent` or `failed`; the caller holds the lock.
-    async fn transmit(
+    pub(super) async fn transmit(
         &self,
         io: &dyn ConversationIo,
         cid: u64,

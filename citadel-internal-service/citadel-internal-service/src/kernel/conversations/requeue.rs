@@ -68,4 +68,51 @@ impl Engine {
         info!(target: "citadel", "[CONVERSATIONS] {cid}: handed {requeued} undelivered message(s) back to ILM");
         Ok(requeued)
     }
+
+    /// At every start: hands ILM each message of `cid`'s still `Pending` that ILM does not hold
+    /// (`held`, to which each is added). It was saved, and the agent ended -- a reload of the in-page agent, a crash, an
+    /// update -- before handing it over (outbound.rs `send`: append, then transmit). Sent or
+    /// failed is then recorded, so the sender never keeps a message nobody will send. A copy the
+    /// peer already has is recognised by id when it arrives.
+    pub(crate) async fn resume_pending(
+        &self,
+        io: &dyn ConversationIo,
+        cid: u64,
+        held: &mut HashSet<String>,
+    ) -> KvResult<usize> {
+        let mut resumed = 0;
+        for metadata in store(io, cid).list().await? {
+            let peer = metadata.peer_cid;
+            let _held = self.lock(cid, peer).await;
+            for number in 0..=metadata.latest_page {
+                let Some(page) = store(io, cid).load_page(peer, number).await? else {
+                    continue;
+                };
+                let left: Vec<ConversationMessage> = page
+                    .messages
+                    .into_iter()
+                    .filter(|m| never_handed(m, cid) && !held.contains(&m.id))
+                    .collect();
+                for m in left {
+                    held.insert(m.id.clone());
+                    if let Err(e) = self.transmit(io, cid, peer, &m).await {
+                        warn!(target: "citadel", "[CONVERSATIONS] {cid}: {} was saved but never sent, and could not be sent now: {e}", m.id);
+                    }
+                    resumed += 1;
+                }
+            }
+        }
+        if resumed > 0 {
+            info!(target: "citadel", "[CONVERSATIONS] {cid}: sent {resumed} message(s) saved before the agent last ended");
+        }
+        Ok(resumed)
+    }
+}
+
+/// A message of `own`'s saved but not yet handed to ILM.
+fn never_handed(m: &ConversationMessage, own: u64) -> bool {
+    m.sender_cid == own
+        && m.recipient_cid != own
+        && m.status == MessageStatus::Pending
+        && m.transfer_id.is_none()
 }
