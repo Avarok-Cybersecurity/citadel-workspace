@@ -125,7 +125,7 @@ export const MessageInput: React.ForwardRefExoticComponent<MessageInputProps & R
     const textareaRef: React.RefCallback<HTMLTextAreaElement> = useAutoGrow(ref, inputMessage, getPlaceholder());
 
     return (
-      <div className="border-t border-border bg-background" data-testid="chat-composer">
+      <div className="border-t border-border bg-background" data-surface="over" data-testid="chat-composer">
         <MarkdownToolbar
           visible={isMarkdownMode}
           onFormat={onFormat}

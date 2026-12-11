@@ -117,7 +117,7 @@ export function ChatTabBar({ tabs, activeTabId, onTabSelect, onTabClose, onTabRe
     // In a title bar the chip gives way first (shrink-[10000]), then the tabs scroll: on a phone, and
     // beside a docked conversation, where the document's column is narrow at any window width. No
     // scrollbar, as the room's tabs (TabRow): a classic one would make the bar taller than its row.
-    <div className="flex min-w-0 items-center border-b border-surface/50 bg-background">
+    <div data-surface="over" className="flex min-w-0 items-center border-b border-surface/50 bg-background">
       <div className="flex min-w-0 flex-1 items-center overflow-x-auto overflow-y-hidden [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
       {tabs.map((tab) => (
         <Tab

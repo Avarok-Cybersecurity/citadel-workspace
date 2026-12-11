@@ -86,6 +86,7 @@ export function MarkdownToolbar({ visible, onFormat, showPreview, onTogglePrevie
           animate={{ height: 'auto', opacity: 1 }}
           exit={{ height: 0, opacity: 0 }}
           transition={{ duration: 0.2, ease: 'easeInOut' }}
+          data-surface="over"
           className="overflow-hidden border-t border-surface/50 bg-background"
         >
           <div className="flex flex-wrap items-center gap-0.5 p-2">
