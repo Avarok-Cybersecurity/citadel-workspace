@@ -16,6 +16,9 @@ import { ConfirmDialogProvider } from '@/components/shared/confirm-dialog';
 import { AppLayout } from '@/components/layout/AppLayout';
 import { OfficeLayout } from '@/components/office/OfficeLayout';
 import { NodeTabs } from '@/components/office/tabs/NodeTabs';
+import { PageText } from '@/components/office/PageText';
+import { components } from '@/components/office/mdxComponents';
+import { useCompiledMdx } from '@/components/office/use-compiled-mdx';
 import { useNodeTabs } from '@/components/office/tabs/use-node-tabs';
 import { rememberTab } from '@/lib/node-tabs/tab-memory';
 import { INSTALLS_UNKNOWN } from '@/lib/node-tabs/installed-tabs';
@@ -58,14 +61,44 @@ const MESSAGES = [
   message('m5', 'mara', 'Mara Lindqvist', 'Yes. I will add it to the reliability page so it is written down, and bring it to the review on Thursday.', 23),
 ];
 
-const HOME = (spaces) => (
-  <div className="px-6 lg:px-10 pt-8 pb-4 prose dark:prose-invert prose-sm md:prose-base lg:prose-lg max-w-4xl">
-    <h1>Tidewater Labs</h1>
-    <p>Direct messages, calls, files and live documents are end-to-end encrypted with post-quantum cryptography; this workspace's spaces are encrypted in transit to its server, which stores them.</p>
-    {spaces ? (<><h2>Spaces</h2><ul><li><strong>Engineering</strong></li><li><strong>Design</strong></li><li><strong>Operations</strong></li></ul><p>Open one from the sidebar to read its page, chat there, or join a call.</p></>)
-      : (<><h2>No spaces yet</h2><p>An administrator adds the first one with the + beside “Spaces” in the sidebar. Until then, direct messages, groups and files all work from the sidebar.</p></>)}
-  </div>
-);
+const PAGES = {
+  root: `# Tidewater Labs
+
+Tidewater Labs builds tide and current forecasting for small harbours. This workspace is where the whole company works: one space per team, and one for each thing we are shipping.
+
+## Spaces
+
+- **Engineering**: platform, releases and incident reviews.
+- **Design**: product design and research.
+- **Operations**: finance, hiring and the office.
+
+## Who can read what
+
+Direct messages, calls, files and live documents are end-to-end encrypted with post-quantum cryptography. This workspace's spaces are encrypted in transit to its server, which stores them.`,
+  empty: `# Tidewater Labs
+
+## No spaces yet
+
+An administrator adds the first one with the + beside "Spaces" in the sidebar. Until then, direct messages, groups and files all work from the sidebar.`,
+  space: `# Platform reliability
+
+This space is where we keep the services running and write down what we learn when they do not. The page is the agreed version; the chat is where we work it out.
+
+## What we are watching this week
+
+- Queue workers in the east region restarting overnight.
+- The batch importer's memory use during the nightly run.
+- Sign-in latency after the last release.
+
+## How to raise a problem
+
+Post it in Chat with what you saw and when. If people cannot work, start a call from this space and whoever is on rota will join.`,
+};
+/** A stored page, compiled and drawn by the app's own pieces (BaseOffice draws it the same way). */
+function StoredPage({ name, text }) {
+  const { compiled } = useCompiledMdx(text, components, null, false);
+  return <PageText name={name}>{compiled}</PageText>;
+}
 const DESIGN_SYNC = {
   id: 'design-sync', name: 'Design sync', ownerId: 1n, unreadCount: 2, lastMessageTime: Number(at(30)),
   members: ['mara', 'ines', 'noor', 'teo'].map((username, i) => ({ cid: BigInt(i + 1), username, roleId: i === 0 ? 'owner' : 'member', joinedAt: 0 })),
@@ -83,7 +116,7 @@ function AboveHome({ empty }) {
   if (!empty) return <HomeTop page={{ canEdit: false, written: true, startEditing: NOTHING, roster: ROSTER(false) }} today={(props) => <Today {...props} />} setup={{ hidden, hide: () => setHidden(true) }} />;
   if (hidden) return null;
   const steps = setupSteps({ workspaceName: 'Tidewater Labs', spaces: 0, members: 1, rosterKnown: true, homeWritten: false, levelName: 'space', can: { createSpace: true, invite: true, writeHome: true } });
-  return <div className="not-prose flex max-w-4xl flex-col gap-[12px] px-6 pt-6 lg:px-10" data-testid="home-top"><SetupList workspaceName="Tidewater Labs" steps={steps} onStep={(id) => { if (id !== 'home') requestSetup(id); }} onHide={() => setHidden(true)} /></div>;
+  return <div className="page-column flex flex-col gap-[12px] pt-[24px]" data-testid="home-top"><SetupList workspaceName="Tidewater Labs" steps={steps} onStep={(id) => { if (id !== 'home') requestSetup(id); }} onHide={() => setHidden(true)} /></div>;
 }
 
 const WRITER = { writeNodeTabs: async () => {}, setDefaultAppTabs: async () => {} };
@@ -111,22 +144,14 @@ function Day({ tab, node: asked, empty }) {
     return () => { timers.forEach(clearTimeout); clearInterval(every); };
   }, [node, empty]);
   const state = workspaceState({ nodes: empty ? {} : NODES, members: Object.fromEntries(PEOPLE.map((p) => [p.id, p])), currentUser: { id: 'mara', username: 'mara', name: 'Mara Lindqvist' }, workspace: { id: 'w', name: 'Tidewater Labs', metadata: new Uint8Array() }, treeSchema: SCHEMA });
-  const page = (
-    <div className="px-6 lg:px-10 pt-8 pb-4 prose dark:prose-invert prose-sm md:prose-base lg:prose-lg max-w-4xl">
-      <h1>Platform reliability</h1>
-      <p>This space is where we keep the services running and write down what we learn when they do not. The page is the agreed version; the chat is where we work it out.</p>
-      <h2>What we are watching this week</h2>
-      <ul><li>Queue workers in the east region restarting overnight.</li><li>The batch importer's memory use during the nightly run.</li><li>Sign-in latency after the last release.</li></ul>
-      <h2>How to raise a problem</h2>
-      <p>Post it in Chat with what you saw and when. If people cannot work, start a call from this space and whoever is on rota will join.</p>
-    </div>
-  );
+  const name = root ? 'Tidewater Labs' : NODES[node].name;
+  const page = <StoredPage name={name} text={root ? (empty ? PAGES.empty : PAGES.root) : PAGES.space} />;
   return (
     <MemoryRouter initialEntries={[`/workspace?nodeId=${node}`]}>
       <WorkspaceProvider state={state}><PermissionsProvider><ConfirmDialogProvider><TooltipProvider>
         <AppLayout>
-          <OfficeLayout title={root ? 'Tidewater Labs' : NODES[node].name} nodeId={node} roster={{ members: empty ? PEOPLE.slice(0, 1) : PEOPLE, isLoadingMembers: false, membersUnavailable: false, membersHidden: false }} isEditing={false} onEditToggle={NOTHING} canEdit>
-            <Tabs nodeId={node} contentView={root ? <><AboveHome empty={empty} />{HOME(!empty)}</> : page} chatChannelId={CHANNEL} nodeId={node} roomName={root ? 'Tidewater Labs' : NODES[node].name}
+          <OfficeLayout title={name} nodeId={node} roster={{ members: empty ? PEOPLE.slice(0, 1) : PEOPLE, isLoadingMembers: false, membersUnavailable: false, membersHidden: false }} isEditing={false} onEditToggle={NOTHING} canEdit>
+            <Tabs nodeId={node} contentView={root ? <><AboveHome empty={empty} />{page}</> : page} chatChannelId={CHANNEL} nodeId={node} roomName={name}
               currentUserId="mara" currentUserName="Mara Lindqvist" currentUserCid={1n} rules={null} onAdd={NOTHING} appPanel={() => <div className="p-[16px]">The calendar.</div>} />
           </OfficeLayout>
         </AppLayout>

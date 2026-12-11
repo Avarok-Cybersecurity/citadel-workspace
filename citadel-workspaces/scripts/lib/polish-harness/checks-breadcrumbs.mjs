@@ -5,9 +5,9 @@ import { assertGroupBesideTheName, barIsMeasured, measureBar } from './checks-av
  * The header's breadcrumbs fit their bar at every width: nothing scrolls sideways, the trail ends
  * before the actions begin, and every segment shown sits inside the trail (a truncated name is
  * clipped inside its own box, not drawn over a neighbour). The node's member group sits between the
- * trail and the actions, overlapping neither. On a phone, with a group to show, every ancestor (the
- * workspace too) folds into "…", and the name keeps what the count and the actions leave; at desktop
- * width every level is shown.
+ * trail and the actions, overlapping neither. On a phone the row is the name's: no ancestor
+ * is drawn, and the name keeps what the count and the actions leave. At desktop width every level
+ * between the workspace (named in the top bar right above) and here is shown.
  */
 /** It kept 43px beside the actions ("Da…"). At the harness's 16px root; the app's 14px leaves it more. */
 const PHONE_TITLE_MIN_PX = 125;
@@ -25,7 +25,7 @@ async function breadcrumbsFitTheHeader({ page, url, viewport }) {
     const bar = nav.closest('[data-testid="office-header-bar"]');
     const actions = bar.querySelector(':scope > [data-testid="office-header-actions"]');
     const shown = (el) => el.getBoundingClientRect().width > 0;
-    const segments = [...nav.querySelectorAll('[data-testid="breadcrumb-ancestor"], [data-testid="breadcrumb-collapsed"], [data-testid="breadcrumb-current"]')].filter(shown);
+    const segments = [...nav.querySelectorAll('[data-testid="breadcrumb-ancestor"], [data-testid="breadcrumb-current"]')].filter(shown);
     return {
       pageScroll: document.documentElement.scrollWidth - window.innerWidth,
       barScroll: bar.scrollWidth - bar.clientWidth,
@@ -33,7 +33,6 @@ async function breadcrumbsFitTheHeader({ page, url, viewport }) {
       segments: segments.map((el) => ({ id: el.dataset.testid, ...box(el) })),
       title: box(nav.querySelector('[data-testid="breadcrumb-current"]')),
       ancestors: [...nav.querySelectorAll('[data-testid="breadcrumb-ancestor"]')].filter(shown).length,
-      collapsed: [...nav.querySelectorAll('[data-testid="breadcrumb-collapsed"]')].filter(shown).length,
     };
   });
   assert.ok(m.pageScroll <= 0, `the page scrolls sideways by ${m.pageScroll}px`);
@@ -44,8 +43,7 @@ async function breadcrumbsFitTheHeader({ page, url, viewport }) {
   assertGroupBesideTheName(await page.evaluate(measureBar), `office-header ${viewport.width}px`);
   const hasGroup = await page.getByTestId('avatar-group').count() === 1;
   assert.ok(hasGroup, 'the bar shows no member group for a node with twelve members');
-  if (viewport.width < 768) assert.deepEqual([m.ancestors, m.collapsed], [0, 1], 'on a phone, beside the members: "…", and here');
-  else assert.deepEqual([m.ancestors, m.collapsed], [3, 0], 'at desktop width every level is shown');
+  assert.equal(m.ancestors, viewport.width < 768 ? 0 : 2, 'the levels drawn before the name');
 }
 
 export const BREADCRUMB_CHECKS = { breadcrumbsFitTheHeader };

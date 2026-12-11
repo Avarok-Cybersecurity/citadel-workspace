@@ -30,8 +30,8 @@ export async function assertReadsAsPainted(page, selector, what) {
   assert.ok(worst.ratio >= need(worst), `"${worst.text}" in ${what} is ${worst.ratio.toFixed(2)}:1 as painted, under ${need(worst)}:1`);
 }
 const home = (url, more = '') => `${url('space-day')}&tab=page&node=root${more}`;
-/** The page's own heading; the space's bar holds the other h1. */
-const PAGE_H1 = '[data-testid="office-layout"] .prose h1';
+/** The page's own title, one level under the bar's h1. */
+const PAGE_H1 = '[data-testid="page-text"] .page-h1';
 const heading = (page) => page.locator(PAGE_H1);
 
 async function theStripStandsAboveThePage({ page, url, viewport }) {

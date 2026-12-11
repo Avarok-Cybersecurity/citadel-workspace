@@ -68,14 +68,15 @@ export const OfficeLayout = ({
     // its top bar, the offline banner, the keyboard and, in the solid and glass looks, the gap round
     // the sheet. A height of 100dvh - 3.5rem knew only the first, and in those looks the pane was
     // 18px taller than its panel: the composer's last row was cut off and the whole page scrolled.
-    <div className="h-full overflow-hidden bg-background" data-testid="office-layout">
+    <div className="group/space h-full overflow-hidden bg-background" data-testid="office-layout">
       <div className="h-full flex flex-col">
-        <div className="flex justify-between items-center gap-2 max-md:gap-[4px] px-4 max-md:px-2 py-2 border-b border-border bg-card" data-testid="office-header-bar" data-while-typing="slim">
+        {/* One header of two rows, the name and the tabs: with a tab row of its own under it, the rule between the two is not drawn. */}
+        <div className="flex items-center justify-between gap-2 border-b border-border bg-card px-[18px] py-[5px] group-has-[[data-in-header=false]]/space:border-transparent max-md:gap-[4px] max-md:pl-[14px] max-md:pr-[4px]" data-surface="over" data-testid="office-header-bar" data-while-typing="slim">
           {/* The page heading is the breadcrumbs' last segment; the members sit beside it, sharing
               this box by one rule (top-bar-room.ts). Nothing is drawn until it is measured.
               Below md the bar's padding and gaps shrink for the name: at their full size it kept 45px ("Te…"). */}
           <div ref={setTrailBox} className="flex min-w-0 flex-1 items-center gap-2 max-md:gap-[4px]" data-testid="office-header-trail" data-measured={room !== null}>
-            <OfficeBreadcrumbs nodeId={nodeId} current={title} foldOnPhone={hasGroup} currentMinPx={room?.nameMinPx ?? 0} />
+            <OfficeBreadcrumbs nodeId={nodeId} current={title} currentMinPx={room?.nameMinPx ?? 0} />
             <NodeMemberGroup nodeId={nodeId} roster={roster} availablePx={room?.groupAvailablePx ?? 0} />
           </div>
           {/* What the page below moves up into this row (office-header-slot.ts); takes no room while empty. */}

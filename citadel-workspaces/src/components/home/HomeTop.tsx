@@ -5,6 +5,7 @@
  * Both are built from what the app holds; with nothing to show, nothing is drawn and the page
  * starts at the top as it always did.
  */
+import '@/styles/page-text.css';
 import { useCallback, useMemo, useState, type ReactNode } from 'react';
 import { useWorkspace } from '@/contexts/WorkspaceContext';
 import { usePermission } from '@/hooks/use-permission';
@@ -79,7 +80,7 @@ export function HomeTop({ page, today, setup }: HomeTopProps): JSX.Element | nul
     <>
       {me !== null && today({ me, onEvents })}
       {(items.length > 0 || steps.length > 0) && (
-        <div className="not-prose flex max-w-4xl flex-col gap-[12px] px-6 pt-6 lg:px-10" data-testid="home-top">
+        <div className="page-column flex flex-col gap-[12px] pt-[24px]" data-testid="home-top">
           <CatchUpStrip items={items} onOpen={open} />
           <SetupList workspaceName={state.workspace?.name ?? ''} steps={steps} onStep={onStep} onHide={setup.hide} />
         </div>

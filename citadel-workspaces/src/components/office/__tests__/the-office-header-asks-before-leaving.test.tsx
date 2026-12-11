@@ -5,7 +5,7 @@
  * unmount the editor -- `/messages` is another page, and dropping `nodeId`
  * renders the workspace root -- so twenty minutes of writing went with one
  * click on the chrome right above it, while every sidebar control asked. The
- * title is breadcrumbs now; going up is the workspace crumb, through the
+ * title is breadcrumbs now; going up is the parent's crumb, through the
  * sidebar's own select.
  *
  * Renders the REAL BaseOffice and OfficeLayout. Mocked, as in
@@ -27,8 +27,11 @@ vi.mock('@/hooks/use-permission', () => ({
   usePermission: (): { allowed: boolean; reason: null; } => ({ allowed: true, reason: null }),
 }));
 vi.mock('@/contexts/WorkspaceContext', () => ({
-  useWorkspace: (): { state: { nodes: Record<string, { id: string; name: string; mdx_content: string; }>; loading: { nodes: boolean; }; currentUser: { id: string; }; }; setState: () => void; } => ({
-    state: { nodes: { n1: { id: 'n1', name: 'Engineering', mdx_content: '# Saved body' } }, loading: { nodes: false }, currentUser: { id: 'u1' } },
+  useWorkspace: (): { state: { nodes: Record<string, { id: string; parent_id: string; name: string; mdx_content: string; }>; loading: { nodes: boolean; }; currentUser: { id: string; }; }; setState: () => void; } => ({
+    state: { nodes: {
+      top: { id: 'top', parent_id: 'workspace-root', name: 'Products', mdx_content: '' },
+      n1: { id: 'n1', parent_id: 'top', name: 'Engineering', mdx_content: '# Saved body' },
+    }, loading: { nodes: false }, currentUser: { id: 'u1' } },
     setState: (): void => {},
   }),
 }));
@@ -62,7 +65,7 @@ describe('leaving a dirty document from the office header', () => {
   beforeEach(() => clearUnsavedEditsForTests());
 
   it.each([
-    ['the workspace breadcrumb', async (user: UserEvent): Promise<void> => { await user.click(screen.getByRole('button', { name: 'Your workspace' })); }],
+    ["the parent's breadcrumb", async (user: UserEvent): Promise<void> => { await user.click(screen.getByRole('button', { name: 'Products' })); }],
   ])('%s asks, and "keep editing" stays put with the buffer intact', async (_name: string, press: (user: UserEvent) => Promise<void>) => {
     const user: UserEvent = userEvent.setup();
     const textarea: HTMLElement = await editSomething(user);
@@ -76,11 +79,11 @@ describe('leaving a dirty document from the office header', () => {
     expect(textarea).toHaveValue('# Saved body and unsaved work');
   });
 
-  it('the workspace breadcrumb still goes once the user agrees to discard', async () => {
+  it("the parent's breadcrumb still goes once the user agrees to discard", async () => {
     const user: UserEvent = userEvent.setup();
     await editSomething(user);
 
-    await user.click(screen.getByRole('button', { name: 'Your workspace' }));
+    await user.click(screen.getByRole('button', { name: 'Products' }));
     await user.click(await screen.findByRole('button', { name: 'Discard' }));
 
     expect(screen.getByTestId('where')).not.toHaveTextContent(START);

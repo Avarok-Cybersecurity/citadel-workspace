@@ -6,17 +6,22 @@
  * With more tabs than fit, the row scrolls sideways with snap points and a fade at whichever
  * edge hides more; no tab is folded into a menu, so none disappears on a narrow screen. Every
  * target is at least 44px, in px rather than rem (the root font is 14px, so `h-11` is 38.5px).
- * The menu and "+" sit outside the scrolling list, so they stay in reach however far it scrolls.
+ * The menu and "+" follow the last tab, outside the scrolling list, so they stay in reach however far it scrolls.
  */
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { FileText, MessageSquare, Plus, Blocks } from 'lucide-react';
+import { Blocks, CalendarDays, FileText, MessageSquare, Plus, type LucideIcon } from 'lucide-react';
 import { TabsList, TabsTrigger } from '@/components/ui/tabs';
 import type { NodeTab } from '@/lib/node-tabs/tab-list';
+import { CALENDAR_APP_ID } from '@/lib/calendar/app-id';
 import type { AppTabName } from './use-app-tab-names';
 import { useTabRowWidth } from './use-tab-row-width';
 
-export const TAB_TRIGGER_CLASS: string =
-  'relative h-[44px] min-w-[72px] snap-start rounded-none border-b-2 border-transparent bg-transparent px-[12px] py-0 text-sm font-medium text-muted-foreground shadow-none hover:text-foreground data-[state=active]:border-primary data-[state=active]:bg-transparent data-[state=active]:text-foreground data-[state=active]:shadow-none';
+/** The whole 44px is the target; what is drawn in it is TAB_PILL. */
+const TAB_TRIGGER: string =
+  'group/tab h-[44px] min-w-[72px] snap-start rounded-none bg-transparent p-0 text-muted-foreground shadow-none hover:text-foreground focus-visible:ring-0 focus-visible:ring-offset-0 data-[state=active]:bg-transparent data-[state=active]:text-foreground data-[state=active]:shadow-none';
+/** A soft filled pill on the selected tab; the weight tells it apart without the fill. */
+const TAB_PILL: string =
+  'flex h-[32px] w-full items-center justify-center gap-[7px] rounded-[9px] px-[11px] text-sm font-medium transition-colors max-md:h-[40px] group-hover/tab:bg-foreground/5 group-focus-visible/tab:ring-2 group-focus-visible/tab:ring-ring group-data-[state=active]/tab:bg-foreground/10 group-data-[state=active]/tab:font-semibold';
 
 interface TabRowProps {
   tabs: readonly NodeTab[];
@@ -60,19 +65,24 @@ function fade(edges: Edges): string | undefined {
   return `linear-gradient(to right, ${from}, ${to})`;
 }
 
-function TabLabel({ tab, names }: { tab: NodeTab; names: ReadonlyMap<string, AppTabName> }): JSX.Element {
-  if (tab.kind === 'content') return <><FileText aria-hidden className="mr-[8px] h-[16px] w-[16px]" />Page</>;
-  if (tab.kind === 'chat') return <><MessageSquare aria-hidden className="mr-[8px] h-[16px] w-[16px]" />Chat</>;
-  const name: AppTabName | undefined = names.get(tab.appId);
-  return (
-    <>
-      <Blocks aria-hidden className="mr-[8px] h-[16px] w-[16px]" />
-      <span>{name?.label ?? tab.appId}</span>
-    </>
-  );
+function iconOf(tab: NodeTab): LucideIcon {
+  if (tab.kind === 'content') return FileText;
+  if (tab.kind === 'chat') return MessageSquare;
+  return tab.appId === CALENDAR_APP_ID ? CalendarDays : Blocks;
 }
 
-const OWN_ROW: string = 'flex-shrink-0 border-b border-border px-[8px] sm:px-[16px]';
+function labelOf(tab: NodeTab, names: ReadonlyMap<string, AppTabName>): string {
+  if (tab.kind === 'content') return 'Page';
+  if (tab.kind === 'chat') return 'Chat';
+  return names.get(tab.appId)?.label ?? tab.appId;
+}
+
+function TabLabel({ tab, names }: { tab: NodeTab; names: ReadonlyMap<string, AppTabName> }): JSX.Element {
+  const Icon: LucideIcon = iconOf(tab);
+  return <span className={TAB_PILL} data-testid="node-tab-pill"><Icon aria-hidden className="h-[16px] w-[16px] shrink-0" />{labelOf(tab, names)}</span>;
+}
+
+const OWN_ROW: string = 'flex-shrink-0 border-b border-border bg-card px-[6px] md:px-[12px]';
 const IN_HEADER: string = 'flex-1';
 
 export function TabRow({ tabs, names, menu, onAdd, trailing, inHeader, onWidth }: TabRowProps): JSX.Element {
@@ -82,16 +92,16 @@ export function TabRow({ tabs, names, menu, onAdd, trailing, inHeader, onWidth }
   const edges: Edges = useHiddenEdges(scroller);
   const mask: string | undefined = fade(edges);
   return (
-    <div ref={row} className={`flex min-w-0 items-stretch gap-[4px] ${inHeader ? IN_HEADER : OWN_ROW}`} data-testid="node-tab-row" data-in-header={inHeader} data-while-typing={inHeader ? undefined : 'away'}>
+    <div ref={row} className={`flex min-w-0 items-stretch gap-[2px] ${inHeader ? IN_HEADER : OWN_ROW}`} data-surface={inHeader ? undefined : 'over'} data-testid="node-tab-row" data-in-header={inHeader} data-while-typing={inHeader ? undefined : 'away'}>
       <div
         ref={scroller}
-        className="min-w-0 flex-1 snap-x snap-mandatory overflow-x-auto overflow-y-hidden [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+        className="min-w-0 shrink snap-x snap-mandatory overflow-x-auto overflow-y-hidden [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
         style={mask === undefined ? undefined : { maskImage: mask, WebkitMaskImage: mask }}
         data-testid="node-tab-scroller"
       >
-        <TabsList aria-label="Page tabs" className="h-auto justify-start gap-0 rounded-none bg-transparent p-0">
+        <TabsList aria-label="Page tabs" className="h-auto justify-start gap-[2px] rounded-none bg-transparent p-0">
           {tabs.map((tab: NodeTab): JSX.Element => (
-            <TabsTrigger key={tab.key} value={tab.key} className={TAB_TRIGGER_CLASS} data-testid={`node-tab-${tab.key}`}>
+            <TabsTrigger key={tab.key} value={tab.key} className={TAB_TRIGGER} data-testid={`node-tab-${tab.key}`}>
               <TabLabel tab={tab} names={names} />
             </TabsTrigger>
           ))}
@@ -110,7 +120,7 @@ export function TabRow({ tabs, names, menu, onAdd, trailing, inHeader, onWidth }
           <Plus aria-hidden className="h-[18px] w-[18px]" />
         </button>
       )}
-      {trailing}
+      {trailing !== null && <div className="ml-auto flex shrink-0 items-center">{trailing}</div>}
     </div>
   );
 }

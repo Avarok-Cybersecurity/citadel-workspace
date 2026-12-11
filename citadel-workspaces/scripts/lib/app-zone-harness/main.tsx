@@ -26,6 +26,7 @@ import type { AppInstall, AppListing, AppsRequest } from 'citadel-workspace-clie
 import helloCanvasUrl from '../../../../apps/sdk-fixtures/wasm/hello-canvas.wasm?url';
 import manifestCases from '../../../../apps/catalogue/fixtures/manifest-cases.json';
 import { AppZone } from '@/components/office/app-zone/AppZone';
+import { PageText } from '@/components/office/PageText';
 import { AppTabPane } from '@/components/office/app-zone/AppTabPane';
 import { AppZoneContext, zoneClaims, type AppZoneEnvironment } from '@/components/office/app-zone/app-zone-environment';
 import { listedApps } from '@/lib/citadel-apps/listing-model';
@@ -159,11 +160,11 @@ async function start(): Promise<void> {
       </div>
     </AppZoneContext.Provider>
   ) : (
-    <div className="px-6 lg:px-10 pt-8 pb-4 prose dark:prose-invert prose-sm md:prose-base lg:prose-lg max-w-4xl">
+    <PageText name="Workspace">
       <h1>Board</h1>
       {zone ? <AppZoneContext.Provider value={env}><AppZone app={APP_ID} zone="board" height={240} /></AppZoneContext.Provider> : null}
       {mode === 'lifecycle' ? <div data-testid="below-the-zone" style={{ height: '3000px' }} /> : null}
-    </div>
+    </PageText>
   ));
   probe.unmount = (): void => render(false);
   render(true);
