@@ -87,15 +87,17 @@ where
 
     /// Decides the new ids of the rows `olds` (in order) for `peer`, above `floor` and every id
     /// used before, and stores them: from here on the rows move, whatever happens to this run.
+    /// The ids through `vacant`, or else all beneath the first new one, are declared vacant.
     pub(crate) async fn begin_move(
         &self,
         _turn: &MutexGuard<'_, u64>,
         peer: M::PeerId,
         olds: &[M::MessageId],
         floor: M::MessageId,
+        vacant: Option<M::MessageId>,
     ) -> Result<(), Failed<M>> {
         let mut new = self.next_id(peer).max(floor + M::MessageId::one());
-        let vacant_through = new - M::MessageId::one();
+        let vacant_through = vacant.unwrap_or(new - M::MessageId::one());
         let mut ids = Vec::with_capacity(olds.len());
         for old in olds {
             ids.push((*old, new));

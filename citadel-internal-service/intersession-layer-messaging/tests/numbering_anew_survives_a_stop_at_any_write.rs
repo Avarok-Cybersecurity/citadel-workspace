@@ -5,41 +5,17 @@
 mod support;
 
 use futures::future::join_all;
-use intersession_layer_messaging::testing::{test_queues, InMemoryNetwork};
-use intersession_layer_messaging::{Backend, IlmOptions, MessageMetadata, ILM};
+use intersession_layer_messaging::testing::InMemoryNetwork;
+use intersession_layer_messaging::{Backend, MessageMetadata};
 use std::collections::HashMap;
-use std::time::Duration;
 use support::numbered::{copied, retired, Node, Said, Store};
-use support::stops::Stops;
+use support::stops::{ended, stopped_after};
 
 const ALICE: u64 = 1;
 const BOB: u64 = 2;
 const CAROL: u64 = 3;
 /// More writes than either case makes; `stopped_everywhere` checks that it is.
 const WRITES: usize = 40;
-
-/// A dropped node's loops end at their next turn; an agent that is gone sends nothing more.
-async fn ended() {
-    citadel_io::tokio::time::sleep(Duration::from_millis(600)).await;
-}
-
-/// Alice's agent on `store`, stopped after `writes` writes. Whether it got that far.
-async fn stopped_after(network: &InMemoryNetwork<Said>, store: &Store, writes: usize) -> bool {
-    let stops = Stops::after(writes, store);
-    let wire = network.add_peer(ALICE).await;
-    let (app, _inbox) = citadel_io::tokio::sync::mpsc::unbounded_channel();
-    let (options, queues) = (IlmOptions::LEGACY, test_queues());
-    let running = ILM::new(stops.clone(), app, wire, options, queues).await;
-    for _ in 0..30 {
-        if running.is_err() || stops.stopped() {
-            break;
-        }
-        citadel_io::tokio::time::sleep(Duration::from_millis(50)).await;
-    }
-    drop(running);
-    ended().await;
-    stops.stopped()
-}
 
 /// Bob was told a1, and three more were queued when the other agent died.
 async fn a_takeover(stops: &[usize]) -> bool {
@@ -64,7 +40,7 @@ async fn a_takeover(stops: &[usize]) -> bool {
 
     let mut reached = true;
     for writes in stops {
-        reached &= stopped_after(&network, &second, *writes).await;
+        reached &= stopped_after(&network, &second, ALICE, *writes).await;
     }
     let mut bob = Node::start(&network, BOB, &bobs).await;
     let mut carol = Node::start(&network, CAROL, &carols).await;
@@ -100,7 +76,7 @@ async fn a_frontier_past_them(stops: &[usize]) -> bool {
     let mut bob = Node::start(&network, BOB, &bobs).await;
     let mut reached = true;
     for writes in stops {
-        reached &= stopped_after(&network, &alices, *writes).await;
+        reached &= stopped_after(&network, &alices, ALICE, *writes).await;
     }
     let alice = Node::start(&network, ALICE, &alices).await;
     alice.says(BOB, b"a5").await;

@@ -2,8 +2,38 @@
 
 use super::numbered::{Said, Store};
 use async_trait::async_trait;
-use intersession_layer_messaging::{Backend, BackendError, QueueKind, Queued};
+use intersession_layer_messaging::testing::{test_queues, InMemoryNetwork};
+use intersession_layer_messaging::{Backend, BackendError, IlmOptions, QueueKind, Queued, ILM};
 use std::sync::{Arc, Mutex};
+use std::time::Duration;
+
+/// A dropped node's loops end at their next turn; an agent that is gone sends nothing more.
+pub async fn ended() {
+    citadel_io::tokio::time::sleep(Duration::from_millis(600)).await;
+}
+
+/// `id`'s agent on `store`, stopped after `writes` writes. Whether it got that far.
+pub async fn stopped_after(
+    network: &InMemoryNetwork<Said>,
+    store: &Store,
+    id: u64,
+    writes: usize,
+) -> bool {
+    let stops = Stops::after(writes, store);
+    let wire = network.add_peer(id).await;
+    let (app, _inbox) = citadel_io::tokio::sync::mpsc::unbounded_channel();
+    let (options, queues) = (IlmOptions::LEGACY, test_queues());
+    let running = ILM::new(stops.clone(), app, wire, options, queues).await;
+    for _ in 0..30 {
+        if running.is_err() || stops.stopped() {
+            break;
+        }
+        citadel_io::tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    drop(running);
+    ended().await;
+    stops.stopped()
+}
 
 /// Each value and each row is a write of its own, as the agent's LocalDB makes of a batch. The
 /// first `left` happen and none after.

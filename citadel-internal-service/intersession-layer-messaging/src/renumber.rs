@@ -35,7 +35,9 @@ where
         floor: M::MessageId,
     ) -> Result<Renumbered<M>, Failed<M>> {
         let olds: Vec<_> = rows.iter().map(|row| row.message_id()).collect();
-        self.tracker.begin_move(turn, peer, &olds, floor).await?;
+        self.tracker
+            .begin_move(turn, peer, &olds, floor, None)
+            .await?;
         self.finish_move(turn, peer).await
     }
 
@@ -43,40 +45,72 @@ where
     /// new id, for the fan-out record, which is moved once the turn is let go (fanout_ilm.rs): a
     /// stop before that leaves it under the old ids, and the new ids' acknowledgements are
     /// reported as direct deliveries of the same contents (acknowledged.rs).
+    ///
+    /// A new id may be held by another message: one queued by the other agent of this computer
+    /// and put back beside a record that carried the plan (handover/unsent.rs). The rows not yet
+    /// moved are then decided again, above all that is queued, under the same vacancy.
     pub(crate) async fn finish_move(
         &self,
-        _turn: &MutexGuard<'_, u64>,
+        turn: &MutexGuard<'_, u64>,
         peer: M::PeerId,
     ) -> Result<Renumbered<M>, Failed<M>> {
-        let Some(decided) = self.tracker.moves.by_peer.get(&peer).map(|m| m.clone()) else {
-            return Ok(Vec::new());
-        };
-        let queued = self.backend.get_pending_outbound().await?;
-        let rows: HashMap<M::MessageId, M> = queued
-            .into_iter()
-            .filter(|row| row.destination_id() == peer)
-            .map(|row| (row.message_id(), row))
-            .collect();
-        for (old, new) in &decided.ids {
-            let Some(row) = rows.get(old) else {
-                continue;
+        let mut moved = Vec::new();
+        // Twice at most: the second plan is above everything queued.
+        for _ in 0..2 {
+            let Some(decided) = self.tracker.moves.by_peer.get(&peer).map(|m| m.clone()) else {
+                return Ok(moved);
             };
-            if !rows.contains_key(new) {
-                let contents = row.contents().clone();
-                let moved = M::construct_from_parts(row.source_id(), peer, *new, contents);
-                self.backend.store_outbound(moved).await?;
+            let queued = self.backend.get_pending_outbound().await?;
+            let rows: HashMap<M::MessageId, M> = queued
+                .into_iter()
+                .filter(|row| row.destination_id() == peer)
+                .map(|row| (row.message_id(), row))
+                .collect();
+            let mut taken = None;
+            for (at, (old, new)) in decided.ids.iter().enumerate() {
+                let Some(row) = rows.get(old) else {
+                    continue;
+                };
+                let copy =
+                    M::construct_from_parts(row.source_id(), peer, *new, row.contents().clone());
+                match rows.get(new) {
+                    None => self.backend.store_outbound(copy).await?,
+                    Some(there) if same(there, &copy) => {}
+                    Some(_other) => {
+                        taken = Some(at);
+                        break;
+                    }
+                }
+                self.backend.clear_message_outbound(peer, *old).await?;
+                moved.push((*old, *new));
             }
-            self.backend.clear_message_outbound(peer, *old).await?;
+            if let Some(at) = taken {
+                let rest: Vec<_> = decided.ids[at..].iter().map(|(old, _)| *old).collect();
+                let rest: Vec<_> = rest
+                    .into_iter()
+                    .filter(|old| rows.contains_key(old))
+                    .collect();
+                let floor = rows.keys().copied().max().unwrap_or(decided.vacant_through);
+                let vacant = Some(decided.vacant_through);
+                log::warn!(target: "ism", "[ILM-RENUMBER] an id planned for peer {peer} holds another message; {} go above it", rest.len());
+                self.tracker
+                    .begin_move(turn, peer, &rest, floor, vacant)
+                    .await?;
+                continue;
+            }
+            self.tracker
+                .record_vacated_through(peer, decided.vacant_through)
+                .await?;
+            let _done = self.tracker.moves.by_peer.remove(&peer);
+            if let Err(e) = self.tracker.store_moves().await {
+                let _back = self.tracker.moves.by_peer.insert(peer, decided);
+                return Err(e);
+            }
+            return Ok(moved);
         }
-        self.tracker
-            .record_vacated_through(peer, decided.vacant_through)
-            .await?;
-        let _done = self.tracker.moves.by_peer.remove(&peer);
-        if let Err(e) = self.tracker.store_moves().await {
-            let _back = self.tracker.moves.by_peer.insert(peer, decided);
-            return Err(e);
-        }
-        Ok(decided.ids)
+        Err(BackendError::StorageError(format!(
+            "the messages for peer {peer} could not be given ids of their own"
+        )))
     }
 
     /// Before anything is sent: what the previous run had begun.
@@ -165,5 +199,13 @@ where
             .collect();
         rows.sort_by_key(|row| row.message_id());
         self.renumber(turn, peer, &rows, acked).await
+    }
+}
+
+/// Whether `a` and `b` are one message: a row copied before a stop is the same bytes again.
+fn same<M: Serialize>(a: &M, b: &M) -> bool {
+    match (bincode2::serialize(a), bincode2::serialize(b)) {
+        (Ok(a), Ok(b)) => a == b,
+        _ => false,
     }
 }
