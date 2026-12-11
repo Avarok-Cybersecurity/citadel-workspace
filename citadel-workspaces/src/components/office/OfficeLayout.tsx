@@ -61,8 +61,11 @@ export const OfficeLayout = ({
   const more: readonly MoreAction[] = [...(shareAction === null ? [] : [shareAction]), ...(isEditing ? [messagesAction] : []), settingsAction];
 
   return (
-    // As tall as the page area, which the shell keeps to what is visible: less with an on-screen keyboard open (lib/pwa/keyboard-inset.ts).
-    <div className="h-full overflow-hidden bg-background">
+    // The height the shell gives the page, not one worked out from the window: the shell knows about
+    // its top bar, the offline banner, the keyboard and, in the solid and glass looks, the gap round
+    // the sheet. A height of 100dvh - 3.5rem knew only the first, and in those looks the pane was
+    // 18px taller than its panel: the composer's last row was cut off and the whole page scrolled.
+    <div className="h-full overflow-hidden bg-background" data-testid="office-layout">
       <div className="h-full flex flex-col">
         <div className="flex justify-between items-center gap-2 max-md:gap-[4px] px-4 max-md:px-2 py-2 border-b border-border bg-card" data-testid="office-header-bar">
           {/* The page heading is the breadcrumbs' last segment; the members sit beside it, sharing
