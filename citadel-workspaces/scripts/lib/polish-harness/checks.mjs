@@ -27,7 +27,8 @@ async function tooltipLeavesNeighboursReachable({ page, url }) {
     // row straight left, away from its card, see the card go, then come in from the left along this row.
     const cards = page.locator('[data-radix-popper-content-wrapper]');
     if (left !== null) {
-      await page.mouse.move(0, left.y, { steps: 8 });
+      // Small steps: the pointer has to move again once it is off the row, or Radix still counts it on its way to the card.
+      await page.mouse.move(0, left.y, { steps: 32 });
       await cards.first().waitFor({ state: 'detached', timeout: 3000 });
     }
     await page.mouse.move(0, at.y);

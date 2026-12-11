@@ -157,7 +157,7 @@ async function everyRowSharesTheSameEdges({ page, url }) {
 }
 
 /** Sixteen characters, a single-digit badge, a role mark and a ⋮: the name is whole, at every width but the narrow one a person may choose. */
-async function aSixteenCharacterNameIsWhole({ page, url }) {
+async function aSixteenCharacterNameIsWhole({ page, url, viewport }) {
   await page.goto(url('sidebar-people-names'));
   const row = page.locator(`${ROWS}[data-testid="member-row-alejandro"]`);
   await row.waitFor({ state: 'visible' });
@@ -167,6 +167,8 @@ async function aSixteenCharacterNameIsWhole({ page, url }) {
   const cut = (el) => el.scrollWidth - el.clientWidth;
   await eachSidebar(page, async (at) => {
     if (at === NARROW) return;
+    // A phone's drawer is 304px, or 86% of a narrower screen (sidebar.tsx): its larger pictures are not drawn in 256px.
+    if (at === '256px' && viewport.width < 768) return;
     const short = await name.evaluate(cut);
     assert.ok(short <= 0, `"Alejandro Torres" is cut by ${short}px in a ${at} sidebar`);
   });

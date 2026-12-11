@@ -45,12 +45,13 @@ export function reachByScrolling(selector) {
   const scrolls = (o) => o === 'auto' || o === 'scroll';
   const ancestors = [];
   for (let a = el.parentElement; a !== null && a !== document.body && a !== document.documentElement; a = a.parentElement) ancestors.push(a);
+  // Whole pixels: WebKit drops a scroll offset's fraction and stops short by it.
   for (const a of ancestors) {
     const s = getComputedStyle(a);
     const r = el.getBoundingClientRect();
     const f = a.getBoundingClientRect();
-    if (scrolls(s.overflowY)) a.scrollTop += Math.max(0, r.bottom - (f.top + a.clientTop + a.clientHeight));
-    if (scrolls(s.overflowX)) a.scrollLeft += Math.max(0, r.right - (f.left + a.clientLeft + a.clientWidth));
+    if (scrolls(s.overflowY)) a.scrollTop += Math.max(0, Math.ceil(r.bottom - (f.top + a.clientTop + a.clientHeight)));
+    if (scrolls(s.overflowX)) a.scrollLeft += Math.max(0, Math.ceil(r.right - (f.left + a.clientLeft + a.clientWidth)));
   }
   const r0 = el.getBoundingClientRect();
   window.scrollBy(Math.max(0, r0.right - window.innerWidth), Math.max(0, r0.bottom - window.innerHeight));

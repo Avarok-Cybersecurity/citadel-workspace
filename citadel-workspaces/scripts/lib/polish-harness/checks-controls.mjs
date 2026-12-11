@@ -90,10 +90,10 @@ const DRAWN_AT_THEIR_SIZE = '[role="switch"], [role="checkbox"]';
  * On a touch screen every control on the screen is 44px both ways: the shared primitives (Button at every
  * size and an icon Button both ways, a dialog's and a sheet's Close, a tab, every `.tap-target`) grow to it
  * under `pointer: coarse`, where they measured 24-43px. A mouse's layout is not changed by this. Switches and
- * checkboxes are not measured here (DRAWN_AT_THEIR_SIZE).
+ * checkboxes are not measured here (DRAWN_AT_THEIR_SIZE). Reduced motion: somebody typing pulses for as long as they type.
  */
 export const touchTargetsAre44 = (scenario, ready) => async ({ page, url, viewport }) => {
-  const context = await newParityContext(page.context().browser(), { viewport, hasTouch: true });
+  const context = await newParityContext(page.context().browser(), { viewport, hasTouch: true, reducedMotion: 'reduce' });
   try {
     const touch = await context.newPage();
     await touch.goto(url(scenario));
