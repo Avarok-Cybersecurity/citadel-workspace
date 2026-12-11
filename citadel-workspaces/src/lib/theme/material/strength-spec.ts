@@ -32,6 +32,13 @@ export interface StrengthSpec {
   fields: readonly GroundField[];
   /** How much of the sheen a floating layer carries. */
   sheen: number;
+  /**
+   * Whether floating layers must clear AA even if the browser paints no backdrop filter at all, so with
+   * the guard counted for nothing. True for Mist: it is the default, what everyone sees unless they
+   * choose otherwise, and must not rest on one browser feature being painted. Frost and Prism are
+   * asked for, and are as see-through as the guard allows.
+   */
+  floatsWithoutGuard: boolean;
 }
 
 const TL: string = '120% 90% at 0% 0%';
@@ -40,22 +47,22 @@ const BOTTOM: string = '80% 70% at 70% 110%';
 
 export const STRENGTH_SPECS: Readonly<Record<GlassStrength, Readonly<Record<ThemeMode, StrengthSpec>>>> = {
   mist: {
-    dark: { chrome: 0.82, over: 0.86, float: 0.84, blurPx: 16, saturate: 1.2, tile: 'soft', floatTile: 'fine', sheen: 0.3, base: { hue: 0, s: 18, l: 9 },
+    dark: { chrome: 0.82, over: 0.86, float: 0.84, blurPx: 16, saturate: 1.2, tile: 'soft', floatTile: 'fine', sheen: 0.3, floatsWithoutGuard: true, base: { hue: 0, s: 18, l: 9 },
       fields: [{ hue: -6, s: 26, l: 22, alpha: 0.7, shape: TL }, { hue: -45, s: 26, l: 20, alpha: 0.6, shape: TR }, { hue: 40, s: 18, l: 18, alpha: 0.5, shape: BOTTOM }] },
-    light: { chrome: 0.82, over: 0.86, float: 0.86, blurPx: 16, saturate: 1.2, tile: 'soft', floatTile: 'fine', sheen: 0.3, base: { hue: -17, s: 22, l: 96 },
+    light: { chrome: 0.82, over: 0.86, float: 0.86, blurPx: 16, saturate: 1.2, tile: 'soft', floatTile: 'fine', sheen: 0.3, floatsWithoutGuard: true, base: { hue: -17, s: 22, l: 96 },
       fields: [{ hue: -6, s: 40, l: 92, alpha: 0.9, shape: TL }, { hue: -45, s: 40, l: 92, alpha: 0.85, shape: TR }, { hue: 40, s: 30, l: 94, alpha: 0.8, shape: BOTTOM }] },
   },
   frost: {
-    dark: { chrome: 0.6, over: 0.74, float: 0.74, blurPx: 28, saturate: 1.6, tile: 'fine', floatTile: 'strong', sheen: 0.55, base: { hue: -21, s: 32, l: 8 },
+    dark: { chrome: 0.6, over: 0.74, float: 0.74, blurPx: 28, saturate: 1.6, tile: 'fine', floatTile: 'strong', sheen: 0.55, floatsWithoutGuard: false, base: { hue: -21, s: 32, l: 8 },
       fields: [{ hue: 0, s: 55, l: 34, alpha: 0.75, shape: TL }, { hue: -59, s: 60, l: 28, alpha: 0.65, shape: TR }, { hue: 73, s: 40, l: 26, alpha: 0.55, shape: BOTTOM }] },
-    light: { chrome: 0.6, over: 0.78, float: 0.8, blurPx: 28, saturate: 1.6, tile: 'fine', floatTile: 'strong', sheen: 0.55, base: { hue: -17, s: 33, l: 96 },
+    light: { chrome: 0.6, over: 0.78, float: 0.8, blurPx: 28, saturate: 1.6, tile: 'fine', floatTile: 'strong', sheen: 0.55, floatsWithoutGuard: false, base: { hue: -17, s: 33, l: 96 },
       fields: [{ hue: 0, s: 85, l: 88, alpha: 0.95, shape: TL }, { hue: -61, s: 85, l: 86, alpha: 0.9, shape: TR }, { hue: 127, s: 95, l: 90, alpha: 0.85, shape: BOTTOM }] },
   },
   prism: {
-    dark: { chrome: 0.58, over: 0.74, float: 0.78, blurPx: 40, saturate: 1.9, tile: 'frost', floatTile: 'frost-strong', sheen: 0.75, base: { hue: -17, s: 40, l: 7 },
+    dark: { chrome: 0.58, over: 0.74, float: 0.78, blurPx: 40, saturate: 1.9, tile: 'frost', floatTile: 'frost-strong', sheen: 0.75, floatsWithoutGuard: false, base: { hue: -17, s: 40, l: 7 },
       fields: [{ hue: 5, s: 72, l: 40, alpha: 0.85, shape: '110% 85% at 0% 0%' }, { hue: -67, s: 85, l: 30, alpha: 0.75, shape: '85% 80% at 100% 0%' },
         { hue: 81, s: 65, l: 34, alpha: 0.6, shape: '75% 70% at 72% 112%' }, { hue: 143, s: 80, l: 40, alpha: 0.22, shape: '40% 40% at 28% 100%' }] },
-    light: { chrome: 0.46, over: 0.78, float: 0.8, blurPx: 40, saturate: 1.9, tile: 'frost', floatTile: 'frost-strong', sheen: 0.75, base: { hue: -17, s: 40, l: 97 },
+    light: { chrome: 0.46, over: 0.78, float: 0.8, blurPx: 40, saturate: 1.9, tile: 'frost', floatTile: 'frost-strong', sheen: 0.75, floatsWithoutGuard: false, base: { hue: -17, s: 40, l: 97 },
       fields: [{ hue: 5, s: 95, l: 82, alpha: 0.95, shape: '110% 85% at 0% 0%' }, { hue: -69, s: 90, l: 78, alpha: 0.9, shape: '85% 80% at 100% 0%' },
         { hue: 83, s: 95, l: 86, alpha: 0.85, shape: '75% 70% at 72% 112%' }, { hue: 143, s: 95, l: 84, alpha: 0.5, shape: '40% 40% at 28% 100%' }] },
   },

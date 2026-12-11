@@ -41,6 +41,30 @@ describe('every palette x material x strength x mode', () => {
   });
 });
 
+describe('the default strength does not rest on the backdrop guard', () => {
+  for (const theme of PRESET_THEMES) for (const mode of MODES) {
+    it(`${theme.name}, glass mist, ${mode}: floating layers clear AA with no backdrop filter painted at all`, () => {
+      const look: DerivedLook = deriveLook(paletteOf(theme, mode), mode, { material: 'glass', strength: 'mist' });
+      const unguarded = worstCase(look.palette, mode, STRENGTH_SPECS.mist[mode], look.tokens!.opacities, look.tokens!.tints, false);
+      expect(lowestIn(unguarded, 'float')).toBeGreaterThanOrEqual(AA_TEXT);
+    });
+  }
+
+  it('is what the guard was carrying: at the opacity Mist first asked for, the default palette fails without it', () => {
+    const theme: WorkspaceTheme = PRESET_THEMES[0];
+    const look: DerivedLook = deriveLook(theme.dark, 'dark', { material: 'glass', strength: 'mist' });
+    expect(look.tokens!.opacities.float).toBeGreaterThan(STRENGTH_SPECS.mist.dark.float);
+    const asAsked = worstCase(look.palette, 'dark', STRENGTH_SPECS.mist.dark, { ...look.tokens!.opacities, float: STRENGTH_SPECS.mist.dark.float }, look.tokens!.tints, false);
+    expect(lowestIn(asAsked, 'float')).toBeLessThan(AA_TEXT);
+  });
+
+  it('Frost and Prism are left as see-through as the guard allows', () => {
+    const theme: WorkspaceTheme = PRESET_THEMES[0];
+    expect(deriveLook(theme.dark, 'dark', { material: 'glass', strength: 'frost' }).tokens!.opacities.float).toBe(STRENGTH_SPECS.frost.dark.float);
+    expect(deriveLook(theme.dark, 'dark', { material: 'glass', strength: 'prism' }).tokens!.opacities.float).toBe(STRENGTH_SPECS.prism.dark.float);
+  });
+});
+
 describe('negative controls: the measurement can fail', () => {
   it('with no tint at all, the bare guarded backdrop fails somewhere for every palette', () => {
     for (const theme of PRESET_THEMES) {
@@ -62,8 +86,11 @@ describe('negative controls: the measurement can fail', () => {
       for (const field of ['chrome', 'over', 'float'] as const) {
         if (a[field] <= spec[field]) continue;
         raisedSomewhere += 1;
-        const under = worstCase(look.palette, mode, spec, { ...a, [field]: a[field] - 0.02 }, look.tokens!.tints);
-        expect(lowestIn(under, field), `${theme.name} ${mode} ${strength} ${field}`).toBeLessThan(AA_TEXT);
+        const thinner = { ...a, [field]: a[field] - 0.02 };
+        const under = worstCase(look.palette, mode, spec, thinner, look.tokens!.tints);
+        // Mist's floating layers were raised against the harder of two measurements: with the guard and without.
+        const without = field === 'float' && spec.floatsWithoutGuard ? lowestIn(worstCase(look.palette, mode, spec, thinner, look.tokens!.tints, false), field) : Infinity;
+        expect(Math.min(lowestIn(under, field), without), `${theme.name} ${mode} ${strength} ${field}`).toBeLessThan(AA_TEXT);
       }
     }
     expect(raisedSomewhere).toBeGreaterThan(0);
