@@ -34,7 +34,12 @@ function assertLines(m, how) {
     assert.ok(r.line !== null && r.line.height <= 22, `${what} says who and when on ${r.line === null ? 'no line' : `${Math.round(r.line.height)}px`}`);
     if (r.own) assert.ok(r.line.top >= r.bubble.bottom && r.line.top - r.bubble.bottom <= 6 && Math.abs(r.line.right - r.bubble.right) <= 4, `${what}: its line is not right under the bubble's end`);
     else assert.ok(r.line.bottom <= r.bubble.top && r.bubble.top - r.line.bottom <= 6 && Math.abs(r.line.left - r.bubble.left) <= 1, `${what}: its line is not right above the bubble's start`);
-    if (r.icon !== null) assert.ok(r.icon.left - r.time.right <= 8, `${what}: ${Math.round(r.icon.left - r.time.right)}px between the time and the tick`);
+    // 4px from the time, as in the approved picture, and whole: past the log's edge it is cut.
+    if (r.icon !== null) {
+      const gap = r.icon.left - r.time.right;
+      assert.ok(gap >= 3.5 && gap <= 4.5, `${what}: ${gap.toFixed(1)}px between the time and the tick`);
+      assert.ok(r.icon.right <= m.list.right + 0.5, `${what}: the tick ends ${(r.icon.right - m.list.right).toFixed(1)}px past the conversation`);
+    }
   }
   const gaps = m.rows.slice(1).map((r, i) => Math.round(r.row.top - m.rows[i].row.bottom));
   assert.ok(Math.max(...gaps) - Math.min(...gaps) <= 1 && gaps[0] >= 12 && gaps[0] <= 16, `${how}: the messages stand ${gaps.join(', ')}px apart`);
