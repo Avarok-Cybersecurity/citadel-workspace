@@ -4,11 +4,12 @@
 //! That write's turn has to come back: while it does not, nothing more is kept for the account,
 //! and a sign-in that looks fine neither stores nor sends anything.
 
-use crate::reconnect::{connect, disconnect};
+use crate::reconnect::connect;
 use crate::supervised::{delivered_to, interest, peer_register, spawn_agent, Window};
 use crate::support::{expect, open, register, temp_store, username};
 
 use citadel_internal_service::AGENT_SUPERVISOR;
+use citadel_internal_service_connector::messenger::wire::{decode_notification, DecodeError};
 use citadel_internal_service_test_common as common;
 use citadel_internal_service_types::{
     InternalServiceRequest, InternalServiceResponse, SecurityLevel,
@@ -26,6 +27,23 @@ const KEPT_WITHIN: Duration = Duration::from_secs(15);
 async fn hears_from(window: &mut Window, peer: u64) -> Result<(), Box<dyn Error>> {
     let wanted = interest(window.cid, peer, Uuid::new_v4());
     common::send(&mut window.sink, wanted).await
+}
+
+/// Signs out, and counts what the window was shown meanwhile that only an ILM should read.
+async fn signs_out(window: &mut Window) -> Result<usize, Box<dyn Error>> {
+    let (request_id, cid) = (Uuid::new_v4(), window.cid);
+    let request = InternalServiceRequest::Disconnect { request_id, cid };
+    common::send(&mut window.sink, request).await?;
+    let mut frames = 0;
+    expect(&mut window.stream, |r| {
+        if let InternalServiceResponse::MessageNotification(n) = &r {
+            let decoded = decode_notification(&n.message);
+            frames += usize::from(!matches!(decoded, Err(DecodeError::NotAFrame(_))));
+        }
+        (r.request_id() == Some(&request_id)).then_some(())
+    })
+    .await?;
+    Ok(frames)
 }
 
 /// The account still takes a write: what a frozen store never answers.
@@ -82,7 +100,7 @@ async fn an_account_signed_out_mid_message_keeps_and_sends_again() -> Result<(),
             common::send(&mut b.sink, request).await?;
         }
         tokio::time::sleep(Duration::from_millis(u64::from(round) * 40)).await;
-        let _signed_out = disconnect(&mut a.sink, &mut a.stream, cid_a).await?;
+        assert_eq!(signs_out(&mut a).await?, 0, "round {round}: frames shown");
         let signed_in = connect(&mut a.sink, &mut a.stream, &server_addr, &alice).await?;
         assert!(
             matches!(signed_in, InternalServiceResponse::ConnectSuccess(ref s) if s.cid == cid_a),

@@ -151,20 +151,22 @@ impl IlmRegistry {
 
     /// Hand an arrived P2P message to its account's ILM.
     ///
-    /// `Err` gives the notification back, untouched, when it is not the ILM's:
-    /// the account is not hosted, or the bytes are not an ILM frame (Yjs and the
-    /// plain messaging service travel raw, by design). An ILM frame that cannot
-    /// be read (unknown codec, corrupt) is dropped and logged, as the browser
-    /// does: the sender retransmits it, and it is not a message anyone should see.
+    /// `Err` gives the notification back, untouched, when the bytes are not an ILM
+    /// frame (Yjs and the plain messaging service travel raw, by design). An ILM
+    /// frame that cannot be read (unknown codec, corrupt), or comes while the
+    /// account's ILM is not running (it is starting, or its records are moving to
+    /// another agent), is dropped: the sender retransmits it, and it is not a
+    /// message anyone should see.
     pub(crate) fn feed(
         &self,
         notification: MessageNotification,
     ) -> Result<(), MessageNotification> {
-        let Some(host) = self.get(notification.cid) else {
-            return Err(notification);
-        };
         match wire::decode_notification(&notification.message) {
             Ok(decoded) => {
+                let Some(host) = self.get(notification.cid) else {
+                    info!(target: "citadel", "[ILM-HOST] {}: a frame from {} while its ILM is not running; dropped", notification.cid, notification.peer_cid);
+                    return Ok(());
+                };
                 let Some(over) = host.arrived_over(notification.peer_cid) else {
                     // The sender retransmits it once a link names its device.
                     error!(target: "citadel", "[ILM-HOST] {}: a frame from {} with no live link to it; dropped", host.cid, notification.peer_cid);
