@@ -50,8 +50,8 @@ export async function theHeaderIsOneRow({ page, url }) {
 }
 
 /**
- * A direct chat with the keyboard up, as iOS raises it: the message box sits on the keyboard with the line
- * that says who can read the chat still above it, and the not-connected notice's button stays in sight.
+ * A direct chat with the keyboard up, as iOS raises it: the message box sits on the keyboard and the
+ * not-connected notice's button stays in sight. (What steps aside while typing: checks-typing-first.)
  */
 export async function aDirectChatRidesTheKeyboard({ page, url }) {
   await page.goto(url('app-dm'));
@@ -64,7 +64,7 @@ export async function aDirectChatRidesTheKeyboard({ page, url }) {
   await page.evaluate(([h, top]) => window.__keyboard(h, top), [inner - keyboard, pan]);
   await frames(page);
   const visible = { top: pan, bottom: pan + inner - keyboard };
-  for (const [what, selector] of [['the message box', COMPOSER], ['who can read the chat', '[data-testid="attach-destination"]'], ['Send', '[data-testid="chat-composer"] button[type="submit"]'], ['"Send connect request"', '[data-testid="p2p-connect-request"]'], ['the header', '[data-testid="p2p-chat-header"]']]) {
+  for (const [what, selector] of [['the message box', COMPOSER], ['Send', '[data-testid="chat-composer"] button[type="submit"]'], ['"Send connect request"', '[data-testid="p2p-connect-request"]'], ['the header', '[data-testid="p2p-chat-header"]']]) {
     const box = await rect(page, selector);
     assert.ok(box.height > 0 && box.top >= visible.top - 1 && box.bottom <= visible.bottom + 1, `with the keyboard up, ${what} (${Math.round(box.top)}..${Math.round(box.bottom)}) is outside what is visible (${visible.top}..${visible.bottom})`);
   }
@@ -113,7 +113,6 @@ export async function theShellRidesTheKeyboard({ page, url }) {
   const near = (a, b, what) => assert.ok(Math.abs(a - b) <= 1, `${what}: ${a} where ${b} was expected`);
   near(open.shell.top, pan, 'the shell sits at the panned viewport');
   near(open.shell.height, inner - keyboard, 'the shell is the visible height');
-  near(open.bar.top, pan, 'the top bar stays on screen');
   near(open.composer.bottom, pan + inner - keyboard, 'the composer sits directly on the keyboard');
   assert.ok(open.log.height > 60, `the message list keeps ${open.log.height}px`);
   // The list re-pins to its newest message once its new size is laid out (use-stick-to-bottom).

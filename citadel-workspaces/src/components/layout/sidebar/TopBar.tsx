@@ -77,7 +77,7 @@ export const TopBar = ({ currentWorkspace }: TopBarProps): JSX.Element => {
     // <header>, not a div: this is the app's banner, and it completes the
     // landmark set alongside <nav> and <main> in AppLayout. Without it a screen
     // reader has no way to jump to the workspace switcher or the user menu.
-    <header data-surface="topbar" className="fixed top-[var(--app-top,0px)] left-0 right-0 h-14 bg-background border-b border-border flex items-center justify-between pr-4 md:pl-4 z-50 md:grid md:grid-cols-[minmax(0,1fr)_minmax(0,420px)_minmax(0,1fr)] md:gap-3">
+    <header data-surface="topbar" data-while-typing="away" className="fixed top-[var(--app-top,0px)] left-0 right-0 h-14 bg-background border-b border-border flex items-center justify-between pr-4 md:pl-4 z-50 md:grid md:grid-cols-[minmax(0,1fr)_minmax(0,420px)_minmax(0,1fr)] md:gap-3">
       {/*
         min-w-0 so this group can shrink. Flex children default to
         min-width:auto, meaning they refuse to go narrower than their content —

@@ -113,7 +113,7 @@ export function ChatPane({ transport, header, pause, titleBarNote, composerNote 
     <TransferReaderContext.Provider value={readTransfer}>
     <ChatDropTarget className="h-full flex flex-col bg-background" testId={ids.root['data-testid']} recipient={counterpart.name} hint="They wait above the message box until you press Send." {...fileSend.drop}>
       {header(status)}
-      {!documentShown && !tabRowFolded && tabBar}
+      {!documentShown && !tabRowFolded && <div className="contents" data-while-typing="away">{tabBar}</div>}
 
       <DocDockLayout dock={dock} unread={tabs.tabsWithUnread[0]?.hasUnread === true} focusConversation={focusConversation}
         document={viewedDocument === null || dock.shownTab === null ? null : (

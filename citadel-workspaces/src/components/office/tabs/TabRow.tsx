@@ -82,7 +82,7 @@ export function TabRow({ tabs, names, menu, onAdd, trailing, inHeader, onWidth }
   const edges: Edges = useHiddenEdges(scroller);
   const mask: string | undefined = fade(edges);
   return (
-    <div ref={row} className={`flex min-w-0 items-stretch gap-[4px] ${inHeader ? IN_HEADER : OWN_ROW}`} data-testid="node-tab-row" data-in-header={inHeader}>
+    <div ref={row} className={`flex min-w-0 items-stretch gap-[4px] ${inHeader ? IN_HEADER : OWN_ROW}`} data-testid="node-tab-row" data-in-header={inHeader} data-while-typing={inHeader ? undefined : 'away'}>
       <div
         ref={scroller}
         className="min-w-0 flex-1 snap-x snap-mandatory overflow-x-auto overflow-y-hidden [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
