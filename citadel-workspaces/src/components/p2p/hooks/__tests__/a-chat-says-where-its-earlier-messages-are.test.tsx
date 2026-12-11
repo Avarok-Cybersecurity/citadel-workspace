@@ -12,7 +12,7 @@ import type { EarlierMessages } from 'citadel-internal-service-wasm-client';
 import { ConfirmDialogProvider } from '@/components/shared/confirm-dialog';
 import { registerConversationSender } from '@/lib/agent-conversations/requests';
 import { HISTORY_CHANGED } from '@/lib/agent-conversations/history-changed';
-import { keptHistory, NOTHING_KEPT } from '@/lib/agent-conversations/kept-history';
+import { keptHistory, NOTHING_KEPT, type KeptHistory } from '@/lib/agent-conversations/kept-history';
 import { agentMode } from '@/lib/mobile-onboarding/agent-mode';
 import { eventEmitter } from '@/lib/event-emitter';
 import { instanceManager } from '@/lib/multi-instance/instance-manager';
@@ -134,7 +134,7 @@ describe('a chat with earlier messages at the installed agent', () => {
 });
 
 describe('a chat whose messages an installed agent cannot take', () => {
-  const kept = { until: 'agent-updated' as const, conversations: [{ cid: OWN, peer_cid: PEER }] };
+  const kept: KeptHistory = { until: 'agent-updated', conversations: [{ cid: OWN, peer_cid: PEER }] };
 
   it('says they are in this browser until the agent is updated', async () => {
     agentMode.set('loopback');

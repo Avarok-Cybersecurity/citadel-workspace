@@ -8,6 +8,7 @@
 import { agentMode } from '@/lib/mobile-onboarding/agent-mode';
 import { phoneStep, termsStep } from '@/lib/first-run-steps';
 import { askRecord } from '@/lib/notification-ask/answer-store';
+import { NOT_ASKED } from '@/lib/notification-ask/ask-record';
 import { heldForTheOs } from '@/lib/notification-service/os-permission';
 import { addPendingInvite } from '@/lib/group-conversations/group-invites';
 import { setInviteAnswer } from '@/lib/group-conversations/invite-answers';
@@ -22,15 +23,19 @@ const invite = (n, groupName, inviterUsername, members) => ({ groupId: `11:${n}`
 /** The browser's answer to the question, and whether this is an installed app. `null` is an iPhone tab: no API at all. */
 function browser(permission, installed) {
   window.__asked = [];
-  if (permission === null) { delete window.Notification; return; }
-  window.Notification = class {
+  /** The page's Notification API, which the scenario replaces, or removes as an iPhone tab has none. */
+  const page = /** @type {{ Notification?: { permission: NotificationPermission, requestPermission: () => Promise<NotificationPermission> } }} */ (/** @type {unknown} */ (window));
+  if (permission === null) { delete page.Notification; return; }
+  const prompt = class {
+    /** @type {NotificationPermission} */
     static permission = permission;
     static requestPermission = async () => {
       window.__asked.push(navigator.userActivation?.isActive ?? true);
-      window.Notification.permission = window.__promptAnswer ?? 'granted';
-      return window.Notification.permission;
+      prompt.permission = window.__promptAnswer ?? 'granted';
+      return prompt.permission;
     };
   };
+  page.Notification = prompt;
   if (installed) Object.defineProperty(navigator, 'standalone', { value: true, configurable: true });
 }
 
@@ -48,7 +53,11 @@ function Workspace({ prepare }) {
   return <InApp><DmWithAda /></InApp>;
 }
 
-const ask = (permission, { installed = true, record = { state: 'not-asked' }, held = false } = {}) => () => {
+/**
+ * @param {NotificationPermission | null} permission
+ * @param {{ installed?: boolean, record?: import('@/lib/notification-ask/ask-record').AskRecord, held?: boolean }} [options]
+ */
+const ask = (permission, { installed = true, record = NOT_ASKED, held = false } = {}) => () => {
   browser(permission, installed);
   // `stored` reads the answer from the browser, as another window of it does.
   if (!new URLSearchParams(location.search).has('stored')) askRecord.set(record);

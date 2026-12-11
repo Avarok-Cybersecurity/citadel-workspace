@@ -17,6 +17,7 @@ import { createValueStore } from '@/lib/value-store';
 import { createChannelSignals } from '@/lib/group-conversations/channel-signals';
 import { browserClock } from '@/lib/browser-clock';
 import { nodeOpeningPorts } from '@/components/p2p/chat-document/use-chat-documents';
+import { harnessTabMemory } from '../harness-tab-memory.js';
 
 const CHANNEL = 'harness-seen-by';
 const at = (minutes) => BigInt(new Date().setHours(9, minutes, 0, 0));
@@ -69,7 +70,7 @@ function SeenByChat() {
   const transport = useMemo(() => createNodeTransport({
     channelId: CHANNEL, nodeId: 'harness-node', channelName: 'Release room', self: { cid: 1n, username: 'me', displayName: 'Me' },
     sendGate: createValueStore('harness-gate', /** @type {import('@/components/chat/group-restriction').GroupRestriction} */ ('allowed')), io, mintLocalId: () => `local-${Date.now()}`, now: Date.now,
-    roster: createValueStore('harness-roster', /** @type {readonly import('@/lib/chat/transport/read-receipts').RosterEntry[] | null} */ (ROSTER)), clock: browserClock, opening: nodeOpeningPorts('harness-node', () => false), recent: harnessRecentStore,
+    roster: createValueStore('harness-roster', /** @type {readonly import('@/lib/chat/transport/read-receipts').RosterEntry[] | null} */ (ROSTER)), clock: browserClock, opening: nodeOpeningPorts('harness-node', () => false), recent: harnessRecentStore, tabMemory: harnessTabMemory,
   }), []);
   return (
     <div style={{ height: '100vh' }} className="bg-background">

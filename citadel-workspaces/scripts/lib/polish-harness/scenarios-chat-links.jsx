@@ -42,7 +42,7 @@ export function Conversation({ messages = MESSAGES }) {
       <div style={{ height: '100vh', display: 'flex', flexDirection: 'column' }} className="bg-background" data-testid="links-pane">
         <MessageList
           messages={messages} greeting="" emptyHeading={null} namesSenders={false} deliveryTicks selfCid={ME} reactorName={() => 'Ada'}
-          isLoadingMore={false} isLoadingHistory={false} hasMorePages={false} onLoadOlder={nothing} olderPagesError={null}
+          isLoadingMore={false} isLoadingHistory={false} hasMorePages={false} missing={null} onLoadOlder={nothing} olderPagesError={null}
           onScroll={nothing} onRetryMessage={nothing} onOpenDocument={nothing} onAcceptTransfer={async () => {}} onDeclineTransfer={async () => {}}
           onCancelTransfer={async () => {}} onOpenFile={nothing} onEditMessage={nothing} onDeleteMessage={nothing} onReplyMessage={nothing}
           focusComposer={nothing} onReactMessage={nothing} frequentReactions={DEFAULT_FREQUENT} onReactionAdded={nothing} awaitingAcceptFrom={null} unreadFromId={null}

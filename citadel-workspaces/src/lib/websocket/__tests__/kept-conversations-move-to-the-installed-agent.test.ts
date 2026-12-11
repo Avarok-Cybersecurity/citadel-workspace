@@ -1,6 +1,6 @@
 /** When the conversations a browser kept are moved, and what the page is told of them after. */
 import { describe, expect, it, vi } from 'vitest';
-import type { InternalServiceRequest, InternalServiceResponse, KeptConversation, KeptMessagesAnswer, KeptMessagesStep } from 'citadel-internal-service-wasm-client';
+import type { HandoverPort, InternalServiceRequest, InternalServiceResponse, KeptConversation, KeptMessagesAnswer, KeptMessagesStep } from 'citadel-internal-service-wasm-client';
 import { keptMessagesMover } from '../kept-messages-move';
 import type { KeptHistory } from '../../agent-conversations/kept-history';
 
@@ -12,7 +12,7 @@ function world(over: { taken?: boolean; following?: boolean; refuses?: boolean }
   const settled: KeptHistory[] = [];
   const log: string[] = [];
   let kept: KeptConversation[] = [WITH_BOB];
-  const answers = (name: string, does: (step: KeptMessagesStep) => KeptMessagesAnswer) => ({
+  const answers = (name: string, does: (step: KeptMessagesStep) => KeptMessagesAnswer): HandoverPort => ({
     request: async (request: InternalServiceRequest): Promise<InternalServiceResponse> => {
       if ('ExportAccountRecords' in request) return { AccountRecordsExported: { cid: 0n, request_id: null, records: { lease: null, records: [] } } };
       if ('ImportAccountRecords' in request) return { AccountRecordsImported: { cid: 0n, request_id: null, lease: null, written: [] } } as unknown as InternalServiceResponse;
@@ -23,13 +23,13 @@ function world(over: { taken?: boolean; following?: boolean; refuses?: boolean }
     },
   });
   const sha256: Uint8Array = new Uint8Array([1]);
-  const standby = answers('standby', (step: KeptMessagesStep): KeptMessagesAnswer => {
+  const standby: HandoverPort = answers('standby', (step: KeptMessagesStep): KeptMessagesAnswer => {
     if (step === 'List') return { Conversations: kept };
     if ('Read' in step) return { Records: { records: [{ name: 'metadata', value: new Uint8Array([2]) }], sha256 } };
     kept = [];
     return 'Removed';
   });
-  const installed = answers('installed', (): KeptMessagesAnswer => (over.refuses === true ? { Failed: 'the disk is full' } : { Taken: { Merged: { sha256 } } }));
+  const installed: HandoverPort = answers('installed', (): KeptMessagesAnswer => (over.refuses === true ? { Failed: 'the disk is full' } : { Taken: { Merged: { sha256 } } }));
   const move: () => Promise<void> = keptMessagesMover({
     installed, standby, leaseTtlMs: 30_000, taken: (): boolean => over.taken ?? true, following: (): boolean => over.following ?? true,
     settled: (now: KeptHistory): void => { settled.push(now); },
