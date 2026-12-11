@@ -55,6 +55,7 @@ async fn a_send_past_the_cap_is_refused_with_a_reason_a_person_can_read() {
             policy: Arc::new(FirstDevice),
             join: JoinPolicy::PendingOnly,
         },
+        numbering: Default::default(),
     };
     let a = host::IlmHost::start_with(ALICE, alice.io.clone(), rosters, queues, QUICK)
         .await

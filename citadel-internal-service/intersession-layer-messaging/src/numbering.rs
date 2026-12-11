@@ -1,0 +1,130 @@
+//! Numbering an account's outgoing messages so that an end at any moment leaves nothing behind
+//! that a peer would wait for.
+//!
+//! A peer delivers in order, so a number no message carries stops everything after it. The
+//! message's own row is therefore the record that its number is taken: it is saved first, and the
+//! counter after it. An end before the row leaves the number free; an end after it leaves the
+//! counter behind, and the next start reads the number off the row.
+//!
+//! What is still left unused -- a row that could not be saved, a copy withdrawn from the queue,
+//! the gaps older agents left -- is found by what the queue holds: a row stays in it until the
+//! peer acknowledges it, and rows are saved in order, so beneath the lowest one and above what
+//! the peer acknowledged there is nothing, saved or in flight. The peer is told so (skip.rs).
+
+use crate::message_tracker::MessageTracker;
+use crate::{Backend, BackendError, MessageMetadata};
+use citadel_io::tokio::sync::{Mutex, MutexGuard};
+use num::One;
+use std::sync::Arc;
+
+/// Who numbers an account's messages. Every instance started over one store is given the same
+/// `Numbering`, and the last one started is the only one that numbers: an earlier one, stopped
+/// while a caller still sends through it, would give out numbers this one is giving out.
+#[derive(Clone, Default)]
+pub struct Numbering(Arc<Mutex<u64>>);
+
+/// One instance's part in it.
+#[derive(Clone)]
+pub(crate) struct Turn {
+    numbering: Numbering,
+    started: u64,
+}
+
+impl Numbering {
+    /// Takes over from any earlier instance, once it has finished the number it is giving out.
+    /// The guard is held while the new instance reads what is stored.
+    pub(crate) async fn take_over(&self) -> (Turn, MutexGuard<'_, u64>) {
+        let mut latest = self.0.lock().await;
+        *latest += 1;
+        let turn = Turn {
+            numbering: self.clone(),
+            started: *latest,
+        };
+        (turn, latest)
+    }
+}
+
+impl Turn {
+    /// The right to number, one message at a time. `None` once another instance took over.
+    pub(crate) async fn wait(&self) -> Option<MutexGuard<'_, u64>> {
+        let latest = self.numbering.0.lock().await;
+        (*latest == self.started).then_some(latest)
+    }
+}
+
+impl<M, B> MessageTracker<M, B>
+where
+    M: MessageMetadata,
+    B: Backend<M>,
+{
+    /// Puts every peer's next number past each one known to be used: by a row still queued, or
+    /// by what is recorded as sent, acknowledged or declared vacant. Returns whether any moved.
+    pub(crate) async fn number_past_what_is_stored(&self) -> Result<bool, BackendError<M>> {
+        let queued = self.backend.get_pending_outbound().await?;
+        let rows = queued.iter().map(|m| (m.destination_id(), m.message_id()));
+        let recorded = [
+            &self.last_sent,
+            &self.last_acked,
+            &self.sent_through,
+            &self.expired_through,
+        ]
+        .into_iter()
+        .flat_map(|map| map.iter().map(|entry| (*entry.key(), *entry.value())));
+        let mut moved = false;
+        for (peer, used) in rows.chain(recorded) {
+            let least = used + M::MessageId::one();
+            if self
+                .next_unique_id
+                .get(&peer)
+                .map_or(true, |next| *next < least)
+            {
+                self.next_unique_id.insert(peer, least);
+                moved = true;
+            }
+        }
+        Ok(moved)
+    }
+
+    /// The number the next message to `peer` carries. Seeded, not zeroed, for a peer never
+    /// numbered for (`MessageMetadata::initial_message_id`).
+    pub(crate) fn next_id(&self, peer: M::PeerId) -> M::MessageId {
+        *self
+            .next_unique_id
+            .entry(peer)
+            .or_insert_with(M::initial_message_id)
+    }
+
+    /// `id` is used from here on, whatever becomes of its row.
+    pub(crate) fn use_id(&self, peer: M::PeerId, id: M::MessageId) {
+        self.next_unique_id.insert(peer, id + M::MessageId::one());
+    }
+
+    /// Saves the counters: after the rows they count.
+    pub(crate) async fn save_next_ids(&self) -> Result<(), BackendError<M>> {
+        let bytes = bincode2::serialize(&self.next_unique_id)
+            .map_err(|e| BackendError::StorageError(format!("serialising next_unique_id: {e}")))?;
+        self.backend.store_value("next_unique_id", &bytes).await
+    }
+
+    /// `head` is the lowest row queued for `peer`. Records the numbers between it and what the
+    /// peer acknowledged as vacant, so the peer is told not to wait for them.
+    ///
+    /// Not for a peer that has acknowledged nothing: it starts at the lowest number it is sent.
+    pub(crate) async fn vacate_beneath(
+        &self,
+        peer: M::PeerId,
+        head: M::MessageId,
+    ) -> Result<(), BackendError<M>> {
+        let Some(acked) = self.last_acked.get(&peer).map(|v| *v) else {
+            return Ok(());
+        };
+        if head <= acked + M::MessageId::one() {
+            return Ok(());
+        }
+        let through = head - M::MessageId::one();
+        if self.record_vacated_through(peer, through).await? {
+            log::warn!(target: "ism", "[ILM-SKIP] nothing is queued for peer {peer} between {acked} and {head}; telling it not to wait for what is between");
+        }
+        Ok(())
+    }
+}

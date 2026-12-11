@@ -16,7 +16,8 @@ use citadel_internal_service_types::{
 };
 use citadel_user::device_cert::{DeviceId, FIRST_DEVICE};
 use intersession_layer_messaging::{
-    BackendError, InboundFrame, PeerCapabilities, Queues, UnderlyingSessionTransport, ILM,
+    BackendError, InboundFrame, Numbering, PeerCapabilities, Queues, UnderlyingSessionTransport,
+    ILM,
 };
 use parking_lot::Mutex;
 use std::collections::HashMap;
@@ -49,9 +50,10 @@ impl IlmHost {
         cid: u64,
         io: Arc<dyn HostIo>,
         pacing: Pacing,
+        numbering: Numbering,
     ) -> Result<Self, String> {
         let rosters = Rosters::start(cid, io.clone(), pacing.roster_refresh).await?;
-        let queues = super::queues::agent_queues(cid, io.clone(), rosters.clone())
+        let queues = super::queues::agent_queues(cid, io.clone(), rosters.clone(), numbering)
             .map_err(|err| format!("{err:?}"))?;
         Self::start_with(cid, io, rosters, queues, pacing).await
     }

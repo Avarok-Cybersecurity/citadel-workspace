@@ -5,6 +5,7 @@ use super::HostIo;
 use citadel_internal_service_connector::messenger::{wire, IlmOptions, ACCOUNT_ILM_OPTIONS};
 use citadel_internal_service_types::MessageNotification;
 use citadel_sdk::logging::{error, info};
+use intersession_layer_messaging::Numbering;
 use parking_lot::Mutex;
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -66,6 +67,8 @@ pub(crate) struct IlmRegistry {
     hosts: Mutex<HashMap<u64, Slot>>,
     tickets: AtomicU64,
     pacing: Pacing,
+    /// One per account, kept across its ILMs: a stopped one may still be held by a send.
+    numberings: Mutex<HashMap<u64, Numbering>>,
 }
 
 impl IlmRegistry {
@@ -74,6 +77,7 @@ impl IlmRegistry {
             hosts: Mutex::default(),
             tickets: AtomicU64::default(),
             pacing,
+            numberings: Mutex::default(),
         }
     }
 
@@ -97,7 +101,8 @@ impl IlmRegistry {
             }
         }
 
-        let started = IlmHost::start(cid, io, self.pacing).await;
+        let numbering = self.numberings.lock().entry(cid).or_default().clone();
+        let started = IlmHost::start(cid, io, self.pacing, numbering).await;
 
         let mut hosts = self.hosts.lock();
         let still_reserved = matches!(hosts.get(&cid), Some(Slot::Starting(t)) if *t == ticket);

@@ -27,21 +27,21 @@ where
     ) -> Option<M::MessageId> {
         let mut first: Option<M::MessageId> = None;
         for row in rows {
-            let id = match self.tracker.next_id_above(to, floor).await {
-                Ok(id) => id,
-                Err(e) => {
-                    log::error!(target: "ism", "[ILM-RENUMBER] could not mint an id for peer {to}; the rest stay where they are: {e:?}");
-                    return first;
-                }
+            // Given up below, before the fan-out record is waited for: a send holds that record
+            // while it waits for its turn. None once another instance numbers for this store:
+            // that one moves what is left.
+            let Some(turn) = self.numbering.wait().await else {
+                return first;
             };
+            let next = self.tracker.next_id(to);
+            let id = floor.map_or(next, |floor| next.max(floor + M::MessageId::one()));
+            self.tracker.use_id(to, id);
             let moved = M::construct_from_parts(row.source_id(), to, id, row.contents().clone());
             if let Err(e) = self.backend.store_outbound(moved).await {
                 log::error!(target: "ism", "[ILM-RENUMBER] could not queue msg_id={} again as {id} for peer {to}; it stays queued as it was: {e:?}", row.message_id());
-                if let Err(e) = self.tracker.release_unused_id(to, id).await {
-                    log::error!(target: "ism", "[ILM-RENUMBER] could not give id {id} back: {e:?}");
-                }
-                return first;
+                break;
             }
+            drop(turn);
             if let Err(e) = self
                 .backend
                 .clear_message_outbound(row.destination_id(), row.message_id())
@@ -51,6 +51,9 @@ where
             }
             self.fanout_renumbered(to, row.message_id(), id).await;
             first.get_or_insert(id);
+        }
+        if let Err(e) = self.tracker.save_next_ids().await {
+            log::error!(target: "ism", "[ILM-RENUMBER] could not save the numbers given out; the next start reads them off the queue: {e:?}");
         }
         first
     }
