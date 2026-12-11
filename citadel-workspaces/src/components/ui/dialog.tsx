@@ -4,6 +4,7 @@ import * as DialogPrimitive from "@radix-ui/react-dialog"
 import { X } from "lucide-react"
 
 import { cn } from "@/lib/utils"
+import { useReturnFocus } from "./return-focus"
 import { FOOTER_LAYOUT } from "./footer-layout"
 
 const Dialog: typeof DialogPrimitive.Root = DialogPrimitive.Root
@@ -32,7 +33,9 @@ DialogOverlay.displayName = DialogPrimitive.Overlay.displayName
 const DialogContent: React.ForwardRefExoticComponent<React.ComponentPropsWithoutRef<typeof DialogPrimitive.Content> & React.RefAttributes<React.ElementRef<typeof DialogPrimitive.Content>>> = React.forwardRef<
   React.ElementRef<typeof DialogPrimitive.Content>,
   React.ComponentPropsWithoutRef<typeof DialogPrimitive.Content>
->(({ className, children, ...props }, ref) => (
+>(({ className, children, onCloseAutoFocus, ...props }, ref) => {
+  const focus = useReturnFocus(onCloseAutoFocus)
+  return (
   <DialogPortal>
     <DialogOverlay />
     <DialogPrimitive.Content
@@ -69,7 +72,9 @@ const DialogContent: React.ForwardRefExoticComponent<React.ComponentPropsWithout
         className
       )}
       {...props}
+      onCloseAutoFocus={focus.onCloseAutoFocus}
     >
+      {focus.noteOpener}
       {children}
       {/* The icon is 16px, under the WCAG 2.2 target-size floor of 24px, and
           this one close button is on every dialog in the app. axe does not
@@ -89,7 +94,8 @@ const DialogContent: React.ForwardRefExoticComponent<React.ComponentPropsWithout
       </DialogPrimitive.Close>
     </DialogPrimitive.Content>
   </DialogPortal>
-))
+  )
+})
 DialogContent.displayName = DialogPrimitive.Content.displayName
 
 const DialogHeader = ({

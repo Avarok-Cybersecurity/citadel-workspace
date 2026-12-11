@@ -5,6 +5,7 @@ import { X } from "lucide-react"
 import * as React from "react"
 
 import { cn } from "@/lib/utils"
+import { useReturnFocus } from "./return-focus"
 import { FOOTER_LAYOUT } from "./footer-layout"
 
 const Sheet: typeof SheetPrimitive.Root = SheetPrimitive.Root
@@ -56,14 +57,18 @@ interface SheetContentProps
 const SheetContent: React.ForwardRefExoticComponent<SheetContentProps & React.RefAttributes<HTMLDivElement>> = React.forwardRef<
   React.ElementRef<typeof SheetPrimitive.Content>,
   SheetContentProps
->(({ side = "right", className, children, ...props }, ref) => (
+>(({ side = "right", className, children, onCloseAutoFocus, ...props }, ref) => {
+  const focus = useReturnFocus(onCloseAutoFocus)
+  return (
   <SheetPortal>
     <SheetOverlay />
     <SheetPrimitive.Content
       ref={ref}
       className={cn(sheetVariants({ side }), className)}
       {...props}
+      onCloseAutoFocus={focus.onCloseAutoFocus}
     >
+      {focus.noteOpener}
       {children}
       {/* `tap-target`, for the same reason as the dialog's close button and in
           the same words: `h-6` is 1.5rem, the app's root font is 14px, so this
@@ -78,7 +83,8 @@ const SheetContent: React.ForwardRefExoticComponent<SheetContentProps & React.Re
       </SheetPrimitive.Close>
     </SheetPrimitive.Content>
   </SheetPortal>
-))
+  )
+})
 SheetContent.displayName = SheetPrimitive.Content.displayName
 
 const SheetHeader = ({

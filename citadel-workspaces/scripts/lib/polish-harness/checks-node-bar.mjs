@@ -162,6 +162,8 @@ async function everyActionIsInReach({ page, url, viewport }) {
     await settled(page);
     await dialog.getByRole('button', { name: 'Close' }).click();
     await dialog.waitFor({ state: 'hidden' });
+    await page.waitForFunction(() => document.activeElement?.getAttribute('data-testid') === 'office-more', undefined, { timeout: 2000 })
+      .catch(() => assert.fail(`${where}: closing what the menu opened does not give focus back to the menu's button`));
     // The menu and the dialog each hold the page while open: let go, the bar answers a tap again.
     await named('More actions').click();
     await page.getByRole('menuitem', { name: 'Share Technology', exact: true }).click();
