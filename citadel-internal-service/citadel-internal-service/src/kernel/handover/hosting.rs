@@ -7,10 +7,6 @@ use crate::kernel::CitadelWorkspaceService;
 use citadel_internal_service_connector::io_interface::IOInterface;
 use citadel_sdk::logging::error;
 use citadel_sdk::prelude::Ratchet;
-use std::time::Duration;
-
-/// A stopped ILM's loops end at their next turn, 200 ms apart.
-const LOOPS_END_WITHIN: Duration = Duration::from_millis(500);
 
 impl<T: IOInterface + Sync, R: Ratchet> CitadelWorkspaceService<T, R> {
     /// Before any account signs in.
@@ -23,18 +19,5 @@ impl<T: IOInterface + Sync, R: Ratchet> CitadelWorkspaceService<T, R> {
         if let Err((_, why)) = told {
             error!(target: "citadel", "[HANDOVER] the accounts could not be told that another agent may have run them: {why}");
         }
-    }
-
-    /// Stops every account's ILM, and returns the accounts for the caller to host again.
-    pub(crate) async fn stop_hosting(&self) -> Vec<u64> {
-        let hosted = self.ilm_hosts.hosted();
-        if hosted.is_empty() {
-            return hosted;
-        }
-        for cid in &hosted {
-            self.ilm_hosts.stop(*cid);
-        }
-        citadel_io::time::sleep(LOOPS_END_WITHIN).await;
-        hosted
     }
 }

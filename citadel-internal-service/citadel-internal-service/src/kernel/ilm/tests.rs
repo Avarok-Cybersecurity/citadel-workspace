@@ -239,3 +239,6 @@ mod cases;
 
 #[path = "tests_acks.rs"]
 mod acks_cases;
+
+#[path = "tests_standstill.rs"]
+mod standstill;
