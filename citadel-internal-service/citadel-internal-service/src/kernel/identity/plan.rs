@@ -23,7 +23,7 @@ impl fmt::Display for PlanError {
         match self {
             Self::NoCitadelEndpoint(domain) => write!(
                 f,
-                "{domain} runs no Citadel node: it only signs sign-in assertions"
+                "{domain} runs no Citadel server: it only signs sign-in assertions"
             ),
             Self::Invalid(why) => f.write_str(why),
         }

@@ -28,7 +28,7 @@ impl<T: IOInterface + Sync, R: Ratchet> CitadelWorkspaceService<T, R> {
         let remote = self
             .remote
             .as_ref()
-            .ok_or_else(|| store_error("the agent's node is not running"))?;
+            .ok_or_else(|| store_error("the agent is not running"))?;
         let manager = remote.account_manager();
         let backend = manager.get_backend_type().clone();
         let mut ports: Vec<Arc<dyn RecordPort>> = vec![

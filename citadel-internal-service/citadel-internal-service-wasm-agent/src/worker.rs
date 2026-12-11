@@ -166,7 +166,7 @@ async fn run(
         .run_until(serve(config, rtc_port, from_page, handovers, hints))
         .await;
     let reason = match served {
-        Ok(()) => "the agent's node ended".to_string(),
+        Ok(()) => "the agent stopped".to_string(),
         Err(reason) => reason,
     };
     fatal(reason);
