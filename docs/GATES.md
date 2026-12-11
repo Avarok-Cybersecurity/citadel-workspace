@@ -181,6 +181,7 @@ there is judged as sampled and named.
 | `check-setup-node-restores-the-npm-cache.mjs` | Every `actions/setup-node` step must restore the npm cache. |
 | `check-shell-syntax.mjs` | Every tracked shell script must parse. |
 | `check-shipped-agent-verifies-server-certificates.mjs` | The agent shipped with Citadel Workspaces verifies every workspace server's certificate. |
+| `check-shipped-wasm-is-the-committed-pkg.mjs` | The WASM a page is tested with, published with or deployed with is the committed package, byte for byte (lib/shipped-wasm.mjs says why). |
 | `check-stack-reachable.mjs` | Verify the running stack is reachable FROM THIS MACHINE, not from inside a container. |
 | `check-static-assets-are-compressed-well.mjs` | Static assets must be compressed at a level worth the bytes. |
 | `check-storage-keys.mjs` | Fails if the UI reads a storage key nothing ever writes. |

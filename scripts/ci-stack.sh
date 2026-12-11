@@ -205,6 +205,9 @@ load() {
   while read -r path; do [ -z "$path" ] || rm -f -- "$path"; done < "$dir/sync-products.deleted"
   sha256sum --check --strict --quiet "$dir/sync-products.sha256"
   echo "sync products: $(wc -l < "$dir/sync-products.sha256") files restored and verified"
+  # What the pages under test load, and the glue their bundle imports it through.
+  node scripts/check-shipped-wasm-is-the-committed-pkg.mjs --expect client \
+    citadel-workspaces/public/wasm citadel-internal-service/typescript-client
 
   # Every later `docker compose` in the job -- Start Services, the log dumps, and the test
   # helpers that restart a service -- reads the same two files. The runtime override only

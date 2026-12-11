@@ -26,6 +26,37 @@ build_wasm_pkg() {
     node "$WORKSPACE_ROOT/scripts/strip-wasm-names.mjs" "$crate/pkg/citadel_internal_service_wasm_client_bg.wasm"  # 40% of the binary is names
 }
 
+# Where sync-wasm-clients.sh takes the package from: WASM_PKG_SOURCE, required, no default.
+#   build      compile this checkout's source: a developer's stack (.env.example)
+#   committed  the committed package, the one the live site serves: CI and the published image
+# A CI that compiled its own tested a package no user of the live site ran.
+require_wasm_pkg_source() {
+    case "${WASM_PKG_SOURCE:-}" in
+        build|committed) ;;
+        *)
+            echo "ERROR: WASM_PKG_SOURCE is '${WASM_PKG_SOURCE:-}'; set it to 'build' (compile this checkout's source) or 'committed' (use citadel-workspace-client-ts/pkg as it is)." >&2
+            echo "For a local stack, add WASM_PKG_SOURCE=build to .env (see .env.example)." >&2
+            return 1 ;;
+    esac
+}
+
+# Leaves the package in the crate's own pkg/, from the source the caller stated.
+provide_wasm_pkg() {
+    require_wasm_pkg_source || return 1
+    if [ "$WASM_PKG_SOURCE" = build ]; then build_wasm_pkg normal; return; fi
+    local committed="$WORKSPACE_ROOT/citadel-workspace-client-ts/pkg"
+    local pkg="$INTERNAL_SERVICE_ROOT/citadel-internal-service-wasm-client/pkg"
+    local content
+    content="$(node "$WORKSPACE_ROOT/scripts/lib/pkg-content-hash.mjs" "$committed")" || return 1
+    if ! grep -qxF "$content" "$committed/.wasm-source-tree"; then
+        echo "ERROR: $committed is not the package its stamp names; restore it from git" >&2
+        return 1
+    fi
+    rm -rf "$pkg"
+    mkdir -p "$pkg"
+    cp "$committed"/*.wasm "$committed"/*.js "$committed"/*.d.ts "$pkg/"
+}
+
 # Hash of every tree the WASM binary is built from, in the order
 # scripts/wasm-source-trees.txt lists them.
 #
