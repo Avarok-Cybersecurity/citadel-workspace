@@ -94,7 +94,7 @@ impl<R: Ratchet + Send + Sync + 'static> AsyncDomainServerOperations<R> {
         let mut node = nodes
             .get(node_id)
             .cloned()
-            .ok_or_else(|| NetworkError::msg(format!("Node '{}' not found", node_id)))?;
+            .ok_or_else(|| NetworkError::msg(format!("Space '{}' not found", node_id)))?;
 
         // Apply updates
         if let Some(new_name) = name {

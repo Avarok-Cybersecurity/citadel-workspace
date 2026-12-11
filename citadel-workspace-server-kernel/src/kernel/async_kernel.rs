@@ -548,7 +548,7 @@ impl<R: Ratchet + Send + Sync + 'static> AsyncWorkspaceServerKernel<R> {
     ) -> Result<(), NetworkError> {
         let Some(remote) = self.node_remote.read().clone() else {
             return Err(NetworkError::msg(
-                "a revocation arrived with no node to name its account",
+                "a revocation arrived before this server was running, so its account has no name yet",
             ));
         };
         let user_id = remote
@@ -1193,7 +1193,7 @@ impl<R: Ratchet + Send + Sync + 'static> AsyncWorkspaceServerKernel<R> {
         // deployment with persistence off.
         if segments.is_empty() {
             return Err(NetworkError::msg(
-                "Refusing to persist content: could not resolve the node's path",
+                "Refusing to persist content: could not resolve the space's path",
             ));
         }
         let Some(base_path) = self.get_content_base_path() else {
@@ -1220,7 +1220,7 @@ impl<R: Ratchet + Send + Sync + 'static> AsyncWorkspaceServerKernel<R> {
             .await
             .map_err(|e| {
                 NetworkError::msg(format!(
-                    "Failed to persist node content to {:?}: {}",
+                    "Failed to persist space content to {:?}: {}",
                     content_path, e
                 ))
             })
@@ -1252,7 +1252,7 @@ impl<R: Ratchet + Send + Sync + 'static> AsyncWorkspaceServerKernel<R> {
             .await
             .map_err(|e| {
                 NetworkError::msg(format!(
-                    "Failed to persist node content to {:?}: {}",
+                    "Failed to persist space content to {:?}: {}",
                     content_path, e
                 ))
             })
@@ -1280,7 +1280,7 @@ impl<R: Ratchet + Send + Sync + 'static> AsyncWorkspaceServerKernel<R> {
             .await
             .map_err(|e| {
                 NetworkError::msg(format!(
-                    "Failed to persist office content to {:?}: {}",
+                    "Failed to persist space content to {:?}: {}",
                     office_content_path, e
                 ))
             })
@@ -1314,7 +1314,7 @@ impl<R: Ratchet + Send + Sync + 'static> AsyncWorkspaceServerKernel<R> {
             .await
             .map_err(|e| {
                 NetworkError::msg(format!(
-                    "Failed to persist room content to {:?}: {}",
+                    "Failed to persist space content to {:?}: {}",
                     room_content_path, e
                 ))
             })
@@ -1393,7 +1393,7 @@ impl<R: Ratchet + Send + Sync + 'static> AsyncWorkspaceServerKernel<R> {
         let default_count = config.offices.iter().filter(|o| o.is_default).count();
         if default_count > 1 {
             return Err(NetworkError::msg(format!(
-                "Multiple default offices found ({}). Only one office can be marked as default.",
+                "Multiple default spaces found ({}). Only one space can be marked as default.",
                 default_count
             )));
         }

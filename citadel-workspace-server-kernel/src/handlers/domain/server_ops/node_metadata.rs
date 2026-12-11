@@ -24,7 +24,7 @@ pub fn new_node_metadata(incoming: Option<&[u8]>) -> Result<Vec<u8>, String> {
     };
     if bytes.len() > MAX_NODE_METADATA_BYTES {
         return Err(format!(
-            "Node metadata is {} bytes; the limit is {}",
+            "Space metadata is {} bytes; the limit is {}",
             bytes.len(),
             MAX_NODE_METADATA_BYTES
         ));

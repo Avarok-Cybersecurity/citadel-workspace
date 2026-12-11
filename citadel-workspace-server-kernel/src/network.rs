@@ -26,7 +26,7 @@ pub fn native_stun_servers(configured: Option<&[String]>) -> Result<StunServers,
     let servers = configured.ok_or_else(|| {
         NetworkError::msg(
             "stun_servers must be set in kernel.toml: at least three distinct host:port STUN \
-             servers the node learns its NAT mapping from (there is no default list)",
+             servers this server learns its NAT mapping from (there is no default list)",
         )
     })?;
     StunServers::new(servers.iter().cloned())
