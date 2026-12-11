@@ -51,6 +51,10 @@ runs:
           "$TOOL" keygen --private-key "$keys/private" --public-key "$keys/public" >/dev/null
           public="$keys/public"
         fi
+        # Each asset as the job that built it checksummed it, before it is signed: download-artifact
+        # can exit 0 with a download cut short (run 48121784268), and a short file signed here would
+        # publish a signature the asset publish downloads then fails. Publish runs the same check.
+        (cd dist && sha256sum -c --quiet ./*.sha256)
         mapfile -t assets < <(find dist -maxdepth 1 -type f ! -name '*.sha256' ! -name '*.mldsa.sig' | sort)
         [ "${#assets[@]}" -ge 9 ] || { echo "::error::only ${#assets[@]} assets in dist/ to sign: ${assets[*]}"; exit 1; }
         "$TOOL" sign --private-key "$keys/private" --tag "$tag" "${assets[@]}"

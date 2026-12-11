@@ -1417,6 +1417,9 @@ jobs:
       - name: A run artifact is fetched whole or not at all
         if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
         run: bash scripts/lib/fetch-run-artifact.test.sh
+      - name: The release signs no asset that fails its checksum
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        run: node --test scripts/lib/sign-agent-release.test.mjs
       - name: The Stripe catalogue is derived from the approved tier table
         if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
         run: node --test billing/catalogue.test.mjs
