@@ -60,11 +60,6 @@ const theNameKeepsItsRoom = (room) => async ({ page, url, viewport }) => {
     for (const beside of [false, true]) {
       const where = `${room} name, ${tab}${beside ? ', a document beside' : ''}, ${viewport.width}px`;
       await open(page, url, room, tab, beside);
-      // The chat reports for itself that no document is beside it, so only the other tabs ask.
-      const asks = beside && tab !== 'chat';
-      const movesUp = asks && viewport.width >= ROOMY_PX;
-      // The row says how wide it is a frame after the bar is measured, and moves then.
-      if (movesUp) await page.locator('[data-testid="node-tab-row"][data-in-header="true"]').waitFor({ timeout: 3000 }).catch(() => assert.fail(`${where}: the bar has room for the tabs, and they did not move up`));
       const m = await page.evaluate(measureBar);
       const tabs = await page.evaluate(tabRow);
       assertGroupBesideTheName(m, where);
@@ -77,8 +72,12 @@ const theNameKeepsItsRoom = (room) => async ({ page, url, viewport }) => {
       // One row at every width: a second one comes off the conversation, or off a phone's open document.
       const parts = [m.trail, m.actions, ...(m.slot === null ? [] : [m.slot])];
       assert.ok(Math.max(...parts.map((p) => p.top)) < Math.min(...parts.map((p) => p.bottom)), `${where}: the bar wraps to a second row (${r(m.bar.height)}px tall)`);
+      // The chat reports for itself that no document is beside it, so only the other tabs ask.
+      const asks = beside && tab !== 'chat';
       if (viewport.width < PHONE_PX || !asks) {
         assert.ok(!tabs.inHeader && Math.abs(tabs.top - m.bar.bottom) <= 1, `${where}: the tabs are not on their own row under the bar (${at(tabs)}, bar ${at(m.bar)})`);
+      } else if (viewport.width >= ROOMY_PX) {
+        assert.ok(tabs.inHeader, `${where}: the bar has room for the tabs, and they did not move up`);
       }
     }
   }
@@ -166,8 +165,10 @@ async function everyActionIsInReach({ page, url, viewport }) {
 }
 
 /** On a tablet a space's faces gave way to nothing and its name lost its end: "Platform reliabil…". */
-async function aTabletShowsTheWholeName({ page, url, viewport }) {
+async function aTabletShowsTheWholeName({ page: shared, url, viewport }) {
   if (viewport.width < PHONE_PX) return;
+  // A page of its own: the size and the font stay with a page, and the mobile-fit gate runs every check on one.
+  const page = await shared.context().newPage();
   await page.setViewportSize({ width: 768, height: 1024 });
   // The app's own root font (14px); at this harness's 16px the name is wider than the bar.
   await page.addInitScript(() => document.addEventListener('DOMContentLoaded', () => { document.documentElement.style.fontSize = '14px'; }));
@@ -178,6 +179,7 @@ async function aTabletShowsTheWholeName({ page, url, viewport }) {
     text.selectNodeContents(el);
     return text.getBoundingClientRect().width - el.getBoundingClientRect().width;
   });
+  await page.close();
   assert.ok(cut <= 0, `at 768px the name is ${cut.toFixed(2)}px short of its text, so its end is an ellipsis`);
 }
 
