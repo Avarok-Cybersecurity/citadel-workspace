@@ -17,13 +17,14 @@ import type { ConversationMetadata, P2PMessage } from '../p2p-types';
 const stored: { list: ConversationMetadata[] } = { list: [] };
 vi.mock('../message-pagination-store', () => ({
   messagePaginationStore: {
-    loadAllMetadata: async (): Promise<ConversationMetadata[]> => stored.list,
+    loadAllMetadata: async (): Promise<ConversationsHeld> => ({ conversations: stored.list, withInstalledAgent: [] }),
     appendMessageToPage: async (): Promise<void> => undefined,
   },
 }));
 
 import { ConversationManager } from '../conversation-manager';
 import { listedConversations, type ListedConversation } from '../conversation-summary';
+import type { ConversationsHeld } from '@/lib/agent-conversations/requests';
 
 const ME: bigint = 7n;
 const PEER: bigint = 8n;

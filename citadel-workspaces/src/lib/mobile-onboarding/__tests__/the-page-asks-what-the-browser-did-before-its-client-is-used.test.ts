@@ -44,6 +44,8 @@ const browsersAgent: InPageAgent = {
   createWorker: (): never => { throw new Error('its client is not opened here'); },
   agent: { role: { kind: 'active', lease_ttl_ms: 30_000 }, webrtc: 'none' },
   rtcPageHost: null, networkSignals: { subscribe: (): (() => void) => (): void => undefined }, readyTimeoutMs: 1_000, durable: true,
+  // Test policy: any positive values; nothing here runs the worker's liveness check.
+  liveness: { quietMs: 1_000, answerMs: 1_000, graceMs: 1_000 },
   everUsed: async (): Promise<boolean> => everUsed,
   startStandby: async (): Promise<StandbyAgent> => {
     if (unreadable) throw new Error('the store does not open');
