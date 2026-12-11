@@ -3,6 +3,9 @@
  * measure the screen a person spends the day on: how much of it is the conversation, and what
  * stands round it. Input only: a tree of spaces, the roster as the server would send it, and a page
  * of the space's messages. `?tab=page|chat|calendar`, `?node=<id>|root`, `?empty=1` for a workspace just made.
+ * Home (`node=root`) carries what stands above the workspace's page: the catch-up strip over the real unread
+ * stores with today's events handed in (the Calendar's read is the app's), or the setup list of a new workspace;
+ * `?quiet=1` is a day with nothing waiting.
  */
 import { useEffect, useState } from 'react';
 import { MemoryRouter } from 'react-router-dom';
@@ -13,14 +16,19 @@ import { ConfirmDialogProvider } from '@/components/shared/confirm-dialog';
 import { AppLayout } from '@/components/layout/AppLayout';
 import { OfficeLayout } from '@/components/office/OfficeLayout';
 import { NodeTabs } from '@/components/office/tabs/NodeTabs';
-import { deriveTabList } from '@/lib/node-tabs/tab-list';
-import { INSTALLS_UNKNOWN, shownTabs } from '@/lib/node-tabs/installed-tabs';
+import { useNodeTabs } from '@/components/office/tabs/use-node-tabs';
+import { rememberTab } from '@/lib/node-tabs/tab-memory';
+import { INSTALLS_UNKNOWN } from '@/lib/node-tabs/installed-tabs';
 import { groupMessagingManager } from '@/lib/group-messaging-manager';
 import { updateGroups } from '@/lib/group-conversations/group-store';
 import { createDefaultRoles } from '@/types/group';
 import { eventEmitter } from '@/lib/event-emitter';
 import { setTreeSchema } from '@/lib/entity-type-registry';
 import { WORKSPACE_ROOT_ID } from '@/lib/workspace-constants';
+import { HomeTop } from '@/components/home/HomeTop';
+import { SetupList } from '@/components/home/SetupList';
+import { setupSteps } from '@/lib/home/setup-steps';
+import { requestSetup } from '@/lib/home/setup-requests';
 import { treeNode } from './scenarios-screens.jsx';
 import { workspaceState } from './workspace-state';
 
@@ -53,8 +61,8 @@ const MESSAGES = [
 const HOME = (spaces) => (
   <div className="px-6 lg:px-10 pt-8 pb-4 prose dark:prose-invert prose-sm md:prose-base lg:prose-lg max-w-4xl">
     <h1>Tidewater Labs</h1>
-    <p>Direct messages, calls, files and live documents are end-to-end encrypted with post-quantum cryptography; this workspace's channels are encrypted in transit to its server, which stores them.</p>
-    {spaces ? (<><h2>Spaces</h2><ul><li><strong>Engineering</strong></li><li><strong>Design</strong></li><li><strong>Operations</strong></li></ul><p>Open one from the sidebar to read its page, chat in its channel, or join a call there.</p></>)
+    <p>Direct messages, calls, files and live documents are end-to-end encrypted with post-quantum cryptography; this workspace's spaces are encrypted in transit to its server, which stores them.</p>
+    {spaces ? (<><h2>Spaces</h2><ul><li><strong>Engineering</strong></li><li><strong>Design</strong></li><li><strong>Operations</strong></li></ul><p>Open one from the sidebar to read its page, chat there, or join a call.</p></>)
       : (<><h2>No spaces yet</h2><p>An administrator adds the first one with the + beside the workspace in the sidebar. Until then, direct messages, groups and files all work from the sidebar.</p></>)}
   </div>
 );
@@ -64,23 +72,42 @@ const DESIGN_SYNC = {
   settings: { defaultRoleId: 'member', roles: createDefaultRoles() },
 };
 
+const TODAY = [{ id: 'e1', title: 'Importer capacity check', startMs: at(300), time: '2:00 PM', nodeId: WORKSPACE_ROOT_ID, cancelled: false }];
+/** Today's events as the Calendar would report them: handed in once, as TodayEvents does. */
+function Today({ onEvents }) { useEffect(() => { onEvents(q('quiet', '0') === '1' ? [] : TODAY); return () => onEvents([]); }, [onEvents]); return null; }
+const ROSTER = (empty) => ({ members: empty ? PEOPLE.slice(0, 1) : PEOPLE, isLoadingMembers: false, membersUnavailable: false, membersHidden: false });
+/** What stands above Home's page: the strip, or a new workspace's list for someone who can do every step. */
+function AboveHome({ empty }) {
+  if (!empty) return <HomeTop page={{ canEdit: false, written: true, startEditing: NOTHING, roster: ROSTER(false) }} today={(props) => <Today {...props} />} />;
+  const steps = setupSteps({ workspaceName: 'Tidewater Labs', spaces: 0, members: 1, homeWritten: false, levelName: 'space', can: { createSpace: true, invite: true, writeHome: true } });
+  return <div className="not-prose flex max-w-4xl flex-col gap-[12px] px-6 pt-6 lg:px-10" data-testid="home-top"><SetupList workspaceName="Tidewater Labs" steps={steps} onStep={(id) => { if (id !== 'home') requestSetup(id); }} /></div>;
+}
+
+const WRITER = { writeNodeTabs: async () => {}, setDefaultAppTabs: async () => {} };
+/**
+ * The space's tabs over its own tab state (use-node-tabs), opened on the tab the URL names (remembered before
+ * the first render), so a tab asked for from outside the pane (Home's strip) opens here as it does in the app.
+ * No agent answers a permission here; the person on screen is the owner.
+ */
+function Tabs(props) {
+  const tabs = useNodeTabs({ nodeId: props.nodeId, chatEnabled: true, nodeMetadata: { app_tabs: [CALENDAR] }, workspaceMetadata: { default_app_tabs: [] }, here: INSTALLS_UNKNOWN, writer: WRITER });
+  return <NodeTabs {...props} model={{ ...tabs, canConfigure: true, canSetDefault: true }} />;
+}
+
 function Day({ tab, node: asked, empty }) {
   const root = asked === 'root';
   const node = root ? WORKSPACE_ROOT_ID : asked;
-  const [active, setActive] = useState(TAB_KEYS[tab]);
-  useState(() => { setTreeSchema(SCHEMA); });
+  useState(() => { setTreeSchema(SCHEMA); rememberTab(node, TAB_KEYS[tab]); });
   useEffect(() => {
     groupMessagingManager.handleMessagesLoaded(CHANNEL, MESSAGES, false);
     // A group conversation with two unread, as the sidebar's Conversations section holds it.
-    updateGroups(() => (empty ? [] : [DESIGN_SYNC]));
+    updateGroups(() => (empty || q('quiet', '0') === '1' ? [] : [DESIGN_SYNC]));
     const send = () => eventEmitter.emit('members:loaded', { members: empty ? PEOPLE.slice(0, 1) : PEOPLE, domainId: node, connection: { cid: 1n, request_id: 'space-day' }, accessVia: {} });
     // Again and again: a phone's drawer mounts the sidebar anew, and it asks once it is there.
     const timers = [50, 400].map((ms) => setTimeout(send, ms)); const every = setInterval(send, 600);
     return () => { timers.forEach(clearTimeout); clearInterval(every); };
   }, [node, empty]);
   const state = workspaceState({ nodes: empty ? {} : NODES, members: Object.fromEntries(PEOPLE.map((p) => [p.id, p])), currentUser: { id: 'mara', username: 'mara', name: 'Mara Lindqvist' }, workspace: { id: 'w', name: 'Tidewater Labs', metadata: new Uint8Array() }, treeSchema: SCHEMA });
-  const list = deriveTabList({ chatEnabled: true, node: { kind: 'list', appIds: [CALENDAR] }, workspace: { kind: 'absent' } });
-  const model = { list, tabs: shownTabs(list.tabs, INSTALLS_UNKNOWN), active, select: setActive, canConfigure: true, canSetDefault: true, busy: false, change: async () => true };
   const page = (
     <div className="px-6 lg:px-10 pt-8 pb-4 prose dark:prose-invert prose-sm md:prose-base lg:prose-lg max-w-4xl">
       <h1>Platform reliability</h1>
@@ -96,7 +123,7 @@ function Day({ tab, node: asked, empty }) {
       <WorkspaceProvider state={state}><PermissionsProvider><ConfirmDialogProvider><TooltipProvider>
         <AppLayout>
           <OfficeLayout title={root ? 'Tidewater Labs' : NODES[node].name} nodeId={node} roster={{ members: empty ? PEOPLE.slice(0, 1) : PEOPLE, isLoadingMembers: false, membersUnavailable: false, membersHidden: false }} isEditing={false} onEditToggle={NOTHING} canEdit>
-            <NodeTabs model={model} contentView={root ? HOME(!empty) : page} chatChannelId={CHANNEL} nodeId={node} roomName={root ? 'Tidewater Labs' : NODES[node].name}
+            <Tabs nodeId={node} contentView={root ? <><AboveHome empty={empty} />{HOME(!empty)}</> : page} chatChannelId={CHANNEL} nodeId={node} roomName={root ? 'Tidewater Labs' : NODES[node].name}
               currentUserId="mara" currentUserName="Mara Lindqvist" currentUserCid={1n} rules={null} onAdd={NOTHING} appPanel={() => <div className="p-[16px]">The calendar.</div>} />
           </OfficeLayout>
         </AppLayout>

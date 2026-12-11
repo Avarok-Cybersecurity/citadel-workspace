@@ -11,6 +11,7 @@
  * can be absent or throw (a private window, blocked site data); without it the pane opens on its
  * page, which is what it would do anyway.
  */
+import { eventEmitter } from '@/lib/event-emitter';
 import type { NodeTab, NodeTabKey } from './tab-list';
 
 const PREFIX: string = 'citadel:node-tab:';
@@ -29,6 +30,19 @@ export function rememberTab(nodeId: string, tab: NodeTabKey): void {
   } catch {
     // Full or blocked: the next visit opens on the page instead. Nothing is lost.
   }
+}
+
+/** What `askForTab` says to a pane already on screen (use-node-tabs.ts listens). */
+export const TAB_ASKED_EVENT: string = 'node-tab:asked';
+export interface TabAsked { readonly nodeId: string; readonly tab: NodeTabKey }
+
+/**
+ * Asks for a node's tab from outside its pane: remembered, so the node opens on it when it is next
+ * shown, and said aloud, so a pane already showing that node opens it now.
+ */
+export function askForTab(nodeId: string, tab: NodeTabKey): void {
+  rememberTab(nodeId, tab);
+  eventEmitter.emit(TAB_ASKED_EVENT, { nodeId, tab } satisfies TabAsked);
 }
 
 export function rememberedTab(nodeId: string): string | null {

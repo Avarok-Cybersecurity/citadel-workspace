@@ -26,6 +26,8 @@
  * their chat, asking it to open that document, axe clean.
  * Every avatar colour's initials read at AA in both themes; the node top bar's member group opens its list from the keyboard.
  * In a stack of avatars no initial and no "+N" is covered by the circle before it or cut by its own ring.
+ * Home's catch-up strip stands above the workspace's page, 44px items on a phone, 4.5:1 as painted, and is gone on a quiet day;
+ * a new workspace's setup list shows real progress and opens the sidebar's own dialog, through the drawer on a phone.
  * Nothing stands to the right of the page in the signed-in shell, at any width, and nothing in the top bar opens one.
  * A HEIC and a TIFF in the picture viewer are decoded and drawn at their size inside the stage; a damaged one says why.
  * In every look (the default, classic, solid, glass Prism) a space's page is exactly as tall as its panel, its
@@ -76,5 +78,6 @@ import { AGENT_CHIP_CHECKS } from './lib/polish-harness/checks-agent-chip.mjs';
 import { SHELL_EDGE_CHECKS } from './lib/polish-harness/checks-shell-edge.mjs';
 import { LOOK_CHECKS } from './lib/polish-harness/checks-look.mjs';
 import { SPACE_CHAT_CHECKS } from './lib/polish-harness/checks-space-chat.mjs';
+import { HOME_CHECKS } from './lib/polish-harness/checks-home.mjs';
 
-process.exit(await runChecks({ ...PEOPLE_CHECKS, ...OVERLAY_CHECKS, ...CONTROL_CHECKS, ...SPACING_CHECKS, ...SIDEBAR_CHECKS, ...SIDEBAR_PEOPLE_CHECKS, ...PERMISSION_CHECKS, ...FILE_MANAGER_CHECKS, ...BREADCRUMB_CHECKS, ...AVATAR_COLOUR_CHECKS, ...AVATAR_LABEL_CHECKS, ...SHARE_CHECKS, ...RIBBON_CHECKS, ...APP_TOOLBAR_CHECKS, ...PEER_CONSENT_CHECKS, ...NODE_TAB_CHECKS, ...SERVER_FILE_CHECKS, ...DIALOG_FOOTER_CHECKS, ...SIGN_IN_CHECKS, ...RECOVERY_CHECKS, ...OUTAGE_CHECKS, ...RECOVERY_ROUTE_CHECKS, ...UPLOAD_TOAST_CHECKS, ...APP_SETTINGS_CHECKS, ...BILLING_CHECKS, ...FILE_OPENER_CHECKS, ...DEV_MODE_CHECKS, ...AT_REST_CHECKS, ...APP_OVERFLOW_CHECKS, ...INSTALL_REFUSED_CHECKS, ...PUSH_CHECKS, ...CLIPPING_CHECKS, ...PHOTO_CHECKS, ...AGENT_CHIP_CHECKS, ...REPORT_A_BUG_CHECKS, ...RECENTLY_OPENED_CHECKS, ...SAVED_FILE_CHECKS, ...SHELL_EDGE_CHECKS, ...LOOK_CHECKS, ...SPACE_CHAT_CHECKS }));
+process.exit(await runChecks({ ...PEOPLE_CHECKS, ...OVERLAY_CHECKS, ...CONTROL_CHECKS, ...SPACING_CHECKS, ...SIDEBAR_CHECKS, ...SIDEBAR_PEOPLE_CHECKS, ...PERMISSION_CHECKS, ...FILE_MANAGER_CHECKS, ...BREADCRUMB_CHECKS, ...AVATAR_COLOUR_CHECKS, ...AVATAR_LABEL_CHECKS, ...SHARE_CHECKS, ...RIBBON_CHECKS, ...APP_TOOLBAR_CHECKS, ...PEER_CONSENT_CHECKS, ...NODE_TAB_CHECKS, ...SERVER_FILE_CHECKS, ...DIALOG_FOOTER_CHECKS, ...SIGN_IN_CHECKS, ...RECOVERY_CHECKS, ...OUTAGE_CHECKS, ...RECOVERY_ROUTE_CHECKS, ...UPLOAD_TOAST_CHECKS, ...APP_SETTINGS_CHECKS, ...BILLING_CHECKS, ...FILE_OPENER_CHECKS, ...DEV_MODE_CHECKS, ...AT_REST_CHECKS, ...APP_OVERFLOW_CHECKS, ...INSTALL_REFUSED_CHECKS, ...PUSH_CHECKS, ...CLIPPING_CHECKS, ...PHOTO_CHECKS, ...AGENT_CHIP_CHECKS, ...REPORT_A_BUG_CHECKS, ...RECENTLY_OPENED_CHECKS, ...SAVED_FILE_CHECKS, ...SHELL_EDGE_CHECKS, ...LOOK_CHECKS, ...SPACE_CHAT_CHECKS, ...HOME_CHECKS }));

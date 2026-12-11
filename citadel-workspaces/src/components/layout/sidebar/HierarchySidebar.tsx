@@ -14,6 +14,7 @@ import { HierarchySidebarModals } from './HierarchySidebarModals';
 import { WORKSPACE_ROOT_ID } from '@/lib/workspace-constants';
 import { usePermission } from '@/hooks/use-permission';
 import { createBlockedReason } from './AddNodeButton';
+import { useSetupRequest } from '@/lib/home/setup-requests';
 import { childTypeChoice, topLevelChildTypes, type ChildTypeChoice } from './child-type-choice';
 import { useNewDocument, type NewDocumentFlow } from './use-new-document';
 import { sessionCandidates, useNewAppPage, type NewAppPageFlow } from './use-new-app-page';
@@ -143,6 +144,9 @@ export function HierarchySidebar(): JSX.Element {
     }
     setCreateModal({ parentId, entityType: choice.type });
   }, [state.nodes, state.treeSchema, state.workspace?.name, toast]);
+
+  // Home's setup list asks for the first space here (setup-requests.ts).
+  useSetupRequest('space', (): void => handleNodeCreate(null));
 
   const handleAdminSettings: (node: DomainNode) => void = useCallback((node: DomainNode): void => {
     setAdminNode(node);

@@ -26,6 +26,7 @@ import { useDomainMembers } from '@/hooks/use-domain-members';
 import { debugLog } from '@/lib/debug-config';
 import type { WorkspaceMember } from '@/types/workspace-entities';
 import { MembersSectionModals } from './MembersSectionModals';
+import { useSetupRequest } from '@/lib/home/setup-requests';
 import { START_NEW_GROUP_EVENT } from '@/lib/group-conversations/group-removal-notice';
 import { WORKSPACE_ROOT_ID } from '@/lib/workspace-constants';
 import { useTabIdentity } from '@/hooks/use-tab-identity';
@@ -53,6 +54,8 @@ export const MembersSection: () => JSX.Element = (): JSX.Element => {
   const [showCreateGroupDialog, setShowCreateGroupDialog] = useState(false);
   // A group that ended because its owner left offers to start a new one (group-removal-notice).
   useEventListener(START_NEW_GROUP_EVENT, (): void => setShowCreateGroupDialog(true));
+  // Home's setup list asks for the invitation here (setup-requests.ts).
+  useSetupRequest('invite', (): void => setShowInvite(true));
 
   const { groups: groupConversations, createGroup } = useGroupConversations();
   const { registeredPeers } = useRegisteredPeers();

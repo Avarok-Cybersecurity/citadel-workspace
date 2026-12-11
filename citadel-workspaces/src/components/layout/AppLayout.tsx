@@ -13,6 +13,7 @@ import { AdminSettingsSection } from "./sidebar/AdminSettingsSection";
 import { TermsGate } from "@/components/terms/TermsGate";
 import { CalendarInBackground } from "@/components/calendar/background/CalendarInBackground";
 import { CloseMobileSidebarOnPageChange } from "./close-mobile-sidebar-on-page-change";
+import { OpenMobileSidebarForSetup } from "./open-mobile-sidebar-for-setup";
 import { PageChangeFocusTarget } from "./page-change-focus-target";
 import { followPageGroupChatMembership } from "@/lib/citadel-apps/page-group-chat-membership";
 import { MobileDrawerHeader } from "./MobileDrawerHeader";
@@ -45,6 +46,7 @@ export const AppLayout = ({ children }: AppLayoutProps): JSX.Element => {
           everywhere else. */}
       <AppHeaderHeightVar />
       <CloseMobileSidebarOnPageChange />
+      <OpenMobileSidebarForSetup />
       {/* The shell states that it mounted. scripts/lib/app-mounted.mjs asks for
           `sign-in-button`, `create-account-button` or this -- the first two exist
           only on the landing page, so before this testid existed the third arm of

@@ -27,6 +27,13 @@ describe('the workspace home', () => {
     expect(getWorkspaceHomeContent('Harbor', '', [], 'Spaces')).toMatch(/^## No spaces yet$/m);
   });
 
+  it('never says "channel": a level is called what its administrators call it, in the sentences too', () => {
+    const spaces: string = getWorkspaceHomeContent('Harbor', '', [{ name: 'Engineering', description: '' }], 'Spaces');
+    expect(spaces).not.toMatch(/channel/i);
+    expect(spaces).toContain("this workspace's spaces are encrypted in transit to its server, which stores them");
+    expect(getWorkspaceHomeContent('Harbor', '', [], 'Teams')).toContain("this workspace's teams are encrypted in transit");
+  });
+
   it('calls them what the administrator calls them', () => {
     expect(getWorkspaceHomeContent('Harbor', '', [], 'Departments')).toMatch(/^## No departments yet$/m);
   });

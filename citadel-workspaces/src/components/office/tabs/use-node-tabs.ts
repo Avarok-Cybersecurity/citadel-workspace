@@ -14,7 +14,8 @@ import type { MetadataSource } from '@/lib/workspace-metadata/metadata-document'
 import { appIdsOf, deriveTabList, storedTabs, type NodeTabKey, type TabList } from '@/lib/node-tabs/tab-list';
 import { APP_TABS_KEY, DEFAULT_APP_TABS_KEY } from '@/lib/node-tabs/tab-keys';
 import { appendTab, moveTab, removeTab, type TabEdit } from '@/lib/node-tabs/tab-edits';
-import { chooseOpenTab, deepLinkedTab, rememberTab, rememberedTab } from '@/lib/node-tabs/tab-memory';
+import { chooseOpenTab, deepLinkedTab, rememberTab, rememberedTab, TAB_ASKED_EVENT, type TabAsked } from '@/lib/node-tabs/tab-memory';
+import { useEventListener } from '@/hooks/use-event-listener';
 import { shownTabs, type InstallsHere } from '@/lib/node-tabs/installed-tabs';
 import type { NodeTab } from '@/lib/node-tabs/tab-list';
 
@@ -80,6 +81,8 @@ export function useNodeTabs({ nodeId, chatEnabled, nodeMetadata, workspaceMetada
     setWanted(key);
     rememberTab(nodeId, key);
   }, [nodeId]);
+  // Asked for from outside the pane (askForTab): Home's catch-up strip opens a space's Calendar.
+  useEventListener<TabAsked>(TAB_ASKED_EVENT, (asked: TabAsked): void => { if (asked.nodeId === nodeId) setWanted(asked.tab); });
 
   const configure: ReturnType<typeof usePermission> = usePermission(nodeId, 'UpdateNodeSettings');
   const setDefault: ReturnType<typeof usePermission> = usePermission(WORKSPACE_ROOT_ID, 'EditWorkspaceConfig');
