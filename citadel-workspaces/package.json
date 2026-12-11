@@ -24,7 +24,7 @@
     "check:pwa-offline": "node scripts/check-pwa-offline.mjs",
     "check:pwa-push": "node scripts/check-pwa-push.mjs",
     "check:sourcemaps": "node scripts/check-source-maps.mjs",
-    "check:pwa-update": "node scripts/check-pwa-update.mjs",
+    "check:pwa-update": "node scripts/check-pwa-update.mjs && node scripts/check-pwa-update-while-installing.mjs",
     "check:reduced-motion": "node scripts/check-reduced-motion.mjs",
     "check:first-paint": "node scripts/check-first-paint.mjs",
     "check:mobile": "node scripts/check-mobile-layout.mjs",
