@@ -323,6 +323,111 @@ matrix has to be maintained by hand and will rot again; a spec moved into
 line. Porting also buys web-first assertions, which is what removes the sleeps
 the legacy suite is built on.
 
+## Which look the geometry checks measure
+
+The app has three materials (classic, solid, textured glass) and, for glass, three strengths.
+What most people see is the default, textured glass with Mist, and that is what every harness page
+paints unless it is told otherwise (`citadel-workspaces/scripts/lib/harness-look.ts`). So the UI
+sweep, phone fit, doc dock, app zone and the other harness checks measure the default look, and the
+checks that run the real bundle (mobile layout, first paint) do too.
+
+To measure another material, compile it into the harness for the whole run, or ask one page:
+
+```bash
+cd citadel-workspaces
+POLISH_MATERIAL=classic npm run check:doc-dock     # or solid
+# one page: add ?material=solid (and ?strength=frost, ?palette=nord) to its URL
+```
+
+**In CI:** doc dock also runs in classic and in solid, about 50 seconds each.
+
+**Not in CI, on purpose: phone fit in classic and in solid.** Both pass (measured 2026-12-10: 238 s
+and 204 s on Chromium), and at about three and a half minutes each they are too slow to add to
+every pull request. Running them only when the theme's own files change would need a new
+path-owned job: an entry in the list of path-owned suites, its skip accepted by
+`all-green` and by Publish Images' validation record. That is release machinery, not a one-line
+change, so it has not been built. Until it is, run them by hand after changing
+`citadel-workspaces/src/styles/material.css`, anything under `src/lib/theme/material/`, or the
+shell's layout:
+
+```bash
+cd citadel-workspaces
+POLISH_ENGINES=chromium POLISH_MATERIAL=classic npm run check:mobile-fit
+POLISH_ENGINES=chromium POLISH_MATERIAL=solid   npm run check:mobile-fit
+```
+
+**Translucent layers and contrast.** Every sweep check runs with `prefers-reduced-motion`, and under
+that preference (and Lite motion) the look makes menus and dialogs opaque on purpose, so axe in the
+sweep only ever sees opaque ones. One check takes the preference away, requires the layer to be
+see-through, and reads contrast off the painted pixels
+(`floatingLayersAreTranslucentAndReadableAsPainted`, `lib/polish-harness/painted-contrast.mjs`).
+It reads pixels in Chromium only: Playwright's WebKit does not paint `backdrop-filter` into a
+screenshot, so nothing captured there shows what Safari shows for glass.
+
+## Real Safari, on an iOS simulator
+
+Playwright's WebKit is not Safari, and for anything that depends on what Safari paints (glass above
+all) it is the wrong witness. A Mac with Xcode has the real one. `citadel-workspaces/scripts/ios-safari-shots.mjs`
+boots a simulator, opens each URL in Safari, waits, photographs the whole screen and shuts the
+simulator down again:
+
+```bash
+cd citadel-workspaces
+node scripts/ios-safari-shots.mjs --device "iPhone 17 Pro" --out ./ios-shots home=http://127.0.0.1:5291/
+```
+
+- `xcrun simctl list devices available` names the devices; `--runtime "iOS 18.2"` picks between two
+  with one name. The simulator shares the Mac's network, so `127.0.0.1` there is this machine.
+- It uses only `xcrun simctl`. Nothing is tapped or typed, no setting is changed, nobody is signed
+  in. So a page has to reach the state you want from its URL alone.
+- Give the first URL a spare entry: Safari's first launch after a boot shows its start page for a
+  few seconds, and the first photograph can be of that.
+- The harness pages prepare themselves from the URL (`scripts/lib/harness-probe.ts`): `?open=<selector>`
+  presses a control once the page has drawn, `?layer=<selector>` marks a layer's corners so it can
+  be found in the photograph, and `?hidetext=1` takes its text away. Two photographs of one URL,
+  with and without `hidetext`, are what contrast is measured from: where they differ is the text.
+- A page cannot report anything back: Safari in the simulator delivered no request from a loopback
+  page to a second loopback port. Read the photographs.
+- Both scripts ask for the page from this Mac before booting anything, and stop with the reason when
+  it does not answer. The reason that cost a day: a wrapper that starts a server and then runs the
+  script with `execFileSync` in the same Node process. That call blocks the process, its server
+  answers nobody, and Safari draws a blank page for as long as you wait. Serve from one process and
+  run the script from another.
+
+### Tapping, typing and the keyboard
+
+`simctl` cannot tap. `citadel-workspaces/scripts/ios-safari-drive.mjs` can: it runs a plan (a JSON
+list of steps) through a small XCUITest bundle (`scripts/ios-driver`) that it builds for the
+simulator with `xcodebuild`. No signing, no account, nothing downloaded. It is not in CI.
+
+```bash
+cd citadel-workspaces
+node scripts/ios-safari-drive.mjs --device "iPhone 17 Pro" --plan scripts/ios-driver/chat-keyboard.plan.json --set ORIGIN=http://127.0.0.1:5291 --out ./ios-drive
+```
+
+- Steps: `open`, `waitFor`, `tap`, `type`, `scroll`, `rotate`, `keyboard` (`shown` or `hide`),
+  `wait`, `shot`, `list` and `frames`. The header of the script lists them. An element is named by
+  what a person would call it: its `aria-label` or text, a field's placeholder, or its value; a
+  trailing `*` matches the start. `{ "list": true }` prints every name the page has.
+- `frames` measures elements in screen points and can fail the run three ways: `clearOfKeyboard`
+  (nothing listed may reach under the keys or under Safari's bar above them), `visible` (at least
+  half in view, and clear of the element named by `below`, because Safari reports a row scrolled
+  behind a header as if it were drawn) and `sameAs` (back where it was at an earlier `frames`).
+- The software keyboard: the Simulator app connects the Mac's keyboard, and iOS then shows none. The
+  script turns that off for the one simulator (`ConnectHardwareKeyboard`, a preference of the
+  Simulator app) and puts back what was there. On iOS 18 the keys also stay parked below the screen
+  until a key is pressed; `keyboard: shown` types one character and deletes it to bring them up.
+- The two plans that ship are for the harness's `app-channel` page, which runs the app's own
+  keyboard handling. Start the harness from a second terminal and pass the origin it prints.
+- Known limits. Every `open` is a new Safari tab; after a few runs a landscape phone shows a tab
+  strip that takes about 40 points from the page. Photographs of a landscape screen are turned
+  upright. A step cannot read the page's own state, only what accessibility reports.
+- What it found on its first run, on the harness chat (dark, default look): portrait passes on the
+  iPhone 17 Pro. On the iPhone SE (iOS 18.2) the headers leave the message list about 25 points with
+  the keyboard up, so the last message is not in view, and the list is blank after the keyboard
+  closes. In landscape the keyboard covers the message box on both phones (wholly on the 17 Pro, by
+  24 points on the SE). `chat-keyboard-landscape.plan.json` fails until that is fixed.
+
 ## Troubleshooting
 
 ### Script won't run
