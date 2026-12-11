@@ -49,7 +49,7 @@ export function NodeChatTitleNote({ roster, typing }: { roster: readonly RosterE
 export function NodeChatHeader({ roster, typing, rules, documentShown }: NodeChatHeaderProps): JSX.Element | null {
   if (documentShown && rules === null) return null;
   return (
-    <div className="border-b border-border" data-testid="node-chat-header">
+    <div className="border-b border-border" data-surface="over" data-testid="node-chat-header">
       {!documentShown && (
         <div className="flex min-h-11 flex-wrap items-center gap-x-3 gap-y-1 px-4 py-2 text-sm">
           {roster !== null && <span className="text-muted-foreground" data-testid="node-chat-roster">{rosterSummary(roster)}</span>}

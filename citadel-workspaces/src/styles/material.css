@@ -69,7 +69,7 @@
   :root:is([data-material='solid'], [data-material='glass']) div:has(> [data-sidebar='sidebar']) {
     background: transparent;
     border-color: transparent;
-    padding: calc(var(--m-topbar) + var(--m-gap)) 0 var(--m-gap) var(--m-gap);
+    padding: calc(var(--m-topbar) + var(--m-gap)) var(--m-gap) var(--m-gap);
   }
   :root:is([data-material='solid'], [data-material='glass']) [data-sidebar='sidebar'] {
     background: var(--m-grain-img), hsl(var(--m-tint-chrome) / var(--m-a-chrome));
@@ -107,6 +107,12 @@
   :root[data-material='glass'] [data-surface='ground'] > #main-content > .bg-background > .bg-background {
     background-color: transparent;
   }
+}
+
+/* ---- the header, tab row and composer: one tinted, slightly lighter solid surface. Not glass:
+   they sit in the sheet's flow, nothing scrolls under them, and what is typed there is read. ---- */
+:root:is([data-material='solid'], [data-material='glass']) [data-surface='over'] {
+  background-color: hsl(var(--m-tint-over));
 }
 
 /* ---- float: menus, popovers, selects, tooltips, dialogs, toasts ---- */

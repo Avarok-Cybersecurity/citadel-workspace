@@ -2,16 +2,16 @@
  * The glass look takes its surfaces' hue from the palette's own primary colour, so the sheet reads
  * as the same room as the tinted sidebar instead of a grey slab beside it.
  *
- * A rule, not a table: a surface that is nearly grey is pulled most of the way to the primary hue
- * and given a little saturation; a surface that already has a colour of its own (Solarized's cream,
- * Nord's blue-grey) keeps it. Lightness never changes, and a tint that would cost any text pair its
+ * A rule, not a table: a surface with little colour of its own (up to about a third saturation,
+ * which takes in Avarok's navy bubbles and Nord's blue-grey) is pulled most of the way to the
+ * primary hue; one that is plainly a colour (Solarized's cream, Rosé Pine's parchment) keeps it. Lightness never changes, and a tint that would cost any text pair its
  * contrast is not applied to that surface.
  */
 import type { HslColor, ThemeMode, ThemePalette } from '../theme-types';
 import { contrast, hslToRgb, wrapHue } from './rgb';
 
-const GREY_BELOW: number = 15;
-const COLOURED_ABOVE: number = 40;
+const GREY_BELOW: number = 35;
+const COLOURED_ABOVE: number = 50;
 const PULL: number = 0.9;
 const MIN_SATURATION: Readonly<Record<ThemeMode, number>> = { dark: 30, light: 40 };
 const AA: number = 4.5;
