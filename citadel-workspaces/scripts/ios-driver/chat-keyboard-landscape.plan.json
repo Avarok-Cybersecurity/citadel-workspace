@@ -1,0 +1,18 @@
+{
+  "steps": [
+    {"open": "${ORIGIN}/?s=app-channel&theme=dark"},
+    {"waitFor": "Type a message...", "timeout": 40},
+    {"rotate": "landscape"},
+    {"frames": ["Type a message...", "Send message"], "name": "before"},
+    {"shot": "landscape-1-before"},
+    {"tap": "Type a message..."},
+    {"wait": 2},
+    {"shot": "landscape-2-keyboard"},
+    {"keyboard": "shown"},
+    {"frames": ["Type a message...", "Send message"], "name": "keyboard up", "clearOfKeyboard": ["Type a message...", "Send message"]},
+    {"keyboard": "hide"},
+    {"frames": ["Type a message...", "Send message"], "name": "keyboard gone", "sameAs": "before"},
+    {"shot": "landscape-3-closed"},
+    {"rotate": "portrait"}
+  ]
+}

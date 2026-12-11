@@ -15,14 +15,14 @@
  * signed in to anything. A page that needs a state to photograph has to reach it from its URL; the
  * polish harness does that with ?open= and ?layer= (lib/harness-probe.ts).
  *
+ * To tap, type or raise the keyboard, use ios-safari-drive.mjs. Start this from a process that is not
+ * also the page's server (see explainUnreachable in lib/ios-plan.mjs): it refuses to boot otherwise.
+ *
  * Needs Xcode with an iOS simulator runtime. `xcrun simctl list devices available` names the devices.
  */
-import { execFileSync } from 'node:child_process';
 import { mkdirSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-
-const simctl = (...args) => execFileSync('xcrun', ['simctl', ...args], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
-const sleep = (seconds) => new Promise((done) => { setTimeout(done, seconds * 1000); });
+import { findDevice, requireReachable, simctl, sleep, withSimulator } from './lib/ios-sim.mjs';
 
 function parse(argv) {
   const options = { device: null, runtime: null, out: null, wait: 8, keep: false, shots: [] };
@@ -42,27 +42,12 @@ function parse(argv) {
   return options;
 }
 
-/** The simulator with that name, on that runtime when one is given, else on the newest it exists for. */
-function findDevice(name, runtime) {
-  const { devices } = JSON.parse(simctl('list', 'devices', 'available', '-j'));
-  const found = Object.entries(devices)
-    .map(([key, list]) => ({ runtime: key.replace(/^.*SimRuntime\./, '').replace(/-/g, '.').replace(/^iOS\./, 'iOS '), list }))
-    .filter((entry) => entry.runtime.startsWith('iOS') && (runtime === null || entry.runtime === runtime))
-    .flatMap((entry) => entry.list.filter((d) => d.name === name).map((d) => ({ ...d, runtime: entry.runtime })))
-    .sort((a, b) => parseFloat(b.runtime.slice(4)) - parseFloat(a.runtime.slice(4)));
-  if (found.length === 0) throw new Error(`no available simulator named "${name}"${runtime === null ? '' : ` on ${runtime}`}; see: xcrun simctl list devices available`);
-  return found[0];
-}
-
 const options = parse(process.argv.slice(2));
 const device = findDevice(options.device, options.runtime);
 const out = resolve(options.out);
 mkdirSync(out, { recursive: true });
-const wasRunning = device.state === 'Booted';
-if (!wasRunning) simctl('boot', device.udid);
-simctl('bootstatus', device.udid, '-b');
-console.log(`${device.name} (${device.runtime}, ${device.udid})${wasRunning ? ', already running' : ', booted'}`);
-try {
+await requireReachable(options.shots.map((shot) => shot.url));
+await withSimulator(device, options.keep, async () => {
   for (const { name, url } of options.shots) {
     simctl('openurl', device.udid, url);
     await sleep(options.wait);
@@ -70,6 +55,4 @@ try {
     simctl('io', device.udid, 'screenshot', '--type=png', file);
     console.log(`  ${file}`);
   }
-} finally {
-  if (!wasRunning && !options.keep) { simctl('shutdown', device.udid); console.log('  shut down'); }
-}
+});
