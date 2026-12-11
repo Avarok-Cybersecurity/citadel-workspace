@@ -444,6 +444,21 @@ const dist = join(root, 'dist');
  * data carries on every signed-in page. The rest of it (the chat install choice, the column's
  * chat picker, the answer-together buttons) is in lazy chunks, off the critical path.
  *
+ * 361.5 -> 362.0 (2026-12-08; measured 361.8), the phone fixes from the owner's iPhone report: the
+ * in-page agent, which a phone starts from the landing page, now forwards the browser's network
+ * signals to its worker (typescript-client network-signals.ts, in the in-page-agent chunk), and the
+ * shared stylesheet carries the z-index scale's role classes and the strip's keyboard-aware offset.
+ * The drawer's download row, the agent page's back control and the tree's page entrance load with
+ * the signed-in shell, off the critical path.
+ *
+ * 361.5 -> 362.0 (2026-12-09; measured 361.9, and 361.4 with master's copies of the changed sources
+ * built in the same tree and restored), events in place of polling: agent health re-read when its
+ * inputs announce a change (health-monitor, health-signals, and the service's announcing client and
+ * initialised flag), the leader's reconnect hearing 'online', and the outbound handler's socket slot
+ * that a registration releases. All of it is what the landing page's socket and its banner run on,
+ * so none of it can load later. The installed-agent watch, which grew most, loads only where it
+ * runs (page-watch-signals), which took this from 362.4 to 361.9.
+ *
  * 361.5 -> 361.7 (2026-12-08; measured 361.61, 0.11 KB over), the landing text index.html carries
  * for crawlers and no-JS readers styled as a calm version of the landing (#static-landing in
  * index.css): before it, the first paint was black text on white until the bundle ran. It has to
@@ -458,8 +473,31 @@ const dist = join(root, 'dist');
  *
  * 362.2 holds (2026-12-10; measured 362.09), the first-paint landing styles above merged with the
  * phone chat: both in one tree build within 362.2, so neither needs a raise of its own.
+ *
+ * 362.2 -> 362.4 (2026-12-10; measured 362.3), the two entries above together: each was measured
+ * from 361.5 without the other, and #393 (network signals, z-index roles, keyboard-aware strip)
+ * merged after #392 (phone chat classes, 16px floor). 362.4 keeps the ~100 B drift margin.
+ *
+ * 362.2 -> 362.5 (2026-12-10; measured 362.42), the two entries above merged: the events in place
+ * of polling (+0.5 KB of script: health, the reconnect's 'online', the socket slot) and the phone
+ * chat (+0.7 KB of the shared stylesheet) each sit on the landing path for the reasons given there,
+ * and each raise was measured without the other. 362.5 leaves ~80 B for the rebuild drift noted
+ * at 354.1.
+ *
+ * 362.2 -> 362.4 (2026-12-10; measured 362.23, and 361.90 with MemberAvatar's colour import
+ * reverted in the same tree), per-person avatar colours: MemberAvatar draws each person's
+ * initials in their own swatch (lib/avatar-color.ts, now its own 0.3 KB chunk, shared with the
+ * document cursors), and the landing page draws people with MemberAvatar (the account rows), so
+ * the palette cannot load later. The AvatarGroup and the top bar's member list are in the lazy
+ * Office chunk. 362.4 leaves ~170 B above it, for the rebuild drift noted at 354.1.
+ *
+ * 362.5 -> 363.3 (2026-12-10; measured 363.23, one build of them all), the raises above landing
+ * together in #393: the phone chrome and network signals (#393), the phone chat (#392), events in
+ * place of polling (#398), per-person avatar colours (#422) and the first-paint landing styles
+ * (#390). Each was measured with at most one of the others; each keeps the reason given above.
+ * 363.3 leaves ~70 B for the rebuild drift noted at 354.1.
  */
-const BUDGET_KB = 362.2;
+const BUDGET_KB = 363.3;
 
 /**
  * Assets that must stay OFF the critical path, by the file name the build gives them: what a

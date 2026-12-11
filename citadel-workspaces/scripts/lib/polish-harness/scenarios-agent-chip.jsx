@@ -2,9 +2,9 @@
 import { useEffect, useState } from 'react';
 import { MemoryRouter } from 'react-router-dom';
 import { dbDelete } from '@/lib/storage-utils';
-import { DOWNLOAD_CHIP_DISMISSED_KEY, DOWNLOAD_CHIP_LINK_ID } from '@/components/agent-setup/AgentDownloadChip';
+import { AgentDownloadChip, DOWNLOAD_CHIP_DISMISSED_KEY, DOWNLOAD_CHIP_LINK_ID } from '@/components/agent-setup/AgentDownloadChip';
 import { hotButtonSettledKey } from '@/components/ui/hot-button';
-import { TopBarAgentDownloadChip } from '@/components/agent-setup/TopBarAgentDownloadChip';
+import { BROWSER_ONBOARDING_STORE } from '@/components/mobile-onboarding/browser-onboarding-store';
 import { agentMode } from '@/lib/mobile-onboarding/agent-mode';
 
 function Row({ mode }) {
@@ -12,7 +12,8 @@ function Row({ mode }) {
   return (
     <MemoryRouter>
       <header className="flex h-14 items-center justify-end border-b border-border bg-background px-4" data-testid="chip-row">
-        <div className="flex items-center space-x-2"><TopBarAgentDownloadChip /></div>
+        {/* The computer's chip at every width: at phone width the app moves it into the drawer (checks-mobile-chrome). */}
+        <div className="flex items-center space-x-2"><AgentDownloadChip store={BROWSER_ONBOARDING_STORE} audience="this-device" layout="icon" /></div>
       </header>
     </MemoryRouter>
   );

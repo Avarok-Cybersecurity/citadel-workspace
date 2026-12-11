@@ -25,12 +25,21 @@
  * Dev-dependencies count. Cargo parses every dependency table when it loads a
  * member manifest, so a missing entry fails the build even though the image
  * excludes `tests/`.
+ *
+ * The same substitution decides which Citadel SDK the image runs: it copies the
+ * root Cargo.lock, and cargo re-resolves that lock to whatever revision THIS
+ * manifest names. So it must name the root's. It once named 5acc5984 while the
+ * root and every lock had moved to d1164fb9: the agent's half of the crossed-
+ * redial fix ran against a server without its half, and a chat-level change
+ * hung for the 60 s connect timeout (#393, test:reconnect-chat-level).
  */
 import { readFileSync, existsSync } from 'node:fs';
 import { join, dirname } from 'node:path';
+import { manifestSdkRevs, manifestSkew } from './lib/sdk-repin.mjs';
 
 const DOCKER_ROOT = 'docker/workspace-server/Cargo.docker.toml';
 const DOCKERFILE = 'docker/workspace-server/Dockerfile';
+const ROOT = 'Cargo.toml';
 
 /** Members the Docker build actually copies in, from its own manifest. */
 function workspaceMembers(manifestText) {
@@ -122,14 +131,21 @@ for (const member of workspaceMembers(dockerRootText)) {
   }
 }
 
+const rootRevs = [...manifestSdkRevs(readFileSync(ROOT, 'utf8'), ROOT)];
+if (rootRevs.length !== 1) {
+  problems.push(`${ROOT} must pin the Citadel SDK to exactly one revision; found ${rootRevs.length}: ${rootRevs.join(', ') || 'none'}`);
+} else {
+  problems.push(...manifestSkew(dockerRootText, rootRevs[0], DOCKER_ROOT));
+}
+
 if (problems.length > 0) {
-  console.error('The production server image would fail to load its manifest:\n');
+  console.error('The production server image would fail to load its manifest, or would build another SDK:\n');
   for (const p of problems) console.error(`  ${p}`);
-  console.error(`\nAdd each one to [workspace.dependencies] or [workspace.package] in ${DOCKER_ROOT}.`);
+  console.error(`\nAdd each one to [workspace.dependencies] or [workspace.package] in ${DOCKER_ROOT}, and pin the SDK to ${ROOT}'s revision (node scripts/repin-sdk-to-agent.mjs).`);
   process.exit(1);
 }
 
 console.log(
   `Docker manifest: ${deps} inherited dependenc(y|ies) and package field(s) across ${members} workspace member(s); ` +
-    'every one is defined in the Docker root manifest.',
+    `every one is defined in the Docker root manifest, which pins the SDK at ${ROOT}'s ${rootRevs[0]}.`,
 );

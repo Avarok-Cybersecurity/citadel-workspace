@@ -15,6 +15,7 @@ import { act, render, screen } from '@testing-library/react';
 import { MemoryRouter, useNavigate, type NavigateFunction } from 'react-router-dom';
 import { SidebarProvider, useSidebar } from '@/components/ui/sidebar';
 import { CloseMobileSidebarOnPageChange } from '../close-mobile-sidebar-on-page-change';
+import { KEEP_NAVIGATION_OPEN } from '@/lib/navigation-drawer';
 
 const handles: { navigate: NavigateFunction | null; open: ((open: boolean) => void) | null } = { navigate: null, open: null };
 
@@ -36,8 +37,8 @@ function renderShell(): void {
   );
 }
 
-async function go(to: string): Promise<void> {
-  await act(async (): Promise<void> => { void handles.navigate?.(to); });
+async function go(to: string, state?: unknown): Promise<void> {
+  await act(async (): Promise<void> => { void handles.navigate?.(to, state === undefined ? undefined : { state }); });
 }
 
 describe('the mobile navigation sheet', () => {
@@ -56,5 +57,17 @@ describe('the mobile navigation sheet', () => {
 
     await go('/workspace?nodeId=b');
     expect(screen.getByTestId('sheet').textContent).toBe('open');
+  });
+
+  it('stays open when the tree walks to another page, so the tree can be walked on a phone', async () => {
+    renderShell();
+    act((): void => { handles.open?.(true); });
+
+    await go('/groups/g1', KEEP_NAVIGATION_OPEN);
+    expect(screen.getByTestId('sheet').textContent).toBe('open');
+
+    // NEGATIVE CONTROL: the same page change, not from the tree, still closes it.
+    await go('/messages');
+    expect(screen.getByTestId('sheet').textContent).toBe('closed');
   });
 });

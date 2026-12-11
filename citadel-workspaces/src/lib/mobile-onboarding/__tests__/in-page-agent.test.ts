@@ -12,6 +12,8 @@ const host: NonNullable<InPageAgentSettings['rtcPageHost']> = {
 const neverStarted = (): never => { throw new Error('the worker is started by connect, not by construction'); };
 // A browser that keeps neither store (node has no OPFS): the agent runs in memory.
 const noStores: InPageAgentSettings['browser'] = { storage: {}, indexedDb: undefined };
+// No network changes: these tests construct the agent, and nothing subscribes until it starts.
+const quiet: InPageAgentSettings['networkSignals'] = { subscribe: (): (() => void) => (): void => undefined };
 
 describe('the in-page agent a phone runs', () => {
   it('uses the installed agent’s STUN servers, read from the one list both use', () => {
@@ -32,7 +34,7 @@ describe('the in-page agent a phone runs', () => {
   });
 
   it('is an agent the client’s own transport accepts, with its WebRTC held in the page', async () => {
-    const agent: InPageAgent = await createInPageAgent(inPageAgentSettings({ createWorker: neverStarted, rtcPageHost: host, browser: noStores }));
+    const agent: InPageAgent = await createInPageAgent(inPageAgentSettings({ createWorker: neverStarted, rtcPageHost: host, browser: noStores, networkSignals: quiet }));
     expect(agent.agent.webrtc).toBe('page_host');
     expect(agent.agent.direct_path).toEqual({ probe_interval_ms: 2_000, probe_timeout_ms: 10_000, ack_timeout_ms: 10_000 });
     expect(agent.readyTimeoutMs).toBe(IN_PAGE_AGENT.readyTimeoutMs);
@@ -40,7 +42,7 @@ describe('the in-page agent a phone runs', () => {
   });
 
   it('still signs in where the browser keeps no store, and says it will forget', async () => {
-    const agent: InPageAgent = await createInPageAgent(inPageAgentSettings({ createWorker: neverStarted, rtcPageHost: host, browser: noStores }));
+    const agent: InPageAgent = await createInPageAgent(inPageAgentSettings({ createWorker: neverStarted, rtcPageHost: host, browser: noStores, networkSignals: quiet }));
     expect(agent.durable).toBe(false);
     expect(agent.agent.backend).toEqual({ kind: 'in_memory' });
   });
@@ -51,7 +53,7 @@ describe('inPageAgentSource', () => {
     let made: number = 0;
     const source: InPageAgentSource = inPageAgentSource(async (): Promise<InPageAgent> => {
       made += 1;
-      return createInPageAgent(inPageAgentSettings({ createWorker: neverStarted, rtcPageHost: host, browser: noStores }));
+      return createInPageAgent(inPageAgentSettings({ createWorker: neverStarted, rtcPageHost: host, browser: noStores, networkSignals: quiet }));
     });
     expect(made).toBe(0);
     const [a, b]: InPageAgent[] = await Promise.all([source(), source()]);
@@ -65,7 +67,7 @@ describe('inPageAgentSource', () => {
     const source: InPageAgentSource = inPageAgentSource(async (): Promise<InPageAgent> => {
       attempts += 1;
       if (attempts === 1) throw new Error('storage probe failed');
-      return createInPageAgent(inPageAgentSettings({ createWorker: neverStarted, rtcPageHost: host, browser: noStores }));
+      return createInPageAgent(inPageAgentSettings({ createWorker: neverStarted, rtcPageHost: host, browser: noStores, networkSignals: quiet }));
     });
     await expect(source()).rejects.toThrow('storage probe failed');
     await expect(source()).resolves.toBeDefined();

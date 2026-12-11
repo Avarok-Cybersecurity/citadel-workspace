@@ -9,6 +9,12 @@
  * for network changes (`NetworkWatch`). A relayed peer's direct-route retries are per peer and
  * stay with the chat's path label (lib/agent-supervisor/status.ts).
  *
+ * Only the session's own link is shown (`shownRetry`). The network watch's retries are kept but
+ * never shown: nobody can act on one, and a link the watch would have flagged is still found by
+ * the agent's periodic server probe, only later. On the in-page agent, whose worker could not
+ * open a watch until its page forwarded the browser's network signals, they were a permanent
+ * "Network changes may be noticed late" strip on every phone.
+ *
  * Pure: the clock is passed in, and the store is set by retry-watch.ts.
  */
 import type { RetryTarget, SupervisorState } from 'citadel-workspace-client-ts';
@@ -39,6 +45,11 @@ export interface RetryProgress {
 /** At most one retry per target; the strip shows the most pressing (`shownRetry`). */
 export type RetryState = { readonly [K in AccountRetryTarget]: RetryProgress | null };
 
+/** The retries the strip shows, most pressing first: the session's own link. */
+export type ShownRetryTarget = Exclude<AccountRetryTarget, 'NetworkWatch'>;
+export type ShownRetryProgress = RetryProgress & { readonly target: ShownRetryTarget };
+const SHOWN_TARGETS: readonly ShownRetryTarget[] = ['ServerSignIn', 'ServerLink'];
+
 export const NO_RETRIES: RetryState = { ServerSignIn: null, ServerLink: null, NetworkWatch: null };
 
 interface RetryWords {
@@ -50,16 +61,10 @@ interface RetryWords {
   announce: (attempt: number) => string;
 }
 
-/** Keyed by every target, so a new one does not compile until it has its own words. */
-const WORDS: { readonly [K in AccountRetryTarget]: RetryWords } = {
+/** Keyed by every shown target, so a new one does not compile until it has its own words. */
+const WORDS: { readonly [K in ShownRetryTarget]: RetryWords } = {
   ServerSignIn: { lead: 'Reconnecting', next: 'try', again: 'trying', announce: (n: number): string => `Reconnecting, attempt ${n}.` },
   ServerLink: { lead: 'Reconnecting', next: 'try', again: 'trying', announce: (n: number): string => `Reconnecting, attempt ${n}.` },
-  NetworkWatch: {
-    lead: 'Network changes may be noticed late',
-    next: 'check',
-    again: 'checking',
-    announce: (n: number): string => `Network changes may be noticed late. Attempt ${n}.`,
-  },
 };
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -92,11 +97,11 @@ export function applyRetryNotice(state: RetryState, notice: RetryNotice, now: nu
   return { ...state, [notice.target]: progress };
 }
 
-/** The retry the strip shows: the session's own link before the network watch. */
-export function shownRetry(state: RetryState): RetryProgress | null {
-  for (const target of ACCOUNT_TARGETS) {
+/** The retry the strip shows: the session's sign-in, then its link; never the network watch. */
+export function shownRetry(state: RetryState): ShownRetryProgress | null {
+  for (const target of SHOWN_TARGETS) {
     const progress: RetryProgress | null = state[target];
-    if (progress !== null) return progress;
+    if (progress !== null) return { ...progress, target };
   }
   return null;
 }
@@ -114,7 +119,7 @@ function duration(seconds: number): string {
 }
 
 /** What the strip reads, recomputed each second while a countdown runs. */
-export function retryCopy(progress: RetryProgress, now: number): string {
+export function retryCopy(progress: ShownRetryProgress, now: number): string {
   const words: RetryWords = WORDS[progress.target];
   if (progress.nextAt === null) return `${words.lead} (attempt ${progress.attempt})`;
   const left: number = secondsLeft(progress.nextAt, now);
@@ -123,7 +128,7 @@ export function retryCopy(progress: RetryProgress, now: number): string {
 }
 
 /** What a screen reader is told: once per attempt, never per countdown tick. */
-export function retryAnnouncement(progress: RetryProgress): string {
+export function retryAnnouncement(progress: ShownRetryProgress): string {
   return WORDS[progress.target].announce(progress.attempt);
 }
 
