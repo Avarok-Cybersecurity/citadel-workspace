@@ -1,5 +1,5 @@
 use crate::kernel::session_route::SessionRoute;
-use crate::kernel::CitadelWorkspaceService;
+use crate::kernel::{session_wait, CitadelWorkspaceService};
 use citadel_internal_service_connector::io_interface::IOInterface;
 use citadel_internal_service_types::{
     GroupEndNotification, GroupInviteNotification, GroupJoinRequestNotification,
@@ -24,6 +24,16 @@ pub(crate) fn message_dropped(
         reason,
         request_id: None,
     })
+}
+
+/// Handles the event now, or once the session it is for is in the map (kernel/session_wait.rs).
+pub(super) async fn once_mapped<T: IOInterface + Sync, R: Ratchet>(
+    this: &CitadelWorkspaceService<T, R>,
+    event: GroupEvent,
+) -> Result<(), NetworkError> {
+    let cid = event.session_cid;
+    let on_mapped = |this, event| async move { handle(&this, event).await };
+    session_wait::once_session_mapped(this, cid, "GroupEvent", event, on_mapped, drop).await
 }
 
 pub async fn handle<T: IOInterface + Sync, R: Ratchet>(

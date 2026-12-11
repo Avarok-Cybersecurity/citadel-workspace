@@ -6,6 +6,7 @@ use citadel_sdk::prelude::{NetworkError, NodeResult, Ratchet};
 
 mod disconnect;
 mod link_heal;
+mod mailbox_delivery;
 mod object_transfer_handle;
 mod path_outcome;
 mod peer_channel_created;
@@ -45,18 +46,8 @@ pub async fn handle_node_result<T: IOInterface + Sync, R: Ratchet>(
         }
         NodeResult::PeerEvent(event) => return peer_event::handle(this, event).await,
 
-        NodeResult::GroupEvent(group_event) => {
-            let cid = group_event.session_cid;
-            return session_wait::once_session_mapped(
-                this,
-                cid,
-                "GroupEvent",
-                group_event,
-                |this, event| async move { group_event::handle(&this, event).await },
-                drop,
-            )
-            .await;
-        }
+        NodeResult::GroupEvent(event) => return group_event::once_mapped(this, event).await,
+        NodeResult::MailboxDelivery(mail) => return mailbox_delivery::handle(this, mail).await,
 
         NodeResult::PeerPathOutcome(outcome) => path_outcome::handle(this, &outcome),
         NodeResult::LinkHeal(event) => link_heal::handle(this, &event),
