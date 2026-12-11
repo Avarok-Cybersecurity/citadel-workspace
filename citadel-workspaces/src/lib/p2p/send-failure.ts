@@ -49,11 +49,15 @@ export function failureReason(failure: SendFailure): string {
   // number, never something a person can use (see peer-display). The channel reopens
   // on the next send, so that is what the person is told.
   if (NO_CHANNEL.test(raw)) return 'The connection to this contact is not open yet. It reopens on its own; try again in a moment.';
+  if (NO_SESSION.test(raw)) return 'This account is signed out on this device. Sign in again to send messages.';
   return raw.length > 0 ? raw : 'The connection service could not send the message.';
 }
 
 /** `requests/message.rs`: "Peer connection for {peer_cid} not found". */
 const NO_CHANNEL: RegExp = /^Peer connection for \d+ not found$/;
+
+/** `requests/message.rs`: "Connection for {cid} not found", the sender's own session being gone. */
+const NO_SESSION: RegExp = /^Connection for \d+ not found$/;
 
 /**
  * How long the same session's failures stay quiet after one is reported.

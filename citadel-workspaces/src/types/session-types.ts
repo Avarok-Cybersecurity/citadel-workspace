@@ -17,6 +17,12 @@ export interface StoredSession {
   role?: string;
   /** Known to hold ManageRoles there: the switcher's administrator shield. */
   administers?: boolean;
+  /**
+   * This device was added to the account by another one, so the agent here holds a sign-in key of
+   * its own for it. Signing out removes the record, and this with it: a password or a security
+   * key is asked for again.
+   */
+  signsInWithDeviceKey?: boolean;
   sessionSecuritySettings: SessionSecuritySettings
 }
 

@@ -69,6 +69,14 @@ export const KEPT_COPY = {
   other: 'The handover did not finish, so this device keeps your identity. Start again on both devices.',
 } as const;
 
+/** Signing in again with this device's own key (device-key-sign-in.ts). */
+export const DEVICE_KEY_COPY = {
+  signingIn: (username: string, server: string): string => `Signing in to ${server} as ${username}…`,
+  refused: 'This device can no longer sign in to this account by itself. It may have been removed from the account. Sign in with your password or security key, or ask for it to be added again.',
+  failed: (why: string): string => `This device could not sign in by itself: ${why}. Try again, or sign in below.`,
+  finishing: 'Signing in…',
+} as const;
+
 export const STOP_COPY: Record<PairingStop, string> = {
   'codes-differ': 'The digits did not match, so nothing was approved. Start again on both devices.',
   cancelled: 'Cancelled.',

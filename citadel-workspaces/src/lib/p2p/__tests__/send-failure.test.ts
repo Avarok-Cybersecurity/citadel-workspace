@@ -45,6 +45,12 @@ describe('send failures the agent reports', () => {
     expect(reason).toMatch(/not open/i);
   });
 
+  it('says the account is signed out when its own session is gone, without its CID', () => {
+    const reason: string = failureReason({ message: 'Connection for 13618744872834757255 not found' });
+    expect(reason).not.toMatch(/\d{4,}/);
+    expect(reason).toMatch(/signed out on this device\. Sign in again/);
+  });
+
   it('emits an event a surface can render', () => {
     const seen: unknown[] = [];
     const off: () => void = eventEmitter.on('p2p:send-failed', (e: unknown) => seen.push(e));

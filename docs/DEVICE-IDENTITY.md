@@ -153,12 +153,26 @@ Code: `citadel_user::device_pairing` (`JoiningDevice` → `HeardPairing` → `Co
    device id and the published list all agree, and to drop a revoked device's push targets. That
    check lives with the push code, on the push lane's branch.
 
+## Staying signed in (2026-12-11)
+
+- **The device's key is what brings it back.** The server grants a stay-signed-in credential only to
+  a sign-in proved with a password, a security key or a phrase (the SDK's post-quantum sign-in), so a
+  session opened with the device key is not kept past a reload of the page that runs the agent.
+- **"Sign in again"** on that device uses the key, with nothing typed. So whoever holds the unlocked
+  device can return to an account whose stay-signed-in time ran out. Removing the device from the
+  account is what ends that.
+- **Signing out on purpose** forgets that the device has a key, so the page then asks for a
+  password or a security key. The key itself stays on the device until it is removed.
+- **A removed device** is signed out at once. Its key is refused, and the page says it may have been
+  removed and how to sign in.
+
 ## Known limits
 
-- **One live session per account.** A device that signs in while another device of the account
-  is connected is refused with SESSION_ALREADY_CONNECTED unless it forces the login, which ends
-  the other session. Lifting this is a session-routing redesign: peers, mailboxes and groups are
-  keyed by CID.
+- **Messaging is keyed by account.** Two devices of one account stay signed in to a tenant
+  workspace at once (seen in the real app, 2026-12-11: the primary removed a phone that was
+  signed in beside it). Peers, mailboxes and groups are still keyed by CID, not by device.
+- **A device's key is as good as its agent.** The sign-in rules below are the page's. Another
+  local program that can reach this device's agent can ask it to sign in with the device key.
 - **Restart during a handover.** If the old primary's agent restarts before the proof arrives,
   the pending handover is forgotten. Both devices then hold the root, and peers verify both.
 - **Wake keys need the root.** A certified device whose wake key changes has to pair again.

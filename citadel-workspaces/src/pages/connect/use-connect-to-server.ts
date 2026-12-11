@@ -14,8 +14,8 @@
  *
  * What actually recovers a user is the live session list on the internal
  * service, which is where a surviving session lives after a page reload — the
- * same list `useOrphanSessions` claims from. If nothing is there, nothing on
- * this device can sign one back in (no credential is kept), so it says so and
+ * same list `useOrphanSessions` claims from. If nothing is there, only a device another
+ * one added can sign back in, with its own key. Otherwise (no credential is kept) it says so and
  * routes to sign-in rather than into a workspace that will bounce them straight back.
  */
 // Imported for its side effect: the listener for the 'session:activated' emitted below.
@@ -29,6 +29,7 @@ import { instanceManager, instanceChannel } from '@/lib/multi-instance';
 import type { StoredSession } from '@/types/session-types';
 import type { SessionInformation } from 'citadel-workspace-client-ts';
 import { sessionIsOnServer } from '@/lib/sessions/same-server';
+import { ownKeyNotice, signInWithOwnKey } from '@/components/sign-in/sign-in-with-own-key';
 
 export type ConnectOutcome =
   | { kind: 'connected'; cid: bigint }
@@ -80,6 +81,14 @@ export async function connectToServer(serverAddress: string): Promise<ConnectOut
   const stored: StoredSession | undefined = connectionManager
     .getStoredSessionsArray()
     .find((s) => s.serverAddress === serverAddress);
+
+  if (stored?.signsInWithDeviceKey === true) {
+    try {
+      return { kind: 'connected', cid: await signInWithOwnKey(stored) };
+    } catch (error) {
+      return { kind: 'needs-sign-in', reason: ownKeyNotice(error) };
+    }
+  }
 
   if (!stored) {
     return {
