@@ -27,7 +27,7 @@ import { INSTALLS_UNKNOWN, shownTabs } from '@/lib/node-tabs/installed-tabs';
 import { roster } from './scenarios-avatar-group.jsx';
 import { DEEP, treeNode } from './scenarios-screens.jsx';
 import { WORKSPACE_ROOT_ID } from '@/lib/workspace-constants';
-import { workspaceState } from './workspace-state';
+import { domainNode, workspaceState } from './workspace-state';
 
 const NOTHING = () => {};
 const CALENDAR = 'net.avarok.calendar';
@@ -57,7 +57,7 @@ function InApp({ nodeId, nodes, children }) {
 
 /** Its install never answers here (no agent), so the page shows its waiting state; the frame around it is the app's. */
 function NodeAppPage() {
-  const node = { ...treeNode('tech', WORKSPACE_ROOT_ID, 'Space', 'Technology'), chat_enabled: true, chat_channel_id: 'harness-channel' };
+  const node = { ...domainNode({ id: 'tech', name: 'Technology', parent_id: WORKSPACE_ROOT_ID, children: [], metadata: new Uint8Array() }), chat_enabled: true, chat_channel_id: 'harness-channel' };
   return <InApp nodeId={node.id} nodes={{ [node.id]: node }}><AppNodePage node={node} page={{ app: 'work.synchronized.app', installId: 'i1' }} /></InApp>;
 }
 
