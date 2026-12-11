@@ -107,7 +107,7 @@
 }
 
 /* ---- float: menus, popovers, selects, tooltips, dialogs, toasts ---- */
-:root:is([data-material='solid'], [data-material='glass']) :is([data-surface='float'], [data-surface='float-edge'], [data-surface-overlay] > *, [data-sonner-toast]) {
+:root:is([data-material='solid'], [data-material='glass']) :is([data-surface='float'], [data-surface='float-edge'], [data-surface='float-pill'], [data-surface-overlay] > *, [data-sonner-toast]) {
   background: var(--m-grain-img-float),
     linear-gradient(180deg, hsl(0 0% 100% / var(--m-sheen-top)), transparent 50%),
     radial-gradient(130% 90% at 0% 0%, var(--m-sheen-a), transparent 62%),
