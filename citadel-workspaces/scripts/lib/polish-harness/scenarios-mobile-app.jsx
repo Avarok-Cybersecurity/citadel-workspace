@@ -45,7 +45,7 @@ export function InApp({ children }) {
   );
 }
 
-const DmWithAda = () => <P2PChat onBack={() => {}} peerCid={2n} peerName="Ada Lovelace" peerUsername="ada" currentUserCid={1n} currentUserName="Me" />;
+export const DmWithAda = () => <P2PChat onBack={() => {}} peerCid={2n} peerName="Ada Lovelace" peerUsername="ada" currentUserCid={1n} currentUserName="Me" />;
 
 export const MOBILE_APP_SCENARIOS = {
   'app-dm': () => <InApp><DmWithAda /></InApp>,

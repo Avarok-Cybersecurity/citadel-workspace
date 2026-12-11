@@ -2293,6 +2293,15 @@ jobs:
         env:
           POLISH_ENGINES: chromium
         working-directory: citadel-workspaces
+      # What waits above the page: the notifications question and group invitations. They fit 360, 390 and 1280px
+      # without covering the composer; asked once, from the click, in one window; no button that cannot work.
+      - name: Notices above the page
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        timeout-minutes: 12
+        run: npm run check:notices
+        env:
+          POLISH_ENGINES: chromium
+        working-directory: citadel-workspaces
       # A peer's identity mark, safety number and changed-key screen at 390px and 375px: fit, 44px answers, axe clean.
       - name: Peer identity geometry
         if: ${{ !cancelled() && steps.ready.outcome == 'success' }}

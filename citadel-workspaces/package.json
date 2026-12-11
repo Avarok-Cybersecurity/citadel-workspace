@@ -31,6 +31,7 @@
     "check:mobile-fit": "node scripts/check-mobile-fit.mjs",
     "check:mobile-onboarding": "node scripts/check-mobile-onboarding.mjs",
     "check:mobile-chrome": "node scripts/check-mobile-chrome.mjs",
+    "check:notices": "node scripts/check-notices.mjs",
     "check:peer-identity": "node scripts/check-peer-identity.mjs",
     "check:device-pairing": "node scripts/check-device-pairing.mjs",
     "check:chat-polish": "node scripts/check-chat-polish-geometry.mjs",

@@ -265,6 +265,7 @@ there is judged as sampled and named.
 | `check-mobile-layout.mjs` | Checks the first-run screens at phone width for the two failures that make an installed app feel broken on a phone, neither of which axe reports. |
 | `check-mobile-onboarding.mjs` | A first-time phone user, from an invite link to the step they should be on, in the engines phones run: iPhone in WebKit and Pixel in Chromium, each installed and not (display-mode standalone emulated), plus the in-app browsers a link usually opens in (Instagram, Facebook, LinkedIn, Gmail), an unrecognised browser, and a desktop, which must see the landing page exactly as before. |
 | `check-modules-are-imported.mjs` | Every module under src/ is reached by an import. |
+| `check-notices.mjs` | What waits for the person's answer above the page: the notifications question and group invitations (lib/polish-harness checks-notices.mjs), as a phone and a computer show them: WebKit as an iPhone (one new enough for web notifications: iOS 16.4), Chromium at 360, 390 and 1280px, light and dark. |
 | `check-one-answer-to-who-am-i.mjs` | "Which session is this?" is answered in one place. |
 | `check-peer-identity.mjs` | A peer's identity in the chat (the header mark, the safety number, the changed-key screen) at 390px and 375px as well as desktop, light and dark: fits the viewport, touch-sized answers, and no serious or critical axe finding. |
 | `check-peer-names-have-one-answer.mjs` | How a peer is named is decided in one module, not restated inline. |
