@@ -1,6 +1,6 @@
 # Random 🎲
 
-This is the Random room for off-topic conversations and fun discussions.
+This is the Random space for off-topic conversations and fun discussions.
 
 ## Guidelines
 

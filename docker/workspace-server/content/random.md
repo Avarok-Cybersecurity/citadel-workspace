@@ -7,4 +7,4 @@ A place for off-topic conversations and casual chat.
 - Interesting links and discoveries
 - Casual conversations
 - Memes and fun stuff
-- Anything not specific to other rooms
+- Anything not specific to another space

@@ -36,7 +36,7 @@
             const path_to_root = "";
             const default_light_theme = "rust";
             const default_dark_theme = "ayu";
-            window.path_to_searchindex_js = "searchindex-3acaf80f.js";
+            window.path_to_searchindex_js = "searchindex-f0e38568.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="toc-a7873e91.js"></script>
@@ -204,7 +204,7 @@
 <li><strong>Bare-boned by default</strong> — No plugins, minimal overhead, pure collaboration</li>
 <li><strong>Infinitely extensible</strong> — Plugins transform workspaces into anything: IDEs, dashboards, control centers</li>
 <li><strong>Permission-first</strong> — Every plugin capability is explicitly granted, never assumed</li>
-<li><strong>Hierarchical</strong> — Signals flow up and down the domain tree (Workspace ↔ Office ↔ Room)</li>
+<li><strong>Hierarchical</strong> — Signals flow up and down the domain tree (Workspace ↔ Space ↔ Space)</li>
 </ul>
 <h2 id="design-principles"><a class="header" href="#design-principles">Design Principles</a></h2>
 <div class="table-wrapper">
@@ -226,7 +226,7 @@
 │  WORKSPACE WITHOUT PLUGINS          │  WORKSPACE WITH PLUGINS               │
 ├─────────────────────────────────────┼───────────────────────────────────────┤
 │  • Basic P2P messaging              │  • In-browser IDE with compiler       │
-│  • Simple project management        │  • Real SSH access to Server Room A   │
+│  • Simple project management        │  • Real SSH access to Data Centre A   │
 │  • Text/MDX content                 │  • Live dashboard mirroring prod      │
 │  • Role-based permissions           │  • Automated incident escalation      │
 │                                     │  • Custom workflow automation         │
@@ -305,11 +305,11 @@
 │              Workspace Domain Tree                   │
 │                                                      │
 │    Workspace                                         │
-│    ├── Office A                                      │
-│    │   ├── Room A1  ◄─── Signal originates here     │
-│    │   └── Room A2                                   │
-│    └── Office B                                      │
-│        └── Room B1                                   │
+│    ├── Space A                                       │
+│    │   ├── Space A1  ◄─── Signal originates here    │
+│    │   └── Space A2                                  │
+│    └── Space B                                       │
+│        └── Space B1                                  │
 └─────────────────────────────────────────────────────┘
 </code></pre>
 <div style="break-before: page; page-break-before: always;"></div>
@@ -1050,7 +1050,7 @@ wasm-pack build --target web --release
 │                                                                             │
 │  Level 0: OBSERVE (Read-Only)                                               │
 │  ├── ui:read           Read UI state, observe events                        │
-│  ├── domain:read       Read workspace/office/room data                      │
+│  ├── domain:read       Read workspace/space data                            │
 │  ├── members:read      Read member list and roles                           │
 │  └── signals:subscribe Listen to signals in current domain                  │
 │                                                                             │
@@ -1062,14 +1062,14 @@ wasm-pack build --target web --release
 │                                                                             │
 │  Level 2: MODIFY (Domain-Scoped)                                            │
 │  ├── ui:inject         Modify existing UI elements (innerHTML)              │
-│  ├── mdx:edit          Edit MDX content in offices/rooms                    │
+│  ├── mdx:edit          Edit MDX content in spaces                           │
 │  ├── domain:write      Update domain metadata                               │
 │  └── signals:propagate Propagate signals up/down hierarchy                  │
 │                                                                             │
 │  Level 3: MANAGE (Admin-Scoped)                                             │
 │  ├── members:manage    Add/remove members, change roles                     │
-│  ├── domain:create     Create offices/rooms                                 │
-│  ├── domain:delete     Delete offices/rooms                                 │
+│  ├── domain:create     Create spaces                                        │
+│  ├── domain:delete     Delete spaces                                        │
 │  └── plugins:configure Configure other plugins                              │
 │                                                                             │
 │  Level 4: SYSTEM (Server-Scoped) ⚠️ HIGH PRIVILEGE                          │
@@ -1134,19 +1134,19 @@ pub struct ProcessAllowEntry {
 │                                                                  │
 │  Workspace Plugin Permissions                                    │
 │       │                                                          │
-│       ├──► Office A (inherits workspace perms by default)        │
+│       ├──► Space A (inherits workspace perms by default)         │
 │       │         │                                                │
-│       │         ├──► Room A1 (inherits office perms)             │
+│       │         ├──► Space A1 (inherits from Space A)            │
 │       │         │         Plugin can access if:                  │
 │       │         │         - Workspace granted capability         │
-│       │         │         - Office didn't revoke                 │
-│       │         │         - Room didn't revoke                   │
+│       │         │         - Space A did not revoke               │
+│       │         │         - Space A1 did not revoke              │
 │       │         │                                                │
-│       │         └──► Room A2 (can override/restrict)             │
-│       │                     Office admin blocked plugin          │
+│       │         └──► Space A2 (can override/restrict)            │
+│       │                     Its admin blocked the plugin         │
 │       │                                                          │
-│       └──► Office B (admin restricted plugin scope)              │
-│                 Plugin cannot access Office B domains            │
+│       └──► Space B (admin restricted plugin scope)               │
+│                 Plugin cannot access Space B domains             │
 │                                                                  │
 └─────────────────────────────────────────────────────────────────┘
 </code></pre>
@@ -1661,9 +1661,9 @@ pub enum PolicyViolation {
 <h2 id="signal-system-overview"><a class="header" href="#signal-system-overview">Signal System Overview</a></h2>
 <p>The signal system enables event-driven communication across the domain hierarchy. This is critical for:</p>
 <ul>
-<li><strong>Incident escalation</strong> (Room → Office → Workspace)</li>
-<li><strong>Command delegation</strong> (Workspace → Office → Room)</li>
-<li><strong>Cross-domain coordination</strong> (Sibling offices/rooms)</li>
+<li><strong>Incident escalation</strong> (Space → parent space → Workspace)</li>
+<li><strong>Command delegation</strong> (Workspace → Space → spaces inside it)</li>
+<li><strong>Cross-domain coordination</strong> (Sibling spaces)</li>
 <li><strong>Audit trails</strong> (All signals logged)</li>
 </ul>
 <pre><code>┌─────────────────────────────────────────────────────────────────────────────┐
@@ -1678,23 +1678,23 @@ pub enum PolicyViolation {
 │   └──────┬───────┘    Signal      └──────┬───────┘                         │
 │          │                               │                                  │
 │   ┌──────┴───────┐    Queued      ┌──────▼───────┐    Command              │
-│   │   Office A   │ ◄─ for ─────── │   Office A   │                         │
+│   │   Space A    │ ◄─ for ─────── │   Space A    │                         │
 │   │   Manager    │   Review       │   Manager    │                         │
 │   └──────┬───────┘                └──────┬───────┘                         │
 │          │                               │                                  │
 │   ┌──────┴───────┐    Signal      ┌──────▼───────┐    Delegated            │
-│   │   Room A1    │ ◄─ Origin ──── │   Room A1    │ ◄─ Task                 │
+│   │   Space A1   │ ◄─ Origin ──── │   Space A1   │ ◄─ Task                 │
 │   │   (Issue!)   │                │   (Execute)  │                         │
 │   └──────────────┘                └──────────────┘                         │
 │                                                                             │
 │   SIBLING (Coordination)           BROADCAST (Announcement)                 │
 │                                                                             │
 │   ┌──────────────┐                 ┌──────────────┐                         │
-│   │   Office A   │ ◄───────────── │  Workspace   │ ────► All Domains       │
+│   │   Space A    │ ◄───────────── │  Workspace   │ ────► All Domains       │
 │   └──────────────┘    Sibling     └──────────────┘                         │
 │          │            Signal                                                │
 │   ┌──────▼───────┐                                                          │
-│   │   Office B   │                                                          │
+│   │   Space B    │                                                          │
 │   └──────────────┘                                                          │
 │                                                                             │
 └─────────────────────────────────────────────────────────────────────────────┘
@@ -1870,7 +1870,7 @@ impl SignalRouter {
 <span class="boring">}</span></code></pre>
 <h2 id="signal-patterns-for-common-use-cases"><a class="header" href="#signal-patterns-for-common-use-cases">Signal Patterns for Common Use Cases</a></h2>
 <h3 id="incident-escalation"><a class="header" href="#incident-escalation">Incident Escalation</a></h3>
-<pre><code class="language-typescript">// Room-level: Server alert detected
+<pre><code class="language-typescript">// In a space: Server alert detected
 signals.emit({
   type: "infrastructure.alert",
   payload: {
@@ -1907,11 +1907,11 @@ signals.emit({
   }
 });
 
-// Propagate downward to relevant rooms
+// Propagate downward to relevant spaces
 signals.propagate(signal, "down", {
   stopAt: ["room-staging"],  // Don't propagate to staging
   transform: (signal, domain) =&gt; {
-    // Only propagate to rooms with deployment capability
+    // Only propagate to spaces with deployment capability
     if (domain.metadata.has_deployment_plugin) {
       return signal;
     }
@@ -1919,8 +1919,8 @@ signals.propagate(signal, "down", {
   }
 });
 </code></pre>
-<h3 id="cross-office-coordination"><a class="header" href="#cross-office-coordination">Cross-Office Coordination</a></h3>
-<pre><code class="language-typescript">// Engineering office signals to QA office
+<h3 id="coordination-between-spaces"><a class="header" href="#coordination-between-spaces">Coordination Between Spaces</a></h3>
+<pre><code class="language-typescript">// The Engineering space signals to the QA space
 signals.propagate({
   type: "build.ready-for-qa",
   payload: {
@@ -3135,7 +3135,7 @@ impl PluginAuditLog {
 <span class="boring">}</span></code></pre>
 <div style="break-before: page; page-break-before: always;"></div>
 <h1 id="in-browser-ide"><a class="header" href="#in-browser-ide">In-Browser IDE</a></h1>
-<p><strong>Vision</strong>: Transform a workspace room into a full-featured IDE with:</p>
+<p><strong>Vision</strong>: Turn a space into a full-featured IDE with:</p>
 <ul>
 <li>Code editor with syntax highlighting</li>
 <li>File explorer connected to server filesystem</li>
@@ -3145,8 +3145,8 @@ impl PluginAuditLog {
 </ul>
 <pre><code>┌─────────────────────────────────────────────────────────────────────────────┐
 │  WORKSPACE: "Engineering"                                                    │
-│  └── OFFICE: "Development"                                                   │
-│      └── ROOM: "Project Alpha IDE"  [Plugins: IDE Suite]                    │
+│  └── SPACE: "Development"                                                    │
+│      └── SPACE: "Project Alpha IDE"  [Plugins: IDE Suite]                   │
 │                                                                             │
 │  ┌─────────────────────────────────────────────────────────────────────┐   │
 │  │  ┌─────────────┐  ┌────────────────────────────────────────────┐   │   │
@@ -3192,7 +3192,7 @@ impl PluginAuditLog {
       allowed_hosts: ["10.0.0.0/8"]
 </code></pre>
 <div style="break-before: page; page-break-before: always;"></div>
-<h1 id="infrastructure-mirror-server-room"><a class="header" href="#infrastructure-mirror-server-room">Infrastructure Mirror (Server Room)</a></h1>
+<h1 id="infrastructure-mirror-data-centre"><a class="header" href="#infrastructure-mirror-data-centre">Infrastructure Mirror (Data Centre)</a></h1>
 <p><strong>Vision</strong>: A workspace that mirrors physical/cloud infrastructure with:</p>
 <ul>
 <li>Real-time server status dashboards</li>
@@ -3202,26 +3202,26 @@ impl PluginAuditLog {
 </ul>
 <pre><code>┌─────────────────────────────────────────────────────────────────────────────┐
 │  WORKSPACE: "Operations"                                                     │
-│  └── OFFICE: "Server Room A"  [Plugins: Infrastructure Suite]               │
-│      ├── ROOM: "Production Cluster"                                          │
-│      ├── ROOM: "Database Servers"                                            │
-│      └── ROOM: "Network Equipment"                                           │
+│  └── SPACE: "Data Centre A"  [Plugins: Infrastructure Suite]                │
+│      ├── SPACE: "Production Cluster"                                         │
+│      ├── SPACE: "Database Servers"                                           │
+│      └── SPACE: "Network Equipment"                                          │
 │                                                                             │
 │  SIGNAL FLOW (Incident Escalation):                                          │
 │                                                                             │
-│  1. Alert detected in "Database Servers" room                                │
+│  1. Alert detected in "Database Servers" space                               │
 │     └─► Signal: infrastructure.alert.critical                                │
 │         └─► Payload: { server: "db-01", cpu: 95%, issue: "high load" }      │
 │                                                                             │
-│  2. Signal propagates UP to "Server Room A" office                           │
-│     └─► Office admin receives notification                                   │
+│  2. Signal propagates UP to "Data Centre A" space                            │
+│     └─► Its admin receives notification                                      │
 │     └─► Signal queued for review                                             │
 │                                                                             │
 │  3. Admin escalates to "Operations" workspace                                │
 │     └─► On-call engineer notified via P2P message                           │
 │     └─► Incident ticket created                                              │
 │                                                                             │
-│  4. Admin delegates fix to "Database Servers" room                           │
+│  4. Admin delegates fix to "Database Servers" space                          │
 │     └─► Signal: incident.assigned                                            │
 │     └─► Payload: { assignee: "dba-team", priority: "p1" }                   │
 │                                                                             │
@@ -3259,7 +3259,7 @@ impl PluginAuditLog {
 <div style="break-before: page; page-break-before: always;"></div>
 <h1 id="more-examples"><a class="header" href="#more-examples">More Examples</a></h1>
 <h2 id="project-management-hub"><a class="header" href="#project-management-hub">Project Management Hub</a></h2>
-<p><strong>Vision</strong>: Workspace rooms as project boards with:</p>
+<p><strong>Vision</strong>: Spaces as project boards with:</p>
 <ul>
 <li>Kanban/Scrum boards</li>
 <li>Sprint planning</li>
@@ -3325,7 +3325,7 @@ impl PluginAuditLog {
 │  1.3 Plugin Handle (Level 0-1 only)                                          │
 │      □ Implement basic PluginHandle interface                                │
 │      □ UIHandle: registerComponent, onEvent, getState                       │
-│      □ DataHandle: read-only workspace/office/room access                   │
+│      □ DataHandle: read-only workspace/space access                         │
 │      □ SignalHandle: subscribe only                                          │
 │                                                                             │
 │  1.4 Frontend Plugin Host                                                    │
@@ -3596,7 +3596,7 @@ function StatusWidget({ serverId, refreshInterval = 30 }: StatusWidgetProps) {
 </thead>
 <tbody>
 <tr><td><strong>Capability</strong></td><td>A permission granted to a plugin to access specific functionality</td></tr>
-<tr><td><strong>Domain</strong></td><td>A workspace, office, or room in the hierarchy</td></tr>
+<tr><td><strong>Domain</strong></td><td>A workspace or space in the hierarchy</td></tr>
 <tr><td><strong>Signal</strong></td><td>An event that can propagate through the domain hierarchy</td></tr>
 <tr><td><strong>Handle</strong></td><td>The API surface exposed to plugins for accessing workspace functionality</td></tr>
 <tr><td><strong>Hook</strong></td><td>A callback that plugins register to intercept workspace operations</td></tr>

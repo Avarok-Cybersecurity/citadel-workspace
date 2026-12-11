@@ -10,15 +10,15 @@ Welcome to Citadel! This guide will help you get up and running quickly.
 
 ## Navigating the Interface
 
-- **Sidebar**: Browse offices and rooms
+- **Sidebar**: Browse the workspace's spaces
 - **TopBar**: Access your profile and settings
 - **Content Area**: View markdown content and chat
 
 ## Your First Steps
 
-1. Visit the Welcome office
+1. Visit the Welcome space
 2. Introduce yourself in General chat
-3. Explore the different rooms
+3. Explore the other spaces
 
 ## Security Features
 

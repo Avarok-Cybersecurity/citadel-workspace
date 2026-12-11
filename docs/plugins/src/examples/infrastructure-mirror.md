@@ -1,4 +1,4 @@
-# Infrastructure Mirror (Server Room)
+# Infrastructure Mirror (Data Centre)
 
 **Vision**: A workspace that mirrors physical/cloud infrastructure with:
 - Real-time server status dashboards
@@ -9,26 +9,26 @@
 ```
 ┌─────────────────────────────────────────────────────────────────────────────┐
 │  WORKSPACE: "Operations"                                                     │
-│  └── OFFICE: "Server Room A"  [Plugins: Infrastructure Suite]               │
-│      ├── ROOM: "Production Cluster"                                          │
-│      ├── ROOM: "Database Servers"                                            │
-│      └── ROOM: "Network Equipment"                                           │
+│  └── SPACE: "Data Centre A"  [Plugins: Infrastructure Suite]                │
+│      ├── SPACE: "Production Cluster"                                         │
+│      ├── SPACE: "Database Servers"                                           │
+│      └── SPACE: "Network Equipment"                                          │
 │                                                                             │
 │  SIGNAL FLOW (Incident Escalation):                                          │
 │                                                                             │
-│  1. Alert detected in "Database Servers" room                                │
+│  1. Alert detected in "Database Servers" space                               │
 │     └─► Signal: infrastructure.alert.critical                                │
 │         └─► Payload: { server: "db-01", cpu: 95%, issue: "high load" }      │
 │                                                                             │
-│  2. Signal propagates UP to "Server Room A" office                           │
-│     └─► Office admin receives notification                                   │
+│  2. Signal propagates UP to "Data Centre A" space                            │
+│     └─► Its admin receives notification                                      │
 │     └─► Signal queued for review                                             │
 │                                                                             │
 │  3. Admin escalates to "Operations" workspace                                │
 │     └─► On-call engineer notified via P2P message                           │
 │     └─► Incident ticket created                                              │
 │                                                                             │
-│  4. Admin delegates fix to "Database Servers" room                           │
+│  4. Admin delegates fix to "Database Servers" space                          │
 │     └─► Signal: incident.assigned                                            │
 │     └─► Payload: { assignee: "dba-team", priority: "p1" }                   │
 │                                                                             │

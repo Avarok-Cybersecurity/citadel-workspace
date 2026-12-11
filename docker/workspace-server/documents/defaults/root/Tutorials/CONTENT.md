@@ -8,7 +8,7 @@ Learn how to get the most out of Citadel with these guides.
 New to Citadel? Start here to learn the basics.
 
 ### Workspace Basics
-Understanding offices, rooms, and navigation.
+Understanding spaces and navigation.
 
 ### Advanced Features
 Live documents, P2P messaging, and more.
@@ -18,4 +18,4 @@ Secure file sharing with post-quantum encryption and decentralized storage.
 
 ---
 
-*Select a tutorial room from the sidebar to begin.*
+*Select a tutorial from the sidebar to begin.*
