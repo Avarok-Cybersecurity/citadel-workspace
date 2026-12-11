@@ -44,7 +44,7 @@ describe('a part of the Calendar still loading', () => {
     const state: WorkspaceState = { nodes: TREE, members: {}, workspace: { metadata: [] } } as unknown as WorkspaceState;
     render(
       <WorkspaceContext.Provider value={{ state }}>
-        <CalendarPane narrow={false} ports={amy.ports} engine={engine} nodeId="a" me="amy" displayZone="UTC" deviceZone="UTC" held={new Set()} mayEditNode installs={[{ scope: 'Workspace' }]} guidePrefs={memoryGuidePrefs(null)} readChat={null} />
+        <CalendarPane ports={amy.ports} engine={engine} nodeId="a" me="amy" displayZone="UTC" deviceZone="UTC" held={new Set()} mayEditNode installs={[{ scope: 'Workspace' }]} guidePrefs={memoryGuidePrefs(null)} readChat={null} />
       </WorkspaceContext.Provider>,
     );
     fireEvent.click((await screen.findAllByRole('button', { name: /Standup/ }))[0] as HTMLElement);

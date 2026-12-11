@@ -89,7 +89,7 @@ function Home() {
   return (
     <WorkspaceContext.Provider value={{ state }}>
       <main className="mx-auto max-w-6xl">
-        <CalendarPane narrow={false} ports={ready.ports} engine={ready.engine} nodeId="n1" me={VIEWER} displayZone={ZONE} deviceZone={ZONE} held={new Set()} mayEditNode installs={[{ scope: 'Workspace' }]} guidePrefs={GUIDE_PREFS} readChat={null} />
+        <CalendarPane ports={ready.ports} engine={ready.engine} nodeId="n1" me={VIEWER} displayZone={ZONE} deviceZone={ZONE} held={new Set()} mayEditNode installs={[{ scope: 'Workspace' }]} guidePrefs={GUIDE_PREFS} readChat={null} />
       </main>
     </WorkspaceContext.Provider>
   );

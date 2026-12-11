@@ -76,8 +76,6 @@ export interface CalendarPaneProps {
   held: ReadonlySet<Capability>;
   /** Whether the member holds `EditMdx` on this node: who may change its own events. */
   mayEditNode: boolean;
-  /** Drawn narrow rather than across the page: opens on Agenda, as on a phone. */
-  narrow: boolean;
   /** The Calendar's installs that reach the member; null while not yet known. */
   installs: readonly { scope: InstallScope }[] | null;
   /** Whether the guide row is folded on this device. */
@@ -92,12 +90,12 @@ type Panel = { kind: 'none' } | { kind: 'new'; date: CivilDate; slot: number | n
 const newId = (): string => crypto.randomUUID();
 const nowOf = (ports: CalendarPorts): bigint => BigInt(Math.floor(ports.clock.now()));
 
-export function CalendarPane({ ports, engine, narrow, nodeId, me, displayZone, deviceZone, held, mayEditNode, installs, guidePrefs, readChat }: CalendarPaneProps): JSX.Element {
+export function CalendarPane({ ports, engine, nodeId, me, displayZone, deviceZone, held, mayEditNode, installs, guidePrefs, readChat }: CalendarPaneProps): JSX.Element {
   const { state: ws } = useWorkspace();
   const now: CivilDateTime = useMinuteClock(engine, displayZone, ports.clock);
   const nowMs: bigint = useMemo(() => engine.instantOf(displayZone, now), [engine, displayZone, now]);
   const [state, dispatch] = useReducer(calendarReducer, undefined, (): CalendarState =>
-    initialCalendar(narrow || window.innerWidth < NARROW_PX ? 'agenda' : 'month', now.date));
+    initialCalendar(window.innerWidth < NARROW_PX ? 'agenda' : 'month', now.date));
   const [linked] = useState(() => bookingTargetOf(window.location.search, nodeId));
   const [panel, setPanel] = useState<Panel>(linked === null ? { kind: 'none' } : { kind: 'book', moving: null });
   const [opened, setOpened] = useState<OpenedChip | null>(null);

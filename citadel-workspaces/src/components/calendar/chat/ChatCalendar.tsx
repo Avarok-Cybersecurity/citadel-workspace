@@ -39,8 +39,6 @@ const CHAT_TAB: string = 'chat';
 interface ChatCalendarProps {
   readonly chat: ChatPlace;
   readonly me: string;
-  /** Drawn in a narrow column (the Calendar beside the page): it opens on Agenda whatever the window's width. */
-  readonly narrow: boolean;
 }
 
 /** Where focus goes once the Calendar the member just added opens, so a keyboard user is not dropped to the page. */
@@ -50,12 +48,12 @@ function Say({ children }: { children: React.ReactNode }): JSX.Element {
   return <p role="status" className="m-[16px] text-sm text-muted-foreground">{children}</p>;
 }
 
-function Running({ runtime, view, chat, me, narrow }: { runtime: AppZoneRuntime; view: Extract<ChatCalendarView, { kind: 'ready' }>; chat: ChatPlace; me: string; narrow: boolean }): JSX.Element {
+function Running({ runtime, view, chat, me }: { runtime: AppZoneRuntime; view: Extract<ChatCalendarView, { kind: 'ready' }>; chat: ChatPlace; me: string }): JSX.Element {
   const { install, manifest } = view;
   const binding: GlueBinding = useGlueBinding(runtime, { install, manifest, tabId: CHAT_TAB, nodeId: WORKSPACE_ROOT_ID, me });
   if (binding.kind === 'stopped') return <Say>{binding.why}</Say>;
   if (binding.kind === 'binding') return <Say>Opening this chat’s Calendar…</Say>;
-  return <CalendarCore glue={binding.instance} install={install} manifest={manifest} nodeId={WORKSPACE_ROOT_ID} me={me} tabId={CHAT_TAB} mayEditNode={false} chat={chat} narrow={narrow} opened={null} />;
+  return <CalendarCore glue={binding.instance} install={install} manifest={manifest} nodeId={WORKSPACE_ROOT_ID} me={me} tabId={CHAT_TAB} mayEditNode={false} chat={chat} opened={null} />;
 }
 
 function NotAdded({ chat, app, me, install, onAdded }: { chat: ChatPlace; app: ListedApp; me: string; install: AppZoneEnvironment['data']['install']; onAdded: () => void }): JSX.Element {
@@ -101,7 +99,7 @@ function TurnedOff({ turnOn }: { turnOn: () => Promise<void> }): JSX.Element {
 }
 
 /** The chat's Calendar inside a zone environment the caller provides; `ChatCalendar` provides the page's. */
-export function ChatCalendarHere({ chat, me, narrow }: ChatCalendarProps): JSX.Element {
+export function ChatCalendarHere({ chat, me }: ChatCalendarProps): JSX.Element {
   const env: AppZoneEnvironment | null = useContext(AppZoneContext);
   const [added, setAdded] = useState<boolean>(false);
   // Removed from here: the offer to add it again takes focus, as the Calendar does once added.
@@ -128,7 +126,7 @@ export function ChatCalendarHere({ chat, me, narrow }: ChatCalendarProps): JSX.E
       const running: JSX.Element = (
         <>
           <ChatCalendarRemove env={env} install={view.install} onRemoved={(): void => { setAdded(false); setRemoved(true); }} />
-          <AppBoundary env={env} install={view.install} name={view.manifest.name} surface="visible"><Running runtime={env.runtime} view={view} chat={chat} me={me} narrow={narrow} /></AppBoundary>
+          <AppBoundary env={env} install={view.install} name={view.manifest.name} surface="visible"><Running runtime={env.runtime} view={view} chat={chat} me={me} /></AppBoundary>
         </>
       );
       return added ? <div ref={focusOnMount} tabIndex={-1} aria-label="This chat’s Calendar" className="outline-none" data-testid="chat-calendar-added">{running}</div> : running;

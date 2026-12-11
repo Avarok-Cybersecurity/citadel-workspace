@@ -153,7 +153,7 @@ function Chat({ seeded }) {
       <main className="mx-auto w-full min-w-0 max-w-6xl">
         {seeded && me === 'alice' && <button type="button" className="m-[16px] h-[44px] rounded-xl border border-control-border px-[16px]" data-testid="harness-as-bob" onClick={() => setMe('bob')}>Open as bob</button>}
         <AppZoneContext.Provider value={env}>
-          <ChatCalendarHere key={me} chat={me === 'alice' ? DESIGN : AS_BOB} me={me} narrow={false} />
+          <ChatCalendarHere key={me} chat={me === 'alice' ? DESIGN : AS_BOB} me={me} />
         </AppZoneContext.Provider>
       </main>
       {request !== null && <AppsModal open onOpenChange={(open) => { if (!open) closeAppsModal(); }} request={request} deps={{ transport, fetchText: async () => JSON.stringify({ format: 1, catalogue_version: 1, entries: [] }), clock: browserClock }} viewer={viewer} />}

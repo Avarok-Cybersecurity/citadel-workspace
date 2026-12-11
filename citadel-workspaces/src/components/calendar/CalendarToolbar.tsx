@@ -59,7 +59,7 @@ export function CalendarToolbar({ view, heading, context, onToday, onStep, onVie
           <span className="truncate text-xs text-muted-foreground">{context}</span>
         </div>
       </div>
-      {/* Wraps too: in the 360px sheet the views and New together are wider than the sheet. */}
+      {/* Wraps too, where the views and New together are wider than the row. */}
       <div className="flex flex-wrap items-center gap-2">
         <div role="group" aria-label="View" className="flex overflow-hidden rounded-lg border border-border bg-muted/40 p-0.5">
           {VIEWS.map(({ view: v, label }) => (
