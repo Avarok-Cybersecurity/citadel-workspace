@@ -21,7 +21,6 @@
 use crate::local_delivery::LocalDelivery;
 use crate::message_tracker::MessageTracker;
 use crate::{Backend, BackendError, MessageMetadata, UnderlyingSessionTransport, ILM};
-use citadel_io::tokio::sync::MutexGuard;
 use itertools::Itertools;
 use num::One;
 use serde::{Deserialize, Serialize};
@@ -127,8 +126,9 @@ where
     L: LocalDelivery<M> + Send + Sync + 'static,
     N: UnderlyingSessionTransport<Message = M> + Send + Sync + 'static,
 {
-    /// Before anything is sent or heard. A failure leaves the store marked: the next start
-    /// settles it again, and a message numbered anew twice is one message (renumber.rs).
+    /// Before anything is sent or heard, and after a move the store was copied in the middle of
+    /// is finished. A failure leaves the store marked: the next start settles it again, and a
+    /// message numbered anew twice is one message (renumber.rs).
     pub(crate) async fn settle(&self) -> Result<(), BackendError<M>> {
         if !self.tracker.behind {
             return Ok(());
@@ -149,7 +149,8 @@ where
         let mut moved = Vec::new();
         for (peer, mut rows) in rows {
             rows.sort_by_key(|m| m.message_id());
-            moved.push((peer, self.number_anew(&turn, peer, rows).await?));
+            let vacant = self.tracker.begin_anew(peer).await?;
+            moved.push((peer, self.renumber(&turn, peer, &rows, vacant).await?));
         }
         log::warn!(target: "ism", "[ILM-SETTLE] {}: this store was behind; numbered anew toward every peer", self.network.local_id());
         self.tracker.settled.store(true, Ordering::Relaxed);
@@ -158,38 +159,8 @@ where
         self.backend.store_value(STORE_IS_BEHIND, &[]).await?;
         // After the turn, as in renumber.rs.
         drop(turn);
-        for (peer, moved) in moved {
-            for (old, new) in moved {
-                self.fanout_renumbered(peer, old, new).await;
-            }
-        }
+        self.fanout_moved(moved).await;
         Ok(())
-    }
-
-    /// Returns each row's old and new id.
-    async fn number_anew(
-        &self,
-        turn: &MutexGuard<'_, u64>,
-        peer: M::PeerId,
-        rows: Vec<M>,
-    ) -> Result<Vec<(M::MessageId, M::MessageId)>, BackendError<M>> {
-        let vacant = self.tracker.begin_anew(peer).await?;
-        let count = rows.len();
-        let moved = self.move_rows(turn, rows, peer, Some(vacant)).await;
-        // Counted in the store: telling the peer an id is vacant that a message still has would
-        // lose that message.
-        let left = self.backend.get_pending_outbound().await?;
-        let left = left
-            .iter()
-            .filter(|m| m.destination_id() == peer && m.message_id() <= vacant)
-            .count();
-        if left > 0 {
-            return Err(BackendError::StorageError(format!(
-                "{left} of {count} messages queued for {peer} could not be numbered anew"
-            )));
-        }
-        self.tracker.record_vacated_through(peer, vacant).await?;
-        Ok(moved)
     }
 
     /// `id` is the first numbered for `peer` by this store. One that was ever settled may not know

@@ -95,8 +95,8 @@ where
     M: MessageMetadata,
     B: Backend<M>,
 {
-    /// Puts every peer's next number past each one known to be used: by a row still queued, or
-    /// by what is recorded as sent, acknowledged or declared vacant. Returns whether any moved.
+    /// Puts every peer's next number past each one known to be used: by a row still queued, by
+    /// what is recorded as sent, acknowledged or declared vacant, or by a move (renumber.rs). Returns whether any moved.
     pub(crate) async fn number_past_what_is_stored(&self) -> Result<bool, BackendError<M>> {
         let queued = self.backend.get_pending_outbound().await?;
         let rows = queued.iter().map(|m| (m.destination_id(), m.message_id()));
@@ -108,8 +108,9 @@ where
         ]
         .into_iter()
         .flat_map(|map| map.iter().map(|entry| (*entry.key(), *entry.value())));
+        let planned = self.planned();
         let mut moved = false;
-        for (peer, used) in rows.chain(recorded) {
+        for (peer, used) in rows.chain(recorded).chain(planned) {
             let least = used + M::MessageId::one();
             if self
                 .next_unique_id

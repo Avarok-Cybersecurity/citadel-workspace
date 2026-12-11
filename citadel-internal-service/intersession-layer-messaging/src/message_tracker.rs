@@ -52,6 +52,8 @@ pub struct MessageTracker<M: MessageMetadata, B: Backend<M>> {
     pub(crate) behind: bool,
     pub(crate) in_doubt: DashMap<M::PeerId, ()>,
     pub(crate) settled: std::sync::atomic::AtomicBool,
+    /// Queued rows on their way to new ids (renumber.rs).
+    pub(crate) moves: crate::move_plan::Moves<M>,
     pub backend: Arc<B>,
 }
 
@@ -74,6 +76,7 @@ where
             behind: false,
             in_doubt: Default::default(),
             settled: Default::default(),
+            moves: Default::default(),
             last_received_from: Default::default(),
             last_delivered: Default::default(),
             backend,
@@ -93,6 +96,7 @@ where
             crate::settle::STORE_IS_BEHIND,
             crate::settle::IN_DOUBT,
             crate::settle::SETTLED,
+            crate::move_plan::MOVING,
         ];
         let results = tracker.backend.load_values_batched(&keys).await?;
 
@@ -139,7 +143,8 @@ where
             }
         }
 
-        tracker.adopt_settling(results.get(8..).unwrap_or_default())?;
+        tracker.adopt_settling(results.get(8..11).unwrap_or_default())?;
+        tracker.adopt_moves(results.get(11).and_then(|bytes| bytes.as_ref()))?;
 
         let stored_sent_through: Option<DashMap<M::PeerId, M::MessageId>> = results
             .get(7)

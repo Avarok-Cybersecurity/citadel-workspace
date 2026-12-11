@@ -1,15 +1,22 @@
 //! Moving queued rows to new ids, past a frontier that overtook them.
 //!
-//! A row is copied under its new id and only then removed under its old one,
-//! so a crash between the two leaves the message queued twice, never not at
-//! all. The copy is a new message to the receiver, which delivers both; the
-//! layer above recognises its own message in the contents.
+//! One message is one message however the move ends. The whole of it is decided and stored first,
+//! as ONE value: which id each row gets, and through which id the ids before them are vacant. The
+//! rows move after that, under the numbering turn, and nothing is sent to the peer until they all
+//! have. A move cut short at any write is finished from that value, by the next cycle or the next
+//! start: a row is under its old id, under both, or under its new one, and each ends as one row at
+//! the id first chosen. So none is queued twice under two ids, and none falls behind one that was
+//! said after it. The counters are saved after the value, which counts as the rows it names
+//! (`planned`, read by `number_past_what_is_stored`).
 
 use crate::local_delivery::LocalDelivery;
-use crate::{Backend, MessageMetadata, UnderlyingSessionTransport, ILM};
+use crate::move_plan::Renumbered;
+use crate::{Backend, BackendError, MessageMetadata, UnderlyingSessionTransport, ILM};
 use citadel_io::tokio::sync::MutexGuard;
-use num::One;
 use serde::{Deserialize, Serialize};
+use std::collections::HashMap;
+
+type Failed<M> = BackendError<M>;
 
 impl<M, B, L, N> ILM<M, B, L, N>
 where
@@ -18,76 +25,145 @@ where
     L: LocalDelivery<M> + Send + Sync + 'static,
     N: UnderlyingSessionTransport<Message = M> + Send + Sync + 'static,
 {
-    /// Re-queues `rows` (in id order) for `to` under fresh ids above `floor`, under the caller's
-    /// turn, which it is handed: a send in between would take an id among them and be shown before rows written
-    /// earlier. Returns each row's old and new id.
-    pub(crate) async fn move_rows(
+    /// Moves `rows` (in id order), all that is queued for `peer`, to new ids above `floor`, and
+    /// has the peer told that the ids before them are vacant. Returns each row's old and new id.
+    pub(crate) async fn renumber(
         &self,
-        _turn: &MutexGuard<'_, u64>,
-        rows: Vec<M>,
-        to: M::PeerId,
-        floor: Option<M::MessageId>,
-    ) -> Vec<(M::MessageId, M::MessageId)> {
-        let mut moved = Vec::new();
-        for row in rows {
-            let next = self.tracker.next_id(to);
-            let id = floor.map_or(next, |floor| next.max(floor + M::MessageId::one()));
-            self.tracker.use_id(to, id);
-            let copy = M::construct_from_parts(row.source_id(), to, id, row.contents().clone());
-            if let Err(e) = self.backend.store_outbound(copy).await {
-                log::error!(target: "ism", "[ILM-RENUMBER] could not queue msg_id={} again as {id} for peer {to}; it stays queued as it was: {e:?}", row.message_id());
-                break;
-            }
-            if let Err(e) = self
-                .backend
-                .clear_message_outbound(row.destination_id(), row.message_id())
-                .await
-            {
-                log::error!(target: "ism", "[ILM-RENUMBER] msg_id={} is now queued twice, as {id} too: {e:?}", row.message_id());
-            }
-            moved.push((row.message_id(), id));
-        }
-        if let Err(e) = self.tracker.save_next_ids().await {
-            log::error!(target: "ism", "[ILM-RENUMBER] could not save the numbers given out; the next start reads them off the queue: {e:?}");
-        }
-        moved
+        turn: &MutexGuard<'_, u64>,
+        peer: M::PeerId,
+        rows: &[M],
+        floor: M::MessageId,
+    ) -> Result<Renumbered<M>, Failed<M>> {
+        let olds: Vec<_> = rows.iter().map(|row| row.message_id()).collect();
+        self.tracker.begin_move(turn, peer, &olds, floor).await?;
+        self.finish_move(turn, peer).await
     }
 
-    /// `peer`'s frontier (`acked`) is past rows this node never sent. They are
-    /// renumbered past it, in order, and any ids between the frontier and the
-    /// first of them are declared vacant so the peer does not wait on them.
+    /// Finishes what a move of `peer`'s rows left undone, if anything. Returns each row's old and
+    /// new id, for the fan-out record, which is moved once the turn is let go (fanout_ilm.rs): a
+    /// stop before that leaves it under the old ids, and the new ids' acknowledgements are
+    /// reported as direct deliveries of the same contents (acknowledged.rs).
+    pub(crate) async fn finish_move(
+        &self,
+        _turn: &MutexGuard<'_, u64>,
+        peer: M::PeerId,
+    ) -> Result<Renumbered<M>, Failed<M>> {
+        let Some(decided) = self.tracker.moves.by_peer.get(&peer).map(|m| m.clone()) else {
+            return Ok(Vec::new());
+        };
+        let queued = self.backend.get_pending_outbound().await?;
+        let rows: HashMap<M::MessageId, M> = queued
+            .into_iter()
+            .filter(|row| row.destination_id() == peer)
+            .map(|row| (row.message_id(), row))
+            .collect();
+        for (old, new) in &decided.ids {
+            let Some(row) = rows.get(old) else {
+                continue;
+            };
+            if !rows.contains_key(new) {
+                let contents = row.contents().clone();
+                let moved = M::construct_from_parts(row.source_id(), peer, *new, contents);
+                self.backend.store_outbound(moved).await?;
+            }
+            self.backend.clear_message_outbound(peer, *old).await?;
+        }
+        self.tracker
+            .record_vacated_through(peer, decided.vacant_through)
+            .await?;
+        let _done = self.tracker.moves.by_peer.remove(&peer);
+        if let Err(e) = self.tracker.store_moves().await {
+            let _back = self.tracker.moves.by_peer.insert(peer, decided);
+            return Err(e);
+        }
+        Ok(decided.ids)
+    }
+
+    /// Before anything is sent: what the previous run had begun.
+    pub(crate) async fn finish_moves(&self) -> Result<(), Failed<M>> {
+        let peers: Vec<_> = self
+            .tracker
+            .moves
+            .by_peer
+            .iter()
+            .map(|m| *m.key())
+            .collect();
+        if peers.is_empty() {
+            return Ok(());
+        }
+        // None once another instance numbers for this store: that one finishes them.
+        let Some(turn) = self.numbering.wait().await else {
+            return Ok(());
+        };
+        let mut moved = Vec::new();
+        for peer in peers {
+            moved.push((peer, self.finish_move(&turn, peer).await?));
+        }
+        drop(turn);
+        self.fanout_moved(moved).await;
+        Ok(())
+    }
+
+    /// The outbound cycle found `peer`'s rows in the middle of a move: nothing of them goes out
+    /// until it is finished.
+    pub(crate) async fn go_on_moving(&self, peer: M::PeerId) -> Result<(), Failed<M>> {
+        let Some(turn) = self.numbering.wait().await else {
+            return Ok(());
+        };
+        let moved = self.finish_move(&turn, peer).await?;
+        drop(turn);
+        self.fanout_moved(vec![(peer, moved)]).await;
+        Ok(())
+    }
+
+    pub(crate) async fn fanout_moved(&self, moved: Vec<(M::PeerId, Renumbered<M>)>) {
+        for (peer, ids) in moved {
+            for (old, new) in ids {
+                self.fanout_renumbered(peer, old, new).await;
+            }
+        }
+    }
+
+    /// `peer`'s frontier (`acked`) is past rows this node never sent. All that is queued for it
+    /// but those it has (`covered`) are renumbered past it, in order, and any ids between the
+    /// frontier and the first of them are declared vacant so the peer does not wait on them.
     pub(crate) async fn renumber_overtaken(
         &self,
         peer: M::PeerId,
-        rows: Vec<M>,
+        covered: &[M::MessageId],
         acked: M::MessageId,
     ) {
-        let count = rows.len();
         // None once another instance numbers for this store: that one moves them.
         let Some(turn) = self.numbering.wait().await else {
             return;
         };
-        let moved = self.move_rows(&turn, rows, peer, Some(acked)).await;
-        let Some((_, first)) = moved.first().copied() else {
-            return;
-        };
-        log::warn!(target: "ism", "[ILM-RENUMBER] peer {peer}'s frontier {acked} was past {count} unsent message(s); sending them again from msg_id={first}");
-        let vacant_through = first - M::MessageId::one();
-        if vacant_through > acked {
-            if let Err(e) = self
-                .tracker
-                .record_vacated_through(peer, vacant_through)
-                .await
-            {
-                log::error!(target: "ism", "[ILM-RENUMBER] could not record the vacant ids through {vacant_through} for peer {peer}: {e:?}");
+        // Read under the turn: a row queued after the cycle read the queue is moved too, or it
+        // would keep an id below theirs and go out first.
+        let moved = match self.move_all_but(&turn, peer, covered, acked).await {
+            Ok(moved) => moved,
+            Err(e) => {
+                log::error!(target: "ism", "[ILM-RENUMBER] could not move the messages for peer {peer} past {acked}; the next cycle goes on with it: {e:?}");
+                return;
             }
-        }
-        // After the turn: a send holds the fan-out record while it waits for one. A stop in
-        // between leaves the record under the old ids, and the new ids' acknowledgements are
-        // reported as direct deliveries of the same contents (acknowledged.rs).
+        };
         drop(turn);
-        for (old, new) in moved {
-            self.fanout_renumbered(peer, old, new).await;
-        }
+        log::warn!(target: "ism", "[ILM-RENUMBER] peer {peer}'s frontier {acked} was past unsent messages; {} go out under new ids", moved.len());
+        self.fanout_moved(vec![(peer, moved)]).await;
+    }
+
+    async fn move_all_but(
+        &self,
+        turn: &MutexGuard<'_, u64>,
+        peer: M::PeerId,
+        covered: &[M::MessageId],
+        acked: M::MessageId,
+    ) -> Result<Renumbered<M>, Failed<M>> {
+        let queued = self.backend.get_pending_outbound().await?;
+        let mut rows: Vec<M> = queued
+            .into_iter()
+            .filter(|row| row.destination_id() == peer && !covered.contains(&row.message_id()))
+            .collect();
+        rows.sort_by_key(|row| row.message_id());
+        self.renumber(turn, peer, &rows, acked).await
     }
 }
