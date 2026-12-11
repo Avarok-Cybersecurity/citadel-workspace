@@ -6,7 +6,7 @@
 //! encoder wrote (tests/fixtures/p2p_commands).
 
 use super::cbor::Value;
-use citadel_internal_service_types::{Attachment, MessageType};
+use citadel_internal_service_types::{Attachment, LinkPreview, MessageType};
 
 /// The envelope fields of a `MessagingLayerCommand`.
 #[derive(Debug, Clone, PartialEq)]
@@ -21,6 +21,7 @@ pub(crate) struct Envelope {
     pub message_type: MessageType,
     pub document_id: Option<String>,
     pub document_title: Option<String>,
+    pub link_preview: Option<LinkPreview>,
 }
 
 /// What an arriving command means to the conversation store.
@@ -128,6 +129,7 @@ fn envelope(payload: &Value) -> Option<Envelope> {
         message_type: message_type(payload.get("message_type").and_then(Value::as_str)),
         document_id: string(payload.get("document_id")),
         document_title: string(payload.get("document_title")),
+        link_preview: payload.get(card::KEY).and_then(card::read),
     })
 }
 
@@ -207,6 +209,9 @@ pub(crate) fn read(bytes: &[u8]) -> Option<Inbound> {
         _ => Inbound::ForAWindow,
     })
 }
+
+#[path = "command_card.rs"]
+mod card;
 
 #[path = "command_build.rs"]
 mod build;

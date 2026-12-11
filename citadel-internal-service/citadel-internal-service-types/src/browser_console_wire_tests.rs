@@ -9,7 +9,7 @@ use uuid::Uuid;
 
 fn greeting(browser_console: bool) -> ServiceConnectionAccepted {
     let InternalServiceResponse::ServiceConnectionAccepted(greeting) =
-        ServiceConnectionAccepted::greeting(Uuid::nil(), false, false, browser_console)
+        ServiceConnectionAccepted::greeting(Uuid::nil(), false, false, browser_console, false)
     else {
         panic!("not a greeting")
     };

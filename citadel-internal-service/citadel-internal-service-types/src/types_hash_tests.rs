@@ -10,7 +10,7 @@ fn the_hash_is_a_sha3_256_digest() {
 #[test]
 fn the_greeting_says_this_builds_types_hash() {
     let InternalServiceResponse::ServiceConnectionAccepted(greeting) =
-        ServiceConnectionAccepted::greeting(Uuid::nil(), false, false, false)
+        ServiceConnectionAccepted::greeting(Uuid::nil(), false, false, false, false)
     else {
         panic!("the greeting is ServiceConnectionAccepted");
     };

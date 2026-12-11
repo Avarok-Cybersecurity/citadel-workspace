@@ -11,7 +11,7 @@ use super::envelope::{raw_envelope, received, wire_bytes};
 use super::io::ConversationIo;
 use super::store_mutations::{Revised, Revision};
 use citadel_internal_service_types::{
-    Attachment, ConversationEventKind, ConversationMessage, MessageStatus, MessageType,
+    Attachment, ConversationEventKind, ConversationMessage, LinkPreview, MessageStatus, MessageType,
 };
 use uuid::Uuid;
 
@@ -24,6 +24,7 @@ pub(crate) struct Outgoing {
     pub attachments: Option<Vec<Attachment>>,
     pub document_id: Option<String>,
     pub document_title: Option<String>,
+    pub link_preview: Option<LinkPreview>,
     /// Echoed on the Appended event, so the asking window knows its bubble.
     pub request_id: Option<Uuid>,
 }
@@ -57,6 +58,8 @@ impl Engine {
             message_type: out.message_type,
             document_id: out.document_id,
             document_title: out.document_title,
+            // One too large for a peer to keep is left out; the message is what matters.
+            link_preview: out.link_preview.filter(LinkPreview::is_within_limits),
         };
         let timestamp = io.now_ms();
         let message = ConversationMessage {

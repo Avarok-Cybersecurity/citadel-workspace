@@ -1,6 +1,6 @@
 //! Building the P2P commands the agent sends, as the UI's constructors build them.
 
-use super::{message_type_name, opt_text, AckKind, Envelope};
+use super::{card, message_type_name, opt_text, AckKind, Envelope};
 use crate::kernel::conversations::cbor::Value;
 
 /// `createMessagingLayerCommand(layer, ...)`.
@@ -23,27 +23,29 @@ pub(crate) fn messaging_layer(layer: Value, e: &Envelope) -> Vec<u8> {
     let mentions = e.mentions.as_ref().map_or(Value::Undefined, |list| {
         Value::Array(list.iter().map(|m| Value::text(m.clone())).collect())
     });
+    let mut payload = vec![
+        ("layer", layer),
+        ("sender_cid", Value::bigint(e.sender_cid)),
+        ("recipient_cid", Value::bigint(e.recipient_cid)),
+        ("message_id", Value::text(e.message_id.clone())),
+        ("index", Value::number(e.index)),
+        ("reply_to", opt_text(&e.reply_to)),
+        ("mentions", mentions),
+        ("attachments", attachments),
+        (
+            "message_type",
+            Value::text(message_type_name(e.message_type)),
+        ),
+        ("document_id", opt_text(&e.document_id)),
+        ("document_title", opt_text(&e.document_title)),
+    ];
+    // Present only when there is one, so a message without a card is the bytes it always was.
+    if let Some(preview) = &e.link_preview {
+        payload.push((card::KEY, card::write(preview)));
+    }
     Value::object(vec![
         ("type", Value::text("MessagingLayerCommand")),
-        (
-            "payload",
-            Value::object(vec![
-                ("layer", layer),
-                ("sender_cid", Value::bigint(e.sender_cid)),
-                ("recipient_cid", Value::bigint(e.recipient_cid)),
-                ("message_id", Value::text(e.message_id.clone())),
-                ("index", Value::number(e.index)),
-                ("reply_to", opt_text(&e.reply_to)),
-                ("mentions", mentions),
-                ("attachments", attachments),
-                (
-                    "message_type",
-                    Value::text(message_type_name(e.message_type)),
-                ),
-                ("document_id", opt_text(&e.document_id)),
-                ("document_title", opt_text(&e.document_title)),
-            ]),
-        ),
+        ("payload", Value::object(payload)),
     ])
     .encode()
 }

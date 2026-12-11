@@ -35,7 +35,11 @@ mod app_session;
 pub use app_session::*;
 mod handover;
 mod identity;
+mod link_preview;
 pub use identity::*;
+pub use link_preview::{
+    LinkPreview, LinkPreviewFailure, LinkPreviewImage, LinkPreviewRefusal, LinkPreviewResponse,
+};
 mod peer_identity;
 pub use peer_identity::*;
 mod account_devices;
@@ -402,6 +406,10 @@ pub struct ServiceConnectionAccepted {
     /// An agent without this would queue a note to the account's own CID, so a window offers
     /// the scratchpad only when it is true.
     pub notes_to_self: bool,
+    /// This agent fetches link previews (`FetchLinkPreview`) and carries them with messages
+    /// (`ConversationSend.link_preview`). An older agent does not say, which reads as false.
+    #[serde(default)]
+    pub link_previews: bool,
     /// This agent's `TYPES_HASH`. A page compares it with its WASM client's and,
     /// when they differ, says the two are out of step before anything fails to
     /// decode.
@@ -411,12 +419,14 @@ pub struct ServiceConnectionAccepted {
 impl ServiceConnectionAccepted {
     /// What this agent says first on every socket: it stages browser uploads, supervises
     /// peer connections when `supervises_p2p`, offers a native file dialog when
-    /// `native_picker`, and takes console lines when `browser_console`.
+    /// `native_picker`, takes console lines when `browser_console`, and fetches link previews
+    /// when `link_previews`.
     pub fn greeting(
         connection: Uuid,
         supervises_p2p: bool,
         native_picker: bool,
         browser_console: bool,
+        link_previews: bool,
     ) -> InternalServiceResponse {
         InternalServiceResponse::ServiceConnectionAccepted(Self {
             cid: 0,
@@ -427,6 +437,7 @@ impl ServiceConnectionAccepted {
             browser_console,
             apps: true,
             notes_to_self: true,
+            link_previews,
             types_hash: TYPES_HASH.to_string(),
         })
     }
@@ -1348,6 +1359,8 @@ pub enum InternalServiceResponse {
     AppFetchStreamChunk(AppFetchStreamChunk),
     AppFetchStreamEnd(AppFetchStreamEnd),
     AppNetUsage(AppNetUsage),
+    LinkPreviewResponse(LinkPreviewResponse),
+    LinkPreviewFailure(LinkPreviewFailure),
     AppKvResponse(AppKvResponse),
     AppKvFailure(AppKvFailure),
     AppsAgentSettings(AppsAgentSettings),
@@ -2045,6 +2058,11 @@ pub enum InternalServiceRequest {
         attachments: Option<Vec<Attachment>>,
         document_id: Option<String>,
         document_title: Option<String>,
+        /// The card for a link in `content`, from this account's own `FetchLinkPreview`. One
+        /// outside `LinkPreview::is_within_limits` is left out, and the message still goes.
+        #[serde(default)]
+        #[cfg_attr(feature = "typescript", ts(optional = nullable))]
+        link_preview: Option<LinkPreview>,
         #[cfg_attr(feature = "typescript", ts(type = "SecurityLevel"))]
         security_level: SecurityLevel,
     },
@@ -2276,6 +2294,16 @@ pub enum InternalServiceRequest {
         #[cfg_attr(feature = "typescript", ts(type = "bigint"))]
         cid: u64,
         entries: Vec<BrowserConsoleEntry>,
+    },
+    /// Read `url`'s title and picture for the message being written: the sender's own agent
+    /// asks the site, so no recipient ever does. Outbound only, https and public addresses
+    /// only (kernel/link_preview). Answered with `LinkPreviewResponse` or `LinkPreviewFailure`.
+    FetchLinkPreview {
+        request_id: Uuid,
+        #[cfg_attr(feature = "typescript", ts(type = "bigint"))]
+        cid: u64,
+        #[debug(with = plaintext_debug_fmt)]
+        url: String,
     },
     /// An app's host egress (`net.host`), outbound from this agent only; see `apps_net.rs`.
     /// Answered with `AppFetchResponse`, or with `stream` by `AppFetchStreamHead`, chunks
@@ -2901,6 +2929,7 @@ impl InternalServiceRequest {
             Self::SignInManagement { cid, .. } => Some(*cid),
             Self::IdentityBinding { cid, .. } => Some(*cid),
             Self::BrowserConsole { cid, .. } => Some(*cid),
+            Self::FetchLinkPreview { cid, .. } => Some(*cid),
             Self::AppFetch { cid, .. }
             | Self::AppFetchCredit { cid, .. }
             | Self::AppFetchCancel { cid, .. }

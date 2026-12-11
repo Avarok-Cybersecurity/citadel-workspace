@@ -40,6 +40,9 @@ mod engine_fake;
 #[path = "engine_tests.rs"]
 mod engine_tests;
 #[cfg(test)]
+#[path = "engine_tests_card.rs"]
+mod engine_tests_card;
+#[cfg(test)]
 #[path = "engine_tests_delivery.rs"]
 mod engine_tests_delivery;
 #[cfg(test)]

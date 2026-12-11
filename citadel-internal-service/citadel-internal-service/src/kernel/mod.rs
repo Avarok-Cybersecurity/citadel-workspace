@@ -55,6 +55,7 @@ pub mod identity;
 pub(crate) mod ilm;
 mod inbound_connect;
 pub mod kept_sessions;
+pub(crate) mod link_preview;
 pub(crate) mod media;
 pub mod multipath;
 pub(crate) mod peer_path;
@@ -195,6 +196,9 @@ pub struct CitadelWorkspaceService<T, R: Ratchet> {
     pub(crate) telemetry: Option<Arc<crate::telemetry::TelemetryUplink>>,
     /// Citadel apps: host egress, `local` storage, the internal-HTTP relay (kernel/apps).
     pub(crate) apps: Arc<apps::AppsHost>,
+    /// What reads a linked page for its preview (kernel/link_preview); `None` until the agent
+    /// binary configures outbound requests (`with_app_net`), and always in a page.
+    pub(crate) link_previews: Option<Arc<dyn link_preview::PreviewLinks>>,
     /// The portable identity, when the binary configured its ports (kernel/identity).
     pub(crate) identity: Option<Arc<identity::IdentityHost>>,
     /// How apps' `citadel.session` servers are discovered, when the binary configured it
@@ -258,6 +262,7 @@ impl<T, R: Ratchet> Clone for CitadelWorkspaceService<T, R> {
             server_frames: self.server_frames.clone(),
             telemetry: self.telemetry.clone(),
             apps: self.apps.clone(),
+            link_previews: self.link_previews.clone(),
             identity: self.identity.clone(),
             app_sessions: self.app_sessions.clone(),
             messengers: self.messengers.clone(),
@@ -323,6 +328,7 @@ impl<T: IOInterface, R: Ratchet> CitadelWorkspaceService<T, R> {
             )),
             telemetry: None,
             apps: Default::default(),
+            link_previews: None,
             identity: None,
             app_sessions: None,
             messengers: None,
@@ -361,7 +367,8 @@ impl<T: IOInterface, R: Ratchet> CitadelWorkspaceService<T, R> {
         self
     }
 
-    /// Answer apps' host egress (`AppFetch`) under `config` (kernel/apps/net), asking each
+    /// Make outbound requests under `config`: link previews (kernel/link_preview), and apps'
+    /// host egress (`AppFetch`, kernel/apps/net), asking each
     /// session's server what an install may reach in `authority`'s encoding. A service that
     /// never calls this, or calls it with no page origin, refuses every `AppFetch` as
     /// `NotConfigured`. Native only: the in-page agent's egress is the page's own `fetch`.
@@ -371,6 +378,8 @@ impl<T: IOInterface, R: Ratchet> CitadelWorkspaceService<T, R> {
         config: apps::AppNetConfig,
         authority: Arc<dyn apps::HostNetAuthority>,
     ) -> Self {
+        self.link_previews = link_preview::LinkPreviews::new(&config, apps::net::system_ports())
+            .map(|previews| Arc::new(previews) as Arc<dyn link_preview::PreviewLinks>);
         self.apps = Arc::new(apps::AppsHost::with_net(config, authority));
         self
     }
@@ -975,6 +984,7 @@ impl<T: IOInterface + Sync, R: Ratchet> NetKernel<R> for CitadelWorkspaceService
                     self.telemetry
                         .as_ref()
                         .is_some_and(|uplink| uplink.takes_browser_console()),
+                    self.link_previews.is_some(),
                 );
             }
             Ok(())

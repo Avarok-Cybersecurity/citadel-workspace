@@ -214,6 +214,7 @@ pub async fn delivered_to(
             attachments: None,
             document_id: None,
             document_title: None,
+            link_preview: None,
             security_level: SecurityLevel::Standard,
         },
     )

@@ -48,6 +48,7 @@ impl Engine {
                 attachments,
                 document_id,
                 document_title,
+                link_preview,
                 security_level: _,
             } => {
                 let out = Outgoing {
@@ -58,6 +59,7 @@ impl Engine {
                     attachments,
                     document_id,
                     document_title,
+                    link_preview,
                     request_id: Some(request_id),
                 };
                 updated(
