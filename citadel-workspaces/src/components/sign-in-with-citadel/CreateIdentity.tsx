@@ -3,6 +3,7 @@
  * `IdentityCreate`, then the recovery-phrase confirmation): choose an unlock password, write the
  * 24 words down, type three of them back.
  */
+import { IDENTITY_PASSWORD_ACCOUNT, PasswordAccountField } from '@/components/ui/password-account-field';
 import { useState, type FormEvent } from 'react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -25,6 +26,7 @@ export function CreateIdentityForm({ busy, error, onCreate, onCancel }: {
   };
   return (
     <form onSubmit={submit} className="grid gap-3" data-testid="sign-in-create-identity" noValidate>
+      <PasswordAccountField account={IDENTITY_PASSWORD_ACCOUNT} />
       <p className="text-sm text-muted-foreground">
         Your identity lives in the Citadel Agent on this computer. Choose a password to lock it; you will type it each time you sign in to an app.
       </p>

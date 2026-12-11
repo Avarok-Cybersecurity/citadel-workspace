@@ -13,7 +13,7 @@ import type { World } from '@/lib/sign-in/__tests__/helpers';
 import type { FakeAccount } from '@/lib/sign-in/__tests__/fake-agent';
 import type { SignInFactors } from '@/lib/sign-in/types';
 import type { Admission } from '@/lib/admission';
-import type { SignedOutSession } from 'citadel-workspace-client-ts';
+import type { SessionInformation, SignedOutSession } from 'citadel-workspace-client-ts';
 
 export const loginWorld: {
   w: World; postAuth: Mock; messaging: Mock;
@@ -27,8 +27,10 @@ export const loginWorld: {
   accountServers: Map<string, string>;
   /** Accounts the agent says the server signed out (GetSessions' signed_out). */
   signedOut: SignedOutSession[];
+  /** Sessions the agent holds open (GetSessions' sessions). */
+  live: SessionInformation[];
 } = {
-  w: undefined as unknown as World, postAuth: vi.fn(), messaging: vi.fn(), discovered: null, discoveredByServer: new Map<string, Admission>(), pageWorkspace: undefined, accountServers: new Map<string, string>(), signedOut: [],
+  w: undefined as unknown as World, postAuth: vi.fn(), messaging: vi.fn(), discovered: null, discoveredByServer: new Map<string, Admission>(), pageWorkspace: undefined, accountServers: new Map<string, string>(), signedOut: [], live: [],
 };
 
 /** Discovery is a fetch to the control plane: answered here from `loginWorld.discovered`. */
@@ -53,6 +55,8 @@ export async function websocketServiceDouble(orig: () => Promise<Record<string, 
       connect: ((id: string, user: string, server: string, f: SignInFactors): Promise<void> => ops().connect(id, user, server, f)) as never,
       register: ((id: string, user: string, pw: string, name: string, addr: string, token: string | null): Promise<void> =>
         ops().register(id, user, pw, name, addr, token)) as never,
+      // Held by this connection once joined or moved here: re-asserting it is always allowed.
+      claimSession: (async (): Promise<void> => undefined) as never,
       disconnect: ((cid: bigint): Promise<void> => loginWorld.w.agent.send({ Disconnect: { request_id: 'bye', cid } })) as never,
       sendRequest: ((r: Record<string, unknown>): Promise<void> => loginWorld.w.agent.send(r)) as never,
       sendMessage: ((r: Record<string, unknown>): Promise<void> => loginWorld.w.agent.send(r)) as never,
@@ -71,8 +75,8 @@ export const connectionDouble = async (orig: () => Promise<Record<string, unknow
       loginWorld.w.agent.accounts.map((a: FakeAccount) => ({ cid: a.cid, username: a.username, server_address: 'bench.work.avarok.net' }))) as never,
     handleAuthSuccess: (async (): Promise<void> => undefined) as never,
     waitForReady: (async (): Promise<void> => undefined) as never,
-    getActiveSessionsResult: (async (): Promise<{ ok: true; sessions: never[]; signedOut: SignedOutSession[] }> =>
-      ({ ok: true, sessions: [], signedOut: loginWorld.signedOut })) as never,
+    getActiveSessionsResult: (async (): Promise<{ ok: true; sessions: SessionInformation[]; signedOut: SignedOutSession[] }> =>
+      ({ ok: true, sessions: loginWorld.live, signedOut: loginWorld.signedOut })) as never,
   }),
   };
 };

@@ -5,6 +5,7 @@
  */
 import { AdmissionRefusal, admissionReasonOf, type AdmissionReason } from '@/lib/admission/refusal';
 import { signInServerReasonOf, SignInServerRefusal, type SignInServerReason } from '@/lib/sessions/sign-in-server';
+import { isRefusedDevice, RefusedDevice } from '@/lib/sign-in/refused-device';
 import type { ConnectOutcome } from './await-connect-outcome';
 import { versionRefusalCopyOf } from './version-refusal-copy';
 
@@ -12,7 +13,9 @@ import { versionRefusalCopyOf } from './version-refusal-copy';
 export const UNKNOWN_REASON_COPY: string =
   'This page is older than the Citadel agent on this computer and cannot act on its answer. Reload the page to update it.';
 
+/** The refusal as the error to show. A server that says only words, and no code, is read by them. */
 export function connectRefusal(outcome: Extract<ConnectOutcome, { kind: 'failed' }>, username: string): Error {
+  if (isRefusedDevice(outcome.message)) return new RefusedDevice(username);
   if (outcome.reasonCode === 'unknown') return new Error(UNKNOWN_REASON_COPY);
   const update: string | null = versionRefusalCopyOf(outcome.reasonCode, outcome.message);
   if (update !== null) return new Error(update);

@@ -19,6 +19,7 @@ import { AGENT_START_RETRY } from '@/lib/connection/constants';
 import { sessionsHaveBeenRead } from '@/lib/connection/sessions-read-state';
 import { agentMode } from '@/lib/mobile-onboarding/agent-mode';
 import { expectedSession, KEPT_SESSION_RETRY, type ExpectedSession } from '@/lib/sessions/expected-session';
+import type { OwnKeyReturn } from '@/lib/device-pairing/return-with-own-key';
 import { ConnectionManager } from '@/lib/connection';
 import { postAuthSetup } from '@/lib/post-auth-setup';
 import { setSelectedUser, getSelectedUser, clearSelectedUser , type TabUserContext } from '@/lib/tab-context';
@@ -166,6 +167,7 @@ useEffect(() => {
         // each attempt reads it again, so an installed agent ends the wait as soon as it is known.
         expected: async (): Promise<ExpectedSession | null> => (agentMode.get() === 'loopback' ? null
           : expectedSession(await getSelectedUser(), sessionsHaveBeenRead() ? connectionManager.getStoredSessionsArray() : null)),
+        returnWithOwnKey: async (e: ExpectedSession): Promise<OwnKeyReturn> => (await import('@/lib/device-pairing/return-with-own-key')).returnWithOwnKey(e),
         selection: getSelectedUser,
         clearSelection: clearSelectedUser,
         select: (session: SessionInformation) => setSelectedUser({

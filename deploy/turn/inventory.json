@@ -1,0 +1,25 @@
+{
+  "$comment": "The relay servers that exist: what deploy/turn renders their configuration from. Which of them members are given is TURN_POOL in deploy/tenant-worker/wrangler.toml. Times are UTC and differ per server, so an update never takes both down together.",
+  "realm": "turn.avarok.net",
+  "usage_url": "https://work.avarok.net/api/turn-usage",
+  "servers": [
+    {
+      "id": "turn1",
+      "host": "turn1.avarok.net",
+      "ipv4": "15.204.112.112",
+      "ipv6": "2604:2dc0:202:300::3b2d",
+      "ipv6_gateway": "2604:2dc0:202:300::1",
+      "upgrade_at": "07:00",
+      "reboot_at": "08:00"
+    },
+    {
+      "id": "turn2",
+      "host": "turn2.avarok.net",
+      "ipv4": "15.204.113.74",
+      "ipv6": "2604:2dc0:202:300::3b2e",
+      "ipv6_gateway": "2604:2dc0:202:300::1",
+      "upgrade_at": "09:00",
+      "reboot_at": "10:00"
+    }
+  ]
+}

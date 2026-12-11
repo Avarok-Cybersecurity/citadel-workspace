@@ -12,13 +12,16 @@
  *      counts only, logged and kept in D1, warning while any legacy Argon2 account remains;
  *   5. for a comp grant, records each spend-alarm threshold reached (control/coupon-alarm.mjs) once
  *      per period and metric, and logs it. Nothing is cut: an unmetered grant's relay is neither
- *      reported nor billed, and a trial's is recorded but not billed, as a free tenant's is.
+ *      reported nor billed, and a trial's is recorded but not billed, as a free tenant's is;
+ *   6. warns when our relay servers measured clearly more than the tenant's agents reported
+ *      (control/turn/usage.mjs). What is billed stays what was reported.
  * The object is authoritative for its own limits; a missed run delays a report, nothing more.
  * The registry's entitlements include a grant's `unlimited`, so drift repair keeps a grant.
  */
 import { AUTH_VERSION_KEYS } from "./auth-versions.mjs";
 import { COUPONS, entitlements, METERING, OVERAGE_EVENT, overageBilledOn, overageSoldWith } from "./plans.mjs";
 import { alarmsOf } from "./coupon-alarm.mjs";
+import { measuredFor, underReported } from "./turn/usage.mjs";
 import { periodAt, relayBytes } from "./meter.mjs";
 import { stripe } from "./stripe.mjs";
 
@@ -30,11 +33,11 @@ export function overageGb(bytes, includedGb) {
   return Math.max(0, Math.floor(bytes / METERING.gb_bytes) - includedGb);
 }
 
-export async function runMonitor(io, cfg) {
+export async function runMonitor(io, cfg, turn) {
   const failures = [];
   for (const row of await io.store.active()) {
     try {
-      await monitorTenant(io, cfg, row);
+      await monitorTenant(io, cfg, turn, row);
     } catch (e) {
       failures.push(`${row.slug}: ${e?.message ?? e}`);
     }
@@ -43,7 +46,7 @@ export async function runMonitor(io, cfg) {
   if (failures.length) throw new Error(`usage monitor: ${failures.length} tenant(s) failed: ${failures.join("; ")}`);
 }
 
-async function monitorTenant(io, cfg, row) {
+async function monitorTenant(io, cfg, turn, row) {
   const object = io.tenant(row.slug);
   const want = entitlements(row);
   const seen = await object.usage();
@@ -55,6 +58,8 @@ async function monitorTenant(io, cfg, row) {
   if (row.grant_id !== null) await alarms(io, row, want, seen, counts);
   if (want.relay_unmetered) return;
   for (const period of seen.periods) {
+    const measured = await measuredFor(io, turn.servers, row.tenant_id, period);
+    if (underReported(measured, period.turn_bytes)) console.warn(`[monitor] ${row.slug}: our relays carried ${measured} bytes and its agents reported ${period.turn_bytes}`);
     const overage = overageGb(relayBytes(period), want.relay_gb_included);
     const sent = await io.usage.record(row.tenant_id, period, want.relay_gb_included, overage, io.now());
     if (sent.pending === null && overage <= sent.reported) continue;

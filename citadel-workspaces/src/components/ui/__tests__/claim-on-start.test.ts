@@ -7,6 +7,7 @@
 import { describe, it, expect } from 'vitest';
 import { claimOnStart, type StartClaim, type StartClaimIO, type StartRetry } from '../claim-on-start';
 import type { ExpectedSession } from '@/lib/sessions/expected-session';
+import type { OwnKeyReturn } from '@/lib/device-pairing/return-with-own-key';
 import type { ActiveSessionsResult } from '@/lib/connection/queries';
 import type { ClaimOutcome } from '@/lib/sessions/claim-session';
 import type { SessionInformation, SignedOutSession } from 'citadel-workspace-client-ts';
@@ -17,6 +18,9 @@ const RETRY: StartRetry = { maxAttempts: 4, baseDelayMs: 1000, maxDelayMs: 8000 
 
 // Test policy: short, and unlike RETRY, so a test can tell which schedule was slept.
 const WAIT: StartRetry = { maxAttempts: 5, baseDelayMs: 250, maxDelayMs: 4000 };
+
+/** Where in the recorded waits the device's own key was used. */
+const OWN_KEY_MARK: number = -1;
 
 interface Recorded { io: StartClaimIO; sleeps: number[]; selected: SessionInformation[]; forgotten: () => number }
 
@@ -32,6 +36,8 @@ function agent(answers: {
   /** The query from which the agent lists `sessions`; before it, it answers an empty list. */
   listedFrom?: number;
   signedOut?: SignedOutSession[];
+  /** What this device's own key does; `listedFrom` is then the query after it. */
+  ownKey?: OwnKeyReturn;
 }): Recorded {
   let readyCalls: number = 0;
   let queryCalls: number = 0;
@@ -46,6 +52,7 @@ function agent(answers: {
       return { ok: true, sessions: listed ? answers.sessions ?? [ALICE] : [], signedOut: answers.signedOut ?? [] };
     },
     expected: async (): Promise<ExpectedSession | null> => answers.expected ?? null,
+    returnWithOwnKey: async (): Promise<OwnKeyReturn> => { sleeps.push(OWN_KEY_MARK); return answers.ownKey ?? { kind: 'no-key' }; },
     selection: async (): Promise<null> => null,
     clearSelection: async (): Promise<void> => {},
     select: async (s: SessionInformation): Promise<void> => { selected.push(s); },
@@ -137,7 +144,7 @@ describe('a session the in-page agent is still signing in', () => {
   it('is reported as not back, never as nothing to claim, when the wait runs out', async () => {
     const a: Recorded = agent({ expected: EXPECTED, sessions: [] });
     expect(await claimOnStart(a.io, RETRY, WAIT)).toEqual({ kind: 'not-back-yet', expected: EXPECTED });
-    expect(a.sleeps).toEqual([250, 500, 1000, 2000]);
+    expect(a.sleeps).toEqual([250, 500, 1000, OWN_KEY_MARK, 2000]);
   });
 
   it('ends the wait at once when the agent says the server signed it out', async () => {
@@ -155,5 +162,17 @@ describe('a session the in-page agent is still signing in', () => {
     let asked: number = 0;
     const io: StartClaimIO = { ...a.io, activeSessions: async () => (++asked === 2 ? { ok: false, sessions: [], signedOut: [] } : answered()) };
     expect((await claimOnStart(io, RETRY, WAIT)).kind).toBe('claimed');
+  });
+
+  it('signs in with a key this device holds, once a kept sign-in has had its time, and claims that', async () => {
+    const a: Recorded = agent({ expected: EXPECTED, listedFrom: 5, ownKey: { kind: 'signed-in' } });
+    expect((await claimOnStart(a.io, RETRY, WAIT)).kind).toBe('claimed');
+    // Asked again at once: the sign-in was the wait.
+    expect(a.sleeps).toEqual([250, 500, 1000, OWN_KEY_MARK]);
+  });
+
+  it('asks for a sign-in, with the reason, when the server does not take that key', async () => {
+    const a: Recorded = agent({ expected: EXPECTED, sessions: [], ownKey: { kind: 'refused', reason: 'removed' } });
+    expect(await claimOnStart(a.io, RETRY, WAIT)).toEqual({ kind: 'session-ended', username: 'alice0924', server: 'acme.work.example.net', reason: 'removed' });
   });
 });

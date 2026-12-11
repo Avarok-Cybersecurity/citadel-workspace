@@ -50,6 +50,8 @@ export class FakeAgent {
   keysDisabled: boolean = false;
   /** The next Register fails with this message (an agent or server fault), once. */
   failNextRegister: string | null = null;
+  /** The server refuses every Connect with these words, before it looks at a factor. */
+  refuseConnects: string | null = null;
   private readonly pending: Map<string, Pending> = new Map<string, Pending>();
   private nextFactor: number = 10;
   private nextPhrase: number = 0;
@@ -148,6 +150,7 @@ export class FakeAgent {
   private async connect(body: Req): Promise<void> {
     const requestId: string = body.request_id as string;
     const fail = (): void => this.emit('ConnectFailure', { cid: 0n, request_id: requestId, message: 'authentication failed' });
+    if (this.refuseConnects !== null) { this.emit('ConnectFailure', { cid: 0n, request_id: requestId, message: this.refuseConnects }); return; }
     const admission: string | null = this.admission.check(body.admission_token);
     if (admission) { this.emit('ConnectFailure', { cid: 0n, request_id: requestId, message: 'A human check is required', reason_code: admission, ...this.admission.published(admission) }); return; }
     const account: FakeAccount | undefined = this.accounts.find((a) => a.username === body.username);

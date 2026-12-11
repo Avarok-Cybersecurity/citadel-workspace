@@ -1,3 +1,4 @@
+import { PasswordAccountField } from '@/components/ui/password-account-field';
 import { CitadelLogo } from '@/components/brand/CitadelLogo';
 import { useDialogOverlay } from '@/hooks/use-dialog-overlay';
 import { Button } from "@/components/ui/button";
@@ -96,6 +97,7 @@ export const ServerConnect = ({ onNext, onCancel, defaultServer, title, initialA
           </CardHeader>
 
           <form onSubmit={handleConnect}>
+            <PasswordAccountField account={serverAddress} />
             <CardContent className="space-y-5 max-h-[calc(100dvh-16rem)] overflow-y-auto">
               {/* Workspace Address */}
               <div className="space-y-2">

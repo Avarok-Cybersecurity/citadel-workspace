@@ -14,7 +14,7 @@ import type { TabIdentity } from '@/lib/tab-identity';
 import { passkeysAvailableHere } from '@/lib/passkey';
 import { stringToBytes } from '@/lib/utils/encoding-utils';
 import {
-  addSecurityKey, browserSignInDeps, manageSignIn, saveHint, tenantOf, type SignInDeps,
+  addSecurityKey, browserSignInDeps, deleteHint, manageSignIn, saveHint, tenantOf, type SignInDeps,
 } from '@/lib/sign-in';
 import { keyFailureCopy } from '@/lib/sign-in/copy';
 import type { AddedKey } from '@/lib/sign-in/enrol-key';
@@ -128,7 +128,8 @@ export function useSignInKeys(requestStepUp: StepUpRequest): SignInKeys {
     setPolicy: async (next: SignInPolicy): Promise<void> => {
       if (!account || (await request(op({ SetSignInPolicy: { policy: next } }), 'Saved.')) === null) return;
       apply((l: Listing) => withPolicy(l, next));
-      await saveHint(browserSignInDeps().store, { ...account, keyFirst: next === 'KeyOnly' })
+      const { store } = browserSignInDeps();
+      await (next === 'Password' ? deleteHint(store, account.tenant, account.cid) : saveHint(store, { ...account, keyFirst: next === 'KeyOnly' }))
         .catch((error: unknown): void => setMessage(`Saved, but this device could not remember it: ${keyFailureCopy(error)}`));
     },
     regeneratePhrase: async (): Promise<void> => {

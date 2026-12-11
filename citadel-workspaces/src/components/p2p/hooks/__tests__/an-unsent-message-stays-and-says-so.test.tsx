@@ -12,6 +12,7 @@ import { clearAllDraftsForTests } from '@/lib/chat/draft-store';
 import { useP2PCompose } from '../useP2PCompose';
 import { NotSentNotice } from '@/components/chat/pane/NotSentNotice';
 import { peerTransportFor } from '@/components/p2p/__tests__/doubles/peer-transport';
+import { OWNERSHIP_REFUSAL } from '@/lib/sessions/ownership-refusal';
 import { CONNECTION_DROPPED, notSentReason } from '@/lib/chat/not-sent';
 import type { ChatTransport } from '@/lib/chat/transport/chat-transport';
 
@@ -47,7 +48,7 @@ describe('a message that did not go', () => {
   beforeEach(() => { clearAllDraftsForTests(); sendMessage.mockReset(); toast.mockReset(); });
 
   it('stays in the box, says so in plain words, and goes with Try again', async () => {
-    sendMessage.mockRejectedValueOnce(new Error('Session unavailable to this connection'));
+    sendMessage.mockRejectedValueOnce(new Error(OWNERSHIP_REFUSAL));
     await typeAndSend('see you at five');
     expect(await screen.findByRole('alert')).toHaveTextContent(`Not sent. ${CONNECTION_DROPPED}`);
     expect(box().value).toBe('see you at five');

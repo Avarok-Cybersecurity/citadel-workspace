@@ -3,11 +3,13 @@
  *
  * - A key-first sign-in worked: remember the account (tenant + CID) so the
  *   form can offer the key first next time.
+ * - A password sign-in the server asked no key for: forget that this account has one, so the
+ *   form stops offering it. Its policy may have been changed on another device.
  * - A password sign-in that asked for it: offer to add a key.
  */
 import { warnLog } from '@/lib/debug-config';
 import { stringToBytes } from '@/lib/utils/encoding-utils';
-import { saveHint, tenantOf } from '@/lib/sign-in';
+import { deleteHint, saveHint, tenantOf } from '@/lib/sign-in';
 import type { SignInDeps } from '@/lib/sign-in';
 import { SIGN_IN_COPY } from '@/lib/sign-in/copy';
 import type { AccountRef, SignInFactors } from '@/lib/sign-in/types';
@@ -46,6 +48,10 @@ export async function completeSignIn(
       warnLog('SignIn', 'Could not remember this account for key-first sign-in', error);
     }
     return done;
+  }
+  if (factors.securityKey && !result.keyAsked) {
+    await deleteHint(deps.signIn.store, account.tenant, account.cid)
+      .catch((error: unknown): void => warnLog('SignIn', 'Could not forget that this account signs in with a key', error));
   }
   const stepUp: KeyOfferRequest['stepUp'] = { password: stringToBytes(factors.password), security_key: true };
   if (opts.offerKey) {

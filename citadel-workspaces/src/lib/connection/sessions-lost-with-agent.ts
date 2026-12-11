@@ -36,6 +36,8 @@ export interface SessionLostDeps {
   /** Whether the agent may still be signing its kept sessions in: the in-page one. */
   comesBack(): boolean;
   comeBackRetry: typeof KEPT_SESSION_RETRY;
+  /** Signs this tab's account back in with this device's own key, where it has one (the in-page agent only). */
+  returnWithOwnKey(cid: bigint): Promise<void>;
   notifySessionLost(): void;
 }
 
@@ -44,36 +46,41 @@ export function watchForSessionLostWithAgent(deps: SessionLostDeps, graceMs: num
   /** The account being asked about, or already reported. */
   let asking: bigint | null = null;
 
-  const askFor = async (cid: bigint): Promise<void> => {
+  const askFor = async (cid: bigint, shown: () => Promise<boolean>): Promise<void> => {
     if (asking === cid) return;
     asking = cid;
-    if (await isLost(deps, cid, graceMs)) deps.notifySessionLost();
+    if (await isLost(deps, cid, graceMs, shown)) deps.notifySessionLost();
     else asking = null;
   };
 
   const offSocket: () => void = deps.onAgentSocket(({ up }: AgentSocketState): void => {
     if (!up) {
+      asking = null;
       cidAtLoss ??= deps.currentCid();
       return;
     }
     const lost: Promise<bigint | null> | null = cidAtLoss;
     cidAtLoss = null;
     if (!lost) return;
-    void lost.then((cid: bigint | null): Promise<void> | undefined => (cid === null ? undefined : askFor(cid)));
+    void lost.then((cid: bigint | null): Promise<void> | undefined => (cid === null ? undefined : askFor(cid, async (): Promise<boolean> => true)));
   });
   const offRefused: () => void = deps.onSessionRefused((cid: bigint): void => {
-    void deps.currentCid().then((current: bigint | null): Promise<void> | undefined => (current === cid ? askFor(cid) : undefined));
+    // A refusal can come from signing out, so it counts only while the tab still shows the account.
+    const shown = async (): Promise<boolean> => (await deps.currentCid()) === cid;
+    void shown().then((yes: boolean): Promise<void> | undefined => (yes ? askFor(cid, shown) : undefined));
   });
   return (): void => { offSocket(); offRefused(); };
 }
 
-async function isLost(deps: SessionLostDeps, cid: bigint, graceMs: number): Promise<boolean> {
+async function isLost(deps: SessionLostDeps, cid: bigint, graceMs: number, shown: () => Promise<boolean>): Promise<boolean> {
   await deps.wait(graceMs);
   for (let tries: number = 1; ; tries++) {
     const result: ActiveSessionsResult = await deps.activeSessions();
-    if (!agentLacksSession(cid, result)) return false;
+    if (!agentLacksSession(cid, result) || !(await shown())) return false;
     const signedOut: boolean = result.signedOut.some((s: SignedOutSession) => s.cid === cid);
     if (signedOut || !deps.comesBack() || tries >= deps.comeBackRetry.maxAttempts) return true;
+    // The grace has passed, so a kept session is not on its way any more.
+    if (tries === 1) await deps.returnWithOwnKey(cid);
     await deps.wait(calculateBackoffDelay(tries - 1, deps.comeBackRetry));
   }
 }

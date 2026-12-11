@@ -22,7 +22,7 @@ import { heldOutboxOver } from './paused-outbox';
 import type { HeldOutbox, ReliableSendOptions } from '@/lib/p2p-pause/outbox';
 import type { ChatSecurityLevel } from '@/lib/p2p/chat-advanced-settings';
 import type { SendDelivery } from '@/lib/p2p/send-failure';
-import type { SignInFactors } from '@/lib/sign-in/types';
+import type { SignInOffer } from '@/lib/sign-in/types';
 import { pageTypesHash } from '@/lib/agent-update/types-step';
 import { refuseSelfSend } from '@/lib/scratchpad/self-conversation';
 import { AnnouncedServiceState } from './announced-state';
@@ -92,7 +92,7 @@ export class WebSocketServiceCore extends AnnouncedServiceState {
 
   // ============== Auth ==============
 
-  async connect(requestId: string, username: string, serverAddress: string, factors: SignInFactors, sessionSecuritySettings?: SessionSecuritySettings,
+  async connect(requestId: string, username: string, serverAddress: string, factors: SignInOffer, sessionSecuritySettings?: SessionSecuritySettings,
   ): Promise<void> { return this.modules.authOps.connect(requestId, username, serverAddress, factors, sessionSecuritySettings) }
 
   async register(

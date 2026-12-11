@@ -25,7 +25,7 @@ vi.mock('@/lib/passkey', async (orig: () => Promise<Record<string, unknown>>) =>
 import { SignInKeysSection } from '../passkey/SignInKeysSection';
 import { SecurityKeyPrompt } from '../sign-in/SecurityKeyPrompt';
 import { enrolKey, world } from '@/lib/sign-in/__tests__/helpers';
-import { listHints } from '@/lib/sign-in/hints';
+import { listHints, saveHint } from '@/lib/sign-in/hints';
 import { PHRASE_COPY } from '@/lib/recovery/copy';
 
 let alice: FakeAccount;
@@ -105,6 +105,17 @@ describe('Settings -> Sign-in keys', () => {
     await waitFor(async () => expect(await listHints(h.w.deps.store)).toEqual([
       { tenant: 'bench.work.avarok.net', cid: 7n, username: 'alice', keyFirst: true },
     ]));
+  });
+
+  it('back on the password alone, this device stops offering a key', async () => {
+    alice.policy = 'PasswordAndKey';
+    await saveHint(h.w.deps.store, { tenant: 'bench.work.avarok.net', cid: 7n, username: 'alice', keyFirst: false });
+    await openSection('key');
+    fireEvent.click(screen.getByTestId('settings-policy-Password'));
+    fireEvent.click(await screen.findByTestId('step-up-key'));
+    fireEvent.click(await screen.findByTestId('security-key-continue'));
+    await waitFor(() => expect(alice.policy).toBe('Password'));
+    await waitFor(async () => expect(await listHints(h.w.deps.store)).toEqual([]));
   });
 
   it('replaces the recovery phrase behind a step-up, shows it once, and checks it', async () => {

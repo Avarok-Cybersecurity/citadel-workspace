@@ -22,6 +22,7 @@
 - [WASM_SYNC.md](WASM_SYNC.md) — syncing WASM bindings across packages
 - [PRODUCTION_DEPLOYMENT.md](PRODUCTION_DEPLOYMENT.md) — production deployment
 - [deploy/tenant-worker/DEPLOY.md](../deploy/tenant-worker/DEPLOY.md) — the hosted deployment on Cloudflare: work.avarok.net (UI, control plane) and one Durable Object per tenant at `<slug>.work.avarok.net`; its runbook and rollback
+- [deploy/turn/README.md](../deploy/turn/README.md) — our TURN servers, which relay calls that cannot connect directly: setup, what a relay can see, limits, checks and what to do when one fails
 
 ## Testing
 - [TESTING.md](TESTING.md) — test suites, how to run them, P2P manual steps

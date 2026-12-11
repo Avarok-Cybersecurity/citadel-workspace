@@ -20,6 +20,7 @@
  * so a transport that is down stops being invisible.
  */
 import { eventEmitter } from '../event-emitter';
+import { refusedSession } from '@/lib/sessions/ownership-refusal';
 
 /** The shape the agent sends. `peer_cid` is not part of it; see the note above. */
 export interface SendFailure {
@@ -126,6 +127,8 @@ export function consumeSendFailure(response: unknown): boolean {
   if (!failure) return false;
   // A background send's failure is the sender's to show (the document's sync state).
   if (typeof failure.request_id === 'string' && backgroundRequests.delete(failure.request_id)) return true;
+  // The window has lost its place in the session: use-detached-window.tsx takes it up again, or says so.
+  if (refusedSession(response) !== null) return true;
   const noSession: RegExpExecArray | null = NO_SESSION.exec((failure.message ?? '').trim());
   if (noSession) {
     eventEmitter.emit('agent:session-refused', BigInt(noSession[1]));

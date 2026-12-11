@@ -81,7 +81,7 @@
   "src/components/office/DocumentRenderError.tsx:role-alert": 1,
   "src/components/office/tabs/use-node-tabs.ts:toast-destructive": 2,
   "src/components/office/use-apply-template.ts:toast-destructive": 1,
-  "src/components/OpenHereToo.tsx:role-alert": 1,
+  "src/components/OpenHereTooForm.tsx:role-alert": 1,
   "src/components/p2p/bubbles/ResendLostFile.tsx:toast-error": 1,
   "src/components/p2p/chat-document/UnopenedDocument.tsx:role-alert": 1,
   "src/components/p2p/ChatSettingsAdvanced.tsx:role-alert": 1,

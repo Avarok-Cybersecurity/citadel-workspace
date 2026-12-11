@@ -29,7 +29,13 @@ export interface SignInFactors {
   admissionToken: string | null;
 }
 
-/** The Connect fields the factors become. */
+/**
+ * What a Connect offers: factors, or the sign-in key of an account this device was added to by
+ * another one, which the agent holds and uses when a Connect offers nothing else.
+ */
+export type SignInOffer = SignInFactors | 'device-key';
+
+/** The Connect fields the offer becomes. */
 export type ConnectFactorFields = Required<Pick<AgentRequestBody<'Connect'>, 'password' | 'security_key' | 'admission_token'>>;
 
 /** Who a sign-in record or a key belongs to. A tenant is the server the account lives on. */

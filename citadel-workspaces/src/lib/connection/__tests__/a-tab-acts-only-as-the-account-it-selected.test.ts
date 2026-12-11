@@ -35,4 +35,14 @@ describe('the session a tab acts as', () => {
     expect(tabSelectedSession(AGENT_LIST, { selectedUsername: 'pool_y', selectedServerAddress: SERVER })).toBeNull();
     expect(tabSelectedSession(AGENT_LIST, { selectedUsername: 'pool_x', selectedServerAddress: 'elsewhere:1' })).toBeNull();
   });
+
+  // A reload claims the session and selects it by the address the agent dialled. Compared as
+  // text it named no record, so signing out after a reload left the account on this device.
+  it('is the same one after a reload, which names its server as the agent dialled it', () => {
+    const typed: StoredSession = { ...X, serverAddress: 'acme.work.example.net' };
+    const list: StoredSessions = { sessions: [A, typed] };
+    expect(tabSelectedSession(list, { selectedUsername: 'pool_x', selectedServerAddress: 'wss://acme.work.example.net/' })).toBe(typed);
+    // A server given by name is dialled at the address it resolved to: the account number tells.
+    expect(tabSelectedSession(list, { selectedUsername: 'pool_x', selectedServerAddress: '10.0.0.7:12349', selectedCid: X.cid })).toBe(typed);
+  });
 });

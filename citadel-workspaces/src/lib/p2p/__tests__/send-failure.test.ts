@@ -8,6 +8,7 @@
  */
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { eventEmitter } from '../../event-emitter';
+import { AGENT_OWNERSHIP_REFUSAL, withPlainRefusal } from '@/lib/sessions/ownership-refusal';
 import {
   consumeSendFailure,
   readSendFailure,
@@ -56,6 +57,8 @@ describe('send failures the agent reports', () => {
       eventEmitter.on('agent:session-refused', (cid: unknown) => refused.push(cid)),
     ];
     expect(consumeSendFailure({ MessageSendFailure: { cid: 7n, message: 'Connection for 7 not found', request_id: 'r1' } })).toBe(true);
+    // Its session is back, this window not yet in it: the window joins again, or says it is elsewhere.
+    expect(consumeSendFailure(withPlainRefusal({ MessageSendFailure: { cid: 7n, message: AGENT_OWNERSHIP_REFUSAL, request_id: 'r3' } }))).toBe(true);
     expect(consumeSendFailure({ MessageSendFailure: { cid: 8n, message: 'Send timed out', request_id: 'r2' } })).toBe(true);
     for (const off of offs) off();
     expect(refused).toEqual([7n]);
