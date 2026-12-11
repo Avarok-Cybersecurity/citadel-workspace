@@ -5,7 +5,7 @@ import { X } from "lucide-react"
 import * as React from "react"
 
 import { cn } from "@/lib/utils"
-import { useReturnFocus } from "./return-focus"
+import { useReturnFocus, type ReturnFocus } from "./return-focus"
 import { FOOTER_LAYOUT } from "./footer-layout"
 
 const Sheet: typeof SheetPrimitive.Root = SheetPrimitive.Root
@@ -58,7 +58,7 @@ const SheetContent: React.ForwardRefExoticComponent<SheetContentProps & React.Re
   React.ElementRef<typeof SheetPrimitive.Content>,
   SheetContentProps
 >(({ side = "right", className, children, onCloseAutoFocus, ...props }, ref) => {
-  const focus = useReturnFocus(onCloseAutoFocus)
+  const focus: ReturnFocus = useReturnFocus(onCloseAutoFocus)
   return (
   <SheetPortal>
     <SheetOverlay />

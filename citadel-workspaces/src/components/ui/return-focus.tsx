@@ -38,7 +38,7 @@ function NoteOpener({ into }: { into: React.MutableRefObject<HTMLElement | null>
   return null;
 }
 
-interface ReturnFocus {
+export interface ReturnFocus {
   noteOpener: JSX.Element;
   onCloseAutoFocus: (event: Event) => void;
 }

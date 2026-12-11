@@ -4,7 +4,7 @@ import * as DialogPrimitive from "@radix-ui/react-dialog"
 import { X } from "lucide-react"
 
 import { cn } from "@/lib/utils"
-import { useReturnFocus } from "./return-focus"
+import { useReturnFocus, type ReturnFocus } from "./return-focus"
 import { FOOTER_LAYOUT } from "./footer-layout"
 
 const Dialog: typeof DialogPrimitive.Root = DialogPrimitive.Root
@@ -34,7 +34,7 @@ const DialogContent: React.ForwardRefExoticComponent<React.ComponentPropsWithout
   React.ElementRef<typeof DialogPrimitive.Content>,
   React.ComponentPropsWithoutRef<typeof DialogPrimitive.Content>
 >(({ className, children, onCloseAutoFocus, ...props }, ref) => {
-  const focus = useReturnFocus(onCloseAutoFocus)
+  const focus: ReturnFocus = useReturnFocus(onCloseAutoFocus)
   return (
   <DialogPortal>
     <DialogOverlay />
