@@ -1,6 +1,8 @@
 //! A store whose process ends at a chosen write: that write and everything after it never
 //! happens and never returns. What was written before is there for the next process.
 //!
+//! It can also save slowly, and say which keys were written through it.
+//!
 //! Writes are counted as the agent's LocalDB makes them: one per key, so a batch of two is two.
 
 use async_trait::async_trait;
@@ -8,12 +10,17 @@ use intersession_layer_messaging::testing::InMemoryBackend;
 use intersession_layer_messaging::{Backend, BackendError, MessageMetadata, QueueKind, Queued};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
+use std::time::Duration;
 
 #[derive(Clone)]
 pub struct Mortal<M: MessageMetadata> {
     pub disk: InMemoryBackend<M>,
     writes_left: Arc<Mutex<usize>>,
     dead: Arc<AtomicBool>,
+    /// How long saving a message takes.
+    pub saving_takes: Arc<Mutex<Duration>>,
+    /// The keys written through this handle, in order.
+    pub keys_written: Arc<Mutex<Vec<String>>>,
 }
 
 impl<M: MessageMetadata + Clone> Mortal<M> {
@@ -23,7 +30,22 @@ impl<M: MessageMetadata + Clone> Mortal<M> {
             disk: disk.clone(),
             writes_left: Arc::new(Mutex::new(writes)),
             dead: Arc::default(),
+            saving_takes: Arc::default(),
+            keys_written: Arc::default(),
         }
+    }
+
+    /// Ends now: nothing more is read or written, and nothing returns.
+    pub fn die(&self) {
+        self.dead.store(true, Ordering::SeqCst);
+    }
+
+    pub fn wrote(&self, key: &str) -> bool {
+        self.keys_written
+            .lock()
+            .expect("keys")
+            .iter()
+            .any(|k| k == key)
     }
 
     pub fn is_dead(&self) -> bool {
@@ -55,6 +77,8 @@ type Done<M> = Result<(), BackendError<M>>;
 impl<M: MessageMetadata + Clone + Send + Sync + 'static> Backend<M> for Mortal<M> {
     async fn store_outbound(&self, message: M) -> Done<M> {
         self.write().await;
+        let takes = *self.saving_takes.lock().expect("delay");
+        citadel_io::tokio::time::sleep(takes).await;
         self.disk.store_outbound(message).await
     }
     async fn store_inbound(&self, message: M) -> Done<M> {
@@ -107,6 +131,10 @@ impl<M: MessageMetadata + Clone + Send + Sync + 'static> Backend<M> for Mortal<M
     }
     async fn store_value(&self, key: &str, value: &[u8]) -> Done<M> {
         self.write().await;
+        self.keys_written
+            .lock()
+            .expect("keys")
+            .push(key.to_string());
         self.disk.store_value(key, value).await
     }
     async fn load_value(&self, key: &str) -> Result<Option<Vec<u8>>, BackendError<M>> {

@@ -52,9 +52,12 @@ pub async fn handle<T: IOInterface, R: Ratchet>(
         Err(err) => return failure(format!("Unknown compression hint: {err}")),
     };
     let Some(host) = this.ilm_hosts.get(cid) else {
-        return failure(format!(
-            "The agent hosts no messaging for session {cid}: it is not signed in with a full session"
-        ));
+        return failure(match this.ilm_hosts.start_failure(cid) {
+            Some(why) => format!("Messaging could not start for session {cid}: {why}"),
+            None => format!(
+                "The agent hosts no messaging for session {cid}: it is not signed in with a full session"
+            ),
+        });
     };
     match host
         .send(peer_cid, request_id, message, security_level, hint)

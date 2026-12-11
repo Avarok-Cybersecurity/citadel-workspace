@@ -46,3 +46,24 @@ async fn a_replaced_ilm_gives_out_no_numbers() {
         b"through the new one"
     );
 }
+
+/// A store that stops answering cannot hold the account's messaging in "starting" for good: the
+/// start gives up, and a send is told why.
+#[tokio::test]
+async fn a_start_whose_store_never_answers_fails_and_says_why() {
+    let (alice, _bob) = pair();
+    alice.io.store_hangs.store(true, Ordering::SeqCst);
+    let started = tokio::time::timeout(
+        QUICK.start_limit * 3,
+        alice.registry.ensure(ALICE, alice.io.clone()),
+    )
+    .await
+    .expect("the start gave up in time");
+    assert!(matches!(started, Err(registry::StartError::TimedOut(_))));
+    let why = alice.registry.start_failure(ALICE).expect("a reason");
+    assert!(why.contains("did not answer"), "{why}");
+
+    alice.io.store_hangs.store(false, Ordering::SeqCst);
+    host(&alice).await;
+    assert_eq!(alice.registry.start_failure(ALICE), None);
+}

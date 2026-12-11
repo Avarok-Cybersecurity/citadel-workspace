@@ -17,31 +17,25 @@ where
     L: LocalDelivery<M> + Send + Sync + 'static,
     N: UnderlyingSessionTransport<Message = M> + Send + Sync + 'static,
 {
-    /// Re-queues `rows` (in id order) for `to` under fresh ids above `floor`.
-    /// Returns the first new id, or None when nothing moved.
+    /// Re-queues `rows` (in id order) for `to` under fresh ids above `floor`, under the caller's
+    /// turn: a send in between would take an id among them and be shown before rows written
+    /// earlier. Returns each row's old and new id.
     async fn move_rows(
         &self,
         rows: Vec<M>,
         to: M::PeerId,
         floor: Option<M::MessageId>,
-    ) -> Option<M::MessageId> {
-        let mut first: Option<M::MessageId> = None;
+    ) -> Vec<(M::MessageId, M::MessageId)> {
+        let mut moved = Vec::new();
         for row in rows {
-            // Given up below, before the fan-out record is waited for: a send holds that record
-            // while it waits for its turn. None once another instance numbers for this store:
-            // that one moves what is left.
-            let Some(turn) = self.numbering.wait().await else {
-                return first;
-            };
             let next = self.tracker.next_id(to);
             let id = floor.map_or(next, |floor| next.max(floor + M::MessageId::one()));
             self.tracker.use_id(to, id);
-            let moved = M::construct_from_parts(row.source_id(), to, id, row.contents().clone());
-            if let Err(e) = self.backend.store_outbound(moved).await {
+            let copy = M::construct_from_parts(row.source_id(), to, id, row.contents().clone());
+            if let Err(e) = self.backend.store_outbound(copy).await {
                 log::error!(target: "ism", "[ILM-RENUMBER] could not queue msg_id={} again as {id} for peer {to}; it stays queued as it was: {e:?}", row.message_id());
                 break;
             }
-            drop(turn);
             if let Err(e) = self
                 .backend
                 .clear_message_outbound(row.destination_id(), row.message_id())
@@ -49,13 +43,12 @@ where
             {
                 log::error!(target: "ism", "[ILM-RENUMBER] msg_id={} is now queued twice, as {id} too: {e:?}", row.message_id());
             }
-            self.fanout_renumbered(to, row.message_id(), id).await;
-            first.get_or_insert(id);
+            moved.push((row.message_id(), id));
         }
         if let Err(e) = self.tracker.save_next_ids().await {
             log::error!(target: "ism", "[ILM-RENUMBER] could not save the numbers given out; the next start reads them off the queue: {e:?}");
         }
-        first
+        moved
     }
 
     /// `peer`'s frontier (`acked`) is past rows this node never sent. They are
@@ -68,7 +61,12 @@ where
         acked: M::MessageId,
     ) {
         let count = rows.len();
-        let Some(first) = self.move_rows(rows, peer, Some(acked)).await else {
+        // None once another instance numbers for this store: that one moves them.
+        let Some(turn) = self.numbering.wait().await else {
+            return;
+        };
+        let moved = self.move_rows(rows, peer, Some(acked)).await;
+        let Some((_, first)) = moved.first().copied() else {
             return;
         };
         log::warn!(target: "ism", "[ILM-RENUMBER] peer {peer}'s frontier {acked} was past {count} unsent message(s); sending them again from msg_id={first}");
@@ -81,6 +79,13 @@ where
             {
                 log::error!(target: "ism", "[ILM-RENUMBER] could not record the vacant ids through {vacant_through} for peer {peer}: {e:?}");
             }
+        }
+        // After the turn: a send holds the fan-out record while it waits for one. A stop in
+        // between leaves the record under the old ids, and the new ids' acknowledgements are
+        // reported as direct deliveries of the same contents (acknowledged.rs).
+        drop(turn);
+        for (old, new) in moved {
+            self.fanout_renumbered(peer, old, new).await;
         }
     }
 }

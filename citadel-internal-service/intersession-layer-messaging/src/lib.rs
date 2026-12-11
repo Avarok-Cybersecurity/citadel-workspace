@@ -67,6 +67,9 @@ pub(crate) mod peer_backoff;
 #[cfg(feature = "testing")]
 pub mod testing;
 
+/// How long a stopping instance may take to save its counters. Past it the save is abandoned and
+/// reported: nothing waits on it, and the next start reads the numbers off the queue.
+const STOP_SAVE_LIMIT: Duration = Duration::from_secs(10);
 const OUTBOUND_POLL: Duration = Duration::from_millis(200);
 const INBOUND_POLL: Duration = Duration::from_millis(200);
 
@@ -783,12 +786,20 @@ where
                 // The loops run on while this saves: one may be in the middle of a write, and a store
                 // that takes one at a time gives this its turn only once that write is done.
                 this.toggle_off();
-                // Unless another instance has taken over the store: these are no longer its state.
+                // Unless another instance has taken over the store: these are no longer its
+                // state. The turn is let go before the write, so a write that never ends cannot
+                // keep the next instance from starting.
                 let save = async {
-                    match this.numbering.wait().await {
-                        Some(_turn) => this.tracker.sync_backend().await,
-                        None => Ok(()),
+                    if this.numbering.wait().await.is_none() {
+                        return Ok(());
                     }
+                    platform_timeout(STOP_SAVE_LIMIT, this.tracker.sync_backend())
+                        .await
+                        .unwrap_or_else(|_| {
+                            Err(BackendError::StorageError(format!(
+                                "the store did not answer within {STOP_SAVE_LIMIT:?}"
+                            )))
+                        })
                 }
                 .fuse();
                 pin_mut!(save);
@@ -949,9 +960,7 @@ where
                 }
                 let messages = split.rest;
                 if let Some(head) = messages.first() {
-                    if let Err(e) = self.tracker.vacate_beneath(peer_id, head.message_id()).await {
-                        log::error!(target: "ism", "[ILM-SKIP] could not record what is vacant for peer {peer_id}; tried again next cycle: {e:?}");
-                    }
+                    self.vacate_beneath(peer_id, head.message_id()).await;
                 }
 
                 // One message at a time per peer, and STOP at the first that

@@ -127,6 +127,7 @@ async fn a_status_for_the_other_devices_reaches_them_and_not_the_peer() {
 const NO_TIMER: registry::Pacing = registry::Pacing {
     roster_refresh: Duration::from_secs(3600),
     own_sync: Duration::from_millis(50),
+    start_limit: Duration::from_secs(2),
 };
 
 /// Alice's laptop, with the roster timer out of reach, linked to Bob, and Bob, who is away.

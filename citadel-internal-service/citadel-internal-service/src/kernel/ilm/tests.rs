@@ -29,6 +29,7 @@ struct FakeAgent {
     /// The device of the peer's account the link reaches.
     peer_device: Mutex<DeviceId>,
     accepts: AtomicBool,
+    store_hangs: AtomicBool,
     delivered: UnboundedSender<MessageNotification>,
     acked: UnboundedSender<(u64, Vec<String>)>,
     /// The device of its account this agent is, and the account's mailbox.
@@ -42,6 +43,9 @@ impl HostIo for FakeAgent {
         &self,
         request: InternalServiceRequest,
     ) -> BoxFuture<'static, InternalServiceResponse> {
+        if self.store_hangs.load(Ordering::SeqCst) {
+            return Box::pin(std::future::pending());
+        }
         let answer = self.answer(request);
         Box::pin(async move { answer })
     }
@@ -169,6 +173,7 @@ struct Account {
 const QUICK: registry::Pacing = registry::Pacing {
     roster_refresh: Duration::from_millis(200),
     own_sync: Duration::from_millis(50),
+    start_limit: Duration::from_secs(2),
 };
 
 fn account(cid: u64, peer: u64) -> Account {
@@ -189,6 +194,7 @@ fn device(cid: u64, peer: u64, id: DeviceId, mailbox: Arc<mailbox::FakeMailbox>)
         peer_registry: Mutex::new(Weak::new()),
         peer_device: Mutex::new(FIRST_DEVICE),
         accepts: AtomicBool::new(true),
+        store_hangs: AtomicBool::new(false),
         delivered: delivered_tx,
         acked: acked_tx,
         device: id,

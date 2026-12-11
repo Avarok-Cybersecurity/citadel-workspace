@@ -11,10 +11,12 @@
 //! peer acknowledges it, and rows are saved in order, so beneath the lowest one and above what
 //! the peer acknowledged there is nothing, saved or in flight. The peer is told so (skip.rs).
 
+use crate::local_delivery::LocalDelivery;
 use crate::message_tracker::MessageTracker;
-use crate::{Backend, BackendError, MessageMetadata};
+use crate::{Backend, BackendError, MessageMetadata, UnderlyingSessionTransport, ILM};
 use citadel_io::tokio::sync::{Mutex, MutexGuard};
 use num::One;
+use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 
 /// Who numbers an account's messages. Every instance started over one store is given the same
@@ -52,6 +54,30 @@ impl Turn {
     }
 }
 
+impl<M, B, L, N> ILM<M, B, L, N>
+where
+    M: MessageMetadata + Clone + Send + Sync + Serialize + for<'de> Deserialize<'de> + 'static,
+    B: Backend<M> + Send + Sync + 'static,
+    L: LocalDelivery<M> + Send + Sync + 'static,
+    N: UnderlyingSessionTransport<Message = M> + Send + Sync + 'static,
+{
+    /// `head` is the lowest row queued for `peer`: what is beneath it, down to what the peer
+    /// acknowledged, is declared vacant (`MessageTracker::vacate_beneath`). Under the turn, so an
+    /// instance another has taken over from never writes the record from its stale memory.
+    pub(crate) async fn vacate_beneath(&self, peer: M::PeerId, head: M::MessageId) {
+        // Every cycle asks; only a gap not yet recorded waits for the turn a send holds.
+        if self.tracker.vacancy_beneath(peer, head).is_none() {
+            return;
+        }
+        let Some(_turn) = self.numbering.wait().await else {
+            return;
+        };
+        if let Err(e) = self.tracker.vacate_beneath(peer, head).await {
+            log::error!(target: "ism", "[ILM-SKIP] could not record what is vacant for peer {peer}; tried again next cycle: {e:?}");
+        }
+    }
+}
+
 impl<M, B> MessageTracker<M, B>
 where
     M: MessageMetadata,
@@ -76,7 +102,7 @@ where
             if self
                 .next_unique_id
                 .get(&peer)
-                .map_or(true, |next| *next < least)
+                .is_none_or(|next| *next < least)
             {
                 self.next_unique_id.insert(peer, least);
                 moved = true;
@@ -109,22 +135,36 @@ where
     /// `head` is the lowest row queued for `peer`. Records the numbers between it and what the
     /// peer acknowledged as vacant, so the peer is told not to wait for them.
     ///
-    /// Not for a peer that has acknowledged nothing: it starts at the lowest number it is sent.
+    /// Not for a peer that has acknowledged nothing. One that delivered nothing from us starts at
+    /// the lowest number it holds (`is_next_deliverable`); one with a frontier from an earlier
+    /// store reports it in its Poll on connecting, which this node takes as an acknowledgement.
     pub(crate) async fn vacate_beneath(
         &self,
         peer: M::PeerId,
         head: M::MessageId,
     ) -> Result<(), BackendError<M>> {
-        let Some(acked) = self.last_acked.get(&peer).map(|v| *v) else {
+        let Some((acked, through)) = self.vacancy_beneath(peer, head) else {
             return Ok(());
         };
-        if head <= acked + M::MessageId::one() {
-            return Ok(());
-        }
-        let through = head - M::MessageId::one();
         if self.record_vacated_through(peer, through).await? {
             log::warn!(target: "ism", "[ILM-SKIP] nothing is queued for peer {peer} between {acked} and {head}; telling it not to wait for what is between");
         }
         Ok(())
+    }
+
+    /// What `vacate_beneath` would record: what the peer acknowledged, and the last vacant number.
+    /// None when there is no gap beneath `head`, or it is recorded already.
+    pub(crate) fn vacancy_beneath(
+        &self,
+        peer: M::PeerId,
+        head: M::MessageId,
+    ) -> Option<(M::MessageId, M::MessageId)> {
+        let acked = self.last_acked.get(&peer).map(|v| *v)?;
+        if head <= acked + M::MessageId::one() {
+            return None;
+        }
+        let through = head - M::MessageId::one();
+        let recorded = self.expired_through.get(&peer).map(|v| *v);
+        (recorded.is_none_or(|recorded| recorded < through)).then_some((acked, through))
     }
 }
