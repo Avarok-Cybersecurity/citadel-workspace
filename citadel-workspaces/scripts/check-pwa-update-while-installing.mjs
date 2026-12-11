@@ -11,63 +11,67 @@
  * Here the deploy is noticed the way a tab notices one (`/version.json` names a new entry), and
  * the new worker's precache of the shell is held by the server until after the press, so the
  * press happens mid-install. Asserted on what the user gets: no reload while it installs, then
- * exactly one, onto the new shell, with no banner after it.
+ * exactly one, onto the new shell, with no banner after it and the unsent draft carried across.
+ * In Chromium and in WebKit, the iPhone's engine.
  */
 import { cp, readFile, writeFile, rm, mkdtemp } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { dirname, resolve, join } from 'node:path';
-import { chromium } from 'playwright';
+import { chromium, webkit } from 'playwright';
 import { freePort } from './lib/free-port.mjs';
 import { serveStatic } from './lib/static-dist-server.mjs';
 import { DEPLOY_MARKER, deployNewBuild, readDeployMarker } from './lib/pwa-deploy.mjs';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const DIST = resolve(__dirname, '..', 'dist');
-const PORT = await freePort();
-const ORIGIN = `http://localhost:${PORT}`;
 /** How long the install is held after the press: long enough that a plain reload would show. */
 const HELD_AFTER_PRESS_MS = 4_000;
 /** Each wait on the browser. The app's own install wait (SW_INSTALL_MS) is longer, but the hold is released well inside this. */
 const STEP_TIMEOUT_MS = 30_000;
 
+/** Where the app keeps unsent drafts across a reload it starts itself (lib/chat/draft-handoff.ts). */
+const DRAFT_HANDOFF_KEY = 'citadel:draft-handoff';
+const DRAFT = JSON.stringify([['a-conversation', 'half a message']]);
+
 const results = [];
-function record(name, ok, detail = '') {
-  results.push({ name, ok, detail });
-}
 
 /** Holds the new worker's precache fetch of the shell (not a navigation) until released. */
-function shellHold() {
+function shellHold(origin) {
   let release = () => undefined;
   let held = null;
   return {
     start: () => { held = new Promise((ok) => { release = ok; }); },
     release: () => release(),
     delay: async (req) => {
-      const path = new URL(req.url, ORIGIN).pathname;
+      const path = new URL(req.url, origin).pathname;
       const isShell = path === '/' || path === '/index.html';
       if (held && isShell && req.headers['sec-fetch-dest'] !== 'document') await held;
     },
   };
 }
 
-async function main() {
-  if (!existsSync(join(DIST, 'sw.js'))) {
-    console.error('\n  dist/sw.js is missing — run `npm run build` first.\n');
-    process.exit(1);
-  }
+async function leg(engineName, engine) {
+  const record = (name, ok, detail = '') => results.push({ name: `[${engineName}] ${name}`, ok, detail });
+  const port = await freePort();
+  const origin = `http://localhost:${port}`;
   const root = await mkdtemp(join(tmpdir(), 'pwa-update-installing-'));
   await cp(DIST, root, { recursive: true });
-  const hold = shellHold();
-  const server = await serveStatic(root, PORT, ORIGIN, hold.delay);
-  const browser = await chromium.launch();
+  const hold = shellHold(origin);
+  const server = await serveStatic(root, port, origin, hold.delay);
+  const browser = await engine.launch();
   const page = await (await browser.newContext()).newPage();
 
   let crashed = null;
   try {
-    await page.goto(ORIGIN, { waitUntil: 'domcontentloaded' });
+    // What each load was handed, read before the app takes it and deletes it.
+    await page.addInitScript((key) => { window.__handedOff = sessionStorage.getItem(key); }, DRAFT_HANDOFF_KEY);
+    await page.goto(origin, { waitUntil: 'domcontentloaded' });
     await page.evaluate(() => navigator.serviceWorker.ready);
+    // An unsent message: the next load takes it into the store the composers type into, which is
+    // the only place it is while the update installs.
+    await page.evaluate(([key, draft]) => sessionStorage.setItem(key, draft), [DRAFT_HANDOFF_KEY, DRAFT]);
     await page.reload({ waitUntil: 'domcontentloaded' });
     await page.waitForFunction(() => navigator.serviceWorker.controller !== null, null, { timeout: STEP_TIMEOUT_MS });
 
@@ -90,6 +94,9 @@ async function main() {
       .then(() => true, () => false);
     record('the new worker is still installing at the press', installing);
     if (!installing) throw new Error('the new worker was not installing, so this would test nothing');
+
+    const only = await page.evaluate((key) => sessionStorage.getItem(key), DRAFT_HANDOFF_KEY);
+    if (only !== null) throw new Error('the app did not take the draft, so nothing here would show it surviving');
 
     let navigations = 0;
     page.on('framenavigated', (frame) => { if (frame === page.mainFrame()) navigations += 1; });
@@ -123,6 +130,9 @@ async function main() {
     record('one press lands on the new build', landed, landed ? '' : `shell marker: "${await readDeployMarker(page).catch(() => '?')}"`);
     record('the page reloaded exactly once', navigations === 1, `${navigations} reload(s)`);
 
+    const carried = await page.evaluate(() => window.__handedOff);
+    record('the unsent draft is carried across', carried === DRAFT, carried === DRAFT ? '' : `${carried}`);
+
     const checked = await rechecked;
     await page.waitForTimeout(1_000); // the response, parsed and acted on
     const back = await page.getByTestId('deploy-banner').isVisible();
@@ -136,16 +146,21 @@ async function main() {
     await rm(root, { recursive: true, force: true });
   }
   if (crashed) record('the check ran to completion', false, crashed);
-
-  const width = Math.max(...results.map((r) => r.name.length));
-  console.log(`\n  PWA update while installing — ${ORIGIN} (production bundle)\n`);
-  for (const r of results) console.log(`  ${r.name.padEnd(width)}  ${r.ok ? 'ok' : 'FAIL'}  ${r.detail}`);
-  const failed = results.filter((r) => !r.ok);
-  if (failed.length) {
-    console.error(`\n  ${failed.length} check(s) failed.\n`);
-    process.exit(1);
-  }
-  console.log('\n  All checks passed.\n');
 }
 
-await main();
+if (!existsSync(join(DIST, 'sw.js'))) {
+  console.error('\n  dist/sw.js is missing — run `npm run build` first.\n');
+  process.exit(1);
+}
+await leg('chromium', chromium);
+await leg('webkit', webkit);
+
+const width = Math.max(...results.map((r) => r.name.length));
+console.log('\n  PWA update while installing (production bundle)\n');
+for (const r of results) console.log(`  ${r.name.padEnd(width)}  ${r.ok ? 'ok' : 'FAIL'}  ${r.detail}`);
+const failed = results.filter((r) => !r.ok);
+if (failed.length) {
+  console.error(`\n  ${failed.length} check(s) failed.\n`);
+  process.exit(1);
+}
+console.log('\n  All checks passed.\n');
