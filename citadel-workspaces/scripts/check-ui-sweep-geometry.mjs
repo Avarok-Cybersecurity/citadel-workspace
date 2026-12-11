@@ -30,6 +30,8 @@
  * A HEIC and a TIFF in the picture viewer are decoded and drawn at their size inside the stage; a damaged one says why.
  * In every look (the default, classic, solid, glass Prism) a space's page is exactly as tall as its panel, its
  * composer's last row inside it, and the workspace switcher's chevron sits beside the name.
+ * A floating layer (a dialog, a card over a white picture) is measured translucent, with the motion preference that
+ * makes it opaque taken away, and its text clears AA against the pixels actually painted under it.
  * Serves the real components (see lib/polish-harness) and asserts bounding boxes, in Chromium and WebKit,
  * light and dark, at desktop and phone widths.
  */
