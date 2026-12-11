@@ -37,10 +37,23 @@ async function surfaceOf(page) {
       probe.remove();
       return colour;
     };
+    // A look with a material (lib/theme/material) tints a dialog with its own floating-layer colour,
+    // at whatever opacity that palette can carry; classic paints the page token. Either is "the dialog
+    // surface"; the elevated `surface` token is what it must never be. Colour only: opacity is the look's.
+    const rgb = (colour) => (colour.match(/[\d.]+/g) ?? []).slice(0, 3).join(', ');
+    const floating = getComputedStyle(document.documentElement).getPropertyValue('--m-tint-float').trim();
+    const tinted = (triplet) => {
+      const probe = document.createElement('div');
+      probe.style.backgroundColor = `hsl(${triplet})`;
+      document.body.appendChild(probe);
+      const colour = getComputedStyle(probe).backgroundColor;
+      probe.remove();
+      return colour;
+    };
     return {
-      dialog: getComputedStyle(document.querySelector('[data-testid="plan-and-billing-dialog"]')).backgroundColor,
-      background: paint('bg-background'),
-      surface: paint('bg-surface'),
+      dialog: rgb(getComputedStyle(document.querySelector('[data-testid="plan-and-billing-dialog"]')).backgroundColor),
+      background: rgb(floating === '' ? paint('bg-background') : tinted(floating)),
+      surface: rgb(paint('bg-surface')),
     };
   });
 }

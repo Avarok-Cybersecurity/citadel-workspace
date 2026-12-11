@@ -33,7 +33,7 @@ export async function serveHarness(root) {
     esbuild: app.config.esbuild,
     worker: app.config.worker,
     // The app's build constants (__BUILD_SEQ__, vite.config.ts), which shipped modules read when they load.
-    define: app.config.define,
+    define: { ...app.config.define, __POLISH_MATERIAL__: JSON.stringify(process.env.POLISH_MATERIAL ?? '') },
     assetsInclude: app.config.assetsInclude,
     configFile: false,
     logLevel: 'error',

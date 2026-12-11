@@ -21,6 +21,7 @@
  */
 import { createRoot, type Root } from 'react-dom/client';
 import '@/index.css';
+import { paintHarnessLook } from '../harness-look';
 import type { AppInstall, AppListing, AppsRequest } from 'citadel-workspace-client-ts';
 import helloCanvasUrl from '../../../../apps/sdk-fixtures/wasm/hello-canvas.wasm?url';
 import manifestCases from '../../../../apps/catalogue/fixtures/manifest-cases.json';
@@ -43,6 +44,8 @@ import type { ZoneAudit } from '@/lib/citadel-apps/runtime/zone-close';
 import type { HostChannel } from '@/lib/citadel-apps/host/worker-protocol';
 import { pageArtifactVerifier, wasmAppSignatureCheck, type AppSignatureCheck } from '@/lib/citadel-apps/runtime/verifier';
 
+// The look, as the app paints it: the default unless the URL or the run asks (lib/harness-look.ts).
+paintHarnessLook();
 const mode: string = new URLSearchParams(window.location.search).get('mode') ?? 'ok';
 const APP_ID: string = 'com.acme.kanban';
 const VERSION: string = '1.4.0';
