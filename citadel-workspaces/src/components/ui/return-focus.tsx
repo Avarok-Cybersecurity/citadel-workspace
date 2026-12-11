@@ -8,6 +8,18 @@
  */
 import { useRef, useState } from 'react';
 
+/** The control last pressed. Safari does not focus a button as it is clicked, so focus alone does not say what opened a dialog. */
+let pressed: Element | null = null;
+document.addEventListener('pointerdown', (press: PointerEvent): void => {
+  pressed = press.target instanceof Element ? press.target.closest('button, a[href], input, select, textarea, [tabindex]') : null;
+}, { capture: true, passive: true });
+
+/** What has focus, or the pressed control inside it: after a click in Safari, focus is on the page around the button. */
+function inUse(): Element | null {
+  const focused: Element | null = document.activeElement;
+  return pressed !== null && focused?.contains(pressed) === true ? pressed : focused;
+}
+
 /** What to give focus back to: the element, or for a menu's item (gone by then) the menu's button. */
 function openerOf(focused: Element | null): HTMLElement | null {
   let at: Element | null = focused;
@@ -21,7 +33,7 @@ function openerOf(focused: Element | null): HTMLElement | null {
 
 /** Drawn first inside the dialog: it mounts as the dialog opens, before any field in it takes focus. */
 function NoteOpener({ into }: { into: React.MutableRefObject<HTMLElement | null> }): null {
-  const [opener] = useState<HTMLElement | null>((): HTMLElement | null => openerOf(document.activeElement));
+  const [opener] = useState<HTMLElement | null>((): HTMLElement | null => openerOf(inUse()));
   into.current = opener;
   return null;
 }

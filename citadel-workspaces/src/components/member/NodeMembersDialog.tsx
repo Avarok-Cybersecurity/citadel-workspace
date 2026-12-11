@@ -9,7 +9,7 @@
  * so both show the same people in the same order with the same unread counts and presence. The title
  * comes from the live schema (members-section-label).
  */
-import { useRef, useState, type MutableRefObject } from 'react';
+import { useState } from 'react';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { MemberManagementModal } from '@/components/member/MemberManagementModal';
@@ -85,11 +85,6 @@ function RowList({ nodeId, people, onClose, onAction }: RowListProps): JSX.Eleme
 
 export function NodeMembersDialog({ open, onOpenChange, nodeId, people, title }: NodeMembersDialogProps): JSX.Element {
   const [acting, setActing] = useState<{ member: WorkspaceMember; action: MemberAction } | null>(null);
-  // Radix returns focus only to a DialogTrigger, and both openers are plain buttons, so closing left
-  // focus on nothing. The element focused when it opened gets it back.
-  const opener: MutableRefObject<HTMLElement | null> = useRef<HTMLElement | null>(null);
-  const rememberOpener = (): void => { opener.current = document.activeElement instanceof HTMLElement ? document.activeElement : null; };
-  const returnFocus = (event: Event): void => { event.preventDefault(); opener.current?.focus(); };
   const domainId: string | undefined = nodeId ?? undefined;
   const done = (): void => setActing(null);
   // The dialog closes and the chosen modal opens in its place.
@@ -98,7 +93,7 @@ export function NodeMembersDialog({ open, onOpenChange, nodeId, people, title }:
   return (
     <>
       <Dialog open={open} onOpenChange={onOpenChange}>
-        <DialogContent className="max-w-2xl border-border" data-testid="node-members-dialog" onOpenAutoFocus={rememberOpener} onCloseAutoFocus={returnFocus}>
+        <DialogContent className="max-w-2xl border-border" data-testid="node-members-dialog">
           <DialogHeader><DialogTitle className="text-foreground">{title}</DialogTitle></DialogHeader>
           <ScrollArea className="max-h-[60vh]">
             {'rows' in people
