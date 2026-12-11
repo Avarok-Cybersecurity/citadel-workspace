@@ -369,6 +369,8 @@ jobs:
     # compiles the agent twice (debug for the tests, release for the shipped binary).
     timeout-minutes: 60
     runs-on: windows-latest
+    env:
+      MIN_CERT_DAYS: 0 # valid now; only a published build needs 30
     steps:
       - uses: actions/checkout@v4
         with:
@@ -416,6 +418,19 @@ jobs:
           # The version has one source, the crate's manifest.
           $version = (Select-String -Path citadel-workspace-internal-service/Cargo.toml -Pattern '^version = "(.*)"' | Select-Object -First 1).Matches[0].Groups[1].Value
           if ($printed.Trim() -ne "citadel-agent $version") { throw "--version printed '$printed', expected citadel-agent $version" }
+
+      # The archive as release-agent.yml packs it, through the release's own smoke test. Only a deploy
+      # ran this, so the first to notice that the Windows image had dropped `unzip` was a release.
+      - name: The packaged agent unpacks, starts and answers, as the release checks it
+        shell: bash
+        run: |
+          staging="$(mktemp -d)"
+          cp target/x86_64-pc-windows-msvc/release/citadel-workspace-internal-service.exe "$staging/citadel-agent.exe"
+          cp docs/AGENT_README.md "$staging/README.md"
+          (cd "$staging" && 7z a -tzip "$OLDPWD/citadel-agent-windows-x64.zip" .)
+          EXPECTED_VERSION="$(./scripts/release-version.sh citadel-workspace-internal-service/Cargo.toml "$GITHUB_REF")"
+          export EXPECTED_VERSION
+          ./scripts/smoke-agent.sh citadel-agent-windows-x64.zip
 
   # The macOS and Linux agents as people get them: the release legs' own script, so a PR builds
   # and gates every binary the release ships (windows-agent above is the Windows one). Without
