@@ -167,3 +167,8 @@
     --m-a-chrome: 1 !important; --m-a-over: 1 !important; --m-a-float: 1 !important;
   }
 }
+/* The same answer, as boot found it (lib/theme/material/backdrop-support.ts): the form a check can ask for. */
+:root[data-material='glass'][data-no-backdrop] {
+  --m-a-chrome: 1 !important; --m-a-over: 1 !important; --m-a-float: 1 !important;
+  --m-bf: none !important; --m-bf-guarded: none !important; --m-bf-float: none !important;
+}
