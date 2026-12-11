@@ -1,0 +1,19 @@
+[Unit]
+Description=Report the TURN relay's traffic by workspace tag
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 /usr/local/lib/citadel/turn-usage.py send
+EnvironmentFile=/etc/turn/usage.env
+LoadCredential=secret:/etc/turn/secret
+DynamicUser=yes
+SupplementaryGroups=systemd-journal
+StateDirectory=turn-usage
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateDevices=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+CapabilityBoundingSet=

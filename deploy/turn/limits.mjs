@@ -1,0 +1,22 @@
+/** The numbers a relay server runs with, each written once (README.md gives the reasoning). */
+export const PORTS = { turn: 3478, tls: 443, ssh: 22, acme: 80, relayMin: 49152, relayMax: 65535 };
+
+/** Allocations one member may hold on one server: a relayed peer takes one, a browser up to four. */
+export const USER_QUOTA = 256;
+/** Allocations one server holds: half its relay ports, so a port search stays short. */
+export const TOTAL_QUOTA = 8192;
+/** Bytes per second one allocation may carry each way: 50 Mbit/s, above tiers.json's hourly cap. */
+export const MAX_BPS = 6_250_000;
+/** 401 answers per second to one address over UDP: room for an office behind one address. */
+export const UNAUTHORIZED_PER_SECOND = 50;
+
+/**
+ * Where nothing may be relayed to: every special-purpose block of the IANA registries. IPv6 is
+ * stated the other way round -- only 2000::/3 is public -- with the blocks inside it that are not
+ * or that carry an IPv4 address (Teredo, 6to4), which could name a private one.
+ */
+export const DENIED_PEERS = [
+  "0.0.0.0/8", "10.0.0.0/8", "100.64.0.0/10", "127.0.0.0/8", "169.254.0.0/16", "172.16.0.0/12", "192.0.0.0/24",
+  "192.0.2.0/24", "192.88.99.0/24", "192.168.0.0/16", "198.18.0.0/15", "198.51.100.0/24", "203.0.113.0/24", "224.0.0.0/3",
+  "::/3", "4000::/2", "8000::/1", "2001::/23", "2001:db8::/32", "2002::/16", "3fff::/20",
+];
