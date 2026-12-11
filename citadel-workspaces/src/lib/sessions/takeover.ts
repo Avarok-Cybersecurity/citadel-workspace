@@ -24,8 +24,6 @@ export interface TakeoverCallbacks {
   confirm: (request: { title: string; description: string; confirmLabel: string }) => Promise<boolean>;
   /** Open sign-in for this username: the password is the agent's only takeover door. */
   signInAs: (username: string) => void;
-  /** The user said no. Absent where saying no simply leaves things as they are. */
-  declined?: () => void;
 }
 
 /**
@@ -35,5 +33,4 @@ export interface TakeoverCallbacks {
  */
 export async function offerTakeover(username: string, callbacks: TakeoverCallbacks): Promise<void> {
   if (await callbacks.confirm(takeoverPrompt(username))) callbacks.signInAs(username);
-  else callbacks.declined?.();
 }

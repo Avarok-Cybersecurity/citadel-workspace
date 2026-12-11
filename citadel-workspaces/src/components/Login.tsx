@@ -1,17 +1,17 @@
-import { CitadelLogo } from '@/components/brand/CitadelLogo';
 import { useDialogOverlay } from '@/hooks/use-dialog-overlay';
 import { LoginAdvancedOptions } from "./LoginAdvancedOptions";
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Card, CardContent, CardFooter, CardHeader } from "@/components/ui/card";
-import { ChevronLeft, Loader2, User, LogIn } from "lucide-react";
+import { Card, CardContent, CardFooter } from "@/components/ui/card";
+import { Loader2, User, LogIn } from "lucide-react";
 import { SecuritySettings, SecuritySettingsValues } from "./SecuritySettings";
 import { useLoginHandler, type LoginHandler } from "./useLoginHandler";
 import { SignInAccounts, SignInScopeLine } from "./sign-in/SignInAccounts";
 import { scopeDescribedBy, scopedSubmit, useSignInScope, type SignInScope } from "./sign-in/useSignInScope";
 import { PASSWORD_THEN_KEY, passkeyAction, passkeyOffer, type PasskeyAction } from "./passkey/passkey-offer";
 import { LoginFactorFields } from "./LoginFactorFields";
+import { LoginHeader } from "./LoginHeader";
 import { AddSecurityKeyCard } from "./sign-in/AddSecurityKeyCard";
 import { LoginRecoveryCard, showsRecovery, useAccountRecovery, type AccountRecovery } from "./recovery/LoginRecovery";
 import { useSignInHints } from "./sign-in/useSignInHints";
@@ -37,9 +37,11 @@ interface LoginProps {
   notice?: string;
   /** The server this sign-in is for, when the way in knows it: rows and usernames are held to it. */
   scope?: string;
+  /** Take an account open in another window, which then loses it, instead of joining it there. */
+  moveHere?: boolean;
 }
 
-export function Login({ onNext, onCancel, initialUsername, notice, scope: scopedTo }: LoginProps): JSX.Element {
+export function Login({ onNext, onCancel, initialUsername, notice, scope: scopedTo, moveHere = false }: LoginProps): JSX.Element {
   const [isAdvancedOpen, setIsAdvancedOpen] = useState(false);
   const [showSecuritySettings, setShowSecuritySettings] = useState(false);
   const [withDevice, setWithDevice] = useState<boolean>(false);
@@ -52,7 +54,7 @@ export function Login({ onNext, onCancel, initialUsername, notice, scope: scoped
   const admission: AdmissionGate = useAdmissionGate(ADMISSION_ACTION.signIn, {
     serverAddress: accountServer, reauth: signedOut.some((a) => a.username === typed), accountNamed: typed !== '',
   });
-  const h: LoginHandler = useLoginHandler({ onNext, initialUsername, initialServer: scopedTo ?? null, admission });
+  const h: LoginHandler = useLoginHandler({ onNext, initialUsername, initialServer: scopedTo ?? null, moveHere, admission });
   const hints: SignInHint[] = useSignInHints();
   const knownServer: string | undefined = useAccountServer(h.username, hints);
   const signInLevel: number | undefined = useSignInLevel(h.username);
@@ -127,26 +129,7 @@ export function Login({ onNext, onCancel, initialUsername, notice, scope: scoped
         />
       ) : (
         <Card className="bg-background border-border shadow-2xl shadow-black/40 w-full max-w-md">
-          <CardHeader className="pb-4">
-            <div className="flex items-center gap-3">
-              <Button
-                onClick={onCancel}
-                variant="ghost"
-                size="icon"
-                aria-label="Back"
-                className="h-[44px] w-[44px] shrink-0 text-muted-foreground hover:text-foreground hover:bg-primary-accent/15 rounded-lg"
-              >
-                <ChevronLeft className="h-4 w-4" aria-hidden="true" />
-              </Button>
-              <div>
-                <CitadelLogo variant="mark" height={30} className="mb-3" />
-                <h2 className="text-xl font-bold text-foreground">Login to Workspace</h2>
-                <p className="text-sm text-muted-foreground mt-0.5" data-testid={notice === undefined ? undefined : 'login-notice'}>
-                  {notice ?? 'Enter your credentials to connect'}
-                </p>
-              </div>
-            </div>
-          </CardHeader>
+          <LoginHeader notice={notice} onCancel={onCancel} />
 
           <form onSubmit={scopedSubmit(scope, handleLogin)}>
             {/* The scroll area's cap is the viewport less everything outside it: the header and a

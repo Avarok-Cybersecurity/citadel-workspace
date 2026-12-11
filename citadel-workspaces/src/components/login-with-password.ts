@@ -23,6 +23,8 @@ import { readAgentAccounts, type AgentAccount } from '@/lib/admission/account-se
 import { askStoredAccounts } from '@/lib/stored-accounts';
 import { requireSignInServer } from '@/lib/sessions/sign-in-server';
 import { connectRefusal } from '@/lib/connection/connect-refusal';
+import { joinLiveSession } from '@/lib/sessions/join-live-session';
+import { browserAttach, joinWithProof, type JoinProof } from '@/lib/sessions/attach-session';
 
 export type LoginResult =
   | { kind: 'signed-in'; cid: bigint; messagingReady: boolean; serverAddress: string }
@@ -31,6 +33,11 @@ export type LoginResult =
 
 export interface LoginContext {
   redirect: (session: { cid: bigint; username: string; server_address: string }) => Promise<void>;
+  /**
+   * Whether an account open in another window is joined, both windows kept. False where the user
+   * chose to move it here: the Connect takes it, and the other window is told.
+   */
+  joinLive: boolean;
 }
 
 const CONNECT_TIMEOUT_MS: 30000 = 30000;
@@ -50,6 +57,19 @@ export async function loginWithPassword(
   const storedSession: StoredSession | undefined = storedSessions.sessions.find(s => s.username === username.trim());
   const server: string = requireSignInServer(agentAccounts, username, scope, storedSession?.serverAddress.trim() || null);
   const labelFor = (cid: bigint): Promise<SessionLabel> => labelSession(cid, username, storedSession);
+
+  if (ctx.joinLive) {
+    connectionManager.invalidateSessionCache();
+    const joined: SessionInformation | null = await joinLiveSession({
+      sessions: () => connectionManager.getActiveSessionsResult(),
+      join: (cid: bigint, proof: JoinProof) => joinWithProof(browserAttach, cid, proof),
+    }, username, server, factors);
+    if (joined !== null) {
+      const { serverAddress } = await labelFor(joined.cid);
+      await ctx.redirect({ cid: joined.cid, username: joined.username, server_address: serverAddress });
+      return { kind: 'redirected' };
+    }
+  }
 
   const requestId: `${string}-${string}-${string}-${string}-${string}` = crypto.randomUUID();
   const outcomePromise: Promise<ConnectOutcome> = awaitConnectOutcome(requestId, CONNECT_TIMEOUT_MS);

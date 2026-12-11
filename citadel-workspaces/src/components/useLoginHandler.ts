@@ -11,6 +11,7 @@ import { getUserFriendlyErrorMessage, getErrorTitle } from "@/lib/error-messages
 import { redirectToExistingSession } from './login-session-redirect';
 import { loginWithPassword, type LoginResult } from './login-with-password';
 import { SignInServerRefusal } from '@/lib/sessions/sign-in-server';
+import { JoinRefused } from '@/lib/sessions/join-live-session';
 import { passkeysAvailableHere } from '@/lib/passkey';
 import type { SignInFactors } from '@/lib/sign-in/types';
 import { finishLogin } from './sign-in/finish-login';
@@ -40,6 +41,8 @@ interface UseLoginHandlerParams {
   initialUsername: string | undefined;
   /** The server the way in is scoped to, or null: the Connect names the server this resolves to. */
   initialServer: string | null;
+  /** The user chose to move an account here from the window it is open in, rather than join it. */
+  moveHere: boolean;
   /** The workspace's human check, if it asks for one: a fresh token per attempt. */
   admission: AdmissionGate;
 }
@@ -76,7 +79,7 @@ export interface LoginHandler {
   signInWithNewPassword: (user: string, password: string) => Promise<void>;
 }
 
-export function useLoginHandler({ onNext, initialUsername, initialServer, admission }: UseLoginHandlerParams): LoginHandler {
+export function useLoginHandler({ onNext, initialUsername, initialServer, moveHere, admission }: UseLoginHandlerParams): LoginHandler {
   const [username, setUsername] = useState(initialUsername ?? "");
   const [password, setPassword] = useState("");
   const [mode, setModeState] = useState<SignInMode>('password');
@@ -103,7 +106,7 @@ export function useLoginHandler({ onNext, initialUsername, initialServer, admiss
    * beyond the field it was typed into.
    */
   const completeLogin = (user: string, factors: SignInFactors, opts: { offerKey: boolean }): Promise<void> => finishLogin({
-    login: (name: string, f: SignInFactors): Promise<LoginResult> => loginWithPassword({ redirect: doRedirect }, name, f, securitySettings, server),
+    login: (name: string, f: SignInFactors): Promise<LoginResult> => loginWithPassword({ redirect: doRedirect, joinLive: !moveHere }, name, f, securitySettings, server),
     offerKey, onNext, toast,
   }, user, factors, opts);
 
@@ -111,6 +114,7 @@ export function useLoginHandler({ onNext, initialUsername, initialServer, admiss
     // A human check that was missing or failed is shown on the check itself.
     if (admission.settle(err)) return;
     if (err instanceof SignInServerRefusal) { setInvalidField('username'); setError(err.message); return; }
+    if (err instanceof JoinRefused) { setInvalidField('password'); setError(err.message); return; }
     setError(getUserFriendlyErrorMessage(err));
     toast({ variant: "destructive", title: getErrorTitle(err), description: getUserFriendlyErrorMessage(err) });
   };

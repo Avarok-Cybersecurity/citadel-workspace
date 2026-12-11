@@ -20,8 +20,7 @@ import { heldElsewhereSignIn, type SignInRequest } from '@/lib/sessions/sign-in-
 export interface HeldElsewhere {
   /** Whose session is held elsewhere, or null when none is. */
   username: string | null;
-  /** `declined` runs when the user does not take it back. */
-  offer: (username: string, declined?: () => void) => void;
+  offer: (username: string) => void;
   /** What the loader shows instead of its spinner. */
   notice: JSX.Element;
 }
@@ -32,9 +31,9 @@ export function useHeldElsewhere(): HeldElsewhere {
   const [username, setUsername] = useState<string | null>(null);
   const [signingIn, setSigningIn] = useState<SignInRequest | null>(null);
 
-  const offer: (name: string, declined?: () => void) => void = useCallback((name: string, declined?: () => void): void => {
+  const offer: (name: string) => void = useCallback((name: string): void => {
     setUsername(name);
-    void offerTakeover(name, { confirm, signInAs: (who: string) => setSigningIn(heldElsewhereSignIn(who)), declined });
+    void offerTakeover(name, { confirm, signInAs: (who: string) => setSigningIn(heldElsewhereSignIn(who)) });
   }, [confirm]);
 
   const prompt: ReturnType<typeof takeoverPrompt> | null = username === null ? null : takeoverPrompt(username);

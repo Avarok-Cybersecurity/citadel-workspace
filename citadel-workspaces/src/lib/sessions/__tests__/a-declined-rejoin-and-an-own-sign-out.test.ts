@@ -1,7 +1,6 @@
 /**
- * Two edges of a session ending: a window that is offered its session back
- * and declines leaves (the caller's `declined`), and a window's OWN sign-out
- * is never taken for one in another window.
+ * Two edges of a session held elsewhere: an offer to open it here starts the sign-in only on a
+ * yes, and a window's OWN sign-out is never taken for one in another window.
  */
 import { describe, it, expect, vi } from 'vitest';
 import { offerTakeover } from '../takeover';
@@ -10,16 +9,14 @@ import { DisconnectOperations } from '@/lib/websocket/disconnect-operations';
 import { eventEmitter } from '@/lib/event-emitter';
 import { greetAs } from '@/lib/agent-conversations/__tests__/agent-greeting';
 
-describe('offering a session back', () => {
-  it('signs in on yes, and calls declined on no', async () => {
+describe('offering a session another window holds', () => {
+  it('signs in on yes, and not on no', async () => {
     await greetAs();
     const signInAs = vi.fn<(u: string) => void>();
-    const declined = vi.fn<() => void>();
-    await offerTakeover('alice', { confirm: async (): Promise<boolean> => true, signInAs, declined });
+    await offerTakeover('alice', { confirm: async (): Promise<boolean> => true, signInAs });
     expect(signInAs).toHaveBeenCalledWith('alice');
-    expect(declined).not.toHaveBeenCalled();
-    await offerTakeover('alice', { confirm: async (): Promise<boolean> => false, signInAs, declined });
-    expect(declined).toHaveBeenCalledTimes(1);
+    await offerTakeover('alice', { confirm: async (): Promise<boolean> => false, signInAs });
+    expect(signInAs).toHaveBeenCalledTimes(1);
   });
 });
 

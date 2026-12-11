@@ -5,7 +5,8 @@
  * until the user next saved them.
  */
 import { describe, it, expect } from 'vitest';
-import { createPreferencesTeller, OWNERSHIP_REFUSAL, type PreferencesTeller } from '../tell-preferences';
+import { createPreferencesTeller, type PreferencesTeller } from '../tell-preferences';
+import { OWNERSHIP_REFUSAL } from '@/lib/sessions/ownership-refusal';
 
 const OWN: bigint = 9_007_199_254_740_993n;
 

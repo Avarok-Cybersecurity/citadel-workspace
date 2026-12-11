@@ -6,8 +6,9 @@
  * the stand-ins are the IndexedDB store (a Map) and the agent, which answers
  * on the app's event emitter the way it does on the socket.
  */
-import { describe, it, expect, beforeEach } from 'vitest';
-import { joinWithPassword, joinWithRememberedToken, type AttachDeps } from '../attach-session';
+import { describe, it, expect, beforeEach, vi } from 'vitest';
+import { openChallenges } from '@/lib/sign-in/challenge-watch';
+import { joinWithProof, joinWithRememberedToken, NOT_JOINED_COPY, type AttachDeps, type JoinProof } from '../attach-session';
 import { rememberJoin, recallJoin, type JoinTokenStorage } from '../join-token';
 import { eventEmitter } from '@/lib/event-emitter';
 
@@ -23,6 +24,8 @@ function memory(): JoinTokenStorage & { raw: Map<string, unknown> } {
     delete: async (k: string): Promise<void> => { raw.delete(k); },
   };
 }
+
+const typed = (password: string): JoinProof => ({ password, securityKey: false });
 
 type Proof = { Password?: Uint8Array; Token?: Uint8Array };
 let proofs: Proof[] = [];
@@ -61,7 +64,7 @@ describe('opening a session here too', () => {
   it('joins with the password, then again with the token alone', async () => {
     const store: JoinTokenStorage & { raw: Map<string, unknown> } = memory();
     agent = accepts('correct horse');
-    expect(await joinWithPassword(deps(store), CID, 'correct horse')).toBe('Secondary');
+    expect(await joinWithProof(deps(store), CID, typed('correct horse'))).toBe('Secondary');
     expect(await joinWithRememberedToken(deps(store), CID)).toBe(true);
     expect(proofs[1]).toEqual({ Token: Uint8Array.from(TOKEN) });
   });
@@ -69,7 +72,7 @@ describe('opening a session here too', () => {
   it('reports a wrong password and remembers nothing', async () => {
     const store: JoinTokenStorage & { raw: Map<string, unknown> } = memory();
     agent = accepts('correct horse');
-    await expect(joinWithPassword(deps(store), CID, 'wrong')).rejects.toThrow('password does not match');
+    await expect(joinWithProof(deps(store), CID, typed('wrong'))).rejects.toThrow(NOT_JOINED_COPY);
     expect(await joinWithRememberedToken(deps(store), CID)).toBe(false);
     expect(proofs).toHaveLength(1);
   });
@@ -77,10 +80,37 @@ describe('opening a session here too', () => {
   it('forgets a token the agent no longer honours, and asks again', async () => {
     const store: JoinTokenStorage & { raw: Map<string, unknown> } = memory();
     agent = accepts('correct horse');
-    await joinWithPassword(deps(store), CID, 'correct horse');
+    await joinWithProof(deps(store), CID, typed('correct horse'));
     agent = (): Record<string, unknown> => ({ ConnectionManagementFailure: { cid: CID, error: "This browser's session token is not valid any more" } });
     expect(await joinWithRememberedToken(deps(store), CID)).toBe(false);
     expect(await recallJoin(store, CID)).toBeNull();
+  });
+
+  it("shows the agent's newer refusals as they are written", async () => {
+    agent = (): Record<string, unknown> => ({ ConnectionManagementFailure: { cid: CID, error: 'The password could not be checked: the server did not answer.' } });
+    await expect(joinWithProof(deps(memory()), CID, typed('pw'))).rejects.toThrow('The password could not be checked');
+  });
+
+  it('a key alone is offered with no password, its touch shown here and waited for', async () => {
+    vi.useFakeTimers();
+    try {
+      const sent: Record<string, unknown>[] = [];
+      const joined: Promise<string> = joinWithProof({ tokens: memory(), send: async (r): Promise<void> => { sent.push(r); } }, CID, { password: null, securityKey: true });
+      await vi.advanceTimersByTimeAsync(0);
+      const body = sent[0].ConnectionManagement as { request_id: string; management_command: { AttachSession: { proof: Proof; security_key: boolean } } };
+      expect(body.management_command.AttachSession.security_key).toBe(true);
+      expect(body.management_command.AttachSession.proof.Password).toHaveLength(0);
+      const challenge = { challenge_id: 'c', request_id: body.request_id, cid: 0n, expires_in_ms: 60000n };
+      eventEmitter.emit('websocket-message', { SecurityKeyChallengeNotification: challenge });
+      expect(openChallenges()).toHaveLength(1);
+      await vi.advanceTimersByTimeAsync(80_000);
+      eventEmitter.emit('websocket-message', withId({ SessionAttached: { cid: CID, role: 'Secondary', token: Uint8Array.from(TOKEN) } }, body.request_id));
+      vi.useRealTimers();
+      expect(await joined).toBe('Secondary');
+      expect(openChallenges()).toHaveLength(0);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('does not ask without a token', async () => {
