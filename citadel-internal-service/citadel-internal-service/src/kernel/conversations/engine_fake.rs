@@ -175,6 +175,7 @@ pub(super) fn chat(id: &str, text: &str) -> Vec<u8> {
         message_type: MessageType::Text,
         document_id: None,
         document_title: None,
+        link_preview: None,
     };
     command::messaging_layer(command::message_layer(text, 5.0), &envelope)
 }
@@ -188,6 +189,7 @@ pub(super) fn outgoing(text: &str) -> Outgoing {
         attachments: None,
         document_id: None,
         document_title: None,
+        link_preview: None,
         request_id: None,
     }
 }

@@ -169,6 +169,7 @@ pub fn conversation_send(cid: u64, peer: u64, content: &str) -> (Uuid, InternalS
         attachments: None,
         document_id: None,
         document_title: None,
+        link_preview: None,
         security_level: SecurityLevel::Standard,
     };
     (request_id, request)

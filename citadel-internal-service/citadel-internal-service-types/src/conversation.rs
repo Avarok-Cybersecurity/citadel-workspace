@@ -8,7 +8,7 @@
 //! which has no notion of a missing field, so every field is always written.
 //! The stored JSON omits absent fields itself (kernel/conversations/stored.rs).
 
-use crate::plaintext_debug_fmt;
+use crate::{plaintext_debug_fmt, LinkPreview};
 use custom_debug::Debug;
 use serde::{Deserialize, Serialize};
 
@@ -131,6 +131,11 @@ pub struct ConversationMessage {
     #[serde(default)]
     #[cfg_attr(feature = "typescript", ts(optional))]
     pub document_title: Option<String>,
+    /// The sender's card for a link in `content`. What the sender said the page is: a window
+    /// shows the link's own domain beside it.
+    #[serde(default)]
+    #[cfg_attr(feature = "typescript", ts(optional))]
+    pub link_preview: Option<LinkPreview>,
     #[serde(default)]
     #[cfg_attr(feature = "typescript", ts(optional))]
     pub transfer_id: Option<String>,

@@ -19,6 +19,7 @@ fn chat(id: &str) -> Vec<u8> {
         message_type: MessageType::Text,
         document_id: None,
         document_title: None,
+        link_preview: None,
     };
     command::messaging_layer(command::message_layer("Sup?", 5.0), &envelope)
 }

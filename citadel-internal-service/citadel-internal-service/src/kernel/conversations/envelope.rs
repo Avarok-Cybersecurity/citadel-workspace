@@ -28,6 +28,7 @@ pub(crate) fn received(
         message_type: envelope.message_type,
         document_id: envelope.document_id.clone(),
         document_title: envelope.document_title.clone(),
+        link_preview: envelope.link_preview.clone(),
         transfer_id: None,
         file_name: None,
         file_size: None,
@@ -60,6 +61,7 @@ pub(crate) async fn raw_envelope(io: &dyn ConversationIo, cid: u64, peer: u64) -
         message_type: MessageType::Text,
         document_id: None,
         document_title: None,
+        link_preview: None,
     }
 }
 
@@ -77,6 +79,7 @@ pub(crate) fn envelope_of(message: &ConversationMessage) -> Envelope {
         message_type: message.message_type,
         document_id: message.document_id.clone(),
         document_title: message.document_title.clone(),
+        link_preview: message.link_preview.clone(),
     }
 }
 

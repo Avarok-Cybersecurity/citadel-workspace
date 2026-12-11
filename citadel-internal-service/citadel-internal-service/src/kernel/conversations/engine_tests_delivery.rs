@@ -150,6 +150,7 @@ async fn a_copy_behind_many_newer_messages_is_still_stored_once() {
             message_type: MessageType::Text,
             document_id: None,
             document_title: None,
+            link_preview: None,
         };
         let message = command::messaging_layer(command::message_layer("x", index), &envelope);
         MessageNotification {
@@ -190,6 +191,7 @@ async fn a_copy_of_what_another_device_sent_is_stored_once_as_sent() {
         message_type: MessageType::Text,
         document_id: None,
         document_title: None,
+        link_preview: None,
     };
     let copy = MessageNotification {
         message: command::messaging_layer(command::message_layer("Sup?", 1.0), &envelope),

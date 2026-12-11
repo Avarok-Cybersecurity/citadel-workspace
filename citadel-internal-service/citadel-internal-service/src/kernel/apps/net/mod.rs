@@ -24,7 +24,7 @@ pub(crate) mod stream;
 mod system;
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;
 
 #[cfg(not(target_arch = "wasm32"))]
 pub(crate) use system::system_ports;
