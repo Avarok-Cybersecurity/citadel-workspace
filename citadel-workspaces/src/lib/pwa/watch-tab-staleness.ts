@@ -10,7 +10,7 @@ import { browserSessionStorage, reloadKeepingDrafts } from '@/lib/chat/draft-han
  * Hands control to the new worker first, waiting for it to finish installing, since the old one
  * would serve the old build again. Drafts are stashed at the reload itself, after that wait.
  */
-function reloadIntoTheNewBuild(): void {
+export function reloadIntoTheNewBuild(): void {
   void reloadIntoTheNewWorker(
     navigator.serviceWorker as ServiceWorkerContainer | undefined,
     (): void => reloadKeepingDrafts(browserSessionStorage(), (): void => window.location.reload()),

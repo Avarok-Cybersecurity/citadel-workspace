@@ -12,8 +12,8 @@ import { createValueStore, type ValueStore } from '@/lib/value-store';
  * - `waiting`: the service worker has the new build installed; accepting hands it
  *   control (SKIP_WAITING) and reloads.
  * - `activated-elsewhere`: another window accepted it; this one only reloads.
- * - `deployed`: found by polling `/version.json` in a page no worker controls;
- *   a plain reload fetches the new build.
+ * - `deployed`: found by polling `/version.json` in a page no worker controls yet;
+ *   accepting waits for the new build's worker, if there is one, then reloads.
  * - `stale`: another open tab runs a newer build (multi-instance/tab-staleness.ts), or the
  *   kill switch could not reload this one. Accepting applies any waiting worker, then reloads.
  */

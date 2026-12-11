@@ -12,7 +12,9 @@
  * the new worker's precache of the shell is held by the server until after the press, so the
  * press happens mid-install. Asserted on what the user gets: no reload while it installs, then
  * exactly one, onto the new shell, with no banner after it and the unsent draft carried across.
- * In Chromium and in WebKit, the iPhone's engine.
+ * In Chromium and in WebKit, the iPhone's engine, and in two kinds of tab: one its worker controls,
+ * and one on its first visit, whose worker is installed but controls only the NEXT load. That load
+ * is the reload itself, so a plain one lands on the old build there too.
  */
 import { cp, readFile, writeFile, rm, mkdtemp } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
@@ -52,8 +54,8 @@ function shellHold(origin) {
   };
 }
 
-async function leg(engineName, engine) {
-  const record = (name, ok, detail = '') => results.push({ name: `[${engineName}] ${name}`, ok, detail });
+async function leg(engineName, engine, { firstVisit }) {
+  const record = (name, ok, detail = '') => results.push({ name: `[${engineName}, ${firstVisit ? 'first visit' : 'controlled'}] ${name}`, ok, detail });
   const port = await freePort();
   const origin = `http://localhost:${port}`;
   const root = await mkdtemp(join(tmpdir(), 'pwa-update-installing-'));
@@ -66,14 +68,24 @@ async function leg(engineName, engine) {
   let crashed = null;
   try {
     // What each load was handed, read before the app takes it and deletes it.
-    await page.addInitScript((key) => { window.__handedOff = sessionStorage.getItem(key); }, DRAFT_HANDOFF_KEY);
+    // An unsent message is put there once, before the first load: the app takes it into the store
+    // the composers type into, which is the only place it is while the update installs.
+    await page.addInitScript(([key, draft]) => {
+      if (sessionStorage.getItem('draft-seeded') === null) {
+        sessionStorage.setItem('draft-seeded', 'yes');
+        sessionStorage.setItem(key, draft);
+      }
+      window.__handedOff = sessionStorage.getItem(key);
+    }, [DRAFT_HANDOFF_KEY, DRAFT]);
     await page.goto(origin, { waitUntil: 'domcontentloaded' });
     await page.evaluate(() => navigator.serviceWorker.ready);
-    // An unsent message: the next load takes it into the store the composers type into, which is
-    // the only place it is while the update installs.
-    await page.evaluate(([key, draft]) => sessionStorage.setItem(key, draft), [DRAFT_HANDOFF_KEY, DRAFT]);
-    await page.reload({ waitUntil: 'domcontentloaded' });
-    await page.waitForFunction(() => navigator.serviceWorker.controller !== null, null, { timeout: STEP_TIMEOUT_MS });
+    if (!firstVisit) {
+      await page.evaluate(([key, draft]) => sessionStorage.setItem(key, draft), [DRAFT_HANDOFF_KEY, DRAFT]);
+      await page.reload({ waitUntil: 'domcontentloaded' });
+      await page.waitForFunction(() => navigator.serviceWorker.controller !== null, null, { timeout: STEP_TIMEOUT_MS });
+    } else if (await page.evaluate(() => navigator.serviceWorker.controller !== null)) {
+      throw new Error('the worker already controls a first visit, so this leg would repeat the other');
+    }
 
     const versionPath = join(root, 'version.json');
     const deployed = await readFile(versionPath, 'utf8');
@@ -83,8 +95,9 @@ async function leg(engineName, engine) {
     // The tab's own re-check, as when it comes back online or into view (watch-deployed-version.ts).
     await page.evaluate(() => window.dispatchEvent(new Event('online')));
 
-    // copy-under-test: the banner the owner saw (DeployBanner.tsx).
-    const outOfDate = page.getByText(/This tab is out of date/i);
+    // copy-under-test: the banner the owner saw (DeployBanner.tsx). A tab no worker controls yet
+    // is offered the update as soon as the deploy is seen.
+    const outOfDate = page.getByText(firstVisit ? /Update available/i : /This tab is out of date/i);
     const shown = await outOfDate.waitFor({ state: 'visible', timeout: STEP_TIMEOUT_MS }).then(() => true, () => false);
     record('the tab says it is out of date', shown);
     if (!shown) throw new Error('no out-of-date banner');
@@ -152,8 +165,10 @@ if (!existsSync(join(DIST, 'sw.js'))) {
   console.error('\n  dist/sw.js is missing — run `npm run build` first.\n');
   process.exit(1);
 }
-await leg('chromium', chromium);
-await leg('webkit', webkit);
+for (const firstVisit of [false, true]) {
+  await leg('chromium', chromium, { firstVisit });
+  await leg('webkit', webkit, { firstVisit });
+}
 
 const width = Math.max(...results.map((r) => r.name.length));
 console.log('\n  PWA update while installing (production bundle)\n');

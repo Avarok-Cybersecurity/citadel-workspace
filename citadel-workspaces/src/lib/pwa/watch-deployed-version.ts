@@ -1,7 +1,7 @@
 import { VERSION_MANIFEST_PATH } from './deployed-version';
 import { respondToDeploy, startVersionWatch } from './version-watch';
 import { activateNewWorker } from './apply-waiting-update';
-import { offerStaleNotice, watchTabStaleness } from './watch-tab-staleness';
+import { offerStaleNotice, reloadIntoTheNewBuild, watchTabStaleness } from './watch-tab-staleness';
 import { INTERVAL } from '@/lib/timeout-constants';
 import { BUILD_SEQ, declareRunningEntry } from '@/lib/multi-instance/build-identity';
 import { markStale } from '@/lib/multi-instance/tab-staleness';
@@ -50,7 +50,7 @@ export function watchDeployedVersion(runningEntry: string): () => void {
       respondToDeploy({
         workerControlsPage: (): boolean => Boolean(container?.controller),
         checkWorker,
-        reload: (): void => window.location.reload(),
+        reload: reloadIntoTheNewBuild,
       });
     },
     onKillSwitch: (): void => {
