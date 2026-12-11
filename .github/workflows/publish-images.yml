@@ -275,8 +275,6 @@ jobs:
           echo "Docker Hub credentials are present (values not printed)."
 
       - uses: actions/checkout@v4
-        with:
-          submodules: recursive
 
       - name: Free Disk Space
         # The `builder` stage is ~5.6 GB (full Rust toolchain + target/). A stock

@@ -106,6 +106,8 @@ export function createConversationEventApplier(deps: ConversationEventDeps): (ev
     // The agent's count is the count: it alone knows what every window read.
     if (event.metadata) {
       conversation.unreadCount = event.metadata.unreadCount;
+      conversation.totalMessageCount = event.metadata.totalMessageCount;
+      conversation.newestMessageTimestamp = event.metadata.newestMessageTimestamp;
       if (event.metadata.peerUsername) conversation.peerUsername = event.metadata.peerUsername;
     }
     deps.emit('p2p:conversation-updated', { peerCid: peer, conversation });

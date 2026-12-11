@@ -86,7 +86,7 @@ pub struct Internal { pub x: u8 }
 if (!existsSync(RUST) || !existsSync(TYPES)) {
   console.error(
     `FAIL: ${relative(ROOT, existsSync(RUST) ? TYPES : RUST)} is not present, so this gate\n` +
-      'examined nothing. Run `git submodule update --init --recursive` first.',
+      'examined nothing. Restore it with `git checkout HEAD -- citadel-internal-service`.',
   );
   process.exit(1);
 }

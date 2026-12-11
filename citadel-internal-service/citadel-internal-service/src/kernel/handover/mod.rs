@@ -1,0 +1,28 @@
+//! One source of credentials for the installed agent and the in-page agent
+//! (docs/AGENT-HANDOVER.md): typed account records, a writer lease, newest-wins generations.
+//!
+//! - lease.rs, manifest.rs: the rules, pure.
+//! - ports.rs, manifest_store.rs: where records and the manifest are stored, behind seams.
+//! - side.rs: one agent's export, import and claim over those.
+//! - kernel_side.rs: the ports of a running agent; standby.rs: of the in-page agent's store-only
+//!   standby; respond.rs: the three requests, answered the same way by both.
+
+mod kernel_side;
+mod lease;
+mod manifest;
+mod manifest_store;
+mod ports;
+mod respond;
+mod side;
+mod standby;
+
+use citadel_internal_service_types::HandoverRefusal;
+
+#[cfg(any(test, target_arch = "wasm32"))]
+pub(crate) use manifest_store::ManifestStore;
+pub(crate) use respond::respond;
+pub use standby::{ClaimRefused, Standby};
+
+/// Why a handover step was refused: the kind the page acts on, and words for a person. Never
+/// the material.
+pub(crate) type Refusal = (HandoverRefusal, String);

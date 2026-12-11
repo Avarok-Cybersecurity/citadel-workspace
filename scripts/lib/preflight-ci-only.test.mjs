@@ -23,8 +23,14 @@ test('the cheap and the late-failing stay in the hooks', () => {
   assert.equal(isCiOnly(check('npx', ['eslint', '.', '--max-warnings', '0'])), false);
   assert.equal(isCiOnly(check('npx', ['tsc', '--noEmit', '-p', 'tsconfig.json'])), false, 'the generated bindings typecheck is seconds');
   assert.equal(isCiOnly(check('npm', ['run', 'check:bundle'], { relevance: { browser: false } })), false);
-  assert.equal(isCiOnly(check('node', ['scripts/check-wasm-matches-its-source.mjs'], { relevance: { browser: false } })), false);
   assert.equal(isCiOnly(CODEC_CHECK('.')), false);
+});
+
+test('a WASM staleness gate never blocks the push that gets its binary built', () => {
+  for (const gate of ['check-wasm-matches-its-source', 'check-agent-wasm-matches-its-source']) {
+    assert.ok(isCiOnly(check('node', [`scripts/${gate}.mjs`], { relevance: { browser: false } })), gate);
+  }
+  assert.equal(isCiOnly(check('node', ['scripts/check-wasm-rebuild-triggers-match-the-stamp.mjs'], { relevance: { browser: false } })), false);
 });
 
 test('marking adds a tier and keeps the rest of the check', () => {

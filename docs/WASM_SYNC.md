@@ -185,27 +185,27 @@ unrelated bugs at once.
 3. **Test CID handling** with large values to ensure no precision loss
 4. **Document WASM API changes** in both Rust and TypeScript sides
 5. **Keep package.json files** in sync across all client directories
-## Moving the agent pointer in a lane PR
 
-Two things stop a PR that moves `citadel-internal-service` (or touches anything else the agent is
-built from) before the release it belongs to is ready. Neither is a flake; both are expected.
+## Changing what the WASM clients are built from
 
-### The committed pkg for an agent commit that is not agent master
+Two things stop a PR that changes the agent (`citadel-internal-service/`, ILM included) before the
+release it belongs to is ready. Neither is a flake; both are expected.
 
-The committed `citadel-workspace-client-ts/pkg` and its `.wasm-source-tree` stamp must be the Linux
-build of the agent commit the pointer names ("wasm matches its source" refuses the commit otherwise).
-A Mac build never matches, and the types-bump workflow builds agent master only. For any other agent
-commit, dispatch **WASM rebuild diff** with `agent_ref` set to the full 40-character commit:
+### The committed packages are CI's Linux build
+
+`citadel-workspace-client-ts/pkg` and `agent-pkg`, with their `.wasm-source-tree` stamps, must be
+the Linux build of the sources in the same commit; a Mac build never matches. Push the source
+change first: the PR's own job **Committed WASM is CI's build** fails and uploads the build it made
+as the artifacts `pkg-rebuilt` and `agent-pkg-rebuilt`. Commit those files, stamps included, in
+place of the committed ones.
+
+To get them without a PR, dispatch **WASM rebuild diff** on the branch:
 
 ```bash
 node scripts/dispatch-workflow.mjs --repo Avarok-Cybersecurity/citadel-workspace \
-  --workflow wasm-rebuild-diff.yml --ref <your parent branch> \
-  --since "$(date -u +%Y-%m-%dT%H:%M:%SZ)" --input agent_ref=<agent commit>
+  --workflow wasm-rebuild-diff.yml --ref <your branch> \
+  --since "$(date -u +%Y-%m-%dT%H:%M:%SZ)" --input upload=always
 ```
-
-It checks that commit out (with its nested submodule), rebuilds with `scripts/wasm-toolchain.env`'s
-pinned recipe, and uploads the result as the artifact `pkg-rebuilt`. Commit those files into
-`citadel-workspace-client-ts/pkg`, stamp included, together with the pointer move.
 
 ### The agent version gate fails before the release line moves
 

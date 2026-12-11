@@ -12,7 +12,7 @@ export function ChatFileOpened({ source, opening }: { source: ChatFileSource; op
   if (opening.openedIn === null || source.read === null || source.download === null) return null;
   return (
     <Dialog open onOpenChange={(open: boolean) => { if (!open) opening.close(); }}>
-      <DialogContent className="flex h-[90dvh] max-w-[1100px] flex-col gap-0 overflow-hidden p-0" aria-describedby={undefined} data-testid="chat-file-opened" data-app={opening.openedIn}>
+      <DialogContent className="flex h-[calc(var(--app-height,100dvh)*0.9)] max-w-[1100px] flex-col gap-0 overflow-hidden p-0" aria-describedby={undefined} data-testid="chat-file-opened" data-app={opening.openedIn}>
         <DialogTitle className="truncate border-b border-border px-[16px] py-[12px] pr-[48px] text-sm font-semibold">{source.name}</DialogTitle>
         <div className="flex min-h-0 flex-1 flex-col">
           <DocsFileView

@@ -1,0 +1,26 @@
+{
+  "about": "Directories of this repository that were repositories of their own. Each was folded in as plain files from `commit` of `repo`: that commit's tree, byte for byte, is the state the two last agreed on, and so the base of any export back. `tree` is that commit's tree; where a nested repository was folded in too, the tree names it as a gitlink. Read by scripts/check-folded-dirs-are-not-nested-repos.mjs (and the runners' cleanup), scripts/clean-folded-checkouts.mjs and the agent's persisted-formats check.",
+  "folded": [
+    {
+      "path": "citadel-workspaces",
+      "repo": "Avarok-Cybersecurity/citadel-workspace-ui",
+      "commit": "6f14673e89a9c6f31b16871cc0ed4cd16cd86386",
+      "tree": "e0781f85f4e70cd1c07f62b92b369556168601c3",
+      "license": null
+    },
+    {
+      "path": "citadel-internal-service",
+      "repo": "Avarok-Cybersecurity/citadel-agent",
+      "commit": "1fee1260df8e71ad1aa6aafd310582b6904eb659",
+      "tree": "9dc9248f836f08a767d89d4c80dabe5075ca3265",
+      "license": "MIT"
+    },
+    {
+      "path": "citadel-internal-service/intersession-layer-messaging",
+      "repo": "Avarok-Cybersecurity/intersession-layer-messaging",
+      "commit": "60b7f44ee1fe12e69cc9ecfd2971e92d46489fe5",
+      "tree": "58e11db0199439658fb04bd61448886f58607f43",
+      "license": "Apache-2.0"
+    }
+  ]
+}

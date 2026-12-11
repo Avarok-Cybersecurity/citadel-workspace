@@ -1,5 +1,5 @@
 import { p2pRegistrationService } from '@/lib/p2p-registration-service';
-import { peerDisplayName, peerHandleName } from '@/lib/peer-display';
+import { isPlaceholderName, peerDisplayName, peerHandleName } from '@/lib/peer-display';
 import { listedPeerUsername } from '@/lib/member-names';
 
 /**
@@ -23,6 +23,12 @@ export function rosterPeerName(cid: bigint): string {
 /** What the roster ADDRESSES a peer by: its username, or the derived handle. See peerHandleName. */
 export function rosterPeerUsername(cid: bigint): string {
   return peerHandleName({ cid, username: rosterEntry(cid)?.username });
+}
+
+/** The username the roster knows `cid` by, or null when it knows none (a handle is not a username). */
+export function rosterUsername(cid: bigint): string | null {
+  const username: string | undefined = rosterEntry(cid)?.username?.trim();
+  return username && !isPlaceholderName(username) ? username : null;
 }
 
 /**

@@ -1,4 +1,5 @@
 import { strict as assert } from 'node:assert';
+import { newParityContext } from '../ci-parity.mjs';
 
 export const settled = (page) => page.waitForFunction(() => document.getAnimations().every((a) => a.playState === 'finished' || a.playState === 'idle'), undefined, { timeout: 5000 });
 
@@ -37,17 +38,48 @@ async function anOffSwitchIsVisible({ page, url }) {
   assert.ok(ratio >= 3, `an off switch's outline is ${ratio.toFixed(2)}:1 against what it sits on (needs 3:1)`);
 }
 
+/** In the page: every enabled, focusable control under `min` px either way, less those matching `skip`. */
+function listSmall({ min, skip }) {
+  return [...document.querySelectorAll('button, [role="button"], [role="switch"], [role="tab"], [role="checkbox"], input:not([type="hidden"]), select')]
+    .filter((el) => el.tabIndex >= 0 && !el.disabled && !el.closest('[aria-hidden="true"]') && (skip === null || !el.matches(skip)))
+    .map((el) => ({ el, r: el.getBoundingClientRect() }))
+    .filter(({ r }) => r.width > 0 && r.height > 0 && (r.width < min || r.height < min))
+    .map(({ el, r }) => `${el.tagName.toLowerCase()}[${el.dataset.testid ?? el.getAttribute('aria-label') ?? (el.textContent ?? '').trim().slice(0, 20)}] ${Math.round(r.width)}x${Math.round(r.height)}`);
+}
+
 /** Every control on the screen is a target of at least 24px, in both directions. */
 export const targetsAreBigEnough = (scenario, ready) => async ({ page, url }) => {
   await page.goto(url(scenario));
   await page.locator(ready).first().waitFor({ state: 'visible' });
   await settled(page);
-  const small = await page.evaluate((min) => [...document.querySelectorAll('button, [role="button"], [role="switch"], [role="tab"], [role="checkbox"], input:not([type="hidden"]), select')]
-    .filter((el) => el.tabIndex >= 0 && !el.disabled && !el.closest('[aria-hidden="true"]'))
-    .map((el) => ({ el, r: el.getBoundingClientRect() }))
-    .filter(({ r }) => r.width > 0 && r.height > 0 && (r.width < min || r.height < min))
-    .map(({ el, r }) => `${el.tagName.toLowerCase()}[${el.dataset.testid ?? el.getAttribute('aria-label') ?? (el.textContent ?? '').trim().slice(0, 20)}] ${Math.round(r.width)}x${Math.round(r.height)}`), MIN_TARGET);
+  const small = await page.evaluate(listSmall, { min: MIN_TARGET, skip: null });
   assert.equal(small.length, 0, `${scenario}: ${small.slice(0, 6).join(' | ')}`);
+};
+
+/** A touch screen's target, in CSS px: what `--touch-target` (index.css) gives a coarse pointer. */
+const TOUCH_TARGET = 44;
+/** A switch's track and a checkbox's box are the control's look: they keep the 24px floor (`.tap-floor`). */
+const DRAWN_AT_THEIR_SIZE = '[role="switch"], [role="checkbox"]';
+
+/**
+ * On a touch screen every control on the screen is 44px both ways: the shared primitives (Button at every
+ * size and an icon Button both ways, a dialog's and a sheet's Close, a tab, every `.tap-target`) grow to it
+ * under `pointer: coarse`, where they measured 24-43px. A mouse's layout is not changed by this. Switches and
+ * checkboxes are not measured here (DRAWN_AT_THEIR_SIZE).
+ */
+export const touchTargetsAre44 = (scenario, ready) => async ({ page, url, viewport }) => {
+  const context = await newParityContext(page.context().browser(), { viewport, hasTouch: true });
+  try {
+    const touch = await context.newPage();
+    await touch.goto(url(scenario));
+    await touch.locator(ready).first().waitFor({ state: 'visible' });
+    await settled(touch);
+    assert.ok(await touch.evaluate(() => matchMedia('(pointer: coarse)').matches), 'the touch context does not report a coarse pointer');
+    const small = await touch.evaluate(listSmall, { min: TOUCH_TARGET, skip: DRAWN_AT_THEIR_SIZE });
+    assert.equal(small.length, 0, `${scenario} on a touch screen: ${small.slice(0, 6).join(' | ')}`);
+  } finally {
+    await context.close();
+  }
 };
 
 export const CONTROL_CHECKS = {
@@ -59,4 +91,10 @@ export const CONTROL_CHECKS = {
   targetsInNotificationSettings: targetsAreBigEnough('settings-notifications', '[data-testid="settings-notifications"]'),
   targetsAmongPeople: targetsAreBigEnough('people', '[data-avatar]'),
   targetsInTheOfficeHeader: targetsAreBigEnough('office-header', '[data-testid="hierarchy-breadcrumbs"]'),
+  touchTargetsInTheConversation: touchTargetsAre44('p2p-conversation', '[data-message-id]'),
+  touchTargetsInSettings: touchTargetsAre44('settings', '[role="dialog"]'),
+  touchTargetsInFileProperties: touchTargetsAre44('file-properties', '[role="dialog"]'),
+  touchTargetsInThePhotoViewer: touchTargetsAre44('photo-viewer', '[role="dialog"]'),
+  touchTargetsInTheSignIn: touchTargetsAre44('sign-in-signed-out', '[data-testid="login-submit"]'),
+  touchTargetsAmongAllMembers: touchTargetsAre44('all-members', '[data-avatar]'),
 };

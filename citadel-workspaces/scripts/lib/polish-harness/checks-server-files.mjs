@@ -1,4 +1,5 @@
 import { strict as assert } from 'node:assert';
+import { AxeBuilder } from '@axe-core/playwright';
 
 /**
  * A node channel's files, measured: the shared-file card (a file and a picture; downloading;
@@ -9,6 +10,8 @@ import { strict as assert } from 'node:assert';
  * clipping or overlap.
  */
 const MIN_TARGET = 44;
+/** A file's name gets a readable column: at 375px it had 41px beside two 44px buttons, a few letters a line. */
+const MIN_NAME_WIDTH = 120;
 
 /**
  * Every finite animation has finished. An infinite one (the header's typing pulse under Full
@@ -90,6 +93,7 @@ async function cardFits(page, width, file, label) {
   aTarget(button, `${label}'s Download`);
   assert.ok(inside(button, box), `${label}'s Download ${show(button)} overhangs the card ${show(box)}`);
   assert.ok(!overlaps(name, button), `${label}'s name ${show(name)} runs under its Download ${show(button)}`);
+  assert.ok(name.width >= MIN_NAME_WIDTH, `${label}'s name is squeezed into a ${show(name)} column, under ${MIN_NAME_WIDTH}px`);
   return boxes;
 }
 
@@ -106,6 +110,9 @@ async function theSharedFileCardsFit(page, width) {
   const both = await page.getByTestId('server-file').evaluateAll((all) => all.map((el) => el.getBoundingClientRect().toJSON()));
   assert.equal(both.length, 2, `two cards expected, found ${both.length}`);
   assert.ok(!overlaps(both[0], both[1]), `the two cards overlap: ${show(both[0])} and ${show(both[1])}`);
+  // The size line on your own (primary) bubble was drawn at 80% opacity: 4.01:1 in the dark theme.
+  const { violations } = await new AxeBuilder({ page }).include('[data-testid="server-file"]').withRules(['color-contrast']).analyze();
+  assert.deepEqual(violations.flatMap((v) => v.nodes.map((n) => n.failureSummary?.split('\n').pop()?.trim())), [], 'a card\'s text is under 4.5:1');
 }
 
 /** Busy, Download keeps its place in its card (relative to the card: the transcript itself may scroll). */

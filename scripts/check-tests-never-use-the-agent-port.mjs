@@ -9,8 +9,8 @@
  * taken. Tests take a claimed port (citadel-internal-service/tests/common/src/ports.rs, which
  * refuses at compile time to hand this one out) or one the OS assigns.
  *
- * This reads every place a test, a test helper, a gate or a test-reachable default lives, in this
- * repository and in the agent submodule (`git ls-files --recurse-submodules`), and fails on the
+ * This reads every place a test, a test helper, a gate or a test-reachable default lives, in every
+ * file git tracks, and fails on the
  * agent port named as an address: `host:12345`, a port setting of 12345, a `?? 12345` fallback, or
  * AGENT_PORT itself in Rust test code. Each remaining use is a fixture, listed below with its
  * reason and its exact count, so a new use in a listed file fails as surely as one elsewhere, and a
@@ -37,10 +37,10 @@ if (port === undefined) {
   process.exit(1);
 }
 
-const files = execFileSync('git', ['ls-files', '--recurse-submodules'], { cwd: ROOT, encoding: 'utf8' })
+const files = execFileSync('git', ['ls-files'], { cwd: ROOT, encoding: 'utf8' })
   .split('\n').filter(Boolean);
 if (!files.some((f) => f.startsWith(`${AGENT}/`))) {
-  console.error(`check-tests-never-use-the-agent-port: ${AGENT}/ lists no files; run \`git submodule update --init --recursive\`.`);
+  console.error(`check-tests-never-use-the-agent-port: ${AGENT}/ lists no files; restore it with \`git checkout HEAD -- citadel-internal-service\`.`);
   process.exit(1);
 }
 

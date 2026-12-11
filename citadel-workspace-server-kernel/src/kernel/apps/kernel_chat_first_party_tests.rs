@@ -15,7 +15,7 @@ use citadel_workspace_types::apps_protocol::{AppsRequest, ListingOffer};
 use citadel_workspace_types::apps_responses::AppsResponse;
 use citadel_workspace_types::structs::Permission;
 
-fn chat(members: &[&str]) -> InstallScope {
+pub(crate) fn chat(members: &[&str]) -> InstallScope {
     InstallScope::PeerChat {
         members: members.iter().map(|m| m.to_string()).collect(),
     }
@@ -40,7 +40,7 @@ fn granted() -> Vec<Capability> {
 }
 
 /// `who` adds the Calendar release signed by `seed`'s key to `scope`.
-async fn add(kernel: &Kernel, who: &str, seed: u8, scope: InstallScope) -> AppsResponse {
+pub(crate) async fn add(kernel: &Kernel, who: &str, seed: u8, scope: InstallScope) -> AppsResponse {
     let (key, module) = (publisher(seed), wasm(5, 4096));
     // Only the first-party key may use the glue ABI; any other release declares the app ABI.
     let sdk = (seed != 1)

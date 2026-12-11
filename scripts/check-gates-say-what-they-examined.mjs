@@ -41,21 +41,6 @@ import { fileURLToPath } from 'node:url';
 const SELF = basename(fileURLToPath(import.meta.url));
 const SCRIPTS = dirname(fileURLToPath(import.meta.url));
 
-/**
- * Gates whose success is genuinely a single fact, with the reason.
- *
- * A gate lands here by somebody deciding it belongs and writing down why —
- * the same rule the other allow-lists in this repository follow, and for the
- * same reason: an exemption is a claim about the code, and one that is merely
- * inherited stops meaning anything.
- */
-const SINGLE_FACT = new Map([
-  [
-    'check-submodule-gate-judges-a-worktree.mjs',
-    'asserts one property of one other gate; there is no corpus to count',
-  ],
-]);
-
 const gates = readdirSync(SCRIPTS)
   .filter((f) => /^check-.*\.mjs$/.test(f) && f !== SELF)
   .sort();
@@ -82,15 +67,7 @@ for (const gate of gates) {
 
   checked += 1;
   const interpolates = logs.some((body) => /\$\{/.test(body));
-  if (interpolates) {
-    if (SINGLE_FACT.has(gate)) {
-      problems.push(
-        `${gate} — reports a computed value now, so its SINGLE_FACT exemption is stale; remove it`,
-      );
-    }
-    continue;
-  }
-  if (SINGLE_FACT.has(gate)) continue;
+  if (interpolates) continue;
 
   problems.push(
     `${gate} — its success output is a fixed sentence; say how many things it examined`,

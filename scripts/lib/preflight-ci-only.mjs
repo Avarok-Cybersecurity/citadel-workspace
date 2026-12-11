@@ -7,13 +7,19 @@
  * UI typecheck and the browser gates, every one of which CI runs. CI now runs every cheap gate
  * in a tier-0 job that every expensive job waits for, so a red one costs ~8 minutes of CI, not 60.
  * Pre-push keeps the cheap gates and the ones that used to fail late (the bundle budget, the
- * committed WASM's match, the codec's vendored module); the slow kinds below run in a full
- * `node scripts/preflight.mjs` and in CI.
+ * codec's vendored module); the slow kinds below run in a full `node scripts/preflight.mjs` and in CI.
+ *
+ * So do the two WASM staleness gates, which are quick: a change to the agent's source makes them
+ * red until the pinned Linux build of it is committed, and CI makes that build from the pushed
+ * change. In a hook they would refuse the push that gets it built.
  */
 export const CI_ONLY = 'ci-only';
 
-/** Whether CI owns this check: it runs there already, and costs minutes here. */
-function slowKind({ cmd, args, relevance }) {
+const NEEDS_CI_TO_PASS = ['scripts/check-wasm-matches-its-source.mjs', 'scripts/check-agent-wasm-matches-its-source.mjs'];
+
+/** Whether CI owns this check: it runs there already, and costs minutes here or can only pass after CI ran. */
+function ciOwns({ cmd, args, relevance }) {
+  if (cmd === 'node' && NEEDS_CI_TO_PASS.includes(args[0])) return true;
   if (relevance?.browser === true) return true;
   if (cmd === 'cargo') return ['clippy', 'test', 'nextest'].includes(args[0]);
   if (cmd === 'npx' && args[0] === 'vitest') return true;
@@ -23,7 +29,7 @@ function slowKind({ cmd, args, relevance }) {
 
 /** @template {{ tiers: Set<string> }} C @param {C} check @returns {C} */
 export function leaveToCi(check) {
-  return slowKind(check) ? { ...check, tiers: new Set([...check.tiers, CI_ONLY]) } : check;
+  return ciOwns(check) ? { ...check, tiers: new Set([...check.tiers, CI_ONLY]) } : check;
 }
 
 /**

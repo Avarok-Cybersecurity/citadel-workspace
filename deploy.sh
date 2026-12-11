@@ -324,8 +324,7 @@ fi
 # Step 1: Pull latest code
 if [ "$SKIP_PULL" = false ]; then
     echo "[1/4] Pulling latest code..."
-    git pull --recurse-submodules
-    git submodule update --init --recursive
+    git pull
     echo ""
 else
     echo "[1/4] Skipping git pull (--no-pull)"

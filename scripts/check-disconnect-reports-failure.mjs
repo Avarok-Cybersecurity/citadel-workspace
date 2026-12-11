@@ -67,7 +67,7 @@ for (const arm of ['Ok(Err(', 'Err(_elapsed)']) {
   // introduced at the time. That helper has since been replaced by an
   // `SdkDisconnect` enum whose variants make the same distinction better --
   // and the gate would have gone red on the improved, tested code the moment
-  // the submodule pointer moved. Somebody would then have rewritten a correct
+  // the agent's change arrived. Somebody would then have rewritten a correct
   // fix to satisfy a regex, or spent an hour learning the named function was
   // gone.
   //

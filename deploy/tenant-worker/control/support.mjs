@@ -3,7 +3,8 @@
  *
  *   POST /api/support/grants      -> 200 { grants: [{ tenant, until_ms }] }
  *   POST /api/support/telemetry   -> 200 the tenant kernel's ListTelemetry response, as JSON
- *   POST /api/support/bugs        -> 200 { reports: [{ id, tenant, surface, contactable, received_at_ms }] }
+ *   POST /api/support/bugs        -> 200 { reports: [{ id, tenant, surface, contactable, received_at_ms }] },
+ *                                    oldest first after the request's cursor, 100 at most
  *   POST /api/support/bug         -> 200 { report: { id, tenant, surface, contact, body, received_at_ms } }
  *
  * Each body is a signed support request (citadel-support-signature): `{ payload, signature }`,
@@ -44,7 +45,7 @@ export async function serveSupport(io, cfg, request, route) {
     return refuse("replayed", "this request has already been served", 409);
   }
   if (route === "grants") return json({ grants: await io.support.activeGrants(nowMs) });
-  if (route === "bugs") return json({ reports: await io.bugReports.list(verified.since_ms, nowMs) });
+  if (route === "bugs") return json({ reports: await io.bugReports.list(verified.since_ms, verified.after_id, nowMs) });
   if (route === "bug") return fetchBugReport(io, verified.id, nowMs);
   return fetchTelemetry(io, verified, nowMs);
 }

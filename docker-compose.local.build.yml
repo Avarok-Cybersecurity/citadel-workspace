@@ -2,7 +2,7 @@
 # instead of pulling them. The published images are private, so this is how anyone outside
 # Avarok runs them:
 #
-#   git clone --recurse-submodules https://github.com/Avarok-Cybersecurity/citadel-workspace
+#   git clone https://github.com/Avarok-Cybersecurity/citadel-workspace
 #   cd citadel-workspace
 #   export IMAGE_TAG=local
 #   docker compose -f docker-compose.local.yml -f docker-compose.local.build.yml build

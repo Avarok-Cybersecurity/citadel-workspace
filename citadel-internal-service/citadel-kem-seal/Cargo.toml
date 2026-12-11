@@ -1,0 +1,15 @@
+[package]
+name = "citadel-kem-seal"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+description = "One message sealed to an ML-KEM-768 public key: encapsulate, SHA3-256 KDF, ChaCha20-Poly1305. The construction behind the wake notice and the mailbox item."
+
+# No `workspace = true` keys, as in citadel-identity: the workspace's citadel-wake-seal (its own
+# workspace, pinned compiler, byte-for-byte vendored wasm) and this repository's agent depend on
+# it by path. no_std with alloc; randomness is the caller's.
+[dependencies]
+# The SDK's ML-KEM (citadel_pqcrypto): the same crate at the same version.
+libcrux-ml-kem = { version = "=0.0.10", default-features = false, features = ["mlkem768"] }
+chacha20poly1305 = { version = "0.10.1", default-features = false, features = ["alloc"] }
+sha3 = { version = "0.10.8", default-features = false }

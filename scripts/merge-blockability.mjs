@@ -12,7 +12,7 @@
  *   node scripts/merge-blockability.mjs Avarok-Cybersecurity/Citadel-Protocol   also another repo
  *
  * Auth: GH_TOKEN, or `gh auth login`. Exit 1 on any predicted blocker, 2 when a read fails.
- * Check names are computed from the LOCAL checkout's workflows (the submodule at its pointer).
+ * Check names are computed from the LOCAL checkout's workflows.
  */
 import { execFileSync } from 'node:child_process';
 import { loadConfig, repoWorkflows } from './lib/workflow-files.mjs';

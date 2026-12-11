@@ -13,7 +13,7 @@ import { refusalCopy } from '@/lib/citadel-apps/refusal-copy';
 import { checkForUpdate, setDisabledForMe, uninstallApp, type AppsResult, type UpdateOutcome } from '@/lib/workspace-service/apps-operations';
 import { recordDisabledForMe, useDisabledForMe } from '@/lib/citadel-apps/disabled-for-me';
 import { InstalledPeerConsent } from './InstalledPeerConsent';
-import { UninstallConfirm } from './UninstallConfirm';
+import { UninstallConfirm, uninstallWords } from './UninstallConfirm';
 import { mayUninstall } from '@/lib/citadel-apps/app-fault';
 import type { MarketplaceDeps, MarketplaceViewer } from './marketplace-types';
 
@@ -76,7 +76,7 @@ export function InstalledApps({ installs, apps, deps, viewer, onChanged, onRemov
               {notes[install.id] !== undefined && <span role="status" className="break-words text-sm text-foreground" data-testid="apps-installed-note">{notes[install.id]}</span>}
             </div>
             {confirming === install.id ? (
-              <UninstallConfirm appName={name} busy={busy === install.id} onCancel={() => setConfirming(null)}
+              <UninstallConfirm words={uninstallWords(name)} busy={busy === install.id} onCancel={() => setConfirming(null)}
                 onConfirm={(purge: boolean) => { void run(install.id, () => uninstallApp(deps.transport, install.id, purge), (id: string) => { setConfirming(null); onRemoved(id); }); }} />
             ) : (
               <div className="flex flex-wrap gap-[8px]">

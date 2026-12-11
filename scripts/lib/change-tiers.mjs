@@ -6,7 +6,7 @@
  *
  *   ui         anything under citadel-workspaces/, or the client-ts package it imports
  *   rust:root  a .rs / Cargo file of the parent's cargo workspace
- *   rust:agent the agent submodule (its pointer, from the parent's side)
+ *   rust:agent the agent's cargo workspace, ILM inside it included
  *   parent     the parent's own scripts, workflows, docs, package files
  *
  * A path that matches nothing is not dropped: it lands in `parent`, whose gates are the ones
@@ -26,7 +26,7 @@ export function tiersFor(paths, rootCrateDirs) {
   const tiers = new Set();
   for (const path of paths) {
     if (path.startsWith(`${UI}/`) || path.startsWith(`${CLIENT_TS}/`)) tiers.add('ui');
-    else if (path === AGENT || path.startsWith(`${AGENT}/`)) tiers.add('rust:agent');
+    else if (path.startsWith(`${AGENT}/`)) tiers.add('rust:agent');
     else if (RUST_FILE.test(path) && (path === 'Cargo.toml' || path === 'Cargo.lock' || rootCrateDirs.some((d) => path.startsWith(`${d}/`)))) tiers.add('rust:root');
     else tiers.add('parent');
     // The client package is UI input AND a parent script target (its tests run in the lint job).

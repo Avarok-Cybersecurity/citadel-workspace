@@ -87,6 +87,13 @@ export function keyTrustCopy(trust: KeyTrust): string {
 }
 
 /** Each plane's name, as the member is asked it: the Installed panel and an app's placeholder. */
+/** Each plane in a few words, for a sentence that names them together before the member reads each one. */
+export const PLANE_SHORT: Readonly<Record<ConsentPlane, string>> = { serve: 'answering requests', call: 'sending requests', topics: 'joining its channels' };
+
+/** "a", "a and b", "a, b and c". */
+export const namedTogether = (names: readonly string[]): string =>
+  names.length <= 1 ? (names[0] ?? '') : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1] as string}`;
+
 export const PLANE_TITLE: Readonly<Record<ConsentPlane, string>> = {
   serve: 'Answer requests from other members’ copies',
   call: 'Send requests straight to other members',

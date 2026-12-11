@@ -25,4 +25,11 @@ describe('peer answers are read exactly', () => {
     expect(readPeerAnswer({ PeerAuthorized: { install_id: 'i', peer: FROM, direction: 'Sideways', until_ms: 1n } })).toBeNull();
     expect(readPeerAnswer({ PeerBlockedForMe: { install_id: 'i', username: 'm' } })).toBeNull();
   });
+
+  it("reads which of a group's installs followed a member joining or leaving, and nothing near it", () => {
+    expect(readPeerAnswer({ GroupChatMemberSet: { group_id: 'g', username: 'dana', member: true, install_ids: ['a', 'b'] } }))
+      .toEqual({ kind: 'group-chat-member', groupId: 'g', username: 'dana', member: true, installIds: ['a', 'b'] });
+    expect(readPeerAnswer({ GroupChatMemberSet: { group_id: 'g', username: 'dana', member: 'yes', install_ids: [] } })).toBeNull();
+    expect(readPeerAnswer({ GroupChatMemberSet: { group_id: 'g', username: 'dana', member: false } })).toBeNull();
+  });
 });

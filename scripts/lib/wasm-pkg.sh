@@ -79,7 +79,7 @@ wasm_source_stamp() {
             echo "ERROR: $dir has uncommitted changes in citadel-internal-service; commit them before stamping" >&2
             return 1
         fi
-        hash=$(git -C "$INTERNAL_SERVICE_ROOT" rev-parse "HEAD:$dir" 2>/dev/null) || return 1
+        hash=$(git -C "$INTERNAL_SERVICE_ROOT" rev-parse "HEAD:./$dir" 2>/dev/null) || return 1
         out="${out:+$out }$hash"
     done <<< "$trees"
     printf '%s\n' "$out"

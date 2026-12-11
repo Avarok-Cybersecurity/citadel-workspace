@@ -122,7 +122,7 @@ export function AppsModal({ open, onOpenChange, request, deps, viewer }: AppsMod
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="flex max-h-[90dvh] max-w-[640px] flex-col gap-[12px] overflow-y-auto" data-testid="apps-modal">
+      <DialogContent className="flex max-h-[calc(var(--app-height,100dvh)*0.9)] max-w-[640px] flex-col gap-[12px] overflow-y-auto" data-testid="apps-modal">
         <DialogHeader>
           <DialogTitle>Apps</DialogTitle>
           <DialogDescription>Apps can do only what you allow when you install them.</DialogDescription>

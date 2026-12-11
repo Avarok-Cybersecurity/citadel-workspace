@@ -9,7 +9,9 @@ import { useWorkspace } from '@/contexts/WorkspaceContext';
 import { startCalendarBackground } from '@/lib/calendar/calendar-background';
 import type { CalendarEngine } from '@/lib/calendar/engine/calendar-engine';
 import type { CalendarPorts } from '@/lib/calendar/ports';
+import { forgetRetiredPrefs } from '@/lib/calendar/retired-prefs';
 import { pageAgentReminders } from '@/lib/calendar/page-agent-reminders';
+import { dbDelete } from '@/lib/storage-utils';
 import { browserRunnerLock, runnerLockName, type RunnerLock } from '@/lib/calendar/runner-lock';
 import { useHeldLock } from './use-held-lock';
 import { WithCalendar, type CalendarReach } from './WithCalendar';
@@ -44,5 +46,8 @@ export function CalendarBackground({ lock }: { lock: RunnerLock }): JSX.Element 
 /** The page's: the browser's Web Locks. */
 export default function PageCalendarBackground(): JSX.Element | null {
   const lock: RunnerLock = useMemo(browserRunnerLock, []);
+  useEffect(() => {
+    forgetRetiredPrefs((key: string): Promise<void> => dbDelete('keyValue', key)).catch((e: unknown): void => console.error('[calendar] a setting it no longer has could not be deleted', e));
+  }, []);
   return <CalendarBackground lock={lock} />;
 }

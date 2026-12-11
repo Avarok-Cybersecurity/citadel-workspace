@@ -32,7 +32,7 @@ import { PeerListRow } from '../PeerListRow';
 function renderRow(isConnected: boolean | null, isOnline: boolean | null): void {
   render(
     <SidebarProvider>
-      <PeerListRow
+      <PeerListRow isContact
         cid="42"
         username="ada"
         displayName="ada"

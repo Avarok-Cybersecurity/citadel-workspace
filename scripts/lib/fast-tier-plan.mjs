@@ -26,7 +26,7 @@ export const ALL_GROUPS = Object.keys(GROUPS);
 
 /** Paths that change what CI runs or how this plan is made: every group runs. */
 export const ALWAYS_FULL = [
-  /^\.github\/(workflows\/validate\.yml|actions\/)/,
+  /^\.github\/(workflows\/(validate|agent|ilm)\.yml|actions\/)/,
   /^scripts\/(fast-tier-plan\.mjs|lib\/fast-tier-plan(\.test)?\.mjs|lib\/(ci-gates|preflight-plan|workflow-steps)\.mjs)$/,
 ];
 

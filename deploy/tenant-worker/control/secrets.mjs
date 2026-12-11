@@ -21,6 +21,12 @@ export const randomHex = (n) => toHex(crypto.getRandomValues(new Uint8Array(n)))
 
 export const sha256Hex = async (text) => toHex(await crypto.subtle.digest("SHA-256", enc.encode(text)));
 
+/** HMAC-SHA256 of `text` under the key `keyHex`. Derive a key per purpose: never use a seed itself on data. */
+export async function hmacHex(keyHex, text) {
+  const key = await crypto.subtle.importKey("raw", fromHex(keyHex), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  return toHex(await crypto.subtle.sign("HMAC", key, enc.encode(text)));
+}
+
 /** Equality of two hex digests of equal length without an early exit. */
 export function digestsEqual(a, b) {
   if (typeof a !== "string" || typeof b !== "string" || a.length !== b.length) return false;

@@ -44,7 +44,7 @@ class World {
       waitForReady: async (): Promise<void> => undefined,
       // The messenger holds the latest page in memory.
       getConversation: (peer: bigint): P2PConversation | undefined => (chat(peer).length === 0 ? undefined : {
-        peerCid: peer, messages: pages(peer).at(-1) ?? [], lastMessageIndex: 0, unreadCount: 0, typing: false, lastTypingUpdate: 0, presence: null,
+        peerCid: peer, messages: pages(peer).at(-1) ?? [], lastMessageIndex: 0, unreadCount: 0, totalMessageCount: chat(peer).length, newestMessageTimestamp: chat(peer).at(-1)?.timestamp ?? 0, typing: false, lastTypingUpdate: 0, presence: null,
       }),
       getConversationMetadata: async (peer: bigint): Promise<ConversationMetadata | null> => (chat(peer).length === 0 ? null : {
         peerCid: peer, ownerCid: owner, totalMessageCount: chat(peer).length, oldestMessageTimestamp: 0, newestMessageTimestamp: 0,

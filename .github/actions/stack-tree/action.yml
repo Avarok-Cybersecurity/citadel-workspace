@@ -1,22 +1,16 @@
 name: The stack asked for, committed locally
 description: >-
-  scripts/stack-check-tree.sh: the agent submodule, ILM inside it and every SDK pin moved onto the
-  commits given, each repository's change committed locally. For stack-check.yml's jobs, on a
-  fresh checkout of the parent after ./.github/actions/rust-toolchain; nothing is pushed.
+  scripts/stack-check-tree.sh: every SDK pin moved onto the commit given, committed locally. For
+  stack-check.yml's jobs, on a fresh checkout after ./.github/actions/rust-toolchain; nothing is
+  pushed.
 inputs:
   sdk:
     description: Full 40-character Citadel-Protocol commit
     required: true
-  ilm:
-    description: Full 40-character intersession-layer-messaging commit
-    required: true
-  agent:
-    description: Full 40-character citadel-agent commit
-    required: true
 outputs:
-  agent_base:
-    description: The agent commit the parent pinned before the move
-    value: ${{ steps.tree.outputs.agent_base }}
+  base:
+    description: The commit before the move
+    value: ${{ steps.tree.outputs.base }}
 runs:
   using: composite
   steps:
@@ -25,6 +19,4 @@ runs:
       env:
         STACK_CHECK_THROWAWAY: '1'
         SDK_REF: ${{ inputs.sdk }}
-        ILM_REF: ${{ inputs.ilm }}
-        AGENT_REF: ${{ inputs.agent }}
       run: bash scripts/stack-check-tree.sh

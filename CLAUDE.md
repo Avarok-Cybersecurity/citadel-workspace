@@ -59,83 +59,34 @@ const session = connectionManager.getTabSelectedSession();  // Returns Promise!
 - Null/undefined must be explicitly handled
 - ESLint `no-floating-promises` is enabled - always await or assign to `const _ =` for intentional fire-and-forget
 
-## Repository Structure & Git Submodules
+## Repository Structure
 
-This repository uses **nested git submodules** for the agent (`citadel-internal-service`, with `intersession-layer-messaging` inside it). The UI, `citadel-workspaces/`, is an ordinary directory: it was the separate `citadel-workspace-ui` repository (now archived) until it was folded in with its history. Understanding the hierarchy is critical for the merge/commit process.
-
-### Dependency Hierarchy
+**One repository, one commit.** The UI (`citadel-workspaces/`), the agent (`citadel-internal-service/`) and its messaging layer (`citadel-internal-service/intersession-layer-messaging/`) were submodules and are now ordinary folders: a change across all of them is one commit, one PR, one CI run. `scripts/folded-sources.json` records the repository and commit each folder came from; `scripts/check-folded-dirs-are-not-nested-repos.mjs` refuses a submodule coming back.
 
 ```mermaid
 graph TB
-    subgraph main["citadel-workspace (main repo)"]
-        CWC["citadel-workspace-client-ts<br/>(directory in main repo)"]
+    subgraph main["citadel-workspace"]
+        CWC["citadel-workspace-client-ts"]
 
-        subgraph sub_cw["citadel-workspaces (directory in main repo)"]
+        subgraph ui["citadel-workspaces"]
             UI["React UI Application"]
-            UI -->|"imports"| CWC
         end
 
-        subgraph sub_cis["📦 citadel-internal-service (git submodule)"]
+        subgraph agent["citadel-internal-service (its own cargo workspace, MIT)"]
             TSC["typescript-client<br/>(WASM bindings + types)"]
             RUST_CIS["Rust Internal Service"]
-
-            subgraph sub_ilm["📦 intersession-layer-messaging<br/>(nested git submodule)"]
-                ILM["P2P Messaging Layer"]
-            end
-
+            ILM["intersession-layer-messaging<br/>(P2P messaging layer, Apache-2.0)"]
             RUST_CIS --> ILM
         end
 
+        UI -->|"imports"| CWC
         CWC -->|"imports"| TSC
     end
-
-    style main fill:#e8f4f8,stroke:#0077b6
-    style sub_cw fill:#fff3cd,stroke:#ffc107
-    style sub_cis fill:#fff3cd,stroke:#ffc107
-    style sub_ilm fill:#ffcccb,stroke:#dc3545
 ```
 
-### Submodule URLs
-
-| Submodule | Path | Remote URL |
-|-----------|------|------------|
-| citadel-internal-service | `citadel-internal-service/` | https://github.com/Avarok-Cybersecurity/citadel-internal-service |
-| intersession-layer-messaging | `citadel-internal-service/intersession-layer-messaging/` | https://github.com/Avarok-Cybersecurity/intersession-layer-messaging |
-
-### Commit/Merge Order (Bottom-Up)
-
-**CRITICAL**: When making changes across multiple repos, you MUST commit and push in dependency order (innermost first):
-
-1. **intersession-layer-messaging** (if changed)
-   - Innermost nested submodule
-   - Commit → Push → Update parent's submodule reference
-
-2. **citadel-internal-service** (if changed)
-   - Contains typescript-client and Rust services
-   - Commit (including submodule pointer update if #1 changed) → Push
-
-3. **citadel-workspace** (main repo - LAST)
-   - UI changes (`citadel-workspaces/`) are ordinary commits here
-   - Update the `citadel-internal-service` pointer if it changed
-   - Commit → Push
-
-### Example Workflow
-
-```bash
-# 1. If intersession-layer-messaging changed
-cd citadel-internal-service/intersession-layer-messaging
-git add . && git commit -m "Fix: ..." && git push
-
-# 2. Update citadel-internal-service
-cd ..
-git add intersession-layer-messaging  # Update submodule pointer
-git add -A && git commit -m "Update: ..." && git push
-
-# 3. Update main repo (LAST); UI edits under citadel-workspaces/ are part of this commit
-cd ..
-git add citadel-internal-service citadel-workspaces/src/...  # pointer + UI paths, explicitly
-git commit -m "Sync submodules" && git push
-```
+- The agent stays its own cargo workspace with its own `Cargo.lock`. A dependency both use (the Citadel SDK) moves in both lock files in the same commit; every build refuses a disagreement.
+- A checkout from before the fold needs `scripts/clean-folded-checkouts.mjs` once before pulling (README.md, "Updating a checkout").
+- Changing the agent or ILM makes the committed WASM packages stale: see docs/WASM_SYNC.md.
 
 ### CI Build Order
 

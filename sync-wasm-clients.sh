@@ -88,7 +88,7 @@ fi
 
 if [ ! -d "$INTERNAL_SERVICE_ROOT" ]; then
     print_error "citadel-internal-service directory not found at $INTERNAL_SERVICE_ROOT"
-    print_error "Make sure to git submodule pull resursively"
+    print_error "It is a folder of this repository: git checkout HEAD -- citadel-internal-service"
     print_error "  ├── citadel-workspace/"
     print_error "     └── citadel-internal-service/"
     print_error "       └── intersession-layer-messaging/"
@@ -300,7 +300,7 @@ if [ -d "$DEST3/pkg" ] || mkdir -p "$DEST3/pkg"; then
 
     # Stamp the TRACKED copy. This is the one check-wasm-matches-its-source
     # reads, and it was the one copy this script never stamped — the stamp went
-    # to $DEST1, an untracked path inside the submodule. So a rebuild left the
+    # to $DEST1, an untracked path inside the agent. So a rebuild left the
     # tracked stamp unchanged and the gate failed telling you to run the script
     # you had just run; the only way out was to echo the hash in by hand, which
     # is also exactly how you would make the gate green over a STALE binary.

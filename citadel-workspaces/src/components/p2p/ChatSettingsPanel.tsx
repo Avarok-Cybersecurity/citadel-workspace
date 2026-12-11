@@ -72,7 +72,7 @@ export function ChatSettingsPanel({
 
   return (
     <Dialog open={isOpen} onOpenChange={(open) => !open && onClose()}>
-      <DialogContent className="bg-background border-surface text-foreground sm:max-w-[600px] max-h-[85vh] overflow-hidden flex flex-col">
+      <DialogContent className="bg-background border-surface text-foreground sm:max-w-[600px] max-h-[calc(var(--app-height,100dvh)*0.85)] overflow-hidden flex flex-col">
         <DialogHeader>
           <div className="flex items-center gap-3 mb-2">
             <div className="p-2 rounded-lg bg-primary/20">

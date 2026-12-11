@@ -45,8 +45,7 @@ if (!existsSync(CONNECT_RS)) {
   console.error(
     'FAIL: cannot read the internal service\'s connect.rs, so the terminal answers\n' +
       `cannot be derived:\n  ${CONNECT_RS}\n\n` +
-      'The citadel-internal-service submodule must be checked out. Run this from the\n' +
-      'parent checkout (`npm run preflight`), not from a bare UI clone.',
+      'The agent is the citadel-internal-service/ folder of this repository; if connect.rs moved, update this path.',
   );
   process.exit(1);
 }

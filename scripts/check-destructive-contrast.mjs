@@ -26,9 +26,9 @@ const CSS = join(ROOT, 'citadel-workspaces', 'src', 'index.css');
 
 if (!existsSync(CSS)) {
   // A guard that cannot find what it guards has verified NOTHING, so this is a
-  // failure, not a skip. Every CI job that runs these uses
-  // `submodules: recursive`, so an absent path means a broken checkout — which
-  // used to be reported as a pass.
+  // failure, not a skip. The folder is part
+  // of this repository, so an absent path means a broken checkout — which used
+  // to be reported as a pass.
   console.error('check-destructive-contrast: index.css is missing, so nothing was checked.');
   process.exit(1);
 }

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { MessageSquare, Settings, Share2 } from "lucide-react";
 import { DisabledWithTooltip } from "@/components/ui/DisabledWithTooltip";
@@ -6,10 +6,11 @@ import { SettingsModal } from "@/components/SettingsModal";
 import { useGuardedNavigate, type GuardedNavigate } from '@/hooks/use-guarded-navigate';
 import { OfficeBreadcrumbs } from './OfficeBreadcrumbs';
 import { useShareLauncher, type ShareLauncher } from '@/components/share/use-share-launcher';
-import { OfficeHeaderSlotContext } from './office-header-slot';
+import { OfficeHeaderSlotContext, type OfficeHeaderSlot } from './office-header-slot';
+import { OfficeMoreMenu, type MoreAction } from './OfficeMoreMenu';
 import { NodeMemberGroup, rosterHasGroup } from './NodeMemberGroup';
-import { useTopBarRoom } from './use-top-bar-room';
-import type { TopBarRoom } from './top-bar-room';
+import { useTopBarRoom, type BarRoom } from './use-top-bar-room';
+import { TABS_SHARE_MAX } from './top-bar-room';
 import type { DomainMembers } from '@/hooks/use-domain-members';
 
 interface OfficeLayoutProps {
@@ -47,28 +48,40 @@ export const OfficeLayout = ({
   const share: ShareLauncher = useShareLauncher();
   const [trailBox, setTrailBox] = useState<HTMLElement | null>(null);
   const hasGroup: boolean = rosterHasGroup(roster);
-  const room: TopBarRoom | null = useTopBarRoom(trailBox, title, hasGroup);
+  const room: BarRoom | null = useTopBarRoom(trailBox, title, hasGroup);
+  const slot: OfficeHeaderSlot | null = useMemo(
+    (): OfficeHeaderSlot | null => (headerSlot === null || room === null ? null : { element: headerSlot, room: room.tabs }),
+    [headerSlot, room],
+  );
+  // Below md the less-used actions are in the "⋯" menu, and the bar's buttons for them are not drawn.
+  const shareAction: MoreAction | null = nodeId === null ? null
+    : { key: 'share', label: `Share ${title}`, icon: Share2, run: (): void => share.open({ kind: 'node', nodeId, name: title }) };
+  const messagesAction: MoreAction = { key: 'messages', label: 'Messages', icon: MessageSquare, run: (): void => void navigate('/messages') };
+  const settingsAction: MoreAction = { key: 'settings', label: 'Settings', icon: Settings, run: (): void => setShowSettingsModal(true) };
+  const more: readonly MoreAction[] = [...(shareAction === null ? [] : [shareAction]), ...(isEditing ? [messagesAction] : []), settingsAction];
 
   return (
-    <div className="h-[calc(100dvh-3.5rem)] overflow-hidden bg-background">
+    // What is visible under the app's top bar: with an on-screen keyboard open, less than the page (lib/pwa/keyboard-inset.ts).
+    <div className="h-[calc(var(--app-height,100dvh)-3.5rem)] overflow-hidden bg-background">
       <div className="h-full flex flex-col">
-        <div className="flex justify-between items-center gap-2 px-4 py-2 border-b border-border bg-card" data-testid="office-header-bar">
+        <div className="flex justify-between items-center gap-2 max-md:gap-[4px] px-4 max-md:px-2 py-2 border-b border-border bg-card" data-testid="office-header-bar">
           {/* The page heading is the breadcrumbs' last segment; the members sit beside it, sharing
-              this box by one rule (top-bar-room.ts). Nothing is drawn until it is measured. */}
-          <div ref={setTrailBox} className="flex min-w-0 flex-1 items-center gap-2" data-testid="office-header-trail" data-measured={room !== null}>
+              this box by one rule (top-bar-room.ts). Nothing is drawn until it is measured.
+              Below md the bar's padding and gaps shrink for the name: at their full size it kept 45px ("Te…"). */}
+          <div ref={setTrailBox} className="flex min-w-0 flex-1 items-center gap-2 max-md:gap-[4px]" data-testid="office-header-trail" data-measured={room !== null}>
             <OfficeBreadcrumbs nodeId={nodeId} current={title} foldOnPhone={hasGroup} currentMinPx={room?.nameMinPx ?? 0} />
             <NodeMemberGroup nodeId={nodeId} roster={roster} availablePx={room?.groupAvailablePx ?? 0} />
           </div>
           {/* What the page below moves up into this row (office-header-slot.ts); takes no room while empty. */}
-          <div ref={setHeaderSlot} className="flex min-w-0 max-w-[65%] shrink items-stretch self-stretch empty:hidden" data-testid="office-header-slot" />
-          <div className="flex shrink-0 items-center space-x-2" data-testid="office-header-actions">
-            {nodeId !== null && (
+          <div ref={setHeaderSlot} style={{ maxWidth: `${TABS_SHARE_MAX * 100}%` }} className="flex min-w-0 shrink items-stretch self-stretch empty:hidden" data-testid="office-header-slot" />
+          <div className="flex shrink-0 items-center gap-2 max-md:gap-[4px]" data-testid="office-header-actions">
+            {shareAction !== null && (
               <Button
                 variant="ghost"
                 size="icon"
-                className="h-[44px] min-w-[44px] text-foreground/80 hover:bg-primary-accent/15 hover:text-foreground"
-                onClick={() => share.open({ kind: 'node', nodeId, name: title })}
-                aria-label={`Share ${title}`}
+                className="max-md:hidden h-[44px] min-w-[44px] text-foreground/80 hover:bg-primary-accent/15 hover:text-foreground"
+                onClick={shareAction.run}
+                aria-label={shareAction.label}
                 title="Share"
                 data-testid="office-share"
               >
@@ -78,8 +91,8 @@ export const OfficeLayout = ({
             <Button
               variant="ghost"
               size="icon"
-              className="h-[44px] min-w-[44px] text-foreground/80 hover:bg-primary-accent/15 hover:text-foreground"
-              onClick={() => void navigate('/messages')}
+              className={`${isEditing ? 'max-md:hidden ' : ''}h-[44px] min-w-[44px] text-foreground/80 hover:bg-primary-accent/15 hover:text-foreground`}
+              onClick={messagesAction.run}
               title="Messages"
               data-testid="office-messages"
             >
@@ -88,17 +101,18 @@ export const OfficeLayout = ({
             <Button
               variant="ghost"
               size="icon"
-              className="h-[44px] min-w-[44px] text-foreground/80 hover:bg-primary-accent/15 hover:text-foreground"
-              onClick={() => setShowSettingsModal(true)}
+              className="max-md:hidden h-[44px] min-w-[44px] text-foreground/80 hover:bg-primary-accent/15 hover:text-foreground"
+              onClick={settingsAction.run}
               title="Settings"
             >
               <Settings className="h-4 w-4" />
             </Button>
+            <OfficeMoreMenu actions={more} />
             {isEditing ? (
               <>
                 <Button
                   variant="ghost"
-                  className="h-[44px] min-w-[44px] text-foreground/80 hover:bg-primary-accent/15 hover:text-foreground"
+                  className="h-[44px] min-w-[44px] max-md:px-[10px] text-foreground/80 hover:bg-primary-accent/15 hover:text-foreground"
                   onClick={onEditToggle}
                   data-testid="office-cancel-edit"
                 >
@@ -106,10 +120,11 @@ export const OfficeLayout = ({
                 </Button>
                 <Button
                   onClick={onSave}
-                  className="h-[44px] bg-primary text-primary-foreground hover:bg-primary/90"
+                  className="h-[44px] max-md:px-[10px] bg-primary text-primary-foreground hover:bg-primary/90"
                   data-testid="office-save-content"
                 >
-                  Save Changes
+                  {/* "Save" on a phone; its name is "Save Changes" everywhere. */}
+                  <span>Save<span className="max-md:sr-only"> Changes</span></span>
                 </Button>
               </>
             ) : (
@@ -134,7 +149,7 @@ export const OfficeLayout = ({
           </div>
         </div>
         <div className="flex-1 overflow-y-auto">
-          <OfficeHeaderSlotContext.Provider value={headerSlot}>{children}</OfficeHeaderSlotContext.Provider>
+          <OfficeHeaderSlotContext.Provider value={slot}>{children}</OfficeHeaderSlotContext.Provider>
         </div>
       </div>
 

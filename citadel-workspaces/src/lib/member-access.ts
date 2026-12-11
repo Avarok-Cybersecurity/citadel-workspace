@@ -36,6 +36,11 @@ export function levelName(
   return nodeNames[levelId] ?? workspaceName;
 }
 
+/** Where a member's access comes from, in the one wording every list and menu uses. Never in a sidebar row. */
+export function accessFromLabel(levelName: string): string {
+  return `Access from ${levelName}`;
+}
+
 /**
  * The action blocks for one member. Removing someone from a node they reach
  * through a level above cannot take their access away -- the server now refuses

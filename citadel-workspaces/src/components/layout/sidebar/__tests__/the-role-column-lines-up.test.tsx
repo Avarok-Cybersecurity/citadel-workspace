@@ -13,12 +13,14 @@ import { render, screen } from '@testing-library/react';
 import { SidebarProvider } from '@/components/ui/sidebar';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { MemberListItems } from '../MemberListItems';
+import { memberListRows } from './member-list-rows';
+import { ACTIONS_BOX } from '../sidebar-row-layout';
 import type { WorkspaceMember } from '@/types/workspace-entities';
 import { resetRoles } from '@/lib/workspace-roles/roles-store';
 import { loadRoleTable } from '@/test-utils/loaded-role-table';
 import { SEED } from '@/test-utils/role-table';
 
-const SIZING: readonly string[] = ['tap-target', 'h-6', 'w-6', 'shrink-0'];
+const SIZING: readonly string[] = ACTIONS_BOX.split(' ');
 
 function member(username: string, roleId: string): WorkspaceMember {
   return { id: username, username, displayName: username, banned: false, roleId, isOnline: true } as WorkspaceMember;
@@ -28,7 +30,7 @@ function renderRows(members: WorkspaceMember[], currentUsername: string): void {
   render(
     <SidebarProvider>
       <TooltipProvider>
-        <MemberListItems members={members} blocks={{ managePermissions: null, changeRole: null, remove: null }} nameOfLevel={(id: string): string => id} currentUsername={currentUsername} onEditMember={vi.fn()} openFilesOf={() => null} openChatWith={(): null => null} onRemoveMember={vi.fn()} onManagePermissions={vi.fn()} onShowAllMembers={vi.fn()} compact={false} unreadOf={(): undefined => undefined} />
+        <MemberListItems {...memberListRows(members, currentUsername)} blocks={{ managePermissions: null, changeRole: null, remove: null }} nameOfLevel={(id: string): string => id} onEditMember={vi.fn()} openFilesOf={() => null} openChatWith={(): null => null} onRemoveMember={vi.fn()} onManagePermissions={vi.fn()} onShowAllMembers={vi.fn()} />
       </TooltipProvider>
     </SidebarProvider>,
   );

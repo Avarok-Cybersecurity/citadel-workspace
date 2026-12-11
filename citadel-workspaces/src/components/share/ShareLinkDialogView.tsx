@@ -35,7 +35,7 @@ export function ShareLinkDialogView(props: ShareLinkDialogViewProps): JSX.Elemen
   const { open, onClose, targets, plainLinks, plainNote, mode, onMode, secureUnavailable, secure } = props;
   return (
     <Dialog open={open} onOpenChange={(next: boolean) => { if (!next) onClose(); }}>
-      <DialogContent className="max-w-[560px] max-h-[90dvh] overflow-y-auto" data-testid="share-link-dialog">
+      <DialogContent className="max-w-[560px] max-h-[calc(var(--app-height,100dvh)*0.9)] overflow-y-auto" data-testid="share-link-dialog">
         <DialogHeader>
           <DialogTitle className="break-words pr-6">{shareTitle(targets)}</DialogTitle>
           <DialogDescription>{mode === 'plain' ? plainNote : 'The link names no folder, file or person. Whoever opens it signs in first, and only the people you choose get through.'}</DialogDescription>

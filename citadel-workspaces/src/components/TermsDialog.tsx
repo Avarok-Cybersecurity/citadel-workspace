@@ -18,7 +18,7 @@ interface TermsDialogProps {
 export function TermsDialog({ documents, onClose }: TermsDialogProps): JSX.Element {
   return (
     <Dialog open onOpenChange={(open: boolean): void => { if (!open) onClose(); }}>
-      <DialogContent className="max-w-lg max-h-[85vh] overflow-y-auto" data-testid="terms-dialog">
+      <DialogContent className="max-w-lg max-h-[calc(var(--app-height,100dvh)*0.85)] overflow-y-auto" data-testid="terms-dialog">
         <DialogHeader>
           <DialogTitle>Terms</DialogTitle>
           <DialogDescription>What you agree to when you join.</DialogDescription>

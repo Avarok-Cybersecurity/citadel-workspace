@@ -55,7 +55,7 @@ export function IcsImportReview({ fileName, reading, floatingZone, engine, onImp
   };
   return (
     <Dialog open onOpenChange={(open: boolean): void => { if (!open && !busy) onClose(0); }}>
-      <DialogContent className="flex max-h-[90dvh] max-w-[560px] flex-col gap-3" data-testid="ics-import-review">
+      <DialogContent className="flex max-h-[calc(var(--app-height,100dvh)*0.9)] max-w-[560px] flex-col gap-3" data-testid="ics-import-review">
         <DialogTitle className="break-words pr-[48px]">Import {fileName}</DialogTitle>
         {reading.ok ? <Summary reading={reading} floatingZone={floatingZone} /> : <DialogDescription>{fileName} cannot be imported: {reading.why}.</DialogDescription>}
         {drafts.length > 0 && (

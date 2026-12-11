@@ -47,8 +47,6 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
-        with:
-          submodules: recursive
       - name: Install the signer's toolchain
         run: rustup toolchain install 1.99.0 --profile minimal
       - name: Make the key and seal its seed to the organisation

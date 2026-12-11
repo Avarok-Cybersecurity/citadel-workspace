@@ -22,8 +22,8 @@ const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 /** Each artefact, what produces it, and what breaks without it. */
 const REQUIRED = [
   {
-    // The TRACKED copy, not wasm-pack's `pkg/` scratch directory inside the
-    // submodule. This gate used to name that one, and it is the wrong file in
+    // The TRACKED copy, not wasm-pack's `pkg/` scratch directory inside
+    // the agent. This gate used to name that one, and it is the wrong file in
     // three separate ways: nothing consumes it (sync-wasm-clients.sh only ever
     // copies FROM it), wasm-pack gitignores it, and both producers DELETE it
     // before every rebuild. So a correct, fully built checkout failed here, and

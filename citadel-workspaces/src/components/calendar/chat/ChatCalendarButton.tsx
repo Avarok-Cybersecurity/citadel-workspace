@@ -11,7 +11,7 @@ import { useWorkspace } from '@/contexts/WorkspaceContext';
 import type { ChatPlace } from '@/lib/citadel-apps/chat-scope';
 import '../calendar.css';
 
-const ChatCalendar: React.LazyExoticComponent<(props: { chat: ChatPlace; me: string; narrow: boolean }) => JSX.Element> = lazy(() => import('./ChatCalendar'));
+const ChatCalendar: React.LazyExoticComponent<(props: { chat: ChatPlace; me: string }) => JSX.Element> = lazy(() => import('./ChatCalendar'));
 
 interface ChatCalendarButtonProps {
   readonly chat: ChatPlace;
@@ -35,12 +35,12 @@ interface ChatCalendarDialogProps extends ChatCalendarButtonProps {
 export function ChatCalendarDialog({ chat, chatName, me, open, onOpenChange }: ChatCalendarDialogProps): JSX.Element {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="flex h-[90dvh] max-w-[1100px] flex-col gap-0 overflow-hidden p-0" aria-describedby={undefined} data-testid="chat-calendar">
+      <DialogContent className="flex h-[calc(var(--app-height,100dvh)*0.9)] max-w-[1100px] flex-col gap-0 overflow-hidden p-0" aria-describedby={undefined} data-testid="chat-calendar">
         <DialogTitle className="border-b border-border px-[16px] py-[14px] pr-[56px] text-base font-semibold">Calendar · {chatName}</DialogTitle>
         <div className="min-h-0 flex-1 overflow-y-auto">
           {open && (
             <Suspense fallback={<p role="status" className="m-[16px] text-sm text-muted-foreground">Opening this chat’s Calendar…</p>}>
-              <ChatCalendar chat={chat} me={me} narrow={false} />
+              <ChatCalendar chat={chat} me={me} />
             </Suspense>
           )}
         </div>

@@ -1,7 +1,7 @@
 // The agent release check ("The agent's version moves with the agent") has a tier: it was skipped
 // as "needs the run's token" in one quiet line, and #352 changed the agent under agent-v0.15.9
 // without a bump, red only in CI (job 145515141881). It needs nothing but the pusher's `gh`
-// sign-in, so pre-push runs it, behind the wrapper, whenever the agent or its submodule changes.
+// sign-in, so pre-push runs it, behind the wrapper, whenever the agent or its workspace changes.
 // Read from the real validate.yml.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -21,8 +21,9 @@ test('the agent release check is derived, run behind the sign-in wrapper, and no
   assert.deepEqual(skipped.filter(([name]) => name.includes('agent release') || name.includes('agent-release-state')), []);
 });
 
-test('pre-push runs it when the agent submodule pointer or the agent crate changes', () => {
-  assert.ok(selects('pre-push', ['citadel-internal-service']), 'the submodule pointer');
+test("pre-push runs it when the agent's workspace, ILM or the agent crate changes", () => {
+  assert.ok(selects('pre-push', ['citadel-internal-service/citadel-internal-service/src/lib.rs']), 'the agent workspace');
+  assert.ok(selects('pre-push', ['citadel-internal-service/intersession-layer-messaging/src/lib.rs']), 'ILM');
   assert.ok(selects('pre-push', ['citadel-workspace-internal-service/src/run.rs']), 'the agent crate');
   assert.ok(selects('pre-push', ['citadel-workspace-internal-service/Cargo.toml']), 'its version');
 });

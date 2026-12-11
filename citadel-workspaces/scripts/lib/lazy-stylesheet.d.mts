@@ -12,5 +12,6 @@ export function dropRules(root: Root, landing: Root): void;
 /** The plan, made once, on first call. */
 export type Plan = () => Promise<{ landingConfig: Config; kept: string[] }>;
 export function deferredPlan(paths: { landingConfigPath: string; lazyConfigPath: string }): Plan;
+export function needsTailwind(root: import("postcss").Root): boolean;
 export function plannedTailwind(plan: Plan): Plugin;
 export function dropLandingRules(options: { landing: string; plan: Plan; lazy: readonly string[] }): Plugin;

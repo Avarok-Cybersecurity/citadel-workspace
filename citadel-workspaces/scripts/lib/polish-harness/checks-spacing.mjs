@@ -65,6 +65,8 @@ export const SPACING_CHECKS = {
   noCollisionsInFileProperties: checkScenario('file-properties', '[role="dialog"]'),
   noCollisionsInTheConversation: checkScenario('p2p-conversation', '[data-message-id]'),
   noCollisionsInTheSidebarMembers: checkScenario('sidebar-members', '[data-testid^="member-row-"]'),
+  noCollisionsInTheSidebarPeople: checkScenario('sidebar-people', '[data-testid^="member-row-"]'),
+  noCollisionsInFortySidebarMembers: checkScenario('sidebar-people-forty', '[data-testid^="member-row-"]'),
   noCollisionsAmongPeople: checkScenario('people', '[data-avatar]'),
   noCollisionsInTheNodeChat: checkScenario('node-chat', '[data-message-id]'),
   noCollisionsInSettings: checkScenario('settings', '[role="dialog"]'),

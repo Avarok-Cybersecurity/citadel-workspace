@@ -72,6 +72,8 @@ export class ConversationManager {
         messages: [],
         lastMessageIndex: 0,
         unreadCount: 0,
+        totalMessageCount: 0,
+        newestMessageTimestamp: 0,
         typing: false,
         lastTypingUpdate: 0,
         presence: initialPresence(isConnectedLocal, shownPresence(peerUsername, peerCid, p2pAutoConnectService.peerOnlineStatus(peerCid)))
@@ -144,6 +146,8 @@ export class ConversationManager {
     conversation.messages = [];
     conversation.lastMessageIndex = 0;
     conversation.unreadCount = 0;
+    conversation.totalMessageCount = 0;
+    conversation.newestMessageTimestamp = 0;
   }
 
   public async cleanupStaleConversations(validPeerCids: Set<bigint>): Promise<number> {
@@ -188,22 +192,28 @@ export class ConversationManager {
   }
 
   /**
-   * Initialize conversations from persisted metadata
+   * Take the agent's account of every conversation: on load, and again on a resync.
+   *
+   * A conversation already held keeps its window: the loader used to replace it with an empty one,
+   * so a resync emptied every chat that had appeared since the page loaded.
    */
   public async loadFromStorage(): Promise<void> {
     try {
       const metadataList: ConversationMetadata[] = await messagePaginationStore.loadAllMetadata();
 
       for (const metadata of metadataList) {
+        const held: P2PConversation | undefined = this.cache.conversations.get(metadata.peerCid);
         this.cache.conversations.set(metadata.peerCid, {
           peerCid: metadata.peerCid,
-          peerUsername: metadata.peerUsername,
-          messages: [],
+          peerUsername: metadata.peerUsername ?? held?.peerUsername,
+          messages: held?.messages ?? [],
           lastMessageIndex: metadata.lastMessageIndex,
           unreadCount: metadata.unreadCount,
-          typing: false,
-          lastTypingUpdate: 0,
-          presence: { status: MessagingLayerType.Offline, lastUpdate: 0 }
+          totalMessageCount: metadata.totalMessageCount,
+          newestMessageTimestamp: metadata.newestMessageTimestamp,
+          typing: held?.typing ?? false,
+          lastTypingUpdate: held?.lastTypingUpdate ?? 0,
+          presence: held?.presence ?? { status: MessagingLayerType.Offline, lastUpdate: 0 }
         });
       }
     } catch (error) {

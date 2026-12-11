@@ -1,6 +1,5 @@
 /**
- * The parts of the Calendar loaded on first use (the event popover, the custom length dialog, the
- * Calendar column) show a short status while they load, where they will appear (LoadingNote.tsx).
+ * The parts of the Calendar loaded on first use (the event popover, the custom length dialog) show a short status while they load, where they will appear (LoadingNote.tsx).
  *
  * Mocked: EventPopover's module, only to hold its load open until the test lets it finish; the
  * Calendar, its engine, ports and details are the real ones (engine-rig, tree-rig).
@@ -45,7 +44,7 @@ describe('a part of the Calendar still loading', () => {
     const state: WorkspaceState = { nodes: TREE, members: {}, workspace: { metadata: [] } } as unknown as WorkspaceState;
     render(
       <WorkspaceContext.Provider value={{ state }}>
-        <CalendarPane narrow={false} ports={amy.ports} engine={engine} nodeId="a" me="amy" displayZone="UTC" deviceZone="UTC" held={new Set()} mayEditNode installs={[{ scope: 'Workspace' }]} guidePrefs={memoryGuidePrefs(null)} readChat={null} />
+        <CalendarPane ports={amy.ports} engine={engine} nodeId="a" me="amy" displayZone="UTC" deviceZone="UTC" held={new Set()} mayEditNode installs={[{ scope: 'Workspace' }]} guidePrefs={memoryGuidePrefs(null)} readChat={null} />
       </WorkspaceContext.Provider>,
     );
     fireEvent.click((await screen.findAllByRole('button', { name: /Standup/ }))[0] as HTMLElement);

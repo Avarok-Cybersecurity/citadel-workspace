@@ -24,11 +24,9 @@
  *    to ten gates while CI ran twenty-one. (The UI repo's workflow was read too, until the UI was
  *    folded into citadel-workspaces/ and its gates into validate.yml.)
  *  - Arguments are part of a gate: `build-gates-index.mjs` without `--check` WRITES docs/GATES.md.
- *  - The checkout is checked first and alone (ENVIRONMENT): on an uninitialised tree, 80 true
+ *  - The checkout is checked first and alone (ENVIRONMENT): on a half-populated tree, 80 true
  *    failures used to bury the one that named the cause a thousand lines down. Every one of those
  *    preconditions runs, and all that fail are listed together, before preflight stops.
- *  - The submodule-pointer guard is here because an unpushed submodule commit kills every CI job
- *    at checkout, before it reports anything about the code.
  *  - Cargo gates are hand-listed (the derivation reads node and npm gates only), behind a cargo
  *    guard so a frontend-only checkout skips them by name instead of failing over an empty block.
  *  - SKIP_WASM_BUILD is set for every check: a plain `cargo clippy` otherwise rebuilds the WASM
@@ -86,11 +84,10 @@ const check = (name, cmd, args, cwd, tiers) => ({ name, cmd, args, cwd, env: {},
 
 /** The checkout itself, first and fatal: every other check reads it. All run; all failures are listed. */
 const ENVIRONMENT = [
-  check('submodules are populated', 'node', ['scripts/check-submodules-are-populated.mjs'], ROOT, tag('env')),
   check('hooks are installed', 'node', ['scripts/check-hooks-are-installed.mjs'], ROOT, tag('env')),
   check('node matches CI', 'node', ['scripts/check-node-matches-ci.mjs'], ROOT, tag('env')),
   check('node_modules matches the lockfile', 'node', ['scripts/check-modules-match-lockfile.mjs'], ROOT, tag('env')),
-  check('UI is not a nested repo', 'node', ['scripts/check-ui-is-not-a-nested-repo.mjs'], ROOT, tag('env')),
+  check('folded folders are not nested repos', 'node', ['scripts/check-folded-dirs-are-not-nested-repos.mjs'], ROOT, tag('env')),
 ];
 
 let plan;
@@ -132,8 +129,8 @@ try {
 }
 /** Paths this hook judges, and for pre-push the refs git handed it. */
 function changed() {
-  if (tier === 'pre-commit') return { paths: stagedPaths(ROOT, ''), refs: [] };
-  if (tier === 'pre-push') return pushedPaths(ROOT, '', remote, readFileSync(0, 'utf8'));
+  if (tier === 'pre-commit') return { paths: stagedPaths(ROOT), refs: [] };
+  if (tier === 'pre-push') return pushedPaths(ROOT, remote, readFileSync(0, 'utf8'));
   return { paths: [], refs: [] };
 }
 const { paths, refs } = changed();
@@ -161,8 +158,6 @@ function preCommitOnly() {
 
 const CHECKS = [
   ...derived,
-  // Not in validate.yml: by the time CI runs, checkout has already succeeded or died.
-  check('submodule pointers pushed', 'node', ['scripts/check-submodule-pointers-pushed.mjs'], ROOT, tag('push')),
   // Before the TypeScript checks: without these artefacts they fail as if the source were broken.
   check('generated artefacts present', 'node', ['scripts/check-generated-artefacts-present.mjs'], ROOT, tag('ui', 'rust:agent')),
   // ts-rs drops imports named inside `#[ts(type = "...")]`; CI type-checks the bindings alone.

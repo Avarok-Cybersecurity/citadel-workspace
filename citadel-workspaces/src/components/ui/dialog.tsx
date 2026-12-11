@@ -4,6 +4,7 @@ import * as DialogPrimitive from "@radix-ui/react-dialog"
 import { X } from "lucide-react"
 
 import { cn } from "@/lib/utils"
+import { useReturnFocus, type ReturnFocus } from "./return-focus"
 import { FOOTER_LAYOUT } from "./footer-layout"
 
 const Dialog: typeof DialogPrimitive.Root = DialogPrimitive.Root
@@ -32,7 +33,9 @@ DialogOverlay.displayName = DialogPrimitive.Overlay.displayName
 const DialogContent: React.ForwardRefExoticComponent<React.ComponentPropsWithoutRef<typeof DialogPrimitive.Content> & React.RefAttributes<React.ElementRef<typeof DialogPrimitive.Content>>> = React.forwardRef<
   React.ElementRef<typeof DialogPrimitive.Content>,
   React.ComponentPropsWithoutRef<typeof DialogPrimitive.Content>
->(({ className, children, ...props }, ref) => (
+>(({ className, children, onCloseAutoFocus, ...props }, ref) => {
+  const focus: ReturnFocus = useReturnFocus(onCloseAutoFocus)
+  return (
   <DialogPortal>
     <DialogOverlay />
     <DialogPrimitive.Content
@@ -69,7 +72,9 @@ const DialogContent: React.ForwardRefExoticComponent<React.ComponentPropsWithout
         className
       )}
       {...props}
+      onCloseAutoFocus={focus.onCloseAutoFocus}
     >
+      {focus.noteOpener}
       {children}
       {/* The icon is 16px, under the WCAG 2.2 target-size floor of 24px, and
           this one close button is on every dialog in the app. axe does not
@@ -80,14 +85,17 @@ const DialogContent: React.ForwardRefExoticComponent<React.ComponentPropsWithout
           is 14px, so it rendered 21x21. `.tap-target` states the floor in the
           unit the standard is written in — and the grid's `min-w-0` had to stop
           applying to absolutely positioned children, because it was overriding
-          that floor on this very button. */}
-      <DialogPrimitive.Close className="tap-target absolute right-4 top-4 z-20 inline-flex h-6 w-6 items-center justify-center rounded-sm opacity-70 ring-offset-background transition-opacity hover:opacity-100 focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2 disabled:pointer-events-none data-[state=open]:bg-accent data-[state=open]:text-muted-foreground">
+          that floor on this very button. On a touch screen the box is
+          --touch-target, grown around the glyph (the negative margin), so the
+          X stays level with the title. */}
+      <DialogPrimitive.Close className="tap-target absolute right-4 top-4 coarse:-m-[calc((var(--touch-target)_-_24px)_/_2)] z-20 inline-flex h-6 w-6 items-center justify-center rounded-sm opacity-70 ring-offset-background transition-opacity hover:opacity-100 focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2 disabled:pointer-events-none data-[state=open]:bg-accent data-[state=open]:text-muted-foreground">
         <X className="h-4 w-4" />
         <span className="sr-only">Close</span>
       </DialogPrimitive.Close>
     </DialogPrimitive.Content>
   </DialogPortal>
-))
+  )
+})
 DialogContent.displayName = DialogPrimitive.Content.displayName
 
 const DialogHeader = ({

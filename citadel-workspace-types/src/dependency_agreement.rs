@@ -1,7 +1,6 @@
 // Whether the repositories that build one product agree on what they build against.
 //
-// The submodule check answers "is this the commit the parent names". It cannot
-// answer the other half, and the other half has bitten this repository before:
+// This has bitten this repository before:
 // the parent workspace and the agent workspace are SEPARATE cargo workspaces
 // with SEPARATE lock files, and both depend on the same git crates. Update
 // `citadel_sdk` in one and not the other and everything still compiles --

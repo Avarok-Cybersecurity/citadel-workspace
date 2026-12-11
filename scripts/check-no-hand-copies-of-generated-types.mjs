@@ -17,8 +17,8 @@
  * without deriving from it (`Pick`, `Omit`, `Extract`, an intersection, `satisfies`,
  * `everyMember<T>()`). An entry in ALLOW below is a real non-duplicate, each with its reason.
  *
- * Needs the root `npm ci` (for `typescript` and the protocol types package) and the agent
- * submodule; without either it examines nothing, so it fails rather than passing.
+ * Needs the root `npm ci` (for `typescript` and the protocol types package) and the agent's
+ * generated types; without either it examines nothing, so it fails rather than passing.
  */
 import { createRequire } from 'node:module';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
@@ -111,7 +111,7 @@ const generatedFiles = GENERATED.flatMap(([dir, scope]) => {
 for (const required of ['citadel-workspace-types/bindings', 'citadel-internal-service/typescript-client/src/types', 'node_modules/@avarok/citadel-protocol-types/dist']) {
   if (!generatedFiles.some(({ file }) => file.startsWith(`${required}/`))) {
     console.error(`FAIL: no generated types under ${required}, so this gate examined nothing.\n` +
-      'Run `git submodule update --init --recursive` and the root `npm ci` first.');
+      'Restore it with `git checkout HEAD`, and run the root `npm ci` first.');
     process.exit(1);
   }
 }

@@ -41,19 +41,20 @@ const SPECS = join(ROOT, 'integration-tests', 'src');
  * like a product that is broken.
  *
  * That is the same rule enforced in one of the two places its mechanism
- * appears -- the most common defect class in this tree. The parent is at
- * `../` from here in both topologies that matter: the submodule checkout, and
- * this repo's own CI, which clones the parent to `parent/` and this repo to
- * `parent/citadel-workspaces`. A standalone clone of this repo alone has no
- * parent, which is legitimate, so a missing directory narrows the scan instead
- * of failing -- and the success line below REPORTS how many roots were read,
- * so the narrowing cannot happen quietly.
+ * appears -- the most common defect class in this tree. They are this repository's
+ * scripts/, one level up.
  */
 const PARENT_SCRIPTS = join(ROOT, '..', 'scripts');
 const REFERENCE_ROOTS = [
   { dir: SPECS, pattern: /\.ts$/ },
   { dir: PARENT_SCRIPTS, pattern: /\.mjs$/ },
-].filter((root) => existsSync(root.dir));
+];
+for (const { dir } of REFERENCE_ROOTS) {
+  if (!existsSync(dir)) {
+    console.error(`FAIL: ${dir} does not exist, so the ids it names would go unread. If it moved, update this path.`);
+    process.exit(1);
+  }
+}
 
 /**
  * Testids specs address that the app does not render.

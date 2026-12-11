@@ -22,6 +22,7 @@
 //! - `RequestInstall` is copy-link only in this release.
 
 use super::apps_call::call;
+use super::apps_group_chat::set_group_chat_member;
 use super::apps_host_net_grant::grant as host_net_grant;
 use super::apps_ihttp::{advertise, send};
 use super::apps_ihttp_end::withdraw;
@@ -229,5 +230,10 @@ async fn respond<R: Ratchet + Send + Sync + 'static>(
             to,
             frame,
         } => send(kernel, &caller, from_install_id, to, frame).await,
+        AppsRequest::SetGroupChatMember {
+            group_id,
+            username,
+            member,
+        } => set_group_chat_member(kernel, &caller, group_id, username, *member).await,
     }
 }

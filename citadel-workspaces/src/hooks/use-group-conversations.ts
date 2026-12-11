@@ -43,6 +43,7 @@ import { awaitGroupCreated } from '@/lib/group-conversations/await-group-created
 import { updateGroups } from '@/lib/group-conversations/group-store';
 import { kickGroupMember } from '@/lib/group-conversations/kick-group-member';
 import { assignGroupRole } from '@/lib/group-conversations/assign-group-role';
+import { eventEmitter } from '@/lib/event-emitter';
 
 // ============================================================================
 // Hook Implementation
@@ -99,8 +100,11 @@ export function useGroupConversations(): UseGroupConversationsResult {
   // Leave a group
   const leaveGroup: (groupId: string) => Promise<void> = useCallback(async (groupId: string): Promise<void> => {
     try {
-      await sendGroupLeave(groupId);
+      const memberCid: bigint = await sendGroupLeave(groupId);
       setGroups(prev => prev.filter(g => g.id !== groupId));
+      // As a kick does (kick-group-member.ts): the group's installs then drop this member, whose
+      // own browser is the one the server takes that from (group-chat-membership.ts).
+      eventEmitter.emit('group:member-left', { groupId, memberCid });
     } catch (e) {
       const errorMsg: string = e instanceof Error ? e.message : 'Failed to leave group';
       setError(errorMsg);

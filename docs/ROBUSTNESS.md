@@ -11550,8 +11550,8 @@ cycle to notice.
 Round 734 ended with a fix that had existed only in a working tree. Nothing
 guarded that, so:
 
-`scripts/check-submodule-work-is-committed.mjs` asserts no submodule carries
-uncommitted changes to **tracked** files. Untracked files are ordinary during
+`check-submodule-work-is-committed` (retired when the last submodule was folded in)
+asserted that no submodule carried uncommitted changes to **tracked** files. Untracked files are ordinary during
 development and a parent commit does not silently ship them; tracked
 modifications are exactly what it does ship past.
 

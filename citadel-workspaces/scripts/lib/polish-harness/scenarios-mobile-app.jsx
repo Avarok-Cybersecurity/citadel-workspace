@@ -27,7 +27,7 @@ const STATE = workspaceState({
   workspace: { id: 'w', name: 'Stealth Inference Research', metadata: new Uint8Array() },
 });
 
-function InApp({ children }) {
+export function InApp({ children }) {
   // As main.tsx starts it for the app: the shell follows the visual viewport.
   useEffect(() => startKeyboardInsetTracking(), []);
   return (

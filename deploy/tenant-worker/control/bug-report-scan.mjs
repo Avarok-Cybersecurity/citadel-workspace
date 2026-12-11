@@ -16,7 +16,16 @@ export const SCAN_RULES = [
   { name: "phrase", source: String.raw`\b(?:[a-z]{3,8}\s+){11,}[a-z]{3,8}\b` },
 ];
 
-const COMPILED = SCAN_RULES.map((rule) => ({ name: rule.name, pattern: new RegExp(rule.source, "u") }));
+/**
+ * The note is prose, and twelve plain words in a row are ordinary prose: "the whole window went blank
+ * ...". No recovery phrase holds any of these words (they are not on its word list), so a run with
+ * one of them is a sentence, not a phrase. Everywhere else the stricter rule stands.
+ */
+export const NOTE_PHRASE_RULE = { name: "phrase", source: String.raw`\b(?:(?!(?:the|and|was|but|not|for|from|has|had|are|were|did)\b)[a-z]{3,8}\s+){11,}(?!(?:the|and|was|but|not|for|from|has|had|are|were|did)\b)[a-z]{3,8}\b` };
+
+const compiled = (rules) => rules.map((rule) => ({ name: rule.name, pattern: new RegExp(rule.source, "u") }));
+const COMPILED = compiled(SCAN_RULES);
+const NOTE_COMPILED = compiled([...SCAN_RULES.filter((rule) => rule.name !== NOTE_PHRASE_RULE.name), NOTE_PHRASE_RULE]);
 
 /** Fields whose text is scanned: everything a person or the page wrote. */
 function textsOf(report) {
@@ -34,7 +43,7 @@ export function firstLeak(report, allowedContexts) {
   for (const [field, text] of textsOf(report)) {
     // The workspace server's host is said on purpose (owner decision 1); so is the contact handle.
     if (allowedContexts.has(field)) continue;
-    for (const { name, pattern } of COMPILED) if (pattern.test(text)) return { field, rule: name };
+    for (const { name, pattern } of field === "note" ? NOTE_COMPILED : COMPILED) if (pattern.test(text)) return { field, rule: name };
   }
   return null;
 }
