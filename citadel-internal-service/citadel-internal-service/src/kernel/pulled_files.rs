@@ -33,11 +33,7 @@ impl PulledOutput {
     ) -> Option<PickedFileInfo> {
         match status {
             ObjectTransferStatus::ReceptionBeginning(path, metadata) => {
-                self.begun = Some((
-                    path.clone(),
-                    metadata.name.clone(),
-                    metadata.plaintext_length as u64,
-                ));
+                self.begun = Some((path.clone(), metadata.name.clone(), metadata.length()));
                 None
             }
             ObjectTransferStatus::ReceptionComplete => {

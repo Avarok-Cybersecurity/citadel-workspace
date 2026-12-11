@@ -905,7 +905,7 @@ impl<R: Ratchet> Connection<R> {
             false => &self.peers.get(&peer_cid)?.handler_map,
         };
         let offer = offers.get(&object_id)?.as_ref()?;
-        Some(offer.metadata.plaintext_length as u64)
+        Some(offer.metadata.length())
     }
 
     fn take_file_transfer_handle(

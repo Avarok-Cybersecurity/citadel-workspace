@@ -71,7 +71,8 @@ pub(super) fn received_from(
         name: file.file_name.clone(),
         date_created: String::new(),
         author: sender.to_string(),
-        plaintext_length: usize::try_from(file.size).map_err(|e| e.to_string())?,
+        // `ObjectLength` is 64 bits wherever an agent runs.
+        plaintext_length: file.size as _,
         group_count: groups_of(file.size, group_len)?,
         // Storing a file does not ask which transfer it came by; the ledger keeps that.
         object_id: ObjectId(0),

@@ -62,7 +62,7 @@ pub async fn handle<T: IOInterface + Sync, R: Ratchet>(
         // Asked before the map is locked; only storage is taken without asking the person.
         let room = match (is_revfs_pull, &metadata.transfer_type, this.files()) {
             (false, TransferType::RemoteEncryptedVirtualFilesystem { .. }, files) => match files {
-                Ok(files) => files.room_for(metadata.plaintext_length as u64).await,
+                Ok(files) => files.room_for(metadata.length()).await,
                 Err(keeps_none) => Err(keeps_none),
             },
             _ => Ok(()),
