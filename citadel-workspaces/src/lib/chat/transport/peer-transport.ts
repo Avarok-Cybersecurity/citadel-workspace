@@ -46,7 +46,8 @@ function peerFiles(peer: ChatPeer): FilePort {
   const key: string = peer.cid.toString();
   return {
     modes: ['peer', 'their-storage'],
-    destination: `Sent straight to ${peer.name}, encrypted end to end.`,
+    destination: `End-to-end encrypted. Only you and ${peer.name} can read it.`,
+    endToEnd: true,
     dialogKey: key,
     send: async (file: File): Promise<FileSendReceipt> => {
       const id: string = await fileTransferService.sendFile(key, file);

@@ -20,6 +20,7 @@ export function nodeFiles(io: Pick<NodeChatIO, 'attachments' | 'shareFile' | 're
   return {
     modes: ['server'],
     destination: NODE_FILES_DESTINATION,
+    endToEnd: false,
     dialogKey: null,
     // No bubble follows the upload, so its progress goes to the caller: nothing stored while it
     // is hashed, then each chunk the server acknowledges.

@@ -29,7 +29,7 @@ function composer(paused: boolean, text: string): void {
       inputMessage={text} messageType="text" recent={null} recipient="Ada Lovelace" showMarkdownPreview={false}
       isSending={false} paused={paused} awaitingAcceptFrom={null}
       onInputChange={vi.fn()} onInputFocus={vi.fn()} onInputBlur={vi.fn()}
-      onSubmit={vi.fn()} onFileClick={vi.fn()} stagedFiles={[]} onUnstageFile={vi.fn()} fileDestination={null} destinationRestatedOnAttach={false} onFormat={vi.fn()}
+      onSubmit={vi.fn()} onFileClick={vi.fn()} stagedFiles={[]} onUnstageFile={vi.fn()} fileDestination={null} destinationEndToEnd={false} onFormat={vi.fn()}
       onTogglePreview={vi.fn()} onMessageTypeChange={vi.fn()}
     />,
   );
@@ -86,7 +86,7 @@ describe('calling a paused contact', () => {
 describe('the chat header while paused', () => {
   it('says Paused instead of a presence it is not listening for', () => {
     render(
-      <P2PChatHeader recent={null} onBack={null}
+      <P2PChatHeader onBack={null}
         peerName="bob" peerUsername="bob" peerPresence={{ status: MessagingLayerType.Online, lastUpdate: 0 }} peerTyping={false}
         isConnected={false} isRegistered={true} paused={true} connectionRoute={null} supervisor={null} onSettingsClick={vi.fn()} onOpenFiles={null}
       />,

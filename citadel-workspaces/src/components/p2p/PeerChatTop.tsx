@@ -63,7 +63,6 @@ export function PeerChatTop({ sessionCid, peer, knowsUsername, status, pause, ca
         onOpenFiles={openFiles}
         onShare={knowsUsername ? (): void => share.open({ kind: 'peer-chat', peerUsername: peer.username, peerName: peer.name }) : undefined}
         calendar={knowsUsername ? { kind: 'peer_chat', peer: peer.username } : undefined}
-        recent={status.recent}
         onBack={onBack}
         call={{
           canCall: status.connected,

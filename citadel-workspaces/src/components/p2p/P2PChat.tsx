@@ -67,7 +67,6 @@ export function P2PChat({ peerCid, peerName = 'Peer', peerUsername, currentUserC
         <PeerChatTop sessionCid={currentUserCid ?? null} peer={peer} knowsUsername={peerUsername !== undefined} status={status} pause={pause} call={call} share={share} route={route} supervisor={supervisor} onBack={onBack} />
       )}
       titleBarNote={null}
-      headerCarriesRecent
     />
   );
 }

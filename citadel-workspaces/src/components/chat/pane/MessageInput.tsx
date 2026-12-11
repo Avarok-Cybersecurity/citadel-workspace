@@ -9,7 +9,7 @@ import React, { forwardRef, useId } from 'react';
 import { Textarea } from '@/components/ui/textarea';
 import { shouldSendOnKey } from '@/components/chat/should-send-on-key';
 import { Button } from '@/components/ui/button';
-import { Send } from 'lucide-react';
+import { Lock, Send, Server } from 'lucide-react';
 import { MarkdownToolbar } from '@/components/p2p/MarkdownToolbar';
 import { ComposerAddMenu } from './ComposerAddMenu';
 import type { RecentMenuProps } from './recent/RecentMenu';
@@ -64,12 +64,8 @@ interface MessageInputProps {
   onUnstageFile: (id: number) => void;
   /** Where an attached file goes and who can read it, said under the composer; null without files. */
   fileDestination: string | null;
-  /**
-   * Whether attaching opens a dialog that says the destination again (a direct chat's send dialog).
-   * Then a phone, short of room, announces the line rather than drawing it; where the picker sends
-   * straight to the server (a channel), the line is the only place it is said, so it stays.
-   */
-  destinationRestatedOnAttach: boolean;
+  /** Whether only the people in the conversation can read it: the line's mark is a lock, else the server's. */
+  destinationEndToEnd: boolean;
   onFormat: (format: string, prefix: string, suffix: string) => void;
   onTogglePreview: () => void;
   onMessageTypeChange: (type: MessageType) => void;
@@ -98,7 +94,7 @@ export const MessageInput: React.ForwardRefExoticComponent<MessageInputProps & R
       stagedFiles,
       onUnstageFile,
       fileDestination,
-      destinationRestatedOnAttach,
+      destinationEndToEnd,
       onFormat,
       onTogglePreview,
       onMessageTypeChange,
@@ -203,9 +199,14 @@ export const MessageInput: React.ForwardRefExoticComponent<MessageInputProps & R
             </Button>
           </form>
           {showsDestination && (
-            // Read out with the attach button everywhere. On a phone it costs a whole line under the
-            // conversation, so where the send dialog says it again it is announced, not drawn.
-            <p id={destinationId} className={`mt-1 text-xs text-muted-foreground ${destinationRestatedOnAttach ? 'max-md:sr-only' : ''}`} data-testid="attach-destination">{fileDestination}</p>
+            // Who can read what is sent here, under the message box at every width and read out with the
+            // attach row. A phone once only announced it for a direct chat; it wraps instead.
+            <p id={destinationId} className="mt-1 flex min-w-0 items-start gap-[6px] text-xs text-muted-foreground" data-testid="attach-destination">
+              {destinationEndToEnd
+                ? <Lock className="mt-[2px] h-[12px] w-[12px] shrink-0" aria-hidden="true" data-kept="end-to-end" />
+                : <Server className="mt-[2px] h-[12px] w-[12px] shrink-0" aria-hidden="true" data-kept="server" />}
+              <span className="min-w-0">{fileDestination}</span>
+            </p>
           )}
         </div>
 

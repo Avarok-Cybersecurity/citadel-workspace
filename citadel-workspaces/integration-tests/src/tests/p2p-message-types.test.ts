@@ -31,6 +31,7 @@ import {
 } from '../lib/index.js';
 import { config } from '../lib/config.js';
 import { isVisibleWithin, isHiddenWithin } from '../lib/index.js';
+import { openChatMenu } from '../lib/chat-menu.js';
 
 // ============================================================================
 // Types
@@ -214,6 +215,8 @@ async function testChatSettingsPanel(page: Page): Promise<{
   // P2PChatHeader ships a data-testid for this button. The old lookup guessed
   // at lucide's internal svg class names and then fell back to a
   // "panel-right" toggle that does not exist in this app at all.
+  // A row of the header's "⋯" menu (lib/chat-menu.ts), in the page only while the menu is open.
+  await openChatMenu(page);
   const settingsBtn = page.locator('[data-testid="chat-settings-button"]');
   if (!(await isVisibleWithin(settingsBtn, 10000))) {
     console.log('  Settings button not found');

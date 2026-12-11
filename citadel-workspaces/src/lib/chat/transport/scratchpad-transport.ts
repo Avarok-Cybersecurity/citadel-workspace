@@ -65,6 +65,8 @@ export function notesFiles(blobs: ScratchpadBlobs, readFile: ReadFile, write: Wr
   return {
     modes: ['device'],
     destination: SCRATCHPAD_FILES,
+    // Never sent anywhere: nobody else holds it.
+    endToEnd: true,
     dialogKey: null,
     send: async (file: File): Promise<FileSendReceipt> => {
       const bytes: Uint8Array = await readFile(file);

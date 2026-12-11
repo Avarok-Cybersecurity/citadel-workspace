@@ -63,7 +63,7 @@ export function NodeChat({ nodeId, channelId, channelName, self, sendRestriction
       composerNote={(status: ChatPaneStatus): JSX.Element => <NodeChatTypingNote typing={status.typing} />}
       titleBarNote={(status: ChatPaneStatus): JSX.Element => <NodeChatTitleNote roster={shown} typing={status.typing} />}
 
-      headerCarriesRecent={false}
+     
     />
   );
 }

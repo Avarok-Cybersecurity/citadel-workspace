@@ -133,7 +133,7 @@ function DocDock() {
           <OfficeLayout title={ROOM.name} nodeId={ROOM.id} roster={MEMBERS} isEditing={EDITING} onEditToggle={() => {}} canEdit>
             <NodeTabs model={tabs} contentView={<p>The room's page.</p>} chatChannelId={ROOM_ASKED === null ? null : 'harness-channel'} nodeId={ROOM.id} roomName={ROOM.name} currentUserId="me" currentUserName="Me"
               currentUserCid={1n} rules={null} onAdd={() => {}} appPanel={() => (
-                <ChatPane headerCarriesRecent={false} transport={transport} pause={null} header={(status) => <NodeChatHeader roster={ROSTER} typing={[]} rules={null} documentShown={status.documentShown} />}
+                <ChatPane transport={transport} pause={null} header={(status) => <NodeChatHeader roster={ROSTER} typing={[]} rules={null} documentShown={status.documentShown} />}
                   titleBarNote={() => <NodeChatTitleNote roster={ROSTER} typing={[]} />} />
               )} />
           </OfficeLayout>

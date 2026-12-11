@@ -59,6 +59,7 @@ export function fakeTransport(options: FakeOptions): { transport: ChatTransport;
   const files: FilePort | null = !options.ports.files ? null : {
     modes: ['server'],
     destination: 'Stored on the workspace server.',
+    endToEnd: false,
     dialogKey: '2',
     send: async (file: File): Promise<FileSendReceipt> => { call(`files.send:${file.name}`); return { outcome: 'offered' }; },
     accept: async (id: string): Promise<void> => call(`files.accept:${id}`),

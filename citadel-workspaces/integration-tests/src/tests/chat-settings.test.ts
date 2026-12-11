@@ -29,6 +29,7 @@ import {
   runTestMain,
   pollUntil,
 } from '../lib/index.js';
+import { openChatMenu } from '../lib/chat-menu.js';
 
 // ============================================================================
 // Types
@@ -84,7 +85,8 @@ const USER2 = `settings_bob_${timestamp}`;
 async function openChatSettingsModal(page: Page, username: string): Promise<boolean> {
   console.log(`\n=== ${username}: Opening chat settings modal ===`);
   try {
-    // Find the settings button using data-testid
+    // A row of the header's "⋯" menu (lib/chat-menu.ts): open the menu, then find it by data-testid
+    await openChatMenu(page);
     const settingsButton = page.locator('[data-testid="chat-settings-button"]');
 
     if (await isVisibleWithin(settingsButton, 5000)) {
@@ -303,6 +305,7 @@ async function runChatSettingsTest(): Promise<boolean> {
     console.log('━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n');
 
     // Check settings button is visible
+    await openChatMenu(page1);
     results.chatSettings.settingsButtonVisible = await isElementVisible(page1, 'chat-settings-button');
     console.log(`Settings button visible: ${results.chatSettings.settingsButtonVisible}`);
 

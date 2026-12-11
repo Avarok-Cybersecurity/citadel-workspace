@@ -1,17 +1,17 @@
 /**
  * P2PChatHeader Component
  *
- * Displays the chat header with peer avatar, name, status, typing indicator,
- * and settings button.
+ * Displays the chat header with peer avatar, name, status, typing indicator, that the chat is
+ * end-to-end encrypted, and its three controls (ChatHeaderActions).
  */
 
 import React from 'react';
 import { MemberAvatar } from '@/components/shared/MemberAvatar';
 import { useIsMobile } from '@/hooks/use-mobile';
 import { Button } from '@/components/ui/button';
-import { ChevronLeft } from 'lucide-react';
+import { ChevronLeft, Lock } from 'lucide-react';
 import type { ChatPlace } from '@/lib/citadel-apps/chat-scope';
-import { DesktopChatHeaderActions, PhoneChatHeaderActions, type ChatHeaderCall } from './ChatHeaderActions';
+import { ChatHeaderActions, type ChatHeaderCall } from './ChatHeaderActions';
 import { MessagingLayerType } from '@/types/messaging-layer';
 import type { PeerPresence } from '@/lib/p2p';
 import { PAUSE_COPY } from '@/lib/p2p-pause/pause-copy';
@@ -44,11 +44,6 @@ interface P2PChatHeaderProps {
   calendar?: ChatPlace;
   /** Omitted where calling is not wired up, so the header stays usable. */
   call?: ChatHeaderCall;
-  /**
-   * The chat's Recent menu, when the pane folds its one-tab row away on a phone and hands it here;
-   * null where the tab row still carries it.
-   */
-  recent: React.ReactNode;
   /** Back to the conversation list, drawn on a phone (where the list is hidden); null where there is none. */
   onBack: (() => void) | null;
 }
@@ -119,7 +114,6 @@ export function P2PChatHeader({
   onShare,
   calendar,
   call,
-  recent,
   onBack,
 }: P2PChatHeaderProps): JSX.Element {
   const phone: boolean = useIsMobile();
@@ -165,10 +159,15 @@ export function P2PChatHeader({
               </span>
             </div>
           </div>
+          {/* Said where the conversation is named. A phone keeps the room for the name: the line under
+              the message box says who can read it at every width (peer-transport.ts). */}
+          {!phone && (
+            <span className="inline-flex h-[24px] shrink-0 items-center gap-[6px] rounded-full bg-foreground/10 px-[10px] text-xs text-muted-foreground" data-testid="chat-encrypted-chip">
+              <Lock className="h-[12px] w-[12px]" aria-hidden="true" />End-to-end encrypted
+            </span>
+          )}
         </div>
-        {phone
-          ? <PhoneChatHeaderActions peerName={peerName} onSettingsClick={onSettingsClick} onOpenFiles={onOpenFiles} onShare={onShare} calendar={calendar} call={call} recent={recent} />
-          : <DesktopChatHeaderActions peerName={peerName} onSettingsClick={onSettingsClick} onOpenFiles={onOpenFiles} onShare={onShare} calendar={calendar} call={call} />}
+        <ChatHeaderActions peerName={peerName} onSettingsClick={onSettingsClick} onOpenFiles={onOpenFiles} onShare={onShare} calendar={calendar} call={call} />
       </div>
     </div>
   );

@@ -52,7 +52,7 @@ const WITH_BOB: FakeOptions = {
 /** The chat with Bob, as the app keys it (lib/chat/recent/chat-place.ts): his CID. */
 function chatWithBob(): void {
   const { transport } = fakeTransport(WITH_BOB);
-  render(<ConfirmDialogProvider><ChatPane headerCarriesRecent={false} transport={{ ...transport, conversationKey: '20' }} pause={null} header={() => <div />} titleBarNote={null} /></ConfirmDialogProvider>);
+  render(<ConfirmDialogProvider><ChatPane transport={{ ...transport, conversationKey: '20' }} pause={null} header={() => <div />} titleBarNote={null} /></ConfirmDialogProvider>);
 }
 
 /** The address is the chat's, and the chat, on arrival, shows that document in its own tab. */
