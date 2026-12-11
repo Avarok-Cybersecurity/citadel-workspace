@@ -152,6 +152,9 @@ async function main() {
       }],
       ['manage-accounts', async () => {
         await page.goto(APP, { waitUntil: 'domcontentloaded' });
+        // With no agent to read them from, the saved accounts are unreadable and the button is offered;
+        // by then the page has also said it cannot reach the agent, over the button.
+        await dismissConnectionFailure(page);
         await page.getByTestId('manage-accounts-button').click();
       }],
       // Settings is reachable from the first screen with no account, and every

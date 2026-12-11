@@ -3,7 +3,7 @@
  * holds none for. Gathered once, for the page to decide between "Welcome back" and a new device's
  * greeting, and for the list to draw.
  */
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo } from 'react';
 import { debugLog } from '@/lib/debug-config';
 import { useSavedAccounts, type SavedAccounts } from '@/components/account-saved-list';
 import { useOrphanSessions } from '@/components/useOrphanSessions';
@@ -32,15 +32,11 @@ const RETRY_MS: number = 1_500;
 
 export function useFirstScreenAccounts(): FirstScreenAccounts {
   const live: UseOrphanSessionsResult = useOrphanSessions();
-  const { sessions: stored, load: loadSaved }: SavedAccounts = useSavedAccounts();
+  const { sessions: stored, status, load: loadSaved }: SavedAccounts = useSavedAccounts();
   const { loadActiveSessions } = live;
 
-  const [unreadable, setUnreadable] = useState<boolean>(false);
   useEffect((): void => {
-    loadSaved().then((): void => setUnreadable(false), (error: unknown): void => {
-      debugLog('FirstScreen', 'The saved accounts could not be read', error);
-      setUnreadable(true);
-    });
+    loadSaved().catch((error: unknown): void => debugLog('FirstScreen', 'The saved accounts could not be read', error));
   }, [loadSaved]);
 
   // Load sessions, and keep asking while the answer is still "none".
@@ -76,5 +72,5 @@ export function useFirstScreenAccounts(): FirstScreenAccounts {
     stored.find((s: StoredSession): boolean => s.username === username && sameAddress(s.serverAddress, server));
   const personOf = (username: string, server: string): string => record(username, server)?.fullName || username;
   const workspaceOf = (username: string, server: string): string | null => rememberedWorkspace(record(username, server));
-  return { live, saved, personOf, workspaceOf, unreadable, count: live.sessions.length + saved.length };
+  return { live, saved, personOf, workspaceOf, unreadable: status === 'unreadable', count: live.sessions.length + saved.length };
 }
