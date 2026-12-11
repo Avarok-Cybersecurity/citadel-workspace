@@ -12,6 +12,7 @@ import { describe, it, expect } from 'vitest';
 import { earnOpenerToken, joinWithRememberedToken, type AttachDeps } from '../attach-session';
 import { recallJoin, type JoinTokenStorage } from '../join-token';
 import { eventEmitter } from '@/lib/event-emitter';
+import type { ConfigCommand } from 'citadel-workspace-client-ts';
 
 const CID: bigint = 5151n;
 const TOKEN: Uint8Array = Uint8Array.from({ length: 32 }, (_, i: number) => (i * 5 + 1) % 256);
@@ -25,7 +26,7 @@ function memory(): JoinTokenStorage {
   };
 }
 
-interface Attach { session_cid: bigint; proof: { Password?: Uint8Array; Token?: Uint8Array }; security_key: boolean }
+type Attach = Extract<ConfigCommand, { AttachSession: unknown }>['AttachSession'];
 const asked: Attach[] = [];
 
 function agent(tokens: JoinTokenStorage, accepts: string | null): AttachDeps {
@@ -36,7 +37,7 @@ function agent(tokens: JoinTokenStorage, accepts: string | null): AttachDeps {
         request.ConnectionManagement as { request_id: string; management_command: { AttachSession: Attach } };
       const attach: Attach = body.management_command.AttachSession;
       asked.push(attach);
-      const ok: boolean = attach.proof.Token !== undefined
+      const ok: boolean = 'Token' in attach.proof
         || (accepts !== null && new TextDecoder().decode(attach.proof.Password) === accepts);
       const answer: Record<string, unknown> = ok
         ? { SessionAttached: { cid: CID, role: 'Primary', token: TOKEN, request_id: body.request_id } }
