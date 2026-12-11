@@ -14,7 +14,7 @@
 import '@/lib/session-startup-service';
 import { eventEmitter } from '@/lib/event-emitter';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { claimSessionForThisTab, type ClaimOutcome } from '@/lib/sessions/claim-session';
+import { claimSessionForThisTab, isGoneFromTheAgent, type ClaimOutcome } from '@/lib/sessions/claim-session';
 import { NOT_BACK_COPY, onThisTabAttached, onThisTabDetached, onThisTabRefused, type TabAccount } from '@/lib/sessions/detached';
 import { postAuthSetup } from '@/lib/post-auth-setup';
 import { getSelectedUser, type TabUserContext } from '@/lib/tab-context';
@@ -91,7 +91,12 @@ export function useDetachedWindow(loaded: boolean, leave: (username: string) => 
       if (returning.current || performance.now() - returnedAt.current < SETTLED_MS) return;
       again(account.cid)
         .then((back: boolean): void => { if (!back) setLost(account); })
-        .catch((e: unknown): void => { errorLog('Sessions', 'refused, and could not join the session again', e); setLost(account); });
+        .catch((e: unknown): void => {
+          // Signed out, not elsewhere: no window has it, and what ended it says so (SessionEndedWatcher).
+          if (isGoneFromTheAgent(e)) return;
+          errorLog('Sessions', 'refused, and could not join the session again', e);
+          setLost(account);
+        });
     });
   }, [loaded, cid, again]);
 

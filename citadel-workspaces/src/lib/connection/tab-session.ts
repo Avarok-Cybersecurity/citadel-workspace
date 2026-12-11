@@ -10,10 +10,14 @@
  * claim-on-start's (pick-session-to-claim.ts), which writes the selection it makes.
  */
 import type { StoredSession, StoredSessions } from '@/types/session-types';
+import { sameAddress } from '@/lib/sessions/same-server';
 import type { TabSelectionContext } from './types';
 
 export function tabSelectedSession(stored: StoredSessions, tab: TabSelectionContext | null): StoredSession | null {
   if (!tab?.selectedUsername || !tab.selectedServerAddress) return null;
-  const { selectedUsername, selectedServerAddress }: TabSelectionContext = tab;
-  return stored.sessions.find((s: StoredSession) => s.username === selectedUsername && s.serverAddress === selectedServerAddress) ?? null;
+  const { selectedUsername, selectedServerAddress, selectedCid }: TabSelectionContext = tab;
+  // A claim selects the server as the agent dialled it; the record has it as it was typed.
+  const isIt = (s: StoredSession): boolean =>
+    (selectedCid !== undefined && s.cid === selectedCid) || sameAddress(s.serverAddress, selectedServerAddress);
+  return stored.sessions.find((s: StoredSession) => s.username === selectedUsername && isIt(s)) ?? null;
 }

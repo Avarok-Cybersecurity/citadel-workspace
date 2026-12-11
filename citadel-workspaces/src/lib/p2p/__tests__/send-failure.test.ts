@@ -49,6 +49,12 @@ describe('send failures the agent reports', () => {
     const reason: string = failureReason({ message: 'Connection for 13618744872834757255 not found' });
     expect(reason).not.toMatch(/\d{4,}/);
     expect(reason).toMatch(/signed out on this device\. Sign in again/);
+    const seen: unknown[] = [];
+    const off: () => void = eventEmitter.on('p2p:send-failed', (e: unknown) => seen.push(e));
+    reportSendFailure({ cid: 7n, message: 'Connection for 7 not found' });
+    reportSendFailure({ cid: 8n, message: 'Send timed out' });
+    off();
+    expect(seen).toMatchObject([{ title: 'Signed out' }, { title: 'Message not sent' }]);
   });
 
   it('emits an event a surface can render', () => {

@@ -23,9 +23,9 @@ const PASSWORD: string = 'correct horse';
 const TOKEN: Uint8Array = Uint8Array.from({ length: 32 }, (_v: unknown, i: number) => i);
 
 const h: {
-  attached: boolean; claimsFail: boolean; asked: string[]; setups: number; stored: Map<string, unknown>;
+  attached: boolean; claimsFail: boolean; gone: boolean; asked: string[]; setups: number; stored: Map<string, unknown>;
   emit: (m: unknown) => void;
-} = vi.hoisted(() => ({ attached: true, claimsFail: false, asked: [], setups: 0, stored: new Map<string, unknown>(), emit: (): void => undefined }));
+} = vi.hoisted(() => ({ attached: true, claimsFail: false, gone: false, asked: [], setups: 0, stored: new Map<string, unknown>(), emit: (): void => undefined }));
 
 // The listener opens P2P links; what is checked here is that it is told.
 vi.mock('@/lib/session-startup-service', () => ({}));
@@ -44,6 +44,7 @@ vi.mock('@/lib/websocket-service', async (orig: () => Promise<Record<string, unk
   const real: typeof import('@/lib/websocket-service') = (await orig()) as unknown as typeof import('@/lib/websocket-service');
   return { ...real, websocketService: doubleOf(real.websocketService, {
     claimSession: (async (cid: bigint, onlyIfOrphaned: boolean): Promise<void> => {
+      if (h.gone) throw new Error(`Session ${cid} not found`);
       if (h.claimsFail) throw new Error('the agent took too long to answer');
       if (onlyIfOrphaned) throw new Error(`Session ${cid} is not orphaned`);
       if (!h.attached) throw new Error(`Session ${cid} is in use by another connection`);
@@ -96,7 +97,7 @@ const onActivated = (event: unknown): void => { activated.push(event); };
 beforeEach((): void => {
   activated.length = 0;
   eventEmitter.on('session:activated', onActivated);
-  Object.assign(h, { attached: true, claimsFail: false, asked: [], setups: 0, stored: new Map<string, unknown>(), emit: emitLocal }); });
+  Object.assign(h, { attached: true, claimsFail: false, gone: false, asked: [], setups: 0, stored: new Map<string, unknown>(), emit: emitLocal }); });
 afterEach((): void => { eventEmitter.off('session:activated', onActivated); vi.restoreAllMocks(); });
 
 describe('a window whose session was moved to another', () => {
@@ -168,6 +169,15 @@ describe('a refusal, when the notice was missed', () => {
     h.attached = false;
     refuse();
     expect(await screen.findByTestId('detached-notice')).toBeInTheDocument();
+  });
+
+  // Signing out: a request still on its way is refused, and no window has the session.
+  it('does not say another window has it when the session is over', async () => {
+    open();
+    h.gone = true;
+    refuse();
+    await settle();
+    expect(screen.queryByTestId('detached-notice')).toBeNull();
   });
 
   it('shows the notice when coming back failed, and the button then says why and asks', async () => {

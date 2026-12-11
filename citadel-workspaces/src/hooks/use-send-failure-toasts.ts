@@ -26,6 +26,7 @@ import { toast } from '@/hooks/use-toast';
 
 interface SendFailedEvent {
   cid?: bigint;
+  title: string;
   reason: string;
 }
 
@@ -35,7 +36,7 @@ export function useSendFailureToasts(): void {
       'p2p:send-failed',
       (event: SendFailedEvent): void => {
         toast({
-          title: 'Message not sent',
+          title: event.title,
           description: event.reason,
           variant: 'destructive',
         });

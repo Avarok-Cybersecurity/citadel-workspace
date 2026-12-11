@@ -49,14 +49,17 @@ export function failureReason(failure: SendFailure): string {
   // number, never something a person can use (see peer-display). The channel reopens
   // on the next send, so that is what the person is told.
   if (NO_CHANNEL.test(raw)) return 'The connection to this contact is not open yet. It reopens on its own; try again in a moment.';
-  if (NO_SESSION.test(raw)) return 'This account is signed out on this device. Sign in again to send messages.';
+  if (NO_SESSION.test(raw)) return 'This account is signed out on this device. Sign in again to go on.';
   return raw.length > 0 ? raw : 'The connection service could not send the message.';
 }
 
 /** `requests/message.rs`: "Peer connection for {peer_cid} not found". */
 const NO_CHANNEL: RegExp = /^Peer connection for \d+ not found$/;
 
-/** `requests/message.rs`: "Connection for {cid} not found", the sender's own session being gone. */
+/**
+ * `requests/message.rs`: "Connection for {cid} not found", the sender's own session being gone.
+ * Every request of that session gets it, typed or not, so it is not told as a message's failure.
+ */
 const NO_SESSION: RegExp = /^Connection for \d+ not found$/;
 
 /**
@@ -107,7 +110,8 @@ export function reportSendFailure(failure: SendFailure, now: number = Date.now()
   const previous: number | undefined = lastReported.get(key);
   if (previous !== undefined && now - previous < REPORT_INTERVAL_MS) return false;
   lastReported.set(key, now);
-  eventEmitter.emit('p2p:send-failed', { cid: failure.cid, reason: failureReason(failure) });
+  const title: string = NO_SESSION.test((failure.message ?? '').trim()) ? 'Signed out' : 'Message not sent';
+  eventEmitter.emit('p2p:send-failed', { cid: failure.cid, title, reason: failureReason(failure) });
   return true;
 }
 
