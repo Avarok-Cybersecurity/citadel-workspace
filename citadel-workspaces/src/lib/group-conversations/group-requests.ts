@@ -118,7 +118,8 @@ export async function sendGroupRespond(
   await sendGroupRequest(request);
 }
 
-export async function sendGroupLeave(groupId: string): Promise<void> {
+/** Resolves with the cid that left, this session's. */
+export async function sendGroupLeave(groupId: string): Promise<bigint> {
   const cid: bigint = await requireCid();
   const request: { GroupLeave: { cid: bigint; group_key: MessageGroupKey; request_id: `${string}-${string}-${string}-${string}-${string}`; }; } = {
     GroupLeave: {
@@ -128,6 +129,7 @@ export async function sendGroupLeave(groupId: string): Promise<void> {
     },
   };
   await sendGroupRequest(request);
+  return cid;
 }
 
 /** The caller mints `requestId`: the answer names no member, only this id. See kick-group-member.ts. */

@@ -2,6 +2,11 @@
  * Binds a first-party glue app's ports for one tab (runtime/glue-steps.ts) while the tab is shown,
  * and lets them go when it is not: the glue analogue of `useRuntimeMount`. Its first-party ports
  * read the tree and the roster as they are at the time of each call, not as they were at mount.
+ *
+ * It binds again only when what was installed changes (`bindingKey`), not when the page re-reads
+ * its installs and gets the same install back as a new object: every apps notice re-reads them, and
+ * rebinding on each one tore the whole app down and up again, so a Calendar's events vanished for a
+ * moment and came back, and its topic was left and joined again each time.
  */
 import { useEffect, useRef, useState, type MutableRefObject } from 'react';
 import { useWorkspace } from '@/contexts/WorkspaceContext';
@@ -9,6 +14,7 @@ import type { RosterMember } from '@/lib/citadel-apps/runtime/first-party-ports'
 import { withWorkspaceRoot, type PageNode } from '@/lib/citadel-apps/runtime/nodes-port';
 import { useLevelName } from '@/hooks/use-level-name';
 import { WORKSPACE_ROOT_ID } from '@/lib/workspace-constants';
+import type { AppInstall } from 'citadel-workspace-client-ts';
 import type { AppTabMount, AppZoneRuntime, FirstPartyWorld, GlueBound, GlueHandle } from './app-zone-environment';
 import { AppStopped, useAppRun, type AppRun } from './boundary/app-failure';
 
@@ -26,14 +32,24 @@ export function useFirstPartyWorld(): FirstPartyWorld {
   return world;
 }
 
+/** What a binding is of: the install's release, state and grant. The manifest is the release's, named by its hash. */
+export function bindingKey(install: AppInstall): string {
+  return JSON.stringify([install.id, install.version, install.manifest_sha256, install.artifact_sha256, install.state, install.granted, install.details]);
+}
+
 export function useGlueBinding(runtime: AppZoneRuntime, tab: AppTabMount): GlueBinding {
   const firstParty: FirstPartyWorld = useFirstPartyWorld();
   const [binding, setBinding] = useState<GlueBinding>({ kind: 'binding' });
-  const { install, manifest, tabId, nodeId, me } = tab;
+  const { tabId, nodeId, me } = tab;
+  // The latest objects, read when binding; only a change of `key` binds again.
+  const latest: MutableRefObject<AppTabMount> = useRef<AppTabMount>(tab);
+  latest.current = tab;
+  const key: string = bindingKey(tab.install);
   const { report }: AppRun = useAppRun();
   useEffect(() => {
     let live: boolean = true;
     setBinding({ kind: 'binding' });
+    const { install, manifest }: AppTabMount = latest.current;
     const handle: GlueHandle = runtime.bindGlue({
       install, manifest, tabId, nodeId, me,
       firstParty,
@@ -47,6 +63,6 @@ export function useGlueBinding(runtime: AppZoneRuntime, tab: AppTabMount): GlueB
       live = false;
       void handle.close();
     };
-  }, [runtime, install, manifest, tabId, nodeId, me, firstParty, report]);
+  }, [runtime, key, tabId, nodeId, me, firstParty, report]);
   return binding;
 }

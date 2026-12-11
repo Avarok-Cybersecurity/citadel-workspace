@@ -7,7 +7,7 @@
 import { useState } from 'react';
 import { AlertTriangle } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { UninstallConfirm } from '@/components/citadel-apps/marketplace/UninstallConfirm';
+import { UninstallConfirm, uninstallWords } from '@/components/citadel-apps/marketplace/UninstallConfirm';
 import { AppStopped } from './app-failure';
 import type { Uninstall } from './uninstall-choice';
 
@@ -48,7 +48,7 @@ export function AppErrorScreen({ name, failure, onReload, uninstall }: AppErrorS
       {removal.kind === 'done' && <p role="status" className="text-sm">{name} was uninstalled.</p>}
       {removal.kind === 'refused' && <p role="status" className="break-words text-sm text-destructive-emphasis">{name} was not uninstalled: {removal.why}.</p>}
       {(removal.kind === 'confirming' || removal.kind === 'busy') && uninstall !== null ? (
-        <UninstallConfirm appName={name} busy={removal.kind === 'busy'} onCancel={(): void => setRemoval({ kind: 'idle' })} onConfirm={remove} />
+        <UninstallConfirm words={uninstallWords(name)} busy={removal.kind === 'busy'} onCancel={(): void => setRemoval({ kind: 'idle' })} onConfirm={remove} />
       ) : removal.kind !== 'done' && (
         <div className="flex flex-wrap gap-[8px]">
           <Button className="min-h-[44px]" onClick={onReload} data-testid="app-error-reload">Reload app</Button>

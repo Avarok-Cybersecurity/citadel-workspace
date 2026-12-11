@@ -1,9 +1,7 @@
 /**
- * A file opened in the Calendar reaches its tab, never the Calendar beside the page. The member
- * opens an .ics from the file browser while the column shows the Calendar; the page opens the
- * Calendar's tab, and the column steps aside (unmounts) for it. The column used to take the file,
- * being the last to register with the page's inbox, and took the review away with it when it
- * stepped aside: the tab never showed it.
+ * A file opened in the Calendar reaches its tab, never a chat's Calendar. The page's inbox gives a
+ * file to the last to register, so a second Calendar on screen that also took files would keep it,
+ * and take the review away when it closed: the tab would never show it.
  *
  * The real core, ports, gate, committed manifest and inbox; the core's loader is replaced, as in
  * an-opened-ics-is-reviewed-then-imported.test.tsx (jsdom cannot fetch its binary).
@@ -18,7 +16,7 @@ import { readManifestBytes, type ManifestReading } from '@/lib/citadel-apps/mani
 import { pageOpenedFiles } from '@/lib/citadel-apps/runtime/page-opened-files';
 import { CALENDAR_APP_ID } from '@/lib/calendar/app-id';
 import { encodeSettings, SETTINGS_KEY } from '@/lib/calendar/zones';
-import { mountCalendarAs, mountColumnAs, mountRig, type MountRig } from './mount-rig';
+import { mountCalendarAs, mountChatAs, mountRig, type MountRig } from './mount-rig';
 import type * as CalendarGlue from '../../../../vendor/calendar/calendar_glue.js';
 
 vi.mock('@/lib/calendar/engine/load-calendar-wasm', async () => {
@@ -51,15 +49,15 @@ afterEach((): void => {
 });
 
 describe('a file opened in the Calendar', () => {
-  it('reaches the tab that opens for it, though the column showed the Calendar when it was opened', async () => {
+  it("reaches the tab that opens for it, though a chat's Calendar was open when it was opened", async () => {
     const rig: MountRig = mountRig('amy');
     rig.store.put('user', SETTINGS_KEY, encodeSettings({ displayZone: { kind: 'fixed', zone: 'America/New_York' } }));
     render(<Toaster />);
-    const unmountColumn: () => void = mountColumnAs(rig.glue, 'amy', INSTALL, MANIFEST);
-    await screen.findByTestId('calendar-tab');
+    const unmountChat: () => void = mountChatAs(rig.glue, 'amy', INSTALL, MANIFEST);
+    await screen.findByTestId('chat-calendar-pane');
     act(() => pageOpenedFiles.offer(CALENDAR_APP_ID, FILE));
-    // The page opens the tab; the column steps aside for it.
-    unmountColumn();
+    // The page opens the tab; the chat closes for it.
+    unmountChat();
     mountCalendarAs(rig.glue, 'amy', false, INSTALL, MANIFEST);
     expect(await screen.findByRole('heading', { name: 'Import standup.ics' })).toBeTruthy();
     expect(screen.getAllByTestId('ics-import-review')).toHaveLength(1);

@@ -13,6 +13,10 @@ describe('what reads a page’s installs again', () => {
     expect(changesInstalls({ Uninstalled: { install_id: 'i-1' } })).toBe(true);
   });
 
+  it('this member saying who joined or left a group, which may add or take one of their own', () => {
+    expect(changesInstalls({ GroupChatMemberSet: { group_id: 'g', username: 'dana', member: false, install_ids: ['cal'] } })).toBe(true);
+  });
+
   it('control: a change of peer answers, or anything unknown, does not', () => {
     expect(changesInstalls('PeerAnswersChanged')).toBe(false);
     expect(changesInstalls('SomethingElse')).toBe(false);

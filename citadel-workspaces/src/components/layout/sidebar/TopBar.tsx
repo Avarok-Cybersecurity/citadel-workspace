@@ -1,7 +1,6 @@
 import { Menu, LogOut, ArrowLeft, Download } from "lucide-react";
 import { useOwnStanding } from './use-persist-own-standing';
 import { Button } from "@/components/ui/button";
-import { CalendarSideButton } from "@/components/calendar/side/CalendarSideButton";
 import { useSidebar } from "@/components/ui/sidebar";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { CitadelLogo } from '@/components/brand/CitadelLogo';
@@ -125,7 +124,7 @@ export const TopBar = ({ currentWorkspace }: TopBarProps): JSX.Element => {
       <div className="flex items-center space-x-2 flex-shrink-0">
         {/* Internal multi-tab state: shown only with Settings -> Advanced -> Dev mode on. */}
         <DevModeOnly><LeaderIndicator /></DevModeOnly><TopBarAgentDownloadChip />
-        <CalendarSideButton /><NotificationCenter />
+        <NotificationCenter />
 
         <DropdownMenu>
           <DropdownMenuTrigger asChild>

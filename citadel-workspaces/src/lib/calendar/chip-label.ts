@@ -3,7 +3,7 @@
  * §3.9, §3.10): its time with the zone, its title or "Busy", where it comes from, and whether it
  * was cancelled. The visible text and the accessible name are both built from this.
  */
-import { formatTimeIn, zoneAbbreviation } from './format';
+import { formatTimeIn, zoneAbbreviation, zoneGenericName } from './format';
 import type { Chip } from './placement';
 import type { ChipSpan } from '@/lib/calendar/placement';
 
@@ -12,8 +12,12 @@ export interface ChipWords {
   time: string;
   /** The display zone the time is on ("CST"), for rows that print it in text; null all day. */
   clock: string | null;
-  /** The event's own zone, when it is not the display zone ("EDT"). */
-  badge: string | null;
+  /**
+   * "Scheduled in Pacific time": the zone the event was made in, said only where it reads differently
+   * from the zone the member reads in. For the event's details, never its row, which shows the
+   * member's own time alone.
+   */
+  scheduledIn: string | null;
   title: string;
   /** "From Company", for inherited and up-pulled events. */
   from: string | null;
@@ -23,10 +27,13 @@ export interface ChipWords {
 export function chipWords(chip: Chip, displayZone: string, nodeName: (id: string) => string): ChipWords {
   const span: ChipSpan = chip.span;
   const time: string = span.kind === 'all_day' ? 'All day' : formatTimeIn(span.startMs, displayZone);
-  const badge: string | null = span.kind === 'timed' && chip.zone !== displayZone ? zoneAbbreviation(chip.zone, span.startMs) : null;
+  const own: string | null = span.kind === 'timed' && chip.zone !== displayZone ? zoneGenericName(chip.zone, span.startMs) : null;
+  const scheduledIn: string | null = own === null || span.kind !== 'timed' || own === zoneGenericName(displayZone, span.startMs)
+    ? null
+    : `Scheduled in ${own.replace(/ Time$/, ' time')}`;
   const clock: string | null = span.kind === 'timed' ? zoneAbbreviation(displayZone, span.startMs) : null;
   return {
-    time, clock, badge,
+    time, clock, scheduledIn,
     title: chip.title ?? 'Busy',
     from: chip.fromNode === null ? null : `From ${nodeName(chip.fromNode)}`,
     cancelled: chip.cancelled,

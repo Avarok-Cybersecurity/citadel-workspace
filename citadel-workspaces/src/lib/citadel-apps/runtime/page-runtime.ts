@@ -9,6 +9,7 @@
 // From the client's barrel: this module loads lazily, so the transports it re-exports stay off the landing path.
 import { loadWasmModule } from 'citadel-internal-service-wasm-client';
 import { eventEmitter } from '@/lib/event-emitter';
+import { pageAppsPushes } from './page-pushes';
 import { websocketService } from '@/lib/websocket-service';
 import { agentCapabilities, type AgentOffers } from '@/lib/agent-conversations/capabilities';
 import { getCurrentCid } from '@/lib/p2p/current-cid';
@@ -131,9 +132,7 @@ export const pageAppZoneRuntime: AppZoneRuntime = createAppZoneRuntime({
   offscreen: (canvas: HTMLCanvasElement): OffscreenCanvas => canvas.transferControlToOffscreen(),
   portWorld: async (): Promise<Omit<PortWorld, 'policy'>> => ({
     transport: sessionAppsTransport, agent, agentSession: await agentSession(), log, notices: pageAppNotices, ownWrites: await ownWritesHere(),
-    pushes: (listener: (answer: unknown) => void): (() => void) => eventEmitter.on('workspace:apps', (event: { answer: unknown } | undefined): void => {
-      if (event !== undefined) listener(event.answer);
-    }),
+    pushes: pageAppsPushes,
     sha256Hex: verifier.sha256Hex,
     nowMs: (): number => Date.now(),
     peerCid: (username: string): bigint | null => p2pRegistrationService.getPeers().registeredPeers.find((p: { username: string }) => p.username === username)?.cid ?? null,

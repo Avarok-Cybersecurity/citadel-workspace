@@ -15,6 +15,9 @@ pub(super) fn notice_for(answer: &AppsResponse) -> Option<AppsResponse> {
         | AppsResponse::Updated { .. }
         | AppsResponse::RolledBack { .. }
         | AppsResponse::Consented { .. } => Some(AppsResponse::InstallsChanged),
+        AppsResponse::GroupChatMemberSet { install_ids, .. } if !install_ids.is_empty() => {
+            Some(AppsResponse::InstallsChanged)
+        }
         AppsResponse::DisabledForMe { .. }
         | AppsResponse::PeerConsentForMe { .. }
         | AppsResponse::PeerBlockedForMe { .. } => Some(AppsResponse::PeerAnswersChanged),
