@@ -20,6 +20,7 @@ import type { ValueStore } from '@/lib/value-store';
 import type { GroupFileShare } from '@/types/group-file-share';
 import type { SharedFile } from '@/lib/chat/attachments/shared-file';
 import type { ReadReceipt } from './read-receipts';
+import type { SeenByPort } from '@/lib/chat/seen-by/seen-by-store';
 import type { LinkCard } from '@/lib/chat/link-card/link-card';
 import type { LinkPreviewPort } from '@/lib/chat/link-card/link-preview-port';
 
@@ -205,6 +206,8 @@ export interface ChatTransport {
   readonly settings: SettingsPort | null;
   /** Makes the cards of links written here; null where the conversation's messages cannot carry one. */
   readonly previews: LinkPreviewPort | null;
+  /** Whose face sits under which message; null where members do not report how far they have read. */
+  readonly seenBy: SeenByPort | null;
   /** A reactor's name, by the cid the transport says reacted; the reader is "You". */
   reactorName(cid: bigint): string;
 }

@@ -6,6 +6,7 @@
  * carrier is replaced. Tests pass the ports they want present; an absent port is null, exactly as
  * an adapter without that capability would build it, and `features` is derived the same way.
  */
+import type { SeenByPort } from '@/lib/chat/seen-by/seen-by-store';
 import { createValueStore } from '@/lib/value-store';
 import type { GroupRestriction } from '@/components/chat/group-restriction';
 import type { LinkPreviewPort } from '@/lib/chat/link-card/link-preview-port';
@@ -40,6 +41,8 @@ export interface FakeOptions {
   readonly recordsOnSend: boolean;
   /** Makes link cards; a transport without one sends none. */
   readonly previews?: LinkPreviewPort;
+  /** A seen-by store over a fake source, for the pane's seen-by rows; none by default (a direct chat has none). */
+  readonly seenBy?: SeenByPort | null;
 }
 
 export function fakeTransport(options: FakeOptions): { transport: ChatTransport; recorded: Recorded } {
@@ -110,6 +113,7 @@ export function fakeTransport(options: FakeOptions): { transport: ChatTransport;
     },
     ...ports,
     previews: options.previews ?? null,
+    seenBy: options.seenBy ?? null,
     reactorName: (cid: bigint): string => (cid === options.self?.cid ? 'You' : `member ${cid.toString()}`),
   };
   return {

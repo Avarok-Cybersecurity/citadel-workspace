@@ -4,6 +4,7 @@
  * The page above it owns the group's header, call and settings; this is the transcript and the
  * composer, the same code a direct chat and a node channel run.
  */
+import { browserClock } from '@/lib/browser-clock';
 import { useMemo } from 'react';
 import { ChatPane } from '@/components/chat/pane/ChatPane';
 import { useLiveGate } from '@/components/chat/pane/use-live-gate';
@@ -31,7 +32,7 @@ export function PeerGroupChat({ groupId, groupName, readerId, readerName, reader
     [readerId, readerName, readerCid],
   );
   const transport: ChatTransport = useMemo((): ChatTransport => createPeerGroupTransport({
-    groupId, groupName, self, sendGate, io: peerGroupChatIO(groupId),
+    groupId, groupName, self, sendGate, io: peerGroupChatIO(groupId), clock: browserClock,
   }), [groupId, groupName, self, sendGate]);
   return <ChatPane transport={transport} pause={null} header={(): null => null} titleBarNote={null} />;
 }

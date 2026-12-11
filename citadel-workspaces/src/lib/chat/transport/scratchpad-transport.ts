@@ -139,6 +139,8 @@ export function createScratchpadTransport({ messenger, self, opening, blobs, rea
     history: notesHistory(peerHistory(messenger, own, self)),
     ...ports,
     previews: agentLinkPreviews(self.cid),
+    // One reader at the other end, if any: the bubble's own tick says what they have seen.
+    seenBy: null,
     reactorName: (): string => 'You',
   };
 }

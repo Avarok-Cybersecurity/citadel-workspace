@@ -218,6 +218,12 @@ export default {
           "10%, 30%, 50%, 70%, 90%": { transform: "translateX(-4px)" },
           "20%, 40%, 60%, 80%": { transform: "translateX(4px)" },
         },
+        // A seen-by row (components/chat/seen-by) opening into its place: its height and the margins that
+        // tuck it into the gaps grow together from nothing, so the messages below slide rather than jump.
+        "seen-by-in": {
+          "0%": { height: "0", marginTop: "-14px", marginBottom: "0", opacity: "0" },
+          "100%": { height: "44px", marginTop: "-10px", marginBottom: "-10px", opacity: "1" },
+        },
         // A ring that swells outward and dissolves — the visual grammar of a
         // ringing phone. Deliberately slower and softer than animate-ping.
         "ring-pulse": {
@@ -243,6 +249,7 @@ export default {
         "slide-out": "slide-out 0.3s ease-out",
         "shake": "shake 0.5s ease-in-out",
         "ring-pulse": "ring-pulse 2.4s ease-out infinite",
+        "seen-by-in": "seen-by-in 0.18s ease-out both",
       },
       fontFamily: {
         sans: ["SF Pro Display", "system-ui", "sans-serif"],

@@ -129,6 +129,8 @@ export function createPeerTransport({ peer, self, opening, recent }: PeerTranspo
     history: peerHistory(messenger, peer, self),
     ...ports,
     previews: self === null ? null : agentLinkPreviews(self.cid),
+    // One reader at the other end, if any: the bubble's own tick says what they have seen.
+    seenBy: null,
     // Two parties, so a reactor is either the reader or the peer.
     reactorName: (cid: bigint): string => (self !== null && cid === self.cid ? 'You' : peer.name),
   };

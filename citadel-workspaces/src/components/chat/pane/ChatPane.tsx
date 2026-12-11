@@ -7,6 +7,7 @@
  * so nothing here answers "not available in this chat". Only what sits above the tabs differs
  * between kinds (a peer's connection header, a channel's roster), and the caller supplies it.
  */
+import { SeenByContext } from '@/components/chat/seen-by/seen-by-context';
 import { useCallback, useMemo, type ReactNode } from 'react';
 import type { PeerPresence } from '@/lib/p2p';
 import { restrictionText } from '@/components/chat/group-restriction';
@@ -128,6 +129,7 @@ export function ChatPane({ transport, header, pause, titleBarNote, composerNote 
         )}>
           <>
             <div className="relative flex min-h-0 flex-1 flex-col" {...ids.log}>
+            <SeenByContext.Provider value={transport.seenBy}>
             <MessageList
               ref={pane.scrollRef} messages={list.messages} greeting={counterpart.greeting} emptyHeading={counterpart.emptyHeading} namesSenders={features.namesSenders} deliveryTicks={features.deliveryTicks}
               selfCid={self?.cid ?? null} reactorName={transport.reactorName} awaitingAcceptFrom={awaitingAcceptFrom}
@@ -147,6 +149,7 @@ export function ChatPane({ transport, header, pause, titleBarNote, composerNote 
               unreadFromId={pane.opening?.kind === 'unread' ? pane.opening.firstUnreadId : null}
               frequentReactions={pane.frequentReactions} onReactionAdded={browserEmojiUsage.record}
             />
+            </SeenByContext.Provider>
             <NewMessagesPill count={pane.stick.unseen} onView={pane.stick.reveal} />
             </div>
             <ServerUploadStatus view={fileSend.fileTransfer.upload} />

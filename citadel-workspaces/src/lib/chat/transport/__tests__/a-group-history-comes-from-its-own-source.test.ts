@@ -53,9 +53,14 @@ function peerGroup(restored: string[]): ChatTransport {
     markRead: (): void => undefined,
     focus: (): (() => void) => (): void => undefined,
     members: (): [] => [],
+    // These cases are about where pages come from, not who has read them.
+    subscribeMembers: (): (() => void) => (): void => undefined,
+    reads: { cursors: (): ReadonlyMap<string, string> => new Map(), subscribe: (): (() => void) => (): void => undefined },
+    sendRead: async (): Promise<void> => undefined,
+    privacy: () => ({ sendReadReceipts: false }),
     transfers: { acceptTransfer: async (): Promise<void> => undefined, declineTransfer: async (): Promise<void> => undefined, cancelTransfer: async (): Promise<void> => undefined },
   };
-  return createPeerGroupTransport({ groupId: PEER_GROUP, groupName: 'Friends', self: SELF, sendGate: gate(), io });
+  return createPeerGroupTransport({ groupId: PEER_GROUP, groupName: 'Friends', self: SELF, sendGate: gate(), io, clock: browserClock });
 }
 
 beforeEach((): void => {
