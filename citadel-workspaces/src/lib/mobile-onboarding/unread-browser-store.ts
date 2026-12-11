@@ -7,6 +7,8 @@
  * out; an attempt that ends in any other way, as where that agent is gone, takes the offer back.
  */
 import { notifyEach } from '@/lib/notify-listeners';
+import { debugLog } from '@/lib/debug-config';
+import { sessionGet, sessionRemove, sessionSet } from '@/lib/safe-session-storage';
 
 /** Failures in a row before going on without it is offered: one may be a worker that was slow to start. */
 export const OFFER_AFTER_FAILURES: number = 2;
@@ -25,14 +27,21 @@ export interface UnreadBrowserStore {
   subscribe(listener: () => void): () => void;
   /** How an attempt to open the page's client ended; `null` where it opened. */
   attemptEnded(error: unknown): void;
-  /** The person chose to go on without it, for as long as this page lives. */
+  /** The person chose to go on without it, until it opens. */
   goOnWithoutIt(): void;
   goesOnWithoutIt(): boolean;
+  /** It opened: what the browser's agent does from here on is not what was given up. */
+  storeOpened(): void;
 }
 
-export function createUnreadBrowserStore(): UnreadBrowserStore {
+/** Where the choice is kept. Signing in again loads the page anew, so it outlives the page. */
+export interface ChoiceMemory {
+  read(): boolean;
+  write(chosen: boolean): void;
+}
+
+export function createUnreadBrowserStore(choice: ChoiceMemory): UnreadBrowserStore {
   let failures: number = 0;
-  let goesOn: boolean = false;
   const listeners: Set<() => void> = new Set<() => void>();
   return {
     failures: (): number => failures,
@@ -46,10 +55,26 @@ export function createUnreadBrowserStore(): UnreadBrowserStore {
       failures = next;
       notifyEach(listeners, 'unread-browser-store');
     },
-    goOnWithoutIt: (): void => { goesOn = true; },
-    goesOnWithoutIt: (): boolean => goesOn,
+    goOnWithoutIt: (): void => choice.write(true),
+    goesOnWithoutIt: (): boolean => choice.read(),
+    storeOpened: (): void => choice.write(false),
+  };
+}
+
+const CHOICE_KEY: string = 'citadel:goes-on-without-the-browsers-agent';
+
+/** The choice as this tab keeps it, also where session storage refuses: then for this page alone. */
+function tabChoice(): ChoiceMemory {
+  let chosen: boolean = sessionGet(CHOICE_KEY) !== null;
+  return {
+    read: (): boolean => chosen,
+    write: (next: boolean): void => {
+      chosen = next;
+      if (!next) return sessionRemove(CHOICE_KEY);
+      if (!sessionSet(CHOICE_KEY, '1')) debugLog('UnreadBrowserStore', 'Session storage refused the choice; it holds for this page alone.');
+    },
   };
 }
 
 /** This page's: written as its client is opened (resolve-agent-transport.ts). */
-export const unreadBrowserStore: UnreadBrowserStore = createUnreadBrowserStore();
+export const unreadBrowserStore: UnreadBrowserStore = createUnreadBrowserStore(tabChoice());

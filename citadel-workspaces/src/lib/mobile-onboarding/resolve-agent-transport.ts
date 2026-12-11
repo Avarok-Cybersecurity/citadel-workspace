@@ -225,6 +225,9 @@ export async function openClientOnThisPage<C>(loopbackUrl: string, page: PageCli
     },
     clock: PAGE_CLOCK,
   });
-  opened.then((): void => unreadBrowserStore.attemptEnded(null), (error: unknown): void => unreadBrowserStore.attemptEnded(error));
+  opened.then(({ mode }: { mode: ReadyTransport }): void => {
+    if (mode === 'worker' || installedWriter !== null) unreadBrowserStore.storeOpened();
+    unreadBrowserStore.attemptEnded(null);
+  }, (error: unknown): void => unreadBrowserStore.attemptEnded(error));
   return opened;
 }
