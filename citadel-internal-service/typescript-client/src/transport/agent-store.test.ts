@@ -5,7 +5,7 @@
  */
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { probeAgentStore, requestPersistentStorage, storagePersistence, type StorageProbeSurface } from './agent-store.js';
+import { agentStoreExists, probeAgentStore, requestPersistentStorage, storagePersistence, type StorageProbeSurface } from './agent-store.js';
 
 function opfs(opts: { writable: boolean; throws?: boolean }): StorageProbeSurface & { removed: string[] } {
     const removed: string[] = [];
@@ -15,7 +15,8 @@ function opfs(opts: { writable: boolean; throws?: boolean }): StorageProbeSurfac
             if (opts.throws) throw new Error('unknown transient reason');
             return {
                 getFileHandle: async () => (opts.writable ? { createWritable: async () => ({ close: async () => {} }) } : {}),
-                removeEntry: async (name: string) => { removed.push(name); },
+                getDirectoryHandle: async () => ({}),
+            removeEntry: async (name: string) => { removed.push(name); },
             };
         },
     };
@@ -42,6 +43,36 @@ describe('agent store probe', () => {
     it('falls back to IndexedDB where the page has no navigator.storage at all (Linux WebKit)', async () => {
         assert.deepEqual(await probeAgentStore(undefined, idb, 'a'), { kind: 'indexeddb', database: 'a' });
         assert.equal(await probeAgentStore(undefined, undefined, 'a'), null);
+    });
+});
+
+describe('whether an agent ever kept anything here', () => {
+    const missing = (name: string): Error => Object.assign(new Error('gone'), { name });
+    const opfs = (fails: Error | null): StorageProbeSurface => ({
+        getDirectory: async () => ({
+            getFileHandle: async () => ({}),
+            removeEntry: async () => {},
+            getDirectoryHandle: async (name: string) => { if (fails !== null) throw fails; return { name }; },
+        }),
+    });
+    const root = { kind: 'opfs', root: 'a' } as const;
+
+    it('asks OPFS for the directory, and takes only "not found" for no', async () => {
+        assert.equal(await agentStoreExists(root, opfs(null), undefined), true);
+        assert.equal(await agentStoreExists(root, opfs(missing('NotFoundError')), undefined), false);
+        assert.equal(await agentStoreExists(root, opfs(missing('SecurityError')), undefined), true);
+    });
+
+    it('asks IndexedDB for the database, and takes a browser that cannot list them for yes', async () => {
+        const database = { kind: 'indexeddb', database: 'a' } as const;
+        const listing = (...names: string[]) => ({ open: () => ({}), databases: async () => names.map((name) => ({ name })) });
+        assert.equal(await agentStoreExists(database, undefined, listing('b', 'a')), true);
+        assert.equal(await agentStoreExists(database, undefined, listing('b')), false);
+        assert.equal(await agentStoreExists(database, undefined, idb), true);
+    });
+
+    it('knows that memory keeps nothing', async () => {
+        assert.equal(await agentStoreExists({ kind: 'in_memory' }, opfs(null), idb), false);
     });
 });
 
