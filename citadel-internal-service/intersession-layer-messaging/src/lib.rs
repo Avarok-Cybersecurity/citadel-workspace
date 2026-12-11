@@ -111,23 +111,24 @@ where
     wasmtimer::tokio::timeout(duration, future).await
 }
 
-/// Platform-agnostic async spawn function
-/// - Native: Uses tokio::spawn (requires Send + 'static)
-/// - WASM: Uses wasm_bindgen_futures::spawn_local (single-threaded, no Send required)
+/// Runs one of the layer's own tasks: a tokio task on native; on wasm, where the transport runs
+/// the host's tasks ([`UnderlyingSessionTransport::spawn`]).
 #[cfg(not(target_arch = "wasm32"))]
-fn platform_spawn<F>(future: F)
+pub(crate) fn platform_spawn<N, F>(_transport: &N, future: F)
 where
+    N: UnderlyingSessionTransport,
     F: std::future::Future<Output = ()> + Send + 'static,
 {
     drop(tokio::spawn(future));
 }
 
 #[cfg(target_arch = "wasm32")]
-fn platform_spawn<F>(future: F)
+pub(crate) fn platform_spawn<N, F>(transport: &N, future: F)
 where
+    N: UnderlyingSessionTransport,
     F: std::future::Future<Output = ()> + 'static,
 {
-    wasm_bindgen_futures::spawn_local(future);
+    transport.spawn(Box::pin(future));
 }
 
 /// Platform-agnostic timestamp function (seconds since UNIX epoch)
@@ -274,6 +275,13 @@ pub trait UnderlyingSessionTransport {
     ) -> Result<(), NetworkError<OutboundFrame<Self::Message>>>;
     async fn connected_peers(&self) -> Vec<<Self::Message as MessageMetadata>::PeerId>;
     fn local_id(&self) -> <Self::Message as MessageMetadata>::PeerId;
+    /// Runs one of the layer's own tasks. They call into this transport, the backend and the
+    /// delivery, so a host whose I/O spawns tasks of its own must run them where that works: on
+    /// its `LocalSet`, if that is what it has. The browser's own queue otherwise.
+    #[cfg(target_arch = "wasm32")]
+    fn spawn(&self, task: futures::future::LocalBoxFuture<'static, ()>) {
+        wasm_bindgen_futures::spawn_local(task);
+    }
 }
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -768,7 +776,7 @@ where
 
         // Spawn a task that selects all three handles, and on any of them finishing, it will
         // set the atomic bool to false
-        platform_spawn(background_task);
+        platform_spawn(self.network.as_ref(), background_task);
     }
 
     async fn poll_peers(&self) {

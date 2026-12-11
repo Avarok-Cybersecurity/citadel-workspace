@@ -91,7 +91,7 @@ where
     /// frame took it first.
     pub(crate) fn schedule_ack_flush(&self, peer: M::PeerId) {
         let this = self.clone_internal();
-        platform_spawn(async move {
+        platform_spawn(self.network.as_ref(), async move {
             platform_sleep(PIGGYBACK_ACK_WINDOW).await;
             if !this.can_run() {
                 return;

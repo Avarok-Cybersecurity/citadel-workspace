@@ -114,4 +114,11 @@ impl UnderlyingSessionTransport for AgentTransport {
     fn local_id(&self) -> <Self::Message as MessageMetadata>::PeerId {
         self.local
     }
+
+    /// ILM's tasks call the agent (a delivery, an acknowledgement), which spawns tasks of its
+    /// own: they run on the same set as the kernel (rt.rs), or the first such spawn ends the agent.
+    #[cfg(target_arch = "wasm32")]
+    fn spawn(&self, task: futures::future::LocalBoxFuture<'static, ()>) {
+        drop(crate::rt::spawn(task));
+    }
 }
