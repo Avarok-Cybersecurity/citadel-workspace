@@ -20,8 +20,8 @@ compression-deflate = ["dep:flate2"]
 compression-zstd = ["dep:zstd-rs"]
 
 [dependencies]
-citadel_logging = { git = "https://github.com/Avarok-Cybersecurity/Citadel-Protocol", default-features = false, rev = "4120ec6f" }
-citadel_io = { git = "https://github.com/Avarok-Cybersecurity/Citadel-Protocol", default-features = false, rev = "4120ec6f" }
+citadel_logging = { git = "https://github.com/Avarok-Cybersecurity/Citadel-Protocol", default-features = false, rev = "269b4afb" }
+citadel_io = { git = "https://github.com/Avarok-Cybersecurity/Citadel-Protocol", default-features = false, rev = "269b4afb" }
 serde = { version = "1.0.104", default-features = false, features = ["derive"] }
 bincode2 = { version = "2.0.1", default-features = false }
 tokio = { version = "1.28.1", default-features = false, features = ["sync", "rt", "macros"] }
