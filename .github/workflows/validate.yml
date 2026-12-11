@@ -1094,6 +1094,12 @@ jobs:
         # falls through to the next strategy, and the report names the feature.
         run: node scripts/check-specs-search-for-real-copy.mjs
         working-directory: citadel-workspaces
+      - name: People never read "office", "room" or "node"
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        # Every level below the workspace is a space, or what an administrator
+        # named it. The words stay in the code as ids, so what is shown is read
+        # from the syntax tree, not grepped.
+        run: node --test scripts/lib/level-word-findings.test.mjs && node scripts/check-people-never-read-office-room-or-node.mjs
       - name: Gates run where their dependencies exist
         if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
         # Twice a gate landed in the job that installs nothing, and both times
