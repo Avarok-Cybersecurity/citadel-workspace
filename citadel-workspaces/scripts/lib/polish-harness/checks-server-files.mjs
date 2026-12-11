@@ -131,7 +131,7 @@ async function aRefusedDownloadSaysWhy(page, width) {
   const file = card(page, 'Engine-room');
   await file.getByTestId('server-file-download').click();
   const alert = file.getByRole('alert');
-  await alert.getByText('You cannot share or open files in this channel.').waitFor({ state: 'visible' });
+  await alert.getByText('You cannot share or open files in this space.').waitFor({ state: 'visible' });
   const { box, button, alert: said } = await cardFits(page, width, file, 'the refused card');
   await notClipped(alert, 'the refusal');
   assert.ok(inside(said, box), `the refusal ${show(said)} overhangs its card ${show(box)}`);
@@ -213,7 +213,7 @@ export const SERVER_FILE_CHECKS = {
   aDownloadingFileKeepsItsPlace: atEachMotion('server-files', aDownloadingFileKeepsItsPlace),
   aRefusedDownloadSaysWhy: atEachMotion('server-files-refusing', aRefusedDownloadSaysWhy),
   anUploadShowsWhatIsStored: atEachMotion('server-files', anUploadShowsWhatIsStored),
-  aSharedUploadSaysSo: atEachMotion('server-files-sharing', anUploadEnds('shared', `Shared ${UPLOAD_NAME} with the channel`)),
-  aRefusedUploadSaysWhy: atEachMotion('server-files-refusing', anUploadEnds('refused', 'Files in this channel can be at most 10 MB.')),
+  aSharedUploadSaysSo: atEachMotion('server-files-sharing', anUploadEnds('shared', `Shared ${UPLOAD_NAME} with this space`)),
+  aRefusedUploadSaysWhy: atEachMotion('server-files-refusing', anUploadEnds('refused', 'Files in this space can be at most 10 MB.')),
   theDestinationLineFits: atEachMotion('server-files', theDestinationLineFits),
 };

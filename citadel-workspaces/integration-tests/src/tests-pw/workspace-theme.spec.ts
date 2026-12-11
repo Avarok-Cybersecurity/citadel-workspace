@@ -23,7 +23,7 @@ import {
   waitForWorkspaceLoaded,
 } from '../lib/index.js';
 import { config } from '../lib/config.js';
-import { pressAccountMenuItem } from '../lib/account-menu.js';
+import { openSettings } from '../lib/settings-page.js';
 
 /** Read a design token off the document, which is where applyTheme writes. */
 async function readToken(page: Page, name: string): Promise<string> {
@@ -34,10 +34,8 @@ async function readToken(page: Page, name: string): Promise<string> {
 }
 
 async function openAppearanceSettings(page: Page): Promise<void> {
-  await pressAccountMenuItem(page, 'account-menu-settings');
-  // The tab is labelled "Theme"; its visible text is hidden below `sm`, so the
-  // accessible name comes from the aria-label rather than the span.
-  await page.getByRole('tab', { name: /^theme$/i }).click();
+  // The workspace's theme is in the Appearance section of the Settings page.
+  await openSettings(page, 'appearance');
   await expect(page.getByTestId('workspace-appearance-section')).toBeVisible({ timeout: 15_000 });
 }
 

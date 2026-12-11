@@ -1,6 +1,6 @@
 /**
  * Dev mode, measured in a real engine: the Leader/Follower badge is absent while Dev mode is off and
- * appears the moment the Advanced tab's switch turns it on, with no reload; the switch is a named,
+ * appears the moment the Advanced section's switch turns it on, with no reload; the switch is a named,
  * full-size target. Each run starts from what this device stores, so the check turns it back off.
  */
 import { strict as assert } from 'node:assert';
@@ -28,5 +28,5 @@ async function devModeShowsTheLeaderIndicator({ page, url }) {
 
 export const DEV_MODE_CHECKS = {
   devModeShowsTheLeaderIndicator,
-  targetsInAdvancedSettings: targetsAreBigEnough('settings-advanced', '[role="dialog"]'),
+  targetsInAdvancedSettings: targetsAreBigEnough('settings-advanced', '[data-testid="settings-section"]'),
 };

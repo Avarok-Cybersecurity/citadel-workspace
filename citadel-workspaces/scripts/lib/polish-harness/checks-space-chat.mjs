@@ -146,7 +146,7 @@ async function searchIsInTheTopBar({ page, url, viewport }) {
   // The scrim keeps your place: the page shows through it (the material's own scrim, at most .6 opaque).
   const alpha = Number((m.scrim.match(/[\d.]+\)$/) ?? ['1)'])[0].slice(0, -1));
   assert.ok(m.scrim.startsWith('rgba') && alpha <= 0.6, `the scrim behind a dialog is ${m.scrim}`);
-  assert.ok(!/message/i.test(m.text.replace(/Open Messages/g, '')), 'search speaks of messages it cannot search');
+  assert.ok(!/message/i.test(m.text.replace(/Open messages/g, '')), 'search speaks of messages it cannot search');
   if (phone) {
     assert.ok(m.dialog.left <= 0.5 && m.dialog.top <= 0.5 && m.dialog.width >= viewport.width - 0.5 && m.dialog.height >= viewport.height - 0.5, `search is ${Math.round(m.dialog.width)}x${Math.round(m.dialog.height)} on a phone, not the whole screen`);
     assert.equal(m.radius, '0px', `full-screen search has ${m.radius} corners, with the scrim showing behind them`);

@@ -9,7 +9,7 @@
 import { describe, it, expect, vi, beforeEach, type Mock } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { WorkspaceProvider, type WorkspaceState } from '@/contexts/WorkspaceContext';
-import { GeneralSettingsTab } from '../GeneralSettingsTab';
+import { ProfileSettings } from '../ProfileSettings';
 
 const updateUserProfile: Mock = vi.fn(async (): Promise<void> => undefined);
 
@@ -30,12 +30,12 @@ function renderTab(): void {
     loading: { workspace: false, members: false, nodes: false },
     messages: { byPeer: {} }, typing: { peerIds: [], lastUpdated: 0 },
   } as WorkspaceState;
-  render(<WorkspaceProvider state={state}><GeneralSettingsTab /></WorkspaceProvider>);
+  render(<WorkspaceProvider state={state}><ProfileSettings /></WorkspaceProvider>);
 }
 
 const STORED_AVATAR: string = 'data:image/webp;base64,UklGRhoAAABXRUJQ';
 
-const save = (): HTMLButtonElement => screen.getByRole('button', { name: /Save Changes/ }) as HTMLButtonElement;
+const save = (): HTMLButtonElement => screen.getByRole('button', { name: /Save changes/ }) as HTMLButtonElement;
 
 describe('Settings > General profile details', () => {
   beforeEach(() => updateUserProfile.mockClear());

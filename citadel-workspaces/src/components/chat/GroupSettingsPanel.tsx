@@ -81,7 +81,7 @@ export function GroupSettingsPanel({
         {/* Header */}
         <SheetHeader className="px-4 py-3 border-b border-border">
           <div className="flex items-center justify-between gap-4">
-            <SheetTitle className="text-foreground text-lg">Group Settings</SheetTitle>
+            <SheetTitle className="text-foreground text-lg">Group settings</SheetTitle>
             <Button
               variant="ghost"
               size="icon"
@@ -155,7 +155,7 @@ export function GroupSettingsPanel({
                 {/* Group Name */}
                 <div className="space-y-2">
                   <Label htmlFor="groupName" className="text-sm text-foreground/80">
-                    Group Name
+                    Group name
                   </Label>
                   <div className="flex gap-2">
                     <Input
@@ -178,7 +178,7 @@ export function GroupSettingsPanel({
 
                 {/* Group Info */}
                 <div className="space-y-3">
-                  <h4 className="text-sm font-medium text-foreground/80">Group Information</h4>
+                  <h4 className="text-sm font-medium text-foreground/80">Group information</h4>
                   <div className="grid grid-cols-2 gap-3 text-sm">
                     <div className="bg-surface rounded-lg p-3">
                       <p className="text-muted-foreground">Members</p>
@@ -199,7 +199,7 @@ export function GroupSettingsPanel({
                     <Separator className="bg-border" />
 
                     <div className="space-y-3">
-                      <h4 className="text-sm font-medium text-destructive-emphasis">Danger Zone</h4>
+                      <h4 className="text-sm font-medium text-destructive-emphasis">Danger zone</h4>
                       <div className="p-4 rounded-lg border border-destructive/30 bg-destructive/5">
                         <p className="text-sm text-foreground/80 mb-3">
                           Permanently delete this group. This action cannot be undone.
@@ -211,7 +211,7 @@ export function GroupSettingsPanel({
                           className="bg-destructive hover:bg-destructive/90"
                         >
                           <Trash2 className="h-4 w-4 mr-2" />
-                          Delete Group
+                          Delete group
                         </Button>
                       </div>
                     </div>

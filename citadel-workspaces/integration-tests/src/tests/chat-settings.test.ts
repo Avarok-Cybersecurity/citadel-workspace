@@ -97,7 +97,7 @@ async function openChatSettingsModal(page: Page, username: string): Promise<bool
       await sleep(500);
 
       // Check for modal title
-      const modalTitle = page.getByRole('heading', { name: 'Chat Settings' });
+      const modalTitle = page.getByRole('heading', { name: 'Chat settings' });
       if (await isVisibleWithin(modalTitle, 3000)) {
         console.log('  Chat settings modal opened');
         return true;

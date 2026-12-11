@@ -70,7 +70,7 @@ export function ChatSettingsFileTab({
             label="Maximum file size" value={[maxFileSizeMb]} onValueChange={onMaxFileSizeChange}
             max={ACCEPT_LIMIT_MAX_MB} min={1} step={1} className="w-full" data-testid="max-file-size-slider" />
           <p className="text-xs text-muted-foreground">
-            Default: {formatSizeLimit(FILE_TRANSFER_DEFAULT_MAX_SIZE_BYTES)}. A browser sends up to {formatSizeLimit(STAGED_UPLOAD_CEILING_BYTES)}; Browse Files, more.
+            Default: {formatSizeLimit(FILE_TRANSFER_DEFAULT_MAX_SIZE_BYTES)}. A browser sends up to {formatSizeLimit(STAGED_UPLOAD_CEILING_BYTES)}; Browse files, more.
           </p>
         </div>
 

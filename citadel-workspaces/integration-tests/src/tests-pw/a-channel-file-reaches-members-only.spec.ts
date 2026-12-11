@@ -47,7 +47,7 @@ adminMemberTest('a channel file reaches a member under its own name, and not a r
     const strip: Locator = admin.page.getByTestId('server-upload');
     await expect(strip.and(admin.page.locator('[data-upload-state="shared"], [data-upload-state="refused"]'))).toBeVisible({ timeout: 120_000 });
     if ((await strip.getAttribute('data-upload-state')) === 'refused') throw new Error(`the server refused the upload: ${await strip.innerText()}`);
-    await expect(strip).toContainText(`Shared ${NAME} with the channel`);
+    await expect(strip).toContainText(`Shared ${NAME} with this space`);
     await expect(card(admin.page)).toBeVisible({ timeout: 30_000 });
 
     await openChannel(member.page, member.username);
@@ -66,7 +66,7 @@ adminMemberTest('a channel file reaches a member under its own name, and not a r
     // The control for what follows: before removal the outsider reaches the office like anyone.
     expect(await revealNode(outsider.page, OFFICE, 60_000), `"${OFFICE}" should be reachable by the outsider while a member`).not.toBeNull();
     // Removed from the workspace, the outsider holds no permission anywhere in it.
-    expect(await openAdminPanel(admin.page), 'the admin should open Admin Settings').toBe(true);
+    expect(await openAdminPanel(admin.page), 'the admin should open Admin settings').toBe(true);
     expect(await activateAdminTab(admin.page, 'members'), 'the Members tab should render').toBe(true);
     await adminDialog(admin.page).getByTestId(`member-remove-${outsider.username}`).click();
     const confirm: Locator = admin.page.getByRole('alertdialog').getByTestId('confirm-dialog-confirm');

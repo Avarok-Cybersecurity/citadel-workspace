@@ -10,6 +10,7 @@
  * is the one heading, Members (members-section-label).
  */
 import { useRef, useState, type MutableRefObject } from 'react';
+import { Users } from 'lucide-react';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { rosterSummary } from '@/components/chat/pane/NodeChatHeader';
 import { rosterEntries } from '@/lib/chat/transport/node-signals';
@@ -27,6 +28,8 @@ import { useLevelName } from '@/hooks/use-level-name';
 import { useWorkspace } from '@/contexts/WorkspaceContext';
 import { WORKSPACE_ROOT_ID } from '@/lib/workspace-constants';
 import type { WorkspaceMember } from '@/types/workspace-entities';
+import { useAdminStanding } from '@/components/layout/sidebar/use-admin-standing';
+import { requestSettings } from '@/lib/settings-request';
 
 type MemberAction = 'edit' | 'remove' | 'permissions';
 
@@ -94,6 +97,24 @@ function Whose({ nodeId, people }: { nodeId: string | null; people: DialogPeople
   return <DialogDescription data-testid="node-members-whose">{name === '' ? count : `${name}: ${count}`}</DialogDescription>;
 }
 
+/**
+ * For whoever administers the workspace: the way from this level's list to everyone and their roles
+ * (Settings, Members and roles). Mounted only while the dialog is open, like the rows.
+ */
+function SeeEveryone({ onLeave }: { onLeave: () => void }): JSX.Element | null {
+  if (!useAdminStanding().isAdmin) return null;
+  return (
+    <button
+      type="button"
+      onClick={(): void => { onLeave(); requestSettings('members'); }}
+      data-testid="see-everyone-and-roles"
+      className="inline-flex min-h-[44px] items-center gap-2 self-start rounded-md px-2 text-sm font-medium text-primary-accent hover:bg-primary-accent/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+    >
+      <Users className="h-4 w-4" aria-hidden="true" />See everyone and their roles
+    </button>
+  );
+}
+
 export function NodeMembersDialog({ open, onOpenChange, nodeId, people, title }: NodeMembersDialogProps): JSX.Element {
   const [acting, setActing] = useState<{ member: WorkspaceMember; action: MemberAction } | null>(null);
   // Radix returns focus only to a DialogTrigger, and both openers are plain buttons, so closing left
@@ -116,6 +137,7 @@ export function NodeMembersDialog({ open, onOpenChange, nodeId, people, title }:
               ? <RowList nodeId={nodeId} people={people} onClose={() => onOpenChange(false)} onAction={act} />
               : <RosterRowList nodeId={nodeId} members={people.members} onClose={() => onOpenChange(false)} onAction={act} />}
           </ScrollArea>
+          {open && <SeeEveryone onLeave={() => onOpenChange(false)} />}
         </DialogContent>
       </Dialog>
       <MemberManagementModal isOpen={acting?.action === 'edit'} onClose={done} mode="edit" domainId={domainId} member={acting?.action === 'edit' ? target : undefined} />

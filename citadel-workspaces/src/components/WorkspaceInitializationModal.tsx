@@ -121,7 +121,7 @@ export const WorkspaceInitializationModal: React.FC<WorkspaceInitializationModal
             }
 
             toast({
-                title: "Workspace Initialized",
+                title: "Workspace initialized",
                 description: "You are now the workspace administrator.",
             });
 
@@ -158,7 +158,7 @@ export const WorkspaceInitializationModal: React.FC<WorkspaceInitializationModal
                     <div className="flex items-center gap-2">
                         <Shield className="h-6 w-6 text-primary-accent" />
                         <div>
-                            <CardTitle className="text-foreground text-xl">Initialize Workspace</CardTitle>
+                            <CardTitle className="text-foreground text-xl">Initialize workspace</CardTitle>
                             <CardDescription className="text-foreground/80">
                                 Claim it as its first administrator
                             </CardDescription>
@@ -238,7 +238,7 @@ export const WorkspaceInitializationModal: React.FC<WorkspaceInitializationModal
                                     Initializing...
                                 </>
                             ) : (
-                                "Initialize & Become Admin"
+                                "Initialize and become admin"
                             )}
                         </Button>
                     </CardFooter>

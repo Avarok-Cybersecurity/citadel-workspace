@@ -73,7 +73,7 @@ describe('search', () => {
     await userEvent.keyboard('{ArrowDown}');
     expect(options()[1]).toHaveAttribute('aria-selected', 'true');
     expect(screen.getByRole('combobox')).toHaveAttribute('aria-activedescendant', options()[1].id);
-    await userEvent.click(screen.getByRole('option', { name: 'Open Files' }));
+    await userEvent.click(screen.getByRole('option', { name: 'Open files' }));
     expect(screen.getByTestId('where')).toHaveTextContent(/section=files/);
   });
 

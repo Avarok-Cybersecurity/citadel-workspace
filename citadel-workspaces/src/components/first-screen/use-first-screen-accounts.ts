@@ -1,0 +1,70 @@
+/**
+ * The accounts the first screen offers: the sessions the agent holds, and the saved accounts it
+ * holds none for. Gathered once, for the page to decide between "Welcome back" and a new device's
+ * greeting, and for the list to draw.
+ */
+import { useEffect, useMemo } from 'react';
+import { debugLog } from '@/lib/debug-config';
+import { useSavedAccounts, type SavedAccounts } from '@/components/account-saved-list';
+import { useOrphanSessions } from '@/components/useOrphanSessions';
+import type { UseOrphanSessionsResult } from '@/components/useOrphanSessions-types';
+import { savedButNotLive, type SavedAccountCard } from '@/lib/first-screen/saved-accounts';
+import { sameAddress } from '@/lib/sessions/same-server';
+import type { StoredSession } from '@/types/session-types';
+
+export interface FirstScreenAccounts {
+  /** The live sessions, with everything their cards do (open, sign out) and the dialogs those open. */
+  live: UseOrphanSessionsResult;
+  /** Saved accounts with no live session. */
+  saved: SavedAccountCard[];
+  /** A live session's person, as last saved; the username when nothing was. */
+  personOf: (username: string, server: string) => string;
+  /** How many cards there are; zero is a device with no account on it yet. */
+  count: number;
+}
+
+const MAX_ATTEMPTS: number = 8;
+const RETRY_MS: number = 1_500;
+
+export function useFirstScreenAccounts(): FirstScreenAccounts {
+  const live: UseOrphanSessionsResult = useOrphanSessions();
+  const { sessions: stored, load: loadSaved }: SavedAccounts = useSavedAccounts();
+  const { loadActiveSessions } = live;
+
+  useEffect((): void => {
+    loadSaved().catch((error: unknown): void => debugLog('FirstScreen', 'The saved accounts could not be read', error));
+  }, [loadSaved]);
+
+  // Load sessions, and keep asking while the answer is still "none".
+  //
+  // `getActiveSessions` is a round trip to the agent -- and in a FOLLOWER tab it is proxied through
+  // the leader, so early in startup it legitimately returns an empty list before the session is
+  // visible. Asked once, a second tab opened in the same browser showed the signed-out page for
+  // good while the first tab held a live workspace. An empty answer during startup is not yet
+  // evidence that there are no sessions; it becomes evidence once we have asked for a while. Hence a
+  // BOUNDED retry, not a poll: it stops the moment a session appears, and regardless after the window.
+  const found: boolean = live.sessions.length > 0;
+  useEffect((): (() => void) | undefined => {
+    if (found) return undefined;
+    let cancelled: boolean = false;
+    let attempts: number = 0;
+    const load = (): void => {
+      if (cancelled) return;
+      attempts += 1;
+      loadActiveSessions()
+        // `loadActiveSessions` logs and keeps the last good list itself; this is the outer net.
+        .catch((error: unknown): void => debugLog('FirstScreen', 'Session reload attempt failed', error))
+        .finally((): void => {
+          if (cancelled || attempts >= MAX_ATTEMPTS) return;
+          timer = window.setTimeout(load, RETRY_MS);
+        });
+    };
+    let timer: number = window.setTimeout(load, 0);
+    return (): void => { cancelled = true; window.clearTimeout(timer); };
+  }, [loadActiveSessions, found]);
+
+  const saved: SavedAccountCard[] = useMemo((): SavedAccountCard[] => savedButNotLive(stored, live.sessions, live.answered), [stored, live.sessions, live.answered]);
+  const personOf = (username: string, server: string): string =>
+    stored.find((s: StoredSession): boolean => s.username === username && sameAddress(s.serverAddress, server))?.fullName || username;
+  return { live, saved, personOf, count: live.sessions.length + saved.length };
+}

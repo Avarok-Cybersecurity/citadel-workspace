@@ -9,7 +9,7 @@ export function LiveDocumentBubble({ message, isOwn, onRetry, onOpenDocument }: 
   const handleClick = (): void => {
     if (message.document_id && onOpenDocument) {
       // The message's sender made the document: what decides whose move of an earlier one is kept.
-      onOpenDocument({ documentId: message.document_id, title: message.document_title || 'Untitled Document' });
+      onOpenDocument({ documentId: message.document_id, title: message.document_title || 'Untitled document' });
     }
   };
 
@@ -26,11 +26,11 @@ export function LiveDocumentBubble({ message, isOwn, onRetry, onOpenDocument }: 
           </div>
           <div className="flex-1 min-w-0">
             <p className="font-medium text-sm truncate">
-              {message.document_title || 'Untitled Document'}
+              {message.document_title || 'Untitled document'}
             </p>
             <div className="flex items-center gap-1 text-xs opacity-90">
               <Users className="h-3 w-3" />
-              <span>Live Document</span>
+              <span>Live document</span>
             </div>
           </div>
         </div>

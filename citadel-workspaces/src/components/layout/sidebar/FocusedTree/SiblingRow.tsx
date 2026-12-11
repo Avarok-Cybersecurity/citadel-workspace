@@ -13,6 +13,7 @@ import { motion, type MotionValue } from 'framer-motion';
 import { cn } from '@/lib/utils';
 import { nodeIcon } from '@/lib/citadel-apps/node-icon';
 import { rowClass } from '../selected-row';
+import { useSpaceOnScreen } from '../space-on-screen';
 import type { DomainNode } from '../tree-node-types';
 import type { ChildIndex } from '../focused-view';
 import { ITEM_CLASS, PresenceScope, useRowItem, useFadeOut, useLeaving } from './tree-motion';
@@ -46,6 +47,8 @@ export const SiblingRow: ForwardRefExoticComponent<SiblingRowProps & RefAttribut
   const children: DomainNode[] = index.get(node.id) ?? [];
   const hasChildren: boolean = children.length > 0;
   const unfolded: boolean = isSelected || isPeek;
+  // The tree's place is this row; it is marked as where you are only while a space is the page on screen.
+  const marked: boolean = useSpaceOnScreen() && isSelected;
   const canPeek: boolean = hasChildren && !isSelected;
   const Icon: ReturnType<typeof nodeIcon> = nodeIcon(node);
   const height: string = cn('py-0', isMobile ? 'min-h-[44px]' : 'min-h-[30px]');
@@ -56,17 +59,17 @@ export const SiblingRow: ForwardRefExoticComponent<SiblingRowProps & RefAttribut
     <motion.li ref={ref} {...useRowItem()} style={{ opacity: fade }} role="none" className={cn(ITEM_CLASS, leaving && 'pointer-events-none')}>
       <TreeRow
         motionId={node.id}
-        info={{ kind: 'sibling', nodeId: node.id, parentId, selected: isSelected, expandable: hasChildren, expanded: unfolded && hasChildren }}
+        info={{ kind: 'sibling', nodeId: node.id, parentId, selected: marked, expandable: hasChildren, expanded: unfolded && hasChildren }}
         level={level}
         leaving={leaving}
         expanded={hasChildren || isSelected ? unfolded : undefined}
-        isActive={isSelected}
+        isActive={marked}
         testId={`tree-node-${node.id}`}
         title={node.name}
         onActivate={() => onSelect(node.id)}
         className={cn(
           'group',
-          rowClass(isSelected),
+          rowClass(marked),
           // The tint, the outline and the text cross-fade as the selection moves between peers.
           'transition-[color,background-color,box-shadow] duration-150 gap-2 pl-2',
           height,

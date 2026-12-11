@@ -13,7 +13,7 @@ import type { FileOpening, FilePort, FileSendReceipt, SendProgress } from './cha
 /** Said beside the attach control: where the file goes, and who can read it. */
 export const NODE_FILES_DESTINATION: string = "Kept on the workspace server. Members of this space can read it.";
 
-const NO_OFFERS: string = 'A file shared in a channel is kept on the server, so there is no offer to answer.';
+const NO_OFFERS: string = 'A file shared in a space is kept on the server, so there is no offer to answer.';
 
 export function nodeFiles(io: Pick<NodeChatIO, 'attachments' | 'shareFile' | 'readFile'>, nodeId: string): FilePort {
   const refuse = (): Promise<void> => Promise.reject(new Error(NO_OFFERS));

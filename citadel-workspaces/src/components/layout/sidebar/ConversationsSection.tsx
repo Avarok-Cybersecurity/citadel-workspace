@@ -36,7 +36,7 @@ export function ConversationsSection({ rows, noneAtAll, active, onOpenPeer, onNe
               <Plus className="h-3.5 w-3.5" />
             </Button>
           </TooltipTrigger>
-          <TooltipContent><p>New Group Chat</p></TooltipContent>
+          <TooltipContent><p>New group chat</p></TooltipContent>
         </Tooltip>
       </div>
       <SidebarGroupContent>

@@ -19,7 +19,7 @@ export function AdmissionCheck({ gate }: { gate: AdmissionGate }): JSX.Element |
     <div className="space-y-2" data-testid="admission-check">
       {gate.needsWorkspace && (
         <div className="space-y-1.5">
-          <label htmlFor="admission-workspace" className="text-xs font-semibold tracking-wider uppercase text-muted-foreground">
+          <label htmlFor="admission-workspace" className="text-xs font-semibold text-muted-foreground">
             {ADMISSION_COPY.workspaceLabel}
           </label>
           <Input

@@ -22,7 +22,7 @@ export function MemberPermissionPathBar({ path }: { path: readonly PermissionLev
           <li key={level.id} className="flex min-w-0 items-center gap-1" aria-current={current ? 'location' : undefined}>
             {index > 0 && <ChevronRight className="h-3 w-3 shrink-0 text-muted-foreground" aria-hidden="true" />}
             <span className={cn('min-w-0 truncate rounded px-1.5 py-0.5', current ? 'bg-primary-accent/15 font-semibold text-foreground' : 'text-muted-foreground')}>
-              <span className="uppercase tracking-wider">{level.kind}</span> {level.name}
+              <span>{level.kind}</span> {level.name}
             </span>
           </li>
         );
@@ -81,7 +81,7 @@ export function MemberPermissionList({ editor }: { editor: MemberPermissionEdito
     <div className="space-y-4">
       {Object.entries(PERMISSION_CATEGORIES).map(([category, permissions]: [string, PermissionDefinition[]]) => (
         <fieldset key={category}>
-          <legend className="mb-1 px-2 text-xs font-semibold uppercase tracking-wider text-primary-accent">{category}</legend>
+          <legend className="mb-1 px-2 text-xs font-semibold text-primary-accent">{category}</legend>
           {permissions.map((permission: PermissionDefinition) => (
             <PermissionRow key={permission.id} permission={permission} editor={editor} />
           ))}

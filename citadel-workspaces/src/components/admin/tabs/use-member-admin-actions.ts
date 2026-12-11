@@ -43,7 +43,7 @@ export function useMemberAdminActions(
           prev.map((m) => (m.userId === userId ? { ...m, roleId: newRole.id } : m)),
         );
         toast({
-          title: 'Role Updated',
+          title: 'Role updated',
           description: `Member role updated to ${newRole.name}`,
           variant: 'success',
         });
@@ -71,7 +71,7 @@ export function useMemberAdminActions(
         await WorkspaceService.removeMember(member.userId, entityId);
         setMembers((prev) => prev.filter((m) => m.userId !== member.userId));
         toast({
-          title: 'Member Removed',
+          title: 'Member removed',
           description: `${member.name || member.username} has been removed`,
           variant: 'success',
         });
@@ -95,7 +95,7 @@ export function useMemberAdminActions(
       try {
         await WorkspaceService.setBanned(member.userId, banned);
         setMembers((prev) => prev.map((m) => (m.userId === member.userId ? { ...m, banned, roleId: undefined } : m)));
-        toast({ title: banned ? 'Member Banned' : 'Ban Lifted', description: banned ? `${who} is banned from the workspace` : `${who} may use the workspace again`, variant: 'success' });
+        toast({ title: banned ? 'Member banned' : 'Ban lifted', description: banned ? `${who} is banned from the workspace` : `${who} may use the workspace again`, variant: 'success' });
       } catch (error) {
         debugLog('MembersTab', 'Failed to change ban:', error);
         toast({

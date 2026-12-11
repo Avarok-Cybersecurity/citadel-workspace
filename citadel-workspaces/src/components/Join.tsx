@@ -102,7 +102,7 @@ export const Join = ({ onNext, onBack, defaultWorkspace, serverAddress, serverPa
           <CardHeader className="pb-4">
             <CitadelLogo variant="mark" height={34} className="mb-4" />
             <RegistrationStepIndicator currentStep={3} />
-            <h2 className="text-xl font-bold text-foreground mt-5">Create Your Profile</h2>
+            <h2 className="text-xl font-bold text-foreground mt-5">Create your profile</h2>
             <p className="text-sm text-muted-foreground mt-1">
               {defaultWorkspace ? `Join ${defaultWorkspace} with a new account` : "Set up your identity for this workspace"}
             </p>

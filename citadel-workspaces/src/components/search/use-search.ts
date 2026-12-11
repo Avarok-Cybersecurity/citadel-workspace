@@ -60,7 +60,7 @@ export function useSearch(): Search {
     if (found.id === 'home') void select(WORKSPACE_ROOT_ID);
     else if (found.id === 'files') void navigate(fileManagerHref(search, { storage: { kind: 'server' }, path: '/', item: null, via: null }));
     else if (found.id === 'messages') void navigate('/messages');
-    else if (found.id === 'settings') requestSettings('general');
+    else if (found.id === 'settings') requestSettings('profile');
     else openAppsModal({ kind: 'browse' });
   };
 

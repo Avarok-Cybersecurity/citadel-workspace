@@ -42,6 +42,6 @@ describe('the Send dialog', () => {
     await waitFor(() => expect(result.current.maxFileSizeBytes).toBe(16 * MB));
     act(() => result.current.handleInputChange(chosen(video)));
     expect(result.current.selectedFile).toBeNull();
-    expect(result.current.error).toMatch(/up to 16 MB.*Browse Files/s);
+    expect(result.current.error).toMatch(/up to 16 MB.*Browse files/s);
   });
 });

@@ -45,7 +45,7 @@ adminMemberTest('promoting a member to Owner gives them editing rights', async (
         'a plain member should not be able to edit — Member holds no EditContent or EditMdx by design',
     ).toBeDisabled({ timeout: 60_000 });
 
-    expect(await openAdminPanel(admin.page), 'the admin should be able to open Admin Settings').toBe(true);
+    expect(await openAdminPanel(admin.page), 'the admin should be able to open Admin settings').toBe(true);
     expect(await activateAdminTab(admin.page, 'members'), 'the Members tab should render').toBe(true);
 
     // Keyed by username: user_id is the username throughout the backend, so this

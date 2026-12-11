@@ -63,7 +63,7 @@ export const UserSearchResults: React.FC<UserSearchResultsProps> = ({
             in whatever order it arrived — nothing tracks interaction or
             recency, and there is no last-seen data to sort by. Claiming
             otherwise made an arbitrary five look like a considered five. */}
-        {searchTerm ? 'Search Results' : 'Workspace Members'}
+        {searchTerm ? 'Search results' : 'Workspace members'}
       </CardTitle>
       <CardDescription className="text-muted-foreground">
         {loading

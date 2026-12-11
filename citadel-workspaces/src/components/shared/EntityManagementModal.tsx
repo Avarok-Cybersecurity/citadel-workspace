@@ -99,7 +99,7 @@ export function EntityManagementModal<TMode extends string>({
     for (const field of visibleFields) {
       if (field.required && !formData[field.id]?.trim()) {
         toast({
-          title: "Validation Error",
+          title: "Validation error",
           description: `${field.label} is required`,
           variant: "destructive",
         });

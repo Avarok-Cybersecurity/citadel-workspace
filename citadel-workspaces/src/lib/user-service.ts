@@ -99,7 +99,7 @@ export class UserService {
     } catch (error) {
       debugLog('UserService', 'Error loading user registration:', error);
       this.notificationService.addSystemNotification(
-        'User Profile Error',
+        'User profile error',
         `Could not load user profile: ${describeError(error)}`,
         NotificationPriority.HIGH,
         cid // Associate with the session

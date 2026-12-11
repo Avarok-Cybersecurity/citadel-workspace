@@ -79,9 +79,9 @@ export const AdvancedSettings = ({ values, onChange }: AdvancedSettingsProps): J
       <div className="space-y-2">
         <div className="flex items-center gap-1">
           <Label htmlFor="encryption-algorithm" className="text-foreground/80">
-            Encryption Algorithm
+            Encryption algorithm
           </Label>
-          <HelpHint topic="Encryption Algorithm">Choose the encryption algorithm for your workspace</HelpHint>
+          <HelpHint topic="Encryption algorithm">Choose the encryption algorithm for your workspace</HelpHint>
         </div>
         <div className="relative">
           <Select
@@ -130,9 +130,9 @@ export const AdvancedSettings = ({ values, onChange }: AdvancedSettingsProps): J
       <div className="space-y-2">
         <div className="flex items-center gap-1">
           <Label htmlFor="signing-algorithm" className="text-foreground/80">
-            Signing Algorithm
+            Signing algorithm
           </Label>
-          <HelpHint topic="Signing Algorithm">Choose the digital signature algorithm</HelpHint>
+          <HelpHint topic="Signing algorithm">Choose the digital signature algorithm</HelpHint>
         </div>
         <div className="relative">
           <Select
@@ -156,9 +156,9 @@ export const AdvancedSettings = ({ values, onChange }: AdvancedSettingsProps): J
       <div className="space-y-2">
         <div className="flex items-center gap-1">
           <Label htmlFor="header-obfuscator" className="text-foreground/80">
-            Header Obfuscator Mode
+            Header obfuscator mode
           </Label>
-          <HelpHint topic="Header Obfuscator Mode">Configure header obfuscation settings</HelpHint>
+          <HelpHint topic="Header obfuscator mode">Configure header obfuscation settings</HelpHint>
         </div>
         <div className="relative">
           <Select

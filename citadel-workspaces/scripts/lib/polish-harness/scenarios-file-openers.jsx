@@ -37,7 +37,7 @@ function FileOpenMenu() {
 function FileOpenInspector() {
   return (
     <div data-testid="fm-screen" style={{ display: 'flex', justifyContent: 'flex-end', height: '100vh' }}>
-      <VFSInspector node={DOCX} actions={ACTIONS} peerName={null} storageName="Server Storage" from={null} modified="today" onClose={NOOP} />
+      <VFSInspector node={DOCX} actions={ACTIONS} peerName={null} storageName="Server storage" from={null} modified="today" onClose={NOOP} />
     </div>
   );
 }

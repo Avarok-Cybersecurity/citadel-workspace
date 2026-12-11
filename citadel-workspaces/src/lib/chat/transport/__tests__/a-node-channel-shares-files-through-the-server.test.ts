@@ -62,7 +62,7 @@ describe('a node channel\'s files', () => {
     const wire: Pick<NodeChatIO, "attachments" | "shareFile" | "readFile"> & { shared: SharedFile[]; uploads: string[]; } = io(true);
     const progress: number[][] = [];
     await expect(nodeFiles(wire, 'room-1').send(picked, (done: number, total: number): void => { progress.push([done, total]); }))
-      .rejects.toThrow('You cannot share or open files in this channel.');
+      .rejects.toThrow('You cannot share or open files in this space.');
     expect(wire.shared).toEqual([]);
     expect(progress).toEqual([[0, 4]]);
   });

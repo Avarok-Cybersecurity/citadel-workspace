@@ -64,7 +64,7 @@ async function testAccountManagementDialog(page: Page): Promise<{
 
   const results = { opens: false, sessionList: false };
 
-  // Manage Accounts is a button on the LANDING page (Landing.tsx renders
+  // "Manage accounts" is a button on the LANDING page (Landing.tsx renders
   // <ManageAccountsButton/>), not an item in the workspace switcher dropdown.
   // This used to open the switcher and hunt for a "Manage Accounts" menu item
   // that has never been there, so the dialog was never opened and both this and
@@ -72,9 +72,9 @@ async function testAccountManagementDialog(page: Page): Promise<{
   await page.goto(config.BASE_URL, { waitUntil: 'commit', timeout: 60_000 });
   await waitForAppReady(page, 60_000);
 
-  const manageAccounts = page.getByRole('button', { name: 'Manage Accounts' });
+  const manageAccounts = page.getByTestId('manage-accounts-button');
   if (!(await isVisibleWithin(manageAccounts, 10_000))) {
-    console.log('  Manage Accounts button not found on the landing page');
+    console.log('  "Manage accounts" button not found on the landing page');
     return results;
   }
 
@@ -85,16 +85,16 @@ async function testAccountManagementDialog(page: Page): Promise<{
   console.log(`  Dialog opens: ${results.opens}`);
 
   if (results.opens) {
-    // Active Sessions, by its real heading. The old check accepted "the dialog
+    // Active sessions, by its real heading. The old check accepted "the dialog
     // has more than 50 characters of text" as a fallback, which any open dialog
     // satisfies and which therefore asserted nothing at all.
     //
-    // Only Active Sessions is asserted. Saved Accounts renders solely when
+    // Only Active sessions is asserted. Saved accounts renders solely when
     // storedSessions is non-empty, which requires having logged in with Remember
     // Credentials enabled — something this spec never does, so requiring it would
     // be asserting a state the test did not create. This account was just
     // created, so an active session must be listed.
-    results.sessionList = await isVisibleWithin(dialog.getByText(/Active Sessions/), 5000);
+    results.sessionList = await isVisibleWithin(dialog.getByText(/Active sessions/), 5000);
     console.log(`  Active sessions listed: ${results.sessionList}`);
 
     await page.keyboard.press('Escape');
@@ -123,12 +123,12 @@ async function testLoginPage(page: Page): Promise<{
 
   await loginBtn.click();
 
-  // The real heading (Login.tsx renders <h2>Login to Workspace</h2>). The old
+  // The real heading (Login.tsx renders <h2>Sign in</h2>). The old
   // selector was `'text="Login to Workspace", text="Login"'` — a comma list of
   // two text engines, which is not parsed as a union of the two, so it matched
   // nothing regardless of what had rendered.
   results.renders = await isVisibleWithin(
-    page.getByRole('heading', { name: 'Login to Workspace' }), 10_000
+    page.getByRole('heading', { name: 'Sign in', exact: true }), 10_000
   );
   console.log(`  Login page renders: ${results.renders}`);
 
@@ -139,7 +139,7 @@ async function testLoginPage(page: Page): Promise<{
   // beside Configure. Without expanding it the control is genuinely not on
   // screen — the same omission that hid the Configure button in
   // security-settings.
-  const advancedOptions = page.getByRole('button', { name: /Advanced Options/i });
+  const advancedOptions = page.getByRole('button', { name: /Advanced options/i });
   if (await isVisibleWithin(advancedOptions, 10_000)) {
     await advancedOptions.click();
   }

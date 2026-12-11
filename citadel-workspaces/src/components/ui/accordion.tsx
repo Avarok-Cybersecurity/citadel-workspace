@@ -27,7 +27,8 @@ const AccordionTrigger: React.ForwardRefExoticComponent<React.ComponentPropsWith
     <AccordionPrimitive.Trigger
       ref={ref}
       className={cn(
-        "flex flex-1 items-center justify-between py-4 font-medium transition-all hover:underline [&[data-state=open]>svg]:rotate-180",
+        // 44px for a finger, in px (the root font is 14px): a caller's py-2 left these at 38px on a phone.
+        "flex flex-1 items-center justify-between py-4 font-medium transition-all hover:underline max-md:min-h-[44px] coarse:min-h-[44px] [&[data-state=open]>svg]:rotate-180",
         className
       )}
       {...props}

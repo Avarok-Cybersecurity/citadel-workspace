@@ -105,7 +105,7 @@ describe('Add member', () => {
     permission.current = { allowed: true };
     renderAt('/workspace');
     fireEvent.click(screen.getByTestId('add-member-button'));
-    expect(await screen.findByRole('dialog')).toHaveTextContent('Add New Member');
+    expect(await screen.findByRole('dialog')).toHaveTextContent('Add new member');
   });
 
   it('asks AddUsers of the domain the add will name', () => {

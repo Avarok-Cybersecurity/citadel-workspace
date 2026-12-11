@@ -43,7 +43,7 @@ const TemplateSelector = ({
   onSelectTemplate,
   buttonVariant = 'default',
   buttonSize = 'default',
-  buttonText = 'Select Template'
+  buttonText = 'Select template'
 }: TemplateSelectorProps): JSX.Element => {
   const [open, setOpen] = useState(false);
   const [selectedTemplate, setSelectedTemplate] = useState<MdxTemplate | null>(null);
@@ -98,10 +98,10 @@ const TemplateSelector = ({
           <Tabs defaultValue="gallery" className="w-full">
             <TabsList className="grid grid-cols-2 mb-4 bg-card">
               <TabsTrigger value="gallery" className="data-[state=active]:bg-surface data-[state=active]:text-foreground">
-                Gallery View
+                Gallery view
               </TabsTrigger>
               <TabsTrigger value="list" className="data-[state=active]:bg-surface data-[state=active]:text-foreground">
-                List View
+                List view
               </TabsTrigger>
             </TabsList>
 
@@ -202,7 +202,7 @@ const TemplateSelector = ({
             disabled={!selectedTemplate}
             className="bg-primary hover:bg-primary/90"
           >
-            Use Template
+            Use template
           </Button>
         </DialogFooter>
       </DialogContent>

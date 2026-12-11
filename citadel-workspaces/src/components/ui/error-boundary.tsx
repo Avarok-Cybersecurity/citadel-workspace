@@ -68,7 +68,7 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
             onClick={this.handleRetry}
             className="px-4 py-2 text-sm font-medium text-primary-foreground bg-primary rounded-lg transition-colors"
           >
-            Try Again
+            Try again
           </button>
         </div>
       );

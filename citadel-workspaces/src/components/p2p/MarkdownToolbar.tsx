@@ -142,12 +142,12 @@ export function MarkdownToolbar({ visible, onFormat, showPreview, onTogglePrevie
             <ToolbarButton
               icon={<List className="h-4 w-4" />}
               onClick={formatHandlers.bullet}
-              title="Bullet List"
+              title="Bullet list"
             />
             <ToolbarButton
               icon={<ListOrdered className="h-4 w-4" />}
               onClick={formatHandlers.numbered}
-              title="Numbered List"
+              title="Numbered list"
             />
 
             <Separator />
@@ -156,17 +156,17 @@ export function MarkdownToolbar({ visible, onFormat, showPreview, onTogglePrevie
             <ToolbarButton
               icon={<Link className="h-4 w-4" />}
               onClick={formatHandlers.link}
-              title="Insert Link"
+              title="Insert link"
             />
             <ToolbarButton
               icon={<Table className="h-4 w-4" />}
               onClick={formatHandlers.table}
-              title="Insert Table"
+              title="Insert table"
             />
             <ToolbarButton
               icon={<Code className="h-4 w-4" />}
               onClick={formatHandlers.code}
-              title="Code Block"
+              title="Code block"
             />
             <ToolbarButton
               icon={<Quote className="h-4 w-4" />}

@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react';
-import { ChevronRight, Loader2 } from 'lucide-react';
+import { ChevronDown, Loader2 } from 'lucide-react';
 import { cn } from "@/lib/utils";
 import {
   DropdownMenu,
@@ -44,6 +44,7 @@ export const WorkspaceSwitcher = ({ workspaceName, adminRows = null }: Workspace
     serverAddress,
     serverPassword,
     handleWorkspaceChange,
+    handleFirstScreen,
     handleAddWorkspace,
     handleAddAccountToWorkspace,
     handleManageAccounts,
@@ -101,7 +102,7 @@ export const WorkspaceSwitcher = ({ workspaceName, adminRows = null }: Workspace
                 chevron to the far end of it, hundreds of pixels from the name it belongs to. */}
             <div className="min-w-0 text-left" data-testid="workspace-switcher-name">
               <span className="font-semibold text-foreground block truncate group-hover:text-foreground">
-                {workspaceName || currentWorkspace?.workspaceName || "Select Workspace"}
+                {workspaceName || currentWorkspace?.workspaceName || "Select workspace"}
               </span>
               {(selfName ?? currentWorkspace?.username) && (
                 <span className="block truncate text-xs text-muted-foreground group-hover:text-muted-foreground" data-testid="workspace-switcher-user">
@@ -115,13 +116,14 @@ export const WorkspaceSwitcher = ({ workspaceName, adminRows = null }: Workspace
                  on the sidebar's 97%-lightness light surface was invisible. */
               <Loader2 className="w-5 h-5 shrink-0 animate-spin text-foreground mr-2" aria-hidden="true" />
             ) : (
-              <ChevronRight
+              // Down: it opens a menu under the name. It pointed sideways, as a way into a page would.
+              <ChevronDown
                 className={cn(
                   // shrink-0 so a long workspace name squeezes the name, which
                   // truncates, rather than this arrow, which cannot. (It is not
                   // what fixed the 375px spill — see the button's own comment.)
                   "w-5 h-5 shrink-0 text-muted-foreground group-hover:text-foreground transition-transform duration-300 mr-2",
-                  isOpen && "rotate-90"
+                  isOpen && "rotate-180"
                 )}
               />
             )}
@@ -135,6 +137,7 @@ export const WorkspaceSwitcher = ({ workspaceName, adminRows = null }: Workspace
           onAddAccountToWorkspace={handleAddAccountToWorkspace}
           onAddWorkspace={handleAddWorkspace}
           onManageAccounts={handleManageAccounts}
+          onFirstScreen={() => { void handleFirstScreen(); }}
           adminRows={adminRows}
         />
       </DropdownMenu>

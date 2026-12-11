@@ -6,21 +6,13 @@
 import type { RoleDefinition } from 'citadel-workspace-client-ts';
 import { Button } from '@/components/ui/button';
 import { inheritedRemoveReason, accessFromLabel } from '@/lib/member-access';
-import { grantsPermission } from '@/lib/workspace-roles/role-ladder';
 import { MemberAvatar } from '@/components/shared/MemberAvatar';
 import { BlockedReason } from '@/components/shared/BlockedReason';
-import { RoleDot } from '@/components/permissions/RoleDot';
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select';
-import { Loader2, UserMinus, Shield } from 'lucide-react';
+import { UserMinus, Shield } from 'lucide-react';
 import type { MemberData } from '../types';
 import { MemberRoleBadge } from '@/components/shared/MemberRoleBadge';
 import { BanToggle } from './BanToggle';
+import { MemberRoleSelect } from './MemberRoleSelect';
 
 /** What may be done to this member, decided by the tab from the role ladder. */
 export interface MemberRowRules {
@@ -71,8 +63,6 @@ export function MemberRow({
   const removeBlocked: string | null = rules.actOnBlocked
     ?? (rules.isOnlyManager ? LAST_MANAGER_REASON
       : member.accessViaName !== undefined ? inheritedRemoveReason(member.accessViaName) : null);
-  const offered = (role: RoleDefinition): boolean =>
-    role.id === member.roleId || rules.assignable.has(role.id);
   return (
     <div
       className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 sm:gap-0 p-3 bg-card rounded-lg"
@@ -131,45 +121,7 @@ export function MemberRow({
             Permissions
           </Button>
         ) : (
-          <BlockedReason reason={rules.actOnBlocked}>
-          <Select
-            value={member.roleId}
-            onValueChange={(value: string): void => {
-              const chosen: RoleDefinition | undefined = rules.roles?.find((r: RoleDefinition): boolean => r.id === value);
-              if (chosen) onRoleChange(member.userId, chosen);
-            }}
-            disabled={isUpdatingRole || rules.roles === null || rules.actOnBlocked !== null}
-          >
-            <SelectTrigger
-              aria-label={`Role for ${member.username}`}
-              className="w-32 bg-card text-foreground"
-              data-testid={`member-role-select-${member.userId}`}
-            >
-              {isUpdatingRole || rules.roles === null ? (
-                <Loader2 className="h-4 w-4 animate-spin" aria-label="Loading roles" />
-              ) : (
-                <SelectValue />
-              )}
-            </SelectTrigger>
-            <SelectContent className="bg-card border-border">
-              {(rules.roles ?? []).filter(offered).map((role: RoleDefinition) => (
-                <SelectItem
-                  key={role.id}
-                  value={role.id}
-                  // A role that cannot manage roles demotes the last member who can, and the
-                  // server refuses it. Their current role stays selectable to keep it visible.
-                  disabled={rules.isOnlyManager && !grantsPermission(role, 'ManageRoles')}
-                  data-testid={`member-role-option-${role.id}`}
-                >
-                  <div className="flex items-center gap-2">
-                    <RoleDot color={role.color} />
-                    {role.name}
-                  </div>
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-          </BlockedReason>
+          <MemberRoleSelect member={member} rules={rules} isUpdating={isUpdatingRole} onRoleChange={onRoleChange} className="w-32 bg-card text-foreground" />
         )}
 
         {onSetBanned !== undefined && (

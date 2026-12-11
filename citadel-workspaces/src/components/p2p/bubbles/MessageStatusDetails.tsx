@@ -95,7 +95,7 @@ export function MessageStatusDetails({ message, isOwn, overdue }: MessageStatusD
   return (
     <div className="space-y-1 text-xs min-w-[200px]">
       <div className="font-semibold text-foreground border-b border-border pb-1 mb-2">
-        Message Details
+        Message details
       </div>
       {isOwn && (
         <Row

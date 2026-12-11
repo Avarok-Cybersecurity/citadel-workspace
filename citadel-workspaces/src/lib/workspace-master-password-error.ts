@@ -46,7 +46,7 @@
 /** The wordings the server actually emits, plus the shorter historical one. */
 const WRONG_MASTER_PASSWORD: RegExp = /invalid workspace (?:master (?:access )?)?password/i;
 
-export const WRONG_MASTER_PASSWORD_TITLE: string = 'Wrong Workspace Password';
+export const WRONG_MASTER_PASSWORD_TITLE: string = 'Wrong workspace password';
 
 /** Returns `null` when this is not that failure, so the caller keeps its order. */
 export function workspaceMasterPasswordError(errorMessage: string): string | null {

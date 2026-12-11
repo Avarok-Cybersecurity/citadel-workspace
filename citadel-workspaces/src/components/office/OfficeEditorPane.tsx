@@ -24,7 +24,7 @@ export function OfficeEditorPane({ content, setContent, isNewContent, templateCa
   return (
     <div className="px-6 lg:px-10 pt-8 pb-4 max-w-4xl">
       <div className="flex justify-between items-center mb-4">
-        <h2 className="text-lg font-semibold text-foreground">Edit Content</h2>
+        <h2 className="text-lg font-semibold text-foreground">Edit content</h2>
         <div className="flex gap-2">
           {templateCategory && (isNewContent || body.trim() === '') && (
             <TemplateSelector
@@ -33,7 +33,7 @@ export function OfficeEditorPane({ content, setContent, isNewContent, templateCa
               onSelectTemplate={onSelectTemplate}
               buttonVariant="outline"
               buttonSize="sm"
-              buttonText="Use Template"
+              buttonText="Use template"
             />
           )}
         </div>

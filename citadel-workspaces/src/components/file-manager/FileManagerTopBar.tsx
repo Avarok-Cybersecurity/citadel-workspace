@@ -64,7 +64,7 @@ function StorageSwitch({ storage, peers, peersLoading, peerName, onOpenStorage, 
           </DropdownMenuTrigger>
           <DropdownMenuContent align="start" className="w-[280px]">{menu}</DropdownMenuContent>
         </DropdownMenu>
-        <button type="button" className={cn(SEGMENT, isServer ? ON : OFF)} aria-pressed={isServer} aria-label="Server Storage" onClick={() => onOpenStorage({ kind: 'server' })} data-testid="storage-server">
+        <button type="button" className={cn(SEGMENT, isServer ? ON : OFF)} aria-pressed={isServer} aria-label="Server storage" onClick={() => onOpenStorage({ kind: 'server' })} data-testid="storage-server">
           <Server className="h-[14px] w-[14px]" aria-hidden="true" />Server<span className="hidden sm:inline">Storage</span>
         </button>
       </div>

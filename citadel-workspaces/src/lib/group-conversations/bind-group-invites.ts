@@ -22,7 +22,7 @@ export function bindGroupInvites(isMemberOf: (groupId: string) => boolean): void
     // Same rule buildGroupFromInvite applies: an invitation from nobody is malformed.
     if (!data.groupId || !data.inviterUsername || isMemberOf(data.groupId)) return;
     if (!addPendingInvite(data)) return;
-    toast({ title: 'Group Invitation', description: `${data.inviterUsername} invited you to ${inviteTarget(data)}` });
+    toast({ title: 'Group invitation', description: `${data.inviterUsername} invited you to ${inviteTarget(data)}` });
   });
 
   eventEmitter.on('group:deleted', (data: { groupId: string }) => {

@@ -98,7 +98,7 @@ export function NodeActionsMenu({
               data-testid={`admin-settings-node-${node.id}`}
             >
               <Settings className="h-4 w-4 mr-2" />
-              Admin Settings
+              Admin settings
             </DropdownMenuItem>
           )}
           {onNodeCreate && addLabel !== null && (
@@ -155,7 +155,7 @@ export function NodeActionsMenu({
               data-testid={`set-default-node-${node.id}`}
             >
               <Star className="h-4 w-4 mr-2" />
-              Set as Default
+              Set as default
             </DropdownMenuItem>
           )}
           {onNodeDelete && (

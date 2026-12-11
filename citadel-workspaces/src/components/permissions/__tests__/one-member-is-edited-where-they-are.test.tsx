@@ -114,7 +114,7 @@ describe('one member’s permissions', () => {
     expect(box('UploadFiles')).toBeEnabled();
     expect(screen.getByTestId('member-permission-row-UploadFiles')).toHaveTextContent('Granted here');
     // Named by its own label and described by where it comes from, not left as an anonymous box.
-    expect(box('UploadFiles')).toHaveAccessibleName('Upload Files');
+    expect(box('UploadFiles')).toHaveAccessibleName('Upload files');
     expect(box('SendMessages')).toHaveAccessibleDescription(/From the studio HQ/);
   });
 
