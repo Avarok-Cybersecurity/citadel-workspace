@@ -263,3 +263,6 @@ mod replaced_cases;
 
 #[path = "tests_set_aside.rs"]
 mod set_aside_cases;
+
+#[path = "tests_standstill.rs"]
+mod standstill;

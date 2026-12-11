@@ -37,9 +37,16 @@ pub async fn handle<T: IOInterface + Sync, R: Ratchet>(
         }
     );
     let takes = matches!(request, InternalServiceRequest::ImportAccountRecords { .. });
-    let hosted = match from_a_page && (gives || takes) {
-        true => this.stop_hosting().await,
-        false => Vec::new(),
+    let still = match from_a_page && (gives || takes) {
+        true => Some(this.ilm_hosts.stand_still().await),
+        false => None,
+    };
+    let side = match &still {
+        Some(still) if !still.ended => Err((
+            HandoverRefusal::Store,
+            "a conversation is still being written down".to_string(),
+        )),
+        _ => side,
     };
     let response = respond(side, request, crate::kernel::resume::wall_clock_ms()).await;
     // A message taken in after the records were read would be acknowledged, and be in none.
@@ -47,6 +54,7 @@ pub async fn handle<T: IOInterface + Sync, R: Ratchet>(
         response,
         Some(InternalServiceResponse::AccountRecordsExported(_))
     );
+    let hosted = still.map(|still| still.accounts).unwrap_or_default();
     if !given {
         for cid in hosted {
             this.host_ilm_for(cid).await;

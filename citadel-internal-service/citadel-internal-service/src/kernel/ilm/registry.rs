@@ -11,6 +11,7 @@ use std::collections::HashMap;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
+use tokio::sync::{OwnedRwLockWriteGuard, RwLock};
 
 /// The account options, and internal HTTP: the agent validates every `citadel-ihttp/1`
 /// envelope before a window sees one (kernel/apps/ihttp), so its ILM may say it reads them.
@@ -87,7 +88,21 @@ pub(crate) struct IlmRegistry {
     pub(super) started: tokio::sync::Notify,
     /// One send at a time per account, in arrival order (sending.rs).
     pub(super) turns: Mutex<HashMap<u64, Arc<tokio::sync::Mutex<()>>>>,
+    /// Held to read while an ILM loads, and to write while none may run.
+    standstill: Arc<RwLock<()>>,
 }
+
+/// No account's ILM runs, nor starts, while this is held.
+pub(crate) struct Standstill {
+    /// The accounts whose ILM was stopped, for the caller to host again once this is gone.
+    pub(crate) accounts: Vec<u64>,
+    /// Each of them let go of its account's store.
+    pub(crate) ended: bool,
+    _held: OwnedRwLockWriteGuard<()>,
+}
+
+/// A stopped ILM finishes the write it is in the middle of. One that takes longer is stuck.
+const ENDS_WITHIN: Duration = Duration::from_secs(10);
 
 impl IlmRegistry {
     pub(crate) fn new(pacing: Pacing) -> Self {
@@ -99,6 +114,7 @@ impl IlmRegistry {
             failures: Mutex::default(),
             started: tokio::sync::Notify::new(),
             turns: Mutex::default(),
+            standstill: Arc::default(),
         }
     }
 
@@ -124,11 +140,12 @@ impl IlmRegistry {
 
         let numbering = self.numberings.lock().entry(cid).or_default().clone();
         let limit = self.pacing.start_limit;
-        let started =
-            citadel_io::time::timeout(limit, IlmHost::start(cid, io, self.pacing, numbering))
-                .await
-                .map_err(|_| StartError::TimedOut(limit))
-                .and_then(|started| started.map_err(StartError::Backend));
+        let started = {
+            let _loading = self.standstill.read().await;
+            citadel_io::time::timeout(limit, IlmHost::start(cid, io, self.pacing, numbering)).await
+        }
+        .map_err(|_| StartError::TimedOut(limit))
+        .and_then(|started| started.map_err(StartError::Backend));
 
         let mut hosts = self.hosts.lock();
         let still_reserved = matches!(hosts.get(&cid), Some(Slot::Starting(t)) if *t == ticket);
@@ -189,6 +206,30 @@ impl IlmRegistry {
     pub(crate) fn stop(&self, cid: u64) {
         if self.hosts.lock().remove(&cid).is_some() {
             info!(target: "citadel", "[ILM-HOST] {cid}: stopped");
+        }
+    }
+
+    /// Stops every ILM and waits until each has let go of its account's store: what one writes
+    /// late would land in the records that are about to take the store's place.
+    pub(crate) async fn stand_still(&self) -> Standstill {
+        let held = self.standstill.clone().write_owned().await;
+        let accounts = self.hosted();
+        let mut ending = Vec::new();
+        for cid in &accounts {
+            ending.extend(self.get(*cid).map(|host| host.inbound.clone()));
+            self.stop(*cid);
+        }
+        let ended = async {
+            for inbound in &ending {
+                // Its ILM owns the other end.
+                inbound.closed().await;
+            }
+        };
+        let ended = citadel_io::time::timeout(ENDS_WITHIN, ended).await.is_ok();
+        Standstill {
+            accounts,
+            ended,
+            _held: held,
         }
     }
 
