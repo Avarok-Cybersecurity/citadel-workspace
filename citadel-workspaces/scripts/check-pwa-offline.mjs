@@ -40,7 +40,7 @@ const APP = `${ORIGIN}/?onboarding=0`;
 
 // The in-page agent's binary (src/lib/mobile-onboarding/agent-wasm-cache.ts): 14.7 MB, kept on
 // first use rather than precached. With no agent on /ws, a computer starts it (transport-choice.ts),
-// so this run is also the proof that an offline reload starts it again from the cache.
+// so this run is also the proof that an offline start takes it from the cache.
 const AGENT_WASM = /\/assets\/citadel_internal_service_wasm_agent_bg-[A-Za-z0-9_-]+\.wasm$/;
 const AGENT_WASM_CACHE = 'in-page-agent-wasm';
 
@@ -87,20 +87,20 @@ async function main() {
 
     browser = await chromium.launch();
     const context = await browser.newContext();
-    const page = await context.newPage();
+    const first = await context.newPage();
     const agentFailures = [];
-    page.on('console', (m) => { if (/in-page agent failed to start/.test(m.text())) agentFailures.push(m.text().slice(0, 200)); });
+    context.on('console', (m) => { if (/in-page agent failed to start/.test(m.text())) agentFailures.push(m.text().slice(0, 200)); });
     const agentBinaries = [];
     context.on('response', (r) => { if (AGENT_WASM.test(new URL(r.url()).pathname)) agentBinaries.push(r); });
 
-    await page.goto(APP, { waitUntil: 'load' });
+    await first.goto(APP, { waitUntil: 'load' });
 
     // Raced against a timeout, because `navigator.serviceWorker.ready` NEVER
     // SETTLES when no worker registers — it does not reject, so awaiting it
     // bare hangs forever. A gate that hangs is worse than one that fails: CI
     // sits until its job timeout with no diagnosis. Found by deleting sw.js to
     // check this script fails when it should, which it did not — it hung.
-    const activated = await page.evaluate(async () => {
+    const activated = await first.evaluate(async () => {
       const ready = navigator.serviceWorker.ready.then((registration) =>
         Boolean(registration.active));
       const timeout = new Promise((r) => setTimeout(() => r(false), 20_000));
@@ -120,18 +120,18 @@ async function main() {
     // The precache finishes asynchronously after activation. Going offline
     // before it completes tests a half-populated cache and fails for a reason
     // that has nothing to do with the app.
-    await page.waitForTimeout(1_000);
+    await first.waitForTimeout(1_000);
 
     // The first start keeps the binary; offline, the next start can only come from there.
     // Polled from Node (lib/pwa-offline-world.mjs): an async predicate never waited. Until the
     // first start has kept the binary, going offline cuts that start off mid-fetch.
-    const kept = await keptInCache(page, AGENT_WASM_CACHE, AGENT_WASM, 60_000);
+    const kept = await keptInCache(first, AGENT_WASM_CACHE, AGENT_WASM, 60_000);
     record('the first start keeps the in-page agent binary', kept);
     agentBinaries.length = 0;
     agentFailures.length = 0;
     // Chromium's HTTP cache would also answer offline, which a phone evicts at will. Empty it, so
     // the only copy left to start from is the one this app kept.
-    const cdp = await context.newCDPSession(page);
+    const cdp = await context.newCDPSession(first);
     await cdp.send('Network.clearBrowserCache');
 
     let told = false;
@@ -139,10 +139,17 @@ async function main() {
     // service worker's own fetches, so with the server up a cache miss was still served.
     await context.setOffline(true);
     await server.stop();
-    const offlineResponse = await page.reload({ waitUntil: 'domcontentloaded' }).catch(() => null);
+    // Opened again, not reloaded: a chunk the first page was still fetching fails as the network
+    // goes, the app reloads itself for it (main.tsx, vite:preloadError), and a reload asked for in
+    // the same moment is aborted.
+    await first.close();
+    const page = await context.newPage();
+    let refused = '';
+    const offlineResponse = await page.goto(APP, { waitUntil: 'domcontentloaded' })
+      .catch((error) => { refused = error.message.split('\n')[0]; return null; });
 
     record('the app still loads with no connection', offlineResponse !== null,
-      offlineResponse ? `served ${offlineResponse.status()} from cache` : 'navigation failed');
+      offlineResponse ? `served ${offlineResponse.status()} from cache` : `navigation failed: ${refused}`);
 
     if (offlineResponse) {
       // A 200 from the cache is not the same as a working app: the shell has to
