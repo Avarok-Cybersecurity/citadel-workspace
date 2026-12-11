@@ -7,7 +7,9 @@ import { ThemeProvider } from 'next-themes';
 import { LookSync } from '@/components/theme/LookSync';
 import { LookManager } from '@/components/theme/manager/LookManager';
 import { WorkspaceLookControls } from '@/components/theme/manager/WorkspaceLookControls';
+import { useEffect, useState } from 'react';
 import { IncomingCallCard } from '@/components/call/IncomingCallCard';
+import { CallStage } from '@/components/call/CallStage';
 import { MemoryRouter } from 'react-router-dom';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { WorkspaceProvider } from '@/contexts/WorkspaceContext';
@@ -70,7 +72,65 @@ function SpacePage() {
   );
 }
 
+/** A camera pointed at something bright: the hardest thing a call's controls and name plates sit over. */
+function brightStream(top, bottom) {
+  const canvas = document.createElement('canvas');
+  canvas.width = 640; canvas.height = 360;
+  const ctx = canvas.getContext('2d');
+  const paint = () => {
+    const fill = ctx.createLinearGradient(0, 0, 0, 360);
+    fill.addColorStop(0, top); fill.addColorStop(1, bottom);
+    ctx.fillStyle = fill; ctx.fillRect(0, 0, 640, 360);
+  };
+  paint();
+  const timer = setInterval(paint, 200);
+  return { stream: canvas.captureStream(5), stop: () => clearInterval(timer) };
+}
+
+const VIDEO = { audio: true, video: true };
+const CALL = {
+  callId: 'c1', status: 'active', home: { kind: 'direct' }, outgoing: true, caller: null, selfMedia: VIDEO, selfSpeaking: false, reason: null,
+  participants: new Map([
+    [2n, { cid: 2n, username: 'ada', status: 'active', media: VIDEO, speaking: true }],
+    [3n, { cid: 3n, username: 'grace', status: 'active', media: VIDEO, speaking: false }],
+  ]),
+};
+
+/** A call in progress, docked above its conversation, every camera on something bright. */
+function CallInProgress() {
+  const [streams, setStreams] = useState(null);
+  useEffect(() => {
+    const mine = brightStream('#ffffff', '#f4f4f4');
+    const ada = brightStream('#ffffff', '#ffe9a8');
+    const grace = brightStream('#eaf6ff', '#ffffff');
+    setStreams({ local: mine.stream, remote: new Map([[2n, ada.stream], [3n, grace.stream]]) });
+    return () => { mine.stop(); ada.stop(); grace.stop(); };
+  }, []);
+  return (
+    // The page scrolls: a stage of three tiles and a whole conversation are taller than a window, and
+    // squeezing the conversation into what is left would clip it, which is this scenario's doing, not the app's.
+    <div className="bg-background" data-testid="call-scenario">
+      {streams !== null && (
+        <CallStage call={CALL} selfUsername="me" localStream={streams.local} remoteStreams={streams.remote}
+          onToggleMic={NOTHING} onToggleCamera={NOTHING} onToggleScreenShare={NOTHING} onLeave={NOTHING} />
+      )}
+      <div style={{ height: '100vh' }}><NodeChatPane /></div>
+    </div>
+  );
+}
+
+/** A floating card with no scrim under it, over the brightest thing a page can hold: a white picture. */
+function CallOverWhite() {
+  return (
+    <div style={{ height: '100vh', background: '#ffffff' }} data-testid="white-backdrop">
+      <IncomingCallCard callerName="Ada Lovelace" callerUsername="ada" media={{ audio: true, video: true }} roomName="Engine room" onAccept={NOTHING} onDecline={NOTHING} />
+    </div>
+  );
+}
+
 export const LOOK_SCENARIOS = {
+  'call-over-white': () => <CallOverWhite />,
+  'call-in-progress': () => <CallInProgress />,
   'app-space-page': () => <SpacePage />,
   'look-manager': () => <Manager canEdit />,
   'look-manager-member': () => <Manager canEdit={false} />,

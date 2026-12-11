@@ -6,6 +6,7 @@
  * these run in the default look and ask for the other two by name.
  */
 import assert from 'node:assert/strict';
+import { paintedContrast } from './painted-contrast.mjs';
 
 const LOOKS = [['the default look', ''], ['classic', '&material=classic'], ['solid', '&material=solid'], ['glass, Prism', '&material=glass&strength=prism']];
 
@@ -52,4 +53,50 @@ async function theSwitcherChevronSitsBesideTheName({ page, url }) {
   assert.ok(m.gap >= 0 && m.gap <= 24, `the chevron is ${m.gap.toFixed(0)}px from the name (the name is ${m.nameWidth.toFixed(0)}px wide)`);
 }
 
-export const LOOK_CHECKS = { aPageIsAsTallAsItsPanelInEveryLook, theSwitcherChevronSitsBesideTheName };
+const AA = 4.5;
+const AA_LARGE = 3;
+/** A floating layer in each place it is hardest to read: a modal dialog, and a card with no scrim over a white picture. */
+const FLOATING = [['bug-report-dialog', '[role="dialog"][data-surface="float"]'], ['call-over-white', '[data-surface="float"]']];
+
+/**
+ * Floating layers are translucent, and their text is readable as painted.
+ *
+ * Every other check in this sweep runs with prefers-reduced-motion, and under that preference (and
+ * Lite motion, which is what a CI runner's four cores choose) the look makes floating layers
+ * opaque on purpose. So the sweep's axe pass has only ever seen opaque dialogs, and says nothing
+ * about translucent ones. This check takes the preference away, and then refuses to pass unless the
+ * layer it measures really is see-through: opacity below 1, the opacity the rules derived, a
+ * backdrop filter on it, and a painted colour that is not the plain tint. Then it reads contrast off
+ * the pixels (painted-contrast.mjs), because nothing computed can.
+ *
+ * Pixels are read in Chromium only. Playwright's WebKit does not paint backdrop-filter into a
+ * screenshot at all (a 1%-black box with brightness(0.2) over white captures as white), so its
+ * pixels are not what Safari shows; there the layer is still required to be translucent.
+ */
+async function floatingLayersAreTranslucentAndReadableAsPainted({ page, url }) {
+  const paints = page.context().browser().browserType().name() === 'chromium';
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  try {
+    for (const [scenario, selector] of FLOATING) {
+      await page.goto(url(scenario));
+      await page.locator(selector).first().waitFor({ state: 'visible' });
+      await settled(page);
+      await page.waitForTimeout(400); // the layer's own entrance, which ends at full opacity
+      const tier = await page.evaluate(() => [...document.documentElement.classList].filter((c) => c === 'lite-motion' || c === 'reduce-motion'));
+      assert.deepEqual(tier, [], `${scenario}: the page is on a motion tier that makes floating layers opaque, so this would measure a solid card`);
+      const m = await paintedContrast(page, selector);
+      assert.ok(m.alpha < 1, `${scenario}: the floating layer is opaque (background alpha ${m.alpha}); a translucent one is what this check exists to measure`);
+      assert.ok(Math.abs(m.alpha - m.declared) < 0.005, `${scenario}: the layer paints at ${m.alpha}, not the ${m.declared} the look derived`);
+      assert.notEqual(m.backdrop, 'none', `${scenario}: the layer is see-through with no backdrop filter, which puts sharp text behind text`);
+      assert.match(m.backdrop, /contrast\(0\.5\) brightness/, `${scenario}: the backdrop guard is missing from ${m.backdrop}`);
+      assert.ok(m.texts.length >= 3, `${scenario}: only ${m.texts.length} piece(s) of text were found to measure`);
+      if (!paints) continue;
+      const low = m.texts.filter((t) => t.ratio < (t.large ? AA_LARGE : AA));
+      assert.deepEqual(low.map((t) => `"${t.text}" ${t.ratio.toFixed(2)}`), [], `${scenario}: text on the translucent layer is below AA as painted`);
+    }
+  } finally {
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+  }
+}
+
+export const LOOK_CHECKS = { aPageIsAsTallAsItsPanelInEveryLook, theSwitcherChevronSitsBesideTheName, floatingLayersAreTranslucentAndReadableAsPainted };
