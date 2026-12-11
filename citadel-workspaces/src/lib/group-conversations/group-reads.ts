@@ -7,6 +7,9 @@
  * else is dropped. The server does not echo a body to its sender, so our own position is recorded
  * here when we send it, which is what lets the pacing skip a position already sent.
  *
+ * Kept per account across a reload (group-read-store), and forgotten when the group goes away for
+ * this account: ended, removed from, or left.
+ *
  * Never a notice: a read position emits no `group:message-received`, so it moves no unread count,
  * no bell and no push.
  */
@@ -16,6 +19,7 @@ import type { GroupMember } from '@/types/group';
 import { createChannelSignals, type ChannelSignals } from './channel-signals';
 import { encodeGroupRead } from './group-read-codec';
 import type { GroupReadEvent } from './peer-group-read-inbound';
+import { currentAccount, forgetGroupReads, keepGroupReads, loadGroupReads, type KeptRead } from './group-read-store';
 
 /** The peer groups' read positions; the typing half of ChannelSignals is unused here. */
 export const peerGroupReads: ChannelSignals = createChannelSignals();
@@ -28,11 +32,46 @@ export function applyGroupRead(signals: ChannelSignals, members: readonly GroupM
   else signals.moveCursor(event.groupId, { member: reader.username, upto_message_id: event.upto });
 }
 
+function keep(groupId: string): void {
+  const _kept: Promise<void> = keepGroupReads(groupId, [...peerGroupReads.cursors(groupId)]);
+}
+
+function forget(groupId: string): void {
+  peerGroupReads.replaceCursors(groupId, []);
+  const _forgotten: Promise<void> = forgetGroupReads(groupId);
+}
+
+/**
+ * Puts the kept positions back under the ones already held: a position that arrived while the
+ * read was in flight is newer than anything on disk. Not filtered by the roster, which may not be
+ * loaded yet after a reload: the faces are drawn for current members only (seen-by-placement).
+ */
+export async function restoreGroupReads(groupId: string): Promise<void> {
+  const kept: KeptRead[] = await loadGroupReads(groupId);
+  const live: ReadonlyMap<string, string> = peerGroupReads.cursors(groupId);
+  const merged: Map<string, string> = new Map(kept.filter(([member]: KeptRead): boolean => !live.has(member)));
+  for (const [member, upto] of live) merged.set(member, upto);
+  peerGroupReads.replaceCursors(groupId, [...merged].map(([member, upto]: [string, string]) => ({ member, upto_message_id: upto })));
+}
+
 /** `membersOf` is the group store's roster, passed in because the store binds this (no import cycle). */
 export function bindGroupReads(membersOf: (groupId: string) => readonly GroupMember[]): () => void {
-  const onReceived = (event: GroupReadEvent): void => applyGroupRead(peerGroupReads, membersOf(event.groupId), event);
+  const onReceived = (event: GroupReadEvent): void => {
+    applyGroupRead(peerGroupReads, membersOf(event.groupId), event);
+    keep(event.groupId);
+  };
+  const onEnded = ({ groupId }: { groupId: string }): void => forget(groupId);
+  const onLeft = ({ groupId, memberCid }: { groupId: string; memberCid: bigint }): void => {
+    if (memberCid === currentAccount()) forget(groupId);
+  };
   eventEmitter.on('group:read-received', onReceived);
-  return (): void => { eventEmitter.off('group:read-received', onReceived); };
+  eventEmitter.on('group:deleted', onEnded);
+  eventEmitter.on('group:member-left', onLeft);
+  return (): void => {
+    eventEmitter.off('group:read-received', onReceived);
+    eventEmitter.off('group:deleted', onEnded);
+    eventEmitter.off('group:member-left', onLeft);
+  };
 }
 
 /** Tells the group's members how far we have read, or withdraws it (`upto` null); records it here once sent. */
@@ -45,4 +84,5 @@ export async function sendGroupRead(groupId: string, selfUsername: string, upto:
   debugLog('GroupReads', `sent a read position in ${groupId}`);
   if (upto === null) peerGroupReads.withdrawCursor(groupId, selfUsername);
   else peerGroupReads.moveCursor(groupId, { member: selfUsername, upto_message_id: upto });
+  keep(groupId);
 }

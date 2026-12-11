@@ -12,7 +12,7 @@ import { markGroupRead } from '@/lib/group-conversations/mark-group-read';
 import { fileTransferService } from '@/lib/file-transfer';
 import type { GroupConversation, GroupMember } from '@/types/group';
 import { groupLog } from './group-log';
-import { peerGroupReads, sendGroupRead } from '@/lib/group-conversations/group-reads';
+import { peerGroupReads, restoreGroupReads, sendGroupRead } from '@/lib/group-conversations/group-reads';
 import type { ChannelSignal } from '@/lib/group-conversations/channel-signals';
 import { subscribeToGroups } from '@/lib/group-conversations/group-store';
 import { groupHoldsForAway } from '@/lib/group-conversations/group-send-outcomes';
@@ -49,7 +49,7 @@ export function peerGroupChatIO(groupId: string): PeerGroupChatIO {
   const members = (): readonly GroupMember[] => getGroups().find((g: GroupConversation): boolean => g.id === groupId)?.members ?? [];
   return {
     log: groupLog(groupId),
-    restore: (): Promise<void> => restoreGroupTranscript(groupId),
+    restore: async (): Promise<void> => { await Promise.all([restoreGroupTranscript(groupId), restoreGroupReads(groupId)]); },
     send: (content: string, reply_to: string | null): Promise<void> => sendGroupMessageAnywhere(groupId, content, reply_to ?? undefined),
     react: (messageId: string, emoji: string): Promise<void> => reactInGroup(groupId, messageId, emoji),
     share: async (file: File): Promise<void> => { await sendGroupFile(groupId, file); },
