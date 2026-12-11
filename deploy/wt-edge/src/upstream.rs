@@ -1,0 +1,97 @@
+//! The edge's dial of a workspace's WebSocket, carrying what the workspace needs to treat the
+//! session like a browser's own socket: the page's `Origin` (so the workspace's cross-origin
+//! check still applies), and the client's address with the edge secret that vouches for it
+//! (plan D2; deploy/tenant-worker/control/http.mjs `edgeClientAddress` is the other end).
+
+use std::net::IpAddr;
+use std::sync::Arc;
+use std::time::Duration;
+
+use tokio::net::TcpStream;
+use tokio_tungstenite::tungstenite::client::IntoClientRequest;
+use tokio_tungstenite::tungstenite::http::HeaderValue;
+use tokio_tungstenite::tungstenite::Error as WsError;
+use tokio_tungstenite::{Connector, MaybeTlsStream, WebSocketStream};
+
+use crate::refusal::Refusal;
+
+/// The client's address, as the edge saw it.
+pub const CLIENT_ADDRESS_HEADER: &str = "x-citadel-edge-client-ip";
+/// The shared secret that makes `CLIENT_ADDRESS_HEADER` believable.
+pub const SECRET_HEADER: &str = "x-citadel-edge-secret";
+
+pub type Upstream = WebSocketStream<MaybeTlsStream<TcpStream>>;
+
+pub struct Dialer {
+    tls: Arc<rustls::ClientConfig>,
+    secret: HeaderValue,
+    timeout: Duration,
+}
+
+impl Dialer {
+    pub fn new(
+        tls: Arc<rustls::ClientConfig>,
+        secret: &str,
+        timeout: Duration,
+    ) -> Result<Self, String> {
+        let mut secret = HeaderValue::from_str(secret).map_err(|e| format!("EDGE_SECRET: {e}"))?;
+        secret.set_sensitive(true);
+        Ok(Self {
+            tls,
+            secret,
+            timeout,
+        })
+    }
+
+    /// Opens `url` for a session from `client` opened by a page at `origin` (none for a native
+    /// client). A refusal carries the workspace's own status, so the browser hears it.
+    pub async fn dial(
+        &self,
+        url: &str,
+        client: IpAddr,
+        origin: Option<&str>,
+    ) -> Result<Upstream, Refusal> {
+        let mut request = url.into_client_request().map_err(|_| Refusal::NotRelayed)?;
+        let headers = request.headers_mut();
+        if let Some(origin) = origin {
+            let origin =
+                HeaderValue::from_str(origin).map_err(|_| Refusal::UpstreamRefused(403))?;
+            headers.insert("origin", origin);
+        }
+        let address =
+            HeaderValue::from_str(&client.to_string()).expect("an IP address is a header value");
+        headers.insert(CLIENT_ADDRESS_HEADER, address);
+        headers.insert(SECRET_HEADER, self.secret.clone());
+
+        let connector = Connector::Rustls(self.tls.clone());
+        let dial =
+            tokio_tungstenite::connect_async_tls_with_config(request, None, true, Some(connector));
+        match tokio::time::timeout(self.timeout, dial).await {
+            Err(_) => Err(Refusal::UpstreamUnreachable),
+            Ok(Ok((stream, _response))) => Ok(stream),
+            Ok(Err(WsError::Http(response))) => {
+                Err(Refusal::UpstreamRefused(response.status().as_u16()))
+            }
+            Ok(Err(err)) => {
+                log::debug!("upstream {url} unreachable: {err}");
+                Err(Refusal::UpstreamUnreachable)
+            }
+        }
+    }
+}
+
+/// The edge's client TLS: the WebPKI roots, TLS 1.3 and 1.2 as the workspace's edge offers them,
+/// and the aws-lc-rs provider, which leads with the hybrid X25519MLKEM768 group (plan D3).
+pub fn client_tls() -> Result<Arc<rustls::ClientConfig>, String> {
+    let roots = rustls::RootCertStore {
+        roots: webpki_roots::TLS_SERVER_ROOTS.to_vec(),
+    };
+    let provider = Arc::new(rustls::crypto::aws_lc_rs::default_provider());
+    let mut config = rustls::ClientConfig::builder_with_provider(provider)
+        .with_safe_default_protocol_versions()
+        .map_err(|e| e.to_string())?
+        .with_root_certificates(roots)
+        .with_no_client_auth();
+    config.alpn_protocols = vec![b"http/1.1".to_vec()];
+    Ok(Arc::new(config))
+}

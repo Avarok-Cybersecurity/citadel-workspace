@@ -86,10 +86,23 @@ function copySources(source) {
   return sources;
 }
 
+/**
+ * A Dockerfile beside a crate that declares its own `[workspace]` (deploy/wt-edge) builds from its
+ * own directory against that one crate: the context's members are not in its build at all.
+ */
+function ownWorkspace(dockerfile, contextDir) {
+  for (let dir = dirname(dockerfile); dir !== contextDir && dir.startsWith(contextDir); dir = dirname(dir)) {
+    const manifest = join(dir, 'Cargo.toml');
+    if (existsSync(manifest) && /^\[workspace\]/m.test(readFileSync(manifest, 'utf8'))) return relative(ROOT, manifest);
+  }
+  return null;
+}
+
 const runsCargo = (source) => /^\s*RUN\b.*\bcargo\s+(build|check|test|clippy|install\s+--path)/m.test(source.replace(/\\\r?\n/g, ' '));
 
 const problems = [];
 const checked = [];
+const standalone = [];
 let memberCount = 0;
 
 for (const { context, searchDirs } of WORKSPACES) {
@@ -107,6 +120,13 @@ for (const { context, searchDirs } of WORKSPACES) {
     const rel = relative(ROOT, path);
     const source = readFileSync(path, 'utf8');
     if (!runsCargo(source)) continue;
+    const own = ownWorkspace(path, contextDir);
+    if (own) {
+      // A workspace with members of its own needs its own WORKSPACES entry, or they go unchecked.
+      if (membersOf(join(ROOT, own))) problems.push(`${rel}: builds ${own}, which has members; add it to WORKSPACES`);
+      else standalone.push(`${rel} (${own})`);
+      continue;
+    }
     checked.push(rel);
     const sources = copySources(source);
     for (const member of members) {
@@ -134,3 +154,4 @@ if (problems.length > 0) {
 }
 
 console.log(`All ${memberCount} workspace members are COPY'd into the ${checked.length} cargo images: ${checked.join(', ')}.`);
+if (standalone.length > 0) console.log(`Single-crate workspaces' own images: ${standalone.join(', ')}.`);
