@@ -1,17 +1,19 @@
 import type { ReactNode } from 'react';
 import type { ReplyableBubbleProps } from './types';
 import { BubbleFrame } from './BubbleFrame';
-import { BUBBLE_TEXT_ATTRIBUTE } from '@/components/chat/shared/bubble-menu/select-text';
+import { ChatText } from '@/components/chat/shared/chat-text/ChatText';
+import { formatOf } from '@/components/chat/shared/chat-text/chat-format';
 
 /**
- * A plain-text message, or -- given `children` -- what a message carries instead of text (a
+ * A text or markdown message, or -- given `children` -- what a message carries instead of text (a
  * shared file's card), which replaces the text and is not copied as it.
  */
 export function TextBubble({ children, ...props }: ReplyableBubbleProps & { children?: ReactNode }): JSX.Element {
-  // `pre-wrap` only wraps at EXISTING opportunities, and a pasted URL, path or hash has none: the
-  // box's `overflow-wrap: anywhere` (BUBBLE_BOX, in BubbleFrame) breaks it inside the bubble.
+  const { content, status } = props.message;
   const body: ReactNode = children ?? (
-    <p className="text-sm whitespace-pre-wrap" {...{ [BUBBLE_TEXT_ATTRIBUTE]: '' }}>{props.message.content}</p>
+    // Your own message that failed is drawn on the pale surface (getBubbleStyles), not on your colour.
+    <ChatText content={content} format={formatOf(props.message)} tone={props.isOwn && status !== 'failed' ? 'own' : 'peer'} />
   );
-  return <BubbleFrame {...props} body={body} copyText={children === undefined ? props.message.content : null} />;
+  // Copy gives the markdown as written: pasted into another composer, it renders the same.
+  return <BubbleFrame {...props} body={body} copyText={children === undefined ? content : null} />;
 }
