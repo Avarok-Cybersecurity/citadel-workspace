@@ -10,6 +10,7 @@ use super::engine::{store, to_peer, Change, Engine};
 use super::envelope::{raw_envelope, received, wire_bytes};
 use super::io::ConversationIo;
 use super::store_mutations::{Revised, Revision};
+use super::unsent::{mark_handed, mark_unsent};
 use citadel_internal_service_types::{
     Attachment, ConversationEventKind, ConversationMessage, LinkPreview, MessageStatus, MessageType,
 };
@@ -67,6 +68,7 @@ impl Engine {
             recipient_cid: peer,
             ..received(&envelope, out.content, timestamp)
         };
+        mark_unsent(io.kv(), cid, peer, &message.id).await?;
         if let Some(stored) = s
             .append(peer, &message, io.peer_username(cid, peer), io.now_ms())
             .await?
@@ -95,6 +97,7 @@ impl Engine {
         if message.status != MessageStatus::Failed || message.sender_cid != cid {
             return Err("Only a failed message you sent can be sent again".to_string());
         }
+        mark_unsent(io.kv(), cid, peer, id).await?;
         if let Some(pending) = s.set_status(peer, id, MessageStatus::Pending, None).await? {
             self.announce(
                 io,
@@ -107,7 +110,8 @@ impl Engine {
         self.transmit(io, cid, peer, &message).await
     }
 
-    /// Send `message` and record `sent` or `failed`; the caller holds the lock.
+    /// Send `message`, record `sent` or `failed`, and take it off the unsent list
+    /// (unsent.rs); the caller holds the lock.
     pub(super) async fn transmit(
         &self,
         io: &dyn ConversationIo,
@@ -122,6 +126,7 @@ impl Engine {
         let updated = store(io, cid)
             .set_status(peer, &message.id, status, error.clone())
             .await?;
+        mark_handed(io.kv(), cid, peer, &message.id).await?;
         if let Some(m) = &updated {
             self.announce(
                 io,

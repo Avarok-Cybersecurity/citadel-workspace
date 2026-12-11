@@ -44,30 +44,23 @@ impl<T: IOInterface + Sync, R: Ratchet> CitadelWorkspaceService<T, R> {
         Arc::new(self.clone())
     }
 
-    /// As an account is hosted: whose messages are kept here is noted, and, once per account, what
-    /// an older agent did not deliver is sent again (kernel/conversations/requeue.rs). In a task
-    /// of its own: both read the whole store, and the caller is answering a window.
+    /// At each start of the account's ILM: whose messages are kept here is noted, and what is still
+    /// to be delivered is handed back to ILM (kernel/conversations/requeue.rs). In a task of its
+    /// own: both read the whole store, and the caller is answering a window.
     pub(crate) fn look_over_conversations(&self, cid: u64) {
         let this = self.clone();
         drop(crate::rt::spawn(async move {
             if let Err(e) = this.conversations.note_history(&this, cid).await {
                 citadel_sdk::logging::warn!(target: "citadel", "[CONVERSATIONS] {cid}: whose messages are kept here was not noted: {e}");
             }
-            let mut held = match crate::kernel::ilm::held_chat_ids(cid, this.host_io()).await {
+            let held = match crate::kernel::ilm::held_chat_ids(cid, this.host_io()).await {
                 Ok(held) => held,
                 Err(e) => {
                     citadel_sdk::logging::warn!(target: "citadel", "[CONVERSATIONS] {cid}: ILM's queue could not be read; nothing handed back yet: {e}");
                     return;
                 }
             };
-            if let Err(e) = this
-                .conversations
-                .resume_pending(&this, cid, &mut held)
-                .await
-            {
-                citadel_sdk::logging::warn!(target: "citadel", "[CONVERSATIONS] {cid}: sending what was saved before the agent ended stopped: {e}");
-            }
-            if let Err(e) = this.conversations.requeue_once(&this, cid, &held).await {
+            if let Err(e) = this.conversations.hand_back(&this, cid, &held).await {
                 citadel_sdk::logging::warn!(target: "citadel", "[CONVERSATIONS] {cid}: handing undelivered messages back to ILM stopped: {e}");
             }
         }));

@@ -36,6 +36,7 @@ pub(crate) mod store_merge;
 pub(crate) mod store_mutations;
 mod store_rules;
 pub(crate) mod stored;
+mod unsent;
 
 pub(crate) use engine::Engine;
 pub(crate) use io::ConversationIo;
@@ -71,3 +72,6 @@ mod engine_tests_resume;
 #[cfg(test)]
 #[path = "engine_tests_scratchpad.rs"]
 mod engine_tests_scratchpad;
+#[cfg(test)]
+#[path = "engine_tests_unsent.rs"]
+mod engine_tests_unsent;

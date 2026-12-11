@@ -115,7 +115,7 @@ async fn a_message_an_older_ilm_let_go_of_is_handed_back_once() {
     agent.sent.lock().clear();
 
     let in_ilm: HashSet<String> = HashSet::from([held]);
-    assert_eq!(engine.requeue_once(&agent, ME, &in_ilm).await.unwrap(), 1);
+    assert_eq!(engine.hand_back(&agent, ME, &in_ilm).await.unwrap(), 1);
     assert_eq!(
         resent_ids(&agent),
         vec![lost.clone()],
@@ -124,10 +124,7 @@ async fn a_message_an_older_ilm_let_go_of_is_handed_back_once() {
 
     agent.sent.lock().clear();
     assert_eq!(
-        engine
-            .requeue_once(&agent, ME, &HashSet::new())
-            .await
-            .unwrap(),
+        engine.hand_back(&agent, ME, &HashSet::new()).await.unwrap(),
         0
     );
     assert!(agent.sent.lock().is_empty(), "the hand-back ran twice");
