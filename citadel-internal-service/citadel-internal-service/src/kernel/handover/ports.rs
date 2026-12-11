@@ -5,9 +5,11 @@
 use super::manifest::{digest, RecordDigest};
 use super::unsent::adopt_keeping_unsent;
 use super::Refusal;
+use crate::kernel::conversations::store_lifecycle::forget_account;
 use crate::kernel::files::AgentFiles;
 use crate::kernel::kept_files::accounts::Accounts;
 use crate::kernel::kept_files::removal::{self, received_by};
+use crate::kernel::kept_messages::give::AGENT;
 use crate::kernel::mailbox_keys::MailboxKeys;
 use async_trait::async_trait;
 use citadel_internal_service_types::{AccountRecordKey, HandoverRefusal, LeaseHolder};
@@ -71,6 +73,7 @@ impl<R: Ratchet> AccountsPort<R> {
         let received = received_by(self.backend.ledger(cid).as_ref(), self.me).await?;
         let removed = self.backend.delete_cnac_by_cid(cid).await;
         removed.map_err(|e| e.into_string())?;
+        forget_account(self.backend.ledger(AGENT).as_ref(), cid).await?;
         if let Some(files) = &self.files {
             removal::remove(files.as_ref(), received).await;
         }

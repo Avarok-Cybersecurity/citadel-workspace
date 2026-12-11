@@ -12,11 +12,27 @@ use uuid::Uuid;
 
 pub(crate) type KvResult<T> = Result<T, String>;
 
+/// A key with the value it is to have; `None`, no longer any.
+pub(crate) type Written = (String, Option<Vec<u8>>);
+
 pub(crate) trait ConversationKv: Send + Sync {
     fn get<'a>(&'a self, key: &'a str) -> BoxFuture<'a, KvResult<Option<Vec<u8>>>>;
     fn set<'a>(&'a self, key: &'a str, value: Vec<u8>) -> BoxFuture<'a, KvResult<()>>;
     fn delete<'a>(&'a self, key: &'a str) -> BoxFuture<'a, KvResult<()>>;
     fn keys(&self) -> BoxFuture<'_, KvResult<Vec<String>>>;
+    /// Writes all of `changes`: one after the other, in order, where the store cannot write them
+    /// together. An agent's own bucket does (`StoredKv`): a crash leaves none or every one.
+    fn change(&self, changes: Vec<Written>) -> BoxFuture<'_, KvResult<()>> {
+        Box::pin(async move {
+            for (key, value) in changes {
+                match value {
+                    Some(value) => self.set(&key, value).await?,
+                    None => self.delete(&key).await?,
+                }
+            }
+            Ok(())
+        })
+    }
 }
 
 /// A LocalDB bucket through the agent's own handlers (`HostIo::local_db`): bucket 0, the
@@ -125,6 +141,9 @@ impl ConversationKv for Arc<MemoryKv> {
     fn keys(&self) -> BoxFuture<'_, KvResult<Vec<String>>> {
         self.as_ref().keys()
     }
+    fn change(&self, changes: Vec<Written>) -> BoxFuture<'_, KvResult<()>> {
+        self.as_ref().change(changes)
+    }
 }
 
 /// A store in memory, for tests.
@@ -151,5 +170,15 @@ impl ConversationKv for MemoryKv {
     fn keys(&self) -> BoxFuture<'_, KvResult<Vec<String>>> {
         let keys = self.0.lock().keys().cloned().collect();
         Box::pin(async move { Ok(keys) })
+    }
+    fn change(&self, changes: Vec<Written>) -> BoxFuture<'_, KvResult<()>> {
+        let mut values = self.0.lock();
+        for (key, value) in changes {
+            let _before = match value {
+                Some(value) => values.insert(key, value),
+                None => values.remove(&key),
+            };
+        }
+        Box::pin(async { Ok(()) })
     }
 }

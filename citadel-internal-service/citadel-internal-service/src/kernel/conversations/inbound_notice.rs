@@ -5,9 +5,7 @@ use super::command::Envelope;
 use super::engine::{preferences, store, Change, Engine};
 use super::envelope::received;
 use super::io::ConversationIo;
-use citadel_internal_service_types::{
-    ConversationEventKind, ConversationMessage, MessageStatus, MessageType,
-};
+use citadel_internal_service_types::{ConversationMessage, MessageStatus, MessageType};
 
 impl Engine {
     pub(super) async fn screenshot(
@@ -49,10 +47,8 @@ impl Engine {
                 .await
         };
         match appended {
-            Ok(Some(metadata)) => {
-                let mut change = Change::message(ConversationEventKind::Appended, message);
-                change.metadata = Some(metadata);
-                self.announce(io, cid, peer, change).await;
+            Ok(Some(stored)) => {
+                self.announce(io, cid, peer, Change::appended(stored)).await;
                 true
             }
             Ok(None) => true,

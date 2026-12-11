@@ -163,6 +163,11 @@ pub struct ConversationMessage {
     #[serde(default)]
     #[cfg_attr(feature = "typescript", ts(optional))]
     pub virtual_path: Option<String>,
+    /// When this device stored it (Unix milliseconds), which is later than `timestamp` for a
+    /// message that waited for the device. Absent from one stored before this was kept.
+    #[serde(default)]
+    #[cfg_attr(feature = "typescript", ts(optional))]
+    pub stored_at: Option<f64>,
 }
 
 /// What a window may change on a message it did not author the content of:

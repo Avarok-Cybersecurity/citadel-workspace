@@ -55,6 +55,7 @@ pub mod identity;
 pub(crate) mod ilm;
 mod inbound_connect;
 pub(crate) mod kept_files;
+pub(crate) mod kept_messages;
 pub mod kept_sessions;
 pub(crate) mod link_preview;
 pub(crate) mod media;
@@ -190,6 +191,9 @@ pub struct CitadelWorkspaceService<T, R: Ratchet> {
     /// The file a page is moving here from its browser (kernel/kept_files).
     #[cfg(not(target_arch = "wasm32"))]
     pub(crate) taking: Arc<kept_files::take::Slot>,
+    /// The conversation it is moving here (kernel/kept_messages).
+    #[cfg(not(target_arch = "wasm32"))]
+    pub(crate) gathering: Arc<kept_messages::take::Slot>,
     /// How a received file is opened or shown in the system file manager
     /// (requests/file/os_launcher.rs). The binary states it; there is no default.
     pub(crate) os_launcher: Arc<dyn OsLauncher>,
@@ -266,6 +270,8 @@ impl<T, R: Ratchet> Clone for CitadelWorkspaceService<T, R> {
             browser_transfers: self.browser_transfers.clone(),
             #[cfg(not(target_arch = "wasm32"))]
             taking: self.taking.clone(),
+            #[cfg(not(target_arch = "wasm32"))]
+            gathering: self.gathering.clone(),
             os_launcher: self.os_launcher.clone(),
             server_certificate: self.server_certificate,
             server_frames: self.server_frames.clone(),
@@ -332,6 +338,8 @@ impl<T: IOInterface, R: Ratchet> CitadelWorkspaceService<T, R> {
             browser_transfers,
             #[cfg(not(target_arch = "wasm32"))]
             taking: Arc::default(),
+            #[cfg(not(target_arch = "wasm32"))]
+            gathering: Arc::default(),
             os_launcher,
             server_certificate,
             server_frames: Arc::new(multipath::ServerFrameRoutes::new(

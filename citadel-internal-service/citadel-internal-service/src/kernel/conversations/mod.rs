@@ -8,13 +8,18 @@
 
 pub(crate) mod acknowledged;
 pub(crate) mod cbor;
+pub(crate) mod changes;
 pub(crate) mod command;
+mod elsewhere;
 pub(crate) mod engine;
 mod envelope;
+pub(crate) mod history_note;
 mod inbound;
 mod inbound_notice;
 pub(crate) mod io;
 pub(crate) mod kv;
+#[cfg(not(target_arch = "wasm32"))]
+pub(crate) mod merge;
 mod missed_call;
 mod outbound;
 mod outbound_more;
@@ -25,7 +30,9 @@ mod requests_read;
 pub(crate) mod requeue;
 pub(crate) mod retention;
 pub(crate) mod store;
-mod store_lifecycle;
+pub(crate) mod store_lifecycle;
+#[cfg(not(target_arch = "wasm32"))]
+pub(crate) mod store_merge;
 pub(crate) mod store_mutations;
 mod store_rules;
 pub(crate) mod stored;
@@ -34,8 +41,11 @@ pub(crate) use engine::Engine;
 pub(crate) use io::ConversationIo;
 
 #[cfg(test)]
+pub(crate) mod two_agents;
+
+#[cfg(test)]
 #[path = "engine_fake.rs"]
-mod engine_fake;
+pub(crate) mod engine_fake;
 #[cfg(test)]
 #[path = "engine_tests.rs"]
 mod engine_tests;
@@ -45,6 +55,9 @@ mod engine_tests_card;
 #[cfg(test)]
 #[path = "engine_tests_delivery.rs"]
 mod engine_tests_delivery;
+#[cfg(test)]
+#[path = "engine_tests_elsewhere.rs"]
+mod engine_tests_elsewhere;
 #[cfg(test)]
 #[path = "engine_tests_notices.rs"]
 mod engine_tests_notices;

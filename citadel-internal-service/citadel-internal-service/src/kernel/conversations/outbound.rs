@@ -67,12 +67,11 @@ impl Engine {
             recipient_cid: peer,
             ..received(&envelope, out.content, timestamp)
         };
-        if let Some(metadata) = s
+        if let Some(stored) = s
             .append(peer, &message, io.peer_username(cid, peer), io.now_ms())
             .await?
         {
-            let mut change = Change::message(ConversationEventKind::Appended, message.clone());
-            change.metadata = Some(metadata);
+            let mut change = Change::appended(stored);
             change.request_id = out.request_id;
             self.announce(io, cid, peer, change).await;
         }
@@ -90,7 +89,7 @@ impl Engine {
         let _held = self.lock(cid, peer).await;
         let s = store(io, cid);
         let Some((_, page, index)) = s.find(peer, id).await? else {
-            return Err(format!("No message {id} in this conversation"));
+            return Err(self.missing(io, cid, peer, id).await?);
         };
         let message = page.messages[index].clone();
         if message.status != MessageStatus::Failed || message.sender_cid != cid {
@@ -167,7 +166,7 @@ impl Engine {
         let message = match store(io, cid).revise(peer, id, cid, revision, now).await? {
             Revised::Applied(m) => *m,
             Revised::NotSender => return Err("Only the sender may change a message".to_string()),
-            Revised::Unknown => return Err(format!("No message {id} in this conversation")),
+            Revised::Unknown => return Err(self.missing(io, cid, peer, id).await?),
         };
         self.announce(io, cid, peer, Change::message(kind, message.clone()))
             .await;

@@ -36,6 +36,7 @@ pub use app_session::*;
 mod handover;
 mod identity;
 mod kept_files;
+mod kept_messages;
 mod link_preview;
 pub use identity::*;
 pub use link_preview::{
@@ -113,6 +114,10 @@ pub use held_transfers::{
 pub use kept_files::{
     KeptFile, KeptFileName, KeptFileSettled, KeptFileTaken, KeptFiles, KeptFilesAnswer,
     KeptFilesStep,
+};
+pub use kept_messages::{
+    EarlierMessages, KeptConversation, KeptMessages, KeptMessagesAnswer, KeptMessagesStep,
+    KeptMessagesTaken, KeptRecord,
 };
 pub use multi_window::{
     AgentCapabilities, AttachProof, ClientCapabilities, SendReliableAccepted, SessionAttached,
@@ -423,6 +428,9 @@ pub struct ServiceConnectionAccepted {
     /// agent that does not say: those files stay in the browser.
     #[serde(default)]
     pub takes_kept_files: bool,
+    /// The same for the conversations a browser kept (`KeptMessages`).
+    #[serde(default)]
+    pub takes_kept_messages: bool,
 }
 
 impl ServiceConnectionAccepted {
@@ -449,6 +457,7 @@ impl ServiceConnectionAccepted {
             link_previews,
             types_hash: TYPES_HASH.to_string(),
             takes_kept_files: cfg!(not(target_arch = "wasm32")),
+            takes_kept_messages: cfg!(not(target_arch = "wasm32")),
         })
     }
 }
@@ -1425,6 +1434,7 @@ pub enum InternalServiceResponse {
     HeldFileTransfersSuccess(HeldFileTransfersSuccess),
     HeldFileTransfersFailure(HeldFileTransfersFailure),
     KeptFiles(KeptFiles),
+    KeptMessages(KeptMessages),
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone, RequestId)]
@@ -2661,6 +2671,12 @@ pub enum InternalServiceRequest {
         request_id: Uuid,
         step: KeptFilesStep,
     },
+    /// Moves the conversations a browser kept to the installed agent (docs/AGENT-HANDOVER.md,
+    /// "Conversations"). Answered with `KeptMessages`.
+    KeptMessages {
+        request_id: Uuid,
+        step: KeptMessagesStep,
+    },
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone)]
@@ -2996,7 +3012,8 @@ impl InternalServiceRequest {
             //   *AccountRecords /
             //   GetWriterLease         — the agent's handover (kernel/handover): every
             //                            account at once, gated to an admitted page.
-            //   KeptFiles              — the same handover's files.
+            //   KeptFiles /
+            //   KeptMessages           — the same handover's files and conversations.
             //   Update*                — the agent's own updater: no session's
             //                            (kernel/updates); UpdateInstallResult is
             //                            gated by the launch token.
@@ -3035,6 +3052,7 @@ impl InternalServiceRequest {
             | Self::ImportAccountRecords { .. }
             | Self::GetWriterLease { .. }
             | Self::KeptFiles { .. }
+            | Self::KeptMessages { .. }
             | Self::UpdateGetStatus { .. }
             | Self::UpdateCheckNow { .. }
             | Self::UpdateApply { .. }

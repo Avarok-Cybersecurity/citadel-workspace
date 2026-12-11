@@ -114,13 +114,15 @@ async fn a_conversation_is_deleted_only_by_its_owner() {
     let s = store(&kv);
     append(&s, &message("a", PEER, 1.0, MessageStatus::Delivered)).await;
     assert!(
-        !Store { kv: &kv, own: 777 }.delete(PEER).await.unwrap(),
+        !Store { kv: &kv, own: 777 }.delete(PEER, 1.0).await.unwrap(),
         "another account deleted it"
     );
-    assert!(s.delete(PEER).await.unwrap());
+    assert!(s.delete(PEER, 1.0).await.unwrap());
+    // What is left says when it was cleared, so that no copy another agent has comes back.
+    let left = kv.keys().await.unwrap();
     assert!(
-        kv.keys().await.unwrap().is_empty(),
-        "records were left behind"
+        left.iter().all(|key| key.ends_with("_changes")),
+        "records were left behind: {left:?}"
     );
 }
 

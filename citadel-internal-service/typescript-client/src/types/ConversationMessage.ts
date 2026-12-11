@@ -15,4 +15,8 @@ export type ConversationMessage = { id: string, content: string, sender_cid: big
  * The sender's card for a link in `content`. What the sender said the page is: a window
  * shows the link's own domain beside it.
  */
-link_preview?: LinkPreview, transfer_id?: string, file_name?: string, file_size?: number, file_type?: string, file_thumbnail?: string, transfer_mode?: TransferMode, transfer_state?: TransferState, transfer_progress?: number, virtual_path?: string, };
+link_preview?: LinkPreview, transfer_id?: string, file_name?: string, file_size?: number, file_type?: string, file_thumbnail?: string, transfer_mode?: TransferMode, transfer_state?: TransferState, transfer_progress?: number, virtual_path?: string, /**
+ * When this device stored it (Unix milliseconds), which is later than `timestamp` for a
+ * message that waited for the device. Absent from one stored before this was kept.
+ */
+stored_at?: number, };

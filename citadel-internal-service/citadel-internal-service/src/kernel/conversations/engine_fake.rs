@@ -4,22 +4,27 @@
 use super::command::{self, Envelope, Inbound};
 use super::engine::store;
 use super::io::ConversationIo;
-use super::kv::{ConversationKv, KvResult, MemoryKv};
+use super::kv::{ConversationKv, KvResult, MemoryKv, Written};
 use super::outbound::Outgoing;
 use crate::kernel::notices::decide::NoticeSource;
 use citadel_internal_service_types::{
-    ConversationEventKind, InternalServiceResponse, MessageNotification, MessageStatus, MessageType,
+    ConversationEventKind, InternalServiceResponse, LeaseHolder, MessageNotification,
+    MessageStatus, MessageType,
 };
 use futures::future::BoxFuture;
 use parking_lot::Mutex;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 
-pub(super) const ME: u64 = 1001;
-pub(super) const PEER: u64 = 2002;
+pub(crate) const ME: u64 = 1001;
+pub(crate) const PEER: u64 = 2002;
 
 #[derive(Default)]
-pub(super) struct FakeAgent {
+pub(crate) struct FakeAgent {
     pub kv: YieldingKv,
+    /// The account's own values.
+    pub account: std::sync::Arc<MemoryKv>,
+    /// This is the agent inside a page, not the installed one.
+    pub in_page: AtomicBool,
     pub published: Mutex<Vec<InternalServiceResponse>>,
     pub notices: Mutex<Vec<NoticeSource>>,
     pub sent: Mutex<Vec<Vec<u8>>>,
@@ -37,7 +42,7 @@ pub(super) struct FakeAgent {
 /// MemoryKv that yields to the scheduler on every call, so concurrent writers
 /// genuinely interleave at each await -- which is what the lock must survive.
 #[derive(Default)]
-pub(super) struct YieldingKv(pub MemoryKv, pub AtomicBool);
+pub(crate) struct YieldingKv(pub MemoryKv, pub AtomicBool);
 
 impl ConversationKv for YieldingKv {
     fn get<'a>(&'a self, key: &'a str) -> BoxFuture<'a, KvResult<Option<Vec<u8>>>> {
@@ -61,11 +66,26 @@ impl ConversationKv for YieldingKv {
     fn keys(&self) -> BoxFuture<'_, KvResult<Vec<String>>> {
         Box::pin(async move { self.0.keys().await })
     }
+    fn change(&self, changes: Vec<Written>) -> BoxFuture<'_, KvResult<()>> {
+        Box::pin(async move {
+            tokio::task::yield_now().await;
+            self.0.change(changes).await
+        })
+    }
 }
 
 impl ConversationIo for FakeAgent {
     fn kv(&self) -> &dyn ConversationKv {
         &self.kv
+    }
+    fn account_kv(&self, _cid: u64) -> Box<dyn ConversationKv> {
+        Box::new(self.account.clone())
+    }
+    fn me(&self) -> LeaseHolder {
+        match self.in_page.load(Ordering::SeqCst) {
+            true => LeaseHolder::InPageAgent,
+            false => LeaseHolder::InstalledAgent,
+        }
     }
     fn publish(&self, _cid: u64, response: InternalServiceResponse) -> usize {
         self.published.lock().push(response);
@@ -154,7 +174,7 @@ impl FakeAgent {
     }
 }
 
-pub(super) fn from_peer(bytes: Vec<u8>) -> MessageNotification {
+pub(crate) fn from_peer(bytes: Vec<u8>) -> MessageNotification {
     MessageNotification {
         message: bytes,
         cid: ME,
@@ -163,7 +183,7 @@ pub(super) fn from_peer(bytes: Vec<u8>) -> MessageNotification {
     }
 }
 
-pub(super) fn chat(id: &str, text: &str) -> Vec<u8> {
+pub(crate) fn chat(id: &str, text: &str) -> Vec<u8> {
     let envelope = Envelope {
         sender_cid: PEER,
         recipient_cid: ME,
@@ -180,7 +200,7 @@ pub(super) fn chat(id: &str, text: &str) -> Vec<u8> {
     command::messaging_layer(command::message_layer(text, 5.0), &envelope)
 }
 
-pub(super) fn outgoing(text: &str) -> Outgoing {
+pub(crate) fn outgoing(text: &str) -> Outgoing {
     Outgoing {
         content: text.into(),
         message_type: MessageType::Text,
@@ -194,7 +214,7 @@ pub(super) fn outgoing(text: &str) -> Outgoing {
     }
 }
 
-pub(super) async fn status_of(agent: &FakeAgent, id: &str) -> Option<MessageStatus> {
+pub(crate) async fn status_of(agent: &FakeAgent, id: &str) -> Option<MessageStatus> {
     let (_, page, index) = store(agent, ME).find(PEER, id).await.unwrap()?;
     Some(page.messages[index].status)
 }

@@ -50,4 +50,8 @@ types_hash: string,
  * This agent takes the files a browser kept while it was away (`KeptFiles`). False from an
  * agent that does not say: those files stay in the browser.
  */
-takes_kept_files: boolean, };
+takes_kept_files: boolean, 
+/**
+ * The same for the conversations a browser kept (`KeptMessages`).
+ */
+takes_kept_messages: boolean, };

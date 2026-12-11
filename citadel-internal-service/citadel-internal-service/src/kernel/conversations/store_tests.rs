@@ -35,6 +35,7 @@ fn message(id: &str, from: u64, at: f64, status: MessageStatus) -> ConversationM
         transfer_state: None,
         transfer_progress: None,
         virtual_path: None,
+        stored_at: None,
     }
 }
 

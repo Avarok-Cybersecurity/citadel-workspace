@@ -209,6 +209,37 @@ they follow once the accounts have moved, by one request, `KeptFiles` (kernel/ke
 - While the browser has the account, objects the installed agent holds for peers cannot be read
   by them.
 
+**Conversations.** Each agent keeps what was said while it had the account, in its own store,
+and the account records do not carry that. Once the accounts are with the installed agent the
+browser's conversations follow, by one request, `KeptMessages` (kernel/kept_messages,
+`moveKeptMessages` in `transport/kept-messages.ts`).
+
+- For each conversation: the standby reads out its stored records, about 1 MiB at a time; the
+  installed agent gathers them, checks their digest, merges them into its own
+  (kernel/conversations/merge.rs), stores the result in one write and reads it back. Then one
+  mirror, and only then does the standby remove its copy, if that is still what was taken. Cut
+  short at any step, the next move starts the conversation over, and merging it twice changes
+  nothing. With nothing new the move is one empty list.
+- A message is one by its id. Of two copies the one further along wins in each respect: delivery,
+  the last edit, each person's reaction, a file's transfer. Messages are in the order of their
+  time, then their number, then their id.
+- What was deleted or cleared at either agent is gone from both. Beside its messages a
+  conversation keeps the ids of those deleted and when it was last cleared
+  (kernel/conversations/changes.rs); a copy *stored* by then is cleared, so one that was sent
+  before a clear and arrived after it stays.
+- An edit, a deletion, a reaction or a receipt that comes for a message the other agent has is
+  kept there too, and applied when the two are brought together, by the rules it would have met.
+- The browser cannot read the installed agent's store. That agent therefore notes, in the
+  account's own values, which peers it has conversations with (kernel/conversations/
+  history_note.rs), and the mirror brings the note. When the browser takes over, each page of
+  such a conversation says that earlier messages are with the installed agent (`earlier`), and
+  the list names those it has nothing of itself (`with_installed_agent`). An agent from before
+  the note leaves none, and then the page says they may be.
+- An agent that takes conversations says so as it greets (`takes_kept_messages`). With an older
+  one they stay in the browser, untouched, until it is updated.
+- Nothing of this passes a server: the page carries the records between its own worker and the
+  agent on loopback, behind the same Origin check as the accounts.
+
 ## 5. Security
 
 - Export, import and the lease are answered only on a connection whose handshake carried an
@@ -245,6 +276,12 @@ they follow once the accounts have moved, by one request, `KeptFiles` (kernel/ke
   `tests/a_takeover_leaves_word_in_each_account.rs`; ILM:
   `tests/numbering_anew_survives_a_stop_at_any_write.rs`, `tests/an_agent_that_comes_back_goes_on.rs`,
   `tests/a_message_queued_during_a_move_goes_after_it.rs`.
+- E2E, conversations (`e2e/history-handover.mjs`): messages on both sides of a stop, two of them
+  after the browser's last copy, with an edit,
+  a reaction and a deletion in the browser for messages the stopped agent had; one conversation
+  after the move, the same after the agent restarts, said to be with the agent when it stops
+  again; cleared in the browser, then gone from the agent; gone from its disk with the account.
+  Unit: the merge's rules (kernel/conversations/merge_tests.rs), moves cut short at each step.
 - Negative controls: the lease check removed (a worker starts beside the agent's lease, which
   the e2e must catch), the merge preferring the older generation, the mirror removed (the
   browser cannot continue).

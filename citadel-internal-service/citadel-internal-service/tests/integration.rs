@@ -67,6 +67,7 @@ mod a_browser_payload_is_removed_when_its_transfer_ends;
 mod a_call_survives_a_lost_direct_path;
 mod a_chat_level_change_reconnects_at_the_new_level;
 mod a_crossed_open_after_registering_keeps_its_channel;
+mod a_deleted_account_takes_its_conversations_with_it;
 mod a_device_joins_by_pairing;
 mod a_device_offline_receives_its_mailbox;
 mod a_device_takes_over_as_primary;

@@ -2,24 +2,30 @@
 //! and listing an account's conversations. Ported from message-page-delete.ts,
 //! retention.ts and load-all-metadata.ts.
 
-use super::kv::KvResult;
+use super::changes::{self, Changes};
+use super::kv::{ConversationKv, KvResult, Written};
 use super::store::{own_prefix, scoped, Store};
 use super::stored;
 
 impl Store<'_> {
-    /// Delete this account's conversation with the peer; false if it has none.
-    pub(crate) async fn delete(&self, peer: u64) -> KvResult<bool> {
-        let Some(metadata) = self.load_metadata(peer).await? else {
-            return Ok(false);
-        };
-        let scoped_prefix = scoped(self.own, peer);
-        for number in 0..=metadata.latest_page {
-            self.kv.delete(&format!("{scoped_prefix}_{number}")).await?;
+    /// Delete this account's conversation with the peer: no copy another agent has of what was
+    /// in it by `now` comes back either. False if this agent has none of it.
+    pub(crate) async fn delete(&self, peer: u64, now: f64) -> KvResult<bool> {
+        let metadata = self.load_metadata(peer).await?;
+        let at = scoped(self.own, peer);
+        let pages = metadata.as_ref().map_or(0, |m| m.latest_page + 1);
+        let mut writes: Vec<Written> = (0..pages).map(|n| (format!("{at}_{n}"), None)).collect();
+        if metadata.is_some() {
+            writes.push((format!("{at}_metadata"), None));
         }
-        self.kv.delete(&format!("{scoped_prefix}_metadata")).await?;
-        Ok(true)
+        let cleared = Changes {
+            cleared_at: Some(now),
+            ..Changes::default()
+        };
+        writes.push((self.changes_key(peer), Some(changes::encode(&cleared)?)));
+        self.kv.change(writes).await?;
+        Ok(metadata.is_some())
     }
-
     /// Remove messages older than `cutoff`; the number removed.
     pub(crate) async fn prune_older_than(
         &self,
@@ -92,4 +98,16 @@ impl Store<'_> {
         }
         Ok(found)
     }
+}
+
+/// Removes every conversation record of the account `cid`, which is gone.
+pub(crate) async fn forget_account(kv: &dyn ConversationKv, cid: u64) -> KvResult<()> {
+    let prefix = own_prefix(cid);
+    let mut keys = kv.keys().await?;
+    keys.retain(|key| key.starts_with(&prefix));
+    if keys.is_empty() {
+        return Ok(());
+    }
+    let gone = keys.into_iter().map(|key| (key, None)).collect();
+    kv.change(gone).await
 }

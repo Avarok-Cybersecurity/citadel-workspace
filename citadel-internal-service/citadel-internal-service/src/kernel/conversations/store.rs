@@ -5,12 +5,18 @@
 //! it calls, which it replaces as the single writer. Every function assumes the
 //! caller holds the conversation's lock (engine.rs); none of them locks.
 
-use super::kv::{ConversationKv, KvResult};
+use super::kv::{ConversationKv, KvResult, Written};
 use super::stored;
 use citadel_internal_service_types::{ConversationMessage, ConversationMetadata, ConversationPage};
 
 pub(crate) const PAGINATED_PREFIX: &str = "msgs_with_peer_";
 pub(crate) const MESSAGES_PER_PAGE: usize = 50;
+
+/// What an append stored, and the conversation's metadata after it.
+pub(crate) struct Appended {
+    pub message: ConversationMessage,
+    pub metadata: ConversationMetadata,
+}
 
 pub(crate) struct Store<'a> {
     pub(crate) kv: &'a dyn ConversationKv,
@@ -67,28 +73,34 @@ impl Store<'_> {
     }
 
     pub(crate) async fn save_metadata(&self, metadata: &ConversationMetadata) -> KvResult<()> {
+        self.kv.change(vec![self.metadata_write(metadata)?]).await
+    }
+
+    pub(crate) fn metadata_write(&self, metadata: &ConversationMetadata) -> KvResult<Written> {
         let key = format!("{}_metadata", scoped(self.own, metadata.peer_cid));
-        self.kv
-            .set(&key, stored::encode_metadata(metadata).map_err(stored_err)?)
-            .await
+        let bytes = stored::encode_metadata(metadata).map_err(stored_err)?;
+        Ok((key, Some(bytes)))
     }
 
     pub(crate) async fn save_page(&self, page: &ConversationPage) -> KvResult<()> {
-        let key = format!("{}_{}", scoped(self.own, page.peer_cid), page.page_number);
-        self.kv
-            .set(&key, stored::encode_page(page).map_err(stored_err)?)
-            .await
+        self.kv.change(vec![self.page_write(page)?]).await
     }
 
-    /// Append `message`, unless it is already stored (a redelivery). `Ok(None)` is that
-    /// duplicate; `Ok(Some)` is the metadata after the append.
+    pub(crate) fn page_write(&self, page: &ConversationPage) -> KvResult<Written> {
+        let key = format!("{}_{}", scoped(self.own, page.peer_cid), page.page_number);
+        let bytes = stored::encode_page(page).map_err(stored_err)?;
+        Ok((key, Some(bytes)))
+    }
+
+    /// Append `message`, unless it is already stored (a redelivery) or was deleted. `Ok(None)` is
+    /// either; `Ok(Some)` is what was stored, with all that had come for it earlier applied.
     pub(crate) async fn append(
         &self,
         peer: u64,
         message: &ConversationMessage,
         peer_username: Option<String>,
         now: f64,
-    ) -> KvResult<Option<ConversationMetadata>> {
+    ) -> KvResult<Option<Appended>> {
         let existing = self.load_metadata(peer).await?;
         let is_new = existing.is_none();
         let mut metadata = existing.unwrap_or(ConversationMetadata {
@@ -118,18 +130,34 @@ impl Store<'_> {
         {
             return Ok(None);
         }
+        let mut message = ConversationMessage {
+            stored_at: Some(now),
+            ..message.clone()
+        };
+        let mut changes = self.load_changes(peer).await?;
+        let waiting = changes.waiting.len();
+        let wanted = changes.settle(&mut message);
+        let mut writes: Vec<Written> = Vec::new();
+        if changes.waiting.len() != waiting {
+            let settled = super::changes::encode(&changes)?;
+            writes.push((self.changes_key(peer), Some(settled)));
+        }
+        if !wanted {
+            self.kv.change(writes).await?;
+            return Ok(None);
+        }
         if page.messages.len() >= MESSAGES_PER_PAGE {
-            self.save_page(&page).await?;
             metadata.latest_page += 1;
             page = empty_page(peer, metadata.latest_page, message.timestamp);
         }
 
         place(&mut page, message.clone());
-        record_append(&mut metadata, message, is_new, self.own, now);
+        record_append(&mut metadata, &message, is_new, self.own, now);
         // Page first, pointer last: the metadata is the only pointer to the page.
-        self.save_page(&page).await?;
-        self.save_metadata(&metadata).await?;
-        Ok(Some(metadata))
+        writes.push(self.page_write(&page)?);
+        writes.push(self.metadata_write(&metadata)?);
+        self.kv.change(writes).await?;
+        Ok(Some(Appended { message, metadata }))
     }
 
     async fn already_stored(

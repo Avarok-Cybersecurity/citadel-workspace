@@ -2,11 +2,12 @@
 
 use super::io::ConversationIo;
 use super::kv::KvResult;
-use super::store::Store;
+use super::store::{Appended, Store};
 use citadel_internal_service_types::{
     AccountPreferences, ConversationEvent, ConversationEventKind, ConversationMessage,
     ConversationMetadata, InternalServiceResponse,
 };
+use citadel_sdk::logging::warn;
 use parking_lot::Mutex;
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -23,6 +24,8 @@ type ConversationLocks = Mutex<HashMap<(u64, u64), Arc<tokio::sync::Mutex<()>>>>
 pub(crate) struct Engine {
     locks: ConversationLocks,
     seq: Mutex<HashMap<u64, u64>>,
+    /// One note (history_note.rs) is written at a time.
+    pub(super) noting: tokio::sync::Mutex<()>,
 }
 
 /// What one event says, before the engine numbers and addresses it.
@@ -36,6 +39,24 @@ pub(crate) struct Change {
 }
 
 impl Change {
+    pub(crate) fn appended(stored: Appended) -> Self {
+        Self {
+            metadata: Some(stored.metadata),
+            ..Self::message(ConversationEventKind::Appended, stored.message)
+        }
+    }
+
+    /// A change of the whole conversation.
+    pub(crate) fn whole(kind: ConversationEventKind) -> Self {
+        Self {
+            kind,
+            message: None,
+            message_id: None,
+            metadata: None,
+            request_id: None,
+        }
+    }
+
     pub(crate) fn message(kind: ConversationEventKind, message: ConversationMessage) -> Self {
         Self {
             kind,
@@ -94,6 +115,15 @@ impl Engine {
             Some(m) => Some(m),
             None => store(io, cid).load_metadata(peer).await.ok().flatten(),
         };
+        // Its first message, or perhaps its last one gone: whose messages are here changed.
+        if metadata
+            .as_ref()
+            .is_none_or(|m| m.total_message_count <= 1.0)
+        {
+            if let Err(e) = self.note_history(io, cid).await {
+                warn!(target: "citadel", "[CONVERSATIONS] {cid}: whose messages are kept here was not noted: {e}");
+            }
+        }
         let seq = {
             let mut seq = self.seq.lock();
             let next = seq.entry(cid).or_insert(0);

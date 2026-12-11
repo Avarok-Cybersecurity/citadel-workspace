@@ -31,12 +31,13 @@ fn the_greeting_says_whether_a_native_picker_exists() {
 }
 
 #[test]
-fn an_agent_that_does_not_say_it_takes_kept_files_takes_none() {
+fn an_agent_that_does_not_say_it_takes_what_a_browser_kept_takes_none() {
     let now = greeting(false);
-    assert!(now.takes_kept_files);
+    assert!(now.takes_kept_files && now.takes_kept_messages);
     let mut older = serde_json::to_value(&now).unwrap();
     let fields = older.as_object_mut().unwrap();
     fields.remove("takes_kept_files").unwrap();
+    fields.remove("takes_kept_messages").unwrap();
     let older: ServiceConnectionAccepted = serde_json::from_value(older).unwrap();
-    assert!(!older.takes_kept_files);
+    assert!(!older.takes_kept_files && !older.takes_kept_messages);
 }

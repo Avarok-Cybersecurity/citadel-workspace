@@ -1,7 +1,7 @@
 //! An agent's accounts as its files are moved: read through the SDK's backend, so a standby,
 //! which runs no node, reads them as a running agent does.
 
-use crate::kernel::conversations::kv::{ConversationKv, KvResult};
+use crate::kernel::conversations::kv::{ConversationKv, KvResult, Written};
 use crate::kernel::handover::accounts_of_this_device;
 use async_trait::async_trait;
 use citadel_io::tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender};
@@ -58,9 +58,9 @@ impl<R: Ratchet> Accounts for PersistenceHandler<R, R> {
 }
 
 /// An account's LocalDB values, as `HostKv` reads them through a running agent.
-struct StoredKv<R: Ratchet> {
-    backend: PersistenceHandler<R, R>,
-    cid: u64,
+pub(crate) struct StoredKv<R: Ratchet> {
+    pub backend: PersistenceHandler<R, R>,
+    pub cid: u64,
 }
 
 impl<R: Ratchet> ConversationKv for StoredKv<R> {
@@ -98,6 +98,15 @@ impl<R: Ratchet> ConversationKv for StoredKv<R> {
                 .get_byte_map_values_by_key(self.cid, NO_PEER, DATA_MAP_KEY);
             let all = all.await.map_err(|e| e.into_string())?;
             Ok(all.into_keys().collect())
+        })
+    }
+
+    fn change(&self, changes: Vec<Written>) -> BoxFuture<'_, KvResult<()>> {
+        Box::pin(async move {
+            let changed =
+                self.backend
+                    .change_byte_map_values(self.cid, NO_PEER, DATA_MAP_KEY, changes);
+            changed.await.map_err(|e| e.into_string())
         })
     }
 }

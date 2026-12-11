@@ -75,6 +75,8 @@ for e in "${engines[@]}"; do
     run "files-$e" node files.mjs "$origin" "$tcp" "$ws" "$e" "$bin/e2e_agent" 26671 "$d/agent" "$d/profile"
     d=$out/files-handover-$e
     run "files-handover-$e" node files-handover.mjs "$origin" "$tcp" "$ws" "$e" "$bin/e2e_agent" 26671 "$d/agent" "$d/profile"
+    d=$out/history-handover-$e
+    run "history-handover-$e" node history-handover.mjs "$origin" "$tcp" "$ws" "$e" "$bin/e2e_agent" 26671 "$d/agent" "$d/profile"
     run "files-interrupted-$e" node files-interrupted.mjs "$origin" "$ws" "$e" "$out/files-interrupted-$e/profile"
     run "p2p-direct-$e" node run.mjs "$origin" "$ws" "$e" --webrtc page_host --expect direct --blackhole after-direct \
         --certificate self_signed_accepted --stun "$stun"

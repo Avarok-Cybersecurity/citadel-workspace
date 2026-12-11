@@ -250,7 +250,10 @@ where
         InternalServiceRequest::ExportAccountRecords { .. }
         | InternalServiceRequest::ImportAccountRecords { .. }
         | InternalServiceRequest::GetWriterLease { .. }
-        | InternalServiceRequest::KeptFiles { .. } => handover::handle(this, uuid, command).await,
+        | InternalServiceRequest::KeptFiles { .. }
+        | InternalServiceRequest::KeptMessages { .. } => {
+            handover::handle(this, uuid, command).await
+        }
         InternalServiceRequest::UpdateGetStatus { .. }
         | InternalServiceRequest::UpdateCheckNow { .. }
         | InternalServiceRequest::UpdateApply { .. }

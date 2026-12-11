@@ -11,7 +11,9 @@ use super::ports::{
 use super::side::HandoverSide;
 use super::Refusal;
 use crate::kernel::files::store::StoreFiles;
+use crate::kernel::kept_files::accounts::Accounts;
 use crate::kernel::kept_files::{self, Keep};
+use crate::kernel::kept_messages::{self, give::give};
 use crate::kernel::kept_sessions::SessionShelf;
 use crate::kernel::mailbox_keys::MailboxKeys;
 use crate::kernel::p2p_kex::standing::StandingBook;
@@ -35,6 +37,8 @@ pub struct Standby {
     manifest: Arc<dyn ManifestStore>,
     /// The accounts' files; `None` for a store that keeps none.
     keep: Option<Keep>,
+    /// The accounts, whose conversations are given from their store.
+    accounts: Arc<dyn Accounts>,
 }
 
 impl Standby {
@@ -50,8 +54,9 @@ impl Standby {
         .await
         .map_err(|err| err.into_string())?;
         let handler = accounts.get_persistence_handler().clone();
+        let held: Arc<dyn Accounts> = Arc::new(handler.clone());
         let keep = backend.file_store().map(|store| Keep {
-            accounts: Arc::new(handler.clone()),
+            accounts: held.clone(),
             // A standby stages nothing, so where uploads go is not used.
             files: Arc::new(StoreFiles::new(
                 store.clone(),
@@ -74,6 +79,7 @@ impl Standby {
                 Arc::new(super::takeover::BehindPort(
                     accounts.get_persistence_handler().clone(),
                 )),
+                Arc::new(super::history_port::HistoryPort(held.clone())),
                 store_port(
                     AccountRecordKey::PeerPins,
                     crate::kernel::p2p_kex::peer_key_store_for(&backend)?,
@@ -92,6 +98,7 @@ impl Standby {
             ],
             manifest: manifest_store_for(&backend)?,
             keep,
+            accounts: held,
         })
     }
 
@@ -112,6 +119,11 @@ impl Standby {
             };
             let answer = kept_files::answer(request_id, done);
             return Some(InternalServiceResponse::KeptFiles(answer));
+        }
+        if let InternalServiceRequest::KeptMessages { request_id, step } = request {
+            let done = give(self.accounts.as_ref(), step).await;
+            let answer = kept_messages::answer(request_id, done);
+            return Some(InternalServiceResponse::KeptMessages(answer));
         }
         super::respond(
             Ok(self.side()),

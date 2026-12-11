@@ -7,6 +7,7 @@ import { AgentLeaseHeldError, AgentStoreHeldError } from './transport/agent-erro
 import { StandbyAgent } from './transport/standby-agent.js';
 import { handOverToInstalledAgent, mirrorInstalledAgent, exportAccountRecords, writerLease } from './transport/handover.js';
 import { moveKeptFiles } from './transport/kept-files.js';
+import { keptConversations, moveKeptMessages } from './transport/kept-messages.js';
 import { bringAccountsBack } from './transport/handover-return.js';
 import { agentStoreExists, probeAgentStore, storagePersistence } from './transport/agent-store.js';
 import { keptFiles, pageFiles } from './page-files.js';
@@ -30,7 +31,7 @@ async function pump() {
     }
 }
 
-const HANDOVER_ANSWERS = ['AccountRecordsExported', 'AccountRecordsImported', 'WriterLeaseState', 'HandoverFailure', 'KeptFiles'];
+const HANDOVER_ANSWERS = ['AccountRecordsExported', 'AccountRecordsImported', 'WriterLeaseState', 'HandoverFailure', 'KeptFiles', 'KeptMessages'];
 /** The page's WASM client as a HandoverPort: the answer is the one carrying the request's id. */
 const clientPort = {
     async request(request) {
@@ -189,6 +190,13 @@ window.e2e = {
             mirror: () => window.e2e.mirror(leaseTtlMs), stopped: () => false });
         return { moved: moved.length, left: left.map((l) => `${l.file.file_name}: ${l.why}`) };
     },
+    /** Moves the conversations the browser kept; how many, and why any stayed. */
+    async moveMessages(leaseTtlMs) {
+        const { moved, left } = await moveKeptMessages({ standby: window.e2e.standby, installed: clientPort,
+            mirror: () => window.e2e.mirror(leaseTtlMs), stopped: () => false });
+        return { moved: moved.length, left: left.map((l) => l.why) };
+    },
+    keptConversations: async () => (await keptConversations(window.e2e.standby)).length,
     standbyLease: () => writerLease(window.e2e.standby),
     /** The generation of each record `which` ('client' or 'standby') holds, by key. */
     async generations(which) {

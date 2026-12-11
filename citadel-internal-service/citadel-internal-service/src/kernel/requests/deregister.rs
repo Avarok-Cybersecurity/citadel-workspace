@@ -1,6 +1,8 @@
+use crate::kernel::conversations::store_lifecycle::forget_account;
 use crate::kernel::handover::THIS_AGENT;
 use crate::kernel::kept_files::accounts::Accounts;
 use crate::kernel::kept_files::removal::{self, received_by};
+use crate::kernel::kept_messages::give::AGENT;
 use crate::kernel::reconnect::LinkState;
 use crate::kernel::requests::file::browser_payload::{discard_soon, remove_request_dir_soon};
 use crate::kernel::requests::HandledRequestResult;
@@ -108,6 +110,10 @@ pub async fn handle<T: IOInterface, R: Ratchet>(
             this.prune_cid_scoped_state(cid, None);
             if let Ok(files) = this.files() {
                 removal::remove(files.as_ref(), received).await;
+            }
+            // What was said in it was the account's too, and is kept outside its own record.
+            if let Err(err) = forget_account(backend.ledger(AGENT).as_ref(), cid).await {
+                warn!(target: "citadel", "{cid}: a deleted account's conversations were not removed: {err}");
             }
             info!(target: "citadel", "Deregister successful for CID {cid}");
             // Every other window of the account is told it is gone, as a logout tells them.
