@@ -12,6 +12,7 @@ import { transportReadiness } from '../transport-readiness';
 import { websocketService } from '../../websocket-service';
 import { MIRROR_INSTALLED_AGENT_EVERY_MS } from '../in-page-agent';
 import { provideMobileSeam, resetMobileSeamsForTests } from '../lane-seams';
+import { BrowserStoreUnreadError, unreadBrowserStore } from '../unread-browser-store';
 
 const toasts: string[] = vi.hoisted((): string[] => []);
 // The toast's own rendering is the recovery route's subject; here it is whether it is shown.
@@ -26,6 +27,8 @@ class AnsweringSocket {
 const log: string[] = [];
 let everUsed: boolean = true;
 let refuses: boolean = false;
+let unreadable: boolean = false;
+let opens: boolean = true;
 const lease = (holder: WriterLease['holder']): WriterLease => ({ holder, generation: 4n, expires_at_ms: 1n });
 
 async function answer(who: string, r: InternalServiceRequest): Promise<InternalServiceResponse> {
@@ -42,21 +45,25 @@ const browsersAgent: InPageAgent = {
   agent: { role: { kind: 'active', lease_ttl_ms: 30_000 }, webrtc: 'none' },
   rtcPageHost: null, networkSignals: { subscribe: (): (() => void) => (): void => undefined }, readyTimeoutMs: 1_000, durable: true,
   everUsed: async (): Promise<boolean> => everUsed,
-  startStandby: async (): Promise<StandbyAgent> => ({
-    request: (r: InternalServiceRequest): Promise<InternalServiceResponse> => answer('browser', r), close: (): void => { log.push('standby closed'); },
-  }) as unknown as StandbyAgent,
+  startStandby: async (): Promise<StandbyAgent> => {
+    if (unreadable) throw new Error('the store does not open');
+    return { request: (r: InternalServiceRequest): Promise<InternalServiceResponse> => answer('browser', r), close: (): void => { log.push('standby closed'); } } as unknown as StandbyAgent;
+  },
 } as unknown as InPageAgent;
 
 const page: PageClient<{ transport: AgentTransport }> = {
   build: (transport: AgentTransport): { transport: AgentTransport } => ({ transport }),
-  open: async (c: { transport: AgentTransport }): Promise<void> => { log.push(`open ${c.transport.kind}`); },
+  open: async (c: { transport: AgentTransport }): Promise<void> => {
+    if (!opens) throw new Error('the agent went away');
+    log.push(`open ${c.transport.kind}`);
+  },
   close: async (c: { transport: AgentTransport }): Promise<void> => { log.push(`close ${c.transport.kind}`); },
   agent: (): HandoverPort => ({ request: (r: InternalServiceRequest): Promise<InternalServiceResponse> => answer('installed', r) }),
 };
 const opened = (): Promise<{ mode: string }> => openClientOnThisPage('ws://127.0.0.1:1/', page);
 
 beforeEach((): void => {
-  log.length = 0; toasts.length = 0; everUsed = true; refuses = false;
+  log.length = 0; toasts.length = 0; everUsed = true; refuses = false; unreadable = false; opens = true;
   vi.stubGlobal('WebSocket', AnsweringSocket);
   vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue('Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/147.0.0.0 Safari/537.36');
   vi.spyOn(navigator, 'platform', 'get').mockReturnValue('MacIntel');
@@ -112,5 +119,23 @@ describe('a page that finds the installed agent', () => {
     expect((await opened()).mode).toBe('worker');
     expect(log).toEqual(['open loopback-websocket', 'browser GetWriterLease', 'browser ExportAccountRecords', 'installed ImportAccountRecords', 'standby closed', 'close loopback-websocket', 'open worker']);
     expect(toasts).toEqual(['The Citadel Agent did not take over']);
+  });
+
+  // Last: the choice holds for as long as the page lives, and this file is one page.
+  it('counts the attempts that could not read the browser’s store, and goes on without it once told to', async () => {
+    unreadable = true;
+    await expect(opened()).rejects.toBeInstanceOf(BrowserStoreUnreadError);
+    await expect(opened()).rejects.toBeInstanceOf(BrowserStoreUnreadError);
+    expect(unreadBrowserStore.failures()).toBe(2);
+    opens = false;
+    await expect(opened()).rejects.toThrow('the agent went away');
+    expect(unreadBrowserStore.failures()).toBe(0);
+    opens = true;
+    await expect(opened()).rejects.toBeInstanceOf(BrowserStoreUnreadError);
+    log.length = 0;
+    unreadBrowserStore.goOnWithoutIt();
+    expect((await opened()).mode).toBe('loopback');
+    expect(log).toEqual(['open loopback-websocket', 'installed ImportAccountRecords']);
+    expect(unreadBrowserStore.failures()).toBe(0);
   });
 });

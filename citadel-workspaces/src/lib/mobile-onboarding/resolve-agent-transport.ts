@@ -18,6 +18,7 @@ import type { InstalledAgentWatchConfig } from './installed-agent-watch';
 import type { PageWatchSignals } from './page-watch-signals';
 import { pageLoopbackDials } from '@/lib/loopback-permission';
 import { AgentTransportFailedError, type ReadyTransport } from './transport-readiness';
+import { unreadBrowserStore } from './unread-browser-store';
 
 export class AgentTransportUnavailableError extends Error {
   constructor(readonly why: Extract<TransportChoice, { kind: 'unavailable' }>['why']) {
@@ -206,8 +207,8 @@ export interface PageClient<C> {
 }
 
 /** The page's client, built on the transport chosen here and opened; a held lease is waited out. */
-export function openClientOnThisPage<C>(loopbackUrl: string, page: PageClient<C>): Promise<{ client: C; mode: ReadyTransport }> {
-  return openAgentClient<C>({
+export async function openClientOnThisPage<C>(loopbackUrl: string, page: PageClient<C>): Promise<{ client: C; mode: ReadyTransport }> {
+  const opened: Promise<{ client: C; mode: ReadyTransport }> = openAgentClient<C>({
     choose: async (): Promise<{ client: C; mode: ReadyTransport }> => {
       const chosen: ChosenTransport = await agentTransportForThisPage(loopbackUrl);
       return { client: page.build(chosen.transport), mode: chosen.mode };
@@ -224,4 +225,6 @@ export function openClientOnThisPage<C>(loopbackUrl: string, page: PageClient<C>
     },
     clock: PAGE_CLOCK,
   });
+  opened.then((): void => unreadBrowserStore.attemptEnded(null), (error: unknown): void => unreadBrowserStore.attemptEnded(error));
+  return opened;
 }

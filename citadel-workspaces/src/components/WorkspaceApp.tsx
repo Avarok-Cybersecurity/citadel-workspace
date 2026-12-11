@@ -1,17 +1,18 @@
-import React from 'react';
-import { WorkspaceEventHandler } from './WorkspaceEventHandler';
-import { ErrorDisplay } from './ui/error-display';
-import { ProtocolWarning } from './ui/protocol-warning';
-import { ConnectionRetryModal } from './ConnectionRetryModal';
-import { PermissionsProvider } from '@/contexts/PermissionsContext';
-import { websocketService } from '@/lib/websocket-service';
-import { ConnectionService } from '@/lib/connection-service';
-import { startGroupResponseService } from '@/lib/group-conversations/group-response-service';
-import { useConnectionHandler } from './hooks';
-import { useOnlineStatus } from '@/hooks/use-online-status';
-import { debugLog } from '@/lib/debug-config';
-import { useAgentRequired } from '@/lib/onboarding/agent-optional';
-import { useAgentRestarting } from '@/hooks/use-agent-restarting';
+import React from "react";
+import { WorkspaceEventHandler } from "./WorkspaceEventHandler";
+import { ErrorDisplay } from "./ui/error-display";
+import { ProtocolWarning } from "./ui/protocol-warning";
+import { ConnectionRetryModal } from "./ConnectionRetryModal";
+import { PermissionsProvider } from "@/contexts/PermissionsContext";
+import { websocketService } from "@/lib/websocket-service";
+import { ConnectionService } from "@/lib/connection-service";
+import { startGroupResponseService } from "@/lib/group-conversations/group-response-service";
+import { useConnectionHandler } from "./hooks";
+import { useOnlineStatus } from "@/hooks/use-online-status";
+import { useUnreadBrowserStore } from "@/hooks/use-unread-browser-store";
+import { debugLog } from "@/lib/debug-config";
+import { useAgentRequired } from "@/lib/onboarding/agent-optional";
+import { useAgentRestarting } from "@/hooks/use-agent-restarting";
 
 /**
  * WorkspaceApp is the main container component that provides:
@@ -20,7 +21,9 @@ import { useAgentRestarting } from '@/hooks/use-agent-restarting';
  * 3. Global UI elements
  * 4. Centralized notification system
  */
-export const WorkspaceApp: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+export const WorkspaceApp: React.FC<{ children: React.ReactNode }> = ({
+  children,
+}) => {
   const {
     showConnectionRetry,
     connectionError,
@@ -29,6 +32,8 @@ export const WorkspaceApp: React.FC<{ children: React.ReactNode }> = ({ children
   } = useConnectionHandler();
 
   const { isOnline } = useOnlineStatus();
+  // Its own notice says what is wrong and offers the ways out, which this dialog would cover.
+  const browserStoreUnread: boolean = useUnreadBrowserStore();
   // False on the create-workspace flow, which talks only to the control plane
   // and is where a visitor without the agent is expected to be. See
   // lib/onboarding/agent-optional.ts.
@@ -63,24 +68,38 @@ export const WorkspaceApp: React.FC<{ children: React.ReactNode }> = ({ children
             untouched, so when connectivity returns the dialog reappears if the
             connection genuinely has not come back. */}
         <ConnectionRetryModal
-          isOpen={showConnectionRetry && isOnline && agentRequired && !restarting}
+          isOpen={
+            showConnectionRetry &&
+            isOnline &&
+            agentRequired &&
+            !restarting &&
+            !browserStoreUnread
+          }
           onClose={() => setShowConnectionRetry(false)}
           errorMessage={connectionError || undefined}
           onRetry={async () => {
             if (orphanSessionCid) {
               try {
                 await websocketService.setOrphanMode(true);
-                const result: { cid?: bigint; } = await websocketService.claimSession(orphanSessionCid, true) as { cid?: bigint };
+                const result: { cid?: bigint } =
+                  (await websocketService.claimSession(
+                    orphanSessionCid,
+                    true,
+                  )) as { cid?: bigint };
                 if (result?.cid) {
                   ConnectionService.getInstance().updateConnectionStatus({
                     cid: result.cid,
-                    isConnected: true
+                    isConnected: true,
                   });
                   setShowConnectionRetry(false);
                   return;
                 }
               } catch (error) {
-                debugLog('WorkspaceApp', 'Failed to claim orphan session during retry:', error);
+                debugLog(
+                  "WorkspaceApp",
+                  "Failed to claim orphan session during retry:",
+                  error,
+                );
                 throw error;
               }
             }

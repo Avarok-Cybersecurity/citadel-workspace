@@ -7,7 +7,8 @@ import type { HandoverPort, InPageAgent, InternalServiceRequest, InternalService
 import type { WorkspaceClient } from 'citadel-workspace-client-ts';
 import type { InstalledAgentWriter } from '../mobile-onboarding/installed-agent-writer';
 import { isStoreHeld } from '../mobile-onboarding/held-store';
-import { BrowserStoreUnreadError, returnThisPage } from '../mobile-onboarding/return-to-installed-agent';
+import { returnThisPage } from '../mobile-onboarding/return-to-installed-agent';
+import { BrowserStoreUnreadError, unreadBrowserStore } from '../mobile-onboarding/unread-browser-store';
 import { websocketService } from '../websocket-service';
 import { leaderClientAgent } from './leader-client-agent';
 import { saysTheBrowserKeepsTheAccounts } from './handover-not-done';
@@ -23,7 +24,7 @@ export async function bringBackOnThisPage(inPage: InPageAgent, installed: Handov
   const boundAgent: HandoverPort = {
     request: (r: InternalServiceRequest): Promise<InternalServiceResponse> => (websocketService.client === null ? installed : page).request(r),
   };
-  return returnThisPage({ inPage, installed, boundAgent, ...PAGE_MIRROR_STEPS }).catch((error: unknown): 'browser-keeps-them' => {
+  return returnThisPage({ inPage, installed, boundAgent, goesOnWithoutIt: unreadBrowserStore.goesOnWithoutIt, ...PAGE_MIRROR_STEPS }).catch((error: unknown): 'browser-keeps-them' => {
     if (isStoreHeld(error) || error instanceof BrowserStoreUnreadError) throw error;
     saysTheBrowserKeepsTheAccounts(error);
     return 'browser-keeps-them';

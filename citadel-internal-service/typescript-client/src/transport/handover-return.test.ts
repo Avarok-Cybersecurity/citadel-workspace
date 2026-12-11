@@ -4,7 +4,7 @@
  */
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { bringAccountsBack } from './handover-return.js';
+import { bringAccountsBack, goOnWithoutTheBrowsers } from './handover-return.js';
 import { HandoverRefusedError, type HandoverPort } from './handover.js';
 import type { InternalServiceRequest } from '../types/InternalServiceRequest.js';
 import type { InternalServiceResponse } from '../types/InternalServiceResponse.js';
@@ -57,5 +57,15 @@ describe('a page that opens on the installed agent', () => {
     it('says why when the installed agent does not take them', async () => {
         const a = agents(lease('InPageAgent'), true);
         await assert.rejects(bringAccountsBack(a.standby, a.installed, 15_000n), (e: unknown) => e instanceof HandoverRefusedError && e.reason === 'Store');
+    });
+
+    it('has the installed agent go on by itself, as the writer after the browser’s, where that cannot be read', async () => {
+        const a = agents(lease('InPageAgent'));
+        assert.deepEqual(await goOnWithoutTheBrowsers(a.installed, 15_000n), lease('InstalledAgent'));
+        assert.deepEqual(a.asked, ['installed ImportAccountRecords']);
+        const [{ records, lease: intent }] = a.imports as [{ records: unknown; lease: unknown }];
+        // The other agent's lease, at no generation: nothing is written, and the numbers it used are passed.
+        assert.deepEqual(records, { lease: { holder: 'InPageAgent', generation: 0n, expires_at_ms: 0n }, records: [] });
+        assert.deepEqual(intent, { TakeLease: { ttl_ms: 15_000n } });
     });
 });
