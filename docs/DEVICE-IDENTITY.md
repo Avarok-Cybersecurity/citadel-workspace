@@ -54,7 +54,7 @@ With this change:
 ## Approving a new device (QR)
 
 ```text
-new device                       drop box (tenant DO)       existing device (holds identity)
+new device                       drop box (the UI's site)   existing device (holds identity)
 offer = {device key, ML-KEM-1024 key, nonce, time}
 QR = 0x01 ‖ SHA3-256(offer)  ─── shown ───────────────▶ scanned
            offer ──────────────▶ /pair/v1/<digest> ─────▶ fetched; digest must match QR
@@ -67,6 +67,15 @@ person confirms on both ──▶ grant = ChaCha20-Poly1305(k, aad = offer diges
 Code: `citadel_user::device_pairing` (`JoiningDevice` → `HeardPairing` → `ConfirmedJoin`, and
 `ApproverPairing` → `ConfirmedApproval`).
 
+- **Which drop box.** Both pages use the site they were served from, `https://work.avarok.net`
+  in production. The new device has no account, so it cannot know a workspace, and the UI is
+  served from no tenant's host. `tenant_origin` in the QR text is that site. It says where the
+  blobs wait, and nothing else: it is not a secret, not signed, and no agent acts on it.
+- **Which server the new device signs in to.** The sealed grant says it: the account's server as
+  its owner typed it, next to the one-time enrolment that only that server accepts. A code shown
+  for nobody in particular joins the account of whoever approves it and confirms the digits.
+  That was so with a drop box per tenant too: the digits, not the origin, are what tie the two
+  devices together.
 - **Why the QR carries a digest.** A post-quantum offer (an ML-DSA-65 key plus an ML-KEM-1024
   key) is about 3.5 kB, and a QR code holds at most 2,953 bytes. So the QR carries a 33-byte
   commitment and the relay carries the offer. Scanning the code authenticates the offer.
@@ -96,8 +105,10 @@ Code: `citadel_user::device_pairing` (`JoiningDevice` → `HeardPairing` → `Co
 ## What the server learns
 
 - **Drop box (before sign-in):** an offer digest, the offer (public keys only), one hello, the
-  size of the sealed grant, a handover proof when there is one, and the timing. Blobs live at
-  most 10 minutes and are deleted on first read. Nothing is listed and nothing is logged.
+  size of the sealed grant, a handover proof when there is one, and the timing. On the shared box
+  also the network (an IPv4 address or an IPv6 /48) that began the pairing, to cap how many it
+  holds. All of it lives at most 10 minutes, and blobs are deleted on first read. Nothing is
+  listed and nothing is logged.
 - **Enrolment:** that the account added a device, the device id and label the approver chose,
   and that device's ratchet bundle. The enrolment grant is stored only as SHA3 of its secret.
 - **During kex:** which identity and which device id signed each stage, and each revocation
@@ -118,9 +129,11 @@ Code: `citadel_user::device_pairing` (`JoiningDevice` → `HeardPairing` → `Co
    with no password and no phrase. An account whose policy demands a password and a security
    key refuses devices (error 694). A single-bundle account's bundle becomes device #1 on its
    first grant. Recovery clears every enrolled device.
-2. **Pairing drop box** on the tenant's Durable Object: `/pair/v1/<digest>/<slot>`. It is
-   write-once and read-once, keeps blobs 10 minutes, caps them at 32 KiB, and rate-limits per
-   address, per digest and per tenant.
+2. **Pairing drop box**: `/pair/v1/<digest>/<slot>`. It is write-once and read-once, keeps blobs
+   10 minutes, caps them at 32 KiB, and rate-limits per address and per digest. The one the app
+   uses is on the UI's own host (2026-12-11): 256 Durable Objects (`PairingShard`), picked by the
+   digest's first byte, each holding at most 256 pairings and at most 4 from one network. Each
+   tenant's host answers the same paths from that tenant's own object, with 256 pairings.
 3. **Root on one device, with handover.** "Make another device the primary" seals the root
    into the grant after both people confirm the six digits. The new primary installs it and
    signs a proof over the offer digest and its device id. Only that proof, passed back through
@@ -166,8 +179,9 @@ Code: `citadel_user::device_pairing` (`JoiningDevice` → `HeardPairing` → `Co
   revocation publishing, and certified wake keys. An end-to-end test runs three agents and a
   server: join, password-less sign-in, the peer sees the same identity verified, revoke and
   refusal, handover.
-- **Drop box** (tenant worker): Miniflare tests for each slot rule, expiry, limits, CORS and
-  tenant isolation.
+- **Drop box** (tenant worker): Miniflare tests for each slot rule, expiry, limits, sharding, CORS
+  and tenant isolation, and the page's own drop-box client against the production routing at the
+  address the UI is served from.
 - **UI:** "Add a device", "Sign in with another device", device list and revoke, and handover.
   A Playwright gate (`check:device-pairing`, Chromium and WebKit) feeds a canvas QR code through
   a fake camera, through both the native and the wasm decoder.

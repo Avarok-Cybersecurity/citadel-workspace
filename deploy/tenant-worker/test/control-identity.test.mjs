@@ -48,7 +48,7 @@ describe("path routing keeps the control plane's segments on the control host", 
   const routed = { ...CFG, pathRouting: true };
 
   it("tenantFor reads no control segment as a slug, and still reads a tenant's", () => {
-    expect([...CONTROL_SEGMENTS].sort()).toEqual([".well-known", "api", "sign-in"]);
+    expect([...CONTROL_SEGMENTS].sort()).toEqual([".well-known", "api", "pair", "sign-in"]);
     for (const path of ["/.well-known/citadel", "/sign-in/begin", "/sign-in", "/api/admission", "/api"]) {
       expect(tenantFor(new URL(controlUrl(path)), routed), path).toBeNull();
     }

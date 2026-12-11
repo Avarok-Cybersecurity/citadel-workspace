@@ -22,6 +22,11 @@ describe("deleting a Durable Object class", () => {
   it("wrangler.toml passes against production's pre-reset binding", () => {
     expect(bindingReuseRefusals(PRE_RESET_LIVE, production())).toEqual([]);
   });
+  it("wrangler.toml passes against the bindings live since the reset, and adds the pairing shards beside them", () => {
+    expect(bindingReuseRefusals([{ name: "WORKSPACE_V2", class_name: "WorkspaceServerV2" }], production())).toEqual([]);
+    expect(production().durable_objects.bindings.map((b) => [b.name, b.class_name])).toEqual([["WORKSPACE_V2", "WorkspaceServerV2"], ["PAIRING_SHARD", "PairingShard"]]);
+    expect(production().migrations.map((m) => m.tag)).toEqual(["v1", "v2", "v3"]);
+  });
   it("wrangler.toml's binding is not the deleted class's name", () => {
     const deleted = production().migrations.flatMap((m) => m.deleted_classes ?? []);
     expect(deleted).toContain("WorkspaceServer");

@@ -6,7 +6,7 @@ import { runDurableObjectAlarm, runInDurableObject } from "cloudflare:test";
 import { describe, expect, it } from "vitest";
 import { PAIRING_MAX_BODY } from "../control/pairing-routes.mjs";
 import {
-  PairingDropBox, PAIRING_PER_ADDRESS_PER_MINUTE, PAIRING_PER_DIGEST_PER_MINUTE, PAIRING_TTL_MS,
+  PairingDropBox, PAIRING_PER_ADDRESS_PER_MINUTE, PAIRING_PER_DIGEST_PER_MINUTE, PAIRING_TTL_MS, TENANT_BOX,
 } from "../control/pairing-dropbox.mjs";
 import { freeTenant, objectStats } from "./helpers.mjs";
 import { bytesOf, getSlot, putSlot, randomBytes, randomDigest } from "./pairing-helpers.mjs";
@@ -68,7 +68,7 @@ describe("the rate limit", () => {
   it("allows a minute's allowance again once that minute has passed", async () => {
     const { object } = await freeTenant("pairl");
     await runInDurableObject(object, async (_instance, state) => {
-      const box = new PairingDropBox(state.storage);
+      const box = new PairingDropBox(state.storage, TENANT_BOX);
       const t = 1_000_000;
       const ask = (now) => box.serve({ method: "GET", digest: randomDigest(), slot: "offer", address: "a" }, now);
       for (let i = 0; i < PAIRING_PER_ADDRESS_PER_MINUTE; i += 1) expect((await ask(t)).status).toBe(404);
@@ -82,7 +82,7 @@ describe("expiry", () => {
   it("is ten minutes after the digest's first write: a later write does not extend it", async () => {
     const { object } = await freeTenant("pairl");
     await runInDurableObject(object, async (_instance, state) => {
-      const box = new PairingDropBox(state.storage);
+      const box = new PairingDropBox(state.storage, TENANT_BOX);
       const digest = randomDigest();
       const t = 5_000_000;
       const op = (method, slot, address, body) => ({ method, digest, slot, body, address });

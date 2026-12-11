@@ -249,7 +249,8 @@ the directory. `--dry-run` builds without it, provisioning no first-party app.
    live Worker binds to it (below), read-only against the API.
 7. `wrangler d1 migrations apply citadel-control --remote`.
 8. `wrangler deploy`: the routes `work.avarok.net/*` and `*.work.avarok.net/*`, the assets, the
-   Durable Object migrations not yet applied (`v1`; `v2`, the reset, below).
+   Durable Object migrations not yet applied (`v1`; `v2`, the reset, below; `v3`, which only adds
+   `PairingShard`, the UI host's pairing drop box, and touches no tenant).
 9. Smoke: `https://work.avarok.net/create` carries `citadel-control-plane=/api` and a CSP that
    allows Turnstile; `https://smoke-probe.work.avarok.net/` answers `426`.
 10. Identity upgrade: waits, at most 20 minutes, until the registry holds no tenant still to be

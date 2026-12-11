@@ -31,7 +31,9 @@ import { TenantIdentity } from "./control/tenant-identity.mjs";
 import { TenantObjectCalls } from "./control/tenant-object-calls.mjs";
 import { objectPush } from "./control/push/config.mjs";
 import { mailboxWake } from "./control/push/mailbox-wake.mjs";
-import { PairingDropBox } from "./control/pairing-dropbox.mjs";
+import { PairingDropBox, TENANT_BOX } from "./control/pairing-dropbox.mjs";
+
+export { PairingShard } from "./control/pairing-shard.mjs";
 
 const FLUSH_MS = METERING.flush_seconds * 1000;
 /** Periods `usage()` reports: the current one and the one before, whose final totals the monitor may not have seen. */
@@ -79,7 +81,7 @@ export class WorkspaceServerV2 extends TenantObjectCalls(DurableObject) {
     this.push = objectPush(ctx.storage.sql, env);
     // What the node tells the object of mailbox deposits and acks (control/push/mailbox-wake.mjs).
     this.mailbox = mailboxWake({ push: this.push, deposited: (deposit) => this.pushDeposited(deposit) });
-    this.pairingBox = new PairingDropBox(ctx.storage);
+    this.pairingBox = new PairingDropBox(ctx.storage, TENANT_BOX);
     this.purges = [this.telemetry, this.links, this.push, this.pairingBox];
     ctx.blockConcurrencyWhile(async () => {
       await this.provisioning.load();
