@@ -12,7 +12,8 @@
 //!   update. Sent or failed is then recorded.
 //! - Once, under its own marker: a message left "pending" that way by an agent from before
 //!   the list, which no list names. The first marker was set by 0.15.14 already, so this
-//!   read of every page has a marker of its own.
+//!   read of every page has a marker of its own. Each conversation read is recorded as it
+//!   finishes (`pending_scan_progress`), so a read cut short goes on with the next one.
 //!
 //! A listed message ILM already holds (the agent ended before recording it) is recorded
 //! "sent", which it is.
@@ -36,6 +37,25 @@ pub(crate) fn requeue_marker(own: u64) -> String {
 
 pub(crate) fn pending_scan_marker(own: u64) -> String {
     format!("ilm_pending_scan_done_{own}")
+}
+
+/// The peers whose conversations the read for pending rows has finished, until it all has.
+pub(crate) fn pending_scan_progress(own: u64) -> String {
+    format!("ilm_pending_scan_peers_{own}")
+}
+
+async fn scanned_peers(io: &dyn ConversationIo, own: u64) -> KvResult<Vec<u64>> {
+    Ok(io
+        .kv()
+        .get(&pending_scan_progress(own))
+        .await?
+        .map(|v| {
+            String::from_utf8_lossy(&v)
+                .split(',')
+                .filter_map(|p| p.parse().ok())
+                .collect()
+        })
+        .unwrap_or_default())
 }
 
 /// Which kinds the one-time read of every page looks for, if it runs at all.
@@ -69,12 +89,56 @@ impl Engine {
             pending: io.kv().get(&markers[1]).await?.is_none(),
         };
         let upgrade = scan.sent || scan.pending;
+        let mut scanned = if scan.pending {
+            scanned_peers(io, cid).await?
+        } else {
+            Vec::new()
+        };
         let mut handed = 0;
         for metadata in store(io, cid).list().await? {
             let peer = metadata.peer_cid;
+            let scan = Scan {
+                pending: scan.pending && !scanned.contains(&peer),
+                ..scan
+            };
+            handed += self
+                .hand_back_to(io, cid, peer, metadata.latest_page, scan, held)
+                .await?;
+            if scan.pending {
+                scanned.push(peer);
+                let list: Vec<String> = scanned.iter().map(u64::to_string).collect();
+                io.kv()
+                    .set(&pending_scan_progress(cid), list.join(",").into_bytes())
+                    .await?;
+            }
+        }
+        if upgrade {
+            for marker in &markers {
+                io.kv().set(marker, b"1".to_vec()).await?;
+            }
+            io.kv().delete(&pending_scan_progress(cid)).await?;
+        }
+        if handed > 0 || upgrade {
+            info!(target: "citadel", "[CONVERSATIONS] {cid}: handed {handed} undelivered message(s) back to ILM");
+        }
+        Ok(handed)
+    }
+
+    /// One conversation's part of `hand_back`: reads without the lock, hands over under it.
+    async fn hand_back_to(
+        &self,
+        io: &dyn ConversationIo,
+        cid: u64,
+        peer: u64,
+        latest_page: u32,
+        scan: Scan,
+        held: &HashSet<String>,
+    ) -> KvResult<usize> {
+        let mut handed = 0;
+        {
             let mut due: Vec<(String, MessageStatus)> = Vec::new();
-            if upgrade {
-                for number in 0..=metadata.latest_page {
+            if scan.sent || scan.pending {
+                for number in 0..=latest_page {
                     if let Some(page) = store(io, cid).load_page(peer, number).await? {
                         due.extend(
                             page.messages
@@ -91,7 +155,7 @@ impl Engine {
                 }
             }
             if due.is_empty() {
-                continue;
+                return Ok(0);
             }
             let _held = self.lock(cid, peer).await;
             for (id, status) in due {
@@ -117,14 +181,6 @@ impl Engine {
                 }
                 handed += 1;
             }
-        }
-        if upgrade {
-            for marker in &markers {
-                io.kv().set(marker, b"1".to_vec()).await?;
-            }
-        }
-        if handed > 0 || upgrade {
-            info!(target: "citadel", "[CONVERSATIONS] {cid}: handed {handed} undelivered message(s) back to ILM");
         }
         Ok(handed)
     }

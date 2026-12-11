@@ -4,7 +4,7 @@ use super::engine::{store, Engine};
 use super::engine_fake::*;
 use super::engine_tests_resume::{ids, resent_ids, saved_only};
 use super::kv::ConversationKv;
-use super::requeue::{pending_scan_marker, requeue_marker};
+use super::requeue::{pending_scan_marker, pending_scan_progress, requeue_marker};
 use super::unsent::{mark_unsent, unsent};
 use citadel_internal_service_types::MessageStatus;
 use std::collections::HashSet;
@@ -127,4 +127,56 @@ async fn a_listed_message_ilm_holds_is_recorded_sent() {
     assert!(resent_ids(&agent).is_empty());
     assert_eq!(status_of(&agent, "held").await, Some(MessageStatus::Sent));
     assert!(unsent(&agent.kv, ME, PEER).await.unwrap().is_empty());
+}
+
+/// The read for pending rows was cut short after PEER's conversation: the next start goes on
+/// with the others, and records it all done once it has.
+#[tokio::test]
+async fn a_pending_read_cut_short_goes_on_where_it_stopped() {
+    const OTHER: u64 = 3003;
+    let agent = FakeAgent::with_window();
+    agent
+        .kv
+        .set(&requeue_marker(ME), b"1".to_vec())
+        .await
+        .unwrap();
+    agent
+        .kv
+        .set(&pending_scan_progress(ME), PEER.to_string().into_bytes())
+        .await
+        .unwrap();
+    saved_only(&agent, "read-before", ME, PEER).await;
+    super::unsent::mark_handed(&agent.kv, ME, PEER, "read-before")
+        .await
+        .unwrap();
+    let mut other = store(&agent, ME)
+        .find(PEER, "read-before")
+        .await
+        .unwrap()
+        .unwrap()
+        .1
+        .messages[0]
+        .clone();
+    other.id = "not-read-yet".into();
+    other.recipient_cid = OTHER;
+    store(&agent, ME)
+        .append(OTHER, &other, None, 1.0)
+        .await
+        .unwrap();
+
+    let engine = Engine::default();
+    engine.hand_back(&agent, ME, &HashSet::new()).await.unwrap();
+    assert_eq!(resent_ids(&agent), ids(&["not-read-yet"]));
+    assert!(agent
+        .kv
+        .get(&pending_scan_marker(ME))
+        .await
+        .unwrap()
+        .is_some());
+    assert!(agent
+        .kv
+        .get(&pending_scan_progress(ME))
+        .await
+        .unwrap()
+        .is_none());
 }
