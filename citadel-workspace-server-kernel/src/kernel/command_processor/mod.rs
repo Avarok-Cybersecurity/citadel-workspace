@@ -98,6 +98,8 @@ mod secure_links_owner;
 /// Citadel Apps: the registry, installs, their artifacts and the audit log.
 mod apps;
 /// `Call`: a running app's host call, re-checked, served from storage or server egress.
+mod apps_ask_approvers;
+mod apps_asks;
 mod apps_call;
 /// `storage.blob`, which `Call` serves.
 mod apps_call_blob;
@@ -139,6 +141,8 @@ mod apps_notice;
 mod apps_offer;
 mod apps_peer;
 mod apps_peer_topic;
+mod apps_reviews;
+mod apps_social;
 /// `Update` and `Consent`.
 mod apps_update;
 /// `UploadArtifactChunk`.

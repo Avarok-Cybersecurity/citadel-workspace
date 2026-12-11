@@ -33,7 +33,7 @@ pub(super) async fn is_manager<R: Ratchet + Send + Sync + 'static>(
 }
 
 /// What the caller's views say about whether these installs reach them.
-async fn facts_for<R: Ratchet + Send + Sync + 'static>(
+pub(super) async fn facts_for<R: Ratchet + Send + Sync + 'static>(
     kernel: &AsyncWorkspaceServerKernel<R>,
     caller: &Caller<'_>,
     installs: &[AppInstall],
@@ -45,7 +45,7 @@ async fn facts_for<R: Ratchet + Send + Sync + 'static>(
     gather(kernel, &[caller.user.to_string()], &needed).await
 }
 
-fn concerns(install: &AppInstall, caller: &Caller<'_>, facts: &GatheredFacts) -> bool {
+pub(super) fn concerns(install: &AppInstall, caller: &Caller<'_>, facts: &GatheredFacts) -> bool {
     install.installed_by == caller.user || scope_reaches(&install.scope, caller.user, facts)
 }
 

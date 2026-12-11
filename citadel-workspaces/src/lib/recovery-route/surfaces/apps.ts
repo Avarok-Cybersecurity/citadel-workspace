@@ -43,6 +43,10 @@ export const APPS_SURFACES = {
   /** Asked again on the server's spacing: nothing in the page hears a member open the app. */
   'apps.NoHost': { cause: 'peer', presentation: 'inline', primary: { kind: 'retry-auto', policy: 'server', then: { kind: 'retry' } }, alternatives: [] },
   'apps.AlreadyInstalled': { cause: 'user', presentation: 'inline', primary: { kind: 'acknowledge', why: 'final-outcome' }, alternatives: [] },
+  /** Nobody could install it where it was asked for: choose another place. */
+  'apps.NobodyCanApprove': { cause: 'user', presentation: 'inline', primary: FIX, alternatives: [] },
+  /** Another approver answered first: the answer stands, there is nothing left to do. */
+  'apps.AlreadyAnswered': { cause: 'user', presentation: 'inline', primary: { kind: 'acknowledge', why: 'final-outcome' }, alternatives: [] },
   'apps.VersionNotNewer': { cause: 'user', presentation: 'inline', primary: { kind: 'acknowledge', why: 'final-outcome' }, alternatives: [] },
   'apps.Limit': { cause: 'policy', presentation: 'inline', primary: { kind: 'ask-admin', request: 'storage-quota' }, alternatives: [] },
   'apps.ServerFeatureUnavailable': { cause: 'environment', presentation: 'inline', primary: ASK_POLICY, alternatives: [] },

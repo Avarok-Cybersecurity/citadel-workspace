@@ -19,7 +19,8 @@
 //!   (`apps_ihttp_end`) ends what an instance served when its app closed.
 //! - A member's agent: `HostNetGrant` (`apps_host_net_grant`) says what an install may reach
 //!   from the member's machine, so the agent does not take the page's word for it.
-//! - `RequestInstall` is copy-link only in this release.
+//! - `RequestInstall` is copy-link only; `AskToInstall` and the reviews (`apps_social`) ask and
+//!   answer inside the workspace.
 
 use super::apps_call::call;
 use super::apps_group_chat::set_group_chat_member;
@@ -33,6 +34,7 @@ use super::apps_member::{fetch_artifact, get_release, list_audit, list_installs,
 use super::apps_notice::notice_for;
 use super::apps_peer::{authorize, set_blocked, set_consent};
 use super::apps_peer_topic::topic_group;
+use super::apps_social::respond as social;
 use super::apps_update::{consent, update};
 use super::apps_upload::upload_chunk;
 use super::telemetry::now_ms;
@@ -201,6 +203,13 @@ async fn respond<R: Ratchet + Send + Sync + 'static>(
         }
         AppsRequest::ListAudit { before_ms } => list_audit(kernel, &caller, *before_ms).await,
         AppsRequest::RequestInstall { .. } => refuse(AppsRefusal::InstallRequestsNotOffered),
+        AppsRequest::AskToInstall { .. }
+        | AppsRequest::ListInstallAsks
+        | AppsRequest::AnswerInstallAsk { .. }
+        | AppsRequest::RateApp { .. }
+        | AppsRequest::ListReviews { .. }
+        | AppsRequest::RemoveReview { .. }
+        | AppsRequest::ListRatings => social(kernel, &caller, request).await,
         AppsRequest::Call {
             install_id,
             call: bytes,

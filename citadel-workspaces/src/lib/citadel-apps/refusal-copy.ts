@@ -24,6 +24,7 @@ const UNIT_COPY: Record<Extract<AppsRefusal, string>, string> = {
   ServerFeatureUnavailable: 'This workspace’s server does not offer apps yet.',
   InstallRequestsNotOffered: 'This workspace does not take install requests. Send the app’s link to a workspace admin.',
   ArtifactUnreachable: 'The app’s download could not be reached, so nothing was installed. Try again later.',
+  NobodyCanApprove: 'Nobody here could install this app there, so there is nobody to ask. Choose another place for it.',
 };
 
 export function refusalCopy(refusal: AppsFailure): string {
@@ -38,5 +39,8 @@ export function refusalCopy(refusal: AppsFailure): string {
   if ('Ungranted' in refusal) return 'The app was not allowed to do that.';
   if ('InvalidManifest' in refusal) return 'The app’s description is not valid, so it cannot be installed.';
   if ('AlreadyInstalled' in refusal) return 'This app is already installed there.';
+  if ('AlreadyAnswered' in refusal) return typeof refusal.AlreadyAnswered === 'object' && 'Approved' in refusal.AlreadyAnswered
+    ? `${refusal.AlreadyAnswered.Approved.by} already approved this request.`
+    : typeof refusal.AlreadyAnswered === 'object' ? `${refusal.AlreadyAnswered.Declined.by} already declined this request.` : 'This request is still open.';
   return 'A limit was reached, so nothing was changed.';
 }

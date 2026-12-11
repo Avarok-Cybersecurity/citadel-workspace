@@ -10,6 +10,7 @@ import { ALL_PERMISSIONS } from '@/lib/permissions-service/types';
 import { exactly, isAppInstall, isAppListing, isCapability, isObject, isString, isStrings, single } from './install-shape';
 import { readRuntimeAnswer, type RuntimeAnswer } from './apps-runtime-answer';
 import { isPeerForMe, readPeerAnswer, type PeerAnswer } from './apps-peer-answer';
+import { isAskState, readSocialAnswer, type SocialAnswer } from './apps-social-answer';
 
 export type AppsAnswer =
   | { kind: 'catalogue'; listings: AppListing[] }
@@ -32,6 +33,7 @@ export type AppsAnswer =
   | { kind: 'peer-answers-changed' }
   | RuntimeAnswer
   | PeerAnswer
+  | SocialAnswer
   | { kind: 'refused'; refusal: AppsRefusal }
   | { kind: 'malformed' };
 
@@ -43,6 +45,7 @@ type CapabilityRefusal = { [K in RefusalName]: Extract<BodyRefusal, Record<K, un
 const UNIT_REFUSALS: readonly string[] = everyMember<Extract<AppsRefusal, string>>()([
   'Unavailable', 'ScopeNotSupported', 'ScopeOutsideAudience', 'BadSignature', 'ArtifactMismatch', 'VersionNotNewer',
   'NotActive', 'Policy', 'NoHost', 'HeaderManaged', 'ServerFeatureUnavailable', 'InstallRequestsNotOffered', 'ArtifactUnreachable',
+  'NobodyCanApprove',
 ]);
 const CAPABILITY_REFUSALS: readonly string[] = everyMember<CapabilityRefusal>()(['CapabilityNotGrantable', 'FirstPartyOnly', 'NotRequested', 'RequiredCapabilityLeftOut', 'Ungranted']);
 const isPermission = (v: unknown): v is Permission => isString(v) && (ALL_PERMISSIONS as string[]).includes(v);
@@ -54,6 +57,7 @@ export function isAppsRefusal(v: unknown): v is AppsRefusal {
   if (CAPABILITY_REFUSALS.includes(name)) return isCapability(v[name]);
   if (name === 'PermissionRequired') return isPermission(v[name]);
   if (name === 'AlreadyInstalled') return exactly(v[name], { install_id: isString });
+  if (name === 'AlreadyAnswered') return isAskState(v[name]);
   return (name === 'InvalidManifest' || name === 'Limit') && isString(v[name]);
 }
 
@@ -88,5 +92,5 @@ export function readAppsAnswer(payload: unknown): AppsAnswer {
     const d: { install_id: string; disabled: boolean } = field<{ install_id: string; disabled: boolean }>(payload, 'DisabledForMe');
     return { kind: 'disabled-for-me', installId: d.install_id, disabled: d.disabled };
   }
-  return readRuntimeAnswer(payload) ?? readPeerAnswer(payload) ?? { kind: 'malformed' };
+  return readRuntimeAnswer(payload) ?? readPeerAnswer(payload) ?? readSocialAnswer(payload) ?? { kind: 'malformed' };
 }

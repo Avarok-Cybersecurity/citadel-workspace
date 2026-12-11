@@ -6,6 +6,7 @@ use crate::apps::peer::{PeerConsent, PeerDirection, PeerForMe};
 use crate::apps::{Capability, InstallScope};
 use crate::apps_install::{AppInstall, AppsRefusal, HostNetGrant, ListingSource};
 use crate::apps_protocol::IhttpFrom;
+use crate::apps_social::{AppRating, AppReview, InstallAsk};
 pub use citadel_app_sdk_types::calls::StorageBackend;
 use citadel_internal_service_types::plaintext_debug_fmt;
 use custom_debug::Debug;
@@ -177,6 +178,37 @@ pub enum AppsResponse {
         entries: Vec<AppsAuditEntry>,
     },
     InstallRequested,
+    /// `AskToInstall` taken: the ask, and how many members it reached.
+    AskSent {
+        ask: InstallAsk,
+        approvers: u32,
+    },
+    /// `mine`: the caller's own asks; `to_answer`: the asks the caller could answer now, open or
+    /// answered, so an ask someone else answered shows who did.
+    InstallAsks {
+        mine: Vec<InstallAsk>,
+        to_answer: Vec<InstallAsk>,
+    },
+    AskAnswered {
+        ask: InstallAsk,
+    },
+    Reviewed {
+        review: AppReview,
+    },
+    /// `may_review`: an install of the app concerns the caller.
+    Reviews {
+        app_id: String,
+        rating: AppRating,
+        reviews: Vec<AppReview>,
+        may_review: bool,
+    },
+    ReviewRemoved {
+        app_id: String,
+        author: String,
+    },
+    Ratings {
+        ratings: Vec<AppRating>,
+    },
     /// Pushed to the workspace's other members when an install was made, changed or removed:
     /// read the installs again. Content-free, so it tells no one about an install they cannot see.
     InstallsChanged,

@@ -23,6 +23,7 @@
 //! `kernel::transaction::apps_store`.
 
 pub mod artifact;
+pub mod asks;
 pub mod audience;
 #[cfg(any(test, feature = "ci-first-party-root"))]
 pub mod ci_first_party_root;
@@ -54,6 +55,7 @@ pub mod records;
 pub mod registry_authority;
 #[cfg(test)]
 mod registry_authority_tests;
+pub mod reviews;
 pub mod rules;
 pub mod storage;
 pub mod storage_authored;
@@ -65,6 +67,10 @@ pub mod usage_meter;
 
 #[cfg(test)]
 mod artifact_tests;
+#[cfg(test)]
+mod asks_limits_tests;
+#[cfg(test)]
+mod asks_tests;
 #[cfg(test)]
 mod audience_tests;
 #[cfg(test)]
@@ -101,6 +107,8 @@ mod install_tests;
 mod kernel_advertise_tests;
 #[cfg(test)]
 mod kernel_artifact_tests;
+#[cfg(test)]
+mod kernel_asks_tests;
 #[cfg(test)]
 mod kernel_authored_quota_tests;
 #[cfg(test)]
@@ -150,6 +158,8 @@ mod kernel_purge_tests;
 #[cfg(test)]
 mod kernel_release_change_tests;
 #[cfg(test)]
+mod kernel_reviews_tests;
+#[cfg(test)]
 mod kernel_scope_tests;
 #[cfg(test)]
 mod kernel_session_grant_tests;
@@ -165,6 +175,8 @@ mod kernel_withdraw_tests;
 mod md_header_tests;
 #[cfg(test)]
 mod peer_rules_tests;
+#[cfg(test)]
+mod reviews_tests;
 #[cfg(test)]
 mod rules_tests;
 #[cfg(test)]

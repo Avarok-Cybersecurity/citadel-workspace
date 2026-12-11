@@ -180,4 +180,8 @@ pub enum AppsRefusal {
     InstallRequestsNotOffered,
     /// None of the artifact's locations answered with it.
     ArtifactUnreachable,
+    /// Nobody but the asker could install this app there, so there is nobody to ask.
+    NobodyCanApprove,
+    /// The ask was answered already; this is how.
+    AlreadyAnswered(crate::apps_social::AskState),
 }

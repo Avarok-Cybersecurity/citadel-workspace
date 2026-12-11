@@ -5,6 +5,7 @@
 
 use crate::apps::peer::PeerDirection;
 use crate::apps::{Capability, InstallScope};
+use crate::apps_social::AskDecision;
 use citadel_internal_service_types::plaintext_debug_fmt;
 use custom_debug::Debug;
 use serde::{Deserialize, Serialize};
@@ -136,6 +137,32 @@ pub enum AppsRequest {
     },
     /// Ask whoever holds `AppManage` to install `app_id` where `node_id` needs it.
     RequestInstall { app_id: String, node_id: String },
+    /// Ask the members who could install the listed app at `scope` to install it there. The
+    /// server reads the app's name and capabilities from the signed listing and stamps who asked.
+    AskToInstall {
+        listing: ListingOffer,
+        scope: InstallScope,
+        note: String,
+    },
+    /// The asks the caller made, and the asks they could answer now.
+    ListInstallAsks,
+    /// Answer an open ask the caller could install as asked.
+    AnswerInstallAsk {
+        ask_id: String,
+        decision: AskDecision,
+    },
+    /// Rate (and review) an app an install of which concerns the caller; replaces their own.
+    RateApp {
+        app_id: String,
+        stars: u8,
+        text: String,
+    },
+    /// This workspace's reviews of `app_id`, newest first.
+    ListReviews { app_id: String },
+    /// Remove `author`'s review of `app_id`: the author themselves, or `AppManage`.
+    RemoveReview { app_id: String, author: String },
+    /// Every app's rating in this workspace.
+    ListRatings,
     /// A server-backed host call from a running app: CBOR of the SDK's `HostCall`.
     Call {
         install_id: String,
