@@ -1,4 +1,4 @@
-import { Menu, LogOut, ArrowLeft, Download } from "lucide-react";
+import { Menu, LogOut, Download } from "lucide-react";
 import { useOwnStanding } from './use-persist-own-standing';
 import { Button } from "@/components/ui/button";
 import { useSidebar } from "@/components/ui/sidebar";
@@ -29,8 +29,6 @@ import { LeaderIndicator } from "@/components/ui/leader-indicator";
 import { DevModeOnly } from "@/components/DevModeOnly";
 import { TopBarAgentDownloadChip } from "@/components/agent-setup/TopBarAgentDownloadChip";
 import { useSelfName, type SelfName } from "@/hooks/use-self-name";
-import { useState } from "react";
-import { ExitConfirmModal } from "@/components/ExitConfirmModal";
 import { DisconnectLoadingModal } from "@/components/LoadingModal";
 import { ReportABugMenuItem } from "@/components/bug-report/ReportABugMenuItem";
 import { cn } from "@/lib/utils";
@@ -50,7 +48,6 @@ export const TopBar = ({ currentWorkspace }: TopBarProps): JSX.Element => {
   const { toggleSidebar } = useSidebar();
   const isMobile: boolean = useIsMobile();
   const { state } = useWorkspace();
-  const [showExitConfirm, setShowExitConfirm] = useState(false);
   // Settings is a page. Whoever asks for a section (a native notice's "settings" link at Privacy,
   // requestSettings(section) from anywhere, this bar's own menu) is taken to it, after the
   // open document has been asked about.
@@ -58,7 +55,7 @@ export const TopBar = ({ currentWorkspace }: TopBarProps): JSX.Element => {
   useSettingsRequests((section: SettingsSection): void => { void navigate(settingsPath(section, true)); });
   const {
     showDisconnectModal, disconnectStatus, disconnectError, handleRetrySignOut,
-    handleExit, handleSignOut, handleDisconnectComplete,
+    handleSignOut, handleDisconnectComplete,
   } = useSessionExit();
 
   // Get workspace name from context or fallback to prop
@@ -180,33 +177,16 @@ export const TopBar = ({ currentWorkspace }: TopBarProps): JSX.Element => {
             )}
             <DropdownMenuSeparator className="bg-border" />
             <DropdownMenuItem
-              className="text-muted-foreground cursor-pointer gap-2 focus:bg-primary-accent/15 focus:text-foreground"
-              onClick={() => setShowExitConfirm(true)}
-              data-testid="account-menu-exit"
-            >
-              <ArrowLeft className="h-4 w-4" />
-              Exit to Landing
-            </DropdownMenuItem>
-            <DropdownMenuItem
               className="text-destructive-emphasis cursor-pointer gap-2 focus:bg-destructive/10 focus:text-destructive-emphasis"
               onClick={handleSignOut}
               data-testid="account-menu-signout"
             >
               <LogOut className="h-4 w-4" />
-              Sign Out
+              Sign out
             </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
       </div>
-
-      {/* Exit confirmation modal */}
-      <ExitConfirmModal
-        open={showExitConfirm}
-        onOpenChange={setShowExitConfirm}
-        onConfirm={() => void handleExit()}
-        userName={name}
-        workspaceName={workspaceName}
-      />
 
       {/* Disconnect loading modal */}
       <DisconnectLoadingModal

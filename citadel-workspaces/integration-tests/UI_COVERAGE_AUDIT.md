@@ -17,7 +17,7 @@ App.tsx
     ├── ConnectionRetryModal
     └── Routes
         ├── / ─── Landing
-        │   ├── OrphanSessionsNavbar
+        │   ├── WelcomeBack (one card per account: live sessions and saved accounts)
         │   │   ├── OrphanSessionIcon (per session)
         │   │   ├── DisconnectConfirmModal
         │   │   └── DisconnectLoadingModal
@@ -46,7 +46,6 @@ App.tsx
         │   │   ├── PreferencesDialog
         │   │   └── Avatar Dropdown
         │   │       ├── Settings → /settings/<section> (SettingsPage; Profile and Apps are sections)
-        │   │       ├── ExitConfirmModal
         │   │       └── Sign out → DisconnectLoadingModal
         │   │
         │   ├── Sidebar
@@ -144,13 +143,13 @@ App.tsx
 
 | UI Element | Component | Tested? | Test File(s) |
 |---|---|---|---|
-| OrphanSessionsNavbar (session icons) | OrphanSessionsNavbar | ✅ | login-flow, previous-sessions, offline |
+| WelcomeBack (session and saved-account cards) | FirstScreen | ✅ | login-flow, previous-sessions, offline |
 | Click session icon to claim | OrphanSessionIcon | ✅ | previous-sessions, offline |
 | Hover → disconnect button | OrphanSessionIcon | ✅ | login-flow |
-| DisconnectConfirmModal | OrphanSessionsNavbar | ✅ | login-flow |
+| DisconnectConfirmModal | WelcomeBack | ✅ | login-flow |
 | "Sign out" via TopBar dropdown | TopBar | ✅ | hard-disconnect, reconnection/* |
 | DisconnectLoadingModal | TopBar | ✅ | p2p/session.ts |
-| ExitConfirmModal ("Exit to Landing") | TopBar | ✅ | topbar-navigation |
+| "All workspaces and accounts" (to the first screen, no confirmation) | Workspace menu | ✅ | topbar-navigation |
 | ConnectionRetryModal | WorkspaceApp | ✅ | topbar-navigation |
 | TCP drop reconnection (ClaimSession) | — | ✅ | offline, reconnection/* |
 | Hard disconnect + re-login | — | ✅ | hard-disconnect |
@@ -303,7 +302,7 @@ App.tsx
 | Dropdown → "Settings" | TopBar | ✅ | settings-modal |
 | Dropdown → "Sign out" | TopBar | ✅ | hard-disconnect, reconnection/* |
 | Settings → Profile (was Dropdown → "Profile") | SettingsPage | ✅ | topbar-navigation |
-| Dropdown → "Exit to Landing" | TopBar | ✅ | topbar-navigation |
+| Workspace menu → "All workspaces and accounts" | TopBar | ✅ | topbar-navigation |
 | WorkspaceSwitcher | TopBar | ✅ | topbar-navigation |
 | LeaderIndicator | TopBar | ✅ | topbar-navigation |
 | PreferencesDialog trigger | TopBar | ✅ | topbar-navigation |
@@ -412,7 +411,7 @@ App.tsx
 | Test File | Priority | Elements Covered |
 |---|---|---|
 | security-settings.test.ts | P1 | SecuritySettings overlay, level/mode selects, advanced params, login configure |
-| topbar-navigation.test.ts | P2 | Profile (Settings), ExitConfirmModal, WorkspaceSwitcher, LeaderIndicator, PreferencesDialog, ConnectionRetryModal |
+| topbar-navigation.test.ts | P2 | Profile (Settings), the way to the first screen, WorkspaceSwitcher, LeaderIndicator, PreferencesDialog, ConnectionRetryModal |
 | p2p-message-types.test.ts | P3 | TypeSelectorBar, MarkdownToolbar, MarkdownBubble, context menu, ChatSettingsPanel |
 | settings-controls.test.ts | P4 | Appearance theme, privacy controls, connection preferences, tab content |
 | user-directory-actions.test.ts | P5 | Search, connection request, message button, remove, role badges |

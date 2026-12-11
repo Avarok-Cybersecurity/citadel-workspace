@@ -43,7 +43,7 @@ export default async function globalSetup(): Promise<void> {
   //
   // The legacy specs each restart the services; the Playwright ones never did,
   // so a long run degraded itself — sessions, accounts and tree nodes piled up
-  // across it, the landing page grew an Active Sessions navbar that changed the
+  // across it, the landing page grew a list of session cards that changed the
   // tab order, and workspace loads started timing out. The failures that
   // produces look like product bugs and get investigated as such: office-room-crud
   // failed at the end of a 6-minute run and passed in 37s against a fresh stack.

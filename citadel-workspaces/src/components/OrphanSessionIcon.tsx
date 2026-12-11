@@ -1,69 +1,53 @@
 import { X } from "lucide-react";
 import { cn } from "@/lib/utils";
 import type { SessionInformation } from 'citadel-workspace-client-ts';
-import { getWorkspaceInitials } from "@/lib/workspace-metadata-service";
+import { sessionHost } from '@/lib/sessions/same-server';
+import { ACCOUNT_CARD, AccountCardFace } from '@/components/first-screen/AccountCardFace';
 
 interface OrphanSessionIconProps {
   session: SessionInformation;
   workspaceName: string;
+  /** Who you are there, as last saved; the username when nothing was. */
+  person: string;
   onNavigate: () => void;
   onDisconnect: () => void;
   shouldGlow?: boolean;
   unreadCount?: number;
 }
 
+/**
+ * A session the agent holds, as its card on the first screen: one tap opens it. It was a chip in a
+ * strip across the top of the page; the card keeps the chip's addresses (`session-icon-`,
+ * `session-button-`, `disconnect-button-`) and its small sign-out control.
+ */
 export const OrphanSessionIcon = ({
   session,
   workspaceName,
+  person,
   onNavigate,
   onDisconnect,
   shouldGlow = false,
   unreadCount = 0,
 }: OrphanSessionIconProps): JSX.Element => {
-  const initials: string = getWorkspaceInitials(workspaceName || session.username);
   const displayName: string = session.username;
 
   return (
     <div
-      className="relative group flex-shrink-0"
+      className="relative group"
       data-testid={`session-icon-${session.username}`}
       data-session-cid={session.cid}
     >
-      {/* Session chip - compact horizontal layout */}
       <button
+        type="button"
         onClick={onNavigate}
-        className={cn(
-          "flex items-center gap-2 h-8 pl-1 pr-3 rounded-full",
-          "bg-card border border-border text-foreground",
-          "hover:bg-primary-accent/15 hover:border-primary-accent/30 transition-all duration-200",
-          "cursor-pointer",
-          shouldGlow && "border-primary-accent/50 bg-primary-accent/10"
-        )}
+        className={cn(ACCOUNT_CARD, "cursor-pointer", shouldGlow && "border-primary-accent bg-primary-accent/10")}
         title={`${displayName} - ${workspaceName}`}
         data-testid={`session-button-${session.username}`}
       >
-        {/* Small avatar */}
-        <div className={cn(
-          "w-6 h-6 rounded-full flex items-center justify-center flex-shrink-0",
-          "bg-primary text-primary-foreground text-xs font-bold"
-        )}>
-          {initials}
-        </div>
-
-        {/* Username */}
-        <span className="text-xs font-medium text-foreground/80 max-w-[100px] truncate">
-          {displayName}
-        </span>
-
-        {/* Unread badge */}
-        {unreadCount > 0 && (
-          <span className="inline-flex items-center justify-center min-w-[16px] h-4 rounded-full bg-destructive text-destructive-foreground text-xs font-bold px-1 leading-none">
-            {unreadCount > 9 ? '9+' : unreadCount}
-          </span>
-        )}
+        <AccountCardFace server={sessionHost(session)} person={person} state="in" unread={unreadCount} />
       </button>
 
-      {/* Disconnect X - appears on hover */}
+      {/* Sign out of it: shown on hover and focus with a mouse, always with a finger. */}
       <button
         onClick={(e) => {
           e.stopPropagation();
@@ -84,6 +68,8 @@ export const OrphanSessionIcon = ({
           // every rem-based Tailwind size lands smaller than its name: w-4 is
           // 14px here, and w-6 would be 21px -- still under the floor.
           "absolute -top-2 -right-2 w-[24px] h-[24px] rounded-full",
+          // 44px where there is a finger, grown round the same dot.
+          "coarse:-top-[18px] coarse:-right-[14px] coarse:h-[44px] coarse:w-[44px]",
           "flex items-center justify-center",
           "reveal-on-hover",
           "cursor-pointer",

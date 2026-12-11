@@ -33,7 +33,7 @@ function SwitcherSignedOut() {
         <DropdownMenuTrigger asChild><button type="button" style={{ width: '100%' }}>Bench</button></DropdownMenuTrigger>
         <WorkspaceSwitcherDropdown
           availableWorkspaces={ROWS} currentWorkspace={ROWS[0]} isSwitching={false}
-          onWorkspaceChange={() => {}} onAddAccountToWorkspace={() => {}} onAddWorkspace={() => {}} onManageAccounts={() => {}}
+          onWorkspaceChange={() => {}} onAddAccountToWorkspace={() => {}} onAddWorkspace={() => {}} onManageAccounts={() => {}} onFirstScreen={() => {}}
         />
       </DropdownMenu>
     </div>

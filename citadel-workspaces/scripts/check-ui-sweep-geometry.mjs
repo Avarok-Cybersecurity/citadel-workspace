@@ -36,6 +36,8 @@
  * phone with a 44px way back, 44px targets in every section, no sideways scroll, and a list a keyboard walks.
  * Members and roles: people in a table whose cells sit under their headings, a list on a phone with no sideways
  * scroll, a role changed in its row from the keyboard, and Roles and Invitations opening in place.
+ * The first screen: "Welcome back" and one 64px card per account on a device that has any, a headline and two
+ * buttons on one that has none; the statement and the legal links on both, axe clean, no sideways scroll.
  * Serves the real components (see lib/polish-harness) and asserts bounding boxes, in Chromium and WebKit,
  * light and dark, at desktop and phone widths.
  */
@@ -82,5 +84,6 @@ import { LOOK_CHECKS } from './lib/polish-harness/checks-look.mjs';
 import { SPACE_CHAT_CHECKS } from './lib/polish-harness/checks-space-chat.mjs';
 import { SETTINGS_CHECKS } from './lib/polish-harness/checks-settings.mjs';
 import { MEMBERS_CHECKS } from './lib/polish-harness/checks-members.mjs';
+import { FIRST_SCREEN_CHECKS } from './lib/polish-harness/checks-first-screen.mjs';
 
-process.exit(await runChecks({ ...PEOPLE_CHECKS, ...OVERLAY_CHECKS, ...CONTROL_CHECKS, ...SPACING_CHECKS, ...SIDEBAR_CHECKS, ...SIDEBAR_PEOPLE_CHECKS, ...PERMISSION_CHECKS, ...FILE_MANAGER_CHECKS, ...BREADCRUMB_CHECKS, ...AVATAR_COLOUR_CHECKS, ...AVATAR_LABEL_CHECKS, ...SHARE_CHECKS, ...RIBBON_CHECKS, ...APP_TOOLBAR_CHECKS, ...PEER_CONSENT_CHECKS, ...NODE_TAB_CHECKS, ...SERVER_FILE_CHECKS, ...DIALOG_FOOTER_CHECKS, ...SIGN_IN_CHECKS, ...RECOVERY_CHECKS, ...OUTAGE_CHECKS, ...RECOVERY_ROUTE_CHECKS, ...UPLOAD_TOAST_CHECKS, ...APP_SETTINGS_CHECKS, ...BILLING_CHECKS, ...FILE_OPENER_CHECKS, ...DEV_MODE_CHECKS, ...AT_REST_CHECKS, ...APP_OVERFLOW_CHECKS, ...INSTALL_REFUSED_CHECKS, ...PUSH_CHECKS, ...CLIPPING_CHECKS, ...PHOTO_CHECKS, ...AGENT_CHIP_CHECKS, ...REPORT_A_BUG_CHECKS, ...RECENTLY_OPENED_CHECKS, ...SAVED_FILE_CHECKS, ...SHELL_EDGE_CHECKS, ...LOOK_CHECKS, ...SPACE_CHAT_CHECKS, ...SETTINGS_CHECKS, ...MEMBERS_CHECKS }));
+process.exit(await runChecks({ ...PEOPLE_CHECKS, ...OVERLAY_CHECKS, ...CONTROL_CHECKS, ...SPACING_CHECKS, ...SIDEBAR_CHECKS, ...SIDEBAR_PEOPLE_CHECKS, ...PERMISSION_CHECKS, ...FILE_MANAGER_CHECKS, ...BREADCRUMB_CHECKS, ...AVATAR_COLOUR_CHECKS, ...AVATAR_LABEL_CHECKS, ...SHARE_CHECKS, ...RIBBON_CHECKS, ...APP_TOOLBAR_CHECKS, ...PEER_CONSENT_CHECKS, ...NODE_TAB_CHECKS, ...SERVER_FILE_CHECKS, ...DIALOG_FOOTER_CHECKS, ...SIGN_IN_CHECKS, ...RECOVERY_CHECKS, ...OUTAGE_CHECKS, ...RECOVERY_ROUTE_CHECKS, ...UPLOAD_TOAST_CHECKS, ...APP_SETTINGS_CHECKS, ...BILLING_CHECKS, ...FILE_OPENER_CHECKS, ...DEV_MODE_CHECKS, ...AT_REST_CHECKS, ...APP_OVERFLOW_CHECKS, ...INSTALL_REFUSED_CHECKS, ...PUSH_CHECKS, ...CLIPPING_CHECKS, ...PHOTO_CHECKS, ...AGENT_CHIP_CHECKS, ...REPORT_A_BUG_CHECKS, ...RECENTLY_OPENED_CHECKS, ...SAVED_FILE_CHECKS, ...SHELL_EDGE_CHECKS, ...LOOK_CHECKS, ...SPACE_CHAT_CHECKS, ...SETTINGS_CHECKS, ...MEMBERS_CHECKS, ...FIRST_SCREEN_CHECKS }));

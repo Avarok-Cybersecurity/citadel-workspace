@@ -5,14 +5,13 @@
   "integration-tests/src/lib/p2p/registration.ts": 3,
   "integration-tests/src/lib/p2p/session.ts": 3,
   "integration-tests/src/lib/tree-helpers.ts": 2,
-  "integration-tests/src/tests/account-management.test.ts": 2,
+  "integration-tests/src/tests/account-management.test.ts": 1,
   "integration-tests/src/tests/admin-modal.test.ts": 1,
   "integration-tests/src/tests/file-manager-extended.test.ts": 1,
   "integration-tests/src/tests/native-file-picker.test.ts": 3,
   "integration-tests/src/tests/permissions.test.ts": 1,
   "integration-tests/src/tests/previous-sessions.test.ts": 1,
   "integration-tests/src/tests/security-settings.test.ts": 13,
-  "integration-tests/src/tests/topbar-navigation.test.ts": 4,
   "integration-tests/src/tests/tree-structure-editor.test.ts": 1,
   "integration-tests/src/tests/user-directory-actions.test.ts": 1,
   "integration-tests/src/tests/user-directory.test.ts": 5,
@@ -25,6 +24,5 @@
   "integration-tests/src/tests-pw/p2p-messaging.spec.ts": 2,
   "integration-tests/src/tests-pw/registration-validation.spec.ts": 3,
   "integration-tests/src/tests-pw/responsive.spec.ts": 3,
-  "integration-tests/src/tests-pw/workspace-theme.spec.ts": 1,
-  "integration-tests/src/tools/visual-sweep.spec.ts": 1
+  "integration-tests/src/tests-pw/workspace-theme.spec.ts": 1
 }

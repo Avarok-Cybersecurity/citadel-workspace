@@ -44,6 +44,7 @@ export const WorkspaceSwitcher = ({ workspaceName, adminRows = null }: Workspace
     serverAddress,
     serverPassword,
     handleWorkspaceChange,
+    handleFirstScreen,
     handleAddWorkspace,
     handleAddAccountToWorkspace,
     handleManageAccounts,
@@ -135,6 +136,7 @@ export const WorkspaceSwitcher = ({ workspaceName, adminRows = null }: Workspace
           onAddAccountToWorkspace={handleAddAccountToWorkspace}
           onAddWorkspace={handleAddWorkspace}
           onManageAccounts={handleManageAccounts}
+          onFirstScreen={() => { void handleFirstScreen(); }}
           adminRows={adminRows}
         />
       </DropdownMenu>

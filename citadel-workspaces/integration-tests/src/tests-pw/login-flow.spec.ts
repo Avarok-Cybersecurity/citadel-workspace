@@ -67,7 +67,7 @@ async function loginWithCredentials(
     await sleep(1000);
 
     // Fill login form
-    await expect(page.locator('text="Login to Workspace"')).toBeVisible({ timeout: 5000 });
+    await expect(page.getByRole('heading', { name: 'Sign in', exact: true })).toBeVisible({ timeout: 5000 });
     await page.locator('input#username').fill(username);
     await sleep(300);
     await page.locator('input#password').fill(password);

@@ -5,7 +5,7 @@
  * 1. LeaderIndicator (admin ring on avatar)
  * 2. WorkspaceSwitcher renders
  * 3. Profile (Settings → Profile: open, verify fields, leave)
- * 4. ExitConfirmModal (cancel + confirm flows)
+ * 4. The way to the first screen (workspace menu → "All workspaces and accounts")
  */
 
 import { Page } from 'playwright';
@@ -43,10 +43,10 @@ interface TestResults {
   profileHasDisplayName: boolean;
   profileLeaves: boolean;
 
-  // Exit to Landing
-  exitConfirmModalAppears: boolean;
-  cancelKeepsWorkspace: boolean;
-  confirmExitsToLanding: boolean;
+  // The way to the first screen (workspace menu)
+  firstScreenRowOffered: boolean;
+  leavesForFirstScreen: boolean;
+  sessionStillSignedIn: boolean;
 }
 
 // ============================================================================
@@ -60,27 +60,6 @@ const PASSWORD = config.DEFAULT_PASSWORD;
 // ============================================================================
 // Helper Functions
 // ============================================================================
-
-/**
- * Open user dropdown menu
- */
-async function openUserDropdown(page: Page): Promise<boolean> {
-  const avatarButton = page.locator('[data-testid="user-avatar-button"]');
-
-  if (await isVisibleWithin(avatarButton, 5000)) {
-    await avatarButton.click();
-    return await isVisibleWithin(page.locator('[role="menu"]'), 5000);
-  }
-
-  // Fallback: button with Avatar child
-  const altButton = page.locator('button:has([class*="Avatar"])').first();
-  if (await isVisibleWithin(altButton, 3000)) {
-    await altButton.click();
-    return await isVisibleWithin(page.locator('[role="menu"]'), 5000);
-  }
-
-  return false;
-}
 
 /**
  * Check if leader/admin indicator is visible (amber ring on avatar)
@@ -133,13 +112,13 @@ async function checkWorkspaceSwitcher(page: Page): Promise<{
 
   if (!results.visible) return results;
 
-  // Test dropdown: click to open, verify "Join New Workspace" item appears
+  // Test dropdown: click to open, verify "Add a workspace" item appears
   await triggerBtn.click();
   await sleep(500);
 
-  const joinNewItem = page.locator('[role="menuitem"]:has-text("Join New Workspace")').first();
+  const joinNewItem = page.locator('[role="menuitem"]:has-text("Add a workspace")').first();
   results.dropdownWorks = await isVisibleWithin(joinNewItem, 3000);
-  console.log(`  Dropdown opens with "Join New Workspace": ${results.dropdownWorks}`);
+  console.log(`  Dropdown opens with "Add a workspace": ${results.dropdownWorks}`);
 
   // Close dropdown
   await page.keyboard.press('Escape');
@@ -183,73 +162,41 @@ async function testProfile(page: Page): Promise<{
 /**
  * Test ExitConfirmModal (cancel + confirm)
  */
-async function testExitConfirmModal(page: Page): Promise<{
-  modalAppears: boolean;
-  cancelKeepsWorkspace: boolean;
-  confirmExits: boolean;
+/**
+ * The way to the first screen: the workspace menu's "All workspaces and accounts". It was "Exit to
+ * Landing" in the account menu, behind a confirmation; there is none now, because nothing is lost
+ * by leaving. The session stays signed in, so its card is on the first screen, saying so.
+ */
+async function testLeavingForTheFirstScreen(page: Page, username: string): Promise<{
+  rowOffered: boolean;
+  leaves: boolean;
+  sessionStillSignedIn: boolean;
 }> {
-  console.log('\n=== Testing Exit Confirm Modal ===');
+  console.log('\n=== Testing the way to the first screen ===');
 
-  const results = { modalAppears: false, cancelKeepsWorkspace: false, confirmExits: false };
+  const results = { rowOffered: false, leaves: false, sessionStillSignedIn: false };
 
-  // Open dropdown and click "Exit to Landing"
-  const opened = await openUserDropdown(page);
-  if (!opened) {
-    console.log('  Could not open dropdown');
-    return results;
-  }
-
-  const exitItem = page.locator('[role="menuitem"]:has-text("Exit to Landing"), [role="menuitem"]:has-text("Exit")');
-  if (!(await isVisibleWithin(exitItem, 3000))) {
-    console.log('  Exit to Landing menu item not found');
+  await page.getByTestId('workspace-switcher').first().click();
+  const row = page.getByTestId('switcher-first-screen');
+  results.rowOffered = await isVisibleWithin(row, 5000);
+  console.log(`  "All workspaces and accounts" offered: ${results.rowOffered}`);
+  if (!results.rowOffered) {
     await page.keyboard.press('Escape');
     return results;
   }
 
-  await exitItem.click();
-  await sleep(1000);
+  await row.click();
 
-  // Check for confirmation modal
-  const confirmModal = page.locator('[role="alertdialog"], [role="dialog"]').first();
-  results.modalAppears = await isVisibleWithin(confirmModal, 3000);
-  console.log(`  Exit confirm modal appears: ${results.modalAppears}`);
+  // The first screen, by its own buttons: no confirmation stands in between.
+  results.leaves = await isVisibleWithin(page.getByTestId('sign-in-button'), 15_000);
+  console.log(`  Leaves for the first screen: ${results.leaves}`);
+  if (!results.leaves) return results;
 
-  if (!results.modalAppears) return results;
-
-  // Test Cancel - should stay in workspace
-  const cancelBtn = page.locator('button:has-text("Cancel"), button:has-text("Stay")').first();
-  if (await isVisibleWithin(cancelBtn, 2000)) {
-    await cancelBtn.click();
-
-    // Verify we're still in workspace
-    const stillInWorkspace = await waitForWorkspaceLoaded(page, 5000);
-    results.cancelKeepsWorkspace = stillInWorkspace;
-    console.log(`  Cancel keeps workspace: ${results.cancelKeepsWorkspace}`);
-  }
-
-  // Now test Confirm - should exit to landing
-  const opened2 = await openUserDropdown(page);
-  if (opened2) {
-    const exitItem2 = page.locator('[role="menuitem"]:has-text("Exit to Landing"), [role="menuitem"]:has-text("Exit")');
-    if (await isVisibleWithin(exitItem2, 3000)) {
-      await exitItem2.click();
-      await sleep(1000);
-
-      const confirmBtn = page.locator('button:has-text("Confirm"), button:has-text("Exit"), button:has-text("Leave")').first();
-      if (await isVisibleWithin(confirmBtn, 3000)) {
-        await confirmBtn.click();
-        await sleep(3000);
-
-        // Verify we're on the landing page
-        const joinBtn = page.getByTestId('create-account-button');
-        const loginBtn = page.getByTestId('sign-in-button');
-        const onLanding = (await isVisibleWithin(joinBtn, 5000)) ||
-                          (await isVisibleWithin(loginBtn, 2000));
-        results.confirmExits = onLanding;
-        console.log(`  Confirm exits to landing: ${results.confirmExits}`);
-      }
-    }
-  }
+  // Still signed in: this account's card is listed, and says so.
+  const card = page.getByTestId(`session-button-${username}`);
+  results.sessionStillSignedIn = (await isVisibleWithin(card, 20_000))
+    && ((await card.textContent()) ?? '').includes('Signed in');
+  console.log(`  Session still signed in: ${results.sessionStillSignedIn}`);
 
   return results;
 }
@@ -280,9 +227,9 @@ async function runTest(): Promise<boolean> {
     profileOpens: false,
     profileHasDisplayName: false,
     profileLeaves: false,
-    exitConfirmModalAppears: false,
-    cancelKeepsWorkspace: false,
-    confirmExitsToLanding: false,
+    firstScreenRowOffered: false,
+    leavesForFirstScreen: false,
+    sessionStillSignedIn: false,
   };
 
   try {
@@ -339,16 +286,16 @@ async function runTest(): Promise<boolean> {
     results.profileLeaves = profileResult.closes;
     await takeScreenshot(page, '04_profile');
 
-    // ========== STEP 5: Test Exit Confirm Modal ==========
+    // ========== STEP 5: Leave for the first screen ==========
     console.log('\n' + '\u2500'.repeat(50));
-    console.log('STEP 5: Test Exit Confirm Modal');
+    console.log('STEP 5: Leave for the first screen');
     console.log('\u2500'.repeat(50));
 
-    const exitResult = await testExitConfirmModal(page);
-    results.exitConfirmModalAppears = exitResult.modalAppears;
-    results.cancelKeepsWorkspace = exitResult.cancelKeepsWorkspace;
-    results.confirmExitsToLanding = exitResult.confirmExits;
-    await takeScreenshot(page, '06_exit_confirm');
+    const exitResult = await testLeavingForTheFirstScreen(page, USERNAME);
+    results.firstScreenRowOffered = exitResult.rowOffered;
+    results.leavesForFirstScreen = exitResult.leaves;
+    results.sessionStillSignedIn = exitResult.sessionStillSignedIn;
+    await takeScreenshot(page, '06_first_screen');
 
     // ========== RESULTS ==========
     console.log('\n' + '='.repeat(60));
@@ -357,8 +304,8 @@ async function runTest(): Promise<boolean> {
 
     // Gate on the chrome this spec exists to check. It previously passed on
     // accountCreated alone, so a TopBar & Navigation test would report PASSED with
-    // the workspace switcher missing, the profile broken and the exit
-    // confirmation gone — 12 results printed and discarded.
+    // the workspace switcher missing, the profile broken and the way to the
+    // first screen gone — 12 results printed and discarded.
     //
     // Left ungated deliberately: leaderIndicatorVisible is a diagnostics-only
     // control, hidden from end users unless diagnostics are enabled, so its absence
@@ -369,8 +316,8 @@ async function runTest(): Promise<boolean> {
       results.workspaceSwitcherDropdownWorks,
       results.profileOpens,
       results.profileLeaves,
-      results.exitConfirmModalAppears,
-      results.cancelKeepsWorkspace,
+      results.firstScreenRowOffered,
+      results.leavesForFirstScreen,
     ];
     // Preferences dialog assertions are deliberately absent. PreferencesDialog was
     // never mounted anywhere in the app, and its only control — auto-accept P2P
@@ -392,10 +339,10 @@ async function runTest(): Promise<boolean> {
     console.log(`  Leaves:                    ${results.profileLeaves ? 'PASS' : 'CHECK'}`);
 
 
-    console.log('\nExit Confirm Modal:');
-    console.log(`  Modal Appears:             ${results.exitConfirmModalAppears ? 'PASS' : 'CHECK'}`);
-    console.log(`  Cancel Keeps Workspace:    ${results.cancelKeepsWorkspace ? 'PASS' : 'CHECK'}`);
-    console.log(`  Confirm Exits:             ${results.confirmExitsToLanding ? 'PASS' : 'CHECK'}`);
+    console.log('\nThe first screen:');
+    console.log(`  Row Offered:               ${results.firstScreenRowOffered ? 'PASS' : 'CHECK'}`);
+    console.log(`  Leaves:                    ${results.leavesForFirstScreen ? 'PASS' : 'CHECK'}`);
+    console.log(`  Still Signed In:           ${results.sessionStillSignedIn ? 'PASS' : 'CHECK'}`);
 
     harness.finalize(corePassed, results);
     return corePassed;

@@ -215,6 +215,17 @@ async function click(page: Page, name: RegExp | string): Promise<void> {
 }
 
 /**
+ * Press one of the first screen's entry points, by testid. Their words depend on the device: with
+ * an account on it the sign-in button reads "Use another account", so a name would find it only
+ * on a device that has none.
+ */
+async function pressEntry(page: Page, testid: 'sign-in-button' | 'create-account-button' | 'manage-accounts-button'): Promise<void> {
+  const button = page.getByTestId(testid);
+  await expect(button).toBeVisible({ timeout: 30_000 });
+  await button.click({ force: true });
+}
+
+/**
  * Both schemes, because every scan here used to run in the default one.
  *
  * That is not a hypothetical gap. A fill paired with `text-foreground` rather
@@ -298,13 +309,13 @@ test.describe(`Accessibility (first-run surfaces, ${scheme})`, () => {
   });
 
   test('join workspace — address step', async ({ page }) => {
-    await click(page, 'Create Account');
+    await pressEntry(page, 'create-account-button');
     await expect(page.getByRole('textbox', { name: 'Workspace Address' })).toBeVisible({ timeout: 30_000 });
     await expectNoBlockingViolations(page, `join/address/${scheme}`);
   });
 
   test('join workspace — security step', async ({ page }) => {
-    await click(page, 'Create Account');
+    await pressEntry(page, 'create-account-button');
     const address = page.getByRole('textbox', { name: 'Workspace Address' });
     await expect(address).toBeVisible({ timeout: 30_000 });
     await address.fill(config.WORKSPACE_SERVER);
@@ -318,7 +329,7 @@ test.describe(`Accessibility (first-run surfaces, ${scheme})`, () => {
   // password toggle with no accessible name and tabIndex={-1} survived here
   // while the identical control on the login form was fully labelled.
   test('join workspace — profile step', async ({ page }) => {
-    await click(page, 'Create Account');
+    await pressEntry(page, 'create-account-button');
     const address = page.getByRole('textbox', { name: 'Workspace Address' });
     await expect(address).toBeVisible({ timeout: 30_000 });
     await address.fill(config.WORKSPACE_SERVER);
@@ -335,7 +346,7 @@ test.describe(`Accessibility (first-run surfaces, ${scheme})`, () => {
   // from the tab order entirely, which is a 2.1.1 failure no automated colour
   // or name check reports.
   test('the profile step password toggles are reachable and named', async ({ page }) => {
-    await click(page, 'Create Account');
+    await pressEntry(page, 'create-account-button');
     const address = page.getByRole('textbox', { name: 'Workspace Address' });
     await expect(address).toBeVisible({ timeout: 30_000 });
     await address.fill(config.WORKSPACE_SERVER);
@@ -376,8 +387,8 @@ test.describe(`Accessibility (first-run surfaces, ${scheme})`, () => {
   });
 
   test('login form, including advanced options', async ({ page }) => {
-    await click(page, 'Sign In');
-    await expect(page.getByRole('heading', { name: 'Login to Workspace' })).toBeVisible({ timeout: 30_000 });
+    await pressEntry(page, 'sign-in-button');
+    await expect(page.getByRole('heading', { name: 'Sign in', exact: true })).toBeVisible({ timeout: 30_000 });
 
     // Expand Advanced Options too: the controls it hides (server address,
     // Configure, the passkey-enrol switch) are part of this screen and would
@@ -394,14 +405,14 @@ test.describe(`Accessibility (first-run surfaces, ${scheme})`, () => {
   // credential, so current-password. new-password here would make a manager
   // offer to save a new one on every sign-in.
   test('the login form tells a password manager what each field is', async ({ page }) => {
-    await click(page, 'Sign In');
+    await pressEntry(page, 'sign-in-button');
     await expect(page.locator('#username')).toBeVisible({ timeout: 30_000 });
     await expect(page.locator('#username')).toHaveAttribute('autocomplete', 'username');
     await expect(page.locator('#password')).toHaveAttribute('autocomplete', 'current-password');
   });
 
   test('manage accounts dialog', async ({ page }) => {
-    await click(page, 'Manage Accounts');
+    await pressEntry(page, 'manage-accounts-button');
     await expect(page.locator('[role="dialog"]').first()).toBeVisible({ timeout: 30_000 });
     await expectNoBlockingViolations(page, `manage-accounts/${scheme}`);
   });

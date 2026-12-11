@@ -122,7 +122,7 @@ test.describe.serial('visual sweep', () => {
 
         await page.goto(config.BASE_URL, { waitUntil: 'commit', timeout: 60_000 });
         await waitForAppReady(page, 60_000);
-        await page.getByRole('button', { name: /Manage Accounts/i }).click({ force: true });
+        await page.getByTestId('manage-accounts-button').click({ force: true });
         await page.waitForTimeout(800);
         await shot(page, `accounts-${scheme}-${label}`);
       }

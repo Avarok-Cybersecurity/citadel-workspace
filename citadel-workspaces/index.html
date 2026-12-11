@@ -46,18 +46,6 @@
     <meta name="twitter:image" content="https://work.avarok.net/og-image-1200x630.png" />
     <meta name="twitter:image:alt" content="Citadel Workspaces" />
 
-    <!--
-      The landing hero is a CSS background, so the browser cannot discover it until
-      it has downloaded and parsed the stylesheet AND laid out the element that
-      references it. That late discovery made it the Largest Contentful Paint.
-      Preloading hoists the request to the start of the page load.
-
-      Only "/" shows it. data-route names that route, and the hosted Worker
-      (deploy/tenant-worker/control/ui.mjs) removes the link from every other page;
-      elsewhere it was a wasted download and a "preloaded but not used" warning.
-    -->
-    <link rel="preload" as="image" href="/backgrounds/landing-hero.webp" fetchpriority="high" data-route="/" />
-
     <!-- PWA. The manifest link is injected by vite-plugin-pwa at build time.
          theme-color drives the OS titlebar/status bar of the installed window.
 
@@ -151,7 +139,7 @@
       reader that runs no script still learns what this is. It sits inside #root:
       the app's first render replaces it, so a person sees it only until then and
       nothing is hidden. data-route="/" keeps it to the landing page (the hosted
-      Worker drops it from every other route, as it does the hero's preload).
+      Worker drops it from every other route).
       public/index.md is the same text as Markdown; keep the two together.
     -->
     <div id="root"><main id="static-landing" data-route="/">

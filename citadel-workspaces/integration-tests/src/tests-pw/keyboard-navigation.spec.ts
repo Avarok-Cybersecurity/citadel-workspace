@@ -62,15 +62,16 @@ async function settleAnimations(page: Page): Promise<void> {
 }
 
 /** A description of whatever currently has focus. */
-async function focused(page: Page): Promise<{ tag: string; name: string; visible: boolean }> {
+async function focused(page: Page): Promise<{ tag: string; name: string; visible: boolean; testid: string }> {
   return page.evaluate(() => {
     const el = document.activeElement as HTMLElement | null;
-    if (!el || el === document.body) return { tag: 'body', name: '', visible: false };
+    if (!el || el === document.body) return { tag: 'body', name: '', visible: false, testid: '' };
     const rect = el.getBoundingClientRect();
     return {
       tag: el.tagName.toLowerCase(),
       name: (el.getAttribute('aria-label') || el.textContent || '').replace(/\s+/g, ' ').trim().slice(0, 60),
       visible: rect.width > 0 && rect.height > 0,
+      testid: el.getAttribute('data-testid') ?? '',
     };
   });
 }
@@ -83,7 +84,7 @@ async function focused(page: Page): Promise<{ tag: string; name: string; visible
  */
 async function tabUntil(
   page: Page,
-  stop: (name: string) => boolean
+  stop: (name: string, testid: string) => boolean
 ): Promise<{ found: boolean; seen: string[] }> {
   const seen: string[] = [];
   for (let i = 0; i < MAX_TAB_STOPS; i++) {
@@ -91,7 +92,7 @@ async function tabUntil(
     const el = await focused(page);
     if (el.tag === 'body') continue;
     seen.push(`${el.tag}:${el.name}`);
-    if (stop(el.name)) return { found: true, seen };
+    if (stop(el.name, el.testid)) return { found: true, seen };
   }
   return { found: false, seen };
 }
@@ -104,16 +105,19 @@ test.describe('Keyboard operability', () => {
   test('every landing action is reachable by Tab', async ({ page }) => {
     // All three entry points, in one walk. If any is unreachable there is no
     // keyboard-only way into the product at all.
-    const wanted = ['Create Account', 'Sign In', 'Manage Accounts'];
+    // By testid: the sign-in button reads "Sign in" on a new device and "Use another
+    // account" on one that already has an account, so its words are not its address.
+    const wanted = ['create-account-button', 'sign-in-button', 'manage-accounts-button'];
     const seen: string[] = [];
+    const reached: string[] = [];
 
     for (let i = 0; i < MAX_TAB_STOPS; i++) {
       await page.keyboard.press('Tab');
       const el = await focused(page);
-      if (el.tag !== 'body') seen.push(el.name);
+      if (el.tag !== 'body') { seen.push(el.name); reached.push(el.testid); }
     }
 
-    const missing = wanted.filter((w) => !seen.some((s) => s.includes(w)));
+    const missing = wanted.filter((w) => !reached.includes(w));
     expect(missing, `unreachable by keyboard. Tab order was: ${seen.filter(Boolean).join(' | ')}`).toEqual([]);
   });
 
@@ -129,8 +133,8 @@ test.describe('Keyboard operability', () => {
   });
 
   test('the join flow can be driven to the security step by keyboard alone', async ({ page }) => {
-    const reached = await tabUntil(page, (name) => name.includes('Create Account'));
-    expect(reached.found, `never reached Create Account. Saw: ${reached.seen.join(' | ')}`).toBe(true);
+    const reached = await tabUntil(page, (_name, testid) => testid === 'create-account-button');
+    expect(reached.found, `never reached "Create an account". Saw: ${reached.seen.join(' | ')}`).toBe(true);
 
     await page.keyboard.press('Enter');
 
@@ -156,10 +160,10 @@ test.describe('Keyboard operability', () => {
     // Focus the button directly rather than tabbing to it. Whether it is
     // *reachable* is the first test's job; this one is about whether the dialog
     // it opens can be dismissed. Blind-tabbing coupled the two, and once the
-    // landing page grew an Active Sessions navbar the walk landed on a session
-    // icon instead — opening a different dialog and failing here for a reason
+    // landing page grew a list of session cards the walk landed on a session
+    // card instead — opening a different dialog and failing here for a reason
     // that had nothing to do with Escape.
-    const manageAccounts = page.getByRole('button', { name: 'Manage Accounts' });
+    const manageAccounts = page.getByTestId('manage-accounts-button');
     await expect(manageAccounts).toBeVisible({ timeout: 30_000 });
     await manageAccounts.focus();
     await expect(manageAccounts).toBeFocused();

@@ -25,6 +25,8 @@ export interface UseWorkspaceSwitcherResult {
   serverAddress: string;
   serverPassword: string;
   handleWorkspaceChange: (workspace: StoredWorkspace) => Promise<void>;
+  /** Leave for the first screen, where every account is listed; the session stays signed in. */
+  handleFirstScreen: () => Promise<void>;
   handleAddWorkspace: () => void;
   handleAddAccountToWorkspace: (wsName: string, serverAddress: string) => void;
   handleManageAccounts: () => void;

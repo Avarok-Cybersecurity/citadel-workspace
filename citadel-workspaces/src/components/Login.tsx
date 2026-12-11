@@ -140,9 +140,9 @@ export function Login({ onNext, onCancel, initialUsername, notice, scope: scoped
               </Button>
               <div>
                 <CitadelLogo variant="mark" height={30} className="mb-3" />
-                <h2 className="text-xl font-bold text-foreground">Login to Workspace</h2>
+                <h2 className="text-xl font-bold text-foreground">Sign in</h2>
                 <p className="text-sm text-muted-foreground mt-0.5" data-testid={notice === undefined ? undefined : 'login-notice'}>
-                  {notice ?? 'Enter your credentials to connect'}
+                  {notice ?? 'Enter your username and password for the workspace.'}
                 </p>
               </div>
             </div>
@@ -232,7 +232,7 @@ export function Login({ onNext, onCancel, initialUsername, notice, scope: scoped
                 ) : (
                   <>
                     <LogIn className="h-4 w-4" />
-                    {mode === 'key' ? 'Continue with security key' : 'Sign In'}
+                    {mode === 'key' ? 'Continue with security key' : 'Sign in'}
                   </>
                 )}
               </Button>

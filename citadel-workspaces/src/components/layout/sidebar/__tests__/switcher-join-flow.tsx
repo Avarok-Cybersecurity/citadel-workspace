@@ -39,7 +39,7 @@ export async function renderSwitcher(): Promise<void> {
 /** Menu → server → security (at `level`) → a filled-in profile, submitted. */
 export async function joinFromTheSwitcher(level: string): Promise<void> {
   await userEvent.click(await screen.findByTestId('workspace-switcher'));
-  await userEvent.click(await screen.findByText('Join New Workspace'));
+  await userEvent.click(await screen.findByText('Add a workspace'));
   await userEvent.type(await screen.findByTestId('server-address-input'), JOIN_ADDRESS);
   await userEvent.click(screen.getByTestId('wizard-next'));
 

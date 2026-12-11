@@ -13,10 +13,10 @@ Every cell = a concrete user path that MUST work correctly.
 |---|---|---|---|---|---|---|---|
 | **Landing** | — | "Go to Connect" btn | Login→success / Join→success / Orphan icon click | ✗ (no direct link) | ✗ (no direct link) | ✗ (no direct link) | Type invalid URL |
 | **Connect** | Cancel / Go Back btn | — | Select server → Connect btn | ✗ | ✗ | ✗ | Type invalid URL |
-| **Workspace** | Exit to Landing / Sign Out | ✗ | Node click in sidebar / WorkspaceSwitcher switch | Sidebar peer click → `/messages?channel=` | Sidebar nav (if exists) | Sidebar group row click | Type invalid URL |
-| **Messages** | Exit to Landing / Sign Out | ✗ | Sidebar node click / back nav | — (peer-to-peer switch via list) | ✗ | ✗ | Type invalid URL |
-| **Directory** | Exit to Landing / Sign Out | ✗ | Sidebar node click | "Send Message" btn → `/messages?user=` | — | ✗ | Type invalid URL |
-| **Groups** | Exit to Landing / Sign Out | ✗ | "Back" btn / Leave group / Delete group | ✗ | ✗ | — (switch groups via sidebar) | Type invalid URL |
+| **Workspace** | Workspace menu → All workspaces and accounts / Sign out | ✗ | Node click in sidebar / WorkspaceSwitcher switch | Sidebar peer click → `/messages?channel=` | Sidebar nav (if exists) | Sidebar group row click | Type invalid URL |
+| **Messages** | Workspace menu → All workspaces and accounts / Sign out | ✗ | Sidebar node click / back nav | — (peer-to-peer switch via list) | ✗ | ✗ | Type invalid URL |
+| **Directory** | Workspace menu → All workspaces and accounts / Sign out | ✗ | Sidebar node click | "Send Message" btn → `/messages?user=` | — | ✗ | Type invalid URL |
+| **Groups** | Workspace menu → All workspaces and accounts / Sign out | ✗ | "Back" btn / Leave group / Delete group | ✗ | ✗ | — (switch groups via sidebar) | Type invalid URL |
 | **NotFound** | Browser back | Browser back | Browser back | Browser back | Browser back | Browser back | — |
 
 ### 1.1 Key Transitions to Test
@@ -24,7 +24,7 @@ Every cell = a concrete user path that MUST work correctly.
 1. **Landing → Workspace (Login)**: Enter credentials → LoadingModal → workspace loads → navigate
 2. **Landing → Workspace (Join)**: ServerConnect → SecuritySettings → Join → workspace loads → navigate
 3. **Landing → Workspace (Orphan Resume)**: Click orphan icon → ClaimSession → workspace loads
-4. **Workspace → Landing (Soft Exit)**: Avatar → "Exit to Landing" → ExitConfirmModal → confirm → session kept
+4. **Workspace → Landing (Soft Exit)**: Workspace menu → "All workspaces and accounts" → session kept, listed as a "Signed in" card
 5. **Workspace → Landing (Hard Exit)**: Avatar → "Sign Out" → DisconnectLoadingModal → session destroyed
 6. **Workspace → Workspace (Node Switch)**: Click different node in HierarchySidebar → URL updates `nodeId`
 7. **Workspace → Workspace (Workspace Switch)**: WorkspaceSwitcher → select different workspace → full reload
@@ -209,7 +209,7 @@ PAGE_LOAD ──WorkspaceLoader guard──→ LOADING_WORKSPACE
 | A2 | Join with duplicate username | `RegisterFailure` → error toast |
 | A3 | Login while session already active for same user | `LoginConflictModal` appears |
 | A4 | Multiple tabs, sign out from one | Other tabs should detect session loss |
-| A5 | Login → close tab → reopen app | Orphan session detected → OrphanSessionsNavbar |
+| A5 | Login → close tab → reopen app | Orphan session detected → "Welcome back" card |
 | A6 | Attempt to switch account while offline | Should show error, not corrupt state |
 
 ### 4.3 Messaging Edge Cases

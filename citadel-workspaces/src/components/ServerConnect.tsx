@@ -89,7 +89,7 @@ export const ServerConnect = ({ onNext, onCancel, defaultServer, title, initialA
             {/* Mark only: the card is narrow and the wordmark has a 130px floor. */}
             <CitadelLogo variant="mark" height={34} className="mb-4" />
             <RegistrationStepIndicator currentStep={1} />
-            <h2 className="text-xl font-bold text-foreground mt-5">{title || "Create Account"}</h2>
+            <h2 className="text-xl font-bold text-foreground mt-5">{title || "Create an account"}</h2>
             <p className="text-sm text-muted-foreground mt-1">
               {defaultServer ? "Connect with a different account" : "Enter workspace details to get started"}
             </p>

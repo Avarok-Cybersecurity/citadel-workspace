@@ -33,7 +33,7 @@ const dist = join(root, 'dist');
  * decision someone makes on purpose, with the breakdown below in front of them.
  *
  * Most of the current total is load-bearing: the landing page itself renders
- * OrphanSessionsNavbar and ManageAccountsButton, so the connection/session layer
+ * the first screen's accounts (use-first-screen-accounts) and ManageAccountsButton, so the connection/session layer
  * is genuinely needed there and cannot simply be deferred.
  *
  * Raised from 300 to 310 after thirty hardening rounds put the measured path at

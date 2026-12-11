@@ -303,6 +303,17 @@ async function click(page: Page, name: RegExp | string): Promise<void> {
   await button.click({ force: true });
 }
 
+/**
+ * Press one of the first screen's entry points, by testid. Their words depend on the device: with
+ * an account on it the sign-in button reads "Use another account", so a name would find it only
+ * on a device that has none.
+ */
+async function pressEntry(page: Page, testid: 'sign-in-button' | 'create-account-button' | 'manage-accounts-button'): Promise<void> {
+  const button = page.getByTestId(testid);
+  await expect(button).toBeVisible({ timeout: 30_000 });
+  await button.click({ force: true });
+}
+
 test.describe('Responsive layout at 375px', () => {
   test.beforeEach(async ({ page }) => {
     await page.setViewportSize(PHONE);
@@ -319,13 +330,13 @@ test.describe('Responsive layout at 375px', () => {
   test('landing actions are reachable', async ({ page }) => {
     // The three entry points. If one is off-screen at this width there is no way
     // into the product from a phone.
-    for (const name of ['Create Account', 'Sign In', 'Manage Accounts']) {
-      await expect(page.getByRole('button', { name })).toBeInViewport({ timeout: 15_000 });
+    for (const testid of ['create-account-button', 'sign-in-button', 'manage-accounts-button']) {
+      await expect(page.getByTestId(testid)).toBeInViewport({ timeout: 15_000 });
     }
   });
 
   test('join flow fits the viewport', async ({ page }) => {
-    await click(page, 'Create Account');
+    await pressEntry(page, 'create-account-button');
     const address = page.getByRole('textbox', { name: 'Workspace Address' });
     await expect(address).toBeVisible({ timeout: 30_000 });
     await expectNoHorizontalOverflow(page, 'join/address');
@@ -337,8 +348,8 @@ test.describe('Responsive layout at 375px', () => {
   });
 
   test('login form fits the viewport, including advanced options', async ({ page }) => {
-    await click(page, 'Sign In');
-    await expect(page.getByRole('heading', { name: 'Login to Workspace' })).toBeVisible({ timeout: 30_000 });
+    await pressEntry(page, 'sign-in-button');
+    await expect(page.getByRole('heading', { name: 'Sign in', exact: true })).toBeVisible({ timeout: 30_000 });
     await expectNoHorizontalOverflow(page, 'login');
 
     const advanced = page.getByRole('button', { name: /Advanced Options/i });
@@ -352,7 +363,7 @@ test.describe('Responsive layout at 375px', () => {
   });
 
   test('manage accounts dialog fits the viewport', async ({ page }) => {
-    await click(page, 'Manage Accounts');
+    await pressEntry(page, 'manage-accounts-button');
     await expect(page.locator('[role="dialog"]').first()).toBeVisible({ timeout: 30_000 });
     await expectNoHorizontalOverflow(page, 'manage-accounts');
   });
