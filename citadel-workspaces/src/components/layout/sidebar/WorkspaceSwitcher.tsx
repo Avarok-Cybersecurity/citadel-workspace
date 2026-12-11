@@ -95,7 +95,9 @@ export const WorkspaceSwitcher = ({ workspaceName }: WorkspaceSwitcherProps): JS
             disabled={isSwitching}
           >
             <WorkspaceLogoMark logo={workspaceLogo} name={workspaceName || currentWorkspace?.workspaceName || "Workspace"} />
-            <div className="flex-1 min-w-0 text-left">
+            {/* Not flex-1: the button already takes the row, and a name that also grew pushed the
+                chevron to the far end of it, hundreds of pixels from the name it belongs to. */}
+            <div className="min-w-0 text-left" data-testid="workspace-switcher-name">
               <span className="font-semibold text-foreground block truncate group-hover:text-foreground">
                 {workspaceName || currentWorkspace?.workspaceName || "Select Workspace"}
               </span>
