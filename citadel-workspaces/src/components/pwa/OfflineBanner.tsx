@@ -6,6 +6,8 @@ import { useServerShutdown } from '@/hooks/use-server-shutdown';
 import { useAgentRequired } from '@/lib/onboarding/agent-optional';
 import { reconnectingMessage, reconnectingTo } from '@/lib/reconnect/server-reconnect';
 import { outage } from '@/lib/reconnect/outage';
+import { AGENT_RESTARTING_MESSAGE } from '@/lib/reconnect/agent-restart';
+import { useAgentRestarting } from '@/hooks/use-agent-restarting';
 import { retryProgress, shownRetry, type RetryState, type ShownRetryProgress } from '@/lib/reconnect/retry-progress';
 import { serverLinkState } from '@/lib/reconnect/server-link';
 import { RetryStatus } from '@/components/reconnect/RetryStatus';
@@ -55,6 +57,7 @@ export function OfflineBanner(): JSX.Element | null {
   // "can't reach the agent" describes nothing the visitor is trying to do.
   const agentRequired: boolean = useAgentRequired();
   const agentDown: boolean = isOnline && !isHealthy && agentRequired;
+  const agentComingBack: boolean = useAgentRestarting();
   const connectivity: boolean = Boolean(restarting) || !isOnline || justReconnected || agentDown;
   const showing: boolean = connectivity || deploy !== null || retry !== null;
 
@@ -146,7 +149,7 @@ export function OfflineBanner(): JSX.Element | null {
               : offline
                 ? 'offline-banner'
                 : agentDown
-                  ? 'agent-down-banner'
+                  ? agentComingBack ? 'agent-restarting-banner' : 'agent-down-banner'
                   : 'reconnected-banner'
           }
           className={[
@@ -175,7 +178,7 @@ export function OfflineBanner(): JSX.Element | null {
               {/* Names the agent, not "the server": this is the local process the
                   user can actually restart, and telling them "connection lost"
                   would send them to check their wifi, which is fine. */}
-              <span>Can&rsquo;t reach the Citadel agent on this machine. Check that it is running.</span>
+              <span>{agentComingBack ? AGENT_RESTARTING_MESSAGE : <>Can&rsquo;t reach the Citadel agent on this machine. Check that it is running.</>}</span>
             </>
           ) : offline ? (
             <>

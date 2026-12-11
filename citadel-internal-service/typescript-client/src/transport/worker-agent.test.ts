@@ -10,11 +10,12 @@
 import { afterEach, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { MessageChannel, type MessagePort } from 'node:worker_threads';
-import { createAgentTransport } from './agent-transport.js';
+import { createAgentTransport as productionTransport } from './agent-transport.js';
 import { AgentStoreHeldError } from './agent-errors.js';
-import type { AgentFramePort, InPageAgentConfig, WasmTransportBindings, WorkerLike } from './agent-transport.js';
+import type { AgentFramePort, AgentTransport, AgentTransportConfig, InPageAgentConfig, WasmTransportBindings, WorkerLike } from './agent-transport.js';
 import type { BridgePortLike } from './rtc-page-types.js';
 import type { NetworkHintReason, NetworkSignals } from './network-signals.js';
+import type { AgentLivenessPolicy } from './agent-liveness.js';
 
 const AGENT: InPageAgentConfig = {
     stun_servers: ['127.0.0.1:25530', '127.0.0.1:25531', '127.0.0.1:25532'],
@@ -32,8 +33,22 @@ const READY_TIMEOUT_MS = 500;
 /** No network changes (PCND: the signals are required); the hint tests drive their own. */
 const NO_SIGNALS: NetworkSignals = { subscribe: () => () => undefined };
 
+/** Never asks within a test (PCND: the policy is required); the liveness tests set their own. */
+const PATIENT: AgentLivenessPolicy = { quietMs: 60_000, answerMs: 60_000, graceMs: 60_000 };
+
 const open: MessagePort[] = [];
-afterEach(() => open.splice(0).forEach((p) => p.close()));
+const transports: AgentTransport[] = [];
+// Each transport is closed too: a live one goes on watching its agent, which would hold node open.
+afterEach(async () => {
+    for (const transport of transports.splice(0)) await transport.close();
+    open.splice(0).forEach((p) => p.close());
+});
+
+function createAgentTransport(config: AgentTransportConfig): AgentTransport {
+    const transport = productionTransport(config);
+    transports.push(transport);
+    return transport;
+}
 
 /** A Worker-shaped page end, and the agent end the test scripts. */
 function channel(): { worker: WorkerLike & { terminated: boolean }; agent: MessagePort; received: unknown[] } {
@@ -70,7 +85,7 @@ const tick = () => new Promise((r) => setTimeout(r, 20));
 describe('worker agent transport', () => {
     it('starts the agent with its config, then binds the client once the agent is ready', async () => {
         const { worker, agent, received } = channel();
-        const transport = createAgentTransport({ kind: 'worker', createWorker: () => worker, agent: AGENT, readyTimeoutMs: READY_TIMEOUT_MS, rtcPageHost: null, networkSignals: NO_SIGNALS });
+        const transport = createAgentTransport({ kind: 'worker', createWorker: () => worker, agent: AGENT, readyTimeoutMs: READY_TIMEOUT_MS, rtcPageHost: null, networkSignals: NO_SIGNALS, liveness: PATIENT });
         const wasm = wasmRecorder();
         const connecting = transport.connect(wasm);
         await tick();
@@ -83,7 +98,7 @@ describe('worker agent transport', () => {
 
     it('carries frames both ways, wrapped in the envelope on the wire', async () => {
         const { worker, agent, received } = channel();
-        const transport = createAgentTransport({ kind: 'worker', createWorker: () => worker, agent: AGENT, readyTimeoutMs: READY_TIMEOUT_MS, rtcPageHost: null, networkSignals: NO_SIGNALS });
+        const transport = createAgentTransport({ kind: 'worker', createWorker: () => worker, agent: AGENT, readyTimeoutMs: READY_TIMEOUT_MS, rtcPageHost: null, networkSignals: NO_SIGNALS, liveness: PATIENT });
         const wasm = wasmRecorder();
         const connecting = transport.connect(wasm);
         agent.postMessage({ kind: 'ready' });
@@ -95,11 +110,12 @@ describe('worker agent transport', () => {
         await tick();
         assert.deepEqual(received.slice(1), [{ kind: 'frame', data: '{"Request":1}' }]);
         assert.deepEqual(frames, ['{"Response":2}']);
+        wasm.ports[0].detach();
     });
 
     it('holds frames that arrive before the client attaches, and delivers them in order', async () => {
         const { worker, agent } = channel();
-        const transport = createAgentTransport({ kind: 'worker', createWorker: () => worker, agent: AGENT, readyTimeoutMs: READY_TIMEOUT_MS, rtcPageHost: null, networkSignals: NO_SIGNALS });
+        const transport = createAgentTransport({ kind: 'worker', createWorker: () => worker, agent: AGENT, readyTimeoutMs: READY_TIMEOUT_MS, rtcPageHost: null, networkSignals: NO_SIGNALS, liveness: PATIENT });
         const wasm = wasmRecorder();
         const connecting = transport.connect(wasm);
         agent.postMessage({ kind: 'ready' });
@@ -114,7 +130,7 @@ describe('worker agent transport', () => {
 
     it('holds frames while the client is detached for a restart, then delivers them', async () => {
         const { worker, agent } = channel();
-        const transport = createAgentTransport({ kind: 'worker', createWorker: () => worker, agent: AGENT, readyTimeoutMs: READY_TIMEOUT_MS, rtcPageHost: null, networkSignals: NO_SIGNALS });
+        const transport = createAgentTransport({ kind: 'worker', createWorker: () => worker, agent: AGENT, readyTimeoutMs: READY_TIMEOUT_MS, rtcPageHost: null, networkSignals: NO_SIGNALS, liveness: PATIENT });
         const wasm = wasmRecorder();
         const connecting = transport.connect(wasm);
         agent.postMessage({ kind: 'ready' });
@@ -132,7 +148,7 @@ describe('worker agent transport', () => {
 
     it('rejects, and stops the worker, when the agent reports a fatal error before ready', async () => {
         const { worker, agent } = channel();
-        const transport = createAgentTransport({ kind: 'worker', createWorker: () => worker, agent: AGENT, readyTimeoutMs: READY_TIMEOUT_MS, rtcPageHost: null, networkSignals: NO_SIGNALS });
+        const transport = createAgentTransport({ kind: 'worker', createWorker: () => worker, agent: AGENT, readyTimeoutMs: READY_TIMEOUT_MS, rtcPageHost: null, networkSignals: NO_SIGNALS, liveness: PATIENT });
         const wasm = wasmRecorder();
         const connecting = transport.connect(wasm);
         agent.postMessage({ kind: 'fatal', reason: 'invalid --stun-servers' });
@@ -143,7 +159,7 @@ describe('worker agent transport', () => {
 
     it('rejects with AgentStoreHeldError, and stops the worker, when another agent holds the store', async () => {
         const { worker, agent } = channel();
-        const transport = createAgentTransport({ kind: 'worker', createWorker: () => worker, agent: AGENT, readyTimeoutMs: READY_TIMEOUT_MS, rtcPageHost: null, networkSignals: NO_SIGNALS });
+        const transport = createAgentTransport({ kind: 'worker', createWorker: () => worker, agent: AGENT, readyTimeoutMs: READY_TIMEOUT_MS, rtcPageHost: null, networkSignals: NO_SIGNALS, liveness: PATIENT });
         const wasm = wasmRecorder();
         const connecting = transport.connect(wasm);
         agent.postMessage({ kind: 'store_held', store: 'citadel-agent-store/opfs/x' });
@@ -154,14 +170,14 @@ describe('worker agent transport', () => {
 
     it('rejects, and stops the worker, when the agent never says ready', async () => {
         const { worker } = channel();
-        const transport = createAgentTransport({ kind: 'worker', createWorker: () => worker, agent: AGENT, readyTimeoutMs: 50, rtcPageHost: null, networkSignals: NO_SIGNALS });
+        const transport = createAgentTransport({ kind: 'worker', createWorker: () => worker, agent: AGENT, readyTimeoutMs: 50, rtcPageHost: null, networkSignals: NO_SIGNALS, liveness: PATIENT });
         await assert.rejects(transport.connect(wasmRecorder()), /not ready within 50 ms/);
         assert.equal(worker.terminated, true);
     });
 
     it('tells the client the agent is gone when it dies after ready, and refuses later sends', async () => {
         const { worker, agent } = channel();
-        const transport = createAgentTransport({ kind: 'worker', createWorker: () => worker, agent: AGENT, readyTimeoutMs: READY_TIMEOUT_MS, rtcPageHost: null, networkSignals: NO_SIGNALS });
+        const transport = createAgentTransport({ kind: 'worker', createWorker: () => worker, agent: AGENT, readyTimeoutMs: READY_TIMEOUT_MS, rtcPageHost: null, networkSignals: NO_SIGNALS, liveness: PATIENT });
         const wasm = wasmRecorder();
         const connecting = transport.connect(wasm);
         agent.postMessage({ kind: 'ready' });
@@ -176,7 +192,7 @@ describe('worker agent transport', () => {
 
     it('treats a message outside the envelope as a dead agent, not as a frame', async () => {
         const { worker, agent } = channel();
-        const transport = createAgentTransport({ kind: 'worker', createWorker: () => worker, agent: AGENT, readyTimeoutMs: READY_TIMEOUT_MS, rtcPageHost: null, networkSignals: NO_SIGNALS });
+        const transport = createAgentTransport({ kind: 'worker', createWorker: () => worker, agent: AGENT, readyTimeoutMs: READY_TIMEOUT_MS, rtcPageHost: null, networkSignals: NO_SIGNALS, liveness: PATIENT });
         const wasm = wasmRecorder();
         const connecting = transport.connect(wasm);
         agent.postMessage({ kind: 'ready' });
@@ -193,7 +209,7 @@ describe('worker agent transport', () => {
 
     it('ends the worker on close, so the store it holds is free for the next leader', async () => {
         const { worker, agent } = channel();
-        const transport = createAgentTransport({ kind: 'worker', createWorker: () => worker, agent: AGENT, readyTimeoutMs: READY_TIMEOUT_MS, rtcPageHost: null, networkSignals: NO_SIGNALS });
+        const transport = createAgentTransport({ kind: 'worker', createWorker: () => worker, agent: AGENT, readyTimeoutMs: READY_TIMEOUT_MS, rtcPageHost: null, networkSignals: NO_SIGNALS, liveness: PATIENT });
         const wasm = wasmRecorder();
         const connecting = transport.connect(wasm);
         agent.postMessage({ kind: 'ready' });
@@ -214,7 +230,7 @@ describe('worker agent transport', () => {
             agent: AGENT,
             readyTimeoutMs: READY_TIMEOUT_MS,
             rtcPageHost: null,
-            networkSignals: NO_SIGNALS,
+            networkSignals: NO_SIGNALS, liveness: PATIENT,
         });
         const wasm = wasmRecorder();
         await transport.connect(wasm);
@@ -227,7 +243,7 @@ describe('worker agent transport', () => {
     it('re-binds the same live agent on reconnect instead of starting a second one', async () => {
         let created = 0;
         const { worker, agent } = channel();
-        const transport = createAgentTransport({ kind: 'worker', createWorker: () => { created += 1; return worker; }, agent: AGENT, readyTimeoutMs: READY_TIMEOUT_MS, rtcPageHost: null, networkSignals: NO_SIGNALS });
+        const transport = createAgentTransport({ kind: 'worker', createWorker: () => { created += 1; return worker; }, agent: AGENT, readyTimeoutMs: READY_TIMEOUT_MS, rtcPageHost: null, networkSignals: NO_SIGNALS, liveness: PATIENT });
         const wasm = wasmRecorder();
         const connecting = transport.connect(wasm);
         agent.postMessage({ kind: 'ready' });
@@ -242,7 +258,7 @@ describe('worker agent transport', () => {
         const { worker, agent, received } = channel();
         let hint: ((reason: NetworkHintReason) => void) | null = null;
         const signals: NetworkSignals = { subscribe: (onHint) => { hint = onHint; return () => { hint = null; }; } };
-        const transport = createAgentTransport({ kind: 'worker', createWorker: () => worker, agent: AGENT, readyTimeoutMs: READY_TIMEOUT_MS, rtcPageHost: null, networkSignals: signals });
+        const transport = createAgentTransport({ kind: 'worker', createWorker: () => worker, agent: AGENT, readyTimeoutMs: READY_TIMEOUT_MS, rtcPageHost: null, networkSignals: signals, liveness: PATIENT });
         const connecting = transport.connect(wasmRecorder());
         agent.postMessage({ kind: 'ready' });
         await connecting;
@@ -268,7 +284,7 @@ describe('worker agent transport', () => {
                     return { port1: pair.port1 as unknown as BridgePortLike, port2: pair.port2 };
                 },
             },
-            networkSignals: NO_SIGNALS,
+            networkSignals: NO_SIGNALS, liveness: PATIENT,
         });
         const connecting = transport.connect(wasmRecorder());
         await tick();

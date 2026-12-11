@@ -7,6 +7,8 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { render, screen, act } from '@testing-library/react';
 import { OfflineBanner } from '../OfflineBanner';
 import { RECONNECTED_NOTICE_MS } from '@/hooks/use-online-status';
+import { eventEmitter } from '@/lib/event-emitter';
+import { AGENT_RESTARTING_MESSAGE, agentRestarting } from '@/lib/reconnect/agent-restart';
 
 function setOnline(value: boolean): void {
   Object.defineProperty(navigator, 'onLine', { value, configurable: true });
@@ -44,6 +46,16 @@ describe('OfflineBanner', () => {
     render(<OfflineBanner />);
 
     expect(screen.getByTestId('offline-banner')).toBeInTheDocument();
+  });
+
+  it('says Reconnecting in the first moments of a lost agent, and what to check only after them', () => {
+    render(<OfflineBanner />);
+    act(() => { agentRestarting.set(true); eventEmitter.emit('service-health', { isHealthy: false, lastCheck: 0 }); });
+    expect(screen.getByTestId('agent-restarting-banner')).toHaveTextContent(AGENT_RESTARTING_MESSAGE);
+    expect(screen.queryByText(/reach the Citadel agent/)).toBeNull();
+
+    act(() => { agentRestarting.set(false); });
+    expect(screen.getByTestId('agent-down-banner')).toHaveTextContent(/reach the Citadel agent on this machine/);
   });
 
   it('confirms recovery rather than just vanishing', () => {

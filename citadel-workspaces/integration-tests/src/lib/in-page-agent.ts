@@ -61,17 +61,25 @@ export interface InPageUser {
   username: string;
 }
 
-interface AgentWorkersWindow extends Window { agentWorkers: Worker[] }
+/** `stopped`: alive, but its thread never runs again, as a phone leaves a background page's worker. */
+type AgentWorker = Worker & { stopped: boolean };
+interface AgentWorkersWindow extends Window { agentWorkers: AgentWorker[] }
 
-/** Keeps every agent worker the page starts, so a test can end one as a crash does. */
+/** Keeps every agent worker the page starts, so a test can end one as a crash does, or stop it. */
 function keepAgentWorkers(): void {
-  const started: Worker[] = [];
+  const started: AgentWorker[] = [];
   (window as unknown as AgentWorkersWindow).agentWorkers = started;
   const Native: typeof Worker = window.Worker;
   window.Worker = class extends Native {
+    stopped: boolean = false;
     constructor(url: string | URL, options?: WorkerOptions) {
       super(url, options);
+      // First to listen, so a stopped worker's messages reach nobody.
+      this.addEventListener('message', (event: MessageEvent): void => { if (this.stopped) event.stopImmediatePropagation(); });
       if (String(url).includes('in-page-agent')) started.push(this);
+    }
+    postMessage(message: unknown, transfer: unknown): void {
+      if (!this.stopped) super.postMessage(message, transfer as Transferable[]);
     }
   };
 }
@@ -86,6 +94,20 @@ export const crashAgent = (page: Page): Promise<void> => page.evaluate((): void 
   agent.terminate();
   agent.dispatchEvent(new ErrorEvent('error', { message: 'ended by the test' }));
 });
+
+/** The running agent stops without a word: no error, no answer. */
+export const stopAgent = (page: Page): Promise<void> => page.evaluate((): void => {
+  const agent: AgentWorker | undefined = (window as unknown as AgentWorkersWindow).agentWorkers.at(-1);
+  if (agent === undefined) throw new Error('this page runs no in-page agent');
+  agent.stopped = true;
+});
+
+/** Tells the page it went to the background, or came back: a headless browser's tabs are always in front. */
+export const setInFront = (page: Page, inFront: boolean): Promise<void> => page.evaluate((front: boolean): void => {
+  Object.defineProperty(document, 'visibilityState', { configurable: true, get: (): string => (front ? 'visible' : 'hidden') });
+  Object.defineProperty(document, 'hidden', { configurable: true, get: (): boolean => !front });
+  document.dispatchEvent(new Event('visibilitychange'));
+}, inFront);
 
 /** Signs up in a new tab. The first tab of a browser leads and runs the agent; a later one sends through it. */
 async function signUpInTab(browser: Browser, context: BrowserContext, label: string): Promise<InPageUser> {

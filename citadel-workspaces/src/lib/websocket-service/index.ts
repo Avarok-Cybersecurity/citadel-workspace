@@ -11,6 +11,8 @@ import { installFollowerSessionClaims } from '../multi-instance/follower-session
 import { isGoneFromTheAgent, isOwnedByALiveConnection } from '../sessions/claim-session';
 import { instanceChannel } from '../multi-instance/instance-channel';
 import { KEPT_SESSION_RETRY } from '../sessions/expected-session';
+import { agentRestarting, installAgentRestartNotice } from '../reconnect/agent-restart';
+import { PAGE_WINDOW_TIMER } from '../page-timer';
 import { installActivationAfterRecovery, type Activation } from '../sessions/activate-after-recovery';
 import { getSelectedUser, type TabUserContext } from '../tab-context';
 import { TIMEOUT } from '../timeout-constants';
@@ -78,6 +80,13 @@ installActivationAfterRecovery({
   selection: (): Promise<TabUserContext | null> => getSelectedUser(),
   activate: (_event: Activation): void => undefined,
   reportFailure: (error: unknown): void => { errorLog('ActivateAfterRecovery', 'the session is back, but its people list and peer connections were not started again', error); },
+});
+
+// A loss that ends within moments is said quietly; see agent-restart.ts.
+installAgentRestartNotice({
+  on: (event: string, handler: (payload: unknown) => void): void => { eventEmitter.on(event, handler); },
+  after: PAGE_WINDOW_TIMER,
+  show: agentRestarting.set,
 });
 
 // A follower's call frames go out on the leader's socket; see media-frame-relay.ts.
