@@ -103,7 +103,7 @@ export const DEFAULT_SNAPSHOTS: LookSnapshots = {
       "--radius": "0.75rem",
       "--m-a-chrome": "0.82",
       "--m-a-over": "0.86",
-      "--m-a-float": "0.84",
+      "--m-a-float": "0.92",
       "--m-sel-a": "0.26",
       "--m-tint-chrome": "235 25% 10%",
       "--m-tint-over": "250 30% 17%",

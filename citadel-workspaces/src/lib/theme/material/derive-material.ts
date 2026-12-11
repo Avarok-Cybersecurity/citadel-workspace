@@ -68,7 +68,12 @@ function lowestPassing(measure: (alpha: number) => number, from: number, ceiling
 function settle(palette: ThemePalette, mode: ThemeMode, spec: StrengthSpec, requested: Opacities): { opacities: Opacities; tints: Tints } {
   const a: Opacities = { ...requested };
   const tints: Tints = paletteTints(palette);
-  const lowest = (group: PairGroup): number => lowestIn(worstCase(palette, mode, spec, a, tints), group);
+  const lowest = (group: PairGroup): number => {
+    const painted: number = lowestIn(worstCase(palette, mode, spec, a, tints), group);
+    // The default strength's floating layers must also pass with the guard not painted (strength-spec.ts).
+    if (group !== 'float' || !spec.floatsWithoutGuard) return painted;
+    return Math.min(painted, lowestIn(worstCase(palette, mode, spec, a, tints, false), group));
+  };
   const levels: readonly Level[] = [
     { group: 'chrome', field: 'chrome', candidates: [palette.input, palette.card, palette.background] },
     { group: 'over', field: 'over', candidates: [palette.card, palette.background] },

@@ -57,7 +57,11 @@ function lowest(texts: readonly HslColor[], surfaces: readonly Rgb[]): number {
   return min;
 }
 
-export function worstCase(palette: ThemePalette, mode: ThemeMode, spec: StrengthSpec, a: Opacities, tints: Tints = paletteTints(palette)): PairResult[] {
+/**
+ * `guardPainted: false` measures floating and over-content glass as a browser that reports
+ * backdrop-filter and paints none of it would draw them: the tint over the raw backdrop.
+ */
+export function worstCase(palette: ThemePalette, mode: ThemeMode, spec: StrengthSpec, a: Opacities, tints: Tints = paletteTints(palette), guardPainted: boolean = true): PairResult[] {
   const hue: number = palette.primary.h;
   const rgb = (key: keyof ThemePalette): Rgb => hslToRgb(palette[key]);
   const guard = BACKDROP_GUARD[mode];
@@ -65,7 +69,7 @@ export function worstCase(palette: ThemePalette, mode: ThemeMode, spec: Strength
   const chrome: Rgb[] = groundExtremes(palette, spec).map((g: Rgb): Rgb => over(hslToRgb(tints.chrome), a.chrome, g));
   const selected: Rgb[] = chrome.map((c: Rgb): Rgb => over(rgb('primary'), a.selected, c));
 
-  const behind: Rgb[] = [WHITE, BLACK, rgb('primary'), rgb('background')].map((c: Rgb): Rgb => guarded(c, guard));
+  const behind: Rgb[] = [WHITE, BLACK, rgb('primary'), rgb('background')].map((c: Rgb): Rgb => (guardPainted ? guarded(c, guard) : c));
   const overContent: Rgb[] = behind.map((b: Rgb): Rgb => over(hslToRgb(tints.over), a.over, b));
 
   const sheen = SHEEN[mode];
