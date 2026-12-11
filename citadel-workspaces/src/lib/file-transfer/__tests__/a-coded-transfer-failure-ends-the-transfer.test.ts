@@ -8,7 +8,7 @@ import { describe, expect, it } from 'vitest';
 import { parseTickNotification, type TickCorrelation } from '../tick-events';
 import type { FileTransferTickNotification } from '../protocol-types';
 import {
-  FILE_TRANSFER_STALLED_CODE, STALLED_TRANSFER_COPY, transferFailureReason, UNEXPLAINED_TRANSFER_FAILURE,
+  FILE_TRANSFER_STALLED_CODE, INCOMPLETE_TRANSFER_COPY, STALLED_TRANSFER_COPY, STORAGE_FULL_COPY, transferFailureReason, UNEXPLAINED_TRANSFER_FAILURE,
 } from '../transfer-failure';
 
 const correlation = (): TickCorrelation => ({
@@ -47,6 +47,11 @@ describe('a coded transfer failure', () => {
 });
 
 describe('the reason a failure gives', () => {
+  it('says what to do about a full device and a file cut short, without the SDK\'s paths or counts', () => {
+    expect(transferFailureReason({ Failed: { code: 697, message: 'No space left to write /transfers/9/film.mov' } })).toBe(STORAGE_FULL_COPY);
+    expect(transferFailureReason({ Failed: { code: 698, message: 'The transfer ended after 3 of 9 groups; nothing was stored' } })).toBe(INCOMPLETE_TRANSFER_COPY);
+  });
+
   it('is the SDK\'s own message for a code the page has no words for', () => {
     expect(transferFailureReason({ Failed: { code: 12, message: 'refused' } })).toBe('refused');
     expect(transferFailureReason({ Failed: { code: 12, message: '' } })).toBe(UNEXPLAINED_TRANSFER_FAILURE);

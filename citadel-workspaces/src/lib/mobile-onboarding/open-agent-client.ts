@@ -21,6 +21,8 @@ export interface OpenAgentClientSteps<C> {
   probe(): Promise<LoopbackProbe>;
   /** The in-page agent, for a standby that reads the lease. */
   inPage(): Promise<InPageAgent>;
+  /** The store says the installed agent is the writer, so the next choice is to follow it. */
+  installedIsWriter(): void;
   readonly clock: Clock;
 }
 
@@ -38,7 +40,10 @@ export async function openAgentClient<C>(steps: OpenAgentClientSteps<C>): Promis
     } catch (error: unknown) {
       if (!isLeaseHeld(error) || refusals + 1 >= LEASE_HELD_ATTEMPTS) throw error;
       // The installed agent is the writer: reach it if it answers (the next choice probes too).
-      if (await steps.probe() === 'answers') continue;
+      if (await steps.probe() === 'answers') {
+        steps.installedIsWriter();
+        continue;
+      }
       // Rare, so the lease reader loads only here (installed-lease.ts), off the landing path.
       const { installedLeaseLapsesInMs } = await import('./installed-lease');
       await steps.clock.sleep(await installedLeaseLapsesInMs(await steps.inPage(), steps.clock));

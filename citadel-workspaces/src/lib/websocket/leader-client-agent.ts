@@ -23,7 +23,7 @@ function requestIdOf(message: unknown): string | null {
  * than through the request queue, which the handover holds. Answers are picked off the leader's
  * wire by `request_id`: the library mints ids no tab registered, so the router delivers them nowhere.
  */
-export function leaderClientAgent(client: () => WorkspaceClient | null): HandoverPort {
+export function leaderClientAgent(client: () => WorkspaceClient | null, stepMs: number = HANDOVER_STEP_MS): HandoverPort {
   return {
     request: (request: InternalServiceRequest): Promise<InternalServiceResponse> => new Promise<InternalServiceResponse>((resolve, reject): void => {
       const id: string | null = requestIdOf(request);
@@ -41,8 +41,8 @@ export function leaderClientAgent(client: () => WorkspaceClient | null): Handove
       const offLost: () => void = onSocketLost((): void => { cleanup(); reject(new Error(`${Object.keys(request)[0]} failed: ${CONNECTION_LOST}`)); });
       const timer: ReturnType<typeof setTimeout> = setTimeout((): void => {
         cleanup();
-        reject(new Error(`${Object.keys(request)[0]}: no answer within ${HANDOVER_STEP_MS} ms`));
-      }, HANDOVER_STEP_MS);
+        reject(new Error(`${Object.keys(request)[0]}: no answer within ${stepMs} ms`));
+      }, stepMs);
       bound.sendDirectToInternalService(request).catch((error: unknown): void => { cleanup(); reject(error); });
     }),
   };

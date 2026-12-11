@@ -51,7 +51,7 @@ function deps(downloadFile: (path: string) => Promise<string | undefined>): Para
   return {
     downloadFile, requestShare: async (): Promise<string> => { throw new Error('not a peer file'); },
     myCid: 1n, sourceCid: 2n, sourceLabel: 'Bob Brown Storage',
-    history: new RevfsDownloadHistory(storage), showFile: (d: FileDetails): void => { shown.push(d); }, now: (): number => 1000,
+    history: new RevfsDownloadHistory(storage), showFile: (d: FileDetails): void => { shown.push(d); }, now: (): number => 1000, access: 'computer',
   };
 }
 
@@ -63,6 +63,12 @@ describe('downloading a stored file', () => {
     expect(calls.map(c => c.kind)).toEqual(['loading', 'success']);
     expect(calls[1].options.id).toBe('toast-1');
     expect(String(calls[1].options.description)).toContain('/data/transfers/2/notes.txt');
+  });
+
+  it('names no path in a browser that keeps its own files, where one means nothing', async () => {
+    await downloadVisibly(file(RevfsFileState.Remote), { ...deps(async () => '/transfers/2/notes.txt'), access: 'browser' });
+    expect(String(calls[1].options.description)).toContain('Kept in this browser');
+    expect(String(calls[1].options.description)).not.toContain('/transfers');
   });
 
   it('offers Show, which opens the saved location', async () => {

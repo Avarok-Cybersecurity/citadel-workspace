@@ -18,6 +18,9 @@ import { installClaimRelay } from '../multi-instance/claim-relay';
 import { installNoticesHeardRelay } from '../multi-instance/notices-heard-relay';
 import { installAgentModeRelay } from '../multi-instance/agent-mode-relay';
 import { agentMode } from '../mobile-onboarding/agent-mode';
+import { setBrowserAgentRole, showsAnAccount } from '../mobile-onboarding/browser-agent-role';
+import { mobileSeam } from '../mobile-onboarding/lane-seams';
+import { LEADER_WIRE_EVENT } from '../websocket/leader-inbound-handler';
 import { noticesHeard } from '../agent-conversations/capabilities';
 import { installMediaFrameRelay } from '../multi-instance/media-frame-relay';
 import { installEndedSessionRelease } from '../sessions/release-ended-session';
@@ -36,6 +39,12 @@ leaderOutboundHandler.setWebSocketSendFunction((message: Record<string, unknown>
 transportReadiness.subscribe((): void => {
   const now: TransportReadiness = transportReadiness.get();
   if (now.kind === 'ready') agentMode.set(now.mode);
+});
+
+// An in-page agent with an account has something to hand over, after a reload too; see browser-agent-role.ts.
+eventEmitter.on(LEADER_WIRE_EVENT, (message: unknown): void => {
+  if (agentMode.get() !== 'worker' || !showsAnAccount(message)) return;
+  void mobileSeam('inPageAgent')?.().then((agent): void => { if (agent.durable && agentMode.get() === 'worker') setBrowserAgentRole('writer'); });
 });
 
 // The leader carries every tab's sessions on its one connection; see follower-session-claims.ts.

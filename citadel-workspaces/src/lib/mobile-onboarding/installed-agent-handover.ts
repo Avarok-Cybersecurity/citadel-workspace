@@ -17,20 +17,13 @@ export interface Clock {
   sleep(ms: number): Promise<void>;
 }
 
-export interface PageHandoverSteps {
-  readonly inPage: InPageAgent;
+/** What following the installed agent takes; a handover needs it and more. */
+export interface FollowSteps {
   /** The agent the page's client is bound to now: the in-page agent, then the installed one. */
   readonly boundAgent: HandoverPort;
-  /** Closes the page's client and the in-page agent's worker with it. */
-  endInPage(): Promise<void>;
-  /** Opens the page's client on the installed agent. */
-  bindInstalled(): Promise<void>;
   /** From the transport config: the mirror interval must be shorter than the lease it renews. */
   readonly leaseTtlMs: number;
   readonly mirrorEveryMs: number;
-  /** How long the installed agent may take to sign the moved sessions in before the page claims. */
-  readonly signInWithinMs: number;
-  readonly clock: Clock;
   /** The page's timer, for the library's mirror schedule. */
   readonly timer: MirrorTimer;
   /** Each mirror's outcome, failures included: the next one tries again; the lease bounds the loss. */
@@ -42,12 +35,25 @@ export interface PageHandoverSteps {
    * it leaves it (any transport change); returns what stops watching.
    */
   watchBinding(bound: () => void, left: () => void): () => void;
+}
+
+export interface PageHandoverSteps extends FollowSteps {
+  readonly inPage: InPageAgent;
+  /** Closes the page's client and the in-page agent's worker with it. */
+  endInPage(): Promise<void>;
+  /** Opens the page's client on the installed agent. */
+  bindInstalled(): Promise<void>;
+  /** How long the installed agent may take to sign the moved sessions in before the page claims. */
+  readonly signInWithinMs: number;
+  readonly clock: Clock;
   /** Sessions the installed agent had not signed in within `signInWithinMs`. */
   notSignedIn(cids: readonly bigint[]): void;
 }
 
 /** The installed agent as this page's writer, mirrored into the browser's standby. */
 export interface InstalledAgentWriter {
+  /** The browser's own agent over its store, following this writer. */
+  readonly standby: HandoverPort;
   /** Whether a mirror schedule runs now: stopped on each transport change, again on re-binding. */
   mirroring(): boolean;
   /**
@@ -92,20 +98,28 @@ async function untilSettled(agent: HandoverPort, cids: readonly bigint[], clock:
 }
 
 export async function handOverThisPage(steps: PageHandoverSteps): Promise<InstalledAgentWriter> {
-  let standby: StandbyAgent | null = null;
-  // The library asks for the standby only once the installed agent has imported and taken the lease.
   let imported: boolean = false;
-  const ttl: bigint = BigInt(steps.leaseTtlMs);
+  const started: { standby?: StandbyAgent } = {};
   const handed: HandedOver = await handOverToInstalledAgent({
     inPage: steps.boundAgent,
     endInPage: (): Promise<void> => steps.endInPage(),
     bindInstalled: async (): Promise<HandoverPort> => { await steps.bindInstalled(); return steps.boundAgent; },
-    startStandby: async (): Promise<HandoverPort> => { imported = true; standby = await steps.inPage.startStandby(); return standby; },
-    leaseTtlMs: ttl,
+    // The library asks for the standby only once the installed agent has imported and taken the lease.
+    startStandby: async (): Promise<HandoverPort> => { imported = true; started.standby = await steps.inPage.startStandby(); return started.standby; },
+    leaseTtlMs: BigInt(steps.leaseTtlMs),
   }).catch((error: unknown): never => { throw imported ? new HandoverUnmirroredError(error) : error; });
+  if (started.standby === undefined) throw new Error('the handover ended without starting a standby');
   const late: bigint[] = await untilSettled(handed.installed, movedSessions(handed.written), steps.clock, steps.signInWithinMs);
   if (late.length > 0) steps.notSignedIn(late);
-  let lease: WriterLease = handed.lease;
+  return followInstalledAgent(steps, started.standby, handed.lease);
+}
+
+/**
+ * Keeps `standby` current with the installed agent, which the page's client is on, until it is
+ * released: after a handover, and in a page that opens with the installed agent already the writer.
+ */
+export function followInstalledAgent(steps: FollowSteps, standby: StandbyAgent, known: WriterLease | null): InstalledAgentWriter {
+  let lease: WriterLease | null = known;
   let schedule: Mirroring | null = null;
   const stopMirroring = (): void => {
     if (schedule === null) return;
@@ -117,19 +131,20 @@ export async function handOverThisPage(steps: PageHandoverSteps): Promise<Instal
     if (schedule !== null) return;
     // The installed agent through the page's client, whichever socket that is now: a re-bind after
     // a blip mirrors on the new one.
-    schedule = startMirroring(handed.installed, handed.standby, { intervalMs: steps.mirrorEveryMs, leaseTtlMs: ttl },
+    schedule = startMirroring(steps.boundAgent, standby, { intervalMs: steps.mirrorEveryMs, leaseTtlMs: BigInt(steps.leaseTtlMs) },
       (result: MirrorResult): void => { if ('lease' in result) lease = result.lease; steps.onMirror(result); }, steps.timer);
   };
   mirror();
   const unwatch: () => void = steps.watchBinding(mirror, stopMirroring);
   return {
+    standby,
     mirroring: (): boolean => schedule !== null,
     release: async (clock: Clock): Promise<void> => {
       unwatch();
       // Before the standby closes: a mirror into a closed standby would only fail.
       stopMirroring();
       await clock.sleep(leaseLapsesInMs(lease, clock.now()));
-      (standby as StandbyAgent | null)?.close('the installed agent is gone; the in-page agent takes over');
+      standby.close('the installed agent is gone; the in-page agent takes over');
     },
   };
 }

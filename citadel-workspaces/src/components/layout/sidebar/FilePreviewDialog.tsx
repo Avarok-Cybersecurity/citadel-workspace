@@ -20,8 +20,8 @@
  * with the path copyable.
  *
  * Where no Citadel App opens the file's type, the dialog's first action is Open: the agent opens
- * it with the computer's own app (Reveal in folder for a program or script), or on a phone the
- * browser is handed it (SavedFileActions). Where an app opens it, the dialog is as it was.
+ * it with the computer's own app (Reveal in folder for a program or script), or, where the agent
+ * is in the page, the browser is handed it (SavedFileActions). Where an app opens it, the dialog is as it was.
  */
 
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
@@ -39,6 +39,7 @@ import { openersFor } from '@/lib/citadel-apps/openers/openers';
 import { extensionOf } from '@/lib/citadel-apps/openers/file-extension';
 import { savedFileOffer, type SavedFileOffer } from '@/lib/received-files/saved-file-offer';
 import type { SavedFileIO } from '@/lib/received-files/saved-file-io';
+import { keptWhere, type FileAccess } from '@/lib/received-files/file-access';
 
 interface FilePreviewDialogProps {
   file: FileDetails | null;
@@ -46,7 +47,7 @@ interface FilePreviewDialogProps {
   onClose: () => void;
   /** Why the file could not be handed to the browser, when this dialog stands in for that. */
   failure: string | null;
-  /** The agent's open and reveal, and the browser's hand-off on a phone. */
+  /** The agent's open and reveal, and the browser's hand-off. */
   io: SavedFileIO;
 }
 
@@ -90,18 +91,19 @@ function SavedLocation({ path }: { path: string }): JSX.Element {
 }
 
 /** What this file's dialog offers, from the apps here that open its type. */
-function useOffer(file: FileDetails | null, agentHere: boolean): SavedFileOffer | null {
+function useOffer(file: FileDetails | null, access: FileAccess): SavedFileOffer | null {
   const { available, lastChoices }: FileOpeners = useFileOpeners();
   return useMemo((): SavedFileOffer | null => {
     if (file === null) return null;
     const appsOpening: number = openersFor(file.name, available, lastChoices.of(extensionOf(file.name))).apps.length;
-    return savedFileOffer({ key: file.agentKey, appsOpening, agentHere });
-  }, [file, available, lastChoices, agentHere]);
+    return savedFileOffer({ key: file.agentKey, appsOpening, access });
+  }, [file, available, lastChoices, access]);
 }
 
 export const FilePreviewDialog = ({ file, isOpen, onClose, failure, io }: FilePreviewDialogProps): JSX.Element | null => {
-  const offer: SavedFileOffer | null = useOffer(file, io.agentHere);
+  const offer: SavedFileOffer | null = useOffer(file, io.access);
   if (!file || offer === null) return null;
+  const where: string | null = keptWhere(file.savedTo, io.access);
 
   return (
     <Dialog open={isOpen} onOpenChange={onClose}>
@@ -116,7 +118,7 @@ export const FilePreviewDialog = ({ file, isOpen, onClose, failure, io }: FilePr
         <div className="space-y-4">
           {failure !== null && (
             <p role="alert" className="rounded border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm text-foreground">
-              Your agent could not hand this file to the browser: {failure}
+              This file could not be opened: {failure}
             </p>
           )}
           <div className="flex items-center gap-2 text-sm text-muted-foreground">
@@ -141,9 +143,11 @@ export const FilePreviewDialog = ({ file, isOpen, onClose, failure, io }: FilePr
             </span>
           </div>
 
-          <SavedFileActions name={file.name} offer={offer} io={io} />
+          <SavedFileActions name={file.name} size={file.size} offer={offer} io={io} />
 
-          <SavedLocation path={file.savedTo} />
+          {where !== null
+            ? <p className="text-sm text-muted-foreground">{where}</p>
+            : <SavedLocation path={file.savedTo} />}
         </div>
       </DialogContent>
     </Dialog>

@@ -20,7 +20,7 @@ import { chatFeatures } from './features';
 import { NO_MESSAGES_YET } from './chat-counterpart';
 import { peerHistory } from './peer-history';
 import { peerStatus } from './peer-status';
-import { openReceivedFile, readReceivedFile, type ReceivedFileRead } from '@/lib/received-files/received-file';
+import { openReceivedFile, readReceivedFile, type ReceivedFileOpening, type ReceivedFileRead } from '@/lib/received-files/received-file';
 import { MAX_PULLED_FILE_BYTES } from '@/components/file-manager/pulled-file-reader';
 import { browserReceivedFileIO } from '@/lib/received-files/received-file-io';
 import type { ChatSelf, ChatTransport, DocumentInvitation, DocumentPort, FileOpening, FilePort, FileSendReceipt, SendPort, TextSend } from './chat-transport';
@@ -57,13 +57,12 @@ function peerFiles(peer: ChatPeer): FilePort {
     cancel: (transferId: string): Promise<void> => fileTransferService.cancelTransfer(transferId),
     // Like Slack: the browser downloads the original, under its own name. The file is on the
     // agent's disk; its bytes come over the agent socket (lib/received-files). Only when the agent
-    // cannot hand them over (it restarted since, or the file is over the page's limit) does the
-    // chat fall back to saying what arrived and where the agent saved it.
+    // cannot hand them over does the chat fall back to saying what arrived and where it is kept.
     open: async (transferId: string): Promise<FileOpening> => {
       const transfer: FileTransfer | undefined = fileTransferService.getTransfer(transferId);
       if (!transfer) return { kind: 'unknown' };
-      const read: ReceivedFileRead = await openReceivedFile(transfer, browserReceivedFileIO);
-      if (read.kind === 'read') return { kind: 'downloaded' };
+      const read: ReceivedFileOpening = await openReceivedFile(transfer, browserReceivedFileIO);
+      if (read.kind !== 'unreadable') return { kind: read.kind === 'saved' ? 'downloaded' : 'cancelled' };
       const details: FileDetails = transferDetails(transfer, (cid: string): string | undefined => (cid === key ? peer.name : undefined)).details;
       return { kind: 'unreadable', reason: read.reason, details };
     },

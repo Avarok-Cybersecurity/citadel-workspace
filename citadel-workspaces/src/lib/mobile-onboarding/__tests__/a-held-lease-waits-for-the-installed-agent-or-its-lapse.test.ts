@@ -38,6 +38,7 @@ function steps(opens: readonly (Mode | 'lease-held')[], probes: readonly Loopbac
     },
     probe: async (): Promise<LoopbackProbe> => { run.log.push('probe'); return probes[probed++] ?? 'silent'; },
     inPage: async (): Promise<InPageAgent> => ({ startStandby: async (): Promise<StandbyAgent> => standby }) as unknown as InPageAgent,
+    installedIsWriter: (): void => { run.log.push('installed is the writer'); },
     clock,
   };
 }
@@ -49,7 +50,7 @@ describe('a page refused by the installed agent’s lease', () => {
     const run: Run = fresh();
     const opened: { client: number; mode: Mode } = await openAgentClient(steps(['lease-held', 'loopback'], ['answers'], 0n, run));
     expect(opened.mode).toBe('loopback');
-    expect(run.log).toEqual(['choose worker', 'probe', 'choose loopback', 'open 1']);
+    expect(run.log).toEqual(['choose worker', 'probe', 'installed is the writer', 'choose loopback', 'open 1']);
     expect(run.slept).toEqual([]);
   });
 

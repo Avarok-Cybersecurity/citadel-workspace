@@ -7,7 +7,7 @@
  * reaches the service, whose start-up imports that module.
  */
 import { toast } from 'sonner';
-import type { InPageAgent, MirrorResult, MirrorTimer } from 'citadel-internal-service-wasm-client';
+import { HandoverRefusedError, writerLease, type InPageAgent, type MirrorResult, type MirrorTimer, type StandbyAgent, type WriterLease } from 'citadel-internal-service-wasm-client';
 import type { WorkspaceClient } from 'citadel-workspace-client-ts';
 import { websocketService } from '../websocket-service';
 import { instanceManager } from '../multi-instance';
@@ -15,6 +15,10 @@ import { debugLog } from '../debug-config';
 import { recoveryToast } from '@/components/recovery-route/recovery-toast';
 import { recovery } from '../recovery-route/recovery';
 import { leaderClientAgent } from './leader-client-agent';
+import { keptFilesMover, reportMoved } from './kept-files-move';
+import { filesOnTheMove } from '../received-files/files-on-the-move';
+import { agentFacts } from '../agent-update/agent-facts';
+import { setBrowserAgentRole } from '../mobile-onboarding/browser-agent-role';
 import { agentMode } from '../mobile-onboarding/agent-mode';
 import { mobileSeam, type InPageAgentSource } from '../mobile-onboarding/lane-seams';
 import { IN_PAGE_AGENT, MIRROR_INSTALLED_AGENT_EVERY_MS } from '../mobile-onboarding/in-page-agent';
@@ -22,7 +26,7 @@ import { transportReadiness, type TransportReadiness } from '../mobile-onboardin
 import { mirrorStatus } from '../mobile-onboarding/mirror-status';
 import { PAGE_CLOCK, installedAgentIsTheWriter, pinTransport } from '../mobile-onboarding/resolve-agent-transport';
 import {
-  HandoverUnmirroredError, handOverThisPage, handoverFailureText, type InstalledAgentWriter,
+  HandoverUnmirroredError, followInstalledAgent, handOverThisPage, handoverFailureText, type FollowSteps, type InstalledAgentWriter,
 } from '../mobile-onboarding/installed-agent-handover';
 
 /** The installed agent signs each moved session in with its resume credential: a server round trip each. */
@@ -49,6 +53,60 @@ async function reopenOn(mode: 'loopback' | 'worker' | null): Promise<void> {
   await websocketService.initOps.createWebSocketAsLeader().catch((e: unknown): void => debugLog('Handover', 'reopening failed', e));
 }
 
+/** A file's last step reads the whole of it back before answering. */
+const FILE_STEP_MS: number = 600_000;
+
+const client = (): WorkspaceClient | null => websocketService.client;
+
+/** What following takes here; each time the page is on the installed agent, `met` runs too. */
+function followSteps(met: () => void): FollowSteps {
+  return {
+    boundAgent: leaderClientAgent(client),
+    leaseTtlMs: IN_PAGE_AGENT.leaseTtlMs,
+    mirrorEveryMs: MIRROR_INSTALLED_AGENT_EVERY_MS,
+    timer: PAGE_TIMER,
+    onMirror: (result: MirrorResult): void => mirrorStatus.report(result),
+    mirroringStopped: (): void => mirrorStatus.stopped(),
+    watchBinding: (bound: () => void, left: () => void): (() => void) => watchBinding((): void => { bound(); met(); }, left),
+  };
+}
+
+/** The installed agent is this page's writer: `follow` starts the mirrors, and the files move now and at each re-bind. */
+async function withItsFiles(follow: (steps: FollowSteps) => Promise<InstalledAgentWriter>): Promise<void> {
+  let moveFiles: () => Promise<void> = async (): Promise<void> => undefined;
+  const writer: InstalledAgentWriter = await follow(followSteps((): void => { void moveFiles(); }));
+  installedAgentIsTheWriter(writer);
+  setBrowserAgentRole('standby');
+  moveFiles = keptFilesMover({
+    taken: (): boolean => agentFacts.get().takesKeptFiles === true,
+    installed: leaderClientAgent(client, FILE_STEP_MS),
+    standby: writer.standby,
+    leaseTtlMs: IN_PAGE_AGENT.leaseTtlMs,
+    following: writer.mirroring,
+    moving: filesOnTheMove.set,
+    report: reportMoved,
+  });
+  void moveFiles();
+}
+
+/**
+ * A page that opened with the installed agent already running this browser's accounts follows it
+ * as the page that handed over did, so a fallback starts from what it last wrote.
+ */
+export async function followTheInstalledAgent(): Promise<void> {
+  const source: InPageAgentSource | null = mobileSeam('inPageAgent');
+  const onInstalled = (): boolean => instanceManager.isLeader && agentMode.get() === 'loopback';
+  if (source === null || !onInstalled()) return;
+  const inPage: InPageAgent = await source();
+  const standby: StandbyAgent = await inPage.startStandby();
+  if (!onInstalled()) {
+    standby.close('the page left the installed agent');
+    return;
+  }
+  const known: WriterLease | null = await writerLease(standby);
+  await withItsFiles(async (steps: FollowSteps): Promise<InstalledAgentWriter> => followInstalledAgent(steps, standby, known));
+}
+
 export async function handOverToTheInstalledAgent(): Promise<void> {
   const source: InPageAgentSource | null = mobileSeam('inPageAgent');
   if (!instanceManager.isLeader || agentMode.get() !== 'worker' || source === null) return;
@@ -61,30 +119,26 @@ export async function handOverToTheInstalledAgent(): Promise<void> {
   const release: () => void = transportReadiness.hold();
   let left: boolean = false;
   try {
-    const writer: InstalledAgentWriter = await handOverThisPage({
+    await withItsFiles((steps: FollowSteps): Promise<InstalledAgentWriter> => handOverThisPage({
+      ...steps,
       inPage,
-      boundAgent: leaderClientAgent((): WorkspaceClient | null => websocketService.client),
       endInPage: async (): Promise<void> => { left = true; pinTransport('loopback'); await websocketService.initOps.closeLeaderClient(); },
       bindInstalled: async (): Promise<void> => { await websocketService.initOps.createWebSocketAsLeader(); },
-      leaseTtlMs: IN_PAGE_AGENT.leaseTtlMs,
-      mirrorEveryMs: MIRROR_INSTALLED_AGENT_EVERY_MS,
       signInWithinMs: HANDOVER_SIGN_IN_MS,
       clock: PAGE_CLOCK,
-      timer: PAGE_TIMER,
-      onMirror: (result: MirrorResult): void => mirrorStatus.report(result),
-      mirroringStopped: (): void => mirrorStatus.stopped(),
-      watchBinding,
       notSignedIn: (cids: readonly bigint[]): void => console.warn(`The Citadel Agent had not signed ${cids.length} moved session(s) in within ${HANDOVER_SIGN_IN_MS} ms.`),
-    });
-    installedAgentIsTheWriter(writer);
+    }));
     pinTransport(null);
   } catch (error: unknown) {
     if (error instanceof HandoverUnmirroredError) {
-      // The installed agent holds the accounts and the lease: stay with it.
+      // The installed agent holds the accounts and the lease: stay with it; the next page follows it.
+      setBrowserAgentRole('standby');
       pinTransport(null);
       toast.warning(error.message);
       return;
     }
+    // A refusal would come again: the next page opens on the installed agent rather than retry it.
+    if (error instanceof HandoverRefusedError) setBrowserAgentRole('none');
     console.error('Handing over to the installed agent failed; this browser keeps the account.', error);
     // Acknowledging is the toast closing itself: the page has nothing more to undo.
     recoveryToast(recovery('session.handover-not-done', { dismiss: (): void => undefined }), { title: 'The Citadel Agent did not take over', description: handoverFailureText(error) });

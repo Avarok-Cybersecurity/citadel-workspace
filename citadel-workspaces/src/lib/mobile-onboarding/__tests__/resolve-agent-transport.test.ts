@@ -37,35 +37,35 @@ function probeReturning(result: Exclude<LoopbackProbe, 'not-probed'>): CountingP
 describe('resolveAgentTransportConfig', () => {
   it('gives a computer whose installed agent answers the loopback URL, after one probe', async () => {
     const p: CountingProbe = probeReturning('answers');
-    expect(await resolveAgentTransportConfig({ profile: desktop, inPageAgent: provision, loopbackUrl: URL_, probe: p.probe }))
+    expect(await resolveAgentTransportConfig({ profile: desktop, inPageAgent: provision, loopbackUrl: URL_, role: 'none', probe: p.probe }))
       .toEqual({ kind: 'loopback-websocket', url: URL_ });
     expect(p.calls()).toBe(1);
   });
 
   it('starts the in-page agent on a computer where nothing answers or loopback is refused', async () => {
     for (const result of ['silent', 'blocked-by-browser'] as const) {
-      expect(await resolveAgentTransportConfig({ profile: desktop, inPageAgent: provision, loopbackUrl: URL_, probe: probeReturning(result).probe })).toEqual(worker);
+      expect(await resolveAgentTransportConfig({ profile: desktop, inPageAgent: provision, loopbackUrl: URL_, role: 'none', probe: probeReturning(result).probe })).toEqual(worker);
     }
   });
 
   it('keeps a computer on loopback, unprobed, when the build has no in-page agent', async () => {
     const p: CountingProbe = probeReturning('silent');
-    expect(await resolveAgentTransportConfig({ profile: desktop, inPageAgent: null, loopbackUrl: URL_, probe: p.probe }))
+    expect(await resolveAgentTransportConfig({ profile: desktop, inPageAgent: null, loopbackUrl: URL_, role: 'none', probe: p.probe }))
       .toEqual({ kind: 'loopback-websocket', url: URL_ });
     expect(p.calls()).toBe(0);
   });
 
   it('gives a phone the worker without probing', async () => {
     const p: CountingProbe = probeReturning('answers');
-    expect(await resolveAgentTransportConfig({ profile: phone, inPageAgent: provision, loopbackUrl: URL_, probe: p.probe })).toEqual(worker);
+    expect(await resolveAgentTransportConfig({ profile: phone, inPageAgent: provision, loopbackUrl: URL_, role: 'none', probe: p.probe })).toEqual(worker);
     expect(p.calls()).toBe(0);
   });
 
   it('fails with a named reason when a phone has no in-page agent or the platform is unknown', async () => {
     const p: CountingProbe = probeReturning('answers');
-    await expect(resolveAgentTransportConfig({ profile: phone, inPageAgent: null, loopbackUrl: URL_, probe: p.probe }))
+    await expect(resolveAgentTransportConfig({ profile: phone, inPageAgent: null, loopbackUrl: URL_, role: 'none', probe: p.probe }))
       .rejects.toThrow(AgentTransportUnavailableError);
-    await expect(resolveAgentTransportConfig({ profile: { kind: 'unknown', userAgent: 'x' }, inPageAgent: provision, loopbackUrl: URL_, probe: p.probe }))
+    await expect(resolveAgentTransportConfig({ profile: { kind: 'unknown', userAgent: 'x' }, inPageAgent: provision, loopbackUrl: URL_, role: 'none', probe: p.probe }))
       .rejects.toMatchObject({ why: 'unknown-platform' });
   });
 });

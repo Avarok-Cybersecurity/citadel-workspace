@@ -24,6 +24,8 @@ export interface ReadChunkAsk {
   readonly virtualDir: string;
   readonly offset: bigint;
   readonly maxLen: number;
+  /** The transfer that brought a received file; null for a pull, which no transfer tells apart. */
+  readonly transfer: bigint | null;
 }
 
 export function readChunkRequest(requestId: string, ask: ReadChunkAsk): InternalServiceRequest {
@@ -35,6 +37,7 @@ export function readChunkRequest(requestId: string, ask: ReadChunkAsk): Internal
       virtual_directory: ask.virtualDir,
       offset: ask.offset,
       max_len: ask.maxLen,
+      object_id: ask.transfer,
     },
   };
 }

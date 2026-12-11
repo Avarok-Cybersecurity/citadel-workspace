@@ -21,6 +21,8 @@ export type SendProgress = (doneBytes: number, totalBytes: number) => void;
 /** What opening a received file came to. 'unknown': this device has no record of the file. */
 export type FileOpening =
   | { readonly kind: 'downloaded' }
+  /** The person was asked where to save it, and did not. */
+  | { readonly kind: 'cancelled' }
   | { readonly kind: 'unreadable'; readonly reason: string; readonly details: FileDetails }
   | { readonly kind: 'unknown' };
 

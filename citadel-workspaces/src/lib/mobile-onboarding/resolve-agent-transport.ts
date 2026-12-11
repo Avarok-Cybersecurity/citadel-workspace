@@ -16,8 +16,9 @@ import { chooseAgentTransport, type LoopbackProbe, type TransportChoice } from '
 import { probeLoopbackAgent, type ProbeSocket } from './loopback-probe';
 import type { InstalledAgentWatchConfig } from './installed-agent-watch';
 import type { PageWatchSignals } from './page-watch-signals';
+import { browserAgentRole, setBrowserAgentRole, type BrowserAgentRole } from './browser-agent-role';
 import { pageLoopbackDials } from '@/lib/loopback-permission';
-import { AgentTransportFailedError, type ReadyTransport } from './transport-readiness';
+import { AgentTransportFailedError, transportReadiness, type ReadyTransport } from './transport-readiness';
 
 export class AgentTransportUnavailableError extends Error {
   constructor(readonly why: Extract<TransportChoice, { kind: 'unavailable' }>['why']) {
@@ -41,6 +42,7 @@ export interface ResolveTransportDeps {
   readonly profile: DeviceProfile;
   readonly inPageAgent: InPageAgentSource | null;
   readonly loopbackUrl: string;
+  readonly role: BrowserAgentRole;
   /** Asked only when the choice needs it: a computer that could run either agent. */
   readonly probe: () => Promise<LoopbackProbe>;
 }
@@ -67,9 +69,9 @@ async function configFor(choice: TransportChoice, deps: ResolveTransportDeps): P
 
 export async function resolveAgentTransportConfig(deps: ResolveTransportDeps): Promise<AgentTransportConfig> {
   const availability: 'provisioned' | 'not-provisioned' = deps.inPageAgent === null ? 'not-provisioned' : 'provisioned';
-  const first: AgentTransportConfig | 'probe-needed' = await configFor(chooseAgentTransport(deps.profile, availability, 'not-probed'), deps);
+  const first: AgentTransportConfig | 'probe-needed' = await configFor(chooseAgentTransport(deps.profile, availability, 'not-probed', deps.role), deps);
   if (first !== 'probe-needed') return first;
-  const second: AgentTransportConfig | 'probe-needed' = await configFor(chooseAgentTransport(deps.profile, availability, await deps.probe()), deps);
+  const second: AgentTransportConfig | 'probe-needed' = await configFor(chooseAgentTransport(deps.profile, availability, await deps.probe(), deps.role), deps);
   if (second === 'probe-needed') throw new Error('the transport choice asked for a probe after one was given');
   return second;
 }
@@ -94,11 +96,16 @@ function pageProbe(loopbackUrl: string): () => Promise<LoopbackProbe> {
   });
 }
 
-function whenInstalledAgentAnswers(): void {
+/** The same, where the installed agent answered before the in-page one started: nothing to wait for. */
+const HAND_OVER_AT_ONCE: InstalledAgentWatchConfig = { ...INSTALLED_AGENT_WATCH, firstDelayMs: 250 };
+
+type Wiring = typeof import('../websocket/installed-agent-handover-wiring');
+
+/** Runs `step` once this page is on the transport being opened now. */
+function onceReady(step: (wiring: Wiring) => Promise<void>): void {
   // Loaded here, not imported: the wiring reaches the page's socket, whose module imports this one.
-  void import('../websocket/installed-agent-handover-wiring').then(
-    (wiring: typeof import('../websocket/installed-agent-handover-wiring')): Promise<void> => wiring.handOverToTheInstalledAgent(),
-  ).catch((e: unknown): void => console.error('Handing over to the installed agent failed to start.', e));
+  void transportReadiness.whenReady().then((): Promise<Wiring> => import('../websocket/installed-agent-handover-wiring')).then(step)
+    .catch((e: unknown): void => console.error('Meeting the installed agent failed to start.', e));
 }
 
 /**
@@ -138,9 +145,10 @@ export interface ChosenTransport {
 export async function agentTransportForThisPage(loopbackUrl: string): Promise<ChosenTransport> {
   const profile: DeviceProfile = detectDeviceProfile(readDeviceSignals(navigator));
   const probe: () => Promise<LoopbackProbe> = pageProbe(loopbackUrl);
+  const role: BrowserAgentRole = browserAgentRole();
   const config: AgentTransportConfig = pinned !== null
     ? await pinnedConfig(pinned, loopbackUrl)
-    : await resolveAgentTransportConfig({ profile, inPageAgent: mobileSeam('inPageAgent'), loopbackUrl, probe });
+    : await resolveAgentTransportConfig({ profile, inPageAgent: mobileSeam('inPageAgent'), loopbackUrl, role, probe });
   if (config.kind === 'worker' && installedWriter !== null) {
     const writer: InstalledAgentWriter = installedWriter;
     installedWriter = null;
@@ -160,11 +168,14 @@ export async function agentTransportForThisPage(loopbackUrl: string): Promise<Ch
   if (watch !== null && signals !== null) {
     stopWatching = watch.watchForInstalledAgent({
       ...signals,
-      config: INSTALLED_AGENT_WATCH,
+      config: role === 'writer' ? HAND_OVER_AT_ONCE : INSTALLED_AGENT_WATCH,
       probe,
       schedule: (run: () => void, ms: number): (() => void) => { const id: number = window.setTimeout(run, ms); return (): void => window.clearTimeout(id); },
-      onFound: (): void => whenInstalledAgentAnswers(),
+      onFound: (): void => onceReady((w: Wiring): Promise<void> => w.handOverToTheInstalledAgent()),
     });
+  }
+  if (config.kind === 'loopback-websocket' && pinned === null && installedWriter === null && role === 'standby') {
+    onceReady((w: Wiring): Promise<void> => w.followTheInstalledAgent());
   }
   return { transport, mode: config.kind === 'worker' ? 'worker' : 'loopback' };
 }
@@ -184,6 +195,7 @@ export function openClientOnThisPage<C>(loopbackUrl: string, build: (transport: 
       if (source === null) throw new Error('the in-page agent was refused a lease this build does not ship it for');
       return source();
     },
+    installedIsWriter: (): void => setBrowserAgentRole('standby'),
     clock: PAGE_CLOCK,
   });
 }

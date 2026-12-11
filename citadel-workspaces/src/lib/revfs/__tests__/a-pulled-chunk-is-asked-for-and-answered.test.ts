@@ -11,7 +11,7 @@ import { eventEmitter } from '@/lib/event-emitter';
 import { backendReadPulledChunk, readChunkAnswer, readChunkRequest, type ReadChunkAsk } from '../revfs-io-read-chunk';
 import type { ReadChunkAnswer, RevfsIntentResult } from '@/types/revfs-intents';
 
-const ASK: ReadChunkAsk = { cid: 7n, peerCid: null, virtualDir: '/v/notes.docx', offset: 1048576n, maxLen: 1048576 };
+const ASK: ReadChunkAsk = { cid: 7n, peerCid: null, virtualDir: '/v/notes.docx', offset: 1048576n, maxLen: 1048576, transfer: 11n };
 
 function start(send: (request: unknown) => Promise<void> = async (): Promise<void> => undefined): { pending: Promise<RevfsIntentResult>; sent: unknown[] } {
   const sent: unknown[] = [];
@@ -25,7 +25,7 @@ afterEach((): void => { vi.useRealTimers(); });
 describe('ReadPulledFileChunk', () => {
   it('asks for the file by the virtual directory its pull used, at the offset and length given', () => {
     expect(readChunkRequest('r1', ASK)).toEqual({
-      ReadPulledFileChunk: { request_id: 'r1', cid: 7n, peer_cid: null, virtual_directory: '/v/notes.docx', offset: 1048576n, max_len: 1048576 },
+      ReadPulledFileChunk: { request_id: 'r1', cid: 7n, peer_cid: null, virtual_directory: '/v/notes.docx', offset: 1048576n, max_len: 1048576, object_id: 11n },
     });
   });
 
