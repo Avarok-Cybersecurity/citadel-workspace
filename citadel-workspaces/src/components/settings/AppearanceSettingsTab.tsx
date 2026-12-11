@@ -4,7 +4,7 @@ import { Switch } from '@/components/ui/switch';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Slider } from '@/components/ui/slider';
-import { ThemeSelector } from './ThemeSelector';
+import { LookManager } from '@/components/theme/manager/LookManager';
 import { WorkspaceAppearanceSection } from './WorkspaceAppearanceSection';
 import {
   type AppearanceSettings,
@@ -38,7 +38,7 @@ export function AppearanceSettingsTab(): JSX.Element {
 
   return (
     <div className="space-y-5">
-      <ThemeSelector />
+      <LookManager />
 
       {/* The workspace's colours sit beside the personal light/dark choice: this
           is the one place a user asks "how does this look", and the adjacency

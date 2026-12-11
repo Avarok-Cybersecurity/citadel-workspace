@@ -1,0 +1,78 @@
+/*
+ * The theme manager's preview (components/theme/manager/LookPreview.tsx): the --m-* variables of a
+ * derived look, set on the picture itself, drawn the way styles/material.css draws the app. Each
+ * fallback after a comma is what classic, which sets no variable, looks like.
+ */
+.look-preview {
+  position: relative;
+  height: 148px;
+  overflow: hidden;
+  border-radius: 12px;
+  border: 1px solid hsl(var(--border));
+  background: var(--m-grain-img, none), var(--m-ground, hsl(var(--background)));
+  display: grid;
+  grid-template: 22px minmax(0, 1fr) / 30% minmax(0, 1fr);
+  gap: 5px;
+  padding: 0 5px 5px;
+}
+.look-preview[data-material='classic'] { gap: 0; padding: 0; }
+.look-preview i, .look-preview b, .look-preview span { display: block; border-radius: 4px; }
+.look-preview-top {
+  grid-column: 1 / -1;
+  margin: 0 -5px;
+  padding: 0 8px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  background: hsl(var(--m-tint-chrome, var(--background)) / var(--m-a-chrome, 1));
+  border-bottom: 1px solid hsl(var(--m-edge, var(--border)));
+}
+.look-preview[data-material='classic'] .look-preview-top { margin: 0; }
+.look-preview-top i { width: 22%; height: 6px; background: hsl(var(--foreground) / 0.7); }
+.look-preview-top b { width: 10px; height: 10px; border-radius: 50%; background: hsl(var(--surface)); }
+.look-preview-side {
+  padding: 8px 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  background: hsl(var(--m-tint-chrome, var(--input)) / var(--m-a-chrome, 1));
+  border: 1px solid hsl(var(--m-edge, var(--border)));
+  border-radius: 8px;
+  box-shadow: var(--m-shadow-chrome, none);
+}
+.look-preview[data-material='classic'] .look-preview-side { border-radius: 0; border-width: 0 1px 0 0; }
+.look-preview-side i { height: 6px; width: 70%; background: hsl(var(--muted-foreground) / 0.7); }
+.look-preview-side i[data-on] { width: 100%; height: 12px; margin: -3px 0; background: hsl(var(--primary) / var(--m-sel-a, 0.2)); box-shadow: inset 0 0 0 1px hsl(var(--primary-accent) / 0.5); }
+.look-preview-sheet {
+  padding: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  background: var(--m-sheet-wash, none), hsl(var(--background));
+  border: 1px solid hsl(var(--m-sheet-edge, var(--border)));
+  border-radius: 8px;
+}
+.look-preview[data-material='classic'] .look-preview-sheet { border-radius: 0; border: 0; }
+.look-preview-them { width: 56%; height: 16px; background: hsl(var(--surface)); border-radius: 8px !important; }
+.look-preview-me { width: 46%; height: 16px; align-self: flex-end; background: hsl(var(--primary)); border-radius: 8px !important; }
+.look-preview-menu {
+  position: absolute;
+  right: 12px;
+  top: 16px;
+  width: 26%;
+  padding: 7px;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  border-radius: 8px;
+  border: 1px solid hsl(var(--m-edge-float, var(--border)));
+  background: var(--m-grain-img-float, none),
+    linear-gradient(180deg, hsl(0 0% 100% / var(--m-sheen-top, 0)), transparent 50%),
+    radial-gradient(130% 90% at 0% 0%, var(--m-sheen-a, transparent), transparent 62%),
+    hsl(var(--m-tint-float, var(--popover)) / var(--m-a-float, 1));
+  -webkit-backdrop-filter: var(--m-bf-float, none);
+  backdrop-filter: var(--m-bf-float, none);
+  box-shadow: var(--m-shadow-float, 0 4px 12px hsl(0 0% 0% / 0.25));
+}
+.look-preview-menu i { height: 5px; background: hsl(var(--popover-foreground) / 0.75); }
+.look-preview-menu i:last-child { width: 60%; background: hsl(var(--destructive-emphasis)); }

@@ -1,0 +1,10 @@
+/**
+ * Imported by main.tsx for its effect: the look (palette, material, glass strength) is on the
+ * document before React renders, the way applyAppearanceSettings puts the font size there. What is
+ * painted is what this device last showed, or the default; LookSync takes over once mounted.
+ */
+import '@/styles/material.css';
+import { bootLook } from './boot-look';
+import { deviceStorage } from './browser-look';
+
+bootLook(deviceStorage(), window.matchMedia('(prefers-color-scheme: dark)').matches, document.documentElement);

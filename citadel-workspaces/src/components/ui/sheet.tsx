@@ -63,6 +63,7 @@ const SheetContent: React.ForwardRefExoticComponent<SheetContentProps & React.Re
   <SheetPortal>
     <SheetOverlay />
     <SheetPrimitive.Content
+      data-surface="float-edge"
       ref={ref}
       className={cn(sheetVariants({ side }), className)}
       {...props}

@@ -51,7 +51,7 @@ export const AppLayout = ({ children }: AppLayoutProps): JSX.Element => {
           that union could never match and the helper could not recognise a mounted
           app anywhere past login. The two live arms hid it: the union kept working
           on the one page it was used on. */}
-      <div data-testid="app-shell" className="fixed inset-x-0 top-[var(--app-top,0px)] h-[var(--app-height,100dvh)] pb-[env(safe-area-inset-bottom)] flex w-full bg-background text-foreground overflow-hidden">
+      <div data-testid="app-shell" data-surface="ground" className="fixed inset-x-0 top-[var(--app-top,0px)] h-[var(--app-height,100dvh)] pb-[env(safe-area-inset-bottom)] flex w-full bg-background text-foreground overflow-hidden">
         {/* Before the skip link: a page change that took focus with it restarts here. */}
         <PageChangeFocusTarget />
         {/*

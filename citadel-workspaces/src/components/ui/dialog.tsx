@@ -39,6 +39,7 @@ const DialogContent: React.ForwardRefExoticComponent<React.ComponentPropsWithout
   <DialogPortal>
     <DialogOverlay />
     <DialogPrimitive.Content
+      data-surface="float"
       ref={ref}
       className={cn(
         // w-[calc(100%-2rem)], not w-full: at 375px `w-full` made every dialog

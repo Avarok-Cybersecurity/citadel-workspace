@@ -6,7 +6,10 @@ import { useWorkspace } from '@/contexts/WorkspaceContext';
 import { usePermission } from '@/hooks/use-permission';
 import { permits } from '@/hooks/use-permission-result';
 import { useWorkspaceTheme } from '@/lib/theme/workspace-theme-context';
-import { serializeTheme } from '@/lib/theme/theme-serialization';
+import { serializeThemeChoice } from '@/lib/theme/material/appearance-serialization';
+import { lookStore } from '@/lib/theme/material/browser-look';
+import { workspaceAppearance, NOTHING_CHOSEN } from '@/lib/theme/material/theme-choice';
+import { WorkspaceLookControls } from '@/components/theme/manager/WorkspaceLookControls';
 import WorkspaceService from '@/lib/workspace-service';
 import { WORKSPACE_ROOT_ID } from '@/lib/workspace-constants';
 import type { WorkspaceTheme } from '@/lib/theme/theme-types';
@@ -94,7 +97,10 @@ export function WorkspaceAppearanceSection(): JSX.Element {
     if (!workspaceId) {
       throw new Error('Cannot save a workspace theme before the workspace has loaded');
     }
-    await WorkspaceService.updateWorkspaceTheme(serializeTheme(next), workspaceId);
+    // The material and strength ride in the same envelope as the palette: saving colours alone
+    // would drop them, and the workspace would read as a theme from before materials existed.
+    const appearance = workspaceAppearance(lookStore.get().workspace ?? NOTHING_CHOSEN);
+    await WorkspaceService.updateWorkspaceTheme(serializeThemeChoice(next, appearance), workspaceId);
   }, [workspaceId]);
 
   return (
@@ -138,6 +144,8 @@ export function WorkspaceAppearanceSection(): JSX.Element {
           {canEdit ? 'Customise' : 'View'}
         </Button>
       </div>
+
+      <WorkspaceLookControls canEdit={canEdit} workspaceId={workspaceId} />
 
       {/* Mounted only once opened, so the lazy chunk is fetched on demand. */}
       {open && (

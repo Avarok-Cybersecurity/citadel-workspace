@@ -23,7 +23,7 @@ describe('a look as CSS variables', () => {
     const vars: Record<string, string> = materialCssVars(deriveLook(defaultTheme().light, 'light', { material: 'solid', strength: 'prism' }));
     expect(vars['--m-bf']).toBe('none');
     expect(vars['--m-bf-float']).toBe('none');
-    expect(vars['--m-grain']).toBe('0');
+    expect(vars['--m-grain-img']).toBe('none');
     expect(vars['--m-a-float']).toBe('1');
     expect(vars['--m-ground']).toBe('hsl(var(--input))');
   });
