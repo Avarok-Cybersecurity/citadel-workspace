@@ -70,6 +70,9 @@ impl Standby {
                 }),
                 Arc::new(Shelf(shelf)),
                 identity_port(crate::kernel::identity::identity_store_for(&backend)?),
+                Arc::new(super::takeover::BehindPort(
+                    accounts.get_persistence_handler().clone(),
+                )),
                 store_port(
                     AccountRecordKey::PeerPins,
                     crate::kernel::p2p_kex::peer_key_store_for(&backend)?,

@@ -32,6 +32,10 @@ pub(crate) trait RecordPort: Send + Sync {
         key: AccountRecordKey,
         bytes: Option<Vec<u8>>,
     ) -> Result<RecordDigest, Refusal>;
+    /// This agent is about to go on from the last copy of what the other one had, unasked.
+    async fn taken_over(&self) -> Result<(), Refusal> {
+        Ok(())
+    }
 }
 
 /// An agent's own accounts are its personal ones; an impersonal account is a server's record of

@@ -101,6 +101,7 @@ mod a_sign_in_displaces_the_servers_stale_session;
 mod a_sign_out_works_with_the_server_unreachable;
 mod a_signed_in_device_is_listed_before_any_send;
 mod a_simultaneous_open_keeps_one_channel;
+mod a_takeover_leaves_word_in_each_account;
 mod account_server_host;
 mod agent_conversation_store;
 mod agent_hosted_ilm;

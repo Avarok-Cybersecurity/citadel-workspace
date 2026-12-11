@@ -119,6 +119,15 @@ bounds that loss.
 standby and starts the in-page agent as active: it takes the lease (generation + 1) and signs in
 every kept session from the mirrored resume credentials. No password.
 
+**After the last copy.** An agent that dies may have sent and received messages after the last
+mirror. The browser's queues are then behind: their next ids are ones the peer has already
+acknowledged, and the peer waits behind ids it has long retired. So as the in-page agent takes
+the lease it leaves word of that in each account (kernel/handover/takeover.rs), and ILM settles
+it at its next start (intersession-layer-messaging `src/settle.rs`): it numbers what it sends
+anew from the clock, tells each peer the ids between are vacant, and goes on with each peer at
+the first message that peer still repeats. A peer needs nothing new for this. Proof:
+`e2e/chat-after-takeover.mjs`.
+
 **The agent returns.** Hand over again: browser export, agent import. The browser's records
 carry the newer lease generation, so they win over what the agent had on disk.
 

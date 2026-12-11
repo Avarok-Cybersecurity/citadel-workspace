@@ -80,6 +80,8 @@ for e in "${engines[@]}"; do
         --certificate self_signed_accepted --stun "$stun"
     run "p2p-relay-$e" node run.mjs "$origin" "$ws" "$e" --webrtc none --expect relay \
         --certificate self_signed_accepted --stun "$stun"
+    d=$out/chat-takeover-$e
+    run "chat-takeover-$e" node chat-after-takeover.mjs "$origin" "$tcp" "$ws" "$e" "$d/profile" "$bin/e2e_agent" 26671 "$d/agent"
 done
 start_server --no-web-endpoint || exit 1
 for e in "${engines[@]}"; do
