@@ -14,6 +14,7 @@
  *   ground  [data-surface=ground], html       the gradient and grain behind everything
  *   chrome  [data-surface=topbar], sidebar    over the ground only; blurred once, never re-blurred
  *   sheet   #main-content                     where things are read and written: always opaque
+ *                                             (two panels in all: the sidebar and the sheet)
  *   float   [data-surface=float]              menus, popovers, dialogs, toasts; guarded backdrop
  *
  * Nothing inside a scrolling list is translucent, and the node header and composer stay in the
@@ -91,16 +92,6 @@
   }
   :root:is([data-material='solid'], [data-material='glass']) [data-surface='ground'] > [data-side='left'][data-state='expanded'] ~ #main-content {
     margin-left: 0;
-  }
-  /* A second column beside the page (the Calendar) is a sheet of its own. */
-  :root:is([data-material='solid'], [data-material='glass']) [data-surface='ground'] > aside {
-    margin: calc(var(--m-topbar) + var(--m-gap)) var(--m-gap) var(--m-gap) 0;
-    padding-top: 0;
-    height: auto;
-    border: 1px solid hsl(var(--m-sheet-edge));
-    border-radius: var(--m-r-panel);
-    background: hsl(var(--background));
-    box-shadow: var(--m-shadow-sheet);
   }
   /* The page inside the sheet draws its own opaque ground; let the sheet's wash show through it. */
   :root[data-material='glass'] [data-surface='ground'] > #main-content > .bg-background,
