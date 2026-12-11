@@ -18,6 +18,8 @@ import { installClaimRelay } from '../multi-instance/claim-relay';
 import { installNoticesHeardRelay } from '../multi-instance/notices-heard-relay';
 import { installAgentModeRelay } from '../multi-instance/agent-mode-relay';
 import { agentMode } from '../mobile-onboarding/agent-mode';
+import { keptHistory, type KeptHistory } from '../agent-conversations/kept-history';
+import { installKeptHistoryRelay } from '../multi-instance/kept-history-relay';
 import { noticesHeard } from '../agent-conversations/capabilities';
 import { installMediaFrameRelay } from '../multi-instance/media-frame-relay';
 import { installEndedSessionRelease } from '../sessions/release-ended-session';
@@ -98,4 +100,12 @@ installAgentModeRelay({
   isLeader: (): boolean => instanceManager.isLeader,
   on: (event: string, handler: (payload: unknown) => void): void => { eventEmitter.on(event, handler); },
   send: (mode: 'worker' | 'loopback'): void => instanceChannel.send({ type: 'agent-mode', targetInstanceId: '*', payload: { mode } }),
+});
+
+// Which conversations this browser still keeps reaches every tab, each showing its own; see kept-history-relay.ts.
+installKeptHistoryRelay({
+  store: keptHistory,
+  isLeader: (): boolean => instanceManager.isLeader,
+  on: (event: string, handler: (payload: unknown) => void): void => { eventEmitter.on(event, handler); },
+  send: (kept: KeptHistory): void => instanceChannel.send({ type: 'kept-history', targetInstanceId: '*', payload: kept }),
 });

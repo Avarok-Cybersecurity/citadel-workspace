@@ -10,8 +10,12 @@ import type { P2PMessengerManager } from '@/lib/p2p/p2p-messenger-manager';
 import type { ConversationMetadata, MessagePage, P2PMessage } from '@/lib/p2p/p2p-types';
 import type { ChatPeer } from '@/lib/chat/chat-peer';
 import { MESSAGES_EXPIRED_EVENT, type MessagesExpired } from '@/lib/p2p/retention';
+import { HISTORY_CHANGED, type HistoryChanged } from '@/lib/agent-conversations/history-changed';
+import { keptHistory, NOTHING_KEPT } from '@/lib/agent-conversations/kept-history';
+import { agentMode } from '@/lib/mobile-onboarding/agent-mode';
 import { eventEmitter } from '@/lib/event-emitter';
 import { notificationService } from '@/lib/notification-service';
+import { missingHistory, type MissingHistory } from './missing-history';
 import type { ChatAuthor, ChatMessage, ChatSelf, HistoryCursor, HistoryEvent, HistoryPage, HistoryPort } from './chat-transport';
 
 export function peerAuthor(message: Pick<P2PMessage, 'sender_cid'>, self: ChatSelf | null, peer: ChatPeer): ChatAuthor {
@@ -32,20 +36,26 @@ export function peerHistory(messenger: P2PMessengerManager, peer: ChatPeer, self
   const stamp = (messages: readonly P2PMessage[]): ChatMessage[] => messages.map((m: P2PMessage): ChatMessage => authored(m, self, peer));
   const cached = (): ChatMessage[] => stamp(messenger.getConversation(peer.cid)?.messages ?? []);
 
+  const missingNow = async (): Promise<MissingHistory | null> =>
+    missingHistory(await messenger.earlierMessages(peer.cid), agentMode.get() === 'loopback' ? keptHistory.get() : NOTHING_KEPT, self?.cid ?? null, peer.cid);
+
   return {
     loadLatest: async (): Promise<HistoryPage> => {
       await messenger.waitForReady();
       await messenger.syncConnectionsFromBackend();
       const metadata: ConversationMetadata | null = await messenger.getConversationMetadata(peer.cid);
-      if (metadata === null) return { messages: cached(), older: null };
-      return { messages: stamp(await messenger.loadLatestMessages(peer.cid)), older: olderThan(metadata.latestPage) };
+      const missing: MissingHistory | null = await missingNow();
+      if (metadata === null) return { messages: cached(), older: null, missing };
+      return { messages: stamp(await messenger.loadLatestMessages(peer.cid)), older: olderThan(metadata.latestPage), missing };
     },
 
     loadOlder: async (cursor: HistoryCursor): Promise<HistoryPage> => {
       if (cursor.kind !== 'page') throw new Error('A direct chat pages its history by page number');
       const page: MessagePage | null = await messenger.loadMessagePage(peer.cid, cursor.page);
-      if (page === null || page.messages.length === 0) return { messages: [], older: null };
-      return { messages: stamp(page.messages), older: olderThan(cursor.page) };
+      // The other agent may have taken over since the cursor was given, with fewer pages.
+      const missing: MissingHistory | null = await missingNow();
+      if (page === null || page.messages.length === 0) return { messages: [], older: null, missing };
+      return { messages: stamp(page.messages), older: olderThan(cursor.page), missing };
     },
 
     cached,
@@ -68,6 +78,11 @@ export function peerHistory(messenger: P2PMessengerManager, peer: ChatPeer, self
         eventEmitter.on('p2p:conversation-cleared', ({ peerCid }: { peerCid: bigint }): void => {
           if (peerCid === peer.cid) listener({ kind: 'cleared' });
         }),
+        eventEmitter.on(HISTORY_CHANGED, ({ peerCid }: HistoryChanged): void => {
+          if (peerCid === peer.cid) listener({ kind: 'changed' });
+        }),
+        // The page met the installed agent: what is stored is that agent's now.
+        keptHistory.subscribe((): void => listener({ kind: 'changed' })),
         eventEmitter.on(MESSAGES_EXPIRED_EVENT, ({ peerCid, cutoff }: MessagesExpired): void => {
           if (peerCid === peer.cid) listener({ kind: 'expired', cutoff });
         }),

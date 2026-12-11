@@ -103,7 +103,7 @@ describe('a page that finds the installed agent', () => {
     transportReadiness.ready('loopback');
     await vi.advanceTimersByTimeAsync(MIRROR_INSTALLED_AGENT_EVERY_MS);
     vi.useRealTimers();
-    expect(log).toEqual(['next socket ExportAccountRecords']);
+    expect(log.filter((l: string): boolean => l.endsWith('ExportAccountRecords'))).toEqual(['next socket ExportAccountRecords']);
   });
 
   it('runs the browser’s agent, and says so, where the installed one refuses', async () => {

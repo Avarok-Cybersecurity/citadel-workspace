@@ -14,7 +14,7 @@ import { messagePaginationStore } from './message-pagination-store';
 import { debugLog } from '@/lib/debug-config';
 import { clearSessionState } from './reset-conversations';
 import { holdMessage } from './conversation-memory';
-import type { ConversationMetadata } from '@/lib/p2p/p2p-types';
+import type { ConversationsHeld } from '../agent-conversations/requests';
 
 export interface ConversationManagerConfig {
   /** Function to get current CID */
@@ -199,21 +199,23 @@ export class ConversationManager {
    */
   public async loadFromStorage(): Promise<void> {
     try {
-      const metadataList: ConversationMetadata[] = await messagePaginationStore.loadAllMetadata();
+      const held: ConversationsHeld = await messagePaginationStore.loadAllMetadata();
+      // Listed with nothing in it: what was said is with the installed agent, and the chat says so.
+      for (const peerCid of held.withInstalledAgent) this.getOrCreateConversation(peerCid);
 
-      for (const metadata of metadataList) {
-        const held: P2PConversation | undefined = this.cache.conversations.get(metadata.peerCid);
+      for (const metadata of held.conversations) {
+        const known: P2PConversation | undefined = this.cache.conversations.get(metadata.peerCid);
         this.cache.conversations.set(metadata.peerCid, {
           peerCid: metadata.peerCid,
-          peerUsername: metadata.peerUsername ?? held?.peerUsername,
-          messages: held?.messages ?? [],
+          peerUsername: metadata.peerUsername ?? known?.peerUsername,
+          messages: known?.messages ?? [],
           lastMessageIndex: metadata.lastMessageIndex,
           unreadCount: metadata.unreadCount,
           totalMessageCount: metadata.totalMessageCount,
           newestMessageTimestamp: metadata.newestMessageTimestamp,
-          typing: held?.typing ?? false,
-          lastTypingUpdate: held?.lastTypingUpdate ?? 0,
-          presence: held?.presence ?? { status: MessagingLayerType.Offline, lastUpdate: 0 }
+          typing: known?.typing ?? false,
+          lastTypingUpdate: known?.lastTypingUpdate ?? 0,
+          presence: known?.presence ?? { status: MessagingLayerType.Offline, lastUpdate: 0 }
         });
       }
     } catch (error) {

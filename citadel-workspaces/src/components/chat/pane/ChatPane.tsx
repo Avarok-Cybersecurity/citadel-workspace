@@ -138,7 +138,7 @@ export function ChatPane({ transport, header, pause, titleBarNote, headerCarries
             <MessageList
               ref={pane.scrollRef} messages={list.messages} greeting={counterpart.greeting} emptyHeading={counterpart.emptyHeading} namesSenders={features.namesSenders} deliveryTicks={features.deliveryTicks}
               selfCid={self?.cid ?? null} reactorName={transport.reactorName} awaitingAcceptFrom={awaitingAcceptFrom}
-              isLoadingMore={list.isLoadingMore} isLoadingHistory={list.isLoadingHistory} hasMorePages={list.hasMorePages}
+              isLoadingMore={list.isLoadingMore} isLoadingHistory={list.isLoadingHistory} hasMorePages={list.hasMorePages} missing={list.missing}
               onLoadOlder={(): void => { void list.loadOlderMessages(); }} olderPagesError={list.olderPagesError}
               onScroll={list.handleScroll} onRetryMessage={list.handleRetryMessage}
               onOpenDocument={tabs.handleOpenDocument}

@@ -21,6 +21,7 @@ import { websocketService } from '../websocket-service';
 import { notificationService, type Notification as AppNotification } from '../notification-service';
 import { EventListenerManager } from '../utils/event-listener-manager';
 import type { InternalServiceResponse } from 'citadel-workspace-client-ts';
+import type { EarlierMessages } from 'citadel-internal-service-wasm-client';
 import type { P2PMessage, P2PConversation, PeerPresence } from './p2p-types';
 import { messagePaginationStore } from './message-pagination-store';
 import { PresenceManager } from './presence-manager';
@@ -196,6 +197,7 @@ export class P2PMessengerManager extends EventListenerManager {
   public async clearConversationHistory(peerCid: bigint): Promise<void> { return clearConversationHistory(this.conversationManager, peerCid); }
   public async loadMessagePage(peerCid: bigint, pageNumber: number): Promise<MessagePage | null> { return messagePaginationStore.loadMessagePage(peerCid, pageNumber); }
   public async loadLatestMessages(peerCid: bigint): Promise<P2PMessage[]> { return messagePaginationStore.loadLatestMessages(peerCid); }
+  public earlierMessages(peerCid: bigint): Promise<EarlierMessages> { return messagePaginationStore.earlierMessages(peerCid); }
   public async getConversationMetadata(peerCid: bigint): Promise<ConversationMetadata | null> { return messagePaginationStore.loadMetadata(peerCid); }
 
   // ===== Public API: Event Listeners =====

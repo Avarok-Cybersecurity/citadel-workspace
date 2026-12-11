@@ -19,6 +19,7 @@ import { reactionChips, type ReactionChip } from '@/lib/reactions/reaction-emoji
 import type { ReactionBinding } from '@/components/chat/shared/reactions/reaction-binding';
 import type { ChatDocumentLink } from '@/components/p2p/hooks/useP2PTabs';
 import type { ChatMessage } from '@/lib/chat/transport/chat-transport';
+import { MISSING_HISTORY_TEXT, type MissingHistory } from '@/lib/chat/transport/missing-history';
 
 interface MessageListProps {
   messages: ChatMessage[];
@@ -38,6 +39,8 @@ interface MessageListProps {
   /** True until the stored history has been read; see useP2PMessages. */
   isLoadingHistory: boolean;
   hasMorePages: boolean;
+  /** Part of this history is not with the agent that answers; null when all of it is. */
+  missing: MissingHistory | null;
   /** Reads the next older page; see useP2PMessages. */
   onLoadOlder: () => void;
   /** Why the last older page could not be read, or null. */
@@ -72,7 +75,7 @@ export const MessageList: React.ForwardRefExoticComponent<MessageListProps & Rea
   function MessageList(
     {
       messages, greeting, emptyHeading, namesSenders, deliveryTicks, selfCid, reactorName,
-      isLoadingMore, isLoadingHistory, hasMorePages, onLoadOlder, olderPagesError,
+      isLoadingMore, isLoadingHistory, hasMorePages, missing, onLoadOlder, olderPagesError,
       onScroll, onRetryMessage, onOpenDocument,
       onAcceptTransfer, onDeclineTransfer, onCancelTransfer, onOpenFile,
       onEditMessage, onDeleteMessage, onReplyMessage, focusComposer, onReactMessage, frequentReactions, onReactionAdded,
@@ -126,7 +129,11 @@ export const MessageList: React.ForwardRefExoticComponent<MessageListProps & Rea
               {olderPagesError && <p className="text-xs text-destructive" role="alert">{olderPagesError}</p>}
             </div>
           )}
-          {messages.length === 0 && !isLoadingMore && !isLoadingHistory && (
+          {/* Where the history ends for now, and never an empty chat as if there were none. */}
+          {missing !== null && !hasMorePages && !isLoadingHistory && (
+            <p className="mx-auto max-w-sm py-2 text-center text-xs text-muted-foreground" data-testid="chat-missing-history">{MISSING_HISTORY_TEXT[missing]}</p>
+          )}
+          {messages.length === 0 && missing === null && !isLoadingMore && !isLoadingHistory && (
             // A blank void reads as a screen that failed to load.
             <div className="flex flex-col items-center justify-center gap-1 py-16 text-center">
               {emptyHeading !== null && <p className="text-sm text-foreground" data-testid="chat-empty-heading">{emptyHeading}</p>}

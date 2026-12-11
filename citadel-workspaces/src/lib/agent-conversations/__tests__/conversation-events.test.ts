@@ -162,4 +162,16 @@ describe('applying the agent\'s conversation events', () => {
     expect(conversationEventOf({ Response: { ConversationEvent: e } })).toBe(e);
     expect(conversationEventOf({ ConversationUpdated: {} })).toBeNull();
   });
+
+  it('has the open chat read its history again when the agent took in what another kept', async () => {
+    const w: World = world();
+    await w.apply(event('Appended', { message: message('deleted elsewhere', BOB) }));
+    w.emitted.length = 0;
+    w.toasts.length = 0;
+    await w.apply(event('Merged', { metadata: metadata({ unreadCount: 3 }) }));
+    expect(held(w)).toEqual([]);
+    expect(w.emitted[0]).toEqual(['p2p:history-changed', { peerCid: BOB }]);
+    expect(w.conversations.getConversation(BOB)?.unreadCount).toBe(3);
+    expect(w.toasts).toEqual([]);
+  });
 });

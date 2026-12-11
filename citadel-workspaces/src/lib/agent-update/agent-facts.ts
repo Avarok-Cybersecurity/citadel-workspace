@@ -15,6 +15,8 @@ export interface AgentFacts {
   typesHash?: string | null;
   /** The agent takes the files this browser kept (websocket/kept-files-move.ts); absent when it does not. */
   takesKeptFiles?: true;
+  /** And the conversations (websocket/kept-messages-move.ts). */
+  takesKeptMessages?: true;
 }
 
 export const agentFacts: ValueStore<AgentFacts> = createValueStore<AgentFacts>('agent-facts', {});
@@ -31,5 +33,6 @@ export function readGreetingFacts(greeting: Record<string, unknown>): AgentFacts
   if (os !== undefined) facts.os = os;
   facts.typesHash = text(greeting.types_hash) ?? null;
   if (greeting.takes_kept_files === true) facts.takesKeptFiles = true;
+  if (greeting.takes_kept_messages === true) facts.takesKeptMessages = true;
   return facts;
 }

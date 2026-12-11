@@ -20,6 +20,7 @@ import type { ValueStore } from '@/lib/value-store';
 import type { GroupFileShare } from '@/types/group-file-share';
 import type { SharedFile } from '@/lib/chat/attachments/shared-file';
 import type { ReadReceipt } from './read-receipts';
+import type { MissingHistory } from './missing-history';
 
 export type ChatKind = 'peer' | 'node' | 'peer-group' | 'scratchpad';
 
@@ -67,6 +68,8 @@ export type HistoryCursor =
 export interface HistoryPage {
   readonly messages: readonly ChatMessage[];
   readonly older: HistoryCursor | null;
+  /** Part of the history is not with the agent that answers; absent where that cannot be. */
+  readonly missing?: MissingHistory | null;
 }
 
 export type HistoryEvent =
@@ -80,6 +83,8 @@ export type HistoryEvent =
   /** The transport's own copy of a message the reader sent replaces the one shown while it was sent. */
   | { readonly kind: 'replaced'; readonly localId: string; readonly message: ChatMessage }
   | { readonly kind: 'cleared' }
+  /** The stored history changed as a whole: read it again. */
+  | { readonly kind: 'changed' }
   /** Retention dropped everything older than `cutoff` (ms). */
   | { readonly kind: 'expired'; readonly cutoff: number };
 
