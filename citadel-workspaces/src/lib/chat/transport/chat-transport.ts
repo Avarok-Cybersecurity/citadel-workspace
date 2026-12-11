@@ -10,6 +10,7 @@
  * beside them, so the two cannot disagree.
  */
 import type { RecentPort } from '@/lib/chat/recent/recent-store';
+import type { TabMemoryPort } from '@/lib/chat/tab-memory/tab-memory-store';
 import type { P2PMessage, PeerPresence } from '@/lib/p2p/p2p-types';
 import type { MessageStatus } from 'citadel-internal-service-wasm-client';
 import type { MessageType } from '@/types/message-protocol';
@@ -202,6 +203,8 @@ export interface ChatTransport {
   readonly documents: DocumentPort | null;
   /** This account's recently opened documents and files here; null where there is no account or nothing to reopen. */
   readonly recent: RecentPort | null;
+  /** The tabs this account left open here, kept on this device only; null where there is no account or no tab but Messages. */
+  readonly tabMemory: TabMemoryPort | null;
   readonly settings: SettingsPort | null;
   /** Makes the cards of links written here; null where the conversation's messages cannot carry one. */
   readonly previews: LinkPreviewPort | null;

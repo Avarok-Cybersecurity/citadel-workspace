@@ -6,6 +6,7 @@
  * retry, drafts, history paging) is the pane's, the same code a direct chat runs.
  */
 import { agentRecentStore } from '@/lib/chat/recent/agent-recent-store';
+import { deviceTabMemory } from '@/lib/chat/tab-memory/tab-memory-device';
 import { useEffect, useMemo, useState } from 'react';
 import { ChatPane, type ChatPaneStatus } from '@/components/chat/pane/ChatPane';
 import { NodeChatHeader, NodeChatTitleNote, NodeChatTypingNote } from '@/components/chat/pane/NodeChatHeader';
@@ -52,7 +53,7 @@ export function NodeChat({ nodeId, channelId, channelName, self, sendRestriction
   const roster: Roster = useRosterStore(channelId, members);
   const transport: ChatTransport = useMemo((): ChatTransport => createNodeTransport({
     channelId, nodeId, channelName, self, sendGate, roster, io: nodeChatIO(channelId, nodeId), mintLocalId, now: Date.now, clock: browserClock,
-    opening: nodeOpeningPorts(nodeId, (): boolean => manages.get()), recent: agentRecentStore,
+    opening: nodeOpeningPorts(nodeId, (): boolean => manages.get()), recent: agentRecentStore, tabMemory: deviceTabMemory,
   }), [nodeId, channelId, channelName, self, sendGate, roster, manages]);
   const shown: readonly RosterEntry[] | null = useMemo(() => rosterEntries(members), [members]);
   return (

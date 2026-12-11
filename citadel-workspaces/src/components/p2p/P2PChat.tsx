@@ -6,6 +6,7 @@
  * that are not chat (connection route, supervisor, pause, the call, the screenshot notice).
  */
 import { foldersRecentStore } from '@/lib/chat/recent/agent-recent-store';
+import { deviceTabMemory } from '@/lib/chat/tab-memory/tab-memory-device';
 import { useMemo } from 'react';
 import { NoConversation } from './NoConversation';
 import { peerOpeningPorts } from './chat-document/use-chat-documents';
@@ -49,6 +50,7 @@ export function P2PChat({ peerCid, peerName = 'Peer', peerUsername, currentUserC
     self: currentUserCid === undefined ? null : { cid: currentUserCid, username: currentUserName, displayName: currentUserName },
     opening: peerOpeningPorts(peer),
     recent: foldersRecentStore((): readonly bigint[] => [peer.cid]),
+    tabMemory: deviceTabMemory,
   }), [peer, currentUserCid, currentUserName]);
   const route: PeerPathReport | null = useConnectionRoute(currentUserCid ?? null, peerCid);
   const supervisor: SupervisorPhase | null = useSupervisorState(currentUserCid ?? null, peerCid);

@@ -2389,6 +2389,15 @@ jobs:
           POLISH_ENGINES: chromium
           POLISH_MATERIAL: solid
         working-directory: citadel-workspaces
+      # A chat's open tabs come back: two documents opened, moved (drag at 1280, Move left at 390), one put in
+      # front, then a reload, going back to the chat and a second window each show that order and that tab.
+      - name: Chat tab memory
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        timeout-minutes: 12
+        run: npm run check:chat-tab-memory
+        env:
+          POLISH_ENGINES: chromium
+        working-directory: citadel-workspaces
       - name: App zone geometry
         if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
         timeout-minutes: 12

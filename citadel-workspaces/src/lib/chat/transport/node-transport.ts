@@ -12,6 +12,7 @@
  * and shared the same way (node-files).
  */
 import type { RecentStore } from '@/lib/chat/recent/recent-store';
+import type { TabMemoryStore } from '@/lib/chat/tab-memory/tab-memory-store';
 import { conversationKeyOf, type ChatPlace } from '@/lib/chat/recent/chat-place';
 import type { ValueStore } from '@/lib/value-store';
 import type { GroupRestriction } from '@/components/chat/group-restriction';
@@ -49,6 +50,8 @@ export interface NodeTransportParams {
   readonly now: () => number;
   /** Where this account's recently opened documents are kept. */
   readonly recent: RecentStore;
+  /** Where this account's open tabs are kept on this device. */
+  readonly tabMemory: TabMemoryStore;
 }
 
 /**
@@ -136,6 +139,7 @@ export function createNodeTransport(params: NodeTransportParams): ChatTransport 
     conversationKey: conversationKeyOf(place),
     self,
     recent: self === null ? null : params.recent.forChat(self.cid, place),
+    tabMemory: self === null ? null : params.tabMemory.forChat(self.cid, place),
     counterpart: { name: channelName, username: null, greeting: `Start the conversation in ${channelName}. Messages are kept on the workspace server.`, emptyHeading: NO_MESSAGES_YET },
     features: chatFeatures(ports, NODE_FEATURES),
     sendGate: params.sendGate,

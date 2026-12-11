@@ -13,6 +13,7 @@
  *   `<node>#access`             the account's last answer to "may I edit it?", for offline
  *   `<node>/<chat doc>…`        the same records for a document shared in the node's chat
  *   `#tree`                     the last-known workspace tree (no node: deletion never matches it)
+ *   `#chat-tabs`                the tabs left open in each chat and pane (lib/chat/tab-memory)
  *   `#at-rest`                  the account's encryption setting on this device, never sealed
  *
  * A read accepts a value sealed or not, so a conversion cut short leaves every record readable
@@ -57,6 +58,10 @@ export function documentPlaceOf(recordId: string): DocumentPlace {
   return split < 0 ? { nodeId: recordId, chatDoc: null } : { nodeId: recordId.slice(0, split), chatDoc: recordId.slice(split + 1) };
 }
 export const workspaceTreeKey = (account: bigint): string => `${accountPrefix(account)}${RESERVED}tree`;
+const CHAT_TABS: string = `${RESERVED}chat-tabs`;
+export const chatTabsKey = (account: bigint): string => `${accountPrefix(account)}${CHAT_TABS}`;
+/** Every account's open-tabs record on this device. */
+export const chatTabsKeys = async (): Promise<string[]> => (await dbKeysWithPrefix('keyValue', ROOT)).filter((key: string): boolean => key.endsWith(CHAT_TABS));
 export const atRestModeKey = (account: bigint): string => `${accountPrefix(account)}${RESERVED}at-rest`;
 export const accountRecordsPrefix = (account: bigint): string => accountPrefix(account);
 

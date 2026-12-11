@@ -5,6 +5,7 @@
  * screenshot notice, chat interest), because those all address the peer, and there is none.
  */
 import { foldersRecentStore } from '@/lib/chat/recent/agent-recent-store';
+import { deviceTabMemory } from '@/lib/chat/tab-memory/tab-memory-device';
 import { useEffect, useMemo } from 'react';
 import { ChatPane } from '@/components/chat/pane/ChatPane';
 import { peerOpeningPorts } from '@/components/p2p/chat-document/use-chat-documents';
@@ -50,6 +51,7 @@ export function ScratchpadChat({ cid, username, displayName }: ScratchpadChatPro
       readFile: readBrowserFile,
       sendGate: gate,
       recent: foldersRecentStore((): readonly bigint[] => []),
+      tabMemory: deviceTabMemory,
     });
   }, [cid, username, displayName, gate]);
   return <ScratchpadPane transport={transport} />;

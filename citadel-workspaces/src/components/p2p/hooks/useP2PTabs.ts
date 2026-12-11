@@ -3,14 +3,19 @@
  *
  * Manages the tab system for P2PChat: the messages tab, a tab per document opened in the chat
  * (each a Citadel Docs canvas kept live with the peer: chat-document/), tab activity
- * indicators, and tab open/close/select/rename.
+ * indicators, and tab open/close/select/move/rename. Which document tabs are open, their order
+ * and the one in front are kept on this device for the account (use-kept-tabs.ts), and come back
+ * when the chat is opened again; a document is opened when its tab is first shown.
  */
 
-import { useState, useEffect, useRef, useCallback, type MutableRefObject, type Dispatch, type SetStateAction } from 'react';
+import { useState, useEffect, useMemo, useRef, useCallback, type MutableRefObject, type Dispatch, type SetStateAction } from 'react';
 import { validateDocTitle, type TitleCheck } from '@/lib/live-document-store/doc-title';
 import { newChatDocumentId } from '@/lib/p2p/chat-document-id';
 import { citadelApp, creatableIn } from '@/lib/citadel-apps/registry';
 import { ChatTab, MESSAGES_TAB, createLiveDocumentTab } from '../ChatTabBar';
+import type { KeptTab, TabState } from '@/lib/chat/tab-memory/tab-memory-rules';
+import type { TabMemoryPort } from '@/lib/chat/tab-memory/tab-memory-store';
+import { useKeptTabs, type KeptTabs } from './use-kept-tabs';
 import type { NewChatDocumentInput } from '../LiveDocumentModal';
 import type { ChatDocumentOpening, ChatDocumentTarget, OpeningPorts } from '../chat-document/chat-document-opening';
 import { useChatDocuments, type ChatDocuments } from '../chat-document/use-chat-documents';
@@ -52,6 +57,8 @@ interface UseP2PTabsOptions {
   currentUserCid: bigint | undefined;
   /** Told of each document shown, opened or made here: the chat's Recent menu records it. */
   onShown: (document: ChatDocumentLink) => void;
+  /** Where this chat's open tabs are kept; null keeps none. */
+  memory: TabMemoryPort | null;
 }
 
 export interface P2PTabs {
@@ -64,6 +71,8 @@ export interface P2PTabs {
   setMessagesHasUnread: Dispatch<SetStateAction<boolean>>;
   handleTabSelect: (tabId: string) => void;
   handleCloseTab: (tabId: string) => void;
+  /** Moves a document's tab to `to` among the document tabs (Messages stays first). */
+  handleMoveTab: (tabId: string, to: number) => void;
   handleOpenDocument: (link: ChatDocumentLink) => void;
   handleCreateDocument: (input: NewChatDocumentInput) => Promise<ChatDocumentMade>;
   handleRenameDocument: (documentId: string, title: string) => Promise<void>;
@@ -72,17 +81,26 @@ export interface P2PTabs {
   retryDocument: (documentId: string) => void;
 }
 
-export function useP2PTabs({ documents: port, currentUserCid, onShown }: UseP2PTabsOptions): P2PTabs {
-  const [tabs, setTabs] = useState<ChatTab[]>([MESSAGES_TAB]);
-  const [activeTabId, setActiveTabId] = useState('messages');
+const tabIdOf = (state: TabState): string => (state.active === null ? MESSAGES_TAB.id : createLiveDocumentTab(state.active, '').id);
+const tabsOf = (state: TabState): ChatTab[] => [MESSAGES_TAB, ...state.tabs.map((t: KeptTab): ChatTab => createLiveDocumentTab(t.id, t.title))];
+
+export function useP2PTabs({ documents: port, currentUserCid, onShown, memory }: UseP2PTabsOptions): P2PTabs {
   const [messagesHasUnread, setMessagesHasUnread] = useState(false);
   const [tabActivity, setTabActivity] = useState<Record<string, boolean>>({});
+  const documents: ChatDocuments = useChatDocuments(port?.opening ?? NO_OPENING);
+  const { open: openDocument } = documents;
+  // A document opens when its tab is first in front: on return only the one in front is opened.
+  const openTab = useCallback((tab: KeptTab | undefined): void => {
+    if (tab !== undefined && currentUserCid !== undefined) openDocument({ docId: tab.id, title: tab.title, selfCid: currentUserCid, seed: null });
+  }, [currentUserCid, openDocument]);
+  const kept: KeptTabs = useKeptTabs(memory, (restored: TabState): void => openTab(restored.tabs.find((t: KeptTab): boolean => t.id === restored.active)));
+  const { apply, stateRef } = kept;
+  const tabs: ChatTab[] = useMemo((): ChatTab[] => tabsOf(kept.state), [kept.state]);
+  const activeTabId: string = tabIdOf(kept.state);
   const activeTabIdRef: MutableRefObject<string> = useRef(activeTabId);
   const tabsRef: MutableRefObject<ChatTab[]> = useRef(tabs);
-  const documents: ChatDocuments = useChatDocuments(port?.opening ?? NO_OPENING);
-
-  useEffect(() => { activeTabIdRef.current = activeTabId; }, [activeTabId]);
-  useEffect(() => { tabsRef.current = tabs; }, [tabs]);
+  activeTabIdRef.current = activeTabId;
+  tabsRef.current = tabs;
 
   // A tab not in front lights up when someone else changes its document.
   useEffect(() => port?.onActivity((docId: string): void => {
@@ -97,39 +115,39 @@ export function useP2PTabs({ documents: port, currentUserCid, onShown }: UseP2PT
       if (opening?.kind !== 'canvas') continue;
       const follow = (): void => {
         const title: string = opening.document.title.get();
-        setTabs(prev => prev.map(t => (t.documentId === docId && t.title !== title ? { ...t, title } : t)));
+        if (stateRef.current.tabs.some((t: KeptTab): boolean => t.id === docId && t.title !== title)) apply({ kind: 'retitle', id: docId, title });
       };
       follow();
       unsubscribe.push(opening.document.title.subscribe(follow));
     }
     return (): void => { for (const stop of unsubscribe) stop(); };
-  }, [documents.openings]);
+  }, [documents.openings, apply, stateRef]);
 
   const handleTabSelect: (tabId: string) => void = useCallback((tabId: string): void => {
-    setActiveTabId(tabId);
+    const docId: string | null = tabsRef.current.find(t => t.id === tabId)?.documentId ?? null;
     if (tabId === 'messages') setMessagesHasUnread(false);
+    else if (docId === null) return;
+    apply({ kind: 'activate', id: docId });
+    openTab(stateRef.current.tabs.find((t: KeptTab): boolean => t.id === docId));
     setTabActivity(prev => ({ ...prev, [tabId]: false }));
-  }, []);
+  }, [apply, openTab, stateRef]);
 
   const handleCloseTab: (tabId: string) => void = useCallback((tabId: string): void => {
-    setTabs(prev => prev.filter(t => t.id !== tabId));
-    if (activeTabId === tabId) setActiveTabId('messages');
-  }, [activeTabId]);
+    const docId: string | undefined = tabsRef.current.find(t => t.id === tabId)?.documentId;
+    if (docId !== undefined) apply({ kind: 'close', id: docId });
+  }, [apply]);
 
-  const { open: openDocument } = documents;
+  const handleMoveTab: (tabId: string, to: number) => void = useCallback((tabId: string, to: number): void => {
+    const docId: string | undefined = tabsRef.current.find(t => t.id === tabId)?.documentId;
+    if (docId !== undefined) apply({ kind: 'move', id: docId, to });
+  }, [apply]);
+
   const showDocument: (target: Omit<ChatDocumentTarget, 'selfCid'>) => void = useCallback((target: Omit<ChatDocumentTarget, 'selfCid'>): void => {
     // Without an account the pane says so (P2PChat); there is nothing to open it as.
     if (currentUserCid !== undefined) openDocument({ ...target, selfCid: currentUserCid });
     onShown({ documentId: target.docId, title: target.title });
-    const existingTab: ChatTab | undefined = tabsRef.current.find(t => t.documentId === target.docId);
-    if (existingTab) {
-      setActiveTabId(existingTab.id);
-      return;
-    }
-    const newTab: ChatTab = createLiveDocumentTab(target.docId, target.title);
-    setTabs(prev => [...prev, newTab]);
-    setActiveTabId(newTab.id);
-  }, [currentUserCid, openDocument, onShown]);
+    apply({ kind: 'open', tab: { id: target.docId, title: target.title } });
+  }, [currentUserCid, openDocument, onShown, apply]);
 
   const handleOpenDocument: (link: ChatDocumentLink) => void = useCallback(({ documentId, title }: ChatDocumentLink): void => {
     if (port === null) return;
@@ -174,6 +192,7 @@ export function useP2PTabs({ documents: port, currentUserCid, onShown }: UseP2PT
     setMessagesHasUnread,
     handleTabSelect,
     handleCloseTab,
+    handleMoveTab,
     handleOpenDocument,
     handleCreateDocument,
     handleRenameDocument: documents.rename,
