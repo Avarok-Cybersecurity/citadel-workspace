@@ -2385,6 +2385,25 @@ jobs:
         env:
           POLISH_ENGINES: chromium
         working-directory: citadel-workspaces
+      # Every geometry step here measures the default look (textured glass, Mist: lib/harness-look.ts), which is
+      # what most people see. These two keep the other materials honest on the gate that lays out the most
+      # chrome at once; POLISH_MATERIAL is compiled into the harness, so no check changes.
+      - name: Doc dock geometry, classic look
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        timeout-minutes: 12
+        run: npm run check:doc-dock
+        env:
+          POLISH_ENGINES: chromium
+          POLISH_MATERIAL: classic
+        working-directory: citadel-workspaces
+      - name: Doc dock geometry, solid look
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        timeout-minutes: 12
+        run: npm run check:doc-dock
+        env:
+          POLISH_ENGINES: chromium
+          POLISH_MATERIAL: solid
+        working-directory: citadel-workspaces
       - name: App zone geometry
         if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
         timeout-minutes: 12

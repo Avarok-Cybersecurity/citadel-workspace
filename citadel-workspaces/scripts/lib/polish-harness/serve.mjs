@@ -39,7 +39,7 @@ export async function serveHarness() {
     logLevel: 'error',
     worker: app.config.worker,
     // The app's build constants (__BUILD_SEQ__, vite.config.ts), which shipped modules read when they load.
-    define: app.config.define,
+    define: { ...app.config.define, __POLISH_MATERIAL__: JSON.stringify(process.env.POLISH_MATERIAL ?? '') },
     plugins: [react(), stubWasmClient()],
     css: { postcss: APP_ROOT },
     resolve: {

@@ -42,6 +42,7 @@ import { memoryPicturePlan, memoryPictures } from '@/lib/cdoc/pictures/__tests__
 import { defaultAppearanceSettings } from '@/lib/appearance-settings';
 import { NODE_CHAT_IO } from '../polish-harness/scenarios-node-chat.jsx';
 import { harnessRecentStore } from '../harness-recent-store.js';
+import { paintHarnessLook } from '../harness-look';
 import { SECOND_DOCUMENT } from './recent-fixture.js';
 import { LONG_TOKEN_MESSAGES } from './long-tokens.js';
 import { groupMessagingManager } from '@/lib/group-messaging-manager';
@@ -50,6 +51,8 @@ import { groupMessagingManager } from '@/lib/group-messaging-manager';
 document.documentElement.style.fontSize = `${defaultAppearanceSettings.fontSize}px`;
 const params = new URLSearchParams(location.search);
 if (params.get('theme') === 'dark') document.documentElement.classList.add('dark');
+// The look, as the app paints it: the default unless the URL or the run asks (lib/harness-look.ts).
+paintHarnessLook(params);
 // The app's Lite motion tier, as applyMotionPreference sets it (lib/motion-state.ts).
 if (params.get('motion') === 'lite') document.documentElement.classList.add('lite-motion');
 
