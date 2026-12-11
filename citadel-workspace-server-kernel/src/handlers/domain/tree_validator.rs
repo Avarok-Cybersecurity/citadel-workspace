@@ -27,6 +27,7 @@
 //! TreeValidator::validate_mutation(&nodes, &mutation)?;
 //! ```
 
+use crate::kernel::transaction::level_names::mid_sentence;
 use citadel_workspace_types::structs::{DomainNode, TreeSchema};
 use std::collections::{HashMap, HashSet, VecDeque};
 
@@ -63,9 +64,10 @@ pub enum TreeValidationError {
         max_depth: u32,
     },
     /// A child type is not allowed under the given parent type
+    /// Both are the levels' display labels: a type name is an id, and people read this.
     InvalidChildType {
-        parent_type: String,
-        child_type: String,
+        parent_label: String,
+        child_label: String,
     },
     /// Parent node not found for mutation
     ParentNotFound { parent_id: String },
@@ -89,7 +91,7 @@ impl std::fmt::Display for TreeValidationError {
             } => {
                 write!(
                     f,
-                    "Node '{}' references non-existent parent '{}'",
+                    "Space '{}' references non-existent parent '{}'",
                     node_id, invalid_parent_id
                 )
             }
@@ -99,25 +101,22 @@ impl std::fmt::Display for TreeValidationError {
             } => {
                 write!(
                     f,
-                    "Cycle detected: node '{}' has '{}' in its ancestor chain",
+                    "Cycle detected: space '{}' has '{}' in its ancestor chain",
                     node_id, ancestor_id
                 )
             }
             TreeValidationError::MultipleRoots { root_ids } => {
-                write!(f, "Multiple root nodes found: {:?}", root_ids)
+                write!(f, "Multiple workspace roots found: {:?}", root_ids)
             }
             TreeValidationError::NoRoot => {
-                write!(
-                    f,
-                    "No root node found (must have exactly one workspace root)"
-                )
+                write!(f, "No workspace root found (there must be exactly one)")
             }
             TreeValidationError::OrphanSubtree {
                 disconnected_node_ids,
             } => {
                 write!(
                     f,
-                    "Orphan subtree detected with nodes: {:?}",
+                    "Orphan subtree detected with spaces: {:?}",
                     disconnected_node_ids
                 )
             }
@@ -128,28 +127,29 @@ impl std::fmt::Display for TreeValidationError {
             } => {
                 write!(
                     f,
-                    "Node '{}' at depth {} exceeds max depth {}",
+                    "Space '{}' at depth {} exceeds max depth {}",
                     node_id, depth, max_depth
                 )
             }
             TreeValidationError::InvalidChildType {
-                parent_type,
-                child_type,
+                parent_label,
+                child_label,
             } => {
                 write!(
                     f,
-                    "Child type '{}' not allowed under parent type '{}'",
-                    child_type, parent_type
+                    "This kind of {} is not allowed inside that {}",
+                    mid_sentence(child_label),
+                    mid_sentence(parent_label)
                 )
             }
             TreeValidationError::ParentNotFound { parent_id } => {
-                write!(f, "Parent node '{}' not found", parent_id)
+                write!(f, "Parent space '{}' not found", parent_id)
             }
             TreeValidationError::NodeNotFound { node_id } => {
-                write!(f, "Node '{}' not found", node_id)
+                write!(f, "Space '{}' not found", node_id)
             }
             TreeValidationError::CannotDeleteRoot { node_id } => {
-                write!(f, "Cannot delete root node '{}'", node_id)
+                write!(f, "Cannot delete the workspace root '{}'", node_id)
             }
             TreeValidationError::WouldCreateCycle {
                 node_id,
@@ -157,7 +157,7 @@ impl std::fmt::Display for TreeValidationError {
             } => {
                 write!(
                     f,
-                    "Moving node '{}' under '{}' would create a cycle",
+                    "Moving space '{}' under '{}' would create a cycle",
                     node_id, new_parent_id
                 )
             }
@@ -166,6 +166,16 @@ impl std::fmt::Display for TreeValidationError {
 }
 
 impl std::error::Error for TreeValidationError {}
+
+impl TreeValidationError {
+    /// `child_type` may not sit directly under `parent_type`, said in the schema's own words.
+    pub fn invalid_child(schema: &TreeSchema, parent_type: &str, child_type: &str) -> Self {
+        Self::InvalidChildType {
+            parent_label: schema.label_for(parent_type).to_string(),
+            child_label: schema.label_for(child_type).to_string(),
+        }
+    }
+}
 
 // ═══════════════════════════════════════════════════════════════════════════════════
 // MUTATION TYPES
@@ -284,10 +294,11 @@ impl TreeValidator {
                     let child_type = node.entity_type.type_name();
 
                     if !schema.is_child_allowed(parent_type, child_type) {
-                        return Err(TreeValidationError::InvalidChildType {
-                            parent_type: parent_type.to_string(),
-                            child_type: child_type.to_string(),
-                        });
+                        return Err(TreeValidationError::invalid_child(
+                            schema,
+                            parent_type,
+                            child_type,
+                        ));
                     }
                 }
             }
@@ -379,10 +390,11 @@ impl TreeValidator {
                     };
 
                     if !schema.is_child_allowed(parent_type, node_type) {
-                        return Err(TreeValidationError::InvalidChildType {
-                            parent_type: parent_type.to_string(),
-                            child_type: node_type.clone(),
-                        });
+                        return Err(TreeValidationError::invalid_child(
+                            schema,
+                            parent_type,
+                            node_type,
+                        ));
                     }
                 }
             }
@@ -411,10 +423,11 @@ impl TreeValidator {
                 let child_type = node.entity_type.type_name();
 
                 if !schema.is_child_allowed(parent_type, child_type) {
-                    return Err(TreeValidationError::InvalidChildType {
-                        parent_type: parent_type.to_string(),
-                        child_type: child_type.to_string(),
-                    });
+                    return Err(TreeValidationError::invalid_child(
+                        schema,
+                        parent_type,
+                        child_type,
+                    ));
                 }
 
                 // Check depth constraint after move

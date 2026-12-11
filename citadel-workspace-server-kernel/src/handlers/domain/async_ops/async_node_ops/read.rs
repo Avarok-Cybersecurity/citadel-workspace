@@ -37,7 +37,7 @@ impl<R: Ratchet + Send + Sync + 'static> AsyncDomainServerOperations<R> {
             .backend_tx_manager
             .get_node(node_id)
             .await?
-            .ok_or_else(|| NetworkError::msg(format!("Node '{}' not found", node_id)))?;
+            .ok_or_else(|| NetworkError::msg(format!("Space '{}' not found", node_id)))?;
         Ok(with_live_child_types(node, &schema))
     }
 

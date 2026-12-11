@@ -59,7 +59,7 @@ pub(super) async fn set_members_visible<R: Ratchet + Send + Sync + 'static>(
         let mut nodes = backend.get_all_nodes().await?;
         let Some(node) = nodes.get_mut(node_id) else {
             return Ok(WorkspaceProtocolResponse::Error(format!(
-                "Node '{node_id}' not found"
+                "Space '{node_id}' not found"
             )));
         };
         node.default_permissions.view_members = visible;
