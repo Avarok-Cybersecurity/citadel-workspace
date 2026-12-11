@@ -1033,6 +1033,12 @@ impl<T: IOInterface + Sync, R: Ratchet> NetKernel<R> for CitadelWorkspaceService
         };
 
         let sweeper = conversations::retention::sweeper(self.clone());
+        let accounts = remote_for_closure
+            .account_manager()
+            .get_persistence_handler();
+        if let Err(err) = pairing::set_aside::put_back_all(accounts).await {
+            error!(target: "citadel", "[Devices] What a pairing set aside was not put back: {err}");
+        }
         kept_sessions::restore_kept_sessions(self);
 
         let res = tokio::select! {

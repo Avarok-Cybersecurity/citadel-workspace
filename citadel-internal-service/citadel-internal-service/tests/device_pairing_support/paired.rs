@@ -5,13 +5,20 @@ use crate::identity::{open, signed_in};
 use citadel_internal_service_test_common::pq_window::Window;
 use std::net::SocketAddr;
 
-/// Pairs the device at `agent` with the account signed in at `first`; its window, as
-/// the pairing left it: signed in. With the new device's id.
-pub async fn paired(
+/// A pairing both people confirmed: the new device has only to open its grant.
+pub struct Granted {
+    phone: End,
+    join_id: Uuid,
+    grant_b64: String,
+    pub device_id_hex: String,
+}
+
+/// The account signed in at `first` grants the device at `agent` a place in it.
+pub async fn grant(
     first: Window,
     cid: u64,
     agent: SocketAddr,
-) -> Result<(Window, Window, String), Box<dyn Error>> {
+) -> Result<(Window, Granted), Box<dyn Error>> {
     let mut first = End {
         sink: first.sink,
         stream: first.stream,
@@ -29,21 +36,44 @@ pub async fn paired(
     ask(&mut phone.sink, &mut phone.stream, confirm, confirmed).await??;
     let confirm = approve_confirm(cid, approve_id, true);
     let grant = ask(&mut first.sink, &mut first.stream, confirm, granted).await??;
-    let request = join_grant(join_id, grant.grant_b64);
+    let granted = Granted {
+        phone,
+        join_id,
+        grant_b64: grant.grant_b64,
+        device_id_hex: grant.device_id_hex,
+    };
+    Ok((Window::over(first.sink, first.stream), granted))
+}
+
+/// The new device opens its grant: its window, signed in, or why it was refused.
+pub async fn join(granted: Granted) -> Result<Result<Window, String>, Box<dyn Error>> {
+    let mut phone = granted.phone;
+    let request = join_grant(granted.join_id, granted.grant_b64);
     let InternalServiceRequest::DeviceJoinGrant { request_id, .. } = &request else {
         unreachable!()
     };
     let request_id = *request_id;
-    ask(&mut phone.sink, &mut phone.stream, request, |r| {
+    let joined = ask(&mut phone.sink, &mut phone.stream, request, |r| {
         matches!(r, InternalServiceResponse::DeviceJoined(_)).then_some(())
     })
-    .await??;
+    .await?;
+    if let Err(refused) = joined {
+        return Ok(Err(refused));
+    }
     signed_in(&mut phone.stream, request_id).await??;
-    Ok((
-        Window::over(first.sink, first.stream),
-        Window::over(phone.sink, phone.stream),
-        grant.device_id_hex,
-    ))
+    Ok(Ok(Window::over(phone.sink, phone.stream)))
+}
+
+/// Pairs the device at `agent` with the account signed in at `first`; its window, as
+/// the pairing left it: signed in. With the new device's id.
+pub async fn paired(
+    first: Window,
+    cid: u64,
+    agent: SocketAddr,
+) -> Result<(Window, Window, String), Box<dyn Error>> {
+    let (first, granted) = grant(first, cid, agent).await?;
+    let device_id_hex = granted.device_id_hex.clone();
+    Ok((first, join(granted).await??, device_id_hex))
 }
 
 /// The primary at `window` removes the device `device_id_hex` from the account.

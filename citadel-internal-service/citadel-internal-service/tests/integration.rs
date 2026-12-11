@@ -76,6 +76,7 @@ mod a_group_passes_on_and_holds_mail;
 mod a_handed_over_account_is_sealed_again_here;
 mod a_key_protected_session_resumes_after_its_server_restarts;
 mod a_large_file_kept_for_a_peer_opens_after_an_update;
+mod a_leftover_copy_is_paired_again;
 mod a_leftover_copy_is_refused_without_a_key_prompt;
 mod a_member_who_stops_acknowledging_is_woken_once;
 mod a_members_app_grant_is_their_own;

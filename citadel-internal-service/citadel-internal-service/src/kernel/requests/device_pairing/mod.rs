@@ -6,6 +6,7 @@ pub(super) mod approve;
 mod enrol;
 mod handover;
 mod join;
+mod leftover;
 
 use crate::kernel::requests::HandledRequestResult;
 use crate::kernel::CitadelWorkspaceService;
