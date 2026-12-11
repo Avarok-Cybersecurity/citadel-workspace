@@ -168,6 +168,16 @@ describe('one member’s permissions', () => {
   });
 });
 
+describe('markup', () => {
+  it('puts no block inside a paragraph: the role badge sits in a div', () => {
+    open();
+    const dialog: HTMLElement = screen.getByRole('dialog', { name: 'Ada Lovelace’s permissions' });
+    expect(dialog.querySelectorAll('p div, p p, p ul, p h1, p h2, p h3')).toHaveLength(0);
+    // The row that holds the username and, once the role is known, its badge (a block).
+    expect(screen.getByText('@ada').parentElement?.tagName).toBe('DIV');
+  });
+});
+
 describe('focus', () => {
   it('lands on the dialog, which is named by the person, so who and where are announced first', async () => {
     open();
