@@ -91,7 +91,7 @@ async function chromiumLeg(seal) {
     const shown = await until(async () => ((await notifications(page)).length > 0 ? notifications(page) : null), 45_000);
     const latency = timeline.at() - deliveredAt;
     const first = shown?.[0];
-    record('[chromium] a sealed wake shows the generic notification', first?.title === 'Citadel Workspaces' && first?.body === 'New message' && first?.tag === 'citadel-wake',
+    record('[chromium] a sealed wake shows the generic notification', first?.title === 'Citadel Workspaces' && first?.body === 'Something new is waiting' && first?.tag === 'citadel-wake',
       `${JSON.stringify(shown)}; shown ${latency} ms after delivery, the worker ${runningAtDelivery} at delivery`);
     record('[chromium] it carries the opened notice for the page', first?.data?.notice === 'AYGCAIEH', String(first?.data?.notice));
     await push(sealedPayload(seal, wakeKey, FETCH_9));
@@ -109,7 +109,7 @@ async function chromiumLeg(seal) {
     const unsealed = await notifications(page);
     const [generic] = unsealed;
     record('[chromium] a push not sealed to this device shows one generic notification: text, another key, a bare notice',
-      unsealed.length === 1 && generic.title === 'Citadel Workspaces' && generic.body === 'New message' && generic.tag === 'citadel-wake',
+      unsealed.length === 1 && generic.title === 'Citadel Workspaces' && generic.body === 'Something new is waiting' && generic.tag === 'citadel-wake',
       JSON.stringify(unsealed));
     record('[chromium] it carries no notice and none of the push\'s text', generic?.data?.notice === null && !strays.some((stray) => JSON.stringify(unsealed).includes(stray)),
       JSON.stringify(generic?.data));

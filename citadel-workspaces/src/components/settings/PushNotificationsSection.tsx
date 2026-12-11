@@ -1,7 +1,7 @@
 /**
  * "Notifications on this device": the explicit step that subscribes this browser to Web Push, so
- * it is told when a message is waiting while the app is closed. The notification never shows who
- * wrote or what; opening it brings the app up to fetch the message.
+ * it is told when a message or an invitation to a group is waiting while the app is closed. The
+ * notification never shows who it is from or what it is; opening it brings the app up to fetch it.
  */
 import { BellRing } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -61,7 +61,7 @@ export function PushNotificationsSection({ cid, io }: { cid: bigint | null; io: 
         <BellRing className="h-4 w-4 text-primary-accent" aria-hidden="true" />
         Notifications on this device
       </h4>
-      <p className="text-sm text-muted-foreground">Be told when a message is waiting, even while the app is closed. The notification says only that there is a new message; open it to read.</p>
+      <p className="text-sm text-muted-foreground">Be told when a message or an invitation to a group is waiting, even while the app is closed. The notification says only that something new is waiting; open it to see what.</p>
       <Body view={view} turnOn={turnOn} turnOff={turnOff} retry={retry} />
     </section>
   );
