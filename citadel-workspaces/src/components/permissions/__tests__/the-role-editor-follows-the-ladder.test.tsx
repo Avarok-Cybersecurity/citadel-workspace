@@ -60,6 +60,18 @@ beforeEach((): void => {
 afterEach(cleanup);
 
 describe('the role editor', () => {
+  it('is a dialog with a title and a description, so Radix has nothing to log', async () => {
+    const logged: string[] = [];
+    const error = vi.spyOn(console, 'error').mockImplementation((...args: unknown[]): void => { logged.push(args.map(String).join(' ')); });
+    const warn = vi.spyOn(console, 'warn').mockImplementation((...args: unknown[]): void => { logged.push(args.map(String).join(' ')); });
+    openAs('admin');
+    const dialog: HTMLElement = await screen.findByRole('dialog', { name: 'Role permissions' });
+    expect(dialog).toHaveAccessibleDescription('What each role in this workspace may do.');
+    expect(logged.filter((line: string): boolean => /DialogTitle|DialogContent|aria-describedby/.test(line))).toEqual([]);
+    error.mockRestore();
+    warn.mockRestore();
+  });
+
   it('says it is loading, never that there are no roles, until the table arrives', async () => {
     let answer: (table: WorkspaceRoles) => void = (): void => {};
     api.list.mockReturnValue(new Promise<WorkspaceRoles>((resolve: (t: WorkspaceRoles) => void): void => { answer = resolve; }));
