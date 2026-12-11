@@ -31,8 +31,11 @@ export function StatusTick({ label, open, onToggle, panelId, children }: StatusT
       data-testid="message-status-details-trigger"
       onClick={onToggle}
       // 24px for a mouse and 44px for a finger without growing the 18px line it stands in, so your own messages
-      // keep the same distance as anybody's: the rest is taken back in margin, most of it below, and to the left of a tick with no words, so the tick stands 4px from the time: past its right is the edge of the conversation, which cuts it.
-      className="-my-[3px] -ml-[7px] has-[span]:ml-0 inline-flex min-h-[24px] min-w-[24px] items-center justify-end gap-[4px] rounded px-[2px] coarse:-mb-[18px] coarse:-mt-[8px] coarse:min-h-[44px] coarse:min-w-[44px] coarse:-ml-[27px] coarse:pb-[10px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+      // keep the same distance as anybody's: the rest is taken back in margin, most of it below. With a mouse the target
+      // stands the line's 4px from the time and draws the tick at its start, 4px from the time as approved; the width it
+      // needs beyond the tick stays inside the line, since past the line's end the conversation's edge cuts it.
+      // A finger's target reaches back over the time.
+      className="-my-[3px] inline-flex min-h-[24px] min-w-[24px] items-center justify-start gap-[4px] rounded px-0 has-[span]:px-[2px] coarse:justify-end coarse:px-[2px] coarse:-mb-[18px] coarse:-mt-[8px] coarse:min-h-[44px] coarse:min-w-[44px] coarse:-ml-[27px] coarse:pb-[10px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
     >
       {children}
     </button>
