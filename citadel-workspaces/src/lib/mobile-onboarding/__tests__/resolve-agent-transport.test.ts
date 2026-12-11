@@ -15,6 +15,8 @@ const inPage: InPageAgent = {
     direct_path: { probe_interval_ms: 2_000, probe_timeout_ms: 10_000, ack_timeout_ms: 10_000 },
   },
   rtcPageHost: null,
+  // No network changes in resolution: it hands the signals through, nothing subscribes.
+  networkSignals: { subscribe: (): (() => void) => (): void => undefined },
   readyTimeoutMs: 5_000,
   durable: false,
   startStandby: () => { throw new Error('no standby in resolution'); },
@@ -22,7 +24,7 @@ const inPage: InPageAgent = {
 const provision: InPageAgentSource = async (): Promise<InPageAgent> => inPage;
 const desktop: DeviceProfile = { kind: 'desktop' };
 const phone: DeviceProfile = { kind: 'mobile', os: 'android', browser: 'chromium', installed: true, inApp: null };
-const worker: Extract<AgentTransportConfig, { kind: 'worker' }> = { kind: 'worker', createWorker: inPage.createWorker, agent: inPage.agent, readyTimeoutMs: inPage.readyTimeoutMs, rtcPageHost: inPage.rtcPageHost };
+const worker: Extract<AgentTransportConfig, { kind: 'worker' }> = { kind: 'worker', createWorker: inPage.createWorker, agent: inPage.agent, readyTimeoutMs: inPage.readyTimeoutMs, rtcPageHost: inPage.rtcPageHost, networkSignals: inPage.networkSignals };
 
 interface CountingProbe { probe: () => Promise<LoopbackProbe>; calls: () => number }
 

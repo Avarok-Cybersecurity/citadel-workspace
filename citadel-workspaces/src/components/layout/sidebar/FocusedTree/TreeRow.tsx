@@ -68,6 +68,8 @@ export function TreeRow({ info, motionId, level, leaving, testId, title, expande
         tabIndex={leaving ? -1 : 0}
         aria-level={level}
         aria-selected={info.selected}
+        // The page on screen: with the phone's drawer left open while walking the tree, this row says where you are.
+        aria-current={info.selected && !leaving ? 'page' : undefined}
         aria-expanded={expanded}
         aria-label={title}
         {...treeItemAttributes(info)}

@@ -13,7 +13,6 @@ import { GroupChatHeader } from '@/components/chat/GroupChatHeader';
 import { SettingsModal } from '@/components/SettingsModal';
 import { DevModeOnly } from '@/components/DevModeOnly';
 import { LeaderIndicator } from '@/components/ui/leader-indicator';
-import { OfficeLayout } from '@/components/office/OfficeLayout';
 import { WORKSPACE_ROOT_ID } from '@/lib/workspace-constants';
 import Landing from '@/pages/Landing';
 import { ADA } from './scenarios-people.jsx';
@@ -44,13 +43,13 @@ export function Shell({ children, route = '/', state = STATE }) {
   );
 }
 
-const treeNode = (id, parent, type, name) => ({
+export const treeNode = (id, parent, type, name) => ({
   id, parent_id: parent, entity_type: { Child: type }, depth: 0, name, description: '', owner_id: '', members: [], children: [],
   mdx_content: '', mdx_content_hash: null, rules: null, chat_enabled: false, chat_channel_id: null, default_permissions: {},
   metadata: [], allowed_child_types: [], is_default: false, created_at: 0n, updated_at: 0n,
 });
 /** Four levels deep, with names as long as people give them, so the header has to fold and truncate. */
-const DEEP = {
+export const DEEP = {
   ...STATE,
   workspace: { id: 'w', name: 'LexelNet Research and Development' },
   nodes: Object.fromEntries([
@@ -59,16 +58,6 @@ const DEEP = {
     treeNode('standup', 'floor', 'Room', 'Daily standup and planning for the platform team'),
   ].map((n) => [n.id, n])),
 };
-
-function OfficeHeader() {
-  return (
-    <Shell route="/workspace?nodeId=standup" state={DEEP}>
-      <OfficeLayout title={DEEP.nodes.standup.name} nodeId="standup" isEditing={false} onEditToggle={NOTHING} canEdit>
-        <p style={{ padding: 16 }}>The page under the header.</p>
-      </OfficeLayout>
-    </Shell>
-  );
-}
 
 const settingsTab = (tab) => () => <Shell><SettingsModal open onOpenChange={NOTHING} tab={tab} /></Shell>;
 /** Advanced, beside the top bar's Dev mode gate as TopBar mounts it, so a check sees the badge come and go. */
@@ -80,4 +69,4 @@ const AdvancedSettings = () => (
 );
 const SignIn = () => <Shell><Landing /></Shell>;
 
-export const SCREEN_SCENARIOS = { settings: settingsTab('general'), 'settings-connections': settingsTab('connections'), 'settings-appearance': settingsTab('appearance'), 'settings-privacy': settingsTab('privacy'), 'settings-notifications': settingsTab('notifications'), 'settings-advanced': AdvancedSettings, landing: SignIn, 'office-header': OfficeHeader };
+export const SCREEN_SCENARIOS = { settings: settingsTab('general'), 'settings-connections': settingsTab('connections'), 'settings-appearance': settingsTab('appearance'), 'settings-privacy': settingsTab('privacy'), 'settings-notifications': settingsTab('notifications'), 'settings-advanced': AdvancedSettings, landing: SignIn };

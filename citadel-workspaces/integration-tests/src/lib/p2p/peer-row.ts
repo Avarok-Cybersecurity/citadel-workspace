@@ -33,7 +33,7 @@ export async function withPersonShown<T>(page: Page, username: string, use: () =
   const viewAll: Locator = page.getByTestId('members-view-all');
   if ((await peerRow(page, username).count()) > 0 || (await viewAll.count()) === 0) return use();
   await viewAll.first().click();
-  const dialog: Locator = page.getByTestId('all-members-dialog');
+  const dialog: Locator = page.getByTestId('node-members-dialog');
   await dialog.waitFor({ state: 'visible', timeout: 10_000 });
   try {
     return await use();

@@ -7,7 +7,7 @@
 
 import { declareOnLeaderSocket, forgetCapabilities, leaderSocketFailedToOpen, watchGreeting, type Greeting } from '../agent-conversations/capabilities';
 import { WorkspaceClient, type WorkspaceClientConfig, type InternalServiceResponse } from 'citadel-workspace-client-ts';
-import { openClientOnThisPage, transportFailureOf } from '../mobile-onboarding/resolve-agent-transport';
+import { openClientOnThisPage, stopWatchingForInstalledAgent, transportFailureOf } from '../mobile-onboarding/resolve-agent-transport';
 import type { AgentTransport } from 'citadel-internal-service-wasm-client';
 import { transportReadiness } from '../mobile-onboarding/transport-readiness';
 import { followedTheHoldingTab } from '../mobile-onboarding/held-store';
@@ -20,7 +20,7 @@ import { instanceChannel, instanceManager } from '../multi-instance';
 import { assertMayOpenSocket } from '../multi-instance/tab-staleness';
 import { INTERVAL } from '../timeout-constants';
 import type { ReconnectBackoff } from './reconnect-backoff';
-import { LeaderReconnect, broadcastAgentSocketState } from './leader-reconnect';
+import { leaderReconnectOnThisPage, type LeaderReconnect } from './leader-reconnect';
 
 // Global state key for preventing multiple WASM client initializations
 export const GLOBAL_INIT_KEY: "__citadel_wasm_client_init__" = '__citadel_wasm_client_init__';
@@ -60,11 +60,10 @@ export class WebSocketInitialization {
 
   constructor(config: InitializationConfig) {
     this.config = config;
-    this.reconnect = new LeaderReconnect({
+    this.reconnect = leaderReconnectOnThisPage({
       backoff: config.reconnectBackoff,
       wanted: (): boolean => instanceManager.isLeader && this.leaderClient === null,
       reopen: config.reopen,
-      report: broadcastAgentSocketState,
     });
   }
 
@@ -153,13 +152,14 @@ export class WebSocketInitialization {
   }
 
   /**
-   * Tear down the socket this tab owned while it was leader. Waits for an
-   * in-flight build: leaderClient is null while the build awaits, so a demotion
-   * mid-build closed nothing and left a live, deaf socket owned by a follower.
+   * Tear down the socket this tab owned while it was leader, and its watch for an installed agent
+   * (only a leader watches). Waits for an in-flight build: leaderClient is null while the build
+   * awaits, so a demotion mid-build closed nothing and left a live, deaf socket owned by a follower.
    */
   async closeLeaderClient(): Promise<void> {
     this.reconnect.cancel();
     if (this.creating) await this.creating.catch(() => undefined);
+    stopWatchingForInstalledAgent();
     const client: WorkspaceClient | null = this.leaderClient;
     if (!client) return;
     this.leaderClient = null;

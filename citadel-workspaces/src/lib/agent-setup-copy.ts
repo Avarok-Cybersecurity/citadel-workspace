@@ -31,6 +31,23 @@ export const AGENT_SETUP_COPY = {
     why: 'Citadel is running inside this tab. A browser may put a background tab to sleep; the installed agent stays awake and keeps messages arriving.',
     dismissLabel: 'Hide the download suggestion',
   },
+  /**
+   * The same suggestion on a phone, in the navigation drawer. There is no agent for phones, so
+   * it is the desktop app, for later on a computer; the link goes to the page that says so.
+   */
+  phoneChip: {
+    label: 'Get Citadel for your computer',
+    whyLabel: 'About Citadel for computers',
+    why: 'There is no Citadel app to download for phones: here Citadel runs inside this browser, which may pause it in the background. On a Mac, Windows or Linux computer, the desktop app stays awake and keeps messages arriving.',
+    dismissLabel: 'Hide the download suggestion',
+  },
+  /** The agent page opened on a phone: what to do there, since nothing installs on it. */
+  phonePage: {
+    heading: 'Citadel for your computer',
+    body: 'Phones run Citadel in the browser, so there is nothing to install here. To get the desktop app, open this page on a Mac, Windows or Linux computer:',
+    copyLink: 'Copy the link',
+    copied: 'Link copied',
+  },
   /** When another tab's in-page agent holds this browser's store, so this tab follows that one. */
   anotherTab: {
     notice: 'Citadel is running in another tab of this browser. This tab works through that one.',

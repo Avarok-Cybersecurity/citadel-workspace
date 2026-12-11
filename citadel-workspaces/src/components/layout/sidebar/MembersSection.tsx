@@ -2,7 +2,7 @@
 
 import { MemberListBody } from './MemberListBody';
 import { PendingRequestsBadge } from './PendingRequestsBadge';
-import { membersSectionLabel } from './members-section-label';
+import { nodeMembersLabel } from './members-section-label';
 import { MembersHeaderActions } from './MembersHeaderActions';
 import { connectionManager } from '@/lib/connection';
 import { useLocation } from "react-router-dom";
@@ -19,7 +19,6 @@ import { useWorkspace } from '@/contexts/WorkspaceContext';
 import { useState, useEffect, useCallback } from "react";
 import { useSidebarPeople, type SidebarPeople } from './use-member-dedupe';
 import { ConversationsSection } from './ConversationsSection';
-import { getEntityMetadata } from "@/lib/entity-type-registry";
 import { peerRegistrationStore } from "@/lib/peer-registration-store";
 import { GroupInviteList } from "./GroupInviteList";
 import { useGroupConversations, useRegisteredPeers, useConversationPeers, useEventListener } from '@/hooks';
@@ -31,7 +30,6 @@ import { START_NEW_GROUP_EVENT } from '@/lib/group-conversations/group-removal-n
 import { WORKSPACE_ROOT_ID } from '@/lib/workspace-constants';
 import { useTabIdentity } from '@/hooks/use-tab-identity';
 import { selfCid, type TabIdentity } from '@/lib/tab-identity';
-import type { DomainNode } from '@/components/layout/sidebar/tree-node-types';
 
 export const MembersSection: () => JSX.Element = (): JSX.Element => {
   const location: ReturnType<typeof useLocation> = useLocation();
@@ -99,12 +97,7 @@ export const MembersSection: () => JSX.Element = (): JSX.Element => {
 
   const handlePeerClick: (cid: string, username: string) => Promise<void> = useOpenConversation();
 
-  const getLocationText = (): string => {
-    const node: DomainNode | undefined = currentNodeId ? state.nodes[currentNodeId] : undefined;
-    return membersSectionLabel({
-      entityLabel: node ? getEntityMetadata(node.entity_type).label : undefined,
-    });
-  };
+  const getLocationText = (): string => nodeMembersLabel(currentNodeId ? state.nodes[currentNodeId] : undefined);
 
   return (
     <>
@@ -195,9 +188,6 @@ export const MembersSection: () => JSX.Element = (): JSX.Element => {
         onSetShowCreateGroupDialog={setShowCreateGroupDialog}
         onClearSelectedMember={() => setSelectedMember(null)}
         onClearPermissionModalData={() => setPermissionModalData(null)}
-        onEditMember={handleEditMember}
-        onRemoveMember={handleRemoveMember}
-        onManagePermissions={handleManagePermissions}
         onCreateGroup={createGroup}
       />
 

@@ -1,13 +1,13 @@
 import { RefreshCw } from 'lucide-react';
 import { useEffect, useState } from 'react';
-import { retryAnnouncement, retryCopy, secondsLeft, type RetryProgress } from '@/lib/reconnect/retry-progress';
+import { retryAnnouncement, retryCopy, secondsLeft, type ShownRetryProgress } from '@/lib/reconnect/retry-progress';
 
 /**
  * One retry the agent is making for this session: "Reconnecting (attempt 3, next try in 8s)",
  * counting down. The countdown is hidden from screen readers; a polite live region says each
  * attempt once instead, so a reader is not interrupted every second.
  */
-export function RetryStatus({ progress, className }: { progress: RetryProgress; className?: string }): JSX.Element {
+export function RetryStatus({ progress, className }: { progress: ShownRetryProgress; className?: string }): JSX.Element {
   const [now, setNow] = useState<number>(() => Date.now());
   const counting: boolean = progress.nextAt !== null && secondsLeft(progress.nextAt, now) > 0;
   useEffect(() => {

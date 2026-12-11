@@ -218,7 +218,7 @@ try {
       await a.page.waitForTimeout(15_000);
       for (const [p, q] of [[a, b], [b, a]]) {
         record(`${p.name} lists ${q.name}`, (await (await rowOf(p.page, q.name, true)).count()) > 0);
-        if (await p.page.getByTestId('all-members-dialog').count()) await p.page.keyboard.press('Escape');
+        if (await p.page.getByTestId('node-members-dialog').count()) await p.page.keyboard.press('Escape');
       }
       await say(a, b, `hello-${a.name}-to-${b.name}-${stamp}`);
       await say(b, a, `hello-${b.name}-to-${a.name}-${stamp}`);

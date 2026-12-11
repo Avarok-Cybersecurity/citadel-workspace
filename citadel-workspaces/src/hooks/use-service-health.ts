@@ -10,7 +10,7 @@ interface ServiceHealth {
 /**
  * Whether the local agent is reachable.
  *
- * `healthCheckService` has polled this every 10 seconds since it was written and
+ * `healthCheckService` (which now re-reads on each change, health-signals.ts) long
  * emitted `service-health` to **zero listeners** — so the app knew the internal
  * service was down and told nobody. The user met it as scattered, uncorrelated
  * per-operation failures, or as silence.
@@ -20,8 +20,9 @@ interface ServiceHealth {
  * and that produces exactly the "app simply stops working" symptom the offline
  * banner exists to explain.
  *
- * Starts optimistic. The first poll may be up to the interval away, and opening
- * with a red banner that resolves itself would train people to ignore it.
+ * Starts optimistic. Health checks start only after the first connection attempt
+ * (useConnectionHandler), and opening with a red banner that resolves itself
+ * would train people to ignore it.
  */
 export function useServiceHealth(): { isHealthy: boolean } {
   const [isHealthy, setIsHealthy] = useState(true);

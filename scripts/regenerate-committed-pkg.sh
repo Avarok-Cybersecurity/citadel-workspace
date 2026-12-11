@@ -31,7 +31,7 @@ case "$(uname -s)-$(uname -m)" in
     *) echo "WARNING: the committed pkg is the Linux x86_64 build; this host's bytes will differ, and wasm-rebuild-diff will say so." >&2 ;;
 esac
 
-build_wasm_pkg
+build_wasm_pkg no-install
 DEST="$WORKSPACE_ROOT/citadel-workspace-client-ts/pkg"
 for file in citadel_internal_service_wasm_client.js citadel_internal_service_wasm_client.d.ts \
     citadel_internal_service_wasm_client_bg.wasm citadel_internal_service_wasm_client_bg.wasm.d.ts; do
@@ -39,5 +39,8 @@ for file in citadel_internal_service_wasm_client.js citadel_internal_service_was
 done
 stamp_committed_pkg "$DEST"
 
-build_agent_wasm_pkg
+build_agent_wasm_pkg no-install
 commit_agent_pkg "$WORKSPACE_ROOT/citadel-workspace-client-ts/agent-pkg"
+# Both binaries must name the wasm-bindgen release they were made with: the gates the commit will
+# meet, run on what this just built.
+(cd "$WORKSPACE_ROOT" && node scripts/check-wasm-matches-its-source.mjs && node scripts/check-agent-wasm-matches-its-source.mjs)

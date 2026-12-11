@@ -13,6 +13,7 @@ import { VERSION_MANIFEST_PATH } from "./src/lib/pwa/deployed-version";
 import { KIT_MANIFEST } from "./src/pwa/kit-manifest.generated";
 import { serviceChunkFor, sharedServiceDependencyChunkFor } from "./src/build/service-chunks";
 import { appCataloguePlugin } from "./src/build/app-catalogue-asset";
+import { firstPaintHtml } from "./src/build/first-paint-html";
 import { packageAlias, type PackageExports } from "./src/build/package-alias";
 import { installedPackageDir } from "./src/build/installed-package-dir";
 import { isLazyIcon, lucideIconFiles } from "./src/build/lazy-icons";
@@ -158,6 +159,8 @@ export default defineConfig(({ mode }) => {
     define: { __BUILD_SEQ__: JSON.stringify(BUILD_SEQ) },
     plugins: [
       react(),
+      // The theme and root font size the page paints in before the bundle runs (lib/first-paint-defaults.ts).
+      firstPaintHtml(),
       versionManifestPlugin(),
       // The parent's apps/catalogue/, mounted at /apps/catalogue in the dev container (docker-compose.yml)
       // and copied beside citadel-workspaces/ in the production image (docker/ui/Dockerfile).

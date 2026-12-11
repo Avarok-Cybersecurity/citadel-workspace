@@ -10,7 +10,7 @@ import { readLoopbackAgentOrigin } from '@/lib/websocket-service/resolve-url';
 import { OneClickInstall } from './OneClickInstall';
 import { AgentSetupAdvanced } from './AgentSetupAdvanced';
 import { useLoopbackAccess } from '@/hooks/use-loopback-access';
-import type { LoopbackAccess } from '@/lib/loopback-permission';
+import { pageLoopbackDials, type LoopbackAccess } from '@/lib/loopback-permission';
 
 /**
  * - `compact`: inside a dialog that has already said the agent cannot be reached; leads with
@@ -44,8 +44,10 @@ export const AgentSetup: React.FC<AgentSetupProps> = ({ layout, navigatorRef }) 
   });
 
   // Before the install steps: when the browser is what blocks the page, reinstalling fixes
-  // nothing. Granting reloads, since a connection stuck on the prompt never recovers.
-  const loopback: LoopbackAccess = useLoopbackAccess(navigatorRef.permissions, () => window.location.reload());
+  // nothing. Granting reloads whatever the ledger says: a connection stuck on the prompt never
+  // recovers, and with none stuck this screen has no connection to keep, so a fresh page is how
+  // it dials again.
+  const loopback: LoopbackAccess = useLoopbackAccess(navigatorRef.permissions, pageLoopbackDials, () => window.location.reload());
   const blockedBy: { heading: string; body: string } | null =
     loopback === 'denied'
       ? { heading: AGENT_SETUP_COPY.loopback.deniedHeading, body: AGENT_SETUP_COPY.loopback.deniedBody }

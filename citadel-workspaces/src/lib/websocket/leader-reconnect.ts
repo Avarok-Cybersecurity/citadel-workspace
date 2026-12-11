@@ -10,12 +10,16 @@
  * everything through it, sat on a dead connection looking healthy.
  *
  * One timer, due when the backoff's window closes. A refused or failed attempt
- * schedules the next; a connection, or losing leadership, cancels it.
+ * schedules the next; a connection, or losing leadership, cancels it. The
+ * network coming back is announced, so it is not waited out: while a re-open is
+ * wanted, 'online' attempts at once (the backoff's window reopened for it) and
+ * the timer stays the fallback for everything no event announces.
  *
  * Each loss and each connection is also reported to every tab, because the
  * followers are the tabs this outage is invisible to (agent-socket-state.ts).
  */
 import type { ReconnectBackoff } from './reconnect-backoff';
+import { networkOnline, type BooleanSignal } from '../browser-signals';
 import { instanceChannel } from '../multi-instance';
 import { applyAgentSocketState } from '../multi-instance/agent-socket-state';
 
@@ -32,10 +36,13 @@ export interface LeaderReconnectDeps {
   /** Open the socket the way any caller does, through the service's init. */
   reopen: () => Promise<unknown>;
   report: (up: boolean) => void;
+  /** Whether the device is online, and each change (browser-signals.ts). */
+  network: BooleanSignal;
 }
 
 export class LeaderReconnect {
   private timer: ReturnType<typeof setTimeout> | null = null;
+  private unlistenNetwork: (() => void) | null = null;
 
   constructor(private readonly deps: LeaderReconnectDeps) {}
 
@@ -48,21 +55,43 @@ export class LeaderReconnect {
   /** The socket is gone, or an attempt at one failed: retry when the window closes. */
   lost(): void {
     this.deps.report(false);
+    this.unlistenNetwork ??= this.deps.network.subscribe((): void => this.networkChanged());
     this.schedule();
+  }
+
+  private networkChanged(): void {
+    if (!this.deps.network.read() || !this.deps.wanted()) return;
+    this.clearTimer();
+    this.deps.backoff.networkReturned();
+    this.attempt();
   }
 
   private schedule(): void {
     if (this.timer !== null) return;
     this.timer = setTimeout(() => {
       this.timer = null;
-      if (!this.deps.wanted()) return;
-      void this.deps.reopen().catch(() => { this.schedule(); });
+      if (this.deps.wanted()) this.attempt();
     }, this.deps.backoff.delayBeforeNextAttempt());
   }
 
-  cancel(): void {
+  private attempt(): void {
+    void this.deps.reopen().catch(() => { this.schedule(); });
+  }
+
+  private clearTimer(): void {
     if (this.timer === null) return;
     clearTimeout(this.timer);
     this.timer = null;
   }
+
+  cancel(): void {
+    this.clearTimer();
+    this.unlistenNetwork?.();
+    this.unlistenNetwork = null;
+  }
+}
+
+/** The leader's reconnect on this page: it reports to every tab and hears the browser's network. */
+export function leaderReconnectOnThisPage(deps: Omit<LeaderReconnectDeps, 'report' | 'network'>): LeaderReconnect {
+  return new LeaderReconnect({ ...deps, report: broadcastAgentSocketState, network: networkOnline(window) });
 }

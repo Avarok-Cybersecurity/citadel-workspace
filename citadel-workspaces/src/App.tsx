@@ -1,5 +1,6 @@
 import { lazy, Suspense, useSyncExternalStore, type LazyExoticComponent } from "react";
 import { ThemeProvider } from "next-themes";
+import { DEFAULT_COLOR_MODE } from "@/lib/first-paint-defaults";
 import { ConfirmDialogProvider } from "@/components/shared/confirm-dialog";
 import { PromptDialogProvider } from "@/components/shared/prompt-dialog";
 import { Toaster as Sonner } from "@/components/ui/sonner";
@@ -63,7 +64,7 @@ const App: () => JSX.Element = (): JSX.Element => {
       */}
       <ThemeProvider
         attribute="class"
-        defaultTheme="dark"
+        defaultTheme={DEFAULT_COLOR_MODE}
         enableSystem
         disableTransitionOnChange
         storageKey="citadel:theme"

@@ -7,8 +7,8 @@ import {
   SidebarGroup,
   SidebarGroupContent,
   SidebarGroupLabel,
-  useSidebar,
 } from "@/components/ui/sidebar";
+import { KEEP_NAVIGATION_OPEN, type NavigationDrawerState } from "@/lib/navigation-drawer";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { AddNodeButton } from "./AddNodeButton";
 import { NodeDeleteDialog } from "./NodeDeleteDialog";
@@ -30,7 +30,8 @@ export interface TreeNodesSectionProps {
   /** The workspace's name, for the root row when the server sends no root node. */
   workspaceName: string;
   selectedNodeId?: string;
-  onNodeSelect: (nodeId: string) => void;
+  /** Called with KEEP_NAVIGATION_OPEN: on a phone the drawer stays open, so the tree can be walked. */
+  onNodeSelect: (nodeId: string, drawer: NavigationDrawerState) => void;
   onNodeEdit?: (node: DomainNode) => void;
   onNodeDelete?: (node: DomainNode) => Promise<void> | void;
   onNodeCreate?: (parentId: string | null) => void;
@@ -82,7 +83,6 @@ export function TreeNodesSection({
   workspaceName,
   topLevelTypes,
 }: TreeNodesSectionProps): JSX.Element {
-  const { setOpenMobile } = useSidebar();
   const isMobile: boolean = useIsMobile();
 
   const nodeMap: Record<string, DomainNode> = useMemo(
@@ -104,9 +104,8 @@ export function TreeNodesSection({
   const [nodeToDelete, setNodeToDelete] = useState<DomainNode | null>(null);
 
   const handleNodeSelect: (nodeId: string) => void = useCallback((nodeId: string): void => {
-    onNodeSelect(nodeId);
-    setOpenMobile(false);
-  }, [onNodeSelect, setOpenMobile]);
+    onNodeSelect(nodeId, KEEP_NAVIGATION_OPEN);
+  }, [onNodeSelect]);
 
   const selectResult: (nodeId: string) => void = useCallback((nodeId: string): void => {
     setSearchQuery('');
