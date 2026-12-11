@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
-import { useTheme } from 'next-themes';
 import { useWorkspace } from '@/contexts/WorkspaceContext';
 import { WorkspaceThemeContext } from '@/lib/theme/workspace-theme-context';
 import { deserializeTheme } from '@/lib/theme/theme-serialization';
-import { applyTheme, clearTheme } from '@/lib/theme/apply-theme';
+import { workspaceChoiceOf } from '@/lib/theme/material/appearance-serialization';
+import { rememberWorkspaceChoice } from '@/lib/theme/material/boot-look';
+import { deviceStorage, lookStore } from '@/lib/theme/material/browser-look';
+import type { WorkspaceChoice } from '@/lib/theme/material/theme-choice';
 import { defaultTheme } from '@/lib/theme/presets';
 import type { WorkspaceTheme } from '@/lib/theme/theme-types';
 import { debugLog } from '@/lib/debug-config';
@@ -27,7 +29,6 @@ import type { WorkspaceMetadataBytes } from '@/types/workspace-metadata';
  */
 export function WorkspaceThemeProvider({ children }: { children: ReactNode }): JSX.Element {
   const { state } = useWorkspace();
-  const { resolvedTheme } = useTheme();
 
   /** Set while the editor is previewing; takes precedence over the saved theme. */
   const [preview, setPreview] = useState<WorkspaceTheme | null>(null);
@@ -46,16 +47,24 @@ export function WorkspaceThemeProvider({ children }: { children: ReactNode }): J
   }, [state.workspace?.metadata]);
 
   const theme: WorkspaceTheme = preview ?? saved ?? defaultTheme();
-  const mode: "light" | "dark" = resolvedTheme === 'light' ? 'light' : 'dark';
+  // This provider knows the workspace; it does not paint. It hands what it knows to the look store,
+  // and components/theme/LookSync.tsx, mounted above every route, derives and applies the look
+  // from that, this person's override and light/dark together.
+  const metadata: WorkspaceMetadataBytes | undefined = state.workspace?.metadata;
+  useEffect(() => {
+    if (!metadata) return;
+    const choice: WorkspaceChoice = workspaceChoiceOf(metadata);
+    rememberWorkspaceChoice(deviceStorage(), choice);
+    lookStore.set({ workspace: choice });
+  }, [metadata]);
 
   useEffect(() => {
-    applyTheme(theme, mode);
-  }, [theme, mode]);
+    lookStore.set({ previewTheme: preview });
+  }, [preview]);
 
   useEffect(() => {
-    // Leaving the workspace must drop its variables, or the next workspace
-    // inherits whichever tokens it does not itself set.
-    return (): void => clearTheme();
+    // Leaving the workspace must drop what it asked for, or the next one starts from it.
+    return (): void => lookStore.set({ workspace: null, previewTheme: null, previewAppearance: null });
   }, []);
 
   const previewTheme: (next: WorkspaceTheme | null) => void = useCallback((next: WorkspaceTheme | null): void => setPreview(next), []);

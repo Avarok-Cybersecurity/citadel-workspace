@@ -54,6 +54,7 @@ import { lazySessionPort, startPageWake } from '@/lib/push/page-wake';
 import { subscribeToPushFromGesture } from '@/lib/push/onboarding-seam';
 import { provideMobileSeam } from '@/lib/mobile-onboarding/lane-seams';
 import { applyAppearanceSettings, loadAppearanceSettings } from './lib/appearance-settings';
+import './lib/theme/material/boot-device-look'; // paints the look this device last showed, before render
 import { initPrivacySettingsSync } from './lib/privacy-settings';
 import { provideAtRestRootStore, type AtRestRootStore } from './lib/at-rest/root-store-port';
 import { consoleRingSnapshot, installConsoleRing } from './lib/bug-report/ring';

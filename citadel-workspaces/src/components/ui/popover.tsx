@@ -14,6 +14,7 @@ const PopoverContent: React.ForwardRefExoticComponent<React.ComponentPropsWithou
 >(({ className, align = "center", sideOffset = 4, ...props }, ref) => (
   <PopoverPrimitive.Portal>
     <PopoverPrimitive.Content
+      data-surface="float"
       ref={ref}
       align={align}
       sideOffset={sideOffset}

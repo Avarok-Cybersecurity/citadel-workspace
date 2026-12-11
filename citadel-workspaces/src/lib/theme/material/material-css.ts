@@ -14,7 +14,6 @@ import { SECOND_HUE, SECOND_SHEEN_SHARE, SHEEN, SHEET_WASH, type GroundField, ty
 const FLAT: string = 'linear-gradient(transparent, transparent)';
 const FLOAT_BLUR: number = 1.2;
 const FLOAT_SATURATE: number = 1.5;
-const FLOAT_GRAIN: number = 1.8;
 
 const SHADOWS: Readonly<Record<ThemeMode, Readonly<Record<'chrome' | 'float' | 'sheet' | 'scrim', string>>>> = {
   dark: {
@@ -61,9 +60,8 @@ function glassVars(t: MaterialTokens, spec: StrengthSpec): Record<string, string
     '--m-bf': `blur(${spec.blurPx}px) saturate(${spec.saturate})`,
     '--m-bf-guarded': `blur(${floatBlur}px) saturate(${spec.saturate}) ${guardCss}`,
     '--m-bf-float': `blur(${floatBlur}px) saturate(${num(spec.saturate * FLOAT_SATURATE)}) ${guardCss}`,
-    '--m-grain': num(spec.grain),
-    '--m-grain-float': num(spec.grain * FLOAT_GRAIN),
     '--m-grain-img': `var(--m-tile-${spec.tile})`,
+    '--m-grain-img-float': `var(--m-tile-${spec.floatTile})`,
     '--m-ground': groundCss(t.hue, spec),
     '--m-sheen-top': num(sheen.top * t.opacities.sheen),
     '--m-sheen-a': tone(t.hue, sheen.s, sheen.l, sheen.alpha * t.opacities.sheen),
@@ -79,7 +77,7 @@ function glassVars(t: MaterialTokens, spec: StrengthSpec): Record<string, string
 
 const SOLID_VARS: Readonly<Record<string, string>> = {
   '--m-bf': 'none', '--m-bf-guarded': 'none', '--m-bf-float': 'none',
-  '--m-grain': '0', '--m-grain-float': '0', '--m-grain-img': 'none',
+  '--m-grain-img': 'none', '--m-grain-img-float': 'none',
   '--m-ground': 'hsl(var(--input))',
   '--m-sheen-top': '0', '--m-sheen-a': 'transparent', '--m-sheen-b': 'transparent', '--m-sheet-wash': FLAT,
   '--m-edge': 'var(--border)', '--m-edge-float': 'var(--border)', '--m-sheet-edge': 'var(--border)',
@@ -110,7 +108,7 @@ export function materialCssVars(look: DerivedLook): Record<string, string> {
 export const MATERIAL_VAR_NAMES: readonly string[] = [
   '--m-a-chrome', '--m-a-over', '--m-a-float', '--m-sel-a', '--m-tint-chrome', '--m-tint-over', '--m-tint-float',
   '--m-shadow-chrome', '--m-shadow-float', '--m-shadow-sheet', '--m-scrim',
-  '--m-bf', '--m-bf-guarded', '--m-bf-float', '--m-grain', '--m-grain-float', '--m-grain-img', '--m-ground',
+  '--m-bf', '--m-bf-guarded', '--m-bf-float', '--m-grain-img', '--m-grain-img-float', '--m-ground',
   '--m-sheen-top', '--m-sheen-a', '--m-sheen-b', '--m-sheet-wash',
   '--m-edge', '--m-edge-light', '--m-edge-float', '--m-edge-light-float', '--m-sheet-edge',
 ];
