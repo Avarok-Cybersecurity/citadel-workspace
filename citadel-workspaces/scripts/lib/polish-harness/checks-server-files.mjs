@@ -194,7 +194,7 @@ async function theDestinationLineFits(page, width) {
   await settled(page);
   const line = page.getByTestId('attach-destination');
   const box = await measured(line, 'the destination line');
-  assert.equal(await line.textContent(), "Stored on the workspace server, readable by this channel's members");
+  assert.equal(await line.textContent(), "Kept on the workspace server. Members of this space can read it.");
   await inTheViewport(page, box, width, 'the destination line');
   await notClipped(line, 'the destination line');
   for (const [label, locator] of [

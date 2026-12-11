@@ -8,6 +8,7 @@
  */
 import { createContext, type Context } from 'react';
 import type { TabsRoom } from './top-bar-room';
+import type { MoreAction } from './OfficeMoreMenu';
 
 export interface OfficeHeaderSlot {
   element: HTMLElement;
@@ -15,3 +16,15 @@ export interface OfficeHeaderSlot {
 }
 
 export const OfficeHeaderSlotContext: Context<OfficeHeaderSlot | null> = createContext<OfficeHeaderSlot | null>(null);
+
+/**
+ * What the space's bar takes from the page under it, so the bar has one "⋯" and the tab row is only
+ * tabs: the element its call buttons stand in, and where the open tab's own actions are handed over.
+ * Null outside a space's bar (a tab row on its own keeps both).
+ */
+export interface OfficeBar {
+  calls: HTMLElement | null;
+  setTabActions: (groups: readonly (readonly MoreAction[])[]) => void;
+}
+
+export const OfficeBarContext: Context<OfficeBar | null> = createContext<OfficeBar | null>(null);

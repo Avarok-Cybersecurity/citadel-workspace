@@ -43,6 +43,7 @@ async function renderPane(options: FakeOptions): Promise<{ transport: ChatTransp
 describe('the chat pane over a direct-chat transport', () => {
   it('offers every way of writing, attaching and opening a document', async () => {
     await renderPane(PEER);
+    fireEvent.click(screen.getByTestId('composer-formats-toggle'));
     expect(screen.getByTestId('message-type-text')).toBeInTheDocument();
     expect(screen.getByTestId('message-type-markdown')).toBeInTheDocument();
     expect(screen.getByTestId('message-type-live-doc')).toBeInTheDocument();
@@ -53,6 +54,7 @@ describe('the chat pane over a direct-chat transport', () => {
 
   it('sends what was typed, as markdown, through the transport', async () => {
     const { recorded } = await renderPane(PEER);
+    fireEvent.click(screen.getByTestId('composer-formats-toggle'));
     fireEvent.click(screen.getByTestId('message-type-markdown'));
     fireEvent.change(screen.getByTestId('p2p-message-input'), { target: { value: '**bold**' } });
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Send message' })); });
@@ -63,6 +65,7 @@ describe('the chat pane over a direct-chat transport', () => {
 describe('a port the transport does not have', () => {
   it('takes the Live Doc type with it', async () => {
     await renderPane({ ...PEER, ports: { ...PEER.ports, documents: false } });
+    fireEvent.click(screen.getByTestId('composer-formats-toggle'));
     expect(screen.queryByTestId('message-type-live-doc')).toBeNull();
     expect(screen.getByTestId('message-type-markdown')).toBeInTheDocument();
   });

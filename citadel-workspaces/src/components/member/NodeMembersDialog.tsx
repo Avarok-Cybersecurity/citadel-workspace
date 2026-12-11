@@ -10,7 +10,9 @@
  * is the one heading, Members (members-section-label).
  */
 import { useRef, useState, type MutableRefObject } from 'react';
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { rosterSummary } from '@/components/chat/pane/NodeChatHeader';
+import { rosterEntries } from '@/lib/chat/transport/node-signals';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { MemberManagementModal } from '@/components/member/MemberManagementModal';
 import { MemberPermissionsDialog } from '@/components/permissions/MemberPermissionsDialog';
@@ -83,6 +85,15 @@ function RowList({ nodeId, people, onClose, onAction }: RowListProps): JSX.Eleme
   );
 }
 
+/** Under the one title: whose members these are, and the count the chat's header used to carry. */
+function Whose({ nodeId, people }: { nodeId: string | null; people: DialogPeople }): JSX.Element {
+  const { state } = useWorkspace();
+  const name: string = (nodeId === null ? undefined : state.nodes[nodeId]?.name) ?? state.workspace?.name ?? '';
+  const members: readonly WorkspaceMember[] = 'rows' in people ? people.rows.map((row: MemberRow): WorkspaceMember => row.member) : people.members;
+  const count: string = rosterSummary(rosterEntries(members) ?? []);
+  return <DialogDescription data-testid="node-members-whose">{name === '' ? count : `${name}: ${count}`}</DialogDescription>;
+}
+
 export function NodeMembersDialog({ open, onOpenChange, nodeId, people, title }: NodeMembersDialogProps): JSX.Element {
   const [acting, setActing] = useState<{ member: WorkspaceMember; action: MemberAction } | null>(null);
   // Radix returns focus only to a DialogTrigger, and both openers are plain buttons, so closing left
@@ -99,7 +110,7 @@ export function NodeMembersDialog({ open, onOpenChange, nodeId, people, title }:
     <>
       <Dialog open={open} onOpenChange={onOpenChange}>
         <DialogContent className="max-w-2xl border-border" data-testid="node-members-dialog" onOpenAutoFocus={rememberOpener} onCloseAutoFocus={returnFocus}>
-          <DialogHeader><DialogTitle className="text-foreground">{title}</DialogTitle></DialogHeader>
+          <DialogHeader><DialogTitle className="text-foreground">{title}</DialogTitle><Whose nodeId={nodeId} people={people} /></DialogHeader>
           <ScrollArea className="max-h-[60vh]">
             {'rows' in people
               ? <RowList nodeId={nodeId} people={people} onClose={() => onOpenChange(false)} onAction={act} />

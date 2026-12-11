@@ -43,7 +43,7 @@ const picked: File = new File(['four'], 'plan.pdf', { type: 'application/pdf' })
 describe('a node channel\'s files', () => {
   it('says beside the attach control that the server keeps them for the channel', () => {
     const port: FilePort = nodeFiles(io(false), 'room-1');
-    expect(port.destination).toBe("Stored on the workspace server, readable by this channel's members");
+    expect(port.destination).toBe("Kept on the workspace server. Members of this space can read it.");
     expect(port.destination).toBe(NODE_FILES_DESTINATION);
     expect(port.modes).toEqual(['server']);
   });

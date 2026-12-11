@@ -125,9 +125,9 @@ async function anAppsPageRidesTheKeyboard({ page, url, viewport }) {
 }
 
 /**
- * Every action of the bar is in reach at every width: on a phone the less-used ones are in its "⋯"
- * menu, under the names their buttons have, 44px tall, and open the same thing; from 768px each is
- * its own button and the menu is not there.
+ * Every action of the bar is in reach at every width, behind its one "⋯": Edit, Share, Messages and
+ * Settings are rows of that menu, under the names their buttons had, 44px tall, and open the same
+ * thing. The bar itself draws only the menu's button, and Cancel and Save while the page is edited.
  */
 async function everyActionIsInReach({ page, url, viewport }) {
   for (const editing of [false, true]) {
@@ -135,23 +135,19 @@ async function everyActionIsInReach({ page, url, viewport }) {
     await page.goto(`${url('node-bar')}&tab=page&editing=${editing ? 1 : 0}`);
     await barIsMeasured(page);
     const named = (name) => page.getByRole('button', { name, exact: true });
-    const inMenu = ['Share Technology', ...(editing ? ['Messages'] : []), 'Settings'];
-    const inBar = [...(editing ? ['Cancel', 'Save Changes'] : ['Messages', 'Edit'])];
-    const phone = viewport.width < PHONE_PX;
-    for (const name of phone ? [...inBar, 'More actions'] : [...inMenu, ...inBar]) {
+    const inMenu = [...(editing ? [] : ['Edit']), 'Share Technology', 'Messages', 'Settings'];
+    const inBar = editing ? ['Cancel', 'Save Changes'] : [];
+    for (const name of [...inBar, 'More actions']) {
       const b = await named(name).boundingBox();
       assert.ok(b !== null && b.width >= 43.5 && b.height >= 43.5, `${where}: "${name}" is not a 44px button in the bar (${b === null ? 'not drawn' : `${r(b.width)}x${r(b.height)}`})`);
-    }
-    if (!phone) {
-      assert.equal(await named('More actions').count(), 0, `${where}: the "⋯" menu is drawn beside the buttons it stands for`);
-      continue;
     }
     for (const name of inMenu) assert.equal(await named(name).count(), 0, `${where}: "${name}" is both in the bar and in the menu`);
     await named('More actions').click();
     const items = page.getByRole('menuitem');
     await items.first().waitFor({ state: 'visible' });
     await settled(page);
-    assert.deepEqual((await items.allInnerTexts()).map((t) => t.trim()), inMenu, `${where}: the menu does not hold the bar's other actions`);
+    // The open tab's own rows follow (theSpaceHasOneMenu, checks-space-chat).
+    assert.deepEqual((await items.allInnerTexts()).map((t) => t.trim()).slice(0, inMenu.length), inMenu, `${where}: the menu does not hold the bar's actions`);
     for (const item of await items.all()) {
       const b = await item.boundingBox();
       assert.ok(b.height >= 43.5 && b.x >= 0 && b.x + b.width <= viewport.width + 0.5, `${where}: a menu item is ${r(b.width)}x${r(b.height)} at ${r(b.x)}`);

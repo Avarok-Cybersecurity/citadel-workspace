@@ -24,7 +24,7 @@ describe('the attach control in a node channel', () => {
   it('says the file is kept on the workspace server for the channel', () => {
     composer(true);
     const line: HTMLElement = screen.getByTestId('attach-destination');
-    expect(line).toHaveTextContent("Stored on the workspace server, readable by this channel's members");
+    expect(line).toHaveTextContent("Kept on the workspace server. Members of this space can read it.");
     expect(screen.getByRole('button', { name: 'Send file' })).toHaveAttribute('aria-describedby', line.id);
   });
 

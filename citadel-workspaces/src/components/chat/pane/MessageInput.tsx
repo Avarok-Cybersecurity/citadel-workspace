@@ -72,6 +72,8 @@ interface MessageInputProps {
   onFormat: (format: string, prefix: string, suffix: string) => void;
   onTogglePreview: () => void;
   onMessageTypeChange: (type: MessageType) => void;
+  /** The Recent menu of a folded tab row: with the composer's own controls on a desktop, with the formats on a phone. */
+  tools?: React.ReactNode;
 }
 
 export const MessageInput: React.ForwardRefExoticComponent<MessageInputProps & React.RefAttributes<HTMLTextAreaElement>> = forwardRef<HTMLTextAreaElement, MessageInputProps>(
@@ -97,6 +99,7 @@ export const MessageInput: React.ForwardRefExoticComponent<MessageInputProps & R
       onFormat,
       onTogglePreview,
       onMessageTypeChange,
+      tools = null,
     }: MessageInputProps,
     ref: React.ForwardedRef<HTMLTextAreaElement>
   ) {
@@ -144,7 +147,7 @@ export const MessageInput: React.ForwardRefExoticComponent<MessageInputProps & R
 
         <div className="p-4 max-md:px-2 max-md:py-2">
           <StagedFilesStrip files={stagedFiles} onRemove={onUnstageFile} />
-          <form onSubmit={handleSubmit} className="flex gap-2 max-md:items-end max-md:gap-1">
+          <form onSubmit={handleSubmit} className="flex items-end gap-2 max-md:gap-1">
             {features.files && <Button
               type="button"
               size="icon"
@@ -168,11 +171,12 @@ export const MessageInput: React.ForwardRefExoticComponent<MessageInputProps & R
                 aria-expanded={showsFormats}
                 aria-label="Message formats"
                 data-testid="composer-formats-toggle"
-                className={`h-[44px] w-[44px] shrink-0 md:hidden ${showsFormats ? 'text-foreground bg-foreground/10' : 'text-muted-foreground'}`}
+                className={`h-[44px] w-[44px] shrink-0 ${showsFormats ? 'text-foreground bg-foreground/10' : 'text-muted-foreground'}`}
               >
                 <Type className="h-4 w-4" aria-hidden="true" />
               </Button>
             )}
+            {tools !== null && <span className="max-md:hidden">{tools}</span>}
             {/* A textarea, matching the group composer.
                 This was an <input> inside a form: Enter submitted natively,
                 Shift+Enter could do nothing, and pasted newlines collapsed —
@@ -201,7 +205,7 @@ export const MessageInput: React.ForwardRefExoticComponent<MessageInputProps & R
               data-testid={testId}
               rows={1}
               // One line on a phone, growing with the text to a cap (auto-grow.ts); desktop keeps its 80px.
-              className="flex-1 resize-none max-h-[160px] max-md:min-h-[44px] max-md:py-[9px] bg-background text-foreground placeholder:text-muted-foreground focus:border-primary"
+              className="flex-1 resize-none max-h-[160px] min-h-[44px] py-[9px] bg-background text-foreground placeholder:text-muted-foreground focus:border-primary"
             />
             <Button
               type="submit"
@@ -228,13 +232,10 @@ export const MessageInput: React.ForwardRefExoticComponent<MessageInputProps & R
           )}
         </div>
 
-        {offered.length > 1 && (
-          <div className={showsFormats ? undefined : 'max-md:hidden'}>
-          <TypeSelectorBar
-            offered={offered}
-            selectedType={messageType}
-            onTypeChange={onMessageTypeChange}
-          />
+        {offered.length > 1 && showsFormats && (
+          <div className="flex items-center">
+            <div className="min-w-0 flex-1"><TypeSelectorBar offered={offered} selectedType={messageType} onTypeChange={onMessageTypeChange} /></div>
+            {tools !== null && <span className="shrink-0 pr-2 md:hidden">{tools}</span>}
           </div>
         )}
       </div>

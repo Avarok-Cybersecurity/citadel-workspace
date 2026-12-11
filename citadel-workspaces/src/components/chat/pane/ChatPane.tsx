@@ -72,9 +72,11 @@ interface ChatPaneProps {
    * draw it keeps the row, so the menu is never lost.
    */
   headerCarriesRecent: boolean;
+  /** What stands right above the composer (who is typing in a space); null for none. */
+  composerNote?: ((status: ChatPaneStatus) => JSX.Element | null) | null;
 }
 
-export function ChatPane({ transport, header, pause, titleBarNote, headerCarriesRecent }: ChatPaneProps): JSX.Element {
+export function ChatPane({ transport, header, pause, titleBarNote, headerCarriesRecent, composerNote = null }: ChatPaneProps): JSX.Element {
   const phone: boolean = useIsMobile();
   const pane: ChatPaneModel = useChatPane(transport, pause);
   const read: ((file: SharedFile) => Promise<Uint8Array>) | null = transport.files?.read ?? null;
@@ -106,13 +108,15 @@ export function ChatPane({ transport, header, pause, titleBarNote, headerCarries
     <RecentMenu items={recentList} failure={recent.failure} onOpenMenu={recent.refresh} onOpenItem={openRecent} />
   );
   const tabBar: JSX.Element = <ChatTabBar tabs={tabs.tabsWithUnread} activeTabId={tabs.activeTabId} onTabSelect={dock.select} onTabClose={tabs.handleCloseTab} onTabRename={tabs.handleRenameDocument} renamable={tabs.renamable} trailing={recentMenu} inTitleBar={documentShown} />;
-  const tabRowFolded: boolean = phone && headerCarriesRecent && !documentShown && tabs.tabsWithUnread.length === 1;
+  // A row of one tab is not drawn. Its Recent menu goes to the header that carries it, else to the composer:
+  // beside its controls on a desktop, with its formats on a phone, which keeps the row only where it has neither.
+  const tabRowFolded: boolean = (headerCarriesRecent || !phone || features.markdown || features.documents) && !documentShown && tabs.tabsWithUnread.length === 1;
   const focusConversation: () => void = useCallback((): void => { compose.inputRef.current?.focus(); }, [compose.inputRef]);
   const restricted: string | null = restrictionText(pane.sendGate, 'send messages');
   const status: ChatPaneStatus = {
     typing: list.typing, presence: list.peerPresence, connected: list.isConnected, accepted: list.isRegistered,
     openSettings: transport.settings === null ? null : (): void => pane.setSettingsOpen(true), documentShown,
-    recent: tabRowFolded ? recentMenu : null,
+    recent: tabRowFolded && headerCarriesRecent ? recentMenu : null,
   };
 
   return (
@@ -157,6 +161,7 @@ export function ChatPane({ transport, header, pause, titleBarNote, headerCarries
             </div>
             <ServerUploadStatus view={fileSend.fileTransfer.upload} />
             <ComposeContextBanner replyingTo={compose.replyingTo} editingMessage={compose.editingMessage} onCancel={compose.cancelComposeContext} />
+            {composerNote?.(status) ?? null}
             {restricted !== null ? (
               // A role without the permission gets the reason, not a box that silently refuses.
               <div className="p-4 border-t border-border">
@@ -165,6 +170,7 @@ export function ChatPane({ transport, header, pause, titleBarNote, headerCarries
             ) : (
               <MessageInput
                 ref={compose.inputRef} features={features} testId={ids.input['data-testid']}
+                tools={tabRowFolded && !headerCarriesRecent ? recentMenu : null}
                 inputMessage={compose.inputMessage} messageType={compose.messageType}
                 showMarkdownPreview={compose.showMarkdownPreview} paused={pane.paused} isSending={compose.isSending} awaitingAcceptFrom={awaitingAcceptFrom}
                 onInputChange={compose.setInputMessage} onInputFocus={compose.handleInputFocus}

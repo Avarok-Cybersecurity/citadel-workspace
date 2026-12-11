@@ -37,7 +37,7 @@ adminMemberTest('a channel file reaches a member under its own name, and not a r
   try {
     expect(await createOffice(admin.page, admin.username, OFFICE), `the admin should create "${OFFICE}" with its chat on`).toBe(true);
     await openChannel(admin.page, admin.username);
-    await expect(admin.page.getByTestId('attach-destination')).toHaveText("Stored on the workspace server, readable by this channel's members");
+    await expect(admin.page.getByTestId('attach-destination')).toHaveText("Kept on the workspace server. Members of this space can read it.");
 
     await admin.page.getByTestId('group-file-input').setInputFiles({ name: NAME, mimeType: 'text/csv', buffer: BYTES });
     // A picked file waits in the composer until Send.

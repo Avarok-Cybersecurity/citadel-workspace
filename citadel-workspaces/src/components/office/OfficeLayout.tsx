@@ -1,12 +1,11 @@
 import { useMemo, useState } from "react";
 import { Button } from "@/components/ui/button";
-import { MessageSquare, Settings, Share2 } from "lucide-react";
-import { DisabledWithTooltip } from "@/components/ui/DisabledWithTooltip";
+import { MessageSquare, Pencil, Settings, Share2 } from "lucide-react";
 import { SettingsModal } from "@/components/SettingsModal";
 import { useGuardedNavigate, type GuardedNavigate } from '@/hooks/use-guarded-navigate';
 import { OfficeBreadcrumbs } from './OfficeBreadcrumbs';
 import { useShareLauncher, type ShareLauncher } from '@/components/share/use-share-launcher';
-import { OfficeHeaderSlotContext, type OfficeHeaderSlot } from './office-header-slot';
+import { OfficeBarContext, OfficeHeaderSlotContext, type OfficeBar, type OfficeHeaderSlot } from './office-header-slot';
 import { OfficeMoreMenu, type MoreAction } from './OfficeMoreMenu';
 import { NodeMemberGroup, rosterHasGroup } from './NodeMemberGroup';
 import { useTopBarRoom, type BarRoom } from './use-top-bar-room';
@@ -53,12 +52,19 @@ export const OfficeLayout = ({
     (): OfficeHeaderSlot | null => (headerSlot === null || room === null ? null : { element: headerSlot, room: room.tabs }),
     [headerSlot, room],
   );
-  // Below md the less-used actions are in the "⋯" menu, and the bar's buttons for them are not drawn.
+  // Everything but the page's own Cancel and Save is in the one "⋯" (OfficeMoreMenu); the open tab adds its rows.
+  const [callsSlot, setCallsSlot] = useState<HTMLElement | null>(null);
+  const [tabActions, setTabActions] = useState<readonly (readonly MoreAction[])[]>([]);
+  const bar: OfficeBar = useMemo((): OfficeBar => ({ calls: callsSlot, setTabActions }), [callsSlot]);
+  const editAction: MoreAction = {
+    key: 'edit', label: 'Edit', icon: Pencil, run: onEditToggle, address: { 'data-testid': 'office-edit-content' },
+    ...(canEdit ? {} : { blocked: editDeniedReason || "You don't have permission to edit this content" }),
+  };
   const shareAction: MoreAction | null = nodeId === null ? null
     : { key: 'share', label: `Share ${title}`, icon: Share2, run: (): void => share.open({ kind: 'node', nodeId, name: title }) };
-  const messagesAction: MoreAction = { key: 'messages', label: 'Messages', icon: MessageSquare, run: (): void => void navigate('/messages') };
+  const messagesAction: MoreAction = { key: 'messages', label: 'Messages', icon: MessageSquare, run: (): void => void navigate('/messages'), address: { 'data-testid': 'office-messages' } };
   const settingsAction: MoreAction = { key: 'settings', label: 'Settings', icon: Settings, run: (): void => setShowSettingsModal(true) };
-  const more: readonly MoreAction[] = [...(shareAction === null ? [] : [shareAction]), ...(isEditing ? [messagesAction] : []), settingsAction];
+  const own: readonly MoreAction[] = [...(isEditing ? [] : [editAction]), ...(shareAction === null ? [] : [shareAction]), messagesAction, settingsAction];
 
   return (
     // The height the shell gives the page, not one worked out from the window: the shell knows about
@@ -78,81 +84,24 @@ export const OfficeLayout = ({
           {/* What the page below moves up into this row (office-header-slot.ts); takes no room while empty. */}
           <div ref={setHeaderSlot} style={{ maxWidth: `${TABS_SHARE_MAX * 100}%` }} className="flex min-w-0 shrink items-stretch self-stretch empty:hidden" data-testid="office-header-slot" />
           <div className="flex shrink-0 items-center gap-2 max-md:gap-[4px]" data-testid="office-header-actions">
-            {shareAction !== null && (
-              <Button
-                variant="ghost"
-                size="icon"
-                className="max-md:hidden h-[44px] min-w-[44px] text-foreground/80 hover:bg-primary-accent/15 hover:text-foreground"
-                onClick={shareAction.run}
-                aria-label={shareAction.label}
-                title="Share"
-                data-testid="office-share"
-              >
-                <Share2 className="h-4 w-4" aria-hidden="true" />
-              </Button>
-            )}
-            <Button
-              variant="ghost"
-              size="icon"
-              className={`${isEditing ? 'max-md:hidden ' : ''}h-[44px] min-w-[44px] text-foreground/80 hover:bg-primary-accent/15 hover:text-foreground`}
-              onClick={messagesAction.run}
-              title="Messages"
-              data-testid="office-messages"
-            >
-              <MessageSquare className="h-4 w-4" />
-            </Button>
-            <Button
-              variant="ghost"
-              size="icon"
-              className="max-md:hidden h-[44px] min-w-[44px] text-foreground/80 hover:bg-primary-accent/15 hover:text-foreground"
-              onClick={settingsAction.run}
-              title="Settings"
-            >
-              <Settings className="h-4 w-4" />
-            </Button>
-            <OfficeMoreMenu actions={more} />
-            {isEditing ? (
+            {/* The space's call buttons, which the tab row under this bar owns (NodeTabs); empty elsewhere. */}
+            <div ref={setCallsSlot} className="flex shrink-0 items-center empty:hidden" data-testid="office-header-calls" />
+            <OfficeMoreMenu groups={[own, ...tabActions]} />
+            {isEditing && (
               <>
-                <Button
-                  variant="ghost"
-                  className="h-[44px] min-w-[44px] text-foreground/80 hover:bg-primary-accent/15 hover:text-foreground"
-                  onClick={onEditToggle}
-                  data-testid="office-cancel-edit"
-                >
+                <Button variant="ghost" className="h-[44px] min-w-[44px] text-foreground/80 hover:bg-primary-accent/15 hover:text-foreground" onClick={onEditToggle} data-testid="office-cancel-edit">
                   Cancel
                 </Button>
-                <Button
-                  onClick={onSave}
-                  className="h-[44px] bg-primary text-primary-foreground hover:bg-primary/90"
-                  data-testid="office-save-content"
-                >
+                <Button onClick={onSave} className="h-[44px] bg-primary text-primary-foreground hover:bg-primary/90" data-testid="office-save-content">
                   {/* "Save" on a phone; its name is "Save Changes" everywhere. */}
                   <span>Save<span className="max-md:sr-only"> Changes</span></span>
                 </Button>
               </>
-            ) : (
-              <DisabledWithTooltip
-                disabled={!canEdit}
-                tooltip={editDeniedReason || "You don't have permission to edit this content"}
-              >
-                <Button
-                  variant="outline"
-                  className="h-[44px] border-primary-accent/50 text-primary-accent hover:bg-primary-accent/15 hover:text-foreground hover:border-primary-accent"
-                  onClick={canEdit ? onEditToggle : undefined}
-                  // "Edit" is the most generic label in the app, and two specs
-                  // were pressing this by it with `.first()` -- which is how a
-                  // locator comes to match something else entirely and report
-                  // it as a product failure. See ROBUSTNESS.md round 287.
-                  data-testid="office-edit-content"
-                >
-                  Edit
-                </Button>
-              </DisabledWithTooltip>
             )}
           </div>
         </div>
         <div className="flex-1 overflow-y-auto">
-          <OfficeHeaderSlotContext.Provider value={slot}>{children}</OfficeHeaderSlotContext.Provider>
+          <OfficeBarContext.Provider value={bar}><OfficeHeaderSlotContext.Provider value={slot}>{children}</OfficeHeaderSlotContext.Provider></OfficeBarContext.Provider>
         </div>
       </div>
 

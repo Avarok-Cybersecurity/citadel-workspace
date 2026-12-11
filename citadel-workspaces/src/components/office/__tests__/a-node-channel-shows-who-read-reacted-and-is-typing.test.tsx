@@ -135,9 +135,10 @@ describe('a node channel', () => {
     ]);
   });
 
-  it('names who is typing until their message arrives, and says who is there', async () => {
+  it('names who is typing until their message arrives', async () => {
     await open(ROSTER);
-    expect(screen.getByTestId('node-chat-roster')).toHaveTextContent('3 members, 2 online');
+    // The count is in the members list now (both-openers-list-the-same-people), not in a bar above the messages.
+    expect(screen.queryByTestId('node-chat-roster')).toBeNull();
     await act(async (): Promise<void> => { channelServer.typing('bob'); channelServer.typing('ada'); });
     await waitFor((): void => { expect(screen.getByTestId('node-chat-typing')).toHaveTextContent('Bob Byte is typing…'); });
     await act(async (): Promise<void> => { channelServer.broadcast(channelMessage('m5', 'bob', 'Done', 1_700_000_004_000, {})); });

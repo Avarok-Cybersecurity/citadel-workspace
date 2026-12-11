@@ -4,7 +4,8 @@
  * not a drag or a hover affordance, so it works the same by touch, keyboard and pointer; it is
  * drawn only for someone who may make at least one of these changes, and offers only those.
  */
-import { MoreHorizontal } from 'lucide-react';
+import { ArrowLeft, ArrowRight, LayoutGrid, MoreHorizontal, Trash2, Undo2, type LucideIcon } from 'lucide-react';
+import type { MoreAction } from '../OfficeMoreMenu';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -53,6 +54,20 @@ export function tabMenuItems(model: NodeTabsModel, names: ReadonlyMap<string, Ap
   return groups;
 }
 
+/** One place a row's change is asked for, from either menu; a refusal is said in the tab row's notices (TabNotices). */
+const apply = (model: NodeTabsModel, change: TabChange): void => { void model.change(change); };
+
+const ICONS: Record<string, LucideIcon> = { left: ArrowLeft, right: ArrowRight, remove: Trash2, follow: Undo2, everywhere: LayoutGrid };
+
+/** The same rows for the space bar's "⋯", where the tab row stands under one (OfficeMoreMenu). */
+export function tabMoreActions(model: NodeTabsModel, names: ReadonlyMap<string, AppTabName>): MoreAction[][] {
+  return tabMenuItems(model, names).map((group: MenuItem[]): MoreAction[] => group.map((item: MenuItem): MoreAction => ({
+    key: `tab-${item.key}`, label: item.label, icon: ICONS[item.key], address: { 'data-testid': `node-tab-menu-${item.key}` },
+    run: (): void => apply(model, item.change),
+    ...(item.disabled || model.busy ? { blocked: model.busy ? 'Saving the last change…' : 'It is already at the end.' } : {}),
+  })));
+}
+
 export function TabMenu({ model, names }: TabMenuProps): JSX.Element | null {
   const groups: MenuItem[][] = tabMenuItems(model, names);
   if (groups.length === 0) return null;
@@ -81,7 +96,7 @@ export function TabMenu({ model, names }: TabMenuProps): JSX.Element | null {
                 className="min-h-[44px]"
                 data-testid={`node-tab-menu-${item.key}`}
                 // A refused or failed change is toasted by `change` itself (use-node-tabs.ts).
-                onSelect={(): void => { void model.change(item.change); }}
+                onSelect={(): void => apply(model, item.change)}
               >
                 {item.label}
               </DropdownMenuItem>

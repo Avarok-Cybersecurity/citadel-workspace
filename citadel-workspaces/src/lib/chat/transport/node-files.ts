@@ -11,7 +11,7 @@ import type { NodeChatIO } from './node-chat-io';
 import type { FileOpening, FilePort, FileSendReceipt, SendProgress } from './chat-transport';
 
 /** Said beside the attach control: where the file goes, and who can read it. */
-export const NODE_FILES_DESTINATION: string = "Stored on the workspace server, readable by this channel's members";
+export const NODE_FILES_DESTINATION: string = "Kept on the workspace server. Members of this space can read it.";
 
 const NO_OFFERS: string = 'A file shared in a channel is kept on the server, so there is no offer to answer.';
 

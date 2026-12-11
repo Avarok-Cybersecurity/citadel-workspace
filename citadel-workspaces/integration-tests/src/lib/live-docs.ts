@@ -31,6 +31,8 @@ export async function expectCanvasOpen(page: Page, title: string): Promise<strin
  */
 export async function createChatDocument(page: Page, username: string, title: string): Promise<string> {
   console.log(`\n=== ${username}: making the chat document "${title}" ===`);
+  // The formats are behind their button at every width.
+  await page.getByTestId('composer-formats-toggle').first().click();
   await page.getByTestId('message-type-live-doc').first().click();
   const titleInput: Locator = page.getByTestId('live-doc-title');
   await expect(titleInput, 'the Live Doc dialog did not open').toBeVisible({ timeout: CHAT_DOCUMENT_MS });

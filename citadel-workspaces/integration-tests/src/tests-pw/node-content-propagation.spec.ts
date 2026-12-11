@@ -13,6 +13,7 @@
  * about the broadcast.
  */
 import { expect } from '@playwright/test';
+import { openSpaceMenu } from '../lib/space-menu.js';
 import { adminMemberTest } from '../fixtures/multi-user.fixture.js';
 import type { Page } from '@playwright/test';
 
@@ -49,6 +50,7 @@ adminMemberTest('an edit by the admin reaches a member without a reload', async 
 
     // The Edit control is permission-gated and the grant arrives asynchronously,
     // so this waits for it to become usable rather than assuming it is.
+    await openSpaceMenu(admin.page);
     await expect(editButton(admin.page)).toBeEnabled({ timeout: 60_000 });
     await editButton(admin.page).click({ force: true });
 

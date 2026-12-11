@@ -21,6 +21,7 @@
  * a role change would be a separate feature and a separate spec.
  */
 import { expect } from '@playwright/test';
+import { openSpaceMenu } from '../lib/space-menu.js';
 import { adminMemberTest } from '../fixtures/multi-user.fixture.js';
 import {
     adminDialog,
@@ -38,6 +39,7 @@ adminMemberTest('promoting a member to Owner gives them editing rights', async (
 
     // Baseline. If this ever fails the spec proves nothing afterwards, because
     // "the button is enabled" would have been true before the promotion too.
+    await openSpaceMenu(member.page);
     await expect(
         editButton(member.page),
         'a plain member should not be able to edit — Member holds no EditContent or EditMdx by design',
@@ -66,6 +68,7 @@ adminMemberTest('promoting a member to Owner gives them editing rights', async (
     expect(await waitForWorkspaceLoaded(member.page, 60_000), 'the member workspace should reload').toBe(true);
     await closeAnyModals(member.page);
 
+    await openSpaceMenu(member.page);
     await expect(
         editButton(member.page),
         'the promoted member still cannot edit — the new role granted no EditMdx',

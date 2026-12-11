@@ -51,7 +51,8 @@ async function editSomething(user: UserEvent): Promise<HTMLElement> {
       </MemoryRouter>
     </ConfirmDialogProvider>,
   );
-  await user.click(await screen.findByRole('button', { name: /edit/i }));
+  await user.click(await screen.findByTestId('office-more'));
+  await user.click(await screen.findByTestId('office-edit-content'));
   const textarea: HTMLElement = await screen.findByRole('textbox');
   await user.type(textarea, ' and unsaved work');
   return textarea;
@@ -61,13 +62,13 @@ describe('leaving a dirty document from the office header', () => {
   beforeEach(() => clearUnsavedEditsForTests());
 
   it.each([
-    ['the Messages icon', (): HTMLElement => screen.getByTitle('Messages')],
-    ['the workspace breadcrumb', (): HTMLElement => screen.getByRole('button', { name: 'Your workspace' })],
-  ])('%s asks, and "keep editing" stays put with the buffer intact', async (_name: string, control: () => HTMLElement) => {
+    ['Messages in the menu', async (user: UserEvent): Promise<void> => { await user.click(screen.getByTestId('office-more')); await user.click(await screen.findByTestId('office-messages')); }],
+    ['the workspace breadcrumb', async (user: UserEvent): Promise<void> => { await user.click(screen.getByRole('button', { name: 'Your workspace' })); }],
+  ])('%s asks, and "keep editing" stays put with the buffer intact', async (_name: string, press: (user: UserEvent) => Promise<void>) => {
     const user: UserEvent = userEvent.setup();
     const textarea: HTMLElement = await editSomething(user);
 
-    await user.click(control());
+    await press(user);
 
     expect(await screen.findByText('Discard your changes?')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: /cancel/i }));
@@ -76,11 +77,12 @@ describe('leaving a dirty document from the office header', () => {
     expect(textarea).toHaveValue('# Saved body and unsaved work');
   });
 
-  it('the Messages icon still goes once the user agrees to discard', async () => {
+  it('Messages still goes once the user agrees to discard', async () => {
     const user: UserEvent = userEvent.setup();
     await editSomething(user);
 
-    await user.click(screen.getByTitle('Messages'));
+    await user.click(screen.getByTestId('office-more'));
+    await user.click(await screen.findByTestId('office-messages'));
     await user.click(await screen.findByRole('button', { name: 'Discard' }));
 
     expect(screen.getByTestId('where')).toHaveTextContent(/^\/messages$/);

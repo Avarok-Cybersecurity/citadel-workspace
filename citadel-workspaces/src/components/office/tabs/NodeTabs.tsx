@@ -1,7 +1,8 @@
-import { useContext, useMemo, useState, type ReactNode } from 'react';
+import { useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { DocumentBesideContext } from '@/components/chat/pane/document-beside';
-import { OfficeHeaderSlotContext, type OfficeHeaderSlot } from '../office-header-slot';
+import { OfficeBarContext, OfficeHeaderSlotContext, type OfficeBar, type OfficeHeaderSlot } from '../office-header-slot';
+import type { MoreAction } from '../OfficeMoreMenu';
 import { tabsFitBar } from '../top-bar-room';
 import { Tabs, TabsContent } from '@/components/ui/tabs';
 import { NodeChat } from '../NodeChat';
@@ -22,7 +23,7 @@ import { appIdsOf, type NodeTab, type NodeTabKey } from '@/lib/node-tabs/tab-lis
 import type { NodeTabsModel } from './use-node-tabs';
 import { useAppTabNames, type AppTabName } from './use-app-tab-names';
 import { TabRow } from './TabRow';
-import { TabMenu } from './TabMenu';
+import { TabMenu, tabMoreActions } from './TabMenu';
 import { TabNotices } from './TabNotices';
 import { panelOverflowClass } from './panel-overflow';
 
@@ -122,6 +123,20 @@ export function NodeTabs({
   const [rowPx, setRowPx] = useState<number | null>(null);
   const headerSlot: OfficeHeaderSlot | null = useContext(OfficeHeaderSlotContext);
   const inHeader: HTMLElement | null = documentBeside && headerSlot !== null && rowPx !== null && tabsFitBar(rowPx, headerSlot.room) ? headerSlot.element : null;
+  // In a space's bar the row is only tabs: the calls stand in the bar, and the open tab's actions are rows of its "⋯".
+  const bar: OfficeBar | null = useContext(OfficeBarContext);
+  const tabActions: readonly (readonly MoreAction[])[] = useMemo(() => tabMoreActions(model, names), [model, names]);
+  const handOver: OfficeBar['setTabActions'] | undefined = bar?.setTabActions;
+  useEffect((): (() => void) | undefined => {
+    if (handOver === undefined) return undefined;
+    handOver(tabActions);
+    return (): void => handOver([]);
+  }, [handOver, tabActions]);
+  const calls: JSX.Element | null = chatChannelId === null ? null : (
+    <div className="flex flex-shrink-0 items-center">
+      <GroupCallControls home={{ kind: 'node', roomId: chatChannelId, nodeId }} roomName={roomName} members={callRoster.callable} notConnected={callRoster.notConnected} />
+    </div>
+  );
 
   const panel = (tab: NodeTab): ReactNode => {
     if (tab.kind === 'content') return contentView;
@@ -152,19 +167,11 @@ export function NodeTabs({
           onWidth={setRowPx}
           tabs={model.tabs}
           names={names}
-          menu={<TabMenu model={model} names={names} />}
+          menu={bar === null ? <TabMenu model={model} names={names} /> : null}
           onAdd={onAdd}
-          trailing={chatChannelId === null ? null : (
-            <div className="flex flex-shrink-0 items-center">
-              <GroupCallControls
-                home={{ kind: 'node', roomId: chatChannelId, nodeId }}
-                roomName={roomName}
-                members={callRoster.callable}
-                notConnected={callRoster.notConnected}
-              />
-            </div>
-          )}
+          trailing={bar === null ? calls : null}
         />)}
+        {bar !== null && bar.calls !== null && calls !== null && createPortal(calls, bar.calls)}
         <TabNotices model={model} />
         <DocumentBesideContext.Provider value={setDocumentBeside}>
         {model.tabs.map((tab: NodeTab): JSX.Element => (
