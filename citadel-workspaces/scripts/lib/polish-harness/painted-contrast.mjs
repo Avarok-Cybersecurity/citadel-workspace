@@ -7,7 +7,7 @@
  */
 
 /** In the page: the layer, how see-through it is, and each run of text with its box and colour. */
-function describeLayer(selector) {
+export function describeLayer(selector) {
   const layer = document.querySelector(selector);
   if (layer === null) return null;
   const style = getComputedStyle(layer);
@@ -72,13 +72,18 @@ async function lowestPerText({ png, width, texts }) {
   });
 }
 
+/** The rules that take a layer's text and icons away without moving anything, so what is left is what they sat on. */
+export function hideTextCss(selector) {
+  return `${selector}, ${selector} * { color: transparent !important; caret-color: transparent !important; } ${selector} *::placeholder { color: transparent !important; } ${selector} svg { visibility: hidden !important; }`;
+}
+
 /**
  * @returns {Promise<{ alpha: number, backdrop: string, declared: number, texts: { text: string, large: boolean, ratio: number }[] }>}
  */
 export async function paintedContrast(page, selector) {
   const layer = await page.evaluate(describeLayer, selector);
   if (layer === null) throw new Error(`no layer matches ${selector}`);
-  const hide = await page.addStyleTag({ content: `${selector}, ${selector} * { color: transparent !important; caret-color: transparent !important; } ${selector} *::placeholder { color: transparent !important; } ${selector} svg { visibility: hidden !important; }` });
+  const hide = await page.addStyleTag({ content: hideTextCss(selector) });
   const shot = await page.screenshot({ clip: layer.box });
   await hide.evaluate((node) => node.remove());
   const texts = await page.evaluate(lowestPerText, { png: shot.toString('base64'), width: layer.box.width, texts: layer.texts });

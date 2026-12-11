@@ -3,6 +3,7 @@ import '@/index.css';
 import '@/styles/brand-tokens.css';
 import '@/styles/touch-controls.css';
 import { paintHarnessLook } from '../harness-look';
+import { runHarnessProbe } from '../harness-probe';
 import { SCENARIOS } from './scenarios.jsx';
 
 const params = new URLSearchParams(location.search);
@@ -18,4 +19,6 @@ if (params.has('s')) {
   const Scenario = SCENARIOS[params.get('s')];
   if (!Scenario) throw new Error(`no scenario named ${params.get('s')}`);
   createRoot(document.getElementById('root')).render(<Scenario />);
+  // For a browser that can only be opened and photographed (lib/harness-probe.ts); does nothing unless asked.
+  void runHarnessProbe(params);
 }
