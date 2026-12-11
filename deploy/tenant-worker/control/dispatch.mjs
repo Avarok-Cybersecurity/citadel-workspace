@@ -12,7 +12,7 @@
 import { Store } from "./store.mjs";
 import { UsageStore } from "./usage-store.mjs";
 import { AuthVersionStore } from "./auth-versions.mjs";
-import { config, isWebSocketUpgrade, json, upgradeRequired, readJson, refuse } from "./http.mjs";
+import { config, isWebSocketUpgrade, json, turnConfig, upgradeRequired, readJson, refuse } from "./http.mjs";
 import { createTenant, openPortal, slugAvailability, tenantStatus } from "./tenants.mjs";
 import { handleWebhook } from "./webhook.mjs";
 import { admissionAnywhere, admissionOf, reachable, WELL_KNOWN_PATH, wellKnownOf } from "./discovery.mjs";
@@ -30,6 +30,9 @@ import { serveControlWellKnown } from "./control-identity.mjs";
 import { SignInStore } from "./sign-in-store.mjs";
 import { serveSignIn, SIGN_IN_PREFIX } from "./sign-in-routes.mjs";
 import { PAIR_PREFIX, servePairing } from "./pairing-routes.mjs";
+import { TurnHealthStore } from "./turn/health.mjs";
+import { md5, openLink } from "./turn/link.mjs";
+import { receiveTurnUsage, TurnUsageStore } from "./turn/usage.mjs";
 
 /** Creation and portal bodies are a handful of short fields. */
 const API_BODY_LIMIT = 4096;
@@ -52,6 +55,9 @@ export function ioFor(env) {
     coupons: new CouponStore(env.CONTROL_DB),
     verifyAdmin: verifyAdminRequest,
     signIn: new SignInStore(env.CONTROL_DB),
+    turnHealth: new TurnHealthStore(env.CONTROL_DB),
+    turnUsage: new TurnUsageStore(env.CONTROL_DB),
+    turnLinks: { open: openLink, md5 },
     random: (n) => crypto.getRandomValues(new Uint8Array(n)),
   };
 }
@@ -81,7 +87,7 @@ export async function dispatch(request, env) {
   const io = ioFor(env);
   const tenant = await routeOf(io, cfg, url);
   if (tenant !== null) return toTenant(io, cfg, tenant, request);
-  if (url.pathname.startsWith("/api/")) return api(io, cfg, request, url);
+  if (url.pathname.startsWith("/api/")) return api(io, cfg, request, url, turnConfig(env));
   if (request.method === "GET" && url.pathname === WELL_KNOWN_PATH) return serveControlWellKnown(cfg);
   if (url.pathname.startsWith(SIGN_IN_PREFIX)) return signIn(io, cfg, request, url);
   return serveUi(env.ASSETS, cfg.ui, request);
@@ -131,7 +137,7 @@ async function signIn(io, cfg, request, url) {
   }
 }
 
-async function api(io, cfg, request, url) {
+async function api(io, cfg, request, url, turn) {
   const parts = url.pathname.split("/").filter(Boolean).slice(1); // after "api"
   const method = request.method;
   try {
@@ -164,6 +170,7 @@ async function api(io, cfg, request, url) {
       return await previewCoupon(io, body.value, request.headers.get("cf-connecting-ip"));
     }
     if (method === "POST" && parts.length === 1 && parts[0] === "bug-reports") return await receiveBugReport(io, cfg, request);
+    if (method === "POST" && parts.length === 1 && parts[0] === "turn-usage") return await receiveTurnUsage(io, turn, request);
     const support = supportRoute(method, parts);
     if (support !== null) return await serveSupport(io, cfg, request, support);
     const admin = couponAdminRoute(method, parts);

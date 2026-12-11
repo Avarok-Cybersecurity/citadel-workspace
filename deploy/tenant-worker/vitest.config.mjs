@@ -16,6 +16,7 @@ const PRODUCTION_CONFIG = JSON.stringify({
   assets: production.assets,
   durable_objects: production.durable_objects,
   migrations: production.migrations,
+  triggers: production.triggers,
 });
 // Batch 1116's frozen contract (lane C0): the /.well-known/citadel schema, its fixtures and the
 // server known answers, read where C0 publishes them, so the tests hold the Worker to that copy.
@@ -67,6 +68,8 @@ export default defineConfig({
           // Answered in-process by test/helpers.mjs outbound(); never sent to Cloudflare.
           TURN_KEY_ID: "turn_key_vitest",
           TURN_KEY_API_TOKEN: "turn_token_vitest",
+          // No relay server of our own here; test/turn-pool.test.mjs brings its own list.
+          TURN_POOL: "[]",
           // A VAPID key generated for these tests and nothing else: pushes go to test/helpers.mjs
           // outbound(), never to a push service. Production's is a secret only CI sets.
           WEB_PUSH_VAPID_KEY: JSON.stringify({ kty: "EC", crv: "P-256", d: "ZlFVksqPN1CvsC2XNx-W6fiJqfMXrJg5CDl-KINyBto", x: "hVjqoD_drVAScXX19iJoBKJFK1wYQnuAUccEJ_9bG7w", y: "lQVB-RhNPS2LE5t2ePqQ89qCR1aPQLhtE30O_o8jWgg" }),

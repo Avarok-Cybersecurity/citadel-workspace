@@ -89,11 +89,17 @@ Without it the control host's `/.well-known/citadel` answers 404 and every `/sig
 `503 issuer_unavailable`, each with a `[control] ... CONTROL_SERVER_KEY_SEED is not set` log line;
 `deploy.sh` requires it.
 
-Two more are OPTIONAL, and `deploy.sh` does not require them until the agent asks for relay
-servers: the Cloudflare Realtime TURN key the tenant objects mint members' short-lived relay
-credentials from (`GetIceServers`, control/ice.mjs). Without both, a member asking for relay
-servers is told none are available; nothing fails. The token never leaves the Worker: members
-receive only credentials that expire after `TURN_CREDENTIAL_TTL_SECONDS` (wrangler.toml).
+Relay servers for calls (`GetIceServers`, control/ice.mjs) come from our own TURN servers, listed in
+the var `TURN_POOL`, and from Cloudflare. Each listed server needs the secret it shares with us,
+`TURN_SECRET_<ID>`, and `deploy.sh` refuses to deploy while one is missing. Never type these: they
+are made on the servers and put here by `.github/workflows/turn-secrets.yml`
+([deploy/turn/README.md](../turn/README.md)).
+
+Two more are OPTIONAL: the Cloudflare Realtime TURN key. With our own servers listed it is the last
+resort, offered while fewer than two of them are known to work; with `TURN_POOL = "[]"` it is the
+only relay. With neither, a member asking for relay servers is told none are available, and nothing
+fails. The token never leaves the Worker: members receive only credentials that expire after
+`TURN_CREDENTIAL_TTL_SECONDS` (wrangler.toml).
 
 ```sh
 cfw secret put TURN_KEY_ID             # the TURN key's id (Realtime > TURN in the dashboard)
@@ -174,7 +180,8 @@ missing, and `deploy.sh` stops there -- deliberately. Once approved:
    (`citadel_relay_gb`, sum of `value`, customer by `stripe_customer_id`) and the metered price.
    A restricted key needs write on Billing Meters and Meter Events besides what it has.
 2. `deploy.sh` then applies D1 migration `0003_usage.sql` (billing period on `tenants`,
-   `tenant_usage`) and deploys the Cron trigger (`*/15 * * * *`, the usage monitor).
+   `tenant_usage`) and deploys the Cron triggers (`*/15 * * * *`, the usage monitor, and
+   `* * * * *`, the check of our relay servers).
 3. Objects provisioned before this deploy keep serving: a limit their stored entitlements lack
    is derived from their stored plan (tier, seats) through `billing/tiers.json`
    (`control/plans.mjs` `enforcedEntitlements`). The monitor's first run then pushes the full

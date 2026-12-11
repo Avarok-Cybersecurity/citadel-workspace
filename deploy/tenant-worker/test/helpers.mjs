@@ -8,7 +8,7 @@ import { env, runInDurableObject, SELF } from "cloudflare:test";
 import { vi } from "vitest";
 import { ioFor, objectFor } from "../control/dispatch.mjs";
 import { CUSTOMER_TERMS_VERSION } from "../control/customer-terms.mjs";
-import { config } from "../control/http.mjs";
+import { config, turnConfig } from "../control/http.mjs";
 import { runMonitor } from "../control/monitor.mjs";
 import { signLikeStripe } from "./stripe-sign.mjs";
 
@@ -256,5 +256,5 @@ export const relay = (slug, bytes) =>
 export function monitorOf(...slugs) {
   const io = ioFor(env);
   const only = { ...io, store: Object.assign(Object.create(io.store), { active: async () => (await io.store.active()).filter((r) => slugs.includes(r.slug)) }) };
-  return () => runMonitor(only, config(env));
+  return () => runMonitor(only, config(env), turnConfig(env));
 }

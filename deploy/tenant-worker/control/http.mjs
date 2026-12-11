@@ -1,6 +1,7 @@
 /**
  * Configuration, responses and request reading for the control plane.
  */
+import { turnPool } from "./turn/pool-config.mjs";
 
 export const json = (body, status = 200, headers = {}) =>
   new Response(JSON.stringify(body), {
@@ -118,20 +119,18 @@ function issuerConfig(env) {
 }
 
 /**
- * Cloudflare Realtime TURN (control/ice.mjs): the key's id and API token are secrets, and
- * without both no relay credentials are minted (members are told so); the credentials' lifetime
- * is a var, required whether or not the secrets are set.
+ * Where members' relay credentials come from (control/ice.mjs): our own servers (TURN_POOL,
+ * turn/pool-config.mjs), and Cloudflare Realtime TURN, whose key id and API token are optional
+ * secrets that work only together. The credentials' lifetime is a var, required whatever is set.
  */
 export function turnConfig(env) {
   const ttl = Number(required(env, "TURN_CREDENTIAL_TTL_SECONDS"));
   if (!Number.isInteger(ttl) || ttl < 60 || ttl > 86400) throw new Error("TURN_CREDENTIAL_TTL_SECONDS is an integer from 60 to 86400");
   const keyId = optional(env, "TURN_KEY_ID");
   const token = optional(env, "TURN_KEY_API_TOKEN");
-  if (keyId === null || token === null) {
-    if (keyId !== token) console.warn("[tenant] only one of TURN_KEY_ID and TURN_KEY_API_TOKEN is set: no relay credentials are minted");
-    return null;
-  }
-  return { keyId, token, ttl };
+  const both = keyId !== null && token !== null;
+  if (!both && keyId !== token) console.warn("[tenant] only one of TURN_KEY_ID and TURN_KEY_API_TOKEN is set: no Cloudflare relay credentials are minted");
+  return { ttl, servers: turnPool(env), cloudflare: both ? { keyId, token } : null };
 }
 
 /**

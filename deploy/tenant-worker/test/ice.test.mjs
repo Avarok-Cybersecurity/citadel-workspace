@@ -1,19 +1,22 @@
 /**
- * Relay credentials (control/ice.mjs): what is sent to Cloudflare, when nothing is, the plan
- * gate, the per-member rate limit and the cache. Cloudflare's TURN API is answered at the fetch
+ * Relay credentials from Cloudflare alone (control/ice.mjs with no server of our own; with them,
+ * turn-pool.test.mjs): what is sent, when nothing is, the plan gate, the per-member rate limit and
+ * the cache. Cloudflare's TURN API is answered at the fetch
  * boundary (helpers.mjs `outbound`), the suite's one mock; the minter and the tenant object that
  * holds it are the real ones.
  */
 import { env, runInDurableObject } from "cloudflare:test";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { turnConfig } from "../control/http.mjs";
-import { IceMinter, MINTS_PER_HOUR, turnEndpoint, UNAVAILABLE } from "../control/ice.mjs";
+import { IceMinter, UNAVAILABLE } from "../control/ice.mjs";
+import { MINTS_PER_HOUR, turnEndpoint } from "../control/turn/cloudflare.mjs";
 import { entitlements, METERING } from "../control/plans.mjs";
 import { freeTenant, outbound, productionEnv, relay, tenantObject } from "./helpers.mjs";
 
 const TTL = 600;
 const T0 = Date.UTC(2026, 8, 23, 12, 0, 0);
-const turn = { keyId: env.TURN_KEY_ID, token: env.TURN_KEY_API_TOKEN, ttl: TTL };
+const cloudflare = { keyId: env.TURN_KEY_ID, token: env.TURN_KEY_API_TOKEN };
+const turn = { ttl: TTL, servers: [], cloudflare };
 const plan = (tier, extra = {}) =>
   entitlements({ tier, interval: tier === "free" ? null : "month", seats: tier === "free" ? 0 : 3, storage_blocks: 0, link_packs: 0, chat_document_packs: 0, status: "active", period_start: null, period_end: null, grant_id: null, grant_unlimited: 0, trial_end: null, stripe_status: null, ...extra });
 const FREE_RELAY_BYTES = plan("free").relay_gb_included * METERING.gb_bytes;
@@ -21,8 +24,8 @@ const FREE_RELAY_BYTES = plan("free").relay_gb_included * METERING.gb_bytes;
 /** A minter on a clock the test moves, for a tenant on `tier` that has relayed `bytesIn`. */
 function minter({ tier = "free", bytesIn = 0, cfg = turn, extra = {} } = {}) {
   const clock = { now: T0 };
-  const tenant = { limits: plan(tier, extra), bytesIn };
-  const m = new IceMinter(cfg, { fetch: (url, init) => fetch(url, init), nowMs: () => clock.now }, () => tenant);
+  const tenant = { tenantId: "tenant-ice", limits: plan(tier, extra), bytesIn };
+  const m = new IceMinter(cfg, { fetch: (url, init) => fetch(url, init), nowMs: () => clock.now, readings: async () => [] }, () => tenant);
   return { m, clock, tenant };
 }
 
@@ -67,12 +70,12 @@ describe("minting", () => {
 });
 
 describe("unset secrets", () => {
-  it("without both, turnConfig is null and nothing is minted or sent", async () => {
-    const vars = productionEnv({ TURN_KEY_ID: undefined, TURN_KEY_API_TOKEN: undefined });
-    expect(turnConfig(vars)).toBeNull();
-    expect(turnConfig({ ...vars, TURN_KEY_ID: "only-the-id" })).toBeNull();
-    expect(turnConfig({ ...vars, TURN_KEY_API_TOKEN: "only-the-token" })).toBeNull();
-    expect(turnConfig(productionEnv())).toEqual({ keyId: env.TURN_KEY_ID, token: env.TURN_KEY_API_TOKEN, ttl: 3600 });
+  it("without both, no Cloudflare key is configured and nothing is minted or sent", async () => {
+    const vars = productionEnv({ TURN_POOL: "[]", TURN_KEY_ID: undefined, TURN_KEY_API_TOKEN: undefined });
+    expect(turnConfig(vars).cloudflare).toBeNull();
+    expect(turnConfig({ ...vars, TURN_KEY_ID: "only-the-id" }).cloudflare).toBeNull();
+    expect(turnConfig({ ...vars, TURN_KEY_API_TOKEN: "only-the-token" }).cloudflare).toBeNull();
+    expect(turnConfig(productionEnv({ TURN_POOL: "[]" }))).toEqual({ ttl: 3600, servers: [], cloudflare });
 
     const { calls } = outbound();
     expect(await minter({ cfg: turnConfig(vars) }).m.mint("alice")).toEqual({ unavailable: UNAVAILABLE.notConfigured });
