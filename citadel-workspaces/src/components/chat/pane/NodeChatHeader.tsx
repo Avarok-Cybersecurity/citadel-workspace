@@ -29,7 +29,7 @@ export function rosterSummary(roster: readonly RosterEntry[]): string {
 
 /** Who is typing, always mounted, so a screen reader hears each change rather than only the first. */
 function TypingLine({ typed }: { typed: string | null }): JSX.Element {
-  return <span className="min-w-0 truncate text-primary-accent motion-safe:animate-pulse" aria-live="polite" data-testid="node-chat-typing">{typed ?? ''}</span>;
+  return <span className="min-w-0 truncate text-muted-foreground motion-safe:animate-pulse" aria-live="polite" data-testid="node-chat-typing">{typed ?? ''}</span>;
 }
 
 /** The header's roster and typing line where they stand in a document's title bar: whoever is typing, else the counts. */

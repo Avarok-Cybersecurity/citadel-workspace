@@ -121,7 +121,7 @@ export function createPeerTransport({ peer, self, opening, recent }: PeerTranspo
     recent: self === null ? null : recent.forChat(self.cid, place),
     counterpart: { name: peer.name, username: peer.username, greeting: `Say hello to ${peer.name}. Messages are end-to-end encrypted.`, emptyHeading: NO_MESSAGES_YET },
     features: chatFeatures(ports, {
-      markdown: true, readReceipts: true, securityLevel: true, retention: true, optimistic: true, namesSenders: false, deliveryTicks: true,
+      markdown: true, readReceipts: true, securityLevel: true, retention: true, optimistic: true, namesSenders: true, deliveryTicks: true,
     }),
     // A direct chat has no roles: whoever is in it may write.
     sendGate: createValueStore<GroupRestriction>(`chat-send-gate:${peer.cid.toString()}`, 'allowed'),

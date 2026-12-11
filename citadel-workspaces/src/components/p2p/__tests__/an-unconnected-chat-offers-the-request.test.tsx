@@ -103,15 +103,15 @@ describe('a message held for someone who has not accepted', () => {
   const pending: P2PMessage = { id: 'm1', content: 'hi', sender_cid: 1n, recipient_cid: 2n, timestamp: 1, index: 0, status: 'pending', message_type: 'text' };
 
   it('shows the clock and says when it sends', () => {
-    render(<AwaitingAcceptContext.Provider value="Bob"><BubbleFooter message={pending} isOwn /></AwaitingAcceptContext.Provider>);
+    render(<AwaitingAcceptContext.Provider value="Bob"><BubbleFooter message={pending} /></AwaitingAcceptContext.Provider>);
     expect(screen.getByTestId('message-status-pending')).toBeTruthy();
     expect(screen.getByTestId('message-held-note').textContent).toBe('Sends when Bob accepts');
   });
 
   it('says nothing of the kind once they have, or once it is no longer pending', () => {
     // The discrimination for the case above: the note follows the wait, not the clock.
-    render(<AwaitingAcceptContext.Provider value={null}><BubbleFooter message={pending} isOwn /></AwaitingAcceptContext.Provider>);
-    render(<AwaitingAcceptContext.Provider value="Bob"><BubbleFooter message={{ ...pending, status: 'sent' }} isOwn /></AwaitingAcceptContext.Provider>);
+    render(<AwaitingAcceptContext.Provider value={null}><BubbleFooter message={pending} /></AwaitingAcceptContext.Provider>);
+    render(<AwaitingAcceptContext.Provider value="Bob"><BubbleFooter message={{ ...pending, status: 'sent' }} /></AwaitingAcceptContext.Provider>);
     expect(screen.queryByTestId('message-held-note')).toBeNull();
   });
 });

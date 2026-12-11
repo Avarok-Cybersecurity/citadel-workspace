@@ -10,7 +10,7 @@ import { useMemo } from 'react';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { ConfirmDialogProvider } from '@/components/shared/confirm-dialog';
 import { ChatPane } from '@/components/chat/pane/ChatPane';
-import { NodeChatHeader, NodeChatTitleNote } from '@/components/chat/pane/NodeChatHeader';
+import { NodeChatHeader, NodeChatTitleNote, NodeChatTypingNote } from '@/components/chat/pane/NodeChatHeader';
 import { createNodeTransport } from '@/lib/chat/transport/node-transport';
 import { groupLog } from '@/lib/chat/transport/group-log';
 import { groupMessagingManager } from '@/lib/group-messaging-manager';
@@ -75,8 +75,9 @@ export function NodeChatPane() {
       <ConfirmDialogProvider><TooltipProvider>
         <ChatPane headerCarriesRecent={false}
           transport={transport} pause={null}
-          // Grace's typing line is held up so the header's longest state is the one measured.
-          header={(status) => <NodeChatHeader roster={ROSTER} typing={['Grace Hopper']} rules="Keep it about the engine." documentShown={status.documentShown} />}
+          header={(status) => <NodeChatHeader rules="Keep it about the engine." documentShown={status.documentShown} />}
+          // Grace's typing line is held up, so the pane is measured with it there.
+          composerNote={() => <NodeChatTypingNote typing={['Grace Hopper']} />}
           titleBarNote={() => <NodeChatTitleNote roster={ROSTER} typing={['Grace Hopper']} />}
         />
       </TooltipProvider></ConfirmDialogProvider>

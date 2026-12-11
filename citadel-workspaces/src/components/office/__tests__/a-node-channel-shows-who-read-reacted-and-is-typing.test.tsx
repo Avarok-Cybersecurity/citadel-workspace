@@ -71,6 +71,7 @@ describe('a node channel', () => {
     channelServer.cursors.set('bob', 'm2');
     await open(ROSTER);
     await userEvent.click(within(row('Hello Bob')).getByTestId('message-status-details-trigger'));
+    expect(within(row('Hello Bob')).getByTestId('message-seen').textContent).toBe('Seen by 1');
     expect(screen.getByText('Seen by 1 of 2')).toBeInTheDocument();
     expect(within(screen.getByTestId('message-seen-by')).getByText('Bob Byte')).toBeInTheDocument();
     expect(within(row('Hello Bob')).queryByTestId('message-status-read')).toBeNull();
@@ -85,7 +86,7 @@ describe('a node channel', () => {
     channelServer.cursors.set('cy', 'm2');
     await open(null);
     await userEvent.click(within(row('Hello Bob')).getByTestId('message-status-details-trigger'));
-    expect(screen.getByText('Seen by 2')).toBeInTheDocument();
+    expect(screen.getByTestId('message-receipt-summary').textContent).toBe('Seen by 2');
     expect(within(row('Hello Bob')).queryByTestId('message-status-read')).toBeNull();
   });
 

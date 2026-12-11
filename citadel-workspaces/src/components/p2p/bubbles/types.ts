@@ -48,12 +48,13 @@ export function getBubbleStyles(isOwn: boolean, isFailed: boolean): string {
   // on near-white at roughly 1.08:1. A light-mode user whose message failed to
   // send could not read what they had tried to say. `bg-primary text-white`
   // happened to look right only because --primary is dark in both themes.
+  // The corner beside the sender is the tighter one, so a bubble points at who said it.
   if (isOwn) {
     return isFailed
-      ? 'bg-surface text-foreground border border-destructive/30'
-      : 'bg-primary text-primary-foreground';
+      ? 'rounded-tr-[6px] bg-surface text-foreground border border-destructive/30'
+      : 'rounded-tr-[6px] bg-primary text-primary-foreground';
   }
-  return 'bg-surface text-foreground';
+  return 'rounded-tl-[6px] bg-surface text-foreground';
 }
 
 export function getBubbleContainerStyles(isOwn: boolean): string {
@@ -66,10 +67,11 @@ export function getBubbleContainerStyles(isOwn: boolean): string {
  * One constant because bubbles in the SAME thread stopped at two different right
  * edges depending on their content: text and markdown at 80%, file transfers and
  * live documents at 70%. Group messages used a third value for identical text.
+ * It is the row's: the bubble, its picture and its menu's button share it.
  * Nothing decided that — it is what happens when a number is retyped at each
  * site.
  */
-export const BUBBLE_MAX_WIDTH: "max-w-[75%]" = 'max-w-[75%]';
+export const BUBBLE_MAX_WIDTH: string = 'max-w-[min(680px,92%)]';
 
 /**
  * The bubble's own box, every kind of message: its shape, and where its text may break.
@@ -84,4 +86,4 @@ export const BUBBLE_MAX_WIDTH: "max-w-[75%]" = 'max-w-[75%]';
  * `max-w-full` for what cannot break: a table scrolls inside its bubble, but your own bubble is
  * sized to its content (its column is not stretched), and it grew to the table's width, 357 of 390px.
  */
-export const BUBBLE_BOX: string = 'min-w-0 max-w-full rounded-lg px-3 py-2 [overflow-wrap:anywhere]';
+export const BUBBLE_BOX: string = 'min-w-0 max-w-full rounded-[16px] px-[12px] py-[8px] [overflow-wrap:anywhere]';

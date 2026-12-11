@@ -4,7 +4,7 @@
  * The details used to be a hover tooltip above the tick, then a popover beside it: both floated over
  * the very message they described (measured: at phone width the card hid the bubble's text), and the
  * tooltip held a Copy button inside something that vanishes when the pointer leaves. They open IN
- * the message now, under its footer, as a disclosure: a button you press (or tab to and open) that
+ * the message now, under its line, as a disclosure: a button you press (or tab to and open) that
  * pushes the content below it down instead of covering anything.
  *
  * Two parts because the panel is not a child of the row the tick sits in; the footer owns the state.
@@ -30,8 +30,9 @@ export function StatusTick({ label, open, onToggle, panelId, children }: StatusT
       aria-controls={panelId}
       data-testid="message-status-details-trigger"
       onClick={onToggle}
-      // The 24px floor without growing the footer row: the extra height is taken back in margin.
-      className="tap-target -my-1.5 inline-flex items-center justify-center rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+      // 24px for a mouse and 44px for a finger without growing the 18px line it stands in, so your own messages
+      // keep the same distance as anybody's: the rest is taken back in margin, most of it below, and to the left of a tick with no words.
+      className="-my-[3px] -ml-[5px] has-[span]:ml-0 inline-flex min-h-[24px] min-w-[24px] items-center justify-end gap-[4px] rounded px-[2px] coarse:-mb-[18px] coarse:-mt-[8px] coarse:min-h-[44px] coarse:min-w-[44px] coarse:-ml-[25px] coarse:pb-[10px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
     >
       {children}
     </button>
@@ -43,7 +44,7 @@ export function StatusPanel({ id, children }: { id: string; children: ReactNode 
     <div
       id={id}
       data-testid="message-status-details"
-      className="mt-2 max-w-full rounded-md border border-border bg-background p-3 text-left text-foreground shadow-sm"
+      className="max-w-full rounded-md border border-border bg-background p-3 text-left text-foreground shadow-sm"
     >
       {children}
     </div>

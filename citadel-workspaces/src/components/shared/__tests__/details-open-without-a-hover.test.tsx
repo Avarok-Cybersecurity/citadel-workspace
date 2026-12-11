@@ -17,7 +17,7 @@ import type { PaneMessage } from '@/lib/chat/transport/chat-transport';
 describe('details that used to wait for a hover', () => {
   it('a sent P2P message names its status and opens its details on a press', async () => {
     const message: P2PMessage = { id: 'm1', content: 'hi', sender_cid: 1n, recipient_cid: 2n, timestamp: 1, status: 'delivered' } as unknown as P2PMessage;
-    render(<BubbleFooter message={message} isOwn />);
+    render(<BubbleFooter message={message} />);
     const tick: HTMLElement = screen.getByRole('button', { name: 'Delivered to peer. Show details' });
     expect(tick.getAttribute('aria-expanded')).toBe('false');
     await userEvent.click(tick);
@@ -31,7 +31,7 @@ describe('details that used to wait for a hover', () => {
   it('a channel message opens its details on a press, and names no CID it does not have', async () => {
     // A channel message has a sender's name and no recipient, so it carries no CIDs at all.
     const message: PaneMessage = { id: 'g1', content: 'hi', timestamp: 1, index: 0, status: 'sent', message_type: 'text' };
-    render(<BubbleFooter message={message} isOwn />);
+    render(<BubbleFooter message={message} />);
     await userEvent.click(screen.getByRole('button', { name: 'Sent to server. Show details' }));
     expect(await screen.findByTestId('message-status-details')).toBeTruthy();
     expect(screen.queryByText('From:')).toBeNull();

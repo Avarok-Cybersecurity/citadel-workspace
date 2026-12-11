@@ -155,7 +155,6 @@ export default {
           emphasis: "hsl(var(--success-emphasis))",
           "emphasis-hover": "hsl(var(--success-emphasis-hover))",
         },
-        "read-receipt": "hsl(var(--read-receipt))",
         warning: {
           DEFAULT: "hsl(var(--warning))",
           foreground: "hsl(var(--warning-foreground))",
