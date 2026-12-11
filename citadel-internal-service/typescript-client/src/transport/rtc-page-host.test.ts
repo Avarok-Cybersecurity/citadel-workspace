@@ -8,6 +8,7 @@ import { afterEach, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { MessageChannel, type MessagePort } from 'node:worker_threads';
 import { RtcPageHost } from './rtc-page-host.js';
+import { until } from './test-until.js';
 import type { BridgePortLike, PeerConnectionConfig, WorkerToPage } from './rtc-page-types.js';
 
 class Target extends EventTarget {
@@ -72,18 +73,28 @@ function bridge(fail = false) {
     return { host, peers, fromHost, send };
 }
 
-const tick = (ms = 20) => new Promise((r) => setTimeout(r, ms));
 const create = (peer: number, role: 'initiator' | 'responder', unreliable = false): WorkerToPage => ({
     op: 'create', peer, role, unreliable,
     ice_servers: [{ urls: ['stun:127.0.0.1:25530'], username: null, credential: null }],
 });
+
+/**
+ * Asks for an offer behind the request under test, and takes its reply away. Messages arrive in
+ * order, so that request has been handled by then, and was not answered.
+ */
+async function askedAfter(send: (m: WorkerToPage) => void, fromHost: Record<string, unknown>[], peer: number): Promise<void> {
+    send({ op: 'offer', id: 99, peer });
+    await until('the reply to the later request', () => fromHost.some((m) => m.id === 99));
+    assert.deepEqual(fromHost.map((m) => m.id), [99], 'nothing is answered before the channel opens');
+    fromHost.length = 0;
+}
 
 describe('WebRTC page host', () => {
     it('makes an initiator its connection and reliable channel, and answers the offer with its candidates', async () => {
         const { peers, fromHost, send } = bridge();
         send(create(1, 'initiator'));
         send({ op: 'offer', id: 7, peer: 1 });
-        await tick();
+        await until('the reply to the offer', () => fromHost.length > 0);
         assert.deepEqual(peers[0].config, { iceServers: [{ urls: ['stun:127.0.0.1:25530'] }] });
         assert.deepEqual(peers[0].channels.map((c) => [c.label, c.init]), [['citadel', { ordered: true }]]);
         assert.deepEqual(fromHost, [{ kind: 'reply', id: 7, error: null, description: {
@@ -96,7 +107,7 @@ describe('WebRTC page host', () => {
         const { peers, fromHost, send } = bridge();
         send(create(2, 'responder'));
         send({ op: 'accept', id: 1, peer: 2, offer: { sdp: 'remote-offer', ice_candidates: [{ candidate: 'c', sdp_mid: '0', sdp_mline_index: 0 }] } });
-        await tick();
+        await until('the answer', () => fromHost.length > 0);
         assert.deepEqual(peers[0].calls, ['remote offer remote-offer', 'local answer']);
         assert.deepEqual(peers[0].added, [{ candidate: 'c', sdpMid: '0', sdpMLineIndex: 0 }]);
         assert.equal((fromHost[0].description as { sdp: string }).sdp, 'answer-sdp');
@@ -106,7 +117,7 @@ describe('WebRTC page host', () => {
     it('pre-negotiates the unordered channel when asked, with the id the SDK uses', async () => {
         const { peers, send } = bridge();
         send(create(3, 'initiator', true));
-        await tick();
+        await until('the connection', () => peers.length > 0);
         assert.deepEqual(peers[0].channels[1].init, { ordered: false, maxRetransmits: 0, negotiated: true, id: 101 });
     });
 
@@ -114,11 +125,10 @@ describe('WebRTC page host', () => {
         const { peers, fromHost, send } = bridge();
         send(create(4, 'initiator'));
         send({ op: 'open', id: 2, peer: 4, channel: 'reliable' });
-        await tick();
-        assert.deepEqual(fromHost, [], 'not answered before the channel opens');
+        await askedAfter(send, fromHost, 4);
         const dc = peers[0].channels[0];
         dc.open();
-        await tick();
+        await until('the reply to the open', () => fromHost.length > 0);
         assert.deepEqual(fromHost, [{ kind: 'reply', id: 2, error: null, description: null }]);
         assert.equal(dc.binaryType, 'arraybuffer');
 
@@ -126,15 +136,16 @@ describe('WebRTC page host', () => {
         send({ op: 'send', peer: 4, channel: 'reliable', data: out }, [out]);
         const inbound = new Uint8Array([9, 8]).buffer;
         dc.fire('message', { data: inbound });
-        await tick();
+        await until('bytes both ways', () => dc.sent.length > 0 && fromHost.length > 1);
         assert.deepEqual(dc.sent, [new Uint8Array([1, 2, 3])]);
         assert.equal(inbound.byteLength, 0, 'the page transferred the buffer rather than copying it');
-        const message = fromHost[1] as { kind: string; peer: number; channel: string; data: ArrayBuffer };
-        assert.deepEqual([message.kind, message.peer, message.channel], ['message', 4, 'reliable']);
-        assert.deepEqual(new Uint8Array(message.data), new Uint8Array([9, 8]));
+        const message: unknown = fromHost[1];
+        const { kind, peer, channel, data } = message as { kind: string; peer: number; channel: string; data: ArrayBuffer };
+        assert.deepEqual([kind, peer, channel], ['message', 4, 'reliable']);
+        assert.deepEqual(new Uint8Array(data), new Uint8Array([9, 8]));
 
         dc.fire('close');
-        await tick();
+        await until('the close', () => fromHost.length > 2);
         assert.deepEqual(fromHost[2], { kind: 'closed', peer: 4, channel: 'reliable' });
     });
 
@@ -142,11 +153,11 @@ describe('WebRTC page host', () => {
         const { peers, fromHost, send } = bridge();
         send(create(5, 'responder'));
         send({ op: 'open', id: 3, peer: 5, channel: 'reliable' });
-        await tick();
+        await askedAfter(send, fromHost, 5);
         const remote = new FakeChannel('citadel', {});
         peers[0].fire('datachannel', { channel: remote });
         remote.open();
-        await tick();
+        await until('the reply to the open', () => fromHost.length > 0);
         assert.deepEqual(fromHost, [{ kind: 'reply', id: 3, error: null, description: null }]);
     });
 
@@ -154,10 +165,11 @@ describe('WebRTC page host', () => {
         const { peers, fromHost, send } = bridge();
         send(create(6, 'initiator'));
         send({ op: 'open', id: 4, peer: 6, channel: 'reliable' });
-        await tick();
+        await askedAfter(send, fromHost, 6);
         peers[0].connectionState = 'failed';
         peers[0].fire('connectionstatechange');
-        await tick();
+        await until('the refusal', () => fromHost.length > 0);
+        assert.equal(fromHost[0].id, 4);
         assert.match(String(fromHost[0].error), /ICE found no path/);
     });
 
@@ -165,7 +177,7 @@ describe('WebRTC page host', () => {
         const { fromHost, send } = bridge(true);
         send(create(7, 'initiator'));
         send({ op: 'offer', id: 5, peer: 7 });
-        await tick();
+        await until('the refusal', () => fromHost.length > 0);
         assert.equal(fromHost[0].id, 5);
         assert.match(String(fromHost[0].error), /RTCPeerConnection is not defined/);
     });
@@ -175,7 +187,7 @@ describe('WebRTC page host', () => {
         send({ op: 'offer', id: 6, peer: 99 });
         send(create(8, 'initiator'));
         send({ op: 'close', peer: 8 });
-        await tick();
+        await until('the refusal and the close', () => fromHost.length > 0 && peers[0]?.calls.length > 0);
         assert.match(String(fromHost[0].error), /no peer connection 99/);
         assert.deepEqual(peers[0].calls, ['close']);
     });
