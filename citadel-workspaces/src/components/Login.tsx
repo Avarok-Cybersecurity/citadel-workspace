@@ -134,7 +134,7 @@ export function Login({ onNext, onCancel, initialUsername, notice, scope: scoped
                 variant="ghost"
                 size="icon"
                 aria-label="Back"
-                className="h-8 w-8 text-muted-foreground hover:text-foreground hover:bg-primary-accent/15 rounded-lg"
+                className="h-[44px] w-[44px] shrink-0 text-muted-foreground hover:text-foreground hover:bg-primary-accent/15 rounded-lg"
               >
                 <ChevronLeft className="h-4 w-4" aria-hidden="true" />
               </Button>

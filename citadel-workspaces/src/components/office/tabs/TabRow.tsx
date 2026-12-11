@@ -13,6 +13,7 @@ import { FileText, MessageSquare, Plus, Blocks } from 'lucide-react';
 import { TabsList, TabsTrigger } from '@/components/ui/tabs';
 import type { NodeTab } from '@/lib/node-tabs/tab-list';
 import type { AppTabName } from './use-app-tab-names';
+import { useTabRowWidth } from './use-tab-row-width';
 
 export const TAB_TRIGGER_CLASS: string =
   'relative h-[44px] min-w-[72px] snap-start rounded-none border-b-2 border-transparent bg-transparent px-[12px] py-0 text-sm font-medium text-muted-foreground shadow-none hover:text-foreground data-[state=active]:border-primary data-[state=active]:bg-transparent data-[state=active]:text-foreground data-[state=active]:shadow-none';
@@ -27,6 +28,8 @@ interface TabRowProps {
   trailing: ReactNode;
   /** Standing in the office header's row (NodeTabs): the header's border and padding are its own. */
   inHeader: boolean;
+  /** Told the row's width with every tab in sight, wherever it stands (use-tab-row-width.ts). */
+  onWidth: (widthPx: number) => void;
 }
 
 type Edges = { start: boolean; end: boolean };
@@ -72,12 +75,14 @@ function TabLabel({ tab, names }: { tab: NodeTab; names: ReadonlyMap<string, App
 const OWN_ROW: string = 'flex-shrink-0 border-b border-border px-[8px] sm:px-[16px]';
 const IN_HEADER: string = 'flex-1';
 
-export function TabRow({ tabs, names, menu, onAdd, trailing, inHeader }: TabRowProps): JSX.Element {
+export function TabRow({ tabs, names, menu, onAdd, trailing, inHeader, onWidth }: TabRowProps): JSX.Element {
+  const row: React.RefObject<HTMLDivElement> = useRef<HTMLDivElement>(null);
   const scroller: React.RefObject<HTMLDivElement> = useRef<HTMLDivElement>(null);
+  useTabRowWidth(row, scroller, onWidth);
   const edges: Edges = useHiddenEdges(scroller);
   const mask: string | undefined = fade(edges);
   return (
-    <div className={`flex min-w-0 items-stretch gap-[4px] ${inHeader ? IN_HEADER : OWN_ROW}`} data-testid="node-tab-row" data-in-header={inHeader}>
+    <div ref={row} className={`flex min-w-0 items-stretch gap-[4px] ${inHeader ? IN_HEADER : OWN_ROW}`} data-testid="node-tab-row" data-in-header={inHeader}>
       <div
         ref={scroller}
         className="min-w-0 flex-1 snap-x snap-mandatory overflow-x-auto overflow-y-hidden [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"

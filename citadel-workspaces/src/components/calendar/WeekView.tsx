@@ -114,6 +114,11 @@ export function WeekView(props: WeekViewProps): JSX.Element {
   const grid: RovingGrid = useRovingGrid(cursor, view, nav, props);
   const scroller: RefObject<HTMLDivElement> = useRef<HTMLDivElement>(null);
   const first: CivilDate = days[0] as CivilDate;
+  const twoRulers: boolean = nodeRuler !== null;
+  // Two rulers are told apart only by their zone headings, which pin to the top while the hours scroll.
+  // A pinned heading stays inside its column, so the columns are as tall as their hours (items-start),
+  // not the pane: stretched to the pane, the headings left with the first screen of hours.
+  const rulerLayout: string = twoRulers ? 'items-start scroll-pl-28' : 'scroll-pl-14';
 
   useEffect((): void => {
     const el: HTMLDivElement | null = scroller.current;
@@ -122,9 +127,9 @@ export function WeekView(props: WeekViewProps): JSX.Element {
   }, []);
 
   return (
-    <div ref={scroller} className="relative flex max-h-[70vh] min-w-0 snap-x snap-mandatory overflow-auto scroll-pl-14 rounded-xl border border-border/60 bg-card [container-type:inline-size] sm:snap-none" data-testid={`calendar-${view}-view`}>
-      <TimeRuler heading={zoneAbbreviation(displayZone, placement.fromMs)} hourStarts={null} zone={displayZone} hourClass={HOUR_CLASS} headClass={HEAD_CLASS} />
-      {nodeRuler !== null && <TimeRuler heading={zoneAbbreviation(nodeRuler.zone, placement.fromMs)} hourStarts={nodeRuler.hourStarts} zone={nodeRuler.zone} hourClass={HOUR_CLASS} headClass={HEAD_CLASS} />}
+    <div ref={scroller} className={cn('relative flex max-h-[70vh] min-w-0 snap-x snap-mandatory overflow-auto rounded-xl border border-border/60 bg-card [container-type:inline-size] sm:snap-none', rulerLayout)} data-testid={`calendar-${view}-view`}>
+      <TimeRuler heading={zoneAbbreviation(displayZone, placement.fromMs)} hourStarts={null} zone={displayZone} hourClass={HOUR_CLASS} headClass={HEAD_CLASS} pinned="first" />
+      {nodeRuler !== null && <TimeRuler heading={zoneAbbreviation(nodeRuler.zone, placement.fromMs)} hourStarts={nodeRuler.hourStarts} zone={nodeRuler.zone} hourClass={HOUR_CLASS} headClass={HEAD_CLASS} pinned="second" />}
       <div ref={grid.gridRef} role="grid" aria-label={view === 'week' ? 'Week' : 'Day'} className="flex min-w-0 flex-1">
         <div role="row" className="flex min-w-0 flex-1">
           {days.map((day: CivilDate) => {
@@ -145,7 +150,8 @@ export function WeekView(props: WeekViewProps): JSX.Element {
                 aria-current={isToday ? 'date' : undefined}
                 data-testid="calendar-day-column"
                 className={cn(
-                  'min-w-[calc(100cqw-56px)] flex-1 snap-start border-r border-border/50 last:border-r-0 sm:min-w-[96px]',
+                  'flex-1 snap-start border-r border-border/50 last:border-r-0 sm:min-w-[96px]',
+                  twoRulers ? 'min-w-[calc(100cqw-112px)]' : 'min-w-[calc(100cqw-56px)]',
                   'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring',
                   view === 'day' && 'sm:min-w-0',
                   isToday && 'bg-primary/5 dark:bg-primary/10',

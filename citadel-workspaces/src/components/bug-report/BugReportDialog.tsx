@@ -54,7 +54,7 @@ export function BugReportDialog({ request, onClose }: BugReportDialogProps): JSX
 
   return (
     <Dialog open={request !== null} onOpenChange={(open: boolean): void => { if (!open) onClose(); }}>
-      <DialogContent className="max-h-[85vh] overflow-y-auto" data-testid="bug-report-dialog">
+      <DialogContent className="max-h-[calc(var(--app-height,100dvh)*0.85)] overflow-y-auto" data-testid="bug-report-dialog">
         <DialogHeader>
           <DialogTitle>Report a problem</DialogTitle>
           <DialogDescription>Avarok can read what you send. Your workspace admins cannot.</DialogDescription>

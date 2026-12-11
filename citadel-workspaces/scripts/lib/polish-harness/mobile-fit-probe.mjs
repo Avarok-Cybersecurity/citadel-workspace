@@ -16,6 +16,11 @@
  *   collisions"). A parent that clips or scrolls cannot leak a child; a deliberately pulled-out
  *   child (absolute, fixed, negative margin) is the design.
  *
+ * `dialogProblems([height, top])`: with the keyboard open, so that only `height` px from `top` are
+ * visible, every dialog someone types in is wholly visible. Publishes what keyboard-inset.ts would, as
+ * most scenarios have no shell to. A panel as tall as the page is not a dialog centred over it: it
+ * scrolls, and the browser pans it to the focused field.
+ *
  * `smallTargets(selector, minPx)`: every visible control under `selector` whose box is smaller than
  * `minPx` on either side.
  */
@@ -67,6 +72,23 @@ export function fitProblems(minFontPx) {
     const by = Math.max(r.right - pr.right, pr.left - r.left);
     if (by > 1) found.push(`${name(el)} sticks out of its flex parent ${name(parent)} by ${Math.round(by)}px`);
   }
+  return found;
+}
+
+export async function dialogProblems([height, top]) {
+  const typedIn = () => [...document.querySelectorAll('[role="dialog"], [role="alertdialog"]')].filter((d) => d.checkVisibility()
+    && d.getBoundingClientRect().height < window.innerHeight - 1
+    && d.querySelector("textarea, [contenteditable]:not([contenteditable='false']), input:not([type='checkbox'], [type='radio'], [type='range'], [type='color'], [type='file'], [type='button'], [type='submit'])") !== null);
+  if (typedIn().length === 0) return [];
+  const root = document.documentElement.style;
+  root.setProperty('--app-height', `${height}px`);
+  root.setProperty('--app-top', `${top}px`);
+  await new Promise((done) => setTimeout(done, 250));
+  const found = typedIn().map((d) => ({ name: d.dataset.testid ?? d.getAttribute('aria-label') ?? d.textContent.trim().slice(0, 30), ...d.getBoundingClientRect().toJSON() }))
+    .filter((d) => d.top < top - 1 || d.bottom > top + height + 1)
+    .map((d) => `the dialog "${d.name}" (${Math.round(d.top)}..${Math.round(d.bottom)}) leaves what the keyboard leaves visible (${top}..${top + height})`);
+  root.removeProperty('--app-height');
+  root.removeProperty('--app-top');
   return found;
 }
 

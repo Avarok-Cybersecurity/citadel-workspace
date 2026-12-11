@@ -33,27 +33,30 @@ export function ServerFileCard({ file }: { file: SharedFile }): JSX.Element {
           className="mb-2 block max-h-[240px] max-w-full rounded-md object-contain"
         />
       )}
-      <div className="flex items-center gap-2">
+      {/* Wraps: in a phone's bubble the name kept a 41px column beside two 44px buttons, a letter a line. */}
+      <div className="flex flex-wrap items-center gap-2">
         {view.pictureUrl === null && <span aria-hidden="true" className="shrink-0"><FileTypeIcon name={file.name} className="h-5 w-5" /></span>}
-        <div className="min-w-0 flex-1">
+        <div className="min-w-0 flex-1 basis-[140px]">
           <p className="font-medium break-all">{file.name}</p>
-          <p className="text-xs opacity-80">{formatBytes(file.size)}{where !== null && ` · ${where}`}</p>
+          <p className="text-xs">{formatBytes(file.size)}{where !== null && ` · ${where}`}</p>
         </div>
-        {view.download !== null && (
-          <Button
-            type="button"
-            size="icon"
-            variant="ghost"
-            onClick={view.download}
-            disabled={view.busy}
-            aria-label={`Download ${file.name}`}
-            data-testid="server-file-download"
-            className="h-[44px] w-[44px] shrink-0"
-          >
-            {view.busy ? <Loader2 className="h-4 w-4 motion-safe:animate-spin" /> : <Download className="h-4 w-4" />}
-          </Button>
-        )}
-        <ChatFileMenu name={file.name} opening={opening} download={view.download} />
+        <div className="ml-auto flex shrink-0 items-center gap-2">
+          {view.download !== null && (
+            <Button
+              type="button"
+              size="icon"
+              variant="ghost"
+              onClick={view.download}
+              disabled={view.busy}
+              aria-label={`Download ${file.name}`}
+              data-testid="server-file-download"
+              className="h-[44px] w-[44px] shrink-0"
+            >
+              {view.busy ? <Loader2 className="h-4 w-4 motion-safe:animate-spin" /> : <Download className="h-4 w-4" />}
+            </Button>
+          )}
+          <ChatFileMenu name={file.name} opening={opening} download={view.download} />
+        </div>
       </div>
       <ChatFileOpened source={source} opening={opening} />
       {view.failure !== null && <p role="alert" className="mt-1 text-xs text-destructive">{view.failure}</p>}

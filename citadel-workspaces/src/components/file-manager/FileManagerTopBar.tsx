@@ -47,8 +47,10 @@ function StorageSwitch({ storage, peers, peersLoading, peerName, onOpenStorage, 
   const choose = (cid: bigint): void => onOpenStorage({ kind: 'peer', cid });
   const pickerLabel: string = peerName === null ? 'Choose a peer' : `Peer: ${peerName}. Choose another`;
   const menu: JSX.Element = <StoragePeerMenuItems peers={peers} loading={peersLoading} selected={selected} onChoose={choose} />;
+  // Below md the switch's pieces are the bar's own, so the peer picker wraps beside Transfers and New
+  // instead of shrinking beside the segments: at 375px it kept 47px and named the peer "A..".
   return (
-    <div className="flex min-w-0 items-center gap-[8px]">
+    <div className="contents md:flex md:min-w-0 md:items-center md:gap-[8px]">
       <div className="inline-flex shrink-0 items-center gap-[4px] rounded-[7px] border border-border bg-background p-[2px]" role="group" aria-label="Show">
         <button type="button" className={cn(SEGMENT, recent ? ON : OFF)} aria-pressed={recent} aria-label="Recently opened" onClick={onOpenRecent} data-testid="storage-recent">
           <History className="h-[14px] w-[14px]" aria-hidden="true" />Recent
