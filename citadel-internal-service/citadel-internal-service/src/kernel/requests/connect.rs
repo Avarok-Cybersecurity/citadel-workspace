@@ -22,7 +22,7 @@
 
 use crate::kernel::reconnect::sign_in::{self, SignIn};
 use crate::kernel::reconnect::LinkState;
-use crate::kernel::requests::HandledRequestResult;
+use crate::kernel::requests::{connect_open, HandledRequestResult};
 use crate::kernel::revfs_seed;
 use crate::kernel::sign_in as pq_sign_in;
 use crate::kernel::sign_in::factors;
@@ -77,13 +77,7 @@ pub async fn handle<T: IOInterface + Sync, R: Ratchet>(
         Some(typed) => match read_phrase(this, &username, &typed).await {
             Ok(phrase) => Some(phrase),
             Err(message) => {
-                let response = InternalServiceResponse::ConnectFailure(ConnectFailure {
-                    cid: 0,
-                    message,
-                    request_id: Some(request_id),
-                    reason_code: None,
-                    admission_challenge: None,
-                });
+                let response = connect_open::refused(message, request_id);
                 return Some(HandledRequestResult { response, uuid });
             }
         },
@@ -141,6 +135,8 @@ pub async fn handle<T: IOInterface + Sync, R: Ratchet>(
         this.connecting_usernames.lock().remove(username);
     };
 
+    let nothing_offered = password.is_none() && recovery_phrase.is_none() && !security_key;
+
     // GUARD 2: Session reuse check - prevent duplicate SDK sessions for same username
     // This prevents the race condition where ClaimSession + second Connect resets ratchet
     let existing_cid = {
@@ -186,6 +182,15 @@ pub async fn handle<T: IOInterface + Sync, R: Ratchet>(
             },
         };
         let tracked = sign_in::tracked(link, sdk_holds);
+
+        if nothing_offered
+            && tracked != sign_in::Tracked::Stale
+            && connect_open::attached(this, cid, uuid)
+        {
+            cleanup_username(this, &username);
+            let response = connect_open::already_active(cid, &username, request_id);
+            return Some(HandledRequestResult { response, uuid });
+        }
 
         // The caller proves the sign-in before being handed a tracked session: neither branch
         // that does so reaches the SDK's connect, so nothing else looks at what they typed, and
@@ -233,22 +238,15 @@ pub async fn handle<T: IOInterface + Sync, R: Ratchet>(
                 citadel_sdk::logging::info!(target: "citadel", "[Connect] Session {} already active for user {} - returning SessionAlreadyActive", cid, username);
                 crate::kernel::membership::take_over(this, cid, uuid);
                 this.host_ilm_for(cid).await;
-                // Lets the frontend handle it gracefully (e.g. redirect to the workspace).
-                let response = InternalServiceResponse::SessionAlreadyActive(
-                    citadel_internal_service_types::SessionAlreadyActive {
-                        cid,
-                        username: username.clone(),
-                        message: "Session already active. Use the navbar to switch sessions or proceed to workspace.".to_string(),
-                        request_id: Some(request_id),
-                    },
-                );
+                let response = connect_open::already_active(cid, &username, request_id);
                 cleanup_username(this, &username);
                 return Some(HandledRequestResult { response, uuid });
             }
             SignIn::TakeOverReconnect => {
                 citadel_sdk::logging::info!(target: "citadel", "[Connect] Session {} for user {} is reconnecting; the sign-in takes it over", cid, username);
                 let credentials = crate::kernel::reconnect::Credentials {
-                    reauth: pq_sign_in::kept(SessionScope::Full, false, password, None).reauth,
+                    reauth: pq_sign_in::kept(SessionScope::Full, false, password, None, None)
+                        .reauth,
                     connect_mode,
                     udp_mode,
                     keep_alive_timeout,
@@ -287,24 +285,20 @@ pub async fn handle<T: IOInterface + Sync, R: Ratchet>(
         request_id,
     };
     // An account this device enrolled in signs in with its device key when the window offers
-    // nothing else (kernel/pairing).
-    let device = match (&password, &recovery_phrase, security_key) {
-        (None, None, false) => match crate::kernel::pairing::enrolled_sign_in(this, &username) {
-            Ok(device) => device,
-            Err(message) => {
-                cleanup_username(this, &username_for_cleanup);
-                let response = InternalServiceResponse::ConnectFailure(ConnectFailure {
-                    cid: 0,
-                    message,
-                    request_id: Some(request_id),
-                    reason_code: None,
-                    admission_challenge: None,
-                });
-                return Some(HandledRequestResult { response, uuid });
-            }
-        },
-        _ => None,
+    // nothing else (kernel/pairing), and the key brings any full session of it back.
+    let enrolled = match crate::kernel::pairing::enrolled_sign_in(this, &username) {
+        Ok(device) => device,
+        Err(message) if nothing_offered => {
+            cleanup_username(this, &username_for_cleanup);
+            let response = connect_open::refused(message, request_id);
+            return Some(HandledRequestResult { response, uuid });
+        }
+        Err(message) => {
+            citadel_sdk::logging::warn!(target: "citadel", "[Connect] {message}");
+            None
+        }
     };
+    let device = enrolled.clone().filter(|_| nothing_offered);
     let (challenges, clients) = (&this.key_challenges, &this.tx_to_localhost_clients);
     let (factors, underway) = factors::begin(
         challenges,
@@ -366,7 +360,7 @@ pub async fn handle<T: IOInterface + Sync, R: Ratchet>(
             let resume_max_lifetime_s = conn_success
                 .resume_max_lifetime_s
                 .map(|secs| u32::try_from(secs).unwrap_or(u32::MAX));
-            let kept = underway.finish(password.clone(), granted.clone());
+            let kept = underway.finish(password.clone(), granted.clone(), enrolled);
             let reconnect_credentials = crate::kernel::reconnect::Credentials {
                 reauth: kept.reauth,
                 connect_mode,

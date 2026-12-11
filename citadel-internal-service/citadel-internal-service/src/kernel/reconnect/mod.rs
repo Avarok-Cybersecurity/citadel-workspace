@@ -17,6 +17,8 @@
 //! policy.rs decides (pure, tested); task.rs does the SDK I/O.
 
 mod attempt;
+#[cfg(test)]
+mod device_key_tests;
 pub(crate) mod force;
 pub(crate) mod instance;
 mod link;
@@ -51,6 +53,7 @@ pub(crate) mod task;
 use citadel_sdk::prelude::{
     ConnectMode, PreSharedKey, ResumeCredential, SecBuffer, SessionSecuritySettings, UdpMode,
 };
+use citadel_user::device_roster::DeviceSignIn;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
@@ -118,6 +121,8 @@ pub enum Reauth {
     /// A full sign-in was granted a resume credential (kernel/resume): it signs the session
     /// in again, with no password kept, until it expires or the account's sign-in changes.
     Resume(ResumeCredential),
+    /// This device has a sign-in key of its own (kernel/pairing), which no one types.
+    Device(DeviceSignIn),
     /// It needed the user, a security-key touch or the recovery phrase, which a reconnect cannot
     /// ask for unprompted: the reconnect gives up with this reason, and the user signs in.
     NeedsUser(&'static str),

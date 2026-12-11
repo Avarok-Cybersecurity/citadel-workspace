@@ -51,6 +51,10 @@ pub(crate) fn after(current: Reauth, change: Change) -> Reauth {
         // sign_in_management.rs puts the new one here); one it did not re-bind is refused by
         // name at the next reconnect, which says more than giving it up here would.
         (Reauth::Resume(credential), _) => Reauth::Resume(credential),
+        (Reauth::Device(_), Change::Policy(SignInPolicy::PasswordAndKey)) => {
+            Reauth::NeedsUser(KEY_REAUTH)
+        }
+        (Reauth::Device(device), _) => Reauth::Device(device),
         (Reauth::Password(password), Change::Policy(SignInPolicy::Password)) => {
             Reauth::Password(password)
         }
@@ -93,7 +97,7 @@ pub(crate) fn fingerprint_after(before: &Reauth, change: Option<&Change>) -> Fin
         matches!(policy, SignInPolicy::PasswordAndKey | SignInPolicy::KeyOnly)
     };
     match (before, change) {
-        (_, None) | (Reauth::NeedsUser(_), _) => Fingerprint::Unchanged,
+        (_, None) | (Reauth::NeedsUser(_) | Reauth::Device(_), _) => Fingerprint::Unchanged,
         (_, Some(Change::Password(new_password))) => Fingerprint::Of(new_password.clone()),
         (_, Some(Change::Policy(policy))) if asks_for_a_key(policy) => Fingerprint::None,
         (_, Some(Change::Policy(_))) => Fingerprint::Unchanged,
@@ -108,13 +112,13 @@ mod tests {
     fn kept(reauth: &Reauth) -> Option<&[u8]> {
         match reauth {
             Reauth::Password(password) => Some(password.as_ref()),
-            Reauth::Resume(_) | Reauth::NeedsUser(_) => None,
+            Reauth::Resume(_) | Reauth::Device(_) | Reauth::NeedsUser(_) => None,
         }
     }
 
     fn needs(reauth: &Reauth) -> Option<&'static str> {
         match reauth {
-            Reauth::Password(_) | Reauth::Resume(_) => None,
+            Reauth::Password(_) | Reauth::Resume(_) | Reauth::Device(_) => None,
             Reauth::NeedsUser(reason) => Some(reason),
         }
     }

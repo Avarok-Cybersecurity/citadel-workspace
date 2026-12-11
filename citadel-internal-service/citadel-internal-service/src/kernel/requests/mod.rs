@@ -28,6 +28,7 @@ mod browser_console;
 mod connect;
 pub(crate) mod connect_install;
 pub(crate) mod connect_mode;
+mod connect_open;
 mod conversation;
 mod deregister;
 mod device_certificate;

@@ -6,8 +6,8 @@
 //! changing session was opened, and after its server restarts. Each sign-in still offers the key
 //! channel, as the page always does: what is asserted is that nobody is asked to touch it.
 
-use crate::identity;
-use crate::pairing;
+use crate::identity::spawn_identity_agent;
+use crate::pairing::paired;
 use crate::restart;
 use crate::support;
 
@@ -16,13 +16,9 @@ use citadel_internal_service_test_common::pq_accounts::{add_key, password_offer}
 use citadel_internal_service_test_common::pq_window::{FakeKey, Offer, Window};
 use citadel_internal_service_test_common::setup_log;
 use citadel_internal_service_types::{
-    InternalServiceRequest, InternalServiceResponse, SignInManagementOp, SignInManagementOutcome,
-    SignInPolicy,
+    InternalServiceResponse, SignInManagementOp, SignInManagementOutcome, SignInPolicy,
 };
 use citadel_sdk::prelude::SecBuffer;
-use identity::p2p::End;
-use identity::{open, signed_in, spawn_identity_agent};
-use pairing::*;
 use restart::{listener, stop, Door, Host};
 use std::error::Error;
 use std::net::SocketAddr;
@@ -62,44 +58,6 @@ async fn sign_in_asked(
     }
 }
 
-/// Pairs the device at `agent` with the account signed in at `first`; its window, signed out.
-async fn paired(
-    first: Window,
-    cid: u64,
-    agent: SocketAddr,
-) -> Result<(Window, Window), Box<dyn Error>> {
-    let mut first = End {
-        sink: first.sink,
-        stream: first.stream,
-        cid,
-    };
-    let (sink, stream) = open(agent).await?;
-    let mut phone = End {
-        sink,
-        stream,
-        cid: 0,
-    };
-    let drop_box = DropBox::default();
-    let (join_id, approve_id, _, _) = answered(&mut first, &mut phone, &drop_box, false).await?;
-    let confirm = join_confirm(join_id, true);
-    ask(&mut phone.sink, &mut phone.stream, confirm, confirmed).await??;
-    let confirm = approve_confirm(cid, approve_id, true);
-    let grant = ask(&mut first.sink, &mut first.stream, confirm, granted).await??;
-    let request = join_grant(join_id, grant.grant_b64);
-    let InternalServiceRequest::DeviceJoinGrant { request_id, .. } = &request else {
-        unreachable!()
-    };
-    let request_id = *request_id;
-    ask(&mut phone.sink, &mut phone.stream, request, |r| {
-        matches!(r, InternalServiceResponse::DeviceJoined(_)).then_some(())
-    })
-    .await??;
-    signed_in(&mut phone.stream, request_id).await??;
-    let mut phone = Window::over(phone.sink, phone.stream);
-    phone.disconnect(cid).await?;
-    Ok((Window::over(first.sink, first.stream), phone))
-}
-
 /// How the session that changes the policy was opened.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Changing {
@@ -128,7 +86,8 @@ async fn the_second_device_is_not_asked(
     first.register(server, &name, PASSWORD).await??;
     let cid = first.sign_in(server, &name, &password_offer()).await??;
     // Before the key: an account whose policy asks for one enrols no new device.
-    let (mut first, mut phone) = paired(first, cid, agent_b).await?;
+    let (mut first, mut phone, _) = paired(first, cid, agent_b).await?;
+    phone.disconnect(cid).await?;
     first
         .manage(cid, add_key(), Some(PASSWORD), Some(&key))
         .await??;
@@ -209,7 +168,8 @@ async fn a_password_changed_on_another_device_opens_the_session_here() -> Result
     let mut first = Window::open(agent_a).await?;
     first.register(server, &name, PASSWORD).await??;
     let cid = first.sign_in(server, &name, &password_offer()).await??;
-    let (mut first, mut phone) = paired(first, cid, agent_b).await?;
+    let (mut first, mut phone, _) = paired(first, cid, agent_b).await?;
+    phone.disconnect(cid).await?;
     phone.sign_in(server, &name, &password_offer()).await??;
 
     let new = "a different battery staple";

@@ -138,7 +138,7 @@ fn resume_held<T: IOInterface + Sync, R: Ratchet>(
     let map = this.server_connection_map.read();
     match &map.get(&cid)?.reconnect.reauth {
         Reauth::Resume(credential) => Some(credential.clone()),
-        Reauth::Password(_) | Reauth::NeedsUser(_) => None,
+        Reauth::Password(_) | Reauth::Device(_) | Reauth::NeedsUser(_) => None,
     }
 }
 

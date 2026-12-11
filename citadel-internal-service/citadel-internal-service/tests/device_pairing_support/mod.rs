@@ -14,8 +14,10 @@ use std::error::Error;
 use uuid::Uuid;
 
 pub mod certificates;
+mod paired;
 #[allow(unused_imports)]
 pub use certificates::standing;
+pub use paired::{paired, revoke};
 
 pub const ORIGIN: &str = "https://acme.example";
 

@@ -79,6 +79,7 @@ mod a_large_file_kept_for_a_peer_opens_after_an_update;
 mod a_leftover_copy_is_refused_without_a_key_prompt;
 mod a_member_who_stops_acknowledging_is_woken_once;
 mod a_members_app_grant_is_their_own;
+mod a_paired_device_comes_back_by_itself;
 mod a_peer_disconnect_reaches_both_sessions;
 mod a_peer_the_agent_dials_can_carry_a_call;
 mod a_policy_change_reaches_every_device;

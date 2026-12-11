@@ -76,13 +76,14 @@ impl Underway {
     }
 
     /// The sign-in succeeded: what it leaves the session (kernel/sign_in/mod.rs). `granted`
-    /// is the resume credential the server gave it, if any.
+    /// is the resume credential the server gave it, if any, and `device` this device's own key.
     pub(crate) fn finish(
         self,
         password: Option<SecBuffer>,
         granted: Option<ResumeCredential>,
+        device: Option<DeviceSignIn>,
     ) -> Kept {
-        super::kept(self.scope, self.key_asked(), password, granted)
+        super::kept(self.scope, self.key_asked(), password, granted, device)
     }
 }
 
