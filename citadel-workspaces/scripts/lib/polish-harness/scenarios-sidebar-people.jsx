@@ -3,11 +3,12 @@
  * the real Conversations section, fed by the real planner (use-member-dedupe.ts). The input is
  * fixtures; nothing that draws or decides is replaced.
  *
- * - sidebar-people: you; a contact member with 99+ unread, a "via" line and the longest name; a member
+ * - sidebar-people: you; a contact member with 99+ unread, access from another level and the longest name; a member
  *   you have never messaged; an older chat; then Conversations with a non-member chat, a group and a
  *   contact who is not a member and has no messages.
  * - sidebar-people-forty: forty members, five shown, "View all 40 members".
  * - sidebar-people-names: a sixteen-character name beside a single-digit badge, and a bracketed suffix.
+ * - sidebar-people-via: everyone, you included, has access through the workspace.
  * - sidebar-people-none: no conversation anywhere, so Conversations says so.
  */
 import { MemoryRouter } from 'react-router-dom';
@@ -81,11 +82,24 @@ function SidebarPeopleNames() {
   const torres = contact('2', 'alejandro', 'Alejandro Torres', true);
   const people = sidebarPeople({
     members: [
-      member(ME, 'Thomas Braun', 'owner'), member('alejandro', torres.displayName, 'admin', 'Engineering and Platform Operations'),
+      member(ME, 'Thomas Braun', 'owner'), member('alejandro', torres.displayName, 'admin'),
       member('thomas-mobile', MOBILE.displayName, 'member'),
     ],
     contacts: [torres, MOBILE, ZED],
     chats: [chat(torres, 3, 900), chat(MOBILE, 0, 500), chat(ZED, 1, 700)],
+    groups: [group('design-sync', 'Design sync', 2, 800)],
+    currentUsername: ME, selfCid: 1n,
+  });
+  return <Sidebar people={people} noneAtAll={false} />;
+}
+
+function SidebarPeopleVia() {
+  const people = sidebarPeople({
+    members: [
+      member(ME, 'Thomas Braun', 'member', 'Avarok'), member('alejandro', 'Alejandro Torres', 'admin', 'Avarok'),
+      member('john', 'John Doe', 'member', 'Avarok'), member('ada', 'Ada Lovelace', 'member', 'Avarok'), member('thomas-mobile', MOBILE.displayName, 'member', 'Avarok'),
+    ],
+    contacts: [MOBILE, ZED], chats: [chat(MOBILE, 0, 500), chat(ZED, 1, 700)],
     groups: [group('design-sync', 'Design sync', 2, 800)],
     currentUsername: ME, selfCid: 1n,
   });
@@ -106,4 +120,4 @@ function SidebarPeopleNone() {
   return <Sidebar people={people} noneAtAll />;
 }
 
-export const SIDEBAR_PEOPLE_SCENARIOS = { 'sidebar-people': SidebarPeople, 'sidebar-people-names': SidebarPeopleNames, 'sidebar-people-forty': SidebarPeopleForty, 'sidebar-people-none': SidebarPeopleNone };
+export const SIDEBAR_PEOPLE_SCENARIOS = { 'sidebar-people': SidebarPeople, 'sidebar-people-names': SidebarPeopleNames, 'sidebar-people-via': SidebarPeopleVia, 'sidebar-people-forty': SidebarPeopleForty, 'sidebar-people-none': SidebarPeopleNone };

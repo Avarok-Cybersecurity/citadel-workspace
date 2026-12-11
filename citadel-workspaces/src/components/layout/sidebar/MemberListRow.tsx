@@ -3,10 +3,10 @@
  * presence dot when they are your contact, the unread badge, the selected highlight while their chat
  * is on screen, and one ⋮ menu holding the member actions and, for a contact, Pause/Resume.
  *
- * Read in DOM order, with no aria-label override: "Ada Lovelace, Connected, 3 unread messages, Admin,
- * via Engineering". The second visual line (via, or your scratchpad) is hidden from the reading and
- * said last instead, after the role. Nothing is hover-only: the ⋮ is always drawn, at 24px (px, not
- * rem: the root font is 14px), and the row is at least 44px tall.
+ * One thin line (ROW_HEIGHT), read in DOM order with no aria-label override: "Ada Lovelace, Connected,
+ * 3 unread messages, Admin". That your own row is your scratchpad is an icon (OwnScratchpadMark).
+ * Where somebody's access comes from is not in the row (owner, 2026-12): it is the same workspace for
+ * everyone, and the menu and the full member list say it. The ⋮ is always drawn, never on hover only.
  */
 import { useState, type MouseEvent } from 'react';
 import { MoreVertical } from 'lucide-react';
@@ -17,9 +17,10 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from '@/compon
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { RoleIcon, RoleName } from '@/components/shared/RoleIcon';
 import { MemberAvatar } from '@/components/shared/MemberAvatar';
-import { OwnScratchpadHint } from '@/components/scratchpad/OwnScratchpadHint';
+import { OWN_SCRATCHPAD } from '@/components/scratchpad/OwnScratchpadHint';
+import { OwnScratchpadMark } from '@/components/scratchpad/OwnScratchpadMark';
 import { usePeerPause, type PeerPauseBinding } from '@/components/p2p/hooks/use-peer-pause';
-import { blocksForMember } from '@/lib/member-access';
+import { accessFromLabel, blocksForMember } from '@/lib/member-access';
 import { formatUnreadCount } from '@/lib/format-unread';
 import { PAUSE_COPY } from '@/lib/p2p-pause/pause-copy';
 import { cn } from '@/lib/utils';
@@ -30,7 +31,7 @@ import type { MemberRow } from './use-member-dedupe';
 import type { PeerRowPause } from './PeerRowPauseMenu';
 import { PeerPresenceDot, PresenceWords } from './PeerPresenceDot';
 import { rowClass } from './selected-row';
-import { ACTIONS_BOX, ACTIONS_ICON, AVATAR_BOX, ROW_GAP, TRAILING, UNREAD_BADGE } from './sidebar-row-layout';
+import { ACTIONS_BOX, ACTIONS_ICON, AVATAR_BOX, ROW_GAP, ROW_HEIGHT, TRAILING, UNREAD_BADGE } from './sidebar-row-layout';
 
 export interface MemberListRowProps {
   readonly row: MemberRow;
@@ -60,6 +61,8 @@ function MemberRowView({ row, isActive, blocks, via, openChat, openFiles, onEdit
   const { member, contact, unread, isSelf } = row;
   const name: string = member.displayName || member.username;
   const paused: boolean = pause?.status === 'paused';
+  // The scratchpad icon is under the pointer: the row's one tooltip then says only that.
+  const [onScratchpad, setOnScratchpad] = useState<boolean>(false);
   // Right-click on a row opens the same menu as its ⋮ button: one menu, two ways in.
   const [menuOpen, setMenuOpen] = useState<boolean>(false);
   return (
@@ -68,7 +71,7 @@ function MemberRowView({ row, isActive, blocks, via, openChat, openFiles, onEdit
         <Tooltip>
           <TooltipTrigger asChild>
             <SidebarMenuButton
-              className={cn(rowClass(isActive), 'min-w-0 flex-1 h-auto min-h-[44px] pr-[2px]')}
+              className={cn(rowClass(isActive), ROW_HEIGHT, 'min-w-0 flex-1 pr-[2px]')}
               onClick={openChat ?? undefined}
               aria-current={isActive ? 'page' : undefined}
               data-testid={`member-row-${member.username}`}
@@ -82,14 +85,8 @@ function MemberRowView({ row, isActive, blocks, via, openChat, openFiles, onEdit
                   <MemberAvatar username={member.username} name={name} />
                   {contact !== undefined && <PeerPresenceDot isOnline={contact.isOnline} isConnected={contact.isConnected} connectionPath={contact.connectionPath} paused={paused} announce={false} />}
                 </div>
-                <span className="flex min-w-0 flex-1 flex-col">
-                  <span className="min-w-0 truncate" data-testid="member-name">{name}</span>
-                  {contact !== undefined && <PresenceWords isOnline={contact.isOnline} isConnected={contact.isConnected} connectionPath={contact.connectionPath} paused={paused} />}
-                  <span aria-hidden="true" className="min-w-0">
-                    {via !== null && <span className="block min-w-0 truncate text-xs text-muted-foreground" data-testid="member-access-via">via {via}</span>}
-                    {isSelf && <OwnScratchpadHint />}
-                  </span>
-                </span>
+                <span className="min-w-0 flex-1 truncate" data-testid="member-name">{name}</span>
+                {contact !== undefined && <PresenceWords isOnline={contact.isOnline} isConnected={contact.isConnected} connectionPath={contact.connectionPath} paused={paused} />}
                 <span className={TRAILING}>
                   {paused && <span aria-hidden="true" className="shrink-0 text-xs text-muted-foreground">{PAUSE_COPY.statusLabel}</span>}
                   {unread > 0 && (
@@ -98,19 +95,24 @@ function MemberRowView({ row, isActive, blocks, via, openChat, openFiles, onEdit
                       <span className="sr-only"> unread messages</span>
                     </Badge>
                   )}
+                  {isSelf && <OwnScratchpadMark onPoint={setOnScratchpad} />}
                   <RoleIcon holder={member} />
                 </span>
-                <span className="sr-only">{[via === null ? null : `via ${via}`, isSelf ? 'Your scratchpad' : null].filter(Boolean).join(', ')}</span>
               </div>
             </SidebarMenuButton>
           </TooltipTrigger>
           {/* To the side, never above: a card on top of its row lies across the rows above it, and
               the pointer then cannot reach them (see check-chat-polish-geometry). */}
           <TooltipContent side="right" align="center" sideOffset={8}>
-            <p>{name} · <RoleName holder={member} /></p>
-            {member.username && <p className="text-xs text-muted-foreground">@{member.username}</p>}
-            {member.title && <p className="text-xs">{member.title}</p>}
-            {member.email && <p className="text-xs text-muted-foreground">{member.email}</p>}
+            {onScratchpad ? <p>{OWN_SCRATCHPAD}</p> : (
+              <>
+                <p>{name} · <RoleName holder={member} /></p>
+                {isSelf && <p className="text-xs">{OWN_SCRATCHPAD}</p>}
+                {member.username && <p className="text-xs text-muted-foreground">@{member.username}</p>}
+                {member.title && <p className="text-xs">{member.title}</p>}
+                {member.email && <p className="text-xs text-muted-foreground">{member.email}</p>}
+              </>
+            )}
           </TooltipContent>
         </Tooltip>
         {/* The slot is kept on your own row too, so every role icon sits in one column. */}
@@ -125,6 +127,8 @@ function MemberRowView({ row, isActive, blocks, via, openChat, openFiles, onEdit
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end">
               <MemberActionItems
+                // Where Remove is yours to use, its blocked note already says it (inheritedRemoveReason): once is enough.
+                accessFrom={via === null || blocks.remove === null ? undefined : accessFromLabel(via)}
                 blocks={blocksForMember(blocks, via)}
                 onOpenFiles={openFiles}
                 pause={pause === undefined ? undefined : { displayName: name, binding: pause }}

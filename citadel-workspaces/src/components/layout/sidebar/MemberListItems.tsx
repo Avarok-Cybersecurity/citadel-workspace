@@ -7,7 +7,9 @@ import { SidebarMenuItem, SidebarMenuButton } from '@/components/ui/sidebar';
 import type { WorkspaceMember } from '@/types/workspace-entities';
 import type { MemberActionBlocks } from './member-actions-gate';
 import type { MemberRow } from './use-member-dedupe';
+import { cn } from '@/lib/utils';
 import { MemberListRow } from './MemberListRow';
+import { ROW_HEIGHT } from './sidebar-row-layout';
 
 interface MemberListItemsProps {
   /** The rows to draw, in order. */
@@ -51,7 +53,7 @@ export function MemberListItems({
       ))}
       {total > rows.length && (
         <SidebarMenuItem>
-          <SidebarMenuButton onClick={onShowAllMembers} data-testid="members-view-all" className="text-primary-accent hover:bg-primary-accent/15 hover:text-foreground transition-colors min-h-[44px]">
+          <SidebarMenuButton onClick={onShowAllMembers} data-testid="members-view-all" className={cn('text-primary-accent hover:bg-primary-accent/15 hover:text-foreground transition-colors', ROW_HEIGHT)}>
             <Users className="h-4 w-4 mr-2" />View all {total} members
           </SidebarMenuButton>
         </SidebarMenuItem>

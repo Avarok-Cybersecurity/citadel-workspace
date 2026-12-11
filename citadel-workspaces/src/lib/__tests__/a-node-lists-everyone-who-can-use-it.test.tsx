@@ -70,11 +70,6 @@ describe('a sidebar member row', () => {
     );
   }
 
-  it('says where an inherited member comes from', () => {
-    rows([member('john'), member('thomas', 'workspace-root')]);
-    expect(screen.getAllByTestId('member-access-via').map((e) => e.textContent)).toEqual(['via mac2']);
-  });
-
   it('offers Remove for a direct member and not for an inherited one', () => {
     rows([member('john'), member('thomas', 'workspace-root')]);
     fireEvent.keyDown(screen.getByRole('button', { name: 'Actions for thomas' }), { key: 'Enter' });
@@ -102,7 +97,7 @@ describe('an admin member row', () => {
     const remove: HTMLElement = row('mac2');
     expect(remove).toBeDisabled();
     expect(remove).toHaveAttribute('aria-label', inheritedRemoveReason('mac2'));
-    expect(screen.getByTestId('member-access-via-thomas')).toHaveTextContent('via mac2');
+    expect(screen.getByTestId('member-access-via-thomas')).toHaveTextContent('Access from mac2');
   });
 
   it('removes a direct member as before', () => {

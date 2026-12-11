@@ -6,6 +6,13 @@
  * is the second, where every name starts. Checked by geometry: checks-sidebar-people.mjs.
  */
 
+/**
+ * One thin line, the same for a member, a contact, a group and "View all": 32px where there is a
+ * mouse, 44px where there is a finger. In px, because the root font is 14px. The media query is the
+ * one styles/touch-controls.css uses.
+ */
+export const ROW_HEIGHT: string = 'h-auto min-h-[32px] py-1 max-md:min-h-[44px] [@media(pointer:coarse)]:min-h-[44px]';
+
 /** The avatar column. Anything wider moves the name off the shared edge. */
 export const AVATAR_BOX: string = 'h-6 w-6 shrink-0';
 
@@ -13,8 +20,8 @@ export const AVATAR_BOX: string = 'h-6 w-6 shrink-0';
 export const ROW_GAP: string = 'gap-2';
 
 /**
- * Badge and role chip, close together and close to the name, which keeps the room: sixteen characters
- * fit beside both in the default sidebar (224px), in Safari's and Linux's wider system fonts as well.
+ * Badge, scratchpad icon and role chip, close together and close to the name, which keeps the room: sixteen
+ * characters fit beside badge and chip in the default sidebar (224px), in Safari's and Linux's wider system fonts as well.
  */
 export const TRAILING: string = '-ml-1 flex shrink-0 items-center gap-1';
 

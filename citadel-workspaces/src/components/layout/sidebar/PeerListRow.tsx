@@ -18,7 +18,7 @@ import { PeerRowPauseMenu, type PeerRowPause } from "./PeerRowPauseMenu";
 import { MemberAvatar } from '@/components/shared/MemberAvatar';
 import { formatUnreadCount } from '@/lib/format-unread';
 import { cn } from '@/lib/utils';
-import { AVATAR_BOX, ROOM_FOR_ACTIONS, ROW_GAP, UNREAD_BADGE } from './sidebar-row-layout';
+import { AVATAR_BOX, ROOM_FOR_ACTIONS, ROW_GAP, ROW_HEIGHT, UNREAD_BADGE } from './sidebar-row-layout';
 
 interface PeerListRowProps {
   cid: string;
@@ -80,7 +80,7 @@ export function PeerListRow({
         // exists only as a background is invisible to a screen reader and to
         // anyone who cannot separate these two purples.
         aria-current={isActive ? 'page' : undefined}
-        className={cn(rowClass(isActive), 'h-8 py-1', pause && ROOM_FOR_ACTIONS)}
+        className={cn(rowClass(isActive), ROW_HEIGHT, pause && ROOM_FOR_ACTIONS)}
       >
         <div className={cn('flex w-full items-center', ROW_GAP)}>
           {/* Avatar with status indicator */}

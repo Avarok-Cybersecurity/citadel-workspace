@@ -8,7 +8,7 @@
  * under the items instead, each distinct sentence once.
  */
 import { FolderOpen, Shield } from 'lucide-react';
-import { DropdownMenuItem, DropdownMenuSeparator } from '@/components/ui/dropdown-menu';
+import { DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator } from '@/components/ui/dropdown-menu';
 import type { MemberActionBlocks } from './member-actions-gate';
 import { PauseMenuItems, type PeerRowPause } from './PeerRowPauseMenu';
 
@@ -21,16 +21,21 @@ interface MemberActionItemsProps {
   onRemoveMember: () => void;
   /** Pause or Resume the connection: contacts only, and only on the sidebar's member row. */
   pause?: { displayName: string; binding: PeerRowPause };
+  /** Where their access comes from (`accessFromLabel`), for a row that does not say it. */
+  accessFrom?: string;
 }
 
 export function MemberActionItems({
-  blocks, onOpenFiles, onManagePermissions, onEditMember, onRemoveMember, pause,
+  blocks, onOpenFiles, onManagePermissions, onEditMember, onRemoveMember, pause, accessFrom,
 }: MemberActionItemsProps): JSX.Element {
   const reasons: string[] = [...new Set(
     [blocks.managePermissions, blocks.changeRole, blocks.remove].filter((r: string | null): r is string => r !== null),
   )];
   return (
     <>
+      {accessFrom !== undefined && (
+        <DropdownMenuLabel className="max-w-[16rem] truncate py-1 text-xs font-normal text-muted-foreground" data-testid="member-menu-access-from">{accessFrom}</DropdownMenuLabel>
+      )}
       {onOpenFiles !== null && (
         <>
           <DropdownMenuItem onClick={onOpenFiles} data-testid="member-open-files">

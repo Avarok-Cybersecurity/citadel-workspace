@@ -18,7 +18,7 @@ import { Badge } from '@/components/ui/badge';
 import { formatUnreadCount } from '@/lib/format-unread';
 import { OwnScratchpadHint } from '@/components/scratchpad/OwnScratchpadHint';
 import { MemberRoleBadge } from '@/components/shared/MemberRoleBadge';
-import { blocksForMember } from '@/lib/member-access';
+import { blocksForMember, accessFromLabel } from '@/lib/member-access';
 import { usePeerPause, type PeerPauseBinding } from '@/components/p2p/hooks/use-peer-pause';
 import { MemberActionItems } from './MemberActionItems';
 import type { MemberActionBlocks } from './member-actions-gate';
@@ -86,7 +86,7 @@ function AllMembersRowView({ row, currentUsername, blocks, nameOfLevel, onManage
       <div className="min-w-0 flex-1 break-words">
         <p className="text-foreground font-medium">{name}</p>
         {presence !== null && <PresenceWords {...presence} />}
-        {member.accessVia !== undefined && <p className="text-xs text-muted-foreground" data-testid="member-access-via">via {nameOfLevel(member.accessVia)}</p>}
+        {member.accessVia !== undefined && <p className="text-xs text-muted-foreground" data-testid="member-access-via">{accessFromLabel(nameOfLevel(member.accessVia))}</p>}
         {member.username && <p className="text-sm text-muted-foreground">@{member.username}</p>}
         {!hasMenu && <OwnScratchpadHint />}
         {member.title && <p className="text-xs text-foreground/80" data-testid="member-title">{member.title}</p>}

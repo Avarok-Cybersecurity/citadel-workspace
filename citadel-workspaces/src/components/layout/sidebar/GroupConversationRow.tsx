@@ -12,7 +12,7 @@ import type { GroupConversation } from '@/types/group';
 import { formatUnreadCount } from '@/lib/format-unread';
 import { cn } from '@/lib/utils';
 import { GroupAvatar } from './GroupAvatar';
-import { ROOM_FOR_ACTIONS, ROW_GAP, UNREAD_BADGE } from './sidebar-row-layout';
+import { ROOM_FOR_ACTIONS, ROW_GAP, ROW_HEIGHT, UNREAD_BADGE } from './sidebar-row-layout';
 
 interface GroupConversationRowProps {
   group: GroupConversation;
@@ -41,7 +41,7 @@ export function GroupConversationRow({
         aria-current={isActive ? 'page' : undefined}
         // White belongs on a primary fill, not on the page: see selected-states-do-not-borrow-a-solid-fills-foreground.test.ts.
         // No ⋮ here, but its room is kept, so the unread counts stay in one column.
-        className={cn(rowClass(isActive), 'h-9 py-1', ROOM_FOR_ACTIONS)}
+        className={cn(rowClass(isActive), ROW_HEIGHT, ROOM_FOR_ACTIONS)}
       >
         <div className={cn('flex w-full items-center', ROW_GAP)}>
           <GroupAvatar memberCount={memberCount} />

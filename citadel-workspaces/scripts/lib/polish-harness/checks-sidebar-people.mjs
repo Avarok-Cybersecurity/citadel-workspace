@@ -4,13 +4,14 @@
  * small to tap, or a tap on the chip that lands on nothing.
  */
 import { strict as assert } from 'node:assert';
+import { newParityContext } from '../ci-parity.mjs';
 
 const ROWS = '[data-sidebar="menu-button"][data-testid^="member-row-"]';
 const overlaps = (a, b) => a.x < b.x + b.width - 0.5 && b.x < a.x + a.width - 0.5 && a.y < b.y + b.height - 0.5 && b.y < a.y + a.height - 0.5;
 const inside = (inner, outer) => inner.x >= outer.x - 0.5 && inner.y >= outer.y - 0.5 && inner.x + inner.width <= outer.x + outer.width + 0.5 && inner.y + inner.height <= outer.y + outer.height + 0.5;
 const centre = (box) => ({ x: box.x + box.width / 2, y: box.y + box.height / 2 });
 
-/** Name, unread badge, role chip and ⋮ never overlap; the chip is whole; the ⋮ is 24px; the row 44px. */
+/** Name, unread badge, scratchpad icon, role chip and ⋮ never overlap; the chip is whole; the ⋮ is 24px. */
 async function aMemberRowKeepsItsPartsApart({ page, url }) {
   await page.goto(url('sidebar-people'));
   const rows = page.locator(ROWS);
@@ -22,13 +23,14 @@ async function aMemberRowKeepsItsPartsApart({ page, url }) {
     const item = row.locator('xpath=ancestor::li[1]');
     const id = await row.getAttribute('data-testid');
     const rowBox = await row.boundingBox();
-    assert.ok(rowBox.height >= 44 - 0.5, `${id} is ${rowBox.height}px tall, under 44px`);
     // A row without unread has no badge: ask only when one is drawn, since boundingBox() on a
     // locator that matches nothing waits out the default timeout (30s a row) before it gives up.
     const badge = row.locator('[data-testid^="member-unread-"]');
+    const mark = row.getByTestId('own-scratchpad-mark');
     const parts = {
       name: await row.getByTestId('member-name').boundingBox(),
       badge: (await badge.count()) > 0 ? await badge.boundingBox() : null,
+      mark: (await mark.count()) > 0 ? await mark.boundingBox() : null,
       chip: await row.locator('[role="img"][data-role]').boundingBox(),
       menu: await item.locator('[data-testid^="member-menu-"], [data-testid="member-actions-slot"]').boundingBox(),
     };
@@ -145,7 +147,7 @@ async function everyRowSharesTheSameEdges({ page, url }) {
   }
 }
 
-/** Sixteen characters, a single-digit badge, a role chip and a ⋮: the name is whole, the "via" line gives way. */
+/** Sixteen characters, a single-digit badge, a role chip and a ⋮: the name is whole. */
 async function aSixteenCharacterNameIsWhole({ page, url }) {
   await page.goto(url('sidebar-people-names'));
   const row = page.locator(`${ROWS}[data-testid="member-row-alejandro"]`);
@@ -157,8 +159,68 @@ async function aSixteenCharacterNameIsWhole({ page, url }) {
   await eachSidebar(page, async (at) => {
     const short = await name.evaluate(cut);
     assert.ok(short <= 0, `"Alejandro Torres" is cut by ${short}px in a ${at} sidebar`);
-    assert.ok(await row.getByTestId('member-access-via').evaluate(cut) > 0, 'the long "via" line is not the one that gives way');
   });
 }
 
-export const SIDEBAR_PEOPLE_CHECKS = { everyRowSharesTheSameEdges, aSixteenCharacterNameIsWhole, aMemberRowKeepsItsPartsApart, theChipIsPartOfTheRowAndTheMenuIsNot, eachPersonIsListedOnceInOrder, theCapAndTheEmptyLine };
+const ANY_ROW = '[data-sidebar="menu-button"]:is([data-testid^="member-row-"], [data-testid^="peer-row-"], [data-testid^="group-row-"], [data-testid="members-view-all"])';
+
+/** One line: every row as tall as every other, the name one line high, and only the name ever cut. */
+async function measureThinRows(page, scenario, height) {
+  await page.locator(ROWS).first().waitFor({ state: 'visible' });
+  await eachSidebar(page, async (at) => {
+    const rows = await page.locator(ANY_ROW).evaluateAll((els) => els.map((el) => {
+      const box = el.getBoundingClientRect();
+      const name = el.querySelector('[data-testid$="-name"]');
+      const cut = [...el.querySelectorAll('[role="img"], [data-testid^="member-unread-"]')].filter((part) => {
+        const b = part.getBoundingClientRect();
+        return b.left < box.left - 0.5 || b.right > box.right + 0.5 || part.scrollWidth > part.clientWidth + 1;
+      }).map((part) => part.getAttribute('aria-label') ?? part.textContent);
+      return { id: el.getAttribute('data-testid'), height: box.height, lines: name === null ? 1 : name.getBoundingClientRect().height / parseFloat(getComputedStyle(name).lineHeight), cut };
+    }));
+    for (const row of rows) {
+      assert.ok(Math.abs(row.height - height) <= 0.5, `${scenario} at ${at}: ${row.id} is ${row.height}px tall, not ${height}px`);
+      assert.ok(row.lines <= 1.1, `${scenario} at ${at}: ${row.id}'s name takes ${row.lines} lines`);
+      assert.deepEqual(row.cut, [], `${scenario} at ${at}: ${row.id} cuts a badge`);
+    }
+  });
+}
+
+/** 32px with a mouse on a wide screen; 44px on a phone, and on a wide screen with a finger. */
+async function everyRowIsOneThinLine({ page, url, viewport }) {
+  const scenarios = ['sidebar-people', 'sidebar-people-names', 'sidebar-people-via', 'sidebar-people-forty'];
+  for (const scenario of scenarios) {
+    await page.goto(url(scenario));
+    await measureThinRows(page, scenario, viewport.width < 768 ? 44 : 32);
+  }
+  if (viewport.width < 768 || page.context().browser().browserType().name() !== 'chromium') return;
+  const touch = await newParityContext(page.context().browser(), { viewport, hasTouch: true, isMobile: true, reducedMotion: 'reduce' });
+  try {
+    const finger = await touch.newPage();
+    await finger.goto(url('sidebar-people-via'));
+    await measureThinRows(finger, 'sidebar-people-via under a finger', 44);
+  } finally { await touch.close(); }
+}
+
+/** Your scratchpad's icon: its words alone under the pointer, beside your name on keyboard focus; on no other row. */
+async function yourScratchpadIsAnIconWithWords({ page, url }) {
+  await page.goto(url('sidebar-people-via'));
+  const row = page.getByTestId('member-row-thomas');
+  await row.waitFor({ state: 'visible' });
+  assert.equal(await page.getByTestId('own-scratchpad-mark').count(), 1);
+  assert.equal(await page.getByText(/scratchpad|avarok/i).count(), 0, 'a row still writes out the scratchpad or where access comes from');
+  const tip = page.getByRole('tooltip');
+  await row.getByTestId('own-scratchpad-mark').hover();
+  await tip.waitFor({ state: 'attached', timeout: 3000 });
+  assert.equal(await tip.textContent(), 'Your scratchpad');
+  // In steps: the tooltip stays open for a pointer that may be on its way to it, and one jump is one event.
+  await page.mouse.move(8, 780, { steps: 8 });
+  await tip.waitFor({ state: 'detached', timeout: 3000 });
+  // Focus from the keyboard: land on the next control, then Shift+Tab back onto the row.
+  await page.getByTestId('member-row-thomas-mobile').focus();
+  // Safari's plain Tab skips buttons; Option+Tab is how its keyboard users reach them.
+  await page.keyboard.press(page.context().browser().browserType().name() === 'webkit' ? 'Alt+Shift+Tab' : 'Shift+Tab');
+  assert.ok(await row.evaluate((el) => el === document.activeElement), 'Shift+Tab did not reach your row');
+  await page.waitForFunction(() => /Thomas Braun.*Your scratchpad/.test(document.querySelector('[role="tooltip"]')?.textContent ?? ''), null, { timeout: 3000 });
+}
+
+export const SIDEBAR_PEOPLE_CHECKS = { everyRowIsOneThinLine, yourScratchpadIsAnIconWithWords, everyRowSharesTheSameEdges, aSixteenCharacterNameIsWhole, aMemberRowKeepsItsPartsApart, theChipIsPartOfTheRowAndTheMenuIsNot, eachPersonIsListedOnceInOrder, theCapAndTheEmptyLine };
