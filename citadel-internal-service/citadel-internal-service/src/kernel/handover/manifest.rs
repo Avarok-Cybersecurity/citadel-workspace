@@ -99,9 +99,10 @@ impl Manifest {
     }
 
     /// The incoming records newer than what this agent has stamped: what an import writes.
-    /// An older one is superseded, and is left alone. An equal one is the same write, left alone
-    /// unless this agent no longer holds what it stamped for it (`stored`): a kept session the
-    /// installed agent holds in memory only is gone after a restart, and is written again.
+    /// An older one is superseded, and is left alone. An equal one is the same write, and whatever
+    /// this agent did to it since is newer: a page that closed before it had the first mirror
+    /// gives back the same records again. Only a kept session that is not in `stored` is written
+    /// again: the installed agent holds those in memory, and a restart lost it.
     pub(crate) fn newer<'a>(
         &self,
         incoming: &'a [AccountRecord],
@@ -113,7 +114,9 @@ impl Manifest {
             .filter(|record| match stamps.get(&record.key) {
                 None => true,
                 Some(stamp) if record.generation == stamp.generation => {
-                    digest(stored.get(&record.key).map(Vec::as_slice)) != stamp.digest
+                    matches!(record.key, AccountRecordKey::KeptSession { .. })
+                        && stamp.digest.is_some()
+                        && !stored.contains_key(&record.key)
                 }
                 Some(stamp) => record.generation > stamp.generation,
             })

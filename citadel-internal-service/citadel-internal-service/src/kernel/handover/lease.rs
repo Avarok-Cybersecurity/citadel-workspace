@@ -6,6 +6,21 @@ fn generation(lease: Option<WriterLease>) -> u64 {
     lease.map_or(0, |lease| lease.generation)
 }
 
+/// The generation `me` takes a lease at: above every one known, and from the clock, which the
+/// agents of one computer share. Counted alone it would say nothing between two leases taken
+/// without knowledge of each other, as where an agent takes the accounts and the page never
+/// hears that it did, or where two browsers do: what was written under one would pass for the
+/// same write as, or a later one than, what was written under the other. The installed agent's
+/// are odd and the in-page agent's even, so no two are equal.
+fn next_generation(known: u64, me: LeaseHolder, now_ms: u64) -> u64 {
+    let after = (known + 1).max(now_ms);
+    let mine = match me {
+        LeaseHolder::InstalledAgent => 1,
+        LeaseHolder::InPageAgent => 0,
+    };
+    after + u64::from(after % 2 != mine)
+}
+
 /// `me` starts as the writer by itself (the in-page agent starting as the active agent).
 /// Refused, with the lease in the way, while another holder's lease is unexpired.
 pub(crate) fn claim(
@@ -18,7 +33,7 @@ pub(crate) fn claim(
         Some(held) if held.holder != me && held.expires_at_ms > now_ms => Err(held),
         _ => Ok(WriterLease {
             holder: me,
-            generation: generation(known) + 1,
+            generation: next_generation(generation(known), me, now_ms),
             expires_at_ms: now_ms.saturating_add(ttl_ms),
         }),
     }
@@ -35,7 +50,7 @@ pub(crate) fn hand_over(
 ) -> WriterLease {
     WriterLease {
         holder: me,
-        generation: generation(known).max(generation(incoming)) + 1,
+        generation: next_generation(generation(known).max(generation(incoming)), me, now_ms),
         expires_at_ms: now_ms.saturating_add(ttl_ms),
     }
 }

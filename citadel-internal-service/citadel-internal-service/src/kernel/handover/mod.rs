@@ -8,6 +8,7 @@
 //!   standby; respond.rs: the three requests, answered the same way by both.
 //! - The files follow the records, by kernel/kept_files.
 
+mod hosting;
 mod kernel_side;
 mod lease;
 mod manifest;
@@ -17,6 +18,7 @@ mod respond;
 mod side;
 mod standby;
 mod takeover;
+mod unsent;
 
 use citadel_internal_service_types::{HandoverRefusal, LeaseHolder};
 

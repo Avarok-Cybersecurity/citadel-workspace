@@ -6,7 +6,7 @@ use super::kernel_side::{identity_port, vault_port, HeldVault};
 use super::manifest::{digest, RecordDigest};
 use super::manifest_store::{manifest_store_for, ManifestStore};
 use super::ports::{
-    store_error, AccountsPort, BoxFuture, MailboxKeysPort, RecordPort, SinglePort, Stored,
+    store_error, AccountsPort, BoxFuture, MailboxKeysPort, RecordPort, SinglePort, Stored, Unsent,
 };
 use super::side::HandoverSide;
 use super::Refusal;
@@ -67,6 +67,7 @@ impl Standby {
                     backend: handler,
                     me: ME,
                     files: keep.as_ref().map(|keep| keep.files.clone()),
+                    unsent: Unsent::Replaced,
                 }),
                 Arc::new(Shelf(shelf)),
                 identity_port(crate::kernel::identity::identity_store_for(&backend)?),

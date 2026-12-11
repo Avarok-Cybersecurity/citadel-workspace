@@ -3,6 +3,7 @@
 //! in-page agent's store-only standby.
 
 use super::manifest::{digest, RecordDigest};
+use super::unsent::UnsentRows;
 use super::Refusal;
 use crate::kernel::files::AgentFiles;
 use crate::kernel::kept_files::accounts::Accounts;
@@ -32,8 +33,8 @@ pub(crate) trait RecordPort: Send + Sync {
         key: AccountRecordKey,
         bytes: Option<Vec<u8>>,
     ) -> Result<RecordDigest, Refusal>;
-    /// This agent is about to go on from the last copy of what the other one had, unasked.
-    async fn taken_over(&self) -> Result<(), Refusal> {
+    /// The accounts here may be behind what another agent did with them.
+    async fn may_be_behind(&self) -> Result<(), Refusal> {
         Ok(())
     }
 }
@@ -47,12 +48,22 @@ pub(crate) fn accounts_of_this_device(held: &[CNACMetadata]) -> Vec<u64> {
         .collect()
 }
 
+/// What becomes of the messages an account still had to send here when a record of it is taken.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Unsent {
+    /// Kept beside the record's own: this agent ran the account.
+    Kept,
+    /// Gone with the rest: this store only follows the other agent's.
+    Replaced,
+}
+
 /// The SDK's account files, through the account manager's backend. The files an account received
 /// go with it, from the agent `me`, when that keeps any.
 pub(crate) struct AccountsPort<R: Ratchet> {
     pub backend: PersistenceHandler<R, R>,
     pub me: LeaseHolder,
     pub files: Option<Arc<dyn AgentFiles>>,
+    pub unsent: Unsent,
 }
 
 impl<R: Ratchet> AccountsPort<R> {
@@ -103,6 +114,10 @@ impl<R: Ratchet> RecordPort for AccountsPort<R> {
         };
         match bytes {
             Some(bytes) => {
+                let unsent = match self.unsent {
+                    Unsent::Kept => Some(UnsentRows::of(&self.backend, cid).await?),
+                    Unsent::Replaced => None,
+                };
                 let adopted = self
                     .backend
                     .adopt_account_record(bytes)
@@ -110,6 +125,9 @@ impl<R: Ratchet> RecordPort for AccountsPort<R> {
                     .map_err(store_error)?;
                 if adopted != cid {
                     return Err(store_error("an account record filed under another CID"));
+                }
+                if let Some(rows) = unsent {
+                    rows.put_back(&self.backend, cid).await?;
                 }
                 let now = self
                     .backend

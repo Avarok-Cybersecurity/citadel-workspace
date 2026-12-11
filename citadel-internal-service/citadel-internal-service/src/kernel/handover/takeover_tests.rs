@@ -6,7 +6,7 @@ use super::super::manifest_store::{ManifestStore, MemoryManifest};
 use super::super::side::HandoverSide;
 use super::*;
 use citadel_internal_service_types::LeaseHolder::{InPageAgent, InstalledAgent};
-use citadel_internal_service_types::{LeaseHolder, WriterLease};
+use citadel_internal_service_types::{AccountRecords, LeaseHolder, LeaseIntent, WriterLease};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
 
@@ -34,7 +34,7 @@ impl RecordPort for Told {
     ) -> Result<RecordDigest, Refusal> {
         Err(store_error("nothing is written here"))
     }
-    async fn taken_over(&self) -> Result<(), Refusal> {
+    async fn may_be_behind(&self) -> Result<(), Refusal> {
         let _before = self.times.fetch_add(1, Ordering::SeqCst);
         match self.fails {
             true => Err(store_error("the disk is full")),
@@ -92,4 +92,102 @@ async fn without_the_word_there_is_no_takeover() {
     });
     let done = claimed(&port, InstalledAgent, NOW - 1).await;
     assert_eq!(done, (false, InstalledAgent));
+}
+
+fn lease_of(holder: LeaseHolder, until: u64) -> Option<WriterLease> {
+    Some(WriterLease {
+        holder,
+        generation: 1,
+        expires_at_ms: until,
+    })
+}
+
+/// Any port but `Told` has no word to leave, so one is enough for `me` with `lease`.
+async fn side_of(me: LeaseHolder, lease: Option<WriterLease>, port: &Arc<Told>) -> HandoverSide {
+    let manifest = Arc::new(MemoryManifest::default());
+    let mut had = Manifest::default();
+    had.lease = lease;
+    let bytes = serde_json::to_vec(&had).unwrap();
+    manifest.save(bytes).await.unwrap();
+    HandoverSide {
+        me,
+        ports: vec![port.clone()],
+        manifest,
+    }
+}
+
+async fn taken_from(
+    holder: LeaseHolder,
+    intent: LeaseIntent,
+    port: &Arc<Told>,
+) -> (bool, Option<WriterLease>) {
+    let side = side_of(InstalledAgent, None, port).await;
+    let records = AccountRecords {
+        lease: lease_of(holder, NOW + 1),
+        records: Vec::new(),
+    };
+    let done = side.import(records, intent, NOW).await.is_ok();
+    (done, side.lease().await.unwrap())
+}
+
+/// The other agent went on from a copy of these accounts: what this one did after it is in no
+/// record that comes back (a message its peer holds an id of, one it acknowledged).
+#[tokio::test]
+async fn accounts_that_come_back_from_the_other_agent_may_be_behind() {
+    let take = LeaseIntent::TakeLease { ttl_ms: 1_000 };
+    let port = Arc::new(Told::default());
+    let (done, lease) = taken_from(InPageAgent, take, &port).await;
+    assert!(done && lease.is_some_and(|l| l.holder == InstalledAgent));
+    assert_eq!(port.times.load(Ordering::SeqCst), 1);
+
+    let untold = Arc::new(Told::default());
+    let _mirrored = taken_from(InPageAgent, LeaseIntent::FollowLease, &untold).await;
+    let _its_own = taken_from(InstalledAgent, take, &untold).await;
+    assert_eq!(untold.times.load(Ordering::SeqCst), 0);
+
+    let port = Arc::new(Told {
+        fails: true,
+        ..Told::default()
+    });
+    assert_eq!(taken_from(InPageAgent, take, &port).await, (false, None));
+}
+
+/// Exported to be taken, not to be followed: should the other agent not say that it has them,
+/// this one goes on, and the other may have begun.
+#[tokio::test]
+async fn an_in_page_agent_that_handed_its_accounts_over_may_be_behind() {
+    for (holder, renew, told) in [
+        (InPageAgent, None, 1),
+        (InPageAgent, Some(1_000), 0),
+        (InstalledAgent, None, 0),
+    ] {
+        let port = Arc::new(Told::default());
+        let side = side_of(InPageAgent, lease_of(holder, NOW + 1), &port).await;
+        let _records = side.export(renew, NOW).await.unwrap();
+        assert_eq!(
+            port.times.load(Ordering::SeqCst),
+            told,
+            "{holder:?} {renew:?}"
+        );
+    }
+}
+
+#[tokio::test]
+async fn an_installed_agent_whose_lease_ran_out_was_away() {
+    for (lease, told) in [
+        (lease_of(InstalledAgent, NOW), 1),
+        (lease_of(InstalledAgent, NOW + 1), 0),
+        (lease_of(InPageAgent, NOW + 1), 1),
+        (None, 0),
+    ] {
+        let port = Arc::new(Told::default());
+        let side = side_of(InstalledAgent, lease, &port).await;
+        side.was_away(NOW).await.unwrap();
+        assert_eq!(port.times.load(Ordering::SeqCst), told, "{lease:?}");
+    }
+    let port = Arc::new(Told::default());
+    let side = side_of(InstalledAgent, None, &port).await;
+    side.manifest.save(b"torn".to_vec()).await.unwrap();
+    side.was_away(NOW).await.unwrap();
+    assert_eq!(port.times.load(Ordering::SeqCst), 1, "no telling");
 }

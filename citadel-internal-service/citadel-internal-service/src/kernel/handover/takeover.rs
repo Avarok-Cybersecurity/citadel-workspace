@@ -13,7 +13,7 @@ use citadel_internal_service_types::AccountRecordKey;
 use citadel_sdk::prelude::{PersistenceHandler, Ratchet};
 
 /// Where an account's own LocalDB values are: the SDK's `backend_kv_store` keeps them here.
-const NO_PEER: u64 = 0;
+pub(super) const NO_PEER: u64 = 0;
 pub(crate) const VALUES: &str = "_INTERNAL_DATA_MAP";
 
 /// No record of its own: only the word, beside the accounts'.
@@ -37,7 +37,7 @@ impl<R: Ratchet> RecordPort for BehindPort<R> {
         Err(store_error("no record is written here"))
     }
 
-    async fn taken_over(&self) -> Result<(), Refusal> {
+    async fn may_be_behind(&self) -> Result<(), Refusal> {
         let held = self.0.get_clients_metadata(None).await;
         for cid in accounts_of_this_device(&held.map_err(store_error)?) {
             let key = store_is_behind_key(cid);

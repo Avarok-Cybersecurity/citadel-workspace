@@ -4,9 +4,10 @@
 use super::manifest::{digest, RecordDigest};
 use super::manifest_store::manifest_store_for;
 use super::ports::{
-    store_error, AccountsPort, BoxFuture, MailboxKeysPort, RecordPort, SinglePort, Stored,
+    store_error, AccountsPort, BoxFuture, MailboxKeysPort, RecordPort, SinglePort, Stored, Unsent,
 };
 use super::side::HandoverSide;
+use super::takeover::BehindPort;
 use super::{Refusal, THIS_AGENT};
 use crate::kernel::kept_sessions::{record, restore_handed_over};
 use crate::kernel::revfs_seed::Vault;
@@ -31,7 +32,9 @@ impl<T: IOInterface + Sync, R: Ratchet> CitadelWorkspaceService<T, R> {
                 backend: manager.get_persistence_handler().clone(),
                 me: THIS_AGENT,
                 files: self.files().ok(),
+                unsent: Unsent::Kept,
             }),
+            Arc::new(BehindPort(manager.get_persistence_handler().clone())),
             Arc::new(LiveSessions(self.clone())),
             identity_port(
                 crate::kernel::identity::identity_store_for(&backend).map_err(store_error)?,
