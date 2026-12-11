@@ -29,3 +29,14 @@ fn the_greeting_says_whether_a_native_picker_exists() {
     // Negative control: a build without the dialogs must not claim them.
     assert!(!greeting(false).native_picker);
 }
+
+#[test]
+fn an_agent_that_does_not_say_it_takes_kept_files_takes_none() {
+    let now = greeting(false);
+    assert!(now.takes_kept_files);
+    let mut older = serde_json::to_value(&now).unwrap();
+    let fields = older.as_object_mut().unwrap();
+    fields.remove("takes_kept_files").unwrap();
+    let older: ServiceConnectionAccepted = serde_json::from_value(older).unwrap();
+    assert!(!older.takes_kept_files);
+}

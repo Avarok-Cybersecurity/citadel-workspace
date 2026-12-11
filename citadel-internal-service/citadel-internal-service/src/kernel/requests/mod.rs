@@ -249,9 +249,8 @@ where
         }
         InternalServiceRequest::ExportAccountRecords { .. }
         | InternalServiceRequest::ImportAccountRecords { .. }
-        | InternalServiceRequest::GetWriterLease { .. } => {
-            handover::handle(this, uuid, command).await
-        }
+        | InternalServiceRequest::GetWriterLease { .. }
+        | InternalServiceRequest::KeptFiles { .. } => handover::handle(this, uuid, command).await,
         InternalServiceRequest::UpdateGetStatus { .. }
         | InternalServiceRequest::UpdateCheckNow { .. }
         | InternalServiceRequest::UpdateApply { .. }

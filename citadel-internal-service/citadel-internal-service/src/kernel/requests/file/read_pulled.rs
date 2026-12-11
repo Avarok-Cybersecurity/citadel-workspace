@@ -8,11 +8,13 @@
 //! lie inside the SDK's file-transfer directory. The size limit is checked on the
 //! opened file before any bytes are read.
 
-use super::confinement::{open_confined, Confined};
+use super::confinement::{open_confined, Confined, PULL_REPLACED};
 use super::file_identity::FileIdentity;
 use crate::kernel::conversations::kv::HostKv;
-use crate::kernel::pulled_reads::{plan_chunk, PulledKey};
-use crate::kernel::received_reads::resolve;
+use crate::kernel::files::AgentFiles;
+use crate::kernel::handover::THIS_AGENT;
+use crate::kernel::pulled_reads::{plan_chunk, PulledKey, ReadTicket};
+use crate::kernel::received_reads::{held_elsewhere, resolve, Resolved};
 use crate::kernel::requests::HandledRequestResult;
 use crate::kernel::CitadelWorkspaceService;
 use citadel_internal_service_connector::io_interface::IOInterface;
@@ -31,7 +33,7 @@ use web_time::Instant;
 /// `file_transfer_dir`). The SDK does not expose its directory store, so the
 /// layout is named here; the round-trip test in tests/ proves a real pull
 /// lands inside it.
-const SDK_FILE_TRANSFER_SUBDIR: &str = "transfers";
+pub(crate) const SDK_FILE_TRANSFER_SUBDIR: &str = "transfers";
 
 pub async fn handle<T: IOInterface + Sync, R: Ratchet>(
     this: &CitadelWorkspaceService<T, R>,
@@ -45,6 +47,7 @@ pub async fn handle<T: IOInterface + Sync, R: Ratchet>(
         virtual_directory,
         offset,
         max_len,
+        object_id,
     } = request
     else {
         unreachable!("Should never happen if programmed properly")
@@ -52,6 +55,7 @@ pub async fn handle<T: IOInterface + Sync, R: Ratchet>(
     let key = PulledKey {
         peer_cid,
         virtual_directory,
+        transfer: object_id,
     };
     let response = match read(this, cid, &key, offset, max_len).await {
         Ok((total_size, data)) => {
@@ -88,16 +92,26 @@ async fn read<T: IOInterface + Sync, R: Ratchet>(
     offset: u64,
     max_len: u32,
 ) -> Result<(u64, Vec<u8>), String> {
+    let pull = &key.of_pull();
     let pulled = this
         .server_connection_map
         .read()
         .get(&cid)
-        .is_some_and(|conn| conn.pulled_reads.holds(key));
+        .is_some_and(|conn| conn.pulled_reads.holds(pull));
+    let files = this.files()?;
     let store = HostKv::account(this.host_io(), cid);
-    let source = if !pulled && resolve(&*this.server_connection_map, &store, cid, key).await? {
-        Source::Received
-    } else {
+    let source = if pulled {
         Source::Pull
+    } else {
+        match resolve(&*this.server_connection_map, &store, THIS_AGENT, cid, key).await? {
+            Resolved::Here => Source::Received,
+            Resolved::With(holder) => return Err(held_elsewhere(holder).to_string()),
+            Resolved::Never => Source::Pull,
+        }
+    };
+    let key = match source {
+        Source::Pull => pull,
+        Source::Received => key,
     };
     let ticket = {
         let mut lock = this.server_connection_map.write();
@@ -115,27 +129,15 @@ async fn read<T: IOInterface + Sync, R: Ratchet>(
             Source::Pull => &mut conn.pulled_reads,
             Source::Received => &mut conn.received_reads,
         };
-        table.begin_read(key, offset, max_len, Instant::now())?
+        let now = Instant::now();
+        let recorded = table.recorded(key, now);
+        if recorded.is_some_and(|file| !file.came_by(key.transfer)) {
+            return Err(REPLACED.to_string());
+        }
+        table.begin_read(key, offset, max_len, now)?
     };
     let generation = ticket.generation;
-    let outcome = match sdk_transfer_root(this.remote().account_manager().get_backend_type()) {
-        Ok(root) => crate::rt::spawn_blocking(move || {
-            if source == Source::Received && !ticket.saved.exists() {
-                return Err(GONE.to_string());
-            }
-            read_confined(&root, &ticket.saved, &ticket.identity, offset, max_len).map_err(|e| {
-                if source == Source::Received && e.contains("replaced") {
-                    REPLACED.to_string()
-                } else {
-                    e
-                }
-            })
-        })
-        .await
-        .map_err(|e| format!("the read did not finish: {e}"))
-        .and_then(|read| read),
-        Err(e) => Err(e),
-    };
+    let outcome = from_store(&*files, &ticket, source, offset, max_len).await;
     if let Some(conn) = this.server_connection_map.write().get_mut(&cid) {
         let landed = outcome.as_ref().ok().map(|(_, data)| (offset, data.len()));
         let table = match source {
@@ -147,12 +149,39 @@ async fn read<T: IOInterface + Sync, R: Ratchet>(
     outcome
 }
 
-/// A received file the person deleted or moved from the agent's transfer folder.
-pub(crate) const GONE: &str =
-    "this file is no longer on this computer: it was deleted or moved after it arrived";
+/// The bytes a planned read names, in the words for `source` when they cannot be read.
+async fn from_store(
+    files: &dyn AgentFiles,
+    ticket: &ReadTicket,
+    source: Source,
+    offset: u64,
+    max_len: u32,
+) -> Result<(u64, Vec<u8>), String> {
+    if source == Source::Received && !files.holds(&ticket.file.saved).await {
+        return Err(GONE.to_string());
+    }
+    files
+        .read_received(&ticket.file.saved, &ticket.file.identity, offset, max_len)
+        .await
+        .map_err(|e| match source {
+            Source::Received if e == PULL_REPLACED => REPLACED.to_string(),
+            _ => e,
+        })
+}
+
+/// A received file the person deleted or moved from the agent's transfer folder, or, in a
+/// browser, one that went with its site data.
+pub(crate) const GONE: &str = if cfg!(target_arch = "wasm32") {
+    "this browser no longer has this file: its stored site data was cleared after it arrived"
+} else {
+    "this file is no longer on this computer: it was deleted or moved after it arrived"
+};
 /// A received file whose bytes are not the ones received.
-pub(crate) const REPLACED: &str =
-    "this file was changed or replaced on this computer after it arrived, so it is not opened";
+pub(crate) const REPLACED: &str = if cfg!(target_arch = "wasm32") {
+    "this file was changed in this browser's storage after it arrived, so it is not opened"
+} else {
+    "this file was changed or replaced on this computer after it arrived, so it is not opened"
+};
 
 /// The directory the SDK saves received files under, for `backend`.
 pub(crate) fn sdk_transfer_root(backend: &BackendType) -> Result<PathBuf, String> {

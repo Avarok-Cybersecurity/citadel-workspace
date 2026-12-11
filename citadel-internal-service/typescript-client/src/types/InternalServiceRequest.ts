@@ -13,6 +13,7 @@ import type { ConfigCommand } from "./ConfigCommand";
 import type { ConversationMessage } from "./ConversationMessage";
 import type { FileSource } from "./FileSource";
 import type { IdentityDiscovery } from "./IdentityDiscovery";
+import type { KeptFilesStep } from "./KeptFilesStep";
 import type { LeaseIntent } from "./LeaseIntent";
 import type { LinkPreview } from "./LinkPreview";
 import type { MailboxPosition } from "./MailboxPosition";
@@ -144,7 +145,19 @@ flags: number, payload: Uint8Array, } } | { "MediaClose": { request_id: string, 
  * Use FileSource::Path for direct file paths, or FileSource::PickFileRef
  * to reference a previously picked file via its request_id.
  */
-source: FileSource, cid: bigint, peer_cid: bigint | null, chunk_size: number | null, transfer_type: TransferType, } } | { "StageUploadChunk": { request_id: string, cid: bigint, upload_id: string, file_name: string, total_size: bigint, offset: bigint, data: Uint8Array, } } | { "ReadPulledFileChunk": { request_id: string, cid: bigint, peer_cid: bigint | null, virtual_directory: string, offset: bigint, max_len: number, } } | { "ReceivedFileAction": { request_id: string, cid: bigint, peer_cid: bigint | null, virtual_directory: string, action: ReceivedFileActionKind, } } | { "RespondFileTransfer": { cid: bigint, peer_cid: bigint, object_id: ObjectId, accept: boolean, download_location: string | null, request_id: string, } } | { "DownloadFile": { virtual_directory: string, security_level: SecurityLevel | null, delete_on_pull: boolean, cid: bigint, peer_cid: bigint | null, request_id: string, } } | { "DeleteVirtualFile": { virtual_directory: string, cid: bigint, peer_cid: bigint | null, request_id: string, } } | { "PickFile": { request_id: string, cid: bigint, 
+source: FileSource, cid: bigint, peer_cid: bigint | null, chunk_size: number | null, transfer_type: TransferType, } } | { "StageUploadChunk": { request_id: string, cid: bigint, upload_id: string, file_name: string, total_size: bigint, offset: bigint, data: Uint8Array, } } | { "ReadPulledFileChunk": { request_id: string, cid: bigint, peer_cid: bigint | null, virtual_directory: string, offset: bigint, max_len: number, 
+/**
+ * The transfer that brought a received file, as its offer named it: what is at the path
+ * is refused if another transfer brought it. Absent for a RE-VFS pull, and from a page
+ * that does not know it.
+ */
+object_id?: ObjectId | null, } } | { "ReceivedFileAction": { request_id: string, cid: bigint, peer_cid: bigint | null, virtual_directory: string, action: ReceivedFileActionKind, 
+/**
+ * The transfer that brought a received file, as its offer named it: what is at the path
+ * is refused if another transfer brought it. Absent for a RE-VFS pull, and from a page
+ * that does not know it.
+ */
+object_id?: ObjectId | null, } } | { "RespondFileTransfer": { cid: bigint, peer_cid: bigint, object_id: ObjectId, accept: boolean, download_location: string | null, request_id: string, } } | { "DownloadFile": { virtual_directory: string, security_level: SecurityLevel | null, delete_on_pull: boolean, cid: bigint, peer_cid: bigint | null, request_id: string, } } | { "DeleteVirtualFile": { virtual_directory: string, cid: bigint, peer_cid: bigint | null, request_id: string, } } | { "PickFile": { request_id: string, cid: bigint, 
 /**
  * Optional title for the file picker dialog
  */
@@ -234,4 +247,4 @@ wake_key_b64?: string | null, } } | { "DeviceJoinHello": { request_id: string, p
  * When this agent holds the lease, extend it this long from now: the page mirroring
  * it says how long it may go unheard from. `None` reads without renewing.
  */
-renew_lease_for_ms: bigint | null, } } | { "ImportAccountRecords": { request_id: string, records: AccountRecords, lease: LeaseIntent, } } | { "GetWriterLease": { request_id: string, } } | { "HeldFileTransfers": { request_id: string, cid: bigint, } } | { "UpdateSetActivity": { request_id: string, idle_since_ms: bigint, busy: boolean, } };
+renew_lease_for_ms: bigint | null, } } | { "ImportAccountRecords": { request_id: string, records: AccountRecords, lease: LeaseIntent, } } | { "GetWriterLease": { request_id: string, } } | { "HeldFileTransfers": { request_id: string, cid: bigint, } } | { "UpdateSetActivity": { request_id: string, idle_since_ms: bigint, busy: boolean, } } | { "KeptFiles": { request_id: string, step: KeptFilesStep, } };

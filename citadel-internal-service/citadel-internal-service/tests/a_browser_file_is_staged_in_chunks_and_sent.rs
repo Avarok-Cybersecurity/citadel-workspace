@@ -79,29 +79,15 @@ fn payload() -> (Vec<u8>, PathBuf, tempfile::TempDir) {
     (bytes, path, dir)
 }
 
-#[tokio::test]
-async fn a_file_staged_in_chunks_reaches_the_peer_whole() {
-    common::setup_log();
-    let mut peers = two_peers().await;
-    let (one, two) = peers.split_at_mut(1);
-    let (to_a, from_a, cid_a) = &mut one[0];
+/// Sends a staged upload to the other peer, who takes it, and compares what arrived.
+async fn send_staged_to_peer(
+    one: &mut [PeerReturnHandle],
+    two: &mut [PeerReturnHandle],
+    upload_id: Uuid,
+    cmp_path: PathBuf,
+) {
+    let (to_a, _, cid_a) = &mut one[0];
     let (to_b, from_b, cid_b) = &mut two[0];
-    let (bytes, cmp_path, _dir) = payload();
-    let upload_id = Uuid::new_v4();
-
-    for (i, chunk) in bytes.chunks(CHUNK).enumerate() {
-        let received = stage(
-            to_a,
-            from_a,
-            *cid_a,
-            upload_id,
-            bytes.len(),
-            i * CHUNK,
-            chunk,
-        )
-        .await;
-        assert_eq!(received, Ok((i * CHUNK + chunk.len()) as u64));
-    }
     to_a.send(InternalServiceRequest::SendFile {
         request_id: Uuid::new_v4(),
         source: FileSource::StagedUpload { upload_id },
@@ -129,6 +115,47 @@ async fn a_file_staged_in_chunks_reaches_the_peer_whole() {
     })
     .unwrap();
     exhaust_stream_to_file_completion(cmp_path, from_b).await;
+}
+
+#[tokio::test]
+async fn a_file_staged_in_chunks_reaches_the_peer_whole() {
+    common::setup_log();
+    let mut peers = two_peers().await;
+    let (one, two) = peers.split_at_mut(1);
+    let (to_a, from_a, cid_a) = &mut one[0];
+    let (bytes, cmp_path, _dir) = payload();
+    let upload_id = Uuid::new_v4();
+
+    for (i, chunk) in bytes.chunks(CHUNK).enumerate() {
+        let received = stage(
+            to_a,
+            from_a,
+            *cid_a,
+            upload_id,
+            bytes.len(),
+            i * CHUNK,
+            chunk,
+        )
+        .await;
+        assert_eq!(received, Ok((i * CHUNK + chunk.len()) as u64));
+    }
+    send_staged_to_peer(one, two, upload_id, cmp_path).await;
+}
+
+/// An empty file is one empty chunk, and reaches the peer as a file.
+#[tokio::test]
+async fn an_empty_file_is_staged_and_sent() {
+    common::setup_log();
+    let mut peers = two_peers().await;
+    let (one, two) = peers.split_at_mut(1);
+    let (to_a, from_a, cid_a) = &mut one[0];
+    let dir = tempfile::tempdir().unwrap();
+    let empty = dir.path().join("staged.bin");
+    std::fs::write(&empty, b"").unwrap();
+    let upload_id = Uuid::new_v4();
+    let staged = stage(to_a, from_a, *cid_a, upload_id, 0, 0, b"").await;
+    assert_eq!(staged, Ok(0));
+    send_staged_to_peer(one, two, upload_id, empty).await;
 }
 
 #[tokio::test]

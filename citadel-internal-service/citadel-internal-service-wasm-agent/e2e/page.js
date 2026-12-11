@@ -6,7 +6,9 @@ import { browserNetworkSignals } from './transport/network-signals.js';
 import { AgentLeaseHeldError, AgentStoreHeldError } from './transport/agent-errors.js';
 import { StandbyAgent } from './transport/standby-agent.js';
 import { handOverToInstalledAgent, mirrorInstalledAgent, exportAccountRecords, writerLease } from './transport/handover.js';
+import { moveKeptFiles } from './transport/kept-files.js';
 import { probeAgentStore, storagePersistence } from './transport/agent-store.js';
+import { keptFiles, pageFiles } from './page-files.js';
 
 const responses = [];
 const waiters = [];
@@ -27,7 +29,7 @@ async function pump() {
     }
 }
 
-const HANDOVER_ANSWERS = ['AccountRecordsExported', 'AccountRecordsImported', 'WriterLeaseState', 'HandoverFailure'];
+const HANDOVER_ANSWERS = ['AccountRecordsExported', 'AccountRecordsImported', 'WriterLeaseState', 'HandoverFailure', 'KeptFiles'];
 /** The page's WASM client as a HandoverPort: the answer is the one carrying the request's id. */
 const clientPort = {
     async request(request) {
@@ -77,6 +79,14 @@ const networkSignals = browserNetworkSignals({ window, document, connection: nav
 const LIVENESS = { quietMs: 10_000, answerMs: 8_000, graceMs: 2_000 };
 const activeTransport = (agent, readyTimeoutMs) =>
     createAgentTransport({ kind: 'worker', createWorker: worker, agent, readyTimeoutMs, rtcPageHost: rtcPageHostFor(agent), networkSignals, liveness: LIVENESS });
+
+const REQUEST_MS = 60_000;
+/** Files through this page's client (files.mjs). */
+window.files = pageFiles(
+    (request) => client.send_direct_to_internal_service(request),
+    (kinds, id) => window.e2e.waitFor(kinds, REQUEST_MS, (m) => Object.values(m)[0].request_id === id),
+);
+window.files.kept = () => keptFiles(window.e2e.agent.backend);
 
 window.e2e = {
     async start(agent, readyTimeoutMs) {
@@ -159,6 +169,12 @@ window.e2e = {
         return { lease: done.lease, written: done.written.map((key) => JSON.stringify(key, (_, v) => (typeof v === 'bigint' ? v.toString() : v))) };
     },
     mirror: (leaseTtlMs) => mirrorInstalledAgent(clientPort, window.e2e.standby, BigInt(leaseTtlMs)),
+    /** Moves what the browser kept to the installed agent; how many, and why any stayed. */
+    async moveFiles(leaseTtlMs) {
+        const { moved, left } = await moveKeptFiles({ standby: window.e2e.standby, installed: clientPort,
+            mirror: () => window.e2e.mirror(leaseTtlMs), stopped: () => false });
+        return { moved: moved.length, left: left.map((l) => `${l.file.file_name}: ${l.why}`) };
+    },
     standbyLease: () => writerLease(window.e2e.standby),
     /** The generation of each record `which` ('client' or 'standby') holds, by key. */
     async generations(which) {
@@ -191,6 +207,12 @@ window.e2e = {
     /** Drops the answers of variant `k` received so far, so a later `waitFor` sees the next. */
     forget(k) {
         for (let i = responses.length - 1; i >= 0; i -= 1) if (kind(responses[i]) === k) responses.splice(i, 1);
+    },
+    /** The answers of variant `k` received so far, removed. */
+    takeAll(k) {
+        const taken = responses.filter((m) => kind(m) === k);
+        window.e2e.forget(k);
+        return taken;
     },
     /** Every P2P path reported so far, in order. */
     paths: () => responses.map(pathOf).filter((p) => p !== undefined),

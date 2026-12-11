@@ -54,6 +54,7 @@ pub(crate) mod held_transfers;
 pub mod identity;
 pub(crate) mod ilm;
 mod inbound_connect;
+pub(crate) mod kept_files;
 pub mod kept_sessions;
 pub(crate) mod link_preview;
 pub(crate) mod media;
@@ -68,6 +69,7 @@ pub(crate) mod pulled_files;
 pub(crate) mod pulled_reads;
 pub(crate) mod received_files;
 pub(crate) mod received_reads;
+mod received_record;
 pub(crate) mod reconnect;
 pub(crate) mod recovery_domain;
 pub(crate) mod reminders;
@@ -80,6 +82,7 @@ pub(crate) mod account_server;
 pub(crate) mod attach_tokens;
 #[cfg(any(test, target_arch = "wasm32"))]
 pub mod browser_records;
+pub(crate) mod files;
 mod hosted_records;
 pub mod mailbox_keys;
 pub(crate) mod membership;
@@ -184,6 +187,9 @@ pub struct CitadelWorkspaceService<T, R: Ratchet> {
     pub(crate) key_challenges: Arc<sign_in::key_relay::KeyChallenges>,
     /// Where browser uploads are written before they are sent (requests/file/transfer_root.rs).
     pub(crate) browser_transfers: BrowserTransferRoot,
+    /// The file a page is moving here from its browser (kernel/kept_files).
+    #[cfg(not(target_arch = "wasm32"))]
+    pub(crate) taking: Arc<kept_files::take::Slot>,
     /// How a received file is opened or shown in the system file manager
     /// (requests/file/os_launcher.rs). The binary states it; there is no default.
     pub(crate) os_launcher: Arc<dyn OsLauncher>,
@@ -258,6 +264,8 @@ impl<T, R: Ratchet> Clone for CitadelWorkspaceService<T, R> {
             updates: self.updates.clone(),
             key_challenges: self.key_challenges.clone(),
             browser_transfers: self.browser_transfers.clone(),
+            #[cfg(not(target_arch = "wasm32"))]
+            taking: self.taking.clone(),
             os_launcher: self.os_launcher.clone(),
             server_certificate: self.server_certificate,
             server_frames: self.server_frames.clone(),
@@ -322,6 +330,8 @@ impl<T: IOInterface, R: Ratchet> CitadelWorkspaceService<T, R> {
             updates: Default::default(),
             key_challenges: Default::default(),
             browser_transfers,
+            #[cfg(not(target_arch = "wasm32"))]
+            taking: Arc::default(),
             os_launcher,
             server_certificate,
             server_frames: Arc::new(multipath::ServerFrameRoutes::new(
@@ -886,6 +896,16 @@ impl<R: Ratchet> Connection<R> {
         // session leaves or ends the group — a bare HashMap insert left the
         // entry (and the membership it implied) alive for the whole session.
         self.groups.insert(group_key, group_channel);
+    }
+
+    /// The size of the file offered as `object_id`, while the offer is unanswered.
+    fn offered_bytes(&self, peer_cid: u64, object_id: ObjectId) -> Option<u64> {
+        let offers = match self.session_cid() == peer_cid {
+            true => &self.c2s_file_transfer_handlers,
+            false => &self.peers.get(&peer_cid)?.handler_map,
+        };
+        let offer = offers.get(&object_id)?.as_ref()?;
+        Some(offer.metadata.plaintext_length as u64)
     }
 
     fn take_file_transfer_handle(

@@ -138,6 +138,29 @@ account file, so they move with it):
 An in-page account registered before this (no URL) is refused the same way; the in-page agent
 had not shipped, so no such account exists in the field.
 
+**Files.** Received files and the objects held for peers do not travel with the account records;
+they follow once the accounts have moved, by one request, `KeptFiles` (kernel/kept_files,
+`moveKeptFiles` in `transport/kept-files.ts`).
+
+- An account's record of what it received (its LocalDB, so it moves with the account) says which
+  of the device's two agents has each file. An entry whose file the other agent has says so when
+  it is opened (`HeldElsewhere`, "Start the agent to open it") and is never taken for another
+  file of the same name.
+- The move goes one way, from the browser to the installed agent. The browser takes over only
+  when the installed agent has stopped, and a stopped agent can give nothing.
+- For each file: the standby reads it out with its SHA-256, the installed agent stores it as a
+  file just received (under a free name, "photo (1).png"), reads it back, compares, and records
+  it as its own. Then one mirror brings that record to the standby, and only then does the
+  standby remove its copy, and only if its digest is the one the agent read back. Cut short at
+  any step, at least one good copy is left and the next move goes on from there.
+- Of two objects a peer stored at one path, one with each agent, the one stored last stays.
+- The standby answers List, Read and Remove and the installed agent Take, so neither can be
+  asked for more than its half. An agent that takes files says so as it greets
+  (`takes_kept_files`); from an older one the files stay in the browser, readable there when the
+  browser has the account again.
+- While the browser has the account, objects the installed agent holds for peers cannot be read
+  by them.
+
 ## 5. Security
 
 - Export, import and the lease are answered only on a connection whose handshake carried an
@@ -163,6 +186,10 @@ had not shipped, so no such account exists in the field.
   server that names its browser URL; the page mirrors into a standby; the agent stops; the
   browser signs in at the advertised URL with no password and messages. Against a server that
   names none, the browser refuses with `NoWebEndpoint` within the bound.
+- E2E, files (`e2e/files-handover.mjs`): files of one name received on both sides of a stop, a
+  large one, an empty one, and objects a peer stored on both sides; all with the agent after it
+  returns, none left in the browser. Unit: the same round over two real stores, moves cut short
+  at each step, a damaged copy (kernel/kept_files/tests).
 - Negative controls: the lease check removed (a worker starts beside the agent's lease, which
   the e2e must catch), the merge preferring the older generation, the mirror removed (the
   browser cannot continue).

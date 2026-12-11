@@ -45,4 +45,9 @@ link_previews: boolean,
  * when they differ, says the two are out of step before anything fails to
  * decode.
  */
-types_hash: string, };
+types_hash: string, 
+/**
+ * This agent takes the files a browser kept while it was away (`KeptFiles`). False from an
+ * agent that does not say: those files stay in the browser.
+ */
+takes_kept_files: boolean, };

@@ -110,6 +110,23 @@ impl ConversationKv for HostKv {
     }
 }
 
+/// A store shared by two readers, for tests.
+#[cfg(test)]
+impl ConversationKv for Arc<MemoryKv> {
+    fn get<'a>(&'a self, key: &'a str) -> BoxFuture<'a, KvResult<Option<Vec<u8>>>> {
+        self.as_ref().get(key)
+    }
+    fn set<'a>(&'a self, key: &'a str, value: Vec<u8>) -> BoxFuture<'a, KvResult<()>> {
+        self.as_ref().set(key, value)
+    }
+    fn delete<'a>(&'a self, key: &'a str) -> BoxFuture<'a, KvResult<()>> {
+        self.as_ref().delete(key)
+    }
+    fn keys(&self) -> BoxFuture<'_, KvResult<Vec<String>>> {
+        self.as_ref().keys()
+    }
+}
+
 /// A store in memory, for tests.
 #[cfg(test)]
 #[derive(Default)]

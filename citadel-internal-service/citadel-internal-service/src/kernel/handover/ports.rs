@@ -4,9 +4,12 @@
 
 use super::manifest::{digest, RecordDigest};
 use super::Refusal;
+use crate::kernel::files::AgentFiles;
+use crate::kernel::kept_files::accounts::Accounts;
+use crate::kernel::kept_files::removal::{self, received_by};
 use crate::kernel::mailbox_keys::MailboxKeys;
 use async_trait::async_trait;
-use citadel_internal_service_types::{AccountRecordKey, HandoverRefusal};
+use citadel_internal_service_types::{AccountRecordKey, HandoverRefusal, LeaseHolder};
 use citadel_sdk::prelude::{CNACMetadata, PersistenceHandler, Ratchet};
 use std::collections::BTreeMap;
 use std::sync::Arc;
@@ -40,8 +43,25 @@ pub(crate) fn accounts_of_this_device(held: &[CNACMetadata]) -> Vec<u64> {
         .collect()
 }
 
-/// The SDK's account files, through the account manager's backend.
-pub(crate) struct AccountsPort<R: Ratchet>(pub PersistenceHandler<R, R>);
+/// The SDK's account files, through the account manager's backend. The files an account received
+/// go with it, from the agent `me`, when that keeps any.
+pub(crate) struct AccountsPort<R: Ratchet> {
+    pub backend: PersistenceHandler<R, R>,
+    pub me: LeaseHolder,
+    pub files: Option<Arc<dyn AgentFiles>>,
+}
+
+impl<R: Ratchet> AccountsPort<R> {
+    async fn remove(&self, cid: u64) -> Result<(), String> {
+        let received = received_by(self.backend.ledger(cid).as_ref(), self.me).await?;
+        let removed = self.backend.delete_cnac_by_cid(cid).await;
+        removed.map_err(|e| e.into_string())?;
+        if let Some(files) = &self.files {
+            removal::remove(files.as_ref(), received).await;
+        }
+        Ok(())
+    }
+}
 
 #[async_trait]
 impl<R: Ratchet> RecordPort for AccountsPort<R> {
@@ -52,13 +72,13 @@ impl<R: Ratchet> RecordPort for AccountsPort<R> {
     async fn stored(&self) -> Result<Stored, Refusal> {
         let mut stored = Stored::new();
         let held = self
-            .0
+            .backend
             .get_clients_metadata(None)
             .await
             .map_err(store_error)?;
         for cid in accounts_of_this_device(&held) {
             if let Some(bytes) = self
-                .0
+                .backend
                 .stored_account_record(cid)
                 .await
                 .map_err(store_error)?
@@ -80,7 +100,7 @@ impl<R: Ratchet> RecordPort for AccountsPort<R> {
         match bytes {
             Some(bytes) => {
                 let adopted = self
-                    .0
+                    .backend
                     .adopt_account_record(bytes)
                     .await
                     .map_err(store_error)?;
@@ -88,15 +108,16 @@ impl<R: Ratchet> RecordPort for AccountsPort<R> {
                     return Err(store_error("an account record filed under another CID"));
                 }
                 let now = self
-                    .0
+                    .backend
                     .stored_account_record(cid)
                     .await
                     .map_err(store_error)?;
                 Ok(digest(now.as_deref()))
             }
             None => {
-                if self.0.cid_is_registered(cid).await.map_err(store_error)? {
-                    self.0.delete_cnac_by_cid(cid).await.map_err(store_error)?;
+                let held = self.backend.cid_is_registered(cid).await;
+                if held.map_err(store_error)? {
+                    self.remove(cid).await.map_err(store_error)?;
                 }
                 Ok(None)
             }

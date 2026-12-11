@@ -10,22 +10,31 @@ use super::ports::{
 };
 use super::side::HandoverSide;
 use super::Refusal;
+use crate::kernel::files::store::StoreFiles;
+use crate::kernel::kept_files::{self, Keep};
 use crate::kernel::kept_sessions::SessionShelf;
 use crate::kernel::mailbox_keys::MailboxKeys;
 use crate::kernel::p2p_kex::standing::StandingBook;
 use crate::kernel::p2p_kex::PeerKeyStore;
+use crate::kernel::requests::file::transfer_root::BrowserTransferRoot;
 use crate::kernel::revfs_seed::{vault_for, Vault};
 use async_trait::async_trait;
 use citadel_internal_service_types::{
     AccountRecordKey, HandoverRefusal, InternalServiceRequest, InternalServiceResponse, LeaseHolder,
 };
 use citadel_sdk::prelude::{AccountManager, BackendType, StackedRatchet};
+use std::path::PathBuf;
 use std::sync::Arc;
 use zeroize::Zeroizing;
+
+/// The page's own agent, as every standby is.
+const ME: LeaseHolder = LeaseHolder::InPageAgent;
 
 pub struct Standby {
     ports: Vec<Arc<dyn RecordPort>>,
     manifest: Arc<dyn ManifestStore>,
+    /// The accounts' files; `None` for a store that keeps none.
+    keep: Option<Keep>,
 }
 
 impl Standby {
@@ -40,11 +49,25 @@ impl Standby {
         )
         .await
         .map_err(|err| err.into_string())?;
+        let handler = accounts.get_persistence_handler().clone();
+        let keep = backend.file_store().map(|store| Keep {
+            accounts: Arc::new(handler.clone()),
+            // A standby stages nothing, so where uploads go is not used.
+            files: Arc::new(StoreFiles::new(
+                store.clone(),
+                BrowserTransferRoot::at(PathBuf::new()),
+            )),
+            store,
+        });
         let vault: HeldVault = Arc::new(std::sync::OnceLock::new());
         let _first = vault.set(Vault::new(vault_for(&backend)?));
         Ok(Self {
             ports: vec![
-                Arc::new(AccountsPort(accounts.get_persistence_handler().clone())),
+                Arc::new(AccountsPort {
+                    backend: handler,
+                    me: ME,
+                    files: keep.as_ref().map(|keep| keep.files.clone()),
+                }),
                 Arc::new(Shelf(shelf)),
                 identity_port(crate::kernel::identity::identity_store_for(&backend)?),
                 store_port(
@@ -64,12 +87,13 @@ impl Standby {
                 vault_port(vault),
             ],
             manifest: manifest_store_for(&backend)?,
+            keep,
         })
     }
 
     fn side(&self) -> HandoverSide {
         HandoverSide {
-            me: LeaseHolder::InPageAgent,
+            me: ME,
             ports: self.ports.clone(),
             manifest: self.manifest.clone(),
         }
@@ -77,6 +101,14 @@ impl Standby {
 
     /// The answer to a handover request, `None` for any other: a standby does nothing else.
     pub async fn answer(&self, request: InternalServiceRequest) -> Option<InternalServiceResponse> {
+        if let InternalServiceRequest::KeptFiles { request_id, step } = request {
+            let done = match &self.keep {
+                Some(keep) => keep.give(step).await,
+                None => Err("this browser window keeps no files".to_string()),
+            };
+            let answer = kept_files::answer(request_id, done);
+            return Some(InternalServiceResponse::KeptFiles(answer));
+        }
         super::respond(
             Ok(self.side()),
             request,

@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # Every in-page agent E2E, in one run, as CI runs them (.github/workflows/validate.yml, browser-e2e):
 # a chat between two of them (chat.mjs), persistence (persist.mjs), browser to installed agent
-# (handover.mjs), installed agent to browser (handover-back.mjs, continuing at the URL the server advertises, and refused by a server that
-# advertises none), and the P2P path (run.mjs: direct with a later blackhole demoting to the relay,
+# (handover.mjs), installed agent to browser (handover-back.mjs, continuing at the URL the server
+# advertises, and refused by a server that advertises none), files between both kinds of agent and
+# cut off mid-transfer (files.mjs, files-interrupted.mjs), and the P2P path (run.mjs: direct with a later blackhole demoting to the relay,
 # and relay with no WebRTC host), each in every engine given.
 #
 # Usage: ci.sh <page root> <bin dir> <playwright package.json> <out dir> <engine>...
@@ -70,6 +71,11 @@ for e in "${engines[@]}"; do
     d=$out/handover-$e; run "handover-$e" node handover.mjs "$origin" "$ws" "$e" "$d/profile" "$bin/e2e_agent" 26671 "$d/agent"
     d=$out/back-continues-$e
     run "back-continues-$e" node handover-back.mjs "$origin" "$tcp" "$ws" "$e" "$d/profile" "$bin/e2e_agent" 26671 "$d/agent" continues
+    d=$out/files-$e
+    run "files-$e" node files.mjs "$origin" "$tcp" "$ws" "$e" "$bin/e2e_agent" 26671 "$d/agent" "$d/profile"
+    d=$out/files-handover-$e
+    run "files-handover-$e" node files-handover.mjs "$origin" "$tcp" "$ws" "$e" "$bin/e2e_agent" 26671 "$d/agent" "$d/profile"
+    run "files-interrupted-$e" node files-interrupted.mjs "$origin" "$ws" "$e" "$out/files-interrupted-$e/profile"
     run "p2p-direct-$e" node run.mjs "$origin" "$ws" "$e" --webrtc page_host --expect direct --blackhole after-direct \
         --certificate self_signed_accepted --stun "$stun"
     run "p2p-relay-$e" node run.mjs "$origin" "$ws" "$e" --webrtc none --expect relay \

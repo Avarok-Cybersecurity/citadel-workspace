@@ -12,8 +12,6 @@ use crate::kernel::revfs_seed::RevfsVaultStore;
 use async_trait::async_trait;
 #[cfg(target_arch = "wasm32")]
 use citadel_sdk::prelude::BackendType;
-#[cfg(target_arch = "wasm32")]
-use citadel_user::backend::browser::{IdbFileIO, OpfsFileIO};
 use citadel_user::backend::file_io::FileIO;
 use std::sync::Arc;
 use zeroize::Zeroizing;
@@ -29,17 +27,15 @@ impl BrowserRecords {
     /// Beside `backend`'s accounts; refused for a backend that is not a browser store.
     #[cfg(target_arch = "wasm32")]
     pub fn beside(backend: &BackendType) -> Result<Self, String> {
-        match backend {
-            BackendType::Opfs(dir) => Ok(Self::in_store(
-                Arc::new(OpfsFileIO::new()),
-                format!("{}/agent", dir.trim_end_matches('/')),
-            )),
-            BackendType::IndexedDb(name) => Ok(Self::in_store(
-                Arc::new(IdbFileIO::new(name.clone())),
-                "agent".to_string(),
-            )),
-            _ => Err("the agent's records are kept beside a browser store only".into()),
-        }
+        let store = backend
+            .file_store()
+            .ok_or("the agent's records are kept beside a browser store only")?;
+        let dir = match backend {
+            // The database's root, where records have always been: not under the accounts' prefix.
+            BackendType::IndexedDb(_) => "agent".to_string(),
+            _ => format!("{}/agent", store.home.trim_end_matches('/')),
+        };
+        Ok(Self::in_store(store.io, dir))
     }
 
     /// The directory `dir` of the store `io` reads and writes.

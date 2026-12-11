@@ -2,7 +2,6 @@
 
 use super::{read_confined, sdk_transfer_root};
 use crate::kernel::requests::file::file_identity::FileIdentity;
-use crate::kernel::requests::file::upload::MAX_BROWSER_TRANSFER_TOTAL_BYTES;
 use citadel_sdk::prelude::BackendType;
 use std::path::{Path, PathBuf};
 
@@ -116,16 +115,14 @@ fn a_file_that_is_gone_is_refused() {
 }
 
 #[test]
-fn an_oversize_file_is_refused_before_any_bytes() {
+fn the_end_of_a_file_larger_than_memory_is_read_alone() {
     let (_home, root, _file) = home();
     let big = root.join("9").join("big.bin");
-    // Sparse: the length is what is checked, so nothing is written to disk.
-    std::fs::File::create(&big)
-        .unwrap()
-        .set_len(MAX_BROWSER_TRANSFER_TOTAL_BYTES + 1)
-        .unwrap();
-    let refused = read_confined(&root, &big, &id(&big), 0, 1).unwrap_err();
-    assert!(refused.contains("over the"), "{refused}");
+    const LEN: u64 = 1 << 40;
+    // Sparse: the length is what matters, so nothing is written to disk.
+    std::fs::File::create(&big).unwrap().set_len(LEN).unwrap();
+    let end = read_confined(&root, &big, &id(&big), LEN - 2, 4).unwrap();
+    assert_eq!(end, (LEN, vec![0, 0]));
 }
 
 #[test]

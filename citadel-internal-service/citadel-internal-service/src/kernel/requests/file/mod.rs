@@ -1,5 +1,5 @@
 pub(crate) mod browser_payload;
-mod confinement;
+pub(crate) mod confinement;
 pub mod delete_virtual_file;
 pub mod download;
 mod executable;
@@ -9,6 +9,8 @@ pub mod os_launcher;
 #[cfg(test)]
 pub(crate) mod os_launcher_fake;
 pub mod pick_file;
+#[cfg(not(target_arch = "wasm32"))]
+pub(crate) mod private_root;
 pub mod read_pulled;
 pub mod received_action;
 mod received_lookup;

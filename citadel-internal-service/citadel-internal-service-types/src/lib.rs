@@ -35,6 +35,7 @@ mod app_session;
 pub use app_session::*;
 mod handover;
 mod identity;
+mod kept_files;
 mod link_preview;
 pub use identity::*;
 pub use link_preview::{
@@ -108,6 +109,10 @@ pub use handover::{
 };
 pub use held_transfers::{
     FinishedFileTransfer, HeldFileTransfersFailure, HeldFileTransfersSuccess,
+};
+pub use kept_files::{
+    KeptFile, KeptFileName, KeptFileSettled, KeptFileTaken, KeptFiles, KeptFilesAnswer,
+    KeptFilesStep,
 };
 pub use multi_window::{
     AgentCapabilities, AttachProof, ClientCapabilities, SendReliableAccepted, SessionAttached,
@@ -414,6 +419,10 @@ pub struct ServiceConnectionAccepted {
     /// when they differ, says the two are out of step before anything fails to
     /// decode.
     pub types_hash: String,
+    /// This agent takes the files a browser kept while it was away (`KeptFiles`). False from an
+    /// agent that does not say: those files stay in the browser.
+    #[serde(default)]
+    pub takes_kept_files: bool,
 }
 
 impl ServiceConnectionAccepted {
@@ -439,6 +448,7 @@ impl ServiceConnectionAccepted {
             notes_to_self: true,
             link_previews,
             types_hash: TYPES_HASH.to_string(),
+            takes_kept_files: cfg!(not(target_arch = "wasm32")),
         })
     }
 }
@@ -1414,6 +1424,7 @@ pub enum InternalServiceResponse {
     HandoverFailure(HandoverFailure),
     HeldFileTransfersSuccess(HeldFileTransfersSuccess),
     HeldFileTransfersFailure(HeldFileTransfersFailure),
+    KeptFiles(KeptFiles),
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone, RequestId)]
@@ -1748,6 +1759,12 @@ pub enum InternalServiceRequest {
         #[cfg_attr(feature = "typescript", ts(type = "bigint"))]
         offset: u64,
         max_len: u32,
+        /// The transfer that brought a received file, as its offer named it: what is at the path
+        /// is refused if another transfer brought it. Absent for a RE-VFS pull, and from a page
+        /// that does not know it.
+        #[serde(default)]
+        #[cfg_attr(feature = "typescript", ts(type = "ObjectId | null", optional))]
+        object_id: Option<ObjectId>,
     },
     /// See `ReceivedFileActionSuccess`. Opens, reveals or inspects a file this session pulled
     /// or received, named by `peer_cid` and the saved path the agent reported. The path is
@@ -1761,6 +1778,12 @@ pub enum InternalServiceRequest {
         #[cfg_attr(feature = "typescript", ts(type = "string"))]
         virtual_directory: PathBuf,
         action: ReceivedFileActionKind,
+        /// The transfer that brought a received file, as its offer named it: what is at the path
+        /// is refused if another transfer brought it. Absent for a RE-VFS pull, and from a page
+        /// that does not know it.
+        #[serde(default)]
+        #[cfg_attr(feature = "typescript", ts(type = "ObjectId | null", optional))]
+        object_id: Option<ObjectId>,
     },
     RespondFileTransfer {
         #[cfg_attr(feature = "typescript", ts(type = "bigint"))]
@@ -2632,6 +2655,12 @@ pub enum InternalServiceRequest {
         idle_since_ms: u64,
         busy: bool,
     },
+    /// Moves the files a browser kept to the installed agent (docs/AGENT-HANDOVER.md, "Files").
+    /// Answered with `KeptFiles`.
+    KeptFiles {
+        request_id: Uuid,
+        step: KeptFilesStep,
+    },
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone)]
@@ -2967,6 +2996,7 @@ impl InternalServiceRequest {
             //   *AccountRecords /
             //   GetWriterLease         — the agent's handover (kernel/handover): every
             //                            account at once, gated to an admitted page.
+            //   KeptFiles              — the same handover's files.
             //   Update*                — the agent's own updater: no session's
             //                            (kernel/updates); UpdateInstallResult is
             //                            gated by the launch token.
@@ -3004,6 +3034,7 @@ impl InternalServiceRequest {
             | Self::ExportAccountRecords { .. }
             | Self::ImportAccountRecords { .. }
             | Self::GetWriterLease { .. }
+            | Self::KeptFiles { .. }
             | Self::UpdateGetStatus { .. }
             | Self::UpdateCheckNow { .. }
             | Self::UpdateApply { .. }

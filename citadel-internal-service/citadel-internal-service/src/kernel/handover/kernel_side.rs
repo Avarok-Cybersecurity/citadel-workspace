@@ -7,21 +7,16 @@ use super::ports::{
     store_error, AccountsPort, BoxFuture, MailboxKeysPort, RecordPort, SinglePort, Stored,
 };
 use super::side::HandoverSide;
-use super::Refusal;
+use super::{Refusal, THIS_AGENT};
 use crate::kernel::kept_sessions::{record, restore_handed_over};
 use crate::kernel::revfs_seed::Vault;
 use crate::kernel::CitadelWorkspaceService;
 use async_trait::async_trait;
 use citadel_internal_service_connector::io_interface::IOInterface;
-use citadel_internal_service_types::{AccountRecordKey, LeaseHolder};
+use citadel_internal_service_types::AccountRecordKey;
 use citadel_sdk::prelude::{Ratchet, SessionScope};
 use std::sync::Arc;
 use zeroize::Zeroizing;
-
-#[cfg(not(target_arch = "wasm32"))]
-const ME: LeaseHolder = LeaseHolder::InstalledAgent;
-#[cfg(target_arch = "wasm32")]
-const ME: LeaseHolder = LeaseHolder::InPageAgent;
 
 impl<T: IOInterface + Sync, R: Ratchet> CitadelWorkspaceService<T, R> {
     pub(crate) fn handover_side(&self) -> Result<HandoverSide, Refusal> {
@@ -32,7 +27,11 @@ impl<T: IOInterface + Sync, R: Ratchet> CitadelWorkspaceService<T, R> {
         let manager = remote.account_manager();
         let backend = manager.get_backend_type().clone();
         let mut ports: Vec<Arc<dyn RecordPort>> = vec![
-            Arc::new(AccountsPort(manager.get_persistence_handler().clone())),
+            Arc::new(AccountsPort {
+                backend: manager.get_persistence_handler().clone(),
+                me: THIS_AGENT,
+                files: self.files().ok(),
+            }),
             Arc::new(LiveSessions(self.clone())),
             identity_port(
                 crate::kernel::identity::identity_store_for(&backend).map_err(store_error)?,
@@ -51,7 +50,7 @@ impl<T: IOInterface + Sync, R: Ratchet> CitadelWorkspaceService<T, R> {
             ports.push(vault_port(self.revfs_vault.clone()));
         }
         Ok(HandoverSide {
-            me: ME,
+            me: THIS_AGENT,
             ports,
             manifest: manifest_store_for(&backend).map_err(store_error)?,
         })

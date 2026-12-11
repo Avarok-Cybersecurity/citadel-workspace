@@ -14,6 +14,7 @@
 
 use super::PickedFileInfo;
 use citadel_sdk::prelude::ObjectTransferStatus;
+use futures::future::BoxFuture;
 use std::path::PathBuf;
 use web_time::Instant;
 
@@ -58,8 +59,10 @@ impl PulledOutput {
     }
 }
 
-/// What the tick task calls with a pull's finished file.
-pub type PulledFileHook = Box<dyn FnOnce(PickedFileInfo) + Send + 'static>;
+/// What the tick task calls with a pull's finished file. Waited for before the page is told of
+/// the completion, so a read that follows it finds the file recorded.
+pub type PulledFileHook =
+    Box<dyn FnOnce(PickedFileInfo) -> BoxFuture<'static, ()> + Send + 'static>;
 
 #[cfg(test)]
 mod tests {

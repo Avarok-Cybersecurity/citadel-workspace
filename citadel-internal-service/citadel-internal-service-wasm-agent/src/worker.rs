@@ -9,7 +9,8 @@ use crate::port_io::WorkerPortInterface;
 use citadel_internal_service::kernel::browser_records::BrowserShelf;
 use citadel_internal_service::kernel::CitadelWorkspaceService;
 use citadel_internal_service::{
-    BrowserTransferRoot, NetworkHints, AGENT_MESSENGER, AGENT_SUPERVISOR, SERVER_RECONNECT,
+    clear_leftovers, BrowserTransferRoot, NetworkHints, AGENT_MESSENGER, AGENT_SUPERVISOR,
+    SERVER_RECONNECT,
 };
 use citadel_internal_service_types::{InternalServicePayload, InternalServiceRequest};
 use citadel_io::tokio::sync::mpsc::{unbounded_channel, UnboundedReceiver, UnboundedSender};
@@ -24,9 +25,8 @@ use wasm_bindgen::prelude::*;
 use wasm_bindgen::JsCast;
 use web_sys::{DedicatedWorkerGlobalScope, MessageEvent, MessagePort};
 
-/// Never created: the worker has no filesystem, and a request that needs a browser-upload
-/// directory fails with `Unsupported` rather than writing anywhere (src/rt.rs).
-const NO_FILESYSTEM: &str = "/in-page-agent-has-no-filesystem";
+/// Where files being sent are staged, in the agent's store beside its accounts.
+const STAGED: &str = "staged";
 
 type Inbound = std::io::Result<InternalServicePayload>;
 
@@ -187,10 +187,16 @@ async fn serve(
     let origin = scope().location().origin();
     let (to_page, mut for_page) = unbounded_channel::<InternalServicePayload>();
     let io = WorkerPortInterface::new(to_page, from_page, origin);
+    let staged = BrowserTransferRoot::at(PathBuf::from(STAGED));
+    // This agent holds the store's lock, so uploads and fetched copies in it are a stopped
+    // agent's. Failing to clear them costs space, not the agent.
+    if let Err(err) = clear_leftovers(&backend, &staged).await {
+        citadel_sdk::logging::warn!(target: "citadel", "[in-page agent] leftover files were not removed: {err}");
+    }
     let service = CitadelWorkspaceService::<_, StackedRatchet>::new(
         io,
         SERVER_RECONNECT,
-        BrowserTransferRoot::at(PathBuf::from(NO_FILESYSTEM)),
+        staged,
         // A page has no system to open a file in: this launcher refuses, and says so.
         citadel_internal_service::SystemLauncher::shared(),
         config.server_certificate,

@@ -8,9 +8,9 @@
 use super::received_action::Refused;
 use crate::kernel::conversations::kv::ConversationKv;
 use crate::kernel::pulled_reads::{PulledKey, Recorded};
-use crate::kernel::received_reads::{resolve, ReceivedTables};
+use crate::kernel::received_reads::{held_elsewhere, resolve, ReceivedTables, Resolved};
 use crate::kernel::Connection;
-use citadel_internal_service_types::ReceivedFileRefusal;
+use citadel_internal_service_types::{LeaseHolder, ReceivedFileRefusal};
 use citadel_sdk::logging::warn;
 use citadel_sdk::prelude::Ratchet;
 use parking_lot::RwLock;
@@ -45,22 +45,41 @@ impl<R: Ratchet> RecordedFiles for RwLock<HashMap<u64, Connection<R>>> {
     }
 }
 
-/// The file `cid`'s session recorded under `key`, loading a received one from the account's
-/// ledger when the session has not seen it.
+/// The file `cid`'s session recorded under `key`, if the transfer it names brought it and this agent, `me`,
+/// has it, loading a received one from the account's ledger when the session has not seen it.
 pub(crate) async fn find<T: RecordedFiles>(
     tables: &T,
     store: &dyn ConversationKv,
+    me: LeaseHolder,
     cid: u64,
     key: &PulledKey,
 ) -> Result<Recorded, Refused> {
-    if let Some(recorded) = tables.pulled(cid, key) {
+    let found = look_up(tables, store, me, cid, key).await?;
+    match found.came_by(key.transfer) {
+        true => Ok(found),
+        false => Err(Refused::of(ReceivedFileRefusal::Replaced)),
+    }
+}
+
+async fn look_up<T: RecordedFiles>(
+    tables: &T,
+    store: &dyn ConversationKv,
+    me: LeaseHolder,
+    cid: u64,
+    key: &PulledKey,
+) -> Result<Recorded, Refused> {
+    if let Some(recorded) = tables.pulled(cid, &key.of_pull()) {
         return Ok(recorded);
     }
-    match resolve(tables, store, cid, key).await {
-        Ok(true) => tables
+    match resolve(tables, store, me, cid, key).await {
+        Ok(Resolved::Here) => tables
             .received(cid, key)
             .ok_or(Refused::of(ReceivedFileRefusal::NotReceived)),
-        Ok(false) => Err(Refused::of(ReceivedFileRefusal::NotReceived)),
+        Ok(Resolved::With(holder)) => Err(Refused {
+            refusal: ReceivedFileRefusal::HeldElsewhere,
+            message: held_elsewhere(holder),
+        }),
+        Ok(Resolved::Never) => Err(Refused::of(ReceivedFileRefusal::NotReceived)),
         Err(e) => {
             warn!(target: "citadel", "the received-file ledger of {cid} could not be read: {e}");
             Err(Refused::of(ReceivedFileRefusal::NotReceived))

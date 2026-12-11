@@ -142,6 +142,7 @@ mod tests {
             file: PulledKey {
                 peer_cid: Some(PEER),
                 virtual_directory: "/shared/a.txt".into(),
+                transfer: None,
             },
         }
     }

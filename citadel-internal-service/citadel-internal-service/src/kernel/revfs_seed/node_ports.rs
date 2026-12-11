@@ -131,13 +131,10 @@ impl<T: IOInterface + Sync, R: Ratchet> RekeyPorts for NodePorts<'_, T, R> {
     ) -> Result<(), String> {
         let level = SecurityLevel::for_value(level as usize)
             .ok_or_else(|| format!("{level} is not a security level"))?;
+        let local = self.this.files()?.source(local).await?;
         let target = self.target(location, key)?;
         on_target!(target, remote => remote
-            .remote_encrypted_virtual_filesystem_push(
-                crate::rt::fs::path_source(local.to_path_buf()),
-                path,
-                level,
-            )
+            .remote_encrypted_virtual_filesystem_push(local, path, level)
             .await)
         .map_err(|err| err.into_string())
     }
@@ -158,7 +155,11 @@ impl<T: IOInterface + Sync, R: Ratchet> RekeyPorts for NodePorts<'_, T, R> {
     }
 
     async fn discard(&self, local: &Path) {
-        if let Err(err) = crate::rt::fs::remove_file(local).await {
+        let removed = match self.this.files() {
+            Ok(files) => files.remove_file(local).await,
+            Err(err) => Err(err),
+        };
+        if let Err(err) = removed {
             warn!(target: "citadel", "[RE-VFS] A re-keyed object's local copy was not removed: {err}");
         }
     }

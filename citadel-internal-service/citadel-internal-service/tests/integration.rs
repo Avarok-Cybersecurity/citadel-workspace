@@ -170,6 +170,7 @@ mod updater_launch_settings;
 mod updater_platforms;
 mod updater_signature;
 mod updater_watchdog;
+mod what_an_account_received_goes_with_it;
 
 /// Every file under tests/ is a module above: with autotests off, one left out would silently
 /// never compile, let alone run.

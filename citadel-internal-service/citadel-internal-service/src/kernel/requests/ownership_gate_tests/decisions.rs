@@ -135,6 +135,7 @@ fn a_pulled_file_read_needs_an_owned_session() {
         virtual_directory: "/shared/a.docx".into(),
         offset: 0,
         max_len: 1024,
+        object_id: None,
     };
     for caller in [Some(false), None] {
         assert!(matches!(
@@ -169,6 +170,7 @@ fn a_received_file_action_needs_an_owned_session() {
         peer_cid: Some(2),
         virtual_directory: "/agent/transfers/2/a.pdf".into(),
         action: ReceivedFileActionKind::Open,
+        object_id: None,
     };
     for caller in [Some(false), None] {
         assert!(matches!(
