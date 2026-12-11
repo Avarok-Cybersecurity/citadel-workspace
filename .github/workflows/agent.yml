@@ -197,6 +197,7 @@ jobs:
           (cd typescript-client && npm run build)
           citadel-internal-service-wasm-agent/e2e/assemble.sh "$RUNNER_TEMP/root" "$RUNNER_TEMP/agent-pkg" "$RUNNER_TEMP/client-pkg"
       - name: Install Chromium and WebKit
+        id: browsers
         uses: ./citadel-workspaces/.github/actions/install-chromium
         with:
           working-directory: citadel-workspaces
@@ -205,6 +206,25 @@ jobs:
         run: |
           citadel-internal-service-wasm-agent/e2e/ci.sh "$RUNNER_TEMP/root" target/release/examples \
             "$GITHUB_WORKSPACE/package.json" "$RUNNER_TEMP/e2e-logs" chromium webkit
+      # The stores those agents keep their files in: every case the installed agent's store passes,
+      # over the Origin Private File System and IndexedDB, in both engines.
+      - name: The wasm-bindgen version the SDK's lockfile pins
+        id: sdk_wbg
+        if: ${{ !cancelled() && steps.browsers.outcome == 'success' }}
+        working-directory: citadel-protocol
+        run: |
+          v=$(awk '/^name = "wasm-bindgen"$/ { getline; gsub(/version = |"/, ""); print; exit }' Cargo.lock)
+          [ -n "$v" ] || { echo "::error::no wasm-bindgen in Cargo.lock"; exit 1; }
+          echo "version=$v" >> "$GITHUB_OUTPUT"
+      - uses: taiki-e/install-action@v2
+        id: sdk_runner
+        if: ${{ !cancelled() && steps.sdk_wbg.outcome == 'success' }}
+        with:
+          tool: wasm-bindgen@${{ steps.sdk_wbg.outputs.version }}
+      - name: The browser file stores, in both engines
+        if: ${{ !cancelled() && steps.sdk_runner.outcome == 'success' }}
+        working-directory: citadel-protocol
+        run: ci/browser-store-test.sh "$GITHUB_WORKSPACE/package.json" chromium webkit
       - name: Keep the logs
         if: failure()
         uses: actions/upload-artifact@v4
