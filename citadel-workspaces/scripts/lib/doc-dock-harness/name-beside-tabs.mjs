@@ -11,6 +11,13 @@ import { box, openDocument, overlaps } from './measure.mjs';
 /** NAME_READABLE_PX (top-bar-room.ts), stated here so the rule and its check cannot drift together. */
 const MIN_NAME_PX = 40;
 /**
+ * What a phone's bar leaves the name, by width, at the app's 14px root and beside the member count: the
+ * name is what says where you are. A shorter name is whole. Less while the page is edited, when the
+ * bar also holds Cancel and Save.
+ */
+const PHONE_NAME_PX = { 360: 100, 390: 130 };
+const PHONE_NAME_EDITING_PX = { 360: 80, 390: 80 };
+/**
  * A call button's side, by pointer, at the app's 14px root: the shared icon Button's 2.5rem, kept by
  * decision for a mouse, and its --touch-target minimum on a touch screen (ui/button.tsx).
  */
@@ -22,15 +29,33 @@ export const DOCKS_FROM_PX = 1024;
 export const HEADER_WIDTHS = [{ width: 360, height: 740 }, { width: 390, height: 844 }, { width: DOCKS_FROM_PX, height: 768 }, { width: ROOMY_PX, height: 820 }];
 
 /**
- * `open(touch)` gives a page on a room; `upFrom` is the width its tabs move up at. The long-named room three
+ * `open(query, touch)` gives a page on a room; `upFrom` is the width its tabs move up at. The long-named room three
  * levels down: ROOMY_PX. The short-named one at the top: wherever the conversation docks (1024px).
  */
 export async function nameBesideTabs(open, viewport, upFrom, where, check) {
   for (const pointer of ['mouse', 'touch']) await withPointer(open, pointer, viewport, upFrom, `${where}, ${pointer}`, check);
 }
 
+/** On a phone the room's name, with the members' count and every action of the bar beside it. */
+async function phoneName(open, query, pointer, least, label, check) {
+  const { context, page } = await open(query, pointer === 'touch');
+  const heading = page.getByTestId('breadcrumb-current');
+  // scrollWidth is whole pixels, rounded up.
+  const { width, natural } = await heading.evaluate((el) => ({ width: el.getBoundingClientRect().width, natural: el.scrollWidth }));
+  check(width >= Math.min(natural - 1, least), `${label}: the room's name has ${Math.round(width)}px (its whole ${natural}px, or ${least}px)`);
+  check(await page.getByTestId('avatar-group').isVisible(), `${label}: the member count is shown`);
+  const trail = await box(page.getByTestId('office-header-trail'));
+  const actions = await box(page.getByTestId('office-header-actions'));
+  const sideways = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+  check(!overlaps(trail, actions) && sideways <= 0, `${label}: the name and the actions share the bar (${Math.round(trail.x + trail.width)} then ${Math.round(actions.x)}; ${sideways}px sideways)`);
+  await context.close();
+}
+
 async function withPointer(open, pointer, viewport, upFrom, label, check) {
-  const { context, page } = await open(pointer === 'touch');
+  if (viewport.width in PHONE_NAME_PX) {
+    for (const [query, least] of [['', PHONE_NAME_PX], ['&editing=1', PHONE_NAME_EDITING_PX]]) await phoneName(open, query, pointer, least[viewport.width], `${label}${query === '' ? '' : ', editing'}`, check);
+  }
+  const { context, page } = await open('', pointer === 'touch');
   const coarse = await page.evaluate(() => matchMedia('(pointer: coarse)').matches);
   check(coarse === (pointer === 'touch'), `${label}: the page has that pointer (coarse: ${coarse})`);
   await openDocument(page);

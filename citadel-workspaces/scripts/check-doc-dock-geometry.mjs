@@ -76,12 +76,12 @@ function check(ok, what) {
   if (!ok) failures++;
 }
 
-async function opened(browser, viewport, theme, motion, room = null, hasTouch = false) {
+async function opened(browser, viewport, theme, motion, query = '', hasTouch = false) {
   const context = await browser.newContext({ viewport, hasTouch, reducedMotion: motion === 'reduced' ? 'reduce' : 'no-preference' });
   const page = await context.newPage();
   page.problems = [];
   page.on('pageerror', (e) => page.problems.push(e.message));
-  await page.goto(`${harness.origin}/?theme=${theme}${motion === 'lite' ? '&motion=lite' : ''}${room === null ? '' : `&room=${room}`}`);
+  await page.goto(`${harness.origin}/?theme=${theme}${motion === 'lite' ? '&motion=lite' : ''}${query}`);
   await page.getByText('Engine notes, second draft').first().waitFor({ timeout: 30_000 });
   return { context, page };
 }
@@ -223,7 +223,7 @@ try {
         for (const viewport of DESKTOPS) { console.log(`\n${engine}, ${viewport.width}px, ${theme}`); await desktop(browser, viewport, theme); }
         for (const viewport of PHONES) { console.log(`\n${engine}, ${viewport.width}px, ${theme}`); await phone(browser, viewport, theme); }
         for (const [room, upFrom] of [['deep', ROOMY_PX], ['engine', DOCKS_FROM_PX]]) {
-          for (const viewport of HEADER_WIDTHS) await nameBesideTabs((touch) => opened(browser, viewport, theme, 'reduced', room, touch), viewport, upFrom, `${engine}, ${room} room, ${viewport.width}px ${theme}`, check);
+          for (const viewport of HEADER_WIDTHS) await nameBesideTabs((query, touch) => opened(browser, viewport, theme, 'reduced', `&room=${room}${query}`, touch), viewport, upFrom, `${engine}, ${room} room, ${viewport.width}px ${theme}`, check);
         }
         for (const viewport of RESIZE_VIEWPORTS) {
           console.log(`\n${engine}, resize, ${viewport.width}px, ${theme}`);

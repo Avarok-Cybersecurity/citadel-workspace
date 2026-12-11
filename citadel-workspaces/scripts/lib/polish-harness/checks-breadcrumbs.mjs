@@ -10,7 +10,7 @@ import { assertGroupBesideTheName, barIsMeasured, measureBar } from './checks-av
  * width every level is shown.
  */
 /** It kept 43px beside the actions ("Da…"). At the harness's 16px root; the app's 14px leaves it more. */
-const PHONE_TITLE_MIN_PX = 80;
+const PHONE_TITLE_MIN_PX = 125;
 
 async function breadcrumbsFitTheHeader({ page, url, viewport }) {
   await page.goto(url('office-header'));

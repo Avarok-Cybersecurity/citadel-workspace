@@ -7,6 +7,7 @@ import { useGuardedNavigate, type GuardedNavigate } from '@/hooks/use-guarded-na
 import { OfficeBreadcrumbs } from './OfficeBreadcrumbs';
 import { useShareLauncher, type ShareLauncher } from '@/components/share/use-share-launcher';
 import { OfficeHeaderSlotContext, type OfficeHeaderSlot } from './office-header-slot';
+import { OfficeMoreMenu, type MoreAction } from './OfficeMoreMenu';
 import { NodeMemberGroup, rosterHasGroup } from './NodeMemberGroup';
 import { useTopBarRoom, type BarRoom } from './use-top-bar-room';
 import { TABS_SHARE_MAX } from './top-bar-room';
@@ -52,6 +53,12 @@ export const OfficeLayout = ({
     (): OfficeHeaderSlot | null => (headerSlot === null || room === null ? null : { element: headerSlot, room: room.tabs }),
     [headerSlot, room],
   );
+  // Below md the less-used actions are in the "⋯" menu, and the bar's buttons for them are not drawn.
+  const shareAction: MoreAction | null = nodeId === null ? null
+    : { key: 'share', label: `Share ${title}`, icon: Share2, run: (): void => share.open({ kind: 'node', nodeId, name: title }) };
+  const messagesAction: MoreAction = { key: 'messages', label: 'Messages', icon: MessageSquare, run: (): void => void navigate('/messages') };
+  const settingsAction: MoreAction = { key: 'settings', label: 'Settings', icon: Settings, run: (): void => setShowSettingsModal(true) };
+  const more: readonly MoreAction[] = [...(shareAction === null ? [] : [shareAction]), ...(isEditing ? [messagesAction] : []), settingsAction];
 
   return (
     // What is visible under the app's top bar: with an on-screen keyboard open, less than the page (lib/pwa/keyboard-inset.ts).
@@ -67,14 +74,14 @@ export const OfficeLayout = ({
           </div>
           {/* What the page below moves up into this row (office-header-slot.ts); takes no room while empty. */}
           <div ref={setHeaderSlot} style={{ maxWidth: `${TABS_SHARE_MAX * 100}%` }} className="flex min-w-0 shrink items-stretch self-stretch empty:hidden" data-testid="office-header-slot" />
-          <div className="flex shrink-0 items-center space-x-2 max-md:space-x-[4px]" data-testid="office-header-actions">
-            {nodeId !== null && (
+          <div className="flex shrink-0 items-center gap-2 max-md:gap-[4px]" data-testid="office-header-actions">
+            {shareAction !== null && (
               <Button
                 variant="ghost"
                 size="icon"
-                className="h-[44px] min-w-[44px] text-foreground/80 hover:bg-primary-accent/15 hover:text-foreground"
-                onClick={() => share.open({ kind: 'node', nodeId, name: title })}
-                aria-label={`Share ${title}`}
+                className="max-md:hidden h-[44px] min-w-[44px] text-foreground/80 hover:bg-primary-accent/15 hover:text-foreground"
+                onClick={shareAction.run}
+                aria-label={shareAction.label}
                 title="Share"
                 data-testid="office-share"
               >
@@ -84,8 +91,8 @@ export const OfficeLayout = ({
             <Button
               variant="ghost"
               size="icon"
-              className="h-[44px] min-w-[44px] text-foreground/80 hover:bg-primary-accent/15 hover:text-foreground"
-              onClick={() => void navigate('/messages')}
+              className={`${isEditing ? 'max-md:hidden ' : ''}h-[44px] min-w-[44px] text-foreground/80 hover:bg-primary-accent/15 hover:text-foreground`}
+              onClick={messagesAction.run}
               title="Messages"
               data-testid="office-messages"
             >
@@ -94,12 +101,13 @@ export const OfficeLayout = ({
             <Button
               variant="ghost"
               size="icon"
-              className="h-[44px] min-w-[44px] text-foreground/80 hover:bg-primary-accent/15 hover:text-foreground"
-              onClick={() => setShowSettingsModal(true)}
+              className="max-md:hidden h-[44px] min-w-[44px] text-foreground/80 hover:bg-primary-accent/15 hover:text-foreground"
+              onClick={settingsAction.run}
               title="Settings"
             >
               <Settings className="h-4 w-4" />
             </Button>
+            <OfficeMoreMenu actions={more} />
             {isEditing ? (
               <>
                 <Button
@@ -115,7 +123,8 @@ export const OfficeLayout = ({
                   className="h-[44px] bg-primary text-primary-foreground hover:bg-primary/90"
                   data-testid="office-save-content"
                 >
-                  Save Changes
+                  {/* "Save" on a phone; its name is "Save Changes" everywhere. */}
+                  <span>Save<span className="max-md:sr-only"> Changes</span></span>
                 </Button>
               </>
             ) : (

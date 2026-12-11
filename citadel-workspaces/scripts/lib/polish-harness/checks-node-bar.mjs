@@ -1,4 +1,5 @@
 import { strict as assert } from 'node:assert';
+import { settled } from './checks-controls.mjs';
 import { assertGroupBesideTheName, barIsMeasured, measureBar } from './checks-avatar-group.mjs';
 
 /**
@@ -16,8 +17,8 @@ import { assertGroupBesideTheName, barIsMeasured, measureBar } from './checks-av
 
 /** NAME_READABLE_PX (top-bar-room.ts), stated here so the rule and its check cannot drift together. */
 const MIN_NAME_PX = 40;
-/** What a phone's name keeps beside the member count and four 44px actions, by width; it kept 45px at 390. */
-const PHONE_NAME_PX = { 360: 50, 390: 80 };
+/** What a phone's name keeps beside the member count and the bar's actions, by width, at this harness's 16px root; it kept 45px at 390. */
+const PHONE_NAME_PX = { 360: 95, 390: 125 };
 const MIN_LOG_PX = 60;
 const PHONE_PX = 600;
 /** Where the bar has room for any of these rooms' tabs, with the sidebar and the calendar's side panel open. */
@@ -123,7 +124,53 @@ async function anAppsPageRidesTheKeyboard({ page, url, viewport }) {
   assert.ok(tabs.top >= visible.top && tabs.bottom <= visible.bottom, `${where}: the tabs ${at(tabs)} are out of sight`);
 }
 
+/**
+ * Every action of the bar is in reach at every width: on a phone the less-used ones are in its "⋯"
+ * menu, under the names their buttons have, 44px tall, and open the same thing; from 768px each is
+ * its own button and the menu is not there.
+ */
+async function everyActionIsInReach({ page, url, viewport }) {
+  for (const editing of [false, true]) {
+    const where = `${viewport.width}px${editing ? ', editing' : ''}`;
+    await page.goto(`${url('node-bar')}&tab=page&editing=${editing ? 1 : 0}`);
+    await barIsMeasured(page);
+    const named = (name) => page.getByRole('button', { name, exact: true });
+    const inMenu = ['Share Technology', ...(editing ? ['Messages'] : []), 'Settings'];
+    const inBar = [...(editing ? ['Cancel', 'Save Changes'] : ['Messages', 'Edit'])];
+    const phone = viewport.width < PHONE_PX;
+    for (const name of phone ? [...inBar, 'More actions'] : [...inMenu, ...inBar]) {
+      const b = await named(name).boundingBox();
+      assert.ok(b !== null && b.width >= 43.5 && b.height >= 43.5, `${where}: "${name}" is not a 44px button in the bar (${b === null ? 'not drawn' : `${r(b.width)}x${r(b.height)}`})`);
+    }
+    if (!phone) {
+      assert.equal(await named('More actions').count(), 0, `${where}: the "⋯" menu is drawn beside the buttons it stands for`);
+      continue;
+    }
+    for (const name of inMenu) assert.equal(await named(name).count(), 0, `${where}: "${name}" is both in the bar and in the menu`);
+    await named('More actions').click();
+    const items = page.getByRole('menuitem');
+    await items.first().waitFor({ state: 'visible' });
+    await settled(page);
+    assert.deepEqual((await items.allInnerTexts()).map((t) => t.trim()), inMenu, `${where}: the menu does not hold the bar's other actions`);
+    for (const item of await items.all()) {
+      const b = await item.boundingBox();
+      assert.ok(b.height >= 43.5 && b.x >= 0 && b.x + b.width <= viewport.width + 0.5, `${where}: a menu item is ${r(b.width)}x${r(b.height)} at ${r(b.x)}`);
+    }
+    await page.getByRole('menuitem', { name: 'Settings', exact: true }).click();
+    const dialog = page.getByRole('dialog');
+    await dialog.waitFor({ state: 'visible' });
+    await settled(page);
+    await dialog.getByRole('button', { name: 'Close' }).click();
+    await dialog.waitFor({ state: 'hidden' });
+    // The menu and the dialog each hold the page while open: let go, the bar answers a tap again.
+    await named('More actions').click();
+    await page.getByRole('menuitem', { name: 'Share Technology', exact: true }).click();
+    await page.getByRole('dialog').waitFor({ state: 'visible' });
+  }
+}
+
 export const NODE_BAR_CHECKS = {
+  everyActionIsInReach,
   ...Object.fromEntries(ROOMS.map((room) => [`theNameKeepsItsRoom:${room}`, theNameKeepsItsRoom(room)])),
   theComposerSitsOnTheKeyboard,
   anAppsPageRidesTheKeyboard,
