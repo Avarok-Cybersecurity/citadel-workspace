@@ -217,10 +217,15 @@ body {
   flex-direction: column;
 }
 
-/* The landing text index.html sends every visitor and crawler (#static-landing), shown until the
-   app's first render replaces it: a calm version of the landing, in its column (Landing.tsx's
-   main: the container, its padding and the text block's width, centred down the page), its fonts
-   and colours, so the hand-off neither flashes nor moves the text block. */
+/* The landing text index.html sends every visitor and crawler (#static-landing). A browser that
+   runs scripts never paints it: the app's first render replaces it with a different screen (the
+   hero, a phone's onboarding, a workspace), so painting it meant text that appeared and was
+   swapped on every cold load (scripts/check-first-paint.mjs). Until the app renders, that browser
+   shows the dark ground alone. A reader that runs no script gets it in the landing's column
+   (Landing.tsx's main: the container, its padding and the text block's width), fonts and colours. */
+@media (scripting: enabled) {
+  #static-landing { visibility: hidden; }
+}
 #static-landing {
   @apply mx-auto my-auto w-full max-w-[1400px] px-6 py-10 sm:px-8 lg:px-12 font-body text-foreground;
 }

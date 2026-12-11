@@ -148,9 +148,11 @@
   <body>
     <!--
       The landing page's text, in the HTML every visitor and crawler is sent, so a
-      reader that runs no script still learns what this is. It sits inside #root:
-      the app's first render replaces it, so a person sees it only until then and
-      nothing is hidden. data-route="/" keeps it to the landing page (the hosted
+      reader that runs no script still learns what this is. It sits inside #root,
+      where the app's first render replaces it. A browser that runs scripts never
+      paints it (index.css, @media (scripting: enabled)): it was a different text
+      from the screen that replaced it, so it read as a flicker on every cold load.
+      data-route="/" keeps it to the landing page (the hosted
       Worker drops it from every other route, as it does the hero's preload).
       public/index.md is the same text as Markdown; keep the two together.
     -->
