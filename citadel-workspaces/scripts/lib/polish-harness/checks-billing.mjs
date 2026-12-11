@@ -22,7 +22,7 @@ async function theAdminRowsAreTheOnesThatDoSomething({ page, url }) {
   const menu = page.getByTestId('admin-settings-menu');
   await menu.waitFor({ state: 'visible' });
   const rows = (await menu.getByRole('menuitem').allInnerTexts()).map((t) => t.trim());
-  assert.deepEqual(rows, ['Workspace settings', 'Role permissions', 'Plan & billing']);
+  assert.deepEqual(rows, ['Members and roles', 'Workspace settings', 'Plan and billing']);
   assert.equal(await page.getByText(/admin(istrator)? privileges/i).count(), 0, 'an "Admin Privileges" row or dialog is still drawn');
 }
 

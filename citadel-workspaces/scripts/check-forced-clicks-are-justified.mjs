@@ -38,7 +38,6 @@ const KNOWN_FORCED = [
   'button',
   'advanced',
   'toggle',
-  "getByRole('tab', { name: /^theme$/i })",
   "getByTestId('preview-region-sidebar')",
 ];
 

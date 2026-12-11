@@ -4,6 +4,7 @@
  */
 import { expect, type Page } from '@playwright/test';
 import type { MessagingTrustPolicy } from 'citadel-workspace-client-ts';
+import { openWorkspaceSection, leaveSettings } from '../lib/settings-page.js';
 
 /** The workspace-wide policies; NodeLevelTrusted names a node, so it is set per node. */
 export type WorkspaceTrust = Extract<MessagingTrustPolicy, string>;
@@ -34,19 +35,15 @@ export async function openChatFromMemberList(page: Page, peerUsername: string): 
   }).toPass({ timeout: 90_000, intervals: [2_000, 5_000] });
 }
 
-/** Set the workspace's messaging trust from Workspace settings, as an admin, and close it. */
+/** Set the workspace's messaging trust from Settings, General, as an admin, and go back to where the page was. */
 export async function setWorkspaceTrust(page: Page, trust: WorkspaceTrust): Promise<void> {
-  // The admin rows are in the workspace menu, under the workspace's name.
-  await page.getByTestId('workspace-switcher').click();
-  await page.getByTestId('open-workspace-settings').click();
-  const dialog = page.getByTestId('workspace-settings-dialog');
-  await expect(dialog).toBeVisible({ timeout: 15_000 });
-  const option = dialog.getByTestId(`trust-choice-workspace-${trust}`);
+  // The admin rows are in the workspace menu, under the workspace's name; each leads to its section.
+  const general = await openWorkspaceSection(page, 'general');
+  const option = general.getByTestId(`trust-choice-workspace-${trust}`);
   // Enabled once the server has said what it holds.
   await expect(option).toBeEnabled({ timeout: 30_000 });
   if ((await option.getAttribute('aria-checked')) !== 'true') await option.click();
   // The radio follows the server's answer, so checked means stored.
   await expect(option).toHaveAttribute('aria-checked', 'true', { timeout: 30_000 });
-  await page.keyboard.press('Escape');
-  await expect(dialog).toHaveCount(0, { timeout: 10_000 });
+  await leaveSettings(page);
 }

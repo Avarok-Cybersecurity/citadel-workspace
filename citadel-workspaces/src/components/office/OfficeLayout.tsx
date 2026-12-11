@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Pencil, Settings, Share2 } from "lucide-react";
-import { SettingsModal } from "@/components/SettingsModal";
+import { requestSettings } from "@/lib/settings-request";
 import { OfficeBreadcrumbs } from './OfficeBreadcrumbs';
 import { useShareLauncher, type ShareLauncher } from '@/components/share/use-share-launcher';
 import { OfficeBarContext, OfficeHeaderSlotContext, type OfficeBar, type OfficeHeaderSlot } from './office-header-slot';
@@ -40,7 +40,6 @@ export const OfficeLayout = ({
   canEdit,
   editDeniedReason,
 }: OfficeLayoutProps): JSX.Element => {
-  const [showSettingsModal, setShowSettingsModal] = useState(false);
   const [headerSlot, setHeaderSlot] = useState<HTMLElement | null>(null);
   const share: ShareLauncher = useShareLauncher();
   const [trailBox, setTrailBox] = useState<HTMLElement | null>(null);
@@ -61,7 +60,7 @@ export const OfficeLayout = ({
   };
   const shareAction: MoreAction | null = nodeId === null ? null
     : { key: 'share', label: `Share ${title}`, icon: Share2, run: (): void => share.open({ kind: 'node', nodeId, name: title }) };
-  const settingsAction: MoreAction = { key: 'settings', label: 'Settings', icon: Settings, run: (): void => setShowSettingsModal(true) };
+  const settingsAction: MoreAction = { key: 'settings', label: 'Settings', icon: Settings, run: (): void => requestSettings('profile') };
   const own: readonly MoreAction[] = [...(isEditing ? [] : [editAction]), ...(shareAction === null ? [] : [shareAction]), settingsAction];
 
   return (
@@ -104,12 +103,6 @@ export const OfficeLayout = ({
       </div>
 
       {share.dialog}
-      {/* Settings modal triggered from content header */}
-      <SettingsModal
-        open={showSettingsModal}
-        onOpenChange={setShowSettingsModal}
-        tab="general"
-      />
     </div>
   );
 };

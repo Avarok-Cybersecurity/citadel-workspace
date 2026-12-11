@@ -1,6 +1,6 @@
 /**
  * What the signed-in person may administer, asked once in one place: the workspace menu's admin rows
- * (AdminMenuRows) and the dialogs they open (AdminSettingsSection) read the same answers.
+ * (AdminMenuRows) and the Settings page's workspace sections (pages/Settings) read the same answers.
  */
 import { useMemo } from 'react';
 import { useWorkspace } from '@/contexts/WorkspaceContext';
@@ -12,12 +12,6 @@ import { planAndBillingSlug } from '@/lib/onboarding/billing-portal';
 import { useWorkspaceAddress } from '@/hooks/use-workspace-address';
 import { usePermission } from '@/hooks/use-permission';
 import { confirms, permits } from '@/hooks/use-permission-result';
-import { createValueStore, type ValueStore } from '@/lib/value-store';
-
-export type AdminDialog = 'workspace' | 'roles' | 'billing';
-
-/** The admin dialog asked for from the workspace menu; null while none is open. */
-export const adminDialog: ValueStore<AdminDialog | null> = createValueStore<AdminDialog | null>('admin-dialog', null);
 
 export interface AdminStanding {
   /** Manages roles or configures the workspace: the admin rows are theirs. */

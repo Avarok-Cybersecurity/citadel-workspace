@@ -45,8 +45,8 @@ Every feature accessible from EVERY entry point.
 
 | Access Point | Path |
 |---|---|
-| Landing page | Settings button (bottom) → `SettingsModal` |
-| Workspace TopBar | Avatar dropdown → "Settings" → `SettingsModal` |
+| Landing page | "Settings for this device" → `/device-settings` (`SettingsPage`, the device's sections) |
+| Workspace TopBar | Avatar dropdown → "Settings" → `/settings/profile` (`SettingsPage`) |
 
 **Sub-paths within Settings:**
 - General tab → workspace name display, notification preferences

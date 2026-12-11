@@ -21,7 +21,7 @@ import {
   rootRow,
 } from '../lib/index.js';
 import { config } from '../lib/config.js';
-import { pressAccountMenuItem } from '../lib/account-menu.js';
+import { openSettings, leaveSettings, settingsNavRow, settingsSection } from '../lib/settings-page.js';
 
 /**
  * Bound on the tab walk.
@@ -260,15 +260,21 @@ test.describe.serial('Keyboard operability (workspace)', () => {
     await expect(toggle).not.toHaveAttribute('aria-expanded', before ?? '');
   });
 
-  test('the settings dialog closes with Escape', async () => {
-    await pressAccountMenuItem(page, 'account-menu-settings');
-
-    const dialog = page.locator('[role="dialog"]').first();
-    await expect(dialog).toBeVisible({ timeout: 30_000 });
+  test('the settings list is walked and opened from the keyboard', async () => {
+    // Settings is a page (there is no dialog to close with Escape): its list is
+    // links, so a section is opened with Enter on its row.
+    await openSettings(page, 'profile');
     await settleAnimations(page);
 
-    await page.keyboard.press('Escape');
-    await expect(dialog).toBeHidden({ timeout: 10_000 });
+    const row = settingsNavRow(page, 'privacy');
+    await row.focus();
+    await expect(row).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(settingsSection(page, 'privacy')).toBeVisible({ timeout: 10_000 });
+    await expect(page.locator('#settings-section-title')).toHaveText('Privacy');
+    expect(new URL(page.url()).pathname).toBe('/settings/privacy');
+
+    await leaveSettings(page);
   });
 
   test('directory rows can be selected without a mouse', async () => {

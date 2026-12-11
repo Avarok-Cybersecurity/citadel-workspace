@@ -10,6 +10,8 @@ import { getWorkspacePath } from '@/lib/workspace-navigation';
 import { useSelectNode, type SelectNode } from '@/hooks/use-select-node';
 import { MoveNodeDialog } from './MoveNodeDialog';
 import { TreeNodesSection, type DomainNode } from './TreeNodesSection';
+import { SpaceOnScreen } from './space-on-screen';
+import ROUTE_PATHS from '@/app-route-paths.json';
 import { HierarchySidebarModals } from './HierarchySidebarModals';
 import { WORKSPACE_ROOT_ID } from '@/lib/workspace-constants';
 import { usePermission } from '@/hooks/use-permission';
@@ -175,7 +177,8 @@ export function HierarchySidebar(): JSX.Element {
   }, [toast]);
 
   return (
-    <>
+    // A space is on screen at the workspace's address; anywhere else (Settings, Messages) the tree marks no row.
+    <SpaceOnScreen.Provider value={location.pathname === ROUTE_PATHS.workspace}>
       <TreeNodesSection
         // Until the workspace record arrives there is no name to give the parent.
         workspaceName={state.workspace?.name || 'Workspace'}
@@ -221,6 +224,6 @@ export function HierarchySidebar(): JSX.Element {
         onCloseEdit={() => setEditNode(null)}
         onCloseAdmin={() => setAdminNode(null)}
       />
-    </>
+    </SpaceOnScreen.Provider>
   );
 }

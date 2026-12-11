@@ -4,7 +4,7 @@
  * Tests TopBar navigation elements:
  * 1. LeaderIndicator (admin ring on avatar)
  * 2. WorkspaceSwitcher renders
- * 3. ProfileModal (open, verify fields, close)
+ * 3. Profile (Settings → Profile: open, verify fields, leave)
  * 4. ExitConfirmModal (cancel + confirm flows)
  */
 
@@ -20,6 +20,8 @@ import {
   TestHarness,
   runTestMain,
   isHiddenWithin,
+  openSettings,
+  leaveSettings,
 } from '../lib/index.js';
 import { config } from '../lib/config.js';
 import { isVisibleWithin } from '../lib/index.js';
@@ -37,9 +39,9 @@ interface TestResults {
   workspaceSwitcherDropdownWorks: boolean;
 
   // Profile modal
-  profileModalOpens: boolean;
+  profileOpens: boolean;
   profileHasDisplayName: boolean;
-  profileModalCloses: boolean;
+  profileLeaves: boolean;
 
   // Exit to Landing
   exitConfirmModalAppears: boolean;
@@ -147,59 +149,32 @@ async function checkWorkspaceSwitcher(page: Page): Promise<{
 }
 
 /**
- * Test ProfileModal
+ * Test the profile. It was a dialog from the account menu's "Profile" row; it is
+ * the Profile section of the Settings page, which the menu's "Settings" opens.
  */
-async function testProfileModal(page: Page): Promise<{
+async function testProfile(page: Page): Promise<{
   opens: boolean;
   hasDisplayName: boolean;
   closes: boolean;
 }> {
-  console.log('\n=== Testing Profile Modal ===');
+  console.log('\n=== Testing Profile ===');
 
   const results = { opens: false, hasDisplayName: false, closes: false };
 
-  const opened = await openUserDropdown(page);
-  if (!opened) {
-    console.log('  Could not open dropdown');
-    return results;
-  }
+  try {
+    const pane = await openSettings(page, 'profile');
+    results.opens = new URL(page.url()).pathname === '/settings/profile';
+    console.log(`  Profile opens: ${results.opens}`);
 
-  const profileItem = page.locator('[role="menuitem"]:has-text("Profile")');
-  if (!(await isVisibleWithin(profileItem, 3000))) {
-    console.log('  Profile menu item not found');
-    return results;
-  }
-
-  await profileItem.click();
-  await sleep(1000);
-
-  // Check if profile modal opened
-  const profileDialog = page.locator('[role="dialog"]').first();
-  results.opens = await isVisibleWithin(profileDialog, 3000);
-  console.log(`  Profile modal opens: ${results.opens}`);
-
-  if (results.opens) {
-    // Check for display name field
-    const displayNameField = page.locator('input[name="displayName"], input[placeholder*="name"], input[placeholder*="Name"]').first();
-    results.hasDisplayName = await isVisibleWithin(displayNameField, 3000);
+    results.hasDisplayName = await isVisibleWithin(pane.locator('#displayName'), 5000);
     console.log(`  Has display name field: ${results.hasDisplayName}`);
 
-    if (!results.hasDisplayName) {
-      // Alternative: check for any text mentioning profile/name
-      const profileText = page.getByText(/Display Name|Full Name|Profile/).first();
-      results.hasDisplayName = await isVisibleWithin(profileText, 2000);
-      console.log(`  Has profile text: ${results.hasDisplayName}`);
-    }
-
-    // Close
-    await page.keyboard.press('Escape');
-    // isHiddenWithin, not !isVisibleWithin: this asks whether the dialog GOES
-    // AWAY, and the presence helper answers a different question. Negating it
-    // spends the entire timeout waiting for something that is supposed to never
-    // appear, and reports "closed" for a dialog that was merely slow to render.
-    // The 500ms sleep was covering for that and is no longer needed.
-    results.closes = await isHiddenWithin(profileDialog, 5000);
-    console.log(`  Profile modal closes: ${results.closes}`);
+    // Nothing to close: the page is left by going back to where you were.
+    await leaveSettings(page);
+    results.closes = await isHiddenWithin(page.getByTestId('settings-page'), 5000);
+    console.log(`  Leaves the profile: ${results.closes}`);
+  } catch (error) {
+    console.log(`  Profile: ${error instanceof Error ? error.message.split('\n')[0] : String(error)}`);
   }
 
   return results;
@@ -302,9 +277,9 @@ async function runTest(): Promise<boolean> {
     leaderIndicatorVisible: false,
     workspaceSwitcherVisible: false,
     workspaceSwitcherDropdownWorks: false,
-    profileModalOpens: false,
+    profileOpens: false,
     profileHasDisplayName: false,
-    profileModalCloses: false,
+    profileLeaves: false,
     exitConfirmModalAppears: false,
     cancelKeepsWorkspace: false,
     confirmExitsToLanding: false,
@@ -353,16 +328,16 @@ async function runTest(): Promise<boolean> {
     results.workspaceSwitcherDropdownWorks = switcherResult.dropdownWorks;
     await takeScreenshot(page, '03_workspace_switcher');
 
-    // ========== STEP 4: Test Profile Modal ==========
+    // ========== STEP 4: Test Profile ==========
     console.log('\n' + '\u2500'.repeat(50));
-    console.log('STEP 4: Test Profile Modal');
+    console.log('STEP 4: Test Profile');
     console.log('\u2500'.repeat(50));
 
-    const profileResult = await testProfileModal(page);
-    results.profileModalOpens = profileResult.opens;
+    const profileResult = await testProfile(page);
+    results.profileOpens = profileResult.opens;
     results.profileHasDisplayName = profileResult.hasDisplayName;
-    results.profileModalCloses = profileResult.closes;
-    await takeScreenshot(page, '04_profile_modal');
+    results.profileLeaves = profileResult.closes;
+    await takeScreenshot(page, '04_profile');
 
     // ========== STEP 5: Test Exit Confirm Modal ==========
     console.log('\n' + '\u2500'.repeat(50));
@@ -382,7 +357,7 @@ async function runTest(): Promise<boolean> {
 
     // Gate on the chrome this spec exists to check. It previously passed on
     // accountCreated alone, so a TopBar & Navigation test would report PASSED with
-    // the workspace switcher missing, the profile dialog broken and the exit
+    // the workspace switcher missing, the profile broken and the exit
     // confirmation gone — 12 results printed and discarded.
     //
     // Left ungated deliberately: leaderIndicatorVisible is a diagnostics-only
@@ -392,14 +367,14 @@ async function runTest(): Promise<boolean> {
       results.accountCreated,
       results.workspaceSwitcherVisible,
       results.workspaceSwitcherDropdownWorks,
-      results.profileModalOpens,
-      results.profileModalCloses,
+      results.profileOpens,
+      results.profileLeaves,
       results.exitConfirmModalAppears,
       results.cancelKeepsWorkspace,
     ];
     // Preferences dialog assertions are deliberately absent. PreferencesDialog was
     // never mounted anywhere in the app, and its only control — auto-accept P2P
-    // registrations — already exists in Settings > Connections. It has been deleted
+    // registrations — already exists in Settings, under Privacy. It has been deleted
     // as dead, duplicated code, so asserting on it would assert a non-feature.
     const corePassed = criticalResults.every(Boolean);
 
@@ -411,10 +386,10 @@ async function runTest(): Promise<boolean> {
     console.log(`  Workspace Switcher:        ${results.workspaceSwitcherVisible ? 'PASS' : 'CHECK'}`);
     console.log(`  Switcher Dropdown:         ${results.workspaceSwitcherDropdownWorks ? 'PASS' : 'CHECK'}`);
 
-    console.log('\nProfile Modal:');
-    console.log(`  Opens:                     ${results.profileModalOpens ? 'PASS' : 'CHECK'}`);
+    console.log('\nProfile:');
+    console.log(`  Opens:                     ${results.profileOpens ? 'PASS' : 'CHECK'}`);
     console.log(`  Has Display Name:          ${results.profileHasDisplayName ? 'PASS' : 'CHECK'}`);
-    console.log(`  Closes:                    ${results.profileModalCloses ? 'PASS' : 'CHECK'}`);
+    console.log(`  Leaves:                    ${results.profileLeaves ? 'PASS' : 'CHECK'}`);
 
 
     console.log('\nExit Confirm Modal:');

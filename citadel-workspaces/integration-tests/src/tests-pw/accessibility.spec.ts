@@ -27,7 +27,7 @@ import {
   waitForWorkspaceLoaded,
 } from '../lib/index.js';
 import { config } from '../lib/config.js';
-import { pressAccountMenuItem } from '../lib/account-menu.js';
+import { openSettings, showSettingsSection, leaveSettings } from '../lib/settings-page.js';
 
 /** WCAG 2.1 A and AA. The level a product is normally held to. */
 const WCAG = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'];
@@ -507,11 +507,10 @@ test.describe.serial('Accessibility (authenticated surfaces)', () => {
     // The other surfaces, while we are already in light. Scanning only the
     // shell would have left settings and the directory unexamined in the very
     // mode that hid three separate defects.
-    await pressAccountMenuItem(page, 'account-menu-settings');
-    await expect(page.locator('[role="dialog"]').first()).toBeVisible({ timeout: 30_000 });
+    await openSettings(page, 'profile');
     await expectNoBlockingViolations(page, 'settings/light');
-    await closeAnyOverlay(page);
-    await expect(page.locator('[role="dialog"]')).toHaveCount(0, { timeout: 15_000 });
+    await showSettingsSection(page, 'privacy');
+    await expectNoBlockingViolations(page, 'settings/privacy/light');
 
     await page.evaluate(() => {
       window.history.pushState({}, '', '/directory');
@@ -528,13 +527,17 @@ test.describe.serial('Accessibility (authenticated surfaces)', () => {
     await closeAnyModals(page);
   });
 
-  test('settings modal', async () => {
-    await pressAccountMenuItem(page, 'account-menu-settings');
-    await expect(page.locator('[role="dialog"]').first()).toBeVisible({ timeout: 30_000 });
+  test('settings', async () => {
+    // A page with a section each: every one of "You"'s is scanned, since each
+    // draws different controls.
+    await openSettings(page, 'profile');
+    await expectNoBlockingViolations(page, 'settings/profile');
+    for (const section of ['appearance', 'notifications', 'privacy', 'security', 'advanced'] as const) {
+      await showSettingsSection(page, section);
+      await expectNoBlockingViolations(page, `settings/${section}`);
+    }
 
-    await expectNoBlockingViolations(page, 'settings');
-
-    await closeAnyOverlay(page);
+    await leaveSettings(page);
   });
 
   test('notification centre', async () => {
@@ -796,10 +799,8 @@ test.describe.serial('Accessibility (theme editor)', () => {
     // something to say about: a custom colour wheel is a hand-built widget, not
     // a native control, and the preview is a grid of buttons standing in for
     // parts of the app.
-    await pressAccountMenuItem(page, 'account-menu-settings');
-
-    await page.getByRole('tab', { name: /^theme$/i }).click({ force: true });
-    const openAppearance = page.getByTestId('open-workspace-appearance');
+    const appearance = await openSettings(page, 'appearance');
+    const openAppearance = appearance.getByTestId('open-workspace-appearance');
     await expect(openAppearance).toBeEnabled({ timeout: 10_000 });
     await openAppearance.click({ force: true });
     await expect(page.getByTestId('workspace-appearance-modal')).toBeVisible({ timeout: 30_000 });

@@ -16,7 +16,7 @@
  */
 import type { Locator, Page } from 'playwright';
 import { expect } from '@playwright/test';
-import { pressAccountMenuItem } from './account-menu.js';
+import { openSettings } from './settings-page.js';
 import { formatConsoleLine } from './console-line.js';
 import type { SignedApp } from './apps-signing.js';
 
@@ -101,7 +101,9 @@ export async function uninstallApp(page: Page, installId: string): Promise<void>
 
 /** The Apps modal on the Installed tab, with the install's direct-connections panel open. */
 async function openPeerPanel(page: Page, installId: string): Promise<Locator> {
-  await pressAccountMenuItem(page, 'account-menu-apps');
+  // The marketplace is opened from Settings, Apps (it was a row of the account menu).
+  const apps: Locator = await openSettings(page, 'apps');
+  await apps.getByTestId('settings-open-apps').click();
   const modal: Locator = page.getByTestId('apps-modal');
   await expect(modal).toBeVisible({ timeout: UI_MS });
   await modal.getByTestId('apps-tab-installed').click();

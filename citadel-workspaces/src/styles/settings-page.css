@@ -1,0 +1,32 @@
+/**
+ * The Settings page's rows: one setting a line, a hairline between, no card round each.
+ * `.setting-row` is the class (components/settings/setting-row.ts names it); sizes are px because
+ * the root font is 14px and a person may change it.
+ */
+.setting-row {
+  padding: 14px 0;
+  border-top: 1px solid hsl(var(--border));
+}
+.setting-row label,
+.setting-row p.text-sm.font-medium {
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.35;
+}
+.setting-row label + p,
+.setting-row p.text-xs {
+  font-size: 13px;
+  line-height: 1.35;
+}
+/* A group's small heading: what the next rows are about. */
+.setting-group-heading {
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.35;
+  color: hsl(var(--muted-foreground));
+  padding: 18px 0 6px;
+}
+.setting-group-heading + .setting-row {
+  border-top: 0;
+  padding-top: 6px;
+}

@@ -26,7 +26,7 @@ import { usePendingRedirectSignIn } from './use-pending-redirect-sign-in';
 import { resolvePendingRedirect } from '@/lib/share/resolve-here';
 import { useJoinLink } from './use-join-link';
 import { useHasOrphanSessions } from './use-orphan-sessions';
-import { LazySettingsModal } from '@/components/LazySettingsModal';
+import ROUTE_PATHS from '@/app-route-paths.json';
 import { SignedOutNotice } from '@/components/signed-out/SignedOutNotice';
 import { BROWSER_ONBOARDING_STORE } from '@/components/mobile-onboarding/browser-onboarding-store';
 import { MobileOnboardingGate } from '@/components/mobile-onboarding/MobileOnboardingGate';
@@ -40,7 +40,6 @@ export const Landing: () => JSX.Element = (): JSX.Element => {
   const choices: RegistrationChoices = useRegistrationChoices();
   const clearProfileDraft: () => void = choices.clearProfileDraft;
   const hasOrphanSessions: boolean = useHasOrphanSessions();
-  const [settingsOpen, setSettingsOpen] = useState(false);
 
   // Server connection data lifted to Landing state to avoid React Query GC eviction
   const [serverAddress, setServerAddress] = useState('');
@@ -203,10 +202,11 @@ export const Landing: () => JSX.Element = (): JSX.Element => {
               // (14px by default), so a rem-based min-h-6 measured 21px. `h-auto` collapsed this to its 16px text,
               // hard to hit with a thumb; axe does not measure target size, so nothing reported it.
               className="gap-2 text-muted-foreground hover:text-foreground/80 hover:bg-transparent px-0 min-h-[44px] text-xs"
-              onClick={() => setSettingsOpen(true)}
+              onClick={() => { void navigate(ROUTE_PATHS.deviceSettings); }}
+              data-testid="device-settings-link"
             >
               <Settings className="h-3.5 w-3.5" />
-              Settings
+              Settings for this device
             </Button>
             {/* Renders only when the browser has actually offered an install
                 prompt and we are not already running installed — see usePwaInstall. */}
@@ -239,9 +239,6 @@ export const Landing: () => JSX.Element = (): JSX.Element => {
         loginUsername={linkedUsername}
         loginScope={linkedServer}
       />
-
-      {/* Settings modal */}
-      <LazySettingsModal open={settingsOpen} onOpenChange={setSettingsOpen} tab="general" />
     </div>
     </MobileOnboardingGate>
   );

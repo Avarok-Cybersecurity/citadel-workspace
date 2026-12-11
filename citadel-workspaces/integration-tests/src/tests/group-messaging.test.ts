@@ -166,8 +166,8 @@ async function runTest(): Promise<boolean> {
     console.log('STEP 1.5: Observe Admin Status After Initialization');
     console.log('─'.repeat(50));
 
-    // AdminSettingsSection (src/components/layout/sidebar/AdminSettingsSection.tsx)
-    // draws nothing unless the account administers the workspace, and the top bar
+    // The workspace menu's admin rows (src/components/layout/sidebar/AdminMenuRows.tsx)
+    // draw nothing unless the account administers the workspace, and the top bar
     // marks that account's button. That makes it the one selector here that is
     // actually specific to being an admin. The list this replaced also probed
     // `[class*="admin"]` and `text="Admin"`, which match utility classes and any

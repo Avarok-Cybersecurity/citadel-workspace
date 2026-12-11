@@ -9,6 +9,7 @@ import { CheckNowButton } from '@/components/agent-update/CheckNowButton';
 import { useUpdater, type Updater } from '@/components/agent-update/use-updater';
 import { versionLine } from '@/lib/agent-update/version-line';
 import type { UpdaterSettings } from '@/lib/agent-update/update-state';
+import { SETTING_BLOCK } from './setting-row';
 
 export function AgentUpdateRow(): JSX.Element | null {
   const updater: Updater = useUpdater();
@@ -16,7 +17,7 @@ export function AgentUpdateRow(): JSX.Element | null {
   if (updater.presence !== 'present' || settings === null) return null;
   const shown: string | null = updater.error ?? updater.settingError ?? settings.lastError;
   return (
-    <div className="space-y-2 p-3 rounded-lg bg-background/50" data-testid="agent-update-settings">
+    <div className={SETTING_BLOCK} data-testid="agent-update-settings">
       <AutoUpdateToggle checked={settings.autoInstall} onChange={updater.setAutoInstall} description={versionLine(settings, updater.update)} />
       <div className="flex items-center justify-between gap-3">
         {shown ? <p role="alert" className="text-xs text-destructive">{shown}</p> : <span />}

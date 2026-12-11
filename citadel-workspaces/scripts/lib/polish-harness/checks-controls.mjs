@@ -13,12 +13,12 @@ const MIN_TARGET = 24;
  */
 async function anOffSwitchIsVisible({ page, url }) {
   await page.goto(url('settings-privacy'));
-  const shown = await page.locator('[role="dialog"]').first().waitFor({ state: 'visible', timeout: 8000 }).then(() => true, () => false);
-  assert.ok(shown, `no dialog at ${page.url()}: ${(await page.evaluate(() => document.body.innerText)).slice(0, 120)}`);
+  const shown = await page.locator('[data-testid="settings-section"]').first().waitFor({ state: 'visible', timeout: 8000 }).then(() => true, () => false);
+  assert.ok(shown, `no settings section at ${page.url()}: ${(await page.evaluate(() => document.body.innerText)).slice(0, 120)}`);
   await settled(page);
   const states = await page.locator('[role="switch"]').evaluateAll((all) => all.map((el) => `${el.id}:${el.getAttribute('data-state')}`));
   const off = page.locator('[role="switch"][data-state="unchecked"]').first();
-  assert.ok(await off.count() > 0, `the privacy tab has no switch that is off: ${states.join(', ')}`);
+  assert.ok(await off.count() > 0, `the privacy section has no switch that is off: ${states.join(', ')}`);
   const { outline, surface } = await off.evaluate((el) => {
     const channels = (css) => css.match(/[\d.]+/g).slice(0, 4).map(Number);
     let node = el.parentElement;
@@ -86,13 +86,13 @@ export const CONTROL_CHECKS = {
   anOffSwitchIsVisible,
   targetsInTheNodeChat: targetsAreBigEnough('node-chat', '[data-message-id]'),
   targetsInTheConversation: targetsAreBigEnough('p2p-conversation', '[data-message-id]'),
-  targetsInSettings: targetsAreBigEnough('settings', '[role="dialog"]'),
-  targetsInPrivacySettings: targetsAreBigEnough('settings-privacy', '[role="dialog"]'),
+  targetsInSettings: targetsAreBigEnough('settings', '[data-testid="settings-section"]'),
+  targetsInPrivacySettings: targetsAreBigEnough('settings-privacy', '[data-testid="settings-section"]'),
   targetsInNotificationSettings: targetsAreBigEnough('settings-notifications', '[data-testid="settings-notifications"]'),
   targetsAmongPeople: targetsAreBigEnough('people', '[data-avatar]'),
   targetsInTheOfficeHeader: targetsAreBigEnough('office-header', '[data-testid="hierarchy-breadcrumbs"]'),
   touchTargetsInTheConversation: touchTargetsAre44('p2p-conversation', '[data-message-id]'),
-  touchTargetsInSettings: touchTargetsAre44('settings', '[role="dialog"]'),
+  touchTargetsInSettings: touchTargetsAre44('settings', '[data-testid="settings-section"]'),
   touchTargetsInFileProperties: touchTargetsAre44('file-properties', '[role="dialog"]'),
   touchTargetsInThePhotoViewer: touchTargetsAre44('photo-viewer', '[role="dialog"]'),
   touchTargetsInTheSignIn: touchTargetsAre44('sign-in-signed-out', '[data-testid="login-submit"]'),

@@ -9,7 +9,6 @@ import { TopBar } from "./sidebar/TopBar";
 import { HierarchySidebar } from "./sidebar/HierarchySidebar";
 import { MembersSection } from "./sidebar/MembersSection";
 import { FilesSection } from "./sidebar/FilesSection";
-import { AdminSettingsSection } from "./sidebar/AdminSettingsSection";
 import { TermsGate } from "@/components/terms/TermsGate";
 import { CalendarInBackground } from "@/components/calendar/background/CalendarInBackground";
 import { CloseMobileSidebarOnPageChange } from "./close-mobile-sidebar-on-page-change";
@@ -77,12 +76,11 @@ export const AppLayout = ({ children }: AppLayoutProps): JSX.Element => {
           <MobileDrawerHeader><DrawerWorkspaceName /></MobileDrawerHeader>
           <SidebarContent>
             <nav aria-label="Workspace navigation">
-              {/* Home and Files, then the spaces, then people. The admin rows are in the workspace menu (TopBar);
-                  their dialogs are mounted here. */}
+              {/* Home and Files, then the spaces, then people. The admin rows are in the workspace menu (TopBar)
+                  and lead to the Settings page. */}
               <FilesSection />
               <HierarchySidebar />
               <MembersSection />
-              <AdminSettingsSection />
             </nav>
           </SidebarContent>
         </Sidebar>

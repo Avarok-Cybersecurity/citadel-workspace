@@ -25,7 +25,7 @@ import {
   waitForWorkspaceLoaded,
 } from '../lib/index.js';
 import { config } from '../lib/config.js';
-import { pressAccountMenuItem } from '../lib/account-menu.js';
+import { openSettings, showSettingsSection, leaveSettings } from '../lib/settings-page.js';
 
 const PHONE = { width: 375, height: 667 };
 
@@ -478,16 +478,18 @@ test.describe.serial('Responsive workspace at 375px', () => {
     await expectNoHorizontalOverflow(page, 'workspace/sidebar-closed');
   });
 
-  test('settings modal fits the viewport', async () => {
-    await pressAccountMenuItem(page, 'account-menu-settings');
-    await expect(page.locator('[role="dialog"]').first()).toBeVisible({ timeout: 30_000 });
+  test('settings fit the viewport', async () => {
+    // A page, not a pop-up. Below 768px its list and the open section take
+    // turns, so both are measured: the section the menu lands on, then the list.
+    await openSettings(page, 'profile');
+    await expectNoHorizontalOverflow(page, 'settings/profile');
+    // Privacy is dense with switches, which is where a sub-24px control is
+    // most likely to hide.
+    await showSettingsSection(page, 'privacy');
+    await expectNoHorizontalOverflow(page, 'settings/privacy');
+    await expectNoSmallTapTargets(page, 'settings/privacy');
 
-    await expectNoHorizontalOverflow(page, 'settings');
-    // Settings is dense with switches and icon buttons, which is where a
-    // sub-24px control is most likely to hide.
-    await expectNoSmallTapTargets(page, 'settings');
-
-    await page.keyboard.press('Escape');
+    await leaveSettings(page);
   });
 
   test('user directory fits the viewport', async () => {
@@ -712,25 +714,16 @@ test.describe.serial('Responsive theme editor at 375px', () => {
     // The workspace keeps streaming data in after it first renders, and a
     // re-render dismisses an open Radix dropdown, so opening the menu is
     // retried rather than clicked once and waited on.
-    await pressAccountMenuItem(page, 'account-menu-settings');
+    // Settings is a page; the workspace's theme is in its Appearance section.
+    // The helper waits for the section's own pane, so nothing is clicked before
+    // it has mounted.
+    const appearance = await openSettings(page, 'appearance');
 
-    // Wait for the dialog, do not assume it. Clicking the tab straight after
-    // the menu item raced the modal mounting: the click landed on nothing and
-    // then waited out the whole hook timeout with no useful diagnosis.
-    await expect(page.locator('[role="dialog"]').first()).toBeVisible({ timeout: 30_000 });
-    // A settle, not a poll. Retrying the tab click instead re-clicks the avatar
-    // path underneath and ends up dismissing the settings dialog entirely — the
-    // run finished with no dialog at all. The dialog reports visible the moment
-    // its open animation starts, and a click that lands before Radix has
-    // mounted the panel activates nothing.
-    await page.waitForTimeout(2_000);
-
-    const openEditor = page.getByTestId('open-workspace-appearance');
-    await page.getByRole('tab', { name: /^theme$/i }).click({ force: true });
+    const openEditor = appearance.getByTestId('open-workspace-appearance');
     await expect(openEditor).toBeVisible({ timeout: 30_000 });
 
-    // The settings modal scrolls its own body, and at this width the appearance
-    // section sits below the fold, so the click needs it laid out on screen.
+    // The section scrolls, and at this width the workspace's theme sits below
+    // the fold, so the click needs it laid out on screen.
     await openEditor.scrollIntoViewIfNeeded();
     await openEditor.click();
     await expect(page.getByTestId('workspace-appearance-modal')).toBeVisible({ timeout: 30_000 });

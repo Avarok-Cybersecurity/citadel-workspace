@@ -1,8 +1,6 @@
 /**
- * PermissionsSettingsTab Component
- *
- * Displays user permissions across all domains (workspace, offices, rooms)
- * in a nested accordion structure with permission tables.
+ * Your own role and what it lets you do, in the workspace and in each space: the lower half of
+ * Settings, Profile. Read-only; the workspace's administrators change roles in Members and roles.
  */
 
 import { useState, useEffect, useMemo } from 'react';
@@ -60,7 +58,7 @@ export function PermissionsSettingsTab(): JSX.Element {
       <div className="flex flex-col items-center justify-center py-12 text-muted-foreground">
         <Building2 className="h-12 w-12 mb-4 opacity-50" />
         <p>No workspace loaded</p>
-        <p className="text-sm text-muted-foreground mt-1">Join a workspace to view your permissions</p>
+        <p className="text-sm text-muted-foreground mt-1">Join a workspace to see your permissions.</p>
       </div>
     );
   }
@@ -80,19 +78,19 @@ export function PermissionsSettingsTab(): JSX.Element {
   }
 
   return (
-    <div className="space-y-6">
+    <div className="mt-[18px] space-y-4 border-t border-border pt-[18px]" data-testid="your-permissions">
       {/* Header */}
       <div className="flex items-center justify-between gap-4">
         <div className="min-w-0">
-          <h3 className="text-lg font-medium text-foreground">Your Permissions</h3>
-          <p className="text-sm text-muted-foreground mt-1">View your access rights across all domains</p>
+          <h2 className="text-[16px] font-semibold text-foreground">Your role and permissions</h2>
+          <p className="mt-[2px] text-[13px] text-muted-foreground">What you can do in the workspace and in each space.</p>
         </div>
         <Button
           variant="outline"
           size="sm"
           onClick={handleRefresh}
           disabled={isRefreshing || loading}
-          className="text-muted-foreground border-border hover:bg-accent"
+          className="min-h-[36px] shrink-0 border-border text-foreground hover:bg-accent max-md:min-h-[44px]"
         >
           {isRefreshing || loading ? (
             <Loader2 className="h-4 w-4 animate-spin" />

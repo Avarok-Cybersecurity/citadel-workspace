@@ -29,7 +29,7 @@
 | Orphan session bar | `OrphanSessionsNavbar` | Detects active backend sessions, shows icons to re-enter |
 | Login conflict modal | `LoginConflictModal` | Warns if session already exists for username |
 | Account management | `ManageAccountsButton` → `AccountManagementDialog` | View active/saved sessions, switch, delete, clear all |
-| Settings (global) | `SettingsModal` (5 tabs: General, Connections, Appearance, Privacy, Permissions) | Accessible from Landing |
+| Settings for this device | `pages/DeviceSettings` → `SettingsPage` (Appearance, Notifications, Privacy, Sign-in and devices, Advanced) | "Settings for this device" on Landing, at `/device-settings` |
 
 ### 2.2 Connect (`/connect`)
 
@@ -48,7 +48,7 @@
 | Sidebar — Hierarchy tree | `HierarchySidebar` → `TreeNodesSection` → `FocusedTree` | Focused tree: ancestor stack, the selection with its peers, its children; peek and filter |
 | Sidebar — Members | `MembersSection` → `MemberListItems` + `MembersSectionModals` | List workspace members, invite, view roles |
 | Sidebar — Files | `FilesSection` → `FilePreviewDialog` | Quick file access from sidebar |
-| Sidebar — Admin | `AdminSettingsSection` | Admin-only section |
+| Workspace menu — admin rows | `AdminMenuRows` | Admin-only; each row leads to a section of the Settings page |
 | Top bar | `TopBar` | Workspace switcher, notifications, user avatar dropdown |
 | Workspace switcher | `WorkspaceSwitcher` → `WorkspaceSwitcherDropdown` | Switch between workspaces, add workspace, add account to workspace, manage accounts |
 | Notification center | `NotificationCenter` → `NotificationItem` | In-app notifications |
@@ -62,13 +62,12 @@
 | P2P peer discovery | `PeerDiscoveryModal`, `PendingRequestsModal` | Discover and connect with peers |
 | Exit confirm | `ExitConfirmModal` | Confirms exit to landing (soft exit) |
 | Disconnect modal | `DisconnectLoadingModal` | Sign-out progress (disconnecting → cleaning → ready) |
-| Profile modal | `ProfileModal` | View/edit profile |
-| Settings modal | `SettingsModal` | Same 5-tab settings |
+| Settings page | `pages/Settings` → `SettingsPage` | `/settings/<section>`: "You" (Profile, Appearance, Notifications, Privacy, Sign-in and devices, Advanced) and the workspace (General, Members and roles, Apps, Plan and billing); sections in `lib/settings/sections.ts` |
 | Connection retry | `ConnectionRetryModal` | WebSocket reconnection UI |
 | Workspace init | `WorkspaceInitializationModal` | First-time workspace setup |
 | Workspace not init | `WorkspaceNotInitializedModal` | Prompt when workspace doesn't exist |
 | Connection preferences | Settings → Connections (`ConnectionsSettingsTab`) | Auto-accept P2P registrations, auto-reconnect |
-| Permission manager | `PermissionManagerModal` → `PermissionManager` | Role-based permission editing |
+| Permission manager | `PermissionManager` (Settings → Members and roles) | Role-based permission editing |
 | Member management | `MemberManagementModal` | Add/remove members |
 | Room content | `Room` → `RoomContentView` | Room-specific content display |
 
@@ -120,8 +119,7 @@
 | Sidebar toggle | Hamburger menu (mobile) | `AppLayout` + `useSidebar()` |
 | Workspace switching | TopBar → `WorkspaceSwitcher` dropdown | `WorkspaceSwitcherDropdown` → can add workspace (Server→Security→Join flow) |
 | Notifications | TopBar → bell icon | `NotificationCenter` |
-| Profile | TopBar → avatar → "Profile" | `ProfileModal` |
-| Settings | TopBar → avatar → "Settings" | `SettingsModal` (General, Connections, Appearance, Privacy, Permissions) |
+| Settings | TopBar → avatar → "Settings" | `SettingsPage` at `/settings/profile` |
 | Exit to Landing | TopBar → avatar → "Exit to Landing" | `ExitConfirmModal` → soft exit (session kept) |
 | Sign Out | TopBar → avatar → "Sign Out" | `DisconnectLoadingModal` → hard exit (session destroyed) |
 | Leader indicator | TopBar | `LeaderIndicator` — shows if this tab is the WebSocket leader |

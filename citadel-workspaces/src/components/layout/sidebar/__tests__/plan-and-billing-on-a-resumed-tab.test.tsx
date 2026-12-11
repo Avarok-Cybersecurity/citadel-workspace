@@ -1,5 +1,5 @@
 /**
- * "Plan & billing" is offered to the admin of a hosted workspace -- including on
+ * "Plan and billing" is offered to the admin of a hosted workspace -- including on
  * a tab that resumed its session.
  *
  * Live (paid-lab0925, owner signed in by resuming from the landing chip) the
@@ -45,7 +45,6 @@ vi.mock('@/hooks/use-permission', () => ({
   }),
 }));
 
-import { AdminSettingsSection } from '../AdminSettingsSection';
 import { AdminMenuRows } from '../AdminMenuRows';
 import { DropdownMenu, DropdownMenuContent } from '@/components/ui/dropdown-menu';
 
@@ -53,8 +52,7 @@ function AsMember(): JSX.Element {
   const { state } = useWorkspace();
   return (
     <WorkspaceContext.Provider value={{ state: { ...state, currentUser: { id: 'pia', username: 'pia', name: 'Pia' } } }}>
-      {/* Where the app renders it: the section asks whether Workspace settings may be offered. */}
-      <PermissionsProvider><SidebarProvider><DropdownMenu open><DropdownMenuContent><AdminMenuRows /></DropdownMenuContent></DropdownMenu><AdminSettingsSection /></SidebarProvider></PermissionsProvider>
+      <PermissionsProvider><SidebarProvider><DropdownMenu open><DropdownMenuContent><AdminMenuRows /></DropdownMenuContent></DropdownMenu></SidebarProvider></PermissionsProvider>
     </WorkspaceContext.Provider>
   );
 }
@@ -69,25 +67,25 @@ beforeEach((): void => {
   connectionAddress = undefined;
 });
 
-describe('Plan & billing', () => {
+describe('Plan and billing', () => {
   it('is offered on a resumed tab whose connection record is a bare CID', async () => {
     renderAs();
-    expect(await screen.findByRole('menuitem', { name: /plan & billing/i })).toBeInTheDocument();
+    expect(await screen.findByRole('menuitem', { name: /plan and billing/i })).toBeInTheDocument();
   });
 
   it('is offered when the connection record names the hosted server', async () => {
     connectionAddress = 'acme.work.avarok.net';
     selectedServer = 'somewhere.else:12349';
     renderAs();
-    expect(await screen.findByRole('menuitem', { name: /plan & billing/i })).toBeInTheDocument();
+    expect(await screen.findByRole('menuitem', { name: /plan and billing/i })).toBeInTheDocument();
   });
 
   it('is not offered for a self-hosted server', async () => {
     selectedServer = 'my.server.example:12349';
     renderAs();
     // The section has drawn (its first row), so an absent Plan & billing is a decision, not a wait.
-    await screen.findByRole('menuitem', { name: /role permissions/i });
+    await screen.findByRole('menuitem', { name: /members and roles/i });
     await new Promise((r: (v: void) => void): void => { setTimeout(r, 50); });
-    expect(screen.queryByRole('menuitem', { name: /plan & billing/i })).toBeNull();
+    expect(screen.queryByRole('menuitem', { name: /plan and billing/i })).toBeNull();
   });
 });

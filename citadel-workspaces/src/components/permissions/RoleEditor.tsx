@@ -20,7 +20,7 @@ import { useRoleEditor, type RoleEditor as Editor } from './use-role-editor';
 
 const ALL_PERMISSIONS: [string, PermissionDefinition[]][] = Object.entries(PERMISSION_CATEGORIES);
 
-export function RoleEditor({ table, onClose }: { table: WorkspaceRoles; onClose: () => void }): JSX.Element {
+export function RoleEditor({ table }: { table: WorkspaceRoles }): JSX.Element {
   const { state } = useWorkspace();
   const actor: RoleDefinition | null = actorRole(table, state.currentUser?.roleId);
   const editor: Editor = useRoleEditor(table);
@@ -54,16 +54,16 @@ export function RoleEditor({ table, onClose }: { table: WorkspaceRoles; onClose:
           {editor.refusal}
         </p>
       )}
-      <div className="flex flex-shrink-0 flex-wrap items-center justify-end gap-2 border-t border-border px-6 py-4">
-        {changed > 0 && <span className="mr-auto text-xs text-muted-foreground" data-testid="role-editor-pending">{`${changed} role${changed === 1 ? '' : 's'} changed`}</span>}
-        {changed > 0 && <Button variant="outline" onClick={editor.discard} disabled={editor.busy} className="h-[36px] text-sm">Discard</Button>}
-        {changed > 0 && (
-          <Button onClick={(): void => { void editor.save(); }} disabled={editor.busy} className="h-[36px] text-sm" data-testid="role-editor-save">
+      {/* Drawn only while there is something to save: the section has no way out to offer. */}
+      {changed > 0 && (
+        <div className="flex flex-shrink-0 flex-wrap items-center justify-end gap-2 border-t border-border px-3 py-3 sm:px-6">
+          <span className="mr-auto text-xs text-muted-foreground" data-testid="role-editor-pending">{`${changed} role${changed === 1 ? '' : 's'} changed`}</span>
+          <Button variant="outline" onClick={editor.discard} disabled={editor.busy} className="min-h-[36px] text-sm max-md:min-h-[44px]">Discard</Button>
+          <Button onClick={(): void => { void editor.save(); }} disabled={editor.busy} className="min-h-[36px] text-sm max-md:min-h-[44px]" data-testid="role-editor-save">
             {editor.busy ? 'Saving…' : 'Save'}
           </Button>
-        )}
-        <Button variant="outline" onClick={onClose} className="h-[36px] text-sm">Close</Button>
-      </div>
+        </div>
+      )}
     </>
   );
 }

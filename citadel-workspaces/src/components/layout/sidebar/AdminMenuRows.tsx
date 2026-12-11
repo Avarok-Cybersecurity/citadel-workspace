@@ -1,37 +1,38 @@
 /**
- * The admin rows of the workspace menu: Workspace settings, Role permissions, Plan & billing. They
- * stood in a section of their own at the bottom of the sidebar, under a heading in capitals; they
- * belong to the workspace, so they are under its name. Each opens its dialog in the shell
- * (AdminSettingsSection). Nothing is drawn for someone who administers nothing.
+ * The admin rows of the workspace menu: Members and roles, Workspace settings, Plan and billing.
+ * They belong to the workspace, so they are under its name. Each leads to its section of the
+ * Settings page (lib/settings/sections.ts). Nothing is drawn for someone who administers nothing.
  */
-import { Building2, CreditCard, Shield } from 'lucide-react';
+import { Building2, CreditCard, Users } from 'lucide-react';
 import { DropdownMenuItem, DropdownMenuSeparator } from '@/components/ui/dropdown-menu';
-import { adminDialog, useAdminStanding, type AdminDialog, type AdminStanding } from './use-admin-standing';
+import { requestSettings } from '@/lib/settings-request';
+import type { SettingsSection } from '@/lib/settings/sections';
+import { useAdminStanding, type AdminStanding } from './use-admin-standing';
 
 const ROW: string = 'min-h-[44px] cursor-pointer gap-3 pl-3 text-foreground focus:bg-primary-accent/15 focus:text-foreground';
 
 interface AdminRowsProps {
   canEditWorkspace: boolean;
   offersBilling: boolean;
-  onAsk: (dialog: AdminDialog) => void;
+  onAsk: (section: SettingsSection) => void;
 }
 
 /** The rows, for a standing already decided. */
 export function AdminRows({ canEditWorkspace, offersBilling, onAsk }: AdminRowsProps): JSX.Element {
   return (
     <>
+      {/* Who is here, and what each role can do, workspace-wide. */}
+      <DropdownMenuItem className={ROW} onSelect={(): void => onAsk('members')} data-testid="open-members-and-roles">
+        <Users className="h-4 w-4 shrink-0" aria-hidden="true" />Members and roles
+      </DropdownMenuItem>
       {canEditWorkspace && (
-        <DropdownMenuItem className={ROW} onSelect={(): void => onAsk('workspace')} data-testid="open-workspace-settings">
+        <DropdownMenuItem className={ROW} onSelect={(): void => onAsk('general')} data-testid="open-workspace-settings">
           <Building2 className="h-4 w-4 shrink-0" aria-hidden="true" />Workspace settings
         </DropdownMenuItem>
       )}
-      {/* What each ROLE can do, workspace-wide. One person's permissions are on their own row's menu. */}
-      <DropdownMenuItem className={ROW} onSelect={(): void => onAsk('roles')} data-testid="open-role-permissions">
-        <Shield className="h-4 w-4 shrink-0" aria-hidden="true" />Role permissions
-      </DropdownMenuItem>
       {offersBilling && (
-        <DropdownMenuItem className={ROW} onSelect={(): void => onAsk('billing')} data-testid="open-plan-and-billing">
-          <CreditCard className="h-4 w-4 shrink-0" aria-hidden="true" />Plan & billing
+        <DropdownMenuItem className={ROW} onSelect={(): void => onAsk('billing')} data-testid="open-billing-settings">
+          <CreditCard className="h-4 w-4 shrink-0" aria-hidden="true" />Plan and billing
         </DropdownMenuItem>
       )}
       <DropdownMenuSeparator />
@@ -42,5 +43,5 @@ export function AdminRows({ canEditWorkspace, offersBilling, onAsk }: AdminRowsP
 export function AdminMenuRows(): JSX.Element | null {
   const { isAdmin, canEditWorkspace, billingSlug }: AdminStanding = useAdminStanding();
   if (!isAdmin) return null;
-  return <AdminRows canEditWorkspace={canEditWorkspace} offersBilling={billingSlug !== undefined} onAsk={adminDialog.set} />;
+  return <AdminRows canEditWorkspace={canEditWorkspace} offersBilling={billingSlug !== undefined} onAsk={requestSettings} />;
 }

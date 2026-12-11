@@ -1,6 +1,5 @@
 import { SCREENSHOT_ALERT_LIMITS } from '@/lib/p2p/screenshot-detection';
 import { useState, useEffect } from 'react';
-import { Eye, MessageSquare, Users } from 'lucide-react';
 import { Switch } from '@/components/ui/switch';
 import { Label } from '@/components/ui/label';
 import { OnlineStatusRow, ProfileVisibilityRow, StrangerRequestsRow } from './PrivacyServerRows';
@@ -12,6 +11,7 @@ import {
   savePrivacySettings,
   type PrivacySettings,
 } from '@/lib/privacy-settings';
+import { SETTING_GROUP_HEADING, SETTING_ROW } from './setting-row';
 
 /**
  * The settings themselves live in `@/lib/privacy-settings`, which is what the
@@ -32,13 +32,10 @@ export function PrivacySettingsTab(): JSX.Element {
   };
 
   return (
-    <div className="space-y-5">
+    <div>
       {/* Visibility */}
-      <div className="space-y-3">
-        <div className="flex items-center gap-2 text-sm font-medium text-foreground/80">
-          <Eye className="h-4 w-4 text-primary-accent" />
-          Visibility
-        </div>
+      <div>
+        <h2 className={SETTING_GROUP_HEADING}>Visibility</h2>
 
         <OnlineStatusRow
           shows={settings.showOnlineStatus}
@@ -49,16 +46,13 @@ export function PrivacySettingsTab(): JSX.Element {
       </div>
 
       {/* Messaging Privacy */}
-      <div className="space-y-3">
-        <div className="flex items-center gap-2 text-sm font-medium text-foreground/80">
-          <MessageSquare className="h-4 w-4 text-primary-accent" />
-          Messaging
-        </div>
+      <div>
+        <h2 className={SETTING_GROUP_HEADING}>Messaging</h2>
 
-        <div className="flex items-center justify-between gap-4 p-3 rounded-lg bg-background/50">
+        <div className={SETTING_ROW}>
           <div className="min-w-0">
-            <Label htmlFor="typing-indicators" className="text-sm font-medium">Typing Indicators</Label>
-            <p className="text-xs text-muted-foreground">Show when you're typing a message</p>
+            <Label htmlFor="typing-indicators" className="text-sm font-medium">Typing indicators</Label>
+            <p className="text-xs text-muted-foreground">Show when you are typing a message.</p>
           </div>
           <Switch id="typing-indicators"
             checked={settings.showTypingIndicators}
@@ -66,10 +60,10 @@ export function PrivacySettingsTab(): JSX.Element {
           />
         </div>
 
-        <div className="flex items-center justify-between gap-4 p-3 rounded-lg bg-background/50">
+        <div className={SETTING_ROW}>
           <div className="min-w-0">
-            <Label htmlFor="read-receipts" className="text-sm font-medium">Read Receipts</Label>
-            <p className="text-xs text-muted-foreground">Let others know when you've read their messages</p>
+            <Label htmlFor="read-receipts" className="text-sm font-medium">Read receipts</Label>
+            <p className="text-xs text-muted-foreground">Let others see when you have read their messages.</p>
           </div>
           <Switch id="read-receipts"
             checked={settings.sendReadReceipts}
@@ -81,11 +75,8 @@ export function PrivacySettingsTab(): JSX.Element {
       </div>
 
       {/* Access Control */}
-      <div className="space-y-3">
-        <div className="flex items-center gap-2 text-sm font-medium text-foreground/80">
-          <Users className="h-4 w-4 text-primary-accent" />
-          Access Control
-        </div>
+      <div>
+        <h2 className={SETTING_GROUP_HEADING}>Access control</h2>
 
         <AutoConnectRow />
 
@@ -94,9 +85,9 @@ export function PrivacySettingsTab(): JSX.Element {
           onLocalChange={(v: boolean) => update('acceptRequestsFromStrangers', v)}
         />
 
-        <div className="flex items-center justify-between gap-4 p-3 rounded-lg bg-background/50">
+        <div className={SETTING_ROW}>
           <div className="min-w-0">
-            <Label htmlFor="screenshot-alerts" className="text-sm font-medium">Screenshot Alerts</Label>
+            <Label htmlFor="screenshot-alerts" className="text-sm font-medium">Screenshot alerts</Label>
             <p className="text-xs text-muted-foreground">Get notified in a chat when the other person may have taken a screenshot.</p>
             <p className="text-xs text-warning-emphasis mt-1">{SCREENSHOT_ALERT_LIMITS}</p>
           </div>

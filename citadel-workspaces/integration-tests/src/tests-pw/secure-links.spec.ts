@@ -20,7 +20,7 @@ import {
   waitForWorkspaceLoaded,
 } from '../lib/index.js';
 import { createFolder, openFileManagerFromSidebar, openItemMenu } from '../lib/file-manager.js';
-import { pressAccountMenuItem } from '../lib/account-menu.js';
+import { openSettings, leaveSettings } from '../lib/settings-page.js';
 
 const STAMP: string = `${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
 const ALICE: string = `pw_link_alice_${STAMP}`;
@@ -80,18 +80,18 @@ async function expectUnavailable(page: Page): Promise<void> {
   expect(new URL(page.url()).searchParams.get('path'), 'not the linked folder').toBeNull();
 }
 
-/** Alice's Security tab, with her list of links loaded (its quota meter is drawn with the list). */
+/** Settings, Sign-in and devices for Alice, with her list of links loaded (its quota meter is drawn with the list). */
 async function openSecurity(): Promise<Locator> {
   await alice.bringToFront();
-  await pressAccountMenuItem(alice, 'account-menu-settings');
-  await alice.getByTestId('settings-tab-security').click();
+  await openSettings(alice, 'security');
   const section: Locator = alice.getByTestId('secure-links-section');
   await expect(section.getByTestId('security-links-quota')).toBeVisible({ timeout: 30_000 });
   return section;
 }
 
 async function closeSecurity(): Promise<void> {
-  await alice.keyboard.press('Escape');
+  // A page, not a pop-up: it is left by going back to where she was.
+  await leaveSettings(alice);
   await expect(alice.getByTestId('secure-links-section')).toHaveCount(0, { timeout: 10_000 });
 }
 

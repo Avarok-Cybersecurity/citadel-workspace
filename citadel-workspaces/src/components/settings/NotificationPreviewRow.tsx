@@ -15,6 +15,7 @@ import { pushAccountPreferences } from '@/lib/agent-conversations/push-preferenc
 import { getCurrentCid } from '@/lib/p2p/current-cid';
 import { p2pMessengerManager } from '@/lib/p2p/p2p-messenger-manager';
 import { describeFailure } from '@/lib/failure-message';
+import { SETTING_ROW } from './setting-row';
 
 const peers = (): bigint[] => p2pMessengerManager.getAllConversations().map((c) => c.peerCid);
 
@@ -47,7 +48,7 @@ export function NotificationPreviewRow(): JSX.Element | null {
   };
 
   return (
-    <div className="flex items-center justify-between gap-4 p-3 rounded-lg bg-background/50">
+    <div className={SETTING_ROW}>
       <div className="min-w-0">
         <Label htmlFor="notification-preview" className="text-sm font-medium">Message Text in Notifications</Label>
         <p className="text-xs text-muted-foreground">Off: a notification says who wrote, not what. For this account only.</p>
