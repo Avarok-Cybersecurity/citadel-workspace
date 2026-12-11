@@ -1,0 +1,137 @@
+[workspace]
+resolver = "2"
+
+members = [
+    "citadel-internal-service",
+    "citadel-internal-service-types",
+    "citadel-internal-service-connector",
+    "citadel-internal-service-macros",
+    "citadel-internal-service/tests/common",
+    "service",
+    "citadel-release-signature",
+    "citadel-app-id",
+    "citadel-app-signature",
+    "citadel-identity",
+    "citadel-vfs",
+    "citadel-app-net-policy",
+    "citadel-ihttp-types",
+    "citadel-app-sdk-types",
+    "citadel-app-abi-inspect",
+    "intersession-layer-messaging", 
+    "citadel-internal-service-wasm-client",
+    "citadel-internal-service-wasm-agent",
+    "citadel-multipath",
+    "citadel-kem-seal",
+]
+
+exclude = [
+    "./target/*"
+]
+
+# Release profile.
+#
+# `overflow-checks` is the point of this block. Cargo's default has it ON for
+# `cargo test` (via debug-assertions) and OFF for `--release`, so an integer
+# overflow panics in CI and wraps silently in every shipped binary. In a
+# codebase of u64 CIDs, ticket counters, byte offsets, chunk indices and
+# quotas, that is the divergence most likely to make a real bug pass the suite
+# and then misbehave in production — the tests cannot reproduce the field
+# failure because they are not running the same arithmetic.
+#
+# The cost is a bounds check on arithmetic that overflows; the benefit is that
+# a wrap becomes a loud, located panic instead of a silently wrong CID or a
+# quota that reads as satisfied.
+[profile.release]
+overflow-checks = true
+
+# Optimise the password hash in debug and test builds. This is the one explanation; the
+# parent workspace and deploy/tenant-worker carry the same two lines and point here.
+#
+# The SDK hashes every password at its shipped Argon2 cost (64 MiB, 10 passes, 8 lanes) in
+# every build, and sets this same override in its own root Cargo.toml. Cargo applies only
+# the ROOT workspace's [profile] sections and ignores a dependency's, so the SDK's override
+# never reaches this workspace. Unoptimised, one hash cost ~3.7 s of CPU instead of ~0.3 s
+# (measured on this workspace's debug build). On a 4-vCPU runner each reconnect attempt then
+# spent its attempt timeout hashing: sign-in and reconnect tests failed "no answer from the
+# server in 8s", and a timed-out attempt still in flight refused the next login with
+# "Session for CID .. already exists". Only the hashing crate is optimised: the same
+# settings and code run, `test` inherits `dev`, and release builds are untouched.
+[profile.dev.package.rust-argon2]
+opt-level = 3
+
+[workspace.dependencies]
+
+# Workspace deps
+citadel-internal-service-test-common = { path = "./citadel-internal-service/tests/common", default-features = false, version = "0.1.0" }
+citadel-internal-service-types = { path = "./citadel-internal-service-types", default-features = false, version = "0.1.0" }
+citadel-internal-service = { path = "./citadel-internal-service", default-features = false, version = "0.1.0" }
+citadel-internal-service-connector = { path = "./citadel-internal-service-connector", default-features = false, version = "0.1.0" }
+citadel-internal-service-macros = { path = "./citadel-internal-service-macros", default-features = false, version = "0.1.0" }
+intersession-layer-messaging = { path = "intersession-layer-messaging", default-features = false, version = "0.2.0" }
+citadel-internal-service-wasm-client = { path = "citadel-internal-service-wasm-client", default-features = false, version = "0.1.0" }
+citadel-multipath = { path = "citadel-multipath", default-features = false, version = "0.1.0" }
+citadel-kem-seal = { path = "citadel-kem-seal", version = "0.1.0" }
+citadel-release-signature = { path = "citadel-release-signature", version = "0.1.0" }
+citadel-app-id = { path = "citadel-app-id", version = "0.1.0" }
+citadel-app-signature = { path = "citadel-app-signature", version = "0.1.0" }
+citadel-identity = { path = "citadel-identity", version = "0.1.0" }
+citadel-app-net-policy = { path = "citadel-app-net-policy", version = "0.1.0" }
+citadel-ihttp-types = { path = "citadel-ihttp-types", version = "0.1.0" }
+
+# Avarok deps
+# Without default features: a native member names "std" and "filesystem" itself; the in-page
+# agent (wasm32) must not have them, as the SDK's own browser build does not (argon2's
+# parallel mode, under "std", spawns threads a browser does not have).
+citadel_sdk = { git = "https://github.com/Avarok-Cybersecurity/Citadel-Protocol", default-features = false, rev = "d6d02d40" }
+citadel_logging = { git = "https://github.com/Avarok-Cybersecurity/Citadel-Protocol", default-features = false, rev = "d6d02d40" }
+citadel_types = { git = "https://github.com/Avarok-Cybersecurity/Citadel-Protocol", default-features = false, rev = "d6d02d40" }
+citadel_crypt = { git = "https://github.com/Avarok-Cybersecurity/Citadel-Protocol", default-features = false, rev = "d6d02d40" }
+citadel_io = { git = "https://github.com/Avarok-Cybersecurity/Citadel-Protocol", default-features = false, rev = "d6d02d40" }
+citadel_proto = { git = "https://github.com/Avarok-Cybersecurity/Citadel-Protocol", default-features = false, rev = "d6d02d40" }
+# Tests only: a Flat group's application ciphertext, measured against the topic cap (app_topic.rs).
+citadel_treekem = { git = "https://github.com/Avarok-Cybersecurity/Citadel-Protocol", rev = "d6d02d40" }
+# The account's device ids (`device_cert`) the ILM peer address names; also the server-side
+# post-quantum sign-in settings in tests (tests/common/src/pq.rs).
+citadel_user = { git = "https://github.com/Avarok-Cybersecurity/Citadel-Protocol", default-features = false, rev = "d6d02d40" }
+
+# Standard deps
+serde = { version = "1.0.104", features = ["derive"] }
+tokio = { version = "1.47", default-features = false }
+tokio-util = { version = "0.7.15", default-features = false }
+bincode2 = { version = "2.0.1", default-features = false }
+futures = { version = "0.3.28", default-features = false }
+bytes = { version = "1.4.0", default-features = false }
+uuid = { version="1.3.3", features = [
+    "v4",                # Lets you generate random UUIDs
+    "fast-rng",          # Use a faster (but still sufficiently random) RNG
+    "macro-diagnostics", # Enable better diagnostics for compile-time UUIDs
+]}
+anyhow = "1.0.71"
+async-recursion = { version = "1.0.4" }
+parking_lot = { version = "0.12.1", features = ["deadlock_detection"] }
+structopt = { version = "0.3.26" }
+lazy_static = "1.4.0"
+async-trait = "0.1.83"
+custom_debug = { version = "0.6.2" }
+# rfd is only used in citadel-internal-service for native file picker dialogs
+# Default features disabled to avoid wayland dependency issues in Docker
+# On macOS/Windows, native dialogs work without extra features. On Linux a backend is required:
+# xdg-portal (pure Rust, talks to the desktop's portal over D-Bus) needs no GTK headers at build
+# time or GTK libraries at run time, unlike gtk3.
+rfd = { version = "0.15", default-features = false, features = ["tokio", "xdg-portal"] }
+
+# quinn-proto 0.11.19 plus quinn-rs/quinn#2660 (re-arm the loss-detection timer when a path
+# validation fails; upstream issue #2658), which otherwise panics debug builds in
+# `pto_time_and_space` when a relay fallback provokes a failed migration. A `[patch]` applies only
+# in the workspace that declares it, so the SDK's own does not reach this one. Drop it with
+# quinn-proto 0.11.20+ or quinn 0.12 (see https://github.com/Avarok-Cybersecurity/quinn).
+[patch.crates-io]
+quinn-proto = { git = "https://github.com/Avarok-Cybersecurity/quinn", rev = "5413bbaa53a1df59b25b75da5f572369a0c811f7" }
+# wtransport 0.7.2 plus BiagioFesta/wtransport#334's fixes for #327 and #331. A client's SETTINGS
+# frame that reached the server in two packets, with the CONNECT stream between them, was misread:
+# the driver's `select!` dropped a half-done frame read with the bytes it had consumed, and the
+# connection closed with H3_EXCESSIVE_LOAD (263) or H3_FRAME_UNEXPECTED (261). Linux CI failed
+# WebTransport sign-ins on it. The SDK carries the regression test
+# (native_wt_split_settings_tests.rs) and the same patch; drop both once a wtransport release has it.
+wtransport = { git = "https://github.com/Avarok-Cybersecurity/wtransport", rev = "07c803a0e5e309805e560d329ba2bc960660ac2e" }
+wtransport-proto = { git = "https://github.com/Avarok-Cybersecurity/wtransport", rev = "07c803a0e5e309805e560d329ba2bc960660ac2e" }

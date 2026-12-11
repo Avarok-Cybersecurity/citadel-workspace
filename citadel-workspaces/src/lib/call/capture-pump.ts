@@ -7,6 +7,8 @@
  * both sides connect, tiles render, the timer ticks — and not one frame is sent.
  */
 
+import { pumpCameraElement } from './element-video-pump';
+import { pumpMicrophone } from './worklet-audio/worklet-capture';
 import { trackProcessor } from './track-transforms';
 import { debugLog } from '@/lib/debug-config';
 import type { TrackProcessorCtor } from '@/lib/call/track-transforms';
@@ -75,10 +77,9 @@ export class ScreenPump {
  * Pull frames off a local stream until stopped.
  *
  * MediaStreamTrackProcessor is the efficient path — it hands over the decoded
- * frame the browser already has. Where it is missing (Firefox, Safari) the
- * fallback draws the video element to a canvas each animation frame, which
- * costs a copy per frame but keeps calling possible rather than silently
- * producing a black picture.
+ * frame the browser already has. Where it is missing (Firefox, Safari, every
+ * iPhone browser) the camera is read from a <video> element and the microphone
+ * through an audio worklet.
  */
 export class CapturePump {
   private stopped: boolean = false;
@@ -96,7 +97,7 @@ export class CapturePump {
           this.callbacks.onVideoFrame(frame as VideoFrame, false),
         );
       } else {
-        this.pumpVideoViaCanvas(stream);
+        this.cleanups.push(pumpCameraElement(videoTrack, (frame) => this.callbacks.onVideoFrame(frame, false)));
       }
     }
 
@@ -106,7 +107,7 @@ export class CapturePump {
         this.callbacks.onAudioData(data as AudioData),
       );
     } else if (audioTrack) {
-      debugLog('Call', 'no MediaStreamTrackProcessor; audio cannot be captured here');
+      this.cleanups.push(pumpMicrophone(audioTrack, this.callbacks.onAudioData));
     }
   }
 
@@ -132,35 +133,6 @@ export class CapturePump {
     };
 
     void loop().catch((error) => debugLog('Call', 'capture pump ended', error));
-  }
-
-  private pumpVideoViaCanvas(stream: MediaStream): void {
-    const video: HTMLVideoElement = document.createElement('video');
-    video.srcObject = stream;
-    video.muted = true;
-    // play() returns a promise in browsers that implement the modern spec and
-    // undefined in older ones, so the result is guarded rather than assumed.
-    // Autoplay may also be refused outright, which is not fatal here — the
-    // element only exists to source frames.
-    void Promise.resolve(video.play()).catch(() => undefined);
-
-    let raf: number = 0;
-    const draw = (): void => {
-      if (this.stopped) return;
-      if (video.videoWidth > 0) {
-        // VideoFrame from an element is the one construction path available
-        // without the processor API.
-        const frame: VideoFrame = new VideoFrame(video, { timestamp: performance.now() * 1000 });
-        this.callbacks.onVideoFrame(frame, false);
-      }
-      raf = requestAnimationFrame(draw);
-    };
-    raf = requestAnimationFrame(draw);
-
-    this.cleanups.push(() => {
-      cancelAnimationFrame(raf);
-      video.srcObject = null;
-    });
   }
 
   stop(): void {

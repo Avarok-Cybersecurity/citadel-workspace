@@ -5,8 +5,8 @@
 #
 # The agent in a phone's page is the whole agent -- the service, its handlers, the connector,
 # the SDK -- so its source is the whole citadel-internal-service tree, not a list of
-# directories: the stamp's first line is that commit's root tree (gitlinks such as
-# intersession-layer-messaging included), and any agent change asks for a rebuild.
+# directories: the stamp's first line is that folder's tree (intersession-layer-messaging
+# included), and any agent change asks for a rebuild.
 
 AGENT_CRATE_DIR=citadel-internal-service-wasm-agent
 AGENT_PKG_FILES=(
@@ -28,13 +28,13 @@ build_agent_wasm_pkg() {
     node "$WORKSPACE_ROOT/scripts/strip-wasm-names.mjs" "$crate/pkg/citadel_internal_service_wasm_agent_bg.wasm"
 }
 
-# The agent commit's root tree: refuses a working tree that differs from it, as the client's does.
+# The agent's tree at HEAD: refuses a working tree that differs from it, as the client's does.
 agent_wasm_source_stamp() {
-    if [ -n "$(git -C "$INTERNAL_SERVICE_ROOT" status --porcelain 2>/dev/null)" ]; then
+    if [ -n "$(git -C "$INTERNAL_SERVICE_ROOT" status --porcelain -- . 2>/dev/null)" ]; then
         echo "ERROR: citadel-internal-service has uncommitted changes; commit them before stamping the agent pkg" >&2
         return 1
     fi
-    git -C "$INTERNAL_SERVICE_ROOT" rev-parse 'HEAD^{tree}'
+    git -C "$INTERNAL_SERVICE_ROOT" rev-parse HEAD:./
 }
 
 # Copies the built pkg into <dest> (the tracked agent-pkg/) and stamps it: source, then bytes.

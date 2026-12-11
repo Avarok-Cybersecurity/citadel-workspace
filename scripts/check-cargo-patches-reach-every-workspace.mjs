@@ -12,7 +12,7 @@
  *
  * The root manifest is the source; each other workspace is checked for an identical entry for
  * every patched crate its lock resolves, and its lock for resolving that crate from the patched
- * source. Submodules are their own repositories with their own patches and are not checked here.
+ * source.
  */
 import { readFileSync, existsSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
@@ -30,16 +30,10 @@ if (rootPatches.size === 0) {
   process.exit(1);
 }
 
-const submodules = git('config', '-f', '.gitmodules', '--get-regexp', 'path')
-  .split('\n')
-  .filter(Boolean)
-  .map((line) => line.split(/\s+/)[1]);
-const inSubmodule = (path) => submodules.some((s) => path === s || path.startsWith(`${s}/`));
-
 // Each tracked Cargo.lock with the manifest beside it.
 const workspaces = git('ls-files', '*Cargo.lock')
   .split('\n')
-  .filter((lock) => lock && !inSubmodule(lock))
+  .filter(Boolean)
   .map((lockPath) => {
     const manifestPath = join(dirname(lockPath), 'Cargo.toml');
     return { manifestPath, lockPath };

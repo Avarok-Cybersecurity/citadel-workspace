@@ -25,6 +25,11 @@ chunk pulled onto the first paint just makes the app slower, and a broken
 manifest field just means the browser stops offering to install it — nothing
 errors in either case, so only an explicit check notices.
 
+The bundle budget is added up from `citadel-workspaces/bundle-budget/`. To raise it, add a
+file of your own there: the size before and after your change, and the reason
+(`citadel-workspaces/scripts/lib/bundle-budget.mjs` has the format and the rule). Do not edit
+another change's file.
+
 ### Browser tests
 
 Two suites, for historical reasons, both real:

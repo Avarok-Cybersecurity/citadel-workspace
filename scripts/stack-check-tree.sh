@@ -1,53 +1,31 @@
 #!/usr/bin/env bash
-# Move this checkout of the parent onto a stack no parent PR has pinned yet, as that PR would:
-# the agent submodule at AGENT_REF, ILM inside it at ILM_REF, every SDK pin at SDK_REF
-# (scripts/stack-check-pin-sdk.mjs), and each repository's change committed LOCALLY, so gates
-# that read HEAD or ask whether submodule work is committed judge the stack, not a dirty tree.
+# Move this checkout onto an SDK commit no pull request here has pinned yet, as that PR would:
+# every SDK pin, the agent's and ILM's included, at SDK_REF (scripts/stack-check-pin-sdk.mjs),
+# committed LOCALLY, so gates that read HEAD judge the stack, not a dirty tree.
 # Nothing is pushed. stack-check.yml runs this on a fresh CI checkout; it refuses anywhere else.
 #
-# Usage: STACK_CHECK_THROWAWAY=1 SDK_REF=<40 hex> ILM_REF=<40 hex> AGENT_REF=<40 hex> \
-#          scripts/stack-check-tree.sh
-# Writes agent_base=<the agent commit the parent pinned> to $GITHUB_OUTPUT when that is set.
+# Usage: STACK_CHECK_THROWAWAY=1 SDK_REF=<40 hex> scripts/stack-check-tree.sh
+# Writes base=<the commit before the move> to $GITHUB_OUTPUT when that is set.
 set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-AGENT="$ROOT/citadel-internal-service"
-ILM="$AGENT/intersession-layer-messaging"
 
 if [ "${STACK_CHECK_THROWAWAY:-}" != "1" ]; then
-    echo "stack-check-tree: this commits into the checkout and its submodules; set STACK_CHECK_THROWAWAY=1 only on a throwaway clone." >&2
+    echo "stack-check-tree: this commits into the checkout; set STACK_CHECK_THROWAWAY=1 only on a throwaway clone." >&2
     exit 2
 fi
-for name in SDK_REF ILM_REF AGENT_REF; do
-    value="${!name:-}"
-    if ! printf '%s' "$value" | grep -Eq '^[0-9a-f]{40}$'; then
-        echo "stack-check-tree: $name must be a full 40-character lowercase commit id, not '$value'." >&2
-        exit 2
-    fi
-done
+if ! grep -Eq '^[0-9a-f]{40}$' <<<"${SDK_REF:-}"; then
+    echo "stack-check-tree: SDK_REF must be a full 40-character lowercase commit id, not '${SDK_REF:-}'." >&2
+    exit 2
+fi
 
-agent_base=$(git -C "$ROOT" rev-parse HEAD:citadel-internal-service)
-echo "The parent pins agent $agent_base; moving to agent $AGENT_REF, ILM $ILM_REF, SDK $SDK_REF."
-if [ -n "${GITHUB_OUTPUT:-}" ]; then echo "agent_base=$agent_base" >> "$GITHUB_OUTPUT"; fi
-
-# --no-recurse-submodules: a fetch otherwise also fetches every ILM commit the new agent history
-# names, and one no ILM ref still reaches is refused ("not our ref"), failing the move.
-git -C "$AGENT" fetch --quiet --no-tags --no-recurse-submodules origin "$AGENT_REF"
-git -C "$AGENT" checkout --quiet --detach "$AGENT_REF"
-git -C "$AGENT" submodule update --quiet --init --recursive
-git -C "$ILM" fetch --quiet --no-tags --no-recurse-submodules origin "$ILM_REF"
-git -C "$ILM" checkout --quiet --detach "$ILM_REF"
+base=$(git -C "$ROOT" rev-parse HEAD)
+echo "Moving $base onto SDK $SDK_REF."
+if [ -n "${GITHUB_OUTPUT:-}" ]; then echo "base=$base" >> "$GITHUB_OUTPUT"; fi
 
 node "$ROOT/scripts/stack-check-pin-sdk.mjs" "$SDK_REF"
 
-commit() {
-    local repo="$1"
-    if [ -n "$(git -C "$repo" status --porcelain --untracked-files=no)" ]; then
-        git -C "$repo" -c user.name=stack-check -c user.email=stack-check@invalid -c commit.gpgsign=false \
-            commit --quiet --all --message "stack check: agent $AGENT_REF, ILM $ILM_REF, SDK $SDK_REF"
-        echo "  committed locally in ${repo#"$ROOT"/}: $(git -C "$repo" rev-parse HEAD)"
-    fi
-}
-# Innermost first, so each parent's commit records the pointer its submodule's commit made.
-commit "$ILM"
-commit "$AGENT"
-commit "$ROOT"
+if [ -n "$(git -C "$ROOT" status --porcelain --untracked-files=no)" ]; then
+    git -C "$ROOT" -c user.name=stack-check -c user.email=stack-check@invalid -c commit.gpgsign=false \
+        commit --quiet --all --message "stack check: SDK $SDK_REF"
+    echo "  committed locally: $(git -C "$ROOT" rev-parse HEAD)"
+fi

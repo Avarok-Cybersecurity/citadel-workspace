@@ -30,7 +30,9 @@ import {
   createFolder as createFolderFromNewMenu,
   deleteItem,
   refreshFiles,
+  requireP2PConnected,
 } from '../lib/index.js';
+import { absenceShowsDeletion } from '../lib/absence-verdict.js';
 import { config } from '../lib/config.js';
 import { isVisibleWithin } from '../lib/index.js';
 
@@ -167,8 +169,9 @@ async function syncAndCheckFolder(page: Page, label: string, folderName: string,
       }
     }
     return false;
-  } catch {
-    return !shouldExist;
+  } catch (error) {
+    console.log(`  Sync check failed: ${error}`);
+    return false;
   }
 }
 
@@ -183,57 +186,6 @@ async function deleteFolder(page: Page, label: string, folderName: string): Prom
   const gone: boolean = await isHiddenWithin(fmItem(page, folderName), 5000);
   console.log(`  Folder still listed: ${!gone}`);
   return gone;
-}
-
-/**
- * Wait for P2P connectivity between two users.
- * After File Manager navigation, the P2PAutoConnect service may temporarily
- * lose the P2P connection and schedule reconnection (30s cycle).
- * This function waits until both peers show each other as connected.
- */
-async function waitForP2PConnectivity(
-  pageA: Page, pageB: Page,
-  userA: string, userB: string,
-  timeoutMs = 90000,
-): Promise<boolean> {
-  const deadline = Date.now() + timeoutMs;
-  let lastLog = 0;
-
-  while (Date.now() < deadline) {
-    // Check if userA sees userB as connected
-    const aSeesB = await pageA.evaluate((peerUser: string) => {
-      const autoConnect = (window as unknown as Record<string, unknown>).__p2pAutoConnectService as
-        { connectedPeers?: Map<unknown, { username?: string }> } | undefined;
-      if (!autoConnect?.connectedPeers) return false;
-      for (const [, peer] of autoConnect.connectedPeers) {
-        if (peer.username?.toLowerCase() === peerUser.toLowerCase()) return true;
-      }
-      return false;
-    }, userB).catch(() => false);
-
-    if (aSeesB) {
-      // Also verify B sees A
-      const bSeesA = await pageB.evaluate((peerUser: string) => {
-        const autoConnect = (window as unknown as Record<string, unknown>).__p2pAutoConnectService as
-          { connectedPeers?: Map<unknown, { username?: string }> } | undefined;
-        if (!autoConnect?.connectedPeers) return false;
-        for (const [, peer] of autoConnect.connectedPeers) {
-          if (peer.username?.toLowerCase() === peerUser.toLowerCase()) return true;
-        }
-        return false;
-      }, userA).catch(() => false);
-
-      if (bSeesA) return true;
-    }
-
-    // Log periodically
-    if (Date.now() - lastLog > 10000) {
-      console.log(`  P2P connectivity: ${userA}→${userB}=${aSeesB}, waiting...`);
-      lastLog = Date.now();
-    }
-    await sleep(3000);
-  }
-  return false;
 }
 
 // ============================================================================
@@ -347,17 +299,13 @@ async function runTest(): Promise<boolean> {
     await takeScreenshot(pageAlice, '04_alice_default_tree');
     await takeScreenshot(pageBob, '04_bob_default_tree');
 
-    // ========== STEP 4b: Wait for P2P connectivity ==========
-    // After File Manager navigation, the P2PAutoConnect service may detect
-    // the peer as offline and schedule reconnection (30s cycle).
-    // We must wait for P2P to be re-established before folder operations.
+    // ========== STEP 4b: P2P must be up before folder operations ==========
+    // P2PAutoConnect may have dropped and be redialling (30s cycle) after navigation.
     console.log('\n  Waiting for P2P connectivity before folder operations...');
-    const p2pReady = await waitForP2PConnectivity(pageAlice, pageBob, ALICE, BOB);
-    if (!p2pReady) {
-      console.log('  WARNING: P2P connectivity not confirmed, proceeding anyway...');
-    } else {
-      console.log('  P2P connectivity confirmed');
-    }
+    await requireP2PConnected([
+      { page: pageAlice, user: ALICE, peer: BOB },
+      { page: pageBob, user: BOB, peer: ALICE },
+    ], 90000);
 
     // ========== STEP 5: Create Folder (Alice) ==========
     console.log('\n' + '─'.repeat(50));
@@ -389,7 +337,8 @@ async function runTest(): Promise<boolean> {
 
       if (results.folderDeletion.deleted) {
         await sleep(5000);
-        results.folderDeletion.bobSeesGone = await syncAndCheckFolder(pageBob, 'Bob', FOLDER_NAME, false);
+        const absent: boolean = await syncAndCheckFolder(pageBob, 'Bob', FOLDER_NAME, false);
+        results.folderDeletion.bobSeesGone = absenceShowsDeletion(results.folderCreation.bobSees, absent);
         await takeScreenshot(pageBob, '06_bob_folder_gone');
       }
     }

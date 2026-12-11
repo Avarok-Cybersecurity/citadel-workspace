@@ -15,6 +15,7 @@ import {
   VIDEO_PROFILE_MAIN,
   VIDEO_PROFILE_THUMBNAIL,
   VIDEO_PROFILE_SCREEN,
+  bitstreamFormat,
   type VideoCodec,
   type VideoProfile,
 } from './codec-support';
@@ -100,6 +101,7 @@ export function createVideoEncoder(
 
   encoder.configure({
     codec,
+    ...bitstreamFormat(codec),
     width: profile.width,
     height: profile.height,
     bitrate: profile.bitrate,
@@ -138,6 +140,7 @@ export function createVideoEncoder(
         try {
           encoder.configure({
             codec,
+            ...bitstreamFormat(codec),
             width,
             height,
             bitrate: Math.round(profile.bitrate * level.bitrateScale),

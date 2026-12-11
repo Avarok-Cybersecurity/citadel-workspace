@@ -39,7 +39,7 @@ const sources = execSync(
   .filter(Boolean);
 
 if (sources.length < 500) {
-  throw new Error(`only ${sources.length} source files found -- submodules not checked out?`);
+  throw new Error(`only ${sources.length} source files found -- an incomplete checkout?`);
 }
 
 const known = new Set();

@@ -42,7 +42,7 @@ let checked = 0;
 for (const ws of workspaces) {
   const manifest = join(root, ws, 'package.json');
   if (!existsSync(manifest)) {
-    // A submodule that is not checked out. Named rather than skipped in
+    // A workspace that is not there. Named rather than skipped in
     // silence, so a narrowed scan is visible instead of reading as a pass.
     absent.push(ws);
     continue;

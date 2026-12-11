@@ -18,7 +18,7 @@ const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const UI = 'citadel-workspaces/src/lib/workspace-address.ts';
 
 if (!existsSync(join(ROOT, UI))) {
-  console.error(`FAIL: ${UI} not found (is the citadel-workspaces submodule checked out?).`);
+  console.error(`FAIL: ${UI} not found.`);
   process.exit(1);
 }
 const assumed = readFileSync(join(ROOT, UI), 'utf8').match(/export const DEFAULT_WORKSPACE_PORT: number = (\d+);/);

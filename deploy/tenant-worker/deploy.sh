@@ -157,7 +157,7 @@ for _ in $(seq 1 12); do
   page=""; sleep 5
 done
 [ -n "$page" ] || fail "https://work.avarok.net/create did not answer within 60s"
-printf '%s' "$page" | grep -q 'name="citadel-control-plane" content="/api"' || fail "the page does not carry the control-plane meta tag"
+grep -q 'name="citadel-control-plane" content="/api"' <<<"$page" || fail "the page does not carry the control-plane meta tag"
 headers="$(cf_retry curl -fsSI https://work.avarok.net/)" || fail "https://work.avarok.net/ did not answer"
 grep -qi '^content-security-policy:.*challenges.cloudflare.com' <<<"$headers" || fail "the page's CSP does not allow Turnstile"
 # A 5xx or 429 here is Cloudflare's edge, not the answer being checked; any other code is.

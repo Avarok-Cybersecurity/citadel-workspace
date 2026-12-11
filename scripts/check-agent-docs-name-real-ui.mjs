@@ -38,9 +38,9 @@ if (!existsSync(AGENTS)) {
 }
 if (!existsSync(UI_SRC) || !existsSync(ROUTE_TABLE)) {
   console.error(
-    'FAIL: the UI submodule is not populated, so no claim here can be checked.\n' +
-      'Run `git submodule update --init --recursive` first. Passing without the\n' +
-      'submodule would mean reporting success on an empty comparison.',
+    'FAIL: the UI sources are missing, so no claim here can be checked.\n' +
+      'Restore it with `git checkout HEAD -- citadel-workspaces`. Passing without\n' +
+      'it would mean reporting success on an empty comparison.',
   );
   process.exit(1);
 }

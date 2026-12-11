@@ -1,0 +1,41 @@
+// The in-page agent (wasm32) compiles out the native-only callers of some
+// shared helpers (updater, OS network watch, host egress); those helpers are
+// dead there by design. Native builds keep the lint.
+#![cfg_attr(target_arch = "wasm32", allow(dead_code))]
+
+pub mod agent_node;
+pub mod data_format;
+pub mod direct_path;
+pub mod kernel;
+#[cfg(test)]
+mod link_mode_guard_tests;
+pub mod path_policy;
+pub(crate) mod rt;
+pub mod stun;
+pub mod telemetry;
+#[cfg(not(target_arch = "wasm32"))]
+pub mod updater;
+
+pub use stun::StunServers;
+#[cfg(not(target_arch = "wasm32"))]
+pub use updater::UpdaterConfig;
+
+pub use kernel::multipath::{MessengerConfig, AGENT_MESSENGER};
+pub use kernel::reconnect::policy::{ReconnectPolicy, SERVER_RECONNECT};
+pub use kernel::reconnect::LOG_TARGET as RECONNECT_LOG_TARGET;
+pub use kernel::supervisor::{Backoff, NetworkHints, SupervisorPolicy, AGENT_SUPERVISOR};
+
+// Re-export the browser-transfer startup sweep so the binary entrypoint
+// can call it before the runtime spins up, without exposing the full
+// internal `requests::file` module.
+pub use kernel::apps::{
+    AppNetConfig, AppSessionConfig, AuthoritySignal, HostNetAuthority, KernelGrant, PinEntry,
+    PinError, PinnedServer, SessionLimits,
+};
+pub use kernel::requests::file::upload::sweep_stale_browser_transfers;
+pub use kernel::{BrowserTransferRoot, OsLauncher, SystemLauncher};
+
+/// Re-exported so the binaries that build a WebSocket service can name the
+/// policy without depending on the connector crate directly.
+#[cfg(feature = "websockets")]
+pub use citadel_internal_service_connector::io_interface::origin_policy::OriginPolicy;

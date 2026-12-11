@@ -1,0 +1,1131 @@
+use crate::kernel::ext::IOInterfaceExt;
+use crate::kernel::media::{
+    media_lane, MediaLaneTx, PeerMediaSession, UdpState, MEDIA_LANE_CAPACITY,
+};
+pub use crate::kernel::requests::file::os_launcher::{OsLauncher, SystemLauncher};
+pub use crate::kernel::requests::file::transfer_root::BrowserTransferRoot;
+use crate::kernel::requests::{handle_request, HandledRequestResult};
+use crate::kernel::session_route::Clients;
+use crate::kernel::session_subscribers::SessionSubscribers;
+use citadel_internal_service_connector::connector::{
+    InternalServiceConnector, WrappedSink, WrappedStream,
+};
+use citadel_internal_service_connector::io_interface::in_memory::{
+    InMemoryInterface, InMemorySink, InMemoryStream,
+};
+#[cfg(feature = "websockets")]
+use citadel_internal_service_connector::io_interface::origin_policy::OriginPolicy;
+#[cfg(not(target_arch = "wasm32"))]
+use citadel_internal_service_connector::io_interface::tcp::TcpIOInterface;
+#[cfg(feature = "websockets")]
+use citadel_internal_service_connector::io_interface::websockets::WebSocketInterface;
+use citadel_internal_service_connector::io_interface::IOInterface;
+use citadel_internal_service_types::*;
+use citadel_sdk::logging::{error, warn};
+use citadel_sdk::prefabs::ClientServerRemote;
+use citadel_sdk::prelude::remote_specialization::PeerRemote;
+use citadel_sdk::prelude::VirtualTargetType;
+use citadel_sdk::prelude::*;
+use citadel_user::device_cert::DeviceId;
+use futures::{Sink, SinkExt};
+use parking_lot::{Mutex, RwLock};
+use std::collections::{HashMap, HashSet};
+#[cfg(not(target_arch = "wasm32"))]
+use std::net::SocketAddr;
+use std::path::PathBuf;
+use std::sync::Arc;
+use tokio::sync::mpsc::UnboundedSender;
+use tokio::sync::oneshot::Receiver as OneshotReceiver;
+use uuid::Uuid;
+use web_time::Instant;
+
+pub mod apps;
+mod apps_io;
+pub(crate) mod c2s_reader;
+pub(crate) mod control_origin;
+pub(crate) mod conversations;
+mod conversations_io;
+pub(crate) mod credential_fingerprint;
+pub(crate) mod ext;
+pub(crate) mod group_channels;
+pub(crate) mod group_sends;
+pub mod handover;
+pub(crate) mod held_transfers;
+pub mod identity;
+pub(crate) mod ilm;
+mod inbound_connect;
+pub mod kept_sessions;
+pub(crate) mod media;
+pub mod multipath;
+pub(crate) mod peer_path;
+pub(crate) mod peer_paths;
+pub(crate) mod peer_session_passwords;
+pub(crate) mod pending_group_invites;
+pub(crate) mod picked_files;
+pub(crate) mod pulled_files;
+pub(crate) mod pulled_reads;
+pub(crate) mod received_files;
+pub(crate) mod received_reads;
+pub(crate) mod reconnect;
+pub(crate) mod recovery_domain;
+pub(crate) mod reminders;
+pub(crate) mod resume;
+pub(crate) mod retry_notice;
+pub mod supervisor;
+
+use reconnect::policy::ReconnectPolicy;
+pub(crate) mod account_server;
+pub(crate) mod attach_tokens;
+#[cfg(any(test, target_arch = "wasm32"))]
+pub mod browser_records;
+mod hosted_records;
+pub mod mailbox_keys;
+pub(crate) mod membership;
+mod membership_hosting;
+pub mod notices;
+pub mod p2p_kex;
+pub(crate) mod pairing;
+pub(crate) mod private_file;
+pub(crate) mod requests;
+pub(crate) mod responses;
+pub(crate) mod revfs_correlation;
+pub mod revfs_seed;
+pub(crate) mod send_correlation;
+pub(crate) mod server_address;
+pub(crate) mod server_host;
+pub mod server_link;
+pub(crate) mod session_route;
+pub(crate) mod session_subscribers;
+pub(crate) mod session_wait;
+pub(crate) mod sign_in;
+pub(crate) mod staged_uploads;
+pub(crate) mod store_keys;
+#[cfg(feature = "test-seams")]
+pub mod test_seams;
+pub(crate) mod tick_updater;
+#[cfg(not(target_arch = "wasm32"))]
+pub mod updates;
+#[cfg(target_arch = "wasm32")]
+#[path = "updates_in_page.rs"]
+pub mod updates;
+#[cfg(not(target_arch = "wasm32"))]
+pub mod updates_handoff;
+pub(crate) use tick_updater::spawn_tick_updater;
+
+pub type RatchetType = StackedRatchet;
+
+pub mod cid_scoped_state;
+
+pub struct CitadelWorkspaceService<T, R: Ratchet> {
+    pub remote: Option<NodeRemote<R>>,
+    /// Session connection map - use .read() for lookups, .write() for insert/remove
+    /// CRITICAL: Never hold lock across .await points - use block pattern to extract needed data
+    pub server_connection_map: Arc<RwLock<HashMap<u64, Connection<R>>>>,
+    /// tx_to_localhost_clients was formerly "tcp_connection_map". Still the same functionality, but more accurately
+    /// represents that this map is used for sending messages to localhost clients who COULD be TCP, but NOT necessarily TCP
+    /// like websocket clients for browser clients.
+    pub tx_to_localhost_clients:
+        Arc<RwLock<HashMap<Uuid, UnboundedSender<InternalServiceResponse>>>>,
+    /// The bounded, latest-frame lane to each localhost client, for media only.
+    ///
+    /// Parallel to `tx_to_localhost_clients` rather than replacing it: the two
+    /// carry traffic with opposite requirements. Control must arrive, so it
+    /// queues without limit; media must be timely, so it is capped and the
+    /// oldest frame is evicted when a client falls behind. One queue cannot
+    /// honour both, and sharing the unbounded one meant a slow browser
+    /// accumulated stale video until the connection ended.
+    pub media_lanes: Arc<RwLock<HashMap<Uuid, MediaLaneTx>>>,
+    pub orphan_sessions: Arc<RwLock<HashMap<Uuid, bool>>>, // Maps TCP connection ID to orphan mode
+    /// Stores pending PeerConnect signals awaiting UI acceptance.
+    /// Key is (session_cid, peer_cid), value is the original PeerSignal for responding.
+    pub pending_peer_connect_signals: Arc<RwLock<HashMap<(u64, u64), PeerSignal>>>,
+    /// Stores pending PeerRegister signals awaiting UI acceptance.
+    /// Key is (session_cid, peer_cid), value is the original PostRegister PeerSignal for responding.
+    pub pending_peer_registrations: Arc<RwLock<HashMap<(u64, u64), PeerSignal>>>,
+    /// Cache for peer usernames received from registration events.
+    /// Key is (session_cid, peer_cid), value is the peer's username.
+    /// Used as fallback when SDK's get_local_group_mutual_peers returns empty username.
+    pub peer_username_cache: Arc<RwLock<HashMap<(u64, u64), String>>>,
+    /// Tracks usernames currently being connected to prevent duplicate concurrent connection attempts.
+    /// This prevents TOCTOU race conditions where two Connect requests arrive simultaneously.
+    pub connecting_usernames: Arc<Mutex<HashSet<String>>>,
+    /// How a session its server dropped is brought back (kernel/reconnect).
+    pub(crate) reconnect_policy: ReconnectPolicy,
+    /// Sessions a reconnect gave up on, until they sign in again (reconnect/signed_out.rs).
+    pub(crate) signed_out: reconnect::signed_out::SignedOut,
+    /// The ILM the agent hosts for every signed-in account (kernel/ilm).
+    pub(crate) ilm_hosts: Arc<ilm::IlmRegistry>,
+    /// How the agent keeps each hosted account's links alive (kernel/supervisor); `None`
+    /// is a service that does not supervise, and so does not declare `supervises_p2p`.
+    pub(crate) supervisor: Option<supervisor::SupervisorPolicy>,
+    pub(crate) supervisors: Arc<supervisor::Supervisors>,
+    /// The host's word that the network may have changed, for a host with no OS watch
+    /// (`with_network_hints`); `None` watches the OS.
+    pub(crate) network_hints: Option<supervisor::NetworkHints>,
+    /// Each live peer connection's path cell (kernel/peer_paths).
+    pub(crate) peer_paths: Arc<peer_paths::PeerPaths>,
+    /// The single writer of hosted accounts' conversations (kernel/conversations).
+    pub(crate) conversations: Arc<conversations::Engine>,
+    /// What each localhost connection's client declared it can do.
+    pub(crate) client_capabilities: Arc<RwLock<HashMap<Uuid, ClientCapabilities>>>,
+    /// The browser `Origin` each localhost connection's handshake carried (kernel/control_origin).
+    pub(crate) control_origins: Arc<control_origin::ControlOrigins>,
+    /// Native notices and the menu-bar app's account rows (kernel/notices).
+    pub(crate) notices: Arc<notices::NoticeHub>,
+    /// Apps' reminders, fired by the agent with no window open (kernel/reminders).
+    pub(crate) reminders: Arc<reminders::Reminders>,
+    /// The agent's updater, when the shipped binary configured one (kernel/updates). The
+    /// in-page agent has none: the web deploy that serves the page updates it.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub(crate) updates: Arc<updates::UpdatesSlot>,
+    /// Security-key challenges waiting for a window's touch (kernel/sign_in/key_relay.rs).
+    pub(crate) key_challenges: Arc<sign_in::key_relay::KeyChallenges>,
+    /// Where browser uploads are written before they are sent (requests/file/transfer_root.rs).
+    pub(crate) browser_transfers: BrowserTransferRoot,
+    /// How a received file is opened or shown in the system file manager
+    /// (requests/file/os_launcher.rs). The binary states it; there is no default.
+    pub(crate) os_launcher: Arc<dyn OsLauncher>,
+    /// What every connection this service makes to a workspace server demands of the server's
+    /// certificate. The binary states it (each build has one value); there is no default.
+    pub(crate) server_certificate: CertVerification,
+    /// Each session's server-operation frames, for its multipath server path
+    /// (kernel/multipath/c2s_demux.rs).
+    pub(crate) server_frames: Arc<multipath::ServerFrameRoutes>,
+    /// Opt-in telemetry uploads, when the shipped binary configured them (telemetry/uplink).
+    pub(crate) telemetry: Option<Arc<crate::telemetry::TelemetryUplink>>,
+    /// Citadel apps: host egress, `local` storage, the internal-HTTP relay (kernel/apps).
+    pub(crate) apps: Arc<apps::AppsHost>,
+    /// The portable identity, when the binary configured its ports (kernel/identity).
+    pub(crate) identity: Option<Arc<identity::IdentityHost>>,
+    /// How apps' `citadel.session` servers are discovered, when the binary configured it
+    /// (kernel/apps/session); `None` refuses every open as `not_configured`.
+    pub(crate) app_sessions: Option<Arc<apps::AppSessionConfig>>,
+    /// The device mailbox's messengers, when the binary configured them (kernel/multipath/live).
+    pub(crate) messengers: Option<Arc<multipath::live::Messengers>>,
+    /// The vault each account's RE-VFS seed is sealed under (kernel/revfs_seed), set with the
+    /// node's key source; unset, every Connect is refused.
+    pub(crate) revfs_vault: Arc<std::sync::OnceLock<revfs_seed::Vault>>,
+    /// The RE-VFS keys of sessions being dialled, which the node's key source answers with
+    /// until the session is recorded (kernel/revfs_seed/dialing.rs).
+    pub(crate) revfs_dialing: revfs_seed::Dialing,
+    /// The identity key each account pinned for each peer (kernel/p2p_kex), set with the node's
+    /// key-exchange identity; unset, no peer has a pin and every exchange is unsigned.
+    pub(crate) p2p_kex_pins: Arc<std::sync::OnceLock<Arc<p2p_kex::pins::PeerKeyPins>>>,
+    /// Sessions kept across a restart, when the binary gave a shelf (kernel/kept_sessions).
+    pub(crate) kept_sessions: Option<Arc<kept_sessions::KeptSessions>>,
+    /// What each account is on this device, set with the pins (kernel/p2p_kex/standing.rs).
+    pub(crate) p2p_kex_standings:
+        Arc<std::sync::OnceLock<Arc<p2p_kex::standings::DeviceStandings>>>,
+    /// Each account's mailbox key pair on this device, set with the pins (kernel/mailbox_keys).
+    pub(crate) mailbox_keys: Arc<std::sync::OnceLock<Arc<mailbox_keys::MailboxKeys>>>,
+    /// The device pairings under way (kernel/pairing).
+    pub(crate) pairings: Arc<pairing::pending::Pairings>,
+    #[cfg(feature = "test-seams")]
+    pub(crate) seams: test_seams::Seams,
+    io: Arc<RwLock<Option<T>>>,
+}
+
+impl<T, R: Ratchet> Clone for CitadelWorkspaceService<T, R> {
+    fn clone(&self) -> Self {
+        CitadelWorkspaceService {
+            remote: self.remote.clone(),
+            server_connection_map: self.server_connection_map.clone(),
+            tx_to_localhost_clients: self.tx_to_localhost_clients.clone(),
+            media_lanes: self.media_lanes.clone(),
+            orphan_sessions: self.orphan_sessions.clone(),
+            pending_peer_connect_signals: self.pending_peer_connect_signals.clone(),
+            pending_peer_registrations: self.pending_peer_registrations.clone(),
+            peer_username_cache: self.peer_username_cache.clone(),
+            connecting_usernames: self.connecting_usernames.clone(),
+            reconnect_policy: self.reconnect_policy,
+            signed_out: self.signed_out.clone(),
+            ilm_hosts: self.ilm_hosts.clone(),
+            supervisor: self.supervisor,
+            supervisors: self.supervisors.clone(),
+            network_hints: self.network_hints.clone(),
+            peer_paths: self.peer_paths.clone(),
+            conversations: self.conversations.clone(),
+            client_capabilities: self.client_capabilities.clone(),
+            control_origins: self.control_origins.clone(),
+            notices: self.notices.clone(),
+            reminders: self.reminders.clone(),
+            #[cfg(not(target_arch = "wasm32"))]
+            updates: self.updates.clone(),
+            key_challenges: self.key_challenges.clone(),
+            browser_transfers: self.browser_transfers.clone(),
+            os_launcher: self.os_launcher.clone(),
+            server_certificate: self.server_certificate,
+            server_frames: self.server_frames.clone(),
+            telemetry: self.telemetry.clone(),
+            apps: self.apps.clone(),
+            identity: self.identity.clone(),
+            app_sessions: self.app_sessions.clone(),
+            messengers: self.messengers.clone(),
+            revfs_vault: self.revfs_vault.clone(),
+            revfs_dialing: self.revfs_dialing.clone(),
+            p2p_kex_pins: self.p2p_kex_pins.clone(),
+            kept_sessions: self.kept_sessions.clone(),
+            p2p_kex_standings: self.p2p_kex_standings.clone(),
+            mailbox_keys: self.mailbox_keys.clone(),
+            pairings: self.pairings.clone(),
+            #[cfg(feature = "test-seams")]
+            seams: self.seams.clone(),
+            io: self.io.clone(),
+        }
+    }
+}
+
+impl<T: IOInterface, R: Ratchet> CitadelWorkspaceService<T, R> {
+    /// `reconnect_policy` is how a session its server dropped is brought back; the
+    /// agent's is `SERVER_RECONNECT`. Required, so every caller states it; so is
+    /// `browser_transfers`, where browser uploads are written, and `os_launcher`, how a
+    /// received file is opened.
+    pub fn new(
+        io: T,
+        reconnect_policy: ReconnectPolicy,
+        browser_transfers: BrowserTransferRoot,
+        os_launcher: Arc<dyn OsLauncher>,
+        server_certificate: CertVerification,
+    ) -> Self {
+        let clients: Clients = Arc::new(RwLock::new(Default::default()));
+        CitadelWorkspaceService {
+            remote: None,
+            server_connection_map: Arc::new(RwLock::new(Default::default())),
+            notices: Arc::new(notices::NoticeHub::new(None, clients.clone(), Vec::new())),
+            reminders: Arc::new(reminders::Reminders::new(Arc::new(
+                reminders::runner::SystemClock,
+            ))),
+            tx_to_localhost_clients: clients,
+            media_lanes: Arc::new(RwLock::new(Default::default())),
+            orphan_sessions: Arc::new(RwLock::new(Default::default())),
+            pending_peer_connect_signals: Arc::new(RwLock::new(Default::default())),
+            pending_peer_registrations: Arc::new(RwLock::new(Default::default())),
+            peer_username_cache: Arc::new(RwLock::new(Default::default())),
+            connecting_usernames: Arc::new(Mutex::new(HashSet::new())),
+            reconnect_policy,
+            signed_out: Default::default(),
+            ilm_hosts: Arc::new(ilm::IlmRegistry::new(ilm::AGENT_PACING)),
+            supervisor: None,
+            supervisors: Default::default(),
+            network_hints: None,
+            peer_paths: Default::default(),
+            conversations: Default::default(),
+            client_capabilities: Default::default(),
+            control_origins: Default::default(),
+            #[cfg(not(target_arch = "wasm32"))]
+            updates: Default::default(),
+            key_challenges: Default::default(),
+            browser_transfers,
+            os_launcher,
+            server_certificate,
+            server_frames: Arc::new(multipath::ServerFrameRoutes::new(
+                multipath::SERVER_FRAMES_HELD,
+            )),
+            telemetry: None,
+            apps: Default::default(),
+            identity: None,
+            app_sessions: None,
+            messengers: None,
+            revfs_vault: Default::default(),
+            revfs_dialing: Default::default(),
+            p2p_kex_pins: Default::default(),
+            kept_sessions: None,
+            p2p_kex_standings: Default::default(),
+            mailbox_keys: Default::default(),
+            pairings: Default::default(),
+            #[cfg(feature = "test-seams")]
+            seams: Default::default(),
+            io: Arc::new(RwLock::new(Some(io))),
+        }
+    }
+
+    /// Supervise every hosted account's links with `policy` (kernel/supervisor). The agent
+    /// binary states its policy; a service that never calls this supervises nothing.
+    pub fn with_supervisor(mut self, policy: supervisor::SupervisorPolicy) -> Self {
+        self.supervisor = Some(policy);
+        self
+    }
+
+    /// Learn of network changes from `hints` instead of the OS: the in-page agent's worker has
+    /// no route socket, and its page forwards what the browser knows (supervisor/adapters/hints.rs).
+    pub fn with_network_hints(mut self, hints: supervisor::NetworkHints) -> Self {
+        self.network_hints = Some(hints);
+        self
+    }
+
+    /// Upload each opted-in session's telemetry through `uplink` (telemetry/uplink). The
+    /// agent binary installs the uplink's collector in its logging; a service that never
+    /// calls this uploads nothing.
+    pub fn with_telemetry(mut self, uplink: crate::telemetry::TelemetryUplink) -> Self {
+        self.telemetry = Some(Arc::new(uplink));
+        self
+    }
+
+    /// Answer apps' host egress (`AppFetch`) under `config` (kernel/apps/net), asking each
+    /// session's server what an install may reach in `authority`'s encoding. A service that
+    /// never calls this, or calls it with no page origin, refuses every `AppFetch` as
+    /// `NotConfigured`. Native only: the in-page agent's egress is the page's own `fetch`.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn with_app_net(
+        mut self,
+        config: apps::AppNetConfig,
+        authority: Arc<dyn apps::HostNetAuthority>,
+    ) -> Self {
+        self.apps = Arc::new(apps::AppsHost::with_net(config, authority));
+        self
+    }
+
+    /// Hold a portable identity with `config`'s store, `/.well-known/citadel` fetch and
+    /// challenge codec (kernel/identity). A service that never calls this refuses every
+    /// identity request as `NotConfigured`.
+    pub fn with_identity(mut self, config: identity::IdentityConfig) -> Self {
+        self.identity = Some(Arc::new(identity::IdentityHost::new(config)));
+        self
+    }
+
+    /// The node's RE-VFS key source (`NodeBuilder::with_revfs_key_source`): each signed-in
+    /// account's key, from a seed sealed under the vault key `vault` keeps (kernel/revfs_seed).
+    /// Required, once: a service never given a vault refuses every Connect, and a node without
+    /// the source refuses every RE-VFS push.
+    pub fn revfs_key_source(
+        &self,
+        vault: Arc<dyn revfs_seed::RevfsVaultStore>,
+    ) -> Result<impl citadel_sdk::prelude::RevfsKeySource + 'static, String> {
+        self.revfs_vault
+            .set(revfs_seed::Vault::new(vault))
+            .map_err(|_| "this service already has a RE-VFS vault".to_string())?;
+        Ok(revfs_seed::key_source(
+            self.server_connection_map.clone(),
+            self.revfs_dialing.clone(),
+        ))
+    }
+
+    /// The node's P2P key-exchange identity (`NodeBuilder::with_p2p_kex_identity`): each
+    /// session signs its stages with its account's key, as its identity or as a device the
+    /// identity certified (`stores.standings`), and the peers' keys are pinned in `stores.pins`
+    /// (kernel/p2p_kex). Each account's mailbox key pair is loaded from `stores.mailbox_keys`.
+    /// Required, once, before the node starts.
+    pub async fn p2p_kex_identity(
+        &self,
+        stores: p2p_kex::KexStores,
+    ) -> Result<citadel_sdk::prelude::P2pKexIdentities, String> {
+        let pins = p2p_kex::pins::PeerKeyPins::load(stores.pins).await?;
+        let standings = p2p_kex::standings::DeviceStandings::load(stores.standings).await?;
+        let mailbox_keys = mailbox_keys::MailboxKeys::load(stores.mailbox_keys).await?;
+        self.p2p_kex_pins
+            .set(pins.clone())
+            .map_err(|_| "this service already has a P2P key-exchange identity".to_string())?;
+        self.p2p_kex_standings
+            .set(standings.clone())
+            .map_err(|_| "this service already has device standings".to_string())?;
+        self.mailbox_keys
+            .set(mailbox_keys)
+            .map_err(|_| "this service already has mailbox keys".to_string())?;
+        Ok(Arc::new(p2p_kex::KexIdentityPort {
+            sessions: self.server_connection_map.clone(),
+            clients: self.tx_to_localhost_clients.clone(),
+            pins,
+            standings,
+        }))
+    }
+
+    /// Hold apps' `citadel.session`s (kernel/apps/session), discovering their servers by
+    /// `config`. It also needs `with_identity` and `with_app_net` (the server's grants).
+    /// Run a device-mailbox messenger for each signed-in session that asks for one, with
+    /// `config`'s limits. Without it every mailbox request is refused as `NotConfigured`.
+    pub fn with_messenger(
+        mut self,
+        config: multipath::live::MessengerConfig,
+    ) -> Result<Self, String> {
+        self.messengers = Some(Arc::new(multipath::live::Messengers::new(config)?));
+        Ok(self)
+    }
+
+    pub fn with_app_sessions(mut self, config: apps::AppSessionConfig) -> Self {
+        self.app_sessions = Some(Arc::new(config));
+        self
+    }
+
+    pub fn remote(&self) -> &NodeRemote<R> {
+        self.remote.as_ref().expect("Kernel not loaded")
+    }
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+impl<R: Ratchet> CitadelWorkspaceService<TcpIOInterface, R> {
+    pub async fn new_tcp(
+        bind_address: SocketAddr,
+        reconnect_policy: ReconnectPolicy,
+        browser_transfers: BrowserTransferRoot,
+        os_launcher: Arc<dyn OsLauncher>,
+        server_certificate: CertVerification,
+    ) -> std::io::Result<CitadelWorkspaceService<TcpIOInterface, R>> {
+        let io = TcpIOInterface::new(bind_address).await?;
+        Ok(CitadelWorkspaceService::new(
+            io,
+            reconnect_policy,
+            browser_transfers,
+            os_launcher,
+            server_certificate,
+        ))
+    }
+
+    #[cfg(feature = "websockets")]
+    /// `origins` is required, not optional: see
+    /// `io_interface::origin_policy` for why the convenient default is the
+    /// hole this closes.
+    pub async fn new_websocket(
+        bind_address: SocketAddr,
+        origins: OriginPolicy,
+        reconnect_policy: ReconnectPolicy,
+        browser_transfers: BrowserTransferRoot,
+        os_launcher: Arc<dyn OsLauncher>,
+        server_certificate: CertVerification,
+    ) -> std::io::Result<CitadelWorkspaceService<WebSocketInterface, R>> {
+        let ws_server_io = WebSocketInterface::new(bind_address, origins).await?;
+        Ok(CitadelWorkspaceService::new(
+            ws_server_io,
+            reconnect_policy,
+            browser_transfers,
+            os_launcher,
+            server_certificate,
+        ))
+    }
+
+    #[cfg(feature = "websockets")]
+    /// The same, serving `wss://`.
+    ///
+    /// A UI served from this machine reaches the agent over loopback, where
+    /// plain is correct. A HOSTED UI cannot: the page is HTTPS and a browser
+    /// refuses a `ws://` socket from it as mixed content, so `wss://` is the
+    /// only thing it will open. Both PEM inputs are described on
+    /// `WebSocketInterface::new_tls`.
+    #[allow(clippy::too_many_arguments)]
+    pub async fn new_websocket_tls(
+        bind_address: SocketAddr,
+        origins: OriginPolicy,
+        certificate_chain: &[u8],
+        private_key: &[u8],
+        reconnect_policy: ReconnectPolicy,
+        browser_transfers: BrowserTransferRoot,
+        os_launcher: Arc<dyn OsLauncher>,
+        server_certificate: CertVerification,
+    ) -> std::io::Result<CitadelWorkspaceService<WebSocketInterface, R>> {
+        let ws_server_io =
+            WebSocketInterface::new_tls(bind_address, origins, certificate_chain, private_key)
+                .await?;
+        Ok(CitadelWorkspaceService::new(
+            ws_server_io,
+            reconnect_policy,
+            browser_transfers,
+            os_launcher,
+            server_certificate,
+        ))
+    }
+}
+
+impl<R: Ratchet> CitadelWorkspaceService<InMemoryInterface, R> {
+    /// Generates an in-memory service connector and kernel. This is useful for programs that do not need
+    /// networking to connect between the application and the internal service
+    pub fn new_in_memory(
+        reconnect_policy: ReconnectPolicy,
+        browser_transfers: BrowserTransferRoot,
+        os_launcher: Arc<dyn OsLauncher>,
+        server_certificate: CertVerification,
+    ) -> (
+        InternalServiceConnector<InMemoryInterface>,
+        CitadelWorkspaceService<InMemoryInterface, R>,
+    ) {
+        let (tx_to_consumer, rx_from_consumer) = tokio::sync::mpsc::unbounded_channel();
+        let (tx_to_svc, rx_from_svc) = tokio::sync::mpsc::unbounded_channel();
+        let connector = InternalServiceConnector {
+            sink: WrappedSink {
+                inner: InMemorySink(tx_to_svc),
+            },
+            stream: WrappedStream::new(InMemoryStream(rx_from_consumer)),
+        };
+        let io = InMemoryInterface {
+            sink: Some(tx_to_consumer),
+            stream: Some(rx_from_svc),
+        };
+        let kernel = CitadelWorkspaceService::new(
+            io,
+            reconnect_policy,
+            browser_transfers,
+            os_launcher,
+            server_certificate,
+        );
+        (connector, kernel)
+    }
+}
+
+/// Wrapper around PeerChannelSendHalf that allows cloning for async-safe access.
+/// This enables us to drop the RwLock on server_connection_map before awaiting sends.
+pub type AsyncSink<R> = Arc<tokio::sync::Mutex<PeerChannelSendHalf<R>>>;
+
+/// Information about a file picked via the native file picker dialog.
+/// Stored temporarily to allow subsequent SendFile requests to reference the picked file.
+#[derive(Debug, Clone)]
+pub struct PickedFileInfo {
+    /// Full path to the picked file
+    pub file_path: PathBuf,
+    /// File name (basename)
+    pub file_name: String,
+    /// File size in bytes
+    pub file_size: u64,
+    /// When the file was picked (for expiration/cleanup)
+    pub picked_at: Instant,
+}
+
+#[allow(dead_code)]
+pub struct Connection<R: Ratchet> {
+    pub sink_to_server: AsyncSink<R>,
+    pub client_server_remote: ClientServerRemote<R>,
+    pub peers: HashMap<u64, PeerConnection<R>>,
+    /// Every localhost connection attached to this session, primary first.
+    /// See kernel/session_subscribers.rs.
+    pub(crate) subscribers: SessionSubscribers,
+    /// Proofs a password attach handed out, for re-attaching without it.
+    /// See kernel/attach_tokens.rs.
+    pub(crate) attach_tokens: attach_tokens::AttachTokens,
+    pub c2s_file_transfer_handlers: HashMap<ObjectId, Option<ObjectTransferHandler>>,
+    /// Group channels this session is a member of. Not a plain HashMap: the
+    /// map was insert-only, so entries outlived the membership they described
+    /// and a GroupMessage to a group the user had left still found a working
+    /// sender and reported success. See kernel/group_channels.rs for how
+    /// entries expire when this session leaves or ends a group.
+    pub groups: group_channels::GroupChannels,
+    /// Invitations not yet answered; kept with the session so a closed tab does not lose them.
+    /// See kernel/pending_group_invites.rs.
+    pub(crate) pending_group_invites: pending_group_invites::PendingGroupInvites,
+    pub username: String,
+    pub server_address: String,
+    /// The `host[:port]` the account registered to, as typed; `None` for an
+    /// account registered before the agent recorded it. See kernel/server_host.rs.
+    pub server_host: Option<String>,
+    /// Storage for files picked via PickFile command.
+    /// Key is the request_id from the PickFile request.
+    /// Used to resolve FileSource::PickFileRef in SendFile commands.
+    pub picked_files: HashMap<Uuid, PickedFileInfo>,
+    /// Pending REVFS pull request ids, consumed when the matching Receiver
+    /// handle arrives so its ticks carry the browser's request_id.
+    /// See kernel/revfs_correlation.rs for the mechanism.
+    pub revfs_correlations: revfs_correlation::RevfsCorrelations,
+    /// Pending SendFile request ids by SDK ticket, consumed when the Sender
+    /// handle arrives. See kernel/send_correlation.rs.
+    pub send_correlations: send_correlation::SendCorrelations,
+    /// The transfer streams this session is moving. See kernel/held_transfers.rs.
+    pub(crate) held_transfers: held_transfers::HeldTransfers,
+    /// Browser files being staged chunk by chunk. See kernel/staged_uploads.rs.
+    pub staged_uploads: staged_uploads::StagedUploads,
+    /// Files this session pulled that the page may read. See kernel/pulled_reads.rs.
+    pub(crate) pulled_reads: pulled_reads::PulledReads,
+    /// Chat files this session accepted, cached from the account's store. See kernel/received_reads.rs.
+    pub(crate) received_reads: pulled_reads::PulledReads,
+    /// The client-side password hash this session was opened with.
+    ///
+    /// Consulted when a later `Connect` names this session's username, so the
+    /// session cannot be handed over -- message stream and all -- to a caller
+    /// who only knew the username. See kernel/credential_fingerprint.rs for why
+    /// this is a recorded fingerprint rather than a local credential check.
+    pub credential_fingerprint: Option<Vec<u8>>,
+    /// The relay half a window last sent; see requests/peer/answer.rs.
+    pub(crate) window_relay: Option<PeerTurnConfig>,
+    /// The peer session passwords windows gave, per peer; see kernel/peer_session_passwords.rs.
+    pub(crate) peer_session_passwords: peer_session_passwords::PeerSessionPasswords,
+    /// What the session was opened with, so a server drop can be reconnected.
+    /// In memory only. See kernel/reconnect/mod.rs.
+    pub(crate) reconnect: reconnect::Credentials,
+    /// What the sign-in proved, and the SDK handle for managing the account's factors.
+    pub(crate) sign_in: sign_in::SessionSignIn<R>,
+    /// The account's RE-VFS key, established at Connect (kernel/revfs_seed).
+    pub(crate) revfs_key: citadel_sdk::prelude::RevfsKey,
+    /// The account's P2P signing key (the SDK's `AccountManager::p2p_signing_key`), read at
+    /// Connect whatever the sign-in method; `None` only if the account record could not be read,
+    /// and then the session's exchanges go unsigned (kernel/p2p_kex).
+    pub(crate) p2p_kex_signer: Option<citadel_sdk::prelude::AccountSigningKey>,
+    pub(crate) link: reconnect::LinkState,
+    /// The SDK session the link is; a drop report of another is not this link's.
+    /// See kernel/reconnect/instance.rs.
+    pub(crate) instance: reconnect::instance::Instance,
+    pub(crate) handoff: reconnect::Handoff,
+}
+
+#[allow(dead_code)]
+pub struct PeerConnection<R: Ratchet> {
+    pub sink: AsyncSink<R>,
+    /// The peer's device this link reaches: what its key exchange named
+    /// (`p2p_kex::link_device`). ILM keeps one conversation per peer device.
+    pub(crate) device: DeviceId,
+    /// The SDK's P2P connection the sink is; a disconnect report of another is not this
+    /// peer's. See kernel/reconnect/instance.rs.
+    pub(crate) instance: Option<reconnect::instance::Instance>,
+    /// Optional PeerRemote for advanced operations (file transfers, etc.)
+    /// May be None for acceptor-side connections where we only have the channel.
+    remote: Option<PeerRemote<R>>,
+    handler_map: HashMap<ObjectId, Option<ObjectTransferHandler>>,
+    subscribers: SessionSubscribers,
+    /// Where this peer's UDP transport currently lives. The SDK delivers the
+    /// channel at most once per peer connection, so media sessions borrow the
+    /// halves through this state machine and return them on close — consuming
+    /// them would make every call after the first impossible.
+    pub udp: UdpState<R>,
+    /// The live call with this peer, if any. Dropping it stops the inbound pump.
+    ///
+    /// Boxed because a MediaSession carries the packetizer's 256-entry
+    /// per-track sequence table — over a kilobyte — and this struct is stored
+    /// per peer whether or not there is ever a call. Inline, every peer paid for
+    /// a call almost none of them make.
+    pub media: Option<Box<PeerMediaSession<R>>>,
+    /// Bumped by every media close/teardown. An open that had to await captures
+    /// this first and refuses to install its session if the value moved, so a
+    /// close landing mid-open wins instead of leaving a zombie session.
+    pub media_generation: u64,
+    /// The localhost connection whose `MediaOpen` is currently awaiting a UDP
+    /// channel, if one is.
+    ///
+    /// A close bumps `media_generation` even when no session exists yet, so
+    /// that a close landing mid-open cancels it rather than letting a zombie
+    /// pump install itself. That bump is unauthenticated on its own: once a
+    /// reconnect hands the client a fresh uuid, a delayed `MediaClose` from the
+    /// dead connection would cancel the NEW connection's open. Recording who is
+    /// opening lets the close tell "the owner changed its mind" from "a stale
+    /// connection is cancelling someone else's call".
+    pub media_pending_owner: Option<Uuid>,
+}
+
+#[allow(dead_code)]
+pub struct GroupConnection {
+    key: MessageGroupKey,
+    tx: GroupChannelSendHalf,
+    cid: u64,
+}
+
+impl<R: Ratchet> Connection<R> {
+    #[allow(clippy::too_many_arguments)]
+    fn new(
+        sink: PeerChannelSendHalf<R>,
+        client_server_remote: ClientServerRemote<R>,
+        subscribers: SessionSubscribers,
+        username: String,
+        server_address: String,
+        server_host: Option<String>,
+        credential_fingerprint: Option<Vec<u8>>,
+        reconnect: reconnect::Credentials,
+        sign_in: sign_in::SessionSignIn<R>,
+        revfs_key: citadel_sdk::prelude::RevfsKey,
+    ) -> Self {
+        Connection {
+            peers: HashMap::new(),
+            instance: sink.channel_id(),
+            sink_to_server: Arc::new(tokio::sync::Mutex::new(sink)),
+            client_server_remote,
+            subscribers,
+            attach_tokens: Default::default(),
+            c2s_file_transfer_handlers: HashMap::new(),
+            username,
+            groups: group_channels::GroupChannels::new(),
+            pending_group_invites: Default::default(),
+            server_address,
+            server_host,
+            picked_files: HashMap::new(),
+            revfs_correlations: revfs_correlation::RevfsCorrelations::default(),
+            send_correlations: send_correlation::SendCorrelations::default(),
+            held_transfers: held_transfers::HeldTransfers::default(),
+            staged_uploads: staged_uploads::StagedUploads::default(),
+            pulled_reads: pulled_reads::PulledReads::new(picked_files::MAX_PICKED_FILES),
+            received_reads: pulled_reads::PulledReads::new(received_reads::MAX_CACHED_RECEIVED),
+            credential_fingerprint,
+            window_relay: None,
+            peer_session_passwords: Default::default(),
+            reconnect,
+            sign_in,
+            revfs_key,
+            p2p_kex_signer: None,
+            link: reconnect::LinkState::Up,
+            handoff: reconnect::Handoff::default(),
+        }
+    }
+
+    fn add_peer_connection(
+        &mut self,
+        peer_cid: u64,
+        device: DeviceId,
+        sink: PeerChannelSendHalf<R>,
+        remote: PeerRemote<R>,
+        udp_rx: Option<OneshotReceiver<UdpChannel<R>>>,
+    ) {
+        self.upsert_peer_connection(peer_cid, device, sink, Some(remote), udp_rx);
+    }
+
+    /// Add a peer connection without a PeerRemote (for acceptor-side channels)
+    pub fn add_peer_connection_channel_only(
+        &mut self,
+        peer_cid: u64,
+        device: DeviceId,
+        sink: PeerChannelSendHalf<R>,
+        udp_rx: Option<OneshotReceiver<UdpChannel<R>>>,
+    ) {
+        self.upsert_peer_connection(peer_cid, device, sink, None, udp_rx);
+    }
+
+    /// Insert-or-update. On update the fresh sink replaces the stale one, but a
+    /// live media session and its UDP transport survive: blind `insert` used to
+    /// replace the whole entry on duplicate PeerChannelCreated events or mid-call
+    /// re-handshakes, and the replaced entry's Drop aborted the call's inbound
+    /// pump — silently destroying a working call.
+    fn upsert_peer_connection(
+        &mut self,
+        peer_cid: u64,
+        device: DeviceId,
+        sink: PeerChannelSendHalf<R>,
+        remote: Option<PeerRemote<R>>,
+        udp_rx: Option<OneshotReceiver<UdpChannel<R>>>,
+    ) {
+        match self.peers.entry(peer_cid) {
+            std::collections::hash_map::Entry::Occupied(mut entry) => {
+                let peer = entry.get_mut();
+                // A new link may reach another of the peer's devices.
+                peer.device = device;
+                peer.instance = sink.connection_id();
+                peer.sink = Arc::new(tokio::sync::Mutex::new(sink));
+                if remote.is_some() {
+                    peer.remote = remote;
+                }
+                // A fresh UDP offer is adopted only between calls: a live call
+                // keeps the transport it is using, and an open mid-await keeps
+                // its `Opening` marker so its commit logic stays single-owner.
+                if peer.media.is_none() && !matches!(peer.udp, UdpState::Opening) {
+                    if let Some(rx) = udp_rx {
+                        // APPENDED, not assigned. A simultaneous connect makes
+                        // two peer connections and the SDK offers a UDP channel
+                        // once per connection, so the second offer used to
+                        // overwrite the first and drop it -- and when the
+                        // surviving connection was not the one whose offer was
+                        // kept, the receiver never fired and every call to that
+                        // peer failed with "no UDP channel within 5s".
+                        peer.udp.offer(rx);
+                    }
+                }
+            }
+            std::collections::hash_map::Entry::Vacant(entry) => {
+                entry.insert(PeerConnection {
+                    device,
+                    instance: sink.connection_id(),
+                    sink: Arc::new(tokio::sync::Mutex::new(sink)),
+                    remote,
+                    handler_map: HashMap::new(),
+                    subscribers: self.subscribers.clone(),
+                    udp: UdpState::from_optional_channel(udp_rx),
+                    media: None,
+                    media_generation: 0,
+                    media_pending_owner: None,
+                });
+            }
+        }
+    }
+
+    /// The SDK restored this peer's UDP channel after a path recovery. A live call moves to
+    /// it; otherwise it is offered to the peer's next open. `false` when an open is
+    /// mid-await on the transport, which keeps its own.
+    pub(crate) fn offer_restored_udp(&mut self, peer_cid: u64, channel: UdpChannel<R>) -> bool {
+        let session_cid = self.session_cid();
+        let Some(peer) = self.peers.get_mut(&peer_cid) else {
+            return false;
+        };
+        if let Some(call) = peer.media.as_mut() {
+            let (tx, rx) = channel.split();
+            peer.udp = UdpState::Lent { tx: tx.clone() };
+            call.rebind_transport(tx, rx, session_cid, peer_cid);
+            return true;
+        }
+        if matches!(peer.udp, UdpState::Opening) {
+            return false;
+        }
+        let (tx, rx) = tokio::sync::oneshot::channel();
+        if tx.send(channel).is_err() {
+            return false;
+        }
+        peer.udp.offer(rx);
+        true
+    }
+
+    fn add_object_transfer_handler(
+        &mut self,
+        peer_cid: u64,
+        object_id: ObjectId,
+        handler: Option<ObjectTransferHandler>,
+    ) {
+        if self.session_cid() == peer_cid {
+            // C2S
+            self.c2s_file_transfer_handlers.insert(object_id, handler);
+        } else {
+            // P2P
+            if let Some(peer_connection) = self.peers.get_mut(&peer_cid) {
+                peer_connection.handler_map.insert(object_id, handler);
+            }
+        }
+    }
+
+    pub fn add_group_channel(
+        &mut self,
+        group_key: MessageGroupKey,
+        group_channel: GroupConnection,
+    ) {
+        // The insert wraps the SDK send half so the entry expires when this
+        // session leaves or ends the group — a bare HashMap insert left the
+        // entry (and the membership it implied) alive for the whole session.
+        self.groups.insert(group_key, group_channel);
+    }
+
+    fn take_file_transfer_handle(
+        &mut self,
+        peer_cid: u64,
+        object_id: ObjectId,
+    ) -> Option<Option<ObjectTransferHandler>> {
+        if self.session_cid() == peer_cid {
+            // C2S
+            self.c2s_file_transfer_handlers.remove(&object_id)
+        } else {
+            // P2P
+            let peer_connection = self.peers.get_mut(&peer_cid)?;
+            peer_connection.handler_map.remove(&object_id)
+        }
+    }
+
+    /// Returns the CID of this C2S connection
+    fn session_cid(&self) -> u64 {
+        self.client_server_remote.user().get_session_cid()
+    }
+}
+
+impl<T: IOInterface, R: Ratchet> CitadelWorkspaceService<T, R> {
+    // Query SDK for active sessions. Useful for when determining if there is asymmetry between the inner protocol
+    // and the internal service
+    pub async fn client_or_peer_in_protocol(
+        &self,
+        cid: u64,
+        peer_cid: Option<u64>,
+    ) -> Result<bool, NetworkError> {
+        self.remote().sessions().await.map(|sessions| {
+            let conn = sessions.sessions.iter().find(|sess| sess.cid == cid);
+            if let Some(conn) = conn {
+                if let Some(peer_cid) = peer_cid {
+                    conn.connections
+                        .iter()
+                        .any(|conn| conn.peer_cid.unwrap_or(0) == peer_cid)
+                } else {
+                    // C2S connected already
+                    true
+                }
+            } else {
+                false
+            }
+        })
+    }
+}
+
+#[async_trait]
+impl<T: IOInterface + Sync, R: Ratchet> NetKernel<R> for CitadelWorkspaceService<T, R> {
+    fn load_remote(&mut self, node_remote: NodeRemote<R>) -> Result<(), NetworkError> {
+        self.remote = Some(node_remote);
+        Ok(())
+    }
+
+    async fn on_start(&self) -> Result<(), NetworkError> {
+        let this = self.clone();
+        let remote = self.remote.clone().ok_or_else(|| {
+            NetworkError::msg("Kernel remote not initialized when on_start called")
+        })?;
+        let remote_for_closure = remote.clone();
+        let mut io = self.io.write().take().expect("Already called");
+
+        let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel();
+
+        let tcp_connection_map = &self.tx_to_localhost_clients;
+        let media_lanes = &self.media_lanes;
+        let server_connection_map = &self.server_connection_map;
+
+        let listener_task = async move {
+            while let Some((sink, stream)) = io.next_connection().await {
+                let (tx1, rx1) = tokio::sync::mpsc::unbounded_channel::<InternalServiceResponse>();
+                // Media gets a second, bounded lane to the same socket. Created
+                // here beside the reliable one so every connection has both for
+                // its whole life, rather than appearing when a call starts and
+                // needing a null case everywhere else.
+                let (media_tx, media_rx) = media_lane(MEDIA_LANE_CAPACITY);
+                let id = Uuid::new_v4();
+                let origin = self.control_origins.admit(id, T::handshake_origin(&sink));
+                tcp_connection_map.write().insert(id, tx1);
+                media_lanes.write().insert(id, media_tx);
+                io.spawn_connection_handler(
+                    sink,
+                    stream,
+                    tx.clone(),
+                    rx1,
+                    media_rx,
+                    id,
+                    origin,
+                    tcp_connection_map.clone(),
+                    media_lanes.clone(),
+                    server_connection_map.clone(),
+                    self.orphan_sessions.clone(),
+                    self.client_capabilities.clone(),
+                    self.supervises_p2p(),
+                    self.telemetry
+                        .as_ref()
+                        .is_some_and(|uplink| uplink.takes_browser_console()),
+                );
+            }
+            Ok(())
+        };
+
+        let _server_connection_map = &self.server_connection_map;
+
+        let inbound_command_task = async move {
+            while let Some((command, conn_id)) = rx.recv().await {
+                let this = this.clone();
+                // Every line the handler logs is attributed to the session it acts for.
+                let span = crate::telemetry::span::optional_session_span(command.session_cid());
+
+                let task = async move {
+                    if let Some(HandledRequestResult { response, uuid }) =
+                        handle_request(&this, conn_id, command).await
+                    {
+                        if let Err(err) = send_response_to_tcp_client(
+                            &this.tx_to_localhost_clients,
+                            response,
+                            uuid,
+                        ) {
+                            // The localhost CONNECTION is gone. The SESSIONS are not.
+                            //
+                            // This also did
+                            // `server_connection_map.retain(|_, v| v.associated_localhost_connection != uuid)`,
+                            // deleting every session that connection owned. A failed
+                            // send is the ordinary case of a tab navigating between a
+                            // request and its response -- so a page refresh at the
+                            // wrong moment logged the user out of every session in
+                            // that tab, and any later claim or reconnect found
+                            // nothing to claim.
+                            //
+                            // `ext.rs` states the rule for exactly this case: "ALWAYS
+                            // preserve sessions when TCP drops... Sessions are only
+                            // explicitly cleaned up via: 1. Disconnect request
+                            // (user-initiated logout) 2. Deregister request (account
+                            // deletion)". This was a third path, and the one nobody
+                            // asked for.
+                            //
+                            // The channel and the media lane DO go: those belong to
+                            // the dead connection. The session belongs to the user.
+                            error!(target: "citadel", "Failed to send response to TCP client: {err:?}");
+                            this.tx_to_localhost_clients.write().remove(&uuid);
+                            if let Some(lane) = this.media_lanes.write().remove(&uuid) {
+                                lane.close();
+                            }
+                        }
+                    }
+                };
+
+                // Spawn the task to allow for parallel request handling
+                drop(crate::telemetry::span::spawn_in_span(span, task));
+            }
+            Ok(())
+        };
+
+        let sweeper = conversations::retention::sweeper(self.clone());
+        kept_sessions::restore_kept_sessions(self);
+
+        let res = tokio::select! {
+            res0 = listener_task => res0,
+            res1 = inbound_command_task => res1,
+            () = sweeper => Ok(()),
+            () = updates::run(self.clone()) => Ok(()),
+            () = crate::telemetry::uplink::run(self.clone()) => Ok(()),
+        };
+
+        warn!(target: "citadel", "Shutting down service because a critical task finished. {res:?}");
+        remote_for_closure.shutdown().await?;
+        res
+    }
+
+    async fn on_node_event_received(&self, message: NodeResult<R>) -> Result<(), NetworkError> {
+        // Log and continue. Returning Err here does NOT fail one event — the
+        // SDK's KernelExecutor treats it as fatal:
+        //
+        //   if let Err(err) = kernel_ref.on_node_event_received(message).await {
+        //       log::error!(target: "citadel", "Kernel threw an error: {:?}. Will end", err);
+        //       citadel_server_remote.clone().shutdown().await?;
+        //
+        // so ONE failed delivery shut down the entire local agent — every
+        // session for every account multiplexed through it — and with the
+        // default in-memory backend, every account with it.
+        //
+        // The reachable triggers are ordinary: a P2P channel arriving for a
+        // session that was just removed from the map (connect.rs removes and
+        // then sleeps 200ms before reconnecting), or a send to a tcp entry
+        // whose receiver was dropped a moment ago because a tab closed. Neither
+        // means the node cannot continue; both used to end it.
+        //
+        // Err is reserved for conditions that genuinely mean this kernel cannot
+        // keep running. A per-session routing failure is not one.
+        let session_cid = message.callback_key().and_then(|key| key.session_cid);
+        let span = crate::telemetry::span::optional_session_span(session_cid);
+        if let Err(error) = citadel_sdk::logging::tracing::Instrument::instrument(
+            responses::handle_node_result(self, message),
+            span,
+        )
+        .await
+        {
+            error!(target: "citadel", "[Kernel] Failed to handle node event: {error:?}. Continuing — this is not fatal to the agent.");
+        }
+        Ok(())
+    }
+
+    async fn on_stop(&mut self) -> Result<(), NetworkError> {
+        Ok(())
+    }
+}
+
+fn send_response_to_tcp_client(
+    hash_map: &Arc<RwLock<HashMap<Uuid, UnboundedSender<InternalServiceResponse>>>>,
+    response: InternalServiceResponse,
+    uuid: Uuid,
+) -> Result<(), NetworkError> {
+    let map = hash_map.read();
+
+    match map.get(&uuid) {
+        Some(sender) => sender.send(response).map_err(|err| {
+            NetworkError::generic(format!("Failed to send response to TCP client: {err:?}"))
+        }),
+        None => {
+            // Log a warning instead of returning an error that crashes the service
+            warn!(target: "citadel", "TCP connection not found: {uuid:?} - response will be dropped");
+            Ok(())
+        }
+    }
+}
+
+// TODO: return scoped wrapper type
+fn create_client_server_remote<R: Ratchet>(
+    conn_type: VirtualTargetType,
+    remote: NodeRemote<R>,
+    security_settings: SessionSecuritySettings,
+) -> ClientServerRemote<R> {
+    ClientServerRemote::new(conn_type, remote, security_settings, None, None)
+}
+
+pub(crate) async fn sink_send_payload<T: IOInterface>(
+    payload: InternalServiceResponse,
+    sink: &mut T::Sink,
+) -> Result<(), <T::Sink as Sink<InternalServicePayload>>::Error> {
+    sink.send(InternalServicePayload::Response(payload)).await
+}
+
+pub(crate) fn send_to_kernel(
+    request: InternalServiceRequest,
+    sender: &UnboundedSender<(InternalServiceRequest, Uuid)>,
+    conn_id: Uuid,
+) -> Result<(), NetworkError> {
+    sender.send((request, conn_id))?;
+    Ok(())
+}

@@ -1,12 +1,10 @@
 {
   "about": "The status checks branch protection requires on master, per repository (read with `gh api repos/<repo>/branches/master/protection` on 2026-11-22), and what the release runs that no PR job does. scripts/check-workflow-graph.mjs fails CI when a required name is one no pull_request workflow produces; scripts/merge-blockability.mjs compares these with the live rule.",
   "workflow_dirs": {
-    "Avarok-Cybersecurity/citadel-workspace": ".github/workflows",
-    "Avarok-Cybersecurity/citadel-internal-service": "citadel-internal-service/.github/workflows"
+    "Avarok-Cybersecurity/citadel-workspace": ".github/workflows"
   },
   "required": {
-    "Avarok-Cybersecurity/citadel-workspace": ["GitGuardian Security Checks", "Validation passed"],
-    "Avarok-Cybersecurity/citadel-internal-service": ["GitGuardian Security Checks", "All checks"]
+    "Avarok-Cybersecurity/citadel-workspace": ["GitGuardian Security Checks", "Validation passed"]
   },
   "external": ["GitGuardian Security Checks"],
   "release_workflows": [".github/workflows/release-agent.yml", ".github/workflows/deploy.yml"],

@@ -11,11 +11,11 @@
 // The org shares 20 concurrent job slots across four repos, so this is not
 // only waste — it is the queue everything else is waiting behind.
 //
-// Rule: any job whose steps mention `docker compose` must `needs:` every job
-// that runs `cargo fmt`, `cargo clippy`, `eslint` or `tsc`.
+// Rule: any job whose steps, or whose called workflow's, mention `docker compose` must `needs:` every job
+// that runs `cargo fmt`, `cargo clippy`, `eslint` or `tsc`, directly or through a job it needs.
 //
 // BOTH workflows. This read the parent's alone, and reported OK -- while the UI
-// submodule's `playwright-tests` and `integration-tests` sat on `needs:
+// repository's `playwright-tests` and `integration-tests` sat on `needs:
 // parent-ref` and nothing else. That is the same 47-leg Docker matrix, and all
 // UI work lands in that repository, so a PR failing ESLint in 60 seconds still
 // paid for fifty Docker legs. The parent's own defect was fixed and the
@@ -79,6 +79,7 @@ function readJobs(source) {
     }
     const uses = line.match(/^\s*-?\s*uses:\s*(\S+)/);
     if (uses) job.commands += `${uses[1]}\n`;
+    if (/^ {4}uses:\s*\.\//.test(line)) job.callee = uses[1];
     // `needs: a` or `needs: [a, b]` on one line, or a block list beneath it.
     const inline = line.match(/^ {4}needs:\s*(.+)$/);
     if (inline) {
@@ -101,6 +102,27 @@ function readJobs(source) {
 }
 
 const stepsText = (job) => job.commands;
+
+// Every job `name` waits for, through `needs:` chains: Tier 0's three parts are needed by
+// `fast-gates`, which every expensive job needs, and a job cannot start before its needs' needs.
+function waitsFor(jobs, name) {
+  const seen = new Set();
+  const queue = [...(jobs[name]?.needs ?? [])];
+  while (queue.length) {
+    const next = queue.pop();
+    if (seen.has(next)) continue;
+    seen.add(next);
+    queue.push(...(jobs[next]?.needs ?? []));
+  }
+  return seen;
+}
+
+/** What a job starts, the jobs of a workflow it calls included (agent.yml's compose stack). */
+function startsDocker(job) {
+  if (EXPENSIVE.test(stepsText(job))) return true;
+  if (!job.callee) return false;
+  return [...readJobs(readFileSync(join(root, job.callee), 'utf8')).values()].some(startsDocker);
+}
 
 const CHEAP = /cargo\s+fmt|cargo\s+clippy|eslint|tsc\b/;
 const EXPENSIVE = /docker\s+compose/;
@@ -135,7 +157,7 @@ for (const file of FILES) {
     .filter(([, j]) => CHEAP.test(stepsText(j)))
     .map(([name]) => name);
   const expensiveJobs = Object.entries(jobs)
-    .filter(([, j]) => EXPENSIVE.test(stepsText(j)))
+    .filter(([, j]) => startsDocker(j))
     .map(([name]) => name);
 
   // Per file, because a workflow with no expensive job is fine but a workflow
@@ -161,7 +183,7 @@ for (const file of FILES) {
 
   for (const name of expensiveJobs) {
     if (name === STARTS_AT_ONCE) continue;
-    const declared = jobs[name].needs;
+    const declared = waitsFor(jobs, name);
     const missing = cheapJobs.filter((c) => c !== name && !declared.has(c));
     if (missing.length) {
       failures.push(

@@ -55,7 +55,7 @@ if (!existsSync(typesDir)) {
   // Loud, not skipped: without the bindings this check cannot fail, and a
   // check that cannot fail is worse than no check.
   console.error(`  Wire fields: generated bindings not found at ${typesDir}  FAIL`);
-  console.error('  The citadel-internal-service submodule must be checked out for this to run.');
+  console.error('  They are committed in citadel-internal-service/typescript-client; if they moved, update this path.');
   process.exit(1);
 }
 

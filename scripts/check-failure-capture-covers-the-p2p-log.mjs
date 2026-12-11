@@ -48,7 +48,7 @@ const PREFIX = /\[(P2P-[A-Z-]+|Peer[A-Za-z]+|PostRegister|UDP-NEGOTIATION)\]/g;
 if (!existsSync(KERNEL)) {
   console.error(
     `FAIL: ${relative(ROOT, KERNEL)} is not present, so no prefixes could be derived.\n` +
-      'Run `git submodule update --init --recursive` first.',
+      'Restore it with `git checkout HEAD -- citadel-internal-service`.',
   );
   process.exit(1);
 }

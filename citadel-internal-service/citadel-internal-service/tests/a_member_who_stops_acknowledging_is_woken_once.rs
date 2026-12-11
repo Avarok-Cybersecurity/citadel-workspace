@@ -1,0 +1,154 @@
+//! A member whose phone fell asleep is woken once, end to end over the real SDK: two agents running
+//! the shipped messenger and hosted ILM on a server hosting the mailbox. Bob signs out (his phone
+//! is suspended), Alice writes him a chat message, and nothing acknowledges it. Once it has waited
+//! `UNACKED_BEFORE_WAKE`, Alice's agent deposits one content-free wake in Bob's device mailbox --
+//! the deposit the server's notifier turns into a push -- and no second one while it still waits.
+//! Bob signs back in: his messenger takes the wake at once and lets it go, and Alice's outbox
+//! empties as he acknowledges it.
+//!
+//! Controls: don't spawn the wake loop (ilm/host.rs) → no deposit; don't take the mailbox at open
+//! (live/serve.rs) or don't let wakes go (live/split.rs `keep_wakes`) → the wake stays in Bob's
+//! box after he is back, and Alice's outbox never empties.
+
+use crate::agent_mailbox::*;
+use crate::identity::p2p::*;
+use crate::mailbox_support::Svc;
+use crate::support;
+
+use citadel_internal_service_test_common as common;
+use citadel_internal_service_types::{
+    InternalServiceRequest, InternalServiceResponse, SecurityLevel,
+};
+use citadel_multipath::server::MailboxStore;
+use citadel_multipath::{Cid, Cursor, DeviceId};
+use std::error::Error;
+use std::time::Duration;
+use uuid::Uuid;
+
+/// The agent's wait before waking (ilm/wake.rs), its look interval, and slack for the SDK.
+const WAKE_DUE: Duration = Duration::from_secs(15 + 5 + 10);
+const SETTLE: Duration = Duration::from_secs(20);
+
+/// Chat messages as the UI encodes them (tests/fixtures/p2p_commands, written by its encoder).
+const HELLO: &[u8] = include_bytes!("fixtures/p2p_commands/message-full.cbor");
+const WHILE_ASLEEP: &[u8] = include_bytes!("fixtures/p2p_commands/message-long.cbor");
+
+fn device(cid: u64, device_hex: &str) -> Result<DeviceId, Box<dyn Error>> {
+    let mut device = [0u8; 16];
+    for (i, byte) in device.iter_mut().enumerate() {
+        *byte = u8::from_str_radix(&device_hex[2 * i..2 * i + 2], 16)?;
+    }
+    Ok(DeviceId {
+        cid: Cid(cid),
+        device,
+    })
+}
+
+async fn send_reliable(from: &mut End, to: u64, body: &[u8]) -> Result<(), Box<dyn Error>> {
+    let request_id = Uuid::new_v4();
+    let request = InternalServiceRequest::SendReliable {
+        request_id,
+        cid: from.cid,
+        peer_cid: to,
+        message: body.to_vec(),
+        security_level: SecurityLevel::Standard,
+        compression_hint: None,
+    };
+    common::send(&mut from.sink, request).await?;
+    let answer = support::expect(&mut from.stream, |r| {
+        (r.request_id() == Some(&request_id)).then_some(r)
+    })
+    .await?;
+    match answer {
+        InternalServiceResponse::SendReliableAccepted(_) => Ok(()),
+        other => Err(format!("the agent's ILM refused the message: {other:?}").into()),
+    }
+}
+
+/// How many items wait in `device`'s mailbox on the server.
+async fn in_box(svc: &Svc, device: DeviceId) -> Result<usize, Box<dyn Error>> {
+    let held = svc.store.take(device, Cursor(0), 64).await;
+    Ok(held.map_err(|e| format!("{e:?}"))?.0.len())
+}
+
+/// Polls `device`'s mailbox until it holds `count` items, for at most `within`.
+async fn until_held(
+    svc: &Svc,
+    device: DeviceId,
+    count: usize,
+    within: Duration,
+) -> Result<(), Box<dyn Error>> {
+    let deadline = tokio::time::Instant::now() + within;
+    loop {
+        let held = in_box(svc, device).await?;
+        if held == count {
+            return Ok(());
+        }
+        if tokio::time::Instant::now() > deadline {
+            return Err(
+                format!("{held} item(s) in the mailbox after {within:?}, not {count}").into(),
+            );
+        }
+        tokio::time::sleep(Duration::from_millis(250)).await;
+    }
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 8)]
+async fn a_member_who_stops_acknowledging_is_woken_once_and_lets_the_wake_go_when_back(
+) -> Result<(), Box<dyn Error>> {
+    common::setup_log();
+    let (server, svc) = spawn_mailbox_server().await?;
+    let (agent_a, _a) = spawn_messenger_agent(&support::temp_store(), &Kept::fresh()).await?;
+    let (agent_b, _b) = spawn_messenger_agent(&support::temp_store(), &Kept::fresh()).await?;
+    let mut alice = end_at(agent_a).await?;
+    alice.cid = support::register(&mut alice.sink, &mut alice.stream, &server, "alice").await??;
+    let mut bob = end_at(agent_b).await?;
+    bob.cid = support::register(&mut bob.sink, &mut bob.stream, &server, "bob").await??;
+    peer_register(&mut alice, &mut bob).await?;
+    let [at_alice, at_bob] = connect(&mut alice, &mut bob).await?;
+    assert!(
+        at_alice.is_ok() && at_bob.is_ok(),
+        "{at_alice:?} {at_bob:?}"
+    );
+    let phone = state(&mut bob).await?.map_err(|f| format!("{f:?}"))?.device;
+    let phone = device(phone.cid, &phone.device_hex)?;
+
+    // They have talked before: Alice's agent knows Bob's device from their link.
+    send_reliable(&mut alice, bob.cid, HELLO).await?;
+    tokio::time::sleep(Duration::from_secs(2)).await;
+    // Bob's phone is suspended: signed out, so nothing he receives is acknowledged.
+    crate::identity::disconnect(&mut bob.sink, &mut bob.stream, bob.cid).await?;
+    send_reliable(&mut alice, bob.cid, WHILE_ASLEEP).await?;
+    assert_eq!(
+        in_box(&svc, phone).await?,
+        0,
+        "woken before the message waited"
+    );
+
+    until_held(&svc, phone, 1, WAKE_DUE).await?;
+    tokio::time::sleep(SETTLE).await;
+    assert_eq!(
+        in_box(&svc, phone).await?,
+        1,
+        "woken again for the same batch"
+    );
+
+    // Bob is back: his messenger takes the wake at open and lets it go; Alice hears that it was.
+    bob.cid =
+        support::sign_in_after_restart(&mut bob.sink, &mut bob.stream, &server, "bob").await?;
+    until_held(&svc, phone, 0, SETTLE).await?;
+    let deadline = tokio::time::Instant::now() + SETTLE;
+    loop {
+        let pending = state(&mut alice)
+            .await?
+            .map_err(|f| format!("{f:?}"))?
+            .pending;
+        if pending == 0 {
+            return Ok(());
+        }
+        if tokio::time::Instant::now() > deadline {
+            return Err(format!("Alice still holds {pending} copy(ies) Bob let go of").into());
+        }
+        tokio::time::sleep(Duration::from_millis(250)).await;
+    }
+}

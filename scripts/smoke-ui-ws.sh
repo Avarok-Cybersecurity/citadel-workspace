@@ -165,13 +165,13 @@ grep -qi '^content-security-policy' <<<"$WS_HDRS" \
 # policy, and the failure produces no error anywhere — the deploy succeeds and
 # users simply stay on yesterday's build.
 SWHDR="$(curl -s -D - -o /dev/null "$BASE/sw.js" || true)"
-echo "$SWHDR" | grep -qi '^cache-control:.*no-store' \
+grep -qi '^cache-control:.*no-store' <<<"$SWHDR" \
   || fail "sw.js is cacheable - installed apps will never see an update. Got: $(echo "$SWHDR" | grep -i '^cache-control' || echo 'no Cache-Control at all')"
 
 # And the manifest needs its own media type, or Chrome refuses it and the app
 # stops being installable.
 MANHDR="$(curl -s -D - -o /dev/null "$BASE/manifest.webmanifest" || true)"
-echo "$MANHDR" | grep -qi '^content-type:.*application/manifest+json' \
+grep -qi '^content-type:.*application/manifest+json' <<<"$MANHDR" \
   || fail "manifest.webmanifest is not served as application/manifest+json - Chrome will reject it and the app stops being installable. Got: $(echo "$MANHDR" | grep -i '^content-type' || echo 'no Content-Type')"
 
 # The WASM binary must revalidate, because its URL is NOT content-hashed.
@@ -182,9 +182,9 @@ echo "$MANHDR" | grep -qi '^content-type:.*application/manifest+json' \
 # updated underneath. That mismatch surfaces as undefined-function errors in the
 # console, nowhere near anything that looks like a caching problem.
 WASMHDR="$(curl -s -D - -o /dev/null "$BASE/wasm/citadel_internal_service_wasm_client_bg.wasm" || true)"
-echo "$WASMHDR" | grep -qi '^cache-control:' \
+grep -qi '^cache-control:' <<<"$WASMHDR" \
   || fail "The WASM binary carries no Cache-Control at all - nginx will apply heuristic caching to a file whose name never changes."
-echo "$WASMHDR" | grep -i '^cache-control:' | grep -qi 'immutable' \
+grep -qi '^cache-control:.*immutable' <<<"$WASMHDR" \
   && fail "The WASM binary is marked immutable, but its filename is not content-hashed - an updated app will keep loading the old binary. Got: $(echo "$WASMHDR" | grep -i '^cache-control')"
 
 # The SPA shell must revalidate too. index.html is the file that NAMES the
@@ -193,19 +193,19 @@ echo "$WASMHDR" | grep -i '^cache-control:' | grep -qi 'immutable' \
 # load. The user runs yesterday's build with no error anywhere. This is the same
 # defect as the two above, on the one URL that decides which app version loads.
 IDXHDR="$(curl -s -D - -o /dev/null "$BASE/" || true)"
-echo "$IDXHDR" | grep -qi '^cache-control:' \
+grep -qi '^cache-control:' <<<"$IDXHDR" \
   || fail "index.html carries no Cache-Control - nginx applies heuristic caching to the SPA shell, so browsers can keep loading a stale app version."
-echo "$IDXHDR" | grep -i '^cache-control:' | grep -qi 'immutable' \
+grep -qi '^cache-control:.*immutable' <<<"$IDXHDR" \
   && fail "index.html is marked immutable, but it changes on every deploy. Got: $(echo "$IDXHDR" | grep -i '^cache-control')"
 
 PERMPOL="$(curl -s -D - -o /dev/null "$BASE/" | grep -i '^permissions-policy' || true)"
 [ -n "$PERMPOL" ] \
   || fail "The SPA response carries no Permissions-Policy header at all."
-echo "$PERMPOL" | grep -qi 'microphone=(self)' \
+grep -qi 'microphone=(self)' <<<"$PERMPOL" \
   || fail "Permissions-Policy does not allow microphone for this origin - calling will not work. Got: $PERMPOL"
-echo "$PERMPOL" | grep -qi 'camera=(self)' \
+grep -qi 'camera=(self)' <<<"$PERMPOL" \
   || fail "Permissions-Policy does not allow camera for this origin - video calling will not work. Got: $PERMPOL"
-echo "$PERMPOL" | grep -qi 'display-capture=(self)' \
+grep -qi 'display-capture=(self)' <<<"$PERMPOL" \
   || fail "Permissions-Policy does not allow display-capture - screen sharing will not work. Got: $PERMPOL"
 
 echo "  enabled: SPA served; envsubst intact; same-origin enforced (403 cross-origin, 403 no-Origin, 403 rebinding, 403 LAN, 403 both-fail); same-origin proxied; no prefix match; CSP preserved; media capture permitted; sw.js uncacheable; manifest typed."
@@ -242,9 +242,9 @@ docker run -d --name "$CTR" -e WS_PROXY_ENABLED=1 -e host=pwned -e http_upgrade=
   -p "127.0.0.1:${PORT}:8080" "$IMAGE" >/dev/null
 for ((i = 1; i <= 30; i++)); do curl -sf -o /dev/null "$BASE/" 2>/dev/null && break; sleep 1; done
 rendered=$(docker exec "$CTR" cat /etc/nginx/conf.d/default.conf)
-echo "$rendered" | grep -q 'proxy_set_header Host \$host' \
+grep -q 'proxy_set_header Host \$host' <<<"$rendered" \
   || fail "an environment variable named 'host' rewrote \$host in the rendered config - NGINX_ENVSUBST_FILTER is not pinning substitution, so env vars can inject into the proxy config."
-echo "$rendered" | grep -q 'proxy_set_header Upgrade \$http_upgrade' \
+grep -q 'proxy_set_header Upgrade \$http_upgrade' <<<"$rendered" \
   || fail "an environment variable named 'http_upgrade' rewrote \$http_upgrade in the rendered config - NGINX_ENVSUBST_FILTER is not pinning substitution."
 echo "  envsubst: pinned - colliding env vars (host, http_upgrade) cannot rewrite nginx's own variables."
 

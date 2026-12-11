@@ -1,0 +1,84 @@
+[package]
+name = "citadel-internal-service-connector"
+version = "0.1.0"
+edition = "2021"
+
+# See more keys and their definitions at https://doc.rust-lang.org/cargo/reference/manifest.html
+
+[features]
+# ILM content codecs, forwarded. Off by default; see intersession-layer-messaging.
+compression-brotli = ["intersession-layer-messaging/compression-brotli"]
+compression-deflate = ["intersession-layer-messaging/compression-deflate"]
+compression-zstd = ["intersession-layer-messaging/compression-zstd"]
+websockets = ["dep:tokio-tungstenite", "dep:tungstenite", "dep:futures-util", "dep:tokio-rustls", "dep:rustls-pemfile"]
+js = ["uuid/js"]
+vendored = ["citadel_sdk/vendored"]
+
+[dependencies]
+citadel-internal-service-types = { workspace = true }
+intersession-layer-messaging = { workspace = true, features = ["testing"] }
+bincode2 = { workspace = true }
+serde = { workspace = true }
+serde_json = "1.0"
+futures = { workspace = true, features = ["alloc"] }
+uuid = { workspace = true }
+async-trait = "0.1.79"
+parking_lot = { workspace = true }
+bytes = "1.8.0"
+citadel_logging = { workspace = true }
+# `device_cert::{DeviceId, FIRST_DEVICE}`: the device an ILM peer address names.
+citadel_user = { workspace = true }
+# The `log` FACADE, distinct from citadel_logging above, which wraps tracing:
+# the WASM client installs only `console_log`, a `log`-facade logger, so a
+# browser sees only lines logged through the facade.
+log = { version = "0.4", default-features = false }
+citadel_sdk = { workspace = true, optional = true, features = ["std", "filesystem"] }
+
+# WebSocket dependencies
+tokio-tungstenite = { version = "0.21", optional = true }
+# TLS for the agent's own WebSocket listener.
+#
+# A page served over HTTPS cannot open a `ws://` socket -- the browser blocks it
+# as mixed content -- so a hosted UI can only reach the visitor's agent over
+# `wss://`. The listener spoke plain WebSocket, which is why work.avarok.net
+# could not reach any agent that existed.
+#
+# rustls 0.23 is already in this lock via the SDK; tokio-rustls 0.26 is its
+# tokio adapter, so this adds an adapter rather than a second TLS stack.
+tokio-rustls = { version = "0.26", optional = true, default-features = false, features = ["ring"] }
+rustls-pemfile = { version = "2", optional = true }
+tungstenite = { version = "0.21", optional = true }
+futures-util = { version = "0.3", optional = true }
+
+# WASM dependencies
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+citadel_io = { workspace = true, default-features = false }
+wasmtimer = "0.2"
+
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+citadel_io = { workspace = true, features = ["std"] }
+
+[target.'cfg(not(target_arch = "wasm32"))'.dev-dependencies]
+citadel-internal-service-test-common = { workspace = true }
+citadel_io = { workspace = true, features = ["std"] }
+
+[dev-dependencies]
+# Self-signed certificates for the TLS listener test, so it needs no fixture
+# and cannot be satisfied by the certificate the agent ships.
+rcgen = "0.14"
+rand = "0.8.5"
+# test-util: paused time, so a stalled agent can be modelled exactly and a
+# deadline told apart from a connection loss (tests/a_slow_agent_is_not_a_failed_agent.rs).
+tokio = { workspace = true, features = ["full", "test-util"] }
+env_logger = "0.10"
+# Builds a decompression bomb for the wire tests; the production path only
+# ever reaches brotli through intersession-layer-messaging.
+brotli = { version = "8", default-features = false, features = ["std"] }
+
+[[example]]
+name = "websocket_json_demo"
+required-features = ["websockets"]
+
+[[example]]
+name = "websocket_server"
+required-features = ["websockets"]

@@ -1,0 +1,34 @@
+[package]
+name = "citadel-internal-service-test-common"
+version = "0.1.0"
+edition = "2021"
+
+[features]
+default = ["citadel_sdk/multi-threaded"]
+vendored = ["citadel_sdk/vendored"]
+# The agent's test hooks (kernel/test_seams.rs), for the agent's own tests.
+test-seams = ["citadel-internal-service/test-seams"]
+
+[dependencies]
+citadel_sdk = { workspace = true, features = ["std", "filesystem"] }
+# A server with post-quantum sign-in (src/pq.rs): its settings are not in the SDK prelude.
+citadel_user = { workspace = true }
+tokio = { workspace = true, features = ["net", "rt", "macros", "io-util", "sync", "time"] }
+citadel-internal-service = { workspace = true }
+citadel-internal-service-types = { workspace = true }
+citadel-internal-service-connector = { workspace = true }
+# The canonical domain a RE-VFS key is bound to (src/pq_files.rs), as the agent derives it.
+citadel-identity = { workspace = true }
+# The agent's own port (src/ports.rs never hands it out).
+citadel-app-net-policy = { workspace = true }
+futures = { workspace = true }
+# Each test's own browser-transfer root (`test_transfers`).
+tempfile = "3"
+uuid = { workspace = true, features = [
+    "v4",                # Lets you generate random UUIDs
+    "fast-rng",          # Use a faster (but still sufficiently random) RNG
+    "macro-diagnostics", # Enable better diagnostics for compile-time UUIDs
+]}
+
+[dev-dependencies]
+citadel_sdk = { workspace = true, features=["std", "filesystem", "multi-threaded", "localhost-testing"] }

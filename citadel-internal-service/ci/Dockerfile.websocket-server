@@ -1,0 +1,59 @@
+# Dockerfile for WebSocket test server
+# Using nightly for edition 2024 and unstable features.
+# Pinned to the runtime's Debian release: the floating `nightly-slim` tag moved
+# to trixie on 2026-10-03, and a binary linked there needs GLIBC_2.38, which the
+# bookworm runtime below does not have ("version `GLIBC_2.38' not found").
+FROM rustlang/rust:nightly-bookworm-slim AS builder
+
+WORKDIR /app
+
+# Install build dependencies
+RUN apt-get update && apt-get install -y \
+    pkg-config \
+    libssl-dev \
+    && rm -rf /var/lib/apt/lists/*
+
+# Copy workspace files
+COPY Cargo.toml Cargo.lock ./
+COPY citadel-internal-service ./citadel-internal-service
+COPY citadel-internal-service-connector ./citadel-internal-service-connector
+COPY citadel-internal-service-macros ./citadel-internal-service-macros
+COPY citadel-internal-service-types ./citadel-internal-service-types
+# The committed ts-rs bindings: the types crate's build script hashes them into
+# CITADEL_TYPES_HASH and refuses to build without them.
+COPY typescript-client/src/types ./typescript-client/src/types
+COPY citadel-internal-service-wasm-client ./citadel-internal-service-wasm-client
+COPY citadel-internal-service-wasm-agent ./citadel-internal-service-wasm-agent
+COPY citadel-release-signature ./citadel-release-signature
+COPY citadel-app-id ./citadel-app-id
+COPY citadel-app-signature ./citadel-app-signature
+COPY citadel-identity ./citadel-identity
+COPY citadel-vfs ./citadel-vfs
+COPY citadel-app-net-policy ./citadel-app-net-policy
+COPY citadel-ihttp-types ./citadel-ihttp-types
+COPY citadel-app-sdk-types ./citadel-app-sdk-types
+COPY citadel-app-abi-inspect ./citadel-app-abi-inspect
+COPY citadel-multipath ./citadel-multipath
+COPY citadel-kem-seal ./citadel-kem-seal
+COPY intersession-layer-messaging ./intersession-layer-messaging
+COPY service ./service
+
+# Build the websocket server example
+RUN cargo build --release -p citadel-internal-service-connector --features websockets --example websocket_server
+
+# Runtime stage
+FROM debian:bookworm-slim
+
+RUN apt-get update && apt-get install -y \
+    ca-certificates \
+    && rm -rf /var/lib/apt/lists/*
+
+COPY --from=builder /app/target/release/examples/websocket_server /usr/local/bin/
+
+EXPOSE 8081
+
+# Healthcheck - verify server is accepting TCP connections
+HEALTHCHECK --interval=2s --timeout=3s --start-period=5s --retries=10 \
+    CMD bash -c 'echo > /dev/tcp/localhost/8081' || exit 1
+
+CMD ["websocket_server"]

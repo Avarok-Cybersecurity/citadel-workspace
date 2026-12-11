@@ -17,8 +17,8 @@ test('Rust in a root crate, and the root manifests, are rust:root', () => {
   assert.deepEqual([...tiersFor(['Cargo.lock'], CRATES)], ['rust:root']);
 });
 
-test('the agent submodule pointer is rust:agent', () => {
-  assert.deepEqual([...tiersFor(['citadel-internal-service'], CRATES)], ['rust:agent']);
+test("the agent's workspace, ILM inside it included, is rust:agent", () => {
+  assert.deepEqual([...tiersFor(['citadel-internal-service/src/lib.rs', 'citadel-internal-service/intersession-layer-messaging/src/lib.rs'], CRATES)], ['rust:agent']);
 });
 
 test('anything unrecognised checks more, never nothing', () => {

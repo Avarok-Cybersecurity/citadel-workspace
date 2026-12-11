@@ -9,7 +9,7 @@
  * so both show the same people in the same order with the same unread counts and presence. The title
  * is the one heading, Members (members-section-label).
  */
-import { useRef, useState, type MutableRefObject } from 'react';
+import { useState } from 'react';
 import { Users } from 'lucide-react';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { rosterSummary } from '@/components/chat/pane/NodeChatHeader';
@@ -117,11 +117,6 @@ function SeeEveryone({ onLeave }: { onLeave: () => void }): JSX.Element | null {
 
 export function NodeMembersDialog({ open, onOpenChange, nodeId, people, title }: NodeMembersDialogProps): JSX.Element {
   const [acting, setActing] = useState<{ member: WorkspaceMember; action: MemberAction } | null>(null);
-  // Radix returns focus only to a DialogTrigger, and both openers are plain buttons, so closing left
-  // focus on nothing. The element focused when it opened gets it back.
-  const opener: MutableRefObject<HTMLElement | null> = useRef<HTMLElement | null>(null);
-  const rememberOpener = (): void => { opener.current = document.activeElement instanceof HTMLElement ? document.activeElement : null; };
-  const returnFocus = (event: Event): void => { event.preventDefault(); opener.current?.focus(); };
   const domainId: string | undefined = nodeId ?? undefined;
   const done = (): void => setActing(null);
   // The dialog closes and the chosen modal opens in its place.
@@ -130,7 +125,7 @@ export function NodeMembersDialog({ open, onOpenChange, nodeId, people, title }:
   return (
     <>
       <Dialog open={open} onOpenChange={onOpenChange}>
-        <DialogContent className="max-w-2xl border-border" data-testid="node-members-dialog" onOpenAutoFocus={rememberOpener} onCloseAutoFocus={returnFocus}>
+        <DialogContent className="max-w-2xl border-border" data-testid="node-members-dialog">
           <DialogHeader><DialogTitle className="text-foreground">{title}</DialogTitle><Whose nodeId={nodeId} people={people} /></DialogHeader>
           <ScrollArea className="max-h-[60vh]">
             {'rows' in people

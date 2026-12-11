@@ -1,6 +1,6 @@
 /**
- * The world a pass stamp is keyed over (preflight-stamp.mjs): every file of the checkout and its
- * submodules by content, the ignored build outputs the gates read, the installs, the runtimes and
+ * The world a pass stamp is keyed over (preflight-stamp.mjs): every file of the checkout by
+ * content, the ignored build outputs the gates read, the installs, the runtimes and
  * the environment. Reads only; the digest is computed by the pure module.
  */
 import { execFileSync } from 'node:child_process';
@@ -46,44 +46,28 @@ function contentId(path) {
   return st.isSymbolicLink() ? blobId(readlinkSync(path)) : blobId(readFileSync(path));
 }
 
-/** The checkout's repositories, the parent first, as paths relative to it. */
-function repos(root) {
-  const out = [''];
-  for (const line of git(root, 'submodule', 'status', '--recursive').split('\n').filter(Boolean)) {
-    const path = /^[ +\-U]?[0-9a-f]+ (\S+)/.exec(line)?.[1];
-    if (!path) throw new Error(`cannot read submodule status line '${line}'`);
-    if (line.startsWith('-')) return { unkeyable: `submodule ${path} is not populated` };
-    out.push(path);
-  }
-  return { repos: out };
-}
-
-/** One repository's files by content: index ids for clean files, hashed content for the rest. */
-function repoEntries(root, repo, entries, budget) {
-  const dir = join(root, repo);
-  const at = (p) => (repo ? `${repo}/${p}` : p);
-  const links = new Set();
+/** The checkout's files by content: index ids for clean files, hashed content for the rest. */
+function fileEntries(dir, entries, budget) {
   for (const line of z(git(dir, 'ls-files', '-s', '-v', '-z'))) {
     const [, tag, mode, id, stage, path] = /^(\S) (\d+) ([0-9a-f]+) (\d)\t(.*)$/s.exec(line) ?? [];
     if (!path) throw new Error(`cannot read ls-files line in ${dir}`);
-    if (stage !== '0') return `${at(path)} is unmerged`;
+    if (stage !== '0') return `${path} is unmerged`;
     // assume-unchanged (a lowercase tag) and skip-worktree (S) hide edits from diff-files: the
     // index id would then stand for content the file no longer has.
-    if (tag === 'S' || tag !== tag.toUpperCase()) return `${at(path)} is marked assume-unchanged or skip-worktree`;
-    if (mode === '160000') { links.add(path); continue; }
+    if (tag === 'S' || tag !== tag.toUpperCase()) return `${path} is marked assume-unchanged or skip-worktree`;
+    if (mode === '160000') return `${path} is a submodule, whose files this key would not cover`;
     if (id.length !== 40) throw new Error(`${dir} is not a SHA-1 repository; its index ids cannot be compared with content`);
-    entries.set(`file:${at(path)}`, id);
+    entries.set(`file:${path}`, id);
   }
   for (const path of z(git(dir, 'diff-files', '--name-only', '-z'))) {
-    if (links.has(path)) continue;
     const full = join(dir, path);
-    entries.set(`file:${at(path)}`, existsSync(full) || isLink(full) ? contentId(full) : 'deleted');
+    entries.set(`file:${path}`, existsSync(full) || isLink(full) ? contentId(full) : 'deleted');
   }
   for (const path of z(git(dir, 'ls-files', '-o', '--exclude-standard', '-z'))) {
-    if (path.endsWith('/')) return `${at(path)} is an untracked nested repository`;
+    if (path.endsWith('/')) return `${path} is an untracked nested repository`;
     budget.bytes += lstatSync(join(dir, path)).size;
     if (budget.bytes > UNTRACKED_CAP_BYTES) return `untracked files exceed ${UNTRACKED_CAP_BYTES / 1048576} MiB`;
-    entries.set(`file:${at(path)}`, contentId(join(dir, path)));
+    entries.set(`file:${path}`, contentId(join(dir, path)));
   }
   return null;
 }
@@ -154,9 +138,8 @@ function toolchain(root, env, entries) {
 
 /**
  * Whether a world entry is an input of the AGENT workspace's checks (cwd citadel-internal-service):
- * its own files and build outputs, the toolchain and the environment. The agent repository's CI
- * builds and tests that workspace from its own checkout alone, so no agent check can read a
- * parent file; a parent-only change therefore leaves the agent checks' key where it was.
+ * its own files and build outputs, the toolchain and the environment. It is a cargo workspace of
+ * its own whose crates depend on nothing above it, so no agent check reads a file outside it; a parent-only change therefore leaves the agent checks' key where it was.
  */
 export const AGENT_DIR = 'citadel-internal-service';
 export function isAgentInput(label) {
@@ -176,12 +159,8 @@ export function isAgentInput(label) {
 export function readWorld(root, env) {
   const entries = new Map();
   const budget = { bytes: 0 };
-  const found = repos(root);
-  if ('unkeyable' in found) return found;
-  for (const repo of found.repos) {
-    const why = repoEntries(root, repo, entries, budget);
-    if (why) return { unkeyable: why };
-  }
+  const why = fileEntries(root, entries, budget);
+  if (why) return { unkeyable: why };
   const files = entries.size;
   for (const rel of WORLD_IGNORED_INPUTS) {
     if (existsSync(join(root, rel))) walk(root, rel, entries, 'ignored');

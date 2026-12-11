@@ -115,7 +115,7 @@ for (const doc of DOCS) {
     const here = subshell ? resolve(cwd, subshell[1]) : cwd;
 
     if (here === null) {
-      // Location unknown: `cd path/to/submodule` is a placeholder in ordinary
+      // Location unknown: `cd path/to/folder` is a placeholder in ordinary
       // clothes, with none of the <>/$/... markers that flag a template.
       // Reporting paths from a guessed directory yields confident, wrong
       // findings, so only location-independent claims are checked here.

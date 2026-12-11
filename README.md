@@ -53,13 +53,13 @@ flow.
 
 ## Repository layout
 
-Nested git submodules — commit innermost first (see [CLAUDE.md](CLAUDE.md)):
+One repository; every folder below is plain files in it:
 
 | Path | What it is |
 |------|------------|
-| `citadel-workspaces/` | React + TypeScript UI (submodule) |
-| `citadel-internal-service/` | Rust internal service, the local agent (submodule) |
-| `citadel-internal-service/intersession-layer-messaging/` | Reliable offline-capable messaging (nested submodule) |
+| `citadel-workspaces/` | React + TypeScript UI |
+| `citadel-internal-service/` | Rust internal service, the local agent |
+| `citadel-internal-service/intersession-layer-messaging/` | Reliable offline-capable messaging |
 | `citadel-workspace-client-ts/` | TypeScript/WASM client bindings |
 | `citadel-workspace-server-kernel/` | Rust workspace server |
 | `citadel-workspace-types/` | Shared Rust protocol types |
@@ -67,9 +67,9 @@ Nested git submodules — commit innermost first (see [CLAUDE.md](CLAUDE.md)):
 ## Running it
 
 ```bash
-git clone --recurse-submodules https://github.com/Avarok-Cybersecurity/citadel-workspace
+git clone https://github.com/Avarok-Cybersecurity/citadel-workspace
 cd citadel-workspace
-scripts/bootstrap.sh                     # the one setup: submodules, root npm ci, hooks on, both TS clients built
+scripts/bootstrap.sh                     # the one setup: root npm ci, hooks on, both TS clients built
 
 cp .env.example .env                     # then edit it: set WORKSPACE_MASTER_PASSWORD
                                          # to a real value, e.g. `openssl rand -hex 32`
@@ -155,7 +155,7 @@ second edit and the two cannot drift.
 It needs the generated artefacts to exist first — the WASM bindings and the
 built client package — because the typecheck, lint and unit tests all consume
 them. `docker compose up -d --build --wait` produces them as a side effect, and
-`./sync-wasm-clients.sh` produces them on their own. Skip that and preflight now
+`WASM_PKG_SOURCE=build ./sync-wasm-clients.sh` produces them on their own. Skip that and preflight now
 says which artefact is missing and what builds it, rather than reporting eight
 type errors about `GroupMessage` that look like broken source and are really an
 unbuilt tree.
@@ -192,16 +192,19 @@ The suite also gates accessibility (axe, zero serious violations), Lighthouse
 baselines, PWA installability and offline behaviour, and a landing-page bundle
 budget. See [docs/TESTING.md](docs/TESTING.md).
 
-## Committing across the submodules
+## Updating a checkout from before the folders were one repository
 
-Changes have to land innermost-first — `intersession-layer-messaging`, then
-`citadel-internal-service`, then `citadel-workspaces`, then this repo's
-pointers — or a pointer references a commit nobody else can fetch.
-`npm run check:pointers` catches that before a push, and it runs as a git hook.
+The UI, the agent and its messaging layer were git submodules. Git refuses to pull across that
+change while a submodule's checkout is in the way. Once, before the pull:
 
-[docs/COMMIT_PUSH_SCRIPTS.md](docs/COMMIT_PUSH_SCRIPTS.md) covers the helper
-scripts that automate the order, including what `commit.sh` stages and why that
-matters if anything else is working in the same tree.
+```bash
+git fetch origin
+git show origin/master:scripts/clean-folded-checkouts.mjs | node --input-type=module -
+git pull
+```
+
+It deletes nothing (the old checkouts move under `.git/folded-checkouts/`) and refuses, naming
+them, while one holds uncommitted changes, unpushed commits or stashes.
 
 ## Documentation
 
@@ -211,11 +214,14 @@ matters if anything else is working in the same tree.
 - [docs/UPGRADING.md](docs/UPGRADING.md) — upgrading, rolling back, backup and restore
 - [ARCHITECTURE.md](ARCHITECTURE.md) — protocol layers, P2P message flow, multi-tab coordination
 - [docs/](docs/README.md) — deployment, testing, WASM build and sync, roadmap
-- [CLAUDE.md](CLAUDE.md) — conventions, commit order across submodules, and the rules agents follow
+- [CLAUDE.md](CLAUDE.md) — conventions, repository layout, and the rules agents follow
 
 ## License
 
 Citadel Workspace is licensed under the GNU Affero General Public License v3.0
 or later (AGPL-3.0-or-later). See [LICENSE](LICENSE).
 
-The Citadel Protocol and the Citadel agent are licensed separately.
+Two folders that were repositories of their own keep their own licenses: the Citadel agent,
+[`citadel-internal-service/`](citadel-internal-service/LICENSE), is MIT, and
+[`intersession-layer-messaging/`](citadel-internal-service/intersession-layer-messaging/LICENSE)
+inside it is Apache-2.0. The Citadel Protocol is a separate repository, licensed separately.

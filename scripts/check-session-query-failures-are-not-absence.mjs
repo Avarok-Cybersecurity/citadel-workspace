@@ -33,8 +33,8 @@ const AGENT = join(ROOT, 'citadel-internal-service');
 
 if (!existsSync(AGENT)) {
   console.error(
-    'FAIL: the agent submodule is not populated, so nothing can be checked.\n' +
-      'Run `git submodule update --init --recursive`. Passing here would mean\n' +
+    'FAIL: the agent sources are missing, so nothing can be checked.\n' +
+      'Restore it with `git checkout HEAD -- citadel-internal-service`. Passing here would mean\n' +
       'reporting success on an empty comparison.',
   );
   process.exit(1);

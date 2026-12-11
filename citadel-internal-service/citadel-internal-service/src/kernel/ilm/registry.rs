@@ -1,0 +1,186 @@
+//! Which accounts have an agent-hosted ILM, and the one place one is started.
+
+pub(crate) use super::host::IlmHost;
+use super::HostIo;
+use citadel_internal_service_connector::messenger::{wire, IlmOptions, ACCOUNT_ILM_OPTIONS};
+use citadel_internal_service_types::MessageNotification;
+use citadel_sdk::logging::{error, info};
+use parking_lot::Mutex;
+use std::collections::HashMap;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::Arc;
+use std::time::Duration;
+
+/// The account options, and internal HTTP: the agent validates every `citadel-ihttp/1`
+/// envelope before a window sees one (kernel/apps/ihttp), so its ILM may say it reads them.
+pub(crate) const AGENT_ILM_OPTIONS: IlmOptions = IlmOptions {
+    internal_http: true,
+    ..ACCOUNT_ILM_OPTIONS
+};
+
+#[derive(Debug)]
+pub(crate) enum StartError {
+    /// Stopped (the session ended) while its stored state was loading.
+    StoppedWhileStarting(u64),
+    Backend(String),
+}
+
+impl std::fmt::Display for StartError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            StartError::StoppedWhileStarting(cid) => {
+                write!(f, "session {cid} ended while its ILM was loading")
+            }
+            StartError::Backend(reason) => {
+                write!(f, "its stored state could not be read: {reason}")
+            }
+        }
+    }
+}
+
+enum Slot {
+    /// Reserved by the start holding this ticket.
+    Starting(u64),
+    Running(Arc<IlmHost>),
+}
+
+/// At most one ILM per CID, ever: the slot is reserved before the async load,
+/// so two starts for one account cannot both succeed -- two ILMs over one
+/// account's keys is exactly the corruption this module exists to prevent.
+/// How often an account's ILM looks again: at the device listings of the accounts it sends to,
+/// and in its own mailbox for what its other devices sent.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Pacing {
+    /// A device added or revoked elsewhere reaches the senders within this, at the latest.
+    pub roster_refresh: Duration,
+    /// What another device of the account sent shows here within this.
+    pub own_sync: Duration,
+}
+
+pub(crate) const AGENT_PACING: Pacing = Pacing {
+    roster_refresh: Duration::from_secs(10 * 60),
+    own_sync: Duration::from_secs(3),
+};
+
+pub(crate) struct IlmRegistry {
+    hosts: Mutex<HashMap<u64, Slot>>,
+    tickets: AtomicU64,
+    pacing: Pacing,
+}
+
+impl IlmRegistry {
+    pub(crate) fn new(pacing: Pacing) -> Self {
+        Self {
+            hosts: Mutex::default(),
+            tickets: AtomicU64::default(),
+            pacing,
+        }
+    }
+
+    /// The account's running ILM, starting it if there is none. A start
+    /// already in progress for the CID is not duplicated: the caller is told
+    /// to come back, as `None`.
+    pub(crate) async fn ensure(
+        &self,
+        cid: u64,
+        io: Arc<dyn HostIo>,
+    ) -> Result<Option<Arc<IlmHost>>, StartError> {
+        let ticket = self.tickets.fetch_add(1, Ordering::Relaxed);
+        {
+            let mut hosts = self.hosts.lock();
+            match hosts.get(&cid) {
+                Some(Slot::Running(host)) => return Ok(Some(host.clone())),
+                Some(Slot::Starting(_)) => return Ok(None),
+                None => {
+                    hosts.insert(cid, Slot::Starting(ticket));
+                }
+            }
+        }
+
+        let started = IlmHost::start(cid, io, self.pacing).await;
+
+        let mut hosts = self.hosts.lock();
+        let still_reserved = matches!(hosts.get(&cid), Some(Slot::Starting(t)) if *t == ticket);
+        match started {
+            Err(err) => {
+                if still_reserved {
+                    hosts.remove(&cid);
+                }
+                error!(target: "citadel", "[ILM-HOST] {cid}: could not load its stored state: {err}");
+                Err(StartError::Backend(err))
+            }
+            // Stopped meanwhile: honour it. Dropping the host stops its loops.
+            Ok(_) if !still_reserved => Err(StartError::StoppedWhileStarting(cid)),
+            Ok(host) => {
+                let host = Arc::new(host);
+                hosts.insert(cid, Slot::Running(host.clone()));
+                info!(target: "citadel", "[ILM-HOST] {cid}: the agent now hosts this account's ILM");
+                Ok(Some(host))
+            }
+        }
+    }
+
+    pub(crate) fn get(&self, cid: u64) -> Option<Arc<IlmHost>> {
+        match self.hosts.lock().get(&cid) {
+            Some(Slot::Running(host)) => Some(host.clone()),
+            _ => None,
+        }
+    }
+
+    /// Every account the agent hosts right now.
+    pub(crate) fn hosted(&self) -> Vec<u64> {
+        self.hosts
+            .lock()
+            .iter()
+            .filter(|(_, slot)| matches!(slot, Slot::Running(_)))
+            .map(|(cid, _)| *cid)
+            .collect()
+    }
+
+    pub(crate) fn is_hosted(&self, cid: u64) -> bool {
+        self.hosts.lock().contains_key(&cid)
+    }
+
+    /// The session ended. A start still loading finds its reservation gone and
+    /// discards what it built.
+    pub(crate) fn stop(&self, cid: u64) {
+        if self.hosts.lock().remove(&cid).is_some() {
+            info!(target: "citadel", "[ILM-HOST] {cid}: stopped");
+        }
+    }
+
+    /// Hand an arrived P2P message to its account's ILM.
+    ///
+    /// `Err` gives the notification back, untouched, when it is not the ILM's:
+    /// the account is not hosted, or the bytes are not an ILM frame (Yjs and the
+    /// plain messaging service travel raw, by design). An ILM frame that cannot
+    /// be read (unknown codec, corrupt) is dropped and logged, as the browser
+    /// does: the sender retransmits it, and it is not a message anyone should see.
+    pub(crate) fn feed(
+        &self,
+        notification: MessageNotification,
+    ) -> Result<(), MessageNotification> {
+        let Some(host) = self.get(notification.cid) else {
+            return Err(notification);
+        };
+        match wire::decode_notification(&notification.message) {
+            Ok(decoded) => {
+                let Some(over) = host.arrived_over(notification.peer_cid) else {
+                    // The sender retransmits it once a link names its device.
+                    error!(target: "citadel", "[ILM-HOST] {}: a frame from {} with no live link to it; dropped", host.cid, notification.peer_cid);
+                    return Ok(());
+                };
+                let frame = wire::into_inbound_frame(decoded, notification, over);
+                if host.inbound.send(frame).is_err() {
+                    error!(target: "citadel", "[ILM-HOST] {}: its ILM has stopped; frame dropped", host.cid);
+                }
+                Ok(())
+            }
+            Err(wire::DecodeError::Unreadable(reason)) => {
+                error!(target: "ism", "[WIRE] dropping an extended frame from peer {}: {reason}", notification.peer_cid);
+                Ok(())
+            }
+            Err(wire::DecodeError::NotAFrame(_)) => Err(notification),
+        }
+    }
+}

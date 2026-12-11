@@ -16,7 +16,7 @@ runs:
       env:
         COMMIT: ${{ inputs.commit }}
       run: |
-        printf '%s' "$COMMIT" | grep -Eq '^[0-9a-f]{40}$' \
+        grep -Eq '^[0-9a-f]{40}$' <<<"$COMMIT" \
           || { echo "::error::'$COMMIT' is not a full 40-character citadel-docs commit"; exit 1; }
     - uses: actions/checkout@v4
       with:

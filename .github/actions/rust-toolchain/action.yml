@@ -9,12 +9,19 @@ description: >-
 # in run 38056778313 it was about 12 of the 19 minutes before the first Docker job could start.
 #
 # Everything else it does that applies to these jobs is kept, in its order: the macOS
-# OPENSSL_ROOT_DIR and dtolnay/rust-toolchain@stable. Its LLVM and OpenSSL steps are
-# Windows-only, and none of these jobs runs on Windows. Its second, non-recursive
+# OPENSSL_ROOT_DIR and dtolnay/rust-toolchain@stable, and on Windows LLVM 13 for bindgen (the
+# agent's and ILM's suites). Its two Windows "Set ..." steps wrote to a file literally named
+# `$env:GITHUB_ENV`, so neither variable ever reached a later step, and they are not here. Its second, non-recursive
 # `actions/checkout@v2` re-checked-out the commit the job's own checkout had just produced.
 runs:
   using: composite
   steps:
+    - name: Install LLVM and Clang
+      if: runner.os == 'Windows'
+      uses: KyleMayes/install-llvm-action@v1.5.1
+      with:
+        version: "13.0"
+        directory: ${{ runner.temp }}/llvm
     - name: Set OPENSSL_ROOT_DIR
       if: runner.os == 'macOS'
       shell: bash

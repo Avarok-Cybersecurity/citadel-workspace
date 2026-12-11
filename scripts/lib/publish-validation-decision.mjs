@@ -14,11 +14,13 @@
  *
  * Why a run's own record of its tree can be trusted: it is read only from a `pull_request`
  * run whose head is the merged PR's final head, in this repository, or from the merge queue's
- * run of this commit. Such a run executes the
+ * run of this commit, the one skip it may name included. Such a run executes the
  * workflow from that head merged with a master commit -- both already in master's history --
  * so the code that wrote the record is code master accepted. A record from any other run is
  * never consulted.
  */
+
+import { skippedAsNotNeeded } from './path-owned-suites.mjs';
 
 const VALIDATE_PATH = '.github/workflows/validate.yml';
 const AGGREGATE_JOB = 'Validation passed';
@@ -61,7 +63,8 @@ export function runDisqualifier(candidate, record, jobs, masterTree, sha) {
   if (record.event === 'merge_group' && record.sha !== sha) return `its record names commit ${record.sha}`;
   if (record.tree !== masterTree) return `it validated tree ${record.tree}, master's is ${masterTree}`;
   if (!Array.isArray(jobs) || jobs.length === 0) return 'it lists no jobs';
-  const notGreen = jobs.filter((j) => j.conclusion !== 'success');
+  // A suite the run's path plan did not need (path-owned-suites.mjs) is the one skip accepted.
+  const notGreen = jobs.filter((j) => j.conclusion !== 'success' && !skippedAsNotNeeded(j, record));
   if (notGreen.length > 0) {
     return `not every job succeeded: ${notGreen.map((j) => `${j.name}=${j.conclusion}`).join(', ')}`;
   }
@@ -103,7 +106,7 @@ export function decide(facts) {
         validated: true,
         reason:
           `master's tree ${masterTree} is the tree PR #${pull.number}'s run ${candidate.id} validated ` +
-          `(${seen.jobs.length} jobs, all succeeded)`,
+          `(${seen.jobs.filter((j) => j.conclusion === 'success').length} of ${seen.jobs.length} jobs succeeded, the rest not needed by its path plan)`,
         run: candidate.id,
         pull: pull.number,
       };

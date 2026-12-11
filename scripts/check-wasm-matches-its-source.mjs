@@ -21,20 +21,27 @@
 //
 // Second honest limit, and the reason this stamp is written by
 // sync-wasm-clients.sh rather than by hand: the script used to stamp only
-// $DEST1 (an UNTRACKED path inside the submodule) and never this tracked copy.
+// $DEST1 (an UNTRACKED path inside the agent) and never this tracked copy.
 // So a genuine rebuild left the stamp unchanged, the gate failed telling you to
 // run the script you had just run, and the only way out was to echo the hash in
 // yourself — which is also precisely how you would turn this green over a stale
 // binary. The check measured whether somebody typed a hash. It now measures a
 // rebuild, because the only thing that writes the stamp is the thing that
 // produces the binary beside it.
+//
+// A source change is pushed first and its binary follows: no Mac build matches the pinned Linux one,
+// so validate's wasm-rebuild-diff job builds it and uploads it when it differs. That is why neither
+// hook runs this gate (lib/preflight-ci-only.mjs) and CI does.
 import { readFileSync, existsSync } from 'node:fs';
-import { execSync } from 'node:child_process';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { pkgContentHash, CONTENT_PREFIX } from './lib/pkg-content-hash.mjs';
 import { releaseProducerFailure } from './lib/wasm-producer-gate.mjs';
+import { sourceTreeIds } from './lib/source-trees.mjs';
 
 const STAMP = 'citadel-workspace-client-ts/pkg/.wasm-source-tree';
-const SUBMODULE = 'citadel-internal-service';
+const AGENT = 'citadel-internal-service';
+const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 
 /**
  * The trees the binary is built from, read from the file the STAMP WRITER also
@@ -60,37 +67,15 @@ function sourceTrees() {
     .filter((line) => line && !line.startsWith('#'));
 }
 
-function currentSourceTree() {
-  try {
-    const trees = sourceTrees();
-    if (trees.length === 0) return null;
-    // One hash over all of them, in the order the file lists, so adding a tree
-    // changes the stamp exactly as editing one does.
-    return trees
-      .map((dir) =>
-        execSync(`git -C ${SUBMODULE} rev-parse HEAD:${dir}`, { encoding: 'utf8' }).trim(),
-      )
-      .join(' ');
-  } catch {
-    return null;
-  }
-}
-
-const actual = currentSourceTree();
-if (!actual) {
-  // `SOURCE_DIR` here was a ReferenceError: this branch threw a stack trace
-  // instead of printing its message, so the one path that exists to say "this
-  // check could not run" was the one path that could not say it. Found by adding
-  // a tree the resolver could not read — a nested submodule's subdirectory.
-  console.error(
-    `FAIL: cannot hash the source trees under ${SUBMODULE}. Each entry in\n` +
-      'scripts/wasm-source-trees.txt must resolve with `git rev-parse HEAD:<entry>`:\n' +
-      sourceTrees()
-        .map((dir) => `  ${dir}`)
-        .join('\n') +
-      '\n\nA nested submodule is named by its GITLINK, not by a path inside it.\n' +
-      'Is the submodule populated?',
-  );
+const trees = sourceTrees();
+let actual;
+try {
+  if (trees.length === 0) throw new Error('scripts/wasm-source-trees.txt lists no tree');
+  // One hash per tree, in the order the file lists, so adding a tree changes the stamp exactly as
+  // editing one does.
+  actual = sourceTreeIds(ROOT, AGENT, trees).join(' ');
+} catch (error) {
+  console.error(`FAIL: cannot hash the WASM client's source trees (scripts/wasm-source-trees.txt): ${error.message}.`);
   console.error('A check that cannot find its subject must not report success.');
   process.exit(1);
 }
@@ -113,8 +98,8 @@ if (recorded !== actual) {
   console.error(`  stamped:  ${recorded}`);
   console.error(`  current:  ${actual}`);
   console.error(`\nCI does not rebuild it (SKIP_WASM_BUILD=1), so the browser is running the`);
-  console.error(`older binary and the source change is inert. Run ./sync-wasm-clients.sh,`);
-  console.error(`commit the regenerated pkg/, and the stamp updates with it.`);
+  console.error(`older binary and the source change is inert. Commit the 'pkg-rebuilt' artifact of`);
+  console.error(`this run's wasm-rebuild-diff job, stamp included (docs/WASM_SYNC.md).`);
   process.exit(1);
 }
 const content = pkgContentHash('citadel-workspace-client-ts/pkg');

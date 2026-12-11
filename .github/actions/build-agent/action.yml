@@ -89,7 +89,7 @@ runs:
     # these builds: the docker image and a developer's build must never replace themselves.
     # THE BINARY THE BROWSER CAN TALK TO. citadel-workspace-internal-service (this repo)
     # wraps the kernel in the WebSocket interface and the Origin allowlist; it is what the
-    # docker image runs. The submodule's citadel_service_bin starts the kernel on the raw
+    # docker image runs. The agent workspace's citadel_service_bin starts the kernel on the raw
     # TCP interface -- a browser cannot open that -- and agent-v0.1.0 shipped it: the
     # binary bound its port, passed every smoke check, and closed the connection on the
     # first WebSocket handshake. smoke-agent.sh now performs that handshake.

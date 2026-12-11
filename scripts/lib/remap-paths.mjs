@@ -5,7 +5,7 @@
  * those are the build machine's own paths -- `/Users/<name>/.cargo/registry/...` in the
  * committed WASM client, `/Users/runner/.cargo/...` in the released agent -- which leaks who
  * built it and makes the bytes depend on where it was built. Two prefixes cover what we compile:
- * this checkout (the workspace's and the submodules' own crates) and cargo's home (every
+ * this checkout (its cargo workspaces' own crates) and cargo's home (every
  * registry and git dependency). Each builder passes extra roots it compiles from elsewhere.
  *
  * A third is the toolchain's own: with the rust-src component installed, rustc writes std's

@@ -6,7 +6,7 @@
  * page. Real: Radix's dialog, sheet, alert dialog and menu, and the app's wrappers. Nothing stood in.
  */
 import { afterEach, describe, expect, it } from 'vitest';
-import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { useLayoutEffect, useRef, useState, type MouseEvent, type ReactNode } from 'react';
 import { cleanup, render, screen, waitFor } from '@testing-library/react';
 import userEvent, { type UserEvent } from '@testing-library/user-event';
 import { Dialog, DialogContent, DialogTitle } from '../dialog';
@@ -49,6 +49,8 @@ function Page({ surface, unmounts, children, onCloseAutoFocus }: { surface: stri
   return (
     <>
       <button type="button" onClick={(): void => setOpen(true)}>Settings</button>
+      {/* Safari does not focus a button as it is clicked; refusing the press's default does the same here. */}
+      <button type="button" onMouseDown={(press: MouseEvent): void => press.preventDefault()} onClick={(): void => setOpen(true)}><span>Safari's settings</span></button>
       <button type="button">Elsewhere</button>
       <DropdownMenu>
         <DropdownMenuTrigger>More actions</DropdownMenuTrigger>
@@ -81,6 +83,24 @@ describe.each(Object.keys(SURFACES))('closing a %s', (surface: string) => {
     await user.click(await screen.findByRole('menuitem', { name: 'Share' }));
     await close(user, surface);
     await waitFor((): void => expect(screen.getByRole('button', { name: 'More actions' })).toHaveFocus());
+  });
+
+  it('gives focus back to a button the browser did not focus when it was clicked', async () => {
+    const user: UserEvent = userEvent.setup();
+    render(<Page surface={surface} unmounts={false} />);
+    await user.click(screen.getByText("Safari's settings"));
+    await close(user, surface);
+    await waitFor((): void => expect(screen.getByRole('button', { name: "Safari's settings" })).toHaveFocus());
+  });
+
+  it('gives focus back to the field with focus, not to a button pressed before it', async () => {
+    const user: UserEvent = userEvent.setup();
+    render(<Page surface={surface} unmounts={false} />);
+    await user.click(screen.getByRole('button', { name: 'Elsewhere' }));
+    screen.getByRole('button', { name: 'Settings' }).focus();
+    await user.keyboard('{Enter}');
+    await close(user, surface);
+    await waitFor((): void => expect(screen.getByRole('button', { name: 'Settings' })).toHaveFocus());
   });
 
   it('also when a field inside takes focus as it opens', async () => {

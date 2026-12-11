@@ -34,7 +34,7 @@ function afterChange(f, change, env = ENV, next = env) {
 const inputs = [
   ['the gate script alone', (r) => appendFileSync(join(r, 'citadel-workspaces', 'scripts', 'check-a11y.mjs'), '// x\n'), { ui: true, agent: false }],
   ['a module the gate imports alone', (r) => appendFileSync(join(r, 'citadel-workspaces', 'scripts', 'lib', 'harness.mjs'), '// x\n'), { ui: true, agent: false }],
-  // The key is not an import closure: it is every file of the checkout and its submodules (tracked,
+  // The key is not an import closure: it is every file of the checkout (tracked,
   // and untracked unless ignored), so what a gate reads by any route is in it.
   ['a config file the gate reads alone', (r) => appendFileSync(join(r, 'citadel-workspaces', 'vite.config.ts'), '// x\n'), { ui: true, agent: false }],
   ['a script the gate only spawns', (r) => appendFileSync(join(r, 'citadel-workspaces', 'scripts', 'lib', 'spawned.mjs'), '// x\n'), { ui: true, agent: false }],

@@ -71,6 +71,10 @@ async function loading(browser, viewport, tier) {
   await page.goto(`${harness.origin}/`);
   const pane = page.getByTestId('app-loading-pane');
   await pane.waitFor({ timeout: 60_000 });
+  // The first pane can be DocumentHost's Suspense fallback, replaced when DocsCanvas's chunk lands;
+  // a transition started on it is cancelled with it, and its `finished` rejects (AbortError, CI run
+  // on 3ce1bfa5). The engine stage is DocsCanvas's own pane, which stays while the binary is held.
+  await page.locator('[data-testid="app-loading-progress"][data-stage="engine"]').waitFor({ timeout: 60_000 });
   // The class motion-state.ts writes for Lite (Settings, or Auto on a slower device).
   if (tier === 'lite') await page.evaluate(() => document.documentElement.classList.add('lite-motion'));
   const label = `${viewport.name}, ${tier}`;

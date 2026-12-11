@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type MutableRefObject } from 'react';
+import { useEffect, useState } from 'react';
 import {
   Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle,
 } from '@/components/ui/dialog';
@@ -21,7 +21,6 @@ export function RenameDocumentDialog({ open, currentTitle, onRename, onClose }: 
   const [busy, setBusy] = useState<boolean>(false);
   const [failure, setFailure] = useState<string | null>(null);
   const [announcement, setAnnouncement] = useState<string>('');
-  const invoker: MutableRefObject<HTMLElement | null> = useRef<HTMLElement | null>(null);
 
   useEffect(() => {
     if (open) { setValue(currentTitle); setTouched(false); setFailure(null); }
@@ -56,10 +55,6 @@ export function RenameDocumentDialog({ open, currentTitle, onRename, onClose }: 
       <DialogContent
         className="sm:max-w-md"
         data-testid="rename-document-dialog"
-        // Focus goes back to whatever opened the dialog (tab, F2 target or pencil),
-        // not to <body>: Radix only restores to a trigger it owns.
-        onOpenAutoFocus={() => { invoker.current = document.activeElement instanceof HTMLElement ? document.activeElement : null; }}
-        onCloseAutoFocus={(e) => { if (invoker.current?.isConnected) { e.preventDefault(); invoker.current.focus(); } }}
       >
         <DialogHeader>
           <DialogTitle>Rename document</DialogTitle>
