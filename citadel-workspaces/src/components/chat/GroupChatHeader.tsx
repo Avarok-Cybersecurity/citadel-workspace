@@ -125,7 +125,7 @@ export function GroupChatHeader({
             {canAccessSettings && (
               <>
                 {/* Both items used to open the panel on its default, Members, so
-                    "Group Settings" opened the member list. Settings when this
+                    "Group settings" opened the member list. Settings when this
                     member may edit them; otherwise Roles, the other half of
                     what grants this item. */}
                 <DropdownMenuItem
@@ -133,7 +133,7 @@ export function GroupChatHeader({
                   className="text-foreground hover:bg-surface cursor-pointer"
                 >
                   <Settings className="h-4 w-4 mr-2" />
-                  Group Settings
+                  Group settings
                 </DropdownMenuItem>
                 <DropdownMenuSeparator className="bg-border" />
               </>
@@ -143,7 +143,7 @@ export function GroupChatHeader({
               className="text-foreground hover:bg-surface cursor-pointer"
             >
               <Users className="h-4 w-4 mr-2" />
-              View Members
+              View members
             </DropdownMenuItem>
             {/* A secure link may name the members as of now, so only someone who can see them offers it. */}
             <DropdownMenuItem
@@ -162,7 +162,7 @@ export function GroupChatHeader({
                   className="text-destructive-emphasis hover:bg-destructive/10 cursor-pointer"
                 >
                   <LogOut className="h-4 w-4 mr-2" />
-                  Leave Group
+                  Leave group
                 </DropdownMenuItem>
               </>
             )}
@@ -195,7 +195,7 @@ export function GroupChatHeader({
               disabled={isLeaving}
               className="bg-destructive hover:bg-destructive/90 text-destructive-foreground"
             >
-              {isLeaving ? 'Leaving...' : 'Leave Group'}
+              {isLeaving ? 'Leaving...' : 'Leave group'}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>

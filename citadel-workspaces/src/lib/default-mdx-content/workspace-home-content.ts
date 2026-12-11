@@ -29,7 +29,7 @@ export function getWorkspaceHomeContent(workspaceName: string, description: stri
   const intro: string = description.trim() ? `${mdxText(description.trim())}\n\n` : '';
   const listing: string = spaces.length > 0
     ? `## ${mdxText(plural)}\n\n${spaces.map(spaceLine).join('\n')}\n\nOpen one from the sidebar to read its page, chat there, or join a call.`
-    : `## No ${mdxText(midSentence(plural))} yet\n\nAn administrator adds the first one with the + beside the workspace in the sidebar. Until then, direct messages, groups and files all work from the sidebar.`;
+    : `## No ${mdxText(midSentence(plural))} yet\n\nAn administrator adds the first one with the + beside “Spaces” in the sidebar. Until then, direct messages, groups and files all work from the sidebar.`;
   return `# ${mdxText(workspaceName)}
 
 ${intro}Direct messages, calls, files and live documents are end-to-end encrypted with post-quantum cryptography; this workspace's ${mdxText(midSentence(plural))} are encrypted in transit to its server, which stores them.

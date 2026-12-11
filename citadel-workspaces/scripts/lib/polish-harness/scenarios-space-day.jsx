@@ -63,7 +63,7 @@ const HOME = (spaces) => (
     <h1>Tidewater Labs</h1>
     <p>Direct messages, calls, files and live documents are end-to-end encrypted with post-quantum cryptography; this workspace's spaces are encrypted in transit to its server, which stores them.</p>
     {spaces ? (<><h2>Spaces</h2><ul><li><strong>Engineering</strong></li><li><strong>Design</strong></li><li><strong>Operations</strong></li></ul><p>Open one from the sidebar to read its page, chat there, or join a call.</p></>)
-      : (<><h2>No spaces yet</h2><p>An administrator adds the first one with the + beside the workspace in the sidebar. Until then, direct messages, groups and files all work from the sidebar.</p></>)}
+      : (<><h2>No spaces yet</h2><p>An administrator adds the first one with the + beside “Spaces” in the sidebar. Until then, direct messages, groups and files all work from the sidebar.</p></>)}
   </div>
 );
 const DESIGN_SYNC = {
