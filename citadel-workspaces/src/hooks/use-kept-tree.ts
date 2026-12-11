@@ -82,6 +82,6 @@ export const saveKeptTree: SaveKeptTree = async (nodes: Readonly<Record<string, 
   if (tree === null) return;
   const me: TabIdentity = await readTabIdentity();
   // A server's node list with no account on the tab to keep it under is not a state this page reaches quietly.
-  if (me.cid === undefined) throw new Error('a node list arrived with no account signed in on this tab');
+  if (me.cid === undefined) throw new Error('a workspace tree arrived with no account signed in on this tab');
   await saveWorkspaceTree(me.cid, tree);
 };

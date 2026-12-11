@@ -31,7 +31,7 @@ const accountPrefix = (account: bigint): string => `${ROOT}${account.toString()}
 const isNodeId = (nodeId: string): boolean => nodeId.length > 0 && !nodeId.includes(RESERVED);
 
 function nodeKey(account: bigint, nodeId: string): string {
-  if (!isNodeId(nodeId)) throw new Error(`not a node id: "${nodeId}"`);
+  if (!isNodeId(nodeId)) throw new Error(`not a space id: "${nodeId}"`);
   return `${accountPrefix(account)}${nodeId}`;
 }
 

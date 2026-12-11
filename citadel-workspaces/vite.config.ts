@@ -223,7 +223,7 @@ export default defineConfig(({ mode }) => {
             {
               name: 'Workspace',
               short_name: 'Workspace',
-              description: 'Open the workspace and its rooms',
+              description: 'Open the workspace and its spaces',
               url: '/workspace',
               icons: [{ src: '/icons/icon-192.png', sizes: '192x192', type: 'image/png' }],
             },

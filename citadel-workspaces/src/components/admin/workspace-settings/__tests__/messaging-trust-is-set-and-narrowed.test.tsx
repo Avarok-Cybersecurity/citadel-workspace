@@ -99,10 +99,10 @@ describe('a member\'s own messaging trust', () => {
     await waitFor(() => expect(h.setMyPolicy).toHaveBeenCalledWith('Strict'));
   });
 
-  it('offers only nodes inside the workspace\'s scope, by path and level', async () => {
+  it('offers only nodes inside the workspace\'s scope, by path', async () => {
     h.held = { workspace: { NodeLevelTrusted: { node_id: 'eng' } }, mine: { NodeLevelTrusted: { node_id: 'backend' } }, effective_root: 'backend' };
     renderWith(<AutoConnectRow />, false);
     await waitFor(() => expect(radio('trust-choice-mine-node')).toHaveAttribute('aria-checked', 'true'));
-    expect(screen.getByTestId('trust-node-picker-mine').textContent).toContain('Engineering › Backend · Office');
+    expect(screen.getByTestId('trust-node-picker-mine').textContent).toBe('Engineering › Backend');
   });
 });

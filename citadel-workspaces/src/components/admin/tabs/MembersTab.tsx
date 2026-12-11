@@ -29,6 +29,8 @@ import { MembersVisibilitySwitch } from './MembersVisibilitySwitch';
 import { MembersFilter } from './MembersFilter';
 import { membersShown, type MembersFilterChoice } from './members-filter';
 import { WORKSPACE_ROOT_ID } from '@/lib/workspace-constants';
+import { adminLevel } from '../admin-level';
+import { midSentence } from '@/lib/level-text';
 
 export function MembersTab({ entityType, entityId, onClose: _onClose }: AdminTabProps): JSX.Element {
   const deadlineKey: string = `admin-members:${entityId}`; // per entity: modals must not clash
@@ -202,7 +204,7 @@ export function MembersTab({ entityType, entityId, onClose: _onClose }: AdminTab
         open={!!memberToRemove}
         onOpenChange={() => setMemberToRemove(null)}
         title="Remove Member"
-        description={`Are you sure you want to remove ${memberToRemove?.name || memberToRemove?.username} from this ${entityType}? They will lose access to all content.`}
+        description={`Are you sure you want to remove ${memberToRemove?.name || memberToRemove?.username} from this ${midSentence(adminLevel(entityType).label)}? They will lose access to all content.`}
         onConfirm={handleRemoveMember}
         confirmLabel="Remove"
       />

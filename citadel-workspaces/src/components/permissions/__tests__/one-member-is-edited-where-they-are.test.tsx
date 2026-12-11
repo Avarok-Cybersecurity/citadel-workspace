@@ -109,13 +109,13 @@ describe('one member’s permissions', () => {
     answerEveryLevel();
     await waitFor(() => expect(box('ViewContent')).toBeChecked());
     expect(box('ViewContent')).toBeDisabled();
-    expect(screen.getByTestId('member-permission-row-ViewContent')).toHaveTextContent('From Company Acme — change it there');
-    expect(screen.getByTestId('member-permission-row-SendMessages')).toHaveTextContent('From Studio HQ — change it there');
+    expect(screen.getByTestId('member-permission-row-ViewContent')).toHaveTextContent('From the company Acme — change it there');
+    expect(screen.getByTestId('member-permission-row-SendMessages')).toHaveTextContent('From the studio HQ — change it there');
     expect(box('UploadFiles')).toBeEnabled();
     expect(screen.getByTestId('member-permission-row-UploadFiles')).toHaveTextContent('Granted here');
     // Named by its own label and described by where it comes from, not left as an anonymous box.
     expect(box('UploadFiles')).toHaveAccessibleName('Upload Files');
-    expect(box('SendMessages')).toHaveAccessibleDescription(/From Studio HQ/);
+    expect(box('SendMessages')).toHaveAccessibleDescription(/From the studio HQ/);
   });
 
   it('says what Save will change, for whom and where, and sends exactly that to this level', async () => {
@@ -128,7 +128,7 @@ describe('one member’s permissions', () => {
     await userEvent.click(box('DeleteNode'));
     expect(screen.getByTestId('member-permission-row-UploadFiles')).toHaveTextContent('Will be removed');
     expect(screen.getByTestId('member-permission-row-DeleteNode')).toHaveTextContent('Will be granted');
-    expect(screen.getByTestId('member-permissions-summary')).toHaveTextContent('2 changes for Ada Lovelace in Booth Standup.');
+    expect(screen.getByTestId('member-permissions-summary')).toHaveTextContent('2 changes for Ada Lovelace in the booth Standup.');
 
     await userEvent.click(screen.getByTestId('member-permissions-save'));
     await waitFor(() => expect(onClose).toHaveBeenCalled());
@@ -173,6 +173,6 @@ describe('focus', () => {
     open();
     const dialog: HTMLElement = screen.getByRole('dialog', { name: 'Ada Lovelace’s permissions' });
     await waitFor(() => expect(dialog).toHaveFocus());
-    expect(dialog).toHaveAccessibleDescription(/Changes apply to Ada Lovelace in Booth Standup/);
+    expect(dialog).toHaveAccessibleDescription(/Changes apply to Ada Lovelace in the booth Standup/);
   });
 });

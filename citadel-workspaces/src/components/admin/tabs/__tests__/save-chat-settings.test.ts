@@ -12,7 +12,8 @@ function deps(overrides: Partial<Parameters<typeof saveChatSettings>[0]> = {}): 
     notices,
     write,
     args: {
-      entityType: 'office',
+      entityType: 'Office',
+      level: 'department',
       entityId: 'node-1',
       chatEnabled: true,
       chatRules: 'Be kind',
@@ -32,7 +33,7 @@ describe('saveChatSettings', () => {
     expect(result).toBe(true);
     expect(d.write).toHaveBeenCalledWith('node-1', { chatEnabled: false, rules: 'No spam' });
     expect(d.notices).toEqual([
-      { kind: 'success', title: 'Chat settings updated', description: 'Chat disabled for this office' },
+      { kind: 'success', title: 'Chat settings updated', description: 'Chat disabled for this department' },
     ]);
   });
 

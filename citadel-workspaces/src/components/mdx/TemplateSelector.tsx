@@ -25,6 +25,7 @@ import {
   MdxTemplate,
   getTemplatesByCategory
 } from '@/lib/mdx-templates';
+import { midSentence } from '@/lib/level-text';
 
 interface TemplateSelectorProps {
   category: TemplateCategory;
@@ -86,10 +87,10 @@ const TemplateSelector = ({
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
             <CategoryIcon className="h-[18px] w-[18px]" />
-            {categoryLabel} Templates
+            {categoryLabel} templates
           </DialogTitle>
           <DialogDescription className="text-foreground/80">
-            Choose a template to start this {categoryLabel.toLowerCase()} with pre-configured content.
+            Choose a template to start this {midSentence(categoryLabel)} with pre-configured content.
           </DialogDescription>
         </DialogHeader>
 

@@ -22,20 +22,20 @@ export interface DomainPermissionEntry {
  * Human-readable labels for permissions.
  *
  * "Human-readable" was doing a lot of work here: these were the enum names with
- * spaces inserted. "Node" is the code's word for an office or a room, "MDX" is
+ * spaces inserted. "Node" is the code's word for a space, "MDX" is
  * the file format, and "Tree Structure" is the data structure — none of them
  * are things an administrator has been shown anywhere else in the product,
  * which is the permission matrix's whole audience.
  */
 export const PERMISSION_LABELS: Record<Permission, string> = {
   All: 'All Permissions',
-  CreateNode: 'Create offices and rooms',
-  DeleteNode: 'Delete offices and rooms',
-  UpdateNode: 'Rename offices and rooms',
-  AddNode: 'Add offices and rooms',
-  EditNodeConfig: 'Change office and room settings',
-  UpdateNodeSettings: 'Update office and room settings',
-  ManageNodeMembers: 'Manage who is in an office or room',
+  CreateNode: 'Create spaces',
+  DeleteNode: 'Delete spaces',
+  UpdateNode: 'Rename spaces',
+  AddNode: 'Add spaces',
+  EditNodeConfig: 'Change space settings',
+  UpdateNodeSettings: 'Update space settings',
+  ManageNodeMembers: 'Manage who is in a space',
   CreateWorkspace: 'Create Workspace',
   UpdateWorkspace: 'Update Workspace',
   DeleteWorkspace: 'Delete Workspace',
@@ -103,7 +103,7 @@ export const PERMISSION_CATEGORIES = {
     permissions: ['UploadFiles', 'DownloadFiles'],
   },
   nodes: {
-    label: 'Nodes',
+    label: 'Spaces',
     permissions: [
       'CreateNode',
       'UpdateNode',

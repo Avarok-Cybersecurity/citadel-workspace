@@ -42,7 +42,7 @@ export function OfficeEditorPane({ content, setContent, isNewContent, templateCa
         value={body}
         onChange={(value: string) => setContent(joinHeader(header, value))}
         height="400px"
-        placeholder="Write your office content here using Markdown or MDX..."
+        placeholder="Write this page here, using Markdown or MDX..."
       />
     </div>
   );

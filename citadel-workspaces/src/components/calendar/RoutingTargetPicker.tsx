@@ -21,7 +21,7 @@ interface RoutingTargetPickerProps {
   onChange: (next: RoutingTarget) => void;
 }
 
-const KIND_LABEL: Record<TargetKind, string> = { member: 'A member here', team_type: 'A team type here', node: 'Another node' };
+const KIND_LABEL: Record<TargetKind, string> = { member: 'A member here', team_type: 'A team type here', node: 'Another space' };
 
 export function RoutingTargetPicker({ legend, target, node, members, teams, error, onChange }: RoutingTargetPickerProps): JSX.Element {
   const base: string = useId();
@@ -48,7 +48,7 @@ export function RoutingTargetPicker({ legend, target, node, members, teams, erro
           </NativeSelect>
         )}
         {'node' in target && (
-          <Input aria-label={`${legend}: node id`} placeholder="Node id" className="h-[44px] w-full min-w-0 sm:w-auto sm:flex-1" value={target.node.node_id}
+          <Input aria-label={`${legend}: space ID`} placeholder="Space ID" className="h-[44px] w-full min-w-0 sm:w-auto sm:flex-1" value={target.node.node_id}
             onChange={(e): void => onChange({ node: { node_id: e.target.value } })} />
         )}
       </div>

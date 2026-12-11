@@ -13,7 +13,7 @@ import { gateOnKnownAnswer, type ActionGate, type UsePermissionResult } from '@/
 export function noPageReason(nodesLoading: boolean): string {
   return nodesLoading
     ? 'The workspace is still opening. Try again in a moment.'
-    : "This page isn't stored anywhere, so there is nothing to save to. Open an office or room to edit its content.";
+    : "This page isn't stored anywhere, so there is nothing to save to. Open a space to edit its page.";
 }
 
 export function editGate(nodeId: string | undefined, nodesLoading: boolean, edit: UsePermissionResult): ActionGate {

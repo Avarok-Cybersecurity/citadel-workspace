@@ -10,6 +10,8 @@ import { WORKSPACE_ROOT_ID } from '@/lib/workspace-constants';
 import { describeFailure } from '@/lib/failure-message';
 import WorkspaceService from '@/lib/workspace-service';
 import type { DomainNode } from '@/components/layout/sidebar/tree-node-types';
+import { adminLevel } from '../admin-level';
+import { midSentence } from '@/lib/level-text';
 
 /**
  * "Members can see each other" for one office or room.
@@ -56,7 +58,7 @@ export function MembersVisibilitySwitch({ entityType, entityId }: { entityType: 
             Members can see each other
           </Label>
           <p id="members-visible-hint" className="text-xs text-muted-foreground">
-            When off, only admins and owners can see who is in this {entityType} and everything inside it.
+            When off, only admins and owners can see who is in this {midSentence(adminLevel(entityType).label)} and everything inside it.
           </p>
         </div>
       </div>
