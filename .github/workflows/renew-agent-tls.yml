@@ -195,7 +195,7 @@ jobs:
           # Assert what will be compiled in, not what was asked for. A cert for
           # the wrong name, or an unmatched key, produces an agent that starts
           # and then fails every TLS handshake -- silent until a user tries it.
-          openssl x509 -in "$live/fullchain.pem" -noout -ext subjectAltName | grep -q 'DNS:local.avarok.net'
+          grep -q 'DNS:local.avarok.net' <<<"$(openssl x509 -in "$live/fullchain.pem" -noout -ext subjectAltName)"
           openssl x509 -in "$live/fullchain.pem" -noout -checkend 0
           c="$(openssl x509 -in "$live/fullchain.pem" -noout -pubkey | openssl md5)"
           k="$(openssl pkey -in "$live/privkey.pem" -pubout | openssl md5)"

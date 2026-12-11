@@ -6,6 +6,9 @@
 #   ci-dump-service-logs.sh udp            the UDP negotiation timings (printed on green runs too:
 #                                          backlog #56 asks how long a SUCCESSFUL negotiation takes)
 #   ci-dump-service-logs.sh test-failure   what a failing test leaves behind in the server and agent
+#   ci-dump-service-logs.sh full <dir>     every service's whole log, one file each, for the failure
+#                                          artifact: the filtered dumps keep a tail, and the lines
+#                                          that explain a stall are often older than it
 #   ci-dump-service-logs.sh teardown       channel setup and teardown lines (INFO, so the containers'
 #                                          RUST_LOG=citadel=info must stay), at most 200 per service;
 #                                          the integration batch keeps them for every spec, green or red
@@ -58,9 +61,18 @@ teardown() {
   done
 }
 
+full() { # <dir>
+  local dir="$1" svc
+  mkdir -p "$dir"
+  for svc in internal-service server ui; do
+    docker compose logs -t "$svc" > "$dir/$svc.log" 2>&1 || true
+  done
+}
+
 case "${1:-}" in
   udp) udp ;;
   test-failure) test_failure ;;
   teardown) teardown ;;
-  *) echo "::error::usage: ci-dump-service-logs.sh udp | test-failure | teardown" >&2; exit 2 ;;
+  full) [ $# -eq 2 ] && [ -n "$2" ] || { echo "::error::usage: ci-dump-service-logs.sh full <dir>" >&2; exit 2; }; full "$2" ;;
+  *) echo "::error::usage: ci-dump-service-logs.sh udp | test-failure | teardown | full <dir>" >&2; exit 2 ;;
 esac

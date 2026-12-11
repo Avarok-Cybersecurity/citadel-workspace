@@ -12,7 +12,7 @@
 // only waste — it is the queue everything else is waiting behind.
 //
 // Rule: any job whose steps mention `docker compose` must `needs:` every job
-// that runs `cargo fmt`, `cargo clippy`, `eslint` or `tsc`.
+// that runs `cargo fmt`, `cargo clippy`, `eslint` or `tsc`, directly or through a job it needs.
 //
 // BOTH workflows. This read the parent's alone, and reported OK -- while the UI
 // submodule's `playwright-tests` and `integration-tests` sat on `needs:
@@ -102,6 +102,20 @@ function readJobs(source) {
 
 const stepsText = (job) => job.commands;
 
+// Every job `name` waits for, through `needs:` chains: Tier 0's three parts are needed by
+// `fast-gates`, which every expensive job needs, and a job cannot start before its needs' needs.
+function waitsFor(jobs, name) {
+  const seen = new Set();
+  const queue = [...(jobs[name]?.needs ?? [])];
+  while (queue.length) {
+    const next = queue.pop();
+    if (seen.has(next)) continue;
+    seen.add(next);
+    queue.push(...(jobs[next]?.needs ?? []));
+  }
+  return seen;
+}
+
 const CHEAP = /cargo\s+fmt|cargo\s+clippy|eslint|tsc\b/;
 const EXPENSIVE = /docker\s+compose/;
 
@@ -161,7 +175,7 @@ for (const file of FILES) {
 
   for (const name of expensiveJobs) {
     if (name === STARTS_AT_ONCE) continue;
-    const declared = jobs[name].needs;
+    const declared = waitsFor(jobs, name);
     const missing = cheapJobs.filter((c) => c !== name && !declared.has(c));
     if (missing.length) {
       failures.push(

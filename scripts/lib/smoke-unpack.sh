@@ -2,7 +2,10 @@
 # Sourced by scripts/smoke-agent.sh: unpacks ARCHIVE into WORK as a user would, sets BIN,
 # and checks the archive carries the README and the binary its mode bit.
 case "$ARCHIVE" in
-  *.zip)    unzip -q "$ARCHIVE" -d "$WORK"; BIN="$WORK/citadel-agent.exe" ;;
+  # Windows's own tar, which reads zips and is on every Windows 10 and later: GitHub's Windows image
+  # dropped `unzip` (Deploy run 48693976238), and nothing a user has provides it either.
+  *.zip)    "$(cygpath -S)/tar.exe" -xf "$(cygpath -w "$ARCHIVE")" -C "$(cygpath -w "$WORK")"
+            BIN="$WORK/citadel-agent.exe" ;;
   *.tar.gz) tar -xzf "$ARCHIVE" -C "$WORK"; BIN="$WORK/citadel-agent" ;;
   # Mounted and copied out, as a user drags it out of the window; run from the image it would work
   # even if the copy lost its mode bit, which is the thing being checked.

@@ -31,7 +31,7 @@ sample_line() {
   echo "[host-pressure] $(date -u +%H:%M:%S) mem_avail=${avail}M" \
     "swap_used=$((swap_total - swap_free))M load=$(cut -d' ' -f1-3 /proc/loadavg)" \
     "disk_avail=${disk} docker_disk_avail=${docker_disk:-n/a}" \
-    "top_rss=$(ps -eo rss=,comm= --sort=-rss | head -1 | awk '{ printf "%s:%dM", $2, $1 / 1024 }')"
+    "top_rss=$(ps -eo rss=,comm= --sort=-rss | awk 'NR == 1 { printf "%s:%dM", $2, $1 / 1024 }')"
 }
 
 case "${1:-}" in
@@ -50,7 +50,7 @@ case "${1:-}" in
     echo "=== host: load ==="
     uptime
     echo "=== host: largest processes by RSS ==="
-    ps -eo pid=,rss=,etime=,args= --sort=-rss | head -15 | cut -c1-200
+    ps -eo pid=,rss=,etime=,args= --sort=-rss | sed -n 1,15p | cut -c1-200
     echo "=== host: kernel OOM kills ==="
     # Captured, not piped to `tail || echo`: tail exits 0 on empty input, so
     # that form would never say "none" and an empty section would look cut off.
@@ -62,7 +62,7 @@ case "${1:-}" in
       echo "(none recorded)"
     fi
     echo "=== host: containers ==="
-    docker ps -a --format '{{.Names}}\t{{.Status}}' 2>&1 | head -20
+    docker ps -a --format '{{.Names}}\t{{.Status}}' 2>&1 | sed -n 1,20p
     ;;
   *)
     echo "usage: ci-host-pressure.sh sample <seconds> | report" >&2

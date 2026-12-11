@@ -11,6 +11,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { pkgContentHash, CONTENT_PREFIX } from './lib/pkg-content-hash.mjs';
+import { releaseProducerFailure } from './lib/wasm-producer-gate.mjs';
 
 const PKG = 'citadel-workspace-client-ts/agent-pkg';
 const STAMP = `${PKG}/.wasm-source-tree`;
@@ -40,4 +41,10 @@ if (!recordedContent.startsWith(CONTENT_PREFIX) || recordedContent !== pkgConten
   console.error(`\nFAIL: ${PKG} was changed after the build that stamped it (stamped ${recordedContent || 'nothing'}).`);
   process.exit(1);
 }
-console.log(`OK: the committed in-page agent matches agent tree ${actual.slice(0, 12)} and its stamp's bytes.`);
+const producer = releaseProducerFailure(`${PKG}/citadel_internal_service_wasm_agent_bg.wasm`);
+if (producer !== null) {
+  console.error(`::error file=${STAMP}::the committed in-page agent was not made by the wasm-bindgen release`);
+  console.error(`\nFAIL: ${producer}`);
+  process.exit(1);
+}
+console.log(`OK: the committed in-page agent matches agent tree ${actual.slice(0, 12)}, its stamp's bytes, and the wasm-bindgen release.`);

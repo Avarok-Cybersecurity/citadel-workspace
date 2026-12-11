@@ -7,6 +7,7 @@ import { formatConsoleLine } from './console-line.js';
 import { reportTimeout } from './screen-state.js';
 import type { BrowserOptions, BrowserSetup } from './types.js';
 import { isCI, isHeaded, config } from './config.js';
+import { chromiumLaunchEnv } from './chromium-env.js';
 
 /**
  * Create a browser and context for testing
@@ -35,6 +36,7 @@ export async function createBrowser(options: BrowserOptions = {}): Promise<Brows
   ] : [];
 
   const browser = await chromium.launch({
+    env: chromiumLaunchEnv(process.env),
     headless,
     slowMo,
     args: [
@@ -338,6 +340,7 @@ export async function createSeparateBrowsers(
 
   for (let i = 0; i < count; i++) {
     const browser = await chromium.launch({
+      env: chromiumLaunchEnv(process.env),
       headless,
       slowMo,
       args: [

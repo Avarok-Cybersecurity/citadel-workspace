@@ -13,7 +13,7 @@ import { describe, it, expect } from 'vitest';
 import { act, render, renderHook, screen } from '@testing-library/react';
 import { AgentSetup } from '../AgentSetup';
 import { AGENT_SETUP_COPY } from '@/lib/agent-setup-copy';
-import { readLoopbackAccess, type LoopbackAccessReading } from '@/lib/loopback-permission';
+import { createLoopbackDialLedger, readLoopbackAccess, type LoopbackAccessReading, type LoopbackDialLedger, type LoopbackGrantAction } from '@/lib/loopback-permission';
 import { useLoopbackAccess } from '@/hooks/use-loopback-access';
 
 class Status extends EventTarget {
@@ -75,15 +75,27 @@ describe('the setup panel', () => {
 });
 
 describe('granting it', () => {
-  it('asks for a fresh page once, and follows the state', async () => {
+  it('acts once, and follows the state', async () => {
     const status: Status = new Status('denied');
-    let fresh: number = 0;
+    const acted: LoopbackGrantAction[] = [];
     const permissions: Permissions = browserKnowing({ 'loopback-network': status });
-    const { result } = renderHook(() => useLoopbackAccess(permissions, () => { fresh += 1; }));
+    const dials: LoopbackDialLedger = createLoopbackDialLedger();
+    const { result } = renderHook(() => useLoopbackAccess(permissions, dials, (a: LoopbackGrantAction) => { acted.push(a); }));
     await act(async () => { await Promise.resolve(); await Promise.resolve(); });
     expect(result.current).toBe('denied');
     await act(async () => { status.become('granted'); });
     expect(result.current).toBe('granted');
-    expect(fresh).toBe(1);
+    expect(acted).toEqual(['probe']);
+  });
+
+  it('asks for a fresh page when a dial waited on the prompt (the ledger the watch reads too)', async () => {
+    const status: Status = new Status('prompt');
+    const acted: LoopbackGrantAction[] = [];
+    const dials: LoopbackDialLedger = createLoopbackDialLedger();
+    dials.dialled('prompt');
+    renderHook(() => useLoopbackAccess(browserKnowing({ 'loopback-network': status }), dials, (a: LoopbackGrantAction) => { acted.push(a); }));
+    await act(async () => { await Promise.resolve(); await Promise.resolve(); });
+    await act(async () => { status.become('granted'); });
+    expect(acted).toEqual(['reload']);
   });
 });

@@ -171,7 +171,7 @@ deploy_setting() { # <NAME>
 # Whether the compose file declares <service>: asked of the file, so a guard cannot disagree
 # with what gets deployed.
 declares_service() { # <service>
-    docker compose -f "$COMPOSE_FILE" config --services 2>/dev/null | grep -qx "$1"
+    grep -qx "$1" <<<"$(docker compose -f "$COMPOSE_FILE" config --services 2>/dev/null)"
 }
 origins=$(deploy_setting INTERNAL_SERVICE_ALLOWED_ORIGINS)
 # ...but only when this deployment actually RUNS the internal service. A
@@ -473,7 +473,7 @@ fi
 stale_report=""
 while read -r svc; do
     [ -n "$svc" ] || continue
-    printf '%s\n' "${DEPLOY_SERVICES[@]}" | grep -qx "$svc" && continue
+    grep -qx "$svc" <<<"$(printf '%s\n' "${DEPLOY_SERVICES[@]}")" && continue
     # oneoff=False excludes `docker compose run` containers, which carry the same project and
     # service labels: a migration or debugging job is not a stale service.
     if ! found=$(docker ps -aq \
@@ -574,7 +574,7 @@ fi
 # point it is guaranteed present, and a guard there would silently turn "the compose file is
 # malformed" into "nothing was deployed, exit 0".
 in_deployment() {
-    printf '%s\n' "${DEPLOY_SERVICES[@]}" | grep -qx "$1"
+    grep -qx "$1" <<<"$(printf '%s\n' "${DEPLOY_SERVICES[@]}")"
 }
 
 # --local-images: the images were placed on this host by other means (docker load over

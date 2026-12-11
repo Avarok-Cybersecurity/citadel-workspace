@@ -70,6 +70,7 @@ INTERNAL_SERVICE_ROOT="$WORKSPACE_ROOT/citadel-internal-service"
 # scripts/regenerate-committed-pkg.sh, so both build and stamp the pkg alike.
 # shellcheck source=scripts/lib/wasm-pkg.sh
 source "$WORKSPACE_ROOT/scripts/lib/wasm-pkg.sh"
+require_wasm_pkg_source || exit 1
 NO_RESTART=false
 
 # Check to see if --no-restart was passed
@@ -187,9 +188,9 @@ if [ -d "$WORKSPACE_ROOT/citadel-workspaces/node_modules/.vite" ]; then
 fi
 
 # Build WASM 
-print_status "Running wasm-pack build..."
-if ! build_wasm_pkg; then
-    print_error "WASM build failed"
+print_status "WASM package: $WASM_PKG_SOURCE"
+if ! provide_wasm_pkg; then
+    print_error "No WASM package"
     exit 1
 fi
 
@@ -307,7 +308,8 @@ if [ -d "$DEST3/pkg" ] || mkdir -p "$DEST3/pkg"; then
     # was rebuilt.
     # The warning is printed by stamp_committed_pkg; the sync goes on (a dev
     # container has no git for the stamp), and the gate is what refuses.
-    stamp_committed_pkg "$DEST3/pkg" || true
+    # Only what was built here: stamping the committed package would claim this source for it.
+    [ "$WASM_PKG_SOURCE" = committed ] || stamp_committed_pkg "$DEST3/pkg" || true
 fi
 
 # Step 5: Copy TypeScript types if they were generated

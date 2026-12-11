@@ -55,6 +55,16 @@ export function agentSdkRev(text, file) {
   return revs[0];
 }
 
+/**
+ * Every SDK revision `file` names other than `rev`, one line each; empty when it names only `rev`
+ * (or no SDK at all). For a manifest no lock records, such as the server image's substitute root
+ * manifest: cargo re-resolves the image's lock to whatever that manifest names, so `skew` over the
+ * locks cannot see it.
+ */
+export function manifestSkew(text, rev, file) {
+  return [...manifestSdkRevs(text, file)].filter((named) => named !== rev).map((named) => `${file} pins ${SDK_URL} at ${named}, not ${rev}`);
+}
+
 /** `text` with every SDK `rev = "..."` set to `rev`; other lines byte-for-byte unchanged. */
 export function repinManifest(text, rev, file) {
   manifestSdkRevs(text, file);

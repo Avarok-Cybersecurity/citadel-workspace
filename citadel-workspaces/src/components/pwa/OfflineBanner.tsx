@@ -6,7 +6,7 @@ import { useServerShutdown } from '@/hooks/use-server-shutdown';
 import { useAgentRequired } from '@/lib/onboarding/agent-optional';
 import { reconnectingMessage, reconnectingTo } from '@/lib/reconnect/server-reconnect';
 import { outage } from '@/lib/reconnect/outage';
-import { retryProgress, shownRetry, type RetryProgress, type RetryState } from '@/lib/reconnect/retry-progress';
+import { retryProgress, shownRetry, type RetryState, type ShownRetryProgress } from '@/lib/reconnect/retry-progress';
 import { serverLinkState } from '@/lib/reconnect/server-link';
 import { RetryStatus } from '@/components/reconnect/RetryStatus';
 import { DeployBanner, useDeployNotice } from './DeployBanner';
@@ -44,7 +44,7 @@ export function OfflineBanner(): JSX.Element | null {
   // The agent's numbered retries (lib/reconnect/retry-progress.ts): one of the session's own link
   // says more than "Reconnecting to …", so it takes that row's place.
   const retries: RetryState = useSyncExternalStore(retryProgress.subscribe, retryProgress.get);
-  const retry: RetryProgress | null = escalated ? null : shownRetry(retries);
+  const retry: ShownRetryProgress | null = escalated ? null : shownRetry(retries);
   const linkRetry: boolean = !escalated && serverLinkState(false, retries) === 'down';
   const reconnectingServer: string | null = escalated || linkRetry ? null : linkServer;
   const restarting: string | null = escalated ? null : reconnectingServer ? reconnectingMessage(reconnectingServer) : shutdown;
@@ -113,7 +113,15 @@ export function OfflineBanner(): JSX.Element | null {
         // which has no header and IS the offline cold-start screen — leaves it
         // unset, so the strip sits at the top there instead of floating over
         // the hero.
-        'fixed inset-x-0 top-[var(--app-header-height,0px)] z-[110] flex flex-col',
+        //
+        // z-banner on the app's one scale (tailwind.config.ts zIndex): above the
+        // loaders and outage pages it explains, below what the person opens. Above
+        // those too, it covered the phone's open drawer and a just-tapped tooltip.
+        //
+        // `--app-top` (lib/pwa/keyboard-inset.ts) is where the visible part of the page begins: iOS
+        // pans the visual viewport down to a focused field, and a strip at the layout top would be
+        // off screen above it. Unset (no keyboard, or a browser that resizes instead), it is 0.
+        'fixed inset-x-0 top-[calc(var(--app-top,0px)+var(--app-header-height,0px))] z-banner flex flex-col',
       ].join(' ')}
     >
       {deploy && <DeployBanner notice={deploy} />}

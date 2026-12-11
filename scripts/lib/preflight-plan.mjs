@@ -38,6 +38,8 @@ export const NOT_DERIVED = new Map([
   ['The suite', "the tenant worker's tests need deploy/tenant-worker's own install (`npm ci` there), which a checkout lacks"],
   ["The macOS app's updater was not tested on this runner", 'a warning that names the test, not a check'],
   ['Write the UX score to the run summary', "reruns the check the step before it runs (derived as 'run check:ux-score') to write its score for the run"],
+  ['The production bundle ships the committed WASM', "judges CI's bundle; a developer's dist/ rightly holds the package they compiled (WASM_PKG_SOURCE=build)"],
+  ['The production image ships the committed WASM', 'needs the production image, which only a Docker build makes'],
 ]);
 
 /**

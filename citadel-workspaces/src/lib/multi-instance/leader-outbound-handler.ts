@@ -16,7 +16,8 @@
  */
 
 import { eventEmitter } from '../event-emitter';
-import { waitForSocket } from './wait-for-socket';
+import { AwaitedSlot, SOCKET_READY_WINDOW_MS } from './wait-for-socket';
+import { PAGE_WINDOW_TIMER } from '@/lib/page-timer';
 import { NoLongerLeadingError } from './no-longer-leading';
 import { instanceChannel } from './instance-channel';
 import { instanceManager } from './instance-manager';
@@ -40,7 +41,9 @@ interface OutboundRequest {
 class LeaderOutboundHandler {
   private static instance: LeaderOutboundHandler;
 
-  private websocketSendFn: ((message: Record<string, unknown>) => Promise<void>) | null = null;
+  /** Registered once the leader's socket can take sends; a request waits on it briefly (wait-for-socket.ts). */
+  private readonly websocketSend: AwaitedSlot<(message: Record<string, unknown>) => Promise<void>> =
+    new AwaitedSlot(SOCKET_READY_WINDOW_MS, PAGE_WINDOW_TIMER);
 
   private constructor() {
     this.setupEventListeners();
@@ -70,7 +73,7 @@ class LeaderOutboundHandler {
   }
 
   setWebSocketSendFunction(fn: (message: Record<string, unknown>) => Promise<void>): void {
-    this.websocketSendFn = fn;
+    this.websocketSend.set(fn ?? null);
     debugLog('LeaderOutboundHandler', '[LeaderOutboundHandler] WebSocket send function registered');
   }
 
@@ -129,11 +132,11 @@ class LeaderOutboundHandler {
       return;
     }
 
-    if (!this.websocketSendFn) {
+    if (!this.websocketSend.get()) {
       // Waited for briefly rather than failed outright: a just-promoted leader
       // is active before its socket exists, and error-acking there loses a real
       // user operation to a leadership flap. See wait-for-socket.ts.
-      const ready: boolean = await waitForSocket(() => this.websocketSendFn);
+      const ready: boolean = (await this.websocketSend.whenSet()) !== null;
       if (!ready) {
         debugLog('LeaderOutboundHandler', 'WebSocket send function not set');
         this.sendAck(request.senderInstanceId, request.requestId, 'error', 'WebSocket not ready');
@@ -176,7 +179,7 @@ class LeaderOutboundHandler {
 
       // Re-read after the awaits above: a demotion can clear it, and the
       // narrowing from the readiness check no longer holds here.
-      const send: ((message: Record<string, unknown>) => Promise<void>) | null = this.websocketSendFn;
+      const send: ((message: Record<string, unknown>) => Promise<void>) | null = this.websocketSend.get();
       if (!send) {
         this.sendAck(request.senderInstanceId, request.requestId, 'error', 'WebSocket not ready');
         return;
@@ -200,11 +203,12 @@ class LeaderOutboundHandler {
   }
 
   async sendDirect(payload: Record<string, unknown>): Promise<void> {
-    if (!this.websocketSendFn) {
+    const send: ((message: Record<string, unknown>) => Promise<void>) | null = this.websocketSend.get();
+    if (!send) {
       throw new Error('WebSocket send function not set');
     }
 
-    await this.websocketSendFn(payload);
+    await send(payload);
   }
 
   private isValidSender(senderInstanceId: string): boolean {

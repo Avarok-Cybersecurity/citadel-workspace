@@ -69,14 +69,14 @@ export function useConnectionHandler(): { showConnectionRetry: boolean; connecti
         //
         // In `finally` rather than after the await: an initialization that
         // FAILS is exactly when the banner needs to be right.
-        healthCheckService.startHealthChecks(10000);
+        healthCheckService.startHealthChecks();
       }
     };
 
     // A first attempt that failed is exactly when the agent-down banner is due;
     // start-up goes on retrying for tens of seconds, and waiting for it to give
     // up left the banner (and every agent gate) silent the whole time.
-    const startHealthChecksNow = (): void => { healthCheckService.startHealthChecks(10000); };
+    const startHealthChecksNow = (): void => { healthCheckService.startHealthChecks(); };
     const stopEarlyHealthChecks: () => void = eventEmitter.once('connection:start-retrying', startHealthChecksNow);
     runAsyncSetup(initializeServices);
 

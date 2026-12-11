@@ -59,12 +59,12 @@ declared=$(docker compose -f "$COMPOSE_FILE" config --services)
 
 selected=()
 for svc in "${DEPLOYABLE[@]}"; do
-    if printf '%s\n' "$declared" | grep -qx "$svc"; then
+    if grep -qx "$svc" <<<"$declared"; then
         selected+=("$svc")
     fi
 done
 
-if ! printf '%s\n' "${selected[@]:-}" | grep -qx server; then
+if ! grep -qx server <<<"$(printf '%s\n' "${selected[@]:-}")"; then
     echo "ERROR: '$COMPOSE_FILE' declares no 'server' service; there is nothing to deploy." >&2
     exit 1
 fi

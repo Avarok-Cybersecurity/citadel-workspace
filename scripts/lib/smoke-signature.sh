@@ -14,7 +14,7 @@
     #
     # Only on macOS, and only for a Mach-O: codesign does not exist elsewhere,
     # and the Linux and Windows assets are not Apple's to assess.
-    if [ "$(uname -s)" = "Darwin" ] && printf '%s' "$DESC" | grep -q "Mach-O"; then
+    if [ "$(uname -s)" = "Darwin" ] && grep -q "Mach-O" <<<"$DESC"; then
       if ! codesign --verify --strict "$BIN" 2>/dev/null; then
         echo "::error::$ARCHIVE contains a binary whose signature does not verify." >&2
         exit 1
@@ -36,7 +36,7 @@
           exit 1 ;;
       esac
       # Hardened runtime, without which notarisation is refused outright.
-      if ! printf '%s\n' "$CODESIGN_OUT" | grep -q "flags=.*runtime"; then
+      if ! grep -q "flags=.*runtime" <<<"$CODESIGN_OUT"; then
         echo "::error::$ARCHIVE is signed WITHOUT the hardened runtime (--options runtime)." >&2
         echo "  Apple rejects notarisation for this, so the binary would ship signed and" >&2
         echo "  still be refused." >&2

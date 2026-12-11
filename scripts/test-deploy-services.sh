@@ -426,7 +426,7 @@ d=$(PREEXISTING="server internal-service ui" PREEXISTING_ONEOFF="ui" run_deploy 
 assert_failed "$d"
 for verb in 'pull ' 'up -d'; do
   if grep -qF "$verb" "$d/calls.txt"; then
-    fail "a deploy that cannot be completed still ran '$verb' - it must refuse before mutating anything: $(grep -F "$verb" "$d/calls.txt" | head -1)"
+    fail "a deploy that cannot be completed still ran '$verb' - it must refuse before mutating anything: $(grep -F "$verb" "$d/calls.txt" | sed -n 1p)"
   fi
 done
 grep -q "no longer declares" "$d/out.txt" \

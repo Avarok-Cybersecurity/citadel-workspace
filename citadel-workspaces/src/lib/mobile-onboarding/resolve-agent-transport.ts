@@ -14,7 +14,9 @@ import type { Clock, InstalledAgentWriter } from './installed-agent-handover';
 import { openAgentClient } from './open-agent-client';
 import { chooseAgentTransport, type LoopbackProbe, type TransportChoice } from './transport-choice';
 import { probeLoopbackAgent, type ProbeSocket } from './loopback-probe';
-import { watchForInstalledAgent, type InstalledAgentWatchConfig } from './installed-agent-watch';
+import type { InstalledAgentWatchConfig } from './installed-agent-watch';
+import type { PageWatchSignals } from './page-watch-signals';
+import { pageLoopbackDials } from '@/lib/loopback-permission';
 import { AgentTransportFailedError, type ReadyTransport } from './transport-readiness';
 
 export class AgentTransportUnavailableError extends Error {
@@ -47,7 +49,7 @@ async function workerConfig(source: InPageAgentSource | null): Promise<AgentTran
   // chooseAgentTransport picks the worker only when provisioned; this is that invariant, checked.
   if (source === null) throw new Error('worker transport chosen without an in-page agent provision');
   const a: InPageAgent = await source();
-  return { kind: 'worker', createWorker: a.createWorker, agent: a.agent, readyTimeoutMs: a.readyTimeoutMs, rtcPageHost: a.rtcPageHost };
+  return { kind: 'worker', createWorker: a.createWorker, agent: a.agent, readyTimeoutMs: a.readyTimeoutMs, rtcPageHost: a.rtcPageHost, networkSignals: a.networkSignals };
 }
 
 async function configFor(choice: TransportChoice, deps: ResolveTransportDeps): Promise<AgentTransportConfig | 'probe-needed'> {
@@ -88,6 +90,7 @@ function pageProbe(loopbackUrl: string): () => Promise<LoopbackProbe> {
     url: loopbackUrl,
     openSocket: (url: string): ProbeSocket => new WebSocket(url),
     timeoutMs: LOOPBACK_PROBE_TIMEOUT_MS,
+    dials: pageLoopbackDials,
   });
 }
 
@@ -110,6 +113,12 @@ let installedWriter: InstalledAgentWriter | null = null;
 export function installedAgentIsTheWriter(writer: InstalledAgentWriter): void { installedWriter = writer; }
 
 let stopWatching: () => void = (): void => undefined;
+
+/** Only a leader watches: its demotion, or its client closing, ends the watch (websocket/initialization.ts). */
+export function stopWatchingForInstalledAgent(): void {
+  stopWatching();
+  stopWatching = (): void => undefined;
+}
 
 export const PAGE_CLOCK: Clock = {
   now: (): number => Date.now(),
@@ -141,10 +150,16 @@ export async function agentTransportForThisPage(loopbackUrl: string): Promise<Ch
   const transport: AgentTransport = config.kind === 'worker'
     ? (await import('citadel-internal-service-wasm-client/worker-transport')).createWorkerTransport(config)
     : createLoopbackTransport(config.url);
+  const watches: boolean = config.kind === 'worker' && profile.kind === 'desktop' && pinned === null;
+  // Loaded only where a watch runs, like the worker's code; read before the swap below, so no
+  // await falls between stopping one watch and starting the next.
+  const watch: typeof import('./page-watch-signals') | null = watches ? await import('./page-watch-signals') : null;
+  const signals: PageWatchSignals | null = watch !== null ? await watch.pageWatchSignals() : null;
   // One watch, for the client being opened: an earlier client's would hand over from the wrong one.
-  stopWatching();
-  if (config.kind === 'worker' && profile.kind === 'desktop' && pinned === null) {
-    stopWatching = watchForInstalledAgent({
+  stopWatchingForInstalledAgent();
+  if (watch !== null && signals !== null) {
+    stopWatching = watch.watchForInstalledAgent({
+      ...signals,
       config: INSTALLED_AGENT_WATCH,
       probe,
       schedule: (run: () => void, ms: number): (() => void) => { const id: number = window.setTimeout(run, ms); return (): void => window.clearTimeout(id); },
