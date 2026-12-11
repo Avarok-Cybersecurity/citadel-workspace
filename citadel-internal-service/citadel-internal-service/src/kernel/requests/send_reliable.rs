@@ -4,6 +4,7 @@
 //! peer acknowledges. That is what a browser's own `send_p2p_message_reliable`
 //! resolving meant, so a window that moves its sends here keeps its semantics.
 
+use crate::kernel::ilm::sending::Outgoing;
 use crate::kernel::requests::HandledRequestResult;
 use crate::kernel::CitadelWorkspaceService;
 use citadel_internal_service_connector::io_interface::IOInterface;
@@ -51,18 +52,14 @@ pub async fn handle<T: IOInterface, R: Ratchet>(
         Ok(hint) => hint,
         Err(err) => return failure(format!("Unknown compression hint: {err}")),
     };
-    let Some(host) = this.ilm_hosts.get(cid) else {
-        return failure(match this.ilm_hosts.start_failure(cid) {
-            Some(why) => format!("Messaging could not start for session {cid}: {why}"),
-            None => format!(
-                "The agent hosts no messaging for session {cid}: it is not signed in with a full session"
-            ),
-        });
+    let out = Outgoing {
+        peer_cid,
+        request_id,
+        message,
+        security_level,
+        hint,
     };
-    match host
-        .send(peer_cid, request_id, message, security_level, hint)
-        .await
-    {
+    match this.ilm_hosts.send(cid, out).await {
         Ok(()) => Some(HandledRequestResult {
             response: InternalServiceResponse::SendReliableAccepted(SendReliableAccepted {
                 cid,

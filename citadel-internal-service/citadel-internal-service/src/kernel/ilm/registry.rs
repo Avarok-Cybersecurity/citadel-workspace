@@ -63,22 +63,30 @@ pub(crate) struct Pacing {
     pub own_sync: Duration,
     /// A start that has not read the account's stored state by then is abandoned and reported.
     pub start_limit: Duration,
+    /// How long a send refused by a replaced ILM waits for the new one (sending.rs).
+    pub replacement_wait: Duration,
 }
 
 pub(crate) const AGENT_PACING: Pacing = Pacing {
     roster_refresh: Duration::from_secs(10 * 60),
     own_sync: Duration::from_secs(3),
     start_limit: Duration::from_secs(30),
+    // Under the page's own wait for the answer (LOCALDB_REQUEST_MS, 5 s), so it hears why.
+    replacement_wait: Duration::from_secs(4),
 };
 
 pub(crate) struct IlmRegistry {
     hosts: Mutex<HashMap<u64, Slot>>,
     tickets: AtomicU64,
-    pacing: Pacing,
+    pub(super) pacing: Pacing,
     /// One per account, kept across its ILMs: a stopped one may still be held by a send.
     numberings: Mutex<HashMap<u64, Numbering>>,
     /// Why an account's last start failed, until one succeeds: what a send is told.
     failures: Mutex<HashMap<u64, String>>,
+    /// Told each time an account's ILM starts running (sending.rs).
+    pub(super) started: tokio::sync::Notify,
+    /// One send at a time per account, in arrival order (sending.rs).
+    pub(super) turns: Mutex<HashMap<u64, Arc<tokio::sync::Mutex<()>>>>,
 }
 
 impl IlmRegistry {
@@ -89,6 +97,8 @@ impl IlmRegistry {
             pacing,
             numberings: Mutex::default(),
             failures: Mutex::default(),
+            started: tokio::sync::Notify::new(),
+            turns: Mutex::default(),
         }
     }
 
@@ -137,6 +147,7 @@ impl IlmRegistry {
                 let host = Arc::new(host);
                 self.failures.lock().remove(&cid);
                 hosts.insert(cid, Slot::Running(host.clone()));
+                self.started.notify_waiters();
                 info!(target: "citadel", "[ILM-HOST] {cid}: the agent now hosts this account's ILM");
                 Ok(Some(host))
             }
@@ -163,6 +174,10 @@ impl IlmRegistry {
             .filter(|(_, slot)| matches!(slot, Slot::Running(_)))
             .map(|(cid, _)| *cid)
             .collect()
+    }
+
+    pub(super) fn is_starting(&self, cid: u64) -> bool {
+        matches!(self.hosts.lock().get(&cid), Some(Slot::Starting(_)))
     }
 
     pub(crate) fn is_hosted(&self, cid: u64) -> bool {

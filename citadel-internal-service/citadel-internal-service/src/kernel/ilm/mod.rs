@@ -32,6 +32,8 @@ mod refusal;
 mod registry;
 mod roster;
 mod roster_io;
+pub(crate) mod sending;
+mod set_aside;
 mod transport;
 pub(crate) mod wake;
 mod wake_io;
@@ -85,6 +87,13 @@ pub(crate) trait HostIo: Send + Sync + 'static {
     fn revoked_devices(&self, cid: u64, of: u64) -> Vec<DeviceId>;
     /// The device this agent is of account `cid`: its certificate's, or the first device.
     fn own_device(&self, cid: u64) -> DeviceId;
+    /// A row of account `cid`'s `queue` could not be read and was set aside (set_aside.rs).
+    fn set_aside(
+        &self,
+        cid: u64,
+        queue: intersession_layer_messaging::QueueKind,
+        peer_cid: Option<u64>,
+    );
     /// As account `cid`, deposit `body` for every verified device of account `to` other than
     /// this one: `cid` itself for its other devices, or a member it wakes (wake.rs). Sent until
     /// acknowledged, or with `ttl_ms` until then at most.

@@ -128,6 +128,7 @@ const NO_TIMER: registry::Pacing = registry::Pacing {
     roster_refresh: Duration::from_secs(3600),
     own_sync: Duration::from_millis(50),
     start_limit: Duration::from_secs(2),
+    replacement_wait: Duration::from_secs(2),
 };
 
 /// Alice's laptop, with the roster timer out of reach, linked to Bob, and Bob, who is away.

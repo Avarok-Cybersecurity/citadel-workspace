@@ -5,7 +5,7 @@ use async_trait::async_trait;
 use citadel_internal_service_connector::messenger::backend::BackendChannel;
 use citadel_internal_service_connector::messenger::WrappedMessage;
 use citadel_internal_service_types::{InternalServiceRequest, InternalServiceResponse};
-use intersession_layer_messaging::BackendError;
+use intersession_layer_messaging::{BackendError, QueueKind};
 use std::sync::Arc;
 use uuid::Uuid;
 
@@ -31,5 +31,9 @@ impl BackendChannel for AgentChannel {
         _request_id: Uuid,
     ) -> Result<InternalServiceResponse, BackendError<WrappedMessage>> {
         Ok(self.io.local_db(request).await)
+    }
+
+    fn set_aside(&self, cid: u64, queue: QueueKind, peer_cid: Option<u64>) {
+        self.io.set_aside(cid, queue, peer_cid);
     }
 }
