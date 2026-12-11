@@ -2,7 +2,7 @@
  * A removed account is told it was refused, not shown a spinner for ever.
  *
  * CI run 43918454602: an administrator removed an account, which then reloaded. The kernel kept
- * the removal and refused it the node list ("Failed to list nodes: Permission denied: Not a member
+ * the removal and refused it the node list ("Failed to list spaces: Permission denied: Not a member
  * of this workspace"), the members and the roles; its GetWorkspace came back as
  * WorkspaceNotInitialized. With no workspace record, the loader held the whole app behind "Workspace
  * data is taking longer than expected..." for the full minute the spec waited.
@@ -32,8 +32,8 @@ function kernelListNodesRefusal(): string {
   const reason: RegExpMatchArray | null = nodeOps.match(/is_member_of_domain\(user_id, crate::WORKSPACE_ROOT_ID\)[\s\S]*?NetworkError::msg\(\s*"([^"]+)"/);
   if (reason === null) throw new Error('async_node_ops no longer refuses a non-member of the root with a literal');
   const processor: string = kernelSource('kernel/command_processor/async_process_command.rs');
-  if (!processor.includes('"Failed to list nodes: {}"')) throw new Error('ListNodes no longer wraps its error as "Failed to list nodes: {}"');
-  return `Failed to list nodes: ${reason[1]}`;
+  if (!processor.includes('"Failed to list spaces: {}"')) throw new Error('ListNodes no longer wraps its error as "Failed to list spaces: {}"');
+  return `Failed to list spaces: ${reason[1]}`;
 }
 
 function harness(): { state: () => Partial<WorkspaceEventState> } {

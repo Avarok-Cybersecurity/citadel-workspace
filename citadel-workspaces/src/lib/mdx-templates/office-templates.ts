@@ -1,22 +1,22 @@
 /**
- * Office MDX Templates
+ * Top-level MDX templates (their ids, "office-*", are stored and stay)
  *
- * Pre-defined MDX content templates for office types.
+ * Pre-defined MDX content templates for the spaces directly under a workspace.
  */
 
 import { TemplateCategory, TemplateTheme, type MdxTemplate } from './types';
 
 export const generalOfficeTemplate: MdxTemplate = {
   id: 'office-general',
-  name: 'General Office',
-  description: 'A standard office space for general team collaboration',
+  name: 'General',
+  description: 'Announcements, people and links for a whole team',
   category: TemplateCategory.TOP_LEVEL,
   type: TemplateTheme.GENERAL,
-  content: `# Welcome to the General Office
+  content: `# Welcome
 
-<Card title="About this space" description="Replace this with a one-line summary of what this office is for">
+<Card title="About this space" description="Replace this with a one-line summary of what this space is for">
 
-_Describe who works here, what the office is used for, and what people should expect to find on this page._
+_Describe who works here, what the space is used for, and what people should expect to find on this page._
 
 </Card>
 
@@ -31,8 +31,8 @@ _Describe who works here, what the office is used for, and what people should ex
 
 | Name | Role | Best way to reach |
 | ---- | ---- | ----------------- |
-| _Add a name_ | _Role_ | _Room, direct message, hours_ |
-| _Add a name_ | _Role_ | _Room, direct message, hours_ |
+| _Add a name_ | _Role_ | _Space, direct message, hours_ |
+| _Add a name_ | _Role_ | _Space, direct message, hours_ |
 
 ## Quick links
 
@@ -42,7 +42,7 @@ _Describe who works here, what the office is used for, and what people should ex
 
 ## Getting started checklist
 
-- [ ] Introduce yourself in the team chat room
+- [ ] Introduce yourself in the team chat
 - [ ] Read the pinned announcements
 - [ ] _Add an onboarding step for your team_
 
@@ -54,11 +54,11 @@ _Explain where questions should go, who to contact for what, and the response ti
 
 export const engineeringOfficeTemplate: MdxTemplate = {
   id: 'office-engineering',
-  name: 'Engineering Office',
-  description: 'A workspace tailored for engineering teams with technical resources',
+  name: 'Engineering',
+  description: 'Sprints, on-call and runbooks for an engineering team',
   category: TemplateCategory.TOP_LEVEL,
   type: TemplateTheme.ENGINEERING,
-  content: `# Welcome to the Engineering Office
+  content: `# Welcome to Engineering
 
 <Card title="Team overview" description="What this team owns and how it works">
 
@@ -110,17 +110,17 @@ _Explain how to reach the on-call engineer and what counts as an urgent issue._
 
 ## How to ask for help
 
-_Say which room to post questions in, what details to include (error text, steps to reproduce), and who to escalate to._
+_Say which space to post questions in, what details to include (error text, steps to reproduce), and who to escalate to._
 `
 };
 
 export const designOfficeTemplate: MdxTemplate = {
   id: 'office-design',
-  name: 'Design Office',
-  description: 'A creative space for design teams with visual resources',
+  name: 'Design',
+  description: 'Projects, brand assets and reviews for a design team',
   category: TemplateCategory.TOP_LEVEL,
   type: TemplateTheme.DESIGN,
-  content: `# Welcome to the Design Studio
+  content: `# Welcome to Design
 
 <Card title="About the design team" description="What we design and how to work with us">
 
@@ -158,7 +158,7 @@ _Describe the products, brands or surfaces this team designs for, and how other 
 
 1. _Describe the problem, not the solution_
 2. _Include the audience, deadline and any constraints_
-3. _Post the request in the design room_
+3. _Post the request in the design chat_
 
 ## Design review checklist
 
@@ -174,11 +174,11 @@ _Collect references, articles and examples the team finds useful._
 
 export const securityOfficeTemplate: MdxTemplate = {
   id: 'office-security',
-  name: 'Security Office',
-  description: 'A workspace for cybersecurity professionals',
+  name: 'Security',
+  description: 'Incidents, policies and checklists for a security team',
   category: TemplateCategory.TOP_LEVEL,
   type: TemplateTheme.SECURITY,
-  content: `# Security Office
+  content: `# Security
 
 <Card title="About the security team" description="What we protect and how to reach us">
 
@@ -187,7 +187,7 @@ _Describe the scope of this team: which systems, data and processes it is respon
 </Card>
 
 <Alert title="Reporting a security issue" variant="destructive">
-_Explain exactly how to report a suspected incident or vulnerability, who to contact, and what not to do, such as discussing it in public rooms._
+_Explain exactly how to report a suspected incident or vulnerability, who to contact, and what not to do, such as discussing it in public chats._
 </Alert>
 
 ## Incident response

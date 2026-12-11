@@ -8,7 +8,7 @@
  *
  *   - "Office Deleted — Engineering has been deleted successfully" in green,
  *     the modal closed, the user navigated away from the node;
- *   - five seconds later, a red "Failed to delete node: Permission denied:
+ *   - five seconds later, a red "Failed to delete space: Permission denied:
  *     EditTreeStructure required" in the opposite corner;
  *   - and the node still in the tree.
  *

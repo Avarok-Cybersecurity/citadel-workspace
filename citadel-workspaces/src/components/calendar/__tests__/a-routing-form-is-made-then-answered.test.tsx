@@ -54,7 +54,7 @@ describe('a routing form', () => {
     change('Rule 2 sends the booker to: team type', 'rr', second);
     fireEvent.click(within(second).getByRole('button', { name: 'Move rule 2 up' }));
     change('Anyone else goes to: kind', 'node');
-    change('Anyone else goes to: node id', ' n9 ');
+    change('Anyone else goes to: space ID', ' n9 ');
     fireEvent.click(screen.getByRole('button', { name: 'Save routing form' }));
     await screen.findByText('Saved Talk to the right person.');
 

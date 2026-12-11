@@ -66,7 +66,7 @@ export function CreateRoleForm({ table, actor, busy, onCreate, onCancel }: Creat
             <SelectItem value={BOTTOM}>At the bottom</SelectItem>
           </SelectContent>
         </Select>
-        {anchor !== '' && position === null && <p className="text-xs text-destructive-emphasis" role="alert">There is no room there. Choose another place.</p>}
+        {anchor !== '' && position === null && <p className="text-xs text-destructive-emphasis" role="alert">No role can be placed there. Choose another place.</p>}
       </div>
       <fieldset className="space-y-3">
         <legend className="text-sm font-medium text-foreground">Starts with</legend>

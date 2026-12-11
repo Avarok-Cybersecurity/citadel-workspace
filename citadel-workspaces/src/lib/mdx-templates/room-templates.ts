@@ -1,22 +1,22 @@
 /**
- * Room MDX Templates
+ * Nested MDX templates (their ids, "room-*", are stored and stay)
  *
- * Pre-defined MDX content templates for room types.
+ * Pre-defined MDX content templates for spaces inside other spaces.
  */
 
 import { TemplateCategory, TemplateTheme, type MdxTemplate } from './types';
 
 export const meetingRoomTemplate: MdxTemplate = {
   id: 'room-meeting',
-  name: 'Meeting Room',
-  description: 'A dedicated space for team meetings and discussions',
+  name: 'Meetings',
+  description: 'Agendas, notes and actions for a team’s meetings',
   category: TemplateCategory.NESTED,
   type: TemplateTheme.MEETING,
-  content: `# Team Meeting Room
+  content: `# Team meetings
 
-<Card title="About this room" description="Which meetings happen here">
+<Card title="About this space" description="Which meetings happen here">
 
-_List the recurring meetings this room is for, and who usually attends._
+_List the recurring meetings this space is for, and who usually attends._
 
 </Card>
 
@@ -55,15 +55,15 @@ _List the recurring meetings this room is for, and who usually attends._
 
 export const projectsRoomTemplate: MdxTemplate = {
   id: 'room-projects',
-  name: 'Projects Room',
-  description: 'A room for tracking and collaborating on projects',
+  name: 'Projects',
+  description: 'Who is doing what, and by when',
   category: TemplateCategory.NESTED,
   type: TemplateTheme.PROJECTS,
   content: `# Projects Hub
 
-<Card title="About this room" description="How projects are tracked here">
+<Card title="About this space" description="How projects are tracked here">
 
-_Explain which projects are tracked in this room and how often this page is updated._
+_Explain which projects are tracked in this space and how often this page is updated._
 
 </Card>
 
@@ -108,7 +108,7 @@ _Explain which projects are tracked in this room and how often this page is upda
 
 export const documentationRoomTemplate: MdxTemplate = {
   id: 'room-documentation',
-  name: 'Documentation Room',
+  name: 'Documentation',
   description: 'A central repository for team and product documentation',
   category: TemplateCategory.NESTED,
   type: TemplateTheme.DOCUMENTATION,
@@ -166,13 +166,13 @@ _Explain how to propose a change, who reviews it, and how to mark a document as 
 
 export const trainingRoomTemplate: MdxTemplate = {
   id: 'room-training',
-  name: 'Training Room',
+  name: 'Training',
   description: 'A space for learning and professional development',
   category: TemplateCategory.NESTED,
   type: TemplateTheme.TRAINING,
   content: `# Training Center
 
-<Card title="About this room" description="Learning and development for the team">
+<Card title="About this space" description="Learning and development for the team">
 
 _Describe what people can learn here and who to contact about training._
 
@@ -190,7 +190,7 @@ _Describe what people can learn here and who to contact about training._
 
 | Date | Session | Trainer | How to join |
 | ---- | ------- | ------- | ----------- |
-| _Date and time_ | _Session title_ | _Name_ | _Room or link_ |
+| _Date and time_ | _Session title_ | _Name_ | _Place or link_ |
 
 ## Learning resources
 

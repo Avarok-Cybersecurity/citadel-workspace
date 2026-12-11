@@ -13,8 +13,7 @@
 import { useMemo, useState } from 'react';
 import { AvatarGroup, type AvatarGroupPerson } from '@/components/shared/avatar-group/AvatarGroup';
 import { NodeMembersDialog } from '@/components/member/NodeMembersDialog';
-import { nodeMembersLabel } from '@/components/layout/sidebar/members-section-label';
-import { useWorkspace } from '@/contexts/WorkspaceContext';
+import { MEMBERS_LABEL } from '@/components/layout/sidebar/members-section-label';
 import { isMemberOnline } from '@/lib/presence';
 import { NODE_GROUP_SIZE } from './top-bar-room';
 import type { DomainMembers } from '@/hooks/use-domain-members';
@@ -34,7 +33,6 @@ interface NodeMemberGroupProps {
 }
 
 export function NodeMemberGroup({ nodeId, roster, availablePx }: NodeMemberGroupProps): JSX.Element | null {
-  const { state } = useWorkspace();
   const [open, setOpen] = useState(false);
   const people: readonly AvatarGroupPerson[] = useMemo(
     (): AvatarGroupPerson[] => roster.members.map((m: WorkspaceMember): AvatarGroupPerson => ({
@@ -60,7 +58,7 @@ export function NodeMemberGroup({ nodeId, roster, availablePx }: NodeMemberGroup
         availablePx={availablePx}
         onOpen={() => setOpen(true)}
       />
-      <NodeMembersDialog open={open} onOpenChange={setOpen} nodeId={nodeId} people={{ members: roster.members }} title={nodeMembersLabel(nodeId === null ? undefined : state.nodes[nodeId])} />
+      <NodeMembersDialog open={open} onOpenChange={setOpen} nodeId={nodeId} people={{ members: roster.members }} title={MEMBERS_LABEL} />
     </>
   );
 }

@@ -10,7 +10,7 @@ import { topLevelTrees } from '@/components/layout/sidebar/tree-node-utils';
 import type { TreeNode } from '@/components/layout/sidebar/tree-node-types';
 import { NodeNotFound } from './NodeNotFound';
 import { useWorkspace } from '@/contexts/WorkspaceContext';
-import { isVariant } from 'citadel-workspace-client-ts';
+import { isVariant, type TreeSchema } from 'citadel-workspace-client-ts';
 import { connectionManager } from '@/lib/connection';
 import { useChatPeer, type ChatPerson } from '@/hooks/use-chat-peer';
 import { useTabIdentity } from '@/hooks/use-tab-identity';
@@ -28,6 +28,8 @@ import { OfflineKeptNode } from './OfflineKeptNode';
 import { shownServerLink, subscribeServerLink } from '@/lib/reconnect/server-link';
 import { loadKeptTree, useKeptTree, type KeptTree } from '@/hooks/use-kept-tree';
 import { shownNode, type ShownNode } from '@/lib/offline-tree';
+import { pluralLevelLabel } from '@/components/layout/sidebar/FocusedTree/level-labels';
+import { topLevelChildTypes } from '@/components/layout/sidebar/child-type-choice';
 
 interface WorkspaceViewProps {
   nodeId?: string | null;
@@ -64,8 +66,8 @@ export const WorkspaceView: React.FC<WorkspaceViewProps> = ({ nodeId: nodeParam 
   const workspaceName: string = state.workspace?.name || 'Your workspace';
   // A string, so an unrelated store change that rebuilds `nodes` leaves the callback below alone.
   const homeContent: string = useMemo((): string => getWorkspaceHomeContent(
-    workspaceName, state.workspace?.description ?? '', topLevelSpaces(state.nodes),
-  ), [workspaceName, state.workspace?.description, state.nodes]);
+    workspaceName, state.workspace?.description ?? '', topLevelSpaces(state.nodes), topLevelPlural(state.nodes, state.treeSchema),
+  ), [workspaceName, state.workspace?.description, state.nodes, state.treeSchema]);
   const getInitialContent: () => string = useCallback((): string => {
     if (node && isLeafNode) {
       return getDefaultChildNodeContent(node.name, node.description);
@@ -166,6 +168,12 @@ export const WorkspaceView: React.FC<WorkspaceViewProps> = ({ nodeId: nodeParam 
     />
   );
 };
+
+/** What those spaces are called: their own levels, or the ones the schema would allow. */
+function topLevelPlural(nodes: Record<string, DomainNode>, schema: TreeSchema | null): string {
+  const present: DomainNode[] = topLevelSpaces(nodes);
+  return pluralLevelLabel(present.length > 0 ? present.map((n: DomainNode) => n.entity_type) : topLevelChildTypes(schema));
+}
 
 /** The spaces directly under the workspace, by the sidebar's own rule. */
 function topLevelSpaces(nodes: Record<string, DomainNode>): DomainNode[] {

@@ -20,6 +20,7 @@ import { runAsyncSetup } from '@/lib/utils/async-utils';
 import { permissionSections, type PermissionSection } from './permission-sections';
 import { RoleBadge, GroupedPermissionTable } from './PermissionWidgets';
 import { ParentNodePermissionSection } from './PermissionNodeSections';
+import { pluralLevelLabel } from '@/components/layout/sidebar/FocusedTree/level-labels';
 
 /**
  * Main PermissionsSettingsTab component
@@ -121,7 +122,7 @@ export function PermissionsSettingsTab(): JSX.Element {
 
               {nodesWithChildren.length > 0 && (
                 <div>
-                  <h4 className="text-sm font-medium text-muted-foreground mb-2">Nodes</h4>
+                  <h4 className="text-sm font-medium text-muted-foreground mb-2">{pluralLevelLabel(nodesWithChildren.map((n: PermissionSection) => n.entityType))}</h4>
                   <Accordion type="multiple" className="w-full">
                     {nodesWithChildren.map((node) => (
                       <ParentNodePermissionSection
@@ -137,7 +138,7 @@ export function PermissionsSettingsTab(): JSX.Element {
               )}
 
               {nodesWithChildren.length === 0 && (
-                <p className="text-sm text-muted-foreground italic pl-2">No nodes in this workspace</p>
+                <p className="text-sm text-muted-foreground italic pl-2">No spaces in this workspace yet</p>
               )}
             </div>
           </AccordionContent>

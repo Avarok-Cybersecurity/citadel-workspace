@@ -44,7 +44,7 @@ describe('permission-constants', () => {
 
     it('groups permissions under readable headings', () => {
       expect(Object.keys(PERMISSION_CATEGORIES)).toEqual(
-        expect.arrayContaining(['Content', 'Messaging', 'Files', 'Nodes', 'Workspace']),
+        expect.arrayContaining(['Content', 'Messaging', 'Files', 'Spaces', 'Workspace']),
       );
     });
   });

@@ -15,6 +15,7 @@
  */
 import type { DomainLevel } from '@/lib/domain-path';
 import type { PermissionsLoad } from './use-loaded-permissions';
+import { midSentence } from '@/lib/level-text';
 
 /** One level on the path (lib/domain-path.ts), as the permission editor names it. */
 export type PermissionLevel = DomainLevel;
@@ -25,8 +26,8 @@ export type GrantSource =
   | { kind: 'inherited'; from: PermissionLevel }
   | { kind: 'none' };
 
-/** "Office HQ"; just the name when the kind is unknown. */
-export const levelPhrase = (level: PermissionLevel): string => [level.kind, level.name].filter(Boolean).join(' ');
+/** "the space HQ", for inside a sentence; just the name when the kind is unknown. */
+export const levelPhrase = (level: PermissionLevel): string => (level.kind ? `the ${midSentence(level.kind)} ${level.name}` : level.name);
 
 /** Every level answered; until then nothing is known about where a grant comes from. */
 export function allLoaded(

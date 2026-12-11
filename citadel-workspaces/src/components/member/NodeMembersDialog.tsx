@@ -7,7 +7,7 @@
  * is a sheet that may not be mounted. The people are the caller's: the sidebar hands over the rows it
  * already draws, the top bar its roster, which becomes rows through the same planner (use-member-rows),
  * so both show the same people in the same order with the same unread counts and presence. The title
- * comes from the live schema (members-section-label).
+ * is the one heading, Members (members-section-label).
  */
 import { useState } from 'react';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
