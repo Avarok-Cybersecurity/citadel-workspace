@@ -20,6 +20,8 @@ export interface PeerPollDeps {
   /** One round of peer checks; rejects with the agent's refusal. */
   check(): Promise<void>;
   currentCid(): Promise<bigint | null>;
+  /** False while this window was moved away from `cid`'s session (sessions/moved-away.ts): the agent would refuse. */
+  mayAsk(cid: bigint): boolean;
   activeSessions(): Promise<ActiveSessionsResult>;
   /** The poll has stopped because the agent no longer holds `cid`. */
   onSessionGone(cid: bigint): void;
@@ -58,6 +60,8 @@ export function startPeerPoll(deps: PeerPollDeps, intervalMs: number): PeerPoll 
     if (timer === null || inFlight || paused) return;
     inFlight = true;
     try {
+      const cid: bigint | null = await deps.currentCid();
+      if (cid !== null && !deps.mayAsk(cid)) return;
       await deps.check();
     } catch (error: unknown) {
       const cid: bigint | null = await goneCid(error);
