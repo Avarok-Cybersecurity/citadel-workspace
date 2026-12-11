@@ -53,7 +53,7 @@ export function useAdminStanding(): AdminStanding {
     controlPlaneBase,
   });
 
-  // A permission, not a role name: the same question TopBar's ring and the switcher's shield ask
+  // A permission, not a role name: the same question TopBar's account button and the switcher's shield ask
   // (ManageRoles), plus the workspace's own settings, so nobody is an administrator in two
   // places and not in the third.
   return { isAdmin: managesRoles || configuresWorkspace, canEditWorkspace, billingSlug, api };

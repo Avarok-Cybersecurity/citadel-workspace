@@ -32,7 +32,6 @@ import { useSelfName, type SelfName } from "@/hooks/use-self-name";
 import { DisconnectLoadingModal } from "@/components/LoadingModal";
 import { ReportABugMenuItem } from "@/components/bug-report/ReportABugMenuItem";
 import { ThemeToggleMenuItem } from "@/components/theme/ThemeToggleMenuItem";
-import { cn } from "@/lib/utils";
 import { useSessionExit } from './use-session-exit';
 
 interface TopBarProps {
@@ -70,7 +69,7 @@ export const TopBar = ({ currentWorkspace }: TopBarProps): JSX.Element => {
   const avatarUrl: string | undefined = state.currentUser?.avatarUrl;
 
   // ManageRoles: an administrator is someone who manages people's roles. A known yes only,
-  // since the ring claims it (see confirms).
+  // since its name claims it (see confirms).
   const isAdmin: boolean = useOwnStanding();
 
   return (
@@ -138,10 +137,7 @@ export const TopBar = ({ currentWorkspace }: TopBarProps): JSX.Element => {
               title={isAdmin ? "Workspace administrator" : undefined}
               data-testid="user-avatar-button"
             >
-              <Avatar className={cn(
-                "h-[34px] w-[34px] border border-border",
-                isAdmin && "ring-2 ring-warning ring-offset-1 ring-offset-background"
-              )}>
+              <Avatar className="h-[34px] w-[34px] border border-border">
                 {/* NOT decorative. This avatar is the entire content of the
                     account-menu button, and Radix unmounts the initials
                     fallback once a real picture loads — so setting a profile

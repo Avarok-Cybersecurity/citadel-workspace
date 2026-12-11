@@ -18,6 +18,7 @@ import DeviceSettings from '@/pages/DeviceSettings';
 import { sectionFromParam } from '@/lib/settings/sections';
 import { eventEmitter } from '@/lib/event-emitter';
 import { applyAppearanceSettings, loadAppearanceSettings } from '@/lib/appearance-settings';
+import { setSelectedUser } from '@/lib/tab-context';
 import { setTreeSchema } from '@/lib/entity-type-registry';
 import { WORKSPACE_ROOT_ID } from '@/lib/workspace-constants';
 import { treeNode } from './scenarios-screens.jsx';
@@ -29,6 +30,8 @@ const STANDINGS = {
   admin: { signedIn: true, isAdmin: true, canEditWorkspace: false, offersBilling: false },
   member: { signedIn: true, isAdmin: false, canEditWorkspace: false, offersBilling: false },
 };
+/** What the server grants each of them on the workspace: the workspace menu's admin rows ask this. */
+const GRANTS = { owner: ['ManageRoles', 'EditWorkspaceConfig', 'UpdateWorkspace'], admin: ['ManageRoles'], member: [] };
 const config = (type, label, plural, icon) => ({ type_name: type, icon, label, plural_label: plural, name_placeholder: '', description_placeholder: '' });
 const SCHEMA = { rules: [{ parent_type: 'Workspace', allowed_child_types: ['Space'] }, { parent_type: 'Space', allowed_child_types: ['Space'] }], entity_type_configs: [config('Workspace', 'Workspace', 'Workspaces', 'building-2'), config('Space', 'Space', 'Spaces', 'folder')] };
 const listed = (node, members) => ({ ...node, members });
@@ -58,8 +61,11 @@ export function SettingsWorld({ as, route, children }) {
   useAppFontSize();
   useEffect(() => {
     setTreeSchema(SCHEMA);
+    // Whose answers these are: the permissions service drops one for anybody but the signed-in person.
+    void setSelectedUser({ selectedUsername: me.username });
     const send = () => {
       eventEmitter.emit('workspace:roles', { answer: { Roles: ROLE_TABLE } });
+      eventEmitter.emit('user:permissions:loaded', { userId: me.username, domainId: WORKSPACE_ROOT_ID, role: me.roleId, permissions: GRANTS[as] });
       eventEmitter.emit('members:loaded', { members: SETTINGS_PEOPLE, domainId: WORKSPACE_ROOT_ID, connection: { cid: 1n, request_id: 'settings' }, accessVia: {} });
     };
     // Again and again: a section mounts when it is opened, and asks once it is there.

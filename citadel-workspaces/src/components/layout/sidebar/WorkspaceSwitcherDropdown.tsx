@@ -47,7 +47,7 @@ export function WorkspaceSwitcherDropdown({
     <DropdownMenuContent
       align="start"
       sideOffset={0}
-      className="w-[var(--radix-dropdown-menu-trigger-width)] bg-background border border-border shadow-xl shadow-black/40 animate-slide-down"
+      className="w-[var(--radix-dropdown-menu-trigger-width)] min-w-[272px] bg-background border border-border shadow-xl shadow-black/40 animate-slide-down"
       style={{ "--trigger-width": "var(--radix-dropdown-menu-trigger-width)" } as React.CSSProperties}
     >
       {adminRows}

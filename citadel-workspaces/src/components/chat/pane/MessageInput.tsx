@@ -204,7 +204,7 @@ export const MessageInput: React.ForwardRefExoticComponent<MessageInputProps & R
               {destinationEndToEnd
                 ? <Lock className="mt-[2px] h-[12px] w-[12px] shrink-0" aria-hidden="true" data-kept="end-to-end" />
                 : <Server className="mt-[2px] h-[12px] w-[12px] shrink-0" aria-hidden="true" data-kept="server" />}
-              <span className="min-w-0">{fileDestination}</span>
+              <span className="min-w-0 text-balance">{fileDestination}</span>
             </p>
           )}
         </div>

@@ -87,7 +87,7 @@ export const WorkspaceSwitcher = ({ workspaceName, adminRows = null }: Workspace
             // container by exactly the toggle's width. At 375px that pushed the
             // chevron 56px into the controls on the right, painting it over
             // them. flex-1 asks for the space that is actually left.
-            className="group flex min-h-[44px] min-w-0 flex-1 items-center gap-[8px] rounded-[10px] bg-transparent py-[4px] pl-[4px] pr-[2px] md:gap-[10px] md:pr-[8px] transition-colors hover:bg-foreground/5 md:min-h-[38px] md:flex-initial"
+            className="group flex min-h-[44px] min-w-0 flex-1 items-center gap-[8px] rounded-[10px] bg-transparent py-[4px] pl-[4px] pr-[2px] md:gap-[10px] md:pr-[8px] transition-colors hover:bg-foreground/5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring md:min-h-[38px] md:flex-initial"
             // Addressable by name. Two specs looked for `workspace-switcher`
             // and `workspace-name`; neither existed, so their preferred lookup
             // spent three seconds matching nothing on every run before falling

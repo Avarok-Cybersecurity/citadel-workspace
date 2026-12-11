@@ -67,7 +67,7 @@ export function FirstScreen({ accounts, onSignIn, onSignInAs, onCreateAccount }:
         )}
 
         {/* One filled button on a new device; with accounts listed, the cards lead and both of these are quiet. */}
-        <div className="flex flex-wrap justify-center gap-[8px]">
+        <div className="flex flex-wrap justify-center gap-[8px] max-[380px]:flex-col">
           <Button onClick={onSignIn} data-testid="sign-in-button" variant={returning ? 'secondary' : 'default'} className="h-[44px] rounded-[10px] px-[20px] text-[14px] font-semibold">
             {returning ? 'Use another account' : 'Sign in'}
           </Button>

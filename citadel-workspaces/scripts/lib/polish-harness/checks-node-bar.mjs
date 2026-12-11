@@ -164,7 +164,24 @@ async function everyActionIsInReach({ page, url, viewport }) {
   }
 }
 
+/** On a tablet a space's faces gave way to nothing and its name lost its end: "Platform reliabil…". */
+async function aTabletShowsTheWholeName({ page, url, viewport }) {
+  if (viewport.width < PHONE_PX) return;
+  await page.setViewportSize({ width: 768, height: 1024 });
+  // The app's own root font (14px); at this harness's 16px the name is wider than the bar.
+  await page.addInitScript(() => document.addEventListener('DOMContentLoaded', () => { document.documentElement.style.fontSize = '14px'; }));
+  await page.goto(`${url('space-day')}&tab=chat&node=rel`);
+  await barIsMeasured(page);
+  const cut = await page.getByTestId('breadcrumb-current').evaluate((el) => {
+    const text = document.createRange();
+    text.selectNodeContents(el);
+    return text.getBoundingClientRect().width - el.getBoundingClientRect().width;
+  });
+  assert.ok(cut <= 0, `at 768px the name is ${cut.toFixed(2)}px short of its text, so its end is an ellipsis`);
+}
+
 export const NODE_BAR_CHECKS = {
+  aTabletShowsTheWholeName,
   everyActionIsInReach,
   ...Object.fromEntries(ROOMS.map((room) => [`theNameKeepsItsRoom:${room}`, theNameKeepsItsRoom(room)])),
   theComposerSitsOnTheKeyboard,

@@ -10,6 +10,8 @@ import type { SettingsSection } from '@/lib/settings/sections';
 import { useAdminStanding, type AdminStanding } from './use-admin-standing';
 
 const ROW: string = 'min-h-[44px] cursor-pointer gap-3 pl-3 text-foreground focus:bg-primary-accent/15 focus:text-foreground';
+/** As wide as the tiles and pictures in the rows below, so every name in the menu starts at one edge. */
+const ICON: string = 'h-4 w-8 shrink-0';
 
 interface AdminRowsProps {
   canEditWorkspace: boolean;
@@ -23,16 +25,16 @@ export function AdminRows({ canEditWorkspace, offersBilling, onAsk }: AdminRowsP
     <>
       {/* Who is here, and what each role can do, workspace-wide. */}
       <DropdownMenuItem className={ROW} onSelect={(): void => onAsk('members')} data-testid="open-members-and-roles">
-        <Users className="h-4 w-4 shrink-0" aria-hidden="true" />Members and roles
+        <Users className={ICON} aria-hidden="true" />Members and roles
       </DropdownMenuItem>
       {canEditWorkspace && (
         <DropdownMenuItem className={ROW} onSelect={(): void => onAsk('general')} data-testid="open-workspace-settings">
-          <Building2 className="h-4 w-4 shrink-0" aria-hidden="true" />Workspace settings
+          <Building2 className={ICON} aria-hidden="true" />Workspace settings
         </DropdownMenuItem>
       )}
       {offersBilling && (
         <DropdownMenuItem className={ROW} onSelect={(): void => onAsk('billing')} data-testid="open-billing-settings">
-          <CreditCard className="h-4 w-4 shrink-0" aria-hidden="true" />Plan and billing
+          <CreditCard className={ICON} aria-hidden="true" />Plan and billing
         </DropdownMenuItem>
       )}
       <DropdownMenuSeparator />
