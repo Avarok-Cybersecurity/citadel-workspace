@@ -1,0 +1,88 @@
+# Are our relay servers working, seen from outside them? Every 15 minutes `relay` sends bytes
+# through each server over UDP, TCP and TLS, and between two callers on different servers
+# (deploy/turn/probe). Once a day `daily` checks that no relay can be used to reach a service of
+# ours or an inside address, and that coturn has no newer release than the one we run.
+#
+# THE ALERT is one issue per job (deploy/turn/alert.sh): opened by the first failed run, commented
+# on while it lasts, closed by the first that passes. The Worker's own every-minute check
+# (deploy/tenant-worker/control/turn/check.mjs) is what takes a server out of members' lists; this
+# one is for people, and covers UDP, which a Worker cannot send. GitHub's runners have no IPv6:
+# deploy/turn/README.md "IPv6".
+#
+# The probes need nothing installed: the runner's own Node (20 or later) runs them.
+#
+# The relays are checked once TURN_POOL in deploy/tenant-worker/wrangler.toml lists any; until then
+# no member is given them.
+name: TURN check
+
+on:
+  schedule:
+    - cron: '7,22,37,52 * * * *'
+    - cron: '41 6 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+env:
+  GH_TOKEN: ${{ github.token }}
+  RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+
+jobs:
+  relay:
+    if: github.event.schedule != '41 6 * * *'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    concurrency:
+      group: turn-check-relay
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+      - name: Is any relay in use
+        id: pool
+        run: |
+          if grep -qx 'TURN_POOL = "\[\]"' deploy/tenant-worker/wrangler.toml; then echo "used=no"; else echo "used=yes"; fi >> "$GITHUB_OUTPUT"
+      - name: Relay through every server
+        if: steps.pool.outputs.used == 'yes'
+        env:
+          TURN_SECRET_TURN1: ${{ secrets.TURN_SECRET_TURN1 }}
+          TURN_SECRET_TURN2: ${{ secrets.TURN_SECRET_TURN2 }}
+        run: |
+          # A second try, so one bad moment between GitHub and a server wakes nobody.
+          timeout 3m node deploy/turn/probe/cli.mjs relay || { sleep 20; timeout 3m node deploy/turn/probe/cli.mjs relay; }
+      - name: Open the alert
+        if: failure()
+        run: deploy/turn/alert.sh failing "TURN relay check failing" "$RUN_URL failed. What to do is in deploy/turn/README.md, \"When a check fails\"."
+      - name: Close the alert
+        if: success() && steps.pool.outputs.used == 'yes'
+        run: deploy/turn/alert.sh passing "TURN relay check failing" "$RUN_URL passed."
+
+  daily:
+    if: github.event.schedule != '7,22,37,52 * * * *'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    concurrency:
+      group: turn-check-daily
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+      - name: coturn has no newer release
+        run: |
+          ours="$(deploy/turn/server/build-coturn.sh version)"
+          newest="$(gh api repos/coturn/coturn/releases/latest --jq .tag_name)"
+          [ "$ours" = "$newest" ] || { echo "::error::coturn $newest is out and the relays run $ours: read its notes, then deploy/turn/server/build-coturn.sh"; exit 1; }
+      - name: Nothing of ours is reachable through a relay
+        if: success() || failure()
+        env:
+          TURN_SECRET_TURN1: ${{ secrets.TURN_SECRET_TURN1 }}
+          TURN_SECRET_TURN2: ${{ secrets.TURN_SECRET_TURN2 }}
+        run: |
+          if grep -qx 'TURN_POOL = "\[\]"' deploy/tenant-worker/wrangler.toml; then exit 0; fi
+          timeout 5m node deploy/turn/probe/cli.mjs closed
+      - name: Open the alert
+        if: failure()
+        run: deploy/turn/alert.sh failing "TURN daily check failing" "$RUN_URL failed. What to do is in deploy/turn/README.md, \"When a check fails\"."
+      - name: Close the alert
+        if: success()
+        run: deploy/turn/alert.sh passing "TURN daily check failing" "$RUN_URL passed."
