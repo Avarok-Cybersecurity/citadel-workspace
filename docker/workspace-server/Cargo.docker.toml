@@ -54,17 +54,17 @@ cdoc-crdt = { git = "https://github.com/Avarok-Cybersecurity/citadel-docs", rev 
 # Secondary package (for dev purposes, use the local path at ./citadel-internal-service)
 
 # Avarok deps
-citadel_sdk = { git = "https://github.com/Avarok-Cybersecurity/Citadel-Protocol", rev = "d6d02d40" }
+citadel_sdk = { git = "https://github.com/Avarok-Cybersecurity/Citadel-Protocol", rev = "2c51348b" }
 # citadel-workspace-types declares this as a dev-dependency (the credential-mirror
 # guard reads the SDK's real constants). Cargo parses EVERY dependency table when
 # it loads a workspace member's manifest, dev-dependencies included, so a missing
 # entry here fails the manifest outright — `cargo clippy` never starts and the
 # production server image cannot be built at all.
-citadel_user = { git = "https://github.com/Avarok-Cybersecurity/Citadel-Protocol", rev = "d6d02d40" }
-citadel_types = { git = "https://github.com/Avarok-Cybersecurity/Citadel-Protocol", rev = "d6d02d40" }
-citadel_logging = { git = "https://github.com/Avarok-Cybersecurity/Citadel-Protocol", rev = "d6d02d40" }
+citadel_user = { git = "https://github.com/Avarok-Cybersecurity/Citadel-Protocol", rev = "2c51348b" }
+citadel_types = { git = "https://github.com/Avarok-Cybersecurity/Citadel-Protocol", rev = "2c51348b" }
+citadel_logging = { git = "https://github.com/Avarok-Cybersecurity/Citadel-Protocol", rev = "2c51348b" }
 # The SDK's runtime shim; MUST match the root Cargo.toml this file replaces.
-citadel_io = { git = "https://github.com/Avarok-Cybersecurity/Citadel-Protocol", rev = "d6d02d40", default-features = false }
+citadel_io = { git = "https://github.com/Avarok-Cybersecurity/Citadel-Protocol", rev = "2c51348b", default-features = false }
 
 # Avarok deps (for dev purposes, use the local path at ../Citadel-Protocol)
 #citadel_sdk = { path = "../Citadel-Protocol/citadel_sdk" }
@@ -100,8 +100,9 @@ chrono = { version = "0.4.34", features = ["serde"] }
 # with quinn-proto 0.11.20+ or quinn 0.12 (see https://github.com/Avarok-Cybersecurity/quinn).
 [patch.crates-io]
 quinn-proto = { git = "https://github.com/Avarok-Cybersecurity/quinn", rev = "5413bbaa53a1df59b25b75da5f572369a0c811f7" }
+# citadel-wtransport, our published copy:
 # wtransport 0.7.2 plus the upstream fixes for BiagioFesta/wtransport#331 and #327: the server
 # misread a client SETTINGS frame split around the CONNECT stream and closed with
 # H3_EXCESSIVE_LOAD. Why, and when to drop it: the root Cargo.toml.
-wtransport = { git = "https://github.com/Avarok-Cybersecurity/wtransport", rev = "07c803a0e5e309805e560d329ba2bc960660ac2e" }
-wtransport-proto = { git = "https://github.com/Avarok-Cybersecurity/wtransport", rev = "07c803a0e5e309805e560d329ba2bc960660ac2e" }
+citadel-wtransport = { git = "https://github.com/Avarok-Cybersecurity/wtransport", rev = "80f9279f39442206f355871cd0d3b03af9bb6819" }
+citadel-wtransport-proto = { git = "https://github.com/Avarok-Cybersecurity/wtransport", rev = "80f9279f39442206f355871cd0d3b03af9bb6819" }
