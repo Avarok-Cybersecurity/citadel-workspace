@@ -5,7 +5,7 @@ import { useNavigate } from 'react-router-dom';
 import type { NavigateFunction } from 'react-router';
 import { P2PMessengerManager } from '@/lib/p2p';
 import { connectionManager } from '@/lib/connection';
-import { isSelfConversation } from '@/lib/scratchpad/self-conversation';
+import { listedConversations, type ListedConversation } from '@/lib/p2p/conversation-summary';
 import { p2pRegistrationService, type Peer } from '@/lib/p2p-registration-service';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { MemberAvatar } from '@/components/shared/MemberAvatar';
@@ -32,21 +32,22 @@ export function P2PPeerList({ onSelectPeer, selectedPeerCid }: P2PPeerListProps)
   const messenger: P2PMessengerManager = P2PMessengerManager.getInstance();
 
   const loadPeers: () => void = useCallback((): void => {
-    // The scratchpad is your own row in the members list, not a contact here (lib/scratchpad).
-    const own: bigint | undefined = connectionManager.getConnectionInfo()?.cid;
-    const conversations: P2PConversation[] = messenger.getAllConversations().filter((c: P2PConversation): boolean => !isSelfConversation(own, c.peerCid));
+    // Which conversations exist and how recent each is: the agent's account (conversation-summary.ts),
+    // which also leaves out your own, the scratchpad (lib/scratchpad). The preview is the newest
+    // message this window holds, when it holds one.
+    const own: bigint | null = connectionManager.getConnectionInfo()?.cid ?? null;
     const { allPeers } = p2pRegistrationService.getPeers();
-    const peerList: ConversationPeerRow[] = conversations.map(conv => {
-      const lastMessage: P2PMessage = conv.messages[conv.messages.length - 1];
-      const peerCidStr: string = conv.peerCid.toString();
+    const peerList: ConversationPeerRow[] = listedConversations(messenger.getAllConversations(), own).map((listed: ListedConversation): ConversationPeerRow => {
+      const conv: P2PConversation | undefined = messenger.getConversation(listed.peerCid);
+      const lastMessage: P2PMessage | undefined = conv?.messages[conv.messages.length - 1];
       return {
-        cid: peerCidStr,
-        name: conversationPeerName(conv.peerCid, conv.peerUsername, allPeers),
-        username: conversationPeerUsername(conv.peerCid, conv.peerUsername, allPeers),
-        isConnected: messenger.isConnected(conv.peerCid),
-        unreadCount: conv.unreadCount,
+        cid: listed.peerCid.toString(),
+        name: conversationPeerName(listed.peerCid, conv?.peerUsername, allPeers),
+        username: conversationPeerUsername(listed.peerCid, conv?.peerUsername, allPeers),
+        isConnected: messenger.isConnected(listed.peerCid),
+        unreadCount: listed.unread,
         lastMessage: lastMessage?.content,
-        lastMessageTime: lastMessage?.timestamp
+        lastMessageTime: listed.lastMessageTime
       };
     });
 

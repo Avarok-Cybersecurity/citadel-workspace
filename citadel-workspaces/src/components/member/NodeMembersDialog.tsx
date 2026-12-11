@@ -4,8 +4,10 @@
  *
  * Self-contained: it holds the edit, remove and permissions modals its rows open, so a caller only
  * says whether it is open. It does not wait for the sidebar to hear an event -- on a phone the sidebar
- * is a sheet that may not be mounted. The list is the caller's (useDomainMembers), so both callers
- * show the same people in the same order, and the title comes from the live schema (members-section-label).
+ * is a sheet that may not be mounted. The people are the caller's: the sidebar hands over the rows it
+ * already draws, the top bar its roster, which becomes rows through the same planner (use-member-rows),
+ * so both show the same people in the same order with the same unread counts and presence. The title
+ * comes from the live schema (members-section-label).
  */
 import { useRef, useState, type MutableRefObject } from 'react';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
@@ -17,7 +19,8 @@ import { useMemberActionBlocks } from '@/components/layout/sidebar/use-member-ac
 import type { MemberActionBlocks } from '@/components/layout/sidebar/member-actions-gate';
 import { useMemberChatOpener, type MemberChatOpener } from '@/components/layout/sidebar/use-member-chat-opener';
 import { useMemberFilesOpener, type MemberFilesOpener } from '@/components/layout/sidebar/use-member-files-opener';
-import { useRegisteredPeers } from '@/hooks/use-registered-peers';
+import { useMemberRows, type MemberRows } from '@/components/layout/sidebar/use-member-rows';
+import type { MemberRow } from '@/components/layout/sidebar/use-member-dedupe';
 import { useLevelName } from '@/hooks/use-level-name';
 import { useWorkspace } from '@/contexts/WorkspaceContext';
 import { WORKSPACE_ROOT_ID } from '@/lib/workspace-constants';
@@ -25,55 +28,62 @@ import type { WorkspaceMember } from '@/types/workspace-entities';
 
 type MemberAction = 'edit' | 'remove' | 'permissions';
 
+/** Rows already planned, or only a roster to plan them from. */
+type DialogPeople = MemberRows | { readonly members: readonly WorkspaceMember[] };
+
 interface NodeMembersDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   /** The level on screen; null is the workspace itself. */
   nodeId: string | null;
-  members: readonly WorkspaceMember[];
+  people: DialogPeople;
   title: string;
 }
 
-interface MemberRowsProps {
+interface RowListProps {
   nodeId: string | null;
-  members: readonly WorkspaceMember[];
+  people: MemberRows;
   onClose: () => void;
   onAction: (member: WorkspaceMember, action: MemberAction) => void;
 }
 
 /** Mounted only while the dialog is open, so the contacts it asks for are not fetched for a closed one. */
-function MemberRows({ nodeId, members, onClose, onAction }: MemberRowsProps): JSX.Element {
+function RosterRowList({ members, ...list }: Omit<RowListProps, 'people'> & { members: readonly WorkspaceMember[] }): JSX.Element {
+  const { state } = useWorkspace();
+  return <RowList {...list} people={useMemberRows(members, state.currentUser?.username)} />;
+}
+
+function RowList({ nodeId, people, onClose, onAction }: RowListProps): JSX.Element {
   const { state } = useWorkspace();
   const currentUsername: string | undefined = state.currentUser?.username;
-  const { registeredPeers } = useRegisteredPeers();
   const blocks: MemberActionBlocks = useMemberActionBlocks(nodeId ?? WORKSPACE_ROOT_ID);
   const nameOfLevel: (levelId: string) => string = useLevelName();
-  const openChatWith: MemberChatOpener = useMemberChatOpener(currentUsername, registeredPeers);
-  const openFilesOf: MemberFilesOpener = useMemberFilesOpener(currentUsername, registeredPeers);
+  const openChatWith: MemberChatOpener = useMemberChatOpener(currentUsername, people.contacts);
+  const openFilesOf: MemberFilesOpener = useMemberFilesOpener(currentUsername, people.contacts);
   // Opening a chat leaves the dialog: the chat is what the click was for.
   const withClose = (open: (() => void) | null): (() => void) | null =>
     open === null ? null : (): void => { onClose(); open(); };
   return (
     <div className="space-y-2">
-      {members.map((member: WorkspaceMember) => (
+      {people.rows.map((row: MemberRow) => (
         <AllMembersRow
-          key={member.id}
-          member={member}
+          key={row.member.id}
+          row={row}
           currentUsername={currentUsername}
           blocks={blocks}
           nameOfLevel={nameOfLevel}
-          onManagePermissions={() => onAction(member, 'permissions')}
-          onEditMember={() => onAction(member, 'edit')}
-          onRemoveMember={() => onAction(member, 'remove')}
-          onOpenChat={withClose(openChatWith(member))}
-          onOpenFiles={withClose(openFilesOf(member))}
+          onManagePermissions={() => onAction(row.member, 'permissions')}
+          onEditMember={() => onAction(row.member, 'edit')}
+          onRemoveMember={() => onAction(row.member, 'remove')}
+          onOpenChat={withClose(openChatWith(row.member))}
+          onOpenFiles={withClose(openFilesOf(row.member))}
         />
       ))}
     </div>
   );
 }
 
-export function NodeMembersDialog({ open, onOpenChange, nodeId, members, title }: NodeMembersDialogProps): JSX.Element {
+export function NodeMembersDialog({ open, onOpenChange, nodeId, people, title }: NodeMembersDialogProps): JSX.Element {
   const [acting, setActing] = useState<{ member: WorkspaceMember; action: MemberAction } | null>(null);
   // Radix returns focus only to a DialogTrigger, and both openers are plain buttons, so closing left
   // focus on nothing. The element focused when it opened gets it back.
@@ -91,7 +101,9 @@ export function NodeMembersDialog({ open, onOpenChange, nodeId, members, title }
         <DialogContent className="max-w-2xl border-border" data-testid="node-members-dialog" onOpenAutoFocus={rememberOpener} onCloseAutoFocus={returnFocus}>
           <DialogHeader><DialogTitle className="text-foreground">{title}</DialogTitle></DialogHeader>
           <ScrollArea className="max-h-[60vh]">
-            <MemberRows nodeId={nodeId} members={members} onClose={() => onOpenChange(false)} onAction={act} />
+            {'rows' in people
+              ? <RowList nodeId={nodeId} people={people} onClose={() => onOpenChange(false)} onAction={act} />
+              : <RosterRowList nodeId={nodeId} members={people.members} onClose={() => onOpenChange(false)} onAction={act} />}
           </ScrollArea>
         </DialogContent>
       </Dialog>

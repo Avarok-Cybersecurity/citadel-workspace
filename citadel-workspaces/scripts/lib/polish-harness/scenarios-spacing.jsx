@@ -2,6 +2,7 @@
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { WorkspaceProvider } from '@/contexts/WorkspaceContext';
 import { AllMembersRow } from '@/components/layout/sidebar/AllMembersRow';
+import { sidebarPeople } from '@/components/layout/sidebar/use-member-dedupe';
 import { GroupFileShareCard } from '@/components/chat/GroupFileShareCard';
 import { VFSInspectorSheet } from '@/components/file-manager/VFSInspector';
 import { NO_ACTIONS } from './scenarios-file-manager.jsx';
@@ -15,13 +16,15 @@ const STATE = {
 const LONG = 'a-very-long-person-name-that-does-not-break-anywhere-at-all';
 
 function AllMembers() {
+  // A contact, so the dialog's row draws the presence dot on the avatar as the sidebar's does.
+  const ADA_AS_CONTACT = { cid: '7', username: 'ada', displayName: 'Ada Lovelace', isOnline: true, isConnected: true, connectionPath: null };
   const member = (username, extra) => ({ id: username, username, displayName: username, role: 'admin', ...extra });
   return (
     <WorkspaceProvider state={STATE}>
       <TooltipProvider>
         <div style={{ width: 320, padding: 8 }}>
-          {[member('ada', { displayName: 'Ada Lovelace' }), member(LONG, { email: `${LONG}@example-company-with-a-long-name.example.org`, title: 'Principal Engineer, Platform Reliability' })].map((m) => (
-            <AllMembersRow key={m.id} member={m} currentUsername="me" blocks={BLOCKS} nameOfLevel={(id) => id} onManagePermissions={NOTHING} onEditMember={NOTHING} onRemoveMember={NOTHING} onOpenChat={NOTHING} onOpenFiles={NOTHING} />
+          {sidebarPeople({ members: [member('ada', { displayName: 'Ada Lovelace' }), member(LONG, { email: `${LONG}@example-company-with-a-long-name.example.org`, title: 'Principal Engineer, Platform Reliability' })], contacts: [ADA_AS_CONTACT], chats: [], groups: [], currentUsername: 'me', selfCid: null }).allMembers.map((row) => (
+            <AllMembersRow key={row.member.id} row={row} currentUsername="me" blocks={BLOCKS} nameOfLevel={(id) => id} onManagePermissions={NOTHING} onEditMember={NOTHING} onRemoveMember={NOTHING} onOpenChat={NOTHING} onOpenFiles={NOTHING} />
           ))}
         </div>
       </TooltipProvider>

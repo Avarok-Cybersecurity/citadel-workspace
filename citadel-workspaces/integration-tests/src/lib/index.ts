@@ -89,6 +89,9 @@ export {
   reconnectViaClaimSession,
   verifyConnectedBadgeInModal,  // Verify "Connected" badge in Peer Discovery modal
   closePeerDiscoveryModal,      // Close Peer Discovery modal
+  peerRow,                      // The sidebar row that addresses a person (member or Conversations row)
+  contactRow,                   // That row, only while they are a contact
+  withPersonShown,              // Run a check with that row findable: opens "View all" past the sidebar's five
 } from './p2p.js';
 export type { P2PRegisterOptions } from './p2p.js';
 

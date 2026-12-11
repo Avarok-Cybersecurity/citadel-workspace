@@ -13,3 +13,4 @@ export * from './registration.js';
 export * from './conversation.js';
 export * from './connection.js';
 export * from './session.js';
+export * from './peer-row.js';

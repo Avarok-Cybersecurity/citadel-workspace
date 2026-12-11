@@ -61,7 +61,7 @@ export function NodeMemberGroup({ nodeId, roster, availablePx }: NodeMemberGroup
         availablePx={availablePx}
         onOpen={() => setOpen(true)}
       />
-      <NodeMembersDialog open={open} onOpenChange={setOpen} nodeId={nodeId} members={roster.members} title={nodeMembersLabel(nodeId === null ? undefined : state.nodes[nodeId])} />
+      <NodeMembersDialog open={open} onOpenChange={setOpen} nodeId={nodeId} people={{ members: roster.members }} title={nodeMembersLabel(nodeId === null ? undefined : state.nodes[nodeId])} />
     </>
   );
 }

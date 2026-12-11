@@ -6,6 +6,7 @@ import type { Page } from 'playwright';
 import { sleep } from '../utils.js';
 import { waitForWorkspaceLoaded, closeAnyModals } from '../modals.js';
 import { takeScreenshot } from '../screenshots.js';
+import { peerRow, withPersonShown } from './peer-row.js';
 import { UxIssueTracker } from '../ux-tracker.js';
 import { isVisibleWithin } from '../utils.js';
 
@@ -68,18 +69,23 @@ export async function openConversation(
     // The header and peer list are siblings within SidebarGroup, not parent-child
     // So we need to find the SidebarGroup containing the section header, then search within it
 
-    // Strategy 2, tried first: the peer's own contact row, by its test id --
-    // the one row that opens the conversation.
+    // Strategy 2, tried first: the row that addresses the peer (peer-row.ts) --
+    // a member row carrying the chat, or a Conversations row.
     //
     // This walked into a group headed "CONNECTED PEERS", a heading the app
     // deliberately stopped using when the members list was given one noun. The
     // strategy has therefore been dead, and every conversation opened through
     // one of the others -- silently, since a strategy that finds nothing just
     // falls through to the next.
-    const peerInConnected = page.getByTestId(`peer-row-${peerUsername}`).first();
-    if (await isVisibleWithin(peerInConnected, 500)) {
+    // Past the sidebar's first five they are in "View all": opening their chat there closes it.
+    const opened: boolean = await withPersonShown(page, peerUsername, async (): Promise<boolean> => {
+      const row = peerRow(page, peerUsername).first();
+      if (!(await isVisibleWithin(row, 500))) return false;
+      await row.click();
+      return true;
+    });
+    if (opened) {
       console.log(`  Found ${peerUsername} in the sidebar peer list`);
-      await peerInConnected.click();
       await sleep(2000);
       await waitForChatReady(page, peerUsername);
       await takeScreenshot(page, `${username}_conversation_opened`);

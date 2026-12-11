@@ -100,7 +100,7 @@ describe('a peer row that is the open conversation', () => {
     render(
       <MemoryRouter>
         <SidebarProvider>
-        <PeerListRow
+        <PeerListRow isContact
           cid="42"
           username="bob"
           displayName="bob"
