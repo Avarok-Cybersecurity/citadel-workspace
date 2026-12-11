@@ -10,7 +10,7 @@ import type { TodayEvent } from '../catch-up';
 const HOUR: bigint = 3_600_000n;
 const chip = (id: string, title: string | null, hour: number | null, more: Partial<Chip> = {}): Chip => ({
   id, entryKey: id, title, origin: 'own', fromNode: null, linked: false, cancelled: false, zone: 'UTC',
-  span: hour === null ? { kind: 'all_day' } : { kind: 'timed', startMs: BigInt(hour) * HOUR, endMs: BigInt(hour + 1) * HOUR, fromMinute: hour * 60, toMinute: hour * 60 + 60 },
+  span: hour === null ? { kind: 'all_day' } : { kind: 'timed', startMs: BigInt(hour) * HOUR, endMs: BigInt(hour + 1) * HOUR, fromMinute: hour * 60, toMinute: hour * 60 + 60, beganEarlier: false, endsLater: false },
   ...more,
 });
 
