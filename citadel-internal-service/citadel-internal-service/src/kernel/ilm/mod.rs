@@ -30,6 +30,7 @@ mod own_sync;
 mod queues;
 mod refusal;
 mod registry;
+mod rising;
 mod roster;
 mod roster_io;
 pub(crate) mod sending;

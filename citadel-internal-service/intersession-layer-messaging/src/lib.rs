@@ -52,7 +52,7 @@ pub use frame::{
     CapabilityEvidence, CompressionPlan, FrameExtensions, InboundFrame, OutboundFrame,
 };
 pub use negotiation::{PIGGYBACK_ACK_EVERY, PIGGYBACK_ACK_WINDOW};
-pub use numbering::Numbering;
+pub use numbering::{Numbering, RISING_KEYS};
 pub use options::IlmOptions;
 #[cfg(feature = "testing")]
 pub mod message_tracker;

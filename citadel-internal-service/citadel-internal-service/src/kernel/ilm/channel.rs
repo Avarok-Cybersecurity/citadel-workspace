@@ -11,7 +11,7 @@ use uuid::Uuid;
 
 /// The agent's [`BackendChannel`]: no socket, no reply matching, no deadline --
 /// the agent answers its own store directly, as the browser's request would be
-/// answered on arrival.
+/// answered on arrival. Counters are only ever raised (rising.rs).
 #[derive(Clone)]
 pub(crate) struct AgentChannel {
     io: Arc<dyn HostIo>,
@@ -30,7 +30,12 @@ impl BackendChannel for AgentChannel {
         request: InternalServiceRequest,
         _request_id: Uuid,
     ) -> Result<InternalServiceResponse, BackendError<WrappedMessage>> {
-        Ok(self.io.local_db(request).await)
+        match super::rising::account_of(&request) {
+            Some(cid) => super::rising::answer(self.io.clone(), cid, request)
+                .await
+                .map_err(BackendError::StorageError),
+            None => Ok(self.io.local_db(request).await),
+        }
     }
 
     fn set_aside(&self, cid: u64, queue: QueueKind, peer_cid: Option<u64>) {

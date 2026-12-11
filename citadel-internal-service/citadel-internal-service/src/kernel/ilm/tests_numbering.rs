@@ -2,6 +2,10 @@
 //! a peer would wait for (intersession-layer-messaging `numbering.rs`).
 
 use super::*;
+use citadel_internal_service_connector::messenger::backend::{
+    stored_key, BackendChannel, OUTBOUND_MESSAGE_PREFIX,
+};
+use intersession_layer_messaging::RISING_KEYS;
 
 /// Whatever is sent -- a message, a receipt, an edit, a reaction -- goes to the peer and to the
 /// account's other devices, and each of those rows is in the store before the count of it is.
@@ -66,4 +70,79 @@ async fn a_start_whose_store_never_answers_fails_and_says_why() {
     alice.io.store_hangs.store(false, Ordering::SeqCst);
     host(&alice).await;
     assert_eq!(alice.registry.start_failure(ALICE), None);
+}
+
+/// The instance being replaced writes from what it knew. Its write may reach the store after the
+/// new one's -- a save still running, one that lands late -- and must lower nothing, or the next
+/// start gives out a number the peer has already delivered, and the peer drops that message.
+#[tokio::test]
+async fn a_write_from_older_memory_lowers_no_counter() {
+    let (alice, mut bob) = pair();
+    let _b = host(&bob).await;
+    let old = host(&alice).await;
+    send(&old, BOB, b"one").await;
+    next(&mut bob.delivered).await;
+    all_acknowledged(&alice).await;
+    // What its stop's save writes: the counters, and last_sent, which may legitimately fall.
+    let saved: Vec<String> = RISING_KEYS
+        .iter()
+        .chain(&["last_sent"])
+        .map(|k| stored_key(k, ALICE))
+        .collect();
+    let what_the_old_one_knew: Vec<(String, Vec<u8>)> = alice
+        .io
+        .store
+        .lock()
+        .iter()
+        .filter(|(key, _)| saved.contains(key))
+        .map(|(key, value)| (key.clone(), value.clone()))
+        .collect();
+    assert!(
+        what_the_old_one_knew.len() >= 3,
+        "{what_the_old_one_knew:?}"
+    );
+
+    alice.registry.stop(ALICE);
+    let new = host(&alice).await;
+    for body in [&b"two"[..], b"three"] {
+        send(&new, BOB, body).await;
+        assert_eq!(next(&mut bob.delivered).await.message.to_vec(), body);
+    }
+    all_acknowledged(&alice).await;
+
+    let late = channel::AgentChannel::new(alice.io.clone());
+    for (key, value) in what_the_old_one_knew {
+        let write = InternalServiceRequest::LocalDBSetKV {
+            request_id: Uuid::new_v4(),
+            cid: ALICE,
+            peer_cid: None,
+            key,
+            value,
+        };
+        late.request(write, Uuid::new_v4()).await.expect("answered");
+    }
+
+    alice.registry.stop(ALICE);
+    let again = host(&alice).await;
+    send(&again, BOB, b"four").await;
+    assert_eq!(next(&mut bob.delivered).await.message.to_vec(), b"four");
+}
+
+/// Every message Alice sent is acknowledged and its row cleared.
+async fn all_acknowledged(alice: &Account) {
+    let cleared = || {
+        !alice
+            .io
+            .store
+            .lock()
+            .keys()
+            .any(|key| key.starts_with(OUTBOUND_MESSAGE_PREFIX))
+    };
+    for _ in 0..200 {
+        if cleared() {
+            return;
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    panic!("a message was never acknowledged");
 }

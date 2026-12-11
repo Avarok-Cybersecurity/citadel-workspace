@@ -19,6 +19,18 @@ use num::One;
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 
+/// The stored maps whose values, per peer, only ever rise. A store that keeps the larger of what
+/// it holds and what it is given cannot be lowered by a write from an instance's older memory: a
+/// replaced instance still stopping, a save that lands late (the agent's `ilm/rising.rs`).
+pub const RISING_KEYS: [&str; 6] = [
+    "next_unique_id",
+    "last_acked",
+    "sent_through",
+    "expired_through",
+    "last_received_from",
+    "last_delivered",
+];
+
 /// Who numbers an account's messages. Every instance started over one store is given the same
 /// `Numbering`, and the last one started is the only one that numbers: an earlier one, stopped
 /// while a caller still sends through it, would give out numbers this one is giving out.

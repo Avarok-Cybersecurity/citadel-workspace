@@ -7,6 +7,7 @@
 
 use crate::local_delivery::LocalDelivery;
 use crate::{Backend, MessageMetadata, UnderlyingSessionTransport, ILM};
+use citadel_io::tokio::sync::MutexGuard;
 use num::One;
 use serde::{Deserialize, Serialize};
 
@@ -18,10 +19,11 @@ where
     N: UnderlyingSessionTransport<Message = M> + Send + Sync + 'static,
 {
     /// Re-queues `rows` (in id order) for `to` under fresh ids above `floor`, under the caller's
-    /// turn: a send in between would take an id among them and be shown before rows written
+    /// turn, which it is handed: a send in between would take an id among them and be shown before rows written
     /// earlier. Returns each row's old and new id.
     async fn move_rows(
         &self,
+        _turn: &MutexGuard<'_, u64>,
         rows: Vec<M>,
         to: M::PeerId,
         floor: Option<M::MessageId>,
@@ -65,7 +67,7 @@ where
         let Some(turn) = self.numbering.wait().await else {
             return;
         };
-        let moved = self.move_rows(rows, peer, Some(acked)).await;
+        let moved = self.move_rows(&turn, rows, peer, Some(acked)).await;
         let Some((_, first)) = moved.first().copied() else {
             return;
         };
