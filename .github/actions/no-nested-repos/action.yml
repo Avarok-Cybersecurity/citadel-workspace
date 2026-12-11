@@ -1,0 +1,15 @@
+name: No nested repository
+description: >
+  Runs right after actions/checkout. The folders in scripts/folded-sources.json were submodules, and
+  a persistent runner keeps each one's pointer file (<folder>/.git) and repository (.git/modules/...):
+  checkout's clean removes neither, and git run inside the folder then answers from the dead
+  submodule. This removes them, then fails the job if any nested repository remains.
+runs:
+  using: composite
+  steps:
+    - name: Remove what folded submodules left on this runner
+      shell: bash
+      run: node scripts/clean-folded-checkouts.mjs --ci-runner
+    - name: No folded folder is a nested repository
+      shell: bash
+      run: node scripts/check-folded-dirs-are-not-nested-repos.mjs

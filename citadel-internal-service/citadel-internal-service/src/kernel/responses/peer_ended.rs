@@ -1,0 +1,57 @@
+//! A peer connection ended: the one place that removes it, tells the supervisor and tells the
+//! session's windows.
+//!
+//! Two things report an end. The SDK's `PeerSignal::Disconnect` (peer_event.rs), and the
+//! connection's own read stream ending (requests/peer/peer_read.rs). The second is the one
+//! that cannot be lost to ordering: on PR #358's CI the SDK reported the end of a crossed
+//! dial's channel before the agent had stored it, the report found nothing to remove, the
+//! channel was stored dead after it, and nothing ever redialled. ILM read the peer as
+//! connected-then-gone, held every message, and the page kept showing the chat online.
+//!
+//! The end is matched to the connection it is about (`PeerEnd`), so a late end of a replaced
+//! connection never takes the live one with it, and a second report of one end is a no-op.
+
+use super::peer_event::send_response_for_session;
+use crate::kernel::reconnect::instance::PeerEnd;
+use crate::kernel::requests::peer::cleanup_reported_peer;
+use crate::kernel::requests::peer::disconnect::DisconnectedConnection;
+use crate::kernel::supervisor::Signal;
+use crate::kernel::CitadelWorkspaceService;
+use citadel_internal_service_connector::io_interface::IOInterface;
+use citadel_internal_service_types::{DisconnectNotification, InternalServiceResponse};
+use citadel_sdk::prelude::{NetworkError, Ratchet};
+
+/// Remove `peer_cid`'s connection from `session_cid` if `end` is about it; then the supervisor
+/// hears the peer is lost (and redials it, with backoff) and the windows hear it is gone.
+pub(crate) async fn peer_connection_ended<T: IOInterface + Sync, R: Ratchet>(
+    this: &CitadelWorkspaceService<T, R>,
+    session_cid: u64,
+    peer_cid: u64,
+    end: PeerEnd,
+) -> Result<(), NetworkError> {
+    let Some(disconnected) =
+        cleanup_reported_peer(&this.server_connection_map, session_cid, peer_cid, end)
+    else {
+        return Ok(());
+    };
+    this.prune_cid_scoped_state(session_cid, Some(peer_cid));
+    let link = match &disconnected {
+        DisconnectedConnection::P2P {
+            peer_connection, ..
+        } => peer_connection.instance,
+        DisconnectedConnection::C2S { .. } => None,
+    };
+    this.supervisors
+        .signal(session_cid, Signal::PeerLost(peer_cid, link));
+    let subscribers = disconnected.subscribers().clone();
+    // The SDK already let go of the connection, so dropping it disconnects nothing more.
+    drop(disconnected);
+    let response = InternalServiceResponse::DisconnectNotification(DisconnectNotification {
+        cid: session_cid,
+        peer_cid: Some(peer_cid),
+        request_id: None,
+        ended_locally: None,
+    });
+    // Re-resolved through the CID, never broadcast; see the function.
+    send_response_for_session(this, response, session_cid, Some(subscribers)).await
+}

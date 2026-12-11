@@ -2,10 +2,10 @@
 /**
  * Every `check-*.mjs` must be invoked by something.
  *
- * `check-submodule-pointers-pushed.mjs` was written, was correct, named the
- * offending pointer and the order to push in — and had never run once, because
- * nothing invoked it. A whole CI run of 73 jobs died in checkout for exactly the
- * condition it detects, while the detector sat in the same directory.
+ * A gate (since retired with the submodules it judged) was written, was correct,
+ * named the offending commit — and had never run once, because nothing invoked it.
+ * A whole CI run of 73 jobs died in checkout for exactly the condition it detects,
+ * while the detector sat in the same directory.
  *
  * Writing the guard is the hard part and it was already done. The cheap part —
  * connecting it — is the part that was missing, and nothing noticed because a
@@ -14,8 +14,7 @@
  * Three places count as invoking one:
  *   - `.github/workflows/validate.yml`, for gates CI runs;
  *   - `scripts/preflight.mjs`, for gates that must run before a push and cannot
- *     wait for CI (the submodule pointer check is the whole reason that
- *     distinction exists);
+ *     wait for CI (the state of this clone, which no CI checkout has);
  *   - a `package.json` script, for gates a developer runs against a live stack.
  *
  * A gate in none of those has no way to fire.

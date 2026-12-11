@@ -1,0 +1,48 @@
+name: Notify consumers
+
+# citadel-agent pins this repository through its submodule pointer
+# `intersession-layer-messaging/`, so every commit on master is a release for
+# it. This tells the agent, whose ilm-bump workflow moves the pointer and opens
+# or updates ONE bump PR that its Validate judges. The agent's nightly run finds
+# the commit anyway if this fails.
+
+on:
+  push:
+    branches: [master]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  notify:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: The types-sync App is configured
+        env:
+          APP_ID: ${{ vars.TYPES_SYNC_APP_ID }}
+          APP_KEY: ${{ secrets.TYPES_SYNC_APP_PRIVATE_KEY }}
+        run: |
+          missing=""
+          [ -n "$APP_ID" ] || missing="$missing variable TYPES_SYNC_APP_ID"
+          [ -n "$APP_KEY" ] || missing="$missing secret TYPES_SYNC_APP_PRIVATE_KEY"
+          if [ -n "$missing" ]; then
+            echo "::error::not configured:$missing (see TYPES-SYNC-DESIGN.md, 'Creating the types-sync App'). citadel-agent was NOT told about $GITHUB_SHA; its nightly ilm-bump will still find it."
+            exit 1
+          fi
+      - uses: actions/create-github-app-token@v1
+        id: app
+        with:
+          app-id: ${{ vars.TYPES_SYNC_APP_ID }}
+          private-key: ${{ secrets.TYPES_SYNC_APP_PRIVATE_KEY }}
+          owner: Avarok-Cybersecurity
+          repositories: citadel-agent
+      - name: Dispatch types-released
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+        run: |
+          gh api repos/Avarok-Cybersecurity/citadel-agent/dispatches \
+            -f event_type=types-released \
+            -f "client_payload[producer]=ilm" \
+            -f "client_payload[rev]=$GITHUB_SHA"
+          echo "told citadel-agent: ilm $GITHUB_SHA"

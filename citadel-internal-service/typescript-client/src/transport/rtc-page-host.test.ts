@@ -1,0 +1,182 @@
+/**
+ * The WebRTC page host against a real MessageChannel (the worker's end is the test) and
+ * scripted peer connections. Why fakes for RTCPeerConnection: node has none. Everything else,
+ * including the ArrayBuffer transfer across the port, is the production code; the real
+ * browser objects are exercised end to end by citadel-internal-service-wasm-agent/e2e.
+ */
+import { afterEach, describe, it } from 'node:test';
+import assert from 'node:assert/strict';
+import { MessageChannel, type MessagePort } from 'node:worker_threads';
+import { RtcPageHost } from './rtc-page-host.js';
+import type { BridgePortLike, PeerConnectionConfig, WorkerToPage } from './rtc-page-types.js';
+
+class Target extends EventTarget {
+    fire(type: string, props: Record<string, unknown> = {}): void {
+        this.dispatchEvent(Object.assign(new Event(type), props));
+    }
+}
+
+class FakeChannel extends Target {
+    readyState = 'connecting';
+    binaryType = 'blob';
+    sent: Uint8Array[] = [];
+    closed = false;
+    constructor(readonly label: string, readonly init: Record<string, unknown>) { super(); }
+    send(data: ArrayBuffer): void { this.sent.push(new Uint8Array(data.slice(0))); }
+    close(): void { this.closed = true; }
+    open(): void { this.readyState = 'open'; this.fire('open'); }
+}
+
+class FakePeer extends Target {
+    connectionState = 'new';
+    channels: FakeChannel[] = [];
+    calls: string[] = [];
+    added: unknown[] = [];
+    constructor(readonly config: PeerConnectionConfig) { super(); }
+    createDataChannel(label: string, init: Record<string, unknown>): FakeChannel {
+        const dc = new FakeChannel(label, init);
+        this.channels.push(dc);
+        return dc;
+    }
+    async createOffer() { return { sdp: 'offer-sdp' }; }
+    async createAnswer() { return { sdp: 'answer-sdp' }; }
+    async setLocalDescription(d: { type: string; sdp: string }) {
+        this.calls.push(`local ${d.type}`);
+        // Candidates trickle in after the local description, then the end-of-gathering null.
+        setTimeout(() => {
+            this.fire('icecandidate', { candidate: { candidate: 'candidate:1 1 udp 1 127.0.0.1 5000 typ host', sdpMid: '0', sdpMLineIndex: 0 } });
+            this.fire('icecandidate', { candidate: null });
+        }, 1);
+    }
+    async setRemoteDescription(d: { type: string; sdp: string }) { this.calls.push(`remote ${d.type} ${d.sdp}`); }
+    async addIceCandidate(c: unknown) { this.added.push(c); }
+    close(): void { this.calls.push('close'); }
+}
+
+const ports: MessagePort[] = [];
+afterEach(() => ports.splice(0).forEach((p) => p.close()));
+
+function bridge(fail = false) {
+    const { port1, port2 } = new MessageChannel();
+    ports.push(port1, port2);
+    const peers: FakePeer[] = [];
+    const host = new RtcPageHost(port1 as unknown as BridgePortLike, (config) => {
+        if (fail) throw new Error('RTCPeerConnection is not defined');
+        const pc = new FakePeer(config);
+        peers.push(pc);
+        return pc;
+    });
+    const fromHost: Record<string, unknown>[] = [];
+    port2.on('message', (m: Record<string, unknown>) => fromHost.push(m));
+    const send = (m: WorkerToPage, transfer: ArrayBuffer[] = []) => port2.postMessage(m, transfer);
+    return { host, peers, fromHost, send };
+}
+
+const tick = (ms = 20) => new Promise((r) => setTimeout(r, ms));
+const create = (peer: number, role: 'initiator' | 'responder', unreliable = false): WorkerToPage => ({
+    op: 'create', peer, role, unreliable,
+    ice_servers: [{ urls: ['stun:127.0.0.1:25530'], username: null, credential: null }],
+});
+
+describe('WebRTC page host', () => {
+    it('makes an initiator its connection and reliable channel, and answers the offer with its candidates', async () => {
+        const { peers, fromHost, send } = bridge();
+        send(create(1, 'initiator'));
+        send({ op: 'offer', id: 7, peer: 1 });
+        await tick();
+        assert.deepEqual(peers[0].config, { iceServers: [{ urls: ['stun:127.0.0.1:25530'] }] });
+        assert.deepEqual(peers[0].channels.map((c) => [c.label, c.init]), [['citadel', { ordered: true }]]);
+        assert.deepEqual(fromHost, [{ kind: 'reply', id: 7, error: null, description: {
+            sdp: 'offer-sdp',
+            ice_candidates: [{ candidate: 'candidate:1 1 udp 1 127.0.0.1 5000 typ host', sdp_mid: '0', sdp_mline_index: 0 }],
+        } }]);
+    });
+
+    it('accepts an offer as the responder, adding its candidates in the browser shape', async () => {
+        const { peers, fromHost, send } = bridge();
+        send(create(2, 'responder'));
+        send({ op: 'accept', id: 1, peer: 2, offer: { sdp: 'remote-offer', ice_candidates: [{ candidate: 'c', sdp_mid: '0', sdp_mline_index: 0 }] } });
+        await tick();
+        assert.deepEqual(peers[0].calls, ['remote offer remote-offer', 'local answer']);
+        assert.deepEqual(peers[0].added, [{ candidate: 'c', sdpMid: '0', sdpMLineIndex: 0 }]);
+        assert.equal((fromHost[0].description as { sdp: string }).sdp, 'answer-sdp');
+        assert.equal(peers[0].channels.length, 0, 'a responder makes no reliable channel of its own');
+    });
+
+    it('pre-negotiates the unordered channel when asked, with the id the SDK uses', async () => {
+        const { peers, send } = bridge();
+        send(create(3, 'initiator', true));
+        await tick();
+        assert.deepEqual(peers[0].channels[1].init, { ordered: false, maxRetransmits: 0, negotiated: true, id: 101 });
+    });
+
+    it('answers open only once the channel opens, and carries bytes both ways by transfer', async () => {
+        const { peers, fromHost, send } = bridge();
+        send(create(4, 'initiator'));
+        send({ op: 'open', id: 2, peer: 4, channel: 'reliable' });
+        await tick();
+        assert.deepEqual(fromHost, [], 'not answered before the channel opens');
+        const dc = peers[0].channels[0];
+        dc.open();
+        await tick();
+        assert.deepEqual(fromHost, [{ kind: 'reply', id: 2, error: null, description: null }]);
+        assert.equal(dc.binaryType, 'arraybuffer');
+
+        const out = new Uint8Array([1, 2, 3]).buffer;
+        send({ op: 'send', peer: 4, channel: 'reliable', data: out }, [out]);
+        const inbound = new Uint8Array([9, 8]).buffer;
+        dc.fire('message', { data: inbound });
+        await tick();
+        assert.deepEqual(dc.sent, [new Uint8Array([1, 2, 3])]);
+        assert.equal(inbound.byteLength, 0, 'the page transferred the buffer rather than copying it');
+        const message = fromHost[1] as { kind: string; peer: number; channel: string; data: ArrayBuffer };
+        assert.deepEqual([message.kind, message.peer, message.channel], ['message', 4, 'reliable']);
+        assert.deepEqual(new Uint8Array(message.data), new Uint8Array([9, 8]));
+
+        dc.fire('close');
+        await tick();
+        assert.deepEqual(fromHost[2], { kind: 'closed', peer: 4, channel: 'reliable' });
+    });
+
+    it("waits for the initiator's channel to be announced before a responder's open resolves", async () => {
+        const { peers, fromHost, send } = bridge();
+        send(create(5, 'responder'));
+        send({ op: 'open', id: 3, peer: 5, channel: 'reliable' });
+        await tick();
+        const remote = new FakeChannel('citadel', {});
+        peers[0].fire('datachannel', { channel: remote });
+        remote.open();
+        await tick();
+        assert.deepEqual(fromHost, [{ kind: 'reply', id: 3, error: null, description: null }]);
+    });
+
+    it('fails an open when ICE finds no path', async () => {
+        const { peers, fromHost, send } = bridge();
+        send(create(6, 'initiator'));
+        send({ op: 'open', id: 4, peer: 6, channel: 'reliable' });
+        await tick();
+        peers[0].connectionState = 'failed';
+        peers[0].fire('connectionstatechange');
+        await tick();
+        assert.match(String(fromHost[0].error), /ICE found no path/);
+    });
+
+    it('answers every request on a page without RTCPeerConnection with why', async () => {
+        const { fromHost, send } = bridge(true);
+        send(create(7, 'initiator'));
+        send({ op: 'offer', id: 5, peer: 7 });
+        await tick();
+        assert.equal(fromHost[0].id, 5);
+        assert.match(String(fromHost[0].error), /RTCPeerConnection is not defined/);
+    });
+
+    it('answers a request for a connection it never made with an error, and closes on request', async () => {
+        const { peers, fromHost, send } = bridge();
+        send({ op: 'offer', id: 6, peer: 99 });
+        send(create(8, 'initiator'));
+        send({ op: 'close', peer: 8 });
+        await tick();
+        assert.match(String(fromHost[0].error), /no peer connection 99/);
+        assert.deepEqual(peers[0].calls, ['close']);
+    });
+});

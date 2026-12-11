@@ -1,0 +1,8 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc 8ef8b8c2b80eee841cc476bf2015427641e254b249b9fdaeb7778a724af60419 # shrinks to steps = [Restart(0), Server(0, Down { since: Instant(0) }), Send { ttl_ms: None }]
+cc 0efd3e1deef83565883871135902d09b058f3440ca5ac4a877cdc014ee331566 # shrinks to steps = [Send { ttl_ms: None }, Send { ttl_ms: None }, Server(2, Down { since: Instant(0) }), Restart(0), Send { ttl_ms: None }]

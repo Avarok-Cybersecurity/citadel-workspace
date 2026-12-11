@@ -1,0 +1,44 @@
+[package]
+name = "citadel_service_bin"
+version = "0.1.0"
+edition = "2021"
+
+# See more keys and their definitions at https://doc.rust-lang.org/cargo/reference/manifest.html
+
+[features]
+localhost-testing = ["citadel_sdk/localhost-testing"]
+vendored = ["citadel-internal-service/vendored"]
+deadlock-detection = [
+    "parking_lot/deadlock_detection",
+    "parking_lot",
+    "lazy_static",
+]
+websockets = ["citadel-internal-service-connector/websockets"]
+
+[[bin]]
+name = "internal-service"
+path = "src/main.rs"
+
+[[bin]]
+name = "citadel_server"
+path = "src/empty_server.rs"
+
+[dependencies]
+structopt = { workspace = true }
+tokio = { workspace = true, features = ["macros", "rt"] }
+citadel-internal-service = { workspace = true }
+citadel_sdk = { workspace = true, features = ["std", "filesystem"] }
+citadel-internal-service-connector = { workspace = true }
+parking_lot = { workspace = true, optional = true }
+lazy_static = { workspace = true, optional = true }
+env_logger = "0.10"
+
+# Unix-only: effective-uid lookup for verifying ownership of the
+# filesystem-backend data directory (CWE-59 hardening).
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+
+[[example]]
+name = "websocket_internal_service"
+path = "src/websocket_example.rs"
+required-features = ["websockets"]

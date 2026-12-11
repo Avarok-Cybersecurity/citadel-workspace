@@ -1,0 +1,136 @@
+//! The worker's half of the WebRTC bridge, without the JS: which requests await an answer,
+//! and where each channel's events go. `rtc_bridge.rs` moves its messages to and from the
+//! MessagePort; everything here is pure and tested natively.
+
+use crate::rtc_wire::{FromPage, ToPage, WireChannel, WireDescription};
+use std::collections::HashMap;
+use tokio::sync::mpsc::{unbounded_channel, UnboundedReceiver, UnboundedSender};
+use tokio::sync::oneshot;
+
+/// The page's answer to one request: success (with a description for `offer`/`accept`), or
+/// why it failed.
+pub type Reply = Result<Option<WireDescription>, String>;
+
+/// How a channel's events are made, so the core need not know the SDK's event type.
+pub trait ChannelEvents: Sized {
+    fn closed() -> Self;
+    fn error(reason: String) -> Self;
+}
+
+/// A peer's channel event receivers, taken once each when the channel is opened.
+pub type Receivers<E> = HashMap<WireChannel, UnboundedReceiver<E>>;
+
+pub struct BridgeCore<E> {
+    next_id: u32,
+    next_peer: u32,
+    pending: HashMap<u32, oneshot::Sender<Reply>>,
+    channels: HashMap<(u32, WireChannel), UnboundedSender<E>>,
+}
+
+impl<E: ChannelEvents> Default for BridgeCore<E> {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl<E: ChannelEvents> BridgeCore<E> {
+    pub fn new() -> Self {
+        Self {
+            next_id: 0,
+            next_peer: 0,
+            pending: HashMap::new(),
+            channels: HashMap::new(),
+        }
+    }
+
+    /// A new peer: its id, and a receiver per channel it will carry. Receivers exist from the
+    /// start, so whatever the page reports before the worker opens a channel is kept.
+    pub fn add_peer(&mut self, unreliable: bool) -> (u32, Receivers<E>) {
+        self.next_peer = self.next_peer.wrapping_add(1);
+        let peer = self.next_peer;
+        let mut receivers = HashMap::new();
+        let kinds: &[WireChannel] = if unreliable {
+            &[WireChannel::Reliable, WireChannel::Unreliable]
+        } else {
+            &[WireChannel::Reliable]
+        };
+        for &channel in kinds {
+            let (tx, rx) = unbounded_channel();
+            self.channels.insert((peer, channel), tx);
+            receivers.insert(channel, rx);
+        }
+        (peer, receivers)
+    }
+
+    /// The peer is gone: its channels end, and later events for it are dropped.
+    pub fn remove_peer(&mut self, peer: u32) {
+        self.channels.retain(|(p, _), _| *p != peer);
+    }
+
+    /// A request the page will answer: `make` builds it from its id.
+    pub fn request(
+        &mut self,
+        make: impl FnOnce(u32) -> ToPage,
+    ) -> (ToPage, oneshot::Receiver<Reply>) {
+        self.next_id = self.next_id.wrapping_add(1);
+        let id = self.next_id;
+        let (tx, rx) = oneshot::channel();
+        self.pending.insert(id, tx);
+        (make(id), rx)
+    }
+
+    /// A channel's bytes, as the page reported them.
+    pub fn deliver(&mut self, peer: u32, channel: WireChannel, event: E) -> Result<(), String> {
+        let tx = self
+            .channels
+            .get(&(peer, channel))
+            .ok_or_else(|| format!("an event for peer {peer} {channel:?}, which is not open"))?;
+        // A receiver already dropped means the stream over it ended; nothing to tell.
+        let _ = tx.send(event);
+        Ok(())
+    }
+
+    /// Everything else the page says. An answer or event for nothing this worker holds is
+    /// refused, never silently taken.
+    pub fn receive(&mut self, message: FromPage) -> Result<(), String> {
+        match message {
+            FromPage::Reply {
+                id,
+                error,
+                description,
+            } => {
+                let tx = self
+                    .pending
+                    .remove(&id)
+                    .ok_or_else(|| format!("a reply to request {id}, which is not pending"))?;
+                let reply = match error {
+                    Some(reason) => Err(reason),
+                    None => Ok(description),
+                };
+                let _ = tx.send(reply);
+                Ok(())
+            }
+            FromPage::Closed { peer, channel } => self.deliver(peer, channel, E::closed()),
+            FromPage::Error {
+                peer,
+                channel,
+                reason,
+            } => self.deliver(peer, channel, E::error(reason)),
+        }
+    }
+
+    /// The port to the page is gone: every waiting request fails with `reason`, every channel
+    /// reports it.
+    pub fn fail_all(&mut self, reason: &str) {
+        for (_, tx) in self.pending.drain() {
+            let _ = tx.send(Err(reason.to_string()));
+        }
+        for (_, tx) in self.channels.drain() {
+            let _ = tx.send(E::error(reason.to_string()));
+        }
+    }
+}
+
+#[cfg(test)]
+#[path = "rtc_core_tests.rs"]
+mod tests;

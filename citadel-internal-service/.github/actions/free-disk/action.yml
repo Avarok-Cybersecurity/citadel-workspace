@@ -1,0 +1,32 @@
+name: Free disk (ubuntu)
+description: >-
+  Hosted ubuntu images ship toolchains these jobs never use. Removing them is the headroom; the df
+  lines on either side are the measurement. `scope: toolchains` removes what no job here uses
+  (.NET, Android SDK, GHC, CodeQL). `scope: everything-unused` also removes the JVMs, Swift,
+  PowerShell, the preinstalled browsers, Go, Ruby, PyPy and Docker's images: for a job that builds
+  Rust and nothing else, which must not run a browser or a container afterwards.
+inputs:
+  scope:
+    description: "'toolchains' or 'everything-unused' (no default: say which)"
+    required: true
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      env:
+        SCOPE: ${{ inputs.scope }}
+      run: |
+        set -euo pipefail
+        toolchains=(/usr/share/dotnet /usr/local/lib/android /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache/CodeQL)
+        unused=(/usr/lib/jvm /usr/share/swift /usr/local/share/powershell /usr/local/share/chromium
+          /opt/google /opt/microsoft /opt/az /usr/local/lib/node_modules /opt/hostedtoolcache/go
+          /opt/hostedtoolcache/Ruby /opt/hostedtoolcache/PyPy /usr/local/julia* /usr/share/miniconda)
+        case "$SCOPE" in
+          toolchains) remove=("${toolchains[@]}") ;;
+          everything-unused) remove=("${toolchains[@]}" "${unused[@]}") ;;
+          *) echo "::error::free-disk: scope must be 'toolchains' or 'everything-unused', not '$SCOPE'"; exit 1 ;;
+        esac
+        df -h /
+        sudo rm -rf "${remove[@]}"
+        if [ "$SCOPE" = everything-unused ]; then docker image prune --all --force >/dev/null; fi
+        df -h /

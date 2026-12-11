@@ -1,0 +1,53 @@
+# Positional (bincode) formats whose bytes outlive one build, checked by
+# ci/check-persisted-enums-are-append-only.py.
+#
+#   root <Type> <file defining it> <version-constant prefix, or - for none>
+#   opaque <Type>    a type a root reaches in the source but never encodes
+#
+# A root with a prefix may change its layout in a diff that adds the next
+# `<prefix><n>` constant. Every `opaque` line names the code that proves it.
+
+# ILM's two queues in LocalDB, read back after an agent upgrade (the 2026-11-18
+# outage). The quarantine list beside them is Vec<Vec<u8>> and has no enum.
+root StoredMessage citadel-internal-service-connector/src/messenger/stored_map.rs FORMAT_V
+
+# A P2P frame between two agents of any two versions; it is also the bytes the
+# queued messages carry. No version: a deployed peer reads these as they are.
+root WireWrapper citadel-internal-service-connector/src/messenger/wire/mod.rs -
+
+# WireWrapper::ISMAux holds an ILM Payload<WrappedMessage>, but only Ack and
+# Poll: wire/mod.rs `encode` sends Payload::Message down data_request (as
+# WireWrapper::Message, contents as bytes) and only the rest to control_request.
+# Without this line the walk reaches InternalServicePayload, the whole wire API.
+opaque WrappedMessage
+
+# Ack and Poll name their peers by WrappedMessage's `PeerId`, which became `PeerAddress`
+# (cid + device). Its Serialize is written by hand as the u64 cid alone and Deserialize reads
+# that u64 back (messenger/peer_address.rs), so the bytes are the old `u64`'s; the test
+# `the_wire_carries_the_cid_alone` pins them. The walk would compare the struct's fields,
+# which are never encoded.
+opaque PeerId
+
+# Each account's index of the RE-VFS objects it stored, in its byte map, read back by every
+# later build to re-key them after a phrase regeneration (kernel/revfs_seed/index.rs).
+root RevfsIndex citadel-internal-service/src/kernel/revfs_seed/index.rs INDEX_FORMAT_V
+
+# Each account's standing on this device and its device sign-in, read back by every later build
+# (kernel/p2p_kex/standing.rs). The SDK's certificate, list and offer record inside are its own.
+root StandingBook citadel-internal-service/src/kernel/p2p_kex/standing.rs BOOK_FORMAT_V
+
+# Both roots above that name `DeviceId` (WireWrapper's device certificates and revocations,
+# StandingBook's standings) hold Citadel-Protocol's `device_cert::DeviceId`, which is
+# `pub type DeviceId = [u8; 16]` (citadel_user/src/device_cert.rs) and encodes as those 16
+# bytes. The walk matches by name and lands on citadel-multipath's `DeviceId { cid, device }`,
+# which neither root reaches: citadel-internal-service-connector and -types do not depend on
+# citadel-multipath, and kernel/p2p_kex/standing.rs imports `device_cert::DeviceId`.
+opaque DeviceId
+
+# WireWrapper's `Box<InternalMessage>` is std's Box, which serde encodes as the value it holds
+# (the walk still reaches InternalMessage from the same field). The walk matches by name and
+# lands on citadel-multipath's private `struct Box` (server/core.rs), a mailbox's in-memory
+# per-device state that is never serde-encoded; from it the walk reached multipath's minicbor
+# types and compared mailbox `Expired` with ILM's removed in-memory `Expired` report. Neither
+# root reaches it: citadel-internal-service-connector and -types do not depend on citadel-multipath.
+opaque Box

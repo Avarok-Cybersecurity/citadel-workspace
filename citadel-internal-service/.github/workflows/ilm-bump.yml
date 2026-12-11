@@ -1,0 +1,100 @@
+name: ILM bump
+
+# Moves the intersession-layer-messaging submodule onto ILM's newest master
+# commit, on ONE branch, bot/ilm-bump, with ONE PR that each run updates
+# (TYPES-SYNC D2). Validate runs on that PR, so an ILM change this repository
+# no longer builds or passes against is red there, before anything merges.
+# Never moves the pointer backwards, and never onto a commit off ILM's master.
+#
+# Started by ILM's notify-consumers (repository_dispatch `types-released`,
+# producer `ilm`), nightly in case a dispatch was lost, and by hand.
+
+on:
+  repository_dispatch:
+    types: [types-released]
+  schedule:
+    - cron: '37 6 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# Keyed by producer: a run started by another producer's dispatch is skipped
+# below, but it would still enter a shared group and cancel a pending run here.
+concurrency:
+  group: ilm-bump-${{ github.event.client_payload.producer || 'ilm' }}
+  cancel-in-progress: false
+
+jobs:
+  bump:
+    # The SDK's dispatches belong to types-bump.yml.
+    if: github.event_name != 'repository_dispatch' || github.event.client_payload.producer == 'ilm'
+    runs-on: ubuntu-latest
+    steps:
+      - name: The types-sync App is configured
+        env:
+          APP_ID: ${{ vars.TYPES_SYNC_APP_ID }}
+          APP_KEY: ${{ secrets.TYPES_SYNC_APP_PRIVATE_KEY }}
+        run: |
+          missing=""
+          [ -n "$APP_ID" ] || missing="$missing variable TYPES_SYNC_APP_ID"
+          [ -n "$APP_KEY" ] || missing="$missing secret TYPES_SYNC_APP_PRIVATE_KEY"
+          if [ -n "$missing" ]; then
+            echo "::error::not configured:$missing (see TYPES-SYNC-DESIGN.md, 'Creating the types-sync App')."
+            exit 1
+          fi
+      - uses: actions/create-github-app-token@v1
+        id: app
+        with:
+          app-id: ${{ vars.TYPES_SYNC_APP_ID }}
+          private-key: ${{ secrets.TYPES_SYNC_APP_PRIVATE_KEY }}
+      # The App's token, not GITHUB_TOKEN: a push or PR made with GITHUB_TOKEN
+      # starts no workflow, so Validate would never judge the bump.
+      - uses: actions/checkout@v4
+        with:
+          token: ${{ steps.app.outputs.token }}
+          fetch-depth: 0
+          submodules: true
+      - uses: ./.github/actions/rust-env
+      - name: Move the pointer
+        id: move
+        env:
+          # Empty on the nightly and manual runs: ILM master's head.
+          FROM_DISPATCH: ${{ github.event.client_payload.rev }}
+        run: |
+          git checkout -B bot/ilm-bump origin/master
+          ilm=intersession-layer-messaging
+          git -C "$ilm" fetch --quiet https://github.com/Avarok-Cybersecurity/intersession-layer-messaging.git master
+          head=$(git -C "$ilm" rev-parse FETCH_HEAD)
+          target=${FROM_DISPATCH:-$head}
+          [[ "$target" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::rev '$target' is not a full commit SHA"; exit 1; }
+          git -C "$ilm" merge-base --is-ancestor "$target" "$head" \
+            || { echo "::error::$target is not on ILM's master ($head)"; exit 1; }
+          current=$(git rev-parse HEAD:"$ilm")
+          if git -C "$ilm" merge-base --is-ancestor "$target" "$current"; then
+            echo "Already at or past $target (pinned $current); nothing to do."
+            exit 0
+          fi
+          git -C "$ilm" checkout --quiet --detach "$target"
+          git add "$ilm"
+          # ILM is a workspace member: refresh only what its manifest changed.
+          cargo metadata --format-version 1 >/dev/null
+          git add Cargo.lock
+          echo "rev=$(git -C "$ilm" rev-parse --short HEAD)" >> "$GITHUB_OUTPUT"
+      - name: Commit, push and open or update the PR
+        if: steps.move.outputs.rev != ''
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+          SLUG: ${{ steps.app.outputs.app-slug }}
+          REV: ${{ steps.move.outputs.rev }}
+        run: |
+          id=$(gh api "/users/${SLUG}[bot]" --jq .id)
+          git config user.name "${SLUG}[bot]"
+          git config user.email "${id}+${SLUG}[bot]@users.noreply.github.com"
+          git commit -m "chore(ilm): follow intersession-layer-messaging at $REV"
+          git push --force origin bot/ilm-bump
+          if [ -z "$(gh pr list --head bot/ilm-bump --state open --json number --jq '.[].number')" ]; then
+            gh pr create --base master --head bot/ilm-bump \
+              --title "chore(ilm): follow intersession-layer-messaging" \
+              --body "Opened by the ilm-bump workflow (TYPES-SYNC D2). Each run moves this branch to ILM's newest master commit (never backwards) with Cargo.lock refreshed for it; Validate judges whether this repository still builds and passes against it."
+          fi

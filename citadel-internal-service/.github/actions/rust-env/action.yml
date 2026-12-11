@@ -1,0 +1,27 @@
+name: Rust build environment
+description: >-
+  What every Rust job here needs: stable Rust, and on Windows LLVM 13 for bindgen.
+  This is Avarok-Cybersecurity/gh-actions-deps with the environment it actually
+  produced and nothing else. Its last step, `cargo install --force cargo-make`,
+  compiled cargo-make from source in release on every job -- 4 to 4.5 minutes of
+  each Windows tests job, about 2 on Linux -- for a tool nothing in this repository
+  runs (no Makefile.toml, no `cargo make`). Its checkout@v2 is redundant: every job
+  checks out with actions/checkout@v4 before this runs. Its two Windows "Set
+  LIBCLANG_PATH" / "Set OPENSSL_ROOT_DIR" steps ran PowerShell syntax under cmd,
+  which appends to a file literally named `$env:GITHUB_ENV`; neither variable ever
+  reached a later step (see the step env in any Windows log), so they are not
+  reproduced -- setting them now would change the build, not preserve it.
+runs:
+  using: composite
+  steps:
+    - name: Install LLVM and Clang
+      if: runner.os == 'Windows'
+      uses: KyleMayes/install-llvm-action@v1.5.1
+      with:
+        version: "13.0"
+        directory: ${{ runner.temp }}/llvm
+    - name: Set OPENSSL_ROOT_DIR (macos)
+      if: runner.os == 'macOS'
+      run: echo "OPENSSL_ROOT_DIR=/usr/local/opt/openssl@1.1" >> "$GITHUB_ENV"
+      shell: bash
+    - uses: dtolnay/rust-toolchain@stable

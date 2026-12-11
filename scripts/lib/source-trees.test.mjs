@@ -1,0 +1,60 @@
+/** lib/source-trees.mjs over a real repository: one byte anywhere under a named path moves its id. */
+import assert from 'node:assert/strict';
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
+import test from 'node:test';
+import { adoptScratchEnv, scratchGit } from './scratch-git.mjs';
+import { sourceTreeIds } from './source-trees.mjs';
+
+adoptScratchEnv(process.env);
+const SCRATCH = realpathSync(mkdtempSync(join(tmpdir(), 'trees-')));
+process.on('exit', () => rmSync(SCRATCH, { recursive: true, force: true }));
+const { git } = scratchGit(SCRATCH);
+const put = (path, text) => { mkdirSync(dirname(path), { recursive: true }); writeFileSync(path, text); };
+const PATHS = ['', 'client/src', 'ilm', 'Cargo.toml'];
+
+function repo() {
+  const root = mkdtempSync(join(SCRATCH, 'r-'));
+  git(root, 'init', '-q');
+  put(join(root, '.gitignore'), 'built\n');
+  put(join(root, 'agent', 'client', 'src', 'lib.rs'), 'a\n');
+  put(join(root, 'agent', 'ilm', 'src', 'lib.rs'), 'i\n');
+  put(join(root, 'agent', 'Cargo.toml'), 'c\n');
+  git(root, 'add', '.');
+  git(root, 'commit', '-q', '-m', 'one');
+  return root;
+}
+const ids = (root) => sourceTreeIds(root, 'agent', PATHS);
+
+test('a clean checkout has the ids HEAD records', () => {
+  const root = repo();
+  assert.deepEqual(ids(root), PATHS.map((p) => git(root, 'rev-parse', p ? `HEAD:agent/${p}` : 'HEAD:agent')));
+});
+
+test('one byte changed in a nested source moves its own id and the area\'s, staged or not', () => {
+  const root = repo();
+  const [area, client, ilm, manifest] = ids(root);
+  put(join(root, 'agent', 'ilm', 'src', 'lib.rs'), 'j\n');
+  const edited = ids(root);
+  assert.notEqual(edited[0], area);
+  assert.equal(edited[1], client);
+  assert.notEqual(edited[2], ilm);
+  assert.equal(edited[3], manifest);
+  assert.equal(git(root, 'diff', '--cached', '--name-only'), '', 'the real index is untouched');
+  git(root, 'add', '.');
+  assert.deepEqual(ids(root), edited);
+});
+
+test('an added source counts, an ignored build output does not', () => {
+  const root = repo();
+  const before = ids(root);
+  put(join(root, 'agent', 'client', 'built'), 'x');
+  assert.deepEqual(ids(root), before);
+  put(join(root, 'agent', 'client', 'src', 'new.rs'), 'x');
+  assert.notEqual(ids(root)[1], before[1]);
+});
+
+test('a path that holds nothing throws rather than matching', () => {
+  assert.throws(() => sourceTreeIds(repo(), 'agent', ['gone']), /agent\/gone holds no source/);
+});

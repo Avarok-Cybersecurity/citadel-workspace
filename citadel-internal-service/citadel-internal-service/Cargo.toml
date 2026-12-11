@@ -1,0 +1,176 @@
+[package]
+name = "citadel-internal-service"
+version = "0.1.0"
+edition = "2021"
+# The integration tests are ONE binary (tests/integration.rs says why): files under tests/ are its
+# modules, not targets of their own.
+autotests = false
+
+# See more keys and their definitions at https://doc.rust-lang.org/cargo/reference/manifest.html
+
+[features]
+default = []
+vendored = ["citadel_sdk/vendored"]
+websockets = ["citadel-internal-service-connector/websockets"]
+js = ["uuid/js"]
+# Enable native file picker dialog support (for PickFile request)
+# Only enable when building for native desktop (not in Docker/server)
+native-dialogs = ["rfd", "dep:wayland-backend"]
+# Enable parking_lot deadlock detection for debugging lock contention
+deadlock-detection = []
+# The hooks a test holds the agent at (kernel/test_seams.rs). Only the test crate turns it on.
+test-seams = []
+
+[dependencies]
+# The supervisor's NetworkWatch (kernel/supervisor/adapters/network.rs): route sockets on
+# macOS, netlink on Linux, IP Helper on Windows, in pure Rust, so every agent platform hears
+# an address change without a per-OS shim of our own.
+# `ErrorCode`: which failed reconnects are refusals (kernel/reconnect/policy.rs).
+citadel_io = { workspace = true }
+# The keep-alive constants that bound how long a server holds a dead session
+# (kernel/reconnect/policy.rs), from the SDK rather than copied.
+citadel_proto = { workspace = true }
+# device_roster (enrolment grants): not yet in citadel_sdk's prelude.
+citadel_user = { workspace = true }
+bincode2 = { workspace = true }
+citadel-internal-service-types = { workspace = true }
+# Every ILM codec natively, brotli included: a native messenger has no module
+# size to protect, and peers use only the codecs both sides advertise. This is
+# also what compiles the connector's codec-gated tests in a workspace build,
+# now that the WASM client no longer turns brotli on.
+citadel-internal-service-connector = { workspace = true, features = ["compression-brotli", "compression-deflate", "compression-zstd"] }
+futures = { workspace = true }
+uuid = { workspace = true, features = [
+    "v4",                # Lets you generate random UUIDs
+    "fast-rng",          # Use a faster (but still sufficiently random) RNG
+    "macro-diagnostics", # Enable better diagnostics for compile-time UUIDs
+]}
+bytes = { workspace = true }
+# Clocks that work in a browser worker (src/rt.rs): on native these are std's own types.
+web-time = "1.1"
+# The `log` facade, named directly: on native it also arrives as `tracing::log` through
+# feature unification, which the wasm32 tree does not have.
+log = "0.4"
+# OS randomness for session attach tokens (kernel/attach_tokens.rs). Already in
+# the tree through the SDK; declared for direct use.
+getrandom = "0.3"
+# A security key's PRF output is copied into a buffer wiped on drop before it reaches the SDK
+# (kernel/sign_in/key_relay.rs). Already in the tree through the SDK.
+zeroize = "1.8"
+# The session-reuse fingerprint is an HMAC-SHA3-256 of the password under a key this process
+# draws once (kernel/credential_fingerprint.rs). Both already in the tree through the SDK.
+hmac = "0.12"
+sha3 = "0.10"
+# The account ILM the agent hosts (kernel/ilm): the same crate the browser's
+# messenger runs, so frames and stored state are identical.
+intersession-layer-messaging = { workspace = true }
+citadel-multipath = { workspace = true }
+citadel-kem-seal = { workspace = true }
+async-trait = { workspace = true }
+# The conversation store's on-disk format is the web UI's JSON (kernel/conversations/stored.rs).
+serde = { workspace = true }
+serde_json = "1"
+async-recursion = { workspace = true }
+# Optional: native file picker dialog (requires desktop environment)
+rfd = { workspace = true, optional = true }
+# Synchronous RwLock to prevent holding locks across await points
+parking_lot = { workspace = true }
+sha2 = "0.10"
+hex = "0.4"
+# The portable identity (kernel/identity): names, the derived passwords, bindings, the recovery
+# phrase, /.well-known/citadel and the post-connect server challenge, in one pure crate.
+citadel-identity = { workspace = true }
+# The identity seed is sealed at rest with AES-256-GCM under an Argon2id key of the unlock
+# password (kernel/identity/seal.rs). Both already in the tree through the SDK.
+aes-gcm = "0.10"
+rust-argon2 = "3"
+# Citadel apps (kernel/apps): the one SSRF policy every egress host decides with, and the
+# internal-HTTP frames the agent validates at its boundary. Both pure and std-only.
+citadel-app-id = { workspace = true }
+citadel-app-net-policy = { workspace = true }
+citadel-ihttp-types = { workspace = true }
+# The app ABI's topic ceilings, which an app-topic group's server-side caps are held to.
+citadel-app-sdk-types = { path = "../citadel-app-sdk-types" }
+
+# Telemetry (src/telemetry): the collector is a tracing layer, reads the real target of
+# log-bridged events, and redacts with fixed patterns. All three already in the tree via the SDK.
+tracing-subscriber = { version = "0.3", default-features = false, features = ["registry", "std"] }
+tracing-log = { version = "0.2", default-features = false, features = ["std"] }
+regex = "1"
+
+# Native: real sockets, a multi-threaded SDK runtime and the OS route socket.
+# The wasm32 build is the in-page agent (docs/IN-PAGE-AGENT.md): the SDK runs
+# single-threaded over WebSocket/WebRTC there, and tokio's net, fs and process
+# do not exist on wasm32-unknown-unknown.
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+# The supervisor's NetworkWatch (kernel/supervisor/adapters/network.rs): route sockets on
+# macOS, netlink on Linux, IP Helper on Windows, in pure Rust, so every agent platform hears
+# an address change without a per-OS shim of our own.
+if-watch = { version = "3.2.2", features = ["tokio"] }
+citadel_sdk = { workspace = true, features=["std", "filesystem", "multi-threaded"] }
+tokio = { workspace = true, features = ["net", "rt", "macros", "time", "fs", "process", "io-util"] }
+# The agent's updater (src/updater): the GitHub release check and downloads, over rustls with
+# the ring provider already in the tree and Mozilla's roots (no platform store to differ by host).
+# Native only: an in-page agent is updated by the web deploy that serves it.
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls-webpki-roots"] }
+# GitHub artifact attestations (Sigstore bundles), verified against the embedded production trust
+# root: no TUF fetch, so no network beyond GitHub's.
+sigstore-verify = { version = "0.14", default-features = false }
+sigstore-trust-root = { version = "0.14", default-features = false }
+sigstore-types = "0.14"
+semver = "1"
+# The ML-DSA-65 signature every update must carry beside its attestation (updater/release_key.rs).
+citadel-release-signature = { workspace = true }
+# Probing whether the install location is writable, and atomic temporary files beside it.
+tempfile = "3"
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+# `opfs` is the SDK's browser account stores (OPFS, and IndexedDB where OPFS is not writable);
+# the agent keeps its own records in the same store (kernel/browser_records.rs).
+citadel_sdk = { workspace = true, features = ["opfs"] }
+citadel_user = { workspace = true, features = ["browser-storage"] }
+# The upload source that refuses, for a worker with no files (src/rt.rs).
+citadel_crypt = { workspace = true }
+tokio = { workspace = true, features = ["rt", "macros", "sync", "io-util"] }
+# Browser timers for the deadlines tokio's `time` cannot keep on wasm32 (src/rt.rs).
+wasmtimer = "0.4"
+
+# Unix-only: effective-uid lookup for verifying ownership of the
+# browser-transfer temp root (CWE-377 hardening). Already in the
+# dependency tree transitively; declared here for direct use.
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+
+# Windows: the volume serial and file index of an open handle, which std keeps
+# unstable -- a pulled file's identity (kernel/requests/file/file_identity.rs).
+[target.'cfg(windows)'.dependencies]
+# Win32_UI_*: ShellExecuteW, which opens a received file (requests/file/os_launcher.rs).
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Storage_FileSystem", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging"] }
+
+# rfd's Linux portal backend pulls wayland-backend with `client_system`, which links libwayland
+# at BUILD time through pkg-config and at RUN time as a hard dependency -- a build host without
+# the headers fails, and the shipped agent would not start on a machine without the library.
+# `dlopen` loads it on demand instead (feature unification applies it to rfd's copy).
+[target.'cfg(target_os = "linux")'.dependencies]
+wayland-backend = { version = "0.3", features = ["dlopen"], optional = true }
+
+[[test]]
+name = "integration"
+path = "tests/integration.rs"
+
+[dev-dependencies]
+citadel-multipath = { workspace = true, features = ["conformance", "memory", "std"] }
+# Never-panic and round-trip properties over the envelope and CBOR decoders (kernel/apps/ihttp).
+proptest = "1"
+# Paused time, for the host-egress time-budget tests (kernel/apps/net/tests).
+tokio = { workspace = true, features = ["test-util"] }
+# The scoping test installs the log bridge so `log::warn!` lines are exercised too.
+tracing-log = { version = "0.2", features = ["log-tracer", "std"] }
+citadel_sdk = { workspace = true, features=["std", "filesystem", "multi-threaded", "localhost-testing"] }
+citadel-internal-service-test-common = { workspace = true, features = ["test-seams"] }
+# The test server's per-run WebTransport certificate (tests/c2s_route_support).
+rcgen = "0.14"
+# A Flat group's application ciphertext, measured against the topic cap (requests/group/app_topic.rs).
+citadel_treekem = { workspace = true }
+# The SDK's Argon2id floor, which the identity seal's parameters must meet (kernel/identity/seal.rs).
+citadel_user = { workspace = true }

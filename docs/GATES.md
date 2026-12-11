@@ -22,7 +22,7 @@ The hooks run tiers of it, installed by the root `prepare` script (`npm install`
 | hook | runs |
 |---|---|
 | pre-commit, pre-merge-commit | static gates whose source reads the staged paths, eslint on staged files, `cargo fmt` for touched crates. Not the gates that drive a built bundle: pre-push and CI run those |
-| pre-push | the cheap gates and the ones that used to fail late, by what the pushed commits change: UI -> eslint, the bundle budget, UI gates; Rust -> fmt, the wasm client check, the codec's vendored module; scripts/workflows -> every parent gate. Always: submodule work committed, pointers pushed. Left to CI and a full `node scripts/preflight.mjs` (lib/preflight-ci-only.mjs): cargo clippy and tests, vitest, the UI typecheck, the browser gates |
+| pre-push | the cheap gates and the ones that used to fail late, by what the pushed commits change: UI -> eslint, the bundle budget, UI gates; Rust -> fmt, the wasm client check, the codec's vendored module; scripts/workflows -> every parent gate. Left to CI and a full `node scripts/preflight.mjs` (lib/preflight-ci-only.mjs): cargo clippy and tests, vitest, the UI typecheck, the browser gates |
 
 **Pushing.** Inside `git push` the pre-push hook only VERIFIES: git holds the connection to the
 remote open for the whole hook, and GitHub drops it during a long one. Run the tier first, with no
@@ -75,7 +75,7 @@ there is judged as sampled and named.
 | `check-agent-docs-name-real-ui.mjs` | A UI-testing agent must not be told to click something that does not exist. |
 | `check-agent-readme-names-the-data-dir.mjs` | The agent README must name the directory the agent really writes to. |
 | `check-agent-tls-matches-its-proxies.mjs` | The agent's transport, and the transport everything that fronts it dials, must be the same one. |
-| `check-agent-wasm-matches-its-source.mjs` | The committed in-page agent (citadel-workspace-client-ts/agent-pkg) was built from the agent commit the parent points at, and is the build that stamped it. |
+| `check-agent-wasm-matches-its-source.mjs` | The committed in-page agent (citadel-workspace-client-ts/agent-pkg) was built from this checkout's citadel-internal-service/, and is the build that stamped it. |
 | `check-already-registered-predicate-matches-the-agent.mjs` | Exactly one `PeerRegisterFailure` message may be read as success. |
 | `check-app-catalogue.mjs` | The global app catalogue lists only apps the kernel would install, once per id. |
 | `check-authorization-precedes-the-secret.mjs` | A secret comparison must not run before the caller has been authorized. |
@@ -86,7 +86,7 @@ there is judged as sampled and named.
 | `check-broadcasts-name-their-audience.mjs` | A push must not reach someone the matching pull would refuse. |
 | `check-byte-fields-do-not-print-themselves.mjs` | Every byte-carrying field in the agent's wire types must redact itself under `{:?}`. |
 | `check-cargo-patches-reach-every-workspace.mjs` | Every Cargo workspace that resolves a crate the root manifest patches must carry the same patch. |
-| `check-checkouts-drop-the-nested-ui-repo.mjs` | Every checkout in validate.yml is followed at once by the no-nested-ui-repo action. |
+| `check-checkouts-drop-nested-repos.mjs` | Every checkout in validate.yml is followed at once by the no-nested-repos action. |
 | `check-ci-first-party-root-stays-in-ci.mjs` | The CI first-party root (the kernel's `ci-first-party-root` feature) is reachable from the pull-request integration image only, never from a build that publishes or deploys. |
 | `check-ci-job-timeouts.mjs` | Every CI job declares how long it may run. |
 | `check-ci-liveness-recipe-reads-jobs.mjs` | No document may recommend the run-level CI liveness check. |
@@ -99,7 +99,6 @@ there is judged as sampled and named.
 | `check-customer-terms-version-parity.mjs` | The Customer Terms version is declared in the crate (the SSOT, beside the text) and carried by the control-plane Worker, which refuses a creation that accepted any other version. |
 | `check-deploy-order.mjs` | The deploy workflow refuses a site deploy before it releases the agent, never after (scripts/lib/deploy-order.mjs has the rules and their reason). |
 | `check-deploy-paths-can-start-the-server.mjs` | Nothing may build or run the server image behind `deploy.sh`'s back. |
-| `check-deploys-use-the-recorded-pointers.mjs` | Nothing may check submodules out with `--remote`. |
 | `check-destructive-contrast.mjs` | Fails if destructive TEXT is below WCAG AA on any background it is read on. |
 | `check-disconnect-reports-failure.mjs` | A disconnect that did not happen must not be reported as one. |
 | `check-doc-assertions.mjs` | Checks `verify:` annotations — the escape hatch for claims that prose makes and no extractor can read. |
@@ -120,6 +119,7 @@ there is judged as sampled and named.
 | `check-failure-capture-covers-the-p2p-log.mjs` | The failure-time log capture must be able to match every P2P log line the agent emits. |
 | `check-feature-gated-tests-are-compiled.mjs` | A test behind a cargo feature CI does not enable is not skipped. |
 | `check-file-length.mjs` | The 250-line cap on UI source files. |
+| `check-folded-dirs-are-not-nested-repos.mjs` | Every folder folded into this repository (scripts/folded-sources.json) is its plain files, and nothing is a submodule. |
 | `check-gates-have-their-dependencies.mjs` | A gate that imports a package must run in a job that installs one. |
 | `check-gates-run-on-the-oldest-node.mjs` | A gate may not use an API newer than the Node this repository supports. |
 | `check-gates-say-what-they-examined.mjs` | A gate that passes must say what it examined. |
@@ -129,7 +129,7 @@ there is judged as sampled and named.
 | `check-git-deps-agree-across-lockfiles.mjs` | Two Cargo workspaces that build halves of one running system must pin every shared git dependency to the same revision. |
 | `check-group-handlers-are-authorized.mjs` | Every group-chat request handler must ask a group authorization gate first. |
 | `check-handlers-cannot-panic.mjs` | A panic in a request handler is a request that hangs for ever. |
-| `check-hooks-are-installed.mjs` | This clone, and every submodule that tracks hooks, has them switched on. |
+| `check-hooks-are-installed.mjs` | This clone has its tracked hooks switched on. |
 | `check-hover-only-controls.mjs` | No control may be revealed by hover alone. |
 | `check-icon-button-names.mjs` | Fails if an icon-only Button has no accessible name. |
 | `check-image-fetches-retry.mjs` | A network fetch in an image build is retried. |
@@ -185,10 +185,6 @@ there is judged as sampled and named.
 | `check-stack-reachable.mjs` | Verify the running stack is reachable FROM THIS MACHINE, not from inside a container. |
 | `check-static-assets-are-compressed-well.mjs` | Static assets must be compressed at a level worth the bytes. |
 | `check-storage-keys.mjs` | Fails if the UI reads a storage key nothing ever writes. |
-| `check-submodule-gate-judges-a-worktree.mjs` | The submodule-pointer guard must give the same verdict from a linked worktree as from the primary checkout. |
-| `check-submodule-pointers-pushed.mjs` | Every submodule pointer this repo records must exist on that submodule's remote. |
-| `check-submodule-work-is-committed.mjs` | A submodule must not carry uncommitted changes to tracked files. |
-| `check-submodules-are-populated.mjs` | A clone without `--recurse-submodules` cannot build, and does not say so. |
 | `check-sync-image-has-its-scripts.mjs` | Every script sync-wasm-clients.sh runs with node must exist inside the sync image. |
 | `check-tests-never-use-the-agent-port.mjs` | Tests never use the agent's own port. |
 | `check-the-loopback-agent-origin-is-wired.mjs` | The hosted UI's one off-origin socket is wired end to end, or not claimed. |
@@ -196,7 +192,6 @@ there is judged as sampled and named.
 | `check-token-contrast.mjs` | Every semantic foreground must clear WCAG AA on the surface it names. |
 | `check-transfer-cap-parity.mjs` | The inline-upload byte cap is declared in two languages and nothing bound them. |
 | `check-ui-builds-see-the-catalogue.mjs` | Every container that runs the UI's vite config can read the parent files it reads: the app catalogue, and the agent crate's Cargo.toml (its version is /version.json's `agent`). |
-| `check-ui-is-not-a-nested-repo.mjs` | citadel-workspaces/ belongs to this repository, not to a nested one. |
 | `check-ui-mounts-serve-cdoc.mjs` | Every file the Citadel Docs runtime and the Calendar load, and every local file the dev UI's build config reaches, is inside a directory the dev UI container mounts. |
 | `check-validation-aggregate-is-complete.mjs` | The "Validation passed" job must depend on every other job in validate.yml, and must run even when one of them fails. |
 | `check-wasm-init-object-form.mjs` | Every wasm-bindgen init call passes the single object the glue expects (scripts/lib/wasm-init-shape.mjs). |

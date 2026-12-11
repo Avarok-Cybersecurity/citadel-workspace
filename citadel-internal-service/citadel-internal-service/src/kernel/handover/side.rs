@@ -1,0 +1,150 @@
+//! One agent's half of a handover: export, import, and the lease, over its record ports and its
+//! manifest (docs/AGENT-HANDOVER.md §2-4). The rules are manifest.rs and lease.rs; this applies
+//! them to stored records in the order that keeps a refused step from writing anything.
+
+use super::lease;
+use super::manifest::{Manifest, TwoWriters};
+use super::manifest_store::ManifestStore;
+use super::ports::{store_error, RecordPort, Stored};
+use super::Refusal;
+use citadel_internal_service_types::{
+    AccountRecords, HandoverRefusal, LeaseHolder, LeaseIntent, WriterLease,
+};
+use std::sync::Arc;
+
+pub(crate) struct HandoverSide {
+    pub me: LeaseHolder,
+    pub ports: Vec<Arc<dyn RecordPort>>,
+    pub manifest: Arc<dyn ManifestStore>,
+}
+
+impl HandoverSide {
+    async fn manifest(&self) -> Result<Manifest, Refusal> {
+        match self.manifest.load().await.map_err(store_error)? {
+            Some(bytes) => serde_json::from_slice(&bytes).map_err(store_error),
+            None => Ok(Manifest::default()),
+        }
+    }
+
+    async fn save(&self, manifest: &Manifest) -> Result<(), Refusal> {
+        let bytes = serde_json::to_vec(manifest).map_err(store_error)?;
+        self.manifest.save(bytes).await.map_err(store_error)
+    }
+
+    async fn stored(&self) -> Result<Stored, Refusal> {
+        let mut all = Stored::new();
+        for port in &self.ports {
+            all.extend(port.stored().await?);
+        }
+        Ok(all)
+    }
+
+    pub(crate) async fn lease(&self) -> Result<Option<WriterLease>, Refusal> {
+        Ok(self.manifest().await?.lease)
+    }
+
+    /// Every record stamped, with the lease, extended by `renew_for_ms` when this agent holds it.
+    pub(crate) async fn export(
+        &self,
+        renew_for_ms: Option<u64>,
+        now_ms: u64,
+    ) -> Result<AccountRecords, Refusal> {
+        let mut manifest = self.manifest().await?;
+        if let Some(ttl) = renew_for_ms {
+            if let Some(renewed) = lease::renew(manifest.lease, self.me, now_ms, ttl) {
+                manifest.lease = Some(renewed);
+            }
+        }
+        let records =
+            manifest
+                .stamp(self.me, self.stored().await?)
+                .map_err(|TwoWriters(key)| {
+                    (
+                        HandoverRefusal::TwoWriters,
+                        format!("{key:?} changed on an agent that does not hold the writer lease"),
+                    )
+                })?;
+        self.save(&manifest).await?;
+        Ok(AccountRecords {
+            lease: manifest.lease,
+            records,
+        })
+    }
+
+    /// Writes what is newer and takes or follows the lease. The lease is decided first, so a
+    /// refused one writes nothing.
+    pub(crate) async fn import(
+        &self,
+        incoming: AccountRecords,
+        intent: LeaseIntent,
+        now_ms: u64,
+    ) -> Result<
+        (
+            WriterLease,
+            Vec<citadel_internal_service_types::AccountRecordKey>,
+        ),
+        Refusal,
+    > {
+        let mut manifest = self.manifest().await?;
+        let lease = match intent {
+            LeaseIntent::TakeLease { ttl_ms } => {
+                lease::hand_over(manifest.lease, incoming.lease, self.me, now_ms, ttl_ms)
+            }
+            LeaseIntent::FollowLease => {
+                let writer = incoming.lease.ok_or((
+                    HandoverRefusal::NoLeaseToFollow,
+                    "a mirror carries the writer's lease".to_string(),
+                ))?;
+                lease::follow(manifest.lease, writer).map_err(|held| {
+                    (
+                        HandoverRefusal::LeaseHeld,
+                        format!(
+                            "this agent knows a lease of generation {} it cannot follow past",
+                            held.generation
+                        ),
+                    )
+                })?
+            }
+        };
+        let mut written = Vec::new();
+        let mut newer = manifest.newer(&incoming.records, &self.stored().await?);
+        newer.sort_by_key(|record| record.key);
+        for record in newer {
+            let Some(port) = self.ports.iter().find(|port| port.owns(record.key)) else {
+                continue;
+            };
+            let stored = port.write(record.key, record.bytes.clone()).await?;
+            manifest.written(record.key, record.generation, stored);
+            written.push(record.key);
+        }
+        manifest.lease = Some(lease);
+        self.save(&manifest).await?;
+        Ok((lease, written))
+    }
+
+    /// This agent starts as the writer by itself (the in-page agent, active). Refused while the
+    /// other agent's lease is unexpired.
+    pub(crate) async fn claim(&self, now_ms: u64, ttl_ms: u64) -> Result<WriterLease, Refusal> {
+        let mut manifest = self.manifest().await?;
+        let lease = lease::claim(manifest.lease, self.me, now_ms, ttl_ms).map_err(|held| {
+            (
+                HandoverRefusal::LeaseHeld,
+                format!(
+                    "the {:?} holds the writer lease until {}",
+                    held.holder, held.expires_at_ms
+                ),
+            )
+        })?;
+        manifest.lease = Some(lease);
+        self.save(&manifest).await?;
+        Ok(lease)
+    }
+}
+
+#[cfg(test)]
+#[path = "side_tests.rs"]
+mod tests;
+
+#[cfg(test)]
+#[path = "first_write_cut_short_tests.rs"]
+mod first_write_cut_short_tests;

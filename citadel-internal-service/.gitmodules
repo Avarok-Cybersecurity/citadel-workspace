@@ -1,0 +1,4 @@
+[submodule "intersession-layer-messaging"]
+	path = intersession-layer-messaging
+	url = https://github.com/Avarok-Cybersecurity/intersession-layer-messaging
+	branch = master
