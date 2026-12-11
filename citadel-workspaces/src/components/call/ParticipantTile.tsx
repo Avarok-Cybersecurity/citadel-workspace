@@ -90,7 +90,7 @@ export function ParticipantTile({ participant, stream, isSelf, quality = 'good' 
 
       {quality !== 'good' && (
         <div
-          className="absolute right-1.5 top-1.5 rounded-md bg-background/75 p-1 backdrop-blur-sm"
+          className="absolute right-1.5 top-1.5 rounded-md bg-background/90 p-1 backdrop-blur-sm"
           data-testid={`participant-quality-${participant.cid.toString()}`}
         >
           <QualityIcon quality={quality} />
@@ -101,7 +101,9 @@ export function ParticipantTile({ participant, stream, isSelf, quality = 'good' 
       <div
         className={cn(
           'absolute bottom-1.5 left-1.5 flex max-w-[calc(100%-12px)] items-center gap-1',
-          'rounded-md bg-background/75 px-2 py-0.5 backdrop-blur-sm',
+          // 90, not 75: over a bright picture a thinner plate goes mid-grey, and the mute and
+          // connection marks on it (red, by meaning) fell under the 3:1 a mark needs.
+          'rounded-md bg-background/90 px-2 py-0.5 backdrop-blur-sm',
         )}
       >
         <span className="truncate text-xs text-foreground">{label}</span>
@@ -115,7 +117,7 @@ export function ParticipantTile({ participant, stream, isSelf, quality = 'good' 
         )}
         {!participant.media.audio && (
           <>
-            <MicOff className="h-3 w-3 shrink-0 text-destructive" aria-hidden="true" />
+            <MicOff className="h-3 w-3 shrink-0 text-destructive-emphasis" aria-hidden="true" />
             <span className="sr-only">muted</span>
           </>
         )}
@@ -133,8 +135,8 @@ export function ParticipantTile({ participant, stream, isSelf, quality = 'good' 
 }
 
 function QualityIcon({ quality }: { quality: ConnectionQuality }): JSX.Element {
-  if (quality === 'lost') return <WifiOff className="h-3 w-3 text-destructive" aria-hidden="true" />;
-  if (quality === 'poor') return <SignalLow className="h-3 w-3 text-destructive" aria-hidden="true" />;
+  if (quality === 'lost') return <WifiOff className="h-3 w-3 text-destructive-emphasis" aria-hidden="true" />;
+  if (quality === 'poor') return <SignalLow className="h-3 w-3 text-destructive-emphasis" aria-hidden="true" />;
   return <SignalMedium className="h-3 w-3 text-warning-emphasis" aria-hidden="true" />;
 }
 
