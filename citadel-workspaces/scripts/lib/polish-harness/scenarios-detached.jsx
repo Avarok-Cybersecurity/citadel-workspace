@@ -30,7 +30,8 @@ const HereToo = () => <MemoryRouter><ConfirmDialogProvider><OpenHereToo username
 /** The agent knows the account and its server; the server refuses this device's copy of it. */
 function RefusedDevice() {
   websocketService.sendMessage = async (request) => {
-    const id = request.GetAccountInformation?.request_id;
+    const asked = /** @type {{ request_id?: string } | undefined} */ (request.GetAccountInformation);
+    const id = asked?.request_id;
     if (!id) return;
     const accounts = { 3: { username: NAME, full_name: 'Margaret Hamilton', peers: {}, server_host: BENCH } };
     setTimeout(() => eventEmitter.emit('websocket-message', { GetAccountInformationResponse: { request_id: id, accounts } }), 0);

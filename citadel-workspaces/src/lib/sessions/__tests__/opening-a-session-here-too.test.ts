@@ -97,10 +97,10 @@ describe('opening a session here too', () => {
       const sent: Record<string, unknown>[] = [];
       const joined: Promise<string> = joinWithProof({ tokens: memory(), send: async (r): Promise<void> => { sent.push(r); } }, CID, { password: null, securityKey: true });
       await vi.advanceTimersByTimeAsync(0);
-      const body = sent[0].ConnectionManagement as { request_id: string; management_command: { AttachSession: { proof: Proof; security_key: boolean } } };
+      const body: { request_id: string; management_command: { AttachSession: { proof: Proof; security_key: boolean } } } = sent[0].ConnectionManagement as { request_id: string; management_command: { AttachSession: { proof: Proof; security_key: boolean } } };
       expect(body.management_command.AttachSession.security_key).toBe(true);
       expect(body.management_command.AttachSession.proof.Password).toHaveLength(0);
-      const challenge = { challenge_id: 'c', request_id: body.request_id, cid: 0n, expires_in_ms: 60000n };
+      const challenge: { challenge_id: string; request_id: string; cid: bigint; expires_in_ms: bigint } = { challenge_id: 'c', request_id: body.request_id, cid: 0n, expires_in_ms: 60000n };
       eventEmitter.emit('websocket-message', { SecurityKeyChallengeNotification: challenge });
       expect(openChallenges()).toHaveLength(1);
       await vi.advanceTimersByTimeAsync(80_000);
