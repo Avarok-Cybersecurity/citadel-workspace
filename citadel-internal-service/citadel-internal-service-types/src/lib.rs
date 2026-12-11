@@ -2668,6 +2668,11 @@ pub enum ConfigCommand {
         #[cfg_attr(feature = "typescript", ts(type = "bigint"))]
         session_cid: u64,
         proof: AttachProof,
+        /// Whether this window can answer a security-key challenge, for an account whose
+        /// sign-in asks for one. The challenge goes to this window alone, under this
+        /// request's id. Absent from an older page, which is then told a key is needed.
+        #[serde(default)]
+        security_key: bool,
     },
     /// This window has the account (and, with `peer_cid`, that conversation)
     /// in front of the user, or no longer does. Native notices for what it

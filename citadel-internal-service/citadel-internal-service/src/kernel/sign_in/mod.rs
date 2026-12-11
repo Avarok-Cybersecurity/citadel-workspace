@@ -9,6 +9,7 @@ pub(crate) mod factors;
 pub(crate) mod key_relay;
 mod key_wire;
 pub(crate) mod phrase;
+pub(crate) mod proof;
 pub(crate) mod reauth_change;
 #[cfg(test)]
 mod reauth_change_resume_tests;

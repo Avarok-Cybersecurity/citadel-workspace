@@ -27,6 +27,7 @@ use crate::kernel::revfs_seed;
 use crate::kernel::sign_in as pq_sign_in;
 use crate::kernel::sign_in::factors;
 use crate::kernel::sign_in::key_relay::Asker;
+use crate::kernel::sign_in::proof::{Presented, Verdict, KEY_NEEDED};
 use crate::kernel::CitadelWorkspaceService;
 use citadel_internal_service_connector::io_interface::IOInterface;
 use citadel_internal_service_types::{
@@ -117,10 +118,6 @@ pub async fn handle<T: IOInterface + Sync, R: Ratchet>(
     );
     let remote = this.remote();
 
-    // The SDK takes ownership of the password when it carries it to the server,
-    // so the fingerprint has to be derived from a copy taken here.
-    let password_for_fingerprint = password.clone();
-
     // GUARD 1: Prevent duplicate concurrent connection attempts for same username
     // This fixes TOCTOU race conditions where two Connect requests arrive simultaneously
     {
@@ -190,41 +187,28 @@ pub async fn handle<T: IOInterface + Sync, R: Ratchet>(
         };
         let tracked = sign_in::tracked(link, sdk_holds);
 
-        // Prove the caller knows the password before handing them a tracked session. The
-        // live branch never reaches the SDK, so nothing else in it ever looks at the
-        // password: it used to re-point the session's message stream to the caller and
-        // return the real CID on the strength of a username alone. A takeover does reach
-        // the SDK, but it stops the reconnect first, so a wrong password must not get
-        // that far either.
-        //
-        // See kernel/credential_fingerprint.rs for why this is a recorded fingerprint and
-        // not a local credential check -- the short version is that authentication
-        // belongs to the server, re-connecting here would reset the ratchet this branch
-        // exists to protect, and the SDK's client-side `validate_credentials` rejects
-        // every password.
-        let authorized = match tracked {
-            sign_in::Tracked::Stale => false,
+        // The caller proves the sign-in before being handed a tracked session: neither branch
+        // that does so reaches the SDK's connect, so nothing else looks at what they typed, and
+        // connecting again here would reset the ratchet the live branch exists to protect. What
+        // the agent did not record, the server judges over the session itself
+        // (kernel/sign_in/proof.rs). A takeover stops the reconnect first, so a wrong password
+        // must not get that far either.
+        let verdict = match tracked {
+            sign_in::Tracked::Stale => Verdict::Refused,
             sign_in::Tracked::Live | sign_in::Tracked::Reconnecting => {
-                let presented = match password_for_fingerprint.clone() {
-                    Some(password) => {
-                        crate::kernel::credential_fingerprint::derive(remote, &username, password)
-                            .await
-                    }
-                    None => None,
+                let presented = Presented {
+                    password: password.clone(),
+                    security_key,
                 };
-                let lock = this.server_connection_map.read();
-                lock.get(&cid).is_some_and(|conn| {
-                    crate::kernel::credential_fingerprint::matches(
-                        conn.credential_fingerprint.as_ref(),
-                        presented.as_ref(),
-                    )
-                })
+                this.judge(cid, uuid, request_id, presented)
+                    .await
+                    .unwrap_or(Verdict::Refused)
             }
         };
 
-        match sign_in::on_sign_in(tracked, authorized) {
+        match sign_in::on_sign_in(tracked, verdict == Verdict::Proven) {
             SignIn::Refuse => {
-                citadel_sdk::logging::warn!(target: "citadel", "[Connect] REFUSED reuse of session {} for user {}: the password does not match the one that opened it", cid, username);
+                citadel_sdk::logging::warn!(target: "citadel", "[Connect] REFUSED reuse of session {} for user {}: its sign-in was not proven", cid, username);
                 cleanup_username(this, &username);
                 // Deliberately the same message a wrong password on a fresh
                 // account gets, and no CID: telling the caller that a session
@@ -232,7 +216,13 @@ pub async fn handle<T: IOInterface + Sync, R: Ratchet>(
                 // who is signed in on this agent.
                 let response = InternalServiceResponse::ConnectFailure(ConnectFailure {
                     cid: 0,
-                    message: "Invalid username or password".to_string(),
+                    message: match verdict {
+                        Verdict::KeyNeeded => KEY_NEEDED.to_string(),
+                        Verdict::Unchecked(why) => why,
+                        Verdict::Proven | Verdict::Refused => {
+                            "Invalid username or password".to_string()
+                        }
+                    },
                     request_id: Some(request_id),
                     reason_code: None,
                     admission_challenge: None,
