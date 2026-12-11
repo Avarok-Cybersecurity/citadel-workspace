@@ -158,6 +158,9 @@ Code: `citadel_user::device_pairing` (`JoiningDevice` → `HeardPairing` → `Co
 - **The device's key is what brings it back.** The server grants a stay-signed-in credential only to
   a sign-in proved with a password, a security key or a phrase (the SDK's post-quantum sign-in), so a
   session opened with the device key is not kept past a reload of the page that runs the agent.
+- **After a reload**, or when the in-page agent was replaced, the page signs such a device back in
+  with its key, unasked. It first waits about two seconds for a kept sign-in to return by itself,
+  so the two never happen at once.
 - **"Sign in again"** on that device uses the key, with nothing typed. So whoever holds the unlocked
   device can return to an account whose stay-signed-in time ran out. Removing the device from the
   account is what ends that.

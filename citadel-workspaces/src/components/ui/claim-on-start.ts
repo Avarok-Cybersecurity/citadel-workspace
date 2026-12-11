@@ -19,13 +19,15 @@
  *   - An in-page agent starts with the page and answers before its kept sessions are signed in
  *     again, so every reload read "no sessions" and landed on /connect. An answer without the
  *     session this tab expects is now "not yet", asked again for a limited time.
+ *   - A device another one added has no kept session to wait for: its own key signs it in.
  */
 import { pickSessionToClaim, type SessionChoice } from '@/lib/sessions/pick-session-to-claim';
 import { calculateBackoffDelay } from '@/lib/utils/retry-utils';
 import { isEndedByTheAgent, type ClaimOutcome } from '@/lib/sessions/claim-session';
 import type { TabUserContext } from '@/lib/tab-context';
 import type { ActiveSessionsResult } from '@/lib/connection/queries';
-import type { ExpectedSession } from '@/lib/sessions/expected-session';
+import { OWN_KEY_AFTER, type ExpectedSession } from '@/lib/sessions/expected-session';
+import type { OwnKeyReturn } from '@/lib/device-pairing/return-with-own-key';
 import type { SessionInformation, SignedOutSession } from 'citadel-workspace-client-ts';
 
 export type StartClaim =
@@ -46,6 +48,8 @@ export interface StartClaimIO {
   activeSessions: () => Promise<ActiveSessionsResult>;
   /** The session an in-page agent may still be signing in; null when none, or with an installed agent. */
   expected: () => Promise<ExpectedSession | null>;
+  /** Signs the expected session back in with this device's own key, where it has one. */
+  returnWithOwnKey: (expected: ExpectedSession) => Promise<OwnKeyReturn>;
   selection: () => Promise<TabUserContext | null>;
   clearSelection: () => Promise<void>;
   select: (session: SessionInformation) => Promise<void>;
@@ -81,7 +85,9 @@ async function awaitExpected(io: StartClaimIO, first: ActiveSessionsResult, retr
     const out: SignedOutSession | undefined = answer.signedOut.find((s: SignedOutSession) => s.cid === expected.cid);
     if (out) return { kind: 'session-ended', username: expected.username, server: expected.server, reason: out.reason };
     if (attempt >= retry.maxAttempts) return { kind: 'not-back-yet', expected };
-    await io.sleep(calculateBackoffDelay(attempt - 1, retry));
+    const own: OwnKeyReturn = attempt === OWN_KEY_AFTER ? await io.returnWithOwnKey(expected) : { kind: 'no-key' };
+    if (own.kind === 'refused') return { kind: 'session-ended', username: expected.username, server: expected.server, reason: own.reason };
+    if (own.kind !== 'signed-in') await io.sleep(calculateBackoffDelay(attempt - 1, retry));
     io.forgetSessions();
     answer = await io.activeSessions();
   }

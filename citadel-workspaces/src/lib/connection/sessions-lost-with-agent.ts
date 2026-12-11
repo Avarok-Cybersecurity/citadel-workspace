@@ -31,6 +31,8 @@ export interface SessionLostDeps {
   /** Whether the agent may still be signing its kept sessions in: the in-page one. */
   comesBack(): boolean;
   comeBackRetry: typeof KEPT_SESSION_RETRY;
+  /** Signs this tab's account back in with this device's own key, where it has one (the in-page agent only). */
+  returnWithOwnKey(cid: bigint): Promise<void>;
   notifySessionLost(): void;
 }
 
@@ -54,6 +56,8 @@ export function watchForSessionLostWithAgent(deps: SessionLostDeps, graceMs: num
         if (!agentLacksSession(cid, result)) return;
         const signedOut: boolean = result.signedOut.some((s: SignedOutSession) => s.cid === cid);
         if (signedOut || !deps.comesBack() || tries >= deps.comeBackRetry.maxAttempts) return deps.notifySessionLost();
+        // The grace has passed, so a kept session is not on its way any more.
+        if (tries === 1) await deps.returnWithOwnKey(cid);
         await deps.wait(calculateBackoffDelay(tries - 1, deps.comeBackRetry));
       }
     })();

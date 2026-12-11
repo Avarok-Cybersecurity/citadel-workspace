@@ -15,11 +15,12 @@ import type { AgentSocketState } from '@/lib/multi-instance/agent-socket-state';
 
 type Handler = (state: AgentSocketState) => void;
 
-interface Harness { deps: SessionLostDeps; fire: (event: 'down' | 'up') => Promise<void>; notify: Mock; asked: () => number }
+interface Harness { deps: SessionLostDeps; fire: (event: 'down' | 'up') => Promise<void>; notify: Mock; ownKey: Mock; asked: () => number }
 
 function harness(opts: { currentCid: bigint | null; sessions: ActiveSessionsResult; later?: ActiveSessionsResult[]; inPage?: true }): Harness {
   const handlers: Handler[] = [];
   const notify: Mock = vi.fn();
+  const ownKey: Mock = vi.fn(async (): Promise<void> => undefined);
   let asked: number = 0;
   const deps: SessionLostDeps = {
     onAgentSocket: (handler: Handler) => {
@@ -32,6 +33,7 @@ function harness(opts: { currentCid: bigint | null; sessions: ActiveSessionsResu
     comesBack: () => opts.inPage === true,
     // Test policy: four attempts are enough to tell a retry from a give-up.
     comeBackRetry: { maxAttempts: 4, baseDelayMs: 250, maxDelayMs: 4000 },
+    returnWithOwnKey: ownKey,
     notifySessionLost: notify,
   };
   const fire = async (event: 'down' | 'up'): Promise<void> => {
@@ -39,7 +41,7 @@ function harness(opts: { currentCid: bigint | null; sessions: ActiveSessionsResu
     // The check runs detached from the emit, as it does under the real emitter.
     await new Promise<void>((resolve) => { setTimeout(resolve, 0); });
   };
-  return { deps, fire, notify, asked: () => asked };
+  return { deps, fire, notify, ownKey, asked: () => asked };
 }
 
 const session: (cid: bigint) => SessionInformation = (cid: bigint): SessionInformation => ({ cid } as unknown as SessionInformation);
@@ -100,6 +102,8 @@ describe('a session lost with the agent', () => {
     await never.fire('down');
     await never.fire('up');
     expect(never.asked()).toBe(4);
+    // A device with a key of its own had its one try with it meanwhile.
+    expect(never.ownKey.mock.calls).toEqual([[7n]]);
     expect(never.notify).toHaveBeenCalledTimes(1);
 
     const out: Harness = harness({ currentCid: 7n, inPage: true, sessions: { ok: true, sessions: [], signedOut: [{ cid: 7n, username: 'alice', reason: 'refused' }] } });
@@ -107,6 +111,7 @@ describe('a session lost with the agent', () => {
     await out.fire('down');
     await out.fire('up');
     expect(out.asked()).toBe(1);
+    expect(out.ownKey).not.toHaveBeenCalled();
     expect(out.notify).toHaveBeenCalledTimes(1);
   });
 });

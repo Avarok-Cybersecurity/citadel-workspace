@@ -3,6 +3,7 @@ import { getDefaultSecuritySettings } from '@/lib/security-utils';
 import { connectFactorFields } from '@/lib/sign-in/factors';
 import type { ConnectOutcome } from '@/lib/connection/await-connect-outcome';
 import type { StoredSession } from '@/types/session-types';
+import { returnWithOwnKey, type OwnKeyReturn } from '../return-with-own-key';
 import { deviceKeyAccount, DeviceKeyRefused, signInWithDeviceKey, type DeviceAccount, type DeviceKeyIO } from '../device-key-sign-in';
 
 const ACCOUNT: DeviceAccount = { username: 'alice', serverAddress: 'acme.work.avarok.net', settings: getDefaultSecuritySettings() };
@@ -34,5 +35,17 @@ describe("a device added by another one", () => {
     expect(deviceKeyAccount([stored], 'bob', 'acme.work.avarok.net')).toBeNull();
     expect(deviceKeyAccount([stored], 'alice', 'other.work.avarok.net')).toBeNull();
     expect(deviceKeyAccount([{ ...stored, signsInWithDeviceKey: undefined }], 'alice', 'acme.work.avarok.net')).toBeNull();
+  });
+
+  it('comes back unasked only for an account whose record holds the note, and tells a refusal from a lost connection', async () => {
+    const stored: StoredSession = { username: 'alice', serverAddress: 'acme.work.avarok.net', fullName: 'A', lastConnected: 1, signsInWithDeviceKey: true, sessionSecuritySettings: ACCOUNT.settings };
+    const account: { username: string; server: string } = { username: 'alice', server: 'wss://acme.work.avarok.net/' };
+    const back = (answer: ConnectOutcome, records: StoredSession[]): Promise<OwnKeyReturn> => returnWithOwnKey(account, answering(answer), () => records);
+    const connected: ConnectOutcome = { kind: 'connected', cid: 7n };
+    expect(await back(connected, [stored])).toEqual({ kind: 'signed-in' });
+    // After a deliberate sign-out there is no record.
+    expect(await back(connected, [])).toEqual({ kind: 'no-key' });
+    expect(await back(failed('The server refused this connect'), [stored])).toMatchObject({ kind: 'refused', reason: expect.stringMatching(/removed/) });
+    expect(await back(failed('could not reach the server'), [stored])).toEqual({ kind: 'failed' });
   });
 });

@@ -28,6 +28,13 @@ export const KEPT_SESSION_RETRY: Readonly<Required<Pick<RetryOptions, 'maxAttemp
 };
 
 /**
+ * The ask after which an account this device has a key of its own for signs in with it, unasked
+ * (device-pairing/return-with-own-key.ts): about 1.75 s in. Not sooner, because the agent may be
+ * bringing a kept session of the same account back, and both must not sign in at once.
+ */
+export const OWN_KEY_AFTER: number = 4;
+
+/**
  * `stored` is this browser's records, or null when they could not be read, which is no sign of a
  * sign-out. A tab that remembers no account (a reopened installed app) may wait for the only one
  * kept; with several, the choice is the person's (pick-session-to-claim.ts).
