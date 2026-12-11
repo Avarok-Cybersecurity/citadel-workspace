@@ -12,7 +12,7 @@ import {
   runTestMain,
 } from '../lib/index.js';
 import { config } from '../lib/config.js';
-import { isVisibleWithin, hierarchyTree, openNodeMenu, revealNode, rootRow, selectRoot, treeRow } from '../lib/index.js';
+import { isVisibleWithin, hierarchyTree, openNodeMenu, revealNode, selectRoot, treeRow } from '../lib/index.js';
 
 // ============================================================================
 // Types
@@ -277,7 +277,7 @@ async function runTest(): Promise<boolean> {
 
     // "+" adds inside the selected node, so select the root for a top-level
     // office. (An empty workspace has no root row; its "+" adds at the top.)
-    if (await rootRow(page).isVisible()) await selectRoot(page);
+    if (await hierarchyTree(page).isVisible()) await selectRoot(page);
 
     // Click the "+" button in the HIERARCHY section to create a new node
     const addNodeBtn = page.locator('[data-testid="add-node-button"], [data-testid="add-root-node-button"]').first();

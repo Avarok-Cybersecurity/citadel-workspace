@@ -111,4 +111,56 @@ async function aNewWorkspaceListsItsSetup({ page, url, viewport }) {
   await page.getByRole('dialog').filter({ has: page.getByRole('textbox') }).first().waitFor({ timeout: 5000 });
 }
 
-export const HOME_CHECKS = { theStripStandsAboveThePage, aQuietDayDrawsNothing, aNewWorkspaceListsItsSetup };
+/**
+ * On Home the sidebar marks one place, "Home", and lists the spaces directly under "Spaces": there is
+ * no row for the workspace beside it (the two were both highlighted and went to the same place). The
+ * workspace's own menu is beside the heading, drawn without a pointer over it. With a space open the
+ * workspace is the first row of the card that holds the path back.
+ */
+async function theSidebarOnHomeListsTheSpaces({ page, url, viewport }) {
+  const phone = viewport.width < 500;
+  const open = async (where) => {
+    await page.goto(where);
+    if (phone) await page.getByTestId('sidebar-toggle').click();
+    await page.getByRole('tree', { name: 'Workspace hierarchy' }).waitFor();
+    await settled(page);
+  };
+  await open(home(url));
+  const m = await page.evaluate(() => {
+    const nav = document.querySelector('nav[aria-label="Workspace navigation"]');
+    const tree = nav.querySelector('[role="tree"]');
+    const menu = nav.querySelector('[data-testid="workspace-actions"] button');
+    const box = menu?.getBoundingClientRect();
+    return {
+      current: [...nav.querySelectorAll('[aria-current="page"]')].map((el) => el.dataset.testid),
+      selected: tree.querySelectorAll('[aria-selected="true"]').length,
+      root: nav.querySelectorAll('[data-testid="tree-node-workspace-root"]').length,
+      rows: [...tree.querySelectorAll('[role="treeitem"][data-testid^="tree-node-"]')].map((el) => [el.getAttribute('aria-label'), el.getAttribute('aria-level')]),
+      headingBottom: nav.querySelector('[data-testid="hierarchy-section"] [data-sidebar="group-label"]').getBoundingClientRect().bottom,
+      firstRowTop: tree.querySelector('[role="treeitem"]').getBoundingClientRect().top,
+      menu: menu ? { name: menu.getAttribute('aria-label'), opacity: getComputedStyle(menu).opacity, w: box.width, h: box.height } : null,
+    };
+  });
+  assert.deepEqual(m.current, ['sidebar-home'], 'more or other than "Home" is marked as the page on screen');
+  assert.equal(m.selected, 0, 'a row of the tree is selected on Home');
+  assert.equal(m.root, 0, 'the workspace has a row of its own on Home');
+  assert.deepEqual(m.rows, [['Design', '2'], ['Engineering', '2'], ['Operations', '2']], 'the spaces are not listed directly under the heading');
+  assert.ok(m.firstRowTop - m.headingBottom < 24, `the first space is ${Math.round(m.firstRowTop - m.headingBottom)}px under "Spaces": something stands between them`);
+  assert.ok(m.menu !== null && m.menu.name === 'Actions for Tidewater Labs', 'the workspace\'s menu is not beside the heading');
+  assert.equal(m.menu.opacity, '1', 'the workspace\'s menu waits for a pointer over it');
+  // This context has a fine pointer at either width; a touch screen's 44px is theTouchTargets...'s to measure (checks-controls).
+  const floor = 24;
+  assert.ok(m.menu.w >= floor - 0.5 && m.menu.h >= floor - 0.5, `the workspace's menu is ${Math.round(m.menu.w)}x${Math.round(m.menu.h)}px, under ${floor}px`);
+
+  await open(`${url('space-day')}&tab=chat&node=rel`);
+  const deep = await page.evaluate(() => ({
+    stack: [...document.querySelectorAll('[data-testid="tree-ancestor-stack"] [role="treeitem"]')].map((el) => el.getAttribute('aria-label')),
+    menus: document.querySelectorAll('[data-testid="workspace-actions"]').length,
+    current: [...document.querySelectorAll('nav[aria-label="Workspace navigation"] [aria-current="page"]')].map((el) => el.getAttribute('aria-label') ?? el.dataset.testid),
+  }));
+  assert.deepEqual(deep.stack, ['Tidewater Labs', 'Engineering'], 'a space two levels down does not show the workspace and its parent above it');
+  assert.equal(deep.menus, 0, 'the workspace\'s menu is beside the heading while the workspace has a row');
+  assert.deepEqual(deep.current, ['Platform reliability']);
+}
+
+export const HOME_CHECKS = { theSidebarOnHomeListsTheSpaces, theStripStandsAboveThePage, aQuietDayDrawsNothing, aNewWorkspaceListsItsSetup };

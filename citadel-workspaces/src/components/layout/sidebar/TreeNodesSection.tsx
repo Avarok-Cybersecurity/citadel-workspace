@@ -2,7 +2,6 @@ import { useState, useCallback, useEffect, useMemo, useRef, type RefObject } fro
 import { Search, X } from "lucide-react";
 import { motion } from "framer-motion";
 import { Input } from "@/components/ui/input";
-import { Button } from "@/components/ui/button";
 import {
   SidebarGroup,
   SidebarGroupContent,
@@ -20,6 +19,9 @@ import { SearchResults } from "./FocusedTree/SearchResults";
 import { AnimatePresence, FADE_OUT, PresenceScope, TreeMotion } from "./FocusedTree/tree-motion";
 import { AutoHeight } from "./FocusedTree/tree-boxes";
 import { addChildLabel } from "./FocusedTree/level-labels";
+import { NodeActionsMenu, type NodeActions } from "./FocusedTree/NodeActionsMenu";
+import { nodeActionsFor } from "./FocusedTree/actions-for";
+import { SpacesHeader } from "./SpacesHeader";
 
 // Re-export all types for backward compatibility
 export type { NodeEntityType, DomainPermissions, DomainNode, TreeNode, TreeSchema, NestingRule, EntityTypeConfig } from "./tree-node-types";
@@ -138,40 +140,24 @@ export function TreeNodesSection({
     );
   }
 
+  const actions: NodeActions = { onNodeEdit, onNodeDelete: onNodeDelete ? setNodeToDelete : undefined, onNodeCreate: createUnder, onNewDocument, onNewAppPage, onAdminSettings, onSetDefault, onMoveNode };
+  // "Add space" and the Add rows are the same request; not offered when it would be refused.
+  const canAdd: boolean = Boolean(onNodeCreate) && createBlockedReason === null;
   const addLabel: string | null = selected ? addChildLabel(selected) : null;
   const addBlocked: string | null = createBlockedReason ?? (selected && addLabel === null ? `Nothing can be added inside ${selected.name}` : null);
 
   return (
     <>
       <SidebarGroup data-testid="hierarchy-section" className="flex-shrink-0 min-h-[4rem] mb-4">
-        <div className="flex items-center justify-between gap-2 px-3 mb-2">
-          <SidebarGroupLabel className="text-primary-accent font-semibold m-0 px-0 min-w-0 shrink truncate" title={title}>
-            {title}
-          </SidebarGroupLabel>
-          <div className="flex shrink-0 items-center gap-1">
-            {root && nodes.length > 0 && (
-              <Button
-                variant="ghost"
-                size="icon"
-                className="tap-target h-6 w-6 text-primary-accent hover:bg-primary-accent/15 hover:text-foreground"
-                onClick={() => (searchOpen ? closeSearch() : setSearchOpen(true))}
-                aria-label={searchOpen ? 'Close the filter' : 'Filter the spaces'}
-                aria-expanded={searchOpen}
-                data-testid="tree-search-toggle"
-              >
-                <Search className="h-4 w-4" aria-hidden="true" />
-              </Button>
-            )}
-            {onNodeCreate && selected && (
-              <AddNodeButton
-                onClick={() => createUnder(selected.id)}
-                blockedReason={addBlocked}
-                label={`${addLabel ?? 'Add'} to ${selected.name}`}
-                testId="add-node-button"
-              />
-            )}
-          </div>
-        </div>
+        <SpacesHeader
+          title={title}
+          filter={root && nodes.length > 0 ? { open: searchOpen, onToggle: () => (searchOpen ? closeSearch() : setSearchOpen(true)) } : null}
+          // On Home the workspace has no row of its own; what its row's menu offered is here.
+          workspaceMenu={root && selected && selected.id === root.id
+            ? <NodeActionsMenu node={root} shown="always" {...nodeActionsFor(root, { root, isStoredRoot: Boolean(nodeMap[root.id]), actions, canAdd })} />
+            : null}
+          add={onNodeCreate && selected ? { onClick: () => createUnder(selected.id), blockedReason: addBlocked, label: `${addLabel ?? 'Add'} to ${selected.name}` } : null}
+        />
         {searchOpen && (
           <div className="px-3 mb-2">
             <div className="relative">
@@ -214,9 +200,8 @@ export function TreeNodesSection({
                           root={root}
                           selectedId={selected.id}
                           isMobile={isMobile}
-                          actions={{ onNodeEdit, onNodeDelete: onNodeDelete ? setNodeToDelete : undefined, onNodeCreate: createUnder, onNewDocument, onNewAppPage, onAdminSettings, onSetDefault, onMoveNode }}
-                          // "Add space" and the Add rows are the same request; not offered when it would be refused.
-                          canAdd={Boolean(onNodeCreate) && createBlockedReason === null}
+                          actions={actions}
+                          canAdd={canAdd}
                           onSelect={handleNodeSelect}
                           onAdd={createUnder}
                         />

@@ -8,7 +8,7 @@
  *
  * revealNode is the one way to bring any node on screen. It asks the sidebar's
  * filter where the node lives (each result's title is its path), then clicks
- * down that path from the workspace root, one level at a time, exactly as a
+ * down that path from the workspace's top level, one level at a time, exactly as a
  * person would. The node ends up selected, which is what navigating to it means.
  *
  * Rows are matched by role and accessible name. A row leaving mid-animation has
@@ -33,9 +33,17 @@ export function treeRow(page: Page, nodeName: string, level?: number): Locator {
   return level === undefined ? rows : rows.and(page.locator(`[aria-level="${level}"]`));
 }
 
-/** The workspace root's row, whatever the workspace is called. */
-export function rootRow(page: Page): Locator {
+/**
+ * The workspace's own row: the first row of the path card, drawn once a space is open. On Home the
+ * tree has no row for the workspace ("Home" above it is that row) and lists the top level directly.
+ */
+function workspaceRow(page: Page): Locator {
   return hierarchyTree(page).locator('[role="treeitem"][aria-level="1"]');
+}
+
+/** The workspace's ⋯ menu beside "Spaces", drawn whenever the tree is at the workspace's top level. */
+export function workspaceMenu(page: Page): Locator {
+  return page.getByTestId('workspace-actions').locator('[data-testid^="tree-node-menu-"]');
 }
 
 /** The node id behind a row, from its `tree-node-{id}` testid. */
@@ -163,13 +171,24 @@ export async function nodeAbsentFromWorkspace(page: Page, nodeName: string, time
   return false;
 }
 
-/** Select the workspace root. Returns its id, or null if it never became selected. */
+/**
+ * Put the tree at the workspace's top level, where the top-level spaces are listed and "+" adds one.
+ * Returns the workspace's node id, or null if the tree never got there. From inside a space this
+ * presses the workspace's row in the path card, which also opens Home and keeps a phone's drawer
+ * open; a tree already at the top (Home, Files, a conversation) is left as it is.
+ */
 export async function selectRoot(page: Page): Promise<string | null> {
-  return selectRow(rootRow(page));
+  const row: Locator = workspaceRow(page);
+  const menu: Locator = workspaceMenu(page);
+  if (!(await isVisibleWithin(row.or(menu).first(), STEP_TIMEOUT_MS))) return null;
+  if (await row.isVisible()) await row.click();
+  if (!(await isVisibleWithin(menu, STEP_TIMEOUT_MS))) return null;
+  const testId: string | null = await menu.getAttribute('data-testid');
+  return testId === null ? null : testId.slice('tree-node-menu-'.length);
 }
 
-/** Open the ⋯ menu of the node whose id is `nodeId`, which must be on a sibling row. */
-async function openMenuOf(page: Page, nodeId: string): Promise<string | null> {
+/** Open the ⋯ menu of the node whose id is `nodeId`: a sibling row's, or the workspace's beside "Spaces". */
+export async function openMenuOf(page: Page, nodeId: string): Promise<string | null> {
   // Not forced: force skips Playwright's stability wait, and a row that was
   // just selected is still gliding -- the click lands where the trigger was.
   // (opacity-0 until hover does not need force; Playwright counts it visible.)
@@ -184,11 +203,15 @@ export async function openNodeMenu(page: Page, nodeName: string): Promise<string
   return nodeId === null ? null : openMenuOf(page, nodeId);
 }
 
-/** Open the ⋯ menu of whichever node is selected. Returns its node id, or null. */
+/**
+ * Open the ⋯ menu of whichever node is selected: its row's, or beside "Spaces" for the workspace
+ * itself, which has no row while it is the selection. Returns its node id, or null.
+ */
 export async function openSelectedNodeMenu(page: Page): Promise<string | null> {
   const selected: Locator = hierarchyTree(page).locator('[role="treeitem"][aria-selected="true"]');
-  if (!(await isVisibleWithin(selected, STEP_TIMEOUT_MS))) return null;
-  const nodeId: string | null = await rowNodeId(selected);
+  const ofWorkspace: Locator = workspaceMenu(page);
+  if (!(await isVisibleWithin(selected.or(ofWorkspace).first(), STEP_TIMEOUT_MS))) return null;
+  const nodeId: string | null = (await ofWorkspace.isVisible()) ? await selectRoot(page) : await rowNodeId(selected);
   return nodeId === null ? null : openMenuOf(page, nodeId);
 }
 
@@ -199,10 +222,12 @@ export async function openSelectedNodeMenu(page: Page): Promise<string | null> {
  */
 export async function revealPeekToggle(page: Page): Promise<Locator | null> {
   if ((await selectRoot(page)) === null) return null;
+  const toggle: Locator = hierarchyTree(page).locator('[data-testid^="tree-node-toggle-"]').first();
+  // At the top level every space is a peer, so one with children already carries its chevron.
+  if (await isVisibleWithin(toggle, 2000)) return toggle;
   const topLevel: string[] = await hierarchyTree(page)
     .locator('[role="treeitem"][aria-level="2"][data-testid^="tree-node-"]')
     .evaluateAll((rows: Element[]) => rows.map((row: Element) => row.getAttribute('aria-label') ?? ''));
-  const toggle: Locator = hierarchyTree(page).locator('[data-testid^="tree-node-toggle-"]').first();
   for (const name of topLevel.filter((n: string) => n !== '')) {
     if ((await revealNode(page, name, STEP_TIMEOUT_MS)) === null) continue;
     if (await isVisibleWithin(toggle, 2000)) return toggle;

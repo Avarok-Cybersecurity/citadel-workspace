@@ -20,6 +20,7 @@ import { documentPlacement, type DocumentPlacement } from '@/components/document
 import { midSentence } from '@/lib/level-text';
 import { addChildLabel, levelLabel } from './level-labels';
 import { Button } from '@/components/ui/button';
+import { cn } from '@/lib/utils';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -46,10 +47,13 @@ export interface NodeActions {
 
 interface NodeActionsMenuProps extends NodeActions {
   node: DomainNode;
+  /** On a row the trigger waits for the pointer (where there is one); beside a heading it is always drawn. */
+  shown: 'on-hover' | 'always';
 }
 
 export function NodeActionsMenu({
   node,
+  shown,
   onNodeEdit,
   onNodeDelete,
   onNodeCreate,
@@ -71,7 +75,7 @@ export function NodeActionsMenu({
           <Button
             variant="ghost"
             size="icon"
-            className="tap-target h-5 w-5 reveal-on-hover text-muted-foreground hover:text-foreground hover:bg-card"
+            className={cn('tap-target text-muted-foreground hover:text-foreground', shown === 'on-hover' ? 'h-5 w-5 reveal-on-hover hover:bg-card' : 'h-6 w-6 text-primary-accent hover:bg-primary-accent/15')}
             onClick={(e) => e.stopPropagation()}
             aria-label={`Actions for ${node.name}`}
             data-testid={`tree-node-menu-${node.id}`}

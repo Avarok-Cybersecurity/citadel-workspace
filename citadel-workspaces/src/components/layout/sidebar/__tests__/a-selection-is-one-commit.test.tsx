@@ -25,7 +25,7 @@ vi.mock('../FocusedTree/FocusedTree', async (load: () => Promise<typeof import('
   return {
     ...real,
     // Called as a function, its hooks are this wrapper's: the wrapper commits exactly when the tree does.
-    FocusedTree: (props: Parameters<typeof real.FocusedTree>[0]): JSX.Element => {
+    FocusedTree: (props: Parameters<typeof real.FocusedTree>[0]): JSX.Element | null => {
       const { useLayoutEffect } = React;
       useLayoutEffect((): void => { commits.count += 1; });
       return real.FocusedTree(props);

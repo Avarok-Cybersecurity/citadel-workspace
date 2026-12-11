@@ -18,7 +18,7 @@ import {
   waitForAppReady,
   waitForWorkspaceLoaded,
   revealPeekToggle,
-  rootRow,
+  hierarchyTree,
 } from '../lib/index.js';
 import { config } from '../lib/config.js';
 import { pressAccountMenuItem } from '../lib/account-menu.js';
@@ -240,7 +240,7 @@ test.describe.serial('Keyboard operability (workspace)', () => {
     // Waiting for the tree first makes the skip mean what it says: this
     // workspace genuinely has no peer with children, rather than the tree
     // merely not being ready yet.
-    await expect(rootRow(page), 'the hierarchy should render').toBeVisible({ timeout: 15_000 });
+    await expect(hierarchyTree(page), 'the hierarchy should render').toBeVisible({ timeout: 15_000 });
     const found: Locator | null = await revealPeekToggle(page);
     if (!found) {
       test.skip(true, 'no expandable tree node in this workspace');

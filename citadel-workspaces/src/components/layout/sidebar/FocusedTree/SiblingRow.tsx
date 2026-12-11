@@ -19,7 +19,7 @@ import { ITEM_CLASS, PresenceScope, useRowItem, useFadeOut, useLeaving } from '.
 import { Unfold } from './tree-boxes';
 import { NodeActionsMenu, type NodeActions } from './NodeActionsMenu';
 import { ChildList } from './ChildRows';
-import { childCountLabel, levelLabel, rootLabel } from './level-labels';
+import { levelLabel } from './level-labels';
 import { TreeRow } from './TreeRow';
 import { midSentence } from '@/lib/level-text';
 
@@ -29,7 +29,6 @@ interface SiblingRowProps {
   /** The selected node's parent; null when this is the workspace root. */
   parentId: string | null;
   isSelected: boolean;
-  isRoot: boolean;
   index: ChildIndex;
   isPeek: boolean;
   isMobile: boolean;
@@ -42,15 +41,14 @@ interface SiblingRowProps {
 }
 
 export const SiblingRow: ForwardRefExoticComponent<SiblingRowProps & RefAttributes<HTMLLIElement>> = forwardRef<HTMLLIElement, SiblingRowProps>(function SiblingRow({
-  node, level, parentId, isSelected, isRoot, index, isPeek, isMobile, addLabel, actions, onSelect, onTogglePeek, onAdd,
+  node, level, parentId, isSelected, index, isPeek, isMobile, addLabel, actions, onSelect, onTogglePeek, onAdd,
 }: SiblingRowProps, ref: ForwardedRef<HTMLLIElement>): JSX.Element {
   const children: DomainNode[] = index.get(node.id) ?? [];
   const hasChildren: boolean = children.length > 0;
   const unfolded: boolean = isSelected || isPeek;
   const canPeek: boolean = hasChildren && !isSelected;
   const Icon: ReturnType<typeof nodeIcon> = nodeIcon(node);
-  // A floor, padded only sideways: the root's name over its kind and count is taller than 36px with p-2's 14px on top.
-  const height: string = cn('py-0', isMobile ? 'min-h-[44px]' : isRoot ? 'min-h-[36px]' : 'min-h-[30px]');
+  const height: string = cn('py-0', isMobile ? 'min-h-[44px]' : 'min-h-[30px]');
   const leaving: boolean = useLeaving();
   const fade: MotionValue<number> = useFadeOut();
 
@@ -72,19 +70,14 @@ export const SiblingRow: ForwardRefExoticComponent<SiblingRowProps & RefAttribut
           // The tint, the outline and the text cross-fade as the selection moves between peers.
           'transition-[color,background-color,box-shadow] duration-150 gap-2 pl-2',
           height,
-          canPeek ? 'pr-[56px]' : 'pr-8',
+          // Room for the buttons at the row's end: 20px each for a mouse, 44px each under a finger.
+          canPeek ? 'pr-[56px] coarse:pr-[92px]' : 'pr-8 coarse:pr-[48px]',
         )}
       >
-        {isRoot ? (
-          <span className="flex h-[22px] w-[22px] shrink-0 items-center justify-center rounded bg-primary text-primary-foreground">
-            <Icon className="h-3 w-3" />
-          </span>
-        ) : (
-          <Icon className="h-[14px] w-[14px] shrink-0" />
-        )}
+        <Icon className="h-[14px] w-[14px] shrink-0" />
         <span className="flex min-w-0 flex-1 flex-col">
           <span className="flex min-w-0 items-center gap-1.5">
-            <span className={cn('truncate', isRoot && 'font-semibold')}>{node.name}</span>
+            <span className="truncate">{node.name}</span>
             {node.is_default && (
               <Star
                 className="h-3 w-3 shrink-0 fill-warning text-warning-emphasis"
@@ -92,12 +85,6 @@ export const SiblingRow: ForwardRefExoticComponent<SiblingRowProps & RefAttribut
               />
             )}
           </span>
-          {isRoot && (
-            <span className="truncate text-xs text-muted-foreground">
-              <span >{rootLabel(node)}</span>
-              {hasChildren ? ` · ${childCountLabel(children)}` : ''}
-            </span>
-          )}
         </span>
         {hasChildren && !unfolded && <span className="shrink-0 text-xs text-muted-foreground">{children.length}</span>}
         {!leaving && (
@@ -114,7 +101,7 @@ export const SiblingRow: ForwardRefExoticComponent<SiblingRowProps & RefAttribut
                 {isPeek ? <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" /> : <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />}
               </button>
             )}
-            <NodeActionsMenu node={node} {...actions} />
+            <NodeActionsMenu node={node} shown="on-hover" {...actions} />
           </div>
         )}
       </TreeRow>

@@ -1,7 +1,8 @@
 /**
  * The focused hierarchy: the ancestor stack, then the selected node among its
  * siblings, with only the selected node's children unfolded (plus any peer the
- * user peeks into). Selection alone defines the view -- see focused-view.ts --
+ * user peeks into). On Home -- the workspace itself selected -- there is no row for
+ * the workspace: "Home" above is that row, and the top-level spaces are listed directly. Selection alone defines the view -- see focused-view.ts --
  * so only the peeks and an expanded deep stack are local state, and both reset
  * whenever the selection moves.
  *
@@ -18,7 +19,9 @@ import { AnimatePresence, PresenceScope, usePresenceInitial, useRememberOnScreen
 import { FadingItem, ScrollWhenTall, StackBox } from './tree-boxes';
 import { AncestorRow, MoreAncestorsRow } from './AncestorRow';
 import { SiblingRow } from './SiblingRow';
+import { AddRow } from './ChildRows';
 import type { NodeActions } from './NodeActionsMenu';
+import { nodeActionsFor } from './actions-for';
 import { addChildLabel, childCountLabel } from './level-labels';
 import { useTreeKeyboard, type TreeKeyboard } from './useTreeKeyboard';
 
@@ -40,7 +43,7 @@ interface FocusedTreeProps {
   onAdd: (parentId: string) => void;
 }
 
-export function FocusedTree({ nodes, root, selectedId, isMobile, actions, canAdd, onSelect, onAdd }: FocusedTreeProps): JSX.Element {
+export function FocusedTree({ nodes, root, selectedId, isMobile, actions, canAdd, onSelect, onAdd }: FocusedTreeProps): JSX.Element | null {
   const index: ChildIndex = useMemo((): ChildIndex => childIndex(nodes, root), [nodes, root]);
   const view: FocusedView = useMemo(
     (): FocusedView => focusedView({ nodes, children: index, selectedId, root }),
@@ -83,18 +86,15 @@ export function FocusedTree({ nodes, root, selectedId, isMobile, actions, canAdd
   useRememberOnScreen(keyboard.treeRef);
 
   const rows: StackRow[] = stackRows(view.ancestors, stackOpen);
-  const parent: DomainNode | undefined = view.ancestors[view.ancestors.length - 1];
-  const isStoredRoot: boolean = Boolean(nodes[root.id]);
-  const actionsFor = (node: DomainNode): NodeActions => {
-    const withAdd: NodeActions = {
-      ...actions,
-      onNodeCreate: canAdd ? actions.onNodeCreate : undefined,
-      onNewDocument: canAdd ? actions.onNewDocument : undefined,
-      onNewAppPage: canAdd ? actions.onNewAppPage : undefined,
-    };
-    if (node.id !== root.id || isStoredRoot) return withAdd;
-    return { onAdminSettings: withAdd.onAdminSettings, onNodeCreate: withAdd.onNodeCreate, onNewDocument: withAdd.onNewDocument, onNewAppPage: withAdd.onNewAppPage };
-  };
+  const atHome: boolean = view.selected.id === root.id;
+  // Whose children are listed: the selection's parent, or on Home the workspace itself.
+  const parent: DomainNode | undefined = atHome ? root : view.ancestors[view.ancestors.length - 1];
+  const listed: DomainNode[] = atHome ? view.children : view.siblings;
+  const homeAddLabel: string | null = atHome && canAdd ? addChildLabel(root) : null;
+  const actionsFor = (node: DomainNode): NodeActions => nodeActionsFor(node, { root, isStoredRoot: Boolean(nodes[root.id]), actions, canAdd });
+
+  // A tree with no rows is not a tree; the section says the workspace is empty.
+  if (listed.length === 0 && homeAddLabel === null) return null;
 
   return (
     <SidebarMenu ref={keyboard.treeRef} role="tree" aria-label="Workspace hierarchy" onKeyDown={keyboard.onKeyDown} className="relative gap-0.5">
@@ -129,14 +129,13 @@ export function FocusedTree({ nodes, root, selectedId, isMobile, actions, canAdd
             <ScrollWhenTall>
               <ul role="group" className="relative flex flex-col gap-0.5">
                 <AnimatePresence initial={initial} mode="popLayout">
-                  {view.siblings.map((sibling: DomainNode) => (
+                  {listed.map((sibling: DomainNode) => (
                     <SiblingRow
                       key={sibling.id}
                       node={sibling}
-                      level={view.ancestors.length + 1}
+                      level={atHome ? 2 : view.ancestors.length + 1}
                       parentId={parent?.id ?? null}
                       isSelected={sibling.id === view.selected.id}
-                      isRoot={sibling.id === root.id}
                       index={index}
                       isPeek={peeked.has(sibling.id)}
                       isMobile={isMobile}
@@ -147,6 +146,7 @@ export function FocusedTree({ nodes, root, selectedId, isMobile, actions, canAdd
                       onAdd={onAdd}
                     />
                   ))}
+                  {homeAddLabel !== null && <AddRow key={`add:${root.id}`} parent={root} level={2} label={homeAddLabel} isMobile={isMobile} onAdd={onAdd} />}
                 </AnimatePresence>
               </ul>
             </ScrollWhenTall>

@@ -196,26 +196,27 @@ async function aLiteLevelChangeOverlapsNothing(args) {
 }
 
 /**
- * A workspace with no spaces still draws its root: on screen, inside the sidebar, at its design height,
- * and it takes a tap at its centre -- with its Add row beneath it. It was a sentence and nothing else.
+ * A workspace with no spaces still offers its first one: the workspace's menu beside the heading, on screen
+ * and taking a tap at its centre, and the Add row as the list. It was a sentence and nothing else. (The
+ * workspace has no row of its own on Home; "Home" is that row.)
  */
-async function anEmptyWorkspaceShowsItsRoot({ page, url, viewport }) {
+async function anEmptyWorkspaceOffersItsFirstSpace({ page, url, viewport }) {
   const phone = viewport.width < MOBILE_BELOW;
   await page.goto(url('empty-sidebar'));
-  const root = page.getByTestId('tree-node-workspace-root');
-  await root.waitFor({ state: 'visible', timeout: 8000 });
+  const menu = page.getByTestId('tree-node-menu-workspace-root');
+  await menu.waitFor({ state: 'visible', timeout: 8000 });
   await settled(page);
-  const box = await root.boundingBox();
-  assert.ok(within(box.height, phone ? 44 : 36), `the root row is ${box.height}px tall (expected ${phone ? 44 : 36})`);
-  assert.ok(box.x >= 0 && box.x + box.width <= viewport.width && box.y >= 0 && box.y + box.height <= viewport.height, `the root row is off screen: ${JSON.stringify(box)}`);
-  const hit = await page.evaluate(({ x, y }) => document.elementFromPoint(x, y)?.closest('[data-testid="tree-node-workspace-root"]') !== null, { x: box.x + box.width / 2, y: box.y + box.height / 2 });
-  assert.ok(hit, 'something else takes a tap at the root row\'s centre');
+  assert.equal(await page.getByTestId('tree-node-workspace-root').count(), 0, 'the workspace has a row of its own');
+  const box = await menu.boundingBox();
+  assert.ok(box.x >= 0 && box.x + box.width <= viewport.width && box.y >= 0 && box.y + box.height <= viewport.height, `the workspace's menu is off screen: ${JSON.stringify(box)}`);
+  const hit = await page.evaluate(({ x, y }) => document.elementFromPoint(x, y)?.closest('[data-testid="tree-node-menu-workspace-root"]') !== null, { x: box.x + box.width / 2, y: box.y + box.height / 2 });
+  assert.ok(hit, 'something else takes a tap at the centre of the workspace\'s menu');
   const add = await page.getByTestId('add-child-row-workspace-root').boundingBox();
-  assert.ok(add && within(add.height, phone ? 44 : 26), `the Add row under the root is ${add?.height}px tall (expected ${phone ? 44 : 26})`);
+  assert.ok(add && within(add.height, phone ? 44 : 26), `the Add row is ${add?.height}px tall (expected ${phone ? 44 : 26})`);
 }
 
 export const SIDEBAR_CHECKS = {
-  anEmptyWorkspaceShowsItsRoot,
+  anEmptyWorkspaceOffersItsFirstSpace,
   focusedRowsHaveTheirHeights,
   focusedTreeIsATree,
   aSelectionGlides,

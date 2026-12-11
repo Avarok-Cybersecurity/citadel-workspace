@@ -106,7 +106,7 @@ interface AddRowProps {
 }
 
 /** The dashed "Add <level>" row: arrives, folds and leaves with the rows it follows. */
-const AddRow: ForwardRefExoticComponent<AddRowProps & RefAttributes<HTMLLIElement>> = forwardRef<HTMLLIElement, AddRowProps>(function AddRow({ parent, level, label, isMobile, onAdd }: AddRowProps, ref: ForwardedRef<HTMLLIElement>): JSX.Element {
+export const AddRow: ForwardRefExoticComponent<AddRowProps & RefAttributes<HTMLLIElement>> = forwardRef<HTMLLIElement, AddRowProps>(function AddRow({ parent, level, label, isMobile, onAdd }: AddRowProps, ref: ForwardedRef<HTMLLIElement>): JSX.Element {
   const leaving: boolean = useLeaving();
   const fade: MotionValue<number> = useFadeOut();
   return (
