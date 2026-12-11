@@ -17,6 +17,7 @@
 //!
 //! A failed proof changes nothing.
 
+use crate::kernel::pending_requests;
 use crate::kernel::requests::connection_management::{live_owner, refusal};
 use crate::kernel::requests::connection_management_auth::SessionOwner;
 use crate::kernel::requests::HandledRequestResult;
@@ -124,6 +125,7 @@ pub(super) async fn attach_session<T: IOInterface + Sync, R: Ratchet>(
         );
     }
     this.host_ilm_for(session_cid).await;
+    pending_requests::tell(this, session_cid, conn_id);
     let role = if subscribers.primary() == Some(conn_id) {
         SessionRole::Primary
     } else {

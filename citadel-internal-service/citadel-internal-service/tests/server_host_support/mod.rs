@@ -45,6 +45,25 @@ pub async fn spawn_server() -> Result<u16, Box<dyn Error>> {
     Ok(addr.port())
 }
 
+/// The request that signs `name` in on `typed`.
+pub fn sign_in(typed: &str, name: &str) -> InternalServiceRequest {
+    InternalServiceRequest::Connect {
+        resume_lifetime_s: None,
+        request_id: Uuid::new_v4(),
+        username: name.to_string(),
+        server_address: typed.to_string(),
+        password: Some(PASSWORD.as_bytes().to_vec().into()),
+        security_key: false,
+        recovery_phrase: None,
+        connect_mode: citadel_sdk::prelude::ConnectMode::Standard { force_login: false },
+        udp_mode: Default::default(),
+        keep_alive_timeout: None,
+        session_security_settings: citadel_sdk::prelude::default_session_security_settings(),
+        server_password: None,
+        admission_token: None,
+    }
+}
+
 /// Signs `name` in on `typed` after an agent restart. The server may still hold the aborted
 /// agent's session for a moment, so this retries until it lets go.
 pub async fn sign_in_after_restart(
@@ -55,26 +74,7 @@ pub async fn sign_in_after_restart(
 ) -> Result<u64, Box<dyn Error>> {
     let mut last = String::new();
     for _ in 0..20 {
-        common::send(
-            sink,
-            InternalServiceRequest::Connect {
-                resume_lifetime_s: None,
-                request_id: Uuid::new_v4(),
-                username: name.to_string(),
-                server_address: typed.to_string(),
-                password: Some(PASSWORD.as_bytes().to_vec().into()),
-                security_key: false,
-                recovery_phrase: None,
-                connect_mode: citadel_sdk::prelude::ConnectMode::Standard { force_login: false },
-                udp_mode: Default::default(),
-                keep_alive_timeout: None,
-                session_security_settings: citadel_sdk::prelude::default_session_security_settings(
-                ),
-                server_password: None,
-                admission_token: None,
-            },
-        )
-        .await?;
+        common::send(sink, sign_in(typed, name)).await?;
         let outcome = expect(stream, |response| match response {
             InternalServiceResponse::ConnectSuccess(success) => Some(Ok(success.cid)),
             InternalServiceResponse::ConnectFailure(failure) => Some(Err(failure.message)),
