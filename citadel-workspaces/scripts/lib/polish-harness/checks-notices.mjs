@@ -144,6 +144,38 @@ async function theBellHoldsBoth({ page, url }) {
   }
 }
 
+/** The count sits on the bell, and the whole of it inside the bar: hung off the button's corner it ran over the screen's top edge. */
+async function theBellsCountIsInsideTheBar({ page, url }) {
+  await open(page, url, 'notices-invites');
+  const badge = page.getByTestId('notification-badge');
+  await badge.waitFor({ state: 'visible' });
+  await settled(page);
+  const box = await badge.boundingBox();
+  const bar = await badge.evaluate((el) => el.closest('header').getBoundingClientRect().toJSON());
+  const gaps = { top: box.y - bar.top, bottom: bar.bottom - (box.y + box.height), right: bar.right - (box.x + box.width) };
+  assert.ok(Object.values(gaps).every((gap) => gap >= 2), `the count is not clear of the bar's edges: ${JSON.stringify(gaps)}`);
+}
+
+/** Where the invitations section's heading and cards start and end, against the sections around it. */
+async function theInvitationsLineUpInTheSidebar({ page, url, viewport }) {
+  await open(page, url, 'notices-invite');
+  if (viewport.width < 768) await page.getByRole('button', { name: /sidebar|menu/i }).first().click();
+  const row = page.getByTestId('group-invite-row');
+  await row.waitFor({ state: 'visible' });
+  await settled(page);
+  const lefts = await page.evaluate(() => Object.fromEntries(['MEMBERS', 'FILES', 'INVITATIONS'].map((word) => {
+    const label = [...document.querySelectorAll('[data-sidebar="group-label"]')].find((el) => el.textContent.trim() === word);
+    if (label === undefined) throw new Error(`no ${word} heading in the sidebar`);
+    const text = document.createRange();
+    text.selectNodeContents(label);
+    return [word, text.getBoundingClientRect().left];
+  })));
+  const card = await row.boundingBox();
+  const group = await row.evaluate((el) => el.closest('[data-sidebar="group"]').getBoundingClientRect().toJSON());
+  for (const [what, left] of Object.entries({ ...lefts, card: card.x })) assert.ok(Math.abs(left - lefts.FILES) <= 1, `${what} starts at ${left}, the other sections at ${lefts.FILES}`);
+  assert.ok(Math.abs((group.right - (card.x + card.width)) - (card.x - group.left)) <= 1, 'the card is not inset alike on both sides');
+}
+
 export const NOTICE_CHECKS = {
   'the question fits above the composer': fits('notices-ask', 'notification-ask'),
   'the reminder fits': fits('notices-reminder', 'notification-ask'),
@@ -159,6 +191,8 @@ export const NOTICE_CHECKS = {
   'one window asks, for every window': oneWindowAsksForAll,
   'the shelf steps aside for the keyboard': theShelfStepsAsideForTheKeyboard,
   'the bell holds both': theBellHoldsBoth,
+  'the bell’s count is inside the bar': theBellsCountIsInsideTheBar,
+  'the invitations line up in the sidebar': theInvitationsLineUpInTheSidebar,
   // Last: it changes the page's user agent for good.
   'no button where the browser cannot be asked': noDeadButton,
 };

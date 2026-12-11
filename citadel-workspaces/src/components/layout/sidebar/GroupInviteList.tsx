@@ -29,9 +29,9 @@ export function GroupInviteList(): JSX.Element | null {
   if (invites.length === 0) return null;
   return (
     <SidebarGroup className="flex-shrink-0 mb-4" data-testid="group-invite-list">
-      <SidebarGroupLabel className="text-primary-accent font-semibold text-xs px-0">INVITATIONS</SidebarGroupLabel>
+      <SidebarGroupLabel className="text-primary-accent font-semibold px-0 ml-3">INVITATIONS</SidebarGroupLabel>
       <SidebarGroupContent>
-        <ul className="space-y-2">
+        <ul className="space-y-2 px-3">
           {invites.map((invite) => <InviteRow key={invite.groupId} invite={invite} />)}
         </ul>
       </SidebarGroupContent>

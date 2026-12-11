@@ -177,7 +177,7 @@ const NotificationCenter: () => JSX.Element = (): JSX.Element => {
               // own comment says nothing promises to keep `lucide-bell`, and
               // `.absolute` changes with any positioning tweak.
               data-testid="notification-badge"
-              className="absolute -top-2 -right-2 px-1.5 min-w-5 h-5 flex items-center justify-center"
+              className="absolute top-0 right-0 px-1.5 min-w-5 h-5 flex items-center justify-center"
             >
               {unreadCount}
             </Badge>
