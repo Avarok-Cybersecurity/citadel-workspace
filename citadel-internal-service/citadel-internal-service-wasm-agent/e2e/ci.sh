@@ -76,6 +76,10 @@ for e in "${engines[@]}"; do
         --certificate self_signed_accepted --stun "$stun"
     d=$out/chat-takeover-$e
     run "chat-takeover-$e" node chat-after-takeover.mjs "$origin" "$tcp" "$ws" "$e" "$d/profile" "$bin/e2e_agent" 26671 "$d/agent"
+    for turn in short long; do
+        d=$out/chat-return-$turn-$e
+        run "chat-return-$turn-$e" node chat-after-return.mjs "$origin" "$tcp" "$ws" "$e" "$d/profile" "$bin/e2e_agent" 26671 "$d/agent" "$turn"
+    done
 done
 start_server --no-web-endpoint || exit 1
 for e in "${engines[@]}"; do

@@ -9,10 +9,12 @@
 //    message must also be reported as delivered, which tells alice's other devices: the in-page
 //    agent must outlive that.
 //
+// `BOB_AGENT=ws://...` has bob use a running agent instead (chat-steps.mjs).
+//
 // Usage: PLAYWRIGHT_FROM=... node chat-after-takeover.mjs <origin> <tcp server> <ws server> <engine> <profile dir> <agent bin> <agent ws port> <agent dir>
-import { account, DIRECT_PATH, openAgent, openE2ePage, pair, playwrightFrom, step } from './drive.mjs';
+import { account, openE2ePage, pair, playwrightFrom, step } from './drive.mjs';
 import { installedAgent, message, signedInAgain } from './handover-steps.mjs';
-import { says } from './chat-steps.mjs';
+import { inPage, openBob, says } from './chat-steps.mjs';
 
 const [origin, tcp, ws, engine, profile, agentBin, agentPort, agentDir] = process.argv.slice(2);
 if (!origin || !tcp || !ws || !engine || !profile || !agentBin || !agentPort || !agentDir) {
@@ -36,12 +38,10 @@ try {
     page.on('worker', (w) => w.on('console', (m) => { if (/fatal|panic/i.test(m.text())) console.log(`  alice agent: ${m.text().slice(0, 600)}`); }));
     await openE2ePage(page, origin, 'alice');
     const store = await page.evaluate((n) => window.e2e.probe(n), `e2e-chat-takeover-${stamp}`);
-    const agent = (backend) => ({ stun_servers: ['127.0.0.1:25530', '127.0.0.1:25531', '127.0.0.1:25532'], backend,
-        server_certificate: 'self_signed_accepted', store_lock_wait_ms: 3_000, role: { kind: 'active', lease_ttl_ms: LEASE_TTL_MS },
-        webrtc: 'none', direct_path: DIRECT_PATH });
-    await page.evaluate(([u, a, ms]) => window.e2e.bindInstalled(u, a, ms), [installed.url, agent(store), READY_MS]);
+    const agent = inPage(store, LEASE_TTL_MS);
+    await page.evaluate(([u, a, ms]) => window.e2e.bindInstalled(u, a, ms), [installed.url, agent, READY_MS]);
     const alice = { name: 'alice', page };
-    const bob = { name: 'bob', ...(await openAgent(context, origin, 'bob', agent({ kind: 'in_memory' }), READY_MS)) };
+    const bob = await openBob(context, origin, inPage({ kind: 'in_memory' }, LEASE_TTL_MS), READY_MS);
 
     // 1
     alice.cid = await account(alice.page, tcp, 'alice', `alice${stamp}`, RESUME_LIFETIME_S, STEP_MS);

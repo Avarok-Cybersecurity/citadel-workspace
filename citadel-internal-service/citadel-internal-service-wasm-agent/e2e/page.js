@@ -6,7 +6,8 @@ import { browserNetworkSignals } from './transport/network-signals.js';
 import { AgentLeaseHeldError, AgentStoreHeldError } from './transport/agent-errors.js';
 import { StandbyAgent } from './transport/standby-agent.js';
 import { handOverToInstalledAgent, mirrorInstalledAgent, exportAccountRecords, writerLease } from './transport/handover.js';
-import { probeAgentStore, storagePersistence } from './transport/agent-store.js';
+import { bringAccountsBack } from './transport/handover-return.js';
+import { agentStoreExists, probeAgentStore, storagePersistence } from './transport/agent-store.js';
 
 const responses = [];
 const waiters = [];
@@ -108,6 +109,19 @@ window.e2e = {
         window.e2e.transport = createAgentTransport({ kind: 'loopback-websocket', url });
         await window.e2e.transport.connect(client);
         void pump();
+    },
+    /**
+     * As `bindInstalled`, in a browser whose own agent may have gone on meanwhile: what it did is
+     * given back before this page sends anything (production bringAccountsBack). Says how it went,
+     * and whether the browser has a store at all, as the page asks first.
+     */
+    async comeBack(url, agent, readyTimeoutMs, leaseTtlMs) {
+        await window.e2e.bindInstalled(url, agent, readyTimeoutMs);
+        const everUsed = await agentStoreExists(agent.backend, navigator.storage, globalThis.indexedDB);
+        await window.e2e.restartStandby();
+        const back = await bringAccountsBack(window.e2e.standby, clientPort, BigInt(leaseTtlMs));
+        await window.e2e.mirror(leaseTtlMs);
+        return { everUsed, kind: back.kind };
     },
     /** The store this browser can keep an agent's accounts in, named `name`. */
     probe: (name) => probeAgentStore(navigator.storage, globalThis.indexedDB, name),
