@@ -12,6 +12,7 @@
 // "Released" is a tag WITH a published release (lib/released-versions.mjs says why a tag is not).
 import { execFileSync } from "node:child_process";
 import { appendFileSync, readFileSync } from "node:fs";
+import { IN_NO_AGENT } from "./lib/in-no-agent.mjs";
 import { decide } from "./lib/agent-release-decision.mjs";
 import { releasedVersions } from "./lib/released-versions.mjs";
 import { publishedReleases } from "./lib/published-releases.mjs";
@@ -20,7 +21,8 @@ import { lockClosure } from "./lib/lock-closure.mjs";
 const MANIFEST = "citadel-workspace-internal-service/Cargo.toml";
 
 // Everything the released agent is built from (.github/workflows/release-agent.yml and the actions
-// it runs). A change to any of these is a change to what people download.
+// it runs), less what no agent reads (lib/in-no-agent.mjs). A change to any of these is a change to
+// what people download. Named here: the hooks run this check on a change to a path it names.
 export const AGENT_INPUTS = [
   "citadel-workspace-internal-service",
   "citadel-internal-service", // the agent's source, ILM inside it
@@ -83,7 +85,7 @@ const releases = publishedReleases();
 const { latestTag, latestReleased, orphans } = releasedVersions(tags, releases);
 function changedSince(tag) {
   try {
-    execFileSync("git", ["diff", "--quiet", tag, "HEAD", "--", ...AGENT_INPUTS]);
+    execFileSync("git", ["diff", "--quiet", tag, "HEAD", "--", ...AGENT_INPUTS, ...IN_NO_AGENT]);
     return lockChanged(tag);
   } catch (err) {
     if (err.status !== 1) throw err; // 1 = differences; anything else is a real failure

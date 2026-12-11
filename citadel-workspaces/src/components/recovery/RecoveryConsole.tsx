@@ -78,7 +78,7 @@ export function RecoveryConsole({ account, serverAddress, devicesSignedOut, send
             <ChevronLeft className="h-4 w-4" aria-hidden="true" />{CONSOLE_COPY.back}
           </Button>
           {state.view === 'password' && (
-            <ConsoleSetPassword save={(p: string): Promise<void> => setNewPassword(send, cid, p)} onSet={(p: string): void => { newPassword.current = p; completed('password'); }} />
+            <ConsoleSetPassword username={account.username} save={(p: string): Promise<void> => setNewPassword(send, cid, p)} onSet={(p: string): void => { newPassword.current = p; completed('password'); }} />
           )}
           {state.view === 'key' && (
             <AddSecurityKeyCard account={account} stepUp={RECOVERY_STEP_UP} title={SIGN_IN_COPY.addKeyTitle} body={SIGN_IN_COPY.addKeyBody}

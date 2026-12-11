@@ -73,8 +73,10 @@ const rtcPageHostFor = (agent) => (agent.webrtc === 'page_host'
     : null);
 // What a phone's page forwards: the browser's own network signals, as the app wires them.
 const networkSignals = browserNetworkSignals({ window, document, connection: navigator.connection });
+// The app's own bounds (citadel-workspaces in-page-agent.ts).
+const LIVENESS = { quietMs: 10_000, answerMs: 8_000, graceMs: 2_000 };
 const activeTransport = (agent, readyTimeoutMs) =>
-    createAgentTransport({ kind: 'worker', createWorker: worker, agent, readyTimeoutMs, rtcPageHost: rtcPageHostFor(agent), networkSignals });
+    createAgentTransport({ kind: 'worker', createWorker: worker, agent, readyTimeoutMs, rtcPageHost: rtcPageHostFor(agent), networkSignals, liveness: LIVENESS });
 
 window.e2e = {
     async start(agent, readyTimeoutMs) {

@@ -1,3 +1,4 @@
+import { PasswordAccountField } from '@/components/ui/password-account-field';
 import { useRef } from 'react';
 import { KeyRound } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -15,8 +16,10 @@ import { SIGN_IN_COPY } from '@/lib/sign-in/copy';
  * cleared: it never enters React state. Choosing the key sends no password and
  * the server asks for a touch instead, which the security-key prompt shows.
  */
-export function StepUpDialog({ open, keyAvailable, onConfirm, onCancel }: {
+export function StepUpDialog({ open, username, keyAvailable, onConfirm, onCancel }: {
   open: boolean;
+  /** Whose password is asked for; undefined while the account is still being read. */
+  username: string | undefined;
   keyAvailable: boolean;
   /** The typed password, or null to prove it with a key. */
   onConfirm: (password: string | null) => void;
@@ -38,6 +41,7 @@ export function StepUpDialog({ open, keyAvailable, onConfirm, onCancel }: {
     <AlertDialog open={open} onOpenChange={(next: boolean) => { if (!next) { takePassword(); onCancel(); } }}>
       <AlertDialogContent data-testid="step-up" onOpenAutoFocus={(e: Event) => { e.preventDefault(); field.current?.focus(); }}>
         <form onSubmit={submit} className="space-y-4">
+          <PasswordAccountField account={username ?? ''} />
           <AlertDialogHeader>
             <AlertDialogTitle>{SIGN_IN_COPY.stepUpTitle}</AlertDialogTitle>
             <AlertDialogDescription>{SIGN_IN_COPY.stepUpBody}</AlertDialogDescription>

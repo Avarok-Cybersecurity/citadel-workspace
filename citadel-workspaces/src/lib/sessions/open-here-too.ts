@@ -10,19 +10,19 @@ import { connectionManager } from '@/lib/connection';
 import { withoutForgotten } from './forgotten-sessions';
 import { withWorkspaceNames } from './with-workspace';
 import { readLastAccessed } from './last-accessed';
-import { browserAttach, joinWithPassword } from './attach-session';
+import { browserAttach, joinWithProof, type JoinProof } from './attach-session';
 import { switchToSession, type SwitchCallbacks, type SwitchTarget } from './switch-to-session';
 
 export interface OpenHereTooDeps {
   findTarget: (username: string) => Promise<SwitchTarget | null>;
-  join: (cid: bigint, password: string) => Promise<unknown>;
+  join: (cid: bigint, proof: JoinProof) => Promise<unknown>;
   open: (target: SwitchTarget) => Promise<void>;
 }
 
-export async function openHereToo(deps: OpenHereTooDeps, username: string, password: string): Promise<void> {
+export async function openHereToo(deps: OpenHereTooDeps, username: string, proof: JoinProof): Promise<void> {
   const target: SwitchTarget | null = await deps.findTarget(username);
   if (!target) throw new Error(`${username} is no longer signed in to the Citadel agent on this computer`);
-  await deps.join(target.cid, password);
+  await deps.join(target.cid, proof);
   await deps.open(target);
 }
 
@@ -35,7 +35,7 @@ export function browserOpenHereToo(callbacks: SwitchCallbacks): OpenHereTooDeps 
       const named: SwitchTarget[] = withWorkspaceNames(withoutForgotten(sessions), connectionManager.getStoredSessions().sessions, readLastAccessed);
       return named.find((s: SwitchTarget) => s.username === username) ?? null;
     },
-    join: (cid: bigint, password: string) => joinWithPassword(browserAttach, cid, password),
+    join: (cid: bigint, proof: JoinProof) => joinWithProof(browserAttach, cid, proof),
     open: (target: SwitchTarget) => switchToSession(target, callbacks),
   };
 }

@@ -15,6 +15,8 @@ const AGENT_STEP_MS: number = 60_000;
 const POLL_MS: number = 2_000;
 /** The drop box keeps a pairing ten minutes from its first write. */
 const DEADLINE_MS: number = 10 * 60_000;
+/** A phone between two networks, or a page coming back from sleep, is back well within this. */
+const OFFLINE_MS: number = 30_000;
 const SCAN_INTERVAL_MS: number = 250;
 const seenDigests: Set<string> = new Set();
 
@@ -31,7 +33,7 @@ export function browserPairingPorts(): PairingPorts {
     getUserMedia: media?.getUserMedia ? (c: MediaStreamConstraints): Promise<MediaStream> => media.getUserMedia(c) : null,
     scanIntervalMs: SCAN_INTERVAL_MS,
     timing: {
-      pollMs: POLL_MS, deadlineMs: DEADLINE_MS, now: (): number => Date.now(),
+      pollMs: POLL_MS, deadlineMs: DEADLINE_MS, offlineMs: OFFLINE_MS, now: (): number => Date.now(),
       wait: (ms: number): Promise<void> => new Promise<void>((resolve: () => void): void => { setTimeout(resolve, ms); }),
     },
     seenDigests,

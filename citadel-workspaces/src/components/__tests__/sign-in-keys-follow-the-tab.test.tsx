@@ -11,7 +11,7 @@
  * are the fakes every sign-in test uses.
  */
 import { describe, it, expect, vi } from 'vitest';
-import { renderHook, waitFor } from '@testing-library/react';
+import { act, renderHook, waitFor } from '@testing-library/react';
 
 vi.mock('@/lib/tab-context', async (importOriginal: () => Promise<Record<string, unknown>>) => ({
   ...(await importOriginal()),
@@ -32,6 +32,7 @@ vi.mock('@/lib/connection', () => ({
 }));
 
 import { useSignInKeys } from '../passkey/useSignInKeys';
+import { listHints, saveHint } from '@/lib/sign-in/hints';
 import { world, type World } from '@/lib/sign-in/__tests__/helpers';
 
 describe('sign-in keys in a resumed tab', () => {
@@ -40,5 +41,18 @@ describe('sign-in keys in a resumed tab', () => {
     h.w.agent.account('alice0924');
     const { result } = renderHook(() => useSignInKeys(async (): Promise<'cancelled'> => 'cancelled'));
     await waitFor(() => expect(result.current.account).toEqual({ username: 'alice0924', cid: 7n, tenant: 'bench.work.avarok.net' }));
+  });
+
+  it('forgets that this device offered a key once the password alone signs in', async () => {
+    h.w = world(false);
+    h.w.agent.account('alice0924');
+    const { store } = h.w.deps;
+    const me: { username: string; cid: bigint; tenant: string } = { username: 'alice0924', cid: 7n, tenant: 'bench.work.avarok.net' };
+    const { result } = renderHook(() => useSignInKeys(async (): Promise<string> => 'correct horse battery'));
+    await waitFor(() => expect(result.current.account).toEqual(me));
+    await saveHint(store, { ...me, keyFirst: false });
+    await act(() => result.current.setPolicy('Password'));
+    expect(result.current.message).toBe('Saved.');
+    expect(await listHints(store)).toEqual([]);
   });
 });

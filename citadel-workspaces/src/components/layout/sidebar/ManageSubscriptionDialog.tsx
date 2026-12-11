@@ -1,3 +1,4 @@
+import { PasswordAccountField } from '@/components/ui/password-account-field';
 import { useState, type FormEvent } from 'react';
 import { ExternalLink, Loader2 } from 'lucide-react';
 import type { BillingPortalAnswer } from 'citadel-workspace-client-ts';
@@ -164,6 +165,7 @@ export function ManageSubscriptionDialog({ open, onOpenChange, slug, api, openTa
 
         {!finished && path === 'claim' && (
           <form onSubmit={(e: FormEvent<HTMLFormElement>): void => { const _: Promise<void> = viaClaim(e); }} className="space-y-4">
+            <PasswordAccountField account={`Claim code for ${slug}`} />
             <div className="space-y-2">
               <Label htmlFor="billing-claim-code">Claim code</Label>
               <Input

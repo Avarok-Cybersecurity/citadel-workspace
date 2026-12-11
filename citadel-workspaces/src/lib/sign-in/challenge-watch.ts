@@ -17,7 +17,8 @@ import type { SecurityKeyChallengeNotification } from './types';
 
 type Listener = () => void;
 
-const watched: Set<string> = new Set<string>();
+/** The requests this window waits on, and whether each has been asked for a touch. */
+const watched: Map<string, boolean> = new Map<string, boolean>();
 let open: readonly SecurityKeyChallengeNotification[] = [];
 const listeners: Set<Listener> = new Set<Listener>();
 let installed: boolean = false;
@@ -44,6 +45,7 @@ export function challengeIn(message: unknown): SecurityKeyChallengeNotification 
 function onMessage(message: unknown): void {
   const challenge: SecurityKeyChallengeNotification | null = challengeIn(message);
   if (!challenge || challenge.request_id === null || !watched.has(challenge.request_id)) return;
+  watched.set(challenge.request_id, true);
   if (open.some((c) => c.challenge_id === challenge.challenge_id)) return;
   open = [...open, challenge];
   notify();
@@ -51,19 +53,22 @@ function onMessage(message: unknown): void {
 
 /**
  * Show the challenges `requestId` causes until the returned function is called,
- * which also withdraws any still on screen: the request they belong to is over.
+ * which also withdraws any still on screen: the request they belong to is over. It answers
+ * whether a touch was asked for.
  */
-export function watchKeyChallenges(requestId: string): () => void {
+export function watchKeyChallenges(requestId: string): () => boolean {
   if (!installed) {
     eventEmitter.on('websocket-message', onMessage);
     installed = true;
   }
-  watched.add(requestId);
-  return (): void => {
+  watched.set(requestId, false);
+  return (): boolean => {
+    const asked: boolean = watched.get(requestId) ?? false;
     watched.delete(requestId);
     const before: number = open.length;
     open = open.filter((c) => c.request_id !== requestId);
     if (open.length !== before) notify();
+    return asked;
   };
 }
 

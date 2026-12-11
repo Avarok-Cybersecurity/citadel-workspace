@@ -47,6 +47,7 @@ const RENDERED_INDIRECTLY = new Map([
   // Phone onboarding loads only on phones, by import(), so a computer never downloads it.
   ['MobileOnboardingHost', 'mobile-onboarding/MobileOnboardingGate.tsx lazy-imports it as Host, rendered as <Host> in Landing'],
   ['MobilePostSignInSteps', 'mobile-onboarding/MobileOnboardingGate.tsx lazy-imports it as PostSignIn, rendered in WorkspaceShell'],
+  ['SignInAgain', 'LazyTakeoverSignIn.ts lazy-imports it, rendered as <LazyTakeoverSignIn>'],
 ]);
 
 const isTest = (file) => file.includes('__tests__') || /\.test\.tsx?$/.test(file);

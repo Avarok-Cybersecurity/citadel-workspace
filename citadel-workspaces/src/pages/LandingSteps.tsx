@@ -1,6 +1,7 @@
 import { ServerConnect } from "@/components/ServerConnect";
 import { SecurityAndProfileSteps } from "@/components/SecurityAndProfileSteps";
 import { Login } from "@/components/Login";
+import { OwnKeyFirst } from "@/components/sign-in/OwnKeyFirst";
 import type { RegistrationChoices } from "@/components/registration-choices";
 
 /**
@@ -42,6 +43,9 @@ export function LandingSteps({
   loginUsername,
   loginScope,
 }: LandingStepsProps): JSX.Element {
+  const form = (notice: string | null): JSX.Element => (
+    <Login onNext={handleLoginNext} onCancel={() => setCurrentStep('none')} initialUsername={loginUsername} scope={loginScope} notice={notice ?? undefined} />
+  );
   return (
     <>
       {currentStep === 'server' && (
@@ -64,9 +68,10 @@ export function LandingSteps({
           onJoined={handleJoinNext}
         />
       )}
-      {currentStep === 'login' && (
-        <Login onNext={handleLoginNext} onCancel={() => setCurrentStep('none')} initialUsername={loginUsername} scope={loginScope} />
-      )}
+      {currentStep === 'login' && (loginUsername === undefined || loginScope === undefined ? form(null) : (
+        <OwnKeyFirst key={`${loginUsername}@${loginScope}`} username={loginUsername} server={loginScope}
+          onSignedIn={handleLoginNext} onCancel={() => setCurrentStep('none')}>{form}</OwnKeyFirst>
+      ))}
 
     </>
   );

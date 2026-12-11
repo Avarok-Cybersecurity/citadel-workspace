@@ -8,8 +8,8 @@ import { useWorkspace } from '@/contexts/WorkspaceContext';
 import { debugLog } from '@/lib/debug-config';
 import { useToast } from '@/hooks/use-toast';
 import { WorkspaceLoaderSpinner, WorkspaceRefusedNotice } from './workspace-loader-ui';
-import { useHeldElsewhere, type HeldElsewhere } from './use-held-elsewhere';
-import { onThisTabDetached } from '@/lib/sessions/detached';
+import { useHeldElsewhere } from './use-held-elsewhere';
+import { useDetachedWindow } from './use-detached-window';
 import { useLeaveEndedSession, type LeaveEndedSession } from '@/components/use-leave-ended-session';
 import type { NavigateFunction } from 'react-router';
 import { reconnectingTo, signInAfterLoss, type SignInAfterLoss } from '@/lib/reconnect/server-reconnect';
@@ -43,13 +43,7 @@ export const WorkspaceLoader: React.FC<WorkspaceLoaderProps> = ({ children }) =>
   const autoClaimAttempted: React.MutableRefObject<boolean> = useRef(false);
   // Another browser holds this tab's session: the switcher's takeover, not a hang. See use-held-elsewhere.
   const heldElsewhere: ReturnType<typeof useHeldElsewhere> = useHeldElsewhere();
-  // Let go of mid-session, when another window took it over: offered back the same way,
-  // and left for the landing page if the user does not take it.
   const leave: LeaveEndedSession = useLeaveEndedSession();
-  const offerBack: HeldElsewhere['offer'] = heldElsewhere.offer;
-  useEffect(() => onThisTabDetached((name: string): void => offerBack(name, (): void => {
-    leave('/', `${name} is open in another window now.`).catch((e: unknown): void => debugLog('WorkspaceLoader', 'Leaving failed', e));
-  })), [offerBack, leave]);
   // The agent's own word that it is bringing this session's server link back.
   const reconnectingServer: string | null = useSyncExternalStore(reconnectingTo.subscribe, reconnectingTo.get);
   const kept: KeptTree = useKeptTree(loadKeptTree, reconnectingServer !== null);
@@ -73,6 +67,10 @@ export const WorkspaceLoader: React.FC<WorkspaceLoaderProps> = ({ children }) =>
   // Where the agent on this computer is started or installed (app-routes.tsx).
   const onAgentUnreachable: () => void = useCallback((): void => { void navigate('/agent'); }, [navigate]);
 
+  // The in-page agent is up without this tab's session: said on the page, with a way to try again.
+  const [notBack, setNotBack] = useState(false);
+  const onNotBack: () => void = useCallback((): void => setNotBack(true), []);
+
   // Check for dev mode
   const urlParams: URLSearchParams = new URLSearchParams(window.location.search);
   const isDevMode: boolean = urlParams.get('dev') === 'true' && import.meta.env.VITE_DEV_MODE === 'true';
@@ -92,6 +90,7 @@ export const WorkspaceLoader: React.FC<WorkspaceLoaderProps> = ({ children }) =>
     onHeldElsewhere: heldElsewhere.offer,
     onSessionEnded,
     onAgentUnreachable,
+    onNotBack,
   });
 
   useEffect(() => {
@@ -134,9 +133,14 @@ export const WorkspaceLoader: React.FC<WorkspaceLoaderProps> = ({ children }) =>
     keptTree: kept.kind === 'kept',
     keptTreeLocked: kept.kind === 'locked',
     refused: state.membershipRefused,
-    outage: shownOutage?.kind ?? null,
+    outage: shownOutage?.kind ?? (notBack && isLoading ? 'session-not-back' : null),
   };
-  const leaveForConnect: boolean = shouldLeaveForConnect(inputs);
+  // Let go of mid-session, when another window took it over: offered back over the workspace,
+  // and left for the landing page if the user does not take it.
+  const detached: JSX.Element | null = useDetachedWindow(!isLoading, (name: string): void => {
+    leave('/', `${name} is open in another window now.`).catch((e: unknown): void => debugLog('WorkspaceLoader', 'Leaving failed', e));
+  });
+  const leaveForConnect: boolean = detached === null && shouldLeaveForConnect(inputs);
 
   useEffect(() => {
     if (isDevMode || !leaveForConnect) return;
@@ -158,7 +162,7 @@ export const WorkspaceLoader: React.FC<WorkspaceLoaderProps> = ({ children }) =>
   if (view.kind === 'held-elsewhere') return heldElsewhere.notice;
   if (view.kind === 'refused') return <WorkspaceRefusedNotice />;
   if (view.kind === 'spinner') {
-    return <WorkspaceLoaderSpinner loadingMessage={view.message} showConnectButton={view.showConnectButton} />;
+    return <>{detached}<WorkspaceLoaderSpinner loadingMessage={view.message} showConnectButton={view.showConnectButton} /></>;
   }
   const notice: JSX.Element | null = view.kind === 'unavailable' ? <OutageNotice kind={view.outage} onRetry={retry} /> : null;
   // A workspace that was open stays mounted under the notice, out of reach: unmounting it
@@ -170,6 +174,7 @@ export const WorkspaceLoader: React.FC<WorkspaceLoaderProps> = ({ children }) =>
       <div style={{ display: 'contents' }} {...(notice === null ? {} : { inert: '' })} data-testid="workspace-under-loader">{children}</div>
       <Suspense fallback={null}><AppsModalHost /></Suspense>
       {notice}
+      {detached}
     </>
   );
 }

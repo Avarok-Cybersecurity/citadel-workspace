@@ -12,6 +12,7 @@ import { NodeNotFound } from './NodeNotFound';
 import { useWorkspace } from '@/contexts/WorkspaceContext';
 import { isVariant } from 'citadel-workspace-client-ts';
 import { connectionManager } from '@/lib/connection';
+import { useChatPeer, type ChatPerson } from '@/hooks/use-chat-peer';
 import { useTabIdentity } from '@/hooks/use-tab-identity';
 import { selfCid, type TabIdentity } from '@/lib/tab-identity';
 import { tryParseCid } from '@/lib/utils/cid-utils';
@@ -48,6 +49,7 @@ export const WorkspaceView: React.FC<WorkspaceViewProps> = ({ nodeId: nodeParam 
   const showP2P: boolean = params.get('showP2P') === 'true';
   const peerName: string | null = params.get('p2pUser');
   const peerCid: string | null = useP2PChannelParam(params.get('channel'), peerName);
+  const chatPeer: ChatPerson = useChatPeer(showP2P ? tryParseCid(peerCid) : undefined, peerName);
 
   // Get entity data from unified node hierarchy
   const node: DomainNode | null = nodeId ? state.nodes[nodeId] : null;
@@ -126,8 +128,8 @@ export const WorkspaceView: React.FC<WorkspaceViewProps> = ({ nodeId: nodeParam 
         <P2PChat onBack={null}
           key={parsedPeerCid.toString()}
           peerCid={parsedPeerCid}
-          peerName={rosterDisplayName(state.members, peerName ?? undefined) ?? (peerName || undefined)}
-          peerUsername={peerName ?? undefined}
+          peerName={rosterDisplayName(state.members, chatPeer.username) ?? chatPeer.name}
+          peerUsername={chatPeer.username}
           currentUserCid={parsedCurrentUserCid}
           currentUserName={currentUserName}
         />

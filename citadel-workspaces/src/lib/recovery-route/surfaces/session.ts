@@ -14,6 +14,9 @@ export const SESSION_SURFACES = {
   /** The person's network is down: wait for it, act by itself when it is back, then offer Try again. */
   'session.offline': { cause: 'environment', presentation: 'page', primary: { kind: 'wait', until: 'network-online', deadlineMs: 120_000, then: { kind: 'retry' } }, alternatives: [] },
   'session.workspace-timeout': { cause: 'ours', presentation: 'page', primary: { kind: 'retry' }, alternatives: [] },
+  // The in-page agent could not sign a kept session in again: a server briefly away comes back on a
+  // retry; a kept sign-in that has expired needs the password.
+  'session.not-back': { cause: 'environment', presentation: 'page', primary: { kind: 'retry' }, alternatives: [{ kind: 'navigate', to: 'connect' }] },
   'session.agent-outdated': { cause: 'environment', presentation: 'page', primary: { kind: 'install-agent', reason: 'outdated' }, alternatives: [{ kind: 'retry' }] },
   'session.ended': { cause: 'policy', presentation: 'toast', primary: { kind: 'sign-in-again' }, alternatives: [] },
   'session.restore-failed': { cause: 'ours', presentation: 'toast', primary: { kind: 'sign-in-again' }, alternatives: [] },

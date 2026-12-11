@@ -14,7 +14,8 @@ vi.mock('@/lib/tab-context', () => ({
 }));
 
 import { openHereToo, type OpenHereTooDeps } from '../open-here-too';
-import { onThisTabDetached, detachedFrom } from '../detached';
+import { onThisTabDetached, detachedFrom, type TabAccount } from '../detached';
+import type { JoinProof } from '../attach-session';
 import type { SwitchTarget } from '../switch-to-session';
 import { eventEmitter } from '@/lib/event-emitter';
 
@@ -25,30 +26,32 @@ function seam(found: SwitchTarget | null, joins: boolean): OpenHereTooDeps & { s
   return {
     steps,
     findTarget: async (): Promise<SwitchTarget | null> => { steps.push('find'); return found; },
-    join: async (cid: bigint, password: string): Promise<void> => {
-      steps.push(`join ${cid} ${password}`);
+    join: async (cid: bigint, proof: JoinProof): Promise<void> => {
+      steps.push(`join ${cid} ${proof.password}`);
       if (!joins) throw new Error('The password does not match this session');
     },
     open: async (target: SwitchTarget): Promise<void> => { steps.push(`open ${target.username}`); },
   };
 }
 
+const typed = (password: string): JoinProof => ({ password, securityKey: false });
+
 describe('opening a session here too', () => {
   it('joins, then opens it the way any switch does', async () => {
     const s: OpenHereTooDeps & { steps: string[] } = seam(ALICE, true);
-    await openHereToo(s, 'alice', 'pw');
+    await openHereToo(s, 'alice', typed('pw'));
     expect(s.steps).toEqual(['find', 'join 7 pw', 'open alice']);
   });
 
   it('opens nothing when the join is refused', async () => {
     const s: OpenHereTooDeps & { steps: string[] } = seam(ALICE, false);
-    await expect(openHereToo(s, 'alice', 'bad')).rejects.toThrow('password does not match');
+    await expect(openHereToo(s, 'alice', typed('bad'))).rejects.toThrow('password does not match');
     expect(s.steps).toEqual(['find', 'join 7 bad']);
   });
 
   it('says so when the agent no longer has the session', async () => {
     const s: OpenHereTooDeps & { steps: string[] } = seam(null, true);
-    await expect(openHereToo(s, 'alice', 'pw')).rejects.toThrow('no longer signed in');
+    await expect(openHereToo(s, 'alice', typed('pw'))).rejects.toThrow('no longer signed in');
     expect(s.steps).toEqual(['find']);
   });
 });
@@ -59,14 +62,14 @@ describe('a window let go of its session', () => {
   beforeEach(() => { offered = []; });
 
   it('is offered the session back', async () => {
-    const stop: () => void = onThisTabDetached((u: string) => offered.push(u));
+    const stop: () => void = onThisTabDetached((a: TabAccount) => offered.push(a.username));
     eventEmitter.emit('websocket-message', role(7n, 'Detached'));
     await vi.waitFor(() => expect(offered).toEqual(['alice']));
     stop();
   });
 
   it('is not bothered about another session, or a role that keeps it', async () => {
-    const stop: () => void = onThisTabDetached((u: string) => offered.push(u));
+    const stop: () => void = onThisTabDetached((a: TabAccount) => offered.push(a.username));
     eventEmitter.emit('websocket-message', role(8n, 'Detached'));
     eventEmitter.emit('websocket-message', role(7n, 'Secondary'));
     await Promise.resolve();

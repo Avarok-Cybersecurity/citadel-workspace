@@ -812,7 +812,7 @@ jobs:
         # Build client-ts to generate dist/ with TypeScript declarations
         run: npm run build
         working-directory: citadel-workspace-client-ts
-      - run: node --test scripts/lib/agent-release-decision.test.mjs
+      - run: node --test scripts/lib/agent-release-decision.test.mjs scripts/lib/in-no-agent.test.mjs
         if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
       - run: node --test scripts/lib/released-versions.test.mjs scripts/lib/tag-action.test.mjs
         if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
@@ -2312,7 +2312,9 @@ jobs:
         working-directory: citadel-workspaces
       - name: UI sweep geometry
         if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
-        timeout-minutes: 12
+        # A guard against a hang, not a target: green runs took 8.6 to 11.7 minutes before the sweep stopped
+        # measuring colour-free checks twice, and the slowest runner was cut off at 12 with nothing failing.
+        timeout-minutes: 16
         run: npm run check:ui-sweep
         env:
           POLISH_ENGINES: chromium
@@ -3854,6 +3856,43 @@ jobs:
         working-directory: deploy/tenant-worker
         run: timeout 10m node mailbox-e2e.mjs "$RUNNER_TEMP/mailbox-e2e"
 
+  # deploy/turn: the rendered configuration, the probes and the Worker's own relay check, against
+  # the coturn version the servers run, built from the same pinned source.
+  turn-relay-tests:
+    needs: [fast-gates]
+    name: TURN relay - against a real coturn
+    timeout-minutes: 20
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/no-nested-repos
+      # No npm install, so no setup-node: the runner's own Node runs these.
+      - name: coturn, as the servers build it
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq libssl-dev libevent-dev libsystemd-dev pkg-config nftables
+          timeout 10m deploy/turn/server/build-coturn.sh "$RUNNER_TEMP/coturn"
+      - name: The firewall rules load
+        run: |
+          set -euo pipefail
+          node deploy/turn/render.mjs turn1 "$RUNNER_TEMP/turn1"
+          sudo useradd --system turnserver
+          sudo nft --check --file "$RUNNER_TEMP/turn1/nftables.conf"
+      - name: The units are valid
+        run: |
+          set -euo pipefail
+          sudo install -D "$RUNNER_TEMP/coturn/bin/turnserver" /opt/coturn/current/bin/turnserver
+          sudo install -D deploy/turn/server/turn-watchdog.sh /usr/local/sbin/turn-watchdog
+          systemd-analyze verify deploy/turn/server/*.service deploy/turn/server/*.timer
+      - name: The scripts
+        run: shellcheck -S warning deploy/turn/*.sh deploy/turn/server/*.sh
+      - name: The suite
+        working-directory: deploy/turn
+        env:
+          CITADEL_TURNSERVER_BIN: ${{ runner.temp }}/coturn/bin/turnserver
+        run: timeout 10m node --test test/*.test.mjs probe/test/*.test.mjs
+
   wasm-rebuild-diff:
     uses: ./.github/workflows/wasm-rebuild-diff.yml
 
@@ -3896,6 +3935,7 @@ jobs:
       - production-bundle-browser
       - integration-stack
       - tenant-worker-tests
+      - turn-relay-tests
       - agent-suite
       - ilm-suite
     # It only reads a JSON blob; the timeout is the house rule, not a need.

@@ -18,6 +18,7 @@
  * "which tab a message belongs to".
  */
 
+import { withPlainRefusal } from '@/lib/sessions/ownership-refusal';
 import { eventEmitter } from '../event-emitter';
 import { instanceChannel } from './instance-channel';
 import { instanceManager } from './instance-manager';
@@ -127,8 +128,9 @@ export function startPendingRequestCleanup(
  * run 32912073077: emitted twice to eight listeners, with the P2P handler
  * still absent and attaching moments later.
  */
-export function emitLocal(message: unknown): void {
-  if (mustHoldForP2PHandler(message)) return;
+export function emitLocal(arrived: unknown): void {
+  if (mustHoldForP2PHandler(arrived)) return;
+  const message: unknown = withPlainRefusal(arrived);
   logEmit(eventEmitter.listenerCount('websocket-message'), message);
   eventEmitter.emit('websocket-message', message);
 }

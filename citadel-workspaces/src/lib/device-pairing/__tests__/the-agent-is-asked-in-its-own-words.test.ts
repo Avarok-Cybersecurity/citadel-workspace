@@ -90,6 +90,13 @@ describe('the pairing requests', () => {
     expect(pairingRefusalKind('the grant does not open')).toBe('refused');
   });
 
+  it('names an account of that name already held on this device', async () => {
+    const port: FakePort = fakePort((_v: string, b: Fields): Fields[] => [{ DevicePairingFailure: { cid: 0n, pairing_id: ID, message: 'this device already holds an account named alice', request_id: b.request_id } }]);
+    const refused: unknown = await joiningAgent({ port, timeoutMs: 1000, kindOf: pairingRefusalKind }, getDefaultSecuritySettings(), noWakeKey)
+      .grant(ID, new Uint8Array([1])).catch((e: unknown) => e);
+    expect(stopOf(refused).stop).toBe('account-already-here');
+  });
+
   it('hands the root over with the new primary\'s proof, and reads the device this one becomes', async () => {
     const port: FakePort = fakePort((_v: string, b: Fields): Fields[] => [{ DeviceHandedOver: { cid: 5n, pairing_id: ID, device_id_hex: 'ab'.repeat(16), request_id: b.request_id } }]);
     expect(await approvingAgent({ port, timeoutMs: 1000, kindOf: pairingRefusalKind }, 5n).handoverComplete(ID, new Uint8Array([7, 8, 9]))).toBe('ab'.repeat(16));

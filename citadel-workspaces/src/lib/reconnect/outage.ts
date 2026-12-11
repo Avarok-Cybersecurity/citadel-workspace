@@ -8,13 +8,14 @@
  */
 import { createValueStore, type ValueStore } from '@/lib/value-store';
 
-export type OutageKind = 'reconnect-slow' | 'server-unreachable' | 'workspace-timeout';
+export type OutageKind = 'reconnect-slow' | 'server-unreachable' | 'workspace-timeout' | 'session-not-back';
 
 /** What support is read over the phone: one per kind, never reused, never a stack trace. */
 export const OUTAGE_CODE: Readonly<Record<OutageKind, string>> = {
   'reconnect-slow': 'CW-LINK-SLOW',
   'server-unreachable': 'CW-SRV-UNREACHABLE',
   'workspace-timeout': 'CW-LOAD-TIMEOUT',
+  'session-not-back': 'CW-SESSION-NOT-BACK',
 };
 
 export const OUTAGE_COPY: { readonly codeLabel: string } = { codeLabel: 'Error code' };
@@ -23,12 +24,13 @@ export const OUTAGE_COPY: { readonly codeLabel: string } = { codeLabel: 'Error c
  * Whose failure an outage is, which decides what the page says and what its way out does. The
  * person's own network comes first: offline, every kind reads as offline.
  */
-export type OutageCause = 'offline' | 'reconnecting' | 'server-down' | 'load-timeout';
+export type OutageCause = 'offline' | 'reconnecting' | 'server-down' | 'load-timeout' | 'not-signed-in';
 
 export function outageCause(kind: OutageKind, online: boolean): OutageCause {
   if (!online) return 'offline';
   if (kind === 'reconnect-slow') return 'reconnecting';
   if (kind === 'server-unreachable') return 'server-down';
+  if (kind === 'session-not-back') return 'not-signed-in';
   return 'load-timeout';
 }
 
@@ -42,6 +44,7 @@ export const OUTAGE_TITLE: { readonly [K in OutageCause]: string } = {
   offline: 'You’re offline. Citadel will reconnect automatically when your connection is back.',
   reconnecting: 'Reconnecting to your workspace…',
   'load-timeout': 'Your workspace is taking too long to load',
+  'not-signed-in': 'Citadel couldn’t sign you back in. Try again, or sign in with your password.',
 };
 
 /** How long "Reconnecting" stays a strip over the workspace before it becomes the whole page. */

@@ -31,7 +31,7 @@ const PHONE: AccountDevice = { device_id_hex: 'aa', label: 'Phone', fingerprint:
 const TIMING: PairingTiming = ((): PairingTiming => {
   let t: number = 0;
   return {
-    pollMs: 2000, deadlineMs: 600_000, now: (): number => t,
+    pollMs: 2000, deadlineMs: 600_000, offlineMs: 30_000, now: (): number => t,
     wait: (ms: number): Promise<void> => new Promise<void>((resolve: () => void): void => { t += ms; setTimeout(resolve, 0); }),
   };
 })();

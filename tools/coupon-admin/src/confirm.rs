@@ -5,7 +5,7 @@
 use citadel_support_signature::{AdminAction, CouponShape};
 
 const TIERS: &str = include_str!("../../../billing/tiers.json");
-const ICE: &str = include_str!("../../../deploy/tenant-worker/control/ice.mjs");
+const TURN_MINTS: &str = include_str!("../../../deploy/tenant-worker/control/turn/cloudflare.mjs");
 const DAY_MS: u64 = 24 * 60 * 60 * 1000;
 /// The design's recommendation for a grant: one partner per code, at most 30 days to redeem.
 const GRANT_ADVISED_DAYS: u64 = 30;
@@ -22,14 +22,17 @@ fn max_frame_bytes() -> Result<u64, String> {
         .ok_or_else(|| "billing/tiers.json has no metering.max_frame_bytes".to_string())
 }
 
-/// `MINTS_PER_HOUR` from `deploy/tenant-worker/control/ice.mjs`.
+/// `MINTS_PER_HOUR` from `deploy/tenant-worker/control/turn/cloudflare.mjs`.
 fn turn_mints_per_hour() -> Result<u64, String> {
     const DECLARATION: &str = "export const MINTS_PER_HOUR = ";
-    ICE.lines()
+    TURN_MINTS
+        .lines()
         .find_map(|line| line.strip_prefix(DECLARATION))
         .and_then(|rest| rest.strip_suffix(';'))
         .and_then(|n| n.parse().ok())
-        .ok_or_else(|| format!("control/ice.mjs no longer declares `{DECLARATION}<n>;`"))
+        .ok_or_else(|| {
+            format!("control/turn/cloudflare.mjs no longer declares `{DECLARATION}<n>;`")
+        })
 }
 
 fn days(ms: u64) -> String {
@@ -81,7 +84,7 @@ pub fn confirmation(action: &AdminAction, now_ms: u64) -> Result<String, String>
         "Whatever its plan, every tenant that redeems it still meets these platform ceilings:\n\
          \x20 - one WebSocket message of at most {} bytes (tiers.json metering.max_frame_bytes);\n\
          \x20 - the kernel's per-CID request rate limit (kernel/rate_limiter.rs);\n\
-         \x20 - {} TURN credentials per member per hour (control/ice.mjs);\n\
+         \x20 - {} TURN credentials per member per hour (control/turn/cloudflare.mjs);\n\
          \x20 - one workspace, one Durable Object, per slug;\n\
          \x20 - the app resource caps (artifact size, worker memory, per-request egress);\n\
          \x20 - a Durable Object's 128 MB of memory and its SQLite size: reaching them fails \

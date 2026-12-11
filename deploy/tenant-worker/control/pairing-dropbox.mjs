@@ -1,5 +1,6 @@
 /**
- * The tenant object's pairing drop box (docs/DEVICE-IDENTITY.md "Approving a new device"): opaque
+ * The pairing drop box (docs/DEVICE-IDENTITY.md "Approving a new device"), as one Durable Object
+ * holds it: a shard of the UI host's (control/pairing-shard.mjs) or a tenant's own (worker.mjs). Opaque
  * blobs -- offer, hello, grant, and for a handover done (the new primary's signed proof, which the
  * old primary needs before it deletes the root) -- passed between a new device that is not signed
  * in and one that is, under the SHA3-256 digest of the offer the QR code carries. The Worker checks the shape
@@ -11,20 +12,33 @@
  *
  * Requests are counted per client address and per digest over a sliding minute, in memory, as
  * control/ice.mjs counts mints: an evicted object forgets them, and an object is evicted only when
- * nobody is calling it. The live digests are capped, so the object's storage is bounded.
+ * nobody is calling it. The live digests are capped (`limits`), in all and, where the box serves
+ * every workspace, per client address, so the object's storage is bounded and one caller cannot
+ * fill it.
  *
- * Storage: `pair:index` (digest -> `{expires_ms, written}`) and one entry per held body,
- * `pair:<digest>:<slot>`. Digests are never listed to a caller and never logged.
+ * Storage: `pair:index` (digest -> `{expires_ms, written}`, plus `from`, the address that began it,
+ * only where that is capped) and one entry per held body, `pair:<digest>:<slot>`. All of it goes
+ * with the pairing. Digests and addresses are never listed to a caller and never logged.
  */
 
 export const PAIRING_SLOTS = ["offer", "hello", "grant", "done"];
 export const PAIRING_TTL_MS = 10 * 60 * 1000;
-/** Requests one client address may make in a minute: a new device polls about once a second. */
-export const PAIRING_PER_ADDRESS_PER_MINUTE = 120;
 /** Requests one digest may take in a minute, from anyone: one pairing's polling and its writes. */
 export const PAIRING_PER_DIGEST_PER_MINUTE = 90;
-/** Pairings in flight at once in one workspace: past it, a new digest is refused until one expires. */
-export const PAIRING_MAX_LIVE = 256;
+/**
+ * A box's caps. `requestsPerAddress`: a minute, from one client address; a device polls every two
+ * seconds. Pairings held at once, past which a new digest is refused until one expires: `live` in
+ * the box, `perAddress` from one client address (null: not counted, and the address is not kept).
+ */
+export const TENANT_BOX = { requestsPerAddress: 120, live: 256, perAddress: null };
+/**
+ * One of the 256 shards every workspace shares. A mobile carrier puts thousands of people behind
+ * one address, so these are per shard, and pairings spread over the shards by their digests: at a
+ * thousand pairings begun from one address in ten minutes a shard holds about 4 of the 16 places,
+ * and a refused person's next code falls in another shard. Somebody choosing digests to fill a
+ * shard needs 64 addresses to do it, and one address holds at most 4096 pairings in all shards.
+ */
+export const SHARD_BOX = { requestsPerAddress: 300, live: 1024, perAddress: 16 };
 
 const MINUTE_MS = 60 * 1000;
 const INDEX_KEY = "pair:index";
@@ -34,8 +48,9 @@ const refused = (status, error, detail) => ({ status, error, detail });
 const RATE_LIMITED = refused(429, "rate-limited", "too many pairing requests; try again in a minute");
 
 export class PairingDropBox {
-  constructor(storage) {
+  constructor(storage, limits) {
     this.storage = storage;
+    this.limits = limits;
     this.index = new Map();
     this.counts = new Map();
   }
@@ -49,21 +64,19 @@ export class PairingDropBox {
    * Answers `{status, body?}` or `{status, error, detail}`.
    */
   async serve({ method, digest, slot, body, address }, nowMs) {
-    if (!this.#admit(`a:${address}`, PAIRING_PER_ADDRESS_PER_MINUTE, nowMs) || !this.#admit(`d:${digest}`, PAIRING_PER_DIGEST_PER_MINUTE, nowMs)) {
+    if (!this.#admit(`a:${address}`, this.limits.requestsPerAddress, nowMs) || !this.#admit(`d:${digest}`, PAIRING_PER_DIGEST_PER_MINUTE, nowMs)) {
       return RATE_LIMITED;
     }
     const entry = this.#live(digest, nowMs) ? this.index.get(digest) : null;
     if (entry === null) await this.#forget(digest);
-    if (method === "PUT") return this.#put(digest, slot, body, entry, nowMs);
+    if (method === "PUT") return this.#put(digest, slot, body, entry, address, nowMs);
     return this.#take(digest, slot, entry);
   }
 
-  async #put(digest, slot, body, entry, nowMs) {
+  async #put(digest, slot, body, entry, address, nowMs) {
     if (entry !== null && entry.written.includes(slot)) return refused(409, "already-written", "this slot has been written for this pairing");
-    if (entry === null && this.index.size >= PAIRING_MAX_LIVE) {
-      return refused(429, "pairing-busy", "too many pairings are in progress in this workspace; try again shortly");
-    }
-    const next = entry ?? { expires_ms: nowMs + PAIRING_TTL_MS, written: [] };
+    if (entry === null && this.#full(address)) return refused(429, "pairing-busy", "too many pairings are in progress; try again shortly");
+    const next = entry ?? { expires_ms: nowMs + PAIRING_TTL_MS, written: [], ...(this.limits.perAddress === null ? {} : { from: address }) };
     this.index.set(digest, { ...next, written: [...next.written, slot] });
     await this.storage.put({ [bodyKey(digest, slot)]: body, [INDEX_KEY]: Object.fromEntries(this.index) });
     return { status: 201 };
@@ -76,6 +89,13 @@ export class PairingDropBox {
     if (body === undefined) return refused(404, "not-found", "nothing is waiting here");
     await this.storage.delete(key);
     return { status: 200, body };
+  }
+
+  /** Whether a new pairing from `address` would pass a cap. */
+  #full(address) {
+    const { live, perAddress } = this.limits;
+    if (this.index.size >= live) return true;
+    return perAddress !== null && [...this.index.values()].filter((entry) => entry.from === address).length >= perAddress;
   }
 
   /** Whether `digest` has a pairing that has not expired at `nowMs`. */
@@ -116,7 +136,7 @@ export class PairingDropBox {
   async purgeIfDue(nowMs, _provisioned) {
     const expired = [...this.index].filter(([, entry]) => entry.expires_ms <= nowMs).map(([digest]) => digest);
     for (const digest of expired) await this.#forget(digest);
-    if (expired.length) console.log(`[tenant] pairing drop box: ${expired.length} expired pairing(s) removed`);
+    if (expired.length) console.log(`[pairing] drop box: ${expired.length} expired pairing(s) removed`);
   }
 
   /** How many pairings are held, for the object's stats (never which). */

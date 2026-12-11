@@ -10,16 +10,7 @@
  * expected answer rather than a failure.
  */
 
-/**
- * The agent's answer to a request naming a session this connection does not
- * carry: `REFUSED` in citadel-internal-service/src/kernel/requests/mod.rs, held
- * to it by __tests__/the-ownership-refusal-is-the-agents-wording.test.ts.
- */
-export const OWNERSHIP_REFUSAL: string = 'Session unavailable to this connection';
-
-export function isOwnershipRefusal(error: unknown): boolean {
-  return error instanceof Error && error.message === OWNERSHIP_REFUSAL;
-}
+import { isOwnershipRefusal } from '@/lib/sessions/ownership-refusal';
 
 export interface PreferencesTellerDeps {
   ownCid: () => Promise<bigint | null>;

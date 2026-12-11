@@ -2,6 +2,7 @@
  * PSK Dialog for AdvancedSettings.
  */
 
+import { PasswordAccountField } from '@/components/ui/password-account-field';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -24,8 +25,10 @@ export const PskDialog = ({ open, onOpenChange, psk, onPskChange, onSave }: PskD
             Please enter your PSK for header obfuscation.
           </DialogDescription>
         </DialogHeader>
+        <PasswordAccountField account="Pre-shared key" />
         <Input
           type="password"
+          autoComplete="off"
           placeholder="Enter your PSK"
           value={psk}
           onChange={(e) => onPskChange(e.target.value)}

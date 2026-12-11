@@ -38,7 +38,10 @@
 
 import { eventEmitter } from './event-emitter';
 import { runStartupSequence } from './session-startup-sequence';
-import { debugLog } from '@/lib/debug-config';
+import { debugLog, errorLog } from '@/lib/debug-config';
+import { agentMode } from '@/lib/mobile-onboarding/agent-mode';
+import { installActivationAfterRecovery } from '@/lib/sessions/activate-after-recovery';
+import { getSelectedUser, type TabUserContext } from '@/lib/tab-context';
 
 export interface SessionActivatedEvent {
   cid: string;
@@ -173,3 +176,12 @@ class SessionStartupService {
 
 // Export singleton instance - instantiation sets up event listeners
 export const sessionStartupService: SessionStartupService = SessionStartupService.getInstance();
+
+// Installed by the listener itself, so nothing it raises can be raised to nobody.
+installActivationAfterRecovery({
+  on: (event: string, handler: (payload: unknown) => void): void => { eventEmitter.on(event, handler); },
+  inPageAgent: (): boolean => agentMode.get() === 'worker',
+  selection: (): Promise<TabUserContext | null> => getSelectedUser(),
+  activate: (event: SessionActivatedEvent): void => { eventEmitter.emit('session:activated', event); },
+  reportFailure: (error: unknown): void => { errorLog('ActivateAfterRecovery', 'the session is back, but its people list and peer connections were not started again', error); },
+});

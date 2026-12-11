@@ -3,10 +3,11 @@
  *
  * The session can be opened here too, both windows staying live: that is
  * offered first (OpenHereToo), with moving it as the alternative. Moving it
- * opens the ordinary sign-in form with the username filled in -- the agent
- * re-points a live session only for a Connect that proves the password
- * (connect.rs, credential_fingerprint) -- whose SessionAlreadyActive path then
- * claims and opens the workspace.
+ * opens the ordinary sign-in form with the username filled in, told to take the
+ * session (`moveHere`) rather than join it as the form otherwise would: the agent
+ * re-points a live session only for a Connect that proves the account's sign-in
+ * (connect.rs, sign_in/proof.rs), whose SessionAlreadyActive path then claims and
+ * opens the workspace.
  *
  * An account the agent no longer holds has nothing to join or move: it goes
  * straight to that same sign-in form, saying why.
@@ -60,6 +61,7 @@ export function TakeoverSignIn({ request, onClose }: TakeoverSignInProps): JSX.E
       initialUsername={request.username}
       notice={request.kind === 'signed-out' ? request.notice : undefined}
       scope={request.kind === 'signed-out' ? request.server ?? undefined : undefined}
+      moveHere={request.kind === 'held-elsewhere'}
       onNext={(cid: string) => { void finish(cid); }}
       onCancel={onClose}
     />

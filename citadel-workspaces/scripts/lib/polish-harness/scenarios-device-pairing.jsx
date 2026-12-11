@@ -32,7 +32,7 @@ function ports(overrides) {
     decoder: () => pickQrDecoder(params.get('decoder') === 'wasm'),
     getUserMedia: navigator.mediaDevices?.getUserMedia ? (c) => navigator.mediaDevices.getUserMedia(c) : null,
     scanIntervalMs: 200,
-    timing: { pollMs: 250, deadlineMs: 60_000, now: () => Date.now(), wait: (ms) => new Promise((r) => setTimeout(r, ms)) },
+    timing: { pollMs: 250, deadlineMs: 60_000, offlineMs: 5_000, now: () => Date.now(), wait: (ms) => new Promise((r) => setTimeout(r, ms)) },
     seenDigests,
     ...overrides,
   };
