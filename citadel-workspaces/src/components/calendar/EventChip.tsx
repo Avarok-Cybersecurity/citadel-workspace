@@ -97,11 +97,11 @@ export function EventChip({ chip, displayZone, nodeName, density, tint, inGrid, 
       style={style}
       className={cn(
         'flex w-full min-w-0 overflow-hidden rounded-md border-l-4 text-left text-xs text-foreground shadow-sm',
-        'transition-[background-color,transform,box-shadow] duration-150 motion-safe:hover:-translate-y-px motion-safe:hover:shadow',
+        'transition-[filter,transform,box-shadow] duration-150 motion-safe:hover:-translate-y-px motion-safe:hover:shadow hover:brightness-[0.97] dark:hover:brightness-110',
         'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
         density === 'cell' && 'items-center gap-1 px-1 py-0.5',
         density === 'column' && 'flex-col items-stretch px-1.5 py-1',
-        density === 'short' && cn('group/chip items-start px-1.5 py-0.5', '[@media(hover:hover)]:hover:z-30 [@media(hover:hover)]:hover:min-h-[64px] [@media(hover:hover)]:hover:shadow-md motion-safe:transition-[min-height,box-shadow,background-color] motion-safe:duration-200 motion-safe:ease-out'),
+        density === 'short' && cn('group/chip items-start px-1.5 py-0.5', '[@media(hover:hover)]:hover:z-30 [@media(hover:hover)]:hover:min-h-[64px] [@media(hover:hover)]:hover:shadow-md motion-safe:transition-[min-height,box-shadow,filter] motion-safe:duration-200 motion-safe:ease-out'),
         density === 'row' && 'min-h-[44px] items-center gap-3 px-3 py-2 text-sm',
         TINT_CHIP[tint],
         EDGE[chip.origin],

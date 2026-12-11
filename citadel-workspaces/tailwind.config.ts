@@ -44,6 +44,9 @@ export default {
        */
       fontSize: {
         xs: ['max(12px, 0.75rem)', { lineHeight: 'max(16px, 1rem)' }],
+        // 13px at the default 14px root. Tailwind's 0.875rem is 12.25px there: the small print and the
+        // ordinary labels were one size, and both smaller than drawn.
+        sm: ['max(12px, calc(13rem / 14))', { lineHeight: 'max(16px, calc(18rem / 14))' }],
       },
       /**
        * The stacking order of everything fixed or portalled over the app, lowest first. One scale,
@@ -82,6 +85,16 @@ export default {
           teal: "hsl(var(--calendar-teal))",
           orange: "hsl(var(--calendar-orange))",
           indigo: "hsl(var(--calendar-indigo))",
+          wash: {
+            violet: "hsl(var(--calendar-wash-violet))",
+            sky: "hsl(var(--calendar-wash-sky))",
+            emerald: "hsl(var(--calendar-wash-emerald))",
+            amber: "hsl(var(--calendar-wash-amber))",
+            rose: "hsl(var(--calendar-wash-rose))",
+            teal: "hsl(var(--calendar-wash-teal))",
+            orange: "hsl(var(--calendar-wash-orange))",
+            indigo: "hsl(var(--calendar-wash-indigo))",
+          },
         },
         background: "hsl(var(--background))",
         foreground: "hsl(var(--foreground))",

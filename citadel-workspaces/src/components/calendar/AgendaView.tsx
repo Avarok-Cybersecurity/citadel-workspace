@@ -48,7 +48,7 @@ export function AgendaView({ days, cursor, today, placement, displayZone, nodeNa
     );
   }
   return (
-    <div ref={list} className="flex min-w-0 flex-col gap-4" data-testid="calendar-agenda-view">
+    <div ref={list} className="mx-auto flex w-full min-w-0 max-w-[680px] flex-col gap-4" data-testid="calendar-agenda-view">
       {busy.map((day: CivilDate) => (
         <section key={dateKey(day)} data-agenda-day={dateKey(day)} aria-label={formatDayLong(day)} className="flex min-w-0 flex-col gap-1">
           {/* The heading is a piece of the sheet's own tinted surface (material.css, "over"), rounded like the
