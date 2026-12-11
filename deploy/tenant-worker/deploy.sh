@@ -42,8 +42,7 @@ case "${1:-}" in
 esac
 
 REQUIRED_SECRETS=(TURNSTILE_SECRET STRIPE_SECRET_KEY STRIPE_WEBHOOK_SECRET CITADEL_SUPPORT_MLDSA_PUBLIC_KEY CONTROL_SERVER_KEY_SEED)
-# Optional until the agent asks for relay servers: TURN_KEY_ID and TURN_KEY_API_TOKEN. Unset,
-# GetIceServers answers "no relay servers" (control/ice.mjs); DEPLOY.md step 4.
+# Optional: TURN_KEY_ID and TURN_KEY_API_TOKEN, Cloudflare's relay (control/ice.mjs; DEPLOY.md step 4).
 say() { printf '\n== %s\n' "$*"; }
 fail() { echo "deploy: $*" >&2; exit 1; }
 
@@ -111,6 +110,9 @@ say "Stripe: the catalogue matches billing/tiers.json (read-only)"
 node "$ROOT/scripts/stripe-catalogue.mjs" "$CITADEL_STRIPE_KEY_FILE"
 
 say "secrets: every required one is set"
+# And one per relay server TURN_POOL lists: without it no member could be given that server.
+RELAY_SECRETS="$(node turn-secret-names.mjs ./wrangler.toml)" || fail "could not read TURN_POOL from wrangler.toml"
+for name in $RELAY_SECRETS; do REQUIRED_SECRETS+=("$name"); done
 # JSON on stdout; wrangler's notes, minus any auth-header line, on stderr.
 secret_names() {
   CLOUDFLARE_API_TOKEN="$TOKEN" CI=1 npx --no-install wrangler secret list --format json 2> >(awk '!/Bearer|Authorization/' >&2)
