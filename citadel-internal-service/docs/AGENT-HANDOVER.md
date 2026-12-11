@@ -141,7 +141,8 @@ leaves neither a gap, a double nor another order.
 
 **Messages not sent yet** are kept on both sides. An account record replaces the whole account, its
 queues included, so an import puts back the rows only the importing agent had, after those that
-came (kernel/handover/unsent.rs). A standby does not: its rows are copies.
+came (kernel/handover/unsent.rs). They are set aside before the record is taken, so an agent stopped
+midway still has them when the hand-over is made again. A standby does not: its rows are copies.
 
 **The giver stops.** Once an agent gave its accounts away it stops their queues before it answers,
 so nothing is taken in or acknowledged by a store that has already been copied
