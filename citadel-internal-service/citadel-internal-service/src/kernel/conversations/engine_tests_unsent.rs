@@ -4,11 +4,18 @@ use super::engine::{store, Engine};
 use super::engine_fake::*;
 use super::engine_tests_resume::{ids, resent_ids, saved_only};
 use super::kv::ConversationKv;
-use super::requeue::requeue_marker;
+use super::requeue::{pending_scan_marker, requeue_marker};
 use super::unsent::{mark_unsent, unsent};
 use citadel_internal_service_types::MessageStatus;
 use std::collections::HashSet;
 use std::sync::atomic::Ordering;
+
+/// Both one-time reads of every page have run: only the list is read.
+async fn upgraded(agent: &FakeAgent) {
+    for key in [requeue_marker(ME), pending_scan_marker(ME)] {
+        agent.kv.set(&key, b"1".to_vec()).await.unwrap();
+    }
+}
 
 /// A send and a resend that finish take their message off the list, whatever the outcome.
 #[tokio::test]
@@ -49,11 +56,7 @@ async fn a_finished_send_or_resend_leaves_nothing_on_the_list() {
 #[tokio::test]
 async fn a_cut_off_resend_of_an_old_message_is_sent() {
     let agent = FakeAgent::with_window();
-    agent
-        .kv
-        .set(&requeue_marker(ME), b"1".to_vec())
-        .await
-        .unwrap();
+    upgraded(&agent).await;
     saved_only(&agent, "old", ME, PEER).await;
     for i in 0..60 {
         let id = format!("mine-{i}");
@@ -75,11 +78,7 @@ async fn a_cut_off_resend_of_an_old_message_is_sent() {
 #[tokio::test]
 async fn a_stale_entry_is_dropped_without_a_send() {
     let agent = FakeAgent::with_window();
-    agent
-        .kv
-        .set(&requeue_marker(ME), b"1".to_vec())
-        .await
-        .unwrap();
+    upgraded(&agent).await;
     mark_unsent(&agent.kv, ME, PEER, "gone").await.unwrap();
     saved_only(&agent, "done", ME, PEER).await;
     store(&agent, ME)
@@ -92,5 +91,40 @@ async fn a_stale_entry_is_dropped_without_a_send() {
         0
     );
     assert!(resent_ids(&agent).is_empty());
+    assert!(unsent(&agent.kv, ME, PEER).await.unwrap().is_empty());
+}
+
+/// Left pending by an agent from before the list, after 0.15.14 set the first marker: the
+/// one-time read finds it, and the peer gets it once.
+#[tokio::test]
+async fn a_pending_message_from_before_the_list_is_sent_once() {
+    let agent = FakeAgent::with_window();
+    agent
+        .kv
+        .set(&requeue_marker(ME), b"1".to_vec())
+        .await
+        .unwrap();
+    saved_only(&agent, "legacy", ME, PEER).await;
+    super::unsent::mark_handed(&agent.kv, ME, PEER, "legacy")
+        .await
+        .unwrap();
+    let engine = Engine::default();
+    engine.hand_back(&agent, ME, &HashSet::new()).await.unwrap();
+    engine.hand_back(&agent, ME, &HashSet::new()).await.unwrap();
+    assert_eq!(resent_ids(&agent), ids(&["legacy"]));
+    assert_eq!(status_of(&agent, "legacy").await, Some(MessageStatus::Sent));
+}
+
+/// Listed and held by ILM: handed over, then the agent ended. Recorded sent, not sent again.
+#[tokio::test]
+async fn a_listed_message_ilm_holds_is_recorded_sent() {
+    let agent = FakeAgent::with_window();
+    upgraded(&agent).await;
+    saved_only(&agent, "held", ME, PEER).await;
+    let engine = Engine::default();
+    let held = HashSet::from(["held".to_string()]);
+    assert_eq!(engine.hand_back(&agent, ME, &held).await.unwrap(), 0);
+    assert!(resent_ids(&agent).is_empty());
+    assert_eq!(status_of(&agent, "held").await, Some(MessageStatus::Sent));
     assert!(unsent(&agent.kv, ME, PEER).await.unwrap().is_empty());
 }
