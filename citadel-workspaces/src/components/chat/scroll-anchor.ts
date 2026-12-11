@@ -37,6 +37,12 @@ export interface ScrollAnchor {
   place(element: Element): void;
   /** The viewport is where the last jump left it: a scroll event now is that jump's echo. */
   isEcho(): boolean;
+  /**
+   * Bring a position past the end back to the end. A browser does this itself when a scroller
+   * grows; Safari on iOS does not when the growth is the keyboard closing, and the list is then
+   * drawn blank below its last message until the reader drags it.
+   */
+  settle(): void;
 }
 
 const offsetIn = (viewport: HTMLElement, element: Element): number =>
@@ -51,6 +57,7 @@ export function messageElement(viewport: HTMLElement, id: string): Element | und
 export function scrollAnchor(viewport: HTMLElement): ScrollAnchor {
   let anchor: Anchor | null = null;
   let jumpedTo: number | null = null;
+  const end = (): number => Math.max(0, viewport.scrollHeight - viewport.clientHeight);
   const jump = (top: number): void => {
     viewport.scrollTop = top;
     jumpedTo = viewport.scrollTop; // as the browser clamped it
@@ -59,6 +66,9 @@ export function scrollAnchor(viewport: HTMLElement): ScrollAnchor {
     jump,
     place: (element: Element): void => jump(viewport.scrollTop + offsetIn(viewport, element) - OPENING_CONTEXT_PX),
     isEcho: (): boolean => jumpedTo !== null && viewport.scrollTop === jumpedTo,
+    settle: (): void => {
+      if (viewport.scrollTop > end()) jump(end());
+    },
     record: (): void => {
       const top: number = viewport.getBoundingClientRect().top;
       const first: Element | undefined = Array.from(viewport.querySelectorAll(`[${MESSAGE_ANCHOR_ATTRIBUTE}]`))
