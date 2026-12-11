@@ -6,10 +6,17 @@
  * node two levels away from the selection is not on screen at all, so "find the
  * row with this name" only works for whatever happens to be near the selection.
  *
- * revealNode is the one way to bring any node on screen. It asks the sidebar's
- * filter where the node lives (each result's title is its path), then clicks
- * down that path from the workspace's top level, one level at a time, exactly as a
- * person would. The node ends up selected, which is what navigating to it means.
+ * revealNode is the one way to bring any node on screen. It asks the search in
+ * the top bar where the node lives (each space it finds is listed with its
+ * path), then clicks down that path from the workspace's top level, one level
+ * at a time, exactly as a person would. The node ends up selected, which is
+ * what navigating to it means. The sidebar had a filter of its own for this; it
+ * was folded into the search.
+ *
+ * The search is opened with its shortcut (Ctrl+K), which works with a phone's
+ * drawer open where the top bar's button is under it, and closed again with
+ * Escape: walking the tree, not picking the result, keeps the drawer as the
+ * caller left it and leaves the row selected in the tree callers go on to use.
  *
  * Rows are matched by role and accessible name. A row leaving mid-animation has
  * neither (see tree-motion.tsx), so a row on its way out is never matched.
@@ -60,54 +67,55 @@ async function selectRow(row: Locator): Promise<string | null> {
   return rowNodeId(row);
 }
 
-async function closeFilter(page: Page): Promise<void> {
-  const toggle: Locator = page.getByTestId('tree-search-toggle');
-  if ((await toggle.getAttribute('aria-expanded').catch(() => null)) === 'true') {
-    await toggle.click();
-    await isHiddenWithin(page.getByTestId('tree-search-input'), STEP_TIMEOUT_MS);
-  }
+const searchDialog = (page: Page): Locator => page.getByTestId('search-dialog');
+
+async function closeSearch(page: Page): Promise<void> {
+  if (!(await searchDialog(page).isVisible())) return;
+  await page.keyboard.press('Escape');
+  await isHiddenWithin(searchDialog(page), STEP_TIMEOUT_MS);
 }
 
 /**
- * What the sidebar's filter says about `nodeName`: the names from the workspace
- * root down to its parent (empty for the root itself), that no node has that
- * exact name, or that it could not be asked yet. "Not ready" is its own answer,
- * never "no such node": a page still loading after a reload shows no filter,
- * and an absent filter must not be read as an absent node (run 48161460283).
+ * What the search says about `nodeName`: the names from the workspace down to
+ * its parent (empty for the workspace itself), that no space has that exact
+ * name, or that it could not be asked yet. "Not ready" is its own answer, never
+ * "no such node": a page still loading after a reload has no tree yet, and the
+ * search finds no space until the workspace has arrived, so an unready page
+ * must not be read as an absent node (run 48161460283).
+ *
+ * The search lists the six closest spaces; a name shared as a prefix by more
+ * than six would hide an exact match. Specs name their nodes uniquely.
  */
 export type FilterAnswer =
   | { readonly kind: 'path'; readonly path: string[] }
   | { readonly kind: 'no-such-node' }
   | { readonly kind: 'not-ready'; readonly reason: string };
 
+export const SEARCH_NOT_READY = 'The spaces are not on screen, so the search cannot be asked about them';
+
 export async function askFilter(page: Page, nodeName: string): Promise<FilterAnswer> {
-  const toggle: Locator = page.getByTestId('tree-search-toggle');
-  if (!(await isVisibleWithin(toggle, STEP_TIMEOUT_MS))) {
-    // The filter is offered only when there is something to filter.
-    if (await page.getByTestId('tree-empty').isVisible()) return { kind: 'no-such-node' };
-    return { kind: 'not-ready', reason: 'The hierarchy filter is not on screen' };
+  // The tree (or its "empty" line) on screen is what says the workspace's spaces have loaded.
+  const loaded: Locator = hierarchyTree(page).or(page.getByTestId('tree-empty')).first();
+  if (!(await isVisibleWithin(loaded, STEP_TIMEOUT_MS))) return { kind: 'not-ready', reason: SEARCH_NOT_READY };
+  if (!(await hierarchyTree(page).isVisible())) return { kind: 'no-such-node' };
+  // Start from a closed search: an earlier query's rows must not be read as this one's answer.
+  await closeSearch(page);
+  await page.keyboard.press('Control+k');
+  const input: Locator = page.getByTestId('search-input');
+  if (!(await isVisibleWithin(input, STEP_TIMEOUT_MS))) {
+    return { kind: 'not-ready', reason: `The search did not open for "${nodeName}"` };
   }
-  // Start from a closed filter: results of an earlier query fade out after a
-  // new one renders, and must not be read as its answer.
-  await closeFilter(page);
-  await toggle.click();
-  const input: Locator = page.getByTestId('tree-search-input');
   await input.fill(nodeName);
-  const answered: Locator = page.getByTestId('tree-search-results').or(page.getByTestId('tree-search-empty'));
-  if (!(await isVisibleWithin(answered.first(), STEP_TIMEOUT_MS))) {
-    await closeFilter(page);
-    return { kind: 'not-ready', reason: `The hierarchy filter did not answer for "${nodeName}"` };
-  }
-  const showAll: Locator = page.getByTestId('tree-search-show-all');
-  if (await showAll.isVisible()) await showAll.click();
-  const titles: string[] = await page
-    .locator('[data-testid="tree-search-results"] [data-testid^="tree-search-result-"]')
-    .evaluateAll((buttons: Element[]) => buttons.map((b: Element) => b.getAttribute('title') ?? ''));
-  await closeFilter(page);
-  const match: string[] | undefined = titles
-    .map((title: string) => title.split(PATH_SEPARATOR))
-    .find((segments: string[]) => segments[segments.length - 1] === nodeName);
-  return match ? { kind: 'path', path: match.slice(0, -1) } : { kind: 'no-such-node' };
+  // The list is rebuilt in the same render as the field: once the field holds the name, its rows are this query's.
+  const found: string[][] = await searchDialog(page)
+    .locator('[data-testid="search-result-space"]')
+    .evaluateAll((rows: Element[]) => rows.map((row: Element) =>
+      Array.from(row.querySelectorAll(':scope > span > span')).map((part: Element) => part.textContent ?? '')));
+  await closeSearch(page);
+  const match: string[] | undefined = found.find((parts: string[]) => parts[0] === nodeName);
+  if (match === undefined) return { kind: 'no-such-node' };
+  const context: string = match[1] ?? '';
+  return { kind: 'path', path: context === '' ? [] : context.split(PATH_SEPARATOR) };
 }
 
 /** Click down `path` (root first) and then `nodeName`. Returns the node's id, or null if a step failed. */
@@ -156,7 +164,7 @@ export async function revealNode(page: Page, nodeName: string, timeout = 10_000)
 
 /**
  * Whether the workspace has no node named `nodeName`, waiting up to `timeout`
- * for one to go. Throws when the filter could not be asked by then: a filter
+ * for one to go. Throws when the search could not be asked by then: a search
  * that never answered says nothing about the node.
  */
 export async function nodeAbsentFromWorkspace(page: Page, nodeName: string, timeout = 10_000): Promise<boolean> {
