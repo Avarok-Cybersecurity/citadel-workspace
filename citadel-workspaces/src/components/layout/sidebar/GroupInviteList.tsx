@@ -1,42 +1,31 @@
 /**
- * Invitations waiting for an answer, in the sidebar.
- *
- * An invitation used to be accepted on arrival; see group-invites. This is
- * where the person now chooses. Rendered outside the Conversations block on
- * purpose: that block hides itself for an account with no peers and no groups,
- * which is exactly the account most likely to be holding its first invitation.
+ * Invitations waiting for an answer, in the sidebar: every one, including those whose card above
+ * the page was put away. Rendered outside the Conversations block on purpose: that block hides
+ * itself for an account with no peers and no groups, which is exactly the account most likely to
+ * be holding its first invitation.
  */
 import { useSyncExternalStore } from 'react';
-import { Button } from '@/components/ui/button';
 import { SidebarGroup, SidebarGroupContent, SidebarGroupLabel } from '@/components/ui/sidebar';
-import { getPendingInvites, subscribeToInvites } from '@/lib/group-conversations/group-invites';
-import { acceptGroupInvite, declineGroupInvite } from '@/lib/group-conversations/respond-to-invite';
-import { inviteTarget, type GroupInvitePayload } from '@/hooks/use-group-state-invite';
+import { InviteAnswerButtons, InviteAnswerFailure } from '@/components/group-invites/InviteAnswerButtons';
+import { getPendingInvites, subscribeToInvites, type PendingInvite } from '@/lib/group-conversations/group-invites';
+import { inviteTarget } from '@/hooks/use-group-state-invite';
 
-function InviteRow({ invite }: { invite: GroupInvitePayload }): JSX.Element {
-  const label: string = inviteTarget(invite);
+function InviteRow({ invite }: { invite: PendingInvite }): JSX.Element {
+  const target: string = inviteTarget(invite);
   return (
-    <li className="rounded-md border border-border px-3 py-2 text-sm" data-testid="group-invite-row" data-group-id={invite.groupId}>
+    <li className="space-y-2 rounded-md border border-border px-3 py-2 text-sm" data-testid="group-invite-row" data-group-id={invite.groupId}>
       <p className="text-foreground break-words">
         <span className="font-semibold">{invite.inviterUsername}</span> invited you to{' '}
-        {invite.groupName ? <span className="font-semibold">{label}</span> : label}
+        {invite.groupName ? <span className="font-semibold">{target}</span> : target}
       </p>
-      <div className="mt-2 flex gap-2">
-        <Button size="sm" className="tap-target h-7" data-testid="group-invite-accept" aria-label={`Accept invitation to ${label}`}
-          onClick={() => { void acceptGroupInvite(invite); }}>
-          Accept
-        </Button>
-        <Button size="sm" variant="outline" className="tap-target h-7" data-testid="group-invite-decline" aria-label={`Decline invitation to ${label}`}
-          onClick={() => { void declineGroupInvite(invite); }}>
-          Decline
-        </Button>
-      </div>
+      <InviteAnswerFailure invite={invite} surface="group-invite" />
+      <InviteAnswerButtons invite={invite} surface="group-invite" />
     </li>
   );
 }
 
 export function GroupInviteList(): JSX.Element | null {
-  const invites: GroupInvitePayload[] = useSyncExternalStore(subscribeToInvites, getPendingInvites);
+  const invites: PendingInvite[] = useSyncExternalStore(subscribeToInvites, getPendingInvites);
   if (invites.length === 0) return null;
   return (
     <SidebarGroup className="flex-shrink-0 mb-4" data-testid="group-invite-list">

@@ -8,8 +8,8 @@
  * the notice plane (apps/macos-agent/NoticeClient.swift). Windows and Linux
  * have none, so there the agent's notice goes nowhere.
  *
- * So the agent owns a conversation's message only when a notifier is
- * attached. An app's notice (a Calendar invitation) is the page's to derive,
+ * So the agent owns a conversation's message, and an invitation to a group
+ * (kernel/notices/raise.rs), only when a notifier is attached. An app's notice (a Calendar invitation) is the page's to derive,
  * and is handed to the agent to show when the agent takes app notices
  * (`app_notices`); a reminder the agent fired itself reaches the page marked
  * `fromAgent`. Everything else is the browser's. Handing it to the agent without
@@ -25,7 +25,7 @@
 import { NotificationType, type Notification } from './types';
 
 /**
- * 'agent': the agent announces it itself (a conversation's message).
+ * 'agent': the agent announces it itself (a conversation's message, a group invitation).
  * 'hand-to-agent': the page derived it (an app's notice) and hands it to the agent to show
  * (`AppNoticePost`); if the agent says nothing showed it, the browser shows it after all.
  * 'browser': the browser announces it.
@@ -54,6 +54,6 @@ function isPageAppNotice(n: Pick<Notification, 'data'>): boolean {
 
 export function notificationOwner(n: Pick<Notification, 'type' | 'data'>, agent: AgentNotices): NotificationOwner {
   if (!agent.notifierAttached) return 'browser';
-  if (isConversationMessage(n)) return 'agent';
+  if (isConversationMessage(n) || n.type === NotificationType.GROUP_INVITE) return 'agent';
   return agent.appNotices && isPageAppNotice(n) ? 'hand-to-agent' : 'browser';
 }

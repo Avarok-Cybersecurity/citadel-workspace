@@ -26,6 +26,9 @@ import { BellOsPrompt } from './BellOsPrompt';
 import { useLocation, type Location } from 'react-router-dom';
 import { useGuardedNavigate, type GuardedNavigate } from '@/hooks/use-guarded-navigate';
 
+/** What the Requests tab holds: people asking to connect, and invitations to groups. */
+const isRequest = (n: Notification): boolean => n.type === NotificationType.PEER_REGISTRATION || n.type === NotificationType.GROUP_INVITE;
+
 const NotificationCenter: () => JSX.Element = (): JSX.Element => {
   const [open, setOpen] = useState(false);
   const openPanel: () => void = useCallback((): void => setOpen(true), []);
@@ -64,7 +67,7 @@ const NotificationCenter: () => JSX.Element = (): JSX.Element => {
   // Get counts of different notification types
   const unreadCount: number = notifications.filter(n => !n.read).length;
   const messageCount: number = notifications.filter(n => n.type === NotificationType.MESSAGE && !n.read).length;
-  const requestCount: number = notifications.filter(n => n.type === NotificationType.PEER_REGISTRATION && !n.read).length;
+  const requestCount: number = notifications.filter(n => isRequest(n) && !n.read).length;
   const systemCount: number = notifications.filter(n => n.type === NotificationType.SYSTEM && !n.read).length;
   
   useEffect(() => {
@@ -134,7 +137,7 @@ const NotificationCenter: () => JSX.Element = (): JSX.Element => {
   // Filter notifications based on the active tab
   const filteredNotifications: Notification[] = activeTab === 'all' 
     ? notifications 
-    : notifications.filter(n => n.type === activeTab);
+    : notifications.filter(n => (activeTab === NotificationType.PEER_REGISTRATION ? isRequest(n) : n.type === activeTab));
   
   const handleClearAll = (): void => {
     const notificationIds: string[] = filteredNotifications.map(n => n.id);

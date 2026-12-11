@@ -11,6 +11,7 @@
  */
 
 import type { MessagingLayer } from '@/types/messaging-layer';
+import type { P2PCommand } from '@/types/p2p-commands';
 import { notifyEach } from '@/lib/notify-listeners';
 import { markP2PMessageHandlerAttached } from './p2p-handler-ready';
 import { editThroughAgent, deleteThroughAgent, reactThroughAgent, markReadThroughAgent } from '../agent-conversations/agent-actions';
@@ -168,6 +169,7 @@ export class P2PMessengerManager extends EventListenerManager {
   // ===== Public API: Messaging =====
   public async sendMessage(recipient_cid: bigint, content: string, options?: SendMessageOptions): Promise<P2PMessage> { return this.messageSender.sendMessage(recipient_cid, content, options); }
   public async resendMessage(peerCid: bigint, messageId: string): Promise<void> { return this.messageSender.resendMessage(peerCid, messageId); }
+  public async sendP2PCommand(peerCid: bigint, command: P2PCommand): Promise<void> { return this.messageSender.sendP2PCommand(peerCid, command); }
   public async sendRawMessage(recipient_cid: bigint, layer: MessagingLayer): Promise<void> { return this.messageSender.sendRawMessage(recipient_cid, layer); }
   // The agent writes the account's conversations and tells every window (agent-actions.ts).
   public async editMessage(peerCid: bigint, messageId: string, contents: string): Promise<void> { return editThroughAgent(this.agent, peerCid, messageId, contents); }

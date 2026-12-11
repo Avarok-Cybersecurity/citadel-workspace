@@ -15,6 +15,8 @@ export interface UnreadCountChange {
 export enum NotificationType {
   MESSAGE = 'message',
   PEER_REGISTRATION = 'peer_registration',
+  /** An invitation to a group, until it is answered (lib/group-conversations/invite-notice.ts). */
+  GROUP_INVITE = 'group_invite',
   SYSTEM = 'system'
 }
 

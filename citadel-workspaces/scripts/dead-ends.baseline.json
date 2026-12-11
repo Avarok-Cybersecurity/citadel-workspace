@@ -140,7 +140,6 @@
   "src/hooks/use-send-failure-toasts.ts:toast-destructive": 1,
   "src/lib/group-conversations/announce-group-state.ts:toast-destructive": 1,
   "src/lib/group-conversations/group-failure-toasts.ts:toast-destructive": 1,
-  "src/lib/group-conversations/respond-to-invite.ts:toast-destructive": 1,
   "src/lib/session-startup-sequence.ts:toast-destructive": 1,
   "src/lib/share/resolve-here.ts:toast-error": 1,
   "src/lib/signup-follow-ups.ts:toast-destructive": 1,

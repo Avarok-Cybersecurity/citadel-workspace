@@ -54,6 +54,8 @@ export interface GroupEvent {
     | 'group:joined-list-received'
     /** The server removed the member a `GroupKick` named; see await-group-kicked.ts. */
     | 'group:kick-succeeded'
+    /** The server's answers to a `GroupRespondRequest` and a peer's `GroupListGroupsFor`, by request id. */
+    | 'group:respond-succeeded' | 'group:peer-list-received'
     /**
      * The server refused a group operation.
      *

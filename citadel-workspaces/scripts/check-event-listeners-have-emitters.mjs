@@ -151,6 +151,8 @@ const LISTEN_PATTERNS = [
   // `this.listen`, and a `listen` handed in as a parameter -- `bindOutgoingFileOffers`
   // takes the manager's `this.listen` that way, so the bus stays out of its tests.
   new RegExp(String.raw`(?:this\.|\b)listen(?:Once)?${GENERIC}\(\s*'([^']+)'`, 'g'),
+  // One answer awaited by request id (lib/group-conversations/await-group-answer.ts).
+  new RegExp(String.raw`awaitGroupAnswer${GENERIC}\(\s*'([^']+)'`, 'g'),
 ];
 const LISTEN_ARRAY = new RegExp(String.raw`useEventListeners${GENERIC}\(\s*\[([^\]]*)\]`, 'g');
 

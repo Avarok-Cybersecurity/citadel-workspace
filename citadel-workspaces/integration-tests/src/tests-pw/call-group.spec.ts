@@ -226,8 +226,9 @@ test.describe.serial('Group calling with three participants', () => {
     for (const member of [sessionB, sessionC]) {
       const invite = member.page.locator(`[data-testid="group-invite-row"][data-group-id="${groupId}"]`);
       await expect(invite, `${member.username} should be asked to join`).toBeVisible({ timeout: 60_000 });
-      // The wire carries no name; the question must not present a made-up one as the group's.
-      await expect(invite).toContainText('invited you to a group');
+      // The server's invitation carries no name. A's app sends it to each invitee beside it, as a P2P
+      // command, so the name on the row is the proof that it crossed.
+      await expect(invite).toContainText(`invited you to "${GROUP_NAME}"`, { timeout: 30_000 });
       await acceptGroupInvitation(member.page, groupId, 60_000);
     }
   });
