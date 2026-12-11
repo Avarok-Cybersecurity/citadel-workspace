@@ -89,6 +89,7 @@ export {
   reconnectViaClaimSession,
   verifyConnectedBadgeInModal,  // Verify "Connected" badge in Peer Discovery modal
   closePeerDiscoveryModal,      // Close Peer Discovery modal
+  requireP2PConnected,          // Throw "P2P never connected" rather than warn and carry on
 } from './p2p.js';
 export type { P2PRegisterOptions } from './p2p.js';
 

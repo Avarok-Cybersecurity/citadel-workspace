@@ -5,7 +5,7 @@
 # $GITHUB_OUTPUT.
 # Usage: SDK_REF= ILM_REF= AGENT_REF= REPORT_REPO= REPORT_SHA= scripts/stack-check-refs.sh
 set -euo pipefail
-hex40() { printf '%s' "$1" | grep -Eq '^[0-9a-f]{40}$'; }
+hex40() { grep -Eq '^[0-9a-f]{40}$' <<<"$1"; }
 for name in SDK_REF ILM_REF AGENT_REF; do
     hex40 "${!name:-}" || { echo "::error::$name must be a full 40-character lowercase commit id, not '${!name:-}'"; exit 1; }
 done

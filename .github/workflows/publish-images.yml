@@ -99,6 +99,8 @@ env:
   # The namespace is public by construction (it is in the pull command in the
   # docs); the token is the secret.
   DOCKERHUB_NAMESPACE: avarok
+  # The image ships the committed WASM package, the one CI tested (scripts/lib/wasm-pkg.sh).
+  WASM_PKG_SOURCE: committed
 
 jobs:
   # Nothing gated publication. `validate.yml` declares `workflow_call:` at its
@@ -296,11 +298,9 @@ jobs:
           df -h
 
       - name: Generate WASM artifacts (UI build needs them)
-        # The UI bundle imports the wasm-pack output (`citadel_internal_service_wasm_client.js`
-        # and its .wasm). Those are NOT git-tracked - they are produced into
-        # citadel-internal-service/typescript-client by the `sync-wasm-client` one-shot container.
-        # Without this the Vite production build fails to resolve the import. Same step
-        # validate.yml's production-build already relies on.
+        # The UI bundle imports the WASM client's glue from citadel-internal-service/typescript-client,
+        # where it is not git-tracked. The `sync-wasm-client` one-shot container puts the committed
+        # package there (WASM_PKG_SOURCE above), as it does for validate.yml's production-build.
         if: matrix.needs_wasm
         env:
           WORKSPACE_MASTER_PASSWORD: 'ci-prod-build'
@@ -425,6 +425,7 @@ jobs:
             # Same assertions the PR gate runs (validate.yml), from one shared script - so the
             # release gate can never end up testing less than the pull-request gate did.
             ./scripts/smoke-ui-ws.sh "$IMAGE:$SHA_TAG" 18080
+            ./scripts/check-ui-image-wasm.sh "$IMAGE:$SHA_TAG"
           fi
 
       - name: Push immutable SHA tag to both registries

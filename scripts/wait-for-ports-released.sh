@@ -33,13 +33,13 @@ while :; do
   now="$(held)"
   if [ -z "$now" ]; then
     echo "ports $* released after $((SECONDS - started))s${seen:+; waited out:}"
-    [ -z "$seen" ] || printf '%s\n' "$seen" | sort | uniq -c | sort -rn | head -20
+    [ -z "$seen" ] || printf '%s\n' "$seen" | sort | uniq -c | sort -rn | sed -n 1,20p
     exit 0
   fi
   [ -n "$seen" ] || seen="$(awk '{ print $1, $4 }' <<< "$now")"
   if [ $((SECONDS - started)) -ge "$deadline" ]; then
     echo "::error title=Ports still held::ports $* still held after ${deadline}s"
-    printf '%s\n' "$now" | head -40
+    printf '%s\n' "$now" | sed -n 1,40p
     exit 1
   fi
   sleep 2

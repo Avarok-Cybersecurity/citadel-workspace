@@ -23,7 +23,7 @@ import {
   verifyMessageOrder,
   verifyMessagesSeen,
   sendAndVerifyMessage,
-  waitForP2PReady,
+  requireP2PConnected,
   takeScreenshot,
   setupConsoleCapture,
   verifyConnectedBadgeInModal,
@@ -277,15 +277,12 @@ async function runTest(): Promise<boolean> {
     const MESSAGE_2 = `Hi Alice! Bob here. Got your message! Time: ${new Date().toLocaleTimeString()}`;
     const MESSAGE_3 = `Great! The P2P chat is working perfectly!`;
 
-    // Wait for P2P encryption channel to be ready before first message
-    // Use the waitForP2PReady helper to ensure connection is established
+    // The P2P link must be up before the first message
     console.log('  Waiting for P2P channel to be ready...');
-    const aliceP2PReady = await waitForP2PReady(page1, USER1, USER2, 30000);
-    const bobP2PReady = await waitForP2PReady(page2, USER2, USER1, 30000);
-
-    if (!aliceP2PReady || !bobP2PReady) {
-      console.log('  Warning: P2P ready check timed out, proceeding anyway...');
-    }
+    await requireP2PConnected([
+      { page: page1, user: USER1, peer: USER2 },
+      { page: page2, user: USER2, peer: USER1 },
+    ], 30000);
 
     // Additional wait for message handlers to be fully registered
     await sleep(3000);

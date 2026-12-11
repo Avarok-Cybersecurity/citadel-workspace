@@ -1,6 +1,7 @@
 # Multi-tool image for WASM client synchronization
 # Includes Rust toolchain, wasm-pack, Node.js, and build tools
-FROM rust:1.92.0
+# The compiler scripts/wasm-toolchain.env pins for the committed package (wasm-pkg-source.test.mjs).
+FROM rust:1.100.0
 
 # Install Node.js 20.x
 RUN apt-get update && \

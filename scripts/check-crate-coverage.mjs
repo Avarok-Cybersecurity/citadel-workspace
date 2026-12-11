@@ -125,7 +125,7 @@ function wholesaleDirs(kind) {
 // found by audit rather than by CI.
 for (const job of ['fmt', 'clippy', 'test']) {
   // The job that runs each kind crate by crate, which is not the kind: fmt is a tier-0 gate.
-  const JOB_NAMES = { fmt: 'fast-gates', clippy: 'clippy', test: 'rust-tests' };
+  const JOB_NAMES = { fmt: 'fast-gates-types', clippy: 'clippy', test: 'rust-tests' };
   const covered = jobCrates(workflow, JOB_NAMES[job], job);
   if (!covered) continue;
   const wholesale = wholesaleDirs(job);
