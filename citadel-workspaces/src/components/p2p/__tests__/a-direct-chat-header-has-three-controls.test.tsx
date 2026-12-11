@@ -67,4 +67,38 @@ describe("a direct chat's header", () => {
     header(1280, { call: { ...CALL, inCall: true } });
     expect(controls()).toEqual(['Leave call with Teo Vance', 'More chat actions']);
   });
+
+  it('draws no call buttons on a phone while no call can be placed, and says why in the menu; a desktop keeps them, disabled', async () => {
+    const noCall: ChatHeaderCall = { ...CALL, canCall: false };
+    const phone: RenderResult = header(390, { call: noCall, onBack: vi.fn() });
+    expect(controls()).toEqual(['More chat actions']);
+    await userEvent.click(screen.getByRole('button', { name: 'More chat actions' }));
+    expect(screen.getByTestId('chat-call-unavailable')).toHaveTextContent('Calls: Teo Vance is not connected right now.');
+    phone.unmount();
+    header(1280, { call: noCall });
+    expect(controls()).toEqual(['Call Teo Vance', 'Video call Teo Vance', 'More chat actions']);
+  });
+
+  it('keeps the way out of a call on a phone', () => {
+    header(390, { call: { ...CALL, canCall: false, inCall: true }, onBack: vi.fn() });
+    expect(controls()).toEqual(['Leave call with Teo Vance', 'More chat actions']);
+  });
+
+  it('says nothing about a status nobody has reported, instead of "Status unknown"', () => {
+    render(
+      <TooltipProvider>
+        <P2PChatHeader onBack={null} peerName="Teo Vance" peerUsername="teo" peerPresence={null} peerTyping={false} paused={false}
+          isConnected={false} isRegistered={false} connectionRoute={null} supervisor={null} onSettingsClick={vi.fn()} onOpenFiles={null} />
+      </TooltipProvider>,
+    );
+    expect(screen.queryByTestId('chat-peer-status')).toBeNull();
+    expect(screen.queryByText('Status unknown')).toBeNull();
+    // The typing line's live region is still there for when it has something to say.
+    expect(screen.getByRole('status')).toBeInTheDocument();
+  });
+
+  it('says a status once there is one', () => {
+    header(1280);
+    expect(screen.getByTestId('chat-peer-status')).toHaveTextContent('Online');
+  });
 });

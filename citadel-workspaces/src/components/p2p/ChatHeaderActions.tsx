@@ -1,7 +1,9 @@
 /**
  * A direct chat's header actions, the same three at every width: call, video call, and one "more"
  * menu holding the rest (shared files, the chat's Calendar, share, settings) as labelled,
- * finger-sized rows.
+ * finger-sized rows. On a phone the two call buttons are drawn only while a call can be placed (or
+ * one is up): unusable, they took the room the name needs, and their reason is a tooltip a touch
+ * screen never shows. The menu says the reason at every width.
  *
  * A desktop header once drew every one as an icon: six in a row, two of them greyed out until you
  * are registered peers. A phone had its own arrangement, with the video call inside the menu. Why a
@@ -11,6 +13,7 @@
 import { useState } from 'react';
 import { CalendarDays, FolderOpen, MoreHorizontal, Settings, Share2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { useIsMobile } from '@/hooks/use-mobile';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { CallEntryButtons, callUnavailableReason } from '@/components/call/CallEntryButtons';
 import { ChatCalendarDialog, useCalendarSelf } from '@/components/calendar/chat/ChatCalendarButton';
@@ -42,10 +45,11 @@ const filesLabel = (peerName: string, open: boolean): string => (open ? `Files s
 /** `onCalendar`: opens the chat's Calendar; null where there is none to open. */
 function Actions({ peerName, onSettingsClick, onOpenFiles, onShare, call, onCalendar }: ChatHeaderActionsProps & { onCalendar: (() => void) | null }): JSX.Element {
   const noCall: string | null = call === undefined || call.inCall ? null : callUnavailableReason(peerName, call.canCall, call.capability);
+  const phone: boolean = useIsMobile();
   return (
     // One group, so the header's justify-between separates exactly two things. 44px targets on a phone.
     <div className="flex shrink-0 items-center gap-1 max-md:gap-0 max-md:[&_button]:h-[44px] max-md:[&_button]:w-[44px]" data-testid="chat-header-actions">
-      {call && <CallEntryButtons targetName={peerName} canCall={call.canCall} inCall={call.inCall} capability={call.capability} onStartCall={call.onStartCall} onLeave={call.onLeave} video />}
+      {call && !(phone && noCall !== null) && <CallEntryButtons targetName={peerName} canCall={call.canCall} inCall={call.inCall} capability={call.capability} onStartCall={call.onStartCall} onLeave={call.onLeave} video />}
       <DropdownMenu modal={false}>
         <DropdownMenuTrigger asChild>
           <Button variant="ghost" size="icon" aria-label="More chat actions" className={ICON} data-testid="chat-more-actions">

@@ -59,7 +59,7 @@ export function getStatusDisplay(
   presence: PeerPresence | null,
   connected: boolean,
   registered: boolean
-): StatusDisplay {
+): StatusDisplay | null {
   if (connected) {
     return { text: 'Online', color: 'bg-success', textColor: 'text-success-emphasis' };
   }
@@ -75,8 +75,9 @@ export function getStatusDisplay(
   // Registration now only decides what "we know nothing" looks like: an
   // unregistered peer is genuinely unknown, a registered one with no presence
   // yet is offline.
-  // Nothing has said either way: the honest label is the absence of one.
-  if (presence === null) return { text: 'Status unknown', color: 'bg-muted-foreground', textColor: 'text-muted-foreground' };
+  // Nothing has said either way: the honest label is the absence of one. "Status unknown" stood
+  // here, a line under the name that told nobody anything.
+  if (presence === null) return null;
   switch (presence.status) {
     case MessagingLayerType.Online:
       return { text: 'Online', color: 'bg-success', textColor: 'text-success-emphasis' };
@@ -117,7 +118,7 @@ export function P2PChatHeader({
   onBack,
 }: P2PChatHeaderProps): JSX.Element {
   const phone: boolean = useIsMobile();
-  const statusDisplay: StatusDisplay = paused
+  const statusDisplay: StatusDisplay | null = paused
     ? { text: PAUSE_COPY.statusLabel, color: 'bg-warning', textColor: 'text-warning-emphasis' }
     : getStatusDisplay(peerPresence, isConnected, isRegistered);
 
@@ -144,11 +145,15 @@ export function P2PChatHeader({
                 an icon (its words in its tooltip and for assistive tech), clipped rather than wrapped:
                 the wrapped column was a third of the screen. */}
             <div className={`flex items-center gap-x-2 gap-y-1 text-xs text-muted-foreground ${phone ? 'flex-nowrap gap-x-1.5 overflow-hidden' : 'flex-wrap'}`}>
-              <div
-                className={`h-2 w-2 shrink-0 rounded-full ${statusDisplay.color || ''}`}
-                style={statusDisplay.customColor ? { backgroundColor: statusDisplay.customColor } : undefined}
-              />
-              <span className={`${statusDisplay.textColor} ${phone ? 'truncate' : ''}`}>{statusDisplay.text}</span>
+              {statusDisplay !== null && (
+                <>
+                  <div
+                    className={`h-2 w-2 shrink-0 rounded-full ${statusDisplay.color || ''}`}
+                    style={statusDisplay.customColor ? { backgroundColor: statusDisplay.customColor } : undefined}
+                  />
+                  <span data-testid="chat-peer-status" className={`${statusDisplay.textColor} ${phone ? 'truncate' : ''}`}>{statusDisplay.text}</span>
+                </>
+              )}
               {(isConnected || supervisor === 'healing') && !paused && <ConnectionPathLabel route={connectionRoute} supervisor={supervisor} compact={phone} />}
               {identity}
               {/* Permanently mounted so the region pre-exists its text; a live

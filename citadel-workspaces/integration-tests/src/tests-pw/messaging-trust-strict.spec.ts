@@ -20,7 +20,7 @@ test('under Strict the chat offers the request and the peer accepts it', async (
     const banner = admin.page.getByTestId('p2p-connect-banner');
     await expect(banner).toHaveAttribute('data-stage', 'offer', { timeout: 30_000 });
     await expect(banner).toContainText("aren't connected");
-    await expect(admin.page.getByTestId('p2p-message-input')).toHaveAttribute('placeholder', /it sends when they accept$/);
+    await expect(admin.page.getByTestId('p2p-message-input')).toHaveAttribute('placeholder', 'Sends when they accept');
 
     // Written before the request: held. Sending it is not a request -- the offer still stands.
     const held = `held until accepted ${Date.now()}`;

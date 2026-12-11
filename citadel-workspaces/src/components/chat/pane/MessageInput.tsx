@@ -117,7 +117,7 @@ export const MessageInput: React.ForwardRefExoticComponent<MessageInputProps & R
     };
 
     const getPlaceholder: () => string = (): string => {
-      if (awaitingAcceptFrom !== null) return awaitingAcceptPlaceholder(awaitingAcceptFrom);
+      if (awaitingAcceptFrom !== null) return awaitingAcceptPlaceholder();
       if (paused) return PAUSE_COPY.composerPlaceholder;
       if (isMarkdownMode) return 'Type markdown message...';
       if (isLiveDocMode) return 'Document content (optional)...';

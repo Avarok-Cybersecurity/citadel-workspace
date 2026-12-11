@@ -5,7 +5,9 @@ import { assertReadsAsPainted, tabKey } from './checks-home.mjs';
 
 /**
  * A direct chat in the real shell (scenarios-mobile-app, `app-dm`), at a desktop and at 390px. Its header
- * holds three controls at both: call, video call, and one "more" menu whose rows (shared files, the chat's
+ * holds three controls on a desktop: call, video call, and one "more" menu; a phone draws the two call
+ * buttons only while a call can be placed (none can here: no agent), so the name has the row, and nothing
+ * is said about a status nobody reported. The menu's rows (shared files, the chat's
  * Calendar, share, settings) are 44px and stay on screen; the menu opens from the keyboard and Escape returns to its button.
  * A desktop says "End-to-end encrypted" beside the name, on the name's own row and clear of the controls; a
  * phone gives that room to the name, which is whole. The not-yet-connected notice is one row, its button
@@ -26,11 +28,13 @@ async function theHeaderHasThreeControls({ page, url, viewport }) {
     const chip = bar.querySelector('[data-testid="chat-encrypted-chip"]');
     const actions = bar.querySelector('[data-testid="chat-header-actions"]');
     return {
-      bar: box(bar), name: { ...box(name), cut: name.scrollWidth > name.clientWidth }, chip: chip && { ...box(chip), text: chip.textContent }, actions: box(actions),
+      words: bar.innerText, bar: box(bar), name: { ...box(name), cut: name.scrollWidth > name.clientWidth }, chip: chip && { ...box(chip), text: chip.textContent }, actions: box(actions),
       controls: [...actions.querySelectorAll('button')].map((b) => ({ label: b.getAttribute('aria-label'), ...box(b) })),
     };
   }, HEADER);
-  assert.deepEqual(m.controls.map((c) => c.label), ['Call Ada Lovelace', 'Video call Ada Lovelace', 'More chat actions'], 'the header holds call, video call and one menu');
+  assert.deepEqual(m.controls.map((c) => c.label), phone ? ['More chat actions'] : ['Call Ada Lovelace', 'Video call Ada Lovelace', 'More chat actions'],
+    phone ? 'a phone draws call buttons that cannot be used, in the room the name needs' : 'the header holds call, video call and one menu');
+  assert.ok(!m.words.includes('Status unknown'), 'the header says "Status unknown", which says nothing');
   assert.ok(!m.name.cut, `"Ada Lovelace" is cut in the header at ${viewport.width}px`);
   assert.ok(m.actions.right <= viewport.width + 0.5 && m.actions.left > m.name.right, 'the controls leave the screen or run into the name');
   if (phone) {
@@ -82,11 +86,15 @@ async function theNoticeAndTheLineTakeOneRowEach({ page, url, viewport }) {
       banner: box(banner), button: box(banner.querySelector('button')), header: box(document.querySelector('[data-testid="p2p-chat-header"]')),
       line: { ...box(line), text: line.textContent, mark: line.querySelector('svg')?.dataset.kept, clipped: getComputedStyle(line).clip !== 'auto' && getComputedStyle(line).position === 'absolute' },
       input: box(document.querySelector('[data-testid="chat-composer"] textarea')),
+      hint: ((t) => { const cs = getComputedStyle(t); const inner = t.getBoundingClientRect().height - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom) - parseFloat(cs.borderTopWidth) - parseFloat(cs.borderBottomWidth); return { text: t.placeholder, lines: inner / parseFloat(cs.lineHeight) }; })(document.querySelector('[data-testid="chat-composer"] textarea')),
     };
   });
   assert.ok(m.banner.height <= (phone ? 56 : 60), `the not-connected notice is ${Math.round(m.banner.height)}px tall at ${viewport.width}px: more than one row`);
   assert.ok(m.button.right <= viewport.width - 4 && m.button.top >= m.banner.top && m.button.bottom <= m.banner.bottom, 'the notice\'s button is outside it');
   if (phone) assert.ok(m.button.height >= 43.5, `"Send connect request" is ${Math.round(m.button.height)}px tall on a phone`);
+  // The hint is one line of the message box at every width: with the name in it, it took two at 390px.
+  assert.equal(m.hint.text, 'Sends when they accept');
+  assert.ok(m.hint.lines < 1.5, `the message box's hint takes ${m.hint.lines.toFixed(1)} lines at ${viewport.width}px`);
   assert.equal(m.line.text, 'End-to-end encrypted. Only you and Ada Lovelace can read it.');
   assert.equal(m.line.mark, 'end-to-end', 'the line has no lock');
   assert.ok(!m.line.clipped && m.line.height >= 12 && m.line.top >= m.input.bottom && m.line.bottom <= viewport.height && m.line.right <= viewport.width, `who can read the chat is not drawn under the message box at ${viewport.width}px`);

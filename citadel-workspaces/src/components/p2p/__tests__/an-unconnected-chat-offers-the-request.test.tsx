@@ -88,7 +88,8 @@ describe('the composer while they have not accepted', () => {
       />,
     );
     const input: HTMLElement = screen.getByTestId('p2p-message-input');
-    expect(input.getAttribute('placeholder')).toBe(awaitingAcceptPlaceholder('Bob'));
+    expect(input.getAttribute('placeholder')).toBe('Sends when they accept');
+    expect(awaitingAcceptPlaceholder().length).toBeLessThanOrEqual(24);
     expect((screen.getByRole('button', { name: 'Send message' }) as HTMLButtonElement).disabled).toBe(false);
     fireEvent.keyDown(screen.getByTestId('composer-add'), { key: 'Enter' });
     expect(screen.getByTestId('p2p-send-file')).toHaveAttribute('aria-disabled', 'true');
