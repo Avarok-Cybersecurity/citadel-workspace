@@ -104,6 +104,9 @@ impl HostIo for Store {
     fn send_frame(&self, _: InternalServiceRequest) -> BoxFuture<'static, Result<(), String>> {
         unreachable!()
     }
+    fn set_aside(&self, _: u64, _: intersession_layer_messaging::QueueKind, _: Option<u64>) {
+        unreachable!()
+    }
     fn connected_peers(&self, _: u64) -> Vec<(u64, DeviceId)> {
         unreachable!()
     }
