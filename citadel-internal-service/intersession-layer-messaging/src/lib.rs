@@ -544,6 +544,7 @@ where
             inbound_queued: Arc::new(AtomicUsize::new(0)),
         };
 
+        this.finish_moves().await?;
         this.settle().await?;
         this.spawn_background_tasks(poll_inbound_rx, poll_outbound_rx);
 
@@ -907,6 +908,17 @@ where
                     return;
                 }
 
+                // Nothing goes out while its id may still change (renumber.rs). Once none does,
+                // these rows are from before: the next cycle reads them again.
+                if self.tracker.is_moving(&peer_id) {
+                    if let Err(e) = self.finish_move(peer_id).await {
+                        log::error!(target: "ism", "[ILM-RENUMBER] the messages queued for peer {peer_id} are not all under their new ids; the next cycle goes on: {e:?}");
+                    } else if self.poll_outbound_tx.send(()).is_err() {
+                        log::warn!(target: "ism", "Failed to send poll signal for outbound messages");
+                    }
+                    return;
+                }
+
                 // Sort messages by MessageId
                 let messages = messages.into_iter().sorted_by_key(|r| r.message_id()).unique_by(|r| r.message_id()).collect::<Vec<_>>();
 
@@ -926,9 +938,10 @@ where
                     let rows = split.covered.into_iter().chain(split.rest).collect();
                     split = sent_through::split_acknowledged(rows, acked, self.tracker.sent_through_of(&peer_id));
                 }
+                let covered: Vec<_> = split.covered.iter().map(|m| m.message_id()).collect();
                 self.report_acknowledged(peer_id, split.covered).await;
                 if let (true, Some(acked)) = (split.overtaken, acked) {
-                    self.renumber_overtaken(peer_id, split.rest, acked).await;
+                    self.renumber_overtaken(peer_id, &covered, acked).await;
                     // The next cycle sends them, after the vacancy notice.
                     if self.poll_outbound_tx.send(()).is_err() {
                         log::warn!(target: "ism", "Failed to send poll signal for outbound messages");
@@ -1450,6 +1463,7 @@ where
         hint: Option<CompressionHint>,
     ) -> Result<M::MessageId, NetworkError<M>> {
         let my_id = self.network.local_id();
+        let _until_queued = self.tracker.moves.taking_ids.read().await;
         let next_id_for_this_peer_conn = self
             .tracker
             .get_next_id(to)

@@ -11,7 +11,6 @@
 
 use crate::message_tracker::MessageTracker;
 use crate::{Backend, BackendError, MessageMetadata};
-use num::One;
 
 impl<M, B> MessageTracker<M, B>
 where
@@ -89,44 +88,6 @@ where
 
     pub(crate) fn sent_through_of(&self, peer: &M::PeerId) -> Option<M::MessageId> {
         self.sent_through.get(peer).map(|v| *v)
-    }
-
-    /// The next id for `peer`, above `floor` when there is one: a renumbered
-    /// row must land past the frontier that overtook it.
-    pub(crate) async fn next_id_above(
-        &self,
-        peer: M::PeerId,
-        floor: Option<M::MessageId>,
-    ) -> Result<M::MessageId, BackendError<M>> {
-        if let Some(floor) = floor {
-            let least = floor + M::MessageId::one();
-            let mut entry = self
-                .next_unique_id
-                .entry(peer)
-                .or_insert_with(M::initial_message_id);
-            if *entry < least {
-                *entry = least;
-            }
-        }
-        self.get_next_id(peer).await
-    }
-
-    /// Leaves every id used toward `peer` behind, whoever used it under this address: the next
-    /// is from the clock (`initial_message_id`). Returns the last id that is left behind.
-    pub(crate) async fn begin_anew(
-        &self,
-        peer: M::PeerId,
-    ) -> Result<M::MessageId, BackendError<M>> {
-        let vacant = {
-            let mut entry = self.next_unique_id.entry(peer).or_default();
-            let vacant = (*entry).max(M::initial_message_id());
-            *entry = vacant + M::MessageId::one();
-            vacant
-        };
-        let bytes = bincode2::serialize(&self.next_unique_id)
-            .map_err(|e| BackendError::StorageError(format!("serialising next_unique_id: {e}")))?;
-        self.backend.store_value("next_unique_id", &bytes).await?;
-        Ok(vacant)
     }
 }
 

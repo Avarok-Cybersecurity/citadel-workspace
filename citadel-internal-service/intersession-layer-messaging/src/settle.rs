@@ -85,6 +85,22 @@ where
         Ok(Some((IN_DOUBT, encode::<M, _>(IN_DOUBT, &others)?)))
     }
 
+    /// Leaves every id used toward `peer` behind, whoever used it under this address: the next
+    /// is from the clock (`initial_message_id`). Returns the last id that is left behind.
+    pub(crate) async fn begin_anew(
+        &self,
+        peer: M::PeerId,
+    ) -> Result<M::MessageId, BackendError<M>> {
+        let vacant = {
+            let mut entry = self.next_unique_id.entry(peer).or_default();
+            let vacant = (*entry).max(M::initial_message_id());
+            *entry = vacant + M::MessageId::one();
+            vacant
+        };
+        self.store_next_ids().await?;
+        Ok(vacant)
+    }
+
     /// Every peer this store has a word about is in doubt from here on, and forgotten is what had
     /// arrived and was not delivered.
     async fn doubt_everyone(&self) -> Result<(), BackendError<M>> {
@@ -126,8 +142,9 @@ where
     L: LocalDelivery<M> + Send + Sync + 'static,
     N: UnderlyingSessionTransport<Message = M> + Send + Sync + 'static,
 {
-    /// Before anything is sent or heard. A failure leaves the store marked: the next start
-    /// settles it again, and a message numbered anew twice is one message (renumber.rs).
+    /// Before anything is sent or heard, and after a move the store was copied in the middle of
+    /// is finished. A failure leaves the store marked: the next start settles it again, and a
+    /// message numbered anew twice is one message (renumber.rs).
     pub(crate) async fn settle(&self) -> Result<(), BackendError<M>> {
         if !self.tracker.behind {
             return Ok(());
@@ -143,32 +160,14 @@ where
         }
         for (peer, mut rows) in rows {
             rows.sort_by_key(|m| m.message_id());
-            self.number_anew(peer, rows).await?;
+            let vacant = self.tracker.begin_anew(peer).await?;
+            self.renumber(peer, &rows, vacant).await?;
         }
         log::warn!(target: "ism", "[ILM-SETTLE] {}: this store was behind; numbered anew toward every peer", self.network.local_id());
         self.tracker.settled.store(true, Ordering::Relaxed);
         self.backend.store_value(SETTLED, &[1]).await?;
         // Last: until then the next start does all of this again.
         self.backend.store_value(STORE_IS_BEHIND, &[]).await
-    }
-
-    async fn number_anew(&self, peer: M::PeerId, rows: Vec<M>) -> Result<(), BackendError<M>> {
-        let vacant = self.tracker.begin_anew(peer).await?;
-        let count = rows.len();
-        self.move_rows(rows, peer, Some(vacant)).await;
-        // Counted in the store: telling the peer an id is vacant that a message still has would
-        // lose that message.
-        let left = self.backend.get_pending_outbound().await?;
-        let left = left
-            .iter()
-            .filter(|m| m.destination_id() == peer && m.message_id() <= vacant)
-            .count();
-        if left > 0 {
-            return Err(BackendError::StorageError(format!(
-                "{left} of {count} messages queued for {peer} could not be numbered anew"
-            )));
-        }
-        self.tracker.record_vacated_through(peer, vacant).await
     }
 
     /// `id` came again and is not delivered. If `peer` is in doubt and nothing lower waits, it is
