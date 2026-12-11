@@ -3,7 +3,7 @@
 //! in-page agent's store-only standby.
 
 use super::manifest::{digest, RecordDigest};
-use super::unsent::UnsentRows;
+use super::unsent::adopt_keeping_unsent;
 use super::Refusal;
 use crate::kernel::mailbox_keys::MailboxKeys;
 use async_trait::async_trait;
@@ -93,26 +93,21 @@ impl<R: Ratchet> RecordPort for AccountsPort<R> {
         match bytes {
             Some(bytes) => {
                 // The record carries the account's message counters (its LocalDB values): no
-                // counter write lands between reading what is unsent and putting it back.
+                // counter write lands while the queue is set aside, replaced and put back.
                 let replace = async {
-                    let unsent = match self.1 {
-                        Unsent::Kept => Some(UnsentRows::of(&self.0, cid).await?),
-                        Unsent::Replaced => None,
-                    };
-                    let adopted = self
-                        .0
-                        .adopt_account_record(bytes)
-                        .await
-                        .map_err(store_error)?;
-                    if adopted != cid {
-                        return Err(store_error("an account record filed under another CID"));
+                    match self.1 {
+                        Unsent::Kept => adopt_keeping_unsent(&self.0, cid, bytes).await,
+                        Unsent::Replaced => self
+                            .0
+                            .adopt_account_record(bytes)
+                            .await
+                            .map_err(store_error),
                     }
-                    if let Some(rows) = unsent {
-                        rows.put_back(&self.0, cid).await?;
-                    }
-                    Ok(())
                 };
-                crate::kernel::ilm::rising::exclusive(cid, replace).await?;
+                let adopted = crate::kernel::ilm::rising::exclusive(cid, replace).await?;
+                if adopted != cid {
+                    return Err(store_error("an account record filed under another CID"));
+                }
                 let now = self
                     .0
                     .stored_account_record(cid)
