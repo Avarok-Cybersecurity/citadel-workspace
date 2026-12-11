@@ -1234,6 +1234,15 @@ where
                         if let Err(e) = self.tracker.reset_for_resend(from_id).await {
                             log::error!(target: "ism", "[RESYNC] Failed to persist the reset: {:?}", e);
                         }
+                        // Its store may be new (a new install, data cleared): it numbers from a
+                        // fresh seed, past what we delivered from it, and can pass the gap over
+                        // only once it knows where we are. Answered only with something to say,
+                        // so two fresh stores do not poll each other for ever.
+                        if self.tracker.last_delivered.contains_key(&from_id) {
+                            if let Err(e) = self.send_poll(from_id).await {
+                                log::warn!(target: "ism", "[RESYNC] could not tell peer {from_id:?} our frontier: {e:?}");
+                            }
+                        }
                     } else if let Some(their_received) = last_received_from_peer {
                         // CRITICAL: Update last_acked based on what peer reports receiving.
                         // This acts as an implicit ACK for all messages up to last_received_from_peer.

@@ -2,6 +2,7 @@
 //! a peer would wait for (intersession-layer-messaging `numbering.rs`).
 
 use super::*;
+use crate::kernel::ilm::rising;
 use citadel_internal_service_connector::messenger::backend::{
     stored_key, BackendChannel, OUTBOUND_MESSAGE_PREFIX,
 };
@@ -129,7 +130,7 @@ async fn a_write_from_older_memory_lowers_no_counter() {
 }
 
 /// Every message Alice sent is acknowledged and its row cleared.
-async fn all_acknowledged(alice: &Account) {
+pub(super) async fn all_acknowledged(alice: &Account) {
     let cleared = || {
         !alice
             .io
@@ -146,3 +147,6 @@ async fn all_acknowledged(alice: &Account) {
     }
     panic!("a message was never acknowledged");
 }
+
+#[path = "tests_rising.rs"]
+mod rising_cases;

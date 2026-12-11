@@ -57,9 +57,8 @@ impl<R: Ratchet> RecordPort for AccountsPort<R> {
             .await
             .map_err(store_error)?;
         for cid in accounts_of_this_device(&held) {
-            if let Some(bytes) = self
-                .0
-                .stored_account_record(cid)
+            let read = self.0.stored_account_record(cid);
+            if let Some(bytes) = crate::kernel::ilm::rising::exclusive(cid, read)
                 .await
                 .map_err(store_error)?
             {
@@ -79,9 +78,9 @@ impl<R: Ratchet> RecordPort for AccountsPort<R> {
         };
         match bytes {
             Some(bytes) => {
-                let adopted = self
-                    .0
-                    .adopt_account_record(bytes)
+                // The record carries the account's message counters (its LocalDB values).
+                let adopt = self.0.adopt_account_record(bytes);
+                let adopted = crate::kernel::ilm::rising::exclusive(cid, adopt)
                     .await
                     .map_err(store_error)?;
                 if adopted != cid {
@@ -96,7 +95,10 @@ impl<R: Ratchet> RecordPort for AccountsPort<R> {
             }
             None => {
                 if self.0.cid_is_registered(cid).await.map_err(store_error)? {
-                    self.0.delete_cnac_by_cid(cid).await.map_err(store_error)?;
+                    let delete = self.0.delete_cnac_by_cid(cid);
+                    crate::kernel::ilm::rising::exclusive(cid, delete)
+                        .await
+                        .map_err(store_error)?;
                 }
                 Ok(None)
             }
