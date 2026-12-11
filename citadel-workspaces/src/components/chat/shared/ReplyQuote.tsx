@@ -35,7 +35,8 @@ export function ReplyQuote({ quoted, isOwn }: ReplyQuoteProps): JSX.Element {
       type="button"
       className={cn(
         frame,
-        'hover:bg-foreground/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+        // It jumps to the original: under a finger that is a 44px target (it was 36px), a mouse keeps the compact quote.
+        'coarse:min-h-[44px] hover:bg-foreground/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
       )}
       data-testid="reply-quote"
       onClick={(): void => { jumpToMessage(quoted.id, document); }}

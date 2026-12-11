@@ -8,6 +8,7 @@ import { strict as assert } from 'node:assert';
 import { AxeBuilder } from '@axe-core/playwright';
 import { checkScenario, collisions, MIN_SIBLING_GAP } from './checks-spacing.mjs';
 import { settled, targetsAreBigEnough } from './checks-controls.mjs';
+import { newParityContext } from '../ci-parity.mjs';
 
 const READY = '[data-testid="fm-screen"]';
 const SCENES = [
@@ -151,7 +152,62 @@ const axeClean = (scene) => async ({ page, url }) => {
   assert.deepEqual(bad, [], `${scene}: ${bad.slice(0, 4).join(' | ')}`);
 };
 
+/**
+ * On a touch screen at 390px every control of the file manager is a 44px target (the storage switch, the
+ * path's crumbs and its "type a path", the view switch were 26 to 32px tall), nothing leaves the screen for
+ * it, and no control is drawn over another. A mouse's layout keeps its compact sizes (theBarsStayCompact).
+ */
+const touchTargetsInTheFileManager = (scene) => async ({ page, url, viewport }) => {
+  if (viewport.width >= 500) return;
+  const context = await newParityContext(page.context().browser(), { viewport, hasTouch: true, isMobile: true, reducedMotion: 'reduce' });
+  try {
+    const touch = await context.newPage();
+    await touch.goto(url(scene));
+    await touch.getByTestId('fm-screen').waitFor({ state: 'visible' });
+    await touch.getByTestId('vfs-address-bar').waitFor({ state: 'visible' });
+    await settled(touch);
+    assert.ok(await touch.evaluate(() => matchMedia('(pointer: coarse)').matches), 'the context is not emulating touch, so this check proves nothing');
+    const m = await touch.evaluate(() => {
+      const seen = (el) => !el.disabled && el.checkVisibility({ opacityProperty: true, visibilityProperty: true }) && !el.closest('[aria-hidden="true"], .sr-only');
+      const controls = [...document.querySelectorAll('[data-testid="fm-screen"] :is(button, a[href], [role="button"], input:not([type="hidden"]):not([type="checkbox"]), select)')].filter(seen)
+        .map((el) => ({ name: el.dataset.testid ?? el.getAttribute('aria-label') ?? (el.textContent ?? '').trim().slice(0, 18), r: el.getBoundingClientRect(), el }));
+      const small = controls.filter(({ r }) => r.width > 0 && (r.width < 43.5 || r.height < 43.5)).map(({ name, r }) => `${name} ${Math.round(r.width)}x${Math.round(r.height)}`);
+      const off = controls.filter(({ r }) => r.left < -0.5 || r.right > innerWidth + 0.5).map(({ name, r }) => `${name} ${Math.round(r.left)}..${Math.round(r.right)}`);
+      const over = [];
+      for (let a = 0; a < controls.length; a += 1) for (let b = a + 1; b < controls.length; b += 1) {
+        const [x, y] = [controls[a], controls[b]];
+        if (x.el.contains(y.el) || y.el.contains(x.el)) continue;
+        if (x.r.left < y.r.right - 1 && y.r.left < x.r.right - 1 && x.r.top < y.r.bottom - 1 && y.r.top < x.r.bottom - 1) over.push(`${x.name} over ${y.name}`);
+      }
+      return { small, off, over, sideways: document.documentElement.scrollWidth > innerWidth + 1 };
+    });
+    assert.deepEqual(m.small, [], `${scene} on a touch screen has targets under 44px`);
+    assert.deepEqual(m.off, [], `${scene}: a control leaves the screen`);
+    assert.deepEqual(m.over, [], `${scene}: one control is drawn over another`);
+    assert.ok(!m.sideways, `${scene} scrolls sideways on a phone`);
+  } finally {
+    await context.close();
+  }
+};
+
+/** With a mouse the bars are as compact as they were: the storage switch 30px, a crumb 26px, the path field 34px. */
+async function theBarsStayCompactForAMouse({ page, url, viewport }) {
+  if (viewport.width < 500) return;
+  await page.goto(url('file-manager'));
+  await page.getByTestId('vfs-address-bar').waitFor({ state: 'visible' });
+  await settled(page);
+  const h = async (testid) => Math.round((await page.getByTestId(testid).boundingBox()).height);
+  assert.deepEqual([await h('storage-server'), await h('vfs-breadcrumb-root')], [30, 26], 'the bars grew for a mouse');
+  assert.equal(Math.round((await page.getByRole('navigation', { name: 'Folder path' }).boundingBox()).height), 34);
+}
+
 export const FILE_MANAGER_CHECKS = {
+  theBarsStayCompactForAMouse,
+  touchTargetsInTheFileManager: touchTargetsInTheFileManager('file-manager'),
+  touchTargetsInTheFileManagerGrid: touchTargetsInTheFileManager('file-manager-grid'),
+  touchTargetsInADeepFolder: touchTargetsInTheFileManager('file-manager-deep'),
+  touchTargetsWithASelection: touchTargetsInTheFileManager('file-manager-bulk'),
+  touchTargetsInAnEmptyFolder: touchTargetsInTheFileManager('file-manager-empty'),
   ...Object.fromEntries(SCENES.flatMap((scene) => [
     [`noCollisionsIn:${scene}`, checkScenario(scene, READY)],
     [`targetsIn:${scene}`, targetsAreBigEnough(scene, READY)],

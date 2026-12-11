@@ -75,7 +75,7 @@ export function FileManagerAddressBar(props: FileManagerAddressBarProps): JSX.El
           {([['grid', LayoutGrid, 'Grid view'], ['list', List, 'List view']] as const).map(([mode, Icon, label]) => (
             <button
               key={mode} type="button" onClick={() => onViewChange(mode)} aria-pressed={view === mode} aria-label={label}
-              className={cn('grid h-[26px] w-[28px] place-items-center rounded-[4px]', view === mode ? 'bg-surface text-foreground' : 'text-muted-foreground hover:text-foreground')}
+              className={cn('grid h-[26px] w-[28px] place-items-center rounded-[4px] coarse:h-[44px] coarse:w-[44px]', view === mode ? 'bg-surface text-foreground' : 'text-muted-foreground hover:text-foreground')}
             >
               <Icon className="h-[14px] w-[14px]" aria-hidden="true" />
             </button>

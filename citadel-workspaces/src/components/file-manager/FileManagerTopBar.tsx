@@ -36,7 +36,8 @@ export interface FileManagerTopBarProps {
   transfers: { active: number; open: boolean; onToggle: () => void };
 }
 
-const SEGMENT: string = 'inline-flex h-[30px] items-center gap-[6px] rounded-[5px] px-[10px] text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring';
+// 30px for a mouse; under a finger each segment is a 44px target (px: the root font is 14px).
+const SEGMENT: string = 'inline-flex h-[30px] coarse:h-[44px] coarse:min-w-[44px] coarse:justify-center items-center gap-[6px] rounded-[5px] px-[10px] text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring';
 const ON: string = 'bg-primary text-primary-foreground';
 const OFF: string = 'text-muted-foreground hover:bg-surface hover:text-foreground';
 
