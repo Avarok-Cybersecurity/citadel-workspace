@@ -857,6 +857,14 @@ jobs:
         # production server image stopped compiling while every gate stayed green.
         run: node scripts/check-docker-manifest-matches-the-crate.mjs
 
+      - name: Root cargo patches reach every workspace
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        # A [patch] applies only in the workspace that declares it. The wtransport fix went into
+        # the root alone, and the Docker server root and the tenant worker kept the unfixed crate.
+        run: |
+          node --test scripts/lib/cargo-patches.test.mjs
+          node scripts/check-cargo-patches-reach-every-workspace.mjs
+
       - name: LocalDB responses are classified by variant
         if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
         # `wait_for_response(..).is_some()` treated a `LocalDBSetKVFailure` as a
@@ -1209,6 +1217,10 @@ jobs:
       - name: The committed WASM matches its source
         if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
         run: node scripts/check-wasm-matches-its-source.mjs
+
+      - name: A WASM binary names the wasm-bindgen that made it, read from its producers section
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        run: node --test scripts/lib/wasm-producers.test.mjs
 
       - name: The committed in-page agent matches its source
         run: node scripts/check-agent-wasm-matches-its-source.mjs
@@ -2113,6 +2125,15 @@ jobs:
         env:
           POLISH_ENGINES: chromium
         working-directory: citadel-workspaces
+      # The phone's chrome: the connection strip under the open drawer and tooltips, the download row in the
+      # drawer, the agent page's own way back as an installed app, and offline->online heard by the in-page agent.
+      - name: Mobile chrome
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        timeout-minutes: 12
+        run: npm run check:mobile-chrome
+        env:
+          POLISH_ENGINES: chromium
+        working-directory: citadel-workspaces
       # A peer's identity mark, safety number and changed-key screen at 390px and 375px: fit, 44px answers, axe clean.
       - name: Peer identity geometry
         if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
@@ -2616,6 +2637,23 @@ jobs:
         # its budget, and a spec's own dump never ran.
         if: failure()
         run: ./scripts/ci-dump-service-logs.sh test-failure
+      # The dump above is a filtered tail: 120 lines, then greps. The run that needed it most (job
+      # 147934890318, two agents redialling each other in lockstep for 60 s) kept 200 of the agent's
+      # INFO lines and no artifact, so the supervisor's dial decisions and the SDK's crossing
+      # decisions around the stall were gone. The whole log of every service is kept.
+      - name: Keep the full service logs on failure
+        # Each failing spec's are kept by the batch before the next spec takes the stack down; this is
+        # the stack as the batch left it, for a batch step stopped mid-spec.
+        if: failure()
+        run: ./scripts/ci-dump-service-logs.sh full "${{ runner.temp }}/integration-batch/service-logs/as-left"
+      - name: Upload the full service logs on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: service-logs-batch-${{ matrix.batch }}
+          path: ${{ runner.temp }}/integration-batch/service-logs/
+          if-no-files-found: error
+          retention-days: 14
       - name: Upload each spec's channel teardown lines
         # Green runs too: how channels end on a passing spec is the baseline a failing one is read against.
         if: always()
@@ -2802,6 +2840,21 @@ jobs:
         # the integration batches use too.
         if: failure()
         run: ./scripts/ci-dump-service-logs.sh test-failure
+      # The dump above is a filtered tail: 120 lines, then greps. The run that needed it most (job
+      # 147934890318, two agents redialling each other in lockstep for 60 s) kept 200 of the agent's
+      # INFO lines and no artifact, so the supervisor's dial decisions and the SDK's crossing
+      # decisions around the stall were gone. The whole log of every service is kept.
+      - name: Keep the full service logs on failure
+        if: failure()
+        run: ./scripts/ci-dump-service-logs.sh full service-logs
+      - name: Upload the full service logs on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: service-logs-playwright-shard-${{ matrix.shard }}
+          path: service-logs/
+          if-no-files-found: error
+          retention-days: 14
       - name: Upload Playwright Report
         if: failure()
         uses: actions/upload-artifact@v4
@@ -3558,6 +3611,15 @@ jobs:
         # Also checks that suppressing motion did not suppress the dialogs the
         # motion was attached to — a failure only reduced-motion users would see.
         run: npm run check:reduced-motion
+        working-directory: citadel-workspaces
+
+      - name: First paint is the dark ground and a styled landing
+        # With the bundle held, the page paints from index.html and the stylesheet alone: the app's
+        # default theme and type size (written onto <html> at build) and the landing text styled in
+        # the landing's column, in Chromium and WebKit at 390 and 1280 px; then the hand-off to the
+        # app's first render, with no layout shift. It painted white with unstyled text until the
+        # bundle ran (scripts/check-first-paint.mjs).
+        run: npm run check:first-paint
         working-directory: citadel-workspaces
 
       - name: Accessibility on the pre-auth screens

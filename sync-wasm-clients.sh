@@ -188,7 +188,7 @@ fi
 
 # Build WASM 
 print_status "Running wasm-pack build..."
-if ! build_wasm_pkg; then
+if ! build_wasm_pkg normal; then
     print_error "WASM build failed"
     exit 1
 fi

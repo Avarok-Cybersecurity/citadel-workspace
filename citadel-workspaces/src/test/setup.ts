@@ -1,6 +1,7 @@
 // Test setup file
 import '@testing-library/jest-dom';
 import './workspace-codec-setup';
+import './focus-restore-settles';
 
 /**
  * jsdom does not implement matchMedia.

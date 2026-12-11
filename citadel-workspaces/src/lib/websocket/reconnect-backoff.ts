@@ -83,6 +83,15 @@ export class ReconnectBackoff {
     this.connectedAt = this.clock.now();
   }
 
+  /**
+   * The network came back: what failed while it was gone says nothing about now, so the next
+   * attempt is admitted at once. A failure after it starts the spacing over.
+   */
+  networkReturned(): void {
+    this.failures = 0;
+    this.lastEndedAt = null;
+  }
+
   /** The live connection ended. Ignored when none was recorded as up. */
   disconnected(): void {
     if (this.connectedAt === null) return;

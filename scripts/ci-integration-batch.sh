@@ -13,7 +13,7 @@
 #
 # A failing spec does not stop the batch. Each failure is an `::error` annotation naming the spec,
 # its backend logs are dumped before the next spec takes the stack down, its screenshots are kept
-# under <out>/screenshots/<name>, every spec's channel teardown lines (green or red) are kept in
+# under <out>/screenshots/<name> and every service's whole log under <out>/service-logs/<name>, every spec's channel teardown lines (green or red) are kept in
 # <out>/teardown/<name>.log, and the run summary lists every spec with its result. The exit
 # status is non-zero if any spec failed.
 #
@@ -114,6 +114,7 @@ run_spec() { # <spec> <index>
       docker compose ps -a || true
       "$DUMP" test-failure || true
       echo "::endgroup::"
+      "$DUMP" full "$out/service-logs/$name" || true
       failed+=("$spec"); record "$spec" "failed: the stack did not restart" "$took"
       return 0
     fi
@@ -142,6 +143,7 @@ run_spec() { # <spec> <index>
   echo "::group::$spec - service logs"
   "$DUMP" test-failure || true
   echo "::endgroup::"
+  "$DUMP" full "$out/service-logs/$name" || true
   if [ -d "$SUITE/screenshots" ]; then
     mkdir -p "$out/screenshots/$name"
     cp -R "$SUITE/screenshots/." "$out/screenshots/$name/"

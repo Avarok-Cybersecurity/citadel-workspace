@@ -4,7 +4,7 @@
  * with one missing), and none of them is the server: the agent dials the address the sign-in or
  * registration names, which on a phone comes from the invite.
  *
- * Pure: the browser objects (the worker, RTCPeerConnection, MessageChannel, the storage surfaces)
+ * Pure: the browser objects (the worker, RTCPeerConnection, MessageChannel, the storage surfaces, the network signals)
  * are handed in by provide-in-page-agent.ts, which registers the agent with onboarding's seam.
  */
 import type { InPageAgent, InPageAgentSettings } from 'citadel-internal-service-wasm-client';
@@ -39,7 +39,7 @@ export function directPathPolicy(text: string): DirectPath {
 }
 
 /** What only this build decides; the browser objects come from `InPageAgentBrowser`. */
-export const IN_PAGE_AGENT: Omit<InPageAgentSettings, 'createWorker' | 'rtcPageHost' | 'browser'> = {
+export const IN_PAGE_AGENT: Omit<InPageAgentSettings, 'createWorker' | 'rtcPageHost' | 'browser' | 'networkSignals'> = {
   // One store per origin: the OPFS directory or IndexedDB database the agent keeps accounts in.
   storeName: 'citadel-agent',
   // A browser with neither store still signs in; it forgets the account at reload, as before.
@@ -64,7 +64,7 @@ export const IN_PAGE_AGENT: Omit<InPageAgentSettings, 'createWorker' | 'rtcPageH
  */
 export const MIRROR_INSTALLED_AGENT_EVERY_MS: number = IN_PAGE_AGENT.leaseTtlMs / 3;
 
-export type InPageAgentBrowser = Pick<InPageAgentSettings, 'createWorker' | 'rtcPageHost' | 'browser'>;
+export type InPageAgentBrowser = Pick<InPageAgentSettings, 'createWorker' | 'rtcPageHost' | 'browser' | 'networkSignals'>;
 
 export function inPageAgentSettings(browser: InPageAgentBrowser): InPageAgentSettings {
   return { ...IN_PAGE_AGENT, ...browser };

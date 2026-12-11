@@ -128,7 +128,7 @@ export const LoadingModal = ({
     <div
       ref={dialogRef}
       {...dialogProps}
-      className={`fixed inset-0 z-[100] flex items-center justify-center transition-all duration-300 ${isVisible ? "opacity-100" : "opacity-0"
+      className={`fixed inset-0 z-loader flex items-center justify-center transition-all duration-300 ${isVisible ? "opacity-100" : "opacity-0"
         }`}
       data-testid={config.testId}
     >

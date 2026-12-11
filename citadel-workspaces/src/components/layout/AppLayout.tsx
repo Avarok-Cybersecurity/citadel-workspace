@@ -15,6 +15,7 @@ import { CalendarInBackground } from "@/components/calendar/background/CalendarI
 import { CloseMobileSidebarOnPageChange } from "./close-mobile-sidebar-on-page-change";
 import { PageChangeFocusTarget } from "./page-change-focus-target";
 import { followPageGroupChatMembership } from "@/lib/citadel-apps/page-group-chat-membership";
+import { MobileDrawerHeader } from "./MobileDrawerHeader";
 
 interface AppLayoutProps {
   children: React.ReactNode;
@@ -72,6 +73,7 @@ export const AppLayout = ({ children }: AppLayoutProps): JSX.Element => {
         {/* The sidebar IS the app's navigation; naming it lets a screen reader
             skip past it or jump straight to it. */}
         <Sidebar className="pt-[calc(3.5rem+var(--offline-banner-height,0px))] bg-input border-r border-border transition-transform duration-300 ease-in-out">
+          <MobileDrawerHeader />
           <SidebarContent>
             <nav aria-label="Workspace navigation">
               <HierarchySidebar />

@@ -8,7 +8,7 @@ import type { CSSProperties } from 'react';
 /** `inline`: in the flow, where the part will be. `center`: over the page, as a dialog. A rect: beside that element. */
 export type LoadingAt = 'inline' | 'center' | DOMRect;
 
-const FLOATING: string = 'fixed z-50 rounded-md border border-border bg-popover px-3 py-1.5 text-sm text-muted-foreground shadow-md';
+const FLOATING: string = 'fixed z-overlay rounded-md border border-border bg-popover px-3 py-1.5 text-sm text-muted-foreground shadow-md';
 
 export function LoadingNote({ text, at }: { text: string; at: LoadingAt }): JSX.Element {
   if (at === 'inline') return <p role="status" data-testid="calendar-loading" className="m-[16px] text-sm text-muted-foreground">{text}</p>;

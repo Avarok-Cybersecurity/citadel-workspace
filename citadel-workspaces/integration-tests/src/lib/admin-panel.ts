@@ -10,11 +10,8 @@
  */
 
 import type { Locator, Page } from 'playwright';
-import { isHiddenWithin, isVisibleWithin } from './utils.js';
+import { isVisibleWithin } from './utils.js';
 import { rootRow, rowNodeId } from './focused-tree.js';
-
-/** useIsMobile's breakpoint (src/hooks/use-mobile.tsx). */
-const MOBILE_BREAKPOINT_PX = 768;
 
 /** The admin modal, identified by its own testid rather than "some dialog". */
 export function adminDialog(page: Page) {
@@ -37,13 +34,11 @@ export async function openNodeContextMenu(page: Page): Promise<boolean> {
 
   if ((await root.getAttribute('aria-selected')) !== 'true') {
     await root.click();
-    // Below the app's 768px mobile breakpoint a selection closes the sidebar
-    // sheet. Wait for it to finish closing -- while it slides out the row is
-    // still visible, and a menu opened then goes with it -- and open it again.
-    if ((page.viewportSize()?.width ?? Infinity) < MOBILE_BREAKPOINT_PX) {
-      if (!(await isHiddenWithin(root, 5000))) return false;
-      await page.getByTestId('sidebar-toggle').click();
-    }
+    // Below the app's 768px mobile breakpoint the drawer STAYS OPEN after a
+    // selection, so the tree can be walked (the owner's request, #393;
+    // src/lib/navigation-drawer.ts). It used to close, and this helper waited
+    // for it to close and opened it again; now the selected root row is still
+    // in the open drawer, and its menu is opened from there.
     if (!(await isVisibleWithin(root.and(page.locator('[aria-selected="true"]')), 5000))) return false;
   }
 

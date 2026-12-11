@@ -24,6 +24,8 @@
  * and nothing any scenario draws clips content it cannot show.
  * Recently opened (first in the file manager's switch) and a peer view's live documents: 44px rows that open
  * their chat, asking it to open that document, axe clean.
+ * Every avatar colour's initials read at AA in both themes; the node top bar's member group opens its list from the keyboard.
+ * In a stack of avatars no initial and no "+N" is covered by the circle before it or cut by its own ring.
  * A HEIC and a TIFF in the picture viewer are decoded and drawn at their size inside the stage; a damaged one says why.
  * Serves the real components (see lib/polish-harness) and asserts bounding boxes, in Chromium and WebKit,
  * light and dark, at desktop and phone widths.
@@ -37,6 +39,8 @@ import { SIDEBAR_CHECKS } from './lib/polish-harness/checks-sidebar.mjs';
 import { PERMISSION_CHECKS } from './lib/polish-harness/checks-permissions.mjs';
 import { FILE_MANAGER_CHECKS } from './lib/polish-harness/checks-file-manager.mjs';
 import { BREADCRUMB_CHECKS } from './lib/polish-harness/checks-breadcrumbs.mjs';
+import { AVATAR_COLOUR_CHECKS } from './lib/polish-harness/checks-avatar-group.mjs';
+import { AVATAR_LABEL_CHECKS } from './lib/polish-harness/checks-avatar-labels.mjs';
 import { SHARE_CHECKS } from './lib/polish-harness/checks-share.mjs';
 import { RIBBON_CHECKS } from './lib/polish-harness/checks-ribbons.mjs';
 import { APP_TOOLBAR_CHECKS } from './lib/polish-harness/checks-app-toolbar.mjs';
@@ -63,4 +67,4 @@ import { INSTALL_REFUSED_CHECKS } from './lib/polish-harness/checks-install-refu
 import { PUSH_CHECKS } from './lib/polish-harness/checks-push.mjs';
 import { AGENT_CHIP_CHECKS } from './lib/polish-harness/checks-agent-chip.mjs';
 
-process.exit(await runChecks({ ...PEOPLE_CHECKS, ...OVERLAY_CHECKS, ...CONTROL_CHECKS, ...SPACING_CHECKS, ...SIDEBAR_CHECKS, ...PERMISSION_CHECKS, ...FILE_MANAGER_CHECKS, ...BREADCRUMB_CHECKS, ...SHARE_CHECKS, ...RIBBON_CHECKS, ...APP_TOOLBAR_CHECKS, ...PEER_CONSENT_CHECKS, ...NODE_TAB_CHECKS, ...SERVER_FILE_CHECKS, ...DIALOG_FOOTER_CHECKS, ...SIGN_IN_CHECKS, ...RECOVERY_CHECKS, ...OUTAGE_CHECKS, ...RECOVERY_ROUTE_CHECKS, ...UPLOAD_TOAST_CHECKS, ...APP_SETTINGS_CHECKS, ...BILLING_CHECKS, ...FILE_OPENER_CHECKS, ...DEV_MODE_CHECKS, ...AT_REST_CHECKS, ...APP_OVERFLOW_CHECKS, ...INSTALL_REFUSED_CHECKS, ...PUSH_CHECKS, ...CLIPPING_CHECKS, ...PHOTO_CHECKS, ...AGENT_CHIP_CHECKS, ...RECENTLY_OPENED_CHECKS, ...SAVED_FILE_CHECKS }));
+process.exit(await runChecks({ ...PEOPLE_CHECKS, ...OVERLAY_CHECKS, ...CONTROL_CHECKS, ...SPACING_CHECKS, ...SIDEBAR_CHECKS, ...PERMISSION_CHECKS, ...FILE_MANAGER_CHECKS, ...BREADCRUMB_CHECKS, ...AVATAR_COLOUR_CHECKS, ...AVATAR_LABEL_CHECKS, ...SHARE_CHECKS, ...RIBBON_CHECKS, ...APP_TOOLBAR_CHECKS, ...PEER_CONSENT_CHECKS, ...NODE_TAB_CHECKS, ...SERVER_FILE_CHECKS, ...DIALOG_FOOTER_CHECKS, ...SIGN_IN_CHECKS, ...RECOVERY_CHECKS, ...OUTAGE_CHECKS, ...RECOVERY_ROUTE_CHECKS, ...UPLOAD_TOAST_CHECKS, ...APP_SETTINGS_CHECKS, ...BILLING_CHECKS, ...FILE_OPENER_CHECKS, ...DEV_MODE_CHECKS, ...AT_REST_CHECKS, ...APP_OVERFLOW_CHECKS, ...INSTALL_REFUSED_CHECKS, ...PUSH_CHECKS, ...CLIPPING_CHECKS, ...PHOTO_CHECKS, ...AGENT_CHIP_CHECKS, ...RECENTLY_OPENED_CHECKS, ...SAVED_FILE_CHECKS }));
