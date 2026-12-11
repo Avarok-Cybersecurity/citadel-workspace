@@ -26,6 +26,8 @@ export interface UxIssue {
 export interface CreateAccountOptions {
   isFirstUser?: boolean;
   password?: string;
+  /** The workspace address to join; config.WORKSPACE_SERVER when absent. */
+  server?: string;
   uxTracker?: import('./ux-tracker.js').UxIssueTracker | null;
   /** Told the recovery phrase's words, as the registration showed them, once they are confirmed. */
   onRecoveryPhrase?: (words: string[]) => void;

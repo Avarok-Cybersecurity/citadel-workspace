@@ -15,6 +15,8 @@
  * and claims each once per connection.
  */
 import type { InstanceInfo } from './instance-manager-types';
+import { calculateBackoffDelay } from '../utils/retry-utils';
+import type { KEPT_SESSION_RETRY } from '../sessions/expected-session';
 
 /**
  * CIDs this connection has not yet claimed: other tabs', and this tab's own when `ownToo`.
@@ -52,7 +54,8 @@ export function cidsToClaim(
  * removed only by a sign-out, a deletion, its server dropping it or an agent restart, and
  * the tab that showed it hears of those on its own (SessionEndedWatcher,
  * sessions-lost-with-agent.ts). There is nothing to claim and nothing to retry on this
- * connection. Anything else is a real failure: it is reported, and left unsettled so the
+ * connection -- except while a replacement in-page agent may still be signing it in (`comesBack`),
+ * when "gone" means "not yet". Anything else is a real failure: it is reported, and left unsettled so the
  * next trigger tries again.
  */
 export type ClaimResult = 'settled' | 'gone' | 'failed';
@@ -79,6 +82,10 @@ export interface FollowerClaimDeps {
   reportFailure: (cid: bigint, error: unknown) => void;
   /** The agent holds no session for `cid`: not a failure (see readClaimOutcome). */
   noteGone: (cid: bigint) => void;
+  /** Whether the agent may still be signing its kept sessions in: the in-page one, which starts without them. */
+  comesBack: () => boolean;
+  comeBackRetry: typeof KEPT_SESSION_RETRY;
+  wait: (ms: number) => Promise<void>;
   /** Ask every tab to say which session it holds (cid-report-request). */
   requestReports: () => void;
   unregister: (instanceId: string) => void;
@@ -120,17 +127,21 @@ export function installFollowerSessionClaims(deps: FollowerClaimDeps): { settle:
   const claimOne = (cid: bigint): void => {
     const generation: Set<bigint> = claimed;
     generation.add(cid);
-    const attempt: Promise<void> = deps.claim(cid).then(
-      (): null => null,
-      (error: unknown): unknown => error,
-    ).then((error: unknown | null): void => {
-      const outcome: ClaimResult = readClaimOutcome(error, deps.isOwnedByALiveConnection, deps.isGoneFromTheAgent);
-      if (outcome === 'gone') deps.noteGone(cid);
-      if (outcome === 'failed') {
-        generation.delete(cid);
-        deps.reportFailure(cid, error);
+    const attempt: Promise<void> = (async (): Promise<void> => {
+      for (let tries: number = 1; ; tries++) {
+        const error: unknown | null = await deps.claim(cid).then((): null => null, (e: unknown): unknown => e);
+        const outcome: ClaimResult = readClaimOutcome(error, deps.isOwnedByALiveConnection, deps.isGoneFromTheAgent);
+        if (outcome === 'failed') {
+          generation.delete(cid);
+          deps.reportFailure(cid, error);
+        }
+        if (outcome !== 'gone') return;
+        if (!deps.comesBack() || tries >= deps.comeBackRetry.maxAttempts) return deps.noteGone(cid);
+        await deps.wait(calculateBackoffDelay(tries - 1, deps.comeBackRetry));
+        // The next connection claims for itself.
+        if (claimed !== generation) return;
       }
-    });
+    })();
     inFlight.add(attempt);
     void attempt.finally((): void => { inFlight.delete(attempt); });
   };
