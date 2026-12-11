@@ -3,7 +3,8 @@
  * (the menu-bar and tray items link to /agent#about and /agent#updates). The hash picks the tab, so a
  * deep link lands where it says and the Back button walks the tabs.
  */
-import { Link, useLocation, useNavigate, type NavigateFunction } from 'react-router-dom';
+import { useLocation, useNavigate, type NavigateFunction } from 'react-router-dom';
+import { PageBackLink } from '@/components/navigation/PageBackLink';
 import { CitadelLogo } from '@/components/brand/CitadelLogo';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { AgentAboutTab } from '@/components/agent-update/AgentAboutTab';
@@ -39,13 +40,12 @@ export default function Agent(): JSX.Element {
   const tab: AgentTab = tabFromHash(hash);
   const open = (next: AgentTab): void => { void navigate({ hash: `#${next}` }, { replace: true }); };
   return (
-    <main className="min-h-dvh bg-background text-foreground">
+    // Room for the connection strip: it is fixed at the top of a page with no app header.
+    <main className="min-h-dvh bg-background pt-[var(--offline-banner-height,0px)] text-foreground">
       <div className="mx-auto w-full max-w-3xl px-4 py-6 sm:py-10">
         <header className="mb-6 flex flex-wrap items-center justify-between gap-3">
+          <PageBackLink label="Back to Citadel" fallback="/" />
           <CitadelLogo variant="horizontal" height={30} />
-          <Link to="/" className="tap-target rounded-md px-1 text-sm text-primary-accent underline underline-offset-2 hover:no-underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
-            Back to Citadel
-          </Link>
         </header>
         <h1 className="mb-4 text-2xl font-semibold">Citadel Agent</h1>
         <Tabs value={tab} onValueChange={(value: string): void => open(tabFromHash(`#${value}`))}>

@@ -32,7 +32,7 @@ function crateVersion(constant: string): number {
 const EFFECTIVE: Readonly<Record<LegalDocumentId, string>> = {
   terms: 'October 23, 2026',
   'customer-terms': 'October 14, 2026',
-  privacy: 'December 11, 2026',
+  privacy: 'December 12, 2026',
   dpa: 'October 14, 2026',
   subprocessors: 'October 14, 2026',
 };

@@ -3,7 +3,7 @@
  * MessageChannel and storage. Loaded only when the worker is first chosen (provide-in-page-agent.ts),
  * so the library's in-page agent, its store probe and handover stay off the landing path.
  */
-import { createInPageAgent, type InPageAgent, type InPageAgentSettings, type WorkerLike } from 'citadel-internal-service-wasm-client';
+import { browserNetworkSignals, createInPageAgent, type InPageAgent, type InPageAgentSettings, type NetworkSignalSurfaces, type WorkerLike } from 'citadel-internal-service-wasm-client';
 import { inPageAgentSettings } from './in-page-agent';
 
 type PageHost = NonNullable<InPageAgentSettings['rtcPageHost']>;
@@ -20,6 +20,8 @@ export function makeInPageAgent(): Promise<InPageAgent> {
       createPeerConnection: (config: Parameters<PageHost['createPeerConnection']>[0]): ReturnType<PageHost['createPeerConnection']> => new RTCPeerConnection(config),
       createMessageChannel: (): ReturnType<PageHost['createMessageChannel']> => new MessageChannel() as unknown as ReturnType<PageHost['createMessageChannel']>,
     },
+    // A worker cannot watch the network; what this page hears is forwarded to the agent instead.
+    networkSignals: browserNetworkSignals({ window, document, connection: (navigator as Navigator & { connection?: NetworkSignalSurfaces['connection'] }).connection }),
     browser: { storage: navigator.storage, indexedDb: globalThis.indexedDB },
   }));
 }

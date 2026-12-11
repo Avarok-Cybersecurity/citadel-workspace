@@ -1,6 +1,8 @@
-import { lazy, Suspense, useSyncExternalStore, type ComponentProps, type LazyExoticComponent } from 'react';
+import { lazy, Suspense, useSyncExternalStore, type LazyExoticComponent } from 'react';
 import { agentMode, type AgentMode } from '@/lib/mobile-onboarding/agent-mode';
 import type { AgentDownloadChip as AgentDownloadChipComponent } from './AgentDownloadChip';
+import type { OnboardingStoreIO } from '@/lib/mobile-onboarding/onboarding-store';
+import { chipAudience } from './chip-audience';
 
 /**
  * The agent download chip for the landing page, loaded only once this page runs the agent itself
@@ -9,12 +11,13 @@ import type { AgentDownloadChip as AgentDownloadChipComponent } from './AgentDow
  */
 const AgentDownloadChip: LazyExoticComponent<typeof AgentDownloadChipComponent> = lazy(() => import('./AgentDownloadChip').then((m) => ({ default: m.AgentDownloadChip })));
 
-export function LazyAgentDownloadChip(props: ComponentProps<typeof AgentDownloadChipComponent>): JSX.Element | null {
+/** Icon-sized in the landing header; a phone is offered the desktop app for a computer. */
+export function LazyAgentDownloadChip({ store }: { store: OnboardingStoreIO }): JSX.Element | null {
   const mode: AgentMode = useSyncExternalStore(agentMode.subscribe, agentMode.get);
   if (mode !== 'worker') return null;
   return (
     <Suspense fallback={null}>
-      <AgentDownloadChip {...props} />
+      <AgentDownloadChip store={store} audience={chipAudience(navigator)} layout="icon" />
     </Suspense>
   );
 }

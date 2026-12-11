@@ -1,6 +1,6 @@
 # Citadel Workspace Privacy Notice
 
-**Effective December 11, 2026**
+**Effective December 12, 2026**
 
 This Privacy Notice explains how **Avarok Corp**, a Delaware corporation ("Avarok", "we", "us"), collects, uses, and shares personal information in connection with Citadel Workspace, including the web application, the Citadel Agent software, hosted workspace servers, and our websites (the "Service").
 

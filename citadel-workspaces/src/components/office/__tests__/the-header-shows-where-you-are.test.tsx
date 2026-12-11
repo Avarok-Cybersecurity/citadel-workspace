@@ -57,7 +57,7 @@ function show(nodeId: string | null, current: string): void {
       <MemoryRouter initialEntries={[START]}>
         <WorkspaceProvider state={STATE}>
           <Where />
-          <OfficeBreadcrumbs nodeId={nodeId} current={current} />
+          <OfficeBreadcrumbs nodeId={nodeId} current={current} foldOnPhone={false} currentMinPx={0} />
         </WorkspaceProvider>
       </MemoryRouter>
     </ConfirmDialogProvider>,

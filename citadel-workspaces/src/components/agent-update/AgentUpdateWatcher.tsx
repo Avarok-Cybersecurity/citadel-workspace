@@ -64,7 +64,7 @@ export function AgentUpdateWatcher(): JSX.Element | null {
   const showUpdate: boolean = !onAgentPage && (banner !== null || phase.kind !== 'idle');
   if (!showUpdate && !typesWrong) return null;
   return (
-    <div className="fixed inset-x-0 top-[calc(var(--app-header-height,0px)+var(--offline-banner-height,0px))] z-[105]">
+    <div className="fixed inset-x-0 top-[calc(var(--app-header-height,0px)+var(--offline-banner-height,0px))] z-banner">
       <TypesStepBanner step={types} />
       {showUpdate ? <AgentUpdateBanner banner={banner} offer={update} family={family} /> : null}
     </div>

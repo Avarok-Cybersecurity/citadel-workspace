@@ -25,6 +25,7 @@ import { NodePane } from "./tabs/NodePane";
 import { usePermission } from '@/hooks/use-permission';
 import { debugLog } from '@/lib/debug-config';
 import { WORKSPACE_ROOT_ID } from '@/lib/workspace-constants';
+import { useDomainMembers, type DomainMembers } from '@/hooks/use-domain-members';
 import type { DomainNode } from '@/components/layout/sidebar/tree-node-types';
 
 interface BaseOfficeProps {
@@ -68,6 +69,8 @@ export const BaseOffice = ({ title, getInitialContent, nodeId }: BaseOfficeProps
   // read `!domainId || permits(...)`, so a missing domain skipped it entirely
   // and offered the action. See docs/ROBUSTNESS.md round 693.
   const domainId: string = nodeId ?? WORKSPACE_ROOT_ID;
+  // The same roster the sidebar lists, for the members beside the name (NodeMemberGroup).
+  const roster: DomainMembers = useDomainMembers(domainId);
 
   // Check if user can edit the MDX content using the permissions system
   const edit: ReturnType<typeof usePermission> = usePermission(
@@ -188,6 +191,7 @@ export const BaseOffice = ({ title, getInitialContent, nodeId }: BaseOfficeProps
     <OfficeLayout
       title={entityData?.name || title}
       nodeId={nodeId ?? null}
+      roster={roster}
       isEditing={isEditing}
       onEditToggle={() => { void handleEditToggle(); }}
       onSave={handleSave}

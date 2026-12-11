@@ -34,3 +34,32 @@ export async function readLoopbackAccess(permissions: Permissions | undefined): 
   }
   return { state: 'unknown', status: null };
 }
+
+/** What a page does when loopback access turns to granted. */
+export type LoopbackGrantAction = 'reload' | 'probe';
+
+/**
+ * Which loopback dials this page made while the permission read `prompt`: the one place that
+ * decides whether a grant needs a fresh page.
+ *
+ * A socket opened then waits on the prompt, and once the prompt is answered it stays stuck: Chrome
+ * queues every later connection to the same host behind it (observed on Chrome 153), so only a
+ * fresh page reaches the agent. With no such dial, nothing is stuck and the page dials at once.
+ * Both the setup panel (use-loopback-access.ts) and the installed-agent watch ask this.
+ */
+export interface LoopbackDialLedger {
+  /** Record a dial, with the permission as it read just before. */
+  dialled(state: LoopbackAccess): void;
+  actionOnGrant(): LoopbackGrantAction;
+}
+
+export function createLoopbackDialLedger(): LoopbackDialLedger {
+  let dialledWhilePrompting: boolean = false;
+  return {
+    dialled: (state: LoopbackAccess): void => { if (state === 'prompt') dialledWhilePrompting = true; },
+    actionOnGrant: (): LoopbackGrantAction => (dialledWhilePrompting ? 'reload' : 'probe'),
+  };
+}
+
+/** This page's: written by the loopback probe (mobile-onboarding/loopback-probe.ts). */
+export const pageLoopbackDials: LoopbackDialLedger = createLoopbackDialLedger();

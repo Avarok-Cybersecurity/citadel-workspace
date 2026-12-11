@@ -44,9 +44,10 @@ env:
 
 jobs:
   # Whether this run is the whole suite or the fast tier, decided once for every job below.
-  # The fast tier skips only the slow jobs listed in HEAVY in `all-green`, and only on a
-  # pull_request while the repository variable CI_FAST_TIER is '1' and the PR has no `full-ci`
-  # label (read when the run starts: a label added later takes effect on the next push). With the
+  # The fast tier skips the heavy groups (scripts/lib/fast-tier-plan.mjs) a PR's paths do not touch,
+  # and only on a pull_request while the repository variable CI_FAST_TIER is '1' and the PR has no
+  # `full-ci` label (read when the run starts: a label added later takes effect on the next push).
+  # A PR that touches a group's paths runs that group, so it meets those gates before the queue. With the
   # merge queue on, the queue's merge_group run is the full validation of what master becomes.
   # Unset, every run is the whole suite, as before the queue.
   tier:
@@ -55,22 +56,27 @@ jobs:
     runs-on: ubuntu-24.04
     outputs:
       full: ${{ steps.decide.outputs.full }}
+      # The heavy groups this run owes (scripts/lib/fast-tier-plan.mjs): all four outside a fast-tier
+      # PR run; on one, those whose paths the PR touches. Each heavy job's `if` reads it.
+      groups: ${{ steps.decide.outputs.groups }}
+      # The heavy jobs `all-green` may accept as skipped: the groups not owed, and on a fast-tier PR only.
+      skippable: ${{ steps.decide.outputs.skippable }}
     steps:
-      - name: Whole suite or fast tier
+      # Depth 2: a PR's paths are its merge commit's diff against master, the first parent.
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - uses: ./.github/actions/no-nested-ui-repo
+      # The image's own Node: the plan imports only Node builtins, and this job is on every run's
+      # critical path, so it installs nothing and restores no cache.
+      - name: Whole suite, or the fast tier plus the heavy jobs this change owns
         id: decide
         env:
           EVENT: ${{ github.event_name }}
           FAST_TIER: ${{ vars.CI_FAST_TIER }}
           FULL_CI_LABEL: ${{ contains(github.event.pull_request.labels.*.name, 'full-ci') }}
-        run: |
-          set -euo pipefail
-          if [ "$EVENT" = pull_request ] && [ "$FAST_TIER" = 1 ] && [ "$FULL_CI_LABEL" != true ]; then
-            full=false
-          else
-            full=true
-          fi
-          echo "event=$EVENT CI_FAST_TIER=${FAST_TIER:-unset} full-ci label=$FULL_CI_LABEL -> full=$full"
-          echo "full=$full" >> "$GITHUB_OUTPUT"
+        run: node scripts/fast-tier-plan.mjs
 
   # Jobs whose runs-on is the long `vars.CITADEL_MAC_RUNNER` expression may run on
   # the self-hosted Apple Silicon runners (`apple-48gb-metal`, two slots). They are
@@ -355,7 +361,7 @@ jobs:
   # `--features vendored` because the MSVC runner has no OpenSSL (release-agent.yml, build-agent).
   windows-agent:
     needs: [tier, fast-gates, clippy, app-sdk, wasm-rebuild-diff]
-    if: needs.tier.outputs.full == 'true'
+    if: contains(fromJSON(needs.tier.outputs.groups), 'agents')
     name: The Windows agent builds, has no console window, and its Windows code passes its tests
     # The release pipeline's Windows build is the longest observed leg at about 16 minutes; this
     # compiles the agent twice (debug for the tests, release for the shipped binary).
@@ -415,7 +421,7 @@ jobs:
   # compiled a remap flag's home path into its `compiler:` string.
   unix-agents:
     needs: [tier, fast-gates, clippy, app-sdk, wasm-rebuild-diff]
-    if: needs.tier.outputs.full == 'true'
+    if: contains(fromJSON(needs.tier.outputs.groups), 'agents')
     name: The ${{ matrix.target }} agent ships no build-machine home path
     timeout-minutes: 60
     runs-on: ${{ matrix.os }}
@@ -590,7 +596,7 @@ jobs:
         run: node --test scripts/lib/publish-validation-decision.test.mjs
       - name: Preflight derives CI's gates, tiers a change, and plans merge previews correctly
         if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
-        run: node --test scripts/lib/ci-gates.test.mjs scripts/lib/ci-step-coverage.test.mjs scripts/lib/change-tiers.test.mjs scripts/lib/changed-paths.test.mjs scripts/lib/push-remote.test.mjs scripts/lib/prerequisites.test.mjs scripts/lib/ui-test-reads.test.mjs scripts/lib/merge-preview-planning.test.mjs scripts/lib/production-build-gates.test.mjs scripts/lib/preflight-build-first.test.mjs scripts/lib/agent-release-tier.test.mjs
+        run: node --test scripts/lib/ci-gates.test.mjs scripts/lib/ci-step-coverage.test.mjs scripts/lib/change-tiers.test.mjs scripts/lib/changed-paths.test.mjs scripts/lib/push-remote.test.mjs scripts/lib/prerequisites.test.mjs scripts/lib/ui-test-reads.test.mjs scripts/lib/merge-preview-planning.test.mjs scripts/lib/production-build-gates.test.mjs scripts/lib/preflight-build-first.test.mjs scripts/lib/agent-release-tier.test.mjs scripts/lib/fast-tier-plan.test.mjs
       # scripts/compare-ci-commands.mjs proves a job consolidation keeps every check; this holds its
       # inventory to the integration batch script's own --dry-run.
       - name: The CI command inventory expands integration batches as the batch script runs them
@@ -856,6 +862,14 @@ jobs:
         # for the constant-time master-password comparison and never here, and the
         # production server image stopped compiling while every gate stayed green.
         run: node scripts/check-docker-manifest-matches-the-crate.mjs
+
+      - name: Root cargo patches reach every workspace
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        # A [patch] applies only in the workspace that declares it. The wtransport fix went into
+        # the root alone, and the Docker server root and the tenant worker kept the unfixed crate.
+        run: |
+          node --test scripts/lib/cargo-patches.test.mjs
+          node scripts/check-cargo-patches-reach-every-workspace.mjs
 
       - name: LocalDB responses are classified by variant
         if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
@@ -2048,7 +2062,7 @@ jobs:
   # Linux, no Docker, the same setup.
   ui-browser-gates:
     needs: [tier, fast-gates, clippy, app-sdk, wasm-rebuild-diff]
-    if: needs.tier.outputs.full == 'true'
+    if: contains(fromJSON(needs.tier.outputs.groups), 'browser')
     name: UI browser gates, and the vendored document engine
     # The gates summed ~25 minutes as separate jobs, the engine check ~3, and phone onboarding adds a
     # production build (~2) and a WebKit install (~3 cold); this bounds a hang.
@@ -2114,6 +2128,15 @@ jobs:
         if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
         timeout-minutes: 12
         run: npm run check:account-switch
+        env:
+          POLISH_ENGINES: chromium
+        working-directory: citadel-workspaces
+      # The phone's chrome: the connection strip under the open drawer and tooltips, the download row in the
+      # drawer, the agent page's own way back as an installed app, and offline->online heard by the in-page agent.
+      - name: Mobile chrome
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        timeout-minutes: 12
+        run: npm run check:mobile-chrome
         env:
           POLISH_ENGINES: chromium
         working-directory: citadel-workspaces
@@ -2327,10 +2350,10 @@ jobs:
     # gates (~10 min), so every integration leg began at t~27. Starting at t=0 overlaps the two.
     # The cost of a lint-red change is these three legs, not the 55 test legs, which still wait
     # for every cheap gate (and for this job). check-expensive-jobs-wait-for-cheap-ones.mjs
-    # names this job as its one exemption. `tier` is a few seconds with no setup, and gates it
-    # out of the fast tier, where nothing would use the images.
+    # names this job as its one exemption. `tier` is a shallow checkout and a path diff (~20 s),
+    # and gates it out of a fast-tier PR that touches none of the stack's paths.
     needs: [tier]
-    if: needs.tier.outputs.full == 'true'
+    if: contains(fromJSON(needs.tier.outputs.groups), 'stack')
     # The slowest leg is the agent's release compile: 16m43s inside a build that shared four
     # cores with the server's (run 38056778313). This bounds a hang, not performance.
     timeout-minutes: 45
@@ -2620,6 +2643,23 @@ jobs:
         # its budget, and a spec's own dump never ran.
         if: failure()
         run: ./scripts/ci-dump-service-logs.sh test-failure
+      # The dump above is a filtered tail: 120 lines, then greps. The run that needed it most (job
+      # 147934890318, two agents redialling each other in lockstep for 60 s) kept 200 of the agent's
+      # INFO lines and no artifact, so the supervisor's dial decisions and the SDK's crossing
+      # decisions around the stall were gone. The whole log of every service is kept.
+      - name: Keep the full service logs on failure
+        # Each failing spec's are kept by the batch before the next spec takes the stack down; this is
+        # the stack as the batch left it, for a batch step stopped mid-spec.
+        if: failure()
+        run: ./scripts/ci-dump-service-logs.sh full "${{ runner.temp }}/integration-batch/service-logs/as-left"
+      - name: Upload the full service logs on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: service-logs-batch-${{ matrix.batch }}
+          path: ${{ runner.temp }}/integration-batch/service-logs/
+          if-no-files-found: error
+          retention-days: 14
       - name: Upload each spec's channel teardown lines
         # Green runs too: how channels end on a passing spec is the baseline a failing one is read against.
         if: always()
@@ -2806,6 +2846,21 @@ jobs:
         # the integration batches use too.
         if: failure()
         run: ./scripts/ci-dump-service-logs.sh test-failure
+      # The dump above is a filtered tail: 120 lines, then greps. The run that needed it most (job
+      # 147934890318, two agents redialling each other in lockstep for 60 s) kept 200 of the agent's
+      # INFO lines and no artifact, so the supervisor's dial decisions and the SDK's crossing
+      # decisions around the stall were gone. The whole log of every service is kept.
+      - name: Keep the full service logs on failure
+        if: failure()
+        run: ./scripts/ci-dump-service-logs.sh full service-logs
+      - name: Upload the full service logs on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: service-logs-playwright-shard-${{ matrix.shard }}
+          path: service-logs/
+          if-no-files-found: error
+          retention-days: 14
       - name: Upload Playwright Report
         if: failure()
         uses: actions/upload-artifact@v4
@@ -2836,7 +2891,7 @@ jobs:
     # matrix is 87% of it. Gating on every cheap job means a lint-red PR costs
     # ~25 jobs instead of 74.
     needs: [tier, fast-gates, clippy, app-sdk, wasm-rebuild-diff, rust-tests]
-    if: needs.tier.outputs.full == 'true'
+    if: contains(fromJSON(needs.tier.outputs.groups), 'bundle')
     # A hung job otherwise runs to GitHub's 360-minute default: six hours of a
     # runner, and six hours before anyone learns anything. The longest observed
     # here is 26m; this is generous headroom over it, not a target.
@@ -3699,16 +3754,16 @@ jobs:
           RESULTS: ${{ toJSON(needs) }}
           EVENT: ${{ github.event_name }}
           FULL: ${{ needs.tier.outputs.full }}
-          # The jobs the fast tier skips. A skip is accepted for these alone, and only on a
-          # pull_request run that `tier` declared fast; anywhere else a skip is a failure.
-          HEAVY: '["windows-agent","unix-agents","ui-browser-gates","integration-stack","integration-tests","playwright-tests","production-build","production-bundle-browser"]'
+          # The heavy jobs `tier` let this run skip (scripts/lib/fast-tier-plan.mjs): the groups the PR
+          # does not touch, on a fast-tier pull_request run only. Anywhere else a skip is a failure.
+          SKIPPABLE: ${{ needs.tier.outputs.skippable }}
         run: |
           set -euo pipefail
           fast=false
           if [ "$EVENT" = pull_request ] && [ "$FULL" = false ]; then fast=true; fi
           # Name every job that did not succeed, so a red check says which one
           # without anybody opening thirteen logs.
-          bad=$(printf '%s' "$RESULTS" | jq -r --argjson heavy "$HEAVY" --argjson fast "$fast" 'to_entries[]
+          bad=$(printf '%s' "$RESULTS" | jq -r --argjson heavy "$SKIPPABLE" --argjson fast "$fast" 'to_entries[]
             | select(.value.result != "success")
             | select(($fast and .value.result == "skipped" and (.key as $k | $heavy | index($k) != null)) | not)
             | "\(.key)=\(.value.result)"')

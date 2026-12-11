@@ -7,7 +7,8 @@
  * chat tab's panel would build the workspace server's transport. Beside it, from 768px up, a
  * stand-in for the app's sidebar at its shipped width (16rem), so the chat gets the width it gets
  * in the app. The check opens the document from its message, as a person does. `?theme=dark` and
- * `?motion=lite` set what the app's settings set.
+ * `?motion=lite` set what the app's settings set. `?room=deep` is a room four levels down with a long
+ * name and a dozen members: the header at its fullest.
  *
  * A second document is shared earlier in the channel, and the account's Recent list is kept in
  * sessionStorage (harness-recent-store.js), so a reload signs out and back in on the same agent.
@@ -51,16 +52,24 @@ if (params.get('motion') === 'lite') document.documentElement.classList.add('lit
 /** The app's sidebar is a sheet below 768px (use-mobile.tsx), so the chat is the whole width there. */
 const WITH_SIDEBAR = window.innerWidth >= 768;
 const ROSTER = [{ username: 'me', displayName: 'Me', online: true }, { username: 'ada', displayName: 'Ada Lovelace', online: true }];
-const ROOM = { id: 'harness-node', name: 'Engine room' };
+const DEEP = params.get('room') === 'deep';
+const ROOM = { id: 'harness-node', name: DEEP ? 'Platform Reliability and Infrastructure Engineering Working Group' : 'Engine room' };
+/** The levels above the room, top first, as a workspace with several names them. */
+const ABOVE = DEEP ? ['Analytical research', 'Engines and mechanisms', 'Difference engine'] : [];
 const CHAT_APP = 'harness.chat';
 const STATE = {
   members: {}, currentUser: { id: 'me', username: 'me', name: 'Me' }, treeSchema: null, loading: { workspace: false, members: false, nodes: false },
   workspace: { id: 'w', name: 'Analytical Engines' },
-  nodes: { [ROOM.id]: {
-    id: ROOM.id, parent_id: WORKSPACE_ROOT_ID, entity_type: { Child: 'Room' }, depth: 0, name: ROOM.name, description: '', owner_id: '', members: [], children: [],
+  nodes: Object.fromEntries([...ABOVE.map((name, i) => ({ id: `above-${i}`, name })), ROOM].map((node, depth, path) => [node.id, {
+    id: node.id, parent_id: path[depth - 1]?.id ?? WORKSPACE_ROOT_ID, entity_type: { Child: 'Room' }, depth, name: node.name, description: '', owner_id: '', members: [], children: [],
     mdx_content: '', mdx_content_hash: null, rules: null, chat_enabled: true, chat_channel_id: 'harness-channel', default_permissions: {},
     metadata: [], allowed_child_types: [], is_default: false, created_at: 0n, updated_at: 0n,
-  } },
+  }])),
+};
+/** The room's members as useDomainMembers hands them to the header. */
+const MEMBERS = {
+  members: Array.from({ length: DEEP ? 12 : 2 }, (_, i) => ({ id: `m${i}`, username: `m${i}`, displayName: `Member ${i + 1}`, isOnline: true, banned: false, createdAt: 0, updatedAt: 0 })),
+  isLoadingMembers: false, membersUnavailable: false, membersHidden: false,
 };
 const PICTURES = memoryPicturePlan(memoryPictures(), { kind: 'page', nodeId: 'doc-dock-harness' });
 
@@ -110,7 +119,7 @@ function DocDock() {
       <div className="min-h-0 min-w-0 flex-1">
         <div aria-hidden="true" style={{ height: '3.5rem' }} className="border-b border-border bg-muted" data-testid="top-bar-stand-in" />
         <MemoryRouter><WorkspaceProvider state={STATE}><PermissionsProvider><ConfirmDialogProvider><TooltipProvider>
-          <OfficeLayout title={ROOM.name} nodeId={ROOM.id} isEditing={false} onEditToggle={() => {}} canEdit>
+          <OfficeLayout title={ROOM.name} nodeId={ROOM.id} roster={MEMBERS} isEditing={false} onEditToggle={() => {}} canEdit>
             <NodeTabs model={tabs} contentView={<p>The room's page.</p>} chatChannelId={null} nodeId={ROOM.id} roomName={ROOM.name} currentUserId="me" currentUserName="Me"
               currentUserCid={1n} rules={null} onAdd={() => {}} appPanel={() => (
                 <ChatPane headerCarriesRecent={false} transport={transport} pause={null} header={(status) => <NodeChatHeader roster={ROSTER} typing={[]} rules={null} documentShown={status.documentShown} />}
