@@ -19,7 +19,7 @@ where
 {
     /// Re-queues `rows` (in id order) for `to` under fresh ids above `floor`.
     /// Returns the first new id, or None when nothing moved.
-    async fn move_rows(
+    pub(crate) async fn move_rows(
         &self,
         rows: Vec<M>,
         to: M::PeerId,

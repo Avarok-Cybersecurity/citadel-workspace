@@ -7,6 +7,7 @@
 #![allow(dead_code)]
 
 pub mod accounts;
+pub mod numbered;
 pub mod pair;
 pub mod switch;
 

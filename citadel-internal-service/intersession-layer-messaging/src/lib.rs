@@ -36,6 +36,7 @@ pub mod options;
 pub mod queues;
 mod renumber;
 mod sent_through;
+mod settle;
 mod skip;
 mod wire_path;
 
@@ -52,6 +53,7 @@ pub use frame::{
 };
 pub use negotiation::{PIGGYBACK_ACK_EVERY, PIGGYBACK_ACK_WINDOW};
 pub use options::IlmOptions;
+pub use settle::STORE_IS_BEHIND;
 #[cfg(feature = "testing")]
 pub mod message_tracker;
 #[cfg(not(feature = "testing"))]
@@ -542,6 +544,7 @@ where
             inbound_queued: Arc::new(AtomicUsize::new(0)),
         };
 
+        this.settle().await?;
         this.spawn_background_tasks(poll_inbound_rx, poll_outbound_rx);
 
         Ok(this)
@@ -1299,7 +1302,8 @@ where
                         } else {
                             // Nudge the inbound loop instead: the gap this one
                             // is waiting behind may have just been filled by the
-                            // message that arrived before it.
+                            // message that arrived before it, or be none (settle.rs).
+                            self.resume_at(msg.source_id(), msg.message_id()).await;
                             log::debug!(target: "ism", "Held msg_id={} from {} re-arrived; re-examining the inbound queue", msg.message_id(), msg.source_id());
                             if self.poll_inbound_tx.send(()).is_err() {
                                 log::warn!(target: "ism", "Failed to send poll signal for inbound messages");
