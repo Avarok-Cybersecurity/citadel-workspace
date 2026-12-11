@@ -476,7 +476,7 @@ async function runTest(): Promise<boolean> {
             // permission error, a timeout) also left them at `false` with no
             // way to tell it apart from a real depth bug.
             const isSchemaViolation =
-              moveToRootResult.error?.includes('not allowed under parent type') ?? false;
+              moveToRootResult.error?.includes('is not allowed inside that') ?? false;
             results.schemaRefusedOrDepthRecalculated = isSchemaViolation;
             if (isSchemaViolation) {
               console.log(`  Move correctly rejected by schema: ${moveToRootResult.error}`);
@@ -549,7 +549,7 @@ async function runTest(): Promise<boolean> {
         // written `true`, which is what previously made a refused move
         // indistinguishable from a verified one in the summary.
         const isSchemaViolation =
-          moveOfficeResult.error?.includes('not allowed under parent type') ?? false;
+          moveOfficeResult.error?.includes('is not allowed inside that') ?? false;
         if (isSchemaViolation) {
           console.log(`  Move correctly rejected by schema: ${moveOfficeResult.error}`);
           console.log(`  SKIP: office-nesting cases need a schema that allows Office under Office`);

@@ -476,10 +476,10 @@ export async function createOfficeViaUI(
 }
 
 /**
- * Call right after clicking "Add Child". A parent whose schema allows more than one child type
+ * Call right after clicking the menu's "Add space". A parent whose levels go by more than one name
  * first asks which to add, in a dialog of its own that is easy to mistake for the create form;
- * this picks `childType` there. Type names are the schema's, which admins may rename; the suites
- * run on the default template (Workspace -> Office -> Office | Room).
+ * this picks `childType` there. On the default template every level is a "Space", so nothing is
+ * asked and the first type the schema allows is created.
  */
 export async function pickChildTypeIfAsked(page: Page, childType: string): Promise<void> {
   const picker = page.locator('[data-testid="child-type-picker"]');
