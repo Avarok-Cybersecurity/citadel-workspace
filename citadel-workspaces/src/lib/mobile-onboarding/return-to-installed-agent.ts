@@ -13,8 +13,10 @@ import { keepMirrored, type InstalledAgentWriter, type MirrorSteps } from './ins
 
 export interface PageReturnSteps extends MirrorSteps, SignInSteps {
   readonly inPage: InPageAgent;
-  /** The installed agent, through the page's client, which sends nothing else yet. */
+  /** The installed agent, through the client just opened, which sends nothing else yet. */
   readonly installed: HandoverPort;
+  /** The same through the page's client from then on, whichever socket that is: what is mirrored. */
+  readonly boundAgent: HandoverPort;
 }
 
 /** Whether the browser has anything newer is unknown, so nothing may be sent. */
@@ -47,7 +49,7 @@ export async function returnThisPage(steps: PageReturnSteps): Promise<InstalledA
       return null;
     }
     if (back.kind === 'given-back') await untilSignedIn(steps.installed, back.written, steps);
-    return keepMirrored(steps.installed, standby, back.lease, 0, steps);
+    return keepMirrored(steps.boundAgent, standby, back.lease, 0, steps);
   } catch (error: unknown) {
     standby.close('the accounts did not go back');
     throw error;

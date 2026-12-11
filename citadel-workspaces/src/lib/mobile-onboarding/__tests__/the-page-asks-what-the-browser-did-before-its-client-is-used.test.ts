@@ -5,7 +5,12 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AgentTransport, HandoverPort, InPageAgent, InternalServiceRequest, InternalServiceResponse, StandbyAgent, WriterLease } from 'citadel-internal-service-wasm-client';
+import type { WorkspaceClient } from 'citadel-workspace-client-ts';
 import { letGoOfTheInstalledAgent, openClientOnThisPage, pinTransport, stopWatchingForInstalledAgent, type PageClient } from '../resolve-agent-transport';
+import { mirrorStatus } from '../mirror-status';
+import { transportReadiness } from '../transport-readiness';
+import { websocketService } from '../../websocket-service';
+import { MIRROR_INSTALLED_AGENT_EVERY_MS } from '../in-page-agent';
 import { provideMobileSeam, resetMobileSeamsForTests } from '../lane-seams';
 
 const toasts: string[] = vi.hoisted((): string[] => []);
@@ -82,6 +87,23 @@ describe('a page that finds the installed agent', () => {
     log.length = 0;
     await opened();
     expect(log.filter((l: string): boolean => l.startsWith('browser GetWriterLease'))).toEqual([]);
+  });
+
+  it('goes on copying from the socket the page is on now, after the first one went away', async () => {
+    await opened();
+    await vi.waitFor((): void => expect(log).toContain('browser ImportAccountRecords'));
+    // Stand-in: the service's client is a WASM connection; only which one is asked matters here.
+    const next: unknown = { sendDirectToInternalService: async (r: InternalServiceRequest): Promise<void> => { log.push(`next socket ${Object.keys(r)[0]}`); } };
+    vi.spyOn(websocketService, 'client', 'get').mockReturnValue(next as WorkspaceClient);
+    transportReadiness.ready('loopback');
+    transportReadiness.selecting();
+    expect(mirrorStatus.get().kind).toBe('idle');
+    log.length = 0;
+    vi.useFakeTimers();
+    transportReadiness.ready('loopback');
+    await vi.advanceTimersByTimeAsync(MIRROR_INSTALLED_AGENT_EVERY_MS);
+    vi.useRealTimers();
+    expect(log).toEqual(['next socket ExportAccountRecords']);
   });
 
   it('runs the browser’s agent, and says so, where the installed one refuses', async () => {
