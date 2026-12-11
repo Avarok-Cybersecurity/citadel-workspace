@@ -25,8 +25,8 @@ describe('which simulator a name means', () => {
 
 describe('a plan that cannot be run is refused before a simulator boots', () => {
   it('accepts the plans that ship', () => {
-    for (const name of ['chat-keyboard.plan.json', 'chat-keyboard-landscape.plan.json']) {
-      const plan: unknown = JSON.parse(readFileSync(resolve(__dirname, '..', 'ios-driver', name), 'utf8').replace(/\$\{ORIGIN\}/g, 'http://127.0.0.1:1'));
+    for (const name of ['typing-first.plan.json', 'typing-first-landscape.plan.json', 'field-above-keyboard.plan.json']) {
+      const plan: unknown = JSON.parse(readFileSync(resolve(__dirname, '..', 'ios-driver', name), 'utf8').replace(/\$\{(ORIGIN|URL)\}/g, 'http://127.0.0.1:1').replace(/\$\{\w+\}/g, 'x'));
       expect(planProblems(plan), name).toEqual([]);
     }
   });
@@ -73,6 +73,11 @@ describe('what the keyboard covers', () => {
     const frames = { Box: box(358, 44), Send: box(358, 44), Last: box(137, 56), Head: box(158, 47) };
     expect(runProblems(plan, [result(frames)])[0]).toMatch(/"Last" is hidden/);
     expect(runProblems({ steps: [up] }, [result(frames)])).toEqual([]);
+  });
+  it('fails a row that should have stepped aside and is still there', () => {
+    const plan = { steps: [{ frames: ['Send'], name: 'up', gone: ['Notifications'] }] };
+    expect(runProblems(plan, [result({ Send: box(358, 44) }, { present: ['Notifications'] })])[0]).toMatch(/"Notifications" is still on the page/);
+    expect(runProblems(plan, [result({ Send: box(358, 44) }, { present: [] })])).toEqual([]);
   });
   it('does not call it proved when no keyboard came up', () => {
     const problems: string[] = runProblems({ steps: [up] }, [result({ Box: box(358, 44), Send: box(358, 44), Last: box(250, 90) }, { keyboard: null, keyboardBar: null })]);

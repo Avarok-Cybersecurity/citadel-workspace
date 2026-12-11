@@ -71,6 +71,7 @@ export function runProblems(plan, results) {
     const frames = result.frames ?? {};
     framesByName.set(step.name, frames);
     for (const missing of result.missing ?? []) problems.push(`${at}: nothing on the page is called "${missing}"`);
+    for (const present of result.present ?? []) problems.push(`${at}: "${present}" is still on the page`);
     const line = coverLine(result);
     const wantsKeyboard = (step.clearOfKeyboard ?? []).length > 0;
     if (wantsKeyboard && line === null) problems.push(`${at}: no keyboard was on screen, so nothing was proved about it`);

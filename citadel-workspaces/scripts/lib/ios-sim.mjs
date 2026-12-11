@@ -4,6 +4,8 @@
  * What is decided from the answers is in ios-plan.mjs.
  */
 import { execFileSync } from 'node:child_process';
+import { existsSync, readdirSync, rmSync } from 'node:fs';
+import { join } from 'node:path';
 import { explainUnreachable, pickDevice } from './ios-plan.mjs';
 
 export const simctl = (...args) => execFileSync('xcrun', ['simctl', ...args], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
@@ -76,6 +78,23 @@ export function useSoftwareKeyboard(udid) {
     else if (before === undefined) editDevicePreferences(`plutil -remove ${key} "$f"`);
     else editDevicePreferences(`plutil -replace ${key} -bool YES "$f"`);
   };
+}
+
+/**
+ * Safari as a person finds it: closed, with no tabs kept from earlier runs. Every `open` is a new tab,
+ * and a second tab gives a landscape phone a tab strip that takes about 40 points from the page.
+ * Only Safari's own list of open tabs inside the simulator is removed.
+ */
+export function forgetSafariTabs(udid) {
+  try { simctl('terminate', udid, 'com.apple.mobilesafari'); } catch { /* it was not running */ }
+  const data = simctl('get_app_container', udid, 'com.apple.mobilesafari', 'data').trim();
+  // iOS 18 keeps the list in Safari's own container, iOS 27 in the simulated device's Library.
+  for (const folder of [join(data, 'Library', 'Safari'), join(data.split('/data/Containers/')[0], 'data', 'Library', 'Safari')]) {
+    if (!existsSync(folder)) continue;
+    for (const name of readdirSync(folder)) {
+      if (/^(SafariTabs|BrowserState)\.db/.test(name)) rmSync(join(folder, name), { force: true });
+    }
+  }
 }
 
 /** Boots the simulator if it is not running, and shuts it down afterwards unless it was, or `keep`. */

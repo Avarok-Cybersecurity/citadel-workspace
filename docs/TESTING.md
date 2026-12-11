@@ -402,7 +402,7 @@ simulator with `xcodebuild`. No signing, no account, nothing downloaded. It is n
 
 ```bash
 cd citadel-workspaces
-node scripts/ios-safari-drive.mjs --device "iPhone 17 Pro" --plan scripts/ios-driver/chat-keyboard.plan.json --set ORIGIN=http://127.0.0.1:5291 --out ./ios-drive
+node scripts/ios-safari-drive.mjs --device "iPhone 17 Pro" --plan my.plan.json --set ORIGIN=http://127.0.0.1:5291 --out ./ios-drive
 ```
 
 - Steps: `open`, `waitFor`, `tap`, `type`, `scroll`, `rotate`, `keyboard` (`shown` or `hide`),
@@ -417,16 +417,37 @@ node scripts/ios-safari-drive.mjs --device "iPhone 17 Pro" --plan scripts/ios-dr
   script turns that off for the one simulator (`ConnectHardwareKeyboard`, a preference of the
   Simulator app) and puts back what was there. On iOS 18 the keys also stay parked below the screen
   until a key is pressed; `keyboard: shown` types one character and deletes it to bring them up.
-- The two plans that ship are for the harness's `app-channel` page, which runs the app's own
-  keyboard handling. Start the harness from a second terminal and pass the origin it prints.
-- Known limits. Every `open` is a new Safari tab; after a few runs a landscape phone shows a tab
-  strip that takes about 40 points from the page. Photographs of a landscape screen are turned
-  upright. A step cannot read the page's own state, only what accessibility reports.
-- What it found on its first run, on the harness chat (dark, default look): portrait passes on the
-  iPhone 17 Pro. On the iPhone SE (iOS 18.2) the headers leave the message list about 25 points with
-  the keyboard up, so the last message is not in view, and the list is blank after the keyboard
-  closes. In landscape the keyboard covers the message box on both phones (wholly on the 17 Pro, by
-  24 points on the SE). `chat-keyboard-landscape.plan.json` fails until that is fixed.
+- Each run starts Safari with no tabs kept from earlier runs (only Safari's own list of open tabs
+  inside the simulator is removed), so the page is in the one tab a person would have.
+- A harness page says what a driver cannot otherwise learn: `?watch=<selector>` adds a line only
+  accessibility reads, with that scroller's position, the visual and layout viewport heights and
+  whether the app judges the keyboard open. A `list` step prints it.
+- Known limits. A step cannot read the page's own state, only what accessibility reports. Photographs
+  of a landscape screen are turned upright. A step can take a minute when Safari does not go idle.
+  Open in portrait and rotate afterwards: a page opened on its side did not take the focus on a tap.
+
+### What typing on a phone must look like
+
+While the software keyboard is open on a touch device and the message box has the focus, the
+conversation comes first (`src/styles/keyboard.css` says what gives way, `src/lib/pwa/keyboard-state.ts`
+when, from measured height): the top bar, a space's rules, a tab row and the line under the message
+box step aside and one slim row with the chat's name stays; with very little height (a phone on its
+side) that row goes too and the message box is one compact row. Everything returns when the
+keyboard closes. Three plans prove it in Safari, and `check:mobile-fit` holds the same rule in
+Chromium and WebKit with a driven viewport (`checks-typing-first.mjs`):
+
+```bash
+cd citadel-workspaces
+node scripts/ios-safari-drive.mjs --device "iPhone SE (3rd generation)" --plan scripts/ios-driver/typing-first.plan.json --out ./ios-drive --set ORIGIN=http://127.0.0.1:5291 --set SCENARIO=app-space-chat --set THEME=dark --set "BOX=Message Engine room" --set "NAME=Engine room" --set "LAST=Engine notes, second draft*" --set "AWAY=Keep it about the engine." --set "AWAY2=Kept on the workspace server*"
+```
+
+- `typing-first.plan.json` (upright) and `typing-first-landscape.plan.json`: the message box and Send
+  clear of the keyboard, the last message in view, the rows that step aside gone, and every row back
+  where it was afterwards. The values above are the harness's space chat; a direct chat is
+  `SCENARIO=app-dm` with its own names.
+- `field-above-keyboard.plan.json`: any other field (a form, search) stays above the keyboard:
+  `URL`, `READY` (something on the page), `OPENER` and `OPENER2` (controls to tap first, or any
+  name that is not on the page) and `FIELD`.
 
 ## Troubleshooting
 

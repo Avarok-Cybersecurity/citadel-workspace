@@ -16,7 +16,8 @@
  *   { "rotate": "portrait" | "landscape" } { "wait": <seconds> }  { "shot": "<name>" }
  *   { "list": true }                       print what the page calls its things, to write a plan from
  *   { "frames": ["<element>", ...], "name": "<name>",
- *     "clearOfKeyboard": [...], "visible": [...], "below": "<element>", "sameAs": "<earlier name>" }
+ *     "clearOfKeyboard": [...], "visible": [...], "below": "<element>", "gone": [...],
+ *     "sameAs": "<earlier name>" }
  * An <element> is what a person would call it: its accessibility label (aria-label, or its text),
  * a field's placeholder, or its value; a trailing * matches the start. "timeout" (seconds) and
  * "optional" apply to any step. ${NAME} in a plan is filled from --set NAME=value.
@@ -32,7 +33,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { coverLine, planProblems, runProblems } from './lib/ios-plan.mjs';
-import { findDevice, requireReachable, useSoftwareKeyboard, withSimulator } from './lib/ios-sim.mjs';
+import { findDevice, forgetSafariTabs, requireReachable, useSoftwareKeyboard, withSimulator } from './lib/ios-sim.mjs';
 
 const PROJECT = join(dirname(fileURLToPath(import.meta.url)), 'ios-driver', 'SafariDriver.xcodeproj');
 const USAGE = 'usage: ios-safari-drive.mjs --device "<name>" [--runtime "iOS 18.2"] --plan <file.json> --out <dir> [--set NAME=value ...] [--derived <dir>] [--keep]';
@@ -85,6 +86,7 @@ try {
   await withSimulator(device, options.keep, async () => {
     const built = xcodebuild('build-for-testing', device.udid, derived, {});
     if (!built.ok) throw new Error(`the driver did not build (is Xcode's iOS simulator SDK installed?):\n${built.tail}`);
+    forgetSafariTabs(device.udid);
     const ran = xcodebuild('test-without-building', device.udid, derived, { TEST_RUNNER_IOS_DRIVE_PLAN: planFile });
     try { results = JSON.parse(readFileSync(join(out, 'result.json'), 'utf8')); }
     catch { throw new Error(`the driver ran no step${ran.tail === '' ? '' : `:\n${ran.tail}`}`); }

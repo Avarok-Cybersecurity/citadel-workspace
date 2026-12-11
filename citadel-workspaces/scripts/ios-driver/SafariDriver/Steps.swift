@@ -108,6 +108,7 @@ final class StepRunner {
             }
             result.frames = boxes
             result.missing = missing
+            result.present = (step.gone ?? []).filter { find($0).exists }
             result.screen = Box(safari.windows.firstMatch.frame)
             result.keyboard = keyboardBox()
             result.keyboardBar = keyboardBarBox()

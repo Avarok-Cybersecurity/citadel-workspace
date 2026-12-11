@@ -38,6 +38,7 @@ struct Step: Decodable {
     var rotate: String?
     var shot: String?
     var frames: [String]?
+    var gone: [String]?
     var keyboard: String?
     var list: Bool?
     var name: String?
@@ -59,6 +60,7 @@ struct StepResult: Encodable {
     var keyboardBar: Box?
     var frames: [String: Box]?
     var missing: [String]?
+    var present: [String]?
     var pageTexts: Int?
     var labels: [String]?
 }
