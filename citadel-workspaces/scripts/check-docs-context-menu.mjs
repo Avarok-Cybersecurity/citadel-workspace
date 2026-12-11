@@ -46,22 +46,23 @@ async function open(context, origin, room) {
 }
 
 const tables = (page) => page.evaluate(() => window.docsHarnessCollab.tables());
-const settled = (page) => page.waitForFunction(() => document.getAnimations().every((a) => a.playState === 'finished' || a.playState === 'idle'), undefined, { timeout: 5000 });
 
 /**
- * The menu, once it has finished opening. Radix mounts it off screen with `animation: none` until it
- * has placed it, so before that there is no animation to wait for: the opening zoom was measured
- * instead (41.8 px: 44 at 95%), and an Escape sent then was lost for good.
+ * The menu, once the open one is placed and has finished its opening zoom. All of it is read from
+ * the page in one go, because between two reads the menu can be a different element: one chosen
+ * from a moment ago is still closing, and a wait that held on to that one passed when it left and
+ * the new one was measured on its first frame (41.8 px: 44 at 95%). Until Radix has placed the new
+ * one it has `animation: none`, so no animation running is not yet an opened menu, and an Escape
+ * sent then is lost for good.
  */
 async function opened(page) {
-  const menu = page.getByTestId('docs-context-menu');
-  await menu.waitFor({ timeout: 5000 });
-  await menu.evaluate((el) => new Promise((placed) => {
-    const look = () => (el.style.animationName === 'none' ? requestAnimationFrame(look) : placed());
-    look();
-  }));
-  await settled(page);
-  return menu;
+  await page.waitForFunction(() => {
+    const [menu, ...others] = document.querySelectorAll('[data-testid="docs-context-menu"]');
+    return menu !== undefined && others.length === 0 && menu.dataset.state === 'open'
+      && menu.style.animationName !== 'none'
+      && menu.getAnimations().every((a) => a.playState === 'finished');
+  }, undefined, { timeout: 5000 });
+  return page.getByTestId('docs-context-menu');
 }
 
 /** Waits until `page`'s first table satisfies `ok`; its last reading either way. */
