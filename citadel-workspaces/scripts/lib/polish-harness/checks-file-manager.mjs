@@ -74,6 +74,17 @@ async function addressBarFits({ page, url, viewport }) {
   assert.ok(current !== null && current.width >= 48, `the current folder's crumb is ${current ? Math.round(current.width) : 0}px wide: its name cannot be read`);
 }
 
+/**
+ * The P2P peer you are browsing is named in full: at 375px the picker was squeezed beside the storage
+ * segments to 47px and read "A..", the one place that says whose files these are.
+ */
+async function peerPickerNamesThePeer({ page, url }) {
+  await openScene(page, url, 'file-manager');
+  const name = page.getByTestId('storage-peer-picker').locator('span').first();
+  const m = await name.evaluate((el) => ({ text: el.textContent, scroll: el.scrollWidth, client: el.clientWidth }));
+  assert.ok(m.scroll <= m.client + 1, `the peer picker shows ${m.client}px of "${m.text}", which needs ${m.scroll}px`);
+}
+
 /** One item inspected: on a wide screen the inspector is a column beside the list, not over it; on a phone, a sheet. */
 async function inspectorLeavesTheListVisible({ page, url, viewport }) {
   await openScene(page, url, 'file-manager-inspector');
@@ -148,6 +159,7 @@ export const FILE_MANAGER_CHECKS = {
     [`axeCleanIn:${scene}`, axeClean(scene)],
   ])),
   fileManagerAddressBarFits: addressBarFits,
+  fileManagerPeerPickerNamesThePeer: peerPickerNamesThePeer,
   fileManagerInspectorLeavesTheListVisible: inspectorLeavesTheListVisible,
   fileManagerContextMenuFits: contextMenuFits,
   fileManagerNewMenuReopensWhileItIsClosing: newMenuReopensWhileItIsClosing,

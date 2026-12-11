@@ -1,0 +1,96 @@
+[package]
+name = "citadel-internal-service-wasm-client"
+version = "0.1.0"
+edition = "2024"
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+# zstd and deflate, NOT brotli: the browser is the path to the cloud relay and
+# turns on piggybacked ACKs and compression for its ILM (see src/traffic.rs),
+# but brotli's encoder took this module from 3.60 MB to 4.63 MB, past the UI's
+# 4 MiB PWA precache limit (citadel-workspaces/vite.config.ts), which fails the
+# UI build. zstd-rs costs ~64 KB gzipped and comes within 1-4% of brotli's
+# ratio on large frames at about 3x the speed. A native peer that also has brotli negotiates the
+# intersection, so it sends a browser zstd or deflate, never brotli.
+citadel-internal-service-connector = { workspace = true, features = ["js", "compression-zstd", "compression-deflate"]}
+citadel-internal-service-types = { workspace = true }
+citadel_io = { workspace = true, default-features = false }
+# The page's ML-DSA-65 check of an app before it runs (src/app_signature.rs): verification is
+# Rust everywhere, never JavaScript. Pure, wasm32-unknown-unknown clean, draws no randomness.
+citadel-app-signature = { workspace = true }
+hex = "0.4"
+# v4 needs a randomness source; on wasm32 that is the JS crypto API, which the
+# "js" feature of getrandom (pulled in transitively) provides.
+uuid = { workspace = true }
+
+# WASM bindings
+wasm-bindgen = "0.2"
+wasm-bindgen-futures = "0.4.37"
+js-sys = "0.3"
+web-sys = { version = "0.3", features = [
+    "console",
+    "WebSocket",
+    "MessageEvent",
+    "CloseEvent",
+    "ErrorEvent",
+] }
+
+# WebSocket support for WASM - using ws_stream_wasm for better WASM compatibility
+ws_stream_wasm = "0.7"
+# url = "2.4"  # Not needed with ws_stream_wasm
+futures = "0.3"
+futures-util = "0.3"
+
+# Async trait support
+async-trait = "0.1"
+
+# Use tokio from citadel_io to avoid version conflicts
+# tokio = { version = "1.0", features = [
+#     "sync",
+#     "time",
+# ], default-features = false }
+
+# Serialization
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+serde-wasm-bindgen = "0.6"
+
+# Error handling
+thiserror = "2.0"
+
+# Logging for debugging
+console_error_panic_hook = "0.1"
+console_log = { version = "1.0", features = ["color"] }
+log = "0.4"
+
+# Static storage
+once_cell = "1.19"
+
+# WASM-specific random number generation
+getrandom = { version = "0.2", features = ["js"] }
+
+# Send wrapper for WASM compatibility
+send_wrapper = "0.6"
+
+# Disable wasm-pack's post-build wasm-opt step. wasm-opt requires
+# binaryen, which wasm-pack downloads from a GitHub release URL at
+# build time:
+#   https://github.com/WebAssembly/binaryen/releases/download/version_117/...
+# That download is a regular network call subject to transient GitHub
+# 5xx / rate-limit failures, and a failure terminates the whole
+# `sync-wasm-client` container with exit 1 — cascading into every
+# integration test failing at "Start Services" with no useful signal.
+# Skipping wasm-opt keeps CI deterministic at the cost of a larger
+# (un-optimised) wasm binary, which is acceptable for the dev/CI
+# pipeline. Production deploys that want the optimised binary can
+# run wasm-opt out-of-band against a pre-fetched binaryen.
+[package.metadata.wasm-pack.profile.release]
+wasm-opt = false
+
+[package.metadata.wasm-pack.profile.dev]
+wasm-opt = false
+
+[package.metadata.wasm-pack.profile.profiling]
+wasm-opt = false

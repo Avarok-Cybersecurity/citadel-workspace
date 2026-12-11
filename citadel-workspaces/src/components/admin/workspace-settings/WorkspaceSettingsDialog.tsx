@@ -71,7 +71,7 @@ export function WorkspaceSettingsDialog({ open, onOpenChange }: WorkspaceSetting
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto" data-testid="workspace-settings-dialog">
+      <DialogContent className="max-w-lg max-h-[calc(var(--app-height,100dvh)*0.9)] overflow-y-auto" data-testid="workspace-settings-dialog">
         <DialogHeader>
           <DialogTitle>Workspace settings</DialogTitle>
           <DialogDescription>Every member sees these in the workspace switcher.</DialogDescription>

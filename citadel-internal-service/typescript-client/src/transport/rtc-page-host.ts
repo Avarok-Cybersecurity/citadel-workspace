@@ -1,0 +1,189 @@
+/**
+ * The page's half of the in-page agent's WebRTC bridge. A dedicated Worker has no
+ * RTCPeerConnection, so the agent's `PortRtcHost` (citadel-internal-service-wasm-agent
+ * `rtc_bridge.rs`) asks this host, over a MessagePort, to hold each peer connection and its
+ * data channels on the page. Channel bytes cross as transferred ArrayBuffers, never copied by
+ * the port.
+ */
+import type {
+    BridgePortLike,
+    DataChannelLike,
+    PageToWorker,
+    PeerConnectionLike,
+    RtcPageHostDeps,
+    WireChannel,
+    WireDescription,
+    WorkerToPage,
+} from './rtc-page-types.js';
+import { field, gatherCandidates, isArrayBuffer, toBrowserCandidate } from './rtc-page-util.js';
+
+/** Labels and the pre-negotiated id the SDK's own page host uses (`wasm_rtc.rs`). */
+const RELIABLE_LABEL = 'citadel';
+const UNRELIABLE_LABEL = 'citadel-udp';
+const UNRELIABLE_ID = 101;
+
+interface Peer {
+    pc: PeerConnectionLike;
+    channels: Map<WireChannel, Promise<DataChannelLike>>;
+}
+
+export class RtcPageHost {
+    private readonly peers = new Map<number, Peer | { failed: string }>();
+
+    constructor(
+        private readonly port: BridgePortLike,
+        private readonly createPeerConnection: RtcPageHostDeps['createPeerConnection'],
+    ) {
+        port.onmessage = (event) => this.receive(event.data as WorkerToPage);
+    }
+
+    /** Closes every peer connection and the port. */
+    close(): void {
+        for (const peer of this.peers.values()) if ('pc' in peer) peer.pc.close();
+        this.peers.clear();
+        this.port.onmessage = null;
+        this.port.close();
+    }
+
+    private post(message: PageToWorker, transfer: ArrayBuffer[] = []): void {
+        this.port.postMessage(message, transfer);
+    }
+
+    private receive(message: WorkerToPage): void {
+        switch (message.op) {
+            case 'create':
+                return this.create(message);
+            case 'offer':
+            case 'accept':
+            case 'answer':
+            case 'open':
+                return void this.answer(message.id, () => this.respond(message));
+            case 'send':
+                return void this.withChannel(message.peer, message.channel, (dc) => dc.send(message.data));
+            case 'close_channel':
+                return void this.withChannel(message.peer, message.channel, (dc) => dc.close());
+            case 'close':
+                return this.closePeer(message.peer);
+            default:
+                console.warn('[rtc page host] a message outside the bridge', message);
+        }
+    }
+
+    private create(m: Extract<WorkerToPage, { op: 'create' }>): void {
+        let pc: PeerConnectionLike;
+        try {
+            pc = this.createPeerConnection({
+                iceServers: m.ice_servers.map((s) => ({
+                    urls: s.urls,
+                    ...(s.username === null ? {} : { username: s.username }),
+                    ...(s.credential === null ? {} : { credential: s.credential }),
+                })),
+            });
+        } catch (err) {
+            this.peers.set(m.peer, { failed: `this page cannot create a peer connection: ${String(err)}` });
+            return;
+        }
+        const channels = new Map<WireChannel, Promise<DataChannelLike>>();
+        if (m.role === 'initiator') {
+            channels.set('reliable', Promise.resolve(this.forward(m.peer, 'reliable', pc.createDataChannel(RELIABLE_LABEL, { ordered: true }))));
+        } else {
+            channels.set('reliable', new Promise((resolve) => pc.addEventListener('datachannel', (event) => {
+                const dc = field(event, 'channel') as DataChannelLike;
+                resolve(this.forward(m.peer, 'reliable', dc));
+            })));
+        }
+        if (m.unreliable) {
+            const dc = pc.createDataChannel(UNRELIABLE_LABEL, { ordered: false, maxRetransmits: 0, negotiated: true, id: UNRELIABLE_ID });
+            channels.set('unreliable', Promise.resolve(this.forward(m.peer, 'unreliable', dc)));
+        }
+        this.peers.set(m.peer, { pc, channels });
+    }
+
+    /** Every message, error and close on `dc`, to the worker; the bytes are transferred. */
+    private forward(peer: number, channel: WireChannel, dc: DataChannelLike): DataChannelLike {
+        dc.binaryType = 'arraybuffer';
+        dc.addEventListener('message', (event) => {
+            const data = field(event, 'data');
+            if (isArrayBuffer(data)) this.post({ kind: 'message', peer, channel, data }, [data]);
+        });
+        dc.addEventListener('close', () => this.post({ kind: 'closed', peer, channel }));
+        dc.addEventListener('error', () => this.post({ kind: 'error', peer, channel, reason: 'DataChannel error' }));
+        return dc;
+    }
+
+    private peer(id: number): Peer {
+        const peer = this.peers.get(id);
+        if (peer === undefined) throw new Error(`no peer connection ${id} on this page`);
+        if ('failed' in peer) throw new Error(peer.failed);
+        return peer;
+    }
+
+    private async answer(id: number, run: () => Promise<WireDescription | null>): Promise<void> {
+        try {
+            this.post({ kind: 'reply', id, error: null, description: await run() });
+        } catch (err) {
+            this.post({ kind: 'reply', id, error: err instanceof Error ? err.message : String(err), description: null });
+        }
+    }
+
+    private async respond(m: Extract<WorkerToPage, { op: 'offer' | 'accept' | 'answer' | 'open' }>): Promise<WireDescription | null> {
+        const { pc, channels } = this.peer(m.peer);
+        switch (m.op) {
+            case 'offer': {
+                const offer = await pc.createOffer();
+                const gathered = gatherCandidates(pc);
+                await pc.setLocalDescription({ type: 'offer', sdp: offer.sdp ?? '' });
+                return { sdp: offer.sdp ?? '', ice_candidates: await gathered };
+            }
+            case 'accept': {
+                const gathered = gatherCandidates(pc);
+                await pc.setRemoteDescription({ type: 'offer', sdp: m.offer.sdp });
+                for (const c of m.offer.ice_candidates) await pc.addIceCandidate(toBrowserCandidate(c));
+                const answer = await pc.createAnswer();
+                await pc.setLocalDescription({ type: 'answer', sdp: answer.sdp ?? '' });
+                return { sdp: answer.sdp ?? '', ice_candidates: await gathered };
+            }
+            case 'answer': {
+                await pc.setRemoteDescription({ type: 'answer', sdp: m.answer.sdp });
+                for (const c of m.answer.ice_candidates) await pc.addIceCandidate(toBrowserCandidate(c));
+                return null;
+            }
+            case 'open': {
+                const dc = channels.get(m.channel);
+                if (dc === undefined) throw new Error(`no ${m.channel} channel on peer connection ${m.peer}`);
+                await opened(pc, await dc);
+                return null;
+            }
+        }
+    }
+
+    private async withChannel(peer: number, channel: WireChannel, act: (dc: DataChannelLike) => void): Promise<void> {
+        const found = this.peers.get(peer);
+        const dc = found !== undefined && 'pc' in found ? found.channels.get(channel) : undefined;
+        if (dc === undefined) return;
+        try {
+            act(await dc);
+        } catch (err) {
+            this.post({ kind: 'error', peer, channel, reason: String(err) });
+        }
+    }
+
+    private closePeer(id: number): void {
+        const peer = this.peers.get(id);
+        this.peers.delete(id);
+        if (peer !== undefined && 'pc' in peer) peer.pc.close();
+    }
+}
+
+/** Resolves once `dc` is open; rejects if it closes or the connection fails first. */
+function opened(pc: PeerConnectionLike, dc: DataChannelLike): Promise<void> {
+    if (dc.readyState === 'open') return Promise.resolve();
+    return new Promise((resolve, reject) => {
+        dc.addEventListener('open', () => resolve());
+        dc.addEventListener('close', () => reject(new Error('the data channel closed before it opened')));
+        dc.addEventListener('error', () => reject(new Error('the data channel failed before it opened')));
+        pc.addEventListener('connectionstatechange', () => {
+            if (pc.connectionState === 'failed') reject(new Error('the peer connection failed (ICE found no path)'));
+        });
+    });
+}

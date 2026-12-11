@@ -193,7 +193,7 @@ export const Landing: () => JSX.Element = (): JSX.Element => {
 
           <CreateWorkspaceCta />
           <SignedOutNotice store={BROWSER_ONBOARDING_STORE} />
-          <div className="mt-6 flex items-center gap-4">
+          <div className="mt-6 flex flex-wrap items-center gap-x-4 gap-y-1">
             <ManageAccountsButton />
             <div className="w-[1px] h-4 bg-border" />
             <Button

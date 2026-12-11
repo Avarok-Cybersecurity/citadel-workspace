@@ -1,0 +1,50 @@
+[package]
+name = "citadel-internal-service-wasm-agent"
+version = "0.1.0"
+edition = "2021"
+description = "The Citadel agent compiled to wasm32-unknown-unknown, hosted in a dedicated Web Worker (docs/IN-PAGE-AGENT.md)"
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+# The envelope and configuration are pure and target-independent, so they are tested
+# natively; everything that touches the Worker is wasm32-only.
+[dependencies]
+serde = { workspace = true }
+serde_json = "1"
+citadel-internal-service = { workspace = true }
+citadel-internal-service-types = { workspace = true }
+# The WebRTC bridge's request and channel bookkeeping (src/rtc_core.rs), tested natively.
+tokio = { workspace = true, features = ["sync"] }
+
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+citadel_sdk = { workspace = true, features = ["std", "filesystem"] }
+
+# The E2E's server (examples/e2e_server.rs), native only.
+[target.'cfg(not(target_arch = "wasm32"))'.dev-dependencies]
+citadel-internal-service-test-common = { workspace = true, features = ["default"] }
+tokio = { workspace = true, features = ["rt-multi-thread", "macros"] }
+# The E2E's installed agent (examples/e2e_agent.rs): the kernel on a WebSocket.
+citadel-internal-service-connector = { workspace = true, features = ["websockets"] }
+citadel-internal-service = { workspace = true, features = ["websockets"] }
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+citadel-internal-service = { workspace = true, features = ["js"] }
+citadel_sdk = { workspace = true }
+citadel-internal-service-connector = { workspace = true }
+citadel_io = { workspace = true, default-features = false }
+async-trait = { workspace = true }
+futures = { workspace = true }
+tracing-subscriber = { version = "0.3", default-features = false, features = ["fmt", "registry", "std"] }
+wasm-bindgen = "0.2"
+wasm-bindgen-futures = "0.4"
+js-sys = "0.3"
+serde-wasm-bindgen = "0.6"
+web-sys = { version = "0.3", features = ["console", "DedicatedWorkerGlobalScope", "WorkerGlobalScope", "WorkerLocation", "MessageEvent", "MessagePort"] }
+
+# wasm-pack's post-build wasm-opt downloads binaryen at build time; off, as for the WASM client.
+[package.metadata.wasm-pack.profile.release]
+wasm-opt = false
+
+[package.metadata.wasm-pack.profile.dev]
+wasm-opt = false

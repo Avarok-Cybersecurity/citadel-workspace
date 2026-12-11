@@ -110,6 +110,8 @@ mod apps_call_storage_write;
 pub mod apps_gather;
 #[cfg(test)]
 mod apps_gather_tests;
+/// `SetGroupChatMember`: a group's installs follow who is in it.
+mod apps_group_chat;
 /// The kernel's own writes to a document's required-apps header.
 mod apps_header;
 /// `HostNetGrant`: what an install may reach from the member's machine.

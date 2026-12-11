@@ -1,0 +1,186 @@
+//! Every integration test of citadel-internal-service, in ONE test binary.
+//!
+//! Each file under tests/ used to be its own binary, and each binary linked the agent and the SDK
+//! with their debug info: about 120 copies of the same code. On a hosted ubuntu runner that was
+//! 106 GB of target/ (agent run 47841595659), and the job that added code ran out of disk
+//! (#195, job 146823451805). One binary links them once. nextest still runs every test in a
+//! process of its own, so a test sees no state another left behind.
+//!
+//! A new test file is a `mod` line here (Cargo.toml sets autotests = false, so a file that is not
+//! listed is not compiled; the `listed` test below fails if one is missing).
+
+// The shared test crate, under the name the support modules reach it by (crate::common).
+use citadel_internal_service_test_common as common;
+
+// The support modules, declared once under the names the tests and each other use. Each test
+// uses a part of them, as before, when every file declared them under allow(dead_code).
+#[allow(dead_code)]
+#[path = "agent_mailbox_support/mod.rs"]
+mod agent_mailbox;
+#[allow(dead_code)]
+#[path = "app_session_support/mod.rs"]
+mod app;
+#[allow(dead_code)]
+mod c2s_route_support;
+#[allow(dead_code)]
+mod device_mailbox_support;
+#[allow(dead_code)]
+#[path = "updater_fakes/mod.rs"]
+mod fakes;
+#[allow(dead_code)]
+#[path = "identity_support/mod.rs"]
+mod identity;
+#[allow(dead_code)]
+mod mailbox_support;
+#[allow(dead_code)]
+#[path = "device_pairing_support/mod.rs"]
+mod pairing;
+#[allow(dead_code)]
+#[path = "reconnect_support/mod.rs"]
+mod reconnect;
+#[allow(dead_code)]
+#[path = "server_restart_support/mod.rs"]
+mod restart;
+#[allow(dead_code)]
+#[path = "supervisor_support/mod.rs"]
+mod supervised;
+#[allow(dead_code)]
+#[path = "server_host_support/mod.rs"]
+mod support;
+#[allow(dead_code)]
+// Unix-only (libc on raw socket fds). Its one user, a_call_survives_a_lost_direct_path, is
+// #![cfg(unix)]; as a binary of its own that gate kept this out of the Windows build, and
+// declared here without it, it broke that build (agent check 147257479270).
+#[cfg(unix)]
+#[path = "udp_sockets_support/mod.rs"]
+mod udp_sockets;
+
+// The tests, one module per file.
+mod a_browser_file_is_staged_in_chunks_and_sent;
+mod a_browser_payload_is_removed_when_its_transfer_ends;
+mod a_call_survives_a_lost_direct_path;
+mod a_chat_level_change_reconnects_at_the_new_level;
+mod a_crossed_open_after_registering_keeps_its_channel;
+mod a_device_joins_by_pairing;
+mod a_device_offline_receives_its_mailbox;
+mod a_device_takes_over_as_primary;
+mod a_devices_wake_key_is_certified;
+mod a_dial_after_an_accept_still_connects;
+mod a_dropped_link_tells_its_windows_its_peers_are_gone;
+mod a_give_up_nobody_heard_is_reported;
+mod a_group_invite_waits_for_a_closed_tab;
+mod a_group_passes_on_and_holds_mail;
+mod a_handed_over_account_is_sealed_again_here;
+mod a_key_protected_session_resumes_after_its_server_restarts;
+mod a_member_who_stops_acknowledging_is_woken_once;
+mod a_members_app_grant_is_their_own;
+mod a_peer_disconnect_reaches_both_sessions;
+mod a_peer_the_agent_dials_can_carry_a_call;
+mod a_pulled_file_can_be_sent_on;
+mod a_pulled_file_is_read_into_the_page;
+mod a_recovery_is_admitted_twice;
+mod a_registration_needs_a_recovery_phrase;
+mod a_registration_never_overwrites_another_servers_account;
+mod a_relayed_peers_sign_out_reaches_the_other_side;
+mod a_revfs_key_is_derived_for_an_ipv6_server;
+mod a_revfs_object_opens_after_an_agent_restart;
+mod a_server_link_heals_before_the_agent_signs_in_again;
+mod a_session_lists_the_groups_it_is_in;
+mod a_sign_in_displaces_the_servers_stale_session;
+mod a_sign_out_works_with_the_server_unreachable;
+mod a_signed_in_device_is_listed_before_any_send;
+mod a_simultaneous_open_keeps_one_channel;
+mod account_server_host;
+mod agent_conversation_store;
+mod agent_hosted_ilm;
+mod an_accepted_chat_file_is_read_into_the_page;
+mod an_acceptor_can_join_a_group;
+mod an_account_reports_the_level_it_can_sign_in_at;
+mod an_account_signs_in_after_its_server_restarts;
+mod an_account_with_no_window_is_reachable;
+mod an_agent_messenger_reaches_every_device;
+mod an_agent_signs_in_over_webtransport;
+mod an_app_session_reconnects_under_its_cid;
+mod an_identity_account_pins_its_server;
+mod browser_uploads_use_their_configured_root;
+mod connect_names_its_server;
+mod connection_supervisor;
+mod each_reconnect_attempt_is_told;
+mod every_account_signs_its_p2p_exchanges;
+mod every_device_of_an_account_receives_a_message;
+mod every_gated_request_gets_an_answer;
+mod file_transfer;
+mod group_chat;
+mod group_delivery_after_takeover;
+mod group_membership_after_reconnect;
+mod group_ownership_after_reconnect;
+mod group_stale_membership;
+mod hosted_ilm_survives_a_reconnect;
+mod intra_kernel;
+mod media_open;
+mod multi_window_attach;
+mod multi_window_deregister;
+mod multi_window_fan_out;
+mod native_notices;
+mod only_the_agent_writes_conversation_records;
+mod orphan_sessions;
+mod over_websocket_endpoint;
+mod peer_list;
+mod peer_notifications_are_not_broadcast;
+mod peer_security_level;
+mod peer_turn;
+mod peer_turn_accept;
+mod pq_account_recovery;
+mod pq_sign_in_admission;
+mod pq_sign_in_admission_challenge;
+mod pq_sign_in_challenge;
+mod pq_sign_in_keys;
+mod pq_sign_in_management;
+mod pq_sign_in_password;
+mod pq_sign_in_reconnect;
+mod pq_sign_in_recovery;
+mod pq_sign_in_windows;
+mod psk_retry_after_failure;
+mod regenerating_the_phrase_rekeys_the_files;
+mod send_file_without_a_filesystem_backend;
+mod server_reconnect;
+mod server_still_holds_the_session;
+mod service;
+mod session_takeover;
+mod the_agent_says_which_transfers_it_holds;
+mod the_c2s_suites_hold_on_every_route;
+mod the_phrase_recovers_the_files;
+mod the_phrase_recovers_the_groups;
+mod transfer_ticks_name_their_request;
+mod updater_engine;
+mod updater_install_refusals;
+mod updater_launch_settings;
+mod updater_platforms;
+mod updater_signature;
+mod updater_watchdog;
+
+/// Every file under tests/ is a module above: with autotests off, one left out would silently
+/// never compile, let alone run.
+#[test]
+fn every_test_file_is_listed() {
+    let listed: std::collections::BTreeSet<&str> = include_str!("integration.rs")
+        .lines()
+        .filter_map(|l| l.strip_prefix("mod ").and_then(|l| l.strip_suffix(';')))
+        .collect();
+    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests");
+    let missing: Vec<String> = std::fs::read_dir(&dir)
+        .expect("tests/ is readable")
+        .map(|e| {
+            e.expect("a tests/ entry")
+                .file_name()
+                .to_string_lossy()
+                .into_owned()
+        })
+        .filter_map(|n| n.strip_suffix(".rs").map(str::to_owned))
+        .filter(|n| n != "integration" && !listed.contains(n.as_str()))
+        .collect();
+    assert!(
+        missing.is_empty(),
+        "tests/ files not listed in tests/integration.rs: {missing:?}"
+    );
+}

@@ -5,7 +5,7 @@ import { settled } from './checks-controls.mjs';
  * The node top bar's member group, by bounding box against its SIBLINGS, not only the viewport: a
  * viewport check passes while the group sits on the name (memory: overflow checks miss sibling
  * collisions). Run by check:mobile-fit at 390, 768 and 1280px, with a short name, a long one, a deep
- * trail and tabs moved up into the bar. And every avatar colour's initials, painted, at AA in both
+ * trail; beside real tabs moved up into the bar, by checks-node-bar.mjs. And every avatar colour's initials, painted, at AA in both
  * themes (check:ui-sweep).
  */
 
@@ -15,7 +15,6 @@ const EXPECTED_MODE = {
   'office-header': { 390: 'count', 1280: 'faces' },
   'office-header-short': { 390: 'count', 768: 'faces', 1280: 'faces' },
   'office-header-long': { 390: 'count', 768: 'faces', 1280: 'faces' },
-  'office-header-slot': { 1280: 'faces' },
 };
 export const AVATAR_GROUP_SCENARIOS = Object.keys(EXPECTED_MODE);
 

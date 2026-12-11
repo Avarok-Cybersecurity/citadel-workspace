@@ -22,8 +22,7 @@
 // `workflow_call` from such a workflow.
 //
 // Dependency-free on purpose: the gates job installs nothing (see the js-yaml
-// history in check-ci-job-timeouts.mjs). citadel-agent carries a copy in
-// .github/scripts/ because it routes to the same machine; keep them identical.
+// history in check-ci-job-timeouts.mjs).
 
 export const OPT_IN = "vars.CITADEL_MAC_RUNNER == '1'";
 export const SAME_REPO_GUARD =

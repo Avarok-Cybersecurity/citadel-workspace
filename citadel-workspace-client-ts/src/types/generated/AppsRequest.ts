@@ -23,4 +23,4 @@ instance: string,
 /**
  * Hex sha256 of the route list served.
  */
-routes_digest: string, until_ms: bigint, } } | { "WithdrawService": { install_id: string, instance: string, } } | { "IhttpSend": { from_install_id: string, to: IhttpAddress, frame: Uint8Array, } };
+routes_digest: string, until_ms: bigint, } } | { "WithdrawService": { install_id: string, instance: string, } } | { "IhttpSend": { from_install_id: string, to: IhttpAddress, frame: Uint8Array, } } | { "SetGroupChatMember": { group_id: string, username: string, member: boolean, } };

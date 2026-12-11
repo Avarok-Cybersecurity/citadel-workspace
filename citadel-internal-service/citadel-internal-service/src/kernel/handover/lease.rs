@@ -1,0 +1,88 @@
+//! The writer lease: which agent may write the accounts (docs/AGENT-HANDOVER.md §2). Pure.
+
+use citadel_internal_service_types::{LeaseHolder, WriterLease};
+
+fn generation(lease: Option<WriterLease>) -> u64 {
+    lease.map_or(0, |lease| lease.generation)
+}
+
+/// `me` starts as the writer by itself (the in-page agent starting as the active agent).
+/// Refused, with the lease in the way, while another holder's lease is unexpired.
+pub(crate) fn claim(
+    known: Option<WriterLease>,
+    me: LeaseHolder,
+    now_ms: u64,
+    ttl_ms: u64,
+) -> Result<WriterLease, WriterLease> {
+    match known {
+        Some(held) if held.holder != me && held.expires_at_ms > now_ms => Err(held),
+        _ => Ok(WriterLease {
+            holder: me,
+            generation: generation(known) + 1,
+            expires_at_ms: now_ms.saturating_add(ttl_ms),
+        }),
+    }
+}
+
+/// `me` takes the lease a page hands it. The giver consents, so nothing is refused, and the
+/// new generation is above both sides' so every write after it is newer than any before.
+pub(crate) fn hand_over(
+    known: Option<WriterLease>,
+    incoming: Option<WriterLease>,
+    me: LeaseHolder,
+    now_ms: u64,
+    ttl_ms: u64,
+) -> WriterLease {
+    WriterLease {
+        holder: me,
+        generation: generation(known).max(generation(incoming)) + 1,
+        expires_at_ms: now_ms.saturating_add(ttl_ms),
+    }
+}
+
+/// The lease extended from now, when `me` holds it; `None` when it is not `me`'s to extend.
+pub(crate) fn renew(
+    known: Option<WriterLease>,
+    me: LeaseHolder,
+    now_ms: u64,
+    ttl_ms: u64,
+) -> Option<WriterLease> {
+    known
+        .filter(|lease| lease.holder == me)
+        .map(|lease| WriterLease {
+            expires_at_ms: now_ms.saturating_add(ttl_ms),
+            ..lease
+        })
+}
+
+/// `me` records the writer's lease as a follower (a mirror). A newer generation is followed even
+/// over `me`'s own lease: it was taken by a handover `me`'s page made, or after `me`'s lapsed.
+/// Refused, with the lease in the way, when the incoming one is older than the one known, or
+/// is the same generation held by another agent: following either would make two writers.
+pub(crate) fn follow(
+    known: Option<WriterLease>,
+    incoming: WriterLease,
+) -> Result<WriterLease, WriterLease> {
+    match known {
+        Some(newer) if newer.generation > incoming.generation => Err(newer),
+        Some(same) if same.generation == incoming.generation && same.holder != incoming.holder => {
+            Err(same)
+        }
+        _ => Ok(incoming),
+    }
+}
+
+/// The lease generation `me` writes under, or `None` when another agent is the writer. With no
+/// lease known (an install from before handover existed) the side is the only writer there has
+/// been, at generation 0, below any lease ever taken.
+pub(crate) fn writing_generation(known: Option<WriterLease>, me: LeaseHolder) -> Option<u64> {
+    match known {
+        None => Some(0),
+        Some(lease) if lease.holder == me => Some(lease.generation),
+        Some(_) => None,
+    }
+}
+
+#[cfg(test)]
+#[path = "lease_tests.rs"]
+mod tests;

@@ -5,6 +5,7 @@
  * running apps. Anything not exactly one of these is not one of these.
  */
 import type { AppListing, IhttpFrom } from 'citadel-workspace-client-ts';
+import type { StorageBackend } from '../sdk/generated/StorageBackend';
 import { exactly, isAppListing, isBytes, isString, isStrings, single } from './install-shape';
 
 export type RuntimeAnswer =
@@ -16,18 +17,19 @@ export type RuntimeAnswer =
   | { kind: 'withdrawn'; installId: string; closedStreams: number }
   | { kind: 'ihttp-sent' }
   | { kind: 'ihttp-frame'; from: IhttpFrom; toInstallId: string; frame: Uint8Array }
-  /** An app wrote to a node this person may view: which install, which store, which keys; never a value. */
+  /** An app wrote to a store this person reads: which install, which store, which keys; never a value. */
   | { kind: 'storage-changed'; installId: string; backend: NodeStore; keys: string[] };
 
-/** The stores the server announces writes to: a node's, and one author's on a node. */
-export type NodeStore = { node: { node_id: string } } | { node_authored: { node_id: string; author: string } };
+/** The stores the server announces writes to: a node's, one author's on a node, and a chat install's own (`scope`). */
+export type NodeStore = Extract<StorageBackend, 'scope' | { node: unknown } | { node_authored: unknown }>;
 
 const isU32 = (v: unknown): v is number => typeof v === 'number' && Number.isInteger(v) && v >= 0 && v <= 0xffff_ffff;
 const isU64 = (v: unknown): v is bigint => typeof v === 'bigint' && v >= 0n && v < 2n ** 64n;
 // Undefined as well as null: an Option the wasm client hands over as `None` arrives undefined.
 const optionalListing = (v: unknown): boolean => v === null || v === undefined || isAppListing(v);
 const isNodeStore = (v: unknown): v is NodeStore =>
-  single(v, 'node', (x: unknown) => exactly(x, { node_id: isString }))
+  v === 'scope'
+  || single(v, 'node', (x: unknown) => exactly(x, { node_id: isString }))
   || single(v, 'node_authored', (x: unknown) => exactly(x, { node_id: isString, author: isString }));
 const isFrom = (v: unknown): v is IhttpFrom => exactly(v, { username: isString, cid: isU64, app_id: isString, install_id: isString });
 

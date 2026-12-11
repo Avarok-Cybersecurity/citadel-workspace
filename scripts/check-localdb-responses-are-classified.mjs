@@ -48,7 +48,7 @@ const MESSENGER = join(
 if (!existsSync(MESSENGER)) {
   console.error(
     `FAIL: ${relative(ROOT, MESSENGER)} is not present, so this gate examined nothing.\n` +
-      'Run `git submodule update --init --recursive` first. Passing here would mean\n' +
+      'Restore it with `git checkout HEAD -- citadel-internal-service`. Passing here would mean\n' +
       'reporting a clean bill over a directory that was never opened.',
   );
   process.exit(1);

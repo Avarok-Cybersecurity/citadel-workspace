@@ -5,7 +5,7 @@
 # what lets every integration job refuse an image that was not built from its own checkout:
 #
 #   org.opencontainers.image.revision  the parent commit (what verify-image-revisions.sh reads)
-#   com.avarok.ci.source               sha256 of every repository's HEAD in the checkout,
+#   com.avarok.ci.source               sha256 of the checkout's commit (`ci-stack.sh identity`),
 #                                      so a UI pull request's own commit is covered too
 #   com.avarok.ci.run                  the run that built it; no image crosses runs
 #   com.avarok.ci.backend              sha256 of every repository's HEAD but the UI's: what a

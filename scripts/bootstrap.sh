@@ -16,10 +16,11 @@ if [ "$major" -lt 20 ]; then
   exit 1
 fi
 
-git submodule update --init --recursive
 npm ci
 
-scripts/place-committed-wasm-glue.sh
+# public/wasm/ is what the page fetches its client from; a bundle built without it answers that
+# address with index.html, and every check that needs the page's agent fails for that reason.
+scripts/place-committed-wasm-glue.sh citadel-workspaces/public/wasm
 (cd citadel-internal-service/typescript-client && npm run build)
 (cd citadel-workspace-client-ts && npm run build)
 

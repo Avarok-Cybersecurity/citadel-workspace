@@ -23,18 +23,15 @@ const workspaces = new Set(
 if (workspaces.size === 0) throw new Error('root package.json declares no workspaces');
 
 /**
- * Both workflow sets, because the submodule's jobs install into the SAME tree.
+ * Every workflow file: agent.yml's and ilm.yml's jobs install into the SAME tree.
  *
- * This read only the parent's own `.github/workflows`, and the submodule's lint
+ * This once read only one repository's `.github/workflows`, while the UI's own lint
  * job carried the exact pattern above — a nested `npm ci` in
  * `citadel-internal-service/typescript-client`, followed two steps later by the
  * compensating `npm install eslint@9.39.2` this file's header describes, plus
  * three `ln -sf` calls putting the unhoisted packages back. It was invisible here
  * for as long as this gate existed, while docs/ROBUSTNESS.md recorded the fix as
  * done.
- *
- * The UI repo's workflows were read here too until the UI was folded into
- * citadel-workspaces/ and its CI into this repository's validate.yml.
  */
 const WORKFLOW_SETS = [{ dir: join(root, '.github', 'workflows'), label: '' }];
 

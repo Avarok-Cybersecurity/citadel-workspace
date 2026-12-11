@@ -11,9 +11,11 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
-import { MoreHorizontal } from 'lucide-react';
+import { MoreVertical } from 'lucide-react';
 import { PAUSE_COPY, pauseExplanation } from '@/lib/p2p-pause/pause-copy';
 import type { PauseView } from '@/components/p2p/hooks/use-peer-pause';
+import { cn } from '@/lib/utils';
+import { ACTIONS_BOX, ACTIONS_ICON } from './sidebar-row-layout';
 
 export interface PeerRowPause {
   status: PauseView;
@@ -22,9 +24,25 @@ export interface PeerRowPause {
   onResume: () => void;
 }
 
-export function PeerRowPauseMenu({ displayName, pause }: { displayName: string; pause: PeerRowPause }): JSX.Element {
+/** Pause or Resume, with what it means: the contact row's menu, and the member row's (MemberActionItems). */
+export function PauseMenuItems({ displayName, pause }: { displayName: string; pause: PeerRowPause }): JSX.Element {
   const paused: boolean = pause.status === 'paused';
   const decided: boolean = pause.status === 'paused' || pause.status === 'active';
+  return decided ? (
+    <>
+      <DropdownMenuItem disabled={pause.busy} onClick={paused ? pause.onResume : pause.onPause}>
+        {paused ? PAUSE_COPY.resume : PAUSE_COPY.pause}
+      </DropdownMenuItem>
+      <p className="max-w-[16rem] px-2 pb-1.5 text-xs text-muted-foreground">
+        {pauseExplanation(displayName, paused ? 'paused' : 'active')}
+      </p>
+    </>
+  ) : (
+    <DropdownMenuItem disabled>{pause.status === 'loading' ? 'Checking…' : PAUSE_COPY.unreadable}</DropdownMenuItem>
+  );
+}
+
+export function PeerRowPauseMenu({ displayName, pause }: { displayName: string; pause: PeerRowPause }): JSX.Element {
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
@@ -32,24 +50,13 @@ export function PeerRowPauseMenu({ displayName, pause }: { displayName: string; 
           type="button"
           aria-label={`Connection options for ${displayName}`}
           data-testid={`peer-row-menu-${displayName}`}
-          className="tap-target absolute right-1 top-1/2 flex h-6 w-6 -translate-y-1/2 items-center justify-center rounded text-muted-foreground hover:bg-surface hover:text-foreground"
+          className={cn(ACTIONS_BOX, 'absolute right-0 top-1/2 flex -translate-y-1/2 items-center justify-center rounded text-foreground hover:bg-surface')}
         >
-          <MoreHorizontal className="h-4 w-4" aria-hidden="true" />
+          <MoreVertical className={ACTIONS_ICON} aria-hidden="true" />
         </button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end">
-        {decided ? (
-          <>
-            <DropdownMenuItem disabled={pause.busy} onClick={paused ? pause.onResume : pause.onPause}>
-              {paused ? PAUSE_COPY.resume : PAUSE_COPY.pause}
-            </DropdownMenuItem>
-            <p className="max-w-[16rem] px-2 pb-1.5 text-xs text-muted-foreground">
-              {pauseExplanation(displayName, paused ? 'paused' : 'active')}
-            </p>
-          </>
-        ) : (
-          <DropdownMenuItem disabled>{pause.status === 'loading' ? 'Checking…' : PAUSE_COPY.unreadable}</DropdownMenuItem>
-        )}
+        <PauseMenuItems displayName={displayName} pause={pause} />
       </DropdownMenuContent>
     </DropdownMenu>
   );

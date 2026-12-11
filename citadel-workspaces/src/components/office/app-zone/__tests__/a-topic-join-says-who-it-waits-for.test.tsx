@@ -9,12 +9,12 @@ import { describe, expect, it } from 'vitest';
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { joinWords, TopicJoinNotice, untilWords } from '../TopicJoinNotice';
 import { offerTopicRetry, showTopicJoin } from '@/lib/citadel-apps/topic-join-store';
-import type { TopicJoin, TopicOwner } from '@/lib/citadel-apps/runtime/topic-rejoin';
+import type { TopicJoin, TopicOwner, WaitReason } from '@/lib/citadel-apps/runtime/topic-rejoin';
 
 const AMY: TopicOwner = { username: 'amy', cid: 5n };
 const DEADLINE: number = Date.UTC(2026, 10, 27, 15, 5);
 type Waiting = Extract<TopicJoin, { kind: 'waiting' }>;
-const wait = (reason: Waiting['reason'], owner: TopicOwner | null, deadlineMs: number | null): Waiting =>
+const wait = <R extends WaitReason>(reason: R, owner: TopicOwner | null, deadlineMs: number | null): Waiting & { readonly reason: R } =>
   ({ kind: 'waiting', reason, owner, wake: deadlineMs === null ? { kind: 'manual' } : { kind: 'auto', deadlineMs } });
 
 describe('a topic join on the page', () => {
@@ -55,7 +55,6 @@ describe('a topic join on the page', () => {
       .toBe(`amy hosts Calendar's live updates and is offline. You will join by yourself if they are back before ${untilWords(DEADLINE)}`);
     expect(joinWords(wait('owner-offline', AMY, null), 'Calendar')).toBe("amy hosts Calendar's live updates and is still offline. Try again once they are back");
     expect(joinWords(wait('refused', AMY, null), 'Calendar')).toBe("amy hosts Calendar's live updates and did not let you in. Ask them to allow you, then try again");
-    expect(joinWords(wait('unavailable', null, null), 'Calendar')).toMatch(/^Calendar's live updates are not available to you here/);
   });
 
   it('never names a member who is not known, nor promises a join nothing will make', () => {
@@ -63,6 +62,12 @@ describe('a topic join on the page', () => {
     expect(words).toBe("Nobody hosting Calendar's live updates has let you in yet. Try again; if it keeps failing, reload the page");
     expect(words).not.toMatch(/member who started it|when they do/);
     expect(joinWords(wait('refused', null, null), 'Calendar')).toBe("The member hosting Calendar's live updates did not let you in. Ask them to allow you, then try again");
+  });
+
+  it('shows nothing for a topic the server does not offer: the app’s changes still arrive by storage', () => {
+    render(<TopicJoinNotice installId="i4" appName="Calendar" />);
+    act(() => showTopicJoin('i4', 'cal', wait('unavailable', null, null)));
+    expect(screen.queryByTestId('topic-join-notice')).toBeNull();
   });
 
   it('another install’s join is not shown here', () => {

@@ -8,20 +8,19 @@
 # once, and each leg loads the result, refusing anything that was not built from the exact
 # checkout it is about to test.
 #
-#   ci-stack.sh identity               the source identity of this checkout, one repo per line
+#   ci-stack.sh identity               the source identity of this checkout
 #   ci-stack.sh build <service> <out>  build one compose service (labelled) and save it to <out>
 #   ci-stack.sh sync-products <out>    run the WASM sync once and capture every file it wrote
 #   ci-stack.sh load <dir>             load what the build jobs saved, prove it, wire compose
 #   ci-stack.sh cache-key <service>    the cache key of a backend image (server, internal-service)
 #   ci-stack.sh reuse <service> <tar> <out>
 #                                      take a cached backend image instead of building it: prove
-#                                      it was built from this checkout's backend repos, restamp
+#                                      it was built from this checkout's backend sources, restamp
 #                                      it for this run, and save it to <out> like `build` does
 #
-# Caching is for the UI repository's CI, whose pull requests never change the Rust: the server
-# and agent images there depend only on the parent and agent commits, yet every run rebuilt them
-# (~17 min on the critical path). A backend image's provenance is the `backend` identity -- every
-# repository in the checkout except the UI, which no backend Dockerfile copies (checked below,
+# Caching is for a change to the UI alone: the server and agent images do not depend on it, yet
+# every run rebuilt them (~17 min on the critical path). A backend image's provenance is the
+# `backend` identity -- everything in the checkout except the UI, which no backend Dockerfile copies (checked below,
 # not assumed). `load` is unchanged: a reused image carries this run's full identity only after
 # `reuse` has proved its backend identity and revision.
 #
@@ -30,7 +29,7 @@
 # every consumer check where an image came from.
 set -euo pipefail
 # A `die` inside a command substitution must end the script, not just the substitution: an
-# identity computed over a checkout missing a submodule would otherwise hash what it found.
+# identity that could not be read would otherwise be hashed as nothing.
 shopt -s inherit_errexit
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -53,55 +52,25 @@ SYNC_MOUNTS=(citadel-internal-service citadel-workspace-client-ts citadel-worksp
 die() { echo "::error::ci-stack: $*" >&2; exit 1; }
 need_env() { [ -n "${!1:-}" ] || die "$1 is not set"; }
 
-# Every repository in the checkout: the parent, then each gitlink recursively. Read from the
-# index (mode 160000), not .gitmodules, which lists a stale entry the tree has no gitlink for.
-repos() {
-  local dir="$1" path
-  echo "$dir"
-  while read -r path; do
-    [ -e "$dir/$path/.git" ] || die "$dir/$path is a submodule of the tree but is not checked out"
-    repos "$dir/$path"
-  done < <(git -C "$dir" ls-files -s | awk '$1 == "160000" { print $4 }')
-}
-
-# The repository list is collected before it is used, never read from `< <(repos .)`: a `die`
-# inside a process substitution is invisible to the caller, so a missing submodule used to
-# print its error and leave the rest of the identity (or the clean check) to carry on without it.
-repo_list() { local list; list="$(repos .)"; printf '%s\n' "$list"; }
-
-identity() {
-  local repo list sha
-  list="$(repo_list)"
-  while read -r repo; do
-    sha="$(git -C "$repo" rev-parse HEAD)"
-    printf '%s %s\n' "${repo#./}" "$sha"
-  done <<< "$list"
-}
+# The whole checkout is one repository (check-folded-dirs-are-not-nested-repos.mjs refuses a
+# submodule), so its commit names every file in it.
+identity() { printf '. %s\n' "$(git rev-parse HEAD)"; }
 
 identity_hash() { identity | sha256sum | cut -d' ' -f1; }
 
-# What the server and agent images are built from: everything but the UI. The UI is a directory
-# of the parent (it was a submodule until it was folded in), so a UI-only commit moves the
-# parent's HEAD; the parent's line is therefore its top-level tree WITHOUT the UI entry, or every
-# UI change would miss the backend image cache.
+# What the server and agent images are built from: everything but the UI. A UI-only commit moves
+# HEAD, so this is the top-level tree WITHOUT the UI entry, or every UI change would miss the
+# backend image cache.
 BACKEND_SERVICES=(server internal-service)
 UI_REPO=citadel-workspaces
 parent_without_ui() { git ls-tree HEAD | awk -F'\t' -v ui="$UI_REPO" '$2 != ui' | sha256sum | cut -d' ' -f1; }
-backend_identity() {
-  identity | awk -v ui="$UI_REPO" '$1 != "." && $1 != ui && index($1, ui "/") != 1'
-  printf '. tree-without-%s %s\n' "$UI_REPO" "$(parent_without_ui)"
-}
+backend_identity() { printf '. tree-without-%s %s\n' "$UI_REPO" "$(parent_without_ui)"; }
 backend_hash() { backend_identity | sha256sum | cut -d' ' -f1; }
 
-# The labels name commits, so the tracked files must BE those commits. Submodule pointers are
-# excluded at each level because each submodule is checked on its own line of `repos`.
+# The labels name the commit, so the tracked files must BE that commit.
 require_clean() {
-  local repo list
-  list="$(repo_list)"
-  while read -r repo; do
-    git -C "$repo" diff --quiet --ignore-submodules=all HEAD \
-      || die "$repo has modified tracked files; an image built or tested here would not be its commit"
-  done <<< "$list"
+  git diff --quiet HEAD \
+    || die "this checkout has modified tracked files; an image built or tested here would not be its commit"
 }
 
 project() { docker compose config --format json | jq -er .name; }
@@ -119,7 +88,7 @@ require_backend() {
   [ -f "$dockerfile" ] || die "$svc's Dockerfile $dockerfile does not exist"
   if grep -Eq "(^|[[:space:]])\./?([[:space:]]|\$)|$UI_REPO" \
       <<<"$(grep -Ei '^[[:space:]]*(COPY|ADD)[[:space:]]' "$dockerfile" | grep -v -- '--from=')"; then
-    die "$dockerfile copies the UI or the whole context; its image is not determined by the backend repos"
+    die "$dockerfile copies the UI or the whole context; its image is not determined by the backend identity"
   fi
 }
 
@@ -145,7 +114,7 @@ build() {
 }
 
 sync_products() {
-  local out="$1" marker list repo prefix checkout
+  local out="$1" marker list
   require_clean
   mkdir -p "$out"
   marker="$(mktemp)"; list="$(mktemp)"
@@ -162,12 +131,7 @@ sync_products() {
   seal_artifact "$out/sync-products.tar.zst" ci-stack-sync-wasm-client
   tr '\n' '\0' < "$list" | xargs -0 sha256sum > "$out/sync-products.sha256"
   # Tracked files the sync deleted and did not recreate must be deleted in each job too.
-  : > "$out/sync-products.deleted"
-  checkout="$(repo_list)"
-  while read -r repo; do
-    prefix="${repo#./}/"; [ "$repo" = . ] && prefix=""
-    git -C "$repo" ls-files --deleted | sed "s|^|$prefix|" >> "$out/sync-products.deleted"
-  done <<< "$checkout"
+  git ls-files --deleted > "$out/sync-products.deleted"
   identity > "$out/sync-products.source"
   echo "sync products: $(wc -l < "$list") files, $(wc -l < "$out/sync-products.deleted") deletions"
 }
@@ -234,7 +198,7 @@ reuse() {
   zstd -dc "$tar" | docker load
   img="$(image_of "$svc")"
   got="$(label "$img" com.avarok.ci.backend)"
-  [ "$got" = "$want" ] || die "cached $img was built from other backend repos (backend $got, this checkout $want)"
+  [ "$got" = "$want" ] || die "cached $img was built from other backend sources (backend $got, this checkout $want)"
   ./scripts/verify-image-revisions.sh --expect "$rev" "$img"
   built="$(label "$img" com.avarok.ci.run)"
   # Restamp for this run and this checkout's full identity, which is what `load` checks. A

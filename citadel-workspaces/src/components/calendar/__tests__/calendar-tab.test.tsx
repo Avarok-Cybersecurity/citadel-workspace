@@ -1,11 +1,11 @@
 /**
  * The Calendar tab over the real engine and Intl, fed the fixture of every kind of entry: what
  * each view says about an event in words, the month grid's single roving tab stop and its keys,
- * and Enter taking a day to Agenda with focus on its first event.
+ * and Enter (or a click) opening that one day, with a way back to the month.
  */
 import { useReducer } from 'react';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { act, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { realEngine } from '@/lib/calendar/__tests__/engine-rig';
 import { JULY_WEEK, VIEWER } from '@/lib/calendar/__tests__/placement-fixture';
 import type { CivilDateTime } from '@/lib/calendar/generated/CivilDateTime';
@@ -54,10 +54,12 @@ describe('the Calendar tab', () => {
     expect(screen.getAllByText('Cancelled').length).toBeGreaterThan(0);
   });
 
-  it('prints the zone beside an event made in another zone, and the clock zone on every agenda row', () => {
+  it("shows the member's own time alone on a row, with its zone, even for an event made in another zone", () => {
     render(<Tab view="agenda" zone="America/Chicago" />);
-    expect(screen.getAllByTestId('calendar-zone-badge').map((b) => b.textContent)).toContain('EDT');
-    expect(screen.getAllByText('CDT').length).toBeGreaterThan(0);
+    const times: string[] = screen.getAllByTestId('calendar-chip-time').map((t) => t.textContent ?? '');
+    expect(times.length).toBeGreaterThan(0);
+    for (const t of times) expect(t).not.toMatch(/E[DS]T/);
+    expect(times.some((t) => t.endsWith('CDT'))).toBe(true);
   });
 
   it('keeps one day of the month grid in the tab order, the focused one', () => {
@@ -79,14 +81,29 @@ describe('the Calendar tab', () => {
     expect((document.activeElement as HTMLElement).dataset.date).toBe('2024-08-23');
   });
 
-  it('opens a day in Agenda with Enter and puts focus on its first event', () => {
+  it('opens that one day with Enter, headed by its date, and Back returns to the same month', () => {
     render(<Tab view="month" />);
     const day: HTMLElement = cells().find((c) => c.dataset.date === '2024-07-15') as HTMLElement;
     act(() => day.focus());
     fireEvent.keyDown(day, { key: 'Enter' });
-    expect(screen.getByTestId('calendar-agenda-view')).toBeInTheDocument();
-    expect(document.activeElement?.getAttribute('aria-label')).toMatch(/^Standup, /);
-    expect(scrolledTo).toEqual(['2024-07-15']);
+    expect(screen.queryByTestId('calendar-agenda-view')).toBeNull();
+    expect(screen.queryByTestId('calendar-month-grid')).toBeNull();
+    expect(screen.getByTestId('calendar-heading')).toHaveTextContent(/15/);
+    expect(screen.getByTestId('calendar-heading')).not.toHaveTextContent(/^July 2024$/);
+    fireEvent.click(screen.getByTestId('calendar-back'));
+    return waitFor(() => {
+      expect(screen.getByTestId('calendar-month-grid')).toBeInTheDocument();
+      expect(screen.getByTestId('calendar-heading')).toHaveTextContent('July 2024');
+      expect(screen.queryByTestId('calendar-back')).toBeNull();
+    });
+  });
+
+  it("returns to the month with the browser's Back too", async () => {
+    render(<Tab view="month" />);
+    fireEvent.click(cells().find((c) => c.dataset.date === '2024-07-15') as HTMLElement);
+    expect(screen.queryByTestId('calendar-month-grid')).toBeNull();
+    act(() => window.history.back());
+    await waitFor(() => expect(screen.getByTestId('calendar-month-grid')).toBeInTheDocument());
   });
 
   it('draws a second ruler in the node zone when the member reads in another', () => {

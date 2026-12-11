@@ -12,7 +12,7 @@
  * Its environment is kept beside it and compared separately: a changed variable is reported, but it
  * does not make a check that runs the same command on the same runner count as missing.
  */
-import { readJobs, stepRuns, substitute } from './workflow-steps.mjs';
+import { readJobs, stepRuns, substitute, workflowEnv } from './workflow-steps.mjs';
 
 /** The integration batch runner, as a step invokes it. */
 const BATCH = /^\.\/scripts\/ci-integration-batch\.sh\s+(.*)$/;
@@ -61,11 +61,20 @@ const envText = (env, row) => Object.entries(env)
 /**
  * Every command the workflow executes: [{ job, runsOn, wd, env, command }]. Steps whose `if:` is
  * decided false for a row (a matrix comparison) are left out; any other condition counts as run.
+ * With `readCallee` (a `uses: ./...` path to that workflow's text), a called workflow's commands are
+ * counted too, under `<caller job> / <its job>`; without it the call itself is the command.
  */
-export function executedCommands(text) {
+export function executedCommands(text, readCallee = null) {
   const runsOn = runsOnByJob(text);
+  const workflowWd = /^defaults:\n {2}run:\n {4}working-directory:\s*(\S+)/m.exec(text)?.[1] ?? '.';
   const out = [];
   for (const job of readJobs(text)) {
+    if (job.uses && readCallee && job.uses.startsWith('./')) {
+      const own = workflowEnv(readCallee(job.uses));
+      const inner = executedCommands(readCallee(job.uses), readCallee);
+      out.push(...inner.map((c) => ({ ...c, job: `${job.id} / ${c.job}`, env: [...Object.entries(own).map(([k, v]) => `${k}=${v}`), c.env].filter(Boolean).join(' ') })));
+      continue;
+    }
     if (job.uses) {
       out.push({ job: job.id, runsOn: '(reusable workflow)', wd: '.', env: '', command: `workflow ${job.uses}` });
       continue;
@@ -75,7 +84,7 @@ export function executedCommands(text) {
       for (const step of job.steps) {
         if (!stepRuns(step.if, row)) continue;
         const env = envText({ ...job.env, ...step.env }, row);
-        const wd = step.wd ? substitute(step.wd, row) : (job.defaultWd ?? '.');
+        const wd = step.wd ? substitute(step.wd, row) : (job.defaultWd ?? workflowWd);
         if (step.run !== null) {
           const run = clean(substitute(step.run, row));
           const specs = batchSpecs(run);

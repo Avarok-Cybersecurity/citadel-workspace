@@ -7,6 +7,9 @@
 //!                       [--offset <n>] [--user <id>] [--peer-cid <cid>] [--min-level warn|error]
 //!                       [--since-ms <unix ms>] [--until-ms <unix ms>]
 //! telemetry-read bugs   --control <https://host> --private-key <file> --since-ms <unix ms>
+//!                       [--after-id <br_...>]
+//! telemetry-read inbox  --control <https://host> --private-key <file> --since-ms <unix ms>
+//!                       [--after-id <br_...>]
 //! telemetry-read bug    --control <https://host> --private-key <file> --id <br_...>
 //! ```
 //!
@@ -14,8 +17,9 @@
 //! file; tools/release-sign's key-file handling) and prints only the public key, which is what
 //! the control plane's `CITADEL_SUPPORT_MLDSA_PUBLIC_KEY` secret holds. `list` prints the tenants
 //! whose admin has granted support access; `fetch` prints one tenant's telemetry as its kernel
-//! answers `ListTelemetry`; `bugs` lists the problem reports received after `--since-ms` (0 for
-//! all kept), and `bug` prints one with its body, by the id the person quoted. Each request is signed with the private key (citadel-support-signature:
+//! answers `ListTelemetry`; `bugs` lists the problem reports after the cursor, oldest first and 100 at
+//! most, without their text; `inbox` prints all of them WITH their text (inbox.rs), and the cursor to
+//! pass next time; `bug` prints one, by the id the person quoted. Each request is signed with the private key (citadel-support-signature:
 //! the control plane's host as its audience, a random nonce, valid for `REQUEST_LIFETIME_MS`). The
 //! private key is read from the file, used to sign, and wiped; it is never printed or logged.
 //!
@@ -26,6 +30,10 @@ use citadel_workspace_types::telemetry::{
     TelemetryFilter, TelemetryLevel, TelemetryPage, MAX_TELEMETRY_PAGE_RECORDS,
 };
 use std::path::PathBuf;
+
+pub mod inbox;
+
+use inbox::Cursor;
 
 pub use control_request::{control, Control};
 use control_request::{number, Flags};
@@ -42,6 +50,9 @@ pub const USAGE: &str = "usage:
                         [--offset <n>] [--user <id>] [--peer-cid <cid>] [--min-level warn|error]
                         [--since-ms <unix ms>] [--until-ms <unix ms>]
   telemetry-read bugs   --control <https://host> --private-key <file> --since-ms <unix ms>
+                        [--after-id <br_...>]
+  telemetry-read inbox  --control <https://host> --private-key <file> --since-ms <unix ms>
+                        [--after-id <br_...>]
   telemetry-read bug    --control <https://host> --private-key <file> --id <br_...>";
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -53,6 +64,12 @@ pub enum Command {
         control: Control,
         private_key: PathBuf,
         action: SupportAction,
+    },
+    /// Every problem report after `after`, with its text.
+    Inbox {
+        control: Control,
+        private_key: PathBuf,
+        after: Cursor,
     },
 }
 
@@ -94,18 +111,22 @@ pub fn parse(args: &[String]) -> Result<Command, String> {
         .ok_or_else(|| format!("{command} needs --private-key"))?;
     let parsed = match command.as_str() {
         "keygen" => Command::Keygen { private_key },
-        "list" | "fetch" | "bugs" | "bug" => {
+        "list" | "fetch" | "bugs" | "bug" | "inbox" => {
             let control =
                 control(&take("--control").ok_or_else(|| format!("{command} needs --control"))?)?;
+            if command == "inbox" {
+                let after = cursor(command, &mut take)?;
+                flags.finish(command)?;
+                return Ok(Command::Inbox {
+                    control,
+                    private_key,
+                    after,
+                });
+            }
             let action = match command.as_str() {
                 "list" => SupportAction::ListGrants,
                 "fetch" => fetch(&mut take)?,
-                "bugs" => SupportAction::ListBugReports {
-                    since_ms: number(
-                        "--since-ms",
-                        &take("--since-ms").ok_or("bugs needs --since-ms")?,
-                    )?,
-                },
+                "bugs" => cursor(command, &mut take)?.list(),
                 _ => SupportAction::FetchBugReport {
                     id: take("--id").ok_or("bug needs --id")?,
                 },
@@ -120,6 +141,14 @@ pub fn parse(args: &[String]) -> Result<Command, String> {
     };
     flags.finish(command)?;
     Ok(parsed)
+}
+
+fn cursor(command: &str, take: &mut impl FnMut(&str) -> Option<String>) -> Result<Cursor, String> {
+    let since = take("--since-ms").ok_or_else(|| format!("{command} needs --since-ms"))?;
+    Ok(Cursor {
+        since_ms: number("--since-ms", &since)?,
+        after_id: take("--after-id"),
+    })
 }
 
 fn fetch(take: &mut impl FnMut(&str) -> Option<String>) -> Result<SupportAction, String> {

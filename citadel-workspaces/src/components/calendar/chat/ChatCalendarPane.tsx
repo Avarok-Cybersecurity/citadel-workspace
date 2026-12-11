@@ -43,8 +43,6 @@ const NARROW_PX: number = 640;
 export interface ChatCalendarPaneProps {
   readonly ports: CalendarPorts;
   readonly engine: CalendarEngine;
-  /** In a narrow column: opens on Agenda whatever the window's width. */
-  readonly narrow: boolean;
   readonly me: string;
   readonly chat: ChatPlace;
   readonly displayZone: string;
@@ -56,12 +54,12 @@ export interface ChatCalendarPaneProps {
 
 const newId = (): string => crypto.randomUUID();
 
-export function ChatCalendarPane({ ports: given, engine, narrow, me, chat, displayZone, installs, guidePrefs, readChat }: ChatCalendarPaneProps): JSX.Element {
+export function ChatCalendarPane({ ports: given, engine, me, chat, displayZone, installs, guidePrefs, readChat }: ChatCalendarPaneProps): JSX.Element {
   const { state: ws } = useWorkspace();
   const ports: CalendarPorts = useMemo(() => withScopeEcho(given), [given]);
   const now: CivilDateTime = useMinuteClock(engine, displayZone, ports.clock);
   const nowMs = (): bigint => BigInt(Math.floor(ports.clock.now()));
-  const [state, dispatch] = useReducer(calendarReducer, undefined, (): CalendarState => initialCalendar(narrow || window.innerWidth < NARROW_PX ? 'agenda' : 'month', now.date));
+  const [state, dispatch] = useReducer(calendarReducer, undefined, (): CalendarState => initialCalendar(window.innerWidth < NARROW_PX ? 'agenda' : 'month', now.date));
   const [opened, setOpened] = useState<OpenedChip | null>(null);
   const [picked, setPicked] = useState<OpenedFile | null>(null);
   useCalendarSources(ports, engine, WORKSPACE_ROOT_ID, 'chat', dispatch);

@@ -5,7 +5,7 @@
 # The committed pkg is the Linux build with scripts/wasm-toolchain.env's exact
 # versions: two such builds on different runners are byte-identical, while a
 # Mac build is not (see that file). wasm-rebuild-diff runs this and requires no
-# change; types-bump runs it after moving the agent pointer. Refuses any other
+# change; types-bump runs it when it moved the agent's files. Refuses any other
 # toolchain rather than produce bytes CI will not reproduce.
 #
 # Usage: scripts/regenerate-committed-pkg.sh

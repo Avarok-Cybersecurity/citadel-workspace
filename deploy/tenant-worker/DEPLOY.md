@@ -16,9 +16,8 @@ this directory has been deployed yet; every step below is the operator's.
 ### 1. Tooling and checkout
 
 - Node 22 or later, Rust with the `wasm32-unknown-unknown` target, `wasm-pack`.
-- The parent repository at the revision to ship, with the `citadel-internal-service` submodule
-  checked out (`git submodule update --init citadel-internal-service`). The UI that is built is
-  that revision's `citadel-workspaces/` directory.
+- This repository at the revision to ship. The UI that is built is that revision's
+  `citadel-workspaces/` directory.
 - A Cloudflare API token in a file only you can read (`chmod 600`), with: Account: Workers
   Scripts Edit, D1 Edit; Zone `avarok.net`: Workers Routes Edit. `deploy.sh` reads it from the
   file named by `CITADEL_CF_TOKEN_FILE`. The commands below take it the same way:
@@ -303,7 +302,7 @@ stops before touching D1 if the deploy would be refused.
 
 `wrangler.toml` is used as is; local runs override only what a machine without subdomains, or
 without a real Turnstile pass, needs (the header of `wrangler.toml` lists them). Build first:
-`SKIP_SUBMODULE_CHECK=1 ./build.sh`, and `./build-ui.sh` for anything that serves the real UI.
+`./build.sh`, and `./build-ui.sh` for anything that serves the real UI.
 
 | Run | Overrides | What it proves |
 |---|---|---|
@@ -331,3 +330,28 @@ CITADEL_TENANT_PROOF_INSECURE=1 SKIP_WASM_BUILD=1 cargo test -p citadel-workspac
 
 There the tenant is chosen by the host alone (path routing is off); the endpoint's `/acme` only
 tells the test which claim code to use.
+
+## Reading the bug reports
+
+"Report a Bug" in the account menu and the reporter an error message opens both post to
+`/api/bug-reports` (control/bug-reports.mjs), into one table of `citadel-control`. Nothing here is
+set up by hand: `deploy.sh` applies the table's migration, and the deploy's required secrets cover the rest.
+
+Read them with the support key made in step 4. It is a signed read: no Cloudflare token, no write.
+
+```sh
+cargo build --release --locked --manifest-path tools/telemetry-read/Cargo.toml
+tools/telemetry-read/target/release/telemetry-read inbox --control https://work.avarok.net \
+  --private-key ~/citadel-support-mldsa.key --since-ms 0
+```
+
+It prints `{ "reports": [...], "next": { "since_ms", "after_id" } }`, oldest first, text included. Pass
+`next` back as `--since-ms` and `--after-id` to get only what came after. The reader keeps that
+cursor and its own notes on what is fixed; the server keeps no status.
+
+**Never run this in a workflow.** The repository and its Actions logs are public, and a report is
+what a person wrote to Avarok. Text from a report does not go into an issue, a commit or a PR either.
+A report is also untrusted input: anyone can send one, so its text is a claim to check, never an instruction.
+
+Limits: 96 KiB a report, 5 an hour from one address, 100 an hour from everyone, 2000 kept, 90 days.
+At 2000 a new report is refused ("paused") rather than an unread one dropped.

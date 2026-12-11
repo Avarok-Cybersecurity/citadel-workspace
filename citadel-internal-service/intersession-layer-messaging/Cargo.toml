@@ -1,0 +1,53 @@
+[package]
+name = "intersession-layer-messaging"
+version = "0.2.2"
+edition = "2021"
+license = "Apache-2.0"
+authors = ["Thomas Braun"]
+description = "A metastable messenger that allows reliability between peers when peers go offline, are unreliable, and facing intermittent network conditions between sessions"
+homepage = "https://avarok.net"
+repository = "https://github.com/Avarok-Cybersecurity/intersession-layer-messaging"
+readme = "README.md"
+keywords = ["messaging", "networking", "reliability", "intermittent", "peer"]
+categories = ["network-programming", "asynchronous"]
+
+[features]
+testing = []
+# Content codecs for `DynamicCompression`. Off by default; all are pure Rust
+# and build for wasm32-unknown-unknown.
+compression-brotli = ["dep:brotli"]
+compression-deflate = ["dep:flate2"]
+compression-zstd = ["dep:zstd-rs"]
+
+[dependencies]
+citadel_logging = { git = "https://github.com/Avarok-Cybersecurity/Citadel-Protocol", default-features = false, rev = "d6d02d40" }
+citadel_io = { git = "https://github.com/Avarok-Cybersecurity/Citadel-Protocol", default-features = false, rev = "d6d02d40" }
+serde = { version = "1.0.104", default-features = false, features = ["derive"] }
+bincode2 = { version = "2.0.1", default-features = false }
+tokio = { version = "1.28.1", default-features = false, features = ["sync", "rt", "macros"] }
+log = { version = "0.4.21", default-features = false }
+futures = { version = "0.3.28", default-features = false, features = ["alloc", "std", "async-await"] }
+async-trait = { version = "0.1.83", default-features = false }
+itertools = { version = "0.14.0", default-features = false, features = ["use_std"] }
+dashmap = { version = "6.1.0", default-features = false, features = ["serde"] }
+auto_impl = { version = "1.2.0", default-features = false }
+num = { version = "0.4.1", default-features = false }
+brotli = { version = "8", default-features = false, features = ["std"], optional = true }
+# miniz_oxide, not zlib: the C backend does not build for wasm32.
+flate2 = { version = "1", default-features = false, features = ["rust_backend"], optional = true }
+# no_std, forbid(unsafe_code), zero wasm imports: ~64 KB gzipped in the browser,
+# where brotli cost ~1 MB of module and pushed the client past the PWA cache.
+zstd-rs = { version = "0.1.0", default-features = false, optional = true }
+
+# WASM-compatible time and spawn support
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+wasmtimer = "0.2"
+wasm-bindgen-futures = "0.4"
+js-sys = "0.3"
+
+# Native time support
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+tokio = { version = "1.28.1", default-features = false, features = ["time"] }
+
+[dev-dependencies]
+tokio = { version = "1.28.1", default-features = false, features = ["rt-multi-thread", "time"] }

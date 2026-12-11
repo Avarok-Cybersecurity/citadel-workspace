@@ -33,7 +33,7 @@ let files;
 try {
   files = execSync(`find ${ROOT} -name '*.rs'`, { encoding: 'utf8' }).trim().split('\n').filter(Boolean);
 } catch {
-  console.error(`FAIL: cannot scan ${ROOT} — is the submodule populated?`);
+  console.error(`FAIL: cannot scan ${ROOT}`);
   process.exit(1);
 }
 

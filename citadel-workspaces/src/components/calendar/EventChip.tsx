@@ -8,7 +8,6 @@ import { cn } from '@/lib/utils';
 import { chipLabel, chipWords, type ChipWords } from '@/lib/calendar/chip-label';
 import type { Chip } from '@/lib/calendar/placement';
 import type { Tint } from '@/lib/calendar/sources/calendar-sources';
-import { ZoneBadge } from './ZoneBadge';
 import { TINT_CHIP } from './tints';
 import type { OpenChip } from '@/lib/calendar/grid-actions';
 
@@ -35,7 +34,7 @@ const EDGE: Record<Chip['origin'], string> = {
   up_pulled: 'border-dashed',
 };
 
-function Words({ words, density, zone }: { words: ChipWords; density: ChipDensity; zone: string }): JSX.Element {
+function Words({ words, density }: { words: ChipWords; density: ChipDensity }): JSX.Element {
   const short: boolean = density === 'short';
   const title: JSX.Element = <span className={cn('truncate font-medium', words.cancelled && 'line-through', short && 'min-w-0 [@media(hover:hover)]:group-hover/chip:whitespace-normal [@media(hover:hover)]:group-hover/chip:break-words')} data-testid="calendar-chip-title">{words.title}</span>;
   if (short) {
@@ -51,11 +50,14 @@ function Words({ words, density, zone }: { words: ChipWords; density: ChipDensit
   }
   return (
     <>
-      {/* The time keeps its width beside a title that truncates: shrunk, it ran under the title. */}
-      <span className={cn('flex items-center gap-1', density === 'column' ? 'min-w-0' : 'shrink-0', density === 'row' && 'min-w-28')}>
+      {/*
+        The member's own time only; the zone an event was made in is in its details. The time keeps
+        its own width beside a title that truncates (a fixed width let a longer time run under the
+        title); on a row it is at least wide enough that most rows' titles line up.
+      */}
+      <span className={cn('flex items-center gap-1', density === 'column' ? 'min-w-0' : 'shrink-0', density === 'row' && 'min-w-[104px] whitespace-nowrap')} data-testid="calendar-chip-time">
         <span className="shrink-0 tabular-nums text-muted-foreground">{words.time}</span>
         {density === 'row' && words.clock !== null && <span className="shrink-0 text-xs text-muted-foreground">{words.clock}</span>}
-        {words.badge !== null && density !== 'cell' && <ZoneBadge label={words.badge} zone={zone} />}
       </span>
       <span className={cn('flex min-w-0 gap-1', density === 'column' ? 'flex-col' : 'items-center')}>
         {title}
@@ -94,7 +96,7 @@ export function EventChip({ chip, displayZone, nodeName, density, tint, inGrid, 
         className,
       )}
     >
-      <Words words={words} density={density} zone={chip.zone} />
+      <Words words={words} density={density} />
     </button>
   );
 }

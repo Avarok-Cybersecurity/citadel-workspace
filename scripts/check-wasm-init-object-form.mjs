@@ -3,8 +3,8 @@
  * Every wasm-bindgen init call passes the single object the glue expects (scripts/lib/wasm-init-shape.mjs).
  *
  * The UI printed "using deprecated parameters for the initialization function; pass a single
- * object instead" on every load, from the client package's loader in the agent submodule. Hand-
- * written sources only, submodules included; generated glue (pkg/, vendor/, public/) is the callee.
+ * object instead" on every load, from the client package's loader in the agent's folder. Hand-
+ * written sources only; generated glue (pkg/, vendor/, public/) is the callee.
  */
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
@@ -14,12 +14,12 @@ import { ROOT } from './lib/remap-paths.mjs';
 
 const SOURCE = /\.(?:[cm]?js|tsx?)$/;
 const GENERATED = /(?:^|\/)(?:node_modules|pkg|vendor|public|dist|target)\/|\.d\.ts$/;
-const files = execFileSync('git', ['ls-files', '-z', '--recurse-submodules'], { cwd: ROOT, encoding: 'utf8' })
+const files = execFileSync('git', ['ls-files', '-z'], { cwd: ROOT, encoding: 'utf8' })
   .split('\0')
   // Its own test holds the deprecated shapes as fixtures.
   .filter((f) => SOURCE.test(f) && !GENERATED.test(f) && f !== 'scripts/lib/wasm-init-shape.test.mjs');
 if (!files.some((f) => f.endsWith('typescript-client/src/wasm-module.ts'))) {
-  console.error('The agent submodule is not checked out: the client loader was not scanned.');
+  console.error('typescript-client/src/wasm-module.ts is missing: the client loader was not scanned.');
   process.exit(1);
 }
 const problems = [];

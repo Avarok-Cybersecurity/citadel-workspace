@@ -56,14 +56,14 @@ const AGENT = join(ROOT, 'citadel-internal-service');
 
 if (!existsSync(AGENT)) {
   console.error(
-    'FAIL: the agent submodule is not present, so this gate examined nothing.\n' +
-      'Run `git submodule update --init --recursive` first.',
+    'FAIL: the agent sources are not present, so this gate examined nothing.\n' +
+      'Restore it with `git checkout HEAD -- citadel-internal-service`.',
   );
   process.exit(1);
 }
 
-/** Every workflow that might run tests, in both repos. */
-const WORKFLOW_DIRS = [join(ROOT, '.github', 'workflows'), join(AGENT, '.github', 'workflows')];
+/** Every workflow that might run tests. */
+const WORKFLOW_DIRS = [join(ROOT, '.github', 'workflows')];
 
 function* rustFiles(dir) {
   for (const entry of readdirSync(dir)) {
@@ -105,7 +105,7 @@ function ciFeatures() {
         // Anything that COMPILES tests, not only what runs them.
         //
         // `cargo clippy --tests` compiles the same targets and denies warnings
-        // in them -- and in the agent repo it carried no `--features`, so the
+        // in them -- and for the agent it carried no `--features`, so the
         // origin-policy and handshake modules were linted by nothing while the
         // nextest command right above it enabled them. This gate was satisfied
         // by that nextest line alone and never looked at clippy.
@@ -118,7 +118,7 @@ function ciFeatures() {
         if (m) for (const name of m[1].split(',')) { enabled.add(name.trim()); own.add(name.trim()); }
         // `-p X` builds X's test targets only, so only modules X owns can be missing from it.
         const packages = new Set([...line.matchAll(/(?:^|\s)(?:-p|--package)[=\s]+([A-Za-z0-9_-]+)/g)].map((p) => p[1]));
-        commands.push({ where: `${dir.includes('citadel-internal-service') ? 'agent' : 'parent'}/${f}`, line: line.trim().slice(0, 90), features: own, packages });
+        commands.push({ where: f, line: line.trim().slice(0, 90), features: own, packages });
       }
     }
   }

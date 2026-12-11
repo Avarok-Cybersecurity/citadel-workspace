@@ -36,7 +36,7 @@ export interface Chip {
   /** Whether the reader may open the origin. */
   linked: boolean;
   cancelled: boolean;
-  /** The zone the event was made in; a badge shows when it is not the display zone. */
+  /** The zone the event was made in; its details say so when it reads differently from the display zone. */
   zone: string;
 }
 

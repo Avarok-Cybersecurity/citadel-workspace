@@ -7,14 +7,12 @@
  *   node scripts/check-two-users-can-talk.mjs --origin https://work.avarok.net \
  *                                             --server citadel.avarok.net:12400 [--users 3]
  *
- * NOT a gate, and deliberately not named `check-*` -- it needs a live Citadel
- * server and a local agent, it creates real accounts on that server, and the
- * integration suite already cannot run twice at once against a shared backend.
- * Naming it `check-*` would have put it in docs/GATES.md and in
- * check-every-gate-is-invoked's census, where the only way to satisfy the rule
- * is an entry on a skip list -- a gate counted as enforced because it was
- * excused. This is an operator's proof, run by hand before telling somebody the
- * deployment is ready; scripts/smoke-agent.sh has exactly that standing for the
+ * NOT a gate, and deliberately not named `check-*` -- it needs a live Citadel server and a local agent, it
+ * creates real accounts on that server, and the integration suite already cannot run twice at once against
+ * a shared backend. Naming it `check-*` would have put it in docs/GATES.md and in
+ * check-every-gate-is-invoked's census, where the only way to satisfy the rule is an entry on a skip list
+ * -- a gate counted as enforced because it was excused. This is an operator's proof, run by hand before
+ * telling somebody the deployment is ready; scripts/smoke-agent.sh has exactly that standing for the
  * released agent.
  *
  * EVERY ASSERTION LOOKS AT A RENDERED HANDLE, never at page text. The probe
@@ -22,12 +20,11 @@
  *
  *     /pending|request|accept/i.test(document.body.innerText)
  *
- * and reported that the recipient never saw the request. The recipient's UI
- * announces it with `pending-requests-badge`, whose entire text is `1`. A
- * numeric badge contains none of those words, so that check returned false
- * against a working UI on every build it was ever run on, and sent a day of
- * debugging into the receiving path looking for a defect that was not there.
- * An assertion whose negative result is unconditional is worse than none.
+ * and reported that the recipient never saw the request. The recipient's UI announces it with
+ * `pending-requests-badge`, whose entire text is `1`. A numeric badge contains none of those words, so
+ * that check returned false against a working UI on every build it was ever run on, and sent a day of
+ * debugging into the receiving path looking for a defect that was not there. An assertion whose negative
+ * result is unconditional is worse than none.
  */
 import { chromium } from 'playwright';
 import { watchCspViolations } from './lib/hostname-costs-no-violation.mjs';
@@ -103,19 +100,17 @@ const browser = await chromium.launch({ args: launchArgs });
 
 // PRECONDITION: the origin must send a Content-Security-Policy.
 //
-// Not a formality. For months the local harness was `npx serve dist`, which
-// sends no CSP at all, while production sends `connect-src 'self' wss://...`.
-// Every local run therefore happened under a strictly more permissive policy
-// than real users get, and a build that fetched `https://dns.google/resolve`
-// to turn the typed hostname into an IP passed here every single time while
-// being refused in production -- where it left every new user waiting thirty
-// seconds for "Registration timed out". Twenty-one green steps meant exactly
-// as much as they could mean, which was less than they appeared to.
+// Not a formality. For months the local harness was `npx serve dist`, which sends no CSP at all, while
+// production sends `connect-src 'self' wss://...`. Every local run therefore happened under a strictly more
+// permissive policy than real users get, and a build that fetched `https://dns.google/resolve` to turn the
+// typed hostname into an IP passed here every single time while being refused in production -- where it
+// left every new user waiting thirty seconds for "Registration timed out". Twenty-one green steps meant
+// exactly as much as they could mean, which was less than they appeared to.
 //
-// So this refuses to run rather than produce a pass that cannot see that class
-// of defect. Exit 2 (a precondition, not a failure) mirrors the agent-reachable
-// check in prove-mistakes-are-explained.mjs. scripts/lib/serve-like-production.mjs
-// serves a built dist/ with the real policy, read out of the nginx template.
+// So this refuses to run rather than produce a pass that cannot see that class of defect. Exit 2 (a
+// precondition, not a failure) mirrors the agent-reachable check in prove-mistakes-are-explained.mjs.
+// scripts/lib/serve-like-production.mjs serves a built dist/ with the real policy, read out of the nginx
+// template.
 {
   const probeContext = await browser.newContext({ ignoreHTTPSErrors: true });
   const probe = await probeContext.newPage();
@@ -142,13 +137,11 @@ for (let i = 0; i < USERS; i++) {
   const context = await browser.newContext({ ignoreHTTPSErrors: true });
   const page = await context.newPage();
   await page.setViewportSize({ width: 1600, height: 1000 });
-  // Watch what the browser REFUSES, for the whole run. The deployment shipped a
-  // build that resolved the server hostname with `fetch('https://dns.google/…')`
-  // under a policy of `connect-src 'self' wss://local.<domain>:12345`, so every
-  // new user waited 30s for "Registration timed out" and no local proof could
-  // see it -- the local harness serves with no CSP at all. The refusal happens
-  // at submit, not at the address step, so only a run that registers for real
-  // observes it. This one does.
+  // Watch what the browser REFUSES, for the whole run. The deployment shipped a build that resolved the
+  // server hostname with `fetch('https://dns.google/…')` under a policy of `connect-src 'self'
+  // wss://local.<domain>:12345`, so every new user waited 30s for "Registration timed out" and no local
+  // proof could see it -- the local harness serves with no CSP at all. The refusal happens at submit, not at
+  // the address step, so only a run that registers for real observes it. This one does.
   const violations = await watchCspViolations(context, page);
   people.push({ name: `u${i + 1}x${stamp}`, page, violations });
 }
@@ -190,16 +183,22 @@ async function connect(from, to) {
   record(`${to.name} accepts ${from.name}`, true);
 }
 
+/** A person's row, found as integration-tests' lib/p2p/peer-row.ts finds it: past the sidebar's five, in "View all". */
+async function rowOf(page, username, contact) {
+  const row = page.locator(`[data-peer-cid][data-peer-username=${JSON.stringify(username)}]${contact ? '[data-contact="true"]' : ''}`);
+  if (!(await row.count()) && (await page.getByTestId('members-view-all').count())) await page.getByTestId('members-view-all').first().click();
+  return row;
+}
 /** `from` sends to `to`, and `to` must render it. */
 async function say(from, to, text) {
-  await from.page.getByTestId(`peer-row-${to.name}`).first().click();
+  await (await rowOf(from.page, to.name, false)).first().click();
   await from.page.waitForTimeout(4_000);
   const input = from.page.getByTestId('p2p-message-input');
   await input.waitFor({ state: 'visible', timeout: 30_000 });
   await input.fill(text);
   await input.press('Enter');
 
-  await to.page.getByTestId(`peer-row-${from.name}`).first().click().catch(() => {});
+  await (await rowOf(to.page, from.name, false)).first().click().catch(() => {});
   for (let i = 0; i < 24; i++) {
     await to.page.waitForTimeout(2_500);
     if (await to.page.getByText(text, { exact: false }).count()) {
@@ -217,8 +216,10 @@ try {
       const a = people[i], b = people[j];
       await connect(a, b);
       await a.page.waitForTimeout(15_000);
-      record(`${a.name} lists ${b.name}`, (await a.page.getByTestId(`peer-row-${b.name}`).count()) > 0);
-      record(`${b.name} lists ${a.name}`, (await b.page.getByTestId(`peer-row-${a.name}`).count()) > 0);
+      for (const [p, q] of [[a, b], [b, a]]) {
+        record(`${p.name} lists ${q.name}`, (await (await rowOf(p.page, q.name, true)).count()) > 0);
+        if (await p.page.getByTestId('node-members-dialog').count()) await p.page.keyboard.press('Escape');
+      }
       await say(a, b, `hello-${a.name}-to-${b.name}-${stamp}`);
       await say(b, a, `hello-${b.name}-to-${a.name}-${stamp}`);
     }

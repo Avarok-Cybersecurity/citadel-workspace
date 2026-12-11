@@ -802,9 +802,26 @@ h1, h2, h3, h4, h5, h6 {
  * `min-*` rather than fixed size, so a control that is legitimately larger
  * stays larger, and so a user who raises the font size still grows the target.
  */
-.tap-target {
+.tap-target,
+.tap-floor {
   min-width: 24px;
   min-height: 24px;
+}
+
+/**
+ * On a touch screen a target is 44px (Apple's and WCAG 2.5.5's size), whatever a mouse gets. Coarse
+ * pointer only, so a desktop's layout is untouched. `.tap-floor` keeps the 24px floor alone: a switch's
+ * track and a slider's thumb ARE the control's look, and growing them would redraw it.
+ */
+:root {
+  --touch-target: 44px;
+}
+
+@media (pointer: coarse) {
+  .tap-target {
+    min-width: var(--touch-target);
+    min-height: var(--touch-target);
+  }
 }
 
 /* A phone toast must clear the fixed header.

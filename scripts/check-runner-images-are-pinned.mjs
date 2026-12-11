@@ -9,7 +9,7 @@
  * together with whatever has to follow (Playwright, the geometry baselines).
  *
  * Reach: the root workflows (the UI's moved here when it was folded into citadel-workspaces/),
- * Linux only. The agent repository pins its own; `macos-latest` and `windows-latest` are not judged.
+ * Linux only. `macos-latest` and `windows-latest` are not judged.
  */
 import { readFileSync, readdirSync, existsSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';

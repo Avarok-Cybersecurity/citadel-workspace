@@ -21,15 +21,13 @@ interface AgendaViewProps {
   placement: GridPlacement;
   displayZone: string;
   nodeName: (id: string) => string;
-  /** Move focus to the cursor day's first event once drawn. */
-  focusCursor: boolean;
   onOpenChip: OpenChip;
   tintOf: (chip: Chip) => Tint;
   /** Null while no event can be made here: the empty state then offers nothing to press. */
   onCreate: CreateAt | null;
 }
 
-export function AgendaView({ days, cursor, today, placement, displayZone, nodeName, focusCursor, onOpenChip, tintOf, onCreate }: AgendaViewProps): JSX.Element {
+export function AgendaView({ days, cursor, today, placement, displayZone, nodeName, onOpenChip, tintOf, onCreate }: AgendaViewProps): JSX.Element {
   const list: RefObject<HTMLDivElement> = useRef<HTMLDivElement>(null);
   const busy: CivilDate[] = days.filter((day: CivilDate) => (placement.days.get(dateKey(day)) ?? []).length > 0);
   const cursorKey: string = dateKey(cursor);
@@ -37,8 +35,7 @@ export function AgendaView({ days, cursor, today, placement, displayZone, nodeNa
   useEffect((): void => {
     const section: HTMLElement | null | undefined = list.current?.querySelector<HTMLElement>(`[data-agenda-day="${cursorKey}"]`);
     section?.scrollIntoView({ block: 'start' });
-    if (focusCursor) section?.querySelector<HTMLElement>('button')?.focus();
-  }, [cursorKey, focusCursor]);
+  }, [cursorKey]);
 
   if (busy.length === 0) {
     return (

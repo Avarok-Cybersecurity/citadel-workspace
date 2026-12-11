@@ -2,7 +2,7 @@
 # `site-preflight` (--preflight: every check that can refuse the deploy, nothing sent) and
 # `deploy` (the deploy itself). One action, so the two cannot drift apart in how they build,
 # sign or authenticate: a preflight that built differently would vouch for a different deploy.
-# The caller checks out the commit being deployed first (with submodules).
+# The caller checks out the commit being deployed first.
 name: Deploy the tenant Worker
 description: Builds the tenant Worker and runs deploy.sh in one mode, preflight or deploy.
 inputs:

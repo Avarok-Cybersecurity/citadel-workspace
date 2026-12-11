@@ -19,6 +19,7 @@ import type { WorkspaceMember } from '@/types/workspace-entities';
 import { SidebarProvider } from '@/components/ui/sidebar';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { MemberListItems } from '@/components/layout/sidebar/MemberListItems';
+import { memberListRows } from '@/components/layout/sidebar/__tests__/member-list-rows';
 import { MemberRow } from '@/components/admin/tabs/MemberRow';
 import type { MemberActionBlocks } from '@/components/layout/sidebar/member-actions-gate';
 
@@ -63,17 +64,11 @@ describe('a sidebar member row', () => {
   function rows(members: WorkspaceMember[]): void {
     render(
       <SidebarProvider><TooltipProvider>
-        <MemberListItems members={members} blocks={NONE} nameOfLevel={(id: string): string => (id === 'workspace-root' ? 'mac2' : id)}
-          currentUsername="me" onEditMember={() => undefined} openFilesOf={() => null} openChatWith={(): null => null} onRemoveMember={() => undefined}
-          onManagePermissions={() => undefined} onShowAllMembers={() => undefined} compact={false} unreadOf={(): undefined => undefined} />
+        <MemberListItems {...memberListRows(members, 'me')} blocks={NONE} nameOfLevel={(id: string): string => (id === 'workspace-root' ? 'mac2' : id)} onEditMember={() => undefined} openFilesOf={() => null} openChatWith={(): null => null} onRemoveMember={() => undefined}
+          onManagePermissions={() => undefined} onShowAllMembers={() => undefined} />
       </TooltipProvider></SidebarProvider>,
     );
   }
-
-  it('says where an inherited member comes from', () => {
-    rows([member('john'), member('thomas', 'workspace-root')]);
-    expect(screen.getAllByTestId('member-access-via').map((e) => e.textContent)).toEqual(['via mac2']);
-  });
 
   it('offers Remove for a direct member and not for an inherited one', () => {
     rows([member('john'), member('thomas', 'workspace-root')]);
@@ -102,7 +97,7 @@ describe('an admin member row', () => {
     const remove: HTMLElement = row('mac2');
     expect(remove).toBeDisabled();
     expect(remove).toHaveAttribute('aria-label', inheritedRemoveReason('mac2'));
-    expect(screen.getByTestId('member-access-via-thomas')).toHaveTextContent('via mac2');
+    expect(screen.getByTestId('member-access-via-thomas')).toHaveTextContent('Access from mac2');
   });
 
   it('removes a direct member as before', () => {

@@ -61,6 +61,8 @@ function seeded(engine) {
   for (const e of JULY_WEEK) if (e.source === 'node') store.put({ node: { node_id: 'n1' } }, `cal/event/${e.event.id}`, engine.encodeEvent(e.event));
   store.put({ node: { node_id: 'n2' } }, 'cal/event/crit', engine.encodeEvent(event({ id: 'crit', origin_node: 'n2', title: 'Design crit', when: once('2024-07-17T15:00:00Z', '2024-07-17T16:00:00Z') })));
   store.put({ node: { node_id: 'company' } }, 'cal/event/allhands', engine.encodeEvent(event({ id: 'allhands', origin_node: 'company', title: 'Company all-hands', when: once('2024-07-18T16:00:00Z', '2024-07-18T17:00:00Z') })));
+  // Made in Pacific time and read in Eastern, as the owner's call was: its row shows the member's time alone.
+  store.put({ node: { node_id: 'n1' } }, 'cal/event/pacific', engine.encodeEvent(event({ id: 'pacific', title: 'Thomas X Ale Call', zone: 'America/Los_Angeles', when: once('2024-07-17T16:00:00Z', '2024-07-17T16:30:00Z') })));
   store.put({ node: { node_id: 'n1' } }, 'cal/event/vendor', engine.encodeEvent(event({ id: 'vendor', title: 'Vendor sync', body: 'Bring the numbers. Join at https://meet.google.com/abc-defg-hij', hosts: [VIEWER, 'bob'], when: once('2024-07-16T18:00:00Z', '2024-07-16T19:00:00Z') })));
   store.put('user', 'cal/private/dentist', engine.encodeEvent(event({ id: 'dentist', origin_node: 'n2', author: VIEWER, title: 'Dentist', visibility: 'private', when: once('2024-07-19T14:00:00Z', '2024-07-19T15:00:00Z') })));
   // The member's own-store writes are heard as the page hears them (one-window.ts).
@@ -87,7 +89,7 @@ function Home() {
   return (
     <WorkspaceContext.Provider value={{ state }}>
       <main className="mx-auto max-w-6xl">
-        <CalendarPane narrow={false} ports={ready.ports} engine={ready.engine} nodeId="n1" me={VIEWER} displayZone={ZONE} deviceZone={ZONE} held={new Set()} mayEditNode installs={[{ scope: 'Workspace' }]} guidePrefs={GUIDE_PREFS} readChat={null} />
+        <CalendarPane ports={ready.ports} engine={ready.engine} nodeId="n1" me={VIEWER} displayZone={ZONE} deviceZone={ZONE} held={new Set()} mayEditNode installs={[{ scope: 'Workspace' }]} guidePrefs={GUIDE_PREFS} readChat={null} />
       </main>
     </WorkspaceContext.Provider>
   );

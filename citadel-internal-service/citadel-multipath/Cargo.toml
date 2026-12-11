@@ -1,0 +1,32 @@
+[package]
+name = "citadel-multipath"
+version = "0.1.0"
+edition = "2021"
+license = "MIT OR Apache-2.0"
+description = "Routing, fan-out and end-to-end reliability over direct, server and mailbox paths, independent of the transport underneath"
+
+[features]
+# In-memory links, server and stores: real implementations of every trait, for
+# tests of this crate and of anything built on it.
+memory = []
+# The behaviour every `FrameLink` must have, as functions any implementation's
+# tests can call.
+conformance = []
+# A thread-safe in-memory mailbox store, for a native server.
+std = []
+
+[dependencies]
+minicbor = { version = "2", default-features = false, features = ["alloc", "derive"] }
+
+[dev-dependencies]
+citadel-multipath = { path = ".", features = ["memory", "conformance"] }
+futures = { version = "0.3.28", default-features = false, features = ["executor"] }
+proptest = "1"
+criterion = { version = "0.8", default-features = false }
+# The benchmark's baseline: today's direct path is ILM over a peer channel.
+intersession-layer-messaging = { workspace = true, features = ["testing"] }
+citadel_io = { workspace = true }
+
+[[bench]]
+name = "direct_path"
+harness = false

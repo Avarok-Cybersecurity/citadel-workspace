@@ -53,7 +53,7 @@ const TYPES = join(
 if (!existsSync(TYPES)) {
   console.error(
     `FAIL: ${relative(ROOT, TYPES)} is not present, so this gate examined nothing.\n` +
-      'Run `git submodule update --init --recursive` first.',
+      'Restore it with `git checkout HEAD -- citadel-internal-service`.',
   );
   process.exit(1);
 }

@@ -84,7 +84,7 @@ export function GroupRoleEditor({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-[450px] bg-background border-border text-foreground max-h-[90vh] overflow-y-auto">
+      <DialogContent className="sm:max-w-[450px] bg-background border-border text-foreground max-h-[calc(var(--app-height,100dvh)*0.9)] overflow-y-auto">
         <DialogHeader>
           <DialogTitle className="text-foreground">
             {role ? `Edit Role: ${role.name}` : 'Create New Role'}

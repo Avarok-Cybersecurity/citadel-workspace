@@ -182,7 +182,7 @@ async function testProfileEdit(page: Page): Promise<boolean> {
   if (!(await isVisibleWithin(dialog, 3000))) return false;
 
   // Try editing display name
-  // Within the dialog: the Calendar column beside the page has fields and a submit of its own.
+  // Within the dialog: the page behind it can hold fields and a submit of its own.
   const nameInput = dialog.locator('input[name="displayName"], input[placeholder*="name"], input[placeholder*="Name"]').first();
   if (await isVisibleWithin(nameInput, 3000)) {
     const originalValue = await nameInput.inputValue();

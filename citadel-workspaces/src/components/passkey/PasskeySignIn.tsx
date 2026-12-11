@@ -36,7 +36,7 @@ export function PasskeySignIn({ accounts, onUse, disabled }: {
           <KeyRound className="h-4 w-4 shrink-0" aria-hidden="true" />
           <span className="flex min-w-0 flex-col items-start text-left leading-tight">
             <span className="max-w-full truncate" data-testid="login-passkey-name">{several ? account.username : PASSKEY_COPY.signInButton}</span>
-            <span className="max-w-full truncate text-xs font-normal opacity-80" data-testid="login-passkey-server" title={serverOfRow(account)}>
+            <span className="max-w-full truncate text-xs font-normal" data-testid="login-passkey-server" title={serverOfRow(account)}>
               {several ? serverOfRow(account) : `${account.username} · ${serverOfRow(account)}`}
             </span>
           </span>

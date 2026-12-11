@@ -20,7 +20,7 @@ run it, and the two cannot drift.
 
 1. Write it. Exit non-zero on failure, and name the file and line.
 2. Invoke it. `check-every-gate-is-invoked.mjs` enforces this, and exists
-   because `check-submodule-pointers-pushed.mjs` was written, was correct, and
+   because a gate (since retired) was written, was correct, and
    had never run once — a whole CI run died in checkout for the condition it
    detects, while the detector sat in the same directory. **A gate that runs
    nowhere looks identical to a gate that passes.**

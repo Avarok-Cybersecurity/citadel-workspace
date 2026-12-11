@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
- * Pin the whole checked-out stack (parent, agent submodule, ILM inside it) to one SDK commit, as
- * the parent PR that moves the pin would: every tracked manifest's Citadel-Protocol rev, then
+ * Pin the whole checked-out stack (every cargo workspace here, the agent's included) to one SDK commit, as
+ * the PR that moves the pin would: every tracked manifest's Citadel-Protocol rev, then
  * every tracked Cargo.lock that holds the SDK refreshed with `cargo update --precise`, refusing a
  * refresh that moves anything but the SDK's own lines (lib/sdk-pin.mjs). Used by stack-check.yml.
  *
@@ -21,7 +21,7 @@ if (!/^[0-9a-f]{40}$/.test(sha)) {
   process.exit(2);
 }
 
-const tracked = execFileSync('git', ['ls-files', '--recurse-submodules', '-z'], { cwd: ROOT, encoding: 'utf8', maxBuffer: 256 * 1024 * 1024 })
+const tracked = execFileSync('git', ['ls-files', '-z'], { cwd: ROOT, encoding: 'utf8', maxBuffer: 256 * 1024 * 1024 })
   .split('\0').filter(Boolean)
   // A symlinked manifest (citadel-workspace-codec/parent/) is the file it points at, pinned once.
   .filter((p) => !lstatSync(join(ROOT, p)).isSymbolicLink());

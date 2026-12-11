@@ -9,7 +9,7 @@
  *
  * `cache: npm` is one line and setup-node does the rest. Nothing had it.
  *
- * BOTH workflows. The parent's seven steps were fixed and the UI submodule's
+ * BOTH workflows. The parent's seven steps were fixed and the UI repository's
  * five were not -- because this gate read only the parent's workflow directory,
  * so it reported 7 of 7 green while the repository where all UI work lands paid
  * the full uncached cost on every job. The same one-of-two-places shape as the

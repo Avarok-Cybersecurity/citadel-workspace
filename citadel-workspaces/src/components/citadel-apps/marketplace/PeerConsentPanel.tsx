@@ -11,7 +11,7 @@ import { useEffect, useId, useRef, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Switch } from '@/components/ui/switch';
-import { blockableUsername, PLANE_TITLE, type MemberAsk } from '@/lib/citadel-apps/consent-model';
+import { blockableUsername, namedTogether, PLANE_SHORT, PLANE_TITLE, type MemberAsk } from '@/lib/citadel-apps/consent-model';
 import type { ConsentPlane } from '@/lib/citadel-apps/member-consent-types';
 
 interface PeerConsentPanelProps {
@@ -28,7 +28,10 @@ interface PeerConsentPanelProps {
 export function PeerConsentPanel({ appName, asks, blocked, busy, onSet, onAnswerOpen, onBlock }: PeerConsentPanelProps): JSX.Element {
   const [draft, setDraft] = useState<string>('');
   const name: string | null = blockableUsername(draft);
-  const open: number = asks.filter((a: MemberAsk) => a.allowed === null).length;
+  const openAsks: readonly MemberAsk[] = asks.filter((a: MemberAsk) => a.allowed === null);
+  const open: number = openAsks.length;
+  // The rows explain each one first; the question under them names what its buttons cover.
+  const covers: string = namedTogether(openAsks.map((a: MemberAsk) => PLANE_SHORT[a.plane]));
   const unanswered: boolean = open > 0;
   const hint: string = useId();
   const list: React.RefObject<HTMLUListElement> = useRef<HTMLUListElement>(null);
@@ -42,15 +45,6 @@ export function PeerConsentPanel({ appName, asks, blocked, busy, onSet, onAnswer
   const answerOpen = (allowed: boolean): void => { answering.current = true; onAnswerOpen(allowed); };
   return (
     <section className="flex flex-col gap-[12px] rounded-md bg-muted/40 p-[12px]" data-testid="apps-peer-consent" aria-label={`Direct connections for ${appName}`}>
-      {unanswered && (
-        <div className="flex flex-col gap-[8px]" data-testid="apps-peer-answer-open">
-          <p id={hint} className="break-words text-sm text-foreground">{open === 1 ? 'Answer this first; you can change it later.' : `Answer these ${open} together first; then you can change each one.`}</p>
-          <div className="flex flex-wrap gap-[8px]">
-            <Button className="min-h-[44px]" disabled={busy} aria-describedby={hint} onClick={() => answerOpen(true)} data-testid="apps-peer-allow-open">{open === 1 ? 'Allow' : `Allow all ${open}`}</Button>
-            <Button variant="outline" className="min-h-[44px]" disabled={busy} aria-describedby={hint} onClick={() => answerOpen(false)} data-testid="apps-peer-decline-open">{open === 1 ? 'Don’t allow' : 'Don’t allow any'}</Button>
-          </div>
-        </div>
-      )}
       <ul ref={list} className="flex flex-col gap-[12px]">
         {asks.map((ask: MemberAsk) => (
           <li key={ask.plane} className="flex items-start gap-[12px]" data-testid="apps-peer-ask" data-plane={ask.plane} data-allowed={String(ask.allowed)}>
@@ -58,7 +52,7 @@ export function PeerConsentPanel({ appName, asks, blocked, busy, onSet, onAnswer
               <span className="break-words text-sm font-medium text-foreground">{PLANE_TITLE[ask.plane]}</span>
               <span className="break-words text-sm text-foreground/80">{ask.copy}</span>
               {ask.disclosure !== null && <span className="break-words text-xs text-muted-foreground" data-testid="apps-peer-disclosure">{ask.disclosure}</span>}
-              {ask.allowed === null && <span className="text-xs text-warning-emphasis">Not answered yet: off until you answer above.</span>}
+              {ask.allowed === null && <span className="text-xs text-warning-emphasis">Not answered yet: off until you answer below.</span>}
             </div>
             <label htmlFor={`apps-peer-${ask.plane}`} className="flex min-h-[44px] min-w-[44px] shrink-0 cursor-pointer items-center justify-center">
               <Switch id={`apps-peer-${ask.plane}`} checked={ask.allowed === true} disabled={busy || unanswered} data-testid={`apps-peer-allow-${ask.plane}`}
@@ -67,6 +61,15 @@ export function PeerConsentPanel({ appName, asks, blocked, busy, onSet, onAnswer
           </li>
         ))}
       </ul>
+      {unanswered && (
+        <div className="flex flex-col gap-[8px]" data-testid="apps-peer-answer-open">
+          <p id={hint} className="break-words text-sm text-foreground">{open === 1 ? `Allow ${covers}, as explained above? You can change it later.` : `Allow ${covers}, as explained above? These ${open} are answered together first; you can change each one after.`}</p>
+          <div className="flex flex-wrap gap-[8px]">
+            <Button className="min-h-[44px]" disabled={busy} aria-describedby={hint} onClick={() => answerOpen(true)} data-testid="apps-peer-allow-open">{open === 1 ? 'Allow' : `Allow all ${open}`}</Button>
+            <Button variant="outline" className="min-h-[44px]" disabled={busy} aria-describedby={hint} onClick={() => answerOpen(false)} data-testid="apps-peer-decline-open">{open === 1 ? 'Don’t allow' : 'Don’t allow any'}</Button>
+          </div>
+        </div>
+      )}
       <div className="flex flex-col gap-[8px]">
         <span className="text-sm font-medium text-foreground">Blocked people</span>
         {blocked.length === 0

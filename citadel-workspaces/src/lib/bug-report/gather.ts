@@ -7,7 +7,8 @@ import { connectionManager } from '@/lib/connection';
 import type { CurrentConnectionInfo } from '@/lib/connection/types';
 import { trailSnapshot } from '@/lib/recovery-route/trail';
 import { crumbsSnapshot } from './breadcrumbs';
-import { contextItems } from './context';
+import { contextItems, type ContextReads } from './context';
+import { menuReport, type MenuReads } from './menu-report';
 import { consoleRingSnapshot } from './ring';
 import { REPORT_FORMAT, fitted, type BugReport, type ContextItem } from './report-model';
 
@@ -18,17 +19,27 @@ function tenantHostOf(info: CurrentConnectionInfo | null): string | null {
   return address.replace(/^[a-z]+:\/\//iu, '').split('/')[0] ?? null;
 }
 
-export function gatherReport(surface: string): BugReport {
+/** The build, the agent and the browser, as this page has them now. */
+function pageFacts(): Pick<ContextReads & MenuReads, 'build' | 'agentVersion' | 'agentOs' | 'userAgent' | 'viewportWidth' | 'pathname'> {
   const facts: AgentFacts = agentFacts.get();
-  const info: CurrentConnectionInfo | null = connectionManager.getConnectionInfo();
-  const context: ContextItem[] = contextItems({
+  return {
     build: `seq ${__BUILD_SEQ__}`,
     agentVersion: facts.version ?? null,
     agentOs: facts.os ?? null,
     userAgent: navigator.userAgent,
     viewportWidth: window.innerWidth,
-    theme: document.documentElement.classList.contains('dark') ? 'dark' : 'light',
     pathname: window.location.pathname,
+  };
+}
+
+/** What "Report a Bug" sends for `note` (menu-report.ts). */
+export const gatherMenuReport = (note: string): BugReport => menuReport(note, { ...pageFacts(), viewportHeight: window.innerHeight });
+
+export function gatherReport(surface: string): BugReport {
+  const info: CurrentConnectionInfo | null = connectionManager.getConnectionInfo();
+  const context: ContextItem[] = contextItems({
+    ...pageFacts(),
+    theme: document.documentElement.classList.contains('dark') ? 'dark' : 'light',
     tenantHost: tenantHostOf(info),
     online: navigator.onLine,
   });

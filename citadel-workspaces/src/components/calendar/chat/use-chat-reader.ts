@@ -11,6 +11,7 @@ import type { ChatPlace } from '@/lib/citadel-apps/chat-scope';
 import type { CalendarEngine } from '@/lib/calendar/engine/calendar-engine';
 import { chatOfScope, sourceIdOf } from '@/lib/calendar/sources/calendar-sources';
 import { chatReader, type ChatReader } from '@/lib/calendar/sources/chat-reads';
+import { pageAppsPushes } from '@/lib/citadel-apps/runtime/page-pushes';
 import { WORKSPACE_ROOT_ID } from '@/lib/workspace-constants';
 
 /** What the read's binding is named, as a tab's id names what it binds. */
@@ -27,6 +28,6 @@ export function useChatReader(env: AppZoneEnvironment | null, installs: readonly
       if (chat !== null) chats.set(sourceIdOf({ kind: 'chat', chat }), install);
     }
     const bind = (install: AppInstall): GlueHandle => runtime.bindGlue({ install, manifest, tabId: READ_TAB, nodeId: WORKSPACE_ROOT_ID, me, firstParty });
-    return chatReader(chats, bind, engine);
+    return chatReader(chats, bind, engine, pageAppsPushes);
   }, [runtime, installs, manifest, me, engine, firstParty]);
 }

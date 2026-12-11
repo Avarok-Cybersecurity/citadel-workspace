@@ -55,14 +55,23 @@ const AvatarImage: React.ForwardRefExoticComponent<AvatarImageProps & React.RefA
 ))
 AvatarImage.displayName = AvatarPrimitive.Image.displayName
 
-const AvatarFallback: React.ForwardRefExoticComponent<React.ComponentPropsWithoutRef<typeof AvatarPrimitive.Fallback> & React.RefAttributes<React.ElementRef<typeof AvatarPrimitive.Fallback>>> = React.forwardRef<
+/**
+ * The initials. `absent` is a person who is not here (a signed-out account): a dashed
+ * ring and muted initials, instead of dimming them below what can be read.
+ */
+type AvatarFallbackProps = React.ComponentPropsWithoutRef<typeof AvatarPrimitive.Fallback> & {
+  absent?: boolean;
+};
+
+const AvatarFallback: React.ForwardRefExoticComponent<AvatarFallbackProps & React.RefAttributes<React.ElementRef<typeof AvatarPrimitive.Fallback>>> = React.forwardRef<
   React.ElementRef<typeof AvatarPrimitive.Fallback>,
-  React.ComponentPropsWithoutRef<typeof AvatarPrimitive.Fallback>
->(({ className, ...props }, ref) => (
+  AvatarFallbackProps
+>(({ className, absent = false, ...props }, ref) => (
   <AvatarPrimitive.Fallback
     ref={ref}
     className={cn(
-      "flex h-full w-full items-center justify-center rounded-full bg-muted",
+      "flex h-full w-full items-center justify-center rounded-full",
+      absent ? "border border-dashed border-muted-foreground bg-transparent text-muted-foreground" : "bg-muted",
       className
     )}
     {...props}

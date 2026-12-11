@@ -17,8 +17,8 @@ set -euo pipefail
 
 COMPOSE_FILE="${COMPOSE_FILE:-docker-compose.production.yml}"
 # Outside the checkout by default. The deploy host runs `git pull` in this
-# working tree, and commit.sh runs `git add --all` -- so an archive of the
-# key material sitting in ./backups is one command away from being committed.
+# working tree, so an archive of the key material sitting in ./backups would
+# be one `git add` away from being committed.
 BACKUP_DIR="${BACKUP_DIR:-${XDG_DATA_HOME:-$HOME/.local/share}/citadel-backups}"
 STAMP="$(date -u +%Y%m%dT%H%M%SZ)"
 

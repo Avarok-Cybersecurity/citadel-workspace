@@ -1,7 +1,6 @@
 import { Menu, LogOut, ArrowLeft, Download } from "lucide-react";
 import { useOwnStanding } from './use-persist-own-standing';
 import { Button } from "@/components/ui/button";
-import { CalendarSideButton } from "@/components/calendar/side/CalendarSideButton";
 import { useSidebar } from "@/components/ui/sidebar";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { CitadelLogo } from '@/components/brand/CitadelLogo';
@@ -33,6 +32,7 @@ import { useState } from "react";
 import { ExitConfirmModal } from "@/components/ExitConfirmModal";
 import { ProfileModal } from "@/components/settings/ProfileModal";
 import { DisconnectLoadingModal } from "@/components/LoadingModal";
+import { ReportABugMenuItem } from "@/components/bug-report/ReportABugMenuItem";
 import { cn } from "@/lib/utils";
 import { useSessionExit } from './use-session-exit';
 
@@ -71,11 +71,9 @@ export const TopBar = ({ currentWorkspace }: TopBarProps): JSX.Element => {
   const userInitials: string = getUserInitials(name);
   const avatarUrl: string | undefined = state.currentUser?.avatarUrl;
 
-
   // ManageRoles: an administrator is someone who manages people's roles. A known yes only,
   // since the ring claims it (see confirms).
   const isAdmin: boolean = useOwnStanding();
-
 
   return (
     // <header>, not a div: this is the app's banner, and it completes the
@@ -125,7 +123,7 @@ export const TopBar = ({ currentWorkspace }: TopBarProps): JSX.Element => {
       <div className="flex items-center space-x-2 flex-shrink-0">
         {/* Internal multi-tab state: shown only with Settings -> Advanced -> Dev mode on. */}
         <DevModeOnly><LeaderIndicator /></DevModeOnly><TopBarAgentDownloadChip />
-        <CalendarSideButton /><NotificationCenter />
+        <NotificationCenter />
 
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
@@ -158,7 +156,7 @@ export const TopBar = ({ currentWorkspace }: TopBarProps): JSX.Element => {
               </Avatar>
             </Button>
           </DropdownMenuTrigger>
-          <DropdownMenuContent align="end" className="w-56 bg-background text-foreground border-border shadow-xl shadow-black/40">
+          <DropdownMenuContent align="end" className="w-56 bg-background text-foreground border-border shadow-xl shadow-black/40 max-md:[&_[role=menuitem]]:min-h-[44px]">
             <DropdownMenuLabel className="text-foreground/80 text-xs font-normal">{name}</DropdownMenuLabel>
             <DropdownMenuSeparator className="bg-border" />
             <DropdownMenuItem
@@ -182,6 +180,7 @@ export const TopBar = ({ currentWorkspace }: TopBarProps): JSX.Element => {
             >
               Apps
             </DropdownMenuItem>
+            <ReportABugMenuItem />
             {canInstall && (
               <DropdownMenuItem
                 className="text-foreground cursor-pointer gap-2 focus:bg-primary-accent/15 focus:text-foreground"

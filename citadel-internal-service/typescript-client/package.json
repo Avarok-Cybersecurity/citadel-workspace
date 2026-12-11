@@ -1,0 +1,101 @@
+{
+  "name": "citadel-internal-service-wasm-client",
+  "type": "module",
+  "version": "0.1.0",
+  "files": [
+    "citadel_internal_service_wasm_client_bg.wasm",
+    "citadel_internal_service_wasm_client.js",
+    "citadel_internal_service_wasm_client.d.ts",
+    "src/**/*",
+    "dist/**/*"
+  ],
+  "main": "./dist/index.js",
+  "module": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "import": "./dist/index.js",
+      "require": "./dist/index.js",
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./client": {
+      "types": "./dist/InternalServiceWasmClient.d.ts",
+      "import": "./dist/InternalServiceWasmClient.js",
+      "default": "./dist/InternalServiceWasmClient.js"
+    },
+    "./type-guards": {
+      "types": "./dist/type-guards.d.ts",
+      "import": "./dist/type-guards.js",
+      "default": "./dist/type-guards.js"
+    },
+    "./types": {
+      "types": "./dist/types/index.d.ts",
+      "import": "./dist/types/index.js",
+      "default": "./dist/types/index.js"
+    },
+    "./agent-errors": {
+      "types": "./dist/transport/agent-errors.d.ts",
+      "import": "./dist/transport/agent-errors.js",
+      "default": "./dist/transport/agent-errors.js"
+    },
+    "./agent-store": {
+      "types": "./dist/transport/agent-store.d.ts",
+      "import": "./dist/transport/agent-store.js",
+      "default": "./dist/transport/agent-store.js"
+    },
+    "./loopback-transport": {
+      "types": "./dist/transport/loopback-websocket.d.ts",
+      "import": "./dist/transport/loopback-websocket.js",
+      "default": "./dist/transport/loopback-websocket.js"
+    },
+    "./worker-transport": {
+      "types": "./dist/transport/worker-agent.d.ts",
+      "import": "./dist/transport/worker-agent.js",
+      "default": "./dist/transport/worker-agent.js"
+    }
+  },
+  "typesVersions": {
+    "*": {
+      "client": [
+        "dist/InternalServiceWasmClient.d.ts"
+      ],
+      "type-guards": [
+        "dist/type-guards.d.ts"
+      ],
+      "types": [
+        "dist/types/index.d.ts"
+      ],
+      "agent-errors": [
+        "dist/transport/agent-errors.d.ts"
+      ],
+      "agent-store": [
+        "dist/transport/agent-store.d.ts"
+      ],
+      "loopback-transport": [
+        "dist/transport/loopback-websocket.d.ts"
+      ],
+      "worker-transport": [
+        "dist/transport/worker-agent.d.ts"
+      ]
+    }
+  },
+  "scripts": {
+    "build": "tsc",
+    "clean": "rm -rf dist",
+    "test": "tsc && node scripts/assert-tests-exist.mjs && node --test $(node scripts/assert-tests-exist.mjs --print)"
+  },
+  "sideEffects": [
+    "./snippets/*"
+  ],
+  "dependencies": {
+    "@avarok/citadel-protocol-types": "^0.15.4",
+    "uuid": "^13.0.2",
+    "ws": "^8.0.0"
+  },
+  "devDependencies": {
+    "@types/node": "^20.0.0",
+    "@types/ws": "^8.0.0",
+    "typescript": "^5.0.0"
+  }
+}

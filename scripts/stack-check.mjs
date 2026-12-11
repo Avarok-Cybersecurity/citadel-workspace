@@ -1,12 +1,12 @@
 #!/usr/bin/env node
 /**
- * The parent's cheap gates over a stack a parent PR has not pinned yet (stack-check.yml): every
- * failure, never the first. Run in a tree scripts/stack-check-tree.sh has moved onto the SDK,
- * ILM and agent commits asked for.
+ * The cheap gates over an SDK commit no PR here has pinned yet (stack-check.yml): every
+ * failure, never the first. Run in a tree scripts/stack-check-tree.sh has moved onto the SDK
+ * commit asked for.
  *
  *   node scripts/stack-check.mjs gates                       every node gate and every static,
  *                                                            browser-free npm gate validate.yml runs
- *   node scripts/stack-check.mjs builds --agent-base <sha>   the vendored codec rebuilt and
+ *   node scripts/stack-check.mjs builds --base <sha>         the vendored codec rebuilt and
  *                                                            compared, and the agent's persisted
  *                                                            formats judged against <sha>
  *   node scripts/stack-check.mjs <part> --rebase             the part's vendored builds, written
@@ -52,7 +52,7 @@ const CODEC = check('the vendored workspace codec rebuilds byte for byte', 'node
 const skippedHere = [];
 const NOT_HERE = new Map([
   ['scripts/agent-release-state.mjs', "asked by builds in report mode: the PR that moves the pin makes the bump"],
-  ['scripts/build-cdoc-engine.mjs', 'builds the citadel-docs commit the UI vendors, which no SDK, ILM or agent commit moves'],
+  ['scripts/build-cdoc-engine.mjs', 'builds the citadel-docs commit the UI vendors, which no SDK commit moves'],
 ]);
 
 function gates() {
@@ -64,14 +64,14 @@ function gates() {
 
 function builds() {
   if (REBASE) return [CODEC];
-  const base = flag('--agent-base');
+  const base = flag('--base');
   if (!/^[0-9a-f]{40}$/.test(base ?? '')) {
-    console.error(`stack-check: builds needs --agent-base <the agent commit the parent pins now>, not '${base ?? ''}'.`);
+    console.error(`stack-check: builds needs --base <the commit before the move>, not '${base ?? ''}'.`);
     process.exit(2);
   }
   return [
     CODEC,
-    check(`persisted formats are append-only since the pinned agent ${base.slice(0, 12)}`, 'python3',
+    check(`persisted formats are append-only since ${base.slice(0, 12)}`, 'python3',
       ['ci/check-persisted-enums-are-append-only.py', '--base', base], AGENT),
   ];
 }
