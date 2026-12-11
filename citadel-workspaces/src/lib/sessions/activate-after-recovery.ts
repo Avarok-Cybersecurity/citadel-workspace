@@ -15,13 +15,11 @@ import type { AgentSocketState } from '@/lib/multi-instance/agent-socket-state';
 import type { SessionActivatedEvent } from '@/lib/session-startup-service';
 import type { TabUserContext } from '@/lib/tab-context';
 
-export type Activation = SessionActivatedEvent;
-
 export interface ActivationAfterRecoveryDeps {
   on: (event: string, handler: (payload: unknown) => void) => void;
   inPageAgent: () => boolean;
   selection: () => Promise<TabUserContext | null>;
-  activate: (event: Activation) => void;
+  activate: (event: SessionActivatedEvent) => void;
   reportFailure: (error: unknown) => void;
 }
 

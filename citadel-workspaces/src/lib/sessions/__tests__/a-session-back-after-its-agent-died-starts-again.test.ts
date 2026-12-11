@@ -6,20 +6,21 @@
  * Each tab activates its own session, from the claim every tab hears (claim-relay.ts).
  */
 import { describe, it, expect } from 'vitest';
-import { installActivationAfterRecovery, type Activation } from '../activate-after-recovery';
+import { installActivationAfterRecovery } from '../activate-after-recovery';
+import type { SessionActivatedEvent } from '@/lib/session-startup-service';
 import { SESSION_CLAIMED } from '@/lib/multi-instance/claim-relay';
 import type { TabUserContext } from '@/lib/tab-context';
 
-interface Tab { activated: Activation[]; emit: (event: string, payload: unknown) => Promise<void> }
+interface Tab { activated: SessionActivatedEvent[]; emit: (event: string, payload: unknown) => Promise<void> }
 
 function tab(opts: { inPage: boolean; selection: TabUserContext | null }): Tab {
   const handlers: Map<string, (payload: unknown) => void> = new Map();
-  const activated: Activation[] = [];
+  const activated: SessionActivatedEvent[] = [];
   installActivationAfterRecovery({
     on: (event: string, handler: (payload: unknown) => void): void => { handlers.set(event, handler); },
     inPageAgent: (): boolean => opts.inPage,
     selection: async (): Promise<TabUserContext | null> => opts.selection,
-    activate: (event: Activation): void => { activated.push(event); },
+    activate: (event: SessionActivatedEvent): void => { activated.push(event); },
     reportFailure: (error: unknown): void => { throw error; },
   });
   return {
@@ -32,7 +33,7 @@ function tab(opts: { inPage: boolean; selection: TabUserContext | null }): Tab {
 }
 
 const ALICE: TabUserContext = { selectedUsername: 'alice', selectedServerAddress: 'acme.work.example.net', selectedCid: 7n };
-const ACTIVATION: Activation = { cid: '7', username: 'alice', serverAddress: 'acme.work.example.net', activationType: 'claim' };
+const ACTIVATION: SessionActivatedEvent = { cid: '7', username: 'alice', serverAddress: 'acme.work.example.net', activationType: 'claim' };
 
 describe('a session back after its in-page agent died', () => {
   it('is activated once, in the tab that holds it, whichever tab claimed it', async () => {

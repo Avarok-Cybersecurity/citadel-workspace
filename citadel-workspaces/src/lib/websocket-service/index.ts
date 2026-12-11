@@ -11,8 +11,6 @@ import { installFollowerSessionClaims } from '../multi-instance/follower-session
 import { isGoneFromTheAgent, isOwnedByALiveConnection } from '../sessions/claim-session';
 import { instanceChannel } from '../multi-instance/instance-channel';
 import { KEPT_SESSION_RETRY } from '../sessions/expected-session';
-import { installActivationAfterRecovery, type Activation } from '../sessions/activate-after-recovery';
-import { getSelectedUser, type TabUserContext } from '../tab-context';
 import { TIMEOUT } from '../timeout-constants';
 import { installClaimRelay } from '../multi-instance/claim-relay';
 import { installNoticesHeardRelay } from '../multi-instance/notices-heard-relay';
@@ -69,15 +67,6 @@ installEndedSessionRelease({
 installClaimRelay({
   on: (event: string, handler: (payload: unknown) => void): void => { eventEmitter.on(event, handler); },
   send: (cid: bigint): void => instanceChannel.send({ type: 'session-claimed', targetInstanceId: '*', payload: { cid } }),
-});
-
-// A session whose in-page agent died is started again once claimed; see activate-after-recovery.ts.
-installActivationAfterRecovery({
-  on: (event: string, handler: (payload: unknown) => void): void => { eventEmitter.on(event, handler); },
-  inPageAgent: (): boolean => agentMode.get() === 'worker',
-  selection: (): Promise<TabUserContext | null> => getSelectedUser(),
-  activate: (event: Activation): void => { eventEmitter.emit('session:activated', event); },
-  reportFailure: (error: unknown): void => { errorLog('ActivateAfterRecovery', 'the session is back, but its people list and peer connections were not started again', error); },
 });
 
 // A follower's call frames go out on the leader's socket; see media-frame-relay.ts.
