@@ -83,7 +83,7 @@ export function GroupChatHeader({
   const canSeeMembers: boolean = can('viewMemberList');
 
   return (
-    <div className="flex items-center justify-between px-4 py-3 border-b border-border bg-background">
+    <div className="flex items-center justify-between px-4 py-3 border-b border-border bg-background" data-while-typing="slim">
       {/* Left: Group Info. min-w-0 lets the name truncate at narrow widths
           instead of shoving the call controls off-screen. */}
       <div className="flex items-center gap-3 min-w-0">

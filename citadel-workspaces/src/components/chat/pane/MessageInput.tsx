@@ -126,7 +126,7 @@ export const MessageInput: React.ForwardRefExoticComponent<MessageInputProps & R
     const textareaRef: React.RefCallback<HTMLTextAreaElement> = useAutoGrow(ref, inputMessage, getPlaceholder());
 
     return (
-      <div className="border-t border-border bg-background" data-surface="over" data-testid="chat-composer">
+      <div className="border-t border-border bg-background" data-surface="over" data-testid="chat-composer" data-composer="">
         <MarkdownToolbar
           visible={isMarkdownMode}
           onFormat={onFormat}
@@ -143,7 +143,7 @@ export const MessageInput: React.ForwardRefExoticComponent<MessageInputProps & R
           </div>
         )}
 
-        <div className="p-4 max-md:px-2 max-md:py-2">
+        <div className="p-4 max-md:px-2 max-md:py-2" data-composer-row="">
           <StagedFilesStrip files={stagedFiles} onRemove={onUnstageFile} />
           <form onSubmit={handleSubmit} className="flex items-end gap-2 max-md:gap-1">
             <ComposerAddMenu
@@ -201,7 +201,7 @@ export const MessageInput: React.ForwardRefExoticComponent<MessageInputProps & R
           {showsDestination && (
             // Who can read what is sent here, under the message box at every width and read out with the
             // attach row. A phone once only announced it for a direct chat; it wraps instead.
-            <p id={destinationId} className="mt-1 flex min-w-0 items-start gap-[6px] text-xs text-muted-foreground" data-testid="attach-destination">
+            <p id={destinationId} className="mt-1 flex min-w-0 items-start gap-[6px] text-xs text-muted-foreground" data-testid="attach-destination" data-while-typing="away">
               {destinationEndToEnd
                 ? <Lock className="mt-[2px] h-[12px] w-[12px] shrink-0" aria-hidden="true" data-kept="end-to-end" />
                 : <Server className="mt-[2px] h-[12px] w-[12px] shrink-0" aria-hidden="true" data-kept="server" />}

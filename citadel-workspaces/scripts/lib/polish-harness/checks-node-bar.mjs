@@ -120,8 +120,8 @@ async function anAppsPageRidesTheKeyboard({ page, url, viewport }) {
   await page.getByTestId('node-tab-chat').click();
   const where = `an app's page, ${viewport.width}px, keyboard open`;
   const visible = await assertComposerOnTheKeyboard(page, where);
-  const tabs = await page.evaluate(tabRow);
-  assert.ok(tabs.top >= visible.top && tabs.bottom <= visible.bottom, `${where}: the tabs ${at(tabs)} are out of sight`);
+  // While the message box is typed in, the tab row steps aside (styles/keyboard.css; checks-typing-first holds the rule).
+  assert.equal(await page.getByTestId('node-tab-row').evaluateAll((rows) => rows.filter((row) => row.checkVisibility()).length), 0, `${where}: the tab row is still drawn`);
 }
 
 /**

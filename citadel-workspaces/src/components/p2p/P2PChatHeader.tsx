@@ -124,7 +124,7 @@ export function P2PChatHeader({
 
   return (
     // On a phone: one row of avatar, name and a single-line status beside the actions.
-    <div className="border-b border-surface/50 p-4 max-md:py-1 max-md:pl-3 max-md:pr-1 bg-background" data-testid="p2p-chat-header">
+    <div className="border-b border-surface/50 p-4 max-md:py-1 max-md:pl-3 max-md:pr-1 bg-background" data-testid="p2p-chat-header" data-while-typing="slim">
       <div className="flex items-center justify-between gap-2">
         <div className="flex min-w-0 items-center gap-3 max-md:gap-2">
           {phone && onBack !== null && (

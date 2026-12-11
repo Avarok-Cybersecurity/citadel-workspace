@@ -47,7 +47,7 @@ export function ConnectRequestBanner({ peerCid, peerName, peerUsername, register
   return (
     <div
       role="status"
-      data-testid="p2p-connect-banner"
+      data-testid="p2p-connect-banner" data-while-typing="last"
       data-stage={stage}
       className="flex flex-wrap items-center justify-between gap-3 border-b border-primary/40 bg-primary/10 px-4 py-2 max-md:flex-nowrap max-md:gap-2 max-md:px-3 max-md:py-1"
     >

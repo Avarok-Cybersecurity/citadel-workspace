@@ -70,7 +70,7 @@ export const OfficeLayout = ({
     // 18px taller than its panel: the composer's last row was cut off and the whole page scrolled.
     <div className="h-full overflow-hidden bg-background" data-testid="office-layout">
       <div className="h-full flex flex-col">
-        <div className="flex justify-between items-center gap-2 max-md:gap-[4px] px-4 max-md:px-2 py-2 border-b border-border bg-card" data-testid="office-header-bar">
+        <div className="flex justify-between items-center gap-2 max-md:gap-[4px] px-4 max-md:px-2 py-2 border-b border-border bg-card" data-testid="office-header-bar" data-while-typing="slim">
           {/* The page heading is the breadcrumbs' last segment; the members sit beside it, sharing
               this box by one rule (top-bar-room.ts). Nothing is drawn until it is measured.
               Below md the bar's padding and gaps shrink for the name: at their full size it kept 45px ("Te…"). */}

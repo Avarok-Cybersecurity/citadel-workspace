@@ -52,7 +52,7 @@ export function NodeChatTypingNote({ typing }: { typing: readonly string[] }): J
 export function NodeChatHeader({ rules, documentShown }: NodeChatHeaderProps): JSX.Element | null {
   if (rules === null) return null;
   return (
-    <div className="border-b border-border" data-testid="node-chat-header" data-document-shown={documentShown}>
+    <div className="border-b border-border" data-testid="node-chat-header" data-document-shown={documentShown} data-while-typing="away">
       <div className="px-4 py-2 bg-primary/20" data-testid="channel-rules">
         <p className="text-sm text-primary-accent">{rules}</p>
       </div>

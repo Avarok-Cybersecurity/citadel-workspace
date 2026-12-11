@@ -10,6 +10,7 @@ class FakeViewport extends EventTarget {
   height: number = 844;
   offsetTop: number = 0;
   scale: number = 1;
+  width: number = 390;
   set(next: { height?: number; offsetTop?: number; scale?: number }, event: 'resize' | 'scroll'): void {
     Object.assign(this, next);
     this.dispatchEvent(new Event(event));
@@ -18,7 +19,7 @@ class FakeViewport extends EventTarget {
 
 const recording = (): ShellBoxSink & { seen: (ShellBox | null)[] } => {
   const seen: (ShellBox | null)[] = [];
-  return { seen, publish: (box: ShellBox | null): void => { seen.push(box); } };
+  return { seen, publish: (box: ShellBox | null): void => { seen.push(box); }, say: (): void => undefined };
 };
 
 describe('the shell box', () => {
@@ -39,7 +40,7 @@ describe('tracking the keyboard', () => {
   it('shrinks onto the keyboard, follows the pan, and returns exactly to where it started', () => {
     const viewport: FakeViewport = new FakeViewport();
     const sink: ReturnType<typeof recording> = recording();
-    const stop: () => void = startKeyboardInsetTracking(viewport as unknown as VisualViewport, sink);
+    const stop: () => void = startKeyboardInsetTracking(viewport as unknown as VisualViewport, sink, { layoutHeight: (): number => 844, touch: (): boolean => true });
     const before: ShellBox | null | undefined = sink.seen.at(-1);
     viewport.set({ height: 480 }, 'resize');
     viewport.set({ offsetTop: 280 }, 'scroll');

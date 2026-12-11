@@ -103,7 +103,7 @@ export const MessageList: React.ForwardRefExoticComponent<MessageListProps & Rea
     return (
       <AwaitingAcceptContext.Provider value={awaitingAcceptFrom}>
       <DeliveryTicksContext.Provider value={deliveryTicks}>
-      <ScrollArea className="flex-1 p-4" ref={ref} onScroll={onScroll}>
+      <ScrollArea className="flex-1 p-4" ref={ref} onScroll={onScroll} data-message-list="">
         {/*
         role="log" carries an implicit aria-live="polite" and aria-relevant="additions", the pattern
         for a running transcript: a message that arrives while you are elsewhere on the page is

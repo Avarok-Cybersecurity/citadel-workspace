@@ -1,4 +1,6 @@
 import { useEffect } from 'react';
+// What gives way while someone types on a phone. Here, with the shell it restyles: every page that has the shell has the rule.
+import '@/styles/keyboard.css';
 import { useRememberLocation } from './use-remember-location';
 import {
   Sidebar,

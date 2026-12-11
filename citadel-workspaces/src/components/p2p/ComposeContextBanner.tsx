@@ -22,7 +22,7 @@ export function ComposeContextBanner({ replyingTo, editingMessage, onCancel }: C
 
   return (
     <div
-      className="flex items-center gap-2 px-4 py-2 border-t border-surface bg-card/60"
+      className="flex items-center gap-2 px-4 py-2 border-t border-surface bg-card/60" data-while-typing="last"
       data-testid={isEditing ? 'compose-editing-banner' : 'compose-replying-banner'}
     >
       <Icon className="h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
