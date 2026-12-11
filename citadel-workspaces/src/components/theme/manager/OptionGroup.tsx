@@ -41,7 +41,7 @@ export function OptionGroup<T extends string>({ legend, description, options, va
         value={value}
         onValueChange={(next: string): void => onChange(next as T)}
         disabled={disabled}
-        className={cn('grid gap-2', dense ? 'grid-cols-[repeat(auto-fill,minmax(132px,1fr))]' : 'grid-cols-[repeat(auto-fit,minmax(120px,1fr))]')}
+        className={cn('grid gap-2', dense ? 'grid-cols-[repeat(auto-fill,minmax(150px,1fr))]' : 'grid-cols-[repeat(auto-fit,minmax(140px,1fr))]')}
       >
         {options.map((option: LookOption<T>): JSX.Element => (
           <RadioGroupPrimitive.Item
@@ -49,7 +49,7 @@ export function OptionGroup<T extends string>({ legend, description, options, va
             value={option.value}
             data-testid={`${testId}-${option.value}`}
             className={cn(
-              'flex min-h-[44px] min-w-0 items-center gap-[10px] rounded-lg border px-[12px] py-[8px] text-left text-sm transition-colors',
+              'flex min-h-[44px] min-w-0 items-start gap-[10px] rounded-lg border px-[12px] py-[8px] text-left text-sm transition-colors',
               'border-border hover:bg-surface data-[state=checked]:border-primary-accent data-[state=checked]:shadow-[inset_0_0_0_1px_hsl(var(--primary-accent))]',
               // A tint, so it wears the page's foreground, not the solid fill's (selected-states test).
               'data-[state=checked]:bg-primary/15 text-foreground',
@@ -59,8 +59,8 @@ export function OptionGroup<T extends string>({ legend, description, options, va
           >
             {option.swatch}
             <span className="min-w-0 flex-1">
-              <span className="block truncate font-medium">{option.label}</span>
-              {option.hint !== undefined && <span className="block truncate text-xs text-muted-foreground">{option.hint}</span>}
+              <span className="block font-medium [overflow-wrap:anywhere]">{option.label}</span>
+              {option.hint !== undefined && <span className="block text-xs text-muted-foreground [overflow-wrap:anywhere]">{option.hint}</span>}
             </span>
           </RadioGroupPrimitive.Item>
         ))}

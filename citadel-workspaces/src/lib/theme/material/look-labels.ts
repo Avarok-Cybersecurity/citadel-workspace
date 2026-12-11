@@ -9,9 +9,9 @@ export interface ChoiceLabel {
 }
 
 export const MATERIAL_LABELS: Readonly<Record<Material, ChoiceLabel>> = {
-  glass: { label: 'Textured glass', hint: 'Frosted bars and menus over a soft coloured ground' },
-  solid: { label: 'Solid', hint: 'The same layout with nothing see-through' },
-  classic: { label: 'Classic', hint: 'The original flat layout' },
+  glass: { label: 'Textured glass', hint: 'Frosted bars and menus' },
+  solid: { label: 'Solid', hint: 'Nothing see-through' },
+  classic: { label: 'Classic', hint: 'The original layout' },
 };
 
 export const STRENGTH_LABELS: Readonly<Record<GlassStrength, ChoiceLabel>> = {
