@@ -39,6 +39,26 @@ describe("the shared drop box", () => {
     expect((await put(digestIn("b1"), "2001:db8:8::1")).status).toBe(201); // another network
   });
 
+  it("serves a thousand people behind one carrier address in the same ten minutes, each device polling", async () => {
+    // Digests spread as hashes do: fixed here, so the spread is the same at every run.
+    const shards = new Map();
+    for (let i = 0; i < 1000; i += 1) {
+      const digest = [...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(`person ${i}`)))].map((b) => b.toString(16).padStart(2, "0")).join("");
+      shards.set(digest.slice(0, 2), [...(shards.get(digest.slice(0, 2)) ?? []), digest]);
+    }
+    const [busiest] = [...shards.values()].sort((a, b) => b.length - a.length);
+    expect(busiest.length).toBeGreaterThan(8);
+    await runInDurableObject(shardObject("b5"), async (_shard, state) => {
+      const box = new PairingDropBox(state.storage, SHARD_BOX);
+      const ask = (method, digest, slot) => box.serve({ method, digest, slot, body: randomBytes(8), address: "carrier" }, 1000);
+      for (const digest of busiest) expect((await ask("PUT", digest, "offer")).status).toBe(201);
+      // Half of them compare their codes in the same minute, both devices looking every two seconds.
+      for (let look = 0; look < 30; look += 1) {
+        for (const digest of busiest.slice(0, Math.ceil(busiest.length / 2))) expect((await ask("GET", digest, "hello")).status, `look ${look}`).toBe(404);
+      }
+    });
+  });
+
   it("lets both devices finish a pairing begun before its network's places ran out", async () => {
     const digest = digestIn("b3");
     expect((await put(digest, "192.0.2.9")).status).toBe(201);

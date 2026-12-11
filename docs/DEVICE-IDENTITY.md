@@ -132,7 +132,8 @@ Code: `citadel_user::device_pairing` (`JoiningDevice` → `HeardPairing` → `Co
 2. **Pairing drop box**: `/pair/v1/<digest>/<slot>`. It is write-once and read-once, keeps blobs
    10 minutes, caps them at 32 KiB, and rate-limits per address and per digest. The one the app
    uses is on the UI's own host (2026-12-11): 256 Durable Objects (`PairingShard`), picked by the
-   digest's first byte, each holding at most 256 pairings and at most 4 from one network. Each
+   digest's first byte, each holding at most 1,024 pairings and at most 16 from one
+   network, so people behind one carrier address do not lock each other out. Each
    tenant's host answers the same paths from that tenant's own object, with 256 pairings.
 3. **Root on one device, with handover.** "Make another device the primary" seals the root
    into the grant after both people confirm the six digits. The new primary installs it and

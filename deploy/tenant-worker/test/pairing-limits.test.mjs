@@ -6,7 +6,7 @@ import { runDurableObjectAlarm, runInDurableObject } from "cloudflare:test";
 import { describe, expect, it } from "vitest";
 import { PAIRING_MAX_BODY } from "../control/pairing-routes.mjs";
 import {
-  PairingDropBox, PAIRING_PER_ADDRESS_PER_MINUTE, PAIRING_PER_DIGEST_PER_MINUTE, PAIRING_TTL_MS, TENANT_BOX,
+  PairingDropBox, PAIRING_PER_DIGEST_PER_MINUTE, PAIRING_TTL_MS, TENANT_BOX,
 } from "../control/pairing-dropbox.mjs";
 import { freeTenant, objectStats } from "./helpers.mjs";
 import { bytesOf, getSlot, putSlot, randomBytes, randomDigest } from "./pairing-helpers.mjs";
@@ -45,7 +45,7 @@ describe("a request's shape", () => {
 describe("the rate limit", () => {
   it("refuses one client address past its allowance a minute, and not another", async () => {
     const { slug } = await freeTenant("pairl");
-    for (let i = 0; i < PAIRING_PER_ADDRESS_PER_MINUTE; i += 1) {
+    for (let i = 0; i < TENANT_BOX.requestsPerAddress; i += 1) {
       expect((await getSlot(slug, randomDigest(), "offer")).status, `request ${i}`).toBe(404);
     }
     const refused = await putSlot(slug, randomDigest(), "offer", randomBytes(8));
@@ -71,7 +71,7 @@ describe("the rate limit", () => {
       const box = new PairingDropBox(state.storage, TENANT_BOX);
       const t = 1_000_000;
       const ask = (now) => box.serve({ method: "GET", digest: randomDigest(), slot: "offer", address: "a" }, now);
-      for (let i = 0; i < PAIRING_PER_ADDRESS_PER_MINUTE; i += 1) expect((await ask(t)).status).toBe(404);
+      for (let i = 0; i < TENANT_BOX.requestsPerAddress; i += 1) expect((await ask(t)).status).toBe(404);
       expect((await ask(t + 59_999)).status).toBe(429);
       expect((await ask(t + 60_000)).status).toBe(404);
     });

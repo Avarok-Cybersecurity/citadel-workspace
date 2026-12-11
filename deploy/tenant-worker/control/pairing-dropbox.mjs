@@ -23,16 +23,22 @@
 
 export const PAIRING_SLOTS = ["offer", "hello", "grant", "done"];
 export const PAIRING_TTL_MS = 10 * 60 * 1000;
-/** Requests one client address may make in a minute: a new device polls about once a second. */
-export const PAIRING_PER_ADDRESS_PER_MINUTE = 120;
 /** Requests one digest may take in a minute, from anyone: one pairing's polling and its writes. */
 export const PAIRING_PER_DIGEST_PER_MINUTE = 90;
 /**
- * Pairings held at once, past which a new digest is refused until one expires: `live` in the box,
- * `perAddress` from one client address (null: not counted, and the address is not kept).
+ * A box's caps. `requestsPerAddress`: a minute, from one client address; a device polls every two
+ * seconds. Pairings held at once, past which a new digest is refused until one expires: `live` in
+ * the box, `perAddress` from one client address (null: not counted, and the address is not kept).
  */
-export const TENANT_BOX = { live: 256, perAddress: null };
-export const SHARD_BOX = { live: 256, perAddress: 4 };
+export const TENANT_BOX = { requestsPerAddress: 120, live: 256, perAddress: null };
+/**
+ * One of the 256 shards every workspace shares. A mobile carrier puts thousands of people behind
+ * one address, so these are per shard, and pairings spread over the shards by their digests: at a
+ * thousand pairings begun from one address in ten minutes a shard holds about 4 of the 16 places,
+ * and a refused person's next code falls in another shard. Somebody choosing digests to fill a
+ * shard needs 64 addresses to do it, and one address holds at most 4096 pairings in all shards.
+ */
+export const SHARD_BOX = { requestsPerAddress: 300, live: 1024, perAddress: 16 };
 
 const MINUTE_MS = 60 * 1000;
 const INDEX_KEY = "pair:index";
@@ -58,7 +64,7 @@ export class PairingDropBox {
    * Answers `{status, body?}` or `{status, error, detail}`.
    */
   async serve({ method, digest, slot, body, address }, nowMs) {
-    if (!this.#admit(`a:${address}`, PAIRING_PER_ADDRESS_PER_MINUTE, nowMs) || !this.#admit(`d:${digest}`, PAIRING_PER_DIGEST_PER_MINUTE, nowMs)) {
+    if (!this.#admit(`a:${address}`, this.limits.requestsPerAddress, nowMs) || !this.#admit(`d:${digest}`, PAIRING_PER_DIGEST_PER_MINUTE, nowMs)) {
       return RATE_LIMITED;
     }
     const entry = this.#live(digest, nowMs) ? this.index.get(digest) : null;

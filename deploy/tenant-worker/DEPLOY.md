@@ -252,7 +252,8 @@ the directory. `--dry-run` builds without it, provisioning no first-party app.
    Durable Object migrations not yet applied (`v1`; `v2`, the reset, below; `v3`, which only adds
    `PairingShard`, the UI host's pairing drop box, and touches no tenant).
 9. Smoke: `https://work.avarok.net/create` carries `citadel-control-plane=/api` and a CSP that
-   allows Turnstile; `https://smoke-probe.work.avarok.net/` answers `426`.
+   allows Turnstile; `https://smoke-probe.work.avarok.net/` answers `426`;
+   `https://work.avarok.net/pair/v1/<64 zeros>/offer` answers `404` in JSON (the pairing drop box).
 10. Identity upgrade: waits, at most 20 minutes, until the registry holds no tenant still to be
    upgraded to server identities (below), and fails naming any that remain. With none it passes at
    once.
@@ -290,7 +291,9 @@ stops before touching D1 if the deploy would be refused.
 
 - **Code:** `cfw deployments list`, then `cfw rollback <version-id>` to the previous version.
   Durable Object and D1 migrations are forward-only and are not undone by a rollback; a version
-  that predates a migration it depends on must not be rolled back to.
+  that predates a migration it depends on must not be rolled back to. Cloudflare may also refuse a
+  rollback to any version from before the latest Durable Object migration (`v3`, the pairing
+  shards), so fix forward.
 - **Take the site off Cloudflare's Worker:** Workers and Pages, `citadel-tenant`, Settings,
   Domains and Routes: remove both routes. The DNS records then point at nothing (`100::`); restore
   the old `work` record from step 3 if another origin should answer.
