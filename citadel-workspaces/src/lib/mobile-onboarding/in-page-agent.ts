@@ -51,6 +51,10 @@ export const IN_PAGE_AGENT: Omit<InPageAgentSettings, 'createWorker' | 'rtcPageH
   // The worker downloads and compiles the whole agent (several MB) before it reports ready; on a
   // phone's mobile connection that is tens of seconds, and the page shows it is loading meanwhile.
   readyTimeoutMs: 60_000,
+  // Asked after ten seconds of silence, and whenever the page is shown again: a phone can stop a
+  // background page's worker for good. Replacing one costs about a second, and eight for an answer
+  // is well above a phone's password hash, the longest the agent's thread is busy at once.
+  liveness: { quietMs: 10_000, answerMs: 8_000, graceMs: 2_000 },
   // How long a writer's lease outlives its last renewal: after the installed agent dies, the
   // browser continues once this has passed.
   leaseTtlMs: 30_000,

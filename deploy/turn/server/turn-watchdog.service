@@ -1,0 +1,7 @@
+[Unit]
+Description=Restart the TURN relay if it stopped answering
+After=coturn.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/turn-watchdog

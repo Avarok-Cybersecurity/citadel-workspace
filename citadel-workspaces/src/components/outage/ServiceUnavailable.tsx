@@ -52,6 +52,7 @@ function wayOut(cause: OutageCause, kind: OutageKind, onRetry: () => void): Reco
     }
     case 'reconnecting': return recovery('session.reconnect-slow', { wake: outageOver });
     case 'server-down': return recovery('session.server-unreachable', { retry });
+    case 'not-signed-in': return recovery('session.not-back', { retry });
     case 'load-timeout': return recovery('session.workspace-timeout', { retry });
   }
 }

@@ -12,37 +12,75 @@
  * After a reconnect that follows a lost socket, wait `graceMs` (so an automatic
  * sign-in with saved credentials can land first), ask the agent which sessions
  * it holds, and report when this tab's is not among them. A failed query is
- * not an answer and reports nothing.
+ * not an answer and reports nothing. The in-page agent signs its kept sessions in again after it
+ * starts, so there the question is asked again (`comeBackRetry`) before anything is reported,
+ * unless the agent says the server signed the account out.
+ *
+ * A request refused because the agent holds no session for it asks the same question, once at a
+ * time: the session can end with no restart, and a refusal alone does not say that it has.
  */
 import type { ActiveSessionsResult } from './queries';
 import type { AgentSocketState } from '@/lib/multi-instance/agent-socket-state';
+import type { SignedOutSession } from 'citadel-workspace-client-ts';
+import type { KEPT_SESSION_RETRY } from '@/lib/sessions/expected-session';
 import { agentLacksSession } from '@/lib/sessions/agent-holds-session';
+import { calculateBackoffDelay } from '@/lib/utils/retry-utils';
 
 export interface SessionLostDeps {
   onAgentSocket(handler: (state: AgentSocketState) => void): () => void;
+  /** The agent refused a request for want of this account's session (p2p/send-failure.ts). */
+  onSessionRefused(handler: (cid: bigint) => void): () => void;
   currentCid(): Promise<bigint | null>;
   activeSessions(): Promise<ActiveSessionsResult>;
   wait(ms: number): Promise<void>;
+  /** Whether the agent may still be signing its kept sessions in: the in-page one. */
+  comesBack(): boolean;
+  comeBackRetry: typeof KEPT_SESSION_RETRY;
+  /** Signs this tab's account back in with this device's own key, where it has one (the in-page agent only). */
+  returnWithOwnKey(cid: bigint): Promise<void>;
   notifySessionLost(): void;
 }
 
 export function watchForSessionLostWithAgent(deps: SessionLostDeps, graceMs: number): () => void {
   let cidAtLoss: Promise<bigint | null> | null = null;
+  /** The account being asked about, or already reported. */
+  let asking: bigint | null = null;
 
-  return deps.onAgentSocket(({ up }: AgentSocketState): void => {
+  const askFor = async (cid: bigint, shown: () => Promise<boolean>): Promise<void> => {
+    if (asking === cid) return;
+    asking = cid;
+    if (await isLost(deps, cid, graceMs, shown)) deps.notifySessionLost();
+    else asking = null;
+  };
+
+  const offSocket: () => void = deps.onAgentSocket(({ up }: AgentSocketState): void => {
     if (!up) {
+      asking = null;
       cidAtLoss ??= deps.currentCid();
       return;
     }
     const lost: Promise<bigint | null> | null = cidAtLoss;
     cidAtLoss = null;
     if (!lost) return;
-    void (async (): Promise<void> => {
-      const cid: bigint | null = await lost;
-      if (cid === null) return;
-      await deps.wait(graceMs);
-      const result: ActiveSessionsResult = await deps.activeSessions();
-      if (agentLacksSession(cid, result)) deps.notifySessionLost();
-    })();
+    void lost.then((cid: bigint | null): Promise<void> | undefined => (cid === null ? undefined : askFor(cid, async (): Promise<boolean> => true)));
   });
+  const offRefused: () => void = deps.onSessionRefused((cid: bigint): void => {
+    // A refusal can come from signing out, so it counts only while the tab still shows the account.
+    const shown = async (): Promise<boolean> => (await deps.currentCid()) === cid;
+    void shown().then((yes: boolean): Promise<void> | undefined => (yes ? askFor(cid, shown) : undefined));
+  });
+  return (): void => { offSocket(); offRefused(); };
+}
+
+async function isLost(deps: SessionLostDeps, cid: bigint, graceMs: number, shown: () => Promise<boolean>): Promise<boolean> {
+  await deps.wait(graceMs);
+  for (let tries: number = 1; ; tries++) {
+    const result: ActiveSessionsResult = await deps.activeSessions();
+    if (!agentLacksSession(cid, result) || !(await shown())) return false;
+    const signedOut: boolean = result.signedOut.some((s: SignedOutSession) => s.cid === cid);
+    if (signedOut || !deps.comesBack() || tries >= deps.comeBackRetry.maxAttempts) return true;
+    // The grace has passed, so a kept session is not on its way any more.
+    if (tries === 1) await deps.returnWithOwnKey(cid);
+    await deps.wait(calculateBackoffDelay(tries - 1, deps.comeBackRetry));
+  }
 }

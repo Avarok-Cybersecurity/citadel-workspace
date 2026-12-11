@@ -20,16 +20,20 @@ export const SCOPE_COPY: Readonly<{
   stay: (host: string): string => `Or type the username you use on ${host}.`,
 };
 
-/** Above the username: which server this sign-in is for. The username field is described by it. */
+/**
+ * Above the username: which server this sign-in is for, once anything says: the way in, or the
+ * account typed. The username field is described by it.
+ */
 export function SignInScopeLine({ scope }: { scope: SignInScope }): JSX.Element | null {
-  if (scope.server === null) return null;
+  const server: string | null = scope.server ?? scope.typedServer;
+  if (server === null) return null;
   return (
     <div className="space-y-1">
       <p id="login-scope" data-testid="login-scope" className="flex items-center gap-2 text-sm font-medium text-foreground">
         <Server className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
-        <span className="min-w-0 break-words">{SCOPE_COPY.scope(scope.server)}</span>
+        <span className="min-w-0 break-words">{SCOPE_COPY.scope(server)}</span>
       </p>
-      {scope.onServer === 0 && <p data-testid="login-scope-empty" className="text-xs text-muted-foreground">{SCOPE_COPY.none(scope.server)}</p>}
+      {scope.server !== null && scope.onServer === 0 && <p data-testid="login-scope-empty" className="text-xs text-muted-foreground">{SCOPE_COPY.none(scope.server)}</p>}
     </div>
   );
 }

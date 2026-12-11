@@ -156,6 +156,9 @@ async function aTabbedCheckboxIsNeverUnderTheStickyStrips({ page, url }) {
   assert.deepEqual(covered, [], 'focused under the sticky permission column or header');
 }
 
+// Positions and movement only: see `colourBlind` in run-checks.mjs.
+aTabbedCheckboxIsNeverUnderTheStickyStrips.colourBlind = true;
+
 export const PERMISSION_CHECKS = {
   aTabbedCheckboxIsNeverUnderTheStickyStrips,
   aLiteDialogOpensInPlace,

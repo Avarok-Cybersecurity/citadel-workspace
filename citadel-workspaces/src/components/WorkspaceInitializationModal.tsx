@@ -1,3 +1,4 @@
+import { PasswordAccountField } from '@/components/ui/password-account-field';
 import { useDialogOverlay } from '@/hooks/use-dialog-overlay';
 import React, { useState } from "react";
 import { WorkspaceInitializationDetails } from './WorkspaceInitializationDetails';
@@ -9,8 +10,7 @@ import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle }
 import { Shield, AlertCircle, Loader2 } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import WorkspaceService from "@/lib/workspace-service";
-import type { WorkspaceProtocolPayload } from 'citadel-workspace-client-ts';
-import type { WorkspaceProtocolRequest } from 'citadel-workspace-client-ts';
+import type { WorkspaceProtocolPayload, WorkspaceProtocolRequest } from 'citadel-workspace-client-ts';
 import { getUserFriendlyErrorMessage, getErrorTitle } from "@/lib/error-messages";
 import { workspaceEvents } from "@/lib/workspace-events";
 import { runAsyncSetup } from '@/lib/utils/async-utils';
@@ -167,6 +167,7 @@ export const WorkspaceInitializationModal: React.FC<WorkspaceInitializationModal
                 </CardHeader>
 
                 <form onSubmit={handleSubmit}>
+                    <PasswordAccountField account="Workspace master password" />
                     <CardContent className="space-y-4 max-h-[calc(100dvh-16rem)] overflow-y-auto">
                         {/* Names the secret, says where an operator keeps
                             it, and says what happens to somebody who does not

@@ -342,6 +342,10 @@ services:
       - NODE_ENV=development
       - CHOKIDAR_USEPOLLING=true
       - CHOKIDAR_INTERVAL=100
+      # The one workspace socket a dev page's in-page agent may dial (src/lib/csp/dev-workspace-socket.ts):
+      # the TLS edge the in-page agent's specs put in front of `server`'s browser listener
+      # (integration-tests/src/lib/in-page-agent.ts). Nothing listens there otherwise.
+      - DEV_WORKSPACE_SOCKET=wss://localhost:12351
     deploy:
       resources:
         limits:

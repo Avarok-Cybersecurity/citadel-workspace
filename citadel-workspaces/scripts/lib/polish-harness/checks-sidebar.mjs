@@ -218,6 +218,11 @@ async function anEmptyWorkspaceOffersItsFirstSpace({ page, url, viewport }) {
   assert.ok(add && within(add.height, phone ? 44 : 30), `the Add row is ${add?.height}px tall (expected ${phone ? 44 : 30})`);
 }
 
+// Positions and movement only: see `colourBlind` in run-checks.mjs.
+aSelectionGlides.colourBlind = true;
+aLevelChangeIsOneMotion.colourBlind = true;
+aLiteLevelChangeOverlapsNothing.colourBlind = true;
+
 export const SIDEBAR_CHECKS = {
   anEmptyWorkspaceOffersItsFirstSpace,
   focusedRowsHaveTheirHeights,

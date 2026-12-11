@@ -2,13 +2,14 @@
  * Turning what the user offered into a Connect's factor fields. Pure.
  */
 import { stringToBytes } from '@/lib/utils/encoding-utils';
-import type { ConnectFactorFields, SignInFactors } from './types';
+import type { ConnectFactorFields, SignInFactors, SignInOffer } from './types';
 
 /** A password sign-in from a window that cannot touch a key (an unattended reconnect). */
 export const passwordOnly = (password: string): SignInFactors =>
   ({ password, securityKey: false, admissionToken: null });
 
-export function connectFactorFields(factors: SignInFactors): ConnectFactorFields {
+export function connectFactorFields(factors: SignInOffer): ConnectFactorFields {
+  if (factors === 'device-key') return { password: null, security_key: false, admission_token: null };
   if (factors.password === null && !factors.securityKey) throw new Error('A sign-in needs a password or a security key');
   return {
     password: factors.password === null ? null : stringToBytes(factors.password),

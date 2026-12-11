@@ -20,6 +20,7 @@
  * so a transport that is down stops being invisible.
  */
 import { eventEmitter } from '../event-emitter';
+import { refusedSession } from '@/lib/sessions/ownership-refusal';
 
 /** The shape the agent sends. `peer_cid` is not part of it; see the note above. */
 export interface SendFailure {
@@ -54,6 +55,13 @@ export function failureReason(failure: SendFailure): string {
 
 /** `requests/message.rs`: "Peer connection for {peer_cid} not found". */
 const NO_CHANNEL: RegExp = /^Peer connection for \d+ not found$/;
+
+/**
+ * `requests/message.rs`: "Connection for {cid} not found": the agent holds no session for the
+ * sender. Every request of that session gets it, and just after the in-page agent restarts it only
+ * means "not yet". Whether the session is gone is sessions-lost-with-agent.ts's to find out and say.
+ */
+const NO_SESSION: RegExp = /^Connection for (\d+) not found$/;
 
 /**
  * How long the same session's failures stay quiet after one is reported.
@@ -119,6 +127,13 @@ export function consumeSendFailure(response: unknown): boolean {
   if (!failure) return false;
   // A background send's failure is the sender's to show (the document's sync state).
   if (typeof failure.request_id === 'string' && backgroundRequests.delete(failure.request_id)) return true;
+  // The window has lost its place in the session: use-detached-window.tsx takes it up again, or says so.
+  if (refusedSession(response) !== null) return true;
+  const noSession: RegExpExecArray | null = NO_SESSION.exec((failure.message ?? '').trim());
+  if (noSession) {
+    eventEmitter.emit('agent:session-refused', BigInt(noSession[1]));
+    return true;
+  }
   // The discarded boolean is the RATE LIMIT, not the failure: `false` means this
   // peer's failure was already reported within REPORT_INTERVAL_MS, so the user
   // has the toast on screen. The failure itself is what this function returns,

@@ -15,6 +15,7 @@ import { useState, useEffect, useRef, useCallback , type RefObject ,  type Mutab
 // second way to clear it would be a second thing to keep in step with the first.
 import { loadDraft, saveDraft } from '@/lib/chat/draft-store';
 import { describeFailure } from '@/lib/failure-message';
+import { notSentReason } from '@/lib/chat/not-sent';
 import type { ChatMessage, ChatTransport, TextSend } from '@/lib/chat/transport/chat-transport';
 import { useToast } from '@/hooks/use-toast';
 import { debugLog } from '@/lib/debug-config';
@@ -40,7 +41,7 @@ function textKind(type: MessageType): TextSend['messageType'] {
   throw new Error(`A ${type} message is not typed into the composer`);
 }
 
-export function useP2PCompose({ transport, messages, editMessage, createDocument }: UseP2PComposeParams): { inputRef: RefObject<HTMLTextAreaElement>; inputMessage: string; setInputMessage: Dispatch<SetStateAction<string>>; isSending: boolean; messageType: MessageType; showDocModal: boolean; closeDocModal: () => void; showMarkdownPreview: boolean; setShowMarkdownPreview: Dispatch<SetStateAction<boolean>>; applyFormat: (format: string, prefix: string, suffix: string) => void; replyingTo: ChatMessage | null; editingMessage: ChatMessage | null; handleReplyMessage: (messageId: string) => void; handleStartEdit: (messageId: string, content: string) => void; cancelComposeContext: () => void; handleSendMessage: () => Promise<void>; handleDocCreate: (input: NewChatDocumentInput) => Promise<void>; handleMessageTypeChange: (type: MessageType) => void; handleInputFocus: () => void; handleInputBlur: () => void; linkCard: LinkCardDraft; } {
+export function useP2PCompose({ transport, messages, editMessage, createDocument }: UseP2PComposeParams): { inputRef: RefObject<HTMLTextAreaElement>; inputMessage: string; setInputMessage: Dispatch<SetStateAction<string>>; isSending: boolean; notSent: string | null; messageType: MessageType; showDocModal: boolean; closeDocModal: () => void; showMarkdownPreview: boolean; setShowMarkdownPreview: Dispatch<SetStateAction<boolean>>; applyFormat: (format: string, prefix: string, suffix: string) => void; replyingTo: ChatMessage | null; editingMessage: ChatMessage | null; handleReplyMessage: (messageId: string) => void; handleStartEdit: (messageId: string, content: string) => void; cancelComposeContext: () => void; handleSendMessage: () => Promise<void>; handleDocCreate: (input: NewChatDocumentInput) => Promise<void>; handleMessageTypeChange: (type: MessageType) => void; handleInputFocus: () => void; handleInputBlur: () => void; linkCard: LinkCardDraft; } {
   // Seeded from the draft store, so switching conversations and coming back
   // returns what was typed. The chat is keyed by peer — that keying is the fix
   // for drafts LEAKING between conversations, and it is why the text has to
@@ -51,6 +52,8 @@ export function useP2PCompose({ transport, messages, editMessage, createDocument
   // composer has had this guard since it was written; the P2P one never did, so
   // a second Enter during the send window sent a genuine duplicate.
   const [isSending, setIsSending] = useState(false);
+  /** Why the text in the box was not sent, until it is sent or removed. */
+  const [notSent, setNotSent] = useState<string | null>(null);
   const inputRef: RefObject<HTMLTextAreaElement> = useRef<HTMLTextAreaElement>(null);
   const inputMessageRef: MutableRefObject<string> = useRef(inputMessage);
 
@@ -113,6 +116,8 @@ export function useP2PCompose({ transport, messages, editMessage, createDocument
     if (!inputMessage.trim()) return;
     status?.stopTyping();
     setIsSending(true);
+    setNotSent(null);
+    let recorded: boolean = false;
     try {
       if (editingMessage) {
         await editMessage(editingMessage.id, inputMessage);
@@ -129,6 +134,7 @@ export function useP2PCompose({ transport, messages, editMessage, createDocument
         // the network round trip finishes. Failures BEFORE that point leave
         // no bubble to retry from, so the text has to survive them.
         onRecorded: () => {
+          recorded = true;
           setInputMessage('');
           setReplyingTo(null);
           setIsSending(false);
@@ -136,6 +142,8 @@ export function useP2PCompose({ transport, messages, editMessage, createDocument
       });
     } catch (error) {
       debugLog('P2PChat', 'Failed to send message:', error);
+      // Before it was recorded there is no bubble to say so, only the text still in the box.
+      if (!recorded) { setNotSent(notSentReason(error)); return; }
       toast({ variant: 'destructive', title: 'Failed to send message', description: describeFailure(error, 'Check your connection and try again.') });
     } finally {
       setIsSending(false);
@@ -175,7 +183,7 @@ export function useP2PCompose({ transport, messages, editMessage, createDocument
   }, [status]);
 
   return {
-    inputRef, inputMessage, setInputMessage, isSending,
+    inputRef, inputMessage, setInputMessage, isSending, notSent,
     messageType, showDocModal, closeDocModal,
     showMarkdownPreview, setShowMarkdownPreview,
     applyFormat,

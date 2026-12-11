@@ -1,13 +1,14 @@
 /**
  * What each drop box answer does to a pairing: 404 on the offer stops it as expired, 409 as
- * already used, 429 waits as asked and carries on, and a code for another workspace's drop box
+ * already used, 429 waits as asked and carries on, a dropped
+ * connection is outlived, a site with no drop box is said to have none, and a code for another workspace's drop box
  * is refused before anything is fetched. Also the HTTP adapter's reading of each status.
  */
 import { describe, it, expect } from 'vitest';
 import { ApproveFlow, type ApproveState } from '../approve-flow';
 import { JoinFlow, type JoinState } from '../join-flow';
 import type { JoinOffer, Joined } from '../pairing-agent';
-import { DropBoxRefusal, httpDropBox, type Fetch } from '../drop-box';
+import { DropBoxRefusal, httpDropBox, type DropBox, type Fetch } from '../drop-box';
 import { readPairingCode, PairingCodeRefusal } from '../pairing-code';
 import type { PairingTiming } from '../flow-common';
 import { fakeApprovingAgent, fakeJoiningAgent, memoryDropBox, type FakeApprovingAgent, type FakeJoiningAgent, type MemoryDropBox } from '@/test-utils/device-pairing-fakes';
@@ -21,7 +22,7 @@ const JOINED: Omit<Joined, 'handoverProof'> = { cid: 7n, username: 'bob', server
 function timing(): Clock {
   let t: number = 0;
   const waited: number[] = [];
-  return { waited, pollMs: 2000, deadlineMs: 10_000, now: (): number => t, wait: async (ms: number): Promise<void> => { waited.push(ms); t += ms; } };
+  return { waited, pollMs: 2000, deadlineMs: 10_000, offlineMs: 30_000, now: (): number => t, wait: async (ms: number): Promise<void> => { waited.push(ms); t += ms; } };
 }
 
 async function qrFor(seed: string): Promise<{ qr: string; offer: Uint8Array; digestHex: string }> {
@@ -90,6 +91,26 @@ describe('the new device', () => {
     expect(flow.state.step).toBe('comparing');
   });
 
+  it('outlives a dropped connection while it waits, as a phone does between two networks', async () => {
+    const box: MemoryDropBox = memoryDropBox();
+    // The connection is down for the first look; the other device answers before the next one.
+    box.refuseNext('GET', 'hello', 0);
+    const { qr } = await qrFor('tunnel');
+    const answered: PairingTiming = { ...timing(), wait: async (): Promise<void> => { await approver(box).flow.scan(qr); } };
+    const flow: JoinFlow = new JoinFlow({ agent: fakeJoiningAgent('tunnel', JOINED), dropBox: box, timing: answered }, (): void => {});
+    await flow.start('Phone', ORIGIN);
+    expect(flow.state.step).toBe('comparing');
+  });
+
+  it('stops as unreachable when the connection stays down', async () => {
+    const down: DropBox = { ...memoryDropBox(), take: async (): Promise<null> => { throw new DropBoxRefusal('unreachable', 'Failed to fetch', null); } };
+    const clock: Clock = timing();
+    const flow: JoinFlow = new JoinFlow({ agent: fakeJoiningAgent('offline', JOINED), dropBox: down, timing: { ...clock, deadlineMs: 600_000 } }, (): void => {});
+    await flow.start('Phone', ORIGIN);
+    expect(flow.state).toMatchObject({ step: 'stopped', stop: 'unreachable' });
+    expect(clock.waited.reduce((a: number, b: number): number => a + b, 0)).toBe(30_000);
+  });
+
   it('stops as expired when nobody answers within the deadline', async () => {
     const clock: Clock = timing();
     const flow: JoinFlow = new JoinFlow({ agent: fakeJoiningAgent('alone', JOINED), dropBox: memoryDropBox(), timing: clock }, (): void => {});
@@ -116,23 +137,61 @@ describe('the new device', () => {
   });
 });
 
+describe('a write whose answer was lost', () => {
+  it('is taken as made when the slot turns out written, and is made again when it was not', async () => {
+    for (const stored of [true, false]) {
+      const box: MemoryDropBox = memoryDropBox();
+      let lost: boolean = false;
+      const put: DropBox['put'] = async (digest, slot, body) => {
+        if (slot !== 'grant' || lost) return box.put(digest, slot, body);
+        lost = true;
+        if (stored) await box.put(digest, slot, body);
+        throw new DropBoxRefusal('unreachable', 'Failed to fetch', null);
+      };
+      const a: Approver = approver({ ...box, put });
+      const { qr, offer, digestHex } = await qrFor(`lost ${stored}`);
+      await box.put(digestHex, 'offer', offer);
+      await a.flow.scan(qr);
+      await a.flow.answer(true);
+      expect(a.flow.state, `stored: ${stored}`).toMatchObject({ step: 'sent' });
+      expect(await box.take(digestHex, 'grant')).not.toBeNull();
+    }
+  });
+});
+
 describe('the HTTP drop box and the code', () => {
+  const JSON_BODY: Record<string, string> = { 'content-type': 'application/json' };
+  const BYTES: Record<string, string> = { 'content-type': 'application/octet-stream' };
   const answering = (status: number, body: BodyInit | null, headers: Record<string, string> = {}): Fetch =>
     async (): Promise<Response> => new Response(body, { status, headers });
 
   it('reads 404 as nothing waiting, 200 as the body, and names every refusal', async () => {
-    expect(await httpDropBox(ORIGIN, answering(404, null)).take('a'.repeat(64), 'hello')).toBeNull();
-    expect(Array.from(await httpDropBox(ORIGIN, answering(200, new Uint8Array([1, 2]))).take('a'.repeat(64), 'hello') ?? [])).toEqual([1, 2]);
+    expect(await httpDropBox(ORIGIN, answering(404, '{"error":"not-found"}', JSON_BODY)).take('a'.repeat(64), 'hello')).toBeNull();
+    expect(Array.from(await httpDropBox(ORIGIN, answering(200, new Uint8Array([1, 2]), BYTES)).take('a'.repeat(64), 'hello') ?? [])).toEqual([1, 2]);
     for (const [status, problem] of [[409, 'already-written'], [413, 'too-large'], [429, 'busy'], [403, 'refused']] as const) {
-      const refusal: unknown = await httpDropBox(ORIGIN, answering(status, '{"error":"x","detail":"why"}', { 'retry-after': '60' }))
+      const refusal: unknown = await httpDropBox(ORIGIN, answering(status, '{"error":"x","detail":"why"}', { ...JSON_BODY, 'retry-after': '60' }))
         .put('a'.repeat(64), 'offer', new Uint8Array([1])).catch((e: unknown) => e);
       expect(refusal).toBeInstanceOf(DropBoxRefusal);
       expect((refusal as DropBoxRefusal).problem).toBe(problem);
     }
-    const busy: unknown = await httpDropBox(ORIGIN, answering(429, '{}', { 'retry-after': '60' })).take('a'.repeat(64), 'grant').catch((e: unknown) => e);
+    const busy: unknown = await httpDropBox(ORIGIN, answering(429, '{}', { ...JSON_BODY, 'retry-after': '60' })).take('a'.repeat(64), 'grant').catch((e: unknown) => e);
     expect((busy as DropBoxRefusal).retryAfterS).toBe(60);
     const down: unknown = await httpDropBox(ORIGIN, async () => { throw new TypeError('Failed to fetch'); }).take('a'.repeat(64), 'grant').catch((e: unknown) => e);
     expect((down as DropBoxRefusal).problem).toBe('unreachable');
+  });
+
+  it('reads an answer that is not the drop box\'s as a site without one, never as a blob or an empty slot', async () => {
+    const page: string = '<!doctype html><div id="root"></div>';
+    const html: Record<string, string> = { 'content-type': 'text/html; charset=utf-8' };
+    const answers: Fetch[] = [answering(200, page, html), answering(404, page, html), answering(405, page, html), answering(405, null), answering(200, '{}', JSON_BODY)];
+    for (const [i, answer] of answers.entries()) {
+      const box: DropBox = httpDropBox(ORIGIN, answer);
+      const digest: string = 'a'.repeat(64);
+      await expect(box.take(digest, 'hello'), `GET ${i}`).rejects.toMatchObject({ problem: 'no-drop-box' });
+      await expect(box.put(digest, 'offer', new Uint8Array([1])), `PUT ${i}`).rejects.toMatchObject({ problem: 'no-drop-box' });
+    }
+    // An outage page is an outage, not a site without a drop box.
+    await expect(httpDropBox(ORIGIN, answering(503, page, html)).take('a'.repeat(64), 'hello')).rejects.toMatchObject({ problem: 'unreachable' });
   });
 
   it('reads the digest from a code, and refuses a wrong version or length', async () => {

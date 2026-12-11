@@ -29,6 +29,11 @@ export interface RequestResponseOptions<T> {
   timeoutMs: number;
   operationName: string;
   matcher: ResponseMatcher<T>;
+  /**
+   * The milliseconds a message gives this request from now on, or null: an answer that waits on
+   * a person (a security key's touch) says so on the way. Absent where nothing can.
+   */
+  extendedBy?: (message: Record<string, unknown>) => number | null;
 }
 
 /**
@@ -62,18 +67,27 @@ export const REQUEST_TIMED_OUT: 'request timed out' = 'request timed out';
  */
 interface SentClock {
   start(timeoutMs: number, onTimeout: () => void, onLost: () => void): void;
+  /** Starts the clock again at `timeoutMs`; nothing once stopped, or before it started. */
+  restart(timeoutMs: number): void;
   stop(): void;
 }
 
 function sentClock(): SentClock {
   let stopped: boolean = false;
   let timer: ReturnType<typeof setTimeout> | undefined;
+  let expired: () => void = (): void => undefined;
   let stopListeningForLoss: () => void = (): void => undefined;
   return {
     start: (timeoutMs: number, onTimeout: () => void, onLost: () => void): void => {
       if (stopped) return;
+      expired = onTimeout;
       timer = setTimeout(onTimeout, timeoutMs);
       stopListeningForLoss = onSocketLost(onLost);
+    },
+    restart: (timeoutMs: number): void => {
+      if (stopped || timer === undefined) return;
+      clearTimeout(timer);
+      timer = setTimeout(expired, timeoutMs);
     },
     stop: (): void => {
       stopped = true;
@@ -84,7 +98,7 @@ function sentClock(): SentClock {
 }
 
 export function requestResponse<T>(options: RequestResponseOptions<T>): Promise<T> {
-  const { request, requestId, sendRequest, timeoutMs, operationName, matcher } = options;
+  const { request, requestId, sendRequest, timeoutMs, operationName, matcher, extendedBy } = options;
 
   return new Promise<T>((resolve, reject) => {
     const sent: SentClock = sentClock();
@@ -104,6 +118,8 @@ export function requestResponse<T>(options: RequestResponseOptions<T>): Promise<
     };
 
     const handler = (message: Record<string, unknown>): void => {
+      const longer: number | null = extendedBy?.(message) ?? null;
+      if (longer !== null) { sent.restart(longer); return; }
       const successData: ReturnType<typeof matcher.matchSuccess> = matcher.matchSuccess(message);
       if (successData !== undefined) {
         cleanup();

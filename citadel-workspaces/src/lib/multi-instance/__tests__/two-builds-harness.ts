@@ -16,6 +16,7 @@
  *   for a promoted leader's socket; one made with no socket open or opening fails the way
  *   sendRequest fails it ("leader without client"), and is recorded.
  */
+import { KEPT_SESSION_RETRY } from '@/lib/sessions/expected-session';
 import { vi } from 'vitest';
 import type { ChannelMessage } from '../channel-types';
 import type { AckResult } from '../outbound-queue';
@@ -172,6 +173,10 @@ async function wireSocket(tab: Tab, channel: { relinquishLeadership(): void; req
     isGoneFromTheAgent: (): boolean => false,
     reportFailure: (): void => undefined,
     noteGone: (): void => undefined,
+    // Installed agents: a session not found is gone.
+    comesBack: (): boolean => false,
+    comeBackRetry: KEPT_SESSION_RETRY,
+    wait: async (): Promise<void> => undefined,
     requestReports: (): void => channel.requestCidReport(),
     unregister: (instanceId: string): void => tab.manager.unregisterInstance(instanceId),
     reportWindowMs: REPORT_WINDOW_MS,

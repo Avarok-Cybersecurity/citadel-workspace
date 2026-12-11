@@ -27,4 +27,7 @@ async function nothingAnyScenarioDrawsIsClipped({ page, url }) {
   assert.deepEqual(failures, []);
 }
 
+// Positions and movement only: see `colourBlind` in run-checks.mjs.
+nothingAnyScenarioDrawsIsClipped.colourBlind = true;
+
 export const CLIPPING_CHECKS = { nothingAnyScenarioDrawsIsClipped };

@@ -209,7 +209,7 @@ there is judged as sampled and named.
 |---|---|
 | `check-a-promise-is-not-a-boolean.mjs` | No declared type unions a boolean with a Promise. |
 | `check-accessibility.mjs` | axe against the screens a visitor meets before they have an account. |
-| `check-account-switch-geometry.mjs` | The top bar's switcher row for an account the agent no longer holds, the sign-in it opens, and that sign-in scoped to its server (the scope, no saved account there, another server's username, server-named rows), measured at 375px as well as the harness's 390px and desktop, under Full and Lite motion as well as reduced: the menu and the sign-in animate in. |
+| `check-account-switch-geometry.mjs` | The top bar's switcher row for an account the agent no longer holds, the sign-in it opens, and that sign-in scoped to its server (the scope, no saved account there, another server's username, server-named rows), and the window an account was opened away from, measured at 375px as well as the harness's 390px and desktop, under Full and Lite motion as well as reduced: the menu and the sign-in animate in. |
 | `check-agent-down.mjs` | What a first-run user sees before they have started the agent. |
 | `check-already-registered-is-not-a-failure.mjs` | Every consumer of `PeerRegisterFailure` must treat "already registered" as success. |
 | `check-app-page.mjs` | An installed synchronized.work app opened as a node's full-pane page, in a real browser on the shipped runtime, with the member's agent holding its session and a recorded join arriving as one host notification (acceptance A8). |

@@ -88,6 +88,9 @@ export async function handleAuthSuccess(
     lastConnected: Date.now(),
     cid: params.cid,
     sessionSecuritySettings: params.securitySettings,
+    // Whichever way it signed in this time, the agent still holds the device's own key.
+    signsInWithDeviceKey: state.storedSessions.sessions.find((s: StoredSession): boolean =>
+      s.username === params.username && s.serverAddress === params.serverAddress)?.signsInWithDeviceKey,
   };
 
   try {

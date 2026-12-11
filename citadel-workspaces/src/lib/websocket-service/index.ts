@@ -10,6 +10,9 @@ import { instanceManager } from '../multi-instance/instance-manager';
 import { installFollowerSessionClaims } from '../multi-instance/follower-session-claims';
 import { isGoneFromTheAgent, isOwnedByALiveConnection } from '../sessions/claim-session';
 import { instanceChannel } from '../multi-instance/instance-channel';
+import { KEPT_SESSION_RETRY } from '../sessions/expected-session';
+import { agentRestarting, installAgentRestartNotice } from '../reconnect/agent-restart';
+import { PAGE_WINDOW_TIMER } from '../page-timer';
 import { TIMEOUT } from '../timeout-constants';
 import { installClaimRelay } from '../multi-instance/claim-relay';
 import { installNoticesHeardRelay } from '../multi-instance/notices-heard-relay';
@@ -46,6 +49,9 @@ installFollowerSessionClaims({
   isGoneFromTheAgent,
   reportFailure: (cid: bigint, error: unknown): void => { errorLog('FollowerSessionClaims', `claiming ${cid} for another tab failed`, error); },
   noteGone: (cid: bigint): void => { debugLog('FollowerSessionClaims', `the agent holds no session ${cid}; nothing to claim`); },
+  comesBack: (): boolean => agentMode.get() === 'worker',
+  comeBackRetry: KEPT_SESSION_RETRY,
+  wait: (ms: number): Promise<void> => new Promise<void>((resolve) => { setTimeout(resolve, ms); }),
   requestReports: (): void => instanceChannel.requestCidReport(),
   unregister: (instanceId: string): void => instanceManager.unregisterInstance(instanceId),
   reportWindowMs: TIMEOUT.CID_REPORT_WINDOW_MS,
@@ -63,6 +69,13 @@ installEndedSessionRelease({
 installClaimRelay({
   on: (event: string, handler: (payload: unknown) => void): void => { eventEmitter.on(event, handler); },
   send: (cid: bigint): void => instanceChannel.send({ type: 'session-claimed', targetInstanceId: '*', payload: { cid } }),
+});
+
+// A loss that ends within moments is said quietly; see agent-restart.ts.
+installAgentRestartNotice({
+  on: (event: string, handler: (payload: unknown) => void): void => { eventEmitter.on(event, handler); },
+  after: PAGE_WINDOW_TIMER,
+  show: agentRestarting.set,
 });
 
 // A follower's call frames go out on the leader's socket; see media-frame-relay.ts.

@@ -19,6 +19,7 @@ export async function createAccount(page: Page, username: string, options: Creat
   const {
     isFirstUser = false,
     password = config.DEFAULT_PASSWORD,
+    server = config.WORKSPACE_SERVER,
     uxTracker = null,
     onRecoveryPhrase,
   } = options;
@@ -61,7 +62,7 @@ export async function createAccount(page: Page, username: string, options: Creat
   // Step 1: Fill workspace address (using role-based selector)
   const serverInput = page.getByRole('textbox', { name: 'Workspace address' });
   if (await isVisibleWithin(serverInput, 5000)) {
-    await serverInput.fill(config.WORKSPACE_SERVER);
+    await serverInput.fill(server);
 
     // By testid. The button reads "Next"; this asked for "NEXT" and matched
     // only because the CSS uppercases it, which means the check depended on a

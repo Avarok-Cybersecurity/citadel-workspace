@@ -5,6 +5,7 @@
  * is on. The agent's own list (GetAccountInformation's server_host) is the
  * authority, and its spelling is what is sent, so the agent compares like with like.
  */
+import { SIGN_IN_WITH_DEVICE } from '@/lib/device-pairing/entry-copy';
 import { sameAddress } from './same-server';
 
 /** The agent's refusal codes for a Connect naming the wrong server (FailureReason). */
@@ -39,7 +40,8 @@ export const SIGN_IN_SERVER_COPY: Readonly<Record<SignInServerReason, (username:
   account_on_another_server: (username: string): string =>
     `${username} on this computer belongs to a different server. Choose that server, or sign in with an account on this one.`,
   no_such_account: (username: string): string =>
-    `This computer has no account named ${username}. Check the spelling, or create the account first.`,
+    `This device has no account named ${username}. Check the spelling. If you use it on another device, ` +
+    `choose “${SIGN_IN_WITH_DEVICE}”. Otherwise create the account first.`,
   server_not_recorded: (username: string): string =>
     `Neither this page nor the Citadel agent on this computer recorded which server ${username} is on. ` +
     'Update the Citadel agent, or open the sign-in from your workspace’s address.',

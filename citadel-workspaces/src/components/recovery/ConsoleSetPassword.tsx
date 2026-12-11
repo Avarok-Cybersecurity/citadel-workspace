@@ -1,3 +1,4 @@
+import { PasswordAccountField } from '@/components/ui/password-account-field';
 import { useEffect, useRef, useState } from 'react';
 import { Loader2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -12,7 +13,8 @@ import { keyFailureCopy } from '@/lib/sign-in/copy';
  * uses, then set by the server with no step-up. `onSet` receives the password so the console can
  * sign in with it at the end; nothing here keeps it.
  */
-export function ConsoleSetPassword({ save, onSet }: {
+export function ConsoleSetPassword({ username, save, onSet }: {
+  username: string;
   save: (password: string) => Promise<void>;
   onSet: (password: string) => void;
 }): JSX.Element {
@@ -42,6 +44,7 @@ export function ConsoleSetPassword({ save, onSet }: {
 
   return (
     <form onSubmit={(e: React.FormEvent): void => { void submit(e); }} noValidate className="space-y-4" data-testid="console-password">
+      <PasswordAccountField account={username} />
       <h3 className="text-base font-semibold">{TASK_COPY.password.title}</h3>
       <p className="text-sm text-muted-foreground">{TASK_COPY.password.detail}</p>
       <div className="space-y-1.5">

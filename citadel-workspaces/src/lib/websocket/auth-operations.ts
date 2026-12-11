@@ -16,7 +16,7 @@ import { stringToBytes } from '../utils/encoding-utils';
 import type { PreSharedKey } from '@avarok/citadel-protocol-types';
 import type { AgentRequestBody } from '@/types/agent-request';
 import { connectFactorFields } from '../sign-in/factors';
-import type { SignInFactors } from '../sign-in/types';
+import type { SignInOffer } from '../sign-in/types';
 import { loadResumeLifetime } from '../resume/lifetime';
 
 export interface AuthConfig {
@@ -37,7 +37,7 @@ export class AuthOperations {
     username: string,
     /** The server the account is on; the agent refuses a Connect whose account is on another. */
     serverAddress: string,
-    factors: SignInFactors,
+    factors: SignInOffer,
     sessionSecuritySettings?: SessionSecuritySettings
   ): Promise<void> {
     if (serverAddress.trim() === '') throw new Error(`No server is recorded for ${username}; sign in again from the sign-in form`);

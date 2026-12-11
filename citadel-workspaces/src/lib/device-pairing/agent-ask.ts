@@ -10,9 +10,10 @@ export type Fields = Record<string, unknown>;
 
 /**
  * Why the agent refused a step, where it matters to the person: the account's sign-in policy
- * forbids adding devices, or the account is signed in on another device right now.
+ * forbids adding devices, the account is signed in on another device right now, or this device
+ * already holds an account of that name.
  */
-export type RefusalKind = 'policy-needs-key' | 'signed-in-elsewhere' | 'refused';
+export type RefusalKind = 'policy-needs-key' | 'signed-in-elsewhere' | 'account-already-here' | 'refused';
 
 /** The agent refused the step: its own words, and what kind of refusal they are. */
 export class AgentRefusal extends Error {

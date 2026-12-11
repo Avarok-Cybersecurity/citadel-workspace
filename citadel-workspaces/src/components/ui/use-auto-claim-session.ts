@@ -16,6 +16,10 @@ import { useEffect, type Dispatch, type MutableRefObject, type SetStateAction } 
 import { claimSessionForThisTab } from '@/lib/sessions/claim-session';
 import { claimOnStart, type StartClaim } from './claim-on-start';
 import { AGENT_START_RETRY } from '@/lib/connection/constants';
+import { sessionsHaveBeenRead } from '@/lib/connection/sessions-read-state';
+import { agentMode } from '@/lib/mobile-onboarding/agent-mode';
+import { expectedSession, KEPT_SESSION_RETRY, type ExpectedSession } from '@/lib/sessions/expected-session';
+import type { OwnKeyReturn } from '@/lib/device-pairing/return-with-own-key';
 import { ConnectionManager } from '@/lib/connection';
 import { postAuthSetup } from '@/lib/post-auth-setup';
 import { setSelectedUser, getSelectedUser, clearSelectedUser , type TabUserContext } from '@/lib/tab-context';
@@ -40,6 +44,8 @@ interface AutoClaimOptions {
   onSessionEnded: (username: string, server: string, reason: string) => void;
   /** No attempt reached the agent on this computer: the way on is its own page (start or install it). */
   onAgentUnreachable: () => void;
+  /** The in-page agent had not signed this tab's session in again when the wait ran out. */
+  onNotBack: () => void;
 }
 
 export function useAutoClaimSession({
@@ -51,6 +57,7 @@ export function useAutoClaimSession({
   onHeldElsewhere,
   onSessionEnded,
   onAgentUnreachable,
+  onNotBack,
 }: AutoClaimOptions): void {
 // Auto-claim an available session on mount if no connection exists
 useEffect(() => {
@@ -156,6 +163,11 @@ useEffect(() => {
           new Promise<boolean>((resolve) => setTimeout(() => resolve(false), TIMEOUT.CLAIM_SESSION_MS)),
         ]),
         activeSessions: () => connectionManager.getActiveSessionsResult(),
+        // Undecided counts as in-page: a follower hears the mode a moment after it starts, and
+        // each attempt reads it again, so an installed agent ends the wait as soon as it is known.
+        expected: async (): Promise<ExpectedSession | null> => (agentMode.get() === 'loopback' ? null
+          : expectedSession(await getSelectedUser(), sessionsHaveBeenRead() ? connectionManager.getStoredSessionsArray() : null)),
+        returnWithOwnKey: async (e: ExpectedSession): Promise<OwnKeyReturn> => (await import('@/lib/device-pairing/return-with-own-key')).returnWithOwnKey(e),
         selection: getSelectedUser,
         clearSelection: clearSelectedUser,
         select: (session: SessionInformation) => setSelectedUser({
@@ -166,13 +178,14 @@ useEffect(() => {
         claim: claimSessionForThisTab,
         forgetSessions: (): void => connectionManager.invalidateSessionCache(),
         sleep: (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)),
-      }, AGENT_START_RETRY);
+      }, AGENT_START_RETRY, KEPT_SESSION_RETRY);
       debugLog('WorkspaceLoader', ' Start-up claim:', result.kind);
 
       if (result.kind === 'held-by-another-connection') onHeldElsewhere(result.username);
       if (result.kind === 'session-ended') onSessionEnded(result.username, result.server, result.reason);
       // It used to end here silently: a spinner, then an unexplained move to /connect.
       if (result.kind === 'agent-unreachable') onAgentUnreachable();
+      if (result.kind === 'not-back-yet') onNotBack();
       if (result.kind !== 'claimed') return;
 
       await postAuthSetup(result.cid);
@@ -202,5 +215,5 @@ useEffect(() => {
   };
 
   runAsyncSetup(autoClaimSession);
-}, [isDevMode, toast, setHasConnection, setIsAutoClaimingSession, autoClaimAttempted, onHeldElsewhere, onSessionEnded, onAgentUnreachable]);
+}, [isDevMode, toast, setHasConnection, setIsAutoClaimingSession, autoClaimAttempted, onHeldElsewhere, onSessionEnded, onAgentUnreachable, onNotBack]);
 }

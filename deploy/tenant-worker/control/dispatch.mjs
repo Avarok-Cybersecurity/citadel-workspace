@@ -6,13 +6,14 @@
  * is a tenant's custom domain (control/tenant-domains.mjs): any host that is neither, found in the
  * registry. A tenant host answers its WebSocket, `GET /.well-known/citadel` (discovery.mjs) and the
  * pairing drop box under `/pair/` (pairing-routes.mjs).
- * The control host answers its own issuer-only document (control-identity.mjs) and "Sign in with
- * Citadel" under `/sign-in/` (sign-in-routes.mjs); CONTROL_SEGMENTS keeps both off the tenants.
+ * The control host answers its own issuer-only document (control-identity.mjs), "Sign in with
+ * Citadel" under `/sign-in/` (sign-in-routes.mjs) and the pairing drop box the UI it serves uses,
+ * under `/pair/`; CONTROL_SEGMENTS keeps them off the tenants.
  */
 import { Store } from "./store.mjs";
 import { UsageStore } from "./usage-store.mjs";
 import { AuthVersionStore } from "./auth-versions.mjs";
-import { config, isWebSocketUpgrade, json, upgradeRequired, readJson, refuse } from "./http.mjs";
+import { config, isWebSocketUpgrade, json, turnConfig, upgradeRequired, readJson, refuse } from "./http.mjs";
 import { createTenant, openPortal, slugAvailability, tenantStatus } from "./tenants.mjs";
 import { handleWebhook } from "./webhook.mjs";
 import { admissionAnywhere, admissionOf, reachable, WELL_KNOWN_PATH, wellKnownOf } from "./discovery.mjs";
@@ -29,7 +30,10 @@ import { couponAdminRoute, serveCouponAdmin } from "./coupon-admin.mjs";
 import { serveControlWellKnown } from "./control-identity.mjs";
 import { SignInStore } from "./sign-in-store.mjs";
 import { serveSignIn, SIGN_IN_PREFIX } from "./sign-in-routes.mjs";
-import { PAIR_PREFIX, servePairing } from "./pairing-routes.mjs";
+import { PAIR_PREFIX, servePairing, sharedBox, tenantBox } from "./pairing-routes.mjs";
+import { TurnHealthStore } from "./turn/health.mjs";
+import { md5, openLink } from "./turn/link.mjs";
+import { receiveTurnUsage, TurnUsageStore } from "./turn/usage.mjs";
 
 /** Creation and portal bodies are a handful of short fields. */
 const API_BODY_LIMIT = 4096;
@@ -46,22 +50,26 @@ export function ioFor(env) {
     usage: new UsageStore(env.CONTROL_DB),
     authVersions: new AuthVersionStore(env.CONTROL_DB),
     tenant: (slug) => objectFor(env, slug),
+    pairingShard: (name) => env.PAIRING_SHARD.get(env.PAIRING_SHARD.idFromName(name)),
     support: new SupportStore(env.CONTROL_DB),
     bugReports: new BugReportStore(env.CONTROL_DB),
     verifySupport: verifySupportRequest,
     coupons: new CouponStore(env.CONTROL_DB),
     verifyAdmin: verifyAdminRequest,
     signIn: new SignInStore(env.CONTROL_DB),
+    turnHealth: new TurnHealthStore(env.CONTROL_DB),
+    turnUsage: new TurnUsageStore(env.CONTROL_DB),
+    turnLinks: { open: openLink, md5 },
     random: (n) => crypto.getRandomValues(new Uint8Array(n)),
   };
 }
 
 /**
  * The first path segments that are the control plane's own on its host, never a tenant's slug
- * under TENANT_PATH_ROUTING: the API, its identity document, and "Sign in with Citadel". Each is
+ * under TENANT_PATH_ROUTING: the API, its identity document, "Sign in with Citadel" and the pairing drop box. Each is
  * also reserved as a slug (slug.mjs), so no tenant's subdomain can take one either.
  */
-export const CONTROL_SEGMENTS = new Set(["api", ".well-known", "sign-in"]);
+export const CONTROL_SEGMENTS = new Set(["api", ".well-known", "sign-in", "pair"]);
 
 /** Which tenant a request is for, or null when it is for the control plane. */
 export function tenantFor(url, cfg) {
@@ -81,9 +89,10 @@ export async function dispatch(request, env) {
   const io = ioFor(env);
   const tenant = await routeOf(io, cfg, url);
   if (tenant !== null) return toTenant(io, cfg, tenant, request);
-  if (url.pathname.startsWith("/api/")) return api(io, cfg, request, url);
+  if (url.pathname.startsWith("/api/")) return api(io, cfg, request, url, turnConfig(env));
   if (request.method === "GET" && url.pathname === WELL_KNOWN_PATH) return serveControlWellKnown(cfg);
   if (url.pathname.startsWith(SIGN_IN_PREFIX)) return signIn(io, cfg, request, url);
+  if (url.pathname.startsWith(PAIR_PREFIX)) return servePairing(cfg, request, url.pathname, sharedBox(io));
   return serveUi(env.ASSETS, cfg.ui, request);
 }
 
@@ -105,7 +114,7 @@ async function routeOf(io, cfg, url) {
 
 async function toTenant(io, cfg, { slug, path }, request) {
   if (request.method === "GET" && path === WELL_KNOWN_PATH) return wellKnownOf(io, slug);
-  if (path.startsWith(PAIR_PREFIX)) return servePairing(io, cfg, slug, request, path);
+  if (path.startsWith(PAIR_PREFIX)) return servePairing(cfg, request, path, tenantBox(io, slug));
   const upgrade = isWebSocketUpgrade(request);
   // Refused before the registry is read, so a plain request learns nothing, not even existence.
   if (!upgrade && !cfg.diagnostics) return upgradeRequired();
@@ -131,7 +140,7 @@ async function signIn(io, cfg, request, url) {
   }
 }
 
-async function api(io, cfg, request, url) {
+async function api(io, cfg, request, url, turn) {
   const parts = url.pathname.split("/").filter(Boolean).slice(1); // after "api"
   const method = request.method;
   try {
@@ -164,6 +173,7 @@ async function api(io, cfg, request, url) {
       return await previewCoupon(io, body.value, request.headers.get("cf-connecting-ip"));
     }
     if (method === "POST" && parts.length === 1 && parts[0] === "bug-reports") return await receiveBugReport(io, cfg, request);
+    if (method === "POST" && parts.length === 1 && parts[0] === "turn-usage") return await receiveTurnUsage(io, turn, request);
     const support = supportRoute(method, parts);
     if (support !== null) return await serveSupport(io, cfg, request, support);
     const admin = couponAdminRoute(method, parts);

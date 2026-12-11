@@ -16,6 +16,13 @@ export const ENGINES = Object.fromEntries(
 );
 const VIEWPORTS = [{ width: 1280, height: 800 }, { width: 390, height: 844 }];
 const THEMES = ['light', 'dark'];
+/**
+ * A check marked `colourBlind` measures only where things are and how they move, which a theme cannot change:
+ * dark redefines colours and nothing that takes up space. It runs in the first theme and says so in the second.
+ * The frame-by-frame ones hold real time (800 ms a sample, several samples a transition), and measuring them
+ * twice is what carried the sweep past its 12 minutes on a slow runner (queue run 48775133635).
+ */
+const needsTheme = (check, theme) => check.colourBlind !== true || theme === THEMES[0];
 /** Reduced motion only: what every geometry gate measured before motions were a dimension. */
 const REDUCED_ONLY = [{ name: 'reduced', reducedMotion: 'reduce', tier: 'full' }];
 
@@ -78,6 +85,8 @@ export async function runMatrix(CHECKS, { viewports, motions }) {
           };
           let page = await open();
           for (const [name, check] of Object.entries(CHECKS)) {
+            const label = `${name} [${engineName} ${viewport.width}px ${theme}${motions === REDUCED_ONLY ? '' : ` ${motion.name}`}]`;
+            if (!needsTheme(check, theme)) { console.log(`  --    ${label}: measured in ${THEMES[0]}, no colour in it`); continue; }
             if (pagesMadeBy(browser) >= PAGES_PER_BROWSER) {
               await page.close();
               await context.close();
@@ -86,7 +95,6 @@ export async function runMatrix(CHECKS, { viewports, motions }) {
               context = await newContext();
               page = await open();
             }
-            const label = `${name} [${engineName} ${viewport.width}px ${theme}${motions === REDUCED_ONLY ? '' : ` ${motion.name}`}]`;
             const problem = await attempt(page, check);
             if (problem === null) console.log(`  ok    ${label}`);
             else { failures += 1; console.error(`  FAIL  ${label}\n        ${problem}`); }

@@ -41,7 +41,7 @@ export default function Agent(): JSX.Element {
   const open = (next: AgentTab): void => { void navigate({ hash: `#${next}` }, { replace: true }); };
   return (
     // Room for the connection strip: it is fixed at the top of a page with no app header.
-    <main className="min-h-dvh bg-background pt-[var(--offline-banner-height,0px)] text-foreground">
+    <main className="min-h-dvh bg-background pt-[calc(var(--offline-banner-height,0px)+var(--agent-strip-height,0px))] text-foreground">
       <div className="mx-auto w-full max-w-3xl px-4 py-6 sm:py-10">
         <header className="mb-6 flex flex-wrap items-center justify-between gap-3">
           <PageBackLink label="Back to Citadel" fallback="/" />

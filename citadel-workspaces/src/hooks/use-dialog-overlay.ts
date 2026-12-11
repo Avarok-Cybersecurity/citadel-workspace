@@ -22,7 +22,7 @@ import { useEffect, useRef } from 'react';
 const FOCUSABLE: string = [
   'a[href]',
   'button:not([disabled])',
-  'input:not([disabled])',
+  'input:not([disabled]):not([tabindex="-1"])',
   'select:not([disabled])',
   'textarea:not([disabled])',
   '[tabindex]:not([tabindex="-1"])',

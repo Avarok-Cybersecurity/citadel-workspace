@@ -11,6 +11,7 @@ import { useConnectionHandler } from './hooks';
 import { useOnlineStatus } from '@/hooks/use-online-status';
 import { debugLog } from '@/lib/debug-config';
 import { useAgentRequired } from '@/lib/onboarding/agent-optional';
+import { useAgentRestarting } from '@/hooks/use-agent-restarting';
 
 /**
  * WorkspaceApp is the main container component that provides:
@@ -32,6 +33,8 @@ export const WorkspaceApp: React.FC<{ children: React.ReactNode }> = ({ children
   // and is where a visitor without the agent is expected to be. See
   // lib/onboarding/agent-optional.ts.
   const agentRequired: boolean = useAgentRequired();
+  // Nor in the first moments of a loss, which the banner says quietly (lib/reconnect/agent-restart.ts).
+  const restarting: boolean = useAgentRestarting();
 
   // The translator from group responses to group:* events, started when the
   // workspace mounts. It used to be called ONLY inside the retry modal's
@@ -60,7 +63,7 @@ export const WorkspaceApp: React.FC<{ children: React.ReactNode }> = ({ children
             untouched, so when connectivity returns the dialog reappears if the
             connection genuinely has not come back. */}
         <ConnectionRetryModal
-          isOpen={showConnectionRetry && isOnline && agentRequired}
+          isOpen={showConnectionRetry && isOnline && agentRequired && !restarting}
           onClose={() => setShowConnectionRetry(false)}
           errorMessage={connectionError || undefined}
           onRetry={async () => {

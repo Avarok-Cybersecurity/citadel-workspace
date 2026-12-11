@@ -14,6 +14,7 @@ import {
   storeSession, loadStoredSessions, handleAuthSuccess,
   handleLogout, updateSessionRole, setActiveSessionIndex,
 } from './session-management';
+import { noteDeviceKey } from './device-key-note';
 import { removeSession, removeAllSessions, clearStoredSessions } from './session-list';
 import { handleSuccessfulConnection, disconnectSession } from './lifecycle';
 import { attemptLeaderConnection, autoReconnect } from './reconnect';
@@ -171,6 +172,11 @@ export class ConnectionManager {
 
   public async handleAuthSuccess(params: AuthSuccessParams): Promise<void> {
     await handleAuthSuccess(params, this.state, this.io);
+  }
+
+  /** This device holds a sign-in key of its own for a stored account (lib/device-pairing/device-key-sign-in.ts). */
+  public async noteDeviceKey(username: string, serverAddress: string): Promise<void> {
+    await noteDeviceKey(username, serverAddress, this.state, this.io);
   }
 
   public async handleLogout(username: string, serverAddress: string, cid: bigint): Promise<void> {

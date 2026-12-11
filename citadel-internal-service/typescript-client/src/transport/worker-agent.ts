@@ -3,8 +3,9 @@
  *
  * Start-up: the worker is created, sent `{kind:'start', config}`, and must answer
  * `{kind:'ready'}` within the configured bound, or a `{kind:'fatal'}` that fails start-up.
- * After that it carries frames until it reports fatal, errors, or sends anything outside
- * the envelope, each of which closes the port and is reported to the WASM client.
+ * After that it carries frames until it reports fatal, errors, sends anything outside the
+ * envelope, or stops answering (agent-liveness.ts), each of which closes the port and is
+ * reported to the WASM client.
  */
 import type {
     AgentFramePort,
@@ -19,6 +20,7 @@ import { RtcPageHost } from './rtc-page-host.js';
 import type { RtcPageHostDeps } from './rtc-page-types.js';
 import type { NetworkHintReason, NetworkSignals } from './network-signals.js';
 import { AgentLeaseHeldError, AgentStoreHeldError } from './agent-errors.js';
+import { AgentLiveness, checkedLivenessPolicy, type AgentLivenessPolicy } from './agent-liveness.js';
 
 /** One live worker agent, as the frame duplex the WASM client attaches to. */
 class WorkerFramePort implements AgentFramePort {
@@ -27,16 +29,38 @@ class WorkerFramePort implements AgentFramePort {
     private readonly held: string[] = [];
     private closedWith: string | null = null;
     private readonly stopHints: () => void;
+    private readonly liveness: AgentLiveness;
+    /** The `request_id` of the question the liveness watch last asked: its answer is not the client's. */
+    private question: string | null = null;
 
     constructor(
         private readonly worker: WorkerLike,
         private readonly rtcHost: RtcPageHost | null,
         signals: NetworkSignals,
+        policy: AgentLivenessPolicy,
     ) {
+        this.liveness = new AgentLiveness(policy, {
+            ask: () => {
+                // GetSessions: every agent answers it, from what it already holds.
+                this.question = crypto.randomUUID();
+                this.send(JSON.stringify({ Request: { GetSessions: { request_id: this.question } } }));
+            },
+            dead: (reason) => this.close(`the in-page agent stopped answering: ${reason}`),
+            after: (ms, run) => {
+                const timer = setTimeout(run, ms);
+                return () => clearTimeout(timer);
+            },
+        });
         this.stopHints = signals.subscribe((reason: NetworkHintReason): void => {
             const hint: PageToAgent = { kind: 'network_hint', reason };
             this.worker.postMessage(hint, []);
+            if (reason === 'shown') this.liveness.askNow();
         });
+    }
+
+    /** The agent is ready: from here on it has to answer. */
+    watch(): void {
+        this.liveness.start();
     }
 
     get closed(): boolean {
@@ -64,6 +88,11 @@ class WorkerFramePort implements AgentFramePort {
     }
 
     deliver(frame: string): void {
+        this.liveness.heard();
+        if (this.question !== null && frame.includes(this.question)) {
+            this.question = null;
+            return;
+        }
         if (this.onFrame) this.onFrame(frame);
         else this.held.push(frame);
     }
@@ -72,6 +101,7 @@ class WorkerFramePort implements AgentFramePort {
         if (this.closedWith !== null) return;
         this.closedWith = reason;
         this.stopHints();
+        this.liveness.stop();
         this.worker.terminate();
         this.rtcHost?.close();
         this.onClose?.(reason);
@@ -88,6 +118,7 @@ export class WorkerAgentTransport implements AgentTransport {
         private readonly readyTimeoutMs: number,
         private readonly rtcPageHost: RtcPageHostDeps | null,
         private readonly networkSignals: NetworkSignals,
+        private readonly liveness: AgentLivenessPolicy,
     ) {}
 
     async connect(wasm: WasmTransportBindings): Promise<void> {
@@ -116,7 +147,7 @@ export class WorkerAgentTransport implements AgentTransport {
         const host = deps === null || bridge === null
             ? null
             : new RtcPageHost(bridge.port1, (config) => deps.createPeerConnection(config));
-        const port = new WorkerFramePort(worker, host, this.networkSignals);
+        const port = new WorkerFramePort(worker, host, this.networkSignals, this.liveness);
         return new Promise<WorkerFramePort>((resolve, reject) => {
             let ready = false;
             const fail = (reason: string, error?: Error) => {
@@ -157,6 +188,7 @@ export class WorkerAgentTransport implements AgentTransport {
                 } else if (message.kind === 'ready') {
                     ready = true;
                     clearTimeout(timer);
+                    port.watch();
                     resolve(port);
                 } else {
                     port.deliver(message.data);
@@ -190,5 +222,5 @@ export function createWorkerTransport(worker: WorkerTransportConfig): AgentTrans
     if (typeof worker.networkSignals?.subscribe !== 'function') {
         throw new Error('worker transport needs networkSignals: the agent in a worker cannot watch the network itself');
     }
-    return new WorkerAgentTransport(worker.createWorker, worker.agent, worker.readyTimeoutMs, worker.rtcPageHost, worker.networkSignals);
+    return new WorkerAgentTransport(worker.createWorker, worker.agent, worker.readyTimeoutMs, worker.rtcPageHost, worker.networkSignals, checkedLivenessPolicy(worker.liveness));
 }

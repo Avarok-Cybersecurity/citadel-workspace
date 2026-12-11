@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import { Card, CardContent } from '@/components/ui/card';
 import type { Joined } from '@/lib/device-pairing/pairing-agent';
+import { connectionManager } from '@/lib/connection';
 import type { SessionSecuritySettings } from '@/lib/security-utils';
 import { activateSession } from '@/components/sign-in/activate-session';
 import { RecoveryNotice } from '@/components/recovery-route/RecoveryNotice';
@@ -18,7 +19,8 @@ export function LoginWithDevice({ securitySettings, onNext, onBack }: {
   const joined = async (j: Joined): Promise<void> => {
     setFailed(null);
     try {
-      await activateSession(j.cid, j.username, securitySettings, undefined);
+      const { serverAddress } = await activateSession(j.cid, j.username, securitySettings, undefined);
+      await connectionManager.noteDeviceKey(j.username, serverAddress);
       onNext(j.cid.toString());
     } catch (e: unknown) {
       setFailed({ joined: j, message: e instanceof Error ? e.message : String(e) });

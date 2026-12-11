@@ -49,7 +49,7 @@ async function workerConfig(source: InPageAgentSource | null): Promise<AgentTran
   // chooseAgentTransport picks the worker only when provisioned; this is that invariant, checked.
   if (source === null) throw new Error('worker transport chosen without an in-page agent provision');
   const a: InPageAgent = await source();
-  return { kind: 'worker', createWorker: a.createWorker, agent: a.agent, readyTimeoutMs: a.readyTimeoutMs, rtcPageHost: a.rtcPageHost, networkSignals: a.networkSignals };
+  return { kind: 'worker', createWorker: a.createWorker, agent: a.agent, readyTimeoutMs: a.readyTimeoutMs, rtcPageHost: a.rtcPageHost, networkSignals: a.networkSignals, liveness: a.liveness };
 }
 
 async function configFor(choice: TransportChoice, deps: ResolveTransportDeps): Promise<AgentTransportConfig | 'probe-needed'> {

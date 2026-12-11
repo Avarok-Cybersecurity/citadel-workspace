@@ -17,7 +17,7 @@ const ORIGIN: string = 'https://acme.example';
 /** A clock that moves only when a flow waits: 2s polls, the drop box's ten minutes. */
 function fakeTiming(): PairingTiming {
   let t: number = 0;
-  return { pollMs: 2000, deadlineMs: 600_000, now: (): number => t, wait: async (ms: number): Promise<void> => { t += ms; await Promise.resolve(); } };
+  return { pollMs: 2000, deadlineMs: 600_000, offlineMs: 30_000, now: (): number => t, wait: async (ms: number): Promise<void> => { t += ms; await Promise.resolve(); } };
 }
 
 /**

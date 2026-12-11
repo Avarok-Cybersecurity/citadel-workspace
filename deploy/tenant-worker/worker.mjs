@@ -15,6 +15,7 @@ import { DurableObject } from "cloudflare:workers";
 import { dispatch, ioFor, tenantFor } from "./control/dispatch.mjs";
 import { config, isWebSocketUpgrade, json, required, socketOriginRefused, turnConfig, upgradeRequired } from "./control/http.mjs";
 import { IceMinter } from "./control/ice.mjs";
+import { TurnHealthStore } from "./control/turn/health.mjs";
 import { Provisioning } from "./control/provisioning.mjs";
 import { Meter, periodAt, relayBytes } from "./control/meter.mjs";
 import { UsageTable } from "./control/usage-table.mjs";
@@ -31,7 +32,9 @@ import { TenantIdentity } from "./control/tenant-identity.mjs";
 import { TenantObjectCalls } from "./control/tenant-object-calls.mjs";
 import { objectPush } from "./control/push/config.mjs";
 import { mailboxWake } from "./control/push/mailbox-wake.mjs";
-import { PairingDropBox } from "./control/pairing-dropbox.mjs";
+import { PairingDropBox, TENANT_BOX } from "./control/pairing-dropbox.mjs";
+
+export { PairingShard } from "./control/pairing-shard.mjs";
 
 const FLUSH_MS = METERING.flush_seconds * 1000;
 /** Periods `usage()` reports: the current one and the one before, whose final totals the monitor may not have seen. */
@@ -39,10 +42,10 @@ const REPORTED_PERIODS = 2;
 
 // Which face a request is for -- the control plane or a tenant's object -- is decided in
 // `control/dispatch.mjs`; a tenant's object is reached only while the registry says it is active.
-// The Cron trigger (wrangler.toml [triggers]) runs the usage monitor (control/scheduled.mjs).
+// The Cron triggers (wrangler.toml [triggers]) run the relay check and the usage monitor (control/scheduled.mjs).
 export default {
   fetch: (request, env) => dispatch(request, env),
-  scheduled: (_controller, env) => runScheduled(ioFor(env), config(env)),
+  scheduled: (controller, env) => runScheduled(controller.cron, ioFor(env), config(env), turnConfig(env)),
 };
 
 export class WorkspaceServerV2 extends TenantObjectCalls(DurableObject) {
@@ -63,10 +66,11 @@ export class WorkspaceServerV2 extends TenantObjectCalls(DurableObject) {
     // The server identity (control/tenant-identity.mjs): its key seed, and the host the node and /.well-known/citadel share.
     this.identity = new TenantIdentity(ctx.storage, { random: crypto, kernelConfig: () => this.provisioning.kernelConfig(), wasm: () => (this.wasm ??= newInstance()) });
     // Relay credentials for GetIceServers (control/ice.mjs), gated on the plan and this period's relay.
-    this.ice = new IceMinter(turnConfig(env), { fetch: (url, init) => fetch(url, init), nowMs: Date.now }, () => {
+    const health = new TurnHealthStore(env.CONTROL_DB);
+    this.ice = new IceMinter(turnConfig(env), { fetch: (url, init) => fetch(url, init), nowMs: Date.now, readings: () => health.readings() }, () => {
       const now = Date.now();
       this.#roll(now);
-      return { limits: enforcedEntitlements(this.provisioning.summary().entitlements), bytesIn: relayBytes(this.meter.snapshot(now)) };
+      return { tenantId: this.provisioning.tenantId(), limits: enforcedEntitlements(this.provisioning.summary().entitlements), bytesIn: relayBytes(this.meter.snapshot(now)) };
     });
     // The purge alarm, support reads and the grant mirror (control/tenant-telemetry.mjs).
     this.telemetry = new TenantTelemetry(ctx.storage, {
@@ -79,7 +83,7 @@ export class WorkspaceServerV2 extends TenantObjectCalls(DurableObject) {
     this.push = objectPush(ctx.storage.sql, env);
     // What the node tells the object of mailbox deposits and acks (control/push/mailbox-wake.mjs).
     this.mailbox = mailboxWake({ push: this.push, deposited: (deposit) => this.pushDeposited(deposit) });
-    this.pairingBox = new PairingDropBox(ctx.storage);
+    this.pairingBox = new PairingDropBox(ctx.storage, TENANT_BOX);
     this.purges = [this.telemetry, this.links, this.push, this.pairingBox];
     ctx.blockConcurrencyWhile(async () => {
       await this.provisioning.load();

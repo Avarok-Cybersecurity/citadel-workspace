@@ -19,6 +19,12 @@ export interface StoredSession {
   administers?: boolean;
   /** The workspace's own name, as last seen while signed in there: the first screen names the account's card by it. Display only. */
   workspaceName?: string;
+  /**
+   * This device was added to the account by another one, so the agent here holds a sign-in key of
+   * its own for it. Signing out removes the record, and this with it: a password or a security
+   * key is asked for again.
+   */
+  signsInWithDeviceKey?: boolean;
   sessionSecuritySettings: SessionSecuritySettings
 }
 

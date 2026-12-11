@@ -1,5 +1,7 @@
 /**
- * `/pair/v1/<digest_hex>/<slot>` on a tenant's host: the pairing drop box (control/pairing-dropbox.mjs).
+ * `/pair/v1/<digest_hex>/<slot>`: the pairing drop box (control/pairing-dropbox.mjs), on the host
+ * that serves the UI, where the page's own origin is (`sharedBox`: a new device has no account, so
+ * it cannot name a workspace), and on a tenant's host (`tenantBox`, that tenant's own).
  *
  *   PUT  stores the body in the slot     201; 409 already written; 413 over PAIRING_MAX_BODY
  *   GET  returns the body and deletes it 200; 404 nothing waiting (never written, taken, expired)
@@ -10,8 +12,12 @@
  * digest is SHA3-256 of an offer holding a 32-byte random nonce, so it cannot be guessed. A
  * browser may call it from the UI's own origins only (ALLOWED_ORIGINS, as for the socket:
  * http.mjs socketOriginRefused), with CORS; a native client names no Origin. Everything is
- * checked here before the tenant's object is asked, and the object is asked only for a tenant a
- * request may reach (discovery.mjs reachable).
+ * checked here before any object is asked, and a tenant's is asked only when a request may reach
+ * that tenant (discovery.mjs reachable).
+ *
+ * The shared box is 256 objects, by the digest's first byte, so no one object serves
+ * every workspace. A digest is a hash, so honest pairings spread evenly; somebody choosing digests
+ * to fill one shard is held to SHARD_BOX.perAddress there per client network.
  */
 import { json, readBytes, refuse } from "./http.mjs";
 import { reachable } from "./discovery.mjs";
@@ -25,17 +31,37 @@ const DIGEST_SHAPE = /^[0-9a-f]{64}$/;
 const CORS_MAX_AGE_S = 600;
 const BODY_HEADERS = { "content-type": "application/octet-stream", "cache-control": "no-store", "x-content-type-options": "nosniff" };
 
-/** The answer to a request under PAIR_PREFIX on `slug`'s host. */
-export async function servePairing(io, cfg, slug, request, path) {
+/** The drop box of tenant `slug`: `{refusal}` when no request may reach it, else its answer. */
+export const tenantBox = (io, slug) => async (asked, address) => {
+  const { refusal } = await reachable(io, slug);
+  return refusal ? { refusal } : io.tenant(slug).pairing({ ...asked, address });
+};
+
+/** The drop box every workspace shares, on the UI's host. */
+export const sharedBox = (io) => (asked, address) =>
+  io.pairingShard(asked.digest.slice(0, 2)).pairing({ ...asked, address: networkOf(address) });
+
+/**
+ * The part of a client address one subscriber holds: an IPv4 address, or an IPv6 /48, the largest
+ * block a site is commonly given (inside it, changing address costs nothing).
+ */
+export function networkOf(address) {
+  if (!address.includes(":")) return address;
+  const groups = address.split("::")[0].split(":").slice(0, 3);
+  return [0, 1, 2].map((i) => Number.parseInt(groups[i] || "0", 16).toString(16)).join(":");
+}
+
+/** The answer to a request under PAIR_PREFIX, from `box`. */
+export async function servePairing(cfg, request, path, box) {
   const origin = request.headers.get("origin");
-  if (origin !== null && !cfg.allowedOrigins.includes(origin)) return refuse("cross-origin", "pairing answers the workspace's own site only", 403);
+  if (origin !== null && !cfg.allowedOrigins.includes(origin)) return refuse("cross-origin", "pairing answers the app's own site only", 403);
   const cors = origin === null ? {} : { "access-control-allow-origin": origin, vary: "Origin" };
-  const response = await answer(io, slug, request, path);
+  const response = await answer(request, path, box);
   for (const [name, value] of Object.entries(cors)) response.headers.set(name, value);
   return response;
 }
 
-async function answer(io, slug, request, path) {
+async function answer(request, path, box) {
   const method = request.method;
   if (method === "OPTIONS") return preflight();
   if (method !== "GET" && method !== "PUT") return refuse("method-not-allowed", "a pairing slot is read with GET and written with PUT", 405);
@@ -50,10 +76,8 @@ async function answer(io, slug, request, path) {
     if (read.bytes.byteLength === 0) return refuse("malformed-request", "the body is empty", 400);
     body = read.bytes;
   }
-  const { refusal } = await reachable(io, slug);
-  if (refusal) return refusal;
-  const address = request.headers.get("cf-connecting-ip") ?? "unknown";
-  const result = await io.tenant(slug).pairing({ method, digest, slot, body, address });
+  const result = await box({ method, digest, slot, body }, request.headers.get("cf-connecting-ip") ?? "unknown");
+  if (result.refusal) return result.refusal;
   if (result.status === 200) return new Response(result.body, { status: 200, headers: BODY_HEADERS });
   if (result.status === 201) return json({ stored: slot }, 201);
   return json({ error: result.error, detail: result.detail }, result.status, result.status === 429 ? { "retry-after": "60" } : {});

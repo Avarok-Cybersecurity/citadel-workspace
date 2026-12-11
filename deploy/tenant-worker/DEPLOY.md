@@ -89,11 +89,17 @@ Without it the control host's `/.well-known/citadel` answers 404 and every `/sig
 `503 issuer_unavailable`, each with a `[control] ... CONTROL_SERVER_KEY_SEED is not set` log line;
 `deploy.sh` requires it.
 
-Two more are OPTIONAL, and `deploy.sh` does not require them until the agent asks for relay
-servers: the Cloudflare Realtime TURN key the tenant objects mint members' short-lived relay
-credentials from (`GetIceServers`, control/ice.mjs). Without both, a member asking for relay
-servers is told none are available; nothing fails. The token never leaves the Worker: members
-receive only credentials that expire after `TURN_CREDENTIAL_TTL_SECONDS` (wrangler.toml).
+Relay servers for calls (`GetIceServers`, control/ice.mjs) come from our own TURN servers, listed in
+the var `TURN_POOL`, and from Cloudflare. Each listed server needs the secret it shares with us,
+`TURN_SECRET_<ID>`, and `deploy.sh` refuses to deploy while one is missing. Never type these: they
+are made on the servers and put here by `.github/workflows/turn-secrets.yml`
+([deploy/turn/README.md](../turn/README.md)).
+
+Two more are OPTIONAL: the Cloudflare Realtime TURN key. With our own servers listed it is the last
+resort, offered while fewer than two of them are known to work; with `TURN_POOL = "[]"` it is the
+only relay. With neither, a member asking for relay servers is told none are available, and nothing
+fails. The token never leaves the Worker: members receive only credentials that expire after
+`TURN_CREDENTIAL_TTL_SECONDS` (wrangler.toml).
 
 ```sh
 cfw secret put TURN_KEY_ID             # the TURN key's id (Realtime > TURN in the dashboard)
@@ -174,7 +180,8 @@ missing, and `deploy.sh` stops there -- deliberately. Once approved:
    (`citadel_relay_gb`, sum of `value`, customer by `stripe_customer_id`) and the metered price.
    A restricted key needs write on Billing Meters and Meter Events besides what it has.
 2. `deploy.sh` then applies D1 migration `0003_usage.sql` (billing period on `tenants`,
-   `tenant_usage`) and deploys the Cron trigger (`*/15 * * * *`, the usage monitor).
+   `tenant_usage`) and deploys the Cron triggers (`*/15 * * * *`, the usage monitor, and
+   `* * * * *`, the check of our relay servers).
 3. Objects provisioned before this deploy keep serving: a limit their stored entitlements lack
    is derived from their stored plan (tier, seats) through `billing/tiers.json`
    (`control/plans.mjs` `enforcedEntitlements`). The monitor's first run then pushes the full
@@ -249,9 +256,11 @@ the directory. `--dry-run` builds without it, provisioning no first-party app.
    live Worker binds to it (below), read-only against the API.
 7. `wrangler d1 migrations apply citadel-control --remote`.
 8. `wrangler deploy`: the routes `work.avarok.net/*` and `*.work.avarok.net/*`, the assets, the
-   Durable Object migrations not yet applied (`v1`; `v2`, the reset, below).
+   Durable Object migrations not yet applied (`v1`; `v2`, the reset, below; `v3`, which only adds
+   `PairingShard`, the UI host's pairing drop box, and touches no tenant).
 9. Smoke: `https://work.avarok.net/create` carries `citadel-control-plane=/api` and a CSP that
-   allows Turnstile; `https://smoke-probe.work.avarok.net/` answers `426`.
+   allows Turnstile; `https://smoke-probe.work.avarok.net/` answers `426`;
+   `https://work.avarok.net/pair/v1/<64 zeros>/offer` answers `404` in JSON (the pairing drop box).
 10. Identity upgrade: waits, at most 20 minutes, until the registry holds no tenant still to be
    upgraded to server identities (below), and fails naming any that remain. With none it passes at
    once.
@@ -289,7 +298,9 @@ stops before touching D1 if the deploy would be refused.
 
 - **Code:** `cfw deployments list`, then `cfw rollback <version-id>` to the previous version.
   Durable Object and D1 migrations are forward-only and are not undone by a rollback; a version
-  that predates a migration it depends on must not be rolled back to.
+  that predates a migration it depends on must not be rolled back to. Cloudflare may also refuse a
+  rollback to any version from before the latest Durable Object migration (`v3`, the pairing
+  shards), so fix forward.
 - **Take the site off Cloudflare's Worker:** Workers and Pages, `citadel-tenant`, Settings,
   Domains and Routes: remove both routes. The DNS records then point at nothing (`100::`); restore
   the old `work` record from step 3 if another origin should answer.

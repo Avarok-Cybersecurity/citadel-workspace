@@ -4,8 +4,13 @@
  * `ClaimSession` and a password `Connect` MOVE a live session, and the window
  * it came from stops receiving. `AttachSession` (agent 0.8.6) adds this socket
  * to the session's subscribers instead, so both windows stay live. It always
- * needs a proof: the password once, then the token that earns (join-token.ts),
- * so a browser that has joined is not asked again while the session lives.
+ * needs a proof: what the account's sign-in asks for, once, then the token that
+ * earns (join-token.ts), so a browser that has joined is not asked again while
+ * the session lives.
+ *
+ * The agent may have to ask the account's server whether the proof is right, and
+ * the server may ask for a security key, so a proof waits as a sign-in does, with
+ * the key prompt shown here (challenge-watch.ts).
  */
 import type { AttachProof, SessionRole } from 'citadel-internal-service-wasm-client';
 import { requestResponse } from '../websocket/request-response';
@@ -13,6 +18,8 @@ import { TIMEOUT } from '../timeout-constants';
 import { debugLog } from '../debug-config';
 import { rememberJoin, recallJoin, forgetJoin, browserJoinTokens, type JoinTokenStorage } from './join-token';
 import { websocketService } from '../websocket-service';
+import { extensionFor, watchKeyChallenges } from '../sign-in/challenge-watch';
+import type { SignInFactors } from '../sign-in/types';
 
 export type Send = (request: Record<string, unknown>, requestId: string) => Promise<void>;
 
@@ -24,20 +31,40 @@ export interface AttachDeps {
 /** The agent's refusal of a stale token (connection_management_attach.rs TOKEN_REFUSED): drop it, ask for the password. */
 const TOKEN_REFUSED: string = 'session token is not valid any more';
 
+/** Longer than the agent waits for the server's answer (kernel/sign_in/proof.rs SERVER_ANSWER). */
+const PROOF_TIMEOUT_MS: number = 30000;
+
+/**
+ * Agents before 0.15.21 compared the password with the one that opened the session, and said
+ * this too where a security key opened it and there was none to compare: not a wrong password.
+ */
+const OLD_AGENT_REFUSAL: string = 'password does not match this session';
+export const NOT_JOINED_COPY: string =
+  'That password could not be used to open the account in this window. If it is right, the account was opened with a ' +
+  'security key: sign out in the window where it is open, then sign in here.';
+
+/** What proves a window may join: the sign-in form's factors, without the human check. */
+export type JoinProof = Pick<SignInFactors, 'password' | 'securityKey'>;
+
+function refusalText(error: unknown): string {
+  const text: string = String(error ?? 'The agent refused to open this session here');
+  return text.includes(OLD_AGENT_REFUSAL) ? NOT_JOINED_COPY : text;
+}
+
 function field(message: Record<string, unknown>, variant: string, requestId: string): Record<string, unknown> | undefined {
   const inner: unknown = ((message.Response as Record<string, unknown> | undefined) ?? message)[variant];
   if (typeof inner !== 'object' || inner === null) return undefined;
   return (inner as Record<string, unknown>).request_id === requestId ? (inner as Record<string, unknown>) : undefined;
 }
 
-async function attach(deps: AttachDeps, cid: bigint, proof: AttachProof): Promise<{ role: SessionRole; token: Uint8Array }> {
-  const requestId: string = crypto.randomUUID();
+async function attach(deps: AttachDeps, cid: bigint, requestId: string, proof: AttachProof, securityKey: boolean, timeoutMs: number): Promise<{ role: SessionRole; token: Uint8Array }> {
   return requestResponse({
-    request: { ConnectionManagement: { request_id: requestId, management_command: { AttachSession: { session_cid: cid, proof } } } },
+    request: { ConnectionManagement: { request_id: requestId, management_command: { AttachSession: { session_cid: cid, proof, security_key: securityKey } } } },
     requestId,
     sendRequest: (request: unknown, id?: string) => deps.send(request as Record<string, unknown>, id ?? requestId),
-    timeoutMs: TIMEOUT.SESSION_MANAGEMENT_MS,
+    timeoutMs,
     operationName: 'AttachSession',
+    extendedBy: (m) => extensionFor(m, requestId, timeoutMs),
     matcher: {
       matchSuccess: (m) => {
         const a: Record<string, unknown> | undefined = field(m, 'SessionAttached', requestId);
@@ -45,18 +72,24 @@ async function attach(deps: AttachDeps, cid: bigint, proof: AttachProof): Promis
       },
       matchFailure: (m) => {
         const f: Record<string, unknown> | undefined = field(m, 'ConnectionManagementFailure', requestId);
-        return f ? String(f.error ?? 'The agent refused to open this session here') : undefined;
+        return f ? refusalText(f.error) : undefined;
       },
     },
   });
 }
 
-/** Join with the password, and remember that this browser did. */
-export async function joinWithPassword(deps: AttachDeps, cid: bigint, password: string): Promise<SessionRole> {
-  const proof: AttachProof = { Password: new TextEncoder().encode(password) };
-  const joined: { role: SessionRole; token: Uint8Array } = await attach(deps, cid, proof);
-  await rememberJoin(deps.tokens, cid, joined.token);
-  return joined.role;
+/** Join with what the account signs in with, and remember that this browser did. A key alone sends no password. */
+export async function joinWithProof(deps: AttachDeps, cid: bigint, proof: JoinProof): Promise<SessionRole> {
+  const requestId: string = crypto.randomUUID();
+  const password: AttachProof = { Password: new TextEncoder().encode(proof.password ?? '') };
+  const unwatch: () => void = watchKeyChallenges(requestId);
+  try {
+    const joined: { role: SessionRole; token: Uint8Array } = await attach(deps, cid, requestId, password, proof.securityKey, PROOF_TIMEOUT_MS);
+    await rememberJoin(deps.tokens, cid, joined.token);
+    return joined.role;
+  } finally {
+    unwatch();
+  }
 }
 
 /**
@@ -68,7 +101,7 @@ export async function joinWithRememberedToken(deps: AttachDeps, cid: bigint): Pr
   const token: Uint8Array | null = await recallJoin(deps.tokens, cid);
   if (!token) return false;
   try {
-    await attach(deps, cid, { Token: token });
+    await attach(deps, cid, crypto.randomUUID(), { Token: token }, false, TIMEOUT.SESSION_MANAGEMENT_MS);
     return true;
   } catch (error: unknown) {
     if (!String(error).includes(TOKEN_REFUSED)) throw error;
