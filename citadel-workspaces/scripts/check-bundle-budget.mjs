@@ -496,8 +496,13 @@ const dist = join(root, 'dist');
  * place of polling (#398), per-person avatar colours (#422) and the first-paint landing styles
  * (#390). Each was measured with at most one of the others; each keeps the reason given above.
  * 363.3 leaves ~70 B for the rebuild drift noted at 354.1.
+ *
+ * 363.3 -> 363.7 (2026-12-11; measured 363.6, and 363.2 with src/ at master in the same tree),
+ * "Report a Bug" in the account menu: BugReportHost sits in the app's shell, so its choice between
+ * the two forms and the second lazy import are on the path. The form itself, its sender and the
+ * menu item are not: they are in the lazy ReportABugDialog, ReportSent and WorkspaceShell chunks.
  */
-const BUDGET_KB = 363.3;
+const BUDGET_KB = 363.7;
 
 /**
  * Assets that must stay OFF the critical path, by the file name the build gives them: what a
