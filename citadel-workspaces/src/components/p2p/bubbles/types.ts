@@ -80,5 +80,8 @@ export const BUBBLE_MAX_WIDTH: "max-w-[75%]" = 'max-w-[75%]';
  * content (a flex item, shrink-wrapped), so a 64-hex hash made a bubble as wide as the hash: in a
  * docked conversation an own bubble ran past the left edge and was cut there. `anywhere` lets the
  * min-content width break, so the bubble stops at BUBBLE_MAX_WIDTH and the hash wraps inside it.
+ *
+ * `max-w-full` for what cannot break: a table scrolls inside its bubble, but your own bubble is
+ * sized to its content (its column is not stretched), and it grew to the table's width, 357 of 390px.
  */
-export const BUBBLE_BOX: string = 'min-w-0 rounded-lg px-3 py-2 [overflow-wrap:anywhere]';
+export const BUBBLE_BOX: string = 'min-w-0 max-w-full rounded-lg px-3 py-2 [overflow-wrap:anywhere]';

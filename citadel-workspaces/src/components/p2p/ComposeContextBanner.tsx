@@ -1,5 +1,7 @@
 import { X, Reply, Pencil, type LucideIcon } from 'lucide-react';
 import type { PaneMessage } from '@/lib/chat/transport/chat-transport';
+import { ChatExcerpt } from '@/components/chat/shared/chat-text/ChatExcerpt';
+import { formatOf } from '@/components/chat/shared/chat-text/chat-format';
 
 interface ComposeContextBannerProps {
   replyingTo: PaneMessage | null;
@@ -32,7 +34,7 @@ export function ComposeContextBanner({ replyingTo, editingMessage, onCancel }: C
         </p>
         {/* Truncated so a long message cannot push the cancel control off a
             narrow viewport. */}
-        <p className="truncate text-xs text-muted-foreground">{active.content}</p>
+        <p className="truncate text-xs text-muted-foreground"><ChatExcerpt content={active.content} format={formatOf(active)} /></p>
       </div>
       <button
         type="button"

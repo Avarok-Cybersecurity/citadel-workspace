@@ -1,6 +1,7 @@
 import { cn } from '@/lib/utils';
 import { jumpToMessage } from './jump-to-message';
 import type { QuotedMessage } from './reply-quote';
+import { ChatExcerpt } from './chat-text/ChatExcerpt';
 
 interface ReplyQuoteProps {
   /** `null` when the original is not among the loaded messages. */
@@ -43,7 +44,7 @@ export function ReplyQuote({ quoted, isOwn }: ReplyQuoteProps): JSX.Element {
     >
       <span className="sr-only">Replying to </span>
       <span className="line-clamp-1 font-semibold [overflow-wrap:anywhere]">{quoted.authorName}</span>
-      <span className={cn('line-clamp-1 [overflow-wrap:anywhere]', secondary)}>{quoted.excerpt || '(no text)'}</span>
+      <span className={cn('line-clamp-1 [overflow-wrap:anywhere]', secondary)}>{quoted.excerpt === '' ? '(no text)' : <ChatExcerpt content={quoted.excerpt} format={quoted.format} />}</span>
     </button>
   );
 }

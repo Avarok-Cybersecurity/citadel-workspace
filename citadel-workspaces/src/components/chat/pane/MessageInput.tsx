@@ -13,8 +13,7 @@ import { Lock, Send, Server } from 'lucide-react';
 import { MarkdownToolbar } from '@/components/p2p/MarkdownToolbar';
 import { ComposerAddMenu } from './ComposerAddMenu';
 import type { RecentMenuProps } from './recent/RecentMenu';
-import ReactMarkdown, { type Components } from 'react-markdown';
-import { documentAnchor } from '@/components/shared/DocumentLink';
+import { ChatText } from '@/components/chat/shared/chat-text/ChatText';
 import type { MessageType } from '@/types/message-protocol';
 import { PAUSE_COPY } from '@/lib/p2p-pause/pause-copy';
 import { awaitingAcceptPlaceholder } from '@/components/p2p/bubbles/awaiting-accept';
@@ -22,14 +21,6 @@ import type { ChatFeatures } from '@/lib/chat/transport/features';
 import type { StagedFile } from '@/lib/chat/staged-files';
 import { StagedFilesStrip } from './StagedFilesStrip';
 import { useAutoGrow } from './auto-grow';
-
-/**
- * The preview had NO component map, so its links fell through to
- * react-markdown's built-in anchor: no router, no `rel`. Previewing your own
- * message and clicking a link to another workspace page reloaded the whole app
- * — the one place the author is most likely to click a link to check it works.
- */
-const previewComponents: Components = { a: documentAnchor };
 
 /** The kinds of message a composer offers, from what the conversation can carry. */
 export function offeredTypes(features: Pick<ChatFeatures, 'markdown' | 'documents'>): MessageType[] {
@@ -137,8 +128,8 @@ export const MessageInput: React.ForwardRefExoticComponent<MessageInputProps & R
         {isMarkdownMode && showMarkdownPreview && inputMessage.trim() && (
           <div className="p-4 border-b border-border bg-background">
             <p className="text-xs text-muted-foreground mb-2">Preview:</p>
-            <div className="prose prose-sm dark:prose-invert max-w-none bg-surface rounded-lg p-3 max-h-32 overflow-y-auto">
-              <ReactMarkdown components={previewComponents}>{inputMessage}</ReactMarkdown>
+            <div className="bg-surface rounded-lg p-3 max-h-32 overflow-y-auto [overflow-wrap:anywhere]" data-testid="markdown-preview" role="region" aria-label="Message preview" tabIndex={0}>
+              <ChatText content={inputMessage} format="markdown" tone="peer" />
             </div>
           </div>
         )}
