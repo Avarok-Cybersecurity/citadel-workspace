@@ -34,7 +34,7 @@ export function MemberPermissionPathBar({ path }: { path: readonly PermissionLev
 function sourceText(source: GrantSource | null): string | null {
   if (source === null || source.kind === 'none') return null;
   if (source.kind === 'here') return 'Granted here';
-  return `From ${levelPhrase(source.from)} — change it there`;
+  return `From ${levelPhrase(source.from)}. Change it there.`;
 }
 
 function PermissionRow({ permission, editor }: { permission: PermissionDefinition; editor: MemberPermissionEditor }): JSX.Element {

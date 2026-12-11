@@ -11,7 +11,7 @@ function startOfDay(at: number): number {
 
 /** `locale` is the reader's (undefined asks the browser); tests pass one. */
 export function formatModified(at: number, now: number, locale: string | undefined): string {
-  if (!Number.isFinite(at) || at <= 0) return '—';
+  if (!Number.isFinite(at) || at <= 0) return '';
   const today: number = startOfDay(now);
   const day: number = startOfDay(at);
   if (day === today) {

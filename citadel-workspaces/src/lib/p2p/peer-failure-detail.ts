@@ -59,7 +59,7 @@ export function peerFailureDetail(reason: string | null): PeerFailureDetail {
     return {
       detail:
         'You are not connected to this peer yet. This usually clears on its own once ' +
-        'the connection finishes opening — try again in a moment.',
+        'the connection finishes opening. Try again in a moment.',
       raw,
       recognised: true,
     };
@@ -87,7 +87,7 @@ export function peerFailureDetail(reason: string | null): PeerFailureDetail {
     return {
       detail:
         'This device could not save the message. It was not sent, so nothing has reached ' +
-        'your peer — try again.',
+        'your peer. Try again.',
       raw,
       recognised: true,
     };

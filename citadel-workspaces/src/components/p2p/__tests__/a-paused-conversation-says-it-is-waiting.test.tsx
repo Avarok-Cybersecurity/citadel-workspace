@@ -39,7 +39,7 @@ describe('the paused banner', () => {
   it('says messages wait, and offers Resume', async (): Promise<void> => {
     const onResume: () => void = vi.fn();
     render(<PausedBanner busy={false} onResume={onResume} />);
-    expect(screen.getByRole('status').textContent).toContain('Paused — messages will be delivered when you resume');
+    expect(screen.getByRole('status').textContent).toContain('Paused. Messages will be delivered when you resume');
     await userEvent.click(screen.getByRole('button', { name: 'Resume connection' }));
     expect(onResume).toHaveBeenCalledTimes(1);
   });

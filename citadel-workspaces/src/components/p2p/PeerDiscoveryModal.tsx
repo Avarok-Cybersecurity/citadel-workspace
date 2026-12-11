@@ -97,7 +97,7 @@ export const PeerDiscoveryModal: React.FC<PeerDiscoveryModalProps> = ({ isOpen, 
               <EmptyState
                 icon={Users}
                 title="Could not load the people in this workspace"
-                description="Nobody has been ruled out — the list simply has not arrived. Use Refresh to try again."
+                description="The list did not load. Use Refresh to try again."
               />
             ) : peers.length === 0 ? (
               /* The second line here used to read "Open another tab and connect
@@ -128,7 +128,7 @@ export const PeerDiscoveryModal: React.FC<PeerDiscoveryModalProps> = ({ isOpen, 
 
           <div className="mt-4 flex justify-end">
             <Button variant="link" size="sm" onClick={onOpenDirectory} data-testid="open-directory-button" className="text-primary-accent">
-              Browse the member directory — roles, profiles and search
+              Browse the member directory: roles, profiles and search
             </Button>
           </div>
 

@@ -82,7 +82,7 @@ describe('activating a file', () => {
     activateFile(file('photo.xyz'), actions, notify);
     expect(actions.download).toHaveBeenCalledTimes(1);
     expect(actions.openIn).not.toHaveBeenCalled();
-    expect(notify).toHaveBeenCalledWith('Downloading instead — no app here opens .xyz files');
+    expect(notify).toHaveBeenCalledWith('Downloading instead: no app here opens .xyz files');
   });
 
   it('downloads a file whose bytes no app could read here without claiming no app opens it', () => {

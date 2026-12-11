@@ -131,7 +131,7 @@ export function WorkspaceAppearanceSection(): JSX.Element {
           {isDefault && (
             // Distinguishes "the workspace chose Avarok Purple" from "nobody has
             // chosen, so the default is standing in".
-            <p className="text-xs text-muted-foreground">Default — not set for this workspace yet</p>
+            <p className="text-xs text-muted-foreground">Default. Not set for this workspace yet.</p>
           )}
         </div>
         <Button

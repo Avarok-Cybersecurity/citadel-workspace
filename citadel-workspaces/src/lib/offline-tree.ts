@@ -60,5 +60,5 @@ export function shownNode(nodeId: string, live: Readonly<Record<string, DomainNo
 
 /** The notice over a document opened from the kept tree. */
 export function offlineNotice(savedAt: number, format: (ms: number) => string): string {
-  return `Offline — showing the tree as of ${format(savedAt)}.`;
+  return `Offline, showing the tree as of ${format(savedAt)}.`;
 }

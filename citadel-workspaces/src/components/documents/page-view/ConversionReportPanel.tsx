@@ -18,7 +18,7 @@ interface ConversionReportPanelProps {
 
 function lossText(loss: ConversionLoss): string {
   if (loss.kind === 'macros') return `${loss.label}, never run: ${loss.part} (${loss.bytes.toString()} bytes)`;
-  return `${loss.label}: ${loss.what} — ${loss.part}${loss.count > 1 ? ` (${loss.count} times)` : ''}`;
+  return `${loss.label}: ${loss.what}, in ${loss.part}${loss.count > 1 ? ` (${loss.count} times)` : ''}`;
 }
 
 function summary(report: ConversionReport): string {

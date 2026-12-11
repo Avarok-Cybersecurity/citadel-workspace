@@ -106,7 +106,7 @@ describe('the kept workspace tree', () => {
   it('opens a document after a reload with the link down, labelled as the kept tree and its time', async () => {
     await saveWorkspaceTree(11n, keptOf([...ESTATE, PLAN]));
     await reloadOffline('/workspace?nodeId=plan', true);
-    expect(await screen.findByTestId('workspace-offline-notice')).toHaveTextContent(`Offline — showing the tree as of ${new Date(SAVED_AT).toLocaleString()}.`);
+    expect(await screen.findByTestId('workspace-offline-notice')).toHaveTextContent(`Offline, showing the tree as of ${new Date(SAVED_AT).toLocaleString()}.`);
     expect(screen.getByTestId('document-host')).toHaveAttribute('data-app', 'docs');
     expect(screen.getByRole('heading', { name: 'Quarterly plan' })).toBeInTheDocument();
   });

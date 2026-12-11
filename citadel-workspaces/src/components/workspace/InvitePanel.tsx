@@ -69,7 +69,7 @@ export function InvitePanel({ active, serverAddress: connectionAddress }: Invite
       </div>
       <p className="text-xs text-muted-foreground">
         Anyone who can reach this address can create an account on it. If your
-        workspace is protected by a password, they will need that too — it is not
+        workspace is protected by a password, they will need that too. It is not
         included here, so send it separately.
       </p>
     </div>

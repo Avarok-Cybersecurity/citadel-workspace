@@ -68,8 +68,8 @@ describe('a file shared into a group', () => {
     expect(screen.getByText(/2 KB · shared by ada/)).toBeTruthy();
     expect(rows()).toEqual([
       'bob: sent, awaiting an answer',
-      'cy: not delivered — offline',
-      'dee: not delivered — not P2P-registered with you',
+      'cy: not delivered (offline)',
+      'dee: not delivered (not P2P-registered with you)',
     ]);
     expect(screen.getByTestId('group-file-summary').textContent).toBe('Sent to 3 members: 1 awaiting an answer, 2 not delivered');
   });
@@ -80,7 +80,7 @@ describe('a file shared into a group', () => {
     const declined: FileTransfer = record('t-bob', 'declined', 'no room');
     records.set('t-bob', declined);
     act((): void => { eventEmitter.emit('file-transfer:state-changed', declined); });
-    expect(rows()[0]).toBe('bob: declined — no room');
+    expect(rows()[0]).toBe('bob: declined (no room)');
     expect(screen.getByTestId('group-file-summary').textContent).toContain('1 declined');
   });
 

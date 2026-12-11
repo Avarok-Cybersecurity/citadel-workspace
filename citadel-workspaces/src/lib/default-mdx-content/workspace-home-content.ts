@@ -21,7 +21,7 @@ function mdxText(text: string): string {
 
 function spaceLine(space: HomeSpace): string {
   const description: string = space.description.trim();
-  return `- **${mdxText(space.name)}**${description ? ` — ${mdxText(description)}` : ''}`;
+  return `- **${mdxText(space.name)}**${description ? `: ${mdxText(description)}` : ''}`;
 }
 
 /** `plural`: what the levels listed are called, from the live schema (`pluralLevelLabel`). */

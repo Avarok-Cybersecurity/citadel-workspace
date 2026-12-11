@@ -38,7 +38,7 @@ export function getUserFriendlyErrorMessage(error: unknown): string {
     // watches navigator.onLine, and WorkspaceApp suppresses the retry modal
     // while offline so the two never both fire. That left this string handling
     // only the case its advice did not fit.
-    return 'Unable to reach the Citadel agent on this machine. It may not be running yet, or may be restarting — try again in a moment.';
+    return 'Unable to reach the Citadel agent on this machine. It may not be running yet, or may be restarting. Try again in a moment.';
   }
   
   if (errorMessage.includes('Connection closed before receiving a handshake')) {
@@ -56,7 +56,7 @@ export function getUserFriendlyErrorMessage(error: unknown): string {
   // fault is not. work.avarok.net showed this exact message to every new user
   // for weeks while the real cause was a refused DNS lookup in the page.
   if (/registration timed out|deadline has elapsed/i.test(errorMessage)) {
-    return 'The workspace server did not answer within 30 seconds. Check the address you entered — a host name or IP address, like citadel.example.com, optionally followed by a colon and a port. If that is right, the server may be down or unreachable from this machine.';
+    return 'The workspace server did not answer within 30 seconds. Check the address you entered: a host name or IP address, like citadel.example.com, optionally followed by a colon and a port. If that is right, the server may be down or unreachable from this machine.';
   }
 
   if (errorMessage.includes('timeout') || errorMessage.includes('timed out')) {
@@ -146,7 +146,7 @@ export function getUserFriendlyErrorMessage(error: unknown): string {
   // one did not, and it is the one they are most likely to hit.
   if (/could not resolve|resolved to no addresses/i.test(errorMessage)) {
     return (
-      'No server was found at that address. Check it for typos — a host name or IP ' +
+      'No server was found at that address. Check it for typos. It is a host name or IP ' +
       'address, like citadel.example.com, optionally followed by a colon and a port.'
     );
   }

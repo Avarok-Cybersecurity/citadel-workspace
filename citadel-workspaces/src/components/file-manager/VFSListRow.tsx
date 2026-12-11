@@ -60,7 +60,7 @@ export function VFSListRow(props: VFSItemViewProps): JSX.Element {
             {pendingPeer !== null && <PendingMark peer={pendingPeer} />}
           </div>
         </div>
-        <span className="hidden truncate text-muted-foreground md:block">{from ?? '—'}</span>
+        <span className="hidden truncate text-muted-foreground md:block">{from}</span>
         <span className="truncate text-right tabular-nums text-muted-foreground">
           {isDir ? folderSummary(node) : formatSize(node.fileMetadata?.fileSize ?? 0)}
         </span>

@@ -58,7 +58,7 @@ export async function downloadVisibly(node: RevfsNode, deps: DownloadDeps): Prom
   }
   const isPeers: boolean = node.fileState === RevfsFileState.Hosted;
   if (!isPeers && !isDownloadableState(node.fileState)) {
-    toast.info(`${node.name} — Info only`);
+    toast.info(`${node.name} cannot be downloaded from here`);
     return;
   }
 

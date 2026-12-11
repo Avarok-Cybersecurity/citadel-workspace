@@ -3,7 +3,7 @@
  * string, read by Manage Accounts, the landing notice and their tests.
  */
 export const SIGNED_OUT_COPY: Readonly<{ status: string; signIn: string }> = {
-  status: 'Signed out by the server — sign in again',
+  status: 'Signed out by the server. Sign in again.',
   signIn: 'Sign in',
 };
 

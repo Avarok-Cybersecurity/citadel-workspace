@@ -52,7 +52,7 @@ function FullPageError({ onReload }: { onReload: () => void }): JSX.Element {
 
       <p className="max-w-md text-sm text-muted-foreground">
         The workspace hit an unexpected error and could not continue. Your account and
-        messages are unaffected — reloading will reconnect you.
+        messages are unaffected. Reloading will reconnect you.
       </p>
 
       <button

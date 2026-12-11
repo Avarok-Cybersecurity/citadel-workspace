@@ -207,7 +207,7 @@ export function CallStage({
           canShareScreen={(controls.usable || call.selfMedia.screen) && canShareScreen() && !someoneElseIsSharing}
           shareBlockedReason={
             someoneElseIsSharing && share
-              ? `${sharerName} is sharing — one screen at a time`
+              ? `${sharerName} is sharing. One screen at a time.`
               : !canShareScreen()
                 ? 'This browser cannot share a screen'
                 : controls.reason

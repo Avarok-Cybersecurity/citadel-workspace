@@ -29,18 +29,18 @@ _List the recurring meetings this space is for, and who usually attends._
 
 ## Agenda for the next meeting
 
-1. _Topic — owner — time allowed_
-2. _Topic — owner — time allowed_
+1. _Topic, owner, time allowed_
+2. _Topic, owner, time allowed_
 3. _Any other business_
 
 ## Action items
 
-- [ ] _Action — owner — due date_
-- [ ] _Action — owner — due date_
+- [ ] _Action, owner, due date_
+- [ ] _Action, owner, due date_
 
 ## Notes from past meetings
 
-### _Date — meeting name_
+### _Date: meeting name_
 
 - **Decisions:** _What was agreed_
 - **Open questions:** _What still needs an answer_
@@ -76,9 +76,9 @@ _Explain which projects are tracked in this space and how often this page is upd
 
 ## Milestones
 
-- [ ] _Milestone — target date_
-- [ ] _Milestone — target date_
-- [ ] _Milestone — target date_
+- [ ] _Milestone, target date_
+- [ ] _Milestone, target date_
+- [ ] _Milestone, target date_
 
 ## Team assignments
 
@@ -141,8 +141,8 @@ curl https://example.com/api/resource
 
 ## User guides
 
-1. _Guide title — one line on what it covers_
-2. _Guide title — one line on what it covers_
+1. _Guide title: one line on what it covers_
+2. _Guide title: one line on what it covers_
 
 ## Internal processes
 

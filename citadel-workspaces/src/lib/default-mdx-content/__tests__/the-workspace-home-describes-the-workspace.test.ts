@@ -18,7 +18,7 @@ describe('the workspace home', () => {
     expect(page).toMatch(/^## Spaces$/m);
     expect(page).toMatch(/^# Harbor$/m);
     expect(page).toContain('Ships and shipping');
-    expect(page).toMatch(/\*\*Engineering\*\* — Builds things/);
+    expect(page).toMatch(/\*\*Engineering\*\*: Builds things/);
     expect(page).toMatch(/\*\*Sales\*\*$/m);
     expect(page).not.toMatch(/Showcase|\*\*text\*\*/);
   });
@@ -41,7 +41,7 @@ describe('the workspace home', () => {
   it('escapes names, which MDX would otherwise run as code', () => {
     const page: string = getWorkspaceHomeContent('R&D {beta}', '', [{ name: '<Lab>', description: '{x}' }], 'Teams');
     expect(page).toContain('# R&D \\{beta\\}');
-    expect(page).toContain('**\\<Lab\\>** — \\{x\\}');
+    expect(page).toContain('**\\<Lab\\>**: \\{x\\}');
     expect(page).not.toMatch(/(^|[^\\])[{<]/);
   });
 });

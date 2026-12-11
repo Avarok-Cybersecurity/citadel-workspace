@@ -33,7 +33,7 @@ describe('a search that returned nothing', () => {
 
     expect(screen.queryByText(/No users found/i)).toBeNull();
     expect(screen.getByText(/could not be completed/i)).toBeInTheDocument();
-    expect(screen.getByText(/Nobody has been ruled out/i)).toBeInTheDocument();
+    expect(screen.getByText(/does not mean there is no match/i)).toBeInTheDocument();
   });
 
   it('still says nobody matched when the search worked and nobody did', () => {
