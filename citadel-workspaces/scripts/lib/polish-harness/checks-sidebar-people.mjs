@@ -11,13 +11,19 @@ const overlaps = (a, b) => a.x < b.x + b.width - 0.5 && b.x < a.x + a.width - 0.
 const inside = (inner, outer) => inner.x >= outer.x - 0.5 && inner.y >= outer.y - 0.5 && inner.x + inner.width <= outer.x + outer.width + 0.5 && inner.y + inner.height <= outer.y + outer.height + 0.5;
 const centre = (box) => ({ x: box.x + box.width / 2, y: box.y + box.height / 2 });
 
-/** Name, unread badge, scratchpad icon, role chip and ⋮ never overlap; the chip is whole; the ⋮ is 24px. */
+/**
+ * Name, unread badge, scratchpad icon, role chip and ⋮ never overlap; the chip is whole; the ⋮ is 24px.
+ * Only owners and administrators carry a chip (the owner's decision for the sidebar): a plain member's
+ * row has none, and the scenario holds both kinds.
+ */
 async function aMemberRowKeepsItsPartsApart({ page, url }) {
   await page.goto(url('sidebar-people'));
   const rows = page.locator(ROWS);
   await rows.first().waitFor({ state: 'visible' });
   const count = await rows.count();
   assert.equal(count, 4, `expected the scenario's 4 member rows, found ${count}`);
+  const chipOf = (row) => row.locator('[role="img"][data-role]');
+  let chips = 0;
   for (let i = 0; i < count; i += 1) {
     const row = rows.nth(i);
     const item = row.locator('xpath=ancestor::li[1]');
@@ -31,11 +37,14 @@ async function aMemberRowKeepsItsPartsApart({ page, url }) {
       name: await row.getByTestId('member-name').boundingBox(),
       badge: (await badge.count()) > 0 ? await badge.boundingBox() : null,
       mark: (await mark.count()) > 0 ? await mark.boundingBox() : null,
-      chip: await row.locator('[role="img"][data-role]').boundingBox(),
+      chip: (await chipOf(row).count()) > 0 ? await chipOf(row).boundingBox() : null,
       menu: await item.locator('[data-testid^="member-menu-"], [data-testid="member-actions-slot"]').boundingBox(),
     };
     assert.ok(parts.menu.width >= 24 - 0.5 && parts.menu.height >= 24 - 0.5, `${id}'s ⋮ is ${parts.menu.width}x${parts.menu.height}, under 24px`);
-    assert.ok(inside(parts.chip, rowBox), `${id}'s role chip is cut off by its row`);
+    if (parts.chip !== null) {
+      chips += 1;
+      assert.ok(inside(parts.chip, rowBox), `${id}'s role chip is cut off by its row`);
+    }
     const named = Object.entries(parts).filter(([, box]) => box !== null);
     for (let a = 0; a < named.length; a += 1) {
       for (let b = a + 1; b < named.length; b += 1) {
@@ -43,6 +52,7 @@ async function aMemberRowKeepsItsPartsApart({ page, url }) {
       }
     }
   }
+  assert.ok(chips >= 1 && chips < count, `${chips} of ${count} rows carry a role chip: the scenario should hold an administrator's row and a plain member's`);
   const badge = await page.getByTestId('member-unread-alejandro').innerText();
   assert.ok(badge.startsWith('99+'), `120 unread reads "${badge}", not 99+`);
 }
