@@ -13,10 +13,10 @@ const MIN_NAME_PX = 40;
 /**
  * What a phone's bar leaves the name, by width, at the app's 14px root and beside the member count: the
  * name is what says where you are. A shorter name is whole. Less while the page is edited, when the
- * bar also holds Cancel and Save.
+ * bar also holds Cancel and Save. CI draws those words about 6px wider than a Mac does.
  */
 const PHONE_NAME_PX = { 360: 100, 390: 130 };
-const PHONE_NAME_EDITING_PX = { 360: 80, 390: 80 };
+const PHONE_NAME_EDITING_PX = { 360: 88, 390: 110 };
 /**
  * A call button's side, by pointer, at the app's 14px root: the shared icon Button's 2.5rem, kept by
  * decision for a mouse, and its --touch-target minimum on a touch screen (ui/button.tsx).

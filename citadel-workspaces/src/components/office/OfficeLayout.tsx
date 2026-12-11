@@ -112,7 +112,7 @@ export const OfficeLayout = ({
               <>
                 <Button
                   variant="ghost"
-                  className="h-[44px] min-w-[44px] text-foreground/80 hover:bg-primary-accent/15 hover:text-foreground"
+                  className="h-[44px] min-w-[44px] max-md:px-[10px] text-foreground/80 hover:bg-primary-accent/15 hover:text-foreground"
                   onClick={onEditToggle}
                   data-testid="office-cancel-edit"
                 >
@@ -120,7 +120,7 @@ export const OfficeLayout = ({
                 </Button>
                 <Button
                   onClick={onSave}
-                  className="h-[44px] bg-primary text-primary-foreground hover:bg-primary/90"
+                  className="h-[44px] max-md:px-[10px] bg-primary text-primary-foreground hover:bg-primary/90"
                   data-testid="office-save-content"
                 >
                   {/* "Save" on a phone; its name is "Save Changes" everywhere. */}
