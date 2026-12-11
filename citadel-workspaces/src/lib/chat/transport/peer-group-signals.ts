@@ -15,7 +15,7 @@ import { peerDisplayName } from '@/lib/peer-display';
 import { seenByStore, type SeenByPort } from '@/lib/chat/seen-by/seen-by-store';
 import type { HeldMessage } from '@/lib/chat/seen-by/seen-by-placement';
 import type { RosterEntry } from './read-receipts';
-import { readCursor, type ReadCursor } from './node-read-cursor';
+import { readCursor, withdrawingCursor, type ReadCursor } from './node-read-cursor';
 import type { PeerGroupChatIO } from './peer-group-chat-io';
 import type { ChatSelf } from './chat-transport';
 
@@ -50,29 +50,34 @@ export function peerGroupSeenBy(io: PeerGroupChatIO, self: ChatSelf): SeenByPort
   });
 }
 
+/**
+ * A position the server holds for an away member takes a slot of their backlog (at most 1,000
+ * messages per member and group), and a slot a position takes is one a message cannot. So while
+ * anyone is away the position goes out at most once per 30 s, and only when it names a newer message.
+ */
+export const PEER_READ_GAP_MS: number = 2_000;
+export const PEER_READ_AWAY_GAP_MS: number = 30_000;
+
 export function peerGroupReadCursor(io: PeerGroupChatIO, self: ChatSelf | null, clock: Clock, report: (error: unknown) => void): ReadCursor {
   if (self === null) return { read: (): void => undefined };
   const me = (): string | null => usernameOf(io.members(), self.cid);
-  const sends = (): boolean => io.privacy().sendReadReceipts;
+  const mine = (): string | null => { const name: string | null = me(); return name === null ? null : io.reads.cursors().get(name) ?? null; };
   const paced: ReadCursor = readCursor({
     clock, report,
+    sendsReceipts: (): boolean => io.privacy().sendReadReceipts && me() !== null,
+    gapMs: (): number => (io.holdsForAway() ? PEER_READ_AWAY_GAP_MS : PEER_READ_GAP_MS),
+    // A newest message already given is not given again (readCursor compares it with `held`).
     newest: (): string | null => io.log.messages().at(-1)?.id ?? null,
-    held: (): string | null => { const name: string | null = me(); return name === null ? null : io.reads.cursors().get(name) ?? null; },
-    sendsReceipts: (): boolean => sends() && me() !== null,
+    held: mine,
     write: (upto: string): Promise<void> => {
       const name: string | null = me();
       return name === null ? Promise.resolve() : io.sendRead(name, upto);
     },
   });
-  let withdrawing: boolean = false;
-  return {
-    read: (): void => {
-      if (sends()) { paced.read(); return; }
-      const name: string | null = me();
-      if (name === null || withdrawing || !io.reads.cursors().has(name)) return;
-      // Receipts were turned off after the group was told a position: take it back, once.
-      withdrawing = true;
-      io.sendRead(name, null).catch(report).finally((): void => { withdrawing = false; });
-    },
-  };
+  return withdrawingCursor({
+    paced, report,
+    sendsReceipts: (): boolean => io.privacy().sendReadReceipts,
+    holdsOne: (): boolean => mine() !== null,
+    withdraw: (): Promise<void> => { const name: string | null = me(); return name === null ? Promise.resolve() : io.sendRead(name, null); },
+  });
 }

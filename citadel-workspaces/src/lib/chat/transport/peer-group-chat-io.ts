@@ -15,6 +15,7 @@ import { groupLog } from './group-log';
 import { peerGroupReads, sendGroupRead } from '@/lib/group-conversations/group-reads';
 import type { ChannelSignal } from '@/lib/group-conversations/channel-signals';
 import { subscribeToGroups } from '@/lib/group-conversations/group-store';
+import { groupHoldsForAway } from '@/lib/group-conversations/group-send-outcomes';
 import { getPrivacySettings, type PrivacySettings } from '@/lib/privacy-settings';
 import type { GroupLog } from './group-history';
 
@@ -39,6 +40,8 @@ export interface PeerGroupChatIO {
   /** Tells the members how far `self` has read, or withdraws it (null). */
   sendRead(selfUsername: string, upto: string | null): Promise<void>;
   privacy(): Pick<PrivacySettings, 'sendReadReceipts'>;
+  /** Whether the server holds the group's sends for a member who is away (group-send-outcomes). */
+  holdsForAway(): boolean;
   readonly transfers: Pick<typeof fileTransferService, 'acceptTransfer' | 'declineTransfer' | 'cancelTransfer'>;
 }
 
@@ -68,6 +71,7 @@ export function peerGroupChatIO(groupId: string): PeerGroupChatIO {
     },
     sendRead: (selfUsername: string, upto: string | null): Promise<void> => sendGroupRead(groupId, selfUsername, upto),
     privacy: (): Pick<PrivacySettings, 'sendReadReceipts'> => getPrivacySettings(),
+    holdsForAway: (): boolean => groupHoldsForAway(groupId),
     transfers: fileTransferService,
   };
 }

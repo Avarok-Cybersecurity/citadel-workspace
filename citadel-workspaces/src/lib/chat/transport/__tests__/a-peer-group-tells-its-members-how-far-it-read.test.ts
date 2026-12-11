@@ -14,7 +14,7 @@ import { applyGroupRead } from '@/lib/group-conversations/group-reads';
 import type { GroupMember } from '@/types/group';
 import type { GroupMessage } from '@/types/workspace-entities';
 import type { SeenByReader } from '@/lib/chat/seen-by/seen-by-placement';
-import { peerGroupReadCursor, peerGroupSeenBy } from '../peer-group-signals';
+import { PEER_READ_AWAY_GAP_MS, peerGroupReadCursor, peerGroupSeenBy } from '../peer-group-signals';
 import type { PeerGroupChatIO } from '../peer-group-chat-io';
 import type { ChatSelf } from '../chat-transport';
 import { READ_CURSOR_GAP_MS, type ReadCursor } from '../node-read-cursor';
@@ -29,7 +29,8 @@ const message = (id: string, sender: bigint): GroupMessage => ({
   timestamp: 1n, reply_to: null, reply_count: 0, mentions: [], edited_at: null,
 });
 
-function world(receipts: { on: boolean }): { io: PeerGroupChatIO; signals: ChannelSignals; sent: (string | null)[]; messages: GroupMessage[] } {
+// `away` off unless a case says otherwise: most cases are about receipts, not the backlog of someone away.
+function world(receipts: { on: boolean }, away: { on: boolean } = { on: false }): { io: PeerGroupChatIO; signals: ChannelSignals; sent: (string | null)[]; messages: GroupMessage[] } {
   const signals: ChannelSignals = createChannelSignals();
   const messages: GroupMessage[] = [message('m1', 2n), message('m2', 1n), message('m3', 3n)];
   const sent: (string | null)[] = [];
@@ -53,6 +54,7 @@ function world(receipts: { on: boolean }): { io: PeerGroupChatIO; signals: Chann
       else signals.moveCursor(GROUP, { member: name, upto_message_id: upto });
     },
     privacy: () => ({ sendReadReceipts: receipts.on }),
+    holdsForAway: (): boolean => away.on,
     transfers: { acceptTransfer: async (): Promise<void> => undefined, declineTransfer: async (): Promise<void> => undefined, cancelTransfer: async (): Promise<void> => undefined },
   };
   return { io, signals, sent, messages };
@@ -146,5 +148,35 @@ describe('the reader\'s own position', () => {
     cursor.read();
     await settle();
     expect(sent).toEqual(['m3', null]);
+  });
+});
+
+describe('the reader\'s position while a member is away', () => {
+  it('goes out at most once per 30 s, since each one held for them takes a slot of their backlog', async () => {
+    const { io, sent, messages } = world({ on: true }, { on: true });
+    const clock: ManualClock = new ManualClock();
+    const cursor: ReadCursor = peerGroupReadCursor(io, SELF, clock, (): void => undefined);
+    cursor.read();
+    await settle();
+    messages.push(message('m4', 2n));
+    cursor.read();
+    clock.advance(READ_CURSOR_GAP_MS);
+    await settle();
+    expect(sent).toEqual(['m3']);
+    clock.advance(PEER_READ_AWAY_GAP_MS - READ_CURSOR_GAP_MS);
+    await settle();
+    expect(sent).toEqual(['m3', 'm4']);
+  });
+
+  it('goes out only when it names a newer message than the one already given', async () => {
+    const { io, sent, signals } = world({ on: true }, { on: true });
+    signals.moveCursor(GROUP, { member: 'ada', upto_message_id: 'm3' });
+    const clock: ManualClock = new ManualClock();
+    const cursor: ReadCursor = peerGroupReadCursor(io, SELF, clock, (): void => undefined);
+    cursor.read();
+    cursor.read();
+    clock.advance(PEER_READ_AWAY_GAP_MS);
+    await settle();
+    expect(sent).toEqual([]);
   });
 });
