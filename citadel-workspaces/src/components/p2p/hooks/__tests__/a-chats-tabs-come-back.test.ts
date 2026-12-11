@@ -42,14 +42,14 @@ function openChat(d: Device, fails?: ReadonlySet<string>): RenderHookResult<P2PT
   return renderHook((): P2PTabs => useP2PTabs({ documents: port, currentUserCid: ME, onShown: (): void => undefined, memory }));
 }
 
-const ids = (tabs: P2PTabs): string[] => tabs.tabsWithUnread.map((t) => t.id);
+const ids = (tabs: P2PTabs): string[] => tabs.tabsWithUnread.map((t: { id: string }): string => t.id);
 const openDoc = (hook: RenderHookResult<P2PTabs, unknown>, id: string): void => act((): void => hook.result.current.handleOpenDocument({ documentId: id, title: id }));
-const settle = (): Promise<void> => act(async (): Promise<void> => { await new Promise((r) => setTimeout(r, 0)); });
+const settle = (): Promise<void> => act(async (): Promise<void> => { await new Promise((r: (v: unknown) => void) => setTimeout(r, 0)); });
 
 describe('a chat\'s tabs on return', () => {
   it('come back in the order they were dragged to, with the same tab in front', async () => {
     const d: Device = device();
-    const first = openChat(d);
+    const first: RenderHookResult<P2PTabs, unknown> = openChat(d);
     await settle();
     for (const id of ['cdoc-a', 'cdoc-b', 'cdoc-c']) openDoc(first, id);
     act((): void => first.result.current.handleMoveTab('doc-cdoc-c', 0));
@@ -58,7 +58,7 @@ describe('a chat\'s tabs on return', () => {
     first.unmount();
     d.opened.length = 0;
 
-    const again = openChat(d);
+    const again: RenderHookResult<P2PTabs, unknown> = openChat(d);
     await waitFor((): void => expect(ids(again.result.current)).toEqual(['messages', 'doc-cdoc-c', 'doc-cdoc-a', 'doc-cdoc-b']));
     expect(again.result.current.activeTabId).toBe('doc-cdoc-a');
     // Only the tab in front is opened on return; the others open when chosen.
@@ -69,39 +69,39 @@ describe('a chat\'s tabs on return', () => {
 
   it('come back on Messages after the tab in front was closed', async () => {
     const d: Device = device();
-    const first = openChat(d);
+    const first: RenderHookResult<P2PTabs, unknown> = openChat(d);
     await settle();
     openDoc(first, 'cdoc-a');
     openDoc(first, 'cdoc-b');
     act((): void => first.result.current.handleCloseTab('doc-cdoc-b'));
     await settle();
     first.unmount();
-    const again = openChat(d);
+    const again: RenderHookResult<P2PTabs, unknown> = openChat(d);
     await waitFor((): void => expect(ids(again.result.current)).toEqual(['messages', 'doc-cdoc-a']));
     expect(again.result.current.activeTabId).toBe('messages');
   });
 
   it('keep what two windows of the same chat opened, neither duplicated nor lost', async () => {
     const d: Device = device();
-    const one = openChat(d);
-    const two = openChat(d);
+    const one: RenderHookResult<P2PTabs, unknown> = openChat(d);
+    const two: RenderHookResult<P2PTabs, unknown> = openChat(d);
     await settle();
     openDoc(one, 'cdoc-a');
     openDoc(two, 'cdoc-b');
     openDoc(two, 'cdoc-a');
     await settle();
-    const third = openChat(d);
+    const third: RenderHookResult<P2PTabs, unknown> = openChat(d);
     await waitFor((): void => expect(ids(third.result.current)).toEqual(['messages', 'doc-cdoc-a', 'doc-cdoc-b']));
   });
 
   it('keep a tab opened before the kept ones were read', async () => {
     const d: Device = device();
-    const first = openChat(d);
+    const first: RenderHookResult<P2PTabs, unknown> = openChat(d);
     await settle();
     openDoc(first, 'cdoc-a');
     await settle();
     first.unmount();
-    const again = openChat(d);
+    const again: RenderHookResult<P2PTabs, unknown> = openChat(d);
     openDoc(again, 'cdoc-new');
     await waitFor((): void => expect(ids(again.result.current)).toEqual(['messages', 'doc-cdoc-a', 'doc-cdoc-new']));
     expect(again.result.current.activeTabId).toBe('doc-cdoc-new');
@@ -109,13 +109,13 @@ describe('a chat\'s tabs on return', () => {
 
   it('drop quietly a tab this version cannot open, and say why for one that no longer opens', async () => {
     const d: Device = device();
-    const first = openChat(d);
+    const first: RenderHookResult<P2PTabs, unknown> = openChat(d);
     await settle();
     openDoc(first, '1b4e28ba-2fa1-11d2-883f-0016d3cca427');
     openDoc(first, 'cdoc-gone');
     await settle();
     first.unmount();
-    const again = openChat(d, new Set<string>(['cdoc-gone']));
+    const again: RenderHookResult<P2PTabs, unknown> = openChat(d, new Set<string>(['cdoc-gone']));
     await waitFor((): void => expect(ids(again.result.current)).toEqual(['messages', 'doc-cdoc-gone']));
     await waitFor((): void => expect(again.result.current.documents.get('cdoc-gone')?.kind).toBe('unopened'));
     act((): void => again.result.current.handleCloseTab('doc-cdoc-gone'));

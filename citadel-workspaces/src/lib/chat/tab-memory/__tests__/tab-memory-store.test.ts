@@ -15,6 +15,8 @@ vi.mock('@/lib/storage-utils', async () => (await import('@/lib/storage/__tests_
 const { chatTabsKey, chatTabsKeys, forgetAccountDocuments, localRecordGet, localRecordPut } = await import('@/lib/document-replica-cache');
 const { tabMemoryStore } = await import('../tab-memory-store');
 type Store = import('../tab-memory-store').TabMemoryStore;
+type TabMemoryPort = import('../tab-memory-store').TabMemoryPort;
+type TabState = import('../tab-memory-rules').TabState;
 
 const ALICE: bigint = 7n;
 const BOB: bigint = 9n;
@@ -35,21 +37,21 @@ describe('the tabs kept on this device', () => {
   it('keeps the order a drag left and the tab in front across a reload', async () => {
     store.clear();
     const before: Store = windowOf(memoryExclusiveLocks());
-    const chat = before.forChat(ALICE, WITH_BOB);
+    const chat: TabMemoryPort = before.forChat(ALICE, WITH_BOB);
     for (const id of ['a', 'b', 'c']) await chat.change({ kind: 'open', tab: doc(id) });
     await chat.change({ kind: 'move', id: 'c', to: 0 });
     await chat.change({ kind: 'activate', id: 'a' });
 
-    const reloaded = await windowOf(memoryExclusiveLocks()).forChat(ALICE, WITH_BOB).load();
-    expect(reloaded.tabs.map((t) => t.id)).toEqual(['c', 'a', 'b']);
+    const reloaded: TabState = await windowOf(memoryExclusiveLocks()).forChat(ALICE, WITH_BOB).load();
+    expect(reloaded.tabs.map((t: { id: string }): string => t.id)).toEqual(['c', 'a', 'b']);
     expect(reloaded.active).toBe('a');
   });
 
   it('loses neither window\'s tab when two windows change the same chat at once', async () => {
     store.clear();
     const locks: ExclusiveLocks = memoryExclusiveLocks();
-    const one = windowOf(locks).forChat(ALICE, WITH_BOB);
-    const two = windowOf(locks).forChat(ALICE, WITH_BOB);
+    const one: TabMemoryPort = windowOf(locks).forChat(ALICE, WITH_BOB);
+    const two: TabMemoryPort = windowOf(locks).forChat(ALICE, WITH_BOB);
     await one.change({ kind: 'open', tab: doc('a') });
     await Promise.all([
       one.change({ kind: 'open', tab: doc('b') }),
@@ -57,7 +59,7 @@ describe('the tabs kept on this device', () => {
       two.change({ kind: 'open', tab: doc('a') }),
       one.change({ kind: 'move', id: 'a', to: 5 }),
     ]);
-    const ids: string[] = (await one.load()).tabs.map((t) => t.id);
+    const ids: string[] = (await one.load()).tabs.map((t: { id: string }): string => t.id);
     expect([...ids].sort()).toEqual(['a', 'b', 'c']);
     expect(ids).toEqual(['b', 'c', 'a']);
   });
@@ -78,7 +80,7 @@ describe('the tabs kept on this device', () => {
     await forgetAccountDocuments(ALICE);
     expect(store.has(chatTabsKey(ALICE))).toBe(false);
     expect((await device.forChat(ALICE, WITH_BOB).load()).tabs).toEqual([]);
-    expect((await device.forChat(BOB, ROOM).load()).tabs.map((t) => t.id)).toEqual(['r']);
+    expect((await device.forChat(BOB, ROOM).load()).tabs.map((t: { id: string }): string => t.id)).toEqual(['r']);
   });
 
   it('forgets a deleted space\'s chat and pane for every account, and nothing else', async () => {
@@ -92,17 +94,17 @@ describe('the tabs kept on this device', () => {
     expect((await device.forChat(ALICE, ROOM).load()).tabs).toEqual([]);
     expect((await device.forChat(BOB, ROOM).load()).tabs).toEqual([]);
     expect((await device.forPane(ALICE, 'n1').load()).active).toBeNull();
-    expect((await device.forChat(ALICE, WITH_BOB).load()).tabs.map((t) => t.id)).toEqual(['a']);
+    expect((await device.forChat(ALICE, WITH_BOB).load()).tabs.map((t: { id: string }): string => t.id)).toEqual(['a']);
   });
 
   it('starts again, and says so, when the record is in another layout', async () => {
     store.clear();
     store.set(chatTabsKey(ALICE), { store_version: 99, chats: [] });
     const reports: unknown[] = [];
-    const chat = windowOf(memoryExclusiveLocks(), reports).forChat(ALICE, WITH_BOB);
+    const chat: TabMemoryPort = windowOf(memoryExclusiveLocks(), reports).forChat(ALICE, WITH_BOB);
     expect((await chat.load()).tabs).toEqual([]);
     await chat.change({ kind: 'open', tab: doc('a') });
-    expect((await chat.load()).tabs.map((t) => t.id)).toEqual(['a']);
+    expect((await chat.load()).tabs.map((t: { id: string }): string => t.id)).toEqual(['a']);
     expect(String(reports[0])).toContain('another layout');
   });
 

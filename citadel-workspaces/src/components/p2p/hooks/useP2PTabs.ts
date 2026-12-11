@@ -90,7 +90,7 @@ export function useP2PTabs({ documents: port, currentUserCid, onShown, memory }:
   const documents: ChatDocuments = useChatDocuments(port?.opening ?? NO_OPENING);
   const { open: openDocument } = documents;
   // A document opens when its tab is first in front: on return only the one in front is opened.
-  const openTab = useCallback((tab: KeptTab | undefined): void => {
+  const openTab: (tab: KeptTab | undefined) => void = useCallback((tab: KeptTab | undefined): void => {
     if (tab !== undefined && currentUserCid !== undefined) openDocument({ docId: tab.id, title: tab.title, selfCid: currentUserCid, seed: null });
   }, [currentUserCid, openDocument]);
   const kept: KeptTabs = useKeptTabs(memory, (restored: TabState): void => openTab(restored.tabs.find((t: KeptTab): boolean => t.id === restored.active)));
