@@ -23,6 +23,7 @@ mod backlog;
 mod channel;
 mod delivery;
 mod host;
+mod invite_wake;
 mod io;
 mod listing_notice;
 pub(crate) mod own_mailbox;

@@ -70,6 +70,19 @@ describe("a deposit for a subscribed device", () => {
     expect(await inObject(object, (i) => i.push.purgeDue(null, Date.now()))).toBeNull();
   });
 
+  // A message's wake and a group invitation's are one deposit (the agent's tests_acks.rs holds them
+  // equal), so what the push service sees must not vary between pushes for any other reason either.
+  it("is the same size and shape as every other push to the device, so the push service learns nothing from one", async () => {
+    const { object, calls, user } = await subscribed("pn");
+    await deposit(object, user, 5n);
+    await inObject(object, (i) => i.push.acked({ userId: user, deviceId: DEVICE, upTo: 5n }));
+    await deposit(object, user, 6n);
+    await inObject(object, (i) => i.push.runDue(Date.now() + 15_000));
+    const seen = pushes(calls).map(({ url, headers: { authorization: _signed, ...headers }, body }) => ({ url, headers, bytes: body.byteLength }));
+    expect(seen).toHaveLength(2);
+    expect(seen[1]).toEqual(seen[0]);
+  });
+
   it("coalesces a burst: messages within the minimum interval go out as one more push with the newest cursor", async () => {
     const { object, calls, device, user } = await subscribed("pn");
     for (const upTo of [5n, 6n, 7n, 8n]) await deposit(object, user, upTo);
@@ -158,7 +171,7 @@ describe("a deposit for a device that cannot be pushed to", () => {
 });
 
 describe("a deposit from a group chat", () => {
-  it("is not pushed, and nothing is kept for it, until the group mailbox lands", async () => {
+  it("is never pushed, and nothing is kept for it", async () => {
     const { object, calls, user } = await subscribed("pn");
     expect(await deposit(object, user, 5n, DEVICE, "group")).toBe("GroupNotPushed");
     expect(await pendingOf(object, user, DEVICE)).toBeNull();

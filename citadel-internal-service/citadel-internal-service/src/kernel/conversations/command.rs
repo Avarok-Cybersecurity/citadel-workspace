@@ -156,6 +156,15 @@ pub(crate) fn is_call_invite(bytes: &[u8]) -> bool {
             == Some("CallInvite")
 }
 
+/// The group an invitation's details are about (the UI's `GroupInviteDetails`), if `bytes` are that.
+pub(crate) fn invited_to_group(bytes: &[u8]) -> Option<String> {
+    let command = Value::decode(bytes).ok()?;
+    if command.get("type").and_then(Value::as_str) != Some("GroupInviteDetails") {
+        return None;
+    }
+    string(command.get("payload")?.get("group_id"))
+}
+
 /// Read one arriving P2P payload. `None` is bytes that are not a P2P command
 /// at all; they belong to a window.
 pub(crate) fn read(bytes: &[u8]) -> Option<Inbound> {

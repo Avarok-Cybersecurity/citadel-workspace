@@ -12,6 +12,7 @@ fn waiting(member: u64, queued_at_ms: u64) -> Unacked {
     Unacked {
         member,
         queued_at_ms,
+        invited_to: None,
     }
 }
 
@@ -68,6 +69,8 @@ struct Port {
     refuse: Mutex<bool>,
     deposits: Mutex<Vec<u64>>,
     now_ms: Mutex<u64>,
+    kept: Mutex<InviteWakes>,
+    unreadable: Mutex<bool>,
 }
 
 #[async_trait]
@@ -81,6 +84,16 @@ impl WakePort for Port {
             true => Err("the server is unreachable".into()),
             false => Ok(()),
         }
+    }
+    async fn invite_wakes(&self) -> Result<InviteWakes, String> {
+        match *self.unreadable.lock() {
+            true => Err("the store is unreadable".into()),
+            false => Ok(self.kept.lock().clone()),
+        }
+    }
+    async fn keep_invite_wakes(&self, wakes: &InviteWakes) -> Result<(), String> {
+        *self.kept.lock() = wakes.clone();
+        Ok(())
     }
     fn now_ms(&self) -> u64 {
         *self.now_ms.lock()
@@ -139,7 +152,16 @@ impl WakePort for Shared {
     async fn wake(&self, member: u64) -> Result<(), String> {
         self.0.wake(member).await
     }
+    async fn invite_wakes(&self) -> Result<InviteWakes, String> {
+        self.0.invite_wakes().await
+    }
+    async fn keep_invite_wakes(&self, wakes: &InviteWakes) -> Result<(), String> {
+        self.0.keep_invite_wakes(wakes).await
+    }
     fn now_ms(&self) -> u64 {
         self.0.now_ms()
     }
 }
+
+#[path = "invite_wake_tests.rs"]
+mod invitations;

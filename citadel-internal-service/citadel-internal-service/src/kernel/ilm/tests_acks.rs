@@ -109,3 +109,49 @@ async fn what_waits_unacknowledged_is_the_chat_message_and_its_wake_goes_to_the_
         .await
         .expect("still waiting after Bob acknowledged");
 }
+
+/// An invitation to a group, as the UI encodes its details, is reported waiting with its group, and
+/// what is deposited for it is byte for byte what is deposited for a message: whoever carries the
+/// wake, and the push service after them, cannot tell the two apart. A message in a group is not
+/// here at all. Control: look for another command in `invited_to_group` → nothing is waiting.
+#[tokio::test]
+async fn an_invitation_waits_and_is_woken_for_exactly_as_a_message_is() {
+    use super::wake::WakePort;
+    let invitation = std::fs::read(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/tests/fixtures/p2p_commands/group-invite-details.cbor"
+    ))
+    .expect("the fixture");
+    let mut seen = Vec::new();
+    for body in [chat("asleep"), invitation] {
+        let (alice, bob) = pair();
+        let (a, _b) = (host(&alice).await, host(&bob).await);
+        let _unreachable_bob = std::mem::take(&mut *alice.io.peer_registry.lock());
+        send(&a, BOB, &body).await;
+        let port = wake_io::AgentWakePort::new(ALICE, alice.io.clone());
+        let mut batches = wake::WakeBatches::default();
+        wake::check(&mut batches, &port, Duration::ZERO).await;
+        let waiting = port.unacked().await.expect("the queue is readable");
+        let [waiting] = waiting.as_slice() else {
+            panic!("one thing waits: {waiting:?}")
+        };
+        seen.push((
+            waiting.invited_to.clone(),
+            alice.io.mailbox.for_others.lock().clone(),
+        ));
+        if let Some(group) = &waiting.invited_to {
+            let kept = port.invite_wakes().await.expect("readable");
+            assert!(!kept.allows(BOB, group, port.now_ms()), "not kept");
+        }
+    }
+    let [(message, for_message), (invitation, for_invitation)] = seen.as_slice() else {
+        unreachable!()
+    };
+    assert_eq!(message.as_deref(), None);
+    assert_eq!(
+        invitation.as_deref(),
+        Some("1001:340282366920938463463374607431768211455")
+    );
+    assert_eq!(for_message.len(), 1);
+    assert_eq!(for_invitation, for_message);
+}

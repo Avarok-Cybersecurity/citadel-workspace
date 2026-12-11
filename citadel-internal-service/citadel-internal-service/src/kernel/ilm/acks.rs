@@ -15,16 +15,21 @@ pub(crate) struct ReportAcks {
     pub io: Arc<dyn HostIo>,
 }
 
+/// What the peer's windows read of `message`, if it carries anything for them.
+pub(super) fn command_bytes(message: &WrappedMessage) -> Option<&[u8]> {
+    match message.contents() {
+        InternalServicePayload::Request(InternalServiceRequest::Message { message, .. }) => {
+            Some(message)
+        }
+        _ => None,
+    }
+}
+
 /// The chat message ids among `messages`; other traffic (receipts, RE-VFS, calls) has none.
 pub(crate) fn chat_ids(messages: &[WrappedMessage]) -> Vec<String> {
     messages
         .iter()
-        .filter_map(|m| match m.contents() {
-            InternalServicePayload::Request(InternalServiceRequest::Message {
-                message, ..
-            }) => chat_message_id(message),
-            _ => None,
-        })
+        .filter_map(|m| chat_message_id(command_bytes(m)?))
         .collect()
 }
 

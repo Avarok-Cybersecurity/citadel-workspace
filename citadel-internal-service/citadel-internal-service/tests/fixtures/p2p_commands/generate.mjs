@@ -112,6 +112,14 @@ const fixtures = {
       media_wire_version: 1, video_send_codec: 'vp8',
     },
   },
+  // lib/group-conversations/invite-details.ts describeToInvitees.
+  'group-invite-details': {
+    type: 'GroupInviteDetails',
+    payload: {
+      group_id: '1001:340282366920938463463374607431768211455', name: 'Roadmap',
+      members: [{ cid: 1001n, username: 'alice' }, { cid: 3003n, username: 'carol' }],
+    },
+  },
   'negative-and-small': {
     type: 'MessageAck',
     payload: { ack_type: 'read', message_id: '', timestamp: -5, error: undefined },
