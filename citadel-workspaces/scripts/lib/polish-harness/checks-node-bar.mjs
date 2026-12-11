@@ -125,7 +125,7 @@ async function anAppsPageRidesTheKeyboard({ page, url, viewport }) {
 }
 
 /**
- * Every action of the bar is in reach at every width, behind its one "⋯": Edit, Share, Messages and
+ * Every action of the bar is in reach at every width, behind its one "⋯": Edit, Share and
  * Settings are rows of that menu, under the names their buttons had, 44px tall, and open the same
  * thing. The bar itself draws only the menu's button, and Cancel and Save while the page is edited.
  */
@@ -135,7 +135,7 @@ async function everyActionIsInReach({ page, url, viewport }) {
     await page.goto(`${url('node-bar')}&tab=page&editing=${editing ? 1 : 0}`);
     await barIsMeasured(page);
     const named = (name) => page.getByRole('button', { name, exact: true });
-    const inMenu = [...(editing ? [] : ['Edit']), 'Share Technology', 'Messages', 'Settings'];
+    const inMenu = [...(editing ? [] : ['Edit']), 'Share Technology', 'Settings'];
     const inBar = editing ? ['Cancel', 'Save Changes'] : [];
     for (const name of [...inBar, 'More actions']) {
       const b = await named(name).boundingBox();

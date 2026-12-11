@@ -52,9 +52,15 @@ export async function theComposerIsOneLineAndGrows({ page, url }) {
   assert.ok(rest <= 48, `the composer rests at ${rest}px; one line is at most 48`);
   assert.deepEqual(await page.evaluate(smallTargets, ['[data-testid="chat-composer"]', TAP]), [], 'composer targets a finger can hit');
   const formats = page.getByTestId('message-type-markdown');
-  assert.equal(await formats.isVisible(), false, 'the formats bar takes a row before it is asked for');
-  await page.getByTestId('composer-formats-toggle').click();
-  assert.ok(await formats.isVisible(), 'the formats toggle opens the formats bar');
+  assert.equal(await formats.isVisible(), false, 'the formats take room before they are asked for');
+  // One "+" for a file, the formats and what was opened here; the format in use shows on the button.
+  await page.getByTestId('composer-add').click();
+  await formats.waitFor({ state: 'visible' });
+  assert.deepEqual(await page.evaluate(smallTargets, ['[role="menu"]', TAP]), [], 'the rows of the "+" menu are targets a finger can hit');
+  await formats.click();
+  assert.equal(await page.getByTestId('composer-add').getAttribute('data-format'), 'markdown', 'the "+" does not show that Markdown is on');
+  await page.getByTestId('composer-add').click();
+  await page.getByTestId('message-type-text').click();
   await box.fill(Array.from({ length: 12 }, (_, i) => `line ${i}`).join('\n'));
   const grown = (await box.boundingBox()).height;
   assert.ok(grown > rest + 20 && grown <= 164, `twelve lines grow it to ${grown}px (from ${rest}, capped at 160)`);

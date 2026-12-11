@@ -1,8 +1,7 @@
 import { useMemo, useState } from "react";
 import { Button } from "@/components/ui/button";
-import { MessageSquare, Pencil, Settings, Share2 } from "lucide-react";
+import { Pencil, Settings, Share2 } from "lucide-react";
 import { SettingsModal } from "@/components/SettingsModal";
-import { useGuardedNavigate, type GuardedNavigate } from '@/hooks/use-guarded-navigate';
 import { OfficeBreadcrumbs } from './OfficeBreadcrumbs';
 import { useShareLauncher, type ShareLauncher } from '@/components/share/use-share-launcher';
 import { OfficeBarContext, OfficeHeaderSlotContext, type OfficeBar, type OfficeHeaderSlot } from './office-header-slot';
@@ -41,7 +40,6 @@ export const OfficeLayout = ({
   canEdit,
   editDeniedReason,
 }: OfficeLayoutProps): JSX.Element => {
-  const navigate: GuardedNavigate = useGuardedNavigate();
   const [showSettingsModal, setShowSettingsModal] = useState(false);
   const [headerSlot, setHeaderSlot] = useState<HTMLElement | null>(null);
   const share: ShareLauncher = useShareLauncher();
@@ -53,6 +51,7 @@ export const OfficeLayout = ({
     [headerSlot, room],
   );
   // Everything but the page's own Cancel and Save is in the one "⋯" (OfficeMoreMenu); the open tab adds its rows.
+  // Direct messages are not a space's: they are in the sidebar, and "Open Messages" in search.
   const [callsSlot, setCallsSlot] = useState<HTMLElement | null>(null);
   const [tabActions, setTabActions] = useState<readonly (readonly MoreAction[])[]>([]);
   const bar: OfficeBar = useMemo((): OfficeBar => ({ calls: callsSlot, setTabActions }), [callsSlot]);
@@ -62,9 +61,8 @@ export const OfficeLayout = ({
   };
   const shareAction: MoreAction | null = nodeId === null ? null
     : { key: 'share', label: `Share ${title}`, icon: Share2, run: (): void => share.open({ kind: 'node', nodeId, name: title }) };
-  const messagesAction: MoreAction = { key: 'messages', label: 'Messages', icon: MessageSquare, run: (): void => void navigate('/messages'), address: { 'data-testid': 'office-messages' } };
   const settingsAction: MoreAction = { key: 'settings', label: 'Settings', icon: Settings, run: (): void => setShowSettingsModal(true) };
-  const own: readonly MoreAction[] = [...(isEditing ? [] : [editAction]), ...(shareAction === null ? [] : [shareAction]), messagesAction, settingsAction];
+  const own: readonly MoreAction[] = [...(isEditing ? [] : [editAction]), ...(shareAction === null ? [] : [shareAction]), settingsAction];
 
   return (
     // The height the shell gives the page, not one worked out from the window: the shell knows about

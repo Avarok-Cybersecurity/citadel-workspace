@@ -80,7 +80,7 @@ describe('the composer while they have not accepted', () => {
       <MessageInput
         features={{ markdown: true, documents: true, files: true }}
         testId={paneTestIds('peer').input['data-testid']}
-        inputMessage="hello" messageType="text" showMarkdownPreview={false}
+        inputMessage="hello" messageType="text" recent={null} recipient="Ada Lovelace" showMarkdownPreview={false}
         paused={false} isSending={false} awaitingAcceptFrom="Bob"
         onInputChange={vi.fn()} onInputFocus={vi.fn()} onInputBlur={vi.fn()}
         onSubmit={onSubmit} onFileClick={vi.fn()} stagedFiles={[]} onUnstageFile={vi.fn()} fileDestination={null} destinationRestatedOnAttach={false} onFormat={vi.fn()}
@@ -90,7 +90,9 @@ describe('the composer while they have not accepted', () => {
     const input: HTMLElement = screen.getByTestId('p2p-message-input');
     expect(input.getAttribute('placeholder')).toBe(awaitingAcceptPlaceholder('Bob'));
     expect((screen.getByRole('button', { name: 'Send message' }) as HTMLButtonElement).disabled).toBe(false);
-    expect((screen.getByRole('button', { name: 'Send file' }) as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.keyDown(screen.getByTestId('composer-add'), { key: 'Enter' });
+    expect(screen.getByTestId('p2p-send-file')).toHaveAttribute('aria-disabled', 'true');
+    fireEvent.keyDown(screen.getByRole('menu'), { key: 'Escape' });
     fireEvent.keyDown(input, { key: 'Enter' });
     expect(onSubmit).toHaveBeenCalledTimes(1);
   });

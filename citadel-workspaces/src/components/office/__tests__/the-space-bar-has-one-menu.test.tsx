@@ -1,6 +1,6 @@
 /**
- * A space's bar has one "…" and nothing in it competes with the page: Edit, Share, Messages and
- * Settings are its rows. Before, Edit was an outlined button beside three icons, and the tab row
+ * A space's bar has one "…" and nothing in it competes with the page: Edit, Share and Settings
+ * are its rows. Before, Edit was an outlined button beside three icons, and the tab row
  * under it had a second "…" of its own.
  *
  * MOCKS, and why: the permission answer, which is the server's (as in edit-waits-for-a-known-answer).
@@ -40,19 +40,20 @@ beforeEach((): void => { h.result = { allowed: true, loading: false, unanswered:
 afterEach(cleanup);
 
 describe('a space\'s bar', () => {
-  it('draws one menu button and no Edit, Messages, Share or Settings button of its own', () => {
+  it('draws one menu button and no Edit, Share or Settings button of its own', () => {
     renderSpace();
     const bar: HTMLElement = screen.getByTestId('office-header-actions');
     expect(bar.querySelectorAll('button')).toHaveLength(1);
     expect(screen.getByTestId('office-more')).toHaveAccessibleName('More actions');
   });
 
-  it('offers Edit, Share, Messages and Settings in that menu', async () => {
+  it('offers Edit, Share and Settings in that menu, and no way to the direct messages, which are not this space\'s', async () => {
     renderSpace();
     await userEvent.click(screen.getByTestId('office-more'));
     const rows: string[] = screen.getAllByRole('menuitem').map((row: HTMLElement): string => row.textContent ?? '');
     // Then the open tab's own rows (tabs/TabMenu), under a separator.
-    expect(rows.slice(0, 4)).toEqual(['Edit', 'Share Engineering', 'Messages', 'Settings']);
+    expect(rows.slice(0, 3)).toEqual(['Edit', 'Share Engineering', 'Settings']);
+    expect(rows).not.toContain('Messages');
     expect(screen.getByTestId('office-edit-content')).not.toHaveAttribute('aria-disabled');
   });
 

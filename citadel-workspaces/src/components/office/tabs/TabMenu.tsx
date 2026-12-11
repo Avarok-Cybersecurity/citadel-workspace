@@ -27,6 +27,8 @@ interface MenuItem {
   label: string;
   change: TabChange;
   disabled: boolean;
+  /** Why it is disabled, for a menu whose rows say so; absent where it is not. */
+  why?: string;
 }
 
 /** What this person may do from the menu with `model` as it stands; empty means no menu. */
@@ -38,8 +40,8 @@ export function tabMenuItems(model: NodeTabsModel, names: ReadonlyMap<string, Ap
     const at: number = appIds.indexOf(open.appId);
     const name: string = names.get(open.appId)?.label ?? open.appId;
     groups.push([
-      { key: 'left', label: `Move ${name} left`, change: { kind: 'left', appId: open.appId }, disabled: at <= 0 },
-      { key: 'right', label: `Move ${name} right`, change: { kind: 'right', appId: open.appId }, disabled: at >= appIds.length - 1 },
+      { key: 'left', label: `Move ${name} left`, change: { kind: 'left', appId: open.appId }, disabled: at <= 0, why: `${name} is the first app tab. Page and Chat stay before it.` },
+      { key: 'right', label: `Move ${name} right`, change: { kind: 'right', appId: open.appId }, disabled: at >= appIds.length - 1, why: `${name} is already the last tab.` },
       { key: 'remove', label: `Remove the ${name} tab`, change: { kind: 'remove', appId: open.appId }, disabled: false },
     ]);
   }
@@ -64,7 +66,7 @@ export function tabMoreActions(model: NodeTabsModel, names: ReadonlyMap<string, 
   return tabMenuItems(model, names).map((group: MenuItem[]): MoreAction[] => group.map((item: MenuItem): MoreAction => ({
     key: `tab-${item.key}`, label: item.label, icon: ICONS[item.key], address: { 'data-testid': `node-tab-menu-${item.key}` },
     run: (): void => apply(model, item.change),
-    ...(item.disabled || model.busy ? { blocked: model.busy ? 'Saving the last change…' : 'It is already at the end.' } : {}),
+    ...(model.busy ? { blocked: 'Saving the last change…' } : item.disabled ? { blocked: item.why ?? 'Not available here.' } : {}),
   })));
 }
 

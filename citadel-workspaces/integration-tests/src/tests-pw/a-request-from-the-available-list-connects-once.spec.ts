@@ -14,7 +14,6 @@
  * every spec in a shard shares one backend, and the rest assume the defaults.
  */
 import { expect, type Page, type Locator } from '@playwright/test';
-import { openSpaceMenu } from '../lib/space-menu.js';
 import { adminMemberTest as test } from '../fixtures/multi-user.fixture.js';
 import { acceptP2PRequest, openConversation, sendMessage, verifyMessageReceived } from '../lib/index.js';
 import { pressAccountMenuItem } from '../lib/account-menu.js';
@@ -51,8 +50,10 @@ test('a click in the Available list is recorded, answered, and connects once', a
     const adminDials: () => number = countPeerConnects(admin.page);
     const memberDials: () => number = countPeerConnects(member.page);
 
-    await openSpaceMenu(admin.page);
-    await admin.page.getByTestId('office-messages').click();
+    // The direct-message list is reached from search ("Open Messages"); the space's menu no longer leads there.
+    await admin.page.getByTestId('top-bar-search').click();
+    await admin.page.getByTestId('search-input').fill('Open Messages');
+    await admin.page.getByTestId('search-input').press('Enter');
     await admin.page.getByTestId('messages-available-toggle').click();
     const row: Locator = admin.page.locator(`[data-testid="messages-available-peer"][data-peer-username="${member.username}"]`);
     // The registry poll trails a new account by 15-20s.

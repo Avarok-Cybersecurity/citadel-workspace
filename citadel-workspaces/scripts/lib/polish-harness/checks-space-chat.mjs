@@ -33,6 +33,9 @@ async function theListHasTheScreen({ page, url, viewport }) {
   assert.ok(m.list.height >= min, `the message list is ${Math.round(m.list.height)}px tall at ${viewport.width}px, under ${min}px`);
   assert.ok(m.list.top - m.tabs.bottom <= 1, `${Math.round(m.list.top - m.tabs.bottom)}px stand between the tabs and the message list`);
   assert.ok(m.input.height <= ONE_LINE_PX, `the empty composer is ${Math.round(m.input.height)}px tall, more than one line`);
+  const composer = await page.evaluate(() => ({ buttons: [...document.querySelectorAll('[data-testid="chat-composer"] button')].map((b) => b.getAttribute('aria-label')), placeholder: document.querySelector('[data-testid="chat-composer"] textarea').placeholder }));
+  assert.deepEqual(composer.buttons, ['Add to the message', 'Send message'], `beside the message box: ${composer.buttons.join(', ')}`);
+  assert.equal(composer.placeholder, 'Message Platform reliability');
 }
 
 
@@ -50,14 +53,15 @@ const chrome = () => {
   };
 };
 
-async function theSpaceHasOneMenu({ page, url }) {
+async function theSpaceHasOneMenu({ page, url, viewport }) {
   await page.goto(`${url('space-day')}&tab=calendar`);
   await page.getByTestId('node-tab-row').waitFor();
   await settled(page);
   const c = await page.evaluate(chrome);
   assert.deepEqual(c.menus, ['office-more'], `the space draws these menus: ${c.menus.join(', ')}`);
   assert.deepEqual(c.rowButtons, ['Add a tab'], `the tab row holds more than tabs and "+": ${c.rowButtons.join(', ')}`);
-  assert.ok(c.callsInBar >= 1, 'the call buttons are not in the space\'s bar');
+  // A phone draws them only once there is someone to call (nobody is connected here).
+  if (viewport.width >= 600) assert.ok(c.callsInBar >= 1, 'the call buttons are not in the space\'s bar');
   assert.deepEqual(c.cutTabs, [], `these tabs are cut off: ${c.cutTabs.join(', ')}`);
   await page.getByTestId('office-more').click();
   const rows = await page.getByRole('menuitem').allTextContents();

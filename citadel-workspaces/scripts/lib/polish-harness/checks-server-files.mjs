@@ -146,7 +146,7 @@ async function stripFits(page, width, state) {
   for (const p of await strip.locator('p').all()) await notClipped(p, `a line of the ${state} strip`);
   for (const [label, locator] of [
     ['the composer', page.getByTestId('group-message-input')],
-    ['Send file', page.getByRole('button', { name: 'Send file' })],
+    ['the "+" beside the composer', page.getByTestId('composer-add')],
     ['the destination line', page.getByTestId('attach-destination')],
   ]) {
     const other = await measured(locator, label);
@@ -198,7 +198,7 @@ async function theDestinationLineFits(page, width) {
   await inTheViewport(page, box, width, 'the destination line');
   await notClipped(line, 'the destination line');
   for (const [label, locator] of [
-    ['Send file', page.getByRole('button', { name: 'Send file' })],
+    ['the "+" beside the composer', page.getByTestId('composer-add')],
     ['Send message', page.getByRole('button', { name: 'Send message' })],
     ['the composer', page.getByTestId('group-message-input')],
   ]) {

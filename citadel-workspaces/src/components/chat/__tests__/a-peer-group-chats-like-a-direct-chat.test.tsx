@@ -114,7 +114,8 @@ describe('a peer group', () => {
     await open();
     const picker: HTMLInputElement = screen.getByTestId('group-file-input') as HTMLInputElement;
     const opened = vi.spyOn(picker, 'click');
-    fireEvent.click(screen.getByRole('button', { name: 'Send file' }));
+    fireEvent.keyDown(screen.getByTestId('composer-add'), { key: 'Enter' });
+    fireEvent.click(screen.getByTestId('p2p-send-file'));
     expect(opened).toHaveBeenCalledTimes(1);
     fireEvent.change(picker, { target: { files: [FILE] } });
     await screen.findByRole('button', { name: 'Remove plan.txt' });

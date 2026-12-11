@@ -9,7 +9,7 @@
  * Nothing stood in: these are the presentational pieces, rendered as they are.
  */
 import { describe, it, expect, vi } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { render, screen, fireEvent } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { createRef } from 'react';
 import { PausedBanner } from '../PausedBanner';
@@ -26,7 +26,7 @@ function composer(paused: boolean, text: string): void {
         features={{ markdown: true, documents: true, files: true }}
         testId={paneTestIds('peer').input['data-testid']}
       ref={createRef<HTMLTextAreaElement>()}
-      inputMessage={text} messageType="text" showMarkdownPreview={false}
+      inputMessage={text} messageType="text" recent={null} recipient="Ada Lovelace" showMarkdownPreview={false}
       isSending={false} paused={paused} awaitingAcceptFrom={null}
       onInputChange={vi.fn()} onInputFocus={vi.fn()} onInputBlur={vi.fn()}
       onSubmit={vi.fn()} onFileClick={vi.fn()} stagedFiles={[]} onUnstageFile={vi.fn()} fileDestination={null} destinationRestatedOnAttach={false} onFormat={vi.fn()}
@@ -56,17 +56,18 @@ describe('the composer while paused', () => {
 
   it('does not offer a file send, and says why', () => {
     composer(true, '');
-    const file: HTMLButtonElement = screen.getByRole('button', { name: /send file/i }) as HTMLButtonElement;
-    expect(file.disabled).toBe(true);
+    fireEvent.keyDown(screen.getByTestId('composer-add'), { key: 'Enter' });
+    const file: HTMLElement = screen.getByTestId('p2p-send-file');
+    expect(file).toHaveAttribute('aria-disabled', 'true');
     expect(file.getAttribute('title')).toBe(PAUSE_COPY.fileReason);
   });
 
   it('offers a file send when not paused', () => {
     // The discrimination for the case above.
     composer(false, '');
-    const file: HTMLButtonElement = screen.getByRole('button', { name: /send file/i }) as HTMLButtonElement;
-    expect(file.disabled).toBe(false);
-    expect((screen.getByTestId('p2p-message-input') as HTMLTextAreaElement).placeholder).toBe('Type a message...');
+    fireEvent.keyDown(screen.getByTestId('composer-add'), { key: 'Enter' });
+    expect(screen.getByTestId('p2p-send-file')).not.toHaveAttribute('aria-disabled');
+    expect((screen.getByTestId('p2p-message-input') as HTMLTextAreaElement).placeholder).toBe('Message Ada Lovelace');
   });
 });
 

@@ -18,8 +18,8 @@ export const chatPane = (name: 'Alice' | 'Bob'): HTMLElement => screen.getByTest
 /** Alice makes a document from the composer: `typed` first (in user-event's keyboard syntax), then the dialog. */
 export async function makeDocument(user: UserEvent, title: string, typed: string): Promise<void> {
   if (typed !== '') await user.type(within(chatPane('Alice')).getByTestId('p2p-message-input'), typed);
-  await user.click(within(chatPane('Alice')).getByTestId('composer-formats-toggle'));
-  await user.click(within(chatPane('Alice')).getByRole('button', { name: 'Live Doc' }));
+  await user.click(within(chatPane('Alice')).getByTestId('composer-add'));
+  await user.click(await screen.findByTestId('message-type-live-doc'));
   const dialog: HTMLElement = await screen.findByRole('dialog');
   await user.click(within(dialog).getByTestId('live-doc-app-docs'));
   await user.type(within(dialog).getByTestId('live-doc-title'), title);

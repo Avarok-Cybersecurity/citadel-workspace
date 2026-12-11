@@ -35,7 +35,6 @@ import { RecentMenu } from './recent/RecentMenu';
 import { recentItems, type RecentItem } from '@/lib/chat/recent/recent-items';
 import { namedInTranscript } from '@/lib/chat/recent/named-items';
 import { useReportDocumentBeside } from './document-beside';
-import { useIsMobile } from '@/hooks/use-mobile';
 
 const NO_ACCOUNT: ChatDocumentOpening = { kind: 'unopened', reason: { kind: 'no-account' } };
 
@@ -77,7 +76,6 @@ interface ChatPaneProps {
 }
 
 export function ChatPane({ transport, header, pause, titleBarNote, headerCarriesRecent, composerNote = null }: ChatPaneProps): JSX.Element {
-  const phone: boolean = useIsMobile();
   const pane: ChatPaneModel = useChatPane(transport, pause);
   const read: ((file: SharedFile) => Promise<Uint8Array>) | null = transport.files?.read ?? null;
   const readTransfer: TransferReader | null = transport.files?.readTransfer ?? null;
@@ -108,9 +106,9 @@ export function ChatPane({ transport, header, pause, titleBarNote, headerCarries
     <RecentMenu items={recentList} failure={recent.failure} onOpenMenu={recent.refresh} onOpenItem={openRecent} />
   );
   const tabBar: JSX.Element = <ChatTabBar tabs={tabs.tabsWithUnread} activeTabId={tabs.activeTabId} onTabSelect={dock.select} onTabClose={tabs.handleCloseTab} onTabRename={tabs.handleRenameDocument} renamable={tabs.renamable} trailing={recentMenu} inTitleBar={documentShown} />;
-  // A row of one tab is not drawn. Its Recent menu goes to the header that carries it, else to the composer:
-  // beside its controls on a desktop, with its formats on a phone, which keeps the row only where it has neither.
-  const tabRowFolded: boolean = (headerCarriesRecent || !phone || features.markdown || features.documents) && !documentShown && tabs.tabsWithUnread.length === 1;
+  // A row of one tab is not drawn. Its Recent list goes to the header that carries it, else into the composer's
+  // "+" (ComposerAddMenu); the row stays only where the chat has neither.
+  const tabRowFolded: boolean = (headerCarriesRecent || features.files || features.markdown || features.documents) && !documentShown && tabs.tabsWithUnread.length === 1;
   const focusConversation: () => void = useCallback((): void => { compose.inputRef.current?.focus(); }, [compose.inputRef]);
   const restricted: string | null = restrictionText(pane.sendGate, 'send messages');
   const status: ChatPaneStatus = {
@@ -170,7 +168,8 @@ export function ChatPane({ transport, header, pause, titleBarNote, headerCarries
             ) : (
               <MessageInput
                 ref={compose.inputRef} features={features} testId={ids.input['data-testid']}
-                tools={tabRowFolded && !headerCarriesRecent ? recentMenu : null}
+                recipient={counterpart.name}
+                recent={tabRowFolded && !headerCarriesRecent && recent.available ? { items: recentList, failure: recent.failure, onOpenMenu: recent.refresh, onOpenItem: openRecent } : null}
                 inputMessage={compose.inputMessage} messageType={compose.messageType}
                 showMarkdownPreview={compose.showMarkdownPreview} paused={pane.paused} isSending={compose.isSending} awaitingAcceptFrom={awaitingAcceptFrom}
                 onInputChange={compose.setInputMessage} onInputFocus={compose.handleInputFocus}

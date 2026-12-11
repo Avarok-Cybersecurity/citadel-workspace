@@ -13,7 +13,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel,
 import { formatRelative } from '@/lib/format-time';
 import type { RecentItem } from '@/lib/chat/recent/recent-items';
 
-interface RecentMenuProps {
+export interface RecentMenuProps {
   /** Null until the list has been read. */
   readonly items: readonly RecentItem[] | null;
   readonly failure: string | null;
@@ -31,6 +31,34 @@ function when(item: RecentItem): string {
   return `Opened ${ago === 'Just now' ? 'just now' : ago}`;
 }
 
+/** The list itself: under the header's button, or as a branch of the composer's "+" (ComposerAddMenu). */
+export function RecentRows({ items, failure, onOpenItem }: RecentMenuProps): JSX.Element {
+  return (
+    <>
+      {failure !== null && <p role="status" className="px-2 py-2 text-sm text-foreground" data-testid="chat-recent-failure">{failure}</p>}
+      {items === null && failure === null && <p className="px-2 py-2 text-sm text-muted-foreground">Loading…</p>}
+      {items !== null && items.length === 0 && (
+        <p className="px-2 py-2 text-sm text-muted-foreground" data-testid="chat-recent-empty">Documents and files you open in this chat will be listed here.</p>
+      )}
+      {items?.map((item: RecentItem) => {
+        const Icon: typeof File = item.kind === 'document' ? FileText : File;
+        return (
+          <DropdownMenuItem
+            key={`${item.kind}:${item.id}`} onSelect={(): void => onOpenItem(item)}
+            className="flex min-h-[44px] cursor-pointer items-center gap-2" data-testid="chat-recent-item" data-recent-id={item.id}
+          >
+            <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
+            <span className="flex min-w-0 flex-1 flex-col">
+              <span className="truncate text-sm text-foreground">{item.title}</span>
+              <span className="text-xs text-muted-foreground">{when(item)}</span>
+            </span>
+          </DropdownMenuItem>
+        );
+      })}
+    </>
+  );
+}
+
 export function RecentMenu({ items, failure, onOpenMenu, onOpenItem }: RecentMenuProps): JSX.Element {
   return (
     <DropdownMenu modal={false} onOpenChange={(open: boolean): void => { if (open) onOpenMenu(); }}>
@@ -41,26 +69,7 @@ export function RecentMenu({ items, failure, onOpenMenu, onOpenItem }: RecentMen
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-[min(20rem,calc(100vw-1rem))] max-h-[min(24rem,70vh)] overflow-y-auto" data-testid="chat-recent-menu">
         <DropdownMenuLabel className="text-xs font-medium text-muted-foreground">Recent in this chat</DropdownMenuLabel>
-        {failure !== null && <p role="status" className="px-2 py-2 text-sm text-foreground" data-testid="chat-recent-failure">{failure}</p>}
-        {items === null && failure === null && <p className="px-2 py-2 text-sm text-muted-foreground">Loading…</p>}
-        {items !== null && items.length === 0 && (
-          <p className="px-2 py-2 text-sm text-muted-foreground" data-testid="chat-recent-empty">Documents and files you open in this chat will be listed here.</p>
-        )}
-        {items?.map((item: RecentItem) => {
-          const Icon: typeof File = item.kind === 'document' ? FileText : File;
-          return (
-            <DropdownMenuItem
-              key={`${item.kind}:${item.id}`} onSelect={(): void => onOpenItem(item)}
-              className="flex min-h-[44px] cursor-pointer items-center gap-2" data-testid="chat-recent-item" data-recent-id={item.id}
-            >
-              <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
-              <span className="flex min-w-0 flex-1 flex-col">
-                <span className="truncate text-sm text-foreground">{item.title}</span>
-                <span className="text-xs text-muted-foreground">{when(item)}</span>
-              </span>
-            </DropdownMenuItem>
-          );
-        })}
+        <RecentRows items={items} failure={failure} onOpenMenu={onOpenMenu} onOpenItem={onOpenItem} />
       </DropdownMenuContent>
     </DropdownMenu>
   );

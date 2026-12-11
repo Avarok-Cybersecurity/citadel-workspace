@@ -33,7 +33,7 @@ test('under Strict the chat offers the request and the peer accepts it', async (
     // The badge path only: under Strict the member must be asked.
     expect(await acceptP2PRequest(member.page, member.username), 'the member is shown the request').toBe(true);
     await expect(banner).toHaveCount(0, { timeout: 90_000 });
-    await expect(admin.page.getByTestId('p2p-message-input')).toHaveAttribute('placeholder', 'Type a message...');
+    await expect(admin.page.getByTestId('p2p-message-input')).toHaveAttribute('placeholder', /^Message [^—]*$/);
 
     expect(await openConversation(member.page, member.username, admin.username), 'the member opens the chat').toBe(true);
     expect(await verifyMessageReceived(member.page, member.username, held, 90_000), 'the held message arrives').toBe(true);

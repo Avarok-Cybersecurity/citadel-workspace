@@ -46,11 +46,19 @@ async function openFromItsMessage(title: string): Promise<void> {
   await act(async () => { fireEvent.click(screen.getByTestId('chat-tab-messages')); });
 }
 
+/** With one tab the list is a branch of the composer's "+"; beside several tabs it has its own button. */
 async function openRecentWithKeyboard(): Promise<HTMLElement> {
-  const trigger: HTMLElement = screen.getByRole('button', { name: 'Recent documents and files' });
-  trigger.focus();
-  await act(async () => { fireEvent.keyDown(trigger, { key: 'Enter' }); });
-  return screen.findByRole('menu');
+  const own: HTMLElement | null = screen.queryByRole('button', { name: 'Recent documents and files' });
+  if (own !== null) {
+    own.focus();
+    await act(async () => { fireEvent.keyDown(own, { key: 'Enter' }); });
+  } else {
+    await act(async () => { fireEvent.keyDown(screen.getByTestId('composer-add'), { key: 'Enter' }); });
+    const branch: HTMLElement = await screen.findByRole('menuitem', { name: 'Recent in this chat' });
+    branch.focus();
+    await act(async () => { fireEvent.keyDown(branch, { key: 'Enter' }); });
+  }
+  return screen.findByTestId('chat-recent-menu');
 }
 
 describe('the Recent menu', () => {
@@ -84,7 +92,7 @@ describe('the Recent menu', () => {
 
   it('is a 44px control with a name, and its open menu has no axe violations', async () => {
     await signIn(memoryRecentStore((): number => 1));
-    const trigger: HTMLElement = screen.getByRole('button', { name: 'Recent documents and files' });
+    const trigger: HTMLElement = screen.getByRole('button', { name: 'Add to the message' });
     expect(trigger.className).toMatch(/h-\[44px\]/);
     expect(trigger.className).toMatch(/w-\[44px\]/);
     const menu: HTMLElement = await openRecentWithKeyboard();
@@ -98,5 +106,7 @@ describe('the Recent menu', () => {
     render(<ConfirmDialogProvider><ChatPane headerCarriesRecent={false} transport={transport} pause={null} header={() => <div />} titleBarNote={null} /></ConfirmDialogProvider>);
     await screen.findByText('see you');
     expect(screen.queryByRole('button', { name: 'Recent documents and files' })).toBeNull();
+    fireEvent.keyDown(screen.getByTestId('composer-add'), { key: 'Enter' });
+    expect(screen.queryByRole('menuitem', { name: 'Recent in this chat' })).toBeNull();
   });
 });

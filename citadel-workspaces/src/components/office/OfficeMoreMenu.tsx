@@ -1,5 +1,5 @@
 /**
- * The space bar's one "⋯", at every width: Edit, Share, Messages, Settings, then whatever the open
+ * The space bar's one "⋯", at every width: Edit, Share, Settings, then whatever the open
  * tab offers (its order, its removal, the workspace's default tabs). A phone had a menu first, for
  * want of room; a desktop drew four controls of equal weight beside the name and a second "⋯" in the
  * tab row under it.

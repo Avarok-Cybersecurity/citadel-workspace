@@ -31,7 +31,7 @@ describe('the direct-message composer', () => {
         features={{ markdown: true, documents: true, files: true }}
         testId={paneTestIds('peer').input['data-testid']}
         inputMessage=""
-        messageType="text"
+        messageType="text" recent={null} recipient="Ada Lovelace"
         showMarkdownPreview={false}
         paused={false}
         isSending={false}

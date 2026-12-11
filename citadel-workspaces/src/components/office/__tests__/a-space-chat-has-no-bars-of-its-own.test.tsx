@@ -72,12 +72,20 @@ describe('a space\'s chat', () => {
     expect(follows(screen.getByText('Morning all'), screen.getByTestId('node-chat-typing'))).toBe(true);
   });
 
-  it('keeps the formats behind their button until it is pressed', async () => {
+  it('has one "+" beside the message box for a file, the formats and what was opened here, and it shows the format that is on', async () => {
     await open(null);
-    const formats = (): HTMLElement | null => screen.queryByTestId('message-type-markdown');
-    expect(formats() === null || formats()?.closest('[hidden]') !== null).toBe(true);
-    await userEvent.click(screen.getByTestId('composer-formats-toggle'));
-    expect(screen.getByTestId('message-type-markdown')).toBeVisible();
-    expect(screen.getByTestId('message-type-markdown').closest('[hidden]')).toBeNull();
+    const composer: HTMLElement = screen.getByTestId('chat-composer');
+    expect(Array.from(composer.querySelectorAll('button')).map((b: Element): string | null => b.getAttribute('aria-label'))).toEqual(['Add to the message', 'Send message']);
+    expect(screen.queryByTestId('message-type-markdown')).toBeNull();
+    await userEvent.click(screen.getByTestId('composer-add'));
+    expect(screen.getByTestId('p2p-send-file')).toHaveTextContent('Send a file');
+    expect(screen.getByTestId('message-type-text')).toHaveAttribute('aria-checked', 'true');
+    await userEvent.click(screen.getByTestId('message-type-markdown'));
+    expect(screen.getByTestId('composer-add')).toHaveAccessibleName('Add to the message. Markdown is on');
+  });
+
+  it('names where the message goes in the box itself', async () => {
+    await open(null);
+    expect(screen.getByRole('textbox')).toHaveAttribute('placeholder', 'Message Design');
   });
 });

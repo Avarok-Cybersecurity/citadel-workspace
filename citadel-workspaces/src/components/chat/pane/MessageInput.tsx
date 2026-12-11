@@ -5,13 +5,14 @@
  * selector, each shown only where the conversation's transport can carry it.
  */
 
-import React, { forwardRef, useId, useState } from 'react';
+import React, { forwardRef, useId } from 'react';
 import { Textarea } from '@/components/ui/textarea';
 import { shouldSendOnKey } from '@/components/chat/should-send-on-key';
 import { Button } from '@/components/ui/button';
-import { Send, Paperclip, Type } from 'lucide-react';
+import { Send } from 'lucide-react';
 import { MarkdownToolbar } from '@/components/p2p/MarkdownToolbar';
-import { TypeSelectorBar } from '@/components/p2p/TypeSelectorBar';
+import { ComposerAddMenu } from './ComposerAddMenu';
+import type { RecentMenuProps } from './recent/RecentMenu';
 import ReactMarkdown, { type Components } from 'react-markdown';
 import { documentAnchor } from '@/components/shared/DocumentLink';
 import type { MessageType } from '@/types/message-protocol';
@@ -72,8 +73,10 @@ interface MessageInputProps {
   onFormat: (format: string, prefix: string, suffix: string) => void;
   onTogglePreview: () => void;
   onMessageTypeChange: (type: MessageType) => void;
-  /** The Recent menu of a folded tab row: with the composer's own controls on a desktop, with the formats on a phone. */
-  tools?: React.ReactNode;
+  /** The chat's Recent list, for the "+" menu, where no header carries it; null otherwise. */
+  recent: RecentMenuProps | null;
+  /** Who or where the message goes, for the box's own words: "Message Platform reliability". */
+  recipient: string;
 }
 
 export const MessageInput: React.ForwardRefExoticComponent<MessageInputProps & React.RefAttributes<HTMLTextAreaElement>> = forwardRef<HTMLTextAreaElement, MessageInputProps>(
@@ -99,7 +102,8 @@ export const MessageInput: React.ForwardRefExoticComponent<MessageInputProps & R
       onFormat,
       onTogglePreview,
       onMessageTypeChange,
-      tools = null,
+      recent,
+      recipient,
     }: MessageInputProps,
     ref: React.ForwardedRef<HTMLTextAreaElement>
   ) {
@@ -109,9 +113,7 @@ export const MessageInput: React.ForwardRefExoticComponent<MessageInputProps & R
     const isLiveDocMode: boolean = messageType === 'live_document';
     // On a phone the kind-of-message bar is folded behind one button; it stays open while a kind
     // other than text is chosen, so the choice in force is never hidden. Desktop always shows it.
-    const [formatsOpen, setFormatsOpen] = useState<boolean>(false);
     const offered: MessageType[] = offeredTypes(features);
-    const showsFormats: boolean = formatsOpen || messageType !== 'text';
 
     const handleSubmit = (e: React.FormEvent): void => {
       e.preventDefault();
@@ -123,7 +125,7 @@ export const MessageInput: React.ForwardRefExoticComponent<MessageInputProps & R
       if (paused) return PAUSE_COPY.composerPlaceholder;
       if (isMarkdownMode) return 'Type markdown message...';
       if (isLiveDocMode) return 'Document content (optional)...';
-      return 'Type a message...';
+      return `Message ${recipient}`;
     };
     const textareaRef: React.RefCallback<HTMLTextAreaElement> = useAutoGrow(ref, inputMessage, getPlaceholder());
 
@@ -148,35 +150,10 @@ export const MessageInput: React.ForwardRefExoticComponent<MessageInputProps & R
         <div className="p-4 max-md:px-2 max-md:py-2">
           <StagedFilesStrip files={stagedFiles} onRemove={onUnstageFile} />
           <form onSubmit={handleSubmit} className="flex items-end gap-2 max-md:gap-1">
-            {features.files && <Button
-              type="button"
-              size="icon"
-              variant="ghost"
-              onClick={onFileClick}
-              disabled={paused || awaitingAcceptFrom !== null}
-              className="h-[44px] w-[44px] shrink-0 text-muted-foreground hover:text-foreground hover:bg-foreground/10"
-              aria-label="Send file"
-              data-testid="p2p-send-file"
-              aria-describedby={showsDestination ? destinationId : undefined}
-              title={paused ? PAUSE_COPY.fileReason : 'Send file'}
-            >
-              <Paperclip className="h-4 w-4" />
-            </Button>}
-            {offered.length > 1 && (
-              <Button
-                type="button"
-                size="icon"
-                variant="ghost"
-                onClick={(): void => setFormatsOpen((open: boolean): boolean => !open)}
-                aria-expanded={showsFormats}
-                aria-label="Message formats"
-                data-testid="composer-formats-toggle"
-                className={`h-[44px] w-[44px] shrink-0 ${showsFormats ? 'text-foreground bg-foreground/10' : 'text-muted-foreground'}`}
-              >
-                <Type className="h-4 w-4" aria-hidden="true" />
-              </Button>
-            )}
-            {tools !== null && <span className="max-md:hidden">{tools}</span>}
+            <ComposerAddMenu
+              file={features.files ? { onClick: onFileClick, disabled: paused || awaitingAcceptFrom !== null, title: paused ? PAUSE_COPY.fileReason : 'Send a file', describedBy: showsDestination ? destinationId : undefined } : null}
+              offered={offered} messageType={messageType} onMessageTypeChange={onMessageTypeChange} recent={recent}
+            />
             {/* A textarea, matching the group composer.
                 This was an <input> inside a form: Enter submitted natively,
                 Shift+Enter could do nothing, and pasted newlines collapsed —
@@ -232,12 +209,6 @@ export const MessageInput: React.ForwardRefExoticComponent<MessageInputProps & R
           )}
         </div>
 
-        {offered.length > 1 && showsFormats && (
-          <div className="flex items-center">
-            <div className="min-w-0 flex-1"><TypeSelectorBar offered={offered} selectedType={messageType} onTypeChange={onMessageTypeChange} /></div>
-            {tools !== null && <span className="shrink-0 pr-2 md:hidden">{tools}</span>}
-          </div>
-        )}
       </div>
     );
   }

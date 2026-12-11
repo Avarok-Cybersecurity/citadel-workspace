@@ -22,8 +22,12 @@ const NAME: string = 'harbour at dusk.png';
 test('a received picture shows, opens full size, and downloads as the original', async ({ userA, userB }) => {
   test.setTimeout(480_000);
   await openChatFromMemberList(userA.page, userB.username);
-  await expect(userA.page.getByTestId('p2p-message-input')).toHaveAttribute('placeholder', 'Type a message...', { timeout: 120_000 });
+  await expect(userA.page.getByTestId('p2p-message-input')).toHaveAttribute('placeholder', /^Message [^—]*$/, { timeout: 120_000 });
   expect(await openConversation(userB.page, userB.username, userA.username), 'B opens the chat').toBe(true);
+
+  // Sending a file is a row of the composer's "+".
+
+  await userA.page.getByTestId('composer-add').click();
 
   await userA.page.getByTestId('p2p-send-file').click();
   await userA.page.locator('input[type="file"]').setInputFiles({ name: NAME, mimeType: 'image/png', buffer: PNG });
@@ -55,6 +59,8 @@ test('a received picture shows, opens full size, and downloads as the original',
   expect(Buffer.compare(await readFile(await fromBubble.path()), PNG)).toBe(0);
 
   // A second offer from A is accepted without asking.
+  // Sending a file is a row of the composer's "+".
+  await userA.page.getByTestId('composer-add').click();
   await userA.page.getByTestId('p2p-send-file').click();
   await userA.page.locator('input[type="file"]').setInputFiles({ name: 'second.png', mimeType: 'image/png', buffer: PNG });
   await userA.page.getByTestId('file-send').click();
