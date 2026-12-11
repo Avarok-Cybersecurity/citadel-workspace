@@ -52,7 +52,9 @@ async function aCustomLengthIsSetByKeyboard({ page, url, viewport }) {
   await dialog.waitFor({ state: 'visible' });
   await page.keyboard.press('Escape');
   await dialog.waitFor({ state: 'detached' });
-  assert.equal(await page.evaluate(() => document.activeElement?.getAttribute('data-testid')), 'calendar-guide-choice-custom', 'Escape gives focus back to Custom…');
+  // The dialog gives focus back in a timer set as it leaves (Radix's FocusScope), so not yet when it is detached.
+  await page.waitForFunction(() => document.activeElement?.getAttribute('data-testid') === 'calendar-guide-choice-custom', undefined, { timeout: 2000 })
+    .catch((error) => { throw new Error('Escape gives focus back to Custom…', { cause: error }); });
   await page.keyboard.press('Enter');
   await dialog.waitFor({ state: 'visible' });
   await settled(page);
