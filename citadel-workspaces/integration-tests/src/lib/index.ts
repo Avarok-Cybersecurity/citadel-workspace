@@ -92,6 +92,7 @@ export {
   peerRow,                      // The sidebar row that addresses a person (member or Conversations row)
   contactRow,                   // That row, only while they are a contact
   withPersonShown,              // Run a check with that row findable: opens "View all" past the sidebar's five
+  requireP2PConnected,          // Throw "P2P never connected" rather than warn and carry on
 } from './p2p.js';
 export type { P2PRegisterOptions } from './p2p.js';
 

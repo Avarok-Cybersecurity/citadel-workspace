@@ -43,7 +43,7 @@ fi
 # other host the UI came up on a port nothing proxies to: a tenant from
 # provision-tenant.sh has its vhost pointing at its own block (base+2), and the
 # result was a 502 on every request with a healthy container behind it.
-if ! printf '%s' "$UI_PORT" | grep -Eq '^[0-9]{1,5}$' || [ "$UI_PORT" -lt 1 ] || [ "$UI_PORT" -gt 65535 ]; then
+if ! grep -Eq '^[0-9]{1,5}$' <<<"$UI_PORT" || [ "$UI_PORT" -lt 1 ] || [ "$UI_PORT" -gt 65535 ]; then
   echo "ERROR: UI_PORT must be the port your ingress proxies to (1-65535); got '${UI_PORT}'." >&2
   echo "  For a tenant from provision-tenant.sh it is UI_PORT in the tenant's .env." >&2
   exit 1
@@ -62,7 +62,7 @@ fi
 # Same shape the page and the image's own validator require: lowercase host,
 # explicit port, no path. Checked here too so a typo fails before the running
 # container is destroyed, not after.
-if ! printf '%s' "$LOOPBACK_AGENT_ORIGIN" | grep -Eq '^wss://[a-z0-9]([a-z0-9.-]*[a-z0-9])?:[0-9]{1,5}$'; then
+if ! grep -Eq '^wss://[a-z0-9]([a-z0-9.-]*[a-z0-9])?:[0-9]{1,5}$' <<<"$LOOPBACK_AGENT_ORIGIN"; then
   echo "ERROR: LOOPBACK_AGENT_ORIGIN must look like wss://local.example.com:12345" >&2
   echo "  got: $LOOPBACK_AGENT_ORIGIN" >&2
   exit 1
@@ -74,7 +74,7 @@ fi
 # refuses it, so the field renders empty and the operator sees the feature
 # simply not working, with nothing anywhere saying why. Fail here instead.
 if [ -n "$DEFAULT_WORKSPACE_SERVER" ] &&
-   ! printf '%s' "$DEFAULT_WORKSPACE_SERVER" | grep -Eq '^[a-zA-Z0-9]([a-zA-Z0-9.-]*[a-zA-Z0-9])?(:[0-9]{1,5})?$'; then
+   ! grep -Eq '^[a-zA-Z0-9]([a-zA-Z0-9.-]*[a-zA-Z0-9])?(:[0-9]{1,5})?$' <<<"$DEFAULT_WORKSPACE_SERVER"; then
   echo "ERROR: DEFAULT_WORKSPACE_SERVER must be host:port, e.g. citadel.example.com:12400" >&2
   echo "  got: $DEFAULT_WORKSPACE_SERVER" >&2
   echo "  (leave it unset to have the join wizard ask instead)" >&2

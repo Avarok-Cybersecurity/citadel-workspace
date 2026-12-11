@@ -29,7 +29,7 @@ rm -f "$RUNNER_TEMP/cert.p12"
 security set-key-partition-list -S apple-tool:,apple: -k "$kcpass" "$keychain" >/dev/null 2>&1
 security list-keychains -d user -s "$keychain" $(security list-keychains -d user | tr -d '"')
 identity="$(security find-identity -v -p codesigning "$keychain" \
-  | awk -F'"' '/Developer ID Application/ {print $2; exit}')"
+  | awk -F'"' '!found && /Developer ID Application/ {print $2; found = 1}')"
 if [ -z "$identity" ]; then
   echo "::error::the .p12 contains no 'Developer ID Application' identity."
   echo "  A 'Mac App Distribution' or 'Apple Development' certificate cannot sign"

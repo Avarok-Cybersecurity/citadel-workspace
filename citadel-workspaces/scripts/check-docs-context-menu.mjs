@@ -66,6 +66,12 @@ const border = (page, kind, index) => page.locator(`[data-testid="table-border-$
 async function inspectMenu(page, viewport, label) {
   const menu = page.getByTestId('docs-context-menu');
   await menu.waitFor({ timeout: 5000 });
+  // Radix mounts it off screen with `animation: none` until it has placed it, so before that there
+  // is no animation to wait for, and the opening zoom is measured instead (41.8 px: 44 at 95%).
+  await menu.evaluate((el) => new Promise((placed) => {
+    const look = () => (el.style.animationName === 'none' ? requestAnimationFrame(look) : placed());
+    look();
+  }));
   await settled(page);
   const box = await menu.boundingBox();
   check(box !== null && box.x >= 0 && box.y >= 0 && box.x + box.width <= viewport.width && box.y + box.height <= viewport.height,

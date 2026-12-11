@@ -113,12 +113,12 @@ label() { docker image inspect --format "{{ index .Config.Labels \"$2\" }}" "$1"
 # and no whole-context `.`), so the backend identity really is everything it is built from.
 require_backend() {
   local svc="$1" dockerfile
-  printf '%s\n' "${BACKEND_SERVICES[@]}" | grep -qx "$svc" || die "'$svc' is not a backend service (${BACKEND_SERVICES[*]})"
+  grep -qx "$svc" <<<"$(printf '%s\n' "${BACKEND_SERVICES[@]}")" || die "'$svc' is not a backend service (${BACKEND_SERVICES[*]})"
   dockerfile="$(docker compose config --format json \
     | jq -er --arg s "$svc" '.services[$s].build | .context + "/" + .dockerfile')"
   [ -f "$dockerfile" ] || die "$svc's Dockerfile $dockerfile does not exist"
-  if grep -Ei '^[[:space:]]*(COPY|ADD)[[:space:]]' "$dockerfile" | grep -v -- '--from=' \
-      | grep -Eq "(^|[[:space:]])\./?([[:space:]]|\$)|$UI_REPO"; then
+  if grep -Eq "(^|[[:space:]])\./?([[:space:]]|\$)|$UI_REPO" \
+      <<<"$(grep -Ei '^[[:space:]]*(COPY|ADD)[[:space:]]' "$dockerfile" | grep -v -- '--from=')"; then
     die "$dockerfile copies the UI or the whole context; its image is not determined by the backend repos"
   fi
 }
@@ -126,7 +126,7 @@ require_backend() {
 build() {
   local svc="$1" out="$2"
   need_env GITHUB_RUN_ID
-  printf '%s\n' "${SERVICES[@]}" | grep -qx "$svc" || die "unknown service '$svc'"
+  grep -qx "$svc" <<<"$(printf '%s\n' "${SERVICES[@]}")" || die "unknown service '$svc'"
   require_clean
   local files=(-f docker-compose.yml -f "$BUILD_OVERRIDE")
   if [ "$svc" = server ]; then
@@ -205,6 +205,9 @@ load() {
   while read -r path; do [ -z "$path" ] || rm -f -- "$path"; done < "$dir/sync-products.deleted"
   sha256sum --check --strict --quiet "$dir/sync-products.sha256"
   echo "sync products: $(wc -l < "$dir/sync-products.sha256") files restored and verified"
+  # What the pages under test load, and the glue their bundle imports it through.
+  node scripts/check-shipped-wasm-is-the-committed-pkg.mjs --expect client \
+    citadel-workspaces/public/wasm citadel-internal-service/typescript-client
 
   # Every later `docker compose` in the job -- Start Services, the log dumps, and the test
   # helpers that restart a service -- reads the same two files. The runtime override only

@@ -1,0 +1,39 @@
+name: wasm-pack
+description: >-
+  Puts the checksum-pinned wasm-pack release on PATH. Its archive is cached, so a deploy does not
+  depend on GitHub's release downloads answering: on 2026-12-10 they returned 504 and stopped one.
+  The checksum is verified on every run, whether the archive came from the cache or the network.
+runs:
+  using: composite
+  steps:
+    - name: Name the release
+      id: release
+      shell: bash
+      run: |
+        {
+          echo "name=wasm-pack-v0.13.1-x86_64-unknown-linux-musl"
+          echo "sha256=c539d91ccab2591a7e975bcf82c82e1911b03335c80aa83d67ad25ed2ad06539"
+        } >> "$GITHUB_OUTPUT"
+    - uses: actions/cache@v4
+      with:
+        path: ~/.cache/wasm-pack-release
+        key: wasm-pack-release-${{ steps.release.outputs.sha256 }}
+    - name: Install wasm-pack
+      shell: bash
+      env:
+        NAME: ${{ steps.release.outputs.name }}
+        SHA256: ${{ steps.release.outputs.sha256 }}
+      run: |
+        set -euo pipefail
+        archive="$HOME/.cache/wasm-pack-release/$NAME.tar.gz"
+        version="${NAME#wasm-pack-v}"
+        version="${version%%-*}"
+        if [ ! -f "$archive" ]; then
+          mkdir -p "$(dirname "$archive")"
+          curl -fsSL --retry 5 --retry-all-errors --connect-timeout 30 --max-time 120 \
+            -o "$archive" "https://github.com/rustwasm/wasm-pack/releases/download/v$version/$NAME.tar.gz"
+        fi
+        echo "$SHA256  $archive" | sha256sum --check --strict
+        tar -xzf "$archive" -C "$RUNNER_TEMP"
+        install -m 0755 "$RUNNER_TEMP/$NAME/wasm-pack" "$HOME/.cargo/bin/wasm-pack"
+        grep -qx "wasm-pack $version" <<<"$(wasm-pack --version)"

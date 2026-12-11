@@ -23,7 +23,7 @@ for pkg in "$UI" "$TS_CLIENT" "$WS_CLIENT"; do
 done
 
 # The browser's WASM client: the tracked, source-stamped build in citadel-workspace-client-ts/pkg,
-# the binary CI tests against (SKIP_WASM_BUILD=1). sync-wasm-clients.sh rebuilds it from source;
+# the binary CI tests against (WASM_PKG_SOURCE=committed). sync-wasm-clients.sh rebuilds it from source;
 # this copies it to the two places the build reads it from, as that script does -- the
 # typescript-client imports the JS glue, and the page fetches /wasm/*_bg.wasm at runtime.
 WASM_PKG="$WS_CLIENT/pkg"
@@ -53,4 +53,6 @@ node "$HERE/assert-version-manifest.mjs" "$UI" || fail "dist/version.json does n
 
 rm -rf "$OUT"
 cp -R "$UI/dist" "$OUT"
+# What is about to be uploaded is what CI tested.
+node "$ROOT/scripts/check-shipped-wasm-is-the-committed-pkg.mjs" --expect client,agent "$OUT" || fail "ui-dist/ does not ship the committed WASM"
 echo "build-ui: $(find "$OUT" -type f | wc -l | tr -d ' ') files in $OUT (commit $(git -C "$UI" rev-parse --short HEAD))"
