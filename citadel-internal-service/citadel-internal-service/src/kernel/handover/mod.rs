@@ -15,6 +15,7 @@ mod ports;
 mod respond;
 mod side;
 mod standby;
+mod takeover;
 
 use citadel_internal_service_types::HandoverRefusal;
 

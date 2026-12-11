@@ -126,6 +126,7 @@ impl HandoverSide {
     /// other agent's lease is unexpired.
     pub(crate) async fn claim(&self, now_ms: u64, ttl_ms: u64) -> Result<WriterLease, Refusal> {
         let mut manifest = self.manifest().await?;
+        let others = manifest.lease.is_some_and(|held| held.holder != self.me);
         let lease = lease::claim(manifest.lease, self.me, now_ms, ttl_ms).map_err(|held| {
             (
                 HandoverRefusal::LeaseHeld,
@@ -135,6 +136,12 @@ impl HandoverSide {
                 ),
             )
         })?;
+        // First: once the lease is saved, nothing says any more whose the accounts were.
+        if others {
+            for port in &self.ports {
+                port.taken_over().await?;
+            }
+        }
         manifest.lease = Some(lease);
         self.save(&manifest).await?;
         Ok(lease)
