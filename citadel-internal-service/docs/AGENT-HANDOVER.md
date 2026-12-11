@@ -54,7 +54,10 @@ WriterLease { holder: InstalledAgent | InPageAgent, generation: u64, expires_at_
 ```
 
 - Each side keeps the last lease it knows of in its manifest.
-- Taking the lease sets `generation = max(own, incoming) + 1`. It is refused while another
+- Taking the lease sets a generation above both the one known and the clock in milliseconds, odd
+  for the installed agent and even for the in-page one. Two agents that each take the lease without
+  having heard of the other (a hand-over whose answer was lost) so never share a generation, and
+  the later one wins. It is refused while another
   holder's lease is unexpired (`LeaseHeld`). The rule is pure and unit-tested
   (`handover/lease.rs`).
 - The in-page agent takes the lease when it starts as the active agent. Its Web Lock
@@ -116,20 +119,55 @@ the agent between two mirrors is lost if the agent dies before the next one; the
 bounds that loss.
 
 **The agent dies.** Mirrors fail. Once the mirrored lease has expired, the page closes the
-standby and starts the in-page agent as active: it takes the lease (generation + 1) and signs in
+standby and starts the in-page agent as active: it takes the lease (a newer generation) and signs in
 every kept session from the mirrored resume credentials. No password.
 
 **After the last copy.** An agent that dies may have sent and received messages after the last
-mirror. The browser's queues are then behind: their next ids are ones the peer has already
-acknowledged, and the peer waits behind ids it has long retired. So as the in-page agent takes
-the lease it leaves word of that in each account (kernel/handover/takeover.rs), and ILM settles
-it at its next start (intersession-layer-messaging `src/settle.rs`): it numbers what it sends
-anew from the clock, tells each peer the ids between are vacant, and goes on with each peer at
-the first message that peer still repeats. A peer needs nothing new for this. Proof:
-`e2e/chat-after-takeover.mjs`.
+mirror. The other agent's queues are then behind: their next ids are ones the peer has already
+acknowledged, and the peer waits behind ids it has long retired. So an agent whose store may be
+behind leaves word of that in each account (kernel/handover/takeover.rs), and ILM settles it at
+its next start (intersession-layer-messaging `src/settle.rs`): it numbers what it sends anew from
+the clock, tells each peer the ids between are vacant, and goes on with each peer at the first
+message that peer still repeats. A peer needs nothing new for this. An agent leaves that word
+- when it starts and its manifest names a lease that is not its own unexpired one, or cannot be
+  read: the other agent may have worked meanwhile (`side::was_away`);
+- when it takes the lease and records from the other one, after the records and before the lease;
+- when the in-page agent gives its accounts away, in its own store: it may be opened again before
+  the first mirror reaches it.
 
-**The agent returns.** Hand over again: browser export, agent import. The browser's records
-carry the newer lease generation, so they win over what the agent had on disk.
+A wrong guess costs nothing but a renumbering. Renumbering is itself a stored plan, written before
+the first row moves and finished at the next start (`src/renumber.rs`), so a stop at any write
+leaves neither a gap, a double nor another order.
+
+**Messages not sent yet** are kept on both sides. An account record replaces the whole account, its
+queues included, so an import puts back the rows only the importing agent had, after those that
+came (kernel/handover/unsent.rs). A standby does not: its rows are copies.
+
+**The giver stops.** Once an agent gave its accounts away it stops their queues before it answers,
+so nothing is taken in or acknowledged by a store that has already been copied
+(kernel/handover/hosting.rs).
+
+**The agent returns.** Where the page is open, it hands over again: browser export, agent import.
+The browser's records carry the newer lease generation, so they win over what the agent had.
+
+**Coming back.** A page may also open on an installed agent that is already running, in a browser
+whose own agent worked on the accounts last: the agent was away, the browser took over, and the
+page was closed or reloaded. Before such a page sends anything it starts the standby over the
+browser's store and asks who had the lease last (`bringAccountsBack`):
+- nobody: the browser's agent never had an account, and the standby is closed;
+- the installed agent: the browser has only its copies, and mirroring goes on;
+- the browser's agent: export from the standby, import with `TakeLease`, then mirror at once.
+
+Where the installed agent does not take them, the page says so and runs the in-page agent, which
+still has all of it. Where the browser's store cannot be read, nothing is sent and the page tries
+again; where another tab has it, this one follows that tab. A repeated hand-back (the page closed
+before the first mirror) carries the generations the installed agent already has, and leaves alone
+what that agent changed since; only a kept session, which the installed agent has in memory alone,
+is written again after it restarted.
+
+A browser on the same computer that held the accounts and was not opened since has an older
+generation, so what it gives back is not written. If its agent worked again in between without the
+installed one, the records of the later lease win whole.
 
 **Where each agent dials the server.** An account names its server by address; the two agents
 dial differently, so the account also carries URLs (the SDK's server endpoint store, inside the
@@ -199,6 +237,13 @@ they follow once the accounts have moved, by one request, `KeptFiles` (kernel/ke
   large one, an empty one, and objects a peer stored on both sides; all with the agent after it
   returns, none left in the browser. Unit: the same round over two real stores, moves cut short
   at each step, a damaged copy (kernel/kept_files/tests).
+- Chat across agents, Chromium and WebKit: `e2e/chat-after-takeover.mjs` (the installed agent dies
+  after messages the browser never saw) and `e2e/chat-after-return.mjs short|long` (to the browser's
+  agent and back through a newly opened page; every message once and in order on both sides).
+- Native: `tests/accounts_come_back_to_the_installed_agent.rs`,
+  `tests/a_takeover_leaves_word_in_each_account.rs`; ILM:
+  `tests/numbering_anew_survives_a_stop_at_any_write.rs`, `tests/an_agent_that_comes_back_goes_on.rs`,
+  `tests/a_message_queued_during_a_move_goes_after_it.rs`.
 - Negative controls: the lease check removed (a worker starts beside the agent's lease, which
   the e2e must catch), the merge preferring the older generation, the mirror removed (the
   browser cannot continue).
