@@ -79,11 +79,13 @@ export function ParticipantTile({ participant, stream, isSelf, quality = 'good' 
           // Muting our own tile is not cosmetic: without it the local mic
           // routes straight back out of the speakers.
           muted={isSelf}
-          className="h-full w-full object-cover"
+          // By position, as the avatar below: Safari resolves a height of 100% in a box shaped by
+          // aspect-ratio against its outer height, so the picture ran 2px past the tile's border.
+          className="absolute inset-0 h-full w-full object-cover"
           aria-label={`${label} video`}
         />
       ) : (
-        <div className="flex h-full w-full items-center justify-center">
+        <div className="absolute inset-0 flex items-center justify-center">
           <MemberAvatar username={participant.username} name={name} className="h-16 w-16 text-lg" />
         </div>
       )}
