@@ -169,4 +169,15 @@ probe_status() {
 status="$(cf_retry probe_status)" || true
 [ "$status" = 426 ] || fail "a tenant host answered a plain request with $status, not 426"
 
+# The app's "Sign in with another device" passes its codes through /pair/ on the site itself. An
+# empty slot answers 404 in JSON; the site's own page there means no device can be added. The
+# version just uploaded takes a few seconds to answer everywhere, so it is waited for as above.
+pairing=""
+for _ in $(seq 1 12); do
+  pairing="$(curl -s -o /dev/null -w '%{http_code} %{content_type}' "https://work.avarok.net/pair/v1/$(printf '0%.0s' $(seq 1 64))/offer")" || true
+  [[ "$pairing" == "404 application/json"* ]] && break
+  sleep 5
+done
+[[ "$pairing" == "404 application/json"* ]] || fail "the pairing drop box on work.avarok.net answered '$pairing', not 404 in JSON"
+
 echo "deploy OK"
