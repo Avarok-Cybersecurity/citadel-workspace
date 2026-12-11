@@ -7,6 +7,7 @@
 //! - kernel_side.rs: the ports of a running agent; standby.rs: of the in-page agent's store-only
 //!   standby; respond.rs: the three requests, answered the same way by both.
 
+mod hosting;
 mod kernel_side;
 mod lease;
 mod manifest;
@@ -16,6 +17,7 @@ mod respond;
 mod side;
 mod standby;
 mod takeover;
+mod unsent;
 
 use citadel_internal_service_types::HandoverRefusal;
 

@@ -6,7 +6,7 @@ use super::kernel_side::{identity_port, vault_port, HeldVault};
 use super::manifest::{digest, RecordDigest};
 use super::manifest_store::{manifest_store_for, ManifestStore};
 use super::ports::{
-    store_error, AccountsPort, BoxFuture, MailboxKeysPort, RecordPort, SinglePort, Stored,
+    store_error, AccountsPort, BoxFuture, MailboxKeysPort, RecordPort, SinglePort, Stored, Unsent,
 };
 use super::side::HandoverSide;
 use super::Refusal;
@@ -44,7 +44,10 @@ impl Standby {
         let _first = vault.set(Vault::new(vault_for(&backend)?));
         Ok(Self {
             ports: vec![
-                Arc::new(AccountsPort(accounts.get_persistence_handler().clone())),
+                Arc::new(AccountsPort(
+                    accounts.get_persistence_handler().clone(),
+                    Unsent::Replaced,
+                )),
                 Arc::new(Shelf(shelf)),
                 identity_port(crate::kernel::identity::identity_store_for(&backend)?),
                 Arc::new(super::takeover::BehindPort(

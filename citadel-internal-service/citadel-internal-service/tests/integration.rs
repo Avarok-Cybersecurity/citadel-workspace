@@ -28,6 +28,9 @@ mod device_mailbox_support;
 #[path = "updater_fakes/mod.rs"]
 mod fakes;
 #[allow(dead_code)]
+#[path = "handover_support/mod.rs"]
+mod handover;
+#[allow(dead_code)]
 #[path = "identity_support/mod.rs"]
 mod identity;
 #[allow(dead_code)]
@@ -102,6 +105,7 @@ mod a_signed_in_device_is_listed_before_any_send;
 mod a_simultaneous_open_keeps_one_channel;
 mod a_takeover_leaves_word_in_each_account;
 mod account_server_host;
+mod accounts_come_back_to_the_installed_agent;
 mod agent_conversation_store;
 mod agent_hosted_ilm;
 mod an_accepted_chat_file_is_read_into_the_page;

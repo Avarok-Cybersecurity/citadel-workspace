@@ -19,43 +19,60 @@ fn the_in_page_agent_cannot_start_beside_the_installed_agents_unexpired_lease() 
 }
 
 #[test]
-fn an_expired_lease_is_claimed_one_generation_up() {
-    let lapsed = lease(InstalledAgent, 3, NOW);
+fn an_expired_lease_is_claimed_above_it() {
+    let lapsed = lease(InstalledAgent, NOW + 3, NOW);
     assert_eq!(
         claim(Some(lapsed), InPageAgent, NOW, TTL),
-        Ok(lease(InPageAgent, 4, NOW + TTL))
+        Ok(lease(InPageAgent, NOW + 4, NOW + TTL))
     );
 }
 
 #[test]
-fn a_holder_claims_its_own_lease_again_one_generation_up() {
-    let own = lease(InPageAgent, 7, NOW + 99);
+fn a_holder_claims_its_own_lease_again_above_it() {
+    let own = lease(InPageAgent, NOW + 8, NOW + 99);
     assert_eq!(
         claim(Some(own), InPageAgent, NOW, TTL),
-        Ok(lease(InPageAgent, 8, NOW + TTL))
+        Ok(lease(InPageAgent, NOW + 10, NOW + TTL))
     );
 }
 
 #[test]
-fn the_first_lease_is_generation_one() {
+fn the_first_lease_is_from_the_clock() {
     assert_eq!(
         claim(None, InPageAgent, NOW, TTL),
-        Ok(lease(InPageAgent, 1, NOW + TTL))
+        Ok(lease(InPageAgent, NOW, NOW + TTL))
     );
 }
 
 #[test]
 fn a_handover_lands_above_both_sides_generations() {
-    let browser = lease(InPageAgent, 9, NOW + 5);
+    let browser = lease(InPageAgent, NOW + 10, NOW + 5);
     let agent = lease(InstalledAgent, 4, 0);
     assert_eq!(
         hand_over(Some(agent), Some(browser), InstalledAgent, NOW, TTL),
-        lease(InstalledAgent, 10, NOW + TTL)
+        lease(InstalledAgent, NOW + 11, NOW + TTL)
     );
     assert_eq!(
         hand_over(Some(browser), Some(agent), InstalledAgent, NOW, TTL).generation,
-        10
+        NOW + 11
     );
+}
+
+/// Two leases taken without knowledge of each other: one answer that never came, two browsers.
+#[test]
+fn no_two_agents_take_one_generation_and_the_later_is_the_higher() {
+    let given = lease(InPageAgent, 6, NOW);
+    let taken = hand_over(None, Some(given), InstalledAgent, NOW, TTL);
+    let unaware = claim(Some(given), InPageAgent, NOW, TTL).unwrap();
+    assert_ne!(
+        taken.generation, unaware.generation,
+        "in the same millisecond"
+    );
+    let another_browsers = lease(InPageAgent, 40, 0);
+    let later = claim(Some(another_browsers), InPageAgent, NOW + 5, TTL).unwrap();
+    assert!(later.generation > taken.generation && later.generation > unaware.generation);
+    let sooner = claim(Some(another_browsers), InPageAgent, NOW - 5, TTL).unwrap();
+    assert!(sooner.generation < taken.generation);
 }
 
 #[test]

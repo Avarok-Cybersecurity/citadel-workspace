@@ -3,6 +3,7 @@
 //! in-page agent's store-only standby.
 
 use super::manifest::{digest, RecordDigest};
+use super::unsent::UnsentRows;
 use super::Refusal;
 use crate::kernel::mailbox_keys::MailboxKeys;
 use async_trait::async_trait;
@@ -29,8 +30,8 @@ pub(crate) trait RecordPort: Send + Sync {
         key: AccountRecordKey,
         bytes: Option<Vec<u8>>,
     ) -> Result<RecordDigest, Refusal>;
-    /// This agent is about to go on from the last copy of what the other one had, unasked.
-    async fn taken_over(&self) -> Result<(), Refusal> {
+    /// The accounts here may be behind what another agent did with them.
+    async fn may_be_behind(&self) -> Result<(), Refusal> {
         Ok(())
     }
 }
@@ -44,8 +45,17 @@ pub(crate) fn accounts_of_this_device(held: &[CNACMetadata]) -> Vec<u64> {
         .collect()
 }
 
+/// What becomes of the messages an account still had to send here when a record of it is taken.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Unsent {
+    /// Kept beside the record's own: this agent ran the account.
+    Kept,
+    /// Gone with the rest: this store only follows the other agent's.
+    Replaced,
+}
+
 /// The SDK's account files, through the account manager's backend.
-pub(crate) struct AccountsPort<R: Ratchet>(pub PersistenceHandler<R, R>);
+pub(crate) struct AccountsPort<R: Ratchet>(pub PersistenceHandler<R, R>, pub Unsent);
 
 #[async_trait]
 impl<R: Ratchet> RecordPort for AccountsPort<R> {
@@ -82,14 +92,27 @@ impl<R: Ratchet> RecordPort for AccountsPort<R> {
         };
         match bytes {
             Some(bytes) => {
-                // The record carries the account's message counters (its LocalDB values).
-                let adopt = self.0.adopt_account_record(bytes);
-                let adopted = crate::kernel::ilm::rising::exclusive(cid, adopt)
-                    .await
-                    .map_err(store_error)?;
-                if adopted != cid {
-                    return Err(store_error("an account record filed under another CID"));
-                }
+                // The record carries the account's message counters (its LocalDB values): no
+                // counter write lands between reading what is unsent and putting it back.
+                let replace = async {
+                    let unsent = match self.1 {
+                        Unsent::Kept => Some(UnsentRows::of(&self.0, cid).await?),
+                        Unsent::Replaced => None,
+                    };
+                    let adopted = self
+                        .0
+                        .adopt_account_record(bytes)
+                        .await
+                        .map_err(store_error)?;
+                    if adopted != cid {
+                        return Err(store_error("an account record filed under another CID"));
+                    }
+                    if let Some(rows) = unsent {
+                        rows.put_back(&self.0, cid).await?;
+                    }
+                    Ok(())
+                };
+                crate::kernel::ilm::rising::exclusive(cid, replace).await?;
                 let now = self
                     .0
                     .stored_account_record(cid)

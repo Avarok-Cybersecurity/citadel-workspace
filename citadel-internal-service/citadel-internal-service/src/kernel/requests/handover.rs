@@ -7,7 +7,9 @@ use crate::kernel::handover::respond;
 use crate::kernel::requests::HandledRequestResult;
 use crate::kernel::CitadelWorkspaceService;
 use citadel_internal_service_connector::io_interface::IOInterface;
-use citadel_internal_service_types::{HandoverRefusal, InternalServiceRequest};
+use citadel_internal_service_types::{
+    HandoverRefusal, InternalServiceRequest, InternalServiceResponse,
+};
 use citadel_sdk::prelude::Ratchet;
 use uuid::Uuid;
 
@@ -25,6 +27,31 @@ pub async fn handle<T: IOInterface + Sync, R: Ratchet>(
             "account records are handed only to an admitted browser page".to_string(),
         ))
     };
-    let response = respond(side, request, crate::kernel::resume::wall_clock_ms()).await?;
+    // Records that are lent (a mirror) come with a lease to renew; these are the other agent's
+    // from here on.
+    let gives = matches!(
+        request,
+        InternalServiceRequest::ExportAccountRecords {
+            renew_lease_for_ms: None,
+            ..
+        }
+    );
+    let takes = matches!(request, InternalServiceRequest::ImportAccountRecords { .. });
+    let hosted = match from_a_page && (gives || takes) {
+        true => this.stop_hosting().await,
+        false => Vec::new(),
+    };
+    let response = respond(side, request, crate::kernel::resume::wall_clock_ms()).await;
+    // A message taken in after the records were read would be acknowledged, and be in none.
+    let given = matches!(
+        response,
+        Some(InternalServiceResponse::AccountRecordsExported(_))
+    );
+    if !given {
+        for cid in hosted {
+            this.host_ilm_for(cid).await;
+        }
+    }
+    let response = response?;
     Some(HandledRequestResult { response, uuid })
 }
