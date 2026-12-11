@@ -22,22 +22,28 @@ function drag(kind: 'dragStart' | 'dragOver' | 'drop', target: HTMLElement): voi
   fireEvent(target, event);
 }
 
+const slot = (id: string): HTMLElement => {
+  const found: HTMLElement | null = document.querySelector<HTMLElement>(`[data-chat-tab-slot="${id}"]`);
+  if (found === null) throw new Error(`no tab ${id}`);
+  return found;
+};
+
 afterEach(cleanup);
 
 describe('moving a document tab', () => {
   it('dragged onto the first document, takes its place', () => {
     const onTabMove: Mock = setup();
-    drag('dragStart', screen.getByTestId('chat-tab-slot-doc-cdoc-c'));
-    drag('dragOver', screen.getByTestId('chat-tab-slot-doc-cdoc-a'));
-    drag('drop', screen.getByTestId('chat-tab-slot-doc-cdoc-a'));
+    drag('dragStart', slot('doc-cdoc-c'));
+    drag('dragOver', slot('doc-cdoc-a'));
+    drag('drop', slot('doc-cdoc-a'));
     expect(onTabMove).toHaveBeenCalledWith('doc-cdoc-c', 0);
   });
 
   it('cannot be dropped on Messages, and Messages cannot be dragged', () => {
     const onTabMove: Mock = setup();
-    expect(screen.getByTestId('chat-tab-slot-messages').getAttribute('draggable')).toBeNull();
-    drag('dragStart', screen.getByTestId('chat-tab-slot-doc-cdoc-b'));
-    drag('drop', screen.getByTestId('chat-tab-slot-messages'));
+    expect(slot('messages').getAttribute('draggable')).toBeNull();
+    drag('dragStart', slot('doc-cdoc-b'));
+    drag('drop', slot('messages'));
     expect(onTabMove).not.toHaveBeenCalled();
   });
 

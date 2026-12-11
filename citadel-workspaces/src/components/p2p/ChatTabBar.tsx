@@ -54,7 +54,8 @@ function Tab({ tab, active, onSelect, onClose, onRename, move, inTitleBar }: Tab
     // are two, and the inner one is not reliably reachable.
     <div
       {...move?.drag}
-      data-testid={`chat-tab-slot-${tab.id}`}
+      // Not a test id: the chrome checks read every chat-tab- test id as a control, and this is the frame of one.
+      data-chat-tab-slot={tab.id}
       className={`
         group flex items-center
         border-b-2 transition-all duration-150

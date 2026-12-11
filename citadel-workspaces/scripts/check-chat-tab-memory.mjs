@@ -19,7 +19,7 @@ import { FIRST_DOCUMENT, SECOND_DOCUMENT } from './lib/doc-dock-harness/recent-f
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), 'lib', 'doc-dock-harness');
 const VIEWPORTS = [{ width: 390, height: 844, phone: true }, { width: 1280, height: 800, phone: false }];
 const EXPECTED = [`doc-${SECOND_DOCUMENT.id}`, `doc-${FIRST_DOCUMENT.id}`];
-const slot = (id) => `[data-testid="chat-tab-slot-doc-${id}"]`;
+const slot = (id) => `[data-chat-tab-slot="doc-${id}"]`;
 const tabButton = (id) => `[data-testid="chat-tab-doc-${id}"]`;
 
 let failures = 0;
