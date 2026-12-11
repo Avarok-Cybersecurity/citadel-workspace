@@ -47,6 +47,11 @@ pub struct MessageTracker<M: MessageMetadata, B: Backend<M>> {
     pub sent_through: DashMap<M::PeerId, M::MessageId>,
     /// Serialises the read-modify-write of `last_delivered` around a commit.
     pub(crate) commit_lock: citadel_io::tokio::sync::Mutex<()>,
+    /// The store is behind what was said and heard under this address, and whose frontier that
+    /// leaves in doubt; and whether it ever was (settle.rs).
+    pub(crate) behind: bool,
+    pub(crate) in_doubt: DashMap<M::PeerId, ()>,
+    pub(crate) settled: std::sync::atomic::AtomicBool,
     pub backend: Arc<B>,
 }
 
@@ -66,6 +71,9 @@ where
             expired_through: Default::default(),
             sent_through: Default::default(),
             commit_lock: Default::default(),
+            behind: false,
+            in_doubt: Default::default(),
+            settled: Default::default(),
             last_received_from: Default::default(),
             last_delivered: Default::default(),
             backend,
@@ -82,6 +90,9 @@ where
             "last_delivered",
             "expired_through",
             "sent_through",
+            crate::settle::STORE_IS_BEHIND,
+            crate::settle::IN_DOUBT,
+            crate::settle::SETTLED,
         ];
         let results = tracker.backend.load_values_batched(&keys).await?;
 
@@ -127,6 +138,8 @@ where
                 tracker.expired_through = map;
             }
         }
+
+        tracker.adopt_settling(results.get(8..).unwrap_or_default())?;
 
         let stored_sent_through: Option<DashMap<M::PeerId, M::MessageId>> = results
             .get(7)
@@ -319,7 +332,7 @@ where
     ) -> bool {
         match self.last_delivered.get(peer_id) {
             Some(frontier) => *msg_id == *frontier + M::MessageId::one(),
-            None => first_pending,
+            None => first_pending && !self.in_doubt.contains_key(peer_id),
         }
     }
 

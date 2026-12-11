@@ -53,6 +53,10 @@ where
             return Ok(false);
         }
         let mut values: Vec<(&str, Vec<u8>)> = Vec::new();
+        let certain = match advances {
+            true => self.certain(&peer)?,
+            false => None,
+        };
         if advances {
             let mut next: HashMap<M::PeerId, M::MessageId> = self
                 .last_delivered
@@ -62,8 +66,10 @@ where
             next.insert(peer, through);
             values.push(("last_delivered", encode::<M, _>("last_delivered", &next)?));
         }
+        values.extend(certain);
         self.backend.commit_inbound(peer, remove, &values).await?;
         if advances {
+            self.in_doubt.remove(&peer);
             self.last_delivered.insert(peer, through);
         }
         Ok(advances)

@@ -21,7 +21,7 @@ where
     /// Re-queues `rows` (in id order) for `to` under fresh ids above `floor`, under the caller's
     /// turn, which it is handed: a send in between would take an id among them and be shown before rows written
     /// earlier. Returns each row's old and new id.
-    async fn move_rows(
+    pub(crate) async fn move_rows(
         &self,
         _turn: &MutexGuard<'_, u64>,
         rows: Vec<M>,

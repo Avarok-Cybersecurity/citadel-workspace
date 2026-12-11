@@ -12,6 +12,13 @@ use uuid::Uuid;
 
 mod rows;
 
+/// Where the tracker value `key` of `cid`'s ILM is among the account's values.
+/// Where to leave word, with any bytes, that `cid`'s queues are a copy that may be behind what
+/// another agent did with the account: its ILM settles that at its next start (ILM's settle.rs).
+pub fn store_is_behind_key(cid: u64) -> String {
+    stored_key(intersession_layer_messaging::STORE_IS_BEHIND, cid)
+}
+
 /// ILM's storage for one account, over the agent's LocalDB.
 ///
 /// The I/O is `channel`: the agent's own channel (citadel-internal-service

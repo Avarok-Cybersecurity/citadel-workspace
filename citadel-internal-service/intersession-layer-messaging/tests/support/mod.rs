@@ -8,6 +8,7 @@
 
 pub mod accounts;
 pub mod mortal;
+pub mod numbered;
 pub mod pair;
 pub mod switch;
 
