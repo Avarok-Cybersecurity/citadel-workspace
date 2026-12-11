@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Every in-page agent E2E, in one run, as CI runs them (.github/workflows/validate.yml, browser-e2e):
-# persistence (persist.mjs), browser to installed agent (handover.mjs), installed agent to browser
-# (handover-back.mjs, continuing at the URL the server advertises, and refused by a server that
+# a chat between two of them (chat.mjs), persistence (persist.mjs), browser to installed agent
+# (handover.mjs), installed agent to browser (handover-back.mjs, continuing at the URL the server advertises, and refused by a server that
 # advertises none), and the P2P path (run.mjs: direct with a later blackhole demoting to the relay,
 # and relay with no WebRTC host), each in every engine given.
 #
@@ -65,6 +65,7 @@ run() {
 
 start_server || exit 1
 for e in "${engines[@]}"; do
+    run "chat-$e" node chat.mjs "$origin" "$ws" "$e"
     d=$out/persist-$e; run "persist-$e" node persist.mjs "$origin" "$ws" "$e" "$d/profile" probe
     d=$out/handover-$e; run "handover-$e" node handover.mjs "$origin" "$ws" "$e" "$d/profile" "$bin/e2e_agent" 26671 "$d/agent"
     d=$out/back-continues-$e
