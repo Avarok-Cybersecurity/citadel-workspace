@@ -4,7 +4,8 @@
  */
 import { pushSupport, type PushSupport } from './support';
 
-function standalone(): boolean {
+/** Opened as an installed app, not in a browser tab. */
+export function runningInstalled(): boolean {
   const iosStandalone: unknown = (navigator as Navigator & { standalone?: unknown }).standalone;
   return iosStandalone === true || window.matchMedia('(display-mode: standalone)').matches;
 }
@@ -14,7 +15,7 @@ export function browserPushSupport(): PushSupport {
   return pushSupport({
     userAgent: navigator.userAgent,
     maxTouchPoints: navigator.maxTouchPoints,
-    standalone: standalone(),
+    standalone: runningInstalled(),
     hasServiceWorker: 'serviceWorker' in navigator,
     hasPushManager: 'PushManager' in window,
     hasNotification,

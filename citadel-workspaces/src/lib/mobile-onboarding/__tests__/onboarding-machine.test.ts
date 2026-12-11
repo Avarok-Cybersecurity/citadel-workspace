@@ -21,7 +21,7 @@ function facts(profile: DeviceProfile, over: Partial<OnboardingFacts> = {}): Onb
     inPageAgent: 'provisioned',
     installPrompt: 'not-offered',
     signedIn: false,
-    lanes: { persistence: 'provided', push: 'provided' },
+    lanes: { persistence: 'provided' },
     record: FRESH_RECORD,
     ...over,
   };
@@ -108,22 +108,20 @@ describe('the installed app, first launch', () => {
 describe('after signing in', () => {
   const ready: OnboardingRecord = run(FRESH_RECORD, { type: 'handoff-skipped' });
 
-  it('asks for storage, then notifications, then is done', () => {
+  it('asks for storage, then is done: notifications are asked by the workspace, not a step here', () => {
     expect(onboardingStep(facts(iosInstalled, { record: ready, signedIn: true }))).toEqual({ step: 'persist-storage' });
     const stored: OnboardingRecord = run(ready, { type: 'persistence-answered', outcome: 'persisted' });
-    expect(onboardingStep(facts(iosInstalled, { record: stored, signedIn: true }))).toEqual({ step: 'notifications' });
-    const notified: OnboardingRecord = run(stored, { type: 'notifications-answered', outcome: 'denied' });
-    expect(onboardingStep(facts(iosInstalled, { record: notified, signedIn: true }))).toEqual({ step: 'done' });
+    expect(onboardingStep(facts(iosInstalled, { record: stored, signedIn: true }))).toEqual({ step: 'done' });
   });
 
   it('treats "not now" as answered, so it does not ask again on every launch', () => {
-    const record: OnboardingRecord = run(ready, { type: 'persistence-answered', outcome: 'skipped' }, { type: 'notifications-answered', outcome: 'skipped' });
+    const record: OnboardingRecord = run(ready, { type: 'persistence-answered', outcome: 'skipped' });
     expect(onboardingStep(facts(iosInstalled, { record, signedIn: true }))).toEqual({ step: 'done' });
   });
 
   it('passes over a lane that has not shipped, and asks once it has', () => {
-    const none: OnboardingFacts = facts(iosInstalled, { record: ready, signedIn: true, lanes: { persistence: 'not-provided', push: 'not-provided' } });
+    const none: OnboardingFacts = facts(iosInstalled, { record: ready, signedIn: true, lanes: { persistence: 'not-provided' } });
     expect(onboardingStep(none)).toEqual({ step: 'done' });
-    expect(onboardingStep({ ...none, lanes: { persistence: 'not-provided', push: 'provided' } })).toEqual({ step: 'notifications' });
+    expect(onboardingStep({ ...none, lanes: { persistence: 'provided' } })).toEqual({ step: 'persist-storage' });
   });
 });

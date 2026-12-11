@@ -16,6 +16,7 @@ import { CloseMobileSidebarOnPageChange } from "./close-mobile-sidebar-on-page-c
 import { PageChangeFocusTarget } from "./page-change-focus-target";
 import { followPageGroupChatMembership } from "@/lib/citadel-apps/page-group-chat-membership";
 import { MobileDrawerHeader } from "./MobileDrawerHeader";
+import { NoticeShelf } from "./notice-shelf/NoticeShelf";
 
 interface AppLayoutProps {
   children: React.ReactNode;
@@ -84,6 +85,10 @@ export const AppLayout = ({ children }: AppLayoutProps): JSX.Element => {
           </SidebarContent>
         </Sidebar>
 
+        <div className="flex h-full min-w-0 flex-1 flex-col">
+        {/* What needs an answer, above the page and taking its own room. While it is there the
+            header's height is its padding, not <main>'s. */}
+        <NoticeShelf />
         {/* tabIndex={-1} so the skip link can move focus here; without it the
             anchor scrolls the page and leaves focus back up in the sidebar. */}
         <main
@@ -93,10 +98,11 @@ export const AppLayout = ({ children }: AppLayoutProps): JSX.Element => {
           // the first ~36px of this pane — it publishes its measured height and
           // both panes make room. Measured, not hardcoded: the copy wraps to two
           // lines at 375px.
-          className="flex-1 pt-[calc(3.5rem+var(--offline-banner-height,0px))] pl-0 overflow-x-hidden overflow-y-auto h-full focus:outline-none"
+          className="min-h-0 flex-1 pt-[calc(3.5rem+var(--offline-banner-height,0px))] peer-data-[shown=true]:pt-0 pl-0 overflow-x-hidden overflow-y-auto focus:outline-none"
         >
           {children}
         </main>
+        </div>
       </div>
       <TermsGate />
       <CalendarInBackground />

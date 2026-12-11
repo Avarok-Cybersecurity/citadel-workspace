@@ -166,12 +166,6 @@ export const AGENT_SETUP_COPY = {
       allow: 'Keep my data',
       later: 'Not now',
     },
-    notifications: {
-      heading: 'Get told about new messages',
-      body: 'Citadel can let you know when someone writes to you, even while the app is closed.',
-      allow: 'Turn on notifications',
-      later: 'Not now',
-    },
     copied: 'Copied',
     copyRefused: 'Copying was not allowed. Select the text and copy it instead.',
   },

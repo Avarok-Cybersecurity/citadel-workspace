@@ -6,6 +6,7 @@ import { onServerConsent } from '@/lib/telemetry/consent-feed';
 import { signupConsentSettled } from '@/lib/telemetry/signup-consent-pending';
 import { debugLog } from '@/lib/debug-config';
 import { describeFailure } from '@/lib/failure-message';
+import { termsStep } from '@/lib/first-run-steps';
 
 export interface TermsGate {
   /** The terms to accept, or null when nothing is owed. */
@@ -34,15 +35,19 @@ export function useTermsGate(): TermsGate {
     if (member === undefined || workspace === undefined) return;
     let current: boolean = true;
     const settle = async (consent: MyConsent): Promise<void> => {
-      if (consent.terms_current) { setOwed(null); return; }
+      if (consent.terms_current) { setOwed(null); termsStep.set('clear'); return; }
       if (fetching.current) return;
       fetching.current = true;
       try {
         const terms: CurrentTerms = await telemetryApi.getTerms();
-        if (current) setOwed(terms);
+        if (current) { setOwed(terms); termsStep.set('showing'); }
       } finally { fetching.current = false; }
     };
-    const report = (error: unknown): void => debugLog('TermsGate', 'Could not check the terms:', describeFailure(error, 'unknown'));
+    // A question nobody answers puts nothing up, so whatever waits for the gate goes ahead.
+    const report = (error: unknown): void => {
+      debugLog('TermsGate', 'Could not check the terms:', describeFailure(error, 'unknown'));
+      if (current && termsStep.get() === 'checking') termsStep.set('clear');
+    };
     const ask = async (): Promise<void> => {
       await signupConsentSettled();
       const consent: MyConsent = await telemetryApi.getMyConsent();
@@ -63,6 +68,7 @@ export function useTermsGate(): TermsGate {
     try {
       await telemetryApi.acceptTerms(owed.platform.version, owed.workspace?.version ?? null);
       setOwed(null);
+      termsStep.set('clear');
     } catch (error: unknown) {
       setProblem(describeFailure(error, 'The terms could not be accepted.'));
     } finally {

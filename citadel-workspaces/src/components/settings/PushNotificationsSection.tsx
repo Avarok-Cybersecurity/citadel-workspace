@@ -10,16 +10,13 @@ import { recovery } from '@/lib/recovery-route/recovery';
 import type { PushDeviceIO } from '@/lib/push/subscribe';
 import type { PushSupport } from '@/lib/push/support';
 import { usePushNotifications, type PushStep, type PushView } from './usePushNotifications';
-import { AGENT_SETUP_COPY } from '@/lib/agent-setup-copy';
-
-/** The same action onboarding offers, in its words (one home for the copy). */
-const TURN_ON: string = AGENT_SETUP_COPY.phone.notifications.allow;
+import { CANNOT_ASK, HOME_SCREEN_STEPS, TURN_ON } from '@/lib/notification-ask/copy';
 
 const BUTTON: string = 'min-h-[44px] min-w-[44px] px-4 motion-reduce:transition-none';
 
 const BLOCKED: Record<Exclude<PushSupport, { kind: 'supported' }>['kind'], string> = {
-  'ios-needs-home-screen': 'On iPhone and iPad, notifications work only in the app added to your Home Screen. In Safari, tap Share, then Add to Home Screen, and open the app from there to turn them on.',
-  'ios-too-old': 'Notifications while the app is closed need iOS or iPadOS 16.4 or later on this device.',
+  'ios-needs-home-screen': `${CANNOT_ASK['home-screen']} ${HOME_SCREEN_STEPS.join(' ')}`,
+  'ios-too-old': CANNOT_ASK['ios-too-old'],
   unsupported: 'This browser cannot receive notifications while the app is closed.',
   denied: 'Notifications are blocked for this site. Allow them in your browser\'s site settings, then come back here to turn them on.',
 };

@@ -87,7 +87,7 @@ describe("the Calendar's notification settings", () => {
     const api: FakeNotificationApi = installFakeNotificationApi('default');
     opened();
     const form: HTMLElement = await panel();
-    expect(within(form).getByRole('button', { name: 'Allow notifications' })).toBeTruthy();
+    expect(within(form).getByRole('button', { name: 'Turn on notifications' })).toBeTruthy();
     await act(async () => { fireEvent.click(within(form).getByLabelText(/^In Citadel only/)); });
     expect(api.asked()).toBe(0);
     await act(async () => { fireEvent.click(within(form).getByLabelText(/^In Citadel and on this device/)); });

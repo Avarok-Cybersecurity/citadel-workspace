@@ -61,8 +61,8 @@ export const OfficeLayout = ({
   const more: readonly MoreAction[] = [...(shareAction === null ? [] : [shareAction]), ...(isEditing ? [messagesAction] : []), settingsAction];
 
   return (
-    // What is visible under the app's top bar: with an on-screen keyboard open, less than the page (lib/pwa/keyboard-inset.ts).
-    <div className="h-[calc(var(--app-height,100dvh)-3.5rem)] overflow-hidden bg-background">
+    // As tall as the page area, which the shell keeps to what is visible: less with an on-screen keyboard open (lib/pwa/keyboard-inset.ts).
+    <div className="h-full overflow-hidden bg-background">
       <div className="h-full flex flex-col">
         <div className="flex justify-between items-center gap-2 max-md:gap-[4px] px-4 max-md:px-2 py-2 border-b border-border bg-card" data-testid="office-header-bar">
           {/* The page heading is the breadcrumbs' last segment; the members sit beside it, sharing

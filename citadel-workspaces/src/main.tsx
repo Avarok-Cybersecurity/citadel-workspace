@@ -83,7 +83,7 @@ applyAppearanceSettings(loadAppearanceSettings());
 initPrivacySettingsSync();
 // Encryption at rest keeps its root in the agent; the store loads with the first root needed.
 provideAtRestRootStore(async (): Promise<AtRestRootStore> => (await import('./lib/at-rest/agent-root-store')).agentRootStore);
-// Phone onboarding's notifications step turns push on through the push lane (lib/push/onboarding-seam.ts).
+// "Turn on notifications" (lib/notification-ask/turn-on.ts) subscribes through the push lane (lib/push/onboarding-seam.ts).
 provideMobileSeam('subscribeToPush', subscribeToPushFromGesture);
 // Onboarding's "keep my data" step asks through this; only on a person's tap (MobilePostSignInSteps).
 provideMobileSeam('requestPersistentStorage', persistentStorageSeam(navigator.storage));
