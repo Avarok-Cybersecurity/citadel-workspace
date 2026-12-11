@@ -45,6 +45,15 @@ describe('a PeerRegisterFailure that means "already registered"', () => {
     expect(reportRefusal).not.toHaveBeenCalled();
   });
 
+  it('says nothing when the peer has only not answered yet', () => {
+    const said: string[] = [];
+    applyPeerRegisterFailure({ cid: 1n, message: 'Peer 9 has not answered yet; the request still stands' }, {
+      markRegistered: (): void => { said.push('registered'); },
+      reportRefusal: (): void => { said.push('refused'); },
+    });
+    expect(said).toEqual([]);
+  });
+
   it('still reports a genuine refusal by reason', () => {
     // The control: the other branch must be unaffected, or "nothing is said"
     // would swallow real refusals too.

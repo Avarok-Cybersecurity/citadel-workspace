@@ -100,6 +100,20 @@ if (asSuccess.length !== 1) {
   process.exit(1);
 }
 
+// "X has not answered yet" is the third reading: neither a success nor a refusal. The agent builds
+// it from the wait that ended, outside a PeerRegisterFailure literal, so it is found by itself.
+const NO_ANSWER = 'citadel-workspaces/src/lib/peer-registration-store/no-answer-yet.ts';
+const pattern = readFileSync(NO_ANSWER, 'utf8').match(/NO_ANSWER_YET: RegExp = \/(.+)\/;/);
+const unanswered = rust.match(/nobody_answered\(&err\)[\s\S]*?format!\("([^"]*)"\)/);
+if (!pattern || !unanswered || !new RegExp(pattern[1]).test(unanswered[1]) || isAlreadyRegistered(unanswered[1])) {
+  console.error(
+    `\n  What the agent says when nobody has answered a request:\n    ${unanswered?.[1] ?? '(not found)'}\n` +
+    `  is not what ${NO_ANSWER} reads as that. The UI would announce a refusal\n` +
+    `  by someone who has not seen the request. Change the two together.\n`,
+  );
+  process.exit(1);
+}
+
 console.log(
   `already-registered predicate: exactly 1 of ${messages.length} agent messages reads as success ` +
   `("${asSuccess[0].message.slice(0, 48)}...")`,
