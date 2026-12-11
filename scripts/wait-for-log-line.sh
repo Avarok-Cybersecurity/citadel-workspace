@@ -25,7 +25,7 @@ while :; do
   # Captured first, then searched: `cmd | grep -q` can end the pipe early and, under pipefail,
   # turn a match into a failure.
   log="$("$@" 2>&1 || true)"
-  if match="$(printf '%s\n' "$log" | grep -E -m1 -- "$pattern")"; then
+  if match="$(grep -E -m1 -- "$pattern" <<<"$log")"; then
     echo "found after $((SECONDS - started))s: $match"
     exit 0
   fi

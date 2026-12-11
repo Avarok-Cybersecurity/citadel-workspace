@@ -19,7 +19,7 @@ if [ "${STACK_CHECK_THROWAWAY:-}" != "1" ]; then
 fi
 for name in SDK_REF ILM_REF AGENT_REF; do
     value="${!name:-}"
-    if ! printf '%s' "$value" | grep -Eq '^[0-9a-f]{40}$'; then
+    if ! grep -Eq '^[0-9a-f]{40}$' <<<"$value"; then
         echo "stack-check-tree: $name must be a full 40-character lowercase commit id, not '$value'." >&2
         exit 2
     fi

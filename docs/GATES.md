@@ -157,6 +157,7 @@ there is judged as sampled and named.
 | `check-npm-tree-is-valid.mjs` | The installed npm tree satisfies every workspace's package.json: `npm ls --all` finds nothing new. |
 | `check-peer-list-timeout-parity.mjs` | The browser must not give up on peer discovery before the agent does. |
 | `check-permission-parity.mjs` | The Permission enum is defined once, in Rust (citadel-workspace-types), and reaches the admin UI as the generated ts-rs union. |
+| `check-pipelines-read-to-the-end.mjs` | Under pipefail, no pipeline may end in a reader that stops at its answer. |
 | `check-preconditions-precede-the-branch.mjs` | A step every path needs must run before the path is chosen. |
 | `check-preflight-runs-what-ci-runs.mjs` | Preflight must invoke each gate the way CI invokes it — arguments included. |
 | `check-preview-csp-matches-production.mjs` | The CSP `npm run preview` serves must be the one nginx serves. |
@@ -178,6 +179,7 @@ there is judged as sampled and named.
 | `check-session-removals-are-documented.mjs` | A session outlives its connection, and is removed only where CLAUDE.md says. |
 | `check-session-teardown-prunes-cid-state.mjs` | Every place a session leaves `server_connection_map` must also prune the CID-keyed kernel maps (pending peer signals, username cache). |
 | `check-setup-node-restores-the-npm-cache.mjs` | Every `actions/setup-node` step must restore the npm cache. |
+| `check-shell-syntax.mjs` | Every tracked shell script must parse. |
 | `check-shipped-agent-verifies-server-certificates.mjs` | The agent shipped with Citadel Workspaces verifies every workspace server's certificate. |
 | `check-stack-reachable.mjs` | Verify the running stack is reachable FROM THIS MACHINE, not from inside a container. |
 | `check-static-assets-are-compressed-well.mjs` | Static assets must be compressed at a level worth the bytes. |
