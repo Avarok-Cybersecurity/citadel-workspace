@@ -6,11 +6,11 @@
  * wrapper below gathers those from the browser (SBIO), says which it chose and, on a computer
  * running the in-page agent, keeps looking for the installed one.
  */
-import type { AgentTransport, AgentTransportConfig, InPageAgent } from 'citadel-internal-service-wasm-client';
+import type { AgentTransport, AgentTransportConfig, HandoverPort, InPageAgent } from 'citadel-internal-service-wasm-client';
 import { createLoopbackTransport } from 'citadel-internal-service-wasm-client/loopback-transport';
 import { detectDeviceProfile, readDeviceSignals, type DeviceProfile } from './device-profile';
 import { mobileSeam, type InPageAgentSource } from './lane-seams';
-import type { Clock, InstalledAgentWriter } from './installed-agent-handover';
+import type { Clock, InstalledAgentWriter } from './installed-agent-writer';
 import { openAgentClient } from './open-agent-client';
 import { chooseAgentTransport, type LoopbackProbe, type TransportChoice } from './transport-choice';
 import { probeLoopbackAgent, type ProbeSocket } from './loopback-probe';
@@ -112,6 +112,12 @@ export function pinTransport(mode: ReadyTransport | null): void { pinned = mode;
 let installedWriter: InstalledAgentWriter | null = null;
 export function installedAgentIsTheWriter(writer: InstalledAgentWriter): void { installedWriter = writer; }
 
+/** This tab no longer leads: the tab that does reads the browser's store, and keeps its copy. */
+export function letGoOfTheInstalledAgent(): void {
+  installedWriter?.letGo();
+  installedWriter = null;
+}
+
 let stopWatching: () => void = (): void => undefined;
 
 /** Only a leader watches: its demotion, or its client closing, ends the watch (websocket/initialization.ts). */
@@ -169,14 +175,46 @@ export async function agentTransportForThisPage(loopbackUrl: string): Promise<Ch
   return { transport, mode: config.kind === 'worker' ? 'worker' : 'loopback' };
 }
 
+/**
+ * What the browser's agent did since the installed one last had the accounts, given to it through
+ * the client just opened. Not within a handover (`pinned`), which moves them itself, nor while this
+ * page keeps the browser's copy (`installedWriter`): nothing else wrote to it.
+ */
+async function bringBack(installed: HandoverPort): Promise<'on-the-installed-agent' | 'browser-keeps-them'> {
+  const source: InPageAgentSource | null = mobileSeam('inPageAgent');
+  if (pinned !== null || installedWriter !== null || source === null) return 'on-the-installed-agent';
+  const inPage: InPageAgent = await source();
+  if (!await inPage.everUsed()) return 'on-the-installed-agent';
+  const { bringBackOnThisPage } = await import('../websocket/return-to-installed-agent-wiring');
+  const writer: InstalledAgentWriter | null | 'browser-keeps-them' = await bringBackOnThisPage(inPage, installed);
+  if (writer === 'browser-keeps-them') {
+    // For the rest of this page's life, as after a handover that failed: no second attempt to race.
+    pinTransport('worker');
+    return writer;
+  }
+  installedWriter = writer;
+  return 'on-the-installed-agent';
+}
+
+/** A client of this page's, over whichever transport is chosen for it. */
+export interface PageClient<C> {
+  build(transport: AgentTransport): C;
+  open(client: C): Promise<void>;
+  close(client: C): Promise<void>;
+  /** The agent `client` is open on, asked directly. */
+  agent(client: C): HandoverPort;
+}
+
 /** The page's client, built on the transport chosen here and opened; a held lease is waited out. */
-export function openClientOnThisPage<C>(loopbackUrl: string, build: (transport: AgentTransport) => C, open: (client: C) => Promise<void>): Promise<{ client: C; mode: ReadyTransport }> {
+export function openClientOnThisPage<C>(loopbackUrl: string, page: PageClient<C>): Promise<{ client: C; mode: ReadyTransport }> {
   return openAgentClient<C>({
     choose: async (): Promise<{ client: C; mode: ReadyTransport }> => {
       const chosen: ChosenTransport = await agentTransportForThisPage(loopbackUrl);
-      return { client: build(chosen.transport), mode: chosen.mode };
+      return { client: page.build(chosen.transport), mode: chosen.mode };
     },
-    open,
+    open: (client: C): Promise<void> => page.open(client),
+    close: (client: C): Promise<void> => page.close(client),
+    bringBack: (client: C): Promise<'on-the-installed-agent' | 'browser-keeps-them'> => bringBack(page.agent(client)),
     probe: pageProbe(loopbackUrl),
     inPage: (): Promise<InPageAgent> => {
       const source: InPageAgentSource | null = mobileSeam('inPageAgent');

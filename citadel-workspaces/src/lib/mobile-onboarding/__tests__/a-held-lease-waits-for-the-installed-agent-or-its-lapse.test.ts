@@ -6,7 +6,7 @@
 import { describe, expect, it } from 'vitest';
 import { AgentLeaseHeldError, type InPageAgent, type InternalServiceRequest, type InternalServiceResponse, type StandbyAgent } from 'citadel-internal-service-wasm-client';
 import { LEASE_HELD_ATTEMPTS, openAgentClient, type OpenAgentClientSteps } from '../open-agent-client';
-import type { Clock } from '../installed-agent-handover';
+import type { Clock } from '../installed-agent-writer';
 import type { LoopbackProbe } from '../transport-choice';
 
 type Mode = 'loopback' | 'worker';
@@ -38,6 +38,8 @@ function steps(opens: readonly (Mode | 'lease-held')[], probes: readonly Loopbac
     },
     probe: async (): Promise<LoopbackProbe> => { run.log.push('probe'); return probes[probed++] ?? 'silent'; },
     inPage: async (): Promise<InPageAgent> => ({ startStandby: async (): Promise<StandbyAgent> => standby }) as unknown as InPageAgent,
+    close: async (client: number): Promise<void> => { run.log.push(`close ${client}`); },
+    bringBack: async (): Promise<'on-the-installed-agent'> => 'on-the-installed-agent',
     clock,
   };
 }

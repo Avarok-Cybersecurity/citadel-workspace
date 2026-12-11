@@ -3,7 +3,7 @@
  * Loaded by open-agent-client.ts only when the in-page agent is refused for a held lease.
  */
 import { leaseLapsesInMs, writerLease, type InPageAgent, type StandbyAgent, type WriterLease } from 'citadel-internal-service-wasm-client';
-import type { Clock } from './installed-agent-handover';
+import type { Clock } from './installed-agent-writer';
 
 export async function installedLeaseLapsesInMs(inPage: InPageAgent, clock: Clock): Promise<number> {
   const standby: StandbyAgent = await inPage.startStandby();

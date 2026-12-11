@@ -20,6 +20,7 @@ const inPage: InPageAgent = {
   liveness: { quietMs: 1, answerMs: 2, graceMs: 3 },
   readyTimeoutMs: 5_000,
   durable: false,
+  everUsed: () => { throw new Error('the store is not read in resolution'); },
   startStandby: () => { throw new Error('no standby in resolution'); },
 };
 const provision: InPageAgentSource = async (): Promise<InPageAgent> => inPage;
