@@ -55,12 +55,12 @@ export const StackBox: ForwardRefExoticComponent<{ children: ReactNode } & RefAt
   function StackBox({ children }: { children: ReactNode }, ref: ForwardedRef<HTMLLIElement>): JSX.Element {
     const tier: MotionTier = useTreeTier();
     return (
-      <motion.li ref={ref} role="none" data-testid="tree-ancestor-stack" className="relative mb-2 border border-transparent p-1" style={{ opacity: useFadeOut() }}>
+      <motion.li ref={ref} role="none" data-testid="tree-ancestor-stack" className="relative mb-[4px] border border-transparent p-[2px]" style={{ opacity: useFadeOut() }}>
         <motion.div
           aria-hidden="true"
           layout={tier !== 'lite'}
-          className="absolute -inset-px border border-primary-accent/35 bg-primary-accent/10"
-          style={{ borderRadius: 7 }}
+          className="absolute -inset-px border border-border bg-foreground/5"
+          style={{ borderRadius: 11 }}
           initial={{ opacity: 0 }}
           animate={tier === 'full' ? { opacity: 1, transition: STACK_TINT } : { opacity: 1 }}
         />

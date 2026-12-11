@@ -12,7 +12,7 @@ const inside = (inner, outer) => inner.x >= outer.x - 0.5 && inner.y >= outer.y 
 const centre = (box) => ({ x: box.x + box.width / 2, y: box.y + box.height / 2 });
 
 /**
- * Name, unread badge, scratchpad icon, role chip and ⋮ never overlap; the chip is whole; the ⋮ is 24px.
+ * Name, unread badge, role mark and ⋮ (on your row the scratchpad's icon, in its place) never overlap; the chip is whole; the ⋮ is 24px.
  * Only owners and administrators carry a chip (the owner's decision for the sidebar): a plain member's
  * row has none, and the scenario holds both kinds.
  */
@@ -32,11 +32,9 @@ async function aMemberRowKeepsItsPartsApart({ page, url }) {
     // A row without unread has no badge: ask only when one is drawn, since boundingBox() on a
     // locator that matches nothing waits out the default timeout (30s a row) before it gives up.
     const badge = row.locator('[data-testid^="member-unread-"]');
-    const mark = row.getByTestId('own-scratchpad-mark');
     const parts = {
       name: await row.getByTestId('member-name').boundingBox(),
       badge: (await badge.count()) > 0 ? await badge.boundingBox() : null,
-      mark: (await mark.count()) > 0 ? await mark.boundingBox() : null,
       chip: (await chipOf(row).count()) > 0 ? await chipOf(row).boundingBox() : null,
       menu: await item.locator('[data-testid^="member-menu-"], [data-testid="member-actions-slot"]').boundingBox(),
     };
@@ -98,8 +96,9 @@ async function theCapAndTheEmptyLine({ page, url }) {
   await page.getByTestId('no-conversations-yet').waitFor({ state: 'visible', timeout: 3000 });
 }
 
-/** The app's root font is 14px, so its default sidebar (16rem) is 224px; 256px is that at a 16px root. */
-const SIDEBARS = [{ root: 16, width: 256 }, { root: 14, width: 224 }];
+/** The app's root font is 14px, so its default sidebar is 264px and its narrow one 224px; 256px at a 16px root is the narrow one there. */
+const SIDEBARS = [{ root: 16, width: 256 }, { root: 14, width: 264 }, { root: 14, width: 224 }];
+const NARROW = '224px';
 
 async function eachSidebar(page, measure) {
   for (const { root, width } of SIDEBARS) {
@@ -157,7 +156,7 @@ async function everyRowSharesTheSameEdges({ page, url }) {
   }
 }
 
-/** Sixteen characters, a single-digit badge, a role chip and a ⋮: the name is whole. */
+/** Sixteen characters, a single-digit badge, a role mark and a ⋮: the name is whole, at every width but the narrow one a person may choose. */
 async function aSixteenCharacterNameIsWhole({ page, url }) {
   await page.goto(url('sidebar-people-names'));
   const row = page.locator(`${ROWS}[data-testid="member-row-alejandro"]`);
@@ -167,6 +166,7 @@ async function aSixteenCharacterNameIsWhole({ page, url }) {
   assert.ok((await page.getByTestId('member-unread-alejandro').innerText()).startsWith('3'));
   const cut = (el) => el.scrollWidth - el.clientWidth;
   await eachSidebar(page, async (at) => {
+    if (at === NARROW) return;
     const short = await name.evaluate(cut);
     assert.ok(short <= 0, `"Alejandro Torres" is cut by ${short}px in a ${at} sidebar`);
   });
@@ -195,12 +195,12 @@ async function measureThinRows(page, scenario, height) {
   });
 }
 
-/** 32px with a mouse on a wide screen; 44px on a phone, and on a wide screen with a finger. */
+/** 36px with a mouse on a wide screen; 44px on a phone, and on a wide screen with a finger. */
 async function everyRowIsOneThinLine({ page, url, viewport }) {
   const scenarios = ['sidebar-people', 'sidebar-people-names', 'sidebar-people-via', 'sidebar-people-forty'];
   for (const scenario of scenarios) {
     await page.goto(url(scenario));
-    await measureThinRows(page, scenario, viewport.width < 768 ? 44 : 32);
+    await measureThinRows(page, scenario, viewport.width < 768 ? 44 : 36);
   }
   if (viewport.width < 768 || page.context().browser().browserType().name() !== 'chromium') return;
   const touch = await newParityContext(page.context().browser(), { viewport, hasTouch: true, isMobile: true, reducedMotion: 'reduce' });

@@ -107,8 +107,9 @@ async function testConnectionRequestButton(page: Page): Promise<{
 
   const results = { buttonVisible: false, dialogOpens: false };
 
-  // Look for "Send Connection Request" or UserPlus icon button
-  const requestBtn = page.locator('button:has-text("Send connection request"), button:has(svg.lucide-user-plus)').first();
+  // Look for "Send Connection Request" or UserPlus icon button, on the page: the sidebar's
+  // Members heading carries the same icon, and opens a menu
+  const requestBtn = page.locator('#main-content button:has-text("Send connection request"), #main-content button:has(svg.lucide-user-plus)').first();
   results.buttonVisible = await isVisibleWithin(requestBtn, 5000);
   console.log(`  Request button visible: ${results.buttonVisible}`);
 

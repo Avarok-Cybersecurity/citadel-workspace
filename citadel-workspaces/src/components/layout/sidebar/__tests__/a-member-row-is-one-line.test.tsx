@@ -70,7 +70,7 @@ describe('your own row', () => {
     const row: HTMLElement = screen.getByTestId('member-row-me');
     expect(row.textContent).toBe('TB' + 'Thomas Braun');
     expect(row.querySelector('[data-testid="own-scratchpad-mark"] svg')).not.toBeNull();
-    expect(screen.getByRole('button', { name: /^TB Thomas Braun Your scratchpad Member$/ })).toBe(row);
+    expect(screen.getByRole('button', { name: /^TB Thomas Braun Member Your scratchpad$/ })).toBe(row);
     expect(screen.getAllByTestId('own-scratchpad-mark')).toHaveLength(1);
   });
 

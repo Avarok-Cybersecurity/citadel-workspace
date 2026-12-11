@@ -18,7 +18,7 @@ import { PeerRowPauseMenu, type PeerRowPause } from "./PeerRowPauseMenu";
 import { MemberAvatar } from '@/components/shared/MemberAvatar';
 import { formatUnreadCount } from '@/lib/format-unread';
 import { cn } from '@/lib/utils';
-import { AVATAR_BOX, ROOM_FOR_ACTIONS, ROW_GAP, ROW_HEIGHT, UNREAD_BADGE } from './sidebar-row-layout';
+import { AVATAR_BOX, AVATAR_TEXT, ROOM_FOR_ACTIONS, ROW_GAP, ROW_HEIGHT, UNREAD_BADGE } from './sidebar-row-layout';
 
 interface PeerListRowProps {
   cid: string;
@@ -85,10 +85,10 @@ export function PeerListRow({
         <div className={cn('flex w-full items-center', ROW_GAP)}>
           {/* Avatar with status indicator */}
           <div className={cn('relative', AVATAR_BOX)}>
-            <MemberAvatar username={username} name={displayName} />
+            <MemberAvatar username={username} name={displayName} className={cn(AVATAR_BOX, AVATAR_TEXT)} />
             <PeerPresenceDot isOnline={isOnline} isConnected={isConnected} connectionPath={connectionPath} paused={paused} announce />
           </div>
-          <span className="min-w-0 flex-1 truncate text-sm" data-testid="peer-name">{displayName}</span>
+          <span className="min-w-0 flex-1 truncate" data-testid="peer-name">{displayName}</span>
           {/* Visible word too: the grey dot alone reads as "offline". */}
           {paused && <span aria-hidden="true" className="shrink-0 text-xs text-muted-foreground">{PAUSE_COPY.statusLabel}</span>}
           {/* Unread count badge */}

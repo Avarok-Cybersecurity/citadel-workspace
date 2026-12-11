@@ -32,7 +32,7 @@ export function useRoleName(holder: RoleHolder): string | null {
 }
 
 /**
- * `marksOnly` draws nothing (and still names the role) for a role whose icon is the plain person (a member, or a role the
+ * `marksOnly` is a list's: the icon with no chip round it, since a row is already a shape. It draws nothing (and still names the role) for a role whose icon is the plain person (a member, or a role the
  * workspace made up): in a list where nearly everyone is one, that icon on every row says nothing.
  */
 export function RoleIcon({ holder, marksOnly = false }: { holder: RoleHolder; marksOnly?: boolean }): JSX.Element | null {
@@ -41,6 +41,13 @@ export function RoleIcon({ holder, marksOnly = false }: { holder: RoleHolder; ma
   const Icon: LucideIcon = ROLE_ICON[display.id] ?? User;
   // Named for a screen reader all the same: the row still reads "Ada Lovelace, Member".
   if (marksOnly && Icon === User) return <span role="img" aria-label={display.name} className="sr-only" />;
+  if (marksOnly) {
+    return (
+      <span role="img" aria-label={display.name} data-role={display.id} className={cn('inline-flex shrink-0', Icon === Ban ? 'text-destructive-emphasis' : 'text-primary-accent')}>
+        <Icon className="h-[16px] w-[16px]" aria-hidden="true" />
+      </span>
+    );
+  }
   return (
     <span
       role="img"

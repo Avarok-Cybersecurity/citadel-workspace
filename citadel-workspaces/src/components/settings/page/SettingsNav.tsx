@@ -42,7 +42,7 @@ export function SettingsNav({ sections, current, signedIn, workspaceName, classN
               to={settingsPath(section.id, signedIn)}
               aria-current={selected ? 'page' : undefined}
               data-testid={`settings-nav-${section.id}`}
-              className={cn(ROW, rowClass(selected), selected && 'font-semibold')}
+              className={cn(ROW, rowClass(selected))}
             >
               <Icon className="h-[18px] w-[18px] shrink-0" aria-hidden="true" />
               <span className="min-w-0 flex-1 break-words">{section.label}</span>

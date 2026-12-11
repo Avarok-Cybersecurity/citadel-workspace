@@ -11,7 +11,7 @@ export function MobileDrawerHeader({ children = null }: { children?: React.React
   const { isMobile, setOpenMobile } = useSidebar();
   if (!isMobile) return null;
   return (
-    <div data-testid="mobile-drawer-header" className="flex shrink-0 items-center gap-2 border-b border-border px-2 py-2">
+    <div data-testid="mobile-drawer-header" className="flex shrink-0 items-center gap-2 border-b border-border py-[4px] pl-[8px] pr-[4px]">
       {/* Whose drawer this is (the shell passes the workspace's mark and name: the top bar cuts the name short on a phone). */}
       <div className="flex min-w-0 flex-1 flex-col gap-1">{children}<DrawerAgentDownloadRow /></div>
       <button

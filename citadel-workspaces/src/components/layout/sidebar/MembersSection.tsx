@@ -4,15 +4,14 @@ import { MemberListBody } from './MemberListBody';
 import { PendingRequestsBadge } from './PendingRequestsBadge';
 import { MEMBERS_LABEL } from './members-section-label';
 import { MembersHeaderActions } from './MembersHeaderActions';
+import { SECTION, SectionHeading } from './SectionHeading';
 import { connectionManager } from '@/lib/connection';
 import { useLocation } from "react-router-dom";
 import { activeConversation, type ActiveConversation } from "./active-conversation";
 import { useOpenConversation } from './use-open-conversation';
-import { ScrollArea } from "@/components/ui/scroll-area";
 import {
   SidebarGroup,
   SidebarGroupContent,
-  SidebarGroupLabel,
   SidebarMenu,
 } from "@/components/ui/sidebar";
 import { useWorkspace } from '@/contexts/WorkspaceContext';
@@ -79,7 +78,7 @@ export const MembersSection: () => JSX.Element = (): JSX.Element => {
 
   // No node selected is the workspace view, whose members are the root's.
   const activeDomainId: string = currentNodeId ?? WORKSPACE_ROOT_ID;
-  const { members, isLoadingMembers, membersUnavailable, membersHidden } = useDomainMembers(activeDomainId);
+  const { members, isLoadingMembers, membersUnavailable, membersHidden, reloadMembers } = useDomainMembers(activeDomainId);
   // One row per person: a member carries their chat; Conversations holds the rest (use-member-dedupe.ts).
   const people: SidebarPeople = useSidebarPeople({
     members, contacts: registeredPeers, chats: peersWithConversations, groups: groupConversations,
@@ -100,47 +99,38 @@ export const MembersSection: () => JSX.Element = (): JSX.Element => {
 
   const handlePeerClick: (cid: string, username: string) => Promise<void> = useOpenConversation();
 
-  const getLocationText = (): string => MEMBERS_LABEL;
-
   return (
     <>
-      <SidebarGroup className="flex-shrink-0 min-h-[4rem] mb-4">
-        <div className="flex items-center justify-between gap-2 px-3 mb-2">
-          <div className="flex min-w-0 items-center gap-2">
-            <SidebarGroupLabel className="text-primary-accent font-semibold m-0 px-0 min-w-0 shrink truncate" title={getLocationText()}>
-              {getLocationText()}
-            </SidebarGroupLabel>
-            <PendingRequestsBadge count={pendingRequestCount} onOpen={() => setShowPendingRequests(true)} />
-          </div>
+      <SidebarGroup className={SECTION}>
+        <SectionHeading title={MEMBERS_LABEL} badge={<PendingRequestsBadge count={pendingRequestCount} onOpen={() => setShowPendingRequests(true)} />}>
           <MembersHeaderActions
             onDiscover={() => setShowPeerDiscovery(true)}
             onInvite={() => setShowInvite(true)}
             onAddMember={() => setShowAddModal(true)}
             domainId={activeDomainId}
           />
-        </div>
+        </SectionHeading>
         <SidebarGroupContent>
-          <ScrollArea className="max-h-[30vh]">
-            <SidebarMenu>
-              <MemberListBody
-                isLoading={isLoadingMembers}
-                activeDomainId={activeDomainId}
-                rows={people.members}
-                total={people.allMembers.length}
-                activePeerCid={active.peerCid}
-                peerCount={registeredPeers.length}
-                contacts={registeredPeers}
-                membersUnavailable={membersUnavailable}
-                membersHidden={membersHidden}
-                currentUsername={state.currentUser?.username}
-                onEditMember={handleEditMember}
-                onRemoveMember={handleRemoveMember}
-                onManagePermissions={handleManagePermissions}
-                onShowAllMembers={() => setShowAllMembersDialog(true)}
-              />
-            </SidebarMenu>
-          </ScrollArea>
-
+          {/* At most five rows and "View all" (use-member-dedupe.ts): the sidebar scrolls, not a list within it. */}
+          <SidebarMenu className="gap-[2px]">
+            <MemberListBody
+              isLoading={isLoadingMembers}
+              activeDomainId={activeDomainId}
+              rows={people.members}
+              total={people.allMembers.length}
+              activePeerCid={active.peerCid}
+              peerCount={registeredPeers.length}
+              contacts={registeredPeers}
+              membersUnavailable={membersUnavailable}
+              membersHidden={membersHidden}
+              currentUsername={state.currentUser?.username}
+              onEditMember={handleEditMember}
+              onRemoveMember={handleRemoveMember}
+              onManagePermissions={handleManagePermissions}
+              onShowAllMembers={() => setShowAllMembersDialog(true)}
+              onRetryMembers={reloadMembers}
+            />
+          </SidebarMenu>
         </SidebarGroupContent>
       </SidebarGroup>
 
@@ -166,7 +156,7 @@ export const MembersSection: () => JSX.Element = (): JSX.Element => {
         currentUsername={state.currentUser?.username}
         memberRows={people.allMembers}
         registeredPeers={registeredPeers}
-        locationText={getLocationText()}
+        locationText={MEMBERS_LABEL}
         showAddModal={showAddModal}
         showEditModal={showEditModal}
         showRemoveModal={showRemoveModal}

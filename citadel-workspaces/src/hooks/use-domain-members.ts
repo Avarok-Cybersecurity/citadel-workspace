@@ -12,7 +12,7 @@
  * "No members yet. Use the + button to discover peers" — about a workspace that
  * had members and was merely fetching them. That was KNOWN_ISSUES #6.
  */
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { isForDomain } from '@/lib/workspace-events/is-for-domain';
 import WorkspaceService from '@/lib/workspace-service';
 import { workspaceEvents, type MembersPayload } from '@/lib/workspace-events';
@@ -44,6 +44,8 @@ export interface DomainMembers {
   membersUnavailable: boolean;
   /** An admin has hidden this domain's roster from this user (members:hidden). */
   membersHidden: boolean;
+  /** Asks again, from loading: what "Try again" does when the list did not arrive. */
+  reloadMembers: () => void;
 }
 
 /**
@@ -82,6 +84,13 @@ export function useDomainMembers(activeDomainId: string | null): DomainMembers {
   const [unavailableFor, setUnavailableFor] = useState<string | null>(null);
   /** The domain whose roster an admin hid, for the same reason as above. */
   const [hiddenFor, setHiddenFor] = useState<string | null>(null);
+  /** Counts the askings: each one sends the request again. */
+  const [asking, setAsking] = useState<number>(0);
+  const reloadMembers: () => void = useCallback((): void => {
+    setLoaded(null);
+    setUnavailableFor(null);
+    setAsking((n: number): number => n + 1);
+  }, []);
 
   // Both DERIVED, in the same render as the domain change -- no effect involved,
   // so there is no frame in which they disagree with `activeDomainId`.
@@ -134,7 +143,7 @@ export function useDomainMembers(activeDomainId: string | null): DomainMembers {
       // Deliberately NOT cleared here — see the note at the top of this file.
     };
     runAsyncSetup(loadMembers);
-  }, [activeDomainId]);
+  }, [activeDomainId, asking]);
 
   useEffect(() => {
     const handleMembersLoaded = (payload: MembersPayload): void => {
@@ -202,5 +211,5 @@ export function useDomainMembers(activeDomainId: string | null): DomainMembers {
     return (): void => window.clearTimeout(timer);
   }, [isLoadingMembers, activeDomainId]);
 
-  return { members, isLoadingMembers, membersUnavailable, membersHidden };
+  return { members, isLoadingMembers, membersUnavailable, membersHidden, reloadMembers };
 }

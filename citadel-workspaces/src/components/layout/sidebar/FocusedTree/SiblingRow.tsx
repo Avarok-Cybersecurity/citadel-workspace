@@ -13,6 +13,7 @@ import { motion, type MotionValue } from 'framer-motion';
 import { cn } from '@/lib/utils';
 import { nodeIcon } from '@/lib/citadel-apps/node-icon';
 import { rowClass } from '../selected-row';
+import { ACTIONS_BOX, ACTIONS_PLACE, QUIET_CONTROL, ROOM_FOR_ACTIONS, ROW_HEIGHT } from '../sidebar-row-layout';
 import { useSpaceOnScreen } from '../space-on-screen';
 import type { DomainNode } from '../tree-node-types';
 import type { ChildIndex } from '../focused-view';
@@ -20,9 +21,12 @@ import { ITEM_CLASS, PresenceScope, useRowItem, useFadeOut, useLeaving } from '.
 import { Unfold } from './tree-boxes';
 import { NodeActionsMenu, type NodeActions } from './NodeActionsMenu';
 import { ChildList } from './ChildRows';
-import { levelLabel } from './level-labels';
+import { childCountLabel, levelLabel } from './level-labels';
 import { TreeRow } from './TreeRow';
 import { midSentence } from '@/lib/level-text';
+
+/** What the row holds. With a mouse the ⋮ is drawn over it while the row is pointed at, so it steps aside. */
+const COUNT: string = 'shrink-0 text-xs text-muted-foreground font-normal transition-opacity group-hover:opacity-0 group-focus-within:opacity-0 coarse:!opacity-100';
 
 interface SiblingRowProps {
   node: DomainNode;
@@ -51,7 +55,6 @@ export const SiblingRow: ForwardRefExoticComponent<SiblingRowProps & RefAttribut
   const marked: boolean = useSpaceOnScreen() && isSelected;
   const canPeek: boolean = hasChildren && !isSelected;
   const Icon: ReturnType<typeof nodeIcon> = nodeIcon(node);
-  const height: string = cn('py-0', isMobile ? 'min-h-[44px]' : 'min-h-[30px]');
   const leaving: boolean = useLeaving();
   const fade: MotionValue<number> = useFadeOut();
 
@@ -70,14 +73,15 @@ export const SiblingRow: ForwardRefExoticComponent<SiblingRowProps & RefAttribut
         className={cn(
           'group',
           rowClass(marked),
-          // The tint, the outline and the text cross-fade as the selection moves between peers.
-          'transition-[color,background-color,box-shadow] duration-150 gap-2 pl-2',
-          height,
-          // Room for the buttons at the row's end: 20px each for a mouse, 44px each under a finger.
-          canPeek ? 'pr-[56px] coarse:pr-[92px]' : 'pr-8 coarse:pr-[48px]',
+          // The tint and the text cross-fade as the selection moves between peers.
+          'duration-150',
+          ROW_HEIGHT,
+          ROOM_FOR_ACTIONS,
+          // A finger has no hover, so both buttons are drawn for it.
+          canPeek && 'coarse:pr-[88px]',
         )}
       >
-        <Icon className="h-[14px] w-[14px] shrink-0" />
+        <Icon className="!size-[18px]" />
         <span className="flex min-w-0 flex-1 flex-col">
           <span className="flex min-w-0 items-center gap-1.5">
             <span className="truncate">{node.name}</span>
@@ -89,9 +93,9 @@ export const SiblingRow: ForwardRefExoticComponent<SiblingRowProps & RefAttribut
             )}
           </span>
         </span>
-        {hasChildren && !unfolded && <span className="shrink-0 text-xs text-muted-foreground">{children.length}</span>}
+        {hasChildren && !unfolded && <span className={COUNT}>{childCountLabel(children)}</span>}
         {!leaving && (
-          <div className="absolute right-1 top-1/2 flex -translate-y-1/2 items-center gap-0.5">
+          <div className={cn(ACTIONS_PLACE, 'flex items-center')}>
             {canPeek && (
               <button
                 type="button"
@@ -99,9 +103,9 @@ export const SiblingRow: ForwardRefExoticComponent<SiblingRowProps & RefAttribut
                 aria-label={isPeek ? `Collapse ${node.name}` : `Expand ${node.name}`}
                 aria-expanded={isPeek}
                 data-testid={`tree-node-toggle-${node.id}`}
-                className="tap-target flex h-5 w-5 items-center justify-center rounded text-muted-foreground hover:bg-primary-accent/15 hover:text-foreground focus-visible:outline focus-visible:outline-1 focus-visible:outline-ring"
+                className={cn(QUIET_CONTROL, ACTIONS_BOX, 'order-last coarse:order-none')}
               >
-                {isPeek ? <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" /> : <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />}
+                {isPeek ? <ChevronDown className="h-[15px] w-[15px]" aria-hidden="true" /> : <ChevronRight className="h-[15px] w-[15px]" aria-hidden="true" />}
               </button>
             )}
             <NodeActionsMenu node={node} shown="on-hover" {...actions} />

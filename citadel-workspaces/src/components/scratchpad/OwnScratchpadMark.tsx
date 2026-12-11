@@ -12,7 +12,7 @@ import { OWN_SCRATCHPAD } from './OwnScratchpadHint';
 export function OwnScratchpadMark({ onPoint }: { onPoint: (pointed: boolean) => void }): JSX.Element {
   return (
     <span role="img" aria-label={OWN_SCRATCHPAD} data-testid="own-scratchpad-mark" onPointerEnter={() => onPoint(true)} onPointerLeave={() => onPoint(false)} className="inline-flex h-5 w-[16px] shrink-0 items-center justify-center text-muted-foreground">
-      <NotebookPen className="h-[14px] w-[14px]" aria-hidden="true" />
+      <NotebookPen className="h-[16px] w-[16px]" aria-hidden="true" />
     </span>
   );
 }

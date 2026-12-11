@@ -1,5 +1,7 @@
 import { Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { cn } from "@/lib/utils";
+import { HEADING_CONTROL } from "./sidebar-row-layout";
 import { BlockedReason } from '@/components/shared/BlockedReason';
 import { permits, type UsePermissionResult } from "@/hooks/use-permission-result";
 
@@ -29,8 +31,7 @@ interface AddNodeButtonProps {
  * The hierarchy's "+", once for both the empty and the populated tree. In the
  * populated tree it adds inside the selected node, and says so.
  *
- * Disabled, with the reason, whenever pressing it can only end in a refusal (drawn in the muted text
- * colour, which is still 3:1 on the sidebar; at 40% of the accent it measured 1.8:1 on glass):
+ * Disabled and dimmed, with the reason, whenever pressing it can only end in a refusal:
  * the schema has not arrived, or the server would refuse this person
  * (CreateNode needs EditTreeStructure on the workspace).
  */
@@ -40,14 +41,14 @@ export function AddNodeButton({ onClick, blockedReason, label, testId }: AddNode
     <Button
       variant="ghost"
       size="icon"
-      className="tap-target h-6 w-6 shrink-0 text-primary-accent hover:bg-primary-accent/15 hover:text-foreground disabled:opacity-100 disabled:text-muted-foreground"
+      className={cn(HEADING_CONTROL, 'disabled:opacity-50')}
       onClick={onClick}
       disabled={blockedReason !== null}
       data-testid={testId}
       aria-label={blockedReason === null ? label : `${label} (${blockedReason})`}
       title={blockedReason ?? label}
     >
-      <Plus className="h-4 w-4" />
+      <Plus className="!size-[16px]" aria-hidden="true" />
     </Button>
     </BlockedReason>
   );

@@ -21,6 +21,7 @@ import { midSentence } from '@/lib/level-text';
 import { addChildLabel, levelLabel } from './level-labels';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
+import { ACTIONS_BOX, HEADING_CONTROL, QUIET_CONTROL } from '../sidebar-row-layout';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -75,12 +76,12 @@ export function NodeActionsMenu({
           <Button
             variant="ghost"
             size="icon"
-            className={cn('tap-target text-muted-foreground hover:text-foreground', shown === 'on-hover' ? 'h-5 w-5 reveal-on-hover hover:bg-card' : 'h-6 w-6 text-primary-accent hover:bg-primary-accent/15')}
+            className={shown === 'on-hover' ? cn(QUIET_CONTROL, ACTIONS_BOX, 'reveal-on-hover data-[state=open]:opacity-100') : HEADING_CONTROL}
             onClick={(e) => e.stopPropagation()}
             aria-label={`Actions for ${node.name}`}
             data-testid={`tree-node-menu-${node.id}`}
           >
-            <MoreVertical className="h-4 w-4" aria-hidden="true" />
+            <MoreVertical className="!size-[16px]" aria-hidden="true" />
           </Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end" sideOffset={8}>

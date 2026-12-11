@@ -32,10 +32,11 @@ describe('the sidebar on Home', () => {
     }
   });
 
-  it('keeps the workspace\'s menu and its Add row, which its row used to carry', () => {
+  it('keeps the workspace\'s menu, which its row used to carry, and adds from the heading alone', () => {
     renderHierarchy(ESTATE);
     expect(within(screen.getByTestId('workspace-actions')).getByTestId(`tree-node-menu-${WORKSPACE_ROOT_ID}`)).toHaveAccessibleName('Actions for Lexelnet');
-    expect(within(tree()).getByTestId(`add-child-row-${WORKSPACE_ROOT_ID}`)).toHaveAttribute('aria-level', '2');
+    expect(screen.getByTestId('add-node-button')).toBeEnabled();
+    expect(within(tree()).queryByTestId(`add-child-row-${WORKSPACE_ROOT_ID}`)).toBeNull();
   });
 
   it('draws the workspace in the path card once a space is open, and takes its menu from the heading', () => {

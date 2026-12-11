@@ -24,7 +24,7 @@ vi.mock('../use-catch-up', () => ({ useUnread: (): unknown => ({ chats: [], grou
 const { HomeTop } = await import('../HomeTop');
 
 const SCHEMA: TreeSchema = { rules: [{ parent_type: 'Workspace', allowed_child_types: ['Space'] }], entity_type_configs: [] } as unknown as TreeSchema;
-const roster = (count: number, more: Partial<DomainMembers> = {}): DomainMembers => ({ members: Array.from({ length: count }, (_v: unknown, i: number) => ({ username: `m${i}` }) as WorkspaceMember), isLoadingMembers: false, membersUnavailable: false, membersHidden: false, ...more });
+const roster = (count: number, more: Partial<DomainMembers> = {}): DomainMembers => ({ members: Array.from({ length: count }, (_v: unknown, i: number) => ({ username: `m${i}` }) as WorkspaceMember), isLoadingMembers: false, membersUnavailable: false, membersHidden: false, reloadMembers: (): void => {}, ...more });
 const state = (more: Partial<WorkspaceState> = {}): Partial<WorkspaceState> => ({ nodes: {}, members: {}, treeSchema: SCHEMA, loading: { workspace: false, members: false, nodes: false }, workspace: { id: 'w', name: 'Tidewater Labs' } as WorkspaceState['workspace'], currentUser: { id: 'mara', username: 'mara', name: 'Mara Lindqvist' }, ...more });
 const noEvents = (): null => null;
 const steps = (): string[] => screen.queryAllByTestId(/^setup-step-/).map((s: HTMLElement) => `${s.dataset.testid?.slice('setup-step-'.length)}:${s.dataset.done}`);

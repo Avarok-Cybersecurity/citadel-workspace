@@ -79,7 +79,7 @@ export const AppLayout = ({ children }: AppLayoutProps): JSX.Element => {
         <Sidebar className="pt-[calc(3.5rem+var(--offline-banner-height,0px))] bg-input border-r border-border transition-transform duration-300 ease-in-out">
           <MobileDrawerHeader><DrawerWorkspaceName /></MobileDrawerHeader>
           <SidebarContent>
-            <nav aria-label="Workspace navigation">
+            <nav aria-label="Workspace navigation" className="flex flex-col gap-[14px] px-[8px] py-[12px]">
               {/* Home and Files, then the spaces, then people. The admin rows are in the workspace menu (TopBar)
                   and lead to the Settings page. */}
               <FilesSection />

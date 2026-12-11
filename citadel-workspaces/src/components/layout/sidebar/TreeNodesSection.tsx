@@ -2,7 +2,6 @@ import { useState, useCallback, useMemo } from "react";
 import {
   SidebarGroup,
   SidebarGroupContent,
-  SidebarGroupLabel,
 } from "@/components/ui/sidebar";
 import { KEEP_NAVIGATION_OPEN, type NavigationDrawerState } from "@/lib/navigation-drawer";
 import { useIsMobile } from "@/hooks/use-mobile";
@@ -17,6 +16,7 @@ import { addChildLabel } from "./FocusedTree/level-labels";
 import { NodeActionsMenu, type NodeActions } from "./FocusedTree/NodeActionsMenu";
 import { nodeActionsFor } from "./FocusedTree/actions-for";
 import { SpacesHeader } from "./SpacesHeader";
+import { SECTION, SectionHeading } from "./SectionHeading";
 
 // Re-export all types for backward compatibility
 export type { NodeEntityType, DomainPermissions, DomainNode, TreeNode, TreeSchema, NestingRule, EntityTypeConfig } from "./tree-node-types";
@@ -102,13 +102,10 @@ export function TreeNodesSection({
 
   if (!isLoading && (!root || !selected)) {
     return (
-      <SidebarGroup data-testid="hierarchy-section" className="flex-shrink-0 min-h-[4rem] mb-4">
-        <div className="flex items-center justify-between gap-2 px-3 mb-2">
-          <SidebarGroupLabel className="text-primary-accent font-semibold m-0 px-0 min-w-0 shrink truncate" title={title}>
-            {title}
-          </SidebarGroupLabel>
+      <SidebarGroup data-testid="hierarchy-section" className={SECTION}>
+        <SectionHeading title={title}>
           {onNodeCreate && <AddNodeButton onClick={() => onNodeCreate(null)} blockedReason={createBlockedReason} label="Add to this workspace" testId="add-root-node-button" />}
-        </div>
+        </SectionHeading>
         <SidebarGroupContent>
           <EmptyTreeHint unavailable={unavailable} createBlockedReason={createBlockedReason} />
         </SidebarGroupContent>
@@ -124,7 +121,7 @@ export function TreeNodesSection({
 
   return (
     <>
-      <SidebarGroup data-testid="hierarchy-section" className="flex-shrink-0 min-h-[4rem] mb-4">
+      <SidebarGroup data-testid="hierarchy-section" className={SECTION}>
         <SpacesHeader
           title={title}
           // On Home the workspace has no row of its own; what its row's menu offered is here.

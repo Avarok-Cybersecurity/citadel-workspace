@@ -259,8 +259,8 @@ async function testConnectionRequestFlow(page: Page): Promise<{
       await sleep(500);
     }
   } else {
-    // Alternative: try the UserPlus icon button in the member list
-    const inviteButton = page.locator('button svg.lucide-user-plus').first();
+    // Alternative: try the UserPlus icon button in the directory's own list (the sidebar's Members heading has one too)
+    const inviteButton = page.locator('#main-content button svg.lucide-user-plus').first();
     if (await isVisibleWithin(inviteButton, 2000)) {
       await inviteButton.click();
       await sleep(1000);

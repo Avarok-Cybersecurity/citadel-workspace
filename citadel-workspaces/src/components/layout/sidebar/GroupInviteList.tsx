@@ -8,7 +8,8 @@
  */
 import { useSyncExternalStore } from 'react';
 import { Button } from '@/components/ui/button';
-import { SidebarGroup, SidebarGroupContent, SidebarGroupLabel } from '@/components/ui/sidebar';
+import { SECTION, SectionHeading } from './SectionHeading';
+import { SidebarGroup, SidebarGroupContent } from '@/components/ui/sidebar';
 import { getPendingInvites, subscribeToInvites } from '@/lib/group-conversations/group-invites';
 import { acceptGroupInvite, declineGroupInvite } from '@/lib/group-conversations/respond-to-invite';
 import { inviteTarget, type GroupInvitePayload } from '@/hooks/use-group-state-invite';
@@ -39,8 +40,8 @@ export function GroupInviteList(): JSX.Element | null {
   const invites: GroupInvitePayload[] = useSyncExternalStore(subscribeToInvites, getPendingInvites);
   if (invites.length === 0) return null;
   return (
-    <SidebarGroup className="flex-shrink-0 mb-4" data-testid="group-invite-list">
-      <SidebarGroupLabel className="text-primary-accent font-semibold text-xs px-0">INVITATIONS</SidebarGroupLabel>
+    <SidebarGroup className={SECTION} data-testid="group-invite-list">
+      <SectionHeading title="Invitations" />
       <SidebarGroupContent>
         <ul className="space-y-2">
           {invites.map((invite) => <InviteRow key={invite.groupId} invite={invite} />)}

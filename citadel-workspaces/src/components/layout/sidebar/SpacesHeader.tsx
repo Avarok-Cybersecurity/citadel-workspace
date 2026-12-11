@@ -4,8 +4,8 @@
  * whatever is selected. Finding a space is the top bar's search (TopBarSearch), from any screen.
  */
 import type { ReactNode } from 'react';
-import { SidebarGroupLabel } from '@/components/ui/sidebar';
 import { AddNodeButton } from './AddNodeButton';
+import { SectionHeading } from './SectionHeading';
 
 interface SpacesHeaderProps {
   title: string;
@@ -17,14 +17,9 @@ interface SpacesHeaderProps {
 
 export function SpacesHeader({ title, workspaceMenu, add }: SpacesHeaderProps): JSX.Element {
   return (
-    <div className="flex items-center justify-between gap-2 px-3 mb-2">
-      <SidebarGroupLabel className="text-primary-accent font-semibold m-0 px-0 min-w-0 shrink truncate" title={title}>
-        {title}
-      </SidebarGroupLabel>
-      <div className="flex shrink-0 items-center gap-1">
-        {workspaceMenu !== null && <span data-testid="workspace-actions" className="flex items-center">{workspaceMenu}</span>}
-        {add && <AddNodeButton onClick={add.onClick} blockedReason={add.blockedReason} label={add.label} testId="add-node-button" />}
-      </div>
-    </div>
+    <SectionHeading title={title}>
+      {workspaceMenu !== null && <span data-testid="workspace-actions" className="flex items-center">{workspaceMenu}</span>}
+      {add && <AddNodeButton onClick={add.onClick} blockedReason={add.blockedReason} label={add.label} testId="add-node-button" />}
+    </SectionHeading>
   );
 }

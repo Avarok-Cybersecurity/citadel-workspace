@@ -1,6 +1,6 @@
 /**
  * The children unfolded under a sibling -- the selected one's, or a peeked
- * one's -- behind a 1px accent guide, then the dashed "Add <level>" row.
+ * one's -- behind a 1px guide, then the dashed "Add <level>" row.
  *
  * A peek's guide is fainter, so a preview never reads as the selection.
  */
@@ -15,6 +15,8 @@ import { AnimatePresence, ITEM_CLASS, useRowItem, useFadeOut, useLeaving, usePre
 import { TreeRow } from './TreeRow';
 import { midSentence } from '@/lib/level-text';
 import { levelLabel } from './level-labels';
+
+const CHILD_ROW: string = 'h-auto gap-[8px] rounded-[8px] py-0 px-[8px] transition-colors hover:bg-foreground/5 hover:text-foreground [&>svg]:!size-[16px] [&>svg]:text-muted-foreground';
 
 interface ChildListProps {
   parent: DomainNode;
@@ -34,7 +36,7 @@ export function ChildList({ parent, items, index, level, isPeek, isMobile, addLa
   return (
     <ul
       role="group"
-      className={cn('relative ml-[14px] flex flex-col gap-px border-l pl-2', isPeek ? 'border-primary-accent/40' : 'border-primary-accent')}
+      className={cn('relative ml-[18px] flex flex-col gap-px border-l pl-[8px]', isPeek ? 'border-foreground/10' : 'border-foreground/20')}
     >
       <AnimatePresence initial={initial} mode="popLayout">
         {items.map((child: DomainNode) => (
@@ -78,9 +80,9 @@ const ChildRow: ForwardRefExoticComponent<ChildRowProps & RefAttributes<HTMLLIEl
         testId={`tree-node-${node.id}`}
         title={node.name}
         onActivate={() => onSelect(node.id)}
-        className={cn('gap-2 px-1.5 text-foreground transition-colors [&>svg]:size-[13px] hover:bg-primary-accent/15 hover:text-foreground', 'py-0', isMobile ? 'min-h-[44px]' : 'min-h-[28px]')}
+        className={cn(CHILD_ROW, 'text-foreground', isMobile ? 'min-h-[44px]' : 'min-h-[30px]')}
       >
-        <Icon className="h-[13px] w-[13px] shrink-0" />
+        <Icon aria-hidden="true" />
         <span className="flex min-w-0 flex-1 items-center gap-1.5">
           <span className="truncate">{node.name}</span>
           {node.is_default && (
@@ -120,9 +122,9 @@ export const AddRow: ForwardRefExoticComponent<AddRowProps & RefAttributes<HTMLL
         testId={`add-child-row-${parent.id}`}
         title={`${label} to ${parent.name}`}
         onActivate={() => onAdd(parent.id)}
-        className={cn('gap-2 px-1.5 text-xs text-muted-foreground hover:bg-primary-accent/15 hover:text-foreground [&>svg]:size-3', 'py-0', isMobile ? 'min-h-[44px]' : 'min-h-[26px]')}
+        className={cn(CHILD_ROW, 'text-muted-foreground', isMobile ? 'min-h-[44px]' : 'min-h-[30px]')}
       >
-        <Plus className="h-3 w-3 shrink-0" aria-hidden="true" />
+        <Plus aria-hidden="true" />
         <span className="truncate">{label}</span>
       </TreeRow>
     </motion.li>

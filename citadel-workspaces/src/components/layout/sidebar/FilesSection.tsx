@@ -1,6 +1,7 @@
 import { Folder, Home } from "lucide-react";
 import { rowClass } from './selected-row';
 import { ROW_HEIGHT } from './sidebar-row-layout';
+import { SECTION } from './SectionHeading';
 import { cn } from '@/lib/utils';
 import { useSelectNode, type SelectNode } from '@/hooks/use-select-node';
 import { WORKSPACE_ROOT_ID } from '@/lib/workspace-constants';
@@ -63,18 +64,18 @@ export const FilesSection: () => JSX.Element = (): JSX.Element => {
     <>
       {/* The two places that are not a space: the workspace itself and its files. What was downloaded
           to this device is listed under Files when there is any; there is no heading and no "nothing yet" row. */}
-      <SidebarGroup className="flex-shrink-0" data-testid="files-section">
+      <SidebarGroup className={SECTION} data-testid="files-section">
         <SidebarGroupContent>
-          <SidebarMenu>
+          <SidebarMenu className="gap-[2px]">
             <SidebarMenuItem>
               <SidebarMenuButton isActive={isHome} aria-current={isHome ? 'page' : undefined} className={cn(rowClass(isHome), ROW_HEIGHT)} onClick={() => void select(WORKSPACE_ROOT_ID)} data-testid="sidebar-home">
-                <Home className="h-4 w-4" aria-hidden="true" />
+                <Home className="!size-[18px]" aria-hidden="true" />
                 <span>Home</span>
               </SidebarMenuButton>
             </SidebarMenuItem>
             <SidebarMenuItem>
               <SidebarMenuButton isActive={isFileManagerActive} aria-current={isFileManagerActive ? 'page' : undefined} className={cn(rowClass(isFileManagerActive), ROW_HEIGHT)} onClick={() => void handleFileManagerClick()} data-testid="file-manager-button">
-                <Folder className="h-4 w-4" aria-hidden="true" />
+                <Folder className="!size-[18px]" aria-hidden="true" />
                 <span>Files</span>
               </SidebarMenuButton>
             </SidebarMenuItem>

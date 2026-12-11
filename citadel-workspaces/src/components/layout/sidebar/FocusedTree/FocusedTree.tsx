@@ -90,14 +90,15 @@ export function FocusedTree({ nodes, root, selectedId, isMobile, actions, canAdd
   // Whose children are listed: the selection's parent, or on Home the workspace itself.
   const parent: DomainNode | undefined = atHome ? root : view.ancestors[view.ancestors.length - 1];
   const listed: DomainNode[] = atHome ? view.children : view.siblings;
-  const homeAddLabel: string | null = atHome && canAdd ? addChildLabel(root) : null;
+  // Only while there are none: after that the heading's "+" says it, and adds in the same place.
+  const homeAddLabel: string | null = atHome && canAdd && listed.length === 0 ? addChildLabel(root) : null;
   const actionsFor = (node: DomainNode): NodeActions => nodeActionsFor(node, { root, isStoredRoot: Boolean(nodes[root.id]), actions, canAdd });
 
   // A tree with no rows is not a tree; the section says the workspace is empty.
   if (listed.length === 0 && homeAddLabel === null) return null;
 
   return (
-    <SidebarMenu ref={keyboard.treeRef} role="tree" aria-label="Workspace hierarchy" onKeyDown={keyboard.onKeyDown} className="relative gap-0.5">
+    <SidebarMenu ref={keyboard.treeRef} role="tree" aria-label="Workspace hierarchy" onKeyDown={keyboard.onKeyDown} className="relative gap-[2px]">
       <AnimatePresence initial={false} mode="popLayout">
         {rows.length > 0 && (
           <StackBox key="ancestor-stack">
@@ -127,7 +128,7 @@ export function FocusedTree({ nodes, root, selectedId, isMobile, actions, canAdd
           <PresenceScope>
             {/* A very wide sibling set (sixty rooms on a floor) scrolls here; the stack above stays put. */}
             <ScrollWhenTall>
-              <ul role="group" className="relative flex flex-col gap-0.5">
+              <ul role="group" className="relative flex flex-col gap-[2px]">
                 <AnimatePresence initial={initial} mode="popLayout">
                   {listed.map((sibling: DomainNode) => (
                     <SiblingRow
