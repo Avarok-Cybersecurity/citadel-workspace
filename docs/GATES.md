@@ -251,7 +251,7 @@ there is judged as sampled and named.
 | `check-every-gate-is-invoked.mjs` | A gate nobody runs is not a gate. |
 | `check-every-test-runs.mjs` | Every unit-test file on disk is one vitest actually collects. |
 | `check-explicit-types.mjs` | Every declaration carries a type, and the count can only go down. |
-| `check-first-paint.mjs` | The page's first paint, before any script runs, is the default look (textured glass, Mist, dark: its ground on <html>, written there at build time by src/build/first-paint-html.ts), and the landing text index.html carries for crawlers and no-JS readers is styled like the landing: not a white page of black text that blinks to the app once the bundle runs, as the owner saw in Safari and on desktop. |
+| `check-first-paint.mjs` | Opening the page paints either nothing (the dark ground) or the screen it settles on: never text that appears and is then replaced. |
 | `check-forced-clicks-are-justified.mjs` | A forced click in the responsive suite hides what that suite measures. |
 | `check-gates-pin-their-world.mjs` | Every browser-driving gate must pin the world it measures. |
 | `check-group-permissions-are-enforced.mjs` | Every permission the group role editor offers must be read somewhere. |

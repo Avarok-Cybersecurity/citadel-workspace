@@ -3807,13 +3807,14 @@ jobs:
         run: npm run check:reduced-motion
         working-directory: citadel-workspaces
 
-      - name: First paint is the dark ground and a styled landing
+      - name: First paint is the dark ground, then the screen it settles on
         # With the bundle held, the page paints from index.html and the stylesheet alone: the app's
-        # default theme and type size (written onto <html> at build) and the landing text styled in
-        # the landing's column, in Chromium and WebKit at 390 and 1280 px; then the hand-off to the
-        # app's first render, with no layout shift. It painted white with unstyled text until the
-        # bundle ran (scripts/check-first-paint.mjs).
-        run: npm run check:first-paint
+        # default theme and type size (written onto <html> at build), and no text. A throttled load
+        # is recorded every animation frame until it settles: no painted text may be missing from
+        # the settled screen or move. The landing text index.html carries was painted and swapped
+        # on every cold load; it is now shown only with JavaScript off, styled like the landing.
+        # Chromium and WebKit, 1280 px and a 390 px phone (scripts/check-first-paint.mjs).
+        run: node --test scripts/lib/paint-frames.test.mjs && npm run check:first-paint
         working-directory: citadel-workspaces
 
       - name: Accessibility on the pre-auth screens
