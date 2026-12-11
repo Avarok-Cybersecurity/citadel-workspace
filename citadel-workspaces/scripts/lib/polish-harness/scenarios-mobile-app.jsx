@@ -28,7 +28,7 @@ const STATE = workspaceState({
   workspace: { id: 'w', name: 'Stealth Inference Research', metadata: new Uint8Array() },
 });
 
-const NO_ROSTER = { members: [], isLoadingMembers: false, membersUnavailable: false, membersHidden: false };
+const NO_ROSTER = { members: [], isLoadingMembers: false, membersUnavailable: false, membersHidden: false, reloadMembers: () => {} };
 
 export function InApp({ children }) {
   // As main.tsx starts it for the app: the shell follows the visual viewport.

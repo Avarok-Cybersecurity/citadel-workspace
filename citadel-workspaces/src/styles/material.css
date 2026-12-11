@@ -43,7 +43,7 @@
   --m-r-panel: 16px;
   --m-r-float: 14px;
   --m-gap: 8px;
-  --m-topbar: calc(3.5rem + var(--offline-banner-height, 0px));
+  --m-topbar: calc(3.5rem + var(--offline-banner-height, 0px) + var(--agent-strip-height, 0px));
 }
 
 /* ---- ground ---- */

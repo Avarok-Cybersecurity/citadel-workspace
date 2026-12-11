@@ -19,6 +19,7 @@ import { displayZoneOf } from '@/lib/calendar/zones';
 import { WORKSPACE_ROOT_ID } from '@/lib/workspace-constants';
 import type { TodayEvent } from '@/lib/home/catch-up';
 import { todayEvents } from '@/lib/home/today-events';
+import type { Chip } from '@/lib/calendar/placement';
 
 export interface TodayEventsProps {
   /** Who is reading: whose own events show their titles. */
@@ -34,7 +35,7 @@ function Reading({ ports, engine, me, onEvents }: TodayEventsProps & { ports: Ca
   const [state, dispatch] = useReducer(calendarReducer, undefined, (): CalendarState => initialCalendar('agenda', now.date));
   useCalendarSources(ports, engine, WORKSPACE_ROOT_ID, 'page', dispatch);
   const events: TodayEvent[] = useMemo((): TodayEvent[] => {
-    const chips = place(state.entries.values(), [now.date], zone, me, engine).days.get(dateKey(now.date)) ?? [];
+    const chips: Chip[] = place(state.entries.values(), [now.date], zone, me, engine).days.get(dateKey(now.date)) ?? [];
     return todayEvents(chips, zone, engine.instantOf(zone, now), WORKSPACE_ROOT_ID);
   }, [state.entries, now, zone, me, engine]);
   useEffect((): void => onEvents(events), [events, onEvents]);

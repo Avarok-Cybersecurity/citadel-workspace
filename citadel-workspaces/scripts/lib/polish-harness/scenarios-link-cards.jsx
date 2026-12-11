@@ -16,6 +16,7 @@ function jpeg(width, height) {
   const canvas = document.createElement('canvas');
   Object.assign(canvas, { width, height });
   const c = canvas.getContext('2d');
+  if (c === null) throw new Error('the harness page has no 2d canvas to draw a card picture on');
   const sky = c.createLinearGradient(0, 0, width, height);
   sky.addColorStop(0, '#f2a65a'); sky.addColorStop(1, '#3d5a80');
   c.fillStyle = sky; c.fillRect(0, 0, width, height);

@@ -4,12 +4,12 @@
  * someone who can do it, in the state the workspace is really in.
  */
 import { describe, expect, it } from 'vitest';
-import { catchUpItems, type CatchUpItem } from '../catch-up';
+import { catchUpItems, type CatchUpItem, type TodayEvent, type UnreadChat, type UnreadGroup } from '../catch-up';
 import { setupSteps, setupProgress, type SetupStep } from '../setup-steps';
 
-const chat = (cid: bigint, name: string, unread: number, at: number) => ({ cid, peerUsername: name.toLowerCase(), name, unreadCount: unread, lastMessageTime: at });
-const group = (id: string, name: string, unread: number, at: number) => ({ id, name, unreadCount: unread, lastMessageTime: at });
-const event = (title: string | null, startMs: bigint | null, nodeId: string, cancelled: boolean = false) => ({ id: `${title}-${nodeId}`, title, startMs, time: startMs === null ? 'All day' : `${startMs}:00`, nodeId, cancelled });
+const chat = (cid: bigint, name: string, unread: number, at: number): UnreadChat => ({ cid, peerUsername: name.toLowerCase(), name, unreadCount: unread, lastMessageTime: at });
+const group = (id: string, name: string, unread: number, at: number): UnreadGroup => ({ id, name, unreadCount: unread, lastMessageTime: at });
+const event = (title: string | null, startMs: bigint | null, nodeId: string, cancelled: boolean = false): TodayEvent => ({ id: `${title}-${nodeId}`, title, startMs, time: startMs === null ? 'All day' : `${startMs}:00`, nodeId, cancelled });
 
 describe('the catch-up strip', () => {
   it('is empty when nothing is unread and nothing is on today', () => {
@@ -41,7 +41,7 @@ describe('the catch-up strip', () => {
 });
 
 describe('the setup list', () => {
-  const blank = { workspaceName: 'Tidewater Labs', spaces: 0, members: 1, rosterKnown: true, homeWritten: false, levelName: 'space', can: { createSpace: true, invite: true, writeHome: true } };
+  const blank: { workspaceName: string; spaces: number; members: number; rosterKnown: boolean; homeWritten: boolean; levelName: string; can: { createSpace: boolean; invite: boolean; writeHome: boolean; }; } = { workspaceName: 'Tidewater Labs', spaces: 0, members: 1, rosterKnown: true, homeWritten: false, levelName: 'space', can: { createSpace: true, invite: true, writeHome: true } };
 
   it('reflects the workspace as it is', () => {
     const steps: SetupStep[] = setupSteps({ ...blank, spaces: 2 });

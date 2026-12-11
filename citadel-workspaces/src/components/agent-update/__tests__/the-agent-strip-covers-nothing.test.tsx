@@ -37,8 +37,13 @@ describe('the agent strip', () => {
     expect(published()).toBe('');
   });
 
+  // The glass material places the page under the bar itself (styles/material.css), and so does typing with the bar away (keyboard.css).
+  it.each(['src/styles/material.css', 'src/styles/keyboard.css'])('%s makes room for it too', (file: string): void => {
+    const source: string = readFileSync(resolve(process.cwd(), file), 'utf8');
+    expect(source).toMatch(/var\(--offline-banner-height, 0px\)\)? \+ var\(--agent-strip-height, 0px\)/);
+  });
+
   it.each([
-    ['src/components/OrphanSessionsNavbar.tsx', 1],
     ['src/components/layout/AppLayout.tsx', 2],
     ['src/components/create-workspace/CreateWorkspaceLayout.tsx', 1],
     ['src/pages/Legal.tsx', 1],

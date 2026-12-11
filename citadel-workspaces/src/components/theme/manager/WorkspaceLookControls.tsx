@@ -13,6 +13,7 @@ import { GLASS_STRENGTHS, MATERIALS, type AppearanceChoice, type GlassStrength, 
 import { workspaceAppearance, type WorkspaceChoice } from '@/lib/theme/material/theme-choice';
 import { useLookInputs } from '../LookSync';
 import { OptionGroup, type LookOption } from './OptionGroup';
+import type { LookInputs } from '@/lib/theme/material/look-store';
 
 const MATERIAL_OPTIONS: LookOption<Material>[] = [...MATERIALS].reverse().map((m: Material): LookOption<Material> => ({ value: m, ...MATERIAL_LABELS[m] }));
 const STRENGTH_OPTIONS: LookOption<GlassStrength>[] = GLASS_STRENGTHS.map((s: GlassStrength): LookOption<GlassStrength> => ({ value: s, ...STRENGTH_LABELS[s] }));
@@ -28,7 +29,7 @@ interface WorkspaceLookControlsProps {
  * everyone when saved. Someone who may not change it is told what it is.
  */
 export function WorkspaceLookControls({ canEdit, workspaceId }: WorkspaceLookControlsProps): JSX.Element {
-  const inputs = useLookInputs();
+  const inputs: LookInputs = useLookInputs();
   const remembered: WorkspaceChoice = useMemo((): WorkspaceChoice => rememberedWorkspaceChoice(deviceStorage()), []);
   const workspace: WorkspaceChoice = inputs.workspace ?? remembered;
   const saved: AppearanceChoice = workspaceAppearance(workspace);

@@ -11,7 +11,7 @@ const NOTHING = () => {};
 
 /** A browser that will not start the call's sound until the page is touched. */
 function SoundRefused() {
-  useEffect(() => afterRefusedPlay({ play: () => new Promise(NOTHING) }, new DOMException('', 'NotAllowedError')) ?? undefined, []);
+  useEffect(() => afterRefusedPlay(Object.assign(document.createElement('audio'), { play: () => new Promise(NOTHING) }), new DOMException('', 'NotAllowedError')) ?? undefined, []);
   return <Toaster />;
 }
 

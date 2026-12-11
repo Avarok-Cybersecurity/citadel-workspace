@@ -33,7 +33,7 @@ const STANDINGS = {
 /** What the server grants each of them on the workspace: the workspace menu's admin rows ask this. */
 const GRANTS = { owner: ['ManageRoles', 'EditWorkspaceConfig', 'UpdateWorkspace'], admin: ['ManageRoles'], member: [] };
 const config = (type, label, plural, icon) => ({ type_name: type, icon, label, plural_label: plural, name_placeholder: '', description_placeholder: '' });
-const SCHEMA = { rules: [{ parent_type: 'Workspace', allowed_child_types: ['Space'] }, { parent_type: 'Space', allowed_child_types: ['Space'] }], entity_type_configs: [config('Workspace', 'Workspace', 'Workspaces', 'building-2'), config('Space', 'Space', 'Spaces', 'folder')] };
+const SCHEMA = { id: 'default', name: 'Default Schema', max_depth: null, rules: [{ parent_type: 'Workspace', allowed_child_types: ['Space'] }, { parent_type: 'Space', allowed_child_types: ['Space'] }], entity_type_configs: [config('Workspace', 'Workspace', 'Workspaces', 'building-2'), config('Space', 'Space', 'Spaces', 'folder')] };
 const listed = (node, members) => ({ ...node, members });
 export const SETTINGS_NODES = Object.fromEntries([
   listed(treeNode('eng', WORKSPACE_ROOT_ID, 'Space', 'Engineering'), ['priya', 'teo']),
@@ -58,6 +58,7 @@ function Page({ standing }) {
 /** The providers a section's controls read, and the roster and role table as the server would send them. */
 export function SettingsWorld({ as, route, children }) {
   const me = SETTINGS_PEOPLE.find((p) => p.username === ME[as]);
+  if (me === undefined) throw new Error(`no settings person is ${as}`);
   useAppFontSize();
   useEffect(() => {
     setTreeSchema(SCHEMA);

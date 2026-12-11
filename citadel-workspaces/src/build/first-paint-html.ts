@@ -30,7 +30,7 @@ export function firstPaintLook(): { attributes: string; declarations: string } {
 
 export function withFirstPaintDefaults(html: string): string {
   if (!HTML_TAG.test(html)) throw new Error('index.html does not open with <html lang="en">, so the first-paint defaults have nowhere to go');
-  const look = firstPaintLook();
+  const look: { attributes: string; declarations: string; } = firstPaintLook();
   return html.replace(HTML_TAG, `<html lang="en" class="${DEFAULT_COLOR_MODE}" ${look.attributes} style="font-size: ${DEFAULT_ROOT_FONT_PX}px; ${look.declarations}">`);
 }
 

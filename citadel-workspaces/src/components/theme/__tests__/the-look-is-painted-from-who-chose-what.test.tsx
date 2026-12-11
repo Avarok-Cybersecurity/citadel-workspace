@@ -19,6 +19,8 @@ import { PAINTED_KEY } from '@/lib/theme/material/look-snapshot';
 import { LookSync, nothingChosen } from '../LookSync';
 import { WorkspaceThemeProvider } from '../WorkspaceThemeProvider';
 import { WorkspaceLookControls } from '../manager/WorkspaceLookControls';
+import type { RenderResult } from '@testing-library/react';
+import type { WorkspaceTheme } from '@/lib/theme/theme-types';
 
 const sent: { bytes: Uint8Array; workspaceId: string | undefined }[] = [];
 let refuse: string | null = null;
@@ -32,7 +34,7 @@ vi.mock('@/lib/workspace-service', () => ({
 }));
 
 const root: HTMLElement = document.documentElement;
-const nord = findPreset('nord')!;
+const nord: WorkspaceTheme = findPreset('nord')!;
 const workspaceWith = (metadata: Uint8Array): WorkspaceState => ({ workspace: { id: 'w', name: 'Tidewater', metadata: new TextEncoder().encode(JSON.stringify({ initialized: true, theme: JSON.parse(new TextDecoder().decode(metadata)) as unknown })) } }) as WorkspaceState;
 const envelope = (bytes: Uint8Array): { v: number; theme: { id: string }; appearance?: { material: string; strength: string } } => JSON.parse(new TextDecoder().decode(bytes)) as never;
 
@@ -78,7 +80,7 @@ describe('the painter', () => {
 
 describe('the workspace look, end to end in the window', () => {
   it('a member receives the look in the workspace metadata and the window repaints', async () => {
-    const state = workspaceWith(serializeThemeChoice(nord, { material: 'glass', strength: 'frost' }));
+    const state: WorkspaceState = workspaceWith(serializeThemeChoice(nord, { material: 'glass', strength: 'frost' }));
     render(<WorkspaceProvider state={state}><WorkspaceThemeProvider><LookSync /></WorkspaceThemeProvider></WorkspaceProvider>);
     await waitFor(() => expect(root.dataset.glass).toBe('frost'));
     expect(lookStore.get().workspace).toMatchObject({ appearance: { material: 'glass', strength: 'frost' } });
@@ -129,7 +131,7 @@ describe('the workspace look, end to end in the window', () => {
 
   it('leaving with an unsaved preview puts the window back on the saved look', () => {
     lookStore.set({ workspace: { savedTheme: nord, appearance: { material: 'glass', strength: 'mist' } } });
-    const view = render(<WorkspaceLookControls canEdit workspaceId="w" />);
+    const view: RenderResult = render(<WorkspaceLookControls canEdit workspaceId="w" />);
     fireEvent.click(screen.getByTestId('workspace-material-classic'));
     expect(lookStore.get().previewAppearance).not.toBeNull();
     view.unmount();

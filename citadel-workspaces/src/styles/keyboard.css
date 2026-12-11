@@ -35,7 +35,7 @@
 /* The page began under the top bar (AppLayout's padding); with the bar away it begins at the top. */
 :root[data-keyboard]:has([data-composer]:focus-within) #main-content,
 :root[data-keyboard]:has([data-composer]:focus-within) [data-sidebar="sidebar"] {
-  padding-top: var(--offline-banner-height, 0px) !important;
+  padding-top: calc(var(--offline-banner-height, 0px) + var(--agent-strip-height, 0px)) !important;
 }
 
 :root[data-keyboard="open"]:has([data-composer]:focus-within) [data-while-typing="slim"] {

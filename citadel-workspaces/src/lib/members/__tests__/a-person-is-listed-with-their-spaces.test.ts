@@ -7,7 +7,7 @@ import { describe, it, expect } from 'vitest';
 import { listedSpaces, spacesSummary } from '../listed-spaces';
 
 const node = (id: string, parent: string, name: string, members: string[]): { id: string; parent_id: string; name: string; members: string[] } => ({ id, parent_id: parent, name, members });
-const NODES = {
+const NODES: { rel: { id: string; parent_id: string; name: string; members: string[]; }; eng: { id: string; parent_id: string; name: string; members: string[]; }; design: { id: string; parent_id: string; name: string; members: string[]; }; train: { id: string; parent_id: string; name: string; members: string[]; }; } = {
   rel: node('rel', 'eng', 'Platform reliability', ['priya']),
   eng: node('eng', 'workspace-root', 'Engineering', ['priya', 'teo']),
   design: node('design', 'workspace-root', 'Design', ['ines']),
@@ -31,12 +31,12 @@ describe('the spaces beside a person', () => {
   });
 
   it('are found whatever id the workspace goes by', () => {
-    const hosted = { eng: node('eng', 'ws-7f3a', 'Engineering', ['priya']), rel: node('rel', 'eng', 'Platform reliability', ['priya']) };
+    const hosted: { eng: { id: string; parent_id: string; name: string; members: string[]; }; rel: { id: string; parent_id: string; name: string; members: string[]; }; } = { eng: node('eng', 'ws-7f3a', 'Engineering', ['priya']), rel: node('rel', 'eng', 'Platform reliability', ['priya']) };
     expect(listedSpaces('priya', hosted, 'workspace-root')).toEqual(['Engineering', 'Platform reliability']);
   });
 
   it('never count the workspace itself as a space', () => {
-    const withRoot = { ...NODES, 'workspace-root': node('workspace-root', '', 'Tidewater Labs', ['mara', 'priya']) };
+    const withRoot: { 'workspace-root': { id: string; parent_id: string; name: string; members: string[]; }; rel: { id: string; parent_id: string; name: string; members: string[]; }; eng: { id: string; parent_id: string; name: string; members: string[]; }; design: { id: string; parent_id: string; name: string; members: string[]; }; train: { id: string; parent_id: string; name: string; members: string[]; }; } = { ...NODES, 'workspace-root': node('workspace-root', '', 'Tidewater Labs', ['mara', 'priya']) };
     expect(listedSpaces('mara', withRoot, 'workspace-root')).toEqual([]);
   });
 });
