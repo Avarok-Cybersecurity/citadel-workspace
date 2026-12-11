@@ -46,7 +46,7 @@ async function open(members: WorkspaceMember[] | null): Promise<void> {
   await screen.findByText('Morning all');
 }
 
-const requests = <K extends 'MarkGroupRead' | 'ReactGroupMessage' | 'GroupTyping'>(kind: K): unknown[] =>
+const requests = <K extends 'MarkGroupRead' | 'WithdrawGroupRead' | 'ReactGroupMessage' | 'GroupTyping'>(kind: K): unknown[] =>
   channelServer.requests.filter((r) => r[kind] !== undefined).map((r) => r[kind]);
 const row = (text: string): HTMLElement => screen.getByText(text).closest('[data-message-id]') as HTMLElement;
 
@@ -100,6 +100,19 @@ describe('a node channel', () => {
     savePrivacySettings({ ...DEFAULT_PRIVACY_SETTINGS, sendReadReceipts: false });
     await open(ROSTER);
     await act(async (): Promise<void> => { await new Promise((r) => setTimeout(r, 50)); });
+    expect(requests('MarkGroupRead')).toEqual([]);
+  });
+
+  it('takes back the cursor you left when you stop sending receipts, once, so the others stop seeing it', async () => {
+    channelServer.cursors.set('ada', 'm1');
+    savePrivacySettings({ ...DEFAULT_PRIVACY_SETTINGS, sendReadReceipts: false });
+    await open(ROSTER);
+    await waitFor((): void => { expect(requests('WithdrawGroupRead')).toEqual([{ group_id: CHANNEL }]); });
+    expect(channelServer.cursors.has('ada')).toBe(false);
+    await waitFor((): void => { expect(channelSignals.cursors(CHANNEL).has('ada')).toBe(false); });
+    await act(async (): Promise<void> => { channelServer.broadcast(channelMessage('m4', 'bob', 'Still there?', 1_700_000_003_000, {})); });
+    await act(async (): Promise<void> => { await new Promise((r) => setTimeout(r, 50)); });
+    expect(requests('WithdrawGroupRead')).toHaveLength(1);
     expect(requests('MarkGroupRead')).toEqual([]);
   });
 

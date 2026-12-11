@@ -11,7 +11,7 @@ import { senderUsernameOf } from '@/components/chat/shared/sender-username';
 import { groupAuthor } from './group-chat-message';
 import type { GroupReceipts } from './group-history';
 import { readReceipts, type ReceiptStamp, type RosterEntry } from './read-receipts';
-import { readCursor, READ_CURSOR_GAP_MS, type ReadCursor } from './node-read-cursor';
+import { readCursor, withdrawingCursor, READ_CURSOR_GAP_MS, type ReadCursor } from './node-read-cursor';
 import { nodeStatus } from './node-status';
 import type { NodeChatIO } from './node-chat-io';
 import type { ChatSelf, StatusPort } from './chat-transport';
@@ -75,12 +75,17 @@ export function nodeSeenBy(io: NodeChatIO, self: ChatSelf, roster: Roster): Seen
 
 export function nodeReadCursor(io: NodeChatIO, self: ChatSelf | null, clock: Clock, report: (error: unknown) => void): ReadCursor {
   if (self === null) return { read: (): void => undefined };
-  return readCursor({
-    clock, report, gapMs: (): number => READ_CURSOR_GAP_MS,
+  const sendsReceipts = (): boolean => io.privacy().sendReadReceipts;
+  const paced: ReadCursor = readCursor({
+    clock, report, sendsReceipts, gapMs: (): number => READ_CURSOR_GAP_MS,
     newest: (): string | null => io.log.messages().at(-1)?.id ?? null,
     held: (): string | null => io.signals.cursors().get(self.username) ?? null,
-    sendsReceipts: (): boolean => io.privacy().sendReadReceipts,
     write: (upto: string): Promise<void> => io.markRead(upto, self.username),
+  });
+  return withdrawingCursor({
+    paced, sendsReceipts, report,
+    holdsOne: (): boolean => io.signals.cursors().has(self.username),
+    withdraw: (): Promise<void> => io.withdrawRead(self.username),
   });
 }
 

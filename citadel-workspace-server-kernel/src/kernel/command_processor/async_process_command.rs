@@ -1154,6 +1154,10 @@ pub async fn process_command_with_user_and_cid<R: Ratchet + Send + Sync + 'stati
             )
             .await
         }
+        WorkspaceProtocolRequest::WithdrawGroupRead { group_id } => {
+            super::group_read_cursors::withdraw_read(kernel, actor_user_id, requester_cid, group_id)
+                .await
+        }
         WorkspaceProtocolRequest::GroupTyping { group_id } => {
             super::group_typing::typing(kernel, actor_user_id, requester_cid, group_id).await
         }

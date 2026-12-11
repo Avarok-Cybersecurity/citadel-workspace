@@ -89,6 +89,7 @@ const SCOPED = new Map([
   // A channel's reactions, read cursors and typing say who is in it and what they read.
   ['GroupMessageReacted', 'broadcast_to_group'],
   ['GroupReadCursorMoved', 'broadcast_to_group'],
+  ['GroupReadCursorWithdrawn', 'broadcast_to_group'],
   ['GroupTypingNotice', 'broadcast_to_group'],
   // A document's CRDT updates and its readers' cursors: the update IS the document, so it
   // reaches exactly the sessions a Pull would answer.

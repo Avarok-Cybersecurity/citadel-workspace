@@ -108,6 +108,7 @@ export const SUCCESS_RESPONSES: Record<string, readonly string[]> = {
   // A node channel's reaction and read cursor; both answered with the notice they broadcast.
   ReactGroupMessage: ['GroupMessageReacted'],
   MarkGroupRead: ['GroupReadCursorMoved'],
+  WithdrawGroupRead: ['GroupReadCursorWithdrawn'],
 };
 
 /**

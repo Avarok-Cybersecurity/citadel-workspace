@@ -108,6 +108,13 @@ const sender: ProtocolSender = {
       answer({ GroupReadCursorMoved: { group_id, cursor: { member: state.sessionUser, upto_message_id } } });
       return;
     }
+    if (request.WithdrawGroupRead !== undefined) {
+      const { group_id } = request.WithdrawGroupRead;
+      // The kernel answers the sender either way, and tells the others only when there was one.
+      state.cursors.delete(state.sessionUser);
+      answer({ GroupReadCursorWithdrawn: { group_id, member: state.sessionUser } });
+      return;
+    }
     // Relayed to the others and never stored; the sender's own copy changes nothing.
     if (request.GroupTyping !== undefined) return;
     if (request.EditGroupMessage !== undefined) {
@@ -132,6 +139,7 @@ export interface ChannelServer {
     deleteGroupMessage(groupId: string, messageId: string): Promise<void>;
     reactGroupMessage(groupId: string, messageId: string, emoji: string, on: boolean): Promise<void>;
     markGroupRead(groupId: string, uptoId: string, member: string): Promise<void>;
+    withdrawGroupRead(groupId: string, member: string): Promise<void>;
     groupTyping(groupId: string): Promise<void>;
   };
   reset(channelId: string, sessionUser: string, stored: GroupMessage[]): void;
@@ -157,6 +165,7 @@ export const channelServer: ChannelServer = {
     deleteGroupMessage: (groupId: string, messageId: string): Promise<void> => messaging.deleteGroupMessage(sender, groupId, messageId),
     reactGroupMessage: (groupId: string, messageId: string, emoji: string, on: boolean): Promise<void> => signals.reactGroupMessage(sender, groupId, messageId, emoji, on),
     markGroupRead: (groupId: string, uptoId: string, member: string): Promise<void> => signals.markGroupRead(sender, groupId, uptoId, member),
+    withdrawGroupRead: (groupId: string, member: string): Promise<void> => signals.withdrawGroupRead(sender, groupId, member),
     groupTyping: (groupId: string): Promise<void> => signals.groupTyping(sender, groupId),
   },
   reset(channelId: string, sessionUser: string, stored: GroupMessage[]): void {
