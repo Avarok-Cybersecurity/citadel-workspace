@@ -9,6 +9,7 @@
  */
 import type { HslColor, ThemeMode, ThemePalette } from '../theme-types';
 import { contrast, hslToRgb, wrapHue } from './rgb';
+import type { Rgb } from '@/lib/theme/material/rgb';
 
 const GREY_BELOW: number = 35;
 const COLOURED_ABOVE: number = 50;
@@ -35,7 +36,7 @@ export function tintToward(surface: HslColor, hue: number, mode: ThemeMode): Hsl
 
 function keepsItsText(palette: ThemePalette, original: HslColor, tinted: HslColor): boolean {
   return TEXT_ON.every((key: keyof ThemePalette): boolean => {
-    const text = hslToRgb(palette[key]);
+    const text: Rgb = hslToRgb(palette[key]);
     const before: number = contrast(text, hslToRgb(original));
     return contrast(text, hslToRgb(tinted)) >= Math.min(AA, before);
   });

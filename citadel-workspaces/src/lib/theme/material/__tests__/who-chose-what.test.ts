@@ -12,6 +12,8 @@ import { materialCssVars } from '../material-css';
 import { DEFAULT_APPEARANCE, LEGACY_APPEARANCE } from '../material-types';
 import { loadPersonalChoice, savePersonalChoice, PERSONAL_CHOICE_KEY, type KeyValueStore } from '../personal-choice-store';
 import { NOTHING_CHOSEN, overridesAnything, parsePersonalChoice, resolveAppearance, resolveTheme, type WorkspaceChoice } from '../theme-choice';
+import type { AppearanceChoice } from '@/lib/theme/material/material-types';
+import type { DerivedLook } from '@/lib/theme/material/derive-material';
 
 const metadata = (themeBytes: Uint8Array | null, extra: Record<string, unknown> = {}): Record<string, unknown> =>
   themeBytes === null ? extra : { ...extra, theme: JSON.parse(new TextDecoder().decode(themeBytes)) as unknown };
@@ -39,9 +41,9 @@ describe('chose before materials existed', () => {
   it('a saved palette with no appearance keeps exactly what it had: classic, which writes nothing', () => {
     const workspace: WorkspaceChoice = workspaceChoiceOf(metadata(serializeTheme(nord)));
     expect(workspace.savedTheme?.id).toBe('nord');
-    const choice = resolveAppearance(workspace, {});
+    const choice: AppearanceChoice = resolveAppearance(workspace, {});
     expect(choice).toEqual(LEGACY_APPEARANCE);
-    const look = deriveLook(nord.dark, 'dark', choice);
+    const look: DerivedLook = deriveLook(nord.dark, 'dark', choice);
     expect(look.palette).toBe(nord.dark);
     expect(materialCssVars(look)).toEqual({});
   });
@@ -54,25 +56,25 @@ describe('chose before materials existed', () => {
 
 describe('chose with the theme manager', () => {
   it('the material and strength round-trip beside the palette', () => {
-    const saved = metadata(serializeThemeChoice(nord, { material: 'glass', strength: 'prism' }));
+    const saved: Record<string, unknown> = metadata(serializeThemeChoice(nord, { material: 'glass', strength: 'prism' }));
     expect(deserializeAppearance(saved)).toEqual({ material: 'glass', strength: 'prism' });
     expect(resolveAppearance(workspaceChoiceOf(saved), {})).toEqual({ material: 'glass', strength: 'prism' });
   });
 
   it('a client from before materials still reads the palette out of the new envelope', () => {
-    const envelope = JSON.parse(new TextDecoder().decode(serializeThemeChoice(nord, { material: 'solid', strength: 'mist' }))) as { v: number; theme: { id: string } };
+    const envelope: { v: number; theme: { id: string; }; } = JSON.parse(new TextDecoder().decode(serializeThemeChoice(nord, { material: 'solid', strength: 'mist' }))) as { v: number; theme: { id: string } };
     expect(envelope.v).toBe(1);
     expect(envelope.theme.id).toBe('nord');
   });
 
   it('an old client saving a palette drops the appearance, and the workspace reads as classic, not broken', () => {
-    const after = metadata(serializeTheme(nord));
+    const after: Record<string, unknown> = metadata(serializeTheme(nord));
     expect(workspaceChoiceOf(after).appearance).toBeNull();
     expect(resolveAppearance(workspaceChoiceOf(after), {}).material).toBe('classic');
   });
 
   it('an appearance that names no known material is ignored rather than trusted', () => {
-    const saved = { theme: { v: 1, theme: nord, appearance: { material: 'chrome', strength: 'mist' } } };
+    const saved: { theme: { v: number; theme: WorkspaceTheme; appearance: { material: string; strength: string; }; }; } = { theme: { v: 1, theme: nord, appearance: { material: 'chrome', strength: 'mist' } } };
     expect(workspaceChoiceOf(saved).appearance).toBeNull();
   });
 });
@@ -97,7 +99,7 @@ describe('one person overriding', () => {
   });
 
   it('is kept per device, dropped field by field when unreadable, and removed when empty', () => {
-    const store = memoryStore();
+    const store: KeyValueStore & { data: Record<string, string>; } = memoryStore();
     expect(loadPersonalChoice(store)).toEqual({});
     expect(savePersonalChoice(store, { material: 'solid', palette: 'nord' })).toBe(true);
     expect(loadPersonalChoice(store)).toEqual({ material: 'solid', palette: 'nord' });

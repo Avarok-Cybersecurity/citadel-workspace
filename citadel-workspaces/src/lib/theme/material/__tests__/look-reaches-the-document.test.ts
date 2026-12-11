@@ -13,6 +13,8 @@ import type { LookInputs } from '../look-store';
 import { MATERIAL_VAR_NAMES } from '../material-css';
 import type { KeyValueStore } from '../personal-choice-store';
 import { rememberWorkspaceChoice, rememberedWorkspaceChoice } from '../workspace-memory';
+import type { WorkspaceTheme } from '@/lib/theme/theme-types';
+import type { LookSnapshots } from '@/lib/theme/material/look-snapshot';
 
 const meta = (bytes: Uint8Array): Record<string, unknown> => ({ theme: JSON.parse(new TextDecoder().decode(bytes)) as unknown });
 function memory(initial: Record<string, string> = {}): KeyValueStore {
@@ -80,9 +82,9 @@ describe('before the first paint, with the rules not loaded', () => {
   });
 
   it('paints exactly what the rules painted last time, in either mode: no flash for another look', () => {
-    const store = memory();
-    const nord = findPreset('nord')!;
-    const painted = paintResolvedLook(inputs({ workspace: workspaceChoiceOf(meta(serializeThemeChoice(nord, { material: 'glass', strength: 'frost' }))), personal: { material: 'solid' } }), 'light', store, el);
+    const store: KeyValueStore = memory();
+    const nord: WorkspaceTheme = findPreset('nord')!;
+    const painted: LookSnapshots = paintResolvedLook(inputs({ workspace: workspaceChoiceOf(meta(serializeThemeChoice(nord, { material: 'glass', strength: 'frost' }))), personal: { material: 'solid' } }), 'light', store, el);
     expect(painted).toEqual(snapshotsOf(nord, { material: 'solid', strength: 'frost' }));
 
     for (const mode of ['light', 'dark'] as const) {
@@ -95,7 +97,7 @@ describe('before the first paint, with the rules not loaded', () => {
   });
 
   it('a workspace whose theme predates materials boots classic: no glass over a chosen theme', () => {
-    const store = memory();
+    const store: KeyValueStore = memory();
     paintResolvedLook(inputs({ workspace: workspaceChoiceOf(meta(serializeTheme(findPreset('dracula')!))) }), 'dark', store, el);
     const fresh: HTMLElement = document.createElement('div');
     bootLook(store, false, fresh);
@@ -104,7 +106,7 @@ describe('before the first paint, with the rules not loaded', () => {
   });
 
   it('a preview is painted but never remembered', () => {
-    const store = memory();
+    const store: KeyValueStore = memory();
     paintResolvedLook(inputs({ previewAppearance: { material: 'glass', strength: 'prism' } }), 'dark', store, el);
     expect(el.dataset.glass).toBe('prism');
     expect(store.getItem(PAINTED_KEY)).toBeNull();
@@ -118,7 +120,7 @@ describe('before the first paint, with the rules not loaded', () => {
   });
 
   it('the workspace is remembered until it has no theme, and a corrupt memory reads as none', () => {
-    const store = memory();
+    const store: KeyValueStore = memory();
     rememberWorkspaceChoice(store, workspaceChoiceOf(meta(serializeTheme(findPreset('nord')!))));
     expect(rememberedWorkspaceChoice(store).savedTheme?.id).toBe('nord');
     rememberWorkspaceChoice(store, workspaceChoiceOf(null));

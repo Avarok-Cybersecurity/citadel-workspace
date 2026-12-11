@@ -14,6 +14,7 @@ import { realEngine } from './engine-rig';
 import { JULY_WEEK, lateRelease, own, standup, VIEWER } from './placement-fixture';
 import { event, utc } from './event-fixture';
 import type { CalendarEngine } from '@/lib/calendar/engine/calendar-engine';
+import type { CalendarEntry } from '@/lib/calendar/store';
 
 const ZONE: string = 'America/New_York';
 const engine: CalendarEngine = realEngine();
@@ -45,8 +46,8 @@ describe('an event that crosses midnight', () => {
   });
 
   it('reads "All day" on a day it runs right through, and an event from midnight still shows its start', () => {
-    const long = own('cal/event/long', event({ id: 'long', title: 'Migration', when: { once: { start_ms: utc('2024-07-15T20:00:00Z'), end_ms: utc('2024-07-17T15:00:00Z') } } }));
-    const midnight = own('cal/event/mid', event({ id: 'mid', title: 'Cutover', when: { once: { start_ms: utc('2024-07-16T04:00:00Z'), end_ms: utc('2024-07-16T05:00:00Z') } } }));
+    const long: CalendarEntry = own('cal/event/long', event({ id: 'long', title: 'Migration', when: { once: { start_ms: utc('2024-07-15T20:00:00Z'), end_ms: utc('2024-07-17T15:00:00Z') } } }));
+    const midnight: CalendarEntry = own('cal/event/mid', event({ id: 'mid', title: 'Cutover', when: { once: { start_ms: utc('2024-07-16T04:00:00Z'), end_ms: utc('2024-07-16T05:00:00Z') } } }));
     const q: GridPlacement = place([long, midnight], week, ZONE, VIEWER, engine);
     expect(chipWords(chipOn(q, '2024-07-15', long.key), ZONE, name).time).toBe('4:00 PM');
     expect(chipWords(chipOn(q, '2024-07-16', long.key), ZONE, name).time).toBe('All day');

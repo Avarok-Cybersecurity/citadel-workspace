@@ -9,6 +9,7 @@
 import type { HslColor, ThemeMode, ThemePalette } from '../theme-types';
 import { BACKDROP_GUARD, BLACK, WHITE, contrast, guarded, hslToRgb, over, type Rgb } from './rgb';
 import { SECOND_HUE, SECOND_SHEEN_SHARE, SHEEN, SHEET_WASH, type StrengthSpec } from './strength-spec';
+import type { BackdropGuard } from '@/lib/theme/material/rgb';
 
 export const AA_TEXT: number = 4.5;
 
@@ -64,7 +65,7 @@ function lowest(texts: readonly HslColor[], surfaces: readonly Rgb[]): number {
 export function worstCase(palette: ThemePalette, mode: ThemeMode, spec: StrengthSpec, a: Opacities, tints: Tints = paletteTints(palette), guardPainted: boolean = true): PairResult[] {
   const hue: number = palette.primary.h;
   const rgb = (key: keyof ThemePalette): Rgb => hslToRgb(palette[key]);
-  const guard = BACKDROP_GUARD[mode];
+  const guard: BackdropGuard = BACKDROP_GUARD[mode];
 
   const chrome: Rgb[] = groundExtremes(palette, spec).map((g: Rgb): Rgb => over(hslToRgb(tints.chrome), a.chrome, g));
   const selected: Rgb[] = chrome.map((c: Rgb): Rgb => over(rgb('primary'), a.selected, c));
@@ -72,7 +73,7 @@ export function worstCase(palette: ThemePalette, mode: ThemeMode, spec: Strength
   const behind: Rgb[] = [WHITE, BLACK, rgb('primary'), rgb('background')].map((c: Rgb): Rgb => (guardPainted ? guarded(c, guard) : c));
   const overContent: Rgb[] = behind.map((b: Rgb): Rgb => over(hslToRgb(tints.over), a.over, b));
 
-  const sheen = SHEEN[mode];
+  const sheen: { top: number; s: number; l: number; alpha: number; } = SHEEN[mode];
   const first: Rgb = tone(hue, sheen.s, sheen.l);
   const second: Rgb = tone(hue + SECOND_HUE, sheen.s, sheen.l);
   const floating: Rgb[] = behind
@@ -80,7 +81,7 @@ export function worstCase(palette: ThemePalette, mode: ThemeMode, spec: Strength
     .flatMap((c: Rgb): Rgb[] => [c, over(first, sheen.alpha * a.sheen, c), over(second, sheen.alpha * a.sheen * SECOND_SHEEN_SHARE, c)])
     .flatMap((c: Rgb): Rgb[] => [c, over(WHITE, sheen.top * a.sheen, c)]);
 
-  const washes = SHEET_WASH[mode].map((w): { color: Rgb; alpha: number } => ({ color: tone(hue + w.hue, w.s, w.l), alpha: w.alpha * a.wash }));
+  const washes: { color: Rgb; alpha: number; }[] = SHEET_WASH[mode].map((w): { color: Rgb; alpha: number } => ({ color: tone(hue + w.hue, w.s, w.l), alpha: w.alpha * a.wash }));
   const page: Rgb = rgb('background');
   const sheet: Rgb[] = [page, ...washes.map((w): Rgb => over(w.color, w.alpha, page)), washes.reduce((acc: Rgb, w): Rgb => over(w.color, w.alpha, acc), page)];
 

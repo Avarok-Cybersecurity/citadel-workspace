@@ -13,6 +13,7 @@ import { firstPaintHtml, firstPaintLook, withFirstPaintDefaults } from '../first
 import { bootLook } from '@/lib/theme/material/boot-look';
 import { DEFAULT_COLOR_MODE, DEFAULT_ROOT_FONT_PX } from '@/lib/first-paint-defaults';
 import { defaultAppearanceSettings } from '@/lib/appearance-settings';
+import type { LookSnapshot } from '@/lib/theme/material/look-snapshot';
 
 describe("the first paint is the app's defaults", () => {
   it("writes the default mode and root font size onto index.html's <html>", () => {
@@ -23,8 +24,8 @@ describe("the first paint is the app's defaults", () => {
 
   it('paints the default look, exactly as boot paints it on a device that remembers nothing', () => {
     const el: HTMLElement = document.createElement('div');
-    const memory = { getItem: (): null => null, setItem: (): void => undefined, removeItem: (): void => undefined };
-    const painted = bootLook(memory, false, el);
+    const memory: { getItem: () => null; setItem: () => void; removeItem: () => void; } = { getItem: (): null => null, setItem: (): void => undefined, removeItem: (): void => undefined };
+    const painted: LookSnapshot = bootLook(memory, false, el);
     const { attributes, declarations } = firstPaintLook();
     expect(attributes).toBe(`data-material="${painted.material}" data-glass="${painted.glass}"`);
     const written: Record<string, string> = Object.fromEntries(declarations.split('; ').map((d: string): [string, string] => [d.slice(0, d.indexOf(':')), d.slice(d.indexOf(':') + 2)]));

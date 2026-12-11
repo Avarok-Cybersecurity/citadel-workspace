@@ -10,6 +10,7 @@ import { toCssValue } from '../hsl';
 import type { DerivedLook, MaterialTokens } from './derive-material';
 import { BACKDROP_GUARD, wrapHue } from './rgb';
 import { SECOND_HUE, SECOND_SHEEN_SHARE, SHEEN, SHEET_WASH, type GroundField, type StrengthSpec } from './strength-spec';
+import type { BackdropGuard } from '@/lib/theme/material/rgb';
 
 const FLAT: string = 'linear-gradient(transparent, transparent)';
 const FLOAT_BLUR: number = 1.2;
@@ -49,8 +50,8 @@ export function groundBase(hue: number, spec: StrengthSpec): HslColor {
 }
 
 function glassVars(t: MaterialTokens, spec: StrengthSpec): Record<string, string> {
-  const guard = BACKDROP_GUARD[t.mode];
-  const sheen = SHEEN[t.mode];
+  const guard: BackdropGuard = BACKDROP_GUARD[t.mode];
+  const sheen: { top: number; s: number; l: number; alpha: number; } = SHEEN[t.mode];
   const guardCss: string = `contrast(${guard.contrast}) brightness(${guard.brightness})`;
   const floatBlur: number = Math.round(spec.blurPx * FLOAT_BLUR);
   const wash: string = SHEET_WASH[t.mode]
@@ -86,7 +87,7 @@ const SOLID_VARS: Readonly<Record<string, string>> = {
 export function materialCssVars(look: DerivedLook): Record<string, string> {
   const t: MaterialTokens | null = look.tokens;
   if (t === null) return {};
-  const shadows = SHADOWS[t.mode];
+  const shadows: Readonly<Record<"chrome" | "float" | "sheet" | "scrim", string>> = SHADOWS[t.mode];
   const solidLight: string = t.mode === 'dark' ? '0 0% 100% / .05' : '0 0% 100% / .8';
   return {
     '--m-a-chrome': num(t.opacities.chrome),

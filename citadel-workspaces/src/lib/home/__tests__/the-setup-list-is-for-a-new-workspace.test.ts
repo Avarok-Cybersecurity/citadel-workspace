@@ -37,7 +37,7 @@ describe('hiding the setup list', () => {
     read: async (key: string): Promise<unknown> => kept.get(key),
     write: async (key: string): Promise<void> => { kept.set(key, true); },
   });
-  const mara = { tenant: 'tidewater.example:12349', cid: 7n };
+  const mara: { tenant: string; cid: bigint; } = { tenant: 'tidewater.example:12349', cid: 7n };
 
   it('is kept, for that account on that server and nobody else', async () => {
     const kept: Map<string, unknown> = new Map();

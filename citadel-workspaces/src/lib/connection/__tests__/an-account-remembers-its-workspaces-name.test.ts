@@ -15,7 +15,7 @@ const session = (username: string, serverAddress: string): StoredSession => ({ u
 function fixture(): { state: ConnectionState; mara: StoredSession; other: StoredSession; store: Mock } {
   const mara: StoredSession = session('mara', 'tidewater.example:12349');
   const other: StoredSession = session('mara', 'harbor.example:12349');
-  const state = { findSession: (username: string, server: string): StoredSession | undefined => [mara, other].find((s: StoredSession): boolean => s.username === username && s.serverAddress === server) } as unknown as ConnectionState;
+  const state: ConnectionState = { findSession: (username: string, server: string): StoredSession | undefined => [mara, other].find((s: StoredSession): boolean => s.username === username && s.serverAddress === server) } as unknown as ConnectionState;
   return { state, mara, other, store: vi.fn(async (): Promise<void> => undefined) };
 }
 

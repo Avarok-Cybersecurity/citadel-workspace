@@ -2,6 +2,7 @@
 import type { ThemeMode, WorkspaceTheme } from '../theme-types';
 import type { DerivedLook } from './derive-material';
 import type { AppearanceChoice, GlassStrength, Material } from './material-types';
+import type { MaterialTokens } from '@/lib/theme/material/derive-material';
 
 export interface ChoiceLabel {
   label: string;
@@ -34,7 +35,7 @@ export function describeLook(theme: WorkspaceTheme, choice: AppearanceChoice, mo
  * asked. Said in the manager rather than left for someone to wonder why Prism looks like Mist.
  */
 export function strengthCaveat(look: DerivedLook): string | null {
-  const t = look.tokens;
+  const t: MaterialTokens | null = look.tokens;
   if (t === null || t.spec === null) return null;
   const { chrome, over, float } = t.opacities;
   if (float >= 1 && chrome >= 0.98) return 'With these colours, glass has to be almost opaque to keep text readable.';
