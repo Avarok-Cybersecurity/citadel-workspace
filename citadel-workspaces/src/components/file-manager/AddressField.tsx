@@ -19,13 +19,15 @@ import { crumbsOf, resolveTypedPath, type Crumb, type PathResolution } from './a
 interface AddressFieldProps {
   tree: RevfsNode | null;
   path: string;
+  /** What the first crumb is called: whose files these are. */
+  storageName: string;
   onOpenFolder: (path: string) => void;
 }
 
 // 34px for a mouse; under a finger the field is 46px so that each crumb in it is a 44px target.
 const FIELD: string = 'flex h-[34px] coarse:h-[46px] min-w-0 flex-1 items-center rounded-[6px] border bg-background';
 
-export function AddressField({ tree, path, onOpenFolder }: AddressFieldProps): JSX.Element {
+export function AddressField({ tree, path, storageName, onOpenFolder }: AddressFieldProps): JSX.Element {
   const [typed, setTyped] = useState<string | null>(null);
   const [notFound, setNotFound] = useState(false);
   const input: RefObject<HTMLInputElement> = useRef<HTMLInputElement>(null);
@@ -64,7 +66,7 @@ export function AddressField({ tree, path, onOpenFolder }: AddressFieldProps): J
     );
   }
 
-  const crumbs: Crumb[] = crumbsOf(path);
+  const crumbs: Crumb[] = crumbsOf(path, storageName);
   const hasMiddle: boolean = crumbs.length > 2;
   const crumb = (c: Crumb, i: number): JSX.Element => {
     const last: boolean = i === crumbs.length - 1;
@@ -82,7 +84,8 @@ export function AddressField({ tree, path, onOpenFolder }: AddressFieldProps): J
           )}
         >
           {i === 0 && <Home className="h-[14px] w-[14px] shrink-0" aria-hidden="true" />}
-          <span className="truncate">{c.name}</span>
+          {/* In a folded path the house alone stands for the top, so the open folder's name has the room. */}
+          <span className={cn('truncate', i === 0 && hasMiddle && 'max-md:sr-only')}>{c.name}</span>
         </button>
       </li>
     );

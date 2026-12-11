@@ -3,15 +3,16 @@
  * switch, with the peer inside P2P), a filter for the open folder, the transfers
  * button and New. Recent comes first: it is where a person goes back to work.
  */
-import { ArrowUpDown, ChevronDown, FolderPlus, History, Plus, Search, Server, Share2, Upload, X } from 'lucide-react';
+import { ArrowUpDown, ChevronDown, FolderPlus, History, Plus, Server, Share2, Upload } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { cn } from '@/lib/utils';
 import type { StorageRef } from '@/lib/file-manager-location';
 import type { OpenableStorage } from './useFileManagerPlace';
 import type { StoragePeer } from './storage-peers';
+import { FolderFilter } from './FolderFilter';
 import { StoragePeerMenuItems } from './StoragePeerMenu';
+import { TransfersCount, transfersLabel, type TransfersControl } from './TransfersCount';
 import type { UploadAvailability } from './upload-refusal';
 
 export interface FileManagerTopBarProps {
@@ -33,7 +34,7 @@ export interface FileManagerTopBarProps {
     /** Offered, disabled with why (this folder), or absent with why (the storage takes no files). */
     upload: UploadAvailability;
   } | null;
-  transfers: { active: number; open: boolean; onToggle: () => void };
+  transfers: TransfersControl;
 }
 
 // 30px for a mouse; under a finger each segment is a 44px target (px: the root font is 14px).
@@ -48,10 +49,10 @@ function StorageSwitch({ storage, peers, peersLoading, peerName, onOpenStorage, 
   const choose = (cid: bigint): void => onOpenStorage({ kind: 'peer', cid });
   const pickerLabel: string = peerName === null ? 'Choose a peer' : `Peer: ${peerName}. Choose another`;
   const menu: JSX.Element = <StoragePeerMenuItems peers={peers} loading={peersLoading} selected={selected} onChoose={choose} />;
-  // Below md the switch's pieces are the bar's own, so the peer picker wraps beside Transfers and New
-  // instead of shrinking beside the segments: at 375px it kept 47px and named the peer "A..".
+  // On a phone the P2P segment is the peer picker (it opens the same menu), and the path under it
+  // starts with the peer's name; a second button for both took a row of its own.
   return (
-    <div className="contents md:flex md:min-w-0 md:items-center md:gap-[8px]">
+    <div className="flex min-w-0 items-center gap-[8px]">
       <div className="inline-flex shrink-0 items-center gap-[4px] rounded-[7px] border border-border bg-background p-[2px]" role="group" aria-label="Show">
         <button type="button" className={cn(SEGMENT, recent ? ON : OFF)} aria-pressed={recent} aria-label="Recently opened" onClick={onOpenRecent} data-testid="storage-recent">
           <History className="h-[14px] w-[14px]" aria-hidden="true" />Recent
@@ -60,7 +61,8 @@ function StorageSwitch({ storage, peers, peersLoading, peerName, onOpenStorage, 
           <DropdownMenuTrigger asChild>
             <button type="button" className={cn(SEGMENT, isP2P ? ON : OFF)} aria-pressed={isP2P} aria-label="P2P Storage, end-to-end encrypted" data-testid="storage-p2p">
               <Share2 className="h-[14px] w-[14px]" aria-hidden="true" />P2P<span className="hidden sm:inline">Storage</span>
-              <span className={cn('rounded-[3px] border px-[4px] text-xs font-semibold', isP2P ? 'border-primary-foreground/60' : 'border-transparent bg-surface')}>E2E</span>
+              <span className={cn('rounded-[3px] border px-[4px] text-xs font-semibold', isP2P ? 'border-primary-foreground/60' : 'border-transparent bg-surface', 'max-md:hidden')}>E2E</span>
+              <ChevronDown className="h-[13px] w-[13px] shrink-0 md:hidden" aria-hidden="true" />
             </button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="start" className="w-[280px]">{menu}</DropdownMenuContent>
@@ -72,7 +74,7 @@ function StorageSwitch({ storage, peers, peersLoading, peerName, onOpenStorage, 
       {isP2P && (
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
-            <Button variant="outline" size="sm" className="h-[32px] min-w-0 max-w-[200px] gap-[6px] px-[10px] text-sm" aria-label={pickerLabel} data-testid="storage-peer-picker">
+            <Button variant="outline" size="sm" className="h-[32px] min-w-0 max-w-[200px] gap-[6px] px-[10px] text-sm max-md:hidden" aria-label={pickerLabel} data-testid="storage-peer-picker">
               <span className="truncate">{peerName ?? 'Choose a peer'}</span>
               <ChevronDown className="h-[14px] w-[14px] shrink-0" aria-hidden="true" />
             </Button>
@@ -86,43 +88,26 @@ function StorageSwitch({ storage, peers, peersLoading, peerName, onOpenStorage, 
 
 export function FileManagerTopBar(props: FileManagerTopBarProps): JSX.Element {
   const { folder, transfers } = props;
-  const transfersLabel: string = transfers.active > 0 ? `Transfers, ${transfers.active} active` : 'Transfers';
   return (
-    <div className="flex flex-wrap items-center gap-x-[12px] gap-y-[8px] border-b border-border bg-card px-[16px] py-[10px]">
+    <div className="flex flex-wrap items-center gap-x-[12px] gap-y-[8px] border-b border-border bg-card px-[16px] py-[10px] max-md:flex-nowrap max-md:gap-x-[8px] max-md:border-b-0 max-md:px-[8px] max-md:pb-0 max-md:pt-[8px]">
       <StorageSwitch storage={props.storage} peers={props.peers} peersLoading={props.peersLoading} peerName={props.peerName} onOpenStorage={props.onOpenStorage} recent={props.recent} onOpenRecent={props.onOpenRecent} />
       {folder && (
-        <div className="relative order-last w-full md:order-none md:ml-auto md:w-[280px] lg:w-[340px]">
-          <Search className="pointer-events-none absolute left-[10px] top-1/2 h-[14px] w-[14px] -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
-          <Input
-            type="search" value={folder.filterText} onChange={(e) => folder.onFilterChange(e.target.value)}
-            placeholder="Filter this folder" aria-label="Filter this folder"
-            className="h-[32px] w-full bg-background pl-[30px] pr-[30px] text-sm"
-          />
-          {folder.filterText && (
-            <button type="button" aria-label="Clear filter" onClick={() => folder.onFilterChange('')}
-              className="absolute right-[4px] top-1/2 grid h-[24px] w-[24px] -translate-y-1/2 place-items-center rounded coarse:right-0 coarse:h-[44px] coarse:w-[44px] text-muted-foreground hover:text-foreground">
-              <X className="h-[13px] w-[13px]" aria-hidden="true" />
-            </button>
-          )}
-        </div>
+        <FolderFilter text={folder.filterText} onChange={folder.onFilterChange} className="max-md:hidden md:ml-auto md:w-[280px] lg:w-[340px]" />
       )}
       <div className="ml-auto flex items-center gap-[8px] md:ml-0">
+        {/* On a phone the folder's own menu has it, where there is a folder (FileManagerPhoneBar). */}
         <Button
-          variant="outline" size="icon" className="relative h-[32px] w-[32px]" onClick={transfers.onToggle}
+          variant="outline" size="icon" className={cn('relative h-[32px] w-[32px]', folder && 'max-md:hidden')} onClick={transfers.onToggle}
           aria-expanded={transfers.open} aria-controls="vfs-transfers"
-          aria-label={transfersLabel} data-testid="vfs-transfers-button"
+          aria-label={transfersLabel(transfers.active)} data-testid="vfs-transfers-button"
         >
           <ArrowUpDown className="h-[15px] w-[15px]" aria-hidden="true" />
-          {transfers.active > 0 && (
-            <span className="absolute -right-[6px] -top-[6px] grid h-[18px] min-w-[18px] place-items-center rounded-full bg-primary px-[4px] text-xs font-bold text-primary-foreground" aria-hidden="true">
-              {transfers.active}
-            </span>
-          )}
+          <TransfersCount active={transfers.active} className="-right-[6px] -top-[6px]" />
         </Button>
         {folder && (
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
-              <Button size="sm" className="h-[32px] gap-[6px] px-[12px] text-sm" data-testid="vfs-new"><Plus className="h-[15px] w-[15px]" aria-hidden="true" />New</Button>
+              <Button size="sm" className="h-[32px] gap-[6px] px-[12px] text-sm" data-testid="vfs-new"><Plus className="h-[15px] w-[15px]" aria-hidden="true" /><span className="max-[374px]:sr-only">New</span></Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end">
               <DropdownMenuItem onSelect={folder.onNewFolder} className="cursor-pointer" data-testid="vfs-new-folder"><FolderPlus className="mr-2 h-4 w-4" aria-hidden="true" />New folder</DropdownMenuItem>

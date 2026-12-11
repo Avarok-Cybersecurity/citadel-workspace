@@ -10,7 +10,6 @@ import type { RevfsNode } from '@/types/revfs-types';
 import { cn } from '@/lib/utils';
 import { baseName } from '@/lib/revfs/tree-queries';
 import { moveDestinations, type MoveDestination } from './move-destinations';
-import { ROOT_LABEL } from './address-bar-model';
 
 interface MoveToDialogProps {
   tree: RevfsNode;
@@ -42,7 +41,7 @@ export function MoveToDialog({ tree, nodes, onMove, onClose }: MoveToDialogProps
                 style={{ paddingLeft: `${12 + d.depth * 16}px` }}
               >
                 {d.path === '/' ? <Home className="h-[14px] w-[14px] shrink-0" aria-hidden="true" /> : <Folder className="h-[14px] w-[14px] shrink-0 text-primary-accent" aria-hidden="true" />}
-                <span className="truncate">{d.path === '/' ? ROOT_LABEL : baseName(d.path)}</span>
+                <span className="truncate">{d.path === '/' ? 'Top folder' : baseName(d.path)}</span>
               </button>
             </li>
           ))}

@@ -16,9 +16,6 @@ export interface Crumb {
   path: string;
 }
 
-/** What the top level is called in the crumbs. */
-export const ROOT_LABEL = 'Root' as const;
-
 function childFolder(parent: RevfsNode, segment: string): RevfsNode | null {
   const folders: RevfsNode[] = (parent.children ?? []).filter((n: RevfsNode): boolean => n.type === 'directory');
   const exact: RevfsNode | undefined = folders.find((n: RevfsNode): boolean => n.name === segment);
@@ -38,10 +35,11 @@ export function resolveTypedPath(tree: RevfsNode, typed: string): PathResolution
   return { ok: true, path: at.path };
 }
 
-export function crumbsOf(path: string): Crumb[] {
+/** The steps to `path`, the first named for the storage itself: "Root" is a word for a disk, not for somebody's files. */
+export function crumbsOf(path: string, storageName: string): Crumb[] {
   const segments: string[] = normalizePath(path).split('/').filter(Boolean);
   return [
-    { name: ROOT_LABEL, path: '/' },
+    { name: storageName, path: '/' },
     ...segments.map((name: string, i: number): Crumb => ({ name, path: '/' + segments.slice(0, i + 1).join('/') })),
   ];
 }

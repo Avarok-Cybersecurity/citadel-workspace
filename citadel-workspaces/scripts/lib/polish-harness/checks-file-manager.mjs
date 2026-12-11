@@ -76,12 +76,12 @@ async function addressBarFits({ page, url, viewport }) {
 }
 
 /**
- * The P2P peer you are browsing is named in full: at 375px the picker was squeezed beside the storage
- * segments to 47px and read "A..", the one place that says whose files these are.
+ * The P2P peer you are browsing is named in full, in the picker or, on a phone, as the path's first step:
+ * at 375px the picker was once squeezed to 47px and read "A..", the one place that says whose files these are.
  */
-async function peerPickerNamesThePeer({ page, url }) {
+async function peerPickerNamesThePeer({ page, url, viewport }) {
   await openScene(page, url, 'file-manager');
-  const name = page.getByTestId('storage-peer-picker').locator('span').first();
+  const name = page.getByTestId(viewport.width < SHEET_BELOW ? 'vfs-breadcrumb-root' : 'storage-peer-picker').locator('span').first();
   const m = await name.evaluate((el) => ({ text: el.textContent, scroll: el.scrollWidth, client: el.clientWidth }));
   assert.ok(m.scroll <= m.client + 1, `the peer picker shows ${m.client}px of "${m.text}", which needs ${m.scroll}px`);
 }
@@ -190,6 +190,27 @@ const touchTargetsInTheFileManager = (scene) => async ({ page, url, viewport }) 
   }
 };
 
+/**
+ * On a phone the files start within 160px of the screen's top, under two rows of controls (there were
+ * five), and the line at the bottom is one line. The filter and the menu hold the rest.
+ */
+async function thePhonesFilesStartHigh({ page, url, viewport }) {
+  if (viewport.width >= SHEET_BELOW) return;
+  await openScene(page, url, 'file-manager');
+  const list = await page.getByRole('group', { name: 'Items in this folder' }).boundingBox();
+  assert.ok(list.y <= 160, `the files start ${Math.round(list.y)}px down`);
+  const strip = await page.getByTestId('vfs-status-strip').boundingBox();
+  assert.ok(strip.height <= 32, `the status line is ${Math.round(strip.height)}px tall: more than one line`);
+  await page.getByTestId('vfs-filter-toggle').click();
+  await page.getByRole('searchbox', { name: 'Filter this folder' }).waitFor({ state: 'visible' });
+  await page.getByTestId('vfs-more').click();
+  const menu = page.getByRole('menu');
+  await menu.waitFor({ state: 'visible' });
+  await settled(page);
+  const box = await menu.boundingBox();
+  assert.ok(inside(box, { x: 0, y: 0, width: viewport.width, height: viewport.height }), `the folder's menu ${JSON.stringify(box)} leaves the screen`);
+}
+
 /** With a mouse the bars are as compact as they were: the storage switch 30px, a crumb 26px, the path field 34px. */
 async function theBarsStayCompactForAMouse({ page, url, viewport }) {
   if (viewport.width < 500) return;
@@ -202,6 +223,7 @@ async function theBarsStayCompactForAMouse({ page, url, viewport }) {
 }
 
 export const FILE_MANAGER_CHECKS = {
+  thePhonesFilesStartHigh,
   theBarsStayCompactForAMouse,
   touchTargetsInTheFileManager: touchTargetsInTheFileManager('file-manager'),
   touchTargetsInTheFileManagerGrid: touchTargetsInTheFileManager('file-manager-grid'),

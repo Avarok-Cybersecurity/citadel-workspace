@@ -24,21 +24,22 @@ export function FileManagerStatusStrip({ connectedPeers, storageName, usedBytes,
   const amount: string = `${formatBytes(usedBytes)} of ${formatBytes(quotaBytes)}`;
   const quotaLabel: string = hostingFor === null ? `${amount} used` : `Hosting ${amount} for ${hostingFor}`;
   return (
-    <div className="flex flex-wrap items-center gap-x-[12px] gap-y-[4px] border-t border-border bg-card px-[16px] py-[6px] text-xs text-muted-foreground" data-testid="vfs-status-strip">
+    <div className="relative flex items-center gap-x-[12px] border-t border-border bg-card px-[16px] py-[6px] text-xs text-muted-foreground" data-testid="vfs-status-strip">
       <span className="flex items-center gap-[6px]">
         <span className={cn('h-[7px] w-[7px] rounded-full', connectedPeers > 0 ? 'bg-success' : 'bg-muted-foreground')} aria-hidden="true" />
         {connectedPeers} {connectedPeers === 1 ? 'peer' : 'peers'} connected
       </span>
-      <span aria-hidden="true">·</span>
-      <span className="min-w-0 truncate">{storageName}</span>
+      {/* On a phone the path's first step says whose files these are. */}
+      <span aria-hidden="true" className="max-md:hidden">·</span>
+      <span className="min-w-0 truncate max-md:hidden">{storageName}</span>
       <span className="ml-auto flex min-w-0 max-w-full items-center gap-[8px]">
         <span
-          className="h-[5px] w-[96px] shrink-0 overflow-hidden rounded-full bg-surface" role="meter"
+          className="h-[5px] w-[96px] shrink-0 overflow-hidden rounded-full bg-surface max-md:absolute max-md:inset-x-0 max-md:-top-px max-md:h-[2px] max-md:w-auto max-md:rounded-none" role="meter"
           aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(percent)} aria-label={quotaLabel}
         >
           <span className={cn('block h-full rounded-full', percent >= 95 ? 'bg-destructive' : percent >= 80 ? 'bg-warning' : 'bg-primary')} style={{ width: `${percent}%` }} />
         </span>
-        <span className="min-w-0">{quotaLabel}</span>
+        <span className="min-w-0 truncate" title={quotaLabel}>{hostingFor === null ? quotaLabel : <>Hosting {amount}<span className="max-md:sr-only"> for {hostingFor}</span></>}</span>
       </span>
     </div>
   );

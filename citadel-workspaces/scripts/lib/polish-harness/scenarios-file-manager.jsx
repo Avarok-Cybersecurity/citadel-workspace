@@ -7,7 +7,7 @@
 import { openersOfNode } from '@/components/file-manager/file-openers';
 import { BUILT_IN_OPENERS } from '@/lib/citadel-apps/openers/built-in-openers';
 import { FileManagerTopBar } from '@/components/file-manager/FileManagerTopBar';
-import { FileManagerAddressBar } from '@/components/file-manager/FileManagerAddressBar';
+import { FolderBar } from '@/components/file-manager/FolderBar';
 import { FileManagerBrowser } from '@/components/file-manager/FileManagerBrowser';
 import { TransfersPanel } from '@/components/file-manager/TransfersPanel';
 import { FileManagerStatusStrip } from '@/components/file-manager/FileManagerStatusStrip';
@@ -41,8 +41,8 @@ const folder = (path, children, at) => ({ name: path.split('/').pop(), type: 'di
 
 const DEEP = '/Designs/Archive/2026 drawings/Bridge revisions';
 const TREE = folder('/', [
-  folder('/Sent Files', [], 1),
-  folder('/Received Files', [], 1),
+  folder('/Sent Files', [], today(8, 0)),
+  folder('/Received Files', [], today(8, 0)),
   folder('/Designs', [folder('/Designs/Archive', [folder('/Designs/Archive/2026 drawings', [folder(DEEP, [
     file(DEEP, 'span-detail-rev-c.dwg', 8_400_000, 'application/acad', ADA_CID, today(9, 12), 'Remote'),
   ], today(9, 0))], today(9, 0))], today(9, 0))], today(8, 30)),
@@ -98,8 +98,8 @@ export function Screen({ path = '/', view = 'list', selected = [], transfers = f
           transfers={{ active: 1, open: transfers, onToggle: NOTHING }}
         />
         {recent}
-        {recent === null && <FileManagerAddressBar
-          tree={TREE} path={path} onOpenFolder={NOTHING} back={path === '/' ? null : NOTHING} up={path === '/' ? null : NOTHING}
+        {recent === null && <FolderBar
+          tree={TREE} path={path} storageName={storageLabel} filter={{ text: filter, onChange: NOTHING }} transfers={{ active: 1, open: transfers, onToggle: NOTHING }} onOpenFolder={NOTHING} back={path === '/' ? null : NOTHING} up={path === '/' ? null : NOTHING}
           countLabel={open ? itemCountLabel(open.children ?? []) : null} sortField="name" sortDirection="asc" onSortChange={NOTHING}
           view={view} onViewChange={NOTHING} onRefresh={NOTHING} refreshLabel={isPeer ? 'Sync with peer' : 'Refresh'}
         />}
