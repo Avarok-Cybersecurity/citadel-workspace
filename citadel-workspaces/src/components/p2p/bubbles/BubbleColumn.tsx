@@ -25,7 +25,7 @@ export function BubbleColumn({ message, isOwn, onRetry, showSenderName, showSend
   const name: string = senderName || 'Unknown';
   return (
     <>
-      {showSenderAvatar && !isOwn && <MemberAvatar username={senderUsername ?? name} name={name} className="h-[28px] w-[28px] text-[11px]" />}
+      {showSenderAvatar && !isOwn && <MemberAvatar username={senderUsername ?? name} name={name} className="h-[28px] w-[28px] text-xs" />}
       <div className={`flex min-w-0 flex-col gap-[4px] ${isOwn ? 'items-end' : 'items-start'}`}>
         {!isOwn && (
           <div className="flex max-w-full items-baseline gap-[8px] leading-[18px]" data-testid="message-who">

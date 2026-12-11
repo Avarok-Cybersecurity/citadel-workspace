@@ -8,7 +8,7 @@
  */
 
 /** One thin line, the same for a place, a space, a person and a group: 36px, 44px on a phone or under a finger. */
-export const ROW_HEIGHT: string = 'h-auto min-h-[36px] gap-[10px] rounded-[9px] py-[4px] pl-[10px] pr-[8px] max-md:min-h-[44px] coarse:min-h-[44px]';
+export const ROW_HEIGHT: string = 'h-auto min-h-[36px] gap-[10px] rounded-[9px] text-base leading-[1.35] py-[4px] pl-[10px] pr-[8px] max-md:min-h-[44px] coarse:min-h-[44px]';
 
 /** The picture column. Anything wider moves the name off the shared edge. */
 export const AVATAR_BOX: string = 'h-[24px] w-[24px] shrink-0 max-md:h-[28px] max-md:w-[28px]';
@@ -34,8 +34,6 @@ export const ACTIONS_PLACE: string = 'absolute right-[4px] top-1/2 -translate-y-
 /** Inside a row it is drawn over: the room it takes. */
 export const ROOM_FOR_ACTIONS: string = 'pr-[32px] coarse:pr-[46px]';
 
-/** A row ending in a count instead: the count's middle stands where the menus' does. */
-export const ENDS_IN_A_COUNT: string = 'pr-[6px] coarse:pr-[12px]';
 
 /** A quiet control in that column: the menus, and the buttons beside the headings. */
 export const QUIET_CONTROL: string = 'inline-flex items-center justify-center rounded-[7px] text-muted-foreground hover:bg-foreground/10 hover:text-foreground data-[state=open]:bg-foreground/10 data-[state=open]:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring';

@@ -59,8 +59,3 @@ export function pluralLevelLabel(types: readonly (NodeEntityType | string)[]): s
 export function levelLabel(node: DomainNode): string {
   return getEntityMetadata(node.entity_type).label;
 }
-
-/** The root's caption: its own level's label, e.g. "Workspace". */
-export function rootLabel(root: DomainNode): string {
-  return levelLabel(root);
-}

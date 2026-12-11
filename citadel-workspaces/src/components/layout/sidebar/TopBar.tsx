@@ -77,7 +77,7 @@ export const TopBar = ({ currentWorkspace }: TopBarProps): JSX.Element => {
     // <header>, not a div: this is the app's banner, and it completes the
     // landmark set alongside <nav> and <main> in AppLayout. Without it a screen
     // reader has no way to jump to the workspace switcher or the user menu.
-    <header data-surface="topbar" data-while-typing="away" className="fixed top-[var(--app-top,0px)] left-0 right-0 h-14 bg-background border-b border-border flex items-center justify-between pr-4 md:pl-4 z-50 md:grid md:grid-cols-[minmax(0,1fr)_minmax(0,420px)_minmax(0,1fr)] md:gap-3">
+    <header data-surface="topbar" data-while-typing="away" className="fixed top-[var(--app-top,0px)] left-0 right-0 h-14 bg-background border-b border-border flex items-center justify-between px-[6px] md:px-[12px] z-50 md:grid md:grid-cols-[minmax(0,1fr)_minmax(0,420px)_minmax(0,1fr)] md:gap-3">
       {/*
         min-w-0 so this group can shrink. Flex children default to
         min-width:auto, meaning they refuse to go narrower than their content —
@@ -102,7 +102,7 @@ export const TopBar = ({ currentWorkspace }: TopBarProps): JSX.Element => {
           // at 375px this one was squeezed to 16px wide — a 40px-tall sliver.
           // On a phone this is THE control that opens navigation, so it is the
           // last thing that should give way.
-          className="shrink-0 text-foreground hover:bg-primary-accent/15 hover:text-foreground mr-4"
+          className="shrink-0 text-foreground hover:bg-foreground/5 hover:text-foreground md:mr-[6px]"
           onClick={toggleSidebar}
           aria-label={isMobile ? 'Toggle navigation menu' : 'Toggle sidebar'}
           title={isMobile ? 'Toggle navigation menu' : 'Toggle sidebar'}
@@ -112,13 +112,13 @@ export const TopBar = ({ currentWorkspace }: TopBarProps): JSX.Element => {
         </Button>
         {/* The PRODUCT mark; the switcher beside it names the WORKSPACE, which an
             admin can call anything. Mark alone, at 26px (so the compact cut): the bar
-            has no room for a lockup beside the switcher. Hidden below `sm` for width. */}
-        <CitadelLogo variant="mark" height={26} className="mr-1 hidden shrink-0 sm:inline-flex" />
+            has no room for a lockup beside the switcher. Hidden on a phone, whose room is the name's. */}
+        <CitadelLogo variant="mark" height={26} className="mr-[4px] hidden shrink-0 md:inline-flex" />
         <WorkspaceSwitcher workspaceName={workspaceName} adminRows={<AdminMenuRows />} />
       </div>
       {/* Search is the middle of three columns from md (centred on the window). shrink-0: the way out never gives way. */}
       <TopBarSearch />
-      <div className="flex items-center space-x-2 flex-shrink-0 md:justify-end">
+      <div className="flex shrink-0 items-center md:justify-end md:gap-[8px]">
         {/* Internal multi-tab state: shown only with Settings -> Advanced -> Dev mode on. */}
         <DevModeOnly><LeaderIndicator /></DevModeOnly><TopBarAgentDownloadChip />
         <NotificationCenter />
@@ -139,7 +139,7 @@ export const TopBar = ({ currentWorkspace }: TopBarProps): JSX.Element => {
               data-testid="user-avatar-button"
             >
               <Avatar className={cn(
-                "h-8 w-8",
+                "h-[34px] w-[34px] border border-border",
                 isAdmin && "ring-2 ring-warning ring-offset-1 ring-offset-background"
               )}>
                 {/* NOT decorative. This avatar is the entire content of the

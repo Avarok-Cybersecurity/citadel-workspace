@@ -15,7 +15,7 @@ import { ITEM_CLASS, useRowItem, useFadeOut, useLeaving } from './tree-motion';
 import { TreeRow } from './TreeRow';
 
 /** A row of the path: as quiet as the box round it. */
-const PATH_ROW: string = 'h-auto gap-[8px] rounded-[8px] py-0 pr-[8px] transition-colors hover:bg-foreground/5 hover:text-foreground [&>svg]:!size-[18px] [&>svg]:text-muted-foreground';
+const PATH_ROW: string = 'h-auto gap-[8px] rounded-[8px] py-0 pr-[8px] text-base leading-[1.35] transition-colors hover:bg-foreground/5 hover:text-foreground [&>svg]:!size-[18px] [&>svg]:text-muted-foreground';
 
 /** Into the box, one step for the first level and a little for each after it. */
 const PATH_INDENT: { root: number; first: number; step: number } = { root: 9, first: 25, step: 6 };
