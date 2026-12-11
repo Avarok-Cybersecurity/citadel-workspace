@@ -44,7 +44,7 @@ async function phoneName(open, query, pointer, least, label, check) {
   // scrollWidth is whole pixels, rounded up.
   const { width, natural } = await heading.evaluate((el) => ({ width: el.getBoundingClientRect().width, natural: el.scrollWidth }));
   check(width >= Math.min(natural - 1, least), `${label}: the room's name has ${Math.round(width)}px (its whole ${natural}px, or ${least}px)`);
-  check(await page.getByTestId('avatar-group').isVisible(), `${label}: the member count is shown`);
+  check(await page.getByTestId('office-header-trail').getByTestId('avatar-group').isVisible(), `${label}: the member count is shown`);
   const trail = await box(page.getByTestId('office-header-trail'));
   const actions = await box(page.getByTestId('office-header-actions'));
   const sideways = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
