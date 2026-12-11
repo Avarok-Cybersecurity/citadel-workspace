@@ -105,6 +105,7 @@ export class WorkspaceService implements ProtocolSender {
   public getThreadMessages(gId: string, parentId: string): Promise<void> { return messaging.getThreadMessages(this, gId, parentId); }
   public reactGroupMessage(gId: string, mId: string, emoji: string, on: boolean): Promise<void> { return signals.reactGroupMessage(this, gId, mId, emoji, on); }
   public markGroupRead(gId: string, uptoId: string, member: string): Promise<void> { return signals.markGroupRead(this, gId, uptoId, member); }
+  public withdrawGroupRead(gId: string, member: string): Promise<void> { return signals.withdrawGroupRead(this, gId, member); }
   public groupTyping(gId: string): Promise<void> { return signals.groupTyping(this, gId); }
   public updateUserProfile(update: messaging.ProfileUpdate): Promise<void> { return messaging.updateUserProfile(this, update); }
 

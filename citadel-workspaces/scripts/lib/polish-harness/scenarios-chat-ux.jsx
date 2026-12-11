@@ -68,6 +68,7 @@ const io = {
     groupMessagingManager.handleReactionChanged(CHANNEL, messageId, { emoji, reactorCid: SELF.cid, at: Date.now(), active: on });
   },
   markRead: async () => {},
+  withdrawRead: async () => {},
   typing: async () => {},
   share: async () => {},
   onDocumentActivity: () => () => {},

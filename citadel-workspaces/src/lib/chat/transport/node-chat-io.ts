@@ -37,6 +37,8 @@ export interface NodeChatIO {
   react(messageId: string, emoji: string, on: boolean): Promise<void>;
   /** Resolves once the server holds `member`'s cursor at `uptoMessageId`. */
   markRead(uptoMessageId: string, member: string): Promise<void>;
+  /** Resolves once the server no longer holds `member`'s cursor (receipts were turned off). */
+  withdrawRead(member: string): Promise<void>;
   typing(): Promise<void>;
   /** Posts the message that shares the live document `documentId`, titled `title`. */
   share(documentId: string, title: string): Promise<void>;
@@ -97,6 +99,7 @@ export function nodeChatIO(groupId: string, nodeId: string): NodeChatIO {
     focus: (): (() => void) => markChannelOpen(groupId),
     react: (messageId: string, emoji: string, on: boolean): Promise<void> => WorkspaceService.reactGroupMessage(groupId, messageId, emoji, on),
     markRead: (uptoMessageId: string, member: string): Promise<void> => WorkspaceService.markGroupRead(groupId, uptoMessageId, member),
+    withdrawRead: (member: string): Promise<void> => WorkspaceService.withdrawGroupRead(groupId, member),
     typing: (): Promise<void> => WorkspaceService.groupTyping(groupId),
     share: (documentId: string, title: string): Promise<void> =>
       WorkspaceService.sendGroupMessage(groupId, title, { LiveDocument: { document_id: documentId } }),

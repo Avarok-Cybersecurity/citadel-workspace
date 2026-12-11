@@ -52,6 +52,7 @@ const io = {
   focus: () => () => {},
   react: async () => {},
   markRead: async () => {},
+  withdrawRead: async () => {},
   typing: async () => {},
   share: async () => {},
   onDocumentActivity: () => () => {},
