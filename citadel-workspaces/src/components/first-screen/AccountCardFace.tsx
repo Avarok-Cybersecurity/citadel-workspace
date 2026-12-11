@@ -21,8 +21,10 @@ interface AccountCardFaceProps {
   unread: number;
 }
 
-/** The card's own box: the whole of it is the control. 64px, 68px where there is a finger. */
-export const ACCOUNT_CARD: string = 'flex w-full min-h-[64px] items-center gap-[12px] rounded-[14px] border border-border bg-card px-[14px] py-[12px] text-left text-foreground shadow-sm transition-colors hover:border-primary-accent/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring max-md:min-h-[68px]';
+/** The card's own box. */
+export const CARD_BOX: string = 'w-full rounded-[14px] border border-border bg-card text-foreground shadow-sm transition-colors hover:border-primary-accent/60';
+/** What opens the account: the whole card, or all of it up to a live session's sign-out. 64px tall, 68px where there is a finger. */
+export const CARD_CONTROL: string = 'flex w-full min-w-0 flex-1 min-h-[64px] items-center gap-[12px] rounded-[14px] px-[14px] py-[12px] text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring max-md:min-h-[68px]';
 
 export function AccountCardFace({ server, workspace, person, state, unread }: AccountCardFaceProps): JSX.Element {
   const title: string = workspace ?? server;
@@ -44,7 +46,8 @@ export function AccountCardFace({ server, workspace, person, state, unread }: Ac
           {state === 'in' ? 'Signed in' : 'Signed out'}
         </span>
       )}
-      <ArrowRight className="h-[18px] w-[18px] shrink-0" aria-hidden="true" />
+      {/* A live session's card ends in its sign-out instead: two arrows side by side said nothing. */}
+      {state !== 'in' && <ArrowRight className="h-[18px] w-[18px] shrink-0" aria-hidden="true" />}
     </>
   );
 }

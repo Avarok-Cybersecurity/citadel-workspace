@@ -93,9 +93,10 @@ export function FirstScreen({ accounts, onSignIn, onSignInAs, onCreateAccount }:
         <LazyAgentDownloadChip store={BROWSER_ONBOARDING_STORE} />
       </div>
 
-      <footer className="mt-auto flex flex-wrap items-center justify-center gap-x-[18px] gap-y-[4px]">
-        <LegalLinks className="[&_a]:text-[12px] [&_ul]:justify-center [&_ul]:gap-x-[18px]" />
-        <Link to={ROUTE_PATHS.deviceSettings} data-testid="device-settings-link" className="inline-flex min-h-[44px] items-center text-[12px] text-muted-foreground underline underline-offset-4 hover:text-foreground">
+      {/* On a phone, two even columns: wrapped and centred, the six of them fell into ragged rows of three, two and one. */}
+      <footer className="mt-auto grid grid-cols-[auto_auto] justify-center gap-x-[28px] md:flex md:gap-x-[18px]">
+        <LegalLinks className="contents [&_a]:text-[12px] [&_ul]:contents" />
+        <Link to={ROUTE_PATHS.deviceSettings} data-testid="device-settings-link" className="inline-flex min-h-[44px] items-center text-[12px] text-muted-foreground underline-offset-4 hover:text-foreground hover:underline">
           Settings for this device
         </Link>
       </footer>

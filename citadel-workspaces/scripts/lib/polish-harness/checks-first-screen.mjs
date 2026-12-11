@@ -86,6 +86,38 @@ async function aNewDeviceHasAHeadlineAndTwoButtons({ page, url }) {
   await axeIsClean(page, 'a new device');
 }
 
+/**
+ * A live session's sign-out is its own 44px control inside the card: always drawn, touching neither the
+ * card's edge nor what opens the workspace. It was a 14px dot straddling the corner, over the card.
+ */
+async function signingOutIsNeverHitByAccident({ page, url }) {
+  await page.goto(at(url, 3));
+  const out = page.getByTestId('disconnect-button-mara');
+  await out.waitFor();
+  await settled(page);
+  const card = await page.getByTestId('session-icon-mara').boundingBox();
+  const open = await page.getByTestId('session-button-mara').boundingBox();
+  const b = await out.boundingBox();
+  assert.ok(b.width >= 43.5 && b.height >= 43.5, `the sign-out is ${Math.round(b.width)}x${Math.round(b.height)}`);
+  assert.ok(b.x > card.x && b.y >= card.y && b.x + b.width <= card.x + card.width && b.y + b.height <= card.y + card.height, 'the sign-out hangs over the edge of its card');
+  assert.ok(open.x + open.width <= b.x + 0.5, `the sign-out covers ${Math.round(open.x + open.width - b.x)}px of what opens the workspace`);
+  assert.equal(await out.evaluate((el) => Number(getComputedStyle(el).opacity)), 1, 'the sign-out is hidden until a pointer finds it');
+}
+
+/** The footer's links stand in even rows: as many in each but the last, none further apart than another. */
+async function theFootersLinksAreEven({ page, url, viewport }) {
+  await page.goto(at(url, 0));
+  await page.getByRole('heading', { level: 1 }).waitFor();
+  await settled(page);
+  const boxes = await page.locator('footer a').evaluateAll((links) => links.map((a) => { const { top, left } = a.getBoundingClientRect(); return { top: Math.round(top), left: Math.round(left) }; }));
+  const rows = [...new Set(boxes.map((b) => b.top))].sort((a, b) => a - b);
+  const sizes = rows.map((top) => boxes.filter((b) => b.top === top).length);
+  assert.ok(sizes.every((n) => n === sizes[0]), `the links are in rows of ${sizes.join(', ')}`);
+  const steps = rows.slice(1).map((top, i) => top - rows[i]);
+  assert.ok(steps.every((step) => step === steps[0]), `the rows are ${steps.join(', ')}px apart`);
+  if (viewport.width < PHONE) assert.equal(new Set(boxes.map((b) => b.left)).size, sizes[0], 'the columns do not line up');
+}
+
 /** The keyboard reaches a card, opens it with Enter, and every card shows where focus is. */
 async function theCardsAreWalkedByKeyboard({ page, url }) {
   await page.goto(at(url, 2));
@@ -94,14 +126,11 @@ async function theCardsAreWalkedByKeyboard({ page, url }) {
   await page.getByTestId('session-button-mara').focus();
   const ring = await page.evaluate(() => { const s = getComputedStyle(document.activeElement); return s.boxShadow !== 'none' || s.outlineStyle !== 'none'; });
   assert.ok(ring, 'a focused card shows no focus ring');
-  // Its own sign-out comes next, shown once it has the focus; then the next account's card.
+  // Its own sign-out comes next, then the next account's card.
   await page.keyboard.press(tab);
   assert.equal(await page.evaluate(() => document.activeElement?.getAttribute('data-testid')), 'disconnect-button-mara');
-  // It fades in (200ms): measured once the fade is over.
-  const shown = await page.waitForFunction(() => Number(getComputedStyle(document.activeElement).opacity) === 1, undefined, { timeout: 3000 }).then(() => true, () => false);
-  assert.ok(shown, `the focused sign-out control stays at opacity ${await page.evaluate(() => getComputedStyle(document.activeElement).opacity)}`);
   await page.keyboard.press(tab);
   assert.equal(await page.evaluate(() => document.activeElement?.getAttribute('data-testid')), 'saved-account-mara.lindqvist');
 }
 
-export const FIRST_SCREEN_CHECKS = { aDeviceWithAccountsIsWelcomedBack, aNewDeviceHasAHeadlineAndTwoButtons, theCardsAreWalkedByKeyboard };
+export const FIRST_SCREEN_CHECKS = { aDeviceWithAccountsIsWelcomedBack, aNewDeviceHasAHeadlineAndTwoButtons, theCardsAreWalkedByKeyboard, signingOutIsNeverHitByAccident, theFootersLinksAreEven };

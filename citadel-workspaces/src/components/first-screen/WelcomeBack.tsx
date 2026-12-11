@@ -9,8 +9,9 @@ import { OrphanSessionIcon } from '@/components/OrphanSessionIcon';
 import { DisconnectConfirmModal } from '@/components/DisconnectConfirmModal';
 import { DisconnectLoadingModal } from '@/components/LoadingModal';
 import { LazyTakeoverSignIn as TakeoverSignIn } from '@/components/LazyTakeoverSignIn';
+import { cn } from '@/lib/utils';
 import type { SavedAccountCard } from '@/lib/first-screen/saved-accounts';
-import { ACCOUNT_CARD, AccountCardFace } from './AccountCardFace';
+import { AccountCardFace, CARD_BOX, CARD_CONTROL } from './AccountCardFace';
 import type { FirstScreenAccounts } from './use-first-screen-accounts';
 
 interface WelcomeBackProps {
@@ -43,7 +44,7 @@ export function WelcomeBack({ accounts, onSignIn }: WelcomeBackProps): JSX.Eleme
         {saved.map((account: SavedAccountCard) => (
           <li key={`${account.server}/${account.username}`}>
             {/* Named with what the card shows first, then what pressing it does. */}
-            <button type="button" className={ACCOUNT_CARD} onClick={(): void => onSignIn(account.username, account.server)} aria-label={`${account.workspace === null ? '' : `${account.workspace}, `}${account.server}, ${account.person}${account.state === 'out' ? ', signed out' : ''}: sign in`} data-testid={`saved-account-${account.username}`}>
+            <button type="button" className={cn(CARD_BOX, CARD_CONTROL)} onClick={(): void => onSignIn(account.username, account.server)} aria-label={`${account.workspace === null ? '' : `${account.workspace}, `}${account.server}, ${account.person}${account.state === 'out' ? ', signed out' : ''}: sign in`} data-testid={`saved-account-${account.username}`}>
               <AccountCardFace server={account.server} workspace={account.workspace} person={account.person} state={account.state} unread={0} />
             </button>
           </li>

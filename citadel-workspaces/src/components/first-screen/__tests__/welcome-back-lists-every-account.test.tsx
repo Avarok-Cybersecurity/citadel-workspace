@@ -73,7 +73,7 @@ describe('Welcome back', () => {
     const handleDisconnect: Mock = vi.fn();
     show(accounts({ handleDisconnect }, 3));
     expect(screen.getByTestId('session-button-mara')).toHaveTextContent('3 unread');
-    await userEvent.click(screen.getByRole('button', { name: 'Disconnect from mara as mara' }));
+    await userEvent.click(screen.getByRole('button', { name: /^Sign out of mara as / }));
     expect(handleDisconnect).toHaveBeenCalledWith(MARA);
   });
 
