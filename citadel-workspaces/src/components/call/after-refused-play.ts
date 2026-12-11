@@ -1,7 +1,8 @@
 import { toast } from 'sonner';
+import { isCallStageMounted, soundAwaitsTap } from './call-stage-presence';
 import { debugLog } from '@/lib/debug-config';
 
-const TAP_TO_HEAR: string = 'Tap anywhere to hear the call';
+export const TAP_TO_HEAR: string = 'Tap anywhere to hear the call';
 const TOAST_ID: string = 'call-sound-blocked';
 /** What a browser counts as the person's touch. */
 const GESTURES: readonly ['pointerup', 'keydown'] = ['pointerup', 'keydown'] as const;
@@ -17,12 +18,15 @@ export function afterRefusedPlay(element: HTMLMediaElement, refusal: unknown): (
 
   const stop = (): void => {
     for (const gesture of GESTURES) document.removeEventListener(gesture, retry, true);
+    soundAwaitsTap.set(false);
     toast.dismiss(TOAST_ID);
   };
   function retry(): void {
     element.play().then(stop, (error: unknown): void => debugLog('Call', 'call sound is still refused', error));
   }
   for (const gesture of GESTURES) document.addEventListener(gesture, retry, true);
-  toast(TAP_TO_HEAR, { id: TOAST_ID, duration: Infinity });
+  soundAwaitsTap.set(true);
+  // With the call's own surface on screen the line is in it (CallStage): a toast there lay on the page's buttons.
+  if (!isCallStageMounted()) toast(TAP_TO_HEAR, { id: TOAST_ID, duration: Infinity });
   return stop;
 }

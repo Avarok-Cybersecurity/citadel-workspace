@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useContext, useEffect, type ReactNode } from 'react';
 // What gives way while someone types on a phone. Here, with the shell it restyles: every page that has the shell has the rule.
 import '@/styles/keyboard.css';
 import { useRememberLocation } from './use-remember-location';
@@ -19,6 +19,7 @@ import { PageChangeFocusTarget } from "./page-change-focus-target";
 import { followPageGroupChatMembership } from "@/lib/citadel-apps/page-group-chat-membership";
 import { MobileDrawerHeader } from "./MobileDrawerHeader";
 import { DrawerWorkspaceName } from './DrawerWorkspaceName';
+import { WorkspaceNoticeContext } from './workspace-notice';
 
 interface AppLayoutProps {
   children: React.ReactNode;
@@ -32,6 +33,7 @@ export const AppLayout = ({ children }: AppLayoutProps): JSX.Element => {
   // A peer group's app installs follow who is in the group (group-chat-membership.ts). Here, not
   // in WorkspaceApp: this layout is off the landing page's critical path, and is mounted for exactly
   // the signed-in pages whose sessions hear about group members.
+  const notice: ReactNode = useContext(WorkspaceNoticeContext);
   useEffect(() => followPageGroupChatMembership(), []);
 
   return (
@@ -97,9 +99,10 @@ export const AppLayout = ({ children }: AppLayoutProps): JSX.Element => {
           // The offline banner is `fixed`, so it takes no space and would cover
           // the first ~36px of this pane — it publishes its measured height and
           // both panes make room. Measured, not hardcoded: the copy wraps to two
-          // lines at 375px.
-          className="flex-1 pt-[calc(3.5rem+var(--offline-banner-height,0px))] pl-0 overflow-x-hidden overflow-y-auto h-full focus:outline-none"
+          // lines at 375px. A workspace notice is a row above the page, which takes what is left.
+          className="has-[>[data-notice]]:flex has-[>[data-notice]]:flex-col [&:has(>[data-notice])>:not([data-notice])]:min-h-0 [&:has(>[data-notice])>:not([data-notice])]:flex-1 flex-1 pt-[calc(3.5rem+var(--offline-banner-height,0px))] pl-0 overflow-x-hidden overflow-y-auto h-full focus:outline-none"
         >
+          {notice}
           {children}
         </main>
       </div>

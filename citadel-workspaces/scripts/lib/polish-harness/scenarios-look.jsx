@@ -52,7 +52,7 @@ const STATE = workspaceState({
 const ROSTER = { members: [], isLoadingMembers: false, membersUnavailable: false, membersHidden: false };
 
 /** A space's page as the app draws it: the shell, the page layout with its header bar, and the chat filling the rest. */
-function SpacePage() {
+export function SpacePage({ children = <div className="h-full min-h-0"><NodeChatPane /></div> }) {
   return (
     <MemoryRouter initialEntries={['/workspace']}>
       <WorkspaceProvider state={STATE}>
@@ -61,7 +61,7 @@ function SpacePage() {
             <TooltipProvider>
               <AppLayout>
                 <OfficeLayout title="Engine room" nodeId={null} roster={ROSTER} isEditing={false} onEditToggle={NOTHING} canEdit>
-                  <div className="h-full min-h-0"><NodeChatPane /></div>
+                  {children}
                 </OfficeLayout>
               </AppLayout>
             </TooltipProvider>
@@ -107,7 +107,7 @@ const SHARED_CALL = { ...CALL, participants: new Map([[2n, { ...CALL.participant
  * touches a harness page, so the remote tiles would stay blank. The feeds here carry no sound; each
  * video is muted and started by hand, which changes nothing a tile draws.
  */
-function CallInProgress({ sharing }) {
+export function CallInProgress({ sharing, children = null }) {
   const [streams, setStreams] = useState(null);
   useEffect(() => {
     const mine = brightStream('#ffffff', '#f4f4f4');
@@ -133,6 +133,7 @@ function CallInProgress({ sharing }) {
           remoteScreenStreams={sharing ? new Map([[2n, streams.screen]]) : undefined}
           onToggleMic={NOTHING} onToggleCamera={NOTHING} onToggleScreenShare={NOTHING} onLeave={NOTHING} />
       )}
+      {streams !== null && children}
       <div style={{ height: '100vh' }}><NodeChatPane /></div>
     </div>
   );

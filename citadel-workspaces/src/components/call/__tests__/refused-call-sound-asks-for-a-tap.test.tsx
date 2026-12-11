@@ -9,6 +9,7 @@ const { toast } = vi.hoisted(() => ({ toast: Object.assign(vi.fn(), { dismiss: v
 vi.mock('sonner', () => ({ toast }));
 
 import { CallAudioHost } from '../CallAudioHost';
+import { registerCallStage, soundAwaitsTap } from '../call-stage-presence';
 import { CallContext, type CallContextValue } from '@/lib/call/call-context';
 
 const PEER: bigint = 42n;
@@ -39,6 +40,17 @@ describe('remote call sound the browser refuses to start', () => {
     await act(async () => { fireEvent.pointerUp(document.body); });
     expect(play).toHaveBeenCalledTimes(2);
     expect(toast.dismiss).toHaveBeenCalledTimes(1);
+  });
+
+  it('leaves the words to the call\'s own surface while that is on screen', async () => {
+    play.mockRejectedValueOnce(new DOMException('', 'NotAllowedError')).mockResolvedValue(undefined);
+    const leave: () => void = registerCallStage();
+    host();
+    await vi.waitFor(() => expect(soundAwaitsTap.get()).toBe(true));
+    expect(toast).not.toHaveBeenCalled();
+    await act(async () => { fireEvent.pointerUp(document.body); });
+    expect(soundAwaitsTap.get()).toBe(false);
+    leave();
   });
 
   it('asks nothing when sound plays, and stops asking when the call ends', async () => {

@@ -28,7 +28,7 @@ const message = (id, sender, name, content, minutes, extra) => ({
 const MESSAGES = [
   message('g1', 'ada', 'Ada Lovelace', 'Morning all. The analytical engine notes are in the shared folder.', 0, {}),
   message('g2', 'grace', 'Grace Hopper', 'Thanks Ada. There is a very long identifier in section four: a-very-long-unbroken-token-that-must-wrap-inside-the-bubble-and-not-push-the-layout.', 2, {}),
-  message('s1', 'system', 'System', 'Grace Hopper joined the room', 3, { message_type: 'System' }),
+  message('s1', 'system', 'System', 'Grace Hopper joined the space', 3, { message_type: 'System' }),
   message('g3', 'me', 'Me', 'Sounds good. I will **review** after.', 5, { message_type: 'Markdown', reply_to: 'g1' }),
   message('g4', 'me', 'Me', 'One more thing: can someone check the build?', 6, {
     reactions: [{ emoji: '👍', reactorCid: 2n, at: 1, active: true }],
