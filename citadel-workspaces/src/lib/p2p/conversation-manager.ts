@@ -196,28 +196,27 @@ export class ConversationManager {
    *
    * A conversation already held keeps its window: the loader used to replace it with an empty one,
    * so a resync emptied every chat that had appeared since the page loaded.
+   *
+   * A failure is thrown, not logged and dropped: dropped, a refused first load counted as loaded,
+   * and the account showed no conversations until the socket next reconnected (reset-conversations.ts).
    */
   public async loadFromStorage(): Promise<void> {
-    try {
-      const metadataList: ConversationMetadata[] = await messagePaginationStore.loadAllMetadata();
+    const metadataList: ConversationMetadata[] = await messagePaginationStore.loadAllMetadata();
 
-      for (const metadata of metadataList) {
-        const held: P2PConversation | undefined = this.cache.conversations.get(metadata.peerCid);
-        this.cache.conversations.set(metadata.peerCid, {
-          peerCid: metadata.peerCid,
-          peerUsername: metadata.peerUsername ?? held?.peerUsername,
-          messages: held?.messages ?? [],
-          lastMessageIndex: metadata.lastMessageIndex,
-          unreadCount: metadata.unreadCount,
-          totalMessageCount: metadata.totalMessageCount,
-          newestMessageTimestamp: metadata.newestMessageTimestamp,
-          typing: held?.typing ?? false,
-          lastTypingUpdate: held?.lastTypingUpdate ?? 0,
-          presence: held?.presence ?? { status: MessagingLayerType.Offline, lastUpdate: 0 }
-        });
-      }
-    } catch (error) {
-      debugLog('ConversationManager', 'Failed to load cached messages:', error);
+    for (const metadata of metadataList) {
+      const held: P2PConversation | undefined = this.cache.conversations.get(metadata.peerCid);
+      this.cache.conversations.set(metadata.peerCid, {
+        peerCid: metadata.peerCid,
+        peerUsername: metadata.peerUsername ?? held?.peerUsername,
+        messages: held?.messages ?? [],
+        lastMessageIndex: metadata.lastMessageIndex,
+        unreadCount: metadata.unreadCount,
+        totalMessageCount: metadata.totalMessageCount,
+        newestMessageTimestamp: metadata.newestMessageTimestamp,
+        typing: held?.typing ?? false,
+        lastTypingUpdate: held?.lastTypingUpdate ?? 0,
+        presence: held?.presence ?? { status: MessagingLayerType.Offline, lastUpdate: 0 }
+      });
     }
   }
 }
