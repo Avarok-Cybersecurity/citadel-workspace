@@ -11,7 +11,7 @@ import type { SignInMode } from '../useLoginHandler';
 
 export type PasskeyAction = 'key-first' | 'password-then-key';
 
-export const PASSWORD_THEN_KEY: string = "Enter your password; you'll then touch your key.";
+export const PASSWORD_THEN_KEY: string = "Enter your password. If your account asks for a key, you'll touch it next.";
 
 export function passkeyAction(account: string, hints: readonly SignInHint[]): PasskeyAction {
   return hints.some((hint: SignInHint) => hint.username === account && hint.keyFirst) ? 'key-first' : 'password-then-key';

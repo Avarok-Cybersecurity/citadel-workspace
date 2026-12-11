@@ -22,12 +22,14 @@ import type { SignInFactors } from '@/lib/sign-in/types';
 import { readAgentAccounts, type AgentAccount } from '@/lib/admission/account-servers';
 import { askStoredAccounts } from '@/lib/stored-accounts';
 import { requireSignInServer } from '@/lib/sessions/sign-in-server';
+import { isRefusedDevice } from '@/lib/sign-in/refused-device';
 import { connectRefusal } from '@/lib/connection/connect-refusal';
 import { joinLiveSession } from '@/lib/sessions/join-live-session';
 import { browserAttach, joinWithProof, type JoinProof } from '@/lib/sessions/attach-session';
 
 export type LoginResult =
-  | { kind: 'signed-in'; cid: bigint; messagingReady: boolean; serverAddress: string }
+  /** keyAsked: whether the server asked this window for a security key. */
+  | { kind: 'signed-in'; cid: bigint; messagingReady: boolean; serverAddress: string; keyAsked: boolean }
   /** An existing session was claimed instead; the redirect has already run. */
   | { kind: 'redirected' };
 
@@ -74,7 +76,8 @@ export async function loginWithPassword(
   const requestId: `${string}-${string}-${string}-${string}-${string}` = crypto.randomUUID();
   const outcomePromise: Promise<ConnectOutcome> = awaitConnectOutcome(requestId, CONNECT_TIMEOUT_MS);
   // A PasswordAndKey or KeyOnly account asks this window for a touch mid-Connect.
-  const unwatch: () => void = watchKeyChallenges(requestId);
+  const unwatch: () => boolean = watchKeyChallenges(requestId);
+  let keyAsked: boolean = false;
 
   // The settings the user actually chose, not the defaults: `auth-operations`
   // fills `undefined` with `getDefaultSecuritySettings()`, so every choice made
@@ -92,7 +95,7 @@ export async function loginWithPassword(
     }
     outcome = await outcomePromise;
   } finally {
-    unwatch();
+    keyAsked = unwatch();
   }
 
   if (outcome.kind === 'already-active') {
@@ -103,7 +106,7 @@ export async function loginWithPassword(
     return { kind: 'redirected' };
   }
   if (outcome.kind === 'failed') {
-    if (outcome.reasonCode !== null) throw connectRefusal(outcome, username);
+    if (outcome.reasonCode !== null || isRefusedDevice(outcome.message)) throw connectRefusal(outcome, username);
     if (!isConnectAlreadyInProgress(outcome.message)) throw new Error(outcome.message);
     if (outcome.cid && outcome.cid !== 0n) {
       const { serverAddress } = await labelFor(outcome.cid);
@@ -121,5 +124,5 @@ export async function loginWithPassword(
   const cid: bigint = outcome.cid;
   const { serverAddress } = await activateSession(cid, username, chosenSettings, storedSession);
   // The agent hosts the account's messaging: nothing in this window can fail to start it.
-  return { kind: 'signed-in', cid, messagingReady: true, serverAddress };
+  return { kind: 'signed-in', cid, messagingReady: true, serverAddress, keyAsked };
 }

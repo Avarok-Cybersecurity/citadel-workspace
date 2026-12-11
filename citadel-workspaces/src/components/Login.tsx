@@ -219,7 +219,7 @@ export function Login({ onNext, onCancel, initialUsername, notice, scope: scoped
                   </>
                 )}
               </Button>
-              <Button type="button" variant="link" className="w-full min-h-[44px]" onClick={() => setWithDevice(true)} data-testid="login-with-device">
+              <Button type="button" variant={h.offerDevice ? 'outline' : 'link'} className="w-full min-h-[44px]" onClick={() => setWithDevice(true)} data-testid="login-with-device" data-offered={h.offerDevice}>
                 {SIGN_IN_WITH_DEVICE}
               </Button>
             </CardFooter>

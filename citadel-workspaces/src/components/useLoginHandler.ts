@@ -11,6 +11,7 @@ import { getUserFriendlyErrorMessage, getErrorTitle } from "@/lib/error-messages
 import { redirectToExistingSession } from './login-session-redirect';
 import { loginWithPassword, type LoginResult } from './login-with-password';
 import { SignInServerRefusal } from '@/lib/sessions/sign-in-server';
+import { RefusedDevice } from '@/lib/sign-in/refused-device';
 import { JoinRefused } from '@/lib/sessions/join-live-session';
 import { passkeysAvailableHere } from '@/lib/passkey';
 import type { SignInFactors } from '@/lib/sign-in/types';
@@ -66,6 +67,8 @@ export interface LoginHandler {
   // makes the hook's own state harder to use than useState's.
   setSecuritySettings: React.Dispatch<React.SetStateAction<SecuritySettingsState>>;
   handleLogin: (e: React.FormEvent) => Promise<void>;
+  /** The last sign-in failed because this device does not hold the account: another device can add it. */
+  offerDevice: boolean;
   /** Which field to mark, so the message lands on the control it is about. */
   invalidField: LoginField | null;
   /** Sign in as `account` with a security key alone. */
@@ -87,6 +90,7 @@ export function useLoginHandler({ onNext, initialUsername, initialServer, moveHe
   const [error, setError] = useState<string | null>(null);
   /** The field a refused submit pointed at, so the form can mark it invalid. */
   const [invalidField, setInvalidField] = useState<LoginField | null>(null);
+  const [offerDevice, setOfferDevice] = useState<boolean>(false);
   const action: AgentAction = useAgentAction();
   const [securitySettings, setSecuritySettings] =
     useState<SecuritySettingsState>(DEFAULT_SECURITY_SETTINGS);
@@ -113,13 +117,15 @@ export function useLoginHandler({ onNext, initialUsername, initialServer, moveHe
   const reportFailure = (err: unknown): void => {
     // A human check that was missing or failed is shown on the check itself.
     if (admission.settle(err)) return;
+    setOfferDevice(err instanceof RefusedDevice || (err instanceof SignInServerRefusal && err.reason === 'no_such_account'));
+    if (err instanceof RefusedDevice) { setInvalidField('username'); setError(err.message); return; }
     if (err instanceof SignInServerRefusal) { setInvalidField('username'); setError(err.message); return; }
     if (err instanceof JoinRefused) { setInvalidField('password'); setError(err.message); return; }
     setError(getUserFriendlyErrorMessage(err));
     toast({ variant: "destructive", title: getErrorTitle(err), description: getUserFriendlyErrorMessage(err) });
   };
 
-  const begin = (): void => { setError(null); setInvalidField(null); };
+  const begin = (): void => { setError(null); setInvalidField(null); setOfferDevice(false); };
   /** This attempt's human-check token; false when the check is still to be done. */
   const admit = (): string | null | false => { const t: string | null | 'missing' = admission.take(); return t === 'missing' ? false : t; };
 
@@ -179,7 +185,7 @@ export function useLoginHandler({ onNext, initialUsername, initialServer, moveHe
 
   return {
     username, setUsername, password, setPassword, mode, setMode, server, setServer,
-    error, loading: action.pending, securitySettings, setSecuritySettings, handleLogin, invalidField,
+    error, loading: action.pending, securitySettings, setSecuritySettings, handleLogin, invalidField, offerDevice,
     handleKeyLogin, keyOffer,
     signInWithNewPassword: (user: string, secret: string): Promise<void> => {
       // On the form, as if typed: a human check it asks for, or a failure, is answered from there.

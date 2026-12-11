@@ -17,6 +17,8 @@ import {
 export interface SignInScope {
   /** The server being signed in to, or null when the form is not scoped to one. */
   server: string | null;
+  /** The server the typed account is on, where the form is not scoped: the one its sign-in goes to. */
+  typedServer: string | null;
   choose: (server: string) => void;
   /** The passkey rows, each with its server; only this server's when scoped. */
   rows: KnownAccount[];
@@ -41,6 +43,7 @@ export function useSignInScope(
   }), [agent, hints]);
   return {
     server,
+    typedServer: server === null ? agent.find((a: AccountHost) => a.username === username.trim())?.server ?? null : null,
     choose,
     rows: offeredRows(offered, hints, server),
     onServer: server === null ? 0 : accountsOnServer(known, server).length,
@@ -63,7 +66,7 @@ export function scopedSubmit(scope: SignInScope, submit: (event: FormEvent) => P
 /** What describes the username field: the scope, the wrong-server notice, the error. */
 export function scopeDescribedBy(scope: SignInScope, error: string | null | undefined): string | undefined {
   const ids: string[] = [];
-  if (scope.server !== null) ids.push('login-scope');
+  if ((scope.server ?? scope.typedServer) !== null) ids.push('login-scope');
   if (scope.typed.kind === 'elsewhere') ids.push('login-wrong-server');
   if (error) ids.push('login-error');
   return ids.length > 0 ? ids.join(' ') : undefined;

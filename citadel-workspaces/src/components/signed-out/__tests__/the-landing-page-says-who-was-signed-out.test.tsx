@@ -46,7 +46,7 @@ describe('the landing page’s signed-out notice', () => {
     const notice: HTMLElement = await screen.findByTestId('signed-out-notice');
     expect(notice.getAttribute('role')).toBe('status');
     expect(notice.textContent).toBe(signedOutNotice(['alice']));
-    expect(notice.textContent).toContain('alice was signed out by the server');
+    expect(notice.textContent).toContain('alice was signed out. Sign in again');
   });
 
   it('names several', async (): Promise<void> => {
