@@ -219,4 +219,12 @@ pub enum AppsResponse {
         frame: Vec<u8>,
     },
     Refused(AppsRefusal),
+    /// `SetGroupChatMember` taken: the group's installs whose members changed (none if the
+    /// person was already in, or already out).
+    GroupChatMemberSet {
+        group_id: String,
+        username: String,
+        member: bool,
+        install_ids: Vec<String>,
+    },
 }

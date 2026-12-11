@@ -24,11 +24,13 @@ const buttonVariants = cva(
         ghost: "hover:bg-accent hover:text-accent-foreground",
         link: "text-primary-accent underline-offset-4 hover:underline",
       },
+      // On a touch screen every size is at least --touch-target tall, and an icon button as wide
+      // (index.css). `min-*`, so a call site's own `h-6 w-6` still holds on a desktop.
       size: {
-        default: "h-10 px-4 py-2",
-        sm: "h-9 rounded-md px-3",
-        lg: "h-11 rounded-md px-8",
-        icon: "h-10 w-10",
+        default: "h-10 px-4 py-2 coarse:min-h-[--touch-target]",
+        sm: "h-9 rounded-md px-3 coarse:min-h-[--touch-target]",
+        lg: "h-11 rounded-md px-8 coarse:min-h-[--touch-target]",
+        icon: "h-10 w-10 coarse:min-h-[--touch-target] coarse:min-w-[--touch-target]",
       },
     },
     defaultVariants: {

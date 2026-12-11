@@ -18,7 +18,7 @@ import type { PeerRowPause } from '../PeerRowPauseMenu';
 function renderRow(pause: PeerRowPause | undefined): void {
   render(
     <SidebarProvider>
-      <PeerListRow
+      <PeerListRow isContact
         cid="42" username="ada" displayName="ada"
         isOnline={true} isConnected={false} connectionPath={null}
         onClick={vi.fn()} pause={pause}

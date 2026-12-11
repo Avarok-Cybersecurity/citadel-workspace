@@ -30,13 +30,25 @@ export const REDACTION_RULES: readonly RedactionRule[] = [
   { name: 'phrase', source: String.raw`\b(?:[a-z]{3,8}\s+){11,}[a-z]{3,8}\b`, replace: '<redacted>' },
 ];
 
-const COMPILED: readonly [RegExp, string][] = REDACTION_RULES.map((rule: RedactionRule): [RegExp, string] => [new RegExp(rule.source, 'gu'), rule.replace]);
+/**
+ * The note is prose, and twelve plain words in a row are ordinary prose: "the whole window went blank
+ * ...". No recovery phrase holds any of these words (they are not on its word list), so a run with
+ * one of them is a sentence, not a phrase. Everywhere else the stricter rule stands.
+ */
+export const NOTE_PHRASE_RULE: RedactionRule = { name: 'phrase', source: String.raw`\b(?:(?!(?:the|and|was|but|not|for|from|has|had|are|were|did)\b)[a-z]{3,8}\s+){11,}(?!(?:the|and|was|but|not|for|from|has|had|are|were|did)\b)[a-z]{3,8}\b`, replace: '<redacted>' };
 
-export function redactText(text: string): string {
-  let out: string = text;
-  for (const [pattern, replace] of COMPILED) out = out.replace(pattern, replace);
-  return out;
-}
+type Compiled = readonly [RegExp, string][];
+const compiled = (rules: readonly RedactionRule[]): Compiled => rules.map((rule: RedactionRule): [RegExp, string] => [new RegExp(rule.source, 'gu'), rule.replace]);
+const COMPILED: Compiled = compiled(REDACTION_RULES);
+const NOTE_COMPILED: Compiled = compiled([...REDACTION_RULES.filter((rule: RedactionRule): boolean => rule.name !== NOTE_PHRASE_RULE.name), NOTE_PHRASE_RULE]);
+
+const redactedBy = (rules: Compiled, text: string): string =>
+  rules.reduce((out: string, [pattern, replace]: [RegExp, string]): string => out.replace(pattern, replace), text);
+
+export const redactText = (text: string): string => redactedBy(COMPILED, text);
+
+/** What a person typed, redacted: see NOTE_PHRASE_RULE. */
+export const redactNote = (text: string): string => redactedBy(NOTE_COMPILED, text);
 
 /** A page path as a template: the first segment kept, the rest (ids, names) replaced. No query. */
 export function routeTemplate(pathname: string): string {

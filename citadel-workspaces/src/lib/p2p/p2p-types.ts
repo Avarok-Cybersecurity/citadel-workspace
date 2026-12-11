@@ -47,6 +47,10 @@ export interface P2PConversation {
   messages: P2PMessage[];
   lastMessageIndex: number;
   unreadCount: number;
+  /** Messages the agent has stored, whatever the window holds: whether the conversation exists. */
+  totalMessageCount: number;
+  /** The newest stored message's time (0 with none): the conversation's recency. */
+  newestMessageTimestamp: number;
   typing: boolean;
   lastTypingUpdate: number;
   /** Null until something says: absent is unknown, not offline. */

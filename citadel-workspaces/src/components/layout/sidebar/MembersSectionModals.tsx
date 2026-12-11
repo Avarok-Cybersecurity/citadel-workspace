@@ -20,10 +20,12 @@ import { CreateGroupDialog } from "@/components/chat/CreateGroupDialog";
 import type { WorkspaceMember } from '@/types/workspace-entities';
 import type { RegisteredPeer } from '@/hooks/use-registered-peers';
 import { useGuardedNavigate, type GuardedNavigate } from '@/hooks/use-guarded-navigate';
+import type { MemberRow } from './use-member-dedupe';
 interface MembersSectionModalsProps {
   currentNodeId: string | null;
   currentUsername?: string;
-  members: WorkspaceMember[];
+  /** Every member's row, in the sidebar's order: the planner's (use-member-dedupe.ts). */
+  memberRows: readonly MemberRow[];
   registeredPeers: RegisteredPeer[];
   locationText: string;
   // Modal visibility
@@ -59,7 +61,7 @@ interface MembersSectionModalsProps {
 export function MembersSectionModals({
   currentNodeId,
   currentUsername,
-  members,
+  memberRows,
   registeredPeers,
   locationText,
   showAddModal, showEditModal, showRemoveModal,
@@ -91,7 +93,7 @@ export function MembersSectionModals({
       <MemberManagementModal isOpen={showEditModal} onClose={() => { onSetShowEditModal(false); onClearSelectedMember(); }} mode="edit" domainId={currentNodeId ?? undefined} member={selectedMember ? { id: selectedMember.id, username: selectedMember.username, roleId: selectedMember.roleId } : undefined} />
       <MemberManagementModal isOpen={showRemoveModal} onClose={() => { onSetShowRemoveModal(false); onClearSelectedMember(); }} mode="remove" domainId={currentNodeId ?? undefined} member={selectedMember ? { id: selectedMember.id, username: selectedMember.username, roleId: selectedMember.roleId } : undefined} />
 
-      <NodeMembersDialog open={showAllMembersDialog} onOpenChange={onSetShowAllMembersDialog} nodeId={currentNodeId} members={members} title={locationText} />
+      <NodeMembersDialog open={showAllMembersDialog} onOpenChange={onSetShowAllMembersDialog} nodeId={currentNodeId} people={{ rows: memberRows, contacts: registeredPeers }} title={locationText} />
 
       {permissionModalData && <MemberPermissionsDialog open={showPermissionModal} onClose={() => { onSetShowPermissionModal(false); onClearPermissionModalData(); }} member={permissionModalData.member} domainId={permissionModalData.domainId} />}
       <PeerDiscoveryModal isOpen={showPeerDiscovery} onClose={() => onSetShowPeerDiscovery(false)} onOpenDirectory={() => void openDirectory()} />

@@ -11,6 +11,7 @@ import { render, screen, cleanup, fireEvent } from '@testing-library/react';
 import { SidebarProvider } from '@/components/ui/sidebar';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { MemberListItems } from '../MemberListItems';
+import { memberListRows } from './member-list-rows';
 import type { WorkspaceMember } from '@/types/workspace-entities';
 
 afterEach(cleanup);
@@ -25,9 +26,9 @@ describe('a member row', () => {
       m.username === 'thomas' ? (): void => { opened.push(m.username); } : null;
     render(
       <SidebarProvider><TooltipProvider>
-        <MemberListItems members={[member('thomas'), member('stranger')]} blocks={{ managePermissions: null, changeRole: null, remove: null }}
-          nameOfLevel={(id: string): string => id} openFilesOf={() => null} openChatWith={openChatWith} currentUsername="me"
-          onEditMember={vi.fn()} onRemoveMember={vi.fn()} onManagePermissions={vi.fn()} onShowAllMembers={vi.fn()} compact={false} unreadOf={(): undefined => undefined} />
+        <MemberListItems {...memberListRows([member('thomas'), member('stranger')], 'me')} blocks={{ managePermissions: null, changeRole: null, remove: null }}
+          nameOfLevel={(id: string): string => id} openFilesOf={() => null} openChatWith={openChatWith}
+          onEditMember={vi.fn()} onRemoveMember={vi.fn()} onManagePermissions={vi.fn()} onShowAllMembers={vi.fn()} />
       </TooltipProvider></SidebarProvider>,
     );
     fireEvent.click(screen.getByTestId('member-row-thomas'));

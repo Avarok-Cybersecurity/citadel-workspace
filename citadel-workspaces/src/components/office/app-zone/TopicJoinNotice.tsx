@@ -3,7 +3,9 @@
  * surface it runs on (zone, page, tab), as a small inline indicator, and only when something is
  * wrong: a join under way, or a wait that keeps trying by itself, is normal (an app's changes still
  * arrive through storage, a little later), so it is not shown. A wait that no longer tries by
- * itself shows a one-line indicator with Try again; "Why?" opens, in the page's flow, who or what it
+ * itself shows a one-line indicator with Try again. A topic the server does not offer this member
+ * (`unavailable`) is not shown at all: nothing the member can do changes it, and the app's changes
+ * still arrive through storage, so a row saying so was noise ("Live updates off here"); "Why?" opens, in the page's flow, who or what it
  * waits on. Once Try again is pressed the row says it is trying until the join is in or fails again,
  * so neither it nor the focus on it vanishes mid-try. A member is never told to wait for themselves: a topic whose group is gone is hosted
  * by whoever opens it next (topic-port.ts).
@@ -12,7 +14,7 @@ import { useId, useState, useSyncExternalStore } from 'react';
 import { AlertCircle } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { onTopicJoins, topicJoinsOf, tryTopicAgain } from '@/lib/citadel-apps/topic-join-store';
-import type { TopicJoin } from '@/lib/citadel-apps/runtime/topic-rejoin';
+import type { TopicJoin, WaitReason } from '@/lib/citadel-apps/runtime/topic-rejoin';
 
 interface TopicJoinNoticeProps {
   readonly installId: string;
@@ -25,13 +27,10 @@ export function untilWords(deadlineMs: number): string {
 }
 
 /** Says why, on whom, and what happens next: a wait that ends by itself says until when; one that does not says what to do. */
-export function joinWords(join: Exclude<TopicJoin, { kind: 'in' }>, appName: string): string {
+export function joinWords(join: Extract<TopicJoin, { kind: 'joining' }> | Problem, appName: string): string {
   if (join.kind === 'joining') return `Joining ${appName}'s live updates: attempt ${join.attempt} of ${join.of}`;
   const owner: string | null = join.owner?.username ?? null;
   const by: string | null = join.wake.kind === 'auto' ? untilWords(join.wake.deadlineMs) : null;
-  if (join.reason === 'unavailable') {
-    return `${appName}'s live updates are not available to you here, so changes reach you a little later. Ask an admin to check ${appName}'s settings, then try again`;
-  }
   if (join.reason === 'refused') {
     return `${owner ?? `The member hosting ${appName}'s live updates`}${owner === null ? '' : ` hosts ${appName}'s live updates and`} did not let you in. Ask them to allow you, then try again`;
   }
@@ -45,17 +44,16 @@ export function joinWords(join: Exclude<TopicJoin, { kind: 'in' }>, appName: str
   return owner === null ? `${head}. Try again; if it keeps failing, reload the page` : `${head}. Try again once they have it open`;
 }
 
-type Problem = Extract<TopicJoin, { kind: 'waiting' }>;
+type Problem = Extract<TopicJoin, { kind: 'waiting' }> & { readonly reason: Exclude<WaitReason, 'unavailable'> };
 
 /** A join worth a member's attention: one that no longer tries by itself, or that someone or something refused. */
 export function isJoinProblem(join: TopicJoin): join is Problem {
-  if (join.kind !== 'waiting' || join.reason === 'owner-offline') return false;
-  return join.reason === 'refused' || join.reason === 'unavailable' || join.wake.kind === 'manual';
+  if (join.kind !== 'waiting' || join.reason === 'owner-offline' || join.reason === 'unavailable') return false;
+  return join.reason === 'refused' || join.wake.kind === 'manual';
 }
 
 const SHORT: Readonly<Record<Problem['reason'], string>> = {
   refused: 'Live updates: not let in',
-  unavailable: 'Live updates off here',
   timeout: 'Live updates not connected',
   'owner-offline': 'Live updates waiting',
 };

@@ -36,12 +36,17 @@ function viewport(width: number): string {
   return width < 640 ? 'phone' : width < 1024 ? 'tablet' : 'desktop';
 }
 
+export function agentText(reads: Pick<ContextReads, 'agentVersion' | 'agentOs'>): string {
+  if (reads.agentVersion === null) return 'not connected';
+  return `${reads.agentVersion}${reads.agentOs === null ? '' : ` (${reads.agentOs})`}`;
+}
+
 export function contextItems(reads: ContextReads): ContextItem[] {
   const item = (key: string, label: string, value: string, removable: boolean): ContextItem => ({ key, label, value, removable });
   return [
     item('build', 'App version', reads.build, false),
     item('tenant', 'Workspace server', reads.tenantHost ?? 'none', false),
-    item('agent', 'Citadel agent', reads.agentVersion === null ? 'not connected' : `${reads.agentVersion}${reads.agentOs === null ? '' : ` (${reads.agentOs})`}`, true),
+    item('agent', 'Citadel agent', agentText(reads), true),
     item('browser', 'Browser', reducedBrowser(reads.userAgent), true),
     item('viewport', 'Screen size', viewport(reads.viewportWidth), true),
     item('theme', 'Theme', reads.theme, true),

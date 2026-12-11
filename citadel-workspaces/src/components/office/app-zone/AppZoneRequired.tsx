@@ -23,10 +23,10 @@ export const placeholderFor = (view: ZoneView, waiting: boolean): PlaceholderVie
   view.kind !== 'ready' ? view : { kind: waiting ? 'answering' : 'ready-unmounted', name: view.app.manifest.name };
 
 /** Where the app would run: a zone in a page, a tab of the node's pane, the node's page itself, or a page of settings. */
-export type Placement = Placed['kind'] | 'setting' | 'column';
+export type Placement = Placed['kind'] | 'setting';
 
-const SURFACE: Readonly<Record<Exclude<Placement, 'page'>, string>> = { zone: 'a page zone', tab: 'a tab', setting: 'these settings', column: 'this column' };
-const GROUP: Readonly<Record<Placement, string>> = { zone: 'App zone', tab: 'App tab', page: 'App page', setting: 'App settings', column: 'App column' };
+const SURFACE: Readonly<Record<Exclude<Placement, 'page'>, string>> = { zone: 'a page zone', tab: 'a tab', setting: 'these settings' };
+const GROUP: Readonly<Record<Placement, string>> = { zone: 'App zone', tab: 'App tab', page: 'App page', setting: 'App settings' };
 
 interface AppZoneRequiredProps {
   placement: Placement;

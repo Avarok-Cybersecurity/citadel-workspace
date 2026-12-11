@@ -36,30 +36,37 @@ export function useEverything(ports: CalendarPorts, engine: CalendarEngine, sour
     if (!active) return undefined;
     let live: boolean = true;
     const set = (id: string, load: SourceLoad): void => { if (live) setLoads((held: ReadonlyMap<string, SourceLoad>) => new Map(held).set(id, load)); };
+    // A re-read keeps what was read until the new set arrives: marked loading, a page's events left the screen meanwhile.
+    const loading = (id: string): void => { if (live) setLoads((held: ReadonlyMap<string, SourceLoad>) => (held.get(id)?.kind === 'ready' ? held : new Map(held).set(id, { kind: 'loading' }))); };
     const pages: CalendarSource[] = sources.filter((s: CalendarSource) => s.kind === 'page' && s.id !== contextId).slice(0, MAX_EVERYTHING_PAGES);
     const read = (s: CalendarSource): void => {
-      set(s.id, { kind: 'loading' });
+      loading(s.id);
       readPage(ports, engine, s.nodeId as string).then((entries: CalendarEntry[]): void => set(s.id, { kind: 'ready', entries }), (e: unknown): void => {
         if (!(e instanceof PortRefused)) console.error(`[calendar] reading ${s.id} for the everything view failed`, e);
         set(s.id, failure(e));
       });
     };
     pages.forEach(read);
+    const watches: Unsubscribe[] = [];
     const chats: CalendarSource[] = sources.filter((s: CalendarSource) => (s.kind === 'group_chat' || s.kind === 'peer_chat') && s.id !== contextId);
     if (readChat === null) for (const s of chats) set(s.id, { kind: 'failed', reason: CHAT_ELSEWHERE });
     else {
       for (const s of chats) set(s.id, { kind: 'loading' });
-      void (async (): Promise<void> => {
-        for (const s of chats) {
+      // One chat read at a time, a change's re-read queued behind those before it.
+      let queue: Promise<void> = Promise.resolve();
+      const readChatSource = (s: CalendarSource): void => {
+        queue = queue.then(async (): Promise<void> => {
           if (!live) return;
           try {
-            set(s.id, { kind: 'ready', entries: await readChat(s.id) });
+            set(s.id, { kind: 'ready', entries: await readChat.read(s.id) });
           } catch (e: unknown) {
             if (!(e instanceof PortRefused || e instanceof ChatUnbound)) console.error(`[calendar] reading ${s.id} for the everything view failed`, e);
             set(s.id, failure(e));
           }
-        }
-      })();
+        });
+      };
+      chats.forEach(readChatSource);
+      watches.push(...chats.map((s: CalendarSource): Unsubscribe => readChat.watch(s.id, (): void => readChatSource(s))));
     }
     const off: Unsubscribe = ports.onStorageChanged((change: StorageChange): void => {
       for (const s of pages) {
@@ -67,7 +74,7 @@ export function useEverything(ports: CalendarPorts, engine: CalendarEngine, sour
         if (touched === 'node' || touched === 'authored') read(s);
       }
     });
-    return (): void => { live = false; off(); };
+    return (): void => { live = false; off(); watches.forEach((stop: Unsubscribe) => stop()); };
   }, [ports, engine, sources, contextId, active, readChat]);
   return loads;
 }

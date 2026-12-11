@@ -4,7 +4,7 @@
  * it cannot (guide-length.ts holds the bounds). Enter uses it, Escape leaves; focus starts in Hours
  * and stays in the window while it is open. Loaded only when opened (GuidePage.tsx).
  */
-import { useId, useRef, useState, type MutableRefObject, type RefObject } from 'react';
+import { useId, useRef, useState, type RefObject } from 'react';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { checkLength, CUSTOM_LENGTH, lengthWords, type LengthCheck } from '@/lib/calendar/guide/guide-length';
@@ -22,8 +22,6 @@ const FIELD: string = 'h-[52px] w-full rounded-xl border-2 border-control-border
 export default function CustomLengthDialog({ open, initial, onClose, onChoose }: CustomLengthDialogProps): JSX.Element {
   const base: string = useId();
   const hoursField: RefObject<HTMLInputElement> = useRef<HTMLInputElement>(null);
-  // The dialog has no trigger of its own: focus goes back to whatever opened it ("Custom…").
-  const opener: MutableRefObject<HTMLElement | null> = useRef<HTMLElement | null>(null);
   const [hours, setHours] = useState<string>(String(Math.floor(initial / 60)));
   const [minutes, setMinutes] = useState<string>(String(initial % 60));
   const check: LengthCheck = checkLength(hours, minutes);
@@ -31,8 +29,7 @@ export default function CustomLengthDialog({ open, initial, onClose, onChoose }:
   return (
     <Dialog open={open} onOpenChange={(next: boolean): void => { if (!next) onClose(); }}>
       <DialogContent className="max-w-[360px] gap-[18px] rounded-2xl p-[20px]" data-testid="calendar-custom-length"
-        onOpenAutoFocus={(e: Event): void => { e.preventDefault(); opener.current = document.activeElement instanceof HTMLElement ? document.activeElement : null; hoursField.current?.focus(); hoursField.current?.select(); }}
-        onCloseAutoFocus={(e: Event): void => { e.preventDefault(); if (opener.current?.isConnected === true) opener.current.focus(); }}>
+        onOpenAutoFocus={(e: Event): void => { e.preventDefault(); hoursField.current?.focus(); hoursField.current?.select(); }}>
         <DialogHeader>
           <DialogTitle className="text-lg">How long will it take?</DialogTitle>
           <DialogDescription>Between {lengthWords(CUSTOM_LENGTH.min).toLowerCase()} and {lengthWords(CUSTOM_LENGTH.max).toLowerCase()}.</DialogDescription>

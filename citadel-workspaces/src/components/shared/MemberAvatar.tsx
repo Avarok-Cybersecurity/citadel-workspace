@@ -20,9 +20,11 @@ interface MemberAvatarProps {
   online?: boolean;
   /** Draws the initials when the circle is partly covered (AvatarGroup). Omit to centre them as they are. */
   renderInitials?: (initials: string) => JSX.Element;
+  /** An account that is signed out: drawn absent (ui/avatar.tsx), its picture dimmed. */
+  signedOut?: boolean;
 }
 
-export function MemberAvatar({ username, name, className, online, renderInitials }: MemberAvatarProps): JSX.Element {
+export function MemberAvatar({ username, name, className, online, renderInitials, signedOut = false }: MemberAvatarProps): JSX.Element {
   const avatarUrl: string | undefined = useAvatarUrl(username);
   // The person's own colours (lib/avatar-color.ts), the same their document cursor wears.
   const swatch: AvatarSwatch = personAvatarSwatch(username);
@@ -30,8 +32,8 @@ export function MemberAvatar({ username, name, className, online, renderInitials
     <Avatar className={cn('h-6 w-6 shrink-0 text-xs', className)} data-testid={`member-avatar-${username}`} data-avatar-src={avatarUrl ?? ''}>
       {/* Decorative: the name is rendered beside it, so a meaningful alt would announce the
           person twice. */}
-      {avatarUrl ? <AvatarImage src={avatarUrl} alt="" /> : null}
-      <AvatarFallback className="font-semibold" style={{ backgroundColor: swatch.fill, color: swatch.ink }}>
+      {avatarUrl ? <AvatarImage src={avatarUrl} alt="" className={signedOut ? 'opacity-60' : undefined} /> : null}
+      <AvatarFallback absent={signedOut} className="font-semibold" style={signedOut ? undefined : { backgroundColor: swatch.fill, color: swatch.ink }}>
         {renderInitials ? renderInitials(getUserInitials(name)) : getUserInitials(name)}
       </AvatarFallback>
     </Avatar>

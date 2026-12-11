@@ -31,6 +31,14 @@ const reportRefusal = (what: string) => (error: unknown): void => {
   console.warn(`[calendar] ${what}`, error.message);
 };
 
+/**
+ * The server does not offer this member the topic (`unavailable`, for any reason it does not say):
+ * the Calendar works without it, since StorageChanged still brings every change, so it is noted at
+ * debug and nowhere a member reads.
+ */
+const offered = (error: unknown): boolean =>
+  !(error instanceof PortRefused && typeof error.refused === 'object' && 'unavailable' in error.refused);
+
 /** The instance itself is closed: whatever it held open, its host let go of, so a join or a leave has nothing left to do. */
 const unlessClosed = (what: string) => (error: unknown): void => {
   const closed: boolean = error instanceof PortRefused && typeof error.refused === 'object' && 'unavailable' in error.refused && error.refused.unavailable === REFUSED_CLOSED;
@@ -56,7 +64,10 @@ export function listenCal(ports: TopicPorts, engine: CalendarEngine, onChange: (
     }
     onChange(change);
   });
-  void ports.topics.open(CAL_TOPIC).catch(unlessClosed('the cal topic is not joined yet; changes arrive by storage until the host joins it (the page says why)'));
+  void ports.topics.open(CAL_TOPIC).catch((error: unknown): void => {
+    if (offered(error)) unlessClosed('the cal topic could not be joined; changes arrive by storage')(error);
+    else console.debug('[calendar] the cal topic is not offered here; changes arrive by storage', error instanceof PortRefused ? error.message : error);
+  });
   return (): void => {
     live = false;
     off();

@@ -112,6 +112,8 @@ mod kernel_call_tests;
 #[cfg(test)]
 mod kernel_chat_first_party_tests;
 #[cfg(test)]
+mod kernel_chat_store_tests;
+#[cfg(test)]
 mod kernel_effective_tests;
 #[cfg(test)]
 mod kernel_first_party_artifact_tests;
@@ -119,6 +121,8 @@ mod kernel_first_party_artifact_tests;
 mod kernel_first_party_consent_tests;
 #[cfg(test)]
 mod kernel_first_party_listed_tests;
+#[cfg(test)]
+mod kernel_group_chat_member_tests;
 #[cfg(test)]
 mod kernel_header_tests;
 #[cfg(test)]

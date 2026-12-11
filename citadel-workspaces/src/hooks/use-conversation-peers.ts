@@ -16,6 +16,7 @@ import { connectionManager } from '@/lib/connection';
 import { runAsyncSetup } from '@/lib/utils/async-utils';
 import type { RegisteredPeer } from './use-registered-peers';
 import type { P2PConversation } from '@/lib/p2p/p2p-types';
+import { listedConversations, type ListedConversation } from '@/lib/p2p/conversation-summary';
 import { shownPresence } from '@/lib/presence';
 
 export interface ConversationPeer {
@@ -55,13 +56,9 @@ export function useConversationPeers({
     const messenger: P2PMessengerManager = P2PMessengerManager.getInstance();
     const conversations: P2PConversation[] = messenger.getAllConversations();
 
-    // Get current user's CID to filter out self-conversations
-    const currentCid: string | undefined = connectionManager.getConnectionInfo()?.cid?.toString();
-
-    // Only include peers with actual messages, excluding self-conversations
-    const filteredConversations: P2PConversation[] = conversations
-      .filter(c => c.messages.length > 0)
-      .filter(c => c.peerCid.toString() !== currentCid);
+    // Which conversations exist, and how recent each is, is the agent's account (conversation-summary.ts).
+    const own: bigint | null = connectionManager.getConnectionInfo()?.cid ?? null;
+    const listed: ListedConversation[] = listedConversations(conversations, own);
 
     // Resolve the session ONCE, and index the peers ONCE.
     //
@@ -75,7 +72,7 @@ export function useConversationPeers({
       registeredPeers.map((p: RegisteredPeer) => [p.cid, p]),
     );
 
-    const convPeers: ConversationPeer[] = filteredConversations.map(c => {
+    const convPeers: ConversationPeer[] = listed.map((c: ListedConversation): ConversationPeer => {
       const peerCidStr: string = c.peerCid.toString();
       // Find the username from registered peers
       const registeredPeer: RegisteredPeer | undefined = peerByCid.get(peerCidStr);
@@ -93,8 +90,8 @@ export function useConversationPeers({
         // connections are keyed by session, so `false` there answers a question nobody asked.
         isConnected: sessionCid === null ? null : p2pAutoConnectService.isPeerConnectedForSession(sessionCid, c.peerCid),
         connectionPath: connectionPathFor(sessionCid, c.peerCid),
-        unreadCount: c.unreadCount,
-        lastMessageTime: c.messages[c.messages.length - 1]?.timestamp
+        unreadCount: c.unread,
+        lastMessageTime: c.lastMessageTime
       };
     });
 

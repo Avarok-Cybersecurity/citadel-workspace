@@ -19,7 +19,9 @@ export type WorkspaceTrust = Extract<MessagingTrustPolicy, string>;
 export async function openChatFromMemberList(page: Page, peerUsername: string): Promise<void> {
   const row = page.getByTestId(`member-row-${peerUsername}`);
   const viewAll = page.getByTestId('members-view-all');
-  await expect(row.or(viewAll), `${peerUsername} should be listed, or the list should offer all members`).toBeVisible({ timeout: 60_000 });
+  // Either will do, and both can be there: someone you have chatted with ranks in the sidebar's five
+  // while "View all" offers the rest. `.first()`, since a locator matching both fails strict mode.
+  await expect(row.or(viewAll).first(), `${peerUsername} should be listed, or the list should offer all members`).toBeVisible({ timeout: 60_000 });
   const fullList: boolean = !(await row.isVisible());
   await expect(async (): Promise<void> => {
     if (fullList) {

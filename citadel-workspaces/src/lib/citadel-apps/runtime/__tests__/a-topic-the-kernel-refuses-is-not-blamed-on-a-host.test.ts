@@ -12,7 +12,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { PeerAuthorization } from '../../member-consent-types';
 import type { TopicGroupAnswer } from '@/lib/workspace-service/apps-peer-operations';
-import { joinWords } from '@/components/office/app-zone/TopicJoinNotice';
+import { isJoinProblem } from '@/components/office/app-zone/TopicJoinNotice';
 import type { AgentLink } from '../agent-link';
 import { InstallPlaneRegistry } from '../install-plane-registry';
 import { PeerAuthority } from '../peer-authority';
@@ -63,12 +63,11 @@ async function waitOf(kernelSays: TopicGroupAnswer): Promise<Extract<TopicJoin, 
 describe('a topic the kernel will not give this member', () => {
   afterEach(() => { vi.useRealTimers(); });
 
-  it('is said as unavailable here, never as a host who did not let them in', async () => {
+  it('is recorded as unavailable, never as a host who did not let them in, and not raised to the member', async () => {
     const wait: Extract<TopicJoin, { kind: 'waiting' }> = await waitOf('unavailable');
     expect(wait).toEqual({ kind: 'waiting', reason: 'unavailable', owner: null, wake: { kind: 'manual' } });
-    const words: string = joinWords(wait, 'Calendar');
-    expect(words).not.toMatch(/did not let you in/);
-    expect(words).toMatch(/^Calendar's live updates are not available to you here/);
+    // Its changes still arrive by storage and nothing the member does changes it (TopicJoinNotice.tsx).
+    expect(isJoinProblem(wait)).toBe(false);
   });
 
   it('with no answer from the kernel, tries again by itself rather than waiting on Try again', async () => {

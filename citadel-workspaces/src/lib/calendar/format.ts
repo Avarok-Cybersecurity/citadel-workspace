@@ -22,13 +22,18 @@ export function formatTimeIn(utcMs: bigint, zone: string): string {
   return formatter(`time:${zone}`, { hour: 'numeric', minute: '2-digit', timeZone: zone }).format(Number(utcMs));
 }
 
-/** The zone's short name at an instant: "EDT", or "GMT+2" where the locale has no abbreviation. */
-export function zoneAbbreviation(zone: string, atMs: bigint): string {
-  const parts: Intl.DateTimeFormatPart[] = formatter(`zone:${zone}`, { timeZone: zone, timeZoneName: 'short' }).formatToParts(Number(atMs));
+function zoneNameAs(style: 'short' | 'longGeneric', zone: string, atMs: bigint): string {
+  const parts: Intl.DateTimeFormatPart[] = formatter(`zone-${style}:${zone}`, { timeZone: zone, timeZoneName: style }).formatToParts(Number(atMs));
   const name: Intl.DateTimeFormatPart | undefined = parts.find((p: Intl.DateTimeFormatPart): boolean => p.type === 'timeZoneName');
   if (name === undefined) throw new Error(`Intl names no zone for ${zone}`);
   return name.value;
 }
+
+/** The zone's short name at an instant: "EDT", or "GMT+2" where the locale has no abbreviation. */
+export const zoneAbbreviation = (zone: string, atMs: bigint): string => zoneNameAs('short', zone, atMs);
+
+/** The zone's everyday name, summer or winter alike: "Pacific Time", or "GMT+05:30" where it has none. */
+export const zoneGenericName = (zone: string, atMs: bigint): string => zoneNameAs('longGeneric', zone, atMs);
 
 /** "October 2026". */
 export const formatMonth = (date: CivilDate): string => formatter('month', { month: 'long', year: 'numeric', timeZone: 'UTC' }).format(civil(date));

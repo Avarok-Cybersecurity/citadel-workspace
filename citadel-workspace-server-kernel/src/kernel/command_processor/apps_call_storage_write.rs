@@ -14,7 +14,7 @@ use super::apps_call_storage_authored::save_roster;
 use super::apps_gather::{effective_for, holds_at};
 use super::apps_lifecycle::reread;
 use crate::kernel::apps::storage::{key_id, Namespace, StorageRefusal, StorageRoot};
-use crate::kernel::apps::storage_notice::storage_notice;
+use crate::kernel::apps::storage_notice::{storage_notice, NoticeAudience};
 use crate::kernel::apps::storage_write::{staged, within_entitlement};
 use crate::kernel::async_kernel::AsyncWorkspaceServerKernel;
 use crate::kernel::transaction::apps_store::APPS_LOCK;
@@ -172,14 +172,15 @@ pub(super) async fn kv_write<R: Ratchet + Send + Sync + 'static>(
     Ok(super::apps_call::reply_ok(()))
 }
 
-/// Tell the node's viewers which keys an install wrote there (`storage_notice`).
+/// Tell those who read that store which keys an install wrote there (`storage_notice`): a node's
+/// viewers, or each member of a chat.
 fn announce<R: Ratchet + Send + Sync + 'static>(
     kernel: &AsyncWorkspaceServerKernel<R>,
     install: &AppInstall,
     namespace: &Namespace,
     writes: &[(&str, Option<&[u8]>)],
 ) {
-    let Some((node, backend)) = storage_notice(&install.scope, namespace) else {
+    let Some((audience, backend)) = storage_notice(&install.scope, namespace) else {
         return;
     };
     let notice = AppsResponse::StorageChanged {
@@ -187,5 +188,14 @@ fn announce<R: Ratchet + Send + Sync + 'static>(
         backend,
         keys: writes.iter().map(|(key, _)| (*key).to_string()).collect(),
     };
-    kernel.broadcast_to_node(WorkspaceProtocolResponse::Apps(notice), None, node);
+    match audience {
+        NoticeAudience::Node(node) => {
+            kernel.broadcast_to_node(WorkspaceProtocolResponse::Apps(notice), None, node)
+        }
+        NoticeAudience::Members(members) => {
+            for member in members {
+                kernel.broadcast_to_user(WorkspaceProtocolResponse::Apps(notice.clone()), member);
+            }
+        }
+    }
 }

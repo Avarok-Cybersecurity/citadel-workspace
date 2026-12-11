@@ -57,7 +57,7 @@ export function WorkspaceAppearanceModal({
           all. minmax(0,1fr) is what actually lets the middle row shrink —
           without it the grid floors at content height and overflows anyway. */}
       <DialogContent
-        className="grid max-h-[calc(100dvh-2rem)] max-w-3xl grid-rows-[auto_minmax(0,1fr)_auto] overflow-hidden"
+        className="grid max-h-[calc(var(--app-height,100dvh)-2rem)] max-w-3xl grid-rows-[auto_minmax(0,1fr)_auto] overflow-hidden"
         data-testid="workspace-appearance-modal"
       >
         <DialogHeader>

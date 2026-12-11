@@ -123,13 +123,14 @@ function runtimeOver(storeOf) {
  * @property {ReturnType<typeof zoneClaims>} claims
  */
 
+/** @param {{ seeded: boolean }} props */
 function Chat({ seeded }) {
   const [world, setWorld] = useState(/** @type {World | null} */ (null));
   const [me, setMe] = useState('alice');
   useEffect(() => {
     glue.default({ module_or_path: wasmUrl }).then(() => {
       const engine = new CalendarEngine(glue, intlOffsetAt());
-      const kernel = new FakeAppsKernel({ me: 'alice', visible: [CALENDAR], hidden: [], installs: seeded ? [...CHAT_INSTALLS] : [], permissions: HELD, disabled: new Set() });
+      const kernel = new FakeAppsKernel({ me: 'alice', visible: [CALENDAR], hidden: [], installs: seeded ? CHAT_INSTALLS : [], permissions: HELD, disabled: new Set() });
       window.__installs = () => kernel.world.installs.map((i) => i.scope);
       setWorld({ kernel, runtime: runtimeOver(stores(engine, seeded)), data: zoneDataFrom(kernel), claims: zoneClaims() });
     });
@@ -140,7 +141,8 @@ function Chat({ seeded }) {
   // The page reads the installs again when an install changes (AppZonePage.tsx, on `workspace:apps`).
   const transport = { request: async (r, isOurs) => { const a = await world.kernel.request(r, isOurs); if (typeof r === 'object' && 'Install' in r) reload(); return a; } };
   /** @type {import('@/components/office/app-zone/app-zone-environment').ZoneDataPort} */
-  const data = { ...world.data, install: async (choice) => { const r = await world.data.install(choice); reload(); return r; } };
+  // The page reads its installs again after an install changes (AppZonePage.tsx, on `workspace:apps`); here, after the fake's answer.
+  const data = { ...world.data, install: async (choice) => { const r = await world.data.install(choice); reload(); return r; }, uninstall: async (id, purge) => { const r = await world.data.uninstall(id, purge); reload(); return r; } };
   /** @type {import('@/components/office/app-zone/app-zone-environment').AppZoneEnvironment} */
   const env = { nodeId: WORKSPACE_ROOT_ID, me, ancestors: [], mayInstall: 'yes', managesApps: 'no', data, reload, runtime: world.runtime, openLink: () => {}, linkUrl: () => '', copyText: async () => {}, ...world.claims };
   const viewer = { me: 'alice', rootId: WORKSPACE_ROOT_ID, nodeId: null, chat: request?.kind === 'chat' ? request.chat : null, nodeName: () => null, ancestors: () => [], authority: { holds: (p) => (HELD.has(p) ? 'yes' : 'no') }, reach: () => ({ people: 3, pagesBelow: 0 }), members: PEOPLE, serverAddress: null, origin: window.location.origin };
@@ -151,7 +153,7 @@ function Chat({ seeded }) {
       <main className="mx-auto w-full min-w-0 max-w-6xl">
         {seeded && me === 'alice' && <button type="button" className="m-[16px] h-[44px] rounded-xl border border-control-border px-[16px]" data-testid="harness-as-bob" onClick={() => setMe('bob')}>Open as bob</button>}
         <AppZoneContext.Provider value={env}>
-          <ChatCalendarHere key={me} chat={me === 'alice' ? DESIGN : AS_BOB} me={me} narrow={false} />
+          <ChatCalendarHere key={me} chat={me === 'alice' ? DESIGN : AS_BOB} me={me} />
         </AppZoneContext.Provider>
       </main>
       {request !== null && <AppsModal open onOpenChange={(open) => { if (!open) closeAppsModal(); }} request={request} deps={{ transport, fetchText: async () => JSON.stringify({ format: 1, catalogue_version: 1, entries: [] }), clock: browserClock }} viewer={viewer} />}

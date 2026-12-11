@@ -28,6 +28,8 @@ export interface StoreCallbacks {
   removeRequestByPeerCid: (peerCid: bigint) => Promise<void>;
   isInitialized: () => boolean;
   getPendingKVRequests: () => Map<string, KVPendingEntry>;
+  /** Read the signed-in account's keys, merging what they hold into memory. */
+  readCurrentAccount: () => Promise<void>;
 }
 
 /**
@@ -40,6 +42,14 @@ export function setupEventListeners(callbacks: StoreCallbacks): void {
     setTimeout(() => {
       runAsyncSetup(async () => { await callbacks.refreshNotificationsForCurrentSession(); });
     }, 100);
+  });
+
+  // Boot reads the keys before anyone signs in, i.e. the unscoped ones. The
+  // account's own keys are read here, so a request stored before a reload is
+  // shown again and the first write to them is not refused (read-before-write.ts).
+  eventEmitter.on('instance:cid-changed', (data: { cid: bigint | null }) => {
+    if (data.cid === null) return;
+    runAsyncSetup(callbacks.readCurrentAccount);
   });
 
   eventEmitter.on('instance:leader-changed', (data: { isLeader: boolean; leaderId: string }) => {

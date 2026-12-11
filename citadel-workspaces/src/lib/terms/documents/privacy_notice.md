@@ -1,6 +1,6 @@
 # Citadel Workspace Privacy Notice
 
-**Effective October 23, 2026**
+**Effective December 12, 2026**
 
 This Privacy Notice explains how **Avarok Corp**, a Delaware corporation ("Avarok", "we", "us"), collects, uses, and shares personal information in connection with Citadel Workspace, including the web application, the Citadel Agent software, hosted workspace servers, and our websites (the "Service").
 
@@ -19,6 +19,8 @@ This Privacy Notice explains how **Avarok Corp**, a Delaware corporation ("Avaro
 
 **Diagnostic logs (optional).** Only if you turn diagnostic logs on, your Citadel Agent sends warning and error log lines about your use of that workspace, plus the agent version and operating system. These include the warnings and errors the Citadel web app writes to your browser's console, which the web app passes to your Citadel Agent; lines raised by browser extensions are left out. Before sending, the agent removes usernames, names, file names and paths, network addresses, host names, and secrets from every line. Numeric peer identifiers are kept so connection problems can be diagnosed. Message content, file content, and encryption keys are never deliberately included, although an error message can occasionally quote text the app was handling when the error occurred. Diagnostic logs also include connection reports: the kind of connection used between you and another member (direct or relayed), how long each step took, why a step failed, and each side's type of network address translation, with no network addresses.
 
+**Bug reports (only when you send one).** If you send us a report from the app, such as with "Report a Bug", we receive the text you write together with the app version, the agent version, your browser and operating system, the size of your window, and the kind of page you were on. We do not store links, email addresses, file names, long numbers, or anything that looks like a key: they are removed from your text, or the report is refused. A report you send from an error message also includes the address of your workspace, redacted technical details of the error that you can review and remove before sending, and your username only if you ask us to contact you. Bug reports go to Avarok and are not shown to your workspace's Admins. To limit abuse we keep a keyed code derived from your IP address for up to two hours; we do not store the address itself with the report.
+
 **Connection information.** Whether or not diagnostic logs are on, the workspace server learns which members connect to each other, when, how much data passes, and which kind of connection is used, including for requests that apps you allowed exchange directly with other members' copies of the same app (not their content). We use this to route and meter connections.
 
 **Workspace creation and billing.** When you create a workspace, we collect the workspace name and address you choose, your plan, and the contact email you provide. Payments are handled by our payment processor, Stripe. We receive your billing contact details and the status of your subscription and payments, **not your full card number**.
@@ -35,7 +37,7 @@ We use personal information to:
 
 1. provide, maintain, and secure the Service, including relaying connections and preventing fraud and abuse;
 2. create workspaces, manage subscriptions, process payments, and enforce plan limits;
-3. provide support, including reading diagnostic logs **only when a workspace Admin has granted us support access**;
+3. provide support, including reading diagnostic logs **only when a workspace Admin has granted us support access**, and reading the bug reports you send us;
 4. send service-related notices, such as security notices, changes to our terms, and billing notices;
 5. comply with law and enforce our terms; and
 6. improve the Service using aggregated metrics that do not include the content of your communications.
@@ -56,6 +58,7 @@ We do not sell or rent personal information, and we do not share it for cross-co
 
 - Workspace data is kept for as long as the Workspace Owner keeps the workspace. After a workspace is terminated, it is kept for up to 30 days so the Workspace Owner can export it, and then deleted, unless the law requires us to keep it longer.
 - Diagnostic logs are kept for the retention period the workspace's Admins set, up to 90 days, and are deleted when you turn diagnostic logs off.
+- Bug reports you send us are deleted after 90 days.
 - Billing records are kept as long as tax and accounting law requires.
 - Security and request logs are kept for limited periods needed for security and troubleshooting.
 

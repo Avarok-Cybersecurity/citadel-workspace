@@ -44,8 +44,9 @@ export function EventDetails({ chip, facts, displayZone, nodeName, onClose, onCa
           <h3 ref={heading} tabIndex={-1} className={`break-words text-base font-semibold leading-snug text-foreground outline-none ${chip.cancelled ? 'line-through' : ''}`}>{words.title}</h3>
           <p className="mt-1 flex items-center gap-1.5 text-sm text-muted-foreground">
             <Clock className="h-4 w-4 shrink-0" aria-hidden="true" />
-            <span>{when}{words.badge !== null ? ` (made in ${words.badge})` : ''}</span>
+            <span>{when}</span>
           </p>
+          {words.scheduledIn !== null && <p className="text-sm text-muted-foreground" data-testid="calendar-scheduled-in">{words.scheduledIn}</p>}
           {words.from !== null && <p className="text-sm text-muted-foreground">{words.from}</p>}
           {words.cancelled && <p className="text-sm font-medium text-foreground">Cancelled</p>}
         </div>

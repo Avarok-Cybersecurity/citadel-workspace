@@ -78,8 +78,14 @@ pub enum SupportAction {
         filter: TelemetryFilter,
         page: TelemetryPage,
     },
-    /// The problem reports received after `since_ms` (Unix ms), newest first, without bodies.
-    ListBugReports { since_ms: u64 },
+    /// The problem reports after the cursor, oldest first, without bodies: those received after
+    /// `since_ms` (Unix ms), and those received in that same millisecond whose id sorts after
+    /// `after_id` when one is given.
+    ListBugReports {
+        since_ms: u64,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        after_id: Option<String>,
+    },
     /// One problem report with its body, by the id the person was given (`br_` + 24 hex).
     FetchBugReport { id: String },
 }

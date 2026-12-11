@@ -12,6 +12,7 @@ import userEvent from '@testing-library/user-event';
 import { SidebarProvider } from '@/components/ui/sidebar';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { MemberListItems } from '../MemberListItems';
+import { memberListRows } from './member-list-rows';
 import type { WorkspaceMember } from '@/types/workspace-entities';
 
 afterEach(cleanup);
@@ -24,9 +25,9 @@ function list(opened: string[]): void {
     m.username === 'me' ? null : (): void => { opened.push(m.username); };
   render(
     <SidebarProvider><TooltipProvider>
-      <MemberListItems members={[member('thomas'), member('me')]} blocks={{ managePermissions: null, changeRole: null, remove: null }}
-        nameOfLevel={(id: string): string => id} openChatWith={() => null} openFilesOf={openFilesOf} currentUsername="me"
-        onEditMember={vi.fn()} onRemoveMember={vi.fn()} onManagePermissions={vi.fn()} onShowAllMembers={vi.fn()} compact={false} unreadOf={(): undefined => undefined} />
+      <MemberListItems {...memberListRows([member('thomas'), member('me')], 'me')} blocks={{ managePermissions: null, changeRole: null, remove: null }}
+        nameOfLevel={(id: string): string => id} openChatWith={() => null} openFilesOf={openFilesOf}
+        onEditMember={vi.fn()} onRemoveMember={vi.fn()} onManagePermissions={vi.fn()} onShowAllMembers={vi.fn()} />
     </TooltipProvider></SidebarProvider>,
   );
 }

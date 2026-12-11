@@ -1,7 +1,8 @@
 import { useContext, useMemo, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { DocumentBesideContext } from '@/components/chat/pane/document-beside';
-import { OfficeHeaderSlotContext } from '../office-header-slot';
+import { OfficeHeaderSlotContext, type OfficeHeaderSlot } from '../office-header-slot';
+import { tabsFitBar } from '../top-bar-room';
 import { Tabs, TabsContent } from '@/components/ui/tabs';
 import { NodeChat } from '../NodeChat';
 import { chatSelf } from '@/lib/tab-identity';
@@ -58,7 +59,8 @@ function placed(slot: HTMLElement | null, row: JSX.Element): ReactNode {
  *
  * While a chat here shows a document beside its conversation, the tab row moves up into the office
  * header's row (office-header-slot.ts), as a direct chat's tabs move into the document's title bar:
- * two rows of chrome stand over the document's ribbon, not four.
+ * two rows of chrome stand over the document's ribbon, not four. Only where that row has room for
+ * them beside the node's name; elsewhere they keep their own row.
  */
 export function NodeTabs({
   model,
@@ -117,8 +119,9 @@ export function NodeTabs({
   }
 
   const [documentBeside, setDocumentBeside] = useState<boolean>(false);
-  const headerSlot: HTMLElement | null = useContext(OfficeHeaderSlotContext);
-  const inHeader: HTMLElement | null = documentBeside ? headerSlot : null;
+  const [rowPx, setRowPx] = useState<number | null>(null);
+  const headerSlot: OfficeHeaderSlot | null = useContext(OfficeHeaderSlotContext);
+  const inHeader: HTMLElement | null = documentBeside && headerSlot !== null && rowPx !== null && tabsFitBar(rowPx, headerSlot.room) ? headerSlot.element : null;
 
   const panel = (tab: NodeTab): ReactNode => {
     if (tab.kind === 'content') return contentView;
@@ -146,6 +149,7 @@ export function NodeTabs({
       >
         {placed(inHeader, <TabRow
           inHeader={inHeader !== null}
+          onWidth={setRowPx}
           tabs={model.tabs}
           names={names}
           menu={<TabMenu model={model} names={names} />}

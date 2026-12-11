@@ -11,7 +11,7 @@ import { join } from 'node:path';
 import postcss from 'postcss';
 import tailwindcss, { type Config } from 'tailwindcss';
 import { afterEach, describe, expect, it } from 'vitest';
-import { deferredPlan, plannedTailwind, type Plan } from '../lib/lazy-stylesheet.mjs';
+import { deferredPlan, dropLandingRules, plannedTailwind, type Plan } from '../lib/lazy-stylesheet.mjs';
 
 const dirs: string[] = [];
 afterEach(() => {
@@ -52,5 +52,26 @@ describe('the deferred Tailwind plan', () => {
     expect(planned.css).toBe(direct.css);
     expect(messageKinds(planned.messages).length).toBeGreaterThan(0);
     expect(messageKinds(planned.messages)).toEqual(messageKinds(direct.messages));
+  });
+});
+
+describe('a stylesheet with nothing for Tailwind to do', () => {
+  // Planning is two full Tailwind builds; a sheet that needs none must never ask for one.
+  const refuse: Plan = (): ReturnType<Plan> => { throw new Error('planned for a sheet that needs no Tailwind'); };
+
+  it('is left alone without a plan, empty or plain (control: a Tailwind rule asks for the plan)', async () => {
+    for (const css of ['', ':root { --a: 1px; }\n.x { color: red; }']) {
+      const out: postcss.Result = await postcss([plannedTailwind(refuse)]).process(css, { from: '/x/sheet.css' });
+      expect(out.css).toBe(css);
+    }
+    await expect(postcss([plannedTailwind(refuse)]).process('@tailwind utilities;', { from: '/x/sheet.css' })).rejects.toThrow('planned for a sheet');
+    await expect(postcss([plannedTailwind(refuse)]).process('.y { margin: theme(spacing.2); }', { from: '/x/sheet.css' })).rejects.toThrow('planned for a sheet');
+  });
+
+  it("an emptied lazy sheet is not trimmed against a landing build (control: one with rules is)", async () => {
+    const drop = dropLandingRules({ landing: '/nowhere/index.css', plan: refuse, lazy: ['/sheet.css'] });
+    const out: postcss.Result = await postcss([drop]).process('', { from: '/x/sheet.css' });
+    expect(out.css).toBe('');
+    await expect(postcss([drop]).process('.z { color: red; }', { from: '/x/sheet.css' })).rejects.toThrow('planned for a sheet');
   });
 });

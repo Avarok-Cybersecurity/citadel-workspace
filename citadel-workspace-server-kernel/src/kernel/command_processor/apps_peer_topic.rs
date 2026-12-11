@@ -42,11 +42,13 @@ pub(super) async fn topic_group<R: Ratchet + Send + Sync + 'static>(
         let effective = effective_for(kernel, &install, caller.user, node).await?;
         let on_topic = effective.contains(&Capability::GroupTopicSubscribe)
             || effective.contains(&Capability::GroupTopicPublish);
-        let usable = install.state == InstallState::Active
-            && install.details.topics.iter().any(|t| t == topic)
-            && on_topic
-            && reaches(kernel, &install, caller.user).await?;
-        if !usable {
+        let active = install.state == InstallState::Active;
+        let listed = install.details.topics.iter().any(|t| t == topic);
+        let reached =
+            active && listed && on_topic && reaches(kernel, &install, caller.user).await?;
+        if !reached {
+            // The member hears only `Unavailable`; which gate it was is the operator's to read.
+            citadel_logging::warn!(target: "citadel", "Topic {topic} of install {install_id} is unavailable to a member: active={active} listed={listed} granted={on_topic} release_or_audience_refused={}", active && listed && on_topic);
             return Err(AppsRefusal::Unavailable.into());
         }
         let malformed = |k: &str| k.is_empty() || k.len() > MAX_GROUP_KEY_BYTES;

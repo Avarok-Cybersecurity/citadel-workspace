@@ -15,11 +15,13 @@ interface TimeRulerProps {
   zone: string;
   hourClass: string;
   headClass: string;
+  /** Where it pins while the days scroll sideways: the second ruler stands beside the first, not on it. */
+  pinned: 'first' | 'second';
 }
 
-export function TimeRuler({ heading, hourStarts, zone, hourClass, headClass }: TimeRulerProps): JSX.Element {
+export function TimeRuler({ heading, hourStarts, zone, hourClass, headClass, pinned }: TimeRulerProps): JSX.Element {
   return (
-    <div className="sticky left-0 z-20 w-14 shrink-0 border-r border-border bg-background" aria-hidden="true" data-testid="calendar-time-ruler">
+    <div className={`sticky ${pinned === 'first' ? 'left-0' : 'left-14'} z-20 w-14 shrink-0 border-r border-border bg-background`} aria-hidden="true" data-testid="calendar-time-ruler">
       <div className={`sticky top-0 z-10 flex items-end justify-end bg-background px-1 pb-1 text-xs font-medium text-muted-foreground ${headClass}`}>{heading}</div>
       {HOURS.map((h: number) => (
         <div key={h} className={`relative pr-1 text-right text-xs tabular-nums text-muted-foreground ${hourClass}`}>

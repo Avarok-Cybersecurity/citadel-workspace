@@ -3,6 +3,7 @@ import * as React from "react"
 import * as AlertDialogPrimitive from "@radix-ui/react-alert-dialog"
 
 import { cn } from "@/lib/utils"
+import { useReturnFocus, type ReturnFocus } from "./return-focus"
 import { FOOTER_LAYOUT } from "./footer-layout"
 import { buttonVariants } from "@/components/ui/button"
 
@@ -30,7 +31,9 @@ AlertDialogOverlay.displayName = AlertDialogPrimitive.Overlay.displayName
 const AlertDialogContent: React.ForwardRefExoticComponent<React.ComponentPropsWithoutRef<typeof AlertDialogPrimitive.Content> & React.RefAttributes<React.ElementRef<typeof AlertDialogPrimitive.Content>>> = React.forwardRef<
   React.ElementRef<typeof AlertDialogPrimitive.Content>,
   React.ComponentPropsWithoutRef<typeof AlertDialogPrimitive.Content>
->(({ className, ...props }, ref) => (
+>(({ className, children, onCloseAutoFocus, ...props }, ref) => {
+  const focus: ReturnFocus = useReturnFocus(onCloseAutoFocus)
+  return (
   <AlertDialogPortal>
     <AlertDialogOverlay />
     <AlertDialogPrimitive.Content
@@ -40,9 +43,14 @@ const AlertDialogContent: React.ForwardRefExoticComponent<React.ComponentPropsWi
         className
       )}
       {...props}
-    />
+      onCloseAutoFocus={focus.onCloseAutoFocus}
+    >
+      {focus.noteOpener}
+      {children}
+    </AlertDialogPrimitive.Content>
   </AlertDialogPortal>
-))
+  )
+})
 AlertDialogContent.displayName = AlertDialogPrimitive.Content.displayName
 
 const AlertDialogHeader = ({

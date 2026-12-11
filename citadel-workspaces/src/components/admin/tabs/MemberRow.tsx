@@ -5,7 +5,7 @@
 
 import type { RoleDefinition } from 'citadel-workspace-client-ts';
 import { Button } from '@/components/ui/button';
-import { inheritedRemoveReason } from '@/lib/member-access';
+import { inheritedRemoveReason, accessFromLabel } from '@/lib/member-access';
 import { grantsPermission } from '@/lib/workspace-roles/role-ladder';
 import { MemberAvatar } from '@/components/shared/MemberAvatar';
 import { BlockedReason } from '@/components/shared/BlockedReason';
@@ -110,7 +110,7 @@ export function MemberRow({
           )}
           {member.accessViaName !== undefined && (
             <div className="text-muted-foreground text-xs" data-testid={`member-access-via-${member.userId}`}>
-              via {member.accessViaName}
+              {accessFromLabel(member.accessViaName)}
             </div>
           )}
         </div>

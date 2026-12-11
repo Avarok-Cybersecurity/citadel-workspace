@@ -149,7 +149,7 @@ adminMemberTest('the sidebar never reports an empty member list while loading', 
             empty: text(`[data-testid="${testid}"]`),
             unavailable: text('[data-testid="members-unavailable"]'),
             memberRows: document.querySelectorAll('[data-testid^="member-row-"]').length,
-            peerRows: document.querySelectorAll('[data-testid^="peer-row-"]').length,
+            peerRows: document.querySelectorAll('[data-peer-cid][data-peer-username]').length,
             usernameVisible: Array.from(document.querySelectorAll('body *'))
                 .some((e: Element): boolean => e.children.length === 0
                     && (e.textContent ?? '').includes(name) && visible(e)),

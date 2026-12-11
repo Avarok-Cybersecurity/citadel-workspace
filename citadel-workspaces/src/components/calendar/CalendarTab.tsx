@@ -1,9 +1,9 @@
 /**
  * The Calendar as a node's tab (design §3.9): the toolbar, what could not be shown, and the view
- * the store names, every day and time derived from the core through the engine. It reads no port
- * and no clock: the mount hands it the store, the engine, the member and node zones, and today.
+ * the store names, every day and time derived from the core through the engine. A day opened from
+ * the grid is the Day view on it, with a way back (use-opened-day.ts). It reads no port and no clock: the mount hands it the store, the engine, the member and node zones, and today.
  */
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useMemo } from 'react';
 import type { CalendarEngine } from '@/lib/calendar/engine/calendar-engine';
 import { formatDayLong, formatDayShort, formatMonth, zoneAbbreviation } from '@/lib/calendar/format';
 import type { CivilDate } from '@/lib/calendar/generated/CivilDate';
@@ -18,6 +18,7 @@ import { MonthView } from './MonthView';
 import { HOURS } from './TimeRuler';
 import { WeekView } from './WeekView';
 import type { OpenChip, CreateAt } from '@/lib/calendar/grid-actions';
+import { useOpenedDay, type OpenedDay } from './use-opened-day';
 
 export interface CalendarTabProps {
   state: CalendarState;
@@ -57,7 +58,6 @@ function headingFor(view: CalendarView, cursor: CivilDate, days: CivilDate[]): s
 export function CalendarTab({ state, entries, tintOf, dispatch, engine, viewer, displayZone, node, nodeName, now, onOpenChip, onCreate }: CalendarTabProps): JSX.Element {
   const { view, cursor } = state;
   const today: CivilDate = now.date;
-  const [focusAgenda, setFocusAgenda] = useState<boolean>(false);
   const days: CivilDate[] = useMemo(() => daysFor(view, cursor, engine), [view, cursor, engine]);
   const placement: GridPlacement = useMemo(() => place(entries.values(), days, displayZone, viewer, engine), [entries, days, displayZone, viewer, engine]);
   const nodeRuler: { zone: string; hourStarts: bigint[]; } | null = useMemo(() => {
@@ -67,13 +67,10 @@ export function CalendarTab({ state, entries, tintOf, dispatch, engine, viewer, 
   }, [node.zone, displayZone, view, days, engine]);
 
   const onFocus: (date: CivilDate) => void = useCallback((date: CivilDate): void => dispatch({ type: 'focus', date }), [dispatch]);
-  const openDay: (date: CivilDate) => void = useCallback((date: CivilDate): void => {
-    dispatch({ type: 'focus', date });
-    dispatch({ type: 'view', view: 'agenda' });
-    setFocusAgenda(true);
-  }, [dispatch]);
+  const opened: OpenedDay = useOpenedDay(view, cursor, dispatch);
+  const openDay: (date: CivilDate) => void = opened.open;
   const onView = (next: CalendarView): void => {
-    setFocusAgenda(false);
+    opened.forget();
     dispatch({ type: 'view', view: next });
   };
   const onStep = (direction: 1 | -1): void => {
@@ -93,11 +90,12 @@ export function CalendarTab({ state, entries, tintOf, dispatch, engine, viewer, 
         onStep={onStep}
         onView={onView}
         onNew={onCreate === null ? null : (): void => onCreate(cursor, null)}
+        back={opened.from === null || view !== 'day' ? null : { label: `Back to ${headingFor(opened.from.view, opened.from.cursor, daysFor(opened.from.view, opened.from.cursor, engine))}`, go: opened.back }}
       />
       <CalendarNotices loads={state.loads} placement={placement} />
       {view === 'month' && <MonthView {...shared} days={days} />}
       {(view === 'week' || view === 'day') && <WeekView {...shared} view={view} days={days} now={now} nodeRuler={nodeRuler} />}
-      {view === 'agenda' && <AgendaView {...shared} days={days} focusCursor={focusAgenda} />}
+      {view === 'agenda' && <AgendaView {...shared} days={days} />}
     </div>
   );
 }

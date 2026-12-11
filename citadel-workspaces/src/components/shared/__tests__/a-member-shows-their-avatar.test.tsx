@@ -16,6 +16,7 @@ import { SidebarProvider } from '@/components/ui/sidebar';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { WorkspaceProvider, type WorkspaceState } from '@/contexts/WorkspaceContext';
 import { MemberListItems } from '@/components/layout/sidebar/MemberListItems';
+import { memberListRows } from '@/components/layout/sidebar/__tests__/member-list-rows';
 import type { WorkspaceMember } from '@/types/workspace-entities';
 
 const THOMAS: WorkspaceMember = { id: 'thomas', username: 'thomas', displayName: 'Thomas Braun', banned: false, roleId: 'admin', isOnline: true } as WorkspaceMember;
@@ -31,8 +32,8 @@ function stateWith(member: WorkspaceMember, currentUserAvatar?: string): Workspa
 function ui(state: WorkspaceState, members: WorkspaceMember[]): JSX.Element {
   return (
     <WorkspaceProvider state={state}><TooltipProvider><SidebarProvider>
-      <MemberListItems members={members} blocks={{ managePermissions: null, changeRole: null, remove: null }} nameOfLevel={(id: string): string => id} currentUsername="thomas" onEditMember={(): void => {}} openFilesOf={() => null} openChatWith={(): null => null}
-        onRemoveMember={(): void => {}} onManagePermissions={(): void => {}} onShowAllMembers={(): void => {}} compact={false} unreadOf={(): undefined => undefined} />
+      <MemberListItems {...memberListRows(members, 'thomas')} blocks={{ managePermissions: null, changeRole: null, remove: null }} nameOfLevel={(id: string): string => id} onEditMember={(): void => {}} openFilesOf={() => null} openChatWith={(): null => null}
+        onRemoveMember={(): void => {}} onManagePermissions={(): void => {}} onShowAllMembers={(): void => {}} />
     </SidebarProvider></TooltipProvider></WorkspaceProvider>
   );
 }

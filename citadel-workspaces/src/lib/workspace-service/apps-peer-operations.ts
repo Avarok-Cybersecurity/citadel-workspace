@@ -20,6 +20,11 @@ export const setPeerBlockedForMe = (t: AppsTransport, installId: string, usernam
   ask(t, { SetPeerBlockedForMe: { install_id: installId, username, blocked } }, 'peer-blocked',
     (a: Of<'peer-blocked'>) => a.installId === installId && a.username === username && a.blocked === blocked, (a: Of<'peer-blocked'>) => a.blocked);
 
+/** Someone joined (`member`) or left peer group `groupId`: its installs follow; the ids of those that changed. */
+export const setGroupChatMember = (t: AppsTransport, groupId: string, username: string, member: boolean): Promise<AppsResult<string[]>> =>
+  ask(t, { SetGroupChatMember: { group_id: groupId, username, member } }, 'group-chat-member',
+    (a: Of<'group-chat-member'>) => a.groupId === groupId && a.username === username && a.member === member, (a: Of<'group-chat-member'>) => a.installIds);
+
 /** The kernel's word on `peerCid` for `direction`; every refusal (it says only `NoHost`) is a plain no. */
 export async function authorizePeer(t: AppsTransport, installId: string, peerCid: bigint, direction: PeerDirection): Promise<PeerAuthorization> {
   const r: AppsResult<PeerAuthorization> = await ask(t, { AuthorizePeer: { install_id: installId, peer_cid: peerCid, direction } }, 'peer-authorized',

@@ -99,11 +99,27 @@ export function deferredPlan(paths) {
   return () => (planned ??= lazySheetPlan(paths));
 }
 
+const TAILWIND_AT_RULES = new Set(['tailwind', 'apply', 'config', 'layer', 'screen', 'variants']);
+
+/**
+ * Whether a stylesheet has anything for Tailwind to do: a Tailwind at-rule, or `theme()` or
+ * `screen()` in a value. One without (a plain sheet, or one the test runner has emptied) must not
+ * cost a plan: planning is two full Tailwind builds, about seven seconds, which every test that
+ * imports the Calendar's stylesheet used to pay for an empty string.
+ */
+export function needsTailwind(root) {
+  let needed = false;
+  root.walkAtRules((at) => { if (TAILWIND_AT_RULES.has(at.name)) needed = true; });
+  if (!needed) root.walkDecls((decl) => { if (/\b(theme|screen)\(/.test(decl.value)) needed = true; });
+  return needed;
+}
+
 /** Tailwind, run with the planned landing config; Tailwind's file dependencies reach the caller. */
 export function plannedTailwind(plan) {
   return {
     postcssPlugin: 'planned-tailwind',
     async Once(root, { result }) {
+      if (!needsTailwind(root)) return;
       const { landingConfig } = await plan();
       const out = await postcss([tailwindcss(landingConfig)]).process(root, { ...result.opts, map: false });
       if (out.root !== root) root.removeAll().append(out.root.nodes);
@@ -139,7 +155,8 @@ export function dropLandingRules({ landing, plan, lazy }) {
     postcssPlugin: 'drop-landing-rules',
     async OnceExit(root, { result }) {
       const from = (result.opts.from ?? '').replace(/\\/g, '/').split('?')[0];
-      if (!lazy.some((suffix) => from.endsWith(suffix))) return;
+      // Nothing left to trim (an emptied sheet) needs neither the plan nor the landing build.
+      if (!lazy.some((suffix) => from.endsWith(suffix)) || root.nodes.length === 0) return;
       const { landingConfig } = await plan();
       const built = await postcss([tailwindcss(landingConfig), autoprefixer()]).process(readFileSync(landing, 'utf8'), { from: landing });
       dropRules(root, built.root);

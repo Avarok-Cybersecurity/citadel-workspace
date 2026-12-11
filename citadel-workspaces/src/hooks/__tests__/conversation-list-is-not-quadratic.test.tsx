@@ -14,9 +14,12 @@ const CONVERSATIONS: number = 25;
 const PEERS: number = 200;
 let currentCidCalls: number = 0;
 
-const conversations: { peerCid: bigint; messages: { timestamp: number; }[]; unreadCount: number; }[] = Array.from({ length: CONVERSATIONS }, (_: unknown, i: number): { peerCid: bigint; messages: { timestamp: number; }[]; unreadCount: number; } => ({
+const conversations: { peerCid: bigint; messages: never[]; totalMessageCount: number; newestMessageTimestamp: number; unreadCount: number; }[] = Array.from({ length: CONVERSATIONS }, (_: unknown, i: number): { peerCid: bigint; messages: never[]; totalMessageCount: number; newestMessageTimestamp: number; unreadCount: number; } => ({
   peerCid: BigInt(1000 + i),
-  messages: [{ timestamp: i }],
+  // The loader's shape: an empty window, the agent's count and time (conversation-manager.ts).
+  messages: [],
+  totalMessageCount: 1,
+  newestMessageTimestamp: i,
   unreadCount: 0,
 }));
 const registeredPeers: { cid: string; username: string; isOnline: boolean; }[] = Array.from({ length: PEERS }, (_: unknown, i: number): { cid: string; username: string; isOnline: boolean; } => ({
@@ -32,7 +35,7 @@ vi.mock('@/lib/p2p/current-cid', () => ({
   },
 }));
 vi.mock('@/lib/p2p', () => ({
-  P2PMessengerManager: { getInstance: (): { getAllConversations: () => { peerCid: bigint; messages: { timestamp: number; }[]; unreadCount: number; }[]; } => ({ getAllConversations: (): { peerCid: bigint; messages: { timestamp: number; }[]; unreadCount: number; }[] => conversations }) },
+  P2PMessengerManager: { getInstance: (): { getAllConversations: () => { peerCid: bigint; messages: never[]; totalMessageCount: number; newestMessageTimestamp: number; unreadCount: number; }[]; } => ({ getAllConversations: (): { peerCid: bigint; messages: never[]; totalMessageCount: number; newestMessageTimestamp: number; unreadCount: number; }[] => conversations }) },
 }));
 vi.mock('@/lib/connection', () => ({
   connectionManager: { getConnectionInfo: (): { cid: bigint; } => ({ cid: 7n }) },

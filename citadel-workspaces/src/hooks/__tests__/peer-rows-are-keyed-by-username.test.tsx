@@ -19,7 +19,7 @@ vi.mock('@/lib/p2p/current-cid', () => ({ getCurrentCid: async (): Promise<bigin
 vi.mock('@/lib/p2p', () => ({
   P2PMessengerManager: {
     getInstance: (): { getAllConversations: () => unknown[]; cleanupStaleConversations: () => Promise<number> } => ({
-      getAllConversations: (): unknown[] => [{ peerCid: 1000n, messages: [{ timestamp: 1 }], unreadCount: 0 }],
+      getAllConversations: (): unknown[] => [{ peerCid: 1000n, messages: [], totalMessageCount: 1, newestMessageTimestamp: 1, unreadCount: 0 }],
       cleanupStaleConversations: async (): Promise<number> => 0,
     }),
   },
@@ -82,7 +82,7 @@ describe('a sidebar peer row', () => {
   it('is addressed by username and shows the display name', () => {
     render(
       <SidebarProvider>
-        <PeerListRow cid="1000" username="bob0924" displayName="Bob Brown" isOnline isConnected connectionPath={null} onClick={vi.fn()} />
+        <PeerListRow isContact cid="1000" username="bob0924" displayName="Bob Brown" isOnline isConnected connectionPath={null} onClick={vi.fn()} />
       </SidebarProvider>,
     );
     expect(screen.getByTestId('peer-row-bob0924')).toHaveTextContent('Bob Brown');
