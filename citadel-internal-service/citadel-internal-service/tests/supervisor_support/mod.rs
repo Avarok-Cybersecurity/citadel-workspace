@@ -121,7 +121,7 @@ pub async fn pair(
     })
 }
 
-async fn peer_register(
+pub async fn peer_register(
     a: &mut (WrappedSink<TcpIOInterface>, Stream),
     cid_a: u64,
     b: &mut (WrappedSink<TcpIOInterface>, Stream),

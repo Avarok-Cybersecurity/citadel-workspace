@@ -636,6 +636,11 @@ where
                         wake = Wake::Nudged;
                     }
 
+                    // Stopped meanwhile: the nudge was to say so, and nothing more goes out.
+                    if !this.can_run() {
+                        break;
+                    }
+
                     if matches!(wake, Wake::Timer) {
                         this.backoff.tick();
                     }
@@ -733,44 +738,62 @@ where
                 }
             };
 
-            let expiry_handle_fused = this.run_expiry_sweeps().fuse();
-            // Use futures::select! for WASM compatibility instead of tokio::select!
-            let outbound_handle_fused = outbound_handle.fuse();
-            let inbound_handle_fused = inbound_handle.fuse();
-            let network_io_handle_fused = network_io_handle.fuse();
-            let peer_polling_handle_fused = peer_polling_handle.fuse();
-            pin_mut!(
-                outbound_handle_fused,
-                inbound_handle_fused,
-                network_io_handle_fused,
-                peer_polling_handle_fused,
-                expiry_handle_fused
-            );
-            select! {
-                _ = outbound_handle_fused => {
-                    this.log_task_ended("Outbound processing");
-                },
-                _ = inbound_handle_fused => {
-                    this.log_task_ended("Inbound processing");
-                },
-                _ = network_io_handle_fused => {
-                    this.log_task_ended("Network IO");
-                },
-                _ = peer_polling_handle_fused => {
-                    this.log_task_ended("Peer polling");
-                },
-                _ = expiry_handle_fused => {
-                    this.log_task_ended("Queue expiry");
-                },
-            }
+            // The loops end with this block. Left standing, one would keep what it holds: a lock,
+            // or its turn at the store.
+            let saved = {
+                let expiry_handle_fused = this.run_expiry_sweeps().fuse();
+                // Use futures::select! for WASM compatibility instead of tokio::select!
+                let outbound_handle_fused = outbound_handle.fuse();
+                let inbound_handle_fused = inbound_handle.fuse();
+                let network_io_handle_fused = network_io_handle.fuse();
+                let peer_polling_handle_fused = peer_polling_handle.fuse();
+                pin_mut!(
+                    outbound_handle_fused,
+                    inbound_handle_fused,
+                    network_io_handle_fused,
+                    peer_polling_handle_fused,
+                    expiry_handle_fused
+                );
+                select! {
+                    _ = outbound_handle_fused => {
+                        this.log_task_ended("Outbound processing");
+                    },
+                    _ = inbound_handle_fused => {
+                        this.log_task_ended("Inbound processing");
+                    },
+                    _ = network_io_handle_fused => {
+                        this.log_task_ended("Network IO");
+                    },
+                    _ = peer_polling_handle_fused => {
+                        this.log_task_ended("Peer polling");
+                    },
+                    _ = expiry_handle_fused => {
+                        this.log_task_ended("Queue expiry");
+                    },
+                }
 
-            if let Err(err) = this.tracker.sync_backend().await {
+                // The loops run on while this saves: one may be in the middle of a write, and a store
+                // that takes one at a time gives this its turn only once that write is done.
+                this.toggle_off();
+                let save = this.tracker.sync_backend().fuse();
+                pin_mut!(save);
+                loop {
+                    select! {
+                        saved = save => break saved,
+                        _ = outbound_handle_fused => {},
+                        _ = inbound_handle_fused => {},
+                        _ = network_io_handle_fused => {},
+                        _ = peer_polling_handle_fused => {},
+                        _ = expiry_handle_fused => {},
+                    }
+                }
+            };
+            if let Err(err) = saved {
                 log::error!(target: "ism", "Failed to sync tracker state to backend on shutdown hook: {err:?}");
             }
 
             log::warn!(target: "ism", "Message system has shut down");
 
-            this.toggle_off();
             drop(this.local_delivery.lock().await.take());
         };
 

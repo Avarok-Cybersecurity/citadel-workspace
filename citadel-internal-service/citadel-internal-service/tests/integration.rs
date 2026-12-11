@@ -93,6 +93,7 @@ mod a_revfs_object_opens_after_an_agent_restart;
 mod a_second_window_opens_a_session_a_key_opened;
 mod a_server_link_heals_before_the_agent_signs_in_again;
 mod a_session_lists_the_groups_it_is_in;
+mod a_sign_in_after_a_sign_out_mid_message;
 mod a_sign_in_displaces_the_servers_stale_session;
 mod a_sign_out_works_with_the_server_unreachable;
 mod a_signed_in_device_is_listed_before_any_send;
