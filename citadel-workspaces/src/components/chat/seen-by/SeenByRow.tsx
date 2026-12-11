@@ -9,6 +9,7 @@
  */
 import { useCallback, useContext, useId, useState, useSyncExternalStore } from 'react';
 import { AvatarGroup, type AvatarGroupPerson } from '@/components/shared/avatar-group/AvatarGroup';
+import type { GroupNoun } from '@/components/shared/avatar-group/avatar-group-layout';
 import { StatusPanel } from '@/components/shared/StatusDetails';
 import type { SeenByPort } from '@/lib/chat/seen-by/seen-by-store';
 import type { SeenByReader } from '@/lib/chat/seen-by/seen-by-placement';
@@ -20,12 +21,12 @@ const NO_PORT: readonly SeenByReader[] = [];
 const noSubscription = (): (() => void) => (): void => undefined;
 
 function useReaders(port: SeenByPort | null, messageId: string): readonly SeenByReader[] {
-  const subscribe = useCallback((listener: () => void): (() => void) => port?.subscribe(messageId, listener) ?? noSubscription(), [port, messageId]);
-  const read = useCallback((): readonly SeenByReader[] => port?.at(messageId) ?? NO_PORT, [port, messageId]);
+  const subscribe: (listener: () => void) => () => void = useCallback((listener: () => void): (() => void) => port?.subscribe(messageId, listener) ?? noSubscription(), [port, messageId]);
+  const read: () => readonly SeenByReader[] = useCallback((): readonly SeenByReader[] => port?.at(messageId) ?? NO_PORT, [port, messageId]);
   return useSyncExternalStore(subscribe, read, read);
 }
 
-const NOUN = { one: 'reader', many: 'readers' } as const;
+const NOUN: GroupNoun = { one: 'reader', many: 'readers' };
 
 export function SeenByRow({ messageId }: { messageId: string }): JSX.Element | null {
   const readers: readonly SeenByReader[] = useReaders(useContext(SeenByContext), messageId);

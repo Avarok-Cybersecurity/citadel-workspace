@@ -21,7 +21,9 @@ const NAMES: string[] = ['Alice Kim', 'Bob Byte', 'Cy Press', 'Dee Bug', 'Eve Ng
 const members: RosterEntry[] = [{ username: 'me', displayName: 'Me', online: null }, ...NAMES.map((n: string): RosterEntry => ({ username: n.split(' ')[0].toLowerCase(), displayName: n, online: null }))];
 const ids: string[] = ['m1', 'm2', 'm3'];
 
-function source(): SeenBySource & { move(member: string, upto: string): void } {
+type Movable = SeenBySource & { move(member: string, upto: string): void };
+
+function source(): Movable {
   const cursors: Map<string, string> = new Map();
   const listeners: Set<() => void> = new Set();
   return {
@@ -44,7 +46,7 @@ const rowUnder = (id: string): HTMLElement | null => document.querySelector(`[da
 
 describe('the seen-by row', () => {
   it('sits under the last message each reader saw, and moves down as they read', () => {
-    const s = source();
+    const s: Movable = source();
     s.move('alice', 'm1');
     renderList(seenByStore(s));
     expect(rowUnder('m1')).not.toBeNull();
@@ -57,7 +59,7 @@ describe('the seen-by row', () => {
   });
 
   it('draws four faces and a "+N" for six readers, most recent first, and names them in words', () => {
-    const s = source();
+    const s: Movable = source();
     for (const n of ['alice', 'bob', 'cy', 'dee', 'eve', 'fay']) s.move(n, 'm2');
     renderList(seenByStore(s));
     const row: HTMLElement = rowUnder('m2')!;
@@ -67,7 +69,7 @@ describe('the seen-by row', () => {
   });
 
   it('never shows the viewer, and shows nobody who is not a member now', () => {
-    const s = source();
+    const s: Movable = source();
     s.move('me', 'm3');
     s.move('stranger', 'm3');
     renderList(seenByStore(s));
@@ -75,10 +77,10 @@ describe('the seen-by row', () => {
   });
 
   it('opens every name in place, from a click or from the keyboard', async () => {
-    const s = source();
+    const s: Movable = source();
     for (const n of ['alice', 'bob', 'cy', 'dee', 'eve', 'fay']) s.move(n, 'm2');
     renderList(seenByStore(s));
-    const user = userEvent.setup();
+    const user: ReturnType<typeof userEvent.setup> = userEvent.setup();
     const trigger: HTMLElement = screen.getByTestId('seen-by-trigger');
     trigger.focus();
     await user.keyboard('{Enter}');
@@ -90,7 +92,7 @@ describe('the seen-by row', () => {
   });
 
   it('does not render a row whose readers a cursor move left alone', () => {
-    const s = source();
+    const s: Movable = source();
     s.move('alice', 'm1');
     s.move('bob', 'm2');
     const store: SeenByPort = seenByStore(s);

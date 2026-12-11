@@ -17,7 +17,8 @@ import type { SeenByReader } from '@/lib/chat/seen-by/seen-by-placement';
 import { peerGroupReadCursor, peerGroupSeenBy } from '../peer-group-signals';
 import type { PeerGroupChatIO } from '../peer-group-chat-io';
 import type { ChatSelf } from '../chat-transport';
-import { READ_CURSOR_GAP_MS } from '../node-read-cursor';
+import { READ_CURSOR_GAP_MS, type ReadCursor } from '../node-read-cursor';
+import type { SeenByPort } from '@/lib/chat/seen-by/seen-by-store';
 
 const GROUP: string = '11:5';
 const SELF: ChatSelf = { cid: 1n, username: 'workspace-id-of-ada', displayName: 'Ada' };
@@ -69,7 +70,7 @@ class ManualClock implements Clock {
   }
   advance(ms: number): void {
     this.time += ms;
-    const due = this.timers.filter((t) => t.due <= this.time).sort((a, b) => a.due - b.due);
+    const due: { due: number; fn: () => void }[] = this.timers.filter((t) => t.due <= this.time).sort((a, b) => a.due - b.due);
     this.timers = this.timers.filter((t) => t.due > this.time);
     for (const t of due) t.fn();
   }
@@ -81,7 +82,7 @@ const settle = (): Promise<void> => new Promise((resolve) => setTimeout(resolve,
 describe('the faces in a peer group', () => {
   it('come from members\' positions on the wire, never a non-member\'s, and go when withdrawn', () => {
     const { io, signals } = world({ on: true });
-    const seen = peerGroupSeenBy(io, SELF);
+    const seen: SeenByPort = peerGroupSeenBy(io, SELF);
     applyGroupRead(signals, MEMBERS, { groupId: GROUP, readerCid: 2n, upto: 'm3' });
     applyGroupRead(signals, MEMBERS, { groupId: GROUP, readerCid: 9n, upto: 'm3' });
     expect(usernames(seen.at('m3'))).toEqual(['bob']);
@@ -93,7 +94,7 @@ describe('the faces in a peer group', () => {
 
   it('do not say a writer saw their own words, and never show the reader', async () => {
     const { io, signals } = world({ on: true });
-    const seen = peerGroupSeenBy(io, SELF);
+    const seen: SeenByPort = peerGroupSeenBy(io, SELF);
     applyGroupRead(signals, MEMBERS, { groupId: GROUP, readerCid: 3n, upto: 'm3' });
     signals.moveCursor(GROUP, { member: 'ada', upto_message_id: 'm3' });
     expect(usernames(seen.at('m2'))).toEqual(['cy']);
@@ -105,7 +106,7 @@ describe('the reader\'s own position', () => {
   it('goes out paced, the newest message once per gap', async () => {
     const { io, sent } = world({ on: true });
     const clock: ManualClock = new ManualClock();
-    const cursor = peerGroupReadCursor(io, SELF, clock, (): void => undefined);
+    const cursor: ReadCursor = peerGroupReadCursor(io, SELF, clock, (): void => undefined);
     cursor.read();
     await settle();
     cursor.read();
@@ -117,7 +118,7 @@ describe('the reader\'s own position', () => {
     const receipts: { on: boolean } = { on: true };
     const { io, sent, messages } = world(receipts);
     const clock: ManualClock = new ManualClock();
-    const cursor = peerGroupReadCursor(io, SELF, clock, (): void => undefined);
+    const cursor: ReadCursor = peerGroupReadCursor(io, SELF, clock, (): void => undefined);
     cursor.read();
     await settle();
     messages.push(message('m4', 2n));
@@ -132,7 +133,7 @@ describe('the reader\'s own position', () => {
     const receipts: { on: boolean } = { on: false };
     const { io, sent } = world(receipts);
     const clock: ManualClock = new ManualClock();
-    const cursor = peerGroupReadCursor(io, SELF, clock, (): void => undefined);
+    const cursor: ReadCursor = peerGroupReadCursor(io, SELF, clock, (): void => undefined);
     cursor.read();
     await settle();
     expect(sent).toEqual([]);

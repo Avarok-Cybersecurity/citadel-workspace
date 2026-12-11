@@ -20,6 +20,7 @@ import { nodeOpeningPorts } from '@/components/p2p/chat-document/use-chat-docume
 
 const CHANNEL = 'harness-seen-by';
 const at = (minutes) => BigInt(new Date().setHours(9, minutes, 0, 0));
+/** @returns {import('@/types/workspace-entities').GroupMessage} */
 const message = (id, sender, name, content, minutes) => ({
   id, group_id: CHANNEL, sender_id: sender, sender_name: name, message_type: 'Text', content, timestamp: at(minutes),
   reply_to: null, reply_count: 0, mentions: [], edited_at: null,
@@ -33,6 +34,7 @@ const MESSAGES = [
 ];
 const PEOPLE = ['Ada Lovelace', 'Grace Hopper', 'Alan Turing', 'Edsger Dijkstra', 'Barbara Liskov', 'Donald Knuth', 'Frances Allen', 'Ken Thompson'];
 const usernameOf = (name) => name.split(' ')[0].toLowerCase();
+/** @type {import('@/lib/chat/transport/read-receipts').RosterEntry[]} */
 const ROSTER = [{ username: 'me', displayName: 'Me', online: true }, ...PEOPLE.map((name) => ({ username: usernameOf(name), displayName: name, online: null }))];
 const signals = createChannelSignals();
 signals.replaceCursors(CHANNEL, [
@@ -56,18 +58,22 @@ const io = {
   signals: { cursors: () => signals.cursors(CHANNEL), subscribe: (listener) => signals.subscribe(CHANNEL, listener) },
   clearNotices: () => {},
   privacy: () => ({ sendReadReceipts: false, showTypingIndicators: false }),
+  // Nothing here shares a file: a call to any of these is a scenario that went somewhere it should not.
+  attachments: { send: async () => { throw new Error('the seen-by scenario shares no file'); }, onAnswer: () => () => {}, answerDeadlineMs: 1 },
+  readFile: async () => { throw new Error('the seen-by scenario reads no file'); },
+  shareFile: async () => { throw new Error('the seen-by scenario shares no file'); },
 };
 
 function SeenByChat() {
   const transport = useMemo(() => createNodeTransport({
-    channelId: CHANNEL, channelName: 'Release room', self: { cid: 1n, username: 'me', displayName: 'Me' },
-    sendGate: createValueStore('harness-gate', 'allowed'), io, mintLocalId: () => `local-${Date.now()}`, now: Date.now,
-    roster: createValueStore('harness-roster', ROSTER), clock: browserClock, opening: nodeOpeningPorts('harness-node', () => false), recent: harnessRecentStore,
+    channelId: CHANNEL, nodeId: 'harness-node', channelName: 'Release room', self: { cid: 1n, username: 'me', displayName: 'Me' },
+    sendGate: createValueStore('harness-gate', /** @type {import('@/components/chat/group-restriction').GroupRestriction} */ ('allowed')), io, mintLocalId: () => `local-${Date.now()}`, now: Date.now,
+    roster: createValueStore('harness-roster', /** @type {readonly import('@/lib/chat/transport/read-receipts').RosterEntry[] | null} */ (ROSTER)), clock: browserClock, opening: nodeOpeningPorts('harness-node', () => false), recent: harnessRecentStore,
   }), []);
   return (
     <div style={{ height: '100vh' }} className="bg-background">
       <ConfirmDialogProvider><TooltipProvider>
-        <ChatPane headerCarriesRecent={false} transport={transport} pause={null}
+        <ChatPane transport={transport} pause={null}
           header={(status) => <NodeChatHeader rules="" documentShown={status.documentShown} />} titleBarNote={null} />
       </TooltipProvider></ConfirmDialogProvider>
     </div>
