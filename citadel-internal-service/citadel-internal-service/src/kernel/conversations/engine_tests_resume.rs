@@ -25,6 +25,7 @@ pub(super) async fn saved_only(agent: &FakeAgent, id: &str, from: u64, to: u64) 
         message_type: MessageType::Text,
         document_id: None,
         document_title: None,
+        link_preview: None,
     };
     if from == ME {
         mark_unsent(&agent.kv, ME, PEER, id).await.unwrap();
