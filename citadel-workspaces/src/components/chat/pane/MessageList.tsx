@@ -13,6 +13,7 @@ import { DateSeparator } from '@/components/chat/shared/DateSeparator';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { Button } from '@/components/ui/button';
 import { MessageBubble } from '@/components/p2p/bubbles';
+import { SeenByRow } from '@/components/chat/seen-by/SeenByRow';
 import { AwaitingAcceptContext } from '@/components/p2p/bubbles/awaiting-accept';
 import { DeliveryTicksContext } from '@/components/p2p/bubbles/delivery-ticks';
 import { reactionChips, type ReactionChip } from '@/lib/reactions/reaction-emojis';
@@ -171,6 +172,7 @@ export const MessageList: React.ForwardRefExoticComponent<MessageListProps & Rea
                 focusComposer={focusComposer}
                 reactions={reactionsFor(message)}
               />
+              <SeenByRow messageId={message.id} />
               </Fragment>
               ))}
               </div>

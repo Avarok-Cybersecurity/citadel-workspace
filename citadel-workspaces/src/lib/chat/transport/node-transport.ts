@@ -25,7 +25,7 @@ import { NO_MESSAGES_YET } from './chat-counterpart';
 import { groupHistory, type GroupHistory } from './group-history';
 import { pendingGroupSends, type PendingSends } from './pending-group-sends';
 import type { NodeChatIO } from './node-chat-io';
-import { nodeReact, nodeReadCursor, nodeReceipts, nodeTyping, type Roster } from './node-signals';
+import { nodeReact, nodeReadCursor, nodeReceipts, nodeSeenBy, nodeTyping, type Roster } from './node-signals';
 import type { ReadCursor } from './node-read-cursor';
 import { nodeFiles } from './node-files';
 import type { OpeningPorts } from '@/components/p2p/chat-document/chat-document-opening';
@@ -147,6 +147,7 @@ export function createNodeTransport(params: NodeTransportParams): ChatTransport 
     ...ports,
     // The server's message has no field for a card, so one written here has nowhere to go.
     previews: null,
+    seenBy: self === null ? null : nodeSeenBy(io, self, roster),
     reactorName: (cid: bigint): string => (self !== null && cid === self.cid ? 'You' : peerDisplayName({ cid })),
   };
 }

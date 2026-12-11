@@ -5,7 +5,8 @@
  * there are no older pages to ask for). Messages, reactions and files ride the peer wire: a file
  * is offered to each member directly. The wire carries no edit, no delete and no message kind,
  * so those ports are absent and the pane offers none of them. A send is shown when the wire has
- * taken it, which is also when the transport records the sender's own copy.
+ * taken it, which is also when the transport records the sender's own copy. Members tell each other
+ * how far they have read over the same wire (group-reads), which places the seen-by faces.
  */
 import type { ValueStore } from '@/lib/value-store';
 import type { GroupRestriction } from '@/components/chat/group-restriction';
@@ -16,6 +17,11 @@ import { NO_MESSAGES_YET } from './chat-counterpart';
 import { groupHistory, type GroupHistory } from './group-history';
 import { withSendNotes } from './peer-group-send-notes';
 import type { PeerGroupChatIO } from './peer-group-chat-io';
+import type { Clock } from '@/lib/host-ports/clock';
+import { debugLog } from '@/lib/debug-config';
+import { describeFailure } from '@/lib/failure-message';
+import { peerGroupReadCursor, peerGroupSeenBy } from './peer-group-signals';
+import type { ReadCursor } from './node-read-cursor';
 import type { ChatSelf, ChatTransport, FileOpening, FilePort, FileSendReceipt, SendPort, TextSend } from './chat-transport';
 
 export interface PeerGroupTransportParams {
@@ -24,6 +30,8 @@ export interface PeerGroupTransportParams {
   readonly self: ChatSelf | null;
   readonly sendGate: ValueStore<GroupRestriction>;
   readonly io: PeerGroupChatIO;
+  /** Paces the reader's read position (peer-group-signals). */
+  readonly clock: Clock;
 }
 
 function peerGroupSend(io: PeerGroupChatIO): SendPort {
@@ -57,11 +65,14 @@ function peerGroupFiles(io: PeerGroupChatIO, groupName: string): FilePort {
   };
 }
 
-export function createPeerGroupTransport({ groupId, groupName, self, sendGate, io }: PeerGroupTransportParams): ChatTransport {
+export function createPeerGroupTransport({ groupId, groupName, self, sendGate, io, clock }: PeerGroupTransportParams): ChatTransport {
+  // A read position is background traffic: a refusal is logged, and the next read retries.
+  const report = (error: unknown): void => debugLog('PeerGroupTransport', `group ${groupId}: ${describeFailure(error, 'refused')}`);
+  const cursor: ReadCursor = peerGroupReadCursor(io, self, clock, report);
   const memberName: (cid: bigint) => string = (cid: bigint): string => peerDisplayName({ cid, username: io.members().find((m: GroupMember): boolean => m.cid === cid)?.username });
   const history: GroupHistory = groupHistory({
     self, log: io.log, pages: { latest: io.restore, older: null }, pending: null, receipts: null,
-    markRead: io.markRead, focus: io.focus,
+    markRead: (): void => { io.markRead(); cursor.read(); }, focus: io.focus,
     // The group's unread count is its notice; reading the messages clears it.
     clearNotices: io.markRead,
   });
@@ -83,6 +94,7 @@ export function createPeerGroupTransport({ groupId, groupName, self, sendGate, i
     ...ports,
     // The group wire carries plain text and nothing beside it.
     previews: null,
+    seenBy: self === null ? null : peerGroupSeenBy(io, self),
     // Named from the group's own member list, the way the avatars are, so a reactor reads the same here as in the sidebar.
     reactorName: (cid: bigint): string => {
       if (self !== null && cid === self.cid) return 'You';

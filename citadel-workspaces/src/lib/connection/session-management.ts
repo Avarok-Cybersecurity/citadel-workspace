@@ -191,11 +191,13 @@ export async function handleLogout(
 ): Promise<void> {
   state.removeSession(username, serverAddress);
   // While the session is still this tab's: the agent answers for an account it holds.
-  if (cid) await forgetAtRestRoot(cid, io);
+  if (cid) await forgetLogged('encryption root', (): Promise<void> => io.forgetAtRestRoot(cid));
   try {
     if (cid) await io.disconnect(cid);
   } finally {
-    await forgetAccountDocuments(cid, io);
+    // Whether or not the disconnect worked.
+    await forgetLogged('document copies', (): Promise<void> => io.forgetAccountDocuments(cid));
+    await forgetLogged('peer-group read positions', (): Promise<void> => io.forgetAccountReadPositions(cid));
   }
   try {
     await io.storeSessionsToLocalDB(state.storedSessions);
@@ -204,21 +206,12 @@ export async function handleLogout(
   }
 }
 
-/** The key to the account's sealed records goes with them; a failure is logged, never in the way of signing out. */
-async function forgetAtRestRoot(cid: bigint, io: ConnectionIO): Promise<void> {
+/** One of the account's local records goes; a failure is logged, never in the way of signing out. */
+async function forgetLogged(what: string, forget: () => Promise<void>): Promise<void> {
   try {
-    await io.forgetAtRestRoot(cid);
+    await forget();
   } catch (error) {
-    debugLog('ConnectionService', 'Could not remove the account\'s encryption root before logout', error);
-  }
-}
-
-/** The account's document copies leave this device, whether or not the disconnect worked. */
-async function forgetAccountDocuments(cid: bigint, io: ConnectionIO): Promise<void> {
-  try {
-    await io.forgetAccountDocuments(cid);
-  } catch (error) {
-    debugLog('ConnectionService', 'Could not remove the account\'s document copies after logout', error);
+    debugLog('ConnectionService', `Could not remove the account's ${what} on logout`, error);
   }
 }
 
