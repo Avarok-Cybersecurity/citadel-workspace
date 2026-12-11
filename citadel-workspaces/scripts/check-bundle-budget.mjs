@@ -527,22 +527,20 @@ const dist = join(root, 'dist');
  * ~0.2 that the rest of the same batch adds, chiefly ui/return-focus.tsx, which the shared dialog
  * primitives import and the landing page draws. 364.9 leaves ~100 B for the rebuild drift noted at 354.1.
  *
- * 363.3 -> 369.8 (2026-12-10; measured 369.7), the look: palette x material x glass strength x mode
- * (owner, 2026-12-10: textured glass + Mist by default, every combination supported). Two things,
- * both needed before the first paint the bundle makes, so neither can load later without the page
- * showing one theme and then another:
- *   ~3.8 KB  the rules that derive a look from a palette (lib/theme/material/): the strengths, the
- *            worst-case contrast measurement and the raising of opacity until each pair passes.
- *            They run at boot because a look is derived, not stored, which is what keeps every
- *            palette x strength passing AA.
+ * 363.3 -> 367.4 (2026-12-10; measured 367.3), the look: palette x material x glass strength x mode
+ * (owner, 2026-12-10: textured glass + Mist by default, every combination supported). What has to
+ * be there before the first paint the bundle makes, or the page shows one theme and then another:
  *   ~2.7 KB  styles/material.css in the shared stylesheet, about 1 KB of it the texture tiles.
- * The way to give most of the first back, if wanted: store the derived variables beside the choice
- * and apply that snapshot at boot, loading the rules only when a choice changes.
+ *   ~1.5 KB  the default look in both modes, derived ahead of time (default-snapshots.ts).
+ *   ~0.6 KB  painting a remembered snapshot at boot, the look store, and who-chose-what.
+ * What is NOT there: the rules that derive a look from a palette (4.3 KB, the look-painter chunk).
+ * They were on this path at first, for 369.7; now they load only for someone whose look is not the
+ * default, after boot has painted the snapshot the device kept from last time, so nothing moves.
  *
- * 364.9 and 369.8 are both raises from 363.3 (+1.6 and +6.5), made apart; together 371.4, the sum,
+ * 364.9 and 367.4 are both raises from 363.3 (+1.6 and +4.1), made apart; together 369.0, the sum,
  * not yet measured in one build.
  */
-const BUDGET_KB = 371.4;
+const BUDGET_KB = 369.0;
 
 /**
  * Assets that must stay OFF the critical path, by the file name the build gives them: what a
