@@ -4,9 +4,10 @@ import { settled } from './checks-controls.mjs';
 
 /**
  * The first screen. A device with accounts opens on them: "Welcome back" and one card each, the
- * whole card a 64px control (68px with a finger) that says where the workspace is, who you are there
+ * whole card a 64px control (68px with a finger) that says which workspace it is (by its own name where the
+ * device remembers it, with its address under it), who you are there
  * and whether you are signed in, with nothing cut that has no ellipsis and nothing off the screen.
- * A new device has a headline and exactly two buttons. Both carry the encryption statement and the
+ * A new device has a headline and exactly two buttons, and no "Manage accounts": it has none. Both carry the encryption statement and the
  * legal links, pass axe (contrast included), and never scroll sideways. Measured by bounding box
  * (scenarios-first-screen), at 1280 and 390, light and dark.
  */
@@ -46,8 +47,12 @@ async function aDeviceWithAccountsIsWelcomedBack({ page, url, viewport }) {
   const s = await page.evaluate(read);
   assert.equal(s.cards.length, 3, `${s.cards.length} cards for three accounts`);
   assert.deepEqual(s.cards.map((c) => c.state), ['in', 'out', 'out']);
-  assert.match(s.cards[0].text, /tidewater\.work\.avarok\.net.*Mara Lindqvist.*Signed in/);
-  assert.match(s.cards[1].text, /harbor-studio\.work\.avarok\.net.*Signed out/);
+  // A workspace this device has been signed in to goes by its own name, its address under it beside the person;
+  // one it never opened (the third) goes by its address.
+  assert.match(s.cards[0].text, /^TL Tidewater Labs tidewater\.work\.avarok\.net · Mara Lindqvist.*Signed in/);
+  assert.match(s.cards[1].text, /^HS Harbor Studio harbor-studio\.work\.avarok\.net · mara\.lindqvist.*Signed out/);
+  assert.match(s.cards[2].text, /a-very-long-workspace-address/);
+  assert.equal(await page.getByTestId('manage-accounts-button').count(), 1, 'a device with accounts has no way to manage them');
   const floor = viewport.width < PHONE ? 68 : 64;
   for (const card of s.cards) {
     assert.ok(card.box.height >= floor, `a card is ${Math.round(card.box.height)}px tall, under ${floor}px`);
@@ -69,6 +74,7 @@ async function aNewDeviceHasAHeadlineAndTwoButtons({ page, url }) {
   const s = await page.evaluate(read);
   assert.equal(s.title, "Your team's work, encrypted for what comes next");
   assert.equal(s.cards.length, 0);
+  assert.equal(await page.getByTestId('manage-accounts-button').count(), 0, '"Manage accounts" is offered on a device with no account to manage');
   assert.deepEqual(s.buttons.map((b) => b.text), ['Sign in', 'Create an account'], `the buttons are ${s.buttons.map((b) => b.text).join(', ')}`);
   assert.notEqual(s.buttons[0].filled, s.buttons[1].filled, 'both buttons are drawn the same: one is the filled one');
   for (const b of s.buttons) assert.ok(b.box.height >= 44, `"${b.text}" is ${Math.round(b.box.height)}px tall`);

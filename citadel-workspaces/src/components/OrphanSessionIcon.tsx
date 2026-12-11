@@ -7,6 +7,8 @@ import { ACCOUNT_CARD, AccountCardFace } from '@/components/first-screen/Account
 interface OrphanSessionIconProps {
   session: SessionInformation;
   workspaceName: string;
+  /** The workspace's own name as this device last saw it; null when it never has. */
+  workspace: string | null;
   /** Who you are there, as last saved; the username when nothing was. */
   person: string;
   onNavigate: () => void;
@@ -23,6 +25,7 @@ interface OrphanSessionIconProps {
 export const OrphanSessionIcon = ({
   session,
   workspaceName,
+  workspace,
   person,
   onNavigate,
   onDisconnect,
@@ -44,7 +47,7 @@ export const OrphanSessionIcon = ({
         title={`${displayName} - ${workspaceName}`}
         data-testid={`session-button-${session.username}`}
       >
-        <AccountCardFace server={sessionHost(session)} person={person} state="in" unread={unreadCount} />
+        <AccountCardFace server={sessionHost(session)} workspace={workspace} person={person} state="in" unread={unreadCount} />
       </button>
 
       {/* Sign out of it: shown on hover and focus with a mouse, always with a finger. */}

@@ -38,7 +38,7 @@ describe('a session chip', () => {
     render(
       <OrphanSessionIcon
         session={SESSION}
-        workspaceName="Design"
+        workspaceName="Design" workspace={null}
         person="Ada Lovelace"
         onNavigate={vi.fn()}
         onDisconnect={vi.fn()}

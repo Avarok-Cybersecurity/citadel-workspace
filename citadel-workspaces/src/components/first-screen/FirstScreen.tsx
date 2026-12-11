@@ -87,7 +87,8 @@ export function FirstScreen({ accounts, onSignIn, onSignInAs, onCreateAccount }:
 
       {/* What belongs to this device, quietly: its saved accounts (to forget one, or when the list could not be read), installing, the agent. */}
       <div className="flex flex-wrap items-center justify-center gap-x-[14px] gap-y-[4px]">
-        <ManageAccountsButton />
+        {/* Nothing to manage on a device with no account on it, unless the list could not be read. */}
+        {(returning || accounts.unreadable) && <ManageAccountsButton />}
         <InstallAppButton className="inline-flex min-h-[44px] items-center gap-2 text-[13px] text-muted-foreground hover:text-foreground" />
         <LazyAgentDownloadChip store={BROWSER_ONBOARDING_STORE} />
       </div>

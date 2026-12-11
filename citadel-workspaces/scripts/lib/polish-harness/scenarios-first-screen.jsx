@@ -1,7 +1,8 @@
 /**
  * The first screen, drawn by its shipped view (FirstScreen) with the accounts typed in where the
  * page asks the agent: `?accounts=0` is a new device, any other number that many cards (the first
- * signed in, with unread; the rest saved and signed out). Input only; the real page with no agent
+ * signed in, with unread; the rest saved and signed out; the last one's workspace was never
+ * opened on this device, so it goes by its address). Input only; the real page with no agent
  * behind it is the `landing` scenario.
  */
 import { MemoryRouter } from 'react-router-dom';
@@ -12,8 +13,8 @@ import { FirstScreen } from '@/components/first-screen/FirstScreen';
 const NOTHING = () => {};
 const LIVE = { cid: 42n, username: 'mara', server_address: 'wss://tidewater.work.avarok.net/', server_host: 'tidewater.work.avarok.net', peer_connections: {}, workspaceName: 'mara', storedSessionIndex: 0 };
 const SAVED = [
-  { username: 'mara.lindqvist', server: 'harbor-studio.work.avarok.net', person: 'mara.lindqvist', state: 'out' },
-  { username: 'm.lindqvist-contractor-account', server: 'a-very-long-workspace-address.research-and-development.example.org:12349', person: 'Mara Lindqvist of the Platform Reliability Group', state: 'out' },
+  { username: 'mara.lindqvist', server: 'harbor-studio.work.avarok.net', person: 'mara.lindqvist', workspace: 'Harbor Studio', state: 'out' },
+  { username: 'm.lindqvist-contractor-account', server: 'a-very-long-workspace-address.research-and-development.example.org:12349', person: 'Mara Lindqvist of the Platform Reliability Group', workspace: null, state: 'out' },
 ];
 
 function accounts(count) {
@@ -25,7 +26,8 @@ function accounts(count) {
       loadingModal: { open: false, status: 'disconnecting', workspaceName: '' }, loadActiveSessions: async () => {}, handleNavigate: async () => {}, handleDisconnect: NOTHING,
       handleConfirmDisconnect: async () => {}, handleLoadingComplete: NOTHING, signInRequest: null, clearTakeover: NOTHING,
     },
-    saved, personOf: () => 'Mara Lindqvist', count: sessions.length + saved.length,
+    // The signed-in account's workspace is remembered by name, as is the first saved one's; the last was never opened here.
+    saved, personOf: () => 'Mara Lindqvist', workspaceOf: () => 'Tidewater Labs', unreadable: false, count: sessions.length + saved.length,
   };
 }
 

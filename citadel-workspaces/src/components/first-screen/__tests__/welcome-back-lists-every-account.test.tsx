@@ -33,8 +33,10 @@ function accounts(over: Partial<UseOrphanSessionsResult>, unread: number = 0): F
   } as unknown as UseOrphanSessionsResult;
   return {
     live,
-    saved: [{ username: 'mara.lindqvist', server: 'harbor.example', person: 'mara.lindqvist', state: 'out' }],
+    saved: [{ username: 'mara.lindqvist', server: 'harbor.example', person: 'mara.lindqvist', workspace: null, state: 'out' }],
     personOf: (): string => 'Mara Lindqvist',
+    workspaceOf: (): string | null => null,
+    unreadable: false,
     count: 2,
   };
 }
@@ -80,5 +82,25 @@ describe('Welcome back', () => {
     const list: HTMLElement = screen.getByTestId('previous-sessions-navbar');
     expect(within(list).getByTestId('sessions-scroll-container')).toContainElement(screen.getByTestId('session-icon-mara'));
     expect(screen.getByTestId('session-icon-mara')).toHaveAttribute('data-session-cid', '42');
+  });
+
+  it("names a workspace this device remembers by its own name, with its own initials, and keeps the address under it", () => {
+    const given: FirstScreenAccounts = { ...accounts({}), workspaceOf: (): string | null => 'Tidewater Labs' };
+    given.saved = [{ username: 'mara.lindqvist', server: 'harbor.example', person: 'Mara L.', workspace: 'Harbor Works', state: 'out' }];
+    show(given);
+    const cards: HTMLElement[] = within(screen.getByRole('list', { name: 'Your accounts' })).getAllByRole('listitem');
+    expect(within(cards[0]).getByTestId('account-card-title')).toHaveTextContent('Tidewater Labs');
+    expect(within(cards[0]).getByTestId('account-card-mark')).toHaveTextContent('TL');
+    expect(within(cards[0]).getByTestId('account-card-detail')).toHaveTextContent('tidewater.example · Mara Lindqvist');
+    expect(within(cards[1]).getByTestId('account-card-title')).toHaveTextContent('Harbor Works');
+    expect(within(cards[1]).getByTestId('account-card-detail')).toHaveTextContent('harbor.example · Mara L.');
+    expect(screen.getByTestId('saved-account-mara.lindqvist')).toHaveAccessibleName('Harbor Works, harbor.example, Mara L., signed out: sign in');
+  });
+
+  it('names one it does not remember by its address, as before', () => {
+    show(accounts({}));
+    const cards: HTMLElement[] = within(screen.getByRole('list', { name: 'Your accounts' })).getAllByRole('listitem');
+    expect(within(cards[0]).getByTestId('account-card-title')).toHaveTextContent('tidewater.example');
+    expect(within(cards[0]).getByTestId('account-card-detail')).toHaveTextContent(/^Mara Lindqvist$/);
   });
 });

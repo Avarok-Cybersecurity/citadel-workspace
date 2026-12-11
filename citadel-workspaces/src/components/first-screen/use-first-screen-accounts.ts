@@ -3,12 +3,12 @@
  * holds none for. Gathered once, for the page to decide between "Welcome back" and a new device's
  * greeting, and for the list to draw.
  */
-import { useEffect, useMemo } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { debugLog } from '@/lib/debug-config';
 import { useSavedAccounts, type SavedAccounts } from '@/components/account-saved-list';
 import { useOrphanSessions } from '@/components/useOrphanSessions';
 import type { UseOrphanSessionsResult } from '@/components/useOrphanSessions-types';
-import { savedButNotLive, type SavedAccountCard } from '@/lib/first-screen/saved-accounts';
+import { rememberedWorkspace, savedButNotLive, type SavedAccountCard } from '@/lib/first-screen/saved-accounts';
 import { sameAddress } from '@/lib/sessions/same-server';
 import type { StoredSession } from '@/types/session-types';
 
@@ -19,6 +19,10 @@ export interface FirstScreenAccounts {
   saved: SavedAccountCard[];
   /** A live session's person, as last saved; the username when nothing was. */
   personOf: (username: string, server: string) => string;
+  /** A live session's workspace, by its own name as this device last saw it; null when it never did. */
+  workspaceOf: (username: string, server: string) => string | null;
+  /** The saved accounts could not be read: there may be some this screen cannot list. */
+  unreadable: boolean;
   /** How many cards there are; zero is a device with no account on it yet. */
   count: number;
 }
@@ -31,8 +35,12 @@ export function useFirstScreenAccounts(): FirstScreenAccounts {
   const { sessions: stored, load: loadSaved }: SavedAccounts = useSavedAccounts();
   const { loadActiveSessions } = live;
 
+  const [unreadable, setUnreadable] = useState<boolean>(false);
   useEffect((): void => {
-    loadSaved().catch((error: unknown): void => debugLog('FirstScreen', 'The saved accounts could not be read', error));
+    loadSaved().then((): void => setUnreadable(false), (error: unknown): void => {
+      debugLog('FirstScreen', 'The saved accounts could not be read', error);
+      setUnreadable(true);
+    });
   }, [loadSaved]);
 
   // Load sessions, and keep asking while the answer is still "none".
@@ -64,7 +72,9 @@ export function useFirstScreenAccounts(): FirstScreenAccounts {
   }, [loadActiveSessions, found]);
 
   const saved: SavedAccountCard[] = useMemo((): SavedAccountCard[] => savedButNotLive(stored, live.sessions, live.answered), [stored, live.sessions, live.answered]);
-  const personOf = (username: string, server: string): string =>
-    stored.find((s: StoredSession): boolean => s.username === username && sameAddress(s.serverAddress, server))?.fullName || username;
-  return { live, saved, personOf, count: live.sessions.length + saved.length };
+  const record = (username: string, server: string): StoredSession | undefined =>
+    stored.find((s: StoredSession): boolean => s.username === username && sameAddress(s.serverAddress, server));
+  const personOf = (username: string, server: string): string => record(username, server)?.fullName || username;
+  const workspaceOf = (username: string, server: string): string | null => rememberedWorkspace(record(username, server));
+  return { live, saved, personOf, workspaceOf, unreadable, count: live.sessions.length + saved.length };
 }

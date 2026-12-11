@@ -20,7 +20,7 @@ interface WelcomeBackProps {
 }
 
 export function WelcomeBack({ accounts, onSignIn }: WelcomeBackProps): JSX.Element {
-  const { live, saved, personOf } = accounts;
+  const { live, saved, personOf, workspaceOf } = accounts;
   return (
     <>
       {/* The testids are the strip's: specs and helpers find a session's card where they found its chip. */}
@@ -31,6 +31,7 @@ export function WelcomeBack({ accounts, onSignIn }: WelcomeBackProps): JSX.Eleme
             <OrphanSessionIcon
               session={session}
               workspaceName={session.workspaceName}
+              workspace={workspaceOf(session.username, session.server_host ?? session.server_address)}
               person={personOf(session.username, session.server_host ?? session.server_address)}
               onNavigate={() => { void live.handleNavigate(session); }}
               onDisconnect={() => live.handleDisconnect(session)}
@@ -42,8 +43,8 @@ export function WelcomeBack({ accounts, onSignIn }: WelcomeBackProps): JSX.Eleme
         {saved.map((account: SavedAccountCard) => (
           <li key={`${account.server}/${account.username}`}>
             {/* Named with what the card shows first, then what pressing it does. */}
-            <button type="button" className={ACCOUNT_CARD} onClick={(): void => onSignIn(account.username, account.server)} aria-label={`${account.server}, ${account.person}${account.state === 'out' ? ', signed out' : ''}: sign in`} data-testid={`saved-account-${account.username}`}>
-              <AccountCardFace server={account.server} person={account.person} state={account.state} unread={0} />
+            <button type="button" className={ACCOUNT_CARD} onClick={(): void => onSignIn(account.username, account.server)} aria-label={`${account.workspace === null ? '' : `${account.workspace}, `}${account.server}, ${account.person}${account.state === 'out' ? ', signed out' : ''}: sign in`} data-testid={`saved-account-${account.username}`}>
+              <AccountCardFace server={account.server} workspace={account.workspace} person={account.person} state={account.state} unread={0} />
             </button>
           </li>
         ))}

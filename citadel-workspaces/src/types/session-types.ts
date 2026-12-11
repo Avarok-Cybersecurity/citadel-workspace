@@ -17,6 +17,8 @@ export interface StoredSession {
   role?: string;
   /** Known to hold ManageRoles there: the switcher's administrator shield. */
   administers?: boolean;
+  /** The workspace's own name, as last seen while signed in there: the first screen names the account's card by it. Display only. */
+  workspaceName?: string;
   sessionSecuritySettings: SessionSecuritySettings
 }
 

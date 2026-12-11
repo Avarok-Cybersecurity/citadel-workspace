@@ -11,11 +11,19 @@ export interface SavedAccountCard {
   readonly server: string;
   /** Their name as last saved, or the username. */
   readonly person: string;
+  /** The workspace's own name, where this device remembers it from a sign-in; null where it does not. */
+  readonly workspace: string | null;
   /** 'out' once the agent has said it holds no session for it; null while it has not answered. */
   readonly state: 'out' | null;
 }
 
-interface Saved { readonly username: string; readonly serverAddress: string; readonly fullName: string }
+interface Saved { readonly username: string; readonly serverAddress: string; readonly fullName: string; readonly workspaceName?: string }
+
+/** A remembered name, or null: an empty one is not a name. */
+export function rememberedWorkspace(account: Pick<Saved, 'workspaceName'> | undefined): string | null {
+  const name: string = account?.workspaceName?.trim() ?? '';
+  return name === '' ? null : name;
+}
 type Live = Parameters<typeof sessionIsOnServer>[0] & { readonly username: string };
 
 export function savedButNotLive(saved: readonly Saved[], live: readonly Live[], answered: boolean): SavedAccountCard[] {
@@ -25,6 +33,7 @@ export function savedButNotLive(saved: readonly Saved[], live: readonly Live[], 
       username: account.username,
       server: dialledHost(account.serverAddress),
       person: account.fullName || account.username,
+      workspace: rememberedWorkspace(account),
       state: answered ? 'out' : null,
     }));
 }
