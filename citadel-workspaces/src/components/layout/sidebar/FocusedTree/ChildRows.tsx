@@ -8,12 +8,13 @@ import { Plus, Star } from 'lucide-react';
 import { forwardRef, type ForwardedRef, type ForwardRefExoticComponent, type RefAttributes } from 'react';
 import { motion, type MotionValue } from 'framer-motion';
 import { cn } from '@/lib/utils';
-import { getEntityTypeString } from '@/lib/entity-type-registry';
 import { nodeIcon } from '@/lib/citadel-apps/node-icon';
 import type { DomainNode } from '../tree-node-types';
 import type { ChildIndex } from '../focused-view';
 import { AnimatePresence, ITEM_CLASS, useRowItem, useFadeOut, useLeaving, usePresenceInitial } from './tree-motion';
 import { TreeRow } from './TreeRow';
+import { midSentence } from '@/lib/level-text';
+import { levelLabel } from './level-labels';
 
 interface ChildListProps {
   parent: DomainNode;
@@ -85,7 +86,7 @@ const ChildRow: ForwardRefExoticComponent<ChildRowProps & RefAttributes<HTMLLIEl
           {node.is_default && (
             <Star
               className="h-2.5 w-2.5 shrink-0 fill-warning text-warning-emphasis"
-              aria-label={`Default ${getEntityTypeString(node.entity_type).toLowerCase()}`}
+              aria-label={`Default ${midSentence(levelLabel(node))}`}
             />
           )}
         </span>

@@ -2,7 +2,7 @@
 
 import { MemberListBody } from './MemberListBody';
 import { PendingRequestsBadge } from './PendingRequestsBadge';
-import { nodeMembersLabel } from './members-section-label';
+import { MEMBERS_LABEL } from './members-section-label';
 import { MembersHeaderActions } from './MembersHeaderActions';
 import { connectionManager } from '@/lib/connection';
 import { useLocation } from "react-router-dom";
@@ -97,7 +97,7 @@ export const MembersSection: () => JSX.Element = (): JSX.Element => {
 
   const handlePeerClick: (cid: string, username: string) => Promise<void> = useOpenConversation();
 
-  const getLocationText = (): string => nodeMembersLabel(currentNodeId ? state.nodes[currentNodeId] : undefined);
+  const getLocationText = (): string => MEMBERS_LABEL;
 
   return (
     <>

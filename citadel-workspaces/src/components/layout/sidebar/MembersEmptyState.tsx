@@ -35,7 +35,7 @@ export function MembersEmptyState({
         data-domain-id={domainId}
       >
         The people in this workspace could not be loaded. Nobody has been ruled out — open
-        another node and come back, or reload, to try again.
+        another space and come back, or reload, to try again.
       </SidebarMenuItem>
     );
   }

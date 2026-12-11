@@ -34,7 +34,7 @@ interface FocusedTreeProps {
   isMobile: boolean;
   /** The ⋯ menu's handlers for a stored node; the synthetic root offers only Admin Settings and Add. */
   actions: NodeActions;
-  /** False when creating would be refused: no Add rows, no "Add Child". */
+  /** False when creating would be refused: no Add rows, no "Add space". */
   canAdd: boolean;
   onSelect: (nodeId: string) => void;
   onAdd: (parentId: string) => void;

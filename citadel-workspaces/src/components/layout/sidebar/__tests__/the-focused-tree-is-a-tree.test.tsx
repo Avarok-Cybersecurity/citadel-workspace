@@ -105,8 +105,8 @@ describe('the focused tree', () => {
 
   it('offers Add with the schema\'s label, and no Add where nothing may be added', async () => {
     renderHierarchy(ESTATE, '/workspace?nodeId=berlin');
-    expect(screen.getByTestId('add-child-row-berlin')).toHaveTextContent('Add Site');
-    expect(screen.getByTestId('add-node-button')).toHaveAccessibleName('Add Site to Berlin');
+    expect(screen.getByTestId('add-child-row-berlin')).toHaveTextContent('Add site');
+    expect(screen.getByTestId('add-node-button')).toHaveAccessibleName('Add site to Berlin');
 
     await userEvent.click(row('alex'));
     await userEvent.click(await screen.findByTestId('tree-node-floor3'));
