@@ -7,12 +7,13 @@
  * unread stores, which are the agent's to give, and the Calendar's read, which HomeTop is handed.
  */
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import type { WorkspaceState } from '@/contexts/WorkspaceContext';
 import type { DomainMembers } from '@/hooks/use-domain-members';
 import type { TreeSchema } from 'citadel-workspace-client-ts';
 import type { WorkspaceMember } from '@/types/workspace-entities';
 import { setupRequest } from '@/lib/home/setup-requests';
+import type { SetupHidden } from '../use-setup-hidden';
 
 const granted: Set<string> = new Set();
 const workspace: { state: Partial<WorkspaceState> } = { state: {} };
@@ -28,8 +29,10 @@ const state = (more: Partial<WorkspaceState> = {}): Partial<WorkspaceState> => (
 const noEvents = (): null => null;
 const steps = (): string[] => screen.queryAllByTestId(/^setup-step-/).map((s: HTMLElement) => `${s.dataset.testid?.slice('setup-step-'.length)}:${s.dataset.done}`);
 
-function home(members: DomainMembers, page: { canEdit: boolean; written: boolean; startEditing?: () => void }): void {
-  render(<HomeTop page={{ canEdit: page.canEdit, written: page.written, startEditing: page.startEditing ?? vi.fn(), roster: members }} today={noEvents} />);
+// Test default (PCND): a list this person has not hidden, which every case but the hiding ones is about.
+const SHOWN: SetupHidden = { hidden: false, hide: (): void => {} };
+function home(members: DomainMembers, page: { canEdit: boolean; written: boolean; startEditing?: () => void }, setup: SetupHidden = SHOWN): void {
+  render(<HomeTop page={{ canEdit: page.canEdit, written: page.written, startEditing: page.startEditing ?? vi.fn(), roster: members }} today={noEvents} setup={setup} />);
 }
 
 describe("a new workspace's setup list", () => {
@@ -77,5 +80,27 @@ describe("a new workspace's setup list", () => {
     expect(setupRequest.get()).toBe('space');
     fireEvent.click(screen.getByTestId('setup-step-home'));
     expect(startEditing).toHaveBeenCalledTimes(1);
+  });
+
+  it('is not drawn for a workspace in use, though its home page was never rewritten', () => {
+    workspace.state = state({ nodes: { eng: { id: 'eng', parent_id: null, name: 'Engineering' } } as unknown as WorkspaceState['nodes'] });
+    ['EditTreeStructure', 'AddUsers'].forEach((p: string) => granted.add(p));
+    home(roster(12), { canEdit: true, written: false });
+    expect(screen.queryByTestId('home-setup')).toBeNull();
+  });
+
+  it('is hidden for good by its own button, and is not drawn before the choice has been read', () => {
+    workspace.state = state();
+    ['EditTreeStructure', 'AddUsers'].forEach((p: string) => granted.add(p));
+    const hide: () => void = vi.fn();
+    home(roster(1), { canEdit: true, written: false }, { hidden: false, hide });
+    fireEvent.click(screen.getByRole('button', { name: 'Hide this list' }));
+    expect(hide).toHaveBeenCalledTimes(1);
+    cleanup();
+    home(roster(1), { canEdit: true, written: false }, { hidden: true, hide });
+    expect(screen.queryByTestId('home-setup')).toBeNull();
+    cleanup();
+    home(roster(1), { canEdit: true, written: false }, { hidden: null, hide });
+    expect(screen.queryByTestId('home-setup')).toBeNull();
   });
 });

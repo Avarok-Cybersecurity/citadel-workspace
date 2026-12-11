@@ -1,7 +1,8 @@
 /**
  * A new workspace's setup list on Home (setup-steps.ts): what is done, what is left, and one press
  * to do each remaining step. A finished step is a line, not a control. It is drawn only while a
- * step this person can do is still open.
+ * step this person can do is still open, in a workspace that is still new, and it can be hidden
+ * for good.
  */
 import { CheckCircle2, ChevronRight, Circle } from 'lucide-react';
 import { setupProgress, type SetupStep, type SetupStepId } from '@/lib/home/setup-steps';
@@ -10,6 +11,8 @@ interface SetupListProps {
   readonly workspaceName: string;
   readonly steps: readonly SetupStep[];
   readonly onStep: (id: SetupStepId) => void;
+  /** The person does not want the list again. */
+  readonly onHide: () => void;
 }
 
 const ROW: string = 'flex min-h-[56px] w-full min-w-0 items-center gap-[12px] rounded-lg px-[10px] py-[8px] text-left';
@@ -23,7 +26,7 @@ function Words({ step }: { step: SetupStep }): JSX.Element {
   );
 }
 
-export function SetupList({ workspaceName, steps, onStep }: SetupListProps): JSX.Element | null {
+export function SetupList({ workspaceName, steps, onStep, onHide }: SetupListProps): JSX.Element | null {
   if (steps.length === 0) return null;
   const { done, of } = setupProgress(steps);
   const next: SetupStepId | undefined = steps.find((step: SetupStep): boolean => !step.done)?.id;
@@ -35,7 +38,13 @@ export function SetupList({ workspaceName, steps, onStep }: SetupListProps): JSX
           <span className="block h-full rounded-full bg-primary" style={{ width: `${(done / of) * 100}%` }} />
         </span>
         <span className="shrink-0 text-[13px] text-muted-foreground" aria-hidden="true">{done} of {of}</span>
-        <p className="basis-full text-[13px] text-muted-foreground">You can leave and come back. This list stays here until it is done.</p>
+        <div className="flex min-w-0 basis-full flex-wrap items-center justify-between gap-x-[12px]">
+          <p className="min-w-0 text-[13px] text-muted-foreground">You can leave and come back. This list goes once the workspace is in use.</p>
+          <button type="button" onClick={onHide} data-testid="home-setup-hide"
+            className="-mx-[8px] inline-flex min-h-[32px] shrink-0 coarse:min-h-[44px] items-center rounded-md px-[8px] text-[13px] font-medium text-primary-accent transition-colors duration-150 hover:bg-primary-accent/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+            Hide this list
+          </button>
+        </div>
       </div>
       <ul className="flex min-w-0 flex-col">
         {steps.map((step: SetupStep) => (

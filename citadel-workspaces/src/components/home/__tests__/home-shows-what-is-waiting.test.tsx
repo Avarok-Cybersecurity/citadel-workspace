@@ -4,7 +4,7 @@
  * list shows real progress and acts on a step only when it is still to do.
  */
 import { describe, expect, it, vi } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { render, screen, fireEvent, within } from '@testing-library/react';
 import { CatchUpStrip } from '../CatchUpStrip';
 import { SetupList } from '../SetupList';
 import type { CatchUpItem, CatchUpTarget } from '@/lib/home/catch-up';
@@ -40,15 +40,15 @@ describe('the setup list', () => {
   ];
 
   it('is not drawn with no steps', () => {
-    const { container } = render(<SetupList workspaceName="Tidewater Labs" steps={[]} onStep={vi.fn()} />);
+    const { container } = render(<SetupList workspaceName="Tidewater Labs" steps={[]} onStep={vi.fn()} onHide={vi.fn()} />);
     expect(container).toBeEmptyDOMElement();
   });
 
   it('says how far along the workspace is, and only a step still to do can be pressed', () => {
     const onStep: (id: SetupStep['id']) => void = vi.fn();
-    render(<SetupList workspaceName="Tidewater Labs" steps={STEPS} onStep={onStep} />);
+    render(<SetupList workspaceName="Tidewater Labs" steps={STEPS} onStep={onStep} onHide={vi.fn()} />);
     expect(screen.getByRole('img', { name: '2 of 3 done' })).toBeInTheDocument();
-    expect(screen.getAllByRole('button').map((b: HTMLElement) => b.getAttribute('data-testid'))).toEqual(['setup-step-space']);
+    expect(within(screen.getByRole('list')).getAllByRole('button').map((b: HTMLElement) => b.getAttribute('data-testid'))).toEqual(['setup-step-space']);
     expect(screen.getByTestId('setup-step-invite')).toHaveAttribute('data-done', 'true');
     fireEvent.click(screen.getByTestId('setup-step-space'));
     expect(onStep).toHaveBeenCalledWith('space');

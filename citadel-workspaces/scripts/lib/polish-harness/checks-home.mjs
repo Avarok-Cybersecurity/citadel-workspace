@@ -112,6 +112,36 @@ async function aNewWorkspaceListsItsSetup({ page, url, viewport }) {
 }
 
 /**
+ * The setup list can be hidden: its own button, a real control of at least 24px (44px on a phone) whose
+ * words fit on one line beside the sentence or under it, takes the list away and the page starts higher.
+ * The sentence no longer says the list stays until it is done. An established workspace (the busy day)
+ * never draws the list at all.
+ */
+async function theSetupListCanBeHidden({ page, url, viewport }) {
+  const phone = viewport.width < 500;
+  await page.goto(home(url, '&empty=1'));
+  const list = page.getByTestId('home-setup');
+  await list.waitFor();
+  await settled(page);
+  const hide = page.getByRole('button', { name: 'Hide this list' });
+  const m = await hide.evaluate((b) => { const r = b.getBoundingClientRect(); const l = b.closest('[data-testid="home-setup"]').getBoundingClientRect(); return { w: r.width, h: r.height, inside: r.left >= l.left && r.right <= l.right + 0.5, cut: b.scrollWidth > b.clientWidth + 1, lines: Math.round(r.height / parseFloat(getComputedStyle(b).lineHeight)) }; });
+  assert.ok(m.inside && !m.cut, 'the hide button leaves the list or is cut');
+  assert.ok(m.h >= 31.5 && m.w >= 24, `the hide button is ${Math.round(m.w)}x${Math.round(m.h)}px`);
+  assert.doesNotMatch(await list.innerText(), /stays here until/, 'the list still says it stays until it is done');
+  if (phone) assert.deepEqual(await page.evaluate(fitProblems, 16), [], 'the list with its hide button does not fit a phone');
+  const before = (await heading(page).boundingBox()).y;
+  await hide.focus();
+  await page.keyboard.press('Enter');
+  await list.waitFor({ state: 'detached', timeout: 3000 });
+  const after = (await heading(page).boundingBox()).y;
+  assert.ok(after < before - 100, `the heading is at ${Math.round(after)}px without the list and ${Math.round(before)}px with it`);
+
+  await page.goto(home(url));
+  await page.getByTestId('home-catch-up').waitFor();
+  assert.equal(await page.getByTestId('home-setup').count(), 0, 'an established workspace is shown the setup list');
+}
+
+/**
  * On Home the sidebar marks one place, "Home", and lists the spaces directly under "Spaces": there is
  * no row for the workspace beside it (the two were both highlighted and went to the same place). The
  * workspace's own menu is beside the heading, drawn without a pointer over it. With a space open the
@@ -163,4 +193,4 @@ async function theSidebarOnHomeListsTheSpaces({ page, url, viewport }) {
   assert.deepEqual(deep.current, ['Platform reliability']);
 }
 
-export const HOME_CHECKS = { theSidebarOnHomeListsTheSpaces, theStripStandsAboveThePage, aQuietDayDrawsNothing, aNewWorkspaceListsItsSetup };
+export const HOME_CHECKS = { theSidebarOnHomeListsTheSpaces, theStripStandsAboveThePage, aQuietDayDrawsNothing, aNewWorkspaceListsItsSetup, theSetupListCanBeHidden };

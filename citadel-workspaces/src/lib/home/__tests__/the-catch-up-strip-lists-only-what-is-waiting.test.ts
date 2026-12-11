@@ -41,7 +41,7 @@ describe('the catch-up strip', () => {
 });
 
 describe('the setup list', () => {
-  const blank = { workspaceName: 'Tidewater Labs', spaces: 0, members: 1, homeWritten: false, levelName: 'space', can: { createSpace: true, invite: true, writeHome: true } };
+  const blank = { workspaceName: 'Tidewater Labs', spaces: 0, members: 1, rosterKnown: true, homeWritten: false, levelName: 'space', can: { createSpace: true, invite: true, writeHome: true } };
 
   it('reflects the workspace as it is', () => {
     const steps: SetupStep[] = setupSteps({ ...blank, spaces: 2 });

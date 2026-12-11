@@ -29,12 +29,11 @@ import { loadKeptTree, useKeptTree, type KeptTree } from '@/hooks/use-kept-tree'
 import { shownNode, type ShownNode } from '@/lib/offline-tree';
 import { pluralLevelLabel } from '@/components/layout/sidebar/FocusedTree/level-labels';
 import { topLevelChildTypes } from '@/components/layout/sidebar/child-type-choice';
-import { HomeTop, type HomePage } from '@/components/home/HomeTop';
-import { TodayEventsLoader } from '@/components/home/TodayEventsLoader';
-import type { TodayEventsProps } from '@/components/home/TodayEvents';
+import type { HomePage } from '@/components/home/HomeTop';
+import { HomeAbove } from '@/components/home/HomeAbove';
 
 /** Home is the workspace's own page: the catch-up strip, or a new workspace's setup list, stands above it. */
-const aboveHome = (page: HomePage): JSX.Element => <HomeTop page={page} today={(props: TodayEventsProps): JSX.Element => <TodayEventsLoader {...props} />} />;
+const aboveHome = (page: HomePage): JSX.Element => <HomeAbove page={page} />;
 
 interface WorkspaceViewProps {
   nodeId?: string | null;

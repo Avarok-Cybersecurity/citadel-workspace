@@ -78,9 +78,12 @@ function Today({ onEvents }) { useEffect(() => { onEvents(q('quiet', '0') === '1
 const ROSTER = (empty) => ({ members: empty ? PEOPLE.slice(0, 1) : PEOPLE, isLoadingMembers: false, membersUnavailable: false, membersHidden: false });
 /** What stands above Home's page: the strip, or a new workspace's list for someone who can do every step. */
 function AboveHome({ empty }) {
-  if (!empty) return <HomeTop page={{ canEdit: false, written: true, startEditing: NOTHING, roster: ROSTER(false) }} today={(props) => <Today {...props} />} />;
-  const steps = setupSteps({ workspaceName: 'Tidewater Labs', spaces: 0, members: 1, homeWritten: false, levelName: 'space', can: { createSpace: true, invite: true, writeHome: true } });
-  return <div className="not-prose flex max-w-4xl flex-col gap-[12px] px-6 pt-6 lg:px-10" data-testid="home-top"><SetupList workspaceName="Tidewater Labs" steps={steps} onStep={(id) => { if (id !== 'home') requestSetup(id); }} /></div>;
+  // The hide choice as the app holds it, without the browser's store behind it: hidden for this page's life.
+  const [hidden, setHidden] = useState(false);
+  if (!empty) return <HomeTop page={{ canEdit: false, written: true, startEditing: NOTHING, roster: ROSTER(false) }} today={(props) => <Today {...props} />} setup={{ hidden, hide: () => setHidden(true) }} />;
+  if (hidden) return null;
+  const steps = setupSteps({ workspaceName: 'Tidewater Labs', spaces: 0, members: 1, rosterKnown: true, homeWritten: false, levelName: 'space', can: { createSpace: true, invite: true, writeHome: true } });
+  return <div className="not-prose flex max-w-4xl flex-col gap-[12px] px-6 pt-6 lg:px-10" data-testid="home-top"><SetupList workspaceName="Tidewater Labs" steps={steps} onStep={(id) => { if (id !== 'home') requestSetup(id); }} onHide={() => setHidden(true)} /></div>;
 }
 
 const WRITER = { writeNodeTabs: async () => {}, setDefaultAppTabs: async () => {} };
