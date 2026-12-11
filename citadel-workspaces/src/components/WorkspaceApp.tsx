@@ -30,7 +30,8 @@ export const WorkspaceApp: React.FC<{ children: React.ReactNode }> = ({ children
   } = useConnectionHandler();
 
   const { isOnline } = useOnlineStatus();
-  // Its own notice says what is wrong and offers the ways out, which this dialog would cover.
+  // This dialog would offer a download of the agent that just answered, and cover the notice that
+  // says what is wrong and offers the ways out. The page goes on trying without it.
   const browserStoreUnread: boolean = useUnreadBrowserStore();
   // False on the create-workspace flow, which talks only to the control plane
   // and is where a visitor without the agent is expected to be. See

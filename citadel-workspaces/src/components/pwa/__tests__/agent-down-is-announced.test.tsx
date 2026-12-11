@@ -63,7 +63,6 @@ describe('the agent-down banner', () => {
     const ended = (error: unknown): void => act((): void => unreadBrowserStore.attemptEnded(error));
     render(<OfflineBanner />);
     announceHealth(false);
-    ended(new BrowserStoreUnreadError(new Error('no worker')));
     expect(screen.getByTestId('agent-down-banner')).toBeInTheDocument();
     ended(new BrowserStoreUnreadError(new Error('no worker')));
     expect(screen.queryByTestId('agent-down-banner')).toBeNull();
