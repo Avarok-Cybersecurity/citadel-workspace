@@ -89,7 +89,7 @@
     "./snippets/*"
   ],
   "dependencies": {
-    "@avarok/citadel-protocol-types": "^0.15.4",
+    "@avarok/citadel-protocol-types": "0.15.4",
     "uuid": "^13.0.2",
     "ws": "^8.0.0"
   },
