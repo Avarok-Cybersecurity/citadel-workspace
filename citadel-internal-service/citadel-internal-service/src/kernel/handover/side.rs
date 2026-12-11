@@ -138,7 +138,9 @@ impl HandoverSide {
             }
         };
         let mut written = Vec::new();
-        let mut newer = manifest.newer(&incoming.records, &self.stored().await?);
+        let stored = self.stored().await?;
+        manifest.note_own_changes(self.me, &stored);
+        let mut newer = manifest.newer(&incoming.records, &stored);
         newer.sort_by_key(|record| record.key);
         for record in newer {
             let Some(port) = self.ports.iter().find(|port| port.owns(record.key)) else {
@@ -193,3 +195,7 @@ mod first_write_cut_short_tests;
 #[cfg(test)]
 #[path = "lost_answer_tests.rs"]
 mod lost_answer_tests;
+
+#[cfg(test)]
+#[path = "went_on_alone_tests.rs"]
+mod went_on_alone_tests;

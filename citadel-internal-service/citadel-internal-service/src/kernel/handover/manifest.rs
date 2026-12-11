@@ -123,6 +123,29 @@ impl Manifest {
             .collect()
     }
 
+    /// Stamps what the writer changed itself since anyone last looked, before another agent's
+    /// records are weighed against it: unstamped, a change would pass for as old as the record it
+    /// replaced. A kept session that is gone stays as it was stamped, since the installed agent
+    /// has those in memory alone and is given them again (`newer`).
+    pub(crate) fn note_own_changes(
+        &mut self,
+        me: LeaseHolder,
+        stored: &BTreeMap<AccountRecordKey, Vec<u8>>,
+    ) {
+        if !self.lease.is_some_and(|held| held.holder == me) {
+            return;
+        }
+        let before = self.stamps();
+        if self.stamp(me, stored.clone()).is_err() {
+            return;
+        }
+        let mut stamps = self.stamps();
+        stamps.extend(before.into_iter().filter(|(key, _)| {
+            matches!(key, AccountRecordKey::KeptSession { .. }) && !stored.contains_key(key)
+        }));
+        self.set_stamps(stamps);
+    }
+
     /// `key` now holds what was written for `generation`; `stored` is the digest of the bytes as
     /// this agent's store keeps them (which may differ from the sender's encoding).
     pub(crate) fn written(

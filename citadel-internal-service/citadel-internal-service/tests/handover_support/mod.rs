@@ -133,11 +133,15 @@ pub fn copied(from: &Path) -> Result<PathBuf, Box<dyn Error>> {
     Ok(to)
 }
 
-/// `store`'s account was last known to belong to `holder`, whose lease has run out.
+/// `store`'s account was last known to belong to `holder`, whose lease has run out. The browser's
+/// agent took its own after the installed one's.
 pub fn lapsed(store: &Path, holder: LeaseHolder) -> Done {
     let lease = WriterLease {
         holder,
-        generation: 1,
+        generation: match holder {
+            LeaseHolder::InstalledAgent => 1,
+            LeaseHolder::InPageAgent => 2,
+        },
         expires_at_ms: 1,
     };
     let manifest = serde_json::json!({ "lease": lease, "stamps": [] });
