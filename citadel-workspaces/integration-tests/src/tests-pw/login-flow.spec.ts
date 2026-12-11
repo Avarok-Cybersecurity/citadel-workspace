@@ -74,7 +74,7 @@ async function loginWithCredentials(
     await sleep(300);
 
     // Advanced options: set server address
-    const advancedBtn = page.locator('button:has-text("Advanced Options")');
+    const advancedBtn = page.locator('button:has-text("Advanced options")');
     if (await isVisibleWithin(advancedBtn, 2000)) {
         await advancedBtn.click();
         await sleep(300);

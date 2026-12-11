@@ -34,7 +34,7 @@ export function UserProfileCard({
               <User className="h-10 w-10" />
             </AvatarFallback>
           </Avatar>
-          <CardTitle className="text-xl mb-2">Select a User</CardTitle>
+          <CardTitle className="text-xl mb-2">Select a user</CardTitle>
           <CardDescription className="text-muted-foreground mb-6">
             Click on a user or search to view their profile
           </CardDescription>
@@ -44,7 +44,7 @@ export function UserProfileCard({
             onClick={() => document.querySelector('input')?.focus()}
           >
             <Search className="h-4 w-4 mr-2" />
-            Search Users
+            Search users
           </Button>
         </div>
       </Card>
@@ -92,7 +92,7 @@ export function UserProfileCard({
           </div>
 
           <div>
-            <h4 className="text-sm font-medium text-muted-foreground mb-2">Connection Status</h4>
+            <h4 className="text-sm font-medium text-muted-foreground mb-2">Connection status</h4>
             <div className="p-3 rounded-md bg-card flex items-center space-x-3">
               {isSelf ? (
                 <>
@@ -133,7 +133,7 @@ export function UserProfileCard({
             onClick={() => onInvite(selectedUser.id)}
           >
             <UserPlus className="h-4 w-4 mr-2" />
-            Send Connection Request
+            Send connection request
           </Button>
         ) : (
           <>

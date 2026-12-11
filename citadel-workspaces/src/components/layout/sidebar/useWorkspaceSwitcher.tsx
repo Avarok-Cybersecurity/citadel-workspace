@@ -135,7 +135,7 @@ export function useWorkspaceSwitcher(workspaceName: string | undefined, signIn: 
       }, { navigate, toast, confirm, signInAs: (u: string) => signIn(heldElsewhereSignIn(u)), signInAgain: signIn });
     } catch (error) {
       debugLog('WorkspaceSwitcher', 'Failed to switch workspace:', error);
-      toastError(toast, "Switch Failed", describeFailure(error, "Could not switch to the selected workspace"));
+      toastError(toast, "Switch failed", describeFailure(error, "Could not switch to the selected workspace"));
     } finally {
       setIsSwitching(false);
       setIsOpen(false);
@@ -163,7 +163,7 @@ export function useWorkspaceSwitcher(workspaceName: string | undefined, signIn: 
     setIsAddingWorkspace(true);
     setCurrentStep("connect");
     setIsOpen(false);
-    toastSuccess(toast, "Adding New Account", `Join ${wsName} with a different account`);
+    toastSuccess(toast, "Adding new account", `Join ${wsName} with a different account`);
   };
 
   const handleManageAccounts = (): void => {

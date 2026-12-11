@@ -452,7 +452,7 @@ test('admin surfaces', async ({ browser }) => {
         }
 
         if (!(await openAdminPanel(adminPage))) {
-          throw new Error(`could not open Admin Settings at ${scheme}/${label} — ` +
+          throw new Error(`could not open Admin settings at ${scheme}/${label} — ` +
             'this account should be the workspace administrator');
         }
 

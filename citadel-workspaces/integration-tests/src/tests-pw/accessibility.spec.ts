@@ -310,18 +310,18 @@ test.describe(`Accessibility (first-run surfaces, ${scheme})`, () => {
 
   test('join workspace — address step', async ({ page }) => {
     await pressEntry(page, 'create-account-button');
-    await expect(page.getByRole('textbox', { name: 'Workspace Address' })).toBeVisible({ timeout: 30_000 });
+    await expect(page.getByRole('textbox', { name: 'Workspace address' })).toBeVisible({ timeout: 30_000 });
     await expectNoBlockingViolations(page, `join/address/${scheme}`);
   });
 
   test('join workspace — security step', async ({ page }) => {
     await pressEntry(page, 'create-account-button');
-    const address = page.getByRole('textbox', { name: 'Workspace Address' });
+    const address = page.getByRole('textbox', { name: 'Workspace address' });
     await expect(address).toBeVisible({ timeout: 30_000 });
     await address.fill(config.WORKSPACE_SERVER);
     await click(page, 'NEXT');
 
-    await expect(page.getByRole('heading', { name: 'Security Settings' })).toBeVisible({ timeout: 30_000 });
+    await expect(page.getByRole('heading', { name: 'Security settings' })).toBeVisible({ timeout: 30_000 });
     await expectNoBlockingViolations(page, `join/security/${scheme}`);
   });
 
@@ -330,11 +330,11 @@ test.describe(`Accessibility (first-run surfaces, ${scheme})`, () => {
   // while the identical control on the login form was fully labelled.
   test('join workspace — profile step', async ({ page }) => {
     await pressEntry(page, 'create-account-button');
-    const address = page.getByRole('textbox', { name: 'Workspace Address' });
+    const address = page.getByRole('textbox', { name: 'Workspace address' });
     await expect(address).toBeVisible({ timeout: 30_000 });
     await address.fill(config.WORKSPACE_SERVER);
     await click(page, 'NEXT');
-    await expect(page.getByRole('heading', { name: 'Security Settings' })).toBeVisible({ timeout: 30_000 });
+    await expect(page.getByRole('heading', { name: 'Security settings' })).toBeVisible({ timeout: 30_000 });
     await click(page, 'NEXT');
 
     await expect(page.locator('#username')).toBeVisible({ timeout: 30_000 });
@@ -347,11 +347,11 @@ test.describe(`Accessibility (first-run surfaces, ${scheme})`, () => {
   // or name check reports.
   test('the profile step password toggles are reachable and named', async ({ page }) => {
     await pressEntry(page, 'create-account-button');
-    const address = page.getByRole('textbox', { name: 'Workspace Address' });
+    const address = page.getByRole('textbox', { name: 'Workspace address' });
     await expect(address).toBeVisible({ timeout: 30_000 });
     await address.fill(config.WORKSPACE_SERVER);
     await click(page, 'NEXT');
-    await expect(page.getByRole('heading', { name: 'Security Settings' })).toBeVisible({ timeout: 30_000 });
+    await expect(page.getByRole('heading', { name: 'Security settings' })).toBeVisible({ timeout: 30_000 });
     await click(page, 'NEXT');
     await expect(page.locator('#password')).toBeVisible({ timeout: 30_000 });
 
@@ -393,7 +393,7 @@ test.describe(`Accessibility (first-run surfaces, ${scheme})`, () => {
     // Expand Advanced Options too: the controls it hides (server address,
     // Configure, the passkey-enrol switch) are part of this screen and would
     // otherwise never be scanned.
-    const advanced = page.getByRole('button', { name: /Advanced Options/i });
+    const advanced = page.getByRole('button', { name: /Advanced options/i });
     if (await advanced.isVisible().catch(() => false)) {
       await advanced.click({ force: true });
     }
@@ -527,7 +527,7 @@ test.describe.serial('Accessibility (authenticated surfaces)', () => {
       window.history.pushState({}, '', '/directory');
       window.dispatchEvent(new PopStateEvent('popstate'));
     });
-    await expect(page.getByRole('heading', { name: 'User Directory' })).toBeVisible({ timeout: 30_000 });
+    await expect(page.getByRole('heading', { name: 'User directory' })).toBeVisible({ timeout: 30_000 });
     await expectNoBlockingViolations(page, 'directory/light');
 
     // Back to the default, so the scans after this one are unaffected.
@@ -570,7 +570,7 @@ test.describe.serial('Accessibility (authenticated surfaces)', () => {
       window.history.pushState({}, '', '/directory');
       window.dispatchEvent(new PopStateEvent('popstate'));
     });
-    await expect(page.getByRole('heading', { name: 'User Directory' })).toBeVisible({ timeout: 30_000 });
+    await expect(page.getByRole('heading', { name: 'User directory' })).toBeVisible({ timeout: 30_000 });
 
     await expectNoBlockingViolations(page, 'directory');
   });
@@ -642,7 +642,7 @@ test.describe.serial('Accessibility (authenticated surfaces)', () => {
       window.history.pushState({}, '', '/directory');
       window.dispatchEvent(new PopStateEvent('popstate'));
     });
-    await expect(page.getByRole('heading', { name: 'User Directory' })).toBeVisible({ timeout: 30_000 });
+    await expect(page.getByRole('heading', { name: 'User directory' })).toBeVisible({ timeout: 30_000 });
     await expect(
       page.getByRole('main').getByRole('combobox', { name: /search users/i }),
       'premise: the outgoing page holds focus inside <main>',

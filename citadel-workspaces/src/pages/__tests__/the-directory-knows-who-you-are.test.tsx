@@ -43,6 +43,6 @@ describe('your own profile card', () => {
   it('does not ask you to connect to yourself', () => {
     render(<UserProfileCard selectedUser={user} isSelf isConnected={false} onClose={vi.fn()} onSendMessage={vi.fn()} onInvite={vi.fn()} />);
     expect(screen.getByText('This is you')).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /Send Connection Request/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: /Send connection request/ })).toBeNull();
   });
 });

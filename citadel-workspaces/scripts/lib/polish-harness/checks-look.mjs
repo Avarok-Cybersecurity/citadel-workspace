@@ -38,7 +38,7 @@ async function aPageIsAsTallAsItsPanelInEveryLook({ page, url }) {
   }
 }
 
-/** The workspace switcher's chevron belongs to the name: it sits beside it, not at the far end of the bar. */
+/** The workspace switcher's chevron belongs to the name: it sits beside it, not at the far end of the bar, and points down, at the menu it opens. */
 async function theSwitcherChevronSitsBesideTheName({ page, url }) {
   await page.goto(url('app-space-page'));
   const name = page.getByTestId('workspace-switcher-name');
@@ -47,10 +47,12 @@ async function theSwitcherChevronSitsBesideTheName({ page, url }) {
   const m = await page.evaluate(() => {
     const switcher = document.querySelector('[data-testid="workspace-switcher"]');
     const name = switcher.querySelector('[data-testid="workspace-switcher-name"]').getBoundingClientRect();
-    const chevron = [...switcher.querySelectorAll('svg')].pop().getBoundingClientRect();
-    return { gap: chevron.left - name.right, nameWidth: name.width };
+    const arrow = [...switcher.querySelectorAll('svg')].pop();
+    const chevron = arrow.getBoundingClientRect();
+    return { gap: chevron.left - name.right, nameWidth: name.width, arrow: [...arrow.classList].find((c) => c.startsWith('lucide-chevron')) ?? null };
   });
   assert.ok(m.gap >= 0 && m.gap <= 24, `the chevron is ${m.gap.toFixed(0)}px from the name (the name is ${m.nameWidth.toFixed(0)}px wide)`);
+  assert.equal(m.arrow, 'lucide-chevron-down', `the switcher's arrow is ${m.arrow}: a menu opens under the name, so it points down`);
 }
 
 const AA = 4.5;

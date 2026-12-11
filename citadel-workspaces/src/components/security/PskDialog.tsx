@@ -19,7 +19,7 @@ export const PskDialog = ({ open, onOpenChange, psk, onPskChange, onSave }: PskD
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="bg-card text-foreground border-surface">
         <DialogHeader>
-          <DialogTitle>Enter Pre-Shared Key (PSK)</DialogTitle>
+          <DialogTitle>Enter the pre-shared key (PSK)</DialogTitle>
           <DialogDescription className="text-foreground/80">
             Please enter your PSK for header obfuscation.
           </DialogDescription>

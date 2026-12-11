@@ -4,7 +4,7 @@
  * Join took its `onNext` as `_onNext` and never called it. The switcher's
  * handleNext 'join' case is what ends the flow, so it never ran: after the
  * account was created, the registration hook navigated to /workspace -- the
- * route the switcher is already on -- and "Create Your Profile" stayed up over
+ * route the switcher is already on -- and "Create your profile" stayed up over
  * a workspace that was ready. Landing's handleJoinNext was dead for the same
  * reason.
  *
@@ -75,7 +75,7 @@ describe('joining from the workspace switcher', () => {
       expect(ConnectionManager.getInstance().handleAuthSuccess).toHaveBeenCalledTimes(1);
     });
     await waitFor((): void => {
-      expect(screen.queryByText('Create Your Profile')).toBeNull();
+      expect(screen.queryByText('Create your profile')).toBeNull();
     }, { timeout: 4000 });
   });
 });

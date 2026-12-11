@@ -17,7 +17,7 @@ export interface NamingMessage {
   readonly file_name?: string;
 }
 
-export const UNTITLED_DOCUMENT: string = 'Untitled Document';
+export const UNTITLED_DOCUMENT: string = 'Untitled document';
 
 /** Whether a document can be opened from Recent: only a Citadel Docs one opens in this version. */
 export const reopenable = (documentId: string): boolean => chatDocumentFormat(documentId) === 'cdoc';

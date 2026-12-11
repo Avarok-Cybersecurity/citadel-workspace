@@ -97,7 +97,7 @@ async function tryLoginQuick(page: Page, username: string, password: string): Pr
     await page.locator('input#username').fill(username);
     await page.locator('input#password').fill(password);
 
-    const advancedBtn = page.locator('button:has-text("Advanced Options")');
+    const advancedBtn = page.locator('button:has-text("Advanced options")');
     if (await isVisibleWithin(advancedBtn, 1000)) {
       await advancedBtn.click({ force: true });
       await sleep(300);

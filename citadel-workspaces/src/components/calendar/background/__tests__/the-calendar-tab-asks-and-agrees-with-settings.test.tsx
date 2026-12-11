@@ -85,7 +85,7 @@ describe("the Calendar's tab asks in place, and says what its settings say", () 
     const before: Shown = await shown();
     expect(before.state).toBe('needs-answer');
     expect(before.text).toContain('Calendar needs your OK first.');
-    expect(within(screen.getByTestId('app-zone-question')).getByText('Join this app’s channels')).toBeTruthy();
+    expect(within(screen.getByTestId('app-zone-question')).getByText('Join this app’s topics')).toBeTruthy();
     expect(server.answers).toHaveLength(0);
     await userEvent.click(screen.getByRole('button', { name: 'Allow and start Calendar' }));
     expect(server.answers).toEqual([{ SetPeerConsentForMe: { install_id: 'cal', serve: false, call: false, topics: true } }]);

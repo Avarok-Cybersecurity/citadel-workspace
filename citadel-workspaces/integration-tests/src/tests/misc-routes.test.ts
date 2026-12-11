@@ -298,7 +298,7 @@ async function runTest(): Promise<boolean> {
     if (emitted) {
       await sleep(500);
       // ProtocolWarning renders a fixed bottom-left alert with "Protocol Warning" title
-      const warningTitle = page.locator('text="Protocol Warning"').first();
+      const warningTitle = page.locator('text="Protocol warning"').first();
       results.protocolWarningRenders = await isVisibleWithin(warningTitle, 5000);
       console.log(`  ProtocolWarning visible: ${results.protocolWarningRenders}`);
 

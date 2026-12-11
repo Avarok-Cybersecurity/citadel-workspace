@@ -79,7 +79,7 @@ export function ChatSettingsPanel({
               <Settings className="h-5 w-5 text-primary-accent" />
             </div>
             <DialogTitle className="text-lg font-semibold">
-              Chat Settings
+              Chat settings
             </DialogTitle>
           </div>
           <DialogDescription className="text-muted-foreground">
@@ -144,7 +144,7 @@ export function ChatSettingsPanel({
                   <div className="flex items-center gap-3">
                     <Eye className="h-5 w-5 text-primary-accent" />
                     <div>
-                      <Label htmlFor="read-receipts" className="text-sm font-medium">Read Receipts</Label>
+                      <Label htmlFor="read-receipts" className="text-sm font-medium">Read receipts</Label>
                       <p className="text-xs text-muted-foreground">Show when you've read messages</p>
                     </div>
                   </div>
@@ -159,7 +159,7 @@ export function ChatSettingsPanel({
                   <div className="flex items-center gap-3">
                     <MessageSquare className="h-5 w-5 text-success-emphasis" />
                     <div>
-                      <Label htmlFor="typing-indicators" className="text-sm font-medium">Typing Indicators</Label>
+                      <Label htmlFor="typing-indicators" className="text-sm font-medium">Typing indicators</Label>
                       <p className="text-xs text-muted-foreground">Show when you're typing</p>
                     </div>
                   </div>
@@ -220,7 +220,7 @@ export function ChatSettingsPanel({
                     <p className="text-2xl font-bold text-foreground">
                       {stats.files}
                     </p>
-                    <p className="text-xs text-muted-foreground">Files Transferred</p>
+                    <p className="text-xs text-muted-foreground">Files transferred</p>
                   </div>
                 </div>
 

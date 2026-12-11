@@ -1,6 +1,8 @@
 import { strict as assert } from 'node:assert';
 import { settled } from './checks-controls.mjs';
 import { newParityContext } from '../ci-parity.mjs';
+import { reachByScrolling } from './overflow-probe.mjs';
+import { AxeBuilder } from '@axe-core/playwright';
 
 /**
  * Settings is a page in the shell, not a pop-up: the list of sections beside the open one, every
@@ -181,4 +183,65 @@ async function aSignedOutDeviceHasItsOwnPage({ page, url, viewport }) {
   await page.getByTestId('first-screen').waitFor();
 }
 
-export const SETTINGS_CHECKS = { settingsIsAPageWithEveryNameWhole, aPhoneShowsTheListThenTheSection, aMemberSeesNoAdministration, everySectionFitsItsPage, everySectionHas44pxTargets, theKeyboardWalksTheList, aSignedOutDeviceHasItsOwnPage };
+const WCAG = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'];
+
+/** Every section passes axe at AA, contrast included, in the theme and at the width of the run. The list a phone shows first is scanned too. */
+async function everySectionPassesAxe({ page, url, viewport }) {
+  const found = [];
+  for (const id of [...(viewport.width < PHONE ? [null] : []), ...SECTION_IDS]) {
+    await page.goto(at(url, id));
+    await page.locator(id === null ? '[data-testid="settings-nav"]' : `[data-testid="settings-section"][data-section="${id}"]`).waitFor();
+    await page.waitForTimeout(700);
+    await settled(page);
+    const { violations } = await new AxeBuilder({ page }).include('[data-testid="settings-page"]').withTags(WCAG).analyze();
+    for (const v of violations.filter((x) => x.impact === 'serious' || x.impact === 'critical')) found.push(`${id ?? 'list'}: ${v.id} at ${v.nodes.slice(0, 2).map((n) => n.target).join(', ')}`);
+  }
+  assert.deepEqual(found, [], found.join(' | '));
+}
+
+/** What an on-screen keyboard leaves of a 390x844 phone: the visual viewport iOS reports with it up. */
+const KEYBOARD_LEAVES_PX = 508;
+
+/**
+ * With the on-screen keyboard up, the shell is as tall as what is left (keyboard-inset.ts publishes the
+ * visual viewport as --app-height), so a focused field is above the keyboard and the form's own button can
+ * be scrolled to above it: nothing is under the keyboard to be covered. The keyboard is stood in for by the
+ * height it leaves (the window is made that tall, which is what the visual viewport reports with one up);
+ * a real one cannot be raised here, nor by simctl.
+ */
+async function aFieldAndItsButtonStayAboveTheKeyboard({ page, url, viewport }) {
+  if (viewport.width >= PHONE) return;
+  const forms = [['profile', '#settings-title', '[data-testid="profile-save"]'], ['general', '#workspace-settings-description', '[data-testid="workspace-settings-save"]'], ['device', null, null]];
+  for (const [section, field, button] of forms) {
+    if (section === 'device') {
+      await page.goto(`${url('device-settings')}&section=privacy`);
+      await page.getByRole('heading', { level: 1, name: 'Privacy' }).waitFor();
+    } else {
+      await page.goto(at(url, section));
+      await page.locator(field).waitFor();
+    }
+    await settled(page);
+    // The keyboard, as the page meets it: the visual viewport is what it leaves. The app reads that itself.
+    await page.setViewportSize({ width: viewport.width, height: KEYBOARD_LEAVES_PX });
+    await page.waitForFunction((px) => Math.round(document.querySelector('[data-testid="app-shell"], [data-testid="device-settings"]').getBoundingClientRect().bottom) <= px + 1, KEYBOARD_LEAVES_PX, { timeout: 3000 }).catch(() => {});
+    const shell = await page.evaluate(() => { const el = document.querySelector('[data-testid="app-shell"], [data-testid="device-settings"]'); return Math.round(el.getBoundingClientRect().bottom); });
+    assert.ok(shell <= KEYBOARD_LEAVES_PX + 1, `${section}: the page runs to ${shell}px, under a keyboard that leaves ${KEYBOARD_LEAVES_PX}px`);
+    if (field === null) continue;
+    await page.locator(field).focus();
+    await page.locator(field).scrollIntoViewIfNeeded();
+    const focused = await page.locator(field).boundingBox();
+    assert.ok(focused.y >= 0 && focused.y + focused.height <= KEYBOARD_LEAVES_PX + 0.5, `${section}: the focused field sits at ${Math.round(focused.y)}..${Math.round(focused.y + focused.height)}px, under the keyboard's edge at ${KEYBOARD_LEAVES_PX}px`);
+    const size = await page.locator(field).evaluate((el) => parseFloat(getComputedStyle(el).fontSize));
+    assert.ok(size >= 16, `${section}: the field's text is ${size}px, so iOS zooms the page when it takes focus`);
+    // Typed in, as a person would with the keyboard up: the form's button is live once something has changed.
+    await page.locator(field).fill('Reliability lead');
+    const reach = await page.evaluate(reachByScrolling, button);
+    assert.equal(reach, null, `${section}: the form's button cannot be brought above the keyboard: ${reach}`);
+    const main = await page.locator(button).boundingBox();
+    assert.ok(main.y + main.height <= KEYBOARD_LEAVES_PX + 0.5, `${section}: the form's button ends at ${Math.round(main.y + main.height)}px, under the keyboard`);
+    await page.setViewportSize(viewport);
+  }
+  await page.setViewportSize(viewport);
+}
+
+export const SETTINGS_CHECKS = { settingsIsAPageWithEveryNameWhole, aFieldAndItsButtonStayAboveTheKeyboard, everySectionPassesAxe, aPhoneShowsTheListThenTheSection, aMemberSeesNoAdministration, everySectionFitsItsPage, everySectionHas44pxTargets, theKeyboardWalksTheList, aSignedOutDeviceHasItsOwnPage };

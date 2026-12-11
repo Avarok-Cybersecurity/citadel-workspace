@@ -136,7 +136,7 @@ async function checkNoPeersState(page: Page, label: string): Promise<boolean> {
 async function waitForTreeLoaded(page: Page, label: string, timeoutMs = 30000): Promise<boolean> {
   console.log(`\n=== ${label}: Waiting for VFS tree to load ===`);
   const loaded: boolean = await isVisibleWithin(fmItem(page, 'Sent Files'), timeoutMs);
-  if (!loaded && await page.getByText('File System Error').isVisible().catch(() => false)) {
+  if (!loaded && await page.getByText('File system error').isVisible().catch(() => false)) {
     console.log('  Error: File System Error displayed');
   }
   console.log(`  Tree loaded: ${loaded}`);

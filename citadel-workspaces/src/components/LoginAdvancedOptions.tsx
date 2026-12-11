@@ -45,15 +45,15 @@ export function LoginAdvancedOptions({
         onClick={() => onToggle()}
       >
         <Settings className="h-3.5 w-3.5" />
-        <span className="text-xs font-semibold tracking-wider uppercase">Advanced Options</span>
+        <span className="text-xs font-semibold">Advanced options</span>
         <ChevronDown className={cn("w-3.5 h-3.5 transition-transform duration-200 ml-auto", isAdvancedOpen && "rotate-180")} />
       </button>
 
       {isAdvancedOpen && (
         <div className="space-y-3 p-3 bg-input rounded-lg border border-border">
           <div className="flex items-center justify-between gap-4">
-            <span className="text-xs font-semibold tracking-wider uppercase text-muted-foreground">
-              Security Settings
+            <span className="text-xs font-semibold text-muted-foreground">
+              Security settings
             </span>
             <Button
               type="button"
@@ -72,7 +72,7 @@ export function LoginAdvancedOptions({
             <div className="flex items-center justify-between gap-3">
               <label
                 htmlFor="enrol-passkey"
-                className="text-xs font-semibold tracking-wider uppercase text-muted-foreground cursor-pointer"
+                className="text-xs font-semibold text-muted-foreground cursor-pointer"
               >
                 {PASSKEY_COPY.enrolSwitch}
               </label>

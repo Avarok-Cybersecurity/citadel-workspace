@@ -136,7 +136,7 @@ async function everyActionIsInReach({ page, url, viewport }) {
     await barIsMeasured(page);
     const named = (name) => page.getByRole('button', { name, exact: true });
     const inMenu = [...(editing ? [] : ['Edit']), 'Share Technology', 'Settings'];
-    const inBar = editing ? ['Cancel', 'Save Changes'] : [];
+    const inBar = editing ? ['Cancel', 'Save changes'] : [];
     for (const name of [...inBar, 'More actions']) {
       const b = await named(name).boundingBox();
       assert.ok(b !== null && b.width >= 43.5 && b.height >= 43.5, `${where}: "${name}" is not a 44px button in the bar (${b === null ? 'not drawn' : `${r(b.width)}x${r(b.height)}`})`);

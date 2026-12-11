@@ -197,7 +197,7 @@ export function useJoinRegistration(
       // After, never instead: the account exists whatever happens to these.
       startSignupFollowUps({ ...formData, termsAccepted: terms.required || formData.termsAccepted });
 
-      toast({ title: "Registration Successful", description: "Your account has been registered. Connecting to workspace...", variant: "default" });
+      toast({ title: "Registration successful", description: "Your account has been registered. Connecting to workspace...", variant: "default" });
       setRegisteredCid(response.cid);
       setConnectStatus("ready");
     } catch (error: unknown) {

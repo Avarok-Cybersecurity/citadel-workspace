@@ -241,7 +241,7 @@ export async function applyGroupInvite(
     // trace for the developer.
     debugLog('UseGroupConversations', 'applyGroupInvite failed:', e);
     toast({
-      title: 'Group Invitation Failed',
+      title: 'Group invitation failed',
       description: `Could not process invite from ${data.inviterUsername || 'a peer'}. Please try again.`,
       variant: 'destructive',
     });

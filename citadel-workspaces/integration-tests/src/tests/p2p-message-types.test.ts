@@ -224,7 +224,7 @@ async function testChatSettingsPanel(page: Page): Promise<{
 
   // Identify the dialog by its title so a stray dialog elsewhere on the page
   // cannot satisfy this assertion.
-  const dialog = page.getByRole('dialog').filter({ hasText: 'Chat Settings' });
+  const dialog = page.getByRole('dialog').filter({ hasText: 'Chat settings' });
   results.opens = await isVisibleWithin(dialog, 5000);
   if (!results.opens) {
     console.log('  Panel did not open');

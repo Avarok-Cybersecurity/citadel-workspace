@@ -24,7 +24,7 @@ export function spyActions(): SpiedActions {
 
 export function gridProps(tree: RevfsNode, over: Partial<VFSContentGridProps>): VFSContentGridProps {
   return {
-    tree, currentPath: '/', view: 'list', actions: spyActions(), isP2P: false, storageName: 'Server Storage',
+    tree, currentPath: '/', view: 'list', actions: spyActions(), isP2P: false, storageName: 'Server storage',
     pendingPaths: new Set<string>(), peerLabel: 'Bob', cutItemPaths: new Set<string>(), hasPasteItems: false,
     selectedPaths: new Set<string>(), onSelect: vi.fn(), onSelectAll: vi.fn(), onClearSelection: vi.fn(),
     sortField: 'name', sortDirection: 'asc', filterText: '', onClearFilter: vi.fn(), upload: { kind: 'offered' },

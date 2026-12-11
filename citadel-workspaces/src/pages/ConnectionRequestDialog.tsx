@@ -38,7 +38,7 @@ export function ConnectionRequestDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="bg-card text-foreground border-border">
         <DialogHeader>
-          <DialogTitle>Send Connection Request</DialogTitle>
+          <DialogTitle>Send connection request</DialogTitle>
           <DialogDescription className="text-muted-foreground">
             {selectedUser && `Send a connection request to ${selectedUser.displayName}`}
           </DialogDescription>
@@ -68,7 +68,7 @@ export function ConnectionRequestDialog({
             data-testid="send-connection-request"
             className="bg-primary hover:bg-primary/90 text-primary-foreground"
           >
-            {sendingRequest ? 'Sending...' : 'Send Request'}
+            {sendingRequest ? 'Sending...' : 'Send request'}
           </Button>
         </DialogFooter>
       </DialogContent>

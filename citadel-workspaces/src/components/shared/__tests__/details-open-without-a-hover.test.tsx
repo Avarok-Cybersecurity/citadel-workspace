@@ -40,7 +40,7 @@ describe('details that used to wait for a hover', () => {
 
   it('a field names its help and opens it on a press', async () => {
     render(<SecurityModeSelect />);
-    await userEvent.click(screen.getByRole('button', { name: 'About Security Mode' }));
+    await userEvent.click(screen.getByRole('button', { name: 'About Security mode' }));
     expect(await screen.findByText(/preferred security mode/)).toBeTruthy();
   });
 });

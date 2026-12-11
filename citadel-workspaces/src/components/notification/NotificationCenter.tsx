@@ -198,7 +198,7 @@ const NotificationCenter: () => JSX.Element = (): JSX.Element => {
               className="text-foreground/80"
               onClick={handleClearAll}
             >
-              {activeTab === 'all' ? 'Clear All' : 'Clear Shown'}
+              {activeTab === 'all' ? 'Clear all' : 'Clear shown'}
             </Button>
           </div>
         </SheetHeader>

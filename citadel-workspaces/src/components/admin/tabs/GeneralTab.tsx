@@ -200,7 +200,7 @@ export function GeneralTab({ entityType, entityId, onClose: _onClose }: AdminTab
               Saving...
             </>
           ) : (
-            'Save Changes'
+            'Save changes'
           )}
         </Button>
       </div>

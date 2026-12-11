@@ -139,7 +139,7 @@ async function testLoginPage(page: Page): Promise<{
   // beside Configure. Without expanding it the control is genuinely not on
   // screen — the same omission that hid the Configure button in
   // security-settings.
-  const advancedOptions = page.getByRole('button', { name: /Advanced Options/i });
+  const advancedOptions = page.getByRole('button', { name: /Advanced options/i });
   if (await isVisibleWithin(advancedOptions, 10_000)) {
     await advancedOptions.click();
   }

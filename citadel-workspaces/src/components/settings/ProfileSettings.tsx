@@ -162,7 +162,8 @@ export function ProfileSettings(): JSX.Element {
         <Button
           onClick={handleSave}
           disabled={!canSave || isSaving}
-          className="bg-primary hover:bg-primary/90 disabled:opacity-50 rounded-lg shadow-lg shadow-primary-accent/20 gap-2"
+          data-testid="profile-save"
+          className="min-h-[36px] gap-2 rounded-lg bg-primary shadow-lg shadow-primary-accent/20 hover:bg-primary/90 disabled:opacity-50 max-md:min-h-[44px]"
         >
           {isSaving ? (
             <>

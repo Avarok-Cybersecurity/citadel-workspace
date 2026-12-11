@@ -35,7 +35,7 @@ const NotFound: () => JSX.Element = (): JSX.Element => {
           className="bg-primary hover:bg-primary/90 text-primary-foreground"
         >
           <ArrowLeft className="mr-2 h-4 w-4" />
-          Return to Home
+          Return to home
         </Button>
       </div>
     </main>

@@ -185,7 +185,7 @@ describe('applyGroupInvite', () => {
     );
 
     expect(spies.toast).toHaveBeenCalledWith(
-      expect.objectContaining({ title: 'Group Invitation Failed', variant: 'destructive' }),
+      expect.objectContaining({ title: 'Group invitation failed', variant: 'destructive' }),
     );
   });
 
@@ -193,7 +193,7 @@ describe('applyGroupInvite', () => {
     // The result is captured and asserted AFTER the call, not inside the
     // updater. Asserting in there throws into applyGroupInvite's own
     // try/catch, which turns the failure into a toast — so removing the dedupe
-    // left this test green while it reported "Group Invitation Failed".
+    // left this test green while it reported "Group invitation failed".
     let next: unknown[] | undefined;
     const setGroups: Mock = vi.fn((updater: (prev: unknown[]) => unknown[]): void => {
       next = updater([{ id: 'g-dup' }]);
@@ -216,7 +216,7 @@ describe('applyGroupInvite', () => {
     );
   });
 
-  it('does NOT throw and does NOT fire a "Group Invitation" notification for a malformed payload', async () => {
+  it('does NOT throw and does NOT fire a "Group invitation" notification for a malformed payload', async () => {
     const setGroups: Mock = vi.fn();
     await applyGroupInvite(
       { groupId: 'g', groupName: 'X', inviterId: 'garbage', inviterUsername: 'c' },

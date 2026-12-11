@@ -90,8 +90,8 @@ export const OfficeLayout = ({
                   Cancel
                 </Button>
                 <Button onClick={onSave} className="h-[44px] bg-primary text-primary-foreground hover:bg-primary/90" data-testid="office-save-content">
-                  {/* "Save" on a phone; its name is "Save Changes" everywhere. */}
-                  <span>Save<span className="max-md:sr-only"> Changes</span></span>
+                  {/* "Save" on a phone; its name is "Save changes" everywhere. */}
+                  <span>Save<span className="max-md:sr-only"> changes</span></span>
                 </Button>
               </>
             )}

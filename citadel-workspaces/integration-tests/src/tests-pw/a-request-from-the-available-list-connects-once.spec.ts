@@ -51,7 +51,7 @@ test('a click in the Available list is recorded, answered, and connects once', a
 
     // The direct-message list is reached from search ("Open Messages"); the space's menu no longer leads there.
     await admin.page.getByTestId('top-bar-search').click();
-    await admin.page.getByTestId('search-input').fill('Open Messages');
+    await admin.page.getByTestId('search-input').fill('Open messages');
     await admin.page.getByTestId('search-input').press('Enter');
     await admin.page.getByTestId('messages-available-toggle').click();
     const row: Locator = admin.page.locator(`[data-testid="messages-available-peer"][data-peer-username="${member.username}"]`);

@@ -166,7 +166,7 @@ export async function waitForWorkspaceLoaded(page: Page, timeout = 60000): Promi
         // waits and falls through -- so this helper was two indicators poorer
         // than it read.
         'text="Members"',
-        'text="Direct Messages"',
+        'text="Direct messages"',
         'text="FILES"',
         // Office/room navigation elements
         'text="General"',

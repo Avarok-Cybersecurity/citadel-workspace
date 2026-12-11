@@ -61,7 +61,7 @@ export async function p2pRegister(
   // true immediately after Method 1's click, without checking anything, so
   // Methods 2 and 3 could never run — the chain looked like a retry strategy but
   // only ever had one attempt. Three fixed 2s waits are gone with it.
-  const modalTitle = page.locator('text="Peer Discovery"');
+  const modalTitle = page.locator('text="Peer discovery"');
   let modalOpened = false;
 
   // Method 1: click the UserPlus button directly.
@@ -249,7 +249,7 @@ export async function verifyConnectedBadgeInModal(
   const pollInterval = 500;
 
   // The modal should already be open - verify it
-  const modal = page.locator('[role="dialog"]:has-text("Peer Discovery")');
+  const modal = page.locator('[role="dialog"]:has-text("Peer discovery")');
   if (!await isVisibleWithin(modal, 2000)) {
     console.log('  ERROR: Peer Discovery modal is not open');
     if (uxTracker) {
@@ -360,7 +360,7 @@ export async function acceptP2PRequest(
       await takeScreenshot(page, `${username}_pending_requests_modal`);
 
       // Wait for modal to open - look for the "Pending Connection Requests" title
-      const modalTitle = page.locator('text="Pending Connection Requests"');
+      const modalTitle = page.locator('text="Pending connection requests"');
       if (await isVisibleWithin(modalTitle, 3000)) {
         console.log(`  ✓ Modal opened successfully`);
 

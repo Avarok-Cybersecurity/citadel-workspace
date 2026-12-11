@@ -138,7 +138,7 @@ test.describe('Keyboard operability', () => {
 
     await page.keyboard.press('Enter');
 
-    const address = page.getByRole('textbox', { name: 'Workspace Address' });
+    const address = page.getByRole('textbox', { name: 'Workspace address' });
     await expect(address).toBeVisible({ timeout: 30_000 });
 
     // Type into it without clicking: focus should already be there, or reachable.
@@ -153,7 +153,7 @@ test.describe('Keyboard operability', () => {
     expect(next.found, `never reached NEXT. Saw: ${next.seen.join(' | ')}`).toBe(true);
     await page.keyboard.press('Enter');
 
-    await expect(page.getByRole('heading', { name: 'Security Settings' })).toBeVisible({ timeout: 30_000 });
+    await expect(page.getByRole('heading', { name: 'Security settings' })).toBeVisible({ timeout: 30_000 });
   });
 
   test('a dialog opened by keyboard can be closed by keyboard', async ({ page }) => {
@@ -286,7 +286,7 @@ test.describe.serial('Keyboard operability (workspace)', () => {
       window.history.pushState({}, '', '/directory');
       window.dispatchEvent(new PopStateEvent('popstate'));
     });
-    await expect(page.getByRole('heading', { name: 'User Directory' })).toBeVisible({ timeout: 30_000 });
+    await expect(page.getByRole('heading', { name: 'User directory' })).toBeVisible({ timeout: 30_000 });
 
     // The row is a button named for the member it opens. It used to be a plain
     // div with an onClick, so the profile panel beside it — which says "Click on
@@ -299,6 +299,6 @@ test.describe.serial('Keyboard operability (workspace)', () => {
     await page.keyboard.press('Enter');
 
     // Selecting shows the member in the profile panel, replacing its empty state.
-    await expect(page.getByText('Select a User')).toBeHidden({ timeout: 15_000 });
+    await expect(page.getByText('Select a user')).toBeHidden({ timeout: 15_000 });
   });
 });

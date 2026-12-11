@@ -21,7 +21,7 @@ export function browserSendCeiling(stagesUploads: boolean): number {
 }
 
 /**
- * Why `file` cannot be sent from this browser, or null when it can. Browse Files is
+ * Why `file` cannot be sent from this browser, or null when it can. Browse files is
  * named only when `pickerAvailable` -- pointing at a button the dialog hides is a
  * dead end (UX review, finding 2).
  */
@@ -31,7 +31,7 @@ export function browserSendRefusal(file: Pick<File, 'name' | 'size'>, stagesUplo
   if (file.size <= ceiling) return null;
   const update: string = stagesUploads ? '' : ' Updating your Citadel agent raises this to 2 GB.';
   const picker: string = pickerAvailable
-    ? ' Larger files can be sent with Browse Files, which reads them from disk; they may need to raise "Max file size to accept" in their chat settings.'
+    ? ' Larger files can be sent with Browse files, which reads them from disk; they may need to raise "Max file size to accept" in their chat settings.'
     : '';
   return `"${file.name}" is ${formatBytes(file.size)}; files sent from the browser can be up to ${formatBytes(ceiling)}.${update}${picker}`;
 }

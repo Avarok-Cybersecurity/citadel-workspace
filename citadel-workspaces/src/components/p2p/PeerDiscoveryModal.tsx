@@ -43,7 +43,7 @@ export const PeerDiscoveryModal: React.FC<PeerDiscoveryModalProps> = ({ isOpen, 
           <DialogTitle className="flex items-center justify-between">
             <span className="flex items-center">
               <Users className="h-5 w-5 mr-2" />
-              Peer Discovery
+              Peer discovery
             </span>
             <Button
               aria-label="Refresh peer list"

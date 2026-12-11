@@ -107,7 +107,7 @@ export const FilePreviewDialog = ({ file, isOpen, onClose, failure, io }: FilePr
     <Dialog open={isOpen} onOpenChange={onClose}>
       <DialogContent className="bg-card border-surface text-foreground max-w-md">
         <DialogHeader>
-          <DialogTitle className="flex items-center gap-2 text-xs font-medium uppercase tracking-wider">
+          <DialogTitle className="flex items-center gap-2 text-xs font-medium">
             <FileTypeIcon name={file.name} className="h-5 w-5" />
             {file.name}
           </DialogTitle>

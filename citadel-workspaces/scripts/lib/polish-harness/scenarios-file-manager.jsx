@@ -69,7 +69,7 @@ const TRANSFERS = [
 export function Screen({ path = '/', view = 'list', selected = [], transfers = false, filter = '', storage = { kind: 'peer', cid: ADA_CID }, recent = null, above = null, state = undefined }) {
   const isPeer = storage.kind === 'peer';
   const storageLabel = isPeer ? ADA.displayName : 'Server';
-  const storageName = isPeer ? `Shared with ${ADA.displayName}` : 'Server Storage';
+  const storageName = isPeer ? `Shared with ${ADA.displayName}` : 'Server storage';
   const selectedPaths = new Set(selected);
   const open = findNodeByPath(TREE, path);
   const fm = {

@@ -244,7 +244,7 @@ export async function disconnectViaTopBar(
         // Check modal content for ready state
         // "Session Disconnected" = ready state, "Disconnecting Session" = still processing
         const modalContent = await disconnectModal.textContent().catch(() => '');
-        const isReady = modalContent?.includes('Session Disconnected') ||
+        const isReady = modalContent?.includes('Session disconnected') ||
           modalContent?.includes('Safe to reconnect') ||
           modalContent?.includes('safely reconnect');
 

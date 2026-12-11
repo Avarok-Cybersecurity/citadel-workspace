@@ -337,13 +337,13 @@ test.describe('Responsive layout at 375px', () => {
 
   test('join flow fits the viewport', async ({ page }) => {
     await pressEntry(page, 'create-account-button');
-    const address = page.getByRole('textbox', { name: 'Workspace Address' });
+    const address = page.getByRole('textbox', { name: 'Workspace address' });
     await expect(address).toBeVisible({ timeout: 30_000 });
     await expectNoHorizontalOverflow(page, 'join/address');
 
     await address.fill(config.WORKSPACE_SERVER);
     await click(page, 'NEXT');
-    await expect(page.getByRole('heading', { name: 'Security Settings' })).toBeVisible({ timeout: 30_000 });
+    await expect(page.getByRole('heading', { name: 'Security settings' })).toBeVisible({ timeout: 30_000 });
     await expectNoHorizontalOverflow(page, 'join/security');
   });
 
@@ -352,7 +352,7 @@ test.describe('Responsive layout at 375px', () => {
     await expect(page.getByRole('heading', { name: 'Sign in', exact: true })).toBeVisible({ timeout: 30_000 });
     await expectNoHorizontalOverflow(page, 'login');
 
-    const advanced = page.getByRole('button', { name: /Advanced Options/i });
+    const advanced = page.getByRole('button', { name: /Advanced options/i });
     if (await advanced.isVisible().catch(() => false)) {
       await advanced.click({ force: true });
       // The passkey-enrol switch, or -- where WebAuthn cannot run on this page --
@@ -508,7 +508,7 @@ test.describe.serial('Responsive workspace at 375px', () => {
       window.history.pushState({}, '', '/directory');
       window.dispatchEvent(new PopStateEvent('popstate'));
     });
-    await expect(page.getByRole('heading', { name: 'User Directory' })).toBeVisible({ timeout: 30_000 });
+    await expect(page.getByRole('heading', { name: 'User directory' })).toBeVisible({ timeout: 30_000 });
 
     await expectNoHorizontalOverflow(page, 'directory');
     // Rows of per-user actions — the shape that produced the 16px controls

@@ -97,17 +97,17 @@ async function verifyPageStructure(page: Page): Promise<{
   };
 
   // Check page title
-  const title = page.locator('h1:has-text("User Directory")');
+  const title = page.locator('h1:has-text("User directory")');
   results.title = await isVisibleWithin(title, 3000);
   console.log(`  Page title visible: ${results.title}`);
 
   // Check search card ("Find People")
-  const searchCard = page.locator('text="Find People"');
+  const searchCard = page.locator('text="Find people"');
   results.searchCard = await isVisibleWithin(searchCard, 3000);
   console.log(`  Search card visible: ${results.searchCard}`);
 
   // Check directory card ("Workspace Directory")
-  const directoryCard = page.locator('text="Workspace Directory"');
+  const directoryCard = page.locator('text="Workspace directory"');
   results.directoryCard = await isVisibleWithin(directoryCard, 3000);
   console.log(`  Directory card visible: ${results.directoryCard}`);
 
@@ -235,7 +235,7 @@ async function testConnectionRequestFlow(page: Page): Promise<{
 
   // Look for "Send Connection Request" button in the profile panel
   // For unconnected users, this should be visible in the CardFooter
-  const requestButton = page.locator('button:has-text("Send Connection Request")');
+  const requestButton = page.locator('button:has-text("Send connection request")');
   results.buttonVisible = await isVisibleWithin(requestButton, 5000);
   console.log(`  Request button visible: ${results.buttonVisible}`);
 
@@ -248,7 +248,7 @@ async function testConnectionRequestFlow(page: Page): Promise<{
     // Scoped to the dialog. Unscoped, this text also matches the button that was
     // just clicked, so `.last()` was relying on portal ordering to tell the two
     // apart — and reported on whichever the DOM happened to put second.
-    const dialogTitle = page.locator('[role="dialog"]').getByText('Send Connection Request');
+    const dialogTitle = page.locator('[role="dialog"]').getByText('Send connection request');
     results.dialogOpens = await isVisibleWithin(dialogTitle, 5000);
     console.log(`  Dialog opens: ${results.dialogOpens}`);
 
@@ -265,7 +265,7 @@ async function testConnectionRequestFlow(page: Page): Promise<{
       await inviteButton.click();
       await sleep(1000);
 
-      const dialogTitle = page.locator('[role="dialog"]').getByText('Send Connection Request');
+      const dialogTitle = page.locator('[role="dialog"]').getByText('Send connection request');
       results.dialogOpens = await isVisibleWithin(dialogTitle, 5000);
       results.buttonVisible = true;
       console.log(`  (via inline button) Dialog opens: ${results.dialogOpens}`);

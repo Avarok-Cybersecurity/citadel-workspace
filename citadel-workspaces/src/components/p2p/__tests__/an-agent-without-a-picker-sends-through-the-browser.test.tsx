@@ -21,7 +21,7 @@ describe('the Send dialog and the agent\'s native picker', () => {
     await greetAs({ native_picker: false });
     open();
     expect(await screen.findByText(/Maximum size/)).toBeInTheDocument();
-    await waitFor(() => expect(screen.queryByText('Browse Files')).toBeNull());
+    await waitFor(() => expect(screen.queryByText('Browse files')).toBeNull());
     expect(screen.getByText(/drop file here or/i)).toBeInTheDocument();
   });
 
@@ -29,6 +29,6 @@ describe('the Send dialog and the agent\'s native picker', () => {
     await greetAs({ native_picker: true });
     open();
     expect(await screen.findByText(/Maximum size/)).toBeInTheDocument();
-    expect(screen.getByText('Browse Files')).toBeInTheDocument();
+    expect(screen.getByText('Browse files')).toBeInTheDocument();
   });
 });

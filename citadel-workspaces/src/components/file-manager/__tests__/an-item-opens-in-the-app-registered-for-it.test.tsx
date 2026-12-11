@@ -58,7 +58,7 @@ describe('the file menu', () => {
   });
 
   it('shows every claiming app as an inspector button, 44 px, the preferred first', () => {
-    render(<VFSInspector node={file('readme.md')} actions={withOther(spyActions())} peerName={null} storageName="Server Storage" from={null} modified="today" onClose={(): void => {}} />);
+    render(<VFSInspector node={file('readme.md')} actions={withOther(spyActions())} peerName={null} storageName="Server storage" from={null} modified="today" onClose={(): void => {}} />);
     expect(screen.getByTestId('vfs-inspector-open-in-app')).toHaveTextContent('Open in Citadel Docs');
     const other: HTMLElement = screen.getByTestId('vfs-inspector-open-with-app');
     expect(other).toHaveTextContent('Open in Other Markdown');

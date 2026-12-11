@@ -99,8 +99,8 @@ export const ServerConnect = ({ onNext, onCancel, defaultServer, title, initialA
             <CardContent className="space-y-5 max-h-[calc(100dvh-16rem)] overflow-y-auto">
               {/* Workspace Address */}
               <div className="space-y-2">
-                <label htmlFor="serverAddress" className="text-xs font-semibold tracking-wider uppercase text-muted-foreground">
-                  Workspace Address
+                <label htmlFor="serverAddress" className="text-xs font-semibold text-muted-foreground">
+                  Workspace address
                 </label>
                 <div className="relative">
                   <Globe className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
@@ -122,7 +122,7 @@ export const ServerConnect = ({ onNext, onCancel, defaultServer, title, initialA
               {/* The connection's pre-shared key. Not the claim code or master password, which
                   new owners were told they would need and pasted here: see server-password-error. */}
               <div className="space-y-2">
-                <label htmlFor="password" className="text-xs font-semibold tracking-wider uppercase text-muted-foreground">
+                <label htmlFor="password" className="text-xs font-semibold text-muted-foreground">
                   Server Password (Optional)
                 </label>
                 <div className="relative">
@@ -148,7 +148,7 @@ export const ServerConnect = ({ onNext, onCancel, defaultServer, title, initialA
                 <Shield className="w-4 h-4 text-primary-accent flex-shrink-0 mt-0.5" />
                 <p className="text-xs text-muted-foreground leading-relaxed">
                   Citadel uses <span className="text-primary-accent">lattice-based, post-quantum cryptography</span>. Direct messages,
-                  calls, files and live documents are end-to-end encrypted; workspace channels are encrypted in
+                  calls, files and live documents are end-to-end encrypted; a space's chat is encrypted in
                   transit to this server.
                 </p>
               </div>

@@ -16,9 +16,9 @@ export type SearchActionId = 'home' | 'files' | 'messages' | 'settings' | 'apps'
 /** What there is to do from anywhere; each is something the app already has a way to open. */
 export const SEARCH_ACTIONS: readonly { id: SearchActionId; title: string }[] = [
   { id: 'home', title: 'Go to Home' },
-  { id: 'files', title: 'Open Files' },
-  { id: 'messages', title: 'Open Messages' },
-  { id: 'settings', title: 'Open Settings' },
+  { id: 'files', title: 'Open files' },
+  { id: 'messages', title: 'Open messages' },
+  { id: 'settings', title: 'Open settings' },
   { id: 'apps', title: 'Browse apps' },
 ];
 

@@ -78,7 +78,7 @@ export function MembersTab({ entityType, entityId, onClose: _onClose }: AdminTab
         <div className="flex items-center gap-2">
           <Shield className="h-4 w-4 text-primary-accent" />
           <Label htmlFor="advanced-toggle" className="text-foreground cursor-pointer">
-            Show Advanced Permissions
+            Show advanced permissions
           </Label>
         </div>
         <Switch
@@ -136,7 +136,7 @@ export function MembersTab({ entityType, entityId, onClose: _onClose }: AdminTab
       <ConfirmDeleteDialog
         open={!!memberToRemove}
         onOpenChange={() => setMemberToRemove(null)}
-        title="Remove Member"
+        title="Remove member"
         description={`Are you sure you want to remove ${memberToRemove?.name || memberToRemove?.username} from this ${midSentence(adminLevel(entityType).label)}? They will lose access to all content.`}
         onConfirm={handleRemoveMember}
         confirmLabel="Remove"
@@ -145,7 +145,7 @@ export function MembersTab({ entityType, entityId, onClose: _onClose }: AdminTab
       <ConfirmDeleteDialog
         open={!!memberToBan}
         onOpenChange={() => setMemberToBan(null)}
-        title="Ban Member"
+        title="Ban member"
         description={`Ban ${memberToBan?.name || memberToBan?.username}? They lose their role and every permission, and cannot rejoin until unbanned.`}
         onConfirm={async (): Promise<void> => { if (memberToBan) await setBanned(memberToBan, true); setMemberToBan(null); }}
         confirmLabel="Ban"

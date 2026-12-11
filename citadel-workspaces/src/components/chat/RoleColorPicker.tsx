@@ -19,7 +19,7 @@ interface RoleColorPickerProps {
 export function RoleColorPicker({ color, onChange }: RoleColorPickerProps): JSX.Element {
   return (
   <div className="space-y-2">
-    <Label className="text-sm text-foreground/80">Role Color (optional)</Label>
+    <Label className="text-sm text-foreground/80">Role color (optional)</Label>
     <div className="flex flex-wrap gap-2">
       {PRESET_COLORS.map(presetColor => (
         /* Named and stateful. These were N identical empty buttons --

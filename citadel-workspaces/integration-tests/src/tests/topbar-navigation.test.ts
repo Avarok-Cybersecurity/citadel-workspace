@@ -102,13 +102,9 @@ async function checkWorkspaceSwitcher(page: Page): Promise<{
   results.visible = await isVisibleWithin(switcher, 3000);
   console.log(`  Workspace switcher (data-testid): ${results.visible}`);
 
-  // Find the trigger button (has ChevronRight icon)
-  let triggerBtn = switcher;
-  if (!results.visible) {
-    triggerBtn = page.locator('button:has(svg.lucide-chevron-right)').first();
-    results.visible = await isVisibleWithin(triggerBtn, 3000);
-    console.log(`  Workspace switcher (chevron): ${results.visible}`);
-  }
+  // The switcher is found by its testid alone. It fell back to the shape of its arrow, which pointed
+  // sideways then and points down now: a shape is not an address.
+  const triggerBtn = switcher;
 
   if (!results.visible) return results;
 

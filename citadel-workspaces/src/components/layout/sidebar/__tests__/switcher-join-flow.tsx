@@ -43,12 +43,12 @@ export async function joinFromTheSwitcher(level: string): Promise<void> {
   await userEvent.type(await screen.findByTestId('server-address-input'), JOIN_ADDRESS);
   await userEvent.click(screen.getByTestId('wizard-next'));
 
-  await screen.findByText('Security Settings');
-  await userEvent.click(screen.getByRole('combobox', { name: 'Security Level' }));
+  await screen.findByText('Security settings');
+  await userEvent.click(screen.getByRole('combobox', { name: 'Security level' }));
   await userEvent.click(await screen.findByRole('option', { name: level }));
   await userEvent.click(screen.getByTestId('wizard-next'));
 
-  await screen.findByText('Create Your Profile');
+  await screen.findByText('Create your profile');
   await userEvent.type(screen.getByLabelText(/full name/i), 'Grace Hopper');
   await userEvent.type(document.getElementById('username') as HTMLElement, JOIN_USERNAME);
   await userEvent.type(document.getElementById('password') as HTMLElement, 'cobol-1959-nav');

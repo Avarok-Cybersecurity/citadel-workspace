@@ -1,4 +1,4 @@
-import { Menu, LogOut, Download } from "lucide-react";
+import { Menu, LogOut, Download, SlidersHorizontal } from "lucide-react";
 import { useOwnStanding } from './use-persist-own-standing';
 import { Button } from "@/components/ui/button";
 import { useSidebar } from "@/components/ui/sidebar";
@@ -31,6 +31,7 @@ import { TopBarAgentDownloadChip } from "@/components/agent-setup/TopBarAgentDow
 import { useSelfName, type SelfName } from "@/hooks/use-self-name";
 import { DisconnectLoadingModal } from "@/components/LoadingModal";
 import { ReportABugMenuItem } from "@/components/bug-report/ReportABugMenuItem";
+import { ThemeToggleMenuItem } from "@/components/theme/ThemeToggleMenuItem";
 import { cn } from "@/lib/utils";
 import { useSessionExit } from './use-session-exit';
 
@@ -134,7 +135,7 @@ export const TopBar = ({ currentWorkspace }: TopBarProps): JSX.Element => {
               size="icon"
               className="p-0 hover:bg-primary-accent/15"
               aria-label={isAdmin ? `Account menu for ${username} (workspace administrator)` : `Account menu for ${username}`}
-              title={isAdmin ? "Workspace Administrator" : undefined}
+              title={isAdmin ? "Workspace administrator" : undefined}
               data-testid="user-avatar-button"
             >
               <Avatar className={cn(
@@ -156,14 +157,16 @@ export const TopBar = ({ currentWorkspace }: TopBarProps): JSX.Element => {
           <DropdownMenuContent align="end" className="w-56 bg-background text-foreground border-border shadow-xl shadow-black/40 max-md:[&_[role=menuitem]]:min-h-[44px]">
             <DropdownMenuLabel className="text-foreground/80 text-xs font-normal">{name}</DropdownMenuLabel>
             <DropdownMenuSeparator className="bg-border" />
-            {/* Profile and Apps are sections of Settings; one row leads to all of it. */}
+            {/* Profile and Apps are sections of Settings; one row leads to all of it. Every row has an icon. */}
             <DropdownMenuItem
-              className="text-foreground cursor-pointer focus:bg-primary-accent/15 focus:text-foreground"
+              className="text-foreground cursor-pointer gap-2 focus:bg-primary-accent/15 focus:text-foreground"
               onSelect={(): void => requestSettings('profile')}
               data-testid="account-menu-settings"
             >
+              <SlidersHorizontal className="h-4 w-4" aria-hidden="true" />
               Settings
             </DropdownMenuItem>
+            <ThemeToggleMenuItem />
             <ReportABugMenuItem />
             {canInstall && (
               <DropdownMenuItem
@@ -172,7 +175,7 @@ export const TopBar = ({ currentWorkspace }: TopBarProps): JSX.Element => {
                 data-testid="account-menu-install"
               >
                 <Download className="h-4 w-4" aria-hidden="true" />
-                Install app
+                Install the app
               </DropdownMenuItem>
             )}
             <DropdownMenuSeparator className="bg-border" />

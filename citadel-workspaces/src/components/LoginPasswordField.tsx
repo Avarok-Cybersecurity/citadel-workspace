@@ -12,7 +12,7 @@ export function LoginPasswordField({ value, onChange, invalid, describedBy }: {
   const [showPassword, setShowPassword] = useState(false);
   return (
     <div className="space-y-1.5">
-      <label htmlFor="password" className="text-xs font-semibold tracking-wider uppercase text-muted-foreground">
+      <label htmlFor="password" className="text-xs font-semibold text-muted-foreground">
         Password
       </label>
       <div className="relative">

@@ -217,13 +217,13 @@ async function permissionCategoriesExist(page: Page): Promise<boolean> {
  */
 async function permissionRowsExist(page: Page): Promise<boolean> {
   const dialog = getSettingsDialog(page);
-  // Look for permission labels like "View Content", "Edit MDX Content", etc.
+  // Look for permission labels like "View content", "Edit documents", etc.
   const permissionLabels = [
-    'View Content',
-    'Edit Content',
-    'Edit MDX Content',
-    'Send Messages',
-    'Read Messages',
+    'View content',
+    'Edit content',
+    'Edit documents',
+    'Send messages',
+    'Read messages',
   ];
 
   let foundCount = 0;
