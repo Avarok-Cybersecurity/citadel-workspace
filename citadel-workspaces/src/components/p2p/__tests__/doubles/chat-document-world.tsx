@@ -30,6 +30,9 @@ import { Toaster } from '@/components/ui/sonner';
 import { FakeAgentLocalDb } from '@/lib/cdoc/chat/__tests__/doubles/fake-agent-local-db';
 import type { LocalDbPort } from '@/lib/host-ports/agent-local-db';
 import { P2PChat } from '../../P2PChat';
+import { AppZoneContext } from '@/components/office/app-zone/app-zone-environment';
+import { FakeAppsKernel } from '@/test/apps-kernel-fake';
+import { rootZoneEnv } from '@/test/root-zone-env';
 
 export const ALICE: bigint = 10_000_000_000_000_000_101n;
 export const BOB: bigint = 10_000_000_000_000_000_202n;
@@ -121,7 +124,10 @@ export class ChatDocumentWorld {
 export function chatOf(self: bigint, peer: bigint): JSX.Element {
   return (
     <div data-testid={`chat-of-${NAMES.get(self) ?? ''}`}>
-      <P2PChat onBack={null} peerCid={peer} peerName={NAMES.get(peer)} peerUsername={NAMES.get(peer)?.toLowerCase()} currentUserCid={self} currentUserName={NAMES.get(self)} />
+      {/* The workspace's apps, with none installed: the chat's app tabs read them, and these chats have none. */}
+      <AppZoneContext.Provider value={rootZoneEnv(new FakeAppsKernel({ me: NAMES.get(self)?.toLowerCase() ?? '', visible: [], hidden: [], installs: [], permissions: new Set(), disabled: new Set() }), NAMES.get(self)?.toLowerCase() ?? '')}>
+        <P2PChat onBack={null} peerCid={peer} peerName={NAMES.get(peer)} peerUsername={NAMES.get(peer)?.toLowerCase()} currentUserCid={self} currentUserName={NAMES.get(self)} />
+      </AppZoneContext.Provider>
     </div>
   );
 }

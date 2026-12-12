@@ -7,6 +7,7 @@
 import { foldersRecentStore } from '@/lib/chat/recent/agent-recent-store';
 import { deviceTabMemory } from '@/lib/chat/tab-memory/tab-memory-device';
 import { useEffect, useMemo } from 'react';
+import type { ConversationPlace } from '@/lib/citadel-apps/placement';
 import { ChatPane } from '@/components/chat/pane/ChatPane';
 import { peerOpeningPorts } from '@/components/p2p/chat-document/use-chat-documents';
 import { P2PMessengerManager } from '@/lib/p2p/p2p-messenger-manager';
@@ -29,6 +30,9 @@ interface ScratchpadChatProps {
   username: string;
   displayName: string;
 }
+
+/** The Scratchpad holds the apps installed just for this member, as its tabs. */
+const JUST_ME: ConversationPlace = { kind: 'me' };
 
 export function ScratchpadChat({ cid, username, displayName }: ScratchpadChatProps): JSX.Element {
   const gate: ValueStore<GroupRestriction> = useMemo((): ValueStore<GroupRestriction> => scratchpadGate(cid), [cid]);
@@ -61,5 +65,5 @@ const header = (): JSX.Element => <ScratchpadHeader />;
 
 /** The scratchpad as it is shown, over any scratchpad transport (the polish harness renders this). */
 export function ScratchpadPane({ transport }: { transport: ChatTransport }): JSX.Element {
-  return <ChatPane transport={transport} pause={null} header={header} titleBarNote={null} />;
+  return <ChatPane transport={transport} pause={null} header={header} titleBarNote={null} apps={JUST_ME} />;
 }

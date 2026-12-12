@@ -8,7 +8,7 @@
 /** The part of a chat tab this reads. */
 export interface DockTab {
   readonly id: string;
-  readonly type: 'messages' | 'live_document';
+  readonly type: 'messages' | 'live_document' | 'app';
 }
 
 export type DockView = 'conversation' | 'document' | 'docked' | 'folded';

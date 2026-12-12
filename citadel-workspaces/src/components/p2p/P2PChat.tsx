@@ -18,6 +18,7 @@ import { useChatInterest } from './hooks/use-chat-interest';
 import { usePeerPause, type PeerPauseBinding } from './hooks/use-peer-pause';
 import { useScreenshotNotice, sendScreenshotNotice } from './hooks/useScreenshotNotice';
 import { useShareLauncher, type ShareLauncher } from '@/components/share/use-share-launcher';
+import type { ConversationPlace } from '@/lib/citadel-apps/placement';
 import { ChatPane, type ChatPaneStatus } from '@/components/chat/pane/ChatPane';
 import { createPeerTransport } from '@/lib/chat/transport/peer-transport';
 import type { ChatTransport } from '@/lib/chat/transport/chat-transport';
@@ -59,6 +60,8 @@ export function P2PChat({ peerCid, peerName = 'Peer', peerUsername, currentUserC
   // live link, so those say why they are unavailable.
   const pause: PeerPauseBinding = usePeerPause(peerCid);
   const share: ShareLauncher = useShareLauncher();
+  // The chat's own apps are its tabs; a peer whose username is not known has no chat to install into.
+  const apps: ConversationPlace | null = useMemo((): ConversationPlace | null => (peerUsername === undefined ? null : { kind: 'chat', chat: { kind: 'peer_chat', peer: peerUsername } }), [peerUsername]);
 
   if (!peerCid) return <NoConversation />;
   return (
@@ -69,6 +72,7 @@ export function P2PChat({ peerCid, peerName = 'Peer', peerUsername, currentUserC
         <PeerChatTop sessionCid={currentUserCid ?? null} peer={peer} knowsUsername={peerUsername !== undefined} status={status} pause={pause} call={call} share={share} route={route} supervisor={supervisor} onBack={onBack} />
       )}
       titleBarNote={null}
+      apps={apps}
     />
   );
 }

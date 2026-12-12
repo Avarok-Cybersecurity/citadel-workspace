@@ -10,6 +10,7 @@ import { useMemo } from 'react';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { ConfirmDialogProvider } from '@/components/shared/confirm-dialog';
 import { ScratchpadPane } from '@/components/scratchpad/ScratchpadChat';
+import { NoApps } from './no-apps.jsx';
 import { createScratchpadTransport, scratchpadGate } from '@/lib/chat/transport/scratchpad-transport';
 import { scratchpadBlobs } from '@/lib/scratchpad/scratchpad-blobs';
 import { sha256Hex } from '@/lib/chat/attachments/attachment-wire';
@@ -49,7 +50,7 @@ function Scratchpad({ notes }) {
   }), [notes]);
   return (
     <div style={{ height: '100vh' }} className="bg-background">
-      <ConfirmDialogProvider><TooltipProvider><ScratchpadPane transport={transport} /></TooltipProvider></ConfirmDialogProvider>
+      <NoApps me="me"><ConfirmDialogProvider><TooltipProvider><ScratchpadPane transport={transport} /></TooltipProvider></ConfirmDialogProvider></NoApps>
     </div>
   );
 }

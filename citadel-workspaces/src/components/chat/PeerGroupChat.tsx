@@ -14,6 +14,7 @@ import { peerGroupChatIO } from '@/lib/chat/transport/peer-group-chat-io';
 import { chatSelf } from '@/lib/tab-identity';
 import type { ChatSelf, ChatTransport } from '@/lib/chat/transport/chat-transport';
 import type { ValueStore } from '@/lib/value-store';
+import type { ConversationPlace } from '@/lib/citadel-apps/placement';
 
 interface PeerGroupChatProps {
   groupId: string;
@@ -23,9 +24,11 @@ interface PeerGroupChatProps {
   /** Undefined until this tab knows its CID; until then no message reads as the reader's own. */
   readerCid: bigint | undefined;
   sendRestriction: GroupRestriction;
+  /** The group as a place apps are installed into, whose installed apps are its tabs; null shows none. */
+  apps: ConversationPlace | null;
 }
 
-export function PeerGroupChat({ groupId, groupName, readerId, readerName, readerCid, sendRestriction }: PeerGroupChatProps): JSX.Element {
+export function PeerGroupChat({ groupId, groupName, readerId, readerName, readerCid, sendRestriction, apps }: PeerGroupChatProps): JSX.Element {
   const sendGate: ValueStore<GroupRestriction> = useLiveGate(`peer-group-send-gate:${groupId}`, sendRestriction);
   const self: ChatSelf | null = useMemo(
     (): ChatSelf | null => chatSelf({ id: readerId, displayName: readerName }, readerCid),
@@ -34,5 +37,5 @@ export function PeerGroupChat({ groupId, groupName, readerId, readerName, reader
   const transport: ChatTransport = useMemo((): ChatTransport => createPeerGroupTransport({
     groupId, groupName, self, sendGate, io: peerGroupChatIO(groupId), clock: browserClock,
   }), [groupId, groupName, self, sendGate]);
-  return <ChatPane transport={transport} pause={null} header={(): null => null} titleBarNote={null} />;
+  return <ChatPane transport={transport} pause={null} header={(): null => null} titleBarNote={null} apps={apps} />;
 }

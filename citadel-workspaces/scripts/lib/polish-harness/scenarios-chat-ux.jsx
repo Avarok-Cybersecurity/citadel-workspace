@@ -27,6 +27,11 @@ import { readMarkKey } from '@/lib/chat/read-marks/read-mark-store';
 import { EMOJI_USAGE_KEY } from '@/lib/reactions/emoji-usage-store';
 import { harnessRecentStore } from '../harness-recent-store.js';
 import { harnessTabMemory } from '../harness-tab-memory.js';
+import { AppZoneContext } from '@/components/office/app-zone/app-zone-environment';
+import { FakeAppsKernel } from '@/test/apps-kernel-fake';
+import { rootZoneEnv } from '@/test/root-zone-env';
+import { installOf } from '@/test/app-install-fixture';
+import { POLL_LISTING } from './scenarios-app-store.jsx';
 
 const CHANNEL = 'chat-ux';
 const SELF = { cid: 1n, username: 'me', displayName: 'Me' };
@@ -88,7 +93,14 @@ let arrivals = 0;
   groupMessagingManager.handleNewMessage(CHANNEL, { ...message(1), id: `new${arrivals}`, content: text, timestamp: BigInt(Math.max(Date.now(), START + 3_600_000 + arrivals)) });
 };
 
-function ChatUx({ markAt }) {
+/** A direct chat with Ada that has one app installed into it, Quick Poll: its tab sits beside Messages. */
+const WITH_ADA = { kind: 'chat', chat: { kind: 'peer_chat', peer: 'ada' } };
+const POLL_KERNEL = new FakeAppsKernel({
+  me: SELF.username, visible: [POLL_LISTING], hidden: [],
+  installs: [installOf('dev.example.poll', { PeerChat: { members: [SELF.username, 'ada'] } }, { id: 'poll' })], permissions: new Set(), disabled: new Set(),
+});
+
+function ChatUx({ markAt, apps }) {
   const [ready, setReady] = useState(false);
   useEffect(() => {
     const mark = { messageId: `m${markAt}`, at: START + markAt * 60_000 };
@@ -106,12 +118,16 @@ function ChatUx({ markAt }) {
     // Short where it opens on the unread: eight one-line messages must be more than it can show, at any width.
     <div style={{ height: markAt < MARKS['chat-ux-read'] ? 'min(100vh, 460px)' : '100vh' }} className="bg-background">
       <ConfirmDialogProvider><TooltipProvider>
-        <ChatPane transport={transport} pause={null} header={() => null} titleBarNote={null} />
+        {apps === null
+          ? <ChatPane apps={null} transport={transport} pause={null} header={() => null} titleBarNote={null} />
+          // No app runtime in the harness: the tab's place and the pane it opens are what is measured.
+          : <AppZoneContext.Provider value={rootZoneEnv(POLL_KERNEL, SELF.username)}><ChatPane apps={apps} transport={transport} pause={null} header={() => null} titleBarNote={null} /></AppZoneContext.Provider>}
       </TooltipProvider></ConfirmDialogProvider>
     </div>
   );
 }
 
 export const CHAT_UX_SCENARIOS = Object.fromEntries(
-  Object.entries(MARKS).map(([name, markAt]) => [name, () => <ChatUx markAt={markAt} />]),
+  [...Object.entries(MARKS).map(([name, markAt]) => [name, () => <ChatUx markAt={markAt} apps={null} />]),
+    ['chat-ux-app-tab', () => <ChatUx markAt={MARKS['chat-ux-read']} apps={WITH_ADA} />]],
 );

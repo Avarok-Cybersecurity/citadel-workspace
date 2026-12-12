@@ -25,9 +25,11 @@ function listing(base, changes) {
 }
 
 const STORAGE = { cap: 'storage.user', why: 'Remembers what you chose', optional: false };
+/** A third-party app a chat can hold: the store lists it, and a chat scenario has it installed. */
+export const POLL_LISTING = listing(THIRD_PARTY, { id: 'dev.example.poll', name: 'Quick Poll', summary: 'Ask the chat a question and see the answers come in.', categories: ['communication'], icon: BASE.icon, capabilities: [STORAGE] });
 const LISTINGS = [
   listing(BASE, { publisher: { ...BASE.publisher, mldsa65_public_key: FIRST_PARTY_PUBLISHER_KEYS[0] } }),
-  listing(THIRD_PARTY, { id: 'dev.example.poll', name: 'Quick Poll', summary: 'Ask the chat a question and see the answers come in.', categories: ['communication'], icon: BASE.icon, capabilities: [STORAGE] }),
+  POLL_LISTING,
   listing(THIRD_PARTY, { id: 'dev.example.lanes', name: 'Lanes', summary: 'Cards in lanes for the work a space is doing.', categories: ['planning'], icon: BASE.icon, capabilities: [STORAGE] }),
 ];
 

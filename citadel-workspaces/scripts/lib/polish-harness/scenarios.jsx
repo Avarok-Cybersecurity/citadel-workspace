@@ -19,6 +19,7 @@ import { SEEN_BY_SCENARIOS } from './scenarios-seen-by.jsx';
 import { MOBILE_CHROME_SCENARIOS } from './scenarios-mobile-chrome.jsx';
 import { NOTICE_SCENARIOS } from './scenarios-notices.jsx';
 import { CHAT_UX_SCENARIOS } from './scenarios-chat-ux.jsx';
+import { NoApps } from './no-apps.jsx';
 import { CHAT_LINK_SCENARIOS } from './scenarios-chat-links.jsx';
 import { LINK_CARD_SCENARIOS } from './scenarios-link-cards.jsx';
 import { DEFAULT_FREQUENT } from '@/lib/reactions/emoji-usage';
@@ -164,7 +165,7 @@ function WholeChat() {
       <MemoryRouter initialEntries={['/workspace']}>
         <WorkspaceProvider state={WORKSPACE_WITH_ADA}>
           <ConfirmDialogProvider><TooltipProvider>
-            <P2PChat onBack={null} peerCid={PEER} peerName="Ada Lovelace" peerUsername="ada" currentUserCid={ME} currentUserName="Me" />
+            <NoApps me="me"><P2PChat onBack={null} peerCid={PEER} peerName="Ada Lovelace" peerUsername="ada" currentUserCid={ME} currentUserName="Me" /></NoApps>
           </TooltipProvider></ConfirmDialogProvider>
         </WorkspaceProvider>
       </MemoryRouter>
