@@ -230,6 +230,11 @@ export function useCallRuntime({
           retryable: false,
         });
         },
+      // Told to both ends through the media state, as a mic or camera toggle is.
+      onVideoPausedForLink: (paused: boolean): void => {
+        const current: CallMediaKinds | undefined = managerRef.current?.getState()?.selfMedia;
+        if (current) void managerRef.current?.setSelfMedia({ ...current, pausedForLink: paused });
+      },
     });
     sessionRef.current = session;
     return session;

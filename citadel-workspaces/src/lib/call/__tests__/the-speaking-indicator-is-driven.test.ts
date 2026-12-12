@@ -115,6 +115,7 @@ describe('driving it from real audio', () => {
       onCaptureFailed: vi.fn(),
       onNeedKeyframe: vi.fn(),
       onTrackEnded: vi.fn(),
+      onVideoPausedForLink: vi.fn(),
     } as unknown as ConstructorParameters<typeof CallSession>[0]);
 
     session.encodeAudio(audioBlock(LOUD * 2));
@@ -135,6 +136,7 @@ describe('driving it from real audio', () => {
       onCaptureFailed: vi.fn(),
       onNeedKeyframe: vi.fn(),
       onTrackEnded: vi.fn(),
+      onVideoPausedForLink: vi.fn(),
     } as unknown as ConstructorParameters<typeof CallSession>[0]);
 
     session.encodeAudio(audioBlock(0));

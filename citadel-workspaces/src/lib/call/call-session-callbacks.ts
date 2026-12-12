@@ -36,4 +36,6 @@ export interface CallSessionCallbacks {
    * and nothing saying so.
    */
   onTrackEnded: (kind: 'audio' | 'video') => void;
+  /** Video paused for a weak link (audio only), or back again. Only on a CHANGE. */
+  onVideoPausedForLink: (paused: boolean) => void;
 }

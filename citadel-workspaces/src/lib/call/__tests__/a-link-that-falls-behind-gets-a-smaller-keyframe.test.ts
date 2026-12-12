@@ -34,14 +34,14 @@ const screen = (): Encoded => { encoder.encodeScreen(frame(), false); return enc
 
 describe('a link that does not keep up', () => {
   beforeEach(() => {
-    encoder = new SendEncoder(() => undefined);
+    encoder = new SendEncoder(() => undefined, () => undefined);
     encoder.configure([{ codec: 'vp09.00.31.08', hardware: false }], 'vp09.00.31.08');
   });
 
   it('is sent a smaller keyframe next', () => {
     const before: Encoded = camera();
     expect(camera().keyFrame).toBe(false);
-    encoder.linkFellBehind(CALL_TRACK_VIDEO);
+    encoder.linkFellBehind(CALL_TRACK_VIDEO, 0);
     const after: Encoded = camera();
     expect(after.keyFrame).toBe(true);
     expect(after.height).toBeLessThan(before.height);
@@ -50,7 +50,7 @@ describe('a link that does not keep up', () => {
   it('is sent a keyframe of the size the person chose, if they did', () => {
     encoder.setQuality('high');
     const before: Encoded = camera();
-    encoder.linkFellBehind(CALL_TRACK_VIDEO);
+    encoder.linkFellBehind(CALL_TRACK_VIDEO, 0);
     expect(camera()).toEqual({ height: before.height, keyFrame: true });
   });
 
@@ -58,7 +58,7 @@ describe('a link that does not keep up', () => {
     encoder.setQuality('high');
     camera();
     screen();
-    encoder.linkFellBehind(CALL_TRACK_SCREEN);
+    encoder.linkFellBehind(CALL_TRACK_SCREEN, 0);
     expect(camera().keyFrame).toBe(false);
     expect(screen().keyFrame).toBe(true);
   });

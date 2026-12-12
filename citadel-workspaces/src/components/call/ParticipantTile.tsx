@@ -32,7 +32,8 @@ interface ParticipantTileProps {
  */
 export function ParticipantTile({ participant, stream, isSelf, quality = 'good' }: ParticipantTileProps): JSX.Element {
   const videoRef: RefObject<HTMLVideoElement> = useRef<HTMLVideoElement>(null);
-  const showVideo: boolean = participant.media.video && stream !== null;
+  const pausedForLink: boolean = participant.media.video && participant.media.pausedForLink === true;
+  const showVideo: boolean = participant.media.video && stream !== null && !pausedForLink;
 
   useEffect(() => {
     const element: HTMLVideoElement | null = videoRef.current;
@@ -85,8 +86,13 @@ export function ParticipantTile({ participant, stream, isSelf, quality = 'good' 
           aria-label={`${label} video`}
         />
       ) : (
-        <div className="absolute inset-0 flex items-center justify-center">
+        <div className="absolute inset-0 flex flex-col items-center justify-center gap-2">
           <MemberAvatar username={participant.username} name={name} className="h-16 w-16 text-lg" />
+          {pausedForLink && (
+            <span className="text-xs text-muted-foreground" data-testid="participant-video-paused">
+              Video paused: weak connection
+            </span>
+          )}
         </div>
       )}
 

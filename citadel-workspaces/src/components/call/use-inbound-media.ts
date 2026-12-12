@@ -140,7 +140,7 @@ export function useInboundMedia(sessionRef: RefObject<CallSession | null>): void
       const dropped: { track: number } | undefined = message.MediaFramesDroppedNotification as
         | { track: number }
         | undefined;
-      if (dropped && isForThisSession(addressedTo, currentCid)) sessionRef.current?.linkFellBehind(dropped.track);
+      if (dropped && isForThisSession(addressedTo, currentCid)) sessionRef.current?.linkFellBehind(dropped.track, Date.now());
     };
     eventEmitter.on('websocket-message', onMessage);
     return (): void => {

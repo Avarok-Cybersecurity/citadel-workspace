@@ -69,10 +69,11 @@ function callbacks(): {
   onCaptureFailed: Mock;
   onNeedKeyframe: Mock;
   onTrackEnded: Mock;
+  onVideoPausedForLink: Mock;
   onSpeakingChanged: Mock;
 } {
   return { onFrame: vi.fn(), onStreamsChanged: vi.fn(),
-    onSpeakingChanged: vi.fn(), onCaptureFailed: vi.fn(), onNeedKeyframe: vi.fn(), onTrackEnded: vi.fn() };
+    onSpeakingChanged: vi.fn(), onCaptureFailed: vi.fn(), onNeedKeyframe: vi.fn(), onTrackEnded: vi.fn(), onVideoPausedForLink: vi.fn() };
 }
 
 beforeEach(() => {
