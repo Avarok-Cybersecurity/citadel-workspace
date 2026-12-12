@@ -84,6 +84,7 @@ there is judged as sampled and named.
 | `check-brand-kit-is-synced.mjs` | Every file the UI takes from the brand kit matches the kit. |
 | `check-broadcasts-name-their-audience.mjs` | A push must not reach someone the matching pull would refuse. |
 | `check-byte-fields-do-not-print-themselves.mjs` | Every byte-carrying field in the agent's wire types must redact itself under `{:?}`. |
+| `check-cargo-deny.mjs` | cargo deny over every tracked Cargo.lock, with the root deny.toml: a new advisory, a licence outside its list, or a crate from an unlisted source fails. |
 | `check-cargo-patches-reach-every-workspace.mjs` | Every Cargo workspace that resolves a crate the root manifest patches must carry the same patch. |
 | `check-checkouts-drop-nested-repos.mjs` | Every checkout in validate.yml, and in the suites it calls, is followed at once by the no-nested-repos action. |
 | `check-ci-first-party-root-stays-in-ci.mjs` | The CI first-party root (the kernel's `ci-first-party-root` feature) is reachable from the pull-request integration image only, never from a build that publishes or deploys. |

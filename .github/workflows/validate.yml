@@ -734,6 +734,26 @@ jobs:
         # so (run 45010060046). This judges every tracked lock at once; ~35 s on an empty cargo
         # cache, all of it crate downloads.
         run: node --test scripts/lib/lockfile-completeness.test.mjs && node scripts/check-lockfiles-are-complete.mjs
+      # Every tracked lock against deny.toml: advisories, licences, bans and sources. The tool's
+      # version is pinned here; its RustSec database is fetched fresh, and cached only to spare
+      # the clone.
+      - uses: taiki-e/install-action@v2
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        with:
+          tool: cargo-deny@0.19.0
+      - name: Date for the advisory database cache
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        id: advisory-day
+        run: echo "day=$(date -u +%Y-%m-%d)" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@v4
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        with:
+          path: ~/.cargo/advisory-dbs
+          key: advisory-dbs-${{ steps.advisory-day.outputs.day }}
+          restore-keys: advisory-dbs-
+      - name: Every tracked Cargo.lock passes cargo deny, and its allowlist is reasoned and in use
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        run: node --test scripts/lib/cargo-deny-allowlist.test.mjs && node scripts/check-cargo-deny.mjs
       - name: Run Type Check - citadel-workspaces
         if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
         # Run from root for bundler moduleResolution (needs hoisted react)

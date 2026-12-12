@@ -1,0 +1,68 @@
+#!/usr/bin/env node
+/**
+ * cargo deny over every tracked Cargo.lock, with the root deny.toml: a new advisory, a licence
+ * outside its list, or a crate from an unlisted source fails.
+ *
+ * The allowlist is judged too (scripts/lib/cargo-deny-allowlist.mjs): every entry gives its
+ * reason and the date it was reviewed, none has lapsed, and an ignored advisory that no lock has
+ * any more fails, so a fixed crate takes its entry with it.
+ *
+ * Online: cargo deny fetches the RustSec database before it judges, and that fetch is the point.
+ *
+ * Usage: node scripts/check-cargo-deny.mjs   (from anywhere; reads git ls-files)
+ */
+import { execFileSync, spawnSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
+import { dirname, join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { lockDirs } from './lib/lockfile-completeness.mjs';
+import { allowlistEntries, entryProblems, notDetected, unusedEverywhere } from './lib/cargo-deny-allowlist.mjs';
+
+const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+const CONFIG = join(ROOT, 'deny.toml');
+
+if (spawnSync('cargo', ['deny', '--version'], { stdio: 'ignore' }).status !== 0) {
+  console.error('FAIL: cargo deny is not installed (cargo install cargo-deny --locked), so no lock can be judged.');
+  process.exit(1);
+}
+
+const entries = allowlistEntries(readFileSync(CONFIG, 'utf8'));
+const failures = entryProblems(entries, new Date().toISOString().slice(0, 10));
+
+const dirs = lockDirs(execFileSync('git', ['ls-files', '-z', '--', 'Cargo.lock', '*/Cargo.lock'], { cwd: ROOT, encoding: 'utf8' }));
+if (dirs.length === 0) {
+  console.error('FAIL: git ls-files found no tracked Cargo.lock; this gate would judge nothing.');
+  process.exit(1);
+}
+
+const missingPerLock = [];
+for (const dir of dirs) {
+  const run = spawnSync(
+    'cargo',
+    ['deny', '--manifest-path', join(ROOT, dir, 'Cargo.toml'), '--locked', '--format', 'json',
+      'check', '--config', CONFIG, 'advisories', 'licenses', 'bans', 'sources'],
+    { cwd: ROOT, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 },
+  );
+  missingPerLock.push(notDetected(run.stderr));
+  if (run.status === 0) {
+    console.log(`ok   ${dir}`);
+    continue;
+  }
+  const errors = run.stderr.split('\n').filter((line) => line.startsWith('{')).map((line) => JSON.parse(line))
+    .filter(({ type, fields }) => type === 'diagnostic' && fields?.severity === 'error')
+    .map(({ fields }) => `${fields.code}: ${fields.message} (${fields.graphs?.map((g) => `${g.Krate?.name}@${g.Krate?.version}`).join(', ') ?? ''})`);
+  failures.push(`${dir}: cargo deny exited ${run.status}\n    ${[...new Set(errors)].join('\n    ') || run.stderr.trim().split('\n').slice(-5).join('\n    ')}`);
+  console.log(`FAIL ${dir}`);
+}
+
+const ignored = entries.filter(({ kind }) => kind === 'advisory').map(({ what }) => what);
+for (const id of unusedEverywhere(ignored, missingPerLock)) {
+  failures.push(`deny.toml ignores ${id}, which no tracked lock has any more: remove its entry`);
+}
+
+if (failures.length > 0) {
+  console.error(`\nFAIL: ${failures.length} problem(s):\n  ${failures.join('\n  ')}`);
+  console.error('\nFix the dependency where a fixed version exists; otherwise add an entry to deny.toml that says why it is safe here, with "Reviewed YYYY-MM-DD".');
+  process.exit(1);
+}
+console.log(`\nPASS: ${dirs.length} lockfiles; ${entries.length} allowlist entries, each reasoned, reviewed and in use.`);
