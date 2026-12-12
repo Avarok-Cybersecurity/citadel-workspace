@@ -296,8 +296,15 @@ export async function assertNoToastConflict(
   const state = await checkToastState(page);
 
   if (state.successCount > 0 && state.errorCount > 0) {
+    // The words of every toast, error first. Sonner stacks them, so the screenshot shows the success on
+    // top and the error behind it, unreadable: CI run 48907270061 failed test:crud here, and nothing
+    // anywhere said what the error was, so nobody could tell a product defect from a stale one.
+    const words = await page.locator('[data-sonner-toast]').evaluateAll((toasts) => toasts
+      .map((t) => `${t.getAttribute('data-type') ?? '?'}${t.getAttribute('data-removed') === 'true' ? ' (leaving)' : ''}: ${(t.textContent ?? '').trim().slice(0, 160)}`)
+      .sort((a, b) => Number(b.startsWith('error')) - Number(a.startsWith('error'))));
     const message = `Toast conflict in ${context}: ${state.successCount} success and ${state.errorCount} error toasts visible simultaneously`;
     console.log(`  CONFLICT: ${message}`);
+    for (const line of words) console.log(`    toast ${line}`);
 
     if (uxTracker) {
       uxTracker.log('critical', 'functional', message);
