@@ -1,5 +1,6 @@
 //! The other members hear that an install or a member's answers changed, and nothing else: no
-//! install id, no consent, no block list. The member who asked is answered as before.
+//! install id, no consent, no block list. The member who asked is answered as before; a change to
+//! their own answers reaches their own session too, which is every other window they have open.
 
 use super::test_manifests::*;
 use super::test_runtime::ask_on;
@@ -55,6 +56,12 @@ fn members(what: AppsResponse, asker: u64) -> Vec<Notice> {
     vec![(what, workspace, Some(asker))]
 }
 
+/// `what`, to every session in the workspace, the asker's included.
+fn everyone(what: AppsResponse) -> Vec<Notice> {
+    let workspace = BroadcastAudience::Workspace(crate::WORKSPACE_ROOT_ID.to_string());
+    vec![(what, workspace, None)]
+}
+
 #[tokio::test]
 async fn an_install_and_its_removal_tell_the_other_members_to_read_their_installs_again() {
     let kernel = serving().await;
@@ -95,10 +102,7 @@ async fn a_members_own_answers_tell_the_others_only_that_answers_changed() {
         matches!(answer, AppsResponse::PeerConsentForMe { .. }),
         "{answer:?}"
     );
-    assert_eq!(
-        notices(&mut rx),
-        members(AppsResponse::PeerAnswersChanged, ALICE)
-    );
+    assert_eq!(notices(&mut rx), everyone(AppsResponse::PeerAnswersChanged));
     let hide = AppsRequest::SetDisabledForMe {
         install_id: id,
         disabled: true,
@@ -108,10 +112,40 @@ async fn a_members_own_answers_tell_the_others_only_that_answers_changed() {
         matches!(answer, AppsResponse::DisabledForMe { .. }),
         "{answer:?}"
     );
-    assert_eq!(
-        notices(&mut rx),
-        members(AppsResponse::PeerAnswersChanged, ALICE)
+    assert_eq!(notices(&mut rx), everyone(AppsResponse::PeerAnswersChanged));
+}
+
+/// A member's windows are one session to the kernel (the agent attaches them all to one cid), so
+/// a revocation made in one window must not skip the session: the others hold `AuthorizePeer`
+/// answers the change has just withdrawn, and would keep serving on them for up to a minute.
+#[tokio::test]
+async fn a_members_revocation_and_block_reach_their_own_other_windows_at_once() {
+    let kernel = serving().await;
+    let id = install(&kernel).await;
+    let mut rx = kernel.subscribe_broadcast();
+    let revoke = AppsRequest::SetPeerConsentForMe {
+        install_id: id.clone(),
+        serve: false,
+        call: false,
+        topics: false,
+    };
+    let answer = ask_on(&kernel, "alice", Some(ALICE), revoke).await;
+    assert!(
+        matches!(answer, AppsResponse::PeerConsentForMe { .. }),
+        "{answer:?}"
     );
+    assert_eq!(notices(&mut rx), everyone(AppsResponse::PeerAnswersChanged));
+    let block = AppsRequest::SetPeerBlockedForMe {
+        install_id: id,
+        username: "bob".into(),
+        blocked: true,
+    };
+    let answer = ask_on(&kernel, "alice", Some(ALICE), block).await;
+    assert!(
+        matches!(answer, AppsResponse::PeerBlockedForMe { .. }),
+        "{answer:?}"
+    );
+    assert_eq!(notices(&mut rx), everyone(AppsResponse::PeerAnswersChanged));
 }
 
 #[tokio::test]
