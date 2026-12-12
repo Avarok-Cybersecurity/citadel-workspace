@@ -7,16 +7,16 @@ import { describe, it, expect } from 'vitest';
 import { PRESET_THEMES, defaultTheme, findPreset } from '../../presets';
 import { serializeTheme, validateTheme } from '../../theme-serialization';
 import { setToken } from '../../theme-editing';
-import type { WorkspaceTheme } from '../../theme-types';
+import type { HslColor, ThemePalette, WorkspaceTheme } from '../../theme-types';
 import { snapshotsOf } from '../apply-material';
 import { serializeThemeChoice, workspaceChoiceOf } from '../appearance-serialization';
-import { deriveLook } from '../derive-material';
+import { deriveLook, type DerivedLook } from '../derive-material';
 import type { LookSnapshots } from '../look-snapshot';
 import { strengthCaveat } from '../look-labels';
 import { materialCssVars } from '../material-css';
 import { DEFAULT_APPEARANCE, GLASS_STRENGTHS } from '../material-types';
 import { loadPersonalChoice, savePersonalChoice, type KeyValueStore } from '../personal-choice-store';
-import { NOTHING_CHOSEN, resolveAppearance, resolveTheme, type WorkspaceChoice } from '../theme-choice';
+import { NOTHING_CHOSEN, resolveAppearance, resolveTheme, type PersonalChoice, type WorkspaceChoice } from '../theme-choice';
 import { MIST_AS_IT_SHIPPED } from './mist-as-it-shipped';
 
 const avarok: WorkspaceTheme = findPreset('avarok-purple')!;
@@ -38,7 +38,7 @@ describe('who gets Celestial', () => {
   it('a person who saved Mist on Avarok Purple keeps it across a reload', () => {
     const store: KeyValueStore = memoryStore();
     expect(savePersonalChoice(store, { palette: 'avarok-purple', strength: 'mist' })).toBe(true);
-    const personal = loadPersonalChoice(store);
+    const personal: PersonalChoice = loadPersonalChoice(store);
     expect(resolveAppearance(NOTHING_CHOSEN, personal)).toEqual({ material: 'glass', strength: 'mist' });
     expect(resolveTheme(NOTHING_CHOSEN, personal, PRESET_THEMES, defaultTheme()).id).toBe('avarok-purple');
   });
@@ -79,8 +79,8 @@ describe('the looks that shipped before Celestial', () => {
 describe('what Celestial glass is', () => {
   it('keeps its surfaces neutral instead of pulling them toward the purple', () => {
     for (const mode of ['light', 'dark'] as const) {
-      const palette = mode === 'dark' ? celestial.dark : celestial.light;
-      const look = deriveLook(palette, mode, { material: 'glass', strength: 'celestial' });
+      const palette: ThemePalette = mode === 'dark' ? celestial.dark : celestial.light;
+      const look: DerivedLook = deriveLook(palette, mode, { material: 'glass', strength: 'celestial' });
       expect(look.palette.background).toEqual(palette.background);
       expect(look.palette.card).toEqual(palette.card);
     }
@@ -131,7 +131,7 @@ describe('the link colour', () => {
   });
 
   it('editing the accent moves links that followed it, and leaves a link colour of its own alone', () => {
-    const teal = { h: 180, s: 60, l: 40 };
+    const teal: HslColor = { h: 180, s: 60, l: 40 };
     expect(setToken({ ...avarok, isPreset: false }, 'dark', 'primaryAccent', teal).dark.link).toEqual(teal);
     expect(setToken({ ...celestial, isPreset: false }, 'dark', 'primaryAccent', teal).dark.link).toEqual(celestial.dark.link);
   });
