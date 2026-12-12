@@ -35,7 +35,10 @@ jobs:
     # Hosted, never the shared Mac: these results depend on wall-clock time (test timeouts, reply
     # budgets), as internal-service-rust-tests says in validate.yml.
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 60
+    # macOS has no cache (Windows only, above), so it builds from nothing: 22 to 55 minutes for the
+    # build and about 10 for the tests across runs 48907270061 to 48957314263. 60 cut the slowest
+    # off five minutes into its tests with nothing failing; 90 bounds a hang above that spread.
+    timeout-minutes: 90
     env:
       # Every integration test is its own binary, each linking the agent and the SDK. Line tables
       # keep file:line in backtraces at a fraction of full debug info. Windows needs less still: its
