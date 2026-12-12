@@ -96,6 +96,9 @@ impl Engine {
         };
         let mut handed = 0;
         for metadata in store(io, cid).list().await? {
+            if self.look_overs.stopping(cid) {
+                return Ok(handed);
+            }
             let peer = metadata.peer_cid;
             let scan = Scan {
                 pending: scan.pending && !scanned.contains(&peer),

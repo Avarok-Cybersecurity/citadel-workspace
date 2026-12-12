@@ -26,6 +26,8 @@ pub(crate) struct Engine {
     seq: Mutex<HashMap<u64, u64>>,
     /// One note (history_note.rs) is written at a time.
     pub(super) noting: tokio::sync::Mutex<()>,
+    /// Each account's look-over, which removing its conversations stops first.
+    pub(crate) look_overs: super::look_overs::LookOvers,
 }
 
 /// What one event says, before the engine numbers and addresses it.
@@ -157,11 +159,14 @@ impl Engine {
     }
 }
 
-const PREFERENCES_KEY: &str = "agent_account_preferences_";
+/// Where the account `cid`'s preferences are kept.
+pub(crate) fn preferences_key(cid: u64) -> String {
+    format!("agent_account_preferences_{cid}")
+}
 
 /// The account's preferences, or the web UI's defaults if it never pushed any.
 pub(crate) async fn preferences(io: &dyn ConversationIo, cid: u64) -> KvResult<AccountPreferences> {
-    match io.kv().get(&format!("{PREFERENCES_KEY}{cid}")).await? {
+    match io.kv().get(&preferences_key(cid)).await? {
         Some(bytes) => serde_json::from_slice(&bytes).map_err(|e| e.to_string()),
         None => Ok(AccountPreferences::UI_DEFAULTS),
     }
@@ -173,5 +178,5 @@ pub(crate) async fn save_preferences(
     preferences: &AccountPreferences,
 ) -> KvResult<()> {
     let bytes = serde_json::to_vec(preferences).map_err(|e| e.to_string())?;
-    io.kv().set(&format!("{PREFERENCES_KEY}{cid}"), bytes).await
+    io.kv().set(&preferences_key(cid), bytes).await
 }

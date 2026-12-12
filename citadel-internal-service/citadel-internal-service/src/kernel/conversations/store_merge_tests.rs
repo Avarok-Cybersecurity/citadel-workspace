@@ -1,4 +1,5 @@
 use super::*;
+use crate::kernel::conversations::kv::ConversationKv;
 use crate::kernel::conversations::store::MESSAGES_PER_PAGE;
 use crate::kernel::conversations::store_lifecycle::forget_account;
 use crate::kernel::conversations::two_agents::{heard, Agent, ME, PEER};
@@ -91,11 +92,27 @@ async fn an_accounts_conversations_go_with_it_and_no_others() {
     kept.recipient_cid = 10010;
     let stored = other.append(PEER, &kept, None, 1.0);
     assert!(stored.await.unwrap().is_some());
+    // What else each account keeps beside its conversations: its own go, the other's stay.
+    let besides = |own: u64| {
+        [
+            crate::kernel::conversations::unsent::unsent_key(own, PEER),
+            crate::kernel::conversations::requeue::requeue_marker(own),
+            crate::kernel::conversations::requeue::pending_scan_marker(own),
+            crate::kernel::conversations::requeue::pending_scan_progress(own),
+            crate::kernel::conversations::engine::preferences_key(own),
+        ]
+    };
+    for key in besides(ME).iter().chain(besides(10010).iter()) {
+        agent.0.set(key, b"1".to_vec()).await.unwrap();
+    }
     forget_account(&agent.0, ME).await.unwrap();
     assert!(agent.metadata().await.is_none());
     let left = agent.0 .0.lock().keys().cloned().collect::<Vec<_>>();
-    assert!(left
-        .iter()
-        .all(|key| key.starts_with("msgs_with_peer_10010_")));
-    assert_eq!(left.len(), 2);
+    let theirs = besides(10010);
+    assert!(
+        left.iter()
+            .all(|key| key.starts_with("msgs_with_peer_10010_") || theirs.contains(key)),
+        "{left:?}"
+    );
+    assert_eq!(left.len(), 2 + theirs.len());
 }

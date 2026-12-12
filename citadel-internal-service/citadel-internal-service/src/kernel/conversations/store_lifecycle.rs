@@ -3,9 +3,12 @@
 //! retention.ts and load-all-metadata.ts.
 
 use super::changes::{self, Changes};
+use super::engine::preferences_key;
 use super::kv::{ConversationKv, KvResult, Written};
+use super::requeue::{pending_scan_marker, pending_scan_progress, requeue_marker};
 use super::store::{own_prefix, scoped, Store};
 use super::stored;
+use super::unsent::unsent_prefix;
 
 impl Store<'_> {
     /// Delete this account's conversation with the peer: no copy another agent has of what was
@@ -100,11 +103,18 @@ impl Store<'_> {
     }
 }
 
-/// Removes every conversation record of the account `cid`, which is gone.
+/// Removes everything the account `cid`, which is gone, kept outside its own record: its
+/// conversations, its lists of unsent messages, its hand-back markers and its preferences.
 pub(crate) async fn forget_account(kv: &dyn ConversationKv, cid: u64) -> KvResult<()> {
-    let prefix = own_prefix(cid);
+    let prefixes = [own_prefix(cid), unsent_prefix(cid)];
+    let named = [
+        requeue_marker(cid),
+        pending_scan_marker(cid),
+        pending_scan_progress(cid),
+        preferences_key(cid),
+    ];
     let mut keys = kv.keys().await?;
-    keys.retain(|key| key.starts_with(&prefix));
+    keys.retain(|key| prefixes.iter().any(|p| key.starts_with(p)) || named.contains(key));
     if keys.is_empty() {
         return Ok(());
     }
