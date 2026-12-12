@@ -19,10 +19,9 @@ use std::fmt;
 use std::fs::{File, OpenOptions, TryLockError};
 use std::path::{Path, PathBuf};
 
-/// The lock file, inside the store, beside the format marker (`data_format::FORMAT_MARKER`). It
-/// is taken after the format check, which reads an empty directory as a new store, and the
-/// marker is written by then: the lock file never makes a new store look like an earlier one.
-pub const STORE_LOCK_FILE: &str = ".citadel-agent.lock";
+/// The lock file, inside the store, beside the format marker. The format check, which a running
+/// agent's lock is taken before, does not count it as data (`data_format::read_verdict`).
+pub use crate::data_format::STORE_LOCK_FILE;
 
 /// The store, held: dropping it, or the process ending, lets another agent open the store.
 #[derive(Debug)]

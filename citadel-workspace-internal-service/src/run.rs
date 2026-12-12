@@ -15,7 +15,6 @@ use crate::{
 };
 use citadel_internal_service::direct_path::{self, DIRECT_PATH_ENV};
 use citadel_internal_service::kernel::{revfs_seed, CitadelWorkspaceService};
-use citadel_internal_service::store_lock::StoreLock;
 use citadel_internal_service::stun::{StunServers, STUN_SERVERS_ENV};
 use citadel_internal_service::{
     sweep_stale_browser_transfers, BrowserTransferRoot, SystemLauncher,
@@ -132,8 +131,10 @@ pub(crate) async fn run() -> Result<(), Box<dyn Error>> {
 
     // After the launch check, so an update still installs; the new agent then refuses an
     // earlier agent's data by name, saying where it is (citadel_internal_service::data_format).
-    // An earlier agent's directory is offered for a fresh start rather than only refused.
-    if let BackendType::Filesystem(dir) = &backend_type {
+    // An earlier agent's directory is offered for a fresh start rather than only refused. The
+    // store is held for the whole run from before its format is read: a second agent is refused
+    // here, never offered a running agent's store to remove (citadel_internal_service::store_lock).
+    let _store_lock = if let BackendType::Filesystem(dir) = &backend_type {
         let consent = fresh_start::LauncherConsent {
             dir: opts.start_fresh_from.clone(),
         };
@@ -152,7 +153,7 @@ pub(crate) async fn run() -> Result<(), Box<dyn Error>> {
         #[cfg(target_os = "macos")]
         let native: &dyn fresh_start::Prompt = &fresh_start::Nobody;
         let prompt = fresh_start::FirstAnswer(vec![&consent, native]);
-        fresh_start::ensure_readable(
+        Some(fresh_start::ensure_readable(
             std::path::Path::new(dir),
             &fresh_start::Ports {
                 prompt: &prompt,
@@ -160,11 +161,10 @@ pub(crate) async fn run() -> Result<(), Box<dyn Error>> {
                 status: status.as_ref(),
                 home: dirs2::home_dir(),
             },
-        )?;
-    }
-    // Held for the whole run, from before anything opens the store: a second agent on it is
-    // refused here rather than sweeping this one's writes (citadel_internal_service::store_lock).
-    let _store_lock = StoreLock::hold(&backend_type).map_err(|refused| refused.to_string())?;
+        )?)
+    } else {
+        None
+    };
 
     // TLS by default. See BUILTIN_TLS_CERT for why the key ships in the binary,
     // and --no-tls for the one case where plain is right.
