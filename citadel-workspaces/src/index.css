@@ -67,7 +67,7 @@
        barely over. These clear 4.5:1 on background, card, and the /10, /15 and
        /20 tints, which is every surface they are read on. */
     --success-emphasis: 160 84% 23%; --success-emphasis-hover: 160 84% 17%;
-    --warning-emphasis: 38 92% 27%;
+    --warning-emphasis: 38 92% 25%;
 
     /* Lines and controls */
     --border: 80 3% 83%;
