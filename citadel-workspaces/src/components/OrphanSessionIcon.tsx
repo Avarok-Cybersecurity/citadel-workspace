@@ -1,119 +1,60 @@
-import { X } from "lucide-react";
-import { cn } from "@/lib/utils";
+import { LogOut } from 'lucide-react';
+import { cn } from '@/lib/utils';
 import type { SessionInformation } from 'citadel-workspace-client-ts';
-import { getWorkspaceInitials } from "@/lib/workspace-metadata-service";
+import { sessionHost } from '@/lib/sessions/same-server';
+import { AccountCardFace, CARD_BOX, CARD_CONTROL } from '@/components/first-screen/AccountCardFace';
 
 interface OrphanSessionIconProps {
   session: SessionInformation;
   workspaceName: string;
+  /** The workspace's own name as this device last saw it; null when it never has. */
+  workspace: string | null;
+  /** Who you are there, as last saved; the username when nothing was. */
+  person: string;
   onNavigate: () => void;
   onDisconnect: () => void;
   shouldGlow?: boolean;
   unreadCount?: number;
 }
 
+/**
+ * A session the agent holds, as its card on the first screen: one tap opens it. It was a chip in a
+ * strip across the top of the page; the card keeps the chip's addresses (`session-icon-`,
+ * `session-button-`, `disconnect-button-`) with its sign-out beside it.
+ */
 export const OrphanSessionIcon = ({
   session,
   workspaceName,
+  workspace,
+  person,
   onNavigate,
   onDisconnect,
   shouldGlow = false,
   unreadCount = 0,
 }: OrphanSessionIconProps): JSX.Element => {
-  const initials: string = getWorkspaceInitials(workspaceName || session.username);
   const displayName: string = session.username;
 
   return (
     <div
-      className="relative group flex-shrink-0"
+      className={cn(CARD_BOX, 'flex items-center', shouldGlow && 'border-primary-accent bg-primary-accent/10')}
       data-testid={`session-icon-${session.username}`}
       data-session-cid={session.cid}
     >
-      {/* Session chip - compact horizontal layout */}
-      <button
-        onClick={onNavigate}
-        className={cn(
-          "flex items-center gap-2 h-8 pl-1 pr-3 rounded-full",
-          "bg-card border border-border text-foreground",
-          "hover:bg-primary-accent/15 hover:border-primary-accent/30 transition-all duration-200",
-          "cursor-pointer",
-          shouldGlow && "border-primary-accent/50 bg-primary-accent/10"
-        )}
-        title={`${displayName} - ${workspaceName}`}
-        data-testid={`session-button-${session.username}`}
-      >
-        {/* Small avatar */}
-        <div className={cn(
-          "w-6 h-6 rounded-full flex items-center justify-center flex-shrink-0",
-          "bg-primary text-primary-foreground text-xs font-bold"
-        )}>
-          {initials}
-        </div>
-
-        {/* Username */}
-        <span className="text-xs font-medium text-foreground/80 max-w-[100px] truncate">
-          {displayName}
-        </span>
-
-        {/* Unread badge */}
-        {unreadCount > 0 && (
-          <span className="inline-flex items-center justify-center min-w-[16px] h-4 rounded-full bg-destructive text-destructive-foreground text-xs font-bold px-1 leading-none">
-            {unreadCount > 9 ? '9+' : unreadCount}
-          </span>
-        )}
+      <button type="button" onClick={onNavigate} className={CARD_CONTROL} title={`${displayName} - ${workspaceName}`} data-testid={`session-button-${session.username}`}>
+        <AccountCardFace server={sessionHost(session)} workspace={workspace} person={person} state="in" unread={unreadCount} />
       </button>
 
-      {/* Disconnect X - appears on hover */}
+      {/* Signing out, beside the card's own control and never on top of it, so reaching for one does not
+          press the other; it asks before it does anything. A flat 44px, not rem: the root font is 14px. */}
       <button
-        onClick={(e) => {
-          e.stopPropagation();
-          onDisconnect();
-        }}
-        className={cn(
-          // The BUTTON is a real 24x24 box; the visible dot is the span inside.
-          //
-          // The previous version kept the button at w-4 and grew the hit area
-          // with a ::before pseudo-element, and its comment said that made it
-          // 24px. Measured live, it did not: the button was 14x14 and the
-          // pseudo-element 19x19. Neither reaches the WCAG 2.2 target-size
-          // floor, and Lighthouse -- which measures the element's own box --
-          // failed it at exactly 14px. A fix whose comment names a number the
-          // code never produced is worse than no fix: it reads as done.
-          //
-          // Explicit px rather than w-6, because the root font-size is 14px and
-          // every rem-based Tailwind size lands smaller than its name: w-4 is
-          // 14px here, and w-6 would be 21px -- still under the floor.
-          "absolute -top-2 -right-2 w-[24px] h-[24px] rounded-full",
-          "flex items-center justify-center",
-          "reveal-on-hover",
-          "cursor-pointer",
-          // group/x so the whole 24px target, not only the 14px dot, drives the
-          // dot's border colour on hover -- otherwise the outer ring of the
-          // target reacts to the pointer while the dot does not.
-          "group/x text-muted-foreground hover:text-destructive"
-        )}
-        // Named for THIS session. Every one of them said "Disconnect from
-        // workspace", so with three workspaces open a screen-reader user heard
-        // three identical destructive buttons and could drop the wrong one.
-        // The same fix, with the same reasoning, is already at the tab bar's
-        // close button and the member list's row actions.
-        aria-label={`Disconnect from ${workspaceName} as ${displayName}`}
-        title={`Disconnect from ${workspaceName}`}
+        type="button"
+        onClick={onDisconnect}
+        className="mr-[8px] grid h-[44px] w-[44px] shrink-0 place-items-center rounded-[10px] text-muted-foreground transition-colors hover:bg-foreground/5 hover:text-destructive focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        aria-label={`Sign out of ${workspace ?? workspaceName} as ${person}`}
+        title="Sign out"
         data-testid={`disconnect-button-${session.username}`}
       >
-        {/* The dot the user sees. Sized and bordered; the button around it is
-            the target, which is why a thumb no longer lands on the session
-            button underneath and switches workspaces instead. */}
-        <span
-          aria-hidden="true"
-          className={cn(
-            "w-[14px] h-[14px] rounded-full flex items-center justify-center",
-            "bg-background border border-border",
-            "group-hover/x:border-destructive/50"
-          )}
-        >
-          <X className="w-2.5 h-2.5" />
-        </span>
+        <LogOut className="h-[16px] w-[16px]" aria-hidden="true" />
       </button>
     </div>
   );

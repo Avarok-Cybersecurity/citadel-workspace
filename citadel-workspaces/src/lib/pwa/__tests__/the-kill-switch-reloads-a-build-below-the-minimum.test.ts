@@ -49,7 +49,7 @@ function killSwitch(storage: Storage | null): Recorded {
       runningSeq: RUNNING_SEQ,
       storage,
       checkWorker: async (): Promise<void> => { order.push('check-worker'); },
-      applyWaitingUpdate: async (): Promise<boolean> => { order.push('apply-waiting'); return true; },
+      activateNewWorker: async (): Promise<boolean> => { order.push('activate-new-worker'); return true; },
       reload: (): void => { order.push(`reload (drafts stashed: ${storage?.getItem(DRAFT_HANDOFF_KEY) !== null})`); },
       offerReload: (): void => { order.push('offer'); },
     },
@@ -89,7 +89,7 @@ describe('the kill switch', () => {
 
     await runKillSwitch(k.io);
 
-    expect(k.order).toEqual(['check-worker', 'apply-waiting', 'reload (drafts stashed: true)']);
+    expect(k.order).toEqual(['check-worker', 'activate-new-worker', 'reload (drafts stashed: true)']);
     expect(takeStashedDrafts(window.sessionStorage)).toEqual([['peer:alice', 'half a thought']]);
   });
 

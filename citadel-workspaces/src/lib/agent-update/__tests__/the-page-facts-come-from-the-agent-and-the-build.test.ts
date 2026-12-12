@@ -18,6 +18,10 @@ describe('the greeting\'s facts', () => {
     expect(readGreetingFacts({ cid: 0n })).toEqual({ typesHash: null });
     expect(readGreetingFacts({ agent_version: 9, os: '' })).toEqual({ typesHash: null });
   });
+  it('reads what the agent takes from the browser only as the agent said it', () => {
+    expect(readGreetingFacts({ takes_kept_files: true, takes_kept_messages: true })).toEqual({ typesHash: null, takesKeptFiles: true, takesKeptMessages: true });
+    expect(readGreetingFacts({ takes_kept_files: true, takes_kept_messages: 'yes' })).toEqual({ typesHash: null, takesKeptFiles: true });
+  });
 });
 
 describe('the operating system line', () => {

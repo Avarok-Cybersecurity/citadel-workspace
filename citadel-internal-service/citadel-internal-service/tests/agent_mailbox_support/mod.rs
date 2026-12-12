@@ -2,6 +2,7 @@
 //! run the shipped device messenger (`AGENT_MESSENGER`), and the four mailbox requests as the UI
 //! sends them.
 
+use crate::agent_process::AgentProcess;
 use crate::identity::p2p::End;
 use crate::identity::{open, signed_in, spawn_identity_agent_with};
 use crate::mailbox_support::{service, MailboxKernel, Svc};
@@ -68,6 +69,15 @@ pub async fn spawn_messenger_agent(
         mailbox_keys: kept.mailbox_keys.clone(),
     };
     spawn_identity_agent_with(store, kex, Some(AGENT_MESSENGER)).await
+}
+
+/// `spawn_messenger_agent`, as a process of its own: for an agent the test restarts.
+pub async fn start_messenger_agent_process(
+    store: &std::path::Path,
+    kept: &Kept,
+) -> Result<(SocketAddr, AgentProcess), Box<dyn Error>> {
+    let (store, kept) = (store.to_path_buf(), kept.clone());
+    AgentProcess::start(move || async move { spawn_messenger_agent(&store, &kept).await }).await
 }
 
 fn request_id_of(request: &InternalServiceRequest) -> Uuid {

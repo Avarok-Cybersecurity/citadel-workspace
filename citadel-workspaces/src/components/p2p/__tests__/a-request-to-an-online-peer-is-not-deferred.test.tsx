@@ -50,7 +50,7 @@ import { connectionRequestSentCopy } from '../connection-request-copy';
 function sentDescriptions(): string[] {
   return toast.mock.calls
     .map((call: unknown[]): { title?: string; description?: string } => call[0] as { title?: string; description?: string })
-    .filter((arg: { title?: string }): boolean => arg.title === 'Request Sent')
+    .filter((arg: { title?: string }): boolean => arg.title === 'Request sent')
     .map((arg: { description?: string }): string => arg.description ?? '');
 }
 
@@ -81,7 +81,7 @@ describe('the connection-request confirmation', () => {
   });
 });
 
-describe('the copy the User Directory shares', () => {
+describe('the copy the User directory shares', () => {
   it('keeps the note when the agent has not reported presence', () => {
     // null is "not said", not "online": promising nothing is the honest answer.
     expect(connectionRequestSentCopy('dave', null)).toBe('Connection request sent to dave. They will receive it when online.');

@@ -13,7 +13,7 @@ for need in "$agent_pkg/citadel_internal_service_wasm_agent.js" "$client_pkg/cit
 done
 rm -rf "$root/e2e"
 mkdir -p "$root/e2e/worker" "$root/e2e/transport"
-cp "$here/index.html" "$here/page.js" "$root/e2e/"
+cp "$here/index.html" "$here/page.js" "$here/page-files.js" "$root/e2e/"
 cp "$here/../worker/agent-worker.js" "$root/e2e/worker/"
 cp -R "$agent_pkg" "$root/e2e/worker/agent-pkg"
 cp -R "$client_pkg" "$root/e2e/client-pkg"

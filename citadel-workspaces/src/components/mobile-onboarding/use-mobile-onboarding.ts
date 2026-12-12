@@ -70,7 +70,6 @@ export function useMobileOnboarding(signedIn: boolean, io: OnboardingStoreIO, pa
     signedIn,
     lanes: {
       persistence: mobileSeam('requestPersistentStorage') === null ? 'not-provided' : 'provided',
-      push: mobileSeam('subscribeToPush') === null ? 'not-provided' : 'provided',
     },
     record,
   });

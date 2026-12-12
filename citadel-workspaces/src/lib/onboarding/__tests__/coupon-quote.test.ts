@@ -86,6 +86,6 @@ describe('the words a preview is shown in', () => {
   });
 
   it('shows a comp as $0 covered by the code', () => {
-    expect(COVERED_BY_CODE).toBe('$0 — covered by your code');
+    expect(COVERED_BY_CODE).toBe('$0, covered by your code');
   });
 });

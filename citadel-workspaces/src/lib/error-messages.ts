@@ -38,7 +38,7 @@ export function getUserFriendlyErrorMessage(error: unknown): string {
     // watches navigator.onLine, and WorkspaceApp suppresses the retry modal
     // while offline so the two never both fire. That left this string handling
     // only the case its advice did not fit.
-    return 'Unable to reach the Citadel agent on this machine. It may not be running yet, or may be restarting — try again in a moment.';
+    return 'Unable to reach the Citadel agent on this machine. It may not be running yet, or may be restarting. Try again in a moment.';
   }
   
   if (errorMessage.includes('Connection closed before receiving a handshake')) {
@@ -56,7 +56,7 @@ export function getUserFriendlyErrorMessage(error: unknown): string {
   // fault is not. work.avarok.net showed this exact message to every new user
   // for weeks while the real cause was a refused DNS lookup in the page.
   if (/registration timed out|deadline has elapsed/i.test(errorMessage)) {
-    return 'The workspace server did not answer within 30 seconds. Check the address you entered — a host name or IP address, like citadel.example.com, optionally followed by a colon and a port. If that is right, the server may be down or unreachable from this machine.';
+    return 'The workspace server did not answer within 30 seconds. Check the address you entered: a host name or IP address, like citadel.example.com, optionally followed by a colon and a port. If that is right, the server may be down or unreachable from this machine.';
   }
 
   if (errorMessage.includes('timeout') || errorMessage.includes('timed out')) {
@@ -146,7 +146,7 @@ export function getUserFriendlyErrorMessage(error: unknown): string {
   // one did not, and it is the one they are most likely to hit.
   if (/could not resolve|resolved to no addresses/i.test(errorMessage)) {
     return (
-      'No server was found at that address. Check it for typos — a host name or IP ' +
+      'No server was found at that address. Check it for typos. It is a host name or IP ' +
       'address, like citadel.example.com, optionally followed by a colon and a port.'
     );
   }
@@ -209,42 +209,42 @@ export function getErrorTitle(error: unknown): string {
 
   if (errorMessage.includes('connection') || errorMessage.includes('WebSocket') ||
       errorMessage.includes('Connection') || errorMessage.includes('ECONNREFUSED')) {
-    return 'Connection Error';
+    return 'Connection error';
   }
   
   if (errorMessage.includes('authentication') || errorMessage.includes('credentials') ||
       errorMessage.includes('password') || errorMessage.includes('Password')) {
-    return 'Authentication Error';
+    return 'Authentication error';
   }
   
   if (errorMessage.includes('workspace') || errorMessage.includes('Workspace')) {
-    return 'Workspace Error';
+    return 'Workspace error';
   }
   
   if (errorMessage.includes('network') || errorMessage.includes('Network')) {
-    return 'Network Error';
+    return 'Network error';
   }
   
   // Before the generic timeout title: "Request Timeout" describes the client's
   // clock, not what happened. The server is the thing that did not answer.
   if (/registration timed out|deadline has elapsed/i.test(errorMessage)) {
-    return 'Server Did Not Answer';
+    return 'Server did not answer';
   }
 
   if (errorMessage.includes('timeout') || errorMessage.includes('Timeout')) {
-    return 'Request Timeout';
+    return 'Request timeout';
   }
 
   // Checked before the generic fallback so the commonest registration failure
   // gets a title that says what happened. Previously it rendered as a bare
   // "Error" over the raw server string.
   if (/already exists/i.test(errorMessage) && /user/i.test(errorMessage)) {
-    return 'Username Taken';
+    return 'Username taken';
   }
 
   if (errorMessage.includes('not found') || errorMessage.includes('not exist') ||
       errorMessage.includes('not registered')) {
-    return 'Account Not Found';
+    return 'Account not found';
   }
   
   return 'Error';

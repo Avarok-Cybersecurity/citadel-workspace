@@ -8,12 +8,17 @@ use citadel_internal_service_types::{
 use parking_lot::Mutex as SyncMutex;
 use std::collections::HashMap;
 
+/// A row reported set aside: (account, queue, peer).
+pub(crate) type SetAside = (u64, QueueKind, Option<u64>);
+
 /// A LocalDB as a map from the full key to its value.
 #[derive(Clone, Default)]
 pub(crate) struct MapChannel {
     pub(crate) store: Arc<SyncMutex<HashMap<String, Vec<u8>>>>,
     /// Every key written or deleted, in order: what pins the commit order.
     pub(crate) log: Arc<SyncMutex<Vec<String>>>,
+    /// Every row reported set aside: (account, queue, peer).
+    pub(crate) set_aside: Arc<SyncMutex<Vec<SetAside>>>,
 }
 
 impl MapChannel {
@@ -101,5 +106,9 @@ impl BackendChannel for MapChannel {
         _request_id: Uuid,
     ) -> Result<InternalServiceResponse, BackendError<WrappedMessage>> {
         Ok(self.answer(request))
+    }
+
+    fn set_aside(&self, cid: u64, queue: QueueKind, peer_cid: Option<u64>) {
+        self.set_aside.lock().push((cid, queue, peer_cid));
     }
 }

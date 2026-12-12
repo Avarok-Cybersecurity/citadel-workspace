@@ -23,7 +23,8 @@ import {
   waitForWorkspaceLoaded,
 } from '../lib/index.js';
 import { config } from '../lib/config.js';
-import { pressAccountMenuItem } from '../lib/account-menu.js';
+import { openSettings } from '../lib/settings-page.js';
+import { DEFAULT_PRESET } from '../../../src/lib/theme/default-preset.mjs';
 
 /** Read a design token off the document, which is where applyTheme writes. */
 async function readToken(page: Page, name: string): Promise<string> {
@@ -34,10 +35,8 @@ async function readToken(page: Page, name: string): Promise<string> {
 }
 
 async function openAppearanceSettings(page: Page): Promise<void> {
-  await pressAccountMenuItem(page, 'account-menu-settings');
-  // The tab is labelled "Theme"; its visible text is hidden below `sm`, so the
-  // accessible name comes from the aria-label rather than the span.
-  await page.getByRole('tab', { name: /^theme$/i }).click();
+  // The workspace's theme is in the Appearance section of the Settings page.
+  await openSettings(page, 'appearance');
   await expect(page.getByTestId('workspace-appearance-section')).toBeVisible({ timeout: 15_000 });
 }
 
@@ -105,7 +104,9 @@ test.describe.serial('Workspace theming', () => {
   test('starts on the default theme, and says it is not yet chosen', async () => {
     await openAppearanceSettings(page);
 
-    await expect(page.getByTestId('current-theme-name')).toHaveText('Avarok Purple');
+    // The default named where the app takes it from (lib/theme/default-preset.mjs), not copied here:
+    // a copy said "Avarok Purple" after the default became Celestial.
+    await expect(page.getByTestId('current-theme-name')).toHaveText(DEFAULT_PRESET.name);
     // "Nobody has chosen" is a different state from "the workspace chose this",
     // and the section distinguishes them.
     await expect(page.getByText(/not set for this workspace yet/i)).toBeVisible();
@@ -115,6 +116,7 @@ test.describe.serial('Workspace theming', () => {
     await openThemeEditor(page);
 
     await expect(page.getByTestId('theme-preview')).toBeVisible();
+    await expect(page.getByTestId(`preset-${DEFAULT_PRESET.id}`)).toBeVisible();
     await expect(page.getByTestId('preset-avarok-purple')).toBeVisible();
     await expect(page.getByTestId('preset-nord')).toBeVisible();
     await expect(page.getByTestId('preset-material-lighter')).toBeVisible();

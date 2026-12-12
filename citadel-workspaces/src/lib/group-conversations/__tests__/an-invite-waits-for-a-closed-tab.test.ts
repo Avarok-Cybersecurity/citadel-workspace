@@ -40,7 +40,7 @@ describe('the joined list from an agent that keeps invitations', () => {
     const live: GroupEvent[] = toGroupEvents({ GroupInviteNotification: { cid: SELF, peer_cid: 9n, group_key: WAITING } }, SELF, 'alice', peerName);
 
     expect(events.map((e: GroupEvent) => e.name)).toEqual(['group:joined-list-received', 'group:invite-received']);
-    expect(events[1]).toEqual(live[0]);
+    expect(events[1]).toEqual({ ...live[0], payload: { ...live[0].payload, listed: true } });
     expect(events[1].payload).toMatchObject({ groupId: '9:42', inviterUsername: 'bob' });
   });
 

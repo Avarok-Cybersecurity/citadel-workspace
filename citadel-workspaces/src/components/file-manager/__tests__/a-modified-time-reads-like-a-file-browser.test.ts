@@ -23,7 +23,7 @@ describe('the modified time', () => {
     expect(formatModified(new Date(2026, 9, 17, 9, 0).getTime(), NOW, 'en-US')).toBe('Oct 17, 2026');
   });
 
-  it('admits it does not know when nothing was recorded', () => {
-    expect(formatModified(0, NOW, 'en-US')).toBe('—');
+  it('says nothing when nothing was recorded', () => {
+    expect(formatModified(0, NOW, 'en-US')).toBe('');
   });
 });

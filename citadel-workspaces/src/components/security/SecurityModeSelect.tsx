@@ -19,9 +19,9 @@ export const SecurityModeSelect = ({ value = 'BestEffort', onChange }: SecurityM
     <div className="space-y-2">
       <div className="flex items-center gap-1">
         <Label htmlFor="security-mode" className="text-foreground/80">
-          Security Mode
+          Security mode
         </Label>
-        <HelpHint topic="Security Mode">Choose your preferred security mode for encrypted communications</HelpHint>
+        <HelpHint topic="Security mode">Choose your preferred security mode for encrypted communications</HelpHint>
       </div>
       <div className="relative">
         <Select 
@@ -33,8 +33,8 @@ export const SecurityModeSelect = ({ value = 'BestEffort', onChange }: SecurityM
             <SelectValue placeholder="Select security mode" />
           </SelectTrigger>
           <SelectContent className="bg-card border border-primary-accent/30 text-foreground shadow-xl p-1">
-            <SelectItem value={'BestEffort'} className="hover:bg-primary-accent/20 focus:bg-primary-accent/20 rounded-sm">Best Effort Secrecy</SelectItem>
-            <SelectItem value={'Perfect'} className="hover:bg-primary-accent/20 focus:bg-primary-accent/20 rounded-sm">Perfect Forward Secrecy</SelectItem>
+            <SelectItem value={'BestEffort'} className="hover:bg-primary-accent/20 focus:bg-primary-accent/20 rounded-sm">Best effort secrecy</SelectItem>
+            <SelectItem value={'Perfect'} className="hover:bg-primary-accent/20 focus:bg-primary-accent/20 rounded-sm">Perfect forward secrecy</SelectItem>
           </SelectContent>
         </Select>
       </div>

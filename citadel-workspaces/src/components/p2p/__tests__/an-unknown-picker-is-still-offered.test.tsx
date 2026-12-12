@@ -43,14 +43,14 @@ function zone(nativePickerAvailable: false | null): void {
 describe('the file picker offer', () => {
   it('offers the native picker while nothing is known', () => {
     zone(null);
-    expect(screen.getByText('Browse Files')).toBeTruthy();
+    expect(screen.getByText('Browse files')).toBeTruthy();
   });
 
   it('withdraws it once the picker has refused', () => {
     // The positive control for the test above: a zone that always showed the
     // button would satisfy it while offering a control that cannot work.
     zone(false);
-    expect(screen.queryByText('Browse Files')).toBeNull();
+    expect(screen.queryByText('Browse files')).toBeNull();
   });
 
   it('keeps the drag-and-drop browse either way, which the refusal points at', () => {

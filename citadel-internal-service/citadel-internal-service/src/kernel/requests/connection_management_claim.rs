@@ -6,6 +6,7 @@
 //! shared with the other two session-mutating commands so the three cannot
 //! drift apart.
 
+use crate::kernel::pending_requests;
 use crate::kernel::reconnect::{policy, LinkState};
 use crate::kernel::requests::connection_management::{live_owner, owner_of, refusal};
 use crate::kernel::requests::connection_management_auth::{may_claim, Authorization, SessionOwner};
@@ -187,6 +188,7 @@ pub(super) async fn claim_session<T: IOInterface + Sync, R: Ratchet>(
     }
     for (cid, _) in &sessions_to_update {
         this.host_ilm_for(*cid).await;
+        pending_requests::tell(this, *cid, conn_id);
     }
 
     Some(HandledRequestResult {

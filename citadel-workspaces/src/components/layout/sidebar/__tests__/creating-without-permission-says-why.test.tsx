@@ -79,7 +79,7 @@ describe('a create the server refuses', () => {
         }}
         fields={[{ id: 'name', label: 'Office Name', type: 'input', required: true }]}
         initialData={{ name: 'Sales' }}
-        onSubmit={async (): Promise<void> => { throw new Error('Failed to create node: Permission denied: EditTreeStructure required'); }}
+        onSubmit={async (): Promise<void> => { throw new Error('Failed to create space: Permission denied: EditTreeStructure required'); }}
         entityName="office"
       />,
     );

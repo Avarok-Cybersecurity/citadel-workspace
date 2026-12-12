@@ -33,7 +33,7 @@ describe('the agent update banner', () => {
     expect(agent.asked).toEqual([]);
     fireEvent.click(screen.getByTestId('agent-update-confirm'));
     await waitFor(() => expect(agent.asked.map(([v]) => v)).toEqual(['UpdateApply']));
-    expect(screen.getByTestId('agent-update-banner')).toHaveTextContent('restarting the agent');
+    expect(screen.getByTestId('agent-update-banner')).toHaveTextContent('Restarting the agent');
   });
 
   it('cancelling the confirmation installs nothing', async () => {

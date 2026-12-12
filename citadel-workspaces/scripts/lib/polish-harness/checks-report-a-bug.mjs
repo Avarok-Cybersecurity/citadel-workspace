@@ -46,10 +46,10 @@ async function aBugIsReportedFromTheAccountMenu({ page, url, viewport }) {
   });
   try {
     await openMenu(page, url, 'report-a-bug');
-    const item = page.getByRole('menuitem', { name: 'Report a Bug' });
+    const item = page.getByRole('menuitem', { name: 'Report a bug' });
     if (viewport.width < 768) {
       const row = await item.boundingBox();
-      assert.ok(row.height >= TAP - 0.5, `"Report a Bug" is ${row.height}px tall in the phone's menu`);
+      assert.ok(row.height >= TAP - 0.5, `"Report a bug" is ${row.height}px tall in the phone's menu`);
     }
     await item.click();
     await dialog(page).waitFor({ state: 'visible' });

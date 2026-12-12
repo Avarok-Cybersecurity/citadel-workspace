@@ -61,6 +61,7 @@ async fn the_agent_answers_a_checkstate_for_the_account() {
             message_type: MessageType::Text,
             document_id: None,
             document_title: None,
+            link_preview: None,
         },
     );
     assert!(Engine::default().delivered(&agent, from_peer(check)).await);
@@ -126,6 +127,7 @@ async fn a_forged_sender_is_replaced_by_the_transport_peer() {
             message_type: MessageType::Text,
             document_id: None,
             document_title: None,
+            link_preview: None,
         },
     );
     assert!(Engine::default().delivered(&agent, from_peer(forged)).await);

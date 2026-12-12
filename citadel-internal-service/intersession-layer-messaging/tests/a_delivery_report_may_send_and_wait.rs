@@ -66,6 +66,7 @@ async fn alice(world: &World, above: Arc<Above>) -> Arc<Node> {
         limits: TEST_LIMITS,
         on_acknowledged: above.clone(),
         delivery: delivery_to(Arc::new(world.roster.clone())),
+        numbering: Default::default(),
     };
     let node = ILM::new(
         InMemoryBackend::new(),

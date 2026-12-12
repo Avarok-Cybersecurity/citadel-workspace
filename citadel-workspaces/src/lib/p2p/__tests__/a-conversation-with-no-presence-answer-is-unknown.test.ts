@@ -21,7 +21,8 @@ describe('initialPresence', () => {
 });
 
 describe('the header for a peer with no presence', () => {
-  it('says the status is unknown rather than offline', () => {
-    expect(getStatusDisplay(null, false, true).text).toBe('Status unknown');
+  it('says nothing rather than offline: no status is the honest label for no answer', () => {
+    expect(getStatusDisplay(null, false, true)).toBeNull();
+    expect(getStatusDisplay(null, false, false)).toBeNull();
   });
 });

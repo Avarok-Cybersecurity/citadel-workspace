@@ -12,18 +12,17 @@
 //! the connection it has now, or the SDK holds none, and its windows get `DisconnectNotification`.
 //! A C2S end is `NodeResult::Disconnect` (responses/disconnect.rs).
 
+use crate::kernel::pending_requests;
 use crate::kernel::reconnect::instance;
 use crate::kernel::session_route::SessionRoute;
 use crate::kernel::session_subscribers::SessionSubscribers;
 use crate::kernel::supervisor::Signal;
 use crate::kernel::CitadelWorkspaceService;
 use citadel_internal_service_connector::io_interface::IOInterface;
-use citadel_internal_service_types::{
-    InternalServiceResponse, PeerConnectNotification, PeerRegisterNotification,
-};
+use citadel_internal_service_types::{InternalServiceResponse, PeerConnectNotification};
 use citadel_sdk::logging::{info, warn};
 use citadel_sdk::prelude::{
-    GroupEvent, NetworkError, PeerConnectionType, PeerEvent, PeerSignal, Ratchet,
+    GroupEvent, NetworkError, PeerConnectionType, PeerEvent, PeerResponse, PeerSignal, Ratchet,
 };
 
 mod far_side;
@@ -38,7 +37,7 @@ mod tests;
 /// `removed` is the subscriber set of an entry that has just left the map (a P2P
 /// disconnect cleans up before it notifies); otherwise the live set is used.
 /// Nobody attached is a drop with a warning, as everywhere else.
-pub(super) async fn send_response_for_session<T: IOInterface + Sync, R: Ratchet>(
+pub(crate) async fn send_response_for_session<T: IOInterface + Sync, R: Ratchet>(
     this: &CitadelWorkspaceService<T, R>,
     response: InternalServiceResponse,
     session_cid: u64,
@@ -114,9 +113,8 @@ pub async fn handle<T: IOInterface + Sync, R: Ratchet>(
             inviter_username,
             invitee_username: _,
             ticket_opt: _,
-            invitee_response: _,
+            invitee_response,
         } => {
-            info!(target: "citadel", "User {session_cid:?} received Register Request from {peer_cid:?}");
             this.supervisors
                 .signal(session_cid, Signal::PeerReachable(peer_cid));
 
@@ -130,35 +128,17 @@ pub async fn handle<T: IOInterface + Sync, R: Ratchet>(
                 info!(target: "citadel", "Cached username '{}' for peer {} (session {})", inviter_username, peer_cid, session_cid);
             }
 
-            // Store the pending signal for later acceptance via PeerRegisterRespond
-            // The signal is stored with the original structure (CIDs as received from SDK)
-            // The responses::peer_register() function will handle the reversal
-            let pending_signal = PeerSignal::PostRegister {
-                peer_conn_type: PeerConnectionType::LocalGroupPeer {
-                    session_cid: peer_cid,
-                    peer_cid: session_cid,
-                },
-                inviter_username: inviter_username.clone(),
-                invitee_username: None,
-                ticket_opt: Some(event.ticket),
-                invitee_response: None,
-            };
-            {
-                let mut signals = this.pending_peer_registrations.write();
-                signals.insert((session_cid, peer_cid), pending_signal);
-                info!(target: "citadel", "[PostRegister] Stored pending registration signal for (cid={}, peer_cid={}), total pending: {}", session_cid, peer_cid, signals.len());
-            }
-
-            {
-                let response =
-                    InternalServiceResponse::PeerRegisterNotification(PeerRegisterNotification {
-                        cid: session_cid,
-                        peer_cid,
-                        peer_username: inviter_username,
-                        request_id: None,
-                    });
-                // Re-resolved through the CID, never broadcast; see the function.
-                send_response_for_session(this, response, session_cid, None).await?;
+            let pair = (session_cid, peer_cid);
+            match invitee_response {
+                None => {
+                    pending_requests::received(this, pair, inviter_username, event.ticket).await?
+                }
+                Some(PeerResponse::Accept(_)) => {
+                    pending_requests::accepted_late(this, pair, inviter_username).await?
+                }
+                Some(refused) => {
+                    info!(target: "citadel", "User {session_cid:?}: {peer_cid:?} did not accept an earlier Register Request ({refused:?})")
+                }
             }
         }
         PeerSignal::PostConnect {

@@ -31,7 +31,7 @@ impl<R: Ratchet + Send + Sync + 'static> AsyncDomainServerOperations<R> {
 
         // Must have a new parent (moving to root not allowed for non-workspace nodes)
         let new_parent_id = new_parent_id.ok_or_else(|| {
-            NetworkError::msg("Cannot move node to root level - new_parent_id is required")
+            NetworkError::msg("Choose where to move this space: new_parent_id is required")
         })?;
 
         // Get all nodes
@@ -58,7 +58,7 @@ impl<R: Ratchet + Send + Sync + 'static> AsyncDomainServerOperations<R> {
         // Get the node being moved
         let node = nodes
             .get(node_id)
-            .ok_or_else(|| NetworkError::msg(format!("Node '{}' not found", node_id)))?
+            .ok_or_else(|| NetworkError::msg(format!("Space '{}' not found", node_id)))?
             .clone();
 
         // Check if moving to workspace-root sentinel
@@ -71,7 +71,7 @@ impl<R: Ratchet + Send + Sync + 'static> AsyncDomainServerOperations<R> {
             1 // Direct child of workspace root
         } else {
             let new_parent = nodes.get(new_parent_id).ok_or_else(|| {
-                NetworkError::msg(format!("New parent node '{}' not found", new_parent_id))
+                NetworkError::msg(format!("New parent space '{}' not found", new_parent_id))
             })?;
             new_parent.depth + 1
         };
@@ -120,6 +120,6 @@ impl<R: Ratchet + Send + Sync + 'static> AsyncDomainServerOperations<R> {
             .get(node_id)
             .cloned()
             .map(|node| with_live_child_types(node, &schema))
-            .ok_or_else(|| NetworkError::msg("Node disappeared after move"))
+            .ok_or_else(|| NetworkError::msg("The space disappeared after the move"))
     }
 }

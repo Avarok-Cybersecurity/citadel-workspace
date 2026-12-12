@@ -14,6 +14,7 @@ import { ConfirmDialogProvider } from '@/components/shared/confirm-dialog';
 import { clearAllDraftsForTests } from '@/lib/chat/draft-store';
 import { ChatPane, type ChatPaneStatus } from '../ChatPane';
 import { fakeTransport, fakeMessage, type FakeOptions, type Recorded } from '@/lib/chat/transport/__tests__/doubles/fake-transport';
+import type { LinkCard } from '@/lib/chat/link-card/link-card';
 import type { ChatTransport } from '@/lib/chat/transport/chat-transport';
 
 afterEach((): void => { cleanup(); clearAllDraftsForTests(); });
@@ -33,7 +34,7 @@ async function renderPane(options: FakeOptions): Promise<{ transport: ChatTransp
   const made: { transport: ChatTransport; recorded: Recorded } = fakeTransport(options);
   render(
     <ConfirmDialogProvider>
-      <ChatPane headerCarriesRecent={false} transport={made.transport} pause={null} header={(status: ChatPaneStatus) => <Header status={status} />} titleBarNote={null} />
+      <ChatPane transport={made.transport} pause={null} header={(status: ChatPaneStatus) => <Header status={status} />} titleBarNote={null} />
     </ConfirmDialogProvider>,
   );
   await screen.findByText('hello there');
@@ -43,16 +44,18 @@ async function renderPane(options: FakeOptions): Promise<{ transport: ChatTransp
 describe('the chat pane over a direct-chat transport', () => {
   it('offers every way of writing, attaching and opening a document', async () => {
     await renderPane(PEER);
+    fireEvent.keyDown(screen.getByTestId('composer-add'), { key: 'Enter' });
     expect(screen.getByTestId('message-type-text')).toBeInTheDocument();
     expect(screen.getByTestId('message-type-markdown')).toBeInTheDocument();
     expect(screen.getByTestId('message-type-live-doc')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Send file' })).toBeInTheDocument();
+    expect(screen.getByRole('menuitem', { name: 'Send a file' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Chat settings' })).toBeInTheDocument();
     expect(screen.getByRole('log', { name: 'Conversation' })).toBeInTheDocument();
   });
 
   it('sends what was typed, as markdown, through the transport', async () => {
     const { recorded } = await renderPane(PEER);
+    fireEvent.keyDown(screen.getByTestId('composer-add'), { key: 'Enter' });
     fireEvent.click(screen.getByTestId('message-type-markdown'));
     fireEvent.change(screen.getByTestId('p2p-message-input'), { target: { value: '**bold**' } });
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Send message' })); });
@@ -60,9 +63,30 @@ describe('the chat pane over a direct-chat transport', () => {
   });
 });
 
+describe('a link being written', () => {
+  it('shows its card above the box, sends it with the message, and gives the box back on its x', async () => {
+    const asked: string[] = [];
+    const previews: FakeOptions['previews'] = { preview: async (address: string): Promise<LinkCard> => { asked.push(address); return { url: address, title: 'A page', siteName: null, picture: null }; } };
+    const { recorded } = await renderPane({ ...PEER, previews });
+    const box: HTMLElement = screen.getByTestId('p2p-message-input');
+    fireEvent.change(box, { target: { value: 'https://example.com/a' } });
+    expect(await screen.findByTestId('link-card-to-send', undefined, { timeout: 3000 })).toHaveTextContent('example.comA page');
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Send message' })); });
+    await waitFor(() => expect(recorded.texts.map((t) => t.card?.url)).toEqual(['https://example.com/a']));
+    expect(screen.queryByTestId('link-card-to-send')).toBeNull();
+
+    fireEvent.change(box, { target: { value: 'https://example.com/b' } });
+    fireEvent.click(await screen.findByRole('button', { name: 'Remove the preview of example.com' }, { timeout: 3000 }));
+    expect(screen.queryByTestId('link-card-to-send')).toBeNull();
+    expect(box).toHaveFocus();
+    expect(asked).toEqual(['https://example.com/a', 'https://example.com/b']);
+  });
+});
+
 describe('a port the transport does not have', () => {
   it('takes the Live Doc type with it', async () => {
     await renderPane({ ...PEER, ports: { ...PEER.ports, documents: false } });
+    fireEvent.keyDown(screen.getByTestId('composer-add'), { key: 'Enter' });
     expect(screen.queryByTestId('message-type-live-doc')).toBeNull();
     expect(screen.getByTestId('message-type-markdown')).toBeInTheDocument();
   });

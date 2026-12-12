@@ -29,7 +29,7 @@ export function readCachedTree(value: unknown): CachedWorkspaceTree | null {
   for (const [id, node] of Object.entries(value.nodes)) {
     const metadata: Uint8Array | null = isRecord(node) ? keptBytes(node.metadata) : null;
     if (!isRecord(node) || node.id !== id || typeof node.name !== 'string' || metadata === null) {
-      throw new Error(`the kept workspace tree holds a node ${id} that is not one`);
+      throw new Error(`the kept workspace tree holds a space ${id} that is not one`);
     }
     // A tree kept before byte fields arrived as Uint8Array holds its metadata as a list of numbers.
     nodes[id] = { ...(node as unknown as DomainNode), metadata };
@@ -60,5 +60,5 @@ export function shownNode(nodeId: string, live: Readonly<Record<string, DomainNo
 
 /** The notice over a document opened from the kept tree. */
 export function offlineNotice(savedAt: number, format: (ms: number) => string): string {
-  return `Offline — showing the tree as of ${format(savedAt)}.`;
+  return `Offline, showing the tree as of ${format(savedAt)}.`;
 }

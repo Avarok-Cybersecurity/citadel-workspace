@@ -47,6 +47,7 @@ const HINT_BY_COMMAND: Record<Exclude<P2PCommandType, P2PCommandType.MessagingLa
   [P2PCommandType.CallSignal]: 'cbor-command',
   // CRDT updates over text, as compressible as Yjs's.
   [P2PCommandType.CdocChatSync]: 'yjs-update',
+  [P2PCommandType.GroupInviteDetails]: 'cbor-command',
 };
 
 /** The hint for a command, or undefined (no compression) for one this table does not know. */

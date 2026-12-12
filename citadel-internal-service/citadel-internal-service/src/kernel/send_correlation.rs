@@ -73,6 +73,14 @@ impl SendCorrelations {
         self.by_ticket.insert(ticket, send);
     }
 
+    /// The payload directories of every send that has not started.
+    pub fn take_payload_dirs(&mut self) -> Vec<PathBuf> {
+        self.by_ticket
+            .values_mut()
+            .filter_map(|send| send.payload_dir.take())
+            .collect()
+    }
+
     /// The send a Sender handle with `ticket` belongs to. `None` for a
     /// handle this session did not request -- e.g. this node answering a
     /// peer's RE-VFS pull, which arrives under the PEER's ticket.
@@ -121,5 +129,19 @@ mod tests {
             c.take(7).is_some(),
             "an unrelated ticket must not consume an entry"
         );
+    }
+    #[test]
+    fn the_payloads_of_sends_that_have_not_started_are_taken_once() {
+        let mut c = SendCorrelations::default();
+        let dir = std::path::PathBuf::from("/staged/1");
+        let browser = PendingSend {
+            payload_dir: Some(dir.clone()),
+            ..send(Uuid::new_v4())
+        };
+        c.register(1, browser);
+        c.register(2, send(Uuid::new_v4()));
+        assert_eq!(c.take_payload_dirs(), vec![dir]);
+        assert!(c.take_payload_dirs().is_empty());
+        assert!(c.take(1).is_some(), "the send itself is still expected");
     }
 }

@@ -80,6 +80,9 @@ describe('the first offer from a peer', () => {
     expect(screen.getByRole('dialog', { name: 'Always accept files from Bob?' })).toBeTruthy();
     const directions: string = screen.getByTestId('always-accept-directions').textContent ?? '';
     expect(directions).toMatch(/Chat settings.*File.*Auto-accept files from Bob/);
+    // Chat settings is a row of the header's menu; there is no gear at the top of the chat to point at.
+    expect(directions).toMatch(/menu at the top of this chat/);
+    expect(directions).not.toMatch(/gear/);
   });
 
   it('"always" turns on the chat setting, accepts this offer, and never asks again', async () => {

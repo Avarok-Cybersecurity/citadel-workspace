@@ -70,15 +70,20 @@ pub(crate) fn begin(
 }
 
 impl Underway {
+    /// Whether the server asked for a touch of the key.
+    pub(crate) fn key_asked(&self) -> bool {
+        self.relay.as_ref().is_some_and(KeyRelay::asked)
+    }
+
     /// The sign-in succeeded: what it leaves the session (kernel/sign_in/mod.rs). `granted`
-    /// is the resume credential the server gave it, if any.
+    /// is the resume credential the server gave it, if any, and `device` this device's own key.
     pub(crate) fn finish(
         self,
         password: Option<SecBuffer>,
         granted: Option<ResumeCredential>,
+        device: Option<DeviceSignIn>,
     ) -> Kept {
-        let key_asked = self.relay.as_ref().is_some_and(KeyRelay::asked);
-        super::kept(self.scope, key_asked, password, granted)
+        super::kept(self.scope, self.key_asked(), password, granted, device)
     }
 }
 

@@ -2,8 +2,8 @@
  * The topic port: the first member to open a topic creates its group and claims it with the
  * kernel, a later one joins the claimed group, a lost claim race leaves the loser's group, the
  * owner admits a joiner only on the kernel's word, and a message reaches the app stamped by the
- * kernel. Every group id and create request is recorded for the chat pipeline before the agent
- * answers. The agent is an in-memory AgentLink (it answers each request with its Success) and
+ * kernel. Every group id, and every request the port answers itself (create, join, leave, answer
+ * to a join), is recorded for the chat pipeline before the agent answers. The agent is an in-memory AgentLink (it answers each request with its Success) and
  * the kernel two injected functions; the port, its rules and the codec are the production ones.
  */
 import { describe, expect, it } from 'vitest';
@@ -94,7 +94,8 @@ describe('a topic is the install’s own group', () => {
     const w: World = world('5:9');
     expect(await w.port.TopicOpen({ name: 'pool' })).toMatchObject({ ok: { name: 'pool' } });
     expect(w.variants()).toEqual(['GroupListJoined', 'GroupRequestJoin']);
-    expect(w.recorded).toEqual(['group 5:9']);
+    // The join's own request too: its answer, a refusal included, is the port's to read.
+    expect(w.recorded).toEqual(['group 5:9', 'request req-2']);
   });
 
   it('a lost claim race leaves our group and joins the winner’s', async () => {

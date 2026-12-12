@@ -14,6 +14,7 @@ import { usePermissions   } from '@/contexts/PermissionsContext';
 import { runAsyncSetup } from '@/lib/utils/async-utils';
 import { getEntityMetadata, type NodeEntityType , type EntityTypeMetadata } from '@/lib/entity-type-registry';
 import { RoleBadge, GroupedPermissionTable } from './PermissionWidgets';
+import { pluralLevelLabel } from '@/components/layout/sidebar/FocusedTree/level-labels';
 
 /**
  * Child node permission section -- icon derived from entity-type-registry.
@@ -95,7 +96,7 @@ export function ParentNodePermissionSection({
 
         {children.length > 0 && (
           <div className="mt-4">
-            <h4 className="text-sm font-medium text-muted-foreground mb-2 pl-2">Children</h4>
+            <h4 className="text-sm font-medium text-muted-foreground mb-2 pl-2">{pluralLevelLabel(children.map((child) => child.entityType))}</h4>
             <Accordion type="multiple" className="w-full">
               {children.map((child) => (
                 <ChildNodePermissionSection

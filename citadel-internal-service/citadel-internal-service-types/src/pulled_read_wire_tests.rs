@@ -1,7 +1,9 @@
 //! The JSON shapes the page sends and reads for `ReadPulledFileChunk`, by name:
 //! the UI is built against these field names.
 
-use crate::{InternalServiceRequest, InternalServiceResponse, ReadPulledFileChunkSuccess};
+use crate::{
+    InternalServiceRequest, InternalServiceResponse, ObjectId, ReadPulledFileChunkSuccess,
+};
 use serde_json::{json, Value};
 use std::path::PathBuf;
 use uuid::Uuid;
@@ -21,6 +23,7 @@ fn the_request_is_read_from_the_page_s_shape() {
         virtual_directory,
         offset,
         max_len,
+        object_id: _,
     } = &request
     else {
         panic!("not a ReadPulledFileChunk: {request:?}")
@@ -73,4 +76,24 @@ fn the_failure_is_an_error() {
     }});
     let response: InternalServiceResponse = serde_json::from_value(wire).unwrap();
     assert!(response.is_error());
+}
+
+const WIRE: &str = r#"{"ReadPulledFileChunk":{"request_id":"00000000-0000-0000-0000-000000000000","cid":7,"peer_cid":9,"virtual_directory":"/t/9/a.pdf","offset":0,"max_len":10}}"#;
+
+/// Its number is larger than a JavaScript one, so it is read from text, as it arrives.
+#[test]
+fn the_page_may_say_which_transfer_brought_the_file() {
+    let id = u128::MAX;
+    let named = WIRE.replace("}}", &format!(r#","object_id":{id}}}}}"#));
+    for (wire, expected) in [(WIRE.to_string(), None), (named, Some(ObjectId(id)))] {
+        let request: InternalServiceRequest = serde_json::from_str(&wire).unwrap();
+        let InternalServiceRequest::ReadPulledFileChunk { object_id, .. } = &request else {
+            panic!("not a ReadPulledFileChunk: {request:?}")
+        };
+        assert_eq!(*object_id, expected);
+        // Not every transport names fields, so what is not known is still sent.
+        let sent = bincode2::serialize(&request).unwrap();
+        let received: InternalServiceRequest = bincode2::deserialize(&sent).unwrap();
+        assert_eq!(format!("{received:?}"), format!("{request:?}"));
+    }
 }

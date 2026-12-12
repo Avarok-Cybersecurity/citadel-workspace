@@ -138,7 +138,7 @@ export const ConnectionRetryModal: React.FC<ConnectionRetryModalProps> = ({
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
             <AlertCircle className="h-5 w-5 text-destructive" />
-            Connection Failed
+            Connection failed
           </DialogTitle>
           <DialogDescription className="pt-2">
             {userFriendlyError}
@@ -231,7 +231,7 @@ export const ConnectionRetryModal: React.FC<ConnectionRetryModalProps> = ({
             disabled={isLoading}
           >
             <RefreshCw className="h-4 w-4 mr-2" />
-            Retry Now
+            Retry now
           </Button>
         </DialogFooter>
       </DialogContent>

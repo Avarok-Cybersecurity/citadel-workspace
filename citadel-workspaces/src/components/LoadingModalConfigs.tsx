@@ -5,14 +5,14 @@ import { LoadingModal, type LoadingModalConfig } from './LoadingModal';
 export const DISCONNECT_MODAL_CONFIG: LoadingModalConfig = {
   testId: "disconnect-loading-modal",
   steps: [
-    { key: "disconnecting", label: "Disconnecting Session", shortLabel: "Disconnect" },
-    { key: "cleaning", label: "Cleaning Up", shortLabel: "Cleanup" },
+    { key: "disconnecting", label: "Disconnecting session", shortLabel: "Disconnect" },
+    { key: "cleaning", label: "Cleaning up", shortLabel: "Cleanup" },
   ],
   titles: {
-    disconnecting: "Disconnecting Session",
-    cleaning: "Cleaning Up",
-    ready: "Session Disconnected",
-    error: "Disconnect Failed",
+    disconnecting: "Disconnecting session",
+    cleaning: "Cleaning up",
+    ready: "Session disconnected",
+    error: "Disconnect failed",
   },
   descriptions: {
     disconnecting: "Closing connection to the server...",
@@ -38,13 +38,13 @@ export const CONNECT_MODAL_CONFIG: LoadingModalConfig = {
   testId: "connect-loading-modal",
   steps: [
     { key: "connecting", label: "Connecting", shortLabel: "Connect" },
-    { key: "authenticating", label: "Creating Account", shortLabel: "Create" },
+    { key: "authenticating", label: "Creating account", shortLabel: "Create" },
   ],
   titles: {
     connecting: "Connecting",
-    authenticating: "Creating Your Account",
-    ready: "Account Created",
-    error: "Registration Failed",
+    authenticating: "Creating your account",
+    ready: "Account created",
+    error: "Registration failed",
   },
   descriptions: {
     connecting: "Establishing secure connection to the server...",

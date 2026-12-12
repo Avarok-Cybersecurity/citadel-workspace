@@ -43,7 +43,7 @@ async function openNew(): Promise<void> {
 // No reason by default: what a server older than the reason sends, and what an on feature carries.
 const answer = (allowServerRevfsStorage: boolean, revfsStorageRefusal: ServerFeatureRefusal | null = null): ServerCapabilities => ({ allowServerFileTransfer: allowServerRevfsStorage, allowServerRevfsStorage, maxFileTransferSizeMb: 100, revfsStorageQuotaMb: 100, revfsStorageRefusal });
 
-describe('Server Storage before and after the server answers', () => {
+describe('Server storage before and after the server answers', () => {
   it('offers no upload while the server has not answered, and says it is checking', async () => {
     vi.spyOn(workspaceService, 'getServerCapabilities').mockReturnValue(new Promise<never>((): void => undefined));
     vi.spyOn(revfsService, 'getServerTree').mockReturnValue(new Promise<never>((): void => undefined));

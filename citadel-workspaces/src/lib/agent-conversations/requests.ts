@@ -12,6 +12,8 @@ import type {
   ConversationMessage,
   ConversationMetadata,
   ConversationPage,
+  ConversationPageResponse,
+  EarlierMessages,
   MessagePatch,
 } from 'citadel-internal-service-wasm-client';
 import { requestResponse } from '../websocket/request-response';
@@ -53,6 +55,15 @@ async function ask<T>(
   });
 }
 
+/** The account's conversations: those with messages here, and the peers whose messages the installed agent keeps. */
+export interface ConversationsHeld {
+  readonly conversations: ConversationMetadata[];
+  readonly withInstalledAgent: readonly bigint[];
+}
+
+/** A page's answer without its addressing. An older agent does not say `earlier`: read as all here. */
+export type PageRead = Readonly<Pick<ConversationPageResponse, 'metadata' | 'page' | 'earlier'>>;
+
 const touched = (a: Record<string, unknown>): ConversationMessage | null =>
   (a.message as ConversationMessage | null | undefined) ?? null;
 /** For a request whose answer carries nothing to read: matched is enough. */
@@ -73,8 +84,8 @@ export const agentConversations: {
   record(cid: bigint, peer: bigint, message: ConversationMessage): Promise<void>;
   patch(cid: bigint, peer: bigint, messageId: string, patch: MessagePatch): Promise<ConversationMessage | null>;
   clear(cid: bigint, peer: bigint): Promise<void>;
-  list(cid: bigint): Promise<ConversationMetadata[]>;
-  page(cid: bigint, peer: bigint, page: number | null): Promise<{ metadata: ConversationMetadata | null; page: ConversationPage | null }>;
+  list(cid: bigint): Promise<ConversationsHeld>;
+  page(cid: bigint, peer: bigint, page: number | null): Promise<PageRead>;
   setPreferences(cid: bigint, preferences: AccountPreferences): Promise<void>;
   /** What the agent holds for the account: its UI defaults if nothing was ever pushed. */
   getPreferences(cid: bigint): Promise<AccountPreferences>;
@@ -99,11 +110,15 @@ export const agentConversations: {
   clear: (cid, peer) =>
     ask('ConversationClear', { cid, peer_cid: peer }, 'ConversationUpdated', matched).then(done),
   list: (cid) =>
-    ask('ConversationList', { cid }, 'ConversationListResponse', (a) => (a.conversations as ConversationMetadata[] | undefined) ?? []),
+    ask('ConversationList', { cid }, 'ConversationListResponse', (a) => ({
+      conversations: (a.conversations as ConversationMetadata[] | undefined) ?? [],
+      withInstalledAgent: (a.with_installed_agent as bigint[] | undefined) ?? [],
+    })),
   page: (cid, peer, page) =>
     ask('ConversationPage', { cid, peer_cid: peer, page }, 'ConversationPageResponse', (a) => ({
       metadata: (a.metadata as ConversationMetadata | null | undefined) ?? null,
       page: (a.page as ConversationPage | null | undefined) ?? null,
+      earlier: (a.earlier as EarlierMessages | undefined) ?? 'AllHere',
     })),
   setPreferences: (cid, preferences) =>
     ask('SetAccountPreferences', { cid, preferences }, 'AccountPreferencesResponse', matched).then(done),

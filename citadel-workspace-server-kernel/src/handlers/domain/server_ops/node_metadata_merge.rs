@@ -32,7 +32,7 @@ fn object_of(bytes: &[u8]) -> Option<Map<String, Value>> {
 fn bounded(bytes: Vec<u8>) -> Result<Vec<u8>, String> {
     if bytes.len() > MAX_NODE_METADATA_BYTES {
         return Err(format!(
-            "Node metadata would be {} bytes; the limit is {}",
+            "Space metadata would be {} bytes; the limit is {}",
             bytes.len(),
             MAX_NODE_METADATA_BYTES
         ));
@@ -44,12 +44,12 @@ fn bounded(bytes: Vec<u8>) -> Result<Vec<u8>, String> {
 pub fn merge_node_metadata(existing: &[u8], incoming: &[u8]) -> Result<Vec<u8>, String> {
     if incoming.len() > MAX_NODE_METADATA_BYTES {
         return Err(format!(
-            "Node metadata is {} bytes; the limit is {}",
+            "Space metadata is {} bytes; the limit is {}",
             incoming.len(),
             MAX_NODE_METADATA_BYTES
         ));
     }
-    let patch = object_of(incoming).ok_or("Node metadata must be a JSON object")?;
+    let patch = object_of(incoming).ok_or("Space metadata must be a JSON object")?;
     let stored = object_of(existing).unwrap_or_default();
 
     let mut removed = Vec::new();
@@ -67,7 +67,7 @@ pub fn merge_node_metadata(existing: &[u8], incoming: &[u8]) -> Result<Vec<u8>, 
             }
             CITADEL_APP_KEY if stored.get(CITADEL_APP_KEY) != Some(&value) => {
                 return Err(
-                    "A node's Citadel App is set when it is created and never changed".into(),
+                    "A space's Citadel App is set when it is created and never changed".into(),
                 )
             }
             _ => {

@@ -96,7 +96,7 @@ test.describe.serial('Multi-Tab Synchronization', () => {
         // was not detected. Strengthening it surfaced a real product bug:
         // a second tab in the same browser context, opened seconds after the
         // first registered and loaded a workspace, shows the logged-out landing
-        // page with no "Active Sessions" strip. Verified by screenshot.
+        // page with no session cards ("Welcome back"). Verified by screenshot.
         //
         // test.fail() rather than skip: the assertion still runs, and Playwright
         // reports a FAILURE if it ever starts passing, so whoever fixes the bug
@@ -221,7 +221,7 @@ test.describe.serial('Multi-Tab Synchronization', () => {
         // deprecated and ignored), so on a loaded runner this failed whenever
         // the render had not landed yet. toBeVisible retries until the timeout.
         await expect(
-            tab2.locator('button:has-text("Create Account"), button:has-text("Sign In"), [data-sidebar="sidebar"]').first()
+            tab2.locator('[data-testid="create-account-button"], [data-testid="sign-in-button"], [data-sidebar="sidebar"]').first()
         ).toBeVisible({ timeout: 10_000 });
     });
 });

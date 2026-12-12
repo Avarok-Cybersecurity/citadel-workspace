@@ -105,6 +105,9 @@ impl HostIo for Buckets {
     fn revoked_devices(&self, _: u64, _: u64) -> Vec<DeviceId> {
         panic!("the grant's store reads no revocations")
     }
+    fn set_aside(&self, _: u64, _: intersession_layer_messaging::QueueKind, _: Option<u64>) {
+        panic!("the grant's store holds no queue")
+    }
     fn own_device(&self, _: u64) -> DeviceId {
         panic!("the grant's store has no device")
     }

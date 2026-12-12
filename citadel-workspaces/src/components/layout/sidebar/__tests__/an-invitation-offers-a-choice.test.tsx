@@ -21,8 +21,9 @@ vi.mock('@/lib/connection', () => ({
 }));
 
 import { GroupInviteList } from '../GroupInviteList';
-import { addPendingInvite, getPendingInvites, removePendingInvite } from '@/lib/group-conversations/group-invites';
+import { addPendingInvite, getPendingInvites, settleInvite } from '@/lib/group-conversations/group-invites';
 import { SidebarProvider } from '@/components/ui/sidebar';
+import { eventEmitter } from '@/lib/event-emitter';
 
 const INVITE: { groupId: string; groupName: string; inviterId: string; inviterUsername: string } = {
   groupId: '11:77', groupName: '', inviterId: '11', inviterUsername: 'alice',
@@ -30,7 +31,7 @@ const INVITE: { groupId: string; groupName: string; inviterId: string; inviterUs
 
 beforeEach(() => {
   h.sent.length = 0;
-  removePendingInvite(INVITE.groupId);
+  settleInvite(INVITE.groupId);
 });
 
 const mount = (): void => { render(<SidebarProvider><GroupInviteList /></SidebarProvider>); };
@@ -57,15 +58,17 @@ describe('a pending invitation in the sidebar', () => {
     expect(screen.getByTestId('group-invite-row').textContent).toContain('alice invited you to "Design"');
   });
 
-  it('Decline tells the server no and removes the row', async () => {
+  it('Decline tells the server no, and the row goes once the server has it', async () => {
     act(() => { addPendingInvite(INVITE); });
     mount();
     fireEvent.click(screen.getByTestId('group-invite-decline'));
-    await waitFor(() => { expect(screen.queryByTestId('group-invite-row')).toBeNull(); });
-    const respond: { response: boolean } | undefined = h.sent
-      .map((r) => r.GroupRespondRequest as { response: boolean } | undefined)
+    const respond = (): { response: boolean; request_id: string } | undefined => h.sent
+      .map((r) => r.GroupRespondRequest as { response: boolean; request_id: string } | undefined)
       .find((r) => r !== undefined);
-    expect(respond?.response).toBe(false);
+    await waitFor(() => { expect(respond()?.response).toBe(false); });
+    expect(screen.getByTestId('group-invite-decline').textContent).toBe('Declining…');
+    act(() => { eventEmitter.emit('group:respond-succeeded', { requestId: respond()?.request_id }); });
+    await waitFor(() => { expect(screen.queryByTestId('group-invite-row')).toBeNull(); });
     expect(getPendingInvites()).toEqual([]);
   });
 });

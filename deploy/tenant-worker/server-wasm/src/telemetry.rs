@@ -81,7 +81,7 @@ impl TenantServer {
     pub(crate) fn ready_kernel(&self) -> Result<Kernel, JsValue> {
         if !self.telemetry_ready() {
             return Err(error(
-                "the node has not started: its storage is not reachable yet",
+                "the workspace server has not started: its storage is not reachable yet",
             ));
         }
         self.kernel().ok_or_else(|| error("no kernel"))

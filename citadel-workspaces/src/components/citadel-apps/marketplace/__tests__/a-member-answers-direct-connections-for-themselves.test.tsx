@@ -48,7 +48,7 @@ describe('a member’s direct connections', () => {
     // Each is explained first; the question and its buttons come after the last explanation, and name what they answer.
     const question: HTMLElement = screen.getByTestId('apps-peer-answer-open');
     expect(ask('topics').compareDocumentPosition(question) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(question.textContent).toContain('Allow answering requests, sending requests and joining its channels, as explained above?');
+    expect(question.textContent).toContain('Allow answering requests, sending requests and joining its topics, as explained above?');
     fireEvent.click(screen.getByTestId('apps-peer-allow-open'));
     await waitFor(() => expect(ask('topics').dataset.allowed).toBe('true'));
     expect(sent(h, 'SetPeerConsentForMe')).toEqual([{ SetPeerConsentForMe: { install_id: 'i-p2p', serve: true, call: true, topics: true } }]);

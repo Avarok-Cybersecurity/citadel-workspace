@@ -26,9 +26,9 @@ export const SecurityLevelSelect = ({ value = 'Standard', onChange, maxLevel }: 
     <div className="space-y-2">
       <div className="flex items-center gap-1">
         <Label htmlFor="security-level" className="text-foreground/80">
-          Security Level
+          Security level
         </Label>
-        <HelpHint topic="Security Level">Select the security level for your workspace</HelpHint>
+        <HelpHint topic="Security level">Select the security level for your workspace</HelpHint>
       </div>
       <div className="relative">
         <Select

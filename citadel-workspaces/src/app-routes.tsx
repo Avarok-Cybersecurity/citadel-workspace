@@ -41,6 +41,10 @@ const Legal: LazyExoticComponent<() => JSX.Element> = lazy(() => import("./pages
 // "Sign in with Citadel" (an app's link lands here): its flow, the match-phrase hash and the word
 // list load only for that link.
 const SignIn: LazyExoticComponent<() => JSX.Element> = lazy(() => import("./pages/SignIn"));
+// Settings is a page, loaded when opened: every section's controls come with it, and none of them
+// belongs on the landing page's critical path. One page inside the shell, one for a signed-out device.
+const Settings: LazyExoticComponent<() => JSX.Element> = lazy(() => import("./pages/Settings"));
+const DeviceSettings: LazyExoticComponent<() => JSX.Element> = lazy(() => import("./pages/DeviceSettings"));
 
 /** The route table. react-router 7 makes every navigation a transition, so the outgoing route stays
  * on screen until the incoming one has rendered (what the v6 `v7_startTransition` opt-in did). */
@@ -56,6 +60,8 @@ export function AppRoutes(): JSX.Element {
         <Route path={ROUTE_PATHS.legal} element={<Legal />} />
         <Route path={ROUTE_PATHS.agent} element={<Agent />} />
         <Route path={ROUTE_PATHS.signIn} element={<SignIn />} />
+        <Route path={ROUTE_PATHS.deviceSettings} element={<DeviceSettings />} />
+        <Route path={ROUTE_PATHS.deviceSettingsSection} element={<DeviceSettings />} />
 
         {/* Protected routes that require workspace data to be loaded. One
             loader and one shell for all of them: a page changes inside <main>,
@@ -71,6 +77,8 @@ export function AppRoutes(): JSX.Element {
           <Route path={ROUTE_PATHS.messages} element={<Messages />} />
           <Route path={ROUTE_PATHS.directory} element={<UserDirectory />} />
           <Route path={ROUTE_PATHS.group} element={<GroupChatPage />} />
+          <Route path={ROUTE_PATHS.settings} element={<Settings />} />
+          <Route path={ROUTE_PATHS.settingsSection} element={<Settings />} />
         </Route>
         <Route path="*" element={<NotFound />} />
       </Routes>

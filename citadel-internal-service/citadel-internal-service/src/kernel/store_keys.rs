@@ -11,9 +11,15 @@ pub const AUTO_INSTALL_KEY: &str = "agent_update_auto_install";
 /// The account a scoped conversation record belongs to:
 /// `msgs_with_peer_{owner}_with_{peer}_…`. A legacy, peer-only key names no owner.
 pub(crate) fn conversation_owner(key: &str) -> Option<u64> {
+    conversation_parties(key).map(|(owner, _)| owner)
+}
+
+/// The account a scoped conversation record belongs to, and the peer it is with.
+pub(crate) fn conversation_parties(key: &str) -> Option<(u64, u64)> {
     let rest = key.strip_prefix(PAGINATED_PREFIX)?;
-    let (owner, _) = rest.split_once("_with_")?;
-    owner.parse().ok()
+    let (owner, rest) = rest.split_once("_with_")?;
+    let (peer, _record) = rest.split_once('_')?;
+    Some((owner.parse().ok()?, peer.parse().ok()?))
 }
 
 /// The pause record the web UI keeps for one contact, in the session's own

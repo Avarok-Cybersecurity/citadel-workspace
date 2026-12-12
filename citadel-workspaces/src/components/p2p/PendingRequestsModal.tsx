@@ -59,7 +59,7 @@ export const PendingRequestsModal: React.FC<PendingRequestsModalProps> = ({
       // Toast removed - modal already shows success state
     } catch (error) {
       toast({
-        title: 'Failed to Accept',
+        title: 'Failed to accept',
         description: error instanceof Error ? error.message : 'Unknown error',
         variant: 'destructive',
       });
@@ -73,13 +73,13 @@ export const PendingRequestsModal: React.FC<PendingRequestsModalProps> = ({
     try {
       await peerRegistrationStore.declineRequest(request.id);
       toast({
-        title: 'Request Declined',
+        title: 'Request declined',
         description: `Declined connection from ${request.peer_username}`,
         variant: 'destructive',
       });
     } catch (error) {
       toast({
-        title: 'Failed to Decline',
+        title: 'Failed to decline',
         description: error instanceof Error ? error.message : 'Unknown error',
         variant: 'destructive',
       });
@@ -94,7 +94,7 @@ export const PendingRequestsModal: React.FC<PendingRequestsModalProps> = ({
         <DialogHeader>
           <DialogTitle className="flex items-center">
             <UserPlus className="h-5 w-5 mr-2" />
-            Pending Connection Requests
+            Pending connection requests
           </DialogTitle>
           <DialogDescription className="text-muted-foreground">
             Users requesting to connect with you

@@ -19,7 +19,7 @@ export function InsertRibbon({ commentAuthor, pictures }: { commentAuthor: strin
       <RibbonGroup label="Pictures" testId="ribbon-pictures" collapses={false} icon={Image}><PictureControl unavailable={pictures} /></RibbonGroup>
       <RibbonGroup label="Links" testId="ribbon-links" collapses={false} icon={Link}><LinkControls /></RibbonGroup>
       <RibbonGroup label="Comments" testId="ribbon-comments" collapses={false} icon={MessageSquarePlus}><CommentControl author={commentAuthor} /></RibbonGroup>
-      <RibbonGroup label="Header & Footer" testId="ribbon-header-footer" collapses={false} icon={PanelTop}><HeaderFooterButtons /></RibbonGroup>
+      <RibbonGroup label="Header and footer" testId="ribbon-header-footer" collapses={false} icon={PanelTop}><HeaderFooterButtons /></RibbonGroup>
       <RibbonGroup label="Footnotes" testId="ribbon-footnotes" collapses={false} icon={Asterisk}><FootnoteButton /></RibbonGroup>
       <RibbonGroup label="Breaks" testId="ribbon-insert-breaks" collapses={true} icon={SeparatorHorizontal}><BreakButtons idPrefix="ribbon-insert" /></RibbonGroup>
       <RibbonGroup label="Symbols" testId="ribbon-symbols-group" collapses={false} icon={Omega}><SymbolPicker /></RibbonGroup>

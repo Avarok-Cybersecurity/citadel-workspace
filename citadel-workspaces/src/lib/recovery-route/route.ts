@@ -9,7 +9,7 @@
  *
  * Not lib/recovery/: that is account recovery (phrase, console).
  */
-import type { SettingsTab } from '@/lib/settings-request';
+import type { SettingsSection } from '@/lib/settings/sections';
 
 /** Whose problem it is: drives the derived bug-report route and the score's weighting. */
 export type Cause = 'user' | 'ours' | 'policy' | 'peer' | 'environment';
@@ -43,7 +43,7 @@ export type ApplyUpdateRoute = { readonly kind: 'apply-update' };
 export type ClaimSessionRoute = { readonly kind: 'claim-session' };
 export type SignInAgainRoute = { readonly kind: 'sign-in-again' };
 export type FixInputRoute = { readonly kind: 'fix-input' };
-export type OpenSettingRoute = { readonly kind: 'open-setting'; readonly tab: SettingsTab };
+export type OpenSettingRoute = { readonly kind: 'open-setting'; readonly section: SettingsSection };
 export type NavigateRoute = { readonly kind: 'navigate'; readonly to: Destination };
 export type AskAdminRoute = { readonly kind: 'ask-admin'; readonly request: AdminRequestKind };
 export type ContactMemberRoute = { readonly kind: 'contact-member'; readonly about: MemberTopic };

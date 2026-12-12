@@ -25,7 +25,7 @@ describe('the browser send route', () => {
     const why: string | null = browserSendRefusal(video, false, true);
     expect(why).toMatch(/up to 16 MB/);
     expect(why).toMatch(/Updating your Citadel agent/);
-    expect(why).toMatch(/Browse Files/);
+    expect(why).toMatch(/Browse files/);
   });
 
   it('refuses over 2 GB even through a staging agent, and an empty file always', () => {
@@ -35,10 +35,10 @@ describe('the browser send route', () => {
 });
 
 describe('the advice', () => {
-  it('names Browse Files only when the dialog offers it', () => {
+  it('names Browse files only when the dialog offers it', () => {
     const big: Pick<File, 'name' | 'size'> = { name: 'disk.img', size: STAGED_UPLOAD_CEILING_BYTES + 1 };
-    expect(browserSendRefusal(big, true, true)).toMatch(/Browse Files/);
-    expect(browserSendRefusal(big, true, false)).not.toMatch(/Browse Files/);
+    expect(browserSendRefusal(big, true, true)).toMatch(/Browse files/);
+    expect(browserSendRefusal(big, true, false)).not.toMatch(/Browse files/);
   });
 });
 

@@ -108,7 +108,7 @@ describe('Manage Accounts', () => {
 
   it('opens the account manager', async (): Promise<void> => {
     await openMenu();
-    await userEvent.click(await screen.findByText('Manage Accounts'));
+    await userEvent.click(await screen.findByText('Manage accounts'));
     expect(await screen.findByRole('dialog', { name: /Manage Accounts/i })).toBeTruthy();
   });
 });
@@ -118,7 +118,7 @@ describe('Join New Workspace', () => {
 
   it('shows the first wizard step', async (): Promise<void> => {
     await openMenu();
-    await userEvent.click(await screen.findByText('Join New Workspace'));
+    await userEvent.click(await screen.findByText('Add a workspace'));
     // Positive control: without this the assertion below would be vacuously
     // true against a locator that never matched anything.
     expect(await screen.findByRole('dialog', { name: 'Connect to a server' })).toBeTruthy();
@@ -126,7 +126,7 @@ describe('Join New Workspace', () => {
 
   it('shows it as the outermost dialog, not nested in one', async (): Promise<void> => {
     await openMenu();
-    await userEvent.click(await screen.findByText('Join New Workspace'));
+    await userEvent.click(await screen.findByText('Add a workspace'));
     const step: HTMLElement = await screen.findByRole('dialog', { name: 'Connect to a server' });
     expect(enclosingDialogs(step)).toEqual([]);
   });

@@ -9,6 +9,7 @@ import { ConnectionService } from '@/lib/connection-service';
 import { startGroupResponseService } from '@/lib/group-conversations/group-response-service';
 import { useConnectionHandler } from './hooks';
 import { useOnlineStatus } from '@/hooks/use-online-status';
+import { useUnreadBrowserStore } from '@/hooks/use-unread-browser-store';
 import { debugLog } from '@/lib/debug-config';
 import { useAgentRequired } from '@/lib/onboarding/agent-optional';
 import { useAgentRestarting } from '@/hooks/use-agent-restarting';
@@ -29,6 +30,9 @@ export const WorkspaceApp: React.FC<{ children: React.ReactNode }> = ({ children
   } = useConnectionHandler();
 
   const { isOnline } = useOnlineStatus();
+  // This dialog would offer a download of the agent that just answered, and cover the notice that
+  // says what is wrong and offers the ways out. The page goes on trying without it.
+  const browserStoreUnread: boolean = useUnreadBrowserStore();
   // False on the create-workspace flow, which talks only to the control plane
   // and is where a visitor without the agent is expected to be. See
   // lib/onboarding/agent-optional.ts.
@@ -63,7 +67,7 @@ export const WorkspaceApp: React.FC<{ children: React.ReactNode }> = ({ children
             untouched, so when connectivity returns the dialog reappears if the
             connection genuinely has not come back. */}
         <ConnectionRetryModal
-          isOpen={showConnectionRetry && isOnline && agentRequired && !restarting}
+          isOpen={showConnectionRetry && isOnline && agentRequired && !restarting && !browserStoreUnread}
           onClose={() => setShowConnectionRetry(false)}
           errorMessage={connectionError || undefined}
           onRetry={async () => {

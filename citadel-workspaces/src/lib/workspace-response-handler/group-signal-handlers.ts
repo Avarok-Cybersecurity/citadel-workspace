@@ -25,6 +25,12 @@ export function handleGroupSignals(response: WorkspaceProtocolResponse): boolean
     eventEmitter.emit('workspace:raw-response', response);
     return true;
   }
+  if (isVariant(response, 'GroupReadCursorWithdrawn')) {
+    const { group_id, member } = response.GroupReadCursorWithdrawn;
+    channelSignals.withdrawCursor(group_id, member);
+    eventEmitter.emit('workspace:raw-response', response);
+    return true;
+  }
   if (isVariant(response, 'GroupTypingNotice')) {
     const { group_id, member } = response.GroupTypingNotice;
     channelSignals.typing(group_id, member);

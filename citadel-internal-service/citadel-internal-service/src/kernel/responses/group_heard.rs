@@ -5,6 +5,7 @@
 //! is silent.
 
 use crate::kernel::group_channels::GroupChannels;
+use crate::kernel::pending_group_invites::PendingGroupInvites;
 use citadel_internal_service_types::{
     GroupDisconnectNotification, GroupMessageNotification, InternalServiceResponse,
 };
@@ -30,15 +31,18 @@ pub(crate) fn message(
 }
 
 /// The group ended for this session. Told once: the entry is marked departed, so the same end
-/// arriving again by the group's channel is not told twice.
+/// arriving again by the group's channel is not told twice. An invitation to it that was never
+/// answered goes too: listing it again would offer a group that is gone.
 pub(crate) fn disconnected(
     groups: &mut GroupChannels,
+    invites: &mut PendingGroupInvites,
     cid: u64,
     group_key: MessageGroupKey,
     reason: GroupEndReason,
 ) -> Option<InternalServiceResponse> {
     let already_told = groups.has_left(&group_key);
     let _ = groups.mark_departed(&group_key);
+    invites.settle(&group_key);
     (!already_told).then_some(InternalServiceResponse::GroupDisconnectNotification(
         GroupDisconnectNotification {
             cid,

@@ -91,7 +91,7 @@ describe('a comp code', () => {
     fake.createReplies.push({ status: 201, body: { claim_code: 'CLAIM-CP', workspace_host: 'acme.work.avarok.net' } });
     renderFlow(fake);
     await teamWithCode('PARTNER-ACME');
-    expect(screen.getByTestId('review-total')).toHaveTextContent('$0 — covered by your code');
+    expect(screen.getByTestId('review-total')).toHaveTextContent('$0, covered by your code');
     expect(screen.queryByTestId('review-due-today')).toBeNull();
     expect(screen.getByTestId('create-submit')).toHaveTextContent('Create workspace');
     await submitWithTerms();

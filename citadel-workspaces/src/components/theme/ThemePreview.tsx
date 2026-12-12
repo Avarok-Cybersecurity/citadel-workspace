@@ -50,7 +50,7 @@ export function ThemePreview({
       'data-selected': selected ? 'true' : undefined,
       'aria-label': `Edit ${r.label}`,
       'aria-pressed': selected,
-      title: `${r.label} — ${r.description}`,
+      title: `${r.label}: ${r.description}`,
       onClick: (): void => onSelectToken(r.token),
       className: cn(
         'relative text-left transition-transform duration-150 ease-out',

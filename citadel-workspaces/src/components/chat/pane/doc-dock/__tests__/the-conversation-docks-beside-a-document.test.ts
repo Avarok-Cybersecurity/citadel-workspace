@@ -30,7 +30,7 @@ interface Both { tabs: P2PTabs; dock: DocDock }
 
 function useBoth(): Both {
   // The dock is about where the conversation goes; what Recent records is tested beside the menu.
-  const tabs: P2PTabs = useP2PTabs({ documents: PORT, currentUserCid: 1n, onShown: NOT_RECORDED });
+  const tabs: P2PTabs = useP2PTabs({ documents: PORT, currentUserCid: 1n, onShown: NOT_RECORDED, memory: null });
   return { tabs, dock: useDocDock(tabs, NONE_KEPT) };
 }
 

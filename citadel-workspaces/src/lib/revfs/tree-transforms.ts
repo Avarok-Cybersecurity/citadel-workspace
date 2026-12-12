@@ -58,11 +58,11 @@ export function renameNode(
 
   const idx: number = parentNode.children.findIndex(c => c.path === normalized);
   if (idx < 0) {
-    throw new Error(`Node not found: ${normalized}`);
+    throw new Error(`File or folder not found: ${normalized}`);
   }
 
   if (parentNode.children.some(c => c.path === newPath)) {
-    throw new Error(`A node with name "${newName}" already exists in this directory`);
+    throw new Error(`A file or folder named "${newName}" already exists in this directory`);
   }
 
   const node: RevfsNode = parentNode.children[idx];
@@ -142,7 +142,7 @@ export function moveNode(
 
   if (!destParentNode.children) destParentNode.children = [];
   if (destParentNode.children.some(c => c.name === nodeName)) {
-    throw new Error(`A node with name "${nodeName}" already exists at destination`);
+    throw new Error(`A file or folder named "${nodeName}" already exists at destination`);
   }
 
   const t: number = now();

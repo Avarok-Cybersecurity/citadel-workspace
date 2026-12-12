@@ -100,7 +100,7 @@ async function aRoutingFormIsMadeInItsEditor({ page, url, viewport }) {
   await rules.nth(1).getByLabel('Rule 2 sends the booker to: team type').selectOption('rr');
   await rules.nth(1).getByRole('button', { name: 'Move rule 2 up' }).click();
   await editor.getByLabel('Anyone else goes to: kind').selectOption('node');
-  await editor.getByLabel('Anyone else goes to: node id').fill('company');
+  await editor.getByLabel('Anyone else goes to: space ID').fill('company');
   await fitsAndReads(page, width, 'the routing-form editor');
   await editor.getByRole('button', { name: 'Save routing form' }).click();
   await editor.getByText('Saved Triage.').waitFor({ state: 'visible', timeout: 5000 });

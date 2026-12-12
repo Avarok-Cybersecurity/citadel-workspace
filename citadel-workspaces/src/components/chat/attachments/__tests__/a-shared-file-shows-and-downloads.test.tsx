@@ -54,9 +54,9 @@ describe('a shared file in a node channel', () => {
   });
 
   it('says why a download failed', async () => {
-    card(picture, { read: async (): Promise<Uint8Array> => { throw new Error('You cannot share or open files in this channel.'); }, files: { save: vi.fn() }, where: 'on the workspace server' });
+    card(picture, { read: async (): Promise<Uint8Array> => { throw new Error('You cannot share or open files in this space.'); }, files: { save: vi.fn() }, where: 'on the workspace server' });
     fireEvent.click(screen.getByTestId('server-file-download'));
-    expect(await screen.findByRole('alert')).toHaveTextContent('You cannot share or open files in this channel.');
+    expect(await screen.findByRole('alert')).toHaveTextContent('You cannot share or open files in this space.');
   });
 
   it('offers no download where the conversation cannot read files', () => {

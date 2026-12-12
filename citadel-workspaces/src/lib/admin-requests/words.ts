@@ -10,7 +10,7 @@ const ASK_LEAD: { readonly [K in AdminRequestKind]: string } = {
   permission: 'Asks for the permission',
   'app-access': 'Asks for access to the app',
   policy: 'Asks for an exception to the workspace policy, for',
-  'storage-quota': 'Asks for more room, for',
+  'storage-quota': 'Asks for more storage, for',
   'remote-storage': 'Asks for remote storage to be turned on, for',
   membership: 'Asks to be let back into',
   'initialize-workspace': 'Asks for the workspace to be set up:',

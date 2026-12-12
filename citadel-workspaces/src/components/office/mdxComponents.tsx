@@ -8,42 +8,41 @@ import { TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/compon
 import { CheckCircle2, AlertCircle } from "lucide-react";
 import { documentAnchor } from "@/components/shared/DocumentLink";
 import { AppZone } from "./app-zone/AppZone";
+import { PageTitle } from "./PageText";
 
 export const components: MDXComponents = {
   // Document headings render ONE LEVEL DOWN from their markdown level, because
   // the page already has an h1 — the office or room name in OfficeLayout. A `#`
   // that rendered as <h1> gave /workspace two of them, and a screen reader two
   // competing page titles. The whole chain shifts, so `#` then `##` still nests
-  // rather than collapsing into two siblings. Sizes are unchanged: this is a
-  // semantic correction, not a visual one.
-  h1: ({ children }: { children?: React.ReactNode }) => (
-    <h2 className="text-4xl font-bold mb-4 text-foreground">{children}</h2>
-  ),
+  // rather than collapsing into two siblings. Their sizes, and the text's, are the
+  // page's (styles/page-text.css).
+  h1: ({ children }: { children?: React.ReactNode }) => <PageTitle>{children}</PageTitle>,
   h2: ({ children }: { children?: React.ReactNode }) => (
-    <h3 className="text-2xl font-semibold mb-3 text-foreground">{children}</h3>
+    <h3 className="page-h2">{children}</h3>
   ),
   h3: ({ children }: { children?: React.ReactNode }) => (
-    <h4 className="text-xl font-semibold mb-2 text-foreground">{children}</h4>
+    <h4 className="page-h3">{children}</h4>
   ),
   h4: ({ children }: { children?: React.ReactNode }) => (
-    <h5 className="text-lg font-semibold mb-2 text-foreground">{children}</h5>
+    <h5 className="page-h4">{children}</h5>
   ),
   h5: ({ children }: { children?: React.ReactNode }) => (
-    <h6 className="text-base font-semibold mb-2 text-foreground">{children}</h6>
+    <h6 className="page-h5">{children}</h6>
   ),
   // h6 has nowhere lower to go; it stays h6 rather than becoming a <p> and
   // vanishing from the heading outline entirely.
   h6: ({ children }: { children?: React.ReactNode }) => (
-    <h6 className="text-sm font-semibold mb-2 text-foreground">{children}</h6>
+    <h6 className="page-h6">{children}</h6>
   ),
   p: ({ children }: { children?: React.ReactNode }) => (
-    <p className="mb-4 text-foreground/80">{children}</p>
+    <p>{children}</p>
   ),
   ul: ({ children }: { children?: React.ReactNode }) => (
-    <ul className="list-disc list-inside mb-4 text-foreground/80">{children}</ul>
+    <ul>{children}</ul>
   ),
   li: ({ children }: { children?: React.ReactNode }) => (
-    <li className="mb-2">{children}</li>
+    <li>{children}</li>
   ),
   // Document hrefs are written by whoever authored the node, so they go through
   // DocumentLink: internal ones navigate in the SPA instead of reloading the

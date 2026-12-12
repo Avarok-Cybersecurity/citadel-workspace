@@ -9,7 +9,7 @@
  * `WorkspaceNotInitialized` (kernel workspace_lookup.rs says why, and that it is wrong), so the
  * workspace record never arrives and the loader waited for it for ever: "Workspace data is taking
  * longer than expected..." to a person the server had already turned away. The node list's
- * refusal is the one unambiguous signal, as `Failed to list nodes: <NOT_A_MEMBER>`.
+ * refusal is the one unambiguous signal, as `Failed to list spaces: <NOT_A_MEMBER>`.
  *
  * Copied from citadel-workspace-server-kernel/src/handlers/domain/workspace_errors.rs; the test
  * beside this module reads the kernel's sources, so a rewording there fails here.

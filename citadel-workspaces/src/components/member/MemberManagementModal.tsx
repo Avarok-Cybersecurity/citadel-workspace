@@ -30,21 +30,21 @@ interface RoleOption {
 
 const BASE_MODES: Record<"add" | "edit" | "remove", ModeConfig> = {
   add: {
-    title: "Add New Member",
+    title: "Add new member",
     description: "",
-    submitLabel: "Add Member",
+    submitLabel: "Add member",
     submittingLabel: "Adding...",
   },
   edit: {
-    title: "Edit Member Role",
+    title: "Edit member role",
     description: "",
-    submitLabel: "Update Role",
+    submitLabel: "Update role",
     submittingLabel: "Updating...",
   },
   remove: {
-    title: "Remove Member",
+    title: "Remove member",
     description: "",
-    submitLabel: "Remove Member",
+    submitLabel: "Remove member",
     submittingLabel: "Removing...",
     submitVariant: "destructive",
   },
@@ -93,13 +93,13 @@ export const MemberManagementModal: React.FC<MemberManagementModalProps> = ({
     if (mode === "add") {
       await inPlainWords(WorkspaceService.addMember(formData.username, formData.role, domainId));
       if (domainId) syncForNewReaders(domainId, place);
-      toastSuccess(toast, "Member Added", `${formData.username} has been added to ${place} as ${nameOf(formData.role)}`);
+      toastSuccess(toast, "Member added", `${formData.username} has been added to ${place} as ${nameOf(formData.role)}`);
     } else if (mode === "edit" && member) {
       await inPlainWords(WorkspaceService.updateMemberRole(member.id, formData.role));
-      toastSuccess(toast, "Member Updated", `${member.username}'s role has been updated to ${nameOf(formData.role)}`);
+      toastSuccess(toast, "Member updated", `${member.username}'s role has been updated to ${nameOf(formData.role)}`);
     } else if (mode === "remove" && member) {
       await inPlainWords(WorkspaceService.removeMember(member.id, domainId));
-      toastSuccess(toast, "Member Removed", `${member.username} has been removed`);
+      toastSuccess(toast, "Member removed", `${member.username} has been removed`);
     }
   };
 

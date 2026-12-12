@@ -8,7 +8,7 @@ import { SCRATCHPAD_LINE, SCRATCHPAD_STORED, SCRATCHPAD_TITLE } from '@/lib/scra
 
 export function ScratchpadHeader(): JSX.Element {
   return (
-    <div className="border-b border-surface/50 bg-background p-4" data-testid="scratchpad-header">
+    <div className="border-b border-surface/50 bg-background p-4" data-testid="scratchpad-header" data-while-typing="slim">
       <div className="flex min-w-0 items-center gap-3">
         <span aria-hidden="true" className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-primary/15 text-primary-accent">
           <NotebookPen className="h-4 w-4" />

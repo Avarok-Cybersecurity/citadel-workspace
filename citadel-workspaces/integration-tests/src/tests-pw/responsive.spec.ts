@@ -25,7 +25,7 @@ import {
   waitForWorkspaceLoaded,
 } from '../lib/index.js';
 import { config } from '../lib/config.js';
-import { pressAccountMenuItem } from '../lib/account-menu.js';
+import { openSettings, showSettingsSection, leaveSettings } from '../lib/settings-page.js';
 
 const PHONE = { width: 375, height: 667 };
 
@@ -303,6 +303,17 @@ async function click(page: Page, name: RegExp | string): Promise<void> {
   await button.click({ force: true });
 }
 
+/**
+ * Press one of the first screen's entry points, by testid. Their words depend on the device: with
+ * an account on it the sign-in button reads "Use another account", so a name would find it only
+ * on a device that has none.
+ */
+async function pressEntry(page: Page, testid: 'sign-in-button' | 'create-account-button' | 'manage-accounts-button'): Promise<void> {
+  const button = page.getByTestId(testid);
+  await expect(button).toBeVisible({ timeout: 30_000 });
+  await button.click({ force: true });
+}
+
 test.describe('Responsive layout at 375px', () => {
   test.beforeEach(async ({ page }) => {
     await page.setViewportSize(PHONE);
@@ -319,29 +330,29 @@ test.describe('Responsive layout at 375px', () => {
   test('landing actions are reachable', async ({ page }) => {
     // The three entry points. If one is off-screen at this width there is no way
     // into the product from a phone.
-    for (const name of ['Create Account', 'Sign In', 'Manage Accounts']) {
-      await expect(page.getByRole('button', { name })).toBeInViewport({ timeout: 15_000 });
+    for (const testid of ['create-account-button', 'sign-in-button', 'manage-accounts-button']) {
+      await expect(page.getByTestId(testid)).toBeInViewport({ timeout: 15_000 });
     }
   });
 
   test('join flow fits the viewport', async ({ page }) => {
-    await click(page, 'Create Account');
-    const address = page.getByRole('textbox', { name: 'Workspace Address' });
+    await pressEntry(page, 'create-account-button');
+    const address = page.getByRole('textbox', { name: 'Workspace address' });
     await expect(address).toBeVisible({ timeout: 30_000 });
     await expectNoHorizontalOverflow(page, 'join/address');
 
     await address.fill(config.WORKSPACE_SERVER);
     await click(page, 'NEXT');
-    await expect(page.getByRole('heading', { name: 'Security Settings' })).toBeVisible({ timeout: 30_000 });
+    await expect(page.getByRole('heading', { name: 'Security settings' })).toBeVisible({ timeout: 30_000 });
     await expectNoHorizontalOverflow(page, 'join/security');
   });
 
   test('login form fits the viewport, including advanced options', async ({ page }) => {
-    await click(page, 'Sign In');
-    await expect(page.getByRole('heading', { name: 'Login to Workspace' })).toBeVisible({ timeout: 30_000 });
+    await pressEntry(page, 'sign-in-button');
+    await expect(page.getByRole('heading', { name: 'Sign in', exact: true })).toBeVisible({ timeout: 30_000 });
     await expectNoHorizontalOverflow(page, 'login');
 
-    const advanced = page.getByRole('button', { name: /Advanced Options/i });
+    const advanced = page.getByRole('button', { name: /Advanced options/i });
     if (await advanced.isVisible().catch(() => false)) {
       await advanced.click({ force: true });
       // The passkey-enrol switch, or -- where WebAuthn cannot run on this page --
@@ -352,7 +363,7 @@ test.describe('Responsive layout at 375px', () => {
   });
 
   test('manage accounts dialog fits the viewport', async ({ page }) => {
-    await click(page, 'Manage Accounts');
+    await pressEntry(page, 'manage-accounts-button');
     await expect(page.locator('[role="dialog"]').first()).toBeVisible({ timeout: 30_000 });
     await expectNoHorizontalOverflow(page, 'manage-accounts');
   });
@@ -478,16 +489,18 @@ test.describe.serial('Responsive workspace at 375px', () => {
     await expectNoHorizontalOverflow(page, 'workspace/sidebar-closed');
   });
 
-  test('settings modal fits the viewport', async () => {
-    await pressAccountMenuItem(page, 'account-menu-settings');
-    await expect(page.locator('[role="dialog"]').first()).toBeVisible({ timeout: 30_000 });
+  test('settings fit the viewport', async () => {
+    // A page, not a pop-up. Below 768px its list and the open section take
+    // turns, so both are measured: the section the menu lands on, then the list.
+    await openSettings(page, 'profile');
+    await expectNoHorizontalOverflow(page, 'settings/profile');
+    // Privacy is dense with switches, which is where a sub-24px control is
+    // most likely to hide.
+    await showSettingsSection(page, 'privacy');
+    await expectNoHorizontalOverflow(page, 'settings/privacy');
+    await expectNoSmallTapTargets(page, 'settings/privacy');
 
-    await expectNoHorizontalOverflow(page, 'settings');
-    // Settings is dense with switches and icon buttons, which is where a
-    // sub-24px control is most likely to hide.
-    await expectNoSmallTapTargets(page, 'settings');
-
-    await page.keyboard.press('Escape');
+    await leaveSettings(page);
   });
 
   test('user directory fits the viewport', async () => {
@@ -495,7 +508,7 @@ test.describe.serial('Responsive workspace at 375px', () => {
       window.history.pushState({}, '', '/directory');
       window.dispatchEvent(new PopStateEvent('popstate'));
     });
-    await expect(page.getByRole('heading', { name: 'User Directory' })).toBeVisible({ timeout: 30_000 });
+    await expect(page.getByRole('heading', { name: 'User directory' })).toBeVisible({ timeout: 30_000 });
 
     await expectNoHorizontalOverflow(page, 'directory');
     // Rows of per-user actions — the shape that produced the 16px controls
@@ -712,25 +725,16 @@ test.describe.serial('Responsive theme editor at 375px', () => {
     // The workspace keeps streaming data in after it first renders, and a
     // re-render dismisses an open Radix dropdown, so opening the menu is
     // retried rather than clicked once and waited on.
-    await pressAccountMenuItem(page, 'account-menu-settings');
+    // Settings is a page; the workspace's theme is in its Appearance section.
+    // The helper waits for the section's own pane, so nothing is clicked before
+    // it has mounted.
+    const appearance = await openSettings(page, 'appearance');
 
-    // Wait for the dialog, do not assume it. Clicking the tab straight after
-    // the menu item raced the modal mounting: the click landed on nothing and
-    // then waited out the whole hook timeout with no useful diagnosis.
-    await expect(page.locator('[role="dialog"]').first()).toBeVisible({ timeout: 30_000 });
-    // A settle, not a poll. Retrying the tab click instead re-clicks the avatar
-    // path underneath and ends up dismissing the settings dialog entirely — the
-    // run finished with no dialog at all. The dialog reports visible the moment
-    // its open animation starts, and a click that lands before Radix has
-    // mounted the panel activates nothing.
-    await page.waitForTimeout(2_000);
-
-    const openEditor = page.getByTestId('open-workspace-appearance');
-    await page.getByRole('tab', { name: /^theme$/i }).click({ force: true });
+    const openEditor = appearance.getByTestId('open-workspace-appearance');
     await expect(openEditor).toBeVisible({ timeout: 30_000 });
 
-    // The settings modal scrolls its own body, and at this width the appearance
-    // section sits below the fold, so the click needs it laid out on screen.
+    // The section scrolls, and at this width the workspace's theme sits below
+    // the fold, so the click needs it laid out on screen.
     await openEditor.scrollIntoViewIfNeeded();
     await openEditor.click();
     await expect(page.getByTestId('workspace-appearance-modal')).toBeVisible({ timeout: 30_000 });

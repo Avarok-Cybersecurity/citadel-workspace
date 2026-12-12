@@ -19,16 +19,17 @@
 //! each read (requests/file/read_pulled.rs).
 
 use crate::kernel::conversations::kv::ConversationKv;
+use crate::kernel::files::AgentFiles;
+use crate::kernel::handover::THIS_AGENT;
 use crate::kernel::pulled_files::PulledFileHook;
-use crate::kernel::pulled_reads::{PulledKey, Retention};
-use crate::kernel::received_files;
-use crate::kernel::requests::file::file_identity::{identify, FileIdentity};
+use crate::kernel::pulled_reads::{PulledKey, Recorded, Retention};
+use crate::kernel::received_files::{self, Found};
 use crate::kernel::Connection;
+use citadel_internal_service_types::{LeaseHolder, ObjectId};
 use citadel_sdk::logging::warn;
 use citadel_sdk::prelude::Ratchet;
 use parking_lot::RwLock;
 use std::collections::HashMap;
-use std::path::Path;
 use std::sync::Arc;
 use web_time::{Instant, SystemTime, UNIX_EPOCH};
 
@@ -36,25 +37,21 @@ use web_time::{Instant, SystemTime, UNIX_EPOCH};
 /// (that is the account's store), so evicting from it loses nothing.
 pub(crate) const MAX_CACHED_RECEIVED: usize = 256;
 
-/// Records `saved` on `cid`'s session under `key`, with the file's identity now.
-/// A file that is no longer a regular file records nothing.
+/// Records `file` on `cid`'s session under `key`.
 pub(crate) fn record_saved<R: Ratchet>(
     connections: &RwLock<HashMap<u64, Connection<R>>>,
     cid: u64,
     key: PulledKey,
-    saved: &Path,
+    file: Recorded,
     retention: Retention,
     now: Instant,
 ) {
-    let Some(identity) = identify(saved) else {
-        return;
-    };
     if let Some(conn) = connections.write().get_mut(&cid) {
         let table = match retention {
             Retention::PullWindow => &mut conn.pulled_reads,
             Retention::Session => &mut conn.received_reads,
         };
-        table.record(key, saved.to_path_buf(), identity, retention, now);
+        table.record(key, file, retention, now);
     }
 }
 
@@ -64,52 +61,54 @@ fn unix_secs() -> u64 {
         .map_or(0, |d| d.as_secs())
 }
 
-/// The tick task's hook for an accepted chat transfer from `peer_cid`.
+/// The tick task's hook for `transfer`, an accepted chat file from `peer_cid`.
 pub(crate) fn on_received<R: Ratchet>(
     connections: Arc<RwLock<HashMap<u64, Connection<R>>>>,
+    files: Arc<dyn AgentFiles>,
     store: Arc<dyn ConversationKv>,
     cid: u64,
     peer_cid: u64,
+    transfer: ObjectId,
 ) -> PulledFileHook {
     Box::new(move |info| {
-        let saved = info.file_path.clone();
-        let key = PulledKey {
-            peer_cid: Some(peer_cid),
-            virtual_directory: saved.clone(),
-        };
-        record_saved(
-            &connections,
-            cid,
-            key,
-            &saved,
-            Retention::Session,
-            info.picked_at,
-        );
-        let Some(identity) = identify(&saved) else {
-            return;
-        };
-        crate::rt::spawn(async move {
-            let on_disk = |p: &Path| p.is_file();
-            if let Err(e) = received_files::record(
-                store.as_ref(),
-                peer_cid,
-                &saved,
+        Box::pin(async move {
+            let saved = info.file_path;
+            // A file that is no longer a regular file records nothing.
+            let Some(identity) = files.identify(&saved).await else {
+                return;
+            };
+            let key = PulledKey {
+                peer_cid: Some(peer_cid),
+                virtual_directory: saved.clone(),
+                transfer: Some(transfer),
+            };
+            let file = Recorded {
+                saved,
                 identity,
-                unix_secs(),
-                &on_disk,
-            )
-            .await
-            {
-                warn!(target: "citadel", "received file {saved:?} for {cid} is readable this session only: {e}");
+                transfer: Some(transfer),
+            };
+            // Found by its transfer, and by its path alone for a page that does not say.
+            for key in [key.of_pull(), key] {
+                let (file, at) = (file.clone(), info.picked_at);
+                record_saved(&connections, cid, key, file, Retention::Session, at);
             }
-        });
+            crate::rt::spawn(async move {
+                let (now, saved) = (unix_secs(), file.saved.clone());
+                let store = store.as_ref();
+                let recorded =
+                    received_files::record(store, THIS_AGENT, peer_cid, file, now, &*files);
+                if let Err(e) = recorded.await {
+                    warn!(target: "citadel", "received file {saved:?} for {cid} is readable this session only: {e}");
+                }
+            });
+        })
     })
 }
 
 /// The sessions' received tables, as `resolve` reads and fills them.
 pub(crate) trait ReceivedTables: Send + Sync {
     fn holds(&self, cid: u64, key: &PulledKey) -> bool;
-    fn load(&self, cid: u64, key: &PulledKey, identity: FileIdentity) -> Result<(), String>;
+    fn load(&self, cid: u64, key: &PulledKey, file: Recorded) -> Result<(), String>;
 }
 
 impl<R: Ratchet> ReceivedTables for RwLock<HashMap<u64, Connection<R>>> {
@@ -119,38 +118,63 @@ impl<R: Ratchet> ReceivedTables for RwLock<HashMap<u64, Connection<R>>> {
             .is_some_and(|conn| conn.received_reads.holds(key))
     }
 
-    fn load(&self, cid: u64, key: &PulledKey, identity: FileIdentity) -> Result<(), String> {
+    fn load(&self, cid: u64, key: &PulledKey, file: Recorded) -> Result<(), String> {
         let mut lock = self.write();
         let conn = lock
             .get_mut(&cid)
             .ok_or_else(|| "read: Server Connection Not Found".to_string())?;
         if !conn.received_reads.holds(key) {
-            let saved = key.virtual_directory.clone();
-            let now = Instant::now();
             conn.received_reads
-                .record(key.clone(), saved, identity, Retention::Session, now);
+                .record(key.clone(), file, Retention::Session, Instant::now());
         }
         Ok(())
     }
 }
 
+/// Whether a received file may be read by the agent that was asked.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Resolved {
+    /// It is in the session's received table.
+    Here,
+    /// The device's other agent has it.
+    With(LeaseHolder),
+    /// The account never received it.
+    Never,
+}
+
+/// What a person is told of a file that `holder`, and not the agent they use now, has.
+pub(crate) fn held_elsewhere(holder: LeaseHolder) -> &'static str {
+    match holder {
+        LeaseHolder::InstalledAgent => {
+            "This file is on this computer with the Citadel Agent. Start the agent to open it."
+        }
+        LeaseHolder::InPageAgent => {
+            "This file is still in the browser it was received in. It is moved to the Citadel \
+             Agent when that browser has Citadel open."
+        }
+    }
+}
+
 /// Makes `key` readable from `cid`'s received table, loading it from the account's store
-/// when the session has not seen it (the agent restarted since). Ok(false): never received.
+/// when the session has not seen it (the agent restarted since).
 pub(crate) async fn resolve(
     tables: &dyn ReceivedTables,
     store: &dyn ConversationKv,
+    me: LeaseHolder,
     cid: u64,
     key: &PulledKey,
-) -> Result<bool, String> {
+) -> Result<Resolved, String> {
     if tables.holds(cid, key) {
-        return Ok(true);
+        return Ok(Resolved::Here);
     }
     let Some(sender) = key.peer_cid else {
-        return Ok(false);
+        return Ok(Resolved::Never);
     };
-    match received_files::lookup(store, sender, &key.virtual_directory).await? {
-        Some(identity) => tables.load(cid, key, identity).map(|()| true),
-        None => Ok(false),
+    let at = &key.virtual_directory;
+    match received_files::lookup(store, me, sender, at, key.transfer).await? {
+        Found::Here(file) => tables.load(cid, key, file).map(|()| Resolved::Here),
+        Found::With(holder) => Ok(Resolved::With(holder)),
+        Found::Never => Ok(Resolved::Never),
     }
 }
 

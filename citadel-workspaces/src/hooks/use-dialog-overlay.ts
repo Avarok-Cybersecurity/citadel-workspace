@@ -38,6 +38,7 @@ export interface DialogOverlayProps {
   'aria-modal'?: boolean;
   'aria-label'?: string;
   tabIndex?: number;
+  'data-surface-overlay'?: '';
 }
 
 export interface DialogOverlay<T extends HTMLElement> {
@@ -116,6 +117,8 @@ export function useDialogOverlay<T extends HTMLElement = HTMLDivElement>({
       'aria-modal': true,
       'aria-label': label,
       tabIndex: -1,
+      // styles/material.css draws each card inside the overlay as a floating layer.
+      'data-surface-overlay': '',
     } : {},
   };
 }

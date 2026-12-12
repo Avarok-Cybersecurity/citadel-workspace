@@ -52,7 +52,7 @@ export function KickConfirmDialog({
             disabled={isKicking}
             className="bg-destructive hover:bg-destructive/90 text-destructive-foreground"
           >
-            {isKicking ? 'Kicking...' : 'Kick Member'}
+            {isKicking ? 'Kicking...' : 'Kick member'}
           </AlertDialogAction>
         </AlertDialogFooter>
       </AlertDialogContent>

@@ -52,8 +52,8 @@ export function callFailureDetail(reason: string | null): CallFailureDetail {
   if (NO_MEDIA_PATH.test(raw)) {
     return {
       detail:
-        'A direct media connection could not be opened. This often clears on its own — ' +
-        'try the call again in a moment. If it keeps happening, a firewall or VPN may be ' +
+        'A direct media connection could not be opened. This often clears on its own. ' +
+        'Try the call again in a moment. If it keeps happening, a firewall or VPN may be ' +
         'blocking direct connections.',
       raw,
       recognised: true,

@@ -40,7 +40,7 @@ describe('the scope choices', () => {
 
   it('a page install needs authority over that page; control: the page grant suffices', () => {
     const noNode: Authority = holding(['AppInstallScoped', `UpdateNodeSettings@${ROOT}`]);
-    expect(scopeOption('node', ctx({ authority: noNode })).reason).toContain('Update office and room settings');
+    expect(scopeOption('node', ctx({ authority: noNode })).reason).toContain('Update space settings');
     expect(scopeOption('node', ctx({ authority: holding(['AppInstallScoped', 'UpdateNodeSettings@n-1']) })).enabled).toBe(true);
   });
 

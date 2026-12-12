@@ -1,11 +1,11 @@
 /**
- * The sidebar's Admin rows, and "Plan & billing" as they open it. The dialog's session request is
+ * The workspace menu's admin rows (as an administrator of a hosted workspace sees them), and "Plan & billing" as they open it. The dialog's session request is
  * refused (as the server refuses a member without EditWorkspaceConfig), so pressing "Manage
  * subscription" shows the claim-code form; no new tab is opened (`openTab` answers as a popup
  * blocker would) and the control plane is never reached: these scenarios measure layout.
  */
-import { SidebarProvider } from '@/components/ui/sidebar';
-import { AdminSettingsMenu } from '@/components/layout/sidebar/AdminSettingsMenu';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
+import { AdminRows } from '@/components/layout/sidebar/AdminMenuRows';
 import { ManageSubscriptionDialog } from '@/components/layout/sidebar/ManageSubscriptionDialog';
 import { createControlPlane } from '@/lib/onboarding/control-plane-client';
 
@@ -15,11 +15,10 @@ const REFUSED = () => Promise.reject(new Error("Permission denied: EditWorkspace
 
 export const BILLING_SCENARIOS = {
   'admin-settings-menu': () => (
-    <SidebarProvider>
-      <div className="w-64 bg-sidebar" data-testid="admin-settings-menu">
-        <AdminSettingsMenu canEditWorkspace offersBilling onWorkspaceSettings={NOOP} onRolePermissions={NOOP} onBilling={NOOP} />
-      </div>
-    </SidebarProvider>
+    <DropdownMenu open>
+      <DropdownMenuTrigger className="m-4 min-h-[44px] rounded-md border px-3">Workspace</DropdownMenuTrigger>
+      <DropdownMenuContent align="start" className="w-64" data-testid="admin-settings-menu"><AdminRows canEditWorkspace offersBilling onAsk={NOOP} /></DropdownMenuContent>
+    </DropdownMenu>
   ),
   'plan-and-billing': () => (
     <ManageSubscriptionDialog

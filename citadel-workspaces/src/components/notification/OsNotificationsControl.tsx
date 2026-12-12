@@ -2,12 +2,15 @@
  * Whether Citadel's notices can reach this device's notification centre, and what to do about it:
  * allow them (a click, so the browser will ask), how to unblock them, or, once allowed, a test
  * notification and what the browser said became of it (os-test-notification.ts). Shown in the
- * Calendar's notification settings, and in the bell once a notice meant for the system was held.
+ * Calendar's notification settings, and in the bell until they are allowed.
  */
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { sendTestNotification, type TestOutcome } from '@/lib/notification-service/os-test-notification';
 import type { OsPermission } from '@/lib/notification-service/os-decision';
+import { CANNOT_ASK, TURN_ON } from '@/lib/notification-ask/copy';
+import type { TurnedOn } from '@/lib/notification-ask/turn-on';
+import { NotificationHelp } from '@/components/notification-ask/NotificationHelp';
 
 const SYSTEM_SETTINGS: string = "your system's notification settings for this browser (on a Mac: System Settings → Notifications → your browser), and Focus";
 
@@ -24,7 +27,7 @@ const ACTION: string = 'min-h-[44px] self-start';
 export interface OsNotificationsControlProps {
   permission: OsPermission;
   /** Call from a click handler only. */
-  ask: () => Promise<OsPermission>;
+  ask: () => Promise<TurnedOn>;
 }
 
 export function OsNotificationsControl({ permission, ask }: OsNotificationsControlProps): JSX.Element {
@@ -35,18 +38,14 @@ export function OsNotificationsControl({ permission, ask }: OsNotificationsContr
   };
   return (
     <div className="flex min-w-0 flex-col gap-2" data-testid="os-notifications-control" data-permission={permission}>
-      {permission === 'unsupported' && <p className={NOTE}>This browser shows no system notifications, so they appear in the bell only.</p>}
+      {permission === 'unsupported' && <p className={NOTE}>{CANNOT_ASK.unsupported}</p>}
       {permission === 'default' && (
         <>
           <p className={NOTE}>Notifications are not allowed on this device yet, so they appear in the bell only.</p>
-          <Button type="button" className={ACTION} onClick={(): void => { void ask(); }}>Allow notifications</Button>
+          <Button type="button" className={ACTION} onClick={(): void => { void ask(); }}>{TURN_ON}</Button>
         </>
       )}
-      {permission === 'denied' && (
-        <p className={NOTE} role="alert">
-          Your browser blocks notifications from this site, so they appear in the bell only. Allow them in this site&apos;s settings (the icon beside the address), then come back to this window.
-        </p>
-      )}
+      {permission === 'denied' && <div role="alert"><NotificationHelp why="blocked" /></div>}
       {permission === 'granted' && (
         <>
           <p className={NOTE}>Notifications are allowed on this device.</p>

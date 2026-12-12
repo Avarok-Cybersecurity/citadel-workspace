@@ -35,7 +35,7 @@
             const path_to_root = "../";
             const default_light_theme = "rust";
             const default_dark_theme = "ayu";
-            window.path_to_searchindex_js = "../searchindex-3acaf80f.js";
+            window.path_to_searchindex_js = "../searchindex-f0e38568.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="../toc-a7873e91.js"></script>
@@ -184,9 +184,9 @@
 <h2 id="signal-system-overview"><a class="header" href="#signal-system-overview">Signal System Overview</a></h2>
 <p>The signal system enables event-driven communication across the domain hierarchy. This is critical for:</p>
 <ul>
-<li><strong>Incident escalation</strong> (Room → Office → Workspace)</li>
-<li><strong>Command delegation</strong> (Workspace → Office → Room)</li>
-<li><strong>Cross-domain coordination</strong> (Sibling offices/rooms)</li>
+<li><strong>Incident escalation</strong> (Space → parent space → Workspace)</li>
+<li><strong>Command delegation</strong> (Workspace → Space → spaces inside it)</li>
+<li><strong>Cross-domain coordination</strong> (Sibling spaces)</li>
 <li><strong>Audit trails</strong> (All signals logged)</li>
 </ul>
 <pre><code>┌─────────────────────────────────────────────────────────────────────────────┐
@@ -201,23 +201,23 @@
 │   └──────┬───────┘    Signal      └──────┬───────┘                         │
 │          │                               │                                  │
 │   ┌──────┴───────┐    Queued      ┌──────▼───────┐    Command              │
-│   │   Office A   │ ◄─ for ─────── │   Office A   │                         │
+│   │   Space A    │ ◄─ for ─────── │   Space A    │                         │
 │   │   Manager    │   Review       │   Manager    │                         │
 │   └──────┬───────┘                └──────┬───────┘                         │
 │          │                               │                                  │
 │   ┌──────┴───────┐    Signal      ┌──────▼───────┐    Delegated            │
-│   │   Room A1    │ ◄─ Origin ──── │   Room A1    │ ◄─ Task                 │
+│   │   Space A1   │ ◄─ Origin ──── │   Space A1   │ ◄─ Task                 │
 │   │   (Issue!)   │                │   (Execute)  │                         │
 │   └──────────────┘                └──────────────┘                         │
 │                                                                             │
 │   SIBLING (Coordination)           BROADCAST (Announcement)                 │
 │                                                                             │
 │   ┌──────────────┐                 ┌──────────────┐                         │
-│   │   Office A   │ ◄───────────── │  Workspace   │ ────► All Domains       │
+│   │   Space A    │ ◄───────────── │  Workspace   │ ────► All Domains       │
 │   └──────────────┘    Sibling     └──────────────┘                         │
 │          │            Signal                                                │
 │   ┌──────▼───────┐                                                          │
-│   │   Office B   │                                                          │
+│   │   Space B    │                                                          │
 │   └──────────────┘                                                          │
 │                                                                             │
 └─────────────────────────────────────────────────────────────────────────────┘
@@ -393,7 +393,7 @@ impl SignalRouter {
 <span class="boring">}</span></code></pre>
 <h2 id="signal-patterns-for-common-use-cases"><a class="header" href="#signal-patterns-for-common-use-cases">Signal Patterns for Common Use Cases</a></h2>
 <h3 id="incident-escalation"><a class="header" href="#incident-escalation">Incident Escalation</a></h3>
-<pre><code class="language-typescript">// Room-level: Server alert detected
+<pre><code class="language-typescript">// In a space: Server alert detected
 signals.emit({
   type: "infrastructure.alert",
   payload: {
@@ -430,11 +430,11 @@ signals.emit({
   }
 });
 
-// Propagate downward to relevant rooms
+// Propagate downward to relevant spaces
 signals.propagate(signal, "down", {
   stopAt: ["room-staging"],  // Don't propagate to staging
   transform: (signal, domain) =&gt; {
-    // Only propagate to rooms with deployment capability
+    // Only propagate to spaces with deployment capability
     if (domain.metadata.has_deployment_plugin) {
       return signal;
     }
@@ -442,8 +442,8 @@ signals.propagate(signal, "down", {
   }
 });
 </code></pre>
-<h3 id="cross-office-coordination"><a class="header" href="#cross-office-coordination">Cross-Office Coordination</a></h3>
-<pre><code class="language-typescript">// Engineering office signals to QA office
+<h3 id="coordination-between-spaces"><a class="header" href="#coordination-between-spaces">Coordination Between Spaces</a></h3>
+<pre><code class="language-typescript">// The Engineering space signals to the QA space
 signals.propagate({
   type: "build.ready-for-qa",
   payload: {

@@ -1,13 +1,15 @@
 /**
  * The page's side of system notifications (OsNotificationsControl.tsx, BellOsPrompt.tsx): the
- * bell says nothing until a notice for this device was held; then it offers "Allow notifications",
- * whose click is the only place the browser is asked. Blocked, it says how to unblock and offers
+ * bell offers "Turn on notifications" for as long as they are not on, and only that click asks the
+ * browser. Blocked, it says how to unblock and offers
  * no button that cannot work. Allowed, a test notification reports what the browser said: shown,
  * or not, with where to look on the system. Over a fake Notification API (CI cannot drive the OS).
  */
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { heldForTheOs } from '@/lib/notification-service/os-permission';
+import { noticesHeard } from '@/lib/agent-conversations/capabilities';
+import { agentMode } from '@/lib/mobile-onboarding/agent-mode';
 import { installFakeNotificationApi, type FakeNotificationApi } from '@/lib/notification-service/__tests__/fake-notification-api';
 import { BellOsPrompt } from '../BellOsPrompt';
 import { OsNotificationsControl } from '../OsNotificationsControl';
@@ -21,12 +23,18 @@ function Settings(): JSX.Element {
 afterEach(() => { vi.unstubAllGlobals(); act(() => heldForTheOs.set(false)); });
 
 describe('the bell', () => {
-  it('says nothing about system notifications until a notice for this device was held', () => {
+  it('offers it before anything was missed, so "Not now" up front is never the last chance', () => {
     installFakeNotificationApi('default');
     render(<BellOsPrompt />);
-    expect(screen.queryByTestId('os-notifications-control')).toBeNull();
-    act(() => heldForTheOs.set(true));
-    expect(screen.getByRole('button', { name: 'Allow notifications' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Turn on notifications' })).toBeTruthy();
+  });
+
+  it('says nothing to a member whose installed agent already shows them', () => {
+    installFakeNotificationApi('default');
+    act(() => { agentMode.set('loopback'); noticesHeard.set(true); });
+    render(<BellOsPrompt />);
+    expect(screen.queryByRole('region')).toBeNull();
+    act(() => { agentMode.set('undecided'); noticesHeard.set(false); });
   });
 
   it('asks the browser on the click, and goes quiet once allowed', async () => {
@@ -34,7 +42,7 @@ describe('the bell', () => {
     act(() => heldForTheOs.set(true));
     render(<BellOsPrompt />);
     expect(api.asked()).toBe(0);
-    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Allow notifications' })); });
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Turn on notifications' })); });
     expect(api.asked()).toBe(1);
     expect(screen.queryByTestId('os-notifications-control')).toBeNull();
   });
@@ -44,9 +52,9 @@ describe('the bell', () => {
     api.answer = 'denied';
     act(() => heldForTheOs.set(true));
     render(<BellOsPrompt />);
-    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Allow notifications' })); });
-    expect(screen.getByRole('alert').textContent).toMatch(/blocks notifications from this site.*site's settings/);
-    expect(screen.queryByRole('button', { name: 'Allow notifications' })).toBeNull();
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Turn on notifications' })); });
+    expect(screen.getByTestId('notification-help').textContent).toMatch(/blocking notifications from Citadel.*Come back to this window/);
+    expect(screen.queryByRole('button', { name: 'Turn on notifications' })).toBeNull();
   });
 });
 

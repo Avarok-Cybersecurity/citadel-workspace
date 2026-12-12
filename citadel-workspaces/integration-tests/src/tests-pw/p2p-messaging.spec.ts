@@ -22,6 +22,7 @@ import {
     sleep, isHeaded,} from '../lib/index.js';
 import { config, isCI } from '../lib/config.js';
 import { chromiumLaunchEnv } from '../lib/chromium-env.js';
+import { openChatMenu } from '../lib/chat-menu.js';
 
 /* ── Shared state ── */
 
@@ -223,7 +224,8 @@ test.describe.serial('P2P Messaging', () => {
     // Runs before the clear test, which empties the transcript on purpose.
     test('the stats tab counts real messages', async () => {
         const page = sessionA.page;
-        await page.getByTestId('chat-settings-button').click({ force: true });
+        await openChatMenu(page);
+        await page.getByTestId('chat-settings-button').click();
         const statsTab = page.getByTestId('tab-stats');
         await expect(statsTab).toBeEnabled({ timeout: 10_000 });
         await statsTab.click({ force: true });
@@ -250,7 +252,8 @@ test.describe.serial('P2P Messaging', () => {
         await sendMessage(page, sessionA.username, doomed);
         await expect(page.getByText(doomed, { exact: false }).first()).toBeVisible({ timeout: 30_000 });
 
-        await page.getByTestId('chat-settings-button').click({ force: true });
+        await openChatMenu(page);
+        await page.getByTestId('chat-settings-button').click();
         // The control lives in the Advanced tab, which is not the default one.
         await page.getByTestId('tab-advanced').click({ force: true });
         // `force` gets past the panel's own scrim; the wait is what stops the

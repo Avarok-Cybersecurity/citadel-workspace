@@ -43,9 +43,9 @@ const refuse = (reason: string): ReadBinding => ({ kind: 'unreadable', reason })
 /** The first field `value` has beyond `known`, or the first of `known` it lacks; null when exact. */
 function fieldProblem(value: Record<string, unknown>, known: readonly string[], part: 'record' | 'record’s payload'): string | null {
   const extra: string | undefined = Object.keys(value).find((k: string): boolean => !known.includes(k));
-  if (extra !== undefined) return `This node's app ${part} has a field this version of Citadel does not read: “${extra}”.`;
+  if (extra !== undefined) return `This space's app ${part} has a field this version of Citadel does not read: “${extra}”.`;
   const missing: string | undefined = known.find((k: string): boolean => !Object.hasOwn(value, k));
-  return missing === undefined ? null : `This node's app ${part} has no “${missing}”.`;
+  return missing === undefined ? null : `This space's app ${part} has no “${missing}”.`;
 }
 
 function readDocument(payload: Record<string, unknown>): ReadBinding {
@@ -53,29 +53,29 @@ function readDocument(payload: Record<string, unknown>): ReadBinding {
   if (problem !== null) return refuse(problem);
   return isCitadelAppId(payload.app)
     ? { kind: 'document', app: payload.app }
-    : refuse(`This node names an app this version of Citadel does not know: ${String(payload.app)}.`);
+    : refuse(`This space names an app this version of Citadel does not know: ${String(payload.app)}.`);
 }
 
 function readPage(payload: Record<string, unknown>): ReadBinding {
   const problem: string | null = fieldProblem(payload, ['app', 'install_id'], 'record’s payload');
   if (problem !== null) return refuse(problem);
   const { app, install_id: installId } = payload;
-  if (isCitadelAppId(app)) return refuse(`This node's page names “${app}”, which is a Citadel document app, not an installed app.`);
-  if (typeof app !== 'string' || !isAppId(app)) return refuse(`This node's page names “${String(app)}”, which is not an app id.`);
-  if (!isInstallId(installId)) return refuse('This node\'s page names no install it could open.');
+  if (isCitadelAppId(app)) return refuse(`This space's page names “${app}”, which is a Citadel document app, not an installed app.`);
+  if (typeof app !== 'string' || !isAppId(app)) return refuse(`This space's page names “${String(app)}”, which is not an app id.`);
+  if (!isInstallId(installId)) return refuse('This space\'s page names no install it could open.');
   return { kind: 'installed', app, installId };
 }
 
 /** The value under `citadel_app`, read; never throws. */
 export function readNodeAppEnvelope(envelope: unknown): ReadBinding {
-  if (!isRecord(envelope)) return refuse('This node\'s app record is not an object.');
+  if (!isRecord(envelope)) return refuse('This space\'s app record is not an object.');
   const problem: string | null = fieldProblem(envelope, ['v', 'kind', 'payload'], 'record');
   if (problem !== null) return refuse(problem);
   const { v, kind, payload } = envelope;
   if (v !== NODE_APP_DOCUMENT_VERSION && v !== NODE_APP_PAGE_VERSION) {
-    return refuse(`This node's app record is version ${String(v)}; this version of Citadel reads versions ${NODE_APP_DOCUMENT_VERSION} and ${NODE_APP_PAGE_VERSION}.`);
+    return refuse(`This space's app record is version ${String(v)}; this version of Citadel reads versions ${NODE_APP_DOCUMENT_VERSION} and ${NODE_APP_PAGE_VERSION}.`);
   }
-  if (kind !== NODE_APP_KIND) return refuse(`This node's app record has kind ${String(kind)}.`);
-  if (!isRecord(payload)) return refuse('This node\'s app record has no payload object.');
+  if (kind !== NODE_APP_KIND) return refuse(`This space's app record has kind ${String(kind)}.`);
+  if (!isRecord(payload)) return refuse('This space\'s app record has no payload object.');
   return v === NODE_APP_DOCUMENT_VERSION ? readDocument(payload) : readPage(payload);
 }

@@ -36,6 +36,8 @@ export type ChannelMessageType =
   | 'notices-heard'
   // How the leader runs the agent (installed or in-page); see agent-mode-relay.ts.
   | 'agent-mode'
+  // Which conversations this browser still keeps; see kept-history-relay.ts.
+  | 'kept-history'
   // A follower's encoded media frame for the leader's socket; see media-frame-relay.ts.
   | 'media-frame-out'
   // Call coordination between tabs, put on the receiving tab's bus unchanged;

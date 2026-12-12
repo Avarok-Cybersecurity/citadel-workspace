@@ -10,12 +10,13 @@ export interface StorageProbeSurface {
     /** `navigator.storage.getDirectory`, absent where OPFS is. */
     getDirectory?: () => Promise<{
         getFileHandle(name: string, options: { create: boolean }): Promise<{ createWritable?: () => Promise<{ close(): Promise<void> }> }>;
+        getDirectoryHandle(name: string): Promise<unknown>;
         removeEntry(name: string): Promise<void>;
     }>;
 }
 
 /** What the probe needs of `indexedDB`: present or not. */
-export type IndexedDbSurface = { open(name: string): unknown } | undefined;
+export type IndexedDbSurface = { open(name: string): unknown; databases?: () => Promise<{ name?: string }[]> } | undefined;
 
 const PROBE_FILE = '.citadel-agent-store-probe';
 
@@ -32,6 +33,32 @@ export async function probeAgentStore(
     if (await opfsWritable(storage)) return { kind: 'opfs', root: name };
     if (indexedDb !== undefined && typeof indexedDb.open === 'function') return { kind: 'indexeddb', database: name };
     return null;
+}
+
+/**
+ * Whether an agent of this browser ever kept anything in `store`, without starting one. A browser
+ * that cannot say is taken to have: the agent then reads the store itself.
+ */
+export async function agentStoreExists(
+    store: AgentStoreChoice,
+    storage: StorageProbeSurface | undefined,
+    indexedDb: IndexedDbSurface,
+): Promise<boolean> {
+    switch (store.kind) {
+        case 'in_memory':
+            return false;
+        case 'indexeddb': {
+            if (typeof indexedDb?.databases !== 'function') return true;
+            return (await indexedDb.databases()).some((database) => database.name === store.database);
+        }
+        case 'opfs':
+            try {
+                await (await storage?.getDirectory?.())?.getDirectoryHandle(store.root);
+                return true;
+            } catch (error) {
+                return !(error instanceof Error && error.name === 'NotFoundError');
+            }
+    }
 }
 
 async function opfsWritable(storage: StorageProbeSurface | undefined): Promise<boolean> {

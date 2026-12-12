@@ -24,7 +24,7 @@
 │  1.3 Plugin Handle (Level 0-1 only)                                          │
 │      □ Implement basic PluginHandle interface                                │
 │      □ UIHandle: registerComponent, onEvent, getState                       │
-│      □ DataHandle: read-only workspace/office/room access                   │
+│      □ DataHandle: read-only workspace/space access                         │
 │      □ SignalHandle: subscribe only                                          │
 │                                                                             │
 │  1.4 Frontend Plugin Host                                                    │

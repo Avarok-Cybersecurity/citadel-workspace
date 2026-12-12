@@ -66,7 +66,7 @@ export function CreateRoleForm({ table, actor, busy, onCreate, onCancel }: Creat
             <SelectItem value={BOTTOM}>At the bottom</SelectItem>
           </SelectContent>
         </Select>
-        {anchor !== '' && position === null && <p className="text-xs text-destructive-emphasis" role="alert">There is no room there. Choose another place.</p>}
+        {anchor !== '' && position === null && <p className="text-xs text-destructive-emphasis" role="alert">No role can be placed there. Choose another place.</p>}
       </div>
       <fieldset className="space-y-3">
         <legend className="text-sm font-medium text-foreground">Starts with</legend>
@@ -75,7 +75,7 @@ export function CreateRoleForm({ table, actor, busy, onCreate, onCancel }: Creat
           if (offered.length === 0) return null;
           return (
             <div key={category} className="space-y-1">
-              <p className="text-xs font-semibold uppercase tracking-wider text-primary-accent">{category}</p>
+              <p className="text-xs font-semibold text-primary-accent">{category}</p>
               {offered.map((p: PermissionDefinition) => (
                 <label key={p.id} className="flex min-h-[32px] items-center gap-2 text-sm text-foreground/80">
                   <Checkbox checked={granted.has(p.id)} onCheckedChange={(on: boolean | 'indeterminate'): void => toggle(p.id, on === true)} aria-label={p.label} data-testid={`new-role-grant-${p.id}`} />

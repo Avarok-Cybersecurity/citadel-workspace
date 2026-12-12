@@ -13,7 +13,7 @@ import type { RoleChange, RolesResponse, WorkspaceRoles } from 'citadel-workspac
 import { WorkspaceContext } from '@/contexts/WorkspaceContext';
 import { eventEmitter } from '@/lib/event-emitter';
 import { resetRoles } from '@/lib/workspace-roles/roles-store';
-import { PermissionManagerModal } from '../PermissionManagerModal';
+import { PermissionManager } from '../PermissionManager';
 import { SEED, withDefault } from '@/test-utils/role-table';
 
 interface ApiDouble {
@@ -36,7 +36,7 @@ type ContextValue = React.ContextType<typeof WorkspaceContext>;
 
 async function openRolesAs(roleId: string): Promise<void> {
   const value: ContextValue = { state: { nodes: {}, currentUser: { id: 'me', username: 'me', name: 'Me', roleId } } } as unknown as ContextValue;
-  render(<WorkspaceContext.Provider value={value}><PermissionManagerModal isOpen onClose={() => undefined} /></WorkspaceContext.Provider>);
+  render(<WorkspaceContext.Provider value={value}><PermissionManager /></WorkspaceContext.Provider>);
   await screen.findByTestId('role-column-member');
   await userEvent.click(screen.getByTestId('role-tab-roles'));
 }

@@ -8,7 +8,7 @@ Citadel Workspaces should be:
 - **Bare-boned by default** — No plugins, minimal overhead, pure collaboration
 - **Infinitely extensible** — Plugins transform workspaces into anything: IDEs, dashboards, control centers
 - **Permission-first** — Every plugin capability is explicitly granted, never assumed
-- **Hierarchical** — Signals flow up and down the domain tree (Workspace ↔ Office ↔ Room)
+- **Hierarchical** — Signals flow up and down the domain tree (Workspace ↔ Space ↔ Space)
 
 ## Design Principles
 
@@ -27,7 +27,7 @@ Citadel Workspaces should be:
 │  WORKSPACE WITHOUT PLUGINS          │  WORKSPACE WITH PLUGINS               │
 ├─────────────────────────────────────┼───────────────────────────────────────┤
 │  • Basic P2P messaging              │  • In-browser IDE with compiler       │
-│  • Simple project management        │  • Real SSH access to Server Room A   │
+│  • Simple project management        │  • Real SSH access to Data Centre A   │
 │  • Text/MDX content                 │  • Live dashboard mirroring prod      │
 │  • Role-based permissions           │  • Automated incident escalation      │
 │                                     │  • Custom workflow automation         │

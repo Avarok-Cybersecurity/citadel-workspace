@@ -1,5 +1,5 @@
 /**
- * The directory's "Send Request" puts a PeerRegister on the wire -- through the
+ * The directory's "Send request" puts a PeerRegister on the wire -- through the
  * discovery dialog's own send, not a second path beside it.
  *
  * It sent through `sendPeerRegistration` directly, with the socket's CID and a
@@ -73,7 +73,7 @@ async function requestBob(): Promise<void> {
   render(<MemoryRouter><UserDirectory /></MemoryRouter>);
   const invite: HTMLElement[] = await screen.findAllByLabelText('Send a connection request to Bob');
   // Discovery resolves asynchronously; the page may send only once it has.
-  await waitFor((): void => { expect(titles()).toContain('Peers Discovered'); });
+  await waitFor((): void => { expect(titles()).toContain('Peers discovered'); });
   fireEvent.click(invite[0]);
   fireEvent.click(await screen.findByTestId('send-connection-request'));
 }
@@ -94,14 +94,14 @@ describe('a connection request from the directory', () => {
     // Registered for correlation, which only the shared path does.
     expect(typeof requestId).toBe('string');
     await waitFor((): void => { expect(screen.queryByTestId('send-connection-request')).toBeNull(); });
-    expect(titles()).toContain('Request Sent');
+    expect(titles()).toContain('Request sent');
   });
 
   it('keeps the dialog open and says so when the send fails', async () => {
     send.mockRejectedValue(new Error('socket closed'));
     await requestBob();
-    await waitFor((): void => { expect(titles()).toContain('Request Failed'); });
-    expect(titles()).not.toContain('Request Sent');
+    await waitFor((): void => { expect(titles()).toContain('Request failed'); });
+    expect(titles()).not.toContain('Request sent');
     expect(screen.getByTestId('send-connection-request')).toBeInTheDocument();
   });
 
@@ -114,20 +114,20 @@ describe('a connection request from the directory', () => {
 
   it('leaves a recorded request\'s refusal to PeerRefusalNotice: one toast per decline', async () => {
     await requestBob();
-    await waitFor((): void => { expect(titles()).toContain('Request Sent'); });
+    await waitFor((): void => { expect(titles()).toContain('Request sent'); });
     const requestId: string = (send.mock.calls[0] as unknown as [bigint, bigint, string, string])[3];
     eventEmitter.emit('websocket-message', { PeerRegisterFailure: { request_id: requestId, cid: 1n, message: 'The peer declined the request' } });
     await new Promise((r: (v: void) => void): void => { setTimeout(r, 20); });
-    expect(titles()).not.toContain('Request Failed');
+    expect(titles()).not.toContain('Request failed');
   });
 
   it('still says so itself when the store could not record the request', async () => {
     send.mockImplementation(async (): Promise<{ requestId: string; recorded: boolean }> => ({ requestId: 'request-1', recorded: false }));
     await requestBob();
-    await waitFor((): void => { expect(titles()).toContain('Request Sent'); });
+    await waitFor((): void => { expect(titles()).toContain('Request sent'); });
     const requestId: string = (send.mock.calls[0] as unknown as [bigint, bigint, string, string])[3];
     eventEmitter.emit('websocket-message', { PeerRegisterFailure: { request_id: requestId, cid: 1n, message: 'The peer declined the request' } });
-    await waitFor((): void => { expect(titles()).toContain('Request Failed'); });
+    await waitFor((): void => { expect(titles()).toContain('Request failed'); });
   });
 
   it('lists a non-contact the registry reports online under Online', async () => {

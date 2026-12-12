@@ -28,15 +28,16 @@ export function ManageAccountsButton(): JSX.Element {
   return (
     <>
       <Button
-        variant="outline"
+        variant="ghost"
         size="sm"
         ref={triggerRef}
         data-testid="manage-accounts-button"
-        className="min-h-[44px] gap-2 border-primary-accent text-primary-accent hover:bg-primary-accent/20"
+        // The quietest of the first screen's actions: plain text, a full 44px target.
+        className="min-h-[44px] gap-2 px-[8px] text-[13px] font-medium text-muted-foreground hover:bg-transparent hover:text-foreground"
         onClick={() => setDialogOpen(true)}
       >
-        <Users className="h-4 w-4" />
-        Manage Accounts
+        <Users className="h-4 w-4" aria-hidden="true" />
+        Manage accounts
       </Button>
       
       <AccountManagementDialog

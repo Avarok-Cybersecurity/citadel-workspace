@@ -95,7 +95,7 @@ async function eventsAt(ports: CalendarPorts, below: string): Promise<{ author: 
 /** `chain`: this node, then its ancestors. `below`: its descendants, as tree-walk.ts reads them. */
 export async function readUpPulled(ports: CalendarPorts, engine: CalendarEngine, chain: readonly string[], below: readonly string[]): Promise<PropagatedRead> {
   const node: string | undefined = chain[0];
-  if (node === undefined) throw new Error('an up-pull needs the node it reads for');
+  if (node === undefined) throw new Error('an up-pull needs the space it reads for');
   const { targets, truncated } = engine.upPullTargets([...below]);
   const entries: CalendarEntry[] = [];
   let unreadable: number = 0;

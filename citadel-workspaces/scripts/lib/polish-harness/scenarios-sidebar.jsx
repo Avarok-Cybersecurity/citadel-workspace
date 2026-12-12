@@ -20,7 +20,7 @@ const SCHEMA = {
   entity_type_configs: [
     config('Workspace', 'Workspace', 'Workspaces', 'building-2'), config('City', 'City', 'Cities', 'layers'),
     config('Building', 'Building', 'Buildings', 'building-2'), config('Floor', 'Floor', 'Floors', 'folder-kanban'),
-    config('Office', 'Office', 'Offices', 'briefcase'), config('Room', 'Room', 'Rooms', 'message-square'),
+    config('Office', 'Space', 'Spaces', 'briefcase'), config('Room', 'Space', 'Spaces', 'message-square'),
   ],
 };
 

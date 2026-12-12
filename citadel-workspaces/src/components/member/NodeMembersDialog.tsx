@@ -7,10 +7,13 @@
  * is a sheet that may not be mounted. The people are the caller's: the sidebar hands over the rows it
  * already draws, the top bar its roster, which becomes rows through the same planner (use-member-rows),
  * so both show the same people in the same order with the same unread counts and presence. The title
- * comes from the live schema (members-section-label).
+ * is the one heading, Members (members-section-label).
  */
 import { useState } from 'react';
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { Users } from 'lucide-react';
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { rosterSummary } from '@/components/chat/pane/NodeChatHeader';
+import { rosterEntries } from '@/lib/chat/transport/node-signals';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { MemberManagementModal } from '@/components/member/MemberManagementModal';
 import { MemberPermissionsDialog } from '@/components/permissions/MemberPermissionsDialog';
@@ -25,6 +28,8 @@ import { useLevelName } from '@/hooks/use-level-name';
 import { useWorkspace } from '@/contexts/WorkspaceContext';
 import { WORKSPACE_ROOT_ID } from '@/lib/workspace-constants';
 import type { WorkspaceMember } from '@/types/workspace-entities';
+import { useAdminStanding } from '@/components/layout/sidebar/use-admin-standing';
+import { requestSettings } from '@/lib/settings-request';
 
 type MemberAction = 'edit' | 'remove' | 'permissions';
 
@@ -83,6 +88,33 @@ function RowList({ nodeId, people, onClose, onAction }: RowListProps): JSX.Eleme
   );
 }
 
+/** Under the one title: whose members these are, and the count the chat's header used to carry. */
+function Whose({ nodeId, people }: { nodeId: string | null; people: DialogPeople }): JSX.Element {
+  const { state } = useWorkspace();
+  const name: string = (nodeId === null ? undefined : state.nodes[nodeId]?.name) ?? state.workspace?.name ?? '';
+  const members: readonly WorkspaceMember[] = 'rows' in people ? people.rows.map((row: MemberRow): WorkspaceMember => row.member) : people.members;
+  const count: string = rosterSummary(rosterEntries(members) ?? []);
+  return <DialogDescription data-testid="node-members-whose">{name === '' ? count : `${name}: ${count}`}</DialogDescription>;
+}
+
+/**
+ * For whoever administers the workspace: the way from this level's list to everyone and their roles
+ * (Settings, Members and roles). Mounted only while the dialog is open, like the rows.
+ */
+function SeeEveryone({ onLeave }: { onLeave: () => void }): JSX.Element | null {
+  if (!useAdminStanding().isAdmin) return null;
+  return (
+    <button
+      type="button"
+      onClick={(): void => { onLeave(); requestSettings('members'); }}
+      data-testid="see-everyone-and-roles"
+      className="inline-flex min-h-[44px] items-center gap-2 self-start rounded-md px-2 text-sm font-medium text-primary-accent hover:bg-primary-accent/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+    >
+      <Users className="h-4 w-4" aria-hidden="true" />See everyone and their roles
+    </button>
+  );
+}
+
 export function NodeMembersDialog({ open, onOpenChange, nodeId, people, title }: NodeMembersDialogProps): JSX.Element {
   const [acting, setActing] = useState<{ member: WorkspaceMember; action: MemberAction } | null>(null);
   const domainId: string | undefined = nodeId ?? undefined;
@@ -94,12 +126,13 @@ export function NodeMembersDialog({ open, onOpenChange, nodeId, people, title }:
     <>
       <Dialog open={open} onOpenChange={onOpenChange}>
         <DialogContent className="max-w-2xl border-border" data-testid="node-members-dialog">
-          <DialogHeader><DialogTitle className="text-foreground">{title}</DialogTitle></DialogHeader>
+          <DialogHeader><DialogTitle className="text-foreground">{title}</DialogTitle><Whose nodeId={nodeId} people={people} /></DialogHeader>
           <ScrollArea className="max-h-[60vh]">
             {'rows' in people
               ? <RowList nodeId={nodeId} people={people} onClose={() => onOpenChange(false)} onAction={act} />
               : <RosterRowList nodeId={nodeId} members={people.members} onClose={() => onOpenChange(false)} onAction={act} />}
           </ScrollArea>
+          {open && <SeeEveryone onLeave={() => onOpenChange(false)} />}
         </DialogContent>
       </Dialog>
       <MemberManagementModal isOpen={acting?.action === 'edit'} onClose={done} mode="edit" domainId={domainId} member={acting?.action === 'edit' ? target : undefined} />

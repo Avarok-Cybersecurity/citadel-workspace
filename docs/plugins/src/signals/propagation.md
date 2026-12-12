@@ -3,9 +3,9 @@
 ## Signal System Overview
 
 The signal system enables event-driven communication across the domain hierarchy. This is critical for:
-- **Incident escalation** (Room → Office → Workspace)
-- **Command delegation** (Workspace → Office → Room)
-- **Cross-domain coordination** (Sibling offices/rooms)
+- **Incident escalation** (Space → parent space → Workspace)
+- **Command delegation** (Workspace → Space → spaces inside it)
+- **Cross-domain coordination** (Sibling spaces)
 - **Audit trails** (All signals logged)
 
 ```
@@ -21,23 +21,23 @@ The signal system enables event-driven communication across the domain hierarchy
 │   └──────┬───────┘    Signal      └──────┬───────┘                         │
 │          │                               │                                  │
 │   ┌──────┴───────┐    Queued      ┌──────▼───────┐    Command              │
-│   │   Office A   │ ◄─ for ─────── │   Office A   │                         │
+│   │   Space A    │ ◄─ for ─────── │   Space A    │                         │
 │   │   Manager    │   Review       │   Manager    │                         │
 │   └──────┬───────┘                └──────┬───────┘                         │
 │          │                               │                                  │
 │   ┌──────┴───────┐    Signal      ┌──────▼───────┐    Delegated            │
-│   │   Room A1    │ ◄─ Origin ──── │   Room A1    │ ◄─ Task                 │
+│   │   Space A1   │ ◄─ Origin ──── │   Space A1   │ ◄─ Task                 │
 │   │   (Issue!)   │                │   (Execute)  │                         │
 │   └──────────────┘                └──────────────┘                         │
 │                                                                             │
 │   SIBLING (Coordination)           BROADCAST (Announcement)                 │
 │                                                                             │
 │   ┌──────────────┐                 ┌──────────────┐                         │
-│   │   Office A   │ ◄───────────── │  Workspace   │ ────► All Domains       │
+│   │   Space A    │ ◄───────────── │  Workspace   │ ────► All Domains       │
 │   └──────────────┘    Sibling     └──────────────┘                         │
 │          │            Signal                                                │
 │   ┌──────▼───────┐                                                          │
-│   │   Office B   │                                                          │
+│   │   Space B    │                                                          │
 │   └──────────────┘                                                          │
 │                                                                             │
 └─────────────────────────────────────────────────────────────────────────────┘
@@ -219,7 +219,7 @@ impl SignalRouter {
 ### Incident Escalation
 
 ```typescript
-// Room-level: Server alert detected
+// In a space: Server alert detected
 signals.emit({
   type: "infrastructure.alert",
   payload: {
@@ -259,11 +259,11 @@ signals.emit({
   }
 });
 
-// Propagate downward to relevant rooms
+// Propagate downward to relevant spaces
 signals.propagate(signal, "down", {
   stopAt: ["room-staging"],  // Don't propagate to staging
   transform: (signal, domain) => {
-    // Only propagate to rooms with deployment capability
+    // Only propagate to spaces with deployment capability
     if (domain.metadata.has_deployment_plugin) {
       return signal;
     }
@@ -272,10 +272,10 @@ signals.propagate(signal, "down", {
 });
 ```
 
-### Cross-Office Coordination
+### Coordination Between Spaces
 
 ```typescript
-// Engineering office signals to QA office
+// The Engineering space signals to the QA space
 signals.propagate({
   type: "build.ready-for-qa",
   payload: {

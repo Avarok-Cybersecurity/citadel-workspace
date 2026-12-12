@@ -9,8 +9,8 @@ Built on the [Citadel Protocol](https://github.com/Avarok-Cybersecurity/Citadel-
 ## What it does
 
 - **Messaging** — direct and group conversations, end-to-end encrypted. Messages
-  sent while someone is offline are held and delivered when they return. Office
-  and room channels are stored by the workspace server, which can read them.
+  sent while someone is offline are held and delivered when they return. Space
+  channels are stored by the workspace server, which can read them.
 - **Audio and video calls** — one-to-one and group, encoded in the browser and
   carried over the same end-to-end encrypted peer channel. No SFU; when a direct
   path cannot be made, a relay forwards the encrypted frames.
@@ -19,7 +19,7 @@ Built on the [Citadel Protocol](https://github.com/Avarok-Cybersecurity/Citadel-
   attached in a channel are stored by the workspace server, like its messages.
 - **Live documents** — several people editing at once, with changes appearing as
   they type.
-- **Workspaces, offices and rooms** — a structure teams can map onto how they
+- **Workspaces and spaces** — a structure teams can map onto how they
   actually work, with permissions that inherit downward.
 - **Workspace theming** — an administrator sets the palette and icon everyone
   sees; each person still chooses light or dark for themselves.
@@ -41,7 +41,7 @@ Internal service  ── a LOCAL agent, one per user, that owns protocol connect
 
 The internal service runs on the user's own machine. The workspace server stores
 structure, membership and permissions, and the messages, files and documents of
-office and room channels, which it can read. It never sees direct messages,
+space channels, which it can read. It never sees direct messages,
 direct file transfers or call media in the clear.
 
 Media is encoded and decoded in the browser with WebCodecs, so calls reach the
@@ -177,9 +177,9 @@ cargo test -p citadel-workspace-types -p citadel-workspace-server-kernel
 # End to end — these share ONE backend, so never run two at once.
 #
 # The suite has TWO runners, and `npx playwright test` is only one of them:
-# verify: count citadel-workspaces/integration-tests/src/tests-pw .spec.ts == 39
+# verify: count citadel-workspaces/integration-tests/src/tests-pw .spec.ts == 40
 # verify: count citadel-workspaces/integration-tests/src/tests .test.ts == 42
-# its testDir is ./src/tests-pw (39 specs). The rest are driven by npm scripts,
+# its testDir is ./src/tests-pw (40 specs). The rest are driven by npm scripts,
 # which is what CI runs -- 42 at the top level of src/tests, plus more under
 # group-chat/ and reconnection/ -- so the playwright command alone covers well
 # under a quarter of the E2E suite.

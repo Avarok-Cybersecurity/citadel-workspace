@@ -9,7 +9,7 @@ const g: Record<string, unknown> = globalThis as unknown as Record<string, unkno
 const saved: Record<string, unknown> = {};
 const KEYS: string[] = [
   'AudioEncoder', 'AudioDecoder', 'VideoEncoder', 'VideoDecoder',
-  'MediaStreamTrackProcessor', 'MediaStreamTrackGenerator',
+  'MediaStreamTrackProcessor', 'MediaStreamTrackGenerator', 'AudioContext', 'AudioWorkletNode',
 ];
 
 function stubWebCodecs(): void {
@@ -35,23 +35,29 @@ describe('probeMediaCapabilities', () => {
   beforeEach(() => { vi.resetModules(); stubWebCodecs(); });
   afterEach(() => { for (const k of KEYS) g[k] = saved[k]; });
 
-  it('refuses to report supported without MediaStreamTrackProcessor', async () => {
+  it.each(['MediaStreamTrackProcessor', 'MediaStreamTrackGenerator'])(
+    'refuses to report supported without %s or an audio worklet to stand in for it',
+    async (missing: string) => {
+      delete g[missing];
+      const { probeMediaCapabilities } = await import('../codec-support');
+
+      const result: MediaCapabilityReport = await probeMediaCapabilities();
+
+      // Previously supported:true — the call rang, connected, ticked its timer
+      // and carried no audio in either direction.
+      expect(result.supported).toBe(false);
+      expect(result.reason).toBeTruthy();
+    },
+  );
+
+  it('supports Safari and Firefox, which have audio worklets instead', async () => {
     delete g.MediaStreamTrackProcessor;
-    const { probeMediaCapabilities } = await import('../codec-support');
-
-    const result: MediaCapabilityReport = await probeMediaCapabilities();
-
-    // Previously supported:true — the call rang, connected, ticked its timer
-    // and carried no audio in either direction.
-    expect(result.supported).toBe(false);
-    expect(result.reason).toBeTruthy();
-  });
-
-  it('refuses to report supported without MediaStreamTrackGenerator', async () => {
     delete g.MediaStreamTrackGenerator;
+    g.AudioContext = function (): void {};
+    g.AudioWorkletNode = function (): void {};
     const { probeMediaCapabilities } = await import('../codec-support');
 
-    expect((await probeMediaCapabilities()).supported).toBe(false);
+    expect((await probeMediaCapabilities()).supported).toBe(true);
   });
 
   it('still reports supported when both are present', async () => {
@@ -61,17 +67,15 @@ describe('probeMediaCapabilities', () => {
   });
 });
 
-describe('hasTrackTransforms', () => {
-  beforeEach(() => { vi.resetModules(); stubWebCodecs(); });
-  afterEach(() => { for (const k of KEYS) g[k] = saved[k]; });
+describe('cannotCallReason', () => {
+  const IPHONE_18: string = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_2 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.2 Mobile/15E148 Safari/604.1';
+  const FIREFOX_ANDROID: string = 'Mozilla/5.0 (Android 16; Mobile; rv:148.0) Gecko/148.0 Firefox/148.0';
 
-  it('requires both constructors, not either', async () => {
-    const { hasTrackTransforms } = await import('../track-transforms');
-    expect(hasTrackTransforms()).toBe(true);
+  it('names the iOS version a phone needs, and a browser elsewhere', async () => {
+    const { cannotCallReason } = await import('../audio-capability');
 
-    delete g.MediaStreamTrackGenerator;
-    vi.resetModules();
-    const again: typeof import('../track-transforms') = await import('../track-transforms');
-    expect(again.hasTrackTransforms()).toBe(false);
+    expect(cannotCallReason({ userAgent: IPHONE_18, maxTouchPoints: 5 })).toBe('Calls need iOS 26 or later. Update this device in Settings, then try again.');
+    expect(cannotCallReason({ userAgent: FIREFOX_ANDROID, maxTouchPoints: 5 })).toContain('Chrome');
+    expect(cannotCallReason({ userAgent: 'Mozilla/5.0 (X11; Linux x86_64)', maxTouchPoints: 0 })).toContain('latest');
   });
 });

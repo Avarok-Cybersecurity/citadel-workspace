@@ -8,7 +8,7 @@
  * 4. Test deregister permanently removes session
  * 5. Test disconnect then reconnect flow
  * 6. Test 1-click login via session icon
- * 7. Verify horizontal scrolling when many sessions exist
+ * 7. Verify the list of session cards ("Welcome back") holds every session
  */
 
 import { Page } from 'playwright';
@@ -97,7 +97,7 @@ async function tryLoginQuick(page: Page, username: string, password: string): Pr
     await page.locator('input#username').fill(username);
     await page.locator('input#password').fill(password);
 
-    const advancedBtn = page.locator('button:has-text("Advanced Options")');
+    const advancedBtn = page.locator('button:has-text("Advanced options")');
     if (await isVisibleWithin(advancedBtn, 1000)) {
       await advancedBtn.click({ force: true });
       await sleep(300);
@@ -530,13 +530,11 @@ async function runTest(): Promise<boolean> {
     results.navbarVisible = await isVisibleWithin(navbar, 5000);
     console.log(`  Navbar visible: ${results.navbarVisible}`);
 
-    // The OrphanSessionsNavbar header was relabelled from
-    // "Previous Sessions:" to "Active Sessions". Use Playwright's
-    // `.or()` combinator so the test works against either label —
-    // a comma-separated list ("text=A, text=B") would be parsed as
-    // CSS and silently match nothing.
+    // The sessions are cards under the first screen's "Welcome back" heading
+    // now (they were a strip labelled "Active Sessions"); the heading is the
+    // label a person reads over them.
     const label = page
-      .locator('text="Active Sessions"')
+      .locator('text="Welcome back"')
 
       .first();
     results.previousSessionsLabel = await isVisibleWithin(label, 3000);

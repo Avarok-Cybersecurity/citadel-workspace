@@ -53,6 +53,9 @@ async fn agent_with(transfers: BrowserTransferRoot) -> SocketAddr {
     addr
 }
 
+/// What a refusal for room says, and no other refusal does.
+const OVER_THE_CAP: &str = "already holding";
+
 /// A private root already holding `CAP` bytes (one sparse payload, as an earlier upload
 /// leaves it).
 fn full_root(dir: &Path) {
@@ -129,7 +132,7 @@ async fn an_upload_is_counted_against_its_own_services_root_only() {
 
     let refused = upload_refusal(crowded, server_addr, "crowded.user").await;
     assert!(
-        refused.contains("aggregate cap"),
+        refused.contains(OVER_THE_CAP),
         "a service whose own root is full accepted the upload: {refused}"
     );
 
@@ -137,7 +140,7 @@ async fn an_upload_is_counted_against_its_own_services_root_only() {
     // the payload was written: under its own root, which nothing else has filled.
     let past_the_cap = upload_refusal(roomy, server_addr, "roomy.user").await;
     assert!(
-        !past_the_cap.contains("aggregate cap"),
+        !past_the_cap.contains(OVER_THE_CAP),
         "another service's full root refused this one's upload: {past_the_cap}"
     );
     // Written there and, since the transfer was refused, already being removed

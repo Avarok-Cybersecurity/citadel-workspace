@@ -100,7 +100,7 @@ export function FileDropZone({
           </div>
           <div className="flex-1 text-left">
             <span className="font-medium text-foreground">
-              {isPickingFile ? 'Opening file picker...' : 'Browse Files'}
+              {isPickingFile ? 'Opening file picker...' : 'Browse files'}
             </span>
             <p className="text-xs text-muted-foreground mt-0.5">
               Opens your computer’s file picker; your agent streams the file to them

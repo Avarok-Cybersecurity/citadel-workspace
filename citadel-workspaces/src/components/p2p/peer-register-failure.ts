@@ -1,10 +1,10 @@
 /**
  * What the discovery modal does with a `PeerRegisterFailure`.
  *
- * Two outcomes, and they are opposites. "Already registered" is a SUCCESS
- * wearing the Failure variant — see
+ * "Already registered" is a SUCCESS wearing the Failure variant — see
  * `lib/peer-registration-store/already-registered.ts` — so the row is marked
- * registered and nothing is said. Anything else is a genuine refusal and is
+ * registered and nothing is said. Nor is anything said when the peer has only
+ * not answered yet (`no-answer-yet.ts`). Anything else is a genuine refusal and is
  * reported by name.
  *
  * A refusal used to reach only `debugLog`, compiled out in production, so the
@@ -31,6 +31,7 @@
  * and leaves the row unmarked so they try again.
  */
 import { isAlreadyRegistered } from '@/lib/peer-registration-store/already-registered';
+import { isNoAnswerYet } from '@/lib/peer-registration-store/no-answer-yet';
 
 /**
  * Who a sent registration was for. Held by the CALLER, keyed by request id,
@@ -57,6 +58,7 @@ export function correlateFailure(
 
 export type PeerRegisterFailureOutcome =
   | { kind: 'already-registered' }
+  | { kind: 'no-answer-yet' }
   | { kind: 'refused'; reason: string | undefined };
 
 /** Classify the failure. Pure, so the rule is testable without a modal. */
@@ -69,6 +71,7 @@ export function classifyPeerRegisterFailure(
     // Deliberately no cid: see the header. `failure.cid` is this session's.
     return { kind: 'already-registered' };
   }
+  if (isNoAnswerYet(reason)) return { kind: 'no-answer-yet' };
   return { kind: 'refused', reason };
 }
 
@@ -92,7 +95,7 @@ export function applyPeerRegisterFailure(
     deps.markRegistered();
     return;
   }
-  deps.reportRefusal(outcome.reason);
+  if (outcome.kind === 'refused') deps.reportRefusal(outcome.reason);
 }
 
 /** Notes on the sent entry whether the store recorded it (see `SentRequest.recorded`). */

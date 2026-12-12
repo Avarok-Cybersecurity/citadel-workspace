@@ -72,7 +72,67 @@ describe('a reader at the bottom', () => {
     scrollTo.mockClear();
     grow();
     act(() => resizeCallbacks.forEach((cb) => cb()));
-    expect(scrollTo).toHaveBeenCalledWith(expect.objectContaining({ top: 1300 }));
+    expect(geometry.scrollTop).toBe(900);
+  });
+});
+
+describe('a list that grew back after the keyboard closed', () => {
+  // Read off Safari on an iPhone SE (the driver's watch line): with the keyboard up the list was 38px
+  // tall and at its end, scrollTop 740. Closed, it was 264px tall, its end was 514, and Safari left
+  // scrollTop at 740: past the end, so the list was drawn blank. Asking it to scroll to the end again
+  // did nothing, since by Safari's account it was already beyond it.
+  it('is put back on its last message, not left scrolled past it', () => {
+    render(<Harness items={items('a', 'b')} />);
+    geometry = { scrollTop: 740, scrollHeight: 778, clientHeight: 38 };
+    fireEvent.scroll(screen.getByTestId('viewport'));
+    geometry.clientHeight = 264;
+    act(() => resizeCallbacks.forEach((cb) => cb()));
+    expect(geometry.scrollTop).toBe(514);
+  });
+
+  it('is put back again when Safari, a moment later, restores the position it had', () => {
+    // The position lives in Safari's own scrolling process, which had not yet heard of the new size
+    // when the observer ran: the first correction was overwritten with 740 (read off the simulator).
+    vi.useFakeTimers();
+    try {
+      render(<Harness items={items('a', 'b')} />);
+      geometry = { scrollTop: 740, scrollHeight: 778, clientHeight: 38 };
+      fireEvent.scroll(screen.getByTestId('viewport'));
+      geometry.clientHeight = 264;
+      act(() => resizeCallbacks.forEach((cb) => cb()));
+      geometry.scrollTop = 740;
+      act(() => { vi.advanceTimersByTime(400); });
+      expect(geometry.scrollTop).toBe(514);
+    } finally { vi.useRealTimers(); }
+  });
+
+  it('stays on its last message when the phone is turned: a scroll event that arrives with a new size is not the reader', () => {
+    // Read off Safari: turned on its side the list went from 264px to 58px, a scroll event came
+    // before the resize was observed, the reader was judged to have scrolled up, and the list was
+    // left at 378 of 600.
+    render(<Harness items={items('a', 'b')} />);
+    scrollUserTo(600);
+    geometry.clientHeight = 58;
+    fireEvent.scroll(screen.getByTestId('viewport'));
+    act(() => resizeCallbacks.forEach((cb) => cb()));
+    expect(geometry.scrollTop).toBe(942);
+  });
+
+  it('re-pins at once, with no glide: a resize is not a new message', () => {
+    render(<Harness items={items('a', 'b')} />);
+    scrollUserTo(600);
+    scrollTo.mockClear();
+    geometry.clientHeight = 200;
+    act(() => resizeCallbacks.forEach((cb) => cb()));
+    expect(scrollTo).not.toHaveBeenCalled();
+    expect(geometry.scrollTop).toBe(800);
+  });
+
+  it('is left alone when it is within its range', () => {
+    render(<Harness items={items('a', 'b')} />);
+    scrollUserTo(200);
+    act(() => resizeCallbacks.forEach((cb) => cb()));
+    expect(geometry.scrollTop).toBe(200);
   });
 });
 

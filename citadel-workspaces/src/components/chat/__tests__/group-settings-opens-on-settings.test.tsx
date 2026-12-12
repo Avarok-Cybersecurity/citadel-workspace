@@ -1,9 +1,9 @@
 /**
- * The header menu's "Group Settings" must open the settings, not the roster.
+ * The header menu's "Group settings" must open the settings, not the roster.
  *
- * Both of the menu's panel items -- "Group Settings" and "View Members" --
+ * Both of the menu's panel items -- "Group settings" and "View members" --
  * called the same `onOpenSettings()`, and the panel opened on its default tab,
- * Members. So "Group Settings" showed the member list, and the settings were
+ * Members. So "Group settings" showed the member list, and the settings were
  * one more click away behind a tab the user had no reason to look for.
  *
  * Header and panel are rendered for real and joined the way GroupChatPage
@@ -89,19 +89,19 @@ afterEach(() => {
 describe('the group header menu', () => {
   const EVERYTHING: GroupPermissions = { ...DEFAULT_MEMBER_PERMISSIONS, editGroupSettings: true, manageRoles: true };
 
-  it('"Group Settings" opens the Settings tab', async () => {
-    expect(await choose('Group Settings', EVERYTHING)).toBe('Settings');
+  it('"Group settings" opens the Settings tab', async () => {
+    expect(await choose('Group settings', EVERYTHING)).toBe('Settings');
   });
 
-  it('"Group Settings" opens Roles for a member who may manage roles but not settings', async () => {
+  it('"Group settings" opens Roles for a member who may manage roles but not settings', async () => {
     // Settings is not a tab this member has; Roles is what grants them the item.
     const rolesOnly: GroupPermissions = { ...DEFAULT_MEMBER_PERMISSIONS, editGroupSettings: false, manageRoles: true };
-    expect(await choose('Group Settings', rolesOnly)).toBe('Roles');
+    expect(await choose('Group settings', rolesOnly)).toBe('Roles');
   });
 
-  it('"View Members" still opens Members', async () => {
+  it('"View members" still opens Members', async () => {
     // The control: a menu that sent everything to Settings would pass the two
     // tests above and fail this one.
-    expect(await choose('View Members', EVERYTHING)).toBe('Members');
+    expect(await choose('View members', EVERYTHING)).toBe('Members');
   });
 });

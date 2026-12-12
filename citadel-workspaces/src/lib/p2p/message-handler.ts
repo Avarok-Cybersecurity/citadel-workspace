@@ -33,6 +33,7 @@ import { FileTransferMessageHandler } from './file-transfer-message-handler';
 export type { MessageHandlerConfig } from './message-handler-types';
 import { fnv1a64 } from './message-fingerprint';
 import type { CallSignalPayload } from '@/types/call-signals';
+import { GROUP_INVITE_DETAILS_EVENT, readGroupInviteDetails, type GroupInviteDetails, type GroupInviteDetailsEvent } from '@/types/group-invite-details';
 import { CDOC_CHAT_COMMAND_EVENT, isCdocChatSyncPayload, type CdocChatCommandEvent } from '@/types/cdoc-chat-sync';
 import { isByteArray } from '@/lib/utils/encoding-utils';
 
@@ -221,6 +222,13 @@ export class MessageHandler {
         if (isCdocChatSyncPayload(command.payload)) eventEmitter.emit<CdocChatCommandEvent>(CDOC_CHAT_COMMAND_EVENT, { peerCid, recipient_cid, payload: command.payload });
         else debugLog('P2PMessageHandler', 'handleP2PCommand: CdocChatSync payload failed type check');
         break;
+
+      case P2PCommandType.GroupInviteDetails: {
+        const payload: GroupInviteDetails | null = readGroupInviteDetails(command.payload);
+        if (payload) eventEmitter.emit<GroupInviteDetailsEvent>(GROUP_INVITE_DETAILS_EVENT, { peerCid, payload });
+        else debugLog('P2PMessageHandler', 'handleP2PCommand: GroupInviteDetails payload failed type check');
+        break;
+      }
 
       default:
         debugLog('P2PMessageHandler', 'handleP2PCommand: Unknown command type:', command.type);

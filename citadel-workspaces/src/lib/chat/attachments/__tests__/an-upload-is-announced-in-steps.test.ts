@@ -25,7 +25,7 @@ describe('what an upload announces', () => {
       'plan.pdf: 25 percent uploaded',
       'plan.pdf: 50 percent uploaded',
       'plan.pdf: 75 percent uploaded',
-      'plan.pdf is shared with the channel',
+      'plan.pdf is shared with this space',
     ]);
   });
 

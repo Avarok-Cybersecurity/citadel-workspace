@@ -68,7 +68,7 @@ export function AddSecurityKeyCard({ account, stepUp, title, body, onFinished }:
       ) : (
         <>
           <div className="space-y-1.5">
-            <label htmlFor="new-key-label" className="text-xs font-semibold tracking-wider uppercase text-muted-foreground">Name this key</label>
+            <label htmlFor="new-key-label" className="text-xs font-semibold text-muted-foreground">Name this key</label>
             <Input id="new-key-label" value={label} maxLength={64} onChange={(e) => setLabel(e.target.value)} disabled={busy} />
           </div>
           <PolicyChoice id="new-key" value={policy} options={KEY_POLICIES} onChange={setPolicy} disabled={busy} />

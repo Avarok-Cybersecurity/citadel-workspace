@@ -8,6 +8,5 @@
   "src/lib/connection/session-management.ts::selectUserWithoutBlocking": 1,
   "src/lib/file-transfer/peer-signals.ts::noteMessageOffer": 1,
   "src/lib/p2p/send-failure.ts::reportSendFailure": 1,
-  "src/lib/pwa/apply-waiting-update.ts::applyWaitingUpdate": 1,
   "src/lib/revfs/revfs-inbound.ts::sendOp": 3
 }

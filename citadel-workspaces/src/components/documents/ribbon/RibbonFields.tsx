@@ -48,7 +48,7 @@ export function RibbonPicker({ testId, label, options, value, widthPx, unavailab
           if (disabledReason === null && e.target.value !== UNKNOWN_VALUE) onPick(e.target.value);
         }}
       >
-        {!known && <option value={UNKNOWN_VALUE}>—</option>}
+        {!known && <option value={UNKNOWN_VALUE}>Mixed</option>}
         {options.map((o: PickerOption): JSX.Element => <option key={o.value} value={o.value}>{o.label}</option>)}
       </select>
     </RibbonTip>
@@ -110,7 +110,6 @@ export function RibbonNumberField({ testId, label, shortLabel, unit, value, min,
           aria-describedby={refused ? errorId : undefined}
           aria-disabled={reason !== null}
           readOnly={reason !== null}
-          placeholder="—"
           className={cn(FIELD, 'w-[64px] text-right aria-[invalid=true]:border-destructive aria-[invalid=true]:ring-1 aria-[invalid=true]:ring-destructive')}
           value={draft}
           onChange={(e: ChangeEvent<HTMLInputElement>): void => { setDraft(e.target.value); setRefused(false); }}

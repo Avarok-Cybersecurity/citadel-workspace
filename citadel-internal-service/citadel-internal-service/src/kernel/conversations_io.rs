@@ -1,13 +1,16 @@
 //! The agent's side of the conversation store's seams (kernel/conversations).
 
-use crate::kernel::conversations::kv::{ConversationKv, HostKv, KvResult};
+use crate::kernel::conversations::kv::{ConversationKv, HostKv, KvResult, Written};
 use crate::kernel::conversations::ConversationIo;
+use crate::kernel::handover::THIS_AGENT;
+use crate::kernel::ilm::sending::Outgoing;
 use crate::kernel::ilm::HostIo;
+use crate::kernel::kept_files::accounts::StoredKv;
 use crate::kernel::session_route::SessionRoute;
 use crate::kernel::CitadelWorkspaceService;
 use citadel_internal_service_connector::io_interface::IOInterface;
 use citadel_internal_service_connector::messenger::CompressionHint;
-use citadel_internal_service_types::{InternalServiceResponse, SecurityLevel};
+use citadel_internal_service_types::{InternalServiceResponse, LeaseHolder, SecurityLevel};
 use citadel_sdk::prelude::Ratchet;
 use futures::future::BoxFuture;
 use std::sync::Arc;
@@ -26,6 +29,14 @@ impl<T: IOInterface + Sync, R: Ratchet> ConversationKv for CitadelWorkspaceServi
     fn keys(&self) -> BoxFuture<'_, KvResult<Vec<String>>> {
         Box::pin(async move { HostKv::global(self.host_io()).keys().await })
     }
+    fn change(&self, changes: Vec<Written>) -> BoxFuture<'_, KvResult<()>> {
+        let backend = self.remote().account_manager().get_persistence_handler();
+        let bucket = StoredKv {
+            backend: backend.clone(),
+            cid: 0,
+        };
+        Box::pin(async move { bucket.change(changes).await })
+    }
 }
 
 impl<T: IOInterface + Sync, R: Ratchet> CitadelWorkspaceService<T, R> {
@@ -33,11 +44,19 @@ impl<T: IOInterface + Sync, R: Ratchet> CitadelWorkspaceService<T, R> {
         Arc::new(self.clone())
     }
 
-    /// Once per account (kernel/conversations/requeue.rs), in a task of its own: it reads the
-    /// whole conversation store, and the caller is answering a window.
-    pub(crate) fn requeue_after_upgrade(&self, cid: u64) {
+    /// At each start of the account's ILM: whose messages are kept here is noted, and what is still
+    /// to be delivered is handed back to ILM (kernel/conversations/requeue.rs). In a task of its
+    /// own: both read the whole store, and the caller is answering a window. Kept, so removing the
+    /// account's conversations stops it first (conversations/look_overs.rs).
+    pub(crate) fn look_over_conversations(&self, cid: u64) {
         let this = self.clone();
-        drop(crate::rt::spawn(async move {
+        let task = crate::rt::spawn(async move {
+            if let Err(e) = this.conversations.note_history(&this, cid).await {
+                citadel_sdk::logging::warn!(target: "citadel", "[CONVERSATIONS] {cid}: whose messages are kept here was not noted: {e}");
+            }
+            if this.conversations.look_overs.stopping(cid) {
+                return;
+            }
             let held = match crate::kernel::ilm::held_chat_ids(cid, this.host_io()).await {
                 Ok(held) => held,
                 Err(e) => {
@@ -45,16 +64,25 @@ impl<T: IOInterface + Sync, R: Ratchet> CitadelWorkspaceService<T, R> {
                     return;
                 }
             };
-            if let Err(e) = this.conversations.requeue_once(&this, cid, &held).await {
+            if let Err(e) = this.conversations.hand_back(&this, cid, &held).await {
                 citadel_sdk::logging::warn!(target: "citadel", "[CONVERSATIONS] {cid}: handing undelivered messages back to ILM stopped: {e}");
             }
-        }));
+        });
+        self.conversations.look_overs.begin(cid, task);
     }
 }
 
 impl<T: IOInterface + Sync, R: Ratchet> ConversationIo for CitadelWorkspaceService<T, R> {
     fn kv(&self) -> &dyn ConversationKv {
         self
+    }
+
+    fn account_kv(&self, cid: u64) -> Box<dyn ConversationKv> {
+        Box::new(HostKv::account(self.host_io(), cid))
+    }
+
+    fn me(&self) -> LeaseHolder {
+        THIS_AGENT
     }
 
     fn publish(&self, cid: u64, response: InternalServiceResponse) -> usize {
@@ -73,18 +101,17 @@ impl<T: IOInterface + Sync, R: Ratchet> ConversationIo for CitadelWorkspaceServi
         peer: u64,
         bytes: Vec<u8>,
     ) -> BoxFuture<'static, Result<(), String>> {
-        let host = self.ilm_hosts.get(cid);
+        let registry = self.ilm_hosts.clone();
         Box::pin(async move {
-            let host = host.ok_or_else(|| format!("session {cid} has no agent-hosted ILM"))?;
             // Every P2P command the UI sends is a CBOR command (compression-hints.ts).
-            host.send(
-                peer,
-                Uuid::new_v4(),
-                bytes,
-                SecurityLevel::Standard,
-                Some(CompressionHint::CborCommand),
-            )
-            .await
+            let out = Outgoing {
+                peer_cid: peer,
+                request_id: Uuid::new_v4(),
+                message: bytes,
+                security_level: SecurityLevel::Standard,
+                hint: Some(CompressionHint::CborCommand),
+            };
+            registry.send(cid, out).await
         })
     }
 

@@ -95,7 +95,7 @@ export function usePeerDiscovery(isOpen: boolean): { peers: Peer[] | null; regis
               setRegisteredPeers(prev => new Set([...prev, correlated.peer.cid.toString()])),
             reportRefusal: (reason: string | undefined): void => {
               const copy: string | null = discoveryRefusalCopy(correlated.peer, reason);
-              if (copy) toastError(toast, 'Request Failed', copy);
+              if (copy) toastError(toast, 'Request failed', copy);
             },
           });
         }
@@ -149,7 +149,7 @@ export function usePeerDiscovery(isOpen: boolean): { peers: Peer[] | null; regis
   const discoverPeers: (announce?: boolean) => Promise<void> = useCallback(async (announce = true): Promise<void> => {
     if (!currentCid) {
       if (announce) {
-        toastError(toast, "Not Connected", "Please connect to a workspace first");
+        toastError(toast, "Not connected", "Please connect to a workspace first");
       }
       return;
     }
@@ -165,12 +165,12 @@ export function usePeerDiscovery(isOpen: boolean): { peers: Peer[] | null; regis
         if (sessionPeers.length > 0) {
           setPeers(sessionPeers);
           loadRegisteredPeers().catch(err => { debugLog('PeerDiscoveryModal', 'Could not load registered peers:', err); });
-          toastSuccess(toast, "Peers Discovered", `Found ${sessionPeers.length} other user${sessionPeers.length > 1 ? 's' : ''} via session lookup`);
+          toastSuccess(toast, "Peers discovered", `Found ${sessionPeers.length} other user${sessionPeers.length > 1 ? 's' : ''} via session lookup`);
           return;
         }
-        toastSuccess(toast, "No Peers Found", "You are the only user connected to this workspace");
+        toastSuccess(toast, "No peers found", "You are the only user connected to this workspace");
       } else {
-        toastSuccess(toast, "Peers Discovered", `Found ${processedPeers.length} other user${processedPeers.length > 1 ? 's' : ''} in the workspace`);
+        toastSuccess(toast, "Peers discovered", `Found ${processedPeers.length} other user${processedPeers.length > 1 ? 's' : ''} in the workspace`);
       }
     } catch (error) {
       debugLog('PeerDiscoveryModal', 'Failed to discover peers via ListAllPeers:', error);
@@ -179,13 +179,13 @@ export function usePeerDiscovery(isOpen: boolean): { peers: Peer[] | null; regis
         if (sessionPeers.length > 0) {
           setPeers(sessionPeers);
           loadRegisteredPeers().catch(err => { debugLog('PeerDiscoveryModal', 'Could not load registered peers:', err); });
-          toastSuccess(toast, "Peers Discovered", `Found ${sessionPeers.length} other user${sessionPeers.length > 1 ? 's' : ''} via session lookup`);
+          toastSuccess(toast, "Peers discovered", `Found ${sessionPeers.length} other user${sessionPeers.length > 1 ? 's' : ''} via session lookup`);
           return;
         }
       } catch (fallbackError) {
         debugLog('PeerDiscoveryModal', 'GetSessions fallback also failed:', fallbackError);
       }
-      toastError(toast, "Discovery Failed", describeFailure(error, "Could not discover peers in the workspace"));
+      toastError(toast, "Discovery failed", describeFailure(error, "Could not discover peers in the workspace"));
     } finally {
       setLoading(false);
     }
@@ -210,7 +210,7 @@ export function usePeerDiscovery(isOpen: boolean): { peers: Peer[] | null; regis
       await peerRegistrationStore.acceptRequest(request.id);
       await loadRegisteredPeers();
     } catch (error) {
-      toastError(toast, 'Failed to Accept', error instanceof Error ? error.message : 'Unknown error');
+      toastError(toast, 'Failed to accept', error instanceof Error ? error.message : 'Unknown error');
     } finally {
       setAcceptingPeerCid(null);
     }
@@ -219,7 +219,7 @@ export function usePeerDiscovery(isOpen: boolean): { peers: Peer[] | null; regis
   /** True once the request is on the wire; false when not sent (toasted). `announce`: toast the send. */
   const registerWithPeer = async (peerCid: string, peerUsername: string, announce: boolean): Promise<boolean> => {
     if (!currentCid) {
-      toastError(toast, "Not Connected", "Please connect to a workspace first");
+      toastError(toast, "Not connected", "Please connect to a workspace first");
       return false;
     }
     try {
@@ -230,14 +230,14 @@ export function usePeerDiscovery(isOpen: boolean): { peers: Peer[] | null; regis
       const sent: SentPeerRegistration = await sendPeerRegistration(currentCid, BigInt(peerCid), peerUsername, requestId);
       noteRecorded(sentRequests.current, requestId, sent.recorded);
       if (announce) toast({
-        title: "Request Sent",
+        title: "Request sent",
         description: connectionRequestSentCopy(peerUsername, peers?.find((p: Peer): boolean => p.cid === peerCid)?.is_online ?? null),
         variant: 'success',
       });
       return true;
     } catch (error) {
       debugLog('PeerDiscoveryModal', 'Failed to send registration request:', error);
-      toastError(toast, "Request Failed", describeFailure(error, "Could not send registration request"));
+      toastError(toast, "Request failed", describeFailure(error, "Could not send registration request"));
       return false;
     }
   };

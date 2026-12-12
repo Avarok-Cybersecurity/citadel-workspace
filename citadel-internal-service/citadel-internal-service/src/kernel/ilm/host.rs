@@ -16,7 +16,8 @@ use citadel_internal_service_types::{
 };
 use citadel_user::device_cert::{DeviceId, FIRST_DEVICE};
 use intersession_layer_messaging::{
-    BackendError, InboundFrame, PeerCapabilities, Queues, UnderlyingSessionTransport, ILM,
+    BackendError, InboundFrame, NetworkError, Numbering, PeerCapabilities, Queues,
+    UnderlyingSessionTransport, ILM,
 };
 use parking_lot::Mutex;
 use std::collections::HashMap;
@@ -49,9 +50,10 @@ impl IlmHost {
         cid: u64,
         io: Arc<dyn HostIo>,
         pacing: Pacing,
+        numbering: Numbering,
     ) -> Result<Self, String> {
         let rosters = Rosters::start(cid, io.clone(), pacing.roster_refresh).await?;
-        let queues = super::queues::agent_queues(cid, io.clone(), rosters.clone())
+        let queues = super::queues::agent_queues(cid, io.clone(), rosters.clone(), numbering)
             .map_err(|err| format!("{err:?}"))?;
         Self::start_with(cid, io, rosters, queues, pacing).await
     }
@@ -183,10 +185,25 @@ impl IlmHost {
         security_level: SecurityLevel,
         hint: Option<CompressionHint>,
     ) -> Result<(), String> {
+        self.try_send(peer_cid, request_id, message, security_level, hint)
+            .await
+            .map_err(Refused::into_reason)
+    }
+
+    /// `send`, telling a refusal by an ILM another has replaced from any other: that one stored
+    /// nothing, so the message may be given to the new one (`IlmRegistry::send`).
+    pub(crate) async fn try_send(
+        &self,
+        peer_cid: u64,
+        request_id: Uuid,
+        message: Vec<u8>,
+        security_level: SecurityLevel,
+        hint: Option<CompressionHint>,
+    ) -> Result<(), Refused> {
         // The account's own devices get their copies of what it sends to others (the fan-out's
         // own targets); a message addressed to the account itself has no peer to reach.
         if peer_cid == self.cid {
-            return Err("Cannot send message to self".to_string());
+            return Err(Refused::Reason("Cannot send message to self".to_string()));
         }
         let payload = InternalServicePayload::Request(InternalServiceRequest::Message {
             request_id,
@@ -198,6 +215,26 @@ impl IlmHost {
         self.ilm
             .send_to_account(peer_cid, payload, hint)
             .await
-            .map_err(|err| super::refusal::refusal(&err))
+            .map_err(|err| match err {
+                NetworkError::SystemShutdown => Refused::Replaced,
+                err => Refused::Reason(super::refusal::refusal(&err)),
+            })
+    }
+}
+
+/// Why a send was not taken.
+#[derive(Debug)]
+pub(crate) enum Refused {
+    /// This ILM was stopped, or another took its place, before it stored anything.
+    Replaced,
+    Reason(String),
+}
+
+impl Refused {
+    pub(crate) fn into_reason(self) -> String {
+        match self {
+            Refused::Replaced => "SystemShutdown".to_string(),
+            Refused::Reason(reason) => reason,
+        }
     }
 }

@@ -1,0 +1,75 @@
+/**
+ * Settings' sections: one list, in two groups. "You" is the person's own; the workspace's are shown
+ * only to someone who may change them. The nav, the routes and every request to open Settings at a
+ * section read this list, so a section has one name and one address.
+ *
+ * Pure: who is asking is the caller's to say (use-admin-standing for a signed-in person).
+ */
+export type SettingsSection =
+  | 'profile' | 'appearance' | 'notifications' | 'privacy' | 'security' | 'advanced'
+  | 'general' | 'members' | 'apps' | 'billing';
+
+export type SettingsGroup = 'you' | 'workspace';
+
+export interface SectionInfo {
+  readonly id: SettingsSection;
+  readonly group: SettingsGroup;
+  /** The whole name, at every width. */
+  readonly label: string;
+}
+
+export const SECTIONS: readonly SectionInfo[] = [
+  { id: 'profile', group: 'you', label: 'Profile' },
+  { id: 'appearance', group: 'you', label: 'Appearance' },
+  { id: 'notifications', group: 'you', label: 'Notifications' },
+  { id: 'privacy', group: 'you', label: 'Privacy' },
+  { id: 'security', group: 'you', label: 'Sign-in and devices' },
+  { id: 'advanced', group: 'you', label: 'Advanced' },
+  { id: 'general', group: 'workspace', label: 'General' },
+  { id: 'members', group: 'workspace', label: 'Members and roles' },
+  { id: 'apps', group: 'workspace', label: 'Apps' },
+  { id: 'billing', group: 'workspace', label: 'Plan and billing' },
+];
+
+export interface SettingsStanding {
+  /** A session in this tab; false on the first screen, where only the device's settings apply. */
+  readonly signedIn: boolean;
+  /** Manages roles or configures the workspace (use-admin-standing). */
+  readonly isAdmin: boolean;
+  /** Holds UpdateWorkspace: the workspace's name, icon and policies are theirs to change. */
+  readonly canEditWorkspace: boolean;
+  /** A hosted workspace with a plan to manage. */
+  readonly offersBilling: boolean;
+}
+
+function shows(section: SettingsSection, standing: SettingsStanding): boolean {
+  switch (section) {
+    // A profile is an account's; the rest of "You" is kept on the device.
+    case 'profile': return standing.signedIn;
+    case 'general': return standing.signedIn && standing.isAdmin && standing.canEditWorkspace;
+    case 'members': return standing.signedIn && standing.isAdmin;
+    // Anyone may install an app for themselves; the marketplace gates each action on its own permission.
+    case 'apps': return standing.signedIn;
+    case 'billing': return standing.signedIn && standing.isAdmin && standing.offersBilling;
+    default: return true;
+  }
+}
+
+/** The sections this person sees, in order. */
+export function shownSections(standing: SettingsStanding): SectionInfo[] {
+  return SECTIONS.filter((section: SectionInfo): boolean => shows(section.id, standing));
+}
+
+const SIGNED_IN_BASE: string = '/settings';
+const DEVICE_BASE: string = '/device-settings';
+
+/** A section's address; null is the list itself (what a phone shows first). */
+export function settingsPath(section: SettingsSection | null, signedIn: boolean): string {
+  const base: string = signedIn ? SIGNED_IN_BASE : DEVICE_BASE;
+  return section === null ? base : `${base}/${section}`;
+}
+
+/** The section a route names; null when it names none, or one that does not exist. */
+export function sectionFromParam(param: string | undefined): SettingsSection | null {
+  return SECTIONS.find((section: SectionInfo): boolean => section.id === param)?.id ?? null;
+}

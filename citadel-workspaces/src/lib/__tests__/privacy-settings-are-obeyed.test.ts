@@ -96,6 +96,8 @@ describe('privacy settings storage', () => {
     expect(Object.keys(PRIVACY_ENFORCEMENT)).not.toContain('showProfileToStrangers');
     // Best effort (PrintScreen on Windows/Linux only); the tab says so.
     expect(PRIVACY_ENFORCEMENT.notifyOnScreenshot).toBe(true);
+    // Nothing is asked for a card with it off (a-link-card-comes-from-the-agent).
+    expect(PRIVACY_ENFORCEMENT.previewLinks).toBe(true);
   });
 });
 

@@ -21,10 +21,12 @@
  */
 import { createRoot, type Root } from 'react-dom/client';
 import '@/index.css';
+import { paintHarnessLook } from '../harness-look';
 import type { AppInstall, AppListing, AppsRequest } from 'citadel-workspace-client-ts';
 import helloCanvasUrl from '../../../../apps/sdk-fixtures/wasm/hello-canvas.wasm?url';
 import manifestCases from '../../../../apps/catalogue/fixtures/manifest-cases.json';
 import { AppZone } from '@/components/office/app-zone/AppZone';
+import { PageText } from '@/components/office/PageText';
 import { AppTabPane } from '@/components/office/app-zone/AppTabPane';
 import { AppZoneContext, zoneClaims, type AppZoneEnvironment } from '@/components/office/app-zone/app-zone-environment';
 import { listedApps } from '@/lib/citadel-apps/listing-model';
@@ -43,6 +45,8 @@ import type { ZoneAudit } from '@/lib/citadel-apps/runtime/zone-close';
 import type { HostChannel } from '@/lib/citadel-apps/host/worker-protocol';
 import { pageArtifactVerifier, wasmAppSignatureCheck, type AppSignatureCheck } from '@/lib/citadel-apps/runtime/verifier';
 
+// The look, as the app paints it: the default unless the URL or the run asks (lib/harness-look.ts).
+paintHarnessLook();
 const mode: string = new URLSearchParams(window.location.search).get('mode') ?? 'ok';
 const APP_ID: string = 'com.acme.kanban';
 const VERSION: string = '1.4.0';
@@ -156,11 +160,11 @@ async function start(): Promise<void> {
       </div>
     </AppZoneContext.Provider>
   ) : (
-    <div className="px-6 lg:px-10 pt-8 pb-4 prose dark:prose-invert prose-sm md:prose-base lg:prose-lg max-w-4xl">
+    <PageText name="Workspace">
       <h1>Board</h1>
       {zone ? <AppZoneContext.Provider value={env}><AppZone app={APP_ID} zone="board" height={240} /></AppZoneContext.Provider> : null}
       {mode === 'lifecycle' ? <div data-testid="below-the-zone" style={{ height: '3000px' }} /> : null}
-    </div>
+    </PageText>
   ));
   probe.unmount = (): void => render(false);
   render(true);

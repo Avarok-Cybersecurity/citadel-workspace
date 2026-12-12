@@ -23,7 +23,7 @@ function step(upload: UploadingFile): number {
 
 /** What to announce on moving from `previous` to `next`, or null when nothing worth saying changed. */
 export function announcement(previous: ServerUpload | null, next: ServerUpload): string | null {
-  if (next.kind === 'shared') return `${next.name} is shared with the channel`;
+  if (next.kind === 'shared') return `${next.name} is shared with this space`;
   if (next.kind === 'refused') return `${next.name} was not shared. ${next.reason}`;
   const reached: number = step(next);
   if (previous?.kind === 'uploading' && previous.name === next.name && previous.storedBytes <= next.storedBytes) {

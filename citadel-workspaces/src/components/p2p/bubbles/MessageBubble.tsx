@@ -1,5 +1,4 @@
 import { TextBubble } from './TextBubble';
-import { MarkdownBubble } from './MarkdownBubble';
 import { LiveDocumentBubble } from './LiveDocumentBubble';
 import { FileTransferBubble } from './FileTransferBubble';
 import { SystemNoticeLine } from './SystemNoticeLine';
@@ -96,9 +95,6 @@ export function MessageBubble({
       case 'system_notice':
         return <SystemNoticeLine message={message} />;
 
-      case 'markdown':
-        return <MarkdownBubble {...commonProps} quoted={quoted} />;
-
       case 'live_document':
         return (
           <LiveDocumentBubble
@@ -119,6 +115,7 @@ export function MessageBubble({
         );
 
       case 'text':
+      case 'markdown':
       default:
         return <TextBubble {...commonProps} quoted={quoted} />;
     }
@@ -133,7 +130,6 @@ export function MessageBubble({
 
 // Export all bubble components for direct use if needed
 export { TextBubble } from './TextBubble';
-export { MarkdownBubble } from './MarkdownBubble';
 export { LiveDocumentBubble } from './LiveDocumentBubble';
 export { FileTransferBubble } from './FileTransferBubble';
 export { BubbleFooter } from './BubbleFooter';

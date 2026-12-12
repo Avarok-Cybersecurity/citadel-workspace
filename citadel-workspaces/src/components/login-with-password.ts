@@ -25,7 +25,7 @@ import { requireSignInServer } from '@/lib/sessions/sign-in-server';
 import { isRefusedDevice } from '@/lib/sign-in/refused-device';
 import { connectRefusal } from '@/lib/connection/connect-refusal';
 import { joinLiveSession } from '@/lib/sessions/join-live-session';
-import { browserAttach, joinWithProof, type JoinProof } from '@/lib/sessions/attach-session';
+import { browserAttach, earnOpenerToken, joinWithProof, type JoinProof } from '@/lib/sessions/attach-session';
 
 export type LoginResult =
   /** keyAsked: whether the server asked this window for a security key. */
@@ -123,6 +123,8 @@ export async function loginWithPassword(
 
   const cid: bigint = outcome.cid;
   const { serverAddress } = await activateSession(cid, username, chosenSettings, storedSession);
+  // Not awaited: the sign-in is done, and an agent slow to answer must not hold it up.
+  if (factors.password) { const _earning: Promise<void> = earnOpenerToken(browserAttach, cid, factors.password); }
   // The agent hosts the account's messaging: nothing in this window can fail to start it.
   return { kind: 'signed-in', cid, messagingReady: true, serverAddress, keyAsked };
 }

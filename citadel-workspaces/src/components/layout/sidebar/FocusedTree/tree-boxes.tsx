@@ -6,7 +6,8 @@
 import { forwardRef, useLayoutEffect, useRef, useState, type ForwardedRef, type ForwardRefExoticComponent, type ReactNode, type RefAttributes, type RefObject } from 'react';
 import { animate, motion, useMotionValue, type MotionValue } from 'framer-motion';
 import { cn } from '@/lib/utils';
-import { AnimatePresence, FadeOnLeave, GLIDE, keepInScript, PresenceScope, useFadeOut, useTreeTier } from './tree-motion';
+import { AnimatePresence, FadeOnLeave, GLIDE, keepInScript, PresenceScope, STACK_TINT, useFadeOut, useTreeTier } from './tree-motion';
+import type { MotionTier } from '@/lib/motion-tier';
 
 /**
  * A box whose height follows its contents smoothly. Everything inside reaches
@@ -52,15 +53,16 @@ function MeasuredHeight({ children }: { children: ReactNode }): JSX.Element {
  */
 export const StackBox: ForwardRefExoticComponent<{ children: ReactNode } & RefAttributes<HTMLLIElement>> = forwardRef<HTMLLIElement, { children: ReactNode }>(
   function StackBox({ children }: { children: ReactNode }, ref: ForwardedRef<HTMLLIElement>): JSX.Element {
+    const tier: MotionTier = useTreeTier();
     return (
-      <motion.li ref={ref} role="none" data-testid="tree-ancestor-stack" className="relative mb-2 border border-transparent p-1" style={{ opacity: useFadeOut() }}>
+      <motion.li ref={ref} role="none" data-testid="tree-ancestor-stack" className="relative mb-[4px] border border-transparent p-[2px]" style={{ opacity: useFadeOut() }}>
         <motion.div
           aria-hidden="true"
-          layout={useTreeTier() !== 'lite'}
-          className="absolute -inset-px border border-primary-accent/35 bg-primary-accent/10"
-          style={{ borderRadius: 7 }}
+          layout={tier !== 'lite'}
+          className="absolute -inset-px border border-border bg-foreground/5"
+          style={{ borderRadius: 11 }}
           initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
+          animate={tier === 'full' ? { opacity: 1, transition: STACK_TINT } : { opacity: 1 }}
         />
         <PresenceScope>{children}</PresenceScope>
       </motion.li>

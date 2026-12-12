@@ -8,6 +8,7 @@
  */
 
 import type { ComponentType } from 'react';
+import { midSentence } from '@/lib/level-text';
 import type { TreeSchema, EntityTypeConfig, NodeEntityType } from 'citadel-workspace-client-ts';
 import { isVariant } from 'citadel-workspace-client-ts';
 import {
@@ -62,7 +63,7 @@ export function getEntityTypeString(entityType: NodeEntityType): string {
   if (isVariant(entityType as Record<string, unknown>, 'Child')) {
     return (entityType as { Child: string }).Child;
   }
-  return 'Node';
+  return 'Space';
 }
 
 /** Get display metadata for an entity type from the TreeSchema (SSOT). */
@@ -85,13 +86,15 @@ export function getEntityMetadata(entityType: NodeEntityType | string): EntityTy
     }
   }
 
-  // Fallback for unknown entity types — derive from the type name
+  // Until the schema arrives a level is a "Space": its type name is an id ("Office", "Room"), not
+  // what anybody calls it. A level the arrived schema has no words for has only its type name.
+  const label: string = schemaConfigs || key === 'Workspace' ? key : 'Space';
   return {
     icon: Folder,
-    label: key,
-    pluralLabel: `${key}s`,
-    namePlaceholder: `Enter ${key.toLowerCase()} name...`,
-    descriptionPlaceholder: `Describe this ${key.toLowerCase()}...`,
+    label,
+    pluralLabel: `${label}s`,
+    namePlaceholder: `Enter ${midSentence(label)} name...`,
+    descriptionPlaceholder: `Describe this ${midSentence(label)}...`,
   };
 }
 

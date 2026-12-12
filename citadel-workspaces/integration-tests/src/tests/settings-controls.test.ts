@@ -1,16 +1,15 @@
 /**
- * Settings Tab Controls Integration Test (P4)
+ * Settings Controls Integration Test (P4)
  *
- * Tests specific controls within each Settings tab:
- * 1. General tab controls
- * 2. Connections tab (auto-accept registrations switch)
- * 3. Appearance tab (theme toggle)
- * 4. Privacy tab controls
+ * Tests specific controls within sections of the Settings page:
+ * 1. Profile (display name and Save changes)
+ * 2. Privacy's connection requests switch (was the pop-up's Connections tab)
+ * 3. Appearance (the look manager)
+ * 4. Privacy controls
  */
 
 import { Page } from 'playwright';
 import {
-  activateTab,
   sleep,
   createBrowser,
   createAccount,
@@ -20,9 +19,14 @@ import {
   closeAnyModals,
   TestHarness,
   runTestMain,
+  isVisibleWithin,
+  openSettings,
+  showSettingsSection,
+  leaveSettings,
+  type SettingsSectionId,
 } from '../lib/index.js';
 import { config } from '../lib/config.js';
-import { isVisibleWithin } from '../lib/index.js';
+import type { Locator } from 'playwright';
 
 // ============================================================================
 // Types
@@ -30,10 +34,10 @@ import { isVisibleWithin } from '../lib/index.js';
 
 interface TestResults {
   accountCreated: boolean;
-  settingsModalOpens: boolean;
+  settingsPageOpens: boolean;
 
-  // Tab controls
-  generalTabControls: boolean;
+  // Section controls
+  profileControls: boolean;
   connectionsAutoAccept: boolean;
   appearanceThemeToggle: boolean;
   privacyControls: boolean;
@@ -41,11 +45,11 @@ interface TestResults {
   // Persistence
   settingsReopen: boolean;
   /**
-   * Whether the auto-accept choice survived close-and-reopen.
+   * Whether the auto-accept choice survived leaving Settings and coming back.
    *
    * This was a console.log and nothing else: the run printed "Settings
    * persistence verified: false" and exited 0. Persistence is the entire point
-   * of reopening the modal, so it is the one result the step must produce.
+   * of reopening Settings, so it is the one result the step must produce.
    */
   settingsPersisted: boolean;
 }
@@ -62,69 +66,57 @@ const PASSWORD = config.DEFAULT_PASSWORD;
 // Helper Functions
 // ============================================================================
 
-async function openSettingsModal(page: Page): Promise<boolean> {
-  const avatarButton = page.locator('[data-testid="user-avatar-button"]');
-  if (!(await isVisibleWithin(avatarButton, 5000))) return false;
-
-  await avatarButton.click();
-  await sleep(500);
-
-  const settingsItem = page.locator('[role="menuitem"]:has-text("Settings")');
-  if (!(await isVisibleWithin(settingsItem, 3000))) return false;
-
-  await settingsItem.click();
-  await sleep(500);
-
-  const modal = page.locator('[role="dialog"]').first();
-  return await isVisibleWithin(modal, 3000);
+/** Open Settings from the account menu; false (with the reason logged) when the page did not come up. */
+async function openSettingsPage(page: Page): Promise<boolean> {
+  try {
+    await openSettings(page, 'profile');
+    return true;
+  } catch (error) {
+    console.log(`  Settings did not open: ${error instanceof Error ? error.message.split('\n')[0] : String(error)}`);
+    return false;
+  }
 }
 
-async function testGeneralTab(page: Page): Promise<boolean> {
-  console.log('\n=== Testing General Tab Controls ===');
+/** A section's pane, or null (with the reason logged) when it could not be shown. */
+async function section(page: Page, id: SettingsSectionId): Promise<Locator | null> {
+  try {
+    return await showSettingsSection(page, id);
+  } catch (error) {
+    console.log(`  The ${id} section did not open: ${error instanceof Error ? error.message.split('\n')[0] : String(error)}`);
+    return null;
+  }
+}
 
-  const dialog = page.locator('[role="dialog"]');
+async function testProfileSection(page: Page): Promise<boolean> {
+  console.log('\n=== Testing Profile Controls ===');
 
-  // The shared helper waits for THIS tab to report active and resolves its panel
-  // via aria-controls, instead of sleeping and then reading an unscoped
-  // [role="tabpanel"] that also matches the office view behind the modal.
-  const { works } = await activateTab(
-    page,
-    dialog.locator('button[role="tab"]').first(),
-    'General tab',
-    dialog.locator('[role="tabpanel"]').first()
-  );
-  if (!works) return false;
+  const pane = await section(page, 'profile');
+  if (pane === null) return false;
 
-  // The controls the tab actually offers, rather than "the panel has more than
-  // ten characters of text" — which any rendered panel satisfies and which
+  // The controls the section actually offers, rather than "the pane has more
+  // than ten characters of text" — which any rendered pane satisfies and which
   // therefore asserted nothing.
-  const heading = await isVisibleWithin(dialog.getByText('User Profile'), 5000);
-  const displayName = await isVisibleWithin(dialog.locator('#displayName'), 5000);
-  const save = await isVisibleWithin(dialog.getByRole('button', { name: /save/i }), 5000);
+  const heading = await isVisibleWithin(page.getByRole('heading', { level: 1, name: 'Profile' }), 5000);
+  const displayName = await isVisibleWithin(pane.locator('#displayName'), 5000);
+  const save = await isVisibleWithin(pane.getByRole('button', { name: /save changes/i }), 5000);
 
   const hasControls = heading && displayName && save;
   console.log(
-    `  General tab has controls: ${hasControls} ` +
+    `  Profile has controls: ${hasControls} ` +
       `(heading: ${heading}, displayName: ${displayName}, save: ${save})`
   );
   return hasControls;
 }
 
-async function testConnectionsTab(page: Page): Promise<boolean> {
-  console.log('\n=== Testing Connections Tab ===');
+async function testConnectionRequests(page: Page): Promise<boolean> {
+  console.log('\n=== Testing Connection Requests (Privacy) ===');
 
-  const connectionsTab = page.locator('[role="dialog"] button[role="tab"]').nth(1);
-  if (!(await isVisibleWithin(connectionsTab, 2000))) {
-    console.log('  Connections tab not found');
-    return false;
-  }
+  const pane = await section(page, 'privacy');
+  if (pane === null) return false;
 
-  await connectionsTab.click();
-  await sleep(300);
-
-  // Look for the auto-accept registrations switch
-  const autoAccept = page.locator('#auto-accept-registrations').first();
-  const visible = await isVisibleWithin(autoAccept, 3000);
+  // The auto-accept switch: it moved from the pop-up's Connections tab to Privacy.
+  const autoAccept = pane.locator('#auto-accept-registrations').first();
+  const visible = await isVisibleWithin(autoAccept, 5000);
   console.log(`  Auto-accept switch visible: ${visible}`);
 
   if (!visible) return false;
@@ -157,55 +149,26 @@ async function testConnectionsTab(page: Page): Promise<boolean> {
   return stateChanged;
 }
 
-async function testAppearanceTab(page: Page): Promise<boolean> {
-  console.log('\n=== Testing Appearance Tab ===');
+async function testAppearanceSection(page: Page): Promise<boolean> {
+  console.log('\n=== Testing Appearance ===');
 
-  const appearanceTab = page.locator('[role="dialog"] button[role="tab"]').nth(2);
-  if (!(await isVisibleWithin(appearanceTab, 2000))) {
-    console.log('  Appearance tab not found');
-    return false;
-  }
+  const pane = await section(page, 'appearance');
+  if (pane === null) return false;
 
-  await appearanceTab.click();
-  await sleep(300);
-
-  // Look for theme toggle/select (dark/light/system)
-  const themeControl = page.locator('[role="combobox"], [role="switch"], [role="radiogroup"], select').first();
-  let visible = await isVisibleWithin(themeControl, 3000);
-
-  if (!visible) {
-    // Alternative: look for theme-related text
-    const themeText = page.getByText(/Theme|Dark|Light|System/).first();
-    visible = await isVisibleWithin(themeText, 2000);
-  }
-
-  console.log(`  Theme control visible: ${visible}`);
+  // The look manager: light or dark, material, strength and colours.
+  const visible = await isVisibleWithin(pane.getByTestId('look-manager'), 5000);
+  console.log(`  Look manager visible: ${visible}`);
   return visible;
 }
 
-async function testPrivacyTab(page: Page): Promise<boolean> {
-  console.log('\n=== Testing Privacy Tab ===');
+async function testPrivacySection(page: Page): Promise<boolean> {
+  console.log('\n=== Testing Privacy ===');
 
-  const privacyTab = page.locator('[role="dialog"] button[role="tab"]').nth(3);
-  if (!(await isVisibleWithin(privacyTab, 2000))) {
-    console.log('  Privacy tab not found');
-    return false;
-  }
+  const pane = await section(page, 'privacy');
+  if (pane === null) return false;
 
-  await privacyTab.click();
-  await sleep(300);
-
-  // Look for any privacy-related controls
-  const privacyControl = page.locator('[role="switch"], input[type="checkbox"], [role="combobox"]').first();
-  let visible = await isVisibleWithin(privacyControl, 3000);
-
-  if (!visible) {
-    // Check for content in the tab panel
-    const tabPanel = page.locator('[role="tabpanel"]');
-    const text = await tabPanel.textContent().catch(() => '');
-    visible = (text?.length ?? 0) > 10;
-  }
-
+  // A control of the section's own, by its id: any switch on the page would do otherwise.
+  const visible = await isVisibleWithin(pane.locator('#typing-indicators'), 5000);
   console.log(`  Privacy controls visible: ${visible}`);
   return visible;
 }
@@ -216,7 +179,7 @@ async function testPrivacyTab(page: Page): Promise<boolean> {
 
 async function runTest(): Promise<boolean> {
   const harness = await TestHarness.create({
-    testName: 'Settings Tab Controls Test',
+    testName: 'Settings Controls Test',
     reportFileName: 'SETTINGS_CONTROLS_TEST_REPORT.json',
     metadata: { username: USERNAME },
     restartBackend: true,
@@ -227,8 +190,8 @@ async function runTest(): Promise<boolean> {
 
   const results: TestResults = {
     accountCreated: false,
-    settingsModalOpens: false,
-    generalTabControls: false,
+    settingsPageOpens: false,
+    profileControls: false,
     connectionsAutoAccept: false,
     appearanceThemeToggle: false,
     privacyControls: false,
@@ -257,90 +220,83 @@ async function runTest(): Promise<boolean> {
     await closeAnyModals(page);
     await waitForWorkspaceLoaded(page, 30000);
 
-    // ========== STEP 2: Open Settings Modal ==========
+    // ========== STEP 2: Open the Settings Page ==========
     console.log('\n' + '\u2500'.repeat(50));
-    console.log('STEP 2: Open Settings Modal');
+    console.log('STEP 2: Open the Settings Page');
     console.log('\u2500'.repeat(50));
 
-    results.settingsModalOpens = await openSettingsModal(page);
+    results.settingsPageOpens = await openSettingsPage(page);
     await takeScreenshot(page, '02_settings_open');
 
-    if (!results.settingsModalOpens) {
-      uxTracker.log('major', 'functional', 'Settings modal does not open');
+    if (!results.settingsPageOpens) {
+      uxTracker.log('major', 'functional', 'The Settings page does not open');
     }
 
-    // ========== STEP 3: Test General Tab ==========
+    // ========== STEP 3: Test Profile ==========
     console.log('\n' + '\u2500'.repeat(50));
-    console.log('STEP 3: Test General Tab');
+    console.log('STEP 3: Test Profile');
     console.log('\u2500'.repeat(50));
 
-    if (results.settingsModalOpens) {
-      results.generalTabControls = await testGeneralTab(page);
-      await takeScreenshot(page, '03_general_tab');
+    if (results.settingsPageOpens) {
+      results.profileControls = await testProfileSection(page);
+      await takeScreenshot(page, '03_profile');
     }
 
-    // ========== STEP 4: Test Connections Tab ==========
+    // ========== STEP 4: Test Connection Requests ==========
     console.log('\n' + '\u2500'.repeat(50));
-    console.log('STEP 4: Test Connections Tab');
+    console.log('STEP 4: Test Connection Requests');
     console.log('\u2500'.repeat(50));
 
-    if (results.settingsModalOpens) {
-      results.connectionsAutoAccept = await testConnectionsTab(page);
-      await takeScreenshot(page, '04_connections_tab');
+    if (results.settingsPageOpens) {
+      results.connectionsAutoAccept = await testConnectionRequests(page);
+      await takeScreenshot(page, '04_connection_requests');
     }
 
-    // ========== STEP 5: Test Appearance Tab ==========
+    // ========== STEP 5: Test Appearance ==========
     console.log('\n' + '\u2500'.repeat(50));
-    console.log('STEP 5: Test Appearance Tab');
+    console.log('STEP 5: Test Appearance');
     console.log('\u2500'.repeat(50));
 
-    if (results.settingsModalOpens) {
-      results.appearanceThemeToggle = await testAppearanceTab(page);
-      await takeScreenshot(page, '05_appearance_tab');
+    if (results.settingsPageOpens) {
+      results.appearanceThemeToggle = await testAppearanceSection(page);
+      await takeScreenshot(page, '05_appearance');
     }
 
-    // ========== STEP 6: Test Privacy Tab ==========
+    // ========== STEP 6: Test Privacy ==========
     console.log('\n' + '\u2500'.repeat(50));
-    console.log('STEP 6: Test Privacy Tab');
+    console.log('STEP 6: Test Privacy');
     console.log('\u2500'.repeat(50));
 
-    if (results.settingsModalOpens) {
-      results.privacyControls = await testPrivacyTab(page);
-      await takeScreenshot(page, '06_privacy_tab');
+    if (results.settingsPageOpens) {
+      results.privacyControls = await testPrivacySection(page);
+      await takeScreenshot(page, '06_privacy');
     }
 
-    // ========== STEP 7: Close and Reopen ==========
+    // ========== STEP 7: Leave and Come Back ==========
     console.log('\n' + '\u2500'.repeat(50));
-    console.log('STEP 7: Close and Reopen Settings');
+    console.log('STEP 7: Leave Settings and Come Back');
     console.log('\u2500'.repeat(50));
 
-    // Close the settings dialog completely (may need multiple Escapes for overlay)
-    await page.keyboard.press('Escape');
-    await sleep(300);
-    await page.keyboard.press('Escape');
-    await sleep(300);
-    await closeAnyModals(page);
-    await sleep(500);
+    // Settings is a page: it is left by going somewhere else, not closed.
+    if (results.settingsPageOpens) {
+      await leaveSettings(page).catch((error: unknown) => console.log(`  Leaving Settings failed: ${String(error).split('\n')[0]}`));
+    }
 
-    results.settingsReopen = await openSettingsModal(page);
+    results.settingsReopen = await openSettingsPage(page);
     await takeScreenshot(page, '07_settings_reopened');
 
     if (results.settingsReopen) {
-      // Verify the auto-accept state persisted after close/reopen: it starts off, and step 3 toggled it back
-      const connectionsTab = page.locator('[role="dialog"] button[role="tab"]').nth(1);
-      if (await isVisibleWithin(connectionsTab, 2000)) {
-        await connectionsTab.click();
-        await sleep(300);
-        const autoAccept = page.locator('#auto-accept-registrations').first();
-        const persistedState = await autoAccept.getAttribute('data-state').catch(() => null);
-        results.settingsPersisted = persistedState === 'unchecked';
-        console.log(`  Auto-accept persisted state: "${persistedState}"`);
+      // Verify the auto-accept state persisted: it starts off, and step 4 toggled it back
+      const pane = await section(page, 'privacy');
+      if (pane !== null) {
+        const autoAccept = pane.locator('#auto-accept-registrations').first();
+        if (await isVisibleWithin(autoAccept, 5000)) {
+          const persistedState = await autoAccept.getAttribute('data-state').catch(() => null);
+          results.settingsPersisted = persistedState === 'unchecked';
+          console.log(`  Auto-accept persisted state: "${persistedState}"`);
+        }
         console.log(`  Settings persistence verified: ${results.settingsPersisted}`);
       }
-
-      await page.keyboard.press('Escape');
-      await sleep(300);
-      await closeAnyModals(page);
     }
 
     // ========== RESULTS ==========
@@ -348,12 +304,12 @@ async function runTest(): Promise<boolean> {
     console.log('TEST RESULTS');
     console.log('='.repeat(60));
 
-    // All seven. General Tab Controls was failing silently behind an unscoped
+    // All of them. The profile controls once failed silently behind an unscoped
     // panel lookup and a character-count assertion.
     const corePassed = [
       results.accountCreated,
-      results.settingsModalOpens,
-      results.generalTabControls,
+      results.settingsPageOpens,
+      results.profileControls,
       results.connectionsAutoAccept,
       results.appearanceThemeToggle,
       results.privacyControls,
@@ -362,8 +318,8 @@ async function runTest(): Promise<boolean> {
     ].every(Boolean);
 
     console.log(`\n  Account Created:           ${results.accountCreated ? 'PASS' : 'FAIL'}`);
-    console.log(`  Settings Modal Opens:      ${results.settingsModalOpens ? 'PASS' : 'FAIL'}`);
-    console.log(`  General Tab Controls:      ${results.generalTabControls ? 'PASS' : 'CHECK'}`);
+    console.log(`  Settings Page Opens:       ${results.settingsPageOpens ? 'PASS' : 'FAIL'}`);
+    console.log(`  Profile Controls:          ${results.profileControls ? 'PASS' : 'CHECK'}`);
     console.log(`  Auto-Accept Switch:        ${results.connectionsAutoAccept ? 'PASS' : 'CHECK'}`);
     console.log(`  Theme Toggle:              ${results.appearanceThemeToggle ? 'PASS' : 'CHECK'}`);
     console.log(`  Privacy Controls:          ${results.privacyControls ? 'PASS' : 'CHECK'}`);

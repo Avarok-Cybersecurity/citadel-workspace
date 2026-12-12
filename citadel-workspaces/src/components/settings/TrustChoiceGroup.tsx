@@ -44,7 +44,7 @@ export function TrustChoiceGroup<C extends string>(props: TrustChoiceGroupProps<
             <RadioGroupItem value={choice} id={`${id}-${choice}`} className="-mt-0.5" disabled={unavailable.has(choice)} data-testid={`trust-choice-${id}-${choice}`} />
             <Label htmlFor={`${id}-${choice}`} className="flex-1 cursor-pointer text-sm font-normal leading-snug">
               <span className="font-medium">{copy[choice].label}</span>
-              <span className="block text-xs text-muted-foreground">{copy[choice].detail}</span>
+              <span className="block text-xs font-normal text-muted-foreground">{copy[choice].detail}</span>
             </Label>
           </div>
           {choice === nodeChoice && value === nodeChoice && (

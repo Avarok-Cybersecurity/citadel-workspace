@@ -10,7 +10,4 @@ describe('childTypeChoice', () => {
   it('uses the only type without asking', () => {
     expect(childTypeChoice(['Room'])).toEqual({ kind: 'one', type: 'Room' });
   });
-  it('asks when the schema allows several, in the schema order', () => {
-    expect(childTypeChoice(['Room', 'Office'])).toEqual({ kind: 'pick', types: ['Room', 'Office'] });
-  });
 });

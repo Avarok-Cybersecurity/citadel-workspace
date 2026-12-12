@@ -5,7 +5,6 @@
  * resulting scope are governed by "Accept requests from strangers", as before.
  */
 import { useState } from 'react';
-import { UserCheck } from 'lucide-react';
 import { useWorkspace } from '@/contexts/WorkspaceContext';
 import { getEntityMetadata } from '@/lib/entity-type-registry';
 import { messagingTrustApi } from '@/lib/messaging-trust/messaging-trust-api';
@@ -17,6 +16,7 @@ import {
 import { TrustChoiceGroup } from './TrustChoiceGroup';
 import { useMessagingTrust, type MessagingTrustState } from './use-messaging-trust';
 import type { DomainNode, MessagingTrustPolicy } from 'citadel-workspace-client-ts';
+import { SETTING_BLOCK } from './setting-row';
 
 const CHOICES: readonly PersonalTrustChoice[] = ['follow', 'node', 'ask'];
 
@@ -42,13 +42,14 @@ export function AutoConnectRow(): JSX.Element {
   };
 
   return (
-    <div className="space-y-2 p-3 rounded-lg bg-background/50" data-testid="auto-connect-setting">
-      <div className="flex items-start gap-2">
-        <UserCheck className="h-4 w-4 mt-0.5 shrink-0 text-primary-accent" aria-hidden="true" />
+    <div className={SETTING_BLOCK} data-testid="auto-connect-setting">
+      <div>
         <div className="min-w-0">
           <p className="text-sm font-medium">{TRUST_SECTION_COPY.personalTitle}</p>
           <p className="text-xs text-muted-foreground">{TRUST_SECTION_COPY.personalHint}</p>
           {workspace === 'Strict' && <p className="text-xs text-muted-foreground mt-1">{TRUST_SECTION_COPY.workspaceIsStrict}</p>}
+          {/* The choices cannot be taken until the server has said what the workspace allows: say so, where they are greyed. */}
+          {workspace === undefined && trust.problem === null && <p role="status" className="text-xs text-muted-foreground mt-1" data-testid="auto-connect-waiting">{TRUST_SECTION_COPY.loading}</p>}
         </div>
       </div>
       <TrustChoiceGroup

@@ -67,13 +67,13 @@ export function MDXToolbar({
   ];
 
   const listGroup: ToolbarButton[] = [
-    { icon: <List className="h-4 w-4" />, label: 'Bullet List', onClick: () => onList(false) },
-    { icon: <ListOrdered className="h-4 w-4" />, label: 'Numbered List', onClick: () => onList(true) },
+    { icon: <List className="h-4 w-4" />, label: 'Bullet list', onClick: () => onList(false) },
+    { icon: <ListOrdered className="h-4 w-4" />, label: 'Numbered list', onClick: () => onList(true) },
   ];
 
   const blockGroup: ToolbarButton[] = [
     { icon: <Quote className="h-4 w-4" />, label: 'Blockquote', onClick: onBlockquote },
-    { icon: <Code className="h-4 w-4" />, label: 'Inline Code', onClick: onCode },
+    { icon: <Code className="h-4 w-4" />, label: 'Inline code', onClick: onCode },
   ];
 
   const insertGroup: ToolbarButton[] = [

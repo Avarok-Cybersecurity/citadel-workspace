@@ -11,10 +11,12 @@ import { senderUsernameOf } from '@/components/chat/shared/sender-username';
 import { groupAuthor } from './group-chat-message';
 import type { GroupReceipts } from './group-history';
 import { readReceipts, type ReceiptStamp, type RosterEntry } from './read-receipts';
-import { readCursor, type ReadCursor } from './node-read-cursor';
+import { readCursor, withdrawingCursor, READ_CURSOR_GAP_MS, type ReadCursor } from './node-read-cursor';
 import { nodeStatus } from './node-status';
 import type { NodeChatIO } from './node-chat-io';
 import type { ChatSelf, StatusPort } from './chat-transport';
+import { seenByStore, type SeenByPort } from '@/lib/chat/seen-by/seen-by-store';
+import type { HeldMessage } from '@/lib/chat/seen-by/seen-by-placement';
 
 export type Roster = ValueStore<readonly RosterEntry[] | null>;
 
@@ -53,14 +55,37 @@ export function nodeReceipts(io: NodeChatIO, self: ChatSelf, roster: Roster): Gr
   };
 }
 
+/** Whose face sits under which message, from the same cursors and roster the receipts read. */
+export function nodeSeenBy(io: NodeChatIO, self: ChatSelf, roster: Roster): SeenByPort {
+  return seenByStore({
+    messages: (): readonly HeldMessage[] => io.log.messages().map((m: GroupMessage): HeldMessage => ({ id: m.id, author: senderUsernameOf(m) })),
+    cursors: (): ReadonlyMap<string, string> => io.signals.cursors(),
+    members: (): readonly RosterEntry[] | null => roster.get(),
+    self: (): string => self.username,
+    subscribe: (listener: () => void): (() => void) => {
+      const stops: (() => void)[] = [
+        io.signals.subscribe((signal: ChannelSignal): void => { if (signal.kind === 'cursors') listener(); }),
+        roster.subscribe(listener),
+        io.log.subscribe((event: GroupMessageEvent): void => { if (event.type !== 'message_reacted' && event.type !== 'message_edited') listener(); }),
+      ];
+      return (): void => { for (const stop of stops) stop(); };
+    },
+  });
+}
+
 export function nodeReadCursor(io: NodeChatIO, self: ChatSelf | null, clock: Clock, report: (error: unknown) => void): ReadCursor {
   if (self === null) return { read: (): void => undefined };
-  return readCursor({
-    clock, report,
+  const sendsReceipts = (): boolean => io.privacy().sendReadReceipts;
+  const paced: ReadCursor = readCursor({
+    clock, report, sendsReceipts, gapMs: (): number => READ_CURSOR_GAP_MS,
     newest: (): string | null => io.log.messages().at(-1)?.id ?? null,
     held: (): string | null => io.signals.cursors().get(self.username) ?? null,
-    sendsReceipts: (): boolean => io.privacy().sendReadReceipts,
     write: (upto: string): Promise<void> => io.markRead(upto, self.username),
+  });
+  return withdrawingCursor({
+    paced, sendsReceipts, report,
+    holdsOne: (): boolean => io.signals.cursors().has(self.username),
+    withdraw: (): Promise<void> => io.withdrawRead(self.username),
   });
 }
 

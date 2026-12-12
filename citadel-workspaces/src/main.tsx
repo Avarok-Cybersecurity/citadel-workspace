@@ -54,6 +54,7 @@ import { lazySessionPort, startPageWake } from '@/lib/push/page-wake';
 import { subscribeToPushFromGesture } from '@/lib/push/onboarding-seam';
 import { provideMobileSeam } from '@/lib/mobile-onboarding/lane-seams';
 import { applyAppearanceSettings, loadAppearanceSettings } from './lib/appearance-settings';
+import { lookFontsDecided } from './lib/theme/material/boot-device-look'; // paints the look this device last showed, before render
 import { initPrivacySettingsSync } from './lib/privacy-settings';
 import { provideAtRestRootStore, type AtRestRootStore } from './lib/at-rest/root-store-port';
 import { consoleRingSnapshot, installConsoleRing } from './lib/bug-report/ring';
@@ -83,7 +84,7 @@ applyAppearanceSettings(loadAppearanceSettings());
 initPrivacySettingsSync();
 // Encryption at rest keeps its root in the agent; the store loads with the first root needed.
 provideAtRestRootStore(async (): Promise<AtRestRootStore> => (await import('./lib/at-rest/agent-root-store')).agentRootStore);
-// Phone onboarding's notifications step turns push on through the push lane (lib/push/onboarding-seam.ts).
+// "Turn on notifications" (lib/notification-ask/turn-on.ts) subscribes through the push lane (lib/push/onboarding-seam.ts).
 provideMobileSeam('subscribeToPush', subscribeToPushFromGesture);
 // Onboarding's "keep my data" step asks through this; only on a person's tap (MobilePostSignInSteps).
 provideMobileSeam('requestPersistentStorage', persistentStorageSeam(navigator.storage));
@@ -231,18 +232,19 @@ try {
   // Opened or focused from a push notification (public/push-sw.js): fetch what is waiting.
   startPageWake(lazySessionPort);
 
-  const root: ReturnType<typeof createRoot> = createRoot(rootElement);
-  root.render(<App />);
+  void lookFontsDecided.then((): void => { const root: ReturnType<typeof createRoot> = createRoot(rootElement); root.render(<App />); }).catch(bootFailed);
 } catch (error) {
-  console.error("main.tsx: Error during initialization:", error);
+  bootFailed(error);
+}
 
-  // React never started, so the way out is drawn from DOM APIs (dom-fallback.ts, no innerHTML).
+/** React never started, so the way out is drawn from DOM APIs (dom-fallback.ts, no innerHTML). */
+function bootFailed(error: unknown): void {
+  console.error("main.tsx: Error during initialization:", error);
   const rootElement: HTMLElement | null = document.getElementById("root");
-  if (rootElement) {
-    domFallback(rootElement, 'app.boot-failed', describeFailure(error, 'Something went wrong while the app was starting.'), {
-      reload: (): void => reloadKeepingDrafts(browserSessionStorage(), (): void => window.location.reload()),
-      reportText: (): string => JSON.stringify({ surface: 'app.boot-failed', build: __BUILD_SEQ__, error: redactText(error instanceof Error ? `${error.message}\n${error.stack ?? ''}` : String(error)), console: consoleRingSnapshot() }, null, 2),
-      copy: (text: string): Promise<void> => navigator.clipboard.writeText(text),
-    });
-  }
+  if (rootElement === null) return;
+  domFallback(rootElement, 'app.boot-failed', describeFailure(error, 'Something went wrong while the app was starting.'), {
+    reload: (): void => reloadKeepingDrafts(browserSessionStorage(), (): void => window.location.reload()),
+    reportText: (): string => JSON.stringify({ surface: 'app.boot-failed', build: __BUILD_SEQ__, error: redactText(error instanceof Error ? `${error.message}\n${error.stack ?? ''}` : String(error)), console: consoleRingSnapshot() }, null, 2),
+    copy: (text: string): Promise<void> => navigator.clipboard.writeText(text),
+  });
 }

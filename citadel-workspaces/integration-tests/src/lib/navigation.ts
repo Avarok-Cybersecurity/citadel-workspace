@@ -48,7 +48,7 @@ export async function navigateInApp(
 /** The workspace user directory. Route is `/directory`, heading "User Directory". */
 export async function navigateToDirectory(page: Page): Promise<boolean> {
   console.log('\n=== Navigating to User Directory ===');
-  const ok = await navigateInApp(page, '/directory', 'User Directory');
+  const ok = await navigateInApp(page, '/directory', 'User directory');
   console.log(ok ? '  On the User Directory' : '  Could not reach the User Directory');
   return ok;
 }

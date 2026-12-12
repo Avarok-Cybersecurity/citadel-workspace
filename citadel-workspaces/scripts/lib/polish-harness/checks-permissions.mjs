@@ -54,9 +54,9 @@ async function oneMemberFitsTheScreen({ page, url, viewport }) {
 }
 
 /**
- * The role matrix, in its dialog, never scrolls the dialog sideways and keeps its label column on screen:
+ * The role matrix, in its section of the Settings page, never scrolls the page sideways and keeps its label column on screen:
  * at 375px it once rendered wider than the viewport, centred, with the PERMISSION column off the left edge.
- * The table scrolls inside its own container; the dialog must not. (Moved here from
+ * The table scrolls inside its own container; what holds it must not. (Moved here from
  * permission-matrix-phone.spec.ts when the member row's button stopped opening the matrix.)
  */
 async function roleMatrixFitsThePhone({ page, url, viewport }) {
@@ -64,9 +64,9 @@ async function roleMatrixFitsThePhone({ page, url, viewport }) {
   const label = page.getByTestId('permission-row-EditMdx');
   await label.waitFor({ state: 'attached' });
   await settled(page);
-  const dialog = page.locator('[role="dialog"]').first();
-  const sideways = await dialog.evaluate((el) => el.scrollWidth - el.clientWidth);
-  assert.ok(sideways <= 1, `the role matrix's dialog scrolls sideways by ${sideways}px at ${viewport.width}px`);
+  const holder = page.getByTestId('role-permissions');
+  const sideways = await holder.evaluate((el) => Math.max(el.scrollWidth - el.clientWidth, document.documentElement.scrollWidth - document.documentElement.clientWidth));
+  assert.ok(sideways <= 1, `the role matrix's section scrolls sideways by ${sideways}px at ${viewport.width}px`);
   const box = await label.boundingBox();
   assert.ok(box && box.x >= -1 && box.x + box.width <= viewport.width + 1, `the permission label sits at ${box ? `${box.x.toFixed(0)}..${(box.x + box.width).toFixed(0)}` : 'nowhere'} in ${viewport.width}px`);
   // Every role column is reachable: the table fits, or the box that scrolls it does. A clipped table with
@@ -123,7 +123,7 @@ async function aLiteDialogOpensInPlace({ page, url, viewport }) {
  */
 async function aTabbedCheckboxIsNeverUnderTheStickyStrips({ page, url }) {
   await page.goto(url('role-permissions'));
-  const boxes = page.locator('[role="dialog"] button[role="checkbox"]');
+  const boxes = page.locator('[data-testid="role-permissions"] button[role="checkbox"]');
   await boxes.first().waitFor();
   await settled(page);
   const covered = [];

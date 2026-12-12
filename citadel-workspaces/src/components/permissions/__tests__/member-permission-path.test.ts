@@ -42,7 +42,7 @@ describe('the path an edit applies along', () => {
   it('runs from the workspace down to the level opened, named by the live schema', () => {
     const path: PermissionLevel[] = domainPath(NODES, 'standup', 'Acme');
     expect(path.map((level: PermissionLevel) => level.id)).toEqual([WORKSPACE_ROOT_ID, 'hq', 'standup']);
-    expect(path.map(levelPhrase)).toEqual(['Company Acme', 'Studio HQ', 'Booth Standup']);
+    expect(path.map(levelPhrase)).toEqual(['the company Acme', 'the studio HQ', 'the booth Standup']);
   });
 
   it('is the workspace alone when the workspace is what was opened', () => {

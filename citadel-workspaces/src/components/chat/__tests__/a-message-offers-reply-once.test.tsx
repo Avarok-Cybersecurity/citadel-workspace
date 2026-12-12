@@ -12,11 +12,10 @@ import { describe, it, expect, vi } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { TextBubble } from '@/components/p2p/bubbles/TextBubble';
-import { MarkdownBubble } from '@/components/p2p/bubbles/MarkdownBubble';
 import type { P2PMessage } from '@/lib/p2p';
 import type { QuotedMessage } from '../shared';
 
-const QUOTED: QuotedMessage = { id: 'm0', authorName: 'Ada', excerpt: 'earlier' };
+const QUOTED: QuotedMessage = { id: 'm0', authorName: 'Ada', excerpt: 'earlier', format: 'plain' };
 
 // Fixed shapes, not defaults: only the fields these components read are meaningful.
 const p2p = (message_type: P2PMessage['message_type']): P2PMessage => ({
@@ -26,7 +25,7 @@ const noop = (): void => {};
 
 const KINDS: ReadonlyArray<readonly [string, () => JSX.Element]> = [
   ['a P2P text message', (): JSX.Element => <TextBubble message={p2p('text')} isOwn={false} quoted={QUOTED} onReply={noop} />],
-  ['a P2P markdown message', (): JSX.Element => <MarkdownBubble message={p2p('markdown')} isOwn={false} quoted={QUOTED} onReply={noop} />],
+  ['a P2P markdown message', (): JSX.Element => <TextBubble message={p2p('markdown')} isOwn={false} quoted={QUOTED} onReply={noop} />],
   ['a group message', (): JSX.Element => <TextBubble message={p2p('text')} isOwn={false} quoted={QUOTED} onReply={vi.fn()} showSenderName showSenderAvatar senderName="Ada" senderUsername="ada" />],
 ];
 

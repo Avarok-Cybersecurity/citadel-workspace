@@ -89,6 +89,8 @@ async function phoneHandsOff({ page, url, viewport }) {
   await open(page, url, 'saved-file-phone');
   await target(page, 'Open', viewport);
   assert.deepEqual(await asked(page), [], 'a phone asked an agent it does not have');
+  assert.equal(await page.getByText(/^Kept in this browser\./).count(), 1, 'where the file is kept is not said');
+  assert.equal(await page.getByRole('button', { name: 'Copy file path' }).count(), 0, 'a path nobody can open is offered');
 }
 
 export const SAVED_FILE_CHECKS = {

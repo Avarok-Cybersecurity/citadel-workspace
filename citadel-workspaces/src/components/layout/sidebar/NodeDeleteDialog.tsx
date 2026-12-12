@@ -10,9 +10,10 @@
 import { useCallback, useState } from 'react';
 import { debugLog } from '@/lib/debug-config';
 import { describeFailure } from '@/lib/failure-message';
-import { getEntityTypeString } from '@/lib/entity-type-registry';
+import { midSentence } from '@/lib/level-text';
 import { ConfirmDeleteDialog } from '@/components/shared/ConfirmDeleteDialog';
-import { descendantCount } from './tree-node-utils';
+import { descendantsOf } from './tree-node-utils';
+import { countedLevels, levelLabel } from './FocusedTree/level-labels';
 import type { DomainNode } from './tree-node-types';
 
 interface NodeDeleteDialogProps {
@@ -24,7 +25,8 @@ interface NodeDeleteDialogProps {
 
 export function NodeDeleteDialog({ node, nodes, onDelete, onClose }: NodeDeleteDialogProps): JSX.Element {
   const [deleteError, setDeleteError] = useState<string | null>(null);
-  const inside: number = node ? descendantCount(nodes, node.id) : 0;
+  const inside: DomainNode[] = node ? descendantsOf(nodes, node.id) : [];
+  const level: string = node ? midSentence(levelLabel(node)) : 'space';
 
   const confirmDelete: () => Promise<void> = useCallback(async (): Promise<void> => {
     if (!node) return;
@@ -34,9 +36,9 @@ export function NodeDeleteDialog({ node, nodes, onDelete, onClose }: NodeDeleteD
       onClose();
     } catch (error) {
       debugLog('NodeDeleteDialog', 'Error deleting node:', error);
-      setDeleteError(describeFailure(error, 'Could not delete this node. It may need permissions you do not have.'));
+      setDeleteError(describeFailure(error, `Could not delete this ${level}. It may need permissions you do not have.`));
     }
-  }, [node, onDelete, onClose]);
+  }, [node, level, onDelete, onClose]);
 
   return (
     <ConfirmDeleteDialog
@@ -45,15 +47,14 @@ export function NodeDeleteDialog({ node, nodes, onDelete, onClose }: NodeDeleteD
         onClose();
         setDeleteError(null);
       }}
-      title={`Delete ${node ? getEntityTypeString(node.entity_type) : 'Node'}`}
+      title={`Delete this ${level}?`}
       description={
         <>
           Are you sure you want to delete &quot;{node?.name}&quot;? This
           action cannot be undone.
-          {inside > 0 && (
+          {inside.length > 0 && (
             <span className="block mt-2 text-warning-emphasis">
-              Warning: This will also delete {inside}{' '}
-              space(s) inside it and all their content.
+              This also deletes {countedLevels(inside)} inside it, with everything in {inside.length === 1 ? 'it' : 'them'}.
             </span>
           )}
           {deleteError && (

@@ -5,6 +5,7 @@
  * (straight to the peer, or into their storage from the send dialog). Every feature is present.
  */
 import type { RecentStore } from '@/lib/chat/recent/recent-store';
+import type { TabMemoryStore } from '@/lib/chat/tab-memory/tab-memory-store';
 import { conversationKeyOf, type ChatPlace } from '@/lib/chat/recent/chat-place';
 import { P2PMessengerManager } from '@/lib/p2p/p2p-messenger-manager';
 import type { ChatPeer } from '@/lib/chat/chat-peer';
@@ -16,11 +17,12 @@ import { CDOC_CHAT_COMMAND_EVENT, type CdocChatCommandEvent } from '@/types/cdoc
 import type { OpeningPorts } from '@/components/p2p/chat-document/chat-document-opening';
 import { createValueStore } from '@/lib/value-store';
 import type { GroupRestriction } from '@/components/chat/group-restriction';
+import { agentLinkPreviews } from '@/lib/agent-conversations/link-previews';
 import { chatFeatures } from './features';
 import { NO_MESSAGES_YET } from './chat-counterpart';
 import { peerHistory } from './peer-history';
 import { peerStatus } from './peer-status';
-import { openReceivedFile, readReceivedFile, type ReceivedFileRead } from '@/lib/received-files/received-file';
+import { openReceivedFile, readReceivedFile, type ReceivedFileOpening, type ReceivedFileRead } from '@/lib/received-files/received-file';
 import { MAX_PULLED_FILE_BYTES } from '@/components/file-manager/pulled-file-reader';
 import { browserReceivedFileIO } from '@/lib/received-files/received-file-io';
 import type { ChatSelf, ChatTransport, DocumentInvitation, DocumentPort, FileOpening, FilePort, FileSendReceipt, SendPort, TextSend } from './chat-transport';
@@ -30,8 +32,8 @@ const ACTIVITY_KINDS: ReadonlySet<string> = new Set<string>(['update', 'diff', '
 
 export function peerSend(messenger: P2PMessengerManager, peer: ChatPeer): SendPort {
   return {
-    text: async ({ content, messageType, reply_to, onRecorded }: TextSend): Promise<void> => {
-      await messenger.sendMessage(peer.cid, content, { messageType, reply_to: reply_to ?? undefined, onOptimisticAppend: onRecorded });
+    text: async ({ content, messageType, reply_to, card, onRecorded }: TextSend): Promise<void> => {
+      await messenger.sendMessage(peer.cid, content, { messageType, reply_to: reply_to ?? undefined, linkCard: card, onOptimisticAppend: onRecorded });
     },
     revise: {
       edit: (messageId: string, content: string): Promise<void> => messenger.editMessage(peer.cid, messageId, content),
@@ -46,7 +48,8 @@ function peerFiles(peer: ChatPeer): FilePort {
   const key: string = peer.cid.toString();
   return {
     modes: ['peer', 'their-storage'],
-    destination: `Sent straight to ${peer.name}, encrypted end to end.`,
+    destination: `End-to-end encrypted. Only you and ${peer.name} can read it.`,
+    endToEnd: true,
     dialogKey: key,
     send: async (file: File): Promise<FileSendReceipt> => {
       const id: string = await fileTransferService.sendFile(key, file);
@@ -57,13 +60,12 @@ function peerFiles(peer: ChatPeer): FilePort {
     cancel: (transferId: string): Promise<void> => fileTransferService.cancelTransfer(transferId),
     // Like Slack: the browser downloads the original, under its own name. The file is on the
     // agent's disk; its bytes come over the agent socket (lib/received-files). Only when the agent
-    // cannot hand them over (it restarted since, or the file is over the page's limit) does the
-    // chat fall back to saying what arrived and where the agent saved it.
+    // cannot hand them over does the chat fall back to saying what arrived and where it is kept.
     open: async (transferId: string): Promise<FileOpening> => {
       const transfer: FileTransfer | undefined = fileTransferService.getTransfer(transferId);
       if (!transfer) return { kind: 'unknown' };
-      const read: ReceivedFileRead = await openReceivedFile(transfer, browserReceivedFileIO);
-      if (read.kind === 'read') return { kind: 'downloaded' };
+      const read: ReceivedFileOpening = await openReceivedFile(transfer, browserReceivedFileIO);
+      if (read.kind !== 'unreadable') return { kind: read.kind === 'saved' ? 'downloaded' : 'cancelled' };
       const details: FileDetails = transferDetails(transfer, (cid: string): string | undefined => (cid === key ? peer.name : undefined)).details;
       return { kind: 'unreadable', reason: read.reason, details };
     },
@@ -101,9 +103,11 @@ export interface PeerTransportParams {
   readonly opening: OpeningPorts;
   /** Where this account's recently opened documents are kept. */
   readonly recent: RecentStore;
+  /** Where this account's open tabs are kept on this device. */
+  readonly tabMemory: TabMemoryStore;
 }
 
-export function createPeerTransport({ peer, self, opening, recent }: PeerTransportParams): ChatTransport {
+export function createPeerTransport({ peer, self, opening, recent, tabMemory }: PeerTransportParams): ChatTransport {
   const messenger: P2PMessengerManager = P2PMessengerManager.getInstance();
   const ports: Pick<ChatTransport, 'send' | 'status' | 'files' | 'documents' | 'settings'> = {
     send: peerSend(messenger, peer),
@@ -118,14 +122,18 @@ export function createPeerTransport({ peer, self, opening, recent }: PeerTranspo
     conversationKey: conversationKeyOf(place),
     self,
     recent: self === null ? null : recent.forChat(self.cid, place),
+    tabMemory: self === null ? null : tabMemory.forChat(self.cid, place),
     counterpart: { name: peer.name, username: peer.username, greeting: `Say hello to ${peer.name}. Messages are end-to-end encrypted.`, emptyHeading: NO_MESSAGES_YET },
     features: chatFeatures(ports, {
-      markdown: true, readReceipts: true, securityLevel: true, retention: true, optimistic: true, namesSenders: false, deliveryTicks: true,
+      markdown: true, readReceipts: true, securityLevel: true, retention: true, optimistic: true, namesSenders: true, deliveryTicks: true,
     }),
     // A direct chat has no roles: whoever is in it may write.
     sendGate: createValueStore<GroupRestriction>(`chat-send-gate:${peer.cid.toString()}`, 'allowed'),
     history: peerHistory(messenger, peer, self),
     ...ports,
+    previews: self === null ? null : agentLinkPreviews(self.cid),
+    // One reader at the other end, if any: the bubble's own tick says what they have seen.
+    seenBy: null,
     // Two parties, so a reactor is either the reader or the peer.
     reactorName: (cid: bigint): string => (self !== null && cid === self.cid ? 'You' : peer.name),
   };

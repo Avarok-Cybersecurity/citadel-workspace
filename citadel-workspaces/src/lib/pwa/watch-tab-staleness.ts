@@ -1,14 +1,20 @@
 import { offerDeployNotice } from './deploy-notice';
-import { reloadApplyingAnyWaitingUpdate } from './apply-waiting-update';
+import { reloadIntoTheNewWorker } from './apply-waiting-update';
 import { onReloadSafe, reloadIsSafe } from './reload-safety';
 import { startStaleAutoReload } from './stale-auto-reload';
 import { INTERVAL } from '@/lib/timeout-constants';
 import { getTabStaleness, subscribeTabStaleness } from '@/lib/multi-instance/tab-staleness';
 import { browserSessionStorage, reloadKeepingDrafts } from '@/lib/chat/draft-handoff';
 
-/** Hands control to a waiting worker first, since the old one would serve the old build again. */
-function reloadIntoTheNewBuild(): void {
-  void reloadApplyingAnyWaitingUpdate((): void => window.location.reload());
+/**
+ * Hands control to the new worker first, waiting for it to finish installing, since the old one
+ * would serve the old build again. Drafts are stashed at the reload itself, after that wait.
+ */
+export function reloadIntoTheNewBuild(): void {
+  void reloadIntoTheNewWorker(
+    navigator.serviceWorker as ServiceWorkerContainer | undefined,
+    (): void => reloadKeepingDrafts(browserSessionStorage(), (): void => window.location.reload()),
+  );
 }
 
 /** The banner for a stale tab: one click, keeping drafts (DeployBanner wraps `accept`). */

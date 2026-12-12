@@ -7,7 +7,7 @@
  */
 import { useMemo, useState } from 'react';
 import type { RoleDefinition } from 'citadel-workspace-client-ts';
-import { LazySettingsModal } from '@/components/LazySettingsModal';
+import { requestSettings } from '@/lib/settings-request';
 import { usePermission } from '@/hooks/use-permission';
 import { confirms, gateOnKnownAnswer, permits, type ActionGate, type UsePermissionResult } from '@/hooks/use-permission-result';
 import { useTabIdentity } from '@/hooks/use-tab-identity';
@@ -67,7 +67,8 @@ function OpenShareDialog({ subjects, onClose }: { subjects: readonly ShareSubjec
   const answer: UsePermissionResult = usePermission(WORKSPACE_ROOT_ID, 'ShareSecureLinks');
   const gate: ActionGate = permits(answer) ? gateOnKnownAnswer(answer) : { enabled: false, reason: SHARE_COPY.noPermission };
   const [mode, setMode] = useState<ShareMode>('plain');
-  const [managing, setManaging] = useState<boolean>(false);
+  // The links you have handed out are listed in Settings, Sign-in and devices: the dialog closes and the page opens.
+  const manageLinks = (): void => { onClose(); requestSettings('security'); };
 
   const targets: ShareTarget[] = useMemo((): ShareTarget[] => subjects.flatMap((s: ShareSubject): ShareTarget[] => {
     const t: ShareTarget | null = shareTarget(s, viewerOf(identity));
@@ -75,13 +76,12 @@ function OpenShareDialog({ subjects, onClose }: { subjects: readonly ShareSubjec
   }), [subjects, identity]);
   const unavailable: string | null = secureUnavailableOf(gate, subjects.length, server);
   const secure: JSX.Element | null = mode === 'secure' && unavailable === null && targets.length === 1 && server !== null && viewer !== null
-    ? <SecureShare key={targets[0].href} target={targets[0]} server={server} me={viewer.username} onManageLinks={() => setManaging(true)} />
+    ? <SecureShare key={targets[0].href} target={targets[0]} server={server} me={viewer.username} onManageLinks={manageLinks} />
     : null;
 
   return (
-    <>
       <ShareLinkDialogView
-        open={!managing}
+        open
         onClose={onClose}
         targets={targets}
         plainLinks={targets.map((t: ShareTarget) => ({ target: t, url: `${window.location.origin}${t.href}` }))}
@@ -91,8 +91,6 @@ function OpenShareDialog({ subjects, onClose }: { subjects: readonly ShareSubjec
         secureUnavailable={unavailable}
         secure={secure}
       />
-      {managing && <LazySettingsModal open onOpenChange={(open: boolean) => { if (!open) onClose(); }} tab="security" />}
-    </>
   );
 }
 

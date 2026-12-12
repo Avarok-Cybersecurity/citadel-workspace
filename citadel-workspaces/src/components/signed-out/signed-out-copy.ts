@@ -3,14 +3,14 @@
  * string, read by Manage Accounts, the landing notice and their tests.
  */
 export const SIGNED_OUT_COPY: Readonly<{ status: string; signIn: string }> = {
-  status: 'Signed out — sign in again',
+  status: 'Signed out. Sign in again.',
   signIn: 'Sign in',
 };
 
 /** The landing page's one-line notice for `usernames`, which is never empty. */
 export function signedOutNotice(usernames: readonly string[]): string {
   const who: string = usernames.length === 1 ? usernames[0] : `${usernames.length} accounts (${usernames.join(', ')})`;
-  return `${who} ${usernames.length === 1 ? 'was' : 'were'} signed out. Sign in again from Manage Accounts.`;
+  return `${who} ${usernames.length === 1 ? 'was' : 'were'} signed out. Sign in again from Manage accounts.`;
 }
 
 /**

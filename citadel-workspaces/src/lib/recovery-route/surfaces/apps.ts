@@ -33,7 +33,7 @@ export const APPS_SURFACES = {
   'apps.Policy': { cause: 'policy', presentation: 'inline', primary: ASK_POLICY, alternatives: [] },
   'apps.HeaderManaged': { cause: 'policy', presentation: 'inline', primary: ASK_POLICY, alternatives: [] },
   'apps.InstallRequestsNotOffered': { cause: 'policy', presentation: 'inline', primary: ASK_APP_ACCESS, alternatives: [] },
-  'apps.NotActive': { cause: 'user', presentation: 'inline', primary: { kind: 'open-setting', tab: 'general' }, alternatives: [] },
+  'apps.NotActive': { cause: 'user', presentation: 'inline', primary: { kind: 'open-setting', section: 'apps' }, alternatives: [] },
   'apps.ScopeNotSupported': { cause: 'user', presentation: 'inline', primary: FIX, alternatives: [] },
   'apps.ScopeOutsideAudience': { cause: 'user', presentation: 'inline', primary: FIX, alternatives: [] },
   'apps.CapabilityNotGrantable': { cause: 'user', presentation: 'inline', primary: FIX, alternatives: [] },

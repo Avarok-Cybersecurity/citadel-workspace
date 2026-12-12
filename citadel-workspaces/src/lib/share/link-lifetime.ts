@@ -80,5 +80,5 @@ export function quotaFraction(q: LinkQuota): number | null {
 export const LIMIT_COPY: { reached: string; admins: string; manage: string } = {
   reached: 'Limit reached: you have used your secure links and the shared pool is full.',
   admins: 'Workspace admins can add 50-link packs under Admin settings → Manage subscription.',
-  manage: 'Limit reached — manage links',
+  manage: 'Limit reached. Manage links',
 };

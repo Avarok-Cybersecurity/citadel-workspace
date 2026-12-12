@@ -1,17 +1,15 @@
 /**
- * WebSocket Initialization
- *
  * Handles WASM client initialization, leader election, and WebSocket creation.
- * Extracted from websocket-service.ts to reduce file size.
  */
 
 import { declareOnLeaderSocket, forgetCapabilities, leaderSocketFailedToOpen, watchGreeting, type Greeting } from '../agent-conversations/capabilities';
-import { WorkspaceClient, type WorkspaceClientConfig, type InternalServiceResponse } from 'citadel-workspace-client-ts';
-import { openClientOnThisPage, stopWatchingForInstalledAgent, transportFailureOf } from '../mobile-onboarding/resolve-agent-transport';
+import type { WorkspaceClient, WorkspaceClientConfig, InternalServiceResponse } from 'citadel-workspace-client-ts';
+import { letGoOfTheInstalledAgent, openClientOnThisPage, stopWatchingForInstalledAgent, transportFailureOf } from '../mobile-onboarding/resolve-agent-transport';
 import type { AgentTransport } from 'citadel-internal-service-wasm-client';
 import { transportReadiness } from '../mobile-onboarding/transport-readiness';
 import { followedTheHoldingTab } from '../mobile-onboarding/held-store';
 import { installLeadershipListener } from './leadership-listener';
+import { leaderPageClient } from './leader-page-client';
 import { leaderInboundHandler } from './leader-inbound-handler';
 import { eventEmitter } from '../event-emitter';
 import { debugLog, errorLog } from '../debug-config';
@@ -123,11 +121,11 @@ export class WebSocketInitialization {
     if (this.leadershipListenerRegistered) return;
     this.leadershipListenerRegistered = true;
 
-    installLeadershipListener({
-      createWebSocketAsLeader: () => this.createWebSocketAsLeader(),
-      closeLeaderClient: () => this.closeLeaderClient(),
-    });
+    installLeadershipListener({ createWebSocketAsLeader: () => this.createWebSocketAsLeader(), closeLeaderClient: () => this.closeLeaderClient() });
   }
+
+  /** A person asked to be connected: not after the pause the page leaves by itself. */
+  reconnectNow(): Promise<void> { return this.reconnect.now(); }
 
   /** Initialize as follower (no WebSocket). */
   initializeAsFollower(): void {
@@ -152,14 +150,15 @@ export class WebSocketInitialization {
   }
 
   /**
-   * Tear down the socket this tab owned while it was leader, and its watch for an installed agent
-   * (only a leader watches). Waits for an in-flight build: leaderClient is null while the build
+   * Tear down what this tab owned while it was leader: its socket, its watch for an installed agent
+   * and the browser's copy of the accounts. Waits for an in-flight build: leaderClient is null while the build
    * awaits, so a demotion mid-build closed nothing and left a live, deaf socket owned by a follower.
    */
   async closeLeaderClient(): Promise<void> {
     this.reconnect.cancel();
     if (this.creating) await this.creating.catch(() => undefined);
     stopWatchingForInstalledAgent();
+    letGoOfTheInstalledAgent();
     const client: WorkspaceClient | null = this.leaderClient;
     if (!client) return;
     this.leaderClient = null;
@@ -191,8 +190,7 @@ export class WebSocketInitialization {
 
     try {
       // Inside the try: a transport that cannot be chosen fails like one that does not open.
-      const { client, mode } = await openClientOnThisPage(this.config.websocketUrl,
-        (transport: AgentTransport): WorkspaceClient => new WorkspaceClient(configFor(transport)), (c: WorkspaceClient): Promise<void> => c.init());
+      const { client, mode } = await openClientOnThisPage(this.config.websocketUrl, leaderPageClient(configFor));
       // Before reporting up, so nothing waits on a declaration not yet asked for (capabilities.ts).
       await declareOnLeaderSocket(client, greeting);
       this.config.reconnectBackoff.connected();

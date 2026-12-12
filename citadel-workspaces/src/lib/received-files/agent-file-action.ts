@@ -18,6 +18,8 @@ export interface AgentFileKey {
   readonly cid: bigint;
   readonly peerCid: bigint | null;
   readonly savedPath: string;
+  /** The transfer that brought it, which tells files of one name apart; null for a pull, and where it was not kept. */
+  readonly transfer: bigint | null;
 }
 
 export type AgentFileAnswer =
@@ -26,11 +28,11 @@ export type AgentFileAnswer =
 
 export function agentFileActionRequest(requestId: string, key: AgentFileKey, action: ReceivedFileActionKind): InternalServiceRequest {
   return {
-    ReceivedFileAction: { request_id: requestId, cid: key.cid, peer_cid: key.peerCid, virtual_directory: key.savedPath, action },
+    ReceivedFileAction: { request_id: requestId, cid: key.cid, peer_cid: key.peerCid, virtual_directory: key.savedPath, action, object_id: key.transfer },
   };
 }
 
-const REFUSALS: readonly ReceivedFileRefusal[] = ['NotReceived', 'Gone', 'Replaced', 'OutsideTransfers', 'NotAFile', 'Executable', 'LaunchFailed', 'NoFilesystem'];
+const REFUSALS: readonly ReceivedFileRefusal[] = ['NotReceived', 'Gone', 'Replaced', 'OutsideTransfers', 'NotAFile', 'Executable', 'LaunchFailed', 'NoFilesystem', 'HeldElsewhere'];
 
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null;
 const isRefusal = (value: unknown): value is ReceivedFileRefusal => REFUSALS.includes(value as ReceivedFileRefusal);
@@ -58,6 +60,7 @@ export function refusalSentence(answer: Extract<AgentFileAnswer, { kind: 'refuse
     case 'Gone': return 'This file is no longer on this computer: it was deleted or moved after it arrived.';
     case 'Replaced': return 'This file was changed after it arrived, so it is not opened from here.';
     case 'NotReceived': return 'Your agent has no record of saving this file. Download it again to open it.';
+    case 'HeldElsewhere': return answer.message;
     case 'NoFilesystem': return 'Your agent keeps no files on this computer.';
     case 'LaunchFailed': return `Your computer could not open it: ${answer.message}`;
     case 'OutsideTransfers':

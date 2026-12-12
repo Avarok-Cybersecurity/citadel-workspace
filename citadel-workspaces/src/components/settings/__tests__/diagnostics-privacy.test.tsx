@@ -2,8 +2,8 @@
  * The Privacy tab's diagnostics rows: off by default, turning off or deleting asks first and says
  * stored logs go, and the accepted terms can be read.
  *
- * Mocked: the telemetry requests (workspace I/O). The confirm dialog, switch and terms dialog are
- * production.
+ * Scripted: the telemetry requests (workspace I/O), handed in as the section's `api`. The confirm
+ * dialog, switch and terms dialog are production.
  */
 import { describe, it, expect, vi, beforeEach, type Mock } from 'vitest';
 import { render, screen, waitFor } from '@testing-library/react';
@@ -17,7 +17,6 @@ import { WorkspaceProvider, type WorkspaceState } from '@/contexts/WorkspaceCont
 
 type ApiMocks<K extends keyof TelemetryApi> = { [P in K]: Mock<TelemetryApi[P]> };
 const api: ApiMocks<'getMyConsent' | 'getTerms' | 'setConsent' | 'deleteMine'> = vi.hoisted(() => ({ getMyConsent: vi.fn(), getTerms: vi.fn(), setConsent: vi.fn(), deleteMine: vi.fn() }));
-vi.mock('@/lib/telemetry/telemetry-api', () => ({ telemetryApi: api }));
 import { DiagnosticsPrivacySection } from '../DiagnosticsPrivacySection';
 
 const consent = (over: Partial<MyConsent> = {}): MyConsent => ({
@@ -28,7 +27,7 @@ const TERMS: CurrentTerms = { platform: { version: 1, text: 'platform words' }, 
 
 function renderSection(): void {
   const state: WorkspaceState = { workspace: { id: 'w', name: 'Acme' }, members: {}, nodes: {} } as unknown as WorkspaceState;
-  render(<ConfirmDialogProvider><WorkspaceProvider state={state}><DiagnosticsPrivacySection /></WorkspaceProvider></ConfirmDialogProvider>);
+  render(<ConfirmDialogProvider><WorkspaceProvider state={state}><DiagnosticsPrivacySection api={api} /></WorkspaceProvider></ConfirmDialogProvider>);
 }
 
 beforeEach(() => { vi.resetAllMocks(); api.getTerms.mockResolvedValue(TERMS); });

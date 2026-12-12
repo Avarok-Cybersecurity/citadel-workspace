@@ -56,6 +56,8 @@ function captureStatusHandler(): { statusHandler: (id: string, status: string) =
     setMessages: ((updater: (prev: P2PMessage[]) => P2PMessage[]) => {
       updates.push(updater);
     }) as never,
+    setMissing: ((): void => undefined) as never,
+    onHistoryChanged: (): void => undefined,
     setTyping: (() => {}) as never,
     setIsConnected: (() => {}) as never,
     setPeerPresence: (() => {}) as never,

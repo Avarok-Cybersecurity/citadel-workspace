@@ -26,7 +26,7 @@ export function showLogsHint(os: string): string {
 function ExternalLink({ href, children }: { href: string; children: string }): JSX.Element {
   return (
     <a href={href} target="_blank" rel="noopener noreferrer"
-      className="text-primary-accent underline underline-offset-2 hover:no-underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+      className="text-link underline underline-offset-2 hover:no-underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
       {children}<span className="sr-only"> (opens in a new tab)</span>
     </a>
   );

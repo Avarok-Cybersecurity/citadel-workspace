@@ -5,15 +5,15 @@
  * selector, each shown only where the conversation's transport can carry it.
  */
 
-import React, { forwardRef, useId, useState } from 'react';
+import React, { forwardRef, useId } from 'react';
 import { Textarea } from '@/components/ui/textarea';
 import { shouldSendOnKey } from '@/components/chat/should-send-on-key';
 import { Button } from '@/components/ui/button';
-import { Send, Paperclip, Type } from 'lucide-react';
+import { Lock, Send, Server } from 'lucide-react';
 import { MarkdownToolbar } from '@/components/p2p/MarkdownToolbar';
-import { TypeSelectorBar } from '@/components/p2p/TypeSelectorBar';
-import ReactMarkdown, { type Components } from 'react-markdown';
-import { documentAnchor } from '@/components/shared/DocumentLink';
+import { ComposerAddMenu } from './ComposerAddMenu';
+import type { RecentMenuProps } from './recent/RecentMenu';
+import { ChatText } from '@/components/chat/shared/chat-text/ChatText';
 import type { MessageType } from '@/types/message-protocol';
 import { PAUSE_COPY } from '@/lib/p2p-pause/pause-copy';
 import { awaitingAcceptPlaceholder } from '@/components/p2p/bubbles/awaiting-accept';
@@ -21,14 +21,8 @@ import type { ChatFeatures } from '@/lib/chat/transport/features';
 import type { StagedFile } from '@/lib/chat/staged-files';
 import { StagedFilesStrip } from './StagedFilesStrip';
 import { useAutoGrow } from './auto-grow';
-
-/**
- * The preview had NO component map, so its links fell through to
- * react-markdown's built-in anchor: no router, no `rel`. Previewing your own
- * message and clicking a link to another workspace page reloaded the whole app
- * — the one place the author is most likely to click a link to check it works.
- */
-const previewComponents: Components = { a: documentAnchor };
+import { placeCard, type LinkCard } from '@/lib/chat/link-card/link-card';
+import { LinkCardToSend } from '@/components/chat/shared/link-card/LinkCardView';
 
 /** The kinds of message a composer offers, from what the conversation can carry. */
 export function offeredTypes(features: Pick<ChatFeatures, 'markdown' | 'documents'>): MessageType[] {
@@ -61,17 +55,20 @@ interface MessageInputProps {
   /** Files dropped or picked, waiting to go with the next Send; each has an x. */
   stagedFiles: readonly StagedFile[];
   onUnstageFile: (id: number) => void;
+  /** The card of the link in the box, which goes with the next Send; null without one. */
+  linkCard: LinkCard | null;
+  onRemoveLinkCard: () => void;
   /** Where an attached file goes and who can read it, said under the composer; null without files. */
   fileDestination: string | null;
-  /**
-   * Whether attaching opens a dialog that says the destination again (a direct chat's send dialog).
-   * Then a phone, short of room, announces the line rather than drawing it; where the picker sends
-   * straight to the server (a channel), the line is the only place it is said, so it stays.
-   */
-  destinationRestatedOnAttach: boolean;
+  /** Whether only the people in the conversation can read it: the line's mark is a lock, else the server's. */
+  destinationEndToEnd: boolean;
   onFormat: (format: string, prefix: string, suffix: string) => void;
   onTogglePreview: () => void;
   onMessageTypeChange: (type: MessageType) => void;
+  /** The chat's Recent list, for the "+" menu, where no header carries it; null otherwise. */
+  recent: RecentMenuProps | null;
+  /** Who or where the message goes, for the box's own words: "Message Platform reliability". */
+  recipient: string;
 }
 
 export const MessageInput: React.ForwardRefExoticComponent<MessageInputProps & React.RefAttributes<HTMLTextAreaElement>> = forwardRef<HTMLTextAreaElement, MessageInputProps>(
@@ -92,11 +89,15 @@ export const MessageInput: React.ForwardRefExoticComponent<MessageInputProps & R
       onFileClick,
       stagedFiles,
       onUnstageFile,
+      linkCard,
+      onRemoveLinkCard,
       fileDestination,
-      destinationRestatedOnAttach,
+      destinationEndToEnd,
       onFormat,
       onTogglePreview,
       onMessageTypeChange,
+      recent,
+      recipient,
     }: MessageInputProps,
     ref: React.ForwardedRef<HTMLTextAreaElement>
   ) {
@@ -106,9 +107,7 @@ export const MessageInput: React.ForwardRefExoticComponent<MessageInputProps & R
     const isLiveDocMode: boolean = messageType === 'live_document';
     // On a phone the kind-of-message bar is folded behind one button; it stays open while a kind
     // other than text is chosen, so the choice in force is never hidden. Desktop always shows it.
-    const [formatsOpen, setFormatsOpen] = useState<boolean>(false);
     const offered: MessageType[] = offeredTypes(features);
-    const showsFormats: boolean = formatsOpen || messageType !== 'text';
 
     const handleSubmit = (e: React.FormEvent): void => {
       e.preventDefault();
@@ -116,16 +115,16 @@ export const MessageInput: React.ForwardRefExoticComponent<MessageInputProps & R
     };
 
     const getPlaceholder: () => string = (): string => {
-      if (awaitingAcceptFrom !== null) return awaitingAcceptPlaceholder(awaitingAcceptFrom);
+      if (awaitingAcceptFrom !== null) return awaitingAcceptPlaceholder();
       if (paused) return PAUSE_COPY.composerPlaceholder;
       if (isMarkdownMode) return 'Type markdown message...';
       if (isLiveDocMode) return 'Document content (optional)...';
-      return 'Type a message...';
+      return `Message ${recipient}`;
     };
     const textareaRef: React.RefCallback<HTMLTextAreaElement> = useAutoGrow(ref, inputMessage, getPlaceholder());
 
     return (
-      <div className="border-t border-border bg-background" data-testid="chat-composer">
+      <div className="border-t border-border bg-background" data-surface="over" data-testid="chat-composer" data-composer="">
         <MarkdownToolbar
           visible={isMarkdownMode}
           onFormat={onFormat}
@@ -136,43 +135,20 @@ export const MessageInput: React.ForwardRefExoticComponent<MessageInputProps & R
         {isMarkdownMode && showMarkdownPreview && inputMessage.trim() && (
           <div className="p-4 border-b border-border bg-background">
             <p className="text-xs text-muted-foreground mb-2">Preview:</p>
-            <div className="prose prose-sm dark:prose-invert max-w-none bg-surface rounded-lg p-3 max-h-32 overflow-y-auto">
-              <ReactMarkdown components={previewComponents}>{inputMessage}</ReactMarkdown>
+            <div className="bg-surface rounded-lg p-3 max-h-32 overflow-y-auto [overflow-wrap:anywhere]" data-testid="markdown-preview" role="region" aria-label="Message preview" tabIndex={0}>
+              <ChatText content={inputMessage} format="markdown" tone="peer" />
             </div>
           </div>
         )}
 
-        <div className="p-4 max-md:px-2 max-md:py-2">
+        <div className="p-4 max-md:px-2 max-md:py-2" data-composer-row="">
           <StagedFilesStrip files={stagedFiles} onRemove={onUnstageFile} />
-          <form onSubmit={handleSubmit} className="flex gap-2 max-md:items-end max-md:gap-1">
-            {features.files && <Button
-              type="button"
-              size="icon"
-              variant="ghost"
-              onClick={onFileClick}
-              disabled={paused || awaitingAcceptFrom !== null}
-              className="h-[44px] w-[44px] shrink-0 text-muted-foreground hover:text-foreground hover:bg-foreground/10"
-              aria-label="Send file"
-              data-testid="p2p-send-file"
-              aria-describedby={showsDestination ? destinationId : undefined}
-              title={paused ? PAUSE_COPY.fileReason : 'Send file'}
-            >
-              <Paperclip className="h-4 w-4" />
-            </Button>}
-            {offered.length > 1 && (
-              <Button
-                type="button"
-                size="icon"
-                variant="ghost"
-                onClick={(): void => setFormatsOpen((open: boolean): boolean => !open)}
-                aria-expanded={showsFormats}
-                aria-label="Message formats"
-                data-testid="composer-formats-toggle"
-                className={`h-[44px] w-[44px] shrink-0 md:hidden ${showsFormats ? 'text-foreground bg-foreground/10' : 'text-muted-foreground'}`}
-              >
-                <Type className="h-4 w-4" aria-hidden="true" />
-              </Button>
-            )}
+          {linkCard !== null && <LinkCardToSend {...placeCard(linkCard, linkCard.url)} onRemove={onRemoveLinkCard} />}
+          <form onSubmit={handleSubmit} className="flex items-end gap-2 max-md:gap-1">
+            <ComposerAddMenu
+              file={features.files ? { onClick: onFileClick, disabled: paused || awaitingAcceptFrom !== null, title: paused ? PAUSE_COPY.fileReason : 'Send a file', describedBy: showsDestination ? destinationId : undefined } : null}
+              offered={offered} messageType={messageType} onMessageTypeChange={onMessageTypeChange} recent={recent}
+            />
             {/* A textarea, matching the group composer.
                 This was an <input> inside a form: Enter submitted natively,
                 Shift+Enter could do nothing, and pasted newlines collapsed —
@@ -201,7 +177,7 @@ export const MessageInput: React.ForwardRefExoticComponent<MessageInputProps & R
               data-testid={testId}
               rows={1}
               // One line on a phone, growing with the text to a cap (auto-grow.ts); desktop keeps its 80px.
-              className="flex-1 resize-none max-h-[160px] max-md:min-h-[44px] max-md:py-[9px] bg-background text-foreground placeholder:text-muted-foreground focus:border-primary"
+              className="flex-1 resize-none max-h-[160px] min-h-[44px] py-[9px] bg-background text-foreground placeholder:text-muted-foreground focus:border-primary"
             />
             <Button
               type="submit"
@@ -222,21 +198,17 @@ export const MessageInput: React.ForwardRefExoticComponent<MessageInputProps & R
             </Button>
           </form>
           {showsDestination && (
-            // Read out with the attach button everywhere. On a phone it costs a whole line under the
-            // conversation, so where the send dialog says it again it is announced, not drawn.
-            <p id={destinationId} className={`mt-1 text-xs text-muted-foreground ${destinationRestatedOnAttach ? 'max-md:sr-only' : ''}`} data-testid="attach-destination">{fileDestination}</p>
+            // Who can read what is sent here, under the message box at every width and read out with the
+            // attach row. A phone once only announced it for a direct chat; it wraps instead.
+            <p id={destinationId} className="mt-1 flex min-w-0 items-start gap-[6px] text-xs text-muted-foreground" data-testid="attach-destination" data-while-typing="away">
+              {destinationEndToEnd
+                ? <Lock className="mt-[2px] h-[12px] w-[12px] shrink-0" aria-hidden="true" data-kept="end-to-end" />
+                : <Server className="mt-[2px] h-[12px] w-[12px] shrink-0" aria-hidden="true" data-kept="server" />}
+              <span className="min-w-0 text-balance">{fileDestination}</span>
+            </p>
           )}
         </div>
 
-        {offered.length > 1 && (
-          <div className={showsFormats ? undefined : 'max-md:hidden'}>
-          <TypeSelectorBar
-            offered={offered}
-            selectedType={messageType}
-            onTypeChange={onMessageTypeChange}
-          />
-          </div>
-        )}
       </div>
     );
   }

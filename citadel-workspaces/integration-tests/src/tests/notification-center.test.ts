@@ -148,7 +148,7 @@ async function verifySheetStructure(page: Page): Promise<{
   console.log(`  Tabs visible: ${results.tabs} (All: ${tabsVisible[0]}, Messages: ${tabsVisible[1]}, Requests: ${tabsVisible[2]}, System: ${tabsVisible[3]})`);
 
   // Check Clear All button
-  const clearAllButton = page.locator('button:has-text("Clear All")');
+  const clearAllButton = page.locator('button:has-text("Clear all")');
   results.clearAllButton = await isVisibleWithin(clearAllButton, 3000);
   console.log(`  Clear All button visible: ${results.clearAllButton}`);
 

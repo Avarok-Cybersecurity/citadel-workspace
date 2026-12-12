@@ -52,7 +52,7 @@ describe('a push that is not a wake sealed to this device', () => {
     await sw.fire('push', { data: text === null ? null : textPayload(text) });
     expect(sw.shown).toHaveLength(before + 1);
     expect(sw.shown[before].title).toBe('Citadel Workspaces');
-    expect(sw.shown[before].options).toMatchObject({ body: 'New message', tag: 'citadel-wake', renotify: false, data: { notice: null } });
+    expect(sw.shown[before].options).toMatchObject({ body: 'Something new is waiting', tag: 'citadel-wake', renotify: false, data: { notice: null } });
     if (text !== null) expect(JSON.stringify(sw.shown[before])).not.toContain(text);
     return sw.warnings;
   }

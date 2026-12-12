@@ -13,9 +13,11 @@ import { MembersTab } from './tabs/MembersTab';
 import { ChatSettingsTab } from './tabs/ChatSettingsTab';
 import { AdminModalProps, EntityData } from './types';
 import { useWorkspace } from '@/contexts/WorkspaceContext';
-import { getEntityMetadata , type EntityTypeMetadata } from '@/lib/entity-type-registry';
+import type { EntityTypeMetadata } from '@/lib/entity-type-registry';
 import { debugLog } from '@/lib/debug-config';
 import type { DomainNode } from '@/components/layout/sidebar/tree-node-types';
+import { adminLevel } from './admin-level';
+import { midSentence } from '@/lib/level-text';
 
 export function AdminModal({
   isOpen,
@@ -72,7 +74,7 @@ export function AdminModal({
     }
   };
 
-  const meta: EntityTypeMetadata = getEntityMetadata(entityType);
+  const meta: EntityTypeMetadata = adminLevel(entityType);
   const EntityIcon: ComponentType<{ className?: string; }> = meta.icon;
 
   return (
@@ -87,7 +89,7 @@ export function AdminModal({
             {loading ? `Loading ${meta.label}...` : `${entity?.name || meta.label} Settings`}
           </DialogTitle>
           <DialogDescription className="text-muted-foreground">
-            Manage {meta.label.toLowerCase()} settings, members, and chat configuration
+            Manage {midSentence(meta.label)} settings, members, and chat configuration
           </DialogDescription>
         </DialogHeader>
 

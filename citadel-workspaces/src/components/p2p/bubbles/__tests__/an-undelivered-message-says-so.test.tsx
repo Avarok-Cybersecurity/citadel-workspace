@@ -28,13 +28,13 @@ describe('a direct message without its receipt', () => {
   });
 
   it('reads as on its way while its receipt could still come', () => {
-    render(<BubbleFooter message={sent(NOW)} isOwn />);
+    render(<BubbleFooter message={sent(NOW)} />);
     expect(screen.getByRole('button', { name: `${SENT_LABEL}. Show details` })).toBeTruthy();
     expect(screen.queryByTestId('message-undelivered-note')).toBeNull();
   });
 
   it('says it has not arrived once the receipt is overdue, without another render', () => {
-    render(<BubbleFooter message={sent(NOW)} isOwn />);
+    render(<BubbleFooter message={sent(NOW)} />);
     act(() => {
       vi.advanceTimersByTime(NOT_DELIVERED_AFTER_MS);
     });
@@ -43,14 +43,14 @@ describe('a direct message without its receipt', () => {
   });
 
   it('says so at once for a message that was already old when the chat opened', () => {
-    render(<BubbleFooter message={sent(NOW - 3 * 24 * 60 * 60 * 1000)} isOwn />);
+    render(<BubbleFooter message={sent(NOW - 3 * 24 * 60 * 60 * 1000)} />);
     expect(screen.getByTestId('message-undelivered-note').textContent).toBe(NOT_DELIVERED_LABEL);
   });
 
   it('drops the note when the receipt arrives', () => {
     const old: P2PMessage = sent(NOW - 2 * NOT_DELIVERED_AFTER_MS);
-    const { rerender } = render(<BubbleFooter message={old} isOwn />);
-    rerender(<BubbleFooter message={{ ...old, status: 'delivered' } as P2PMessage} isOwn />);
+    const { rerender } = render(<BubbleFooter message={old} />);
+    rerender(<BubbleFooter message={{ ...old, status: 'delivered' } as P2PMessage} />);
     expect(screen.queryByTestId('message-undelivered-note')).toBeNull();
   });
 });

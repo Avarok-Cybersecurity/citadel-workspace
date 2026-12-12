@@ -1,0 +1,73 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 56;
+	objects = {
+		AA0000000000000000000001 /* Driver.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000002 /* Driver.swift */; };
+		AA0000000000000000000011 /* Steps.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000012 /* Steps.swift */; };
+		AA0000000000000000000002 /* Driver.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Driver.swift; sourceTree = "<group>"; };
+		AA0000000000000000000012 /* Steps.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Steps.swift; sourceTree = "<group>"; };
+		AA0000000000000000000003 /* SafariDriver.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = SafariDriver.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		AA0000000000000000000004 /* Frameworks */ = {isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
+		AA0000000000000000000005 /* Sources */ = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (AA0000000000000000000001, AA0000000000000000000011, ); runOnlyForDeploymentPostprocessing = 0; };
+		AA0000000000000000000006 = {isa = PBXGroup; children = (AA0000000000000000000007, AA0000000000000000000008, ); sourceTree = "<group>"; };
+		AA0000000000000000000007 /* SafariDriver */ = {isa = PBXGroup; children = (AA0000000000000000000002, AA0000000000000000000012, ); path = SafariDriver; sourceTree = "<group>"; };
+		AA0000000000000000000008 /* Products */ = {isa = PBXGroup; children = (AA0000000000000000000003, ); name = Products; sourceTree = "<group>"; };
+		AA0000000000000000000009 /* SafariDriver */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = AA000000000000000000000D;
+			buildPhases = (AA0000000000000000000005, AA0000000000000000000004, );
+			buildRules = ();
+			dependencies = ();
+			name = SafariDriver;
+			productName = SafariDriver;
+			productReference = AA0000000000000000000003;
+			productType = "com.apple.product-type.bundle.ui-testing";
+		};
+		AA000000000000000000000A /* Project object */ = {
+			isa = PBXProject;
+			attributes = {BuildIndependentTargetsInParallel = 1; LastUpgradeCheck = 1600; };
+			buildConfigurationList = AA000000000000000000000B;
+			compatibilityVersion = "Xcode 14.0";
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (en, Base, );
+			mainGroup = AA0000000000000000000006;
+			productRefGroup = AA0000000000000000000008;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (AA0000000000000000000009, );
+		};
+		AA000000000000000000000B /* project configurations */ = {isa = XCConfigurationList; buildConfigurations = (AA000000000000000000000C, ); defaultConfigurationIsVisible = 0; defaultConfigurationName = Debug; };
+		AA000000000000000000000C /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				ENABLE_TESTABILITY = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				ONLY_ACTIVE_ARCH = YES;
+				SDKROOT = iphoneos;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_VERSION = 5.0;
+			};
+			name = Debug;
+		};
+		AA000000000000000000000D /* target configurations */ = {isa = XCConfigurationList; buildConfigurations = (AA000000000000000000000E, ); defaultConfigurationIsVisible = 0; defaultConfigurationName = Debug; };
+		AA000000000000000000000E /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_IDENTITY = "-";
+				CODE_SIGN_STYLE = Manual;
+				DEVELOPMENT_TEAM = "";
+				GENERATE_INFOPLIST_FILE = YES;
+				PRODUCT_BUNDLE_IDENTIFIER = local.citadel.SafariDriver;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+	};
+	rootObject = AA000000000000000000000A;
+}

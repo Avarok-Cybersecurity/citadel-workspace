@@ -70,8 +70,8 @@ describe('the MDX editor buffer', () => {
       </ConfirmDialogProvider>
     );
 
-    const edit: HTMLElement = await screen.findByRole('button', { name: /edit/i });
-    await user.click(edit);
+    await user.click(await screen.findByTestId('office-more'));
+    await user.click(await screen.findByTestId('office-edit-content'));
 
     const textarea: HTMLElement = await screen.findByRole('textbox');
     await user.clear(textarea);

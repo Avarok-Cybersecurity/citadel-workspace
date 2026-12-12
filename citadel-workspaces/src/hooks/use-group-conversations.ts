@@ -40,7 +40,8 @@ import {
 } from '@/lib/group-conversations/group-requests';
 import { rememberGroupName } from '@/lib/group-conversations/group-names';
 import { awaitGroupCreated } from '@/lib/group-conversations/await-group-created';
-import { updateGroups } from '@/lib/group-conversations/group-store';
+import { getGroups, updateGroups } from '@/lib/group-conversations/group-store';
+import { describeToInvitees } from '@/lib/group-conversations/invite-details';
 import { kickGroupMember } from '@/lib/group-conversations/kick-group-member';
 import { assignGroupRole } from '@/lib/group-conversations/assign-group-role';
 import { eventEmitter } from '@/lib/event-emitter';
@@ -73,6 +74,8 @@ export function useGroupConversations(): UseGroupConversationsResult {
         updateGroups(prev =>
           prev.map(g => (g.id === groupId && name.trim().length > 0 ? { ...g, name: name.trim() } : g)),
         );
+        const created: GroupConversation | undefined = getGroups().find((g) => g.id === groupId);
+        if (created) describeToInvitees(created, initialMembers.map((m) => BigInt(m.cid)));
         return groupId;
       } catch (e) {
         const errorMsg: string = e instanceof Error ? e.message : 'Failed to create group';
@@ -88,6 +91,8 @@ export function useGroupConversations(): UseGroupConversationsResult {
     async (groupId: string, peerCid: string): Promise<void> => {
       try {
         await sendGroupInvite(groupId, peerCid);
+        const group: GroupConversation | undefined = getGroups().find((g) => g.id === groupId);
+        if (group) describeToInvitees(group, [BigInt(peerCid)]);
       } catch (e) {
         const errorMsg: string = e instanceof Error ? e.message : 'Failed to invite peer';
         setError(errorMsg);

@@ -4,6 +4,9 @@
  * saw go down (its press, drag, release pattern), so lifting the finger picked whatever lay under
  * it: a reaction nobody chose, and the menu gone (touch-controls.spec.ts in CI, 2026-12).
  *
+ * A right-click does the same in a narrow window, where the menu is moved left to fit and lands under
+ * the pointer whose button is still held.
+ *
  * So that finger's release, and the click it makes, are stopped at the document before anything
  * sees them. The guard ends at the next press, when the finger is cancelled (a scroll took it), or
  * ECHO_MS after the release: a click that late is someone choosing an item, by keyboard or a

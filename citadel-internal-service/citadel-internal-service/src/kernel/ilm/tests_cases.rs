@@ -94,8 +94,8 @@ async fn one_ilm_per_account() {
     assert!(!Arc::ptr_eq(&first, &fresh));
 }
 
-/// Raw traffic (Yjs, the plain messaging service) and unhosted accounts are not
-/// the ILM's: the notification comes back untouched for the raw path.
+/// Raw traffic (Yjs, the plain messaging service) is not the ILM's: the notification comes
+/// back untouched for the raw path.
 #[tokio::test]
 async fn what_is_not_an_ilm_frame_is_handed_back() {
     let (alice, _bob) = pair();
@@ -112,6 +112,28 @@ async fn what_is_not_an_ilm_frame_is_handed_back() {
     assert!(handed_back(alice.registry.feed(raw.clone())), "unhosted");
     host(&alice).await;
     assert!(handed_back(alice.registry.feed(raw.clone())), "not a frame");
+}
+
+/// An account's ILM stops while its records move between agents, and a peer's acks go on
+/// arriving: a window shown one would take it for what the peer wrote.
+#[tokio::test]
+async fn an_ilm_frame_is_no_windows_even_while_its_account_has_no_ilm() {
+    use citadel_internal_service_connector::messenger::wire::WireWrapper;
+    let (alice, _bob) = pair();
+    let frame = WireWrapper::Message {
+        source: BOB,
+        destination: ALICE,
+        message_id: 7,
+        contents: b"hello".to_vec(),
+    };
+    let arrived = MessageNotification {
+        message: bincode2::serialize(&frame).unwrap(),
+        cid: ALICE,
+        peer_cid: BOB,
+        request_id: None,
+    };
+    assert!(!alice.registry.is_hosted(ALICE));
+    assert!(alice.registry.feed(arrived).is_ok());
 }
 
 /// Two agent-hosted ILMs tell each other, over the real wire encoding, that they read

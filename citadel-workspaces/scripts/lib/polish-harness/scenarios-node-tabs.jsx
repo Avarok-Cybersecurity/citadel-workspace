@@ -59,7 +59,7 @@ const WRITER = { writeNodeTabs: async () => undefined, setDefaultAppTabs: async 
 function UninstallPane() {
   const [installs, setInstalls] = useState(INSTALLED);
   const here = useMemo(() => ({ kind: 'known', installs, me: 'me', nodeId: 'n1', ancestors: [] }), [installs]);
-  const model = useNodeTabs({ nodeId: 'n1', chatEnabled: true, nodeMetadata: undefined, workspaceMetadata: WORKSPACE_TABS, here, writer: WRITER });
+  const model = useNodeTabs({ nodeId: 'n1', chatEnabled: true, nodeMetadata: undefined, workspaceMetadata: WORKSPACE_TABS, here, writer: WRITER, memory: null });
   const server = (label, testId, next) => <button type="button" className="min-h-[44px] rounded border border-border px-[12px]" data-testid={testId} onClick={() => setInstalls(next)}>{label}</button>;
   return (
     <>

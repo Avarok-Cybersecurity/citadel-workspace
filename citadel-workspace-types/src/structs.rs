@@ -857,6 +857,9 @@ impl Default for TreeSchema {
     ///
     /// Room comes first under Office: callers that take the first allowed type (seeding, a
     /// single-type "Add Child") still create rooms there.
+    ///
+    /// "Office" and "Room" are ids: stored in every node, and never read by a person. What people
+    /// read is the label, and both levels are called a space.
     fn default() -> Self {
         Self {
             id: "default".to_string(),
@@ -889,18 +892,18 @@ impl Default for TreeSchema {
                 EntityTypeConfig {
                     type_name: "Office".to_string(),
                     icon: "briefcase".to_string(),
-                    label: "Office".to_string(),
-                    plural_label: "Offices".to_string(),
+                    label: "Space".to_string(),
+                    plural_label: "Spaces".to_string(),
                     name_placeholder: "e.g., Engineering, Marketing, HR".to_string(),
-                    description_placeholder: "Describe the purpose of this office...".to_string(),
+                    description_placeholder: "Describe the purpose of this space...".to_string(),
                 },
                 EntityTypeConfig {
                     type_name: "Room".to_string(),
                     icon: "message-square".to_string(),
-                    label: "Room".to_string(),
-                    plural_label: "Rooms".to_string(),
+                    label: "Space".to_string(),
+                    plural_label: "Spaces".to_string(),
                     name_placeholder: "e.g., General, Design Reviews, Standups".to_string(),
-                    description_placeholder: "Describe the purpose of this room...".to_string(),
+                    description_placeholder: "Describe the purpose of this space...".to_string(),
                 },
             ],
         }
@@ -908,6 +911,15 @@ impl Default for TreeSchema {
 }
 
 impl TreeSchema {
+    /// What people call `type_name`: its display label, or the type's own name where the schema
+    /// gives none (a custom type is created with a name only).
+    pub fn label_for<'a>(&'a self, type_name: &'a str) -> &'a str {
+        self.entity_type_configs
+            .iter()
+            .find(|c| c.type_name == type_name)
+            .map_or(type_name, |c| c.label.as_str())
+    }
+
     /// Whether a child type may be created under the given parent type.
     ///
     /// A schema with no rules at all constrains nothing -- that is what "no
@@ -1012,9 +1024,7 @@ impl TreeSchema {
                     .entity_type_configs
                     .iter()
                     .find(|c| c.type_name == rule.parent_type);
-                let display_name = config
-                    .map(|c| c.label.clone())
-                    .unwrap_or_else(|| rule.parent_type.clone());
+                let display_name = self.label_for(&rule.parent_type).to_string();
                 let icon = config.map(|c| c.icon.clone());
 
                 // Determine allowed parents by scanning other rules
@@ -1040,9 +1050,7 @@ impl TreeSchema {
                         .entity_type_configs
                         .iter()
                         .find(|c| c.type_name == *child_type);
-                    let display_name = config
-                        .map(|c| c.label.clone())
-                        .unwrap_or_else(|| child_type.clone());
+                    let display_name = self.label_for(child_type).to_string();
                     let icon = config.map(|c| c.icon.clone());
 
                     let allowed_parents: Vec<String> = self

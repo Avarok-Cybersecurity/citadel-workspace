@@ -4,7 +4,7 @@
  * Tests miscellaneous routes and UI elements:
  * 1. /messages route
  * 2. 404 NotFound page
- * 3. ProfileModal (edit profile)
+ * 3. Profile (Settings → Profile: edit profile)
  * 4. Sidebar collapse/expand
  * 5. ProtocolWarning display
  */
@@ -20,6 +20,8 @@ import {
   closeAnyModals,
   TestHarness,
   runTestMain,
+  openSettings,
+  leaveSettings,
 } from '../lib/index.js';
 import { config } from '../lib/config.js';
 import { isVisibleWithin } from '../lib/index.js';
@@ -40,7 +42,7 @@ interface TestResults {
   sidebarCollapseWorks: boolean;
   sidebarExpandWorks: boolean;
 
-  // ProfileModal edit
+  // Profile edit
   profileEditWorks: boolean;
 
   // ProtocolWarning (P13 extended)
@@ -161,47 +163,29 @@ async function testSidebarCollapse(page: Page): Promise<{
 async function testProfileEdit(page: Page): Promise<boolean> {
   console.log('\n=== Testing Profile Edit ===');
 
-  // Open user dropdown
-  const avatarButton = page.locator('[data-testid="user-avatar-button"]');
-  if (!(await isVisibleWithin(avatarButton, 5000))) return false;
+  // The profile is the Profile section of the Settings page (it was a dialog).
+  let editable = false;
+  try {
+    const pane = await openSettings(page, 'profile');
 
-  await avatarButton.click();
-  await sleep(500);
+    // Within the section: the shell around it holds fields of its own (search).
+    const nameInput = pane.locator('#displayName');
+    if (await isVisibleWithin(nameInput, 5000)) {
+      const originalValue = await nameInput.inputValue();
+      await nameInput.fill('Updated Name');
 
-  const profileItem = page.locator('[role="menuitem"]:has-text("Profile")');
-  if (!(await isVisibleWithin(profileItem, 3000))) {
-    await page.keyboard.press('Escape');
-    return false;
-  }
-
-  await profileItem.click();
-  await sleep(1000);
-
-  // Check if profile modal opened with editable fields
-  const dialog = page.locator('[role="dialog"]').first();
-  if (!(await isVisibleWithin(dialog, 3000))) return false;
-
-  // Try editing display name
-  // Within the dialog: the page behind it can hold fields and a submit of its own.
-  const nameInput = dialog.locator('input[name="displayName"], input[placeholder*="name"], input[placeholder*="Name"]').first();
-  if (await isVisibleWithin(nameInput, 3000)) {
-    const originalValue = await nameInput.inputValue();
-    await nameInput.fill('Updated Name');
-    await sleep(300);
-
-    // Look for Save button
-    const saveBtn = dialog.locator('button:has-text("Save"), button:has-text("Update"), button[type="submit"]').first();
-    if (await isVisibleWithin(saveBtn, 2000)) {
-      console.log('  Profile edit fields found and editable');
+      // An edited name is what enables Save: enabled, not merely drawn.
+      const saveBtn = pane.getByRole('button', { name: 'Save changes' });
+      editable = await isVisibleWithin(saveBtn, 2000) && await saveBtn.isEnabled();
+      if (editable) console.log('  Profile edit fields found and editable');
       // Restore original value
       await nameInput.fill(originalValue || USERNAME);
-      await page.keyboard.press('Escape');
-      return true;
     }
+    await leaveSettings(page);
+  } catch (error) {
+    console.log(`  Profile edit: ${error instanceof Error ? error.message.split('\n')[0] : String(error)}`);
   }
-
-  await page.keyboard.press('Escape');
-  return false;
+  return editable;
 }
 
 // ============================================================================
@@ -314,7 +298,7 @@ async function runTest(): Promise<boolean> {
     if (emitted) {
       await sleep(500);
       // ProtocolWarning renders a fixed bottom-left alert with "Protocol Warning" title
-      const warningTitle = page.locator('text="Protocol Warning"').first();
+      const warningTitle = page.locator('text="Protocol warning"').first();
       results.protocolWarningRenders = await isVisibleWithin(warningTitle, 5000);
       console.log(`  ProtocolWarning visible: ${results.protocolWarningRenders}`);
 

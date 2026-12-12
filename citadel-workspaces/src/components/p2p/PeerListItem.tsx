@@ -89,7 +89,7 @@ export const PeerListItem: React.FC<PeerListItemProps> = ({
             ) : (
               <UserPlus className="h-3 w-3 mr-1" />
             )}
-            Accept Request
+            Accept request
           </Button>
         ) : (
           <Button

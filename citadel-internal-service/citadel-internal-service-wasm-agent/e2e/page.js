@@ -6,7 +6,11 @@ import { browserNetworkSignals } from './transport/network-signals.js';
 import { AgentLeaseHeldError, AgentStoreHeldError } from './transport/agent-errors.js';
 import { StandbyAgent } from './transport/standby-agent.js';
 import { handOverToInstalledAgent, mirrorInstalledAgent, exportAccountRecords, writerLease } from './transport/handover.js';
-import { probeAgentStore, storagePersistence } from './transport/agent-store.js';
+import { moveKeptFiles } from './transport/kept-files.js';
+import { keptConversations, moveKeptMessages } from './transport/kept-messages.js';
+import { bringAccountsBack } from './transport/handover-return.js';
+import { agentStoreExists, probeAgentStore, storagePersistence } from './transport/agent-store.js';
+import { keptFiles, pageFiles } from './page-files.js';
 
 const responses = [];
 const waiters = [];
@@ -27,7 +31,7 @@ async function pump() {
     }
 }
 
-const HANDOVER_ANSWERS = ['AccountRecordsExported', 'AccountRecordsImported', 'WriterLeaseState', 'HandoverFailure'];
+const HANDOVER_ANSWERS = ['AccountRecordsExported', 'AccountRecordsImported', 'WriterLeaseState', 'HandoverFailure', 'KeptFiles', 'KeptMessages'];
 /** The page's WASM client as a HandoverPort: the answer is the one carrying the request's id. */
 const clientPort = {
     async request(request) {
@@ -78,6 +82,14 @@ const LIVENESS = { quietMs: 10_000, answerMs: 8_000, graceMs: 2_000 };
 const activeTransport = (agent, readyTimeoutMs) =>
     createAgentTransport({ kind: 'worker', createWorker: worker, agent, readyTimeoutMs, rtcPageHost: rtcPageHostFor(agent), networkSignals, liveness: LIVENESS });
 
+const REQUEST_MS = 60_000;
+/** Files through this page's client (files.mjs). */
+window.files = pageFiles(
+    (request) => client.send_direct_to_internal_service(request),
+    (kinds, id) => window.e2e.waitFor(kinds, REQUEST_MS, (m) => Object.values(m)[0].request_id === id),
+);
+window.files.kept = () => keptFiles(window.e2e.agent.backend);
+
 window.e2e = {
     async start(agent, readyTimeoutMs) {
         window.e2e.agent = agent;
@@ -108,6 +120,19 @@ window.e2e = {
         window.e2e.transport = createAgentTransport({ kind: 'loopback-websocket', url });
         await window.e2e.transport.connect(client);
         void pump();
+    },
+    /**
+     * As `bindInstalled`, in a browser whose own agent may have gone on meanwhile: what it did is
+     * given back before this page sends anything (production bringAccountsBack). Says how it went,
+     * and whether the browser has a store at all, as the page asks first.
+     */
+    async comeBack(url, agent, readyTimeoutMs, leaseTtlMs) {
+        await window.e2e.bindInstalled(url, agent, readyTimeoutMs);
+        const everUsed = await agentStoreExists(agent.backend, navigator.storage, globalThis.indexedDB);
+        await window.e2e.restartStandby();
+        const back = await bringAccountsBack(window.e2e.standby, clientPort, BigInt(leaseTtlMs));
+        await window.e2e.mirror(leaseTtlMs);
+        return { everUsed, kind: back.kind };
     },
     /** The store this browser can keep an agent's accounts in, named `name`. */
     probe: (name) => probeAgentStore(navigator.storage, globalThis.indexedDB, name),
@@ -159,6 +184,19 @@ window.e2e = {
         return { lease: done.lease, written: done.written.map((key) => JSON.stringify(key, (_, v) => (typeof v === 'bigint' ? v.toString() : v))) };
     },
     mirror: (leaseTtlMs) => mirrorInstalledAgent(clientPort, window.e2e.standby, BigInt(leaseTtlMs)),
+    /** Moves what the browser kept to the installed agent; how many, and why any stayed. */
+    async moveFiles(leaseTtlMs) {
+        const { moved, left } = await moveKeptFiles({ standby: window.e2e.standby, installed: clientPort,
+            mirror: () => window.e2e.mirror(leaseTtlMs), stopped: () => false });
+        return { moved: moved.length, left: left.map((l) => `${l.file.file_name}: ${l.why}`) };
+    },
+    /** Moves the conversations the browser kept; how many, and why any stayed. */
+    async moveMessages(leaseTtlMs) {
+        const { moved, left } = await moveKeptMessages({ standby: window.e2e.standby, installed: clientPort,
+            mirror: () => window.e2e.mirror(leaseTtlMs), stopped: () => false });
+        return { moved: moved.length, left: left.map((l) => l.why) };
+    },
+    keptConversations: async () => (await keptConversations(window.e2e.standby)).length,
     standbyLease: () => writerLease(window.e2e.standby),
     /** The generation of each record `which` ('client' or 'standby') holds, by key. */
     async generations(which) {
@@ -191,6 +229,12 @@ window.e2e = {
     /** Drops the answers of variant `k` received so far, so a later `waitFor` sees the next. */
     forget(k) {
         for (let i = responses.length - 1; i >= 0; i -= 1) if (kind(responses[i]) === k) responses.splice(i, 1);
+    },
+    /** The answers of variant `k` received so far, removed. */
+    takeAll(k) {
+        const taken = responses.filter((m) => kind(m) === k);
+        window.e2e.forget(k);
+        return taken;
     },
     /** Every P2P path reported so far, in order. */
     paths: () => responses.map(pathOf).filter((p) => p !== undefined),

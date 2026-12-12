@@ -29,11 +29,13 @@
 const PEER_EVENT: &str = include_str!("../src/kernel/responses/peer_event.rs");
 /// Where a peer connection's end is reported from, PeerSignal::Disconnect's included.
 const PEER_ENDED: &str = include_str!("../src/kernel/responses/peer_ended.rs");
+/// Where PeerSignal::PostRegister's notifications are sent from.
+const PENDING_REQUESTS: &str = include_str!("../src/kernel/pending_requests.rs");
 
 /// Comments stripped, so prose describing the old behaviour cannot satisfy — or
 /// trip — a check about the code.
 fn code() -> String {
-    [PEER_EVENT, PEER_ENDED]
+    [PEER_EVENT, PEER_ENDED, PENDING_REQUESTS]
         .iter()
         .flat_map(|source| source.lines())
         .filter(|line| !line.trim_start().starts_with("//"))
@@ -78,14 +80,14 @@ fn the_recorded_uuid_is_re_resolved_through_the_session() {
         "the session's live subscriber set is no longer read at send time"
     );
 
-    // Every call site must go through it. Three: PeerSignal::Disconnect,
-    // PostRegister and PostConnect. The definition carries generics
+    // Every call site must go through it. Four: PeerSignal::Disconnect,
+    // PostConnect, and PostRegister's request and late acceptance. The definition carries generics
     // (`send_response_for_session<T: IOInterface, R: Ratchet>`) so it does not
     // match this pattern — which is what makes the count exactly the call sites.
     let calls = code.matches("send_response_for_session(").count();
     assert_eq!(
-        calls, 3,
-        "expected three call sites, found {calls} — either a peer notification \
+        calls, 4,
+        "expected four call sites, found {calls} — either a peer notification \
          is being delivered by some other route, or a new one was added without \
          going through the per-session sender"
     );

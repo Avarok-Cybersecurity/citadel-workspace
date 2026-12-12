@@ -8,7 +8,9 @@ import { useLayoutEffect, type RefObject } from 'react';
 const widthOf = (el: Element): number => el.getBoundingClientRect().width;
 
 function measure(row: HTMLElement, scroller: HTMLElement): number {
-  const tabs: number = [...scroller.querySelectorAll('[role="tab"]')].reduce((sum: number, tab: Element): number => sum + widthOf(tab), 0);
+  const each: Element[] = [...scroller.querySelectorAll('[role="tab"]')];
+  const between: number = each.length === 0 ? 0 : parseFloat(getComputedStyle(each[0].parentElement ?? scroller).columnGap) || 0;
+  const tabs: number = each.reduce((sum: number, tab: Element): number => sum + widthOf(tab), between * Math.max(0, each.length - 1));
   const controls: Element[] = [...row.children].filter((child: Element): boolean => child !== scroller);
   const gap: number = parseFloat(getComputedStyle(row).columnGap);
   return Math.ceil(controls.reduce((sum: number, control: Element): number => sum + widthOf(control), tabs) + (Number.isFinite(gap) ? gap : 0) * controls.length);

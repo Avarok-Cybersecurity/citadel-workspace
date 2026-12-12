@@ -22,43 +22,43 @@ export interface DomainPermissionEntry {
  * Human-readable labels for permissions.
  *
  * "Human-readable" was doing a lot of work here: these were the enum names with
- * spaces inserted. "Node" is the code's word for an office or a room, "MDX" is
+ * spaces inserted. "Node" is the code's word for a space, "MDX" is
  * the file format, and "Tree Structure" is the data structure — none of them
  * are things an administrator has been shown anywhere else in the product,
  * which is the permission matrix's whole audience.
  */
 export const PERMISSION_LABELS: Record<Permission, string> = {
-  All: 'All Permissions',
-  CreateNode: 'Create offices and rooms',
-  DeleteNode: 'Delete offices and rooms',
-  UpdateNode: 'Rename offices and rooms',
-  AddNode: 'Add offices and rooms',
-  EditNodeConfig: 'Change office and room settings',
-  UpdateNodeSettings: 'Update office and room settings',
-  ManageNodeMembers: 'Manage who is in an office or room',
-  CreateWorkspace: 'Create Workspace',
-  UpdateWorkspace: 'Update Workspace',
-  DeleteWorkspace: 'Delete Workspace',
-  EditWorkspaceConfig: 'Edit Workspace Config',
+  All: 'All permissions',
+  CreateNode: 'Create spaces',
+  DeleteNode: 'Delete spaces',
+  UpdateNode: 'Rename spaces',
+  AddNode: 'Add spaces',
+  EditNodeConfig: 'Change space settings',
+  UpdateNodeSettings: 'Update space settings',
+  ManageNodeMembers: 'Manage who is in a space',
+  CreateWorkspace: 'Create workspaces',
+  UpdateWorkspace: 'Update the workspace',
+  DeleteWorkspace: 'Delete the workspace',
+  EditWorkspaceConfig: 'Change workspace settings',
   ViewTelemetry: 'View diagnostic logs',
-  Themes: 'Edit Workspace Theme',
+  Themes: 'Edit the workspace theme',
   EditTreeStructure: 'Reorganise the workspace',
   ManageNodeTypes: 'Define new kinds of space',
-  ViewContent: 'View Content',
+  ViewContent: 'View content',
   ViewMembers: 'See members',
-  EditContent: 'Edit Content',
+  EditContent: 'Edit content',
   EditMdx: 'Edit documents',
   ShareSecureLinks: 'Share secure links',
-  AddUsers: 'Add Users',
-  RemoveUsers: 'Remove Users',
-  BanUser: 'Ban User',
+  AddUsers: 'Add members',
+  RemoveUsers: 'Remove members',
+  BanUser: 'Ban members',
   ManageRoles: 'Manage roles',
-  SendMessages: 'Send Messages',
-  ReadMessages: 'Read Messages',
-  UploadFiles: 'Upload Files',
-  DownloadFiles: 'Download Files',
+  SendMessages: 'Send messages',
+  ReadMessages: 'Read messages',
+  UploadFiles: 'Upload files',
+  DownloadFiles: 'Download files',
   ManageDomains: 'Manage every space in the workspace',
-  ConfigureSystem: 'Configure System',
+  ConfigureSystem: 'Configure the server',
   AppInstall: 'Install apps for yourself',
   AppInstallScoped: 'Install apps for others',
   AppPublish: 'Publish apps to this workspace',
@@ -79,7 +79,7 @@ export const PERMISSION_LABELS: Record<Permission, string> = {
   AppInstallAllowInternalCall: 'Let an app use other members’ services',
   AppInstallAllowPeerServe: 'Let an app serve members directly, device to device',
   AppInstallAllowPeerCall: 'Let an app call members’ devices directly',
-  AppInstallAllowGroupTopics: 'Let an app use its own member channels',
+  AppInstallAllowGroupTopics: 'Let an app keep its own topics with members',
 };
 
 /** Every permission, in declaration order. Mirrors `Permission::ALL_VARIANTS`. */
@@ -103,7 +103,7 @@ export const PERMISSION_CATEGORIES = {
     permissions: ['UploadFiles', 'DownloadFiles'],
   },
   nodes: {
-    label: 'Nodes',
+    label: 'Spaces',
     permissions: [
       'CreateNode',
       'UpdateNode',
@@ -128,7 +128,7 @@ export const PERMISSION_CATEGORIES = {
     ],
   },
   users: {
-    label: 'User Management',
+    label: 'Members',
     permissions: ['ViewMembers', 'AddUsers', 'RemoveUsers', 'BanUser', 'ManageRoles'],
   },
   admin: {

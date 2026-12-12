@@ -4,7 +4,9 @@
  * the tab row share one zone environment (AppZonePage), so they read the node's installs once,
  * and an app tab is shown only while an install of its app reaches this person here.
  */
-import { useContext, type ReactNode } from 'react';
+import { useContext, useMemo, type ReactNode } from 'react';
+import { deviceTabMemory } from '@/lib/chat/tab-memory/tab-memory-device';
+import type { TabMemoryPort } from '@/lib/chat/tab-memory/tab-memory-store';
 import { useWorkspace } from '@/contexts/WorkspaceContext';
 import WorkspaceService from '@/lib/workspace-service';
 import { openAppsModal, type AppsModalRequest } from '@/lib/citadel-apps/apps-modal-store';
@@ -62,6 +64,7 @@ function NodePaneBody({ nodeId, node, chat, contentView, roomName, reader, reade
   const { state } = useWorkspace();
   const channelId: string | null = chat?.enabled === true ? chat.channelId : null;
   const here: InstallsHere = useInstallsHere(useContext(AppZoneContext));
+  const memory: TabMemoryPort | null = useMemo((): TabMemoryPort | null => (readerCid === undefined || readerCid <= 0n ? null : deviceTabMemory.forPane(readerCid, nodeId)), [readerCid, nodeId]);
   const model: NodeTabsModel = useNodeTabs({
     nodeId,
     chatEnabled: channelId !== null,
@@ -69,6 +72,7 @@ function NodePaneBody({ nodeId, node, chat, contentView, roomName, reader, reade
     workspaceMetadata: state.workspace?.metadata,
     here,
     writer: WRITER,
+    memory,
   });
   if (!showsTabRow(model)) return <>{contentView}</>;
   return (

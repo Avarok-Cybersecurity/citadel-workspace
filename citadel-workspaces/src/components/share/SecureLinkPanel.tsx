@@ -16,7 +16,7 @@ import { QuotaMeter } from './QuotaMeter';
 import type { ShareLinkFlow } from './use-share-link-flow';
 
 export const SECURE_COPY: { shownOnce: string; oneTime: string; oneTimeDetail: string; oneTimeGuests: string; noGrant: string; guestCount: string; create: string } = {
-  shownOnce: 'Shown once — copy it now. Only its fingerprint is kept, so it cannot be shown again; regenerate it from Security settings if you lose it.',
+  shownOnce: 'Shown once. Copy it now. Only its fingerprint is kept, so it cannot be shown again; regenerate it from Security settings if you lose it.',
   oneTime: 'One-time',
   oneTimeDetail: 'Stops working after the first person it admits opens it.',
   oneTimeGuests: 'A link with guests cannot be one-time: their access lasts as long as the link.',

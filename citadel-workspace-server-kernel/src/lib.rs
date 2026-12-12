@@ -351,7 +351,7 @@ pub mod config {
                 // Validate CONTENT.md exists for office
                 let office_content_path = path.join("CONTENT.md");
                 if !office_content_path.exists() {
-                    errors.push(format!("Missing CONTENT.md for office '{}'", office_name));
+                    errors.push(format!("Missing CONTENT.md for space '{}'", office_name));
                     continue;
                 }
 
@@ -363,11 +363,11 @@ pub mod config {
                 // Scan for rooms (subdirectories)
                 let mut rooms = Vec::new();
                 let room_entries = fs::read_dir(&path)
-                    .map_err(|e| format!("Failed to read office directory {:?}: {}", path, e))?;
+                    .map_err(|e| format!("Failed to read space directory {:?}: {}", path, e))?;
 
                 for room_entry in room_entries {
                     let room_entry =
-                        room_entry.map_err(|e| format!("Failed to read room entry: {}", e))?;
+                        room_entry.map_err(|e| format!("Failed to read space entry: {}", e))?;
                     let room_path = room_entry.path();
 
                     // Skip non-directories and hidden files
@@ -383,7 +383,7 @@ pub mod config {
                     let room_content_path = room_path.join("CONTENT.md");
                     if !room_content_path.exists() {
                         errors.push(format!(
-                            "Missing CONTENT.md for room '{}' in office '{}'",
+                            "Missing CONTENT.md for space '{}' in space '{}'",
                             room_name, office_name
                         ));
                         continue;
@@ -434,7 +434,10 @@ pub mod config {
             }
 
             if offices.is_empty() {
-                return Err(format!("No offices found in {:?}. Each subdirectory with a CONTENT.md becomes an office.", base_dir));
+                return Err(format!(
+                    "No spaces found in {:?}. Each subdirectory with a CONTENT.md becomes a space.",
+                    base_dir
+                ));
             }
 
             Ok(WorkspaceStructureConfig {
@@ -619,8 +622,8 @@ pub fn resolve_chat_attachment_limits(
         }
         _ => Err(NetworkError::msg(
             "chat_attachment_max_bytes and chat_attachment_max_files_per_node must both be set in \
-             kernel.toml: the largest file, in bytes, a node's chat keeps on the server (0 keeps \
-             none), and how many files one node keeps",
+             kernel.toml: the largest file, in bytes, a space's chat keeps on the server (0 keeps \
+             none), and how many files one space keeps",
         )),
     }
 }

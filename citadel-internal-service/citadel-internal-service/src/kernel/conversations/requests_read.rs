@@ -18,6 +18,7 @@ impl Engine {
                 Response::ConversationListResponse(Box::new(ConversationListResponse {
                     cid,
                     conversations: store(io, cid).list().await?,
+                    with_installed_agent: self.peers_elsewhere(io, cid).await?,
                     request_id: Some(request_id),
                 }))
             }
@@ -39,6 +40,7 @@ impl Engine {
                     peer_cid,
                     metadata,
                     page,
+                    earlier: self.earlier(io, cid, peer_cid).await?,
                     request_id: Some(request_id),
                 }))
             }

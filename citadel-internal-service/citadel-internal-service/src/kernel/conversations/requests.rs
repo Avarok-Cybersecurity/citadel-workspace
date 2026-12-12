@@ -1,10 +1,11 @@
 //! Conversation requests from a window, answered by the engine.
 
+use super::changes::ChangeTo;
 use super::engine::{store, Change, Engine};
 use super::io::ConversationIo;
 use super::outbound::Outgoing;
 use citadel_internal_service_types::{
-    ConversationEventKind, ConversationFailure, ConversationUpdated,
+    ConversationEventKind, ConversationFailure, ConversationUpdated, EarlierMessages,
     InternalServiceRequest as Request, InternalServiceResponse as Response,
 };
 use uuid::Uuid;
@@ -48,6 +49,7 @@ impl Engine {
                 attachments,
                 document_id,
                 document_title,
+                link_preview,
                 security_level: _,
             } => {
                 let out = Outgoing {
@@ -58,6 +60,7 @@ impl Engine {
                     attachments,
                     document_id,
                     document_title,
+                    link_preview,
                     request_id: Some(request_id),
                 };
                 updated(
@@ -147,10 +150,8 @@ impl Engine {
                         io.now_ms(),
                     )
                     .await?;
-                if let Some(metadata) = added {
-                    let mut change =
-                        Change::message(ConversationEventKind::Appended, message.clone());
-                    change.metadata = Some(metadata);
+                if let Some(stored) = added {
+                    let change = Change::appended(stored);
                     self.announce(io, cid, peer_cid, change).await;
                 }
                 updated(cid, peer_cid, request_id, Some(message))
@@ -163,7 +164,12 @@ impl Engine {
                 patch,
             } => {
                 let _held = self.lock(cid, peer_cid).await;
-                let changed = store(io, cid).patch(peer_cid, &message_id, *patch).await?;
+                let s = store(io, cid);
+                let changed = s.patch(peer_cid, &message_id, (*patch).clone()).await?;
+                if changed.is_none() {
+                    let change = ChangeTo::Patch(*patch);
+                    s.keep_if_elsewhere(peer_cid, &message_id, change).await?;
+                }
                 if let Some(m) = &changed {
                     self.announce(
                         io,
@@ -181,16 +187,12 @@ impl Engine {
                 peer_cid,
             } => {
                 let _held = self.lock(cid, peer_cid).await;
-                if !store(io, cid).delete(peer_cid).await? {
+                let earlier = self.earlier(io, cid, peer_cid).await?;
+                let here = store(io, cid).delete(peer_cid, io.now_ms()).await?;
+                if !here && earlier == EarlierMessages::AllHere {
                     return Err("This conversation is not this account's to clear".to_string());
                 }
-                let change = Change {
-                    kind: ConversationEventKind::Cleared,
-                    message: None,
-                    message_id: None,
-                    metadata: None,
-                    request_id: None,
-                };
+                let change = Change::whole(ConversationEventKind::Cleared);
                 self.announce(io, cid, peer_cid, change).await;
                 updated(cid, peer_cid, request_id, None)
             }

@@ -2,11 +2,12 @@
 
 use super::io::ConversationIo;
 use super::kv::KvResult;
-use super::store::Store;
+use super::store::{Appended, Store};
 use citadel_internal_service_types::{
     AccountPreferences, ConversationEvent, ConversationEventKind, ConversationMessage,
     ConversationMetadata, InternalServiceResponse,
 };
+use citadel_sdk::logging::warn;
 use parking_lot::Mutex;
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -23,6 +24,10 @@ type ConversationLocks = Mutex<HashMap<(u64, u64), Arc<tokio::sync::Mutex<()>>>>
 pub(crate) struct Engine {
     locks: ConversationLocks,
     seq: Mutex<HashMap<u64, u64>>,
+    /// One note (history_note.rs) is written at a time.
+    pub(super) noting: tokio::sync::Mutex<()>,
+    /// Each account's look-over, which removing its conversations stops first.
+    pub(crate) look_overs: super::look_overs::LookOvers,
 }
 
 /// What one event says, before the engine numbers and addresses it.
@@ -36,6 +41,24 @@ pub(crate) struct Change {
 }
 
 impl Change {
+    pub(crate) fn appended(stored: Appended) -> Self {
+        Self {
+            metadata: Some(stored.metadata),
+            ..Self::message(ConversationEventKind::Appended, stored.message)
+        }
+    }
+
+    /// A change of the whole conversation.
+    pub(crate) fn whole(kind: ConversationEventKind) -> Self {
+        Self {
+            kind,
+            message: None,
+            message_id: None,
+            metadata: None,
+            request_id: None,
+        }
+    }
+
     pub(crate) fn message(kind: ConversationEventKind, message: ConversationMessage) -> Self {
         Self {
             kind,
@@ -94,6 +117,15 @@ impl Engine {
             Some(m) => Some(m),
             None => store(io, cid).load_metadata(peer).await.ok().flatten(),
         };
+        // Its first message, or perhaps its last one gone: whose messages are here changed.
+        if metadata
+            .as_ref()
+            .is_none_or(|m| m.total_message_count <= 1.0)
+        {
+            if let Err(e) = self.note_history(io, cid).await {
+                warn!(target: "citadel", "[CONVERSATIONS] {cid}: whose messages are kept here was not noted: {e}");
+            }
+        }
         let seq = {
             let mut seq = self.seq.lock();
             let next = seq.entry(cid).or_insert(0);
@@ -127,11 +159,14 @@ impl Engine {
     }
 }
 
-const PREFERENCES_KEY: &str = "agent_account_preferences_";
+/// Where the account `cid`'s preferences are kept.
+pub(crate) fn preferences_key(cid: u64) -> String {
+    format!("agent_account_preferences_{cid}")
+}
 
 /// The account's preferences, or the web UI's defaults if it never pushed any.
 pub(crate) async fn preferences(io: &dyn ConversationIo, cid: u64) -> KvResult<AccountPreferences> {
-    match io.kv().get(&format!("{PREFERENCES_KEY}{cid}")).await? {
+    match io.kv().get(&preferences_key(cid)).await? {
         Some(bytes) => serde_json::from_slice(&bytes).map_err(|e| e.to_string()),
         None => Ok(AccountPreferences::UI_DEFAULTS),
     }
@@ -143,5 +178,5 @@ pub(crate) async fn save_preferences(
     preferences: &AccountPreferences,
 ) -> KvResult<()> {
     let bytes = serde_json::to_vec(preferences).map_err(|e| e.to_string())?;
-    io.kv().set(&format!("{PREFERENCES_KEY}{cid}"), bytes).await
+    io.kv().set(&preferences_key(cid), bytes).await
 }

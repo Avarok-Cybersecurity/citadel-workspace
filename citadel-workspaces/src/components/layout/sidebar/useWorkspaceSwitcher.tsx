@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, useMemo } from "react";
+import { useState, useEffect, useCallback } from 'react';
 import type { UseWorkspaceSwitcherResult } from './useWorkspaceSwitcher-types';
 import { mayLeaveEditor } from '@/lib/leave-editor';
 import { useConfirm } from '@/components/shared/confirm-dialog';
@@ -12,14 +12,13 @@ import { connectionManager } from "@/lib/connection";
 import { ConnectionService } from "@/lib/connection-service";
 import { useToast } from "@/hooks/use-toast";
 import { toastSuccess, toastError } from "@/lib/toast-helpers";
-import { getSelectedUser, type TabUserContext } from "@/lib/tab-context";
-import { getWorkspaceLogo , type WorkspaceLogo } from "@/lib/workspace-metadata-service";
-import { workspaceLogoOf } from "@/lib/workspace-metadata/workspace-logo";
+import { clearSelectedUser, getSelectedUser, type TabUserContext } from "@/lib/tab-context";
+import type { WorkspaceLogo } from "@/lib/workspace-metadata-service";
+import { useWorkspaceLogo } from './use-workspace-logo';
 import { runAsyncSetup } from '@/lib/utils/async-utils';
 import { debugLog } from '@/lib/debug-config';
 import { yieldToEventLoop } from '@/lib/utils/scheduling';
 import { getWorkspacePath } from '@/lib/workspace-navigation';
-import { useWorkspaceTheme } from '@/lib/theme/workspace-theme-context';
 
 export type { StoredWorkspace } from './stored-workspace-list';
 import type { NavigateFunction } from 'react-router';
@@ -50,7 +49,6 @@ export function useWorkspaceSwitcher(workspaceName: string | undefined, signIn: 
   const confirm: ReturnType<typeof useConfirm> = useConfirm();
   const navigate: NavigateFunction = useNavigate();
   const { state } = useWorkspace();
-  const { theme } = useWorkspaceTheme();
   const { toast } = useToast();
 
   const loadStoredWorkspaces: () => Promise<void> = useCallback(async (): Promise<void> => {
@@ -95,10 +93,7 @@ export function useWorkspaceSwitcher(workspaceName: string | undefined, signIn: 
   // The uploaded icon (metadata `logo`), else the theme's emoji, else initials. Derived, not
   // stored in state: a rename or a new icon broadcast re-renders it with nothing to keep in step.
   const logoName: string = state.workspace?.name ?? workspaceName ?? currentWorkspace?.username ?? 'W';
-  const workspaceLogo: WorkspaceLogo = useMemo(
-    (): WorkspaceLogo => getWorkspaceLogo(logoName, theme.icon, workspaceLogoOf(state.workspace?.metadata)),
-    [logoName, theme.icon, state.workspace?.metadata],
-  );
+  const workspaceLogo: WorkspaceLogo = useWorkspaceLogo(logoName);
 
   const handleWorkspaceChange = async (workspace: StoredWorkspace): Promise<void> => {
     // Switching session tears the whole workspace down, editor included.
@@ -140,11 +135,21 @@ export function useWorkspaceSwitcher(workspaceName: string | undefined, signIn: 
       }, { navigate, toast, confirm, signInAs: (u: string) => signIn(heldElsewhereSignIn(u)), signInAgain: signIn });
     } catch (error) {
       debugLog('WorkspaceSwitcher', 'Failed to switch workspace:', error);
-      toastError(toast, "Switch Failed", describeFailure(error, "Could not switch to the selected workspace"));
+      toastError(toast, "Switch failed", describeFailure(error, "Could not switch to the selected workspace"));
     } finally {
       setIsSwitching(false);
       setIsOpen(false);
     }
+  };
+
+  // The first screen lists every account this device knows. The session stays signed in: only this
+  // tab lets go of it, after the open document has been asked about.
+  const handleFirstScreen = async (): Promise<void> => {
+    if (!(await mayLeaveEditor(confirm))) return;
+    setIsOpen(false);
+    runAsyncSetup(clearSelectedUser);
+    void navigate('/');
+    toastSuccess(toast, "You are still signed in", "Choose this account on the first screen to come back to it.");
   };
 
   const handleAddWorkspace = (): void => {
@@ -158,7 +163,7 @@ export function useWorkspaceSwitcher(workspaceName: string | undefined, signIn: 
     setIsAddingWorkspace(true);
     setCurrentStep("connect");
     setIsOpen(false);
-    toastSuccess(toast, "Adding New Account", `Join ${wsName} with a different account`);
+    toastSuccess(toast, "Adding new account", `Join ${wsName} with a different account`);
   };
 
   const handleManageAccounts = (): void => {
@@ -218,6 +223,7 @@ export function useWorkspaceSwitcher(workspaceName: string | undefined, signIn: 
     serverAddress,
     serverPassword,
     handleWorkspaceChange,
+    handleFirstScreen,
     handleAddWorkspace,
     handleAddAccountToWorkspace,
     handleManageAccounts,

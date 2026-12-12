@@ -79,7 +79,7 @@ export function MemberListItem({ member, variant, onSendMessage, onInvite, onSel
           <Button
             variant="ghost"
             size="sm"
-            className="text-muted-foreground hover:text-foreground hover:bg-accent"
+            className="coarse:min-w-[44px] text-muted-foreground hover:text-foreground hover:bg-accent"
             onClick={() => onInvite(member.id)}
             aria-label={`Send a connection request to ${member.displayName}`}
           >
@@ -89,7 +89,7 @@ export function MemberListItem({ member, variant, onSendMessage, onInvite, onSel
         <Button
           variant="ghost"
           size="sm"
-          className="text-muted-foreground hover:text-foreground hover:bg-accent"
+          className="coarse:min-w-[44px] text-muted-foreground hover:text-foreground hover:bg-accent"
           onClick={() => onSendMessage(member.id)}
           aria-label={`Message ${member.displayName}`}
         >

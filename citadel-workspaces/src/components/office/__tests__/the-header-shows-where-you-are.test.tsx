@@ -57,7 +57,7 @@ function show(nodeId: string | null, current: string): void {
       <MemoryRouter initialEntries={[START]}>
         <WorkspaceProvider state={STATE}>
           <Where />
-          <OfficeBreadcrumbs nodeId={nodeId} current={current} foldOnPhone={false} currentMinPx={0} />
+          <OfficeBreadcrumbs nodeId={nodeId} current={current} currentMinPx={0} />
         </WorkspaceProvider>
       </MemoryRouter>
     </ConfirmDialogProvider>,
@@ -72,10 +72,10 @@ beforeAll(() => {
 beforeEach(() => clearUnsavedEditsForTests());
 
 describe('the header breadcrumbs', () => {
-  it('run from the workspace down to here, by the live tree\'s names', () => {
+  it('run from the workspace\'s own levels down to here, by the live tree\'s names, and leave its name to the top bar', () => {
     show('standup', 'Standup');
-    expect(ancestorButtons().map((b: HTMLElement) => b.textContent)).toEqual(['LexelNet', 'HQ', 'Third floor']);
-    expect(ancestorButtons().map((b: HTMLElement) => b.getAttribute('title'))).toEqual(['Company LexelNet', 'Studio HQ', 'Level Third floor']);
+    expect(ancestorButtons().map((b: HTMLElement) => b.textContent)).toEqual(['HQ', 'Third floor']);
+    expect(ancestorButtons().map((b: HTMLElement) => b.getAttribute('title'))).toEqual(['Studio HQ', 'Level Third floor']);
   });
 
   it('show here as the page heading, plain text, marked current, and not a control', () => {
@@ -108,24 +108,21 @@ describe('the header breadcrumbs', () => {
     const user: UserEvent = userEvent.setup();
     show('standup', 'Standup');
     registerUnsavedEdits('doc');
-    await user.click(screen.getByRole('button', { name: 'LexelNet' }));
+    await user.click(screen.getByRole('button', { name: 'HQ' }));
     expect(await screen.findByText('Discard your changes?')).toBeTruthy();
     await user.click(screen.getByRole('button', { name: /cancel/i }));
     expect(screen.getByTestId('where').textContent).toBe(START);
   });
 
-  it('fold the middle into "…" on a phone, keeping the workspace and here', () => {
+  it('leave the row to here on a phone, where the way up is the sidebar\'s', () => {
     show('standup', 'Standup');
-    const [first, ...middle] = screen.getAllByTestId('breadcrumb-ancestor');
-    expect(first.className).not.toMatch(/\bhidden\b/);
-    for (const item of middle) expect(item.className).toMatch(/\bhidden md:flex\b/);
-    expect(screen.getByTestId('breadcrumb-collapsed').className).toMatch(/\bmd:hidden\b/);
+    for (const item of screen.getAllByTestId('breadcrumb-ancestor')) expect(item.className).toMatch(/\bhidden\b.*\bmd:flex\b/);
+    expect(screen.getByTestId('breadcrumb-current').className).not.toMatch(/\bhidden\b/);
   });
 
-  it('fold nothing when there is no middle, and offer no ancestor at the workspace itself', () => {
+  it('offer no ancestor at the top level, nor at the workspace itself', () => {
     show('hq', 'HQ');
-    expect(ancestorButtons().map((b: HTMLElement) => b.textContent)).toEqual(['LexelNet']);
-    expect(screen.queryByTestId('breadcrumb-collapsed')).toBeNull();
+    expect(ancestorButtons()).toEqual([]);
     cleanup();
     show(null, 'LexelNet');
     expect(ancestorButtons()).toEqual([]);

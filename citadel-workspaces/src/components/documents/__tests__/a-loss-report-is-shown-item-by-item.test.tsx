@@ -46,7 +46,7 @@ describe('the import report', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Show details' }));
     expect(list).toBeVisible();
     expect(Array.from(list.querySelectorAll('li'), (li: HTMLLIElement) => li.textContent)).toEqual([
-      'Character formatting simplified: w:rPr/w:spacing — word/document.xml (18 times)', 'Embedded object not carried: w:object — word/document.xml',
+      'Character formatting simplified: w:rPr/w:spacing, in word/document.xml (18 times)', 'Embedded object not carried: w:object, in word/document.xml',
       'Macros removed, never run: word/vbaProject.bin (12800 bytes)', 'Problem: a style names a missing base',
     ]);
     expect(screen.getByRole('button', { name: 'Hide details' })).toHaveAttribute('aria-expanded', 'true');

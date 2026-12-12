@@ -4,7 +4,7 @@
  * Seen on the live bench: in the sender's own bubble, "run `npm ci` now" showed
  * the backticks and put `npm ci` on a line of its own.
  *
- * Two causes, both in MarkdownBubble. react-markdown 9 stopped passing the
+ * Two causes, both in the bubble that drew markdown. react-markdown 9 stopped passing the
  * `inline` prop the `code` renderer branched on, so every code span took the
  * block branch -- `display: block`, padding, a bottom margin. And the prose
  * typography plugin paints a literal backtick before and after every `code`,
@@ -12,7 +12,7 @@
  *
  * jsdom applies no stylesheet, so this pins the structure the styles key on:
  * an inline span is not given the block treatment, is not inside a <pre>, and
- * the prose container opts out of the pseudo-element backticks. It also pins
+ * the text is outside `prose`, whose stylesheet writes the backticks (chat-text.css draws chat). It also pins
  * that the sender's bubble and the recipient's render the SAME markup; only the
  * colour inversion may differ. The rendered geometry was checked against the
  * built CSS in a browser -- see the PR.
@@ -20,7 +20,7 @@
 import { describe, it, expect } from 'vitest';
 import { render } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
-import { MarkdownBubble } from '../bubbles/MarkdownBubble';
+import { TextBubble } from '../bubbles/TextBubble';
 import type { P2PMessage } from '@/lib/p2p/p2p-types';
 
 const CONTENT: string = 'run `npm ci` now\n\n```\nnpm run build\n```';
@@ -35,10 +35,10 @@ function message(): P2PMessage {
 function renderMarkdown(isOwn: boolean): HTMLElement {
   const { container } = render(
     <MemoryRouter>
-      <MarkdownBubble message={message()} isOwn={isOwn} quoted={null} />
+      <TextBubble message={message()} isOwn={isOwn} quoted={null} />
     </MemoryRouter>,
   );
-  const prose: Element | null = container.querySelector('.prose');
+  const prose: Element | null = container.querySelector('.chat-text');
   if (!(prose instanceof HTMLElement)) throw new Error('no markdown container rendered');
   return prose;
 }
@@ -64,10 +64,9 @@ describe.each([['your own bubble', true], ["a peer's bubble", false]])('inline c
     expect(block.closest('pre')).not.toBeNull();
   });
 
-  it('switches off the typography plugin’s literal backticks', () => {
+  it('is outside the typography plugin, which writes literal backticks round it', () => {
     const prose: HTMLElement = renderMarkdown(isOwn);
-    expect(prose.className).toContain('prose-code:before:content-none');
-    expect(prose.className).toContain('prose-code:after:content-none');
+    expect(prose.closest('.prose')).toBeNull();
   });
 });
 

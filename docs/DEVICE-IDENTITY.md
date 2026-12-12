@@ -92,6 +92,23 @@ Code: `citadel_user::device_pairing` (`JoiningDevice` → `HeardPairing` → `Co
   It is for this device's own id and key. The list in the grant verifies and does not revoke
   this device.
 
+### A device that still holds a copy of the account
+
+A device that was removed, or whose account was recovered elsewhere, keeps a copy it can no
+longer open. Pairing replaces it under one rule: the same account (CID and username), on the same
+recorded server, with no session of it on this device. Anything else is refused and nothing
+changes. An account that pinned its server's key at registration is replaced only while the
+server still publishes that key; if the key cannot be read, the pairing is refused.
+
+Where no key was pinned, that is enough. The grant is sealed to this device by one that already
+owns the account, after two people compared codes, so it says more about the account than the old
+copy does. Neither the grant nor a device sign-in carries a server key, so there is none to pin.
+
+The new record is saved only after the server enrolled the device. What the old one kept
+(conversations, unsent messages, files' keys, the pin) is set aside in the agent's own record
+first and put back into the new one, at the next start if the agent stopped in between
+(`kernel/pairing/replace.rs`, `set_aside.rs`).
+
 ## Threat model
 
 | Adversary | Can | Cannot |

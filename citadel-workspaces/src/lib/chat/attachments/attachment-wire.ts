@@ -31,11 +31,11 @@ const MIB: number = 1024 * 1024;
 
 export function describeRefusal(refusal: ChatAttachmentRefusal): string {
   if (typeof refusal === 'object') {
-    if ('TooLarge' in refusal) return `Files in this channel can be at most ${Math.floor(Number(refusal.TooLarge.max_bytes) / MIB)} MB.`;
-    return `This channel already keeps ${refusal.NodeFull.max_files} files; delete some to share more.`;
+    if ('TooLarge' in refusal) return `Files in this space can be at most ${Math.floor(Number(refusal.TooLarge.max_bytes) / MIB)} MB.`;
+    return `This space already keeps ${refusal.NodeFull.max_files} files; delete some to share more.`;
   }
   switch (refusal) {
-    case 'Denied': return 'You cannot share or open files in this channel.';
+    case 'Denied': return 'You cannot share or open files in this space.';
     case 'StorageFull': return "The workspace's storage is full.";
     case 'Mismatch': return 'The file changed while it was uploading; try again.';
     case 'BadChunk': return 'The upload was malformed; try again.';

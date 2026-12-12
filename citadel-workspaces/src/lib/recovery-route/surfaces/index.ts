@@ -6,6 +6,7 @@ import { APPS_SURFACES } from './apps';
 import { CALENDAR_SURFACES } from './calendar';
 import { DEVICES_SURFACES } from './devices';
 import { GENERAL_SURFACES } from './general';
+import { GROUP_SURFACES } from './groups';
 import { PHOTO_SURFACES } from './photo';
 import { PUSH_SURFACES } from './push';
 import { SAVED_FILE_SURFACES } from './saved-file';
@@ -24,6 +25,7 @@ export const SURFACES = {
   ...PUSH_SURFACES,
   ...DEVICES_SURFACES,
   ...SAVED_FILE_SURFACES,
+  ...GROUP_SURFACES,
 } as const;
 
 export type SurfaceId = keyof typeof SURFACES;

@@ -1,7 +1,8 @@
 /**
- * The hierarchy filter, as a flat list of matches that carry their path.
+ * The spaces a search finds, as a flat list of matches that carry their path; the top bar's search
+ * lists them (lib/search/find-everything).
  *
- * The old filter cut the tree down to the matches and their ancestors, which
+ * An older filter cut the tree down to the matches and their ancestors, which
  * kept the shape and lost the answer to "which Floor 1?" once two branches had
  * one. Each result here names its own path, so two matches with the same name
  * read as two different places.
@@ -17,9 +18,6 @@ export interface SearchResult {
   /** Names from the workspace down to the match's parent. */
   path: string[];
 }
-
-/** More than this many results show a "Show all" control rather than a page of rows. */
-export const SEARCH_RESULT_CAP: number = 12;
 
 export function searchResults(nodes: Readonly<Record<string, DomainNode>>, root: DomainNode, query: string): SearchResult[] {
   if (!query.trim()) return [];

@@ -1,7 +1,8 @@
 /**
- * "Add Child" follows the live schema: any node whose `allowed_child_types` is non-empty offers
+ * The menu's "Add space" follows the live schema: any node whose `allowed_child_types` is non-empty offers
  * it (a Room under a Room included), a node with none does not, and when several types are
- * allowed the user chooses -- the sidebar used to take the first one without asking.
+ * allowed under different names the user chooses -- the sidebar used to take the first one without
+ * asking. Types that share a name ("Space", by default) are one thing to a person: no question.
  *
  * Mocked: `usePermission` (agent I/O) and `NodeManagementModal` (a protocol-backed form; the
  * test only needs to know which type it was opened for). The tree, menu and picker are production.
@@ -28,6 +29,8 @@ vi.mock('@/components/node/NodeManagementModal', () => ({
   ),
 }));
 
+import type { EntityTypeConfig, TreeSchema } from 'citadel-workspace-client-ts';
+import { setTreeSchema } from '@/lib/entity-type-registry';
 import { HierarchySidebar } from '../HierarchySidebar';
 
 interface TestNode { id: string; name: string; entity_type: { Child: string }; parent_id: string | null; children: string[]; allowed_child_types: string[] }
@@ -55,7 +58,7 @@ async function openMenu(id: string): Promise<void> {
   await userEvent.click(await screen.findByTestId(`tree-node-menu-${id}`));
 }
 
-describe('Add Child', () => {
+describe('Add space, in a node\'s menu', () => {
   it('is offered on a Room that may hold rooms', async () => {
     renderSidebar([node('room-1', 'Room', null, [], ['Room'])]);
     await openMenu('room-1');
@@ -76,7 +79,19 @@ describe('Add Child', () => {
     expect(screen.queryByTestId('child-type-picker')).toBeNull();
   });
 
-  it('asks which type when several are allowed, and creates the one chosen', async () => {
+  it('asks nothing when the allowed types are all called Space', async () => {
+    renderSidebar([node('office-1', 'Office', null, [], ['Room', 'Office'])]);
+    await openMenu('office-1');
+    expect(screen.getByTestId('create-child-office-1')).toHaveTextContent('Add space');
+    await userEvent.click(screen.getByTestId('create-child-office-1'));
+    expect(screen.queryByTestId('child-type-picker')).toBeNull();
+    expect(screen.getByTestId('create-opened')).toHaveTextContent('Room under office-1');
+  });
+
+  it('asks which type when several names are allowed, and creates the one chosen', async () => {
+    const level = (type_name: string, label: string): EntityTypeConfig =>
+      ({ type_name, label, plural_label: `${label}s`, icon: 'folder', name_placeholder: '', description_placeholder: '' });
+    setTreeSchema({ rules: [], entity_type_configs: [level('Office', 'Department'), level('Room', 'Space')] } as unknown as TreeSchema);
     renderSidebar([node('office-1', 'Office', null, [], ['Room', 'Office'])]);
     await openMenu('office-1');
     await userEvent.click(screen.getByTestId('create-child-office-1'));

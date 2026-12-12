@@ -59,6 +59,14 @@ pub async fn handle<T: IOInterface + Sync, R: Ratchet>(
         object_transfer_handler.orientation
     {
         info!(target: "citadel", "Receiver Obtained ObjectTransferHandler");
+        // Asked before the map is locked; only storage is taken without asking the person.
+        let room = match (is_revfs_pull, &metadata.transfer_type, this.files()) {
+            (false, TransferType::RemoteEncryptedVirtualFilesystem { .. }, files) => match files {
+                Ok(files) => files.room_for(metadata.length()).await,
+                Err(keeps_none) => Err(keeps_none),
+            },
+            _ => Ok(()),
+        };
 
         let mut server_connection_map = this.server_connection_map.write();
         if let Some(connection) = server_connection_map.get_mut(&implicated_cid) {
@@ -92,29 +100,34 @@ pub async fn handle<T: IOInterface + Sync, R: Ratchet>(
                 // the page, by the name it was pulled with (kernel/pulled_reads.rs).
                 let connections = this.server_connection_map.clone();
                 let pick_key = request_id.unwrap_or_else(Uuid::new_v4);
+                let files = this.files();
                 let on_pulled: crate::kernel::pulled_files::PulledFileHook =
                     Box::new(move |info| {
-                        let now = info.picked_at;
-                        // What the file is at completion: the folder is shared
-                        // between sessions, the file must not be.
-                        if let Some(file) = pulled_file {
-                            crate::kernel::received_reads::record_saved(
-                                &connections,
-                                implicated_cid,
-                                file,
-                                &info.file_path,
-                                crate::kernel::pulled_reads::Retention::PullWindow,
-                                now,
-                            );
-                        }
-                        if let Some(conn) = connections.write().get_mut(&implicated_cid) {
-                            crate::kernel::picked_files::store(
-                                &mut conn.picked_files,
-                                pick_key,
-                                info,
-                                now,
-                            );
-                        }
+                        Box::pin(async move {
+                            let now = info.picked_at;
+                            // What the file is at completion: the folder is shared
+                            // between sessions, the file must not be.
+                            if let (Some(file), Ok(files)) = (pulled_file, files) {
+                                if let Some(identity) = files.identify(&info.file_path).await {
+                                    crate::kernel::received_reads::record_saved(
+                                        &connections,
+                                        implicated_cid,
+                                        file,
+                                        crate::kernel::pulled_reads::Recorded {
+                                            saved: info.file_path.clone(),
+                                            identity,
+                                            transfer: None,
+                                        },
+                                        crate::kernel::pulled_reads::Retention::PullWindow,
+                                        now,
+                                    );
+                                }
+                            }
+                            if let Some(conn) = connections.write().get_mut(&implicated_cid) {
+                                let picked = &mut conn.picked_files;
+                                crate::kernel::picked_files::store(picked, pick_key, info, now);
+                            }
+                        })
                     });
                 spawn_tick_updater(
                     object_transfer_handler,
@@ -147,7 +160,16 @@ pub async fn handle<T: IOInterface + Sync, R: Ratchet>(
                 // for exactly the same reason; this mirrors it for the
                 // peer-hosted scope.
                 let mut handler = object_transfer_handler;
-                match handler.accept() {
+                let answered = match room {
+                    Ok(()) => handler.accept(),
+                    Err(no_room) => {
+                        warn!(target: "citadel", "Declined an inbound REVFS push from peer {peer_cid} for cid {implicated_cid}: {no_room}");
+                        // The owner is told it was not stored, rather than left waiting.
+                        let _told = handler.decline();
+                        return Ok(());
+                    }
+                };
+                match answered {
                     Ok(()) => {
                         info!(target: "citadel", "Auto-accepted inbound REVFS push from peer {peer_cid} for cid {implicated_cid}");
                         // Drain the status stream so reception completes. The
@@ -253,8 +275,9 @@ pub async fn handle<T: IOInterface + Sync, R: Ratchet>(
         let on_complete = crate::kernel::revfs_seed::hooks::on_stored(this, implicated_cid, store);
         // The SDK has the payload open; once the stream ends it is done with it.
         let on_end = payload_dir.map(|dir| {
+            let this = this.clone();
             Box::new(move || {
-                crate::kernel::requests::file::browser_payload::remove_request_dir_soon(dir)
+                crate::kernel::requests::file::browser_payload::remove_request_dir_soon(&this, dir)
             }) as Box<dyn FnOnce() + Send>
         });
         spawn_tick_updater(

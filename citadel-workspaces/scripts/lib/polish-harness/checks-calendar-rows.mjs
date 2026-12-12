@@ -9,10 +9,9 @@ import { home, settled } from './calendar-home-probe.mjs';
  * with Back (the control and the browser's) returning to the month it came from.
  */
 
-const PACIFIC = 'Thomas X Ale Call';
+const PACIFIC = 'West coast sync';
 
 async function toView(page, name) {
-  await page.getByTestId('calendar-guide-minimise').click();
   await page.getByRole('button', { name, exact: true }).click();
   await settled(page);
 }
@@ -96,4 +95,46 @@ async function aMonthDayOpensThatDayAloneAndBackReturns({ page, url, viewport })
   await toTheMonth("the browser's Back");
 }
 
-export const CALENDAR_ROWS_CHECKS = { anAgendaRowsTimeNeverRunsUnderItsTitle, anEventsDetailsOpenAtItsRow, aMonthDayOpensThatDayAloneAndBackReturns };
+/**
+ * A day's heading in the Agenda is a piece of the surface it stands on: painted as the sheet's own
+ * tinted bars are (the "over" surface), rounded, never the page's opaque ground laid across the tint
+ * as a strip. It keeps that look while it sticks, with the day's rows passing under it. And a row on a
+ * later day of an event that crossed midnight says when it ends ("Until 2:00 AM"), after which the
+ * day's rows are in the order of their times.
+ */
+async function anAgendaDayHeadingBelongsToItsSurface({ page, url, viewport }) {
+  await home(page, url, viewport);
+  await toView(page, 'Agenda');
+  const view = page.getByTestId('calendar-agenda-view');
+  const m = await view.evaluate((v) => {
+    const probe = document.createElement('div');
+    probe.dataset.surface = 'over';
+    v.append(probe);
+    const over = getComputedStyle(probe).backgroundColor;
+    probe.remove();
+    const head = v.querySelector('[data-testid="calendar-agenda-day-heading"]');
+    const cs = getComputedStyle(head);
+    const material = document.documentElement.dataset.material ?? 'classic';
+    return { material, over, bg: cs.backgroundColor, radius: parseFloat(cs.borderTopLeftRadius), position: cs.position, page: getComputedStyle(document.body).backgroundColor,
+      right: head.getBoundingClientRect().right, left: head.getBoundingClientRect().left, edge: window.innerWidth };
+  });
+  assert.equal(m.position, 'sticky');
+  assert.ok(m.radius >= 4, `the heading has square corners (${m.radius}px): a strip, not a piece of the surface`);
+  assert.ok(m.left >= 0 && m.right <= m.edge, `the heading leaves the screen (${m.left}..${m.right} of ${m.edge})`);
+  if (m.material !== 'classic') assert.equal(m.bg, m.over, `under ${m.material} the heading is painted ${m.bg}, not the sheet's tinted surface ${m.over}`);
+
+  const tail = view.locator('[data-agenda-day="2024-07-16"]').getByTestId('calendar-event-chip');
+  const times = await tail.evaluateAll((rows) => rows.map((r) => [r.querySelector('[data-testid="calendar-chip-title"]').textContent, r.querySelector('[data-testid="calendar-chip-time"]').firstElementChild.textContent]));
+  assert.deepEqual(times, [['Release night', 'Until 2:00 AM'], ['Vendor sync', '2:00 PM']], 'the day after an event that crossed midnight repeats its start');
+  assert.match(await tail.first().getAttribute('aria-label'), /continues until 2:00 AM/);
+
+  // While it sticks: scrolled so a later day's rows pass the top, a heading is pinned there, painted the same.
+  const last = view.getByTestId('calendar-event-chip').last();
+  await last.scrollIntoViewIfNeeded();
+  await page.mouse.wheel(0, 200);
+  await settled(page);
+  const stuck = await view.evaluate((v) => [...v.querySelectorAll('[data-testid="calendar-agenda-day-heading"]')].map((h) => getComputedStyle(h).backgroundColor));
+  assert.ok(stuck.every((bg) => bg === m.bg), 'a heading is painted differently once the list has scrolled');
+}
+
+export const CALENDAR_ROWS_CHECKS = { anAgendaDayHeadingBelongsToItsSurface, anAgendaRowsTimeNeverRunsUnderItsTitle, anEventsDetailsOpenAtItsRow, aMonthDayOpensThatDayAloneAndBackReturns };

@@ -19,7 +19,7 @@ export function fmItem(page: Page, name: string): Locator {
 
 /** The Server segment of the storage switch. */
 export function serverStorageButton(page: Page): Locator {
-  return page.getByRole('button', { name: 'Server Storage', exact: true });
+  return page.getByRole('button', { name: 'Server storage', exact: true });
 }
 
 /** The folder path the address bar shows. */

@@ -39,7 +39,7 @@ import { ENGINES } from './lib/polish-harness/run-checks.mjs';
 import { box, chromeControls, inside, openDocument, overlaps, recordMotion, recordedMotion, settled } from './lib/doc-dock-harness/measure.mjs';
 import { recentSurvivesSignOut } from './lib/doc-dock-harness/recent.mjs';
 import { dividersMeet, longTokensWrap, resizable, tabsReturn, twoRowsOverRibbon } from './lib/doc-dock-harness/polish.mjs';
-import { DOCKS_FROM_PX, HEADER_WIDTHS, ROOMY_PX, nameBesideTabs } from './lib/doc-dock-harness/name-beside-tabs.mjs';
+import { DOCKS_FROM_PX, HEADER_WIDTHS, nameBesideTabs } from './lib/doc-dock-harness/name-beside-tabs.mjs';
 import { phoneRibbon, phoneRows, reachableAtDesktop } from './lib/doc-dock-harness/phone.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), 'lib', 'doc-dock-harness');
@@ -222,7 +222,7 @@ try {
       for (const theme of ['light', 'dark']) {
         for (const viewport of DESKTOPS) { console.log(`\n${engine}, ${viewport.width}px, ${theme}`); await desktop(browser, viewport, theme); }
         for (const viewport of PHONES) { console.log(`\n${engine}, ${viewport.width}px, ${theme}`); await phone(browser, viewport, theme); }
-        for (const [room, upFrom] of [['deep', ROOMY_PX], ['engine', DOCKS_FROM_PX]]) {
+        for (const [room, upFrom] of [['deep', DOCKS_FROM_PX], ['engine', DOCKS_FROM_PX]]) {
           for (const viewport of HEADER_WIDTHS) await nameBesideTabs((query, touch) => opened(browser, viewport, theme, 'reduced', `&room=${room}${query}`, touch), viewport, upFrom, `${engine}, ${room} room, ${viewport.width}px ${theme}`, check);
         }
         for (const viewport of RESIZE_VIEWPORTS) {

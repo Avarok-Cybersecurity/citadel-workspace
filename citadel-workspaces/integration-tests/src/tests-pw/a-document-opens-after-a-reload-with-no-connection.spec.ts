@@ -57,7 +57,7 @@ test.describe.serial('A document with the server out of reach', () => {
     const notice: Locator = page.getByTestId('workspace-offline-notice');
     await withServerUnreachable(page, async (): Promise<void> => {
       await page.reload({ waitUntil: 'commit' });
-      await expect(notice).toHaveText(/^Offline — showing the tree as of .+\.$/, { timeout: OPEN_MS });
+      await expect(notice).toHaveText(/^Offline, showing the tree as of .+\.$/, { timeout: OPEN_MS });
       await expect(page.getByTestId('document-host')).toHaveAttribute('data-app', 'docs', { timeout: STEP_MS });
       await expect(page.getByRole('heading', { name })).toBeVisible();
       await expect(firstPage(page)).toBeVisible({ timeout: OPEN_MS });

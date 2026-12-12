@@ -119,6 +119,10 @@ sigstore-verify = { version = "0.14", default-features = false }
 sigstore-trust-root = { version = "0.14", default-features = false }
 sigstore-types = "0.14"
 semver = "1"
+# A link preview's picture (kernel/link_preview/picture.rs): decoded under limits and encoded
+# afresh, which drops its metadata. Pure Rust; only the four formats the web shows pictures in.
+image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp", "gif"] }
+base64 = "0.22"
 # The ML-DSA-65 signature every update must carry beside its attestation (updater/release_key.rs).
 citadel-release-signature = { workspace = true }
 # Probing whether the install location is writable, and atomic temporary files beside it.

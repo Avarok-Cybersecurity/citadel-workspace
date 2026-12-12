@@ -65,6 +65,8 @@ async function theChipSettlesOnceNoticedAndStaysSettled({ page, url }) {
   assert.ok(hovered.ratio >= 3, `the hovered green is ${hovered.ratio.toFixed(2)}:1 against the bar`);
   await audit(page, 'hot, hovered', '[data-testid="chip-row"]');
   await page.mouse.move(0, 0);
+  // Settling is a state change the page renders after the pointer leaves; read once, it raced a loaded machine.
+  await page.waitForFunction(() => document.querySelector('[data-testid="agent-download-chip-link"]')?.getAttribute('data-hot') === 'false', undefined, { timeout: 5000 }).catch(() => {});
   assert.equal(await hot(page), 'false', 'the link is still hot after it was hovered');
   await stored(page, 'hot-button:agent-download-chip-link:settled');
   await page.reload();

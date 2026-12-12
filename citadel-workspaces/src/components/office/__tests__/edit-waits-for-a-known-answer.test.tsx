@@ -11,6 +11,7 @@
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import { WorkspaceProvider, type WorkspaceState } from '@/contexts/WorkspaceContext';
 import { ConfirmDialogProvider } from '@/components/shared/confirm-dialog';
@@ -42,36 +43,43 @@ function renderOffice(nodeId: string | undefined, nodesLoading: boolean = false)
   );
 }
 
-const editButton = (): HTMLElement => screen.getByTestId('office-edit-content');
+/** Edit is a row of the bar's one menu: open it, and read the row. */
+async function editRow(): Promise<HTMLElement> {
+  await userEvent.click(screen.getByTestId('office-more'));
+  return screen.findByTestId('office-edit-content');
+}
 
 beforeEach(() => {
   h.result = { allowed: false, loading: false, unanswered: false, answered: false, reason: null };
 });
 
-describe('the office Edit button', () => {
-  it('is not offered before the permission has been answered', () => {
+describe('Edit in a space\'s menu', () => {
+  it('is not offered before the permission has been answered', async () => {
     renderOffice(NODE);
-    expect(editButton()).toBeDisabled();
-    expect(editButton()).toHaveAttribute('title', 'Checking your permissions…');
+    const edit: HTMLElement = await editRow();
+    expect(edit).toHaveAttribute('aria-disabled', 'true');
+    expect(edit).toHaveTextContent('Checking your permissions…');
   });
 
-  it('is not offered on a known no, and gives the reason', () => {
+  it('is not offered on a known no, and gives the reason', async () => {
     h.result = { ...h.result, answered: true, reason: 'Your role (Member) does not include Edit Content' };
     renderOffice(NODE);
-    expect(editButton()).toBeDisabled();
-    expect(editButton()).toHaveAttribute('title', 'Your role (Member) does not include Edit Content');
+    const edit: HTMLElement = await editRow();
+    expect(edit).toHaveAttribute('aria-disabled', 'true');
+    expect(edit).toHaveTextContent('Your role (Member) does not include Edit Content');
   });
 
-  it('is offered on a known yes', () => {
+  it('is offered on a known yes', async () => {
     h.result = { ...h.result, allowed: true, answered: true };
     renderOffice(NODE);
-    expect(editButton()).toBeEnabled();
+    expect(await editRow()).not.toHaveAttribute('aria-disabled');
   });
 
-  it('on a page with no node, says there is nothing to save to rather than "still loading"', () => {
+  it('on a page with no node, says there is nothing to save to rather than "still loading"', async () => {
     h.result = { ...h.result, allowed: true, answered: true };
     renderOffice(undefined);
-    expect(editButton()).toBeDisabled();
-    expect(editButton().getAttribute('title')).toMatch(/nothing to save to/);
+    const edit: HTMLElement = await editRow();
+    expect(edit).toHaveAttribute('aria-disabled', 'true');
+    expect(edit.textContent).toMatch(/nothing to save to/);
   });
 });

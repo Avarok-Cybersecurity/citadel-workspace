@@ -12,6 +12,7 @@ import type { MessageType } from './message-protocol';
 import type { MessagingLayer } from './messaging-layer';
 import type { CallSignalPayload } from './call-signals';
 import type { CdocChatSyncPayload } from './cdoc-chat-sync';
+import type { GroupInviteDetails } from './group-invite-details';
 
 
 
@@ -44,7 +45,9 @@ export enum P2PCommandType {
    * staring at a call that is over. */
   CallSignal = "CallSignal",
   /** A Citadel Docs chat document kept in step between the two peers (cdoc-chat-sync.ts). */
-  CdocChatSync = "CdocChatSync"
+  CdocChatSync = "CdocChatSync",
+  /** The name and members of a group the receiver has just been invited to (group-invite-details.ts). */
+  GroupInviteDetails = "GroupInviteDetails"
 }
 
 export interface P2PMessagingLayerPayload {
@@ -143,7 +146,7 @@ export interface P2PCommand {
   type: P2PCommandType;
   payload: P2PMessagingLayerPayload | P2PMessageAckPayload |
            P2PFileTransferRequestPayload | P2PFileTransferChunkPayload | P2PFileTransferCompletePayload |
-           P2PYjsSyncPayload | CallSignalPayload | CdocChatSyncPayload;
+           P2PYjsSyncPayload | CallSignalPayload | CdocChatSyncPayload | GroupInviteDetails;
 }
 
 // Type guards for payload discrimination

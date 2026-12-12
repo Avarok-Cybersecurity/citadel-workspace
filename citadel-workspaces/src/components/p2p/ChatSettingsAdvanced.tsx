@@ -52,7 +52,7 @@ export function ChatSettingsAdvanced({ isOpen, peerCid, peerName }: ChatSettings
           <div className="flex items-center gap-3">
             <Sliders className="h-5 w-5 text-warning-emphasis shrink-0" />
             <div>
-              <Label htmlFor="encryption-level" className="text-sm font-medium">Encryption Level</Label>
+              <Label htmlFor="encryption-level" className="text-sm font-medium">Encryption level</Label>
               <p className="text-xs text-muted-foreground">
                 The direct connection and your messages in this chat are encrypted at this level.
                 Higher levels add layers and cost more work per message; {peerName}'s own setting
@@ -77,7 +77,7 @@ export function ChatSettingsAdvanced({ isOpen, peerCid, peerName }: ChatSettings
           <div className="flex items-center gap-3">
             <MessageSquare className="h-5 w-5 text-success-emphasis shrink-0" />
             <div>
-              <Label htmlFor="message-retention" className="text-sm font-medium">Message Retention</Label>
+              <Label htmlFor="message-retention" className="text-sm font-medium">Message retention</Label>
               <p className="text-xs text-muted-foreground">
                 Messages older than this are deleted from this device when you open the chat
                 and every hour. {peerName}'s copy is not affected.

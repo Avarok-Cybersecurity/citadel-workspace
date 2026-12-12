@@ -26,6 +26,8 @@ import { claimedFromChannel, SESSION_CLAIMED, type ClaimedEvent } from './claim-
 import { noticesHeardFromChannel } from './notices-heard-relay';
 import { agentModeFromChannel } from './agent-mode-relay';
 import { agentMode } from '../mobile-onboarding/agent-mode';
+import { keptHistoryFromChannel } from './kept-history-relay';
+import { keptHistory, type KeptHistory } from '../agent-conversations/kept-history';
 import { noticesHeard } from '../agent-conversations/capabilities';
 import { isFromAnOlderLeadership } from './version-skew';
 import { MEDIA_FRAME_OUT } from './media-frame-relay';
@@ -88,6 +90,11 @@ export function dispatchChannelMessage(
     case 'agent-mode': {
       const mode: 'worker' | 'loopback' | null = agentModeFromChannel(message.payload);
       if (mode !== null && !instanceManager.isLeader && !isFromAnOlderLeadership(message)) agentMode.set(mode);
+      break;
+    }
+    case 'kept-history': {
+      const kept: KeptHistory | null = keptHistoryFromChannel(message.payload);
+      if (kept !== null && !instanceManager.isLeader && !isFromAnOlderLeadership(message)) keptHistory.set(kept);
       break;
     }
     case 'agent-socket': {

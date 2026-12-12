@@ -1,0 +1,181 @@
+/*
+ * Materials: the refined layout and textured glass.
+ *
+ * This file holds no numbers of its own. Every value is a --m-* variable written by
+ * lib/theme/material/apply-material.ts from the rules in derive-material.ts, so the app, the
+ * contrast gate and the theme manager's preview cannot disagree. What lives here is WHERE each
+ * variable applies, the texture tiles, and what people's settings and the platform's limits
+ * take away.
+ *
+ * Everything is scoped to data-material="solid" or "glass" on the root. Classic sets neither, so
+ * no rule below can reach it: today's look stays exactly as it is by construction.
+ *
+ * Levels, back to front:
+ *   ground  [data-surface=ground], html       the gradient and grain behind everything
+ *   chrome  [data-surface=topbar], sidebar    over the ground only; blurred once, never re-blurred
+ *   sheet   #main-content                     where things are read and written: always opaque
+ *                                             (two panels in all: the sidebar and the sheet)
+ *   float   [data-surface=float]              menus, popovers, dialogs, toasts; guarded backdrop
+ *
+ * Nothing inside a scrolling list is translucent, and the node header and composer stay in the
+ * sheet's flow: making messages scroll under them means re-blurring a strip every frame and
+ * re-cutting the message scroller that the chat and document-dock geometry gates pin.
+ */
+
+/* Texture: one SVG turbulence filter per tile, inlined, rasterised once and tiled. Dark specks on
+   light grounds, light specks on dark ones. */
+:root {
+  --m-tile-soft: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n' x='0' y='0' width='100%25' height='100%25'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' seed='7' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 1.5 0 0 0 -.42'/%3E%3C/filter%3E%3Crect width='180' height='180' filter='url%28%23n%29' opacity='.05'/%3E%3C/svg%3E");
+  --m-tile-fine: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n' x='0' y='0' width='100%25' height='100%25'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' seed='7' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 1.5 0 0 0 -.42'/%3E%3C/filter%3E%3Crect width='180' height='180' filter='url%28%23n%29' opacity='.09'/%3E%3C/svg%3E");
+  --m-tile-strong: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n' x='0' y='0' width='100%25' height='100%25'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' seed='7' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 1.5 0 0 0 -.42'/%3E%3C/filter%3E%3Crect width='180' height='180' filter='url%28%23n%29' opacity='.16'/%3E%3C/svg%3E");
+  --m-tile-frost: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='320' height='320'%3E%3Cfilter id='n' x='0' y='0' width='100%25' height='100%25'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.7' numOctaves='1' seed='3' stitchTiles='stitch' result='a'/%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.011' numOctaves='3' seed='11' stitchTiles='stitch' result='b'/%3E%3CfeComposite in='a' in2='b' operator='arithmetic' k1='2.2' k2='.15' k3='0' k4='-.18'/%3E%3CfeColorMatrix values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 1.6 0 0 0 -.3'/%3E%3C/filter%3E%3Crect width='320' height='320' filter='url%28%23n%29' opacity='.11'/%3E%3C/svg%3E");
+  --m-tile-frost-strong: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='320' height='320'%3E%3Cfilter id='n' x='0' y='0' width='100%25' height='100%25'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.7' numOctaves='1' seed='3' stitchTiles='stitch' result='a'/%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.011' numOctaves='3' seed='11' stitchTiles='stitch' result='b'/%3E%3CfeComposite in='a' in2='b' operator='arithmetic' k1='2.2' k2='.15' k3='0' k4='-.18'/%3E%3CfeColorMatrix values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 1.6 0 0 0 -.3'/%3E%3C/filter%3E%3Crect width='320' height='320' filter='url%28%23n%29' opacity='.2'/%3E%3C/svg%3E");
+}
+.dark {
+  --m-tile-soft: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n' x='0' y='0' width='100%25' height='100%25'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' seed='7' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 1.5 0 0 0 -.42'/%3E%3C/filter%3E%3Crect width='180' height='180' filter='url%28%23n%29' opacity='.05'/%3E%3C/svg%3E");
+  --m-tile-fine: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n' x='0' y='0' width='100%25' height='100%25'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' seed='7' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 1.5 0 0 0 -.42'/%3E%3C/filter%3E%3Crect width='180' height='180' filter='url%28%23n%29' opacity='.09'/%3E%3C/svg%3E");
+  --m-tile-strong: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n' x='0' y='0' width='100%25' height='100%25'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' seed='7' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 1.5 0 0 0 -.42'/%3E%3C/filter%3E%3Crect width='180' height='180' filter='url%28%23n%29' opacity='.16'/%3E%3C/svg%3E");
+  --m-tile-frost: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='320' height='320'%3E%3Cfilter id='n' x='0' y='0' width='100%25' height='100%25'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.7' numOctaves='1' seed='3' stitchTiles='stitch' result='a'/%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.011' numOctaves='3' seed='11' stitchTiles='stitch' result='b'/%3E%3CfeComposite in='a' in2='b' operator='arithmetic' k1='2.2' k2='.15' k3='0' k4='-.18'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 1.6 0 0 0 -.3'/%3E%3C/filter%3E%3Crect width='320' height='320' filter='url%28%23n%29' opacity='.11'/%3E%3C/svg%3E");
+  --m-tile-frost-strong: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='320' height='320'%3E%3Cfilter id='n' x='0' y='0' width='100%25' height='100%25'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.7' numOctaves='1' seed='3' stitchTiles='stitch' result='a'/%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.011' numOctaves='3' seed='11' stitchTiles='stitch' result='b'/%3E%3CfeComposite in='a' in2='b' operator='arithmetic' k1='2.2' k2='.15' k3='0' k4='-.18'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 1.6 0 0 0 -.3'/%3E%3C/filter%3E%3Crect width='320' height='320' filter='url%28%23n%29' opacity='.2'/%3E%3C/svg%3E");
+}
+
+:root:is([data-material='solid'], [data-material='glass']) {
+  --m-gap: 8px;
+  --m-topbar: calc(3.5rem + var(--offline-banner-height, 0px) + var(--agent-strip-height, 0px));
+}
+
+/* ---- ground ---- */
+:root:is([data-material='solid'], [data-material='glass']) {
+  background: var(--m-ground) fixed;
+}
+:root:is([data-material='solid'], [data-material='glass']) :is(body, #root) {
+  background: transparent;
+}
+:root:is([data-material='solid'], [data-material='glass']) [data-surface='ground'] {
+  background: var(--m-grain-img), var(--m-ground);
+}
+
+/* ---- chrome: the top bar ---- */
+:root:is([data-material='solid'], [data-material='glass']) [data-surface='topbar'] {
+  background: var(--m-grain-img), hsl(var(--m-tint-chrome) / var(--m-a-chrome));
+  -webkit-backdrop-filter: var(--m-bf);
+  backdrop-filter: var(--m-bf);
+  border-bottom-color: hsl(var(--m-edge));
+}
+
+/* ---- chrome: the sidebar as a floating panel, and the sheet beside it (desktop) ---- */
+@media (min-width: 768px) {
+  :root:is([data-material='solid'], [data-material='glass']) div:has(> [data-sidebar='sidebar']) {
+    background: transparent;
+    border-color: transparent;
+    padding: calc(var(--m-topbar) + var(--m-gap)) var(--m-gap) var(--m-gap);
+  }
+  :root:is([data-material='solid'], [data-material='glass']) [data-sidebar='sidebar'] {
+    background: var(--m-grain-img), hsl(var(--m-tint-chrome) / var(--m-a-chrome));
+    -webkit-backdrop-filter: var(--m-bf);
+    backdrop-filter: var(--m-bf);
+    border: 1px solid hsl(var(--m-edge));
+    border-radius: var(--m-r-panel);
+    box-shadow: inset 0 1px 0 hsl(var(--m-edge-light)), var(--m-shadow-chrome);
+    overflow: hidden;
+  }
+  :root:is([data-material='solid'], [data-material='glass']) [data-surface='ground'] > #main-content {
+    margin: calc(var(--m-topbar) + var(--m-gap)) var(--m-gap) var(--m-gap);
+    padding-top: 0;
+    height: auto;
+    border: 1px solid hsl(var(--m-sheet-edge));
+    border-radius: var(--m-r-panel);
+    background: var(--m-sheet-wash), hsl(var(--background));
+    box-shadow: var(--m-shadow-sheet);
+  }
+  :root:is([data-material='solid'], [data-material='glass']) [data-surface='ground'] > [data-side='left'][data-state='expanded'] ~ #main-content {
+    margin-left: 0;
+  }
+  /* The page inside the sheet draws its own opaque ground; let the sheet's wash show through it. */
+  :root[data-material='glass'] [data-surface='ground'] > #main-content > .bg-background,
+  :root[data-material='glass'] [data-surface='ground'] > #main-content > .bg-background > .bg-background {
+    background-color: transparent;
+  }
+}
+
+/* ---- the header, tab row and composer: one tinted, slightly lighter solid surface. Not glass:
+   they sit in the sheet's flow, nothing scrolls under them, and what is typed there is read. ---- */
+:root:is([data-material='solid'], [data-material='glass']) [data-surface='over'] {
+  background-color: hsl(var(--m-tint-over));
+}
+
+/* ---- float: menus, popovers, selects, tooltips, dialogs, toasts ---- */
+:root:is([data-material='solid'], [data-material='glass']) :is([data-surface='float'], [data-surface='float-edge'], [data-surface='float-pill'], [data-surface-overlay] > *, [data-sonner-toast]) {
+  background: var(--m-grain-img-float),
+    linear-gradient(180deg, hsl(0 0% 100% / var(--m-sheen-top)), transparent 50%),
+    radial-gradient(130% 90% at 0% 0%, var(--m-sheen-a), transparent 62%),
+    radial-gradient(110% 80% at 100% 100%, var(--m-sheen-b), transparent 60%),
+    hsl(var(--m-tint-float) / var(--m-a-float));
+  -webkit-backdrop-filter: var(--m-bf-float);
+  backdrop-filter: var(--m-bf-float);
+  border-color: hsl(var(--m-edge-float));
+  box-shadow: inset 0 1px 0 hsl(var(--m-edge-light-float)), var(--m-shadow-float);
+}
+:root:is([data-material='solid'], [data-material='glass']) :is([data-surface='float'], [data-surface-overlay] > *) {
+  border-radius: var(--m-r-float);
+}
+:root:is([data-material='solid'], [data-material='glass']) :is([role='dialog'], [role='alertdialog'])[data-surface='float'] {
+  border-radius: var(--m-r-dialog);
+}
+/* A layer that is the whole screen on a phone (search) has no corners for the scrim to show behind. */
+@media (max-width: 767px) {
+  :root:is([data-material='solid'], [data-material='glass']) [data-surface='float'][data-fills-phone] {
+    border-radius: 0;
+  }
+}
+/* The overlay's own blur would sit under the card's and double the cost; the scrim is enough. */
+:root:is([data-material='solid'], [data-material='glass']) :is([data-surface-overlay], [data-surface='scrim']) {
+  background: hsl(var(--m-scrim));
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+/* ---- what people's settings take away ---- */
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more), (forced-colors: active) {
+  :root[data-material='glass'] {
+    --m-a-chrome: 1 !important; --m-a-over: 1 !important; --m-a-float: 1 !important;
+    --m-bf: none !important; --m-bf-guarded: none !important; --m-bf-float: none !important;
+    --m-grain-img: none !important; --m-grain-img-float: none !important;
+    --m-sheen-top: 0 !important; --m-sheen-a: transparent !important; --m-sheen-b: transparent !important;
+    --m-sheet-wash: linear-gradient(transparent, transparent) !important;
+    --m-ground: hsl(var(--input)) !important;
+  }
+}
+@media (prefers-contrast: more) {
+  :root:is([data-material='solid'], [data-material='glass']) {
+    --m-edge: var(--control-border) !important; --m-edge-float: var(--control-border) !important; --m-sheet-edge: var(--control-border) !important;
+  }
+}
+@media (forced-colors: active) {
+  :root:is([data-material='solid'], [data-material='glass']) :is([data-surface], [data-sidebar='sidebar'], #main-content, [data-surface-overlay] > *, [data-sonner-toast]) {
+    background: Canvas; box-shadow: none; border-color: CanvasText; forced-color-adjust: auto;
+  }
+}
+/* Lite motion and Off (lib/motion-state.ts): floating layers sit over things that move, so they go
+   solid. The top bar and sidebar sit over the still ground and keep their blur. */
+:root[data-material='glass']:is(.lite-motion, .reduce-motion) {
+  --m-a-float: 1 !important; --m-a-over: 1 !important;
+  --m-bf-float: none !important; --m-bf-guarded: none !important;
+}
+@media (prefers-reduced-motion: reduce) {
+  :root[data-material='glass'] {
+    --m-a-float: 1 !important; --m-a-over: 1 !important;
+    --m-bf-float: none !important; --m-bf-guarded: none !important;
+  }
+}
+/* No backdrop-filter: see-through without blur puts sharp text behind text. Go opaque. */
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  :root[data-material='glass'] {
+    --m-a-chrome: 1 !important; --m-a-over: 1 !important; --m-a-float: 1 !important;
+  }
+}
+/* The same answer, as boot found it (lib/theme/material/backdrop-support.ts): the form a check can ask for. */
+:root[data-material='glass'][data-no-backdrop] {
+  --m-a-chrome: 1 !important; --m-a-over: 1 !important; --m-a-float: 1 !important;
+  --m-bf: none !important; --m-bf-guarded: none !important; --m-bf-float: none !important;
+}

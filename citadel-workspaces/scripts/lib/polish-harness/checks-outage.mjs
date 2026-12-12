@@ -55,7 +55,7 @@ async function theNoticeIsCentredOnThePage({ page, url, viewport }) {
   for (const [what, box] of order) {
     assert.ok(box.x >= GUTTER - 0.5 && box.x + box.width <= viewport.width - GUTTER + 0.5, `the ${what} ${JSON.stringify(box)} leaves the ${viewport.width}px page's ${GUTTER}px gutter`);
   }
-  assert.equal(await page.getByTestId('service-unavailable-title').textContent(), 'The error is on us — please check back soon');
+  assert.equal(await page.getByTestId('service-unavailable-title').textContent(), 'The error is on us. Please check back soon');
   assert.match(await page.getByTestId('service-unavailable-code').textContent(), /^CW-[A-Z-]+$/);
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
   assert.ok(overflow <= 0, `the page scrolls sideways by ${overflow}px`);

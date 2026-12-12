@@ -59,6 +59,7 @@ pub(super) async fn run<T: IOInterface + Sync, R: Ratchet>(
             .for_keep_alive(credentials.keep_alive_timeout);
         let connect_request_id = credentials.connect_request_id;
         let settings = credentials.session_security_settings;
+        let reauth = credentials.reauth.clone();
         let failure = match attempt::once(this, &policy, auth, credentials).await {
             Ok(connected) if connected.cid == cid => {
                 return install(
@@ -109,8 +110,8 @@ pub(super) async fn run<T: IOInterface + Sync, R: Ratchet>(
                 delay = next;
             }
             Next::GiveUp(GiveUp::Refused) => {
-                let reason_code = policy::refusal(code, &message).and_then(policy::refusal_reason);
-                return fail(this, cid, generation, message, reason_code);
+                let (reason, reason_code) = attempt::refused(&reauth, code, message);
+                return fail(this, cid, generation, reason, reason_code);
             }
             Next::GiveUp(GiveUp::OutOfTime) => {
                 let budget = policy.limit(kind);

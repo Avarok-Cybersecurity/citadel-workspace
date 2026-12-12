@@ -40,7 +40,7 @@ export function nodeStatus({ clock, sendTyping, showsTyping, selfUsername, nameO
   const shown: Map<string, () => void> = new Map();
   const listeners: Set<(change: StatusChange) => void> = new Set();
   const names = (): string[] => [...shown.keys()].map(nameOf);
-  const changed = (): void => notifyEach(listeners, 'node typing', { kind: 'typing', typing: names() });
+  const changed = (): void => notifyEach(listeners, 'space typing', { kind: 'typing', typing: names() });
   const drop = (member: string): void => {
     const cancel: (() => void) | undefined = shown.get(member);
     if (cancel === undefined) return;

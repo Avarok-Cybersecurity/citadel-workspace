@@ -90,29 +90,25 @@ export async function sendGroupInvite(groupId: string, peerCid: string): Promise
 }
 
 /**
- * Answer a group invitation at the backend.
- *
- * The UI's auto-accept used to be local-only: the invitee's sidebar gained the
- * group while the server still counted them merely invited, so the membership
- * broadcast that adds them to everyone else's roster never fired — and since a
- * group's callable roster IS its members, group calls stayed disabled for the
- * creator. `invitation: true` marks this as answering an invite we received
- * rather than a join request we reviewed.
+ * Answer a group invitation at the backend. `invitation: true` marks this as answering an invite
+ * we received rather than a join request we reviewed.
  */
 export async function sendGroupRespond(
   groupId: string,
   inviterCid: string,
-  accept: boolean
+  accept: boolean,
+  /** Minted by the caller, who waits for the answer to it; see respond-to-invite.ts. */
+  requestId: string,
 ): Promise<void> {
   const cid: bigint = await requireCid();
-  const request: { GroupRespondRequest: { cid: bigint; peer_cid: bigint; group_key: MessageGroupKey; response: boolean; invitation: boolean; request_id: `${string}-${string}-${string}-${string}-${string}`; }; } = {
+  const request: { GroupRespondRequest: { cid: bigint; peer_cid: bigint; group_key: MessageGroupKey; response: boolean; invitation: boolean; request_id: string; }; } = {
     GroupRespondRequest: {
       cid,
       peer_cid: BigInt(inviterCid),
       group_key: groupIdToKey(groupId),
       response: accept,
       invitation: true,
-      request_id: crypto.randomUUID(),
+      request_id: requestId,
     },
   };
   await sendGroupRequest(request);
@@ -156,6 +152,12 @@ export async function sendGroupListRequest(): Promise<void> {
     },
   };
   await sendGroupRequest(request);
+}
+
+/** The groups `peerCid` owns, which is how an invitation learns its group is gone (respond-to-invite.ts). */
+export async function sendPeerGroupsRequest(peerCid: bigint, requestId: string): Promise<void> {
+  const cid: bigint = await requireCid();
+  await sendGroupRequest({ GroupListGroupsFor: { cid, peer_cid: peerCid, request_id: requestId } });
 }
 
 /** The groups this session is in, owned or joined; see learn-joined-groups.ts. */

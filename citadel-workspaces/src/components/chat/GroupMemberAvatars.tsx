@@ -1,6 +1,6 @@
 /**
  * The group chat header's member faces: an AvatarGroup of the members, highest role first.
- * A tap opens the group's member list, the same panel "View Members" opens.
+ * A tap opens the group's member list, the same panel "View members" opens.
  */
 
 import { useMemo } from 'react';

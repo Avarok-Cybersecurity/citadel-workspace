@@ -20,7 +20,7 @@ const SUFFIX: typeof BRAND_NAME = BRAND_NAME;
 
 /** First match wins, so put specific paths before their prefixes. */
 const ROUTE_TITLES: ReadonlyArray<readonly [RegExp, string]> = [
-  [/^\/$/, `${BRAND_NAME} — Post-Quantum Secure Collaboration`],
+  [/^\/$/, `${BRAND_NAME} · Post-Quantum Secure Collaboration`],
   [/^\/connect(\/|$)/, `Connect · ${SUFFIX}`],
   [/^\/create(\/|$)/, `Create a workspace · ${SUFFIX}`],
   ...LEGAL_DOCUMENT_IDS.map((id: LegalDocumentId): readonly [RegExp, string] => [new RegExp(`^${legalPath(id)}/?$`), `${LEGAL_SHORT_NAME[id]} · ${SUFFIX}`]),

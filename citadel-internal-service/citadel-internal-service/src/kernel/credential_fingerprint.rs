@@ -39,7 +39,8 @@
 //! session it admits you to is the one that password opened, which is the
 //! property that matters here. A session whose sign-in proved more than the
 //! password (a security key, the recovery phrase) records no fingerprint at all
-//! (requests/connect.rs), so nothing can reach it on a password.
+//! (requests/connect.rs). What does not match here is put to the server over the
+//! session itself (sign_in/proof.rs), which is authentication.
 
 use citadel_sdk::prelude::{NodeRemote, Ratchet, SecBuffer};
 use hmac::{Hmac, Mac};

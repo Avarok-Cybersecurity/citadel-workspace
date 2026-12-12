@@ -76,18 +76,24 @@ const COMMON_ARGS = [
 ];
 
 /* ── Helper: create a fully authenticated user session ── */
+/** How a session differs from the usual one: its browser, and the address it signs up at. */
+export interface SessionSetup {
+    browserArgs: string[];
+    prepare: (context: BrowserContext) => Promise<void>;
+    server: string;
+}
 
-
-export async function createUserSession(label: string): Promise<UserSession> {
+export async function createUserSession(label: string, setup?: SessionSetup): Promise<UserSession> {
     const browser = await chromium.launch({
         env: chromiumLaunchEnv(process.env),
         headless: !isHeaded,
         slowMo: isHeaded ? 50 : 0,
-        args: [...COMMON_ARGS, ...(isCI ? CI_ARGS : [])],
+        args: [...COMMON_ARGS, ...(isCI ? CI_ARGS : []), ...(setup?.browserArgs ?? [])],
     });
 
     const context = await browser.newContext({ storageState: undefined });
     await context.clearCookies();
+    await setup?.prepare(context);
     const page = await context.newPage();
     forwardConsole(page, label);
 
@@ -104,6 +110,7 @@ export async function createUserSession(label: string): Promise<UserSession> {
     const registered = await createAccount(page, username, {
         isFirstUser: label === 'a', // First user creates workspace
         password,
+        ...(setup === undefined ? {} : { server: setup.server }),
         uxTracker: null,
     });
 

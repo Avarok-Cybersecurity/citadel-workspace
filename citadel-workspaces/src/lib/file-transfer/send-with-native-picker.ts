@@ -24,7 +24,7 @@ import type { LifecycleDeps } from './transfer-lifecycle';
  * valid for a while, that the hold cannot keep -- so it says so, in the bubble.
  */
 export function unreachableReason(peerName: string): string {
-  return `${peerName} is offline, and a file chosen with Browse Files cannot wait for them. ` +
+  return `${peerName} is offline, and a file chosen with Browse files cannot wait for them. ` +
     'Send it when they are back, or drop it on the chat to have it wait.';
 }
 

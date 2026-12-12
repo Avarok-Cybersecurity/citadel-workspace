@@ -1,4 +1,5 @@
-use super::failure_log::log_failure;
+use super::failure_log::{log_failure, nobody_answered};
+use crate::kernel::pending_requests;
 use crate::kernel::requests::{handle_request, HandledRequestResult};
 use crate::kernel::CitadelWorkspaceService;
 use citadel_internal_service_connector::io_interface::IOInterface;
@@ -76,6 +77,7 @@ pub async fn handle<T: IOInterface + Sync, R: Ratchet>(
     };
 
     if already_registered {
+        pending_requests::answered(this, cid, peer_cid);
         info!(target: "citadel", "[PeerRegister] Peer {} is already registered to {}, returning error", peer_cid, cid);
         return Some(HandledRequestResult {
             response: InternalServiceResponse::PeerRegisterFailure(PeerRegisterFailure {
@@ -131,6 +133,7 @@ pub async fn handle<T: IOInterface + Sync, R: Ratchet>(
                     });
                 }
                 Ok(_accepted) => {
+                    pending_requests::answered(this, cid, peer_cid);
                     info!(target: "citadel", "[PeerRegister] register_to_peer succeeded, getting account_manager...");
                     let account_manager = symmetric_identifier_handle_ref.account_manager();
                     info!(target: "citadel", "[PeerRegister] Calling find_target_information({}, {})...", cid, peer_cid);
@@ -248,7 +251,12 @@ pub async fn handle<T: IOInterface + Sync, R: Ratchet>(
                 }
 
                 Err(err) => {
-                    let err_str = log_failure("[PeerRegister] register_to_peer FAILED", err);
+                    let err_str = if nobody_answered(&err) {
+                        info!(target: "citadel", "[PeerRegister] {peer_cid} has not answered {cid}");
+                        format!("Peer {peer_cid} has not answered yet; the request still stands")
+                    } else {
+                        log_failure("[PeerRegister] register_to_peer FAILED", err)
+                    };
                     InternalServiceResponse::PeerRegisterFailure(PeerRegisterFailure {
                         cid,
                         message: err_str,

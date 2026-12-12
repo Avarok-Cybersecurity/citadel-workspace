@@ -11,6 +11,7 @@
  * unmount of the old one.
  */
 import { useSyncExternalStore } from 'react';
+import { createValueStore, type ValueStore } from '@/lib/value-store';
 import { notifyEach } from '@/lib/notify-listeners';
 
 let mounted: number = 0;
@@ -19,6 +20,9 @@ const listeners: Set<() => void> = new Set<() => void>();
 function emit(): void {
   notifyEach(listeners, 'call-stage-presence');
 }
+
+/** The browser holds the call's sound back until the page is touched (after-refused-play.ts). The stage says so itself. */
+export const soundAwaitsTap: ValueStore<boolean> = createValueStore<boolean>('call-sound-awaits-tap', false);
 
 export function registerCallStage(): () => void {
   mounted += 1;
@@ -34,9 +38,9 @@ function subscribe(listener: () => void): () => void {
   return () => listeners.delete(listener);
 }
 
-const isMounted: () => boolean = () => mounted > 0;
+export const isCallStageMounted: () => boolean = () => mounted > 0;
 
 export function useCallStageVisible(): boolean {
   // Server snapshot is `false`: with no DOM there is no stage on screen.
-  return useSyncExternalStore(subscribe, isMounted, () => false);
+  return useSyncExternalStore(subscribe, isCallStageMounted, () => false);
 }

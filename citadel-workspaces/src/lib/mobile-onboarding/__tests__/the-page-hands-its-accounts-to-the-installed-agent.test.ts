@@ -6,7 +6,8 @@
  */
 import { describe, expect, it } from 'vitest';
 import { HandoverRefusedError, type AccountRecords, type HandoverPort, type InPageAgent, type InternalServiceRequest, type InternalServiceResponse, type MirrorResult, type MirrorTimer, type StandbyAgent, type WriterLease } from 'citadel-internal-service-wasm-client';
-import { HandoverUnmirroredError, handOverThisPage, handoverFailureText, movedSessions, type Clock, type InstalledAgentWriter, type PageHandoverSteps } from '../installed-agent-handover';
+import { HandoverUnmirroredError, handOverThisPage, handoverFailureText, movedSessions, type PageHandoverSteps } from '../installed-agent-handover';
+import type { Clock, InstalledAgentWriter } from '../installed-agent-writer';
 
 const ALICE: bigint = 7n;
 const INSTALLED_LEASE: WriterLease = { holder: 'InstalledAgent', generation: 2n, expires_at_ms: 40_000n };

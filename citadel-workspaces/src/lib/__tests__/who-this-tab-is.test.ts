@@ -65,6 +65,6 @@ describe('who the reader is, in a room', () => {
 
   it('is "unknown" only when nothing at all knows', () => {
     expect(readerIdentity(null, null).id).toBe('unknown');
-    expect(readerIdentity(null, null).displayName).toBe('Unknown User');
+    expect(readerIdentity(null, null).displayName).toBe('Unknown user');
   });
 });

@@ -35,6 +35,7 @@ pub trait IOInterfaceExt: IOInterface {
         capabilities: Arc<RwLock<HashMap<Uuid, ClientCapabilities>>>,
         supervises_p2p: bool,
         browser_console: bool,
+        link_previews: bool,
     ) {
         crate::rt::spawn(async move {
             let write_task = async {
@@ -43,6 +44,7 @@ pub trait IOInterfaceExt: IOInterface {
                     supervises_p2p,
                     cfg!(feature = "native-dialogs"),
                     browser_console,
+                    link_previews,
                 );
 
                 if let Err(err) = sink_send_payload::<Self>(response, &mut sink).await {

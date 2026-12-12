@@ -1,9 +1,9 @@
 /**
  * A row of the ancestor stack: the path from the workspace to the selected
- * node's parent, stepping in 6px a level so a level-10 name is as wide as a
- * level-2 one. Rows are 24px, not the design's 22: 24 is the target-size
- * floor. The first row is the workspace itself, promoted -- a filled tile and
- * its level's label -- so it never reads as a peer of a space.
+ * node's parent, stepping in so each reads as inside the one above it, by a
+ * little (PATH_INDENT), so a level-10 name is as wide as a level-2 one. The first
+ * row is the workspace itself, a little taller; the box round them all
+ * (StackBox) says they are the way here and not peers of a space.
  */
 import { MoreHorizontal } from 'lucide-react';
 import { forwardRef, type ForwardedRef, type ForwardRefExoticComponent, type RefAttributes } from 'react';
@@ -12,8 +12,14 @@ import { cn } from '@/lib/utils';
 import { nodeIcon } from '@/lib/citadel-apps/node-icon';
 import type { DomainNode } from '../tree-node-types';
 import { ITEM_CLASS, useRowItem, useFadeOut, useLeaving } from './tree-motion';
-import { rootLabel } from './level-labels';
 import { TreeRow } from './TreeRow';
+
+/** A row of the path: as quiet as the box round it. */
+const PATH_ROW: string = 'h-auto gap-[8px] rounded-[8px] py-0 pr-[8px] text-base leading-[1.35] transition-colors hover:bg-foreground/5 hover:text-foreground [&>svg]:!size-[18px] [&>svg]:text-muted-foreground';
+
+/** Into the box, one step for the first level and a little for each after it. */
+const PATH_INDENT: { root: number; first: number; step: number } = { root: 9, first: 25, step: 6 };
+const indentOf = (level: number): number => (level === 1 ? PATH_INDENT.root : PATH_INDENT.first + PATH_INDENT.step * (level - 2));
 
 interface AncestorRowProps {
   node: DomainNode;
@@ -44,25 +50,13 @@ export const AncestorRow: ForwardRefExoticComponent<AncestorRowProps & RefAttrib
         title={node.name}
         onActivate={() => onSelect(node.id)}
         className={cn(
-          'rounded transition-colors hover:bg-primary-accent/15 hover:text-foreground',
-          isRoot
-            ? cn(isMobile ? 'min-h-[34px]' : 'min-h-[30px]', 'py-0 px-1 gap-2 rounded-[5px] font-semibold text-foreground')
-            : cn(isMobile ? 'min-h-[34px]' : 'min-h-[24px]', 'py-0 gap-1.5 text-xs pr-1 [&>svg]:size-3', childCountLabel !== null ? 'text-foreground' : 'text-muted-foreground'),
+          PATH_ROW,
+          isRoot ? cn('text-foreground', isMobile ? 'min-h-[44px]' : 'min-h-[34px]') : cn('text-muted-foreground', isMobile ? 'min-h-[44px]' : 'min-h-[30px]'),
         )}
-        style={isRoot ? undefined : { paddingLeft: 4 + 6 * (level - 1) }}
+        style={{ paddingLeft: indentOf(level) }}
       >
-        {isRoot ? (
-          <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded bg-primary text-primary-foreground">
-            <Icon className="h-[11px] w-[11px]" />
-          </span>
-        ) : (
-          <>
-            <span aria-hidden="true" className="-mt-1.5 h-2 w-2 shrink-0 rounded-bl-[3px] border-b border-l border-primary-accent/35" />
-            <Icon className="h-3 w-3 shrink-0" />
-          </>
-        )}
+        <Icon aria-hidden="true" />
         <span className="min-w-0 flex-1 truncate">{node.name}</span>
-        {isRoot && <span className="shrink-0 text-xs font-normal uppercase tracking-[.06em] text-muted-foreground">{rootLabel(node)}</span>}
         {childCountLabel !== null && !isRoot && <span className="shrink-0 text-xs text-muted-foreground">{childCountLabel}</span>}
       </TreeRow>
     </motion.li>
@@ -92,10 +86,10 @@ export const MoreAncestorsRow: ForwardRefExoticComponent<MoreAncestorsRowProps &
         testId="tree-more-ancestors"
         title={`Show ${hidden.length} more levels: ${hidden.map((n: DomainNode): string => n.name).join(', ')}`}
         onActivate={onExpand}
-        className={cn('gap-1.5 rounded text-xs text-muted-foreground hover:bg-primary-accent/15 hover:text-foreground [&>svg]:size-3', 'py-0', isMobile ? 'min-h-[34px]' : 'min-h-[24px]')}
-        style={{ paddingLeft: 4 + 6 * (level - 1) }}
+        className={cn(PATH_ROW, 'text-muted-foreground', isMobile ? 'min-h-[44px]' : 'min-h-[30px]')}
+        style={{ paddingLeft: indentOf(level) }}
       >
-        <MoreHorizontal className="h-3 w-3 shrink-0" aria-hidden="true" />
+        <MoreHorizontal aria-hidden="true" />
         <span>{hidden.length} more</span>
       </TreeRow>
     </motion.li>

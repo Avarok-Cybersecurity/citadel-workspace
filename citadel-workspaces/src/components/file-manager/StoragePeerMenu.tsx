@@ -43,7 +43,7 @@ export function StoragePeerMenuItems({ peers, loading, selected, onChoose }: {
   }
   return (
     <>
-      <DropdownMenuLabel className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Shared with</DropdownMenuLabel>
+      <DropdownMenuLabel className="text-xs font-semibold text-muted-foreground">Shared with</DropdownMenuLabel>
       <DropdownMenuSeparator />
       {body}
     </>

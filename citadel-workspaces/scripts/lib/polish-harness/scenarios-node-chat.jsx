@@ -6,11 +6,12 @@
  * channel's header: its roster, a member typing and its rules.
  */
 import { harnessRecentStore } from '../harness-recent-store.js';
+import { harnessTabMemory } from '../harness-tab-memory.js';
 import { useMemo } from 'react';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { ConfirmDialogProvider } from '@/components/shared/confirm-dialog';
 import { ChatPane } from '@/components/chat/pane/ChatPane';
-import { NodeChatHeader, NodeChatTitleNote } from '@/components/chat/pane/NodeChatHeader';
+import { NodeChatHeader, NodeChatTitleNote, NodeChatTypingNote } from '@/components/chat/pane/NodeChatHeader';
 import { createNodeTransport } from '@/lib/chat/transport/node-transport';
 import { groupLog } from '@/lib/chat/transport/group-log';
 import { groupMessagingManager } from '@/lib/group-messaging-manager';
@@ -28,7 +29,7 @@ const message = (id, sender, name, content, minutes, extra) => ({
 const MESSAGES = [
   message('g1', 'ada', 'Ada Lovelace', 'Morning all. The analytical engine notes are in the shared folder.', 0, {}),
   message('g2', 'grace', 'Grace Hopper', 'Thanks Ada. There is a very long identifier in section four: a-very-long-unbroken-token-that-must-wrap-inside-the-bubble-and-not-push-the-layout.', 2, {}),
-  message('s1', 'system', 'System', 'Grace Hopper joined the room', 3, { message_type: 'System' }),
+  message('s1', 'system', 'System', 'Grace Hopper joined the space', 3, { message_type: 'System' }),
   message('g3', 'me', 'Me', 'Sounds good. I will **review** after.', 5, { message_type: 'Markdown', reply_to: 'g1' }),
   message('g4', 'me', 'Me', 'One more thing: can someone check the build?', 6, {
     reactions: [{ emoji: '👍', reactorCid: 2n, at: 1, active: true }],
@@ -56,6 +57,7 @@ const io = {
   focus: () => () => {},
   react: async () => {},
   markRead: async () => {},
+  withdrawRead: async () => {},
   typing: async () => {},
   share: async () => {},
   onDocumentActivity: () => () => {},
@@ -69,14 +71,15 @@ export function NodeChatPane() {
   const transport = useMemo(() => createNodeTransport({
     channelId: CHANNEL, channelName: 'Engine room', self: { cid: 1n, username: 'me', displayName: 'Me' },
     sendGate: createValueStore('harness-gate', 'allowed'), io, mintLocalId: () => `local-${Date.now()}`, now: Date.now,
-    roster: createValueStore('harness-roster', ROSTER), clock: browserClock, opening: nodeOpeningPorts('harness-node', () => false), recent: harnessRecentStore,
+    roster: createValueStore('harness-roster', ROSTER), clock: browserClock, opening: nodeOpeningPorts('harness-node', () => false), recent: harnessRecentStore, tabMemory: harnessTabMemory,
   }), []);
   return (
       <ConfirmDialogProvider><TooltipProvider>
-        <ChatPane headerCarriesRecent={false}
+        <ChatPane
           transport={transport} pause={null}
-          // Grace's typing line is held up so the header's longest state is the one measured.
-          header={(status) => <NodeChatHeader roster={ROSTER} typing={['Grace Hopper']} rules="Keep it about the engine." documentShown={status.documentShown} />}
+          header={(status) => <NodeChatHeader rules="Keep it about the engine." documentShown={status.documentShown} />}
+          // Grace's typing line is held up, so the pane is measured with it there.
+          composerNote={() => <NodeChatTypingNote typing={['Grace Hopper']} />}
           titleBarNote={() => <NodeChatTitleNote roster={ROSTER} typing={['Grace Hopper']} />}
         />
       </TooltipProvider></ConfirmDialogProvider>

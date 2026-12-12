@@ -6,6 +6,7 @@
 //! disk too. The UI patched a message it did not hold in memory without the
 //! check, so a late `delivered` could overwrite `read`.
 
+use super::changes::{self, patched};
 use super::kv::KvResult;
 use super::reactions;
 use super::store::{status_advances, Store};
@@ -56,30 +57,7 @@ impl Store<'_> {
         id: &str,
         patch: MessagePatch,
     ) -> KvResult<Option<ConversationMessage>> {
-        self.update(peer, id, |m| {
-            let mut changed = false;
-            if let Some(status) = patch.status {
-                if status_advances(m.status, status) {
-                    m.status = status;
-                    m.error = patch.error.clone();
-                    changed = true;
-                }
-            }
-            macro_rules! set {
-                ($field:ident) => {
-                    if patch.$field.is_some() && patch.$field != m.$field {
-                        m.$field = patch.$field.clone();
-                        changed = true;
-                    }
-                };
-            }
-            set!(transfer_state);
-            set!(transfer_progress);
-            set!(virtual_path);
-            set!(file_thumbnail);
-            changed
-        })
-        .await
+        self.update(peer, id, |m| patched(m, &patch)).await
     }
 
     pub(crate) async fn react(
@@ -142,11 +120,21 @@ impl Store<'_> {
         let Some((mut metadata, mut page, index)) = self.find(peer, id).await? else {
             return Ok(false);
         };
-        page.messages.remove(index);
-        self.save_page(&page).await?;
+        let gone = page.messages.remove(index);
+        if gone.sender_cid == peer && gone.status == MessageStatus::Delivered {
+            metadata.unread_count = (metadata.unread_count - 1.0).max(0.0);
+        }
         metadata.total_message_count = (metadata.total_message_count - 1.0).max(0.0);
         metadata.last_updated = now;
-        self.save_metadata(&metadata).await?;
+        let mut changes = self.load_changes(peer).await?;
+        changes.deleted.insert(id.to_string());
+        self.kv
+            .change(vec![
+                self.page_write(&page)?,
+                self.metadata_write(&metadata)?,
+                (self.changes_key(peer), Some(changes::encode(&changes)?)),
+            ])
+            .await?;
         Ok(true)
     }
 

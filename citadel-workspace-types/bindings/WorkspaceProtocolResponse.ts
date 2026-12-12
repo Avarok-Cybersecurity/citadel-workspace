@@ -66,7 +66,11 @@ read_cursors: Array<GroupReadCursor>, } } | { "GroupMessageReacted": { group_id:
 /**
  * The message's reactions after the change.
  */
-reactions: Array<GroupReaction>, } } | { "GroupReadCursorMoved": { group_id: string, cursor: GroupReadCursor, } } | { "GroupTypingNotice": { group_id: string, member: string, } } | { "GroupMessageEdited": { group_id: string, message_id: string, new_content: string, edited_at: bigint, } } | { "GroupMessageDeleted": { group_id: string, message_id: string, deleted_by: string, } } | { "GroupMessage": GroupMessage } | { "ServerCapabilities": { 
+reactions: Array<GroupReaction>, } } | { "GroupReadCursorMoved": { group_id: string, cursor: GroupReadCursor, } } | { "GroupReadCursorWithdrawn": { group_id: string, 
+/**
+ * The member's username.
+ */
+member: string, } } | { "GroupTypingNotice": { group_id: string, member: string, } } | { "GroupMessageEdited": { group_id: string, message_id: string, new_content: string, edited_at: bigint, } } | { "GroupMessageDeleted": { group_id: string, message_id: string, deleted_by: string, } } | { "GroupMessage": GroupMessage } | { "ServerCapabilities": { 
 /**
  * Whether server-mediated file transfers are enabled
  */

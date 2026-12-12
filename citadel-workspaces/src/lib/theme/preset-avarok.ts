@@ -30,6 +30,7 @@ export const AVAROK_LIGHT: ThemePalette = {
   primary: { h: 257, s: 45, l: 45 },
   primaryForeground: { h: 0, s: 0, l: 100 },
   primaryAccent: { h: 257, s: 45, l: 42 },
+  link: { h: 257, s: 45, l: 42 },
 
   secondary: { h: 240, s: 20, l: 96 },
   secondaryForeground: { h: 235, s: 18, l: 13 },
@@ -72,6 +73,7 @@ export const AVAROK_DARK: ThemePalette = {
   primary: { h: 257, s: 30, l: 52 },
   primaryForeground: { h: 0, s: 0, l: 100 },
   primaryAccent: { h: 251, s: 85, l: 75 },
+  link: { h: 251, s: 85, l: 75 },
 
   secondary: { h: 234, s: 21, l: 17 },
   secondaryForeground: { h: 0, s: 0, l: 100 },

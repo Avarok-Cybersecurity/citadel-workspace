@@ -35,9 +35,9 @@ describe('what counts as a name a person chose', () => {
   it('rejects every placeholder the pipeline invents', () => {
     for (const invented of [
       'Unknown',
-      'Unknown Peer',
       'Unknown peer',
-      'Unknown User',
+      'Unknown peer',
+      'Unknown user',
       'Loading...',
       'User 70409342',
       'User 1',

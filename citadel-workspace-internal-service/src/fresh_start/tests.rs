@@ -4,7 +4,7 @@ use std::cell::RefCell;
 
 /// The person's answer, for the sequence. A stand-in for a dialog (justified: CI has no screen
 /// to show one on); the shipped askers' own answer mapping is tested beside them.
-struct Says(Answer);
+pub(super) struct Says(pub(super) Answer);
 impl Prompt for Says {
     fn ask(&self, _offer: &Offer) -> Option<Answer> {
         Some(self.0)
@@ -14,7 +14,7 @@ impl Prompt for Says {
 /// Deletes as asked and records it. Not the system Trash (justified: a unit test must not fill
 /// the developer's own Trash); that one is exercised by tests/fresh_start_end_to_end.rs.
 #[derive(Default)]
-struct Recorder(RefCell<Vec<PathBuf>>);
+pub(super) struct Recorder(pub(super) RefCell<Vec<PathBuf>>);
 impl Disposer for Recorder {
     fn disposal_for(&self, _dir: &Path) -> Disposal {
         Disposal::Trash
@@ -25,7 +25,7 @@ impl Disposer for Recorder {
     }
 }
 
-fn earlier_dir() -> (tempfile::TempDir, PathBuf) {
+pub(super) fn earlier_dir() -> (tempfile::TempDir, PathBuf) {
     let root = tempfile::tempdir().unwrap();
     let dir = root.path().join(".citadel-agent");
     std::fs::create_dir(&dir).unwrap();
@@ -34,7 +34,7 @@ fn earlier_dir() -> (tempfile::TempDir, PathBuf) {
     (root, dir)
 }
 
-fn run(
+pub(super) fn run(
     dir: &Path,
     prompt: &dyn Prompt,
     disposer: &Recorder,
@@ -46,7 +46,7 @@ fn run(
         status,
         home: None,
     };
-    ensure_readable(dir, &ports)
+    ensure_readable(dir, &ports).map(drop)
 }
 
 #[test]

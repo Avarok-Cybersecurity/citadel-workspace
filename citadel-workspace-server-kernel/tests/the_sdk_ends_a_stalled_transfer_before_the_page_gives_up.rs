@@ -54,18 +54,25 @@ fn the_sdk_fails_an_unanswered_header_before_the_pages_idle_timeout() {
     );
 }
 
-/// Control: change `FILE_TRANSFER_STALLED_CODE` in transfer-failure.ts, and this fails.
+/// Control: change any of the three codes in transfer-failure.ts, and this fails.
 #[test]
-fn the_page_words_the_sdks_stalled_transfer_code() {
-    let page_code = number_after(
-        FAILURE,
-        "FILE_TRANSFER_STALLED_CODE: number =",
-        "transfer-failure.ts",
-    );
-    assert_eq!(
-        page_code,
-        u64::from(ErrorCode::FileTransferStalled as u16),
-        "transfer-failure.ts words code {page_code} as a stalled transfer, and the SDK's \
-         FileTransferStalled is a different code"
-    );
+fn the_page_words_the_sdks_transfer_failure_codes() {
+    for (marker, code) in [
+        (
+            "FILE_TRANSFER_STALLED_CODE: number =",
+            ErrorCode::FileTransferStalled,
+        ),
+        ("STORAGE_FULL_CODE: number =", ErrorCode::BackendStorageFull),
+        (
+            "INCOMPLETE_TRANSFER_CODE: number =",
+            ErrorCode::FileTransferIncomplete,
+        ),
+    ] {
+        let page_code = number_after(FAILURE, marker, "transfer-failure.ts");
+        assert_eq!(
+            page_code,
+            u64::from(code as u16),
+            "transfer-failure.ts gives `{marker}` as {page_code}, and the SDK's {code:?} differs"
+        );
+    }
 }

@@ -116,7 +116,7 @@ function KeyboardOpen() {
       <Dialog open>
         <DialogContent>
           <DialogTitle>Rename</DialogTitle>
-          <DialogDescription>A new name for this room.</DialogDescription>
+          <DialogDescription>A new name for this space.</DialogDescription>
           <input aria-label="Name" className="h-11 rounded-md border px-3 text-base" defaultValue="General" />
         </DialogContent>
       </Dialog>

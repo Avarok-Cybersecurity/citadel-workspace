@@ -3,7 +3,8 @@ import { Button } from '@/components/ui/button';
 import { useToast } from '@/hooks/use-toast';
 import { toastSuccess } from '@/lib/toast-helpers';
 import WorkspaceService from '@/lib/workspace-service';
-import { getEntityMetadata, getEntityTypeString , type EntityTypeMetadata } from '@/lib/entity-type-registry';
+import { getEntityMetadata, type EntityTypeMetadata } from '@/lib/entity-type-registry';
+import { midSentence } from '@/lib/level-text';
 import type { DomainNode } from '@/components/layout/sidebar/TreeNodesSection';
 import {
   EntityManagementModal,
@@ -27,18 +28,19 @@ interface NodeManagementModalProps {
   onNewDocument?: () => void;
 }
 
-function buildModes(label: string): Record<'create' | 'edit', ModeConfig> {
+/** `noun`: the level's name inside a sentence. */
+function buildModes(noun: string): Record<'create' | 'edit', ModeConfig> {
   return {
     create: {
-      title: `Create New ${label}`,
-      description: `Add a new ${label.toLowerCase()} to the hierarchy`,
-      submitLabel: `Create ${label}`,
+      title: `New ${noun}`,
+      description: 'A place for a team, project or topic, with its own page, chat, calendar and members.',
+      submitLabel: `Create ${noun}`,
       submittingLabel: 'Creating...',
     },
     edit: {
-      title: `Edit ${label}`,
-      description: `Update ${label.toLowerCase()} information`,
-      submitLabel: `Update ${label}`,
+      title: `Edit ${noun}`,
+      description: `Change this ${noun}’s name or description.`,
+      submitLabel: `Update ${noun}`,
       submittingLabel: 'Updating...',
     },
   };
@@ -48,7 +50,7 @@ function buildFields(meta: ReturnType<typeof getEntityMetadata>): FieldConfig[] 
   return [
     {
       id: 'name',
-      label: `${meta.label} Name`,
+      label: `${meta.label} name`,
       type: 'input',
       placeholder: meta.namePlaceholder,
       required: true,
@@ -74,7 +76,8 @@ export function NodeManagementModal({
 }: NodeManagementModalProps): JSX.Element {
   const { toast } = useToast();
   const meta: EntityTypeMetadata = getEntityMetadata(entityType);
-  const modes: Record<"create" | "edit", ModeConfig> = buildModes(meta.label);
+  const noun: string = midSentence(meta.label);
+  const modes: Record<"create" | "edit", ModeConfig> = buildModes(noun);
   const fields: FieldConfig[] = buildFields(meta);
 
   const handleSubmit = async (formData: Record<string, string>): Promise<void> => {
@@ -88,14 +91,14 @@ export function NodeManagementModal({
         formData.name,
         formData.description ?? '',
       );
-      toastSuccess(toast, `${meta.label} Created`, `${formData.name} has been created successfully`);
+      toastSuccess(toast, `${meta.label} created`, `${formData.name} has been created.`);
       onCreated?.(parentId);
     } else if (mode === 'edit' && node) {
       await WorkspaceService.updateNode(node.id, {
         name: formData.name,
         description: formData.description,
       });
-      toastSuccess(toast, `${meta.label} Updated`, `${formData.name} has been updated successfully`);
+      toastSuccess(toast, `${meta.label} updated`, `${formData.name} has been updated.`);
     }
   };
 
@@ -118,7 +121,7 @@ export function NodeManagementModal({
           New document instead
         </Button>
       ) : undefined}
-      entityName={getEntityTypeString(node?.entity_type ?? { Child: entityType }).toLowerCase()}
+      entityName={noun}
     />
   );
 }

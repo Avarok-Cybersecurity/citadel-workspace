@@ -38,7 +38,7 @@ export interface FileTransfer {
   bytesKept?: boolean;
   /** The chat message id of the offer, reused if it is announced again so it shows once. */
   offerMessageId?: string;
-  /** Picked up again after a reload and not yet heard from: the bubble says "Resuming…". */
+  /** Picked up again after a reload and not yet heard from: the bubble says "Resuming…", or "Starting again…" while queued. */
   resuming?: boolean;
   /** Ended by a reload with nothing kept to send again: the sender's bubble offers to. */
   resendable?: boolean;

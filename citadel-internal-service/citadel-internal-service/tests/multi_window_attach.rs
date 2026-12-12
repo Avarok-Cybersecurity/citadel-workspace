@@ -33,9 +33,9 @@ mod tests {
         let mut intruder = open_window(accounts.addr).await?;
 
         let refused = attach(&mut intruder, alice, password("not her password")).await;
-        assert_eq!(
-            refused,
-            Err("The password does not match this session".to_string())
+        assert!(
+            matches!(refused, Err(ref message) if message.contains("did not accept")),
+            "{refused:?}"
         );
         let forged = attach(&mut intruder, alice, AttachProof::Token(vec![7; 32])).await;
         assert!(

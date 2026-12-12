@@ -100,7 +100,10 @@ describe('the landing screen and the agent', () => {
     // read returned something unexpected, they would all pass or all fail for
     // reasons unrelated to the guards.
     expect(LANDING.length).toBeGreaterThan(2000);
-    expect(LANDING).toContain('create-account-button');
-    expect(LANDING).toContain('Sign In');
+    // The buttons themselves are drawn by the page's view, which is handed these two starts.
+    expect(LANDING).toMatch(/<FirstScreen[^>]*onSignIn=\{startPlainLogin\}[^>]*onCreateAccount=\{startRegistration\}/);
+    const view: string = readFileSync(join(process.cwd(), 'src/components/first-screen/FirstScreen.tsx'), 'utf8');
+    expect(view).toContain('data-testid="create-account-button"');
+    expect(view).toContain('data-testid="sign-in-button"');
   });
 });

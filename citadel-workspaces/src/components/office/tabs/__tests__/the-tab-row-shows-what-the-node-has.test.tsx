@@ -36,7 +36,7 @@ const WRITER: Writer = {
 };
 
 function Pane({ node, workspace, chat }: { node?: Record<string, unknown>; workspace?: Record<string, unknown>; chat: boolean }): JSX.Element {
-  const model: import('../use-node-tabs').NodeTabsModel = useNodeTabs({ nodeId: 'n1', chatEnabled: chat, nodeMetadata: node, workspaceMetadata: workspace, here: INSTALLS_UNKNOWN, writer: WRITER });
+  const model: import('../use-node-tabs').NodeTabsModel = useNodeTabs({ nodeId: 'n1', chatEnabled: chat, nodeMetadata: node, workspaceMetadata: workspace, here: INSTALLS_UNKNOWN, writer: WRITER, memory: null });
   return (
     <NodeTabs
       model={model}

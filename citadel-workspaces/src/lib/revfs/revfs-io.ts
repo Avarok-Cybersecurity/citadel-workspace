@@ -66,7 +66,7 @@ export class RevfsIO {
       case 'backend-delete-file':
         return backendDeleteFile(this.deps, intent.cid, intent.peerCid, intent.virtualDir);
       case 'backend-read-pulled-chunk':
-        return backendReadPulledChunk(this.deps, intent);
+        return backendReadPulledChunk(this.deps, { ...intent, transfer: null });
     }
   }
 

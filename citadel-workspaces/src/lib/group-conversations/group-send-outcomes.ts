@@ -19,6 +19,8 @@ interface Sent {
 
 const sends: Map<string, Sent> = new Map<string, Sent>();
 const outcomes: Map<string, GroupSendOutcome> = new Map<string, GroupSendOutcome>();
+/** Each group's newest answer, whatever body it answered: what the server last said of who is away. */
+const latestByGroup: Map<string, GroupSendOutcome> = new Map<string, GroupSendOutcome>();
 const listeners: Set<(change: Sent) => void> = new Set<(change: Sent) => void>();
 
 function bounded<K, V>(map: Map<K, V>): void {
@@ -42,11 +44,25 @@ export function recordSendOutcome(requestId: string, outcome: GroupSendOutcome):
   sends.delete(requestId);
   outcomes.set(sent.messageId, outcome);
   bounded(outcomes);
+  latestByGroup.delete(sent.groupId);
+  latestByGroup.set(sent.groupId, outcome);
+  bounded(latestByGroup);
   notifyEach(listeners, 'group send outcomes', sent);
 }
 
 export function sendOutcomeOf(messageId: string): GroupSendOutcome | undefined {
   return outcomes.get(messageId);
+}
+
+/**
+ * Whether the server holds this group's sends for someone who is away, as its newest answer said;
+ * true until a send has been answered, since a held send takes a slot in that member's backlog.
+ */
+export function groupHoldsForAway(groupId: string): boolean {
+  const latest: GroupSendOutcome | undefined = latestByGroup.get(groupId);
+  if (latest === undefined || !('delivery' in latest) || !('Relayed' in latest.delivery)) return true;
+  const { stored, not_delivered } = latest.delivery.Relayed;
+  return stored.length > 0 || not_delivered.some(([, why]) => why === 'Offline' || why === 'BacklogFull');
 }
 
 /** Fires with the group and message whose outcome arrived. */
@@ -59,4 +75,5 @@ export function subscribeSendOutcomes(listener: (change: Sent) => void): () => v
 export function forgetSendOutcomes(): void {
   sends.clear();
   outcomes.clear();
+  latestByGroup.clear();
 }

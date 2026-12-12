@@ -44,6 +44,9 @@ export default {
        */
       fontSize: {
         xs: ['max(12px, 0.75rem)', { lineHeight: 'max(16px, 1rem)' }],
+        // 13px at the default 14px root. Tailwind's 0.875rem is 12.25px there: the small print and the
+        // ordinary labels were one size, and both smaller than drawn.
+        sm: ['max(12px, calc(13rem / 14))', { lineHeight: 'max(16px, calc(18rem / 14))' }],
       },
       /**
        * The stacking order of everything fixed or portalled over the app, lowest first. One scale,
@@ -82,6 +85,16 @@ export default {
           teal: "hsl(var(--calendar-teal))",
           orange: "hsl(var(--calendar-orange))",
           indigo: "hsl(var(--calendar-indigo))",
+          wash: {
+            violet: "hsl(var(--calendar-wash-violet))",
+            sky: "hsl(var(--calendar-wash-sky))",
+            emerald: "hsl(var(--calendar-wash-emerald))",
+            amber: "hsl(var(--calendar-wash-amber))",
+            rose: "hsl(var(--calendar-wash-rose))",
+            teal: "hsl(var(--calendar-wash-teal))",
+            orange: "hsl(var(--calendar-wash-orange))",
+            indigo: "hsl(var(--calendar-wash-indigo))",
+          },
         },
         background: "hsl(var(--background))",
         foreground: "hsl(var(--foreground))",
@@ -146,6 +159,8 @@ export default {
            Distinct from `primary`, which is a button FILL and must carry
            primary-foreground text at AA. */
         "primary-accent": "hsl(var(--primary-accent))",
+        /* Links and read ticks: a palette's second colour where it has one, else the accent. */
+        link: "hsl(var(--link))",
         success: {
           DEFAULT: "hsl(var(--success))",
           foreground: "hsl(var(--success-foreground))",
@@ -155,7 +170,6 @@ export default {
           emphasis: "hsl(var(--success-emphasis))",
           "emphasis-hover": "hsl(var(--success-emphasis-hover))",
         },
-        "read-receipt": "hsl(var(--read-receipt))",
         warning: {
           DEFAULT: "hsl(var(--warning))",
           foreground: "hsl(var(--warning-foreground))",
@@ -206,6 +220,12 @@ export default {
           "10%, 30%, 50%, 70%, 90%": { transform: "translateX(-4px)" },
           "20%, 40%, 60%, 80%": { transform: "translateX(4px)" },
         },
+        // A seen-by row (components/chat/seen-by) opening into its place: its height and the margins that
+        // tuck it into the gaps grow together from nothing, so the messages below slide rather than jump.
+        "seen-by-in": {
+          "0%": { height: "0", marginTop: "-14px", marginBottom: "0", opacity: "0" },
+          "100%": { height: "44px", marginTop: "-10px", marginBottom: "-10px", opacity: "1" },
+        },
         // A ring that swells outward and dissolves — the visual grammar of a
         // ringing phone. Deliberately slower and softer than animate-ping.
         "ring-pulse": {
@@ -231,19 +251,22 @@ export default {
         "slide-out": "slide-out 0.3s ease-out",
         "shake": "shake 0.5s ease-in-out",
         "ring-pulse": "ring-pulse 2.4s ease-out infinite",
+        "seen-by-in": "seen-by-in 0.18s ease-out both",
       },
       fontFamily: {
-        sans: ["SF Pro Display", "system-ui", "sans-serif"],
-        body: ["SF Pro Text", "system-ui", "sans-serif"],
+        /* The faces follow the look (src/styles/type.css): the platform's own, or Inter under Celestial glass. */
+        sans: ["var(--font-sans)"],
+        body: ["var(--font-body)"],
+        mono: ["var(--font-mono)"],
       },
       typography: {
         DEFAULT: {
           css: {
             color: 'hsl(var(--foreground))',
             a: {
-              color: 'hsl(var(--primary))',
+              color: 'hsl(var(--link))',
               '&:hover': {
-                color: 'hsl(var(--primary))',
+                color: 'hsl(var(--link))',
               },
             },
             // List markers were left at Typography's default, gray-300, which

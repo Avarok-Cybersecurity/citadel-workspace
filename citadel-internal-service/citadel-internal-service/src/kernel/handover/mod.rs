@@ -6,7 +6,10 @@
 //! - side.rs: one agent's export, import and claim over those.
 //! - kernel_side.rs: the ports of a running agent; standby.rs: of the in-page agent's store-only
 //!   standby; respond.rs: the three requests, answered the same way by both.
+//! - The files follow the records, by kernel/kept_files.
 
+mod history_port;
+mod hosting;
 mod kernel_side;
 mod lease;
 mod manifest;
@@ -15,13 +18,22 @@ mod ports;
 mod respond;
 mod side;
 mod standby;
+mod takeover;
+mod unsent;
 
-use citadel_internal_service_types::HandoverRefusal;
+use citadel_internal_service_types::{HandoverRefusal, LeaseHolder};
 
 #[cfg(any(test, target_arch = "wasm32"))]
 pub(crate) use manifest_store::ManifestStore;
+pub(crate) use ports::accounts_of_this_device;
 pub(crate) use respond::respond;
 pub use standby::{ClaimRefused, Standby};
+
+/// Which of the device's two agents this build is.
+#[cfg(not(target_arch = "wasm32"))]
+pub(crate) const THIS_AGENT: LeaseHolder = LeaseHolder::InstalledAgent;
+#[cfg(target_arch = "wasm32")]
+pub(crate) const THIS_AGENT: LeaseHolder = LeaseHolder::InPageAgent;
 
 /// Why a handover step was refused: the kind the page acts on, and words for a person. Never
 /// the material.

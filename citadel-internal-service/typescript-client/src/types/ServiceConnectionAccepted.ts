@@ -36,8 +36,22 @@ apps: boolean,
  */
 notes_to_self: boolean, 
 /**
+ * This agent fetches link previews (`FetchLinkPreview`) and carries them with messages
+ * (`ConversationSend.link_preview`). An older agent does not say, which reads as false.
+ */
+link_previews: boolean, 
+/**
  * This agent's `TYPES_HASH`. A page compares it with its WASM client's and,
  * when they differ, says the two are out of step before anything fails to
  * decode.
  */
-types_hash: string, };
+types_hash: string, 
+/**
+ * This agent takes the files a browser kept while it was away (`KeptFiles`). False from an
+ * agent that does not say: those files stay in the browser.
+ */
+takes_kept_files: boolean, 
+/**
+ * The same for the conversations a browser kept (`KeptMessages`).
+ */
+takes_kept_messages: boolean, };

@@ -168,24 +168,28 @@ export function topLevelTrees(nodes: readonly DomainNode[]): TreeNode[] {
 }
 
 /**
- * How many spaces sit inside `nodeId`, at any depth, by `parent_id` -- the relation the
+ * The spaces inside `nodeId`, at any depth, by `parent_id` -- the relation the
  * tree is drawn from. A node's own `children` list can lag it: after a room was moved in,
  * deleting its new office warned about nothing (measured live).
  */
-export function descendantCount(nodes: readonly DomainNode[], nodeId: string): number {
-  const byParent: Map<string, string[]> = new Map();
+export function descendantsOf(nodes: readonly DomainNode[], nodeId: string): DomainNode[] {
+  const byParent: Map<string, DomainNode[]> = new Map();
   for (const node of nodes) {
     if (node.parent_id === null) continue;
-    byParent.set(node.parent_id, [...(byParent.get(node.parent_id) ?? []), node.id]);
+    byParent.set(node.parent_id, [...(byParent.get(node.parent_id) ?? []), node]);
   }
-  let count: number = 0;
-  const pending: string[] = [...(byParent.get(nodeId) ?? [])];
+  const found: DomainNode[] = [];
+  const pending: DomainNode[] = [...(byParent.get(nodeId) ?? [])];
   while (pending.length > 0) {
-    const next: string = pending.pop() as string;
-    count++;
-    pending.push(...(byParent.get(next) ?? []));
+    const next: DomainNode = pending.pop() as DomainNode;
+    found.push(next);
+    pending.push(...(byParent.get(next.id) ?? []));
   }
-  return count;
+  return found;
+}
+
+export function descendantCount(nodes: readonly DomainNode[], nodeId: string): number {
+  return descendantsOf(nodes, nodeId).length;
 }
 
 /** The ids of `nodeId`'s ancestors, nearest first; a cycle in the parents stops at its first repeat. */

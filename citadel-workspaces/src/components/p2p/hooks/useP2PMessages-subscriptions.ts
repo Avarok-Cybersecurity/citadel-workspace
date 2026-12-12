@@ -12,6 +12,7 @@ import type { PeerPresence } from '@/lib/p2p';
 import { readableNow } from './useP2PMessages-read-gate';
 import { debugLog } from '@/lib/debug-config';
 import { retained } from '@/lib/p2p/retention';
+import type { MissingHistory } from '@/lib/chat/transport/missing-history';
 import type { ChatMessage, ChatTransport, HistoryEvent, StatusChange } from '@/lib/chat/transport/chat-transport';
 
 export interface ConversationSubscriptionParams {
@@ -21,6 +22,9 @@ export interface ConversationSubscriptionParams {
   pinnedRef: { readonly current: boolean };
   onUnreadMessage: () => void;
   setMessages: Dispatch<SetStateAction<ChatMessage[]>>;
+  setMissing: Dispatch<SetStateAction<MissingHistory | null>>;
+  /** The stored history changed as a whole. */
+  onHistoryChanged: () => void;
   setTyping: Dispatch<SetStateAction<readonly string[]>>;
   setIsConnected: Dispatch<SetStateAction<boolean>>;
   setPeerPresence: Dispatch<SetStateAction<PeerPresence | null>>;
@@ -48,6 +52,8 @@ export function subscribeToConversationEvents({
   pinnedRef,
   onUnreadMessage,
   setMessages,
+  setMissing,
+  onHistoryChanged,
   setTyping,
   setIsConnected,
   setPeerPresence,
@@ -88,7 +94,11 @@ export function subscribeToConversationEvents({
       case 'replaced':
         setMessages((prev: ChatMessage[]): ChatMessage[] => replaced(prev, event.localId, event.message));
         return;
+      case 'changed':
+        onHistoryChanged();
+        return;
       case 'cleared':
+        setMissing(null);
         setMessages((prev: ChatMessage[]): ChatMessage[] => (prev.length === 0 ? prev : []));
         return;
       // Retention removed messages older than the cutoff from storage; the open view drops them too.

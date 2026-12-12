@@ -18,7 +18,7 @@ interface ConversionReportPanelProps {
 
 function lossText(loss: ConversionLoss): string {
   if (loss.kind === 'macros') return `${loss.label}, never run: ${loss.part} (${loss.bytes.toString()} bytes)`;
-  return `${loss.label}: ${loss.what} — ${loss.part}${loss.count > 1 ? ` (${loss.count} times)` : ''}`;
+  return `${loss.label}: ${loss.what}, in ${loss.part}${loss.count > 1 ? ` (${loss.count} times)` : ''}`;
 }
 
 function summary(report: ConversionReport): string {
@@ -44,7 +44,7 @@ export function ConversionReportPanel({ title, report, testId }: ConversionRepor
             aria-expanded={open}
             aria-controls={listId}
             onClick={() => setOpen((o: boolean) => !o)}
-            className="inline-flex min-h-[44px] min-w-[44px] items-center gap-[4px] rounded px-[8px] text-primary-accent hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            className="inline-flex min-h-[44px] min-w-[44px] items-center gap-[4px] rounded px-[8px] text-link hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
             {open ? 'Hide details' : 'Show details'}
             <ChevronDown className={cn('h-[16px] w-[16px] transition-transform', open && 'rotate-180')} aria-hidden="true" />

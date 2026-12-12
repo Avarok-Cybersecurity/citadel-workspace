@@ -33,8 +33,19 @@ function sendAnswerEvents(message: Record<string, unknown>): GroupEvent[] | null
   return null;
 }
 
+/** The two answers respond-to-invite.ts waits for, each named by the request it answers. */
+function inviteAnswerEvents(message: Record<string, unknown>): GroupEvent[] | null {
+  const responded: Record<string, unknown> | undefined = variant(message, 'GroupRespondRequestSuccess');
+  if (responded) return [{ name: 'group:respond-succeeded', payload: { requestId: requestIdOf(responded) } }];
+  const listed: Record<string, unknown> | undefined = variant(message, 'GroupListGroupsSuccess');
+  // A PEER's groups. Without a peer it is this account's own list, which reconcile-groups.ts reads.
+  if (!listed || toCid(listed.peer_cid) === null) return null;
+  if (!Array.isArray(listed.group_list)) return [];
+  return [{ name: 'group:peer-list-received', payload: { requestId: requestIdOf(listed), groupIds: listed.group_list.map((key: unknown): string => groupKeyToId(parseGroupKey(key))) } }];
+}
+
 export function groupProtocolEvents(message: Record<string, unknown>, peerName: PeerNameResolver): GroupEvent[] | null {
-  const answered: GroupEvent[] | null = sendAnswerEvents(message);
+  const answered: GroupEvent[] | null = sendAnswerEvents(message) ?? inviteAnswerEvents(message);
   if (answered) return answered;
 
   const transferred: Record<string, unknown> | undefined = variant(message, 'GroupOwnershipTransferredNotification');

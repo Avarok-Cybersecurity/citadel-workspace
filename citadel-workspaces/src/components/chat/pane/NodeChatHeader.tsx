@@ -1,20 +1,17 @@
 /**
- * What sits above a node channel's messages, where a direct chat has its peer's header: who the
- * channel reaches ("12 members, 3 online"), who is typing, and the channel's rules.
+ * What a space's chat says about itself: its rules above the messages, who is typing beside the
+ * composer, and, in a document's title bar, who the chat reaches ("12 members, 3 online").
  *
- * The counts are the node's roster, the list receipts are counted against, so "Seen by 2 of 11"
- * and "12 members" cannot disagree. Nothing is shown for a roster not yet known: a guessed count
- * is the defect the receipts were rebuilt to remove.
+ * Above the messages there is no bar for the count or the typing line: the count is in the list the
+ * member circles open, and with them the first message started 279px down an 800px window.
+ * The counts are the space's roster, the list receipts are counted against, so "Seen by 2 of 11"
+ * and "12 members" cannot disagree. Nothing is shown for a roster not yet known.
  */
 import type { RosterEntry } from '@/lib/chat/transport/read-receipts';
 
 interface NodeChatHeaderProps {
-  /** Null while the channel's members are not known. */
-  roster: readonly RosterEntry[] | null;
-  typing: readonly string[];
-  /** The channel's rules; null when it has none. */
+  /** The space's rules; null when it has none. */
   rules: string | null;
-  /** The roster and typing line are in the document's title bar (NodeChatTitleNote): only the rules stay. */
   documentShown: boolean;
 }
 
@@ -32,7 +29,7 @@ export function rosterSummary(roster: readonly RosterEntry[]): string {
 
 /** Who is typing, always mounted, so a screen reader hears each change rather than only the first. */
 function TypingLine({ typed }: { typed: string | null }): JSX.Element {
-  return <span className="min-w-0 truncate text-primary-accent motion-safe:animate-pulse" aria-live="polite" data-testid="node-chat-typing">{typed ?? ''}</span>;
+  return <span className="min-w-0 truncate text-muted-foreground motion-safe:animate-pulse" aria-live="polite" data-testid="node-chat-typing">{typed ?? ''}</span>;
 }
 
 /** The header's roster and typing line where they stand in a document's title bar: whoever is typing, else the counts. */
@@ -46,21 +43,19 @@ export function NodeChatTitleNote({ roster, typing }: { roster: readonly RosterE
   );
 }
 
-export function NodeChatHeader({ roster, typing, rules, documentShown }: NodeChatHeaderProps): JSX.Element | null {
-  if (documentShown && rules === null) return null;
+/** Who is typing, beside the composer where the eye is; it takes no room while nobody is. */
+export function NodeChatTypingNote({ typing }: { typing: readonly string[] }): JSX.Element {
+  const typed: string | null = typingSentence(typing);
+  return <div className={typed === null ? undefined : 'flex px-4 pt-1 text-xs max-md:px-2'}><TypingLine typed={typed} /></div>;
+}
+
+export function NodeChatHeader({ rules, documentShown }: NodeChatHeaderProps): JSX.Element | null {
+  if (rules === null) return null;
   return (
-    <div className="border-b border-border" data-testid="node-chat-header">
-      {!documentShown && (
-        <div className="flex min-h-11 flex-wrap items-center gap-x-3 gap-y-1 px-4 py-2 text-sm">
-          {roster !== null && <span className="text-muted-foreground" data-testid="node-chat-roster">{rosterSummary(roster)}</span>}
-          <TypingLine typed={typingSentence(typing)} />
-        </div>
-      )}
-      {rules !== null && (
-        <div className="px-4 py-2 bg-primary/20 border-t border-primary/40" data-testid="channel-rules">
-          <p className="text-sm text-primary-accent">{rules}</p>
-        </div>
-      )}
+    <div className="border-b border-border" data-testid="node-chat-header" data-document-shown={documentShown} data-while-typing="away">
+      <div className="px-4 py-2 bg-primary/20" data-testid="channel-rules">
+        <p className="text-sm text-primary-accent">{rules}</p>
+      </div>
     </div>
   );
 }

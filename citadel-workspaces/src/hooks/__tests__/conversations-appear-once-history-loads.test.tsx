@@ -22,7 +22,7 @@ const ME: bigint = 7n;
 const stored: { list: ConversationMetadata[] } = { list: [] };
 
 vi.mock('@/lib/p2p/message-pagination-store', () => ({
-  messagePaginationStore: { loadAllMetadata: async (): Promise<ConversationMetadata[]> => stored.list },
+  messagePaginationStore: { loadAllMetadata: async (): Promise<ConversationsHeld> => ({ conversations: stored.list, withInstalledAgent: [] }) },
 }));
 vi.mock('@/lib/p2p/current-cid', () => ({ getCurrentCid: async (): Promise<bigint> => ME }));
 vi.mock('@/lib/connection', () => ({ connectionManager: { getConnectionInfo: (): { cid: bigint } => ({ cid: ME }) } }));
@@ -41,6 +41,7 @@ vi.mock('@/lib/p2p', () => ({
 }));
 
 import { useConversationPeers } from '../use-conversation-peers';
+import type { ConversationsHeld } from '@/lib/agent-conversations/requests';
 
 const PEER: bigint = 8971774964460040856n;
 

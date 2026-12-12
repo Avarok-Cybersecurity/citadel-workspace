@@ -15,6 +15,7 @@
 import { eventEmitter } from '@/lib/event-emitter';
 import { toast } from '@/hooks/use-toast';
 import { debugLog } from '@/lib/debug-config';
+import { reportedByItsCaller } from './await-group-answer';
 
 /** "Create" -> "create the group", so the toast is a sentence. */
 function operationVerb(operation: string): string {
@@ -38,8 +39,9 @@ function operationVerb(operation: string): string {
 }
 
 export function bindGroupFailureToasts(): void {
-  eventEmitter.on('group:failed', (data: { operation: string; message: string }) => {
+  eventEmitter.on('group:failed', (data: { operation: string; message: string; requestId?: string }) => {
     debugLog('GroupStore', 'Group operation failed:', data);
+    if (reportedByItsCaller(data.requestId)) return;
     toast({
       title: `Could not ${operationVerb(data.operation)}`,
       // The server's own words when it gave any: it knows why and the client

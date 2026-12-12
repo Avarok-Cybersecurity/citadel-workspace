@@ -13,6 +13,7 @@ import { loginWithPassword, type LoginResult } from './login-with-password';
 import { SignInServerRefusal } from '@/lib/sessions/sign-in-server';
 import { RefusedDevice } from '@/lib/sign-in/refused-device';
 import { JoinRefused } from '@/lib/sessions/join-live-session';
+import { moveRefusal } from '@/lib/sessions/move-refusal';
 import { passkeysAvailableHere } from '@/lib/passkey';
 import type { SignInFactors } from '@/lib/sign-in/types';
 import { finishLogin } from './sign-in/finish-login';
@@ -121,6 +122,8 @@ export function useLoginHandler({ onNext, initialUsername, initialServer, moveHe
     if (err instanceof RefusedDevice) { setInvalidField('username'); setError(err.message); return; }
     if (err instanceof SignInServerRefusal) { setInvalidField('username'); setError(err.message); return; }
     if (err instanceof JoinRefused) { setInvalidField('password'); setError(err.message); return; }
+    const moved: string | null = moveRefusal(err, moveHere);
+    if (moved !== null) { setInvalidField('password'); setError(moved); return; }
     setError(getUserFriendlyErrorMessage(err));
     toast({ variant: "destructive", title: getErrorTitle(err), description: getUserFriendlyErrorMessage(err) });
   };

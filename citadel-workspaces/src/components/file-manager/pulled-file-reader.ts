@@ -20,8 +20,8 @@ export interface PulledFileIO {
 export const READ_CHUNK_BYTES: number = 1024 * 1024;
 
 /**
- * The largest file read into the page: the agent's MAX_BROWSER_TRANSFER_TOTAL_BYTES (256 MiB),
- * which it enforces too. Declared here because the client bindings do not export it.
+ * The largest file read whole into the page's memory. A larger received file is saved a chunk at
+ * a time instead (lib/received-files/large-file.ts).
  */
 export const MAX_PULLED_FILE_BYTES: bigint = 256n * 1024n * 1024n;
 
@@ -42,24 +42,27 @@ function check(name: string, chunk: PulledChunk, expected: bigint, total: bigint
   if (chunk.offset + BigInt(chunk.data.length) > chunk.totalSize) throw new PulledFileError(name, 'a chunk runs past the end of the file');
 }
 
-/**
- * A file the agent holds for this session, read whole and in order. `limit` is the most the
- * caller will take; a larger file is refused after its first chunk names its size.
- */
-export async function readAgentFile(name: string, readChunk: ChunkReader, limit: bigint): Promise<Uint8Array> {
-  const first: PulledChunk = await readChunk(0n, READ_CHUNK_BYTES);
-  check(name, first, 0n, null);
-  const total: bigint = first.totalSize;
-  if (total > limit) throw new PulledFileError(name, `it is ${total} bytes, over the ${limit} a page may read`);
-  const out: Uint8Array = new Uint8Array(Number(total));
-  out.set(first.data, 0);
-  let at: bigint = BigInt(first.data.length);
-  while (at < total) {
+/** A file the agent holds for this session, in order and checked for continuity, a chunk at a time. */
+export async function* agentFileChunks(name: string, readChunk: ChunkReader): AsyncGenerator<PulledChunk, void, undefined> {
+  let at: bigint = 0n;
+  let total: bigint | null = null;
+  do {
     const chunk: PulledChunk = await readChunk(at, READ_CHUNK_BYTES);
     check(name, chunk, at, total);
-    if (chunk.data.length === 0) throw new PulledFileError(name, `the agent sent nothing at offset ${at} of ${total}`);
-    out.set(chunk.data, Number(at));
+    total = chunk.totalSize;
+    if (chunk.data.length === 0 && at < total) throw new PulledFileError(name, `the agent sent nothing at offset ${at} of ${total}`);
+    yield chunk;
     at += BigInt(chunk.data.length);
+  } while (at < total);
+}
+
+/** The same, read whole. `limit` is the most the caller will take; a larger file is refused after its first chunk names its size. */
+export async function readAgentFile(name: string, readChunk: ChunkReader, limit: bigint): Promise<Uint8Array> {
+  let out: Uint8Array = new Uint8Array(0);
+  for await (const chunk of agentFileChunks(name, readChunk)) {
+    if (chunk.totalSize > limit) throw new PulledFileError(name, `it is ${chunk.totalSize} bytes, over the ${limit} a page may read`);
+    if (chunk.offset === 0n) out = new Uint8Array(Number(chunk.totalSize));
+    out.set(chunk.data, Number(chunk.offset));
   }
   return out;
 }

@@ -6,7 +6,7 @@
  */
 import { describe, it, expect, beforeEach } from 'vitest';
 import { render, screen } from '@testing-library/react';
-import { BubbleFooter } from '@/components/p2p/bubbles/BubbleFooter';
+import { MessageBubble } from '@/components/p2p/bubbles';
 import { expectSendOutcome, forgetSendOutcomes, recordSendOutcome } from '@/lib/group-conversations/group-send-outcomes';
 import { withSendNotes } from '../peer-group-send-notes';
 import type { ChatMessage, HistoryEvent, HistoryPage, HistoryPort } from '../chat-transport';
@@ -66,10 +66,10 @@ describe("a peer-group send's delivery note", () => {
 
   it('is drawn under the own bubble, and not under anyone else’s', () => {
     const noted: ChatMessage = { ...message('m1', true), sendNote: { text: 'Delivered to 1 · held for 2 offline', failed: false } };
-    const { unmount } = render(<BubbleFooter message={noted} isOwn={true} />);
+    const { unmount } = render(<MessageBubble message={noted} isOwn quoted={null} />);
     expect(screen.getByTestId('message-send-note').textContent).toBe('Delivered to 1 · held for 2 offline');
     unmount();
-    render(<BubbleFooter message={noted} isOwn={false} />);
+    render(<MessageBubble message={noted} isOwn={false} quoted={null} />);
     expect(screen.queryByTestId('message-send-note')).toBeNull();
   });
 });

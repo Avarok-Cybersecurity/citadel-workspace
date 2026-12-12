@@ -25,7 +25,7 @@ export function MobileOnboardingGate({ children }: { children: React.ReactNode }
   );
 }
 
-/** The signed-in steps (storage, notifications), on phones only. */
+/** The signed-in step (keeping the data), on phones only. */
 export function MobilePostSignInGate(): JSX.Element | null {
   if (detectDeviceProfile(readDeviceSignals(navigator)).kind !== 'mobile') return null;
   return (

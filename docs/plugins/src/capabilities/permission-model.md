@@ -11,7 +11,7 @@ Capabilities are organized into hierarchical categories with increasing privileg
 │                                                                             │
 │  Level 0: OBSERVE (Read-Only)                                               │
 │  ├── ui:read           Read UI state, observe events                        │
-│  ├── domain:read       Read workspace/office/room data                      │
+│  ├── domain:read       Read workspace/space data                            │
 │  ├── members:read      Read member list and roles                           │
 │  └── signals:subscribe Listen to signals in current domain                  │
 │                                                                             │
@@ -23,14 +23,14 @@ Capabilities are organized into hierarchical categories with increasing privileg
 │                                                                             │
 │  Level 2: MODIFY (Domain-Scoped)                                            │
 │  ├── ui:inject         Modify existing UI elements (innerHTML)              │
-│  ├── mdx:edit          Edit MDX content in offices/rooms                    │
+│  ├── mdx:edit          Edit MDX content in spaces                           │
 │  ├── domain:write      Update domain metadata                               │
 │  └── signals:propagate Propagate signals up/down hierarchy                  │
 │                                                                             │
 │  Level 3: MANAGE (Admin-Scoped)                                             │
 │  ├── members:manage    Add/remove members, change roles                     │
-│  ├── domain:create     Create offices/rooms                                 │
-│  ├── domain:delete     Delete offices/rooms                                 │
+│  ├── domain:create     Create spaces                                        │
+│  ├── domain:delete     Delete spaces                                        │
 │  └── plugins:configure Configure other plugins                              │
 │                                                                             │
 │  Level 4: SYSTEM (Server-Scoped) ⚠️ HIGH PRIVILEGE                          │
@@ -99,19 +99,19 @@ pub struct ProcessAllowEntry {
 │                                                                  │
 │  Workspace Plugin Permissions                                    │
 │       │                                                          │
-│       ├──► Office A (inherits workspace perms by default)        │
+│       ├──► Space A (inherits workspace perms by default)         │
 │       │         │                                                │
-│       │         ├──► Room A1 (inherits office perms)             │
+│       │         ├──► Space A1 (inherits from Space A)            │
 │       │         │         Plugin can access if:                  │
 │       │         │         - Workspace granted capability         │
-│       │         │         - Office didn't revoke                 │
-│       │         │         - Room didn't revoke                   │
+│       │         │         - Space A did not revoke               │
+│       │         │         - Space A1 did not revoke              │
 │       │         │                                                │
-│       │         └──► Room A2 (can override/restrict)             │
-│       │                     Office admin blocked plugin          │
+│       │         └──► Space A2 (can override/restrict)            │
+│       │                     Its admin blocked the plugin         │
 │       │                                                          │
-│       └──► Office B (admin restricted plugin scope)              │
-│                 Plugin cannot access Office B domains            │
+│       └──► Space B (admin restricted plugin scope)               │
+│                 Plugin cannot access Space B domains             │
 │                                                                  │
 └─────────────────────────────────────────────────────────────────┘
 ```

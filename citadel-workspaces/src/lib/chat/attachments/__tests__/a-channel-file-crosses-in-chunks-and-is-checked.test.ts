@@ -65,7 +65,7 @@ describe('a channel file on the server', () => {
     const wire: AttachmentWire & { sent: ChatAttachmentsRequest[]; } = server({ refuse: 'Denied' });
     const refused: unknown = await uploadAttachment(wire, NODE, file, await sha256Hex(file), IGNORE_PROGRESS).catch((e: unknown): unknown => e);
     expect(refused).toBeInstanceOf(AttachmentRefused);
-    expect((refused as AttachmentRefused).message).toBe('You cannot share or open files in this channel.');
+    expect((refused as AttachmentRefused).message).toBe('You cannot share or open files in this space.');
     expect(wire.sent).toHaveLength(1);
   });
 

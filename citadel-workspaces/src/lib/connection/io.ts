@@ -59,6 +59,7 @@ export class ConnectionIO {
   }
   // Loaded on sign-out only: the landing page's critical path does not carry it.
   async forgetAccountDocuments(cid: bigint): Promise<void> { return (await import('@/lib/document-replica-cache')).forgetAccountDocuments(cid); }
+  async forgetAccountReadPositions(cid: bigint): Promise<void> { return (await import('@/lib/group-conversations/group-read-store')).forgetAccountReadPositions(cid); }
   async forgetAtRestRoot(cid: bigint): Promise<void> { return (await import('@/lib/document-replica-cache')).forgetAtRestRoot(cid); }
   async claimSession(cid: bigint, onlyIfOrphaned: boolean): Promise<unknown> { return this.ws.claimSession(cid, onlyIfOrphaned); }
   async localDBSet(cid: bigint, key: string, value: Uint8Array): Promise<void> { return this.ws.localDBSet(cid, key, value); }

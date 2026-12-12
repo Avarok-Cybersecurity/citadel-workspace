@@ -149,7 +149,7 @@ export const UserDirectory: () => JSX.Element = (): JSX.Element => {
   return (
     <div className="container mx-auto p-4 md:p-6 max-w-6xl">
       <div className="mb-6">
-        <h1 className="text-2xl font-bold text-foreground mb-2">User Directory</h1>
+        <h1 className="text-2xl font-bold text-foreground mb-2">User directory</h1>
         <p className="text-muted-foreground">Find and connect with people in your workspace</p>
       </div>
 
@@ -158,7 +158,7 @@ export const UserDirectory: () => JSX.Element = (): JSX.Element => {
         <div className="lg:col-span-2 space-y-4">
           <Card className="bg-card border-border text-foreground shadow-sm">
             <CardHeader className="pb-3">
-              <CardTitle as="h2">Find People</CardTitle>
+              <CardTitle as="h2">Find people</CardTitle>
               <CardDescription className="text-muted-foreground">Search for users by name or email</CardDescription>
             </CardHeader>
             <CardContent>
@@ -174,7 +174,7 @@ export const UserDirectory: () => JSX.Element = (): JSX.Element => {
           <Card className="bg-card border-border text-foreground shadow-sm">
             <CardHeader className="pb-3">
               <div>
-                <CardTitle as="h2">Workspace Directory</CardTitle>
+                <CardTitle as="h2">Workspace directory</CardTitle>
                 <CardDescription className="text-muted-foreground">
                   {awaitingMembers ? 'Loading members…' : `${filteredMembers.length} ${tab === 'online' ? 'online ' : ''}members`}
                 </CardDescription>

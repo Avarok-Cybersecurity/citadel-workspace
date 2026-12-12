@@ -15,7 +15,8 @@ interface ProfileDetailsFieldsProps {
   disabled?: boolean;
 }
 
-const LABEL_CLASS: string = 'text-xs font-semibold tracking-wider uppercase text-muted-foreground';
+/** A field's label: sentence case, in px (the root font is 14px). Shared with the display name above these. */
+export const PROFILE_LABEL: string = 'text-[13px] font-semibold text-foreground';
 
 /**
  * Email and job title, as the sign-up wizard and Settings > General both edit
@@ -35,7 +36,7 @@ export function ProfileDetailsFields({ values, onChange, idPrefix, disabled = fa
     const error: string | null = errors[name];
     return (
       <div className="space-y-1.5">
-        <label htmlFor={id} className={LABEL_CLASS}>{label}</label>
+        <label htmlFor={id} className={PROFILE_LABEL}>{label}</label>
         <Input
           id={id}
           name={name}

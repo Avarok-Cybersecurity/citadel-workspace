@@ -2,4 +2,10 @@
 import type { AttachProof } from "./AttachProof";
 import type { ClientCapabilities } from "./ClientCapabilities";
 
-export type ConfigCommand = { "SetConnectionOrphan": { allow_orphan_sessions: boolean, } } | { "ClaimSession": { session_cid: bigint, only_if_orphaned: boolean, } } | { "DisconnectOrphan": { session_cid: bigint | null, } } | { "ReleaseSession": { session_cid: bigint, } } | { "AttachSession": { session_cid: bigint, proof: AttachProof, } } | { "ReportFocus": { session_cid: bigint, peer_cid: bigint | null, focused: boolean, } } | { "DeclareCapabilities": { capabilities: ClientCapabilities, } } | { "Interest": { session_cid: bigint, peer_cid: bigint, until: bigint, } };
+export type ConfigCommand = { "SetConnectionOrphan": { allow_orphan_sessions: boolean, } } | { "ClaimSession": { session_cid: bigint, only_if_orphaned: boolean, } } | { "DisconnectOrphan": { session_cid: bigint | null, } } | { "ReleaseSession": { session_cid: bigint, } } | { "AttachSession": { session_cid: bigint, proof: AttachProof, 
+/**
+ * Whether this window can answer a security-key challenge, for an account whose
+ * sign-in asks for one. The challenge goes to this window alone, under this
+ * request's id. Absent from an older page, which is then told a key is needed.
+ */
+security_key: boolean, } } | { "ReportFocus": { session_cid: bigint, peer_cid: bigint | null, focused: boolean, } } | { "DeclareCapabilities": { capabilities: ClientCapabilities, } } | { "Interest": { session_cid: bigint, peer_cid: bigint, until: bigint, } };

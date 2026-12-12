@@ -31,6 +31,8 @@ interface MemberListBodyProps {
   onRemoveMember: (member: WorkspaceMember) => void;
   onManagePermissions: (member: WorkspaceMember) => void;
   onShowAllMembers: () => void;
+  /** Asks for the list again after it did not arrive. */
+  onRetryMembers: () => void;
 }
 
 /**
@@ -62,6 +64,7 @@ export function MemberListBody({
   onRemoveMember,
   onManagePermissions,
   onShowAllMembers,
+  onRetryMembers,
 }: MemberListBodyProps): JSX.Element | null {
   const blocks: MemberActionBlocks = useMemberActionBlocks(activeDomainId);
   const nameOfLevel: (levelId: string) => string = useLevelName();
@@ -73,14 +76,14 @@ export function MemberListBody({
       // member-list-loading.spec.ts reports the DOM at the moment it sees the
       // empty state, and "loading was absent" and "loading has no testid" are
       // otherwise the same observation.
-      <SidebarMenuItem className="px-3 py-2 text-sm text-muted-foreground" data-testid="members-loading">
-        Loading members...
+      <SidebarMenuItem className="px-[10px] py-[6px] text-sm text-muted-foreground" data-testid="members-loading">
+        Loading members…
       </SidebarMenuItem>
     );
   }
   if (membersHidden) return <MembersHiddenNotice domainId={activeDomainId} />;
   if (total === 0 && peerCount === 0) {
-    return <MembersEmptyState unavailable={membersUnavailable} domainId={activeDomainId} />;
+    return <MembersEmptyState unavailable={membersUnavailable} domainId={activeDomainId} onRetry={onRetryMembers} />;
   }
   if (total === 0) return null;
   return (

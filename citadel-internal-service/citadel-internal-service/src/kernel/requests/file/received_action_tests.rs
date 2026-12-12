@@ -34,6 +34,7 @@ fn recorded(saved: &Path) -> Recorded {
     Recorded {
         saved: saved.to_path_buf(),
         identity,
+        transfer: None,
     }
 }
 
@@ -80,6 +81,7 @@ fn a_link_inside_the_folder_to_a_file_outside_it_is_refused() {
     let file = Recorded {
         saved: link,
         identity: identify(&outside).unwrap(),
+        transfer: None,
     };
     for action in [Open, Reveal] {
         refused(&root, &file, action, ReceivedFileRefusal::OutsideTransfers);
@@ -141,6 +143,7 @@ fn a_folder_is_not_a_file() {
     let folder = Recorded {
         saved: root.join("9"),
         identity: file.identity,
+        transfer: None,
     };
     refused(&root, &folder, Reveal, ReceivedFileRefusal::NotAFile);
 }

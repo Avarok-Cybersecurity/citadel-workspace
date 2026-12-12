@@ -138,7 +138,7 @@ export function Login({ onNext, onCancel, initialUsername, notice, scope: scoped
               <SignInScopeLine scope={scope} />
               {/* Username */}
               <div className="space-y-1.5">
-                <label htmlFor="username" className="text-xs font-semibold tracking-wider uppercase text-muted-foreground">
+                <label htmlFor="username" className="text-xs font-semibold text-muted-foreground">
                   Username
                 </label>
                 <div className="relative">
@@ -215,7 +215,7 @@ export function Login({ onNext, onCancel, initialUsername, notice, scope: scoped
                 ) : (
                   <>
                     <LogIn className="h-4 w-4" />
-                    {mode === 'key' ? 'Continue with security key' : 'Sign In'}
+                    {mode === 'key' ? 'Continue with security key' : 'Sign in'}
                   </>
                 )}
               </Button>

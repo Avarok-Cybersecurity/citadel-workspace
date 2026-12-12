@@ -13,7 +13,7 @@ use citadel_sdk::prelude::*;
 use std::error::Error;
 use support::{
     account, expect, open, register, session, sign_in_after_restart, spawn_agent, spawn_server,
-    temp_store, username,
+    start_agent_process, temp_store, username,
 };
 use uuid::Uuid;
 
@@ -69,11 +69,11 @@ async fn the_host_survives_an_agent_restart() -> Result<(), Box<dyn Error>> {
     let typed = format!("localhost:{port}");
     let name = username();
 
-    let (agent, node) = spawn_agent(&store).await?;
+    let (agent, process) = start_agent_process(&store).await?;
     let (mut sink, mut stream) = open(agent).await?;
     let first_cid = register(&mut sink, &mut stream, &typed, &name).await??;
-    // Log out first: an aborted node's SDK tasks outlive it, so the server would
-    // keep the old session and refuse the login below as already connected.
+    // Log out first, so the server does not keep the old session and refuse the
+    // login below as already connected.
     common::send(
         &mut sink,
         InternalServiceRequest::Disconnect {
@@ -88,8 +88,8 @@ async fn the_host_survives_an_agent_restart() -> Result<(), Box<dyn Error>> {
     })
     .await?;
     drop((sink, stream));
-    node.abort();
-    let _ = node.await;
+    // What the agent still writes after the logout lands before the next one opens the store.
+    process.exit().await?;
 
     let (agent, _node) = spawn_agent(&store).await?;
     let (mut sink, mut stream) = open(agent).await?;

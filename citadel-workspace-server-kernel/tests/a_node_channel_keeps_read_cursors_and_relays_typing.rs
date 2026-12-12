@@ -6,6 +6,7 @@
 
 use citadel_workspace_server_kernel::kernel::command_processor::group_read_cursors::READ_CURSOR_TOO_SOON;
 use citadel_workspace_server_kernel::kernel::command_processor::group_typing::TYPING_TOO_SOON;
+use citadel_workspace_server_kernel::kernel::group_chat_gates::READ_CURSOR_INTERVAL;
 use citadel_workspace_types::group_chat::GroupReadCursor;
 use citadel_workspace_types::{WorkspaceProtocolRequest, WorkspaceProtocolResponse};
 use common::group_channel_test_utils::*;
@@ -18,6 +19,7 @@ mod common {
 
 const MEMBER: &str = "room_member";
 const GUEST: &str = "room_guest";
+const SECOND: &str = "second_room_member";
 const OUTSIDER: &str = "not_in_this_room";
 const MEMBER_CID: u64 = 101;
 
@@ -26,6 +28,17 @@ fn mark(upto: &str) -> WorkspaceProtocolRequest {
         group_id: CHANNEL.to_string(),
         upto_message_id: upto.to_string(),
     }
+}
+
+fn withdraw() -> WorkspaceProtocolRequest {
+    WorkspaceProtocolRequest::WithdrawGroupRead {
+        group_id: CHANNEL.to_string(),
+    }
+}
+
+/// Past the cursor gate, so a second cursor change is judged on its own.
+async fn after_the_gate() {
+    tokio::time::sleep(READ_CURSOR_INTERVAL + std::time::Duration::from_millis(50)).await;
 }
 
 fn typing() -> WorkspaceProtocolRequest {
@@ -38,8 +51,9 @@ async fn room() -> (std::sync::Arc<Kernel>, String) {
     let kernel = create_test_kernel().await;
     add_user_with_role(&kernel, MEMBER, MEMBER_ROLE_ID).await;
     add_user_with_role(&kernel, GUEST, GUEST_ROLE_ID).await;
+    add_user_with_role(&kernel, SECOND, MEMBER_ROLE_ID).await;
     add_user_with_role(&kernel, OUTSIDER, MEMBER_ROLE_ID).await;
-    add_room_with_chat(&kernel, &[MEMBER, GUEST]).await;
+    add_room_with_chat(&kernel, &[MEMBER, GUEST, SECOND]).await;
     let id = post(&kernel, MEMBER, MEMBER_CID).await;
     (kernel, id)
 }
@@ -114,6 +128,62 @@ async fn deleting_the_room_takes_its_cursors() {
         .await
         .expect("read")
         .is_empty());
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_withdrawn_cursor_is_gone_from_history() {
+    let (kernel, id) = room().await;
+    ask(&kernel, MEMBER, MEMBER_CID, mark(&id)).await;
+    after_the_gate().await;
+    let answer = ask(&kernel, MEMBER, MEMBER_CID, withdraw()).await;
+    assert!(
+        matches!(answer, WorkspaceProtocolResponse::GroupReadCursorWithdrawn { ref member, .. } if member == MEMBER),
+        "{answer:?}"
+    );
+    assert!(cursors(&kernel).await.is_empty());
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn withdrawing_leaves_the_other_members_cursors() {
+    let (kernel, id) = room().await;
+    ask(&kernel, MEMBER, MEMBER_CID, mark(&id)).await;
+    let second = ask(&kernel, SECOND, 404, mark(&id)).await;
+    assert!(
+        matches!(
+            second,
+            WorkspaceProtocolResponse::GroupReadCursorMoved { .. }
+        ),
+        "{second:?}"
+    );
+    after_the_gate().await;
+    ask(&kernel, MEMBER, MEMBER_CID, withdraw()).await;
+    assert_eq!(
+        cursors(&kernel).await,
+        vec![GroupReadCursor {
+            member: SECOND.to_string(),
+            upto_message_id: id
+        }]
+    );
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn someone_outside_the_room_cannot_withdraw() {
+    let (kernel, id) = room().await;
+    ask(&kernel, MEMBER, MEMBER_CID, mark(&id)).await;
+    assert!(is_denied(&ask(&kernel, OUTSIDER, 303, withdraw()).await));
+    assert_eq!(cursors(&kernel).await.len(), 1);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_withdrawal_inside_a_second_of_a_cursor_is_not_recorded() {
+    let (kernel, id) = room().await;
+    ask(&kernel, MEMBER, MEMBER_CID, mark(&id)).await;
+    let answer = ask(&kernel, MEMBER, MEMBER_CID, withdraw()).await;
+    assert!(
+        matches!(answer, WorkspaceProtocolResponse::Error(ref e) if e == READ_CURSOR_TOO_SOON),
+        "{answer:?}"
+    );
+    assert_eq!(cursors(&kernel).await.len(), 1);
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]

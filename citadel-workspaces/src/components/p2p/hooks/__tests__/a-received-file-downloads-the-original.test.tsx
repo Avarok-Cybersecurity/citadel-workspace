@@ -11,6 +11,7 @@
  * on the app's websocket-message bus) and the browser's object-URL API, which jsdom lacks. The
  * transfer is looked up through the real service; it is spied so the test needs no live offer.
  */
+import { memoryTabMemory } from '@/lib/chat/tab-memory/__tests__/doubles/memory-tab-memory';
 import { memoryRecentStore } from '@/lib/chat/recent/__tests__/doubles/memory-recent-store';
 import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest';
 import { renderHook, cleanup, act, waitFor } from '@testing-library/react';
@@ -46,7 +47,7 @@ import type { FilePort } from '@/lib/chat/transport/chat-transport';
 
 // The direct chat's own file port: what P2PChat hands the hook.
 const BOB: ChatPeer = { cid: 42n, name: 'bob', username: 'bob' };
-const files: FilePort | null = createPeerTransport({ peer: BOB, self: null, opening: peerOpeningPorts(BOB), recent: memoryRecentStore((): number => 0) }).files;
+const files: FilePort | null = createPeerTransport({ peer: BOB, self: null, opening: peerOpeningPorts(BOB), recent: memoryRecentStore((): number => 0), tabMemory: memoryTabMemory() }).files;
 import { fileTransferService } from '@/lib/file-transfer';
 import type { FileTransfer } from '@/lib/file-transfer/types';
 

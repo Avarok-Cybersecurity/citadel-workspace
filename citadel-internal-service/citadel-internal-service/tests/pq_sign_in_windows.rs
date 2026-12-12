@@ -35,6 +35,7 @@ async fn a_management_challenge_reaches_every_window_and_another_window_may_answ
             management_command: ConfigCommand::AttachSession {
                 session_cid: cid,
                 proof: password(PASSWORD),
+                security_key: false,
             },
         })
         .await?;

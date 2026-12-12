@@ -52,13 +52,13 @@ impl<R: Ratchet + Send + Sync + 'static> AsyncDomainServerOperations<R> {
         // Get the node to delete
         let node = nodes
             .get(node_id)
-            .ok_or_else(|| NetworkError::msg(format!("Node '{}' not found", node_id)))?
+            .ok_or_else(|| NetworkError::msg(format!("Space '{}' not found", node_id)))?
             .clone();
 
         // Check if node has children
         if !node.children.is_empty() && !cascade {
             return Err(NetworkError::msg(format!(
-                "Node '{}' has {} children. Use cascade=true to delete with children.",
+                "Space '{}' has {} spaces inside it. Use cascade=true to delete them too.",
                 node_id,
                 node.children.len()
             )));

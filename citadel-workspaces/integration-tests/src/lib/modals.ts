@@ -25,14 +25,24 @@ import { UxIssueTracker } from './ux-tracker.js';
 
 
 /**
+ * What closeAnyModals treats as something over the page: a dialog, a raw overlay, or an open menu or
+ * list. Not every `[data-state="open"]`: an expanded accordion or collapsible carries it too, and is
+ * part of the page. "Your role and permissions" opens its workspace accordion, so the old selector
+ * pressed Escape five times at a 640x654 accordion on the settings page (test:permissions, CI run
+ * 48907270061) and could never close it. Visible matches only, so a hidden one earlier in the
+ * document cannot mask a real dialog after it.
+ */
+const OVER_THE_PAGE: string =
+  '.bg-black\\/60, [role="dialog"], [role="alertdialog"], [data-state="open"]:is([role="menu"], [role="listbox"])';
+
+/**
  * Close any open modals by clicking Cancel/Close buttons or pressing Escape.
  * Handles both Radix Dialog modals (Escape works) and raw div overlays
  * like WorkspaceInitializationModal (need to click Cancel button).
  */
 export async function closeAnyModals(page: Page, maxAttempts = 5): Promise<void> {
   for (let i = 0; i < maxAttempts; i++) {
-    // Check for any visible modal overlay
-    const backdrop = page.locator('.bg-black\\/60, [data-state="open"], [role="dialog"]').first();
+    const backdrop = page.locator(OVER_THE_PAGE).filter({ visible: true }).first();
     if (!await backdrop.isVisible().catch(() => false)) {
       break; // No modal visible
     }
@@ -155,8 +165,8 @@ export async function waitForWorkspaceLoaded(page: Page, timeout = 60000): Promi
         // Section header. The sidebar list called itself three different
         // things depending on state the user could not see -- "Workspace
         // Members", "Connected Peers", or "<Entity> Members" -- and that was
-        // deliberately unified to `Members`, or `<Entity> Members` when it is
-        // genuinely scoped to an office or room (see membersSectionLabel).
+        // deliberately unified to `Members` (MEMBERS_LABEL,
+        // members-section-label.ts).
         //
         // Both older spellings stayed here as indicators afterwards. Neither
         // can match: "Connected Peers" is now only a doc comment explaining
@@ -166,7 +176,7 @@ export async function waitForWorkspaceLoaded(page: Page, timeout = 60000): Promi
         // waits and falls through -- so this helper was two indicators poorer
         // than it read.
         'text="Members"',
-        'text="Direct Messages"',
+        'text="Direct messages"',
         'text="FILES"',
         // Office/room navigation elements
         'text="General"',
@@ -286,8 +296,15 @@ export async function assertNoToastConflict(
   const state = await checkToastState(page);
 
   if (state.successCount > 0 && state.errorCount > 0) {
+    // The words of every toast, error first. Sonner stacks them, so the screenshot shows the success on
+    // top and the error behind it, unreadable: CI run 48907270061 failed test:crud here, and nothing
+    // anywhere said what the error was, so nobody could tell a product defect from a stale one.
+    const words = await page.locator('[data-sonner-toast]').evaluateAll((toasts) => toasts
+      .map((t) => `${t.getAttribute('data-type') ?? '?'}${t.getAttribute('data-removed') === 'true' ? ' (leaving)' : ''}: ${(t.textContent ?? '').trim().slice(0, 160)}`)
+      .sort((a, b) => Number(b.startsWith('error')) - Number(a.startsWith('error'))));
     const message = `Toast conflict in ${context}: ${state.successCount} success and ${state.errorCount} error toasts visible simultaneously`;
     console.log(`  CONFLICT: ${message}`);
+    for (const line of words) console.log(`    toast ${line}`);
 
     if (uxTracker) {
       uxTracker.log('critical', 'functional', message);

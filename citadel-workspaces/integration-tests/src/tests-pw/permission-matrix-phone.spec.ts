@@ -47,7 +47,7 @@ adminMemberTest('one member’s permission editor stays inside a 375px viewport'
         await page.waitForTimeout(1200);
     }
 
-    expect(await openAdminPanel(page), 'Admin Settings should open at phone width').toBe(true);
+    expect(await openAdminPanel(page), 'Admin settings should open at phone width').toBe(true);
     expect(await activateAdminTab(page, 'members'), 'the Members tab should render').toBe(true);
 
     const dialog = adminDialog(page);

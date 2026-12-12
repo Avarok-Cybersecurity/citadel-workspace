@@ -55,6 +55,15 @@ describe('the leader reconnect, when the network returns', () => {
     expect(rig.admitted, 'not refused as inside the window').toBe(1);
   });
 
+  it('attempts at once when the person asks, whatever the network says', async () => {
+    const rig: Rig = leaderThatLostItsSocket();
+    await vi.advanceTimersByTimeAsync(1_000);
+    await rig.reconnect.now();
+    expect(rig.admitted, 'not refused as inside the window').toBe(1);
+    await vi.advanceTimersByTimeAsync(AGENT_RECONNECT_BACKOFF.baseDelayMs);
+    expect(rig.attempts, 'and goes on by itself from there').toBe(2);
+  });
+
   it('still retries on the backoff when no event comes', async () => {
     const rig: Rig = leaderThatLostItsSocket();
     await vi.advanceTimersByTimeAsync(AGENT_RECONNECT_BACKOFF.maxDelayMs);

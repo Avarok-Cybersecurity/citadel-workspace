@@ -28,8 +28,10 @@ export interface ChatSettingsUpdate {
 }
 
 export interface SaveChatSettingsDeps {
-  /** 'workspace', or a node type such as 'office' / 'room'. */
+  /** 'workspace', or the id of a node's level. */
   entityType: string;
+  /** What the schema calls that level, as it reads inside a sentence. */
+  level: string;
   entityId: string;
   chatEnabled: boolean;
   chatRules: string;
@@ -48,14 +50,14 @@ export const MAX_CHAT_RULES_LENGTH: number = 2000;
  * outcome the edits exist nowhere but the component's state.
  */
 export async function saveChatSettings(deps: SaveChatSettingsDeps): Promise<boolean> {
-  const { entityType, entityId, chatEnabled, chatRules, write, notify, log } = deps;
+  const { entityType, level, entityId, chatEnabled, chatRules, write, notify, log } = deps;
 
   if (entityType === 'workspace') {
     log('Refusing to save: UpdateWorkspace carries no chat fields');
     notify({
       kind: 'error',
       title: 'Not available for the workspace',
-      description: 'Chat settings can be configured on offices and rooms, not on the workspace itself.',
+      description: 'Each space has its own chat settings; the workspace itself has none.',
     });
     return false;
   }
@@ -94,7 +96,7 @@ export async function saveChatSettings(deps: SaveChatSettingsDeps): Promise<bool
   notify({
     kind: 'success',
     title: 'Chat settings updated',
-    description: `Chat ${chatEnabled ? 'enabled' : 'disabled'} for this ${entityType}`,
+    description: `Chat ${chatEnabled ? 'enabled' : 'disabled'} for this ${level}`,
   });
   return true;
 }

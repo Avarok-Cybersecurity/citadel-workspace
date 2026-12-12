@@ -41,7 +41,7 @@ import {
   navigateToNodeViaUI,
   openNodeMenu,
   revealNode,
-  rootRow,
+  hierarchyTree,
   selectRoot,
   type TreeNode,
   type DiagnosticsHandle,
@@ -210,9 +210,9 @@ async function createNodeViaUI(
   console.log(`\n  Creating ${nodeType} node: ${name}`);
 
   if (nodeType === 'Office') {
-    // "+" adds inside the selected node: the root, for a top-level node. An
-    // empty workspace has no root row; its add-root-node-button adds at the top.
-    if ((await rootRow(page).isVisible()) && (await selectRoot(page)) === null) {
+    // "+" adds inside the selected node: the root, for a top-level node. A
+    // workspace whose tree is not drawn has add-root-node-button, which adds at the top.
+    if ((await hierarchyTree(page).isVisible()) && (await selectRoot(page)) === null) {
       console.log('  WARNING: could not select the workspace root');
       return null;
     }
@@ -239,7 +239,7 @@ async function createNodeViaUI(
     }
     const createChild = page.locator(`[data-testid="create-child-${parentNodeId}"]`);
     if (!(await isVisibleWithin(createChild, 5000))) {
-      console.log('  WARNING: "Add Child" item missing from the parent menu');
+      console.log('  WARNING: "Add space" item missing from the parent menu');
       await page.keyboard.press('Escape');
       return null;
     }
@@ -399,7 +399,7 @@ async function runTest(): Promise<boolean> {
     // is an exact case-sensitive match), and it renders it inside a node's ⋯
     // dropdown, which is closed. So this always reported false.
     //
-    // TopBar puts `title="Workspace Administrator"` on the avatar button when
+    // TopBar puts `title="Workspace administrator"` on the avatar button when
     // the user's role is Admin or Owner, and that is on screen from the moment
     // the workspace loads.
     // See waitForAdminRole for why this is not a 10s wall: the role trails the
@@ -616,7 +616,7 @@ async function runTest(): Promise<boolean> {
     console.log('STEP 10: MoveNode — SKIPPED');
     console.log('-'.repeat(50));
     console.log("  The sidebar exposes no move affordance: TreeNodeItem's menu offers");
-    console.log('  Edit, Admin Settings, Add Child, Set as Default and Delete, and there');
+    console.log('  Edit, Admin Settings, Add space, Set as Default and Delete, and there');
     console.log('  is no drag-and-drop. MoveNode is covered at the protocol level in');
     console.log('  tree-move-operations.test.ts.');
 

@@ -67,6 +67,12 @@ export function readReceipts({ messages, cursors, roster, selfUsername }: Receip
   return stamps;
 }
 
+/** What stands beside your own message's ticks once somebody has seen it; null while nobody has said so. */
+export function seenCopy({ status, receipt }: { readonly status: MessageStatus; readonly receipt?: ReadReceipt }): string | null {
+  if (receipt !== undefined) return receipt.seenBy.length === 0 ? null : `Seen by ${receipt.seenBy.length}`;
+  return status === 'read' ? 'Seen' : null;
+}
+
 /** What the details panel says about a receipt: "Seen by 1 of 3", or just who, without a total. */
 export function receiptSummary(receipt: ReadReceipt): string {
   if (receipt.of === null) return receipt.seenBy.length === 0 ? 'Not seen yet' : `Seen by ${receipt.seenBy.length}`;

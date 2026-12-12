@@ -25,6 +25,7 @@ fn message(id: &str, from: u64, at: f64, status: MessageStatus) -> ConversationM
         message_type: MessageType::Text,
         document_id: None,
         document_title: None,
+        link_preview: None,
         transfer_id: None,
         file_name: None,
         file_size: None,
@@ -34,6 +35,7 @@ fn message(id: &str, from: u64, at: f64, status: MessageStatus) -> ConversationM
         transfer_state: None,
         transfer_progress: None,
         virtual_path: None,
+        stored_at: None,
     }
 }
 

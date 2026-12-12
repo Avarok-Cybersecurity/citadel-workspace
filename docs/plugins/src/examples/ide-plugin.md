@@ -1,6 +1,6 @@
 # In-Browser IDE
 
-**Vision**: Transform a workspace room into a full-featured IDE with:
+**Vision**: Turn a space into a full-featured IDE with:
 - Code editor with syntax highlighting
 - File explorer connected to server filesystem
 - Build system integration (compile, test, run)
@@ -10,8 +10,8 @@
 ```
 ┌─────────────────────────────────────────────────────────────────────────────┐
 │  WORKSPACE: "Engineering"                                                    │
-│  └── OFFICE: "Development"                                                   │
-│      └── ROOM: "Project Alpha IDE"  [Plugins: IDE Suite]                    │
+│  └── SPACE: "Development"                                                    │
+│      └── SPACE: "Project Alpha IDE"  [Plugins: IDE Suite]                   │
 │                                                                             │
 │  ┌─────────────────────────────────────────────────────────────────────┐   │
 │  │  ┌─────────────┐  ┌────────────────────────────────────────────┐   │   │

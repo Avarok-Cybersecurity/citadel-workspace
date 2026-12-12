@@ -2,6 +2,7 @@
 
 use super::{HostIo, MailboxCopy};
 use crate::kernel::apps_io::IhttpDelivered;
+use crate::kernel::conversations::ConversationIo;
 use crate::kernel::CitadelWorkspaceService;
 use citadel_internal_service_connector::io_interface::IOInterface;
 use citadel_internal_service_connector::messenger::CompressionHint;
@@ -11,6 +12,7 @@ use citadel_internal_service_types::{
 use citadel_sdk::prelude::Ratchet;
 use citadel_user::device_cert::DeviceId;
 use futures::future::BoxFuture;
+use intersession_layer_messaging::QueueKind;
 use uuid::Uuid;
 
 impl<T, R> HostIo for CitadelWorkspaceService<T, R>
@@ -113,6 +115,18 @@ where
     ) -> BoxFuture<'static, Result<Vec<DeviceId>, String>> {
         let this = self.clone();
         Box::pin(async move { this.admitted_devices(cid, of).await })
+    }
+
+    fn set_aside(&self, cid: u64, queue: QueueKind, peer_cid: Option<u64>) {
+        let name = peer_cid.and_then(|peer| ConversationIo::peer_username(self, cid, peer));
+        if let Some(failure) = super::set_aside::undelivered_notice(cid, queue, name) {
+            let windows = ConversationIo::publish(
+                self,
+                cid,
+                InternalServiceResponse::MessageSendFailure(failure),
+            );
+            citadel_sdk::logging::warn!(target: "citadel", "[ILM-STORE] {cid}: a queued message to {peer_cid:?} was unreadable; told {windows} window(s)");
+        }
     }
 
     fn own_device(&self, cid: u64) -> DeviceId {

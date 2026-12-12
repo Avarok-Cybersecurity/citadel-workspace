@@ -14,7 +14,7 @@
 /** Just the clock: what a message bubble shows beside its text. */
 export function formatClock(timestamp: number | bigint): string {
   return new Date(Number(timestamp)).toLocaleTimeString([], {
-    hour: '2-digit',
+    hour: 'numeric',
     minute: '2-digit',
   });
 }

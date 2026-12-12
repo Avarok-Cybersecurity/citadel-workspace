@@ -14,11 +14,22 @@
   --calendar-violet: 262 83% 58%;
   --calendar-sky: 200 98% 39%;
   --calendar-emerald: 161 94% 30%;
-  --calendar-amber: 26 90% 37%;
+  --calendar-amber: 40 96% 36%;
   --calendar-rose: 347 77% 50%;
   --calendar-teal: 175 84% 32%;
   --calendar-orange: 21 90% 48%;
   --calendar-indigo: 243 75% 59%;
+
+  /* An event's fill: a pale tint of its calendar's colour, solid, so the pattern and glass behind never
+     grey it (a tenth of amber over a lilac page was a muddy brown). Muted and red words clear 4.5:1 on each. */
+  --calendar-wash-violet: 262 90% 95.5%;
+  --calendar-wash-sky: 200 95% 93%;
+  --calendar-wash-emerald: 152 65% 92%;
+  --calendar-wash-amber: 46 100% 92%;
+  --calendar-wash-rose: 347 95% 95%;
+  --calendar-wash-teal: 174 60% 91%;
+  --calendar-wash-orange: 22 100% 93%;
+  --calendar-wash-indigo: 232 100% 95.5%;
 }
 
 .dark {
@@ -31,4 +42,14 @@
   --calendar-teal: 172 66% 50%;
   --calendar-orange: 27 96% 61%;
   --calendar-indigo: 234 89% 74%;
+
+  /* An event's fill in dark: a deep tint, solid. Muted and red words clear 4.5:1 on each. */
+  --calendar-wash-violet: 252 32% 23%;
+  --calendar-wash-sky: 210 45% 19%;
+  --calendar-wash-emerald: 162 40% 14%;
+  --calendar-wash-amber: 38 32% 14%;
+  --calendar-wash-rose: 342 35% 18%;
+  --calendar-wash-teal: 180 45% 14%;
+  --calendar-wash-orange: 20 42% 16%;
+  --calendar-wash-indigo: 234 38% 23%;
 }

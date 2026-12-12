@@ -1,12 +1,15 @@
 /**
- * Settings Modal Integration Test
+ * Settings Page Integration Test
  *
- * Tests the Settings Modal functionality:
- * 1. Open settings via TopBar user dropdown
- * 2. Verify modal structure (title, description, tabs)
- * 3. Test tab navigation (General, Connections, Appearance, Privacy, Permissions)
- * 4. Verify tab content renders
- * 5. Close settings modal
+ * Settings is a page in the workspace shell (/settings/<section>), not a pop-up.
+ * 1. Open Settings via the TopBar user dropdown
+ * 2. Verify the page: it is at /settings/profile, titled by its section, with the list of sections
+ * 3. Go to each of "You"'s sections from the list (Profile, Appearance, Notifications, Privacy,
+ *    Sign-in and devices, Advanced)
+ * 4. Verify each section renders something
+ * 5. Leave Settings (there is nothing to close: leaving is navigating)
+ *
+ * The file keeps its name: package.json's test:settings runs it by name.
  */
 
 import { Page } from 'playwright';
@@ -20,10 +23,13 @@ import {
   closeAnyModals,
   TestHarness,
   runTestMain,
-  isHiddenWithin,
+  isVisibleWithin,
+  showSettingsSection,
+  settingsNavRow,
+  leaveSettings,
+  type SettingsSectionId,
 } from '../lib/index.js';
 import { config } from '../lib/config.js';
-import { activateTab as sharedActivateTab, isVisibleWithin } from '../lib/index.js';
 
 // ============================================================================
 // Types
@@ -36,29 +42,31 @@ interface TestResults {
   // Opening settings
   userDropdownOpens: boolean;
   settingsMenuItemVisible: boolean;
-  modalOpens: boolean;
+  pageOpens: boolean;
 
-  // Modal structure
+  // Page structure
   titleVisible: boolean;
-  descriptionVisible: boolean;
-  tabsVisible: boolean;
+  noDialog: boolean;
+  listVisible: boolean;
 
-  // Tab functionality
-  generalTabWorks: boolean;
-  connectionsTabWorks: boolean;
-  appearanceTabWorks: boolean;
-  privacyTabWorks: boolean;
-  permissionsTabWorks: boolean;
+  // Each section is reached from the list
+  profileSectionWorks: boolean;
+  appearanceSectionWorks: boolean;
+  notificationsSectionWorks: boolean;
+  privacySectionWorks: boolean;
+  securitySectionWorks: boolean;
+  advancedSectionWorks: boolean;
 
-  // Tab content
-  generalTabHasContent: boolean;
-  connectionsTabHasContent: boolean;
-  appearanceTabHasContent: boolean;
-  privacyTabHasContent: boolean;
-  permissionsTabHasContent: boolean;
+  // Section content
+  profileSectionHasContent: boolean;
+  appearanceSectionHasContent: boolean;
+  notificationsSectionHasContent: boolean;
+  privacySectionHasContent: boolean;
+  securitySectionHasContent: boolean;
+  advancedSectionHasContent: boolean;
 
-  // Close functionality
-  modalCloses: boolean;
+  // Leaving
+  leavesSettings: boolean;
 }
 
 // ============================================================================
@@ -116,165 +124,109 @@ async function openUserDropdown(page: Page): Promise<boolean> {
 }
 
 /**
- * Click the Settings menu item
+ * Click the Settings menu item, which goes to the page at its first section.
  */
 async function clickSettingsMenuItem(page: Page): Promise<boolean> {
   console.log('\n=== Clicking Settings Menu Item ===');
 
   try {
-    const settingsItem = page.locator('[role="menuitem"]:has-text("Settings")');
+    const settingsItem = page.getByTestId('account-menu-settings');
     if (!(await isVisibleWithin(settingsItem, 3000))) {
       console.log('  Settings menu item not found');
       return false;
     }
 
     await settingsItem.click();
-    await sleep(500);
 
-    // Check if settings modal opened
-    const modalTitle = page.locator('text="Settings"').first();
-    const opened = await isVisibleWithin(modalTitle, 3000);
-    console.log(`  Settings modal opened: ${opened}`);
-    return opened;
+    const opened = await isVisibleWithin(page.getByTestId('settings-page'), 10_000);
+    console.log(`  Settings page opened: ${opened} (${new URL(page.url()).pathname})`);
+    return opened && new URL(page.url()).pathname === '/settings/profile';
   } catch (error) {
     console.error('  Error clicking settings:', error);
     return false;
   }
 }
 
+/** "You"'s sections, in the list's order, with the name each row carries. */
+const OWN_SECTIONS: readonly { id: SettingsSectionId; name: string }[] = [
+  { id: 'profile', name: 'Profile' },
+  { id: 'appearance', name: 'Appearance' },
+  { id: 'notifications', name: 'Notifications' },
+  { id: 'privacy', name: 'Privacy' },
+  { id: 'security', name: 'Sign-in and devices' },
+  { id: 'advanced', name: 'Advanced' },
+];
+
 /**
- * Verify modal structure elements
+ * Verify the page's structure: a heading that names the open section, the list
+ * of sections with every name whole, and no dialog.
  */
-async function verifyModalStructure(page: Page): Promise<{
+async function verifyPageStructure(page: Page): Promise<{
   title: boolean;
-  description: boolean;
-  tabs: boolean;
+  noDialog: boolean;
+  list: boolean;
 }> {
-  console.log('\n=== Verifying Modal Structure ===');
+  console.log('\n=== Verifying Page Structure ===');
 
-  const results = {
-    title: false,
-    description: false,
-    tabs: false,
-  };
+  const title = page.locator('#settings-section-title');
+  const titleVisible = await isVisibleWithin(title, 3000);
+  const titleText = titleVisible ? ((await title.textContent()) ?? '').trim() : '';
+  console.log(`  Title: "${titleText}"`);
 
-  // Check title
-  // getByRole, not '[role="dialog"] text="Settings"' — that mixes a CSS selector
-  // with the text engine in one string, which Playwright cannot parse as intended,
-  // so the check could never have matched.
-  const title = page.getByRole('heading', { name: 'Settings' }).first();
-  results.title = await isVisibleWithin(title, 3000);
-  console.log(`  Title visible: ${results.title}`);
+  const noDialog = (await page.locator('[role="dialog"]').count()) === 0;
+  console.log(`  No dialog: ${noDialog}`);
 
-  // Check description
-  const description = page.locator('text="Configure your workspace preferences"');
-  results.description = await isVisibleWithin(description, 3000);
-  console.log(`  Description visible: ${results.description}`);
+  // Every row carries its section's whole name. Read from the DOM rather than
+  // by visibility: below 768px the list is replaced by the open section.
+  const names: string[] = [];
+  for (const section of OWN_SECTIONS) {
+    names.push(((await settingsNavRow(page, section.id).textContent()) ?? '').trim());
+  }
+  const list = OWN_SECTIONS.every((section, i) => names[i] === section.name);
+  console.log(`  List: ${names.join(', ')}`);
 
-  // Check tabs (General, Connections, Appearance, Privacy, Permissions)
-  const dialog = page.locator('[role="dialog"]');
-  const generalTab = dialog.locator('button[role="tab"]').nth(0);
-  const connectionsTab = page.locator('button[role="tab"]:has-text("Connections"), button[role="tab"]:has(svg.lucide-wifi)');
-  const appearanceTab = page.locator('button[role="tab"]:has-text("Appearance"), button[role="tab"]:has(svg.lucide-palette)');
-  const privacyTab = page.locator('button[role="tab"]:has-text("Privacy"), button[role="tab"]:has(svg.lucide-shield)');
-  const permissionsTab = page.locator('button[role="tab"]:has-text("Permissions"), button[role="tab"]:has(svg.lucide-lock)');
-
-  const tabsVisible = await Promise.all([
-    isVisibleWithin(generalTab, 3000),
-    isVisibleWithin(connectionsTab, 3000),
-    isVisibleWithin(appearanceTab, 3000),
-    isVisibleWithin(privacyTab, 3000),
-    isVisibleWithin(permissionsTab, 3000),
-  ]);
-  results.tabs = tabsVisible.some(Boolean); // At least some tabs visible (icons might be shown without text on small screens)
-  console.log(`  Tabs visible: ${results.tabs} (${tabsVisible.filter(Boolean).length}/5 visible)`);
-
-  return results;
+  return { title: titleVisible && titleText === 'Profile', noDialog, list };
 }
 
 /**
- * Test tab switching and content
+ * Go to a section from the list and report whether it opened and drew anything.
+ * "Opened" is the pane carrying the section's id and the address naming it.
  */
-/**
- * Click a tab and report whether it actually became active.
- *
- * Waits for `data-state="active"` rather than clicking and reading the attribute
- * after a fixed 300ms — Radix sets it asynchronously, so the old version was
- * sampling a race.
- *
- * A tab that is DISABLED is reported as such rather than as a failure. Connections
- * and Permissions carry `disabled={!isConnected}` in SettingsModal, so on a
- * disconnected session they are correctly unavailable; failing the suite for that
- * would be asserting the opposite of the intended behaviour.
- */
-async function activateTab(page: Page, index: number, name: string) {
-  // Scoped to the dialog: a bare `button[role="tab"]` matches page-wide, and the
-  // office view behind the modal renders its own Content/Chat tabs FIRST — so
-  // nth(0) and nth(1) were the office's tabs, not Settings'. This test was
-  // reporting on the wrong control entirely, and the modal being on top is why
-  // clicking one of them did not activate it.
-  return sharedActivateTab(
-    page,
-    page.locator('[role="dialog"] button[role="tab"]').nth(index),
-    name,
-    page.locator('[role="dialog"] [role="tabpanel"]').first()
-  );
-}
-
-async function testTabSwitching(page: Page): Promise<{
-  general: { works: boolean; hasContent: boolean; disabled: boolean };
-  connections: { works: boolean; hasContent: boolean; disabled: boolean };
-  appearance: { works: boolean; hasContent: boolean; disabled: boolean };
-  privacy: { works: boolean; hasContent: boolean; disabled: boolean };
-  permissions: { works: boolean; hasContent: boolean; disabled: boolean };
-}> {
-  console.log('\n=== Testing Tab Switching ===');
-  return {
-    general: await activateTab(page, 0, 'General'),
-    connections: await activateTab(page, 1, 'Connections'),
-    appearance: await activateTab(page, 2, 'Appearance'),
-    privacy: await activateTab(page, 3, 'Privacy'),
-    permissions: await activateTab(page, 4, 'Permissions'),
-  };
+async function openSection(page: Page, section: { id: SettingsSectionId; name: string }): Promise<{ works: boolean; hasContent: boolean }> {
+  try {
+    const pane = await showSettingsSection(page, section.id);
+    const works = new URL(page.url()).pathname === `/settings/${section.id}`
+      && ((await page.locator('#settings-section-title').textContent()) ?? '').trim() === section.name;
+    // Something to act on or read beyond the heading and its sentence.
+    const hasContent = await isVisibleWithin(pane.locator('button, input, [role="switch"], [role="radio"], h2').first(), 5000);
+    console.log(`  ${section.name}: opened=${works} content=${hasContent}`);
+    return { works, hasContent };
+  } catch (error) {
+    console.log(`  ${section.name}: did not open (${error instanceof Error ? error.message.split('\n')[0] : String(error)})`);
+    return { works: false, hasContent: false };
+  }
 }
 
 /**
- * Close the settings modal
+ * Leave Settings. There is no close control: the page is left by going
+ * back to where you were.
  */
-async function closeSettingsModal(page: Page): Promise<boolean> {
-  console.log('\n=== Closing Settings Modal ===');
+async function leaveSettingsPage(page: Page): Promise<boolean> {
+  console.log('\n=== Leaving Settings ===');
 
   try {
-    // Confirm the modal is actually OPEN first. Without this the check below
-    // passes just as happily against a modal that was never open, which is the
-    // same as not checking.
-    const dialog = page.getByRole('dialog').first();
-    const wasOpen = await isVisibleWithin(dialog, 5000);
-    if (!wasOpen) {
-      console.log('  Modal was not open before Escape - nothing to close');
+    // Confirm the page is actually OPEN first: "it is gone" is true of a page
+    // that was never there.
+    if (!(await isVisibleWithin(page.getByTestId('settings-page'), 5000))) {
+      console.log('  Settings was not open - nothing to leave');
       return false;
     }
-
-    await page.keyboard.press('Escape');
-
-    // Wait for it to GO, rather than sampling once and hoping.
-    //
-    // This previously read:
-    //   page.locator('[role="dialog"] text="Settings"')
-    //     .isVisible({ timeout: 1000 }).catch(() => false)
-    // and reported PASS unconditionally. Two faults compounded. The selector
-    // mixes CSS with the text engine, which does not parse - Playwright throws
-    // `Unexpected token "=" while parsing css selector`. The `.catch(() => false)`
-    // then swallowed that throw, and the surrounding `!` turned it into
-    // "closed: true". Verified against a page holding a plainly visible dialog:
-    // it still reported closed. Separately, isVisible's timeout option is
-    // declared `@deprecated This option is ignored`, so even a valid selector
-    // would have sampled once, 500ms into a close animation.
-    const closed = await isHiddenWithin(dialog, 5000);
-    console.log(`  Modal closed: ${closed}`);
-    return closed;
+    await leaveSettings(page);
+    const left = !new URL(page.url()).pathname.startsWith('/settings');
+    console.log(`  Left Settings: ${left}`);
+    return left;
   } catch (error) {
-    console.error('  Error closing modal:', error);
+    console.error('  Error leaving settings:', error);
     return false;
   }
 }
@@ -285,7 +237,7 @@ async function closeSettingsModal(page: Page): Promise<boolean> {
 
 async function runTest(): Promise<boolean> {
   const harness = await TestHarness.create({
-    testName: 'Settings Modal Test',
+    testName: 'Settings Page Test',
     reportFileName: 'SETTINGS_MODAL_TEST_REPORT.json',
     metadata: { username: USERNAME },
     restartBackend: true,
@@ -302,21 +254,23 @@ async function runTest(): Promise<boolean> {
     accountCreated: false,
     userDropdownOpens: false,
     settingsMenuItemVisible: false,
-    modalOpens: false,
+    pageOpens: false,
     titleVisible: false,
-    descriptionVisible: false,
-    tabsVisible: false,
-    generalTabWorks: false,
-    connectionsTabWorks: false,
-    appearanceTabWorks: false,
-    privacyTabWorks: false,
-    permissionsTabWorks: false,
-    generalTabHasContent: false,
-    connectionsTabHasContent: false,
-    appearanceTabHasContent: false,
-    privacyTabHasContent: false,
-    permissionsTabHasContent: false,
-    modalCloses: false,
+    noDialog: false,
+    listVisible: false,
+    profileSectionWorks: false,
+    appearanceSectionWorks: false,
+    notificationsSectionWorks: false,
+    privacySectionWorks: false,
+    securitySectionWorks: false,
+    advancedSectionWorks: false,
+    profileSectionHasContent: false,
+    appearanceSectionHasContent: false,
+    notificationsSectionHasContent: false,
+    privacySectionHasContent: false,
+    securitySectionHasContent: false,
+    advancedSectionHasContent: false,
+    leavesSettings: false,
   };
 
   try {
@@ -365,100 +319,103 @@ async function runTest(): Promise<boolean> {
     console.log('─'.repeat(50));
 
     if (results.userDropdownOpens) {
-      const settingsItem = page.locator('[role="menuitem"]:has-text("Settings")');
+      const settingsItem = page.getByTestId('account-menu-settings');
       results.settingsMenuItemVisible = await isVisibleWithin(settingsItem, 3000);
       console.log(`  Settings menu item visible: ${results.settingsMenuItemVisible}`);
       await takeScreenshot(page, '03_settings_menu_item');
     }
 
-    // ========== STEP 4: Open Settings Modal ==========
+    // ========== STEP 4: Open the Settings Page ==========
     console.log('\n' + '─'.repeat(50));
-    console.log('STEP 4: Open Settings Modal');
+    console.log('STEP 4: Open the Settings Page');
     console.log('─'.repeat(50));
 
     if (results.settingsMenuItemVisible) {
-      results.modalOpens = await clickSettingsMenuItem(page);
-      await takeScreenshot(page, '04_settings_modal_open');
+      results.pageOpens = await clickSettingsMenuItem(page);
+      await takeScreenshot(page, '04_settings_page_open');
     }
 
-    // ========== STEP 5: Verify Modal Structure ==========
+    // ========== STEP 5: Verify Page Structure ==========
     console.log('\n' + '─'.repeat(50));
-    console.log('STEP 5: Verify Modal Structure');
+    console.log('STEP 5: Verify Page Structure');
     console.log('─'.repeat(50));
 
-    if (results.modalOpens) {
-      const structure = await verifyModalStructure(page);
+    if (results.pageOpens) {
+      const structure = await verifyPageStructure(page);
       results.titleVisible = structure.title;
-      results.descriptionVisible = structure.description;
-      results.tabsVisible = structure.tabs;
+      results.noDialog = structure.noDialog;
+      results.listVisible = structure.list;
 
-      await takeScreenshot(page, '05_modal_structure');
+      await takeScreenshot(page, '05_page_structure');
     }
 
-    // ========== STEP 6: Test Tab Switching ==========
+    // ========== STEP 6: Go To Each Section ==========
     console.log('\n' + '─'.repeat(50));
-    console.log('STEP 6: Test Tab Switching');
+    console.log('STEP 6: Go To Each Section');
     console.log('─'.repeat(50));
 
-    if (results.tabsVisible) {
-      const tabResults = await testTabSwitching(page);
-      // "reachable" = it activated, OR it is deliberately disabled (Connections and
-      // Permissions require an active workspace connection). Both are correct
-      // behaviour; only a tab that is enabled and still will not activate is a bug.
-      results.generalTabWorks = tabResults.general.works || tabResults.general.disabled;
-      results.connectionsTabWorks = tabResults.connections.works || tabResults.connections.disabled;
-      results.appearanceTabWorks = tabResults.appearance.works || tabResults.appearance.disabled;
-      results.privacyTabWorks = tabResults.privacy.works || tabResults.privacy.disabled;
-      results.permissionsTabWorks = tabResults.permissions.works || tabResults.permissions.disabled;
+    if (results.listVisible) {
+      console.log('\n=== Going To Each Section ===');
+      const opened: Record<string, { works: boolean; hasContent: boolean }> = {};
+      for (const section of OWN_SECTIONS) opened[section.id] = await openSection(page, section);
 
-      results.generalTabHasContent = tabResults.general.hasContent;
-      results.connectionsTabHasContent = tabResults.connections.hasContent;
-      results.appearanceTabHasContent = tabResults.appearance.hasContent;
-      results.privacyTabHasContent = tabResults.privacy.hasContent;
-      results.permissionsTabHasContent = tabResults.permissions.hasContent;
+      results.profileSectionWorks = opened.profile.works;
+      results.appearanceSectionWorks = opened.appearance.works;
+      results.notificationsSectionWorks = opened.notifications.works;
+      results.privacySectionWorks = opened.privacy.works;
+      results.securitySectionWorks = opened.security.works;
+      results.advancedSectionWorks = opened.advanced.works;
 
-      await takeScreenshot(page, '06_tabs_tested');
+      results.profileSectionHasContent = opened.profile.hasContent;
+      results.appearanceSectionHasContent = opened.appearance.hasContent;
+      results.notificationsSectionHasContent = opened.notifications.hasContent;
+      results.privacySectionHasContent = opened.privacy.hasContent;
+      results.securitySectionHasContent = opened.security.hasContent;
+      results.advancedSectionHasContent = opened.advanced.hasContent;
+
+      await takeScreenshot(page, '06_sections_tested');
     }
 
-    // ========== STEP 7: Close Modal ==========
+    // ========== STEP 7: Leave Settings ==========
     console.log('\n' + '─'.repeat(50));
-    console.log('STEP 7: Close Settings Modal');
+    console.log('STEP 7: Leave Settings');
     console.log('─'.repeat(50));
 
-    if (results.modalOpens) {
-      results.modalCloses = await closeSettingsModal(page);
-      await takeScreenshot(page, '07_modal_closed');
+    if (results.pageOpens) {
+      results.leavesSettings = await leaveSettingsPage(page);
+      await takeScreenshot(page, '07_left_settings');
     }
 
     // Final screenshot
-    await takeScreenshot(page, 'FINAL_settings_modal');
+    await takeScreenshot(page, 'FINAL_settings_page');
 
     // ========== RESULTS ==========
     console.log('\n' + '='.repeat(60));
     console.log('TEST RESULTS');
     console.log('='.repeat(60));
 
-    // Gate on what this spec is FOR. It previously passed on
-    // `accountCreated && userDropdownOpens` alone, so a Settings Modal Test would
-    // report PASSED with the modal broken, every tab dead and the close button
-    // gone — the other 16 results were printed and thrown away.
+    // Gate on what this spec is FOR. It once passed on
+    // `accountCreated && userDropdownOpens` alone, so a Settings test would
+    // report PASSED with Settings broken and every section dead.
     //
-    // Tab *content* is deliberately not gated: some tabs render conditionally on
-    // permissions, so "has content" is genuinely informational. Whether each tab
-    // is reachable is not.
+    // Section *content* is deliberately not gated: some sections draw
+    // conditionally on permissions and on the agent, so "has content" is
+    // informational. Whether each section is reachable is not.
     const criticalResults = [
       results.accountCreated,
       results.userDropdownOpens,
       results.settingsMenuItemVisible,
-      results.modalOpens,
+      results.pageOpens,
       results.titleVisible,
-      results.tabsVisible,
-      results.generalTabWorks,
-      results.connectionsTabWorks,
-      results.appearanceTabWorks,
-      results.privacyTabWorks,
-      results.permissionsTabWorks,
-      results.modalCloses,
+      results.noDialog,
+      results.listVisible,
+      results.profileSectionWorks,
+      results.appearanceSectionWorks,
+      results.notificationsSectionWorks,
+      results.privacySectionWorks,
+      results.securitySectionWorks,
+      results.advancedSectionWorks,
+      results.leavesSettings,
     ];
     const corePassed = criticalResults.every(Boolean);
 
@@ -468,29 +425,31 @@ async function runTest(): Promise<boolean> {
     console.log('\nOpening Settings:');
     console.log(`  User Dropdown Opens:      ${results.userDropdownOpens ? 'PASS' : 'FAIL'}`);
     console.log(`  Settings Menu Item:       ${results.settingsMenuItemVisible ? 'PASS' : 'CHECK'}`);
-    console.log(`  Modal Opens:              ${results.modalOpens ? 'PASS' : 'CHECK'}`);
+    console.log(`  Page Opens:               ${results.pageOpens ? 'PASS' : 'CHECK'}`);
 
-    console.log('\nModal Structure:');
-    console.log(`  Title Visible:            ${results.titleVisible ? 'PASS' : 'CHECK'}`);
-    console.log(`  Description Visible:      ${results.descriptionVisible ? 'PASS' : 'CHECK'}`);
-    console.log(`  Tabs Visible:             ${results.tabsVisible ? 'PASS' : 'CHECK'}`);
+    console.log('\nPage Structure:');
+    console.log(`  Title Names The Section:  ${results.titleVisible ? 'PASS' : 'CHECK'}`);
+    console.log(`  No Dialog:                ${results.noDialog ? 'PASS' : 'CHECK'}`);
+    console.log(`  List Of Sections:         ${results.listVisible ? 'PASS' : 'CHECK'}`);
 
-    console.log('\nTab Switching:');
-    console.log(`  General Tab:              ${results.generalTabWorks ? 'PASS' : 'CHECK'}`);
-    console.log(`  Connections Tab:          ${results.connectionsTabWorks ? 'PASS' : 'CHECK'}`);
-    console.log(`  Appearance Tab:           ${results.appearanceTabWorks ? 'PASS' : 'CHECK'}`);
-    console.log(`  Privacy Tab:              ${results.privacyTabWorks ? 'PASS' : 'CHECK'}`);
-    console.log(`  Permissions Tab:          ${results.permissionsTabWorks ? 'PASS' : 'CHECK'}`);
+    console.log('\nSections:');
+    console.log(`  Profile:                  ${results.profileSectionWorks ? 'PASS' : 'CHECK'}`);
+    console.log(`  Appearance:               ${results.appearanceSectionWorks ? 'PASS' : 'CHECK'}`);
+    console.log(`  Notifications:            ${results.notificationsSectionWorks ? 'PASS' : 'CHECK'}`);
+    console.log(`  Privacy:                  ${results.privacySectionWorks ? 'PASS' : 'CHECK'}`);
+    console.log(`  Sign-in and devices:      ${results.securitySectionWorks ? 'PASS' : 'CHECK'}`);
+    console.log(`  Advanced:                 ${results.advancedSectionWorks ? 'PASS' : 'CHECK'}`);
 
-    console.log('\nTab Content:');
-    console.log(`  General Has Content:      ${results.generalTabHasContent ? 'PASS' : 'CHECK'}`);
-    console.log(`  Connections Has Content:  ${results.connectionsTabHasContent ? 'PASS' : 'CHECK'}`);
-    console.log(`  Appearance Has Content:   ${results.appearanceTabHasContent ? 'PASS' : 'CHECK'}`);
-    console.log(`  Privacy Has Content:      ${results.privacyTabHasContent ? 'PASS' : 'CHECK'}`);
-    console.log(`  Permissions Has Content:  ${results.permissionsTabHasContent ? 'PASS' : 'CHECK'}`);
+    console.log('\nSection Content:');
+    console.log(`  Profile Has Content:      ${results.profileSectionHasContent ? 'PASS' : 'CHECK'}`);
+    console.log(`  Appearance Has Content:   ${results.appearanceSectionHasContent ? 'PASS' : 'CHECK'}`);
+    console.log(`  Notifications Has Content:${results.notificationsSectionHasContent ? 'PASS' : 'CHECK'}`);
+    console.log(`  Privacy Has Content:      ${results.privacySectionHasContent ? 'PASS' : 'CHECK'}`);
+    console.log(`  Security Has Content:     ${results.securitySectionHasContent ? 'PASS' : 'CHECK'}`);
+    console.log(`  Advanced Has Content:     ${results.advancedSectionHasContent ? 'PASS' : 'CHECK'}`);
 
-    console.log('\nClose Functionality:');
-    console.log(`  Modal Closes:             ${results.modalCloses ? 'PASS' : 'CHECK'}`);
+    console.log('\nLeaving:');
+    console.log(`  Leaves Settings:          ${results.leavesSettings ? 'PASS' : 'CHECK'}`);
 
     harness.finalize(corePassed, results);
 

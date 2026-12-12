@@ -157,7 +157,7 @@ export class WorkspaceServerV2 extends TenantObjectCalls(DurableObject) {
 
   /** The running node, started now if it is not. */
   async #running() {
-    if (this.exit !== null) throw new Error(`node exited: ${this.exit}`);
+    if (this.exit !== null) throw new Error(`workspace server exited: ${this.exit}`);
     if (!this.provisioning.ready()) throw new Error("this workspace has not been provisioned");
     if (this.server === null) {
       await this.provisioning.markStarted();
@@ -206,7 +206,7 @@ export class WorkspaceServerV2 extends TenantObjectCalls(DurableObject) {
     if (!isWebSocketUpgrade(request)) return upgradeRequired();
     const foreign = socketOriginRefused(request, config(this.env));
     if (foreign) return foreign;
-    if (this.exit !== null) return new Response(`node exited: ${this.exit}`, { status: 503 });
+    if (this.exit !== null) return new Response(`workspace server exited: ${this.exit}`, { status: 503 });
     if (!this.provisioning.ready()) return new Response("this workspace has not been provisioned", { status: 503 });
     this.signIn.serving(tenantFor(new URL(request.url), config(this.env)));
     const limits = enforcedEntitlements(this.provisioning.summary().entitlements);

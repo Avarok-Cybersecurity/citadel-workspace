@@ -45,7 +45,7 @@ const LEAVES_THE_EDITOR: string[] = [
  * mayLeaveEditor call are in LEAVES_THE_EDITOR instead.
  */
 const NAVIGATES_ONLY_THROUGH_THE_GUARD: string[] = [
-  'components/office/OfficeLayout.tsx',
+  // OfficeLayout left this list when its Messages button did: the space's bar navigates nowhere now.
   'components/notification/NotificationCenter.tsx',
   'components/layout/sidebar/GroupConversationRow.tsx',
   'components/layout/sidebar/MembersSectionModals.tsx',

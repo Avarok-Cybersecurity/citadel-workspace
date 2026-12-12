@@ -15,7 +15,7 @@ import { MoreVertical } from 'lucide-react';
 import { PAUSE_COPY, pauseExplanation } from '@/lib/p2p-pause/pause-copy';
 import type { PauseView } from '@/components/p2p/hooks/use-peer-pause';
 import { cn } from '@/lib/utils';
-import { ACTIONS_BOX, ACTIONS_ICON } from './sidebar-row-layout';
+import { ACTIONS_BOX, ACTIONS_ICON, ACTIONS_PLACE, QUIET_CONTROL } from './sidebar-row-layout';
 
 export interface PeerRowPause {
   status: PauseView;
@@ -50,7 +50,7 @@ export function PeerRowPauseMenu({ displayName, pause }: { displayName: string; 
           type="button"
           aria-label={`Connection options for ${displayName}`}
           data-testid={`peer-row-menu-${displayName}`}
-          className={cn(ACTIONS_BOX, 'absolute right-0 top-1/2 flex -translate-y-1/2 items-center justify-center rounded text-foreground hover:bg-surface')}
+          className={cn(QUIET_CONTROL, ACTIONS_BOX, ACTIONS_PLACE)}
         >
           <MoreVertical className={ACTIONS_ICON} aria-hidden="true" />
         </button>

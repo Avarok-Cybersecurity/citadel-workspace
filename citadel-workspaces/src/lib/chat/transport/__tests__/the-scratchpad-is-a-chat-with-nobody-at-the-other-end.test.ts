@@ -7,6 +7,8 @@
  * it; the real one needs a WASM client), the agent's LocalDB (a Map), and the websocket service's
  * byte send, whose spy is the evidence that a scratchpad document sends nothing.
  */
+import { memoryTabMemory } from '@/lib/chat/tab-memory/__tests__/doubles/memory-tab-memory';
+import type { LinkCard } from '@/lib/chat/link-card/link-card';
 import { memoryRecentStore } from '@/lib/chat/recent/__tests__/doubles/memory-recent-store';
 import { describe, it, expect, afterEach, vi, type MockInstance } from 'vitest';
 import type { SharedFile } from '@/lib/chat/attachments/shared-file';
@@ -44,7 +46,7 @@ function world(): { transport: ChatTransport; sent: Sent[] } {
     // jsdom's File has no arrayBuffer(); the bytes the picker would hand over, by name.
     readFile: async (file: File) => picked.get(file.name) ?? new Uint8Array(),
     sendGate: scratchpadGate(ME),
-    recent: memoryRecentStore((): number => 0),
+    recent: memoryRecentStore((): number => 0), tabMemory: memoryTabMemory(),
   });
   return { transport, sent };
 }
@@ -55,7 +57,7 @@ describe('the scratchpad transport', () => {
   it('is titled as a scratchpad and has no presence, typing, settings, read receipts or ticks', () => {
     const { transport } = world();
     expect(transport.kind).toBe('scratchpad');
-    expect(transport.counterpart).toEqual({ name: 'Scratchpad', username: null, greeting: 'Your private scratchpad — notes, drafts and documents only you can see.', emptyHeading: null });
+    expect(transport.counterpart).toEqual({ name: 'Scratchpad', username: null, greeting: 'Your private scratchpad: notes, drafts and documents only you can see.', emptyHeading: null });
     expect([transport.status, transport.settings]).toEqual([null, null]);
     expect(transport.features).toMatchObject({ typing: false, presence: false, settings: false, readReceipts: false, deliveryTicks: false, securityLevel: false });
     expect(transport.features).toMatchObject({ markdown: true, revise: true, reactions: true, files: true, documents: true });
@@ -63,10 +65,17 @@ describe('the scratchpad transport', () => {
 
   it('writes notes, edits and documents to the account\'s own conversation', async () => {
     const { transport, sent } = world();
-    await transport.send.text({ content: 'buy oat milk', messageType: 'text', reply_to: null, onRecorded: () => undefined });
+    await transport.send.text({ content: 'buy oat milk', messageType: 'text', reply_to: null, card: null, onRecorded: () => undefined });
     await transport.documents?.invite({ docId: 'd1', title: 'Plan', onRecorded: () => undefined });
     expect(sent.map((s: Sent) => [s.to, s.content, s.options?.messageType])).toEqual([[ME, 'buy oat milk', 'text'], [ME, 'Created live document: Plan', 'live_document']]);
     expect(transport.documents?.sharedWith).toBe('Only you can see this document');
+  });
+
+  it('hands a link\'s card on with its message', async () => {
+    const { transport, sent } = world();
+    const card: LinkCard = { url: 'https://example.com/', title: 'A page', siteName: null, picture: null };
+    await transport.send.text({ content: 'https://example.com/', messageType: 'text', reply_to: null, card, onRecorded: () => undefined });
+    expect(sent.map((s: Sent) => s.options?.linkCard)).toEqual([card]);
   });
 
   it('keeps a file on this device and notes it, then reads the same bytes back', async () => {

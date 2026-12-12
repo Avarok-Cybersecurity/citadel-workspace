@@ -9,15 +9,15 @@ use async_trait::async_trait;
 use citadel_internal_service_types::{AccountRecordKey, LeaseHolder::*, WriterLease};
 use parking_lot::Mutex;
 
-const ALICE: AccountRecordKey = AccountRecordKey::Account { cid: 7 };
+pub(super) const ALICE: AccountRecordKey = AccountRecordKey::Account { cid: 7 };
 const ALICE_SESSION: AccountRecordKey = AccountRecordKey::KeptSession { cid: 7 };
 const VAULT: AccountRecordKey = AccountRecordKey::RevfsVault;
 /// A vault the importing side cannot take (kernel_side's port refuses one that is not whole keys).
 const UNREADABLE_VAULT: &[u8] = b"unreadable vault";
-const TTL: u64 = 15_000;
+pub(super) const TTL: u64 = 15_000;
 
 #[derive(Default)]
-struct MapPort(Mutex<Stored>, Mutex<Vec<AccountRecordKey>>);
+pub(super) struct MapPort(Mutex<Stored>, Mutex<Vec<AccountRecordKey>>);
 
 #[async_trait]
 impl RecordPort for MapPort {
@@ -45,7 +45,7 @@ impl RecordPort for MapPort {
     }
 }
 
-fn side(me: LeaseHolder) -> (HandoverSide, Arc<MapPort>) {
+pub(super) fn side(me: LeaseHolder) -> (HandoverSide, Arc<MapPort>) {
     let port = Arc::new(MapPort::default());
     let side = HandoverSide {
         me,
@@ -55,11 +55,11 @@ fn side(me: LeaseHolder) -> (HandoverSide, Arc<MapPort>) {
     (side, port)
 }
 
-fn put(port: &MapPort, key: AccountRecordKey, bytes: &[u8]) {
+pub(super) fn put(port: &MapPort, key: AccountRecordKey, bytes: &[u8]) {
     let _ = port.0.lock().insert(key, bytes.to_vec());
 }
 
-fn held(port: &MapPort, key: AccountRecordKey) -> Option<Vec<u8>> {
+pub(super) fn held(port: &MapPort, key: AccountRecordKey) -> Option<Vec<u8>> {
     port.0.lock().get(&key).cloned()
 }
 
@@ -76,7 +76,7 @@ async fn the_browser_hands_over_and_the_agent_mirrors_back() {
         .import(handed, LeaseIntent::TakeLease { ttl_ms: TTL }, 2_000)
         .await
         .unwrap();
-    assert_eq!((lease.holder, lease.generation), (InstalledAgent, 2));
+    assert_eq!((lease.holder, lease.generation), (InstalledAgent, 2_001));
     assert_eq!(written, vec![ALICE, ALICE_SESSION]);
 
     put(

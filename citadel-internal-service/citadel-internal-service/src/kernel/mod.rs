@@ -54,18 +54,23 @@ pub(crate) mod held_transfers;
 pub mod identity;
 pub(crate) mod ilm;
 mod inbound_connect;
+pub(crate) mod kept_files;
+pub(crate) mod kept_messages;
 pub mod kept_sessions;
+pub(crate) mod link_preview;
 pub(crate) mod media;
 pub mod multipath;
 pub(crate) mod peer_path;
 pub(crate) mod peer_paths;
 pub(crate) mod peer_session_passwords;
 pub(crate) mod pending_group_invites;
+pub(crate) mod pending_requests;
 pub(crate) mod picked_files;
 pub(crate) mod pulled_files;
 pub(crate) mod pulled_reads;
 pub(crate) mod received_files;
 pub(crate) mod received_reads;
+mod received_record;
 pub(crate) mod reconnect;
 pub(crate) mod recovery_domain;
 pub(crate) mod reminders;
@@ -78,6 +83,7 @@ pub(crate) mod account_server;
 pub(crate) mod attach_tokens;
 #[cfg(any(test, target_arch = "wasm32"))]
 pub mod browser_records;
+pub(crate) mod files;
 mod hosted_records;
 pub mod mailbox_keys;
 pub(crate) mod membership;
@@ -182,6 +188,12 @@ pub struct CitadelWorkspaceService<T, R: Ratchet> {
     pub(crate) key_challenges: Arc<sign_in::key_relay::KeyChallenges>,
     /// Where browser uploads are written before they are sent (requests/file/transfer_root.rs).
     pub(crate) browser_transfers: BrowserTransferRoot,
+    /// The file a page is moving here from its browser (kernel/kept_files).
+    #[cfg(not(target_arch = "wasm32"))]
+    pub(crate) taking: Arc<kept_files::take::Slot>,
+    /// The conversation it is moving here (kernel/kept_messages).
+    #[cfg(not(target_arch = "wasm32"))]
+    pub(crate) gathering: Arc<kept_messages::take::Slot>,
     /// How a received file is opened or shown in the system file manager
     /// (requests/file/os_launcher.rs). The binary states it; there is no default.
     pub(crate) os_launcher: Arc<dyn OsLauncher>,
@@ -195,6 +207,9 @@ pub struct CitadelWorkspaceService<T, R: Ratchet> {
     pub(crate) telemetry: Option<Arc<crate::telemetry::TelemetryUplink>>,
     /// Citadel apps: host egress, `local` storage, the internal-HTTP relay (kernel/apps).
     pub(crate) apps: Arc<apps::AppsHost>,
+    /// What reads a linked page for its preview (kernel/link_preview); `None` until the agent
+    /// binary configures outbound requests (`with_app_net`), and always in a page.
+    pub(crate) link_previews: Option<Arc<dyn link_preview::PreviewLinks>>,
     /// The portable identity, when the binary configured its ports (kernel/identity).
     pub(crate) identity: Option<Arc<identity::IdentityHost>>,
     /// How apps' `citadel.session` servers are discovered, when the binary configured it
@@ -253,11 +268,16 @@ impl<T, R: Ratchet> Clone for CitadelWorkspaceService<T, R> {
             updates: self.updates.clone(),
             key_challenges: self.key_challenges.clone(),
             browser_transfers: self.browser_transfers.clone(),
+            #[cfg(not(target_arch = "wasm32"))]
+            taking: self.taking.clone(),
+            #[cfg(not(target_arch = "wasm32"))]
+            gathering: self.gathering.clone(),
             os_launcher: self.os_launcher.clone(),
             server_certificate: self.server_certificate,
             server_frames: self.server_frames.clone(),
             telemetry: self.telemetry.clone(),
             apps: self.apps.clone(),
+            link_previews: self.link_previews.clone(),
             identity: self.identity.clone(),
             app_sessions: self.app_sessions.clone(),
             messengers: self.messengers.clone(),
@@ -316,6 +336,10 @@ impl<T: IOInterface, R: Ratchet> CitadelWorkspaceService<T, R> {
             updates: Default::default(),
             key_challenges: Default::default(),
             browser_transfers,
+            #[cfg(not(target_arch = "wasm32"))]
+            taking: Arc::default(),
+            #[cfg(not(target_arch = "wasm32"))]
+            gathering: Arc::default(),
             os_launcher,
             server_certificate,
             server_frames: Arc::new(multipath::ServerFrameRoutes::new(
@@ -323,6 +347,7 @@ impl<T: IOInterface, R: Ratchet> CitadelWorkspaceService<T, R> {
             )),
             telemetry: None,
             apps: Default::default(),
+            link_previews: None,
             identity: None,
             app_sessions: None,
             messengers: None,
@@ -361,7 +386,8 @@ impl<T: IOInterface, R: Ratchet> CitadelWorkspaceService<T, R> {
         self
     }
 
-    /// Answer apps' host egress (`AppFetch`) under `config` (kernel/apps/net), asking each
+    /// Make outbound requests under `config`: link previews (kernel/link_preview), and apps'
+    /// host egress (`AppFetch`, kernel/apps/net), asking each
     /// session's server what an install may reach in `authority`'s encoding. A service that
     /// never calls this, or calls it with no page origin, refuses every `AppFetch` as
     /// `NotConfigured`. Native only: the in-page agent's egress is the page's own `fetch`.
@@ -371,6 +397,8 @@ impl<T: IOInterface, R: Ratchet> CitadelWorkspaceService<T, R> {
         config: apps::AppNetConfig,
         authority: Arc<dyn apps::HostNetAuthority>,
     ) -> Self {
+        self.link_previews = link_preview::LinkPreviews::new(&config, apps::net::system_ports())
+            .map(|previews| Arc::new(previews) as Arc<dyn link_preview::PreviewLinks>);
         self.apps = Arc::new(apps::AppsHost::with_net(config, authority));
         self
     }
@@ -878,6 +906,16 @@ impl<R: Ratchet> Connection<R> {
         self.groups.insert(group_key, group_channel);
     }
 
+    /// The size of the file offered as `object_id`, while the offer is unanswered.
+    fn offered_bytes(&self, peer_cid: u64, object_id: ObjectId) -> Option<u64> {
+        let offers = match self.session_cid() == peer_cid {
+            true => &self.c2s_file_transfer_handlers,
+            false => &self.peers.get(&peer_cid)?.handler_map,
+        };
+        let offer = offers.get(&object_id)?.as_ref()?;
+        Some(offer.metadata.length())
+    }
+
     fn take_file_transfer_handle(
         &mut self,
         peer_cid: u64,
@@ -933,6 +971,7 @@ impl<T: IOInterface + Sync, R: Ratchet> NetKernel<R> for CitadelWorkspaceService
     }
 
     async fn on_start(&self) -> Result<(), NetworkError> {
+        self.was_away().await;
         let this = self.clone();
         let remote = self.remote.clone().ok_or_else(|| {
             NetworkError::msg("Kernel remote not initialized when on_start called")
@@ -975,6 +1014,7 @@ impl<T: IOInterface + Sync, R: Ratchet> NetKernel<R> for CitadelWorkspaceService
                     self.telemetry
                         .as_ref()
                         .is_some_and(|uplink| uplink.takes_browser_console()),
+                    self.link_previews.is_some(),
                 );
             }
             Ok(())
@@ -1033,6 +1073,12 @@ impl<T: IOInterface + Sync, R: Ratchet> NetKernel<R> for CitadelWorkspaceService
         };
 
         let sweeper = conversations::retention::sweeper(self.clone());
+        let accounts = remote_for_closure
+            .account_manager()
+            .get_persistence_handler();
+        if let Err(err) = pairing::set_aside::put_back_all(accounts).await {
+            error!(target: "citadel", "[Devices] What a pairing set aside was not put back: {err}");
+        }
         kept_sessions::restore_kept_sessions(self);
 
         let res = tokio::select! {

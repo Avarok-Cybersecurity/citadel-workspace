@@ -1,0 +1,76 @@
+/**
+ * What each section of Settings shows: the components that were the pop-up's tabs and the
+ * workspace's dialogs, arranged under the section they belong to. Nothing here holds a setting;
+ * each row reads and writes where it always did.
+ */
+import { lazy, type ComponentType, type LazyExoticComponent } from 'react';
+import type { SettingsSection } from '@/lib/settings/sections';
+import { AdvancedSettingsTab } from '../AdvancedSettingsTab';
+import { AgentUpdateRow } from '../AgentUpdateRow';
+import { AppearanceSettingsTab } from '../AppearanceSettingsTab';
+import { CallSoundsRow } from '../CallSoundsRow';
+import { ConnectionsSettingsTab } from '../ConnectionsSettingsTab';
+import { NotificationsSettingsTab } from '../NotificationsSettingsTab';
+import { PermissionsSettingsTab } from '../PermissionsSettingsTab';
+import { PrivacySettingsTab } from '../PrivacySettingsTab';
+import { ProfileSettings } from '../ProfileSettings';
+import { SecuritySettingsTab } from '../SecuritySettingsTab';
+
+export interface PanelProps {
+  /** False on the first screen: rows that ask the workspace's server are left out. */
+  signedIn: boolean;
+}
+
+/** Profile: who you are here, then what your role lets you do. */
+function ProfilePanel(): JSX.Element {
+  return <><ProfileSettings /><PermissionsSettingsTab /></>;
+}
+function NotificationsPanel(): JSX.Element {
+  return <><CallSoundsRow /><NotificationsSettingsTab /></>;
+}
+/** Privacy, with who may connect to you beside who may see you. */
+function PrivacyPanel({ signedIn }: PanelProps): JSX.Element {
+  return <><PrivacySettingsTab />{signedIn && <ConnectionsSettingsTab />}</>;
+}
+function AdvancedPanel(): JSX.Element {
+  return <><AdvancedSettingsTab /><AgentUpdateRow /></>;
+}
+
+// The workspace's sections load when opened: most people never see them.
+type Later = LazyExoticComponent<ComponentType>;
+const General: Later = lazy(() => import('@/components/admin/workspace-settings/WorkspaceGeneralSettings').then((m) => ({ default: m.WorkspaceGeneralSettings })));
+const Members: Later = lazy(() => import('@/components/members/MembersAndRoles').then((m) => ({ default: m.MembersAndRoles })));
+const Apps: Later = lazy(() => import('./AppsSection').then((m) => ({ default: m.AppsSection })));
+const Billing: Later = lazy(() => import('./BillingSection').then((m) => ({ default: m.BillingSection })));
+
+/** The open section's controls. */
+export function SectionPanel({ section, signedIn }: PanelProps & { section: SettingsSection }): JSX.Element {
+  switch (section) {
+    case 'profile': return <ProfilePanel />;
+    case 'appearance': return <AppearanceSettingsTab />;
+    case 'notifications': return <NotificationsPanel />;
+    case 'privacy': return <PrivacyPanel signedIn={signedIn} />;
+    case 'security': return <SecuritySettingsTab />;
+    case 'advanced': return <AdvancedPanel />;
+    case 'general': return <General />;
+    case 'members': return <Members />;
+    case 'apps': return <Apps />;
+    case 'billing': return <Billing />;
+  }
+}
+
+/** One sentence under each section's name. */
+export function sectionSummary(section: SettingsSection, workspaceName: string): string {
+  switch (section) {
+    case 'profile': return 'Your picture, email and job title are visible to members of this workspace. Clear a field to remove it.';
+    case 'appearance': return 'How Citadel looks on this device. What you read and write is never see-through.';
+    case 'notifications': return 'What may tell you something, and how.';
+    case 'privacy': return 'What other people can see about you, and who may connect with you.';
+    case 'security': return 'How you sign in, the devices you sign in on, and what this device keeps.';
+    case 'advanced': return 'For this device: updates to the local agent, and internals.';
+    case 'general': return `The name, icon and rules of ${workspaceName}. Every member sees the name and icon.`;
+    case 'members': return `Everyone in ${workspaceName}. A role sets what someone can do everywhere; a space can add to it.`;
+    case 'apps': return `Apps add tabs and tools to ${workspaceName}.`;
+    case 'billing': return `The plan ${workspaceName} is on.`;
+  }
+}

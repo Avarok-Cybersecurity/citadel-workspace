@@ -1,26 +1,17 @@
 /**
- * The actions at the top of the members list.
+ * What the members list's heading offers: one quiet button opening every way to bring somebody in.
  *
- * There was one, and it was the wrong one to have alone: "find people already
- * in this workspace". The product had no answer at all to "get somebody into
- * this workspace" — no invite link, no share surface, no copy button — so the
- * first person to set one up, wanting their teammate in, found nothing.
- *
- * Then a third: "Add member". `MemberManagementModal mode="add"` had a form, a
- * handler and a server command behind it, and no button anywhere opened it —
- * the only way to admit someone by name was a modal nothing could reach. It is
- * disabled, with the reason, when the server is known to refuse (AddUsers), not
- * hidden: a control that vanishes tells nobody that the permission exists.
- *
- * Its glyph is a person-with-check, not a second person-plus: the discovery
- * button keeps `UserPlus`, which the P2P registration specs locate it by.
+ * Three actions, each once missing: the invite link, adding somebody by username, and finding people
+ * who are already here. They stood side by side, three like icons in the loudest colour on the
+ * sidebar; in a menu each has its words. "Add by username" stays in it, disabled and with the reason,
+ * when the server is known to refuse (AddUsers): a control that vanishes tells nobody that the
+ * permission exists.
  */
-
-import { Share2, UserCheck, UserPlus } from 'lucide-react';
-import { Button } from '@/components/ui/button';
+import { Search, Share2, UserCheck, UserPlus, type LucideIcon } from 'lucide-react';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { usePermission } from '@/hooks/use-permission';
 import { addMemberBlockedReason } from './add-member-gate';
-import { BlockedReason } from '@/components/shared/BlockedReason';
+import { ACTIONS_ICON, HEADING_CONTROL } from './sidebar-row-layout';
 
 interface MembersHeaderActionsProps {
   onDiscover: () => void;
@@ -30,52 +21,42 @@ interface MembersHeaderActionsProps {
   domainId: string;
 }
 
-const ACTION_CLASS: "h-6 w-6 text-primary-accent hover:bg-primary-accent/15 hover:text-foreground disabled:opacity-40" =
-  'h-6 w-6 text-primary-accent hover:bg-primary-accent/15 hover:text-foreground disabled:opacity-40';
+const LABEL: string = 'Invite or add people';
 
-const ADD_MEMBER_LABEL: string = 'Add a member by username';
+interface ActionRowProps {
+  icon: LucideIcon;
+  words: string;
+  testId: string;
+  blockedReason?: string | null;
+  onSelect: () => void;
+}
 
-export function MembersHeaderActions({
-  onDiscover, onInvite, onAddMember, domainId,
-}: MembersHeaderActionsProps): JSX.Element {
+function ActionRow({ icon: Icon, words, testId, blockedReason = null, onSelect }: ActionRowProps): JSX.Element {
+  return (
+    <DropdownMenuItem className="gap-[10px]" disabled={blockedReason !== null} onSelect={onSelect} data-testid={testId}>
+      <Icon className="h-[16px] w-[16px] shrink-0" aria-hidden="true" />
+      <span className="min-w-0">
+        {words}
+        {blockedReason !== null && <span className="block max-w-[15rem] text-xs">{blockedReason}</span>}
+      </span>
+    </DropdownMenuItem>
+  );
+}
+
+export function MembersHeaderActions({ onDiscover, onInvite, onAddMember, domainId }: MembersHeaderActionsProps): JSX.Element {
   const blockedReason: string | null = addMemberBlockedReason(usePermission(domainId, 'AddUsers'));
   return (
-    <div className="flex shrink-0 items-center" data-testid="members-header-actions">
-      <Button
-        variant="ghost"
-        size="icon"
-        className={ACTION_CLASS}
-        onClick={onDiscover}
-        data-testid="find-people-button"
-        aria-label="Find people already in this workspace"
-        title="Find people already in this workspace"
-      >
-        <UserPlus className="h-4 w-4" aria-hidden="true" />
-      </Button>
-      <BlockedReason reason={blockedReason}>
-        <Button
-          variant="ghost"
-          size="icon"
-          className={ACTION_CLASS}
-          onClick={onAddMember}
-          disabled={blockedReason !== null}
-          data-testid="add-member-button"
-          aria-label={blockedReason === null ? ADD_MEMBER_LABEL : `${ADD_MEMBER_LABEL} (${blockedReason})`}
-          title={blockedReason ?? ADD_MEMBER_LABEL}
-        >
-          <UserCheck className="h-4 w-4" aria-hidden="true" />
-        </Button>
-      </BlockedReason>
-      <Button
-        variant="ghost"
-        size="icon"
-        className={ACTION_CLASS}
-        onClick={onInvite}
-        aria-label="Invite someone to this workspace"
-        title="Invite someone to this workspace"
-      >
-        <Share2 className="h-4 w-4" aria-hidden="true" />
-      </Button>
-    </div>
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <button type="button" className={HEADING_CONTROL} aria-label={LABEL} title={LABEL} data-testid="members-header-actions">
+          <UserPlus className={ACTIONS_ICON} aria-hidden="true" />
+        </button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end">
+        <ActionRow icon={Share2} words="Invite with a link" testId="invite-people-button" onSelect={onInvite} />
+        <ActionRow icon={UserCheck} words="Add a member by username" testId="add-member-button" blockedReason={blockedReason} onSelect={onAddMember} />
+        <ActionRow icon={Search} words="Find people already here" testId="find-people-button" onSelect={onDiscover} />
+      </DropdownMenuContent>
+    </DropdownMenu>
   );
 }

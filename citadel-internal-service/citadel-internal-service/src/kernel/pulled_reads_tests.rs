@@ -6,6 +6,7 @@ fn key(peer_cid: Option<u64>, path: &str) -> PulledKey {
     PulledKey {
         peer_cid,
         virtual_directory: PathBuf::from(path),
+        transfer: None,
     }
 }
 
@@ -18,13 +19,20 @@ fn identity() -> (tempfile::TempDir, FileIdentity) {
     (dir, identity)
 }
 
+fn saved(path: &str, identity: FileIdentity) -> Recorded {
+    Recorded {
+        saved: PathBuf::from(path),
+        identity,
+        transfer: None,
+    }
+}
+
 fn recorded(now: Instant) -> (PulledReads, tempfile::TempDir) {
     let (dir, identity) = identity();
     let mut reads = PulledReads::new(MAX_PICKED_FILES);
     reads.record(
         key(Some(9), "/shared/a.docx"),
-        PathBuf::from("/data/transfers/9/a.docx"),
-        identity,
+        saved("/data/transfers/9/a.docx", identity),
         Retention::PullWindow,
         now,
     );
@@ -49,7 +57,7 @@ fn a_recorded_pull_is_readable_by_the_name_it_was_pulled_with() {
             now,
         )
         .unwrap();
-    assert_eq!(ticket.saved, PathBuf::from("/data/transfers/9/a.docx"));
+    assert_eq!(ticket.file.saved, PathBuf::from("/data/transfers/9/a.docx"));
 }
 
 #[test]
@@ -146,8 +154,7 @@ fn a_read_from_before_a_re_pull_settles_nothing() {
     let fresh = identify(&dir.path().join("a.docx")).unwrap();
     reads.record(
         k.clone(),
-        PathBuf::from("/data/transfers/9/a (1).docx"),
-        fresh,
+        saved("/data/transfers/9/a (1).docx", fresh),
         Retention::PullWindow,
         now,
     );
@@ -159,7 +166,10 @@ fn a_read_from_before_a_re_pull_settles_nothing() {
     );
     let ticket = reads.begin_read(&k, 0, 10, now).unwrap();
     assert_ne!(ticket.generation, old.generation);
-    assert_eq!(ticket.saved, PathBuf::from("/data/transfers/9/a (1).docx"));
+    assert_eq!(
+        ticket.file.saved,
+        PathBuf::from("/data/transfers/9/a (1).docx")
+    );
 }
 
 #[test]
@@ -171,8 +181,7 @@ fn the_table_is_bounded() {
         let at = now + Duration::from_millis(i as u64);
         reads.record(
             key(None, &format!("/f{i}")),
-            PathBuf::from("/x"),
-            identity.clone(),
+            saved("/x", identity.clone()),
             Retention::PullWindow,
             at,
         );
@@ -204,9 +213,10 @@ fn a_chunk_past_the_end_is_refused() {
 }
 
 #[test]
-fn a_file_over_the_limit_is_refused_before_any_bytes() {
-    assert!(plan_chunk(MAX_BROWSER_TRANSFER_TOTAL_BYTES + 1, 0, 1).is_err());
-    assert_eq!(plan_chunk(MAX_BROWSER_TRANSFER_TOTAL_BYTES, 0, 1), Ok(1));
+fn a_file_of_any_size_is_read_a_chunk_at_a_time() {
+    const FOUR_TB: u64 = 4 << 40;
+    assert_eq!(plan_chunk(FOUR_TB, 0, 4), Ok(4));
+    assert_eq!(plan_chunk(FOUR_TB, FOUR_TB - 3, 4), Ok(3));
 }
 
 #[test]
@@ -217,8 +227,7 @@ fn an_accepted_chat_file_outlives_the_pull_window() {
     let received = key(Some(9), "/data/transfers/9/photo.png");
     reads.record(
         received.clone(),
-        PathBuf::from("/data/transfers/9/photo.png"),
-        identity,
+        saved("/data/transfers/9/photo.png", identity),
         Retention::Session,
         now,
     );
@@ -227,11 +236,24 @@ fn an_accepted_chat_file_outlives_the_pull_window() {
     let (_other_dir, other) = self::identity();
     reads.record(
         key(None, "/f"),
-        PathBuf::from("/x"),
-        other,
+        saved("/x", other),
         Retention::PullWindow,
         later,
     );
     let ticket = reads.begin_read(&received, 0, 10, later);
     assert!(ticket.is_ok(), "{ticket:?}");
+}
+
+#[test]
+fn a_file_is_the_one_its_transfer_brought_as_far_as_both_are_known() {
+    let (_dir, identity) = identity();
+    let by = |transfer| Recorded {
+        transfer,
+        ..saved("/t/9/photo.png", identity.clone())
+    };
+    let (first, second) = (Some(ObjectId(1)), Some(ObjectId(2)));
+    assert!(by(first).came_by(first));
+    assert!(!by(second).came_by(first));
+    // A record of an older agent, and a page that does not say.
+    assert!(by(None).came_by(first) && by(first).came_by(None));
 }

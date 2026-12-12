@@ -24,6 +24,7 @@ export function ChatTabs({ nodeId, chatChannelId, contentView }: { nodeId: strin
     nodeMetadata: undefined,
     workspaceMetadata: NO_DEFAULT_APP_TABS, here: INSTALLS_UNKNOWN,
     writer: REFUSING_WRITER,
+    memory: null,
   });
   return (
     <NodeTabs

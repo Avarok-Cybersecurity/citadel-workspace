@@ -9,6 +9,13 @@ import { isVisibleWithin } from './utils.js';
 export const ADMIN_ROLE_BUDGET_MS: number = Number(process.env.ADMIN_ROLE_BUDGET_MS ?? 45_000);
 
 /**
+ * The top bar's mark on an administrator's account button (TopBar.tsx `title`). One copy, because
+ * three did not survive the sentence-case pass: it became "Workspace administrator", every copy still
+ * said "Administrator", and global-setup reported its admin as an ordinary member (CI run 48907270061).
+ */
+export const ADMIN_AVATAR_SELECTOR: string = '[data-testid="user-avatar-button"][title="Workspace administrator"]';
+
+/**
  * Wait for the signed-in user to be SHOWN as admin, and say which of two
  * different things happened if they are not.
  *
@@ -26,7 +33,7 @@ export const ADMIN_ROLE_BUDGET_MS: number = Number(process.env.ADMIN_ROLE_BUDGET
  */
 export async function waitForAdminRole(page: Page, budgetMs: number = ADMIN_ROLE_BUDGET_MS): Promise<boolean> {
   const avatar = page.locator('[data-testid="user-avatar-button"]');
-  const adminAvatar = page.locator('[data-testid="user-avatar-button"][title="Workspace Administrator"]');
+  const adminAvatar = page.locator(ADMIN_AVATAR_SELECTOR);
   const started = Date.now();
   const isAdmin = await isVisibleWithin(adminAvatar, budgetMs);
   const elapsed = Date.now() - started;

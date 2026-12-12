@@ -20,6 +20,8 @@ export interface ReadCursorParams {
   readonly held: () => string | null;
   /** Whether the reader sends read receipts (the privacy setting). */
   readonly sendsReceipts: () => boolean;
+  /** The least time between two writes, asked at each write: a peer group widens it while members are away. */
+  readonly gapMs: () => number;
   readonly write: (uptoMessageId: string) => Promise<void>;
   readonly report: (error: unknown) => void;
 }
@@ -29,7 +31,33 @@ export interface ReadCursor {
   read(): void;
 }
 
-export function readCursor({ clock, newest, held, sendsReceipts, write, report }: ReadCursorParams): ReadCursor {
+export interface WithdrawingParams {
+  /** The paced cursor that reports reading while receipts are on. */
+  readonly paced: ReadCursor;
+  readonly sendsReceipts: () => boolean;
+  /** Whether the others still hold a position of the reader's. */
+  readonly holdsOne: () => boolean;
+  readonly withdraw: () => Promise<void>;
+  readonly report: (error: unknown) => void;
+}
+
+/**
+ * A reader who turned read receipts off after giving a position takes it back, once: otherwise
+ * the position they gave stays where they left it, and the others keep seeing how far they read.
+ */
+export function withdrawingCursor({ paced, sendsReceipts, holdsOne, withdraw, report }: WithdrawingParams): ReadCursor {
+  let withdrawing: boolean = false;
+  return {
+    read: (): void => {
+      if (sendsReceipts()) { paced.read(); return; }
+      if (withdrawing || !holdsOne()) return;
+      withdrawing = true;
+      withdraw().catch(report).finally((): void => { withdrawing = false; });
+    },
+  };
+}
+
+export function readCursor({ clock, newest, held, sendsReceipts, gapMs, write, report }: ReadCursorParams): ReadCursor {
   let lastWrite: number = Number.NEGATIVE_INFINITY;
   let written: string | null = null;
   let trailing: (() => void) | null = null;
@@ -39,9 +67,10 @@ export function readCursor({ clock, newest, held, sendsReceipts, write, report }
     trailing = null;
     const target: string | null = newest();
     if (target === null || target === written || target === held() || !sendsReceipts()) return;
-    if (inFlight || clock.now() - lastWrite < READ_CURSOR_GAP_MS) {
+    const gap: number = gapMs();
+    if (inFlight || clock.now() - lastWrite < gap) {
       // A slow write is waited out a whole gap at a time, never polled.
-      const wait: number = inFlight ? READ_CURSOR_GAP_MS : lastWrite + READ_CURSOR_GAP_MS - clock.now();
+      const wait: number = inFlight ? gap : lastWrite + gap - clock.now();
       trailing = clock.after(wait, flush);
       return;
     }

@@ -1,8 +1,7 @@
 //! The disk side of `ReadPulledFileChunk`, on a real filesystem (no mocks).
 
-use super::{read_confined, sdk_transfer_root};
+use super::{read_chunk, read_confined, sdk_transfer_root};
 use crate::kernel::requests::file::file_identity::FileIdentity;
-use crate::kernel::requests::file::upload::MAX_BROWSER_TRANSFER_TOTAL_BYTES;
 use citadel_sdk::prelude::BackendType;
 use std::path::{Path, PathBuf};
 
@@ -116,16 +115,58 @@ fn a_file_that_is_gone_is_refused() {
 }
 
 #[test]
-fn an_oversize_file_is_refused_before_any_bytes() {
-    let (_home, root, _file) = home();
-    let big = root.join("9").join("big.bin");
-    // Sparse: the length is what is checked, so nothing is written to disk.
-    std::fs::File::create(&big)
-        .unwrap()
-        .set_len(MAX_BROWSER_TRANSFER_TOTAL_BYTES + 1)
-        .unwrap();
-    let refused = read_confined(&root, &big, &id(&big), 0, 1).unwrap_err();
-    assert!(refused.contains("over the"), "{refused}");
+fn the_end_of_a_file_larger_than_memory_is_read_alone() {
+    const LEN: u64 = 1 << 40;
+    let mut big = Huge::new(LEN);
+    let end = read_chunk(&mut big, LEN, LEN - 2, 4).unwrap();
+    assert_eq!(end, (LEN, vec![Huge::byte(LEN - 2), Huge::byte(LEN - 1)]));
+    assert_eq!(big.read, 2, "only the end was read");
+}
+
+/// A file of `len` bytes that holds nothing: no disk, on any platform, is asked for a terabyte.
+struct Huge {
+    len: u64,
+    at: u64,
+    read: u64,
+}
+
+impl Huge {
+    fn new(len: u64) -> Self {
+        Self {
+            len,
+            at: 0,
+            read: 0,
+        }
+    }
+
+    /// What the byte at `at` holds: it differs from its neighbours, so a read from the wrong place shows.
+    fn byte(at: u64) -> u8 {
+        (at % 251) as u8
+    }
+}
+
+impl std::io::Read for Huge {
+    fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+        let n = buf
+            .len()
+            .min(usize::try_from(self.len - self.at).unwrap_or(usize::MAX));
+        for (i, b) in buf[..n].iter_mut().enumerate() {
+            *b = Self::byte(self.at + i as u64);
+        }
+        self.at += n as u64;
+        self.read += n as u64;
+        Ok(n)
+    }
+}
+
+impl std::io::Seek for Huge {
+    fn seek(&mut self, to: std::io::SeekFrom) -> std::io::Result<u64> {
+        let std::io::SeekFrom::Start(at) = to else {
+            return Err(std::io::ErrorKind::Unsupported.into());
+        };
+        self.at = at.min(self.len);
+        Ok(self.at)
+    }
 }
 
 #[test]

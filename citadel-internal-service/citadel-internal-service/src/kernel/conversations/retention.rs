@@ -35,13 +35,7 @@ impl Engine {
             match removed {
                 Ok(0) => {}
                 Ok(_) => {
-                    let change = Change {
-                        kind: ConversationEventKind::Expired,
-                        message: None,
-                        message_id: None,
-                        metadata: None,
-                        request_id: None,
-                    };
+                    let change = Change::whole(ConversationEventKind::Expired);
                     self.announce(io, cid, peer, change).await;
                 }
                 Err(e) => {

@@ -30,7 +30,7 @@ export function refuseSelfSend(ownCid: bigint, peerCid: bigint, what: string): v
 export const SCRATCHPAD_TITLE: string = 'Scratchpad';
 
 /** The header line and the empty transcript's sentence: whose it is, and who can see it. */
-export const SCRATCHPAD_LINE: string = 'Your private scratchpad — notes, drafts and documents only you can see.';
+export const SCRATCHPAD_LINE: string = 'Your private scratchpad: notes, drafts and documents only you can see.';
 
 /** Where it is kept, said beside the line: it matters, because it does not follow you yet. */
 export const SCRATCHPAD_STORED: string = 'Stored on this device';

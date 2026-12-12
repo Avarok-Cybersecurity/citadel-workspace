@@ -1,8 +1,8 @@
-# General Office
+# General
 
-Welcome to the General office! This is the hub for community-wide discussions.
+Welcome to General! This is the hub for community-wide discussions.
 
-## Rooms
+## Spaces Inside
 
 - **Random** - Off-topic conversations and fun
 - **Introductions** - Say hello to the community
@@ -10,5 +10,5 @@ Welcome to the General office! This is the hub for community-wide discussions.
 ## Guidelines
 
 - Be respectful and inclusive
-- Keep discussions on-topic in specific rooms
+- Keep discussions on-topic in the space they belong to
 - Use @mentions for direct communication

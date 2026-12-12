@@ -9,6 +9,7 @@ import type { MemberActionBlocks } from './member-actions-gate';
 import type { MemberRow } from './use-member-dedupe';
 import { cn } from '@/lib/utils';
 import { MemberListRow } from './MemberListRow';
+import { rowClass } from './selected-row';
 import { ROW_HEIGHT } from './sidebar-row-layout';
 
 interface MemberListItemsProps {
@@ -53,8 +54,8 @@ export function MemberListItems({
       ))}
       {total > rows.length && (
         <SidebarMenuItem>
-          <SidebarMenuButton onClick={onShowAllMembers} data-testid="members-view-all" className={cn('text-primary-accent hover:bg-primary-accent/15 hover:text-foreground transition-colors', ROW_HEIGHT)}>
-            <Users className="h-4 w-4 mr-2" />View all {total} members
+          <SidebarMenuButton onClick={onShowAllMembers} data-testid="members-view-all" className={cn(rowClass(false), ROW_HEIGHT, 'font-medium text-primary-accent hover:text-primary-accent [&>svg]:text-primary-accent')}>
+            <Users className="!size-[18px]" aria-hidden="true" />View all {total} members
           </SidebarMenuButton>
         </SidebarMenuItem>
       )}

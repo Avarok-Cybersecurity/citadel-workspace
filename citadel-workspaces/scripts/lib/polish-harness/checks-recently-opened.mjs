@@ -64,7 +64,7 @@ async function recentListsChats({ page, url, viewport }) {
   const segments = page.getByRole('group', { name: 'Show' }).getByRole('button');
   assert.equal(await segments.first().getAttribute('aria-label'), 'Recently opened', 'Recent is not the first segment');
   assert.equal(await segments.first().getAttribute('aria-pressed'), 'true', 'Recent is not shown as chosen');
-  assert.equal(await page.getByRole('button', { name: 'Server Storage' }).getAttribute('aria-pressed'), 'false');
+  assert.equal(await page.getByRole('button', { name: 'Server storage' }).getAttribute('aria-pressed'), 'false');
   assert.equal(await rowsFit(page, 'fm-recent', viewport), 5);
   const metas = await page.getByTestId('fm-recent').locator('li span.truncate.text-xs').allTextContents();
   assert.deepEqual(metas.map((m) => m.split(' · ')[0]), ['Ada Lovelace', 'Design reviews for the north depot bridge', 'Scratchpad', 'Grace Hopper', 'A chat that is no longer listed']);

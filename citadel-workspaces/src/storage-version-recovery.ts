@@ -39,7 +39,7 @@ function offerReset(panel: HTMLElement): void {
   stillStuck.textContent =
     'Still seeing this after reloading? Then this device is running the version the ' +
     'server is serving, and reloading cannot help. Resetting removes the data Citadel ' +
-    'stored in this browser — messages and files cached here, and any saved sign-in. ' +
+    'stored in this browser: messages and files cached here, and any saved sign-in. ' +
     'Your account and anything on the server are not affected.';
   stillStuck.style.cssText = 'margin:1.5rem 0 0.75rem;font-size:0.9rem;opacity:0.85';
 
@@ -92,7 +92,7 @@ export function showStorageVersionRecovery(): void {
   body.textContent =
     'Your browser is running an older build of Citadel than the data stored on this device. ' +
     'That usually means a cached copy loaded, or the app was rolled back. Getting the current ' +
-    'version will fix it — your data is untouched.';
+    'version will fix it. Your data is untouched.';
   body.style.cssText = 'margin:0 0 1.25rem';
 
   const button: HTMLButtonElement = document.createElement('button');

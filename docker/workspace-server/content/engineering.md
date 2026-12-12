@@ -2,7 +2,7 @@
 
 Technical discussions and engineering collaboration.
 
-## Rooms
+## Spaces Inside
 
 - **Frontend** - UI/UX, React, TypeScript
 - **Backend** - Rust, APIs, Infrastructure
@@ -12,4 +12,4 @@ Technical discussions and engineering collaboration.
 - Tag @username for code reviews
 - Use threads for lengthy discussions
 - Share links to PRs and issues
-- Document decisions in room content
+- Document decisions on the space's page

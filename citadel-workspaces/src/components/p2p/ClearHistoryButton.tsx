@@ -56,7 +56,7 @@ export function ClearHistoryButton({ peerCid, peerName }: { peerCid: bigint; pee
         })();
       }}
     >
-      Clear Chat History
+      Clear chat history
     </button>
   );
 }

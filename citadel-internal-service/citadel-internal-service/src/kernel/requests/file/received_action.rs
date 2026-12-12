@@ -14,12 +14,14 @@ use super::os_launcher::OsLauncher;
 use super::read_pulled::{sdk_transfer_root, GONE, REPLACED};
 use super::received_lookup::find;
 use crate::kernel::conversations::kv::HostKv;
+use crate::kernel::handover::THIS_AGENT;
 use crate::kernel::pulled_reads::{PulledKey, Recorded};
+use crate::kernel::received_reads::held_elsewhere;
 use crate::kernel::requests::HandledRequestResult;
 use crate::kernel::CitadelWorkspaceService;
 use citadel_internal_service_connector::io_interface::IOInterface;
 use citadel_internal_service_types::{
-    InternalServiceRequest, InternalServiceResponse, ReceivedFileActionFailure,
+    InternalServiceRequest, InternalServiceResponse, LeaseHolder, ReceivedFileActionFailure,
     ReceivedFileActionKind, ReceivedFileActionSuccess, ReceivedFileRefusal,
 };
 use citadel_sdk::logging::warn;
@@ -49,6 +51,8 @@ impl Refused {
                 "this file can run a program, so it is not opened directly; show it in its folder instead"
             }
             LaunchFailed => "this computer could not open the file or show its folder",
+            // Only the installed agent acts on files, so the other holder is the browser.
+            HeldElsewhere => held_elsewhere(LeaseHolder::InPageAgent),
             NoFilesystem => "this computer keeps no received files, so there is nothing to open",
         };
         Self { refusal, message }
@@ -73,10 +77,13 @@ pub(crate) fn act(
     action: ReceivedFileActionKind,
     launcher: &dyn OsLauncher,
 ) -> Result<bool, Refused> {
-    let confined = open_confined(root, &recorded.saved, &recorded.identity).map_err(refused_for)?;
-    let openable = executable::openable(&confined.path, &confined.metadata);
-    let path = confined.path;
-    drop(confined.file);
+    // The open file ends with this block, so the program opening it finds it closed.
+    let (openable, path) = {
+        let confined =
+            open_confined(root, &recorded.saved, &recorded.identity).map_err(refused_for)?;
+        let openable = executable::openable(&confined.path, &confined.metadata);
+        (openable, confined.path)
+    };
     let launched = match action {
         ReceivedFileActionKind::Inspect => return Ok(openable),
         ReceivedFileActionKind::Open if !openable => {
@@ -102,6 +109,7 @@ pub async fn handle<T: IOInterface + Sync, R: Ratchet>(
         peer_cid,
         virtual_directory,
         action,
+        object_id,
     } = request
     else {
         unreachable!("Should never happen if programmed properly")
@@ -109,6 +117,7 @@ pub async fn handle<T: IOInterface + Sync, R: Ratchet>(
     let key = PulledKey {
         peer_cid,
         virtual_directory,
+        transfer: object_id,
     };
     let request_id = Some(request_id);
     let response = match run(this, cid, &key, action).await {
@@ -142,7 +151,8 @@ async fn run<T: IOInterface + Sync, R: Ratchet>(
     let root = sdk_transfer_root(this.remote().account_manager().get_backend_type())
         .map_err(|_| Refused::of(ReceivedFileRefusal::NoFilesystem))?;
     let store = HostKv::account(this.host_io(), cid);
-    let recorded = find(&*this.server_connection_map, &store, cid, key).await?;
+    let tables = &*this.server_connection_map;
+    let recorded = find(tables, &store, THIS_AGENT, cid, key).await?;
     let launcher = this.os_launcher.clone();
     tokio::task::spawn_blocking(move || act(&root, &recorded, action, &*launcher))
         .await

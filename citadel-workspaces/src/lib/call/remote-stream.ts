@@ -7,6 +7,7 @@
  * preferred API was missing is the worst outcome here.
  */
 
+import { createWorkletAudioSink } from './worklet-audio/worklet-sink';
 import { trackGenerator } from './track-transforms';
 import { debugLog } from '@/lib/debug-config';
 import type { TrackGeneratorCtor } from '@/lib/call/track-transforms';
@@ -91,29 +92,15 @@ export function createRemoteVideoSink(): RemoteVideoSink {
 }
 
 export interface RemoteAudioSink {
-  stream: MediaStream | null;
+  stream: MediaStream;
   write: (data: AudioData) => void;
   close: () => void;
 }
 
-/**
- * An audio sink, or null capability if this browser cannot build one.
- *
- * Returning a null stream rather than throwing lets a call carry video and
- * report the missing audio, instead of failing wholesale.
- */
+/** An audio sink: a track generator where the browser has one, an audio worklet elsewhere. */
 export function createRemoteAudioSink(): RemoteAudioSink {
   const Generator: TrackGeneratorCtor | null = trackGenerator();
-
-  if (!Generator) {
-    return {
-      stream: null,
-      write(data: AudioData): void {
-        data.close();
-      },
-      close(): void {},
-    };
-  }
+  if (!Generator) return createWorkletAudioSink();
 
   const track: MediaStreamTrack & { writable: WritableStream<VideoFrame | AudioData>; } = new Generator({ kind: 'audio' });
   const writer: ReturnType<typeof track.writable.getWriter> = track.writable.getWriter();

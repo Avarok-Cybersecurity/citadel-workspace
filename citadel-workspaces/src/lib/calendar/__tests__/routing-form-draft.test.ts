@@ -29,7 +29,7 @@ describe('editing a routing form', () => {
     const blank: RoutingForm = { ...blankForm('f1', 'n1'), questions: [TOPIC], rules: [blankRule(TOPIC, 'n1')] };
     expect(Object.fromEntries(formErrors(blank, engine))).toEqual({ name: 'Give the form a name.', fallback: 'Choose a member.', 'rule-0': 'Say what the answer must be.' });
     const filled: RoutingForm = { ...blank, name: 'Triage', fallback: unchosen('node', 'n1'), rules: [{ when: [{ question_id: 'q', test: { is_one_of: { values: ['Sales'] } } }], target: to('bo') }] };
-    expect(Object.fromEntries(formErrors(filled, engine))).toEqual({ fallback: "Enter the node's id." });
+    expect(Object.fromEntries(formErrors(filled, engine))).toEqual({ fallback: "Enter the space's ID." });
     const ready: RoutingForm = { ...filled, fallback: { node: { node_id: 'n9' } } };
     expect(formErrors(ready, engine).size).toBe(0);
     expect(formErrors({ ...ready, questions: [] }, engine).get('form')).toMatch(/does not ask/);

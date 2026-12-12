@@ -22,7 +22,8 @@
   scope.importScripts('/wake-seal/wake-seal.js', '/wake-seal/device-wake-key.js');
 
   var TITLE = 'Citadel Workspaces';
-  var BODY = 'New message';
+  /** True of every wake: a message or an invitation, which the push does not say (nor may it). */
+  var BODY = 'Something new is waiting';
   /** One notification at a time: a newer push replaces the older one instead of stacking. */
   var TAG = 'citadel-wake';
   /** src/lib/push/wake.ts and push-browser.ts read these; the worker's test holds them equal. */

@@ -38,7 +38,8 @@ describe('a session chip', () => {
     render(
       <OrphanSessionIcon
         session={SESSION}
-        workspaceName="Design"
+        workspaceName="Design" workspace={null}
+        person="Ada Lovelace"
         onNavigate={vi.fn()}
         onDisconnect={vi.fn()}
       />,
@@ -48,5 +49,9 @@ describe('a session chip', () => {
 
     const chip: HTMLElement = screen.getByTestId('session-button-ada_1787');
     expect(chip.getAttribute('title')).toBe('ada_1787 - Design');
+    // The card says where the workspace is, who you are there, and that the agent holds the session.
+    expect(chip).toHaveTextContent('127.0.0.1:12349');
+    expect(chip).toHaveTextContent('Ada Lovelace');
+    expect(chip).toHaveTextContent('Signed in');
   });
 });

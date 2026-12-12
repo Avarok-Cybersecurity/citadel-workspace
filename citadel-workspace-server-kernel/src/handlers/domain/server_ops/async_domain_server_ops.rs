@@ -1345,7 +1345,9 @@ impl<R: Ratchet + Send + Sync + 'static> AsyncWorkspaceOperations<R>
             .check_entity_permission(user_id, workspace_id, Permission::CreateNode)
             .await?
         {
-            return Err(NetworkError::msg("Permission denied: Cannot create office"));
+            return Err(NetworkError::msg(
+                "Permission denied: Cannot create a space",
+            ));
         }
 
         // Get and update workspace
@@ -1379,7 +1381,9 @@ impl<R: Ratchet + Send + Sync + 'static> AsyncWorkspaceOperations<R>
             .check_entity_permission(user_id, workspace_id, Permission::DeleteNode)
             .await?
         {
-            return Err(NetworkError::msg("Permission denied: Cannot delete office"));
+            return Err(NetworkError::msg(
+                "Permission denied: Cannot delete a space",
+            ));
         }
 
         // Get and update workspace

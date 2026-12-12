@@ -17,6 +17,9 @@
  * `no-module-is-shadowed-by-a-file.test.ts` caught when this was first put
  * there.
  */
+/** How the SDK and the agent refuse a sign-in's credentials, without saying which half was wrong. */
+export const CREDENTIALS_REFUSED: RegExp = /invalid username or password|invalid credentials/i;
+
 export function credentialErrorMessage(errorMessage: string): string | null {
   // The SDK's actual wording, captured from the live server:
   //
@@ -32,7 +35,7 @@ export function credentialErrorMessage(errorMessage: string): string | null {
   // Deliberately does not claim it was the password. The SDK conflates the two
   // on purpose -- telling an attacker which half was right is how you turn a
   // login form into a username oracle -- so the message must not undo that.
-  if (/invalid username or password|invalid credentials/i.test(errorMessage)) {
+  if (CREDENTIALS_REFUSED.test(errorMessage)) {
     return 'That username and password did not match. Check both and try again.';
   }
 

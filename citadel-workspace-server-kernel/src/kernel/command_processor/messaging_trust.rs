@@ -123,7 +123,7 @@ async fn set_workspace_policy<R: Ratchet + Send + Sync + 'static>(
             .await?;
         if node_id != WORKSPACE_ROOT_ID && !nodes.contains_key(node_id) {
             return Ok(WorkspaceProtocolResponse::Error(format!(
-                "No node {node_id} exists to trust"
+                "No space {node_id} exists to trust"
             )));
         }
     }
@@ -162,7 +162,7 @@ async fn set_my_policy<R: Ratchet + Send + Sync + 'static>(
             within(&nodes, node, ancestor)
         }) {
             return Ok(WorkspaceProtocolResponse::Error(
-                "Your own setting can only narrow the workspace's: choose a node inside it, or \
+                "Your own setting can only narrow the workspace's: choose a space inside it, or \
                  ask every time"
                     .to_string(),
             ));

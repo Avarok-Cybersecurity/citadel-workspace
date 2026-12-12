@@ -28,7 +28,7 @@ describe('the dialog for a drop on refused storage', () => {
   it('says the server\'s own reason', () => {
     const reason: string = serverStorageRefusal({ BackendCannotStoreStreamedObjects: { backend: 'InMemory' } });
     shown({ kind: 'refused', reason });
-    expect(screen.getByRole('dialog', { name: 'Remote Storage Unavailable' })).toHaveTextContent(reason);
+    expect(screen.getByRole('dialog', { name: 'Remote storage unavailable' })).toHaveTextContent(reason);
   });
 
   it('is not open while the offer is not refused', () => {

@@ -5,6 +5,7 @@
 import type { PeerPresence } from '@/lib/p2p';
 import { mergeById } from '@/lib/p2p/merge-by-id';
 import type { ChatMessage, ChatTransport } from '@/lib/chat/transport/chat-transport';
+import type { MissingHistory } from '@/lib/chat/transport/missing-history';
 
 export interface UseP2PMessagesProps {
   transport: ChatTransport;
@@ -17,6 +18,8 @@ export interface UseP2PMessagesProps {
 
 export interface UseP2PMessagesReturn {
   messages: ChatMessage[];
+  /** Part of the history is not with the agent that answers; null when all of it is. */
+  missing: MissingHistory | null;
   /** Who is typing now, by name; empty when nobody is. */
   typing: readonly string[];
   peerPresence: PeerPresence | null;

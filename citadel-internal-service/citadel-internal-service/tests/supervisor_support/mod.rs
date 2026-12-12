@@ -1,6 +1,7 @@
 //! Helpers for `connection_supervisor.rs`: a supervised agent, a hosted peer, and the two
 //! signed in and registered to each other over a server the first reaches through a `Proxy`.
 
+use crate::agent_process::hold_store;
 use crate::reconnect::Proxy;
 use crate::support::{expect, open, register, temp_store, username, Stream};
 use citadel_internal_service::kernel::CitadelWorkspaceService;
@@ -9,6 +10,7 @@ use citadel_internal_service_connector::connector::WrappedSink;
 use citadel_internal_service_connector::io_interface::tcp::TcpIOInterface;
 use citadel_internal_service_test_common as common;
 use citadel_internal_service_test_common::agent_ilm::declaration;
+use citadel_internal_service_test_common::browser_caller::BindableInterface;
 use citadel_internal_service_test_common::node_settings::TestNode;
 use citadel_internal_service_types::{
     AgentCapabilities, ConfigCommand, InternalServiceRequest, InternalServiceResponse,
@@ -41,27 +43,34 @@ pub async fn spawn_agent(
     store: &Path,
     policy: Option<SupervisorPolicy>,
 ) -> Result<(SocketAddr, JoinHandle<()>), Box<dyn Error>> {
+    spawn_agent_for::<TcpIOInterface>(store, policy).await
+}
+
+/// As `spawn_agent`, its clients reaching it over `I`.
+pub async fn spawn_agent_for<I: BindableInterface>(
+    store: &Path,
+    policy: Option<SupervisorPolicy>,
+) -> Result<(SocketAddr, JoinHandle<()>), Box<dyn Error>> {
     let bind: SocketAddr = format!("127.0.0.1:{}", common::get_free_port()).parse()?;
-    let mut kernel = CitadelWorkspaceService::<_, StackedRatchet>::new_tcp(
-        bind,
+    let mut kernel = CitadelWorkspaceService::<_, StackedRatchet>::new(
+        I::bind(bind).await?,
         SERVER_RECONNECT,
         citadel_internal_service_test_common::test_transfers(),
         citadel_internal_service_test_common::test_launcher(),
         citadel_internal_service_test_common::TEST_SERVER_CERTIFICATE,
-    )
-    .await?;
+    );
     if let Some(policy) = policy {
         kernel = kernel.with_supervisor(policy);
     }
+    let backend = BackendType::Filesystem(store.to_string_lossy().into_owned());
+    hold_store(&backend)?;
     let node = common::test_stun_servers()
         .apply(&mut NodeBuilder::<StackedRatchet>::default())
         .with_direct_path(citadel_sdk::prelude::DirectPathPolicy::CONSERVATIVE)
-        .with_backend(BackendType::Filesystem(
-            store.to_string_lossy().into_owned(),
-        ))
+        .with_backend(backend.clone())
         .with_node_type(NodeType::Peer)
         .with_insecure_skip_cert_verification()
-        .as_test_agent(&kernel)
+        .as_restartable_test_agent(&kernel, &backend)
         .build(kernel)?;
     Ok((
         bind,
@@ -121,7 +130,7 @@ pub async fn pair(
     })
 }
 
-async fn peer_register(
+pub async fn peer_register(
     a: &mut (WrappedSink<TcpIOInterface>, Stream),
     cid_a: u64,
     b: &mut (WrappedSink<TcpIOInterface>, Stream),
@@ -214,6 +223,7 @@ pub async fn delivered_to(
             attachments: None,
             document_id: None,
             document_title: None,
+            link_preview: None,
             security_level: SecurityLevel::Standard,
         },
     )

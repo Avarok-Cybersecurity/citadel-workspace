@@ -11,15 +11,16 @@ import type { NodeChatIO } from './node-chat-io';
 import type { FileOpening, FilePort, FileSendReceipt, SendProgress } from './chat-transport';
 
 /** Said beside the attach control: where the file goes, and who can read it. */
-export const NODE_FILES_DESTINATION: string = "Stored on the workspace server, readable by this channel's members";
+export const NODE_FILES_DESTINATION: string = "Kept on the workspace server. Members of this space can read it.";
 
-const NO_OFFERS: string = 'A file shared in a channel is kept on the server, so there is no offer to answer.';
+const NO_OFFERS: string = 'A file shared in a space is kept on the server, so there is no offer to answer.';
 
 export function nodeFiles(io: Pick<NodeChatIO, 'attachments' | 'shareFile' | 'readFile'>, nodeId: string): FilePort {
   const refuse = (): Promise<void> => Promise.reject(new Error(NO_OFFERS));
   return {
     modes: ['server'],
     destination: NODE_FILES_DESTINATION,
+    endToEnd: false,
     dialogKey: null,
     // No bubble follows the upload, so its progress goes to the caller: nothing stored while it
     // is hashed, then each chunk the server acknowledges.

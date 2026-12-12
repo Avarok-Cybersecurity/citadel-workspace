@@ -6,7 +6,7 @@
  * promise. So the user saw, five seconds apart and in opposite corners:
  *
  *   green  "Office Deleted — Engineering has been deleted successfully"
- *   red    "Failed to delete node: Permission denied: EditTreeStructure required"
+ *   red    "Failed to delete space: Permission denied: EditTreeStructure required"
  *
  * with the node still in the tree. Every downstream failure path was unreachable
  * as a consequence — TreeNodesSection's delete dialog closes only on success and

@@ -3,6 +3,7 @@
 
 use crate::chat_level::{ChatSecurityLevel, PeerSecurityMinimum};
 use crate::conversation::{ConversationMessage, ConversationMetadata, ConversationPage};
+use crate::kept_messages::EarlierMessages;
 use crate::plaintext_debug_fmt;
 use custom_debug::Debug;
 use serde::{Deserialize, Serialize};
@@ -101,6 +102,8 @@ pub enum ConversationEventKind {
     Expired,
     /// The conversation's metadata changed (unread count, peer name).
     MetadataChanged,
+    /// Messages another agent of this computer kept were added (`KeptMessages`): read it again.
+    Merged,
 }
 
 /// Something changed in one of the account's conversations. Sent to every
@@ -160,6 +163,11 @@ pub struct ConversationListResponse {
     #[cfg_attr(feature = "typescript", ts(type = "bigint"))]
     pub cid: u64,
     pub conversations: Vec<ConversationMetadata>,
+    /// Peers whose conversations have messages with the agent installed on this computer, which
+    /// this one, inside a page, cannot read. Empty from the installed agent itself.
+    #[serde(default)]
+    #[cfg_attr(feature = "typescript", ts(type = "Array<bigint>"))]
+    pub with_installed_agent: Vec<u64>,
     pub request_id: Option<Uuid>,
 }
 
@@ -173,6 +181,8 @@ pub struct ConversationPageResponse {
     pub peer_cid: u64,
     pub metadata: Option<ConversationMetadata>,
     pub page: Option<ConversationPage>,
+    #[serde(default)]
+    pub earlier: EarlierMessages,
     pub request_id: Option<Uuid>,
 }
 

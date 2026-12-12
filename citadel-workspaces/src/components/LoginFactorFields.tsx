@@ -5,7 +5,7 @@ import { LoginPasswordField } from "./LoginPasswordField";
 import type { LoginHandler, SignInMode } from "./useLoginHandler";
 
 const linkClass: string =
-  "tap-target text-xs text-primary-accent hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring rounded";
+  "tap-target text-xs text-link hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring rounded";
 
 /**
  * The part of the sign-in form that depends on how the user signs in: a

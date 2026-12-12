@@ -13,6 +13,21 @@ export interface MenuPoint {
   readonly y: number;
 }
 
+/** The menu's drawn width (BubbleMenuContent), and the air it keeps from the window's edge. */
+export const MENU_WIDTH_PX: number = 236;
+const EDGE_PX: number = 8;
+
+/**
+ * The point itself where the menu fits to its right or, flipped, to its left. In a narrow window a
+ * point near the middle has room on neither side, and the menu ran off the screen: there it is moved
+ * left until the menu fits.
+ */
+export function fittingPoint(point: MenuPoint, windowWidth: number): MenuPoint {
+  const needed: number = MENU_WIDTH_PX + EDGE_PX;
+  if (windowWidth - point.x >= needed || point.x >= needed) return point;
+  return { x: Math.max(0, windowWidth - needed), y: point.y };
+}
+
 const ours: WeakSet<Event> = new WeakSet<Event>();
 
 /** Just under the bubble's start edge: the menu opens below what it is about, never over it. */
@@ -22,8 +37,9 @@ export function pointBelow(element: Element, isOwn: boolean): MenuPoint {
 }
 
 export function openMenuAt(trigger: Element, point: MenuPoint): void {
+  const at: MenuPoint = fittingPoint(point, window.innerWidth);
   const event: MouseEvent = new MouseEvent('contextmenu', {
-    bubbles: true, cancelable: true, button: 2, clientX: point.x, clientY: point.y,
+    bubbles: true, cancelable: true, button: 2, clientX: at.x, clientY: at.y,
   });
   ours.add(event);
   trigger.dispatchEvent(event);

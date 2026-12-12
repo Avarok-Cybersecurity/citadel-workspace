@@ -1,3 +1,4 @@
+import { useFileAccess } from '@/lib/received-files/file-access';
 import { useCallback } from "react";
 import { useDropUpload } from './useDropUpload';
 import { describeError } from '@/lib/describe-error';
@@ -98,7 +99,7 @@ export function useFileManagerHandlers({
 
   const handleDownload: (node: RevfsNode) => void = useFileManagerDownload({
     downloadFile, requestShare, myCid, sourceCid: storageMode === TreeScope.Peer ? selectedPeerCid : null,
-    sourceLabel: storageLabel, history: downloadHistory, showFile, now: Date.now,
+    sourceLabel: storageLabel, history: downloadHistory, showFile, now: Date.now, access: useFileAccess(),
   });
 
   const handleUploadFile: (dirPath: string) => void = useCallback((dirPath: string): void => {

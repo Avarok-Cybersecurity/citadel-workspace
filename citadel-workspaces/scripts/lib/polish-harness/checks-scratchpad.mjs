@@ -7,7 +7,7 @@
 import { strict as assert } from 'node:assert';
 import { AxeBuilder } from '@axe-core/playwright';
 
-const LINE = 'Your private scratchpad — notes, drafts and documents only you can see.';
+const LINE = 'Your private scratchpad: notes, drafts and documents only you can see.';
 const inside = (inner, outer) => inner.x >= outer.x - 0.5 && inner.x + inner.width <= outer.x + outer.width + 0.5 && inner.y >= outer.y - 0.5 && inner.y + inner.height <= outer.y + outer.height + 0.5;
 
 async function whole(page, testId, within) {

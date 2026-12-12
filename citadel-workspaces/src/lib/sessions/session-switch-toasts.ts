@@ -29,6 +29,6 @@ export function sessionSwitchToasts(cid: bigint, label: string): SessionSwitchTo
     progress: { id, title: 'Reconnecting...', description: `Loading ${label}`, variant: 'default' },
     connected: { id, title: 'Connected!', description: `Now viewing ${label}`, variant: 'success' },
     signedOut: { id, title: 'Sign in to continue', description: `Your session for ${label} has ended.`, variant: 'default' },
-    failed: (description: string): ToastOptions => ({ id, title: 'Connection Failed', description, variant: 'destructive' }),
+    failed: (description: string): ToastOptions => ({ id, title: 'Connection failed', description, variant: 'destructive' }),
   };
 }

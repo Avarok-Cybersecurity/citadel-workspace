@@ -28,7 +28,7 @@ describe('permission-constants', () => {
     });
 
     it('places Manage roles with the other user-management permissions', () => {
-      expect(PERMISSION_CATEGORIES['User Management'].map((p) => p.id)).toContain('ManageRoles');
+      expect(PERMISSION_CATEGORIES['Members'].map((p) => p.id)).toContain('ManageRoles');
     });
 
     it('puts every app permission, and only those, under Apps', () => {
@@ -44,7 +44,7 @@ describe('permission-constants', () => {
 
     it('groups permissions under readable headings', () => {
       expect(Object.keys(PERMISSION_CATEGORIES)).toEqual(
-        expect.arrayContaining(['Content', 'Messaging', 'Files', 'Nodes', 'Workspace']),
+        expect.arrayContaining(['Content', 'Messaging', 'Files', 'Spaces', 'Workspace']),
       );
     });
   });

@@ -39,7 +39,7 @@ function FormField({ id, name, label, value, onChange, placeholder, type, icon: 
 
   return (
     <div className="space-y-1.5">
-      <label htmlFor={id} className="text-xs font-semibold tracking-wider uppercase text-muted-foreground">
+      <label htmlFor={id} className="text-xs font-semibold text-muted-foreground">
         {label}
       </label>
       <div className="relative">
@@ -144,7 +144,7 @@ function PasswordStrength({ password }: { password: string }): JSX.Element | nul
           />
         ))}
       </div>
-      <span className={`text-xs font-semibold uppercase tracking-wider ${
+      <span className={`text-xs font-semibold ${
         strength.level <= 1 ? 'text-destructive-emphasis' :
         strength.level === 2 ? 'text-warning-emphasis' :
         strength.level === 3 ? 'text-warning-emphasis' :
@@ -179,7 +179,7 @@ export function JoinFormFields({ formData, onChange, onBlur, fieldErrors }: Join
       <FormField
         id="fullName"
         name="fullName"
-        label="Full Name"
+        label="Full name"
         icon={User}
         value={formData.fullName}
         onChange={onChange}
@@ -207,7 +207,7 @@ export function JoinFormFields({ formData, onChange, onBlur, fieldErrors }: Join
         <FormField
           id="password"
           name="password"
-          label="Profile Password"
+          label="Profile password"
           type="password"
           icon={Lock}
           value={formData.password}
@@ -226,7 +226,7 @@ export function JoinFormFields({ formData, onChange, onBlur, fieldErrors }: Join
       <FormField
         id="confirmPassword"
         name="confirmPassword"
-        label="Confirm Profile Password"
+        label="Confirm profile password"
         type="password"
         icon={Lock}
         value={formData.confirmPassword}

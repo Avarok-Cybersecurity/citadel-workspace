@@ -60,8 +60,10 @@ export function startVersionWatch(io: VersionWatchIO): () => void {
  * With a service worker in control, a plain reload serves the OLD precached
  * build, so offering one would reload into the same page and the banner would
  * come straight back. There the worker is asked to fetch the new build, and its
- * own `waiting` offer raises the banner once that build is installed. Without a
- * worker, the next load comes from the network, so a reload is the whole fix.
+ * own `waiting` offer raises the banner once that build is installed. Otherwise
+ * the reload is offered at once. On a first visit a worker is installed without
+ * controlling the page yet, and it would serve the old build to the next load, so
+ * `reload` is the one that waits for the new worker (watch-tab-staleness.ts).
  */
 export interface DeployResponseIO {
   workerControlsPage: () => boolean;

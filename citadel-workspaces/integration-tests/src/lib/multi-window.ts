@@ -112,13 +112,13 @@ export async function everyWindowShowsOnce(windows: ReadonlyArray<{ page: Page; 
   return results.every((r: Delivery) => r.ok);
 }
 
-/** Open the landing page and press `username`'s chip in the Active Sessions strip: the way into a session this window does not hold. */
+/** Open the landing page and press `username`'s card in the Welcome-back list: the way into a session this window does not hold. */
 export async function pressSessionChip(page: Page, username: string): Promise<boolean> {
   await page.goto(config.BASE_URL, { waitUntil: 'commit', timeout: 60_000 });
   await waitForAppReady(page, 60_000);
   const chip: Locator = page.getByTestId(`session-button-${username}`);
   if (!(await isVisibleWithin(chip, 30_000))) {
-    console.log(`  ${username} is not in this window's Active Sessions strip`);
+    console.log(`  ${username} is not in this window's Welcome-back list`);
     return false;
   }
   await chip.click();

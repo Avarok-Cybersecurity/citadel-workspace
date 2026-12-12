@@ -1,6 +1,8 @@
 import { strict as assert } from 'node:assert';
 import { AxeBuilder } from '@axe-core/playwright';
 import { MOTION_CHECKS } from './checks-motion.mjs';
+import { CHAT_LINK_CHECKS } from './checks-chat-links.mjs';
+import { LINK_CARD_CHECKS } from './checks-link-cards.mjs';
 import { SCRATCHPAD_CHECKS } from './checks-scratchpad.mjs';
 
 const overlaps = (a, b) => a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
@@ -25,7 +27,8 @@ async function tooltipLeavesNeighboursReachable({ page, url }) {
     // row straight left, away from its card, see the card go, then come in from the left along this row.
     const cards = page.locator('[data-radix-popper-content-wrapper]');
     if (left !== null) {
-      await page.mouse.move(0, left.y, { steps: 8 });
+      // Small steps: the pointer has to move again once it is off the row, or Radix still counts it on its way to the card.
+      await page.mouse.move(0, left.y, { steps: 32 });
       await cards.first().waitFor({ state: 'detached', timeout: 3000 });
     }
     await page.mouse.move(0, at.y);
@@ -62,8 +65,12 @@ const rowsAreSeparated = (scenario, expected) => async ({ page, url }) => {
   await rows.first().waitFor({ state: 'visible' });
   const count = await rows.count();
   assert.equal(count, expected, `the scenario renders ${expected} message rows`);
-  const boxes = [];
-  for (let i = 0; i < count; i += 1) boxes.push(await rows.nth(i).boundingBox());
+  // In one snapshot: the list's opening scroll lands a few ms after the rows (48 px at 390, UI queue
+  // run 48983095992), and rows measured one call apart straddled it as a -34 px "gap".
+  const boxes = await rows.evaluateAll((els) => els.map((el) => {
+    const r = el.getBoundingClientRect();
+    return { y: r.y, height: r.height };
+  }));
   for (let i = 1; i < count; i += 1) {
     const gap = boxes[i].y - (boxes[i - 1].y + boxes[i - 1].height);
     assert.ok(gap >= MIN_ROW_GAP, `row ${i} sits ${gap}px under row ${i - 1} (needs ${MIN_ROW_GAP})`);
@@ -180,4 +187,4 @@ async function aDropThatCannotLandSaysWhy({ page, url }) {
   assert.equal(await page.getByRole('dialog').count(), 0, 'a drop that cannot land opened a dialog');
 }
 
-export const CHECKS = { aDropThatCannotLandSaysWhy, chatTextIsReadable, tooltipLeavesNeighboursReachable, messageRowsAreSeparated, nodeChatRowsAreSeparated, aDroppedFileGoesToTheSendPath, theHeaderDrawsThePeersPicture, scratchpadRowsAreSeparated: rowsAreSeparated('scratchpad', 5), ...SCRATCHPAD_CHECKS, ...MOTION_CHECKS };
+export const CHECKS = { aDropThatCannotLandSaysWhy, chatTextIsReadable, tooltipLeavesNeighboursReachable, messageRowsAreSeparated, nodeChatRowsAreSeparated, aDroppedFileGoesToTheSendPath, theHeaderDrawsThePeersPicture, scratchpadRowsAreSeparated: rowsAreSeparated('scratchpad', 5), ...SCRATCHPAD_CHECKS, ...CHAT_LINK_CHECKS, ...LINK_CARD_CHECKS, ...MOTION_CHECKS };

@@ -1,7 +1,7 @@
 /**
  * A page whose hierarchy sidebar is not drawn until `readyAfterMs` have passed, as after a
  * reload on a slow runner, and then holds one office, `office`, whose row is
- * drawn without the filter's help. Playwright's Page cannot exist under vitest;
+ * drawn without the search's help. Playwright's Page cannot exist under vitest;
  * this fakes only the locator calls focused-tree.ts makes, keyed by the
  * selector each call builds, against the fake clock.
  */
@@ -10,7 +10,7 @@ import type { Page } from 'playwright';
 const POLL_MS = 50;
 
 export interface SidebarScript {
-  /** How long after the page is made the sidebar (filter toggle and rows) appears; Infinity for never. */
+  /** How long after the page is made the sidebar (the tree and its rows) appears; Infinity for never. */
   readonly readyAfterMs: number;
   /** The office whose row is drawn, or null for a workspace without it. */
   readonly office: string | null;
@@ -41,9 +41,8 @@ export function loadingSidebarPage(script: SidebarScript): Page {
   const visible = (key: string): boolean => {
     if (!ready()) return false;
     if (key.includes(' | ')) return key.split(' | ').some(visible);
-    if (key === 'testid=tree-search-toggle') return true;
-    if (key === 'testid=tree-search-input') return state.filterOpen;
-    if (key === 'testid=tree-search-empty') return state.filterOpen && state.filled;
+    if (key === 'tree[Workspace hierarchy]') return true;
+    if (key === 'testid=search-dialog' || key === 'testid=search-input') return state.filterOpen;
     if (isRow(key)) return !key.includes('aria-selected') || state.selected;
     return false;
   };
@@ -64,16 +63,12 @@ export function loadingSidebarPage(script: SidebarScript): Page {
       isVisible: async () => visible(key),
       click: async () => {
         if (!visible(key)) throw new Error(`click on ${key}, which is not on screen`);
-        if (key === 'testid=tree-search-toggle') Object.assign(state, { filterOpen: !state.filterOpen, filled: false });
-        else if (isRow(key)) state.selected = true;
+        if (isRow(key)) state.selected = true;
       },
       fill: async () => {
         state.filled = true;
       },
-      getAttribute: async (name: string) => {
-        if (name === 'aria-expanded') return String(state.filterOpen);
-        return name === 'data-testid' && isRow(key) ? 'tree-node-office-1' : null;
-      },
+      getAttribute: async (name: string) => (name === 'data-testid' && isRow(key) ? 'tree-node-office-1' : null),
       evaluateAll: async () => [],
       first: () => self,
       and: (other: FakeLocator) => make(`${key} & ${other.key}`),
@@ -86,7 +81,17 @@ export function loadingSidebarPage(script: SidebarScript): Page {
     return self;
   };
 
+  // The search opens with its shortcut and closes with Escape, as in the app.
+  const keyboard = {
+    press: async (keys: string): Promise<void> => {
+      if (!ready()) return;
+      if (keys === 'Control+k') Object.assign(state, { filterOpen: !state.filterOpen, filled: false });
+      else if (keys === 'Escape') state.filterOpen = false;
+    },
+  };
+
   const fakePage: Page = {
+    keyboard,
     getByTestId: (id: string) => make(`testid=${id}`),
     getByRole: (role: string, opts?: { name?: string }) => make(`${role}[${opts?.name ?? ''}]`),
     locator: (selector: string) => make(selector),

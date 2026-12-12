@@ -67,6 +67,7 @@ export function IncomingCallCard({
       // and Decline did nothing. A ringing call that looks answerable and is
       // not is the worst failure a calling feature has.
       // z-alert: the top of the app's scale (tailwind.config.ts), over every overlay.
+      data-surface="float"
       className="pointer-events-auto fixed inset-x-3 top-16 z-alert rounded-lg border border-border bg-popover p-4 shadow-xl motion-safe:animate-fade-in sm:inset-x-auto sm:right-4 sm:w-80"
     >
       {/* Assertive: a ring is time-limited, so a polite queue can outlast it. */}

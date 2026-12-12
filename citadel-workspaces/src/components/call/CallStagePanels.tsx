@@ -1,4 +1,5 @@
-import { AlertCircle, PhoneOff } from 'lucide-react';
+import { AlertCircle, PhoneOff, Volume2 } from 'lucide-react';
+import { TAP_TO_HEAR } from './after-refused-play';
 import { callFailureDetail, type CallFailureDetail } from '@/lib/call/call-failure-detail';
 import { MemberAvatar } from '@/components/shared/MemberAvatar';
 import { Button } from '@/components/ui/button';
@@ -82,6 +83,15 @@ export function ConnectingBanner(): JSX.Element {
       </span>
       <p className="text-xs text-muted-foreground">Connecting…</p>
     </div>
+  );
+}
+
+/** The browser will not start the call's sound until the page is touched; any touch does it. */
+export function TapToHearBanner(): JSX.Element {
+  return (
+    <p role="status" data-testid="call-tap-to-hear" className="mb-2 flex items-center gap-2 rounded-md bg-surface px-3 py-2 text-sm font-medium text-foreground">
+      <Volume2 className="h-4 w-4 shrink-0 text-primary-accent" aria-hidden="true" />{TAP_TO_HEAR}
+    </p>
   );
 }
 

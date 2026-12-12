@@ -78,7 +78,7 @@ describe('the share dialog', () => {
     const field: HTMLInputElement = (await screen.findByTestId('share-secure-link-field')) as HTMLInputElement;
     expect(field.value).toBe(`${ORIGIN}/?redirect=${TOKEN}&server=work.example.com`);
     expect(field.value).not.toContain('n-1');
-    expect(screen.getByTestId('share-shown-once').textContent).toContain('Shown once — copy it now');
+    expect(screen.getByTestId('share-shown-once').textContent).toContain('Shown once. Copy it now');
     expect(screen.getByTestId('share-status').textContent).toContain('shown once');
   });
 

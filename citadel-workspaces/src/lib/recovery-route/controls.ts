@@ -54,7 +54,7 @@ export function controlFor(route: ManualRoute, binding: AnyBinding, ports: Recov
       return make(done((): void => ports.signIn(account)));
     }
     case 'fix-input': return make(done(need(binding.focus, 'focus', route.kind)));
-    case 'open-setting': return make(done((): void => ports.openSettings(route.tab)));
+    case 'open-setting': return make(done((): void => ports.openSettings(route.section)));
     case 'navigate': return make(done((): void => ports.navigate(route.to)));
     case 'ask-admin': {
       const about: string = need(binding.askAbout, 'askAbout', route.kind);

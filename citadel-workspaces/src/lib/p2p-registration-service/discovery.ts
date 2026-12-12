@@ -172,7 +172,7 @@ export function updatePeerMaps(
       allPeersMap.set(cid, {
         cid,
         username,
-        fullName: peer.name || username || 'Unknown User',
+        fullName: peer.name || username || 'Unknown user',
         isOnline: peer.online_status ?? null,
         isRegistered: false
       });
@@ -190,7 +190,7 @@ export function updatePeerMaps(
       const peerInfo: Peer = allPeersMap.get(cid) || {
         cid,
         username,
-        fullName: peer.name || username || 'Unknown User',
+        fullName: peer.name || username || 'Unknown user',
         isOnline: peer.online_status ?? null,
         isRegistered: true
       };

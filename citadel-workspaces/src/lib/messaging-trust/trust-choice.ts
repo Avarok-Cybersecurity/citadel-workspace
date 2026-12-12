@@ -63,7 +63,7 @@ export function inWorkspaceScope(nodes: Record<string, DomainNode>, policy: Mess
 
 export interface TrustNodeOption {
   id: string;
-  /** "Engineering › Backend · Team": the path from the top, and the node's level. */
+  /** "Engineering › Backend": the path from the top; "… · Team" when the offered levels have several names. */
   label: string;
 }
 
@@ -85,8 +85,10 @@ export function trustNodeOptions(
   include: (nodeId: string) => boolean,
   levelLabel: (node: DomainNode) => string,
 ): TrustNodeOption[] {
-  return Object.values(nodes)
-    .filter((node: DomainNode): boolean => include(node.id))
-    .map((node: DomainNode): TrustNodeOption => ({ id: node.id, label: `${pathOf(nodes, node)} · ${levelLabel(node)}` }))
+  const offered: DomainNode[] = Object.values(nodes).filter((node: DomainNode): boolean => include(node.id));
+  // A name every option shares tells none of them apart.
+  const named: boolean = new Set(offered.map(levelLabel)).size > 1;
+  return offered
+    .map((node: DomainNode): TrustNodeOption => ({ id: node.id, label: named ? `${pathOf(nodes, node)} · ${levelLabel(node)}` : pathOf(nodes, node) }))
     .sort((a: TrustNodeOption, b: TrustNodeOption): number => a.label.localeCompare(b.label));
 }

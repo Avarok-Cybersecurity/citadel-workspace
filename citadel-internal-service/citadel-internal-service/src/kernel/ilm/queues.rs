@@ -13,7 +13,8 @@ use super::acks::ReportAcks;
 use super::HostIo;
 use citadel_internal_service_connector::messenger::WrappedMessage;
 use intersession_layer_messaging::{
-    Delivery, DeviceDirectory, FirstDevice, JoinPolicy, QueueLimits, QueueLimitsError, Queues,
+    Delivery, DeviceDirectory, FirstDevice, JoinPolicy, Numbering, QueueLimits, QueueLimitsError,
+    Queues,
 };
 use std::sync::Arc;
 use std::time::Duration;
@@ -30,6 +31,7 @@ pub(crate) fn agent_queues(
     cid: u64,
     io: Arc<dyn HostIo>,
     directory: Arc<dyn DeviceDirectory<WrappedMessage>>,
+    numbering: Numbering,
 ) -> Result<Queues<WrappedMessage>, QueueLimitsError> {
     Ok(Queues {
         limits: QueueLimits::new(MAX_PENDING_PER_PEER, MAX_PENDING_TOTAL, INBOUND_TTL)?,
@@ -39,5 +41,6 @@ pub(crate) fn agent_queues(
             policy: Arc::new(FirstDevice),
             join: JoinPolicy::PendingOnly,
         },
+        numbering,
     })
 }

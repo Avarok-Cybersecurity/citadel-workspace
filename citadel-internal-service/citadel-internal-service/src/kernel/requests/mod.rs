@@ -28,6 +28,7 @@ mod browser_console;
 mod connect;
 pub(crate) mod connect_install;
 pub(crate) mod connect_mode;
+mod connect_open;
 mod conversation;
 mod deregister;
 mod device_certificate;
@@ -39,6 +40,7 @@ mod get_sessions;
 mod handover;
 mod identity;
 pub(crate) mod in_page;
+mod link_preview;
 mod media;
 pub(crate) mod message;
 mod notices;
@@ -247,7 +249,9 @@ where
         }
         InternalServiceRequest::ExportAccountRecords { .. }
         | InternalServiceRequest::ImportAccountRecords { .. }
-        | InternalServiceRequest::GetWriterLease { .. } => {
+        | InternalServiceRequest::GetWriterLease { .. }
+        | InternalServiceRequest::KeptFiles { .. }
+        | InternalServiceRequest::KeptMessages { .. } => {
             handover::handle(this, uuid, command).await
         }
         InternalServiceRequest::UpdateGetStatus { .. }
@@ -457,6 +461,9 @@ where
 
         InternalServiceRequest::BrowserConsole { .. } => browser_console::handle(this, command),
 
+        InternalServiceRequest::FetchLinkPreview { .. } => {
+            link_preview::handle(this, uuid, command).await
+        }
         InternalServiceRequest::AppFetch { .. }
         | InternalServiceRequest::AppFetchCredit { .. }
         | InternalServiceRequest::AppFetchCancel { .. }
@@ -1198,6 +1205,9 @@ fn refusal_response(
             request_id: Some(*request_id),
             reason: None,
         }),
+        InternalServiceRequest::FetchLinkPreview {
+            request_id, cid, ..
+        } => link_preview::failure(*cid, *request_id, LinkPreviewRefusal::Session),
         InternalServiceRequest::AppFetch {
             request_id, cid, ..
         }
@@ -1340,6 +1350,8 @@ pub(crate) fn requires_owned_session(command: &InternalServiceRequest) -> bool {
             | InternalServiceRequest::ReceivedFileAction { .. }
             // A write into the account's diagnostic logs: only from its own windows.
             | InternalServiceRequest::BrowserConsole { .. }
+            // Asks a site on the account's behalf: only for its own windows.
+            | InternalServiceRequest::FetchLinkPreview { .. }
             // Apps act only for a session the caller is attached to (kernel/apps).
             | InternalServiceRequest::AppFetch { .. }
             | InternalServiceRequest::AppFetchCredit { .. }

@@ -5,7 +5,7 @@
  * list is derived from. Nothing is applied optimistically: a refused edit leaves the row as it was
  * and says why.
  */
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type MutableRefObject } from 'react';
 import { usePermission } from '@/hooks/use-permission';
 import { permits } from '@/hooks/use-permission-result';
 import { WORKSPACE_ROOT_ID } from '@/lib/workspace-constants';
@@ -14,9 +14,13 @@ import type { MetadataSource } from '@/lib/workspace-metadata/metadata-document'
 import { appIdsOf, deriveTabList, storedTabs, type NodeTabKey, type TabList } from '@/lib/node-tabs/tab-list';
 import { APP_TABS_KEY, DEFAULT_APP_TABS_KEY } from '@/lib/node-tabs/tab-keys';
 import { appendTab, moveTab, removeTab, type TabEdit } from '@/lib/node-tabs/tab-edits';
-import { chooseOpenTab, deepLinkedTab, rememberTab, rememberedTab } from '@/lib/node-tabs/tab-memory';
+import { chooseOpenTab, deepLinkedTab, rememberTab, rememberedTab, TAB_ASKED_EVENT, type TabAsked } from '@/lib/node-tabs/tab-memory';
+import { useEventListener } from '@/hooks/use-event-listener';
 import { shownTabs, type InstallsHere } from '@/lib/node-tabs/installed-tabs';
 import type { NodeTab } from '@/lib/node-tabs/tab-list';
+import type { TabMemoryPort } from '@/lib/chat/tab-memory/tab-memory-store';
+import type { TabState } from '@/lib/chat/tab-memory/tab-memory-rules';
+import { errorLog } from '@/lib/debug-config';
 
 /** Where tab edits are written: `WorkspaceService` in the app. */
 export interface NodeTabsWriter {
@@ -50,6 +54,8 @@ interface UseNodeTabsInput {
   /** The installs that reach this person here: an app tab shows only while its app does. */
   here: InstallsHere;
   writer: NodeTabsWriter;
+  /** Where the account keeps, on this device, the tab this pane was left on; null keeps it for this window only. */
+  memory: TabMemoryPort | null;
 }
 
 function editFor(change: TabChange, appIds: readonly string[]): TabEdit {
@@ -62,7 +68,7 @@ function editFor(change: TabChange, appIds: readonly string[]): TabEdit {
   }
 }
 
-export function useNodeTabs({ nodeId, chatEnabled, nodeMetadata, workspaceMetadata, here, writer }: UseNodeTabsInput): NodeTabsModel {
+export function useNodeTabs({ nodeId, chatEnabled, nodeMetadata, workspaceMetadata, here, writer, memory }: UseNodeTabsInput): NodeTabsModel {
   const list: TabList = useMemo((): TabList => deriveTabList({
     chatEnabled,
     node: storedTabs(nodeMetadata, APP_TABS_KEY),
@@ -79,7 +85,25 @@ export function useNodeTabs({ nodeId, chatEnabled, nodeMetadata, workspaceMetada
   const select: (key: NodeTabKey) => void = useCallback((key: NodeTabKey): void => {
     setWanted(key);
     rememberTab(nodeId, key);
-  }, [nodeId]);
+    memory?.change({ kind: 'activate', id: key }).catch((error: unknown): void => errorLog('NodeTabs', 'the open tab was not kept on this device', error));
+  }, [nodeId, memory]);
+  // A window with nothing of its own for this node (a new window, the installed app, a sign-in)
+  // opens on the tab the account last left it on here; a choice made meanwhile wins.
+  const memoryKey: string | null = memory?.key ?? null;
+  // Read once per node and account: `memory` is rebuilt with the same key on re-render.
+  const memoryRef: MutableRefObject<TabMemoryPort | null> = useRef<TabMemoryPort | null>(memory);
+  memoryRef.current = memory;
+  useEffect((): (() => void) | undefined => {
+    const port: TabMemoryPort | null = memoryRef.current;
+    if (memoryKey === null || port === null || deepLinkedTab(nodeId) !== null || rememberedTab(nodeId) !== null) return undefined;
+    let live: boolean = true;
+    port.load().then((kept: TabState): void => {
+      if (live && kept.active !== null) setWanted((now: string | null): string | null => now ?? kept.active);
+    }).catch((error: unknown): void => errorLog('NodeTabs', 'the tab kept on this device could not be read', error));
+    return (): void => { live = false; };
+  }, [nodeId, memoryKey]);
+  // Asked for from outside the pane (askForTab): Home's catch-up strip opens a space's Calendar.
+  useEventListener<TabAsked>(TAB_ASKED_EVENT, (asked: TabAsked): void => { if (asked.nodeId === nodeId) setWanted(asked.tab); });
 
   const configure: ReturnType<typeof usePermission> = usePermission(nodeId, 'UpdateNodeSettings');
   const setDefault: ReturnType<typeof usePermission> = usePermission(WORKSPACE_ROOT_ID, 'EditWorkspaceConfig');

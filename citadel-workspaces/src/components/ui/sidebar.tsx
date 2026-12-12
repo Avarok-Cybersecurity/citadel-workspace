@@ -26,8 +26,8 @@ import {
   TooltipTrigger,
 } from "@/components/ui/tooltip"
 
-const SIDEBAR_WIDTH: string = "16rem"
-const SIDEBAR_WIDTH_MOBILE: string = "18rem"
+const SIDEBAR_WIDTH: string = "calc(264rem / 14)"
+const SIDEBAR_WIDTH_MOBILE: string = "min(86%, 304px)" // the page stays in sight beside it
 const SIDEBAR_WIDTH_ICON: string = "3rem"
 const SIDEBAR_KEYBOARD_SHORTCUT: string = "b"
 
@@ -205,7 +205,7 @@ const Sidebar: React.ForwardRefExoticComponent<
           <SheetContent
             data-sidebar="sidebar"
             data-mobile="true"
-            className="w-[--sidebar-width] bg-sidebar p-0 text-sidebar-foreground [&>button]:hidden"
+            className="inset-y-[6px] left-[6px] h-auto w-[--sidebar-width] overflow-hidden rounded-[18px] border border-border bg-sidebar p-0 text-sidebar-foreground [&>button]:hidden"
             style={{ "--sidebar-width": SIDEBAR_WIDTH_MOBILE } as React.CSSProperties}
             side={side}
           >

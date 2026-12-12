@@ -107,6 +107,6 @@ describe('this device\'s edits and choices for a document', () => {
   });
 
   it('refuses a node id holding the reserved #, so no node can name the tree or another\'s edits', async () => {
-    await expect(indexedDbDocumentCache(26n, locks).load('x#tree')).rejects.toThrow('not a node id');
+    await expect(indexedDbDocumentCache(26n, locks).load('x#tree')).rejects.toThrow('not a space id');
   });
 });

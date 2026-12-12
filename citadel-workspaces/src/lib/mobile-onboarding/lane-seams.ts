@@ -1,9 +1,9 @@
 /**
  * The interfaces the mobile lanes provide to onboarding, defined once, here.
  *
- * Onboarding asks for persistent storage and for notifications as steps of its own, but it
- * does not implement either: the persistence lane implements `requestPersistentStorage`, the
- * push lane `subscribeToPush`, and whatever ships the in-page agent's worker bundle provides
+ * Onboarding asks for persistent storage as a step of its own but does not implement it: the
+ * persistence lane implements `requestPersistentStorage`, the push lane `subscribeToPush` (asked
+ * by lib/notification-ask/turn-on.ts), and whatever ships the in-page agent's worker bundle provides
  * `inPageAgent`. Each registers its implementation at start-up.
  *
  * Until one is registered, its step reports `unavailable` and onboarding moves past it. That

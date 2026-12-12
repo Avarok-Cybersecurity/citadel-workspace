@@ -68,7 +68,7 @@ export const TIERS: readonly Tier[] = [
   {
     id: 'business',
     name: 'Business',
-    summary: 'For organisations with room to grow.',
+    summary: 'For organisations that are growing.',
     workspaces: 1,
     maxMembers: 1000,
     storage: { kind: 'per-seat', gb: 25 },

@@ -116,7 +116,7 @@ describe('what a refusal says', () => {
 
   it('says the Free plan has nothing to manage, and offers no retry', () => {
     expect(said(404, 'no-subscription')).toEqual({
-      message: "This workspace is on the Free plan — there's no subscription to manage",
+      message: "This workspace is on the Free plan. There's no subscription to manage",
       retry: false,
     });
   });

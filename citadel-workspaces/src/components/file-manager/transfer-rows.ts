@@ -67,7 +67,7 @@ export function transferRow(
   if (t.state !== 'transferring') {
     const waiting: string = t.state === 'queued' ? `Sends when ${t.waitingFor ?? other} is online`
       : t.state === 'preparing' ? 'Preparing' : t.isIncoming ? `Waiting for you to accept` : `Waiting for ${other} to accept`;
-    return { ...base, status: 'active', percent: null, figure: '—', line: waiting };
+    return { ...base, status: 'active', percent: null, figure: '', line: waiting };
   }
   const rate: string | null = rateLabel(bytesPerSecond);
   const eta: string | null = etaLabel(etaSeconds(t.fileSize, bytesMoved(t.progress, t.fileSize), bytesPerSecond));

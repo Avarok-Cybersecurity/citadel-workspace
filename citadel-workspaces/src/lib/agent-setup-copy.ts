@@ -58,6 +58,14 @@ export const AGENT_SETUP_COPY = {
     notice: 'Changes made through the Citadel Agent are not being copied to this browser right now. Citadel keeps trying.',
     dismissLabel: 'Hide this notice',
   },
+  /** When what the browser's own agent did last cannot be read, with the installed one answering. */
+  unreadBrowserStore: {
+    heading: 'Citadel can’t read what it saved in this browser',
+    waiting: 'Nothing is sent until it can, so that nothing is lost. Citadel keeps trying, and reloading the page may help.',
+    goOn: 'You can also go on with the Citadel Agent on this computer. Messages you wrote in this browser that had not gone out may not be sent, and messages that only arrived here may be missing. You may have to sign in again. What this browser saved is not deleted.',
+    goOnButton: 'Continue with the Citadel Agent',
+    connecting: 'Connecting…',
+  },
   noDevice: 'The agent runs on a desktop or laptop; this device cannot host one.',
   mac: {
     button: 'Download Citadel for Mac',
@@ -164,12 +172,6 @@ export const AGENT_SETUP_COPY = {
       heading: 'Keep your account on this device',
       body: 'Ask this device to keep Citadel’s data, so it is not cleared when space runs low. Without it you may have to sign in again.',
       allow: 'Keep my data',
-      later: 'Not now',
-    },
-    notifications: {
-      heading: 'Get told about new messages',
-      body: 'Citadel can let you know when someone writes to you, even while the app is closed.',
-      allow: 'Turn on notifications',
       later: 'Not now',
     },
     copied: 'Copied',

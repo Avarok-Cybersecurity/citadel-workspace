@@ -145,7 +145,7 @@ fn everything() -> Vec<(u8, u64)> {
     first.chain(second).collect()
 }
 
-/// The bug, reproduced: the account alone as the `PeerId`. This is the control for the test
+/// The bug, reproduced: the account alone as the `PeerId` loses messages. This is the control for the test
 /// below, which differs only in the address.
 #[citadel_io::tokio::test]
 async fn under_an_account_only_peer_id_the_second_devices_messages_are_lost_as_duplicates() {
@@ -154,8 +154,17 @@ async fn under_an_account_only_peer_id_the_second_devices_messages_are_lost_as_d
         device: FIRST,
     })
     .await;
+    // The receiver answers the second device's resync with its frontier, so some of that
+    // device's messages are numbered past it and get through; none arrives under its own number,
+    // which the first device used.
     let first: Vec<_> = everything().into_iter().take(EACH).collect();
-    assert_eq!(got, first, "only the first device's messages arrive");
+    assert_eq!(got[..EACH], first[..], "the first device's messages arrive");
+    let second = &everything()[EACH..];
+    assert!(
+        second.iter().all(|message| !got.contains(message)),
+        "a second-device message arrived under its own number: {got:?}"
+    );
+    assert!(got.len() < 2 * EACH, "none was lost: {got:?}");
 }
 
 #[citadel_io::tokio::test]

@@ -3,10 +3,18 @@
 //! in-page agent's store-only standby.
 
 use super::manifest::{digest, RecordDigest};
+use super::unsent::adopt_keeping_unsent;
 use super::Refusal;
+use crate::kernel::conversations::store_lifecycle::forget_account;
+use crate::kernel::conversations::Engine;
+use crate::kernel::files::AgentFiles;
+use crate::kernel::ilm::rising::exclusive;
+use crate::kernel::kept_files::accounts::Accounts;
+use crate::kernel::kept_files::removal::{self, received_by};
+use crate::kernel::kept_messages::give::AGENT;
 use crate::kernel::mailbox_keys::MailboxKeys;
 use async_trait::async_trait;
-use citadel_internal_service_types::{AccountRecordKey, HandoverRefusal};
+use citadel_internal_service_types::{AccountRecordKey, HandoverRefusal, LeaseHolder};
 use citadel_sdk::prelude::{CNACMetadata, PersistenceHandler, Ratchet};
 use std::collections::BTreeMap;
 use std::sync::Arc;
@@ -29,6 +37,10 @@ pub(crate) trait RecordPort: Send + Sync {
         key: AccountRecordKey,
         bytes: Option<Vec<u8>>,
     ) -> Result<RecordDigest, Refusal>;
+    /// The accounts here may be behind what another agent did with them.
+    async fn may_be_behind(&self) -> Result<(), Refusal> {
+        Ok(())
+    }
 }
 
 /// An agent's own accounts are its personal ones; an impersonal account is a server's record of
@@ -40,8 +52,42 @@ pub(crate) fn accounts_of_this_device(held: &[CNACMetadata]) -> Vec<u64> {
         .collect()
 }
 
-/// The SDK's account files, through the account manager's backend.
-pub(crate) struct AccountsPort<R: Ratchet>(pub PersistenceHandler<R, R>);
+/// What becomes of the messages an account still had to send here when a record of it is taken.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Unsent {
+    /// Kept beside the record's own: this agent ran the account.
+    Kept,
+    /// Gone with the rest: this store only follows the other agent's.
+    Replaced,
+}
+
+/// The SDK's account files, through the account manager's backend. The files an account received
+/// go with it, from the agent `me`, when that keeps any.
+pub(crate) struct AccountsPort<R: Ratchet> {
+    pub backend: PersistenceHandler<R, R>,
+    pub me: LeaseHolder,
+    pub files: Option<Arc<dyn AgentFiles>>,
+    pub unsent: Unsent,
+    /// The running agent's conversations, whose look-over of an account is stopped before the
+    /// account's go; a standby runs none.
+    pub conversations: Option<Arc<Engine>>,
+}
+
+impl<R: Ratchet> AccountsPort<R> {
+    async fn remove(&self, cid: u64) -> Result<(), String> {
+        let received = received_by(self.backend.ledger(cid).as_ref(), self.me).await?;
+        let removed = self.backend.delete_cnac_by_cid(cid).await;
+        removed.map_err(|e| e.into_string())?;
+        if let Some(conversations) = &self.conversations {
+            conversations.look_overs.end(cid).await;
+        }
+        forget_account(self.backend.ledger(AGENT).as_ref(), cid).await?;
+        if let Some(files) = &self.files {
+            removal::remove(files.as_ref(), received).await;
+        }
+        Ok(())
+    }
+}
 
 #[async_trait]
 impl<R: Ratchet> RecordPort for AccountsPort<R> {
@@ -52,17 +98,13 @@ impl<R: Ratchet> RecordPort for AccountsPort<R> {
     async fn stored(&self) -> Result<Stored, Refusal> {
         let mut stored = Stored::new();
         let held = self
-            .0
+            .backend
             .get_clients_metadata(None)
             .await
             .map_err(store_error)?;
         for cid in accounts_of_this_device(&held) {
-            if let Some(bytes) = self
-                .0
-                .stored_account_record(cid)
-                .await
-                .map_err(store_error)?
-            {
+            let read = self.backend.stored_account_record(cid);
+            if let Some(bytes) = exclusive(cid, read).await.map_err(store_error)? {
                 let _none = stored.insert(AccountRecordKey::Account { cid }, bytes);
             }
         }
@@ -79,24 +121,35 @@ impl<R: Ratchet> RecordPort for AccountsPort<R> {
         };
         match bytes {
             Some(bytes) => {
-                let adopted = self
-                    .0
-                    .adopt_account_record(bytes)
-                    .await
-                    .map_err(store_error)?;
+                // The record carries the account's message counters (its LocalDB values): no
+                // counter write lands while the queue is set aside, replaced and put back.
+                let replace = async {
+                    match self.unsent {
+                        Unsent::Kept => adopt_keeping_unsent(&self.backend, cid, bytes).await,
+                        Unsent::Replaced => self
+                            .backend
+                            .adopt_account_record(bytes)
+                            .await
+                            .map_err(store_error),
+                    }
+                };
+                let adopted = exclusive(cid, replace).await?;
                 if adopted != cid {
                     return Err(store_error("an account record filed under another CID"));
                 }
                 let now = self
-                    .0
+                    .backend
                     .stored_account_record(cid)
                     .await
                     .map_err(store_error)?;
                 Ok(digest(now.as_deref()))
             }
             None => {
-                if self.0.cid_is_registered(cid).await.map_err(store_error)? {
-                    self.0.delete_cnac_by_cid(cid).await.map_err(store_error)?;
+                let held = self.backend.cid_is_registered(cid).await;
+                if held.map_err(store_error)? {
+                    exclusive(cid, self.remove(cid))
+                        .await
+                        .map_err(store_error)?;
                 }
                 Ok(None)
             }

@@ -89,6 +89,8 @@ describe('a peer list for a session the agent does not hold', () => {
     const poll: PeerPoll = startPeerPoll({
       check: async (): Promise<void> => { checks++; await listAllPeers(new Map() as never); },
       currentCid: async (): Promise<bigint | null> => OURS,
+      // Never moved away here: this test is about a session the agent no longer holds.
+      mayAsk: (): boolean => true,
       activeSessions: async (): Promise<ActiveSessionsResult> => h.sessions,
       onSessionGone: (cid: bigint): void => { gone.push(cid); },
       onError: (): void => undefined,

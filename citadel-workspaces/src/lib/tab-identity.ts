@@ -86,7 +86,7 @@ export function readerIdentity(
   return {
     id: stateUser?.id || stateUser?.username || tab?.username || UNKNOWN_READER_ID,
     displayName:
-      stateUser?.displayName || stateUser?.username || tab?.fullName || tab?.username || 'Unknown User',
+      stateUser?.displayName || stateUser?.username || tab?.fullName || tab?.username || 'Unknown user',
   };
 }
 

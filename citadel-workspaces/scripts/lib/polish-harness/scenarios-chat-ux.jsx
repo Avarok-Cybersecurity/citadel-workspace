@@ -26,6 +26,7 @@ import { dbDelete, dbPut } from '@/lib/storage-utils';
 import { readMarkKey } from '@/lib/chat/read-marks/read-mark-store';
 import { EMOJI_USAGE_KEY } from '@/lib/reactions/emoji-usage-store';
 import { harnessRecentStore } from '../harness-recent-store.js';
+import { harnessTabMemory } from '../harness-tab-memory.js';
 
 const CHANNEL = 'chat-ux';
 const SELF = { cid: 1n, username: 'me', displayName: 'Me' };
@@ -68,6 +69,7 @@ const io = {
     groupMessagingManager.handleReactionChanged(CHANNEL, messageId, { emoji, reactorCid: SELF.cid, at: Date.now(), active: on });
   },
   markRead: async () => {},
+  withdrawRead: async () => {},
   typing: async () => {},
   share: async () => {},
   onDocumentActivity: () => () => {},
@@ -97,13 +99,14 @@ function ChatUx({ markAt }) {
   const transport = useMemo(() => createNodeTransport({
     channelId: CHANNEL, nodeId: 'harness-node', channelName: 'Engine room', self: SELF,
     sendGate: createValueStore('harness-gate', /** @type {import('@/components/chat/group-restriction').GroupRestriction} */ ('allowed')), io, mintLocalId: () => `local-${Date.now()}`, now: Date.now,
-    roster: createValueStore('harness-roster', /** @type {readonly import('@/lib/chat/transport/read-receipts').RosterEntry[] | null} */ ([])), clock: browserClock, opening: nodeOpeningPorts('harness-chat-ux', () => false), recent: harnessRecentStore,
+    roster: createValueStore('harness-roster', /** @type {readonly import('@/lib/chat/transport/read-receipts').RosterEntry[] | null} */ ([])), clock: browserClock, opening: nodeOpeningPorts('harness-chat-ux', () => false), recent: harnessRecentStore, tabMemory: harnessTabMemory,
   }), []);
   if (!ready) return null;
   return (
-    <div style={{ height: '100vh' }} className="bg-background">
+    // Short where it opens on the unread: eight one-line messages must be more than it can show, at any width.
+    <div style={{ height: markAt < MARKS['chat-ux-read'] ? 'min(100vh, 460px)' : '100vh' }} className="bg-background">
       <ConfirmDialogProvider><TooltipProvider>
-        <ChatPane headerCarriesRecent={false} transport={transport} pause={null} header={() => null} titleBarNote={null} />
+        <ChatPane transport={transport} pause={null} header={() => null} titleBarNote={null} />
       </TooltipProvider></ConfirmDialogProvider>
     </div>
   );

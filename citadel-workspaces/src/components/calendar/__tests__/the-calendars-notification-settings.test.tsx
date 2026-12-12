@@ -77,7 +77,9 @@ describe("the Calendar's notification settings", () => {
     const form: HTMLElement = await panel();
     await act(async () => { fireEvent.click(within(form).getByLabelText('1 hour before')); });
     fireEvent.click(screen.getByRole('button', { name: 'Back to the calendar' }));
-    await act(async () => { fireEvent.click(await screen.findByRole('button', { name: 'New' })); });
+    // New is a menu (CalendarToolbar): the form is its first row.
+    await act(async () => { fireEvent.keyDown(await screen.findByTestId('calendar-new'), { key: 'Enter' }); });
+    await act(async () => { fireEvent.click(await screen.findByRole('menuitem', { name: 'New event' })); });
     const editor: HTMLElement = await screen.findByTestId('calendar-event-editor');
     expect((within(editor).getByLabelText('1 hour before') as HTMLInputElement).checked).toBe(true);
     expect((within(editor).getByLabelText('10 minutes before') as HTMLInputElement).checked).toBe(false);
@@ -87,7 +89,7 @@ describe("the Calendar's notification settings", () => {
     const api: FakeNotificationApi = installFakeNotificationApi('default');
     opened();
     const form: HTMLElement = await panel();
-    expect(within(form).getByRole('button', { name: 'Allow notifications' })).toBeTruthy();
+    expect(within(form).getByRole('button', { name: 'Turn on notifications' })).toBeTruthy();
     await act(async () => { fireEvent.click(within(form).getByLabelText(/^In Citadel only/)); });
     expect(api.asked()).toBe(0);
     await act(async () => { fireEvent.click(within(form).getByLabelText(/^In Citadel and on this device/)); });

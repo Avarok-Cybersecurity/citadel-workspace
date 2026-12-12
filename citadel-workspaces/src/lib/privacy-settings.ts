@@ -8,7 +8,7 @@
  * receipts: off" still sent receipts and "Show typing indicators: off" still
  * showed them.
  *
- * Five settings are honoured from here. The rest live elsewhere, and saying
+ * Six settings are honoured from here. The rest live elsewhere, and saying
  * where is part of the fix:
  *
  * - `acceptRequestsFromStrangers` is enforced where the decision is made: this
@@ -39,6 +39,8 @@ export interface PrivacySettings {
   /** Off: a P2P registration request from someone not already a contact is declined. */
   acceptRequestsFromStrangers: boolean;
   notifyOnScreenshot: boolean;
+  /** Off: no linked page is read for a card (lib/agent-conversations/link-previews.ts). Cards others send still show: they ask no site. */
+  previewLinks: boolean;
 }
 
 export const DEFAULT_PRIVACY_SETTINGS: PrivacySettings = {
@@ -50,6 +52,8 @@ export const DEFAULT_PRIVACY_SETTINGS: PrivacySettings = {
   // connect at all. It is also what every user has had until now.
   acceptRequestsFromStrangers: true,
   notifyOnScreenshot: false,
+  // On: the product owner's choice (2026-12). Only the writer's own agent asks the site.
+  previewLinks: true,
 };
 
 /** Which settings this client can actually act on today. */
@@ -59,6 +63,7 @@ export const PRIVACY_ENFORCEMENT: Record<keyof PrivacySettings, boolean> = {
   sendReadReceipts: true,
   acceptRequestsFromStrangers: true,
   notifyOnScreenshot: true,
+  previewLinks: true,
 };
 
 /**

@@ -1,9 +1,9 @@
 /**
  * Session exit flows for the TopBar.
  *
- * Owns the two ways out of a workspace — Exit to Landing (session stays
- * active) and Sign Out (best-effort backend disconnect plus local cleanup) —
- * and the disconnect-modal state that narrates the second. Split from
+ * Owns Sign out (the agent lets the session go, then the local cleanup) and the
+ * disconnect-modal state that narrates it. Leaving for the first screen with the
+ * session still signed in is the workspace menu's (useWorkspaceSwitcher). Split from
  * TopBar.tsx so the bar renders chrome while the leave-the-app policy lives
  * here.
  */
@@ -18,30 +18,17 @@ import { connectionManager } from '@/lib/connection';
 import { clearSelectedUser, getSelectedUser } from '@/lib/tab-context';
 import { clearSignOutResidue } from '@/lib/sessions/sign-out-residue';
 import type { DisconnectStatus } from '@/components/LoadingModal';
-import { runAsyncSetup } from '@/lib/utils/async-utils';
 import { debugLog } from '@/lib/debug-config';
 import { describeError } from '@/lib/describe-error';
 import type { NavigateFunction } from 'react-router';
 
-export function useSessionExit(): { showDisconnectModal: boolean; disconnectStatus: DisconnectStatus; disconnectError: string | undefined; handleExit: () => Promise<void>; handleSignOut: () => Promise<void>; handleRetrySignOut: () => Promise<void>; handleDisconnectComplete: () => void; } {
+export function useSessionExit(): { showDisconnectModal: boolean; disconnectStatus: DisconnectStatus; disconnectError: string | undefined; handleSignOut: () => Promise<void>; handleRetrySignOut: () => Promise<void>; handleDisconnectComplete: () => void; } {
   const { toast } = useToast();
   const navigate: NavigateFunction = useNavigate();
   const confirm: ReturnType<typeof useConfirm> = useConfirm();
   const [showDisconnectModal, setShowDisconnectModal] = useState(false);
   const [disconnectStatus, setDisconnectStatus] = useState<DisconnectStatus>("disconnecting");
   const [disconnectError, setDisconnectError] = useState<string | undefined>();
-
-  const handleExit = async (): Promise<void> => {
-    // Asked before the tab lets go of its session: the landing page unmounts
-    // the editor, and an open document edit would go with it.
-    if (!(await mayLeaveEditor(confirm))) return;
-
-    // Just navigate to landing page, keep session active
-    runAsyncSetup(clearSelectedUser);
-    void navigate('/');
-
-    toastSuccess(toast, "Returned to landing page", "Your session is still active. Click your workspace icon to return instantly.");
-  };
 
   const handleSignOut = async (): Promise<void> => {
     // Asked before anything is torn down: the landing page this ends on
@@ -128,7 +115,7 @@ export function useSessionExit(): { showDisconnectModal: boolean; disconnectStat
     setShowDisconnectModal(false);
     if (disconnectStatus === "ready") {
       void navigate('/');
-      toastSuccess(toast, "Signed out", "You have been fully logged out. You'll need to login again to access this workspace.");
+      toastSuccess(toast, "Signed out", "Sign in again to come back to this workspace.");
     }
   };
 
@@ -136,7 +123,6 @@ export function useSessionExit(): { showDisconnectModal: boolean; disconnectStat
     showDisconnectModal,
     disconnectStatus,
     disconnectError,
-    handleExit,
     handleSignOut,
     handleRetrySignOut: handleSignOut,
     handleDisconnectComplete,

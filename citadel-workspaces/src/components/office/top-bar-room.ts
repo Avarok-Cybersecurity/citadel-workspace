@@ -8,7 +8,7 @@
  * 3. Only once the group is gone does the name truncate below its reserve.
  * The actions sit outside this box and never shrink.
  *
- * In a box too narrow for faces and a name (a phone's, or a desktop's with the tabs in the bar) the
+ * In a box too narrow for faces and a name (a phone's, a tablet's, or a desktop's with the tabs in the bar) the
  * reserve grows to all that the group's count leaves: the count says who is here, and a name cut to
  * "Te…" for two faces says nothing. The DOM is read by use-top-bar-room.ts and nowhere else.
  */
@@ -17,7 +17,7 @@ import { COUNT_PILL_PX } from '@/components/shared/avatar-group/avatar-group-lay
 export const NAME_RESERVE_MAX_PX: number = 160;
 export const NAME_RESERVE_SHARE: number = 0.3;
 /** Under this, the box holds a name and a count, not a name and faces. */
-export const NARROW_BOX_PX: number = 240;
+export const NARROW_BOX_PX: number = 400;
 /** The bar's member group's circles (NodeMemberGroup). */
 export const NODE_GROUP_SIZE: 28 = 28;
 

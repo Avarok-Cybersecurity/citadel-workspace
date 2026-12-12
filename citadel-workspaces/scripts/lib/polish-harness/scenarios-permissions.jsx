@@ -3,7 +3,7 @@ import { Checkbox } from '@/components/ui/checkbox';
 import { useEffect } from 'react';
 import { WorkspaceProvider } from '@/contexts/WorkspaceContext';
 import { MemberPermissionsDialog } from '@/components/permissions/MemberPermissionsDialog';
-import { PermissionManagerModal } from '@/components/permissions/PermissionManagerModal';
+import { PermissionManager } from '@/components/permissions/PermissionManager';
 import { eventEmitter } from '@/lib/event-emitter';
 import { WORKSPACE_ROOT_ID } from '@/lib/workspace-constants';
 import { ADA } from './scenarios-people.jsx';
@@ -54,7 +54,7 @@ const OWNER_HOLDS = ['CreateNode', 'DeleteNode', 'UpdateNode', 'CreateWorkspace'
   'AddUsers', 'RemoveUsers', 'EditMdx', 'EditNodeConfig', 'AddNode', 'UpdateNodeSettings', 'ViewContent', 'ViewMembers', 'ManageNodeMembers',
   'SendMessages', 'ReadMessages', 'UploadFiles', 'DownloadFiles', 'ManageDomains', 'EditWorkspaceConfig', 'BanUser', 'EditTreeStructure',
   'ManageNodeTypes', 'Themes', 'ViewTelemetry', 'ManageRoles'];
-const ROLE_TABLE = { roles: [
+export const ROLE_TABLE = { roles: [
   { id: 'owner', name: 'Owner', permissions: OWNER_HOLDS, position: 65535, color: null },
   { id: 'admin', name: 'Admin', permissions: ['All'], position: 300, color: '#EF4444' },
   { id: 'member', name: 'Member', permissions: ['ViewContent', 'ViewMembers', 'SendMessages', 'ReadMessages', 'DownloadFiles'], position: 200, color: null },
@@ -64,10 +64,10 @@ const ROLE_TABLE = { roles: [
 /** The reader is an Admin: Owner and Admin read-only, every role below editable. */
 const AS_ADMIN = { ...TREE, currentUser: { id: 'me', username: 'me', name: 'Me', roleId: 'admin' } };
 
-/** The role editor in its own dialog, as "Role permissions" in the sidebar opens it, once the table has arrived. */
+/** The role editor as Settings, Members and roles holds it, once the table has arrived. */
 function RolePermissions() {
   useEffect(() => { eventEmitter.emit('workspace:roles', { answer: { Roles: ROLE_TABLE } }); }, []);
-  return <WorkspaceProvider state={AS_ADMIN}><PermissionManagerModal isOpen onClose={NOTHING} /></WorkspaceProvider>;
+  return <WorkspaceProvider state={AS_ADMIN}><div className="p-[16px]"><PermissionManager /></div></WorkspaceProvider>;
 }
 
 export const PERMISSION_SCENARIOS = { 'bare-checkbox': BareCheckbox, 'member-permissions': MemberPermissions, 'role-permissions': RolePermissions };

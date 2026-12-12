@@ -8,18 +8,20 @@
  * ("not loaded"), not a failure.
  */
 import type { PaneMessage } from '@/lib/chat/transport/chat-transport';
+import { formatOf, type ChatTextFormat } from './chat-text/chat-format';
 
 export interface QuotedMessage {
   readonly id: string;
   readonly authorName: string;
-  /** One line, whitespace collapsed; the component truncates visually too. */
+  /** Its first words; the component truncates visually too. One line, or markdown as written, whose line starts mean something. */
   readonly excerpt: string;
+  readonly format: ChatTextFormat;
 }
 
 const EXCERPT_MAX_CHARS: number = 120;
 
-export function replyExcerpt(text: string): string {
-  const oneLine: string = text.replace(/\s+/g, ' ').trim();
+export function replyExcerpt(text: string, format: ChatTextFormat): string {
+  const oneLine: string = format === 'markdown' ? text.trim() : text.replace(/\s+/g, ' ').trim();
   return oneLine.length > EXCERPT_MAX_CHARS
     ? `${oneLine.slice(0, EXCERPT_MAX_CHARS - 1).trimEnd()}…`
     : oneLine;
@@ -39,5 +41,6 @@ export function quoteP2PReply<M extends PaneMessage>(
 ): QuotedMessage | null {
   const original: M | undefined = byId.get(reply_to);
   if (!original) return null;
-  return { id: original.id, authorName: authorOf(original), excerpt: replyExcerpt(p2pQuotableText(original)) };
+  const format: ChatTextFormat = formatOf(original);
+  return { id: original.id, authorName: authorOf(original), excerpt: replyExcerpt(p2pQuotableText(original), format), format };
 }

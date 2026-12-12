@@ -15,6 +15,8 @@ import type { notificationService } from '@/lib/notification-service';
 
 export interface UseOrphanSessionsResult {
   sessions: OrphanSessionWithWorkspace[];
+  /** The agent has answered: `sessions` is what it holds, and an empty list means none. */
+  answered: boolean;
   disconnectTarget: { session: SessionInformation; workspaceName: string } | null;
   setDisconnectTarget: Dispatch<SetStateAction<{ session: SessionInformation; workspaceName: string } | null>>;
   glowingSessionCid: bigint | null;

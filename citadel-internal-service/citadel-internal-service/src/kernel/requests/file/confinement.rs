@@ -17,6 +17,10 @@ pub(crate) struct Confined {
     pub metadata: Metadata,
 }
 
+/// Why a file that is not the one recorded is not read.
+pub(crate) const PULL_REPLACED: &str =
+    "the pulled file was replaced after this session pulled it; pull it again (DownloadFile)";
+
 /// Why a recorded file is not used.
 #[derive(Debug)]
 pub(crate) enum ConfinementError {
@@ -37,14 +41,14 @@ impl fmt::Display for ConfinementError {
                 write!(f, "the agent's transfer directory is unavailable: {e}")
             }
             Self::Missing(e) => write!(f, "the pulled file is gone: {e}"),
-            Self::Outside => f.write_str("the pulled file is outside the agent's transfer directory"),
+            Self::Outside => {
+                f.write_str("the pulled file is outside the agent's transfer directory")
+            }
             Self::Unopenable(e) => write!(f, "could not open the pulled file: {e}"),
             Self::Unreadable(e) => write!(f, "could not read the pulled file: {e}"),
             Self::NotRegular => f.write_str("the pulled file is not a regular file"),
             Self::Unidentifiable(e) => write!(f, "could not identify the pulled file: {e}"),
-            Self::Replaced => f.write_str(
-                "the pulled file was replaced after this session pulled it; pull it again (DownloadFile)",
-            ),
+            Self::Replaced => f.write_str(PULL_REPLACED),
         }
     }
 }

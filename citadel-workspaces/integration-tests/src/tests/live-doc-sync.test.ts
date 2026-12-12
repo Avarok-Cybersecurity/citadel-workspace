@@ -58,7 +58,7 @@ function step(title: string): void {
  */
 async function invitationShown(page: Page, docId: string): Promise<boolean> {
   await page.getByTestId('chat-tab-messages').click();
-  const bubble: Locator = page.getByRole('button', { name: new RegExp(`${DOC_TITLE}.*Live Document`) });
+  const bubble: Locator = page.getByRole('button', { name: new RegExp(`${DOC_TITLE}.*Live document`) });
   // `isVisible({ timeout })` never waits; the expect does.
   const shown: boolean = await expect(bubble.first()).toBeVisible({ timeout: SYNC_MS }).then((): boolean => true, (): boolean => false);
   await page.getByTestId(`chat-tab-doc-${docId}`).click();

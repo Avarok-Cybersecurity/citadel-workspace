@@ -1,5 +1,13 @@
 use super::*;
+use crate::kernel::reconnect::{Credentials, Reauth};
+use crate::kernel::resume::test_support::credential;
+use citadel_internal_service_connector::io_interface::in_memory::InMemoryInterface;
+use citadel_internal_service_types::FailureReason;
+use citadel_sdk::prelude::{
+    default_session_security_settings, CertVerification, ConnectMode, StackedRatchet, UdpMode,
+};
 use std::time::Duration;
+use uuid::Uuid;
 
 /// A shelf whose writes of `stale` take a while, as a slow store's might.
 #[derive(Default)]
@@ -39,4 +47,51 @@ async fn changes_reach_the_shelf_in_the_order_they_were_asked() {
     kept.change(Change::Remove(2));
     kept.change(Change::Put(2, Zeroizing::new(b"fresh".to_vec())));
     assert_eq!(settled(&shelf).await, vec![(2, b"fresh".to_vec())]);
+}
+
+type Svc = CitadelWorkspaceService<InMemoryInterface, StackedRatchet>;
+
+/// A page closed past its sign-in's lifetime reopens to an account it can name, with why.
+///
+/// Control: only forget the record, and `GetSessions` names nobody; the page waits its time out.
+#[tokio::test]
+async fn a_session_whose_time_ran_out_while_closed_is_reported_signed_out() {
+    let held = credential(3_600).await;
+    let opened = Credentials {
+        reauth: Reauth::Resume(held.clone()),
+        connect_mode: ConnectMode::Standard { force_login: true },
+        udp_mode: UdpMode::Disabled,
+        keep_alive_timeout: None,
+        session_security_settings: default_session_security_settings(),
+        server_password: None,
+        connect_request_id: Uuid::new_v4(),
+    };
+    let shelf = Arc::new(MemoryShelf::default());
+    let kept = record::record(held.cid(), "alice", &opened).unwrap();
+    shelf.put(held.cid(), kept).await.unwrap();
+
+    let transfers = tempfile::tempdir().unwrap();
+    let (_connector, svc): (_, Svc) = CitadelWorkspaceService::new_in_memory(
+        crate::SERVER_RECONNECT,
+        crate::BrowserTransferRoot::at(transfers.path().to_path_buf()),
+        crate::kernel::requests::file::os_launcher_fake::recording(),
+        CertVerification::SelfSignedAccepted,
+    );
+    let svc = svc.with_kept_sessions(shelf.clone());
+    restore_kept_sessions(&svc);
+
+    tokio::time::timeout(Duration::from_secs(5), async {
+        while !shelf.load_all().await.unwrap().is_empty() {
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+    })
+    .await
+    .expect("the expired record was not taken off the shelf");
+    let signed_out = svc.signed_out.list();
+    assert_eq!(signed_out.len(), 1);
+    assert_eq!(signed_out[0].username, "alice");
+    assert_eq!(
+        signed_out[0].reason_code,
+        Some(FailureReason::ResumeCredentialExpired)
+    );
 }

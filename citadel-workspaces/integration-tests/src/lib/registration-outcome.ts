@@ -49,4 +49,4 @@ export async function awaitRegistrationOutcome(
   return outcome;
 }
 
-const OUTCOME_SIGNALS = 'the Initialize Workspace modal, the Secure your account card, the workspace route, an error toast';
+const OUTCOME_SIGNALS = 'the Initialize workspace modal, the Secure your account card, the workspace route, an error toast';

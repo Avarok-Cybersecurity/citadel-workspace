@@ -28,7 +28,9 @@ export function syncThemeColorMeta(
   const meta: Element | null = document.querySelector('meta[name="theme-color"]');
   if (!meta) return;
 
-  const raw: string = getComputedStyle(root).getPropertyValue('--background').trim();
+  // A material paints a ground behind the top bar; the browser's own chrome matches that, not the sheet.
+  const style: CSSStyleDeclaration = getComputedStyle(root);
+  const raw: string = (style.getPropertyValue('--m-chrome-color').trim() || style.getPropertyValue('--background').trim());
   const color: HslColor | null = fromCssValue(raw);
   // Leave the markup's value alone rather than writing something unparseable:
   // a wrong titlebar is worse than a stale one.

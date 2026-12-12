@@ -54,7 +54,7 @@ export function ProvisioningStep({ api, slug, sessionId, onActive, onStartOver }
           <CitadelMark size={56} label={null} />
         </div>
         <StepHeading title="Setting up your workspace">
-          Payment received. We are preparing <span className="font-medium text-foreground">{host}</span> — this usually takes a few seconds.
+          Payment received. We are preparing <span className="font-medium text-foreground">{host}</span>. This usually takes a few seconds.
         </StepHeading>
         <p role="status" className="inline-flex items-center gap-2 text-sm text-muted-foreground">
           <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />

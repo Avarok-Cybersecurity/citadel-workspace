@@ -58,7 +58,7 @@ export interface VFSContentGridProps {
 
 function ListHeader(): JSX.Element {
   return (
-    <div className={cn(LIST_COLUMNS, 'border-b border-border px-[14px] py-[8px] text-xs font-semibold uppercase tracking-wide text-muted-foreground')} aria-hidden="true">
+    <div className={cn(LIST_COLUMNS, 'border-b border-border px-[14px] py-[8px] text-xs font-semibold text-muted-foreground')} aria-hidden="true">
       <span>Name</span><span className="hidden md:block">From</span><span className="text-right">Size</span><span className="hidden md:block">Modified</span><span />
     </div>
   );

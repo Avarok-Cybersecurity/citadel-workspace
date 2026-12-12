@@ -78,10 +78,10 @@ describe('a rejected workspace master password', () => {
   });
 
   it('is titled for the password that was wrong, not the account', () => {
-    // "Authentication Error" was what this got, because the string contains
+    // "Authentication error" was what this got, because the string contains
     // "password" -- and it points at the account the user had just created
     // successfully, which is the one thing that was not the problem.
-    expect(getErrorTitle(FROM_UPDATE_WORKSPACE)).toBe('Wrong Workspace Password');
+    expect(getErrorTitle(FROM_UPDATE_WORKSPACE)).toBe('Wrong workspace password');
   });
 
   it('does not claim every workspace failure is a bad password', () => {

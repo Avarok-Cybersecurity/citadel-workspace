@@ -16,6 +16,7 @@ import type { ConversationEvent } from 'citadel-internal-service-wasm-client';
 import type { P2PConversation, P2PMessage } from '../p2p/p2p-types';
 import { replaceHeld, dropHeld } from '../p2p/conversation-memory';
 import { MESSAGES_EXPIRED_EVENT, type MessagesExpired } from '../p2p/retention';
+import { HISTORY_CHANGED, type HistoryChanged } from './history-changed';
 
 export interface ConversationEventDeps {
   ownCid: () => Promise<bigint | null>;
@@ -97,6 +98,13 @@ export function createConversationEventApplier(deps: ConversationEventDeps): (ev
         conversation.messages = conversation.messages.filter((m) => m.timestamp >= cutoff);
         const expired: MessagesExpired = { peerCid: peer, cutoff };
         deps.emit(MESSAGES_EXPIRED_EVENT, expired);
+        break;
+      }
+      case 'Merged': {
+        // What this window holds may have been deleted on the other agent: the store is read again.
+        deps.clearMessages(peer);
+        const changed: HistoryChanged = { peerCid: peer };
+        deps.emit(HISTORY_CHANGED, changed);
         break;
       }
       case 'MetadataChanged':

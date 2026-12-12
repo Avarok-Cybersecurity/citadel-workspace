@@ -13,17 +13,19 @@ describe('topBarRoom', () => {
     expect(room({ nameNaturalPx: 900 })).toEqual({ nameMinPx: NAME_RESERVE_MAX_PX, groupAvailablePx: 800 - 74 - 160 - 8 });
   });
 
-  it('reserves a share of a narrow box', () => {
-    expect(room({ boxPx: 300, trailFixedPx: 36, nameNaturalPx: 300 })).toEqual({ nameMinPx: 90, groupAvailablePx: 300 - 36 - 90 - 8 });
+  it('reserves a share of a box with room for faces', () => {
+    expect(room({ boxPx: 420, trailFixedPx: 36, nameNaturalPx: 300 })).toEqual({ nameMinPx: 126, groupAvailablePx: 420 - 36 - 126 - 8 });
   });
 
   it('in a narrow box, gives the name all that the count leaves, up to its own width', () => {
     expect(room({ boxPx: 183, trailFixedPx: 33, nameNaturalPx: 300 })).toEqual({ nameMinPx: 183 - 33 - 8 - 44, groupAvailablePx: 44 });
     expect(room({ boxPx: 183, trailFixedPx: 33, nameNaturalPx: 60 })).toEqual({ nameMinPx: 60, groupAvailablePx: 183 - 33 - 60 - 8 });
+    // A space one level down on a 768px tablet: its name whole, its people counted.
+    expect(room({ boxPx: 330, trailFixedPx: 90, nameNaturalPx: 160 }).nameMinPx).toBe(160);
   });
 
   it('shares a wider box as before: the faces keep their room', () => {
-    expect(room({ boxPx: NARROW_BOX_PX, trailFixedPx: 33, nameNaturalPx: 300 }).nameMinPx).toBe(72);
+    expect(room({ boxPx: NARROW_BOX_PX, trailFixedPx: 33, nameNaturalPx: 300 }).nameMinPx).toBe(120);
   });
 
   it('leaves the group nothing, never less, and the name what there is, when the box is full', () => {

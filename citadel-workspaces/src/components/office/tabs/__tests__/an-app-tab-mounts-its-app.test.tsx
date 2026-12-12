@@ -63,7 +63,7 @@ const REFUSING: import('../use-node-tabs').NodeTabsWriter = {
 };
 
 function Pane({ zoneEnv }: { zoneEnv: AppZoneEnvironment }): JSX.Element {
-  const model: import('../use-node-tabs').NodeTabsModel = useNodeTabs({ nodeId: 'n1', chatEnabled: false, nodeMetadata: { app_tabs: [APP] }, workspaceMetadata: { default_app_tabs: [] }, here: INSTALLS_UNKNOWN, writer: REFUSING });
+  const model: import('../use-node-tabs').NodeTabsModel = useNodeTabs({ nodeId: 'n1', chatEnabled: false, nodeMetadata: { app_tabs: [APP] }, workspaceMetadata: { default_app_tabs: [] }, here: INSTALLS_UNKNOWN, writer: REFUSING, memory: null });
   return (
     <AppZoneContext.Provider value={zoneEnv}>
       <NodeTabs

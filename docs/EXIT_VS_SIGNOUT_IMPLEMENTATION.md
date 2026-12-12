@@ -1,5 +1,11 @@
 # Exit vs Sign Out Implementation
 
+> History. The account menu's "Exit to Landing" and its confirmation dialog were removed with the
+> first-screen redesign: leaving with the session kept is now the workspace menu's "All workspaces
+> and accounts" (`useWorkspaceSwitcher`), and the strip of session chips is the "Welcome back" list
+> (`citadel-workspaces/src/components/first-screen/WelcomeBack.tsx`). The two behaviours described
+> below are unchanged; the file names are the ones of the time.
+
 ## Overview
 
 This document describes the implementation of two distinct logout behaviors in the Citadel Workspace application, similar to how Slack handles workspace management.
@@ -88,7 +94,7 @@ User must click "Login Workspace" and re-authenticate
 
 ### Files Created
 
-#### `citadel-workspaces/src/components/ExitConfirmModal.tsx`
+#### `ExitConfirmModal.tsx` (since removed)
 **Purpose**: Confirmation dialog for Exit to Landing action
 
 **Key Features**:
@@ -218,7 +224,7 @@ async disconnect(cid?: string): Promise<void> {
 }
 ```
 
-#### `citadel-workspaces/src/components/OrphanSessionsNavbar.tsx`
+#### `OrphanSessionsNavbar.tsx` (since replaced by `first-screen/WelcomeBack.tsx`)
 
 **Critical Bug Fix**: Missing claimSession() call prevented orphan session reconnection
 
@@ -535,9 +541,9 @@ Next day: Must re-authenticate to access workspace
 ## References
 
 ### Related Files
-- `citadel-workspaces/src/components/ExitConfirmModal.tsx`
+- `ExitConfirmModal.tsx` (since removed)
 - `citadel-workspaces/src/components/layout/sidebar/TopBar.tsx` (lines 56-110)
-- `citadel-workspaces/src/components/OrphanSessionsNavbar.tsx` (lines 69-115)
+- `citadel-workspaces/src/components/first-screen/WelcomeBack.tsx` (was `OrphanSessionsNavbar.tsx`)
 - `citadel-workspaces/src/lib/websocket-service/` (lines 276-295, 410-471)
 - `citadel-workspaces/src/lib/connection/` (line 991)
 

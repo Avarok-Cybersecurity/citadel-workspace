@@ -98,6 +98,16 @@ async fn state_written_by_one_backend_is_read_by_another() {
     );
 }
 
+/// The word another agent leaves among the account's values is the one ILM looks for.
+#[citadel_io::tokio::test]
+async fn the_word_that_a_store_is_behind_is_read_by_its_ilm() {
+    let backend = CitadelWorkspaceBackend::with_channel(7, MapChannel::default());
+    let word = intersession_layer_messaging::STORE_IS_BEHIND;
+    backend.store_value(word, b"1").await.unwrap();
+    let store = backend.channel.store.lock();
+    assert!(store.contains_key(&store_is_behind_key(7)), "{store:?}");
+}
+
 /// Another account's keys are never touched.
 #[citadel_io::tokio::test]
 async fn two_accounts_do_not_share_a_key() {

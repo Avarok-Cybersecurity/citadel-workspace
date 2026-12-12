@@ -13,7 +13,7 @@ import { describe, it, expect } from 'vitest';
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent, { type UserEvent } from '@testing-library/user-event';
 import { MemoryRouter, useLocation, type Location } from 'react-router-dom';
-import { MarkdownBubble } from '../bubbles/MarkdownBubble';
+import { TextBubble } from '../bubbles/TextBubble';
 import type { P2PMessage } from '@/lib/p2p/p2p-types';
 
 function messageSaying(content: string): P2PMessage {
@@ -38,7 +38,7 @@ function renderBubble(content: string): void {
   render(
     <MemoryRouter initialEntries={['/messages?channel=c1']}>
       <CurrentLocation />
-      <MarkdownBubble message={messageSaying(content)} isOwn={false} quoted={null} />
+      <TextBubble message={messageSaying(content)} isOwn={false} quoted={null} />
     </MemoryRouter>,
   );
 }

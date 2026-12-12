@@ -9,6 +9,7 @@ import NotificationService, {
   NotificationType 
 } from '@/lib/notification-service';
 import { formatRelative, formatDateTime } from '@/lib/format-time';
+import { BellInviteAnswer } from '@/components/group-invites/BellInviteAnswer';
 
 interface NotificationItemProps {
   notification: Notification;
@@ -37,6 +38,7 @@ const NotificationItem: ({ notification }: NotificationItemProps) => JSX.Element
       case NotificationType.MESSAGE:
         return <MessageSquare className="h-4 w-4" />;
       case NotificationType.PEER_REGISTRATION:
+      case NotificationType.GROUP_INVITE:
         return <Users className="h-4 w-4" />;
       case NotificationType.SYSTEM:
         return <Bell className="h-4 w-4" />;
@@ -140,6 +142,8 @@ const NotificationItem: ({ notification }: NotificationItemProps) => JSX.Element
             {isExpanded ? 'Show less' : 'Show more'}
           </Button>
         )}
+
+        {notification.type === NotificationType.GROUP_INVITE && <BellInviteAnswer groupId={notification.data?.groupId} />}
 
         {notification.actionButtons && notification.actionButtons.length > 0 && (
           <div className="mt-3 flex justify-end gap-2">

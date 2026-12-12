@@ -14,7 +14,7 @@
  * its text is not selectable and the browser's callout is off, or a long press would select a
  * word instead of opening the menu; "Select text" selects it on request.
  */
-import { useEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type MutableRefObject, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type MutableRefObject, type PointerEvent, type ReactNode } from 'react';
 import { MoreVertical } from 'lucide-react';
 import { toast } from 'sonner';
 import { ContextMenu, ContextMenuTrigger } from '@/components/ui/context-menu';
@@ -25,7 +25,8 @@ import type { PaneMessage } from '@/lib/chat/transport/chat-transport';
 import type { ReactionBinding } from '../reactions/reaction-binding';
 import { useMenuFocusHandoff, type MenuFocusHandoff } from '../menu-focus-handoff';
 import { BubbleMenuContent, type BubbleActions } from './BubbleMenuContent';
-import { isMenuKey, isOurs, isPointless, openMenuAt, pointBelow } from './open-menu';
+import { fittingPoint, isMenuKey, isOurs, isPointless, openMenuAt, pointBelow, type MenuPoint } from './open-menu';
+import { guardRelease } from './release-guard';
 import { useLongPress, type LongPressHandlers } from './use-long-press';
 import { useTouchReveal, type TouchReveal } from './use-touch-reveal';
 import { BUBBLE_TEXT_ATTRIBUTE, selectContents } from './select-text';
@@ -56,6 +57,7 @@ export function BubbleMenu({ message, isOwn, senderName, copyText, onEdit, onDel
   const openBelow = (from: Element): void => { if (row.current) openMenuAt(row.current, pointBelow(from, isOwn)); };
   const longPress: LongPressHandlers = useLongPress((target: HTMLElement): void => openBelow(target), Date.now);
   const reveal: TouchReveal = useTouchReveal();
+  const pressedBy: MutableRefObject<number | null> = useRef<number | null>(null);
 
   // Selected on request, then selectable until the selection is let go.
   useEffect(() => {
@@ -87,9 +89,17 @@ export function BubbleMenu({ message, isOwn, senderName, copyText, onEdit, onDel
   };
   const onContextMenu = (event: MouseEvent<HTMLDivElement>): void => {
     longPress.onContextMenu(event);
-    if (event.defaultPrevented || isOurs(event.nativeEvent) || !isPointless(event)) return;
+    if (event.defaultPrevented || isOurs(event.nativeEvent)) return;
+    const pressed: MenuPoint = { x: event.clientX, y: event.clientY };
+    const pointless: boolean = isPointless(event);
+    if (!pointless && fittingPoint(pressed, window.innerWidth) === pressed) return;
     event.preventDefault();
-    openBelow(event.currentTarget);
+    if (pointless) openBelow(event.currentTarget);
+    else {
+      // Moved left to fit, the menu opens under the pointer: the button still held must not pick what it lands on.
+      if (event.buttons !== 0 && pressedBy.current !== null) guardRelease(document, pressedBy.current);
+      openMenuAt(event.currentTarget, pressed);
+    }
   };
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>): void => {
     if (event.target !== event.currentTarget || !isMenuKey(event)) return;
@@ -101,7 +111,7 @@ export function BubbleMenu({ message, isOwn, senderName, copyText, onEdit, onDel
     <ContextMenu onOpenChange={reveal.onOpenChange}>
       <ContextMenuTrigger
         asChild
-        onPointerDown={longPress.onPointerDown} onPointerMove={longPress.onPointerMove}
+        onPointerDown={(event: PointerEvent<HTMLElement>): void => { pressedBy.current = event.pointerId; longPress.onPointerDown(event); }} onPointerMove={longPress.onPointerMove}
         onPointerUp={longPress.onPointerUp} onPointerCancel={longPress.onPointerCancel}
         onClick={reveal.onClick} onContextMenu={onContextMenu} onKeyDown={onKeyDown}
       >

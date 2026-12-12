@@ -26,7 +26,7 @@ export function listProps(messages: ChatMessage[]): ListProps {
     reactorName: (cid: bigint): string => (cid === SELF.cid ? 'You' : ALICE.name),
     isLoadingMore: false,
     isLoadingHistory: false,
-    hasMorePages: false,
+    hasMorePages: false, missing: null,
     onLoadOlder: (): void => {},
     olderPagesError: null,
     onScroll: vi.fn(),

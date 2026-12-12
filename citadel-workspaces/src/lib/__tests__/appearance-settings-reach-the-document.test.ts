@@ -50,10 +50,10 @@ describe('appearance settings', () => {
 
   it('publishes the sidebar width as the property the sidebar reads', () => {
     applyAppearanceSettings({ ...defaultAppearanceSettings, sidebarWidth: 'wide' });
-    expect(root().style.getPropertyValue('--appearance-sidebar-width')).toBe('20rem');
+    expect(root().style.getPropertyValue('--appearance-sidebar-width')).toBe('calc(312rem / 14)');
 
     applyAppearanceSettings({ ...defaultAppearanceSettings, sidebarWidth: 'narrow' });
-    expect(root().style.getPropertyValue('--appearance-sidebar-width')).toBe('13rem');
+    expect(root().style.getPropertyValue('--appearance-sidebar-width')).toBe('calc(224rem / 14)');
   });
 
   it('marks the document when avatars are hidden', () => {

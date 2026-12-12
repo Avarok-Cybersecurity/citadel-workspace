@@ -79,6 +79,7 @@ pub fn attach_request(cid: u64, proof: AttachProof) -> InternalServiceRequest {
         management_command: ConfigCommand::AttachSession {
             session_cid: cid,
             proof,
+            security_key: false,
         },
     }
 }

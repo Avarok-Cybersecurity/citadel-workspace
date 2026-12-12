@@ -1,16 +1,16 @@
 //! Whether a call may start on a peer connection's current path. The server's path policy
-//! says which paths carry media: a hosted workspace on a plan without calls through its
-//! server, or a self-hosted one whose operator denied them, refuses a call that has only the
-//! server relay to ride, and the window is told why rather than shown a transport error.
+//! says which paths carry media. No client sends media over the server relay, so a call that has
+//! only that to ride cannot start on any plan; where the policy denies it outright, the window is
+//! told why rather than shown a transport error.
 
 use crate::kernel::CitadelWorkspaceService;
 use citadel_sdk::prelude::{PathClass, Ratchet};
 
 /// The window's reason for a call refused by the server's path policy.
 pub(crate) const MEDIA_PATH_DENIED: &str =
-    "this workspace does not carry calls through its server (its plan or its path policy), and \
-     there is no direct or TURN connection to this peer yet; the call can start once one \
-     connects, and on a hosted workspace a paid plan carries calls through the server too";
+    "a call needs a direct connection between the two devices, or a relay they both reach, and \
+     there is neither yet; it can start once one connects (this workspace does not carry calls \
+     through its server)";
 
 /// The refusal for a path that `permits_media` or not.
 pub(crate) fn media_refusal(permits_media: bool) -> Option<&'static str> {

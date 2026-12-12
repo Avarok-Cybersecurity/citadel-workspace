@@ -6,17 +6,20 @@
  * tab that had ever led kept dialling loopback, each probe that timed out logging "WebSocket is
  * closed before the connection is established".
  *
+ * Nor does a follower keep the browser's copy of the accounts: that holds the store's lock, and the
+ * tab that leads now needs it.
+ *
  * Drives the real WebSocketInitialization and the real leadership listener, through the event a
  * demotion emits. Mocked, each for a stated reason:
  * - multi-instance: its channel is a BroadcastChannel (absent in jsdom); this test emits the
  *   demotion itself.
- * - the watch's stop, as a spy over the real module: whether the stop silences the watch is
+ * - the watch's stop and the copy's end, as spies over the real module: whether the stop silences the watch is
  *   installed-agent-watch.test.ts's subject; here it is whether demotion reaches it. Starting a
  *   real watch needs a desktop browser with the in-page agent built, which jsdom is not.
  */
 import { describe, expect, it, vi } from 'vitest';
 
-const stops: { count: number } = vi.hoisted(() => ({ count: 0 }));
+const stops: { count: number; letGo: number } = vi.hoisted(() => ({ count: 0, letGo: 0 }));
 
 vi.mock('../../multi-instance', () => ({
   instanceManager: { isLeader: false, leaderId: 'other', instanceId: 'me' },
@@ -26,6 +29,7 @@ vi.mock('../../multi-instance', () => ({
 vi.mock('../../mobile-onboarding/resolve-agent-transport', async (importOriginal: () => Promise<Record<string, unknown>>) => ({
   ...(await importOriginal()),
   stopWatchingForInstalledAgent: (): void => { stops.count += 1; },
+  letGoOfTheInstalledAgent: (): void => { stops.letGo += 1; },
 }));
 
 const { WebSocketInitialization } = await import('../initialization');
@@ -33,7 +37,7 @@ const { ReconnectBackoff, AGENT_RECONNECT_BACKOFF, systemClock } = await import(
 const { eventEmitter } = await import('../../event-emitter');
 
 describe('a tab that stops leading', () => {
-  it('stops its watch for an installed agent', async () => {
+  it('stops its watch for an installed agent, and lets the browser’s copy go', async () => {
     const init: InstanceType<typeof WebSocketInitialization> = new WebSocketInitialization({
       websocketUrl: 'ws://agent.test/ws',
       onClientCreated: (): void => {},
@@ -46,5 +50,6 @@ describe('a tab that stops leading', () => {
     const before: number = stops.count;
     eventEmitter.emit('instance:leader-changed', { isLeader: false, leaderId: 'other' });
     await vi.waitFor(() => { expect(stops.count).toBe(before + 1); });
+    expect(stops.letGo).toBe(1);
   });
 });

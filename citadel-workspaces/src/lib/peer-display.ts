@@ -44,9 +44,9 @@ const AMBIGUOUS: Record<string, string> = { O: '0', I: '1', L: '1' };
  */
 const PLACEHOLDER_NAMES: readonly string[] = [
   'Unknown',
-  'Unknown Peer',
   'Unknown peer',
-  'Unknown User',
+  'Unknown peer',
+  'Unknown user',
   'Loading...',
 ];
 

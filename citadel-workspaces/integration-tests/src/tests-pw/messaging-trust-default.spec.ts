@@ -20,7 +20,7 @@ test('two colleagues connect and chat with no request to accept', async ({ userA
   // The request goes out on open: the composer is held until the two are registered, and then
   // released, with no click on "Send connect request".
   const input = userA.page.getByTestId('p2p-message-input');
-  await expect(input).toHaveAttribute('placeholder', 'Type a message...', { timeout: 120_000 });
+  await expect(input).toHaveAttribute('placeholder', /^Message [^—]*$/, { timeout: 120_000 });
   await expect(userA.page.getByTestId('p2p-connect-banner')).toHaveCount(0);
 
   // B was never asked, and is connected anyway.

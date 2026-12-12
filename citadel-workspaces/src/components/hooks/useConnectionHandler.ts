@@ -160,7 +160,7 @@ export function useConnectionHandler(): { showConnectionRetry: boolean; connecti
           await postAuthSetup(cidBigInt);
         } catch (error) {
           notificationService.addSystemNotification(
-            'Workspace Error',
+            'Workspace error',
             `Could not load workspace data: ${error instanceof Error ? error.message : String(error)}`,
             NotificationPriority.HIGH,
             cidString

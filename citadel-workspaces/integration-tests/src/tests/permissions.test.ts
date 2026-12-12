@@ -2,8 +2,9 @@
  * Permissions System Test
  *
  * Tests the permission-aware UI system:
- * 1. Verify Settings Modal has 5 tabs including Permissions tab with Lock icon
- * 2. Verify Permissions tab shows nested accordion structure (Workspace → Offices → Rooms)
+ * 1. Verify the Settings page lists "You"'s six sections, and that your own permissions are
+ *    under Profile ("Your role and permissions"; they were the pop-up's Perms tab)
+ * 2. Verify they show the nested accordion structure (Workspace → Offices → Rooms)
  * 3. Verify permission status indicators (Allowed/Denied with correct icons)
  * 4. Verify Edit button styling when permission is denied (disabled state)
  * 5. Verify tooltip appears on hover over disabled elements
@@ -20,7 +21,12 @@ import {
   closeAnyModals,
   TestHarness,
   runTestMain,
+  openSettings,
+  settingsNavRow,
+  settingsSection,
+  leaveSettings,
 } from '../lib/index.js';
+import { openSpaceMenu } from '../lib/space-menu.js';
 import { config } from '../lib/config.js';
 import { isVisibleWithin } from '../lib/index.js';
 
@@ -29,11 +35,10 @@ import { isVisibleWithin } from '../lib/index.js';
 // ============================================================================
 
 interface TestResults {
-  // Test 1: Settings Modal
-  settingsModalOpens: boolean;
-  allTabsExist: boolean;
-  permissionsTabExists: boolean;
-  permissionsTabHasLockIcon: boolean;
+  // Test 1: Settings page
+  settingsPageOpens: boolean;
+  ownSectionsExist: boolean;
+  permissionsUnderProfile: boolean;
 
   // Test 2: Accordion Structure
   workspaceAccordionExists: boolean;
@@ -64,53 +69,25 @@ const PASSWORD = config.DEFAULT_PASSWORD;
 // ============================================================================
 
 /**
- * Get the Settings modal dialog locator for scoped searches
+ * "Your role and permissions", the lower half of Settings → Profile, for scoped searches.
+ * (The helper keeps its name: every lookup below was scoped to the pop-up this replaced.)
  */
 function getSettingsDialog(page: Page) {
-  return page.locator('[role="dialog"]').first();
+  return page.getByTestId('your-permissions');
 }
 
 /**
- * Open Settings Modal from the TopBar dropdown menu
- * Settings Modal is now accessible from within the workspace
+ * Open the Settings page from the TopBar dropdown menu, at Profile.
  */
 async function openSettingsFromTopBar(page: Page): Promise<boolean> {
-  console.log('\n  Opening Settings Modal from TopBar...');
+  console.log('\n  Opening Settings from TopBar...');
 
   try {
     // First close any open modals
     await closeAnyModals(page);
-    await sleep(300);
-
-    // Click the avatar button to open the dropdown menu
-    const avatarButton = page.locator('[data-testid="user-avatar-button"]').first();
-    if (await isVisibleWithin(avatarButton, 3000)) {
-      console.log('    Clicking avatar button...');
-      await avatarButton.click();
-      await sleep(500);
-
-      // Click "Settings" option in the dropdown
-      const settingsOption = page.locator('[role="menuitem"]:has-text("Settings")').first();
-      if (await isVisibleWithin(settingsOption, 2000)) {
-        console.log('    Clicking Settings option...');
-        await settingsOption.click();
-        await sleep(1000);
-
-        // Wait for any dropdown to close and modal to open
-        await page.waitForTimeout(500);
-
-        // Verify Settings modal with tabs is open
-        const tabsList = page.locator('[role="dialog"] [role="tablist"]').first();
-        const hasTabs = await isVisibleWithin(tabsList, 3000);
-        if (hasTabs) {
-          console.log('    Settings Modal opened successfully (with tabs)');
-          return true;
-        }
-      }
-    }
-
-    console.log('    WARNING: Could not open Settings from TopBar');
-    return false;
+    await openSettings(page, 'profile');
+    console.log('    Settings opened at Profile');
+    return true;
   } catch (error) {
     console.error('    Error opening Settings from TopBar:', error);
     return false;
@@ -118,120 +95,52 @@ async function openSettingsFromTopBar(page: Page): Promise<boolean> {
 }
 
 /**
- * Navigate to the Permissions tab within Settings modal
+ * Bring your own permissions into view. They are under Profile, below the profile form.
  */
 async function navigateToPermissionsTab(page: Page): Promise<boolean> {
-  console.log('\n  Navigating to Permissions tab...');
+  console.log('\n  Going to "Your role and permissions"...');
 
   try {
-    const dialog = getSettingsDialog(page);
-
-    // Find the permissions tab button and get its aria-controls to find the panel ID
-    const permissionsTab = dialog.locator('button[aria-controls*="permissions"]').first();
-
-    if (!await isVisibleWithin(permissionsTab, 2000)) {
-      console.log('    Permissions tab button not found');
+    const own = getSettingsDialog(page);
+    if (!await isVisibleWithin(own, 10_000)) {
+      console.log('    "Your role and permissions" is not under Profile');
       return false;
     }
-
-    // Get the aria-controls value to find the panel
-    const ariaControls = await permissionsTab.getAttribute('aria-controls');
-    console.log('    Found permissions tab with aria-controls:', ariaControls);
-
-    // Click using dispatchEvent which is more reliable for Radix tabs
-    await page.evaluate(() => {
-      const tab = document.querySelector('button[aria-controls*="permissions"]') as HTMLButtonElement;
-      if (tab) {
-        // Simulate proper click events
-        const mouseDown = new MouseEvent('mousedown', { bubbles: true, cancelable: true });
-        const mouseUp = new MouseEvent('mouseup', { bubbles: true, cancelable: true });
-        const click = new MouseEvent('click', { bubbles: true, cancelable: true });
-        tab.dispatchEvent(mouseDown);
-        tab.dispatchEvent(mouseUp);
-        tab.dispatchEvent(click);
-      }
-    });
-
-    console.log('    Dispatched click events on Permissions tab');
-    await sleep(1000);
-
-    // Wait for the permissions panel to become visible
-    const permissionsPanel = dialog.locator(`[id*="permissions"][role="tabpanel"]`).first();
-    const isPanelVisible = await isVisibleWithin(permissionsPanel, 3000);
-
-    if (isPanelVisible) {
-      const panelText = await permissionsPanel.textContent().catch(() => '');
-      console.log('    Permissions panel content preview:', panelText?.substring(0, 200));
-      return true;
-    }
-
-    // Fallback: try using keyboard navigation
-    console.log('    Tab panel not visible, trying keyboard navigation...');
-    await permissionsTab.focus();
-    await page.keyboard.press('Enter');
-    await sleep(500);
-
-    // Check again
-    const isPanelVisibleAfterKeyboard = await isVisibleWithin(permissionsPanel, 2000);
-    if (isPanelVisibleAfterKeyboard) {
-      console.log('    Permissions panel visible after keyboard navigation');
-      return true;
-    }
-
-    console.log('    WARNING: Could not navigate to permissions tab');
-    return false;
+    await own.scrollIntoViewIfNeeded();
+    const text = await own.textContent().catch(() => '');
+    console.log('    Permissions content preview:', text?.substring(0, 200));
+    return true;
   } catch (error) {
-    console.error('    Error navigating to Permissions tab:', error);
+    console.error('    Error reaching the permissions:', error);
     return false;
   }
 }
 
-/**
- * Count the number of tabs in the Settings modal TabsList
- */
-async function countSettingsTabs(page: Page): Promise<number> {
-  const dialog = getSettingsDialog(page);
-  const tabsList = dialog.locator('[role="tablist"]').first();
-  if (!await isVisibleWithin(tabsList, 3000)) {
-    return 0;
-  }
+/** "You"'s sections, each by the whole name its row carries. */
+const OWN_SECTIONS = [
+  ['profile', 'Profile'], ['appearance', 'Appearance'], ['notifications', 'Notifications'],
+  ['privacy', 'Privacy'], ['security', 'Sign-in and devices'], ['advanced', 'Advanced'],
+] as const;
 
-  const tabs = dialog.locator('[role="tablist"] button[role="tab"]');
-  return await tabs.count();
+/**
+ * Count "You"'s sections in the list that carry their whole name. Read from the
+ * DOM, not by visibility: below 768px the open section replaces the list.
+ */
+async function countOwnSections(page: Page): Promise<number> {
+  let named = 0;
+  for (const [id, name] of OWN_SECTIONS) {
+    const text = await settingsNavRow(page, id).textContent({ timeout: 3000 }).catch(() => null);
+    if (text?.trim() === name) named++;
+  }
+  return named;
 }
 
 /**
- * Check if a specific tab exists with the given text
+ * Whether your own permissions are part of the Profile section.
  */
-async function tabExists(page: Page, tabText: string): Promise<boolean> {
-  const dialog = getSettingsDialog(page);
-  const tab = dialog.locator(`[role="tablist"] button:has-text("${tabText}")`).first();
-  return await isVisibleWithin(tab, 2000);
-}
-
-/**
- * Check if the Permissions tab has a Lock icon
- */
-async function permissionsTabHasLockIcon(page: Page): Promise<boolean> {
-  const dialog = getSettingsDialog(page);
-  // Look for lock icon in the permissions tab trigger using aria-controls attribute
-  const permissionsTab = dialog.locator('button[aria-controls*="permissions"]').first();
-  if (await isVisibleWithin(permissionsTab, 1000)) {
-    // Check for any SVG (lucide icons render as SVG)
-    const svg = permissionsTab.locator('svg').first();
-    const hasSvg = await isVisibleWithin(svg, 1000);
-    if (hasSvg) {
-      console.log('    Found SVG icon in Permissions tab');
-      return true;
-    }
-    // Fallback: check the inner HTML for lucide-lock class
-    const html = await permissionsTab.innerHTML().catch(() => '');
-    if (html.includes('lucide') || html.includes('lock') || html.includes('svg')) {
-      console.log('    Found icon reference in Permissions tab HTML');
-      return true;
-    }
-  }
-  return false;
+async function permissionsAreUnderProfile(page: Page): Promise<boolean> {
+  const heading = settingsSection(page, 'profile').getByTestId('your-permissions').getByRole('heading', { name: 'Your role and permissions' });
+  return await isVisibleWithin(heading, 10_000);
 }
 
 /**
@@ -245,7 +154,7 @@ async function workspaceAccordionExists(page: Page): Promise<boolean> {
   // were dead -- and a dead entry in a fallback list is worse than none: it
   // reads as coverage, and the list quietly gets shorter than it looks.
   const workspaceSelectors = [
-    'text="Your Permissions"',
+    'text="Your role and permissions"',
     '[data-state] button:has-text("Workspace")',
   ];
 
@@ -309,13 +218,13 @@ async function permissionCategoriesExist(page: Page): Promise<boolean> {
  */
 async function permissionRowsExist(page: Page): Promise<boolean> {
   const dialog = getSettingsDialog(page);
-  // Look for permission labels like "View Content", "Edit MDX Content", etc.
+  // Look for permission labels like "View content", "Edit documents", etc.
   const permissionLabels = [
-    'View Content',
-    'Edit Content',
-    'Edit MDX Content',
-    'Send Messages',
-    'Read Messages',
+    'View content',
+    'Edit content',
+    'Edit documents',
+    'Send messages',
+    'Read messages',
   ];
 
   let foundCount = 0;
@@ -360,20 +269,29 @@ async function statusIndicatorsCorrect(page: Page): Promise<boolean> {
 }
 
 /**
- * Check if Edit button exists on the office/room page
+ * Is "Edit" offered on the space's page, and offered to this user (the workspace's Owner)?
+ *
+ * It is a row of the space header's one "⋯" menu now (OfficeLayout, `office-edit-content`), not a
+ * button in the header: `button:has-text("Edit")` matched nothing. A row the user may not use is
+ * drawn with aria-disabled and its reason, so an enabled row is the permission, not just the control.
  */
 async function editButtonExists(page: Page): Promise<boolean> {
-  // First close settings modal if open
+  // Settings is a page, not a pop-up: leave it for the space it was opened from, where the header is.
+  if (await page.getByTestId('settings-page').isVisible()) await leaveSettings(page);
   await closeAnyModals(page);
-  await sleep(500);
-
-  // Look for Edit button in the office header
-  const editButton = page.locator('button:has-text("Edit")').first();
-  return await isVisibleWithin(editButton, 3000);
+  if (!(await isVisibleWithin(page.getByTestId('office-more').first(), 10_000))) {
+    console.log('  The space header\'s "⋯" menu is not on the page');
+    return false;
+  }
+  await openSpaceMenu(page);
+  const edit = page.getByTestId('office-edit-content').first();
+  const offered = await isVisibleWithin(edit, 5_000) && (await edit.getAttribute('aria-disabled')) !== 'true';
+  await page.keyboard.press('Escape');
+  return offered;
 }
 
 /**
- * Check if legend section is visible in Permissions tab
+ * Check if the legend is visible under your permissions
  */
 async function legendVisible(page: Page): Promise<boolean> {
   const dialog = getSettingsDialog(page);
@@ -402,10 +320,9 @@ async function runTest(): Promise<boolean> {
   const { browser, context } = await createBrowser();
 
   const results: TestResults = {
-    settingsModalOpens: false,
-    allTabsExist: false,
-    permissionsTabExists: false,
-    permissionsTabHasLockIcon: false,
+    settingsPageOpens: false,
+    ownSectionsExist: false,
+    permissionsUnderProfile: false,
     workspaceAccordionExists: false,
     roleBadgeDisplayed: false,
     permissionCategoriesExist: false,
@@ -477,36 +394,25 @@ async function runTest(): Promise<boolean> {
 
     await sleep(500);
 
-    // ========== TEST 1: Settings Modal - Permissions Tab ==========
-    // Settings Modal is now accessible from TopBar dropdown while in workspace
+    // ========== TEST 1: Settings Page - Your Permissions ==========
     console.log('\n' + '─'.repeat(50));
-    console.log('TEST 1: Settings Modal - Permissions Tab');
+    console.log('TEST 1: Settings Page - Your Permissions');
     console.log('─'.repeat(50));
 
-    results.settingsModalOpens = await openSettingsFromTopBar(page);
-    await takeScreenshot(page, 'perm_01_settings_modal');
+    results.settingsPageOpens = await openSettingsFromTopBar(page);
+    await takeScreenshot(page, 'perm_01_settings_page');
 
-    if (results.settingsModalOpens) {
-      // Count tabs
-      const tabCount = await countSettingsTabs(page);
-      // Eight since Dev mode gained an Advanced tab (9d41caa7); seven since the Calendar's reminders
-      // gained Notifications (fc0ddfcd).
-      results.allTabsExist = tabCount === 8;
-      console.log(`  Tab count: ${tabCount} (expected: 8: General, Connections, Theme, Privacy, Notifications, Perms, Security, Advanced) - ${results.allTabsExist ? 'PASS' : 'FAIL'}`);
+    if (results.settingsPageOpens) {
+      // "You"'s six sections, each with its whole name.
+      const sectionCount = await countOwnSections(page);
+      results.ownSectionsExist = sectionCount === OWN_SECTIONS.length;
+      console.log(`  Own sections: ${sectionCount} (expected: ${OWN_SECTIONS.length}: ${OWN_SECTIONS.map(([, name]) => name).join(', ')}) - ${results.ownSectionsExist ? 'PASS' : 'FAIL'}`);
 
-      // Check for Permissions tab. The visible label is short-form 'Perms'
-      // (matches the SettingsModal tab text); other tests in this repo
-      // (settings-modal.test.ts) handle this by also accepting the lock
-      // icon as a fallback, but here a single text match is sufficient
-      // since the rest of the test depends on this same locator.
-      results.permissionsTabExists = await tabExists(page, 'Perms');
-      console.log(`  Permissions tab exists: ${results.permissionsTabExists ? 'PASS' : 'FAIL'}`);
+      // Your own permissions were the pop-up's "Perms" tab; they are under Profile now.
+      results.permissionsUnderProfile = await permissionsAreUnderProfile(page);
+      console.log(`  Permissions under Profile: ${results.permissionsUnderProfile ? 'PASS' : 'FAIL'}`);
 
-      // Check for Lock icon
-      results.permissionsTabHasLockIcon = await permissionsTabHasLockIcon(page);
-      console.log(`  Lock icon in tab: ${results.permissionsTabHasLockIcon ? 'PASS' : 'FAIL'}`);
-
-      await takeScreenshot(page, 'perm_02_tabs_checked');
+      await takeScreenshot(page, 'perm_02_sections_checked');
     }
 
     // ========== TEST 2: Accordion Structure ==========
@@ -514,10 +420,10 @@ async function runTest(): Promise<boolean> {
     console.log('TEST 2: Permissions Accordion Structure');
     console.log('─'.repeat(50));
 
-    if (results.permissionsTabExists) {
+    if (results.permissionsUnderProfile) {
       const navigated = await navigateToPermissionsTab(page);
       await sleep(1000);
-      await takeScreenshot(page, 'perm_03_permissions_tab');
+      await takeScreenshot(page, 'perm_03_permissions');
 
       if (navigated) {
         // Check workspace accordion
@@ -569,10 +475,6 @@ async function runTest(): Promise<boolean> {
     console.log('TEST 4: Edit Button Visibility');
     console.log('─'.repeat(50));
 
-    // Close settings modal first
-    await page.keyboard.press('Escape');
-    await sleep(500);
-
     // We're already in the workspace, just check for Edit button
     results.editButtonExists = await editButtonExists(page);
     console.log(`  Edit button exists: ${results.editButtonExists ? 'PASS' : 'FAIL'}`);
@@ -584,18 +486,10 @@ async function runTest(): Promise<boolean> {
     console.log('TEST 5: Legend Section');
     console.log('─'.repeat(50));
 
-    // Reopen settings and go to permissions tab
+    // Back to Settings → Profile, and down to the legend under the permissions
     await openSettingsFromTopBar(page);
     await navigateToPermissionsTab(page);
-    await sleep(500);
-
-    // Scroll to bottom to see legend (scoped to dialog)
-    const dialogForLegend = getSettingsDialog(page);
-    const tabContent = dialogForLegend.locator('[role="tabpanel"]').first();
-    if (await isVisibleWithin(tabContent, 1000)) {
-      await tabContent.evaluate((el) => el.scrollTop = el.scrollHeight);
-      await sleep(500);
-    }
+    await getSettingsDialog(page).locator('text="Legend"').first().scrollIntoViewIfNeeded({ timeout: 5000 }).catch(() => undefined);
 
     results.legendVisible = await legendVisible(page);
     console.log(`  Legend visible: ${results.legendVisible ? 'PASS' : 'FAIL'}`);
@@ -608,10 +502,9 @@ async function runTest(): Promise<boolean> {
     console.log('='.repeat(60));
 
     const allPassed =
-      results.settingsModalOpens &&
-      results.allTabsExist &&
-      results.permissionsTabExists &&
-      results.permissionsTabHasLockIcon &&
+      results.settingsPageOpens &&
+      results.ownSectionsExist &&
+      results.permissionsUnderProfile &&
       results.workspaceAccordionExists &&
       results.roleBadgeDisplayed &&
       results.permissionCategoriesExist &&
@@ -620,11 +513,10 @@ async function runTest(): Promise<boolean> {
       results.editButtonExists &&
       results.legendVisible;
 
-    console.log('\nTest 1: Settings Modal');
-    console.log(`  Settings modal opens:        ${results.settingsModalOpens ? 'PASS' : 'FAIL'}`);
-    console.log(`  All eight tabs exist:        ${results.allTabsExist ? 'PASS' : 'FAIL'}`);
-    console.log(`  Permissions tab exists:      ${results.permissionsTabExists ? 'PASS' : 'FAIL'}`);
-    console.log(`  Lock icon in tab:            ${results.permissionsTabHasLockIcon ? 'PASS' : 'FAIL'}`);
+    console.log('\nTest 1: Settings Page');
+    console.log(`  Settings page opens:         ${results.settingsPageOpens ? 'PASS' : 'FAIL'}`);
+    console.log(`  Own sections exist:          ${results.ownSectionsExist ? 'PASS' : 'FAIL'}`);
+    console.log(`  Permissions under Profile:   ${results.permissionsUnderProfile ? 'PASS' : 'FAIL'}`);
 
     console.log('\nTest 2: Accordion Structure');
     console.log(`  Workspace accordion:         ${results.workspaceAccordionExists ? 'PASS' : 'FAIL'}`);

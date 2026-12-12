@@ -62,13 +62,15 @@ export function useAccountLink(onLogin: (username: string, server: string | null
 /**
  * Sign-in that an account link can start: `linkedUsername` is the name the link
  * carried, for the form to start with; `startPlainLogin` is the ordinary button,
- * which clears it. `signInOpen` is whether the sign-in step is showing.
+ * which clears it; `startLoginAs` is a saved account's card. `signInOpen` is whether the sign-in step is showing.
  */
 export function useLinkedLogin(
   startLogin: () => void, signInOpen: boolean,
-): { linkedUsername: string | undefined; linkedServer: string | undefined; startPlainLogin: () => void } {
+): { linkedUsername: string | undefined; linkedServer: string | undefined; startPlainLogin: () => void; startLoginAs: (username: string, server: string) => void } {
   const [linked, setLinked] = useState<{ username: string; server: string | undefined } | undefined>(undefined);
   useAccountLink((username: string, server: string | null): void => { setLinked({ username, server: server ?? undefined }); startLogin(); }, signInOpen);
   const startPlainLogin = (): void => { setLinked(undefined); startLogin(); };
-  return { linkedUsername: linked?.username, linkedServer: linked?.server, startPlainLogin };
+  // A saved account chosen on the first screen: the same sign-in, starting with its name and server.
+  const startLoginAs = (username: string, server: string): void => { setLinked({ username, server }); startLogin(); };
+  return { linkedUsername: linked?.username, linkedServer: linked?.server, startPlainLogin, startLoginAs };
 }

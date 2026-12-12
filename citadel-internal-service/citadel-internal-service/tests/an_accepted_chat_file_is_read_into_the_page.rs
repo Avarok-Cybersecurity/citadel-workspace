@@ -26,14 +26,16 @@ use std::time::Duration;
 use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender};
 use uuid::Uuid;
 
-async fn two_peers() -> Result<Vec<PeerReturnHandle>, Box<dyn Error>> {
+pub(crate) async fn two_peers() -> Result<Vec<PeerReturnHandle>, Box<dyn Error>> {
     let addrs: Vec<SocketAddr> = (0..2)
         .map(|_| format!("127.0.0.1:{}", get_free_port()).parse().unwrap())
         .collect();
     register_and_connect_to_server_then_peers_as_browser::<StackedRatchet>(addrs).await
 }
 
-async fn next(svc: &mut UnboundedReceiver<InternalServiceResponse>) -> InternalServiceResponse {
+pub(crate) async fn next(
+    svc: &mut UnboundedReceiver<InternalServiceResponse>,
+) -> InternalServiceResponse {
     tokio::time::timeout(Duration::from_secs(60), svc.recv())
         .await
         .expect("no response within 60 s")
@@ -65,7 +67,7 @@ async fn read_chunk(
     cid: u64,
     peer_cid: Option<u64>,
     path: &Path,
-    offset: u64,
+    transfer: Option<ObjectId>,
 ) -> Result<(u64, Vec<u8>), String> {
     let id = Uuid::new_v4();
     to.send(InternalServiceRequest::ReadPulledFileChunk {
@@ -73,8 +75,9 @@ async fn read_chunk(
         cid,
         peer_cid,
         virtual_directory: path.to_path_buf(),
-        offset,
+        offset: 0,
         max_len: 1024 * 1024,
+        object_id: transfer,
     })
     .unwrap();
     loop {
@@ -95,27 +98,31 @@ async fn read_chunk(
     }
 }
 
-#[tokio::test]
-async fn an_accepted_chat_file_is_read_by_the_path_it_was_saved_to() -> Result<(), Box<dyn Error>> {
-    common::setup_log();
-    let mut peers = two_peers().await?;
-    let (one, two) = peers.split_at_mut(1);
-    let (to_a, from_a, cid_a) = &mut one[0];
-    let (to_b, from_b, cid_b) = &mut two[0];
-    let (cid_a, cid_b) = (*cid_a, *cid_b);
-    let expected: Vec<u8> = b"\x89PNG\r\n\x1a\n not really a picture".to_vec();
+pub(crate) type Side<'a> = (
+    &'a UnboundedSender<InternalServiceRequest>,
+    &'a mut UnboundedReceiver<InternalServiceResponse>,
+    u64,
+);
 
+/// Sends `data` as `name` to a peer who accepts it; its transfer, and where it was saved.
+pub(crate) async fn send_and_accept(
+    (to_a, from_a, cid_a): Side<'_>,
+    (to_b, from_b, cid_b): Side<'_>,
+    name: &str,
+    data: &[u8],
+) -> (ObjectId, PathBuf) {
     to_a.send(InternalServiceRequest::SendFile {
         request_id: Uuid::new_v4(),
         source: FileSource::ByteContents {
-            file_name: "holiday photo.png".to_string(),
-            data: expected.clone(),
+            file_name: name.to_string(),
+            data: data.to_vec(),
         },
         cid: cid_a,
         transfer_type: TransferType::FileTransfer,
         peer_cid: Some(cid_b),
         chunk_size: None,
-    })?;
+    })
+    .unwrap();
     let object_id = loop {
         if let InternalServiceResponse::FileTransferRequestNotification(
             FileTransferRequestNotification { metadata, .. },
@@ -131,30 +138,52 @@ async fn an_accepted_chat_file_is_read_by_the_path_it_was_saved_to() -> Result<(
         accept: true,
         download_location: None,
         request_id: Uuid::new_v4(),
-    })?;
+    })
+    .unwrap();
     let saved = to_terminal(from_b)
         .await
         .expect("the reception names where it saved");
     to_terminal(from_a).await;
+    (object_id, saved)
+}
+
+#[tokio::test]
+async fn an_accepted_chat_file_is_read_by_the_path_it_was_saved_to() -> Result<(), Box<dyn Error>> {
+    common::setup_log();
+    let mut peers = two_peers().await?;
+    let (one, two) = peers.split_at_mut(1);
+    let (to_a, from_a, cid_a) = &mut one[0];
+    let (to_b, from_b, cid_b) = &mut two[0];
+    let (cid_a, cid_b) = (*cid_a, *cid_b);
+    let expected: Vec<u8> = b"\x89PNG\r\n\x1a\n not really a picture".to_vec();
+
+    let name = "holiday photo.png";
+    let (_, saved) = send_and_accept(
+        (to_a, from_a, cid_a),
+        (to_b, from_b, cid_b),
+        name,
+        &expected,
+    )
+    .await;
     assert_eq!(
         saved.file_name().and_then(|n| n.to_str()),
         Some("holiday photo.png"),
         "the agent keeps the original name"
     );
 
-    let (total, got) = read_chunk(to_b, from_b, cid_b, Some(cid_a), &saved, 0).await?;
+    let (total, got) = read_chunk(to_b, from_b, cid_b, Some(cid_a), &saved, None).await?;
     assert_eq!(total, expected.len() as u64);
     assert_eq!(got, expected, "the page gets the bytes that were sent");
 
     // Only the receiving session, and only with the sender as the named peer.
-    let sender = read_chunk(to_a, from_a, cid_a, Some(cid_b), &saved, 0).await;
+    let sender = read_chunk(to_a, from_a, cid_a, Some(cid_b), &saved, None).await;
     assert!(sender.is_err(), "{sender:?}");
-    let unnamed = read_chunk(to_b, from_b, cid_b, None, &saved, 0).await;
+    let unnamed = read_chunk(to_b, from_b, cid_b, None, &saved, None).await;
     assert!(unnamed.is_err(), "{unnamed:?}");
 
     // Replaced on disk after it arrived: refused, and said so.
     std::fs::write(&saved, b"something else entirely")?;
-    let replaced = read_chunk(to_b, from_b, cid_b, Some(cid_a), &saved, 0).await;
+    let replaced = read_chunk(to_b, from_b, cid_b, Some(cid_a), &saved, None).await;
     assert!(
         matches!(&replaced, Err(m) if m.contains("changed or replaced")),
         "{replaced:?}"
@@ -162,10 +191,51 @@ async fn an_accepted_chat_file_is_read_by_the_path_it_was_saved_to() -> Result<(
 
     // Deleted after it arrived: said plainly.
     std::fs::remove_file(&saved)?;
-    let gone = read_chunk(to_b, from_b, cid_b, Some(cid_a), &saved, 0).await;
+    let gone = read_chunk(to_b, from_b, cid_b, Some(cid_a), &saved, None).await;
     assert!(
         matches!(&gone, Err(m) if m.contains("no longer on this computer")),
         "{gone:?}"
+    );
+    Ok(())
+}
+
+/// One sender's files of one name are all kept, and each is opened only by its own entry, even
+/// when the person deleted the first and the next took its name.
+#[tokio::test]
+async fn files_of_one_name_are_each_opened_by_their_own_entry() -> Result<(), Box<dyn Error>> {
+    common::setup_log();
+    let mut peers = two_peers().await?;
+    let (one, two) = peers.split_at_mut(1);
+    let (to_a, from_a, cid_a) = &mut one[0];
+    let (to_b, from_b, cid_b) = &mut two[0];
+    let (cid_a, cid_b) = (*cid_a, *cid_b);
+    let name = "photo.png";
+
+    let (first, at_first) =
+        send_and_accept((to_a, from_a, cid_a), (to_b, from_b, cid_b), name, b"first").await;
+    let (second, at_second) = send_and_accept(
+        (to_a, from_a, cid_a),
+        (to_b, from_b, cid_b),
+        name,
+        b"second",
+    )
+    .await;
+    assert_eq!(at_second.file_name(), Some("photo (1).png".as_ref()));
+    for (transfer, saved, data) in [(first, &at_first, "first"), (second, &at_second, "second")] {
+        let read = read_chunk(to_b, from_b, cid_b, Some(cid_a), saved, Some(transfer)).await;
+        assert_eq!(read, Ok((data.len() as u64, data.as_bytes().to_vec())));
+    }
+
+    std::fs::remove_file(&at_first)?;
+    let (third, at_third) =
+        send_and_accept((to_a, from_a, cid_a), (to_b, from_b, cid_b), name, b"third").await;
+    assert_eq!(at_third, at_first, "the name is free again");
+    let newer = read_chunk(to_b, from_b, cid_b, Some(cid_a), &at_third, Some(third)).await;
+    assert_eq!(newer, Ok((5, b"third".to_vec())));
+    let older = read_chunk(to_b, from_b, cid_b, Some(cid_a), &at_first, Some(first)).await;
+    assert!(
+        matches!(&older, Err(m) if m.contains("changed or replaced")),
+        "{older:?}"
     );
     Ok(())
 }

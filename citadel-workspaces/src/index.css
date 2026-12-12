@@ -16,50 +16,47 @@
    * the rest of the stack assumes. Both were previously filled with the same dark
    * values, so `.dark` toggled nothing and light mode did not exist.
    *
-   * The dark values are the ones the app already shipped, so its appearance is
-   * unchanged; they are just named now. Where several hexes were doing the same
-   * job (#2A2438 / #3D3F5A / #3B3D57 / #3A3F5C / #282A42 / #1E2235 all sat between
-   * "card" and "border") they collapse onto the nearest role.
+   * Both blocks hold the default palette, so the page paints in it before any
+   * theme is applied; a chosen palette is written over them on <html>.
    */
   :root {
+    /* Celestial, the default palette since 2026-12-11 (lib/theme/preset-celestial.ts, which the
+       theme-foundation test holds this block to). Other palettes are written over these at runtime. */
     /* Surfaces, lightest to deepest */
-    --background: 0 0% 100%;
-    --foreground: 235 18% 13%;
-    --card: 240 20% 99%;
-    --card-foreground: 235 18% 13%;
+    --background: 0 0% 97%;
+    --foreground: 240 9% 2%;
+    --card: 0 0% 100%;
+    --card-foreground: 240 9% 2%;
     --popover: 0 0% 100%;
-    --popover-foreground: 235 18% 13%;
+    --popover-foreground: 240 9% 2%;
     /* Elevated surface: menus, hover states, selected rows */
-    --surface: 240 20% 96%;
-    --surface-foreground: 235 18% 13%;
+    --surface: 90 5% 92%;
+    --surface-foreground: 240 9% 2%;
 
     /* Brand. --primary is the button FILL, so it must carry white text at AA:
-       hsl(257 45% 45%) on white gives ~7:1, and white on it ~6.6:1. */
-    --primary: 257 45% 45%;
+       hsl(256 45% 45%) gives white ~7.8:1, and reads 7.3:1 on the page. */
+    --primary: 256 45% 45%;
     --primary-foreground: 0 0% 100%;
-    /* The lighter brand tone used for accent text and icons. Darkened for light
-       mode so it still passes contrast on a white background. */
-    --primary-accent: 257 45% 42%;
+    /* Accent text and icons: the same purple by day. */
+    --primary-accent: 256 45% 45%;
+    /* Links and read ticks: deep glacier, 5.1:1 on the page and 4.6:1 on --surface. */
+    --link: 202 88% 35%;
 
-    --secondary: 240 20% 96%;
-    --secondary-foreground: 235 18% 13%;
-    --muted: 240 20% 96%;
-    --muted-foreground: 235 12% 38%;
-    --accent: 240 20% 94%;
-    --accent-foreground: 235 18% 13%;
+    --secondary: 90 5% 92%;
+    --secondary-foreground: 240 9% 2%;
+    --muted: 90 5% 92%;
+    --muted-foreground: 220 6% 38%;
+    --accent: 90 5% 92%;
+    --accent-foreground: 240 9% 2%;
 
     /* Status */
-    --destructive: 0 72% 45%;
+    --destructive: 2 62% 44%;
     --destructive-foreground: 0 0% 100%;
-    /* Destructive as TEXT. Darker than the surface token because it also has to
-       clear the TINTED backgrounds this colour is read on: bg-destructive/10 in
-       the error boxes (5.76:1) and bg-destructive/20 in the Banned badge
-       (4.86:1). Matching the surface value cleared plain white at 5.81 but left
-       that badge at 4.06. */
-    --destructive-emphasis: 0 72% 40%;
-    --success: 160 84% 28%;
+    /* Destructive as TEXT: darker than the fill, which was 4.44:1 on its own /20 tint. */
+    --destructive-emphasis: 2 62% 40%;
+    --success: 135 41% 30%;
     --success-foreground: 0 0% 100%;
-    --warning: 38 92% 33%;
+    --warning: 39 100% 27%;
     --warning-foreground: 0 0% 100%;
 
     /* Text weights, for the same reason --destructive-emphasis exists.
@@ -70,16 +67,14 @@
        barely over. These clear 4.5:1 on background, card, and the /10, /15 and
        /20 tints, which is every surface they are read on. */
     --success-emphasis: 160 84% 23%; --success-emphasis-hover: 160 84% 17%;
-    --warning-emphasis: 38 92% 27%;
-    /* "Seen" double tick. Sits on your own bubble (bg-primary) in both themes: 5.25:1 light, 3.58:1 dark, above the 3:1 a graphic needs. */
-    --read-receipt: 199 100% 80%;
+    --warning-emphasis: 38 92% 25%;
 
     /* Lines and controls */
-    --border: 240 15% 88%;
-    --input: 240 20% 97%;
-    --ring: 257 45% 45%;
+    --border: 80 3% 83%;
+    --input: 0 0% 100%;
+    --ring: 202 88% 35%;
     /* Resting edge of text fields: >= 3:1 on background/card/surface (WCAG 1.4.11). */
-    --control-border: 257 35% 62%;
+    --control-border: 256 35% 62%;
 
     --radius: 0.75rem;
 
@@ -102,63 +97,47 @@
   }
 
   .dark {
-    /* Surfaces, deepest to lightest — the values the app already shipped */
-    --background: 235 18% 13%;      /* was #1C1D28 */
-    --foreground: 0 0% 100%;
-    --card: 234 21% 17%;            /* was #232536 */
-    --card-foreground: 0 0% 100%;
-    --popover: 234 21% 17%;
-    --popover-foreground: 0 0% 100%;
-    --surface: 230 32% 22%;         /* was #262C4A */
-    --surface-foreground: 0 0% 100%;
+    /* Celestial at night: the design's glass panes, made opaque (lib/theme/preset-celestial.ts). */
+    --background: 240 11% 7%;
+    --foreground: 90 5% 92%;
+    --card: 240 13% 9%;
+    --card-foreground: 90 5% 92%;
+    --popover: 240 15% 9%;
+    --popover-foreground: 90 5% 92%;
+    --surface: 240 10% 14%;
+    --surface-foreground: 90 5% 92%;
 
-    /* 52%, not 50%: a selected chip or card filled with it was 2.94:1 on the page, under the 3:1 a
-       control needs (WCAG 1.4.11); now 3.21. White text on it is 5.26:1, the bubble's 90% meta 4.61. */
-    --primary: 257 30% 52%;         /* was #6E59A5 */
+    /* 54%, not the design's 45%: a selected chip or card filled with it must clear 3:1 on the page
+       (WCAG 1.4.11): 45% was 2.52:1, 54% is 3.39 (3.27 on a card). White text on it is 5.60:1. */
+    --primary: 256 45% 54%;
     --primary-foreground: 0 0% 100%;
-    --primary-accent: 251 85% 75%;  /* was #9B87F5 */
+    /* Lavender accent text, 7:1 on the page. */
+    --primary-accent: 254 76% 75%;
+    /* Glacier, for links and read ticks. */
+    --link: 199 95% 74%;
 
-    --secondary: 234 21% 17%;
-    --secondary-foreground: 0 0% 100%;
-    --muted: 234 21% 17%;
-    /* 72%, not 54%: at 54% this rendered 3.49:1 on the card surface, below the
-       4.5:1 AA minimum, which Lighthouse flagged on every toast description. */
-    --muted-foreground: 265 25% 72%;
-    --accent: 230 32% 22%;
-    --accent-foreground: 0 0% 100%;
+    --secondary: 240 13% 9%;
+    --secondary-foreground: 90 5% 92%;
+    --muted: 240 13% 9%;
+    --muted-foreground: 220 7% 67%;
+    --accent: 240 10% 14%;
+    --accent-foreground: 90 5% 92%;
 
-    /* 50% is chosen for the SURFACE role: white --destructive-foreground on
-       this colour is 4.53:1, and lightening it breaks that. ("then 60%" refers
-       to the note in lib/theme/preset-avarok.ts, which records that white on
-       the lighter red measured 3.78:1 — the dangling "see below" pointed at
-       another file.)
-
-       The same value as TEXT on --background is only 3.72:1, and 3.38:1 on
-       --card — below the 4.5:1 floor for body text. The two roles genuinely
-       conflict: text needs L >= ~61% here, white-on-surface needs L <= ~50%.
-       No single value satisfies both, so text gets its own token. */
-    --destructive: 0 84% 50%;
+    /* The fill carries white (5.8:1); as text the lighter coral is read instead. */
+    --destructive: 2 62% 44%;
     --destructive-foreground: 0 0% 100%;
-    /* 6.00:1 on --background, 5.44:1 on --card, and it has to clear the TINTED
-       backgrounds too: destructive text sits on bg-destructive/10 in the login
-       and init error boxes (5.19:1) and on bg-destructive/20 in the Banned
-       badge (4.82:1). At 66% those last two were 4.57 and 4.24 — the badge
-       still failed, which is why this is 70 and not the first value that
-       cleared a plain background. */
-    --destructive-emphasis: 0 84% 70%;
-    --success: 160 84% 39%;         /* was #10B981 */
-    --success-foreground: 235 18% 13%;
-    --warning: 38 92% 50%;          /* was #F59E0B */
-    --warning-foreground: 235 18% 13%;
+    --destructive-emphasis: 1 83% 70%;
+    --success: 133 51% 77%;
+    --success-foreground: 240 9% 2%;
+    --warning: 42 86% 63%;
+    --warning-foreground: 240 9% 2%;
     --success-emphasis: 160 84% 41%; --success-emphasis-hover: 160 84% 35%;
     --warning-emphasis: 38 92% 50%;
-    /* "Seen" double tick. Sits on your own bubble (bg-primary) in both themes: 5.25:1 light, 3.58:1 dark, above the 3:1 a graphic needs. */
-    --read-receipt: 199 100% 80%;
 
-    --border: 222 23% 23%;          /* was #2D3548 */
-    --input: 235 25% 10%;           /* was #131420 */
-    --ring: 251 85% 75%;
-    --control-border: 251 35% 58%;
+    --border: 240 11% 16%;
+    --input: 240 13% 5%;
+    --ring: 199 95% 74%;
+    --control-border: 254 35% 53%;
 
     /* The sidebar family, aliased onto the palette rather than given its own.
        shadcn's sidebar primitive references bg-sidebar / bg-sidebar-accent /
@@ -217,27 +196,34 @@ body {
   flex-direction: column;
 }
 
-/* The landing text index.html sends every visitor and crawler (#static-landing), shown until the
-   app's first render replaces it: a calm version of the landing, in its column (Landing.tsx's
-   main: the container, its padding and the text block's width, centred down the page), its fonts
-   and colours, so the hand-off neither flashes nor moves the text block. */
+/* The landing text index.html sends every visitor and crawler (#static-landing). A browser that
+   runs scripts never paints it: the app's first render replaces it with a different screen (the
+   hero, a phone's onboarding, a workspace), so painting it meant text that appeared and was
+   swapped on every cold load (scripts/check-first-paint.mjs). Until the app renders, that browser
+   shows the ground alone. A reader that runs no script gets it in the first screen's column
+   (Landing.tsx: one centred column, 560px wide, starting under where the brand mark will be), its
+   fonts and colours. Sizes in px: the first screen's are, and the root font is the reader's to change. */
+@media (scripting: enabled) {
+  #static-landing { visibility: hidden; }
+}
 #static-landing {
-  @apply mx-auto my-auto w-full max-w-[1400px] px-6 py-10 sm:px-8 lg:px-12 font-body text-foreground;
+  /* The top padding is the first screen's own, its brand mark (48px drawn) and the gap under it. */
+  @apply mx-auto w-full max-w-[1400px] px-[16px] pb-10 pt-[98px] font-body text-foreground md:px-[20px] md:pt-[124px];
 }
 #static-landing > * {
-  @apply max-w-xl lg:max-w-2xl;
+  @apply mx-auto max-w-[560px];
 }
 #static-landing h1 {
-  @apply mb-6 font-sans text-3xl sm:text-4xl font-bold leading-[1.1] tracking-tight text-foreground;
+  @apply mb-4 text-center font-sans text-[32px] font-bold leading-[1.08] tracking-tight text-foreground md:text-[40px];
 }
 #static-landing p {
-  @apply mb-4 text-lg leading-relaxed text-muted-foreground;
+  @apply mb-4 text-center text-[15px] leading-relaxed text-muted-foreground;
 }
 #static-landing ul {
-  @apply mt-6 flex flex-col gap-2;
+  @apply mt-6 flex flex-col items-center gap-2;
 }
 #static-landing a {
-  @apply text-primary-accent underline underline-offset-4 hover:text-foreground;
+  @apply text-link underline underline-offset-4 hover:text-foreground;
 }
 
 /* Custom scrollbar styling */
@@ -351,19 +337,6 @@ h1, h2, h3, h4, h5, h6 {
   @apply text-foreground;
 }
 
-/* The reader's own chat bubble is dark purple in BOTH themes (bg-primary), so the theme's
- * foreground, which the rules above force onto all prose, is near-black on it in light mode:
- * 2.18:1, measured by the chat polish harness on an own markdown message. The bubble's own
- * foreground is the colour that reads there, for the body, headings, lists and links alike. */
-.prose.own-bubble-prose,
-.prose.own-bubble-prose :is(h1, h2, h3, h4, h5, h6, ul, ol, strong, em, code, blockquote, a) {
-  @apply text-primary-foreground;
-}
-
-.prose.own-bubble-prose a {
-  @apply underline;
-}
-
 /* Smooth workspace switching animations */
 @keyframes fadeOut {
   from {
@@ -467,6 +440,14 @@ h1, h2, h3, h4, h5, h6 {
  * need this (its Presence checks for animationName "none" and unmounts at once;
  * dialogs were verified to close either way), but not every consumer here is
  * Radix, and a near-zero duration costs nothing.
+ *
+ * Transitions get 0s, not 0.01ms. Every element's transition-property is `all`
+ * by default, and only a zero duration keeps that from meaning anything: at
+ * 0.01ms every change of every property on every element became a transition,
+ * landing a frame later. The shell kept its old height after the keyboard
+ * shrank the screen, and the message box sat under the keyboard
+ * (check:mobile-fit aSpaceChatComesFirstWhileTyping, about one run in two).
+ * Nothing here waits on `transitionend`.
  */
 /* The Animations switch in Settings, expressed as the same clamp the OS
  * preference gets. It used to toggle a `.reduce-motion` class that no
@@ -482,7 +463,7 @@ h1, h2, h3, h4, h5, h6 {
 .reduce-motion *::after {
   animation-duration: 0.01ms !important;
   animation-iteration-count: 1 !important;
-  transition-duration: 0.01ms !important;
+  transition-duration: 0s !important;
   scroll-behavior: auto !important;
 }
 
@@ -583,7 +564,7 @@ h1, h2, h3, h4, h5, h6 {
   *::after {
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
-    transition-duration: 0.01ms !important;
+    transition-duration: 0s !important;
     scroll-behavior: auto !important;
   }
 
@@ -687,39 +668,6 @@ h1, h2, h3, h4, h5, h6 {
     transform: scale(1);
   }
 }
-/*
- * Landing hero scrim.
- *
- * The gradient is horizontal so the copy on the left stays readable over the
- * image on the right — which only works when the two sit side by side. Below md
- * they stack, the image sits BEHIND the text, and a left-to-right fade leaves the
- * headline over the busiest part of the photo. Vertical there instead.
- *
- * Lives here rather than as an inline style because a media query cannot be
- * expressed in one, and this is exactly the case that needs one.
- */
-.landing-scrim {
-  background: linear-gradient(
-    to bottom,
-    hsl(var(--background)) 0%,
-    hsl(var(--background) / 0.92) 55%,
-    hsl(var(--background) / 0.65) 100%
-  );
-}
-
-@media (min-width: 768px) {
-  .landing-scrim {
-    background: linear-gradient(
-      to right,
-      hsl(var(--background)) 0%,
-      hsl(var(--background)) 30%,
-      hsl(var(--background) / 0.7) 60%,
-      hsl(var(--background) / 0.2) 80%,
-      hsl(var(--background) / 0) 100%
-    );
-  }
-}
-
 /* Windows High Contrast / forced-colors.
  *
  * The UA replaces every author colour with a system palette, so a control whose

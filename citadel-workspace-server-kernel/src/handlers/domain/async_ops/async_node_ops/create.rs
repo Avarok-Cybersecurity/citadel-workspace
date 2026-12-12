@@ -6,7 +6,7 @@ use crate::handlers::domain::async_ops::node_views::with_live_child_types;
 use crate::handlers::domain::async_ops::AsyncPermissionOperations;
 use crate::handlers::domain::server_ops::async_domain_server_ops::AsyncDomainServerOperations;
 use crate::handlers::domain::server_ops::node_metadata::new_node_metadata;
-use crate::handlers::domain::tree_validator::{NodeMutation, TreeValidator};
+use crate::handlers::domain::tree_validator::{NodeMutation, TreeValidationError, TreeValidator};
 use citadel_sdk::prelude::{NetworkError, Ratchet};
 use citadel_workspace_types::structs::{DomainNode, DomainPermissions, NodeEntityType, Permission};
 
@@ -31,13 +31,15 @@ impl<R: Ratchet + Send + Sync + 'static> AsyncDomainServerOperations<R> {
         // Validate: Workspace type can only be created at root level
         if entity_type.is_workspace() && parent_id.is_some() {
             return Err(NetworkError::msg(
-                "Workspace nodes can only exist at root level (no parent)",
+                "A workspace cannot be created inside another one",
             ));
         }
 
         // Validate: Non-workspace types require a parent
         if !entity_type.is_workspace() && parent_id.is_none() {
-            return Err(NetworkError::msg("Non-workspace nodes must have a parent"));
+            return Err(NetworkError::msg(
+                "A space must be created inside the workspace or another space",
+            ));
         }
 
         // Check permission - need EditTreeStructure permission on the workspace
@@ -83,7 +85,7 @@ impl<R: Ratchet + Send + Sync + 'static> AsyncDomainServerOperations<R> {
                 (1, type_names::WORKSPACE)
             } else {
                 return Err(NetworkError::msg(format!(
-                    "Parent node '{}' not found",
+                    "Parent space '{}' not found",
                     pid
                 )));
             }
@@ -109,11 +111,12 @@ impl<R: Ratchet + Send + Sync + 'static> AsyncDomainServerOperations<R> {
         if !parent_node_type.is_empty()
             && !schema.is_child_allowed(parent_node_type, entity_type.type_name())
         {
-            return Err(NetworkError::msg(format!(
-                "Child type '{}' not allowed under parent type '{}'",
+            let refused = TreeValidationError::invalid_child(
+                &schema,
+                parent_node_type,
                 entity_type.type_name(),
-                parent_node_type
-            )));
+            );
+            return Err(NetworkError::msg(refused.to_string()));
         }
 
         let now = current_timestamp();

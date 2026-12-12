@@ -66,6 +66,13 @@ pub fn row_key(queue: QueueKind, cid: u64, peer: PeerAddress, message_id: u64) -
     format!("{}{peer}-{message_id}", row_prefix(queue, cid))
 }
 
+/// The peer's account in a `row_key`, read without the row: a row that cannot be decoded
+/// still says, by its key, whom it was for.
+pub fn peer_cid_of(queue: QueueKind, cid: u64, key: &str) -> Option<u64> {
+    let peer = key.strip_prefix(&row_prefix(queue, cid))?;
+    peer.split(['.', '-']).next()?.parse().ok()
+}
+
 pub fn encode(row: &Queued<WrappedMessage>) -> Result<Vec<u8>, String> {
     let stored = StoredRow {
         queued_at_ms: row.queued_at_ms,

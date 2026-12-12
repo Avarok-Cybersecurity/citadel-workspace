@@ -6,7 +6,7 @@ import { event, NY, utc } from './event-fixture';
 
 export const VIEWER: string = 'alice';
 
-const own = (storageKey: string, e: Event): CalendarEntry => ({ key: entryKey('node', 'n1', null, storageKey), source: 'node', event: e });
+export const own = (storageKey: string, e: Event): CalendarEntry => ({ key: entryKey('node', 'n1', null, storageKey), source: 'node', event: e });
 
 export const standup: CalendarEntry = own('cal/event/standup', event({ id: 'standup', title: 'Standup' }));
 

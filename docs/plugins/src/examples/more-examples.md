@@ -2,7 +2,7 @@
 
 ## Project Management Hub
 
-**Vision**: Workspace rooms as project boards with:
+**Vision**: Spaces as project boards with:
 - Kanban/Scrum boards
 - Sprint planning
 - Time tracking

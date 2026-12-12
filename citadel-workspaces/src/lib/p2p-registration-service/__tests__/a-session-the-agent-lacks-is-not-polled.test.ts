@@ -35,6 +35,8 @@ function fakeAgent(opts: { refusal: string | null; sessions: ActiveSessionsResul
       if (opts.refusal !== null) throw new Error(opts.refusal);
     },
     currentCid: async (): Promise<bigint | null> => STALE_CID,
+    // Never moved away here: these tests are about a session the agent no longer holds.
+    mayAsk: (): boolean => true,
     activeSessions: async (): Promise<ActiveSessionsResult> => opts.sessions,
     onSessionGone: (cid: bigint): void => { gone.push(cid); },
     onError: (): void => undefined,

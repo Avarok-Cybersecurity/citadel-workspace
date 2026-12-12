@@ -11,6 +11,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, act } from '@testing-library/react';
 import { eventEmitter } from '@/lib/event-emitter';
+import { BrowserStoreUnreadError, unreadBrowserStore } from '@/lib/mobile-onboarding/unread-browser-store';
 import { OfflineBanner } from '../OfflineBanner';
 
 vi.mock('@/hooks/use-online-status', () => ({
@@ -56,6 +57,18 @@ describe('the agent-down banner', () => {
 
     announceHealth(true);
     expect(screen.queryByRole('status')).not.toBeInTheDocument();
+  });
+
+  it('leaves it to the notice that offers to go on with that very agent, which answered', () => {
+    const ended = (error: unknown): void => act((): void => unreadBrowserStore.attemptEnded(error));
+    render(<OfflineBanner />);
+    announceHealth(false);
+    expect(screen.getByTestId('agent-down-banner')).toBeInTheDocument();
+    ended(new BrowserStoreUnreadError(new Error('no worker')));
+    expect(screen.queryByTestId('agent-down-banner')).toBeNull();
+
+    ended(new Error('the agent does not answer'));
+    expect(screen.getByTestId('agent-down-banner')).toBeInTheDocument();
   });
 
   it('starts optimistic, so a slow first poll does not flash a warning', () => {

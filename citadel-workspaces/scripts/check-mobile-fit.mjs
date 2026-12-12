@@ -18,6 +18,8 @@
  * 4. The node's name beside its tabs (checks-node-bar), at 390, 360, 768, 1280 and 1920px, light and dark:
  *    the tabs move up into the bar only where the name keeps its room, and the composer rides the keyboard.
  * 5. "Report a Bug" (checks-report-a-bug), from the account menu to the thank-you, above a keyboard.
+ * 6. Typing (checks-typing-first): with the keyboard up the conversation comes first, rows give way in
+ *    order as height shrinks and return exactly; nothing gives way for another field or with a mouse.
  *
  * Chromium runs each phone width twice, in the browser and as an installed app (display-mode:
  * standalone, emulated); WebKit has no way to emulate it. A real iOS keyboard cannot be opened from
@@ -32,6 +34,7 @@ import { MOBILE_CHAT_CHECKS } from './lib/polish-harness/checks-mobile-chat.mjs'
 import { AVATAR_GROUP_GEOMETRY } from './lib/polish-harness/checks-avatar-group.mjs';
 import { NODE_BAR_CHECKS } from './lib/polish-harness/checks-node-bar.mjs';
 import { REPORT_A_BUG_PHONE_CHECKS } from './lib/polish-harness/checks-report-a-bug.mjs';
+import { TYPING_MOUSE_CHECKS, TYPING_PHONE_CHECKS } from './lib/polish-harness/checks-typing-first.mjs';
 
 const PROFILES = { webkit: [webkit, devices['iPhone 15']], chromium: [chromium, devices['Pixel 7']] };
 const engines = (process.env.POLISH_ENGINES ?? 'chromium,webkit').split(',').map((name) => {
@@ -86,8 +89,9 @@ async function sweep(page, origin, label) {
 }
 
 async function chat(page, origin, label, viewport, touch) {
-  for (const [name, check] of Object.entries({ ...MOBILE_CHAT_CHECKS, ...REPORT_A_BUG_PHONE_CHECKS })) {
-    if (!touch && name !== 'messageActionsOpenByTouch') continue;
+  const withAFinger = { ...MOBILE_CHAT_CHECKS, ...REPORT_A_BUG_PHONE_CHECKS, ...TYPING_PHONE_CHECKS };
+  const withAMouse = { messageActionsOpenByTouch: MOBILE_CHAT_CHECKS.messageActionsOpenByTouch, ...TYPING_MOUSE_CHECKS };
+  for (const [name, check] of Object.entries(touch ? withAFinger : withAMouse)) {
     const url = (s) => `${origin}/?s=${s}&theme=dark&motion=reduced`;
     try { await check({ page, url, viewport, touch }); report(`${name} [${label}]`, []); } catch (e) { report(`${name} [${label}]`, [e.message]); }
   }

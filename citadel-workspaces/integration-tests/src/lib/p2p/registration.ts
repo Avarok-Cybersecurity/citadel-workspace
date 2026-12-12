@@ -54,49 +54,21 @@ export async function p2pRegister(
   await sleep(5000);
 
   // Try to open Peer Discovery modal
-  // The modal appearing IS the signal each of these is waiting for, so each
-  // method waits for it rather than sleeping and assuming.
-  //
-  // This also makes the fallbacks reachable. `modalOpened` used to be set to
-  // true immediately after Method 1's click, without checking anything, so
-  // Methods 2 and 3 could never run — the chain looked like a retry strategy but
-  // only ever had one attempt. Three fixed 2s waits are gone with it.
-  const modalTitle = page.locator('text="Peer Discovery"');
+  // The modal appearing IS the signal, so each attempt waits for it rather than sleeping and assuming.
+  const modalTitle = page.locator('text="Peer discovery"');
   let modalOpened = false;
 
-  // Method 1: click the UserPlus button directly.
-  const userPlusBtn = page.locator('button:has(svg.lucide-user-plus), button[title="Discover Peers"]').first();
-  if (await isVisibleWithin(userPlusBtn, 3000)) {
-    console.log('  Found Discover Peers button, clicking...');
-    await userPlusBtn.click();
-    modalOpened = await isVisibleWithin(modalTitle, 8000);
-  }
-
-  // Method 2: the button may only be revealed on hover over the members header.
-  //
-  // That header used to read "WORKSPACE MEMBERS" and this hovered it by name.
-  // The members list was deliberately given one noun and now reads "Members" or
-  // "<Entity> Members", so the hover target was never found and this whole
-  // method has been dead. Hover the header's actions instead, which is where
-  // the button lives regardless of what the heading says.
-  if (!modalOpened) {
-    const membersSection = page.getByTestId('members-header-actions').first();
-    if (await isVisibleWithin(membersSection, 2000)) {
-      console.log('  Hovering over the members header...');
-      await membersSection.hover();
-
-      const discoverBtn = page.locator('button[title="Discover Peers"], button:has(svg.lucide-user-plus)').first();
-      if (await isVisibleWithin(discoverBtn, 3000)) {
-        await discoverBtn.click();
-        modalOpened = await isVisibleWithin(modalTitle, 8000);
-      }
-    }
-  }
-
-  // Method 3: force past whatever is overlapping it.
-  if (!modalOpened) {
-    console.log('  Attempting force click on Discover Peers...');
-    await page.locator('button[title="Discover Peers"]').click({ force: true, timeout: 5000 }).catch(() => {});
+  // The members heading has one button, which opens a menu of the ways to bring somebody in; "Find
+  // people already here" is discovery. Twice, because a list that has just loaded can re-render and
+  // close the menu between the two presses.
+  for (let attempt = 1; attempt <= 2 && !modalOpened; attempt++) {
+    const waysIn = page.getByTestId('members-header-actions').first();
+    if (!await isVisibleWithin(waysIn, 3000)) continue;
+    console.log(`  Opening the members menu (attempt ${attempt})...`);
+    await waysIn.click();
+    const findPeople = page.getByTestId('find-people-button');
+    if (!await isVisibleWithin(findPeople, 3000)) continue;
+    await findPeople.click();
     modalOpened = await isVisibleWithin(modalTitle, 8000);
   }
 
@@ -249,7 +221,7 @@ export async function verifyConnectedBadgeInModal(
   const pollInterval = 500;
 
   // The modal should already be open - verify it
-  const modal = page.locator('[role="dialog"]:has-text("Peer Discovery")');
+  const modal = page.locator('[role="dialog"]:has-text("Peer discovery")');
   if (!await isVisibleWithin(modal, 2000)) {
     console.log('  ERROR: Peer Discovery modal is not open');
     if (uxTracker) {
@@ -360,7 +332,7 @@ export async function acceptP2PRequest(
       await takeScreenshot(page, `${username}_pending_requests_modal`);
 
       // Wait for modal to open - look for the "Pending Connection Requests" title
-      const modalTitle = page.locator('text="Pending Connection Requests"');
+      const modalTitle = page.locator('text="Pending connection requests"');
       if (await isVisibleWithin(modalTitle, 3000)) {
         console.log(`  ✓ Modal opened successfully`);
 

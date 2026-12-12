@@ -1,10 +1,10 @@
 import { stillInCall } from '@/lib/call/participant-presence';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import { cn } from '@/lib/utils';
 import { ParticipantTile, type ConnectionQuality } from './ParticipantTile';
 import { CallControls } from './CallControls';
 import type { CallParticipant, CallState } from '@/lib/call/call-state';
-import { registerCallStage } from './call-stage-presence';
+import { registerCallStage, soundAwaitsTap } from './call-stage-presence';
 import { ScreenShareView } from './ScreenShareView';
 import { useAnnotations } from './use-annotations';
 import { useStageShare } from './use-stage-share';
@@ -13,7 +13,7 @@ import { cameraControlUsable, mediaControlsUsable, type ControlAvailability } fr
 import { VideoSettingsModal } from './VideoSettingsModal';
 import { canShareScreen } from '@/lib/call/screen-capability';
 import type { VideoQuality } from '@/lib/call/video-quality';
-import { callLabel, ConnectingBanner, ErrorPanel, FailureDetail, OutgoingCallPanel } from './CallStagePanels';
+import { callLabel, ConnectingBanner, ErrorPanel, FailureDetail, OutgoingCallPanel, TapToHearBanner } from './CallStagePanels';
 import { RecoveryNotice } from '@/components/recovery-route/RecoveryNotice';
 import { recovery } from '@/lib/recovery-route/recovery';
 import { useStatusSince } from './use-status-since';
@@ -75,6 +75,7 @@ export function CallStage({
   // the user can already see and end the call from here.
   useEffect(() => registerCallStage(), []);
 
+  const silent: boolean = useSyncExternalStore(soundAwaitsTap.subscribe, soundAwaitsTap.get);
   const visible: CallParticipant[] = useMemo(
     () => [...call.participants.values()].filter(stillInCall),
     [call.participants],
@@ -132,6 +133,7 @@ export function CallStage({
           {/* Accept-to-first-frame gap: without this the stage looks frozen at
               the exact moment the user is judging whether the call worked. */}
           {call.status === 'connecting' && <ConnectingBanner />}
+          {silent && <TapToHearBanner />}
 
           {share && (
             <ScreenShareView
@@ -207,7 +209,7 @@ export function CallStage({
           canShareScreen={(controls.usable || call.selfMedia.screen) && canShareScreen() && !someoneElseIsSharing}
           shareBlockedReason={
             someoneElseIsSharing && share
-              ? `${sharerName} is sharing — one screen at a time`
+              ? `${sharerName} is sharing. One screen at a time.`
               : !canShareScreen()
                 ? 'This browser cannot share a screen'
                 : controls.reason

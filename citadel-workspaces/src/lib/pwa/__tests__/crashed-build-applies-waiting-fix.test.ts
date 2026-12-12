@@ -7,7 +7,7 @@
  * origin, which nothing tells the user.
  */
 import { describe, it, expect, vi, beforeEach, afterEach, type Mock } from 'vitest';
-import { applyWaitingUpdate, reloadApplyingAnyWaitingUpdate } from '../apply-waiting-update';
+import { applyWaitingUpdate, reloadIntoTheNewWorker } from '../apply-waiting-update';
 
 const original: ReturnType<typeof Object.getOwnPropertyDescriptor> = Object.getOwnPropertyDescriptor(navigator, 'serviceWorker');
 
@@ -67,7 +67,7 @@ describe('applyWaitingUpdate', () => {
     installContainer({ waiting: { postMessage: vi.fn() } });
     const reload: Mock = vi.fn();
 
-    const done: Promise<void> = reloadApplyingAnyWaitingUpdate(reload);
+    const done: Promise<void> = reloadIntoTheNewWorker(navigator.serviceWorker, reload);
     await Promise.resolve();
     await vi.advanceTimersByTimeAsync(5000);
     await done;
@@ -79,7 +79,7 @@ describe('applyWaitingUpdate', () => {
     Object.defineProperty(navigator, 'serviceWorker', { value: undefined, configurable: true });
     const reload: Mock = vi.fn();
 
-    await reloadApplyingAnyWaitingUpdate(reload);
+    await reloadIntoTheNewWorker(undefined, reload);
 
     expect(reload).toHaveBeenCalledOnce();
   });

@@ -29,7 +29,7 @@ interface PeerPickerPopoverProps {
 export function PeerPickerPopover({
   peers,
   onSelect,
-  label = 'Add Member',
+  label = 'Add member',
   emptyMessage = 'No more peers available',
   'data-testid': testId = 'peer-picker',
 }: PeerPickerPopoverProps): JSX.Element {

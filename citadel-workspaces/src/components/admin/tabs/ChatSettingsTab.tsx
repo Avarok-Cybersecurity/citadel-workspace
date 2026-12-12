@@ -12,6 +12,8 @@ import { Loader2, MessageSquare, Info } from 'lucide-react';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { debugLog } from '@/lib/debug-config';
 import type { DomainNode } from '@/components/layout/sidebar/tree-node-types';
+import { adminLevel } from '../admin-level';
+import { midSentence } from '@/lib/level-text';
 
 export function ChatSettingsTab({ entityType, entityId, onClose: _onClose }: AdminTabProps): JSX.Element {
   const { toast } = useToast();
@@ -73,6 +75,7 @@ export function ChatSettingsTab({ entityType, entityId, onClose: _onClose }: Adm
     setSaving(true);
     const saved: boolean = await saveChatSettings({
       entityType,
+      level: midSentence(adminLevel(entityType).label),
       entityId,
       chatEnabled,
       chatRules,
@@ -98,7 +101,7 @@ export function ChatSettingsTab({ entityType, entityId, onClose: _onClose }: Adm
     setChatRules(originalRules);
   };
 
-  // The workspace level has no chat of its own (chat is per office/room), and no node in the
+  // The workspace level has no chat of its own (each space has its own), and no node in the
   // store to wait for: waiting for one left this tab spinning for ever.
   if (entityType === 'workspace') {
     return (
@@ -106,8 +109,8 @@ export function ChatSettingsTab({ entityType, entityId, onClose: _onClose }: Adm
         <Alert className="bg-background border-primary-accent">
           <Info className="h-4 w-4 text-primary-accent" />
           <AlertDescription className="text-foreground/80">
-            Chat settings are configured individually for each office and room.
-            Select an office or room from the sidebar to configure its chat settings.
+            Each space has its own chat settings. Choose a space in the sidebar
+            to change them.
           </AlertDescription>
         </Alert>
       </div>
@@ -130,10 +133,10 @@ export function ChatSettingsTab({ entityType, entityId, onClose: _onClose }: Adm
           <MessageSquare className="h-5 w-5 text-primary-accent" />
           <div>
             <Label htmlFor="chat-enabled" className="text-foreground font-medium cursor-pointer">
-              Enable Chat
+              Enable chat
             </Label>
             <p className="text-sm text-muted-foreground">
-              Allow members to send messages in this {entityType}
+              Allow members to send messages in this {midSentence(adminLevel(entityType).label)}
             </p>
           </div>
         </div>
@@ -174,7 +177,7 @@ export function ChatSettingsTab({ entityType, entityId, onClose: _onClose }: Adm
       {/* Additional Settings Preview */}
       {chatEnabled && (
         <div className="p-4 bg-background rounded-lg space-y-3">
-          <h4 className="text-foreground font-medium text-sm">Chat Features</h4>
+          <h4 className="text-foreground font-medium text-sm">Chat features</h4>
           <div className="grid grid-cols-2 gap-3 text-sm">
             <div className="flex items-center gap-2 text-muted-foreground">
               <div className="w-2 h-2 rounded-full bg-success" />
@@ -219,7 +222,7 @@ export function ChatSettingsTab({ entityType, entityId, onClose: _onClose }: Adm
               Saving...
             </>
           ) : (
-            'Save Changes'
+            'Save changes'
           )}
         </Button>
       </div>

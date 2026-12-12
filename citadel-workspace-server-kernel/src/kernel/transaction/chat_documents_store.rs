@@ -62,7 +62,7 @@ impl<R: Ratchet + Send + Sync + 'static> BackendTransactionManager<R> {
     ) -> Result<Listing, NetworkError> {
         let Some(chat_doc) = &doc.chat_doc else {
             return Err(NetworkError::msg(
-                "a node's page is not one of its chat documents",
+                "a space's page is not one of its chat documents",
             ));
         };
         let count: u64 = self

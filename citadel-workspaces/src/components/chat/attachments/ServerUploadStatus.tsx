@@ -33,7 +33,7 @@ export function ServerUploadStatus({ view }: { view: ServerUploadView }): JSX.El
                 ? <Check aria-hidden="true" className="h-4 w-4 shrink-0 text-success-emphasis" />
                 : <AlertCircle aria-hidden="true" className="h-4 w-4 shrink-0 text-destructive" />}
               <div className="min-w-0 flex-1 text-sm [overflow-wrap:anywhere]">
-                <p>{upload.kind === 'shared' ? `Shared ${upload.name} with the channel` : `${upload.name} was not shared`}</p>
+                <p>{upload.kind === 'shared' ? `Shared ${upload.name} with this space` : `${upload.name} was not shared`}</p>
                 {upload.kind === 'refused' && <p className="text-xs text-muted-foreground">{upload.reason}</p>}
               </div>
               <Button type="button" variant="ghost" size="sm" onClick={view.dismiss} data-testid="server-upload-dismiss" className="h-[44px] min-w-[44px] shrink-0">

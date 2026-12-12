@@ -42,25 +42,25 @@ afterEach(() => cleanup());
 describe('Profile Visibility', () => {
   it('shows the value the server holds', () => {
     render(<WithUser show={false} />);
-    expect(screen.getByRole('switch', { name: 'Profile Visibility' }).getAttribute('aria-checked')).toBe('false');
+    expect(screen.getByRole('switch', { name: 'Profile visibility' }).getAttribute('aria-checked')).toBe('false');
   });
 
   it('sends the change to the server', async () => {
     render(<WithUser show={true} />);
-    await act(async () => { fireEvent.click(screen.getByRole('switch', { name: 'Profile Visibility' })); });
+    await act(async () => { fireEvent.click(screen.getByRole('switch', { name: 'Profile visibility' })); });
     expect(sent).toEqual([{ showProfileToStrangers: false }]);
   });
 
   it('cannot be flipped before the server has said what it holds', () => {
     render(<WithUser show={undefined} />);
-    expect(screen.getByRole('switch', { name: 'Profile Visibility' })).toHaveProperty('disabled', true);
+    expect(screen.getByRole('switch', { name: 'Profile visibility' })).toHaveProperty('disabled', true);
   });
 });
 
 describe('requests from people you are not connected with', () => {
   it('saves the choice where the refusal is made, and publishes it', async () => {
     render(<WithUser show={true} />);
-    await act(async () => { fireEvent.click(screen.getByRole('switch', { name: 'Requests From Strangers' })); });
+    await act(async () => { fireEvent.click(screen.getByRole('switch', { name: 'Requests from strangers' })); });
     expect(getPrivacySettings().acceptRequestsFromStrangers).toBe(false);
     expect(sent).toEqual([{ acceptsRequestsFromStrangers: false }]);
   });
@@ -71,7 +71,7 @@ describe('Online Status', () => {
   // clients can only honour the choice if it is published on the record.
   it('saves the choice this client obeys, and publishes it for everyone else', async () => {
     render(<WithUser show={true} />);
-    await act(async () => { fireEvent.click(screen.getByRole('switch', { name: 'Online Status' })); });
+    await act(async () => { fireEvent.click(screen.getByRole('switch', { name: 'Online status' })); });
     expect(getPrivacySettings().showOnlineStatus).toBe(false);
     expect(sent).toEqual([{ showsOnlineStatus: false }]);
   });
@@ -87,6 +87,6 @@ describe('what the tab claims', () => {
     render(<WithUser show={true} />);
     expect(screen.getByText(/Best effort: only catches the PrintScreen key on Windows and Linux/)).toBeTruthy();
     expect(screen.getByText(/macOS and phone screenshots/)).toBeTruthy();
-    expect(screen.getByRole('switch', { name: 'Screenshot Alerts' })).toHaveProperty('disabled', false);
+    expect(screen.getByRole('switch', { name: 'Screenshot alerts' })).toHaveProperty('disabled', false);
   });
 });

@@ -1,6 +1,6 @@
 # General
 
-This is the main community chat room. Feel free to discuss anything!
+This is the main community chat. Feel free to discuss anything!
 
 ## Guidelines
 

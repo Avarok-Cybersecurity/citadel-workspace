@@ -20,6 +20,7 @@ fn plain(message_id: &str) -> Envelope {
         message_type: MessageType::Text,
         document_id: None,
         document_title: None,
+        link_preview: None,
     }
 }
 
@@ -81,6 +82,7 @@ fn every_builder_writes_the_bytes_the_ui_constructor_writes() {
         message_type: MessageType::LiveDocument,
         document_id: Some("doc-1".into()),
         document_title: Some("Plan".into()),
+        link_preview: None,
     };
     let bytes = messaging_layer(message_layer("héllo 👋 — ünïcode", 1790000000123.5), &full);
     assert_eq!(bytes, fixture("message-full"));

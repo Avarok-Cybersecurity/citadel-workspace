@@ -26,7 +26,7 @@ function Tab({ view, zone = 'America/New_York' }: { view: CalendarView; zone?: s
   return (
     <CalendarTab state={withOthers} entries={withOthers.entries} tintOf={(): 'violet' => 'violet'} dispatch={dispatch} engine={engine} viewer={VIEWER} displayZone={zone}
       node={{ id: 'n1', name: 'Platform', zone: 'America/New_York' }} nodeName={(id: string): string => NAMES[id] ?? id}
-      now={NOW} onOpenChip={(): void => {}} onCreate={(): void => {}} />
+      now={NOW} onOpenChip={(): void => {}} onCreate={(): void => {}} onGuide={(): void => {}} showing={null} sources={null} />
   );
 }
 

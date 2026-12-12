@@ -71,23 +71,23 @@ test.describe('Error Handling', () => {
     await clickThroughRenderChurn(page, 'create-account-button');
 
     // Step 1 — workspace address.
-    const serverInput = page.getByRole('textbox', { name: 'Workspace Address' });
+    const serverInput = page.getByRole('textbox', { name: 'Workspace address' });
     await expect(serverInput).toBeVisible();
     await serverInput.fill(config.WORKSPACE_SERVER);
     await clickThroughRenderChurn(page, 'wizard-next');
 
     // Step 2 — security settings are pre-filled; accept the defaults. Matched on
     // the heading because the body copy below it also contains the phrase.
-    await expect(page.getByRole('heading', { name: 'Security Settings' })).toBeVisible({ timeout: 15_000 });
+    await expect(page.getByRole('heading', { name: 'Security settings' })).toBeVisible({ timeout: 15_000 });
     await clickThroughRenderChurn(page, 'wizard-next');
 
     // Step 3 — profile, with deliberately mismatched passwords.
-    const fullName = page.getByRole('textbox', { name: 'Full Name' });
+    const fullName = page.getByRole('textbox', { name: 'Full name' });
     await expect(fullName).toBeVisible({ timeout: 15_000 });
     await fullName.fill('Mismatch Test');
     await page.getByRole('textbox', { name: 'Username' }).fill(`mismatch_${Date.now()}`);
-    await page.getByRole('textbox', { name: 'Profile Password', exact: true }).fill('correct-horse');
-    await page.getByRole('textbox', { name: 'Confirm Profile Password' }).fill('battery-staple');
+    await page.getByRole('textbox', { name: 'Profile password', exact: true }).fill('correct-horse');
+    await page.getByRole('textbox', { name: 'Confirm profile password' }).fill('battery-staple');
 
     await clickThroughRenderChurn(page, 'join-submit');
 

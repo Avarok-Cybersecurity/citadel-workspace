@@ -27,7 +27,7 @@ const callProps: ComponentProps<typeof P2PChatHeader>['call'] = {
 
 function renderHeader(): RenderResult {
   return render(
-    <P2PChatHeader recent={null} onBack={null}
+    <P2PChatHeader onBack={null}
       peerName="Alice Chen"
       peerUsername="alice"
       peerPresence={ONLINE}
@@ -44,15 +44,15 @@ function renderHeader(): RenderResult {
 }
 
 describe('P2PChatHeader layout', () => {
-  it('keeps the call buttons in the same group as settings', () => {
+  it('keeps the call buttons in the same group as the menu that holds the rest', () => {
     renderHeader();
 
     const audio: HTMLElement = screen.getByTestId('call-start-audio');
-    const settings: HTMLElement = screen.getByTestId('chat-settings-button');
+    const more: HTMLElement = screen.getByTestId('chat-more-actions');
 
     // Sharing an ancestor that is NOT the justify-between row is what puts them
     // together on the right rather than spread across the header.
-    expect(audio.closest('div')?.parentElement).toBe(settings.parentElement);
+    expect(audio.closest('div')?.parentElement).toBe(more.parentElement);
   });
 
   it('leaves the justify-between row exactly two children to separate', () => {
@@ -70,23 +70,28 @@ describe('P2PChatHeader layout', () => {
   });
 });
 
-describe('the files button', () => {
+describe('the shared files row, in the header\'s menu', () => {
   it('opens the storage you share once you are registered peers', async () => {
     const onOpenFiles: Mock = vi.fn();
     render(
-      <P2PChatHeader recent={null} onBack={null} peerName="Bob" peerUsername="bob" peerPresence={null} peerTyping={false} paused={false}
+      <P2PChatHeader onBack={null} peerName="Bob" peerUsername="bob" peerPresence={null} peerTyping={false} paused={false}
         isConnected isRegistered connectionRoute={null} supervisor={null} onSettingsClick={vi.fn()} onOpenFiles={onOpenFiles} />,
     );
-    await userEvent.click(screen.getByRole('button', { name: 'Files shared with Bob' }));
+    await userEvent.click(screen.getByTestId('chat-more-actions'));
+    await userEvent.click(screen.getByRole('menuitem', { name: 'Files shared with Bob' }));
     expect(onOpenFiles).toHaveBeenCalledTimes(1);
   });
 
-  it('says why it is unavailable before then, rather than vanishing', () => {
+  it('says why it is unavailable before then, rather than vanishing', async () => {
     render(
-      <P2PChatHeader recent={null} onBack={null} peerName="Bob" peerUsername="bob" peerPresence={null} peerTyping={false} paused={false}
-        isConnected={false} isRegistered={false} connectionRoute={null} supervisor={null} onSettingsClick={vi.fn()} onOpenFiles={null} />,
+      <P2PChatHeader onBack={null} peerName="Bob" peerUsername="bob" peerPresence={null} peerTyping={false} paused={false}
+        isConnected={false} isRegistered={false} connectionRoute={null} supervisor={null} onSettingsClick={vi.fn()} onOpenFiles={null}
+        call={{ canCall: false, inCall: false, capability: { supported: true }, onStartCall: vi.fn(), onLeave: vi.fn() }} />,
     );
-    expect(screen.getByTestId('chat-files-button')).toBeDisabled();
+    await userEvent.click(screen.getByTestId('chat-more-actions'));
+    expect(screen.getByTestId('chat-files-button')).toHaveAttribute('aria-disabled', 'true');
     expect(screen.getByTestId('chat-files-button')).toHaveAccessibleName(/available once you are registered peers/);
+    // A touch screen never shows the disabled call buttons' tooltip, so the menu says why there is no call.
+    expect(screen.getByTestId('chat-call-unavailable')).toHaveTextContent('Calls: Bob is not connected right now.');
   });
 });

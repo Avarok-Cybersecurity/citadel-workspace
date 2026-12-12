@@ -18,6 +18,9 @@ use citadel_internal_service_test_common as common;
 #[path = "agent_mailbox_support/mod.rs"]
 mod agent_mailbox;
 #[allow(dead_code)]
+#[path = "agent_process_support/mod.rs"]
+mod agent_process;
+#[allow(dead_code)]
 #[path = "app_session_support/mod.rs"]
 mod app;
 #[allow(dead_code)]
@@ -28,6 +31,9 @@ mod device_mailbox_support;
 #[path = "updater_fakes/mod.rs"]
 mod fakes;
 #[allow(dead_code)]
+#[path = "handover_support/mod.rs"]
+mod handover;
+#[allow(dead_code)]
 #[path = "identity_support/mod.rs"]
 mod identity;
 #[allow(dead_code)]
@@ -35,6 +41,9 @@ mod mailbox_support;
 #[allow(dead_code)]
 #[path = "device_pairing_support/mod.rs"]
 mod pairing;
+#[allow(dead_code)]
+#[path = "peer_file_support/mod.rs"]
+mod peer_file;
 #[allow(dead_code)]
 #[path = "reconnect_support/mod.rs"]
 mod reconnect;
@@ -61,6 +70,7 @@ mod a_browser_payload_is_removed_when_its_transfer_ends;
 mod a_call_survives_a_lost_direct_path;
 mod a_chat_level_change_reconnects_at_the_new_level;
 mod a_crossed_open_after_registering_keeps_its_channel;
+mod a_deleted_account_takes_its_conversations_with_it;
 mod a_device_joins_by_pairing;
 mod a_device_offline_receives_its_mailbox;
 mod a_device_takes_over_as_primary;
@@ -72,25 +82,35 @@ mod a_group_invite_waits_for_a_closed_tab;
 mod a_group_passes_on_and_holds_mail;
 mod a_handed_over_account_is_sealed_again_here;
 mod a_key_protected_session_resumes_after_its_server_restarts;
+mod a_large_file_kept_for_a_peer_opens_after_an_update;
+mod a_leftover_copy_is_paired_again;
+mod a_leftover_copy_is_refused_without_a_key_prompt;
 mod a_member_who_stops_acknowledging_is_woken_once;
 mod a_members_app_grant_is_their_own;
+mod a_paired_device_comes_back_by_itself;
 mod a_peer_disconnect_reaches_both_sessions;
 mod a_peer_the_agent_dials_can_carry_a_call;
+mod a_policy_change_reaches_every_device;
 mod a_pulled_file_can_be_sent_on;
 mod a_pulled_file_is_read_into_the_page;
 mod a_recovery_is_admitted_twice;
 mod a_registration_needs_a_recovery_phrase;
 mod a_registration_never_overwrites_another_servers_account;
 mod a_relayed_peers_sign_out_reaches_the_other_side;
+mod a_request_to_someone_offline_waits_for_them;
 mod a_revfs_key_is_derived_for_an_ipv6_server;
 mod a_revfs_object_opens_after_an_agent_restart;
+mod a_second_window_opens_a_session_a_key_opened;
 mod a_server_link_heals_before_the_agent_signs_in_again;
 mod a_session_lists_the_groups_it_is_in;
+mod a_sign_in_after_a_sign_out_mid_message;
 mod a_sign_in_displaces_the_servers_stale_session;
 mod a_sign_out_works_with_the_server_unreachable;
 mod a_signed_in_device_is_listed_before_any_send;
 mod a_simultaneous_open_keeps_one_channel;
+mod a_takeover_leaves_word_in_each_account;
 mod account_server_host;
+mod accounts_come_back_to_the_installed_agent;
 mod agent_conversation_store;
 mod agent_hosted_ilm;
 mod an_accepted_chat_file_is_read_into_the_page;
@@ -102,6 +122,7 @@ mod an_agent_messenger_reaches_every_device;
 mod an_agent_signs_in_over_webtransport;
 mod an_app_session_reconnects_under_its_cid;
 mod an_identity_account_pins_its_server;
+mod an_invitation_wakes_a_sleeping_member_once;
 mod browser_uploads_use_their_configured_root;
 mod connect_names_its_server;
 mod connection_supervisor;
@@ -158,6 +179,7 @@ mod updater_launch_settings;
 mod updater_platforms;
 mod updater_signature;
 mod updater_watchdog;
+mod what_an_account_received_goes_with_it;
 
 /// Every file under tests/ is a module above: with autotests off, one left out would silently
 /// never compile, let alone run.

@@ -5,6 +5,7 @@ import { useChatSurface, type ChatSurface } from './chat-surface';
 import { useToast } from "@/hooks/use-toast";
 import { MDXProvider } from '@mdx-js/react';
 import { components } from "./mdxComponents";
+import { PageText } from "./PageText";
 import { OfficeLayout } from "./OfficeLayout";
 import { useWorkspace } from '@/contexts/WorkspaceContext';
 import { OfficeSkeletonLoader } from "../ui/skeleton-office";
@@ -27,14 +28,17 @@ import { debugLog } from '@/lib/debug-config';
 import { WORKSPACE_ROOT_ID } from '@/lib/workspace-constants';
 import { useDomainMembers, type DomainMembers } from '@/hooks/use-domain-members';
 import type { DomainNode } from '@/components/layout/sidebar/tree-node-types';
+import type { HomePage } from '@/components/home/HomeTop';
 
 interface BaseOfficeProps {
   title: string;
   getInitialContent: () => string;
   nodeId?: string;
+  /** What stands above the page while it is read, not edited: Home's catch-up strip (WorkspaceView). */
+  above?: (page: HomePage) => React.ReactNode;
 }
 
-export const BaseOffice = ({ title, getInitialContent, nodeId }: BaseOfficeProps): JSX.Element => {
+export const BaseOffice = ({ title, getInitialContent, nodeId, above }: BaseOfficeProps): JSX.Element => {
   const { state } = useWorkspace();
 
   // Get the entity data from workspace state (unified node hierarchy)
@@ -166,11 +170,9 @@ export const BaseOffice = ({ title, getInitialContent, nodeId }: BaseOfficeProps
   const contentView: JSX.Element = isEditing ? (
     <OfficeEditorPane content={content} setContent={setContent} isNewContent={isNewContent} templateCategory={templateCategory} level={level} onSelectTemplate={handleTemplateSelect} />
   ) : (
-    // dark:prose-invert, not prose-invert. The modifier inverts Typography's
-    // colours FOR a dark background, so applying it unconditionally made every
-    // heading and every bold run light-on-light in light mode: a workspace
-    // document showed its body copy and its emoji, and nothing else.
-    <div className="px-6 lg:px-10 pt-8 pb-4 prose dark:prose-invert prose-sm md:prose-base lg:prose-lg max-w-4xl">
+    <>
+    {above?.({ canEdit: gate.enabled, written: Boolean(entityData?.mdx_content), startEditing: (): void => setIsEditing(true), roster })}
+    <PageText name={entityData?.name || title}>
       <MDXProvider components={components}>
         {/* App zones on this page share NodePane's zone environment; the sandbox host loads with the first that runs an app. */}
         {compiledContent ?? (renderError && (
@@ -184,7 +186,8 @@ export const BaseOffice = ({ title, getInitialContent, nodeId }: BaseOfficeProps
           />
         ))}
       </MDXProvider>
-    </div>
+    </PageText>
+    </>
   );
 
   return (

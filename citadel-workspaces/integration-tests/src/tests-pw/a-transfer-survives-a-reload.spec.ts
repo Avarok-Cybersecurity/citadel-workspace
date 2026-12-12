@@ -23,6 +23,8 @@ import { openChatFromMemberList } from './messaging-trust-helpers.js';
 const JPEG: Buffer = Buffer.alloc(165_000, 0xab);
 
 async function send(page: Page, name: string, bytes: Buffer): Promise<void> {
+  // Sending a file is a row of the composer's "+".
+  await page.getByTestId('composer-add').click();
   await page.getByTestId('p2p-send-file').click();
   await page.locator('input[type="file"]').setInputFiles({ name, mimeType: 'image/jpeg', buffer: bytes });
   await page.getByTestId('file-send').click();
@@ -45,7 +47,7 @@ async function noOneIsAsked(page: Page): Promise<void> {
 test('a transfer finishes across a reload of the sender and of the recipient', async ({ userA, userB }) => {
   test.setTimeout(600_000);
   await openChatFromMemberList(userA.page, userB.username);
-  await expect(userA.page.getByTestId('p2p-message-input')).toHaveAttribute('placeholder', 'Type a message...', { timeout: 120_000 });
+  await expect(userA.page.getByTestId('p2p-message-input')).toHaveAttribute('placeholder', /^Message [^—]*$/, { timeout: 120_000 });
   expect(await openConversation(userB.page, userB.username, userA.username), 'B opens the chat').toBe(true);
 
   // 1. The owner's case: the sender reloads while its offer waits for an answer.

@@ -1,0 +1,85 @@
+import { strict as assert } from 'node:assert';
+import { settled } from './checks-controls.mjs';
+
+/**
+ * A space's page and its tab row, as they are drawn in the real shell (scenarios-space-day).
+ * The page is one reading column in the middle of the sheet, at most 680px wide, with a 27px title; Home's
+ * is the same column. On a phone a title that only repeats the bar right above it is not drawn, and is still
+ * a heading for a screen reader. The selected tab is a soft filled pill with no line under it, "+" follows the
+ * last tab, the Calendar has a calendar's icon, and no rule stands between the title and its tabs.
+ */
+const COLUMN_MAX = 680;
+
+async function thePageIsOneReadingColumn({ page, url, viewport }) {
+  for (const [what, query] of [['a space', '&tab=page&node=rel'], ['Home', '&tab=page&node=root']]) {
+    await page.goto(`${url('space-day')}${query}`);
+    await page.getByTestId('page-text').waitFor();
+    await settled(page);
+    const m = await page.evaluate(() => {
+      const box = (el) => { const b = el.getBoundingClientRect(); return { left: b.left, right: b.right, width: b.width, height: b.height }; };
+      const text = document.querySelector('[data-testid="page-text"]');
+      const css = getComputedStyle(text);
+      const title = text.querySelector('.page-h1');
+      const rem = parseFloat(getComputedStyle(document.documentElement).fontSize) / 14;
+      const b = text.getBoundingClientRect();
+      let pane = text.parentElement;
+      while (!/auto|scroll/.test(getComputedStyle(pane).overflowY)) pane = pane.parentElement;
+      const left = pane.getBoundingClientRect().left;
+      return {
+        room: { left, right: left + pane.clientWidth }, // without a scrollbar that takes width
+        left: b.left + parseFloat(css.paddingLeft), right: b.right - parseFloat(css.paddingRight),
+        title: { ...box(title), size: parseFloat(getComputedStyle(title).fontSize) / rem, role: title.tagName, text: title.textContent },
+        bar: document.querySelector('[data-testid="breadcrumb-current"]').textContent,
+        heading: parseFloat(getComputedStyle(text.querySelector('.page-h2')).fontSize) / rem,
+      };
+    });
+    const width = m.right - m.left;
+    if (viewport.width < 768) {
+      assert.ok(Math.abs(m.left - m.room.left - 16) <= 4 && Math.abs(m.room.right - m.right - 16) <= 4, `${what}: the page keeps ${Math.round(m.left - m.room.left)}px and ${Math.round(m.room.right - m.right)}px beside it on a phone`);
+      assert.equal(m.title.text, m.bar, 'the scenario no longer repeats the bar in its title');
+      assert.ok(m.title.width <= 1 && m.title.height <= 1, `${what}: "${m.title.text}" is drawn under the bar that already says it`);
+    } else {
+      assert.ok(width <= COLUMN_MAX + 0.5 && width >= COLUMN_MAX - 60, `${what}: the page is ${Math.round(width)}px wide, not about ${COLUMN_MAX}px`);
+      const off = (m.left + m.right) / 2 - (m.room.left + m.room.right) / 2;
+      assert.ok(Math.abs(off) <= 8, `${what}: the page is ${Math.round(off)}px off the middle of the sheet`);
+      assert.ok(Math.abs(m.title.size - 27) < 0.5, `${what}: the title is ${m.title.size.toFixed(1)}px, not 27px`);
+    }
+    assert.ok(m.heading <= 17, `${what}: a heading in the page is ${m.heading.toFixed(1)}px`);
+  }
+}
+
+async function theSelectedTabIsAPill({ page, url }) {
+  await page.goto(`${url('space-day')}&tab=chat&node=rel`);
+  const list = page.getByRole('tablist', { name: 'Page tabs' });
+  await list.waitFor();
+  await page.getByTestId('node-tab-add').waitFor();
+  await settled(page);
+  const m = await page.evaluate(() => {
+    const box = (el) => { const b = el.getBoundingClientRect(); return { left: b.left, right: b.right, top: b.top, bottom: b.bottom, height: b.height }; };
+    const tabs = [...document.querySelectorAll('[role="tab"]')];
+    const menu = document.querySelector('[data-testid="node-tab-menu"]') ?? document.querySelector('[aria-label="Tab options"]');
+    const pill = (tab) => getComputedStyle(tab.querySelector('[data-testid="node-tab-pill"]') ?? tab.firstElementChild ?? tab);
+    const drawn = (c) => !/^(rgba\(.*, 0\)|transparent)$/.test(c);
+    const selected = tabs.find((t) => t.getAttribute('aria-selected') === 'true');
+    const row = document.querySelector('[data-testid="node-tab-row"]');
+    const bar = document.querySelector('[data-testid="office-header-bar"]');
+    return {
+      names: tabs.map((t) => t.textContent),
+      fills: tabs.map((t) => drawn(pill(t).backgroundColor)),
+      line: [selected, selected.firstElementChild].filter(Boolean).some((el) => parseFloat(getComputedStyle(el).borderBottomWidth) > 0 && drawn(getComputedStyle(el).borderBottomColor)),
+      radius: parseFloat(pill(selected).borderTopLeftRadius),
+      gap: (menu ? box(menu).left : box(document.querySelector('[data-testid="node-tab-add"]')).left) - box(tabs[tabs.length - 1]).right,
+      calendar: tabs.find((t) => t.textContent === 'Calendar').querySelector('svg').getAttribute('class'),
+      rule: row.dataset.inHeader === 'false' && parseFloat(getComputedStyle(bar).borderBottomWidth) > 0 && drawn(getComputedStyle(bar).borderBottomColor),
+    };
+  });
+  assert.deepEqual(m.names, ['Page', 'Chat', 'Calendar']);
+  assert.deepEqual(m.fills, [false, true, false], 'the selected tab, and only it, has a fill');
+  assert.ok(!m.line, 'the selected tab has a line under it');
+  assert.ok(m.radius >= 8, `the pill's corner is ${m.radius}px`);
+  assert.ok(m.gap >= 0 && m.gap <= 8, `the controls after the tabs start ${Math.round(m.gap)}px after the last one`);
+  assert.match(m.calendar, /calendar/, 'the Calendar\'s tab has another app\'s icon');
+  assert.ok(!m.rule, 'a rule stands between the title and its tabs');
+}
+
+export const PAGE_AND_TAB_CHECKS = { thePageIsOneReadingColumn, theSelectedTabIsAPill };

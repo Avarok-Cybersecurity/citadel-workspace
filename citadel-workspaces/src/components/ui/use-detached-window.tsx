@@ -21,6 +21,7 @@ import { getSelectedUser, type TabUserContext } from '@/lib/tab-context';
 import { errorLog } from '@/lib/debug-config';
 import type { JoinProof } from '@/lib/sessions/attach-session';
 import { lazyDialog } from '@/components/lazy-dialog';
+import { movedAway } from '@/lib/sessions/moved-away';
 import type { DetachedNoticeProps } from './DetachedNotice';
 
 /** A refusal this soon after joining again is not about being attached; joining would only repeat. */
@@ -61,6 +62,8 @@ export function useDetachedWindow(loaded: boolean, leave: (username: string) => 
   useEffect(() => onThisTabDetached(setLost), []);
 
   const cid: bigint | null = lost?.cid ?? null;
+  // Its polls stop while it is away (moved-away.ts), and start again when it is back or left.
+  useEffect(() => { movedAway.set(cid); return (): void => { movedAway.set(null); }; }, [cid]);
   /** Runs `join`, if any, then attaches; `returning` keeps the notices it causes from doing it twice. */
   const again: (of: bigint, join?: () => Promise<void>) => Promise<boolean> = useCallback(async (of: bigint, join?: () => Promise<void>): Promise<boolean> => {
     returning.current = true;

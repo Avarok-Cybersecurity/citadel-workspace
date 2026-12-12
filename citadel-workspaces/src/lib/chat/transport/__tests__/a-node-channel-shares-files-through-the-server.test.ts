@@ -43,7 +43,7 @@ const picked: File = new File(['four'], 'plan.pdf', { type: 'application/pdf' })
 describe('a node channel\'s files', () => {
   it('says beside the attach control that the server keeps them for the channel', () => {
     const port: FilePort = nodeFiles(io(false), 'room-1');
-    expect(port.destination).toBe("Stored on the workspace server, readable by this channel's members");
+    expect(port.destination).toBe("Kept on the workspace server. Members of this space can read it.");
     expect(port.destination).toBe(NODE_FILES_DESTINATION);
     expect(port.modes).toEqual(['server']);
   });
@@ -62,7 +62,7 @@ describe('a node channel\'s files', () => {
     const wire: Pick<NodeChatIO, "attachments" | "shareFile" | "readFile"> & { shared: SharedFile[]; uploads: string[]; } = io(true);
     const progress: number[][] = [];
     await expect(nodeFiles(wire, 'room-1').send(picked, (done: number, total: number): void => { progress.push([done, total]); }))
-      .rejects.toThrow('You cannot share or open files in this channel.');
+      .rejects.toThrow('You cannot share or open files in this space.');
     expect(wire.shared).toEqual([]);
     expect(progress).toEqual([[0, 4]]);
   });

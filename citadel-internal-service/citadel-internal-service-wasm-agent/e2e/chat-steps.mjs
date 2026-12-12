@@ -1,8 +1,27 @@
 // Chat messages as the UI sends and reads them, through the agent's own conversation store.
-import { act, step } from './drive.mjs';
+import { act, DIRECT_PATH, openAgent, openE2ePage, step } from './drive.mjs';
+
+/** The in-page agent's settings on `backend`, against the local STUN stub; the lease in ms. */
+export const inPage = (backend, leaseTtlMs) => ({ stun_servers: ['127.0.0.1:25530', '127.0.0.1:25531', '127.0.0.1:25532'], backend,
+    server_certificate: 'self_signed_accepted', store_lock_wait_ms: 3_000, role: { kind: 'active', lease_ttl_ms: leaseTtlMs },
+    webrtc: 'none', direct_path: DIRECT_PATH });
+
+/**
+ * The other side of a chat: an in-page agent in a page of its own, or, where `BOB_AGENT` names the
+ * WebSocket URL of a running agent (any released one, say), that agent.
+ */
+export async function openBob(context, origin, agent, readyMs) {
+    const url = process.env.BOB_AGENT;
+    if (!url) return { name: 'bob', ...(await openAgent(context, origin, 'bob', agent, readyMs)) };
+    const page = await context.newPage();
+    await openE2ePage(page, origin, 'bob');
+    await page.evaluate(([u, a, ms]) => window.e2e.bindInstalled(u, a, ms), [url, agent, readyMs]);
+    step('bob', `on the agent at ${url}`);
+    return { name: 'bob', page };
+}
 
 /** What `who`'s agent has of the newest page of the conversation with `peer`. */
-async function newest(who, peer, ms) {
+export async function newest(who, peer, ms) {
     return who.page.evaluate(async ([c, p, t]) => {
         const request_id = crypto.randomUUID();
         await window.e2e.send({ ConversationPage: { request_id, cid: BigInt(c), peer_cid: BigInt(p), page: null } });

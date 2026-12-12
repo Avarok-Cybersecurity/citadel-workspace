@@ -60,3 +60,24 @@ describe('the finger that long-pressed', () => {
     expect(onReact).toHaveBeenCalledWith('😂');
   });
 });
+
+describe('the mouse button that right-clicked where the menu had to move to fit', () => {
+  const MOUSE: number = 1;
+  const NARROW_PX: number = 390;
+  const middle: PointerEventInit = { pointerType: 'mouse', isPrimary: true, pointerId: MOUSE, button: 2, clientX: 180, clientY: 100 };
+
+  it('picks nothing when it is let go over the menu', () => {
+    const width: number = window.innerWidth;
+    window.innerWidth = NARROW_PX;
+    const onReact: Mock<(emoji: string) => void> = vi.fn();
+    const reactions: ReactionBinding = { chips: [], nameFor: (): string => 'Ada', onReact, frequent: ['👍', '❤️', '😂', '🎉'] };
+    render(<TextBubble message={message} isOwn={false} quoted={null} senderName="Ada" onReply={(): void => {}} reactions={reactions} />);
+    const row: HTMLElement = screen.getByTestId('message-row');
+    fireEvent.pointerDown(row, middle);
+    fireEvent.contextMenu(row, { button: 2, buttons: 2, clientX: 180, clientY: 100 });
+    fireEvent.pointerUp(emoji(), middle);
+    expect(onReact).not.toHaveBeenCalled();
+    expect(screen.queryByRole('menu')).not.toBeNull();
+    window.innerWidth = width;
+  });
+});

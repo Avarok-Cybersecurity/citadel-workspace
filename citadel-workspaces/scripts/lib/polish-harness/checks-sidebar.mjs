@@ -16,14 +16,14 @@ import { cpuThrottle, newParityContext } from '../ci-parity.mjs';
 const MOBILE_BELOW = 768;
 const within = (actual, expected) => Math.abs(actual - expected) <= 0.5;
 
-/** Design heights at the app's 14px root; phones get touch rows (44, and 34 in the stack). */
+/** Design heights at the app's 14px root; phones get touch rows (44). */
 async function focusedRowsHaveTheirHeights({ page, url, viewport }) {
   const phone = viewport.width < MOBILE_BELOW;
   await page.goto(url('focused-sidebar') + '&sel=eng');
   await page.getByRole('tree').waitFor({ state: 'visible' });
   await settled(page);
   const height = async (testid) => (await page.getByTestId(testid).boundingBox()).height;
-  const expect = { 'tree-node-workspace-root': phone ? 34 : 30, 'tree-node-berlin': phone ? 34 : 24, 'tree-node-eng': phone ? 44 : 30, 'tree-node-flex': phone ? 44 : 28, 'add-child-row-eng': phone ? 44 : 26 };
+  const expect = { 'tree-node-workspace-root': phone ? 44 : 34, 'tree-node-berlin': phone ? 44 : 30, 'tree-node-eng': phone ? 44 : 36, 'tree-node-flex': phone ? 44 : 30, 'add-child-row-eng': phone ? 44 : 30 };
   for (const [testid, px] of Object.entries(expect)) {
     const h = await height(testid);
     assert.ok(within(h, px), `${testid} is ${h}px tall (expected ${px})`);
@@ -76,14 +76,16 @@ const between = (v, a, b) => v !== null && v > Math.min(a, b) + 1 && v < Math.ma
  * Selecting Engineering's child "Flex HQ" moves it from the child list to the sibling list and moves
  * Engineering into the stack. Whichever of the two travels further (it depends on the row heights,
  * so on the viewport) is the one measured: how many distinct positions it passed through on the way.
+ * On a phone every row is 44px, so that move ends 5px from where it began; there it is Engineering's
+ * neighbour that is selected, and Engineering's children fold from above it.
  */
-async function glide(context, url, query) {
+async function glide(context, url, query, clicked) {
   const page = await context.newPage();
   try {
     await page.goto(url('focused-sidebar') + query);
-    await page.getByTestId('tree-node-flex').waitFor({ state: 'visible' });
+    await page.getByTestId(clicked).waitFor({ state: 'visible' });
     await settled(page);
-    const tracks = await sampleAfterClick(page, 'tree-node-flex', ['tree-node-flex', 'tree-node-eng'], 700);
+    const tracks = await sampleAfterClick(page, clicked, [clicked, 'tree-node-eng'], 700);
     const travel = (t) => Math.abs((t.samples[t.samples.length - 1] ?? t.before) - t.before);
     const { id, before, samples } = tracks.sort((a, b) => travel(b) - travel(a))[0];
     const end = samples[samples.length - 1];
@@ -97,17 +99,18 @@ async function glide(context, url, query) {
 /** A row that changes list glides there; with reduced motion, or Animations off, it is simply there. */
 async function aSelectionGlides({ page, url, viewport }) {
   const browser = page.context().browser();
+  const clicked = viewport.width < MOBILE_BELOW ? 'tree-node-design' : 'tree-node-flex';
   const moving = await newParityContext(browser, { viewport, reducedMotion: 'no-preference' });
   try {
-    const frames = await glide(moving, url, '&sel=eng');
+    const frames = await glide(moving, url, '&sel=eng', clicked);
     assert.ok(frames >= 3, `the row jumped: ${frames} intermediate position(s) between where it was and where it landed`);
-    const switchedOff = await glide(moving, url, '&sel=eng&anim=off');
+    const switchedOff = await glide(moving, url, '&sel=eng&anim=off', clicked);
     assert.equal(switchedOff, 0, `with Animations off the row still moved through ${switchedOff} position(s)`);
   } finally {
     await moving.close();
   }
   // This check's own page runs under reducedMotion: 'reduce' (see run-checks).
-  const reduced = await glide(page.context(), url, '&sel=eng');
+  const reduced = await glide(page.context(), url, '&sel=eng', clicked);
   assert.equal(reduced, 0, `under prefers-reduced-motion the row still moved through ${reduced} position(s)`);
 }
 
@@ -196,22 +199,23 @@ async function aLiteLevelChangeOverlapsNothing(args) {
 }
 
 /**
- * A workspace with no spaces still draws its root: on screen, inside the sidebar, at its design height,
- * and it takes a tap at its centre -- with its Add row beneath it. It was a sentence and nothing else.
+ * A workspace with no spaces still offers its first one: the workspace's menu beside the heading, on screen
+ * and taking a tap at its centre, and the Add row as the list. It was a sentence and nothing else. (The
+ * workspace has no row of its own on Home; "Home" is that row.)
  */
-async function anEmptyWorkspaceShowsItsRoot({ page, url, viewport }) {
+async function anEmptyWorkspaceOffersItsFirstSpace({ page, url, viewport }) {
   const phone = viewport.width < MOBILE_BELOW;
   await page.goto(url('empty-sidebar'));
-  const root = page.getByTestId('tree-node-workspace-root');
-  await root.waitFor({ state: 'visible', timeout: 8000 });
+  const menu = page.getByTestId('tree-node-menu-workspace-root');
+  await menu.waitFor({ state: 'visible', timeout: 8000 });
   await settled(page);
-  const box = await root.boundingBox();
-  assert.ok(within(box.height, phone ? 44 : 36), `the root row is ${box.height}px tall (expected ${phone ? 44 : 36})`);
-  assert.ok(box.x >= 0 && box.x + box.width <= viewport.width && box.y >= 0 && box.y + box.height <= viewport.height, `the root row is off screen: ${JSON.stringify(box)}`);
-  const hit = await page.evaluate(({ x, y }) => document.elementFromPoint(x, y)?.closest('[data-testid="tree-node-workspace-root"]') !== null, { x: box.x + box.width / 2, y: box.y + box.height / 2 });
-  assert.ok(hit, 'something else takes a tap at the root row\'s centre');
+  assert.equal(await page.getByTestId('tree-node-workspace-root').count(), 0, 'the workspace has a row of its own');
+  const box = await menu.boundingBox();
+  assert.ok(box.x >= 0 && box.x + box.width <= viewport.width && box.y >= 0 && box.y + box.height <= viewport.height, `the workspace's menu is off screen: ${JSON.stringify(box)}`);
+  const hit = await page.evaluate(({ x, y }) => document.elementFromPoint(x, y)?.closest('[data-testid="tree-node-menu-workspace-root"]') !== null, { x: box.x + box.width / 2, y: box.y + box.height / 2 });
+  assert.ok(hit, 'something else takes a tap at the centre of the workspace\'s menu');
   const add = await page.getByTestId('add-child-row-workspace-root').boundingBox();
-  assert.ok(add && within(add.height, phone ? 44 : 26), `the Add row under the root is ${add?.height}px tall (expected ${phone ? 44 : 26})`);
+  assert.ok(add && within(add.height, phone ? 44 : 30), `the Add row is ${add?.height}px tall (expected ${phone ? 44 : 30})`);
 }
 
 // Positions and movement only: see `colourBlind` in run-checks.mjs.
@@ -220,7 +224,7 @@ aLevelChangeIsOneMotion.colourBlind = true;
 aLiteLevelChangeOverlapsNothing.colourBlind = true;
 
 export const SIDEBAR_CHECKS = {
-  anEmptyWorkspaceShowsItsRoot,
+  anEmptyWorkspaceOffersItsFirstSpace,
   focusedRowsHaveTheirHeights,
   focusedTreeIsATree,
   aSelectionGlides,

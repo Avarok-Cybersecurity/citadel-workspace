@@ -165,36 +165,9 @@ export async function buildGroupFromInvite(
 }
 
 /**
- * Convenience wrapper around `buildGroupFromInvite` that also fires the
- * standard "Group Invitation" notification. Callers pass in the
- * `setGroups` updater and we handle the dedupe-on-existing-id check.
- *
- * **Return contract:** returns `Promise<void>`. The inner try/catch
- * still swallows rejections so nothing escapes as an unhandled
- * rejection on the event loop *and* a user-facing notification
- * surfaces on failure — but the Promise return lets callers
- * optionally `await` or `.catch()` for extra context (e.g. routing
- * the failure into a retry queue, marking analytics) without
- * forcing every call site to learn the void-IIFE wrapper trick.
- * Most callers can `void applyGroupInvite(data, setGroups)` and
- * rely on the internal handler.
- *
- * **Known UX gap — local-only acceptance:** this commits local group
- * state without sending any backend-acknowledged
- * `AcceptGroupInvite` command. Today the Citadel group protocol does
- * not require explicit acceptance for outbound message sends, so the
- * optimistic local commit is correct for offline / peer-to-peer
- * routing. If that ever changes, a freshly-accepted invite will
- * appear "joined" in the UI while the server still treats the user
- * as merely invited — symptom to watch for is a permission /
- * membership error on the very first outbound chat send.
- *
- * Two concrete fix paths when the backend command lands:
- *   (a) preferred — make `applyGroupInvite` async, await
- *       `AcceptGroupInvite`, only call `setGroups` on success;
- *   (b) keep the optimistic local commit and reconcile on the
- *       `AcceptGroupInvite` response, showing a "pending acceptance"
- *       visual hint while the round-trip is in flight.
+ * Puts a group just joined in the list, and says so. Called once the server has confirmed the
+ * join (lib/group-conversations/respond-to-invite.ts), never before: a group in the sidebar the
+ * server does not count you into is one you type into and nobody hears.
  */
 export async function applyGroupInvite(
   data: GroupInvitePayload,
@@ -202,47 +175,17 @@ export async function applyGroupInvite(
 ): Promise<void> {
   try {
     const newGroup: GroupConversation | null = await buildGroupFromInvite(data);
-    if (!newGroup) {
-      // Malformed payload — `buildGroupFromInvite` has already logged the why.
-      return;
-    }
+    // Malformed payload: `buildGroupFromInvite` has already logged the why.
+    if (!newGroup) return;
     setGroups((prev) =>
       prev.some((g) => g.id === data.groupId) ? prev : [...prev, newGroup],
     );
-    // The backend half of auto-accept. Without it the server keeps counting us
-    // merely invited: the EnteredGroup broadcast that puts us on the creator's
-    // member list never fires, their callable roster stays empty, and group
-    // calls remain disabled. The local commit above stays optimistic; the
-    // member-state broadcast this triggers is the reconciliation.
-    let serverConfirmed: boolean = true;
-    try {
-      const { sendGroupRespond } = await import(
-        '@/lib/group-conversations/group-requests'
-      );
-      await sendGroupRespond(data.groupId, data.inviterId, true);
-    } catch (e) {
-      serverConfirmed = false;
-      // The group still exists locally and P2P chat routing still works; what
-      // is lost is server-side membership, which the settings panel's invite
-      // path can re-establish. Losing the whole invite over it would be worse.
-      debugLog('UseGroupConversations', 'Backend group acceptance failed:', e);
-    }
-    // The invitation itself was announced when it arrived; see bind-group-invites.
-    // Only claim the join when the server took it: a swallowed failure used to end in this same toast.
-    toast(serverConfirmed
-      ? { title: 'Joined group', description: `You joined "${inviteGroupLabel(data)}"` }
-      : { title: 'Joined here, not confirmed', description: `"${inviteGroupLabel(data)}" is open on this device, but the server did not confirm your join, so group calls stay unavailable. Ask the inviter to add you again if it does not settle.`, variant: 'destructive' });
+    toast({ title: 'Joined group', description: `You joined "${inviteGroupLabel(data)}"` });
   } catch (e) {
-    // The inviter / inviteUsername fields come straight from the
-    // network event, so an unexpected throw most often means the
-    // local connection state was unavailable when buildGroupFromInvite
-    // tried to resolve self. Tell the user the invite was missed
-    // (rather than letting it silently disappear) AND keep the debug
-    // trace for the developer.
     debugLog('UseGroupConversations', 'applyGroupInvite failed:', e);
     toast({
-      title: 'Group Invitation Failed',
-      description: `Could not process invite from ${data.inviterUsername || 'a peer'}. Please try again.`,
+      title: 'Group invitation failed',
+      description: `You joined, but the group from ${data.inviterUsername || 'a peer'} could not be shown here. Reload the page to see it.`,
       variant: 'destructive',
     });
   }

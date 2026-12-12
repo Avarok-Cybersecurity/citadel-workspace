@@ -83,11 +83,11 @@ fn node_id_in(query: &str) -> Result<Option<String>, String> {
             continue;
         };
         if found.is_some() {
-            return Err("A link target may name one node only".to_string());
+            return Err("A link target may name one space only".to_string());
         }
         let decoded = percent_decode(value)?;
         if decoded.is_empty() {
-            return Err("A link target names an empty node".to_string());
+            return Err("A link target names an empty space".to_string());
         }
         found = Some(decoded);
     }

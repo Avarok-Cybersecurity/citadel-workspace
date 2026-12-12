@@ -140,7 +140,7 @@ useEffect(() => {
         await postAuthSetup(currentConnection.cid);
       } catch (error) {
         toast({
-          title: 'Workspace Setup Failed',
+          title: 'Workspace setup failed',
           description: describeFailure(
             error,
             'Your account was created, but the workspace could not be prepared.',
@@ -202,7 +202,7 @@ useEffect(() => {
       // eventually says "taking longer than expected" and never says why.
       debugLog('WorkspaceLoader', 'Auto-claim session failed:', error);
       toast({
-        title: 'Could Not Restore Your Session',
+        title: 'Could not restore your session',
         description: describeFailure(
           error,
           'Your session could not be reconnected. Try signing in again.',

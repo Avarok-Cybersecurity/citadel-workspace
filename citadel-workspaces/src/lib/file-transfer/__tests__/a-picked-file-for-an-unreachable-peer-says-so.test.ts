@@ -1,5 +1,5 @@
 /**
- * A file chosen with Browse Files, for a peer whose channel cannot be opened, is
+ * A file chosen with Browse files, for a peer whose channel cannot be opened, is
  * neither sent anyway nor lost: its bubble fails with the reason.
  *
  * The native-picker path awaited openChannelBeforeSending and dropped the answer,

@@ -41,13 +41,13 @@ describe('Open in Citadel Docs', () => {
     const received: RevfsNode = { ...file('plan.docx'), fileState: RevfsFileState.Received };
     expect(actions.openersOf(received)).toBeNull();
     expect(menuItems(received, actions)).not.toContain('Open in Citadel Docs');
-    render(<VFSInspector node={received} actions={actions} peerName={null} storageName="Server Storage" from={null} modified="today" onClose={(): void => {}} />);
+    render(<VFSInspector node={received} actions={actions} peerName={null} storageName="Server storage" from={null} modified="today" onClose={(): void => {}} />);
     expect(screen.queryByTestId('vfs-inspector-open-in-app')).toBeNull();
   });
 
   it('is the inspector\'s first action, 44 px tall', () => {
     const actions: SpiedActions = spyActions();
-    render(<VFSInspector node={file('notes.txt')} actions={actions} peerName={null} storageName="Server Storage" from={null} modified="today" onClose={(): void => {}} />);
+    render(<VFSInspector node={file('notes.txt')} actions={actions} peerName={null} storageName="Server storage" from={null} modified="today" onClose={(): void => {}} />);
     const open: HTMLElement = screen.getByTestId('vfs-inspector-open-in-app');
     expect(open).toHaveTextContent('Open in Citadel Docs');
     expect(open.className).toContain('h-[44px]');

@@ -38,7 +38,7 @@ export function WorkspaceInitializationGuidance(): JSX.Element {
       </p>
       <p>
         Running your own server? This asks for the{' '}
-        <span className="font-medium text-foreground">workspace master password</span> — not
+        <span className="font-medium text-foreground">workspace master password</span>, not
         the account password you chose when you registered. It is a separate secret, set by
         whoever deployed this server as{' '}
         <code className="font-mono text-xs text-foreground">WORKSPACE_MASTER_PASSWORD</code> in
@@ -47,7 +47,7 @@ export function WorkspaceInitializationGuidance(): JSX.Element {
       </p>
       <p>
         If you deployed this server, that is where to look. If you did not, the person who did
-        holds it — ask them, or choose{' '}
+        holds it. Ask them, or choose{' '}
         <span className="font-medium text-foreground">Not now</span>. The workspace already
         works without this, and whoever has the password can finish the step later.
       </p>

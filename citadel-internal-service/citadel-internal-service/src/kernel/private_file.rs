@@ -6,7 +6,9 @@ use std::path::Path;
 
 /// The record at `dir/file_name`, `None` when there is none.
 pub(crate) async fn read(dir: &Path, file_name: &str) -> Result<Option<Vec<u8>>, String> {
-    match crate::rt::fs::read(dir.join(file_name)).await {
+    let path = dir.join(file_name);
+    let read = crate::rt::spawn_blocking(move || std::fs::read(path)).await;
+    match read.map_err(|err| err.to_string())? {
         Ok(bytes) => Ok(Some(bytes)),
         Err(err) if err.kind() == std::io::ErrorKind::NotFound => Ok(None),
         Err(err) => Err(format!("reading {}: {err}", dir.display())),

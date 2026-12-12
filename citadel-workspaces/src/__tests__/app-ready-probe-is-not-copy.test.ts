@@ -44,7 +44,8 @@ describe('the app-ready probe', () => {
   it('waits for testids the landing page actually renders', () => {
     // The other half: a probe keyed on a testid nobody renders is the same
     // outage with a different cause.
-    const landing: string = readFileSync(join(process.cwd(), 'src/pages/Landing.tsx'), 'utf-8');
+    // The landing page's buttons are drawn by its view (FirstScreen), which Landing.tsx renders.
+    const landing: string = readFileSync(join(process.cwd(), 'src/components/first-screen/FirstScreen.tsx'), 'utf-8');
 
     for (const testid of REQUIRED_TESTIDS) {
       expect(landing, `Landing must render data-testid="${testid}"`).toContain(

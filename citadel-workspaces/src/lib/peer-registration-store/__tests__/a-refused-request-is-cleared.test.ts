@@ -105,4 +105,18 @@ describe('a registration request the peer refused', () => {
 
     expect(removedById).toEqual([]);
   });
+
+  it('keeps a request nobody has answered, and calls it no refusal', async () => {
+    // Control: without `isNoAnswerYet` in event-handlers.ts it is cleared and announced as refused.
+    const heard: unknown[] = [];
+    const onFailed = (payload: unknown): void => { heard.push(payload); };
+    eventEmitter.on('peer-registration:refused', onFailed);
+
+    deliver({ PeerRegisterFailure: { cid: 1n, message: 'Peer 9 has not answered yet; the request still stands', request_id: 'req-7' } });
+    await Promise.resolve();
+    eventEmitter.off('peer-registration:refused', onFailed);
+
+    expect(removedById).toEqual([]);
+    expect(heard).toEqual([]);
+  });
 });

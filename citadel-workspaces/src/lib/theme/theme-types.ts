@@ -52,6 +52,11 @@ export interface ThemePalette {
   primaryForeground: HslColor;
   /** The lighter brand tone used for accent text and icons. */
   primaryAccent: HslColor;
+  /**
+   * Links, read ticks and other "go here / seen" marks, as text. A second colour beside the brand
+   * where a palette has one (Celestial's glacier blue); the accent where it does not.
+   */
+  link: HslColor;
 
   secondary: HslColor;
   secondaryForeground: HslColor;

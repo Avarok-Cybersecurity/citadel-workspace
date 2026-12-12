@@ -132,7 +132,7 @@ export function useP2PFileTransfer({
       return;
     }
     const opening: Promise<void> = files.open(transferId).then((opened: FileOpening): void => {
-      if (opened.kind === 'downloaded') return;
+      if (opened.kind === 'downloaded' || opened.kind === 'cancelled') return;
       if (opened.kind === 'unknown') {
         toast({ variant: 'destructive', title: 'File not known', description: 'This device has no record of this file.' });
         return;

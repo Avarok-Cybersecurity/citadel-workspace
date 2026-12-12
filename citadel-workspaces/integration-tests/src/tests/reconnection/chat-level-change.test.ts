@@ -35,6 +35,7 @@ import {
   waitForWorkspaceLoaded,
   pollUntil,
 } from '../../lib/index.js';
+import { openChatMenu } from '../../lib/chat-menu.js';
 
 const timestamp: number = Date.now();
 const USER1: string = `level_1_${timestamp}`;
@@ -59,8 +60,9 @@ async function settled(page: Page): Promise<boolean> {
 }
 
 async function raiseToExtreme(page: Page): Promise<string> {
+  await openChatMenu(page);
   await page.locator('[data-testid="chat-settings-button"]').click();
-  await page.getByRole('heading', { name: 'Chat Settings' }).waitFor({ timeout: 5_000 });
+  await page.getByRole('heading', { name: 'Chat settings' }).waitFor({ timeout: 5_000 });
   await page.locator('[data-testid="tab-advanced"]').click();
   await page.locator('#encryption-level').selectOption('Extreme');
   const status = page.getByRole('status').filter({ hasText: /^Saved\./ });

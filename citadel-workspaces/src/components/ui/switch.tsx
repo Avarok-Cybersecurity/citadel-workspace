@@ -23,7 +23,9 @@ const Switch: React.ForwardRefExoticComponent<React.ComponentPropsWithoutRef<typ
   >
     <SwitchPrimitives.Thumb
       className={cn(
-        "pointer-events-none block h-5 w-5 rounded-full bg-background shadow-lg ring-0 transition-transform data-[state=checked]:translate-x-5 data-[state=unchecked]:translate-x-0"
+        // The knob is what says which way the switch is. Drawn in the page's own colour it vanished on a dark
+        // page's off track and was dark on purple when on; each state takes the colour made to be read on its track.
+        "pointer-events-none block h-5 w-5 rounded-full shadow-lg ring-0 transition-[transform,background-color] data-[state=checked]:translate-x-5 data-[state=checked]:bg-primary-foreground data-[state=unchecked]:translate-x-0 data-[state=unchecked]:bg-muted-foreground"
       )}
     />
   </SwitchPrimitives.Root>

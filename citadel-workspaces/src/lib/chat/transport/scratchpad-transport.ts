@@ -9,6 +9,7 @@
  * Files are kept on this device (scratchpad-blobs.ts); documents are kept live with nobody.
  */
 import type { RecentStore } from '@/lib/chat/recent/recent-store';
+import type { TabMemoryStore } from '@/lib/chat/tab-memory/tab-memory-store';
 import { conversationKeyOf, type ChatPlace } from '@/lib/chat/recent/chat-place';
 import type { P2PMessengerManager } from '@/lib/p2p/p2p-messenger-manager';
 import type { P2PMessage } from '@/lib/p2p/p2p-types';
@@ -19,6 +20,7 @@ import { declaredMime, type SharedFile } from '@/lib/chat/attachments/shared-fil
 import { createValueStore, type ValueStore } from '@/lib/value-store';
 import type { ScratchpadBlobs } from '@/lib/scratchpad/scratchpad-blobs';
 import { SCRATCHPAD_DOCUMENTS, SCRATCHPAD_FILES, SCRATCHPAD_LINE, SCRATCHPAD_TITLE } from '@/lib/scratchpad/self-conversation';
+import { agentLinkPreviews } from '@/lib/agent-conversations/link-previews';
 import { chatFeatures } from './features';
 import { peerHistory } from './peer-history';
 import { peerSend } from './peer-transport';
@@ -65,6 +67,8 @@ export function notesFiles(blobs: ScratchpadBlobs, readFile: ReadFile, write: Wr
   return {
     modes: ['device'],
     destination: SCRATCHPAD_FILES,
+    // Never sent anywhere: nobody else holds it.
+    endToEnd: true,
     dialogKey: null,
     send: async (file: File): Promise<FileSendReceipt> => {
       const bytes: Uint8Array = await readFile(file);
@@ -106,9 +110,11 @@ export interface ScratchpadTransportParams {
   readonly sendGate: ValueStore<GroupRestriction>;
   /** Where this account's recently opened documents are kept. */
   readonly recent: RecentStore;
+  /** Where this account's open tabs are kept on this device. */
+  readonly tabMemory: TabMemoryStore;
 }
 
-export function createScratchpadTransport({ messenger, self, opening, blobs, readFile, sendGate, recent }: ScratchpadTransportParams): ChatTransport {
+export function createScratchpadTransport({ messenger, self, opening, blobs, readFile, sendGate, recent, tabMemory }: ScratchpadTransportParams): ChatTransport {
   const own: ChatPeer = { cid: self.cid, name: SCRATCHPAD_TITLE, username: self.username };
   const write: WriteNote = async (content: string, file: SharedFile): Promise<void> => {
     await messenger.sendMessage(self.cid, content, {
@@ -128,6 +134,7 @@ export function createScratchpadTransport({ messenger, self, opening, blobs, rea
     conversationKey: conversationKeyOf(place),
     self,
     recent: recent.forChat(self.cid, place),
+    tabMemory: tabMemory.forChat(self.cid, place),
     counterpart: { name: SCRATCHPAD_TITLE, username: null, greeting: SCRATCHPAD_LINE, emptyHeading: null },
     features: chatFeatures(ports, {
       markdown: true, readReceipts: false, securityLevel: false, retention: false, optimistic: true, namesSenders: false, deliveryTicks: false,
@@ -135,6 +142,9 @@ export function createScratchpadTransport({ messenger, self, opening, blobs, rea
     sendGate,
     history: notesHistory(peerHistory(messenger, own, self)),
     ...ports,
+    previews: agentLinkPreviews(self.cid),
+    // One reader at the other end, if any: the bubble's own tick says what they have seen.
+    seenBy: null,
     reactorName: (): string => 'You',
   };
 }

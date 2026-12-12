@@ -1,15 +1,20 @@
-//! Removing a browser upload's payload (`FileSource::ByteContents`) from the transfer root.
+//! Removing a browser upload's payload (`FileSource::ByteContents` or a staged upload).
 //!
-//! The payload lives in its own request directory under the root, and the root's 256 MiB
-//! aggregate cap counts what is on disk there -- so removing the directory is also what
-//! returns its bytes to the cap. It is removed when its transfer ends: completed, failed,
-//! or refused before it began. The 10-minute timer and the startup sweep remain, for a
-//! transfer that never ends (an offer nobody answers) and for a crash.
+//! The payload lives in its own request directory, and the room left for the next one counts
+//! what is stored there -- so removing the directory is also what returns its bytes. It is
+//! removed when its transfer ends: completed, failed, or refused before it began. A timer
+//! (upload.rs) and the sweep at start remain, for a transfer that never ends (an offer nobody
+//! answers) and for a crash.
 //!
 //! Before, only the timer removed it, so browser sends failed once about 256 MiB had been
 //! sent in any rolling 10 minutes.
 
+use crate::kernel::files::staged::StagedFile;
+use crate::kernel::files::AgentFiles;
+use crate::kernel::CitadelWorkspaceService;
+use citadel_internal_service_connector::io_interface::IOInterface;
 use citadel_sdk::logging::{info, warn};
+use citadel_sdk::prelude::Ratchet;
 use std::path::{Path, PathBuf};
 
 /// The request directory holding a materialised payload: the file's parent.
@@ -18,22 +23,50 @@ pub(crate) fn request_dir_of(payload: &Path) -> Option<PathBuf> {
 }
 
 /// Removes `dir` and everything in it; already gone is fine.
-pub(crate) async fn remove_request_dir(dir: &Path) {
-    match crate::rt::fs::remove_dir_all(dir).await {
+pub(crate) async fn remove_request_dir(files: &dyn AgentFiles, dir: &Path) {
+    match files.remove_staged_dir(dir).await {
         Ok(()) => info!(target: "citadel", "Removed browser payload {:?}", dir),
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
         Err(e) => warn!(target: "citadel", "Failed to remove browser payload {:?}: {}", dir, e),
     }
 }
 
 /// Removes `dir` now, off the caller's path.
-pub(crate) fn remove_request_dir_soon(dir: PathBuf) {
-    crate::rt::spawn(async move { remove_request_dir(&dir).await });
+pub(crate) fn remove_request_dir_soon<T: IOInterface, R: Ratchet>(
+    this: &CitadelWorkspaceService<T, R>,
+    dir: PathBuf,
+) {
+    // A store that keeps no files staged none.
+    if let Ok(files) = this.files() {
+        crate::rt::spawn(async move { remove_request_dir(files.as_ref(), &dir).await });
+    }
 }
 
+/// Removes staged files that will not be sent, finished or not, off the caller's path.
+pub(crate) fn discard_soon<T: IOInterface, R: Ratchet>(
+    this: &CitadelWorkspaceService<T, R>,
+    staged: Vec<StagedFile>,
+) {
+    if staged.is_empty() {
+        return;
+    }
+    if let Ok(files) = this.files() {
+        crate::rt::spawn(async move {
+            for file in staged {
+                let dir = file.dir.clone();
+                file.give_up().await;
+                remove_request_dir(files.as_ref(), &dir).await;
+            }
+        });
+    }
+}
+
+#[cfg(not(target_arch = "wasm32"))]
 #[cfg(test)]
 mod tests {
     use super::{remove_request_dir, request_dir_of};
+    use crate::kernel::files::host::HostFiles;
+    use crate::kernel::requests::file::transfer_root::BrowserTransferRoot;
+    use citadel_sdk::prelude::BackendType;
     use std::path::Path;
 
     #[test]
@@ -45,11 +78,13 @@ mod tests {
     #[tokio::test]
     async fn removal_takes_the_whole_request_dir_and_tolerates_absence() {
         let root = tempfile::tempdir().unwrap();
+        let transfers = BrowserTransferRoot::at(root.path().to_path_buf());
+        let files = HostFiles::new(transfers, &BackendType::InMemory);
         let dir = root.path().join("req-1");
         std::fs::create_dir(&dir).unwrap();
         std::fs::write(dir.join("photo.png"), b"x").unwrap();
-        remove_request_dir(&dir).await;
+        remove_request_dir(&files, &dir).await;
         assert!(!dir.exists());
-        remove_request_dir(&dir).await;
+        remove_request_dir(&files, &dir).await;
     }
 }

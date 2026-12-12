@@ -40,35 +40,35 @@ export const PRESET_COLORS: string[] = [
 
 export const PERMISSION_LABELS: Record<keyof GroupPermissions, { label: string; description: string }> = {
   sendMessages: {
-    label: 'Send Messages',
+    label: 'Send messages',
     description: 'Can send messages in the group chat',
   },
   viewMemberList: {
-    label: 'View Member List',
+    label: 'View member list',
     description: 'Can see all members of the group',
   },
   inviteMembers: {
-    label: 'Invite Members',
+    label: 'Invite members',
     description: 'Can invite new people to the group',
   },
   kickMembers: {
-    label: 'Kick Members',
+    label: 'Kick members',
     description: 'Can remove members from the group (respects hierarchy)',
   },
   manageRoles: {
-    label: 'Manage Roles',
+    label: 'Manage roles',
     description: 'Can create, edit, and delete roles below their own',
   },
   assignRoles: {
-    label: 'Assign Roles',
+    label: 'Assign roles',
     description: 'Can assign roles to members (roles below their own)',
   },
   editGroupSettings: {
-    label: 'Edit Group Settings',
+    label: 'Edit group settings',
     description: 'Can change group name and default role',
   },
   deleteGroup: {
-    label: 'Delete Group',
+    label: 'Delete group',
     description: 'Can permanently delete the group',
   },
 };

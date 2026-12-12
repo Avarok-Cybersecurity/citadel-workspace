@@ -112,7 +112,7 @@ export const MediaUploader: React.FC<MediaUploaderProps> = ({
     <Dialog open={open} onOpenChange={onClose}>
       <DialogContent className="sm:max-w-md bg-card text-foreground border-border">
         <DialogHeader>
-          <DialogTitle className="text-foreground">Insert Media</DialogTitle>
+          <DialogTitle className="text-foreground">Insert media</DialogTitle>
           <DialogDescription className="text-foreground/80">
             Upload an image to embed in your content
           </DialogDescription>
@@ -198,7 +198,7 @@ export const MediaUploader: React.FC<MediaUploaderProps> = ({
               disabled={!uploadedImage || uploading}
               className="bg-primary hover:bg-primary/90 text-primary-foreground"
             >
-              {uploading ? 'Uploading...' : 'Insert Image'}
+              {uploading ? 'Uploading...' : 'Insert image'}
             </Button>
           </div>
         </div>

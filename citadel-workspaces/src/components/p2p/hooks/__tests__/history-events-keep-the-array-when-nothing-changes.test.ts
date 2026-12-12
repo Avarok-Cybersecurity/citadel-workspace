@@ -32,6 +32,8 @@ function listen(): { hear: (event: HistoryEvent) => void; updates: Updater[] } {
     pinnedRef: { current: true },
     onUnreadMessage: (): void => undefined,
     setMessages: ((next: Updater | ChatMessage[]): void => { updates.push(typeof next === 'function' ? next : (): ChatMessage[] => next); }) as never,
+    setMissing: ((): void => undefined) as never,
+    onHistoryChanged: (): void => undefined,
     setTyping: ((): void => undefined) as never,
     setIsConnected: ((): void => undefined) as never,
     setPeerPresence: ((): void => undefined) as never,

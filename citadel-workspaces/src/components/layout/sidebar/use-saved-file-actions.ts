@@ -1,8 +1,8 @@
 /**
  * The Open / Reveal in folder actions of a saved file's dialog. On a computer the agent is first
  * asked (Inspect) whether the file may be opened with the computer's app: a program or script
- * may not, and the dialog offers Reveal in folder instead. On a phone, Open hands the file to the
- * browser. Every refusal is a sentence (agent-file-action.ts refusalSentence), never a raw value,
+ * may not, and the dialog offers Reveal in folder instead. Where the agent is in the page, Open
+ * hands the file to the browser. Every refusal is a sentence (agent-file-action.ts refusalSentence), never a raw value,
  * with the way out its kind declares (recovery-route surfaces/saved-file.ts).
  */
 import { useCallback, useEffect, useState } from 'react';
@@ -39,7 +39,7 @@ function problemOf(answer: Extract<AgentFileAnswer, { kind: 'refused' }>): Saved
   return { kind, sentence: refusalSentence(answer) };
 }
 
-export function useSavedFileActions(name: string, offer: SavedFileOffer, io: SavedFileIO): SavedFileActions {
+export function useSavedFileActions(name: string, size: number, offer: SavedFileOffer, io: SavedFileIO): SavedFileActions {
   const [phase, setPhase] = useState<SavedFilePhase>(initial(offer));
   const [busy, setBusy] = useState<boolean>(false);
   const [problem, setProblem] = useState<SavedFileProblem | null>(null);
@@ -74,7 +74,7 @@ export function useSavedFileActions(name: string, offer: SavedFileOffer, io: Sav
     setBusy(true);
     if (phase === 'handoff') {
       try {
-        const handed: Handoff = await handToBrowser(name, key, io.handoff);
+        const handed: Handoff = await handToBrowser(name, BigInt(size), key, io.handoff);
         setProblem(null);
         setDone(HANDED[handed]);
       } catch (error: unknown) {
@@ -86,7 +86,7 @@ export function useSavedFileActions(name: string, offer: SavedFileOffer, io: Sav
       return;
     }
     settle(await io.action(key, 'Open'), "Opened with your computer's app.");
-  }, [key, busy, phase, name, io, settle]);
+  }, [key, busy, phase, name, size, io, settle]);
 
   const reveal: () => Promise<void> = useCallback(async (): Promise<void> => {
     if (key === null || busy) return;

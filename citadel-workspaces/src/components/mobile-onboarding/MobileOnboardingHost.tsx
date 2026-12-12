@@ -73,7 +73,6 @@ function screenFor(step: OnboardingStep, dispatch: MobileOnboarding['dispatch'])
     case 'not-needed':
     case 'account':
     case 'persist-storage':
-    case 'notifications':
     case 'done':
       return null;
   }

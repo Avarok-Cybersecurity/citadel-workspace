@@ -17,11 +17,31 @@ fn a_message_to_a_group_without_a_channel_reaches_the_window() {
 #[test]
 fn the_end_of_a_group_without_a_channel_reaches_the_window() {
     let mut groups = GroupChannels::new();
+    let mut invites = PendingGroupInvites::default();
     let Some(InternalServiceResponse::GroupDisconnectNotification(ended)) =
-        disconnected(&mut groups, 42, KEY, GroupEndReason::Removed)
+        disconnected(&mut groups, &mut invites, 42, KEY, GroupEndReason::Removed)
     else {
         panic!("the end of a group this session holds no channel for must still be told");
     };
     assert_eq!((ended.cid, ended.group_key), (42, KEY));
     assert_eq!(ended.reason, GroupEndReason::Removed);
+}
+
+#[test]
+fn a_group_that_ends_takes_its_unanswered_invitation_with_it() {
+    let mut groups = GroupChannels::new();
+    let mut invites = PendingGroupInvites::default();
+    invites.record(KEY, 7);
+    let told = disconnected(
+        &mut groups,
+        &mut invites,
+        42,
+        KEY,
+        GroupEndReason::ClosedByOwner,
+    );
+    assert!(told.is_some(), "the invitee is told");
+    assert!(
+        invites.unanswered(&[]).is_empty(),
+        "a group that is gone is offered again after a reload"
+    );
 }

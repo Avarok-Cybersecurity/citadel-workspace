@@ -25,8 +25,8 @@
 //!
 //! That is not a weakening of hand-off. An authenticated hand-off between two
 //! live connections already exists and is the correct door: `Connect` proves
-//! knowledge of the password via `credential_fingerprint` and then re-points
-//! the session itself. This module refuses the unauthenticated shortcut around
+//! the account's sign-in (sign_in/proof.rs) and then re-points the session
+//! itself. This module refuses the unauthenticated shortcut around
 //! it — the same fix, propagated to the sibling door it was never applied to.
 
 use uuid::Uuid;

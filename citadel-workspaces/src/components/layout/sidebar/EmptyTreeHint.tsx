@@ -14,8 +14,7 @@ export function EmptyTreeHint({ unavailable, createBlockedReason }: EmptyTreeHin
     <div className="px-3 py-2 text-sm text-muted-foreground">
       {unavailable ? (
         <span data-testid="tree-unavailable">
-          Your spaces could not be loaded. Nothing has been deleted — reload, or open
-          another workspace and come back, to try again.
+          Your spaces did not load. Nothing has been deleted. Reload the page to try again.
         </span>
       ) : (
         <span data-testid="tree-empty">

@@ -8,7 +8,7 @@
 import type { Page } from 'playwright';
 import { sleep } from './utils.js';
 import { isHiddenWithin, isVisibleWithin } from './utils.js';
-import { nodeAbsentFromWorkspace, openNodeMenu, openSelectedNodeMenu, revealNode, rootRow, selectRoot, treeRow } from './focused-tree.js';
+import { nodeAbsentFromWorkspace, openNodeMenu, openSelectedNodeMenu, revealNode, hierarchyTree, selectRoot, treeRow } from './focused-tree.js';
 
 // ============================================================================
 // Types
@@ -379,8 +379,8 @@ export async function createOfficeViaUI(
     // The header's "+" adds inside the SELECTED node, so a top-level node needs
     // the workspace root selected first. An empty workspace has no tree yet; its
     // "+" is add-root-node-button and always adds at the top.
-    const rootOrEmpty = rootRow(page).or(page.getByTestId('add-root-node-button')).first();
-    if (await isVisibleWithin(rootOrEmpty, 10_000) && (await rootRow(page).isVisible()) && (await selectRoot(page)) === null) {
+    const rootOrEmpty = hierarchyTree(page).or(page.getByTestId('add-root-node-button')).first();
+    if (await isVisibleWithin(rootOrEmpty, 10_000) && (await hierarchyTree(page).isVisible()) && (await selectRoot(page)) === null) {
       console.log('  [UI] Could not select the workspace root');
       return { success: false, name };
     }
@@ -476,10 +476,10 @@ export async function createOfficeViaUI(
 }
 
 /**
- * Call right after clicking "Add Child". A parent whose schema allows more than one child type
+ * Call right after clicking the menu's "Add space". A parent whose levels go by more than one name
  * first asks which to add, in a dialog of its own that is easy to mistake for the create form;
- * this picks `childType` there. Type names are the schema's, which admins may rename; the suites
- * run on the default template (Workspace -> Office -> Office | Room).
+ * this picks `childType` there. On the default template every level is a "Space", so nothing is
+ * asked and the first type the schema allows is created.
  */
 export async function pickChildTypeIfAsked(page: Page, childType: string): Promise<void> {
   const picker = page.locator('[data-testid="child-type-picker"]');

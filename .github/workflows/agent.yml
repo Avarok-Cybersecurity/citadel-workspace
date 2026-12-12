@@ -35,7 +35,10 @@ jobs:
     # Hosted, never the shared Mac: these results depend on wall-clock time (test timeouts, reply
     # budgets), as internal-service-rust-tests says in validate.yml.
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 60
+    # macOS has no cache (Windows only, above), so it builds from nothing: 22 to 55 minutes for the
+    # build and about 10 for the tests across runs 48907270061 to 48957314263. 60 cut the slowest
+    # off five minutes into its tests with nothing failing; 90 bounds a hang above that spread.
+    timeout-minutes: 90
     env:
       # Every integration test is its own binary, each linking the agent and the SDK. Line tables
       # keep file:line in backtraces at a fraction of full debug info. Windows needs less still: its
@@ -197,6 +200,7 @@ jobs:
           (cd typescript-client && npm run build)
           citadel-internal-service-wasm-agent/e2e/assemble.sh "$RUNNER_TEMP/root" "$RUNNER_TEMP/agent-pkg" "$RUNNER_TEMP/client-pkg"
       - name: Install Chromium and WebKit
+        id: browsers
         uses: ./citadel-workspaces/.github/actions/install-chromium
         with:
           working-directory: citadel-workspaces
@@ -205,6 +209,53 @@ jobs:
         run: |
           citadel-internal-service-wasm-agent/e2e/ci.sh "$RUNNER_TEMP/root" target/release/examples \
             "$GITHUB_WORKSPACE/package.json" "$RUNNER_TEMP/e2e-logs" chromium webkit
+      # The stores those agents keep their files in: every case the installed agent's store passes,
+      # over the Origin Private File System and IndexedDB, in both engines.
+      # Those cases live in the SDK, which nothing here checks out otherwise: the commit is the one
+      # Cargo.lock pins, so they test the stores this agent ships.
+      - name: The SDK commit Cargo.lock pins
+        id: sdk_rev
+        if: ${{ !cancelled() && steps.browsers.outcome == 'success' }}
+        run: |
+          rev=$(sed -n 's|^source = "git+https://github.com/Avarok-Cybersecurity/Citadel-Protocol?rev=[0-9a-f]*#\([0-9a-f]\{40\}\)"$|\1|p' Cargo.lock | sort -u)
+          [ "$(printf '%s\n' "$rev" | grep -c .)" = 1 ] || { echo "::error::Cargo.lock pins no single Citadel-Protocol commit: $rev"; exit 1; }
+          echo "rev=$rev" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v4
+        id: sdk_checkout
+        if: ${{ !cancelled() && steps.sdk_rev.outcome == 'success' }}
+        with:
+          repository: Avarok-Cybersecurity/Citadel-Protocol
+          ref: ${{ steps.sdk_rev.outputs.rev }}
+          path: citadel-protocol
+          persist-credentials: false
+      - uses: ./.github/actions/no-nested-repos
+        if: ${{ !cancelled() && steps.sdk_checkout.outcome == 'success' }}
+      - name: The wasm-bindgen version the SDK's lockfile pins
+        id: sdk_wbg
+        if: ${{ !cancelled() && steps.sdk_checkout.outcome == 'success' }}
+        working-directory: citadel-protocol
+        run: |
+          v=$(awk '/^name = "wasm-bindgen"$/ { getline; gsub(/version = |"/, ""); print; exit }' Cargo.lock)
+          [ -n "$v" ] || { echo "::error::no wasm-bindgen in Cargo.lock"; exit 1; }
+          echo "version=$v" >> "$GITHUB_OUTPUT"
+      - uses: taiki-e/install-action@v2
+        id: sdk_runner
+        if: ${{ !cancelled() && steps.sdk_wbg.outcome == 'success' }}
+        with:
+          tool: wasm-bindgen@${{ steps.sdk_wbg.outputs.version }}
+      - name: The browser file stores, in Chromium
+        if: ${{ !cancelled() && steps.sdk_runner.outcome == 'success' }}
+        working-directory: citadel-protocol
+        # The SDK pins its own toolchain (its rust-toolchain.toml), which rustup installs here without
+        # the browser target.
+        #
+        # Chromium only: Playwright's Linux WebKit gives a dedicated worker no navigator.storage, so
+        # every OPFS case fails there before it starts (run 48948931635). macOS WebKit has it and
+        # passes all 46 cases. WebKit's IndexedDB store, the in-page agent's fallback there, is
+        # covered by the E2E above (files-webkit and the handover cases keep files in IndexedDB).
+        run: |
+          rustup target add wasm32-unknown-unknown
+          ci/browser-store-test.sh "$GITHUB_WORKSPACE/package.json" chromium
       - name: Keep the logs
         if: failure()
         uses: actions/upload-artifact@v4

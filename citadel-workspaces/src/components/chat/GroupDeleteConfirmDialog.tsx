@@ -55,7 +55,7 @@ export function GroupDeleteConfirmDialog({
             disabled={isDeleting}
             className="bg-destructive hover:bg-destructive/90 text-destructive-foreground"
           >
-            {isDeleting ? 'Deleting...' : 'Delete Group'}
+            {isDeleting ? 'Deleting...' : 'Delete group'}
           </AlertDialogAction>
         </AlertDialogFooter>
       </AlertDialogContent>

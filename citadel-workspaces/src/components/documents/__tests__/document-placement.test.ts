@@ -3,9 +3,10 @@
  * means the person chooses, none means the entry is refused with the reason. Types here are
  * named so that no default template name ("Room") can be assumed into a pass. No mocks.
  */
-import { describe, it, expect } from 'vitest';
+import { beforeAll, describe, it, expect } from 'vitest';
 import type { TreeSchema } from 'citadel-workspace-client-ts';
 import { WORKSPACE_ROOT_ID } from '@/lib/workspace-constants';
+import { setTreeSchema } from '@/lib/entity-type-registry';
 import { domainNode } from '@/components/layout/sidebar/__tests__/render-hierarchy';
 import type { DomainNode } from '@/components/layout/sidebar/tree-node-types';
 import { childTypesUnder, documentPlacement } from '../document-placement';
@@ -19,6 +20,9 @@ const NODES: Record<string, DomainNode> = {
   alex: domainNode('alex', 'berlin', 'Building', ['Floor', 'Desk'], 'Alexanderplatz 1'),
   floor3: domainNode('floor3', 'alex', 'Floor', [], 'Floor 3'),
 };
+
+// The names the schema's levels go by; before they arrive every level is a "Space", and alike.
+beforeAll(() => { setTreeSchema(SCHEMA); });
 
 describe('where a new document goes', () => {
   it('takes the one type the schema permits under a stored node', () => {

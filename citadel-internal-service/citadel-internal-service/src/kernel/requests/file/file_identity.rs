@@ -28,6 +28,18 @@ pub struct FileIdentity {
 }
 
 impl FileIdentity {
+    /// The identity of a file in a store with no volumes or indices (a browser's): its length
+    /// and when it was written. Only the agent writes there, so nothing is swapped in under it.
+    pub fn in_store(len: u64, modified_ms: Option<u64>) -> Self {
+        let modified = modified_ms.map(web_time::Duration::from_millis);
+        Self {
+            volume: 0,
+            index: 0,
+            len,
+            modified: modified.map(|since| SystemTime::UNIX_EPOCH + since),
+        }
+    }
+
     /// The identity of an open file, read from its handle.
     pub fn of(file: &File) -> std::io::Result<Self> {
         let metadata = file.metadata()?;

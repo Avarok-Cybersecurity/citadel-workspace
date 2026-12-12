@@ -3,7 +3,7 @@
 | Term | Definition |
 |------|------------|
 | **Capability** | A permission granted to a plugin to access specific functionality |
-| **Domain** | A workspace, office, or room in the hierarchy |
+| **Domain** | A workspace or space in the hierarchy |
 | **Signal** | An event that can propagate through the domain hierarchy |
 | **Handle** | The API surface exposed to plugins for accessing workspace functionality |
 | **Hook** | A callback that plugins register to intercept workspace operations |

@@ -53,15 +53,15 @@ describe('typing a path', () => {
 
 describe('the crumbs', () => {
   it('are the top level and then each folder on the way', () => {
-    expect(crumbsOf('/Received Files/Archive')).toEqual([
-      { name: 'Root', path: '/' },
+    expect(crumbsOf('/Received Files/Archive', 'Ada Lovelace')).toEqual([
+      { name: 'Ada Lovelace', path: '/' },
       { name: 'Received Files', path: '/Received Files' },
       { name: 'Archive', path: '/Received Files/Archive' },
     ]);
   });
 
   it('are just the top level at the top level', () => {
-    expect(crumbsOf('/')).toEqual([{ name: 'Root', path: '/' }]);
+    expect(crumbsOf('/', 'Ada Lovelace')).toEqual([{ name: 'Ada Lovelace', path: '/' }]);
   });
 });
 

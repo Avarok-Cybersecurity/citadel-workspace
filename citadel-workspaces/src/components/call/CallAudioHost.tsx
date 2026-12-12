@@ -33,11 +33,15 @@ function RemoteAudio({ stream }: { stream: MediaStream }): JSX.Element {
     const element: HTMLAudioElement | null = ref.current;
     if (!element) return;
     element.srcObject = stream;
-    // Autoplay can be refused before the user has interacted with the page.
-    // They are in a call, so they have — but a refusal must not throw into the
-    // render path either way.
-    void element.play().catch(() => undefined);
+    let stopAsking: (() => void) | null = null;
+    let gone: boolean = false;
+    element.play().catch(async (error: unknown): Promise<void> => {
+      const { afterRefusedPlay } = await import('./after-refused-play');
+      if (!gone) stopAsking = afterRefusedPlay(element, error);
+    });
     return (): void => {
+      gone = true;
+      stopAsking?.();
       element.srcObject = null;
     };
   }, [stream]);

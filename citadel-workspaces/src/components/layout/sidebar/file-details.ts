@@ -13,6 +13,7 @@ import { formatDateTime } from '@/lib/format-time';
 import type { FileTransfer } from '@/lib/file-transfer';
 import type { RevfsDownloadRecord } from '@/lib/revfs/download-history';
 import type { AgentFileKey } from '@/lib/received-files/agent-file-action';
+import { transferIdOf } from '@/lib/received-files/received-file';
 
 export interface FileDetails {
   id: string;
@@ -53,7 +54,7 @@ export function transferDetails(
       createdAt: formatDateTime(transfer.updatedAt),
       savedTo: transfer.downloadPath ?? '',
       agentKey: transfer.isIncoming && transfer.downloadPath
-        ? { cid: BigInt(transfer.recipient_cid), peerCid: BigInt(transfer.sender_cid), savedPath: transfer.downloadPath }
+        ? { cid: BigInt(transfer.recipient_cid), peerCid: BigInt(transfer.sender_cid), savedPath: transfer.downloadPath, transfer: transferIdOf(transfer) }
         : null,
     },
   };
@@ -72,7 +73,7 @@ export function revfsDownloadDetails(record: RevfsDownloadRecord, owner: bigint 
       provenance: `Downloaded from ${record.sourceLabel}`,
       createdAt: formatDateTime(record.downloadedAt),
       savedTo: record.savedTo,
-      agentKey: owner === null || record.savedTo === '' ? null : { cid: owner, peerCid: record.sourceCid, savedPath: record.savedTo },
+      agentKey: owner === null || record.savedTo === '' ? null : { cid: owner, peerCid: record.sourceCid, savedPath: record.savedTo, transfer: null },
     },
   };
 }

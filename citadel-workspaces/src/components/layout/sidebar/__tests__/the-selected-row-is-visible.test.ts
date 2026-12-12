@@ -9,10 +9,9 @@
  *   selection tint against the sidebar   1.37 : 1
  *   active text against idle text        2.86 : 1
  *
- * WCAG 1.4.11 asks 3:1 of any state a control uses to convey information. The
- * state was really being carried by the text colour alone. A left rule fixed
- * that (6.38:1 measured) and was then replaced by an inset outline at 70%
- * accent (4.19:1 dark, 4.34:1 light, computed; see selected-row.ts):
+ * An outline in the accent carried it next, at 4.19:1, and was the brightest line on the screen. Now
+ * the words go bolder and the icon takes the accent colour beside a soft fill, so no reader has to
+ * tell two pale surfaces apart (checks-sidebar-edge.mjs measures both).
  *
  * Those numbers come from `getComputedStyle` in a real browser over the built
  * stylesheet, because a tint's contrast cannot be computed from the class name
@@ -21,14 +20,14 @@
  * the same property and leave the stylesheet's order to decide.
  */
 import { describe, it, expect } from 'vitest';
-import { rowClass, SELECTED_OUTLINE } from '../selected-row';
+import { rowClass } from '../selected-row';
 
 const classesOf = (isSelected: boolean): string[] => rowClass(isSelected).split(/\s+/);
 
 describe('rowClass', () => {
-  it('outlines the selected row in the accent colour', () => {
-    expect(classesOf(true)).toContain(SELECTED_OUTLINE);
-    expect(SELECTED_OUTLINE).toMatch(/inset_0_0_0_1px_hsl\(var\(--primary-accent\)\/0\.7\)/);
+  it('says it with weight and the icon as well as a fill', () => {
+    expect(classesOf(true)).toEqual(expect.arrayContaining(['font-semibold', '[&>svg]:text-primary-accent']));
+    expect(classesOf(false)).not.toContain('font-semibold');
   });
 
   it('draws no edge rule, which read as a sliver on a rounded row', () => {
@@ -37,11 +36,11 @@ describe('rowClass', () => {
     }
   });
 
-  it('leaves idle rows unoutlined, and never fights the focus ring', () => {
+  it('outlines no row, and never fights the focus ring', () => {
     // SidebarMenuButton sets ring-sidebar-ring for focus; a ring-* colour here
     // would be decided by stylesheet order against it.
-    expect(classesOf(false).some((c) => c.startsWith('shadow-'))).toBe(false);
     for (const selected of [true, false]) {
+      expect(classesOf(selected).some((c) => c.startsWith('shadow-'))).toBe(false);
       expect(classesOf(selected).some((c) => c.startsWith('ring-'))).toBe(false);
     }
   });

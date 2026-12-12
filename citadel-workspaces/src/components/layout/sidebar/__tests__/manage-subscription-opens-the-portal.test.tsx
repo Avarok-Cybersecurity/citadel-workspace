@@ -98,7 +98,7 @@ describe('manage subscription, over the session', () => {
   it('says the Free plan has nothing to manage, closes the tab, and leaves nothing to press', async () => {
     const { tabs } = setUp(async (): Promise<BillingPortalAnswer> => 'NoSubscription');
     await manage();
-    await screen.findByText("This workspace is on the Free plan — there's no subscription to manage");
+    await screen.findByText("This workspace is on the Free plan. There's no subscription to manage");
     expect(sentAndClosed(tabs)).toEqual([[undefined, true]]);
     expect(screen.queryByRole('button', { name: 'Manage subscription' })).toBeNull();
     expect(screen.getByRole('button', { name: 'Done' })).toBeTruthy();
@@ -167,7 +167,7 @@ describe('manage subscription, with the claim code', () => {
   it('says the Free plan has nothing to manage, and leaves nothing to press', async () => {
     await refusedToClaim({ status: 404, body: { error: 'no-subscription', detail: 'x' } });
     await submitCode();
-    await screen.findByText("This workspace is on the Free plan — there's no subscription to manage");
+    await screen.findByText("This workspace is on the Free plan. There's no subscription to manage");
     expect(screen.queryByRole('button', { name: 'Manage subscription' })).toBeNull();
     expect(screen.queryByLabelText('Claim code')).toBeNull();
   });

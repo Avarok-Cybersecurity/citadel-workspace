@@ -14,7 +14,7 @@ export interface AgentVersionCardProps {
 function Fact({ Icon, term, children }: { Icon: LucideIcon; term: string; children: string }): JSX.Element {
   return (
     <div className="min-w-0">
-      <dt className="flex items-center gap-2 text-xs font-medium uppercase tracking-wide text-muted-foreground">
+      <dt className="flex items-center gap-2 text-xs font-medium text-muted-foreground">
         <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />{term}
       </dt>
       <dd className="mt-1 break-words font-medium text-foreground">{children}</dd>

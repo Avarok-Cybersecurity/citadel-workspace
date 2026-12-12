@@ -30,7 +30,7 @@ export function ChatSettingsRemoteTab({
             </Label>
             <HelpHint topic="storing files for this peer">
               <strong>Post-Quantum Secure:</strong> When you allow storage, you become a
-              blind host. Files are encrypted with post-quantum algorithms — you cannot
+              blind host. Files are encrypted with post-quantum algorithms. You cannot
               view or decrypt their contents. Only the file owner has the keys.
             </HelpHint>
           </div>
@@ -65,7 +65,7 @@ export function ChatSettingsRemoteTab({
             <h4 className="text-sm font-medium text-success-emphasis mb-1">Zero-Knowledge Storage</h4>
             <p className="text-xs text-foreground/80">
               RE-VFS uses post-quantum cryptography to ensure complete privacy.
-              As a storage host, you provide blind storage — you cannot view, read,
+              As a storage host, you provide blind storage. You cannot view, read,
               or decrypt the stored files. Only the file owner holds the decryption keys.
             </p>
           </div>

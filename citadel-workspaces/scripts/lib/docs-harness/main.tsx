@@ -26,6 +26,7 @@ import { useState } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { SidebarProvider, useSidebar } from '@/components/ui/sidebar';
 import '@/index.css';
+import { paintHarnessLook } from '../harness-look';
 import '@/styles/brand-tokens.css';
 import '@/styles/touch-controls.css';
 import { DocumentHost } from '@/components/documents/DocumentHost';
@@ -51,6 +52,8 @@ declare global {
 
 const root: HTMLElement | null = document.getElementById('root');
 if (root === null) throw new Error('the harness page has no #root');
+// The look, as the app paints it: the default unless the URL or the run asks (lib/harness-look.ts).
+paintHarnessLook();
 const params: URLSearchParams = new URLSearchParams(window.location.search);
 const offset: number = Number(params.get('offset') ?? '0');
 if (!Number.isFinite(offset)) throw new Error('offset must be a number of CSS px');

@@ -7,6 +7,7 @@ import { useToast } from '@/hooks/use-toast';
 import { p2pRegistrationService } from '@/lib/p2p-registration-service';
 import { Loader2 } from 'lucide-react';
 import { runAsyncSetup } from '@/lib/utils/async-utils';
+import { SETTING_ROW } from './setting-row';
 
 export function ConnectionsSettingsTab(): JSX.Element {
   const { toast } = useToast();
@@ -36,7 +37,7 @@ export function ConnectionsSettingsTab(): JSX.Element {
       await p2pRegistrationService.setAutoAcceptSetting(checked);
       toast({
         title: 'Settings saved',
-        description: `Auto-accept P2P registrations is now ${checked ? 'enabled' : 'disabled'}`,
+        description: `Connection requests are ${checked ? 'accepted automatically' : 'shown to you first'}`,
       });
     } catch (error) {
       debugLog('ConnectionsSettingsTab', 'Failed to update auto-accept preference:', error);
@@ -60,14 +61,14 @@ export function ConnectionsSettingsTab(): JSX.Element {
   }
 
   return (
-    <div className="space-y-4">
-      <div className="flex items-center justify-between gap-4 p-3 rounded-lg bg-background/50">
+    <div>
+      <div className={SETTING_ROW}>
         <div className="space-y-0.5 flex-1 mr-4">
           <Label htmlFor="auto-accept-registrations" className="text-foreground font-medium cursor-pointer">
-            Auto-accept P2P registrations
+            Accept connection requests automatically
           </Label>
           <p className="text-xs text-muted-foreground">
-            Automatically accept P2P registration requests from new users. Registered users are always accepted regardless of this setting.
+            Accept a connection request from someone new without asking you. People you are already connected with are always accepted.
           </p>
         </div>
         <div className="flex items-center gap-2">

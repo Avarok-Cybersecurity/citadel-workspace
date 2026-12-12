@@ -23,6 +23,37 @@ impl BindableInterface for TcpIOInterface {
     }
 }
 
+/// TCP whose every client is an admitted page, as the WebSocket interface's are: the agent hands
+/// account records to nobody else. `BrowserLikeTcp` is one for file paths only.
+pub struct PageTcp(TcpIOInterface);
+
+impl IOInterface for PageTcp {
+    type Sink = <TcpIOInterface as IOInterface>::Sink;
+    type Stream = <TcpIOInterface as IOInterface>::Stream;
+    const CALLER_CAN_ALREADY_READ_LOCAL_FILES: bool = false;
+
+    fn handshake_origin(_sink: &Self::Sink) -> Option<&str> {
+        Some("https://workspace.test")
+    }
+
+    // As for `BrowserLikeTcp` below.
+    fn next_connection<'a, 'f>(
+        &'a mut self,
+    ) -> Pin<Box<dyn Future<Output = Option<(Self::Sink, Self::Stream)>> + Send + 'f>>
+    where
+        'a: 'f,
+        Self: 'f,
+    {
+        self.0.next_connection()
+    }
+}
+
+impl BindableInterface for PageTcp {
+    fn bind(addr: SocketAddr) -> Pin<Box<dyn Future<Output = std::io::Result<Self>> + Send>> {
+        Box::pin(async move { TcpIOInterface::new(addr).await.map(PageTcp) })
+    }
+}
+
 pub struct BrowserLikeTcp(TcpIOInterface);
 
 impl IOInterface for BrowserLikeTcp {

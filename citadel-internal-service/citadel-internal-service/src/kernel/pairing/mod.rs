@@ -6,6 +6,8 @@
 //! - `codec.rs`: the blobs and the QR text.
 //! - `join.rs` / `approve.rs`: the two sides' steps, pure; `handover.rs`: the old primary's.
 //! - `pending.rs`: the pairings under way, in memory.
+//! - `replace.rs` / `set_aside.rs`: whether a leftover copy of the account gives way, and what it
+//!   kept, carried over.
 //!
 //! The grant carries the account's RE-VFS roots, so the new device opens the account's files:
 //! the one place a root leaves an agent, sealed to a device the person confirmed. In a handover
@@ -16,6 +18,8 @@ pub(crate) mod codec;
 pub(crate) mod handover;
 pub(crate) mod join;
 pub(crate) mod pending;
+pub(crate) mod replace;
+pub(crate) mod set_aside;
 
 use crate::kernel::CitadelWorkspaceService;
 use citadel_internal_service_connector::io_interface::IOInterface;

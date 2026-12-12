@@ -10,6 +10,7 @@
  * beside them, so the two cannot disagree.
  */
 import type { RecentPort } from '@/lib/chat/recent/recent-store';
+import type { TabMemoryPort } from '@/lib/chat/tab-memory/tab-memory-store';
 import type { P2PMessage, PeerPresence } from '@/lib/p2p/p2p-types';
 import type { MessageStatus } from 'citadel-internal-service-wasm-client';
 import type { MessageType } from '@/types/message-protocol';
@@ -20,6 +21,10 @@ import type { ValueStore } from '@/lib/value-store';
 import type { GroupFileShare } from '@/types/group-file-share';
 import type { SharedFile } from '@/lib/chat/attachments/shared-file';
 import type { ReadReceipt } from './read-receipts';
+import type { MissingHistory } from './missing-history';
+import type { SeenByPort } from '@/lib/chat/seen-by/seen-by-store';
+import type { LinkCard } from '@/lib/chat/link-card/link-card';
+import type { LinkPreviewPort } from '@/lib/chat/link-card/link-preview-port';
 
 export type ChatKind = 'peer' | 'node' | 'peer-group' | 'scratchpad';
 
@@ -47,6 +52,8 @@ export interface ChatAuthor {
 export type PaneMessage = Omit<P2PMessage, 'sender_cid' | 'recipient_cid'> & Partial<Pick<P2PMessage, 'sender_cid' | 'recipient_cid'>> & {
   /** Who of a channel's members has seen the reader's own message; absent in a two-party chat. */
   readonly receipt?: ReadReceipt;
+  /** The card its sender put on it, as it arrived: read with `cardOfMessage`, never directly. */
+  readonly link_preview?: unknown;
   /** What the server said became of the reader's own peer-group message (group-send-outcome). */
   readonly sendNote?: { readonly text: string; readonly failed: boolean };
 };
@@ -67,6 +74,8 @@ export type HistoryCursor =
 export interface HistoryPage {
   readonly messages: readonly ChatMessage[];
   readonly older: HistoryCursor | null;
+  /** Part of the history is not with the agent that answers; absent where that cannot be. */
+  readonly missing?: MissingHistory | null;
 }
 
 export type HistoryEvent =
@@ -80,6 +89,8 @@ export type HistoryEvent =
   /** The transport's own copy of a message the reader sent replaces the one shown while it was sent. */
   | { readonly kind: 'replaced'; readonly localId: string; readonly message: ChatMessage }
   | { readonly kind: 'cleared' }
+  /** The stored history changed as a whole: read it again. */
+  | { readonly kind: 'changed' }
   /** Retention dropped everything older than `cutoff` (ms). */
   | { readonly kind: 'expired'; readonly cutoff: number };
 
@@ -102,6 +113,8 @@ export interface TextSend {
   readonly content: string;
   readonly messageType: Extract<MessageType, 'text' | 'markdown'>;
   readonly reply_to: string | null;
+  /** The link card shown above the box at Send; null without one. Only a transport with `previews` is given one. */
+  readonly card: LinkCard | null;
   /** Fired once the message is in the transcript, where a later failure can be retried. */
   readonly onRecorded: () => void;
 }
@@ -196,7 +209,13 @@ export interface ChatTransport {
   readonly documents: DocumentPort | null;
   /** This account's recently opened documents and files here; null where there is no account or nothing to reopen. */
   readonly recent: RecentPort | null;
+  /** The tabs this account left open here, kept on this device only; null where there is no account or no tab but Messages. */
+  readonly tabMemory: TabMemoryPort | null;
   readonly settings: SettingsPort | null;
+  /** Makes the cards of links written here; null where the conversation's messages cannot carry one. */
+  readonly previews: LinkPreviewPort | null;
+  /** Whose face sits under which message; null where members do not report how far they have read. */
+  readonly seenBy: SeenByPort | null;
   /** A reactor's name, by the cid the transport says reacted; the reader is "You". */
   reactorName(cid: bigint): string;
 }

@@ -52,7 +52,7 @@ export type UseFileManagerContentResult = ReturnType<typeof useFileManagerHandle
   storageOffer: UseServerRevfsTreeResult['storageOffer'];
   pendingPaths: UseServerRevfsTreeResult['pendingPaths'];
   storageLabel: string;
-  /** What the storage is called on screen: "Server Storage", "Shared with Bob". */
+  /** What the storage is called on screen: "Server storage", "Shared with Bob". */
   storageName: string;
   currentPath: string;
   /** An item a link pointed at that is not in the folder. */
@@ -145,7 +145,7 @@ export function useFileManagerContent(): UseFileManagerContentResult {
   // The name the rest of the app shows for them (useRegisteredPeers resolves it against the roster).
   const peerName: string | null = openPeer ? openPeer.displayName : null;
   const storageLabel: string = storageMode === TreeScope.Server ? 'Server' : peerName ?? 'Peer';
-  const storageName: string = storageMode === TreeScope.Server ? 'Server Storage' : `Shared with ${peerName ?? 'this peer'}`;
+  const storageName: string = storageMode === TreeScope.Server ? 'Server storage' : `Shared with ${peerName ?? 'this peer'}`;
 
   const currentPath: string = place.path;
   const fileInputRef: RefObject<HTMLInputElement> = useRef<HTMLInputElement>(null);

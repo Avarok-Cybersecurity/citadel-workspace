@@ -18,10 +18,10 @@ import {
   waitForAppReady,
   waitForWorkspaceLoaded,
   revealPeekToggle,
-  rootRow,
+  hierarchyTree,
 } from '../lib/index.js';
 import { config } from '../lib/config.js';
-import { pressAccountMenuItem } from '../lib/account-menu.js';
+import { openSettings, leaveSettings, settingsNavRow, settingsSection } from '../lib/settings-page.js';
 
 /**
  * Bound on the tab walk.
@@ -62,15 +62,16 @@ async function settleAnimations(page: Page): Promise<void> {
 }
 
 /** A description of whatever currently has focus. */
-async function focused(page: Page): Promise<{ tag: string; name: string; visible: boolean }> {
+async function focused(page: Page): Promise<{ tag: string; name: string; visible: boolean; testid: string }> {
   return page.evaluate(() => {
     const el = document.activeElement as HTMLElement | null;
-    if (!el || el === document.body) return { tag: 'body', name: '', visible: false };
+    if (!el || el === document.body) return { tag: 'body', name: '', visible: false, testid: '' };
     const rect = el.getBoundingClientRect();
     return {
       tag: el.tagName.toLowerCase(),
       name: (el.getAttribute('aria-label') || el.textContent || '').replace(/\s+/g, ' ').trim().slice(0, 60),
       visible: rect.width > 0 && rect.height > 0,
+      testid: el.getAttribute('data-testid') ?? '',
     };
   });
 }
@@ -83,7 +84,7 @@ async function focused(page: Page): Promise<{ tag: string; name: string; visible
  */
 async function tabUntil(
   page: Page,
-  stop: (name: string) => boolean
+  stop: (name: string, testid: string) => boolean
 ): Promise<{ found: boolean; seen: string[] }> {
   const seen: string[] = [];
   for (let i = 0; i < MAX_TAB_STOPS; i++) {
@@ -91,7 +92,7 @@ async function tabUntil(
     const el = await focused(page);
     if (el.tag === 'body') continue;
     seen.push(`${el.tag}:${el.name}`);
-    if (stop(el.name)) return { found: true, seen };
+    if (stop(el.name, el.testid)) return { found: true, seen };
   }
   return { found: false, seen };
 }
@@ -102,18 +103,26 @@ test.describe('Keyboard operability', () => {
   });
 
   test('every landing action is reachable by Tab', async ({ page }) => {
-    // All three entry points, in one walk. If any is unreachable there is no
+    // Every entry point the screen offers, in one walk. If any is unreachable there is no
     // keyboard-only way into the product at all.
-    const wanted = ['Create Account', 'Sign In', 'Manage Accounts'];
+    // By testid: the sign-in button reads "Sign in" on a new device and "Use another
+    // account" on one that already has an account, so its words are not its address.
     const seen: string[] = [];
+    const reached: string[] = [];
 
     for (let i = 0; i < MAX_TAB_STOPS; i++) {
       await page.keyboard.press('Tab');
       const el = await focused(page);
-      if (el.tag !== 'body') seen.push(el.name);
+      if (el.tag !== 'body') { seen.push(el.name); reached.push(el.testid); }
     }
 
-    const missing = wanted.filter((w) => !seen.some((s) => s.includes(w)));
+    // "Manage accounts" is offered only to a device with accounts (FirstScreen): a fresh browser on an
+    // agent holding no session has none to manage. Read after the walk, which wraps the page several
+    // times, so a list that arrived during it has had its turn to be tabbed through.
+    const returning = (await page.getByTestId('first-screen').getAttribute('data-returning')) === 'true';
+    const wanted = ['create-account-button', 'sign-in-button', ...(returning ? ['manage-accounts-button'] : [])];
+
+    const missing = wanted.filter((w) => !reached.includes(w));
     expect(missing, `unreachable by keyboard. Tab order was: ${seen.filter(Boolean).join(' | ')}`).toEqual([]);
   });
 
@@ -129,12 +138,12 @@ test.describe('Keyboard operability', () => {
   });
 
   test('the join flow can be driven to the security step by keyboard alone', async ({ page }) => {
-    const reached = await tabUntil(page, (name) => name.includes('Create Account'));
-    expect(reached.found, `never reached Create Account. Saw: ${reached.seen.join(' | ')}`).toBe(true);
+    const reached = await tabUntil(page, (_name, testid) => testid === 'create-account-button');
+    expect(reached.found, `never reached "Create an account". Saw: ${reached.seen.join(' | ')}`).toBe(true);
 
     await page.keyboard.press('Enter');
 
-    const address = page.getByRole('textbox', { name: 'Workspace Address' });
+    const address = page.getByRole('textbox', { name: 'Workspace address' });
     await expect(address).toBeVisible({ timeout: 30_000 });
 
     // Type into it without clicking: focus should already be there, or reachable.
@@ -149,17 +158,17 @@ test.describe('Keyboard operability', () => {
     expect(next.found, `never reached NEXT. Saw: ${next.seen.join(' | ')}`).toBe(true);
     await page.keyboard.press('Enter');
 
-    await expect(page.getByRole('heading', { name: 'Security Settings' })).toBeVisible({ timeout: 30_000 });
+    await expect(page.getByRole('heading', { name: 'Security settings' })).toBeVisible({ timeout: 30_000 });
   });
 
   test('a dialog opened by keyboard can be closed by keyboard', async ({ page }) => {
     // Focus the button directly rather than tabbing to it. Whether it is
     // *reachable* is the first test's job; this one is about whether the dialog
     // it opens can be dismissed. Blind-tabbing coupled the two, and once the
-    // landing page grew an Active Sessions navbar the walk landed on a session
-    // icon instead — opening a different dialog and failing here for a reason
+    // landing page grew a list of session cards the walk landed on a session
+    // card instead — opening a different dialog and failing here for a reason
     // that had nothing to do with Escape.
-    const manageAccounts = page.getByRole('button', { name: 'Manage Accounts' });
+    const manageAccounts = page.getByTestId('manage-accounts-button');
     await expect(manageAccounts).toBeVisible({ timeout: 30_000 });
     await manageAccounts.focus();
     await expect(manageAccounts).toBeFocused();
@@ -240,7 +249,7 @@ test.describe.serial('Keyboard operability (workspace)', () => {
     // Waiting for the tree first makes the skip mean what it says: this
     // workspace genuinely has no peer with children, rather than the tree
     // merely not being ready yet.
-    await expect(rootRow(page), 'the hierarchy should render').toBeVisible({ timeout: 15_000 });
+    await expect(hierarchyTree(page), 'the hierarchy should render').toBeVisible({ timeout: 15_000 });
     const found: Locator | null = await revealPeekToggle(page);
     if (!found) {
       test.skip(true, 'no expandable tree node in this workspace');
@@ -260,15 +269,21 @@ test.describe.serial('Keyboard operability (workspace)', () => {
     await expect(toggle).not.toHaveAttribute('aria-expanded', before ?? '');
   });
 
-  test('the settings dialog closes with Escape', async () => {
-    await pressAccountMenuItem(page, 'account-menu-settings');
-
-    const dialog = page.locator('[role="dialog"]').first();
-    await expect(dialog).toBeVisible({ timeout: 30_000 });
+  test('the settings list is walked and opened from the keyboard', async () => {
+    // Settings is a page (there is no dialog to close with Escape): its list is
+    // links, so a section is opened with Enter on its row.
+    await openSettings(page, 'profile');
     await settleAnimations(page);
 
-    await page.keyboard.press('Escape');
-    await expect(dialog).toBeHidden({ timeout: 10_000 });
+    const row = settingsNavRow(page, 'privacy');
+    await row.focus();
+    await expect(row).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(settingsSection(page, 'privacy')).toBeVisible({ timeout: 10_000 });
+    await expect(page.locator('#settings-section-title')).toHaveText('Privacy');
+    expect(new URL(page.url()).pathname).toBe('/settings/privacy');
+
+    await leaveSettings(page);
   });
 
   test('directory rows can be selected without a mouse', async () => {
@@ -276,7 +291,7 @@ test.describe.serial('Keyboard operability (workspace)', () => {
       window.history.pushState({}, '', '/directory');
       window.dispatchEvent(new PopStateEvent('popstate'));
     });
-    await expect(page.getByRole('heading', { name: 'User Directory' })).toBeVisible({ timeout: 30_000 });
+    await expect(page.getByRole('heading', { name: 'User directory' })).toBeVisible({ timeout: 30_000 });
 
     // The row is a button named for the member it opens. It used to be a plain
     // div with an onClick, so the profile panel beside it — which says "Click on
@@ -289,6 +304,6 @@ test.describe.serial('Keyboard operability (workspace)', () => {
     await page.keyboard.press('Enter');
 
     // Selecting shows the member in the profile panel, replacing its empty state.
-    await expect(page.getByText('Select a User')).toBeHidden({ timeout: 15_000 });
+    await expect(page.getByText('Select a user')).toBeHidden({ timeout: 15_000 });
   });
 });

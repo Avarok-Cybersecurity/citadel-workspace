@@ -28,7 +28,7 @@ describe('"+" on a node', () => {
     // The node as the server last broadcast it: rerendered with the answer to the write.
     const { result, rerender } = renderHook(({ tabs }: { tabs: string[] }): Model => useNodeTabs({
       nodeId: 'n1', chatEnabled: false, nodeMetadata: { app_tabs: tabs }, workspaceMetadata: { default_app_tabs: [] }, here: INSTALLS_UNKNOWN,
-      writer: { writeNodeTabs: async (_n: string, appIds: readonly string[] | null): Promise<void> => { writes.push(appIds); }, setDefaultAppTabs: async (): Promise<void> => undefined },
+      writer: { writeNodeTabs: async (_n: string, appIds: readonly string[] | null): Promise<void> => { writes.push(appIds); }, setDefaultAppTabs: async (): Promise<void> => undefined }, memory: null,
     }), { initialProps: { tabs: ['com.acme.kanban'] } });
     const request: AppsModalRequest = addTabRequest('n1', result.current);
     if (request.kind !== 'tab') throw new Error('"+" did not open the tab view');
@@ -41,7 +41,7 @@ describe('"+" on a node', () => {
 
     const refused: RenderHookResult<Model, unknown> = renderHook((): Model => useNodeTabs({
       nodeId: 'n2', chatEnabled: false, nodeMetadata: undefined, workspaceMetadata: { default_app_tabs: [] }, here: INSTALLS_UNKNOWN,
-      writer: { writeNodeTabs: (): Promise<void> => Promise.reject(new Error('You may not change this page’s tabs.')), setDefaultAppTabs: async (): Promise<void> => undefined },
+      writer: { writeNodeTabs: (): Promise<void> => Promise.reject(new Error('You may not change this page’s tabs.')), setDefaultAppTabs: async (): Promise<void> => undefined }, memory: null,
     }));
     const nope: AppsModalRequest = addTabRequest('n2', refused.result.current);
     if (nope.kind !== 'tab') throw new Error('"+" did not open the tab view');
@@ -55,7 +55,7 @@ describe('"+" on a node', () => {
     const workspace: Record<string, unknown> = { default_app_tabs: ['net.avarok.calendar'], app_tabs: ['com.acme.kanban'] };
     const { result } = renderHook((): Model => useNodeTabs({
       nodeId: WORKSPACE_ROOT_ID, chatEnabled: false, nodeMetadata: ownTabsSource(WORKSPACE_ROOT_ID, undefined, workspace), workspaceMetadata: workspace, here: INSTALLS_UNKNOWN,
-      writer: { writeNodeTabs: async (n: string, appIds: readonly string[] | null): Promise<void> => { writes.push([n, appIds]); }, setDefaultAppTabs: async (): Promise<void> => undefined },
+      writer: { writeNodeTabs: async (n: string, appIds: readonly string[] | null): Promise<void> => { writes.push([n, appIds]); }, setDefaultAppTabs: async (): Promise<void> => undefined }, memory: null,
     }));
     expect(appIdsOf(result.current.list)).toEqual(['com.acme.kanban']);
     const request: AppsModalRequest = addTabRequest(WORKSPACE_ROOT_ID, result.current);

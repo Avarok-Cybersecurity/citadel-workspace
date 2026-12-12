@@ -88,7 +88,7 @@ async function registerUser(page: Page, username: string, password: string): Pro
     await sleep(1000);
 
     // Step 1: Fill workspace address
-    const serverInput = page.getByRole('textbox', { name: 'Workspace Address' });
+    const serverInput = page.getByRole('textbox', { name: 'Workspace address' });
     if (await isVisibleWithin(serverInput, 5000)) {
       await serverInput.fill(config.WORKSPACE_SERVER);
       await sleep(500);
@@ -99,7 +99,7 @@ async function registerUser(page: Page, username: string, password: string): Pro
     }
 
     // Step 2: Security Settings - just click NEXT
-    const securityTitle = page.locator('text="Security Settings"');
+    const securityTitle = page.locator('text="Security settings"');
     if (await isVisibleWithin(securityTitle, 3000)) {
       const nextBtn = page.getByRole('button', { name: 'NEXT' });
       await nextBtn.click();
@@ -107,7 +107,7 @@ async function registerUser(page: Page, username: string, password: string): Pro
     }
 
     // Step 3: User Details form
-    const fullNameInput = page.getByRole('textbox', { name: 'Full Name' });
+    const fullNameInput = page.getByRole('textbox', { name: 'Full name' });
     if (await isVisibleWithin(fullNameInput, 5000)) {
       await fullNameInput.fill(username);
       await sleep(300);
@@ -118,8 +118,8 @@ async function registerUser(page: Page, username: string, password: string): Pro
         await sleep(300);
       }
 
-      const passwordInput = page.getByRole('textbox', { name: 'Profile Password', exact: true });
-      const confirmPasswordInput = page.getByRole('textbox', { name: 'Confirm Profile Password' });
+      const passwordInput = page.getByRole('textbox', { name: 'Profile password', exact: true });
+      const confirmPasswordInput = page.getByRole('textbox', { name: 'Confirm profile password' });
 
       if (await passwordInput.isVisible()) {
         await passwordInput.fill(password);
@@ -263,7 +263,7 @@ async function checkInitModalAppears(page: Page): Promise<{
   };
 
   // Check for modal title "Initialize Workspace"
-  const modalTitle = page.locator('text="Initialize Workspace"');
+  const modalTitle = page.locator('text="Initialize workspace"');
   results.hasTitle = await isVisibleWithin(modalTitle, 8000);
   console.log(`  Modal title visible: ${results.hasTitle}`);
 
@@ -276,7 +276,7 @@ async function checkInitModalAppears(page: Page): Promise<{
     console.log(`  Password field visible: ${results.hasPasswordField}`);
 
     // Check for "Initialize & Become Admin" button
-    const initButton = page.locator('button:has-text("Initialize & Become Admin")');
+    const initButton = page.locator('button:has-text("Initialize and become admin")');
     results.hasInitButton = await isVisibleWithin(initButton, 3000);
     console.log(`  Initialize button visible: ${results.hasInitButton}`);
   }
@@ -302,7 +302,7 @@ async function submitInitialization(page: Page, password: string): Promise<boole
     await sleep(500);
 
     // Click "Initialize & Become Admin" button
-    const initButton = page.locator('button:has-text("Initialize & Become Admin")');
+    const initButton = page.locator('button:has-text("Initialize and become admin")');
     if (!(await isVisibleWithin(initButton, 3000))) {
       console.log('  Initialize button not found');
       return false;
@@ -317,7 +317,7 @@ async function submitInitialization(page: Page, password: string): Promise<boole
     // and this function returned SUCCESS for an initialization that may never
     // have happened. isHiddenWithin asks the right question and returns the
     // moment it holds, so a fast init no longer pays the 5 seconds.
-    const initModal = page.locator('text="Initialize Workspace"');
+    const initModal = page.locator('text="Initialize workspace"');
     const modalClosed = await isHiddenWithin(initModal, 15_000);
 
     if (modalClosed) {
@@ -354,7 +354,7 @@ async function checkNoInitModal(page: Page): Promise<boolean> {
   await sleep(5000);
 
   // Check for modal title
-  const modalTitle = page.locator('text="Initialize Workspace"');
+  const modalTitle = page.locator('text="Initialize workspace"');
   const appears = await isVisibleWithin(modalTitle, 3000);
   console.log(`  Initialization modal appears: ${appears}`);
 

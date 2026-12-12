@@ -121,7 +121,7 @@ export function CreateGroupDialog({
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2 text-foreground">
             <Users className="h-5 w-5 text-primary-accent" />
-            Create New Group
+            Create new group
           </DialogTitle>
           <DialogDescription className="text-muted-foreground">
             Create a group chat with your P2P peers.
@@ -132,7 +132,7 @@ export function CreateGroupDialog({
           {/* Group Name Section */}
           <div className="space-y-2">
             <Label htmlFor="groupName" className="text-sm text-foreground/80">
-              Group Name
+              Group name
             </Label>
             <Input
               id="groupName"
@@ -161,7 +161,7 @@ export function CreateGroupDialog({
                     className="h-8 bg-surface border-border text-foreground hover:bg-border"
                   >
                     <Plus className="h-4 w-4 mr-1" />
-                    Add Member
+                    Add member
                   </Button>
                 </PopoverTrigger>
                 <PopoverContent
@@ -229,7 +229,7 @@ export function CreateGroupDialog({
             disabled={selectedMembers.length === 0 || isCreating}
             className="bg-primary text-primary-foreground"
           >
-            {isCreating ? 'Creating...' : 'Create Group'}
+            {isCreating ? 'Creating...' : 'Create group'}
           </Button>
         </DialogFooter>
       </DialogContent>

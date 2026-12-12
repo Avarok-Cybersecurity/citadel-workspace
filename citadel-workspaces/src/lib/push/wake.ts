@@ -25,7 +25,8 @@ export interface WakeRequest {
 /**
  * What a wake asks the agent to do. A wake carries no message, so the production port brings the
  * selected session online: its agent takes the wake from the mailbox and lets it go as it opens,
- * and the sender's queue delivers the message itself.
+ * and the sender's queue delivers the message itself. An invitation to a group comes the same way:
+ * the server mails it at sign-in and the inviter's queue says what the group is (invite-details.ts).
  */
 export interface MailboxWakePort {
   fetchWaiting(request: WakeRequest): Promise<void>;

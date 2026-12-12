@@ -21,6 +21,8 @@ import type { AgentLink } from '../agent-link';
 import { InstallPlaneRegistry } from '../install-plane-registry';
 import { PeerAuthority } from '../peer-authority';
 import { GROUP_GONE } from '../topic-admission';
+import { withoutAppTopics, type AppTopicView } from '@/lib/group-conversations/app-topic-filter';
+import { toGroupEvents, type GroupEvent } from '@/lib/group-conversations/group-events';
 import { topicPort, type OwnedTopicPort } from '../topic-port';
 
 const ME: bigint = 100n;
@@ -40,17 +42,21 @@ interface Server {
   joinFailure: string;
   /** The last group id the server handed out (ids are never reused). */
   mgid: bigint;
+  /** Every answer the agent gave, as the chat plane hears it too. */
+  readonly said: Record<string, unknown>[];
+  /** The request ids the port told the app host's record are its own. */
+  readonly recorded: string[];
 }
 
 // Test defaults: nothing recorded, no racer, and a join to a missing group fails as the agent says it.
 function server(): Server {
-  return { groups: new Map(), record: null, claims: [], sent: [], racer: null, joinFailure: GROUP_GONE, mgid: 0n };
+  return { groups: new Map(), record: null, claims: [], sent: [], racer: null, joinFailure: GROUP_GONE, mgid: 0n, said: [], recorded: [] };
 }
 
 function portOver(s: Server): OwnedTopicPort {
   const handlers: Set<(m: unknown) => void> = new Set();
   let n: number = 0;
-  const say = (m: Record<string, unknown>): void => queueMicrotask(() => handlers.forEach((h) => h(m)));
+  const say = (m: Record<string, unknown>): void => { s.said.push(m); queueMicrotask(() => handlers.forEach((h) => h(m))); };
   const agent: AgentLink = {
     newRequestId: () => `req-${++n}`,
     listen: (h) => { handlers.add(h); return () => handlers.delete(h); },
@@ -88,7 +94,7 @@ function portOver(s: Server): OwnedTopicPort {
       if (claim !== null && (s.record === null || s.record === replaces)) s.record = claim;
       return s.record;
     },
-    record: { group: () => undefined, request: () => undefined }, refused: () => undefined, notAMember: () => undefined,
+    record: { group: () => undefined, request: (id: string) => { s.recorded.push(id); } }, refused: () => undefined, notAMember: () => undefined,
   });
 }
 
@@ -134,5 +140,20 @@ describe('a topic whose group is gone', () => {
     expect(await portOver(s).TopicOpen({ name: 'cal' })).toEqual(OPENED);
     expect(s.record).toBe('5:1');
     expect(s.sent.filter((v) => v === 'GroupLeave'), 'the group made here for the lost race is left').toHaveLength(1);
+  });
+
+  it('is hosted again without the chat plane reporting the join the port expected to fail', async () => {
+    const s: Server = server();
+    await aFirstVisit(s);
+    // Each port numbers its requests from 1: only the reopen's are this case's.
+    s.said.length = 0;
+    s.recorded.length = 0;
+    expect(await portOver(s).TopicOpen({ name: 'cal' })).toEqual(OPENED);
+    const refused: Record<string, unknown>[] = s.said.filter((m) => 'GroupRequestJoinFailure' in m);
+    expect(refused, 'the reopen was told its group is gone').toHaveLength(1);
+    // The chat plane's own filter over the chat plane's own events: what reaches the failure toast.
+    const view: AppTopicView = { isTopicGroup: (): boolean => false, isTopicRequest: (id: string): boolean => s.recorded.includes(id) };
+    const reported: GroupEvent[] = s.said.flatMap((m) => withoutAppTopics(toGroupEvents(m, ME, 'me', () => 'peer'), view)).filter((e) => e.name === 'group:failed');
+    expect(reported).toEqual([]);
   });
 });

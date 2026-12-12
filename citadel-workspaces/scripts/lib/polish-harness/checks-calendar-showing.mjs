@@ -1,5 +1,5 @@
 import { strict as assert } from 'node:assert';
-import { choose, fitsAndReads, home, onPage, shownTitles } from './calendar-home-probe.mjs';
+import { choose, fitsAndReads, home, onPage, shownTitles, startTask } from './calendar-home-probe.mjs';
 
 /**
  * What the Calendar shows and where it is added, in a real engine. Opened on Platform it shows
@@ -38,7 +38,7 @@ async function contextShowsItsOwnAndEverythingShowsAll({ page, url, viewport }) 
 
 async function choosingWhichCalendarRunsToTheEnd({ page, url, viewport }) {
   await home(page, url, viewport);
-  await page.getByTestId('calendar-guide-tile-which').click();
+  await startTask(page, 'which');
   await onPage(page, 'which.mode', 'Step 1 of 1');
   await choose(page, 'some');
   await onPage(page, 'which.sources', 'Step 2 of 2');
@@ -49,7 +49,7 @@ async function choosingWhichCalendarRunsToTheEnd({ page, url, viewport }) {
   await page.getByRole('button', { name: /^Company all-hands/ }).first().waitFor({ state: 'visible', timeout: 5000 });
   const chips = await shownTitles(page);
   assert.ok(has(chips, 'Company all-hands') && !has(chips, 'Design crit'), 'the chosen calendars, not Design');
-  await page.getByTestId('calendar-guide-tile-which').click();
+  await startTask(page, 'which');
   await choose(page, 'context');
   await page.getByTestId('calendar-guide-done').waitFor({ state: 'visible' });
   assert.equal(await page.getByTestId('calendar-mode-context').getAttribute('aria-pressed'), 'true', 'back to Platform alone');
@@ -57,7 +57,7 @@ async function choosingWhichCalendarRunsToTheEnd({ page, url, viewport }) {
 
 async function importingAFileRunsToTheEnd({ page, url, viewport }) {
   await home(page, url, viewport);
-  await page.getByTestId('calendar-guide-tile-import').click();
+  await startTask(page, 'import');
   await choose(page, 'app');
   await onPage(page, 'import.app', 'Step 2 of 3');
   await choose(page, 'ready');

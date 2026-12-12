@@ -2,6 +2,7 @@ import { WifiOff, Wifi } from 'lucide-react';
 import { useLayoutEffect, useRef, useSyncExternalStore, type RefObject } from 'react';
 import { useOnlineStatus } from '@/hooks/use-online-status';
 import { useServiceHealth } from '@/hooks/use-service-health';
+import { useUnreadBrowserStore } from '@/hooks/use-unread-browser-store';
 import { useServerShutdown } from '@/hooks/use-server-shutdown';
 import { useAgentRequired } from '@/lib/onboarding/agent-optional';
 import { reconnectingMessage, reconnectingTo } from '@/lib/reconnect/server-reconnect';
@@ -56,7 +57,10 @@ export function OfflineBanner(): JSX.Element | null {
   // Not on a page that works without the agent (creating a workspace), where
   // "can't reach the agent" describes nothing the visitor is trying to do.
   const agentRequired: boolean = useAgentRequired();
-  const agentDown: boolean = isOnline && !isHealthy && agentRequired;
+  // Nor while the page waits on this browser's own store: that agent answered, and the notice that
+  // says so (agent-setup/UnreadBrowserStoreNotice.tsx) offers to go on with it.
+  const agentAnswered: boolean = useUnreadBrowserStore();
+  const agentDown: boolean = isOnline && !isHealthy && agentRequired && !agentAnswered;
   const agentComingBack: boolean = useAgentRestarting();
   const connectivity: boolean = Boolean(restarting) || !isOnline || justReconnected || agentDown;
   const showing: boolean = connectivity || deploy !== null || retry !== null;

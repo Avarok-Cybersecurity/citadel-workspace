@@ -4,11 +4,15 @@
 
 use super::kv::ConversationKv;
 use crate::kernel::notices::decide::NoticeSource;
-use citadel_internal_service_types::InternalServiceResponse;
+use citadel_internal_service_types::{InternalServiceResponse, LeaseHolder};
 use futures::future::BoxFuture;
 
 pub(crate) trait ConversationIo: Send + Sync {
     fn kv(&self) -> &dyn ConversationKv;
+    /// The account `cid`'s own values, which move between this computer's agents with it.
+    fn account_kv(&self, cid: u64) -> Box<dyn ConversationKv>;
+    /// Which of this computer's two agents this is.
+    fn me(&self) -> LeaseHolder;
     /// Hand `response` to every window attached to `cid`; how many took it.
     fn publish(&self, cid: u64, response: InternalServiceResponse) -> usize;
     /// Send a P2P command to `peer` through the account's ILM. `Ok` once ILM has it.

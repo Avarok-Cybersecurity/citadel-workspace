@@ -20,6 +20,7 @@ import { rememberJoin, recallJoin, forgetJoin, browserJoinTokens, type JoinToken
 import { websocketService } from '../websocket-service';
 import { extensionFor, watchKeyChallenges } from '../sign-in/challenge-watch';
 import type { SignInFactors } from '../sign-in/types';
+import { NOT_JOINED_COPY } from './not-joined-copy';
 
 export type Send = (request: Record<string, unknown>, requestId: string) => Promise<void>;
 
@@ -34,14 +35,9 @@ const TOKEN_REFUSED: string = 'session token is not valid any more';
 /** Longer than the agent waits for the server's answer (kernel/sign_in/proof.rs SERVER_ANSWER). */
 const PROOF_TIMEOUT_MS: number = 30000;
 
-/**
- * Agents before 0.15.21 compared the password with the one that opened the session, and said
- * this too where a security key opened it and there was none to compare: not a wrong password.
- */
+/** How agents before 0.15.21 refuse a join (not-joined-copy.ts says why that is not a wrong password). */
 const OLD_AGENT_REFUSAL: string = 'password does not match this session';
-export const NOT_JOINED_COPY: string =
-  'That password could not be used to open the account in this window. If it is right, the account was opened with a ' +
-  'security key: sign out in the window where it is open, then sign in here.';
+export { NOT_JOINED_COPY };
 
 /** What proves a window may join: the sign-in form's factors, without the human check. */
 export type JoinProof = Pick<SignInFactors, 'password' | 'securityKey'>;
@@ -89,6 +85,20 @@ export async function joinWithProof(deps: AttachDeps, cid: bigint, proof: JoinPr
     return joined.role;
   } finally {
     unwatch();
+  }
+}
+
+/**
+ * After this window opened the account with `password`, earn the token a join would, so that once
+ * the account is moved to another window this one comes back with one click. The agent checks the
+ * password against the one the session was opened with; no key is offered, so none is asked for.
+ * The sign-in has already succeeded: where the agent says no, this window simply has no token.
+ */
+export async function earnOpenerToken(deps: AttachDeps, cid: bigint, password: string): Promise<void> {
+  try {
+    await joinWithProof(deps, cid, { password, securityKey: false });
+  } catch (error: unknown) {
+    debugLog('AttachSession', `no session token for ${cid}; moved away, this window will ask for the password`, error);
   }
 }
 

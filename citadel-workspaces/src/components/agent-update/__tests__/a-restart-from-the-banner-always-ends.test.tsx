@@ -49,7 +49,7 @@ describe('restart to update, from the banner', () => {
     oldAgent();
     renderBanner();
     await restart();
-    expect(screen.getByTestId('agent-update-banner')).toHaveTextContent('restarting the agent');
+    expect(screen.getByTestId('agent-update-banner')).toHaveTextContent('Restarting the agent');
     await act(async (): Promise<void> => { await vi.advanceTimersByTimeAsync(RESTART_DEADLINE_MS - 1_000); });
     expect(screen.getByTestId('agent-update-banner')).toHaveAttribute('data-phase', 'restarting');
     await act(async (): Promise<void> => { await vi.advanceTimersByTimeAsync(1_000); });
@@ -57,7 +57,7 @@ describe('restart to update, from the banner', () => {
     const download: HTMLElement = screen.getByTestId('agent-update-failed-download');
     expect(download).toHaveTextContent(`Download ${NEW}`);
     expect(download).toHaveAttribute('href', `${RELEASE}download/agent-v${NEW}/Citadel-Agent.dmg`);
-    expect(screen.queryByText('restarting the agent', { exact: false })).toBeNull();
+    expect(screen.queryByText('Restarting the agent', { exact: false })).toBeNull();
   });
 
   it('that returns with the new version shows the update', async () => {

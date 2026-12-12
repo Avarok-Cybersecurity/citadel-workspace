@@ -1,5 +1,5 @@
 import { strict as assert } from 'node:assert';
-import { choose, home, onPage, settled } from './calendar-home-probe.mjs';
+import { choose, home, onPage, settled, startTask } from './calendar-home-probe.mjs';
 
 /**
  * The Calendar's finer points, in a real engine (scenario `calendar-home`): Find a time's step 4
@@ -11,7 +11,7 @@ import { choose, home, onPage, settled } from './calendar-home-probe.mjs';
 
 /** Into Find a time's step 3 with bob asked. */
 async function toLength(page) {
-  await page.getByTestId('calendar-guide-tile-find').click();
+  await startTask(page, 'find');
   await page.getByTestId('calendar-guide-person-bob').click();
   await page.getByTestId('calendar-guide-next').click();
   await onPage(page, 'find.length', 'Step 2 of 5');
@@ -79,7 +79,6 @@ async function aCustomLengthIsSetByKeyboard({ page, url, viewport }) {
 }
 
 async function toWeek(page) {
-  await page.getByTestId('calendar-guide-minimise').click();
   await page.getByRole('button', { name: 'Week', exact: true }).click();
   await page.getByTestId('calendar-day-hours').first().waitFor({ state: 'visible' });
   await settled(page);

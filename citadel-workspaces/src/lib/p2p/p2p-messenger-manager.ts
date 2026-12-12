@@ -11,6 +11,7 @@
  */
 
 import type { MessagingLayer } from '@/types/messaging-layer';
+import type { P2PCommand } from '@/types/p2p-commands';
 import { notifyEach } from '@/lib/notify-listeners';
 import { markP2PMessageHandlerAttached } from './p2p-handler-ready';
 import { editThroughAgent, deleteThroughAgent, reactThroughAgent, markReadThroughAgent } from '../agent-conversations/agent-actions';
@@ -20,6 +21,7 @@ import { websocketService } from '../websocket-service';
 import { notificationService, type Notification as AppNotification } from '../notification-service';
 import { EventListenerManager } from '../utils/event-listener-manager';
 import type { InternalServiceResponse } from 'citadel-workspace-client-ts';
+import type { EarlierMessages } from 'citadel-internal-service-wasm-client';
 import type { P2PMessage, P2PConversation, PeerPresence } from './p2p-types';
 import { messagePaginationStore } from './message-pagination-store';
 import { PresenceManager } from './presence-manager';
@@ -168,6 +170,7 @@ export class P2PMessengerManager extends EventListenerManager {
   // ===== Public API: Messaging =====
   public async sendMessage(recipient_cid: bigint, content: string, options?: SendMessageOptions): Promise<P2PMessage> { return this.messageSender.sendMessage(recipient_cid, content, options); }
   public async resendMessage(peerCid: bigint, messageId: string): Promise<void> { return this.messageSender.resendMessage(peerCid, messageId); }
+  public async sendP2PCommand(peerCid: bigint, command: P2PCommand): Promise<void> { return this.messageSender.sendP2PCommand(peerCid, command); }
   public async sendRawMessage(recipient_cid: bigint, layer: MessagingLayer): Promise<void> { return this.messageSender.sendRawMessage(recipient_cid, layer); }
   // The agent writes the account's conversations and tells every window (agent-actions.ts).
   public async editMessage(peerCid: bigint, messageId: string, contents: string): Promise<void> { return editThroughAgent(this.agent, peerCid, messageId, contents); }
@@ -194,6 +197,7 @@ export class P2PMessengerManager extends EventListenerManager {
   public async clearConversationHistory(peerCid: bigint): Promise<void> { return clearConversationHistory(this.conversationManager, peerCid); }
   public async loadMessagePage(peerCid: bigint, pageNumber: number): Promise<MessagePage | null> { return messagePaginationStore.loadMessagePage(peerCid, pageNumber); }
   public async loadLatestMessages(peerCid: bigint): Promise<P2PMessage[]> { return messagePaginationStore.loadLatestMessages(peerCid); }
+  public earlierMessages(peerCid: bigint): Promise<EarlierMessages> { return messagePaginationStore.earlierMessages(peerCid); }
   public async getConversationMetadata(peerCid: bigint): Promise<ConversationMetadata | null> { return messagePaginationStore.loadMetadata(peerCid); }
 
   // ===== Public API: Event Listeners =====

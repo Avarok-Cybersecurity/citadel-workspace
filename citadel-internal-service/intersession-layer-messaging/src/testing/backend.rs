@@ -85,6 +85,19 @@ impl<M: MessageMetadata> InMemoryBackend<M> {
         self.key_value_store.read().await.get(key).cloned()
     }
 
+    /// Another store that holds what this one does now, and nothing after.
+    pub async fn copy(&self) -> Self
+    where
+        M: Clone,
+    {
+        Self {
+            outbound: Arc::new(RwLock::new(self.outbound.read().await.clone())),
+            inbound: Arc::new(RwLock::new(self.inbound.read().await.clone())),
+            key_value_store: Arc::new(RwLock::new(self.key_value_store.read().await.clone())),
+            ..Self::new()
+        }
+    }
+
     async fn insert(mailbox: &Mailbox<M>, key: (M::PeerId, M::MessageId), message: M) {
         let stamped = (message, platform_timestamp_millis());
         if mailbox.write().await.insert(key, stamped).is_some() {

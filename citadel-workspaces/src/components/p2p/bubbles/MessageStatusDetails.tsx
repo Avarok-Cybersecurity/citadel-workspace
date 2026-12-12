@@ -4,6 +4,7 @@ import { interactive } from '@/lib/a11y';
 import { formatPreciseDateTime } from '@/lib/format-time';
 import { receiptSummary } from '@/lib/chat/transport/read-receipts';
 import { NOT_DELIVERED_LABEL, SENT_LABEL } from '@/lib/chat/transport/delivery-wait';
+import { SeenByNames } from '@/components/chat/seen-by/SeenByNames';
 
 interface MessageStatusDetailsProps {
   message: PaneMessage;
@@ -95,7 +96,7 @@ export function MessageStatusDetails({ message, isOwn, overdue }: MessageStatusD
   return (
     <div className="space-y-1 text-xs min-w-[200px]">
       <div className="font-semibold text-foreground border-b border-border pb-1 mb-2">
-        Message Details
+        Message details
       </div>
       {isOwn && (
         <Row
@@ -125,9 +126,7 @@ export function MessageStatusDetails({ message, isOwn, overdue }: MessageStatusD
         <>
           <p className="pt-1 text-muted-foreground" data-testid="message-receipt-summary">{receiptSummary(message.receipt)}</p>
           {message.receipt.seenBy.length > 0 && (
-            <ul className="text-foreground" aria-label="Seen by" data-testid="message-seen-by">
-              {message.receipt.seenBy.map((name: string, i: number): JSX.Element => <li key={`${i}:${name}`} className="truncate">{name}</li>)}
-            </ul>
+            <SeenByNames names={message.receipt.seenBy} />
           )}
         </>
       )}

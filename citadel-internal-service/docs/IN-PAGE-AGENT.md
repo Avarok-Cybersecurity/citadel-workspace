@@ -42,8 +42,7 @@ That now goes through one seam, `citadel-internal-service/src/rt.rs`:
 | timers (`time::*`, `timeout_at`) | tokio | wasmtimer, via `citadel_io::time` |
 | wall clock | `std::time` | `web_time` (std panics on wasm32) |
 | `lookup_host` | tokio DNS | IP literals only; a name is reached as a `wss://` URL, which the browser resolves |
-| `fs::{read, remove_*}` | tokio fs | `Unsupported` ("the in-page agent has no filesystem") |
-| `fs::path_source` | the path (SDK opens it) | a source whose open fails |
+| `fs::{read, remove_*}` by host path | tokio fs | `Unsupported`; received files and staged uploads go through kernel/files instead (see Files) |
 
 About 100 files changed mechanically, from `tokio::{spawn,time}` / `std::time` to these.
 Nothing else in a handler changed. `agent_node::configure` is now the single source of the
@@ -78,7 +77,7 @@ wasm-pack build citadel-internal-service-wasm-agent --target web --release
 | Network monitor (`if-watch`, supervisor `NetworkWatch`) | the page forwards `online`/`offline`, `navigator.connection` `change` and the page shown again as `network_hint` messages (typescript-client `network-signals.ts`); the supervisor watches them through `NetworkHints` (`with_network_hints`), so its watch always opens | none |
 | Account store (SDK filesystem backend) | SDK `BackendType::Opfs` or `IndexedDb` (see Storage); `in_memory` for a session nothing should outlive | none |
 | Agent's own on-disk records: RE-VFS vault, peer key pins | `kernel/browser_records.rs`, beside the accounts in the same store | none |
-| Browser upload staging | `rt::fs` returns `Unsupported`; uploads by path fail cleanly | an OPFS staging area |
+| Browser upload staging, received files | `kernel/files`: the same rules over the browser store (see Files) | none |
 | Process spawning: updater, `updates_handoff`, app host ports | not compiled; `updates_in_page.rs` never fires, and `UpdateGetStatus` reports "updated with the page that serves it" | none: the deploy is the update |
 | App egress (`apps/net/system`) and well-known identity fetch (`HttpsWellKnownFetch`) | not compiled | browser `fetch` behind the existing traits |
 | `wss://` URL endpoints in Register/Recover | dialled by the browser (SDK `WasmIO::connect_endpoint`); `required` refuses `ws://` | none |
@@ -139,6 +138,26 @@ same things in the browser, so a reload, a closed tab or a killed PWA reopens si
   `requestPersistentStorage` asks for it. Call that only on a user's decision, such as "keep me
   signed in on this device", because some browsers prompt or grant only on a gesture. The answer
   `may_be_evicted` is the UI's cue to say the device may clear the account.
+
+### Files
+
+The in-page agent sends, receives and holds files as the installed one does, through the same
+request handlers: `kernel/files` has one trait, `AgentFiles`, kept by host.rs on a disk and by
+store.rs in the browser store. The SDK stores what arrives through its `FileStore`, over either.
+
+- Files go a chunk at a time, in and out: a page stages an upload with `StageUploadChunk` and
+  reads a received file with `ReadPulledFileChunk`, so no file has to fit in memory.
+- Room is asked for before a file is begun (`navigator.storage.estimate()`), counting what other
+  files have been promised; a file there is no room for is refused in words.
+- An interrupted transfer starts again; nothing of it is kept.
+- A received file never replaces another: the second "photo.png" is "photo (1).png".
+- Files are kept in the clear, as the account files beside them are. Everything goes through
+  `BackendType::file_store()`, which is where sealing would be added.
+- Deleting an account deletes its files: received (its ledger says which), staged, and held for
+  its peers.
+- What a browser cannot do is open a file in another program or show it in a folder:
+  `ReceivedFileAction` answers `NoFilesystem`, and the page offers a download.
+- Files follow the accounts to the installed agent: docs/AGENT-HANDOVER.md, "Files".
 
 ### Worker side
 

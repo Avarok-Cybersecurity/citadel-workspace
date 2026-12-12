@@ -59,6 +59,12 @@ const MOVING: Transition = { duration: MOTION_SECONDS.leave, ease: 'circOut', la
 const STILL: Transition = { duration: 0, layout: { duration: 0 } };
 // Arriving finishes with the glide. An inline transition outranks MotionConfig's, so it is only ever set with motion on.
 const ARRIVE: Transition = { duration: MOTION_SECONDS.fade, delay: MOTION_SECONDS.layout - MOTION_SECONDS.fade, ease: 'easeIn' };
+/**
+ * The stack's tint, when a stack appears whole (from Home, where there is none): the same fade as MOVING's, begun
+ * three frames late. The box takes those frames to reach its height as its rows arrive, and a tint already
+ * showing was seen at one size and, a frame later, at another. Only ever used with motion on, as ARRIVE is.
+ */
+export const STACK_TINT: Transition = { duration: MOTION_SECONDS.leave, ease: 'circOut', delay: 0.05 };
 // Lite: opacity alone, at the fade's timing; framer's reduced-motion mode drops any transform still asked for.
 const LITE: Transition = { duration: MOTION_SECONDS.fade, ease: 'easeOut', layout: { duration: 0 } };
 const CONFIG: Record<MotionTier, { reducedMotion: 'never' | 'always'; transition: Transition }> = {

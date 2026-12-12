@@ -84,7 +84,7 @@ export function useChatPane(given: ChatTransport, pause: PauseView | null): Chat
   const onShown: (d: ChatDocumentLink) => void = useCallback((d: ChatDocumentLink): void => {
     if (reopenable(d.documentId)) note({ kind: 'document', id: d.documentId, title: d.title });
   }, [note]);
-  const tabs: P2PTabs = useP2PTabs({ documents: transport.documents, currentUserCid: transport.self?.cid, onShown });
+  const tabs: P2PTabs = useP2PTabs({ documents: transport.documents, currentUserCid: transport.self?.cid, onShown, memory: transport.tabMemory });
   const { setMessagesHasUnread } = tabs;
   const dock: DocDock = useDocDock(tabs, dockWidthPreference);
   // Read and unread follow what is on screen: docked beside a document, the conversation is in front.

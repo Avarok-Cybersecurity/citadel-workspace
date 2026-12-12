@@ -77,7 +77,7 @@ describe('what ends the wait after a registration is submitted', () => {
     expect(at).toBe(1_200);
   });
 
-  it('the Initialize Workspace modal', async () => {
+  it('the Initialize workspace modal', async () => {
     const { outcome } = await settle(scriptedPage({ appearsAt: { 'input#masterPassword': 900 } }), noToast());
     expect(outcome).toBe('initialise-workspace');
   });

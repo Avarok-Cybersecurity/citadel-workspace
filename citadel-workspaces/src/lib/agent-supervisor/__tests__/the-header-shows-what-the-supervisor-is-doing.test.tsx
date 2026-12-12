@@ -32,7 +32,7 @@ const agent: FakeAgent = new FakeAgent();
 
 function Harness({ connected }: { connected: boolean }): JSX.Element {
   return (
-    <P2PChatHeader recent={null} onBack={null}
+    <P2PChatHeader onBack={null}
       peerName="ada" peerUsername="ada" peerPresence={{ status: MessagingLayerType.Online, lastUpdate: 0 }} peerTyping={false}
       isConnected={connected} isRegistered paused={false}
       connectionRoute={useConnectionRoute(OURS, PEER)} supervisor={useSupervisorState(OURS, PEER)}

@@ -130,7 +130,7 @@ export function LiveDocumentModal({
             disabled={!title.trim() || app === null || isCreating}
             className="bg-primary text-primary-foreground"
           >
-            {isCreating ? 'Creating...' : 'Create & Send'}
+            {isCreating ? 'Creating...' : 'Create and send'}
           </Button>
         </DialogFooter>
       </DialogContent>

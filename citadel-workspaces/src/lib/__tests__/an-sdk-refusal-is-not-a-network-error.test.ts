@@ -25,7 +25,7 @@ describe('an SDK refusal is not a network error', () => {
   });
 
   it('is not titled a network error', () => {
-    expect(getErrorTitle(new Error(CONNECT_FAILURE))).not.toBe('Network Error');
+    expect(getErrorTitle(new Error(CONNECT_FAILURE))).not.toBe('Network error');
   });
 
   it('unescapes quotes inside the SDK message', () => {

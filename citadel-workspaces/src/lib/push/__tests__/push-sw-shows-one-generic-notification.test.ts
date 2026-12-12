@@ -27,7 +27,7 @@ describe('a wake sealed to this device', () => {
     await sw.fire('push', await sealedFor(sw, FETCH_7));
     expect(sw.shown).toHaveLength(1);
     expect(sw.shown[0].title).toBe('Citadel Workspaces');
-    expect(sw.shown[0].options).toMatchObject({ body: 'New message', tag: 'citadel-wake', renotify: false, data: { notice: 'AYGCAIEH' } });
+    expect(sw.shown[0].options).toMatchObject({ body: 'Something new is waiting', tag: 'citadel-wake', renotify: false, data: { notice: 'AYGCAIEH' } });
   });
 
   it('shows the same text for every notice, under the one tag', async () => {
@@ -35,8 +35,8 @@ describe('a wake sealed to this device', () => {
     await sw.fire('push', await sealedFor(sw, FETCH_7));
     await sw.fire('push', await sealedFor(sw, FETCH_9));
     expect(sw.shown.map((s: Shown) => [s.title, s.options.body, s.options.tag])).toEqual([
-      ['Citadel Workspaces', 'New message', 'citadel-wake'],
-      ['Citadel Workspaces', 'New message', 'citadel-wake'],
+      ['Citadel Workspaces', 'Something new is waiting', 'citadel-wake'],
+      ['Citadel Workspaces', 'Something new is waiting', 'citadel-wake'],
     ]);
   });
 });

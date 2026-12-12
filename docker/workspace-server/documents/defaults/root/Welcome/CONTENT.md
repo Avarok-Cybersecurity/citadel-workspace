@@ -4,8 +4,8 @@
 
 ## Getting Started
 
-1. **Explore Offices** - Use the sidebar to navigate between different offices. Inspired by natural design, each *office* has its own set of *rooms*, just like a physical workplace.
-2. **Join the Discussion** - Click the Chat tab to participate in conversations per office, or per room, or between others.
+1. **Explore** - Use the sidebar to move between spaces. A space can hold more spaces: make one for a team, then others inside it for its projects and topics.
+2. **Join the Discussion** - Click the Chat tab to participate in the conversation in each space.
 3. **Check Announcements** - Stay up to date with the latest news
 
 ## Quick Links

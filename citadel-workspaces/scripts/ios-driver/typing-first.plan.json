@@ -1,0 +1,16 @@
+{
+  "steps": [
+    {"open": "${ORIGIN}/?s=${SCENARIO}&theme=${THEME}"},
+    {"waitFor": "${BOX}", "timeout": 40},
+    {"frames": ["${BOX}", "Send message", "${NAME}", "${LAST}"], "name": "before"},
+    {"shot": "portrait-1-before"},
+    {"tap": "${BOX}"},
+    {"keyboard": "shown"},
+    {"type": "Typed with the keyboard up"},
+    {"frames": ["Typed with the keyboard up", "Send message", "${NAME}", "${LAST}"], "name": "keyboard up", "clearOfKeyboard": ["Typed with the keyboard up", "Send message"], "visible": ["${LAST}"], "below": "${NAME}", "gone": ["Notifications", "${AWAY}", "${AWAY2}"]},
+    {"shot": "portrait-2-typing"},
+    {"keyboard": "hide"},
+    {"frames": ["Send message", "${NAME}", "${LAST}", "Notifications"], "name": "keyboard gone", "sameAs": "before"},
+    {"shot": "portrait-3-closed"}
+  ]
+}

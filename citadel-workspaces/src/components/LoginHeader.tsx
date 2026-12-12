@@ -19,9 +19,9 @@ export function LoginHeader({ notice, onCancel }: { notice: string | undefined; 
         </Button>
         <div>
           <CitadelLogo variant="mark" height={30} className="mb-3" />
-          <h2 className="text-xl font-bold text-foreground">Login to Workspace</h2>
+          <h2 className="text-xl font-bold text-foreground">Sign in</h2>
           <p className="text-sm text-muted-foreground mt-0.5" data-testid={notice === undefined ? undefined : 'login-notice'}>
-            {notice ?? 'Enter your credentials to connect'}
+            {notice ?? 'Enter your username and password for the workspace.'}
           </p>
         </div>
       </div>

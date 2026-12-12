@@ -88,7 +88,7 @@ export type FileActivation = FileActivationOf<FileOpener>;
 
 export function noOpenerNotice(extension: string): string {
   const kind: string = extension === '' ? 'files without an extension' : `.${extension} files`;
-  return `Downloading instead — no app here opens ${kind}`;
+  return `Downloading instead: no app here opens ${kind}`;
 }
 
 export function activationOf<T extends Opener<string>>(openers: OpenersOf<T> | null): FileActivationOf<T> {

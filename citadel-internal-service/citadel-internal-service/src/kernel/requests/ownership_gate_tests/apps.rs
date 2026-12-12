@@ -1,7 +1,8 @@
 //! The apps requests act only for a session the caller is attached to.
-use super::{gate_decision, requires_owned_session, GateDecision};
+use super::{gate_decision, refusal_response, requires_owned_session, GateDecision, REFUSED};
 use citadel_internal_service_types::{
     AppHttpRequest, AppKvNamespace, AppKvOp, AppNetGrant, AppNotice, InternalServiceRequest,
+    InternalServiceResponse, LinkPreviewRefusal,
 };
 use uuid::Uuid;
 
@@ -77,6 +78,12 @@ fn apps_requests(cid: u64) -> Vec<InternalServiceRequest> {
             install_id: "i".into(),
             session: 1,
         },
+        // A site is asked on the account's behalf by its own windows only.
+        InternalServiceRequest::FetchLinkPreview {
+            request_id,
+            cid,
+            url: "https://example.com/".into(),
+        },
         // An account's reminders are set and cancelled by its own windows only.
         InternalServiceRequest::AppNoticePost {
             request_id,
@@ -124,5 +131,24 @@ fn every_apps_request_needs_a_session_the_caller_owns() {
             "{request:?} proceeded for another connection's session"
         );
         assert_eq!(gate_decision(&request, Some(true)), GateDecision::Proceed);
+    }
+}
+
+/// The composer is waiting for a card: it is told there is none, rather than left to time out.
+#[test]
+fn a_refused_link_preview_is_answered_with_its_own_request_id() {
+    let request_id = Uuid::new_v4();
+    let command = InternalServiceRequest::FetchLinkPreview {
+        request_id,
+        cid: 7,
+        url: "https://example.com/".into(),
+    };
+    let answer = refusal_response(&command, Uuid::new_v4(), REFUSED).expect("an answer");
+    match answer.response {
+        InternalServiceResponse::LinkPreviewFailure(f) => assert_eq!(
+            (f.request_id, f.cid, f.refusal),
+            (Some(request_id), 7, LinkPreviewRefusal::Session)
+        ),
+        other => panic!("wrong response shape: {other:?}"),
     }
 }

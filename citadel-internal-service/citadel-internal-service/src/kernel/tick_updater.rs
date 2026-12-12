@@ -62,7 +62,7 @@ pub(crate) fn spawn_tick_updater<R: Ratchet>(
                 if on_pulled.is_some() {
                     if let Some(info) = pulled.observe(&status, web_time::Instant::now()) {
                         if let Some(hook) = on_pulled.take() {
-                            hook(info);
+                            hook(info).await;
                         }
                     }
                 }

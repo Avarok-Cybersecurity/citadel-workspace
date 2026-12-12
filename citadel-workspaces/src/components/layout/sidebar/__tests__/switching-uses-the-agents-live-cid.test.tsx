@@ -69,7 +69,7 @@ describe('switching to another account', () => {
     await openMenu();
     await userEvent.click(await screen.findByText('Bob K'));
     await waitFor(() => expect(switched.map((s) => s.cid)).toEqual([42n]));
-    expect(toasts.map((t) => t.title)).not.toContain('Switch Failed');
+    expect(toasts.map((t) => t.title)).not.toContain('Switch failed');
   });
 
   it('re-reads the stored accounts when the menu opens', async () => {

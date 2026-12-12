@@ -79,18 +79,20 @@ export function ParticipantTile({ participant, stream, isSelf, quality = 'good' 
           // Muting our own tile is not cosmetic: without it the local mic
           // routes straight back out of the speakers.
           muted={isSelf}
-          className="h-full w-full object-cover"
+          // Pinned to the tile's inside edges, not `h-full`: WebKit resolves a percentage height in an
+          // aspect-ratio box against its border box, so the picture stood 2px taller than the room and lost its last 2px.
+          className="absolute inset-0 h-full w-full object-cover"
           aria-label={`${label} video`}
         />
       ) : (
-        <div className="flex h-full w-full items-center justify-center">
+        <div className="absolute inset-0 flex items-center justify-center">
           <MemberAvatar username={participant.username} name={name} className="h-16 w-16 text-lg" />
         </div>
       )}
 
       {quality !== 'good' && (
         <div
-          className="absolute right-1.5 top-1.5 rounded-md bg-background/75 p-1 backdrop-blur-sm"
+          className="absolute right-1.5 top-1.5 rounded-md bg-background/90 p-1 backdrop-blur-sm"
           data-testid={`participant-quality-${participant.cid.toString()}`}
         >
           <QualityIcon quality={quality} />
@@ -101,7 +103,9 @@ export function ParticipantTile({ participant, stream, isSelf, quality = 'good' 
       <div
         className={cn(
           'absolute bottom-1.5 left-1.5 flex max-w-[calc(100%-12px)] items-center gap-1',
-          'rounded-md bg-background/75 px-2 py-0.5 backdrop-blur-sm',
+          // 90, not 75: over a bright picture a thinner plate goes mid-grey, and the mute and
+          // connection marks on it (red, by meaning) fell under the 3:1 a mark needs.
+          'rounded-md bg-background/90 px-2 py-0.5 backdrop-blur-sm',
         )}
       >
         <span className="truncate text-xs text-foreground">{label}</span>
@@ -115,7 +119,7 @@ export function ParticipantTile({ participant, stream, isSelf, quality = 'good' 
         )}
         {!participant.media.audio && (
           <>
-            <MicOff className="h-3 w-3 shrink-0 text-destructive" aria-hidden="true" />
+            <MicOff className="h-3 w-3 shrink-0 text-destructive-emphasis" aria-hidden="true" />
             <span className="sr-only">muted</span>
           </>
         )}
@@ -133,8 +137,8 @@ export function ParticipantTile({ participant, stream, isSelf, quality = 'good' 
 }
 
 function QualityIcon({ quality }: { quality: ConnectionQuality }): JSX.Element {
-  if (quality === 'lost') return <WifiOff className="h-3 w-3 text-destructive" aria-hidden="true" />;
-  if (quality === 'poor') return <SignalLow className="h-3 w-3 text-destructive" aria-hidden="true" />;
+  if (quality === 'lost') return <WifiOff className="h-3 w-3 text-destructive-emphasis" aria-hidden="true" />;
+  if (quality === 'poor') return <SignalLow className="h-3 w-3 text-destructive-emphasis" aria-hidden="true" />;
   return <SignalMedium className="h-3 w-3 text-warning-emphasis" aria-hidden="true" />;
 }
 

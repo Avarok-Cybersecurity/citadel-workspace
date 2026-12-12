@@ -48,6 +48,7 @@ export default function EventPopover({ anchor, onClose, children }: EventPopover
           onOpenAutoFocus={(e: Event): void => e.preventDefault()}
           onCloseAutoFocus={(e: Event): void => { e.preventDefault(); if (anchor.isConnected) anchor.focus(); }}
           data-testid="calendar-event-popover"
+          data-surface="float"
           className="z-overlay max-h-[min(var(--radix-popover-content-available-height),560px)] w-[min(360px,calc(100vw-24px))] overflow-y-auto rounded-2xl border border-border/70 bg-popover p-4 text-popover-foreground shadow-xl outline-none motion-safe:data-[state=open]:animate-in motion-safe:data-[state=open]:fade-in-0 motion-safe:data-[state=open]:zoom-in-95 motion-safe:data-[state=open]:duration-150"
         >
           {children}

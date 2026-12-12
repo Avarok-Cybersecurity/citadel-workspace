@@ -16,6 +16,7 @@ import { ONLINE_STATUS_CACHE_TTL_MS, POLL_INTERVAL_MS } from './constants';
 import { getCurrentCid } from './cid-resolver';
 import { linkAdmitted } from './pause-gate';
 import { supervision } from '../agent-conversations/capabilities';
+import { mayPoll } from '../sessions/moved-away';
 import type { PeerConnectionInfo } from '@/lib/p2p-auto-connect/types';
 import type { PeerInformation } from 'citadel-workspace-client-ts';
 import type { SessionInformation } from 'citadel-workspace-client-ts';
@@ -66,6 +67,7 @@ export function stopBackendPolling(state: AutoConnectState): void {
  * Connections are only removed via explicit PeerDisconnect events.
  */
 export async function refreshFromBackend(state: AutoConnectState, localCid: bigint): Promise<void> {
+  if (!mayPoll(localCid)) return;
   try {
     const localCidBigInt: bigint = ensureBigInt(localCid);
     const sessions: SessionInformation[] = await connectionManager.getActiveSessions();

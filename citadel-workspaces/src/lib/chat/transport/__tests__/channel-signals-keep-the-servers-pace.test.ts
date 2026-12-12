@@ -15,7 +15,7 @@ import type { StatusChange, StatusPort } from '../chat-transport';
 
 function cursorWith(clock: ManualClock, newest: { id: string | null }, receipts: { on: boolean }, writes: string[], fail: { next: boolean }): ReadCursor {
   return readCursor({
-    clock, newest: (): string | null => newest.id, held: (): null => null, sendsReceipts: (): boolean => receipts.on,
+    clock, newest: (): string | null => newest.id, held: (): null => null, sendsReceipts: (): boolean => receipts.on, gapMs: (): number => READ_CURSOR_GAP_MS,
     write: async (upto: string): Promise<void> => {
       writes.push(upto);
       if (fail.next) { fail.next = false; throw new Error('Read receipts are kept at most once a second'); }

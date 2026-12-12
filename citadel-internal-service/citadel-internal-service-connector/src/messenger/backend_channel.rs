@@ -8,7 +8,7 @@
 use crate::messenger::WrappedMessage;
 use async_trait::async_trait;
 use citadel_internal_service_types::{InternalServiceRequest, InternalServiceResponse};
-use intersession_layer_messaging::BackendError;
+use intersession_layer_messaging::{BackendError, QueueKind};
 use uuid::Uuid;
 
 /// Answers one LocalDB (or Batched) request.
@@ -22,4 +22,8 @@ pub trait BackendChannel: Clone + Send + Sync + 'static {
         request: InternalServiceRequest,
         request_id: Uuid,
     ) -> Result<InternalServiceResponse, BackendError<WrappedMessage>>;
+
+    /// A row of account `cid`'s `queue` could not be read and was set aside, message and all
+    /// (backend/rows.rs). `peer_cid` is the account it was to or from, when its key says.
+    fn set_aside(&self, cid: u64, queue: QueueKind, peer_cid: Option<u64>);
 }

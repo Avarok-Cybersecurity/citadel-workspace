@@ -12,7 +12,7 @@ import { KEY_POLICY_RECONNECT_NOTE } from '@/lib/sign-in/copy';
 import { outage, type OutageKind } from '@/lib/reconnect/outage';
 
 const OWNER_COPY: { readonly server: string; readonly offline: string; readonly reconnecting: string } = {
-  server: 'The error is on us — please check back soon',
+  server: 'The error is on us. Please check back soon',
   offline: 'You’re offline. Citadel will reconnect automatically when your connection is back.',
   reconnecting: 'Reconnecting to your workspace…',
 };

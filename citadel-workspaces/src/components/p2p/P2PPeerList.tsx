@@ -103,7 +103,7 @@ export function P2PPeerList({ onSelectPeer, selectedPeerCid }: P2PPeerListProps)
         <div className="flex items-center justify-between">
           <h3 className="text-sm font-semibold text-foreground flex items-center gap-2">
             <MessageCircle className="h-4 w-4 text-primary-accent" />
-            Direct Messages
+            Direct messages
           </h3>
           <Button
             variant="ghost"

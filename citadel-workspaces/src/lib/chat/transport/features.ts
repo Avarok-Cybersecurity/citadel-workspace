@@ -23,7 +23,7 @@ export interface StatedFeatures {
   readonly retention: boolean;
   /** The sender's copy appears before the transport confirms it. */
   readonly optimistic: boolean;
-  /** Each message shows who wrote it (a channel), rather than a two-party thread. */
+  /** Each message shows who wrote it; false where every message is the reader's own (the scratchpad). */
   readonly namesSenders: boolean;
   /** The reader's own messages carry sent/delivered/read ticks; false where nobody receives them (the scratchpad). */
   readonly deliveryTicks: boolean;

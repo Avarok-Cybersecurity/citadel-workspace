@@ -30,7 +30,10 @@ export async function theHeaderIsOneRow({ page, url }) {
   const status = await header.locator('h3 + div').evaluate((el) => el.getBoundingClientRect().height);
   assert.ok(status <= 24, `the status takes ${status}px: more than one line`);
   assert.equal(await page.getByTestId('chat-tab-messages').count(), 0, 'a whole row for the one "Messages" tab');
-  assert.ok(await header.getByTestId('chat-recent').isVisible(), 'the Recent menu went with the folded tab row');
+  // Call, video call and one menu at a desktop (checks-direct-chat); Recent is in the composer's "+".
+  assert.equal(await header.getByTestId('chat-recent').count(), 0, 'the Recent menu is a fourth control in the header');
+  // No call can be placed here (no agent), so a phone draws the menu alone and the name has the row; the menu says why.
+  assert.deepEqual(await header.locator('[data-testid="chat-header-actions"] button').evaluateAll((bs) => bs.map((b) => b.getAttribute('aria-label'))), ['More chat actions'], 'a phone draws call buttons that cannot be used');
   assert.ok(await header.getByTestId('chat-back').isVisible(), 'the way back to the conversation list is in the header');
   assert.deepEqual(await page.evaluate(smallTargets, ['[data-testid="p2p-chat-header"]', TAP]), [], 'header targets a finger can hit');
   await page.getByTestId('chat-more-actions').click();
@@ -39,9 +42,33 @@ export async function theHeaderIsOneRow({ page, url }) {
   const rows = await page.getByRole('menuitem').evaluateAll((items) => items.map((i) => [i.textContent.trim(), i.getBoundingClientRect().height]));
   assert.ok(rows.length >= 2, `the menu holds the rest of the actions: ${JSON.stringify(rows)}`);
   for (const [label, height] of rows) assert.ok(height >= TAP - 0.5, `"${label}" is ${height}px tall`);
-  if (await header.getByRole('button', { name: /call/i }).count() > 0) {
-    assert.ok(rows.some(([label]) => label.startsWith('Video call')), `the video call went into the menu: ${JSON.stringify(rows)}`);
+  assert.ok(!rows.some(([label]) => label.startsWith('Video call')), `the video call is a row of the menu, not a control: ${JSON.stringify(rows)}`);
+  await page.keyboard.press('Escape');
+  await page.getByTestId('composer-add').click();
+  await page.getByTestId('chat-recent').waitFor({ state: 'visible' });
+  await page.keyboard.press('Escape');
+}
+
+/**
+ * A direct chat with the keyboard up, as iOS raises it: the message box sits on the keyboard and the
+ * not-connected notice's button stays in sight. (What steps aside while typing: checks-typing-first.)
+ */
+export async function aDirectChatRidesTheKeyboard({ page, url }) {
+  await page.goto(url('app-dm'));
+  await page.locator(COMPOSER).waitFor({ state: 'visible' });
+  await page.locator('[data-testid="p2p-connect-banner"][data-stage="offer"]').waitFor({ timeout: 10000 });
+  const inner = await page.evaluate(() => window.innerHeight);
+  const keyboard = 340;
+  const pan = 300;
+  await page.locator(COMPOSER).focus();
+  await page.evaluate(([h, top]) => window.__keyboard(h, top), [inner - keyboard, pan]);
+  await frames(page);
+  const visible = { top: pan, bottom: pan + inner - keyboard };
+  for (const [what, selector] of [['the message box', COMPOSER], ['Send', '[data-testid="chat-composer"] button[type="submit"]'], ['"Send connect request"', '[data-testid="p2p-connect-request"]'], ['the header', '[data-testid="p2p-chat-header"]']]) {
+    const box = await rect(page, selector);
+    assert.ok(box.height > 0 && box.top >= visible.top - 1 && box.bottom <= visible.bottom + 1, `with the keyboard up, ${what} (${Math.round(box.top)}..${Math.round(box.bottom)}) is outside what is visible (${visible.top}..${visible.bottom})`);
   }
+  await page.evaluate(() => window.__keyboard(null, 0));
 }
 
 export async function theComposerIsOneLineAndGrows({ page, url }) {
@@ -52,9 +79,15 @@ export async function theComposerIsOneLineAndGrows({ page, url }) {
   assert.ok(rest <= 48, `the composer rests at ${rest}px; one line is at most 48`);
   assert.deepEqual(await page.evaluate(smallTargets, ['[data-testid="chat-composer"]', TAP]), [], 'composer targets a finger can hit');
   const formats = page.getByTestId('message-type-markdown');
-  assert.equal(await formats.isVisible(), false, 'the formats bar takes a row before it is asked for');
-  await page.getByTestId('composer-formats-toggle').click();
-  assert.ok(await formats.isVisible(), 'the formats toggle opens the formats bar');
+  assert.equal(await formats.isVisible(), false, 'the formats take room before they are asked for');
+  // One "+" for a file, the formats and what was opened here; the format in use shows on the button.
+  await page.getByTestId('composer-add').click();
+  await formats.waitFor({ state: 'visible' });
+  assert.deepEqual(await page.evaluate(smallTargets, ['[role="menu"]', TAP]), [], 'the rows of the "+" menu are targets a finger can hit');
+  await formats.click();
+  assert.equal(await page.getByTestId('composer-add').getAttribute('data-format'), 'markdown', 'the "+" does not show that Markdown is on');
+  await page.getByTestId('composer-add').click();
+  await page.getByTestId('message-type-text').click();
   await box.fill(Array.from({ length: 12 }, (_, i) => `line ${i}`).join('\n'));
   const grown = (await box.boundingBox()).height;
   assert.ok(grown > rest + 20 && grown <= 164, `twelve lines grow it to ${grown}px (from ${rest}, capped at 160)`);
@@ -80,7 +113,6 @@ export async function theShellRidesTheKeyboard({ page, url }) {
   const near = (a, b, what) => assert.ok(Math.abs(a - b) <= 1, `${what}: ${a} where ${b} was expected`);
   near(open.shell.top, pan, 'the shell sits at the panned viewport');
   near(open.shell.height, inner - keyboard, 'the shell is the visible height');
-  near(open.bar.top, pan, 'the top bar stays on screen');
   near(open.composer.bottom, pan + inner - keyboard, 'the composer sits directly on the keyboard');
   assert.ok(open.log.height > 60, `the message list keeps ${open.log.height}px`);
   // The list re-pins to its newest message once its new size is laid out (use-stick-to-bottom).
@@ -175,4 +207,4 @@ export async function messageActionsOpenByTouch({ page, url, touch }) {
   assert.ok(await menu.getByRole('menuitem', { name: 'Copy text' }).isVisible(), 'a long press opens the message menu, with Copy');
 }
 
-export const MOBILE_CHAT_CHECKS = { theHeaderIsOneRow, theComposerIsOneLineAndGrows, theShellRidesTheKeyboard, messageActionsOpenByTouch, theSendDialogFitsAPhone };
+export const MOBILE_CHAT_CHECKS = { theHeaderIsOneRow, theComposerIsOneLineAndGrows, theShellRidesTheKeyboard, aDirectChatRidesTheKeyboard, messageActionsOpenByTouch, theSendDialogFitsAPhone };

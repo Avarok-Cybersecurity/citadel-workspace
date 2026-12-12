@@ -10,8 +10,11 @@ import WorkspaceService from '@/lib/workspace-service';
 import { Loader2 } from 'lucide-react';
 import { debugLog } from '@/lib/debug-config';
 import type { DomainNode } from '@/components/layout/sidebar/tree-node-types';
+import { adminLevel } from '../admin-level';
+import { midSentence } from '@/lib/level-text';
 
 export function GeneralTab({ entityType, entityId, onClose: _onClose }: AdminTabProps): JSX.Element {
+  const level: string = midSentence(adminLevel(entityType).label);
   const { state } = useWorkspace();
   const { toast } = useToast();
   const [name, setName] = useState('');
@@ -109,7 +112,7 @@ export function GeneralTab({ entityType, entityId, onClose: _onClose }: AdminTab
 
       toast({
         title: 'Success',
-        description: `${entityType.charAt(0).toUpperCase() + entityType.slice(1)} updated successfully`,
+        description: `${adminLevel(entityType).label} updated successfully`,
         variant: 'success',
       });
 
@@ -120,7 +123,7 @@ export function GeneralTab({ entityType, entityId, onClose: _onClose }: AdminTab
       debugLog('GeneralTab', 'Failed to update entity:', error);
       toast({
         title: 'Error',
-        description: `Failed to update ${entityType}. Please try again.`,
+        description: `Failed to update this ${level}. Please try again.`,
         variant: 'destructive',
       });
     } finally {
@@ -151,7 +154,7 @@ export function GeneralTab({ entityType, entityId, onClose: _onClose }: AdminTab
           id="entity-name"
           value={name}
           onChange={(e) => setName(e.target.value)}
-          placeholder={`Enter ${entityType} name`}
+          placeholder={`Enter ${level} name`}
           className="bg-card border-surface text-foreground placeholder:text-muted-foreground"
           maxLength={100}
           data-testid="general-name-input"
@@ -167,7 +170,7 @@ export function GeneralTab({ entityType, entityId, onClose: _onClose }: AdminTab
           id="entity-description"
           value={description}
           onChange={(e) => setDescription(e.target.value)}
-          placeholder={`Enter ${entityType} description (optional)`}
+          placeholder={`Enter ${level} description (optional)`}
           className="bg-card border-surface text-foreground placeholder:text-muted-foreground min-h-[100px]"
           maxLength={500}
           data-testid="general-description-input"
@@ -197,7 +200,7 @@ export function GeneralTab({ entityType, entityId, onClose: _onClose }: AdminTab
               Saving...
             </>
           ) : (
-            'Save Changes'
+            'Save changes'
           )}
         </Button>
       </div>

@@ -22,7 +22,7 @@ import { adminDialog, openAdminPanel, activateAdminTab } from '../lib/index.js';
 adminMemberTest('the last administrator cannot be demoted or removed', async ({ admin, member }) => {
     adminMemberTest.setTimeout(300_000);
 
-    expect(await openAdminPanel(admin.page), 'the admin should be able to open Admin Settings').toBe(true);
+    expect(await openAdminPanel(admin.page), 'the admin should be able to open Admin settings').toBe(true);
     expect(await activateAdminTab(admin.page, 'members'), 'the Members tab should render').toBe(true);
 
     const dialog = adminDialog(admin.page);

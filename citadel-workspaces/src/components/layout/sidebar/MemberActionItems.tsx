@@ -51,11 +51,11 @@ export function MemberActionItems({
         </>
       )}
       <DropdownMenuItem disabled={blocks.managePermissions !== null} onClick={onManagePermissions}>
-        <Shield className="h-4 w-4 mr-2" aria-hidden="true" />Manage Permissions
+        <Shield className="h-4 w-4 mr-2" aria-hidden="true" />Manage permissions
       </DropdownMenuItem>
-      <DropdownMenuItem disabled={blocks.changeRole !== null} onClick={onEditMember}>Change Role</DropdownMenuItem>
+      <DropdownMenuItem disabled={blocks.changeRole !== null} onClick={onEditMember}>Change role</DropdownMenuItem>
       <DropdownMenuItem disabled={blocks.remove !== null} onClick={onRemoveMember} className="text-destructive-emphasis">
-        Remove Member
+        Remove member
       </DropdownMenuItem>
       {reasons.length > 0 && (
         <>

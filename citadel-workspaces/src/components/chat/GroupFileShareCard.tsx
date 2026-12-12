@@ -23,7 +23,7 @@ const STATUS_LABEL: Record<MemberDeliveryStatus, string> = {
 
 function rowText(row: MemberDeliveryRow): string {
   const label: string = STATUS_LABEL[row.status];
-  return row.reason ? `${label} — ${row.reason}` : label;
+  return row.reason ? `${label} (${row.reason})` : label;
 }
 
 function DeliveryList({ deliveries }: { deliveries: readonly MemberDelivery[] }): JSX.Element {

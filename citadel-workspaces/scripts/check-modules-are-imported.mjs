@@ -66,7 +66,8 @@ for (const file of [...all, ...CONFIG_IMPORTERS]) {
   // And `new URL('./x.ts', import.meta.url)`, which is how Vite reaches a Web Worker's entry
   // (`new Worker(new URL(...), { type: 'module' })`): the worker module is bundled from it.
   for (const m of source.matchAll(/from\s+['"]([^'"]+)['"]|import\s*\(\s*['"]([^'"]+)['"]|import\s+['"]([^'"]+)['"]|new\s+URL\(\s*['"]([^'"]+)['"]\s*,\s*import\.meta\.url/g)) {
-    const spec = m[1] ?? m[2] ?? m[3] ?? m[4];
+    // Vite's suffixes (`./x.worklet.ts?worker&url`) ask for a form of the module they name.
+    const spec = (m[1] ?? m[2] ?? m[3] ?? m[4])?.split('?')[0];
     if (!spec) continue;
     let base = null;
     if (spec.startsWith('@/')) base = join(SRC, spec.slice(2));

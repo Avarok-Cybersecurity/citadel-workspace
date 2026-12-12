@@ -2,7 +2,7 @@
 //! the UI is built against these field names.
 
 use crate::{
-    InternalServiceRequest, InternalServiceResponse, ReceivedFileActionFailure,
+    InternalServiceRequest, InternalServiceResponse, ObjectId, ReceivedFileActionFailure,
     ReceivedFileActionKind, ReceivedFileActionSuccess, ReceivedFileRefusal,
 };
 use serde_json::{json, Value};
@@ -23,6 +23,7 @@ fn the_request_is_read_from_the_page_s_shape() {
         peer_cid,
         virtual_directory,
         action,
+        object_id: _,
     } = &request
     else {
         panic!("not a ReceivedFileAction: {request:?}")
@@ -103,5 +104,25 @@ fn every_refusal_has_its_name_on_the_wire() {
     ];
     for (refusal, name) in names {
         assert_eq!(serde_json::to_value(refusal).unwrap(), json!(name));
+    }
+}
+
+const WIRE: &str = r#"{"ReceivedFileAction":{"request_id":"00000000-0000-0000-0000-000000000000","cid":7,"peer_cid":9,"virtual_directory":"/t/9/a.pdf","action":"Open"}}"#;
+
+/// Its number is larger than a JavaScript one, so it is read from text, as it arrives.
+#[test]
+fn the_page_may_say_which_transfer_brought_the_file() {
+    let id = u128::MAX;
+    let named = WIRE.replace("}}", &format!(r#","object_id":{id}}}}}"#));
+    for (wire, expected) in [(WIRE.to_string(), None), (named, Some(ObjectId(id)))] {
+        let request: InternalServiceRequest = serde_json::from_str(&wire).unwrap();
+        let InternalServiceRequest::ReceivedFileAction { object_id, .. } = &request else {
+            panic!("not a ReceivedFileAction: {request:?}")
+        };
+        assert_eq!(*object_id, expected);
+        // Not every transport names fields, so what is not known is still sent.
+        let sent = bincode2::serialize(&request).unwrap();
+        let received: InternalServiceRequest = bincode2::deserialize(&sent).unwrap();
+        assert_eq!(format!("{received:?}"), format!("{request:?}"));
     }
 }

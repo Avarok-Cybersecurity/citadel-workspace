@@ -13,9 +13,9 @@
 import { useMemo, useState } from 'react';
 import { AvatarGroup, type AvatarGroupPerson } from '@/components/shared/avatar-group/AvatarGroup';
 import { NodeMembersDialog } from '@/components/member/NodeMembersDialog';
-import { nodeMembersLabel } from '@/components/layout/sidebar/members-section-label';
-import { useWorkspace } from '@/contexts/WorkspaceContext';
+import { MEMBERS_LABEL } from '@/components/layout/sidebar/members-section-label';
 import { isMemberOnline } from '@/lib/presence';
+import { useIsMobile } from '@/hooks/use-mobile';
 import { NODE_GROUP_SIZE } from './top-bar-room';
 import type { DomainMembers } from '@/hooks/use-domain-members';
 import type { WorkspaceMember } from '@/types/workspace-entities';
@@ -24,6 +24,9 @@ import type { WorkspaceMember } from '@/types/workspace-entities';
 export function rosterHasGroup(roster: DomainMembers): boolean {
   return !roster.isLoadingMembers && !roster.membersUnavailable && !roster.membersHidden && roster.members.length > 0;
 }
+
+/** Room for the count and its 44px touch target, and for no pair of faces. */
+const PHONE_COUNT_PX: number = 44;
 
 interface NodeMemberGroupProps {
   /** The node on screen; null is the workspace itself. */
@@ -34,8 +37,9 @@ interface NodeMemberGroupProps {
 }
 
 export function NodeMemberGroup({ nodeId, roster, availablePx }: NodeMemberGroupProps): JSX.Element | null {
-  const { state } = useWorkspace();
   const [open, setOpen] = useState(false);
+  // On a phone the group is its count, whatever room the bar has: the room is the name's (owner, 2026-12).
+  const phone: boolean = useIsMobile();
   const people: readonly AvatarGroupPerson[] = useMemo(
     (): AvatarGroupPerson[] => roster.members.map((m: WorkspaceMember): AvatarGroupPerson => ({
       username: m.username, name: m.displayName || m.username, online: isMemberOnline(m.username),
@@ -57,10 +61,10 @@ export function NodeMemberGroup({ nodeId, roster, availablePx }: NodeMemberGroup
         surface="card"
         presence
         noun={{ one: 'member', many: 'members' }}
-        availablePx={availablePx}
+        availablePx={phone ? Math.min(availablePx, PHONE_COUNT_PX) : availablePx}
         onOpen={() => setOpen(true)}
       />
-      <NodeMembersDialog open={open} onOpenChange={setOpen} nodeId={nodeId} people={{ members: roster.members }} title={nodeMembersLabel(nodeId === null ? undefined : state.nodes[nodeId])} />
+      <NodeMembersDialog open={open} onOpenChange={setOpen} nodeId={nodeId} people={{ members: roster.members }} title={MEMBERS_LABEL} />
     </>
   );
 }

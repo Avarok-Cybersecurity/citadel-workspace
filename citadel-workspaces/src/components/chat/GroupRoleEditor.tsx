@@ -87,7 +87,7 @@ export function GroupRoleEditor({
       <DialogContent className="sm:max-w-[450px] bg-background border-border text-foreground max-h-[calc(var(--app-height,100dvh)*0.9)] overflow-y-auto">
         <DialogHeader>
           <DialogTitle className="text-foreground">
-            {role ? `Edit Role: ${role.name}` : 'Create New Role'}
+            {role ? `Edit role: ${role.name}` : 'Create new role'}
           </DialogTitle>
           <DialogDescription className="text-muted-foreground">
             {isBuiltIn
@@ -100,7 +100,7 @@ export function GroupRoleEditor({
           {/* Name */}
           <div className="space-y-2">
             <Label htmlFor="roleName" className="text-sm text-foreground/80">
-              Role Name
+              Role name
             </Label>
             <Input
               id="roleName"
@@ -188,7 +188,7 @@ export function GroupRoleEditor({
           {/* Default Role Toggle */}
           <div className="flex items-center justify-between p-2 rounded hover:bg-surface">
             <div>
-              <Label htmlFor="default-role" className="text-sm text-foreground">Set as Default Role</Label>
+              <Label htmlFor="default-role" className="text-sm text-foreground">Set as default role</Label>
               <p className="text-xs text-muted-foreground">
                 New members will be assigned this role when they join
               </p>
@@ -216,7 +216,7 @@ export function GroupRoleEditor({
             disabled={!canSave}
             className="bg-primary text-primary-foreground"
           >
-            {isEditing ? 'Save Changes' : 'Create Role'}
+            {isEditing ? 'Save changes' : 'Create role'}
           </Button>
         </DialogFooter>
       </DialogContent>

@@ -15,10 +15,12 @@ export type ChannelSignal =
   | { readonly kind: 'typing'; readonly member: string };
 
 export interface ChannelSignals {
-  /** Member username to the last message they have read. */
+  /** Member username to the last message they have read, in the order they last moved. */
   cursors(groupId: string): ReadonlyMap<string, string>;
   replaceCursors(groupId: string, cursors: readonly GroupReadCursor[]): void;
   moveCursor(groupId: string, cursor: GroupReadCursor): void;
+  /** A member took their position back (a peer group's reader who stopped sending receipts). */
+  withdrawCursor(groupId: string, member: string): void;
   typing(groupId: string, member: string): void;
   subscribe(groupId: string, listener: (signal: ChannelSignal) => void): () => void;
 }
@@ -41,8 +43,18 @@ export function createChannelSignals(): ChannelSignals {
     moveCursor: (groupId: string, cursor: GroupReadCursor): void => {
       const held: Map<string, string> = new Map(cursors.get(groupId) ?? EMPTY);
       if (held.get(cursor.member) === cursor.upto_message_id) return; // a redelivery
+      // Re-inserted, so the map lists members in the order they last moved (seen-by-placement).
+      held.delete(cursor.member);
       held.set(cursor.member, cursor.upto_message_id);
       cursors.set(groupId, held);
+      emit(groupId, { kind: 'cursors' });
+    },
+    withdrawCursor: (groupId: string, member: string): void => {
+      const held: ReadonlyMap<string, string> = cursors.get(groupId) ?? EMPTY;
+      if (!held.has(member)) return;
+      const next: Map<string, string> = new Map(held);
+      next.delete(member);
+      cursors.set(groupId, next);
       emit(groupId, { kind: 'cursors' });
     },
     typing: (groupId: string, member: string): void => emit(groupId, { kind: 'typing', member }),

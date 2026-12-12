@@ -46,10 +46,12 @@ export function BubbleMenuContent({ message, isOwn, actions, reactions, onCloseA
       collisionPadding={8}
       aria-label="Message actions"
       data-testid="bubble-menu"
+      // A transparent holder for two cards (the reactions and the actions); the cards are the floating layers.
+      data-surface="none"
       className="flex w-[236px] flex-col gap-2 overflow-visible border-0 bg-transparent p-0 shadow-none"
     >
       {reactions && <ReactionBar binding={reactions} expanded={expanded} onExpand={(): void => setExpanded(true)} />}
-      <div className="rounded-2xl border border-border bg-popover p-1 text-popover-foreground shadow-lg">
+      <div data-surface="float" className="rounded-2xl border border-border bg-popover p-1 text-popover-foreground shadow-lg">
         {onReply && (
           <ContextMenuItem onSelect={onReply} className={ROW}>
             <Reply className="h-4 w-4" aria-hidden="true" />Reply

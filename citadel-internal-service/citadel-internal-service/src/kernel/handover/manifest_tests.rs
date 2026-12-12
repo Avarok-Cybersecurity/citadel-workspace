@@ -117,19 +117,37 @@ fn the_same_generation_is_the_same_write_and_is_left_alone() {
 }
 
 #[test]
-fn the_same_generation_is_written_again_when_this_agent_lost_it() {
+fn a_session_kept_in_memory_is_written_again_when_a_restart_lost_it() {
+    let session = AccountRecordKey::KeptSession { cid: 7 };
     let mut manifest = Manifest::default();
-    manifest.written(ALICE, generation(2, 2), digest(Some(b"kept in memory")));
-    let incoming = vec![record(ALICE, 2, 2, b"kept in memory")];
-    let keys: Vec<_> = manifest
-        .newer(&incoming, &stored(&[]))
-        .iter()
-        .map(|r| r.key)
-        .collect();
+    manifest.written(session, generation(2, 2), digest(Some(b"kept in memory")));
+    let incoming = vec![record(session, 2, 2, b"kept in memory")];
     assert_eq!(
-        keys,
-        vec![ALICE],
+        manifest.newer(&incoming, &stored(&[])),
+        vec![&incoming[0]],
         "a restart lost it, so the import restores it"
+    );
+}
+
+#[test]
+fn a_repeated_hand_over_leaves_alone_what_changed_here_since() {
+    let session = AccountRecordKey::KeptSession { cid: 7 };
+    let mut manifest = Manifest::default();
+    manifest.written(ALICE, generation(2, 1), digest(Some(b"as it came")));
+    manifest.written(session, generation(2, 2), digest(Some(b"as it came")));
+    let incoming = vec![
+        record(ALICE, 2, 1, b"as it came"),
+        record(session, 2, 2, b"as it came"),
+    ];
+    let here = stored(&[(ALICE, b"talked since"), (session, b"signed in since")]);
+    assert_eq!(
+        manifest.newer(&incoming, &here),
+        Vec::<&AccountRecord>::new()
+    );
+    assert_eq!(
+        manifest.newer(&incoming[..1], &stored(&[])),
+        Vec::<&AccountRecord>::new(),
+        "an account that is gone was removed here"
     );
 }
 

@@ -54,7 +54,7 @@ export function planAndBillingSlug(inputs: PlanAndBillingInputs): string | undef
 
 const WRONG_CODE: PortalRefusal = { message: "That claim code doesn't own this workspace", retry: true };
 const FREE_PLAN: PortalRefusal = {
-  message: "This workspace is on the Free plan — there's no subscription to manage",
+  message: "This workspace is on the Free plan. There's no subscription to manage",
   retry: false,
 };
 const NOT_AVAILABLE: PortalRefusal = { message: "Billing management isn't available yet", retry: false };

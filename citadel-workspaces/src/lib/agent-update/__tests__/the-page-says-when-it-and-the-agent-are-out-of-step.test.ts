@@ -15,16 +15,16 @@ describe('the types handshake', () => {
   });
 
   it('is silent while either side has not said', () => {
-    expect(typesStep({}, A)).toBeNull();
-    expect(typesStep({ typesHash: A }, null)).toBeNull();
+    expect(typesStep({}, A, null)).toBeNull();
+    expect(typesStep({ typesHash: A }, null, null)).toBeNull();
   });
 
   it('is in step when the two hashes are equal', () => {
-    expect(typesStep(readGreetingFacts({ types_hash: A }), A)).toEqual({ kind: 'in-step' });
+    expect(typesStep(readGreetingFacts({ types_hash: A }), A, null)).toEqual({ kind: 'in-step' });
   });
 
   it('names both sides and what to do when they differ', () => {
-    const step: TypesStep | null = typesStep(readGreetingFacts({ types_hash: A, agent_version: '0.13.1' }), B);
+    const step: TypesStep | null = typesStep(readGreetingFacts({ types_hash: A, agent_version: '0.13.1' }), B, null);
     expect(step?.kind).toBe('out-of-step');
     expect(step && 'text' in step ? step.text : '').toBe(
       'Citadel Agent 0.13.1 and this page are out of step (agent aaaaaaaa, page bbbbbbbb), so messages between them may fail. Update the agent, then reload this page.',
@@ -32,6 +32,6 @@ describe('the types handshake', () => {
   });
 
   it('says an agent from before the handshake cannot be checked, rather than guess it matches', () => {
-    expect(typesStep(readGreetingFacts({}), A)?.kind).toBe('agent-too-old');
+    expect(typesStep(readGreetingFacts({}), A, null)?.kind).toBe('agent-too-old');
   });
 });

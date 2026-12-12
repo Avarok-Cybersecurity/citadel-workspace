@@ -54,7 +54,7 @@ export function RevfsDisabledModal({
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2 text-foreground">
             <AlertTriangle className="h-5 w-5 text-warning-emphasis" />
-            Remote Storage Unavailable
+            Remote storage unavailable
           </DialogTitle>
           <DialogDescription className="text-muted-foreground">
             {explanation}
