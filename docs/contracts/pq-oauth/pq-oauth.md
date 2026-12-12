@@ -90,6 +90,19 @@ Handshake (web_message): the pop-up posts `{type: "citadel-oauth-hello", state}`
 state}`; the pop-up accepts only `event.origin === origin && event.source === window.opener`.
 Without the ack the consent screen never shows.
 
+Turnstile: when the workspace requires a human check for sign-in (opt-in per workspace, enforced
+in-protocol), the pop-up renders the same widget as the main sign-in and passes its token with the
+credentials; the kernel refuses a sign-in without one exactly as it refuses the main sign-in's.
+
+Refusals before `Described` (`attempt_unknown`, `attempt_expired`, `stale_session`, …) stay in the
+pop-up and are never posted: without a valid attempt there is no verified origin to post to. The
+app learns of them only as the window closing; the library's `complete()` rejects with "window
+closed".
+
+The pop-up's agent dials `wss://W/`, the host that served it. That holds for every
+`*.work.avarok.net` workspace; a custom domain whose WebSocket is served elsewhere is not supported
+by this revision.
+
 ## 3. Token endpoint
 
 `grant_type=authorization_code`: `code`, `code_verifier`, `client_id`, `dpop_pk` (required when
