@@ -2,6 +2,7 @@
 name = "citadel-internal-service-wasm-agent"
 version = "0.1.0"
 edition = "2021"
+publish = false
 description = "The Citadel agent compiled to wasm32-unknown-unknown, hosted in a dedicated Web Worker (docs/IN-PAGE-AGENT.md)"
 
 [lib]

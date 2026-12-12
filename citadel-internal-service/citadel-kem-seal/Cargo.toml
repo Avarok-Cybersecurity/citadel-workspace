@@ -2,6 +2,7 @@
 name = "citadel-kem-seal"
 version = "0.1.0"
 edition = "2021"
+publish = false
 license = "MIT"
 description = "One message sealed to an ML-KEM-768 public key: encapsulate, SHA3-256 KDF, ChaCha20-Poly1305. The construction behind the wake notice and the mailbox item."
 

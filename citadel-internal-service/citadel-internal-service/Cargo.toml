@@ -2,6 +2,7 @@
 name = "citadel-internal-service"
 version = "0.1.0"
 edition = "2021"
+publish = false
 # The integration tests are ONE binary (tests/integration.rs says why): files under tests/ are its
 # modules, not targets of their own.
 autotests = false

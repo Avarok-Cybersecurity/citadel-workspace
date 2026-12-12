@@ -2,6 +2,7 @@
 name = "citadel-app-net-policy"
 version = "0.1.0"
 edition = "2021"
+publish = false
 license = "MIT"
 description = "The SSRF policy for a Citadel app's network egress: which request may leave, to which checked addresses."
 

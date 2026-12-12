@@ -2,6 +2,7 @@
 name = "citadel-release-signature"
 version = "0.1.0"
 edition = "2021"
+publish = false
 description = "The ML-DSA-65 signature over a Citadel agent release asset: its message, signing and verification."
 
 # No `workspace = true` keys: citadel-workspace's tools/release-sign depends on this crate
