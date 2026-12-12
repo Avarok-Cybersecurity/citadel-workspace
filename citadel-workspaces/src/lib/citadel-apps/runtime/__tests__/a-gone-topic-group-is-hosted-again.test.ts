@@ -21,8 +21,8 @@ import type { AgentLink } from '../agent-link';
 import { InstallPlaneRegistry } from '../install-plane-registry';
 import { PeerAuthority } from '../peer-authority';
 import { GROUP_GONE } from '../topic-admission';
-import { withoutAppTopics } from '@/lib/group-conversations/app-topic-filter';
-import { toGroupEvents } from '@/lib/group-conversations/group-events';
+import { withoutAppTopics, type AppTopicView } from '@/lib/group-conversations/app-topic-filter';
+import { toGroupEvents, type GroupEvent } from '@/lib/group-conversations/group-events';
 import { topicPort, type OwnedTopicPort } from '../topic-port';
 
 const ME: bigint = 100n;
@@ -152,8 +152,8 @@ describe('a topic whose group is gone', () => {
     const refused: Record<string, unknown>[] = s.said.filter((m) => 'GroupRequestJoinFailure' in m);
     expect(refused, 'the reopen was told its group is gone').toHaveLength(1);
     // The chat plane's own filter over the chat plane's own events: what reaches the failure toast.
-    const view = { isTopicGroup: (): boolean => false, isTopicRequest: (id: string): boolean => s.recorded.includes(id) };
-    const reported = s.said.flatMap((m) => withoutAppTopics(toGroupEvents(m, ME, 'me', () => 'peer'), view)).filter((e) => e.name === 'group:failed');
+    const view: AppTopicView = { isTopicGroup: (): boolean => false, isTopicRequest: (id: string): boolean => s.recorded.includes(id) };
+    const reported: GroupEvent[] = s.said.flatMap((m) => withoutAppTopics(toGroupEvents(m, ME, 'me', () => 'peer'), view)).filter((e) => e.name === 'group:failed');
     expect(reported).toEqual([]);
   });
 });
