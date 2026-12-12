@@ -9,7 +9,8 @@
  * While the installs are not known, or could not be read, every tab is shown: its pane says what
  * it waits for or what went wrong (AppTabPane.tsx), rather than a tab silently missing.
  */
-import type { AppInstall, AppSurface } from 'citadel-workspace-client-ts';
+import type { AppInstall } from 'citadel-workspace-client-ts';
+import type { SurfaceChoices } from '@/lib/workspace-service/apps-surface-operations';
 import { covers } from '@/lib/citadel-apps/install-covers';
 import type { NodeTab } from './tab-list';
 
@@ -22,8 +23,8 @@ export type InstallsHere =
     readonly nodeId: string;
     /** The node's ancestors, nearest first. */
     readonly ancestors: readonly string[];
-    /** The installs whose installer turned the tab off. */
-    readonly tabless: ReadonlySet<string>;
+    /** The surfaces each install's installer left on, where they turned some off (ListSurfaceChoices). */
+    readonly chosen: SurfaceChoices;
   };
 
 export const INSTALLS_UNKNOWN: InstallsHere = { kind: 'unknown' };
@@ -31,17 +32,12 @@ export const INSTALLS_UNKNOWN: InstallsHere = { kind: 'unknown' };
 /** Whether an install of `appId` reaches this person on this node, as far as is known. */
 export function reachesHere(appId: string, here: InstallsHere): boolean {
   if (here.kind === 'unknown') return true;
-  return withTabs(here.installs, here.tabless).some((i: AppInstall): boolean => i.app_id === appId && covers(i.scope, here.me, here.nodeId, here.ancestors));
+  return withTabs(here.installs, here.chosen).some((i: AppInstall): boolean => i.app_id === appId && covers(i.scope, here.me, here.nodeId, here.ancestors));
 }
 
 /** The installs that may be a tab: those whose installer did not turn the tab off. */
-export function withTabs(installs: readonly AppInstall[], tabless: ReadonlySet<string>): AppInstall[] {
-  return installs.filter((i: AppInstall): boolean => !tabless.has(i.id));
-}
-
-/** The installs whose choice of surfaces leaves the tab off. */
-export function tablessOf(choices: ReadonlyMap<string, readonly AppSurface[]>): ReadonlySet<string> {
-  return new Set([...choices].filter(([, on]: [string, readonly AppSurface[]]): boolean => !on.includes('node_tab')).map(([id]: [string, readonly AppSurface[]]): string => id));
+export function withTabs(installs: readonly AppInstall[], chosen: SurfaceChoices): AppInstall[] {
+  return installs.filter((i: AppInstall): boolean => chosen.get(i.id)?.includes('node_tab') !== false);
 }
 
 /** `tabs` without the app tabs whose app is not here. */

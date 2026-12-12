@@ -31,7 +31,7 @@ import { AppZoneContext } from '@/components/office/app-zone/app-zone-environmen
 import { FakeAppsKernel } from '@/test/apps-kernel-fake';
 import { rootZoneEnv } from '@/test/root-zone-env';
 import { installOf } from '@/test/app-install-fixture';
-import { POLL_LISTING } from './scenarios-app-store.jsx';
+import { NOTES_LISTING, POLL_LISTING } from './scenarios-app-store.jsx';
 
 const CHANNEL = 'chat-ux';
 const SELF = { cid: 1n, username: 'me', displayName: 'Me' };
@@ -100,7 +100,13 @@ const POLL_KERNEL = new FakeAppsKernel({
   installs: [installOf('dev.example.poll', { PeerChat: { members: [SELF.username, 'ada'] } }, { id: 'poll' })], permissions: new Set(), disabled: new Set(),
 });
 
-function ChatUx({ markAt, apps }) {
+/** Sticky Notes added to the chat with ada, its side panel kept on. */
+const NOTES_KERNEL = new FakeAppsKernel({
+  me: SELF.username, visible: [NOTES_LISTING], hidden: [],
+  installs: [installOf('dev.example.notes', { PeerChat: { members: [SELF.username, 'ada'] } }, { id: 'notes' })], permissions: new Set(), disabled: new Set(),
+});
+
+function ChatUx({ markAt, apps, kernel = POLL_KERNEL }) {
   const [ready, setReady] = useState(false);
   useEffect(() => {
     const mark = { messageId: `m${markAt}`, at: START + markAt * 60_000 };
@@ -121,7 +127,7 @@ function ChatUx({ markAt, apps }) {
         {apps === null
           ? <ChatPane apps={null} transport={transport} pause={null} header={() => null} titleBarNote={null} />
           // No app runtime in the harness: the tab's place and the pane it opens are what is measured.
-          : <AppZoneContext.Provider value={rootZoneEnv(POLL_KERNEL, SELF.username)}><ChatPane apps={apps} transport={transport} pause={null} header={() => null} titleBarNote={null} /></AppZoneContext.Provider>}
+          : <AppZoneContext.Provider value={rootZoneEnv(kernel, SELF.username)}><ChatPane apps={apps} transport={transport} pause={null} header={() => null} titleBarNote={null} /></AppZoneContext.Provider>}
       </TooltipProvider></ConfirmDialogProvider>
     </div>
   );
@@ -129,5 +135,6 @@ function ChatUx({ markAt, apps }) {
 
 export const CHAT_UX_SCENARIOS = Object.fromEntries(
   [...Object.entries(MARKS).map(([name, markAt]) => [name, () => <ChatUx markAt={markAt} apps={null} />]),
-    ['chat-ux-app-tab', () => <ChatUx markAt={MARKS['chat-ux-read']} apps={WITH_ADA} />]],
+    ['chat-ux-app-tab', () => <ChatUx markAt={MARKS['chat-ux-read']} apps={WITH_ADA} />],
+    ['chat-ux-side-panel', () => <ChatUx markAt={MARKS['chat-ux-read']} apps={WITH_ADA} kernel={NOTES_KERNEL} />]],
 );

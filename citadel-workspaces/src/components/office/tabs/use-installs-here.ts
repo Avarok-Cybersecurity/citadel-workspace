@@ -12,23 +12,23 @@
 import { useEffect, useState } from 'react';
 import type { AppInstall } from 'citadel-workspace-client-ts';
 import type { AppsResult } from '@/lib/workspace-service/apps-operations';
-import { INSTALLS_UNKNOWN, tablessOf, type InstallsHere } from '@/lib/node-tabs/installed-tabs';
+import { INSTALLS_UNKNOWN, type InstallsHere } from '@/lib/node-tabs/installed-tabs';
 import type { SurfaceChoices } from '@/lib/workspace-service/apps-surface-operations';
 import type { AppZoneEnvironment } from '../app-zone/app-zone-environment';
 
-const NONE: ReadonlySet<string> = new Set();
+const NONE: SurfaceChoices = new Map();
 
 export function useInstallsHere(env: AppZoneEnvironment | null): InstallsHere {
   const [installs, setInstalls] = useState<readonly AppInstall[] | null>(null);
-  const [tabless, setTabless] = useState<ReadonlySet<string>>(NONE);
+  const [chosen, setChosen] = useState<SurfaceChoices>(NONE);
   const data: AppZoneEnvironment['data'] | null = env?.data ?? null;
   useEffect(() => {
     if (data === null) return undefined;
     let live: boolean = true;
     void data.installs().then((r: AppsResult<AppInstall[]>): void => { if (live) setInstalls(r.ok ? r.value : null); });
-    void data.surfaceChoices().then((r: AppsResult<SurfaceChoices>): void => { if (live) setTabless(r.ok ? tablessOf(r.value) : NONE); });
+    void data.surfaceChoices().then((r: AppsResult<SurfaceChoices>): void => { if (live) setChosen(r.ok ? r.value : NONE); });
     return (): void => { live = false; };
   }, [data]);
   if (env === null || env.me === null || installs === null) return INSTALLS_UNKNOWN;
-  return { kind: 'known', installs, me: env.me, nodeId: env.nodeId, ancestors: env.ancestors, tabless };
+  return { kind: 'known', installs, me: env.me, nodeId: env.nodeId, ancestors: env.ancestors, chosen };
 }

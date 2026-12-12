@@ -53,7 +53,9 @@ export const OfficeLayout = ({
   // Direct messages are not a space's: they are in the sidebar, and "Open Messages" in search.
   const [callsSlot, setCallsSlot] = useState<HTMLElement | null>(null);
   const [tabActions, setTabActions] = useState<readonly (readonly MoreAction[])[]>([]);
-  const bar: OfficeBar = useMemo((): OfficeBar => ({ calls: callsSlot, setTabActions }), [callsSlot]);
+  const [appsSlot, setAppsSlot] = useState<HTMLElement | null>(null);
+  const [appActions, setAppActions] = useState<readonly MoreAction[]>([]);
+  const bar: OfficeBar = useMemo((): OfficeBar => ({ calls: callsSlot, setTabActions, apps: appsSlot, setAppActions }), [callsSlot, appsSlot]);
   const editAction: MoreAction = {
     key: 'edit', label: 'Edit', icon: Pencil, run: onEditToggle, address: { 'data-testid': 'office-edit-content' },
     ...(canEdit ? {} : { blocked: editDeniedReason || "You don't have permission to edit this content" }),
@@ -84,7 +86,9 @@ export const OfficeLayout = ({
           <div className="flex shrink-0 items-center gap-2 max-md:gap-[4px]" data-testid="office-header-actions">
             {/* The space's call buttons, which the tab row under this bar owns (NodeTabs); empty elsewhere. */}
             <div ref={setCallsSlot} className="flex shrink-0 items-center empty:hidden" data-testid="office-header-calls" />
-            <OfficeMoreMenu groups={[own, ...tabActions]} />
+            {/* The space's top-bar apps (TopBarApps): buttons here on a desktop, "⋯" rows on a phone. */}
+            <div ref={setAppsSlot} className="flex shrink-0 items-center empty:hidden max-md:hidden" data-testid="office-header-apps" />
+            <OfficeMoreMenu groups={[own, ...tabActions, appActions]} />
             {isEditing && (
               <>
                 <Button variant="ghost" className="h-[44px] min-w-[44px] max-md:px-[10px] text-foreground/80 hover:bg-primary-accent/15 hover:text-foreground" onClick={onEditToggle} data-testid="office-cancel-edit">

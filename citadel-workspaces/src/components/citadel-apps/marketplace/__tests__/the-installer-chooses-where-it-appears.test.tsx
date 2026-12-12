@@ -1,7 +1,7 @@
 /**
  * Where an app appears, from its page to its install, against the kernel fake: the page says what
  * the signed manifest declares; consent offers a switch only for a surface whose host honours it
- * (the tab, in this build) and only where something else would still show; turning it off sends
+ * there (tab, side panel, top bar) and only where something else would still show; turning it off sends
  * only the rest, and with every switch left on the request carries no choice at all.
  */
 import { describe, expect, it } from 'vitest';
@@ -43,11 +43,10 @@ const sent = (h: Harness): Extract<AppsRequest, { Install: unknown }>['Install']
 const switchOf = (surface: string): HTMLButtonElement => screen.getByTestId(`apps-surface-${surface}`) as HTMLButtonElement;
 
 describe('where the app appears', () => {
-  it('offers the tab alone as a switch, on, and sends no choice when it stays on', async () => {
+  it('offers a switch for each surface with a host, all on, and sends no choice when they stay on', async () => {
     const h: Harness = harness({ visible: [POLL], permissions: new Set(MAY) }, catalogueText([]));
     await toConsent(h);
-    // The side panel and the top bar have no host in this build, so no switch would change anything.
-    expect([...screen.getByTestId('apps-consent-surfaces').querySelectorAll('[role="switch"]')].map((e) => e.getAttribute('data-testid'))).toEqual(['apps-surface-node_tab']);
+    expect([...screen.getByTestId('apps-consent-surfaces').querySelectorAll('[role="switch"]')].map((e) => e.getAttribute('data-testid'))).toEqual(['apps-surface-node_tab', 'apps-surface-side_panel', 'apps-surface-top_bar']);
     expect(switchOf('node_tab').getAttribute('aria-checked')).toBe('true');
     pressInstall(h);
     await waitFor(() => expect(sent(h)).toBeDefined());

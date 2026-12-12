@@ -23,7 +23,7 @@ export function appOfTab(tabId: string): string | null {
 export function useConversationAppTabs(place: ConversationPlace | null): readonly ChatTab[] {
   const env: AppZoneEnvironment | null = useContext(AppZoneContext);
   const here: InstallsHere = useInstallsHere(place === null ? null : env);
-  const ids: string[] = useMemo((): string[] => (place === null || here.kind === 'unknown' ? [] : conversationAppIds(withTabs(here.installs, here.tabless), place, here.me)), [place, here]);
+  const ids: string[] = useMemo((): string[] => (place === null || here.kind === 'unknown' ? [] : conversationAppIds(withTabs(here.installs, here.chosen), place, here.me)), [place, here]);
   const key: string = ids.join('\n');
   const [names, setNames] = useState<ReadonlyMap<string, string>>(new Map());
   useEffect(() => {

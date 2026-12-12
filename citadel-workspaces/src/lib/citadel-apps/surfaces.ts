@@ -41,11 +41,14 @@ export function appearsAs(declared: readonly AppSurface[]): string {
 }
 
 /**
- * The surfaces whose host in this build honours an installer turning them off. A switch for any
- * other would change nothing on screen, so none is offered; the side panel, top bar and chat card
- * join as their hosts do.
+ * The surfaces whose host in this build honours an installer turning them off at `kind`. A switch
+ * for any other would change nothing on screen, so none is offered. Tabs and the side panel have
+ * hosts in spaces and conversations; top-bar buttons only in a space's bar (TopBarApps), which a
+ * just-me install reaches too, but a chat's does not; cards in a chat have no host yet.
  */
-export const HONOURED: readonly AppSurface[] = ['node_tab'];
+export function honouredAt(kind: ScopeKind): readonly AppSurface[] {
+  return kind === 'group_chat' || kind === 'peer_chat' ? ['node_tab', 'side_panel'] : ['node_tab', 'side_panel', 'top_bar'];
+}
 
 /** The declared surfaces drawn where an install at `scope` puts the app. */
 export function drawnHere(declared: readonly AppSurface[], scope: InstallScope): AppSurface[] {
@@ -60,5 +63,6 @@ export function drawnHere(declared: readonly AppSurface[], scope: InstallScope):
  */
 export function switchesAt(declared: readonly AppSurface[], scope: InstallScope): AppSurface[] {
   const here: AppSurface[] = drawnHere(declared, scope);
-  return here.length < 2 ? [] : here.filter((s: AppSurface): boolean => HONOURED.includes(s));
+  const honoured: readonly AppSurface[] = honouredAt(scopeKindOf(scope));
+  return here.length < 2 ? [] : here.filter((s: AppSurface): boolean => honoured.includes(s));
 }

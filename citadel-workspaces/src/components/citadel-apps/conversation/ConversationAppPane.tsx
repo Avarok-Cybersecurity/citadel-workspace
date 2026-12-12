@@ -24,7 +24,8 @@ const ChatCalendarHere: React.LazyExoticComponent<(props: { chat: ChatPlace; me:
   import('@/components/calendar/chat/chat-calendar-here').then((m) => ({ default: m.ChatCalendarHere })));
 
 /** What a conversation's binding is named, as a space's tab id names what it binds. */
-const CONVERSATION_TAB: string = 'chat';
+/** The tab id of an app shown as the conversation's tab; its side panel uses its own. */
+export const CONVERSATION_TAB: string = 'chat';
 
 function Say({ children, alert = false }: { children: React.ReactNode; alert?: boolean }): JSX.Element {
   return <p role={alert ? 'alert' : 'status'} className={`m-[16px] text-sm ${alert ? 'text-destructive-emphasis' : 'text-muted-foreground'}`}>{children}</p>;
@@ -46,18 +47,18 @@ function TurnedOff({ env, install }: { env: AppZoneEnvironment; install: AppInst
   );
 }
 
-function Running({ env, view, reasonFor }: { env: AppZoneEnvironment; view: Extract<ConversationAppView, { kind: 'ready' }>; reasonFor: (running: AppInstall) => CloseReason }): JSX.Element {
+function Running({ env, view, reasonFor, tabId }: { env: AppZoneEnvironment; view: Extract<ConversationAppView, { kind: 'ready' }>; reasonFor: (running: AppInstall) => CloseReason; tabId: string }): JSX.Element {
   const { install, manifest } = view;
   const me: string = env.me ?? '';
   const mounts: ReturnType<typeof mountFor> = mountFor(manifest.sdk.abi);
   const load: GlueTabLoader | null = mounts === 'glue' ? glueTab(manifest.id) : null;
   if (env.runtime === null || (mounts !== 'worker' && load === null)) return <Say alert>{manifest.name} cannot run in this browser.</Say>;
   return mounts === 'worker' || load === null
-    ? <RuntimeTab env={env} runtime={env.runtime} install={install} manifest={manifest} reasonFor={reasonFor} tabId={CONVERSATION_TAB} nodeId={env.nodeId} me={me} />
-    : <GlueTab env={env} runtime={env.runtime} load={load} tab={{ install, manifest, nodeId: env.nodeId, me, tabId: CONVERSATION_TAB }} />;
+    ? <RuntimeTab env={env} runtime={env.runtime} install={install} manifest={manifest} reasonFor={reasonFor} tabId={tabId} nodeId={env.nodeId} me={me} />
+    : <GlueTab env={env} runtime={env.runtime} load={load} tab={{ install, manifest, nodeId: env.nodeId, me, tabId }} />;
 }
 
-function ConversationApp({ env, appId, place }: { env: AppZoneEnvironment; appId: string; place: ConversationPlace }): JSX.Element {
+function ConversationApp({ env, appId, place, tabId }: { env: AppZoneEnvironment; appId: string; place: ConversationPlace; tabId: string }): JSX.Element {
   const facts: ZoneFacts = useZoneFacts(env, appId);
   const view: ConversationAppView = conversationAppView(facts, place, appId);
   // What this commit shows, recorded before the passive cleanup that closes the app (zone-close-reason.ts).
@@ -71,11 +72,11 @@ function ConversationApp({ env, appId, place }: { env: AppZoneEnvironment; appId
     case 'absent': return <Say>{view.app.manifest.name} is no longer added here.</Say>;
     case 'disabled': return <TurnedOff env={env} install={view.install} />;
     case 'waiting': return <Say>This app is waiting for an admin.</Say>;
-    case 'ready': return <Running env={env} view={view} reasonFor={reasonFor} />;
+    case 'ready': return <Running env={env} view={view} reasonFor={reasonFor} tabId={tabId} />;
   }
 }
 
-export function ConversationAppPane({ appId, place }: { appId: string; place: ConversationPlace }): JSX.Element {
+export function ConversationAppPane({ appId, place, tabId }: { appId: string; place: ConversationPlace; tabId: string }): JSX.Element {
   const env: AppZoneEnvironment | null = useContext(AppZoneContext);
   if (env === null) return <Say alert>This app can only be shown in a conversation.</Say>;
   if (env.me === null) return <Say>Opening the app…</Say>;
@@ -83,7 +84,7 @@ export function ConversationAppPane({ appId, place }: { appId: string; place: Co
     <div className="flex min-h-0 w-full flex-1 flex-col overflow-y-auto" data-testid="conversation-app-pane" data-app-id={appId}>
       {appId === CALENDAR_APP_ID && place.kind === 'chat'
         ? <Suspense fallback={<Say>Opening this chat’s Calendar…</Say>}><ChatCalendarHere chat={place.chat} me={env.me} /></Suspense>
-        : <ConversationApp env={env} appId={appId} place={place} />}
+        : <ConversationApp env={env} appId={appId} place={place} tabId={tabId} />}
     </div>
   );
 }

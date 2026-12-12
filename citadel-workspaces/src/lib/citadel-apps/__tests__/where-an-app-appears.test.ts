@@ -23,10 +23,12 @@ describe('where an app appears', () => {
     expect(drawnHere(declared, { Node: 'eng' })).toEqual(['node_page', 'node_tab']);
   });
 
-  it('offers a switch only for a surface whose host honours it, and none where only one is drawn', () => {
-    expect(switchesAt(['node_tab', 'node_page', 'side_panel'], { Node: 'eng' })).toEqual(['node_tab']);
+  it('offers a switch only for a surface whose host honours it there, and none where only one is drawn', () => {
+    expect(switchesAt(['node_tab', 'node_page', 'side_panel', 'top_bar'], { Node: 'eng' })).toEqual(['node_tab', 'side_panel', 'top_bar']);
+    // A chat's header has no top-bar host, and cards in a chat have none yet.
+    expect(switchesAt(['node_tab', 'top_bar', 'chat_card'], { PeerChat: { members: ['a', 'b'] } })).toEqual(['node_tab']);
     expect(switchesAt(['node_tab', 'node_page'], { SelfOnly: 'a' })).toEqual([]);
-    expect(switchesAt(['side_panel', 'top_bar'], { Node: 'eng' })).toEqual([]);
+    expect(switchesAt(['side_panel', 'canvas_pane'], { Node: 'eng' })).toEqual(['side_panel']);
   });
 
   it('keeps every declared surface on without a choice, and drops one a new release no longer declares', () => {

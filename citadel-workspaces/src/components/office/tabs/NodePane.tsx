@@ -16,6 +16,13 @@ import { AppZonePage } from '../app-zone/AppZonePage';
 import { AppZoneContext } from '../app-zone/app-zone-environment';
 import type { InstallsHere } from '@/lib/node-tabs/installed-tabs';
 import { useInstallsHere } from './use-installs-here';
+import type { AppInstall } from 'citadel-workspace-client-ts';
+import { covers } from '@/lib/citadel-apps/install-covers';
+import type { PlacedApp } from '@/lib/citadel-apps/place-surfaces';
+import type { SurfaceChoices } from '@/lib/workspace-service/apps-surface-operations';
+import { usePlaceSurfaces, type PlaceSurfaces } from '@/components/citadel-apps/surfaces/use-place-surfaces';
+import { PlaceWithPanel } from '@/components/citadel-apps/surfaces/PlaceWithPanel';
+import { TopBarApps } from '@/components/citadel-apps/surfaces/TopBarApps';
 import { pageZoneRuntime } from '../app-zone/lazy-runtime';
 import { AppTabPane } from '../app-zone/AppTabPane';
 import type { ChatSurface } from '../chat-surface';
@@ -74,8 +81,9 @@ function NodePaneBody({ nodeId, node, chat, contentView, roomName, reader, reade
     writer: WRITER,
     memory,
   });
-  if (!showsTabRow(model)) return <>{contentView}</>;
-  return (
+  const reaching: readonly AppInstall[] = here.kind === 'known' ? here.installs.filter((i: AppInstall): boolean => covers(i.scope, here.me, here.nodeId, here.ancestors)) : NO_INSTALLS;
+  const surfaces: PlaceSurfaces = usePlaceSurfaces(reaching, here.kind === 'known' ? here.chosen : NO_CHOICES);
+  const body: ReactNode = !showsTabRow(model) ? contentView : (
     <NodeTabs
       model={model}
       contentView={contentView}
@@ -90,4 +98,13 @@ function NodePaneBody({ nodeId, node, chat, contentView, roomName, reader, reade
       onAdd={model.canConfigure ? (): void => openAppStore(addTabRequest(nodeId, model)) : null}
     />
   );
+  return (
+    <>
+      <TopBarApps surfaces={surfaces} />
+      <PlaceWithPanel surfaces={surfaces} renderApp={(app: PlacedApp): ReactNode => <AppTabPane appId={app.manifest.id} tabId={`panel:${app.manifest.id}`} />}>{body}</PlaceWithPanel>
+    </>
+  );
 }
+
+const NO_INSTALLS: readonly AppInstall[] = [];
+const NO_CHOICES: SurfaceChoices = new Map();

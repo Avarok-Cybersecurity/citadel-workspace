@@ -40,7 +40,8 @@ import { useReportDocumentBeside } from './document-beside';
 import type { ChatTab } from '@/components/p2p/ChatTabBar';
 import type { ConversationPlace } from '@/lib/citadel-apps/placement';
 import { ConversationApps } from '@/components/citadel-apps/conversation/ConversationApps';
-import { ConversationAppPane } from '@/components/citadel-apps/conversation/ConversationAppPane';
+import { ConversationAppPane, CONVERSATION_TAB } from '@/components/citadel-apps/conversation/ConversationAppPane';
+import { ConversationWithPanel } from '@/components/citadel-apps/conversation/ConversationWithPanel';
 import { appOfTab, appTabId, useConversationAppTabs } from '@/components/citadel-apps/conversation/use-conversation-app-tabs';
 
 const NO_ACCOUNT: ChatDocumentOpening = { kind: 'unopened', reason: { kind: 'no-account' } };
@@ -77,7 +78,7 @@ interface ChatPaneProps {
 }
 
 export function ChatPane(props: ChatPaneProps): JSX.Element {
-  return <ConversationApps place={props.apps}><ConversationPane {...props} /></ConversationApps>;
+  return <ConversationApps place={props.apps}><ConversationWithPanel place={props.apps}><ConversationPane {...props} /></ConversationWithPanel></ConversationApps>;
 }
 
 function ConversationPane({ transport, header, pause, titleBarNote, composerNote = null, apps }: ChatPaneProps): JSX.Element {
@@ -138,7 +139,7 @@ function ConversationPane({ transport, header, pause, titleBarNote, composerNote
       {header(status)}
       {!documentShown && !tabRowFolded && <div className="contents" data-while-typing="away">{tabBar}</div>}
 
-      {shownApp !== null && apps !== null ? <ConversationAppPane key={shownApp} appId={shownApp} place={apps} /> : (
+      {shownApp !== null && apps !== null ? <ConversationAppPane key={shownApp} appId={shownApp} place={apps} tabId={CONVERSATION_TAB} /> : (
       <DocDockLayout dock={dock} unread={tabs.tabsWithUnread[0]?.hasUnread === true} focusConversation={focusConversation}
         document={viewedDocument === null || dock.shownTab === null ? null : (
           <ChatDocumentPane

@@ -28,6 +28,10 @@ function listing(base, changes) {
 const STORAGE = { cap: 'storage.user', why: 'Remembers what you chose', optional: false };
 /** A third-party app a chat can hold: the store lists it, and a chat scenario has it installed. */
 export const POLL_LISTING = listing(THIRD_PARTY, { id: 'dev.example.poll', name: 'Quick Poll', summary: 'Ask the chat a question and see the answers come in.', categories: ['communication'], icon: BASE.icon, capabilities: [STORAGE] });
+/** A third-party app for the side panel: a chat or the Scratchpad keeps it beside the messages. */
+export const NOTES_LISTING = listing(THIRD_PARTY, { id: 'dev.example.notes', name: 'Sticky Notes', summary: 'Notes beside the conversation.', categories: ['productivity'], icon: BASE.icon, capabilities: [STORAGE], surfaces: ['side_panel', 'node_tab'] });
+/** A third-party app with a button in a space's top bar. */
+export const TIMER_LISTING = listing(THIRD_PARTY, { id: 'dev.example.timer', name: 'Timer', summary: 'A shared countdown.', categories: ['productivity'], icon: BASE.icon, capabilities: [STORAGE], surfaces: ['top_bar', 'node_tab'] });
 const LISTINGS = [
   listing(BASE, { publisher: { ...BASE.publisher, mldsa65_public_key: FIRST_PARTY_PUBLISHER_KEYS[0] } }),
   POLL_LISTING,
