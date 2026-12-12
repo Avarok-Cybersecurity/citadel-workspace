@@ -27,6 +27,10 @@ pub const AGENT_DATA_FORMAT: u32 = 2;
 /// The file holding it, inside the data directory.
 pub const FORMAT_MARKER: &str = ".citadel-agent-format";
 
+/// The file a running agent holds locked, inside the data directory (`store_lock`). It is taken
+/// before the format is read, so it is no data: a directory holding only it is a new one.
+pub const STORE_LOCK_FILE: &str = ".citadel-agent.lock";
+
 /// What to do about the version found on disk.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum FormatVerdict {
@@ -92,13 +96,20 @@ pub fn check_data_dir(dir: &Path) -> Result<(), std::io::Error> {
     }
 }
 
+/// The data directory, created (owner-only on unix) when it does not exist yet: what a running
+/// agent's lock file is made in, before the format is read.
+pub fn ensure_data_dir(dir: &Path) -> Result<(), std::io::Error> {
+    if !dir.exists() {
+        create_private_dir(dir)?;
+    }
+    Ok(())
+}
+
 /// The verdict on `dir` as found, without writing the marker: what `check_data_dir` decides
 /// on, for a caller that acts on a refusal by kind rather than by its message. A directory that
 /// does not exist yet is created (owner-only on unix), as `check_data_dir` creates it.
 pub fn read_verdict(dir: &Path) -> Result<FormatVerdict, std::io::Error> {
-    if !dir.exists() {
-        create_private_dir(dir)?;
-    }
+    ensure_data_dir(dir)?;
     let marker = dir.join(FORMAT_MARKER);
 
     let found = match std::fs::read_to_string(&marker) {
@@ -121,7 +132,10 @@ pub fn read_verdict(dir: &Path) -> Result<FormatVerdict, std::io::Error> {
         Err(e) => return Err(e),
     };
 
-    let holds_data = std::fs::read_dir(dir)?.next().is_some();
+    let mut holds_data = false;
+    for entry in std::fs::read_dir(dir)? {
+        holds_data |= entry?.file_name() != STORE_LOCK_FILE;
+    }
     Ok(verdict(found, holds_data))
 }
 

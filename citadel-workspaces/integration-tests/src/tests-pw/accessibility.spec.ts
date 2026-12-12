@@ -161,7 +161,25 @@ async function measureMarkerContrast(page: Page): Promise<number | null> {
       return 0.2126 * r + 0.7152 * g + 0.0722 * b;
     };
     const marker = parse(getComputedStyle(li, '::marker').color);
-    const background = parse(getComputedStyle(document.body).backgroundColor);
+    // What the marker is drawn on: the nearest ancestor that paints a colour. Not the body's: in the
+    // solid and glass looks the body is transparent (styles/material.css), and `rgba(0, 0, 0, 0)` read
+    // as black. Light mode measured its grey markers against black (2.97:1, CI run 48907270061) while
+    // they sat on a near-white page. Where nothing paints a colour (the ground is a gradient on the
+    // root), the look's own page colour, --background, stands in for it.
+    const painted = (el: Element | null): string | null => {
+      for (let at = el; at !== null; at = at.parentElement) {
+        const colour = getComputedStyle(at).backgroundColor;
+        const alpha = colour.match(/^rgba\((?:[^,]+,){3}\s*([\d.]+)\)$/);
+        if (colour !== 'transparent' && (alpha === null || Number(alpha[1]) > 0)) return colour;
+      }
+      return null;
+    };
+    const probe = document.createElement('span');
+    probe.style.backgroundColor = 'hsl(var(--background))';
+    document.body.appendChild(probe);
+    const declared = getComputedStyle(probe).backgroundColor;
+    probe.remove();
+    const background = parse(painted(li.parentElement) ?? declared);
     if (marker.length !== 3 || background.length !== 3) return null;
     const a = luminance(marker);
     const b = luminance(background);

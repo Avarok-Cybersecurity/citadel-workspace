@@ -7,7 +7,12 @@
 use super::kv::{ConversationKv, KvResult};
 
 pub(crate) fn unsent_key(own: u64, peer: u64) -> String {
-    format!("ilm_unsent_{own}_{peer}")
+    format!("{}{peer}", unsent_prefix(own))
+}
+
+/// What every one of `own`'s lists of unsent messages is kept under.
+pub(crate) fn unsent_prefix(own: u64) -> String {
+    format!("ilm_unsent_{own}_")
 }
 
 pub(crate) async fn unsent(kv: &dyn ConversationKv, own: u64, peer: u64) -> KvResult<Vec<String>> {

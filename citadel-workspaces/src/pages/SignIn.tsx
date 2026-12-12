@@ -64,7 +64,7 @@ export function SignInPage({ ports }: { ports: () => SignInPorts }): JSX.Element
       <div className="mx-auto w-full max-w-xl px-4 py-6 sm:py-10">
         <header className="mb-6 flex flex-wrap items-center justify-between gap-3">
           <CitadelLogo variant="horizontal" height={30} />
-          <Link to="/" className="tap-target rounded-md px-1 text-sm text-primary-accent underline underline-offset-2 hover:no-underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+          <Link to="/" className="tap-target rounded-md px-1 text-sm text-link underline underline-offset-2 hover:no-underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
             Citadel home
           </Link>
         </header>

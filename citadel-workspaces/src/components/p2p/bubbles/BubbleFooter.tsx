@@ -30,7 +30,7 @@ function getMessageStatusIcon(message: PaneMessage): JSX.Element | null {
     case 'delivered':
       return <CheckCheck className={`${TICK} text-muted-foreground`} data-testid="message-status-delivered" />;
     case 'read':
-      return <CheckCheck className={`${TICK} text-primary-accent`} strokeWidth={2.5} data-testid="message-status-read" aria-hidden="true" />;
+      return <CheckCheck className={`${TICK} text-link`} strokeWidth={2.5} data-testid="message-status-read" aria-hidden="true" />;
     case 'failed':
       return <XCircle className={`${TICK} text-destructive-emphasis`} data-testid="message-status-failed" />;
     default:

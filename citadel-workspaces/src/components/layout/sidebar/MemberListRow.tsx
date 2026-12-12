@@ -64,10 +64,13 @@ function MemberRowView({ row, isActive, blocks, via, openChat, openFiles, onEdit
   const [onScratchpad, setOnScratchpad] = useState<boolean>(false);
   // Right-click on a row opens the same menu as its ⋮ button: one menu, two ways in.
   const [menuOpen, setMenuOpen] = useState<boolean>(false);
+  const [tipOpen, setTipOpen] = useState<boolean>(false);
   return (
     <SidebarMenuItem className="animate-fade-in">
       <div className="min-w-0" onContextMenu={isSelf ? undefined : (e: MouseEvent): void => { e.preventDefault(); setMenuOpen(true); }}>
-        <Tooltip>
+        {/* Never over the open menu: Radix gives Escape to the layer opened last, so a tooltip shown after the
+            menu (the pointer onto the row) took it and the menu stayed open (UI run 48965614712). */}
+        <Tooltip open={tipOpen && !menuOpen} onOpenChange={setTipOpen}>
           <TooltipTrigger asChild>
             <SidebarMenuButton
               className={cn(rowClass(isActive), ROW_HEIGHT, ROOM_FOR_ACTIONS, 'min-w-0')}

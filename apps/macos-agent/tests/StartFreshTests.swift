@@ -24,9 +24,15 @@ func testStartFresh() {
     check(StartFresh.offer(exitStatus: 65, file: status(missing)) == nil, "an offer without its words is not shown")
 
     guard let offer else { return }
-    check(StartFresh.action(for: offer, startFresh: true) == .relaunch(["--start-fresh-from", "/Users/a/.citadel-agent"]),
+    check(StartFresh.action(for: offer, agentsAlive: [], startFresh: { true }) == .relaunch(["--start-fresh-from", "/Users/a/.citadel-agent"]),
           "Start fresh relaunches with consent for exactly that directory")
-    check(StartFresh.action(for: offer, startFresh: false) == .quit, "Quit quits and passes no consent")
+    check(StartFresh.action(for: offer, agentsAlive: [], startFresh: { false }) == .quit, "Quit quits and passes no consent")
+    var asked = false
+    let refused = StartFresh.action(for: offer, agentsAlive: [4242], startFresh: { asked = true; return true })
+    if case .refuse(let why) = refused {
+        check(why.contains("4242") && why.contains("/Users/a/.citadel-agent"), "the refusal names the agent and the folder")
+    } else { fail("a fresh start was offered while another agent runs: \(refused)") }
+    check(!asked, "nobody is asked to start fresh while another agent runs")
     check(StartFresh.startsFresh(.alertSecondButtonReturn), "the Start fresh button starts fresh")
     check(!StartFresh.startsFresh(.alertFirstButtonReturn), "the default button (Quit) does not")
     check(!StartFresh.startsFresh(.abort), "Esc does not")

@@ -66,6 +66,18 @@ fn a_missing_or_empty_directory_is_created_and_stamped() {
 }
 
 #[test]
+fn a_directory_holding_only_the_store_lock_is_a_new_one() {
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::write(dir.path().join(STORE_LOCK_FILE), b"").unwrap();
+    assert_eq!(
+        read_verdict(dir.path()).unwrap(),
+        FormatVerdict::Stamp(AGENT_DATA_FORMAT)
+    );
+    std::fs::write(dir.path().join("accounts.db"), b"earlier agent").unwrap();
+    assert_eq!(read_verdict(dir.path()).unwrap(), FormatVerdict::Earlier);
+}
+
+#[test]
 fn a_newer_refusal_says_not_to_delete_the_keys() {
     let copy = refusal_copy(&FormatVerdict::Newer(9), Path::new("/x")).unwrap();
     assert!(copy.contains("Do not delete"), "{copy}");

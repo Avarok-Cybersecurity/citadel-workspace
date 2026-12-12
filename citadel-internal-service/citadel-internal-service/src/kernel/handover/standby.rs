@@ -73,6 +73,7 @@ impl Standby {
                     me: ME,
                     files: keep.as_ref().map(|keep| keep.files.clone()),
                     unsent: Unsent::Replaced,
+                    conversations: None,
                 }),
                 Arc::new(Shelf(shelf)),
                 identity_port(crate::kernel::identity::identity_store_for(&backend)?),

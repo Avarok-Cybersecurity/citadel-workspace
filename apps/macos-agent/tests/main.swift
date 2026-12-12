@@ -27,6 +27,13 @@ final class Script {
     var probes = 0
     var clock = Date(timeIntervalSince1970: 0)
     var failure: (String, String)?
+    /// Another agent (the new app's) runs until `othersExitAt`, or until sent `othersDieOn`.
+    var others: [Int32] = []
+    var othersExitAt: Date?
+    var othersDieOn: Int32?
+    var othersAtRestart: [Int32]?
+
+    func agentsAlive() -> [Int32] { othersExitAt.map { clock < $0 } ?? true ? others : [] }
 
     func steps() -> AppUpdater.Steps {
         AppUpdater.Steps(
@@ -36,7 +43,13 @@ final class Script {
                 if verifyFails { throw UpdateSteps.Failure("not signed by the team") }
             },
             stopAgent: { [self] then in events.append("stop"); then() },
-            restartAgent: { [self] in events.append("restart") },
+            restartAgent: { [self] in events.append("restart"); othersAtRestart = agentsAlive() },
+            agentsAlive: { [self] in agentsAlive() },
+            signal: { [self] _, sig in
+                events.append("signal \(sig)")
+                if sig == othersDieOn { others = [] }
+            },
+            refuseStart: { [self] _ in events.append("refuse") },
             swap: { [self] a, b in
                 events.append("swap \(a.lastPathComponent) \(b.lastPathComponent)")
                 if swapFails { throw UpdateSteps.Failure("EXDEV") }
@@ -83,6 +96,20 @@ check(silent.events == prelude + ["stop", "swap \(staged) Citadel Agent.app", "o
 check(silent.clock.timeIntervalSince1970 >= AppUpdater.healthyWithin, "only after the full wait")
 check(silent.failure?.1.contains("did not answer") == true, "and the agent is told why")
 
+// A rollback starts this app's agent only once the new app's agent has gone.
+let rollback = prelude + ["stop", "swap \(staged) Citadel Agent.app", "open Citadel Agent.app", "terminate",
+                          "swap \(staged) Citadel Agent.app", "remove \(staged)"]
+let lingering = Script().run { $0.healthyAfter = nil; $0.others = [42]; $0.othersExitAt = Date(timeIntervalSince1970: AppUpdater.healthyWithin + 3) }
+check(lingering.events == rollback + ["restart"] && lingering.othersAtRestart == [],
+      "a rollback waits for the new app's agent to exit before starting this app's")
+let deaf = Script().run { $0.healthyAfter = nil; $0.others = [42]; $0.othersDieOn = SIGTERM }
+check(deaf.events == rollback + ["signal \(SIGTERM)", "restart"] && deaf.othersAtRestart == [],
+      "one still running after the wait is sent SIGTERM, and this app's agent starts once it has gone")
+check(deaf.clock.timeIntervalSince1970 >= AppUpdater.healthyWithin + AppUpdater.exitWithin, "only after the full wait")
+let immortal = Script().run { $0.healthyAfter = nil; $0.others = [42] }
+check(immortal.events == rollback + ["signal \(SIGTERM)", "signal \(SIGKILL)", "refuse"],
+      "one that survives SIGKILL is reported, and this app's agent is not started beside it")
+
 let stuck = Script().run { $0.swapFails = true }
 check(stuck.events == prelude + ["stop", "swap \(staged) Citadel Agent.app", "remove \(staged)", "restart"],
       "a swap that fails leaves the old app and restarts its agent")
@@ -103,6 +130,19 @@ do {
     check(inA == "b" && inB == "a", "renamex_np swaps two bundles in one call")
 } catch { fail("swap: \(error)") }
 check((try? UpdateSteps.swap(a, scratch.appendingPathComponent("missing.app"))) == nil, "a swap with nothing on one side fails")
+
+// The process table, read for a real program named as the agent is.
+let fakeAgent = scratch.appendingPathComponent(AgentProcesses.executableName)
+try! FileManager.default.copyItem(at: URL(fileURLWithPath: "/bin/sleep"), to: fakeAgent)
+let sleeper = Process()
+sleeper.executableURL = fakeAgent
+sleeper.arguments = ["30"]
+try! sleeper.run()
+check(AgentProcesses.alive().contains(sleeper.processIdentifier), "a running program named citadel-agent is found")
+check(!AgentProcesses.alive(named: "no-such-agent").contains(sleeper.processIdentifier), "by its name only")
+AgentProcesses.signal([sleeper.processIdentifier], SIGTERM)
+sleeper.waitUntilExit()
+check(!AgentProcesses.alive().contains(sleeper.processIdentifier), "and is gone once it has exited")
 
 let downloads = UpdateSteps.downloads
 check(UpdateSteps.isAgentDownload(downloads.appendingPathComponent("0.9.0/Citadel-Agent.dmg")), "the agent's download is accepted")

@@ -57,20 +57,40 @@ impl StoreFiles {
     }
 }
 
+/// What uploads may take together when the browser does not say how much room this site has
+/// left (a Safari worker has no `navigator.storage`): the smallest quota a browser gives a site.
+const ROOM_WHEN_UNSAID: u64 = 1 << 30;
+
 impl StoreFiles {
     /// Whether `bytes` fit beside the `promised` bytes of uploads still coming in.
     async fn room_beside(&self, promised: u64, bytes: u64) -> Result<(), String> {
-        let left = self.store.io.available_bytes().await;
-        let left = left.map_err(|e| e.into_string())?;
-        match left.map(|left| left.saturating_sub(promised)) {
-            Some(left) if left < bytes => Err(format!(
+        let (left, said) = match self.store.io.available_bytes().await {
+            Ok(Some(left)) => (left, true),
+            Ok(None) => (ROOM_WHEN_UNSAID, false),
+            Err(e) => {
+                citadel_sdk::logging::warn!(target: "citadel", "[FILES] this browser's room for the site could not be read: {e}; allowing {}", in_words(ROOM_WHEN_UNSAID));
+                (ROOM_WHEN_UNSAID, false)
+            }
+        };
+        let left = left.saturating_sub(promised);
+        if left >= bytes {
+            return Ok(());
+        }
+        Err(match said {
+            true => format!(
                 "this file does not fit: it needs {} and this browser has {} left \
                  for this site. Free some space and try again.",
                 in_words(bytes),
                 in_words(left)
-            )),
-            _ => Ok(()),
-        }
+            ),
+            false => format!(
+                "this file does not fit: it needs {}, and this browser does not say how much \
+                 space it has, so files are kept here only up to {} at a time ({} free now).",
+                in_words(bytes),
+                in_words(ROOM_WHEN_UNSAID),
+                in_words(left)
+            ),
+        })
     }
 }
 

@@ -18,6 +18,7 @@ mod inbound;
 mod inbound_notice;
 pub(crate) mod io;
 pub(crate) mod kv;
+pub(crate) mod look_overs;
 #[cfg(not(target_arch = "wasm32"))]
 pub(crate) mod merge;
 mod missed_call;

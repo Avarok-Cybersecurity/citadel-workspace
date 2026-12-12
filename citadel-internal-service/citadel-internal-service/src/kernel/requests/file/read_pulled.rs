@@ -205,7 +205,16 @@ pub(crate) fn read_confined(
     let Confined {
         mut file, metadata, ..
     } = open_confined(root, saved, expected).map_err(|e| e.to_string())?;
-    let total = metadata.len();
+    read_chunk(&mut file, metadata.len(), offset, max_len)
+}
+
+/// Up to `max_len` bytes of `file`, `total` bytes long, at `offset`: only those are read.
+fn read_chunk(
+    file: &mut (impl Read + Seek),
+    total: u64,
+    offset: u64,
+    max_len: u32,
+) -> Result<(u64, Vec<u8>), String> {
     let len = plan_chunk(total, offset, max_len)?;
     file.seek(SeekFrom::Start(offset))
         .map_err(|e| format!("could not read the pulled file: {e}"))?;

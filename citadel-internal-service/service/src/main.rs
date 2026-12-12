@@ -3,6 +3,7 @@ mod backend_choice;
 use backend_choice::{choose_backend, BackendChoice, BACKEND_ENV, DATA_DIR_ENV};
 use citadel_internal_service::direct_path::{self, DIRECT_PATH_ENV};
 use citadel_internal_service::kernel::CitadelWorkspaceService;
+use citadel_internal_service::store_lock::StoreLock;
 use citadel_internal_service::stun::{StunServers, STUN_SERVERS_ENV};
 use citadel_internal_service::{
     sweep_stale_browser_transfers, BrowserTransferRoot, SystemLauncher,
@@ -86,6 +87,9 @@ async fn main() -> Result<(), Box<dyn Error>> {
              file transfer."
         );
     }
+
+    // Held for the whole run, from before anything opens the store (store_lock.rs).
+    let _store_lock = StoreLock::hold(&backend).map_err(|refused| refused.to_string())?;
 
     let mut builder = NodeBuilder::default();
     let builder = citadel_internal_service::agent_node::configure(

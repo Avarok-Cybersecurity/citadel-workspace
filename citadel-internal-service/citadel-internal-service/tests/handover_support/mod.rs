@@ -1,6 +1,7 @@
 //! Helpers for `accounts_come_back_to_the_installed_agent.rs`: a user whose account two agents run
 //! in turn, each on a store of its own, and what they say and hear.
 
+use crate::agent_process::AgentProcess;
 use crate::supervised::{interest, spawn_agent_for, Window};
 use crate::support::{expect, open, sign_in_after_restart, temp_store, Stream};
 use citadel_internal_service::kernel::handover::Standby;
@@ -20,7 +21,6 @@ use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
-use tokio::task::JoinHandle;
 use uuid::Uuid;
 
 pub type Sink = WrappedSink<TcpIOInterface>;
@@ -33,12 +33,20 @@ pub struct User {
 
 impl User {
     /// An agent of theirs on `store`, signed in.
-    pub async fn on(&self, store: &Path) -> Result<(Window, JoinHandle<()>), Box<dyn Error>> {
-        let (agent, node) = spawn_agent_for::<PageTcp>(store, Some(AGENT_SUPERVISOR)).await?;
+    pub async fn on(&self, store: &Path) -> Result<(Window, AgentProcess), Box<dyn Error>> {
+        let (agent, process) = agent_process(store).await?;
         let (mut sink, mut stream) = reached(agent).await?;
         let cid = sign_in_after_restart(&mut sink, &mut stream, &self.server, &self.name).await?;
-        Ok((window((sink, stream), cid), node))
+        Ok((window((sink, stream), cid), process))
     }
+}
+
+/// An agent on `store`, as a process of its own: ended by `stopped`, it can be started again.
+pub async fn agent_process(store: &Path) -> Result<(SocketAddr, AgentProcess), Box<dyn Error>> {
+    let store = store.to_path_buf();
+    let spawn =
+        move || async move { spawn_agent_for::<PageTcp>(&store, Some(AGENT_SUPERVISOR)).await };
+    AgentProcess::start(spawn).await
 }
 
 pub fn window((sink, stream): (Sink, Stream), cid: u64) -> Window {
@@ -50,10 +58,9 @@ pub async fn reached(agent: SocketAddr) -> Result<(Sink, Stream), Box<dyn Error>
     open(agent).await
 }
 
-pub async fn stopped(window: Window, node: JoinHandle<()>) {
+pub async fn stopped(window: Window, process: AgentProcess) -> Done {
     drop(window);
-    node.abort();
-    let _aborted = node.await;
+    process.exit().await
 }
 
 /// `window` has the chat with `peer` open, which has its agent dial them.

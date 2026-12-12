@@ -25,6 +25,7 @@ mod delivery;
 mod host;
 mod invite_wake;
 mod io;
+mod letting_go;
 mod listing_notice;
 pub(crate) mod own_mailbox;
 mod own_sync;

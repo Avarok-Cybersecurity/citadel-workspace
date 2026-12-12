@@ -81,7 +81,7 @@ const ZERO: { h: number; s: number; l: number; } = { h: 0, s: 0, l: 0 };
 const EMPTY_PALETTE_SHAPE: ThemePalette = {
   background: ZERO, foreground: ZERO, card: ZERO, cardForeground: ZERO,
   popover: ZERO, popoverForeground: ZERO, surface: ZERO, surfaceForeground: ZERO,
-  primary: ZERO, primaryForeground: ZERO, primaryAccent: ZERO,
+  primary: ZERO, primaryForeground: ZERO, primaryAccent: ZERO, link: ZERO,
   secondary: ZERO, secondaryForeground: ZERO, muted: ZERO, mutedForeground: ZERO,
   accent: ZERO, accentForeground: ZERO,
   destructive: ZERO, destructiveForeground: ZERO, destructiveEmphasis: ZERO,

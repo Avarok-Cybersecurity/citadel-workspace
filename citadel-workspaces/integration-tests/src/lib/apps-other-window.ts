@@ -17,8 +17,6 @@
 import type { BrowserContext, Page } from 'playwright';
 import { setupConsoleCapture } from './browser.js';
 import { pressSessionChip, showsWorkspaceOf } from './multi-window.js';
-import { COMPUTE_POOL_ID } from './apps-signing.js';
-import type { ZoneLog } from './apps.js';
 
 const WINDOW_MS: number = 60_000;
 
@@ -36,11 +34,3 @@ export async function inAnotherWindow(context: BrowserContext, username: string,
   }
 }
 
-/** The app in `page`'s zone has run without closing since line `from` of its log, and runs now. */
-export async function ranThroughout(page: Page, log: ZoneLog, from: number): Promise<boolean> {
-  const closed: string = `[apps] ${COMPUTE_POOL_ID} (install `;
-  const closes: string[] = log.lines.slice(from).filter((l: string) => l.startsWith(closed) && l.includes(') closed: '));
-  for (const line of closes) console.log(`  the running app closed: ${line}`);
-  const state: string | null = await page.getByTestId('app-zone-host').getAttribute('data-app-state');
-  return closes.length === 0 && state === 'running';
-}

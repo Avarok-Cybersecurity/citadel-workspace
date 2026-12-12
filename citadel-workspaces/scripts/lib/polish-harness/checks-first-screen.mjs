@@ -133,4 +133,33 @@ async function theCardsAreWalkedByKeyboard({ page, url }) {
   assert.equal(await page.evaluate(() => document.activeElement?.getAttribute('data-testid')), 'saved-account-mara.lindqvist');
 }
 
-export const FIRST_SCREEN_CHECKS = { aDeviceWithAccountsIsWelcomedBack, aNewDeviceHasAHeadlineAndTwoButtons, theCardsAreWalkedByKeyboard, signingOutIsNeverHitByAccident, theFootersLinksAreEven };
+/**
+ * However many accounts a device has, its three actions are on a 375x667 phone's first screen without
+ * scrolling: the list scrolls inside itself. Unbounded, the fourth account put "Manage accounts" below
+ * the fold (responsive.spec.ts, CI run 48907270061, on an agent holding the suite's sessions).
+ */
+async function theActionsOutlastAnyNumberOfAccounts({ page, url, viewport }) {
+  await page.setViewportSize({ width: 375, height: 667 });
+  try {
+    for (const accounts of [3, 4, 12]) {
+      await page.goto(at(url, accounts));
+      await page.getByRole('heading', { level: 1, name: 'Welcome back' }).waitFor();
+      await settled(page);
+      const off = await page.evaluate(() => ['sign-in-button', 'create-account-button', 'manage-accounts-button'].flatMap((id) => {
+        const b = document.querySelector(`[data-testid="${id}"]`)?.getBoundingClientRect();
+        return b !== undefined && b.top >= 0 && b.bottom <= innerHeight && b.width > 0 ? [] : [`${id} at ${b === undefined ? 'nowhere' : `${Math.round(b.top)}..${Math.round(b.bottom)}`}`];
+      }));
+      assert.deepEqual(off, [], `with ${accounts} accounts, outside the first ${667}px: ${off.join(', ')}`);
+      const list = page.getByTestId('sessions-scroll-container');
+      assert.equal(await list.locator(':scope > li').count(), accounts, 'the list does not hold every account');
+      const last = list.locator(':scope > li').last();
+      await last.scrollIntoViewIfNeeded();
+      const [box, card] = [await list.boundingBox(), await last.boundingBox()];
+      assert.ok(card.y >= box.y - 0.5 && card.y + card.height <= box.y + box.height + 0.5 && card.y + card.height <= 667, 'the last account cannot be scrolled into sight');
+    }
+  } finally {
+    await page.setViewportSize(viewport);
+  }
+}
+
+export const FIRST_SCREEN_CHECKS = { aDeviceWithAccountsIsWelcomedBack, aNewDeviceHasAHeadlineAndTwoButtons, theCardsAreWalkedByKeyboard, signingOutIsNeverHitByAccident, theFootersLinksAreEven, theActionsOutlastAnyNumberOfAccounts };

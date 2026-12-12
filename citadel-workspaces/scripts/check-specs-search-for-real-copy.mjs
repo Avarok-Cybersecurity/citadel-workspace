@@ -43,6 +43,7 @@ import { readdirSync, statSync } from 'node:fs';
 import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chosenTestIds, domSetTestIds } from './lib/chosen-testids.mjs';
+import { appHasAttributeCopy, attributeSelectors } from './lib/attribute-copy.mjs';
 
 const APP = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const SRC = join(APP, 'src');
@@ -252,6 +253,7 @@ const findings = [];
 let literalsSeen = 0;
 let testIdsSeen = 0;
 let selectorsSeen = 0;
+let attributesSeen = 0;
 for (const file of filesUnder(SPECS, ['.ts'])) {
   const source = withoutComments(readFileSync(file, 'utf-8'));
   for (const match of source.matchAll(LITERAL)) {
@@ -276,6 +278,11 @@ for (const file of filesUnder(SPECS, ['.ts'])) {
       `${relative(APP, file)}: locates ${JSON.stringify(selector)}, which the app never renders`,
     );
   }
+  for (const selector of attributeSelectors(source)) {
+    attributesSeen += 1;
+    if (appHasAttributeCopy(appText, selector)) continue;
+    findings.push(`${relative(APP, file)}: locates [${selector.attribute}${selector.operator}=${JSON.stringify(selector.value)}], which no string in the app holds`);
+  }
   for (const match of source.matchAll(TESTID)) {
     const id = (match[1] ?? match[2] ?? '').trim();
     if (!id) continue;
@@ -288,9 +295,9 @@ for (const file of filesUnder(SPECS, ['.ts'])) {
 // Vacuity floor. Either pattern silently ceasing to match would leave this gate
 // reporting a clean suite over locators it never read — the exact shape of the
 // defect it exists to find.
-if (literalsSeen === 0 || testIdsSeen === 0) {
+if (literalsSeen === 0 || testIdsSeen === 0 || attributesSeen === 0) {
   console.error(
-    `\n  FAIL: parsed ${literalsSeen} copy locator(s) and ${testIdsSeen} testid locator(s).\n` +
+    `\n  FAIL: parsed ${literalsSeen} copy locator(s), ${testIdsSeen} testid locator(s) and ${attributesSeen} attribute locator(s).\n` +
       '  A zero on either means the pattern stopped matching, not that the suite is clean.\n',
   );
   process.exit(1);
@@ -308,6 +315,6 @@ if (findings.length > 0) {
 }
 
 console.log(
-  `  Spec copy: ${literalsSeen} copy locator(s) and ${testIdsSeen} testid locator(s) across the suite ` +
+  `  Spec copy: ${literalsSeen} copy locator(s), ${attributesSeen} attribute locator(s) and ${testIdsSeen} testid locator(s) across the suite ` +
     `all resolve against the app's ${appTestIds.size} testids  ok`,
 );

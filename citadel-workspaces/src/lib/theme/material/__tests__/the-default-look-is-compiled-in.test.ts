@@ -15,7 +15,7 @@ import { DEFAULT_APPEARANCE } from '../material-types';
 
 const derived: LookSnapshots = snapshotsOf(defaultTheme(), DEFAULT_APPEARANCE);
 const HEADER: string = `/**
- * The default look (the default palette, textured glass, Mist) in both modes, derived ahead of time
+ * The default look (the default palette, textured glass, Celestial) in both modes, derived ahead of time
  * so that painting it loads no rules. GENERATED from the rules; do not edit. The test beside the
  * rules (the-default-look-is-compiled-in.test.ts) fails if it drifts and says how to regenerate it.
  */
@@ -32,9 +32,9 @@ describe('the default look, compiled in', () => {
     expect(DEFAULT_SNAPSHOTS).toEqual(derived);
   });
 
-  it('is the approved default: glass, Mist', () => {
+  it('is the approved default: glass, Celestial (owner, 2026-12-11)', () => {
     expect(derived.dark.material).toBe('glass');
-    expect(derived.dark.glass).toBe('mist');
-    expect(derived.light.glass).toBe('mist');
+    expect(derived.dark.glass).toBe('celestial');
+    expect(derived.light.glass).toBe('celestial');
   });
 });

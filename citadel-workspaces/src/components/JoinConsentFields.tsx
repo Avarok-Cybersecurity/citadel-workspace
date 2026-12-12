@@ -25,7 +25,7 @@ export function JoinConsentFields({ values, onChange, disabled, termsAtJoin }: J
       {termsAtJoin && (
         <p data-testid="join-terms-note" className="text-xs text-muted-foreground">
           When you press Join you will be asked to read and accept the{' '}
-          <a href="/legal/terms" target="_blank" rel="noopener noreferrer" className="underline text-primary-accent">Terms of Use</a>.
+          <a href="/legal/terms" target="_blank" rel="noopener noreferrer" className="underline text-link">Terms of Use</a>.
         </p>
       )}
       <div className="flex items-start gap-2">

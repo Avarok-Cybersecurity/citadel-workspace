@@ -73,6 +73,10 @@ function ratio(a, b) {
  * foreground-on-background check never sees these, and they are the tightest
  * pairings in the palette — `--success` used as text was 3.54:1 on its own
  * twenty-percent tint, which is what those emphasis tokens exist to fix.
+ *
+ * Each tint is laid over the page as well as over a card: a badge sits on either, and Celestial's
+ * light page (97%) is darker than its cards, so the identity mark on the changed-key screen was
+ * 4.48:1 there while this, reading cards only, passed.
  */
 const TINTED = [
   ['success-emphasis', 'success'],
@@ -116,7 +120,7 @@ const NON_TEXT = [
   ['primary', 'background'],
 ];
 
-const needed = [...new Set([...PAIRS.flat(), ...TINTED.flat(), ...NON_TEXT.flat(), 'card'])];
+const needed = [...new Set([...PAIRS.flat(), ...TINTED.flat(), ...NON_TEXT.flat(), 'card', 'background'])];
 const decls = Object.fromEntries(needed.map((t) => [t, declarations(t)]));
 
 for (const [name, list] of Object.entries(decls)) {
@@ -159,9 +163,9 @@ for (const [index, theme] of [[0, 'light'], [1, 'dark']]) {
   const card = hslToRgb(decls.card[index]);
   const over = (fg, bg, alpha) => fg.map((c, i) => c * alpha + bg[i] * (1 - alpha));
   for (const [text, surface] of TINTED) {
-    for (const alpha of TINTS) {
-      const value = ratio(hslToRgb(decls[text][index]), over(hslToRgb(decls[surface][index]), card, alpha));
-      const label = `--${text} on bg-${surface}/${Math.round(alpha * 100)}`;
+    for (const [under, behind] of [['card', card], ['background', hslToRgb(decls.background[index])]]) for (const alpha of TINTS) {
+      const value = ratio(hslToRgb(decls[text][index]), over(hslToRgb(decls[surface][index]), behind, alpha));
+      const label = `--${text} on bg-${surface}/${Math.round(alpha * 100)} over --${under}`;
       rows.push(`  ${theme.padEnd(5)} ${label.padEnd(46)} ${value.toFixed(2)}:1  (needs ${AA_BODY})`);
       if (value < AA_BODY) {
         failures.push(`${theme}: ${label} is ${value.toFixed(2)}:1, below ${AA_BODY}`);

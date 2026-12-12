@@ -6,6 +6,7 @@ use super::manifest::{digest, RecordDigest};
 use super::unsent::adopt_keeping_unsent;
 use super::Refusal;
 use crate::kernel::conversations::store_lifecycle::forget_account;
+use crate::kernel::conversations::Engine;
 use crate::kernel::files::AgentFiles;
 use crate::kernel::ilm::rising::exclusive;
 use crate::kernel::kept_files::accounts::Accounts;
@@ -67,6 +68,9 @@ pub(crate) struct AccountsPort<R: Ratchet> {
     pub me: LeaseHolder,
     pub files: Option<Arc<dyn AgentFiles>>,
     pub unsent: Unsent,
+    /// The running agent's conversations, whose look-over of an account is stopped before the
+    /// account's go; a standby runs none.
+    pub conversations: Option<Arc<Engine>>,
 }
 
 impl<R: Ratchet> AccountsPort<R> {
@@ -74,6 +78,9 @@ impl<R: Ratchet> AccountsPort<R> {
         let received = received_by(self.backend.ledger(cid).as_ref(), self.me).await?;
         let removed = self.backend.delete_cnac_by_cid(cid).await;
         removed.map_err(|e| e.into_string())?;
+        if let Some(conversations) = &self.conversations {
+            conversations.look_overs.end(cid).await;
+        }
         forget_account(self.backend.ledger(AGENT).as_ref(), cid).await?;
         if let Some(files) = &self.files {
             removal::remove(files.as_ref(), received).await;

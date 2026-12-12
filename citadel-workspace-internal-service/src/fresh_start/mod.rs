@@ -30,6 +30,7 @@ pub use safety::{judge, DirFacts};
 pub use status_file::{StatusFile, STATUS_FILE_ENV};
 
 use citadel_internal_service::data_format::{self, FormatVerdict};
+use citadel_internal_service::store_lock::StoreLock;
 use std::path::{Path, PathBuf};
 
 /// The exit status of an agent that refused an earlier agent's data and was not told to start
@@ -112,12 +113,19 @@ pub struct Ports<'a> {
     pub home: Option<PathBuf>,
 }
 
-/// Leaves `dir` readable by this agent, or returns why it is not: an earlier agent's directory is
-/// offered for a fresh start, and only on Start fresh is that one directory disposed of.
-pub fn ensure_readable(dir: &Path, ports: &Ports) -> Result<(), Box<dyn std::error::Error>> {
+/// Holds `dir` for this agent and leaves it readable by it, or returns why not: an earlier
+/// agent's directory is offered for a fresh start, and only on Start fresh is that one directory
+/// disposed of. The store is held before its format is read, so a directory another agent runs
+/// on is refused as held, and is never offered for removal whatever its format says.
+pub fn ensure_readable(dir: &Path, ports: &Ports) -> Result<StoreLock, Box<dyn std::error::Error>> {
+    data_format::ensure_data_dir(dir)?;
+    let held = StoreLock::hold_dir(dir).map_err(|refused| refused.to_string())?;
     let verdict = data_format::read_verdict(dir)?;
     match decide(&verdict) {
-        Decision::Use | Decision::Refuse => return Ok(data_format::check_data_dir(dir)?),
+        Decision::Use | Decision::Refuse => {
+            data_format::check_data_dir(dir)?;
+            return Ok(held);
+        }
         Decision::Offer => {}
     }
     let offer = Offer {
@@ -127,9 +135,9 @@ pub fn ensure_readable(dir: &Path, ports: &Ports) -> Result<(), Box<dyn std::err
     match act(ports.prompt.ask(&offer)) {
         Action::StartFresh => {
             judge(dir, dir, ports.home.as_deref(), &DirFacts::of(dir)?)?;
-            ports.disposer.dispose(dir, offer.disposal)?;
+            let fresh = start_fresh(dir, offer.disposal, ports.disposer, held)?;
             citadel_logging::info!(target: "citadel", "started fresh: {} ({:?})", dir.display(), offer.disposal);
-            Ok(data_format::check_data_dir(dir)?)
+            Ok(fresh)
         }
         Action::Quit => Err(Box::new(Refused {
             dir: offer.dir,
@@ -147,6 +155,28 @@ pub fn ensure_readable(dir: &Path, ports: &Ports) -> Result<(), Box<dyn std::err
     }
 }
 
+/// Disposes of `dir`, held by this agent, and begins a new one it holds. Windows cannot move or
+/// delete a folder with a file open in it, so there the lock is let go just before the move;
+/// elsewhere the open lock moves with the folder, and is let go once it is gone.
+fn start_fresh(
+    dir: &Path,
+    disposal: Disposal,
+    disposer: &dyn Disposer,
+    held: StoreLock,
+) -> Result<StoreLock, Box<dyn std::error::Error>> {
+    #[cfg(windows)]
+    drop(held);
+    disposer.dispose(dir, disposal)?;
+    #[cfg(not(windows))]
+    drop(held);
+    data_format::ensure_data_dir(dir)?;
+    let fresh = StoreLock::hold_dir(dir).map_err(|refused| refused.to_string())?;
+    data_format::check_data_dir(dir)?;
+    Ok(fresh)
+}
+
+#[cfg(test)]
+mod lock_tests;
 #[cfg(test)]
 mod safety_tests;
 #[cfg(test)]

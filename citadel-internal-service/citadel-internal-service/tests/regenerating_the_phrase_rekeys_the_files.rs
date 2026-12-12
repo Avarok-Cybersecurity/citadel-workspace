@@ -160,7 +160,7 @@ async fn a_regeneration_in_the_console_rekeys_at_the_next_full_sign_in_after_a_r
     let store = tempfile::tempdir()?;
     let agent_store = tempfile::tempdir()?;
     let server = spawn_storing_server(store.path());
-    let (agent, node) = support::spawn_agent(agent_store.path()).await?;
+    let (agent, process) = support::start_agent_process(agent_store.path()).await?;
     let mut window = Window::open(agent).await?;
     let user = username("console");
     let old = window
@@ -183,8 +183,7 @@ async fn a_regeneration_in_the_console_rekeys_at_the_next_full_sign_in_after_a_r
     );
 
     drop(window);
-    node.abort();
-    let _ = node.await;
+    process.exit().await?;
     let (agent, _node) = support::spawn_agent(agent_store.path()).await?;
     let mut window = Window::open(agent).await?;
     let full = window.sign_in(server, &user, &password_offer()).await??;

@@ -102,7 +102,7 @@ pub(crate) struct Standstill {
 }
 
 /// A stopped ILM finishes the write it is in the middle of. One that takes longer is stuck.
-const ENDS_WITHIN: Duration = Duration::from_secs(10);
+pub(super) const ENDS_WITHIN: Duration = Duration::from_secs(10);
 
 impl IlmRegistry {
     pub(crate) fn new(pacing: Pacing) -> Self {

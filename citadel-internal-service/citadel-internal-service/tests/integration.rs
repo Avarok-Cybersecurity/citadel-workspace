@@ -18,6 +18,9 @@ use citadel_internal_service_test_common as common;
 #[path = "agent_mailbox_support/mod.rs"]
 mod agent_mailbox;
 #[allow(dead_code)]
+#[path = "agent_process_support/mod.rs"]
+mod agent_process;
+#[allow(dead_code)]
 #[path = "app_session_support/mod.rs"]
 mod app;
 #[allow(dead_code)]

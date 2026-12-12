@@ -56,7 +56,7 @@ async fn every_device_takes_bobs_deposit_once_across_a_crash_and_a_revoked_one_g
     let (bob_store, bob_kept) = (support::temp_store(), Kept::fresh());
     let (agent_l, _l) = spawn_messenger_agent(&support::temp_store(), &Kept::fresh()).await?;
     let (agent_p, _p) = spawn_messenger_agent(&support::temp_store(), &Kept::fresh()).await?;
-    let (agent_b, bob_task) = spawn_messenger_agent(&bob_store, &bob_kept).await?;
+    let (agent_b, bobs_agent) = start_messenger_agent_process(&bob_store, &bob_kept).await?;
 
     // Alice and Bob pin each other's identities over P2P: every key is checked under a pin.
     let mut laptop = end_at(agent_l).await?;
@@ -126,9 +126,8 @@ async fn every_device_takes_bobs_deposit_once_across_a_crash_and_a_revoked_one_g
         2
     );
 
-    // Bob's agent dies. Restarted on the same store, it still holds both copies.
-    bob_task.abort();
-    tokio::time::sleep(Duration::from_millis(500)).await;
+    // Bob's agent ends. Restarted on the same store, it still holds both copies.
+    bobs_agent.exit().await?;
     let (agent_b, _b) = spawn_messenger_agent(&bob_store, &bob_kept).await?;
     let mut bob = end_at(agent_b).await?;
     bob.cid =

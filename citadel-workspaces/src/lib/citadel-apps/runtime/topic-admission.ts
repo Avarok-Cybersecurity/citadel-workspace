@@ -48,6 +48,8 @@ export interface Admission {
   readonly cid: bigint;
   readonly groupId: string;
   readonly timeoutMs: number;
+  /** Notes the join's request id as the app host's: its answer, a refusal included, is not the chat plane's to report. */
+  readonly record: (requestId: string) => void;
 }
 
 /** The agent's word on this session's place in `groupId`: true in, false out, undefined not about it. */
@@ -59,7 +61,10 @@ export function admissionOf(message: unknown, cid: bigint, groupId: string): boo
 
 /** Asks the agent to join `a.groupId` for this session: the owner asked, the ask failed, or the group is gone. */
 export async function askToJoin(a: Admission): Promise<Asked> {
-  const r: AgentOutcome<Asked> = await agentAsk<Asked>(a.agent, (request_id: string): Json => ({ GroupRequestJoin: { cid: a.cid, group_key: groupIdToKey(a.groupId), request_id } }),
+  const r: AgentOutcome<Asked> = await agentAsk<Asked>(a.agent, (request_id: string): Json => {
+    a.record(request_id);
+    return { GroupRequestJoin: { cid: a.cid, group_key: groupIdToKey(a.groupId), request_id } };
+  },
     (m: unknown, id: string): Asked | undefined => {
       if (variantOf(m, 'GroupRequestJoinSuccess')?.request_id === id) return 'asked';
       const failed: Json | undefined = variantOf(m, 'GroupRequestJoinFailure');

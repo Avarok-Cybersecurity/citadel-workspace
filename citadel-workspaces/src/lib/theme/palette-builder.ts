@@ -142,6 +142,7 @@ export function buildPalette(seed: PaletteSeed, mode: ThemeMode): ThemePalette {
     primary: primaryFill,
     primaryForeground: primaryFg,
     primaryAccent: accentText,
+    link: accentText,
 
     secondary: card,
     secondaryForeground: foreground,

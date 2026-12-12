@@ -19,8 +19,8 @@ use citadel_internal_service_types::{InternalServiceRequest, InternalServiceResp
 use std::error::Error;
 use std::path::{Path, PathBuf};
 use support::{
-    expect, open, register, sign_in_after_restart, spawn_agent, spawn_server, temp_store, username,
-    Stream,
+    expect, open, register, sign_in_after_restart, spawn_server, start_agent_process, temp_store,
+    username, Stream,
 };
 use uuid::Uuid;
 
@@ -47,15 +47,14 @@ async fn disconnect(
 
 /// Starts an agent over `store`, signs `name` in and out, and stops it: whether it signed in.
 async fn signs_in(store: &Path, typed: &str, name: &str) -> Result<bool, Box<dyn Error>> {
-    let (agent, node) = spawn_agent(store).await?;
+    let (agent, process) = start_agent_process(store).await?;
     let (mut sink, mut stream) = open(agent).await?;
     let signed_in = sign_in_after_restart(&mut sink, &mut stream, typed, name).await;
     if let Ok(cid) = signed_in {
         disconnect(&mut sink, &mut stream, cid).await?;
     }
     drop((sink, stream));
-    node.abort();
-    let _ = node.await;
+    process.exit().await?;
     Ok(signed_in.is_ok())
 }
 
@@ -68,13 +67,12 @@ async fn a_handed_over_account_is_sealed_again_under_this_agents_key() -> Result
     let typed = format!("localhost:{port}");
     let name = username();
 
-    let (agent, node) = spawn_agent(&store).await?;
+    let (agent, process) = start_agent_process(&store).await?;
     let (mut sink, mut stream) = open(agent).await?;
     let cid = register(&mut sink, &mut stream, &typed, &name).await??;
     disconnect(&mut sink, &mut stream, cid).await?;
     drop((sink, stream));
-    node.abort();
-    let _ = node.await;
+    process.exit().await?;
     let theirs = std::fs::read(vault_file(&store))?;
     assert_eq!(theirs.len(), 32, "the registering agent drew one key");
     assert_ne!(theirs, OWN_KEY);

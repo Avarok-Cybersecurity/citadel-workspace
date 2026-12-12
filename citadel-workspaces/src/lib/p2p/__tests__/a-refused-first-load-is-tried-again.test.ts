@@ -22,6 +22,8 @@ const { registerConversationSender } = await import('@/lib/agent-conversations/r
 const { eventEmitter } = await import('@/lib/event-emitter');
 const { AGENT_OWNERSHIP_REFUSAL } = await import('@/lib/sessions/ownership-refusal');
 
+/** A conversation the account has: what a load that went through lists. */
+const PEER: bigint = 77n;
 let tied: boolean = false;
 let asked: number = 0;
 registerConversationSender(async (request: Record<string, unknown>): Promise<void> => {
@@ -29,7 +31,7 @@ registerConversationSender(async (request: Record<string, unknown>): Promise<voi
   if (!list) return;
   asked += 1;
   const answer: Record<string, unknown> = tied
-    ? { ConversationListResponse: { request_id: list.request_id, conversations: [] } }
+    ? { ConversationListResponse: { request_id: list.request_id, conversations: [], with_installed_agent: [PEER] } }
     : { ConversationFailure: { cid: list.cid, request_id: list.request_id, message: AGENT_OWNERSHIP_REFUSAL } };
   queueMicrotask((): void => { eventEmitter.emit('websocket-message', answer); });
 });
@@ -49,6 +51,7 @@ describe('a first load the agent refused', () => {
     eventEmitter.emit('instance:cid-changed', { instanceId: 'x', cid: 222n });
     await settle();
     expect(loaded).toEqual([false]);
+    expect(manager.getConversation(PEER)).toBeUndefined();
 
     tied = true;
     eventEmitter.emit('session:activated', { cid: '333', username: 'other', serverAddress: 's', activationType: 'connect' });
@@ -58,6 +61,7 @@ describe('a first load the agent refused', () => {
     eventEmitter.emit('session:activated', { cid: '222', username: 'ann', serverAddress: 's', activationType: 'connect' });
     await settle();
     expect(loaded).toEqual([false, true]);
+    expect(manager.getConversation(PEER)?.peerCid, 'the conversation list fills').toBe(PEER);
 
     eventEmitter.emit('session:activated', { cid: '222', username: 'ann', serverAddress: 's', activationType: 'connect' });
     await settle();

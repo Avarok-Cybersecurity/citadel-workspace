@@ -11,6 +11,8 @@ pub mod kernel;
 mod link_mode_guard_tests;
 pub mod path_policy;
 pub(crate) mod rt;
+#[cfg(not(target_arch = "wasm32"))]
+pub mod store_lock;
 pub mod stun;
 pub mod telemetry;
 #[cfg(not(target_arch = "wasm32"))]

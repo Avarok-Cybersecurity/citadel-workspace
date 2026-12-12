@@ -21,7 +21,7 @@ use uuid::Uuid;
 mod agent;
 // Each test binary that includes this module uses some of them.
 #[allow(unused_imports)]
-pub use agent::{spawn_agent, spawn_agent_healing_once, spawn_agent_with};
+pub use agent::{spawn_agent, spawn_agent_healing_once, spawn_agent_with, start_agent_process};
 
 pub type Stream = WrappedStream<TcpIOInterface>;
 
@@ -64,7 +64,7 @@ pub fn sign_in(typed: &str, name: &str) -> InternalServiceRequest {
     }
 }
 
-/// Signs `name` in on `typed` after an agent restart. The server may still hold the aborted
+/// Signs `name` in on `typed` after an agent restart. The server may still hold the stopped
 /// agent's session for a moment, so this retries until it lets go.
 pub async fn sign_in_after_restart(
     sink: &mut WrappedSink<TcpIOInterface>,

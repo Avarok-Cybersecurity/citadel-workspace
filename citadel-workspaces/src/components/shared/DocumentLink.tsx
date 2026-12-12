@@ -23,7 +23,7 @@ import { classifyDocumentLink, type DocumentLinkTarget } from '@/lib/document-li
  * surface — content the user is reading — and a link that looks different
  * depending on which one drew it would be a bug, not a feature.
  */
-const LINK_CLASS: string = 'text-primary-accent hover:text-primary-accent underline';
+const LINK_CLASS: string = 'text-link hover:text-link underline';
 
 const LOOKS: Readonly<Record<'text' | 'card', string>> = {
   text: LINK_CLASS,

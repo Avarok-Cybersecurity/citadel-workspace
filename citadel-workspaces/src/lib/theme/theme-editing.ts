@@ -56,17 +56,31 @@ export function setToken(
   if (mode === 'dark') {
     return {
       ...theme,
-      dark: { ...theme.dark, [token]: color },
+      dark: withToken(theme.dark, token, color),
       darkIsDerived: false,
     };
   }
 
-  const light: ThemePalette = { ...theme.light, [token]: color };
+  const light: ThemePalette = withToken(theme.light, token, color);
   return {
     ...theme,
     light,
     dark: theme.darkIsDerived ? deriveDarkPalette(light) : theme.dark,
   };
+}
+
+/**
+ * The editor offers one "Accent" for links, icons and focus rings. Where a palette draws its links
+ * in that accent, editing the accent moves the links with it; a palette with a link colour of its
+ * own (Celestial's glacier) keeps it.
+ */
+function withToken(palette: ThemePalette, token: ThemeTokenKey, color: HslColor): ThemePalette {
+  const linkFollows: boolean = token === 'primaryAccent' && sameColor(palette.link, palette.primaryAccent);
+  return linkFollows ? { ...palette, primaryAccent: color, link: color } : { ...palette, [token]: color };
+}
+
+function sameColor(a: HslColor, b: HslColor): boolean {
+  return a.h === b.h && a.s === b.s && a.l === b.l;
 }
 
 /** Only non-presets can be renamed; presets are shared vocabulary. */

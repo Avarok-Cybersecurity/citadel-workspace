@@ -55,7 +55,7 @@ describe('the painter', () => {
     expect(nothingChosen(lookStore.get(), localStorage)).toBe(true);
     render(<LookSync />);
     expect(root.dataset.material).toBe('glass');
-    expect(root.dataset.glass).toBe('mist');
+    expect(root.dataset.glass).toBe('celestial');
     expect(root.style.getPropertyValue('--m-a-chrome')).toBe(DEFAULT_SNAPSHOTS.dark.vars['--m-a-chrome']);
     expect(localStorage.getItem(PAINTED_KEY)).toBeNull();
   });

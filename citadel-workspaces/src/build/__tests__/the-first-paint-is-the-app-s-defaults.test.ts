@@ -5,7 +5,7 @@
  * start at, read from the one module both take them from. The page then paints dark, at the app's
  * type size, before the bundle runs. The browser check (scripts/check-first-paint.mjs) measures it.
  */
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import type { Plugin } from 'vite';
@@ -18,7 +18,7 @@ import type { LookSnapshot } from '@/lib/theme/material/look-snapshot';
 describe("the first paint is the app's defaults", () => {
   it("writes the default mode and root font size onto index.html's <html>", () => {
     const html: string = withFirstPaintDefaults(readFileSync(join(process.cwd(), 'index.html'), 'utf8'));
-    expect(html).toContain(`<html lang="en" class="${DEFAULT_COLOR_MODE}" data-material="glass" data-glass="mist" style="font-size: ${DEFAULT_ROOT_FONT_PX}px; `);
+    expect(html).toContain(`<html lang="en" class="${DEFAULT_COLOR_MODE}" data-material="glass" data-glass="celestial" style="font-size: ${DEFAULT_ROOT_FONT_PX}px; `);
     expect(DEFAULT_COLOR_MODE).toBe('dark');
   });
 
@@ -32,6 +32,14 @@ describe("the first paint is the app's defaults", () => {
     expect(Object.keys(written).sort()).toEqual(Object.keys(painted.vars).sort());
     for (const [name, value] of Object.entries(painted.vars)) expect(written[name], name).toBe(value.replace(/"/g, "'"));
     expect(declarations).not.toContain('"');
+  });
+
+  it("preloads the default look's four text faces from this origin, and nothing from a font host", () => {
+    const html: string = withFirstPaintDefaults(readFileSync(join(process.cwd(), 'index.html'), 'utf8'));
+    const preloads: string[] = [...html.matchAll(/<link rel="preload" href="([^"]+)" as="font" type="font\/woff2" crossorigin \/>/g)].map((m: RegExpMatchArray): string => m[1]);
+    expect(preloads).toEqual(['Regular', 'Medium', 'SemiBold', 'Bold'].map((w: string): string => `/fonts/celestial/Inter-${w}.woff2`));
+    for (const file of preloads) expect(existsSync(join(process.cwd(), 'public', file)), file).toBe(true);
+    expect(html).not.toMatch(/fonts\.(googleapis|gstatic)\.com/);
   });
 
   it('is applied to index.html before the other build steps read it', () => {

@@ -62,9 +62,19 @@ export async function showSettingsSection(page: Page, section: SettingsSectionId
   return pane;
 }
 
-/** Open Settings from the account menu, at `section`. Resolves to the section's pane. */
+/** Where the account menu's Settings row leads (TopBar.tsx `requestSettings('profile')`). */
+const MENU_LANDS_ON: SettingsSectionId = 'profile';
+
+/**
+ * Open Settings from the account menu, at `section`. Resolves to the section's pane.
+ *
+ * The row navigates to Profile, so that is waited for first. Pressed while Settings already shows
+ * `section`, the old pane is still on screen for a moment: taken for the answer, it was replaced
+ * by Profile under the click (apps-compute-pool's second visit to Apps, "element was detached").
+ */
 export async function openSettings(page: Page, section: SettingsSectionId): Promise<Locator> {
   await pressAccountMenuItem(page, 'account-menu-settings');
+  await expect(settingsSection(page, MENU_LANDS_ON)).toBeVisible({ timeout: SECTION_MS });
   return showSettingsSection(page, section);
 }
 

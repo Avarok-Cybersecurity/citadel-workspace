@@ -88,7 +88,10 @@ try {
     await alice.page.evaluate(([u, a, ms]) => window.e2e.bindInstalled(u, a, ms), [installed.url, agentOver({ kind: 'in_memory' }), READY_MS]);
     const bob = await inPage(browser, origin, 'bob', `e2e-files-bob-${stamp}`, 'probe', READY_MS);
     const carol = await inPage(browser, origin, 'carol', `e2e-files-carol-${stamp}`, 'indexeddb', READY_MS);
-    check('bob and carol keep files in', `${bob.backend.kind}, ${carol.backend.kind}`, 'opfs, indexeddb');
+    // Chromium gives the probing tab OPFS; WebKit as Playwright ships it gives a worker none, so there
+    // both agents keep files in IndexedDB and the OPFS path is proved by the Chromium run alone.
+    const probed = engine === 'chromium' ? 'opfs' : 'indexeddb';
+    check('bob and carol keep files in', `${bob.backend.kind}, ${carol.backend.kind}`, `${probed}, indexeddb`);
     alice.cid = await account(alice.page, tcp, 'alice', `alice${stamp}`, null, STEP_MS);
     bob.cid = await account(bob.page, ws, 'bob', `bob${stamp}`, null, STEP_MS);
     carol.cid = await account(carol.page, ws, 'carol', `carol${stamp}`, null, STEP_MS);

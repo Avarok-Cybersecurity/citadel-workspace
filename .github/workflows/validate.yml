@@ -949,6 +949,9 @@ jobs:
       - name: Every checkout drops what folded submodules left
         if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
         run: node scripts/check-checkouts-drop-nested-repos.mjs
+      - name: Every UI browser gate runs in exactly one shard
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        run: node scripts/check-ui-browser-gates-shards.mjs
       - name: A checkout from before the fold crosses it without losing work
         if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
         run: node --test scripts/lib/clean-folded-checkouts.test.mjs
@@ -2224,9 +2227,15 @@ jobs:
   ui-browser-gates:
     needs: [tier, fast-gates, clippy, app-sdk, wasm-rebuild-diff]
     if: contains(fromJSON(needs.tier.outputs.groups), 'browser')
-    name: UI browser gates, and the vendored document engine
-    # The gates summed ~25 minutes as separate jobs, the engine check ~3, and phone onboarding adds a
-    # production build (~2) and a WebKit install (~3 cold); this bounds a hang.
+    name: UI browser gates, and the vendored document engine (${{ matrix.shard }})
+    # Two shards in parallel, each about 36 minutes of gates by run 48948931635's step times: as one
+    # job they summed ~72 and ran out at 70. Every step after the browser install names its shard;
+    # scripts/check-ui-browser-gates-shards.mjs fails a step in no shard, or in one not listed here.
+    # The timeout bounds a hang, not the work.
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [a, b]
     timeout-minutes: 70
     runs-on: ubuntu-24.04
     steps:
@@ -2259,7 +2268,7 @@ jobs:
           browsers: chromium webkit
       # Each gate's whole command: check-every-gate-is-invoked.mjs reads the workflow text for `npm run <gate>`.
       - name: Chat polish geometry
-        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        if: ${{ matrix.shard == 'b' && !cancelled() && steps.ready.outcome == 'success' }}
         timeout-minutes: 12
         run: npm run check:chat-polish
         env:
@@ -2267,7 +2276,7 @@ jobs:
         working-directory: citadel-workspaces
       # The chat's pictures, viewer, always-accept question and composer-staged files at 375px too, under Full and Lite motion.
       - name: Chat files geometry
-        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        if: ${{ matrix.shard == 'a' && !cancelled() && steps.ready.outcome == 'success' }}
         timeout-minutes: 12
         run: npm run check:chat-files
         env:
@@ -2276,7 +2285,7 @@ jobs:
       # Where a chat opens (first unread or bottom), the new-messages chip, a late picture moving nothing, and a
       # message's context menu by right-click, long press and keyboard: reactions, most-used order, Copy.
       - name: Chat open and menu
-        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        if: ${{ matrix.shard == 'a' && !cancelled() && steps.ready.outcome == 'success' }}
         timeout-minutes: 12
         run: npm run check:chat-ux
         env:
@@ -2284,7 +2293,7 @@ jobs:
         working-directory: citadel-workspaces
       # The switcher's signed-out account row and the sign-in it opens, at 375px too, under Full and Lite motion.
       - name: Account switch geometry
-        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        if: ${{ matrix.shard == 'a' && !cancelled() && steps.ready.outcome == 'success' }}
         timeout-minutes: 12
         run: npm run check:account-switch
         env:
@@ -2293,7 +2302,7 @@ jobs:
       # The phone's chrome: the connection strip under the open drawer and tooltips, the download row in the
       # drawer, the agent page's own way back as an installed app, and offline->online heard by the in-page agent.
       - name: Mobile chrome
-        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        if: ${{ matrix.shard == 'a' && !cancelled() && steps.ready.outcome == 'success' }}
         timeout-minutes: 12
         run: npm run check:mobile-chrome
         env:
@@ -2302,7 +2311,7 @@ jobs:
       # What waits above the page: the notifications question and group invitations. They fit 360, 390 and 1280px
       # without covering the composer; asked once, from the click, in one window; no button that cannot work.
       - name: Notices above the page
-        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        if: ${{ matrix.shard == 'b' && !cancelled() && steps.ready.outcome == 'success' }}
         timeout-minutes: 12
         run: npm run check:notices
         env:
@@ -2310,7 +2319,7 @@ jobs:
         working-directory: citadel-workspaces
       # A peer's identity mark, safety number and changed-key screen at 390px and 375px: fit, 44px answers, axe clean.
       - name: Peer identity geometry
-        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        if: ${{ matrix.shard == 'a' && !cancelled() && steps.ready.outcome == 'success' }}
         timeout-minutes: 12
         run: npm run check:peer-identity
         env:
@@ -2319,14 +2328,14 @@ jobs:
       # Adding a device: two pages pair over a camera-read QR code (canvas captureStream), digits match and the
       # grant arrives; a hello changed in transit ends with no grant; 44px, inside 390px, axe clean.
       - name: Device pairing
-        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        if: ${{ matrix.shard == 'b' && !cancelled() && steps.ready.outcome == 'success' }}
         timeout-minutes: 12
         run: npm run check:device-pairing
         env:
           POLISH_ENGINES: chromium
         working-directory: citadel-workspaces
       - name: UI sweep geometry
-        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        if: ${{ matrix.shard == 'a' && !cancelled() && steps.ready.outcome == 'success' }}
         # A guard against a hang, not a target: green runs took 8.6 to 11.7 minutes before the sweep stopped
         # measuring colour-free checks twice, and the slowest runner was cut off at 12 with nothing failing.
         timeout-minutes: 16
@@ -2335,14 +2344,14 @@ jobs:
           POLISH_ENGINES: chromium
         working-directory: citadel-workspaces
       - name: Docs text crispness
-        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        if: ${{ matrix.shard == 'b' && !cancelled() && steps.ready.outcome == 'success' }}
         timeout-minutes: 12
         run: npm run check:docs-crispness
         env:
           POLISH_ENGINES: chromium
         working-directory: citadel-workspaces
       - name: Docs pane states
-        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        if: ${{ matrix.shard == 'b' && !cancelled() && steps.ready.outcome == 'success' }}
         timeout-minutes: 12
         run: npm run check:docs-pane-states
         env:
@@ -2351,7 +2360,7 @@ jobs:
       # Two pages edit one live document: the other person's typing and line breaks above and at
       # your caret never move it, never scroll your view, and your own typing still reveals it.
       - name: Docs stable caret
-        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        if: ${{ matrix.shard == 'a' && !cancelled() && steps.ready.outcome == 'success' }}
         timeout-minutes: 12
         run: npm run check:docs-stable-caret
         env:
@@ -2360,7 +2369,7 @@ jobs:
       # The document's context menu (pointer, Shift+F10, the menu key) and table borders, at 1280 and 390 px:
       # on screen, 44px rows, axe clean light and dark, and a peer's page shows each table edit and resize.
       - name: Docs context menu
-        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        if: ${{ matrix.shard == 'a' && !cancelled() && steps.ready.outcome == 'success' }}
         timeout-minutes: 12
         run: npm run check:docs-context-menu
         env:
@@ -2370,7 +2379,7 @@ jobs:
       # inserted where it lands (previewed there), the chat keeps its own drops; the line after a picture is below it;
       # hover and selected borders, corner resize (Shift free), crop, and a dragged picture previewed where it lands.
       - name: Docs images
-        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        if: ${{ matrix.shard == 'b' && !cancelled() && steps.ready.outcome == 'success' }}
         timeout-minutes: 12
         run: npm run check:docs-images
         env:
@@ -2379,7 +2388,7 @@ jobs:
       # A live document open in a chat: the conversation docked beside it (tabs below 1024px), three rows over
       # the page at desktop, its share of the window, 44px chrome, no overlap at 2000/1280/390/375 px, axe, and the dock's motion per tier.
       - name: Doc dock geometry
-        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        if: ${{ matrix.shard == 'a' && !cancelled() && steps.ready.outcome == 'success' }}
         timeout-minutes: 12
         run: npm run check:doc-dock
         env:
@@ -2389,7 +2398,7 @@ jobs:
       # what most people see. These two keep the other materials honest on the gate that lays out the most
       # chrome at once; POLISH_MATERIAL is compiled into the harness, so no check changes.
       - name: Doc dock geometry, classic look
-        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        if: ${{ matrix.shard == 'b' && !cancelled() && steps.ready.outcome == 'success' }}
         timeout-minutes: 12
         run: npm run check:doc-dock
         env:
@@ -2397,7 +2406,7 @@ jobs:
           POLISH_MATERIAL: classic
         working-directory: citadel-workspaces
       - name: Doc dock geometry, solid look
-        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        if: ${{ matrix.shard == 'b' && !cancelled() && steps.ready.outcome == 'success' }}
         timeout-minutes: 12
         run: npm run check:doc-dock
         env:
@@ -2407,14 +2416,14 @@ jobs:
       # A chat's open tabs come back: two documents opened, moved (drag at 1280, Move left at 390), one put in
       # front, then a reload, going back to the chat and a second window each show that order and that tab.
       - name: Chat tab memory
-        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        if: ${{ matrix.shard == 'a' && !cancelled() && steps.ready.outcome == 'success' }}
         timeout-minutes: 12
         run: npm run check:chat-tab-memory
         env:
           POLISH_ENGINES: chromium
         working-directory: citadel-workspaces
       - name: App zone geometry
-        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        if: ${{ matrix.shard == 'a' && !cancelled() && steps.ready.outcome == 'success' }}
         timeout-minutes: 12
         run: npm run check:app-zone
         env:
@@ -2423,7 +2432,7 @@ jobs:
       # A whole call's sound and pictures through the app's own session and codecs, measured where they arrive; once
       # as Chromium, once by the route Safari, iPhones and Firefox take (no track transforms, audio worklets).
       - name: Call media
-        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        if: ${{ matrix.shard == 'b' && !cancelled() && steps.ready.outcome == 'success' }}
         timeout-minutes: 12
         run: npm run check:call-media
         env:
@@ -2432,7 +2441,7 @@ jobs:
       # An installed synchronized.work app as a node's page: the committed module, the real session port and notify path,
       # the agent a script of the transcript recorded from the real node; at 390x844 too.
       - name: App page session
-        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        if: ${{ matrix.shard == 'b' && !cancelled() && steps.ready.outcome == 'success' }}
         timeout-minutes: 12
         run: npm run check:app-page
         env:
@@ -2441,7 +2450,7 @@ jobs:
       # The Calendar's grids and views on the shipped engine: every day reached by keyboard through
       # one roving tab stop, 44px targets and no sideways scroll at 375px, axe clean at rest.
       - name: Calendar grid and views
-        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        if: ${{ matrix.shard == 'a' && !cancelled() && steps.ready.outcome == 'success' }}
         timeout-minutes: 12
         run: npm run check:calendar-grid
         env:
@@ -2450,7 +2459,7 @@ jobs:
       # The Calendar's guide row and its paths, the context and everything views, and the Calendar added at
       # every place it offers (a member, a page, the workspace, a group chat, a chat): 44px, axe, at 1280 and 390.
       - name: Calendar guide and views
-        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        if: ${{ matrix.shard == 'a' && !cancelled() && steps.ready.outcome == 'success' }}
         timeout-minutes: 12
         run: npm run check:calendar-guide
         env:
@@ -2459,7 +2468,7 @@ jobs:
       # A custom length by keyboard, a half-hour event's name inside its box, right-click to add at a time,
       # an event's popover beside its chip, and step 4 sliding in without widening its pane (motion on).
       - name: Calendar polish
-        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        if: ${{ matrix.shard == 'b' && !cancelled() && steps.ready.outcome == 'success' }}
         timeout-minutes: 12
         run: npm run check:calendar-polish
         env:
@@ -2467,7 +2476,7 @@ jobs:
         working-directory: citadel-workspaces
       - name: Docs scroll frames
         id: scroll-frames
-        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        if: ${{ matrix.shard == 'b' && !cancelled() && steps.ready.outcome == 'success' }}
         timeout-minutes: 12
         run: npm run check:cdoc-scroll-perf
         env:
@@ -2477,7 +2486,7 @@ jobs:
       # sideways scroll, no text control under 16px (iOS zooms on focus), nothing over its flex sibling; and
       # the phone chat: one-row header, one-line composer, the shell riding a driven keyboard, long-press actions.
       - name: Phone fit
-        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        if: ${{ matrix.shard == 'b' && !cancelled() && steps.ready.outcome == 'success' }}
         timeout-minutes: 12
         run: npm run check:mobile-fit
         env:
@@ -2494,11 +2503,11 @@ jobs:
       # bundle the developer built before the tier, as check:mobile and check:a11y do.
       - name: Build the production bundle the gate serves
         id: onboarding-build
-        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        if: ${{ matrix.shard == 'a' && !cancelled() && steps.ready.outcome == 'success' }}
         run: npm run build
         working-directory: citadel-workspaces
       - name: Phone onboarding
-        if: ${{ !cancelled() && steps.onboarding-build.outcome == 'success' }}
+        if: ${{ matrix.shard == 'a' && !cancelled() && steps.onboarding-build.outcome == 'success' }}
         timeout-minutes: 12
         run: npm run check:mobile-onboarding
         env:
@@ -2509,34 +2518,34 @@ jobs:
       # vendored file must be byte-identical. After the gates, so its toolchain install touches none of them.
       - name: The citadel-docs commit the engine records
         id: recorded
-        if: ${{ !cancelled() }}
+        if: ${{ matrix.shard == 'b' && !cancelled() }}
         run: echo "commit=$(jq -r .citadel_docs_commit citadel-workspaces/vendor/cdoc/PROVENANCE.json)" >> "$GITHUB_OUTPUT"
       - id: cdoc-source
-        if: ${{ !cancelled() && steps.recorded.outcome == 'success' }}
+        if: ${{ matrix.shard == 'b' && !cancelled() && steps.recorded.outcome == 'success' }}
         uses: ./.github/actions/cdoc-engine-source
         with:
           commit: ${{ steps.recorded.outputs.commit }}
       - id: cdoc-vendor-tests
-        if: ${{ !cancelled() && steps.cdoc-source.outcome == 'success' }}
+        if: ${{ matrix.shard == 'b' && !cancelled() && steps.cdoc-source.outcome == 'success' }}
         run: node --test scripts/lib/cdoc-engine-vendor.test.mjs
-      - if: ${{ !cancelled() && steps.cdoc-vendor-tests.outcome == 'success' }}
+      - if: ${{ matrix.shard == 'b' && !cancelled() && steps.cdoc-vendor-tests.outcome == 'success' }}
         run: node scripts/build-cdoc-engine.mjs --check
       # Tests that wait on real time run here, on a GitHub-hosted runner, not in Tier 0, which can
       # land on the shared Mac: the owner's rule, after a loaded Mac failed the deadline test (run
       # 47751253234). This job already has the checkout and Node, so they cost no job of their own.
       - name: The browser install waits for apt's locks and keeps its packages
-        if: ${{ !cancelled() }}
+        if: ${{ matrix.shard == 'b' && !cancelled() }}
         run: bash scripts/ci/install-chromium.test.sh
         working-directory: citadel-workspaces
       - name: The browser install's deadline kills apt-get, so no lock outlives an attempt
-        if: ${{ !cancelled() }}
+        if: ${{ matrix.shard == 'b' && !cancelled() }}
         run: bash scripts/ci/install-chromium-deadline.test.sh
         working-directory: citadel-workspaces
       - name: The hook lock is never broken while held
-        if: ${{ !cancelled() }}
+        if: ${{ matrix.shard == 'b' && !cancelled() }}
         run: node --test scripts/lib/hook-lock.test.mjs
       - name: Upload the scroll pass's frames
-        if: ${{ always() && steps.scroll-frames.outcome != 'skipped' }}
+        if: ${{ matrix.shard == 'b' && always() && steps.scroll-frames.outcome != 'skipped' }}
         uses: actions/upload-artifact@v4
         with:
           name: scroll-frames

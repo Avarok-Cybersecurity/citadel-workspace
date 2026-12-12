@@ -399,7 +399,7 @@ async function runTest(): Promise<boolean> {
     // is an exact case-sensitive match), and it renders it inside a node's ⋯
     // dropdown, which is closed. So this always reported false.
     //
-    // TopBar puts `title="Workspace Administrator"` on the avatar button when
+    // TopBar puts `title="Workspace administrator"` on the avatar button when
     // the user's role is Admin or Owner, and that is on screen from the moment
     // the workspace loads.
     // See waitForAdminRole for why this is not a 10s wall: the role trails the

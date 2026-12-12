@@ -22,6 +22,8 @@ enum StartFreshAction: Equatable {
     /// Start the agent again with these arguments added once: its consent to that directory.
     case relaunch([String])
     case quit
+    /// Another agent runs: nobody is asked, and nothing is removed while it does.
+    case refuse(String)
 }
 
 enum StartFresh {
@@ -43,8 +45,14 @@ enum StartFresh {
         return StartFreshOffer(dataDirectory: dir, title: title, message: message, confirm: confirm, cancel: cancel)
     }
 
-    static func action(for offer: StartFreshOffer, startFresh: Bool) -> StartFreshAction {
-        startFresh ? .relaunch(["--start-fresh-from", offer.dataDirectory]) : .quit
+    /// What to do about `offer`, asking (`startFresh`) only when no agent process runs
+    /// (`agentsAlive`): an agent too old to hold the store's lock may be running on that directory.
+    static func action(for offer: StartFreshOffer, agentsAlive: [Int32], startFresh: () -> Bool) -> StartFreshAction {
+        guard agentsAlive.isEmpty else {
+            return .refuse("Another Citadel agent (pid \(agentsAlive.map(String.init).joined(separator: ", "))) is running, "
+                + "so Citadel will not offer to start fresh from \(offer.dataDirectory). Quit it, then choose Restart Agent.")
+        }
+        return startFresh() ? .relaunch(["--start-fresh-from", offer.dataDirectory]) : .quit
     }
 
     /// Only the second button is Start fresh: the first (Quit) is the default, and Esc aborts.

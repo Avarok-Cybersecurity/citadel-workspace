@@ -6,6 +6,7 @@ import { OnlineStatusRow, ProfileVisibilityRow, StrangerRequestsRow } from './Pr
 import { NotificationPreviewRow } from './NotificationPreviewRow';
 import { AutoConnectRow } from './AutoConnectRow';
 import { DiagnosticsPrivacySection } from './DiagnosticsPrivacySection';
+import { telemetryApi } from '@/lib/telemetry/telemetry-api';
 import {
   getPrivacySettings,
   savePrivacySettings,
@@ -109,7 +110,7 @@ export function PrivacySettingsTab(): JSX.Element {
         </div>
       </div>
 
-      <DiagnosticsPrivacySection />
+      <DiagnosticsPrivacySection api={telemetryApi} />
     </div>
   );
 }

@@ -33,6 +33,7 @@ impl<T: IOInterface + Sync, R: Ratchet> CitadelWorkspaceService<T, R> {
                 me: THIS_AGENT,
                 files: self.files().ok(),
                 unsent: Unsent::Kept,
+                conversations: Some(self.conversations.clone()),
             }),
             Arc::new(BehindPort(manager.get_persistence_handler().clone())),
             Arc::new(LiveSessions(self.clone())),
