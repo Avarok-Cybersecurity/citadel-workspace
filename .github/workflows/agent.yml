@@ -243,7 +243,11 @@ jobs:
       - name: The browser file stores, in both engines
         if: ${{ !cancelled() && steps.sdk_runner.outcome == 'success' }}
         working-directory: citadel-protocol
-        run: ci/browser-store-test.sh "$GITHUB_WORKSPACE/package.json" chromium webkit
+        # The SDK pins its own toolchain (its rust-toolchain.toml), which rustup installs here without
+        # the browser target.
+        run: |
+          rustup target add wasm32-unknown-unknown
+          ci/browser-store-test.sh "$GITHUB_WORKSPACE/package.json" chromium webkit
       - name: Keep the logs
         if: failure()
         uses: actions/upload-artifact@v4
