@@ -69,7 +69,9 @@ async fn a_move_cut_short_loses_nothing_and_is_finished_by_the_next() {
     assert!(!at.exists());
     assert_eq!(installed.opens(&at, 1).await, Ok(bytes));
     // Joined, not written with "/": a resolved home on Windows is a \\?\ path, where "/" is no separator.
-    let dir = std::path::Path::new(&installed.keep.store.home).join("transfers").join("9");
+    let dir = std::path::Path::new(&installed.keep.store.home)
+        .join("transfers")
+        .join("9");
     let there = std::fs::read_dir(dir).unwrap().count();
     assert_eq!(there, 1, "one copy, and nothing half written");
 }

@@ -132,7 +132,11 @@ struct Huge {
 
 impl Huge {
     fn new(len: u64) -> Self {
-        Self { len, at: 0, read: 0 }
+        Self {
+            len,
+            at: 0,
+            read: 0,
+        }
     }
 
     /// What the byte at `at` holds: it differs from its neighbours, so a read from the wrong place shows.
@@ -143,7 +147,9 @@ impl Huge {
 
 impl std::io::Read for Huge {
     fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
-        let n = buf.len().min(usize::try_from(self.len - self.at).unwrap_or(usize::MAX));
+        let n = buf
+            .len()
+            .min(usize::try_from(self.len - self.at).unwrap_or(usize::MAX));
         for (i, b) in buf[..n].iter_mut().enumerate() {
             *b = Self::byte(self.at + i as u64);
         }
