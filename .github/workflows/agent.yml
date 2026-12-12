@@ -240,14 +240,19 @@ jobs:
         if: ${{ !cancelled() && steps.sdk_wbg.outcome == 'success' }}
         with:
           tool: wasm-bindgen@${{ steps.sdk_wbg.outputs.version }}
-      - name: The browser file stores, in both engines
+      - name: The browser file stores, in Chromium
         if: ${{ !cancelled() && steps.sdk_runner.outcome == 'success' }}
         working-directory: citadel-protocol
         # The SDK pins its own toolchain (its rust-toolchain.toml), which rustup installs here without
         # the browser target.
+        #
+        # Chromium only: Playwright's Linux WebKit gives a dedicated worker no navigator.storage, so
+        # every OPFS case fails there before it starts (run 48948931635). macOS WebKit has it and
+        # passes all 46 cases. WebKit's IndexedDB store, the in-page agent's fallback there, is
+        # covered by the E2E above (files-webkit and the handover cases keep files in IndexedDB).
         run: |
           rustup target add wasm32-unknown-unknown
-          ci/browser-store-test.sh "$GITHUB_WORKSPACE/package.json" chromium webkit
+          ci/browser-store-test.sh "$GITHUB_WORKSPACE/package.json" chromium
       - name: Keep the logs
         if: failure()
         uses: actions/upload-artifact@v4
