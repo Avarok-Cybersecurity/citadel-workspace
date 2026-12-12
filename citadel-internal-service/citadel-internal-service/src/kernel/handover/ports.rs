@@ -97,10 +97,7 @@ impl<R: Ratchet> RecordPort for AccountsPort<R> {
             .map_err(store_error)?;
         for cid in accounts_of_this_device(&held) {
             let read = self.backend.stored_account_record(cid);
-            if let Some(bytes) = exclusive(cid, read)
-                .await
-                .map_err(store_error)?
-            {
+            if let Some(bytes) = exclusive(cid, read).await.map_err(store_error)? {
                 let _none = stored.insert(AccountRecordKey::Account { cid }, bytes);
             }
         }
@@ -143,7 +140,9 @@ impl<R: Ratchet> RecordPort for AccountsPort<R> {
             None => {
                 let held = self.backend.cid_is_registered(cid).await;
                 if held.map_err(store_error)? {
-                    exclusive(cid, self.remove(cid)).await.map_err(store_error)?;
+                    exclusive(cid, self.remove(cid))
+                        .await
+                        .map_err(store_error)?;
                 }
                 Ok(None)
             }

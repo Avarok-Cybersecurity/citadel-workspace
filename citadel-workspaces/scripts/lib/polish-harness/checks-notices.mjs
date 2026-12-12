@@ -10,7 +10,7 @@ import { settled } from './checks-controls.mjs';
 
 const SHELF = '[data-testid="notice-shelf"]';
 const TURN_ON = { name: 'Turn on notifications' };
-const composer = (page) => page.getByRole('textbox', { name: /message/i }).first();
+const composer = (page) => page.getByTestId('chat-composer').getByRole('textbox').first();
 
 /** 16px type in fields is asked of touch screens only: it is there for iOS, which zooms in on less. */
 const fit = async (page) => page.evaluate(fitProblems, (await page.evaluate(() => matchMedia('(pointer: coarse)').matches)) ? 16 : 0);
@@ -163,7 +163,7 @@ async function theInvitationsLineUpInTheSidebar({ page, url, viewport }) {
   const row = page.getByTestId('group-invite-row');
   await row.waitFor({ state: 'visible' });
   await settled(page);
-  const lefts = await page.evaluate(() => Object.fromEntries(['MEMBERS', 'FILES', 'INVITATIONS'].map((word) => {
+  const lefts = await page.evaluate(() => Object.fromEntries(['Spaces', 'Members', 'Invitations'].map((word) => {
     const label = [...document.querySelectorAll('[data-sidebar="group-label"]')].find((el) => el.textContent.trim() === word);
     if (label === undefined) throw new Error(`no ${word} heading in the sidebar`);
     const text = document.createRange();
@@ -172,7 +172,11 @@ async function theInvitationsLineUpInTheSidebar({ page, url, viewport }) {
   })));
   const card = await row.boundingBox();
   const group = await row.evaluate((el) => el.closest('[data-sidebar="group"]').getBoundingClientRect().toJSON());
-  for (const [what, left] of Object.entries({ ...lefts, card: card.x })) assert.ok(Math.abs(left - lefts.FILES) <= 1, `${what} starts at ${left}, the other sections at ${lefts.FILES}`);
+  for (const [what, left] of Object.entries(lefts)) assert.ok(Math.abs(left - lefts.Members) <= 1, `the ${what} heading starts at ${left}, the other headings at ${lefts.Members}`);
+  // The rows of every section start at its edge, under a heading inset from it (SectionHeading): the card is a row.
+  const home = await page.getByTestId('sidebar-home').boundingBox();
+  assert.ok(home !== null, 'no Home row in the sidebar to line the card up with');
+  assert.ok(Math.abs(card.x - home.x) <= 1, `the card starts at ${card.x}, the rows above it at ${home.x}`);
   assert.ok(Math.abs((group.right - (card.x + card.width)) - (card.x - group.left)) <= 1, 'the card is not inset alike on both sides');
 }
 

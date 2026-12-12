@@ -103,7 +103,7 @@ describe("the browser's save target", () => {
 
   it('writes to the file the person chose, and a dismissed dialog chooses none', async () => {
     const calls: string[] = [];
-    const file: unknown = { createWritable: async () => ({ write: async (d: Uint8Array) => { calls.push(`write ${d.length}`); }, close: async () => { calls.push('close'); }, abort: async () => { calls.push('abort'); } }) };
+    const file: unknown = { createWritable: async (): Promise<object> => ({ write: async (d: Uint8Array): Promise<void> => { calls.push(`write ${d.length}`); }, close: async (): Promise<void> => { calls.push('close'); }, abort: async (): Promise<void> => { calls.push('abort'); } }) };
     const chosen: LargeFileIO = browserLargeFileIO({ showSaveFilePicker: async ({ suggestedName }) => { calls.push(suggestedName); return file as FileSystemFileHandle; } });
     const target: SaveTarget | null = await chosen.open('film.mov');
     await target?.write(new Uint8Array(3));
