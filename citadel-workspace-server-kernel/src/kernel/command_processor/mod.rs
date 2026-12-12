@@ -86,6 +86,8 @@ mod bans;
 
 /// A document node's update log, snapshot and awareness relay.
 mod documents;
+/// pq-oauth requests over a member's session.
+pub(crate) mod external_apps;
 /// Secure links: create, list, delete, regenerate, extend, resolve.
 mod secure_links;
 

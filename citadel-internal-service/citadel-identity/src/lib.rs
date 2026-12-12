@@ -20,6 +20,7 @@ mod domain;
 mod identity;
 mod keys;
 mod names;
+pub mod oauth;
 mod phrase;
 mod pin;
 mod proof;

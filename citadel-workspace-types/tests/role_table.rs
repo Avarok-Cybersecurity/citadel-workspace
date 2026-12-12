@@ -17,7 +17,9 @@ fn set(permissions: &[Permission]) -> HashSet<Permission> {
 /// permission but `All` and `ConfigureSystem`, so it holds the new one too; and
 /// `ShareSecureLinks`, which the Owner holds the same way and the Member seed is given; and the
 /// apps permissions, which the Owner holds the same way, of which the Member seed is given only
-/// `AppInstall` (installing for themselves) and never anything an app could be granted.
+/// `AppInstall` (installing for themselves) and never anything an app could be granted; and the
+/// pq-oauth pair, which the Owner holds the same way, of which the Member seed is given only
+/// `UseExternalApps` (signing in to outside apps), never `ManageExternalApps`.
 #[test]
 fn the_seeds_are_the_roles_every_workspace_had() {
     use Permission::*;
@@ -72,6 +74,8 @@ fn the_seeds_are_the_roles_every_workspace_had() {
         AppInstallAllowPeerServe,
         AppInstallAllowPeerCall,
         AppInstallAllowGroupTopics,
+        ManageExternalApps,
+        UseExternalApps,
     ]);
     let expected = [
         (OWNER_ROLE_ID, owner),
@@ -87,6 +91,7 @@ fn the_seeds_are_the_roles_every_workspace_had() {
                 DownloadFiles,
                 ShareSecureLinks,
                 AppInstall,
+                UseExternalApps,
             ]),
         ),
         (GUEST_ROLE_ID, set(&[ViewContent, ViewMembers])),

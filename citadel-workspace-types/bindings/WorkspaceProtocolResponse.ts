@@ -8,6 +8,7 @@ import type { CustomNodeType } from "./CustomNodeType";
 import type { DocumentPicturesResponse } from "./DocumentPicturesResponse";
 import type { DocumentsResponse } from "./DocumentsResponse";
 import type { DomainNode } from "./DomainNode";
+import type { ExternalAppsResponse } from "./ExternalAppsResponse";
 import type { GroupMessage } from "./GroupMessage";
 import type { GroupReaction } from "./GroupReaction";
 import type { GroupReadCursor } from "./GroupReadCursor";
@@ -103,4 +104,4 @@ request_ids?: boolean, } } | { "IceServers": { ice_servers: Array<IceServer>, ex
 /**
  * IDs of child nodes that were also deleted (if cascade was true)
  */
-children_deleted: Array<string>, } } | { "NodeMoved": { node_id: string, old_parent_id: string | null, new_parent_id: string | null, } } | { "ServerShutdown": { message: string, drain_seconds: bigint, } } | { "Telemetry": TelemetryResponse } | { "MessagingTrust": MessagingTrustResponse } | { "AdminRequests": AdminRequestsResponse } | { "Roles": RolesResponse } | { "Documents": DocumentsResponse } | { "ChatDocuments": ChatDocumentsResponse } | { "ChatAttachments": ChatAttachmentsResponse } | { "DocumentPictures": DocumentPicturesResponse } | { "SecureLinks": SecureLinksResponse } | { "Apps": AppsResponse } | { "ServerIdentity": ServerIdentity };
+children_deleted: Array<string>, } } | { "NodeMoved": { node_id: string, old_parent_id: string | null, new_parent_id: string | null, } } | { "ServerShutdown": { message: string, drain_seconds: bigint, } } | { "Telemetry": TelemetryResponse } | { "MessagingTrust": MessagingTrustResponse } | { "AdminRequests": AdminRequestsResponse } | { "Roles": RolesResponse } | { "Documents": DocumentsResponse } | { "ChatDocuments": ChatDocumentsResponse } | { "ChatAttachments": ChatAttachmentsResponse } | { "DocumentPictures": DocumentPicturesResponse } | { "SecureLinks": SecureLinksResponse } | { "Apps": AppsResponse } | { "ExternalApps": ExternalAppsResponse } | { "ServerIdentity": ServerIdentity };

@@ -2,13 +2,28 @@
 //!
 //! The stored form is the wire form without the Owner, which is never written, plus the format
 //! `version`. A table stored by an earlier server (no `default_role_id`, or another version) is
-//! refused, not upgraded.
+//! refused, not upgraded, with one exception: format 2 is read as format 3 by giving every role
+//! but Guest `UseExternalApps` (pq-oauth contract §7), the one-time migration the owner accepted.
+//! The upgraded table is written as format 3 by the next edit; until then each read upgrades it
+//! the same way, so an admin's later removal of the permission is never undone.
 
-use crate::roles::{seed_roles, RoleDefinition, WorkspaceRoles, MEMBER_ROLE_ID};
+use crate::roles::{seed_roles, RoleDefinition, WorkspaceRoles, GUEST_ROLE_ID, MEMBER_ROLE_ID};
+use crate::structs::Permission;
 use serde::{Deserialize, Serialize};
 
 /// The stored format. A table with any other version was written by another server.
-pub const ROLE_TABLE_VERSION: u32 = 2;
+pub const ROLE_TABLE_VERSION: u32 = 3;
+
+/// The format before `UseExternalApps` existed; read through `upgrade_from_2`.
+pub const ROLE_TABLE_VERSION_BEFORE_EXTERNAL_APPS: u32 = 2;
+
+/// Format 2's roles as format 3 reads them: every role but Guest gains `UseExternalApps`.
+fn upgrade_from_2(mut roles: Vec<RoleDefinition>) -> Vec<RoleDefinition> {
+    for role in roles.iter_mut().filter(|role| role.id != GUEST_ROLE_ID) {
+        role.permissions.insert(Permission::UseExternalApps);
+    }
+    roles
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct StoredRoles {
@@ -53,15 +68,18 @@ impl StoredRoles {
     /// The table this record holds, Owner first, with a default every member can be given; an
     /// error for a table of another version.
     pub fn into_table(self) -> Result<(WorkspaceRoles, DefaultRoleRead), String> {
-        if self.version != ROLE_TABLE_VERSION {
-            return Err(format!(
-                "a role table of format {} (this server reads {ROLE_TABLE_VERSION}) was written by \
-                 another server",
-                self.version
-            ));
-        }
+        let roles = match self.version {
+            ROLE_TABLE_VERSION => self.roles,
+            ROLE_TABLE_VERSION_BEFORE_EXTERNAL_APPS => upgrade_from_2(self.roles),
+            other => {
+                return Err(format!(
+                    "a role table of format {other} (this server reads {ROLE_TABLE_VERSION}) was \
+                     written by another server"
+                ))
+            }
+        };
         let mut table = WorkspaceRoles {
-            roles: self.roles,
+            roles,
             default_role_id: self.default_role_id.clone(),
         }
         .normalized();

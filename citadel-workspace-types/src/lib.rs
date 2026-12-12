@@ -58,6 +58,9 @@ mod document_pictures_tests;
 /// A document node's CRDT update log, its snapshot, and the awareness relay.
 pub mod document_refusal;
 pub mod documents;
+/// pq-oauth: outside apps signing members in; see `external_apps`.
+pub mod external_apps;
+pub mod external_apps_protocol;
 /// A node channel's reactions, read cursors and typing.
 pub mod group_chat;
 #[cfg(test)]
@@ -635,6 +638,8 @@ pub enum WorkspaceProtocolRequest {
     Apps(apps_protocol::AppsRequest),
     /// Prove this server holds the key the client pinned; see `server_identity`.
     ServerIdentityChallenge(server_identity::ServerIdentityChallenge),
+    /// pq-oauth: consent in the pop-up, connected apps, registration; see `external_apps_protocol`.
+    ExternalApps(external_apps_protocol::ExternalAppsRequest),
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]
@@ -925,6 +930,7 @@ pub enum WorkspaceProtocolResponse {
     DocumentPictures(document_pictures::DocumentPicturesResponse),
     SecureLinks(secure_links::SecureLinksResponse),
     Apps(apps_responses::AppsResponse),
+    ExternalApps(external_apps_protocol::ExternalAppsResponse),
     /// The answer to `ServerIdentityChallenge`.
     ServerIdentity(server_identity::ServerIdentity),
 }
