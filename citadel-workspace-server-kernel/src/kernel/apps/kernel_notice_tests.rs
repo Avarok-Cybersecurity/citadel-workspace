@@ -1,6 +1,6 @@
 //! The other members hear that an install or a member's answers changed, and nothing else: no
-//! install id, no consent, no block list. The member who asked is answered as before; a change to
-//! their own answers reaches their own session too, which is every other window they have open.
+//! install id, no consent, no block list. The member who asked is answered as before, and the
+//! notice reaches their own session too, which is every other window they have open.
 
 use super::test_manifests::*;
 use super::test_runtime::ask_on;
@@ -50,27 +50,20 @@ fn notices(rx: &mut Receiver<BroadcastMessage>) -> Vec<Notice> {
     out
 }
 
-/// `what`, to the workspace's members, skipping the session `asker` that was answered.
-fn members(what: AppsResponse, asker: u64) -> Vec<Notice> {
-    let workspace = BroadcastAudience::Workspace(crate::WORKSPACE_ROOT_ID.to_string());
-    vec![(what, workspace, Some(asker))]
-}
-
 /// `what`, to every session in the workspace, the asker's included.
 fn everyone(what: AppsResponse) -> Vec<Notice> {
     let workspace = BroadcastAudience::Workspace(crate::WORKSPACE_ROOT_ID.to_string());
     vec![(what, workspace, None)]
 }
 
+/// An installer's other windows run zones too: skipping the installer's session left them on the
+/// installs they had read, so a removed app kept running there and a new one never started.
 #[tokio::test]
-async fn an_install_and_its_removal_tell_the_other_members_to_read_their_installs_again() {
+async fn an_install_and_its_removal_tell_every_member_and_the_installers_other_windows() {
     let kernel = serving().await;
     let mut rx = kernel.subscribe_broadcast();
     let id = install(&kernel).await;
-    assert_eq!(
-        notices(&mut rx),
-        members(AppsResponse::InstallsChanged, INST)
-    );
+    assert_eq!(notices(&mut rx), everyone(AppsResponse::InstallsChanged));
     let uninstall = AppsRequest::Uninstall {
         install_id: id,
         purge_storage: false,
@@ -80,10 +73,7 @@ async fn an_install_and_its_removal_tell_the_other_members_to_read_their_install
         matches!(answer, AppsResponse::Uninstalled { .. }),
         "{answer:?}"
     );
-    assert_eq!(
-        notices(&mut rx),
-        members(AppsResponse::InstallsChanged, INST)
-    );
+    assert_eq!(notices(&mut rx), everyone(AppsResponse::InstallsChanged));
 }
 
 #[tokio::test]

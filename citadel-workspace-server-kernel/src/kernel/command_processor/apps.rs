@@ -31,7 +31,7 @@ use super::apps_install::install;
 use super::apps_lifecycle::{rollback, uninstall};
 use super::apps_listing::{get_listing, list_catalogue, publish};
 use super::apps_member::{fetch_artifact, get_release, list_audit, list_installs, set_disabled};
-use super::apps_notice::{notice_for, skipped_session};
+use super::apps_notice::notice_for;
 use super::apps_peer::{authorize, set_blocked, set_consent};
 use super::apps_peer_topic::topic_group;
 use super::apps_social::respond as social;
@@ -109,8 +109,8 @@ pub(super) struct Caller<'a> {
     pub now: u64,
 }
 
-/// One apps request, answered; when the answer changed what the workspace's other members hold,
-/// they are told so (apps_notice.rs).
+/// One apps request, answered; when the answer changed what the workspace's sessions hold, every
+/// one of them is told so, the asker's too (apps_notice.rs).
 pub(super) async fn process<R: Ratchet + Send + Sync + 'static>(
     kernel: &AsyncWorkspaceServerKernel<R>,
     actor_user_id: &str,
@@ -121,8 +121,8 @@ pub(super) async fn process<R: Ratchet + Send + Sync + 'static>(
     if let Ok(WorkspaceProtocolResponse::Apps(response)) = &answered {
         if let Some(notice) = notice_for(response) {
             kernel.broadcast_to_workspace(
-                WorkspaceProtocolResponse::Apps(notice.clone()),
-                skipped_session(&notice, requester_cid),
+                WorkspaceProtocolResponse::Apps(notice),
+                None,
                 crate::WORKSPACE_ROOT_ID.to_string(),
             );
         }

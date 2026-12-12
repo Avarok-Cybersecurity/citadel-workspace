@@ -54,14 +54,23 @@ describe('a topic join on the page', () => {
     expect(joinWords(wait('owner-offline', AMY, DEADLINE), 'Calendar'))
       .toBe(`amy hosts Calendar's live updates and is offline. You will join by yourself if they are back before ${untilWords(DEADLINE)}`);
     expect(joinWords(wait('owner-offline', AMY, null), 'Calendar')).toBe("amy hosts Calendar's live updates and is still offline. Try again once they are back");
-    expect(joinWords(wait('refused', AMY, null), 'Calendar')).toBe("amy hosts Calendar's live updates and did not let you in. Ask them to allow you, then try again");
+    expect(joinWords(wait('refused', AMY, null), 'Calendar')).toBe("amy hosts Calendar's live updates, and you could not join them. Calendar still shows changes, a little later. Try again later");
+  });
+
+  // A refusal reads the same whether the host turned this member's access off, blocked them or
+  // cannot take them right now: the words are true in each case, and say nothing of which it was.
+  it('words a refusal so it does not say the host refused, blocked or did not allow this member', () => {
+    for (const owner of [AMY, null]) {
+      const words: string = joinWords(wait('refused', owner, null), 'Calendar');
+      expect(words).not.toMatch(/let you in|allow|block|refus|declin|offline|not running/i);
+    }
   });
 
   it('never names a member who is not known, nor promises a join nothing will make', () => {
     const words: string = joinWords(wait('timeout', null, null), 'Calendar');
     expect(words).toBe("Nobody hosting Calendar's live updates has let you in yet. Try again; if it keeps failing, reload the page");
     expect(words).not.toMatch(/member who started it|when they do/);
-    expect(joinWords(wait('refused', null, null), 'Calendar')).toBe("The member hosting Calendar's live updates did not let you in. Ask them to allow you, then try again");
+    expect(joinWords(wait('refused', null, null), 'Calendar')).toBe("You could not join Calendar's live updates. Calendar still shows changes, a little later. Try again later");
   });
 
   it('shows nothing for a topic the server does not offer: the app’s changes still arrive by storage', () => {
