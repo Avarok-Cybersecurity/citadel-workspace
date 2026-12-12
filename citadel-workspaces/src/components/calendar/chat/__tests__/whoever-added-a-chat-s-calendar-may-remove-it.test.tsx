@@ -27,7 +27,7 @@ function envFor(me: string, managesApps: Tri, answer: AppsResult<string>): Env {
   const asked: Asked[] = [];
   const refuse = (): never => { throw new Error('removing asks for nothing else'); };
   const data: ZoneDataPort = {
-    listing: refuse, installs: refuse, setDisabledForMe: refuse, setPeerConsentForMe: refuse, install: refuse,
+    listing: refuse, installs: refuse, setDisabledForMe: refuse, surfaceChoices: async () => ({ ok: true, value: new Map() }), setPeerConsentForMe: refuse, install: refuse,
     uninstall: async (installId: string, purge: boolean): Promise<AppsResult<string>> => { asked.push({ installId, purge }); return answer; },
   };
   return { env: { me, managesApps, data }, asked };

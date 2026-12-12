@@ -13,6 +13,7 @@ import type { ConsentChoice } from '@/lib/citadel-apps/member-consent-types';
 import { setPeerConsentForMe } from '@/lib/workspace-service/apps-peer-operations';
 import { getListing, installApp, listInstalls, setDisabledForMe, uninstallApp, type AppsResult, type AppsTransport, type InstallChoice, type InstallsView } from '@/lib/workspace-service/apps-operations';
 import { getRelease, type Release } from '@/lib/workspace-service/apps-runtime-operations';
+import { listSurfaceChoices, type SurfaceChoices } from '@/lib/workspace-service/apps-surface-operations';
 import { adoptDisabledForMe } from '@/lib/citadel-apps/disabled-for-me';
 import { adoptPeerForMe } from '@/lib/citadel-apps/peer-for-me';
 import { recordAppIcon } from '@/lib/citadel-apps/installed-app-icons';
@@ -23,6 +24,7 @@ import type { ZoneDataPort } from './app-zone-environment';
 export function zoneDataFrom(transport: AppsTransport): ZoneDataPort {
   let installs: Promise<AppsResult<AppInstall[]>> | null = null;
   const listings: Map<string, Promise<AppsResult<ListedApp>>> = new Map();
+  let choices: Promise<AppsResult<SurfaceChoices>> | null = null;
 
   const readInstalls = (): Promise<AppsResult<AppInstall[]>> => {
     installs ??= listInstalls(transport).then((r: AppsResult<InstallsView>): AppsResult<AppInstall[]> => {
@@ -68,6 +70,7 @@ export function zoneDataFrom(transport: AppsTransport): ZoneDataPort {
       return asked;
     },
     setDisabledForMe: (installId: string, disabled: boolean): Promise<AppsResult<boolean>> => setDisabledForMe(transport, installId, disabled),
+    surfaceChoices: (): Promise<AppsResult<SurfaceChoices>> => (choices ??= listSurfaceChoices(transport)),
     setPeerConsentForMe: (installId: string, answer: ConsentChoice): Promise<AppsResult<PeerConsent>> => setPeerConsentForMe(transport, installId, answer),
     install: (choice: InstallChoice): Promise<AppsResult<AppInstall>> => installApp(transport, choice),
     uninstall: (installId: string, purgeStorage: boolean): Promise<AppsResult<string>> => uninstallApp(transport, installId, purgeStorage),

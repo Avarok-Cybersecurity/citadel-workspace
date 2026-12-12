@@ -11,7 +11,7 @@ import type { ListedApp } from '@/lib/citadel-apps/listing-model';
 import type { AppsResult } from '@/lib/workspace-service/apps-operations';
 import { AppZoneContext, type AppZoneEnvironment } from '@/components/office/app-zone/app-zone-environment';
 import { useInstallsHere } from '@/components/office/tabs/use-installs-here';
-import type { InstallsHere } from '@/lib/node-tabs/installed-tabs';
+import { withTabs, type InstallsHere } from '@/lib/node-tabs/installed-tabs';
 
 /** The tab id of an app's tab in a conversation; never a document's (`doc-…`) nor Messages. */
 export const appTabId = (appId: string): string => `app:${appId}`;
@@ -23,7 +23,7 @@ export function appOfTab(tabId: string): string | null {
 export function useConversationAppTabs(place: ConversationPlace | null): readonly ChatTab[] {
   const env: AppZoneEnvironment | null = useContext(AppZoneContext);
   const here: InstallsHere = useInstallsHere(place === null ? null : env);
-  const ids: string[] = useMemo((): string[] => (place === null || here.kind === 'unknown' ? [] : conversationAppIds(here.installs, place, here.me)), [place, here]);
+  const ids: string[] = useMemo((): string[] => (place === null || here.kind === 'unknown' ? [] : conversationAppIds(withTabs(here.installs, here.tabless), place, here.me)), [place, here]);
   const key: string = ids.join('\n');
   const [names, setNames] = useState<ReadonlyMap<string, string>>(new Map());
   useEffect(() => {

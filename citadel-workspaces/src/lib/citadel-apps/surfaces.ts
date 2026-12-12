@@ -40,8 +40,25 @@ export function appearsAs(declared: readonly AppSurface[]): string {
   return declared.length === 0 ? 'Runs in the background, with nothing on screen' : `Appears as: ${declared.map((s: AppSurface): string => SURFACE_LABEL[s]).join(', ')}`;
 }
 
-/** The declared surfaces an installer can turn on or off at `scope`: those drawn there. */
-export function offeredAt(declared: readonly AppSurface[], scope: InstallScope): AppSurface[] {
+/**
+ * The surfaces whose host in this build honours an installer turning them off. A switch for any
+ * other would change nothing on screen, so none is offered; the side panel, top bar and chat card
+ * join as their hosts do.
+ */
+export const HONOURED: readonly AppSurface[] = ['node_tab'];
+
+/** The declared surfaces drawn where an install at `scope` puts the app. */
+export function drawnHere(declared: readonly AppSurface[], scope: InstallScope): AppSurface[] {
   const kind: ScopeKind = scopeKindOf(scope);
   return declared.filter((s: AppSurface): boolean => drawnAt(s, kind));
+}
+
+/**
+ * The switches the install step shows: one per honoured surface drawn here, none at all when
+ * fewer than two surfaces are drawn here (the one there is could not be turned off, so its switch
+ * would do nothing).
+ */
+export function switchesAt(declared: readonly AppSurface[], scope: InstallScope): AppSurface[] {
+  const here: AppSurface[] = drawnHere(declared, scope);
+  return here.length < 2 ? [] : here.filter((s: AppSurface): boolean => HONOURED.includes(s));
 }

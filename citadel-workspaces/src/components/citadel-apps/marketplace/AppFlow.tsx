@@ -23,7 +23,7 @@ import { ListingDetail } from './ListingDetail';
 import { ScopePicker } from './ScopePicker';
 import { ConsentPanel } from './ConsentPanel';
 import { SurfaceChoice } from './SurfaceChoice';
-import { offeredAt, surfacesToSend } from '@/lib/citadel-apps/surfaces';
+import { drawnHere, surfacesToSend, switchesAt } from '@/lib/citadel-apps/surfaces';
 import type { MarketplaceDeps, MarketplaceViewer } from './marketplace-types';
 
 interface AppFlowProps {
@@ -108,7 +108,7 @@ export function AppFlow({ app, installs, deps, viewer, onInstalled, onDone, onSh
         scopeSentence={sentence(s.scope)}
         rows={rows}
         onToggle={(cap, on) => dispatch({ kind: 'toggle', cap, on })}
-        surfaces={<SurfaceChoice offered={offeredAt(m.surfaces, s.scope)} off={s.surfacesOff} onToggle={(surface, on) => dispatch({ kind: 'toggle-surface', surface, on })} />}
+        surfaces={<SurfaceChoice switches={switchesAt(m.surfaces, s.scope)} here={drawnHere(m.surfaces, s.scope)} off={s.surfacesOff} onToggle={(surface, on) => dispatch({ kind: 'toggle-surface', surface, on })} />}
         trust={keyTrust(m.publisher.mldsa65_public_key, installs, m.id)}
         problem={grantProblem(rows)}
         onInstall={() => {

@@ -5,7 +5,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import type { AppSurface, ScopeKind } from 'citadel-workspace-client-ts';
-import { appearsAs, drawnAt, offeredAt, surfacesOn, surfacesToSend } from '../surfaces';
+import { appearsAs, drawnAt, drawnHere, surfacesOn, surfacesToSend, switchesAt } from '../surfaces';
 
 const KINDS: ScopeKind[] = ['workspace', 'node', 'node_tree', 'users', 'self', 'group_chat', 'peer_chat'];
 const at = (s: AppSurface): ScopeKind[] => KINDS.filter((k: ScopeKind) => drawnAt(s, k));
@@ -17,10 +17,16 @@ describe('where an app appears', () => {
     expect(at('chat_card')).toEqual(['self', 'group_chat', 'peer_chat']);
   });
 
-  it('offers at a scope the declared surfaces drawn there, in the manifest order', () => {
+  it('finds the declared surfaces drawn at a scope, in the manifest order', () => {
     const declared: AppSurface[] = ['chat_card', 'node_page', 'node_tab'];
-    expect(offeredAt(declared, { PeerChat: { members: ['a', 'b'] } })).toEqual(['chat_card', 'node_tab']);
-    expect(offeredAt(declared, { Node: 'eng' })).toEqual(['node_page', 'node_tab']);
+    expect(drawnHere(declared, { PeerChat: { members: ['a', 'b'] } })).toEqual(['chat_card', 'node_tab']);
+    expect(drawnHere(declared, { Node: 'eng' })).toEqual(['node_page', 'node_tab']);
+  });
+
+  it('offers a switch only for a surface whose host honours it, and none where only one is drawn', () => {
+    expect(switchesAt(['node_tab', 'node_page', 'side_panel'], { Node: 'eng' })).toEqual(['node_tab']);
+    expect(switchesAt(['node_tab', 'node_page'], { SelfOnly: 'a' })).toEqual([]);
+    expect(switchesAt(['side_panel', 'top_bar'], { Node: 'eng' })).toEqual([]);
   });
 
   it('keeps every declared surface on without a choice, and drops one a new release no longer declares', () => {

@@ -1,8 +1,8 @@
 /**
  * Where an app appears, from its page to its install, against the kernel fake: the page says what
- * the signed manifest declares; consent offers a switch for each declared surface drawn where it
- * is being installed, all on; turning one off sends only the rest, and the last one on cannot be
- * turned off. With every switch left on, the request carries no choice at all.
+ * the signed manifest declares; consent offers a switch only for a surface whose host honours it
+ * (the tab, in this build) and only where something else would still show; turning it off sends
+ * only the rest, and with every switch left on the request carries no choice at all.
  */
 import { describe, expect, it } from 'vitest';
 import { act, fireEvent, screen, waitFor } from '@testing-library/react';
@@ -15,15 +15,17 @@ const POLL: AppListing = listingOf({
   id: 'com.acme.poll', name: 'Poll', capabilities: [cap('canvas')], scopes: ['self', 'node'],
   surfaces: ['node_tab', 'node_page', 'side_panel', 'top_bar'],
 }, 'workspace');
-const MAY: ReadonlySet<string> = new Set(['AppInstall']);
+const MAY: ReadonlySet<string> = new Set(['AppInstall', 'AppInstallScoped']);
+const TAB_ONLY: AppListing = listingOf({ id: 'com.acme.poll', name: 'Poll', capabilities: [cap('canvas')], scopes: ['self', 'node'], surfaces: ['node_tab', 'node_page'] }, 'workspace');
 
-async function toConsent(h: Harness): Promise<void> {
+async function toConsent(h: Harness, where: 'self' | 'node' = 'node', says: string = 'Appears as: a tab, a whole page, a side panel, a button in the top bar'): Promise<void> {
   openStore(h, viewerHolding(MAY));
   toBrowse();
   fireEvent.click(await screen.findByTestId('apps-listing-card'));
-  expect(screen.getByTestId('apps-detail-surfaces').textContent).toBe('Appears as: a tab, a whole page, a side panel, a button in the top bar');
+  expect(screen.getByTestId('apps-detail-surfaces').textContent).toBe(says);
   fireEvent.click(screen.getByTestId('apps-detail-install'));
-  fireEvent.click(screen.getByTestId('apps-scope-self'));
+  if (where === 'node') fireEvent.click(screen.getByTestId('apps-scope-wider'));
+  fireEvent.click(screen.getByTestId(`apps-scope-${where}`));
   fireEvent.click(screen.getByTestId('apps-scope-continue'));
   await screen.findByTestId('apps-consent');
 }
@@ -41,26 +43,29 @@ const sent = (h: Harness): Extract<AppsRequest, { Install: unknown }>['Install']
 const switchOf = (surface: string): HTMLButtonElement => screen.getByTestId(`apps-surface-${surface}`) as HTMLButtonElement;
 
 describe('where the app appears', () => {
-  it('offers only the surfaces drawn where it is installed, all on, and sends no choice when they stay on', async () => {
+  it('offers the tab alone as a switch, on, and sends no choice when it stays on', async () => {
     const h: Harness = harness({ visible: [POLL], permissions: new Set(MAY) }, catalogueText([]));
     await toConsent(h);
-    // Just for me is the Scratchpad: a whole page is a space's, so it is not offered there.
-    expect([...screen.getByTestId('apps-consent-surfaces').querySelectorAll('[role="switch"]')].map((e) => e.getAttribute('data-testid')))
-      .toEqual(['apps-surface-node_tab', 'apps-surface-side_panel', 'apps-surface-top_bar']);
-    expect(['node_tab', 'side_panel', 'top_bar'].map((s) => switchOf(s).getAttribute('aria-checked'))).toEqual(['true', 'true', 'true']);
+    // The side panel and the top bar have no host in this build, so no switch would change anything.
+    expect([...screen.getByTestId('apps-consent-surfaces').querySelectorAll('[role="switch"]')].map((e) => e.getAttribute('data-testid'))).toEqual(['apps-surface-node_tab']);
+    expect(switchOf('node_tab').getAttribute('aria-checked')).toBe('true');
     pressInstall(h);
     await waitFor(() => expect(sent(h)).toBeDefined());
     expect(sent(h)).not.toHaveProperty('surfaces');
   });
 
-  it('sends only what is left on, and the last one on cannot be turned off', async () => {
+  it('turning the tab off sends only the rest', async () => {
     const h: Harness = harness({ visible: [POLL], permissions: new Set(MAY) }, catalogueText([]));
     await toConsent(h);
-    fireEvent.click(switchOf('side_panel'));
-    fireEvent.click(switchOf('top_bar'));
-    expect(switchOf('node_tab').disabled).toBe(true);
+    fireEvent.click(switchOf('node_tab'));
     pressInstall(h);
-    await waitFor(() => expect(sent(h)?.surfaces).toEqual(['node_tab', 'node_page']));
+    await waitFor(() => expect(sent(h)?.surfaces).toEqual(['node_page', 'side_panel', 'top_bar']));
     await screen.findByTestId('apps-install-done');
+  });
+
+  it('shows no switch where the tab is all it would be: just for me, a whole page is not drawn', async () => {
+    const h: Harness = harness({ visible: [TAB_ONLY], permissions: new Set(MAY) }, catalogueText([]));
+    await toConsent(h, 'self', 'Appears as: a tab, a whole page');
+    expect(screen.queryByTestId('apps-consent-surfaces')).toBeNull();
   });
 });

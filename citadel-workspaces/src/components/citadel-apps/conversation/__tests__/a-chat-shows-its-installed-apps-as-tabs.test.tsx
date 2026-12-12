@@ -26,8 +26,8 @@ const kernel = (): FakeAppsKernel => new FakeAppsKernel({
 });
 const WITH_BOB: ConversationPlace = { kind: 'chat', chat: { kind: 'peer_chat', peer: 'bob' } };
 
-function tabsIn(place: ConversationPlace | null): () => readonly ChatTab[] {
-  const env = rootZoneEnv(kernel(), 'alice');
+function tabsIn(place: ConversationPlace | null, k: FakeAppsKernel = kernel()): () => readonly ChatTab[] {
+  const env = rootZoneEnv(k, 'alice');
   const wrapper = ({ children }: { children: ReactNode }): JSX.Element => <AppZoneContext.Provider value={env}>{children}</AppZoneContext.Provider>;
   const { result } = renderHook(() => useConversationAppTabs(place), { wrapper });
   return () => result.current;
@@ -49,6 +49,15 @@ describe('a conversation’s app tabs', () => {
     const none = tabsIn(null);
     await new Promise((r) => setTimeout(r, 20));
     expect([other(), none()]).toEqual([[], []]);
+  });
+
+  it('is none for an app whose installer turned its tab off', async () => {
+    const k: FakeAppsKernel = kernel();
+    k.surfaces.set('p', ['side_panel']);
+    const off = tabsIn(WITH_BOB, k);
+    const control = tabsIn(WITH_BOB);
+    await waitFor(() => expect(control().map((t: ChatTab) => t.title)).toEqual(['Quick Poll']));
+    expect(off()).toEqual([]);
   });
 
   it('draws an app tab beside Messages, with no close control (it goes by uninstalling)', () => {
