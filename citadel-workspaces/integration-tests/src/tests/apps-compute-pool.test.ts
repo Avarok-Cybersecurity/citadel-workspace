@@ -14,6 +14,10 @@
  *      B's socket received IhttpFrameNotifications for B: the frames took the direct path.
  *   3. Relay forced: B's answer via relay, verified, and A sent no agent IhttpSend for it (step 2
  *      proved the same counter does count, so its standing still is evidence).
+ *   B changes its permissions from steps 4 to 7 in a second window (apps-other-window.ts says why):
+ *   the App Store is a page, so changing them in B's own window would close the app B serves from,
+ *   and a closed app's refusal is the same frame as a revoked one's. `bRanThroughout` holds that it
+ *   did not close, and each refusal is awaited as long as a page may hold an authorisation.
  *   4. Denials: B revokes serve -> A's P2P call is refused; P2P-then-relay falls back and B answers
  *      via relay; B allows serve again but blocks A -> B is out of A's reach entirely: a block
  *      refuses every direction, the pool's topic too, so B never hears the job, never claims it and
@@ -30,12 +34,14 @@
  * info, so "no IhttpSend in the server log" would hold whatever happened. The page's socket is
  * judged instead (apps-zone.ts).
  */
+import type { Page } from 'playwright';
 import { TestHarness, runTestMain, sleep, waitForP2PChannelReady } from '../lib/index.js';
 import { openMultiWindowWorld, makePeers, type MultiWindowWorld, type PeersReady } from '../lib/multi-window-setup.js';
 import { signComputePool, COMPUTE_POOL_ID, type SignedApp } from '../lib/apps-signing.js';
 import { blockPeer, consentPeer, installSignedApp, readZoneLog, revokePeer, uninstallApp, type Plane, type ZoneLog } from '../lib/apps.js';
 import { answered, openPoolZone, placePoolZone, pressAppAction, runJob, runJobWithout, sessionCid, watchGroupWire, watchIhttpWire, type GroupWire, type JobRun, type WireCount } from '../lib/apps-zone.js';
 import { runTwoTabVariant, type TwoTabResults } from '../lib/apps-two-tabs.js';
+import { firstRunThat, inAnotherWindow, ranThroughout, REVOCATION_MS, type AwaitedRun } from '../lib/apps-other-window.js';
 
 const stamp: number = Date.now();
 const A: string = `pool_a_${stamp}`;
@@ -56,7 +62,7 @@ interface Results {
   p2pJob: boolean; p2pOnTheWire: boolean;
   relayJob: boolean; relayOffTheP2pWire: boolean;
   revokedServeRefused: boolean; fallsBackToRelay: boolean; blockedOutOfReach: boolean; unblockedReaches: boolean;
-  revokeEndsWithin60s: boolean; nextCallRefused: boolean;
+  revokeEndsWithin60s: boolean; nextCallRefused: boolean; bRanThroughout: boolean;
   uninstallClosesBothZones: boolean;
   inThePoolAgain: boolean; noRelayNoFallback: boolean;
   twoTabs: TwoTabResults | null;
@@ -66,6 +72,8 @@ const heard = (who: string): RegExp => new RegExp(`^\\[app info\\] member ${who}
 const p2pOk = (run: JobRun): boolean => answered(run.answer) && run.answer?.via === 'p2p' && run.verified === true;
 const relayOk = (run: JobRun): boolean => answered(run.answer) && run.answer?.via === 'relay' && run.verified === true;
 const refusedOverP2p = (run: JobRun, note: string): boolean => run.answer?.via === 'p2p' && run.answer.note === note;
+const refused = (note: string) => (run: JobRun): boolean => refusedOverP2p(run, note);
+const told = (what: string, w: AwaitedRun): AwaitedRun => { console.log(`  ${what}: ${w.run.answer?.via ?? '-'} ${w.run.answer?.note ?? 'no answer'} after ${w.tries} job(s), ${w.ms} ms`); return w; };
 
 /** Both zones say the app closed for install `installId` (page-runtime.ts `audit`). */
 async function bothZonesClosed(logs: readonly ZoneLog[], marks: readonly number[], installId: string): Promise<boolean> {
@@ -81,6 +89,8 @@ async function runTest(): Promise<boolean> {
   });
   const world: MultiWindowWorld = await openMultiWindowWorld();
   const { a1: a, b } = world;
+  /** B's permissions, changed in a second window of B's browser while `b` keeps the app running. */
+  const asB = (act: (page: Page) => Promise<void>): Promise<void> => inAnotherWindow(world.bContext, B, 'B/window 2', act);
   // Before the first navigation, so every socket and every app line is seen.
   const aLog: ZoneLog = readZoneLog(a, 'A');
   const bLog: ZoneLog = readZoneLog(b, 'B');
@@ -92,7 +102,7 @@ async function runTest(): Promise<boolean> {
     peers: { accounts: false, registered: false, conversations: false, talking: false }, channelReady: false, installed: false, consented: false, mounted: false, inThePool: false, aHearsB: false,
     p2pJob: false, p2pOnTheWire: false, relayJob: false, relayOffTheP2pWire: false,
     revokedServeRefused: false, fallsBackToRelay: false, blockedOutOfReach: false, unblockedReaches: false,
-    revokeEndsWithin60s: false, nextCallRefused: false, uninstallClosesBothZones: false, inThePoolAgain: false, noRelayNoFallback: false, twoTabs: null,
+    revokeEndsWithin60s: false, nextCallRefused: false, bRanThroughout: false, uninstallClosesBothZones: false, inThePoolAgain: false, noRelayNoFallback: false, twoTabs: null,
   };
   try {
     say('STEP 1: A installs the Compute Pool; A and B allow it and open its zone');
@@ -130,32 +140,33 @@ async function runTest(): Promise<boolean> {
     r.relayOffTheP2pWire = r.p2pOnTheWire && aWire.sentTo(bCid) === sent3;
 
     say('STEP 4: B revokes serve, then blocks A, then unblocks A');
-    await revokePeer(b, installId, 'serve');
+    const bRunning: number = bLog.lines.length;
+    await asB((w: Page) => revokePeer(w, installId, 'serve'));
     await pressAppAction(a, 'mode-p2p');
-    const revoked: JobRun = await runJob(a, aLog, 'run-primes', B, JOB_MS);
-    r.revokedServeRefused = refusedOverP2p(revoked, REFUSED);
+    r.revokedServeRefused = refused(REFUSED)(told('serve revoked', await firstRunThat(a, aLog, 'run-primes', B, refused(REFUSED), REVOCATION_MS, JOB_MS)).run);
+    // The same running app answers through the relay: B's app serves, and refused only the P2P call.
     await pressAppAction(a, 'mode-prefer');
     r.fallsBackToRelay = relayOk(await runJob(a, aLog, 'run-primes', B, JOB_MS));
-    await consentPeer(b, installId, ['serve']);
-    await blockPeer(b, installId, A, true);
+    await asB(async (w: Page) => { await consentPeer(w, installId, ['serve']); await blockPeer(w, installId, A, true); });
     await pressAppAction(a, 'mode-p2p');
     // Not a refusal from B: a block refuses the topic too (kernel peer_rules.rs), so B never claims.
     const blocked: { done: boolean; peerAnswered: boolean } = await runJobWithout(a, aLog, 'run-primes', B, JOB_MS);
     r.blockedOutOfReach = blocked.done && !blocked.peerAnswered;
-    await blockPeer(b, installId, A, false);
-    r.unblockedReaches = p2pOk(await runJob(a, aLog, 'run-primes', B, JOB_MS));
+    await asB((w: Page) => blockPeer(w, installId, A, false));
+    r.unblockedReaches = p2pOk(told('A unblocked', await firstRunThat(a, aLog, 'run-primes', B, p2pOk, REVOCATION_MS, JOB_MS)).run);
 
     say('STEP 5: B revokes serve while a SHA job runs');
     const mark5: number = aLog.lines.length;
     await pressAppAction(a, 'run-sha');
-    await revokePeer(b, installId, 'serve');
+    await asB((w: Page) => revokePeer(w, installId, 'serve'));
     const ended: RegExpExecArray | null = await aLog.find(new RegExp(`^\\[app info\\] answer from ${B} via p2p: (.+)$`), mark5, REVOKE_MS);
     console.log(`  B's answer to the running job: ${ended?.[1] ?? 'none within 60 s'}`);
     r.revokeEndsWithin60s = ended !== null;
-    r.nextCallRefused = refusedOverP2p(await runJob(a, aLog, 'run-primes', B, JOB_MS), REFUSED);
+    r.nextCallRefused = refused(REFUSED)(told('next call', await firstRunThat(a, aLog, 'run-primes', B, refused(REFUSED), REVOCATION_MS, JOB_MS)).run);
+    r.bRanThroughout = await ranThroughout(b, bLog, bRunning);
 
     say('STEP 6: A uninstalls while a job runs; both zones close');
-    await consentPeer(b, installId, ['serve']);
+    await asB((w: Page) => consentPeer(w, installId, ['serve']));
     const marks6: number[] = [aLog.lines.length, bLog.lines.length];
     await pressAppAction(a, 'run-sha');
     await uninstallApp(a, installId);
@@ -164,15 +175,15 @@ async function runTest(): Promise<boolean> {
     say('STEP 7: reinstalled without the relay pair; P2P-then-relay cannot fall back');
     const noRelay: string = await installSignedApp(a, app, RELAY_PAIR);
     await consentPeer(a, noRelay, ALL);
-    await consentPeer(b, noRelay, ALL);
+    await asB((w: Page) => consentPeer(w, noRelay, ALL));
     const bRejoins: number = bGroups.mark();
     await openPoolZone(a, OFFICE);
     await openPoolZone(b, OFFICE);
     // A new install is a new topic group: B must be in it before A's job, as in step 1.
     r.inThePoolAgain = await bGroups.channelFor(bCid, bRejoins, JOB_MS);
-    await revokePeer(b, noRelay, 'serve');
+    await asB((w: Page) => revokePeer(w, noRelay, 'serve'));
     await pressAppAction(a, 'mode-prefer');
-    r.noRelayNoFallback = refusedOverP2p(await runJob(a, aLog, 'run-primes', B, JOB_MS), 'Unavailable("p2p")');
+    r.noRelayNoFallback = refused('Unavailable("p2p")')(told('no relay pair', await firstRunThat(a, aLog, 'run-primes', B, refused('Unavailable("p2p")'), REVOCATION_MS, JOB_MS)).run);
 
     say('STEP 8: two members, two tabs, one agent socket');
     r.twoTabs = await runTwoTabVariant(world.browser, noRelay, OFFICE, X, Y, harness.uxTracker);
