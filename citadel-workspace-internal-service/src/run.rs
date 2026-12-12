@@ -15,6 +15,7 @@ use crate::{
 };
 use citadel_internal_service::direct_path::{self, DIRECT_PATH_ENV};
 use citadel_internal_service::kernel::{revfs_seed, CitadelWorkspaceService};
+use citadel_internal_service::store_lock::StoreLock;
 use citadel_internal_service::stun::{StunServers, STUN_SERVERS_ENV};
 use citadel_internal_service::{
     sweep_stale_browser_transfers, BrowserTransferRoot, SystemLauncher,
@@ -161,6 +162,9 @@ pub(crate) async fn run() -> Result<(), Box<dyn Error>> {
             },
         )?;
     }
+    // Held for the whole run, from before anything opens the store: a second agent on it is
+    // refused here rather than sweeping this one's writes (citadel_internal_service::store_lock).
+    let _store_lock = StoreLock::hold(&backend_type).map_err(|refused| refused.to_string())?;
 
     // TLS by default. See BUILTIN_TLS_CERT for why the key ships in the binary,
     // and --no-tls for the one case where plain is right.
