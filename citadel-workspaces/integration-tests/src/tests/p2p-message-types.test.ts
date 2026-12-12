@@ -74,6 +74,17 @@ const PASSWORD = config.DEFAULT_PASSWORD;
 // Helper Functions
 // ============================================================================
 
+/** Open the composer's "+" menu, where "Write as" lists the formats. */
+async function openWriteAs(page: Page): Promise<boolean> {
+  const add = page.getByTestId('p2p-chat').getByTestId('composer-add');
+  if (!(await isVisibleWithin(add, 10000))) {
+    console.log('  The composer\'s "+" menu is not on the page');
+    return false;
+  }
+  await add.click();
+  return true;
+}
+
 /**
  * Verify TypeSelectorBar renders with all buttons
  */
@@ -87,24 +98,17 @@ async function verifyTypeSelectorBar(page: Page): Promise<{
 
   const results = { visible: false, textBtn: false, markdownBtn: false, liveDocBtn: false };
 
-  // TypeSelectorBar gives each button a `title` equal to its label, and those
-  // three titles are unique on the chat screen. The old selectors unioned in
-  // `button:has-text("Text")`, which matches any button whose text merely
-  // contains that word, and `.first()` then picked whichever the DOM happened
-  // to order first — so a passing result did not mean the type bar was there.
-  const textBtn = page.locator('button[title="Text"]');
-  const markdownBtn = page.locator('button[title="Markdown"]');
-  const liveDocBtn = page.locator('button[title="Live Doc"]');
+  // The formats are rows of the composer's "+" menu now (ComposerAddMenu, "Write as"), each with its
+  // own testid; the row of title="Text"/"Markdown"/"Live Doc" buttons under the box is gone, and
+  // those selectors matched nothing.
+  if (!(await openWriteAs(page))) return results;
+  results.textBtn = await isVisibleWithin(page.getByTestId('message-type-text'), 5000);
+  results.markdownBtn = await isVisibleWithin(page.getByTestId('message-type-markdown'), 5000);
+  results.liveDocBtn = await isVisibleWithin(page.getByTestId('message-type-live-doc'), 5000);
+  await page.keyboard.press('Escape');
 
-  // isVisibleWithin, not isVisible({ timeout }): Playwright ignores the timeout
-  // option on isVisible, so the old calls were instantaneous snapshots taken
-  // while the chat pane was still mounting.
-  results.textBtn = await isVisibleWithin(textBtn, 10000);
-  results.markdownBtn = await isVisibleWithin(markdownBtn, 5000);
-  results.liveDocBtn = await isVisibleWithin(liveDocBtn, 5000);
-
-  // TypeSelectorBar renders all three buttons unconditionally, so this is an
-  // AND. As an OR it reported "visible" with two thirds of the bar missing.
+  // A direct chat offers all three, so this is an AND. As an OR it reported "visible" with two
+  // thirds of the choice missing.
   results.visible = results.textBtn && results.markdownBtn && results.liveDocBtn;
 
   console.log(`  Text: ${results.textBtn}, Markdown: ${results.markdownBtn}, LiveDoc: ${results.liveDocBtn}`);
@@ -123,13 +127,18 @@ async function testMarkdownMode(page: Page): Promise<{
 
   const results = { toolbarAppears: false, boldVisible: false, italicVisible: false };
 
-  const markdownBtn = page.locator('button[title="Markdown"]');
-  if (!(await isVisibleWithin(markdownBtn, 5000))) {
-    console.log('  Markdown button not found');
+  const markdownRow = page.getByTestId('message-type-markdown');
+  if (!(await openWriteAs(page)) || !(await isVisibleWithin(markdownRow, 5000))) {
+    console.log('  Markdown row not found in the composer menu');
     return results;
   }
 
-  await markdownBtn.click();
+  await markdownRow.click();
+  // The "+" says which format is on once it is anything but Text: the proof the choice took.
+  if (!(await isVisibleWithin(page.getByTestId('composer-add').and(page.locator('[data-format="markdown"]')), 5000))) {
+    console.log('  The composer did not switch to Markdown');
+    return results;
+  }
 
   // MarkdownToolbar labels its buttons "Bold (Ctrl+B)" / "Italic (Ctrl+I)", so
   // match on the title prefix. The toolbar animates in via framer-motion, hence
