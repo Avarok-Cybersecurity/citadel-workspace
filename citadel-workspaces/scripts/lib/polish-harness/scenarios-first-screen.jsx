@@ -22,7 +22,9 @@ const SAVED = [
 /** @returns {import('@/components/first-screen/use-first-screen-accounts').FirstScreenAccounts} */
 function accounts(count) {
   const sessions = count > 0 ? [LIVE] : [];
-  const saved = SAVED.slice(0, Math.max(0, count - 1));
+  // Past the three drawn above, more saved accounts like the first: a device with many (a shared test machine has dozens).
+  const more = Array.from({ length: Math.max(0, count - 1 - SAVED.length) }, (_, i) => ({ ...SAVED[0], username: `mara.${i + 2}`, workspace: `Harbor Studio ${i + 2}` }));
+  const saved = [...SAVED, ...more].slice(0, Math.max(0, count - 1));
   return {
     live: {
       sessions, answered: true, disconnectTarget: null, setDisconnectTarget: NOTHING, glowingSessionCid: null, notificationCounts: new Map([['42', 3]]),

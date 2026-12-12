@@ -23,6 +23,7 @@ import { LazyAgentDownloadChip } from '@/components/agent-setup/LazyAgentDownloa
 import ROUTE_PATHS from '@/app-route-paths.json';
 import type { WelcomeBack as WelcomeBackList } from './WelcomeBack';
 import type { FirstScreenAccounts } from './use-first-screen-accounts';
+import { ACCOUNT_LIST } from './account-list';
 
 // The cards, their sign-out and its dialogs load for a device that has accounts, off the path every
 // first visit pays for. Until they arrive each account's place is held at the card's own height, so
@@ -53,7 +54,7 @@ export function FirstScreen({ accounts, onSignIn, onSignInAs, onCreateAccount }:
           <>
             <h1 className="text-center text-[26px] font-bold leading-[1.15] tracking-tight text-foreground">Welcome back</h1>
             <p className="-mt-[6px] text-center text-[15px] text-muted-foreground">Pick up where you left off.</p>
-            <Suspense fallback={<ul aria-hidden="true" className="flex flex-col gap-[14px]">{Array.from({ length: accounts.count }, (_: unknown, place: number) => <li key={place} className={CARD_PLACE} />)}</ul>}>
+            <Suspense fallback={<ul aria-hidden="true" className={ACCOUNT_LIST}>{Array.from({ length: accounts.count }, (_: unknown, place: number) => <li key={place} className={CARD_PLACE} />)}</ul>}>
               <WelcomeBack accounts={accounts} onSignIn={onSignInAs} />
             </Suspense>
           </>

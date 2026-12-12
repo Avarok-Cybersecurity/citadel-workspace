@@ -12,6 +12,7 @@ import { LazyTakeoverSignIn as TakeoverSignIn } from '@/components/LazyTakeoverS
 import { cn } from '@/lib/utils';
 import type { SavedAccountCard } from '@/lib/first-screen/saved-accounts';
 import { AccountCardFace, CARD_BOX, CARD_CONTROL } from './AccountCardFace';
+import { ACCOUNT_LIST } from './account-list';
 import type { FirstScreenAccounts } from './use-first-screen-accounts';
 
 interface WelcomeBackProps {
@@ -26,7 +27,7 @@ export function WelcomeBack({ accounts, onSignIn }: WelcomeBackProps): JSX.Eleme
     <>
       {/* The testids are the strip's: specs and helpers find a session's card where they found its chip. */}
       <div data-testid="previous-sessions-navbar">
-      <ul className="flex flex-col gap-[14px]" aria-label="Your accounts" data-testid="sessions-scroll-container">
+      <ul className={ACCOUNT_LIST} aria-label="Your accounts" data-testid="sessions-scroll-container">
         {live.sessions.map((session) => (
           <li key={session.cid?.toString()}>
             <OrphanSessionIcon
