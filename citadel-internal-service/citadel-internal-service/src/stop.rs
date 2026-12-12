@@ -93,8 +93,15 @@ mod tests {
     #[tokio::test]
     async fn a_node_that_ends_returns_its_result_without_waiting_for_nothing() {
         let started = Instant::now();
-        assert_eq!(run_and_release(async { Err::<(), _>("node failed") }).await, Err("node failed"));
-        assert!(started.elapsed() < TURN_RELEASE_TIMEOUT, "{:?}", started.elapsed());
+        assert_eq!(
+            run_and_release(async { Err::<(), _>("node failed") }).await,
+            Err("node failed")
+        );
+        assert!(
+            started.elapsed() < TURN_RELEASE_TIMEOUT,
+            "{:?}",
+            started.elapsed()
+        );
     }
 
     /// A service that does not watch for stops is never told to stop.

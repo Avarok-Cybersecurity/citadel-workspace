@@ -9,9 +9,7 @@ use crate::kernel::{CitadelWorkspaceService, PeerConnection};
 use citadel_internal_service_connector::io_interface::IOInterface;
 use citadel_internal_service_types::InternalServiceResponse;
 use citadel_io::time::error::Elapsed;
-use citadel_sdk::prelude::{
-    OutboundUdpSender, PathHold, PeerChannelRecvHalf, Ratchet, UdpChannel,
-};
+use citadel_sdk::prelude::{OutboundUdpSender, PathHold, PeerChannelRecvHalf, Ratchet, UdpChannel};
 use tokio::sync::mpsc::UnboundedSender;
 use tokio::sync::oneshot::error::RecvError;
 use tokio::sync::oneshot::Receiver as OneshotReceiver;
@@ -201,15 +199,15 @@ pub(super) fn rebuild_after_stale<T: IOInterface, R: Ratchet>(
             ) {
                 (Some(rx), UdpState::Lent { tx }) => start_session(
                     peer,
-                tx,
-                rx,
-                cid,
-                peer_cid,
-                uuid,
-                request_id,
-                to_client,
-                media_lane,
-                hold_route(this, cid, peer_cid),
+                    tx,
+                    rx,
+                    cid,
+                    peer_cid,
+                    uuid,
+                    request_id,
+                    to_client,
+                    media_lane,
+                    hold_route(this, cid, peer_cid),
                 ),
                 (None, UdpState::Lent { .. }) => {
                     peer.udp = UdpState::Unavailable;

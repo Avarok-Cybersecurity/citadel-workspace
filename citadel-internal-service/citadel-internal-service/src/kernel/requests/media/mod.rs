@@ -134,7 +134,7 @@ pub async fn handle_send<T: IOInterface, R: Ratchet>(
         delivery,
     });
     match result {
-        Ok(Pushed::Dropped) => Some(HandledRequestResult {
+        Ok(Pushed::Dropped | Pushed::LateAudio) => Some(HandledRequestResult {
             response: InternalServiceResponse::MediaFramesDroppedNotification(
                 MediaFramesDroppedNotification {
                     cid,

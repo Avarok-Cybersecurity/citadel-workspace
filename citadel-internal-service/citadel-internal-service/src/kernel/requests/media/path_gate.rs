@@ -74,7 +74,10 @@ mod tests {
 
     #[test]
     fn a_path_without_media_is_refused_with_its_reason() {
-        assert_eq!(media_refusal(false, false, false), Some((MEDIA_PATH_DENIED, None)));
+        assert_eq!(
+            media_refusal(false, false, false),
+            Some((MEDIA_PATH_DENIED, None))
+        );
         assert!(MEDIA_PATH_DENIED.contains("does not carry calls through its server"));
         assert_eq!(media_refusal(true, false, false), None);
     }

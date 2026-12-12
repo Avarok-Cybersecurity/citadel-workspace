@@ -1,7 +1,7 @@
 //! The outbound half of a call: a [`SendQueue`], and the task that empties it as fast as the link
 //! takes it.
 
-use super::send_queue::{Frame, Next, Pushed, SendQueue};
+use super::send_queue::{Frame, Next, Pushed, Room, SendQueue};
 use bytes::BytesMut;
 use citadel_internal_service_types::MediaDelivery;
 use citadel_sdk::citadel_media::{FrameFlags, TrackKind};
@@ -108,11 +108,16 @@ impl Drop for MediaOutbound {
 /// made with everything that arrived while the link was busy.
 async fn send_all(outbox: Arc<Outbox>, sink: impl FragmentSink) {
     let ended = loop {
-        if let Err(err) = sink.room().await {
-            break err;
-        }
+        let room = match futures::FutureExt::now_or_never(sink.room()) {
+            Some(Ok(())) => Room::Open,
+            Some(Err(err)) => break err,
+            None => match sink.room().await {
+                Ok(()) => Room::WasFull,
+                Err(err) => break err,
+            },
+        };
         let now = Instant::now();
-        let next = outbox.queue.lock().next(now);
+        let next = outbox.queue.lock().next(now, room);
         match next {
             Ok(Next::Send(fragment)) => {
                 if let Err(err) = sink.send(fragment) {

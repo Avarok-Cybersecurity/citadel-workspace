@@ -22,11 +22,11 @@
 //! so the second and every later call on the same connection can still open.
 
 pub(crate) mod lane;
+mod outbound;
 pub(crate) mod pump;
+mod send_queue;
 #[cfg(test)]
 mod tests;
-mod outbound;
-mod send_queue;
 mod udp_state;
 
 pub use lane::{media_lane, MediaLaneRx, MediaLaneTx, MEDIA_LANE_CAPACITY};
@@ -134,7 +134,13 @@ where
     /// it. Outbound frames use `sink` from the next one on, and the inbound pump restarts
     /// on `udp_rx`. The old pump's receive half is dropped with it, which is right: the
     /// channel it belonged to ended with its route.
-    pub fn rebind_transport(&mut self, sink: impl FragmentSink, udp_rx: S, cid: u64, peer_cid: u64) {
+    pub fn rebind_transport(
+        &mut self,
+        sink: impl FragmentSink,
+        udp_rx: S,
+        cid: u64,
+        peer_cid: u64,
+    ) {
         if let Some(old) = self.pump.take() {
             old.abort();
         }

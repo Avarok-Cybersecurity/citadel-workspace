@@ -44,6 +44,16 @@ pub enum Pushed {
     Dropped,
     /// Part of the run that is being dropped.
     Skipped,
+    /// Queued, but audio before it waited past its patience and was dropped: the link does not
+    /// keep up. Said once each time.
+    LateAudio,
+}
+
+/// Whether the link took the last fragment at once, or had to be waited for.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Room {
+    Open,
+    WasFull,
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -65,6 +75,8 @@ pub struct SendQueue {
     copies: VecDeque<(Instant, BytesMut)>,
     /// Tracks that are dropped until their next keyframe.
     broken: HashSet<u8>,
+    /// Audio was dropped as late since the last audio frame was pushed.
+    audio_late: bool,
 }
 
 impl SendQueue {
@@ -78,6 +90,7 @@ impl SendQueue {
             video_started: VecDeque::new(),
             copies: VecDeque::new(),
             broken: HashSet::new(),
+            audio_late: false,
         })
     }
 
@@ -91,7 +104,10 @@ impl SendQueue {
         }
         if frame.kind == TrackKind::Audio {
             self.audio.push_back((now, frame));
-            return Ok(Pushed::Queued);
+            return Ok(match std::mem::take(&mut self.audio_late) {
+                true => Pushed::LateAudio,
+                false => Pushed::Queued,
+            });
         }
         Ok(self.push_video(now, frame))
     }
@@ -126,13 +142,16 @@ impl SendQueue {
         oldest.map_or(Duration::ZERO, |(since, _)| now.duration_since(*since))
     }
 
-    pub fn next(&mut self, now: Instant) -> Result<Next, NetworkError> {
+    /// What to send next. A copy goes before video only while the link has room: on a full one
+    /// it would take the place of what has not been sent once.
+    pub fn next(&mut self, now: Instant, room: Room) -> Result<Next, NetworkError> {
         while self
             .audio
             .front()
             .is_some_and(|(since, _)| now.duration_since(*since) > AUDIO_PATIENCE)
         {
             self.audio.pop_front();
+            self.audio_late = true;
         }
         if self.audio_started.0.is_empty() {
             if let Some((_, frame)) = self.audio.pop_front() {
@@ -148,21 +167,26 @@ impl SendQueue {
         }
         // A copy is audio too: it goes before video, or a link full of video would let every copy
         // expire unsent, just when the copies are needed.
-        if let Some(copy) = self.due_copy(now) {
-            return Ok(Next::Send(copy));
+        if room == Room::Open {
+            if let Some(copy) = self.due_copy(now) {
+                return Ok(Next::Send(copy));
+            }
         }
         if self.video_started.is_empty() {
             if let Some((_, frame)) = self.video.pop_front() {
                 self.video_started = self.start(frame)?;
             }
         }
-        Ok(match self.video_started.pop_front() {
-            Some(fragment) => Next::Send(fragment),
-            None => self
-                .copies
-                .front()
-                .map_or(Next::Empty, |(due, _)| Next::At(*due)),
-        })
+        if let Some(fragment) = self.video_started.pop_front() {
+            return Ok(Next::Send(fragment));
+        }
+        if let Some(copy) = self.due_copy(now) {
+            return Ok(Next::Send(copy));
+        }
+        Ok(self
+            .copies
+            .front()
+            .map_or(Next::Empty, |(due, _)| Next::At(*due)))
     }
 
     /// The first copy that is due and not yet too old to be of use.
