@@ -106,7 +106,7 @@ async function eachSidebar(page, measure) {
       document.documentElement.style.fontSize = `${r}px`;
       document.documentElement.style.setProperty('--harness-sidebar', `${w}px`);
     }, [root, width]);
-    // Reduced motion makes every change a 0.01ms transition: it lands a frame later, not at once.
+    // Whatever is still moving settles before the width is read.
     await page.evaluate(async () => {
       for (let frame = 0; frame < 2; frame += 1) await new Promise((next) => { requestAnimationFrame(next); });
       await Promise.all(document.getAnimations().map((a) => a.finished.catch(() => undefined)));

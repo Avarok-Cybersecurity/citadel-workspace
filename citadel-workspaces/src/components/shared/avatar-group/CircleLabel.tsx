@@ -44,8 +44,7 @@ export function CircleLabel({ text, size, isFirst }: CircleLabelProps): JSX.Elem
     // The last size asked about is the one returned, so the element already wears it.
     setFit(fitLabel(ink, LABEL_PX[size], size, isFirst));
   }, [text, size, isFirst]);
-  // transition-none: under reduced motion index.css gives everything a 0.01ms transition, and a font size
-  // in transition still reads as its old width.
+  // transition-none: a font size in transition still reads as its old width, so this one never transitions.
   return (
     <span ref={ref} className="relative inline-block whitespace-nowrap leading-none transition-none" style={{ fontSize: fontPx, left: shiftPx }} data-testid="avatar-group-label">
       {text}
