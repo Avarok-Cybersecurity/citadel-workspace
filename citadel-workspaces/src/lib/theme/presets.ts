@@ -2,6 +2,7 @@ import type { WorkspaceTheme, HslColor } from './theme-types';
 import { buildPalette, type PaletteSeed } from './palette-builder';
 import { AVAROK_LIGHT, AVAROK_DARK, AVAROK_RADIUS } from './preset-avarok';
 import { CELESTIAL_DARK, CELESTIAL_LIGHT } from './preset-celestial';
+import { DEFAULT_PRESET } from './default-preset.mjs';
 
 /**
  * The themes that ship with the product.
@@ -170,8 +171,8 @@ const SPECS: PresetSpec[] = [
  */
 export const PRESET_THEMES: WorkspaceTheme[] = [
   {
-    id: 'celestial',
-    name: 'Celestial',
+    id: DEFAULT_PRESET.id,
+    name: DEFAULT_PRESET.name,
     isPreset: true,
     icon: { color: { h: 256, s: 45, l: 45 } },
     radius: AVAROK_RADIUS,
@@ -203,7 +204,7 @@ export const PRESET_THEMES: WorkspaceTheme[] = [
   ),
 ];
 
-export const DEFAULT_THEME_ID: 'celestial' = 'celestial';
+export const DEFAULT_THEME_ID: string = DEFAULT_PRESET.id;
 
 /** The theme applied when a workspace has never chosen one. */
 export function defaultTheme(): WorkspaceTheme {
