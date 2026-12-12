@@ -9,11 +9,11 @@
  * paint (the default look's ground, scripts/check-first-paint.mjs) never happened there. index.html
  * preloads the Inter files, so the bytes are usually in hand before the faces are declared.
  *
- * font-display: optional, not swap: a face that is not in hand within the browser's short block
- * period is never used on that page load, so text drawn in the fallback can never move. With swap,
- * a Docker image whose Inter came in late reflowed the landing (its heading rewrapped, 43 px) in
- * WebKit; scripts/check-first-paint.mjs now holds the fonts 1.5 s to prove it cannot. The fetch still
- * completes and is cached, so the next load has Inter.
+ * A late face must never move text already drawn: with swap, a Docker image whose Inter came in late
+ * reflowed the landing (its heading rewrapped, 43 px) in WebKit, and WebKit did the same under
+ * font-display: optional. So the page names Inter only if its faces were in hand before the first
+ * render (facesInTime, data-typeface); otherwise that load keeps the fallback throughout, and the
+ * cached files give the next load Inter. scripts/check-first-paint.mjs holds the fonts 0.3 to 1.5 s.
  *
  * Pure: the font set and the face constructor are passed in (browser-fonts.ts gives the real
  * ones), and the build preloads the text faces from the same list (build/first-paint-html.ts).
@@ -67,17 +67,39 @@ export const CELESTIAL_FACES: readonly FaceSpec[] = [
   { family: 'JetBrains Mono', file: 'JetBrainsMono-Medium.woff2', weight: '500 700', sizeAdjust: MONO_SIZE, firstScreen: false },
 ];
 
+/** The faces declared, and the first screen's loads, already started. */
+export interface DeclaredFaces<F> {
+  faces: F[];
+  firstScreen: readonly Promise<unknown>[];
+}
+
 /**
  * Declares every face. A declared face is otherwise fetched only once laid-out text needs it, so the
- * first screen would be laid out before Inter was even requested and, with font-display: optional,
- * would never get it; its faces are loaded at once instead, from the bytes index.html preloaded. One
- * that fails leaves the fallback in place, and the browser reports the failed fetch itself.
+ * first screen would be laid out before Inter was even requested; its faces are loaded at once
+ * instead, from the bytes index.html preloaded, and their loads are handed back for facesInTime.
  */
-export function declareFaces<F extends LoadableFace>(faces: readonly FaceSpec[], make: MakeFace<F>, set: FaceSet<F>): F[] {
-  return faces.map((spec: FaceSpec): F => {
+export function declareFaces<F extends LoadableFace>(faces: readonly FaceSpec[], make: MakeFace<F>, set: FaceSet<F>): DeclaredFaces<F> {
+  const firstScreen: Promise<unknown>[] = [];
+  const declared: F[] = faces.map((spec: FaceSpec): F => {
     const face: F = make(spec.family, `url('${FONT_DIR}${spec.file}') format('woff2')`, { weight: spec.weight, style: 'normal', display: 'optional', unicodeRange: LATIN_RANGE, sizeAdjust: spec.sizeAdjust });
     set.add(face);
-    if (spec.firstScreen) face.load().catch((): undefined => undefined);
+    if (spec.firstScreen) firstScreen.push(face.load());
     return face;
   });
+  return { faces: declared, firstScreen };
+}
+
+export type Wait = (ms: number) => Promise<void>;
+
+/**
+ * Whether every load finished within `capMs`. The page names Inter only on a yes (styles/type.css,
+ * data-typeface): a face that arrives later is never used on that load, so text drawn in the
+ * fallback cannot move, whatever an engine does with font-display (CI's WebKit swapped a late Inter
+ * in under optional and moved the landing 43 px). A failed load is a no; the browser reports the
+ * fetch itself.
+ */
+export function facesInTime(loads: readonly Promise<unknown>[], capMs: number, wait: Wait): Promise<boolean> {
+  const loaded: Promise<boolean> = Promise.all(loads).then((): boolean => true, (): boolean => false);
+  const late: Promise<boolean> = wait(capMs).then((): boolean => false);
+  return Promise.race([loaded, late]);
 }

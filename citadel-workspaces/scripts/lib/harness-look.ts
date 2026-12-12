@@ -15,6 +15,7 @@ import { DEFAULT_APPEARANCE, isGlassStrength, isMaterial, type GlassStrength, ty
 import { defaultTheme, findPreset } from '@/lib/theme/presets';
 
 declare const __POLISH_MATERIAL__: string | undefined;
+const HARNESS_FONT_WAIT_MS: number = 10_000;
 
 export function paintHarnessLook(params: URLSearchParams = new URLSearchParams(location.search)): void {
   const run: string = typeof __POLISH_MATERIAL__ === 'string' ? __POLISH_MATERIAL__ : '';
@@ -26,5 +27,6 @@ export function paintHarnessLook(params: URLSearchParams = new URLSearchParams(l
   markBackdropSupport((property: string, value: string): boolean => params.get('backdrop') !== 'off' && CSS.supports(property, value), document.documentElement);
   const mode: 'light' | 'dark' = document.documentElement.classList.contains('dark') ? 'dark' : 'light';
   applyThemeLook(findPreset(params.get('palette') ?? '') ?? defaultTheme(), mode, { material, strength });
-  declareLookFonts();
+  // Served from this machine, so the faces come in; the cap only bounds a page whose fonts never do.
+  void declareLookFonts(document.documentElement, HARNESS_FONT_WAIT_MS);
 }

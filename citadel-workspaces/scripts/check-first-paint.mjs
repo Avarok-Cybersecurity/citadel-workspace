@@ -15,7 +15,9 @@
  *    screen, no painted text moves, and Chromium reports no layout shift. Overlays (dialogs,
  *    toasts, status banners) are left out: they report the agent's state, which in this world
  *    (no agent, lib/preview-world.mjs) fails a few seconds in, not what the page paints.
- * 4. The same load with the typefaces 1.5 s late as well (each /fonts/ response held): text drawn in
+ * 4. The same load with the typefaces late as well (each /fonts/ response held 0.5 or 1.5 s, or until the
+ *    page has drawn its first text), and with the agent's socket and /version.json answering 800 ms late
+ *    (a slow agent check was CI's first suspect): text drawn in
  *    the fallback never moves when the face arrives. Without it a Docker image whose font came in
  *    late moved the landing's heading 43 px in WebKit, while every local run passed.
  * Then how long a member who chose the light theme sees the dark ground (reported, not asserted).
@@ -41,7 +43,13 @@ const DEVICES = [
 ];
 const THEME_KEY = 'citadel:theme'; // App.tsx's ThemeProvider storageKey
 const SCRIPT_DELAY_MS = 600; // a slow network, for the scripts only: the html and stylesheet paint first
-const FONT_DELAY_MS = 1500; // typefaces later than the first render, as on a slow or cold connection
+// Typefaces late by about the time the bundle takes to start (CI's WebKit moved text when Inter came
+// in during the load), and later than the first render, as on a slow or cold connection.
+const FONT_DELAYS_MS = [500, 1500];
+// And held until the page has drawn text, then released: a face that arrives just after the first text,
+// every run, which a fixed delay hits only when it happens to land there.
+const AFTER_TEXT = 'after-text';
+const SLOW_AGENT_MS = 800;
 const CPU_SLOWDOWN = 4;
 const STILL_MS = 3000; // the screen has settled once nothing changed for this long
 const SETTLE_LIMIT_MS = 45_000;
@@ -118,14 +126,26 @@ async function withoutScripts(browser, device, at) {
 }
 
 /** 3. A throttled load, every frame recorded until the screen is still; 4. with the typefaces late too. */
-async function throttledLoad(browser, name, device, at, fontDelayMs = 0) {
+async function throttledLoad(browser, name, device, at, fonts = 0, slowAgent = false) {
   const context = await browser.newContext(device.options);
   await context.addInitScript(RECORD_FRAMES, OVERLAYS);
+  if (slowAgent) {
+    await context.routeWebSocket('**/ws', async (ws) => { await new Promise((r) => setTimeout(r, SLOW_AGENT_MS)); ws.close(); });
+    await context.route('**/version.json', async (route) => { await new Promise((r) => setTimeout(r, SLOW_AGENT_MS)); await route.continue(); });
+  }
   await context.route('**/assets/*.js', async (route) => { await new Promise((r) => setTimeout(r, SCRIPT_DELAY_MS)); await route.continue(); });
-  if (fontDelayMs > 0) await context.route('**/fonts/**', async (route) => { await new Promise((r) => setTimeout(r, fontDelayMs)); await route.continue(); });
+  let releaseFonts = () => undefined;
+  const fontsHeld = new Promise((r) => { releaseFonts = r; });
+  if (fonts === AFTER_TEXT) await context.route('**/fonts/**', async (route) => { await fontsHeld; await route.continue(); });
+  else if (fonts > 0) await context.route('**/fonts/**', async (route) => { await new Promise((r) => setTimeout(r, fonts)); await route.continue(); });
   const page = await context.newPage();
   if (name === 'chromium') await (await context.newCDPSession(page)).send('Emulation.setCPUThrottlingRate', { rate: CPU_SLOWDOWN });
-  await page.goto(`${ORIGIN}/`, { waitUntil: 'load', timeout: 60_000 });
+  // Held fonts hold the load event (index.html preloads them), so that case starts recording at commit.
+  await page.goto(`${ORIGIN}/`, { waitUntil: fonts === AFTER_TEXT ? 'commit' : 'load', timeout: 60_000 });
+  if (fonts === AFTER_TEXT) {
+    await page.waitForFunction(() => (window.__paintFrames ?? []).some((f) => f.texts.length > 0), null, { timeout: 60_000 });
+    releaseFonts();
+  }
   const started = Date.now();
   let count = -1; let stillSince = Date.now();
   while (Date.now() - stillSince < STILL_MS && Date.now() - started < SETTLE_LIMIT_MS) {
@@ -179,7 +199,9 @@ async function main() {
           await heldFirstPaint(browser, device, at);
           await withoutScripts(browser, device, at);
           await throttledLoad(browser, name, device, at);
-          await throttledLoad(browser, name, device, `${at}, fonts ${FONT_DELAY_MS / 1000} s late`, FONT_DELAY_MS);
+          for (const delay of FONT_DELAYS_MS) await throttledLoad(browser, name, device, `${at}, fonts ${delay} ms late`, delay);
+          await throttledLoad(browser, name, device, `${at}, fonts arriving just after the first text`, AFTER_TEXT);
+          await throttledLoad(browser, name, device, `${at}, the agent and the build check ${SLOW_AGENT_MS} ms late`, 0, true);
         }
         await lightThemeSwap(browser, name);
       } finally {

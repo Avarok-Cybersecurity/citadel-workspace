@@ -12,7 +12,9 @@
   --font-body: 'SF Pro Text', system-ui, sans-serif;
   --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, 'Liberation Mono', 'Courier New', monospace;
 }
-:root[data-glass='celestial'] {
+/* Only once its faces came in before the first render (lib/theme/material/browser-fonts.ts): a face that
+   arrives later is never named, so it can never move text already drawn. */
+:root[data-glass='celestial'][data-typeface='celestial'] {
   --font-sans: Inter, 'SF Pro Display', system-ui, sans-serif;
   --font-body: Inter, 'SF Pro Text', system-ui, sans-serif;
   --font-mono: 'JetBrains Mono', ui-monospace, Menlo, Consolas, monospace;

@@ -54,7 +54,7 @@ import { lazySessionPort, startPageWake } from '@/lib/push/page-wake';
 import { subscribeToPushFromGesture } from '@/lib/push/onboarding-seam';
 import { provideMobileSeam } from '@/lib/mobile-onboarding/lane-seams';
 import { applyAppearanceSettings, loadAppearanceSettings } from './lib/appearance-settings';
-import './lib/theme/material/boot-device-look'; // paints the look this device last showed, before render
+import { lookFontsDecided } from './lib/theme/material/boot-device-look'; // paints the look this device last showed, before render
 import { initPrivacySettingsSync } from './lib/privacy-settings';
 import { provideAtRestRootStore, type AtRestRootStore } from './lib/at-rest/root-store-port';
 import { consoleRingSnapshot, installConsoleRing } from './lib/bug-report/ring';
@@ -232,18 +232,19 @@ try {
   // Opened or focused from a push notification (public/push-sw.js): fetch what is waiting.
   startPageWake(lazySessionPort);
 
-  const root: ReturnType<typeof createRoot> = createRoot(rootElement);
-  root.render(<App />);
+  void lookFontsDecided.then((): void => { const root: ReturnType<typeof createRoot> = createRoot(rootElement); root.render(<App />); }).catch(bootFailed);
 } catch (error) {
-  console.error("main.tsx: Error during initialization:", error);
+  bootFailed(error);
+}
 
-  // React never started, so the way out is drawn from DOM APIs (dom-fallback.ts, no innerHTML).
+/** React never started, so the way out is drawn from DOM APIs (dom-fallback.ts, no innerHTML). */
+function bootFailed(error: unknown): void {
+  console.error("main.tsx: Error during initialization:", error);
   const rootElement: HTMLElement | null = document.getElementById("root");
-  if (rootElement) {
-    domFallback(rootElement, 'app.boot-failed', describeFailure(error, 'Something went wrong while the app was starting.'), {
-      reload: (): void => reloadKeepingDrafts(browserSessionStorage(), (): void => window.location.reload()),
-      reportText: (): string => JSON.stringify({ surface: 'app.boot-failed', build: __BUILD_SEQ__, error: redactText(error instanceof Error ? `${error.message}\n${error.stack ?? ''}` : String(error)), console: consoleRingSnapshot() }, null, 2),
-      copy: (text: string): Promise<void> => navigator.clipboard.writeText(text),
-    });
-  }
+  if (rootElement === null) return;
+  domFallback(rootElement, 'app.boot-failed', describeFailure(error, 'Something went wrong while the app was starting.'), {
+    reload: (): void => reloadKeepingDrafts(browserSessionStorage(), (): void => window.location.reload()),
+    reportText: (): string => JSON.stringify({ surface: 'app.boot-failed', build: __BUILD_SEQ__, error: redactText(error instanceof Error ? `${error.message}\n${error.stack ?? ''}` : String(error)), console: consoleRingSnapshot() }, null, 2),
+    copy: (text: string): Promise<void> => navigator.clipboard.writeText(text),
+  });
 }
