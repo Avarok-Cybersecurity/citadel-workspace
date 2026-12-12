@@ -23,7 +23,9 @@ export async function openChat(page, url, scenario, { hold = false } = {}) {
     if (hold) await held;
     await route.fulfill({ contentType: 'image/svg+xml', body: CHART }).catch(() => {});
   });
-  await page.goto(url(scenario));
+  // Not to `load`: a held picture the chat asks for before it would keep `load` from firing, and the
+  // hold ends only after this returns (90 s, UI run 48965614712). Locally it is asked ~45 ms after.
+  await page.goto(url(scenario), { waitUntil: 'domcontentloaded' });
   await page.locator('[data-message-id="m29"]').waitFor({ state: 'attached', timeout: 20_000 });
   if (scenario === 'chat-ux-unread') await page.getByTestId('unread-divider').waitFor({ state: 'visible', timeout: 10_000 });
   await frames(page);
