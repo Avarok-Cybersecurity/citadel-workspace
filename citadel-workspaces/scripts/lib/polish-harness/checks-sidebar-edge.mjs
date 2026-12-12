@@ -6,7 +6,8 @@ import { strict as assert } from 'node:assert';
 import { newParityContext } from '../ci-parity.mjs';
 import { settled } from './checks-controls.mjs';
 
-const PHONE = 768;
+/** use-mobile.tsx MOBILE_BREAKPOINT: below it the sidebar is a drawer and shows one member fewer. */
+export const PHONE = 768;
 const HEADINGS = '[data-testid="sidebar-heading"]';
 
 async function openSidebar(page, url, query, viewport) {

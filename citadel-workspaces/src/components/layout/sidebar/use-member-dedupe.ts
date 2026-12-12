@@ -8,6 +8,7 @@
  * is a plain row, and cannot be anyone else's duplicate.
  */
 import { useMemo } from 'react';
+import { useIsMobile } from '@/hooks/use-mobile';
 import type { P2pPathReport } from 'citadel-workspace-client-ts';
 import type { ConversationPeer } from '@/hooks/use-conversation-peers';
 import type { RegisteredPeer } from '@/hooks/use-registered-peers';
@@ -17,7 +18,15 @@ import { workspacePeerNamed } from '@/lib/workspace-peers';
 import { memberChatTarget, type MemberChatTarget } from './member-chat-target';
 import { planSidebarPeople, type ConversationRowPlan, type MemberRowPlan, type PlannedChat, type SidebarPeoplePlan } from './member-dedupe';
 
-export const MEMBERS_TO_SHOW: number = 5;
+/**
+ * Members shown before "View all". One fewer on a phone (the sidebar's own breakpoint, useIsMobile),
+ * so the drawer's first screen still reaches Conversations under Home, Files and Apps.
+ */
+const MEMBERS_TO_SHOW: Readonly<{ phone: number; desktop: number }> = { phone: 4, desktop: 5 };
+
+export function membersToShow(phone: boolean): number {
+  return phone ? MEMBERS_TO_SHOW.phone : MEMBERS_TO_SHOW.desktop;
+}
 
 export interface MemberRow {
   readonly member: WorkspaceMember;
@@ -70,7 +79,7 @@ function chatRow(cid: bigint, c: ConversationPeer, isContact: boolean): PeerRowD
   return { isContact, cid, username: c.peerUsername, displayName: c.peerDisplayName, isOnline: c.isOnline, isConnected: c.isConnected, connectionPath: c.connectionPath, unreadCount: c.unreadCount };
 }
 
-export function sidebarPeople(sources: SidebarPeopleSources): SidebarPeople {
+export function sidebarPeople(sources: SidebarPeopleSources, cap: number): SidebarPeople {
   const contactByCid: Map<bigint, RegisteredPeer> = new Map(sources.contacts.map((p: RegisteredPeer) => [BigInt(p.cid), p]));
   const chatByCid: Map<bigint, ConversationPeer> = new Map(sources.chats.map((c: ConversationPeer) => [BigInt(c.peerCid), c]));
   const memberByUsername: Map<string, WorkspaceMember> = new Map(sources.members.map((m: WorkspaceMember) => [m.username, m]));
@@ -82,7 +91,7 @@ export function sidebarPeople(sources: SidebarPeopleSources): SidebarPeople {
     contacts: contactByCid,
     chats: new Map([...chatByCid].map(([cid, c]: [bigint, ConversationPeer]): [bigint, PlannedChat] => [cid, { lastMessageTime: c.lastMessageTime ?? 0, unread: c.unreadCount }])),
     groups: sources.groups.map((g: GroupConversation) => ({ id: g.id, lastMessageTime: g.lastMessageTime, unread: g.unreadCount })),
-    cap: MEMBERS_TO_SHOW,
+    cap,
   });
 
   const memberRow = (row: MemberRowPlan): MemberRow => ({
@@ -105,8 +114,9 @@ export function sidebarPeople(sources: SidebarPeopleSources): SidebarPeople {
 
 export function useSidebarPeople(sources: SidebarPeopleSources): SidebarPeople {
   const { members, contacts, chats, groups, currentUsername, selfCid } = sources;
+  const cap: number = membersToShow(useIsMobile());
   return useMemo(
-    () => sidebarPeople({ members, contacts, chats, groups, currentUsername, selfCid }),
-    [members, contacts, chats, groups, currentUsername, selfCid],
+    () => sidebarPeople({ members, contacts, chats, groups, currentUsername, selfCid }, cap),
+    [members, contacts, chats, groups, currentUsername, selfCid, cap],
   );
 }

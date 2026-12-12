@@ -6,6 +6,7 @@
 import { strict as assert } from 'node:assert';
 import { newParityContext } from '../ci-parity.mjs';
 import { escapeClosesTheMenu } from './checks-sidebar-menu-layers.mjs';
+import { PHONE } from './checks-sidebar-edge.mjs';
 
 const ROWS = '[data-sidebar="menu-button"][data-testid^="member-row-"]';
 const overlaps = (a, b) => a.x < b.x + b.width - 0.5 && b.x < a.x + a.width - 0.5 && a.y < b.y + b.height - 0.5 && b.y < a.y + a.height - 0.5;
@@ -86,11 +87,11 @@ async function eachPersonIsListedOnceInOrder({ page, url }) {
   assert.equal(await page.getByTestId('no-conversations-yet').count(), 0);
 }
 
-/** Forty members show five and "View all 40"; an account with no conversation says so. */
-async function theCapAndTheEmptyLine({ page, url }) {
+/** Forty members show five, four on a phone, and "View all 40"; an account with no conversation says so. */
+async function theCapAndTheEmptyLine({ page, url, viewport }) {
   await page.goto(url('sidebar-people-forty'));
   await page.locator(ROWS).first().waitFor({ state: 'visible' });
-  assert.equal(await page.locator(ROWS).count(), 5);
+  assert.equal(await page.locator(ROWS).count(), viewport.width < PHONE ? 4 : 5);
   assert.match(await page.getByTestId('members-view-all').innerText(), /View all 40 members/);
   await page.goto(url('sidebar-people-none'));
   await page.getByTestId('no-conversations-yet').waitFor({ state: 'visible', timeout: 3000 });
