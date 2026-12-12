@@ -12,8 +12,7 @@ use citadel_internal_service_types::{LeaseHolder, WriterLease};
 use citadel_sdk::prelude::{AccountManager, BackendType, StackedRatchet};
 use std::error::Error;
 use std::sync::Arc;
-use std::time::Duration;
-use support::{open, register, spawn_agent, spawn_server, temp_store, username};
+use support::{open, register, spawn_server, start_agent_process, temp_store, username};
 
 /// The SDK's `backend_kv_store`, where an account's own values are: no peer, and this map.
 const VALUES: (u64, &str) = (0, "_INTERNAL_DATA_MAP");
@@ -23,12 +22,12 @@ async fn a_takeover_leaves_word_in_each_account() -> Result<(), Box<dyn Error>> 
     common::setup_log();
     let server = format!("localhost:{}", spawn_server().await?);
     let store = temp_store();
-    let (agent, node) = spawn_agent(&store).await?;
+    let (agent, process) = start_agent_process(&store).await?;
     let (mut sink, mut stream) = open(agent).await?;
     let cid = register(&mut sink, &mut stream, &server, &username()).await??;
 
-    node.abort();
-    tokio::time::sleep(Duration::from_millis(200)).await;
+    drop((sink, stream));
+    process.exit().await?;
 
     // The installed agent had the accounts, and its lease ran out.
     let lease = WriterLease {

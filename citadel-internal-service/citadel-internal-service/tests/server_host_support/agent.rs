@@ -3,6 +3,8 @@
 
 use citadel_internal_service_test_common as common;
 
+use crate::agent_process::{hold_store, AgentProcess};
+
 use citadel_internal_service::kernel::CitadelWorkspaceService;
 use citadel_internal_service::{ReconnectPolicy, SERVER_RECONNECT};
 use citadel_internal_service_test_common::node_settings::TestNode;
@@ -13,52 +15,16 @@ use std::path::Path;
 use std::time::Duration;
 use tokio::task::JoinHandle;
 
-/// An agent on a runtime of its own: ending it ends every task the agent started and waits for
-/// the writes they had begun, as an agent process's exit does. Aborting a node does not: its
-/// kernel's tasks go on writing to the store a restarted agent then opens.
-pub struct AgentProcess {
-    runtime: Option<tokio::runtime::Runtime>,
-}
-
 /// An agent storing its accounts under `store`, as a process of its own.
 pub async fn start_agent_process(
     store: &Path,
 ) -> Result<(SocketAddr, AgentProcess), Box<dyn Error>> {
-    let runtime = tokio::runtime::Builder::new_multi_thread()
-        .enable_all()
-        .build()?;
     let store = store.to_path_buf();
-    let started = runtime.spawn(async move {
-        let started = spawn_agent(&store).await;
-        started
-            .map(|(bind, _node)| bind)
-            .map_err(|err| err.to_string())
-    });
-    let bind = started.await??;
-    let runtime = Some(runtime);
-    Ok((bind, AgentProcess { runtime }))
+    AgentProcess::start(move || async move { spawn_agent(&store).await }).await
 }
 
-impl AgentProcess {
-    /// Ends the agent, once what it was writing is written.
-    pub async fn exit(mut self) -> Result<(), Box<dyn Error>> {
-        let runtime = self.runtime.take().ok_or("the agent has already exited")?;
-        let ended = tokio::task::spawn_blocking(move || {
-            runtime.shutdown_timeout(Duration::from_secs(10));
-        });
-        Ok(ended.await?)
-    }
-}
-
-impl Drop for AgentProcess {
-    fn drop(&mut self) {
-        if let Some(runtime) = self.runtime.take() {
-            runtime.shutdown_background();
-        }
-    }
-}
-
-/// An agent storing its accounts under `store`. Aborting the handle stops it.
+/// An agent storing its accounts under `store`. Aborting the handle does not end it: its store
+/// stays held until the test ends (`hold_store`); a test restarting it uses `start_agent_process`.
 pub async fn spawn_agent(store: &Path) -> Result<(SocketAddr, JoinHandle<()>), Box<dyn Error>> {
     spawn_agent_with(store, SERVER_RECONNECT).await
 }
@@ -95,6 +61,7 @@ async fn spawn_agent_linked(
     )
     .await?;
     let backend = BackendType::Filesystem(store.to_string_lossy().into_owned());
+    hold_store(&backend)?;
     let mut builder = NodeBuilder::<StackedRatchet>::default();
     let node = common::test_stun_servers()
         .apply(&mut builder)

@@ -20,7 +20,8 @@ use std::path::PathBuf;
 use std::sync::atomic::AtomicBool;
 use std::sync::Arc;
 use support::{
-    expect, open, register, sign_in_after_restart, spawn_agent, temp_store, username, Stream,
+    expect, open, register, sign_in_after_restart, spawn_agent, start_agent_process, temp_store,
+    username, Stream,
 };
 use uuid::Uuid;
 
@@ -79,7 +80,7 @@ async fn a_revfs_object_opens_after_an_agent_restart() -> Result<(), Box<dyn Err
     let original = PathBuf::from("../resources/test.txt");
     let virtual_path = PathBuf::from("/vfs/restart.txt");
 
-    let (agent, node) = spawn_agent(&store).await?;
+    let (agent, process) = start_agent_process(&store).await?;
     let (mut sink, mut stream) = open(agent).await?;
     let cid = register(&mut sink, &mut stream, &typed, &name).await??;
     common::send(
@@ -113,8 +114,7 @@ async fn a_revfs_object_opens_after_an_agent_restart() -> Result<(), Box<dyn Err
     })
     .await?;
     drop((sink, stream));
-    node.abort();
-    let _ = node.await;
+    process.exit().await?;
 
     let (agent, _node) = spawn_agent(&store).await?;
     let (mut sink, mut stream) = open(agent).await?;

@@ -5,9 +5,10 @@
 //! Whoever Alice talks to must hear every message once and in order, and she them, whether the
 //! other agent was used for a second or for long enough that everyone noticed.
 
+use crate::agent_process::AgentProcess;
 use crate::handover::{
-    both_say, copied, hears, lapsed, opens_chat, reached, records_of, says, stopped, window, Done,
-    Sink, User,
+    agent_process, both_say, copied, hears, lapsed, opens_chat, reached, records_of, says, stopped,
+    window, Done, Sink, User,
 };
 use crate::supervised::{peer_register, spawn_agent_for, Window};
 use crate::support::{expect, register, sign_in_after_restart, temp_store, username, Stream};
@@ -21,7 +22,6 @@ use citadel_internal_service_types::{
 use std::error::Error;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
-use tokio::task::JoinHandle;
 use uuid::Uuid;
 
 /// How long after an agent stops for the peer's to have noticed, or not.
@@ -43,21 +43,21 @@ struct Met {
     installed: PathBuf,
     browsers: PathBuf,
     bob: Window,
-    bob_node: JoinHandle<()>,
+    bob_node: AgentProcess,
 }
 
 /// Bob goes away, Alice says `what` on the agent of `store`, that agent stops, and Bob is back.
 async fn said_with_bob_away(
     (alice, store, what): (&User, &Path, &str),
-    (bob, node): (Window, JoinHandle<()>),
+    (bob, node): (Window, AgentProcess),
     (bobs_name, bobs): (&User, &Path),
-) -> Result<(Window, JoinHandle<()>), Box<dyn Error>> {
+) -> Result<(Window, AgentProcess), Box<dyn Error>> {
     let to = bob.cid;
-    stopped(bob, node).await;
+    stopped(bob, node).await?;
     let (mut window, node) = alice.on(store).await?;
     says(&mut window, to, what).await?;
     tokio::time::sleep(WRITTEN).await;
-    stopped(window, node).await;
+    stopped(window, node).await?;
     bobs_name.on(bobs).await
 }
 
@@ -70,10 +70,8 @@ async fn after_the_browser_went_on(unsent: Unsent) -> Result<Met, Box<dyn Error>
     drop(tokio::spawn(server));
     let server = server_addr.to_string();
     let (installed, bobs) = (temp_store(), temp_store());
-    let (bob_agent, mut bob_node) =
-        spawn_agent_for::<PageTcp>(&bobs, Some(AGENT_SUPERVISOR)).await?;
-    let (alice_agent, node) =
-        spawn_agent_for::<PageTcp>(&installed, Some(AGENT_SUPERVISOR)).await?;
+    let (bob_agent, mut bob_node) = agent_process(&bobs).await?;
+    let (alice_agent, node) = agent_process(&installed).await?;
     let (mut a, mut b) = (reached(alice_agent).await?, reached(bob_agent).await?);
     let (name, bobs_name) = (username(), username());
     let cid = register(&mut a.0, &mut a.1, &server, &name).await??;
@@ -84,7 +82,7 @@ async fn after_the_browser_went_on(unsent: Unsent) -> Result<Met, Box<dyn Error>
     both_say(&mut alice, &mut bob, 1).await?;
     // Both frontiers are stored, and the copy has them.
     tokio::time::sleep(WRITTEN).await;
-    stopped(alice, node).await;
+    stopped(alice, node).await?;
     let browsers = copied(&installed)?;
     let who = User {
         server: server.clone(),
@@ -106,7 +104,7 @@ async fn after_the_browser_went_on(unsent: Unsent) -> Result<Met, Box<dyn Error>
         both_say(&mut alice, &mut bob, n).await?;
     }
     tokio::time::sleep(WRITTEN).await;
-    stopped(alice, node).await;
+    stopped(alice, node).await?;
     if let Some(what) = unsent.browsers {
         (bob, bob_node) =
             said_with_bob_away((&who, &browsers, what), (bob, bob_node), bobs).await?;
@@ -129,8 +127,7 @@ async fn comes_back_by_itself(away: Duration) -> Done {
     for n in [4, 5] {
         both_say(&mut alice, &mut met.bob, n).await?;
     }
-    met.bob_node.abort();
-    Ok(())
+    met.bob_node.exit().await
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -232,7 +229,7 @@ async fn nothing_is_taken_in_by_an_agent_that_gave_its_accounts_away() -> Done {
     lease.holder = LeaseHolder::InPageAgent;
     says(&mut met.bob, alice.cid, "as it ended").await?;
     tokio::time::sleep(UNNOTICED * 4).await;
-    stopped(alice, node).await;
+    stopped(alice, node).await?;
 
     let (agent, _node) = spawn_agent_for::<PageTcp>(&met.installed, Some(AGENT_SUPERVISOR)).await?;
     let mut page = reached(agent).await?;

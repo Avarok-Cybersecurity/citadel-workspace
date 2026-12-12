@@ -64,7 +64,7 @@ pub fn sign_in(typed: &str, name: &str) -> InternalServiceRequest {
     }
 }
 
-/// Signs `name` in on `typed` after an agent restart. The server may still hold the aborted
+/// Signs `name` in on `typed` after an agent restart. The server may still hold the stopped
 /// agent's session for a moment, so this retries until it lets go.
 pub async fn sign_in_after_restart(
     sink: &mut WrappedSink<TcpIOInterface>,
