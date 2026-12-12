@@ -15,6 +15,9 @@
  *    screen, no painted text moves, and Chromium reports no layout shift. Overlays (dialogs,
  *    toasts, status banners) are left out: they report the agent's state, which in this world
  *    (no agent, lib/preview-world.mjs) fails a few seconds in, not what the page paints.
+ * 4. The same load with the typefaces 1.5 s late as well (each /fonts/ response held): text drawn in
+ *    the fallback never moves when the face arrives. Without it a Docker image whose font came in
+ *    late moved the landing's heading 43 px in WebKit, while every local run passed.
  * Then how long a member who chose the light theme sees the dark ground (reported, not asserted).
  *
  * Runs against the production bundle (dist/).
@@ -38,6 +41,7 @@ const DEVICES = [
 ];
 const THEME_KEY = 'citadel:theme'; // App.tsx's ThemeProvider storageKey
 const SCRIPT_DELAY_MS = 600; // a slow network, for the scripts only: the html and stylesheet paint first
+const FONT_DELAY_MS = 1500; // typefaces later than the first render, as on a slow or cold connection
 const CPU_SLOWDOWN = 4;
 const STILL_MS = 3000; // the screen has settled once nothing changed for this long
 const SETTLE_LIMIT_MS = 45_000;
@@ -113,11 +117,12 @@ async function withoutScripts(browser, device, at) {
   await context.close();
 }
 
-/** 3. A throttled load, every frame recorded until the screen is still. */
-async function throttledLoad(browser, name, device, at) {
+/** 3. A throttled load, every frame recorded until the screen is still; 4. with the typefaces late too. */
+async function throttledLoad(browser, name, device, at, fontDelayMs = 0) {
   const context = await browser.newContext(device.options);
   await context.addInitScript(RECORD_FRAMES, OVERLAYS);
   await context.route('**/assets/*.js', async (route) => { await new Promise((r) => setTimeout(r, SCRIPT_DELAY_MS)); await route.continue(); });
+  if (fontDelayMs > 0) await context.route('**/fonts/**', async (route) => { await new Promise((r) => setTimeout(r, fontDelayMs)); await route.continue(); });
   const page = await context.newPage();
   if (name === 'chromium') await (await context.newCDPSession(page)).send('Emulation.setCPUThrottlingRate', { rate: CPU_SLOWDOWN });
   await page.goto(`${ORIGIN}/`, { waitUntil: 'load', timeout: 60_000 });
@@ -174,6 +179,7 @@ async function main() {
           await heldFirstPaint(browser, device, at);
           await withoutScripts(browser, device, at);
           await throttledLoad(browser, name, device, at);
+          await throttledLoad(browser, name, device, `${at}, fonts ${FONT_DELAY_MS / 1000} s late`, FONT_DELAY_MS);
         }
         await lightThemeSwap(browser, name);
       } finally {

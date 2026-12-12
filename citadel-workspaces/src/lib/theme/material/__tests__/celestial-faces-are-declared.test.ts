@@ -1,5 +1,5 @@
 /**
- * Celestial glass's faces are declared from script (look-fonts.ts), from this origin, with swap.
+ * Celestial glass's faces are declared from script (look-fonts.ts), from this origin, never swapped in late.
  * The constructor and the set are stand-ins because jsdom has no FontFace: the code under test is
  * the list and what is passed for each entry, which is all of declareFaces.
  */
@@ -18,10 +18,11 @@ describe("Celestial glass's typefaces", () => {
     expect(added.map((f: Declared): string => `${f.family} ${f.descriptors.weight}`)).toEqual(['Inter 400', 'Inter 500', 'Inter 600', 'Inter 700 900', 'JetBrains Mono 400', 'JetBrains Mono 500 700']);
   });
 
-  it('loads every face from this origin, swapping so text is never hidden while one loads', () => {
+  // swap moved the landing's heading 43 px when a late Inter arrived (check-first-paint, fonts 1.5 s late).
+  it('loads every face from this origin, and never swaps one in under text already drawn', () => {
     for (const f of added) {
       expect(f.source).toMatch(/^url\('\/fonts\/celestial\/[\w-]+\.woff2'\) format\('woff2'\)$/);
-      expect(f.descriptors.display).toBe('swap');
+      expect(f.descriptors.display).toBe('optional');
     }
   });
 
