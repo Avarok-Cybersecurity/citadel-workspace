@@ -16,6 +16,7 @@ export const MATERIAL_LABELS: Readonly<Record<Material, ChoiceLabel>> = {
 };
 
 export const STRENGTH_LABELS: Readonly<Record<GlassStrength, ChoiceLabel>> = {
+  celestial: { label: 'Celestial', hint: 'Neutral, glacier blue' },
   mist: { label: 'Mist', hint: 'Quiet' },
   frost: { label: 'Frost', hint: 'Clearly glass' },
   prism: { label: 'Prism', hint: 'Vivid' },

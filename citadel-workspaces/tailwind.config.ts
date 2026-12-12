@@ -159,6 +159,8 @@ export default {
            Distinct from `primary`, which is a button FILL and must carry
            primary-foreground text at AA. */
         "primary-accent": "hsl(var(--primary-accent))",
+        /* Links and read ticks: a palette's second colour where it has one, else the accent. */
+        link: "hsl(var(--link))",
         success: {
           DEFAULT: "hsl(var(--success))",
           foreground: "hsl(var(--success-foreground))",
@@ -252,17 +254,19 @@ export default {
         "seen-by-in": "seen-by-in 0.18s ease-out both",
       },
       fontFamily: {
-        sans: ["SF Pro Display", "system-ui", "sans-serif"],
-        body: ["SF Pro Text", "system-ui", "sans-serif"],
+        /* The faces follow the look (src/styles/type.css): the platform's own, or Inter under Celestial glass. */
+        sans: ["var(--font-sans)"],
+        body: ["var(--font-body)"],
+        mono: ["var(--font-mono)"],
       },
       typography: {
         DEFAULT: {
           css: {
             color: 'hsl(var(--foreground))',
             a: {
-              color: 'hsl(var(--primary))',
+              color: 'hsl(var(--link))',
               '&:hover': {
-                color: 'hsl(var(--primary))',
+                color: 'hsl(var(--link))',
               },
             },
             // List markers were left at Typography's default, gray-300, which

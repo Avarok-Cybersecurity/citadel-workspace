@@ -25,11 +25,11 @@ function memoryStore(initial: Record<string, string> = {}): KeyValueStore & { da
 }
 
 describe('never chose', () => {
-  it('a workspace with no theme in its metadata gets textured glass + Mist on the default palette', () => {
+  it('a workspace with no theme in its metadata gets textured glass + Celestial on the default palette', () => {
     const workspace: WorkspaceChoice = workspaceChoiceOf(metadata(null, { initialized: true }));
     expect(workspace).toEqual(NOTHING_CHOSEN);
-    expect(resolveAppearance(workspace, {})).toEqual({ material: 'glass', strength: 'mist' });
-    expect(resolveTheme(workspace, {}, PRESET_THEMES, defaultTheme()).id).toBe('avarok-purple');
+    expect(resolveAppearance(workspace, {})).toEqual({ material: 'glass', strength: 'celestial' });
+    expect(resolveTheme(workspace, {}, PRESET_THEMES, defaultTheme()).id).toBe('celestial');
   });
 
   it('no workspace at all (landing, sign-in) is the same default', () => {

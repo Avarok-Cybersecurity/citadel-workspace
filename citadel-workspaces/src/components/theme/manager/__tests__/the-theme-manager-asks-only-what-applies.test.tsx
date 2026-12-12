@@ -19,7 +19,7 @@ const checked = (testId: string): string => within(group(testId)).getByRole('rad
 describe('the theme manager', () => {
   it('with nothing chosen anywhere, shows the default and follows the workspace in every group', () => {
     render(<LookManager />);
-    expect(screen.getByTestId('look-summary').textContent).toContain('Textured glass, Mist, Avarok Purple');
+    expect(screen.getByTestId('look-summary').textContent).toContain('Textured glass, Celestial, Celestial');
     expect(checked('look-material')).toContain('Workspace');
     expect(checked('look-strength')).toContain('Workspace');
     expect(checked('look-palette')).toContain('Workspace');
@@ -31,7 +31,7 @@ describe('the theme manager', () => {
     for (const [testId, name] of [['look-mode', 'Light or dark'], ['look-material', 'Material'], ['look-strength', 'Glass strength'], ['look-palette', 'Colours']] as const) {
       expect(within(screen.getByTestId(testId)).getByRole('radiogroup', { name })).toBeTruthy();
     }
-    expect(within(group('look-palette')).getAllByRole('radio')).toHaveLength(10);
+    expect(within(group('look-palette')).getAllByRole('radio')).toHaveLength(11);
   });
 
   it('glass strength is asked only while the material in effect is glass', () => {
@@ -51,7 +51,7 @@ describe('the theme manager', () => {
     expect(screen.getByTestId('look-summary').textContent).toContain('Textured glass, Prism, Nord');
     fireEvent.click(screen.getByTestId('look-reset'));
     expect(localStorage.getItem(PERSONAL_CHOICE_KEY)).toBeNull();
-    expect(screen.getByTestId('look-summary').textContent).toContain('Mist, Avarok Purple');
+    expect(screen.getByTestId('look-summary').textContent).toContain('Celestial, Celestial');
   });
 
   it('follows a workspace that chose before materials: classic, and no strength question', () => {

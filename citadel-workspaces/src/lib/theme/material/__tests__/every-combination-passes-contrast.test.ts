@@ -61,7 +61,7 @@ describe('the default strength does not rest on the backdrop guard', () => {
   });
 
   it('Frost and Prism are left as see-through as the guard allows', () => {
-    const theme: WorkspaceTheme = PRESET_THEMES[0];
+    const theme: WorkspaceTheme = PRESET_THEMES.find((t: WorkspaceTheme): boolean => t.id === 'avarok-purple')!;
     expect(deriveLook(theme.dark, 'dark', { material: 'glass', strength: 'frost' }).tokens!.opacities.float).toBe(STRENGTH_SPECS.frost.dark.float);
     expect(deriveLook(theme.dark, 'dark', { material: 'glass', strength: 'prism' }).tokens!.opacities.float).toBe(STRENGTH_SPECS.prism.dark.float);
   });

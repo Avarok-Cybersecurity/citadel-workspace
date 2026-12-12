@@ -75,7 +75,7 @@ function settle(palette: ThemePalette, mode: ThemeMode, spec: StrengthSpec, requ
     return Math.min(painted, lowestIn(worstCase(palette, mode, spec, a, tints, false), group));
   };
   const levels: readonly Level[] = [
-    { group: 'chrome', field: 'chrome', candidates: [palette.input, palette.card, palette.background] },
+    { group: 'chrome', field: 'chrome', candidates: spec.chromeTint === 'card' ? [palette.card, palette.input, palette.background] : [palette.input, palette.card, palette.background] },
     { group: 'over', field: 'over', candidates: [palette.card, palette.background] },
     { group: 'float', field: 'float', candidates: [palette.popover, palette.background] },
   ];
@@ -108,7 +108,7 @@ export function deriveLook(palette: ThemePalette, mode: ThemeMode, choice: Appea
     return { choice, mode, palette, tokens: { material: 'solid', strength: choice.strength, mode, hue, opacities, spec: null, tints: { chrome: palette.card, over: palette.card, float: palette.popover } }, pairs: [] };
   }
   const spec: StrengthSpec = STRENGTH_SPECS[choice.strength][mode];
-  const tinted: ThemePalette = glassPalette(palette, mode);
+  const tinted: ThemePalette = spec.tintsSurfaces ? glassPalette(palette, mode) : palette;
   const requested: Opacities = { chrome: spec.chrome, over: spec.over, float: spec.float, sheen: spec.sheen, wash: 1, selected: SELECTED_ALPHA.glass[mode] };
   const { opacities, tints } = settle(tinted, mode, spec, requested);
   return {

@@ -43,9 +43,9 @@ const footer = (status: P2PMessage['status']): void => {
 };
 
 describe('the seen tick', () => {
-  it('is the accent colour, with the word beside it', () => {
+  it('is the link colour (glacier in Celestial, the accent elsewhere), with the word beside it', () => {
     footer('read');
-    expect(screen.getByTestId('message-status-read').getAttribute('class')).toMatch(/\btext-primary-accent\b/);
+    expect(screen.getByTestId('message-status-read').getAttribute('class')).toMatch(/\btext-link\b/);
     expect(screen.getByTestId('message-seen').textContent).toBe('Seen');
   });
 
@@ -57,7 +57,7 @@ describe('the seen tick', () => {
 
   for (const block of [':root', '.dark'] as const) {
     it.each(['background', 'card'])(`clears 3:1 on the page (${block}, %s)`, (ground: string) => {
-      expect(contrast(token(block, 'primary-accent'), token(block, ground))).toBeGreaterThanOrEqual(3);
+      expect(contrast(token(block, 'link'), token(block, ground))).toBeGreaterThanOrEqual(3);
     });
   }
 });

@@ -80,7 +80,7 @@ export function DiagnosticsPrivacySection(): JSX.Element {
         <p className="pt-[6px] text-xs text-muted-foreground" data-testid="accepted-terms">
           You accepted the platform terms{consent.accepted_platform_version !== null ? ` (version ${consent.accepted_platform_version})` : ''}
           {consent.accepted_workspace_version !== null ? ` and this workspace's terms (version ${consent.accepted_workspace_version})` : ''}.{' '}
-          {terms !== null && <button type="button" className="underline text-primary-accent" onClick={(): void => setReading(true)}>Read the terms</button>}
+          {terms !== null && <button type="button" className="underline text-link" onClick={(): void => setReading(true)}>Read the terms</button>}
         </p>
       )}
       {problem && <p role="alert" className="text-xs text-destructive-emphasis">{problem}</p>}
