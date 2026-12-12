@@ -70,6 +70,12 @@ final class AgentProcess {
         restart()
     }
 
+    /// Not started, for `why`, which the panel shows; Restart Agent tries again.
+    func refuseStart(_ why: String) {
+        log.write(why)
+        state = .failed(why)
+    }
+
     /// After a failure the user has read about: the crash-loop count starts over.
     func restart() {
         quickExits = 0

@@ -52,9 +52,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 if state == .running, let token = agent?.noticeToken { notices.start(token: token) } else { notices.stop() }
             }
             agent.onStartFresh = { [weak agent] offer in
-                switch StartFresh.action(for: offer, startFresh: AlertPrompt().ask(offer)) {
+                switch StartFresh.action(for: offer, agentsAlive: AgentProcesses.alive(), startFresh: { AlertPrompt().ask(offer) }) {
                 case .relaunch(let arguments): agent?.startFresh(with: arguments)
                 case .quit: NSApp.terminate(nil)
+                case .refuse(let why): agent?.refuseStart(why)
                 }
             }
             model.perform = { [weak self, weak agent, weak notices] action in
