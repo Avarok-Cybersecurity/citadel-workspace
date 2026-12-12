@@ -1,0 +1,17 @@
+<!DOCTYPE html>
+<!-- The pq-oauth consent pop-up (src/oauth-popup), served for /.citadel/authorize on the workspace's host. -->
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="color-scheme" content="dark light" />
+    <!-- An authorize window is never indexed and never framed into another page's view. -->
+    <meta name="robots" content="noindex, nofollow" />
+    <meta name="referrer" content="no-referrer" />
+    <title>Sign in with Citadel</title>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/oauth-popup/main.tsx"></script>
+  </body>
+</html>

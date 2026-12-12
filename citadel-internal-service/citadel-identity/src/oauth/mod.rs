@@ -16,6 +16,7 @@ mod form;
 mod grants;
 mod handles;
 mod id_token;
+mod issuer;
 mod pkce;
 mod proofs;
 mod subject;
@@ -31,6 +32,7 @@ pub use handles::{handle_digest, mint_handle, HandleKind, HANDLE_RANDOM_BYTES};
 pub use id_token::{
     verify_id_token, IdClaims, IdTokenError, IdTokenExpect, ID_TOKEN_TYP, MAX_ID_TOKEN_BYTES,
 };
+pub use issuer::issuer_document;
 pub use pkce::{challenge_matches, check_challenge_shape, code_challenge, PkceError, VERIFIER_LEN};
 pub use proofs::{
     assertion_message, dpop_message, open_proof, verify_client_assertion, verify_dpop_proof,

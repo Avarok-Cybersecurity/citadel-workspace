@@ -73,7 +73,8 @@ export class TenantLinks {
 
   /**
    * Runs the hourly passes if due at `nowMs`: expired links, then node chat files nobody needs
-   * (server-wasm `chat_files.rs`), each bounded and each failing on its own. Sooner again when
+   * (server-wasm `chat_files.rs`), then expired pq-oauth handles (`oauth.rs`), each bounded and
+   * each failing on its own. Sooner again when
    * either left some behind. Never throws.
    */
   async purgeIfDue(nowMs, provisioned) {
@@ -81,9 +82,10 @@ export class TenantLinks {
     if (due === null || due > nowMs) return;
     const links = await this.#pass("secure-link purge", (server) => server.purge_expired_links(nowMs));
     const chatFiles = await this.#pass("chat-file sweep", (server) => server.sweep_chat_attachments(nowMs));
-    const again = links.remaining > 0 || chatFiles.remaining > 0;
+    const oauth = await this.#pass("pq-oauth purge", (server) => server.purge_external_apps(nowMs));
+    const again = links.remaining > 0 || chatFiles.remaining > 0 || oauth.remaining > 0;
     const next = again ? LINKS_PURGE_SOON_MS : LINKS_PURGE_INTERVAL_MS;
-    await this.#save({ due_ms: nowMs + next, last: { at_ms: nowMs, ...links, chat_files: chatFiles } });
+    await this.#save({ due_ms: nowMs + next, last: { at_ms: nowMs, ...links, chat_files: chatFiles, oauth } });
   }
 
   /** `{ remaining }` from one bounded pass, or `{ error }`. */

@@ -4,8 +4,8 @@
  * TENANT_PATH_ROUTING is on (`wrangler dev`, where there are no subdomains), the path `/<slug>` --
  * is that tenant's Durable Object, reached only while the registry says the tenant is active. So
  * is a tenant's custom domain (control/tenant-domains.mjs): any host that is neither, found in the
- * registry. A tenant host answers its WebSocket, `GET /.well-known/citadel` (discovery.mjs) and the
- * pairing drop box under `/pair/` (pairing-routes.mjs).
+ * registry. A tenant host answers its WebSocket, `GET /.well-known/citadel` (discovery.mjs), the
+ * pairing drop box under `/pair/` (pairing-routes.mjs) and pq-oauth (tenant-oauth.mjs).
  * The control host answers its own issuer-only document (control-identity.mjs), "Sign in with
  * Citadel" under `/sign-in/` (sign-in-routes.mjs) and the pairing drop box the UI it serves uses,
  * under `/pair/`; CONTROL_SEGMENTS keeps them off the tenants.
@@ -33,6 +33,7 @@ import { serveSignIn, SIGN_IN_PREFIX } from "./sign-in-routes.mjs";
 import { PAIR_PREFIX, servePairing, sharedBox, tenantBox } from "./pairing-routes.mjs";
 import { TurnHealthStore } from "./turn/health.mjs";
 import { md5, openLink } from "./turn/link.mjs";
+import { oauthRoute, serveOAuth } from "./tenant-oauth.mjs";
 import { receiveTurnUsage, TurnUsageStore } from "./turn/usage.mjs";
 
 /** Creation and portal bodies are a handful of short fields. */
@@ -88,7 +89,7 @@ export async function dispatch(request, env) {
   const url = new URL(request.url);
   const io = ioFor(env);
   const tenant = await routeOf(io, cfg, url);
-  if (tenant !== null) return toTenant(io, cfg, tenant, request);
+  if (tenant !== null) return toTenant(io, cfg, tenant, request, env);
   if (url.pathname.startsWith("/api/")) return api(io, cfg, request, url, turnConfig(env));
   if (request.method === "GET" && url.pathname === WELL_KNOWN_PATH) return serveControlWellKnown(cfg);
   if (url.pathname.startsWith(SIGN_IN_PREFIX)) return signIn(io, cfg, request, url);
@@ -112,9 +113,16 @@ async function routeOf(io, cfg, url) {
   return { slug, path: byPath ? url.pathname.slice(slug.length + 1) || "/" : url.pathname };
 }
 
-async function toTenant(io, cfg, { slug, path }, request) {
+async function toTenant(io, cfg, { slug, path }, request, env) {
   if (request.method === "GET" && path === WELL_KNOWN_PATH) return wellKnownOf(io, slug);
   if (path.startsWith(PAIR_PREFIX)) return servePairing(cfg, request, path, tenantBox(io, slug));
+  // pq-oauth (control/tenant-oauth.mjs): the app-facing endpoints and the consent pop-up, on the
+  // workspace's own host.
+  const oauth = oauthRoute(path);
+  if (oauth !== null) {
+    const consent = (page) => serveUi(env.ASSETS, cfg.ui, page);
+    return serveOAuth(io, slug, request, path, oauth, { reachable, consent });
+  }
   const upgrade = isWebSocketUpgrade(request);
   // Refused before the registry is read, so a plain request learns nothing, not even existence.
   if (!upgrade && !cfg.diagnostics) return upgradeRequired();

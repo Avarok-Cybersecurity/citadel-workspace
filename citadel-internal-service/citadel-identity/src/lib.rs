@@ -84,5 +84,5 @@ pub use server::{
 };
 pub use well_known::{
     parse_well_known, well_known_message, WellKnownCitadel, WellKnownError, SERVER_KEY_ALG,
-    WELL_KNOWN_DOMAIN, WELL_KNOWN_VERSION,
+    WELL_KNOWN_DOMAIN, WELL_KNOWN_PATH, WELL_KNOWN_VERSION,
 };

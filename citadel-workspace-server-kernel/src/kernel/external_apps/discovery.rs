@@ -6,11 +6,9 @@ use citadel_identity::oauth::{
     endpoint, DiscoveryDocument, ALL_GRANTS, AUTHORIZE_PATH, CHALLENGE_METHOD, ID_TOKEN_ALG,
     INTROSPECT_PATH, REVOKE_PATH, TOKEN_PATH, USERINFO_PATH,
 };
+use citadel_identity::WELL_KNOWN_PATH;
 use citadel_sdk::prelude::{NetworkError, Ratchet};
 use serde_json::Value;
-
-/// Where the server's key document lives.
-const KEY_DOCUMENT_PATH: &str = "/.well-known/citadel";
 
 pub fn discovery_document<R: Ratchet + Send + Sync + 'static>(
     kernel: &AsyncWorkspaceServerKernel<R>,
@@ -32,7 +30,7 @@ pub fn discovery_document<R: Ratchet + Send + Sync + 'static>(
         response_modes_supported: vec!["web_message".into(), "query".into()],
         code_challenge_methods_supported: vec![CHALLENGE_METHOD.into()],
         id_token_signing_alg_values_supported: vec![ID_TOKEN_ALG.into()],
-        key_document: endpoint(issuer, KEY_DOCUMENT_PATH),
+        key_document: endpoint(issuer, WELL_KNOWN_PATH),
     };
     serde_json::to_value(document).map_err(|e| NetworkError::msg(e.to_string()))
 }
