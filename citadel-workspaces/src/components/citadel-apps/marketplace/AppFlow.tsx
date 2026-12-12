@@ -21,6 +21,7 @@ import { appLinkUrl } from '@/lib/citadel-apps/app-link';
 import { AppsRefusalNotice } from './AppsRefusalNotice';
 import { ListingDetail } from './ListingDetail';
 import { AppReviews } from './AppReviews';
+import { AskToInstall } from './AskToInstall';
 import { ScopePicker } from './ScopePicker';
 import { ConsentPanel } from './ConsentPanel';
 import { SurfaceChoice } from './SurfaceChoice';
@@ -52,6 +53,7 @@ const scopeNode = (scope: InstallScope): string | null =>
 export function AppFlow({ app, installs, deps, viewer, onInstalled, onDone, onShowInstalled, forTab }: AppFlowProps): JSX.Element {
   const [state, dispatch] = useReducer(flowReducer, START);
   const [tabAdded, setTabAdded] = useState<boolean | null>(null);
+  const [asking, setAsking] = useState<boolean>(false);
   const m: ListedApp['manifest'] = app.manifest;
   const mine: AppInstall[] = installs.filter((i: AppInstall) => i.app_id === m.id);
   const sentence = (scope: InstallScope): string => scopeSentence(scope, viewer.reach(scope), viewer.nodeName);
@@ -79,9 +81,11 @@ export function AppFlow({ app, installs, deps, viewer, onInstalled, onDone, onSh
     const preferred: ScopeChoice | null = chatChoice !== undefined ? chatChoice.choice : forTab === null ? null : preferredTabScope(scopeOptions(ctx));
     if (preferred !== null) dispatch({ kind: 'select', choice: preferred, people: [] });
   };
+  if (s.step === 'detail' && asking) return <AskToInstall app={app} transport={deps.transport} viewer={viewer} onDone={(): void => setAsking(false)} />;
   if (s.step === 'detail') {
-    const reviews: JSX.Element = <AppReviews transport={deps.transport} appId={m.id} me={viewer.me} managesApps={viewer.authority.holds('AppManage', viewer.rootId) === 'yes'} />;
-    return <ListingDetail app={app} installs={mine} onInstall={chooseScope} reviews={reviews} />;
+    const manages: boolean = viewer.authority.holds('AppManage', viewer.rootId) === 'yes';
+    const reviews: JSX.Element = <AppReviews transport={deps.transport} appId={m.id} me={viewer.me} managesApps={manages} />;
+    return <ListingDetail app={app} installs={mine} onInstall={chooseScope} onAsk={manages ? null : (): void => setAsking(true)} reviews={reviews} />;
   }
 
   if (s.step === 'scope') {

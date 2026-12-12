@@ -16,6 +16,7 @@ import {
 import type { ProtocolSender } from '../workspace-operations';
 import { listSurfaceChoices } from '../apps-surface-operations';
 import { listRatings, listReviews, rateApp, removeReview } from '../apps-social-operations';
+import { answerInstallAsk, askToInstall, listInstallAsks } from '../apps-ask-operations';
 import { FakeAppsKernel, type FakeKernelWorld } from '@/test/apps-kernel-fake';
 import { installOf, listingOf, PUBLISHER_KEY } from '@/test/app-manifests';
 import { listingOffer } from '@/lib/citadel-apps/listing-offer';
@@ -48,6 +49,23 @@ describe.each([
   ['directly', (f: FakeAppsKernel): AppsTransport => f],
   ['over the wire', (f: FakeAppsKernel): AppsTransport => overTheWire(f)],
 ])('apps requests, %s', (_how: string, transportOf: (f: FakeAppsKernel) => AppsTransport) => {
+  it('asks for an app, lists the ask both ways, and the first answer stands', async () => {
+    const fake: FakeAppsKernel = new FakeAppsKernel(world());
+    fake.asks.approvers.add('carol');
+    const offer: ListingOffer = listingOffer(world().visible[0]);
+    const sent = await askToInstall(transportOf(fake), offer, 'Workspace', ' please ');
+    expect(sent.ok && [sent.value.ask.asked_by, sent.value.ask.note, sent.value.approvers]).toEqual(['alice', 'please', 1]);
+    const id: string = sent.ok ? sent.value.ask.id : '';
+    const mine = await listInstallAsks(transportOf(fake));
+    expect(mine.ok && [mine.value.mine.length, mine.value.toAnswer.length]).toEqual([1, 0]);
+    fake.world.me = 'carol';
+    const theirs = await listInstallAsks(transportOf(fake));
+    expect(theirs.ok && theirs.value.toAnswer.map((a) => a.id)).toEqual([id]);
+    const declined = await answerInstallAsk(transportOf(fake), id, 'Decline');
+    expect(declined.ok && declined.value.state).toEqual({ Declined: { by: 'carol', at_ms: fake.asks.now } });
+    expect(await answerInstallAsk(transportOf(fake), id, 'Decline')).toEqual({ ok: false, refusal: { AlreadyAnswered: { Declined: { by: 'carol', at_ms: fake.asks.now } } } });
+  });
+
   it('rates an app it installed, lists the reviews and ratings, and removes its own review', async () => {
     const fake: FakeAppsKernel = new FakeAppsKernel(world());
     expect((await rateApp(transportOf(fake), 'com.acme.kanban', 4, 'x')).ok).toBe(false);
@@ -163,6 +181,17 @@ describe('answers that are not ours, or not answers', () => {
     expect((await getListing(overTheWire(fake, [other]), 'com.acme.kanban')).ok).toBe(true);
     expect(await uninstallApp(overTheWire(fake, [{ Uninstalled: { install_id: 'someone-else' } }]), 'install-com.acme.lint', false))
       .toEqual({ ok: true, value: 'install-com.acme.lint' });
+  });
+
+  it('an answer about another ask is skipped on the wire', async () => {
+    const fake: FakeAppsKernel = new FakeAppsKernel(world());
+    fake.asks.approvers.add('carol');
+    const sent = await askToInstall(fake, listingOffer(world().visible[0]), 'Workspace', '');
+    const ours = sent.ok ? sent.value.ask : null;
+    fake.world.me = 'carol';
+    const stray: unknown = { AskAnswered: { ask: { ...fake.asks.asks[0], id: 'someone-elses' } } };
+    const answered = await answerInstallAsk(overTheWire(fake, [stray]), ours?.id ?? '', 'Decline');
+    expect(answered).toMatchObject({ ok: true, value: { id: ours?.id } });
   });
 
   it('a review answer about another app or author is skipped on the wire', async () => {

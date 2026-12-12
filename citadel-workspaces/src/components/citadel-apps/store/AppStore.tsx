@@ -1,6 +1,6 @@
 /**
  * The App Store, a page in the main area (design: Featured, Browse, Installed, Requests, with
- * "from this workspace" as a Browse filter). A listing opens its install flow in place; a space's
+ * "from this workspace" as a Browse filter). A request card in the Scratchpad opens Requests. A listing opens its install flow in place; a space's
  * "+" opens Browse on what can be a tab there; a chat opens Browse with the chat offered as where
  * the app goes; an app link opens its listing. `onLeave` goes back to where the store was opened.
  */
@@ -21,6 +21,8 @@ import type { MarketplaceDeps, MarketplaceViewer, MarketTab } from '../marketpla
 import { FeaturedView } from './FeaturedView';
 import { BrowseView } from './BrowseView';
 import { LinkRefusal } from './LinkRefusal';
+import { RequestsView } from './RequestsView';
+import { hasAsks, useInstallAsks, type AsksView } from '../marketplace/use-install-asks';
 
 export interface AppStoreProps {
   request: AppStoreRequest;
@@ -33,10 +35,12 @@ const TRIGGER: string = '!min-h-[44px] px-[12px] text-sm data-[state=active]:bg-
 const NO_FILTER: StoreFilter = { query: '', category: null, workspaceOnly: false };
 
 /** Where a request opens: what to add or where to install it is chosen in Browse. */
-const firstTab = (request: AppStoreRequest): MarketTab => (request.kind === 'tab' || request.kind === 'chat' ? 'browse' : 'featured');
+const firstTab = (request: AppStoreRequest): MarketTab =>
+  request.kind === 'requests' ? 'requests' : request.kind === 'tab' || request.kind === 'chat' ? 'browse' : 'featured';
 
 export function AppStore({ request, deps, viewer, onLeave }: AppStoreProps): JSX.Element {
   const data: MarketplaceData = useMarketplaceData(deps);
+  const asks: AsksView = useInstallAsks(deps.transport);
   const [tab, setTab] = useState<MarketTab>(firstTab(request));
   const [filter, setFilter] = useState<StoreFilter>(NO_FILTER);
   const [opened, setOpened] = useState<ListedApp | null>(null);
@@ -52,6 +56,8 @@ export function AppStore({ request, deps, viewer, onLeave }: AppStoreProps): JSX
   const linkedId: string | null = request.kind === 'link' && !linkDismissed ? request.link.appId : null;
   const linked: LinkedApp = useLinkedApp(linkedId, data, deps);
   const manages: boolean = viewer.authority.holds('AppManage', viewer.rootId) === 'yes';
+  // Whoever could answer a request is the server's to say, not only an apps manager; and an asker sees theirs.
+  const requests: boolean = manages || hasAsks(asks.state) || request.kind === 'requests';
   const showing: ListedApp | null = opened ?? (linked.kind === 'found' ? linked.app : null);
   const back = (): void => { setOpened(null); setLinkDismissed(true); };
   const target: TabTarget | null = request.kind === 'tab' ? request.target : null;
@@ -96,16 +102,16 @@ export function AppStore({ request, deps, viewer, onLeave }: AppStoreProps): JSX
           <TabsTrigger value="featured" className={TRIGGER} data-testid="apps-tab-featured">Featured</TabsTrigger>
           <TabsTrigger value="browse" className={TRIGGER} data-testid="apps-tab-browse">Browse</TabsTrigger>
           <TabsTrigger value="installed" className={TRIGGER} data-testid="apps-tab-installed">Installed</TabsTrigger>
-          {manages && <TabsTrigger value="requests" className={TRIGGER} data-testid="apps-tab-requests">Requests</TabsTrigger>}
+          {requests && <TabsTrigger value="requests" className={TRIGGER} data-testid="apps-tab-requests">Requests</TabsTrigger>}
         </TabsList>
         <TabsContent value="featured"><FeaturedView data={data} onOpen={setOpened} onCategory={byCategory} onBrowse={(): void => setTab('browse')} /></TabsContent>
         <TabsContent value="browse"><BrowseView data={data} filter={filter} onFilter={setFilter} onOpen={setOpened} tab={tabBrowse} /></TabsContent>
         <TabsContent value="installed">
           <InstalledApps installs={data.installs} apps={data.apps} deps={deps} viewer={viewer} onChanged={data.recordInstall} onRemoved={data.forgetInstall} />
         </TabsContent>
-        {manages && (
+        {requests && (
           <TabsContent value="requests">
-            <p className="py-[32px] text-sm text-muted-foreground" data-testid="apps-requests-empty">No requests yet. When someone asks for an app, it appears here.</p>
+            <RequestsView asks={asks} apps={data.apps} transport={deps.transport} viewer={viewer} onInstalled={data.recordInstall} />
           </TabsContent>
         )}
       </Tabs>

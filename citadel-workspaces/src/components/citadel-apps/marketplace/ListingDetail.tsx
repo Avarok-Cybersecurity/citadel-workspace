@@ -14,6 +14,8 @@ interface ListingDetailProps {
   app: ListedApp;
   installs: readonly AppInstall[];
   onInstall: () => void;
+  /** Ask the people who could install it; null where this person manages apps themselves. */
+  onAsk: (() => void) | null;
   /** What members of this workspace say about it (AppReviews.tsx). */
   reviews: JSX.Element;
 }
@@ -25,7 +27,7 @@ export function installedVersionCopy(installs: readonly AppInstall[], listed: st
   return `Installed: ${versions.join(', ')}${update ? ` · ${listed} is listed` : ''}`;
 }
 
-export function ListingDetail({ app, installs, onInstall, reviews }: ListingDetailProps): JSX.Element {
+export function ListingDetail({ app, installs, onInstall, onAsk, reviews }: ListingDetailProps): JSX.Element {
   const m: ListedApp['manifest'] = app.manifest;
   const installedCopy: string | null = installedVersionCopy(installs, m.version);
   return (
@@ -51,7 +53,10 @@ export function ListingDetail({ app, installs, onInstall, reviews }: ListingDeta
         </ul>
       </div>
       <p className="text-xs text-muted-foreground">Categories: {m.categories.join(', ')}</p>
-      <Button className="min-h-[44px] self-start" onClick={onInstall} data-testid="apps-detail-install">Choose where to install</Button>
+      <div className="flex flex-wrap gap-[8px]">
+        <Button className="min-h-[44px]" onClick={onInstall} data-testid="apps-detail-install">Choose where to install</Button>
+        {onAsk !== null && <Button variant="outline" className="min-h-[44px]" onClick={onAsk} data-testid="apps-detail-ask">Ask someone to install it</Button>}
+      </div>
       {reviews}
     </section>
   );

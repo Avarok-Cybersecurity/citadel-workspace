@@ -57,4 +57,15 @@ function Reviews() {
   return <main className="w-full min-w-0"><AppStore request={{ kind: 'browse' }} deps={depsOf(kernel)} viewer={VIEWER} onLeave={() => {}} /></main>;
 }
 
-export const APP_STORE_SCENARIOS = { 'app-store-page': Store, 'app-store-reviews': Reviews };
+/** Carol, who could install Quick Poll, with alice's request for it waiting. */
+function Requests() {
+  const kernel = new FakeAppsKernel({ me: 'carol', visible: LISTINGS, hidden: [], installs: [], permissions: new Set([...HELD, 'AppInstallScoped']), disabled: new Set() });
+  kernel.asks.approvers.add('carol');
+  kernel.asks.asks.push({
+    id: 'ask-1', app_id: 'dev.example.poll', app_name: 'Quick Poll', version: '1.0.0', scope: 'Workspace', capabilities: ['storage.user'],
+    note: `Could we have this for the retro${'o'.repeat(120)}?`, asked_by: 'alice', asked_at_ms: 1n, state: 'Open',
+  });
+  return <main className="w-full min-w-0"><AppStore request={{ kind: 'requests' }} deps={depsOf(kernel)} viewer={{ ...VIEWER, me: 'carol' }} onLeave={() => {}} /></main>;
+}
+
+export const APP_STORE_SCENARIOS = { 'app-store-page': Store, 'app-store-reviews': Reviews, 'app-store-requests': Requests };

@@ -13,6 +13,7 @@ import { readAppsAnswer, type AppsAnswer } from '@/lib/citadel-apps/wire/apps-an
 import { readManifestBytes } from '@/lib/citadel-apps/manifest/manifest-rules';
 import { installOf } from './app-install-fixture';
 import { FakeReviews } from './apps-reviews-fake';
+import { FakeAsks } from './apps-asks-fake';
 
 const INSTALLER_NEEDS: Partial<Record<Capability, string>> = {
   'nodes.read': 'AppInstallAllowNodeRead', 'storage.user': 'AppInstallAllowStorage', 'net.server': 'AppInstallAllowServerNetwork',
@@ -47,6 +48,8 @@ export class FakeAppsKernel implements AppsTransport {
   readonly surfaces: Map<string, AppSurface[]> = new Map<string, AppSurface[]>();
   /** What members said about apps (apps-reviews-fake.ts). */
   readonly reviews: FakeReviews = new FakeReviews();
+  /** Asks to install (apps-asks-fake.ts). */
+  readonly asks: FakeAsks = new FakeAsks();
   private gate: Promise<void> | null = null;
   private release: (() => void) | null = null;
 
@@ -85,6 +88,8 @@ export class FakeAppsKernel implements AppsTransport {
     if (request === 'ListInstalls') return { Installs: { installs: w.installs, disabled_for_me: w.installs.filter((i: AppInstall) => w.disabled.has(i.id)).map((i: AppInstall) => i.id), peer_for_me: [...this.peer.values()] } };
     const social: unknown = this.reviews.answer(request, w);
     if (social !== undefined) return social;
+    const asked: unknown = this.asks.answer(request, w, (id: string) => this.find(id), (offer: unknown) => this.offeredApp(offer as ListingOffer));
+    if (asked !== undefined) return asked;
     if (request === 'ListSurfaceChoices') return { SurfaceChoices: { choices: w.installs.flatMap((i: AppInstall) => { const on: AppSurface[] | undefined = this.surfaces.get(i.id); return on === undefined ? [] : [{ install_id: i.id, surfaces: on }]; }) } };
     if (typeof request !== 'object') return { Refused: 'Policy' };
     if ('GetListing' in request) {
@@ -127,6 +132,12 @@ export class FakeAppsKernel implements AppsTransport {
     if ('Update' in request) return { UpToDate: { install_id: request.Update.install_id } };
     if ('RequestInstall' in request) return 'InstallRequested';
     return { Refused: 'Policy' };
+  }
+
+  /** The id of the visible app `offer` names, as the kernel resolves one; null for none. */
+  private offeredApp(offer: ListingOffer): string | null {
+    const listing: AppListing | undefined = this.world.visible.find((l: AppListing) => this.offers(offer, l));
+    return listing === undefined ? null : this.manifestOf(listing).id;
   }
 
   /** Whether `offer` names `listing` as the kernel resolves one (apps_offer.rs `resolve_offer`). */

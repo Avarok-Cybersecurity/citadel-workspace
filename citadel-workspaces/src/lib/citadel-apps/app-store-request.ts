@@ -20,7 +20,7 @@ export interface TabTarget {
   add: (appId: string) => Promise<boolean>;
 }
 
-export type AppStoreRequest = { kind: 'browse' } | { kind: 'link'; link: AppLink } | { kind: 'tab'; target: TabTarget } | { kind: 'chat'; chat: ChatPlace };
+export type AppStoreRequest = { kind: 'browse' } | { kind: 'requests' } | { kind: 'link'; link: AppLink } | { kind: 'tab'; target: TabTarget } | { kind: 'chat'; chat: ChatPlace };
 
 /** One opening of the store: what asked, and where the person was (null until the host has taken them there). */
 export interface StoreVisit {
