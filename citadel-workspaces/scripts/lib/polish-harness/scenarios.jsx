@@ -5,7 +5,8 @@ import { MemoryRouter } from 'react-router-dom';
 import { SidebarProvider, SidebarMenu } from '@/components/ui/sidebar';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { MemberListItems } from '@/components/layout/sidebar/MemberListItems';
-import { sidebarPeople } from '@/components/layout/sidebar/use-member-dedupe';
+import { membersToShow, sidebarPeople } from '@/components/layout/sidebar/use-member-dedupe';
+import { useIsMobile } from '@/hooks/use-mobile';
 import { SIDEBAR_PEOPLE_SCENARIOS } from './scenarios-sidebar-people.jsx';
 import { WorkspaceProvider } from '@/contexts/WorkspaceContext';
 import { ConfirmDialogProvider } from '@/components/shared/confirm-dialog';
@@ -85,7 +86,7 @@ const NOOP = () => {};
 
 function SidebarMembers() {
   const members = [person('alice', 'owner', 'CEO'), person('bob', 'admin', 'CTO'), person('carol', 'member', 'Designer'), person('dave', 'member')];
-  const people = sidebarPeople({ members, contacts: [], chats: [], groups: [], currentUsername: 'dave', selfCid: null });
+  const people = sidebarPeople({ members, contacts: [], chats: [], groups: [], currentUsername: 'dave', selfCid: null }, membersToShow(useIsMobile()));
   return (
     <SidebarProvider>
       <TooltipProvider delayDuration={0}>

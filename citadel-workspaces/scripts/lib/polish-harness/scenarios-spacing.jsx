@@ -2,7 +2,8 @@
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { WorkspaceProvider } from '@/contexts/WorkspaceContext';
 import { AllMembersRow } from '@/components/layout/sidebar/AllMembersRow';
-import { sidebarPeople } from '@/components/layout/sidebar/use-member-dedupe';
+import { membersToShow, sidebarPeople } from '@/components/layout/sidebar/use-member-dedupe';
+import { useIsMobile } from '@/hooks/use-mobile';
 import { GroupFileShareCard } from '@/components/chat/GroupFileShareCard';
 import { VFSInspectorSheet } from '@/components/file-manager/VFSInspector';
 import { NO_ACTIONS } from './scenarios-file-manager.jsx';
@@ -23,7 +24,7 @@ function AllMembers() {
     <WorkspaceProvider state={STATE}>
       <TooltipProvider>
         <div style={{ width: 320, padding: 8 }}>
-          {sidebarPeople({ members: [member('ada', { displayName: 'Ada Lovelace' }), member(LONG, { email: `${LONG}@example-company-with-a-long-name.example.org`, title: 'Principal Engineer, Platform Reliability' })], contacts: [ADA_AS_CONTACT], chats: [], groups: [], currentUsername: 'me', selfCid: null }).allMembers.map((row) => (
+          {sidebarPeople({ members: [member('ada', { displayName: 'Ada Lovelace' }), member(LONG, { email: `${LONG}@example-company-with-a-long-name.example.org`, title: 'Principal Engineer, Platform Reliability' })], contacts: [ADA_AS_CONTACT], chats: [], groups: [], currentUsername: 'me', selfCid: null }, membersToShow(useIsMobile())).allMembers.map((row) => (
             <AllMembersRow key={row.member.id} row={row} currentUsername="me" blocks={BLOCKS} nameOfLevel={(id) => id} onManagePermissions={NOTHING} onEditMember={NOTHING} onRemoveMember={NOTHING} onOpenChat={NOTHING} onOpenFiles={NOTHING} />
           ))}
         </div>
