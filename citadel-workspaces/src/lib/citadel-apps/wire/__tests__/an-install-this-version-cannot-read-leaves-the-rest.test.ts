@@ -7,7 +7,7 @@
 import { describe, expect, it } from 'vitest';
 import type { AppInstall } from 'citadel-workspace-client-ts';
 import { installOf } from '@/test/app-install-fixture';
-import { isAppInstall } from '../install-shape';
+import { readInstall } from '../install-shape';
 import { readAppsAnswer } from '../apps-answer';
 
 const POLL: AppInstall = installOf('dev.poll', { SelfOnly: 'alice' }, { id: 'poll' });
@@ -16,13 +16,13 @@ const installs = (list: unknown[]): unknown => ({ Installs: { installs: list, di
 
 describe('the installs list', () => {
   it('reads an install record without any new field exactly as today', () => {
-    expect(isAppInstall(POLL)).toBe(true);
+    expect(readInstall(POLL)).toEqual(POLL);
     expect(readAppsAnswer(installs([POLL, LANES]))).toEqual({ kind: 'installs', installs: [POLL, LANES], disabledForMe: [], peerForMe: [] });
   });
 
   it('leaves out an install with a field this version does not know and keeps the rest', () => {
     const later: Record<string, unknown> = { ...POLL, surfaces: ['node_tab'] };
-    expect(isAppInstall(later)).toBe(false);
+    expect(readInstall(later)).toBeNull();
     expect(readAppsAnswer(installs([later, LANES]))).toEqual({ kind: 'installs', installs: [LANES], disabledForMe: [], peerForMe: [] });
   });
 
