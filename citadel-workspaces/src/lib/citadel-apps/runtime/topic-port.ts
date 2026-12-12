@@ -97,12 +97,12 @@ export function topicPort(d: TopicDeps): OwnedTopicPort {
       return variantOf(m, failed)?.request_id === id ? null : undefined;
     }, d.timeoutMs);
 
+  /** A request the port answers itself, a refusal included: the chat plane neither shows nor toasts it. */
+  const own = (build: (id: string) => Json) => (request_id: string): Json => { d.record.request(request_id); return build(request_id); };
+
   const create = async (): Promise<string | null> => {
-    const r: AgentOutcome<Json | null> = await ask((request_id: string): Json => {
-      d.record.request(request_id);
-      // The agent's app-topic group: owner-accepted joins, ephemeral, capped server-side by the manifest's topic limits.
-      return { GroupCreateAppTopic: { cid: d.cid, request_id, max_msg_bytes: d.limits.max_msg_bytes, max_msgs_per_s: d.limits.max_msgs_per_s } };
-    }, 'GroupCreateSuccess', 'GroupCreateFailure');
+    // The agent's app-topic group: owner-accepted joins, ephemeral, capped server-side by the manifest's topic limits.
+    const r: AgentOutcome<Json | null> = await ask(own((request_id: string): Json => ({ GroupCreateAppTopic: { cid: d.cid, request_id, max_msg_bytes: d.limits.max_msg_bytes, max_msgs_per_s: d.limits.max_msgs_per_s } })), 'GroupCreateSuccess', 'GroupCreateFailure');
     return r.ok && r.value !== null ? groupKeyToId(parseGroupKey(r.value.group_key)) : null;
   };
   /** In the group: the owner admitted this session (topic-admission.ts), not merely was asked. */
@@ -111,11 +111,11 @@ export function topicPort(d: TopicDeps): OwnedTopicPort {
     const groups: unknown = r.ok ? r.value?.groups : undefined;
     return Array.isArray(groups) ? groups.map((k: unknown): string => groupKeyToId(parseGroupKey(k))) : null;
   };
-  const join = (groupId: string): Promise<Joined> => joinAdmitted({ agent: d.agent, cid: d.cid, groupId, timeoutMs: d.timeoutMs }, joined, askToJoin);
+  const join = (groupId: string): Promise<Joined> => joinAdmitted({ agent: d.agent, cid: d.cid, groupId, timeoutMs: d.timeoutMs, record: d.record.request }, joined, askToJoin);
   /** Leaves still unanswered: a join or create waits for them (see OwnedTopicPort). */
   const leaving: Set<Promise<unknown>> = new Set<Promise<unknown>>();
   const leave = (groupId: string, topic: string | null): Promise<unknown> => {
-    const left: Promise<unknown> = ask((request_id: string): Json => ({ GroupLeave: { cid: d.cid, group_key: groupIdToKey(groupId), request_id } }), 'GroupLeaveSuccess', 'GroupLeaveFailure');
+    const left: Promise<unknown> = ask(own((request_id: string): Json => ({ GroupLeave: { cid: d.cid, group_key: groupIdToKey(groupId), request_id } })), 'GroupLeaveSuccess', 'GroupLeaveFailure');
     leaving.add(left);
     if (topic !== null) d.seat.leaving(topic, left);
     const drop = (): void => { leaving.delete(left); };
@@ -192,7 +192,7 @@ export function topicPort(d: TopicDeps): OwnedTopicPort {
     void sender(peerCid, name).then((a: PeerAuthorization | 'limited'): void => {
       const admitted: boolean = a !== 'limited' && a.ok;
       if (joinAsk !== undefined) {
-        void ask((request_id: string): Json => ({ GroupRespondRequest: { cid: d.cid, peer_cid: peerCid, group_key: groupIdToKey(groupId), response: admitted, request_id, invitation: false } }), 'GroupRespondRequestSuccess', 'GroupRespondRequestFailure');
+        void ask(own((request_id: string): Json => ({ GroupRespondRequest: { cid: d.cid, peer_cid: peerCid, group_key: groupIdToKey(groupId), response: admitted, request_id, invitation: false } })), 'GroupRespondRequestSuccess', 'GroupRespondRequestFailure');
         return;
       }
       const bytes: Uint8Array | null = bytesOf(n.message);

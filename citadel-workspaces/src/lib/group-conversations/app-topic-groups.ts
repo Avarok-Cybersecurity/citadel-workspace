@@ -22,7 +22,7 @@ export const appTopicGroups: AppTopicView = {
   isTopicRequest: (requestId: string): boolean => requests.has(requestId),
 };
 
-/** The topic port is creating a group with this request id; its answer is not a chat. */
+/** The topic port sent this request (a create, join, leave or answer to a join) and answers it itself: no answer to it, a refusal included, is the chat plane's. */
 export function markTopicRequest(requestId: string): void {
   requests.add(requestId);
 }
