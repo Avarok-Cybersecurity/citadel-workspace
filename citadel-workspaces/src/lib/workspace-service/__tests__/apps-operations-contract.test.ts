@@ -15,6 +15,7 @@ import {
 } from '../apps-operations';
 import type { ProtocolSender } from '../workspace-operations';
 import { listSurfaceChoices } from '../apps-surface-operations';
+import { listRatings, listReviews, rateApp, removeReview } from '../apps-social-operations';
 import { FakeAppsKernel, type FakeKernelWorld } from '@/test/apps-kernel-fake';
 import { installOf, listingOf, PUBLISHER_KEY } from '@/test/app-manifests';
 import { listingOffer } from '@/lib/citadel-apps/listing-offer';
@@ -47,6 +48,19 @@ describe.each([
   ['directly', (f: FakeAppsKernel): AppsTransport => f],
   ['over the wire', (f: FakeAppsKernel): AppsTransport => overTheWire(f)],
 ])('apps requests, %s', (_how: string, transportOf: (f: FakeAppsKernel) => AppsTransport) => {
+  it('rates an app it installed, lists the reviews and ratings, and removes its own review', async () => {
+    const fake: FakeAppsKernel = new FakeAppsKernel(world());
+    expect((await rateApp(transportOf(fake), 'com.acme.kanban', 4, 'x')).ok).toBe(false);
+    const rated = await rateApp(transportOf(fake), 'com.acme.lint', 4, ' tidy ');
+    expect(rated.ok && rated.value).toEqual({ app_id: 'com.acme.lint', author: 'alice', stars: 4, text: 'tidy', at_ms: fake.reviews.now });
+    const listed = await listReviews(transportOf(fake), 'com.acme.lint');
+    expect(listed.ok && [listed.value.rating, listed.value.mayReview, listed.value.reviews.length]).toEqual([{ app_id: 'com.acme.lint', count: 1, total_stars: 4 }, true, 1]);
+    const ratings = await listRatings(transportOf(fake));
+    expect(ratings.ok && [...ratings.value.keys()]).toEqual(['com.acme.lint']);
+    expect(await removeReview(transportOf(fake), 'com.acme.lint', 'alice')).toEqual({ ok: true, value: 'alice' });
+    expect(await removeReview(transportOf(fake), 'com.acme.lint', 'alice')).toEqual({ ok: false, refusal: 'Unavailable' });
+  });
+
   it('lists the catalogue the kernel filtered, and the installs', async () => {
     const fake: FakeAppsKernel = new FakeAppsKernel(world());
     const listings: AppsResult<unknown[]> = await listCatalogue(transportOf(fake));
@@ -149,5 +163,14 @@ describe('answers that are not ours, or not answers', () => {
     expect((await getListing(overTheWire(fake, [other]), 'com.acme.kanban')).ok).toBe(true);
     expect(await uninstallApp(overTheWire(fake, [{ Uninstalled: { install_id: 'someone-else' } }]), 'install-com.acme.lint', false))
       .toEqual({ ok: true, value: 'install-com.acme.lint' });
+  });
+
+  it('a review answer about another app or author is skipped on the wire', async () => {
+    const fake: FakeAppsKernel = new FakeAppsKernel(world());
+    const stray: unknown = { Reviews: { app_id: 'com.acme.other', rating: { app_id: 'com.acme.other', count: 0, total_stars: 0 }, reviews: [], may_review: false } };
+    const listed = await listReviews(overTheWire(fake, [stray]), 'com.acme.lint');
+    expect(listed.ok && listed.value.mayReview).toBe(true);
+    fake.reviews.byApp.set('com.acme.lint', [{ app_id: 'com.acme.lint', author: 'alice', stars: 3, text: '', at_ms: 1n }]);
+    expect(await removeReview(overTheWire(fake, [{ ReviewRemoved: { app_id: 'com.acme.lint', author: 'bob' } }]), 'com.acme.lint', 'alice')).toEqual({ ok: true, value: 'alice' });
   });
 });

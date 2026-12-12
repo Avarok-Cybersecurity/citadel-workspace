@@ -83,7 +83,7 @@ const FOR_TAB = listedApps([
   listing('org.example.retros', 'Retrospectives', ['communication']),
 ]);
 const install = { id: 'k', app_id: 'com.acme.kanban', version: '1.0.0', scope: 'Workspace' };
-const DATA = { loading: false, apps: FOR_TAB, installs: [install], globalProblem: null, serverProblem: null, reload: () => {}, recordInstall: () => {}, forgetInstall: () => {}, recordListing: () => {} };
+const DATA = { loading: false, apps: FOR_TAB, installs: [install], ratings: new Map(), globalProblem: null, serverProblem: null, reload: () => {}, recordInstall: () => {}, forgetInstall: () => {}, recordListing: () => {} };
 const TAB = {
   reach: { me: 'me', nodeId: 'n1', ancestors: [], installs: [install], tabs: [] },
   nodeName: 'Platform engineering and site reliability, Europe, Middle East and Africa', adding: null, add: () => {}, installAndAdd: () => {},

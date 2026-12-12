@@ -75,7 +75,7 @@ export function AppsBrowse({ data, filter, onOpen, tab }: AppsBrowseProps): JSX.
       ) : (
         <ul className="flex flex-col gap-[8px]">
           {found.map((app: ListedApp) => (
-            <ListingCard key={`${app.origin}:${app.manifest.id}`} app={app} installed={installedOf(app.manifest.id)} onOpen={onOpen} tab={tab === null ? null : actionFor(app, tab)} />
+            <ListingCard key={`${app.origin}:${app.manifest.id}`} app={app} installed={installedOf(app.manifest.id)} rating={data.ratings.get(app.manifest.id) ?? null} onOpen={onOpen} tab={tab === null ? null : actionFor(app, tab)} />
           ))}
         </ul>
       )}

@@ -51,7 +51,7 @@ export function FeaturedView({ data, onOpen, onCategory, onBrowse }: FeaturedVie
         ) : (
           <ul className="grid grid-cols-1 gap-[8px] lg:grid-cols-2">
             {popular.map((app: ListedApp) => (
-              <ListingCard key={`${app.origin}:${app.manifest.id}`} app={app} installed={installedOf(app.manifest.id)} onOpen={onOpen} tab={null} />
+              <ListingCard key={`${app.origin}:${app.manifest.id}`} app={app} installed={installedOf(app.manifest.id)} rating={data.ratings.get(app.manifest.id) ?? null} onOpen={onOpen} tab={null} />
             ))}
           </ul>
         )}

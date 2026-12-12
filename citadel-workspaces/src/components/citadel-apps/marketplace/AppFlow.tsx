@@ -20,6 +20,7 @@ import { listingOffer } from '@/lib/citadel-apps/listing-offer';
 import { appLinkUrl } from '@/lib/citadel-apps/app-link';
 import { AppsRefusalNotice } from './AppsRefusalNotice';
 import { ListingDetail } from './ListingDetail';
+import { AppReviews } from './AppReviews';
 import { ScopePicker } from './ScopePicker';
 import { ConsentPanel } from './ConsentPanel';
 import { SurfaceChoice } from './SurfaceChoice';
@@ -78,7 +79,10 @@ export function AppFlow({ app, installs, deps, viewer, onInstalled, onDone, onSh
     const preferred: ScopeChoice | null = chatChoice !== undefined ? chatChoice.choice : forTab === null ? null : preferredTabScope(scopeOptions(ctx));
     if (preferred !== null) dispatch({ kind: 'select', choice: preferred, people: [] });
   };
-  if (s.step === 'detail') return <ListingDetail app={app} installs={mine} onInstall={chooseScope} />;
+  if (s.step === 'detail') {
+    const reviews: JSX.Element = <AppReviews transport={deps.transport} appId={m.id} me={viewer.me} managesApps={viewer.authority.holds('AppManage', viewer.rootId) === 'yes'} />;
+    return <ListingDetail app={app} installs={mine} onInstall={chooseScope} reviews={reviews} />;
+  }
 
   if (s.step === 'scope') {
     const go = (): void => {

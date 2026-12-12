@@ -9,6 +9,7 @@ import { AppStore } from '@/components/citadel-apps/store/AppStore';
 import { FIRST_PARTY_PUBLISHER_KEYS } from '@/lib/citadel-apps/first-party/publisher-keys';
 import { FakeAppsKernel } from '@/test/apps-kernel-fake';
 import { browserClock } from '@/lib/browser-clock';
+import { installOf } from '@/test/app-install-fixture';
 import manifestText from '../../../../apps/first-party/calendar/manifest.json?raw';
 import casesText from '../../../../apps/catalogue/fixtures/manifest-cases.json?raw';
 
@@ -33,16 +34,27 @@ const LISTINGS = [
   listing(THIRD_PARTY, { id: 'dev.example.lanes', name: 'Lanes', summary: 'Cards in lanes for the work a space is doing.', categories: ['planning'], icon: BASE.icon, capabilities: [STORAGE] }),
 ];
 
+const VIEWER = {
+  me: 'alice', rootId: ROOT, nodeId: 'n-1', chat: null, nodeName: (id) => (id === 'n-1' ? 'Engineering' : null),
+  ancestors: (id) => (id === 'n-1' ? [ROOT] : []), authority: { holds: (p) => (HELD.has(p) ? 'yes' : 'no') },
+  reach: () => ({ people: 3, pagesBelow: 0 }), members: ['alice', 'bob', 'carol'], serverAddress: null, origin: window.location.origin,
+};
+const depsOf = (kernel) => ({ transport: kernel, fetchText: async () => JSON.stringify({ format: 1, catalogue_version: 1, entries: [] }), clock: browserClock });
+
 function Store() {
   const kernel = new FakeAppsKernel({ me: 'alice', visible: LISTINGS, hidden: [], installs: [], permissions: HELD, disabled: new Set() });
   window.__installs = () => kernel.world.installs.map((i) => [i.app_id, i.scope]);
-  const viewer = {
-    me: 'alice', rootId: ROOT, nodeId: 'n-1', chat: null, nodeName: (id) => (id === 'n-1' ? 'Engineering' : null),
-    ancestors: (id) => (id === 'n-1' ? [ROOT] : []), authority: { holds: (p) => (HELD.has(p) ? 'yes' : 'no') },
-    reach: () => ({ people: 3, pagesBelow: 0 }), members: ['alice', 'bob', 'carol'], serverAddress: null, origin: window.location.origin,
-  };
-  const deps = { transport: kernel, fetchText: async () => JSON.stringify({ format: 1, catalogue_version: 1, entries: [] }), clock: browserClock };
-  return <main className="w-full min-w-0"><AppStore request={{ kind: 'browse' }} deps={deps} viewer={viewer} onLeave={() => {}} /></main>;
+  return <main className="w-full min-w-0"><AppStore request={{ kind: 'browse' }} deps={depsOf(kernel)} viewer={VIEWER} onLeave={() => {}} /></main>;
 }
 
-export const APP_STORE_SCENARIOS = { 'app-store-page': Store };
+/** Quick Poll installed for alice, with two reviews: bob's one long unbroken word, carol's short. */
+function Reviews() {
+  const kernel = new FakeAppsKernel({ me: 'alice', visible: LISTINGS, hidden: [], installs: [installOf('dev.example.poll', { SelfOnly: 'alice' })], permissions: HELD, disabled: new Set() });
+  kernel.reviews.byApp.set('dev.example.poll', [
+    { app_id: 'dev.example.poll', author: 'bob', stars: 2, text: `Slow${'o'.repeat(160)} on Mondays`, at_ms: 1n },
+    { app_id: 'dev.example.poll', author: 'carol', stars: 5, text: 'We stopped arguing about release nights.', at_ms: 2n },
+  ]);
+  return <main className="w-full min-w-0"><AppStore request={{ kind: 'browse' }} deps={depsOf(kernel)} viewer={VIEWER} onLeave={() => {}} /></main>;
+}
+
+export const APP_STORE_SCENARIOS = { 'app-store-page': Store, 'app-store-reviews': Reviews };

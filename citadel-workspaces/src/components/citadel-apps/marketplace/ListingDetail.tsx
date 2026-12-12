@@ -1,6 +1,6 @@
 /**
  * One app's listing: what it is, who publishes it, the version listed and the one you have, and
- * what it asks for, then the way to install it. The description is plain text with line breaks;
+ * what it asks for, then the way to install it, and what members of this workspace say about it. The description is plain text with line breaks;
  * nothing in a listing is rendered as markdown or markup.
  */
 import { Button } from '@/components/ui/button';
@@ -14,6 +14,8 @@ interface ListingDetailProps {
   app: ListedApp;
   installs: readonly AppInstall[];
   onInstall: () => void;
+  /** What members of this workspace say about it (AppReviews.tsx). */
+  reviews: JSX.Element;
 }
 
 export function installedVersionCopy(installs: readonly AppInstall[], listed: string): string | null {
@@ -23,7 +25,7 @@ export function installedVersionCopy(installs: readonly AppInstall[], listed: st
   return `Installed: ${versions.join(', ')}${update ? ` · ${listed} is listed` : ''}`;
 }
 
-export function ListingDetail({ app, installs, onInstall }: ListingDetailProps): JSX.Element {
+export function ListingDetail({ app, installs, onInstall, reviews }: ListingDetailProps): JSX.Element {
   const m: ListedApp['manifest'] = app.manifest;
   const installedCopy: string | null = installedVersionCopy(installs, m.version);
   return (
@@ -50,6 +52,7 @@ export function ListingDetail({ app, installs, onInstall }: ListingDetailProps):
       </div>
       <p className="text-xs text-muted-foreground">Categories: {m.categories.join(', ')}</p>
       <Button className="min-h-[44px] self-start" onClick={onInstall} data-testid="apps-detail-install">Choose where to install</Button>
+      {reviews}
     </section>
   );
 }

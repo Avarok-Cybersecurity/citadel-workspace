@@ -56,6 +56,10 @@ export const APPS_SURFACES = {
   'apps.ArtifactMismatch': { cause: 'ours', presentation: 'inline', primary: { kind: 'report-bug' }, alternatives: [] },
   'apps.InvalidManifest': { cause: 'ours', presentation: 'inline', primary: { kind: 'report-bug' }, alternatives: [] },
   'apps.NotRequested': { cause: 'ours', presentation: 'inline', primary: { kind: 'report-bug' }, alternatives: [] },
+  /** A review changed again within the kernel's 30 seconds: what was typed stays, to post later. */
+  'apps.review-too-soon': { cause: 'user', presentation: 'inline', primary: { kind: 'acknowledge', why: 'informational' }, alternatives: [] },
+  /** A review that was not posted or removed for any other reason: send it again. */
+  'apps.review-not-saved': { cause: 'environment', presentation: 'inline', primary: { kind: 'retry' }, alternatives: [] },
   /** A listing that could not be fetched or read: not the same as one refused (REL-1127 APP-AVAIL). */
   'apps.listing-unreachable': { cause: 'environment', presentation: 'inline', primary: { kind: 'retry-auto', policy: 'short', then: { kind: 'retry' } }, alternatives: [{ kind: 'navigate', to: 'apps-browse' }] },
 } as const satisfies { readonly [K in AppsFailureTag as `apps.${K}`]: DeclaredPlan } & Record<string, DeclaredPlan>;

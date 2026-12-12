@@ -12,6 +12,7 @@ import type { AppsTransport } from '@/lib/workspace-service/apps-operations';
 import { readAppsAnswer, type AppsAnswer } from '@/lib/citadel-apps/wire/apps-answer';
 import { readManifestBytes } from '@/lib/citadel-apps/manifest/manifest-rules';
 import { installOf } from './app-install-fixture';
+import { FakeReviews } from './apps-reviews-fake';
 
 const INSTALLER_NEEDS: Partial<Record<Capability, string>> = {
   'nodes.read': 'AppInstallAllowNodeRead', 'storage.user': 'AppInstallAllowStorage', 'net.server': 'AppInstallAllowServerNetwork',
@@ -44,6 +45,8 @@ export class FakeAppsKernel implements AppsTransport {
   readonly releases: Map<string, AppListing> = new Map<string, AppListing>();
   /** The surfaces each install's installer turned on, kept only when they turned some off. */
   readonly surfaces: Map<string, AppSurface[]> = new Map<string, AppSurface[]>();
+  /** What members said about apps (apps-reviews-fake.ts). */
+  readonly reviews: FakeReviews = new FakeReviews();
   private gate: Promise<void> | null = null;
   private release: (() => void) | null = null;
 
@@ -80,6 +83,8 @@ export class FakeAppsKernel implements AppsTransport {
     const w: FakeKernelWorld = this.world;
     if (request === 'ListCatalogue') return { Catalogue: { listings: w.visible } };
     if (request === 'ListInstalls') return { Installs: { installs: w.installs, disabled_for_me: w.installs.filter((i: AppInstall) => w.disabled.has(i.id)).map((i: AppInstall) => i.id), peer_for_me: [...this.peer.values()] } };
+    const social: unknown = this.reviews.answer(request, w);
+    if (social !== undefined) return social;
     if (request === 'ListSurfaceChoices') return { SurfaceChoices: { choices: w.installs.flatMap((i: AppInstall) => { const on: AppSurface[] | undefined = this.surfaces.get(i.id); return on === undefined ? [] : [{ install_id: i.id, surfaces: on }]; }) } };
     if (typeof request !== 'object') return { Refused: 'Policy' };
     if ('GetListing' in request) {
