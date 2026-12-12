@@ -31,6 +31,7 @@ import {
   runTestMain,
 } from '../lib/index.js';
 import { config } from '../lib/config.js';
+import { openSendDialog } from '../lib/transfer-io.js';
 import {
   watchPickerFrames,
   runBrowserFallback,
@@ -86,28 +87,12 @@ const NATIVE_DIALOG_TIMEOUT_MS = 60000; // 60 seconds
 
 async function openFileTransferModal(page: Page, username: string): Promise<boolean> {
   console.log(`\n=== ${username}: Opening file transfer modal ===`);
-  try {
-    const attachButton = page.locator('button').filter({ has: page.locator('svg.lucide-paperclip') });
-
-    if (await isVisibleWithin(attachButton, 5000)) {
-      await attachButton.click();
-      console.log('  Clicked attachment button');
-
-      await sleep(1000);
-
-      const modalTitle = page.getByRole('heading', { name: 'Send file' });
-      if (await isVisibleWithin(modalTitle, 3000)) {
-        console.log('  File transfer modal opened');
-        return true;
-      }
-    }
-
+  if (!(await openSendDialog(page)) || !(await isVisibleWithin(page.getByRole('heading', { name: 'Send file' }), 3000))) {
     console.log('  Failed to open file transfer modal');
     return false;
-  } catch (error) {
-    console.error(`  Error opening modal: ${error}`);
-    return false;
   }
+  console.log('  File transfer modal opened');
+  return true;
 }
 
 async function checkNativePickerButton(page: Page, username: string): Promise<boolean> {

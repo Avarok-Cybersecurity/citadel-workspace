@@ -12,6 +12,7 @@ import { expect, test, type Locator, type Page } from '@playwright/test';
 import { createUserSession, type UserSession } from '../fixtures/multi-user.fixture.js';
 import { openConversation } from '../lib/index.js';
 import { verifiedServer, withoutInstalledAgent, type VerifiedServer } from '../lib/no-installed-agent.js';
+import { openSendDialog } from '../lib/transfer-io.js';
 import { openChatFromMemberList } from './messaging-trust-helpers.js';
 
 /** `size` bytes that repeat nowhere a chunk does, so a chunk out of place shows. */
@@ -25,8 +26,8 @@ function content(size: number, seed: number): Buffer {
 }
 
 async function send(page: Page, name: string, buffer: Buffer): Promise<void> {
-  await page.getByTestId('p2p-send-file').click();
-  await page.locator('input[type="file"]').setInputFiles({ name, mimeType: 'application/octet-stream', buffer });
+  expect(await openSendDialog(page), 'the send dialog opens from the composer\'s "+"').toBe(true);
+  await page.getByRole('dialog').locator('input[type="file"]').setInputFiles({ name, mimeType: 'application/octet-stream', buffer });
   await page.getByTestId('file-send').click();
 }
 
@@ -53,7 +54,7 @@ test('files go both ways between an installed agent and one inside the page', as
   const inPage: UserSession = await createUserSession('inpage', { prepare: withoutInstalledAgent, ...workspace });
   try {
     await openChatFromMemberList(installed.page, inPage.username);
-    await expect(installed.page.getByTestId('p2p-message-input')).toHaveAttribute('placeholder', 'Type a message...', { timeout: 180_000 });
+    await expect(installed.page.getByTestId('p2p-message-input')).toHaveAttribute('placeholder', /^Message [^—]*$/, { timeout: 180_000 });
     expect(await openConversation(inPage.page, inPage.username, installed.username), 'the other side opens the chat').toBe(true);
 
     const first: Buffer = content(3 * 1024 * 1024 + 7, 1);
