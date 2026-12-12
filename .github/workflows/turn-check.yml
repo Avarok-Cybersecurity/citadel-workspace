@@ -69,9 +69,11 @@ jobs:
       - uses: actions/checkout@v4
       - name: coturn has no newer release
         run: |
+          # Compared as versions over every release, not releases/latest as text: coturn also tags its
+          # packaging, and "docker/4.19.2-r0" as latest read as newer than 4.19.2 (deploy/turn/coturn-release.mjs).
           ours="$(deploy/turn/server/build-coturn.sh version)"
-          newest="$(gh api repos/coturn/coturn/releases/latest --jq .tag_name)"
-          [ "$ours" = "$newest" ] || { echo "::error::coturn $newest is out and the relays run $ours: read its notes, then deploy/turn/server/build-coturn.sh"; exit 1; }
+          tags="$(gh api 'repos/coturn/coturn/releases?per_page=100' --jq '[.[] | select(.draft or .prerelease | not) | .tag_name]')"
+          node deploy/turn/coturn-release.mjs "$ours" <<<"$tags"
       - name: Nothing of ours is reachable through a relay
         if: success() || failure()
         env:
