@@ -8,8 +8,9 @@ use citadel_user::backend::std_file_io::StdFileIO;
 use citadel_user::misc::AccountError;
 use std::sync::Arc;
 
-/// A disk with only so much room, as a browser's quota leaves.
-struct Quota(Option<u64>);
+/// A disk with only so much room, as a browser's quota leaves; `Err` is a browser that cannot
+/// say, as a Safari worker, which has no `navigator.storage`.
+struct Quota(Result<Option<u64>, &'static str>);
 
 #[async_trait]
 impl FileIO for Quota {
@@ -47,11 +48,15 @@ impl FileIO for Quota {
         StdFileIO.read_range(p, at, len).await
     }
     async fn available_bytes(&self) -> Result<Option<u64>, AccountError> {
-        Ok(self.0)
+        self.0.map_err(|why| AccountError::msg(why.to_string()))
     }
 }
 
 fn files(home: &Path, left: Option<u64>) -> StoreFiles {
+    files_over(home, Ok(left))
+}
+
+fn files_over(home: &Path, left: Result<Option<u64>, &'static str>) -> StoreFiles {
     let home = home.to_string_lossy().into_owned();
     let io = Arc::new(Quota(left));
     std::fs::create_dir_all(Path::new(&home).join("staged")).unwrap();
@@ -180,5 +185,24 @@ async fn only_the_folder_of_received_files_is_read() {
     for path in [account, around] {
         let refused = files.read_received(&path, &identity, 0, 4).await;
         assert!(refused.unwrap_err().contains("outside"), "{path:?}");
+    }
+}
+
+#[tokio::test]
+async fn a_browser_that_cannot_say_its_room_still_takes_files_up_to_a_bound() {
+    for left in [Err("this global scope has no navigator.storage"), Ok(None)] {
+        let home = tempfile::tempdir().unwrap();
+        let files = files_over(home.path(), left);
+        let mut staged = files.stage("photo.png", 3).await.unwrap();
+        staged.append(b"abc").await.unwrap();
+        assert_eq!(sent(&files, &staged.path).await.1, b"abc");
+        let refused = files.room_for(ROOM_WHEN_UNSAID + 1).await.unwrap_err();
+        assert!(refused.contains("does not say"), "{refused}");
+        let promised = files.stage("a", ROOM_WHEN_UNSAID).await.unwrap();
+        assert!(
+            files.stage("b", 1).await.is_err(),
+            "the bound is for all uploads together"
+        );
+        promised.give_up().await;
     }
 }
