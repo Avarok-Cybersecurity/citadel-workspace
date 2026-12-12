@@ -41,6 +41,17 @@ export type LoaderView =
   | { kind: 'unavailable'; outage: OutageKind }
   | { kind: 'spinner'; message: string; showConnectButton: boolean };
 
+/**
+ * Whether the loader has nothing to show yet. A read of the workspace or its nodes again
+ * (postAuthSetup runs on every claim, attach and server reconnect) for the session whose workspace
+ * is already on screen is a refresh: it is shown inside the workspace, where the tree has its own
+ * spinner, and never takes the workspace off the screen. Unmounting it closed whatever was open:
+ * a menu, a dialog, a running app. Another session's read (a switch) still starts from the spinner.
+ */
+export function stillLoading(s: { hasWorkspace: boolean; reading: boolean; shownForThisSession: boolean }): boolean {
+  return !s.hasWorkspace || (s.reading && !s.shownForThisSession);
+}
+
 export function shouldLeaveForConnect(inputs: LoaderInputs): boolean {
   return inputs.loadingTimeout
     && !inputs.hasConnection

@@ -14,7 +14,8 @@ import { useLeaveEndedSession, type LeaveEndedSession } from '@/components/use-l
 import type { NavigateFunction } from 'react-router';
 import { reconnectingTo, signInAfterLoss, type SignInAfterLoss } from '@/lib/reconnect/server-reconnect';
 import { resolvePendingRedirect } from '@/lib/share/resolve-here';
-import { loaderView, shouldLeaveForConnect, type LoaderInputs, type LoaderView } from './workspace-loader-state';
+import { loaderView, shouldLeaveForConnect, stillLoading, type LoaderInputs, type LoaderView } from './workspace-loader-state';
+import WorkspaceService from '@/lib/workspace-service';
 import { loadKeptTree, useKeptTree, type KeptTree } from '@/hooks/use-kept-tree';
 import { outage, type Outage } from '@/lib/reconnect/outage';
 import { OutageNotice } from '@/components/outage/OutageNotice';
@@ -75,11 +76,13 @@ export const WorkspaceLoader: React.FC<WorkspaceLoaderProps> = ({ children }) =>
   const urlParams: URLSearchParams = new URLSearchParams(window.location.search);
   const isDevMode: boolean = urlParams.get('dev') === 'true' && import.meta.env.VITE_DEV_MODE === 'true';
 
-  // Check if workspace is still loading
-  const isLoading: boolean =
-    !state.workspace ||
-    state.loading.workspace ||
-    state.loading.nodes;
+  // The session whose workspace was last on screen; see stillLoading.
+  const shownFor: React.MutableRefObject<bigint | null> = useRef<bigint | null>(null);
+  const isLoading: boolean = stillLoading({
+    hasWorkspace: state.workspace !== undefined && state.workspace !== null,
+    reading: state.loading.workspace || state.loading.nodes,
+    shownForThisSession: shownFor.current !== null && shownFor.current === WorkspaceService.currentCid,
+  });
 
   useAutoClaimSession({
     isDevMode,
@@ -151,6 +154,7 @@ export const WorkspaceLoader: React.FC<WorkspaceLoaderProps> = ({ children }) =>
   // Loaded: a secure link waiting since sign-in (a reload, an auto-claim) is opened now.
   const view: LoaderView = loaderView(inputs);
   useEffect(() => {
+    if (view.kind === 'ready') shownFor.current = WorkspaceService.currentCid;
     if (!isDevMode && view.kind === 'ready') void resolvePendingRedirect(navigate, null);
   }, [view.kind, navigate, isDevMode]);
 
