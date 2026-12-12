@@ -34,6 +34,7 @@ import {
   runTestMain,
   type DiagnosticsHandle,
 } from '../lib/index.js';
+import { ADMIN_AVATAR_SELECTOR } from '../lib/admin-role.js';
 
 // ============================================================================
 // Types
@@ -174,7 +175,7 @@ async function runTest(): Promise<boolean> {
     // stray occurrence of the word — a hit told you nothing.
     // Left as an observation rather than a gated assertion: this spec is about
     // messaging, and admin-role propagation is asserted by office-room-crud.
-    const adminSection = page.locator('[data-testid="user-avatar-button"][title="Workspace Administrator"]').first();
+    const adminSection = page.locator(ADMIN_AVATAR_SELECTOR).first();
     const adminVisible = await isVisibleWithin(adminSection, 5000);
     if (adminVisible) {
       console.log('  Admin status confirmed via the top bar\'s administrator mark');

@@ -22,6 +22,7 @@ import { fileURLToPath } from 'node:url';
 import { createAccount } from './lib/account.js';
 import { waitForAppReady, clearBrowserStorage } from './lib/browser.js';
 import { waitForWorkspaceLoaded, closeAnyModals } from './lib/modals.js';
+import { ADMIN_AVATAR_SELECTOR } from './lib/admin-role.js';
 import { config, isCI, isHeaded } from './lib/config.js';
 import { restartBackendServices } from './lib/service-helpers.js';
 import { chromiumLaunchEnv } from './lib/chromium-env.js';
@@ -90,7 +91,7 @@ export default async function globalSetup(): Promise<void> {
     // server-side, so it cannot distinguish an admin from a member. (The sidebar's
     // ADMIN SETTINGS section, which this used to wait for, is rows of the workspace menu now.)
     const initialisedWorkspace = await page
-      .locator('[data-testid="user-avatar-button"][title="Workspace Administrator"]')
+      .locator(ADMIN_AVATAR_SELECTOR)
       .first()
       .waitFor({ state: 'visible', timeout: 15_000 })
       .then(() => true)
