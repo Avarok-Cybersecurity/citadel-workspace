@@ -100,7 +100,9 @@ const RULES = {
 const eslint = new ESLint({
   cwd: APP,
   overrideConfigFile: resolve(APP, 'eslint.config.js'),
-  overrideConfig: { rules: RULES },
+  // Scoped to what is linted below: unscoped, ESLint gave these TypeScript rules to the .mjs files it
+  // passes while globbing (lib/theme/default-preset.mjs) and stopped, the plugin not being set there.
+  overrideConfig: { files: ['**/*.{ts,tsx}'], rules: RULES },
 });
 
 /**
