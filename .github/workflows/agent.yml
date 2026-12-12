@@ -208,9 +208,28 @@ jobs:
             "$GITHUB_WORKSPACE/package.json" "$RUNNER_TEMP/e2e-logs" chromium webkit
       # The stores those agents keep their files in: every case the installed agent's store passes,
       # over the Origin Private File System and IndexedDB, in both engines.
+      # Those cases live in the SDK, which nothing here checks out otherwise: the commit is the one
+      # Cargo.lock pins, so they test the stores this agent ships.
+      - name: The SDK commit Cargo.lock pins
+        id: sdk_rev
+        if: ${{ !cancelled() && steps.browsers.outcome == 'success' }}
+        run: |
+          rev=$(sed -n 's|^source = "git+https://github.com/Avarok-Cybersecurity/Citadel-Protocol?rev=[0-9a-f]*#\([0-9a-f]\{40\}\)"$|\1|p' Cargo.lock | sort -u)
+          [ "$(printf '%s\n' "$rev" | grep -c .)" = 1 ] || { echo "::error::Cargo.lock pins no single Citadel-Protocol commit: $rev"; exit 1; }
+          echo "rev=$rev" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v4
+        id: sdk_checkout
+        if: ${{ !cancelled() && steps.sdk_rev.outcome == 'success' }}
+        with:
+          repository: Avarok-Cybersecurity/Citadel-Protocol
+          ref: ${{ steps.sdk_rev.outputs.rev }}
+          path: citadel-protocol
+          persist-credentials: false
+      - uses: ./.github/actions/no-nested-repos
+        if: ${{ !cancelled() && steps.sdk_checkout.outcome == 'success' }}
       - name: The wasm-bindgen version the SDK's lockfile pins
         id: sdk_wbg
-        if: ${{ !cancelled() && steps.browsers.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.sdk_checkout.outcome == 'success' }}
         working-directory: citadel-protocol
         run: |
           v=$(awk '/^name = "wasm-bindgen"$/ { getline; gsub(/version = |"/, ""); print; exit }' Cargo.lock)
