@@ -5,6 +5,7 @@
  */
 import { strict as assert } from 'node:assert';
 import { newParityContext } from '../ci-parity.mjs';
+import { escapeClosesTheMenu } from './checks-sidebar-menu-layers.mjs';
 
 const ROWS = '[data-sidebar="menu-button"][data-testid^="member-row-"]';
 const overlaps = (a, b) => a.x < b.x + b.width - 0.5 && b.x < a.x + a.width - 0.5 && a.y < b.y + b.height - 0.5 && b.y < a.y + a.height - 0.5;
@@ -67,8 +68,7 @@ async function theChipIsPartOfTheRowAndTheMenuIsNot({ page, url }) {
   await page.getByTestId('member-menu-alejandro').click();
   await page.getByRole('menu').waitFor({ state: 'visible', timeout: 3000 });
   assert.equal(await page.evaluate(() => window.__openedChat ?? null), null, 'the ⋮ opened the chat');
-  await page.keyboard.press('Escape');
-  await page.getByRole('menu').waitFor({ state: 'detached', timeout: 3000 });
+  await escapeClosesTheMenu(page, 'Escape left the member menu open');
   // The control: the row itself does open the chat, so the null above was not a dead hook.
   await row.click();
   assert.equal(await page.evaluate(() => window.__openedChat ?? null), 'alejandro', 'a tap on the row did not open the chat');
