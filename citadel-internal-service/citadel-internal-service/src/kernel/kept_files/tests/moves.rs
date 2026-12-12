@@ -68,7 +68,8 @@ async fn a_move_cut_short_loses_nothing_and_is_finished_by_the_next() {
     move_all(&browser, &installed).await;
     assert!(!at.exists());
     assert_eq!(installed.opens(&at, 1).await, Ok(bytes));
-    let dir = installed.keep.store.home.clone() + "/transfers/9";
+    // Joined, not written with "/": a resolved home on Windows is a \\?\ path, where "/" is no separator.
+    let dir = std::path::Path::new(&installed.keep.store.home).join("transfers").join("9");
     let there = std::fs::read_dir(dir).unwrap().count();
     assert_eq!(there, 1, "one copy, and nothing half written");
 }
