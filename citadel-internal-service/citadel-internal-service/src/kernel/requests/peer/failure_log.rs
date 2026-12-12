@@ -16,6 +16,12 @@ pub(crate) fn names_unknown_session(err: &NetworkError) -> bool {
     )
 }
 
+/// The wait for a peer's answer to a registration ended without one. The server keeps the request
+/// until the peer answers it, so this is not a refusal, nor a fault.
+pub(crate) fn nobody_answered(err: &NetworkError) -> bool {
+    err.code() == ErrorCode::RemoteKernelStreamDied
+}
+
 /// Logs `what` failing with `err` and returns the text the failure response carries.
 pub(crate) fn log_failure(what: &str, err: NetworkError) -> String {
     let unknown_session = names_unknown_session(&err);
@@ -56,6 +62,18 @@ mod tests {
         assert!(names_unknown_session(&citadel_io::error!(
             ErrorCode::SessionManagerNotActiveSession,
             7_u64
+        )));
+    }
+
+    #[test]
+    fn only_a_wait_that_ended_is_nobody_answering() {
+        assert!(nobody_answered(&citadel_io::error!(
+            ErrorCode::RemoteKernelStreamDied,
+            "register_to_peer"
+        )));
+        assert!(!nobody_answered(&citadel_io::error!(
+            ErrorCode::Generic,
+            "refused"
         )));
     }
 

@@ -13,12 +13,14 @@ import { DateSeparator } from '@/components/chat/shared/DateSeparator';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { Button } from '@/components/ui/button';
 import { MessageBubble } from '@/components/p2p/bubbles';
+import { SeenByRow } from '@/components/chat/seen-by/SeenByRow';
 import { AwaitingAcceptContext } from '@/components/p2p/bubbles/awaiting-accept';
 import { DeliveryTicksContext } from '@/components/p2p/bubbles/delivery-ticks';
 import { reactionChips, type ReactionChip } from '@/lib/reactions/reaction-emojis';
 import type { ReactionBinding } from '@/components/chat/shared/reactions/reaction-binding';
 import type { ChatDocumentLink } from '@/components/p2p/hooks/useP2PTabs';
 import type { ChatMessage } from '@/lib/chat/transport/chat-transport';
+import { MISSING_HISTORY_TEXT, type MissingHistory } from '@/lib/chat/transport/missing-history';
 
 interface MessageListProps {
   messages: ChatMessage[];
@@ -26,7 +28,7 @@ interface MessageListProps {
   greeting: string;
   /** Above the greeting in an empty transcript; null shows the greeting alone. */
   emptyHeading: string | null;
-  /** Each message shows its sender's name and picture (a channel), not a two-party thread. */
+  /** Each message shows its sender's name and picture; false where every message is the reader's (the scratchpad). */
   namesSenders: boolean;
   /** The reader's own messages carry delivery ticks (the transport's `deliveryTicks`). */
   deliveryTicks: boolean;
@@ -38,6 +40,8 @@ interface MessageListProps {
   /** True until the stored history has been read; see useP2PMessages. */
   isLoadingHistory: boolean;
   hasMorePages: boolean;
+  /** Part of this history is not with the agent that answers; null when all of it is. */
+  missing: MissingHistory | null;
   /** Reads the next older page; see useP2PMessages. */
   onLoadOlder: () => void;
   /** Why the last older page could not be read, or null. */
@@ -72,7 +76,7 @@ export const MessageList: React.ForwardRefExoticComponent<MessageListProps & Rea
   function MessageList(
     {
       messages, greeting, emptyHeading, namesSenders, deliveryTicks, selfCid, reactorName,
-      isLoadingMore, isLoadingHistory, hasMorePages, onLoadOlder, olderPagesError,
+      isLoadingMore, isLoadingHistory, hasMorePages, missing, onLoadOlder, olderPagesError,
       onScroll, onRetryMessage, onOpenDocument,
       onAcceptTransfer, onDeclineTransfer, onCancelTransfer, onOpenFile,
       onEditMessage, onDeleteMessage, onReplyMessage, focusComposer, onReactMessage, frequentReactions, onReactionAdded,
@@ -103,7 +107,7 @@ export const MessageList: React.ForwardRefExoticComponent<MessageListProps & Rea
     return (
       <AwaitingAcceptContext.Provider value={awaitingAcceptFrom}>
       <DeliveryTicksContext.Provider value={deliveryTicks}>
-      <ScrollArea className="flex-1 p-4" ref={ref} onScroll={onScroll}>
+      <ScrollArea className="flex-1 p-4" ref={ref} onScroll={onScroll} data-message-list="">
         {/*
         role="log" carries an implicit aria-live="polite" and aria-relevant="additions", the pattern
         for a running transcript: a message that arrives while you are elsewhere on the page is
@@ -126,7 +130,11 @@ export const MessageList: React.ForwardRefExoticComponent<MessageListProps & Rea
               {olderPagesError && <p className="text-xs text-destructive" role="alert">{olderPagesError}</p>}
             </div>
           )}
-          {messages.length === 0 && !isLoadingMore && !isLoadingHistory && (
+          {/* Where the history ends for now, and never an empty chat as if there were none. */}
+          {missing !== null && !hasMorePages && !isLoadingHistory && (
+            <p className="mx-auto max-w-sm py-2 text-center text-xs text-muted-foreground" data-testid="chat-missing-history">{MISSING_HISTORY_TEXT[missing]}</p>
+          )}
+          {messages.length === 0 && missing === null && !isLoadingMore && !isLoadingHistory && (
             // A blank void reads as a screen that failed to load.
             <div className="flex flex-col items-center justify-center gap-1 py-16 text-center">
               {emptyHeading !== null && <p className="text-sm text-foreground" data-testid="chat-empty-heading">{emptyHeading}</p>}
@@ -140,7 +148,7 @@ export const MessageList: React.ForwardRefExoticComponent<MessageListProps & Rea
                   Without this gap every message sat flush against the one over it -- most
                   visibly a plain message under a live-document bubble, or under a message
                   with reaction chips (see check-chat-polish-geometry). */}
-              <div className="flex flex-col gap-3">
+              <div className="flex flex-col gap-[14px]">
               {dayMessages.map((message: ChatMessage) => (
               <Fragment key={message.id}>
               {message.id === unreadFromId && <UnreadDivider />}
@@ -164,6 +172,7 @@ export const MessageList: React.ForwardRefExoticComponent<MessageListProps & Rea
                 focusComposer={focusComposer}
                 reactions={reactionsFor(message)}
               />
+              <SeenByRow messageId={message.id} />
               </Fragment>
               ))}
               </div>

@@ -25,6 +25,7 @@ import {
   MdxTemplate,
   getTemplatesByCategory
 } from '@/lib/mdx-templates';
+import { midSentence } from '@/lib/level-text';
 
 interface TemplateSelectorProps {
   category: TemplateCategory;
@@ -42,7 +43,7 @@ const TemplateSelector = ({
   onSelectTemplate,
   buttonVariant = 'default',
   buttonSize = 'default',
-  buttonText = 'Select Template'
+  buttonText = 'Select template'
 }: TemplateSelectorProps): JSX.Element => {
   const [open, setOpen] = useState(false);
   const [selectedTemplate, setSelectedTemplate] = useState<MdxTemplate | null>(null);
@@ -86,10 +87,10 @@ const TemplateSelector = ({
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
             <CategoryIcon className="h-[18px] w-[18px]" />
-            {categoryLabel} Templates
+            {categoryLabel} templates
           </DialogTitle>
           <DialogDescription className="text-foreground/80">
-            Choose a template to start this {categoryLabel.toLowerCase()} with pre-configured content.
+            Choose a template to start this {midSentence(categoryLabel)} with pre-configured content.
           </DialogDescription>
         </DialogHeader>
 
@@ -97,10 +98,10 @@ const TemplateSelector = ({
           <Tabs defaultValue="gallery" className="w-full">
             <TabsList className="grid grid-cols-2 mb-4 bg-card">
               <TabsTrigger value="gallery" className="data-[state=active]:bg-surface data-[state=active]:text-foreground">
-                Gallery View
+                Gallery view
               </TabsTrigger>
               <TabsTrigger value="list" className="data-[state=active]:bg-surface data-[state=active]:text-foreground">
-                List View
+                List view
               </TabsTrigger>
             </TabsList>
 
@@ -201,7 +202,7 @@ const TemplateSelector = ({
             disabled={!selectedTemplate}
             className="bg-primary hover:bg-primary/90"
           >
-            Use Template
+            Use template
           </Button>
         </DialogFooter>
       </DialogContent>

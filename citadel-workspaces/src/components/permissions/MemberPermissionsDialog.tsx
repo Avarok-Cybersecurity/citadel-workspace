@@ -92,10 +92,11 @@ export function MemberPermissionsDialog({ open, onClose, member, domainId }: Mem
             <MemberAvatar username={member.username} name={name} className="h-10 w-10 text-sm" />
             <div className="min-w-0">
               <DialogTitle className="truncate leading-tight">{name}’s permissions</DialogTitle>
-              <p className="mt-1 flex min-w-0 items-center gap-2 text-xs text-muted-foreground">
+              {/* A div: the role badge is a block, and a block inside a paragraph is invalid HTML. */}
+              <div className="mt-1 flex min-w-0 items-center gap-2 text-xs text-muted-foreground">
                 <span className="truncate">@{member.username}</span>
                 <MemberRoleBadge holder={role} data-testid="member-permissions-role" />
-              </p>
+              </div>
             </div>
           </div>
           <MemberPermissionPathBar path={editor.path} />

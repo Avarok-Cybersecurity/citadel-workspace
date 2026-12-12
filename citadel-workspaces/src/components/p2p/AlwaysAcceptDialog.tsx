@@ -27,7 +27,7 @@ export function AlwaysAcceptDialog({ prompt, peerName }: { prompt: AlwaysAcceptP
         <p className="flex gap-2 rounded-lg bg-surface/50 p-3 text-sm text-muted-foreground" data-testid="always-accept-directions">
           <Settings className="mt-0.5 h-4 w-4 flex-shrink-0" aria-hidden="true" />
           <span>
-            To change this later, open <strong className="text-foreground">Chat settings</strong> (the gear at the top
+            To change this later, open <strong className="text-foreground">Chat settings</strong> (in the ⋯ menu at the top
             of this chat), choose the <strong className="text-foreground">File</strong> tab, and switch{' '}
             <strong className="text-foreground">Auto-accept files from {peerName}</strong>.
           </span>

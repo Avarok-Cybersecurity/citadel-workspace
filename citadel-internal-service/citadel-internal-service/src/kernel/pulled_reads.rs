@@ -26,7 +26,7 @@
 
 use crate::kernel::picked_files::PICKED_FILE_TTL;
 use crate::kernel::requests::file::file_identity::FileIdentity;
-use crate::kernel::requests::file::upload::MAX_BROWSER_TRANSFER_TOTAL_BYTES;
+use citadel_internal_service_types::ObjectId;
 use std::collections::HashMap;
 use std::path::PathBuf;
 use web_time::{Duration, Instant};
@@ -44,6 +44,19 @@ pub const READ_IN_FLIGHT_TIMEOUT: Duration = Duration::from_secs(30);
 pub struct PulledKey {
     pub peer_cid: Option<u64>,
     pub virtual_directory: PathBuf,
+    /// The transfer that brought a received file, when the reader says: two files may have been
+    /// received at one path, one after the other. `None` for a pull.
+    pub transfer: Option<ObjectId>,
+}
+
+impl PulledKey {
+    /// The same name for a pulled file, which no transfer tells apart.
+    pub fn of_pull(&self) -> Self {
+        Self {
+            transfer: None,
+            ..self.clone()
+        }
+    }
 }
 
 /// How long a record may be read.
@@ -57,8 +70,7 @@ pub enum Retention {
 
 #[derive(Debug)]
 struct PulledRead {
-    saved: PathBuf,
-    identity: FileIdentity,
+    file: Recorded,
     retention: Retention,
     recorded_at: Instant,
     generation: u64,
@@ -71,8 +83,7 @@ struct PulledRead {
 /// What one read may open, and which record it settles.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ReadTicket {
-    pub saved: PathBuf,
-    pub identity: FileIdentity,
+    pub file: Recorded,
     pub generation: u64,
 }
 
@@ -81,6 +92,20 @@ pub struct ReadTicket {
 pub struct Recorded {
     pub saved: PathBuf,
     pub identity: FileIdentity,
+    /// The transfer that brought it; `None` for a RE-VFS pull, and for a file an agent recorded
+    /// before it kept this.
+    pub transfer: Option<ObjectId>,
+}
+
+impl Recorded {
+    /// Whether this is the file `transfer` brought, as far as both are known. A path alone does
+    /// not say so: a person may delete a file, and the next of its name is kept in its place.
+    pub fn came_by(&self, transfer: Option<ObjectId>) -> bool {
+        match (self.transfer, transfer) {
+            (Some(came), Some(asked)) => came == asked,
+            _ => true,
+        }
+    }
 }
 
 #[derive(Debug)]
@@ -108,27 +133,18 @@ impl PulledReads {
     /// The file recorded under `key`, while it may still be read.
     pub fn recorded(&self, key: &PulledKey, now: Instant) -> Option<Recorded> {
         let read = self.entries.get(key).filter(|read| !read.expired(now))?;
-        let (saved, identity) = (read.saved.clone(), read.identity.clone());
-        Some(Recorded { saved, identity })
+        Some(read.file.clone())
     }
 
     /// Records the file a completed pull or reception saved, sweeping expired
     /// records and evicting the oldest past the cap.
-    pub fn record(
-        &mut self,
-        key: PulledKey,
-        saved: PathBuf,
-        identity: FileIdentity,
-        retention: Retention,
-        now: Instant,
-    ) {
+    pub fn record(&mut self, key: PulledKey, file: Recorded, retention: Retention, now: Instant) {
         self.entries.retain(|_, read| !read.expired(now));
         self.next_generation = self.next_generation.wrapping_add(1);
         self.entries.insert(
             key,
             PulledRead {
-                saved,
-                identity,
+                file,
                 retention,
                 recorded_at: now,
                 generation: self.next_generation,
@@ -195,8 +211,7 @@ impl PulledReads {
         }
         read.in_flight_since = Some(now);
         Ok(ReadTicket {
-            saved: read.saved.clone(),
-            identity: read.identity.clone(),
+            file: read.file.clone(),
             generation: read.generation,
         })
     }
@@ -227,13 +242,10 @@ impl PulledRead {
     }
 }
 
-/// How many bytes a read at `offset` of a `total`-byte file returns, or why it is refused.
+/// How many bytes a read at `offset` of a `total`-byte file returns, or why it is refused. A file
+/// may be of any size: one chunk is all either side holds, and how much a page gathers is the
+/// page's to bound.
 pub fn plan_chunk(total: u64, offset: u64, max_len: u32) -> Result<usize, String> {
-    if total > MAX_BROWSER_TRANSFER_TOTAL_BYTES {
-        return Err(format!(
-            "the file is {total} bytes, over the {MAX_BROWSER_TRANSFER_TOTAL_BYTES} bytes a page may read"
-        ));
-    }
     // An empty file is read whole by one empty chunk at 0; otherwise the end of
     // the file is past it.
     if offset > total || (offset == total && total > 0) {

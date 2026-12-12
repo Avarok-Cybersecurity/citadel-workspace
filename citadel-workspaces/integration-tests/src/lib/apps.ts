@@ -16,7 +16,6 @@
  */
 import type { Locator, Page } from 'playwright';
 import { expect } from '@playwright/test';
-import { pressAccountMenuItem } from './account-menu.js';
 import { formatConsoleLine } from './console-line.js';
 import type { SignedApp } from './apps-signing.js';
 
@@ -99,9 +98,21 @@ export async function uninstallApp(page: Page, installId: string): Promise<void>
   if (!out.ok) throw new Error(`install ${installId} was not removed (${out.why})`);
 }
 
-/** The Apps modal on the Installed tab, with the install's direct-connections panel open. */
+/**
+ * The Apps modal on the Installed tab, with the install's direct-connections panel open.
+ *
+ * Opened from search, over the page the member is on. Settings, Apps leads to the same modal, but
+ * Settings is a page now: going there leaves the space, and the app running in its zone with it,
+ * so a member who changed what the app may do had no app left to do it (every job after step 4
+ * ran on A's own device, and the revocations were never put to the test).
+ */
 async function openPeerPanel(page: Page, installId: string): Promise<Locator> {
-  await pressAccountMenuItem(page, 'account-menu-apps');
+  await page.getByTestId('top-bar-search').click();
+  await page.getByTestId('search-input').fill('Browse apps');
+  // Typed in full, it is the one action left among the results; a space or file named alike may sit above it.
+  const action: Locator = page.getByTestId('search-result-action');
+  await expect(action).toHaveCount(1, { timeout: UI_MS });
+  await action.click();
   const modal: Locator = page.getByTestId('apps-modal');
   await expect(modal).toBeVisible({ timeout: UI_MS });
   await modal.getByTestId('apps-tab-installed').click();

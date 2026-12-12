@@ -3,6 +3,8 @@
 
 use citadel_internal_service_test_common as common;
 
+use crate::agent_process::{hold_store, AgentProcess};
+
 use citadel_internal_service::kernel::CitadelWorkspaceService;
 use citadel_internal_service::{ReconnectPolicy, SERVER_RECONNECT};
 use citadel_internal_service_test_common::node_settings::TestNode;
@@ -13,7 +15,16 @@ use std::path::Path;
 use std::time::Duration;
 use tokio::task::JoinHandle;
 
-/// An agent storing its accounts under `store`. Aborting the handle stops it.
+/// An agent storing its accounts under `store`, as a process of its own.
+pub async fn start_agent_process(
+    store: &Path,
+) -> Result<(SocketAddr, AgentProcess), Box<dyn Error>> {
+    let store = store.to_path_buf();
+    AgentProcess::start(move || async move { spawn_agent(&store).await }).await
+}
+
+/// An agent storing its accounts under `store`. Aborting the handle does not end it: its store
+/// stays held until the test ends (`hold_store`); a test restarting it uses `start_agent_process`.
 pub async fn spawn_agent(store: &Path) -> Result<(SocketAddr, JoinHandle<()>), Box<dyn Error>> {
     spawn_agent_with(store, SERVER_RECONNECT).await
 }
@@ -50,6 +61,7 @@ async fn spawn_agent_linked(
     )
     .await?;
     let backend = BackendType::Filesystem(store.to_string_lossy().into_owned());
+    hold_store(&backend)?;
     let mut builder = NodeBuilder::<StackedRatchet>::default();
     let node = common::test_stun_servers()
         .apply(&mut builder)

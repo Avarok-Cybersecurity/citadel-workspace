@@ -60,6 +60,11 @@ pub struct Host {
 impl Host {
     pub fn new() -> Self {
         let dir = std::env::temp_dir().join(format!("citadel-restart-{}", uuid::Uuid::new_v4()));
+        Self::at(&dir)
+    }
+
+    /// The host keeping its store in `dir`, as it did before if there is one there.
+    pub fn at(dir: &std::path::Path) -> Self {
         Self {
             store: dir.to_string_lossy().into_owned(),
             seed: [0x5a; 32],

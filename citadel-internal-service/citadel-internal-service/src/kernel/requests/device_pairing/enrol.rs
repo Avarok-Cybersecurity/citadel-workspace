@@ -1,14 +1,17 @@
 //! The grant's step on the new device: enrol with the server, then keep what the grant handed it.
+//! A leftover copy of the same account is replaced (leftover.rs), and what it kept is carried over.
 
-use crate::kernel::account_server::Refusal;
+use super::leftover::{self, NameHeld};
 use crate::kernel::p2p_kex::standing::DeviceSignInSecret;
 use crate::kernel::pairing::codec::AccountBlob;
 use crate::kernel::pairing::join::Opened;
+use crate::kernel::pairing::set_aside;
 use crate::kernel::server_address::ServerAddress;
 use crate::kernel::CitadelWorkspaceService;
 use citadel_internal_service_connector::io_interface::IOInterface;
 use citadel_sdk::prelude::{
-    DeviceEnrolment, DeviceEnrolmentExt, PreSharedKey, Ratchet, SessionSecuritySettings,
+    DeviceEnrolment, DeviceEnrolmentExt, EnrolSuccess, PreSharedKey, Ratchet,
+    SessionSecuritySettings,
 };
 
 #[derive(Clone)]
@@ -28,44 +31,22 @@ pub(super) async fn enrol<T: IOInterface + Sync, R: Ratchet>(
     let remote = this.remote();
     let address = crate::kernel::server_address::classify(&account.server_addr)?;
     let server_host = crate::kernel::server_host::from_typed(&address)?;
-    match crate::kernel::account_server::check(remote, &account.username, &server_host).await {
-        Err(Refusal::NoSuchAccount) => {}
-        Ok(()) | Err(Refusal::OnAnotherServer(_)) => {
-            return Err(format!(
-                "this device already holds an account named {}",
-                account.username
-            ))
-        }
-        Err(Refusal::InvalidServer(err)) => return Err(err.to_string()),
-    }
+    let accounts = remote.account_manager().get_persistence_handler();
+    let cid = accounts.get_cid_by_username(&account.username);
+    let _name = NameHeld::take(&this.connecting_usernames, &account.username)?;
+    leftover::check(this, cid, &account.username, &server_host).await?;
     let enrolment = DeviceEnrolment {
         username: account.username.clone(),
         grant: account.enrolment.clone(),
         device_id: opened.device_id,
         device_key: opened.device_key.clone(),
     };
-    let certificate = this.server_certificate;
-    let enrolled = match address {
-        ServerAddress::WebSocket(endpoint) => {
-            let (security, password) = (dial.security, dial.server_password);
-            remote
-                .enrol_device_at_endpoint(endpoint, enrolment, security, password, certificate)
-                .await
-        }
-        ServerAddress::HostPort(host_port) => {
-            let addr = crate::rt::lookup_host(&host_port)
-                .await
-                .map_err(|err| format!("could not resolve {host_port}: {err}"))?
-                .next()
-                .ok_or_else(|| format!("{host_port} resolved to no addresses"))?;
-            let (security, password) = (dial.security, dial.server_password);
-            remote
-                .enrol_device(addr, enrolment, security, password, certificate)
-                .await
-        }
-    }
-    .map_err(|err| format!("the server refused the enrolment: {}", err.into_string()))?;
-    let cid = enrolled.cid;
+    set_aside::set_aside(accounts, cid).await?;
+    let enrolled = present(this, address, enrolment, dial).await;
+    // Refused or not: what was set aside belongs to whichever record is there now.
+    let put_back = set_aside::put_back(accounts, cid).await;
+    let enrolled = enrolled?;
+    put_back?;
     if let Some(root) = &opened.root {
         this.install_account_key(cid, root.clone()).await?;
     }
@@ -82,4 +63,33 @@ pub(super) async fn enrol<T: IOInterface + Sync, R: Ratchet>(
         .await?;
     citadel_sdk::logging::info!(target: "citadel", "[Devices] {cid}: this device joined {} (primary: {})", account.username, opened.primary());
     Ok((cid, server_host))
+}
+
+/// The enrolment, dialled.
+async fn present<T: IOInterface, R: Ratchet>(
+    this: &CitadelWorkspaceService<T, R>,
+    address: ServerAddress,
+    enrolment: DeviceEnrolment,
+    dial: Dial,
+) -> Result<EnrolSuccess, String> {
+    let (remote, certificate) = (this.remote(), this.server_certificate);
+    let (security, password) = (dial.security, dial.server_password);
+    match address {
+        ServerAddress::WebSocket(endpoint) => {
+            remote
+                .enrol_device_at_endpoint(endpoint, enrolment, security, password, certificate)
+                .await
+        }
+        ServerAddress::HostPort(host_port) => {
+            let addr = crate::rt::lookup_host(&host_port)
+                .await
+                .map_err(|err| format!("could not resolve {host_port}: {err}"))?
+                .next()
+                .ok_or_else(|| format!("{host_port} resolved to no addresses"))?;
+            remote
+                .enrol_device(addr, enrolment, security, password, certificate)
+                .await
+        }
+    }
+    .map_err(|err| format!("the server refused the enrolment: {}", err.into_string()))
 }

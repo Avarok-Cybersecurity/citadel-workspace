@@ -1001,10 +1001,12 @@ mod tests {
             ) -> Result<(), BackendError<TestMessage>> {
                 Err(BackendError::StorageError("Simulated failure".into()))
             }
+            /// Succeeds: what is queued decides which numbers are free, so
+            /// construction refuses without it, as it does for the inbound read.
             async fn get_pending_outbound(
                 &self,
             ) -> Result<Vec<TestMessage>, BackendError<TestMessage>> {
-                Err(BackendError::StorageError("Simulated failure".into()))
+                Ok(Vec::new())
             }
             /// Succeeds, reporting nothing pending.
             ///
@@ -2349,7 +2351,7 @@ mod tests {
             // Id 1, not 10. The receiver delivers a peer's ids in contiguous
             // order -- it must, because acknowledgement is cumulative and an ACK
             // for 10 would retire 1..9 at the sender -- and phase one delivered
-            // id 0. A jump to 10 is a stream `get_next_id` cannot produce, and
+            // id 0. A jump to 10 is a stream the numbering cannot produce, and
             // it was incidental to what this test is about: that a stale
             // `last_sent` no longer blocks the NEXT message for ever.
             let new_msg = TestMessage {

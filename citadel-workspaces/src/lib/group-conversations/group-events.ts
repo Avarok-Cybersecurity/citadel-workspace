@@ -43,6 +43,8 @@ export interface GroupEvent {
     | 'group:control-received'
     /** A member's reaction on a message; never a chat bubble. See peer-group-reaction-inbound. */
     | 'group:reaction-received'
+    /** How far a member has read; never a chat bubble, never a notice. See peer-group-read-inbound. */
+    | 'group:read-received'
     /**
      * The server's answer to `GroupListGroupsFor` — the only message that can
      * establish a group is GONE. Every other event is additive or arrives only
@@ -54,6 +56,8 @@ export interface GroupEvent {
     | 'group:joined-list-received'
     /** The server removed the member a `GroupKick` named; see await-group-kicked.ts. */
     | 'group:kick-succeeded'
+    /** The server's answers to a `GroupRespondRequest` and a peer's `GroupListGroupsFor`, by request id. */
+    | 'group:respond-succeeded' | 'group:peer-list-received'
     /**
      * The server refused a group operation.
      *

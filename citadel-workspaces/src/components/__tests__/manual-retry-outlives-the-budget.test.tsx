@@ -50,7 +50,7 @@ describe('manual retry after the automatic budget is spent', () => {
     renderExhausted();
     await screen.findByText(/Failed to reconnect after 1 attempts/);
 
-    expect(screen.getByRole('button', { name: /Retry Now/i })).toBeEnabled();
+    expect(screen.getByRole('button', { name: /Retry now/i })).toBeEnabled();
   });
 
   it('actually retries when pressed', async () => {
@@ -58,13 +58,13 @@ describe('manual retry after the automatic budget is spent', () => {
     await waitFor(() => expect(onRetry).toHaveBeenCalledTimes(1));
     await screen.findByText(/Failed to reconnect after 1 attempts/);
 
-    await userEvent.click(screen.getByRole('button', { name: /Retry Now/i }));
+    await userEvent.click(screen.getByRole('button', { name: /Retry now/i }));
     await waitFor(() => expect(onRetry).toHaveBeenCalledTimes(2));
 
     // Twice, deliberately. Continuing the spent series works once and then
     // refuses, so a single press cannot tell a real fix from a button that
     // merely looks enabled.
-    await userEvent.click(screen.getByRole('button', { name: /Retry Now/i }));
+    await userEvent.click(screen.getByRole('button', { name: /Retry now/i }));
     await waitFor(() => expect(onRetry).toHaveBeenCalledTimes(3));
   });
 
@@ -76,7 +76,7 @@ describe('manual retry after the automatic budget is spent', () => {
     await screen.findByText(/Failed to reconnect after 1 attempts/);
 
     onRetry.mockResolvedValue(true);
-    await userEvent.click(screen.getByRole('button', { name: /Retry Now/i }));
+    await userEvent.click(screen.getByRole('button', { name: /Retry now/i }));
 
     await waitFor(() => expect(onClose).toHaveBeenCalled());
   });

@@ -6,6 +6,11 @@ import { strict as assert } from 'node:assert';
  * The Calendar once had a column there on every page of a wide screen, and was taken out. Every signed-in route is drawn inside this one shell (WorkspaceShell.tsx), so the shell is
  * where such a column would be, whatever it held: measured as the page's right edge on the
  * screen's, and, for something drawn over the page instead, as what is found along that edge.
+ *
+ * Under the glass and solid looks the page is a sheet that stands off the screen's edge by its own
+ * margin (material.css, --m-gap: 8px). That margin is the page's, so it is counted with it; what
+ * may not be there is anything else, which is asked of the strip itself: only the shell's ground
+ * may be found in it.
  */
 const WIDE = [1280, 1440, 1920];
 const SCENARIOS = ['app-dm', 'app-channel'];
@@ -18,6 +23,9 @@ const readEdge = () => {
   return {
     screen: innerWidth,
     right: main.getBoundingClientRect().right,
+    margin: parseFloat(getComputedStyle(main).marginRight),
+    // What is drawn in the strip between the page and the screen's edge, when the page has a margin there.
+    beside: heights.map((y) => document.elementFromPoint(innerWidth - 2, y)).filter((el) => el !== null && !main.contains(el) && el !== main.parentElement).map(name),
     over: heights.map((y) => document.elementFromPoint(innerWidth - 24, y)).filter((el) => el !== null && !main.contains(el)).map(name),
     after: [...main.parentElement.children].slice([...main.parentElement.children].indexOf(main) + 1).filter((el) => el.getBoundingClientRect().width > 0).map(name),
     button: [...document.querySelectorAll('header button')].map((b) => b.ariaLabel ?? b.textContent.trim()).filter((label) => /calendar/i.test(label)),
@@ -50,7 +58,9 @@ async function assertPageReachesTheEdge(page, url, widths, scenario, when) {
     await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
     const edge = await page.evaluate(readEdge);
     const where = `${scenario} at ${width}px${when}`;
-    assert.ok(Math.abs(edge.right - edge.screen) <= 0.5, `${where}: the page ends at ${edge.right} of ${edge.screen}px, beside ${edge.after.join(', ') || 'nothing'}`);
+    assert.ok(Math.abs(edge.right + edge.margin - edge.screen) <= 0.5, `${where}: the page ends at ${edge.right} of ${edge.screen}px with a ${edge.margin}px margin of its own, beside ${edge.after.join(', ') || 'nothing'}`);
+    assert.ok(edge.margin <= 12, `${where}: the page stands ${edge.margin}px off the screen's edge, more than a sheet's margin`);
+    assert.deepEqual(edge.beside, [], `${where}: something is drawn between the page and the screen's edge`);
     assert.deepEqual(edge.after, [], `${where}: the shell draws something after the page`);
     assert.deepEqual(edge.over, [], `${where}: something stands over the page's right edge`);
     assert.deepEqual(edge.button, [], `${where}: the top bar has a way to open one`);

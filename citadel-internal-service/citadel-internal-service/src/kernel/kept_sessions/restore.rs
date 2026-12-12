@@ -72,6 +72,13 @@ async fn restore<T: IOInterface + Sync, R: Ratchet>(
     let cid = session.cid;
     if session.credential.expired_at(wall_clock_ms()) {
         info!(target: LOG, "[Kept sessions] {cid}: its resume credential has expired; the user signs in");
+        // Said before the record goes: the page waits on this account until it hears of it.
+        this.signed_out.record(
+            cid,
+            session.username.clone(),
+            "The time this device stays signed in has run out".into(),
+            Some(FailureReason::ResumeCredentialExpired),
+        );
         return this.forget_kept_session(cid);
     }
     if !this

@@ -84,7 +84,7 @@ export function GroupRoleManagement({ group, onSettingsChange }: GroupRoleManage
             className="h-8 bg-surface border-border text-foreground hover:bg-border"
           >
             <Plus className="h-4 w-4 mr-1" />
-            New Role
+            New role
           </Button>
         )}
       </div>

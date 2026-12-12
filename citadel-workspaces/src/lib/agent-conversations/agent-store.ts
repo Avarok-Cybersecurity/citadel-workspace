@@ -11,9 +11,9 @@
  * through here: the agent both stores them and tells the peer, in one request
  * each (agent-actions.ts).
  */
-import type { MessagePatch } from 'citadel-internal-service-wasm-client';
+import type { EarlierMessages, MessagePatch } from 'citadel-internal-service-wasm-client';
 import type { ConversationMetadata, MessagePage, P2PMessage } from '../p2p/p2p-types';
-import { agentConversations } from './requests';
+import { agentConversations, type ConversationsHeld, type PageRead } from './requests';
 import { getCurrentCid } from '../p2p/current-cid';
 
 async function own(): Promise<bigint> {
@@ -32,14 +32,16 @@ export function toPatch(updates: Partial<P2PMessage>): MessagePatch {
   return { ...updates } as MessagePatch;
 }
 
-async function newest(peerCid: bigint): Promise<{ metadata: ConversationMetadata | null; page: MessagePage | null }> {
+async function newest(peerCid: bigint): Promise<PageRead> {
   return agentConversations.page(await own(), peerCid, null);
 }
 
 /** The store surface the agent answers. */
 export interface AgentStore {
-  loadAllMetadata(): Promise<ConversationMetadata[]>;
+  loadAllMetadata(): Promise<ConversationsHeld>;
   loadMetadata(peerCid: bigint): Promise<ConversationMetadata | null>;
+  /** Whether the installed agent keeps messages of this conversation the agent asked does not. */
+  earlierMessages(peerCid: bigint): Promise<EarlierMessages>;
   loadMessagePage(peerCid: bigint, pageNumber: number): Promise<MessagePage | null>;
   loadLatestMessages(peerCid: bigint): Promise<P2PMessage[]>;
   findMessageInPages(peerCid: bigint, messageId: string): Promise<P2PMessage | null>;
@@ -49,11 +51,14 @@ export interface AgentStore {
 }
 
 export const agentStore: AgentStore = {
-  async loadAllMetadata(): Promise<ConversationMetadata[]> {
+  async loadAllMetadata(): Promise<ConversationsHeld> {
     return agentConversations.list(await own());
   },
   async loadMetadata(peerCid: bigint): Promise<ConversationMetadata | null> {
     return (await newest(peerCid)).metadata;
+  },
+  async earlierMessages(peerCid: bigint): Promise<EarlierMessages> {
+    return (await newest(peerCid)).earlier;
   },
   async loadMessagePage(peerCid: bigint, pageNumber: number): Promise<MessagePage | null> {
     return (await agentConversations.page(await own(), peerCid, pageNumber)).page;

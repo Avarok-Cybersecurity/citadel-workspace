@@ -19,12 +19,15 @@ import { crumbsOf, resolveTypedPath, type Crumb, type PathResolution } from './a
 interface AddressFieldProps {
   tree: RevfsNode | null;
   path: string;
+  /** What the first crumb is called: whose files these are. */
+  storageName: string;
   onOpenFolder: (path: string) => void;
 }
 
-const FIELD: string = 'flex h-[34px] min-w-0 flex-1 items-center rounded-[6px] border bg-background';
+// 34px for a mouse; under a finger the field is 46px so that each crumb in it is a 44px target.
+const FIELD: string = 'flex h-[34px] coarse:h-[46px] min-w-0 flex-1 items-center rounded-[6px] border bg-background';
 
-export function AddressField({ tree, path, onOpenFolder }: AddressFieldProps): JSX.Element {
+export function AddressField({ tree, path, storageName, onOpenFolder }: AddressFieldProps): JSX.Element {
   const [typed, setTyped] = useState<string | null>(null);
   const [notFound, setNotFound] = useState(false);
   const input: RefObject<HTMLInputElement> = useRef<HTMLInputElement>(null);
@@ -63,12 +66,12 @@ export function AddressField({ tree, path, onOpenFolder }: AddressFieldProps): J
     );
   }
 
-  const crumbs: Crumb[] = crumbsOf(path);
+  const crumbs: Crumb[] = crumbsOf(path, storageName);
   const hasMiddle: boolean = crumbs.length > 2;
   const crumb = (c: Crumb, i: number): JSX.Element => {
     const last: boolean = i === crumbs.length - 1;
     return (
-      <li key={c.path} className={cn('flex items-center gap-[4px]', last ? 'min-w-0' : 'shrink-0', i > 0 && !last && 'hidden md:flex')}>
+      <li key={c.path} className={cn('flex items-center gap-[4px]', last ? 'min-w-0 coarse:min-w-[62px]' : 'shrink-0', i > 0 && !last && 'hidden md:flex')}>
         {i > 0 && <ChevronRight className="h-[13px] w-[13px] shrink-0 text-muted-foreground" aria-hidden="true" />}
         <button
           type="button"
@@ -76,12 +79,13 @@ export function AddressField({ tree, path, onOpenFolder }: AddressFieldProps): J
           aria-current={last ? 'page' : undefined}
           data-testid={`vfs-breadcrumb-${i === 0 ? 'root' : c.name}`}
           className={cn(
-            'flex h-[26px] min-w-[24px] items-center gap-[6px] rounded-[4px] px-[6px] text-sm hover:bg-surface',
+            'flex h-[26px] min-w-[24px] items-center gap-[6px] rounded-[4px] px-[6px] text-sm hover:bg-surface coarse:h-[44px] coarse:min-w-[44px]',
             last ? 'min-w-0 font-semibold text-foreground' : 'shrink-0 text-muted-foreground',
           )}
         >
           {i === 0 && <Home className="h-[14px] w-[14px] shrink-0" aria-hidden="true" />}
-          <span className="truncate">{c.name}</span>
+          {/* In a folded path the house alone stands for the top, so the open folder's name has the room. */}
+          <span className={cn('truncate', i === 0 && hasMiddle && 'max-md:sr-only')}>{c.name}</span>
         </button>
       </li>
     );
@@ -93,7 +97,7 @@ export function AddressField({ tree, path, onOpenFolder }: AddressFieldProps): J
         {hasMiddle && (
           <li className="flex items-center gap-[4px] md:hidden">
             <ChevronRight className="h-[13px] w-[13px] shrink-0 text-muted-foreground" aria-hidden="true" />
-            <button type="button" onClick={startTyping} aria-label="Show the whole path" className="h-[26px] min-w-[24px] rounded-[4px] px-[6px] text-sm text-muted-foreground hover:bg-surface">…</button>
+            <button type="button" onClick={startTyping} aria-label="Show the whole path" className="h-[26px] min-w-[24px] rounded-[4px] px-[6px] text-sm text-muted-foreground hover:bg-surface coarse:h-[44px] coarse:min-w-[44px]">…</button>
           </li>
         )}
         {crumbs.slice(1).map((c: Crumb, i: number) => crumb(c, i + 1))}
@@ -101,7 +105,8 @@ export function AddressField({ tree, path, onOpenFolder }: AddressFieldProps): J
       <button
         type="button" onClick={startTyping} disabled={tree === null}
         aria-label="Type a path" data-testid="vfs-path-edit"
-        className="flex h-full min-w-[32px] flex-1 items-center justify-end pr-[8px] text-muted-foreground hover:text-foreground"
+        // On a phone a folded path already has "…", which does the same: two 44px targets for one action did not fit 360px.
+        className={cn('flex h-full min-w-[32px] flex-1 items-center justify-end pr-[8px] text-muted-foreground hover:text-foreground coarse:min-w-[44px]', hasMiddle && 'max-md:hidden')}
       >
         <ChevronDown className="h-[14px] w-[14px]" aria-hidden="true" />
       </button>

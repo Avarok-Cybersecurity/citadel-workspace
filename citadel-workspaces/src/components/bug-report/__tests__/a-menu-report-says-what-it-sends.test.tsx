@@ -39,7 +39,7 @@ function renderMenu(): void {
 
 async function openForm(): Promise<HTMLElement> {
   await userEvent.click(screen.getByRole('button', { name: 'Account' }));
-  await userEvent.click(await screen.findByRole('menuitem', { name: 'Report a Bug' }));
+  await userEvent.click(await screen.findByRole('menuitem', { name: 'Report a bug' }));
   return screen.findByRole('textbox', { name: 'Please explain what happened?' });
 }
 
@@ -62,7 +62,7 @@ describe('the menu item', () => {
     renderMenu();
     await userEvent.click(screen.getByRole('button', { name: 'Account' }));
     expect(await screen.findByRole('menu')).toBeTruthy();
-    expect(screen.queryByRole('menuitem', { name: 'Report a Bug' })).toBeNull();
+    expect(screen.queryByRole('menuitem', { name: 'Report a bug' })).toBeNull();
   });
 });
 

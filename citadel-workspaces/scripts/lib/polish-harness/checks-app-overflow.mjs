@@ -55,7 +55,9 @@ async function theCalendarNotificationSettingsScrollToTheirEnd({ page, url, view
 async function theCalendarEventFormScrollsToItsEnd({ page, url, viewport }) {
   try {
     await openTab(page, url, viewport);
+    // In a calendar that is in use, New is a menu (the guide's tasks moved into it); its first row is the event form.
     await page.getByRole('button', { name: 'New', exact: true }).first().click();
+    await page.getByRole('menuitem', { name: 'New event', exact: true }).click();
     await page.getByTestId('calendar-event-editor').waitFor({ state: 'visible' });
     await page.getByLabel('Where').selectOption('in_person');
     await reachesItsEndUnclipped(page, '[data-testid="calendar-event-editor"]', 'the event form');

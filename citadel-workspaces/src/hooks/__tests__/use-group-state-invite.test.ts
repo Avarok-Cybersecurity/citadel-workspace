@@ -17,13 +17,11 @@ const spies: {
   getTabSelectedSession: Mock;
   emit: Mock;
   toast: Mock;
-  respond: Mock;
 } = vi.hoisted(() => ({
   getConnectionInfo: vi.fn(() => null as unknown),
   getTabSelectedSession: vi.fn(async () => null),
   emit: vi.fn(),
   toast: vi.fn(),
-  respond: vi.fn(async () => undefined),
 }));
 
 vi.mock('@/lib/connection', async (importOriginal: () => Promise<typeof import('@/lib/connection')>) => {
@@ -45,8 +43,6 @@ vi.mock('@/lib/event-emitter', async (importOriginal: () => Promise<typeof impor
 });
 
 vi.mock('@/hooks/use-toast', () => ({ toast: spies.toast }));
-// The wire: whether the server took the join is exactly what these tests vary, so it is the one seam faked.
-vi.mock('@/lib/group-conversations/group-requests', () => ({ sendGroupRespond: spies.respond }));
 
 import { buildGroupFromInvite, applyGroupInvite } from '../use-group-state-invite';
 import type { GroupConversation } from '@/types/group-entities';
@@ -56,8 +52,6 @@ beforeEach(() => {
   spies.getTabSelectedSession.mockReset();
   spies.emit.mockReset();
   spies.toast.mockReset();
-  spies.respond.mockReset();
-  spies.respond.mockResolvedValue(undefined);
   spies.getConnectionInfo.mockReturnValue(null);
   spies.getTabSelectedSession.mockResolvedValue(null);
 });
@@ -147,7 +141,7 @@ describe('buildGroupFromInvite', () => {
 });
 
 describe('applyGroupInvite', () => {
-  // Runs on ACCEPT now, not on arrival -- the arrival notice is bind-group-invites'.
+  // Runs once the server has confirmed the join; see respond-to-invite.
   it('appends the new group and says it was joined on the happy path', async () => {
     const setGroups: Mock = vi.fn();
     await applyGroupInvite(
@@ -164,16 +158,6 @@ describe('applyGroupInvite', () => {
     );
   });
 
-  it('does not claim the join when the server did not confirm it', async () => {
-    spies.respond.mockRejectedValue(new Error('no route to the server'));
-    await applyGroupInvite(
-      { groupId: 'g-3', groupName: 'Z', inviterId: '5', inviterUsername: 'alice' },
-      vi.fn(),
-    );
-    expect(spies.toast).toHaveBeenCalledWith(expect.objectContaining({ title: 'Joined here, not confirmed', variant: 'destructive' }));
-    expect(spies.toast).not.toHaveBeenCalledWith(expect.objectContaining({ title: 'Joined group' }));
-  });
-
   it('reports a failure to the user rather than dropping the invite silently', async () => {
     const setGroups: Mock = vi.fn((): never => {
       throw new Error('store rejected the invite');
@@ -185,7 +169,7 @@ describe('applyGroupInvite', () => {
     );
 
     expect(spies.toast).toHaveBeenCalledWith(
-      expect.objectContaining({ title: 'Group Invitation Failed', variant: 'destructive' }),
+      expect.objectContaining({ title: 'Group invitation failed', variant: 'destructive' }),
     );
   });
 
@@ -193,7 +177,7 @@ describe('applyGroupInvite', () => {
     // The result is captured and asserted AFTER the call, not inside the
     // updater. Asserting in there throws into applyGroupInvite's own
     // try/catch, which turns the failure into a toast — so removing the dedupe
-    // left this test green while it reported "Group Invitation Failed".
+    // left this test green while it reported "Group invitation failed".
     let next: unknown[] | undefined;
     const setGroups: Mock = vi.fn((updater: (prev: unknown[]) => unknown[]): void => {
       next = updater([{ id: 'g-dup' }]);
@@ -216,7 +200,7 @@ describe('applyGroupInvite', () => {
     );
   });
 
-  it('does NOT throw and does NOT fire a "Group Invitation" notification for a malformed payload', async () => {
+  it('does NOT throw and does NOT fire a "Group invitation" notification for a malformed payload', async () => {
     const setGroups: Mock = vi.fn();
     await applyGroupInvite(
       { groupId: 'g', groupName: 'X', inviterId: 'garbage', inviterUsername: 'c' },

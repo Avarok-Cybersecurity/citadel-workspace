@@ -53,7 +53,7 @@ export function nativePickerButtons(page: Page): { byIcon: Locator; byText: Loca
   const dialog: Locator = page.getByRole('dialog');
   return {
     byIcon: dialog.locator('button').filter({ has: page.locator('svg.lucide-folder-open') }),
-    byText: dialog.locator('button').filter({ hasText: 'Browse Files' }),
+    byText: dialog.locator('button').filter({ hasText: 'Browse files' }),
   };
 }
 

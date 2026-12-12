@@ -33,7 +33,7 @@ impl<R: Ratchet + Send + Sync + 'static> AsyncDomainServerOperations<R> {
             }
             Some(rid) => nodes
                 .get(rid)
-                .ok_or_else(|| NetworkError::msg(format!("Root node '{}' not found", rid)))?
+                .ok_or_else(|| NetworkError::msg(format!("Workspace root '{}' not found", rid)))?
                 .clone(),
             // No root_id specified - find workspace root node or create synthetic one
             None => nodes

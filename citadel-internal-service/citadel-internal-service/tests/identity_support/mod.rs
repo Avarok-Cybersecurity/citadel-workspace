@@ -204,6 +204,7 @@ pub async fn spawn_identity_agent_with(
     // The vault follows the store, as the binary's does, so an agent restarted on it opens
     // what the last one wrote.
     let backend = BackendType::Filesystem(store.to_string_lossy().into_owned());
+    crate::agent_process::hold_store(&backend)?;
     let mut builder = NodeBuilder::<StackedRatchet>::default();
     let node = common::test_stun_servers()
         .apply(&mut builder)

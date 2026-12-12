@@ -14,6 +14,7 @@ import { DocumentTitle } from './components/DocumentTitle';
 import { useSendFailureToasts } from '@/hooks/use-send-failure-toasts';
 import { AppErrorBoundary } from "./components/AppErrorBoundary";
 import { ThemeColorSync } from "./components/theme/ThemeColorSync";
+import { LookSync } from "./components/theme/LookSync";
 import { OfflineBanner } from "./components/pwa/OfflineBanner";
 import { transportReadiness } from "./lib/mobile-onboarding/transport-readiness";
 import { PersistFailureNotice } from "./components/PersistFailureNotice";
@@ -85,6 +86,7 @@ const App: () => JSX.Element = (): JSX.Element => {
             */}
             <Sonner />
             <Suspense fallback={null}><PwaUpdatePrompt /></Suspense>
+            <LookSync />
             <ThemeColorSync />
             <OfflineBanner />
             <Suspense fallback={null}><AgentNotices readiness={transportReadiness} /></Suspense>

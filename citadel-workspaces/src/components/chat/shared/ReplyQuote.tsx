@@ -1,6 +1,7 @@
 import { cn } from '@/lib/utils';
 import { jumpToMessage } from './jump-to-message';
 import type { QuotedMessage } from './reply-quote';
+import { ChatExcerpt } from './chat-text/ChatExcerpt';
 
 interface ReplyQuoteProps {
   /** `null` when the original is not among the loaded messages. */
@@ -35,14 +36,15 @@ export function ReplyQuote({ quoted, isOwn }: ReplyQuoteProps): JSX.Element {
       type="button"
       className={cn(
         frame,
-        'hover:bg-foreground/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+        // It jumps to the original: under a finger that is a 44px target (it was 36px), a mouse keeps the compact quote.
+        'coarse:min-h-[44px] hover:bg-foreground/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
       )}
       data-testid="reply-quote"
       onClick={(): void => { jumpToMessage(quoted.id, document); }}
     >
       <span className="sr-only">Replying to </span>
       <span className="line-clamp-1 font-semibold [overflow-wrap:anywhere]">{quoted.authorName}</span>
-      <span className={cn('line-clamp-1 [overflow-wrap:anywhere]', secondary)}>{quoted.excerpt || '(no text)'}</span>
+      <span className={cn('line-clamp-1 [overflow-wrap:anywhere]', secondary)}>{quoted.excerpt === '' ? '(no text)' : <ChatExcerpt content={quoted.excerpt} format={quoted.format} />}</span>
     </button>
   );
 }

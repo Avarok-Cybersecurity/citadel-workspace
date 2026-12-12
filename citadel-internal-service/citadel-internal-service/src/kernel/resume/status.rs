@@ -17,7 +17,7 @@ pub(crate) struct Standing {
 pub(crate) fn standing_at(link: LinkState, reauth: &Reauth, now_ms: u64) -> Standing {
     let held = match reauth {
         Reauth::Resume(credential) => Some(credential),
-        Reauth::Password(_) | Reauth::NeedsUser(_) => None,
+        Reauth::Password(_) | Reauth::Device(_) | Reauth::NeedsUser(_) => None,
     };
     let ended = held.is_some_and(|credential| credential.expired_at(now_ms));
     Standing {

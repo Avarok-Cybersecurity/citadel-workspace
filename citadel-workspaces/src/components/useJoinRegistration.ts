@@ -29,6 +29,7 @@ import { RegisteredAwaitingSignIn } from '@/lib/admission/refusal';
 import { connectAfterRegistration } from './sign-in/connect-after-registration';
 import type { HostedTerms } from './use-hosted-terms';
 import type { RecoveryPhrase } from '@/lib/recovery/secret';
+import { browserAttach, earnOpenerToken } from '@/lib/sessions/attach-session';
 
 /** The required credentials plus the optional profile fields sent after registration. */
 export interface JoinFormData extends SignupProfileFields, SignupConsentFields {
@@ -111,11 +112,7 @@ export function useJoinRegistration(
   const handleInputChange = (e: React.ChangeEvent<HTMLInputElement>): void =>
     setField(e.target.name as Exclude<keyof JoinFormData, 'avatarData' | keyof SignupConsentFields>, e.target.value);
 
-  const handleConnectSuccess = async (
-    data: Record<string, unknown>,
-    resolve: (value: { cid: string }) => void,
-    reject: (reason: Error) => void
-  ): Promise<void> => {
+  const handleConnectSuccess = async (data: Record<string, unknown>, resolve: (value: { cid: string }) => void, reject: (reason: Error) => void): Promise<void> => {
     debugLog('Join', 'ConnectSuccess CID:', (data.cid as bigint | undefined)?.toString());
     try {
       await ConnectionManager.getInstance().handleAuthSuccess({
@@ -124,6 +121,7 @@ export function useJoinRegistration(
         securitySettings: mapSecuritySettings(securitySettings),
         cid: data.cid as bigint,
       });
+      const _earning: Promise<void> = earnOpenerToken(browserAttach, data.cid as bigint, formData.password);
       resolve({ cid: String(data.cid) });
     } catch (err) {
       reject(err instanceof Error ? err : new Error(String(err)));
@@ -197,7 +195,7 @@ export function useJoinRegistration(
       // After, never instead: the account exists whatever happens to these.
       startSignupFollowUps({ ...formData, termsAccepted: terms.required || formData.termsAccepted });
 
-      toast({ title: "Registration Successful", description: "Your account has been registered. Connecting to workspace...", variant: "default" });
+      toast({ title: "Registration successful", description: "Your account has been registered. Connecting to workspace...", variant: "default" });
       setRegisteredCid(response.cid);
       setConnectStatus("ready");
     } catch (error: unknown) {

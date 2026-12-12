@@ -15,6 +15,7 @@ import { toast } from 'sonner';
 import { debugLog } from '@/lib/debug-config';
 import type { PeerPresence } from '@/lib/p2p';
 import type { ChatMessage, HistoryCursor, HistoryPage, StatusProbe, StatusSnapshot } from '@/lib/chat/transport/chat-transport';
+import type { MissingHistory } from '@/lib/chat/transport/missing-history';
 import type { UseP2PMessagesProps, UseP2PMessagesReturn } from './useP2PMessages-types';
 import { mergeMessages, prependMessages } from './useP2PMessages-types';
 import { subscribeToConversationEvents } from './useP2PMessages-subscriptions';
@@ -43,6 +44,7 @@ export function useP2PMessages({
   // A conversation with no one to accept is accepted from the start.
   const [isRegistered, setIsRegistered] = useState<boolean>((): boolean => status?.acceptance?.accepted() ?? true);
   const [older, setOlder] = useState<HistoryCursor | null>(null);
+  const [missing, setMissing] = useState<MissingHistory | null>(null);
   const [isLoadingMore, setIsLoadingMore] = useState(false);
   const [olderPagesError, setOlderPagesError] = useState<string | null>(null);
   /**
@@ -73,7 +75,7 @@ export function useP2PMessages({
           return null;
         });
         if (page !== null && page.messages.length > 0) setMessages((prev: ChatMessage[]): ChatMessage[] => mergeMessages(prev, [...page.messages]));
-        if (page !== null) setOlder(page.older);
+        if (page !== null) { setOlder(page.older); setMissing(page.missing ?? null); }
         // A transport whose history comes over the wire (a node channel) has nothing to mark read
         // until the page is in; reading at mount alone left an opened channel unread.
         if (page !== null && readableNow(activeTabIdRef, pinnedRef)) markRead();
@@ -89,9 +91,18 @@ export function useP2PMessages({
       }
     });
 
+    let current: boolean = true;
+    const onHistoryChanged = (): void => runAsyncSetup(async (): Promise<void> => {
+      const page: HistoryPage = await history.loadLatest();
+      if (!current) return;
+      // What is shown and not stored is gone, but for what arrived since (the transport's `cached`).
+      setMessages(mergeMessages([...page.messages], [...history.cached()]));
+      setOlder(page.older);
+      setMissing(page.missing ?? null);
+    });
     const unsubscribe: () => void = subscribeToConversationEvents({
       transport, activeTabIdRef, pinnedRef, onUnreadMessage,
-      setMessages, setTyping, setIsConnected, setPeerPresence, setIsRegistered,
+      setMessages, setMissing, onHistoryChanged, setTyping, setIsConnected, setPeerPresence, setIsRegistered,
     });
 
     if (status !== null) runAsyncSetup(async (): Promise<void> => { setIsConnected((await status.probe()).connected); });
@@ -108,6 +119,7 @@ export function useP2PMessages({
     const stopWatchingWindow: () => void = markReadWhenInFront(activeTabIdRef, pinnedRef, markRead);
 
     return (): void => {
+      current = false;
       unsubscribe();
       stopWatchingWindow();
       clearTimeout(refreshTimeout);
@@ -130,6 +142,7 @@ export function useP2PMessages({
         });
       }
       setOlder(page.older);
+      setMissing(page.missing ?? null);
     } catch (error) {
       // Shown beside the control: swallowed, "Load older messages" stayed and did nothing.
       setOlderPagesError(`Could not load older messages: ${failureDescription(error, 'please try again.')}`);
@@ -169,7 +182,7 @@ export function useP2PMessages({
   }, [send]);
 
   return {
-    messages, typing, peerPresence, isConnected, isRegistered, isLoadingMore, isLoadingHistory, hasMorePages,
+    messages, missing, typing, peerPresence, isConnected, isRegistered, isLoadingMore, isLoadingHistory, hasMorePages,
     olderPagesError, loadOlderMessages, handleScroll, handleRetryMessage, handleEditMessage, handleDeleteMessage, handleReactMessage,
   };
 }

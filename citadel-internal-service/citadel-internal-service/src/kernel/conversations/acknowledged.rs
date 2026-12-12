@@ -3,6 +3,7 @@
 //! then (kernel/ilm/acks.rs). Nothing here keeps a second record of what is outstanding.
 
 use super::command::{self, Inbound};
+use super::elsewhere::status_change;
 use super::engine::{store, Change, Engine};
 use super::io::ConversationIo;
 use super::kv::KvResult;
@@ -32,11 +33,13 @@ impl Engine {
             let _held = self.lock(cid, peer).await;
             let s = store(io, cid);
             for id in ids {
-                if let Some(m) = s
-                    .set_status(peer, id, MessageStatus::Delivered, None)
-                    .await?
-                {
-                    changed.push(m);
+                let delivered = MessageStatus::Delivered;
+                match s.set_status(peer, id, delivered, None).await? {
+                    Some(m) => changed.push(m),
+                    None => {
+                        let change = status_change(delivered);
+                        s.keep_if_elsewhere(peer, id, change).await?;
+                    }
                 }
             }
         }

@@ -110,8 +110,11 @@ function validatePalette(value: unknown): ThemePalette | null {
     // A theme saved before `controlBorder` existed lacks it. Strict validation would reject the
     // whole theme and silently fall back to the default; derive the edge from the saved colours.
     if (key === 'controlBorder' && value[key] === undefined) continue;
+    // Nor `link`: a palette saved before it existed drew its links in the accent, and keeps that.
+    if (key === 'link' && value[key] === undefined) continue;
     return null;
   }
+  if (!palette.link) palette.link = palette.primaryAccent;
   if (!palette.controlBorder) {
     palette.controlBorder = controlBorderFor(palette.ring, [palette.background, palette.card, palette.surface]);
   }

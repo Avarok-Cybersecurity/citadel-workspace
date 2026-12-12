@@ -9,7 +9,7 @@ function mapStore(initial?: unknown): OnboardingStoreIO & { map: Map<string, unk
   return { map, get: async (k: string): Promise<unknown> => map.get(k), put: async (k: string, v: unknown): Promise<void> => { map.set(k, v); } };
 }
 
-const record: OnboardingRecord = { installDeferred: true, invite: { server: 'acme.example.test' }, handoff: 'done', persistence: 'skipped', notifications: 'subscribed' };
+const record: OnboardingRecord = { installDeferred: true, invite: { server: 'acme.example.test' }, handoff: 'done', persistence: 'skipped' };
 
 describe('the onboarding record', () => {
   it('round-trips', async () => {

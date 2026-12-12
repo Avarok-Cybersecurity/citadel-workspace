@@ -23,6 +23,7 @@ import { isDownloadableState } from '@/lib/revfs/file-states';
 import { RevfsFileState, type RevfsNode } from '@/types/revfs-types';
 import type { RevfsDownloadHistory, RevfsDownloadRecord } from '@/lib/revfs/download-history';
 import { revfsDownloadDetails, type FileDetails } from '@/components/layout/sidebar/file-details';
+import { KEPT_IN_BROWSER, type FileAccess } from '@/lib/received-files/file-access';
 import { downloadCopy, type DownloadCopy } from './download-copy';
 
 export interface DownloadDeps {
@@ -36,6 +37,13 @@ export interface DownloadDeps {
   history: RevfsDownloadHistory;
   showFile: (details: FileDetails) => void;
   now: () => number;
+  /** Whether a path to the saved file means anything to the person. */
+  access: FileAccess;
+}
+
+function whereItWent(savedTo: string, access: FileAccess): string {
+  if (!savedTo) return 'Your agent did not report where it saved it.';
+  return access === 'browser' ? KEPT_IN_BROWSER : `Saved by your agent to ${savedTo}`;
 }
 
 function recordFor(node: RevfsNode, savedTo: string, deps: DownloadDeps): RevfsDownloadRecord {
@@ -58,7 +66,7 @@ export async function downloadVisibly(node: RevfsNode, deps: DownloadDeps): Prom
   }
   const isPeers: boolean = node.fileState === RevfsFileState.Hosted;
   if (!isPeers && !isDownloadableState(node.fileState)) {
-    toast.info(`${node.name} — Info only`);
+    toast.info(`${node.name} cannot be downloaded from here`);
     return;
   }
 
@@ -84,7 +92,7 @@ export async function downloadVisibly(node: RevfsNode, deps: DownloadDeps): Prom
   toast.success(`Downloaded ${node.name}`, {
     id,
     description: [
-      savedTo ? `Saved by your agent to ${savedTo}` : 'Your agent did not report where it saved it.',
+      whereItWent(savedTo, deps.access),
       recorded ? '' : ' It could not be added to your Files list.',
     ].join(''),
     action: { label: 'Show', onClick: (): void => deps.showFile(revfsDownloadDetails(record, deps.myCid).details) },
@@ -92,8 +100,8 @@ export async function downloadVisibly(node: RevfsNode, deps: DownloadDeps): Prom
 }
 
 export function useFileManagerDownload(deps: DownloadDeps): (node: RevfsNode) => void {
-  const { downloadFile, requestShare, myCid, sourceCid, sourceLabel, history, showFile, now } = deps;
+  const { downloadFile, requestShare, myCid, sourceCid, sourceLabel, history, showFile, now, access } = deps;
   return useCallback((node: RevfsNode): void => {
-    void downloadVisibly(node, { downloadFile, requestShare, myCid, sourceCid, sourceLabel, history, showFile, now });
-  }, [downloadFile, requestShare, myCid, sourceCid, sourceLabel, history, showFile, now]);
+    void downloadVisibly(node, { downloadFile, requestShare, myCid, sourceCid, sourceLabel, history, showFile, now, access });
+  }, [downloadFile, requestShare, myCid, sourceCid, sourceLabel, history, showFile, now, access]);
 }

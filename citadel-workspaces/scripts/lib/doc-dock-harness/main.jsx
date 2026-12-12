@@ -42,6 +42,8 @@ import { memoryPicturePlan, memoryPictures } from '@/lib/cdoc/pictures/__tests__
 import { defaultAppearanceSettings } from '@/lib/appearance-settings';
 import { NODE_CHAT_IO } from '../polish-harness/scenarios-node-chat.jsx';
 import { harnessRecentStore } from '../harness-recent-store.js';
+import { harnessTabMemory } from '../harness-tab-memory.js';
+import { paintHarnessLook } from '../harness-look';
 import { SECOND_DOCUMENT } from './recent-fixture.js';
 import { LONG_TOKEN_MESSAGES } from './long-tokens.js';
 import { groupMessagingManager } from '@/lib/group-messaging-manager';
@@ -50,6 +52,8 @@ import { groupMessagingManager } from '@/lib/group-messaging-manager';
 document.documentElement.style.fontSize = `${defaultAppearanceSettings.fontSize}px`;
 const params = new URLSearchParams(location.search);
 if (params.get('theme') === 'dark') document.documentElement.classList.add('dark');
+// The look, as the app paints it: the default unless the URL or the run asks (lib/harness-look.ts).
+paintHarnessLook(params);
 // The app's Lite motion tier, as applyMotionPreference sets it (lib/motion-state.ts).
 if (params.get('motion') === 'lite') document.documentElement.classList.add('lite-motion');
 
@@ -117,24 +121,25 @@ function DocDock() {
   const tabs = useRoomTabs();
   const transport = useMemo(() => createNodeTransport({
     channelId: 'harness-channel', nodeId: 'harness-node', channelName: 'Engine room', self: { cid: 1n, username: 'me', displayName: 'Me' },
-    sendGate: createValueStore('doc-dock-gate', 'allowed'), io: IO, recent: harnessRecentStore, mintLocalId: () => `local-${Date.now()}`, now: Date.now,
+    sendGate: createValueStore('doc-dock-gate', 'allowed'), io: IO, recent: harnessRecentStore, tabMemory: harnessTabMemory, mintLocalId: () => `local-${Date.now()}`, now: Date.now,
     roster: createValueStore('doc-dock-roster', ROSTER), clock: browserClock, opening: OPENING,
   }), []);
   return (
     <div className="flex h-screen min-h-0 bg-background">
       {/* Inline styles: Tailwind scans src/, not this page, so a class only used here is never generated. */}
       {WITH_SIDEBAR && <div aria-hidden="true" style={{ width: '16rem', flexShrink: 0 }} className="border-r border-border bg-muted" data-testid="sidebar-stand-in" />}
-      <div className="min-h-0 min-w-0 flex-1">
-        <div aria-hidden="true" style={{ height: '3.5rem' }} className="border-b border-border bg-muted" data-testid="top-bar-stand-in" />
-        <MemoryRouter><WorkspaceProvider state={STATE}><PermissionsProvider><ConfirmDialogProvider><TooltipProvider>
+      {/* The room fills what the top bar leaves. At the window's whole height below the bar, the page itself scrolled, and WebKit's scrollbar took 8px of the width the dock is decided by. */}
+      <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+        <div aria-hidden="true" style={{ height: '3.5rem', flexShrink: 0 }} className="border-b border-border bg-muted" data-testid="top-bar-stand-in" />
+        <div className="min-h-0 flex-1"><MemoryRouter><WorkspaceProvider state={STATE}><PermissionsProvider><ConfirmDialogProvider><TooltipProvider>
           <OfficeLayout title={ROOM.name} nodeId={ROOM.id} roster={MEMBERS} isEditing={EDITING} onEditToggle={() => {}} canEdit>
             <NodeTabs model={tabs} contentView={<p>The room's page.</p>} chatChannelId={ROOM_ASKED === null ? null : 'harness-channel'} nodeId={ROOM.id} roomName={ROOM.name} currentUserId="me" currentUserName="Me"
               currentUserCid={1n} rules={null} onAdd={() => {}} appPanel={() => (
-                <ChatPane headerCarriesRecent={false} transport={transport} pause={null} header={(status) => <NodeChatHeader roster={ROSTER} typing={[]} rules={null} documentShown={status.documentShown} />}
+                <ChatPane transport={transport} pause={null} header={(status) => <NodeChatHeader roster={ROSTER} typing={[]} rules={null} documentShown={status.documentShown} />}
                   titleBarNote={() => <NodeChatTitleNote roster={ROSTER} typing={[]} />} />
               )} />
           </OfficeLayout>
-        </TooltipProvider></ConfirmDialogProvider></PermissionsProvider></WorkspaceProvider></MemoryRouter>
+        </TooltipProvider></ConfirmDialogProvider></PermissionsProvider></WorkspaceProvider></MemoryRouter></div>
       </div>
     </div>
   );

@@ -12,6 +12,7 @@
  * and shared the same way (node-files).
  */
 import type { RecentStore } from '@/lib/chat/recent/recent-store';
+import type { TabMemoryStore } from '@/lib/chat/tab-memory/tab-memory-store';
 import { conversationKeyOf, type ChatPlace } from '@/lib/chat/recent/chat-place';
 import type { ValueStore } from '@/lib/value-store';
 import type { GroupRestriction } from '@/components/chat/group-restriction';
@@ -24,7 +25,7 @@ import { NO_MESSAGES_YET } from './chat-counterpart';
 import { groupHistory, type GroupHistory } from './group-history';
 import { pendingGroupSends, type PendingSends } from './pending-group-sends';
 import type { NodeChatIO } from './node-chat-io';
-import { nodeReact, nodeReadCursor, nodeReceipts, nodeTyping, type Roster } from './node-signals';
+import { nodeReact, nodeReadCursor, nodeReceipts, nodeSeenBy, nodeTyping, type Roster } from './node-signals';
 import type { ReadCursor } from './node-read-cursor';
 import { nodeFiles } from './node-files';
 import type { OpeningPorts } from '@/components/p2p/chat-document/chat-document-opening';
@@ -49,6 +50,8 @@ export interface NodeTransportParams {
   readonly now: () => number;
   /** Where this account's recently opened documents are kept. */
   readonly recent: RecentStore;
+  /** Where this account's open tabs are kept on this device. */
+  readonly tabMemory: TabMemoryStore;
 }
 
 /**
@@ -136,11 +139,15 @@ export function createNodeTransport(params: NodeTransportParams): ChatTransport 
     conversationKey: conversationKeyOf(place),
     self,
     recent: self === null ? null : params.recent.forChat(self.cid, place),
+    tabMemory: self === null ? null : params.tabMemory.forChat(self.cid, place),
     counterpart: { name: channelName, username: null, greeting: `Start the conversation in ${channelName}. Messages are kept on the workspace server.`, emptyHeading: NO_MESSAGES_YET },
     features: chatFeatures(ports, NODE_FEATURES),
     sendGate: params.sendGate,
     history: history.port,
     ...ports,
+    // The server's message has no field for a card, so one written here has nowhere to go.
+    previews: null,
+    seenBy: self === null ? null : nodeSeenBy(io, self, roster),
     reactorName: (cid: bigint): string => (self !== null && cid === self.cid ? 'You' : peerDisplayName({ cid })),
   };
 }

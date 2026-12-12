@@ -20,6 +20,8 @@ function counting(): { deps: PeerPollDeps; checks: () => number } {
   const deps: PeerPollDeps = {
     check: async (): Promise<void> => { checks++; },
     currentCid: async (): Promise<bigint | null> => OWN,
+    // Never moved away here: these tests are about reconnecting.
+    mayAsk: (): boolean => true,
     activeSessions: async () => ({ ok: true, sessions: [], signedOut: [] }),
     onSessionGone: (): void => undefined,
     onError: (): void => undefined,

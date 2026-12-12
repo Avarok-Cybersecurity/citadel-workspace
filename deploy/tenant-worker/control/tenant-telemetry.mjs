@@ -96,7 +96,7 @@ export class TenantTelemetry {
     const server = await this.io.server();
     const deadline = this.io.nowMs() + NODE_READY_TIMEOUT_MS;
     while (!server.telemetry_ready()) {
-      if (this.io.nowMs() >= deadline) throw new Error(`the node was not ready after ${NODE_READY_TIMEOUT_MS} ms`);
+      if (this.io.nowMs() >= deadline) throw new Error(`the workspace server was not ready after ${NODE_READY_TIMEOUT_MS} ms`);
       await this.io.wait(NODE_READY_POLL_MS);
     }
     return server;

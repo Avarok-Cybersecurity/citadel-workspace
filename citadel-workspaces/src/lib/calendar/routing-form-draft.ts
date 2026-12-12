@@ -54,7 +54,7 @@ export function testValues(test: AnswerTest): string[] {
 function targetError(t: RoutingTarget): string | null {
   if ('member' in t) return t.member.username === '' ? 'Choose a member.' : null;
   if ('team_type' in t) return t.team_type.type_id === '' ? 'Choose a team type.' : null;
-  return t.node.node_id.trim() === '' ? "Enter the node's id." : null;
+  return t.node.node_id.trim() === '' ? "Enter the space's ID." : null;
 }
 
 function conditionError(c: Condition): string | null {

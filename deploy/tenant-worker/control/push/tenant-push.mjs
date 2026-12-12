@@ -99,9 +99,10 @@ export class TenantPush {
    * "Scheduled" (sent at once if due), "NoTarget" (the device never subscribed: nothing can wake
    * it), or "GroupNotPushed".
    *
-   * Group chats are not pushed: their messages do not reach a per-device mailbox yet, so a wake
-   * notice would send the device to fetch nothing. This refusal is deliberate and lifts with the
-   * group mailbox work, not before.
+   * A message in a group is never pushed (owner decision), and this refusal is deliberate. An
+   * invitation to a group may be, since 2026-12-10: its sender's agent deposits the same wake as
+   * for a direct message, as "direct", so nothing here or at the push service can tell them apart
+   * (citadel-multipath server/proto.rs `Conversation`).
    */
   async deposited({ userId, deviceId, conversation, upTo, expiresMs }) {
     if (conversation === "group") return "GroupNotPushed";

@@ -173,7 +173,7 @@ test('message actions are reachable on a touch device', async ({ browser }) => {
         });
         await sidebarToggle.tap();
         await expect(
-            page.getByTestId('tree-search-toggle').or(page.getByTestId('tree-empty')).first(),
+            page.getByRole('tree', { name: 'Workspace hierarchy' }).or(page.getByTestId('tree-empty')).first(),
             'the tree should be on screen once the sidebar is open',
         ).toBeVisible({ timeout: 30_000 });
 

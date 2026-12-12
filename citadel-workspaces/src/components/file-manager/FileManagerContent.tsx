@@ -13,7 +13,8 @@ import { ConnectingScreen, LoadingScreen, ErrorScreen, UnknownPeerScreen } from 
 import { fileManagerScreen, type FileManagerScreen } from "./file-manager-screen";
 import { uploadAvailability } from "./upload-refusal";
 import { FileManagerTopBar } from './FileManagerTopBar';
-import { FileManagerAddressBar } from './FileManagerAddressBar';
+import { FolderBar } from './FolderBar';
+import type { TransfersControl } from './TransfersCount';
 import { FileManagerBrowser } from './FileManagerBrowser';
 import { FileManagerModals } from './FileManagerModals';
 import { TransfersPanel } from './TransfersPanel';
@@ -93,6 +94,8 @@ export const FileManagerContent: () => JSX.Element = (): JSX.Element => {
     </>
   );
 
+  const transfers: TransfersControl = { active: v.transfers.active, open: v.transfersOpen, onToggle: () => v.setTransfersOpen(!v.transfersOpen) };
+
   return (
     <div className="flex h-full min-w-0 flex-col bg-background">
       <FileManagerTopBar
@@ -103,14 +106,15 @@ export const FileManagerContent: () => JSX.Element = (): JSX.Element => {
           onNewFolder: () => v.actions.newFolder(fm.currentPath), onUpload: () => v.actions.upload(fm.currentPath),
           upload: uploadAvailability(fm.currentPath, fm.storageOffer),
         }}
-        transfers={{ active: v.transfers.active, open: v.transfersOpen, onToggle: () => v.setTransfersOpen(!v.transfersOpen) }}
+        transfers={transfers}
       />
       {browsing && !recent && opened === null && (
-        <FileManagerAddressBar
-          tree={fm.tree} path={fm.currentPath} onOpenFolder={fm.place.openFolder} back={fm.place.back} up={fm.place.up}
+        <FolderBar
+          tree={fm.tree} path={fm.currentPath} storageName={fm.storageLabel} onOpenFolder={fm.place.openFolder} back={fm.place.back} up={fm.place.up}
           countLabel={folder ? itemCountLabel(folder.children ?? []) : null}
           sortField={fm.sortField} sortDirection={fm.sortDirection} onSortChange={fm.handleSortChange}
           view={v.view} onViewChange={v.setView} onRefresh={v.actions.refresh} refreshLabel={refreshLabel(fm.storageMode)}
+          filter={folder && { text: fm.filterText, onChange: fm.setFilterText }} transfers={transfers}
         />
       )}
       <div className="flex min-h-0 flex-1 flex-col">

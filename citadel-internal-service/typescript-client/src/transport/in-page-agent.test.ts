@@ -13,6 +13,7 @@ const writableOpfs = {
     getDirectory: async () => ({
         getFileHandle: async () => ({ createWritable: async () => ({ close: async () => {} }) }),
         removeEntry: async () => {},
+        getDirectoryHandle: async () => ({}),
     }),
 };
 const noWorker = (): WorkerLike => { throw new Error('not started in these tests'); };

@@ -106,7 +106,7 @@ async function verifyGroupChatView(page: Page): Promise<{
   console.log('\n=== Verifying GroupChatView ===');
 
   const composer = await isVisibleWithin(
-    page.getByPlaceholder('Type a message...').first(),
+    page.getByPlaceholder(/^Message [^—]*$/).first(),
     10000
   );
   console.log(`  Message composer visible: ${composer}`);

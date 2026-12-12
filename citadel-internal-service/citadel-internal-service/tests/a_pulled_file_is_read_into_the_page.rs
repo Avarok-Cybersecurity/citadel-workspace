@@ -75,6 +75,7 @@ async fn read_chunk(
         virtual_directory: path.to_path_buf(),
         offset,
         max_len,
+        object_id: None,
     })
     .unwrap();
     loop {

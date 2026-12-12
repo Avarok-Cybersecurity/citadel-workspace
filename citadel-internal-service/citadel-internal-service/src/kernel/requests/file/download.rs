@@ -83,6 +83,7 @@ pub async fn handle<T: IOInterface + Sync, R: Ratchet>(
         file: PulledKey {
             peer_cid,
             virtual_directory: virtual_directory.clone(),
+            transfer: None,
         },
         revfs: PullUse {
             token,

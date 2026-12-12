@@ -1,0 +1,18 @@
+{
+  "steps": [
+    {"open": "${ORIGIN}/?s=${SCENARIO}&theme=${THEME}"},
+    {"waitFor": "${BOX}", "timeout": 40},
+    {"rotate": "landscape"},
+    {"wait": 1},
+    {"frames": ["${BOX}", "Send message", "${NAME}"], "name": "before"},
+    {"shot": "landscape-1-before"},
+    {"tap": "${BOX}"},
+    {"keyboard": "shown"},
+    {"frames": ["${BOX}", "Send message"], "name": "keyboard up", "clearOfKeyboard": ["${BOX}", "Send message"], "gone": ["Notifications", "${NAME}", "${AWAY}", "${AWAY2}"]},
+    {"shot": "landscape-2-typing"},
+    {"keyboard": "hide"},
+    {"frames": ["${BOX}", "Send message", "${NAME}", "Notifications"], "name": "keyboard gone", "sameAs": "before"},
+    {"shot": "landscape-3-closed"},
+    {"rotate": "portrait"}
+  ]
+}

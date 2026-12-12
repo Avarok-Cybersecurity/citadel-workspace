@@ -9,32 +9,34 @@
 //! when it has one, and an orphan can still be reclaimed proof-free through
 //! `ClaimSession`, exactly as before. The proof is either:
 //!
-//! * the password, checked the way the live branch of `Connect` checks it:
-//!   `credential_fingerprint::derive` against the fingerprint recorded when the
-//!   session was opened. A success mints an attach token.
+//! * what the account's sign-in asks for -- its password, and a security key where its policy
+//!   asks for one -- judged by kernel/sign_in/proof.rs. A success mints an attach token.
 //! * a token an earlier password attach to this same session minted
 //!   (kernel/attach_tokens.rs), so a browser that has joined once is not asked
 //!   again while the session lives.
 //!
 //! A failed proof changes nothing.
 
-use crate::kernel::credential_fingerprint;
+use crate::kernel::pending_requests;
 use crate::kernel::requests::connection_management::{live_owner, refusal};
 use crate::kernel::requests::connection_management_auth::SessionOwner;
 use crate::kernel::requests::HandledRequestResult;
 use crate::kernel::session_route::announce_roles;
+use crate::kernel::sign_in::proof::{Presented, Verdict, KEY_NEEDED};
 use crate::kernel::CitadelWorkspaceService;
 use citadel_internal_service_connector::io_interface::IOInterface;
 use citadel_internal_service_types::{
     AttachProof, InternalServiceResponse, SessionAttached, SessionRole,
 };
-use citadel_sdk::logging::{info, warn};
+use citadel_sdk::logging::info;
 use citadel_sdk::prelude::Ratchet;
 use uuid::Uuid;
 
 /// Distinct, so a UI holding a stale token knows to drop it and ask for the
-/// password, while a wrong password is reported as one.
-pub(crate) const WRONG_PASSWORD: &str = "The password does not match this session";
+/// password, while a wrong password is reported as one. (Agents before this one said "does not
+/// match this session", also of a password they had no way to check.)
+pub(crate) const NOT_ACCEPTED: &str = "The server did not accept that sign-in. Check the \
+     password; after several wrong tries, wait a minute before the next";
 pub(crate) const TOKEN_REFUSED: &str = "This browser's session token is not valid any more";
 
 pub(super) async fn attach_session<T: IOInterface + Sync, R: Ratchet>(
@@ -43,6 +45,7 @@ pub(super) async fn attach_session<T: IOInterface + Sync, R: Ratchet>(
     request_id: Uuid,
     session_cid: u64,
     proof: AttachProof,
+    security_key: bool,
 ) -> Option<HandledRequestResult> {
     let not_found = || {
         refusal(
@@ -52,21 +55,30 @@ pub(super) async fn attach_session<T: IOInterface + Sync, R: Ratchet>(
             format!("Session {session_cid} not found"),
         )
     };
-    let Some(username) = this
-        .server_connection_map
-        .read()
-        .get(&session_cid)
-        .map(|conn| conn.username.clone())
-    else {
-        return Some(not_found());
-    };
-
-    // Derived with no lock held: it awaits the account manager.
-    let presented = match &proof {
-        AttachProof::Password(password) => Presented::Fingerprint(
-            credential_fingerprint::derive(this.remote(), &username, password.clone()).await,
-        ),
-        AttachProof::Token(token) => Presented::Token(token.clone()),
+    // Judged with no lock held: the server may be asked, and it may ask for a key.
+    let token = match proof {
+        AttachProof::Token(token) => Some(token),
+        AttachProof::Password(password) => {
+            let presented = Presented {
+                // A window with only a key to offer sends an empty password.
+                password: (!password.as_ref().is_empty()).then_some(password),
+                security_key,
+            };
+            let refuse = match this
+                .judge(session_cid, conn_id, request_id, presented)
+                .await
+            {
+                None => return Some(not_found()),
+                Some(Verdict::Proven) => None,
+                Some(Verdict::Refused) => Some(NOT_ACCEPTED.to_string()),
+                Some(Verdict::KeyNeeded) => Some(KEY_NEEDED.to_string()),
+                Some(Verdict::Unchecked(why)) => Some(why),
+            };
+            if let Some(error) = refuse {
+                return Some(refusal(session_cid, request_id, conn_id, error));
+            }
+            None
+        }
     };
 
     let (subscribers, token, displaced) = {
@@ -75,34 +87,19 @@ pub(super) async fn attach_session<T: IOInterface + Sync, R: Ratchet>(
         let Some(conn) = map.get_mut(&session_cid) else {
             return Some(not_found());
         };
-        let proven = match &presented {
-            Presented::Fingerprint(fingerprint) => credential_fingerprint::matches(
-                conn.credential_fingerprint.as_ref(),
-                fingerprint.as_ref(),
-            ),
-            Presented::Token(token) => conn.attach_tokens.admits(token),
-        };
-        if !proven {
-            let error = match presented {
-                Presented::Fingerprint(_) => WRONG_PASSWORD,
-                Presented::Token(_) => TOKEN_REFUSED,
-            };
-            warn!(target: "citadel", "AttachSession REFUSED for session {session_cid} from connection {conn_id}: no valid proof");
-            return Some(refusal(session_cid, request_id, conn_id, error.to_string()));
-        }
-        let token = match presented {
-            Presented::Fingerprint(_) => match conn.attach_tokens.mint() {
+        let token = match token {
+            Some(token) if conn.attach_tokens.admits(&token) => token,
+            Some(_) => {
+                let error = TOKEN_REFUSED.to_string();
+                return Some(refusal(session_cid, request_id, conn_id, error));
+            }
+            None => match conn.attach_tokens.mint() {
                 Some(token) => token,
                 None => {
-                    return Some(refusal(
-                        session_cid,
-                        request_id,
-                        conn_id,
-                        "The agent could not create a session token".to_string(),
-                    ))
+                    let error = "The agent could not create a session token".to_string();
+                    return Some(refusal(session_cid, request_id, conn_id, error));
                 }
             },
-            Presented::Token(token) => token,
         };
         let subscribers = conn.subscribers.clone();
         // Nobody live holds it: the caller takes it, as a claim would. Otherwise
@@ -128,6 +125,7 @@ pub(super) async fn attach_session<T: IOInterface + Sync, R: Ratchet>(
         );
     }
     this.host_ilm_for(session_cid).await;
+    pending_requests::tell(this, session_cid, conn_id);
     let role = if subscribers.primary() == Some(conn_id) {
         SessionRole::Primary
     } else {
@@ -144,9 +142,4 @@ pub(super) async fn attach_session<T: IOInterface + Sync, R: Ratchet>(
         }),
         uuid: conn_id,
     })
-}
-
-enum Presented {
-    Fingerprint(Option<Vec<u8>>),
-    Token(Vec<u8>),
 }

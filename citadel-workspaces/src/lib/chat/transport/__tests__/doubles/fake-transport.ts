@@ -6,8 +6,11 @@
  * carrier is replaced. Tests pass the ports they want present; an absent port is null, exactly as
  * an adapter without that capability would build it, and `features` is derived the same way.
  */
+import type { SeenByPort } from '@/lib/chat/seen-by/seen-by-store';
 import { createValueStore } from '@/lib/value-store';
 import type { GroupRestriction } from '@/components/chat/group-restriction';
+import type { LinkPreviewPort } from '@/lib/chat/link-card/link-preview-port';
+import type { TabMemoryPort } from '@/lib/chat/tab-memory/tab-memory-store';
 import { chatFeatures, type StatedFeatures } from '../../features';
 import type {
   ChatKind, ChatMessage, ChatSelf, ChatTransport, DocumentInvitation, DocumentPort, FileOpening, FilePort, FileSendReceipt,
@@ -37,6 +40,12 @@ export interface FakeOptions {
   readonly sendGate: GroupRestriction;
   /** Whether a text send records its bubble before resolving. */
   readonly recordsOnSend: boolean;
+  /** Makes link cards; a transport without one sends none. */
+  readonly previews?: LinkPreviewPort;
+  /** Where the pane keeps its open tabs; none kept without one. */
+  readonly tabMemory?: TabMemoryPort;
+  /** A seen-by store over a fake source, for the pane's seen-by rows; none by default (a direct chat has none). */
+  readonly seenBy?: SeenByPort | null;
 }
 
 export function fakeTransport(options: FakeOptions): { transport: ChatTransport; recorded: Recorded } {
@@ -59,6 +68,7 @@ export function fakeTransport(options: FakeOptions): { transport: ChatTransport;
   const files: FilePort | null = !options.ports.files ? null : {
     modes: ['server'],
     destination: 'Stored on the workspace server.',
+    endToEnd: false,
     dialogKey: '2',
     send: async (file: File): Promise<FileSendReceipt> => { call(`files.send:${file.name}`); return { outcome: 'offered' }; },
     accept: async (id: string): Promise<void> => call(`files.accept:${id}`),
@@ -92,6 +102,7 @@ export function fakeTransport(options: FakeOptions): { transport: ChatTransport;
     self: options.self,
     // The pane tests here are about sending and reading; the Recent menu has its own (recent-menu tests).
     recent: null,
+    tabMemory: options.tabMemory ?? null,
     counterpart: { name: options.counterpart, username: null, greeting: `Be the first to write in ${options.counterpart}.`, emptyHeading: 'No messages yet' },
     features: chatFeatures(ports, options.stated),
     sendGate: createValueStore<GroupRestriction>('fake-send-gate', options.sendGate),
@@ -105,6 +116,8 @@ export function fakeTransport(options: FakeOptions): { transport: ChatTransport;
       clearNotices: (): void => call('history.clearNotices'),
     },
     ...ports,
+    previews: options.previews ?? null,
+    seenBy: options.seenBy ?? null,
     reactorName: (cid: bigint): string => (cid === options.self?.cid ? 'You' : `member ${cid.toString()}`),
   };
   return {

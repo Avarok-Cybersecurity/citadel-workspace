@@ -62,6 +62,24 @@ impl<R: Ratchet + Send + Sync + 'static> BackendTransactionManager<R> {
         self.backend_save(&key, &cursors).await
     }
 
+    /// Removes `member`'s cursor in `group_id`; whether there was one.
+    pub async fn remove_group_read_cursor(
+        &self,
+        group_id: &str,
+        member: &str,
+    ) -> Result<bool, NetworkError> {
+        let lock = self.group_lock(group_id);
+        let _guard = lock.lock().await;
+        let key = read_cursors_key(group_id);
+        let mut cursors: BTreeMap<String, String> =
+            self.backend_get(&key).await?.unwrap_or_default();
+        if cursors.remove(member).is_none() {
+            return Ok(false);
+        }
+        self.backend_save(&key, &cursors).await?;
+        Ok(true)
+    }
+
     /// Every member's cursor in `group_id`, ordered by member.
     pub async fn group_read_cursors(
         &self,

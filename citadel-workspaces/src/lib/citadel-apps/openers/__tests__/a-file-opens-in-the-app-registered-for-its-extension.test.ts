@@ -18,7 +18,7 @@ describe('which apps open a file', () => {
   it('is none for an extension no app claims, so the file downloads, saying why', () => {
     const none: OpenersOf<App> = openersFor('photo.xyz', [DOCS, PAD], null);
     expect(none.apps).toEqual([]);
-    expect(activationOf(none)).toEqual({ kind: 'download', notice: 'Downloading instead — no app here opens .xyz files' });
+    expect(activationOf(none)).toEqual({ kind: 'download', notice: 'Downloading instead: no app here opens .xyz files' });
   });
 
   it('is the one app that claims it, which activation opens', () => {
@@ -42,7 +42,7 @@ describe('which apps open a file', () => {
   it('has none for a name without an extension or a dotfile, and says so', () => {
     expect(openersFor('README', [DOCS], null).apps).toEqual([]);
     expect(openersFor('.md', [DOCS], null).apps).toEqual([]);
-    expect(activationOf(openersFor('README', [DOCS], null))).toEqual({ kind: 'download', notice: 'Downloading instead — no app here opens files without an extension' });
+    expect(activationOf(openersFor('README', [DOCS], null))).toEqual({ kind: 'download', notice: 'Downloading instead: no app here opens files without an extension' });
   });
 
   it('reads only the last part of a multi-dot name', () => {

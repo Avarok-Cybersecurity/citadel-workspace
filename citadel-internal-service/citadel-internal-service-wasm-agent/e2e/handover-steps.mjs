@@ -54,16 +54,29 @@ export async function signedInAgain(who, ms) {
     await who.page.evaluate(() => window.e2e.forget('ConnectionManagementSuccess'));
 }
 
-/** `from` connects to `to` again (P2P links do not move with a session), then they message. */
-export async function message(from, to, text, ms) {
+/** `from` connects to `to` again: P2P links do not move with a session. */
+export async function reconnected(from, to, ms) {
     await act(from.page, `() => ({ PeerConnect: { request_id: crypto.randomUUID(), cid: ${from.cid}n, peer_cid: ${to.cid}n, udp_mode: 'Disabled',
         session_security_settings: ${JSON.stringify(SECURITY)}, peer_session_password: null, turn: null } })`);
-    await waitFor(to.page, ['PeerConnectNotification'], ms);
-    await to.page.evaluate(() => window.e2e.forget('PeerConnectNotification'));
-    await act(to.page, `() => ({ PeerConnectAccept: { request_id: crypto.randomUUID(), cid: ${to.cid}n, peer_cid: ${from.cid}n, accept: true,
-        udp_mode: 'Disabled', session_security_settings: ${JSON.stringify(SECURITY)}, peer_session_password: null, turn: null } })`);
-    expect(await waitFor(from.page, ['PeerConnectSuccess', 'PeerConnectFailure'], ms), 'PeerConnectSuccess', from.name, 'PeerConnect');
-    await from.page.evaluate(() => window.e2e.forget('PeerConnectSuccess'));
+    // An agent that signed in again by itself may have connected to the peer before this asked:
+    // then it answers at once, and the other side is not asked.
+    const asked = waitFor(to.page, ['PeerConnectNotification'], ms).then(() => true);
+    asked.catch(() => undefined);
+    const connected = waitFor(from.page, ['PeerConnectSuccess', 'PeerConnectFailure'], ms).then(() => false);
+    connected.catch(() => undefined);
+    if (await Promise.race([asked, connected])) {
+        await to.page.evaluate(() => window.e2e.forget('PeerConnectNotification'));
+        await act(to.page, `() => ({ PeerConnectAccept: { request_id: crypto.randomUUID(), cid: ${to.cid}n, peer_cid: ${from.cid}n, accept: true,
+            udp_mode: 'Disabled', session_security_settings: ${JSON.stringify(SECURITY)}, peer_session_password: null, turn: null } })`);
+    }
+    const answer = await waitFor(from.page, ['PeerConnectSuccess', 'PeerConnectFailure'], ms);
+    if (!answer.PeerConnectFailure?.message.startsWith('Already connected')) expect(answer, 'PeerConnectSuccess', from.name, 'PeerConnect');
+    for (const kind of ['PeerConnectSuccess', 'PeerConnectFailure']) await from.page.evaluate((k) => window.e2e.forget(k), kind);
+}
+
+/** `from` connects to `to` again, then they message. */
+export async function message(from, to, text, ms) {
+    await reconnected(from, to, ms);
     for (const [a, b, t] of [[from, to, text], [to, from, `${text} (reply)`]]) {
         await act(a.page, `() => ({ Message: { request_id: crypto.randomUUID(), cid: ${a.cid}n, peer_cid: ${b.cid}n,
             message: Array.from(new TextEncoder().encode(${JSON.stringify(t)})), security_level: 'Standard' } })`);

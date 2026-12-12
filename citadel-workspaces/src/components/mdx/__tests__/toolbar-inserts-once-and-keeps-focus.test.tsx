@@ -1,7 +1,7 @@
 /**
  * Each toolbar button inserts its markup once, and leaves the caret in the editor.
  *
- * Measured live (admin-lab, office page): with nothing selected, Bullet List inserted
+ * Measured live (admin-lab, office page): with nothing selected, Bullet list inserted
  * "- - ", Link inserted "[Link text](url)" twice -- formatText's suffix defaulted to the
  * prefix, which is right for **bold** and wrong for anything that only prefixes -- and
  * Heading left focus on its button, so the next keystrokes went nowhere.
@@ -29,8 +29,8 @@ function press(label: string, initial: string, caret: number): string[] {
 
 describe('the MDX toolbar with nothing selected', () => {
   it.each([
-    ['Bullet List', 'x', 1, 'x- '],
-    ['Numbered List', 'x', 1, 'x1. '],
+    ['Bullet list', 'x', 1, 'x- '],
+    ['Numbered list', 'x', 1, 'x1. '],
     ['Blockquote', 'x', 1, 'x> '],
     ['Link', 'x', 1, 'x[Link text](url)'],
     ['Bold', 'x', 1, 'x****'],

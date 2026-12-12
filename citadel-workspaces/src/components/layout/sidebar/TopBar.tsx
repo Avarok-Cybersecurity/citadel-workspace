@@ -1,4 +1,4 @@
-import { Menu, LogOut, ArrowLeft, Download } from "lucide-react";
+import { Menu, LogOut, Download, SlidersHorizontal } from "lucide-react";
 import { useOwnStanding } from './use-persist-own-standing';
 import { Button } from "@/components/ui/button";
 import { useSidebar } from "@/components/ui/sidebar";
@@ -6,6 +6,8 @@ import { useIsMobile } from "@/hooks/use-mobile";
 import { CitadelLogo } from '@/components/brand/CitadelLogo';
 import { BRAND_NAME } from '@/components/brand/artwork/brand-rules.generated';
 import { WorkspaceSwitcher } from "./WorkspaceSwitcher";
+import { AdminMenuRows } from "./AdminMenuRows";
+import { TopBarSearch } from "@/components/search/TopBarSearch";
 import { useInstallAction } from "@/components/pwa/use-install-action";
 import {
   DropdownMenu,
@@ -16,24 +18,20 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
-
 import NotificationCenter from "@/components/notification/NotificationCenter";
 import { useWorkspace } from '@/contexts/WorkspaceContext';
-import { SettingsModal } from "@/components/SettingsModal";
-import type { SettingsTab } from "@/lib/settings-request";
+import { requestSettings } from "@/lib/settings-request";
+import { settingsPath, type SettingsSection } from "@/lib/settings/sections";
+import { useGuardedNavigate, type GuardedNavigate } from "@/hooks/use-guarded-navigate";
 import { useSettingsRequests } from "@/hooks/use-settings-requests";
-import { openAppsModal } from "@/lib/citadel-apps/apps-modal-store";
 import { getUserInitials } from "@/lib/workspace-metadata-service";
 import { LeaderIndicator } from "@/components/ui/leader-indicator";
 import { DevModeOnly } from "@/components/DevModeOnly";
 import { TopBarAgentDownloadChip } from "@/components/agent-setup/TopBarAgentDownloadChip";
 import { useSelfName, type SelfName } from "@/hooks/use-self-name";
-import { useState } from "react";
-import { ExitConfirmModal } from "@/components/ExitConfirmModal";
-import { ProfileModal } from "@/components/settings/ProfileModal";
 import { DisconnectLoadingModal } from "@/components/LoadingModal";
 import { ReportABugMenuItem } from "@/components/bug-report/ReportABugMenuItem";
-import { cn } from "@/lib/utils";
+import { ThemeToggleMenuItem } from "@/components/theme/ThemeToggleMenuItem";
 import { useSessionExit } from './use-session-exit';
 
 interface TopBarProps {
@@ -50,15 +48,14 @@ export const TopBar = ({ currentWorkspace }: TopBarProps): JSX.Element => {
   const { toggleSidebar } = useSidebar();
   const isMobile: boolean = useIsMobile();
   const { state } = useWorkspace();
-  const [showExitConfirm, setShowExitConfirm] = useState(false);
-  const [showProfileModal, setShowProfileModal] = useState(false);
-  const [showSettingsModal, setShowSettingsModal] = useState(false);
-  // A native notice's "settings" link opens them at Privacy; requestSettings(tab) at that tab.
-  const [settingsTab, setSettingsTab] = useState<SettingsTab>('general');
-  useSettingsRequests((tab: SettingsTab): void => { setSettingsTab(tab); setShowSettingsModal(true); });
+  // Settings is a page. Whoever asks for a section (a native notice's "settings" link at Privacy,
+  // requestSettings(section) from anywhere, this bar's own menu) is taken to it, after the
+  // open document has been asked about.
+  const navigate: GuardedNavigate = useGuardedNavigate();
+  useSettingsRequests((section: SettingsSection): void => { void navigate(settingsPath(section, true)); });
   const {
     showDisconnectModal, disconnectStatus, disconnectError, handleRetrySignOut,
-    handleExit, handleSignOut, handleDisconnectComplete,
+    handleSignOut, handleDisconnectComplete,
   } = useSessionExit();
 
   // Get workspace name from context or fallback to prop
@@ -72,14 +69,14 @@ export const TopBar = ({ currentWorkspace }: TopBarProps): JSX.Element => {
   const avatarUrl: string | undefined = state.currentUser?.avatarUrl;
 
   // ManageRoles: an administrator is someone who manages people's roles. A known yes only,
-  // since the ring claims it (see confirms).
+  // since its name claims it (see confirms).
   const isAdmin: boolean = useOwnStanding();
 
   return (
     // <header>, not a div: this is the app's banner, and it completes the
     // landmark set alongside <nav> and <main> in AppLayout. Without it a screen
     // reader has no way to jump to the workspace switcher or the user menu.
-    <header className="fixed top-[var(--app-top,0px)] left-0 right-0 h-14 bg-background border-b border-border flex items-center justify-between pr-4 z-50">
+    <header data-surface="topbar" data-while-typing="away" className="fixed top-[var(--app-top,0px)] left-0 right-0 h-14 bg-background border-b border-border flex items-center justify-between px-[6px] md:px-[12px] z-50 md:grid md:grid-cols-[minmax(0,1fr)_minmax(0,420px)_minmax(0,1fr)] md:gap-3">
       {/*
         min-w-0 so this group can shrink. Flex children default to
         min-width:auto, meaning they refuse to go narrower than their content —
@@ -104,7 +101,7 @@ export const TopBar = ({ currentWorkspace }: TopBarProps): JSX.Element => {
           // at 375px this one was squeezed to 16px wide — a 40px-tall sliver.
           // On a phone this is THE control that opens navigation, so it is the
           // last thing that should give way.
-          className="shrink-0 text-foreground hover:bg-primary-accent/15 hover:text-foreground mr-4"
+          className="shrink-0 text-foreground hover:bg-foreground/5 hover:text-foreground md:mr-[6px]"
           onClick={toggleSidebar}
           aria-label={isMobile ? 'Toggle navigation menu' : 'Toggle sidebar'}
           title={isMobile ? 'Toggle navigation menu' : 'Toggle sidebar'}
@@ -114,13 +111,13 @@ export const TopBar = ({ currentWorkspace }: TopBarProps): JSX.Element => {
         </Button>
         {/* The PRODUCT mark; the switcher beside it names the WORKSPACE, which an
             admin can call anything. Mark alone, at 26px (so the compact cut): the bar
-            has no room for a lockup beside the switcher. Hidden below `sm` for width. */}
-        <CitadelLogo variant="mark" height={26} className="mr-1 hidden shrink-0 sm:inline-flex" />
-        <WorkspaceSwitcher workspaceName={workspaceName} />
+            has no room for a lockup beside the switcher. Hidden on a phone, whose room is the name's. */}
+        <CitadelLogo variant="mark" height={26} className="mr-[4px] hidden shrink-0 md:inline-flex" />
+        <WorkspaceSwitcher workspaceName={workspaceName} adminRows={<AdminMenuRows />} />
       </div>
-      {/* shrink-0: these controls are the way out of the app and must never be
-          what gives way when space runs short. */}
-      <div className="flex items-center space-x-2 flex-shrink-0">
+      {/* Search is the middle of three columns from md (centred on the window). shrink-0: the way out never gives way. */}
+      <TopBarSearch />
+      <div className="flex shrink-0 items-center md:justify-end md:gap-[8px]">
         {/* Internal multi-tab state: shown only with Settings -> Advanced -> Dev mode on. */}
         <DevModeOnly><LeaderIndicator /></DevModeOnly><TopBarAgentDownloadChip />
         <NotificationCenter />
@@ -137,13 +134,10 @@ export const TopBar = ({ currentWorkspace }: TopBarProps): JSX.Element => {
               size="icon"
               className="p-0 hover:bg-primary-accent/15"
               aria-label={isAdmin ? `Account menu for ${username} (workspace administrator)` : `Account menu for ${username}`}
-              title={isAdmin ? "Workspace Administrator" : undefined}
+              title={isAdmin ? "Workspace administrator" : undefined}
               data-testid="user-avatar-button"
             >
-              <Avatar className={cn(
-                "h-8 w-8",
-                isAdmin && "ring-2 ring-warning ring-offset-1 ring-offset-background"
-              )}>
+              <Avatar className="h-[34px] w-[34px] border border-border">
                 {/* NOT decorative. This avatar is the entire content of the
                     account-menu button, and Radix unmounts the initials
                     fallback once a real picture loads — so setting a profile
@@ -159,27 +153,16 @@ export const TopBar = ({ currentWorkspace }: TopBarProps): JSX.Element => {
           <DropdownMenuContent align="end" className="w-56 bg-background text-foreground border-border shadow-xl shadow-black/40 max-md:[&_[role=menuitem]]:min-h-[44px]">
             <DropdownMenuLabel className="text-foreground/80 text-xs font-normal">{name}</DropdownMenuLabel>
             <DropdownMenuSeparator className="bg-border" />
+            {/* Profile and Apps are sections of Settings; one row leads to all of it. Every row has an icon. */}
             <DropdownMenuItem
-              className="text-foreground cursor-pointer focus:bg-primary-accent/15 focus:text-foreground"
-              onClick={() => setShowProfileModal(true)}
-              data-testid="account-menu-profile"
-            >
-              Profile
-            </DropdownMenuItem>
-            <DropdownMenuItem
-              className="text-foreground cursor-pointer focus:bg-primary-accent/15 focus:text-foreground"
-              onClick={() => setShowSettingsModal(true)}
+              className="text-foreground cursor-pointer gap-2 focus:bg-primary-accent/15 focus:text-foreground"
+              onSelect={(): void => requestSettings('profile')}
               data-testid="account-menu-settings"
             >
+              <SlidersHorizontal className="h-4 w-4" aria-hidden="true" />
               Settings
             </DropdownMenuItem>
-            <DropdownMenuItem
-              className="text-foreground cursor-pointer focus:bg-primary-accent/15 focus:text-foreground"
-              onClick={() => openAppsModal({ kind: 'browse' })}
-              data-testid="account-menu-apps"
-            >
-              Apps
-            </DropdownMenuItem>
+            <ThemeToggleMenuItem />
             <ReportABugMenuItem />
             {canInstall && (
               <DropdownMenuItem
@@ -188,44 +171,21 @@ export const TopBar = ({ currentWorkspace }: TopBarProps): JSX.Element => {
                 data-testid="account-menu-install"
               >
                 <Download className="h-4 w-4" aria-hidden="true" />
-                Install app
+                Install the app
               </DropdownMenuItem>
             )}
             <DropdownMenuSeparator className="bg-border" />
-            <DropdownMenuItem
-              className="text-muted-foreground cursor-pointer gap-2 focus:bg-primary-accent/15 focus:text-foreground"
-              onClick={() => setShowExitConfirm(true)}
-              data-testid="account-menu-exit"
-            >
-              <ArrowLeft className="h-4 w-4" />
-              Exit to Landing
-            </DropdownMenuItem>
             <DropdownMenuItem
               className="text-destructive-emphasis cursor-pointer gap-2 focus:bg-destructive/10 focus:text-destructive-emphasis"
               onClick={handleSignOut}
               data-testid="account-menu-signout"
             >
               <LogOut className="h-4 w-4" />
-              Sign Out
+              Sign out
             </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
       </div>
-
-      {/* Exit confirmation modal */}
-      <ExitConfirmModal
-        open={showExitConfirm}
-        onOpenChange={setShowExitConfirm}
-        onConfirm={() => void handleExit()}
-        userName={name}
-        workspaceName={workspaceName}
-      />
-
-      {/* Profile settings modal */}
-      <ProfileModal
-        open={showProfileModal}
-        onOpenChange={setShowProfileModal}
-      />
 
       {/* Disconnect loading modal */}
       <DisconnectLoadingModal
@@ -236,13 +196,6 @@ export const TopBar = ({ currentWorkspace }: TopBarProps): JSX.Element => {
         onComplete={handleDisconnectComplete}
         onCancel={handleDisconnectComplete}
         onRetry={() => void handleRetrySignOut()}
-      />
-
-      {/* Settings modal */}
-      <SettingsModal
-        open={showSettingsModal}
-        onOpenChange={setShowSettingsModal}
-        tab={settingsTab}
       />
     </header>
   );

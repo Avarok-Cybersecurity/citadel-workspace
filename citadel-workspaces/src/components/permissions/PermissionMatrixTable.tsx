@@ -87,7 +87,7 @@ export function PermissionMatrixTable({ allPermissions, roles, cell, lockOf, onT
       <table className="w-full border-collapse">
         <thead className="sticky top-0 z-10 bg-background">
           <tr>
-            <th scope="col" className={`sticky left-0 z-20 bg-background text-left text-xs font-semibold tracking-wider uppercase text-muted-foreground px-3 sm:px-6 py-3 ${PERMISSION_COLUMN} border-b border-border`}>
+            <th scope="col" className={`sticky left-0 z-20 bg-background text-left text-xs font-semibold text-muted-foreground px-3 sm:px-6 py-3 ${PERMISSION_COLUMN} border-b border-border`}>
               Permission
             </th>
             {roles.map((role: RoleDefinition) => {
@@ -115,7 +115,7 @@ export function PermissionMatrixTable({ allPermissions, roles, cell, lockOf, onT
             <React.Fragment key={category}>
               <tr>
                 <td colSpan={roles.length + 1} className="sticky left-0 bg-background px-3 sm:px-6 pt-4 pb-1.5">
-                  <span className="text-xs font-semibold tracking-wider uppercase text-primary-accent">{category}</span>
+                  <span className="text-xs font-semibold text-primary-accent">{category}</span>
                 </td>
               </tr>
               {permissions.map((permission: PermissionDefinition) => (

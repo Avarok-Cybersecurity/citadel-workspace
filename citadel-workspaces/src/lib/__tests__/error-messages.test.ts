@@ -5,7 +5,7 @@ describe('the most common failure of all: a bad username or password', () => {
   /**
    * Captured from the live server, signing in with the wrong password:
    *
-   *   Authentication Error  Something went wrong: Invalid username or password
+   *   Authentication error  Something went wrong: Invalid username or password
    *
    * "Invalid username or password" contains none of the needles the password
    * branch used, so the product's most common error reached the user with a
@@ -206,31 +206,31 @@ describe('getUserFriendlyErrorMessage', () => {
 });
 
 describe('getErrorTitle', () => {
-  it('returns Connection Error for WebSocket issues', () => {
-    expect(getErrorTitle('WebSocket broke')).toBe('Connection Error');
-    expect(getErrorTitle('ECONNREFUSED')).toBe('Connection Error');
+  it('returns Connection error for WebSocket issues', () => {
+    expect(getErrorTitle('WebSocket broke')).toBe('Connection error');
+    expect(getErrorTitle('ECONNREFUSED')).toBe('Connection error');
   });
 
-  it('returns Authentication Error for credential issues', () => {
-    expect(getErrorTitle('password mismatch')).toBe('Authentication Error');
-    expect(getErrorTitle('Invalid Password')).toBe('Authentication Error');
+  it('returns Authentication error for credential issues', () => {
+    expect(getErrorTitle('password mismatch')).toBe('Authentication error');
+    expect(getErrorTitle('Invalid Password')).toBe('Authentication error');
   });
 
-  it('returns Workspace Error for workspace issues', () => {
-    expect(getErrorTitle('Workspace init failed')).toBe('Workspace Error');
+  it('returns Workspace error for workspace issues', () => {
+    expect(getErrorTitle('Workspace init failed')).toBe('Workspace error');
   });
 
-  it('returns Network Error for network issues', () => {
-    expect(getErrorTitle('NetworkError')).toBe('Network Error');
+  it('returns Network error for network issues', () => {
+    expect(getErrorTitle('NetworkError')).toBe('Network error');
   });
 
-  it('returns Request Timeout for timeouts', () => {
-    expect(getErrorTitle('Request timeout')).toBe('Request Timeout');
+  it('returns Request timeout for timeouts', () => {
+    expect(getErrorTitle('Request timeout')).toBe('Request timeout');
   });
 
-  it('returns Account Not Found for missing accounts', () => {
-    expect(getErrorTitle('User not found')).toBe('Account Not Found');
-    expect(getErrorTitle('not registered')).toBe('Account Not Found');
+  it('returns Account not found for missing accounts', () => {
+    expect(getErrorTitle('User not found')).toBe('Account not found');
+    expect(getErrorTitle('not registered')).toBe('Account not found');
   });
 
   it('returns generic Error for unknown messages', () => {
@@ -238,10 +238,10 @@ describe('getErrorTitle', () => {
   });
 
   it('handles Error objects', () => {
-    expect(getErrorTitle(new Error('Connection refused'))).toBe('Connection Error');
+    expect(getErrorTitle(new Error('Connection refused'))).toBe('Connection error');
   });
   it('titles a duplicate username instead of the bare "Error" fallback', () => {
-    expect(getErrorTitle('Username bob_1787715650505 already exists!')).toBe('Username Taken');
+    expect(getErrorTitle('Username bob_1787715650505 already exists!')).toBe('Username taken');
   });
 });
 
@@ -328,7 +328,7 @@ describe('a registration that times out', () => {
   });
 
   it('titles it by what happened, not by whose clock ran out', () => {
-    expect(getErrorTitle(err)).toBe('Server Did Not Answer');
+    expect(getErrorTitle(err)).toBe('Server did not answer');
   });
 
   it('leaves other timeouts on the generic branch', () => {
@@ -336,7 +336,7 @@ describe('a registration that times out', () => {
     // server address, and must not be given advice about one.
     const other: Error = new Error('Peer connect timeout');
     expect(getUserFriendlyErrorMessage(other)).toMatch(/check your network/i);
-    expect(getErrorTitle(other)).toBe('Request Timeout');
+    expect(getErrorTitle(other)).toBe('Request timeout');
   });
 });
 
@@ -366,7 +366,7 @@ describe('a server that accepts the connection and then says nothing', () => {
   });
 
   it('gets a title that says what happened, not a bare "Error"', () => {
-    expect(getErrorTitle(err)).toBe('Server Did Not Answer');
+    expect(getErrorTitle(err)).toBe('Server did not answer');
   });
 });
 

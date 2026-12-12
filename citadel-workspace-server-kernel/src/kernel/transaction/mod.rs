@@ -34,6 +34,7 @@ pub use group_chat_store::ReactionWrite;
 #[cfg(test)]
 mod earlier_role_table_tests;
 mod group_message_pages;
+pub(crate) mod level_names;
 mod mailbox_kv;
 mod records;
 mod roles_store;
@@ -1075,8 +1076,10 @@ impl<R: Ratchet + Send + Sync + 'static> BackendTransactionManager<R> {
         self.backend_save("citadel_workspace.nodes", nodes).await
     }
 
+    /// The stored schema, its untouched built-in levels under today's names (`level_names`).
     pub async fn get_tree_schema(&self) -> Result<Option<TreeSchema>, NetworkError> {
-        self.backend_get("citadel_workspace.tree_schema").await
+        let stored = self.backend_get("citadel_workspace.tree_schema").await?;
+        Ok(stored.map(level_names::with_current_level_names))
     }
 
     pub async fn save_tree_schema(&self, schema: &TreeSchema) -> Result<(), NetworkError> {

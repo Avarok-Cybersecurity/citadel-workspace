@@ -31,6 +31,7 @@ import {
 import { debugLog } from '@/lib/debug-config';
 import { WorkspaceThemeProvider } from './theme/WorkspaceThemeProvider';
 import { ClaimLaterBanner } from './ClaimLaterBanner';
+import { WorkspaceNoticeContext } from './layout/workspace-notice';
 import { publishChannelNames } from '@/lib/call/room-names';
 import { saveKeptTree, useKeepWorkspaceTree } from '@/hooks/use-kept-tree';
 
@@ -181,17 +182,20 @@ export const WorkspaceEventHandler: React.FC<{
     // connect to the first member, so nothing here gates access.
   };
 
+  const claimLater: JSX.Element = (
+    <ClaimLaterBanner
+      visible={state.needsWorkspaceInitialization === true && initModalDismissed && !showInitModal && !state.membershipRefused}
+      onClaim={(): void => { clearInitPromptSuppression(); setInitModalDismissed(false); }}
+    />
+  );
+
   return (
     <>
       <WorkspaceProvider state={state}>
         {/* Inside WorkspaceProvider: the theme lives in the workspace's metadata,
             so it can only be read once the workspace is in context. */}
-        <WorkspaceThemeProvider>{children}</WorkspaceThemeProvider>
+        <WorkspaceThemeProvider><WorkspaceNoticeContext.Provider value={claimLater}>{children}</WorkspaceNoticeContext.Provider></WorkspaceThemeProvider>
       </WorkspaceProvider>
-      <ClaimLaterBanner
-        visible={state.needsWorkspaceInitialization === true && initModalDismissed && !showInitModal && !state.membershipRefused}
-        onClaim={(): void => { clearInitPromptSuppression(); setInitModalDismissed(false); }}
-      />
       <WorkspaceInitializationModal
         // A removed account is told it was refused, never offered to set the workspace up.
         isOpen={showInitModal && !state.membershipRefused}

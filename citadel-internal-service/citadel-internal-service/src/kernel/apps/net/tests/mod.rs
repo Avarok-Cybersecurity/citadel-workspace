@@ -5,7 +5,7 @@
 mod allowed;
 mod authority;
 mod denied;
-mod fakes;
+pub(crate) mod fakes;
 mod lifecycle;
 mod limits;
 mod private_network;

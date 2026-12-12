@@ -8,9 +8,9 @@
 //! typing) concern the device that sent them, and are taken and dropped.
 
 use super::command::{self, AckKind, Inbound};
+use super::elsewhere::{status_change, status_of};
 use super::engine::{store, Change, Engine};
 use super::envelope::received;
-use super::inbound::status_of;
 use super::io::ConversationIo;
 use citadel_internal_service_types::{
     ConversationEventKind, ConversationMessage, MessageNotification, MessageStatus,
@@ -60,10 +60,8 @@ impl Engine {
                 false
             }
             Ok(None) => true,
-            Ok(Some(metadata)) => {
-                let mut change = Change::message(ConversationEventKind::Appended, message);
-                change.metadata = Some(metadata);
-                self.announce(io, cid, to, change).await;
+            Ok(Some(stored)) => {
+                self.announce(io, cid, to, Change::appended(stored)).await;
                 true
             }
         }
@@ -80,9 +78,14 @@ impl Engine {
     ) -> bool {
         let updated = {
             let _held = self.lock(cid, to).await;
-            store(io, cid)
-                .set_status(to, id, status_of(kind), None)
-                .await
+            let s = store(io, cid);
+            match s.set_status(to, id, status_of(kind), None).await {
+                Ok(None) => {
+                    let change = status_change(status_of(kind));
+                    s.keep_if_elsewhere(to, id, change).await.map(|()| None)
+                }
+                done => done,
+            }
         };
         match updated {
             Err(e) => {

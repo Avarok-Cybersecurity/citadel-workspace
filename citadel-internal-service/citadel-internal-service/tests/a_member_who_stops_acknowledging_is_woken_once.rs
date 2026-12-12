@@ -26,14 +26,14 @@ use std::time::Duration;
 use uuid::Uuid;
 
 /// The agent's wait before waking (ilm/wake.rs), its look interval, and slack for the SDK.
-const WAKE_DUE: Duration = Duration::from_secs(15 + 5 + 10);
-const SETTLE: Duration = Duration::from_secs(20);
+pub(crate) const WAKE_DUE: Duration = Duration::from_secs(15 + 5 + 10);
+pub(crate) const SETTLE: Duration = Duration::from_secs(20);
 
 /// Chat messages as the UI encodes them (tests/fixtures/p2p_commands, written by its encoder).
-const HELLO: &[u8] = include_bytes!("fixtures/p2p_commands/message-full.cbor");
+pub(crate) const HELLO: &[u8] = include_bytes!("fixtures/p2p_commands/message-full.cbor");
 const WHILE_ASLEEP: &[u8] = include_bytes!("fixtures/p2p_commands/message-long.cbor");
 
-fn device(cid: u64, device_hex: &str) -> Result<DeviceId, Box<dyn Error>> {
+pub(crate) fn device(cid: u64, device_hex: &str) -> Result<DeviceId, Box<dyn Error>> {
     let mut device = [0u8; 16];
     for (i, byte) in device.iter_mut().enumerate() {
         *byte = u8::from_str_radix(&device_hex[2 * i..2 * i + 2], 16)?;
@@ -44,7 +44,11 @@ fn device(cid: u64, device_hex: &str) -> Result<DeviceId, Box<dyn Error>> {
     })
 }
 
-async fn send_reliable(from: &mut End, to: u64, body: &[u8]) -> Result<(), Box<dyn Error>> {
+pub(crate) async fn send_reliable(
+    from: &mut End,
+    to: u64,
+    body: &[u8],
+) -> Result<(), Box<dyn Error>> {
     let request_id = Uuid::new_v4();
     let request = InternalServiceRequest::SendReliable {
         request_id,
@@ -66,13 +70,13 @@ async fn send_reliable(from: &mut End, to: u64, body: &[u8]) -> Result<(), Box<d
 }
 
 /// How many items wait in `device`'s mailbox on the server.
-async fn in_box(svc: &Svc, device: DeviceId) -> Result<usize, Box<dyn Error>> {
+pub(crate) async fn in_box(svc: &Svc, device: DeviceId) -> Result<usize, Box<dyn Error>> {
     let held = svc.store.take(device, Cursor(0), 64).await;
     Ok(held.map_err(|e| format!("{e:?}"))?.0.len())
 }
 
 /// Polls `device`'s mailbox until it holds `count` items, for at most `within`.
-async fn until_held(
+pub(crate) async fn until_held(
     svc: &Svc,
     device: DeviceId,
     count: usize,

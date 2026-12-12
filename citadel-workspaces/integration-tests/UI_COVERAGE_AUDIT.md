@@ -17,12 +17,12 @@ App.tsx
     ├── ConnectionRetryModal
     └── Routes
         ├── / ─── Landing
-        │   ├── OrphanSessionsNavbar
+        │   ├── WelcomeBack (one card per account: live sessions and saved accounts)
         │   │   ├── OrphanSessionIcon (per session)
         │   │   ├── DisconnectConfirmModal
         │   │   └── DisconnectLoadingModal
         │   ├── ManageAccountsButton
-        │   ├── SettingsModal
+        │   ├── "Settings for this device" → /device-settings (SettingsPage)
         │   ├── LoginConflictModal
         │   └── Overlays (by currentStep)
         │       ├── ServerConnect
@@ -45,9 +45,7 @@ App.tsx
         │   │   ├── NotificationCenter
         │   │   ├── PreferencesDialog
         │   │   └── Avatar Dropdown
-        │   │       ├── ProfileModal
-        │   │       ├── SettingsModal
-        │   │       ├── ExitConfirmModal
+        │   │       ├── Settings → /settings/<section> (SettingsPage; Profile and Apps are sections)
         │   │       └── Sign out → DisconnectLoadingModal
         │   │
         │   ├── Sidebar
@@ -57,9 +55,9 @@ App.tsx
         │   │   │   ├── P2P tab → PeerListRow + PeerDiscoveryModal
         │   │   │   └── Members tab → member cards
         │   │   ├── FilesSection → EntityFileList
-        │   │   └── AdminSettingsSection
+        │   │   └── Workspace menu admin rows (AdminMenuRows) → Settings sections general, members, billing
         │   │       ├── AdminModal
-        │   │       ├── PermissionManagerModal
+        │   │       ├── PermissionManager (Settings → Members and roles)
         │   │       └── MemberManagementModal
         │   │
         │   └── Content Area
@@ -145,13 +143,13 @@ App.tsx
 
 | UI Element | Component | Tested? | Test File(s) |
 |---|---|---|---|
-| OrphanSessionsNavbar (session icons) | OrphanSessionsNavbar | ✅ | login-flow, previous-sessions, offline |
+| WelcomeBack (session and saved-account cards) | FirstScreen | ✅ | login-flow, previous-sessions, offline |
 | Click session icon to claim | OrphanSessionIcon | ✅ | previous-sessions, offline |
 | Hover → disconnect button | OrphanSessionIcon | ✅ | login-flow |
-| DisconnectConfirmModal | OrphanSessionsNavbar | ✅ | login-flow |
+| DisconnectConfirmModal | WelcomeBack | ✅ | login-flow |
 | "Sign out" via TopBar dropdown | TopBar | ✅ | hard-disconnect, reconnection/* |
 | DisconnectLoadingModal | TopBar | ✅ | p2p/session.ts |
-| ExitConfirmModal ("Exit to Landing") | TopBar | ✅ | topbar-navigation |
+| "All workspaces and accounts" (to the first screen, no confirmation) | Workspace menu | ✅ | topbar-navigation |
 | ConnectionRetryModal | WorkspaceApp | ✅ | topbar-navigation |
 | TCP drop reconnection (ClaimSession) | — | ✅ | offline, reconnection/* |
 | Hard disconnect + re-login | — | ✅ | hard-disconnect |
@@ -286,12 +284,12 @@ App.tsx
 
 | UI Element | Component | Tested? | Test File(s) |
 |---|---|---|---|
-| Admin settings section (sidebar) | AdminSettingsSection | ✅ | admin-modal |
+| Admin rows (workspace menu) | AdminMenuRows | ✅ | messaging-trust-helpers |
 | AdminModal (general tab) | AdminModal | ✅ | admin-modal |
 | AdminModal (chat settings tab) | AdminModal | ✅ | chat-settings |
 | Chat enable/disable toggle | AdminModal | ✅ | chat-settings |
 | Chat rules editor | AdminModal | ✅ | chat-settings |
-| PermissionManagerModal | PermissionManagerModal | ✅ | permissions |
+| Role permissions (Settings → Members and roles) | PermissionManager | ✅ | permissions |
 | MemberManagementModal | MemberManagementModal | ✅ | member-management |
 | Role assignment (Owner/Admin/Member/Guest) | MemberManagementModal | ✅ | member-management |
 | Member kick/ban | MemberManagementModal | ✅ | member-management |
@@ -303,23 +301,25 @@ App.tsx
 | User avatar dropdown trigger | TopBar | ✅ | settings-modal, p2p/session.ts |
 | Dropdown → "Settings" | TopBar | ✅ | settings-modal |
 | Dropdown → "Sign out" | TopBar | ✅ | hard-disconnect, reconnection/* |
-| Dropdown → "Profile" | TopBar | ✅ | topbar-navigation |
-| Dropdown → "Exit to Landing" | TopBar | ✅ | topbar-navigation |
+| Settings → Profile (was Dropdown → "Profile") | SettingsPage | ✅ | topbar-navigation |
+| Workspace menu → "All workspaces and accounts" | TopBar | ✅ | topbar-navigation |
 | WorkspaceSwitcher | TopBar | ✅ | topbar-navigation |
 | LeaderIndicator | TopBar | ✅ | topbar-navigation |
 | PreferencesDialog trigger | TopBar | ✅ | topbar-navigation |
 
-### 12. Settings Modal
+### 12. Settings Page
 
 | UI Element | Component | Tested? | Test File(s) |
 |---|---|---|---|
-| Settings modal open | SettingsModal | ✅ | settings-modal |
-| "General" tab | SettingsModal | ✅ | settings-modal |
-| "Connections" tab | SettingsModal | ✅ | settings-modal |
-| "Appearance" tab | SettingsModal | ✅ | settings-modal |
-| "Privacy" tab | SettingsModal | ✅ | settings-modal |
-| "Permissions" tab | SettingsModal | ✅ | settings-modal |
-| Tab content (actual settings controls) | Various | ✅ | settings-controls |
+| Settings page opens at /settings/profile | SettingsPage | ✅ | settings-modal |
+| Profile section | ProfileSettings | ✅ | settings-modal, settings-controls |
+| Appearance section | AppearanceSettingsTab | ✅ | settings-modal |
+| Notifications section | NotificationsSettingsTab | ✅ | settings-modal |
+| Privacy section (with connection requests, was "Connections") | PrivacySettingsTab | ✅ | settings-modal, settings-controls |
+| Sign-in and devices section | SecuritySettingsTab | ✅ | settings-modal, secure-links |
+| Advanced section | AdvancedSettingsTab | ✅ | settings-modal |
+| Your role and permissions (under Profile, was "Permissions") | PermissionsSettingsTab | ✅ | permissions |
+| Section content (actual settings controls) | Various | ✅ | settings-controls |
 | Appearance theme toggle | AppearanceSettingsTab | ✅ | settings-controls |
 | Privacy controls | PrivacySettingsTab | ✅ | settings-controls |
 | Connection preferences | ConnectionsTab | ✅ | settings-controls |
@@ -374,7 +374,7 @@ App.tsx
 |---|---|---|---|
 | /messages route (P2PChat) | Messages | ✅ | misc-routes |
 | 404 NotFound page | NotFound | ✅ | misc-routes |
-| ProfileModal (edit profile) | ProfileModal | ✅ | misc-routes, topbar-navigation |
+| Profile (Settings → Profile, edit profile) | ProfileSettings | ✅ | misc-routes, topbar-navigation |
 | PreferencesDialog | PreferencesDialog | ✅ | topbar-navigation |
 | Sidebar collapse/expand | AppLayout | ✅ | misc-routes |
 | Members tab in sidebar | MembersSection | ✅ | modals.ts (implicit) |
@@ -411,7 +411,7 @@ App.tsx
 | Test File | Priority | Elements Covered |
 |---|---|---|
 | security-settings.test.ts | P1 | SecuritySettings overlay, level/mode selects, advanced params, login configure |
-| topbar-navigation.test.ts | P2 | ProfileModal, ExitConfirmModal, WorkspaceSwitcher, LeaderIndicator, PreferencesDialog, ConnectionRetryModal |
+| topbar-navigation.test.ts | P2 | Profile (Settings), the way to the first screen, WorkspaceSwitcher, LeaderIndicator, PreferencesDialog, ConnectionRetryModal |
 | p2p-message-types.test.ts | P3 | TypeSelectorBar, MarkdownToolbar, MarkdownBubble, context menu, ChatSettingsPanel |
 | settings-controls.test.ts | P4 | Appearance theme, privacy controls, connection preferences, tab content |
 | user-directory-actions.test.ts | P5 | Search, connection request, message button, remove, role badges |

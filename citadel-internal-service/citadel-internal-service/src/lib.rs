@@ -11,6 +11,8 @@ pub mod kernel;
 mod link_mode_guard_tests;
 pub mod path_policy;
 pub(crate) mod rt;
+#[cfg(not(target_arch = "wasm32"))]
+pub mod store_lock;
 pub mod stun;
 pub mod telemetry;
 #[cfg(not(target_arch = "wasm32"))]
@@ -32,7 +34,10 @@ pub use kernel::apps::{
     AppNetConfig, AppSessionConfig, AuthoritySignal, HostNetAuthority, KernelGrant, PinEntry,
     PinError, PinnedServer, SessionLimits,
 };
-pub use kernel::requests::file::upload::sweep_stale_browser_transfers;
+#[cfg(target_arch = "wasm32")]
+pub use kernel::files::store::clear_leftovers;
+#[cfg(not(target_arch = "wasm32"))]
+pub use kernel::requests::file::private_root::sweep_stale_browser_transfers;
 pub use kernel::{BrowserTransferRoot, OsLauncher, SystemLauncher};
 
 /// Re-exported so the binaries that build a WebSocket service can name the

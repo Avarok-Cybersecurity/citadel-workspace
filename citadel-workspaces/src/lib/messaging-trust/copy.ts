@@ -12,8 +12,8 @@ export const WORKSPACE_TRUST_COPY: Record<WorkspaceTrustChoice, ChoiceCopy> = {
     detail: 'Members connect with each other as soon as one opens a chat. No requests to accept.',
   },
   NodeLevelTrusted: {
-    label: 'Only within a node',
-    detail: 'People in the chosen node and the nodes below it connect automatically; anyone else sends a request.',
+    label: 'Only within a space',
+    detail: 'People in the chosen space and the spaces inside it connect automatically; anyone else sends a request.',
   },
   Strict: {
     label: 'Ask every time',
@@ -27,8 +27,8 @@ export const PERSONAL_TRUST_COPY: Record<PersonalTrustChoice, ChoiceCopy> = {
     detail: 'Whatever your workspace admins chose.',
   },
   node: {
-    label: 'Only within a node',
-    detail: 'People in the chosen node and below connect with you automatically; others ask first.',
+    label: 'Only within a space',
+    detail: 'People in the chosen space and the spaces inside it connect with you automatically; others ask first.',
   },
   ask: {
     label: 'Ask me every time',
@@ -46,14 +46,16 @@ export const TRUST_SECTION_COPY: {
   noNodes: string;
   adminsOnly: string;
   workspaceIsStrict: string;
+  loading: string;
 } = {
   workspaceTitle: 'Messaging trust',
   workspaceHint: 'Who connects with each other without a connect request.',
   personalTitle: 'Who connects with me automatically',
-  personalHint: 'You can only make this stricter than your workspace. Anyone outside it is governed by the setting above.',
-  nodePickerLabel: 'Node',
-  nodePickerPlaceholder: 'Choose a node',
-  noNodes: 'There are no nodes to choose from.',
+  personalHint: 'You can only make this stricter than your workspace. Anyone it leaves out has to ask first, and “Requests from strangers”, the next setting, decides whether they can.',
+  nodePickerLabel: 'Space',
+  nodePickerPlaceholder: 'Choose a space',
+  noNodes: 'There are no spaces to choose from yet.',
   adminsOnly: 'Only workspace admins can change this.',
   workspaceIsStrict: 'Your workspace asks every time, so there is nothing to narrow.',
+  loading: 'Waiting for the workspace to say what it allows. You can choose once it has.',
 };

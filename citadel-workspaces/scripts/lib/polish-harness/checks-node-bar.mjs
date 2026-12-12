@@ -120,14 +120,14 @@ async function anAppsPageRidesTheKeyboard({ page, url, viewport }) {
   await page.getByTestId('node-tab-chat').click();
   const where = `an app's page, ${viewport.width}px, keyboard open`;
   const visible = await assertComposerOnTheKeyboard(page, where);
-  const tabs = await page.evaluate(tabRow);
-  assert.ok(tabs.top >= visible.top && tabs.bottom <= visible.bottom, `${where}: the tabs ${at(tabs)} are out of sight`);
+  // While the message box is typed in, the tab row steps aside (styles/keyboard.css; checks-typing-first holds the rule).
+  assert.equal(await page.getByTestId('node-tab-row').evaluateAll((rows) => rows.filter((row) => row.checkVisibility()).length), 0, `${where}: the tab row is still drawn`);
 }
 
 /**
- * Every action of the bar is in reach at every width: on a phone the less-used ones are in its "⋯"
- * menu, under the names their buttons have, 44px tall, and open the same thing; from 768px each is
- * its own button and the menu is not there.
+ * Every action of the bar is in reach at every width, behind its one "⋯": Edit, Share and
+ * Settings are rows of that menu, under the names their buttons had, 44px tall; Settings opens the
+ * Settings page and Share its dialog. The bar itself draws only the menu's button, and Cancel and Save while the page is edited.
  */
 async function everyActionIsInReach({ page, url, viewport }) {
   for (const editing of [false, true]) {
@@ -135,43 +135,56 @@ async function everyActionIsInReach({ page, url, viewport }) {
     await page.goto(`${url('node-bar')}&tab=page&editing=${editing ? 1 : 0}`);
     await barIsMeasured(page);
     const named = (name) => page.getByRole('button', { name, exact: true });
-    const inMenu = ['Share Technology', ...(editing ? ['Messages'] : []), 'Settings'];
-    const inBar = [...(editing ? ['Cancel', 'Save Changes'] : ['Messages', 'Edit'])];
-    const phone = viewport.width < PHONE_PX;
-    for (const name of phone ? [...inBar, 'More actions'] : [...inMenu, ...inBar]) {
+    const inMenu = [...(editing ? [] : ['Edit']), 'Share Technology', 'Settings'];
+    const inBar = editing ? ['Cancel', 'Save changes'] : [];
+    for (const name of [...inBar, 'More actions']) {
       const b = await named(name).boundingBox();
       assert.ok(b !== null && b.width >= 43.5 && b.height >= 43.5, `${where}: "${name}" is not a 44px button in the bar (${b === null ? 'not drawn' : `${r(b.width)}x${r(b.height)}`})`);
-    }
-    if (!phone) {
-      assert.equal(await named('More actions').count(), 0, `${where}: the "⋯" menu is drawn beside the buttons it stands for`);
-      continue;
     }
     for (const name of inMenu) assert.equal(await named(name).count(), 0, `${where}: "${name}" is both in the bar and in the menu`);
     await named('More actions').click();
     const items = page.getByRole('menuitem');
     await items.first().waitFor({ state: 'visible' });
     await settled(page);
-    assert.deepEqual((await items.allInnerTexts()).map((t) => t.trim()), inMenu, `${where}: the menu does not hold the bar's other actions`);
+    // The open tab's own rows follow (theSpaceHasOneMenu, checks-space-chat).
+    assert.deepEqual((await items.allInnerTexts()).map((t) => t.trim()).slice(0, inMenu.length), inMenu, `${where}: the menu does not hold the bar's actions`);
     for (const item of await items.all()) {
       const b = await item.boundingBox();
       assert.ok(b.height >= 43.5 && b.x >= 0 && b.x + b.width <= viewport.width + 0.5, `${where}: a menu item is ${r(b.width)}x${r(b.height)} at ${r(b.x)}`);
     }
+    // Settings is a page: the row takes the person to it (it was a dialog over the space).
     await page.getByRole('menuitem', { name: 'Settings', exact: true }).click();
-    const dialog = page.getByRole('dialog');
-    await dialog.waitFor({ state: 'visible' });
-    await settled(page);
-    await dialog.getByRole('button', { name: 'Close' }).click();
-    await dialog.waitFor({ state: 'hidden' });
-    await page.waitForFunction(() => document.activeElement?.getAttribute('data-testid') === 'office-more', undefined, { timeout: 2000 })
-      .catch(() => assert.fail(`${where}: closing what the menu opened does not give focus back to the menu's button`));
-    // The menu and the dialog each hold the page while open: let go, the bar answers a tap again.
+    await page.waitForFunction(() => document.querySelector('[data-testid="harness-location"]')?.textContent === '/settings/profile', undefined, { timeout: 5000 })
+      .catch(async () => assert.fail(`${where}: "Settings" did not open the Settings page; the router is at ${await page.getByTestId('harness-location').textContent()}`));
+    await page.getByRole('menu').waitFor({ state: 'detached' });
+    // The menu held the page while open: let go, the bar answers a tap again.
     await named('More actions').click();
     await page.getByRole('menuitem', { name: 'Share Technology', exact: true }).click();
     await page.getByRole('dialog').waitFor({ state: 'visible' });
   }
 }
 
+/** On a tablet a space's faces gave way to nothing and its name lost its end: "Platform reliabil…". */
+async function aTabletShowsTheWholeName({ page: shared, url, viewport }) {
+  if (viewport.width < PHONE_PX) return;
+  // A page of its own: the size and the font stay with a page, and the mobile-fit gate runs every check on one.
+  const page = await shared.context().newPage();
+  await page.setViewportSize({ width: 768, height: 1024 });
+  // The app's own root font (14px); at this harness's 16px the name is wider than the bar.
+  await page.addInitScript(() => document.addEventListener('DOMContentLoaded', () => { document.documentElement.style.fontSize = '14px'; }));
+  await page.goto(`${url('space-day')}&tab=chat&node=rel`);
+  await barIsMeasured(page);
+  const cut = await page.getByTestId('breadcrumb-current').evaluate((el) => {
+    const text = document.createRange();
+    text.selectNodeContents(el);
+    return text.getBoundingClientRect().width - el.getBoundingClientRect().width;
+  });
+  await page.close();
+  assert.ok(cut <= 0, `at 768px the name is ${cut.toFixed(2)}px short of its text, so its end is an ellipsis`);
+}
+
 export const NODE_BAR_CHECKS = {
+  aTabletShowsTheWholeName,
   everyActionIsInReach,
   ...Object.fromEntries(ROOMS.map((room) => [`theNameKeepsItsRoom:${room}`, theNameKeepsItsRoom(room)])),
   theComposerSitsOnTheKeyboard,

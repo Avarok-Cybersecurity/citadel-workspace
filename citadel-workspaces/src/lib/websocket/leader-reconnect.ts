@@ -62,20 +62,28 @@ export class LeaderReconnect {
   private networkChanged(): void {
     if (!this.deps.network.read() || !this.deps.wanted()) return;
     this.clearTimer();
-    this.deps.backoff.networkReturned();
-    this.attempt();
+    this.deps.backoff.startOver();
+    void this.attempt();
+  }
+
+  /** An attempt that waits for no pause: a person asked for it. */
+  async now(): Promise<void> {
+    if (!this.deps.wanted()) return;
+    this.clearTimer();
+    this.deps.backoff.startOver();
+    await this.attempt();
   }
 
   private schedule(): void {
     if (this.timer !== null) return;
     this.timer = setTimeout(() => {
       this.timer = null;
-      if (this.deps.wanted()) this.attempt();
+      if (this.deps.wanted()) void this.attempt();
     }, this.deps.backoff.delayBeforeNextAttempt());
   }
 
-  private attempt(): void {
-    void this.deps.reopen().catch(() => { this.schedule(); });
+  private async attempt(): Promise<void> {
+    await this.deps.reopen().catch(() => { this.schedule(); });
   }
 
   private clearTimer(): void {

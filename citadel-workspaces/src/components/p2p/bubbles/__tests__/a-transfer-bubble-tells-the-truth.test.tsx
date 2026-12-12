@@ -76,7 +76,7 @@ describe('a file-transfer bubble', () => {
 
     expect(screen.queryByRole('button', { name: /^accept$/i }), 'a dead offer kept its Accept button').toBeNull();
     expect(screen.getByTestId('file-transfer-bubble').getAttribute('data-transfer-state')).toBe('expired');
-    expect(screen.getByText(/offer expired — ask the sender to send it again/i)).toBeTruthy();
+    expect(screen.getByText(/offer expired. Ask the sender to send it again/i)).toBeTruthy();
   });
 
   it('still offers Accept on an offer that arrived in this page, before its record is written', () => {

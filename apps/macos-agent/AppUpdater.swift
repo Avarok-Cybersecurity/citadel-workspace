@@ -25,6 +25,12 @@ final class AppUpdater {
         var verify: (_ app: URL, _ version: String) throws -> Void
         var stopAgent: (_ then: @escaping () -> Void) -> Void
         var restartAgent: () -> Void
+        /// The agent processes still running (AgentProcesses): the new app's, a terminal's.
+        var agentsAlive: () -> [Int32]
+        /// Sends a signal to those processes.
+        var signal: (_ pids: [Int32], _ signal: Int32) -> Void
+        /// Says why this app's agent was not started again, to the person (no agent can).
+        var refuseStart: (_ why: String) -> Void
         /// Exchanges two directories atomically.
         var swap: (_ a: URL, _ b: URL) throws -> Void
         /// Opens a new instance of the app; the result arrives on the main queue.
@@ -47,6 +53,11 @@ final class AppUpdater {
     /// How long the new version's agent has to answer.
     static let healthyWithin: TimeInterval = 60
     static let probeEvery: TimeInterval = 0.5
+    /// How long another agent has to exit by itself before this app's agent starts again, then
+    /// after SIGTERM, then after SIGKILL. Two agents on one store lose accounts.
+    static let exitWithin: TimeInterval = 10
+    static let termWithin: TimeInterval = 5
+    static let killWithin: TimeInterval = 2
 
     private let bundle: URL
     private let steps: Steps
@@ -137,7 +148,38 @@ final class AppUpdater {
     private func fail(_ version: String, _ why: String, restart: Bool) {
         steps.log("update to \(version) not installed: \(why)")
         installing = false
-        if restart { steps.restartAgent() }
+        if restart { restartWhenAlone() }
         onFailure?(version, why)
+    }
+
+    /// Starts this app's agent again once no other agent runs: the new app's, which its own quit
+    /// stops in its own time, is waited for, then asked to end, then made to. One that outlives
+    /// all three is reported, and this app's agent is not started beside it.
+    private func restartWhenAlone() {
+        let start = { [self] in steps.restartAgent() }
+        awaitGone(Self.exitWithin, then: start) { [self] pids in
+            steps.signal(pids, SIGTERM)
+            awaitGone(Self.termWithin, then: start) { [self] pids in
+                steps.signal(pids, SIGKILL)
+                awaitGone(Self.killWithin, then: start) { [self] pids in
+                    let why = "Another Citadel agent (pid \(pids.map(String.init).joined(separator: ", "))) would not stop, "
+                        + "so this one was not started beside it: two agents on one store lose accounts. "
+                        + "Quit it, then choose Restart Agent."
+                    steps.log(why)
+                    steps.refuseStart(why)
+                }
+            }
+        }
+    }
+
+    private func awaitGone(_ within: TimeInterval, then gone: @escaping () -> Void, else stuck: @escaping ([Int32]) -> Void) {
+        let deadline = steps.now().addingTimeInterval(within)
+        func probe() {
+            let alive = steps.agentsAlive()
+            if alive.isEmpty { gone(); return }
+            guard steps.now() < deadline else { stuck(alive); return }
+            steps.after(Self.probeEvery, probe)
+        }
+        probe()
     }
 }

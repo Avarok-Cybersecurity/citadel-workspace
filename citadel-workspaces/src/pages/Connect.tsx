@@ -73,7 +73,7 @@ export const Connect: () => JSX.Element = (): JSX.Element => {
   const handleConnect = async (): Promise<void> => {
     if (!selectedServer) {
       toast({
-        title: "No Server Selected",
+        title: "No server selected",
         description: "Please select a server to connect to",
         variant: "destructive",
       });
@@ -111,7 +111,7 @@ export const Connect: () => JSX.Element = (): JSX.Element => {
       debugLog('Connect', 'Error connecting to server:', error);
       debugLog('Connect', 'Connection error details:', errorMessage);
       toast({
-        title: "Connection Failed",
+        title: "Connection failed",
         description: `Failed to connect to ${selectedServer}: ${errorMessage}`,
         variant: "destructive",
       });
@@ -129,7 +129,7 @@ export const Connect: () => JSX.Element = (): JSX.Element => {
             {/* h1, not the CardTitle default h3. The route had no h1, and the
                 later "Choose a workspace" is an h2 -- so the levels ran
                 backwards from 3 to 2 with no page title above either. */}
-            <CardTitle as="h1" className="text-foreground text-2xl">Connect to Workspace</CardTitle>
+            <CardTitle as="h1" className="text-foreground text-2xl">Connect to workspace</CardTitle>
           </div>
           <CardDescription className="text-foreground/80">Select a saved workspace to connect</CardDescription>
         </CardHeader>
@@ -146,7 +146,7 @@ export const Connect: () => JSX.Element = (): JSX.Element => {
               onClick={() => navigate("/")}
               className="bg-primary hover:bg-primary/90 text-primary-foreground"
             >
-              Go Back
+              Go back
             </Button>
           </CardContent>
         ) : (
@@ -157,8 +157,8 @@ export const Connect: () => JSX.Element = (): JSX.Element => {
                   rather than one control, so <label> was the wrong element —
                   it had nothing to be `for`. The list is a radiogroup labelled
                   by this heading. */}
-              <h2 id="workspace-choice-label" className="text-sm font-medium text-foreground uppercase">
-                Select Workspace
+              <h2 id="workspace-choice-label" className="text-sm font-medium text-foreground">
+                Select workspace
               </h2>
               <div
                 role="radiogroup"

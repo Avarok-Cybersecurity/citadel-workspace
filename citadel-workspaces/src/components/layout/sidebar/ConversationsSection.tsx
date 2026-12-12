@@ -8,11 +8,12 @@
  * all; a chat carried by a member row above is a conversation.
  */
 import { Plus } from 'lucide-react';
-import { SidebarGroup, SidebarGroupContent, SidebarGroupLabel, SidebarMenu, SidebarMenuItem } from '@/components/ui/sidebar';
-import { Button } from '@/components/ui/button';
+import { SidebarGroup, SidebarGroupContent, SidebarMenu, SidebarMenuItem } from '@/components/ui/sidebar';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { GroupConversationRow } from './GroupConversationRow';
 import { PausablePeerRow } from './PausablePeerRow';
+import { SECTION, SectionHeading } from './SectionHeading';
+import { ACTIONS_ICON, HEADING_CONTROL } from './sidebar-row-layout';
 import type { ActiveConversation } from './active-conversation';
 import type { ConversationRow } from './use-member-dedupe';
 
@@ -27,25 +28,24 @@ interface ConversationsSectionProps {
 
 export function ConversationsSection({ rows, noneAtAll, active, onOpenPeer, onNewGroup }: ConversationsSectionProps): JSX.Element {
   return (
-    <SidebarGroup className="flex-shrink-0 min-h-[2rem] mb-4">
-      <div className="flex items-center justify-between px-3">
-        <SidebarGroupLabel className="text-primary-accent font-semibold text-xs px-0">CONVERSATIONS</SidebarGroupLabel>
+    <SidebarGroup className={SECTION}>
+      <SectionHeading title="Conversations">
         <Tooltip>
           <TooltipTrigger asChild>
-            <Button variant="ghost" size="sm" aria-label="New group chat" data-testid="new-group-chat-button" className="tap-target h-6 w-6 p-0 text-primary-accent hover:text-primary-foreground hover:bg-primary" onClick={onNewGroup}>
-              <Plus className="h-3.5 w-3.5" />
-            </Button>
+            <button type="button" aria-label="New group chat" data-testid="new-group-chat-button" className={HEADING_CONTROL} onClick={onNewGroup}>
+              <Plus className={ACTIONS_ICON} aria-hidden="true" />
+            </button>
           </TooltipTrigger>
-          <TooltipContent><p>New Group Chat</p></TooltipContent>
+          <TooltipContent><p>New group chat</p></TooltipContent>
         </Tooltip>
-      </div>
+      </SectionHeading>
       <SidebarGroupContent>
-        <SidebarMenu>
+        <SidebarMenu className="gap-[2px]">
           {rows.map((row: ConversationRow) => (row.kind === 'group'
             ? <GroupConversationRow key={`group:${row.group.id}`} group={row.group} isActive={row.group.id === active.groupId} />
             : <PausablePeerRow key={`peer:${row.peer.cid.toString()}`} {...row.peer} cid={row.peer.cid.toString()} isActive={row.peer.cid.toString() === active.peerCid} onClick={() => onOpenPeer(row.peer.cid, row.peer.username)} />))}
           {noneAtAll && (
-            <SidebarMenuItem className="px-3 py-2 text-sm text-muted-foreground" data-testid="no-conversations-yet">
+            <SidebarMenuItem className="px-[10px] py-[6px] text-sm text-muted-foreground" data-testid="no-conversations-yet">
               No conversations yet. Tap a member to start one.
             </SidebarMenuItem>
           )}

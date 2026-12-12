@@ -48,10 +48,12 @@ export function AgendaView({ days, cursor, today, placement, displayZone, nodeNa
     );
   }
   return (
-    <div ref={list} className="flex min-w-0 flex-col gap-4" data-testid="calendar-agenda-view">
+    <div ref={list} className="mx-auto flex w-full min-w-0 max-w-[680px] flex-col gap-4" data-testid="calendar-agenda-view">
       {busy.map((day: CivilDate) => (
         <section key={dateKey(day)} data-agenda-day={dateKey(day)} aria-label={formatDayLong(day)} className="flex min-w-0 flex-col gap-1">
-          <h3 className="sticky top-0 z-10 flex items-center gap-2 bg-background py-1 text-sm font-semibold">
+          {/* The heading is a piece of the sheet's own tinted surface (material.css, "over"), rounded like the
+              rows under it, so it belongs there at rest and while it sticks; plain white, it was a strip across the tint. */}
+          <h3 data-surface="over" data-testid="calendar-agenda-day-heading" className="sticky top-0 z-10 -mx-2 flex min-h-[32px] items-center gap-2 rounded-md bg-background px-2 py-1 text-sm font-semibold">
             {formatDayLong(day)}
             {sameDate(day, today) && <span className="rounded-full bg-primary px-2 py-0.5 text-xs font-semibold text-primary-foreground shadow-sm">Today</span>}
           </h3>

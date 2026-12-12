@@ -126,7 +126,7 @@ async function deleteFolder(page: Page, folderName: string): Promise<boolean> {
 /** The status strip names the open storage. */
 async function verifyServerStorageIndicator(page: Page): Promise<boolean> {
   console.log('\n=== Verifying Server Storage indicator ===');
-  const visible: boolean = await isVisibleWithin(page.getByTestId('vfs-status-strip').getByText(/Server Storage/), 5000);
+  const visible: boolean = await isVisibleWithin(page.getByTestId('vfs-status-strip').getByText(/Server storage/), 5000);
   console.log(`  Server storage indicator visible: ${visible}`);
   return visible;
 }

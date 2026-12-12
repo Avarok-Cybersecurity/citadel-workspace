@@ -4,7 +4,7 @@
  * answer to it, and the two end up connected -- dialled once from each side.
  *
  * The click used to build its own PeerRegister, which recorded nothing. With
- * "Requests From Strangers" off, the peer's answer then met
+ * "Requests from strangers" off, the peer's answer then met
  * `weAskedThemFirst === false` and was declined as a stranger's, and the click
  * announced the peer as registered before they had answered.
  * (Unit-level: src/lib/p2p/__tests__/a-click-request-is-a-real-request.test.ts.)
@@ -16,18 +16,17 @@
 import { expect, type Page, type Locator } from '@playwright/test';
 import { adminMemberTest as test } from '../fixtures/multi-user.fixture.js';
 import { acceptP2PRequest, openConversation, sendMessage, verifyMessageReceived } from '../lib/index.js';
-import { pressAccountMenuItem } from '../lib/account-menu.js';
+import { openSettings, leaveSettings } from '../lib/settings-page.js';
 import { setWorkspaceTrust } from './messaging-trust-helpers.js';
 
-/** Turn "Requests From Strangers" on or off in this browser's Privacy settings, and close them. */
+/** Turn "Requests from strangers" on or off in this browser's Privacy settings, and leave them. */
 async function setStrangerRequests(page: Page, accept: boolean): Promise<void> {
-  await pressAccountMenuItem(page, 'account-menu-settings');
-  await page.getByTestId('settings-tab-privacy').click();
-  const toggle: Locator = page.locator('#stranger-requests');
+  const privacy: Locator = await openSettings(page, 'privacy');
+  const toggle: Locator = privacy.locator('#stranger-requests');
   await expect(toggle).toBeVisible({ timeout: 15_000 });
   if ((await toggle.getAttribute('aria-checked')) !== String(accept)) await toggle.click();
   await expect(toggle).toHaveAttribute('aria-checked', String(accept));
-  await page.keyboard.press('Escape');
+  await leaveSettings(page);
 }
 
 /** Count the PeerConnect requests this page sends to its agent from now on. */
@@ -50,7 +49,10 @@ test('a click in the Available list is recorded, answered, and connects once', a
     const adminDials: () => number = countPeerConnects(admin.page);
     const memberDials: () => number = countPeerConnects(member.page);
 
-    await admin.page.getByTestId('office-messages').click();
+    // The direct-message list is reached from search ("Open Messages"); the space's menu no longer leads there.
+    await admin.page.getByTestId('top-bar-search').click();
+    await admin.page.getByTestId('search-input').fill('Open messages');
+    await admin.page.getByTestId('search-input').press('Enter');
     await admin.page.getByTestId('messages-available-toggle').click();
     const row: Locator = admin.page.locator(`[data-testid="messages-available-peer"][data-peer-username="${member.username}"]`);
     // The registry poll trails a new account by 15-20s.

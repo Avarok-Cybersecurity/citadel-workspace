@@ -86,7 +86,7 @@ describe('after a reload, a send the agent never confirmed', () => {
     const restored: FileTransfer | null = restoreTransfer(persisted({ state: 'preparing', bytesKept: true }));
     expect(restored).toMatchObject({ state: 'queued', resuming: true });
     expect(transferView({}, restored ?? undefined, false, 'sent').resuming).toBe(true);
-    expect(getStatusContent('queued', true, undefined, true).text).toBe('Resuming…');
+    expect(getStatusContent('queued', true, undefined, true).text).toBe('Starting again…');
 
     const w: World = world();
     w.deps.state.setTransfer(restored as FileTransfer);

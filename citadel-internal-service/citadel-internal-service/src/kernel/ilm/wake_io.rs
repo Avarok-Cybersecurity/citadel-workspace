@@ -2,10 +2,12 @@
 //! deposited through the account's device mailbox, which seals it to each verified device of the
 //! member (the messenger's `send_group`).
 
-use super::acks::chat_ids;
+use super::acks::{chat_ids, command_bytes};
 use super::channel::AgentChannel;
+use super::invite_wake::InviteWakes;
 use super::wake::{Unacked, WakePort, WAKE_BODY, WAKE_TTL_MS};
 use super::HostIo;
+use crate::kernel::conversations::command::invited_to_group;
 use async_trait::async_trait;
 use citadel_internal_service_connector::messenger::backend::CitadelWorkspaceBackend;
 use citadel_internal_service_connector::messenger::WrappedMessage;
@@ -23,18 +25,28 @@ impl AgentWakePort {
     pub(crate) fn new(cid: u64, io: Arc<dyn HostIo>) -> Self {
         Self { cid, io }
     }
+
+    fn store(&self) -> CitadelWorkspaceBackend<AgentChannel> {
+        CitadelWorkspaceBackend::with_channel(self.cid, AgentChannel::new(self.io.clone()))
+    }
 }
 
-/// The direct messages among `rows` that another account has not acknowledged. Frames to this
-/// account's own devices reach them through its mailbox, and traffic that is not a chat message
-/// (receipts, typing, calls, files) wakes nobody.
+const INVITE_WAKES_KEY: &str = "ilm_invite_wakes";
+
+/// The direct messages and group invitations among `rows` that another account has not acknowledged. Frames to this
+/// account's own devices reach them through its mailbox, and other traffic (receipts, typing,
+/// calls, files) wakes nobody.
 pub(crate) fn unacked_messages(cid: u64, rows: &[Queued<WrappedMessage>]) -> Vec<Unacked> {
     rows.iter()
         .filter(|row| row.message.destination_id().cid != cid)
-        .filter(|row| !chat_ids(std::slice::from_ref(&row.message)).is_empty())
-        .map(|row| Unacked {
-            member: row.message.destination_id().cid,
-            queued_at_ms: row.queued_at_ms,
+        .filter_map(|row| {
+            let invited_to = command_bytes(&row.message).and_then(invited_to_group);
+            let is_chat = !chat_ids(std::slice::from_ref(&row.message)).is_empty();
+            (is_chat || invited_to.is_some()).then(|| Unacked {
+                member: row.message.destination_id().cid,
+                queued_at_ms: row.queued_at_ms,
+                invited_to,
+            })
         })
         .collect()
 }
@@ -42,9 +54,8 @@ pub(crate) fn unacked_messages(cid: u64, rows: &[Queued<WrappedMessage>]) -> Vec
 #[async_trait]
 impl WakePort for AgentWakePort {
     async fn unacked(&self) -> Result<Vec<Unacked>, String> {
-        let backend =
-            CitadelWorkspaceBackend::with_channel(self.cid, AgentChannel::new(self.io.clone()));
-        let rows = backend
+        let rows = self
+            .store()
             .get_queued(QueueKind::Outbound)
             .await
             .map_err(|err| format!("{err:?}"))?;
@@ -55,6 +66,26 @@ impl WakePort for AgentWakePort {
         self.io
             .mailbox_deposit(self.cid, member, WAKE_BODY.to_vec(), Some(WAKE_TTL_MS))
             .await
+    }
+
+    async fn invite_wakes(&self) -> Result<InviteWakes, String> {
+        let kept = self
+            .store()
+            .load_value(INVITE_WAKES_KEY)
+            .await
+            .map_err(|err| format!("{err:?}"))?;
+        kept.map_or_else(
+            || Ok(InviteWakes::default()),
+            |bytes| bincode2::deserialize(&bytes).map_err(|err| err.to_string()),
+        )
+    }
+
+    async fn keep_invite_wakes(&self, wakes: &InviteWakes) -> Result<(), String> {
+        let bytes = bincode2::serialize(wakes).map_err(|err| err.to_string())?;
+        self.store()
+            .store_value(INVITE_WAKES_KEY, &bytes)
+            .await
+            .map_err(|err| format!("{err:?}"))
     }
 
     fn now_ms(&self) -> u64 {

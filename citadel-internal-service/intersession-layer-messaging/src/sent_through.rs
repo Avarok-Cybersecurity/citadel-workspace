@@ -1,4 +1,4 @@
-//! What this node has actually sent, and minting ids past a peer's frontier.
+//! What this node has actually sent.
 //!
 //! A Poll carries the peer's delivery frontier, which is taken as an implicit
 //! cumulative ACK, and a cumulative ACK clears every queued row at or below it.
@@ -91,24 +91,22 @@ where
         self.sent_through.get(peer).map(|v| *v)
     }
 
-    /// The next id for `peer`, above `floor` when there is one: a renumbered
-    /// row must land past the frontier that overtook it.
-    pub(crate) async fn next_id_above(
+    /// Leaves every id used toward `peer` behind, whoever used it under this address: the next
+    /// is from the clock (`initial_message_id`). Returns the last id that is left behind.
+    pub(crate) async fn begin_anew(
         &self,
         peer: M::PeerId,
-        floor: Option<M::MessageId>,
     ) -> Result<M::MessageId, BackendError<M>> {
-        if let Some(floor) = floor {
-            let least = floor + M::MessageId::one();
-            let mut entry = self
-                .next_unique_id
-                .entry(peer)
-                .or_insert_with(M::initial_message_id);
-            if *entry < least {
-                *entry = least;
-            }
-        }
-        self.get_next_id(peer).await
+        let vacant = {
+            let mut entry = self.next_unique_id.entry(peer).or_default();
+            let vacant = (*entry).max(M::initial_message_id());
+            *entry = vacant + M::MessageId::one();
+            vacant
+        };
+        let bytes = bincode2::serialize(&self.next_unique_id)
+            .map_err(|e| BackendError::StorageError(format!("serialising next_unique_id: {e}")))?;
+        self.backend.store_value("next_unique_id", &bytes).await?;
+        Ok(vacant)
     }
 }
 

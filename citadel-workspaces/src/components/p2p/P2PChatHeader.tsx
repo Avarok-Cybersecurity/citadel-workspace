@@ -1,17 +1,17 @@
 /**
  * P2PChatHeader Component
  *
- * Displays the chat header with peer avatar, name, status, typing indicator,
- * and settings button.
+ * Displays the chat header with peer avatar, name, status, typing indicator, that the chat is
+ * end-to-end encrypted, and its three controls (ChatHeaderActions).
  */
 
 import React from 'react';
 import { MemberAvatar } from '@/components/shared/MemberAvatar';
 import { useIsMobile } from '@/hooks/use-mobile';
 import { Button } from '@/components/ui/button';
-import { ChevronLeft } from 'lucide-react';
+import { ChevronLeft, Lock } from 'lucide-react';
 import type { ChatPlace } from '@/lib/citadel-apps/chat-scope';
-import { DesktopChatHeaderActions, PhoneChatHeaderActions, type ChatHeaderCall } from './ChatHeaderActions';
+import { ChatHeaderActions, type ChatHeaderCall } from './ChatHeaderActions';
 import { MessagingLayerType } from '@/types/messaging-layer';
 import type { PeerPresence } from '@/lib/p2p';
 import { PAUSE_COPY } from '@/lib/p2p-pause/pause-copy';
@@ -44,11 +44,6 @@ interface P2PChatHeaderProps {
   calendar?: ChatPlace;
   /** Omitted where calling is not wired up, so the header stays usable. */
   call?: ChatHeaderCall;
-  /**
-   * The chat's Recent menu, when the pane folds its one-tab row away on a phone and hands it here;
-   * null where the tab row still carries it.
-   */
-  recent: React.ReactNode;
   /** Back to the conversation list, drawn on a phone (where the list is hidden); null where there is none. */
   onBack: (() => void) | null;
 }
@@ -64,7 +59,7 @@ export function getStatusDisplay(
   presence: PeerPresence | null,
   connected: boolean,
   registered: boolean
-): StatusDisplay {
+): StatusDisplay | null {
   if (connected) {
     return { text: 'Online', color: 'bg-success', textColor: 'text-success-emphasis' };
   }
@@ -80,8 +75,9 @@ export function getStatusDisplay(
   // Registration now only decides what "we know nothing" looks like: an
   // unregistered peer is genuinely unknown, a registered one with no presence
   // yet is offline.
-  // Nothing has said either way: the honest label is the absence of one.
-  if (presence === null) return { text: 'Status unknown', color: 'bg-muted-foreground', textColor: 'text-muted-foreground' };
+  // Nothing has said either way: the honest label is the absence of one. "Status unknown" stood
+  // here, a line under the name that told nobody anything.
+  if (presence === null) return null;
   switch (presence.status) {
     case MessagingLayerType.Online:
       return { text: 'Online', color: 'bg-success', textColor: 'text-success-emphasis' };
@@ -119,17 +115,16 @@ export function P2PChatHeader({
   onShare,
   calendar,
   call,
-  recent,
   onBack,
 }: P2PChatHeaderProps): JSX.Element {
   const phone: boolean = useIsMobile();
-  const statusDisplay: StatusDisplay = paused
+  const statusDisplay: StatusDisplay | null = paused
     ? { text: PAUSE_COPY.statusLabel, color: 'bg-warning', textColor: 'text-warning-emphasis' }
     : getStatusDisplay(peerPresence, isConnected, isRegistered);
 
   return (
     // On a phone: one row of avatar, name and a single-line status beside the actions.
-    <div className="border-b border-surface/50 p-4 max-md:py-1 max-md:pl-3 max-md:pr-1 bg-background" data-testid="p2p-chat-header">
+    <div className="border-b border-surface/50 p-4 max-md:py-1 max-md:pl-3 max-md:pr-1 bg-background" data-testid="p2p-chat-header" data-while-typing="slim">
       <div className="flex items-center justify-between gap-2">
         <div className="flex min-w-0 items-center gap-3 max-md:gap-2">
           {phone && onBack !== null && (
@@ -150,11 +145,15 @@ export function P2PChatHeader({
                 an icon (its words in its tooltip and for assistive tech), clipped rather than wrapped:
                 the wrapped column was a third of the screen. */}
             <div className={`flex items-center gap-x-2 gap-y-1 text-xs text-muted-foreground ${phone ? 'flex-nowrap gap-x-1.5 overflow-hidden' : 'flex-wrap'}`}>
-              <div
-                className={`h-2 w-2 shrink-0 rounded-full ${statusDisplay.color || ''}`}
-                style={statusDisplay.customColor ? { backgroundColor: statusDisplay.customColor } : undefined}
-              />
-              <span className={`${statusDisplay.textColor} ${phone ? 'truncate' : ''}`}>{statusDisplay.text}</span>
+              {statusDisplay !== null && (
+                <>
+                  <div
+                    className={`h-2 w-2 shrink-0 rounded-full ${statusDisplay.color || ''}`}
+                    style={statusDisplay.customColor ? { backgroundColor: statusDisplay.customColor } : undefined}
+                  />
+                  <span data-testid="chat-peer-status" className={`${statusDisplay.textColor} ${phone ? 'truncate' : ''}`}>{statusDisplay.text}</span>
+                </>
+              )}
               {(isConnected || supervisor === 'healing') && !paused && <ConnectionPathLabel route={connectionRoute} supervisor={supervisor} compact={phone} />}
               {identity}
               {/* Permanently mounted so the region pre-exists its text; a live
@@ -165,10 +164,15 @@ export function P2PChatHeader({
               </span>
             </div>
           </div>
+          {/* Said where the conversation is named. A phone keeps the room for the name: the line under
+              the message box says who can read it at every width (peer-transport.ts). */}
+          {!phone && (
+            <span className="inline-flex h-[24px] shrink-0 items-center gap-[6px] rounded-full bg-foreground/10 px-[10px] text-xs text-muted-foreground" data-testid="chat-encrypted-chip">
+              <Lock className="h-[12px] w-[12px]" aria-hidden="true" />End-to-end encrypted
+            </span>
+          )}
         </div>
-        {phone
-          ? <PhoneChatHeaderActions peerName={peerName} onSettingsClick={onSettingsClick} onOpenFiles={onOpenFiles} onShare={onShare} calendar={calendar} call={call} recent={recent} />
-          : <DesktopChatHeaderActions peerName={peerName} onSettingsClick={onSettingsClick} onOpenFiles={onOpenFiles} onShare={onShare} calendar={calendar} call={call} />}
+        <ChatHeaderActions peerName={peerName} onSettingsClick={onSettingsClick} onOpenFiles={onOpenFiles} onShare={onShare} calendar={calendar} call={call} />
       </div>
     </div>
   );

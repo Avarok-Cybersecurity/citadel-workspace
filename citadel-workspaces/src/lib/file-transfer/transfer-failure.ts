@@ -26,6 +26,26 @@ export const FILE_TRANSFER_STALLED_CODE: number = 666;
 export const STALLED_TRANSFER_COPY: string =
   'The other side stopped answering, so the transfer was ended. Try again once they are back.';
 
+/** `ErrorCode::BackendStorageFull`: the device keeping the file ran out of room for it. */
+export const STORAGE_FULL_CODE: number = 697;
+
+/** Said on the device that ran out, the only one whose transfer ends with this code. */
+export const STORAGE_FULL_COPY: string =
+  'There is not enough free space on this device for the file. Free some space, then ask for it to be sent again.';
+
+/** `ErrorCode::FileTransferIncomplete`: the stream ended before the whole file had come. */
+export const INCOMPLETE_TRANSFER_CODE: number = 698;
+
+export const INCOMPLETE_TRANSFER_COPY: string =
+  'The connection ended before the whole file arrived, so nothing was kept. Ask for it to be sent again.';
+
+/** The codes this page has its own words for. */
+const COPY_BY_CODE: ReadonlyMap<unknown, string> = new Map<unknown, string>([
+  [FILE_TRANSFER_STALLED_CODE, STALLED_TRANSFER_COPY],
+  [STORAGE_FULL_CODE, STORAGE_FULL_COPY],
+  [INCOMPLETE_TRANSFER_CODE, INCOMPLETE_TRANSFER_COPY],
+]);
+
 /** Said for a failure that came with no words of its own. */
 export const UNEXPLAINED_TRANSFER_FAILURE: string = 'The transfer failed.';
 
@@ -40,7 +60,8 @@ export function transferFailureReason(status: ObjectTransferStatus | Record<stri
     const failed: unknown = status.Failed;
     const code: unknown = typeof failed === 'object' && failed !== null ? (failed as { code?: unknown }).code : undefined;
     const message: unknown = typeof failed === 'object' && failed !== null ? (failed as { message?: unknown }).message : undefined;
-    if (code === FILE_TRANSFER_STALLED_CODE) return STALLED_TRANSFER_COPY;
+    const copy: string | undefined = COPY_BY_CODE.get(code);
+    if (copy !== undefined) return copy;
     return typeof message === 'string' && message !== '' ? message : UNEXPLAINED_TRANSFER_FAILURE;
   }
   if ('Fail' in status) {

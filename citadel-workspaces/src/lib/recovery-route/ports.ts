@@ -2,7 +2,7 @@
  * The only place a route touches the world (SBIO). Each port reuses a mechanism that already
  * exists; components/recovery-route/use-recovery-ports.ts wires them, a test supplies fakes.
  */
-import type { SettingsTab } from '@/lib/settings-request';
+import type { SettingsSection } from '@/lib/settings/sections';
 import type { AccountRef, OtherMember } from './binding';
 import type { AdminRequestKind, BrowserPermission, Destination } from './route';
 
@@ -16,7 +16,7 @@ export interface RecoveryPorts {
   reload(): void;
   /** Reloads into the build that is deployed now. */
   applyUpdate(): void;
-  openSettings(tab: SettingsTab): void;
+  openSettings(section: SettingsSection): void;
   navigate(to: Destination): void;
   signIn(account: AccountRef): void;
   installAgent(reason: 'missing' | 'outdated'): void;

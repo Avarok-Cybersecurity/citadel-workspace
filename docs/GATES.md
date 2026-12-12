@@ -155,6 +155,7 @@ there is judged as sampled and named.
 | `check-node-matches-ci.mjs` | The Node running the gates is the major CI runs them on. |
 | `check-npm-tree-is-valid.mjs` | The installed npm tree satisfies every workspace's package.json: `npm ls --all` finds nothing new. |
 | `check-peer-list-timeout-parity.mjs` | The browser must not give up on peer discovery before the agent does. |
+| `check-people-never-read-office-room-or-node.mjs` | No text a person reads says "office", "room" or "node": everything below the workspace is a space. |
 | `check-permission-parity.mjs` | The Permission enum is defined once, in Rust (citadel-workspace-types), and reaches the admin UI as the generated ts-rs union. |
 | `check-pipelines-read-to-the-end.mjs` | Under pipefail, no pipeline may end in a reader that stops at its answer. |
 | `check-preconditions-precede-the-branch.mjs` | A step every path needs must run before the path is chosen. |
@@ -190,6 +191,7 @@ there is judged as sampled and named.
 | `check-third-party-images-are-pinned.mjs` | A third-party image in a compose file must name a version, not float. |
 | `check-token-contrast.mjs` | Every semantic foreground must clear WCAG AA on the surface it names. |
 | `check-transfer-cap-parity.mjs` | The inline-upload byte cap is declared in two languages and nothing bound them. |
+| `check-ui-browser-gates-shards.mjs` | Every step of the UI browser gates runs in exactly one of the job's shards. |
 | `check-ui-builds-see-the-catalogue.mjs` | Every container that runs the UI's vite config can read the parent files it reads: the app catalogue, and the agent crate's Cargo.toml (its version is /version.json's `agent`). |
 | `check-ui-mounts-serve-cdoc.mjs` | Every file the Citadel Docs runtime and the Calendar load, and every local file the dev UI's build config reaches, is inside a directory the dev UI container mounts. |
 | `check-validation-aggregate-is-complete.mjs` | The "Validation passed" job must depend on every other job in validate.yml, and must run even when one of them fails. |
@@ -221,11 +223,13 @@ there is judged as sampled and named.
 | `check-calendar-grid-keyboard.mjs` | The Calendar's grids, views and panels in a real browser engine (design §3.10): every day reachable by keyboard through one roving tab stop; each view, the tab mounted whole, each panel it opens (event editor, booking pages and setup, event details, team types, polls, routing forms) laid out at 375px and on a desktop with 44px targets, no sideways scroll, and axe clean at rest. |
 | `check-calendar-guide.mjs` | The Calendar's home in a real browser engine: the guide ("What would you like to do?") folds and remembers it on this device, each of its paths runs to the end and Back steps back; the calendar opens on its page and shows everything the member can see, each calendar in its own colour and each able to be hidden; and the marketplace adds the shipped Calendar at every place it offers. |
 | `check-calendar-polish.mjs` | The Calendar's finer points in a real engine (checks-calendar-polish.mjs): a custom length set by keyboard, a half-hour event's name inside its box, right-click to add at a time, an event's popover beside its chip; an Agenda row's time apart from its title, its details at the row, a month's day opened alone with Back (checks-calendar-rows.mjs); and, with motion on, Find a time's step 4 sliding in without widening what holds it. |
+| `check-call-media.mjs` | A call carries sound and pictures in every browser the app offers calls in. |
 | `check-captured-is-not-failed.mjs` | What a spec CAPTURES from the console is not what it counts as a FAILURE. |
 | `check-cdoc-paint-perf.mjs` | Prints the Citadel Docs paint-path numbers on the 100-page golden: decode, first-page paint, atlas hit rate. |
 | `check-cdoc-scroll-perf.mjs` | Scrolling a long Citadel Docs document never drops frames, measured in a real browser. |
 | `check-chat-files-geometry.mjs` | The chat's file surfaces (the picture in its bubble, the full-size viewer, the first-offer "always accept?" question, files staged in the composer) measured at 375px as well as the harness's 390px and desktop, and under Full and Lite motion as well as reduced: their dialogs animate in, and a box measured mid-animation is not where it lands. |
 | `check-chat-polish-geometry.mjs` | Measured layout for the release-N+1 chat polish, in a real browser engine. |
+| `check-chat-tab-memory.mjs` | A chat's open tabs come back, in a real browser (lib/doc-dock-harness with `?tabs=kept`: the shipped pane, the real node transport and the app's own tab memory over this browser's IndexedDB and Web Locks). |
 | `check-chat-ux.mjs` | Where a chat opens and what a message's context menu does, in Chromium and WebKit, at desktop and 390x844, light and dark, with reduced motion: the open position with unread and with none, the new-messages chip coming and going, a late picture moving nothing, the menu by right-click, long press and keyboard, reactions and their chips, the most-used order, and Copy; on a touchscreen, the ⋮ that waits for a tap. |
 | `check-cid-is-bigint.mjs` | A CID is a `bigint`, and a declared field that names one may not be a string. |
 | `check-clickables-are-keyboard-reachable.mjs` | A clickable element a keyboard can reach. |
@@ -250,7 +254,7 @@ there is judged as sampled and named.
 | `check-every-gate-is-invoked.mjs` | A gate nobody runs is not a gate. |
 | `check-every-test-runs.mjs` | Every unit-test file on disk is one vitest actually collects. |
 | `check-explicit-types.mjs` | Every declaration carries a type, and the count can only go down. |
-| `check-first-paint.mjs` | The page's first paint, before any script runs, is the default (dark) theme, and the landing text index.html carries for crawlers and no-JS readers is styled like the landing: not a white page of black text that blinks to the app once the bundle runs, as the owner saw in Safari and on desktop. |
+| `check-first-paint.mjs` | Opening the page paints either nothing (the dark ground) or the screen it settles on: never text that appears and is then replaced. |
 | `check-forced-clicks-are-justified.mjs` | A forced click in the responsive suite hides what that suite measures. |
 | `check-gates-pin-their-world.mjs` | Every browser-driving gate must pin the world it measures. |
 | `check-group-permissions-are-enforced.mjs` | Every permission the group role editor offers must be read somewhere. |
@@ -265,6 +269,7 @@ there is judged as sampled and named.
 | `check-mobile-layout.mjs` | Checks the first-run screens at phone width for the two failures that make an installed app feel broken on a phone, neither of which axe reports. |
 | `check-mobile-onboarding.mjs` | A first-time phone user, from an invite link to the step they should be on, in the engines phones run: iPhone in WebKit and Pixel in Chromium, each installed and not (display-mode standalone emulated), plus the in-app browsers a link usually opens in (Instagram, Facebook, LinkedIn, Gmail), an unrecognised browser, and a desktop, which must see the landing page exactly as before. |
 | `check-modules-are-imported.mjs` | Every module under src/ is reached by an import. |
+| `check-notices.mjs` | What waits for the person's answer above the page: the notifications question and group invitations (lib/polish-harness checks-notices.mjs), as a phone and a computer show them: WebKit as an iPhone (one new enough for web notifications: iOS 16.4), Chromium at 360, 390 and 1280px, light and dark. |
 | `check-one-answer-to-who-am-i.mjs` | "Which session is this?" is answered in one place. |
 | `check-peer-identity.mjs` | A peer's identity in the chat (the header mark, the safety number, the changed-key screen) at 390px and 375px as well as desktop, light and dark: fits the viewport, touch-sized answers, and no serious or critical axe finding. |
 | `check-peer-names-have-one-answer.mjs` | How a peer is named is decided in one module, not restated inline. |
@@ -275,6 +280,7 @@ there is judged as sampled and named.
 | `check-pwa-installable.mjs` | Fails the build if the app would stop being installable. |
 | `check-pwa-offline.mjs` | Verifies the promise the app makes when it says "Citadel has been installed and will now load without a connection". |
 | `check-pwa-push.mjs` | Web Push end to end in a real browser, against the production bundle (`vite preview` of dist/): the generated service worker with public/push-sw.js and the wake seal imported into it, and the page's wake (src/lib/push/page-wake.ts, bound in main.tsx). |
+| `check-pwa-update-while-installing.mjs` | Verifies that ONE press of Reload on an out-of-date tab lands on the new build, even when the new service worker is still installing at the moment of the press. |
 | `check-pwa-update.mjs` | Verifies the promise the app makes when it says "A new version of Citadel is ready" — that an ALREADY-INSTALLED app notices a deployment and offers the user the reload, rather than serving yesterday's bundle forever. |
 | `check-reduced-motion.mjs` | Verifies the app honours prefers-reduced-motion, and that honouring it did not break the thing that depends on animations existing. |
 | `check-source-maps.mjs` | Every emitted JS chunk ships a usable source map. |

@@ -15,7 +15,7 @@ import { describe, it, expect, vi, type Mock } from 'vitest';
 import { handleLogout } from '../session-management';
 import { removeAllSessions } from '../session-list';
 
-function harness(writeFails: boolean): { state: { storedSessions: { sessions: never[]; }; removeSession: Mock; clearSessions: Mock; currentConnectionInfo: { cid: bigint; }; }; io: { storeSessionsToLocalDB: Mock; disconnect: Mock; forgetAccountDocuments: Mock; forgetAtRestRoot: Mock; }; } {
+function harness(writeFails: boolean): { state: { storedSessions: { sessions: never[]; }; removeSession: Mock; clearSessions: Mock; currentConnectionInfo: { cid: bigint; }; }; io: { storeSessionsToLocalDB: Mock; disconnect: Mock; forgetAccountDocuments: Mock; forgetAccountReadPositions: Mock; forgetAtRestRoot: Mock; }; } {
   const state: {
     storedSessions: { sessions: never[] };
     removeSession: Mock;
@@ -27,12 +27,13 @@ function harness(writeFails: boolean): { state: { storedSessions: { sessions: ne
     clearSessions: vi.fn(),
     currentConnectionInfo: { cid: 7n },
   };
-  const io: { storeSessionsToLocalDB: Mock; disconnect: Mock; forgetAccountDocuments: Mock; forgetAtRestRoot: Mock } = {
+  const io: { storeSessionsToLocalDB: Mock; disconnect: Mock; forgetAccountDocuments: Mock; forgetAccountReadPositions: Mock; forgetAtRestRoot: Mock } = {
     storeSessionsToLocalDB: vi.fn(async () => {
       if (writeFails) throw new Error('LocalDBSetKV request timed out');
     }),
     disconnect: vi.fn(async () => {}),
     forgetAccountDocuments: vi.fn(async () => {}),
+    forgetAccountReadPositions: vi.fn(async () => {}),
     forgetAtRestRoot: vi.fn(async () => {}),
   };
   return { state, io };
@@ -69,6 +70,13 @@ describe('signing out when the local write times out', () => {
     io.disconnect.mockImplementation(async () => { throw new Error('the agent is gone'); });
     await expect(handleLogout('alice', '127.0.0.1:12349', 42n, state as never, io as never)).rejects.toThrow('the agent is gone');
     expect(io.forgetAccountDocuments).toHaveBeenCalledWith(42n);
+  });
+
+  it('removes the account\'s peer-group read positions too, even when removing its documents fails', async () => {
+    const { state, io } = harness(false);
+    io.forgetAccountDocuments.mockImplementation(async () => { throw new Error('LocalDBDeleteKV request timed out'); });
+    await handleLogout('alice', '127.0.0.1:12349', 42n, state as never, io as never);
+    expect(io.forgetAccountReadPositions).toHaveBeenCalledWith(42n);
   });
 
   it('removes the key to the account\'s sealed records while the session is still held, and signs out if that fails', async () => {

@@ -53,6 +53,10 @@ where
             return Ok(false);
         }
         let mut values: Vec<(&str, Vec<u8>)> = Vec::new();
+        let certain = match advances {
+            true => self.certain(&peer)?,
+            false => None,
+        };
         if advances {
             let mut next: HashMap<M::PeerId, M::MessageId> = self
                 .last_delivered
@@ -62,8 +66,10 @@ where
             next.insert(peer, through);
             values.push(("last_delivered", encode::<M, _>("last_delivered", &next)?));
         }
+        values.extend(certain);
         self.backend.commit_inbound(peer, remove, &values).await?;
         if advances {
+            self.in_doubt.remove(&peer);
             self.last_delivered.insert(peer, through);
         }
         Ok(advances)
@@ -94,7 +100,8 @@ where
     }
 
     /// Record that no message toward `peer` will ever carry an id at or below
-    /// `through`, so the peer may move its frontier past them (skip.rs). Ids
+    /// `through`, so the peer may move its frontier past them (skip.rs).
+    /// Returns whether that is news. Ids
     /// vacated when unsent rows were renumbered past a frontier (renumber.rs);
     /// an older build wrote the same record when its outbound TTL dropped rows,
     /// and the notice for such a record is still sent until it is acknowledged.
@@ -102,18 +109,19 @@ where
         &self,
         peer: M::PeerId,
         through: M::MessageId,
-    ) -> Result<(), BackendError<M>> {
+    ) -> Result<bool, BackendError<M>> {
         let stale = self
             .expired_through
             .get(&peer)
             .map(|current| through <= *current)
             .unwrap_or(false);
         if stale {
-            return Ok(());
+            return Ok(false);
         }
         self.expired_through.insert(peer, through);
         let bytes = encode::<M, _>("expired_through", &self.expired_through)?;
-        self.backend.store_value("expired_through", &bytes).await
+        self.backend.store_value("expired_through", &bytes).await?;
+        Ok(true)
     }
 
     /// The expiry `peer` has not yet acknowledged, if any. Cleared by the

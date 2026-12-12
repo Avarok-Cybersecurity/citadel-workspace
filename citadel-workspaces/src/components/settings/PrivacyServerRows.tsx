@@ -6,6 +6,7 @@ import { useWorkspace } from '@/contexts/WorkspaceContext';
 import WorkspaceService from '@/lib/workspace-service';
 import { describeFailure } from '@/lib/failure-message';
 import { publishOnlineStatus } from '@/lib/online-status-publication';
+import { SETTING_ROW } from './setting-row';
 
 /**
  * The privacy rows that talk to the workspace server.
@@ -33,12 +34,13 @@ export function ProfileVisibilityRow(): JSX.Element {
   };
 
   return (
-    <div className="flex items-center justify-between gap-4 p-3 rounded-lg bg-background/50">
+    <div className={SETTING_ROW}>
       <div className="min-w-0">
-        <Label htmlFor="profile-visibility" className="text-sm font-medium">Profile Visibility</Label>
+        <Label htmlFor="profile-visibility" className="text-sm font-medium">Profile visibility</Label>
         <p className="text-xs text-muted-foreground">
           Show your picture, email and job title to workspace members you aren&apos;t connected with.
-          When off, the server sends them only to your contacts — admins included. Your name and role stay visible.
+          When off, the server sends them only to people you are connected with. Workspace admins you aren&apos;t
+          connected with don&apos;t get them either. Your name and role stay visible.
         </p>
       </div>
       <Switch id="profile-visibility"
@@ -77,9 +79,9 @@ export function StrangerRequestsRow({ accepts, onLocalChange }: StrangerRequests
   };
 
   return (
-    <div className="flex items-center justify-between gap-4 p-3 rounded-lg bg-background/50">
+    <div className={SETTING_ROW}>
       <div className="min-w-0">
-        <Label htmlFor="stranger-requests" className="text-sm font-medium">Requests From Strangers</Label>
+        <Label htmlFor="stranger-requests" className="text-sm font-medium">Requests from strangers</Label>
         <p className="text-xs text-muted-foreground">
           Let people you aren&apos;t connected with ask to connect and message you. When off, their requests are
           declined automatically and they are told you aren&apos;t accepting them; your existing contacts are unaffected.
@@ -122,9 +124,9 @@ export function OnlineStatusRow({ shows, onLocalChange }: OnlineStatusRowProps):
   };
 
   return (
-    <div className="flex items-center justify-between gap-4 p-3 rounded-lg bg-background/50">
+    <div className={SETTING_ROW}>
       <div className="min-w-0">
-        <Label htmlFor="online-status" className="text-sm font-medium">Online Status</Label>
+        <Label htmlFor="online-status" className="text-sm font-medium">Online status</Label>
         <p className="text-xs text-muted-foreground">Let workspace members see when you are online. When off, they see it as not known. Someone you are connected to directly can still see that connection.</p>
       </div>
       <Switch id="online-status"

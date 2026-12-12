@@ -39,6 +39,7 @@ const PAYLOADS: Record<string, unknown> = {
   GroupMessageDeleted: { group_id: 'g1', message_id: 'm1' },
   GroupMessageReacted: { group_id: 'g1', message_id: 'm1', reactions: [] },
   GroupReadCursorMoved: { group_id: 'g1', cursor: { member: 'ada', upto_message_id: 'm1' } },
+  GroupReadCursorWithdrawn: { group_id: 'g1', member: 'ada' },
   SignInSettings: { require_turnstile_sign_in: true },
   BillingPortal: 'NoSubscription',
   Telemetry: { Deleted: { segments: 0 } },
@@ -57,6 +58,7 @@ const PAYLOADS: Record<string, unknown> = {
 const STATE_WRITES: Record<string, () => ReturnType<typeof vi.spyOn>> = {
   GroupMessageReacted: () => vi.spyOn(groupMessagingManager, 'handleReactionsReplaced'),
   GroupReadCursorMoved: () => vi.spyOn(channelSignals, 'moveCursor'),
+  GroupReadCursorWithdrawn: () => vi.spyOn(channelSignals, 'withdrawCursor'),
 };
 
 /**

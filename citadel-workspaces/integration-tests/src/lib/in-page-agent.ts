@@ -24,7 +24,7 @@ import { makeTestCertificate, type TestCertificate } from '../../../scripts/lib/
 /** docker-compose.yml: the server's WORKSPACE_WEB_BIND, and the one socket the dev page may dial. */
 const WEB_PORT: number = Number(process.env.WORKSPACE_WEB_PORT ?? 12350);
 const TLS_PORT: number = Number(process.env.WORKSPACE_TLS_PORT ?? 12351);
-const WEB_SERVER: string = `wss://localhost:${TLS_PORT}/`;
+export const WEB_SERVER: string = `wss://localhost:${TLS_PORT}/`;
 
 export interface TlsEdge {
   /** The certificate key Chromium is told to trust. */

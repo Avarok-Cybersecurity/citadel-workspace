@@ -21,7 +21,7 @@ export function currentPorts(): RecoveryPorts {
 export const lateBoundPorts: RecoveryPorts = {
   reload: (): void => currentPorts().reload(),
   applyUpdate: (): void => currentPorts().applyUpdate(),
-  openSettings: (tab): void => currentPorts().openSettings(tab),
+  openSettings: (section): void => currentPorts().openSettings(section),
   navigate: (to): void => currentPorts().navigate(to),
   signIn: (account): void => currentPorts().signIn(account),
   installAgent: (reason): void => currentPorts().installAgent(reason),

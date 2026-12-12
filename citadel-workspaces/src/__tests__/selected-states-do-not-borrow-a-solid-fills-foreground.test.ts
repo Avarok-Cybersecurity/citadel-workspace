@@ -62,8 +62,8 @@ describe('a tinted fill does not wear the solid fill\'s foreground', () => {
   // `bg-background`; the offline strip is fixed over the page; the file list
   // and grid items are `bg-card`.
   const SITES: readonly Site[] = [
-    { name: 'Theme picker, selected option', file: 'components/settings/ThemeSelector.tsx',
-      pattern: /border-primary bg-([\w-]+)\/(\d+) text-([\w-]+)'/, backdrop: 'background' },
+    { name: 'Theme manager, selected option', file: 'components/theme/manager/OptionGroup.tsx',
+      pattern: /data-\[state=checked\]:bg-([\w-]+)\/(\d+) text-([\w-]+)'/, backdrop: 'background' },
     { name: 'Offline banner', file: 'components/pwa/OfflineBanner.tsx',
       pattern: /'bg-([\w-]+)\/(\d+) text-([\w-]+) border-b/, backdrop: 'background' },
     // The file list and grid, which replaced the VFS tree: both sit on `bg-card`.

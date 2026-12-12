@@ -1,7 +1,8 @@
 /**
  * Reaching the workspace admin panel.
  *
- * There is exactly one way in: open a tree node's ⋯ menu in the sidebar, choose
+ * There is exactly one way in: open a node's ⋯ menu in the sidebar (the workspace's is beside
+ * "Spaces" on Home), choose
  * Admin Settings, and the modal appears with its tabs. member-management used to
  * guess at a different route entirely — a sidebar "Admin" button, then a "Member
  * Management" button, neither of which exists — so it never opened the panel and
@@ -9,9 +10,9 @@
  * the next spec from inventing a third one.
  */
 
-import type { Locator, Page } from 'playwright';
+import type { Page } from 'playwright';
 import { isVisibleWithin } from './utils.js';
-import { rootRow, rowNodeId } from './focused-tree.js';
+import { openMenuOf, selectRoot } from './focused-tree.js';
 
 /** The admin modal, identified by its own testid rather than "some dialog". */
 export function adminDialog(page: Page) {
@@ -27,26 +28,10 @@ export function adminDialog(page: Page) {
  * administrators as inherited and locked, which is not the panel callers want.
  */
 export async function openNodeContextMenu(page: Page): Promise<boolean> {
-  const root: Locator = rootRow(page);
-  if (!(await isVisibleWithin(root, 10_000))) return false;
-  const rootId: string | null = await rowNodeId(root);
-  if (rootId === null) return false;
-
-  if ((await root.getAttribute('aria-selected')) !== 'true') {
-    await root.click();
-    // Below the app's 768px mobile breakpoint the drawer STAYS OPEN after a
-    // selection, so the tree can be walked (the owner's request, #393;
-    // src/lib/navigation-drawer.ts). It used to close, and this helper waited
-    // for it to close and opened it again; now the selected root row is still
-    // in the open drawer, and its menu is opened from there.
-    if (!(await isVisibleWithin(root.and(page.locator('[aria-selected="true"]')), 5000))) return false;
-  }
-
-  // Not forced: force skips Playwright's stability wait, and a row that was
-  // just selected is still gliding -- the click lands where the trigger was.
-  // (opacity-0 until hover does not need force; Playwright counts it visible.)
-  await page.getByTestId(`tree-node-menu-${rootId}`).click({ timeout: 10_000 });
-  return await isVisibleWithin(page.locator('[role="menu"]'), 5000);
+  // The workspace has no row of its own on Home: selectRoot puts the tree at the top level (a
+  // phone's drawer stays open, #393), where the workspace's menu is beside "Spaces".
+  const rootId: string | null = await selectRoot(page);
+  return rootId !== null && (await openMenuOf(page, rootId)) !== null;
 }
 
 /** Choose "Admin Settings" from an open node context menu and wait for the modal. */

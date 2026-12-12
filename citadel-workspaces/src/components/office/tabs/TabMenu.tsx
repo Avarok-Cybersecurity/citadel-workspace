@@ -4,7 +4,8 @@
  * not a drag or a hover affordance, so it works the same by touch, keyboard and pointer; it is
  * drawn only for someone who may make at least one of these changes, and offers only those.
  */
-import { MoreHorizontal } from 'lucide-react';
+import { ArrowLeft, ArrowRight, LayoutGrid, MoreHorizontal, Trash2, Undo2, type LucideIcon } from 'lucide-react';
+import type { MoreAction } from '../OfficeMoreMenu';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -26,6 +27,8 @@ interface MenuItem {
   label: string;
   change: TabChange;
   disabled: boolean;
+  /** Why it is disabled, for a menu whose rows say so; absent where it is not. */
+  why?: string;
 }
 
 /** What this person may do from the menu with `model` as it stands; empty means no menu. */
@@ -37,8 +40,8 @@ export function tabMenuItems(model: NodeTabsModel, names: ReadonlyMap<string, Ap
     const at: number = appIds.indexOf(open.appId);
     const name: string = names.get(open.appId)?.label ?? open.appId;
     groups.push([
-      { key: 'left', label: `Move ${name} left`, change: { kind: 'left', appId: open.appId }, disabled: at <= 0 },
-      { key: 'right', label: `Move ${name} right`, change: { kind: 'right', appId: open.appId }, disabled: at >= appIds.length - 1 },
+      { key: 'left', label: `Move ${name} left`, change: { kind: 'left', appId: open.appId }, disabled: at <= 0, why: `${name} is the first app tab. Page and Chat stay before it.` },
+      { key: 'right', label: `Move ${name} right`, change: { kind: 'right', appId: open.appId }, disabled: at >= appIds.length - 1, why: `${name} is already the last tab.` },
       { key: 'remove', label: `Remove the ${name} tab`, change: { kind: 'remove', appId: open.appId }, disabled: false },
     ]);
   }
@@ -51,6 +54,20 @@ export function tabMenuItems(model: NodeTabsModel, names: ReadonlyMap<string, Ap
   }
   if (page.length > 0) groups.push(page);
   return groups;
+}
+
+/** One place a row's change is asked for, from either menu; a refusal is said in the tab row's notices (TabNotices). */
+const apply = (model: NodeTabsModel, change: TabChange): void => { void model.change(change); };
+
+const ICONS: Record<string, LucideIcon> = { left: ArrowLeft, right: ArrowRight, remove: Trash2, follow: Undo2, everywhere: LayoutGrid };
+
+/** The same rows for the space bar's "⋯", where the tab row stands under one (OfficeMoreMenu). */
+export function tabMoreActions(model: NodeTabsModel, names: ReadonlyMap<string, AppTabName>): MoreAction[][] {
+  return tabMenuItems(model, names).map((group: MenuItem[]): MoreAction[] => group.map((item: MenuItem): MoreAction => ({
+    key: `tab-${item.key}`, label: item.label, icon: ICONS[item.key], address: { 'data-testid': `node-tab-menu-${item.key}` },
+    run: (): void => apply(model, item.change),
+    ...(model.busy ? { blocked: 'Saving the last change…' } : item.disabled ? { blocked: item.why ?? 'Not available here.' } : {}),
+  })));
 }
 
 export function TabMenu({ model, names }: TabMenuProps): JSX.Element | null {
@@ -81,7 +98,7 @@ export function TabMenu({ model, names }: TabMenuProps): JSX.Element | null {
                 className="min-h-[44px]"
                 data-testid={`node-tab-menu-${item.key}`}
                 // A refused or failed change is toasted by `change` itself (use-node-tabs.ts).
-                onSelect={(): void => { void model.change(item.change); }}
+                onSelect={(): void => apply(model, item.change)}
               >
                 {item.label}
               </DropdownMenuItem>

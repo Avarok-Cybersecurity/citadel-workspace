@@ -43,6 +43,7 @@ import {
 } from './connection';
 import { handleIncomingRegistrationWithCid as doHandleIncomingRegistration } from './incoming-registration';
 import { stableLists, type PeerLists } from './peers-snapshot';
+import { mayPoll } from '../sessions/moved-away';
 
 export class P2PRegistrationService {
   private static instance: P2PRegistrationService | undefined;
@@ -54,9 +55,7 @@ export class P2PRegistrationService {
   private outgoingRegistrations: Set<bigint> = new Set<bigint>();
   private incomingRegistrations: Set<bigint> = new Set<bigint>();
 
-  private constructor() {
-    this.setupEventListeners();
-  }
+  private constructor() { this.setupEventListeners(); }
 
   public static getInstance(): P2PRegistrationService {
     return (P2PRegistrationService.instance ??= new P2PRegistrationService());
@@ -137,7 +136,7 @@ export class P2PRegistrationService {
     debugLog('P2PRegistrationService', 'Starting P2P Registration Service');
     this.poll = startPeerPoll({
       check: () => this.checkAndRegisterPeers(options),
-      currentCid: getCurrentCid,
+      currentCid: getCurrentCid, mayAsk: mayPoll,
       activeSessions: () => { connectionManager.invalidateSessionCache(); return connectionManager.getActiveSessionsResult(); },
       onSessionGone: (cid: bigint) => this.sessionGone(cid),
       onError: (error: unknown) => {

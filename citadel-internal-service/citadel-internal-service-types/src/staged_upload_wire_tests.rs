@@ -7,7 +7,7 @@ use uuid::Uuid;
 #[test]
 fn this_agent_s_greeting_offers_staged_uploads() {
     let InternalServiceResponse::ServiceConnectionAccepted(greeting) =
-        ServiceConnectionAccepted::greeting(Uuid::nil(), false, false, false)
+        ServiceConnectionAccepted::greeting(Uuid::nil(), false, false, false, false)
     else {
         panic!("not a greeting")
     };
@@ -16,7 +16,7 @@ fn this_agent_s_greeting_offers_staged_uploads() {
 
 fn greeting(native_picker: bool) -> ServiceConnectionAccepted {
     let InternalServiceResponse::ServiceConnectionAccepted(greeting) =
-        ServiceConnectionAccepted::greeting(Uuid::nil(), false, native_picker, false)
+        ServiceConnectionAccepted::greeting(Uuid::nil(), false, native_picker, false, false)
     else {
         panic!("not a greeting")
     };
@@ -28,4 +28,16 @@ fn the_greeting_says_whether_a_native_picker_exists() {
     assert!(greeting(true).native_picker);
     // Negative control: a build without the dialogs must not claim them.
     assert!(!greeting(false).native_picker);
+}
+
+#[test]
+fn an_agent_that_does_not_say_it_takes_what_a_browser_kept_takes_none() {
+    let now = greeting(false);
+    assert!(now.takes_kept_files && now.takes_kept_messages);
+    let mut older = serde_json::to_value(&now).unwrap();
+    let fields = older.as_object_mut().unwrap();
+    fields.remove("takes_kept_files").unwrap();
+    fields.remove("takes_kept_messages").unwrap();
+    let older: ServiceConnectionAccepted = serde_json::from_value(older).unwrap();
+    assert!(!older.takes_kept_files && !older.takes_kept_messages);
 }

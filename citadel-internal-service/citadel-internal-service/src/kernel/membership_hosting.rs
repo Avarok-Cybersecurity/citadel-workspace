@@ -62,7 +62,7 @@ where
         match self.ilm_hosts.ensure(cid, io).await {
             Ok(_) => {
                 self.supervise(cid);
-                self.requeue_after_upgrade(cid);
+                self.look_over_conversations(cid);
             }
             Err(err) => warn!(target: "citadel", "[ILM-HOST] {cid}: not hosted: {err}"),
         }

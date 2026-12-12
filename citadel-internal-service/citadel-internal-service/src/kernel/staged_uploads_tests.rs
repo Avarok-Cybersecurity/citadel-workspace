@@ -1,15 +1,33 @@
 use super::*;
+use crate::kernel::files::staged::Reservation;
+use citadel_user::backend::file_io::AsyncStreamWriter;
+use citadel_user::misc::AccountError;
+use std::path::PathBuf;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::Arc;
+
+/// Takes every byte and keeps none: the table never looks at a file's contents.
+struct Nowhere;
+
+#[async_trait::async_trait]
+impl AsyncStreamWriter for Nowhere {
+    async fn write_chunk(&mut self, _data: &[u8]) -> Result<(), AccountError> {
+        Ok(())
+    }
+    async fn finish(self: Box<Self>) -> Result<(), AccountError> {
+        Ok(())
+    }
+}
 
 fn upload(total: u64, received: u64, in_flight: &Arc<AtomicU64>) -> StagedUpload {
-    in_flight.fetch_add(total - received, Ordering::SeqCst);
+    let (reservation, _) = Reservation::new(in_flight.clone(), total - received);
+    let path = PathBuf::from("/root/u/f.bin");
+    let dir = PathBuf::from("/root/u");
     StagedUpload {
-        dir: PathBuf::from("/root/u"),
-        path: PathBuf::from("/root/u/f.bin"),
+        file: Some(StagedFile::new(dir, path, Box::new(Nowhere), reservation)),
         total,
         received,
-        writing: false,
         started: Instant::now(),
-        reservation: Reservation::new(in_flight.clone(), total - received),
     }
 }
 
@@ -51,6 +69,7 @@ fn a_chunk_cannot_overrun_the_file_or_the_limits() {
     ));
     assert!(matches!(plan_chunk(None, 0, 0, 30), ChunkPlan::Refuse(_)));
     assert!(matches!(plan_chunk(None, 0, 1, 0), ChunkPlan::Refuse(_)));
+    assert_eq!(plan_chunk(None, 0, 0, 0), ChunkPlan::Start, "an empty file");
     assert_eq!(
         plan_chunk(None, 0, 10, MAX_STAGED_UPLOAD_BYTES),
         ChunkPlan::Start
@@ -61,7 +80,7 @@ fn a_chunk_cannot_overrun_the_file_or_the_limits() {
 fn a_chunk_is_refused_while_the_previous_one_is_written() {
     let in_flight = Arc::new(AtomicU64::new(0));
     let mut u = upload(30, 10, &in_flight);
-    u.writing = true;
+    u.file = None;
     assert!(matches!(
         plan_chunk(Some(&u), 10, 10, 30),
         ChunkPlan::Refuse(_)
@@ -91,11 +110,11 @@ fn an_id_in_use_is_not_replaced() {
     assert_eq!(t.get(&id).map(|u| u.received), Some(10));
 }
 
-#[test]
-fn the_reservation_shrinks_as_bytes_land_and_returns_the_rest_on_drop() {
+#[tokio::test]
+async fn the_reservation_shrinks_as_bytes_land_and_returns_the_rest_on_drop() {
     let in_flight = Arc::new(AtomicU64::new(0));
     let mut u = upload(30, 0, &in_flight);
-    u.reservation.landed(10);
+    u.file.as_mut().unwrap().append(&[0; 10]).await.unwrap();
     assert_eq!(in_flight.load(Ordering::SeqCst), 20);
     drop(u);
     assert_eq!(in_flight.load(Ordering::SeqCst), 0);
@@ -108,10 +127,22 @@ fn a_stale_upload_is_pruned_and_its_bytes_returned() {
     let id = Uuid::new_v4();
     assert!(t.insert(id, upload(30, 10, &in_flight)).is_ok());
     let later = Instant::now() + Duration::from_secs(601);
-    assert_eq!(
-        t.prune(later, Duration::from_secs(600)),
-        vec![PathBuf::from("/root/u")]
-    );
+    let stale = t.prune(later, Duration::from_secs(600));
+    assert_eq!(stale.len(), 1);
+    assert_eq!(stale[0].dir, PathBuf::from("/root/u"));
+    drop(stale);
     assert!(t.get(&id).is_none());
     assert_eq!(in_flight.load(Ordering::SeqCst), 0);
+}
+
+#[test]
+fn a_deleted_account_gives_up_every_upload() {
+    let in_flight = Arc::new(AtomicU64::new(0));
+    let mut t = StagedUploads::default();
+    for received in [0, 30] {
+        let added = t.insert(Uuid::new_v4(), upload(30, received, &in_flight));
+        assert!(added.is_ok());
+    }
+    assert_eq!(t.take_all().len(), 2);
+    assert!(t.take_all().is_empty());
 }

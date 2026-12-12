@@ -94,8 +94,11 @@ async fn two_agents_register_sign_in_and_pair_over_webtransport() -> Result<(), 
     let settings = SessionSecuritySettingsBuilder::default().build()?;
     register_p2p(to_a, from_a, *cid_a, to_b, from_b, *cid_b, settings, None).await?;
 
+    // best-effort: both agents still run, and may be writing to their stores while they are
+    // removed; on Windows a file one still has open keeps its directory, which is not what
+    // this test is about.
     for dir in dirs {
-        std::fs::remove_dir_all(dir)?;
+        let _ = std::fs::remove_dir_all(dir);
     }
     Ok(())
 }

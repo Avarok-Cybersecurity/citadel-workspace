@@ -26,7 +26,7 @@ export function NodeNotFound({ nodeId }: { nodeId: string }): JSX.Element {
       <h2 className="text-xl text-foreground">This page is no longer here</h2>
       <p className="max-w-md text-center text-sm">
         It may have been deleted, or you may not have access to it. Nothing you had
-        open has been lost — anything you were editing is still in this tab until you
+        open has been lost. Anything you were editing is still in this tab until you
         navigate away.
       </p>
       <p className="font-mono text-xs opacity-60">{nodeId}</p>

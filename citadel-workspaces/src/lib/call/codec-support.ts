@@ -9,7 +9,7 @@
  */
 
 import type { CallCodecCapabilities } from '@/types/p2p-commands';
-import { hasTrackTransforms } from './track-transforms';
+import { canCarryAudio, cannotCallReason } from './audio-capability';
 
 /** Opus. There is no serious alternative for interactive voice. */
 export const AUDIO_CODEC: "opus" = 'opus';
@@ -81,6 +81,15 @@ export const VIDEO_PROFILE_SCREEN: VideoProfile = {
   bitrate: 2_500_000,
 };
 
+/**
+ * What an H.264 encoder must be told besides the codec. Its default output keeps the stream's
+ * parameters apart from the pictures, where no receiver ever saw them, so every H.264 call was
+ * black; Annex B carries them inside each keyframe. The other codecs always do.
+ */
+export function bitstreamFormat(codec: VideoCodec): Pick<VideoEncoderConfig, 'avc'> {
+  return codec.startsWith('avc1') ? { avc: { format: 'annexb' } } : {};
+}
+
 export interface MediaCapabilityReport {
   /** False when this browser cannot do calls at all. */
   supported: boolean;
@@ -116,24 +125,9 @@ export async function probeMediaCapabilities(): Promise<MediaCapabilityReport> {
     };
   }
 
-  if (!hasWebCodecs()) {
-    return {
-      supported: false,
-      audio: false,
-      video: false,
-      reason: 'This browser does not support WebCodecs, which calls require.',
-    };
-  }
-
-  // The pipeline moves samples through Insertable Streams at both ends.
-  // Without them the probe reported supported and no audio ever flowed.
-  if (!hasTrackTransforms()) {
-    return {
-      supported: false,
-      audio: false,
-      video: false,
-      reason: 'This browser cannot process media tracks, which calls require.',
-    };
+  // Without a way to move sound both ways a call connects and carries silence.
+  if (!hasWebCodecs() || !canCarryAudio()) {
+    return { supported: false, audio: false, video: false, reason: cannotCallReason(navigator) };
   }
 
   const audio: boolean = await supportsAudioEncode();
@@ -145,7 +139,7 @@ export async function probeMediaCapabilities(): Promise<MediaCapabilityReport> {
       supported: false,
       audio: false,
       video,
-      reason: 'This browser cannot encode Opus audio, which calls require.',
+      reason: cannotCallReason(navigator),
     };
   }
 
@@ -193,6 +187,7 @@ async function encoderSupported(
   try {
     const { supported } = await VideoEncoder.isConfigSupported({
       codec,
+      ...bitstreamFormat(codec),
       width: VIDEO_PROFILE_MAIN.width,
       height: VIDEO_PROFILE_MAIN.height,
       bitrate: VIDEO_PROFILE_MAIN.bitrate,

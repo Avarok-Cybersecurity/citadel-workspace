@@ -2,8 +2,7 @@
  * This browser's notification permission, at the edge: read it, ask for it, and remember that a
  * notice meant for the system was held because of it.
  *
- * Asking is only ever done from a click (OsNotificationsControl.tsx, and choosing "on this device"
- * in the Calendar's settings). Safari and Firefox ignore a request made without one, and Chrome
+ * Asking is only ever done from a click, through lib/notification-ask/turn-on.ts. Safari and Firefox ignore a request made without one, and Chrome
  * may quiet it; the delivery path used to ask from a reminder's timer, often in a hidden window,
  * so permission stayed unasked and every system notification was dropped without a word.
  */
@@ -24,6 +23,6 @@ export async function askOsPermission(): Promise<OsPermission> {
 
 /**
  * A notice meant for the system was held this session because permission is missing or refused:
- * the bell then shows what to do about it. Cleared once permission is granted.
+ * what earns the one later reminder (lib/notification-ask). Cleared once permission is granted.
  */
 export const heldForTheOs: ValueStore<boolean> = createValueStore<boolean>('notifications-held-for-the-os', false);

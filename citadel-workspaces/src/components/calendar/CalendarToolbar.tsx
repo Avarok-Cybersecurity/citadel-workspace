@@ -1,10 +1,17 @@
 /**
- * The Calendar's header (design §3.9): Today, previous and next, what is on screen, the four views
- * and New. Each control is a labelled button of at least 44px; on a phone the views wrap to a
- * second row rather than shrink.
+ * The Calendar's header (design §3.9): Today, previous and next, what is on screen, what is being
+ * shown, the four views and New. Each control is a labelled button of at least 44px; on a phone the
+ * groups wrap to rows of their own rather than shrink. New opens a menu: a new event first, then
+ * what the guide helps with, which stood as five squares above the calendar and still does while
+ * the calendar holds nothing (guide-row.ts).
  */
-import { ArrowLeft, ChevronLeft, ChevronRight, Plus } from 'lucide-react';
+import type { ReactNode } from 'react';
+import { ArrowLeft, ChevronDown, ChevronLeft, ChevronRight, Compass, Plus } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
+import type { GuideTask } from '@/lib/calendar/guide/guide-flow';
+import { CalendarPlus } from './calendar-icons';
+import { TILES } from './guide/GuideRow';
 import { cn } from '@/lib/utils';
 import type { CalendarView } from '@/lib/calendar/store';
 
@@ -26,15 +33,51 @@ interface CalendarToolbarProps {
   onToday: () => void;
   onStep: (direction: 1 | -1) => void;
   onView: (view: CalendarView) => void;
-  /** Null while no event can be made here: no New button is drawn rather than one that does nothing. */
+  /** Null while no event can be made here: the menu then offers the guide alone, with no "New event" that does nothing. */
   onNew: (() => void) | null;
+  /** Starts one of the guide's tasks. */
+  onGuide: (task: GuideTask) => void;
+  /** The switch between this place's events and everything (ShowingBar.tsx). */
+  showing: ReactNode;
   /** A day opened from a grid: "Back to December 2026" and what returns there. Null otherwise. */
   back: { label: string; go: () => void } | null;
 }
 
 const TARGET: string = 'h-[44px] min-w-[44px]';
+const ROW: string = 'min-h-[44px] cursor-pointer gap-3';
 
-export function CalendarToolbar({ view, heading, context, onToday, onStep, onView, onNew, back }: CalendarToolbarProps): JSX.Element {
+function NewMenu({ onNew, onGuide }: Pick<CalendarToolbarProps, 'onNew' | 'onGuide'>): JSX.Element {
+  return (
+    <DropdownMenu modal={false}>
+      <DropdownMenuTrigger asChild>
+        <Button className={TARGET} variant={onNew === null ? 'outline' : 'default'} data-testid="calendar-new">
+          {onNew === null ? <Compass className="h-4 w-4" aria-hidden="true" /> : <Plus className="h-4 w-4" aria-hidden="true" />}
+          {/* On a phone the word is announced, not drawn: the button then shares the views' row instead of taking one. */}
+          <span className="max-sm:sr-only">{onNew === null ? 'Guide' : 'New'}</span>
+          <ChevronDown className="h-4 w-4" aria-hidden="true" />
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end" className="min-w-[240px] max-w-[calc(100vw-16px)]" data-testid="calendar-new-menu">
+        {onNew !== null && (
+          <>
+            <DropdownMenuItem className={ROW} onSelect={onNew} data-testid="calendar-new-event">
+              <CalendarPlus className="h-4 w-4 shrink-0 text-primary-accent" aria-hidden="true" />New event
+            </DropdownMenuItem>
+            <DropdownMenuSeparator />
+          </>
+        )}
+        <DropdownMenuLabel className="text-xs font-medium text-muted-foreground">Step by step</DropdownMenuLabel>
+        {TILES.map(({ task, label, icon: Icon }) => (
+          <DropdownMenuItem key={task} className={ROW} onSelect={(): void => onGuide(task)} data-testid={`calendar-guide-tile-${task}`}>
+            <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />{label}
+          </DropdownMenuItem>
+        ))}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}
+
+export function CalendarToolbar({ view, heading, context, onToday, onStep, onView, onNew, onGuide, showing, back }: CalendarToolbarProps): JSX.Element {
   return (
     <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-2" data-testid="calendar-toolbar">
       {back !== null && (
@@ -59,8 +102,9 @@ export function CalendarToolbar({ view, heading, context, onToday, onStep, onVie
           <span className="truncate text-xs text-muted-foreground">{context}</span>
         </div>
       </div>
-      {/* Wraps too, where the views and New together are wider than the row. */}
-      <div className="flex flex-wrap items-center gap-2">
+      {/* Wraps too, where what is shown, the views and New together are wider than the row. */}
+      <div className="flex min-w-0 flex-wrap items-center gap-2">
+        {showing}
         <div role="group" aria-label="View" className="flex overflow-hidden rounded-lg border border-border bg-muted/40 p-0.5">
           {VIEWS.map(({ view: v, label }) => (
             <button
@@ -78,12 +122,7 @@ export function CalendarToolbar({ view, heading, context, onToday, onStep, onVie
             </button>
           ))}
         </div>
-        {onNew !== null && (
-          <Button className={TARGET} onClick={onNew}>
-            <Plus className="h-4 w-4" aria-hidden="true" />
-            <span>New</span>
-          </Button>
-        )}
+        <NewMenu onNew={onNew} onGuide={onGuide} />
       </div>
     </div>
   );

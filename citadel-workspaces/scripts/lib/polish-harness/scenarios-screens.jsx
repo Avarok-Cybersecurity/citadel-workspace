@@ -10,7 +10,7 @@ import { PermissionsProvider } from '@/contexts/PermissionsContext';
 import { ConfirmDialogProvider } from '@/components/shared/confirm-dialog';
 import { Toaster } from '@/components/ui/sonner';
 import { GroupChatHeader } from '@/components/chat/GroupChatHeader';
-import { SettingsModal } from '@/components/SettingsModal';
+import { AdvancedSettingsTab } from '@/components/settings/AdvancedSettingsTab';
 import { DevModeOnly } from '@/components/DevModeOnly';
 import { LeaderIndicator } from '@/components/ui/leader-indicator';
 import { WORKSPACE_ROOT_ID } from '@/lib/workspace-constants';
@@ -59,14 +59,13 @@ export const DEEP = {
   ].map((n) => [n.id, n])),
 };
 
-const settingsTab = (tab) => () => <Shell><SettingsModal open onOpenChange={NOTHING} tab={tab} /></Shell>;
 /** Advanced, beside the top bar's Dev mode gate as TopBar mounts it, so a check sees the badge come and go. */
 const AdvancedSettings = () => (
   <Shell>
     <div data-testid="dev-mode-internals" className="fixed left-2 top-2"><DevModeOnly><LeaderIndicator /></DevModeOnly></div>
-    <SettingsModal open onOpenChange={NOTHING} tab="advanced" />
+    <div className="mx-auto max-w-[640px] px-[16px] pt-[64px]" data-testid="settings-section"><AdvancedSettingsTab /></div>
   </Shell>
 );
 const SignIn = () => <Shell><Landing /></Shell>;
 
-export const SCREEN_SCENARIOS = { settings: settingsTab('general'), 'settings-connections': settingsTab('connections'), 'settings-appearance': settingsTab('appearance'), 'settings-privacy': settingsTab('privacy'), 'settings-notifications': settingsTab('notifications'), 'settings-advanced': AdvancedSettings, landing: SignIn };
+export const SCREEN_SCENARIOS = { 'settings-advanced': AdvancedSettings, landing: SignIn };

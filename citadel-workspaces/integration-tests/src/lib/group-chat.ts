@@ -11,7 +11,7 @@ import { takeScreenshot } from './screenshots.js';
 import type { UxIssueTracker } from './ux-tracker.js';
 import { waitForTreeDataLoaded } from './modals.js';
 import { createNodeViaProtocol, listNodesViaProtocol, updateNodeViaProtocol } from './tree-helpers.js';
-import { revealNode, rootRow, selectRoot, treeRow } from './focused-tree.js';
+import { hierarchyTree, revealNode, selectRoot, treeRow } from './focused-tree.js';
 import { isVisibleWithin } from './utils.js';
 
 export interface GroupChatOptions {
@@ -476,7 +476,7 @@ export async function createOffice(
     // The header's "+" adds inside the selected node: select the root so the new
     // node is top-level. An empty workspace has no root row, and its "+" is
     // add-root-node-button, which always adds at the top.
-    if ((await rootRow(page).isVisible()) && (await selectRoot(page)) === null) {
+    if ((await hierarchyTree(page).isVisible()) && (await selectRoot(page)) === null) {
       console.log('  Could not select the workspace root');
       return false;
     }

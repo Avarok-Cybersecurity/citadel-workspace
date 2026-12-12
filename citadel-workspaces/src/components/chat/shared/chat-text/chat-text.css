@@ -1,0 +1,158 @@
+/*
+ * A message's text, in a bubble and in the composer's preview.
+ *
+ * One rhythm, set here and nowhere else. A block stands 8px from the one above it; a heading 12px,
+ * so it belongs to what follows; and what follows it, 4px. Nothing has a margin below, so a bubble
+ * has no trailing gap. In px: the app's root is 14px, and the typography plugin this replaced
+ * (`prose`) put 16 to 20px above a heading in a bubble three lines tall.
+ */
+/* A column, not a flow: Safari grew a table by its scrollbar without moving what stood under it. */
+.chat-text {
+  display: flex;
+  flex-direction: column;
+  font-size: 0.875rem;
+  line-height: 1.25rem;
+}
+
+.chat-text :is(h1, h2, h3, h4, h5, h6) {
+  font-weight: 600;
+  line-height: 1.3;
+}
+.chat-text h1 {
+  font-size: 1.125rem;
+  font-weight: 700;
+}
+.chat-text h2 {
+  font-size: 1rem;
+}
+
+.chat-text :is(h1, h2, h3, h4, h5, h6, p, ul, ol, pre, blockquote, hr, div) {
+  margin: 0;
+}
+.chat-text * + :is(p, ul, ol, pre, blockquote, hr, div) {
+  margin-top: 8px;
+}
+.chat-text * + :is(h1, h2, h3, h4, h5, h6) {
+  margin-top: 12px;
+}
+.chat-text :is(h1, h2, h3, h4, h5, h6) + * {
+  margin-top: 4px;
+}
+
+/* Outside markers: an item that holds a paragraph put an inside marker on a line of its own. */
+.chat-text :is(ul, ol) {
+  padding-left: 20px;
+}
+.chat-text ul {
+  list-style: disc;
+}
+.chat-text ol {
+  list-style: decimal;
+}
+.chat-text li + li,
+.chat-text li > :is(ul, ol) {
+  margin-top: 2px;
+}
+.chat-text li.task-list-item {
+  list-style: none;
+  margin-left: -20px;
+}
+.chat-text .chat-task {
+  display: inline-block;
+  width: 14px;
+  height: 14px;
+  margin-right: 2px;
+  vertical-align: -2px;
+}
+
+.chat-text strong {
+  font-weight: 700;
+}
+.chat-text blockquote {
+  border-left: 2px solid currentColor;
+  padding-left: 8px;
+  font-style: italic;
+}
+.chat-text hr {
+  border: 0;
+  border-top: 1px solid currentColor;
+  opacity: 0.4;
+}
+.chat-text img {
+  max-width: 100%;
+  height: auto;
+  border-radius: 4px;
+}
+
+/* A tint of what it sits on: darker on the reader's own bubble, whose words are white. */
+.chat-text code,
+.chat-text pre {
+  background: hsl(var(--foreground) / 0.1);
+  border-radius: 4px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: max(12px, 0.75rem);
+}
+.chat-text[data-tone='own'] :is(code, pre) {
+  background: rgb(0 0 0 / 0.25);
+}
+.chat-text code {
+  padding: 2px 4px;
+}
+.chat-text pre {
+  padding: 8px;
+  white-space: pre-wrap;
+}
+.chat-text pre > code,
+.chat-text[data-tone='own'] pre > code {
+  background: none;
+  padding: 0;
+}
+
+/* Words stay whole in a table, which scrolls; the bubble's break-anywhere would make its columns one letter wide. */
+.chat-text .chat-table {
+  max-width: 100%;
+  overflow-x: auto;
+  overflow-wrap: normal;
+}
+.chat-text :is(th, td) {
+  border: 1px solid hsl(var(--foreground) / 0.25);
+  padding: 4px 8px;
+  text-align: left;
+}
+.chat-text[data-tone='own'] :is(th, td) {
+  border-color: hsl(var(--primary-foreground) / 0.4);
+}
+
+/*
+ * Links: the theme's link colour on the pale bubble; on the reader's own, that purple is
+ * unreadable on purple, so the bubble's own white. Underlined in both, so colour is never the
+ * only sign. The padding is what can be pressed: it moves no line. Under a finger a line holding
+ * a link is also 24px tall, or links on two lines running took half of each other's reach.
+ */
+.chat-text a {
+  color: hsl(var(--primary-accent));
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 2px;
+  border-radius: 2px;
+  padding-block: 5px;
+}
+.chat-text[data-tone='own'] a {
+  color: hsl(var(--primary-foreground));
+}
+/* A refused address (DocumentLink) keeps the words' own colour: its dotted line says it is not a link. */
+.chat-text [data-inert-link] {
+  color: inherit;
+}
+.chat-text a:hover {
+  text-decoration-thickness: 2px;
+}
+.chat-text a:focus-visible {
+  outline: 2px solid currentColor;
+}
+@media (pointer: coarse), (max-width: 767px) {
+  .chat-text a {
+    line-height: 24px;
+    padding-block: 10px;
+  }
+}

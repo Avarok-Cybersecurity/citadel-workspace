@@ -17,6 +17,8 @@
  * the room the page has: the variables are cleared so zooming never reflows the shell.
  */
 
+import { keyboardJudge, type KeyboardState, type ViewRoom } from './keyboard-state';
+
 export interface ViewportReading {
   readonly height: number;
   readonly offsetTop: number;
@@ -42,7 +44,21 @@ export function shellBoxFor(viewport: ViewportReading): ShellBox | null {
 /** Where the box is published: the document root's style in the app. */
 export interface ShellBoxSink {
   publish(box: ShellBox | null): void;
+  /** Whether someone is typing with the software keyboard (keyboard-state.ts); styles/keyboard.css reads it. */
+  say(state: KeyboardState): void;
 }
+
+/** What the page has besides the visual viewport, read when asked. */
+export interface PageRoom {
+  layoutHeight(): number;
+  touch(): boolean;
+}
+
+/** `innerHeight` follows the keyboard on a phone on its side in Safari; the root element's height does not. */
+export const browserPageRoom = (): PageRoom => ({
+  layoutHeight: (): number => Math.max(window.innerHeight, document.documentElement.clientHeight),
+  touch: (): boolean => window.matchMedia('(pointer: coarse)').matches,
+});
 
 export const rootStyleSink = (root: HTMLElement): ShellBoxSink => ({
   publish(box: ShellBox | null): void {
@@ -54,14 +70,30 @@ export const rootStyleSink = (root: HTMLElement): ShellBoxSink => ({
     root.style.setProperty('--app-height', `${box.height}px`);
     root.style.setProperty('--app-top', `${box.top}px`);
   },
+  say(state: KeyboardState): void {
+    if (state === 'closed') delete root.dataset.keyboard;
+    else root.dataset.keyboard = state;
+  },
 });
 
 export function startKeyboardInsetTracking(
   viewport: VisualViewport | null = typeof window === 'undefined' ? null : window.visualViewport,
   sink: ShellBoxSink = rootStyleSink(document.documentElement),
+  page: PageRoom = browserPageRoom(),
 ): () => void {
   if (viewport === null) return () => undefined;
-  const publish = (): void => sink.publish(shellBoxFor(viewport));
+  const judge: (room: ViewRoom) => KeyboardState = keyboardJudge();
+  let said: KeyboardState | null = null;
+  const say = (state: KeyboardState): void => {
+    // Only a change is said: a pan while typing must not touch the page's styles.
+    if (state === said) return;
+    said = state;
+    sink.say(state);
+  };
+  const publish = (): void => {
+    sink.publish(shellBoxFor(viewport));
+    say(judge({ width: viewport.width, visualHeight: viewport.height, layoutHeight: page.layoutHeight(), touch: page.touch(), scale: viewport.scale }));
+  };
   publish();
   viewport.addEventListener('resize', publish);
   // iOS pans the visual viewport (a scroll, no resize) to bring the focused field into view.
@@ -70,5 +102,6 @@ export function startKeyboardInsetTracking(
     viewport.removeEventListener('resize', publish);
     viewport.removeEventListener('scroll', publish);
     sink.publish(null);
+    say('closed');
   };
 }

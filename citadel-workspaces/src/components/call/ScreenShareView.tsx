@@ -73,7 +73,7 @@ export function ScreenShareView({
       <figcaption
         className={cn(
           'pointer-events-none absolute left-2 top-2 flex items-center gap-1.5 rounded-md',
-          'bg-background/80 px-2 py-1 text-xs font-medium text-foreground backdrop-blur-sm',
+          'bg-background/90 px-2 py-1 text-xs font-medium text-foreground backdrop-blur-sm',
         )}
       >
         <MonitorUp className="h-3.5 w-3.5 text-primary-accent" aria-hidden="true" />
@@ -83,11 +83,13 @@ export function ScreenShareView({
       <div
         className={cn(
           'pointer-events-none absolute bottom-2 right-2 flex items-center gap-1.5 rounded-md',
-          'bg-background/70 px-2 py-1 text-xs text-muted-foreground backdrop-blur-sm',
+          // 90 and the primary text colour: at 70, in secondary text, the hint was 2.9:1 over a white
+          // shared screen in dark mode, and secondary text does not clear 4.5 on every palette even at 95.
+          'bg-background/90 px-2 py-1 text-xs text-foreground backdrop-blur-sm',
         )}
       >
         <Pencil className="h-3 w-3" aria-hidden="true" />
-        Draw to point — marks fade after a few seconds
+        Draw to point. Marks fade after a few seconds.
       </div>
     </figure>
   );

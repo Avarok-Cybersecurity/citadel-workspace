@@ -74,10 +74,10 @@
 │              Workspace Domain Tree                   │
 │                                                      │
 │    Workspace                                         │
-│    ├── Office A                                      │
-│    │   ├── Room A1  ◄─── Signal originates here     │
-│    │   └── Room A2                                   │
-│    └── Office B                                      │
-│        └── Room B1                                   │
+│    ├── Space A                                       │
+│    │   ├── Space A1  ◄─── Signal originates here    │
+│    │   └── Space A2                                  │
+│    └── Space B                                       │
+│        └── Space B1                                  │
 └─────────────────────────────────────────────────────┘
 ```

@@ -55,6 +55,7 @@ describe('a node channel\'s live documents', () => {
   it('are shared by a message naming the document, and open in a tab that says who shares it', async () => {
     const user: UserEvent = userEvent.setup();
     await open();
+    await user.click(screen.getByTestId('composer-add'));
     await user.click(screen.getByTestId('message-type-live-doc'));
     const dialog: HTMLElement = await screen.findByRole('dialog');
     await user.click(within(dialog).getByTestId('live-doc-app-docs'));

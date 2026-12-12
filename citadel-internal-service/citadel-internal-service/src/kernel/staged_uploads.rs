@@ -4,13 +4,10 @@
 //! 16 MiB. Staging moves it in acknowledged chunks into a private request directory
 //! under the browser-transfer root, and `SendFile { source: StagedUpload }` sends the
 //! completed copy. This module is the pure part: which chunk may land where, and the
-//! session's table of uploads in progress. The disk I/O is in
-//! requests/file/staged_upload.rs.
+//! session's table of uploads in progress. The files are kernel/files/staged.rs.
 
+use crate::kernel::files::staged::StagedFile;
 use std::collections::HashMap;
-use std::path::PathBuf;
-use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::Arc;
 use uuid::Uuid;
 use web_time::{Duration, Instant};
 
@@ -22,43 +19,12 @@ pub const MAX_STAGED_UPLOAD_BYTES: u64 = 2 * 1024 * 1024 * 1024;
 /// The largest chunk the agent accepts in one `StageUploadChunk`.
 pub const MAX_STAGE_CHUNK_BYTES: usize = 1024 * 1024;
 
-/// Bytes promised to an upload but not yet on disk, counted against the root's cap
-/// with what is on disk. Shrinks as chunks land; whatever is left is returned on drop.
-pub struct Reservation {
-    in_flight: Arc<AtomicU64>,
-    remaining: u64,
-}
-
-impl Reservation {
-    pub fn new(in_flight: Arc<AtomicU64>, bytes: u64) -> Self {
-        Self {
-            in_flight,
-            remaining: bytes,
-        }
-    }
-
-    pub fn landed(&mut self, bytes: u64) {
-        let bytes = bytes.min(self.remaining);
-        self.in_flight.fetch_sub(bytes, Ordering::SeqCst);
-        self.remaining -= bytes;
-    }
-}
-
-impl Drop for Reservation {
-    fn drop(&mut self) {
-        self.in_flight.fetch_sub(self.remaining, Ordering::SeqCst);
-    }
-}
-
 pub struct StagedUpload {
-    pub dir: PathBuf,
-    pub path: PathBuf,
+    /// Away while a chunk is being written to it; a second chunk is refused meanwhile.
+    pub file: Option<StagedFile>,
     pub total: u64,
     pub received: u64,
-    /// A chunk is being written; a second one for this upload is refused meanwhile.
-    pub writing: bool,
     pub started: Instant,
-    pub reservation: Reservation,
 }
 
 /// What to do with an arriving chunk.
@@ -77,15 +43,13 @@ pub fn plan_chunk(
     len: usize,
     total: u64,
 ) -> ChunkPlan {
-    if total == 0 {
-        return ChunkPlan::Refuse("an empty file cannot be staged".into());
-    }
     if total > MAX_STAGED_UPLOAD_BYTES {
         return ChunkPlan::Refuse(format!(
             "the file is {total} bytes; files sent from the browser are limited to {MAX_STAGED_UPLOAD_BYTES}"
         ));
     }
-    if len == 0 || len > MAX_STAGE_CHUNK_BYTES {
+    // An empty file is one empty chunk.
+    if (len == 0 && total != 0) || len > MAX_STAGE_CHUNK_BYTES {
         return ChunkPlan::Refuse(format!(
             "a chunk must hold 1 to {MAX_STAGE_CHUNK_BYTES} bytes"
         ));
@@ -99,7 +63,7 @@ pub fn plan_chunk(
         Some(upload) if upload.total != total => {
             ChunkPlan::Refuse("the chunk declares a different file size".into())
         }
-        Some(upload) if upload.writing => {
+        Some(upload) if upload.file.is_none() => {
             ChunkPlan::Refuse("the previous chunk is still being written".into())
         }
         Some(upload) if offset != upload.received => ChunkPlan::Refuse(format!(
@@ -139,20 +103,26 @@ impl StagedUploads {
     }
 
     /// The completed upload `id`, removed from the table, for sending.
-    pub fn take_complete(&mut self, id: &Uuid) -> Result<StagedUpload, String> {
+    pub fn take_complete(&mut self, id: &Uuid) -> Result<StagedFile, String> {
         match self.by_id.get(id) {
             None => Err("no staged upload with that id on this session".into()),
-            Some(upload) if upload.writing || upload.received < upload.total => Err(format!(
-                "the staged upload holds {} of {} bytes",
-                upload.received, upload.total
-            )),
-            Some(_) => Ok(self.by_id.remove(id).expect("checked above")),
+            Some(upload) if upload.file.is_none() || upload.received < upload.total => {
+                Err(format!(
+                    "the staged upload holds {} of {} bytes",
+                    upload.received, upload.total
+                ))
+            }
+            Some(_) => self
+                .by_id
+                .remove(id)
+                .and_then(|upload| upload.file)
+                .ok_or_else(|| "no staged upload with that id on this session".into()),
         }
     }
 
-    /// Drops uploads started more than `ttl` ago, returning their directories so the
-    /// caller can remove them; their reservations return to the cap as they drop.
-    pub fn prune(&mut self, now: Instant, ttl: Duration) -> Vec<PathBuf> {
+    /// Takes the files of uploads started more than `ttl` ago, for the caller to remove; their
+    /// reservations return to the cap as they drop.
+    pub fn prune(&mut self, now: Instant, ttl: Duration) -> Vec<StagedFile> {
         let stale: Vec<Uuid> = self
             .by_id
             .iter()
@@ -161,8 +131,13 @@ impl StagedUploads {
             .collect();
         stale
             .into_iter()
-            .filter_map(|id| self.by_id.remove(&id).map(|u| u.dir))
+            .filter_map(|id| self.by_id.remove(&id)?.file)
             .collect()
+    }
+
+    /// Takes every file, finished or not: the account is gone.
+    pub fn take_all(&mut self) -> Vec<StagedFile> {
+        self.by_id.drain().filter_map(|(_, u)| u.file).collect()
     }
 }
 

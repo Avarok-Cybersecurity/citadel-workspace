@@ -9,6 +9,7 @@ pub(crate) mod factors;
 pub(crate) mod key_relay;
 mod key_wire;
 pub(crate) mod phrase;
+pub(crate) mod proof;
 pub(crate) mod reauth_change;
 #[cfg(test)]
 mod reauth_change_resume_tests;
@@ -23,6 +24,7 @@ use citadel_sdk::prelude::{
     challenge_of, AdmissionProvider, CitadelClientServerConnection, NetworkError,
     PeerChannelRecvHalf, PeerChannelSendHalf, Ratchet, ResumeCredential, SecBuffer, SessionScope,
 };
+use citadel_user::device_roster::DeviceSignIn;
 use std::sync::Arc;
 
 /// What a session's sign-in proved, and the SDK handle its management requests go through.
@@ -74,13 +76,15 @@ pub(crate) struct Kept {
 
 /// How the session can be opened again without its user. A resume credential the server
 /// granted does it for any full sign-in, and replaces the password: the agent then keeps no
-/// password at all. Without one, only a password-only sign-in can be repeated unprompted: a
-/// key needs a touch, and the recovery phrase is typed by the user.
+/// password at all. Without one, a password-only sign-in is repeated, and otherwise the
+/// `device`'s own key signs in, on a device that enrolled in the account: a security key needs a
+/// touch, and the recovery phrase is typed by the user.
 pub(crate) fn kept(
     scope: SessionScope,
     key_asked: bool,
     password: Option<SecBuffer>,
     granted: Option<ResumeCredential>,
+    device: Option<DeviceSignIn>,
 ) -> Kept {
     let proved_alone = match (scope, key_asked) {
         (SessionScope::Full, false) => password,
@@ -90,7 +94,9 @@ pub(crate) fn kept(
         (SessionScope::Recovery, _, _) => Reauth::NeedsUser(RECOVERY_REAUTH),
         (SessionScope::Full, Some(credential), _) => Reauth::Resume(credential),
         (SessionScope::Full, None, Some(password)) => Reauth::Password(password.clone()),
-        (SessionScope::Full, None, None) => Reauth::NeedsUser(KEY_REAUTH),
+        (SessionScope::Full, None, None) => {
+            device.map_or(Reauth::NeedsUser(KEY_REAUTH), Reauth::Device)
+        }
     };
     Kept {
         reauth,
@@ -152,7 +158,8 @@ mod tests {
     #[test]
     fn without_a_credential_only_a_password_only_sign_in_reconnects_by_itself() {
         let pw = || Some(SecBuffer::from("pw"));
-        let reauth = |scope, key_asked, password| kept(scope, key_asked, password, None).reauth;
+        let reauth =
+            |scope, key_asked, password| kept(scope, key_asked, password, None, None).reauth;
         assert!(is_password(&reauth(SessionScope::Full, false, pw())));
         assert!(
             !is_password(&reauth(SessionScope::Full, true, pw())),
@@ -174,24 +181,25 @@ mod tests {
         let pw = || Some(SecBuffer::from("pw"));
         let credential = crate::kernel::resume::test_support::credential(3_600).await;
         let granted = || Some(credential.clone());
+        let device = || Some(DeviceSignIn::generate([5; 16]));
         for (key_asked, password) in [(false, pw()), (true, pw()), (true, None)] {
-            let kept = kept(SessionScope::Full, key_asked, password, granted());
+            let kept = kept(SessionScope::Full, key_asked, password, granted(), device());
             assert!(
                 matches!(kept.reauth, Reauth::Resume(_)),
                 "key asked: {key_asked}"
             );
         }
-        let alone = kept(SessionScope::Full, false, pw(), granted());
+        let alone = kept(SessionScope::Full, false, pw(), granted(), None);
         assert!(
             alone.proved_alone.is_some(),
             "the fingerprint still has its password"
         );
-        let with_key = kept(SessionScope::Full, true, pw(), granted());
+        let with_key = kept(SessionScope::Full, true, pw(), granted(), None);
         assert!(
             with_key.proved_alone.is_none(),
             "the password did not sign in alone"
         );
-        let recovery = kept(SessionScope::Recovery, false, pw(), granted());
+        let recovery = kept(SessionScope::Recovery, false, pw(), granted(), None);
         assert!(matches!(
             recovery.reauth,
             Reauth::NeedsUser(RECOVERY_REAUTH)

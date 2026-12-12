@@ -15,6 +15,7 @@ const TooltipContent: React.ForwardRefExoticComponent<React.ComponentPropsWithou
   React.ComponentPropsWithoutRef<typeof TooltipPrimitive.Content>
 >(({ className, sideOffset = 4, ...props }, ref) => (
   <TooltipPrimitive.Content
+    data-surface="float"
     ref={ref}
     sideOffset={sideOffset}
     className={cn(

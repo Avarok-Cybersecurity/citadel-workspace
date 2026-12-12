@@ -40,6 +40,8 @@ const ORIGIN = `http://localhost:${PORT}`;
 // create-account and #serverAddress never appears, which is exactly how
 // check:mobile failed when onboarding landed.
 const APP = `${ORIGIN}/?onboarding=0`;
+/** The sections of Settings a signed-out device has (src/lib/settings/sections.ts). */
+const DEVICE_SETTINGS_SECTIONS = ['appearance', 'notifications', 'privacy', 'security', 'advanced'];
 /**
  * The surface under test, installed into every page as `__a11yScope()`.
  *
@@ -138,15 +140,6 @@ async function main() {
     /** A surface that does not exist in this world. Its assertions are skipped. */
     const UNREACHABLE = Symbol('unreachable');
 
-    /** The tab actually became the selected one. */
-    const expectSelected = async (trigger, name) => {
-      const selected = await trigger
-        .getAttribute('aria-selected')
-        .then((value) => value === 'true')
-        .catch(() => false);
-      record(`${name}: the tab it names is the one showing`, selected);
-    };
-
     const screens = [
       ['landing', async () => { await page.goto(APP, { waitUntil: 'domcontentloaded' }); }],
       ['sign-in', async () => {
@@ -159,77 +152,32 @@ async function main() {
       }],
       ['manage-accounts', async () => {
         await page.goto(APP, { waitUntil: 'domcontentloaded' });
+        // With no agent to read them from, the saved accounts are unreadable and the button is offered;
+        // by then the page has also said it cannot reach the agent, over the button.
+        await dismissConnectionFailure(page);
         await page.getByTestId('manage-accounts-button').click();
       }],
-      // Settings is reachable from the landing page with no account, and every
-      // tab is its own surface. The Theme tab shipped a serious
+      // Settings is reachable from the first screen with no account, and every
+      // section is its own surface. The Theme tab once shipped a serious
       // `aria-input-field-name`: Radix puts `role="slider"` on the THUMB, so the
-      // `<Label htmlFor>` beside it named nothing, and the Font Size control had
+      // `<Label htmlFor>` beside it named nothing, and the font size control had
       // no accessible name at all. Four surfaces were being scanned while this
       // one sat one click away.
-      // Four tabs of six: Security opens without a session, and says it needs one.
       //
-      // Connect and Perms carry `disabled` with "Connect to a workspace first"
-      // when there is no session. The click here used to be forced, so it went
-      // through the disabled attribute, the tab never changed, and two of these
-      // five surfaces were scanning whichever tab was already open under
-      // somebody else's name. Their real contents are covered by the
-      // authenticated Playwright spec, which has a session. What is asserted
-      // here instead is the property that matters when they are out of reach:
-      // that they say why.
-      ...['General', 'Theme', 'Privacy', 'Security', 'Advanced'].map((tab) => [
-        `settings/${tab}`,
+      // Settings is a page now (/device-settings/<section> before anyone has
+      // signed in). A section is reached by its address, so there is no tab that
+      // can be disabled under a forced click and scanned under another's name;
+      // the pane states which section it shows, and that is what is waited on.
+      ...DEVICE_SETTINGS_SECTIONS.map((section) => [
+        `settings/${section}`,
         async () => {
-          // From a fresh load every time, and waiting rather than sleeping.
-          // The conditional "only open Settings if a tab is not already
-          // showing" version depended on the previous surface leaving the
-          // modal open, which is the same hidden sequence that timed the
-          // wizard steps out in CI.
-          await page.goto(APP, { waitUntil: 'domcontentloaded' });
-          await page.locator('button').filter({ hasText: /^Settings$/ }).first().click();
-          const trigger = page.locator('[role="tab"]').filter({ hasText: tab }).first();
-          await trigger.waitFor({ state: 'visible', timeout: 30_000 });
-          // A DISABLED tab is not a surface, and pretending otherwise scanned
-          // the wrong one.
-          //
-          // Settings > Connect carries `disabled` with the title "Connect to a
-          // workspace first" when there is no session. The click used to be
-          // forced, so it went through the disabled attribute, the tab never
-          // changed, and the check scanned whatever tab was already open while
-          // reporting it as `settings/Connect`. Recorded rather than skipped: a
-          // surface that quietly drops off the list is how a list shrinks to
-          // nothing.
-          if (await trigger.isDisabled()) {
-            record(`settings/${tab}: is reachable`, false,
-              `the tab is disabled here: ${(await trigger.getAttribute('title')) ?? 'no reason given'}`);
-            // UNREACHABLE, not merely unclicked: everything below would then be
-            // measured against whichever tab is open and reported under this
-            // one's name, which is exactly what the forced click was doing.
-            return UNREACHABLE;
-          }
-          await trigger.click();
-          // The click LANDED. Forced clicks made this unobservable.
-          await expectSelected(trigger, `settings/${tab}`);
+          await page.goto(`${ORIGIN}/device-settings/${section}`, { waitUntil: 'domcontentloaded' });
+          const shown = await page.locator(`[data-testid="settings-section"][data-section="${section}"]`)
+            .waitFor({ state: 'visible', timeout: 30_000 }).then(() => true, () => false);
+          record(`settings/${section}: the section its address names is the one showing`, shown);
+          if (!shown) return UNREACHABLE;
         },
       ]),
-      // The two tabs a visitor cannot open, and the reason they give.
-      //
-      // A disabled control with no explanation is a dead end; one with a `title`
-      // at least says why on a desktop. That `title` is invisible on a touch
-      // screen -- recorded, not fixed here, because the fix is a visible reason
-      // and that is a design decision rather than a defect to sneak in.
-      ['settings/session-gated tabs', async () => {
-        await page.goto(APP, { waitUntil: 'domcontentloaded' });
-        await page.locator('button').filter({ hasText: /^Settings$/ }).first().click();
-        for (const tab of ['Connect', 'Perms']) {
-          const trigger = page.locator('[role="tab"]').filter({ hasText: tab }).first();
-          await trigger.waitFor({ state: 'visible', timeout: 30_000 });
-          const disabled = await trigger.isDisabled();
-          const reason = (await trigger.getAttribute('title')) ?? '';
-          record(`settings/${tab}: needs a session, and says so`, disabled && reason.length > 0,
-            disabled ? reason : 'not disabled without a session');
-        }
-      }],
       // The wizard's later steps, which the four-surface list never reached.
       // Round 208's defect was on a surface exactly like these: reachable in
       // three clicks, scanned by nothing that runs without a backend, and
@@ -295,18 +243,14 @@ async function main() {
       // dialog nobody opened. Their contents are covered by the authenticated
       // Playwright specs, which have an agent.
       'sign-in': 'document',
-      'create-account': 'Create Account',
-      'manage-accounts': 'Manage Accounts',
-      'settings/General': 'Settings',
-      'settings/Theme': 'Settings',
-      'settings/Privacy': 'Settings',
-      'settings/Security': 'Settings',
-      'settings/Advanced': 'Settings',
-      'settings/session-gated tabs': 'Settings',
-      'join/security': 'Security Settings',
-      'join/profile': 'Create Your Profile',
-      'join/profile with a validation error': 'Create Your Profile',
-      'connection-failed': 'Connection Failed',
+      'create-account': 'Create an account',
+      'manage-accounts': 'Manage accounts',
+      // A page, not a dialog: the surface under scan is the document.
+      ...Object.fromEntries(DEVICE_SETTINGS_SECTIONS.map((section) => [`settings/${section}`, 'document'])),
+      'join/security': 'Security settings',
+      'join/profile': 'Create your profile',
+      'join/profile with a validation error': 'Create your profile',
+      'connection-failed': 'Connection failed',
       'not-found': 'document',
       'sign-in-with-citadel/no-agent': 'document',
       'sign-in-with-citadel/refused': 'document',

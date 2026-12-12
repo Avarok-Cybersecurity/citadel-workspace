@@ -8,6 +8,7 @@
 import { eventEmitter } from '../event-emitter';
 import { runAsyncSetup } from '@/lib/utils/async-utils';
 import { isAlreadyRegistered } from './already-registered';
+import { isNoAnswerYet } from './no-answer-yet';
 import { debugLog } from '@/lib/debug-config';
 import { narrowWebSocketMessage, hasVariant, getVariant } from '@/lib/ws-message-boundary';
 import type { KVPendingEntry } from './types';
@@ -137,6 +138,9 @@ function handlePeerRegistrationEvents(
       callbacks.removeOutgoingRequest(requestId).catch(
         (err: unknown) => debugLog('PeerRegistrationStore', 'removeOutgoingRequest failed:', err),
       );
+    } else if (isNoAnswerYet(reason)) {
+      // Still asked: it stays on the list, and the poll goes on asking.
+      debugLog('PeerRegistrationStore', 'No answer yet - the outgoing request stands', { requestId });
     } else if (requestId !== undefined) {
       // Emitted rather than toasted: this is library code. The only other
       // handler lives in usePeerDiscovery, which can say nothing once the

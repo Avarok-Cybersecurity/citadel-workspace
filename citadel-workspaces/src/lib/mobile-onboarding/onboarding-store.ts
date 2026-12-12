@@ -19,7 +19,6 @@ export interface OnboardingStoreIO {
 }
 
 const PERSISTENCE: ReadonlySet<string> = new Set(['not-asked', 'skipped', 'persisted', 'refused', 'unsupported']);
-const NOTIFICATIONS: ReadonlySet<string> = new Set(['not-asked', 'skipped', 'subscribed', 'denied', 'unsupported']);
 
 function inviteOf(value: unknown): PendingInvite | null | undefined {
   if (value === null) return null;
@@ -36,13 +35,11 @@ export function parseOnboardingRecord(value: unknown): OnboardingRecord | null {
   if (typeof v.installDeferred !== 'boolean' || invite === undefined) return null;
   if (v.handoff !== 'pending' && v.handoff !== 'done') return null;
   if (typeof v.persistence !== 'string' || !PERSISTENCE.has(v.persistence)) return null;
-  if (typeof v.notifications !== 'string' || !NOTIFICATIONS.has(v.notifications)) return null;
   return {
     installDeferred: v.installDeferred,
     invite,
     handoff: v.handoff,
     persistence: v.persistence as OnboardingRecord['persistence'],
-    notifications: v.notifications as OnboardingRecord['notifications'],
   };
 }
 

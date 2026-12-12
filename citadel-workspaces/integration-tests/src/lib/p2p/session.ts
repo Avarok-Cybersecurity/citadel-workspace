@@ -244,7 +244,7 @@ export async function disconnectViaTopBar(
         // Check modal content for ready state
         // "Session Disconnected" = ready state, "Disconnecting Session" = still processing
         const modalContent = await disconnectModal.textContent().catch(() => '');
-        const isReady = modalContent?.includes('Session Disconnected') ||
+        const isReady = modalContent?.includes('Session disconnected') ||
           modalContent?.includes('Safe to reconnect') ||
           modalContent?.includes('safely reconnect');
 
@@ -757,7 +757,7 @@ export async function disconnectViaNavbar(
 
     if (!await isVisibleWithin(disconnectBtn, 3000)) {
       // Try alternative: look for any X button near the session icon
-      const altDisconnectBtn = page.locator(`[data-testid="session-icon-${username}"] ~ button:has(svg.lucide-x), [data-testid="session-icon-${username}"] button:has(svg)`).first();
+      const altDisconnectBtn = page.locator(`[data-testid="session-icon-${username}"] ~ button:has(svg.lucide-log-out), [data-testid="session-icon-${username}"] button:has(svg)`).first();
       if (!await isVisibleWithin(altDisconnectBtn, 2000)) {
         console.log('  Disconnect button not visible after hover');
         if (uxTracker) {

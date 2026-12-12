@@ -45,6 +45,9 @@ pub enum ReceivedFileRefusal {
     LaunchFailed,
     /// This agent keeps no files on disk.
     NoFilesystem,
+    /// The device's other agent has the file: the installed one while the page uses its own, or
+    /// the page's while the file has not been moved yet.
+    HeldElsewhere,
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]

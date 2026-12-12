@@ -109,7 +109,7 @@ export const SecuritySettings = ({
             {!isFromLogin && (
               <RegistrationStepIndicator currentStep={2} />
             )}
-            <h2 className="text-xl font-bold text-foreground mt-5">Security Settings</h2>
+            <h2 className="text-xl font-bold text-foreground mt-5">Security settings</h2>
             <p className="text-sm text-muted-foreground mt-1">
               Configure security settings for your workspace connection
             </p>
@@ -132,7 +132,7 @@ export const SecuritySettings = ({
                 onClick={() => setIsAdvancedOpen(!isAdvancedOpen)}
                 className="flex items-center gap-2 text-muted-foreground w-full transition-colors duration-200 hover:text-primary-accent py-2"
               >
-                <span className="text-xs font-semibold tracking-wider uppercase">Advanced Settings</span>
+                <span className="text-xs font-semibold">Advanced settings</span>
                 <ChevronDown
                   className={cn(
                     "w-4 h-4 transition-transform duration-300",

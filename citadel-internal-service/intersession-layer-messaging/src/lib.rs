@@ -31,11 +31,14 @@ pub mod frame;
 mod frontier;
 mod inbound;
 pub mod local_delivery;
+mod move_plan;
 mod negotiation;
+mod numbering;
 pub mod options;
 pub mod queues;
 mod renumber;
 mod sent_through;
+mod settle;
 mod skip;
 mod wire_path;
 
@@ -51,7 +54,9 @@ pub use frame::{
     CapabilityEvidence, CompressionPlan, FrameExtensions, InboundFrame, OutboundFrame,
 };
 pub use negotiation::{PIGGYBACK_ACK_EVERY, PIGGYBACK_ACK_WINDOW};
+pub use numbering::{Numbering, RISING_KEYS};
 pub use options::IlmOptions;
+pub use settle::STORE_IS_BEHIND;
 #[cfg(feature = "testing")]
 pub mod message_tracker;
 #[cfg(not(feature = "testing"))]
@@ -65,6 +70,9 @@ pub(crate) mod peer_backoff;
 #[cfg(feature = "testing")]
 pub mod testing;
 
+/// How long a stopping instance may take to save its counters. Past it the save is abandoned and
+/// reported: nothing waits on it, and the next start reads the numbers off the queue.
+const STOP_SAVE_LIMIT: Duration = Duration::from_secs(10);
 const OUTBOUND_POLL: Duration = Duration::from_millis(200);
 const INBOUND_POLL: Duration = Duration::from_millis(200);
 
@@ -423,6 +431,7 @@ where
     is_running: Arc<AtomicBool>,
     is_shutting_down: Arc<AtomicBool>,
     tracker: Arc<MessageTracker<M, B>>,
+    numbering: numbering::Turn,
     poll_inbound_tx: citadel_io::tokio::sync::mpsc::UnboundedSender<()>,
     poll_outbound_tx: citadel_io::tokio::sync::mpsc::UnboundedSender<()>,
     known_peers: Arc<Mutex<Vec<M::PeerId>>>,
@@ -518,14 +527,18 @@ where
             citadel_io::tokio::sync::mpsc::unbounded_channel();
 
         let backend = Arc::new(backend);
+        let (numbering, reading) = queues.numbering.take_over().await;
+        let tracker = Arc::new(MessageTracker::new(backend.clone()).await?);
+        drop(reading);
         let this = Self {
-            backend: backend.clone(),
+            backend,
             local_delivery: Arc::new(Mutex::new(Some(local_delivery))),
             network: Arc::new(network),
             owns_background_task: true,
             is_running: Arc::new(AtomicBool::new(true)),
             is_shutting_down: Arc::new(AtomicBool::new(false)),
-            tracker: Arc::new(MessageTracker::new(backend).await?),
+            tracker,
+            numbering,
             poll_inbound_tx,
             poll_outbound_tx,
             known_peers: Arc::new(Mutex::new(Vec::new())),
@@ -542,6 +555,8 @@ where
             inbound_queued: Arc::new(AtomicUsize::new(0)),
         };
 
+        this.finish_moves().await?;
+        this.settle().await?;
         this.spawn_background_tasks(poll_inbound_rx, poll_outbound_rx);
 
         Ok(this)
@@ -555,6 +570,7 @@ where
             is_running: self.is_running.clone(),
             is_shutting_down: self.is_shutting_down.clone(),
             tracker: self.tracker.clone(),
+            numbering: self.numbering.clone(),
             poll_inbound_tx: self.poll_inbound_tx.clone(),
             poll_outbound_tx: self.poll_outbound_tx.clone(),
             known_peers: self.known_peers.clone(),
@@ -634,6 +650,11 @@ where
                     let mut wake = wake;
                     while poll_outbound_rx.try_recv().is_ok() {
                         wake = Wake::Nudged;
+                    }
+
+                    // Stopped meanwhile: the nudge was to say so, and nothing more goes out.
+                    if !this.can_run() {
+                        break;
                     }
 
                     if matches!(wake, Wake::Timer) {
@@ -733,44 +754,77 @@ where
                 }
             };
 
-            let expiry_handle_fused = this.run_expiry_sweeps().fuse();
-            // Use futures::select! for WASM compatibility instead of tokio::select!
-            let outbound_handle_fused = outbound_handle.fuse();
-            let inbound_handle_fused = inbound_handle.fuse();
-            let network_io_handle_fused = network_io_handle.fuse();
-            let peer_polling_handle_fused = peer_polling_handle.fuse();
-            pin_mut!(
-                outbound_handle_fused,
-                inbound_handle_fused,
-                network_io_handle_fused,
-                peer_polling_handle_fused,
-                expiry_handle_fused
-            );
-            select! {
-                _ = outbound_handle_fused => {
-                    this.log_task_ended("Outbound processing");
-                },
-                _ = inbound_handle_fused => {
-                    this.log_task_ended("Inbound processing");
-                },
-                _ = network_io_handle_fused => {
-                    this.log_task_ended("Network IO");
-                },
-                _ = peer_polling_handle_fused => {
-                    this.log_task_ended("Peer polling");
-                },
-                _ = expiry_handle_fused => {
-                    this.log_task_ended("Queue expiry");
-                },
-            }
+            // The loops end with this block. Left standing, one would keep what it holds: a lock,
+            // or its turn at the store.
+            let saved = {
+                let expiry_handle_fused = this.run_expiry_sweeps().fuse();
+                // Use futures::select! for WASM compatibility instead of tokio::select!
+                let outbound_handle_fused = outbound_handle.fuse();
+                let inbound_handle_fused = inbound_handle.fuse();
+                let network_io_handle_fused = network_io_handle.fuse();
+                let peer_polling_handle_fused = peer_polling_handle.fuse();
+                pin_mut!(
+                    outbound_handle_fused,
+                    inbound_handle_fused,
+                    network_io_handle_fused,
+                    peer_polling_handle_fused,
+                    expiry_handle_fused
+                );
+                select! {
+                    _ = outbound_handle_fused => {
+                        this.log_task_ended("Outbound processing");
+                    },
+                    _ = inbound_handle_fused => {
+                        this.log_task_ended("Inbound processing");
+                    },
+                    _ = network_io_handle_fused => {
+                        this.log_task_ended("Network IO");
+                    },
+                    _ = peer_polling_handle_fused => {
+                        this.log_task_ended("Peer polling");
+                    },
+                    _ = expiry_handle_fused => {
+                        this.log_task_ended("Queue expiry");
+                    },
+                }
 
-            if let Err(err) = this.tracker.sync_backend().await {
+                // The loops run on while this saves: one may be in the middle of a write, and a store
+                // that takes one at a time gives this its turn only once that write is done.
+                this.toggle_off();
+                // Unless another instance has taken over the store: these are no longer its
+                // state. The turn is let go before the write, so a write that never ends cannot
+                // keep the next instance from starting.
+                let save = async {
+                    if this.numbering.wait().await.is_none() {
+                        return Ok(());
+                    }
+                    platform_timeout(STOP_SAVE_LIMIT, this.tracker.sync_backend())
+                        .await
+                        .unwrap_or_else(|_| {
+                            Err(BackendError::StorageError(format!(
+                                "the store did not answer within {STOP_SAVE_LIMIT:?}"
+                            )))
+                        })
+                }
+                .fuse();
+                pin_mut!(save);
+                loop {
+                    select! {
+                        saved = save => break saved,
+                        _ = outbound_handle_fused => {},
+                        _ = inbound_handle_fused => {},
+                        _ = network_io_handle_fused => {},
+                        _ = peer_polling_handle_fused => {},
+                        _ = expiry_handle_fused => {},
+                    }
+                }
+            };
+            if let Err(err) = saved {
                 log::error!(target: "ism", "Failed to sync tracker state to backend on shutdown hook: {err:?}");
             }
 
             log::warn!(target: "ism", "Message system has shut down");
 
-            this.toggle_off();
             drop(this.local_delivery.lock().await.take());
         };
 
@@ -881,6 +935,17 @@ where
                     return;
                 }
 
+                // Nothing goes out while its id may still change (renumber.rs). Once none does,
+                // these rows are from before: the next cycle reads them again.
+                if self.tracker.is_moving(&peer_id) {
+                    if let Err(e) = self.go_on_moving(peer_id).await {
+                        log::error!(target: "ism", "[ILM-RENUMBER] the messages queued for peer {peer_id} are not all under their new ids; the next cycle goes on: {e:?}");
+                    } else if self.poll_outbound_tx.send(()).is_err() {
+                        log::warn!(target: "ism", "Failed to send poll signal for outbound messages");
+                    }
+                    return;
+                }
+
                 // Sort messages by MessageId
                 let messages = messages.into_iter().sorted_by_key(|r| r.message_id()).unique_by(|r| r.message_id()).collect::<Vec<_>>();
 
@@ -900,9 +965,10 @@ where
                     let rows = split.covered.into_iter().chain(split.rest).collect();
                     split = sent_through::split_acknowledged(rows, acked, self.tracker.sent_through_of(&peer_id));
                 }
+                let covered: Vec<_> = split.covered.iter().map(|m| m.message_id()).collect();
                 self.report_acknowledged(peer_id, split.covered).await;
                 if let (true, Some(acked)) = (split.overtaken, acked) {
-                    self.renumber_overtaken(peer_id, split.rest, acked).await;
+                    self.renumber_overtaken(peer_id, &covered, acked).await;
                     // The next cycle sends them, after the vacancy notice.
                     if self.poll_outbound_tx.send(()).is_err() {
                         log::warn!(target: "ism", "Failed to send poll signal for outbound messages");
@@ -910,6 +976,9 @@ where
                     return;
                 }
                 let messages = split.rest;
+                if let Some(head) = messages.first() {
+                    self.vacate_beneath(peer_id, head.message_id()).await;
+                }
 
                 // One message at a time per peer, and STOP at the first that
                 // cannot go. That is what keeps the wire ordered.
@@ -1182,6 +1251,15 @@ where
                         if let Err(e) = self.tracker.reset_for_resend(from_id).await {
                             log::error!(target: "ism", "[RESYNC] Failed to persist the reset: {:?}", e);
                         }
+                        // Its store may be new (a new install, data cleared): it numbers from a
+                        // fresh seed, past what we delivered from it, and can pass the gap over
+                        // only once it knows where we are. Answered only with something to say,
+                        // so two fresh stores do not poll each other for ever.
+                        if self.tracker.last_delivered.contains_key(&from_id) {
+                            if let Err(e) = self.send_poll(from_id).await {
+                                log::warn!(target: "ism", "[RESYNC] could not tell peer {from_id:?} our frontier: {e:?}");
+                            }
+                        }
                     } else if let Some(their_received) = last_received_from_peer {
                         // CRITICAL: Update last_acked based on what peer reports receiving.
                         // This acts as an implicit ACK for all messages up to last_received_from_peer.
@@ -1276,7 +1354,8 @@ where
                         } else {
                             // Nudge the inbound loop instead: the gap this one
                             // is waiting behind may have just been filled by the
-                            // message that arrived before it.
+                            // message that arrived before it, or be none (settle.rs).
+                            self.resume_at(msg.source_id(), msg.message_id()).await;
                             log::debug!(target: "ism", "Held msg_id={} from {} re-arrived; re-examining the inbound queue", msg.message_id(), msg.source_id());
                             if self.poll_inbound_tx.send(()).is_err() {
                                 log::warn!(target: "ism", "Failed to send poll signal for inbound messages");
@@ -1422,42 +1501,33 @@ where
         contents: impl Into<M::Contents>,
         hint: Option<CompressionHint>,
     ) -> Result<M::MessageId, NetworkError<M>> {
-        let my_id = self.network.local_id();
-        let next_id_for_this_peer_conn = self
-            .tracker
-            .get_next_id(to)
-            .await
-            .map_err(|err| NetworkError::BackendError(err))?;
-        let message = M::construct_from_parts(my_id, to, next_id_for_this_peer_conn, contents);
+        let Some(_turn) = self.numbering.wait().await else {
+            return Err(NetworkError::SystemShutdown);
+        };
+        let unknown = !self.tracker.next_unique_id.contains_key(&to);
+        let id = self.tracker.next_id(to);
+        let message = M::construct_from_parts(self.network.local_id(), to, id, contents);
+        // Refused before its number is used, so the next message takes it.
+        let message = self.admit(message).await?;
+        self.tracker.use_id(to, id);
         // Recorded before the message is queued: the outbound loop may send
         // it the instant it is stored.
         if let Some(hint) = hint {
-            self.negotiation
-                .record_hint(to, next_id_for_this_peer_conn, hint);
+            self.negotiation.record_hint(to, id, hint);
         }
-        match self.send_raw_message(message).await {
-            Ok(()) => Ok(next_id_for_this_peer_conn),
-            Err(err) => {
-                self.negotiation.forget_hint(to, next_id_for_this_peer_conn);
-                // The id was minted above but the message never entered the
-                // queue, so nothing will ever carry it. The receiver consumes
-                // ids in order: it would hold the NEXT message behind the
-                // missing one until it expired at this end. Handing the number
-                // back costs nothing and removes the stall.
-                //
-                // Reclaiming is best-effort by design -- see
-                // `release_unused_id`, which refuses to rewind past a
-                // concurrent mint rather than risk issuing a duplicate id.
-                if let Err(reclaim_err) = self
-                    .tracker
-                    .release_unused_id(to, next_id_for_this_peer_conn)
-                    .await
-                {
-                    log::warn!(target: "ism", "Failed to reclaim unused message id {next_id_for_this_peer_conn}: {reclaim_err:?}");
-                }
-                Err(err)
-            }
+        if let Err(err) = self.put(message).await {
+            // Its row may be in the store all the same, so the number is not
+            // given out again (numbering.rs).
+            self.negotiation.forget_hint(to, id);
+            return Err(err);
         }
+        if let Err(e) = self.tracker.save_next_ids().await {
+            log::error!(target: "ism", "msg_id={id} for {to} is queued, but the counter could not be saved; the next start reads it off the queue: {e:?}");
+        }
+        if unknown {
+            self.vacate_for_an_unknown_peer(to, id).await;
+        }
+        Ok(id)
     }
 
     /// This message should only be used internally or if the developer needs to manually
@@ -1465,6 +1535,12 @@ where
     /// ensure uniqueness, and the source_id must match the ID of the node sending the message
     /// in the networking layer. Additionally, the source and destination fields cannot be the same
     pub async fn send_raw_message(&self, message: M) -> Result<(), NetworkError<M>> {
+        let message = self.admit(message).await?;
+        self.put(message).await
+    }
+
+    /// Refuses a message that cannot be queued, before anything is written for it.
+    async fn admit(&self, message: M) -> Result<M, NetworkError<M>> {
         if message.source_id() != self.network.local_id() {
             return Err(NetworkError::SendFailed {
                 reason: "Source ID does not match network peer ID".into(),
@@ -1479,71 +1555,75 @@ where
             });
         }
 
-        if self.can_run() {
-            // Backpressure. REFUSED, not dropped: discarding a queued message
-            // would put a hole in the id run, and the caller learns which
-            // message failed rather than one vanishing. A failed read refuses
-            // too -- a queue that cannot be counted cannot be bounded.
-            let destination = message.destination_id();
-            let pending = match self.backend.get_pending_outbound().await {
-                Ok(pending) => pending,
-                Err(err) => return Err(NetworkError::BackendError(err)),
-            };
-            let for_peer = pending
-                .iter()
-                .filter(|m| m.destination_id() == destination)
-                .count();
-            let refused = if for_peer >= self.limits.max_pending_per_peer() {
-                Some((QueueLimitKind::PerPeer, for_peer))
-            } else if pending.len() >= self.limits.max_pending_total() {
-                Some((QueueLimitKind::Total, pending.len()))
-            } else {
-                None
-            };
-            if let Some((limit, queued)) = refused {
-                log::warn!(target: "ism", "[ILM-OUTBOUND] Refusing send to peer {destination:?}: {queued} already queued and unacknowledged ({limit:?} cap)");
-                return Err(NetworkError::QueueFull {
-                    limit,
-                    queued,
-                    message,
-                });
-            }
-
-            self.backend
-                .store_outbound(message)
-                .await
-                .map_err(|err| match err {
-                    BackendError::SendFailed { reason, message } => {
-                        NetworkError::SendFailed { reason, message }
-                    }
-                    err => NetworkError::BackendError(err),
-                })?;
-
-            // Wake the outbound loop now rather than letting the message wait
-            // out the 200ms OUTBOUND_POLL timer (mean ~100ms per message, paid
-            // on every send).
-            //
-            // This nudge was previously removed to break a "process_outbound →
-            // send_message_internal → poll_outbound_tx → process_outbound"
-            // feedback loop. That loop cannot run through here: `store_outbound`
-            // above is called from exactly one place -- this function -- and the
-            // only callers of `send_raw_message` are the public `send_to` and
-            // the tests. `send_message_internal`, which is what process_outbound
-            // actually calls, never reaches either. So the nudge fires once per
-            // USER send, and the loop it wakes does not send on this channel.
-            //
-            // The loop also drains queued nudges before draining the backend, so
-            // a burst of sends costs one pass, not one pass per message.
-            // Belt to the fix above's braces: the hint is the durable state and
-            // the nudge only the wake, so a stored message marks the queue as
-            // possibly non-empty itself rather than relying on its nudge being
-            // the wake that happens to win the select.
-            self.outbound_may_have_work.store(true, Ordering::Relaxed);
-            let _ = self.poll_outbound_tx.send(());
-            Ok(())
-        } else {
-            Err(NetworkError::SystemShutdown)
+        if !self.can_run() {
+            return Err(NetworkError::SystemShutdown);
         }
+
+        // Backpressure. REFUSED, not dropped: discarding a queued message
+        // would put a hole in the id run, and the caller learns which
+        // message failed rather than one vanishing. A failed read refuses
+        // too -- a queue that cannot be counted cannot be bounded.
+        let destination = message.destination_id();
+        let pending = match self.backend.get_pending_outbound().await {
+            Ok(pending) => pending,
+            Err(err) => return Err(NetworkError::BackendError(err)),
+        };
+        let for_peer = pending
+            .iter()
+            .filter(|m| m.destination_id() == destination)
+            .count();
+        let refused = if for_peer >= self.limits.max_pending_per_peer() {
+            Some((QueueLimitKind::PerPeer, for_peer))
+        } else if pending.len() >= self.limits.max_pending_total() {
+            Some((QueueLimitKind::Total, pending.len()))
+        } else {
+            None
+        };
+        if let Some((limit, queued)) = refused {
+            log::warn!(target: "ism", "[ILM-OUTBOUND] Refusing send to peer {destination:?}: {queued} already queued and unacknowledged ({limit:?} cap)");
+            return Err(NetworkError::QueueFull {
+                limit,
+                queued,
+                message,
+            });
+        }
+        Ok(message)
+    }
+
+    /// Queues an admitted message.
+    async fn put(&self, message: M) -> Result<(), NetworkError<M>> {
+        self.backend
+            .store_outbound(message)
+            .await
+            .map_err(|err| match err {
+                BackendError::SendFailed { reason, message } => {
+                    NetworkError::SendFailed { reason, message }
+                }
+                err => NetworkError::BackendError(err),
+            })?;
+
+        // Wake the outbound loop now rather than letting the message wait
+        // out the 200ms OUTBOUND_POLL timer (mean ~100ms per message, paid
+        // on every send).
+        //
+        // This nudge was previously removed to break a "process_outbound →
+        // send_message_internal → poll_outbound_tx → process_outbound"
+        // feedback loop. That loop cannot run through here: `store_outbound`
+        // above is called from exactly one place -- this function -- and its
+        // only callers are `enqueue` and `send_raw_message`, which the tests
+        // use. `send_message_internal`, which is what process_outbound
+        // actually calls, never reaches either. So the nudge fires once per
+        // USER send, and the loop it wakes does not send on this channel.
+        //
+        // The loop also drains queued nudges before draining the backend, so
+        // a burst of sends costs one pass, not one pass per message.
+        // Belt to the fix above's braces: the hint is the durable state and
+        // the nudge only the wake, so a stored message marks the queue as
+        // possibly non-empty itself rather than relying on its nudge being
+        // the wake that happens to win the select.
+        self.outbound_may_have_work.store(true, Ordering::Relaxed);
+        let _ = self.poll_outbound_tx.send(());
+        Ok(())
     }
 
     /// Shutdown the message system gracefully

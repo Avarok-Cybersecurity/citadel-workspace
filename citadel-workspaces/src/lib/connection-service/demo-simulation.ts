@@ -27,7 +27,7 @@ export function simulateRequestReceived(
 
     notificationService.addNotification({
       type: NotificationType.PEER_REGISTRATION,
-      title: 'New Connection Request',
+      title: 'New connection request',
       content: request.message || `User ${request.requesterId} wants to connect with you`,
       senderId: request.requesterId,
       sourceId: request.id,
@@ -61,7 +61,7 @@ export async function autoAcceptConnection(
 ): Promise<void> {
   if (request.type === ConnectionType.P2P_CONNECTION) {
     notificationService.addSystemNotification(
-      'Connection Established',
+      'Connection established',
       `Your connection with user ${request.requesterId} has been automatically established.`,
       NotificationPriority.NORMAL,
       request.recipientId

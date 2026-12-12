@@ -4,7 +4,7 @@
  * narrowest such width, under a deep path, they once took the name's whole width and the
  * breadcrumb ran under the first tab. The tabs join only where the name stays readable beside them
  * (top-bar-room.ts); check:mobile-fit drives the same rule at phone widths. Each width is measured
- * with a mouse and on a touch screen, where the call buttons that end the tab row are larger.
+ * with a mouse and on a touch screen, where the call buttons in the bar are larger.
  */
 import { box, openDocument, overlaps } from './measure.mjs';
 
@@ -29,8 +29,9 @@ export const DOCKS_FROM_PX = 1024;
 export const HEADER_WIDTHS = [{ width: 360, height: 740 }, { width: 390, height: 844 }, { width: DOCKS_FROM_PX, height: 768 }, { width: ROOMY_PX, height: 820 }];
 
 /**
- * `open(query, touch)` gives a page on a room; `upFrom` is the width its tabs move up at. The long-named room three
- * levels down: ROOMY_PX. The short-named one at the top: wherever the conversation docks (1024px).
+ * `open(query, touch)` gives a page on a room; `upFrom` is the width its tabs move up at: wherever the conversation
+ * docks (1024px), for the short-named room and the long-named one three levels down. The row is only tabs and "+" now
+ * (the calls and the menu are the bar's), so the deep room's fits from there too; it needed ROOMY_PX before.
  */
 export async function nameBesideTabs(open, viewport, upFrom, where, check) {
   for (const pointer of ['mouse', 'touch']) await withPointer(open, pointer, viewport, upFrom, `${where}, ${pointer}`, check);
@@ -43,7 +44,7 @@ async function phoneName(open, query, pointer, least, label, check) {
   // scrollWidth is whole pixels, rounded up.
   const { width, natural } = await heading.evaluate((el) => ({ width: el.getBoundingClientRect().width, natural: el.scrollWidth }));
   check(width >= Math.min(natural - 1, least), `${label}: the room's name has ${Math.round(width)}px (its whole ${natural}px, or ${least}px)`);
-  check(await page.getByTestId('avatar-group').isVisible(), `${label}: the member count is shown`);
+  check(await page.getByTestId('office-header-trail').getByTestId('avatar-group').isVisible(), `${label}: the member count is shown`);
   const trail = await box(page.getByTestId('office-header-trail'));
   const actions = await box(page.getByTestId('office-header-actions'));
   const sideways = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
@@ -63,9 +64,10 @@ async function withPointer(open, pointer, viewport, upFrom, label, check) {
   const trail = await box(page.getByTestId('hierarchy-breadcrumbs'));
   const tabs = await box(page.getByTestId('node-tab-row'));
   const actions = await box(page.getByTestId('office-header-actions'));
-  const calls = await page.getByTestId('node-tab-row').locator('button[data-testid^="group-call-"]').evaluateAll((els) => els.map((el) => { const r = el.getBoundingClientRect(); return [r.width, r.height]; }));
+  const calls = await page.getByTestId('office-header-calls').locator('button[data-testid^="group-call-"]').evaluateAll((els) => els.map((el) => { const r = el.getBoundingClientRect(); return [r.width, r.height]; }));
   const side = CALL_BUTTON_PX[pointer];
-  check(calls.length >= 2 && calls.flat().every((px) => Math.abs(px - side) <= 0.5), `${label}: the tab row ends in call buttons ${side}px square (${calls.map(([w, h]) => `${Math.round(w)}x${Math.round(h)}`).join(', ')})`);
+  // In the bar now, beside its menu; a phone draws them only when there is someone to call.
+  check((calls.length >= 2 || viewport.width in PHONE_NAME_PX) && calls.flat().every((px) => Math.abs(px - side) <= 0.5), `${label}: the bar's call buttons are ${side}px square (${calls.map(([w, h]) => `${Math.round(w)}x${Math.round(h)}`).join(', ')})`);
   const inHeader = await page.getByTestId('node-tab-row').getAttribute('data-in-header') === 'true';
   check(name.width >= MIN_NAME_PX - 0.5, `${label}: the room's name is readable (${Math.round(name.width)}px)`);
   check(!overlaps(trail, tabs) && !overlaps(name, tabs) && !overlaps(trail, actions) && !overlaps(tabs, actions),

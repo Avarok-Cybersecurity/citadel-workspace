@@ -488,10 +488,10 @@ async function runTest(): Promise<boolean> {
           // The refusal has to be *the children* refusal, not any refusal — a
           // permission error or a timeout would otherwise be indistinguishable
           // from correct behaviour here. The server's message is
-          // "Node '<id>' has N children. Use cascade=true to delete with
-          // children." (async_node_ops.rs delete_node).
+          // "Space '<id>' has N spaces inside it. Use cascade=true to delete
+          // them too." (async_node_ops/delete.rs).
           results.nonCascadeErrorNamesChildren =
-            deleteResult.error?.toLowerCase().includes('children') ?? false;
+            deleteResult.error?.includes('spaces inside it') ?? false;
           console.log(`  Error message: ${deleteResult.error}`);
           console.log(`  Error names children: ${results.nonCascadeErrorNamesChildren ? 'PASS' : 'FAIL'}`);
         }
@@ -526,7 +526,7 @@ async function runTest(): Promise<boolean> {
     // possible error, so it could not fail and told us nothing. Dropped.
     //
     // Worth knowing when reading the log: the refusal arrives as
-    // "Tree validation failed: Node 'workspace-root' not found", not as
+    // "Tree validation failed: Space 'workspace-root' not found", not as
     // CannotDeleteRoot. That is because the root is a sentinel that
     // validate_delete looks up in the stored-node map and misses
     // (tree_validator.rs). The outcome is right; the message is misleading.

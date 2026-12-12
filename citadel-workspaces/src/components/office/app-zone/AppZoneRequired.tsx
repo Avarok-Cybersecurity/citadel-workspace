@@ -45,7 +45,7 @@ interface AppZoneRequiredProps {
 
 /** A page's release can stop offering a page after its content was made with it, so its refusal says what to do instead. */
 function wrongSurface(placement: Placement, name: string): [string, string] {
-  if (placement === 'page') return [`${name} can no longer be shown as a page.`, 'The release installed here does not offer a page. A workspace admin can install one that does, or move this node’s content elsewhere.'];
+  if (placement === 'page') return [`${name} can no longer be shown as a page.`, 'The release installed here does not offer a page. A workspace admin can install one that does, or move this space’s content elsewhere.'];
   return [`${name} cannot be shown in ${SURFACE[placement]}.`, 'Its developer did not make it for this place.'];
 }
 

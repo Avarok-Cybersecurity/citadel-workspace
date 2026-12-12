@@ -99,9 +99,10 @@ impl Manifest {
     }
 
     /// The incoming records newer than what this agent has stamped: what an import writes.
-    /// An older one is superseded, and is left alone. An equal one is the same write, left alone
-    /// unless this agent no longer holds what it stamped for it (`stored`): a kept session the
-    /// installed agent holds in memory only is gone after a restart, and is written again.
+    /// An older one is superseded, and is left alone. An equal one is the same write, and whatever
+    /// this agent did to it since is newer: a page that closed before it had the first mirror
+    /// gives back the same records again. Only a kept session that is not in `stored` is written
+    /// again: the installed agent holds those in memory, and a restart lost it.
     pub(crate) fn newer<'a>(
         &self,
         incoming: &'a [AccountRecord],
@@ -113,11 +114,36 @@ impl Manifest {
             .filter(|record| match stamps.get(&record.key) {
                 None => true,
                 Some(stamp) if record.generation == stamp.generation => {
-                    digest(stored.get(&record.key).map(Vec::as_slice)) != stamp.digest
+                    matches!(record.key, AccountRecordKey::KeptSession { .. })
+                        && stamp.digest.is_some()
+                        && !stored.contains_key(&record.key)
                 }
                 Some(stamp) => record.generation > stamp.generation,
             })
             .collect()
+    }
+
+    /// Stamps what the writer changed itself since anyone last looked, before another agent's
+    /// records are weighed against it: unstamped, a change would pass for as old as the record it
+    /// replaced. A kept session that is gone stays as it was stamped, since the installed agent
+    /// has those in memory alone and is given them again (`newer`).
+    pub(crate) fn note_own_changes(
+        &mut self,
+        me: LeaseHolder,
+        stored: &BTreeMap<AccountRecordKey, Vec<u8>>,
+    ) {
+        if !self.lease.is_some_and(|held| held.holder == me) {
+            return;
+        }
+        let before = self.stamps();
+        if self.stamp(me, stored.clone()).is_err() {
+            return;
+        }
+        let mut stamps = self.stamps();
+        stamps.extend(before.into_iter().filter(|(key, _)| {
+            matches!(key, AccountRecordKey::KeptSession { .. }) && !stored.contains_key(key)
+        }));
+        self.set_stamps(stamps);
     }
 
     /// `key` now holds what was written for `generation`; `stored` is the digest of the bytes as

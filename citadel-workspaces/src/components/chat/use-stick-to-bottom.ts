@@ -15,6 +15,9 @@ import { messageElement, scrollAnchor, type ScrollAnchor } from './scroll-anchor
 /** Visible keyboard focus for the scrollable region (an inset outline in the ring colour). */
 const FOCUS_RING: readonly string[] = ['focus-visible:outline', 'focus-visible:outline-2', 'focus-visible:outline-offset-[-2px]', 'focus-visible:outline-ring'];
 
+/** Long enough for the keyboard's slide (about 250 ms) to finish and the new size to reach Safari's scroller. */
+const SETTLE_AGAIN_MS: number = 350;
+
 export interface StickToBottom {
   /** Messages that arrived while the reader was away from the bottom. */
   unseen: number;
@@ -74,7 +77,9 @@ export function useStickToBottom<T extends { readonly id: string }>(
     if (result.state.unseen !== before) setUnseen(result.state.unseen);
     if (linksRef.current) linksRef.current.pinnedRef.current = result.state.pinned;
     if (hadUnseen && result.state.unseen === 0) linksRef.current?.onCaughtUp();
-    if (result.scroll) el.scrollTo({ top: el.scrollHeight, behavior: preferredScrollBehavior() });
+    // A resize re-pins at once: nothing new arrived to glide to, and Safari glides to where the end was before the resize.
+    if (result.scroll && event.type === 'resized') anchor.current?.jump(Math.max(0, el.scrollHeight - el.clientHeight));
+    else if (result.scroll) el.scrollTo({ top: el.scrollHeight, behavior: preferredScrollBehavior() });
     // Content changed size under a reader who is not following: what they were reading stays put.
     else if (event.type === 'resized') anchor.current?.restore();
   }, []);
@@ -108,17 +113,29 @@ export function useStickToBottom<T extends { readonly id: string }>(
     if (linksRef.current) linksRef.current.pinnedRef.current = true;
     if (hasBeenAttached.current) linksRef.current?.onCaughtUp();
     hasBeenAttached.current = true;
+    // The height the reader last scrolled in. A scroll event at another height is the viewport being
+    // resized under them (a phone turned, a keyboard): the resize observer answers that, not this.
+    let heightSeen: number = el.clientHeight;
     const onScroll = (): void => {
       if (anchor.current?.isEcho() === true) return; // our own jump arriving, not the reader moving
+      if (el.clientHeight !== heightSeen) return;
       anchor.current?.record();
       dispatch({ type: 'scrolled', geometry: { scrollTop: el.scrollTop, scrollHeight: el.scrollHeight, clientHeight: el.clientHeight } });
     };
     el.addEventListener('scroll', onScroll, { passive: true });
     // Late-sizing content (images) and a resized viewport re-pin after layout.
-    const observer: ResizeObserver = new ResizeObserver((): void => dispatch({ type: 'resized' }));
+    // Settled now, and again once Safari's scrolling process has heard of the new size (scroll-anchor.ts).
+    let later: ReturnType<typeof setTimeout> | null = null;
+    const observer: ResizeObserver = new ResizeObserver((): void => {
+      anchor.current?.settle();
+      dispatch({ type: 'resized' });
+      heightSeen = el.clientHeight;
+      if (later !== null) clearTimeout(later);
+      later = setTimeout((): void => { anchor.current?.settle(); }, SETTLE_AGAIN_MS);
+    });
     observer.observe(el);
     if (el.firstElementChild) observer.observe(el.firstElementChild);
-    cleanup.current = (): void => { el.removeEventListener('scroll', onScroll); observer.disconnect(); };
+    cleanup.current = (): void => { el.removeEventListener('scroll', onScroll); observer.disconnect(); if (later !== null) clearTimeout(later); };
   });
   useEffect(() => (): void => cleanup.current?.(), []);
 

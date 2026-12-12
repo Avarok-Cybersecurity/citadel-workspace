@@ -11,13 +11,14 @@
  *   3. The installed app's first launch takes the invite over from the browser when the two do
  *      not share storage (invite-handoff.ts). It may be skipped: not everyone has an invite.
  *   4. The agent. A phone runs it in the page; a build without it is an explicit stop.
- *   5. Sign in or register, then storage, then notifications: each needs the one before.
+ *   5. Sign in or register, then storage. Notifications are asked by the workspace itself, on
+ *      phones and computers alike, once storage is out of the way (lib/notification-ask).
  *
  * Pure: the component gathers the facts, renders the step, and dispatches the events.
  */
 import type { DeviceProfile, InAppBrowser, MobileOs } from './device-profile';
 import type { PendingInvite } from './invite-handoff';
-import type { PersistentStorageOutcome, PushSubscriptionOutcome } from './lane-seams';
+import type { PersistentStorageOutcome } from './lane-seams';
 import { chooseAgentTransport, type InPageAgentAvailability, type TransportChoice } from './transport-choice';
 
 /** A lane step's state: not yet asked, answered, or declined for now. */
@@ -35,7 +36,6 @@ export interface OnboardingRecord {
   readonly invite: PendingInvite | null;
   readonly handoff: 'pending' | 'done';
   readonly persistence: LaneStepState<PersistentStorageOutcome>;
-  readonly notifications: LaneStepState<PushSubscriptionOutcome>;
 }
 
 export const FRESH_RECORD: OnboardingRecord = {
@@ -43,7 +43,6 @@ export const FRESH_RECORD: OnboardingRecord = {
   invite: null,
   handoff: 'pending',
   persistence: 'not-asked',
-  notifications: 'not-asked',
 };
 
 /** What the page knows now, on top of the record. */
@@ -56,7 +55,7 @@ export interface OnboardingFacts {
    */
   readonly installPrompt: 'available' | 'not-offered' | 'accepted';
   readonly signedIn: boolean;
-  readonly lanes: { readonly persistence: LaneAvailability; readonly push: LaneAvailability };
+  readonly lanes: { readonly persistence: LaneAvailability };
   readonly record: OnboardingRecord;
 }
 
@@ -73,7 +72,6 @@ export type OnboardingStep =
   | { readonly step: 'agent-unavailable' }
   | { readonly step: 'account'; readonly invite: PendingInvite | null }
   | { readonly step: 'persist-storage' }
-  | { readonly step: 'notifications' }
   | { readonly step: 'done' };
 
 export function onboardingStep(f: OnboardingFacts): OnboardingStep {
@@ -92,7 +90,6 @@ export function onboardingStep(f: OnboardingFacts): OnboardingStep {
   if (transport.kind !== 'worker') return { step: 'agent-unavailable' };
   if (!f.signedIn) return { step: 'account', invite: r.invite };
   if (r.persistence === 'not-asked' && f.lanes.persistence === 'provided') return { step: 'persist-storage' };
-  if (r.notifications === 'not-asked' && f.lanes.push === 'provided') return { step: 'notifications' };
   return { step: 'done' };
 }
 
@@ -103,8 +100,7 @@ export type OnboardingEvent =
   | { readonly type: 'handoff-skipped' }
   /** The account step opened the join wizard with the invite: it is used, and not offered again. */
   | { readonly type: 'invite-opened' }
-  | { readonly type: 'persistence-answered'; readonly outcome: LaneStepState<PersistentStorageOutcome> }
-  | { readonly type: 'notifications-answered'; readonly outcome: LaneStepState<PushSubscriptionOutcome> };
+  | { readonly type: 'persistence-answered'; readonly outcome: LaneStepState<PersistentStorageOutcome> };
 
 export function applyOnboardingEvent(r: OnboardingRecord, e: OnboardingEvent): OnboardingRecord {
   switch (e.type) {
@@ -120,7 +116,5 @@ export function applyOnboardingEvent(r: OnboardingRecord, e: OnboardingEvent): O
       return { ...r, invite: null, handoff: 'done' };
     case 'persistence-answered':
       return { ...r, persistence: e.outcome };
-    case 'notifications-answered':
-      return { ...r, notifications: e.outcome };
   }
 }

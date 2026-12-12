@@ -21,9 +21,9 @@ import { isTerminalTransferState } from './transfer-outcome';
 import { fromStoredState } from './stored-state';
 import type { FileTransferState as TransferLifecycleState } from '@/types/messaging-layer';
 
-export const STALE_OFFER_REASON: string = 'Offer expired — ask the sender to send it again.';
+export const STALE_OFFER_REASON: string = 'Offer expired. Ask the sender to send it again.';
 /** The sender's own copy: telling them to ask the sender was telling them to ask themselves. */
-export const STALE_SENT_OFFER_REASON: string = 'Offer expired before it was accepted — send the file again.';
+export const STALE_SENT_OFFER_REASON: string = 'Offer expired before it was accepted. Send the file again.';
 
 /** Which side of the conversation is reading the bubble. */
 export type OfferSide = 'sent' | 'received';

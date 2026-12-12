@@ -20,6 +20,7 @@ import { handleSuccessfulConnection, disconnectSession } from './lifecycle';
 import { attemptLeaderConnection, autoReconnect } from './reconnect';
 import { getActiveSessions, getActiveSessionsResult, type ActiveSessionsResult, handleConnectFailure } from './queries';
 import { tabSelectedSession } from './tab-session';
+import { updateSessionWorkspaceName } from './session-workspace-name';
 import type { WebSocketMessage } from '@/types/ws-message-types';
 
 export class ConnectionManager {
@@ -211,6 +212,10 @@ export class ConnectionManager {
 
   public async updateSessionRole(username: string, serverAddress: string, role: string, administers: boolean): Promise<void> {
     await updateSessionRole(username, serverAddress, role, administers, this.state, this.io, (s) => this.storeSession(s));
+  }
+
+  public async updateSessionWorkspaceName(username: string, serverAddress: string, workspaceName: string): Promise<void> {
+    await updateSessionWorkspaceName(username, serverAddress, workspaceName, this.state, (s) => this.storeSession(s));
   }
 }
 

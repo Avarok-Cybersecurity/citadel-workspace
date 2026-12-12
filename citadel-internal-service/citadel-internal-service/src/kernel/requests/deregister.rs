@@ -1,7 +1,13 @@
+use crate::kernel::conversations::store_lifecycle::forget_account;
+use crate::kernel::handover::THIS_AGENT;
+use crate::kernel::kept_files::accounts::Accounts;
+use crate::kernel::kept_files::removal::{self, received_by};
+use crate::kernel::kept_messages::give::AGENT;
 use crate::kernel::reconnect::LinkState;
+use crate::kernel::requests::file::browser_payload::{discard_soon, remove_request_dir_soon};
 use crate::kernel::requests::HandledRequestResult;
 use crate::kernel::session_route::SessionRoute;
-use crate::kernel::CitadelWorkspaceService;
+use crate::kernel::{CitadelWorkspaceService, Connection};
 use citadel_internal_service_connector::io_interface::IOInterface;
 use citadel_internal_service_types::{
     DeregisterFailure, DeregisterSuccess, InternalServiceRequest, InternalServiceResponse,
@@ -72,6 +78,13 @@ pub async fn handle<T: IOInterface, R: Ratchet>(
         failure(message)
     };
 
+    // Asked now: the account's record of what it received goes with the account.
+    let backend = remote.account_manager().get_persistence_handler().clone();
+    let received = match received_by(backend.ledger(cid).as_ref(), THIS_AGENT).await {
+        Ok(received) => received,
+        Err(err) => return failure(format!("Failed to read what the account received: {err}")),
+    };
+
     let mut subscription = match remote.send_callback_subscription(request).await {
         Ok(subscription) => subscription,
         Err(err) => return failure(format!("Failed to deregister: {err:?}")),
@@ -94,10 +107,22 @@ pub async fn handle<T: IOInterface, R: Ratchet>(
             // so a REFUSED deregistration left a live SDK session with no entry
             // representing it: gone from the UI, still connected, unreachable.
             let removed = this.server_connection_map.write().remove(&cid);
+            // Its ILM records what arrives in the account's conversations: done before they go.
+            this.ilm_hosts.stop_and_let_go(cid).await;
             this.prune_cid_scoped_state(cid, None);
+            if let Ok(files) = this.files() {
+                removal::remove(files.as_ref(), received).await;
+            }
+            // What was said in it was the account's too, and is kept outside its own record. Its
+            // look-over is stopped first: one writing after the removal puts messages back.
+            this.conversations.look_overs.end(cid).await;
+            if let Err(err) = forget_account(backend.ledger(AGENT).as_ref(), cid).await {
+                warn!(target: "citadel", "{cid}: a deleted account's conversations were not removed: {err}");
+            }
             info!(target: "citadel", "Deregister successful for CID {cid}");
             // Every other window of the account is told it is gone, as a logout tells them.
-            if let Some(conn) = removed {
+            if let Some(mut conn) = removed {
+                discard_files_being_sent(this, &mut conn);
                 let gone = InternalServiceResponse::DeregisterSuccess(DeregisterSuccess {
                     cid,
                     request_id: None,
@@ -127,6 +152,18 @@ pub async fn handle<T: IOInterface, R: Ratchet>(
                 "No answer to the deregistration within {DEREGISTER_WAIT:?}; the account may still exist"
             ))
         }
+    }
+}
+
+/// Removes what the account was sending: copies still being staged, and those a transfer that
+/// will not end was reading. What it received is removed beside this, and what it held for its peers, by the SDK.
+fn discard_files_being_sent<T: IOInterface, R: Ratchet>(
+    this: &CitadelWorkspaceService<T, R>,
+    conn: &mut Connection<R>,
+) {
+    discard_soon(this, conn.staged_uploads.take_all());
+    for dir in conn.send_correlations.take_payload_dirs() {
+        remove_request_dir_soon(this, dir);
     }
 }
 

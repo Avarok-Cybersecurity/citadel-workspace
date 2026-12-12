@@ -26,7 +26,7 @@ export function makeSessionAlreadyConnectedHandler(deps: {
 return async (event: { cid: string; message: string }): Promise<void> => {
   debugLog('WorkspaceApp', 'Session already connected event:', event);
   toast({
-    title: "Session Already Connected",
+    title: "Session already connected",
     description: "You are already connected in another window or tab.",
     variant: "destructive",
     action: {
@@ -42,7 +42,7 @@ return async (event: { cid: string; message: string }): Promise<void> => {
       //
       // The state the message describes has a correct remedy, and it is
       // claiming: this session is already live, so take it.
-      label: "Use That Session",
+      label: "Use that session",
       onClick: () => {
         void (async (): Promise<void> => {
           try {

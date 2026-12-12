@@ -106,7 +106,7 @@ describe('the picture cache', () => {
     const asked: string[] = [];
     const reads: Map<string, Pending<Blob | undefined>> = new Map();
     const io: PictureIO = {
-      received: { readChunk: (): never => { throw new Error('no received files here'); }, save: (): void => undefined },
+      received: { readChunk: (): never => { throw new Error('no received files here'); }, save: (): void => undefined, large: { limit: null, open: async (): Promise<null> => null } },
       sent: (transfer: FileTransfer): Promise<Blob | undefined> => {
         asked.push(transfer.id);
         const read: Pending<Blob | undefined> = pending<Blob | undefined>();

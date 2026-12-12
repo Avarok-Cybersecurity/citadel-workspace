@@ -8,17 +8,21 @@ import { toastSuccess, toastError } from '@/lib/toast-helpers';
 import WorkspaceService from '@/lib/workspace-service';
 import { getWorkspacePath } from '@/lib/workspace-navigation';
 import { useSelectNode, type SelectNode } from '@/hooks/use-select-node';
-import { getEntityTypeString } from '@/lib/entity-type-registry';
 import { MoveNodeDialog } from './MoveNodeDialog';
 import { TreeNodesSection, type DomainNode } from './TreeNodesSection';
+import { SpaceOnScreen } from './space-on-screen';
+import ROUTE_PATHS from '@/app-route-paths.json';
 import { HierarchySidebarModals } from './HierarchySidebarModals';
 import { WORKSPACE_ROOT_ID } from '@/lib/workspace-constants';
 import { usePermission } from '@/hooks/use-permission';
 import { createBlockedReason } from './AddNodeButton';
+import { useSetupRequest } from '@/lib/home/setup-requests';
 import { childTypeChoice, topLevelChildTypes, type ChildTypeChoice } from './child-type-choice';
 import { useNewDocument, type NewDocumentFlow } from './use-new-document';
 import { sessionCandidates, useNewAppPage, type NewAppPageFlow } from './use-new-app-page';
 import type { NavigateFunction } from 'react-router';
+import { midSentence } from '@/lib/level-text';
+import { levelLabel } from './FocusedTree/level-labels';
 
 /**
  * Orchestrator component that wires TreeNodesSection to workspace state.
@@ -68,8 +72,7 @@ export function HierarchySidebar(): JSX.Element {
         void navigate(getWorkspacePath());
       }
 
-      const typeName: string = getEntityTypeString(node.entity_type);
-      toastSuccess(toast, `${typeName} Deleted`, `${node.name} has been deleted successfully`);
+      toastSuccess(toast, `${levelLabel(node)} deleted`, `${node.name} has been deleted.`);
     } catch (error) {
       debugLog('HierarchySidebar', 'Error deleting node:', error);
       // Rethrow. TreeNodesSection's dialog closes only on success and renders
@@ -80,7 +83,7 @@ export function HierarchySidebar(): JSX.Element {
       toastError(
         toast,
         'Could not delete',
-        error instanceof Error ? error.message : 'Failed to delete node. Please try again.'
+        error instanceof Error ? error.message : 'It was not deleted. Please try again.'
       );
       throw error;
     }
@@ -134,7 +137,7 @@ export function HierarchySidebar(): JSX.Element {
 
     const choice: ChildTypeChoice = childTypeChoice(parentNode.allowed_child_types);
     if (choice.kind === 'none') {
-      toastError(toast, 'Cannot Add Here', `No child types are allowed under "${parentNode.name}".`);
+      toastError(toast, 'Cannot add here', `Nothing can be added inside ${parentNode.name}.`);
       return;
     }
     if (choice.kind === 'pick') {
@@ -144,6 +147,9 @@ export function HierarchySidebar(): JSX.Element {
     setCreateModal({ parentId, entityType: choice.type });
   }, [state.nodes, state.treeSchema, state.workspace?.name, toast]);
 
+  // Home's setup list asks for the first space here (setup-requests.ts).
+  useSetupRequest('space', (): void => handleNodeCreate(null));
+
   const handleAdminSettings: (node: DomainNode) => void = useCallback((node: DomainNode): void => {
     setAdminNode(node);
   }, []);
@@ -151,8 +157,7 @@ export function HierarchySidebar(): JSX.Element {
   const handleSetDefault: (node: DomainNode) => Promise<void> = useCallback(async (node: DomainNode): Promise<void> => {
     try {
       await WorkspaceService.updateNode(node.id, { isDefault: true });
-      const typeName: string = getEntityTypeString(node.entity_type);
-      toastSuccess(toast, `Default ${typeName} Updated`, `${node.name} is now the default`);
+      toastSuccess(toast, `Default ${midSentence(levelLabel(node))} changed`, `${node.name} is now the default`);
     } catch (error) {
       debugLog('HierarchySidebar', 'Error setting default:', error);
       toastError(toast, 'Error', describeFailure(error, 'Failed to set as default. Please try again.'));
@@ -176,7 +181,8 @@ export function HierarchySidebar(): JSX.Element {
   }, [toast]);
 
   return (
-    <>
+    // A space is on screen at the workspace's address; anywhere else (Settings, Messages) the tree marks no row.
+    <SpaceOnScreen.Provider value={location.pathname === ROUTE_PATHS.workspace}>
       <TreeNodesSection
         // Until the workspace record arrives there is no name to give the parent.
         workspaceName={state.workspace?.name || 'Workspace'}
@@ -193,7 +199,7 @@ export function HierarchySidebar(): JSX.Element {
         onAdminSettings={handleAdminSettings}
         onSetDefault={handleSetDefault}
         onMoveNode={setMoveNode}
-        title="HIERARCHY"
+        title="Spaces"
         isLoading={state.loading.nodes}
         unavailable={state.nodesUnavailable}
       />
@@ -222,6 +228,6 @@ export function HierarchySidebar(): JSX.Element {
         onCloseEdit={() => setEditNode(null)}
         onCloseAdmin={() => setAdminNode(null)}
       />
-    </>
+    </SpaceOnScreen.Provider>
   );
 }

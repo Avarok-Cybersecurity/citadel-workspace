@@ -27,7 +27,7 @@ import {
   waitForWorkspaceLoaded,
 } from '../lib/index.js';
 import { config } from '../lib/config.js';
-import { pressAccountMenuItem } from '../lib/account-menu.js';
+import { openSettings, showSettingsSection, leaveSettings } from '../lib/settings-page.js';
 
 /** WCAG 2.1 A and AA. The level a product is normally held to. */
 const WCAG = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'];
@@ -161,7 +161,25 @@ async function measureMarkerContrast(page: Page): Promise<number | null> {
       return 0.2126 * r + 0.7152 * g + 0.0722 * b;
     };
     const marker = parse(getComputedStyle(li, '::marker').color);
-    const background = parse(getComputedStyle(document.body).backgroundColor);
+    // What the marker is drawn on: the nearest ancestor that paints a colour. Not the body's: in the
+    // solid and glass looks the body is transparent (styles/material.css), and `rgba(0, 0, 0, 0)` read
+    // as black. Light mode measured its grey markers against black (2.97:1, CI run 48907270061) while
+    // they sat on a near-white page. Where nothing paints a colour (the ground is a gradient on the
+    // root), the look's own page colour, --background, stands in for it.
+    const painted = (el: Element | null): string | null => {
+      for (let at = el; at !== null; at = at.parentElement) {
+        const colour = getComputedStyle(at).backgroundColor;
+        const alpha = colour.match(/^rgba\((?:[^,]+,){3}\s*([\d.]+)\)$/);
+        if (colour !== 'transparent' && (alpha === null || Number(alpha[1]) > 0)) return colour;
+      }
+      return null;
+    };
+    const probe = document.createElement('span');
+    probe.style.backgroundColor = 'hsl(var(--background))';
+    document.body.appendChild(probe);
+    const declared = getComputedStyle(probe).backgroundColor;
+    probe.remove();
+    const background = parse(painted(li.parentElement) ?? declared);
     if (marker.length !== 3 || background.length !== 3) return null;
     const a = luminance(marker);
     const b = luminance(background);
@@ -210,6 +228,17 @@ const IN_PAGE_AGENT_BINARY: RegExp = /citadel_internal_service_wasm_agent_bg[^/]
 /** Click without waiting for stability — the app re-renders while leader election settles. */
 async function click(page: Page, name: RegExp | string): Promise<void> {
   const button = page.getByRole('button', { name }).first();
+  await expect(button).toBeVisible({ timeout: 30_000 });
+  await button.click({ force: true });
+}
+
+/**
+ * Press one of the first screen's entry points, by testid. Their words depend on the device: with
+ * an account on it the sign-in button reads "Use another account", so a name would find it only
+ * on a device that has none.
+ */
+async function pressEntry(page: Page, testid: 'sign-in-button' | 'create-account-button' | 'manage-accounts-button'): Promise<void> {
+  const button = page.getByTestId(testid);
   await expect(button).toBeVisible({ timeout: 30_000 });
   await button.click({ force: true });
 }
@@ -298,19 +327,19 @@ test.describe(`Accessibility (first-run surfaces, ${scheme})`, () => {
   });
 
   test('join workspace — address step', async ({ page }) => {
-    await click(page, 'Create Account');
-    await expect(page.getByRole('textbox', { name: 'Workspace Address' })).toBeVisible({ timeout: 30_000 });
+    await pressEntry(page, 'create-account-button');
+    await expect(page.getByRole('textbox', { name: 'Workspace address' })).toBeVisible({ timeout: 30_000 });
     await expectNoBlockingViolations(page, `join/address/${scheme}`);
   });
 
   test('join workspace — security step', async ({ page }) => {
-    await click(page, 'Create Account');
-    const address = page.getByRole('textbox', { name: 'Workspace Address' });
+    await pressEntry(page, 'create-account-button');
+    const address = page.getByRole('textbox', { name: 'Workspace address' });
     await expect(address).toBeVisible({ timeout: 30_000 });
     await address.fill(config.WORKSPACE_SERVER);
     await click(page, 'NEXT');
 
-    await expect(page.getByRole('heading', { name: 'Security Settings' })).toBeVisible({ timeout: 30_000 });
+    await expect(page.getByRole('heading', { name: 'Security settings' })).toBeVisible({ timeout: 30_000 });
     await expectNoBlockingViolations(page, `join/security/${scheme}`);
   });
 
@@ -318,12 +347,12 @@ test.describe(`Accessibility (first-run surfaces, ${scheme})`, () => {
   // password toggle with no accessible name and tabIndex={-1} survived here
   // while the identical control on the login form was fully labelled.
   test('join workspace — profile step', async ({ page }) => {
-    await click(page, 'Create Account');
-    const address = page.getByRole('textbox', { name: 'Workspace Address' });
+    await pressEntry(page, 'create-account-button');
+    const address = page.getByRole('textbox', { name: 'Workspace address' });
     await expect(address).toBeVisible({ timeout: 30_000 });
     await address.fill(config.WORKSPACE_SERVER);
     await click(page, 'NEXT');
-    await expect(page.getByRole('heading', { name: 'Security Settings' })).toBeVisible({ timeout: 30_000 });
+    await expect(page.getByRole('heading', { name: 'Security settings' })).toBeVisible({ timeout: 30_000 });
     await click(page, 'NEXT');
 
     await expect(page.locator('#username')).toBeVisible({ timeout: 30_000 });
@@ -335,12 +364,12 @@ test.describe(`Accessibility (first-run surfaces, ${scheme})`, () => {
   // from the tab order entirely, which is a 2.1.1 failure no automated colour
   // or name check reports.
   test('the profile step password toggles are reachable and named', async ({ page }) => {
-    await click(page, 'Create Account');
-    const address = page.getByRole('textbox', { name: 'Workspace Address' });
+    await pressEntry(page, 'create-account-button');
+    const address = page.getByRole('textbox', { name: 'Workspace address' });
     await expect(address).toBeVisible({ timeout: 30_000 });
     await address.fill(config.WORKSPACE_SERVER);
     await click(page, 'NEXT');
-    await expect(page.getByRole('heading', { name: 'Security Settings' })).toBeVisible({ timeout: 30_000 });
+    await expect(page.getByRole('heading', { name: 'Security settings' })).toBeVisible({ timeout: 30_000 });
     await click(page, 'NEXT');
     await expect(page.locator('#password')).toBeVisible({ timeout: 30_000 });
 
@@ -376,13 +405,13 @@ test.describe(`Accessibility (first-run surfaces, ${scheme})`, () => {
   });
 
   test('login form, including advanced options', async ({ page }) => {
-    await click(page, 'Sign In');
-    await expect(page.getByRole('heading', { name: 'Login to Workspace' })).toBeVisible({ timeout: 30_000 });
+    await pressEntry(page, 'sign-in-button');
+    await expect(page.getByRole('heading', { name: 'Sign in', exact: true })).toBeVisible({ timeout: 30_000 });
 
     // Expand Advanced Options too: the controls it hides (server address,
     // Configure, the passkey-enrol switch) are part of this screen and would
     // otherwise never be scanned.
-    const advanced = page.getByRole('button', { name: /Advanced Options/i });
+    const advanced = page.getByRole('button', { name: /Advanced options/i });
     if (await advanced.isVisible().catch(() => false)) {
       await advanced.click({ force: true });
     }
@@ -394,14 +423,14 @@ test.describe(`Accessibility (first-run surfaces, ${scheme})`, () => {
   // credential, so current-password. new-password here would make a manager
   // offer to save a new one on every sign-in.
   test('the login form tells a password manager what each field is', async ({ page }) => {
-    await click(page, 'Sign In');
+    await pressEntry(page, 'sign-in-button');
     await expect(page.locator('#username')).toBeVisible({ timeout: 30_000 });
     await expect(page.locator('#username')).toHaveAttribute('autocomplete', 'username');
     await expect(page.locator('#password')).toHaveAttribute('autocomplete', 'current-password');
   });
 
   test('manage accounts dialog', async ({ page }) => {
-    await click(page, 'Manage Accounts');
+    await pressEntry(page, 'manage-accounts-button');
     await expect(page.locator('[role="dialog"]').first()).toBeVisible({ timeout: 30_000 });
     await expectNoBlockingViolations(page, `manage-accounts/${scheme}`);
   });
@@ -507,17 +536,16 @@ test.describe.serial('Accessibility (authenticated surfaces)', () => {
     // The other surfaces, while we are already in light. Scanning only the
     // shell would have left settings and the directory unexamined in the very
     // mode that hid three separate defects.
-    await pressAccountMenuItem(page, 'account-menu-settings');
-    await expect(page.locator('[role="dialog"]').first()).toBeVisible({ timeout: 30_000 });
+    await openSettings(page, 'profile');
     await expectNoBlockingViolations(page, 'settings/light');
-    await closeAnyOverlay(page);
-    await expect(page.locator('[role="dialog"]')).toHaveCount(0, { timeout: 15_000 });
+    await showSettingsSection(page, 'privacy');
+    await expectNoBlockingViolations(page, 'settings/privacy/light');
 
     await page.evaluate(() => {
       window.history.pushState({}, '', '/directory');
       window.dispatchEvent(new PopStateEvent('popstate'));
     });
-    await expect(page.getByRole('heading', { name: 'User Directory' })).toBeVisible({ timeout: 30_000 });
+    await expect(page.getByRole('heading', { name: 'User directory' })).toBeVisible({ timeout: 30_000 });
     await expectNoBlockingViolations(page, 'directory/light');
 
     // Back to the default, so the scans after this one are unaffected.
@@ -528,13 +556,17 @@ test.describe.serial('Accessibility (authenticated surfaces)', () => {
     await closeAnyModals(page);
   });
 
-  test('settings modal', async () => {
-    await pressAccountMenuItem(page, 'account-menu-settings');
-    await expect(page.locator('[role="dialog"]').first()).toBeVisible({ timeout: 30_000 });
+  test('settings', async () => {
+    // A page with a section each: every one of "You"'s is scanned, since each
+    // draws different controls.
+    await openSettings(page, 'profile');
+    await expectNoBlockingViolations(page, 'settings/profile');
+    for (const section of ['appearance', 'notifications', 'privacy', 'security', 'advanced'] as const) {
+      await showSettingsSection(page, section);
+      await expectNoBlockingViolations(page, `settings/${section}`);
+    }
 
-    await expectNoBlockingViolations(page, 'settings');
-
-    await closeAnyOverlay(page);
+    await leaveSettings(page);
   });
 
   test('notification centre', async () => {
@@ -556,7 +588,7 @@ test.describe.serial('Accessibility (authenticated surfaces)', () => {
       window.history.pushState({}, '', '/directory');
       window.dispatchEvent(new PopStateEvent('popstate'));
     });
-    await expect(page.getByRole('heading', { name: 'User Directory' })).toBeVisible({ timeout: 30_000 });
+    await expect(page.getByRole('heading', { name: 'User directory' })).toBeVisible({ timeout: 30_000 });
 
     await expectNoBlockingViolations(page, 'directory');
   });
@@ -628,7 +660,7 @@ test.describe.serial('Accessibility (authenticated surfaces)', () => {
       window.history.pushState({}, '', '/directory');
       window.dispatchEvent(new PopStateEvent('popstate'));
     });
-    await expect(page.getByRole('heading', { name: 'User Directory' })).toBeVisible({ timeout: 30_000 });
+    await expect(page.getByRole('heading', { name: 'User directory' })).toBeVisible({ timeout: 30_000 });
     await expect(
       page.getByRole('main').getByRole('combobox', { name: /search users/i }),
       'premise: the outgoing page holds focus inside <main>',
@@ -796,10 +828,8 @@ test.describe.serial('Accessibility (theme editor)', () => {
     // something to say about: a custom colour wheel is a hand-built widget, not
     // a native control, and the preview is a grid of buttons standing in for
     // parts of the app.
-    await pressAccountMenuItem(page, 'account-menu-settings');
-
-    await page.getByRole('tab', { name: /^theme$/i }).click({ force: true });
-    const openAppearance = page.getByTestId('open-workspace-appearance');
+    const appearance = await openSettings(page, 'appearance');
+    const openAppearance = appearance.getByTestId('open-workspace-appearance');
     await expect(openAppearance).toBeEnabled({ timeout: 10_000 });
     await openAppearance.click({ force: true });
     await expect(page.getByTestId('workspace-appearance-modal')).toBeVisible({ timeout: 30_000 });

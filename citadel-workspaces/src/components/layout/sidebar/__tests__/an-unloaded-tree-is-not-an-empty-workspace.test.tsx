@@ -52,7 +52,7 @@ describe('the tree with nothing in it', () => {
     tree({ isLoading: false, unavailable: true });
 
     const said: string = screen.getByTestId('tree-unavailable').textContent ?? '';
-    expect(said).toMatch(/could not be loaded/i);
+    expect(said).toMatch(/did not load/i);
     // The specific advice that was wrong: creating a space is the last thing
     // this user should be told to do.
     expect(said).not.toMatch(/create your first space/i);

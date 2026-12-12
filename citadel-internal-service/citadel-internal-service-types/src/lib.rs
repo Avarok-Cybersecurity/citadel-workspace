@@ -35,7 +35,13 @@ mod app_session;
 pub use app_session::*;
 mod handover;
 mod identity;
+mod kept_files;
+mod kept_messages;
+mod link_preview;
 pub use identity::*;
+pub use link_preview::{
+    LinkPreview, LinkPreviewFailure, LinkPreviewImage, LinkPreviewRefusal, LinkPreviewResponse,
+};
 mod peer_identity;
 pub use peer_identity::*;
 mod account_devices;
@@ -104,6 +110,14 @@ pub use handover::{
 };
 pub use held_transfers::{
     FinishedFileTransfer, HeldFileTransfersFailure, HeldFileTransfersSuccess,
+};
+pub use kept_files::{
+    KeptFile, KeptFileName, KeptFileSettled, KeptFileTaken, KeptFiles, KeptFilesAnswer,
+    KeptFilesStep,
+};
+pub use kept_messages::{
+    EarlierMessages, KeptConversation, KeptMessages, KeptMessagesAnswer, KeptMessagesStep,
+    KeptMessagesTaken, KeptRecord,
 };
 pub use multi_window::{
     AgentCapabilities, AttachProof, ClientCapabilities, SendReliableAccepted, SessionAttached,
@@ -402,21 +416,34 @@ pub struct ServiceConnectionAccepted {
     /// An agent without this would queue a note to the account's own CID, so a window offers
     /// the scratchpad only when it is true.
     pub notes_to_self: bool,
+    /// This agent fetches link previews (`FetchLinkPreview`) and carries them with messages
+    /// (`ConversationSend.link_preview`). An older agent does not say, which reads as false.
+    #[serde(default)]
+    pub link_previews: bool,
     /// This agent's `TYPES_HASH`. A page compares it with its WASM client's and,
     /// when they differ, says the two are out of step before anything fails to
     /// decode.
     pub types_hash: String,
+    /// This agent takes the files a browser kept while it was away (`KeptFiles`). False from an
+    /// agent that does not say: those files stay in the browser.
+    #[serde(default)]
+    pub takes_kept_files: bool,
+    /// The same for the conversations a browser kept (`KeptMessages`).
+    #[serde(default)]
+    pub takes_kept_messages: bool,
 }
 
 impl ServiceConnectionAccepted {
     /// What this agent says first on every socket: it stages browser uploads, supervises
     /// peer connections when `supervises_p2p`, offers a native file dialog when
-    /// `native_picker`, and takes console lines when `browser_console`.
+    /// `native_picker`, takes console lines when `browser_console`, and fetches link previews
+    /// when `link_previews`.
     pub fn greeting(
         connection: Uuid,
         supervises_p2p: bool,
         native_picker: bool,
         browser_console: bool,
+        link_previews: bool,
     ) -> InternalServiceResponse {
         InternalServiceResponse::ServiceConnectionAccepted(Self {
             cid: 0,
@@ -427,7 +454,10 @@ impl ServiceConnectionAccepted {
             browser_console,
             apps: true,
             notes_to_self: true,
+            link_previews,
             types_hash: TYPES_HASH.to_string(),
+            takes_kept_files: cfg!(not(target_arch = "wasm32")),
+            takes_kept_messages: cfg!(not(target_arch = "wasm32")),
         })
     }
 }
@@ -1348,6 +1378,8 @@ pub enum InternalServiceResponse {
     AppFetchStreamChunk(AppFetchStreamChunk),
     AppFetchStreamEnd(AppFetchStreamEnd),
     AppNetUsage(AppNetUsage),
+    LinkPreviewResponse(LinkPreviewResponse),
+    LinkPreviewFailure(LinkPreviewFailure),
     AppKvResponse(AppKvResponse),
     AppKvFailure(AppKvFailure),
     AppsAgentSettings(AppsAgentSettings),
@@ -1401,6 +1433,8 @@ pub enum InternalServiceResponse {
     HandoverFailure(HandoverFailure),
     HeldFileTransfersSuccess(HeldFileTransfersSuccess),
     HeldFileTransfersFailure(HeldFileTransfersFailure),
+    KeptFiles(KeptFiles),
+    KeptMessages(KeptMessages),
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone, RequestId)]
@@ -1735,6 +1769,12 @@ pub enum InternalServiceRequest {
         #[cfg_attr(feature = "typescript", ts(type = "bigint"))]
         offset: u64,
         max_len: u32,
+        /// The transfer that brought a received file, as its offer named it: what is at the path
+        /// is refused if another transfer brought it. Absent for a RE-VFS pull, and from a page
+        /// that does not know it.
+        #[serde(default)]
+        #[cfg_attr(feature = "typescript", ts(type = "ObjectId | null", optional))]
+        object_id: Option<ObjectId>,
     },
     /// See `ReceivedFileActionSuccess`. Opens, reveals or inspects a file this session pulled
     /// or received, named by `peer_cid` and the saved path the agent reported. The path is
@@ -1748,6 +1788,12 @@ pub enum InternalServiceRequest {
         #[cfg_attr(feature = "typescript", ts(type = "string"))]
         virtual_directory: PathBuf,
         action: ReceivedFileActionKind,
+        /// The transfer that brought a received file, as its offer named it: what is at the path
+        /// is refused if another transfer brought it. Absent for a RE-VFS pull, and from a page
+        /// that does not know it.
+        #[serde(default)]
+        #[cfg_attr(feature = "typescript", ts(type = "ObjectId | null", optional))]
+        object_id: Option<ObjectId>,
     },
     RespondFileTransfer {
         #[cfg_attr(feature = "typescript", ts(type = "bigint"))]
@@ -2045,6 +2091,11 @@ pub enum InternalServiceRequest {
         attachments: Option<Vec<Attachment>>,
         document_id: Option<String>,
         document_title: Option<String>,
+        /// The card for a link in `content`, from this account's own `FetchLinkPreview`. One
+        /// outside `LinkPreview::is_within_limits` is left out, and the message still goes.
+        #[serde(default)]
+        #[cfg_attr(feature = "typescript", ts(optional = nullable))]
+        link_preview: Option<LinkPreview>,
         #[cfg_attr(feature = "typescript", ts(type = "SecurityLevel"))]
         security_level: SecurityLevel,
     },
@@ -2276,6 +2327,16 @@ pub enum InternalServiceRequest {
         #[cfg_attr(feature = "typescript", ts(type = "bigint"))]
         cid: u64,
         entries: Vec<BrowserConsoleEntry>,
+    },
+    /// Read `url`'s title and picture for the message being written: the sender's own agent
+    /// asks the site, so no recipient ever does. Outbound only, https and public addresses
+    /// only (kernel/link_preview). Answered with `LinkPreviewResponse` or `LinkPreviewFailure`.
+    FetchLinkPreview {
+        request_id: Uuid,
+        #[cfg_attr(feature = "typescript", ts(type = "bigint"))]
+        cid: u64,
+        #[debug(with = plaintext_debug_fmt)]
+        url: String,
     },
     /// An app's host egress (`net.host`), outbound from this agent only; see `apps_net.rs`.
     /// Answered with `AppFetchResponse`, or with `stream` by `AppFetchStreamHead`, chunks
@@ -2604,6 +2665,18 @@ pub enum InternalServiceRequest {
         idle_since_ms: u64,
         busy: bool,
     },
+    /// Moves the files a browser kept to the installed agent (docs/AGENT-HANDOVER.md, "Files").
+    /// Answered with `KeptFiles`.
+    KeptFiles {
+        request_id: Uuid,
+        step: KeptFilesStep,
+    },
+    /// Moves the conversations a browser kept to the installed agent (docs/AGENT-HANDOVER.md,
+    /// "Conversations"). Answered with `KeptMessages`.
+    KeptMessages {
+        request_id: Uuid,
+        step: KeptMessagesStep,
+    },
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone)]
@@ -2668,6 +2741,11 @@ pub enum ConfigCommand {
         #[cfg_attr(feature = "typescript", ts(type = "bigint"))]
         session_cid: u64,
         proof: AttachProof,
+        /// Whether this window can answer a security-key challenge, for an account whose
+        /// sign-in asks for one. The challenge goes to this window alone, under this
+        /// request's id. Absent from an older page, which is then told a key is needed.
+        #[serde(default)]
+        security_key: bool,
     },
     /// This window has the account (and, with `peer_cid`, that conversation)
     /// in front of the user, or no longer does. Native notices for what it
@@ -2896,6 +2974,7 @@ impl InternalServiceRequest {
             Self::SignInManagement { cid, .. } => Some(*cid),
             Self::IdentityBinding { cid, .. } => Some(*cid),
             Self::BrowserConsole { cid, .. } => Some(*cid),
+            Self::FetchLinkPreview { cid, .. } => Some(*cid),
             Self::AppFetch { cid, .. }
             | Self::AppFetchCredit { cid, .. }
             | Self::AppFetchCancel { cid, .. }
@@ -2933,6 +3012,8 @@ impl InternalServiceRequest {
             //   *AccountRecords /
             //   GetWriterLease         — the agent's handover (kernel/handover): every
             //                            account at once, gated to an admitted page.
+            //   KeptFiles /
+            //   KeptMessages           — the same handover's files and conversations.
             //   Update*                — the agent's own updater: no session's
             //                            (kernel/updates); UpdateInstallResult is
             //                            gated by the launch token.
@@ -2970,6 +3051,8 @@ impl InternalServiceRequest {
             | Self::ExportAccountRecords { .. }
             | Self::ImportAccountRecords { .. }
             | Self::GetWriterLease { .. }
+            | Self::KeptFiles { .. }
+            | Self::KeptMessages { .. }
             | Self::UpdateGetStatus { .. }
             | Self::UpdateCheckNow { .. }
             | Self::UpdateApply { .. }

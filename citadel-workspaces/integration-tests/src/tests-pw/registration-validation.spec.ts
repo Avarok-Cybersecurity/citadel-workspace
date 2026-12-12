@@ -24,7 +24,7 @@ async function openProfileForm(page: Page): Promise<void> {
   await joinBtn.waitFor({ state: 'visible', timeout: 30_000 });
   await joinBtn.click({ force: true });
 
-  const serverInput = page.getByRole('textbox', { name: 'Workspace Address' });
+  const serverInput = page.getByRole('textbox', { name: 'Workspace address' });
   await serverInput.waitFor({ state: 'visible', timeout: 30_000 });
   await serverInput.fill(config.WORKSPACE_SERVER);
   await page.getByRole('button', { name: 'NEXT' }).click();

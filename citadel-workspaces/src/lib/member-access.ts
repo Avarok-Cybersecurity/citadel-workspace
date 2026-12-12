@@ -53,5 +53,5 @@ export function blocksForMember(blocks: MemberActionBlocks, viaName: string | nu
 
 /** Why an inherited member cannot be removed here. One sentence for every surface that offers Remove. */
 export function inheritedRemoveReason(viaName: string): string {
-  return `Has access through ${viaName} — manage them there.`;
+  return `Has access through ${viaName}. Manage them there.`;
 }

@@ -20,7 +20,9 @@ function listedInvites(listed: Record<string, unknown>, peerName: PeerNameResolv
   if (!Array.isArray(listed.pending_invites)) return [];
   return listed.pending_invites.map((invite: unknown): GroupEvent => {
     const { group_key, peer_cid } = (invite ?? {}) as Record<string, unknown>;
-    return inviteReceived(group_key, peer_cid, peerName);
+    const event: GroupEvent = inviteReceived(group_key, peer_cid, peerName);
+    // Kept from before this window opened, so it may be one that has ended here since (group-invites.ts).
+    return { ...event, payload: { ...event.payload, listed: true } };
   });
 }
 

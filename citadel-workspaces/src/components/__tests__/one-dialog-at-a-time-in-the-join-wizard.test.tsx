@@ -89,8 +89,8 @@ describe('the join wizard', () => {
     expect(modalDialogs()).toHaveLength(1);
     // And it is the notice, not the wizard, that is left standing: registration
     // was refused, so there is nothing to go back to filling in.
-    expect(screen.getByRole('dialog')).toHaveTextContent(/Workspace Not Initialized/i);
-    expect(screen.queryByText('Create Your Profile')).toBeNull();
+    expect(screen.getByRole('dialog')).toHaveTextContent(/Workspace not initialized/i);
+    expect(screen.queryByText('Create your profile')).toBeNull();
   });
 
   it('stands down its own dialog treatment while the connect modal is up', () => {

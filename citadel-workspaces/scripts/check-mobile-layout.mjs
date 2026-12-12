@@ -35,6 +35,8 @@ const ORIGIN = `http://localhost:${PORT}`;
 // create-account and #serverAddress never appears, which is exactly how
 // check:mobile failed when onboarding landed.
 const APP = `${ORIGIN}/?onboarding=0`;
+/** The sections of Settings a signed-out device has (src/lib/settings/sections.ts). */
+const DEVICE_SETTINGS_SECTIONS = ['appearance', 'notifications', 'privacy', 'security', 'advanced'];
 const MIN_TARGET = 24;
 
 /** Narrowest first, so the first failure reported is the hardest case. */
@@ -135,6 +137,9 @@ async function main() {
       }],
       ['manage-accounts', async () => {
         await page.goto(APP, { waitUntil: 'domcontentloaded' });
+        // With no agent to read them from, the saved accounts are unreadable and the button is offered;
+        // by then the page has also said it cannot reach the agent, over the button.
+        await dismissConnectionFailure(page);
         await page.getByTestId('manage-accounts-button').click();
       }],
       // The join wizard's later steps, which is where the toast collision was.
@@ -164,34 +169,26 @@ async function main() {
         await page.locator('button').filter({ hasText: /^Next$/ }).last().click();
         await page.locator('#fullName').waitFor({ state: 'visible', timeout: 30_000 });
       }],
-      // Settings, and every tab in it.
+      // Settings for this device, and every section of it.
       //
-      // Round 210 added these to the ACCESSIBILITY gate and not to this one,
+      // Round 210 added the pop-up's tabs to the ACCESSIBILITY gate and not to this one,
       // and the tap-target defects they were hiding went on shipping: the five
       // tab triggers at 59x23 and every Switch in the app at 39x21, both under
       // WCAG 2.2's floor, both found by a Playwright spec that needs a backend
       // rather than by the check that runs in seconds.
       //
-      // Extending one gate's screen list and not the other's is the same
-      // never-propagated fix this campaign keeps recording, applied to my own
-      // work two rounds later.
-      // Four tabs of six (Security joined them: it opens without a session and says so). Connect and Perms are disabled without a session
-      // ("Connect to a workspace first"), and the forced click used to go
-      // straight through that -- so two of these five surfaces measured
-      // whichever tab was already open, under someone else's name. The same
-      // two, in the same way, in the accessibility gate; see round 231.
-      ...['General', 'Theme', 'Privacy', 'Security', 'Advanced'].map((tab) => [
-        `settings/${tab}`,
+      // Settings is a page now (/device-settings/<section> before anyone has signed
+      // in); a section is a surface by its address, with no tab to press. The list a
+      // phone shows first is measured too.
+      ['settings/list', async () => {
+        await page.goto(`${ORIGIN}/device-settings`, { waitUntil: 'domcontentloaded' });
+        await page.getByTestId('settings-nav').waitFor({ state: 'visible', timeout: 30_000 });
+      }],
+      ...DEVICE_SETTINGS_SECTIONS.map((section) => [
+        `settings/${section}`,
         async () => {
-          // Fresh load, then wait for the tab rather than sleeping. The
-          // conditional version depended on the previous surface leaving the
-          // Settings modal open -- a hidden sequence that timed out in CI when
-          // a click landed a fraction later than it does locally.
-          await page.goto(APP, { waitUntil: 'domcontentloaded' });
-          await page.locator('button').filter({ hasText: /^Settings$/ }).first().click();
-          const trigger = page.locator('[role="tab"]').filter({ hasText: tab }).first();
-          await trigger.waitFor({ state: 'visible', timeout: 30_000 });
-          await trigger.click();
+          await page.goto(`${ORIGIN}/device-settings/${section}`, { waitUntil: 'domcontentloaded' });
+          await page.locator(`[data-testid="settings-section"][data-section="${section}"]`).waitFor({ state: 'visible', timeout: 30_000 });
         },
       ]),
       ...signInScreens(page, ORIGIN, APP_ROOT),

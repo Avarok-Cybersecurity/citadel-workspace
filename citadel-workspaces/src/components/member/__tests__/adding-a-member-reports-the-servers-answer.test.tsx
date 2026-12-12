@@ -4,7 +4,7 @@
  * The modal existed with no way to open it; now that it is reachable, what it
  * does on submit is the product. The server (`add_user_to_domain`) answers
  * `Success("Member added successfully")` or `Error("Failed to add member: …")`,
- * and only the first may close the dialog or say "Member Added".
+ * and only the first may close the dialog or say "Member added".
  *
  * Driven for real from the form down to the frame: the modal, the service's
  * `addMember`, `awaitWriteResponse` and the event bus. The doubles are the
@@ -131,7 +131,7 @@ describe('adding a member', () => {
     await submitAdd('bob', onClose);
 
     await waitFor((): void => { expect(onClose).toHaveBeenCalled(); });
-    expect(toastTitles()).toEqual(['Member Added']);
+    expect(toastTitles()).toEqual(['Member added']);
     expect(reloads).toHaveLength(1);
   });
 
@@ -144,7 +144,7 @@ describe('adding a member', () => {
     expect(shown).toHaveTextContent("No account named 'bobb' exists on this workspace");
     expect(shown).not.toHaveTextContent('Failed to add member');
     expect(onClose).not.toHaveBeenCalled();
-    expect(toastTitles()).not.toContain('Member Added');
+    expect(toastTitles()).not.toContain('Member added');
     // A refused write changed nothing, so there is nothing to reload.
     expect(reloads).toHaveLength(0);
   });

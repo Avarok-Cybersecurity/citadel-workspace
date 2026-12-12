@@ -5,6 +5,7 @@
 use crate::handlers::domain::async_ops::AsyncWorkspaceOperations;
 use crate::kernel::async_kernel::AsyncWorkspaceServerKernel;
 use crate::kernel::push_targets::{PushRequest, PushSubscriptionIn};
+use crate::kernel::transaction::level_names::with_current_level_names;
 use crate::{WorkspaceProtocolRequest, WorkspaceProtocolResponse};
 use citadel_logging::{debug, info, warn};
 use citadel_sdk::prelude::{NetworkError, Ratchet};
@@ -1153,6 +1154,10 @@ pub async fn process_command_with_user_and_cid<R: Ratchet + Send + Sync + 'stati
             )
             .await
         }
+        WorkspaceProtocolRequest::WithdrawGroupRead { group_id } => {
+            super::group_read_cursors::withdraw_read(kernel, actor_user_id, requester_cid, group_id)
+                .await
+        }
         WorkspaceProtocolRequest::GroupTyping { group_id } => {
             super::group_typing::typing(kernel, actor_user_id, requester_cid, group_id).await
         }
@@ -1309,7 +1314,7 @@ pub async fn process_command_with_user_and_cid<R: Ratchet + Send + Sync + 'stati
                     Ok(WorkspaceProtocolResponse::Node(node))
                 }
                 Err(e) => Ok(WorkspaceProtocolResponse::Error(format!(
-                    "Failed to create node: {}",
+                    "Failed to create space: {}",
                     e
                 ))),
             }
@@ -1320,7 +1325,7 @@ pub async fn process_command_with_user_and_cid<R: Ratchet + Send + Sync + 'stati
             match kernel.domain_ops().get_node(actor_user_id, node_id).await {
                 Ok(node) => Ok(WorkspaceProtocolResponse::Node(node)),
                 Err(e) => Ok(WorkspaceProtocolResponse::Error(format!(
-                    "Failed to get node: {}",
+                    "Failed to get space: {}",
                     e
                 ))),
             }
@@ -1447,7 +1452,7 @@ pub async fn process_command_with_user_and_cid<R: Ratchet + Send + Sync + 'stati
                     Ok(WorkspaceProtocolResponse::Node(node))
                 }
                 Err(e) => Ok(WorkspaceProtocolResponse::Error(format!(
-                    "Failed to update node: {}",
+                    "Failed to update space: {}",
                     e
                 ))),
             }
@@ -1543,7 +1548,7 @@ pub async fn process_command_with_user_and_cid<R: Ratchet + Send + Sync + 'stati
                     Ok(response)
                 }
                 Err(e) => Ok(WorkspaceProtocolResponse::Error(format!(
-                    "Failed to delete node: {}",
+                    "Failed to delete space: {}",
                     e
                 ))),
             }
@@ -1580,7 +1585,7 @@ pub async fn process_command_with_user_and_cid<R: Ratchet + Send + Sync + 'stati
                     Ok(response)
                 }
                 Err(e) => Ok(WorkspaceProtocolResponse::Error(format!(
-                    "Failed to move node: {}",
+                    "Failed to move space: {}",
                     e
                 ))),
             }
@@ -1604,7 +1609,7 @@ pub async fn process_command_with_user_and_cid<R: Ratchet + Send + Sync + 'stati
             {
                 Ok(nodes) => Ok(WorkspaceProtocolResponse::Nodes(nodes)),
                 Err(e) => Ok(WorkspaceProtocolResponse::Error(format!(
-                    "Failed to list nodes: {}",
+                    "Failed to list spaces: {}",
                     e
                 ))),
             }
@@ -1672,7 +1677,10 @@ pub async fn process_command_with_user_and_cid<R: Ratchet + Send + Sync + 'stati
                 .save_tree_schema(schema)
                 .await
             {
-                Ok(_) => Ok(WorkspaceProtocolResponse::TreeSchema(schema.clone())),
+                // As the next reader will get it: a client that last read the old names sent them back.
+                Ok(_) => Ok(WorkspaceProtocolResponse::TreeSchema(
+                    with_current_level_names(schema.clone()),
+                )),
                 Err(e) => Ok(WorkspaceProtocolResponse::Error(format!(
                     "Failed to update tree schema: {}",
                     e
@@ -1697,7 +1705,7 @@ pub async fn process_command_with_user_and_cid<R: Ratchet + Send + Sync + 'stati
                 .unwrap_or(false);
             if !may_manage_types {
                 return Ok(WorkspaceProtocolResponse::Error(
-                    "Permission denied: ManageNodeTypes is required to create node types"
+                    "Permission denied: ManageNodeTypes is required to create kinds of space"
                         .to_string(),
                 ));
             }

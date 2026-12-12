@@ -12,6 +12,7 @@ import { useSavedFileActions, type SavedFileActions as Actions, type SavedFilePr
 
 interface SavedFileActionsProps {
   readonly name: string;
+  readonly size: number;
   /** Memoised by the caller: a new offer asks the agent again. */
   readonly offer: SavedFileOffer;
   readonly io: SavedFileIO;
@@ -28,8 +29,8 @@ function problemRecovery(problem: SavedFileProblem, actions: Actions): Recovery 
   }
 }
 
-export function SavedFileActions({ name, offer, io }: SavedFileActionsProps): JSX.Element | null {
-  const actions: Actions = useSavedFileActions(name, offer, io);
+export function SavedFileActions({ name, size, offer, io }: SavedFileActionsProps): JSX.Element | null {
+  const actions: Actions = useSavedFileActions(name, size, offer, io);
   const { phase, busy, problem, done } = actions;
   if (phase === 'app' || phase === 'none') return null;
   return (

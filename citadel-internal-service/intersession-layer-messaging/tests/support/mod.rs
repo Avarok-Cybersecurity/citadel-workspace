@@ -7,7 +7,10 @@
 #![allow(dead_code)]
 
 pub mod accounts;
+pub mod mortal;
+pub mod numbered;
 pub mod pair;
+pub mod stops;
 pub mod switch;
 
 use async_trait::async_trait;

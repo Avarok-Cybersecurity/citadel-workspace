@@ -17,6 +17,7 @@ import { BASE_DELAY_MS, MAX_DELAY_MS, POLL_INTERVAL_MS } from './constants';
 import { getCurrentCid } from './cid-resolver';
 import { refreshFromBackend, refreshOnlineStatus } from './polling';
 import { keepThroughAgent, supervisedByAgent } from '../agent-supervisor/supervised';
+import { mayPoll } from '../sessions/moved-away';
 import type { PeerConnectionInfo, ConnectionAttempt } from '@/lib/p2p-auto-connect/types';
 
 /**
@@ -166,6 +167,7 @@ export async function connectToAllRegisteredPeers(state: AutoConnectState): Prom
     debugLog('P2PAutoConnectService', 'connectToAllRegisteredPeers: SKIPPED - no valid CID');
     return;
   }
+  if (!mayPoll(currentCid)) return;
 
   // One read of what the agent holds, so a page loaded mid-heal knows its links; no dialling.
   if (await supervisedByAgent()) {

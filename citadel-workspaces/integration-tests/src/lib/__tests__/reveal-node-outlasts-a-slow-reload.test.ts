@@ -3,16 +3,16 @@
  *
  * Shard 1/3 of run 48161460283 (a runner about twice as slow as usual) reloaded a member's
  * page and called revealNode(page, office, 60_000). The sidebar took more than five seconds
- * to draw; the filter lookup waited five seconds for its toggle and threw "The hierarchy
- * filter is not on screen", which left revealNode's retry loop 5s into a 60s budget. Three
+ * to draw; the lookup (then the sidebar's own filter, now the top bar's search) waited five
+ * seconds for it and threw, which left revealNode's retry loop 5s into a 60s budget. Three
  * attempts, three identical failures, on a tree that had passed the spec hours earlier.
  *
- * The absence check keeps the opposite rule: a filter that never answered is an error, never
+ * The absence check keeps the opposite rule: a search that could never be asked is an error, never
  * "no such node".
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Page } from 'playwright';
-import { nodeAbsentFromWorkspace, revealNode } from '../focused-tree.js';
+import { nodeAbsentFromWorkspace, revealNode, SEARCH_NOT_READY } from '../focused-tree.js';
 import { loadingSidebarPage } from './doubles/loading-sidebar-page.js';
 
 const OFFICE = 'Files 1796777145511';
@@ -39,7 +39,7 @@ describe('reaching a node while the sidebar is still being drawn', () => {
     vi.restoreAllMocks();
   });
 
-  it('revealNode keeps trying past a filter that takes longer than one step to appear', async () => {
+  it('revealNode keeps trying past a sidebar that takes longer than one step to appear', async () => {
     page = loadingSidebarPage({ readyAfterMs: SLOW_READY_MS, office: OFFICE });
     const { value, error } = await within(60_000, revealNode(page, OFFICE, 60_000));
     expect(error).toBeUndefined();
@@ -53,16 +53,16 @@ describe('reaching a node while the sidebar is still being drawn', () => {
     expect(value).toBeNull();
   });
 
-  it('the absence check waits out a slow filter and then reads its answer', async () => {
+  it('the absence check waits out a slow sidebar and then reads the answer of the search', async () => {
     page = loadingSidebarPage({ readyAfterMs: SLOW_READY_MS, office: null });
     const { value, error } = await within(30_000, nodeAbsentFromWorkspace(page, OFFICE, 20_000));
     expect(error).toBeUndefined();
     expect(value).toBe(true);
   });
 
-  it('the absence check is an error, never "absent", when the filter never appears', async () => {
+  it('the absence check is an error, never "absent", when the spaces never appear', async () => {
     page = loadingSidebarPage({ readyAfterMs: Number.POSITIVE_INFINITY, office: null });
     const { error } = await within(30_000, nodeAbsentFromWorkspace(page, OFFICE, 20_000));
-    expect(error?.message).toBe('The hierarchy filter is not on screen');
+    expect(error?.message).toBe(SEARCH_NOT_READY);
   });
 });

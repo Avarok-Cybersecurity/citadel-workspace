@@ -16,8 +16,12 @@ use minicbor::{Decode, Encode};
 /// Not `{`, not JSON whitespace, not `wire::WIRE_VERSION`.
 pub const SERVER_FRAME_TAG: u8 = 0xC5;
 
-/// Whose conversation a deposit belongs to. The notifier decides from it:
-/// group conversations are not pushed yet (owner decision).
+/// Whose conversation a deposit belongs to. The notifier decides from it: `Direct` is pushed,
+/// `Group` is not.
+///
+/// What may be pushed, by owner decision: a direct message and, since 2026-12-10, an invitation
+/// to a group. Both are deposited `Direct`, as the same content-free wake, so neither the server
+/// nor the push service can tell one from the other. A message in a group is never pushed.
 #[derive(Copy, Clone, Debug, PartialEq, Eq, Encode, Decode)]
 pub enum Conversation {
     #[n(0)]

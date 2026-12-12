@@ -46,7 +46,7 @@ describe('the contract fixtures, as a node carries them', () => {
   it.each(names.filter((n: string) => n.startsWith('invalid-')))('%s is unreadable, with a reason to show', (name: string) => {
     const read: NodeAppBinding = decodeNodeApp(asNode(fixture(name)));
     expect(read.kind).toBe('unreadable');
-    if (read.kind === 'unreadable') expect(read.reason).toMatch(/^This node.{10,}\.$/);
+    if (read.kind === 'unreadable') expect(read.reason).toMatch(/^This space.{10,}\.$/);
   });
 
   it('v1 is written byte for byte as it always was', () => {
@@ -93,6 +93,6 @@ describe('a node’s other metadata', () => {
 
   it('is unreadable, not "none", when its app record is malformed', () => {
     expect(decodeNodeApp(asNode('docs'))).toMatchObject({ kind: 'unreadable' });
-    expect(decodeNodeApp(asNode({ v: 1, kind: 'citadel-app' }))).toEqual({ kind: 'unreadable', reason: 'This node\'s app record has no “payload”.' });
+    expect(decodeNodeApp(asNode({ v: 1, kind: 'citadel-app' }))).toEqual({ kind: 'unreadable', reason: 'This space\'s app record has no “payload”.' });
   });
 });

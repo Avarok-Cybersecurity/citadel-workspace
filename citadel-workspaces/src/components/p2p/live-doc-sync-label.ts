@@ -19,7 +19,7 @@ export interface LiveDocSyncLabel {
 
 export function liveDocSyncLabel(state: EditorSyncState, linkUp: boolean, peerName: string): LiveDocSyncLabel {
   if (state === 'synced') return { text: 'Synced', tone: 'success', pulsing: false };
-  if (!linkUp) return { text: `Waiting for ${peerName} — your edits sync when you connect`, tone: 'muted', pulsing: false };
+  if (!linkUp) return { text: `Waiting for ${peerName}. Your edits sync when you connect.`, tone: 'muted', pulsing: false };
   if (state === 'syncing') return { text: 'Syncing...', tone: 'warning', pulsing: true };
   return { text: 'Connecting...', tone: 'muted', pulsing: false };
 }

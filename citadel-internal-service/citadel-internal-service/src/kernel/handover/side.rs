@@ -39,6 +39,29 @@ impl HandoverSide {
         Ok(all)
     }
 
+    async fn may_be_behind(&self) -> Result<(), Refusal> {
+        for port in &self.ports {
+            port.may_be_behind().await?;
+        }
+        Ok(())
+    }
+
+    /// The installed agent starts. Where its lease ran out while it was away, a browser may have
+    /// taken the accounts over, and no one may come to say so before they sign in here. One whose
+    /// lease cannot be read may have been away too.
+    pub(crate) async fn was_away(&self, now_ms: u64) -> Result<(), Refusal> {
+        let away = match self.lease().await {
+            Ok(lease) => {
+                lease.is_some_and(|held| held.holder != self.me || held.expires_at_ms <= now_ms)
+            }
+            Err(_unreadable) => true,
+        };
+        match away {
+            true => self.may_be_behind().await,
+            false => Ok(()),
+        }
+    }
+
     pub(crate) async fn lease(&self) -> Result<Option<WriterLease>, Refusal> {
         Ok(self.manifest().await?.lease)
     }
@@ -65,6 +88,12 @@ impl HandoverSide {
                     )
                 })?;
         self.save(&manifest).await?;
+        // Unrenewed, it is to be taken by the other agent, which goes on from it. Should this one
+        // have to go on after all, the other may have begun.
+        let handed = renew_for_ms.is_none() && self.me == LeaseHolder::InPageAgent;
+        if handed && manifest.lease.is_some_and(|held| held.holder == self.me) {
+            self.may_be_behind().await?;
+        }
         Ok(AccountRecords {
             lease: manifest.lease,
             records,
@@ -86,6 +115,8 @@ impl HandoverSide {
         Refusal,
     > {
         let mut manifest = self.manifest().await?;
+        let others = incoming.lease.is_some_and(|given| given.holder != self.me);
+        let taken = others && matches!(intent, LeaseIntent::TakeLease { .. });
         let lease = match intent {
             LeaseIntent::TakeLease { ttl_ms } => {
                 lease::hand_over(manifest.lease, incoming.lease, self.me, now_ms, ttl_ms)
@@ -107,7 +138,9 @@ impl HandoverSide {
             }
         };
         let mut written = Vec::new();
-        let mut newer = manifest.newer(&incoming.records, &self.stored().await?);
+        let stored = self.stored().await?;
+        manifest.note_own_changes(self.me, &stored);
+        let mut newer = manifest.newer(&incoming.records, &stored);
         newer.sort_by_key(|record| record.key);
         for record in newer {
             let Some(port) = self.ports.iter().find(|port| port.owns(record.key)) else {
@@ -116,6 +149,11 @@ impl HandoverSide {
             let stored = port.write(record.key, record.bytes.clone()).await?;
             manifest.written(record.key, record.generation, stored);
             written.push(record.key);
+        }
+        // After the records, which replace what is in an account, and before the lease: a hand-over
+        // cut short is made again.
+        if taken {
+            self.may_be_behind().await?;
         }
         manifest.lease = Some(lease);
         self.save(&manifest).await?;
@@ -126,6 +164,7 @@ impl HandoverSide {
     /// other agent's lease is unexpired.
     pub(crate) async fn claim(&self, now_ms: u64, ttl_ms: u64) -> Result<WriterLease, Refusal> {
         let mut manifest = self.manifest().await?;
+        let others = manifest.lease.is_some_and(|held| held.holder != self.me);
         let lease = lease::claim(manifest.lease, self.me, now_ms, ttl_ms).map_err(|held| {
             (
                 HandoverRefusal::LeaseHeld,
@@ -135,6 +174,10 @@ impl HandoverSide {
                 ),
             )
         })?;
+        // First: once the lease is saved, nothing says any more whose the accounts were.
+        if others {
+            self.may_be_behind().await?;
+        }
         manifest.lease = Some(lease);
         self.save(&manifest).await?;
         Ok(lease)
@@ -148,3 +191,11 @@ mod tests;
 #[cfg(test)]
 #[path = "first_write_cut_short_tests.rs"]
 mod first_write_cut_short_tests;
+
+#[cfg(test)]
+#[path = "lost_answer_tests.rs"]
+mod lost_answer_tests;
+
+#[cfg(test)]
+#[path = "went_on_alone_tests.rs"]
+mod went_on_alone_tests;

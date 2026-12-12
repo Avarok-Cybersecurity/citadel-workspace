@@ -54,7 +54,7 @@ export function UnknownPeerScreen({ storage, onOpenServer }: UnknownPeerScreenPr
       </p>
       <button type="button" onClick={onOpenServer} className={ACTION}>
         <Server className="h-4 w-4" aria-hidden="true" />
-        Open Server Storage
+        Open server storage
       </button>
     </div>
   );
@@ -75,11 +75,11 @@ export function ErrorScreen({ error, onRetry }: ErrorScreenProps): JSX.Element {
   return (
     <div className={SCREEN}>
       <FolderOpen className="h-12 w-12" aria-hidden="true" />
-      <h2 className="text-xl text-foreground">File System Error</h2>
+      <h2 className="text-xl text-foreground">File system error</h2>
       <p className="max-w-md text-sm">{error ?? 'Failed to load tree'}</p>
       <button type="button" onClick={onRetry} className={ACTION}>
         <RefreshCw className="h-4 w-4" aria-hidden="true" />
-        Try Again
+        Try again
       </button>
     </div>
   );

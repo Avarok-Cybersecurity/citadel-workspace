@@ -6,6 +6,7 @@
 //! means "handled, retire it", `false` means "not yet, deliver it again".
 
 use super::command::{self, AckKind, Envelope, Inbound};
+use super::elsewhere::status_of;
 use super::engine::{preferences, store, to_peer, Change, Engine};
 use super::envelope::{raw_envelope, received};
 use super::io::ConversationIo;
@@ -129,12 +130,12 @@ impl Engine {
                 if let Err(e) = to_peer(io, cid, peer, ack).await {
                     warn!(target: "citadel", "[CONVERSATIONS] {cid}: delivery receipt to {peer} not sent: {e}");
                 }
-                if let Some(metadata) = added {
+                if let Some(stored) = added {
                     if matches!(
                         message.message_type,
                         MessageType::Text | MessageType::Markdown
                     ) {
-                        let text = message.content.clone();
+                        let text = stored.message.content.clone();
                         let source = NoticeSource::Message {
                             peer,
                             peer_username: username_for_notice,
@@ -142,9 +143,7 @@ impl Engine {
                         };
                         io.raise_notice(cid, source);
                     }
-                    let mut change = Change::message(ConversationEventKind::Appended, message);
-                    change.metadata = Some(metadata);
-                    self.announce(io, cid, peer, change).await;
+                    self.announce(io, cid, peer, Change::appended(stored)).await;
                 }
                 true
             }
@@ -160,10 +159,11 @@ impl Engine {
     ) -> bool {
         let now = io.now_ms();
         let is_ack = matches!(command, Inbound::Ack { .. });
+        let for_later = command.change(peer);
         let result = {
             let _held = self.lock(cid, peer).await;
             let s = store(io, cid);
-            match command {
+            let done = match command {
                 Inbound::Edit {
                     target,
                     contents,
@@ -212,6 +212,13 @@ impl Engine {
                     return self.screenshot(io, cid, peer, envelope, taken_at).await;
                 }
                 _ => Ok(None),
+            };
+            match (done, for_later) {
+                (Ok(None), Some((id, change))) => {
+                    let kept = s.keep_if_elsewhere(peer, &id, change).await;
+                    kept.map(|()| None)
+                }
+                (done, _) => done,
             }
         };
         match result {
@@ -235,13 +242,5 @@ fn applied(result: Revised, kind: ConversationEventKind) -> Option<Change> {
     match result {
         Revised::Applied(m) => Some(Change::message(kind, *m)),
         Revised::NotSender | Revised::Unknown => None,
-    }
-}
-
-pub(super) fn status_of(kind: AckKind) -> MessageStatus {
-    match kind {
-        AckKind::Delivered => MessageStatus::Delivered,
-        AckKind::Read => MessageStatus::Read,
-        AckKind::Failed => MessageStatus::Failed,
     }
 }

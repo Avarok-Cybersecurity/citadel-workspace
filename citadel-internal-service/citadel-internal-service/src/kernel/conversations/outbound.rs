@@ -10,8 +10,9 @@ use super::engine::{store, to_peer, Change, Engine};
 use super::envelope::{raw_envelope, received, wire_bytes};
 use super::io::ConversationIo;
 use super::store_mutations::{Revised, Revision};
+use super::unsent::{mark_handed, mark_unsent};
 use citadel_internal_service_types::{
-    Attachment, ConversationEventKind, ConversationMessage, MessageStatus, MessageType,
+    Attachment, ConversationEventKind, ConversationMessage, LinkPreview, MessageStatus, MessageType,
 };
 use uuid::Uuid;
 
@@ -24,6 +25,7 @@ pub(crate) struct Outgoing {
     pub attachments: Option<Vec<Attachment>>,
     pub document_id: Option<String>,
     pub document_title: Option<String>,
+    pub link_preview: Option<LinkPreview>,
     /// Echoed on the Appended event, so the asking window knows its bubble.
     pub request_id: Option<Uuid>,
 }
@@ -57,6 +59,8 @@ impl Engine {
             message_type: out.message_type,
             document_id: out.document_id,
             document_title: out.document_title,
+            // One too large for a peer to keep is left out; the message is what matters.
+            link_preview: out.link_preview.filter(LinkPreview::is_within_limits),
         };
         let timestamp = io.now_ms();
         let message = ConversationMessage {
@@ -64,12 +68,12 @@ impl Engine {
             recipient_cid: peer,
             ..received(&envelope, out.content, timestamp)
         };
-        if let Some(metadata) = s
+        mark_unsent(io.kv(), cid, peer, &message.id).await?;
+        if let Some(stored) = s
             .append(peer, &message, io.peer_username(cid, peer), io.now_ms())
             .await?
         {
-            let mut change = Change::message(ConversationEventKind::Appended, message.clone());
-            change.metadata = Some(metadata);
+            let mut change = Change::appended(stored);
             change.request_id = out.request_id;
             self.announce(io, cid, peer, change).await;
         }
@@ -87,12 +91,13 @@ impl Engine {
         let _held = self.lock(cid, peer).await;
         let s = store(io, cid);
         let Some((_, page, index)) = s.find(peer, id).await? else {
-            return Err(format!("No message {id} in this conversation"));
+            return Err(self.missing(io, cid, peer, id).await?);
         };
         let message = page.messages[index].clone();
         if message.status != MessageStatus::Failed || message.sender_cid != cid {
             return Err("Only a failed message you sent can be sent again".to_string());
         }
+        mark_unsent(io.kv(), cid, peer, id).await?;
         if let Some(pending) = s.set_status(peer, id, MessageStatus::Pending, None).await? {
             self.announce(
                 io,
@@ -105,8 +110,9 @@ impl Engine {
         self.transmit(io, cid, peer, &message).await
     }
 
-    /// Send `message` and record `sent` or `failed`; the caller holds the lock.
-    async fn transmit(
+    /// Send `message`, record `sent` or `failed`, and take it off the unsent list
+    /// (unsent.rs); the caller holds the lock.
+    pub(super) async fn transmit(
         &self,
         io: &dyn ConversationIo,
         cid: u64,
@@ -120,6 +126,7 @@ impl Engine {
         let updated = store(io, cid)
             .set_status(peer, &message.id, status, error.clone())
             .await?;
+        mark_handed(io.kv(), cid, peer, &message.id).await?;
         if let Some(m) = &updated {
             self.announce(
                 io,
@@ -164,7 +171,7 @@ impl Engine {
         let message = match store(io, cid).revise(peer, id, cid, revision, now).await? {
             Revised::Applied(m) => *m,
             Revised::NotSender => return Err("Only the sender may change a message".to_string()),
-            Revised::Unknown => return Err(format!("No message {id} in this conversation")),
+            Revised::Unknown => return Err(self.missing(io, cid, peer, id).await?),
         };
         self.announce(io, cid, peer, Change::message(kind, message.clone()))
             .await;

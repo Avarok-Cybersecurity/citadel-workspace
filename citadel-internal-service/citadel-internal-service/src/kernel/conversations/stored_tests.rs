@@ -49,6 +49,7 @@ pub(crate) fn page(peer: u64, owner: u64) -> ConversationPage {
         message_type: MessageType::Text,
         document_id: None,
         document_title: Some("Doc".into()),
+        link_preview: None,
         transfer_id: Some("t1".into()),
         file_name: Some("report.pdf".into()),
         file_size: Some(123456.0),
@@ -58,6 +59,7 @@ pub(crate) fn page(peer: u64, owner: u64) -> ConversationPage {
         transfer_state: Some(TransferState::Staged),
         transfer_progress: Some(0.5),
         virtual_path: None,
+        stored_at: None,
     };
     ConversationPage {
         peer_cid: peer,

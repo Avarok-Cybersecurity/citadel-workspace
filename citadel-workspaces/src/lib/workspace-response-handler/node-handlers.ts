@@ -75,6 +75,10 @@ export function handleNodeVariants(
     import('@/lib/document-replica-cache').then(({ forgetDeletedNodes }) => forgetDeletedNodes([node_id, ...children_deleted])).catch((error: unknown): void => {
       debugLog('WorkspaceResponseHandler', 'Could not remove deleted documents\' local copies', error);
     });
+    // Its chats' open tabs, and the tab its page was left on, go with it.
+    import('@/lib/chat/tab-memory/tab-memory-device').then(({ deviceTabMemory }) => deviceTabMemory.forgetNodes([node_id, ...children_deleted])).catch((error: unknown): void => {
+      debugLog('WorkspaceResponseHandler', 'Could not forget deleted spaces\' open tabs', error);
+    });
     eventEmitter.emit('workspace:raw-response', response);
     return true;
   }

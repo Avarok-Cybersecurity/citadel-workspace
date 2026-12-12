@@ -1,6 +1,7 @@
 /**
- * The Calendar as a member first meets it: the guide ("What would you like to do?") at the top,
- * what is being shown and the switch to everything, and the calendar itself, always in view below.
+ * The Calendar as a member meets it: the calendar itself, with what is being shown and the switch to
+ * everything in its toolbar. The guide ("What would you like to do?") stands above it only while it
+ * holds nothing (guide-row.ts); at any time its tasks start from the New button's menu.
  * It opens on the place it was opened from; the everything view adds every calendar the member can
  * see (sources/), each in its own colour and each able to be hidden. What the guide finishes it
  * does through the pane's own paths: an event is saved as the editor saves one, a file is reviewed
@@ -26,7 +27,8 @@ import { listedReads, tintOfEntry } from '@/lib/calendar/sources/listed-reads';
 import type { ChatReader } from '@/lib/calendar/sources/chat-reads';
 import type { OpenedFile } from '@/lib/citadel-apps/runtime/opened-files';
 import { CalendarTab } from './CalendarTab';
-import { ShowingBar } from './ShowingBar';
+import { ShowingSources, ShowingSwitch } from './ShowingBar';
+import { showsGuideRow } from '@/lib/calendar/guide/guide-row';
 import { GuideRow } from './guide/GuideRow';
 import { GuideSlides } from './guide/GuideSlides';
 import type { GuideActions, GuideData } from './guide/guide-types';
@@ -103,8 +105,10 @@ export function CalendarHome(props: CalendarHomeProps): JSX.Element {
     <div className="flex min-w-0 flex-col gap-[14px]" data-testid="calendar-home">
       {guide.state !== null
         ? <GuideSlides state={guide.state} world={world} data={data} actions={actions} onAnswer={guide.reply} onBack={(): void => guide.back()} onClose={guide.close} onDone={guide.done} />
-        : guide.minimised !== null && <GuideRow minimised={guide.minimised} onMinimise={guide.minimise} onStart={guide.begin} said={guide.said} />}
-      <ShowingBar mode={mode} context={context} sources={sources} on={on} loads={loads} onMode={setMode} onToggle={toggle} />
+        : guide.minimised !== null && showsGuideRow(state)
+          ? <GuideRow minimised={guide.minimised} onMinimise={guide.minimise} onStart={guide.begin} said={guide.said} />
+          // What the last finished task did, said once, where the row that said it has stepped back.
+          : guide.said !== null && <p role="status" className="text-base text-foreground" data-testid="calendar-guide-done">{guide.said}</p>}
       {props.opened !== null && (
         <Suspense fallback={<LoadingNote text="Opening the event…" at={props.opened.anchor.getBoundingClientRect()} />}>
           <EventPopover key={props.opened.chip.id} anchor={props.opened.anchor} onClose={props.onCloseDetails}>
@@ -115,6 +119,8 @@ export function CalendarHome(props: CalendarHomeProps): JSX.Element {
       <CalendarTab
         state={state} entries={shown.entries} tintOf={tintOf} dispatch={dispatch} engine={engine} viewer={me} displayZone={displayZone}
         node={props.node} nodeName={props.nodeName} now={now} onOpenChip={props.onOpenChip} onCreate={props.onCreate}
+        onGuide={guide.begin} showing={<ShowingSwitch mode={mode} context={context} onMode={setMode} />}
+        sources={mode === 'everything' ? <ShowingSources sources={sources} on={on} loads={loads} onToggle={toggle} /> : null}
       />
     </div>
   );

@@ -8,12 +8,8 @@ use intersession_layer_messaging::{Backend, IlmOptions, Queues, ILM};
 use std::sync::Arc;
 use std::time::Duration;
 
-pub type Node = ILM<
-    DeviceMessage,
-    InMemoryBackend<DeviceMessage>,
-    UnboundedSender<DeviceMessage>,
-    InMemoryNetwork<DeviceMessage>,
->;
+pub type Node<B = InMemoryBackend<DeviceMessage>> =
+    ILM<DeviceMessage, B, UnboundedSender<DeviceMessage>, InMemoryNetwork<DeviceMessage>>;
 pub type Inbox = UnboundedReceiver<DeviceMessage>;
 pub type Reports = UnboundedReceiver<(u64, Vec<DeviceMessage>)>;
 
@@ -35,16 +31,16 @@ impl World {
     }
 
     /// `device` on the network over `store`, and what its application is handed.
-    pub async fn node(
-        &self,
-        device: Address,
-        store: &InMemoryBackend<DeviceMessage>,
-    ) -> (Node, Inbox) {
+    pub async fn node<B>(&self, device: Address, store: &B) -> (Node<B>, Inbox)
+    where
+        B: Backend<DeviceMessage> + Clone + Send + Sync + 'static,
+    {
         let (app, inbox) = unbounded_channel();
         let queues = Queues {
             limits: TEST_LIMITS,
             on_acknowledged: Arc::new(self.reports.clone()),
             delivery: delivery_to(Arc::new(self.roster.clone())),
+            numbering: Default::default(),
         };
         let node = ILM::new(
             store.clone(),

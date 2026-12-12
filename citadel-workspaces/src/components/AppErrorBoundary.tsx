@@ -1,6 +1,6 @@
 import type { ReactNode, ErrorInfo } from 'react';
 import { ErrorBoundary } from '@/components/ui/error-boundary';
-import { reloadApplyingAnyWaitingUpdate } from '@/lib/pwa/apply-waiting-update';
+import { reloadIntoTheNewWorker } from '@/lib/pwa/apply-waiting-update';
 import { errorLog } from '@/lib/debug-config';
 
 /**
@@ -52,7 +52,7 @@ function FullPageError({ onReload }: { onReload: () => void }): JSX.Element {
 
       <p className="max-w-md text-sm text-muted-foreground">
         The workspace hit an unexpected error and could not continue. Your account and
-        messages are unaffected — reloading will reconnect you.
+        messages are unaffected. Reloading will reconnect you.
       </p>
 
       <button
@@ -83,7 +83,7 @@ export function AppErrorBoundary({ children }: { children: ReactNode }): JSX.Ele
       fallback={
         <FullPageError
           onReload={() => {
-            void reloadApplyingAnyWaitingUpdate(() => window.location.reload());
+            void reloadIntoTheNewWorker(navigator.serviceWorker as ServiceWorkerContainer | undefined, () => window.location.reload());
           }}
         />
       }

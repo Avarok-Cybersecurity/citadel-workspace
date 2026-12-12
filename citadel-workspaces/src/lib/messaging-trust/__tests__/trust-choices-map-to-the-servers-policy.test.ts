@@ -44,8 +44,14 @@ describe('the trust choices', () => {
   });
 
   it('name nodes by path and live level, in path order', () => {
-    const labels: string[] = trustNodeOptions(NODES, (id: string): boolean => inWorkspaceScope(NODES, ENG, id), (): string => 'Squad')
+    const labels: string[] = trustNodeOptions(NODES, (id: string): boolean => inWorkspaceScope(NODES, ENG, id), (node): string => (node.id === 'eng' ? 'Squad' : 'Crew'))
       .map((option) => option.label);
-    expect(labels).toEqual(['Engineering · Squad', 'Engineering › Backend · Squad']);
+    expect(labels).toEqual(['Engineering · Squad', 'Engineering › Backend · Crew']);
+  });
+
+  it('leave out a level every option shares, which tells none of them apart', () => {
+    const labels: string[] = trustNodeOptions(NODES, (id: string): boolean => inWorkspaceScope(NODES, ENG, id), (): string => 'Space')
+      .map((option) => option.label);
+    expect(labels).toEqual(['Engineering', 'Engineering › Backend']);
   });
 });

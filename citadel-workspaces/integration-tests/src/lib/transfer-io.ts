@@ -28,6 +28,8 @@ export function watchSendRefusals(page: Page): SendRefusals {
 
 /** Open the chat's send dialog, the way a person does. */
 export async function openSendDialog(page: Page): Promise<boolean> {
+  // Sending a file is a row of the composer's "+".
+  await page.getByTestId('composer-add').click();
   await page.getByTestId('p2p-send-file').click();
   if (!(await isVisibleWithin(page.getByRole('dialog'), 10000))) return false;
   return page.getByRole('dialog').locator('input[type="file"]').waitFor({ state: 'attached', timeout: 10000 }).then(() => true, () => false);

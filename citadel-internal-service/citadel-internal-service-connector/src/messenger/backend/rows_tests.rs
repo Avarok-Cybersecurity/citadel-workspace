@@ -147,4 +147,26 @@ async fn an_unreadable_row_is_quarantined_and_the_rest_listed() {
         bincode2::deserialize(&channel.store.lock()["quarantine_outbound_messages-7"]).unwrap();
     assert_eq!(kept, vec![b"torn".to_vec()]);
     assert!(!channel.store.lock().contains_key("outbound_messages-7-9-2"));
+    assert_eq!(
+        *channel.set_aside.lock(),
+        vec![(7, QueueKind::Outbound, Some(9))]
+    );
+}
+
+/// A row for another device of the account is still the account's: the sender is told who
+/// the lost message was for, not which of their devices.
+#[citadel_io::tokio::test]
+async fn an_unreadable_row_for_a_second_device_names_its_account() {
+    let channel = MapChannel::default();
+    let backend = CitadelWorkspaceBackend::with_channel(7, channel.clone());
+    channel
+        .store
+        .lock()
+        .insert("outbound_messages-7-9.0a0b-4".into(), b"torn".to_vec());
+
+    assert!(backend.get_pending_outbound().await.unwrap().is_empty());
+    assert_eq!(
+        *channel.set_aside.lock(),
+        vec![(7, QueueKind::Outbound, Some(9))]
+    );
 }

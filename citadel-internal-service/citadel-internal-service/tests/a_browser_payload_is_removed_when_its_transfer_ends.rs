@@ -73,14 +73,8 @@ async fn assert_emptied(root: &Path, when: &str) {
     );
 }
 
-async fn send_bytes(
-    agent: SocketAddr,
-    server: SocketAddr,
-) -> (
-    tokio::sync::mpsc::UnboundedReceiver<InternalServiceResponse>,
-    Uuid,
-) {
-    let (tx, rx, cid) = register_and_connect_to_server(vec![RegisterAndConnectItems {
+async fn signed_in(agent: SocketAddr, server: SocketAddr) -> common::PeerReturnHandle {
+    register_and_connect_to_server(vec![RegisterAndConnectItems {
         internal_service_addr: agent,
         server_addr: server,
         full_name: "payload.user".to_string(),
@@ -91,7 +85,17 @@ async fn send_bytes(
     .await
     .unwrap()
     .pop()
-    .unwrap();
+    .unwrap()
+}
+
+async fn send_bytes(
+    agent: SocketAddr,
+    server: SocketAddr,
+) -> (
+    tokio::sync::mpsc::UnboundedReceiver<InternalServiceResponse>,
+    Uuid,
+) {
+    let (tx, rx, cid) = signed_in(agent, server).await;
     let request_id = Uuid::new_v4();
     tx.send(InternalServiceRequest::SendFile {
         request_id,
@@ -165,4 +169,52 @@ async fn a_refused_send_removes_its_payload() {
         }
     }
     assert_emptied(&root, "was refused").await;
+}
+
+/// A file half staged, and nobody to finish it once its account is gone.
+#[tokio::test]
+async fn a_deleted_account_leaves_nothing_staged() {
+    common::setup_log();
+    let (server, server_addr) =
+        server_test_node_skip_cert_verification(EmptyKernel::<StackedRatchet>::default(), |b| {
+            b.with_backend(test_backend());
+        });
+    tokio::task::spawn(server);
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().join("transfers");
+    let agent = agent(BrowserTransferRoot::at(root.clone()), BackendType::InMemory).await;
+    let (tx, mut rx, cid) = signed_in(agent, server_addr).await;
+
+    tx.send(InternalServiceRequest::StageUploadChunk {
+        request_id: Uuid::new_v4(),
+        cid,
+        upload_id: Uuid::new_v4(),
+        file_name: "half.bin".to_string(),
+        total_size: 8,
+        offset: 0,
+        data: b"half".to_vec(),
+    })
+    .unwrap();
+    loop {
+        match rx.recv().await.expect("service stream closed") {
+            InternalServiceResponse::StageUploadChunkSuccess(_) => break,
+            InternalServiceResponse::StageUploadChunkFailure(f) => panic!("{}", f.message),
+            _ => {}
+        }
+    }
+    assert_eq!(payloads_in(&root), 1, "the control: something was staged");
+
+    let request_id = Uuid::new_v4();
+    tx.send(InternalServiceRequest::Deregister { request_id, cid })
+        .unwrap();
+    loop {
+        match rx.recv().await.expect("service stream closed") {
+            InternalServiceResponse::DeregisterSuccess(s) if s.request_id == Some(request_id) => {
+                break
+            }
+            InternalServiceResponse::DeregisterFailure(f) => panic!("{}", f.message),
+            _ => {}
+        }
+    }
+    assert_emptied(&root, "lost its account").await;
 }

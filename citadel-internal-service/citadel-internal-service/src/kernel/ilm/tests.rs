@@ -7,7 +7,7 @@ use super::*;
 use citadel_internal_service_connector::messenger::backend::CitadelWorkspaceBackend;
 use citadel_internal_service_types::SecurityLevel;
 use citadel_user::device_cert::{DeviceId, FIRST_DEVICE};
-use intersession_layer_messaging::Backend;
+use intersession_layer_messaging::{Backend, QueueKind};
 use parking_lot::Mutex;
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -29,12 +29,15 @@ struct FakeAgent {
     /// The device of the peer's account the link reaches.
     peer_device: Mutex<DeviceId>,
     accepts: AtomicBool,
+    store_hangs: AtomicBool,
     delivered: UnboundedSender<MessageNotification>,
     acked: UnboundedSender<(u64, Vec<String>)>,
     /// The device of its account this agent is, and the account's mailbox.
     device: DeviceId,
     mailbox: Arc<mailbox::FakeMailbox>,
     own_copies: UnboundedSender<MessageNotification>,
+    /// Every queued row reported unreadable: (queue, peer).
+    set_aside: Mutex<Vec<(QueueKind, Option<u64>)>>,
 }
 
 impl HostIo for FakeAgent {
@@ -42,6 +45,9 @@ impl HostIo for FakeAgent {
         &self,
         request: InternalServiceRequest,
     ) -> BoxFuture<'static, InternalServiceResponse> {
+        if self.store_hangs.load(Ordering::SeqCst) {
+            return Box::pin(std::future::pending());
+        }
         let answer = self.answer(request);
         Box::pin(async move { answer })
     }
@@ -155,6 +161,11 @@ impl HostIo for FakeAgent {
     fn revoked_devices(&self, _: u64, _: u64) -> Vec<DeviceId> {
         Vec::new()
     }
+
+    fn set_aside(&self, cid: u64, queue: QueueKind, peer_cid: Option<u64>) {
+        assert_eq!(cid, self.cid);
+        self.set_aside.lock().push((queue, peer_cid));
+    }
 }
 
 struct Account {
@@ -169,6 +180,8 @@ struct Account {
 const QUICK: registry::Pacing = registry::Pacing {
     roster_refresh: Duration::from_millis(200),
     own_sync: Duration::from_millis(50),
+    start_limit: Duration::from_secs(2),
+    replacement_wait: Duration::from_secs(2),
 };
 
 fn account(cid: u64, peer: u64) -> Account {
@@ -189,11 +202,13 @@ fn device(cid: u64, peer: u64, id: DeviceId, mailbox: Arc<mailbox::FakeMailbox>)
         peer_registry: Mutex::new(Weak::new()),
         peer_device: Mutex::new(FIRST_DEVICE),
         accepts: AtomicBool::new(true),
+        store_hangs: AtomicBool::new(false),
         delivered: delivered_tx,
         acked: acked_tx,
         device: id,
         mailbox,
         own_copies: own_tx,
+        set_aside: Mutex::default(),
     });
     Account {
         io,
@@ -239,3 +254,15 @@ mod cases;
 
 #[path = "tests_acks.rs"]
 mod acks_cases;
+
+#[path = "tests_numbering.rs"]
+mod numbering_cases;
+
+#[path = "tests_replaced.rs"]
+mod replaced_cases;
+
+#[path = "tests_set_aside.rs"]
+mod set_aside_cases;
+
+#[path = "tests_standstill.rs"]
+mod standstill;

@@ -184,7 +184,7 @@ describe('the coupon field', () => {
 
   it('shows a comp as covered, with nothing due', () => {
     mount({ code: 'PARTNER-1', preview: { kind: 'comp', tier_as: 'business', seats: 25 } });
-    expect(screen.getByTestId('coupon-preview-line')).toHaveTextContent('$0 — covered by your code: Business plan for 25 seats');
+    expect(screen.getByTestId('coupon-preview-line')).toHaveTextContent('$0, covered by your code: Business plan for 25 seats');
     expect(screen.queryByTestId('coupon-due-today')).toBeNull();
   });
 });

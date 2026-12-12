@@ -69,7 +69,7 @@ vi.mock('@/lib/p2p-pause', () => ({
   peerPauseStore: { status: async (): Promise<string> => 'active', subscribe: (): (() => void) => (): void => {} },
 }));
 vi.mock('@/lib/p2p/message-pagination-store', () => ({
-  messagePaginationStore: { loadAllMetadata: async (): Promise<ConversationMetadata[]> => STORE },
+  messagePaginationStore: { loadAllMetadata: async (): Promise<ConversationsHeld> => ({ conversations: STORE, withInstalledAgent: [] }) },
 }));
 vi.mock('@/lib/p2p/current-cid', () => ({ getCurrentCid: async (): Promise<bigint> => ME }));
 vi.mock('@/lib/connection', () => ({ connectionManager: { getConnectionInfo: (): { cid: bigint; serverAddress: string } => ({ cid: ME, serverAddress: 'bench' }) } }));
@@ -83,6 +83,7 @@ vi.mock('@/lib/p2p', () => ({
 }));
 
 import { MembersSection } from '../MembersSection';
+import type { ConversationsHeld } from '@/lib/agent-conversations/requests';
 
 function member(username: string, displayName: string): WorkspaceMember {
   return { id: username, username, displayName, isOnline: null } as unknown as WorkspaceMember;

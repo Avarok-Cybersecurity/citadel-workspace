@@ -68,7 +68,7 @@ function environment(glue) {
 
 function Tabs({ glue }) {
   const env = useMemo(() => environment(glue), [glue]);
-  const model = useNodeTabs({ nodeId: 'n1', chatEnabled: false, nodeMetadata: { app_tabs: [CALENDAR] }, workspaceMetadata: { default_app_tabs: [] }, here: INSTALLS_UNKNOWN, writer: NO_WRITES });
+  const model = useNodeTabs({ nodeId: 'n1', chatEnabled: false, nodeMetadata: { app_tabs: [CALENDAR] }, workspaceMetadata: { default_app_tabs: [] }, here: INSTALLS_UNKNOWN, writer: NO_WRITES, memory: null });
   return (
     <AppZoneContext.Provider value={env}>
       <NodeTabs
@@ -90,7 +90,7 @@ function Page() {
           <TooltipProvider>
             <ConfirmDialogProvider>
               <header className="h-[3.5rem] border-b border-border" aria-label="The app's header" />
-              <OfficeLayout title="Platform" nodeId="n1" roster={{ members: [], isLoadingMembers: false, membersUnavailable: false, membersHidden: false }} isEditing={false} onEditToggle={() => {}} canEdit={false} editDeniedReason="Read only here">
+              <OfficeLayout title="Platform" nodeId="n1" roster={{ members: [], isLoadingMembers: false, membersUnavailable: false, membersHidden: false, reloadMembers: () => {} }} isEditing={false} onEditToggle={() => {}} canEdit={false} editDeniedReason="Read only here">
                 {glue === null ? <p>Loading the calendar</p> : <Tabs glue={glue} />}
               </OfficeLayout>
             </ConfirmDialogProvider>

@@ -54,7 +54,10 @@ WriterLease { holder: InstalledAgent | InPageAgent, generation: u64, expires_at_
 ```
 
 - Each side keeps the last lease it knows of in its manifest.
-- Taking the lease sets `generation = max(own, incoming) + 1`. It is refused while another
+- Taking the lease sets a generation above both the one known and the clock in milliseconds, odd
+  for the installed agent and even for the in-page one. Two agents that each take the lease without
+  having heard of the other (a hand-over whose answer was lost) so never share a generation, and
+  the later one wins. It is refused while another
   holder's lease is unexpired (`LeaseHeld`). The rule is pure and unit-tested
   (`handover/lease.rs`).
 - The in-page agent takes the lease when it starts as the active agent. Its Web Lock
@@ -78,8 +81,9 @@ Each record carries `RecordGeneration { lease, seq }`, ordered lexicographically
 
 - A side stamps lazily, at export: a record whose digest differs from its manifest stamp gets
   `(current lease generation, next seq)`. An unchanged record keeps its stamp.
-- An import writes each incoming record whose generation is newer than the local stamp, and
-  keeps the local one otherwise. Newest wins.
+- An import first stamps what the agent changed itself under the lease it holds, then writes each
+  incoming record whose generation is newer than the local stamp, and keeps the local one
+  otherwise. Newest wins.
 - Two different records at the same generation can only come from two writers under one
   lease. The import refuses the whole set with `TwoWriters`: nothing is written and the page
   is told (no silent pick).
@@ -116,11 +120,63 @@ the agent between two mirrors is lost if the agent dies before the next one; the
 bounds that loss.
 
 **The agent dies.** Mirrors fail. Once the mirrored lease has expired, the page closes the
-standby and starts the in-page agent as active: it takes the lease (generation + 1) and signs in
+standby and starts the in-page agent as active: it takes the lease (a newer generation) and signs in
 every kept session from the mirrored resume credentials. No password.
 
-**The agent returns.** Hand over again: browser export, agent import. The browser's records
-carry the newer lease generation, so they win over what the agent had on disk.
+**After the last copy.** An agent that dies may have sent and received messages after the last
+mirror. The other agent's queues are then behind: their next ids are ones the peer has already
+acknowledged, and the peer waits behind ids it has long retired. So an agent whose store may be
+behind leaves word of that in each account (kernel/handover/takeover.rs), and ILM settles it at
+its next start (intersession-layer-messaging `src/settle.rs`): it numbers what it sends anew from
+the clock, tells each peer the ids between are vacant, and goes on with each peer at the first
+message that peer still repeats. A peer needs nothing new for this. An agent leaves that word
+- when it starts and its manifest names a lease that is not its own unexpired one, or cannot be
+  read: the other agent may have worked meanwhile (`side::was_away`);
+- when it takes the lease and records from the other one, after the records and before the lease;
+- when the in-page agent gives its accounts away, in its own store: it may be opened again before
+  the first mirror reaches it.
+
+A wrong guess costs nothing but a renumbering. Renumbering is itself a stored plan, written before
+the first row moves and finished at the next start (`src/renumber.rs`), so a stop at any write
+leaves neither a gap, a double nor another order.
+
+**Messages not sent yet** are kept on both sides. An account record replaces the whole account, its
+queues included, so an import puts back the rows only the importing agent had, after those that
+came (kernel/handover/unsent.rs). They are set aside before the record is taken, so an agent stopped
+midway still has them when the hand-over is made again. A standby does not: its rows are copies.
+
+**The giver stops.** Once an agent gave its accounts away it stops their queues before it answers,
+so nothing is taken in or acknowledged by a store that has already been copied
+(kernel/handover/hosting.rs).
+
+**The agent returns.** Where the page is open, it hands over again: browser export, agent import.
+The browser's records carry the newer lease generation, so they win over what the agent had.
+
+**Coming back.** A page may also open on an installed agent that is already running, in a browser
+whose own agent worked on the accounts last: the agent was away, the browser took over, and the
+page was closed or reloaded. Before such a page sends anything it starts the standby over the
+browser's store and asks who had the lease last (`bringAccountsBack`):
+- nobody: the browser's agent never had an account, and the standby is closed;
+- the installed agent: the browser has only its copies, and mirroring goes on;
+- the browser's agent: export from the standby, import with `TakeLease`, then mirror at once.
+
+Where the installed agent does not take them, the page says so and runs the in-page agent, which
+still has all of it. Where the browser's store cannot be read, nothing is sent and the page tries
+again; where another tab has it, this one follows that tab. After a second attempt in a row
+that could not read it, the page offers to go on with the installed agent, which has just answered,
+and says what that may cost (`goOnWithoutTheBrowsers`): that agent takes a lease above the
+browser's and goes past the message numbers the browser may have used. The browser's store is left
+as it is, and nothing is copied to it. The tab keeps the choice over a page load, until the store
+opens again. A later page that can read it gives back what it has: a
+record the installed agent changed since stays, one it left alone is taken.
+
+A repeated hand-back (the page closed before the first mirror) carries the generations the installed agent already has, and leaves alone
+what that agent changed since; only a kept session, which the installed agent has in memory alone,
+is written again after it restarted.
+
+A browser on the same computer that held the accounts and was not opened since has an older
+generation, so what it gives back is not written. If its agent worked again in between without the
+installed one, the records of the later lease win whole.
 
 **Where each agent dials the server.** An account names its server by address; the two agents
 dial differently, so the account also carries URLs (the SDK's server endpoint store, inside the
@@ -137,6 +193,60 @@ account file, so they move with it):
 
 An in-page account registered before this (no URL) is refused the same way; the in-page agent
 had not shipped, so no such account exists in the field.
+
+**Files.** Received files and the objects held for peers do not travel with the account records;
+they follow once the accounts have moved, by one request, `KeptFiles` (kernel/kept_files,
+`moveKeptFiles` in `transport/kept-files.ts`).
+
+- An account's record of what it received (its LocalDB, so it moves with the account) says which
+  of the device's two agents has each file. An entry whose file the other agent has says so when
+  it is opened (`HeldElsewhere`, "Start the agent to open it") and is never taken for another
+  file of the same name.
+- The move goes one way, from the browser to the installed agent. The browser takes over only
+  when the installed agent has stopped, and a stopped agent can give nothing.
+- For each file: the standby reads it out with its SHA-256, the installed agent stores it as a
+  file just received (under a free name, "photo (1).png"), reads it back, compares, and records
+  it as its own. Then one mirror brings that record to the standby, and only then does the
+  standby remove its copy, and only if its digest is the one the agent read back. Cut short at
+  any step, at least one good copy is left and the next move goes on from there.
+- Of two objects a peer stored at one path, one with each agent, the one stored last stays.
+- The standby answers List, Read and Remove and the installed agent Take, so neither can be
+  asked for more than its half. An agent that takes files says so as it greets
+  (`takes_kept_files`); from an older one the files stay in the browser, readable there when the
+  browser has the account again.
+- While the browser has the account, objects the installed agent holds for peers cannot be read
+  by them.
+
+**Conversations.** Each agent keeps what was said while it had the account, in its own store,
+and the account records do not carry that. Once the accounts are with the installed agent the
+browser's conversations follow, by one request, `KeptMessages` (kernel/kept_messages,
+`moveKeptMessages` in `transport/kept-messages.ts`).
+
+- For each conversation: the standby reads out its stored records, about 1 MiB at a time; the
+  installed agent gathers them, checks their digest, merges them into its own
+  (kernel/conversations/merge.rs), stores the result in one write and reads it back. Then one
+  mirror, and only then does the standby remove its copy, if that is still what was taken. Cut
+  short at any step, the next move starts the conversation over, and merging it twice changes
+  nothing. With nothing new the move is one empty list.
+- A message is one by its id. Of two copies the one further along wins in each respect: delivery,
+  the last edit, each person's reaction, a file's transfer. Messages are in the order of their
+  time, then their number, then their id.
+- What was deleted or cleared at either agent is gone from both. Beside its messages a
+  conversation keeps the ids of those deleted and when it was last cleared
+  (kernel/conversations/changes.rs); a copy *stored* by then is cleared, so one that was sent
+  before a clear and arrived after it stays.
+- An edit, a deletion, a reaction or a receipt that comes for a message the other agent has is
+  kept there too, and applied when the two are brought together, by the rules it would have met.
+- The browser cannot read the installed agent's store. That agent therefore notes, in the
+  account's own values, which peers it has conversations with (kernel/conversations/
+  history_note.rs), and the mirror brings the note. When the browser takes over, each page of
+  such a conversation says that earlier messages are with the installed agent (`earlier`), and
+  the list names those it has nothing of itself (`with_installed_agent`). An agent from before
+  the note leaves none, and then the page says they may be.
+- An agent that takes conversations says so as it greets (`takes_kept_messages`). With an older
+  one they stay in the browser, untouched, until it is updated.
+- Nothing of this passes a server: the page carries the records between its own worker and the
+  agent on loopback, behind the same Origin check as the accounts.
 
 ## 5. Security
 
@@ -163,6 +273,23 @@ had not shipped, so no such account exists in the field.
   server that names its browser URL; the page mirrors into a standby; the agent stops; the
   browser signs in at the advertised URL with no password and messages. Against a server that
   names none, the browser refuses with `NoWebEndpoint` within the bound.
+- E2E, files (`e2e/files-handover.mjs`): files of one name received on both sides of a stop, a
+  large one, an empty one, and objects a peer stored on both sides; all with the agent after it
+  returns, none left in the browser. Unit: the same round over two real stores, moves cut short
+  at each step, a damaged copy (kernel/kept_files/tests).
+- Chat across agents, Chromium and WebKit: `e2e/chat-after-takeover.mjs` (the installed agent dies
+  after messages the browser never saw) and `e2e/chat-after-return.mjs short|long` (to the browser's
+  agent and back through a newly opened page; every message once and in order on both sides).
+- Native: `tests/accounts_come_back_to_the_installed_agent.rs`,
+  `tests/a_takeover_leaves_word_in_each_account.rs`; ILM:
+  `tests/numbering_anew_survives_a_stop_at_any_write.rs`, `tests/an_agent_that_comes_back_goes_on.rs`,
+  `tests/a_message_queued_during_a_move_goes_after_it.rs`.
+- E2E, conversations (`e2e/history-handover.mjs`): messages on both sides of a stop, two of them
+  after the browser's last copy, with an edit,
+  a reaction and a deletion in the browser for messages the stopped agent had; one conversation
+  after the move, the same after the agent restarts, said to be with the agent when it stops
+  again; cleared in the browser, then gone from the agent; gone from its disk with the account.
+  Unit: the merge's rules (kernel/conversations/merge_tests.rs), moves cut short at each step.
 - Negative controls: the lease check removed (a worker starts beside the agent's lease, which
   the e2e must catch), the merge preferring the older generation, the mirror removed (the
   browser cannot continue).

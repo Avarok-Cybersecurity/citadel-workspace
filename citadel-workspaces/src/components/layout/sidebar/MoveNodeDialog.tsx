@@ -60,8 +60,8 @@ export function MoveNodeDialog({
           // Said plainly rather than shown as an empty list, which reads as a
           // loading failure. The reasons are real constraints, not a bug.
           <p role="status" className="py-2 text-sm text-muted-foreground">
-            There is nowhere to move this. A node cannot go inside itself or
-            anything it contains, and its destination has to accept its type.
+            There is nowhere to move this. A space cannot go inside itself or
+            anything it contains, and not every space can hold every kind.
           </p>
         ) : (
           <div className="max-h-64 space-y-1 overflow-y-auto py-2">

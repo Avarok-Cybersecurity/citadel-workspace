@@ -345,6 +345,11 @@ pub enum WorkspaceProtocolRequest {
         upto_message_id: String,
     },
 
+    /// The requester takes back how far they have read (they stopped sending read receipts)
+    WithdrawGroupRead {
+        group_id: String,
+    },
+
     /// The requester is typing in the channel; relayed to its readers, never stored
     GroupTyping {
         group_id: String,
@@ -742,6 +747,13 @@ pub enum WorkspaceProtocolResponse {
     GroupReadCursorMoved {
         group_id: String,
         cursor: group_chat::GroupReadCursor,
+    },
+
+    /// A member took back their read cursor (broadcast to the channel's readers)
+    GroupReadCursorWithdrawn {
+        group_id: String,
+        /// The member's username.
+        member: String,
     },
 
     /// A member is typing (relayed to the channel's readers; never stored)
