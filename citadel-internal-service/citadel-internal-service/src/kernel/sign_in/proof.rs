@@ -17,6 +17,7 @@
 use super::factors::{self, Offer};
 use super::key_relay::Asker;
 use crate::kernel::credential_fingerprint;
+use crate::kernel::reconnect::heal::Heal;
 use crate::kernel::reconnect::LinkState;
 use crate::kernel::CitadelWorkspaceService;
 use citadel_internal_service_connector::io_interface::IOInterface;
@@ -71,6 +72,7 @@ struct Held<R: Ratchet> {
     recorded: Option<Vec<u8>>,
     scope: SessionScope,
     link: LinkState,
+    heal: Heal,
     handle: Arc<CitadelClientServerConnection<R>>,
 }
 
@@ -93,6 +95,7 @@ impl<T: IOInterface + Sync, R: Ratchet> CitadelWorkspaceService<T, R> {
                 recorded: conn.credential_fingerprint.clone(),
                 scope: conn.sign_in.scope,
                 link: conn.link,
+                heal: conn.heal.clone(),
                 handle: conn.sign_in.handle.clone(),
             })?;
         // Derived with no lock held: it awaits the account manager.
@@ -112,7 +115,7 @@ impl<T: IOInterface + Sync, R: Ratchet> CitadelWorkspaceService<T, R> {
         if held.scope != SessionScope::Full {
             return Some(Verdict::Unchecked(CONSOLE.into()));
         }
-        if held.link != LinkState::Up {
+        if held.link != LinkState::Up || held.heal.is_on() {
             return Some(unjudged(recorded, LINK_DOWN.into()));
         }
         let asker = Asker {
@@ -121,7 +124,9 @@ impl<T: IOInterface + Sync, R: Ratchet> CitadelWorkspaceService<T, R> {
             cid: 0,
             request_id,
         };
-        let judged = self.ask_server(&held.handle, asker, presented).await;
+        let judged = self
+            .ask_server(&held.handle, &held.heal, asker, presented)
+            .await;
         let verdict = match judged {
             Ok(Judged { password_alone }) => {
                 if password_alone {
@@ -132,6 +137,7 @@ impl<T: IOInterface + Sync, R: Ratchet> CitadelWorkspaceService<T, R> {
             }
             Err(Unjudged::Refused(err)) => verdict_of(err, recorded),
             Err(Unjudged::NoAnswer) => unjudged(recorded, NO_ANSWER.into()),
+            Err(Unjudged::LinkDown) => unjudged(recorded, LINK_DOWN.into()),
         };
         if verdict != Verdict::Proven {
             warn!(target: "citadel", "[SignIn] A window's proof for session {cid} was not accepted: {}", verdict.name());
@@ -142,6 +148,7 @@ impl<T: IOInterface + Sync, R: Ratchet> CitadelWorkspaceService<T, R> {
     async fn ask_server(
         &self,
         handle: &CitadelClientServerConnection<R>,
+        heal: &Heal,
         asker: Asker,
         presented: Presented,
     ) -> Result<Judged, Unjudged> {
@@ -161,12 +168,18 @@ impl<T: IOInterface + Sync, R: Ratchet> CitadelWorkspaceService<T, R> {
         );
         let step_up = handle.change_sign_in(SignInManagementOp::ListCredentials, None, factors);
         tokio::pin!(step_up);
-        let answered = match timeout(SERVER_ANSWER, &mut step_up).await {
-            Err(_) if underway.key_asked() => {
-                timeout(KEY_PRESENCE_WINDOW + SERVER_ANSWER, step_up).await
-            }
-            answered => answered,
-        };
+        // A heal beginning while the server is asked means nobody will answer: the link is down.
+        let answered = heal
+            .unless_begun(async {
+                match timeout(SERVER_ANSWER, &mut step_up).await {
+                    Err(_) if underway.key_asked() => {
+                        timeout(KEY_PRESENCE_WINDOW + SERVER_ANSWER, &mut step_up).await
+                    }
+                    answered => answered,
+                }
+            })
+            .await
+            .ok_or(Unjudged::LinkDown)?;
         let listed = answered
             .map_err(|_| Unjudged::NoAnswer)?
             .map_err(Unjudged::Refused)?;
@@ -205,6 +218,8 @@ struct Judged {
 enum Unjudged {
     Refused(NetworkError),
     NoAnswer,
+    /// The protocol began healing the link while the server was asked.
+    LinkDown,
 }
 
 /// Nothing from the server: a password other than the recorded one is refused as it always

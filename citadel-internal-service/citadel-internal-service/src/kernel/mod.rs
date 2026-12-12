@@ -698,6 +698,8 @@ pub struct Connection<R: Ratchet> {
     /// and then the session's exchanges go unsigned (kernel/p2p_kex).
     pub(crate) p2p_kex_signer: Option<citadel_sdk::prelude::AccountSigningKey>,
     pub(crate) link: reconnect::LinkState,
+    /// Whether the protocol is healing the link; apart from `link` (kernel/reconnect/heal.rs says why).
+    pub(crate) heal: reconnect::heal::Heal,
     /// The SDK session the link is; a drop report of another is not this link's.
     /// See kernel/reconnect/instance.rs.
     pub(crate) instance: reconnect::instance::Instance,
@@ -799,6 +801,7 @@ impl<R: Ratchet> Connection<R> {
             revfs_key,
             p2p_kex_signer: None,
             link: reconnect::LinkState::Up,
+            heal: reconnect::heal::Heal::default(),
             handoff: reconnect::Handoff::default(),
         }
     }

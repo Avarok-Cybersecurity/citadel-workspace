@@ -23,6 +23,8 @@ use std::time::Duration;
 const REFUSED: &str = "did not accept";
 const NEEDS_A_KEY: &str = "asks for a security key";
 const UNCHECKED: &str = "could not be checked";
+/// The link-down reason (sign_in/proof.rs LINK_DOWN), not "the server did not answer".
+const RECONNECTING: &str = "reconnecting to its server";
 
 struct Account {
     server: SocketAddr,
@@ -257,8 +259,11 @@ async fn while_the_link_is_down_it_says_the_password_was_not_checked() -> Result
     stop(running).await;
 
     let mut second = account.second().await?;
-    // The agent notices the dropped link a moment after the server went.
-    let deadline = tokio::time::Instant::now() + Duration::from_secs(20);
+    // The agent notices the dropped link a moment after the server went: the protocol's first
+    // heal attempt fails at once against a closed port. A proof sent before that is cut short
+    // when the heal begins, not left to wait out the server's answer (25 s), as it once was.
+    let went = tokio::time::Instant::now();
+    let deadline = went + Duration::from_secs(20);
     let (joined, _) = loop {
         let answer = join(&mut second, &account, Some(PASSWORD), None).await?;
         if refused(&answer.0, UNCHECKED) || tokio::time::Instant::now() > deadline {
@@ -266,9 +271,20 @@ async fn while_the_link_is_down_it_says_the_password_was_not_checked() -> Result
         }
         tokio::time::sleep(Duration::from_millis(200)).await;
     };
-    assert!(refused(&joined, UNCHECKED), "{joined:?}");
+    assert!(refused(&joined, RECONNECTING), "{joined:?}");
+    let noticed = went.elapsed();
+    assert!(
+        noticed < Duration::from_secs(8),
+        "the link down was told after {noticed:?}"
+    );
+    let asked = tokio::time::Instant::now();
     let (answer, _) = form(&mut second, &account, &password_offer()).await?;
-    assert!(refused(&answer, UNCHECKED), "{answer:?}");
+    assert!(refused(&answer, RECONNECTING), "{answer:?}");
+    let told = asked.elapsed();
+    assert!(
+        told < Duration::from_secs(2),
+        "a proof during the heal was answered after {told:?}"
+    );
 
     let (_running, upstream) = host.start(listener()?);
     door.lead_to(upstream);
