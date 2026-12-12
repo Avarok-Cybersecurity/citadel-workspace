@@ -160,8 +160,9 @@ async function aCalendarInUseStartsHigher({ page, url, viewport }) {
   assert.ok(m.chips.length >= 4, `only ${m.chips.length} event(s) were found in the month`);
   for (const chip of m.chips) {
     assert.ok(!/\d{1,2}:\d{2}|All day/.test(chip.text), `a month cell spends its room on the time: "${chip.text}"`);
-    assert.match(chip.title, /^(\d{1,2}:\d{2}\s[AP]M|All day) \S/, `"${chip.text}" does not give its time on hover`);
-    assert.match(chip.label, /, (\d{1,2}:\d{2}\s[AP]M to |all day)/, `"${chip.text}" does not say its time to assistive tech`);
+    // A later day of an event that crossed midnight gives when it ends instead (chip-label.ts timeWords).
+    assert.match(chip.title, /^((Until )?\d{1,2}:\d{2}\s[AP]M|All day) \S/, `"${chip.text}" does not give its time on hover`);
+    assert.match(chip.label, /, (\d{1,2}:\d{2}\s[AP]M to |continues until \d|(continues )?all day)/, `"${chip.text}" does not say its time to assistive tech`);
   }
   // A name too long for its cell still keeps most of the cell; with the time before it, it kept a letter or two.
   const squeezed = m.chips.filter((c) => c.cut && c.nameWidth < (phone ? 24 : 80)).map((c) => `"${c.text}" ${c.nameWidth}px`);
