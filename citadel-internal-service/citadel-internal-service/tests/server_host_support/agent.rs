@@ -13,6 +13,51 @@ use std::path::Path;
 use std::time::Duration;
 use tokio::task::JoinHandle;
 
+/// An agent on a runtime of its own: ending it ends every task the agent started and waits for
+/// the writes they had begun, as an agent process's exit does. Aborting a node does not: its
+/// kernel's tasks go on writing to the store a restarted agent then opens.
+pub struct AgentProcess {
+    runtime: Option<tokio::runtime::Runtime>,
+}
+
+/// An agent storing its accounts under `store`, as a process of its own.
+pub async fn start_agent_process(
+    store: &Path,
+) -> Result<(SocketAddr, AgentProcess), Box<dyn Error>> {
+    let runtime = tokio::runtime::Builder::new_multi_thread()
+        .enable_all()
+        .build()?;
+    let store = store.to_path_buf();
+    let started = runtime.spawn(async move {
+        let started = spawn_agent(&store).await;
+        started
+            .map(|(bind, _node)| bind)
+            .map_err(|err| err.to_string())
+    });
+    let bind = started.await??;
+    let runtime = Some(runtime);
+    Ok((bind, AgentProcess { runtime }))
+}
+
+impl AgentProcess {
+    /// Ends the agent, once what it was writing is written.
+    pub async fn exit(mut self) -> Result<(), Box<dyn Error>> {
+        let runtime = self.runtime.take().ok_or("the agent has already exited")?;
+        let ended = tokio::task::spawn_blocking(move || {
+            runtime.shutdown_timeout(Duration::from_secs(10));
+        });
+        Ok(ended.await?)
+    }
+}
+
+impl Drop for AgentProcess {
+    fn drop(&mut self) {
+        if let Some(runtime) = self.runtime.take() {
+            runtime.shutdown_background();
+        }
+    }
+}
+
 /// An agent storing its accounts under `store`. Aborting the handle stops it.
 pub async fn spawn_agent(store: &Path) -> Result<(SocketAddr, JoinHandle<()>), Box<dyn Error>> {
     spawn_agent_with(store, SERVER_RECONNECT).await

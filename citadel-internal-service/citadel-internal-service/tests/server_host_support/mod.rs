@@ -21,7 +21,7 @@ use uuid::Uuid;
 mod agent;
 // Each test binary that includes this module uses some of them.
 #[allow(unused_imports)]
-pub use agent::{spawn_agent, spawn_agent_healing_once, spawn_agent_with};
+pub use agent::{spawn_agent, spawn_agent_healing_once, spawn_agent_with, start_agent_process};
 
 pub type Stream = WrappedStream<TcpIOInterface>;
 
