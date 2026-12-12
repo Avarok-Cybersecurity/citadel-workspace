@@ -21,24 +21,22 @@ use crate::kernel::reconnect::heal::Heal;
 use crate::kernel::reconnect::LinkState;
 use crate::kernel::CitadelWorkspaceService;
 use citadel_internal_service_connector::io_interface::IOInterface;
-use citadel_io::time::timeout;
 use citadel_io::ErrorCode;
-use citadel_proto::auth::KEY_PRESENCE_WINDOW;
 use citadel_sdk::logging::{info, warn};
 use citadel_sdk::prelude::{
     CitadelClientServerConnection, NetworkError, Ratchet, SecBuffer, SessionScope,
     SignInManagementExt, SignInManagementOp, SignInManagementOutcome, SignInPolicy,
 };
 use std::sync::Arc;
-use std::time::Duration;
 use uuid::Uuid;
 
+#[path = "proof_answer.rs"]
+mod answer;
 #[cfg(test)]
 #[path = "proof_tests.rs"]
 mod tests;
 
-/// The server's answer, the touch of a key aside: two round trips and the password's hashing.
-const SERVER_ANSWER: Duration = Duration::from_secs(25);
+use answer::{server_answer, Unjudged};
 
 /// What a window offers for a session that is already open.
 pub(crate) struct Presented {
@@ -167,22 +165,7 @@ impl<T: IOInterface + Sync, R: Ratchet> CitadelWorkspaceService<T, R> {
             offer,
         );
         let step_up = handle.change_sign_in(SignInManagementOp::ListCredentials, None, factors);
-        tokio::pin!(step_up);
-        // A heal beginning while the server is asked means nobody will answer: the link is down.
-        let answered = heal
-            .unless_begun(async {
-                match timeout(SERVER_ANSWER, &mut step_up).await {
-                    Err(_) if underway.key_asked() => {
-                        timeout(KEY_PRESENCE_WINDOW + SERVER_ANSWER, &mut step_up).await
-                    }
-                    answered => answered,
-                }
-            })
-            .await
-            .ok_or(Unjudged::LinkDown)?;
-        let listed = answered
-            .map_err(|_| Unjudged::NoAnswer)?
-            .map_err(Unjudged::Refused)?;
+        let listed = server_answer(heal, step_up, || underway.key_asked()).await?;
         let under_password = matches!(
             listed.outcome,
             SignInManagementOutcome::Credentials {
@@ -213,13 +196,6 @@ impl<T: IOInterface + Sync, R: Ratchet> CitadelWorkspaceService<T, R> {
 
 struct Judged {
     password_alone: bool,
-}
-
-enum Unjudged {
-    Refused(NetworkError),
-    NoAnswer,
-    /// The protocol began healing the link while the server was asked.
-    LinkDown,
 }
 
 /// Nothing from the server: a password other than the recorded one is refused as it always
