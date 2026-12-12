@@ -1,6 +1,7 @@
 import type { WorkspaceTheme, HslColor } from './theme-types';
 import { buildPalette, type PaletteSeed } from './palette-builder';
 import { AVAROK_LIGHT, AVAROK_DARK, AVAROK_RADIUS } from './preset-avarok';
+import { CELESTIAL_DARK, CELESTIAL_LIGHT } from './preset-celestial';
 
 /**
  * The themes that ship with the product.
@@ -163,8 +164,21 @@ const SPECS: PresetSpec[] = [
   },
 ];
 
-/** Avarok Purple is first: it is the default, and the list is the order shown. */
+/**
+ * Celestial is first: it is the default (owner, 2026-12-11), and the list is the order shown.
+ * Its radius is Avarok's: 0.75rem is 10.5px at the 14px root, the design's 10px control radius.
+ */
 export const PRESET_THEMES: WorkspaceTheme[] = [
+  {
+    id: 'celestial',
+    name: 'Celestial',
+    isPreset: true,
+    icon: { color: { h: 256, s: 45, l: 45 } },
+    radius: AVAROK_RADIUS,
+    light: CELESTIAL_LIGHT,
+    dark: CELESTIAL_DARK,
+    darkIsDerived: false,
+  },
   {
     id: 'avarok-purple',
     name: 'Avarok Purple',
@@ -189,7 +203,7 @@ export const PRESET_THEMES: WorkspaceTheme[] = [
   ),
 ];
 
-export const DEFAULT_THEME_ID: "avarok-purple" = 'avarok-purple';
+export const DEFAULT_THEME_ID: 'celestial' = 'celestial';
 
 /** The theme applied when a workspace has never chosen one. */
 export function defaultTheme(): WorkspaceTheme {

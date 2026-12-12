@@ -1,13 +1,14 @@
 /**
  * The look on a harness page, painted as the app paints it. Every harness calls this after it has
  * set light or dark, so a geometry or contrast check measures what people actually see: with
- * nothing asked for, the default (textured glass, Mist).
+ * nothing asked for, the default (textured glass, Celestial), in its typeface.
  *
  * A page can ask through its URL (?material=classic, ?strength=frost, ?palette=nord); a whole run
  * can ask through POLISH_MATERIAL=classic|solid|glass, which the harness servers compile in, and
  * which is how the smaller classic and solid runs are made without touching any check.
  */
 import '@/styles/material.css';
+import { declareLookFonts } from '@/lib/theme/material/browser-fonts';
 import { applyThemeLook } from '@/lib/theme/material/apply-material';
 import { markBackdropSupport } from '@/lib/theme/material/backdrop-support';
 import { DEFAULT_APPEARANCE, isGlassStrength, isMaterial, type GlassStrength, type Material } from '@/lib/theme/material/material-types';
@@ -25,4 +26,5 @@ export function paintHarnessLook(params: URLSearchParams = new URLSearchParams(l
   markBackdropSupport((property: string, value: string): boolean => params.get('backdrop') !== 'off' && CSS.supports(property, value), document.documentElement);
   const mode: 'light' | 'dark' = document.documentElement.classList.contains('dark') ? 'dark' : 'light';
   applyThemeLook(findPreset(params.get('palette') ?? '') ?? defaultTheme(), mode, { material, strength });
+  declareLookFonts();
 }

@@ -194,15 +194,14 @@ export default defineConfig(({ mode }) => {
           // reuses the open window instead of stacking a second one.
           protocol_handlers: [{ protocol: 'web+citadel', url: '/?link=%s' }],
           launch_handler: { client_mode: 'navigate-existing' },
-          // #1B1C27, NOT the kit's #1C1D28: it is what `--background: 235 18% 13%`
-          // actually resolves to, and #1C1D28 (the brand ground) is a rounding step away;
-          // keeping all three declarations byte-identical means the splash, the
+          // #101014: what the default palette's dark `--background: 240 11% 7%` resolves to.
+          // Keeping all three declarations byte-identical means the splash, the
           // titlebar and the painted page cannot disagree even slightly.
-          background_color: '#1B1C27',
+          background_color: '#101014',
           // Matches background_color and index.html's meta, so the splash,
           // the install card and the launched window agree instead of the
           // titlebar changing colour a moment after the app appears.
-          theme_color: '#1B1C27',
+          theme_color: '#101014',
           categories: ['productivity', 'business', 'security'],
           // Jump straight to the two places people actually open the app for,
           // from the installed icon's context menu (right-click on desktop,

@@ -37,7 +37,7 @@ export function ReleaseNotes({ notes, notesUrl, version }: ReleaseNotesProps): J
       )}
       {linked && (
         <a href={notesUrl} target="_blank" rel="noopener noreferrer" data-testid="agent-release-notes-link"
-          className="inline-flex items-center gap-1.5 text-sm text-primary-accent underline underline-offset-2 hover:no-underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+          className="inline-flex items-center gap-1.5 text-sm text-link underline underline-offset-2 hover:no-underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
           Full release notes on GitHub<ExternalLink className="h-3.5 w-3.5" aria-hidden="true" /><span className="sr-only"> (opens in a new tab)</span>
         </a>
       )}

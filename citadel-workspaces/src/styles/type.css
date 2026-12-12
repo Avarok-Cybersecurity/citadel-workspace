@@ -1,0 +1,19 @@
+/*
+ * Typefaces. tailwind.config.ts's font-sans, font-body and font-mono read these variables.
+ *
+ * Every look but Celestial glass uses the platform's own faces, as the app always has. Celestial
+ * glass sets Inter, with JetBrains Mono for fingerprints and code (both SIL Open Font License;
+ * licences beside the files in public/fonts/celestial), declared by lib/theme/material/look-fonts.ts
+ * and served from the app's own origin, never a font host.
+ */
+
+:root {
+  --font-sans: 'SF Pro Display', system-ui, sans-serif;
+  --font-body: 'SF Pro Text', system-ui, sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, 'Liberation Mono', 'Courier New', monospace;
+}
+:root[data-glass='celestial'] {
+  --font-sans: Inter, 'SF Pro Display', system-ui, sans-serif;
+  --font-body: Inter, 'SF Pro Text', system-ui, sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, Menlo, Consolas, monospace;
+}

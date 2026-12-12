@@ -41,7 +41,7 @@ describe('a look on the document', () => {
     expect(el.dataset.material).toBe('classic');
     expect(el.dataset.glass).toBeUndefined();
     for (const name of [...MATERIAL_VAR_NAMES, '--m-chrome-color']) expect(el.style.getPropertyValue(name), name).toBe('');
-    expect(el.style.getPropertyValue('--background')).toBe('235 18% 13%');
+    expect(el.style.getPropertyValue('--background')).toBe(toCssValue(defaultTheme().dark.background));
     expect(el.style.getPropertyValue('--radius')).toBe('0.75rem');
   });
 
@@ -64,8 +64,8 @@ describe("the browser's own chrome", () => {
     const glass: string = tag.content;
     expect(glass).toMatch(/^#[0-9a-f]{6}$/i);
     applyThemeLook(defaultTheme(), 'dark', { material: 'classic', strength: 'mist' }, root);
-    expect(tag.content.toLowerCase()).toBe('#1b1c27');
-    expect(glass.toLowerCase()).not.toBe('#1b1c27');
+    expect(tag.content.toLowerCase()).toBe('#101014');
+    expect(glass.toLowerCase()).not.toBe('#101014');
     root.removeAttribute('style');
     delete root.dataset.material;
     tag.remove();
@@ -76,7 +76,7 @@ describe('before the first paint, with the rules not loaded', () => {
   it('a device that has painted nothing else paints the compiled-in default for its mode', () => {
     expect(bootLook(memory(), false, el)).toBe(DEFAULT_SNAPSHOTS.dark);
     expect(el.dataset.material).toBe('glass');
-    expect(el.dataset.glass).toBe('mist');
+    expect(el.dataset.glass).toBe('celestial');
     expect(bootLook(memory({ [COLOR_MODE_KEY]: 'light' }), true, el)).toBe(DEFAULT_SNAPSHOTS.light);
     expect(el.style.getPropertyValue('--background')).toBe(DEFAULT_SNAPSHOTS.light.vars['--background']);
   });

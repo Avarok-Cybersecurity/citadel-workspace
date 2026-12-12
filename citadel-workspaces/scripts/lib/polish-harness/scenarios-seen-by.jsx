@@ -5,6 +5,7 @@
  * newest is the reader's own, so its time and ticks stand right above the row.
  */
 import { harnessRecentStore } from '../harness-recent-store.js';
+import { harnessTabMemory } from '../harness-tab-memory.js';
 import { useMemo } from 'react';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { ConfirmDialogProvider } from '@/components/shared/confirm-dialog';
@@ -69,7 +70,7 @@ function SeenByChat() {
   const transport = useMemo(() => createNodeTransport({
     channelId: CHANNEL, nodeId: 'harness-node', channelName: 'Release room', self: { cid: 1n, username: 'me', displayName: 'Me' },
     sendGate: createValueStore('harness-gate', /** @type {import('@/components/chat/group-restriction').GroupRestriction} */ ('allowed')), io, mintLocalId: () => `local-${Date.now()}`, now: Date.now,
-    roster: createValueStore('harness-roster', /** @type {readonly import('@/lib/chat/transport/read-receipts').RosterEntry[] | null} */ (ROSTER)), clock: browserClock, opening: nodeOpeningPorts('harness-node', () => false), recent: harnessRecentStore,
+    roster: createValueStore('harness-roster', /** @type {readonly import('@/lib/chat/transport/read-receipts').RosterEntry[] | null} */ (ROSTER)), clock: browserClock, opening: nodeOpeningPorts('harness-node', () => false), recent: harnessRecentStore, tabMemory: harnessTabMemory,
   }), []);
   return (
     <div style={{ height: '100vh' }} className="bg-background">

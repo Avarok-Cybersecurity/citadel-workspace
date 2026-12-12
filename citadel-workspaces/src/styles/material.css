@@ -40,8 +40,6 @@
 }
 
 :root:is([data-material='solid'], [data-material='glass']) {
-  --m-r-panel: 16px;
-  --m-r-float: 14px;
   --m-gap: 8px;
   --m-topbar: calc(3.5rem + var(--offline-banner-height, 0px) + var(--agent-strip-height, 0px));
 }
@@ -120,6 +118,9 @@
 }
 :root:is([data-material='solid'], [data-material='glass']) :is([data-surface='float'], [data-surface-overlay] > *) {
   border-radius: var(--m-r-float);
+}
+:root:is([data-material='solid'], [data-material='glass']) :is([role='dialog'], [role='alertdialog'])[data-surface='float'] {
+  border-radius: var(--m-r-dialog);
 }
 /* A layer that is the whole screen on a phone (search) has no corners for the scrim to show behind. */
 @media (max-width: 767px) {

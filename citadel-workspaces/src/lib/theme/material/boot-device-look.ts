@@ -7,6 +7,8 @@ import '@/styles/material.css';
 import { markBackdropSupport } from './backdrop-support';
 import { bootLook } from './boot-look';
 import { deviceStorage } from './browser-look';
+import { declareLookFonts } from './browser-fonts';
 
 markBackdropSupport((property: string, value: string): boolean => typeof CSS !== 'undefined' && CSS.supports(property, value), document.documentElement);
+declareLookFonts();
 bootLook(deviceStorage(), window.matchMedia('(prefers-color-scheme: dark)').matches, document.documentElement);

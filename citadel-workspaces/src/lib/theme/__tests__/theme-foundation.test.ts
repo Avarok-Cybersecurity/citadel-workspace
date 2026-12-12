@@ -18,14 +18,17 @@ import { beginEdit, setToken, renameTheme, canRename, uniqueName, resetDarkToDer
 import type { ThemePalette, HslColor } from '../theme-types';
 import type { WorkspaceTheme, WorkspaceIcon } from '@/lib/theme/theme-types';
 
-describe('Avarok Purple, the default', () => {
-  it('is the default theme', () => {
+describe('the default, and Avarok Purple as it shipped', () => {
+  const avarok: WorkspaceTheme = findPreset('avarok-purple')!;
+
+  it('Celestial is the default theme (owner, 2026-12-11), and Avarok Purple is still offered', () => {
     expect(defaultTheme().id).toBe(DEFAULT_THEME_ID);
-    expect(defaultTheme().name).toBe('Avarok Purple');
+    expect(defaultTheme().name).toBe('Celestial');
+    expect(avarok.name).toBe('Avarok Purple');
   });
 
   it('reproduces the shipped light tokens exactly', () => {
-    const vars: Record<string, string> = paletteToCssVars(defaultTheme().light);
+    const vars: Record<string, string> = paletteToCssVars(avarok.light);
 
     // Spot-check the values index.css actually carries, including the ones with
     // documented contrast reasoning.
@@ -36,7 +39,7 @@ describe('Avarok Purple, the default', () => {
   });
 
   it('reproduces the shipped dark tokens exactly', () => {
-    const vars: Record<string, string> = paletteToCssVars(defaultTheme().dark);
+    const vars: Record<string, string> = paletteToCssVars(avarok.dark);
 
     expect(vars['--background']).toBe('235 18% 13%');
     // 52%, not 50%: a selected fill clears 3:1 on the dark page (owner, 2026-11-25).
@@ -49,8 +52,8 @@ describe('Avarok Purple, the default', () => {
   it('is not regenerated from a seed', () => {
     // Guards the whole point of preset-avarok.ts: if someone replaces it with
     // buildPalette, these hand-tuned values drift and the app restyles.
-    expect(defaultTheme().light).toEqual(AVAROK_LIGHT);
-    expect(defaultTheme().dark).toEqual(AVAROK_DARK);
+    expect(avarok.light).toEqual(AVAROK_LIGHT);
+    expect(avarok.dark).toEqual(AVAROK_DARK);
   });
 });
 
@@ -256,7 +259,7 @@ describe('css variable mapping', () => {
   it('applies and clears every token on an element', () => {
     const el: HTMLDivElement = document.createElement('div');
 
-    applyTheme(defaultTheme(), 'dark', el);
+    applyTheme(findPreset('avarok-purple')!, 'dark', el);
     expect(el.style.getPropertyValue('--background')).toBe('235 18% 13%');
     expect(el.style.getPropertyValue('--radius')).toBe('0.75rem');
 
@@ -268,7 +271,7 @@ describe('css variable mapping', () => {
   it('applies the mode it is asked for, not the one the document is in', () => {
     const el: HTMLDivElement = document.createElement('div');
 
-    applyTheme(defaultTheme(), 'light', el);
+    applyTheme(findPreset('avarok-purple')!, 'light', el);
 
     expect(el.style.getPropertyValue('--background')).toBe('0 0% 100%');
   });

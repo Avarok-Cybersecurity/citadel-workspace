@@ -8,7 +8,7 @@
  */
 import type { HslColor, ThemeMode, ThemePalette } from '../theme-types';
 import { BACKDROP_GUARD, BLACK, WHITE, contrast, guarded, hslToRgb, over, type Rgb } from './rgb';
-import { SECOND_HUE, SECOND_SHEEN_SHARE, SHEEN, SHEET_WASH, type StrengthSpec } from './strength-spec';
+import { SECOND_HUE, SECOND_SHEEN_SHARE, SHEEN, type GroundTone, type StrengthSpec } from './strength-spec';
 import type { BackdropGuard } from '@/lib/theme/material/rgb';
 
 export const AA_TEXT: number = 4.5;
@@ -49,7 +49,10 @@ export function groundExtremes(palette: ThemePalette, spec: StrengthSpec): Rgb[]
   const base: Rgb = tone(hue + spec.base.hue, spec.base.s, spec.base.l);
   const each: Rgb[] = spec.fields.map((f): Rgb => over(tone(hue + f.hue, f.s, f.l), f.alpha, base));
   const stacked: Rgb = spec.fields.reduce((acc: Rgb, f): Rgb => over(tone(hue + f.hue, f.s, f.l), f.alpha, acc), base);
-  return [base, ...each, stacked];
+  const lit: Rgb = over(WHITE, spec.topLight, stacked);
+  const grid: GroundTone | null = spec.lattice;
+  const latticed: Rgb[] = grid === null ? [] : [base, lit].map((g: Rgb): Rgb => over(tone(grid.h, grid.s, grid.l), grid.alpha, g));
+  return [base, ...each, stacked, lit, ...latticed];
 }
 
 function lowest(texts: readonly HslColor[], surfaces: readonly Rgb[]): number {
@@ -81,7 +84,7 @@ export function worstCase(palette: ThemePalette, mode: ThemeMode, spec: Strength
     .flatMap((c: Rgb): Rgb[] => [c, over(first, sheen.alpha * a.sheen, c), over(second, sheen.alpha * a.sheen * SECOND_SHEEN_SHARE, c)])
     .flatMap((c: Rgb): Rgb[] => [c, over(WHITE, sheen.top * a.sheen, c)]);
 
-  const washes: { color: Rgb; alpha: number; }[] = SHEET_WASH[mode].map((w): { color: Rgb; alpha: number } => ({ color: tone(hue + w.hue, w.s, w.l), alpha: w.alpha * a.wash }));
+  const washes: { color: Rgb; alpha: number; }[] = spec.wash.map((w): { color: Rgb; alpha: number } => ({ color: tone(hue + w.hue, w.s, w.l), alpha: w.alpha * a.wash }));
   const page: Rgb = rgb('background');
   const sheet: Rgb[] = [page, ...washes.map((w): Rgb => over(w.color, w.alpha, page)), washes.reduce((acc: Rgb, w): Rgb => over(w.color, w.alpha, acc), page)];
 
