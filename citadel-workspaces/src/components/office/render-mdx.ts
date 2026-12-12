@@ -14,6 +14,7 @@ import * as runtime from 'react/jsx-runtime';
 import remarkGfm from 'remark-gfm';
 import { applyGfmStrikethrough } from './mdx-preprocess';
 import { remarkTypedLineBreaks } from '@/lib/markdown/typed-line-breaks';
+import { remarkPageSanitize } from './page-sanitize';
 
 export async function renderMdx(content: string, components: MDXComponents, baseUrl: string): Promise<ReactElement> {
   // remark-gfm handles strikethrough, tables, autolinks, task-lists. The pre-pass escapes
@@ -21,7 +22,8 @@ export async function renderMdx(content: string, components: MDXComponents, base
   // typed on its own line is drawn on its own line (typed-line-breaks.ts).
   const result: Awaited<ReturnType<typeof evaluate>> = await evaluate(applyGfmStrikethrough(content), {
     ...runtime,
-    remarkPlugins: [remarkGfm, remarkTypedLineBreaks],
+    // The sanitiser runs first: no author code reaches the compiler (page-sanitize.ts).
+    remarkPlugins: [remarkPageSanitize, remarkGfm, remarkTypedLineBreaks],
     useMDXComponents: () => components,
     baseUrl,
   });

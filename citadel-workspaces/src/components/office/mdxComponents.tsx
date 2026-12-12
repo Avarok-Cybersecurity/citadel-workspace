@@ -9,6 +9,7 @@ import { CheckCircle2, AlertCircle } from "lucide-react";
 import { documentAnchor } from "@/components/shared/DocumentLink";
 import { AppZone } from "./app-zone/AppZone";
 import { PageTitle } from "./PageText";
+import { safePictureSource } from "./picture-source";
 
 export const components: MDXComponents = {
   // Document headings render ONE LEVEL DOWN from their markdown level, because
@@ -53,9 +54,13 @@ export const components: MDXComponents = {
   del: ({ children }: { children?: React.ReactNode }) => (
     <del className="text-muted-foreground line-through">{children}</del>
   ),
-  img: ({ src, alt }: { src?: string; alt?: string }) => (
-    <img src={src} alt={alt} className="max-w-full h-auto rounded-lg shadow-lg my-4" />
-  ),
+  // Only an address picture-source.ts allows is drawn; otherwise the description stands in for it.
+  img: ({ src, alt }: { src?: string; alt?: string }) => {
+    const safe: string | null = safePictureSource(src, window.location.href);
+    return safe === null
+      ? <span data-inert-picture="true" className="text-muted-foreground">{alt}</span>
+      : <img src={safe} alt={alt} className="max-w-full h-auto rounded-lg shadow-lg my-4" />;
+  },
   table: ({ children, ...props }: React.DetailedHTMLProps<React.TableHTMLAttributes<HTMLTableElement>, HTMLTableElement>) => (
     <div className="my-6 w-full overflow-y-auto">
       <Table {...props} className="w-full border border-border">
