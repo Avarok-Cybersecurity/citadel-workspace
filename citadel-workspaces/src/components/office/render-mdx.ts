@@ -13,13 +13,15 @@ import { evaluate } from '@mdx-js/mdx';
 import * as runtime from 'react/jsx-runtime';
 import remarkGfm from 'remark-gfm';
 import { applyGfmStrikethrough } from './mdx-preprocess';
+import { remarkTypedLineBreaks } from '@/lib/markdown/typed-line-breaks';
 
 export async function renderMdx(content: string, components: MDXComponents, baseUrl: string): Promise<ReactElement> {
   // remark-gfm handles strikethrough, tables, autolinks, task-lists. The pre-pass escapes
-  // JSX-significant characters inside `~~...~~` so `~~value < 5~~` survives MDX parsing.
+  // JSX-significant characters inside `~~...~~` so `~~value < 5~~` survives MDX parsing. A line
+  // typed on its own line is drawn on its own line (typed-line-breaks.ts).
   const result: Awaited<ReturnType<typeof evaluate>> = await evaluate(applyGfmStrikethrough(content), {
     ...runtime,
-    remarkPlugins: [remarkGfm],
+    remarkPlugins: [remarkGfm, remarkTypedLineBreaks],
     useMDXComponents: () => components,
     baseUrl,
   });
