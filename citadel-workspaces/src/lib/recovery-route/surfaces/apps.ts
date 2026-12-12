@@ -45,6 +45,8 @@ export const APPS_SURFACES = {
   'apps.AlreadyInstalled': { cause: 'user', presentation: 'inline', primary: { kind: 'acknowledge', why: 'final-outcome' }, alternatives: [] },
   /** Nobody could install it where it was asked for: choose another place. */
   'apps.NobodyCanApprove': { cause: 'user', presentation: 'inline', primary: FIX, alternatives: [] },
+  'apps.NoSurfaceChosen': { cause: 'user', presentation: 'inline', primary: FIX, alternatives: [] },
+  'apps.SurfaceNotDeclared': { cause: 'user', presentation: 'inline', primary: FIX, alternatives: [] },
   /** Another approver answered first: the answer stands, there is nothing left to do. */
   'apps.AlreadyAnswered': { cause: 'user', presentation: 'inline', primary: { kind: 'acknowledge', why: 'final-outcome' }, alternatives: [] },
   'apps.VersionNotNewer': { cause: 'user', presentation: 'inline', primary: { kind: 'acknowledge', why: 'final-outcome' }, alternatives: [] },

@@ -17,17 +17,20 @@ pub mod apps_social;
 #[cfg(test)]
 mod apps_social_tests;
 
+pub mod apps_audit;
 pub mod apps_manifest_resources;
 /// `SessionLimits`, and the manifest rules of `citadel.session`.
 pub mod apps_manifest_session;
 /// A document's hidden required-apps header.
 pub mod apps_md_header;
+/// The apps requests.
+pub mod apps_offer;
 /// The files an app opens, and how that declaration is checked.
 pub mod apps_opens;
 /// A member's own peer-to-peer and topic settings, and `AuthorizePeer`'s question.
 pub mod apps_peer;
-/// The apps requests.
 pub mod apps_protocol;
+pub mod apps_surfaces;
 
 pub mod apps_registry;
 /// The answers to apps requests, and the apps audit log.

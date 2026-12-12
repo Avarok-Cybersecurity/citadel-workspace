@@ -68,18 +68,30 @@ pub(super) async fn visible_install<R: Ratchet + Send + Sync + 'static>(
     }
 }
 
+/// The installs `ListInstalls` answers with: those that concern the caller, or all to a manager.
+pub(super) async fn installs_for<R: Ratchet + Send + Sync + 'static>(
+    kernel: &AsyncWorkspaceServerKernel<R>,
+    caller: &Caller<'_>,
+) -> Result<Vec<AppInstall>, NetworkError> {
+    let manager = is_manager(kernel, caller).await?;
+    let all = kernel
+        .domain_operations
+        .backend_tx_manager
+        .all_app_installs()
+        .await?;
+    let facts = facts_for(kernel, caller, &all).await?;
+    Ok(all
+        .into_iter()
+        .filter(|install| manager || concerns(install, caller, &facts))
+        .collect())
+}
+
 pub(super) async fn list_installs<R: Ratchet + Send + Sync + 'static>(
     kernel: &AsyncWorkspaceServerKernel<R>,
     caller: &Caller<'_>,
 ) -> Answer {
     let backend = &kernel.domain_operations.backend_tx_manager;
-    let manager = is_manager(kernel, caller).await?;
-    let all = backend.all_app_installs().await?;
-    let facts = facts_for(kernel, caller, &all).await?;
-    let installs: Vec<AppInstall> = all
-        .into_iter()
-        .filter(|install| manager || concerns(install, caller, &facts))
-        .collect();
+    let installs = installs_for(kernel, caller).await?;
     let mine = backend.user_apps(caller.user).await?;
     let disabled_for_me = installs
         .iter()

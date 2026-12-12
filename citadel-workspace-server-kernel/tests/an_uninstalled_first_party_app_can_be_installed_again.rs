@@ -62,6 +62,7 @@ fn install_of(signed: &Signed) -> AppsRequest {
         granted: required_caps(),
         pinned_publisher_key: signed.key.clone(),
         inject_requirement: false,
+        surfaces: None,
     }
 }
 

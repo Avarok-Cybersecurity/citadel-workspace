@@ -7,6 +7,7 @@ import type { AppsRefusal } from 'citadel-workspace-client-ts';
 import { PERMISSION_LABELS } from '@/lib/permissions-service/types';
 import type { AppsFailure } from '@/lib/workspace-service/apps-operations';
 import { CAPABILITY_COPY } from './capability-copy';
+import { SURFACE_LABEL } from './surfaces';
 
 export const NOT_AVAILABLE_COPY: string = 'This app is not available to you.';
 
@@ -25,6 +26,7 @@ const UNIT_COPY: Record<Extract<AppsRefusal, string>, string> = {
   InstallRequestsNotOffered: 'This workspace does not take install requests. Send the app’s link to a workspace admin.',
   ArtifactUnreachable: 'The app’s download could not be reached, so nothing was installed. Try again later.',
   NobodyCanApprove: 'Nobody here could install this app there, so there is nobody to ask. Choose another place for it.',
+  NoSurfaceChosen: 'Choose at least one place for the app to appear.',
 };
 
 export function refusalCopy(refusal: AppsFailure): string {
@@ -38,6 +40,7 @@ export function refusalCopy(refusal: AppsFailure): string {
   if ('RequiredCapabilityLeftOut' in refusal) return `The app cannot work without being able to ${CAPABILITY_COPY[refusal.RequiredCapabilityLeftOut].label.toLowerCase()}.`;
   if ('Ungranted' in refusal) return 'The app was not allowed to do that.';
   if ('InvalidManifest' in refusal) return 'The app’s description is not valid, so it cannot be installed.';
+  if ('SurfaceNotDeclared' in refusal) return `This app does not offer to appear as ${SURFACE_LABEL[refusal.SurfaceNotDeclared]}.`;
   if ('AlreadyInstalled' in refusal) return 'This app is already installed there.';
   if ('AlreadyAnswered' in refusal) return typeof refusal.AlreadyAnswered === 'object' && 'Approved' in refusal.AlreadyAnswered
     ? `${refusal.AlreadyAnswered.Approved.by} already approved this request.`

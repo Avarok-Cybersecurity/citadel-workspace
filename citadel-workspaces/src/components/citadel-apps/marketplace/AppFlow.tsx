@@ -6,7 +6,7 @@
  */
 import { useReducer, useState } from 'react';
 import { Button } from '@/components/ui/button';
-import type { AppInstall, Capability, InstallScope } from 'citadel-workspace-client-ts';
+import type { AppInstall, AppSurface, Capability, InstallScope } from 'citadel-workspace-client-ts';
 import type { ListedApp } from '@/lib/citadel-apps/listing-model';
 import { flowReducer, START, type FlowState } from '@/lib/citadel-apps/install-flow';
 import { installScopeOf, scopeDomain, scopeOptions, type ScopeChoice, type ScopeContext, type ScopeOption } from '@/lib/citadel-apps/scope-options';
@@ -22,6 +22,8 @@ import { AppsRefusalNotice } from './AppsRefusalNotice';
 import { ListingDetail } from './ListingDetail';
 import { ScopePicker } from './ScopePicker';
 import { ConsentPanel } from './ConsentPanel';
+import { SurfaceChoice } from './SurfaceChoice';
+import { offeredAt, surfacesToSend } from '@/lib/citadel-apps/surfaces';
 import type { MarketplaceDeps, MarketplaceViewer } from './marketplace-types';
 
 interface AppFlowProps {
@@ -54,9 +56,9 @@ export function AppFlow({ app, installs, deps, viewer, onInstalled, onDone, onSh
   const sentence = (scope: InstallScope): string => scopeSentence(scope, viewer.reach(scope), viewer.nodeName);
 
   /** Sends the install and dispatches its answer, which the step it moves to then shows. */
-  const install = async (scope: InstallScope, granted: Capability[]): Promise<AppsResult<AppInstall>> => {
+  const install = async (scope: InstallScope, granted: Capability[], surfaces: AppSurface[] | null): Promise<AppsResult<AppInstall>> => {
     const result: AppsResult<AppInstall> = await installApp(deps.transport, {
-      appId: m.id, version: m.version, listing: listingOffer(app.listing), scope, granted, pinnedPublisherKey: m.publisher.mldsa65_public_key, injectRequirement: false,
+      appId: m.id, version: m.version, listing: listingOffer(app.listing), scope, granted, pinnedPublisherKey: m.publisher.mldsa65_public_key, injectRequirement: false, surfaces,
     });
     if (result.ok) {
       onInstalled(result.value);
@@ -106,9 +108,15 @@ export function AppFlow({ app, installs, deps, viewer, onInstalled, onDone, onSh
         scopeSentence={sentence(s.scope)}
         rows={rows}
         onToggle={(cap, on) => dispatch({ kind: 'toggle', cap, on })}
+        surfaces={<SurfaceChoice offered={offeredAt(m.surfaces, s.scope)} off={s.surfacesOff} onToggle={(surface, on) => dispatch({ kind: 'toggle-surface', surface, on })} />}
         trust={keyTrust(m.publisher.mldsa65_public_key, installs, m.id)}
         problem={grantProblem(rows)}
-        onInstall={() => { const granted: Capability[] = grantOf(rows); dispatch({ kind: 'install', granted }); void install(s.scope, granted); }}
+        onInstall={() => {
+          const granted: Capability[] = grantOf(rows);
+          const surfaces: AppSurface[] | null = surfacesToSend(m.surfaces, new Set(m.surfaces.filter((x: AppSurface) => !s.surfacesOff.includes(x))));
+          dispatch({ kind: 'install', granted, surfaces });
+          void install(s.scope, granted, surfaces);
+        }}
         onBack={() => dispatch({ kind: 'back' })}
         clock={deps.clock}
       />
@@ -142,7 +150,7 @@ export function AppFlow({ app, installs, deps, viewer, onInstalled, onDone, onSh
   const failed: FlowState & { step: 'failed' } = s;
   // Sent from the refusal, which stays up while it runs: an automatic retry waits for each answer.
   const retry = async (): Promise<void> => {
-    if (!(await install(failed.scope, failed.granted)).ok) throw new Error('It was not installed this time either.');
+    if (!(await install(failed.scope, failed.granted, failed.surfaces)).ok) throw new Error('It was not installed this time either.');
   };
   const link: string = appLinkUrl(viewer.origin, { appId: m.id, nodeId: scopeNode(s.scope), version: m.version, server: viewer.serverAddress });
   const copy: string = refusalCopy(s.refusal);

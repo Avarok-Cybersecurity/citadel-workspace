@@ -21,6 +21,8 @@ interface ConsentPanelProps {
   scopeSentence: string;
   rows: readonly ConsentRow[];
   onToggle: (cap: Capability, on: boolean) => void;
+  /** Where it will appear, which the installer narrows (SurfaceChoice); null where it declares nothing to choose. */
+  surfaces: JSX.Element | null;
   trust: KeyTrust;
   /** Why Install cannot be pressed whatever the person does; null when it can. */
   problem: string | null;
@@ -40,7 +42,7 @@ function useFingerprint(key: string): string | null {
   return shown;
 }
 
-export function ConsentPanel({ app, scopeSentence, rows, onToggle, trust, problem, onInstall, onBack, clock }: ConsentPanelProps): JSX.Element {
+export function ConsentPanel({ app, scopeSentence, rows, onToggle, surfaces, trust, problem, onInstall, onBack, clock }: ConsentPanelProps): JSX.Element {
   const m: ListedApp['manifest'] = app.manifest;
   const fingerprint: string | null = useFingerprint(m.publisher.mldsa65_public_key);
   const gateOpen: boolean = useConsentGate(clock);
@@ -58,6 +60,7 @@ export function ConsentPanel({ app, scopeSentence, rows, onToggle, trust, proble
         </div>
       </header>
       <p className="break-words rounded-md bg-muted/50 p-[12px] text-sm text-foreground" data-testid="apps-consent-scope">{scopeSentence}</p>
+      {surfaces}
       <div className="flex flex-col gap-[8px]">
         <h4 className="text-sm font-medium text-foreground">It will be able to</h4>
         <CapabilityRows rows={rows} onToggle={onToggle} />

@@ -6,7 +6,7 @@
  * takes. Its rules are written out here, not imported from the UI, so it cannot agree with the UI
  * by construction. `apps-operations-contract.test.ts` runs it through the protocol transport too.
  */
-import type { AppInstall, AppListing, AppManifest, AppsRequest, Capability, InstallScope, ListingOffer, PeerConsent, PeerForMe, ScopeKind } from 'citadel-workspace-client-ts';
+import type { AppInstall, AppListing, AppManifest, AppsRequest, AppSurface, Capability, InstallScope, ListingOffer, PeerConsent, PeerForMe, ScopeKind } from 'citadel-workspace-client-ts';
 import { namedMembers, scopeKindOf } from '@/lib/citadel-apps/chat-scope';
 import type { AppsTransport } from '@/lib/workspace-service/apps-operations';
 import { readAppsAnswer, type AppsAnswer } from '@/lib/citadel-apps/wire/apps-answer';
@@ -42,6 +42,8 @@ export class FakeAppsKernel implements AppsTransport {
   readonly peer: Map<string, PeerForMe> = new Map<string, PeerForMe>();
   /** The listing each install runs when it came from a signed listing (in no registry), by install id: what GetRelease answers. */
   readonly releases: Map<string, AppListing> = new Map<string, AppListing>();
+  /** The surfaces each install's installer turned on, kept only when they turned some off. */
+  readonly surfaces: Map<string, AppSurface[]> = new Map<string, AppSurface[]>();
   private gate: Promise<void> | null = null;
   private release: (() => void) | null = null;
 
@@ -78,6 +80,7 @@ export class FakeAppsKernel implements AppsTransport {
     const w: FakeKernelWorld = this.world;
     if (request === 'ListCatalogue') return { Catalogue: { listings: w.visible } };
     if (request === 'ListInstalls') return { Installs: { installs: w.installs, disabled_for_me: w.installs.filter((i: AppInstall) => w.disabled.has(i.id)).map((i: AppInstall) => i.id), peer_for_me: [...this.peer.values()] } };
+    if (request === 'ListSurfaceChoices') return { SurfaceChoices: { choices: w.installs.flatMap((i: AppInstall) => { const on: AppSurface[] | undefined = this.surfaces.get(i.id); return on === undefined ? [] : [{ install_id: i.id, surfaces: on }]; }) } };
     if (typeof request !== 'object') return { Refused: 'Policy' };
     if ('GetListing' in request) {
       const found: { listing: AppListing } | null = this.find(request.GetListing.app_id);
@@ -93,6 +96,7 @@ export class FakeAppsKernel implements AppsTransport {
       const id: string = request.Uninstall.install_id;
       if (!w.installs.some((i: AppInstall) => i.id === id)) return { Refused: 'Unavailable' };
       w.installs = w.installs.filter((i: AppInstall) => i.id !== id);
+      this.surfaces.delete(id);
       return { Uninstalled: { install_id: id } };
     }
     if ('SetDisabledForMe' in request) {
@@ -145,8 +149,14 @@ export class FakeAppsKernel implements AppsTransport {
     const leftOut: { cap: Capability } | undefined = m.capabilities.find((r: { cap: Capability; optional: boolean }) => !r.optional && !req.granted.includes(r.cap));
     if (leftOut !== undefined) return { Refused: { RequiredCapabilityLeftOut: leftOut.cap } };
     if (req.pinned_publisher_key !== m.publisher.mldsa65_public_key) return { Refused: 'BadSignature' };
+    const chosen: AppSurface[] | null = req.surfaces ?? null;
+    if (chosen !== null && chosen.length === 0) return { Refused: 'NoSurfaceChosen' };
+    const stray: AppSurface | undefined = chosen?.find((s: AppSurface) => !m.surfaces.includes(s));
+    if (stray !== undefined) return { Refused: { SurfaceNotDeclared: stray } };
     const install: AppInstall = installOf(m.id, scope, { version: m.version, granted: req.granted, installed_by: this.world.me });
     this.world.installs = [...this.world.installs, install];
+    const on: AppSurface[] = m.surfaces.filter((s: AppSurface) => chosen === null || chosen.includes(s));
+    if (on.length < m.surfaces.length) this.surfaces.set(install.id, on);
     return { Installed: { install } };
   }
 }

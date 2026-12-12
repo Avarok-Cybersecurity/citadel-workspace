@@ -143,6 +143,7 @@ mod apps_peer;
 mod apps_peer_topic;
 mod apps_reviews;
 mod apps_social;
+mod apps_surfaces;
 /// `Update` and `Consent`.
 mod apps_update;
 /// `UploadArtifactChunk`.

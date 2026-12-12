@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/button';
 import type { AppInstall } from 'citadel-workspace-client-ts';
 import type { ListedApp } from '@/lib/citadel-apps/listing-model';
 import { CAPABILITY_COPY } from '@/lib/citadel-apps/capability-copy';
+import { appearsAs } from '@/lib/citadel-apps/surfaces';
 import { AppIconImage } from './AppIconImage';
 
 interface ListingDetailProps {
@@ -38,6 +39,7 @@ export function ListingDetail({ app, installs, onInstall }: ListingDetailProps):
       </header>
       <p className="break-words text-foreground/80">{m.summary}</p>
       <p className="whitespace-pre-wrap break-words text-sm text-foreground/80" data-testid="apps-detail-description">{m.description}</p>
+      <p className="break-words text-sm text-foreground" data-testid="apps-detail-surfaces">{appearsAs(m.surfaces)}</p>
       <div>
         <h4 className="mb-[4px] text-sm font-medium text-foreground">It asks to</h4>
         <ul className="flex list-disc flex-col gap-[4px] pl-[20px] text-sm text-foreground/80">

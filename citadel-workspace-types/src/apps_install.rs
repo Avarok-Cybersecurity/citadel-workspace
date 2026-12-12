@@ -184,4 +184,8 @@ pub enum AppsRefusal {
     NobodyCanApprove,
     /// The ask was answered already; this is how.
     AlreadyAnswered(crate::apps_social::AskState),
+    /// An install's choice of surfaces turned none on.
+    NoSurfaceChosen,
+    /// An install's choice of surfaces named one the manifest does not declare.
+    SurfaceNotDeclared(crate::apps_surfaces::AppSurface),
 }

@@ -18,7 +18,7 @@ const ROWS: ConsentRow[] = consentRows(APP.manifest, new Set(), { holds: (): Tri
 
 let clock: ManualClock = new ManualClock();
 const panel = (problem: string | null = null, on: Clock = clock): ReturnType<typeof render> => render(
-  <ConsentPanel app={APP} scopeSentence="Just you" rows={ROWS} onToggle={() => {}} trust={{ kind: 'first-time' }} problem={problem} onInstall={() => {}} onBack={() => {}} clock={on} />,
+  <ConsentPanel app={APP} scopeSentence="Just you" rows={ROWS} onToggle={() => {}} surfaces={null} trust={{ kind: 'first-time' }} problem={problem} onInstall={() => {}} onBack={() => {}} clock={on} />,
 );
 const install = (): HTMLButtonElement => screen.getByTestId('apps-consent-install') as HTMLButtonElement;
 const after = (ms: number): void => { act(() => { clock.advance(ms); }); };

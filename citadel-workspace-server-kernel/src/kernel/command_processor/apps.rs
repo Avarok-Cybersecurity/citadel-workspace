@@ -35,6 +35,7 @@ use super::apps_notice::notice_for;
 use super::apps_peer::{authorize, set_blocked, set_consent};
 use super::apps_peer_topic::topic_group;
 use super::apps_social::respond as social;
+use super::apps_surfaces::list_surface_choices;
 use super::apps_update::{consent, update};
 use super::apps_upload::upload_chunk;
 use super::telemetry::now_ms;
@@ -144,6 +145,7 @@ async fn respond<R: Ratchet + Send + Sync + 'static>(
         AppsRequest::ListCatalogue => list_catalogue(kernel, &caller).await,
         AppsRequest::GetListing { app_id } => get_listing(kernel, &caller, app_id).await,
         AppsRequest::ListInstalls => list_installs(kernel, &caller).await,
+        AppsRequest::ListSurfaceChoices => list_surface_choices(kernel, &caller).await,
         AppsRequest::Publish {
             manifest_bytes,
             signature,

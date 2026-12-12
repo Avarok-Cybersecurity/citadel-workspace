@@ -12,6 +12,7 @@ export type { AppListing } from './generated/AppListing.js';
 export type { AppManifest } from './generated/AppManifest.js';
 export type { AppRequirement } from './generated/AppRequirement.js';
 export type { AppSurface } from './generated/AppSurface.js';
+export type { SurfaceChoice } from './generated/SurfaceChoice.js';
 export type { AppsAuditEntry } from './generated/AppsAuditEntry.js';
 export type { AppsAuditEvent } from './generated/AppsAuditEvent.js';
 export type { AppsHeader } from './generated/AppsHeader.js';

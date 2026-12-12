@@ -11,9 +11,10 @@ import type { WorkspaceProtocolRequest } from 'citadel-workspace-client-ts';
 import { viewOf } from '@/test-utils/request-view';
 import {
   getListing, installApp, listCatalogue, listInstalls, protocolAppsTransport, setDisabledForMe, uninstallApp, type InstallsView,
-  type AppsResult, type AppsTransport,
+  type AppsResult, type AppsTransport, type InstallChoice,
 } from '../apps-operations';
 import type { ProtocolSender } from '../workspace-operations';
+import { listSurfaceChoices } from '../apps-surface-operations';
 import { FakeAppsKernel, type FakeKernelWorld } from '@/test/apps-kernel-fake';
 import { installOf, listingOf, PUBLISHER_KEY } from '@/test/app-manifests';
 import { listingOffer } from '@/lib/citadel-apps/listing-offer';
@@ -75,7 +76,7 @@ describe.each([
   it('installs for yourself, and is refused a capability the installer may not grant', async () => {
     const fake: FakeAppsKernel = new FakeAppsKernel(world());
     const listing: ListingOffer = listingOffer(listingOf({ id: 'com.acme.kanban' }));
-    const base = { appId: 'com.acme.kanban', version: '1.4.0', listing, scope: { SelfOnly: 'alice' }, pinnedPublisherKey: PUBLISHER_KEY, injectRequirement: false } as const;
+    const base = { appId: 'com.acme.kanban', version: '1.4.0', listing, scope: { SelfOnly: 'alice' }, pinnedPublisherKey: PUBLISHER_KEY, injectRequirement: false, surfaces: null } as const;
     expect(await installApp(transportOf(fake), { ...base, granted: ['canvas', 'nodes.read', 'storage.user'] }))
       .toEqual({ ok: false, refusal: { CapabilityNotGrantable: 'storage.user' } });
     const done: AppsResult<{ app_id: string }> = await installApp(transportOf(fake), { ...base, granted: ['canvas', 'nodes.read'] });
@@ -83,6 +84,18 @@ describe.each([
     expect(fake.requests.at(-1)).toEqual({ Install: { app_id: 'com.acme.kanban', version: '1.4.0', listing, scope: { SelfOnly: 'alice' }, granted: ['canvas', 'nodes.read'], pinned_publisher_key: PUBLISHER_KEY, inject_requirement: false } });
     const elsewhere: ListingOffer = listingOffer(listingOf({ id: 'com.acme.kanban', version: '9.9.9' }));
     expect(await installApp(transportOf(fake), { ...base, listing: elsewhere, granted: ['canvas', 'nodes.read'] })).toEqual({ ok: false, refusal: 'Unavailable' });
+  });
+
+  it('sends the surfaces turned on only when some are off, and lists the choice back', async () => {
+    const fake: FakeAppsKernel = new FakeAppsKernel(world());
+    const listing: ListingOffer = listingOffer(listingOf({ id: 'com.acme.kanban' }));
+    const base: Omit<InstallChoice, 'surfaces'> = { appId: 'com.acme.kanban', version: '1.4.0', listing, scope: { SelfOnly: 'alice' }, granted: ['canvas', 'nodes.read'], pinnedPublisherKey: PUBLISHER_KEY, injectRequirement: false };
+    expect(await installApp(transportOf(fake), { ...base, surfaces: ['node_page'] })).toEqual({ ok: false, refusal: { SurfaceNotDeclared: 'node_page' } });
+    expect(await installApp(transportOf(fake), { ...base, surfaces: [] })).toEqual({ ok: false, refusal: 'NoSurfaceChosen' });
+    const done: AppsResult<{ id: string }> = await installApp(transportOf(fake), { ...base, surfaces: ['md_zone'] });
+    expect(fake.requests.at(-1)).toMatchObject({ Install: { surfaces: ['md_zone'] } });
+    const id: string = done.ok ? done.value.id : '';
+    expect(await listSurfaceChoices(transportOf(fake))).toEqual({ ok: true, value: new Map([[id, ['md_zone']]]) });
   });
 
   it('uninstall states purge_storage, and disable-for-me names the install', async () => {
