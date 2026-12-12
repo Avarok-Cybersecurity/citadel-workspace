@@ -1,6 +1,6 @@
 /**
  * The recovery ports with their real I/O, each one a mechanism the app already has: the settings
- * request store, the sign-in-needed store, the apps modal, the draft store and the guarded
+ * request store, the sign-in-needed store, the App Store, the draft store and the guarded
  * navigation, the reload that keeps drafts, the admin ask on the wire.
  */
 import { useMemo } from 'react';
@@ -10,7 +10,7 @@ import { conversationHref } from '@/components/layout/sidebar/active-conversatio
 import { toast } from '@/hooks/use-toast';
 import { requestSettings } from '@/lib/settings-request';
 import { signInNeededFor } from '@/lib/sessions/sign-in-needed';
-import { openAppsModal } from '@/lib/citadel-apps/apps-modal-store';
+import { openAppStore } from '@/lib/citadel-apps/app-store-request';
 import { loadDraft, saveDraft } from '@/lib/chat/draft-store';
 import { browserSessionStorage, reloadKeepingDrafts } from '@/lib/chat/draft-handoff';
 import { requestBugReport } from '@/lib/bug-report/request';
@@ -43,7 +43,7 @@ export function useRecoveryPorts(): RecoveryPorts {
   const location: Location = useLocation();
   return useMemo((): RecoveryPorts => {
     const go = (to: Destination): void => {
-      if (to === 'apps-browse') openAppsModal({ kind: 'browse' });
+      if (to === 'apps-browse') openAppStore({ kind: 'browse' });
       else void navigate(PATH[to]);
     };
     return {

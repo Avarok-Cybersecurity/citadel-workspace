@@ -99,12 +99,12 @@ export async function uninstallApp(page: Page, installId: string): Promise<void>
   if (!out.ok) throw new Error(`install ${installId} was not removed (${out.why})`);
 }
 
-/** The Apps modal on the Installed tab, with the install's direct-connections panel open. */
+/** The App Store page on the Installed tab, with the install's direct-connections panel open. */
 async function openPeerPanel(page: Page, installId: string): Promise<Locator> {
   // The marketplace is opened from Settings, Apps (it was a row of the account menu).
   const apps: Locator = await openSettings(page, 'apps');
   await apps.getByTestId('settings-open-apps').click();
-  const modal: Locator = page.getByTestId('apps-modal');
+  const modal: Locator = page.getByTestId('app-store');
   await expect(modal).toBeVisible({ timeout: UI_MS });
   await modal.getByTestId('apps-tab-installed').click();
   const row: Locator = modal.locator(`[data-testid="apps-installed-row"][data-install-id="${installId}"]`);
@@ -118,9 +118,10 @@ async function openPeerPanel(page: Page, installId: string): Promise<Locator> {
   return panel;
 }
 
+/** Back to where the store was opened from (Settings): the store is a page, not a dialog. */
 async function closeApps(page: Page): Promise<void> {
-  await page.keyboard.press('Escape');
-  await expect(page.getByTestId('apps-modal')).toBeHidden({ timeout: UI_MS });
+  await page.goBack();
+  await expect(page.getByTestId('app-store')).toBeHidden({ timeout: UI_MS });
 }
 
 async function setPlane(panel: Locator, plane: Plane, allowed: boolean): Promise<void> {

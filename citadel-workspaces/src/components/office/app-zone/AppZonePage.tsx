@@ -11,7 +11,7 @@ import { usePermission } from '@/hooks/use-permission';
 import { confirms, permits } from '@/hooks/use-permission-result';
 import { WORKSPACE_ROOT_ID } from '@/lib/workspace-constants';
 import { appLinkUrl, type AppLink } from '@/lib/citadel-apps/app-link';
-import { openAppsModal } from '@/lib/citadel-apps/apps-modal-store';
+import { openAppStore } from '@/lib/citadel-apps/app-store-request';
 import { sessionAppsTransport } from '@/lib/citadel-apps/apps-api';
 import type { Tri } from '@/lib/citadel-apps/scope-options';
 import { ancestorIdsOf } from '@/components/layout/sidebar/tree-node-utils';
@@ -45,7 +45,7 @@ export function AppZonePage({ nodeId, runtime, children }: AppZonePageProps): JS
 
   const env: AppZoneEnvironment = useMemo((): AppZoneEnvironment => ({
     nodeId, me, ancestors, mayInstall, managesApps, data, reload, runtime,
-    openLink: (link: AppLink): void => openAppsModal({ kind: 'link', link }),
+    openLink: (link: AppLink): void => openAppStore({ kind: 'link', link }),
     linkUrl: (link: AppLink): string => appLinkUrl(window.location.origin, link),
     copyText: (text: string): Promise<void> => navigator.clipboard.writeText(text),
     ...claims,

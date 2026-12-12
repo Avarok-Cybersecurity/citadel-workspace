@@ -6,7 +6,7 @@
 import { describe, expect, it } from 'vitest';
 import { fireEvent, screen, waitFor, type RenderResult } from '@testing-library/react';
 import type { AppInstall, AppListing, AppsRequest } from 'citadel-workspace-client-ts';
-import { catalogueText, harness, openModal, viewerHolding, type Harness } from './marketplace-harness';
+import { catalogueText, harness, openStore, viewerHolding, type Harness } from './marketplace-harness';
 import { installOf, listingOf } from '@/test/app-manifests';
 import { adoptDisabledForMe, recordDisabledForMe } from '@/lib/citadel-apps/disabled-for-me';
 
@@ -14,7 +14,7 @@ const KANBAN: AppListing = listingOf({ id: 'com.acme.kanban', name: 'Kanban' });
 const MINE: AppInstall = installOf('com.acme.kanban', { SelfOnly: 'alice' }, { id: 'i-1' });
 
 async function installedTab(h: Harness, held: ReadonlySet<string> = new Set()): Promise<RenderResult> {
-  const shown: RenderResult = openModal(h, viewerHolding(held));
+  const shown: RenderResult = openStore(h, viewerHolding(held));
   fireEvent.mouseDown(screen.getByTestId('apps-tab-installed'));
   await screen.findByTestId('apps-installed-row');
   return shown;
@@ -24,7 +24,7 @@ const uninstallSent = (h: Harness): AppsRequest | undefined => h.kernel.requests
 
 describe('installed apps', () => {
   it('nothing installed says so', async () => {
-    openModal(harness({}, catalogueText([])), viewerHolding(new Set()));
+    openStore(harness({}, catalogueText([])), viewerHolding(new Set()));
     fireEvent.mouseDown(screen.getByTestId('apps-tab-installed'));
     expect((await screen.findByTestId('apps-installed-empty')).textContent).toBe('No apps are installed for you yet.');
   });

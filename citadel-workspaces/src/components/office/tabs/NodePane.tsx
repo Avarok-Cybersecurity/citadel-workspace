@@ -9,7 +9,7 @@ import { deviceTabMemory } from '@/lib/chat/tab-memory/tab-memory-device';
 import type { TabMemoryPort } from '@/lib/chat/tab-memory/tab-memory-store';
 import { useWorkspace } from '@/contexts/WorkspaceContext';
 import WorkspaceService from '@/lib/workspace-service';
-import { openAppsModal, type AppsModalRequest } from '@/lib/citadel-apps/apps-modal-store';
+import { openAppStore, type AppStoreRequest } from '@/lib/citadel-apps/app-store-request';
 import { appIdsOf, ownTabsSource } from '@/lib/node-tabs/tab-list';
 import type { DomainNode } from '@/components/layout/sidebar/tree-node-types';
 import { AppZonePage } from '../app-zone/AppZonePage';
@@ -39,7 +39,7 @@ interface NodePaneProps {
 }
 
 /** What "+" opens: the apps that can be a tab here, each added through this pane's own write. */
-export function addTabRequest(nodeId: string, model: NodeTabsModel): AppsModalRequest {
+export function addTabRequest(nodeId: string, model: NodeTabsModel): AppStoreRequest {
   return { kind: 'tab', target: { nodeId, tabs: appIdsOf(model.list), add: (appId: string): Promise<boolean> => model.change({ kind: 'add', appId }) } };
 }
 
@@ -87,7 +87,7 @@ function NodePaneBody({ nodeId, node, chat, contentView, roomName, reader, reade
       currentUserCid={readerCid}
       rules={node?.rules ? node.rules : null}
       appPanel={(appId: string): ReactNode => <AppTabPane appId={appId} tabId={appId} />}
-      onAdd={model.canConfigure ? (): void => openAppsModal(addTabRequest(nodeId, model)) : null}
+      onAdd={model.canConfigure ? (): void => openAppStore(addTabRequest(nodeId, model)) : null}
     />
   );
 }

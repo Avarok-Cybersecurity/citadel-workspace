@@ -1,0 +1,46 @@
+/**
+ * The App Store page over the contract fake of the kernel (src/test/apps-kernel-fake.ts): a Citadel
+ * app to feature (the shipped Calendar's manifest, signed with the first-party key) and two other
+ * listings built from the manifest the Rust tests hold valid, all published to this workspace so the fake installs them. The viewer
+ * holds what installing for themselves takes. What the fake installed is left on
+ * `window.__installs` for the checks; it is the harness's, never the app's.
+ */
+import { AppStore } from '@/components/citadel-apps/store/AppStore';
+import { FIRST_PARTY_PUBLISHER_KEYS } from '@/lib/citadel-apps/first-party/publisher-keys';
+import { FakeAppsKernel } from '@/test/apps-kernel-fake';
+import { browserClock } from '@/lib/browser-clock';
+import manifestText from '../../../../apps/first-party/calendar/manifest.json?raw';
+import casesText from '../../../../apps/catalogue/fixtures/manifest-cases.json?raw';
+
+const ROOT = 'workspace-root';
+const HELD = new Set(['AppInstall', 'AppInstallAllowStorage']);
+const BASE = JSON.parse(manifestText);
+
+/** A third-party app: the manifest the kernel's tests hold valid, under another name. */
+const THIRD_PARTY = JSON.parse(casesText).base;
+
+function listing(base, changes) {
+  const manifest = JSON.parse(JSON.stringify({ ...base, ...changes }));
+  return { source: { WorkspaceRegistry: { entry_id: `entry-${manifest.id}` } }, manifest_bytes: new TextEncoder().encode(JSON.stringify(manifest)), signature: '0'.repeat(6618) };
+}
+
+const STORAGE = { cap: 'storage.user', why: 'Remembers what you chose', optional: false };
+const LISTINGS = [
+  listing(BASE, { publisher: { ...BASE.publisher, mldsa65_public_key: FIRST_PARTY_PUBLISHER_KEYS[0] } }),
+  listing(THIRD_PARTY, { id: 'dev.example.poll', name: 'Quick Poll', summary: 'Ask the chat a question and see the answers come in.', categories: ['communication'], icon: BASE.icon, capabilities: [STORAGE] }),
+  listing(THIRD_PARTY, { id: 'dev.example.lanes', name: 'Lanes', summary: 'Cards in lanes for the work a space is doing.', categories: ['planning'], icon: BASE.icon, capabilities: [STORAGE] }),
+];
+
+function Store() {
+  const kernel = new FakeAppsKernel({ me: 'alice', visible: LISTINGS, hidden: [], installs: [], permissions: HELD, disabled: new Set() });
+  window.__installs = () => kernel.world.installs.map((i) => [i.app_id, i.scope]);
+  const viewer = {
+    me: 'alice', rootId: ROOT, nodeId: 'n-1', chat: null, nodeName: (id) => (id === 'n-1' ? 'Engineering' : null),
+    ancestors: (id) => (id === 'n-1' ? [ROOT] : []), authority: { holds: (p) => (HELD.has(p) ? 'yes' : 'no') },
+    reach: () => ({ people: 3, pagesBelow: 0 }), members: ['alice', 'bob', 'carol'], serverAddress: null, origin: window.location.origin,
+  };
+  const deps = { transport: kernel, fetchText: async () => JSON.stringify({ format: 1, catalogue_version: 1, entries: [] }), clock: browserClock };
+  return <main className="w-full min-w-0"><AppStore request={{ kind: 'browse' }} deps={deps} viewer={viewer} onLeave={() => {}} /></main>;
+}
+
+export const APP_STORE_SCENARIOS = { 'app-store-page': Store };

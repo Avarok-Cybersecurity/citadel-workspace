@@ -8,6 +8,7 @@ import type { AppInstall } from 'citadel-workspace-client-ts';
 import { Button } from '@/components/ui/button';
 import type { ListedApp } from '@/lib/citadel-apps/listing-model';
 import { AppIconImage } from './AppIconImage';
+import { CATEGORY_LABEL } from '@/lib/citadel-apps/store/catalogue-view';
 
 /** The tab view's action on one card. */
 export interface TabAction {
@@ -44,7 +45,7 @@ export function ListingCard({ app, installed, onOpen, tab }: ListingCardProps): 
           </span>
           <span className="break-words text-sm text-foreground/80">{m.summary}</span>
           <span className="break-words text-xs text-muted-foreground">
-            {m.publisher.name} · {m.categories.join(', ')}
+            {m.publisher.name} · {m.categories.map((c: ListedApp['manifest']['categories'][number]) => CATEGORY_LABEL[c]).join(', ')}
           </span>
         </span>
       </button>

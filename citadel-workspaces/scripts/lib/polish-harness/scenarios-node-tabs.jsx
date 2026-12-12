@@ -90,7 +90,7 @@ const TAB = {
 };
 
 export const NODE_TAB_SCENARIOS = {
-  'apps-for-tab': () => <div className="p-[16px]"><AppsBrowse data={DATA} origin="workspace" onOpen={() => {}} tab={TAB} /></div>,
+  'apps-for-tab': () => <div className="p-[16px]"><AppsBrowse data={DATA} filter={{ query: '', category: null, workspaceOnly: true }} onOpen={() => {}} tab={TAB} /></div>,
   'node-tabs-full': () => <Pane apps={APPS} workspace={{ kind: 'list', appIds: [] }} />,
   'node-tabs-no-default': () => <Pane apps={null} workspace={{ kind: 'absent' }} />,
   'node-tabs-uninstall': () => <Shell><UninstallPane /></Shell>,

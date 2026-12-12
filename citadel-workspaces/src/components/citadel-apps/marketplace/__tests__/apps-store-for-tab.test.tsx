@@ -3,17 +3,17 @@
  * naming the page; one installed here is added at once, one that is not is installed (starting at
  * "this page and the pages below it") and then added; a refused add leaves the list open.
  *
- * Real: AppsModal, AppsBrowse, AppFlow and the install flow over the contract fake of the kernel.
+ * Real: AppStore, AppsBrowse, AppFlow and the install flow over the contract fake of the kernel.
  * The target's `add` stands in for the node pane's own write (use-node-tabs.ts, tested with it).
  */
 import { afterEach, describe, expect, it } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import type { AppListing, Permission } from 'citadel-workspace-client-ts';
-import type { TabTarget } from '@/lib/citadel-apps/apps-modal-store';
+import type { TabTarget } from '@/lib/citadel-apps/app-store-request';
 import { CONSENT_VISIBLE_MS } from '@/lib/citadel-apps/consent-gate';
 import { cap, installOf, listingOf } from '@/test/app-manifests';
-import { AppsModal } from '../AppsModal';
-import { catalogueText, harness, viewerHolding, type Harness } from './marketplace-harness';
+import { AppStore } from '../../store/AppStore';
+import { catalogueText, harness, viewerHolding, type Harness, toBrowse } from './marketplace-harness';
 
 // Only `canvas`, which needs no further permission: these tests are about the tab, not the consent.
 const CALENDAR: AppListing = listingOf({ id: 'net.avarok.calendar', name: 'Calendar', categories: ['planning'], surfaces: ['node_tab'], capabilities: [cap('canvas')] });
@@ -28,21 +28,21 @@ function openForTab(h: Harness, answer: boolean, tabs: readonly string[] = []): 
   const added: string[] = [];
   const closed: boolean[] = [];
   const target: TabTarget = { nodeId: 'n-1', tabs, add: async (appId: string): Promise<boolean> => { added.push(appId); return answer; } };
-  render(<AppsModal open onOpenChange={(open: boolean): void => { closed.push(!open); }} request={{ kind: 'tab', target }} deps={h.deps} viewer={viewerHolding(MAY)} />);
+  render(<AppStore request={{ kind: 'tab', target }} deps={h.deps} viewer={viewerHolding(MAY)} onLeave={(): void => { closed.push(true); }} />);
   return { target, added, closed };
 }
 const names = (): string[] => screen.queryAllByTestId('apps-listing-card').map((c: HTMLElement): string => c.dataset.appId ?? '');
 const actionOf = (appId: string): HTMLButtonElement =>
   (screen.getAllByTestId('apps-listing').find((l: HTMLElement): boolean => l.dataset.appId === appId) as HTMLElement).querySelector('[data-testid="apps-listing-tab-action"]') as HTMLButtonElement;
 
-describe('the marketplace for a tab', () => {
+describe('the store for a tab', () => {
   afterEach(cleanup);
 
   it('lists only what can be a tab here, installed here first (control: the plain list has them all)', async () => {
     const h: Harness = harness({ installs: [installOf('com.acme.kanban', 'Workspace', { id: 'k' })] }, catalogueText([CALENDAR, KANBAN, ZONE_ONLY]));
     openForTab(h, true);
     await waitFor(() => expect(names()).toEqual(['com.acme.kanban', 'net.avarok.calendar']));
-    expect(screen.getByTestId('apps-browse-for-tab').textContent).toBe('Apps that can be a tab on “Engineering”');
+    expect(screen.getByTestId('apps-browse-for-tab').textContent).toBe('Apps that can be a tab in “Engineering”');
     expect([actionOf('com.acme.kanban').textContent, actionOf('net.avarok.calendar').textContent]).toEqual(['Add as a tab', 'Install and add']);
     cleanupAndOpenPlain(h);
     await waitFor(() => expect(names()).toHaveLength(3));
@@ -76,7 +76,7 @@ describe('the marketplace for a tab', () => {
     // Published to this workspace: the kernel fake installs what its registry lists.
     const h: Harness = harness({ permissions: new Set(MAY), visible: [CALENDAR_HERE] }, catalogueText([]));
     const r: Recorded = openForTab(h, true);
-    fireEvent.mouseDown(screen.getByTestId('apps-tab-workspace'));
+    toBrowse();
     await waitFor(() => expect(names()).toEqual(['net.avarok.calendar']));
     fireEvent.click(actionOf('net.avarok.calendar'));
     fireEvent.click(screen.getByTestId('apps-detail-install'));
@@ -94,5 +94,6 @@ describe('the marketplace for a tab', () => {
 
 function cleanupAndOpenPlain(h: Harness): void {
   cleanup();
-  render(<AppsModal open onOpenChange={(): void => undefined} request={{ kind: 'browse' }} deps={h.deps} viewer={viewerHolding(MAY)} />);
+  render(<AppStore request={{ kind: 'browse' }} deps={h.deps} viewer={viewerHolding(MAY)} onLeave={(): void => undefined} />);
+  toBrowse();
 }

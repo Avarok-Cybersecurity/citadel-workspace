@@ -1,13 +1,13 @@
 /**
- * The marketplace under test: the real AppsModal over the contract fake of the kernel, a static
+ * The App Store under test: the real store view (AppStore.tsx) over the contract fake of the kernel, a static
  * catalogue served from a string, a clock that moves only when the test moves it, and a viewer
  * whose permissions the test names.
  */
-import { render, type RenderResult } from '@testing-library/react';
+import { fireEvent, render, screen, type RenderResult } from '@testing-library/react';
 import type { AppListing } from 'citadel-workspace-client-ts';
-import { AppsModal } from '../AppsModal';
+import { AppStore } from '../../store/AppStore';
 import type { MarketplaceDeps, MarketplaceViewer } from '../marketplace-types';
-import type { AppsModalRequest } from '@/lib/citadel-apps/apps-modal-store';
+import type { AppStoreRequest } from '@/lib/citadel-apps/app-store-request';
 import type { Tri } from '@/lib/citadel-apps/scope-options';
 import { FakeAppsKernel, type FakeKernelWorld } from '@/test/apps-kernel-fake';
 import { ManualClock } from '@/lib/cdoc/collab/__tests__/doubles/manual-clock';
@@ -54,6 +54,11 @@ export function viewerHolding(held: ReadonlySet<string>, over: Partial<Marketpla
   };
 }
 
-export function openModal(h: Harness, viewer: MarketplaceViewer, request: AppsModalRequest = { kind: 'browse' }): RenderResult {
-  return render(<AppsModal open onOpenChange={() => {}} request={request} deps={h.deps} viewer={viewer} />);
+export function openStore(h: Harness, viewer: MarketplaceViewer, request: AppStoreRequest = { kind: 'browse' }, onLeave: () => void = (): void => undefined): RenderResult {
+  return render(<AppStore request={request} deps={h.deps} viewer={viewer} onLeave={onLeave} />);
+}
+
+/** The store's Browse view, where every listing is (it opens on Featured). */
+export function toBrowse(): void {
+  fireEvent.mouseDown(screen.getByTestId('apps-tab-browse'));
 }

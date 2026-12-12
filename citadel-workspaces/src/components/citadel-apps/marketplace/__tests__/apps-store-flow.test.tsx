@@ -6,7 +6,7 @@
 import { describe, expect, it } from 'vitest';
 import { act, fireEvent, screen, waitFor } from '@testing-library/react';
 import type { AppsRequest } from 'citadel-workspace-client-ts';
-import { catalogueText, harness, openModal, viewerHolding, type Harness } from './marketplace-harness';
+import { catalogueText, harness, openStore, viewerHolding, type Harness, toBrowse } from './marketplace-harness';
 import type { AppListing } from 'citadel-workspace-client-ts';
 import { cap, listingOf } from '@/test/app-manifests';
 import { CONSENT_VISIBLE_MS } from '@/lib/citadel-apps/consent-gate';
@@ -15,8 +15,8 @@ const NOTES: AppListing = listingOf({ id: 'com.acme.notes', name: 'Notes', capab
 const MAY: ReadonlySet<string> = new Set(['AppInstall', 'AppInstallAllowStorage']);
 
 async function toConsent(h: Harness, held: ReadonlySet<string> = MAY): Promise<void> {
-  openModal(h, viewerHolding(held));
-  fireEvent.mouseDown(screen.getByTestId('apps-tab-workspace'));
+  openStore(h, viewerHolding(held));
+  toBrowse();
   fireEvent.click(await screen.findByTestId('apps-listing-card'));
   fireEvent.click(screen.getByTestId('apps-detail-install'));
   fireEvent.click(screen.getByTestId('apps-scope-self'));
@@ -41,8 +41,8 @@ const sent = (h: Harness): Extract<AppsRequest, { Install: unknown }>['Install']
 describe('the install flow', () => {
   it('the wider choices name what is missing; control: Just for me is offered', async () => {
     const h: Harness = harness({ visible: [NOTES] }, catalogueText([]));
-    openModal(h, viewerHolding(new Set(['AppInstall'])));
-    fireEvent.mouseDown(screen.getByTestId('apps-tab-workspace'));
+    openStore(h, viewerHolding(new Set(['AppInstall'])));
+    toBrowse();
     fireEvent.click(await screen.findByTestId('apps-listing-card'));
     fireEvent.click(screen.getByTestId('apps-detail-install'));
     expect((screen.getByTestId('apps-scope-continue') as HTMLButtonElement).disabled).toBe(true);

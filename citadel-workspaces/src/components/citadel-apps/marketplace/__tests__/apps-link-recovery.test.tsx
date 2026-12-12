@@ -7,16 +7,16 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, screen } from '@testing-library/react';
 import type { AppListing, AppsRequest } from 'citadel-workspace-client-ts';
-import { catalogueText, harness, openModal, viewerHolding, type Harness } from './marketplace-harness';
+import { catalogueText, harness, openStore, viewerHolding, type Harness } from './marketplace-harness';
 import { listingOf } from '@/test/app-manifests';
 import { readAppsAnswer, type AppsAnswer } from '@/lib/citadel-apps/wire/apps-answer';
-import type { AppsModalRequest } from '@/lib/citadel-apps/apps-modal-store';
+import type { AppStoreRequest } from '@/lib/citadel-apps/app-store-request';
 import { recoveryPortsStore } from '@/lib/recovery-route/ports-store';
 import { recordingPorts, type PortCall } from '@/lib/recovery-route/__tests__/fake-ports';
-import { AppsModal } from '../AppsModal';
+import { AppStore } from '../../store/AppStore';
 
 const NOTES: AppListing = listingOf({ id: 'com.acme.notes', name: 'Notes' }, 'workspace');
-const LINK: AppsModalRequest = { kind: 'link', link: { appId: 'com.acme.notes', nodeId: null, version: null, server: null } };
+const LINK: AppStoreRequest = { kind: 'link', link: { appId: 'com.acme.notes', nodeId: null, version: null, server: null } };
 let calls: PortCall[] = [];
 const isGetListing = (r: AppsRequest): boolean => typeof r === 'object' && 'GetListing' in r;
 
@@ -53,7 +53,7 @@ describe('a link whose listing could not be had', () => {
   it('with no answer is unreachable, says so, and asking again by itself finds the app', async () => {
     const h: Harness = harness({ visible: [NOTES] }, catalogueText([]));
     const asked: () => number = withFailingListing(h, 1, 'throw');
-    openModal(h, viewerHolding(new Set()), LINK);
+    openStore(h, viewerHolding(new Set()), LINK);
     const view: HTMLElement = await screen.findByTestId('apps-link-unreachable');
     expect(screen.getByTestId('recovery-apps.listing-unreachable').textContent).toContain('The server did not answer. Check your connection and try again.');
     expect(view.textContent).not.toContain('not available');
@@ -66,7 +66,7 @@ describe('a link whose listing could not be had', () => {
   it('that stays unreachable stops asking when the policy runs out; Try again asks once more', async () => {
     const h: Harness = harness({ visible: [NOTES] }, catalogueText([]));
     const asked: () => number = withFailingListing(h, 5, 'throw');
-    openModal(h, viewerHolding(new Set()), LINK);
+    openStore(h, viewerHolding(new Set()), LINK);
     await screen.findByTestId('apps-link-unreachable');
     for (const ms of [2_000, 5_000, 10_000]) await advance(ms);
     fireEvent.click(await screen.findByTestId('recovery-control-retry'));
@@ -80,14 +80,14 @@ describe('a link whose listing could not be had', () => {
   it('with an answer that does not read is unreachable too', async () => {
     const h: Harness = harness({ visible: [NOTES] }, catalogueText([]));
     withFailingListing(h, 1, 'unreadable');
-    openModal(h, viewerHolding(new Set()), LINK);
+    openStore(h, viewerHolding(new Set()), LINK);
     await screen.findByTestId('apps-link-unreachable');
     expect(screen.getByTestId('recovery-apps.listing-unreachable').textContent).toContain('The server’s answer could not be read. Try again.');
   });
 
   it('refused is unavailable: the admins are asked with the link, and every app is one press away; control: no retry', async () => {
     const h: Harness = harness({ hidden: [NOTES] }, catalogueText([]));
-    const shown: ReturnType<typeof openModal> = openModal(h, viewerHolding(new Set()), LINK);
+    const shown: ReturnType<typeof openStore> = openStore(h, viewerHolding(new Set()), LINK);
     await screen.findByTestId('apps-link-unavailable');
     expect(screen.queryByTestId('recovery-control-retry')).toBeNull();
     fireEvent.click(screen.getByTestId('recovery-control-ask-admin'));
@@ -96,9 +96,9 @@ describe('a link whose listing could not be had', () => {
     expect(ask.args[1]).toContain('https://work.example/workspace?app=com.acme.notes');
     fireEvent.click(screen.getByTestId('recovery-control-navigate'));
     expect(calls.filter((c: PortCall) => c.port === 'navigate').map((c: PortCall) => c.args)).toEqual([['apps-browse']]);
-    // What the port does (apps-modal-store): the open modal is asked to show every app.
-    shown.rerender(<AppsModal open onOpenChange={() => {}} request={{ kind: 'browse' }} deps={h.deps} viewer={viewerHolding(new Set())} />);
-    await screen.findByTestId('apps-tab-global');
+    // What the port does (app-store-request): the open modal is asked to show every app.
+    shown.rerender(<AppStore request={{ kind: 'browse' }} deps={h.deps} viewer={viewerHolding(new Set())} onLeave={(): void => undefined} />);
+    await screen.findByTestId('apps-tab-featured');
     expect(screen.queryByTestId('apps-link-unavailable')).toBeNull();
   });
 });
