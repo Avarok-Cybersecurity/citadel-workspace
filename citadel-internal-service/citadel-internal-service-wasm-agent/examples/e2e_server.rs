@@ -4,8 +4,10 @@
 //! credentials of up to an hour, which the agent keeps across a reload (e2e/persist.mjs). It names
 //! its WebSocket listener as the URL browsers reach it at, so an account the installed agent made
 //! over TCP can be continued in a browser (e2e/handover.mjs); `--no-web-endpoint` names none.
+//! `--no-media-on-relay` keeps calls off the server relay, as the workspace servers do, so a call
+//! needs a direct or TURN path.
 //!
-//! Usage: cargo run -p citadel-internal-service-wasm-agent --example e2e_server -- <tcp> <ws> [--no-web-endpoint]
+//! Usage: cargo run -p citadel-internal-service-wasm-agent --example e2e_server -- <tcp> <ws> [--no-web-endpoint] [--no-media-on-relay]
 
 use citadel_internal_service_test_common::pq::pq_server_misc;
 use citadel_internal_service_test_common::server_test_node_on_listener;
@@ -25,11 +27,17 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         return Err("usage: e2e_server <tcp addr> <ws addr>".into());
     };
     let ws: SocketAddr = ws.parse()?;
-    let web_endpoint = match args.next().as_deref() {
-        None => Some(WebSocketEndpoint::parse(&format!("ws://{ws}/"))?),
-        Some("--no-web-endpoint") => None,
-        Some(other) => return Err(format!("unknown argument {other}").into()),
-    };
+    let (mut web_endpoint, mut relay_policy) = (
+        Some(WebSocketEndpoint::parse(&format!("ws://{ws}/"))?),
+        None,
+    );
+    for arg in args {
+        match arg.as_str() {
+            "--no-web-endpoint" => web_endpoint = None,
+            "--no-media-on-relay" => relay_policy = Some(no_media_on_relay()?),
+            other => return Err(format!("unknown argument {other}").into()),
+        }
+    }
     let resume = ResumePolicy::new(RESUME_MAX_LIFETIME)?;
     let mut misc = pq_server_misc();
     misc.pq_sign_in = misc.pq_sign_in.map(|settings| settings.with_resume(resume));
@@ -49,9 +57,30 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             if let Some(endpoint) = web_endpoint {
                 let _ = builder.with_web_endpoint(endpoint);
             }
+            if let Some(policy) = relay_policy {
+                let _ = builder.with_path_policy(policy);
+            }
         },
     );
     println!("e2e server: tcp {tcp}, ws {ws}");
     node.await?;
     Ok(())
+}
+
+/// The test servers' policy, with media taken off the server relay.
+fn no_media_on_relay() -> Result<PathPolicy, Box<dyn std::error::Error>> {
+    let base = citadel_sdk::test_common::localhost_path_policy();
+    let rules = base
+        .rules()
+        .iter()
+        .map(|rule| PathRule {
+            classes: if rule.kind == PathKind::ServerRelay {
+                PathClasses::of(&[PathClass::Control, PathClass::Msg, PathClass::File])
+            } else {
+                rule.classes
+            },
+            ..*rule
+        })
+        .collect();
+    Ok(PathPolicy::new(rules, PathClasses::NONE)?)
 }

@@ -92,7 +92,7 @@ pub fn installer_for(
             args,
             config.bind,
             config.cache_dir.clone(),
-            || std::process::exit(0),
+            crate::stop::stop_for_update,
         ))
     };
     match kind {

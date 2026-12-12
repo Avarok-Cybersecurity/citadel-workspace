@@ -2,14 +2,21 @@
 //! and where each channel's events go. `rtc_bridge.rs` moves its messages to and from the
 //! MessagePort; everything here is pure and tested natively.
 
-use crate::rtc_wire::{FromPage, ToPage, WireChannel, WireDescription};
+use crate::rtc_room::DatagramRoom;
+use crate::rtc_wire::{FromPage, ToPage, WireChannel, WireDescription, WireRoute};
 use std::collections::HashMap;
 use tokio::sync::mpsc::{unbounded_channel, UnboundedReceiver, UnboundedSender};
 use tokio::sync::oneshot;
 
-/// The page's answer to one request: success (with a description for `offer`/`accept`), or
-/// why it failed.
-pub type Reply = Result<Option<WireDescription>, String>;
+/// What the page answers a request with: a description for `offer`/`accept`, a route for `route`.
+#[derive(Debug, Default, PartialEq, Eq)]
+pub struct Answer {
+    pub description: Option<WireDescription>,
+    pub route: Option<WireRoute>,
+}
+
+/// The page's answer to one request, or why it failed.
+pub type Reply = Result<Answer, String>;
 
 /// How a channel's events are made, so the core need not know the SDK's event type.
 pub trait ChannelEvents: Sized {
@@ -25,6 +32,7 @@ pub struct BridgeCore<E> {
     next_peer: u32,
     pending: HashMap<u32, oneshot::Sender<Reply>>,
     channels: HashMap<(u32, WireChannel), UnboundedSender<E>>,
+    pub room: DatagramRoom,
 }
 
 impl<E: ChannelEvents> Default for BridgeCore<E> {
@@ -40,6 +48,7 @@ impl<E: ChannelEvents> BridgeCore<E> {
             next_peer: 0,
             pending: HashMap::new(),
             channels: HashMap::new(),
+            room: DatagramRoom::default(),
         }
     }
 
@@ -50,6 +59,7 @@ impl<E: ChannelEvents> BridgeCore<E> {
         let peer = self.next_peer;
         let mut receivers = HashMap::new();
         let kinds: &[WireChannel] = if unreliable {
+            self.room.open(peer);
             &[WireChannel::Reliable, WireChannel::Unreliable]
         } else {
             &[WireChannel::Reliable]
@@ -65,6 +75,7 @@ impl<E: ChannelEvents> BridgeCore<E> {
     /// The peer is gone: its channels end, and later events for it are dropped.
     pub fn remove_peer(&mut self, peer: u32) {
         self.channels.retain(|(p, _), _| *p != peer);
+        self.room.close(peer);
     }
 
     /// A request the page will answer: `make` builds it from its id.
@@ -98,6 +109,7 @@ impl<E: ChannelEvents> BridgeCore<E> {
                 id,
                 error,
                 description,
+                route,
             } => {
                 let tx = self
                     .pending
@@ -105,12 +117,18 @@ impl<E: ChannelEvents> BridgeCore<E> {
                     .ok_or_else(|| format!("a reply to request {id}, which is not pending"))?;
                 let reply = match error {
                     Some(reason) => Err(reason),
-                    None => Ok(description),
+                    None => Ok(Answer { description, route }),
                 };
                 let _ = tx.send(reply);
                 Ok(())
             }
-            FromPage::Closed { peer, channel } => self.deliver(peer, channel, E::closed()),
+            FromPage::Sent { peer } => self.room.let_go(peer),
+            FromPage::Closed { peer, channel } => {
+                if channel == WireChannel::Unreliable {
+                    self.room.close(peer);
+                }
+                self.deliver(peer, channel, E::closed())
+            }
             FromPage::Error {
                 peer,
                 channel,
@@ -128,6 +146,7 @@ impl<E: ChannelEvents> BridgeCore<E> {
         for (_, tx) in self.channels.drain() {
             let _ = tx.send(E::error(reason.to_string()));
         }
+        self.room.close_all();
     }
 }
 

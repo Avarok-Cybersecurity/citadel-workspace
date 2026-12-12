@@ -7,12 +7,13 @@
 //! into) wasm memory, as an in-page channel's are, and never by the port itself.
 #![allow(unsafe_code)]
 
-use crate::rtc_core::{BridgeCore, ChannelEvents, Receivers};
-use crate::rtc_wire::{FromPage, ToPage, WireChannel, WireDescription, WireIceServer, WireRole};
+use crate::rtc_core::{Answer, BridgeCore, ChannelEvents, Receivers};
+use crate::rtc_wire::{FromPage, ToPage, WireChannel, WireIceServer, WireRole};
 use citadel_sdk::prelude::{RtcChannel, RtcChannelEvent, RtcHost, RtcPeer, RtcPeerSpec, RtcRole};
 use std::cell::RefCell;
 use std::io;
 use std::rc::Rc;
+use std::task::{Context, Poll};
 use std::time::Duration;
 use wasm_bindgen::prelude::*;
 use wasm_bindgen::JsCast;
@@ -85,11 +86,11 @@ impl Bridge {
             .deliver(peer, channel, RtcChannelEvent::Message(bytes))
     }
 
-    async fn ask(&self, make: impl FnOnce(u32) -> ToPage) -> io::Result<Option<WireDescription>> {
+    async fn ask(&self, make: impl FnOnce(u32) -> ToPage) -> io::Result<Answer> {
         let (request, reply) = self.core.borrow_mut().request(make);
         self.post(&request);
         match citadel_io::time::timeout(PAGE_REPLY_TIMEOUT, reply).await {
-            Ok(Ok(Ok(description))) => Ok(description),
+            Ok(Ok(Ok(answer))) => Ok(answer),
             Ok(Ok(Err(reason))) => Err(io::Error::other(reason)),
             Ok(Err(_)) => Err(io::Error::other("the WebRTC bridge dropped the request")),
             Err(_) => Err(io::Error::new(
@@ -132,6 +133,16 @@ impl PortRtcHost {
 
 impl RtcHost for PortRtcHost {
     fn create_peer(&self, spec: RtcPeerSpec) -> io::Result<Box<dyn RtcPeer>> {
+        self.create(spec, false)
+    }
+
+    fn create_relay_only_peer(&self, spec: RtcPeerSpec) -> io::Result<Box<dyn RtcPeer>> {
+        self.create(spec, true)
+    }
+}
+
+impl PortRtcHost {
+    fn create(&self, spec: RtcPeerSpec, relay_only: bool) -> io::Result<Box<dyn RtcPeer>> {
         let (peer, receivers) = self.bridge.core.borrow_mut().add_peer(spec.unreliable);
         self.bridge.post(&ToPage::Create {
             peer,
@@ -144,6 +155,7 @@ impl RtcHost for PortRtcHost {
                     credential: s.credential,
                 })
                 .collect(),
+            relay_only,
             role: match spec.role {
                 RtcRole::Initiator => WireRole::Initiator,
                 RtcRole::Responder => WireRole::Responder,
@@ -174,10 +186,7 @@ impl Drop for PeerGuard {
 }
 
 impl PeerGuard {
-    pub(crate) async fn ask(
-        &self,
-        make: impl FnOnce(u32) -> ToPage,
-    ) -> io::Result<Option<WireDescription>> {
+    pub(crate) async fn ask(&self, make: impl FnOnce(u32) -> ToPage) -> io::Result<Answer> {
         self.bridge.ask(make).await
     }
 
@@ -203,6 +212,19 @@ impl PeerGuard {
                     .post_message_with_transferable(&message, &transfer)
             })
             .map_err(|e| io::Error::new(io::ErrorKind::BrokenPipe, format!("{e:?}")))
+    }
+
+    /// Counts a datagram the page was given; see [`FromPage::Sent`].
+    pub(crate) fn gave_datagram(&self) {
+        self.bridge.core.borrow_mut().room.sent(self.peer);
+    }
+
+    pub(crate) fn poll_room(&self, cx: &mut Context<'_>) -> Poll<()> {
+        self.bridge
+            .core
+            .borrow_mut()
+            .room
+            .poll(self.peer, cx.waker())
     }
 }
 

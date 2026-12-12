@@ -2,15 +2,17 @@
 //! `RtcChannelSender` (see `rtc_bridge.rs`).
 
 use crate::rtc_bridge::{channel, PeerGuard, PeerReceivers};
-use crate::rtc_wire::{ToPage, WireCandidate, WireChannel, WireDescription};
+use crate::rtc_wire::{ToPage, WireCandidate, WireChannel, WireDescription, WireRoute};
 use citadel_sdk::prelude::{
-    IceCandidateData, RtcChannel, RtcChannelKind, RtcChannelSender, RtcPeer, SessionDescription,
+    IceCandidateData, RtcChannel, RtcChannelKind, RtcChannelSender, RtcPeer, RtcRoute,
+    SessionDescription,
 };
 use futures::future::LocalBoxFuture;
 use futures::FutureExt;
 use std::cell::{Cell, RefCell};
 use std::io;
 use std::rc::Rc;
+use std::task::{Context, Poll};
 
 pub(crate) struct PortPeer {
     guard: Rc<PeerGuard>,
@@ -30,8 +32,9 @@ impl PortPeer {
         make: impl FnOnce(u32, u32) -> ToPage,
     ) -> io::Result<SessionDescription> {
         let peer = self.guard.peer;
-        let description: Option<WireDescription> = self.guard.ask(|id| make(id, peer)).await?;
-        description
+        let answer = self.guard.ask(|id| make(id, peer)).await?;
+        answer
+            .description
             .map(from_wire)
             .ok_or_else(|| io::Error::other("the page answered without a session description"))
     }
@@ -84,6 +87,19 @@ impl RtcPeer for PortPeer {
     fn open_channel(&self, kind: RtcChannelKind) -> LocalBoxFuture<'_, io::Result<RtcChannel>> {
         self.open(kind).boxed_local()
     }
+
+    fn route(&self) -> LocalBoxFuture<'_, io::Result<RtcRoute>> {
+        let peer = self.guard.peer;
+        async move {
+            match self.guard.ask(|id| ToPage::Route { id, peer }).await?.route {
+                Some(WireRoute::Direct) => Ok(RtcRoute::Direct),
+                Some(WireRoute::Relayed) => Ok(RtcRoute::Relayed { both: false }),
+                Some(WireRoute::RelayedBoth) => Ok(RtcRoute::Relayed { both: true }),
+                None => Err(io::Error::other("the page answered without a route")),
+            }
+        }
+        .boxed_local()
+    }
 }
 
 /// Sends on one bridged channel; holds the peer open while it lives.
@@ -108,7 +124,18 @@ impl RtcChannelSender for PortChannelSender {
         if self.closed.get() {
             return Err(io::Error::new(io::ErrorKind::BrokenPipe, "channel closed"));
         }
-        self.guard.send(self.channel, bytes)
+        self.guard.send(self.channel, bytes)?;
+        if self.channel == WireChannel::Unreliable {
+            self.guard.gave_datagram();
+        }
+        Ok(())
+    }
+
+    fn poll_ready(&self, cx: &mut Context<'_>) -> Poll<()> {
+        match self.channel {
+            WireChannel::Reliable => Poll::Ready(()),
+            WireChannel::Unreliable => self.guard.poll_room(cx),
+        }
     }
 
     fn close(&self) {

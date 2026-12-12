@@ -18,6 +18,7 @@ import type { KeptMessagesStep } from "./KeptMessagesStep";
 import type { LeaseIntent } from "./LeaseIntent";
 import type { LinkPreview } from "./LinkPreview";
 import type { MailboxPosition } from "./MailboxPosition";
+import type { MediaDelivery } from "./MediaDelivery";
 import type { MessagePatch } from "./MessagePatch";
 import type { MessageType } from "./MessageType";
 import type { PeerTurnConfig } from "./PeerTurnConfig";
@@ -140,7 +141,12 @@ timestamp: number,
 /**
  * Bit 0 = keyframe, bit 1 = discardable under congestion.
  */
-flags: number, payload: Uint8Array, } } | { "MediaClose": { request_id: string, cid: bigint, peer_cid: bigint, } } | { "Deregister": { request_id: string, cid: bigint, } } | { "SendFile": { request_id: string, 
+flags: number, payload: Uint8Array, 
+/**
+ * None from a window that cannot be told of dropped frames: its receiver is left to
+ * notice that some are missing, and to ask for a keyframe.
+ */
+delivery: MediaDelivery | null, } } | { "MediaClose": { request_id: string, cid: bigint, peer_cid: bigint, } } | { "Deregister": { request_id: string, cid: bigint, } } | { "SendFile": { request_id: string, 
 /**
  * File source - either a direct path or a reference to a PickFile result.
  * Use FileSource::Path for direct file paths, or FileSource::PickFileRef

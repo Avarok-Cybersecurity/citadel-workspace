@@ -39,7 +39,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         CertVerification::SelfSignedAccepted,
     )
     .await?
-    .with_supervisor(AGENT_SUPERVISOR);
+    .with_supervisor(AGENT_SUPERVISOR)
+    .with_stop_on_signal();
     let mut builder = NodeBuilder::default();
     let backend = BackendType::Filesystem(dir.join("accounts").to_string_lossy().into_owned());
     citadel_internal_service::agent_node::configure(
@@ -53,6 +54,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     )
     .await?;
     println!("e2e agent on ws://{bind}, data in {}", dir.display());
-    builder.build(service)?.await?;
+    // A stop (SIGTERM, ctrl-c, an update) ends the node; its TURN allocations are released first.
+    let node = builder.build(service)?;
+    citadel_internal_service::stop::run_and_release(async move { node.await.map(drop) }).await?;
     Ok(())
 }

@@ -109,7 +109,7 @@ regex = "1"
 # an address change without a per-OS shim of our own.
 if-watch = { version = "3.2.2", features = ["tokio"] }
 citadel_sdk = { workspace = true, features=["std", "filesystem", "multi-threaded"] }
-tokio = { workspace = true, features = ["net", "rt", "macros", "time", "fs", "process", "io-util"] }
+tokio = { workspace = true, features = ["net", "rt", "macros", "time", "fs", "process", "io-util", "signal"] }
 # The agent's updater (src/updater): the GitHub release check and downloads, over rustls with
 # the ring provider already in the tree and Mozilla's roots (no platform store to differ by host).
 # Native only: an in-page agent is updated by the web deploy that serves it.

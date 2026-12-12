@@ -185,6 +185,7 @@ pub async fn media_datagram_crosses(agents: &mut [PeerReturnHandle]) {
             timestamp: attempt,
             flags: 1,
             payload: payload.clone(),
+            delivery: None,
         })
         .unwrap();
         match tokio::time::timeout(Duration::from_millis(200), rx_b.recv()).await {

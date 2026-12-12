@@ -25,16 +25,19 @@ pub(crate) mod lane;
 pub(crate) mod pump;
 #[cfg(test)]
 mod tests;
+mod outbound;
+mod send_queue;
 mod udp_state;
 
 pub use lane::{media_lane, MediaLaneRx, MediaLaneTx, MEDIA_LANE_CAPACITY};
+pub use outbound::{FragmentSink, MediaOutbound, Outgoing};
+pub use send_queue::Pushed;
 pub use udp_state::UdpState;
 
-use bytes::BytesMut;
 use citadel_internal_service_types::InternalServiceResponse;
-use citadel_sdk::citadel_media::{FrameFlags, MediaConfig, Packetizer, TrackId, TrackKind};
+use citadel_sdk::citadel_media::MediaConfig;
 use citadel_sdk::logging::info;
-use citadel_sdk::prelude::{NetworkError, OutboundUdpSender, PeerChannelRecvHalf, SecBuffer};
+use citadel_sdk::prelude::{PeerChannelRecvHalf, SecBuffer};
 use futures::Stream;
 use parking_lot::Mutex;
 use std::sync::Arc;
@@ -72,86 +75,14 @@ pub(crate) const MEDIA_CONFIG: MediaConfig = MediaConfig {
 /// Largest encoded frame a client may submit; advertised in MediaSessionOpened.
 pub const MAX_FRAME_BYTES: u32 = MEDIA_CONFIG.max_frame_bytes as u32;
 
-/// Destination for packetized fragments. Abstracted so the outbound path can be
-/// exercised in tests without constructing the SDK's UDP subsystem (SBIO).
-pub trait FragmentSink: Send + 'static {
-    fn send(&self, fragment: BytesMut) -> Result<(), NetworkError>;
-}
-
-impl FragmentSink for OutboundUdpSender {
-    fn send(&self, fragment: BytesMut) -> Result<(), NetworkError> {
-        self.unbounded_send(fragment)
-    }
-}
-
-/// The outbound half of a call: packetizer state plus the UDP send half.
-///
-/// Held behind its own mutex (see [`MediaSession::outbound`]) so that per-frame
-/// sends contend only with each other, not with every handler that touches the
-/// global connection map.
-pub struct MediaOutbound<K: FragmentSink> {
-    packetizer: Packetizer,
-    sink: K,
-}
-
-impl<K: FragmentSink> MediaOutbound<K> {
-    /// Later frames go out on `sink`. The packetizer's sequence numbers carry on, so the
-    /// receiver sees one unbroken stream across the change of transport.
-    pub fn replace_sink(&mut self, sink: K) {
-        self.sink = sink;
-    }
-
-    /// Built before any transport half is committed, so a config rejection
-    /// cannot strand the peer's only UDP channel.
-    pub fn new(sink: K) -> Result<Self, NetworkError> {
-        let packetizer = Packetizer::new(MEDIA_CONFIG)
-            .map_err(|e| NetworkError::msg(format!("invalid media config: {e:?}")))?;
-        Ok(Self { packetizer, sink })
-    }
-
-    /// Fragment one encoded frame and put it on the wire.
-    pub fn send_frame(
-        &mut self,
-        track: u8,
-        kind: u8,
-        timestamp: u32,
-        flags: u8,
-        payload: Vec<u8>,
-    ) -> Result<(), NetworkError> {
-        let fragments = self
-            .packetizer
-            .packetize(
-                TrackId(track),
-                track_kind(kind),
-                timestamp,
-                // from_bits, not a truncating variant: reserved bits set by a
-                // client mean the sender is speaking a dialect we do not know,
-                // and silently masking them off would hide that.
-                FrameFlags::from_bits(flags)
-                    .map_err(|e| NetworkError::msg(format!("invalid frame flags: {e:?}")))?,
-                payload.into(),
-            )
-            .map_err(|e| NetworkError::msg(format!("could not packetize frame: {e:?}")))?;
-
-        for fragment in fragments {
-            let mut buf = BytesMut::new();
-            fragment.write_into(&mut buf);
-            self.sink.send(buf)?;
-        }
-        Ok(())
-    }
-}
-
 /// The concrete session type stored on a live peer connection.
-pub type PeerMediaSession<R> = MediaSession<PeerChannelRecvHalf<R>, OutboundUdpSender>;
+pub type PeerMediaSession<R> = MediaSession<PeerChannelRecvHalf<R>>;
 
 /// A live media session with one peer.
 ///
-/// Boxed where stored because it carries the packetizer's per-track sequence
-/// table — over a kilobyte — and peer entries exist whether or not there is
-/// ever a call.
-pub struct MediaSession<S, K: FragmentSink> {
-    outbound: Arc<Mutex<MediaOutbound<K>>>,
+/// Boxed where stored: peer entries exist whether or not there is ever a call.
+pub struct MediaSession<S> {
+    outbound: Arc<Mutex<MediaOutbound>>,
     /// The localhost client that opened the call. A MediaOpen from a different
     /// uuid means the browser reconnected; the old session can no longer
     /// deliver inbound frames and must be rebuilt, not confirmed.
@@ -163,16 +94,15 @@ pub struct MediaSession<S, K: FragmentSink> {
     media_lane: MediaLaneTx,
 }
 
-impl<S, K> MediaSession<S, K>
+impl<S> MediaSession<S>
 where
     S: Stream<Item = SecBuffer> + Unpin + Send + 'static,
-    K: FragmentSink,
 {
     /// Start pumping inbound media. Synchronous by design: with the halves in
     /// hand there is nothing to wait for, so callers can run this under the
     /// connection map lock and rule out open/close races entirely.
     pub fn start(
-        outbound: MediaOutbound<K>,
+        outbound: MediaOutbound,
         udp_rx: S,
         cid: u64,
         peer_cid: u64,
@@ -204,7 +134,7 @@ where
     /// it. Outbound frames use `sink` from the next one on, and the inbound pump restarts
     /// on `udp_rx`. The old pump's receive half is dropped with it, which is right: the
     /// channel it belonged to ended with its route.
-    pub fn rebind_transport(&mut self, sink: K, udp_rx: S, cid: u64, peer_cid: u64) {
+    pub fn rebind_transport(&mut self, sink: impl FragmentSink, udp_rx: S, cid: u64, peer_cid: u64) {
         if let Some(old) = self.pump.take() {
             old.abort();
         }
@@ -236,7 +166,7 @@ where
 
     /// Shared handle for per-frame sends, so senders never touch the global map
     /// write lock at frame rate.
-    pub fn outbound(&self) -> Arc<Mutex<MediaOutbound<K>>> {
+    pub fn outbound(&self) -> Arc<Mutex<MediaOutbound>> {
         self.outbound.clone()
     }
 
@@ -255,21 +185,10 @@ where
 /// Last-resort cleanup when a session is dropped without `close()` — i.e. the
 /// whole peer entry is going away. Aborting drops the receive half inside the
 /// task, which correctly tears down the UDP path along with the connection.
-impl<S, K: FragmentSink> Drop for MediaSession<S, K> {
+impl<S> Drop for MediaSession<S> {
     fn drop(&mut self) {
         if let Some(pump) = self.pump.take() {
             pump.abort();
         }
-    }
-}
-
-fn track_kind(kind: u8) -> TrackKind {
-    // Anything that is not explicitly video is treated as audio, because audio is
-    // the stream a call cannot do without — mislabelling video as audio degrades
-    // one tile, the reverse would silence the call.
-    if kind == TrackKind::Video as u8 {
-        TrackKind::Video
-    } else {
-        TrackKind::Audio
     }
 }

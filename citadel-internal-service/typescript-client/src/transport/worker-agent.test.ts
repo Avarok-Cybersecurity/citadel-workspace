@@ -297,12 +297,12 @@ describe('worker agent transport', () => {
         const replies: unknown[] = [];
         start.rtc_port.on('message', (m: unknown) => replies.push(m));
         open.push(start.rtc_port);
-        start.rtc_port.postMessage({ op: 'create', peer: 1, role: 'initiator', unreliable: false, ice_servers: [] });
+        start.rtc_port.postMessage({ op: 'create', peer: 1, role: 'initiator', unreliable: false, relay_only: false, ice_servers: [] });
         start.rtc_port.postMessage({ op: 'offer', id: 1, peer: 1 });
         agent.postMessage({ kind: 'ready' });
         await connecting;
         await until('the reply', () => replies.length > 0);
         assert.deepEqual(made, ['pc']);
-        assert.deepEqual(replies, [{ kind: 'reply', id: 1, error: 'this page cannot create a peer connection: Error: no RTCPeerConnection here', description: null }]);
+        assert.deepEqual(replies, [{ kind: 'reply', id: 1, error: 'this page cannot create a peer connection: Error: no RTCPeerConnection here', description: null, route: null }]);
     });
 });

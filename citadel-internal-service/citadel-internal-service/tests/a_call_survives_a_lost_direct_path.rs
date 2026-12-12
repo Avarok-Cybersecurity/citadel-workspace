@@ -73,6 +73,7 @@ async fn a_frame_crosses(a: &mut Window, b: &mut Window, mark: u8, within: Durat
             timestamp: attempt,
             flags: 1,
             payload: vec![mark; 900],
+            delivery: None,
         };
         if common::send(&mut a.sink, frame).await.is_err() {
             return false;

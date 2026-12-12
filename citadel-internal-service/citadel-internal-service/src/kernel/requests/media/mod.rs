@@ -14,13 +14,13 @@ mod path_gate;
 
 pub use open::handle_open;
 
-use crate::kernel::media::{self, PeerMediaSession, UdpState};
+use crate::kernel::media::{self, Outgoing, PeerMediaSession, Pushed, UdpState};
 use crate::kernel::requests::HandledRequestResult;
 use crate::kernel::CitadelWorkspaceService;
 use citadel_internal_service_connector::io_interface::IOInterface;
 use citadel_internal_service_types::{
-    InternalServiceRequest, InternalServiceResponse, MediaSessionClosed, MediaSessionFailed,
-    MediaSessionOpened,
+    InternalServiceRequest, InternalServiceResponse, MediaFramesDroppedNotification, MediaRefusal,
+    MediaSessionClosed, MediaSessionFailed, MediaSessionOpened,
 };
 use citadel_sdk::logging::info;
 use citadel_sdk::prelude::{PeerChannelRecvHalf, Ratchet};
@@ -32,10 +32,21 @@ pub(crate) fn failed(
     request_id: Uuid,
     message: String,
 ) -> InternalServiceResponse {
+    refused(cid, peer_cid, request_id, message, None)
+}
+
+fn refused(
+    cid: u64,
+    peer_cid: u64,
+    request_id: Uuid,
+    message: String,
+    refusal: Option<MediaRefusal>,
+) -> InternalServiceResponse {
     InternalServiceResponse::MediaSessionFailed(MediaSessionFailed {
         cid,
         peer_cid,
         message,
+        refusal,
         request_id: Some(request_id),
     })
 }
@@ -64,6 +75,7 @@ pub async fn handle_send<T: IOInterface, R: Ratchet>(
         timestamp,
         flags,
         payload,
+        delivery,
     } = request
     else {
         unreachable!("Should never happen if programmed properly")
@@ -113,14 +125,30 @@ pub async fn handle_send<T: IOInterface, R: Ratchet>(
         }
     };
 
-    let result = outbound
-        .lock()
-        .send_frame(track, kind, timestamp, flags, payload);
+    let result = outbound.lock().send_frame(Outgoing {
+        track,
+        kind,
+        timestamp,
+        flags,
+        payload,
+        delivery,
+    });
     match result {
+        Ok(Pushed::Dropped) => Some(HandledRequestResult {
+            response: InternalServiceResponse::MediaFramesDroppedNotification(
+                MediaFramesDroppedNotification {
+                    cid,
+                    peer_cid,
+                    track,
+                    request_id: None,
+                },
+            ),
+            uuid,
+        }),
         // Frames are fire-and-forget: acknowledging every one would put a
         // response on the wire per frame — tens per second per track — for
-        // information the sender cannot act on. Only failures are reported.
-        Ok(()) => None,
+        // information the sender cannot act on. Only failures and drops are reported.
+        Ok(Pushed::Queued | Pushed::Skipped) => None,
         Err(e) => Some(HandledRequestResult {
             response: failed(cid, peer_cid, request_id, e.to_string()),
             uuid,
@@ -170,6 +198,7 @@ pub async fn handle_close<T: IOInterface, R: Ratchet>(
                     // before committing.
                     peer.media_generation += 1;
                     peer.media_pending_owner = None;
+                    peer.media_hold = None;
                     Close::Took(peer.media.take())
                 } else {
                     Close::NotYours

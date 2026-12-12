@@ -164,6 +164,8 @@ pub struct CitadelWorkspaceService<T, R: Ratchet> {
     /// How the agent keeps each hosted account's links alive (kernel/supervisor); `None`
     /// is a service that does not supervise, and so does not declare `supervises_p2p`.
     pub(crate) supervisor: Option<supervisor::SupervisorPolicy>,
+    /// Whether SIGTERM, ctrl-c or an update shut the node down (`with_stop_on_signal`).
+    pub(crate) stop_on_signal: bool,
     pub(crate) supervisors: Arc<supervisor::Supervisors>,
     /// The host's word that the network may have changed, for a host with no OS watch
     /// (`with_network_hints`); `None` watches the OS.
@@ -240,6 +242,18 @@ pub struct CitadelWorkspaceService<T, R: Ratchet> {
     io: Arc<RwLock<Option<T>>>,
 }
 
+/// Resolves when the process is asked to stop (crate::stop); never in the browser, which has no
+/// process to stop.
+async fn stop_requested(enabled: bool) -> &'static str {
+    #[cfg(not(target_arch = "wasm32"))]
+    return crate::stop::requested(enabled).await;
+    #[cfg(target_arch = "wasm32")]
+    {
+        let _ = enabled;
+        std::future::pending().await
+    }
+}
+
 impl<T, R: Ratchet> Clone for CitadelWorkspaceService<T, R> {
     fn clone(&self) -> Self {
         CitadelWorkspaceService {
@@ -256,6 +270,7 @@ impl<T, R: Ratchet> Clone for CitadelWorkspaceService<T, R> {
             signed_out: self.signed_out.clone(),
             ilm_hosts: self.ilm_hosts.clone(),
             supervisor: self.supervisor,
+            stop_on_signal: self.stop_on_signal,
             supervisors: self.supervisors.clone(),
             network_hints: self.network_hints.clone(),
             peer_paths: self.peer_paths.clone(),
@@ -326,6 +341,7 @@ impl<T: IOInterface, R: Ratchet> CitadelWorkspaceService<T, R> {
             signed_out: Default::default(),
             ilm_hosts: Arc::new(ilm::IlmRegistry::new(ilm::AGENT_PACING)),
             supervisor: None,
+            stop_on_signal: false,
             supervisors: Default::default(),
             network_hints: None,
             peer_paths: Default::default(),
@@ -368,6 +384,15 @@ impl<T: IOInterface, R: Ratchet> CitadelWorkspaceService<T, R> {
     /// binary states its policy; a service that never calls this supervises nothing.
     pub fn with_supervisor(mut self, policy: supervisor::SupervisorPolicy) -> Self {
         self.supervisor = Some(policy);
+        self
+    }
+
+    /// Shut the node down on SIGTERM, ctrl-c or an update, so its sessions end and their TURN
+    /// allocations are released (crate::stop). The agent binaries ask for it; a service that
+    /// never calls this leaves signals to its host.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn with_stop_on_signal(mut self) -> Self {
+        self.stop_on_signal = true;
         self
     }
 
@@ -705,6 +730,9 @@ pub struct PeerConnection<R: Ratchet> {
     /// per peer whether or not there is ever a call. Inline, every peer paid for
     /// a call almost none of them make.
     pub media: Option<Box<PeerMediaSession<R>>>,
+    /// Keeps the peer's TURN route from being released as idle while a call is on: the SDK's
+    /// idle rule counts messages and files, not a call's datagrams (`PathControl::hold`).
+    pub media_hold: Option<PathHold>,
     /// Bumped by every media close/teardown. An open that had to await captures
     /// this first and refuses to install its session if the value moved, so a
     /// close landing mid-open wins instead of leaving a zombie session.
@@ -846,6 +874,7 @@ impl<R: Ratchet> Connection<R> {
                     subscribers: self.subscribers.clone(),
                     udp: UdpState::from_optional_channel(udp_rx),
                     media: None,
+                    media_hold: None,
                     media_generation: 0,
                     media_pending_owner: None,
                 });
@@ -1010,6 +1039,7 @@ impl<T: IOInterface + Sync, R: Ratchet> NetKernel<R> for CitadelWorkspaceService
                     server_connection_map.clone(),
                     self.orphan_sessions.clone(),
                     self.client_capabilities.clone(),
+                    self.supervisors.clone(),
                     self.supervises_p2p(),
                     self.telemetry
                         .as_ref()
@@ -1087,6 +1117,7 @@ impl<T: IOInterface + Sync, R: Ratchet> NetKernel<R> for CitadelWorkspaceService
             () = sweeper => Ok(()),
             () = updates::run(self.clone()) => Ok(()),
             () = crate::telemetry::uplink::run(self.clone()) => Ok(()),
+            _ = stop_requested(self.stop_on_signal) => Ok(()),
         };
 
         warn!(target: "citadel", "Shutting down service because a critical task finished. {res:?}");

@@ -195,6 +195,7 @@ pub(crate) async fn run() -> Result<(), Box<dyn Error>> {
         .await?
     }
     .with_supervisor(AGENT_SUPERVISOR)
+    .with_stop_on_signal()
     .with_telemetry(telemetry_uplink)
     .with_app_net(
         app_net,
@@ -235,7 +236,9 @@ pub(crate) async fn run() -> Result<(), Box<dyn Error>> {
     let service = notice_token::applied(service);
     #[cfg(feature = "self-update")]
     let service = update_setup::applied(service, opts.bind)?;
-    builder.build(service)?.await?;
+    // A stop (SIGTERM, ctrl-c, an update) ends the node; its TURN allocations are released first.
+    let node = builder.build(service)?;
+    citadel_internal_service::stop::run_and_release(async move { node.await.map(drop) }).await?;
 
     Ok(())
 }
