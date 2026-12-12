@@ -65,8 +65,12 @@ const rowsAreSeparated = (scenario, expected) => async ({ page, url }) => {
   await rows.first().waitFor({ state: 'visible' });
   const count = await rows.count();
   assert.equal(count, expected, `the scenario renders ${expected} message rows`);
-  const boxes = [];
-  for (let i = 0; i < count; i += 1) boxes.push(await rows.nth(i).boundingBox());
+  // In one snapshot: the list's opening scroll lands a few ms after the rows (48 px at 390, UI queue
+  // run 48983095992), and rows measured one call apart straddled it as a -34 px "gap".
+  const boxes = await rows.evaluateAll((els) => els.map((el) => {
+    const r = el.getBoundingClientRect();
+    return { y: r.y, height: r.height };
+  }));
   for (let i = 1; i < count; i += 1) {
     const gap = boxes[i].y - (boxes[i - 1].y + boxes[i - 1].height);
     assert.ok(gap >= MIN_ROW_GAP, `row ${i} sits ${gap}px under row ${i - 1} (needs ${MIN_ROW_GAP})`);
