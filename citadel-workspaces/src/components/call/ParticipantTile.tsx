@@ -60,7 +60,7 @@ export function ParticipantTile({ participant, stream, isSelf, quality = 'good' 
       // for a sentinel rather than a name for a thing.
       data-testid={isSelf ? 'participant-tile-self' : `participant-tile-${participant.cid.toString()}`}
       className={cn(
-        'relative aspect-video overflow-hidden rounded-md border border-border bg-surface',
+        'relative aspect-video overflow-hidden rounded-md border border-border bg-surface [container-type:inline-size]',
         'transition-shadow duration-150',
         // Ring, not a border swap: a border would reflow the grid every time
         // someone starts talking.
@@ -87,9 +87,15 @@ export function ParticipantTile({ participant, stream, isSelf, quality = 'good' 
         />
       ) : (
         <div className="absolute inset-0 flex flex-col items-center justify-center gap-2">
-          <MemberAvatar username={participant.username} name={name} className="h-16 w-16 text-lg" />
+          <MemberAvatar
+            username={participant.username}
+            name={name}
+            // A phone's tile is too short for the avatar and the notice between the badge and the
+            // name plate; there the notice alone stands where the picture was, and the plate names them.
+            className={cn('h-16 w-16 text-lg', pausedForLink && '[@container(max-width:287px)]:hidden')}
+          />
           {pausedForLink && (
-            <span className="text-xs text-muted-foreground" data-testid="participant-video-paused">
+            <span className="px-2 text-center text-xs text-muted-foreground" data-testid="participant-video-paused">
               Video paused: weak connection
             </span>
           )}
