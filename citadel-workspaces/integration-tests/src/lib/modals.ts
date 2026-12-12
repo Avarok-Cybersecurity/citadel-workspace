@@ -25,14 +25,24 @@ import { UxIssueTracker } from './ux-tracker.js';
 
 
 /**
+ * What closeAnyModals treats as something over the page: a dialog, a raw overlay, or an open menu or
+ * list. Not every `[data-state="open"]`: an expanded accordion or collapsible carries it too, and is
+ * part of the page. "Your role and permissions" opens its workspace accordion, so the old selector
+ * pressed Escape five times at a 640x654 accordion on the settings page (test:permissions, CI run
+ * 48907270061) and could never close it. Visible matches only, so a hidden one earlier in the
+ * document cannot mask a real dialog after it.
+ */
+const OVER_THE_PAGE: string =
+  '.bg-black\\/60, [role="dialog"], [role="alertdialog"], [data-state="open"]:is([role="menu"], [role="listbox"])';
+
+/**
  * Close any open modals by clicking Cancel/Close buttons or pressing Escape.
  * Handles both Radix Dialog modals (Escape works) and raw div overlays
  * like WorkspaceInitializationModal (need to click Cancel button).
  */
 export async function closeAnyModals(page: Page, maxAttempts = 5): Promise<void> {
   for (let i = 0; i < maxAttempts; i++) {
-    // Check for any visible modal overlay
-    const backdrop = page.locator('.bg-black\\/60, [data-state="open"], [role="dialog"]').first();
+    const backdrop = page.locator(OVER_THE_PAGE).filter({ visible: true }).first();
     if (!await backdrop.isVisible().catch(() => false)) {
       break; // No modal visible
     }

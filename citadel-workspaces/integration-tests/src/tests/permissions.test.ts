@@ -26,6 +26,7 @@ import {
   settingsSection,
   leaveSettings,
 } from '../lib/index.js';
+import { openSpaceMenu } from '../lib/space-menu.js';
 import { config } from '../lib/config.js';
 import { isVisibleWithin } from '../lib/index.js';
 
@@ -268,17 +269,25 @@ async function statusIndicatorsCorrect(page: Page): Promise<boolean> {
 }
 
 /**
- * Check if Edit button exists on the office/room page
+ * Is "Edit" offered on the space's page, and offered to this user (the workspace's Owner)?
+ *
+ * It is a row of the space header's one "⋯" menu now (OfficeLayout, `office-edit-content`), not a
+ * button in the header: `button:has-text("Edit")` matched nothing. A row the user may not use is
+ * drawn with aria-disabled and its reason, so an enabled row is the permission, not just the control.
  */
 async function editButtonExists(page: Page): Promise<boolean> {
-  // Settings is a page: go back to the space it was opened from, where the header is.
-  await closeAnyModals(page);
+  // Settings is a page, not a pop-up: leave it for the space it was opened from, where the header is.
   if (await page.getByTestId('settings-page').isVisible()) await leaveSettings(page);
-  await sleep(500);
-
-  // Look for Edit button in the office header
-  const editButton = page.locator('button:has-text("Edit")').first();
-  return await isVisibleWithin(editButton, 3000);
+  await closeAnyModals(page);
+  if (!(await isVisibleWithin(page.getByTestId('office-more').first(), 10_000))) {
+    console.log('  The space header\'s "⋯" menu is not on the page');
+    return false;
+  }
+  await openSpaceMenu(page);
+  const edit = page.getByTestId('office-edit-content').first();
+  const offered = await isVisibleWithin(edit, 5_000) && (await edit.getAttribute('aria-disabled')) !== 'true';
+  await page.keyboard.press('Escape');
+  return offered;
 }
 
 /**
