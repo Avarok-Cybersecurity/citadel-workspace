@@ -30,7 +30,7 @@ const NOTHING = () => {};
 function Beside() {
   const surfaces = usePlaceSurfaces(INSTALLS, NO_CHOICES);
   const list = deriveTabList({ chatEnabled: true, node: { kind: 'absent' }, workspace: { kind: 'absent' } });
-  const model = { list, tabs: shownTabs(list.tabs, INSTALLS_UNKNOWN), active: 'content', select: NOTHING, canConfigure: false, canSetDefault: false, busy: false, change: async () => true };
+  const model = { list, tabs: shownTabs(list.tabs, INSTALLS_UNKNOWN), active: /** @type {const} */ ('content'), select: NOTHING, canConfigure: false, canSetDefault: false, busy: false, change: async () => true };
   const body = <div className="p-[16px]" data-testid="node-bar-body">The page.</div>;
   return (
     <>

@@ -38,7 +38,7 @@ describe('social answers are read exactly', () => {
   });
 
   it('leaves out a record it cannot read and keeps the rest of the list', () => {
-    const later = { ...ASK, id: 'k2', added_later: true };
+    const later: Record<string, unknown> = { ...ASK, id: 'k2', added_later: true };
     expect(readSocialAnswer({ InstallAsks: { mine: [later, ASK], to_answer: [] } })).toEqual({ kind: 'install-asks', mine: [READ], toAnswer: [] });
     expect(readSocialAnswer({ Ratings: { ratings: [{ ...RATING, count: -1 }, RATING] } })).toEqual({ kind: 'ratings', ratings: [RATING] });
     expect(readSocialAnswer({ Reviews: { app_id: 'dev.poll', rating: RATING, reviews: [{ ...REVIEW, stars: 0 }, REVIEW], may_review: true } }))
@@ -47,13 +47,13 @@ describe('social answers are read exactly', () => {
   });
 
   it('keeps a capability this version does not know as unknown, not a failed ask', () => {
-    const ask = { ...ASK, capabilities: ['files.write', 'teleport.anywhere'] };
+    const ask: Record<string, unknown> = { ...ASK, capabilities: ['files.write', 'teleport.anywhere'] };
     expect(readSocialAnswer({ AskAnswered: { ask } })).toEqual({ kind: 'ask-answered', ask: { ...ASK, capabilities: ['files.write'], unknownCapabilities: ['teleport.anywhere'] } });
   });
 
   it('knows the refusals an ask can meet', () => {
     expect(readAppsAnswer({ Refused: 'NobodyCanApprove' })).toEqual({ kind: 'refused', refusal: 'NobodyCanApprove' });
-    const answered = { Declined: { by: 'mara', at_ms: 1n } };
+    const answered: Record<string, unknown> = { Declined: { by: 'mara', at_ms: 1n } };
     expect(readAppsAnswer({ Refused: { AlreadyAnswered: answered } })).toEqual({ kind: 'refused', refusal: { AlreadyAnswered: answered } });
     expect(readAppsAnswer({ Refused: { AlreadyAnswered: 'Maybe' } })).toEqual({ kind: 'malformed' });
   });

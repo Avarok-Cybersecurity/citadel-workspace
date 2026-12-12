@@ -37,7 +37,7 @@ export class FakeAsks {
     if ('AskToInstall' in request) {
       const { listing, scope, note } = request.AskToInstall;
       const appId: string | null = appOf(listing);
-      const found = appId === null ? null : find(appId);
+      const found: ReturnType<Find> = appId === null ? null : find(appId);
       if (found === null) return { Refused: 'Unavailable' };
       if ([...note.trim()].length > 500) return { Refused: { Limit: 'the note is too long' } };
       if (!mayAskFor(scope, w.me) || !found.manifest.scopes.includes(scopeKindOf(scope))) return { Refused: 'ScopeNotSupported' };

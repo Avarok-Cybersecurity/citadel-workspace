@@ -44,7 +44,7 @@ export default function AppStorePage(): JSX.Element | null {
   const fromNodeId: string | null = visit?.fromNodeId ?? null;
   const chat: ChatPlace | null = request.kind === 'chat' ? request.chat : null;
   const viewer: MarketplaceViewer | null = useMarketplaceViewer(fromNodeId, chat, server, authority);
-  const leave = useCallback((): void => {
+  const leave: () => void = useCallback((): void => {
     const back: string = visit?.returnTo ?? '/workspace';
     closeAppStore();
     void navigate(back);

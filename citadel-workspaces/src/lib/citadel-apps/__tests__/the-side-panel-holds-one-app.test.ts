@@ -16,7 +16,7 @@ const POLL: PlacedApp = app('poll', ['side_panel', 'node_tab']);
 
 describe('the side panel and the top bar', () => {
   it('take the apps keeping the surface on, one per app', () => {
-    const chosen = new Map<string, AppSurface[]>([['i-poll', ['node_tab']]]);
+    const chosen: Map<string, AppSurface[]> = new Map<string, AppSurface[]>([['i-poll', ['node_tab']]]);
     expect(onSurface([NOTES, TIMER, POLL, app('notes', ['side_panel'], 'again')], chosen, 'side_panel').map((a) => a.install.id)).toEqual(['i-notes']);
     expect(onSurface([NOTES, TIMER, POLL], chosen, 'top_bar').map((a) => a.manifest.id)).toEqual(['notes', 'timer']);
   });

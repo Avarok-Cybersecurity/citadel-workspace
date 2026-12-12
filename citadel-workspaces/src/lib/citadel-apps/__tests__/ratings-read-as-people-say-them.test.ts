@@ -5,9 +5,10 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import type { AppRating } from 'citadel-workspace-client-ts';
 import { averageOf, mayRemoveReview, ratingBadge, ratingLine, REVIEW_CHARS, reviewLength, starsLabel } from '../reviews-model';
 
-const rating = (count: number, total_stars: number) => ({ app_id: 'a', count, total_stars });
+const rating = (count: number, total_stars: number): AppRating => ({ app_id: 'a', count, total_stars });
 
 describe('ratings and reviews', () => {
   it('reads the average to one place, and says when nobody has rated it', () => {

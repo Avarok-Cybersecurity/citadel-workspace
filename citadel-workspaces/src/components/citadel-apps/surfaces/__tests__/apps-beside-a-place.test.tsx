@@ -4,10 +4,10 @@
  * closes; a top-bar button opens its app in the panel; on a phone the bar's buttons are "More
  * actions" rows instead. With nothing to hold, the place is drawn as it was.
  */
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, vi, type Mock } from 'vitest';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { useState, type ReactNode } from 'react';
-import type { AppInstall, AppSurface } from 'citadel-workspace-client-ts';
+import type { AppInstall, AppListing, AppSurface } from 'citadel-workspace-client-ts';
 import { FakeAppsKernel } from '@/test/apps-kernel-fake';
 import { rootZoneEnv } from '@/test/root-zone-env';
 import { cap, listingOf } from '@/test/app-manifests';
@@ -17,17 +17,17 @@ import { OfficeBarContext, type OfficeBar } from '@/components/office/office-hea
 import type { MoreAction } from '@/components/office/OfficeMoreMenu';
 import type { SurfaceChoices } from '@/lib/workspace-service/apps-surface-operations';
 import type { PlacedApp } from '@/lib/citadel-apps/place-surfaces';
-import { usePlaceSurfaces } from '../use-place-surfaces';
+import { usePlaceSurfaces, type PlaceSurfaces } from '../use-place-surfaces';
 import { PlaceWithPanel } from '../PlaceWithPanel';
 import { TopBarApps } from '../TopBarApps';
 
-const NOTES = listingOf({ id: 'com.acme.notes', name: 'Notes', capabilities: [cap('canvas')], scopes: ['workspace'], surfaces: ['side_panel', 'top_bar'] }, 'workspace');
-const TIMER = listingOf({ id: 'com.acme.timer', name: 'Timer', capabilities: [cap('canvas')], scopes: ['workspace'], surfaces: ['top_bar', 'node_tab'] }, 'workspace');
+const NOTES: AppListing = listingOf({ id: 'com.acme.notes', name: 'Notes', capabilities: [cap('canvas')], scopes: ['workspace'], surfaces: ['side_panel', 'top_bar'] }, 'workspace');
+const TIMER: AppListing = listingOf({ id: 'com.acme.timer', name: 'Timer', capabilities: [cap('canvas')], scopes: ['workspace'], surfaces: ['top_bar', 'node_tab'] }, 'workspace');
 const INSTALLS: AppInstall[] = [installOf('com.acme.notes', 'Workspace'), installOf('com.acme.timer', 'Workspace')];
 
 function Place({ chosen, rows }: { chosen: SurfaceChoices; rows: (actions: readonly MoreAction[]) => void }): JSX.Element {
   const [slot, setSlot] = useState<HTMLElement | null>(null);
-  const surfaces = usePlaceSurfaces(INSTALLS, chosen);
+  const surfaces: PlaceSurfaces = usePlaceSurfaces(INSTALLS, chosen);
   const bar: OfficeBar = { calls: null, setTabActions: () => undefined, apps: slot, setAppActions: rows };
   return (
     <OfficeBarContext.Provider value={bar}>
@@ -41,7 +41,7 @@ function Place({ chosen, rows }: { chosen: SurfaceChoices; rows: (actions: reado
 }
 
 function renderPlace(chosen: SurfaceChoices = new Map(), rows: (actions: readonly MoreAction[]) => void = vi.fn()): void {
-  const kernel = new FakeAppsKernel({ me: 'alice', visible: [NOTES, TIMER], hidden: [], installs: INSTALLS, permissions: new Set(), disabled: new Set() });
+  const kernel: FakeAppsKernel = new FakeAppsKernel({ me: 'alice', visible: [NOTES, TIMER], hidden: [], installs: INSTALLS, permissions: new Set(), disabled: new Set() });
   render(<AppZoneContext.Provider value={rootZoneEnv(kernel, 'alice')}><Place chosen={chosen} rows={rows} /></AppZoneContext.Provider>);
 }
 
@@ -75,7 +75,7 @@ describe('apps beside a place', () => {
   });
 
   it('gives "More actions" a phone-only row for each top-bar app', async () => {
-    const rows = vi.fn();
+    const rows: Mock = vi.fn();
     renderPlace(new Map(), rows);
     await waitFor(() => expect(rows).toHaveBeenLastCalledWith([
       expect.objectContaining({ label: 'Open Notes', phoneOnly: true }), expect.objectContaining({ label: 'Open Timer', phoneOnly: true }),

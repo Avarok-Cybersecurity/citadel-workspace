@@ -4,6 +4,7 @@
  * most here first, and a Citadel app featured, one not yet installed before one that is.
  */
 import { describe, expect, it } from 'vitest';
+import type { AppInstall } from 'citadel-workspace-client-ts';
 import { listedApps, type ListedApp } from '../../listing-model';
 import { listingOf, installOf, OTHER_KEY, PUBLISHER_KEY } from '@/test/app-manifests';
 import { distinctApps, featuredApp, filterApps, mostInstalledFirst, STORE_CATEGORIES, type StoreFilter } from '../catalogue-view';
@@ -35,7 +36,7 @@ describe('the store lists', () => {
   });
 
   it('puts what this workspace installs most first, then by name', () => {
-    const installs = [installOf('dev.poll', 'Workspace'), installOf('dev.poll', { SelfOnly: 'bob' }), installOf('dev.agenda', 'Workspace')];
+    const installs: AppInstall[] = [installOf('dev.poll', 'Workspace'), installOf('dev.poll', { SelfOnly: 'bob' }), installOf('dev.agenda', 'Workspace')];
     expect(ids(mostInstalledFirst(distinctApps(apps), installs))).toEqual(['global:dev.poll', 'global:dev.agenda', 'workspace:dev.lanes']);
     expect(ids(mostInstalledFirst(distinctApps(apps), []))).toEqual(['global:dev.agenda', 'workspace:dev.lanes', 'global:dev.poll']);
   });

@@ -4,7 +4,7 @@
  * install then shows every declared surface).
  */
 import { describe, expect, it } from 'vitest';
-import { readAppsAnswer } from '../apps-answer';
+import { readAppsAnswer, type AppsAnswer } from '../apps-answer';
 
 describe('surface choices', () => {
   it('reads each choice', () => {
@@ -13,7 +13,7 @@ describe('surface choices', () => {
   });
 
   it('drops an unknown surface, and a choice it cannot read, keeping the rest', () => {
-    const answer = readAppsAnswer({ SurfaceChoices: { choices: [
+    const answer: AppsAnswer = readAppsAnswer({ SurfaceChoices: { choices: [
       { install_id: 'i1', surfaces: ['hologram', 'side_panel'] },
       { install_id: 'i2', surfaces: ['hologram'] },
       { install_id: 'i3', surfaces: ['node_tab'], later: 1 },

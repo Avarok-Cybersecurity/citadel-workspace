@@ -23,7 +23,7 @@ export function useInstallAsks(transport: AppsTransport): AsksView {
     });
     return (): void => { live = false; };
   }, [transport, generation]);
-  const reload = useCallback((): void => setGeneration((g: number) => g + 1), []);
+  const reload: () => void = useCallback((): void => setGeneration((g: number) => g + 1), []);
   return { state, reload };
 }
 

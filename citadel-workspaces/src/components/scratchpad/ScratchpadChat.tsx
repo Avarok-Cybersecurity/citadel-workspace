@@ -77,6 +77,6 @@ const SESSION_ASKS: ScratchpadAsksProps = {
 
 /** The scratchpad as it is shown, over any scratchpad transport (the polish harness renders this). */
 export function ScratchpadPane({ transport, asks }: { transport: ChatTransport; asks: ScratchpadAsksProps }): JSX.Element {
-  const header = useCallback((): JSX.Element => <><ScratchpadHeader /><ScratchpadAsks {...asks} /></>, [asks]);
+  const header: () => JSX.Element = useCallback((): JSX.Element => <><ScratchpadHeader /><ScratchpadAsks {...asks} /></>, [asks]);
   return <ChatPane transport={transport} pause={null} header={header} titleBarNote={null} apps={JUST_ME} />;
 }

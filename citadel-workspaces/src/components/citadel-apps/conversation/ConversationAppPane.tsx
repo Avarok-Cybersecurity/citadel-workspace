@@ -64,7 +64,7 @@ function ConversationApp({ env, appId, place, tabId }: { env: AppZoneEnvironment
   // What this commit shows, recorded before the passive cleanup that closes the app (zone-close-reason.ts).
   const next: MutableRefObject<{ facts: ZoneFacts; view: ConversationAppView }> = useRef({ facts, view });
   useLayoutEffect((): void => { next.current = { facts, view }; });
-  const reasonFor = useCallback((running: AppInstall): CloseReason => conversationCloseReason(running, next.current.facts, next.current.view), []);
+  const reasonFor: (running: AppInstall) => CloseReason = useCallback((running: AppInstall): CloseReason => conversationCloseReason(running, next.current.facts, next.current.view), []);
   switch (view.kind) {
     case 'loading': return <Say>Opening the app…</Say>;
     case 'failed': return <div className="m-[16px] flex flex-col items-start gap-2"><Say alert>The app could not be read.</Say><Button variant="outline" className="min-h-[44px]" onClick={env.reload}>Try again</Button></div>;

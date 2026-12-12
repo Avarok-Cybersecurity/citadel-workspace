@@ -5,7 +5,7 @@
  * answer about another app or install is not taken for ours.
  */
 import { describe, expect, it, vi } from 'vitest';
-import type { AppsRequest, PeerForMe } from 'citadel-workspace-client-ts';
+import type { AppRating, AppReview, AppsRequest, PeerForMe } from 'citadel-workspace-client-ts';
 import { eventEmitter } from '@/lib/event-emitter';
 import type { WorkspaceProtocolRequest } from 'citadel-workspace-client-ts';
 import { viewOf } from '@/test-utils/request-view';
@@ -15,8 +15,9 @@ import {
 } from '../apps-operations';
 import type { ProtocolSender } from '../workspace-operations';
 import { listSurfaceChoices } from '../apps-surface-operations';
-import { listRatings, listReviews, rateApp, removeReview } from '../apps-social-operations';
-import { answerInstallAsk, askToInstall, listInstallAsks } from '../apps-ask-operations';
+import { listRatings, listReviews, rateApp, removeReview, type ReviewsView } from '../apps-social-operations';
+import { answerInstallAsk, askToInstall, listInstallAsks, type AskSent, type InstallAsks } from '../apps-ask-operations';
+import type { ReadAsk } from '@/lib/citadel-apps/wire/apps-social-answer';
 import { FakeAppsKernel, type FakeKernelWorld } from '@/test/apps-kernel-fake';
 import { installOf, listingOf, PUBLISHER_KEY } from '@/test/app-manifests';
 import { listingOffer } from '@/lib/citadel-apps/listing-offer';
@@ -53,15 +54,15 @@ describe.each([
     const fake: FakeAppsKernel = new FakeAppsKernel(world());
     fake.asks.approvers.add('carol');
     const offer: ListingOffer = listingOffer(world().visible[0]);
-    const sent = await askToInstall(transportOf(fake), offer, 'Workspace', ' please ');
+    const sent: AppsResult<AskSent> = await askToInstall(transportOf(fake), offer, 'Workspace', ' please ');
     expect(sent.ok && [sent.value.ask.asked_by, sent.value.ask.note, sent.value.approvers]).toEqual(['alice', 'please', 1]);
     const id: string = sent.ok ? sent.value.ask.id : '';
-    const mine = await listInstallAsks(transportOf(fake));
+    const mine: AppsResult<InstallAsks> = await listInstallAsks(transportOf(fake));
     expect(mine.ok && [mine.value.mine.length, mine.value.toAnswer.length]).toEqual([1, 0]);
     fake.world.me = 'carol';
-    const theirs = await listInstallAsks(transportOf(fake));
+    const theirs: AppsResult<InstallAsks> = await listInstallAsks(transportOf(fake));
     expect(theirs.ok && theirs.value.toAnswer.map((a) => a.id)).toEqual([id]);
-    const declined = await answerInstallAsk(transportOf(fake), id, 'Decline');
+    const declined: AppsResult<ReadAsk> = await answerInstallAsk(transportOf(fake), id, 'Decline');
     expect(declined.ok && declined.value.state).toEqual({ Declined: { by: 'carol', at_ms: fake.asks.now } });
     expect(await answerInstallAsk(transportOf(fake), id, 'Decline')).toEqual({ ok: false, refusal: { AlreadyAnswered: { Declined: { by: 'carol', at_ms: fake.asks.now } } } });
   });
@@ -69,11 +70,11 @@ describe.each([
   it('rates an app it installed, lists the reviews and ratings, and removes its own review', async () => {
     const fake: FakeAppsKernel = new FakeAppsKernel(world());
     expect((await rateApp(transportOf(fake), 'com.acme.kanban', 4, 'x')).ok).toBe(false);
-    const rated = await rateApp(transportOf(fake), 'com.acme.lint', 4, ' tidy ');
+    const rated: AppsResult<AppReview> = await rateApp(transportOf(fake), 'com.acme.lint', 4, ' tidy ');
     expect(rated.ok && rated.value).toEqual({ app_id: 'com.acme.lint', author: 'alice', stars: 4, text: 'tidy', at_ms: fake.reviews.now });
-    const listed = await listReviews(transportOf(fake), 'com.acme.lint');
+    const listed: AppsResult<ReviewsView> = await listReviews(transportOf(fake), 'com.acme.lint');
     expect(listed.ok && [listed.value.rating, listed.value.mayReview, listed.value.reviews.length]).toEqual([{ app_id: 'com.acme.lint', count: 1, total_stars: 4 }, true, 1]);
-    const ratings = await listRatings(transportOf(fake));
+    const ratings: AppsResult<ReadonlyMap<string, AppRating>> = await listRatings(transportOf(fake));
     expect(ratings.ok && [...ratings.value.keys()]).toEqual(['com.acme.lint']);
     expect(await removeReview(transportOf(fake), 'com.acme.lint', 'alice')).toEqual({ ok: true, value: 'alice' });
     expect(await removeReview(transportOf(fake), 'com.acme.lint', 'alice')).toEqual({ ok: false, refusal: 'Unavailable' });
@@ -186,18 +187,18 @@ describe('answers that are not ours, or not answers', () => {
   it('an answer about another ask is skipped on the wire', async () => {
     const fake: FakeAppsKernel = new FakeAppsKernel(world());
     fake.asks.approvers.add('carol');
-    const sent = await askToInstall(fake, listingOffer(world().visible[0]), 'Workspace', '');
-    const ours = sent.ok ? sent.value.ask : null;
+    const sent: AppsResult<AskSent> = await askToInstall(fake, listingOffer(world().visible[0]), 'Workspace', '');
+    const ours: ReadAsk | null = sent.ok ? sent.value.ask : null;
     fake.world.me = 'carol';
     const stray: unknown = { AskAnswered: { ask: { ...fake.asks.asks[0], id: 'someone-elses' } } };
-    const answered = await answerInstallAsk(overTheWire(fake, [stray]), ours?.id ?? '', 'Decline');
+    const answered: AppsResult<ReadAsk> = await answerInstallAsk(overTheWire(fake, [stray]), ours?.id ?? '', 'Decline');
     expect(answered).toMatchObject({ ok: true, value: { id: ours?.id } });
   });
 
   it('a review answer about another app or author is skipped on the wire', async () => {
     const fake: FakeAppsKernel = new FakeAppsKernel(world());
     const stray: unknown = { Reviews: { app_id: 'com.acme.other', rating: { app_id: 'com.acme.other', count: 0, total_stars: 0 }, reviews: [], may_review: false } };
-    const listed = await listReviews(overTheWire(fake, [stray]), 'com.acme.lint');
+    const listed: AppsResult<ReviewsView> = await listReviews(overTheWire(fake, [stray]), 'com.acme.lint');
     expect(listed.ok && listed.value.mayReview).toBe(true);
     fake.reviews.byApp.set('com.acme.lint', [{ app_id: 'com.acme.lint', author: 'alice', stars: 3, text: '', at_ms: 1n }]);
     expect(await removeReview(overTheWire(fake, [{ ReviewRemoved: { app_id: 'com.acme.lint', author: 'bob' } }]), 'com.acme.lint', 'alice')).toEqual({ ok: true, value: 'alice' });

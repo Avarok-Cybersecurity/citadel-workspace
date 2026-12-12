@@ -2,7 +2,7 @@
  * One app's reviews while its page is open: read once, and read again after this person posts or
  * removes one, so what is shown is always the server's list and rating, never a local guess.
  */
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, type MutableRefObject } from 'react';
 import type { AppReview } from 'citadel-workspace-client-ts';
 import { listReviews, rateApp, removeReview, type ReviewsView } from '@/lib/workspace-service/apps-social-operations';
 import type { AppsFailure, AppsResult, AppsTransport } from '@/lib/workspace-service/apps-operations';
@@ -41,10 +41,10 @@ export function useAppReviews(transport: AppsTransport, appId: string): AppRevie
     return (): void => { live = false; };
   }, [transport, appId, generation]);
 
-  const last = useRef<(() => Promise<AppsResult<unknown>>) | null>(null);
+  const last: MutableRefObject<(() => Promise<AppsResult<unknown>>) | null> = useRef<(() => Promise<AppsResult<unknown>>) | null>(null);
 
   /** Sends it and keeps any refusal in `refused`, which the section draws; answers that refusal, null when it went through. */
-  const write = useCallback(async (send: () => Promise<AppsResult<unknown>>): Promise<AppsFailure | null> => {
+  const write: (send: () => Promise<AppsResult<unknown>>) => Promise<AppsFailure | null> = useCallback(async (send: () => Promise<AppsResult<unknown>>): Promise<AppsFailure | null> => {
     last.current = send;
     setBusy(true);
     setRefused(null);
@@ -58,17 +58,17 @@ export function useAppReviews(transport: AppsTransport, appId: string): AppRevie
     return null;
   }, []);
 
-  const post = useCallback(async (stars: number, text: string): Promise<void> => {
+  const post: (stars: number, text: string) => Promise<void> = useCallback(async (stars: number, text: string): Promise<void> => {
     await write((): Promise<AppsResult<AppReview>> => rateApp(transport, appId, stars, text));
   }, [write, transport, appId]);
-  const remove = useCallback(async (author: string): Promise<void> => {
+  const remove: (author: string) => Promise<void> = useCallback(async (author: string): Promise<void> => {
     await write((): Promise<AppsResult<string>> => removeReview(transport, appId, author));
   }, [write, transport, appId]);
-  const retry = useCallback(async (): Promise<void> => {
+  const retry: () => Promise<void> = useCallback(async (): Promise<void> => {
     const send: (() => Promise<AppsResult<unknown>>) | null = last.current;
     if (send === null || (await write(send)) !== null) throw new Error('It was not saved this time either.');
   }, [write]);
-  const dismiss = useCallback((): void => setRefused(null), []);
+  const dismiss: () => void = useCallback((): void => setRefused(null), []);
 
   return { state, busy, refused, post, remove, retry, dismiss };
 }

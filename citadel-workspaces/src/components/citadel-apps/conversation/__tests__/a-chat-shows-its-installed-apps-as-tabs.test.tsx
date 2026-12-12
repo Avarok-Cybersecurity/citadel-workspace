@@ -7,7 +7,7 @@ import { describe, expect, it } from 'vitest';
 import { render, renderHook, screen, waitFor } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import type { AppInstall } from 'citadel-workspace-client-ts';
-import { AppZoneContext } from '@/components/office/app-zone/app-zone-environment';
+import { AppZoneContext, type AppZoneEnvironment } from '@/components/office/app-zone/app-zone-environment';
 import { ChatTabBar, MESSAGES_TAB, type ChatTab } from '@/components/p2p/ChatTabBar';
 import { FakeAppsKernel } from '@/test/apps-kernel-fake';
 import { rootZoneEnv } from '@/test/root-zone-env';
@@ -27,7 +27,7 @@ const kernel = (): FakeAppsKernel => new FakeAppsKernel({
 const WITH_BOB: ConversationPlace = { kind: 'chat', chat: { kind: 'peer_chat', peer: 'bob' } };
 
 function tabsIn(place: ConversationPlace | null, k: FakeAppsKernel = kernel()): () => readonly ChatTab[] {
-  const env = rootZoneEnv(k, 'alice');
+  const env: AppZoneEnvironment = rootZoneEnv(k, 'alice');
   const wrapper = ({ children }: { children: ReactNode }): JSX.Element => <AppZoneContext.Provider value={env}>{children}</AppZoneContext.Provider>;
   const { result } = renderHook(() => useConversationAppTabs(place), { wrapper });
   return () => result.current;
@@ -35,18 +35,18 @@ function tabsIn(place: ConversationPlace | null, k: FakeAppsKernel = kernel()): 
 
 describe('a conversation’s app tabs', () => {
   it('are the apps installed into this chat, named by their listing', async () => {
-    const tabs = tabsIn(WITH_BOB);
+    const tabs: () => readonly ChatTab[] = tabsIn(WITH_BOB);
     await waitFor(() => expect(tabs().map((t: ChatTab) => [t.id, t.type, t.title])).toEqual([['app:dev.poll', 'app', 'Quick Poll']]));
   });
 
   it('in the Scratchpad, are the apps installed just for me', async () => {
-    const tabs = tabsIn({ kind: 'me' });
+    const tabs: () => readonly ChatTab[] = tabsIn({ kind: 'me' });
     await waitFor(() => expect(tabs().map((t: ChatTab) => t.title)).toEqual(['Lanes']));
   });
 
   it('are none for another chat, and none where the conversation holds no apps', async () => {
-    const other = tabsIn({ kind: 'chat', chat: { kind: 'peer_chat', peer: 'carol' } });
-    const none = tabsIn(null);
+    const other: () => readonly ChatTab[] = tabsIn({ kind: 'chat', chat: { kind: 'peer_chat', peer: 'carol' } });
+    const none: () => readonly ChatTab[] = tabsIn(null);
     await new Promise((r) => setTimeout(r, 20));
     expect([other(), none()]).toEqual([[], []]);
   });
@@ -54,8 +54,8 @@ describe('a conversation’s app tabs', () => {
   it('is none for an app whose installer turned its tab off', async () => {
     const k: FakeAppsKernel = kernel();
     k.surfaces.set('p', ['side_panel']);
-    const off = tabsIn(WITH_BOB, k);
-    const control = tabsIn(WITH_BOB);
+    const off: () => readonly ChatTab[] = tabsIn(WITH_BOB, k);
+    const control: () => readonly ChatTab[] = tabsIn(WITH_BOB);
     await waitFor(() => expect(control().map((t: ChatTab) => t.title)).toEqual(['Quick Poll']));
     expect(off()).toEqual([]);
   });

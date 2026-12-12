@@ -9,7 +9,7 @@ import { askStateLine } from '@/lib/citadel-apps/ask-model';
 import { scopeSentence } from '@/lib/citadel-apps/scope-sentence';
 import { refusalCopy } from '@/lib/citadel-apps/refusal-copy';
 import type { AppsTransport } from '@/lib/workspace-service/apps-operations';
-import type { AsksView } from '../marketplace/use-install-asks';
+import type { AsksState, AsksView } from '../marketplace/use-install-asks';
 import type { MarketplaceViewer } from '../marketplace/marketplace-types';
 import { AskToAnswer } from '../marketplace/AskToAnswer';
 
@@ -22,7 +22,7 @@ interface RequestsViewProps {
 }
 
 export function RequestsView({ asks, apps, transport, viewer, onInstalled }: RequestsViewProps): JSX.Element {
-  const s = asks.state;
+  const s: AsksState = asks.state;
   if (s.kind === 'loading') return <p role="status" className="py-[12px] text-sm text-muted-foreground">Loading requests…</p>;
   if (s.kind === 'failed') return <p className="py-[12px] text-sm text-muted-foreground" data-testid="apps-requests-failed">Requests could not be loaded. {refusalCopy(s.refusal)}</p>;
   const where = (scope: InstallScope): string => scopeSentence(scope, viewer.reach(scope), viewer.nodeName).replace(/^Just you$/, 'Just them');

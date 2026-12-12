@@ -6,13 +6,13 @@
  */
 import { describe, expect, it } from 'vitest';
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
-import type { AppListing, AppReview } from 'citadel-workspace-client-ts';
+import type { AppInstall, AppListing, AppReview } from 'citadel-workspace-client-ts';
 import { catalogueText, harness, openStore, toBrowse, viewerHolding, type Harness } from './marketplace-harness';
 import { cap, listingOf } from '@/test/app-manifests';
 import { installOf } from '@/test/app-install-fixture';
 
 const POLL: AppListing = listingOf({ id: 'com.acme.poll', name: 'Poll', capabilities: [cap('canvas')], scopes: ['self'] }, 'workspace');
-const INSTALLED = { installs: [installOf('com.acme.poll', { SelfOnly: 'alice' })] };
+const INSTALLED: { installs: AppInstall[] } = { installs: [installOf('com.acme.poll', { SelfOnly: 'alice' })] };
 const bobSaid: AppReview = { app_id: 'com.acme.poll', author: 'bob', stars: 2, text: 'Slow <b>to</b> load', at_ms: 1n };
 
 async function toPage(h: Harness, held: ReadonlySet<string> = new Set(['AppInstall'])): Promise<void> {

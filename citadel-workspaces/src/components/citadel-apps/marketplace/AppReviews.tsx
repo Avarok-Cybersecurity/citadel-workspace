@@ -9,7 +9,7 @@ import { mayRemoveReview, ratingLine } from '@/lib/citadel-apps/reviews-model';
 import { refusalCopy } from '@/lib/citadel-apps/refusal-copy';
 import { RecoveryNotice } from '@/components/recovery-route/RecoveryNotice';
 import { recovery } from '@/lib/recovery-route/recovery';
-import { useAppReviews, type AppReviews as Reviews } from './use-app-reviews';
+import { useAppReviews, type AppReviews as Reviews, type ReviewsState } from './use-app-reviews';
 import { ReviewForm } from './ReviewForm';
 import { ReviewItem } from './ReviewItem';
 
@@ -43,7 +43,7 @@ function ReviewRefused({ refusal, reviews }: { refusal: AppsFailure; reviews: Re
 
 export function AppReviews({ transport, appId, me, managesApps }: AppReviewsProps): JSX.Element {
   const r: Reviews = useAppReviews(transport, appId);
-  const s = r.state;
+  const s: ReviewsState = r.state;
   return (
     <section className="flex flex-col gap-[8px]" aria-labelledby="apps-reviews-heading" data-testid="apps-reviews">
       <h4 id="apps-reviews-heading" className="text-sm font-medium text-foreground">Reviews from this workspace</h4>

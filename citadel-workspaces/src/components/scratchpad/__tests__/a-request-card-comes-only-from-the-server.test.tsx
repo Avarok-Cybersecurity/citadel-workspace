@@ -4,7 +4,7 @@
  * one someone else answered is gone at the next reading; and a system notice a peer or a group
  * sends, however it is worded, is a line in its own conversation, never a card.
  */
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, vi, type Mock } from 'vitest';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import type { InstallAsk } from 'citadel-workspace-client-ts';
 import { FakeAppsKernel } from '@/test/apps-kernel-fake';
@@ -28,7 +28,7 @@ const noNudge = (): (() => void) => (): void => undefined;
 
 describe('a request card in the Scratchpad', () => {
   it('is drawn from the server’s open ask, which waited while the approver was away, and opens Requests', async () => {
-    const openRequests = vi.fn();
+    const openRequests: Mock = vi.fn();
     render(<ScratchpadAsks transport={carolsServer([ask('ask-1')])} openRequests={openRequests} onNudge={noNudge} />);
     const card: HTMLElement = await screen.findByTestId('scratchpad-ask-card');
     expect(card.textContent).toContain('bob asked for Poll for a space and the spaces in it.');
