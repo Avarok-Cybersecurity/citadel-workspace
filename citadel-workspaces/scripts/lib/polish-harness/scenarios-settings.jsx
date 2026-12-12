@@ -15,6 +15,7 @@ import { Toaster } from '@/components/ui/sonner';
 import { AppLayout } from '@/components/layout/AppLayout';
 import { SettingsPage } from '@/components/settings/page/SettingsPage';
 import DeviceSettings from '@/pages/DeviceSettings';
+import { DiagnosticsPrivacySection } from '@/components/settings/DiagnosticsPrivacySection';
 import { sectionFromParam } from '@/lib/settings/sections';
 import { eventEmitter } from '@/lib/event-emitter';
 import { applyAppearanceSettings, loadAppearanceSettings } from '@/lib/appearance-settings';
@@ -125,8 +126,17 @@ function OnDevice({ section }) {
   );
 }
 
+/** What the server answers a member who accepted both terms: what draws the section's terms line and its "Read the terms". */
+const CONSENT = { accepted_platform_version: 3, accepted_workspace_version: 2, required_platform_version: 3, required_workspace_version: 2, terms_current: true, telemetry_enabled: true, uploads_allowed: true };
+const TERMS = { platform: { version: 3, text: 'The platform terms.' }, workspace: { version: 2, text: "Tidewater Labs' terms." } };
+const ANSWERED = { getMyConsent: async () => CONSENT, getTerms: async () => TERMS, setConsent: async () => CONSENT, deleteMine: async () => 0 };
+
 const q = (name, fallback) => new URLSearchParams(location.search).get(name) ?? fallback;
 export const SETTINGS_SCENARIOS = {
+  // Privacy's diagnostics rows as a member who accepted the terms sees them: with no server they never draw.
+  'settings-diagnostics': () => (
+    <SettingsWorld as="member" route="/settings/privacy"><div className="p-[16px]"><DiagnosticsPrivacySection api={ANSWERED} /></div></SettingsWorld>
+  ),
   // One section each, on a bare page: what the control, spacing and target checks measure.
   settings: settingsSection('profile'), 'settings-appearance': settingsSection('appearance'), 'settings-privacy': settingsSection('privacy'), 'settings-notifications': settingsSection('notifications'),
   'settings-page': () => <InShell as={q('as', 'owner')} section={q('section', null)} />,
