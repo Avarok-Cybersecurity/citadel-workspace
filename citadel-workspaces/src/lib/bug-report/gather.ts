@@ -10,6 +10,7 @@ import { crumbsSnapshot } from './breadcrumbs';
 import { contextItems, type ContextReads } from './context';
 import { menuReport, type MenuReads } from './menu-report';
 import { consoleRingSnapshot } from './ring';
+import { connectionTraceSnapshot } from './connection-trace';
 import { REPORT_FORMAT, fitted, type BugReport, type ContextItem } from './report-model';
 
 function tenantHostOf(info: CurrentConnectionInfo | null): string | null {
@@ -33,7 +34,7 @@ function pageFacts(): Pick<ContextReads & MenuReads, 'build' | 'agentVersion' | 
 }
 
 /** What "Report a Bug" sends for `note` (menu-report.ts). */
-export const gatherMenuReport = (note: string): BugReport => menuReport(note, { ...pageFacts(), viewportHeight: window.innerHeight });
+export const gatherMenuReport = (note: string): BugReport => menuReport(note, { ...pageFacts(), viewportHeight: window.innerHeight, connection: connectionTraceSnapshot() });
 
 export function gatherReport(surface: string): BugReport {
   const info: CurrentConnectionInfo | null = connectionManager.getConnectionInfo();
@@ -52,6 +53,7 @@ export function gatherReport(surface: string): BugReport {
     console: consoleRingSnapshot(),
     crumbs: crumbsSnapshot(),
     trail: trailSnapshot(),
+    connection: connectionTraceSnapshot(),
   });
 }
 

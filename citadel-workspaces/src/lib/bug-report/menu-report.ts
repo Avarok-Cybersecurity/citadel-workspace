@@ -1,7 +1,8 @@
 /**
- * The report "Report a Bug" sends: what the person wrote, and MENU_FIELDS. Pure. No console lines,
- * no requests, no workspace address, no account (those belong to the longer reporter a failure
- * opens, which shows each item before it goes).
+ * The report "Report a Bug" sends: what the person wrote, MENU_FIELDS, and how this window reached
+ * the agent (connection-trace.ts: events and codes only, said as CONNECTION_SAID). Pure. No console
+ * lines, no requests, no workspace address, no account (those belong to the longer reporter a
+ * failure opens, which shows each item before it goes).
  *
  * MENU_FIELDS is both what is attached and what the form says is attached, so neither can be
  * changed without the other.
@@ -12,6 +13,7 @@ import { agentText, reducedBrowser } from './context';
 import { redactNote } from './redact';
 import { REPORT_FORMAT, fitted, type BugReport, type ContextItem } from './report-model';
 import { MENU_SURFACE } from './request';
+import type { ConnectionEvent } from './connection-trace';
 
 export interface MenuReads {
   readonly build: string;
@@ -21,6 +23,7 @@ export interface MenuReads {
   readonly viewportWidth: number;
   readonly viewportHeight: number;
   readonly pathname: string;
+  readonly connection: readonly ConnectionEvent[];
 }
 
 export interface MenuField {
@@ -46,9 +49,12 @@ export const MENU_FIELDS: readonly MenuField[] = [
   { key: 'route', label: 'Page', said: 'kind of page', value: (r: MenuReads): string => pageKind(r.pathname) },
 ];
 
+/** The connection trace, in the form's words. */
+export const CONNECTION_SAID: string = 'how this window reached the agent (times and codes, no content)';
+
 /** The form's one line on what goes with the text. */
 export function disclosure(fields: readonly MenuField[]): string {
-  const said: readonly string[] = fields.map((field: MenuField): string => field.said);
+  const said: readonly string[] = [...fields.map((field: MenuField): string => field.said), CONNECTION_SAID];
   return `Sent with it: ${said.slice(0, -1).join(', ')} and ${said.at(-1)}. Links, file names, email addresses, long numbers and keys in your text are removed first.`;
 }
 
@@ -62,5 +68,6 @@ export function menuReport(note: string, reads: MenuReads): BugReport {
     console: [],
     crumbs: [],
     trail: [],
+    connection: reads.connection,
   });
 }

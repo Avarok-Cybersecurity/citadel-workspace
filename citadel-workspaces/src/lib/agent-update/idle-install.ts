@@ -8,9 +8,11 @@
  *  - no window is in a call or sharing its screen, uploading or downloading, or holding an
  *    unsent message or an unsaved edit.
  *
- * The agent still installs on its own when no account is signed in (its updater's policy); this is
- * the second, wider occasion, which the app asks for with "install now" (`UpdateApply`). Pure: the
- * windows' reports, the clock and the updater's state are inputs.
+ * The agent also installs on its own once every connection that reports activity has been quiet
+ * (its updater's policy); a connection that never reports does not hold it back, so the leader
+ * reports for the browser (tell-agent-activity.ts). This is the page's own occasion, which it asks
+ * for with "install now" (`UpdateApply`). Pure: the windows' reports, the clock and the updater's
+ * state are inputs.
  */
 
 /** Why a window is busy, in words the settings can show. */
@@ -34,8 +36,13 @@ const BUSY_WORDS: Readonly<Record<BusyReason, string>> = {
   unsaved: 'an edit is not saved yet',
 };
 
+/** The windows still reporting: one silent for longer than `staleMs` is closed or frozen. */
+export function liveReports(reports: readonly WindowReport[], nowMs: number, staleMs: number): WindowReport[] {
+  return reports.filter((r: WindowReport) => nowMs - r.reportedMs <= staleMs);
+}
+
 export function idleVerdict(reports: readonly WindowReport[], nowMs: number, quietMs: number, staleMs: number): IdleVerdict {
-  const live: WindowReport[] = reports.filter((r: WindowReport) => nowMs - r.reportedMs <= staleMs);
+  const live: WindowReport[] = liveReports(reports, nowMs, staleMs);
   if (live.length === 0) return { idle: false, why: 'no window has reported in' };
   for (const r of live) {
     const busy: BusyReason | undefined = r.busy[0];

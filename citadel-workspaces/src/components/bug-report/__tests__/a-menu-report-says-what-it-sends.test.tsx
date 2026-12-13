@@ -131,8 +131,11 @@ describe('what is sent', () => {
     const told: string = screen.getByTestId('report-a-bug-disclosure').textContent ?? '';
     await userEvent.click(submit());
     await screen.findByTestId('bug-report-sent');
-    const { context, ...rest }: BugReport = sentBody();
+    const { context, connection, ...rest }: BugReport = sentBody();
     expect(rest).toEqual({ format: 1, surface: 'menu', note: 'It froze at <url>', contact: null, console: [], crumbs: [], trail: [] });
+    // The connection trace goes too (connection-trace.ts), and the form says so.
+    expect(Array.isArray(connection)).toBe(true);
+    expect(told).toContain('how this window reached the agent (times and codes, no content)');
     for (const item of context) {
       expect(DISCLOSED, `"${item.key}" is attached and the form does not say so`).toHaveProperty(item.key);
       expect(told).toContain(DISCLOSED[item.key]);
@@ -151,7 +154,7 @@ describe('what is sent', () => {
   it('uses only context fields the control plane accepts, as the longer reporter does', () => {
     const shape: string = readFileSync(resolve(__dirname, '../../../../../deploy/tenant-worker/control/bug-report-shape.mjs'), 'utf-8');
     const accepted: unknown = JSON.parse(/CONTEXT_KEYS = (\[[^\]]*\])/u.exec(shape)?.[1] ?? 'null');
-    const reads: Parameters<typeof menuReport>[1] = { build: 'seq 1', agentVersion: null, agentOs: null, userAgent: '', viewportWidth: 390, viewportHeight: 800, pathname: '/' };
+    const reads: Parameters<typeof menuReport>[1] = { build: 'seq 1', agentVersion: null, agentOs: null, userAgent: '', viewportWidth: 390, viewportHeight: 800, pathname: '/', connection: [] };
     const longer: ContextItem[] = contextItems({ ...reads, theme: 'dark', tenantHost: null, online: true });
     expect(longer.map((item: ContextItem): string => item.key)).toEqual(accepted);
     expect(accepted).toEqual(expect.arrayContaining(MENU_FIELDS.map((field: MenuField): string => field.key)));
