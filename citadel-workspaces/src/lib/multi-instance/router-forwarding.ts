@@ -45,6 +45,7 @@ export function makeForwardFallback(
       debugLog('InstanceInboundRouter',
         `[ILM-Router] forward to ${targetInstanceId} not acked (${messageType}); unregistering, re-routing`);
       instanceManager.unregisterInstance(targetInstanceId);
+      eventEmitter.emit('instance:departed', { instanceId: targetInstanceId });
       instanceChannel.requestCidReport();
       // The same message went to other tabs holding the session too: while one
       // of them is still registered it has it, and re-routing would hand it to

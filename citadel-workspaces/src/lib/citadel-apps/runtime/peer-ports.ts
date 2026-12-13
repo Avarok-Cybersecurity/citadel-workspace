@@ -17,6 +17,7 @@ import { p2pIhttpPort } from './ihttp-p2p-port';
 import { transportRouter } from './ihttp-transport-router';
 import type { PlaneSeat } from './install-plane-registry';
 import { PeerAuthority } from './peer-authority';
+import { holdingSeat, type GroupHoldAnnouncer } from './group-hold-announcer';
 import { topicPort, type OwnedTopicPort } from './topic-port';
 import { rejoining, TOPIC_WAIT, type RejoiningTopicPort, type TopicJoin, type TopicOwner } from './topic-rejoin';
 import { offerTopicRetry, showTopicJoin } from '../topic-join-store';
@@ -40,6 +41,8 @@ export interface PeerWorld {
   readonly peerForMe: (installId: string) => PeerForMe | null;
   /** What the chat pipeline must skip (group-conversations/app-topic-groups.ts). */
   readonly topicRecord: { readonly group: (groupId: string) => void; readonly request: (requestId: string) => void };
+  /** The session's tabs share its groups: this page's holds, declared to the leader (group-hold-announcer.ts). */
+  readonly groupHolds: GroupHoldAnnouncer;
   /** Something the page should hear about that no app call answers (a topic message the server refused). */
   readonly report: (what: string, detail: unknown) => void;
 }
@@ -77,7 +80,7 @@ export function peerPorts(install: AppInstall, scopeKey: string, limits: AppLimi
       w.report(`[apps] ${install.app_id} (install ${install.id}): refused to ${side === 'serve' ? 'serve peer' : 'call peer'} ${peerCid.toString()}`, why),
   });
   const inner: OwnedTopicPort | null = install.details.topics.length === 0 || limits.topics === undefined ? null : topicPort({
-    cid: session.cid, seat, agent: w.agent, topics: install.details.topics, limits: limits.topics, authority, record: w.topicRecord,
+    cid: session.cid, seat: holdingSeat(seat, session.cid, w.groupHolds), agent: w.agent, topics: install.details.topics, limits: limits.topics, authority, record: w.topicRecord,
     topicGroup: (name: string, claim: string | null, replaces: string | null) => topicGroup(w.transport, install.id, name, claim, replaces), timeoutMs: w.policy.portTimeoutMs,
     refused: (name: string, limit: string): void => w.report(`[apps] ${install.app_id} (install ${install.id}): the server refused a message to topic ${name}`, limit),
     notAMember: (name: string): void => w.report(`[apps] ${install.app_id} (install ${install.id}): the server refused a message to topic ${name}: this session is not in its group`, 'NotAMember'),

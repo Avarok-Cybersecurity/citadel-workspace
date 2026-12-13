@@ -31,6 +31,7 @@ import { requiresILM } from './ilm-policy';
 import { wasExecutedByAnotherLeader } from './executed-requests';
 import { newerTabIsOpen, onNewerTab } from './tab-staleness';
 import { StaleLeaderHandover } from './stale-leader-handover';
+import { heldAtLeader } from './group-hold-gate';
 
 interface OutboundRequest {
   requestId: string;
@@ -179,6 +180,10 @@ class LeaderOutboundHandler {
 
       // Re-read after the awaits above: a demotion can clear it, and the
       // narrowing from the readiness check no longer holds here.
+      if (heldAtLeader(request.payload, request.senderInstanceId)) {
+        this.sendAck(request.senderInstanceId, request.requestId, 'processed');
+        return;
+      }
       const send: ((message: Record<string, unknown>) => Promise<void>) | null = this.websocketSend.get();
       if (!send) {
         this.sendAck(request.senderInstanceId, request.requestId, 'error', 'WebSocket not ready');
