@@ -29,7 +29,7 @@ export function readAccountHosts(message: unknown, requestId: string): AccountHo
  * server-named sign-in (a current one reports every readable account's server), which
  * ignores the server a Connect names.
  */
-export interface AgentAccount { username: string; server: string | null }
+export interface AgentAccount { username: string; server: string | null; /** As the agent stores it; '' when it has none. */ fullName: string }
 
 export function readAgentAccounts(message: unknown, requestId: string): AgentAccount[] | null {
   const unwrapped: unknown = isRecord(message) && isRecord(message.Response) ? message.Response : message;
@@ -42,7 +42,8 @@ export function readAgentAccounts(message: unknown, requestId: string): AgentAcc
   for (const account of entries) {
     if (!isRecord(account) || typeof account.username !== 'string') continue;
     const host: unknown = account.server_host;
-    found.push({ username: account.username, server: typeof host === 'string' && host.trim().length > 0 ? host.trim() : null });
+    const fullName: string = typeof account.full_name === 'string' ? account.full_name.trim() : '';
+    found.push({ username: account.username, server: typeof host === 'string' && host.trim().length > 0 ? host.trim() : null, fullName });
   }
   return found;
 }

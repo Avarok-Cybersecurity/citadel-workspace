@@ -5,7 +5,7 @@
  * the installed agent still held it (harness, 2026-12-13). So every time the page's connection to an
  * agent comes up, the screen asks again.
  *
- * MOCKED: useSavedAccounts and useOrphanSessions, which are round trips to the agent's socket; the
+ * MOCKED: useSavedAccounts, useOrphanSessions and FIRST_SCREEN_AGENT, which are round trips to the agent's socket; the
  * hook under test only decides when to ask. The connection event is the real emitter's.
  */
 import { afterEach, describe, expect, it, vi, type Mock } from 'vitest';
@@ -20,6 +20,11 @@ vi.mock('@/components/account-saved-list', () => ({
 }));
 vi.mock('@/components/useOrphanSessions', () => ({
   useOrphanSessions: (): Record<string, unknown> => ({ sessions: [{ cid: 1n, username: 'mara', server_address: 'tidewater.example' }], answered: true, loadActiveSessions }),
+}));
+
+// The agent's readiness and its account list: an agent already reached, holding no other account.
+vi.mock('../first-screen-agent', () => ({
+  FIRST_SCREEN_AGENT: { reached: (): boolean => true, whenReached: async (): Promise<void> => undefined, accounts: async (): Promise<unknown[]> => [] },
 }));
 
 const { useFirstScreenAccounts }: typeof import('../use-first-screen-accounts') = await import('../use-first-screen-accounts');
