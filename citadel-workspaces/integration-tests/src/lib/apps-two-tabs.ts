@@ -69,7 +69,7 @@ export async function runTwoTabVariant(browser: Browser, installId: string, offi
   await openPoolZone(ty, office);
   r.mounted = true;
   // A job announced before a member is in the pool's group is one it never hears (compute-pool spec, step 1).
-  r.inThePool = (await groups.channelFor(xCid, joins, JOB_MS)) && (await groups.channelFor(yCid, joins, JOB_MS));
+  r.inThePool = (await groups.inGroup(xCid, joins, JOB_MS)) && (await groups.inGroup(yCid, joins, JOB_MS));
   // P2P only, so a job that fell back to the relay cannot pass for one that crossed the shared socket.
   await pressAppAction(tx, 'mode-p2p');
   await pressAppAction(ty, 'mode-p2p');

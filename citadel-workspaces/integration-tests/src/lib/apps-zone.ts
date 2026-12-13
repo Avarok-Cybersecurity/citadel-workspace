@@ -148,28 +148,32 @@ export async function deliveredFrames(page: Page): Promise<string[]> {
   return page.evaluate((): string[] => [...((window as unknown as { __appsSpecDelivered?: string[] }).__appsSpecDelivered ?? [])]);
 }
 
-/** A topic group frame on a page's agent socket: the session's channel opened, a group message heard, or one this page sent. */
-export interface GroupFrame { readonly kind: 'channel' | 'heard' | 'sent'; readonly cid: string; readonly at: number }
+/** A topic group frame on a page's agent socket: the session's channel opened, a group it founded, a group message heard, or one this page sent. */
+export interface GroupFrame { readonly kind: 'channel' | 'founded' | 'heard' | 'sent'; readonly cid: string; readonly at: number }
 
 export interface GroupWire {
-  /** Where the record is now: a later `channelFor` or `describe` reads from here. */
+  /** Where the record is now: a later `inGroup` or `describe` reads from here. */
   readonly mark: () => number;
-  /** Whether the agent said `cid` holds a new group channel (`GroupChannelCreateSuccess`) after `from`, within `timeoutMs`. */
-  readonly channelFor: (cid: string, from: number, timeoutMs: number) => Promise<boolean>;
+  /**
+   * Whether `cid` is in a group after `from`, within `timeoutMs`: joined (`GroupChannelCreateSuccess`,
+   * which the agent sends only for a channel the SDK opened), or founded (`GroupCreateSuccess`) and
+   * then hearing another member in it. Whoever's zone starts first founds the topic's group.
+   */
+  readonly inGroup: (cid: string, from: number, timeoutMs: number) => Promise<boolean>;
   /** The frames after `from`, each with its offset from the first, for a log line. */
   readonly describe: (from: number) => string;
 }
 
 /**
- * Whether `cid` opened a group channel while `act` ran, or within `timeoutMs` after it. The mark is
- * taken before `act`: what it does can start the app at once (an answer given in another window
- * reaches the running window as a notice, use-zone-data.ts), so a mark taken after it missed the
- * join it was there to see (Compute Pool step 7, UI run 49047199605).
+ * Whether `cid` got into a group (`inGroup`) while `act` ran, or within `timeoutMs` after it. The mark
+ * is taken before `act`: an answer given in another window starts the running window's app at once
+ * (use-zone-data.ts). Starting first, that session founds the group rather than joining it, which
+ * is what Compute Pool step 7 missed when only a joiner's channel counted.
  */
 export async function joinedDuring(groups: GroupWire, cid: string, act: () => Promise<void>, timeoutMs: number): Promise<boolean> {
   const from: number = groups.mark();
   await act();
-  return groups.channelFor(cid, from, timeoutMs);
+  return groups.inGroup(cid, from, timeoutMs);
 }
 
 /**
@@ -189,14 +193,19 @@ export function watchGroupWire(...pages: Page[]): GroupWire {
   for (const page of pages) page.on('websocket', (ws: WebSocket) => {
     ws.on('framereceived', ({ payload }: { payload: string | Buffer }) => {
       note('channel', text(payload), /"GroupChannelCreateSuccess":\{[^{}]*?"cid":(\d+)/g);
+      note('founded', text(payload), /"GroupCreateSuccess":\{[^{}]*?"cid":(\d+)/g);
       note('heard', text(payload), /"GroupMessageNotification":\{[^{}]*?"cid":(\d+)/g);
     });
     ws.on('framesent', ({ payload }: { payload: string | Buffer }) => note('sent', text(payload), /"GroupMessage":\{[^{}]*?"cid":(\d+)/g));
   });
-  const opened = (cid: string, from: number): boolean => frames.slice(from).some((f: GroupFrame) => f.kind === 'channel' && f.cid === cid);
+  const opened = (cid: string, from: number): boolean => {
+    const own: GroupFrame[] = frames.slice(from).filter((f: GroupFrame) => f.cid === cid);
+    const foundedAt: number = own.findIndex((f: GroupFrame) => f.kind === 'founded');
+    return own.some((f: GroupFrame) => f.kind === 'channel') || (foundedAt >= 0 && own.slice(foundedAt).some((f: GroupFrame) => f.kind === 'heard'));
+  };
   return {
     mark: (): number => frames.length,
-    channelFor: (cid: string, from: number, timeoutMs: number): Promise<boolean> => new Promise<boolean>((resolve: (seen: boolean) => void): void => {
+    inGroup: (cid: string, from: number, timeoutMs: number): Promise<boolean> => new Promise<boolean>((resolve: (seen: boolean) => void): void => {
       const done = (seen: boolean): void => { waiters.delete(check); clearTimeout(timer); resolve(seen); };
       const check = (): void => { if (opened(cid, from)) done(true); };
       const timer: ReturnType<typeof setTimeout> = setTimeout((): void => done(false), timeoutMs);

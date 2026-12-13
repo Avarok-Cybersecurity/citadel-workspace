@@ -135,7 +135,7 @@ async function runTest(): Promise<boolean> {
     await openPoolZone(b, OFFICE);
     r.mounted = true;
     const bCid: string = await sessionCid(b);
-    r.inThePool = await bGroups.channelFor(bCid, bJoins, JOB_MS);
+    r.inThePool = await bGroups.inGroup(bCid, bJoins, JOB_MS);
     // The app's own word: B announces itself on its first tick in the topic, and A logs hearing it.
     r.aHearsB = (await aLog.find(heard(B), aHeard, JOB_MS)) !== null;
 
@@ -190,12 +190,14 @@ async function runTest(): Promise<boolean> {
     const noRelay: string = await installSignedApp(a, app, RELAY_PAIR);
     await consentPeer(a, noRelay, ALL);
     // A new install is a new topic group: B must be in it before A's job, as in step 1. B's answer,
-    // given in its second window, starts B's zone at once, so the join is watched for from before it.
+    // given in its second window, starts B's zone at once, before A's: B founds the group and A joins.
+    const bJoins7: number = bGroups.mark();
     r.inThePoolAgain = await joinedDuring(bGroups, bCid, async (): Promise<void> => {
       await asB((w: Page) => consentPeer(w, noRelay, ALL));
       await openPoolZone(a, OFFICE);
       await openPoolZone(b, OFFICE);
     }, JOB_MS);
+    console.log(`  group frames: B ${bGroups.describe(bJoins7)}`);
     const bFrom7: number = bLog.lines.length;
     await asB((w: Page) => revokePeer(w, noRelay, 'serve'));
     await pressAppAction(a, 'mode-prefer');

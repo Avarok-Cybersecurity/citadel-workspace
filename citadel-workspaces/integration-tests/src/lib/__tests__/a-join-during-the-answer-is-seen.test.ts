@@ -21,6 +21,8 @@ function pageWithSocket(): { page: Page; receive: (payload: string) => void } {
 }
 
 const channelOpened = (cid: string): string => `{"GroupChannelCreateSuccess":{"cid":${cid},"request_id":"r"}}`;
+const founded = (cid: string): string => `{"GroupCreateSuccess":{"cid":${cid},"group_key":{"cid":${cid},"mgid":1},"request_id":"r"}}`;
+const heard = (cid: string): string => `{"GroupMessageNotification":{"cid":${cid},"message":[1],"sender":9}}`;
 
 describe('a join caused by the act being watched', () => {
   it('counts when the channel opens during the act', async () => {
@@ -43,5 +45,34 @@ describe('a join caused by the act being watched', () => {
     const groups: GroupWire = watchGroupWire(page);
     receive(channelOpened('42'));
     expect(await joinedDuring(groups, '42', async (): Promise<void> => { receive(channelOpened('7')); }, 30)).toBe(false);
+  });
+});
+
+/**
+ * The second time round B's zone started first (UI run on 584949a6a: "[B] serve: Ungranted" at
+ * 05:07:00.6, A's at 05:07:01.4), so B founded the new install's group. The agent answers a founder
+ * with `GroupCreateSuccess`; `GroupChannelCreateSuccess` goes only to a session the SDK opened a
+ * channel for (a joiner admitted, responses/group_channel_created.rs). A founder is in the pool once
+ * another member is heard in it: founding alone may still lose the topic's claim and be left.
+ */
+describe('a founder of the group is in the pool', () => {
+  it('counts a group founded during the act once another member is heard in it', async () => {
+    const { page, receive } = pageWithSocket();
+    const groups: GroupWire = watchGroupWire(page);
+    const pending: Promise<boolean> = joinedDuring(groups, '42', async (): Promise<void> => { receive(founded('42')); }, 200);
+    setTimeout((): void => receive(heard('42')), 10);
+    expect(await pending, 'a founder heard by its group was missed').toBe(true);
+  });
+
+  it('does not count a founded group nobody is heard in', async () => {
+    const { page, receive } = pageWithSocket();
+    const groups: GroupWire = watchGroupWire(page);
+    expect(await joinedDuring(groups, '42', async (): Promise<void> => { receive(founded('42')); }, 30)).toBe(false);
+  });
+
+  it('does not count a member heard without a group founded or joined', async () => {
+    const { page, receive } = pageWithSocket();
+    const groups: GroupWire = watchGroupWire(page);
+    expect(await joinedDuring(groups, '42', async (): Promise<void> => { receive(founded('7')); receive(heard('42')); }, 30)).toBe(false);
   });
 });
