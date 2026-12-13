@@ -47,9 +47,11 @@ export const FORM_ACTIONS = ["'self'", ...completionOrigins()].join(" ");
  * The policy nginx sends, with Turnstile added. `loopbackAgent` (and, while it lasts, `loopbackBridge`)
  * are the only off-origin sockets the page may open, the very values it dials; scripts/check-preview-
  * csp-matches-production.mjs holds this, nginx's and vite's PRODUCTION_CSP to one policy.
+ * `pairingOrigin` is the UI's own site (PUBLIC_ORIGIN): the consent pop-up, served on a workspace's host,
+ * pairs through that site's drop box (citadel-pairing-origin). Empty where the page is that site.
  */
-export function contentSecurityPolicy(loopbackAgent, loopbackBridge) {
-  const connect = ["'self'", loopbackAgent, loopbackBridge, TENANT_WORKSPACE_SOCKETS, WEB_ANALYTICS_REPORT_ORIGIN].filter(Boolean).join(" ");
+export function contentSecurityPolicy(loopbackAgent, loopbackBridge, pairingOrigin) {
+  const connect = ["'self'", pairingOrigin, loopbackAgent, loopbackBridge, TENANT_WORKSPACE_SOCKETS, WEB_ANALYTICS_REPORT_ORIGIN].filter(Boolean).join(" ");
   return [
     "default-src 'self'",
     `script-src 'self' 'wasm-unsafe-eval' 'unsafe-eval' ${TURNSTILE_ORIGIN} ${WEB_ANALYTICS_SCRIPT_ORIGIN}`,
@@ -67,14 +69,14 @@ export function contentSecurityPolicy(loopbackAgent, loopbackBridge) {
 }
 
 /** The headers every UI response carries, whatever the file (nginx: every location). */
-export function securityHeaders(loopbackAgent, loopbackBridge) {
+export function securityHeaders(loopbackAgent, loopbackBridge, pairingOrigin) {
   return {
     "strict-transport-security": "max-age=31536000; includeSubDomains",
     "x-frame-options": "DENY",
     "x-content-type-options": "nosniff",
     "referrer-policy": "strict-origin-when-cross-origin",
     "permissions-policy": "geolocation=(), microphone=(self), camera=(self), display-capture=(self)",
-    "content-security-policy": contentSecurityPolicy(loopbackAgent, loopbackBridge),
+    "content-security-policy": contentSecurityPolicy(loopbackAgent, loopbackBridge, pairingOrigin),
   };
 }
 
@@ -237,7 +239,7 @@ export async function serveUi(assets, ui, request) {
   const file = robots ? new Response(withContentSignal(await found.text()), found) : found;
   const body = missing ? new Response("not found", { status: 404, headers: { "content-type": "text/plain; charset=utf-8" } }) : file;
   const response = new Response(body.body, unrouted ? { status: 404, headers: body.headers } : body);
-  for (const [name, value] of Object.entries(securityHeaders(ui.loopbackAgent, ui.loopbackBridge))) response.headers.set(name, value);
+  for (const [name, value] of Object.entries(securityHeaders(ui.loopbackAgent, ui.loopbackBridge, ui.publicOrigin))) response.headers.set(name, value);
   if (!missing) {
     response.headers.set("cache-control", rule.cache);
     if (rule.type) response.headers.set("content-type", rule.type);
