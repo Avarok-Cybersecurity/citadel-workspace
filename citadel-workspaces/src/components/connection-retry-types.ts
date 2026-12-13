@@ -35,7 +35,7 @@ export interface RetryDialogConditions {
 /**
  * Open only for a failure nothing else explains. Each other condition has its own notice, with
  * its own way out, and the dialog would cover it: the offline banner, the restart banner, the
- * unread-store notice, and "Open Citadel from the menu bar" for a known agent with a stale
+ * unread-store notice, and the menu-bar recovery state (agent-problem-state.ts) for a known agent with a stale
  * certificate, where the dialog would offer a download of the agent the person already has.
  */
 export function retryDialogOpen(c: RetryDialogConditions): boolean {

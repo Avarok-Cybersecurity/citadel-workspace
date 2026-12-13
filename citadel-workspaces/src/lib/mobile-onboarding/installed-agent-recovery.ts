@@ -26,7 +26,7 @@ export function chooseTheBrowser(): void {
 /** Thrown by the transport choice instead of starting the in-page agent unasked. */
 export class InstalledAgentUnreachableError extends Error {
   constructor() {
-    super(`${AGENT_SETUP_COPY.recoverAgent.heading}: ${AGENT_SETUP_COPY.recoverAgent.body}`);
+    super(`${AGENT_SETUP_COPY.recoverAgent.title}: ${AGENT_SETUP_COPY.recoverAgent.sentence}`);
     this.name = 'InstalledAgentUnreachableError';
   }
 }

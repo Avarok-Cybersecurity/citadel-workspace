@@ -37,8 +37,8 @@ function show(opts: { state?: RecoveryState; permissions?: Permissions; isComput
 describe('a known desktop agent that does not answer', () => {
   it('says to open Citadel from the menu bar, as the one action', async () => {
     const rig: Rig = show();
-    expect(await screen.findByRole('heading', { name: AGENT_SETUP_COPY.recoverAgent.heading })).toBeTruthy();
-    expect(screen.getByText(AGENT_SETUP_COPY.recoverAgent.body)).toBeTruthy();
+    expect(await screen.findByRole('heading', { name: AGENT_SETUP_COPY.recoverAgent.title })).toBeTruthy();
+    expect(screen.getByText(AGENT_SETUP_COPY.recoverAgent.sentence)).toBeTruthy();
     expect(rig.inset.px.get()).toBeGreaterThan(0);
   });
 

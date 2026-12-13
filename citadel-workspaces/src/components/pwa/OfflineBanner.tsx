@@ -12,6 +12,8 @@ import { useAgentRestarting } from '@/hooks/use-agent-restarting';
 import { retryProgress, shownRetry, type RetryState, type ShownRetryProgress } from '@/lib/reconnect/retry-progress';
 import { serverLinkState } from '@/lib/reconnect/server-link';
 import { RetryStatus } from '@/components/reconnect/RetryStatus';
+import { agentDownBannerShown } from '@/lib/reconnect/agent-down-banner';
+import { installedAgentRecovery, type RecoveryState } from '@/lib/mobile-onboarding/installed-agent-recovery';
 import { DeployBanner, useDeployNotice } from './DeployBanner';
 import type { DeployNotice } from '@/lib/pwa/deploy-notice';
 
@@ -60,7 +62,11 @@ export function OfflineBanner(): JSX.Element | null {
   // Nor while the page waits on this browser's own store: that agent answered, and the notice that
   // says so (agent-setup/UnreadBrowserStoreNotice.tsx) offers to go on with it.
   const agentAnswered: boolean = useUnreadBrowserStore();
-  const agentDown: boolean = isOnline && !isHealthy && agentRequired && !agentAnswered;
+  // Nor while the menu-bar recovery state says the same thing with the fix.
+  const recovery: RecoveryState = useSyncExternalStore(installedAgentRecovery.subscribe, installedAgentRecovery.get);
+  const agentDown: boolean = agentDownBannerShown({
+    online: isOnline, healthy: isHealthy, agentRequired, browserStoreUnread: agentAnswered, installedAgentRecovery: recovery,
+  });
   const agentComingBack: boolean = useAgentRestarting();
   const connectivity: boolean = Boolean(restarting) || !isOnline || justReconnected || agentDown;
   const showing: boolean = connectivity || deploy !== null || retry !== null;

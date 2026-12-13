@@ -41,7 +41,7 @@ export const WorkspaceApp: React.FC<{ children: React.ReactNode }> = ({ children
   const agentRequired: boolean = useAgentRequired();
   // Nor in the first moments of a loss, which the banner says quietly (lib/reconnect/agent-restart.ts).
   const restarting: boolean = useAgentRestarting();
-  // Nor over "Open Citadel from the menu bar", the one way out for a known agent whose
+  // Nor over the menu-bar recovery state (agent-problem-state.ts), the one way out for a known agent whose
   // certificate this browser no longer holds.
   const recovery: RecoveryState = React.useSyncExternalStore(installedAgentRecovery.subscribe, installedAgentRecovery.get);
 

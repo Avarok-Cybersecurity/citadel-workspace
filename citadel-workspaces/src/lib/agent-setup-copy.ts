@@ -73,13 +73,14 @@ export const AGENT_SETUP_COPY = {
    * evidence.ts). One action: the menu-bar app opens the site with a fresh link to the agent.
    */
   recoverAgent: {
-    heading: 'Open Citadel from the menu bar',
-    body: 'The Citadel Agent on this computer did not answer this page. Click the Citadel icon in the menu bar (on Windows, in the system tray) and choose Open Citadel Workspaces: that opens this site connected to the agent.',
+    title: 'Open Citadel from the menu bar',
+    sentence: 'Click the Citadel icon in your menu bar or system tray, then choose Open Citadel Workspaces.',
     tryAgain: 'Try again',
     trying: 'Trying…',
     stillNotFound: 'Still no answer from the Citadel Agent.',
     useBrowser: 'Use this browser instead',
     useBrowserWhy: 'Citadel then runs inside this tab and takes your accounts over from the agent.',
+    otherOptions: 'Other options',
   },
   /** When the installed agent's changes stop being copied back into this browser's standby. */
   notCopying: {
