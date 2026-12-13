@@ -57,14 +57,14 @@ import { applyAppearanceSettings, loadAppearanceSettings } from './lib/appearanc
 import { lookFontsDecided } from './lib/theme/material/boot-device-look'; // paints the look this device last showed, before render
 import { initPrivacySettingsSync } from './lib/privacy-settings';
 import { provideAtRestRootStore, type AtRestRootStore } from './lib/at-rest/root-store-port';
-import { consoleRingSnapshot, installConsoleRing } from './lib/bug-report/ring';
+import { consoleRingSnapshot, installPageDiagnostics } from './lib/bug-report/page-diagnostics';
 import { redactText } from './lib/bug-report/redact';
 import { domFallback } from './lib/recovery-route/dom-fallback';
 import { describeFailure } from './lib/failure-message';
 import { persistentStorageSeam } from './lib/mobile-persist/persistent-storage';
 
 // First, so a report can hold what went wrong while the app was still starting.
-installConsoleRing(console, Date.now);
+installPageDiagnostics();
 
 // Before render, so the user's font size, sidebar width, avatar and motion
 // choices are in place for the first paint rather than snapping into effect

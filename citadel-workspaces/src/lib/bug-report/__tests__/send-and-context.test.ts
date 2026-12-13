@@ -7,7 +7,7 @@ import { bugReportsPath, sendReport, REFUSAL_SENTENCE, type SendOutcome } from '
 import { REPORT_FORMAT, type BugReport, type ContextItem } from '../report-model';
 import { contextItems, reducedBrowser } from '../context';
 
-const report: BugReport = { format: REPORT_FORMAT, surface: 's', note: '', contact: null, context: [], console: [], crumbs: [], trail: [] };
+const report: BugReport = { format: REPORT_FORMAT, surface: 's', note: '', contact: null, context: [], console: [], crumbs: [], trail: [], connection: [] };
 
 const PATH: string = '/api/bug-reports';
 

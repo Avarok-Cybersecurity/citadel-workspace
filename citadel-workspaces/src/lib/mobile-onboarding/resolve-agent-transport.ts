@@ -19,6 +19,7 @@ import type { PageWatchSignals } from './page-watch-signals';
 import { pageLoopbackDials } from '@/lib/loopback-permission';
 import { AgentTransportFailedError, type ReadyTransport } from './transport-readiness';
 import { unreadBrowserStore } from './unread-browser-store';
+import { errorName, traceConnection, traceConnectionChange } from '@/lib/bug-report/connection-trace';
 
 export class AgentTransportUnavailableError extends Error {
   constructor(readonly why: Extract<TransportChoice, { kind: 'unavailable' }>['why']) {
@@ -92,7 +93,7 @@ function pageProbe(loopbackUrl: string): () => Promise<LoopbackProbe> {
     openSocket: (url: string): ProbeSocket => new WebSocket(url),
     timeoutMs: LOOPBACK_PROBE_TIMEOUT_MS,
     dials: pageLoopbackDials,
-  });
+  }).then((seen: LoopbackProbe): LoopbackProbe => { traceConnectionChange('probe', seen); return seen; });
 }
 
 function whenInstalledAgentAnswers(): void {
@@ -148,10 +149,12 @@ export async function agentTransportForThisPage(loopbackUrl: string): Promise<Ch
   const config: AgentTransportConfig = pinned !== null
     ? await pinnedConfig(pinned, loopbackUrl)
     : await resolveAgentTransportConfig({ profile, inPageAgent: mobileSeam('inPageAgent'), loopbackUrl, probe });
+  traceConnection('transport', pinned !== null ? `${config.kind}:pinned` : config.kind);
   if (config.kind === 'worker' && installedWriter !== null) {
     const writer: InstalledAgentWriter = installedWriter;
     installedWriter = null;
     await writer.release(PAGE_CLOCK);
+    traceConnection('lease-released', 'installed-agent');
   }
   // The worker's code (and its WebRTC host) loads only when this page runs the in-page agent.
   const transport: AgentTransport = config.kind === 'worker'
@@ -188,6 +191,7 @@ async function bringBack(installed: HandoverPort): Promise<'on-the-installed-age
   if (!await inPage.everUsed()) return 'on-the-installed-agent';
   const { bringBackOnThisPage } = await import('../websocket/return-to-installed-agent-wiring');
   const writer: InstalledAgentWriter | null | 'browser-keeps-them' = await bringBackOnThisPage(inPage, installed);
+  traceConnection('bring-back', writer === 'browser-keeps-them' ? 'browser-keeps-them' : 'on-the-installed-agent');
   if (writer === 'browser-keeps-them') {
     // For the rest of this page's life, as after a handover that failed: no second attempt to race.
     pinTransport('worker');
@@ -213,7 +217,14 @@ export async function openClientOnThisPage<C>(loopbackUrl: string, page: PageCli
       const chosen: ChosenTransport = await agentTransportForThisPage(loopbackUrl);
       return { client: page.build(chosen.transport), mode: chosen.mode };
     },
-    open: (client: C): Promise<void> => page.open(client),
+    open: async (client: C): Promise<void> => {
+      try {
+        await page.open(client);
+      } catch (error: unknown) {
+        traceConnection('open-refused', errorName(error));
+        throw error;
+      }
+    },
     close: (client: C): Promise<void> => page.close(client),
     bringBack: (client: C): Promise<'on-the-installed-agent' | 'browser-keeps-them'> => bringBack(page.agent(client)),
     probe: pageProbe(loopbackUrl),
@@ -226,8 +237,12 @@ export async function openClientOnThisPage<C>(loopbackUrl: string, page: PageCli
     clock: PAGE_CLOCK,
   });
   opened.then(({ mode }: { mode: ReadyTransport }): void => {
+    traceConnection('client-open', mode);
     if (mode === 'worker' || installedWriter !== null) unreadBrowserStore.storeOpened();
     unreadBrowserStore.attemptEnded(null);
-  }, (error: unknown): void => unreadBrowserStore.attemptEnded(error));
+  }, (error: unknown): void => {
+    traceConnection('client-open', `failed:${errorName(error)}`);
+    unreadBrowserStore.attemptEnded(error);
+  });
   return opened;
 }

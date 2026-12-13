@@ -11,6 +11,7 @@
  * Neither ever clears: only a reload replaces the build that is running.
  */
 import { createValueStore, type ValueStore } from '@/lib/value-store';
+import { traceConnection } from '@/lib/bug-report/connection-trace';
 import { debugLog } from '@/lib/debug-config';
 
 export type StaleCause = 'deployed' | 'newer-tab';
@@ -33,6 +34,7 @@ export function markStale(cause: StaleCause): void {
   const now: TabStaleness = store.get();
   if (now.stale) return;
   debugLog('TabStaleness', `This tab's build is superseded (${cause})`);
+  traceConnection('stale', cause);
   store.set({ ...now, stale: true, cause });
 }
 
@@ -40,6 +42,7 @@ export function markInert(): void {
   const now: TabStaleness = store.get();
   if (now.inert) return;
   debugLog('TabStaleness', 'Another tab speaks a protocol this build cannot serve: read-only');
+  traceConnection('stale', 'inert');
   store.set({ ...now, inert: true });
 }
 
