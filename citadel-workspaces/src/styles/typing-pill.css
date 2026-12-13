@@ -6,18 +6,6 @@
 .typing-pill {
   transition: opacity 180ms ease-out, transform 180ms ease-out;
 }
-@keyframes typing-pill-in {
-  from { opacity: 0; transform: scale(0.9); }
-}
-@keyframes typing-pill-fade-in {
-  from { opacity: 0; }
-}
-.typing-pill-enter {
-  animation: typing-pill-in 180ms ease-out both;
-}
-.lite-motion .typing-pill-enter {
-  animation-name: typing-pill-fade-in !important;
-}
 .typing-dots {
   display: inline-flex;
   align-items: center;

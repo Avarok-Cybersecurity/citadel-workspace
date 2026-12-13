@@ -10,8 +10,9 @@ import { CHAT_HEADER_STATES } from './chat-header-states.mjs';
  * item centred on the line. The chip and the pill are the same height (22px), the chip sits inside the
  * line on its centre (the old "End-to-end encrypted" chip floated beside the name, on the name's row), the
  * line never overflows, and the name truncates before the controls. The typing pill is always laid out, so
- * typing moves nothing. A phone keeps presence and the chip's icon, and the name is a 44px button that
- * opens the details, where the route is written out. Measured by bounding box, not by text.
+ * typing moves nothing. A phone keeps presence and the chip's icon; there the typing pill crossfades into
+ * presence's own slot (someone typing is online), so no status-line text is ever cut and the icon never
+ * moves; the name is a 44px button that opens the details, where the route is written out. Measured by bounding box, not by text.
  */
 const HEADER = '[data-testid="p2p-chat-header"]';
 
@@ -32,7 +33,11 @@ function measure(header) {
     pill: pill && { ...box(pill), height: pill.offsetHeight, opacity: Number(getComputedStyle(pill).opacity) },
     items: items.map((el) => ({ testid: el.dataset.testid ?? el.tagName, ...box(el) })),
     presence: bar.querySelector('[data-testid="chat-peer-status"]')?.textContent ?? null,
-    presenceCut: (() => { const p = bar.querySelector('[data-testid="chat-peer-status"]'); return p !== null && p.scrollWidth > p.clientWidth; })(),
+    // Every piece of text on the line whose words do not fit its box (an ellipsis, or a clip), hidden ones too;
+    // not the words kept for assistive tech, which sr-only clips to 1px by design.
+    ellipsized: [...line.querySelectorAll('*')].filter((el) => !el.closest('.sr-only') && [...el.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim() !== '') && el.scrollWidth > el.clientWidth + 0.5).map((el) => el.textContent),
+    slot: (() => { const el = bar.querySelector('[data-testid="chat-presence-slot"]'); return el && { ...box(el), holdsPill: el.contains(pill) }; })(),
+    presenceOpacity: (() => { const p = bar.querySelector('[data-testid="chat-presence-slot"] > :not(:last-child)'); return p ? Number(getComputedStyle(p).opacity) : null; })(),
     route: line.querySelector('[data-testid="chat-connection-path"]')?.textContent ?? null,
     oldChip: document.querySelector('[data-testid="chat-encrypted-chip"]') !== null,
     pageWidth: document.documentElement.scrollWidth,
@@ -63,15 +68,12 @@ async function theStatusLineHoldsOneChipOnItsCentre({ page, url, viewport }) {
     assert.ok(!m.oldChip, `${at}: the separate "End-to-end encrypted" chip is still drawn`);
     assert.equal(m.presence, presence, `${at}: the line says "${m.presence}" for presence`);
     assert.ok(near(m.line.height, 22, 0.5), `${at}: the status line is ${m.line.height}px tall, not 22`);
-    // A desktop keeps the pill's slot laid out (hidden) so typing moves nothing; a phone has no room for an empty slot.
-    if (phone && !typing) assert.equal(m.pill, null, `${at}: a phone holds an empty typing slot, in the room presence needs`);
-    else {
-      assert.ok(m.pill !== null, `${at}: no typing slot is laid out, so typing would move the line`);
-      assert.ok(near(m.pill.height, 22, 0.5), `${at}: the typing pill is ${m.pill.height}px tall, not 22`);
-      assert.ok(near(m.pill.mid, m.line.mid, 1), `${at}: the typing pill's centre is ${(m.pill.mid - m.line.mid).toFixed(1)}px off the line's`);
-      assert.equal(m.pill.opacity > 0.99, typing, `${at}: the typing pill is ${typing ? 'hidden while typing' : 'shown while nobody types'}`);
-    }
-    if (phone) assert.ok(!m.presenceCut, `${at}: "${presence}" is cut on a phone`);
+    if (phone) assert.deepEqual(m.ellipsized, [], `${at}: status-line text is cut on a phone: ${JSON.stringify(m.ellipsized)}`);
+    // The pill is always laid out (hidden) so typing moves nothing: its own slot on a desktop, presence's on a phone.
+    assert.ok(m.pill !== null, `${at}: no typing slot is laid out, so typing would move the line`);
+    assert.ok(near(m.pill.height, 22, 0.5), `${at}: the typing pill is ${m.pill.height}px tall, not 22`);
+    assert.ok(near(m.pill.mid, m.line.mid, 1), `${at}: the typing pill's centre is ${(m.pill.mid - m.line.mid).toFixed(1)}px off the line's`);
+    assert.equal(m.pill.opacity > 0.99, typing, `${at}: the typing pill is ${typing ? 'hidden while typing' : 'shown while nobody types'}`);
     assert.ok(!m.line.overflows && m.line.right <= m.bar.right + 0.5 && m.pageWidth <= viewport.width, `${at}: the status line overflows`);
     assert.ok(m.name.right <= m.actions.left + 0.5 && m.actions.right <= viewport.width + 0.5, `${at}: the name runs into the controls`);
     if (scenario === 'chat-header-long-name') assert.ok(m.name.cut, `${at}: a name too long for the row is not truncated`);
@@ -81,6 +83,13 @@ async function theStatusLineHoldsOneChipOnItsCentre({ page, url, viewport }) {
       assert.equal(m.route, null, `${at}: a phone draws the route on the line; it belongs in the details`);
       assert.ok(m.glyph !== null && near(m.glyph.width, 12, 0.5) && m.glyph.tone === tone, `${at}: the chip's icon is missing, not 12px, or not ${tone}`);
       assert.ok(near(m.glyph.mid, m.line.mid, 1), `${at}: the chip's icon is off the line's centre`);
+      // Someone typing is online: the pill takes presence's place, crossfading in its slot, and the icon stays put.
+      // Measured while shown: hidden, the pill is drawn scaled down about its centre.
+      assert.ok(m.slot !== null && m.slot.holdsPill, `${at}: the typing pill is not in presence's slot`);
+      if (typing) assert.ok(near(m.pill.left, m.slot.left, 0.5) && m.pill.right <= m.slot.right + 0.5, `${at}: the typing pill is drawn outside presence's slot`);
+      assert.equal(m.presenceOpacity, typing ? 0 : 1, `${at}: presence is ${typing ? 'still shown beside' : 'hidden without'} the typing pill`);
+      if (scenario === 'chat-header-verified-direct') restingChipLeft = m.glyph.left;
+      if (typing) assert.ok(restingChipLeft !== null && near(m.glyph.left, restingChipLeft, 0.5), `${at}: typing moved the lock from ${restingChipLeft} to ${m.glyph.left}`);
       assert.ok(m.bar.height <= 60, `${at}: the header is ${Math.round(m.bar.height)}px tall on a phone; one row is at most 60`);
       assert.deepEqual(await page.evaluate(smallTargets, [HEADER, 44]), [], `${at}: a target under 44px`);
     } else {
