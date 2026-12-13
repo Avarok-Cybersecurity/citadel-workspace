@@ -27,9 +27,10 @@ const noPeers: { registeredPeers: never[]; isLoading: boolean } = { registeredPe
 vi.mock('@/hooks/use-registered-peers', () => ({ useRegisteredPeers: (): typeof noPeers => noPeers }));
 vi.mock('@/components/shared/confirm-dialog', () => ({ useConfirm: () => async (): Promise<boolean> => true }));
 vi.mock('@/components/ui/sidebar', () => {
-  const Pass = ({ children, ...rest }: { children?: ReactNode; 'data-testid'?: string }): JSX.Element => <div data-testid={rest['data-testid']}>{children}</div>;
-  const Button = ({ children, onClick, ...rest }: { children?: ReactNode; onClick?: () => void; 'data-testid'?: string }): JSX.Element =>
-    <button onClick={onClick} data-testid={rest['data-testid']}>{children}</button>;
+  type Props = { children?: ReactNode; 'data-testid'?: string; 'aria-label'?: string };
+  const Pass = ({ children, ...rest }: Props): JSX.Element => <div data-testid={rest['data-testid']} aria-label={rest['aria-label']}>{children}</div>;
+  const Button = ({ children, onClick, ...rest }: Props & { onClick?: () => void }): JSX.Element =>
+    <button onClick={onClick} data-testid={rest['data-testid']} aria-label={rest['aria-label']}>{children}</button>;
   return { SidebarGroup: Pass, SidebarGroupContent: Pass, SidebarGroupLabel: Pass, SidebarMenu: Pass, SidebarMenuItem: Pass, SidebarMenuButton: Button };
 });
 
@@ -44,10 +45,11 @@ function Where(): JSX.Element {
 }
 
 describe('the top of the sidebar', () => {
-  it('is three rows, Home, Files and Apps, with no heading and no "nothing yet" row', async () => {
+  // Files is last since the owner asked (2026-12): its recent files hang under it, so nothing may follow it.
+  it('is three rows, Home, Apps and Files, with no heading and no "nothing yet" row', async () => {
     render(<MemoryRouter initialEntries={['/workspace?nodeId=space-1']}><FilesSection /><Where /></MemoryRouter>);
     const section: HTMLElement = await screen.findByTestId('files-section');
-    expect(Array.from(section.querySelectorAll('button')).map((b: Element): string => b.textContent ?? '')).toEqual(['Home', 'Files', 'Apps']);
+    expect(Array.from(section.querySelectorAll('button')).map((b: Element): string => b.textContent ?? '')).toEqual(['Home', 'Apps', 'Files']);
     expect(section).not.toHaveTextContent(/FILES|No downloaded files/);
   });
 
@@ -77,5 +79,33 @@ describe('the top of the sidebar', () => {
     });
 
     expect(await screen.findByText('notes.txt')).toBeInTheDocument();
+  });
+
+  it('lists recent files under Files, not under Apps, with whose files they are in their name', async () => {
+    render(<MemoryRouter><FilesSection /></MemoryRouter>);
+    await screen.findByTestId('files-section');
+    await act(async (): Promise<void> => {
+      await revfsDownloadHistory.record(7n, {
+        id: 'revfs:f2', fileName: 'Untitled (11).png', fileSize: 12, fileType: 'image/png',
+        savedTo: '/data/transfers/4/Untitled (11).png', sourceCid: 4n, sourceLabel: 'Dana E', downloadedAt: 2,
+      });
+    });
+    const row: HTMLElement = await screen.findByRole('button', { name: "Untitled (11).png, Dana E's files" });
+    const list: HTMLElement = screen.getByLabelText('Downloaded to this device');
+    expect(screen.getByTestId('file-manager-button').parentElement).toContainElement(list);
+    expect(screen.getByTestId('sidebar-apps').parentElement).not.toContainElement(list);
+    expect(row.querySelector('[data-testid^="member-avatar-"]')).not.toBeNull();
+  });
+
+  it('a file from your own server storage says it is yours', async () => {
+    render(<MemoryRouter><FilesSection /></MemoryRouter>);
+    await screen.findByTestId('files-section');
+    await act(async (): Promise<void> => {
+      await revfsDownloadHistory.record(7n, {
+        id: 'revfs:f3', fileName: 'plan.pdf', fileSize: 12, fileType: 'application/pdf',
+        savedTo: '/data/server/plan.pdf', sourceCid: null, sourceLabel: 'Server', downloadedAt: 3,
+      });
+    });
+    expect(await screen.findByRole('button', { name: 'plan.pdf, your files' })).toBeInTheDocument();
   });
 });

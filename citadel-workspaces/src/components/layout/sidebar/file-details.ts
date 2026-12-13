@@ -8,12 +8,27 @@
  * sidebar and the file manager's "Show" action share, and which replaces the
  * two hand-copied interfaces the sidebar and its dialog each declared.
  */
+import type { PeerInformation } from 'citadel-workspace-client-ts';
 import { peerDisplayName } from '@/lib/peer-display';
 import { formatDateTime } from '@/lib/format-time';
 import type { FileTransfer } from '@/lib/file-transfer';
 import type { RevfsDownloadRecord } from '@/lib/revfs/download-history';
 import type { AgentFileKey } from '@/lib/received-files/agent-file-action';
 import { transferIdOf } from '@/lib/received-files/received-file';
+
+/**
+ * Whose file it is: files are stored relative to a target user as well as a path. Your own server
+ * storage is yours; a transfer is its sender's; a pull from a peer's shared storage is that peer's.
+ */
+export type FileTarget =
+  | { readonly kind: 'self' }
+  | ({ readonly kind: 'peer'; readonly name: string; readonly username: string | undefined } & Readonly<Pick<PeerInformation, 'cid'>>);
+
+/** How the roster knows a peer, for naming a target and drawing their picture. */
+export interface KnownPeer {
+  username: string;
+  displayName: string;
+}
 
 export interface FileDetails {
   id: string;
@@ -29,6 +44,7 @@ export interface FileDetails {
   savedTo: string;
   /** How the agent knows it (the session, the source, the path it reported); null where it reported none. */
   agentKey: AgentFileKey | null;
+  target: FileTarget;
 }
 
 /** A row and the moment it arrived, so two sources can be ordered together. */
@@ -56,6 +72,7 @@ export function transferDetails(
       agentKey: transfer.isIncoming && transfer.downloadPath
         ? { cid: BigInt(transfer.recipient_cid), peerCid: BigInt(transfer.sender_cid), savedPath: transfer.downloadPath, transfer: transferIdOf(transfer) }
         : null,
+      target: { kind: 'peer', cid: BigInt(transfer.sender_cid), name, username: usernameForCid(transfer.sender_cid) },
     },
   };
 }
@@ -74,12 +91,40 @@ export function revfsDownloadDetails(record: RevfsDownloadRecord, owner: bigint 
       createdAt: formatDateTime(record.downloadedAt),
       savedTo: record.savedTo,
       agentKey: owner === null || record.savedTo === '' ? null : { cid: owner, peerCid: record.sourceCid, savedPath: record.savedTo, transfer: null },
+      target: record.sourceCid === null ? { kind: 'self' } : { kind: 'peer', cid: record.sourceCid, name: record.sourceLabel, username: undefined },
     },
   };
 }
 
-/** Most recent first, across both sources. */
+/**
+ * One file is one (target user, path). A shared file asked for from its uploader arrives as a transfer
+ * AND is recorded as a pull, under two ids but with the same peer and saved path; keyed by id it was
+ * listed twice. A file whose saved path is unknown is only ever itself.
+ */
+function fileKey(details: FileDetails): string {
+  if (details.savedTo === '') return `id:${details.id}`;
+  const whose: string = details.target.kind === 'self' ? 'self' : details.target.cid.toString();
+  return `${whose}\u0000${details.savedTo}`;
+}
+
+/** Most recent first, across both sources, one row per file. */
 export function newestFirst(rows: DatedFileDetails[]): FileDetails[] {
+  const seen: Set<string> = new Set<string>();
   return [...rows].sort((a: DatedFileDetails, b: DatedFileDetails): number => b.at - a.at)
-    .map((row: DatedFileDetails): FileDetails => row.details);
+    .map((row: DatedFileDetails): FileDetails => row.details)
+    .filter((details: FileDetails): boolean => {
+      const key: string = fileKey(details);
+      if (seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    });
+}
+
+/** A peer target the roster knows, named as the roster names them, with the username their picture is found by. */
+export function withKnownNames(files: FileDetails[], peerFor: (cid: bigint) => KnownPeer | undefined): FileDetails[] {
+  return files.map((file: FileDetails): FileDetails => {
+    if (file.target.kind === 'self') return file;
+    const known: KnownPeer | undefined = peerFor(file.target.cid);
+    return known === undefined ? file : { ...file, target: { ...file.target, name: known.displayName || known.username, username: known.username } };
+  });
 }
