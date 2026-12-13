@@ -46,8 +46,8 @@ describe('a security-key challenge', () => {
   });
 
   it('goes only to the follower whose Connect asked, and its ConnectSuccess follows', () => {
-    instanceInboundRouter.registerPendingRequest('bobs-connect', 'bob-tab');
-    instanceInboundRouter.registerPendingRequest('carols-connect', 'carol-tab');
+    instanceInboundRouter.registerPendingRequest('bobs-connect', 'bob-tab', 'Connect');
+    instanceInboundRouter.registerPendingRequest('carols-connect', 'carol-tab', 'Connect');
 
     expect(instanceInboundRouter.routeMessage(challenge('bobs-connect'))).toBe(true);
     expect(instanceInboundRouter.routeMessage({ ConnectSuccess: { cid: 22n, request_id: 'bobs-connect' } })).toBe(true);
@@ -56,7 +56,7 @@ describe('a security-key challenge', () => {
   });
 
   it('and a registration\'s connect answer still follows its RegisterSuccess', () => {
-    instanceInboundRouter.registerPendingRequest('bobs-register', 'bob-tab');
+    instanceInboundRouter.registerPendingRequest('bobs-register', 'bob-tab', 'Register');
 
     instanceInboundRouter.routeMessage({ RegisterSuccess: { cid: 23n, request_id: 'bobs-register', recovery_phrase: [] } });
     instanceInboundRouter.routeMessage({ ConnectSuccess: { cid: 23n, request_id: 'bobs-register' } });

@@ -16,6 +16,8 @@ import { debugLog } from '@/lib/debug-config';
 export interface PendingRequest {
   instanceId: string;
   timestamp: number;
+  /** The request's type (`GetSessions`, a proxy's marker): what a route still held was for. */
+  kind: string;
 }
 
 export interface RequestRouteDeps {

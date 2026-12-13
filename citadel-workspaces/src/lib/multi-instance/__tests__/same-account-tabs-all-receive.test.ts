@@ -68,7 +68,7 @@ describe('two tabs on one account', () => {
   });
 
   it('even when the send that caused the event was the second tab\'s: the event is not its answer', () => {
-    instanceInboundRouter.registerPendingRequest('send-1', 'alice-second-tab');
+    instanceInboundRouter.registerPendingRequest('send-1', 'alice-second-tab', 'Message');
     const own: Record<string, unknown> = event(ALICE);
     (own.ConversationEvent as Record<string, unknown>).request_id = 'send-1';
     instanceInboundRouter.routeMessage(own);
