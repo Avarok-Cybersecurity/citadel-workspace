@@ -442,6 +442,9 @@ async function main() {
           `${el.tagName}:${(el.getAttribute('aria-label') || el.id || (el.textContent || '').trim()).slice(0, 24)}`;
         const expected = [...scope.querySelectorAll('button, a[href], input, select, textarea')]
           .filter((el) => el.offsetParent !== null && !el.disabled)
+          // Inside a closed <details>, past its summary: Chromium still gives it an offsetParent,
+          // but it is collapsed, and reached by opening the summary, which stays expected.
+          .filter((el) => { const d = el.closest('details'); return d === null || d.open || el.closest('summary')?.parentElement === d; })
           // Radix mirrors a checkbox inside a <form> with a native input that
           // is aria-hidden, invisible and pointer-events:none: nobody, by any
           // means, can act on it. Only that combination is excluded -- an
