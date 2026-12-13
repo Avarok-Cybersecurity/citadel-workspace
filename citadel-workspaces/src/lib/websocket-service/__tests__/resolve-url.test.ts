@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, afterEach  } from 'vitest';
-import { resolveWebsocketUrl, readLoopbackAgentOrigin, isLoopbackHost, MissingWebsocketLocationError } from '../resolve-url';
+import { resolveWebsocketUrl, resolveAgentEndpoints, readLoopbackAgentOrigin, isLoopbackHost, loopbackWtPort, MissingWebsocketLocationError, type AgentEndpoint } from '../resolve-url';
+import { readLoopbackBridge } from '../loopback-bridge';
 
 /**
  * The browser reaches the local Citadel agent over exactly one URL, decided here. Get this wrong
@@ -139,32 +140,35 @@ describe('resolveWebsocketUrl', () => {
 
 /**
  * A hosted page has no route to the visitor's agent through its own origin -- the public stack
- * keeps /ws off. The operator publishes `wss://local.<domain>:<port>` (a name that resolves to
- * 127.0.0.1) and the page must dial exactly that, and only from a page that is not itself local.
+ * keeps /ws off. The hosting publishes `https://127.0.0.1:<port>` and the page dials WebTransport
+ * to exactly that, and only from a page that is not itself local.
  */
 describe('loopback agent origin', () => {
   const hosted: { protocol: string; host: string; } = { protocol: 'https:', host: 'work.example.com' };
   const local: { protocol: string; host: string; } = { protocol: 'http:', host: '127.0.0.1:8080' };
-  const origin: string = 'wss://local.example.com:12345';
+  const origin: string = 'https://127.0.0.1:12345';
 
-  it('dials the published loopback origin from a hosted page', () => {
-    expect(resolveWebsocketUrl(undefined, undefined, hosted, origin)).toBe(origin);
+  it('becomes the WebTransport endpoint from a hosted page', () => {
+    expect(resolveAgentEndpoints(undefined, undefined, hosted, origin, [])).toEqual([
+      { id: 'installed-agent-wt', kind: 'webtransport', port: 12345, url: 'https://127.0.0.1:12345/citadel-agent/v1' },
+    ]);
   });
 
-  it('ignores it when the page itself is on loopback -- same-origin /ws is the proxy there', () => {
-    expect(resolveWebsocketUrl(undefined, undefined, local, origin)).toBe('ws://127.0.0.1:8080/ws');
-    expect(resolveWebsocketUrl(undefined, undefined, { protocol: 'http:', host: 'localhost:5291' }, origin))
-      .toBe('ws://localhost:5291/ws');
+  it('is ignored when the page itself is on loopback -- same-origin /ws is the proxy there', () => {
+    expect(resolveAgentEndpoints(undefined, undefined, local, origin, []).map((e) => e.url)).toEqual(['ws://127.0.0.1:8080/ws']);
+    expect(resolveAgentEndpoints(undefined, undefined, { protocol: 'http:', host: 'localhost:5291' }, origin, []).map((e) => e.url))
+      .toEqual(['ws://localhost:5291/ws']);
   });
 
   it('an explicit override still wins', () => {
-    expect(resolveWebsocketUrl('wss://work.example.com/ws', undefined, hosted, origin))
-      .toBe('wss://work.example.com/ws');
+    expect(resolveAgentEndpoints('wss://work.example.com/ws', undefined, hosted, origin, []).map((e) => e.url))
+      .toEqual(['wss://work.example.com/ws']);
   });
 
-  it('accepts only a bare wss origin -- a path, a plain ws scheme or junk falls back to /ws', () => {
-    for (const bad of ['ws://local.example.com:12345', 'wss://local.example.com:12345/ws', 'javascript:alert(1)', 'wss://', '  ']) {
-      expect(resolveWebsocketUrl(undefined, undefined, hosted, bad)).toBe('wss://work.example.com/ws');
+  it('accepts only https://127.0.0.1:<port> -- plain ws, another host, a path or junk falls back to /ws', () => {
+    for (const bad of ['ws://127.0.0.1:12345', 'https://localhost:12345', 'https://127.0.0.2:12345', 'https://127.0.0.1:12345/x', 'https://127.0.0.1:0', 'https://127.0.0.1:65536', 'wss://local.example.com:12345', 'https://127.0.0.1.evil.example:12345', 'javascript:alert(1)', 'https://', '  ']) {
+      expect(loopbackWtPort(bad)).toBeNull();
+      expect(resolveAgentEndpoints(undefined, undefined, hosted, bad, []).map((e) => e.url)).toEqual(['wss://work.example.com/ws']);
     }
   });
 
@@ -181,5 +185,30 @@ describe('loopback agent origin', () => {
   it("knows which hosts are the visitor's own machine", () => {
     for (const h of ['localhost', 'localhost:8080', 'app.localhost', '127.0.0.1:5291', '[::1]:8080']) expect(isLoopbackHost(h)).toBe(true);
     for (const h of ['work.example.com', 'local.example.com:12345', '127.0.0.1.example.com']) expect(isLoopbackHost(h)).toBe(false);
+  });
+});
+
+describe('the endpoints a page tries, in order', () => {
+  const hosted: { protocol: string; host: string; } = { protocol: 'https:', host: 'work.example.com' };
+  const bridge: readonly AgentEndpoint[] = [{ id: 'installed-agent-bridge', kind: 'websocket', url: 'wss://local.example.com:12345' }];
+  const wt: string = 'https://127.0.0.1:12345';
+
+  it('tries WebTransport first, then the bridge, from a hosted page', () => {
+    expect(resolveAgentEndpoints(undefined, undefined, hosted, wt, bridge).map((e) => e.url))
+      .toEqual(['https://127.0.0.1:12345/citadel-agent/v1', 'wss://local.example.com:12345']);
+  });
+
+  it('has nothing else to try where the agent is reached another way', () => {
+    expect(resolveAgentEndpoints(undefined, undefined, { protocol: 'http:', host: 'localhost:5291' }, wt, bridge).map((e) => e.url))
+      .toEqual(['ws://localhost:5291/ws']);
+    expect(resolveAgentEndpoints('wss://work.example.com/ws', undefined, hosted, wt, bridge).map((e) => e.url))
+      .toEqual(['wss://work.example.com/ws']);
+  });
+
+  it('BRIDGE: reads only a bare wss origin from its own meta', () => {
+    const doc = (content: string | null): { querySelector(): { getAttribute(): string | null } } => ({ querySelector: () => ({ getAttribute: () => content }) });
+    expect(readLoopbackBridge(doc('wss://local.example.com:12345'))).toEqual(bridge);
+    for (const bad of ['', null, 'ws://127.0.0.1:12345', 'wss://local.example.com:12345/ws']) expect(readLoopbackBridge(doc(bad))).toEqual([]);
+    expect(readLoopbackBridge({ querySelector: () => null })).toEqual([]);
   });
 });

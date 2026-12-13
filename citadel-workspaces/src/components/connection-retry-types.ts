@@ -1,6 +1,8 @@
 /**
  * Types and helpers for ConnectionRetryModal.
  */
+import type { RecoveryState } from '@/lib/mobile-onboarding/installed-agent-recovery';
+import type { LoopbackAccess } from '@/lib/loopback-permission';
 
 export interface ConnectionRetryModalProps {
   isOpen: boolean;
@@ -20,4 +22,28 @@ export interface ConnectionRetryModalProps {
 export function getRetryDelay(attempt: number, maxBackoffSeconds: number): number {
   const baseDelay: number = 2000; // Start with 2 seconds
   return Math.min(baseDelay * Math.pow(2, attempt - 1), maxBackoffSeconds * 1000);
+}
+
+/** What decides whether the retry dialog is shown (WorkspaceApp reads each from its own store). */
+export interface RetryDialogConditions {
+  /** A connection attempt failed and the dialog has not been dismissed. */
+  readonly failed: boolean;
+  readonly online: boolean;
+  readonly agentRequired: boolean;
+  readonly restarting: boolean;
+  readonly browserStoreUnread: boolean;
+  readonly installedAgentRecovery: RecoveryState;
+  readonly loopback: LoopbackAccess;
+}
+
+/**
+ * Open only for a failure nothing else explains. Each other condition has its own notice, with
+ * its own way out, and the dialog would cover it: the offline banner, the restart pill, the
+ * unread-store notice, and, for a known agent the page could not reach while Chrome has still to
+ * ask about local-network access, the notice that explains that prompt (LoopbackPermissionNotice).
+ * A known agent past that point is the dialog's own menu-bar-recovery state.
+ */
+export function retryDialogOpen(c: RetryDialogConditions): boolean {
+  const permissionNoticeSpeaks: boolean = c.installedAgentRecovery === 'needed' && c.loopback === 'prompt';
+  return c.failed && c.online && c.agentRequired && !c.restarting && !c.browserStoreUnread && !permissionNoticeSpeaks;
 }

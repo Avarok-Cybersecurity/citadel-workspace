@@ -10,6 +10,7 @@ import type { InstallerFamily } from '@/lib/agent-download';
 import { AGENT_SETUP_COPY } from '@/lib/agent-setup-copy';
 import type { LoopbackAccess } from '@/lib/loopback-permission';
 import type { AgentMode } from '@/lib/mobile-onboarding/agent-mode';
+import type { RecoveryState } from '@/lib/mobile-onboarding/installed-agent-recovery';
 import type { AgentSeen } from './agent-seen';
 import type { AgentOutdated } from './outdated';
 import { NOT_REACHABLE_TITLE } from './agent-pill';
@@ -22,6 +23,8 @@ export interface ProblemSignals {
   /** This device's one-click installer; undefined on a phone or an unrecognised device. */
   installer: InstallerFamily | undefined;
   outdated: AgentOutdated | null;
+  /** A known installed agent did not answer and the page waits on the person (installed-agent-recovery.ts). */
+  recovery: RecoveryState;
   /** The raw failure, for Technical details, with when it happened. */
   failure: { readonly message: string; readonly at: string } | null;
 }
@@ -38,6 +41,17 @@ export type ConnectionAction =
   /** "Update and restart" where the agent can install it itself, else "Download {required}". */
   | { readonly kind: 'update'; readonly selfLabel: string; readonly downloadLabel: (required: string) => string }
   | { readonly kind: 'copy-link'; readonly label: string; readonly doneLabel: string };
+
+/**
+ * An action that is the person's choice and never the primary one, behind its own disclosure with
+ * what it does said under it: running Citadel in this tab instead of the installed agent.
+ */
+export interface CollapsedAction {
+  readonly kind: 'use-browser';
+  readonly disclosure: string;
+  readonly label: string;
+  readonly consequence: string;
+}
 
 /** What the advanced section holds besides today's contents: the installers for a reinstall, or none. */
 export type AdvancedSetup = 'none' | 'reinstall' | 'other-installers';
@@ -56,6 +70,8 @@ export interface ConnectionStateEntry {
   /** The install steps for the detected OS, behind their own disclosure. */
   readonly howToInstall: boolean;
   readonly advanced: AdvancedSetup;
+  /** Absent on most states: only a choice with a cost to say goes here. */
+  readonly collapsed?: CollapsedAction;
 }
 
 
@@ -66,6 +82,8 @@ const sentenceOf = (text: string): string => {
 
 const failureDetails = (s: ProblemSignals): string | null =>
   s.failure === null ? null : `${sentenceOf(s.failure.message)} Last tried ${s.failure.at}.`;
+
+const RECOVER: typeof AGENT_SETUP_COPY.recoverAgent = AGENT_SETUP_COPY.recoverAgent;
 
 const outdatedOf = (s: ProblemSignals): Extract<AgentOutdated, { kind: 'agent-behind' }> | null =>
   s.outdated?.kind === 'agent-behind' ? s.outdated : null;
@@ -83,6 +101,15 @@ export const CONNECTION_STATES = [
     path: ['Site settings', 'Local network access', 'Allow'],
     primary: { kind: 'reload', label: 'Reload page' },
     details: (): string | null => 'loopback-network: denied', howToInstall: false, advanced: 'none',
+  },
+  {
+    // A known installed agent whose certificate this browser no longer holds (loopback WebTransport):
+    // the menu bar opens the site with a fresh link. Running in this tab instead is a choice, not the fix.
+    kind: 'menu-bar-recovery', applies: (s: ProblemSignals): boolean => s.recovery === 'needed', icon: 'computer', tone: 'accent',
+    title: RECOVER.title, sentence: (): string => RECOVER.sentence, path: null,
+    primary: { kind: 'retry', label: RECOVER.tryAgain, busyLabel: RECOVER.trying },
+    details: failureDetails, howToInstall: false, advanced: 'none',
+    collapsed: { kind: 'use-browser', disclosure: RECOVER.otherOptions, label: RECOVER.useBrowser, consequence: RECOVER.useBrowserWhy },
   },
   {
     kind: 'page-behind', applies: (s: ProblemSignals): boolean => s.outdated?.kind === 'page-behind', icon: 'update', tone: 'accent',

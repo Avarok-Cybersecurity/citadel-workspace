@@ -71,9 +71,10 @@ drive() { # <label> <command...>
   AGENT_PGID=""
 }
 
-exec_line() { # <desktop file> -> its Exec value
+exec_line() { # <desktop file> -> the Exec value of its [Desktop Entry] group (not its actions')
   local line
-  line="$(grep -E '^Exec=' "$1")" || fail "$1 has no Exec line"
+  line="$(awk '/^\[/ { main = ($0 == "[Desktop Entry]") } main && /^Exec=/' "$1")" || fail "$1 could not be read"
+  [ -n "$line" ] || fail "$1 has no Exec line"
   [ "$(printf '%s\n' "$line" | wc -l)" -eq 1 ] || fail "$1 has more than one Exec line"
   printf '%s' "${line#Exec=}"
 }

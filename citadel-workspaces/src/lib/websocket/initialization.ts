@@ -6,6 +6,7 @@ import { declareOnLeaderSocket, forgetCapabilities, leaderSocketFailedToOpen, wa
 import type { WorkspaceClient, WorkspaceClientConfig, InternalServiceResponse } from 'citadel-workspace-client-ts';
 import { letGoOfTheInstalledAgent, openClientOnThisPage, stopWatchingForInstalledAgent, transportFailureOf } from '../mobile-onboarding/resolve-agent-transport';
 import type { AgentTransport } from 'citadel-internal-service-wasm-client';
+import type { AgentEndpoint } from '../websocket-service/resolve-url';
 import { transportReadiness } from '../mobile-onboarding/transport-readiness';
 import { followedTheHoldingTab } from '../mobile-onboarding/held-store';
 import { installLeadershipListener } from './leadership-listener';
@@ -34,7 +35,8 @@ declare global {
 }
 
 export interface InitializationConfig {
-  websocketUrl: string;
+  /** Every address an installed agent may answer on, in order (resolve-url.ts). */
+  agentEndpoints: readonly AgentEndpoint[];
   messageHandler?: (message: unknown) => void;
   errorHandler?: (error: Error) => void;
   onClientCreated: (client: WorkspaceClient) => void;
@@ -190,7 +192,7 @@ export class WebSocketInitialization {
 
     try {
       // Inside the try: a transport that cannot be chosen fails like one that does not open.
-      const { client, mode } = await openClientOnThisPage(this.config.websocketUrl, leaderPageClient(configFor));
+      const { client, mode } = await openClientOnThisPage(this.config.agentEndpoints, leaderPageClient(configFor));
       // Before reporting up, so nothing waits on a declaration not yet asked for (capabilities.ts).
       await declareOnLeaderSocket(client, greeting);
       this.config.reconnectBackoff.connected();

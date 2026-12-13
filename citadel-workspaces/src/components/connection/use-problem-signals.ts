@@ -11,6 +11,7 @@ import { agentUpdate, updaterSettings, type AgentUpdate, type UpdaterSettings } 
 import { bannerFor, downloadFor, type AgentBanner } from '@/lib/agent-update/banner-model';
 import { VERSION_REFUSAL_COPY, isVersionRefusalText } from '@/lib/connection/version-refusal-copy';
 import { agentSeen, type AgentSeen } from '@/lib/connection-states/agent-seen';
+import { installedAgentRecovery, type RecoveryState } from '@/lib/mobile-onboarding/installed-agent-recovery';
 import { agentOutdated, type AgentOutdated } from '@/lib/connection-states/outdated';
 import type { ProblemSignals } from '@/lib/connection-states/connection-states';
 
@@ -34,6 +35,7 @@ export function useProblemSignals({ navigatorRef, failure, onLoopbackGranted }: 
   const installer: InstallerFamily | undefined = installerFamily(candidates);
   const transport: AgentMode = useSyncExternalStore(agentMode.subscribe, agentMode.get);
   const seen: AgentSeen = useSyncExternalStore(agentSeen.subscribe, agentSeen.get);
+  const recovery: RecoveryState = useSyncExternalStore(installedAgentRecovery.subscribe, installedAgentRecovery.get);
   const loopback: LoopbackAccess = useLoopbackAccess(navigatorRef.permissions, pageLoopbackDials, onLoopbackGranted);
   const types: TypesStep | null = useTypesStep();
   const facts: AgentFacts = useSyncExternalStore(agentFacts.subscribe, agentFacts.get);
@@ -54,5 +56,5 @@ export function useProblemSignals({ navigatorRef, failure, onLoopbackGranted }: 
     downloadUrl: banner?.downloadUrl ?? (released === null ? '' : downloadFor(released, offer, installer)),
   });
 
-  return { signals: { transport, loopback, seen, installer, outdated, failure }, candidates };
+  return { signals: { transport, loopback, seen, installer, outdated, recovery, failure }, candidates };
 }

@@ -35,6 +35,12 @@
 	<string>Citadel Agent connects directly to other members and to workspace servers on your local network, so calls, messages and files between people nearby do not go through a relay.</string>
 	<key>NSHumanReadableCopyright</key>
 	<string>© Avarok Cybersecurity</string>
+	<!-- AgentClient and NoticeClient reach the agent's native path, plain ws on 127.0.0.1 only. -->
+	<key>NSAppTransportSecurity</key>
+	<dict>
+		<key>NSAllowsLocalNetworking</key>
+		<true/>
+	</dict>
 	<!-- What the launcher runs the agent with (Support.swift). Each is required. -->
 	<key>CitadelWorkspaceOrigin</key>
 	<string>https://work.avarok.net</string>

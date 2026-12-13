@@ -196,7 +196,7 @@ run_deploy() { # <name> <service>...
     # origins above: with the /ws proxy off, an empty value ships a page that
     # loads and can reach no agent. NO_LOOPBACK=1 for the case that proves
     # deploy.sh refuses without it.
-    [ -n "${NO_LOOPBACK:-}" ] || printf 'LOOPBACK_AGENT_ORIGIN=wss://local.tenant.example:12345\n'
+    [ -n "${NO_LOOPBACK:-}" ] || printf 'LOOPBACK_AGENT_ORIGIN=https://127.0.0.1:12345\n'
     [ -z "${BIND_PORT:-}" ] || printf 'WORKSPACE_BIND_ADDR=0.0.0.0:%s\n' "$BIND_PORT"
   } > "$dir/.env"
   export CALLS="$dir/calls.txt"

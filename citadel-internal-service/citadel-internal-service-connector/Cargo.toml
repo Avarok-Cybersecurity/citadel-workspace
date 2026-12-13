@@ -12,6 +12,9 @@ compression-brotli = ["intersession-layer-messaging/compression-brotli"]
 compression-deflate = ["intersession-layer-messaging/compression-deflate"]
 compression-zstd = ["intersession-layer-messaging/compression-zstd"]
 websockets = ["dep:tokio-tungstenite", "dep:tungstenite", "dep:futures-util", "dep:tokio-rustls", "dep:rustls-pemfile"]
+# The hosted UI's transport to the desktop agent: WebTransport on UDP 127.0.0.1, under a
+# self-signed certificate the agent mints and the page pins by hash (io_interface/webtransport).
+webtransport = ["websockets", "dep:wtransport", "dep:sha2"]
 js = ["uuid/js"]
 vendored = ["citadel_sdk/vendored"]
 
@@ -50,6 +53,12 @@ tokio-rustls = { version = "0.26", optional = true, default-features = false, fe
 rustls-pemfile = { version = "2", optional = true }
 tungstenite = { version = "0.21", optional = true }
 futures-util = { version = "0.3", optional = true }
+# WebTransport over HTTP/3. Built on quinn 0.11 and rustls 0.23, the lines this lock already
+# carries through the SDK, so it adds the HTTP/3 framing and not a second QUIC or TLS stack.
+# `self-signed` mints the loopback certificate (rcgen, ECDSA P-256), `ring` matches tokio-rustls.
+wtransport = { version = "0.7.2", optional = true, default-features = false, features = ["self-signed", "ring"] }
+# The certificate hash a page pins: SHA-256 of the DER, the algorithm serverCertificateHashes names.
+sha2 = { version = "0.10", optional = true }
 
 # WASM dependencies
 [target.'cfg(target_arch = "wasm32")'.dependencies]
@@ -83,3 +92,7 @@ required-features = ["websockets"]
 [[example]]
 name = "websocket_server"
 required-features = ["websockets"]
+
+[[example]]
+name = "wt_test_agent"
+required-features = ["webtransport"]

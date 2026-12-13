@@ -1,8 +1,11 @@
 //! The agent's start: every setting resolved, then the service built and run (main.rs calls it).
 
+use crate::browser_transports;
 #[cfg(windows)]
 use crate::startup_config::origin_spec;
-use crate::startup_config::{self, resolve_origin_policy, select_backend_type};
+use crate::startup_config::{
+    self, require_loopback_bind, resolve_origin_policy, select_backend_type,
+};
 #[cfg(feature = "self-update")]
 use crate::update_setup;
 #[cfg(windows)]
@@ -11,7 +14,7 @@ use crate::windows_shell;
 use crate::DEADLOCK_INIT;
 use crate::{
     app_net, apps_authority, fresh_start, identity_setup, log_setup, notice_token, p2p_kex_setup,
-    parse_options, server_certificate, telemetry, Options, BUILTIN_TLS_CERT, BUILTIN_TLS_KEY,
+    parse_options, server_certificate, telemetry, Options,
 };
 use citadel_internal_service::direct_path::{self, DIRECT_PATH_ENV};
 use citadel_internal_service::kernel::{revfs_seed, CitadelWorkspaceService};
@@ -55,6 +58,8 @@ pub(crate) async fn run() -> Result<(), Box<dyn Error>> {
     }
 
     let opts: Options = parse_options();
+    // The agent holds decrypted P2P plaintext behind an unauthenticated control socket.
+    require_loopback_bind(opts.bind, opts.no_tls)?;
 
     // Which pages may open a control connection to this agent.
     //
@@ -166,34 +171,22 @@ pub(crate) async fn run() -> Result<(), Box<dyn Error>> {
         None
     };
 
-    // TLS by default. See BUILTIN_TLS_CERT for why the key ships in the binary,
-    // and --no-tls for the one case where plain is right.
-    let service = if opts.no_tls {
-        citadel_logging::warn!(target: "citadel",
-            "Serving plain ws:// (--no-tls). A page served over HTTPS cannot open this \
-             socket; use this only behind a same-origin proxy on loopback.");
-        CitadelWorkspaceService::new_websocket(
-            opts.bind,
-            origins,
-            SERVER_RECONNECT,
-            browser_transfers,
-            SystemLauncher::shared(),
-            server_certificate::SERVER_CERTIFICATE,
-        )
-        .await?
-    } else {
-        CitadelWorkspaceService::new_websocket_tls(
-            opts.bind,
-            origins,
-            BUILTIN_TLS_CERT,
-            BUILTIN_TLS_KEY,
-            SERVER_RECONNECT,
-            browser_transfers,
-            SystemLauncher::shared(),
-            server_certificate::SERVER_CERTIFICATE,
-        )
-        .await?
+    // WebTransport for hosted pages, the legacy wss bridge for UIs and agents in the field;
+    // --no-tls is plain ws only, for the container behind a same-origin proxy.
+    let transports =
+        browser_transports::bind(opts.bind, opts.no_tls, origins, &backend_type).await?;
+    #[cfg(windows)]
+    let agent_link = browser_transports::link_file(&backend_type);
+    if let Some(driver) = transports.driver {
+        drop(tokio::spawn(driver.run()));
     }
+    let service = CitadelWorkspaceService::new(
+        transports.io,
+        SERVER_RECONNECT,
+        browser_transfers,
+        SystemLauncher::shared(),
+        server_certificate::SERVER_CERTIFICATE,
+    )
     .with_supervisor(AGENT_SUPERVISOR)
     .with_stop_on_signal()
     .with_telemetry(telemetry_uplink)
@@ -229,7 +222,7 @@ pub(crate) async fn run() -> Result<(), Box<dyn Error>> {
     // second copy that found the port taken never flashes one.
     #[cfg(windows)]
     if let Some(spec) = origin_spec(env_origins.as_deref(), opts.allowed_origins.as_deref()) {
-        windows_shell::start_tray(spec);
+        windows_shell::start_tray(spec, agent_link);
     }
 
     let service = identity_setup::applied(service, identity);

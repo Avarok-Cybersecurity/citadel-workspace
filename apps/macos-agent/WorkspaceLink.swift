@@ -10,13 +10,14 @@ import AppKit
 enum WorkspaceLink {
     static let scheme = "web+citadel"
 
-    static func open(_ account: Account, origin: URL, log: LogFile) {
-        open(username: account.username, server: account.workspaceHost, target: nil, origin: origin, log: log)
+    static func open(_ account: Account, origin: URL, link: String?, log: LogFile) {
+        open(username: account.username, server: account.workspaceHost, target: nil, origin: origin, link: link, log: log)
     }
 
     /// `target` is what a notice names to open there: `conversation:<cid>`, `call:<cid>`,
     /// `node:<node id>` (an app's notice), `requests` or `settings:notifications`. Never content: a link lands in history.
-    static func open(username: String, server: String?, target: String?, origin: URL, log: LogFile) {
+    /// `link` is the agent's `<port>.<hash>` (AgentLink.swift), added as the site URL's fragment.
+    static func open(username: String, server: String?, target: String?, origin: URL, link: String?, log: LogFile) {
         let query = [URLQueryItem(name: "account", value: username)]
             + (server.map { [URLQueryItem(name: "server", value: $0)] } ?? [])
             + (target.map { [URLQueryItem(name: "open", value: $0)] } ?? [])
@@ -38,7 +39,7 @@ enum WorkspaceLink {
         }
         var site = URLComponents(url: origin, resolvingAgainstBaseURL: false)
         site?.queryItems = query
-        if let url = site?.url { NSWorkspace.shared.open(url) }
+        if let url = site?.url { NSWorkspace.shared.open(AgentLink.adding(link, to: url)) }
     }
 
     /// The installed web app for `origin`: a Chromium-family app shim (Chrome, Edge, Brave...) in

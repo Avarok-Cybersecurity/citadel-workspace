@@ -17,6 +17,9 @@ const TONES: Readonly<Record<ConnectionTone, string>> = {
   neutral: 'text-muted-foreground', accent: 'text-primary-accent', warning: 'text-warning-emphasis',
 };
 
+/** A choice, not the fix: text weight, a 24px target on a computer and 44px on a phone. */
+const OTHER_OPTION: string = 'inline-flex min-h-[24px] items-center text-[13px] font-medium text-foreground underline-offset-2 hover:underline max-sm:min-h-[44px] max-sm:text-[14px]';
+
 /**
  * On a computer a 400px card, left-aligned, centred on the page. Below `sm` a bottom sheet: full
  * width, rounded top, a handle, everything centred and the button within thumb reach.
@@ -78,6 +81,12 @@ export const ConnectionStateDialog: React.FC<ConnectionStateDialogProps> = ({ op
             {entry.howToInstall && family !== undefined && (
               <ConnectionDisclosure label={AGENT_SETUP_COPY.modal.howToInstall} testId="connection-how-to-install-toggle">
                 <HowToInstall family={family} />
+              </ConnectionDisclosure>
+            )}
+            {entry.collapsed !== undefined && (
+              <ConnectionDisclosure label={entry.collapsed.disclosure} testId="connection-other-options">
+                <button type="button" className={OTHER_OPTION} onClick={handlers.useBrowser} data-testid="connection-use-browser">{entry.collapsed.label}</button>
+                <p className="text-[12px] leading-[17px] text-muted-foreground">{entry.collapsed.consequence}</p>
               </ConnectionDisclosure>
             )}
             {entry.advanced !== 'none' && (

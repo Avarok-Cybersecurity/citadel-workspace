@@ -12,6 +12,8 @@ export interface PrimaryActionHandlers {
   update: (required: string, installed: string) => void;
   /** Resolves true once the link is on the clipboard. */
   copyLink: () => Promise<boolean>;
+  /** The person's choice to run Citadel in this tab instead of the installed agent. */
+  useBrowser: () => void;
 }
 
 /** 36px on a computer, 48px within thumb reach on a phone (px: the root font is 14px). */

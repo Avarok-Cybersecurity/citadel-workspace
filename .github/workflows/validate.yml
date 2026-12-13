@@ -1454,6 +1454,9 @@ jobs:
       - name: The release's launch settings are the packaged launcher's
         if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
         run: bash scripts/test-agent-launch-asset.sh
+      - name: The Linux launcher opens the UI with the agent's link and nothing else
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        run: bash scripts/test-linux-open-workspaces.sh
       - name: A busy disk image is retried; no other hdiutil failure is
         if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
         run: bash scripts/lib/disk-image-busy.test.sh
@@ -1499,6 +1502,9 @@ jobs:
       - name: The UI deploy refuses bad input before it touches Docker
         if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
         run: bash scripts/test-deploy-ui.sh
+      - name: Every refusal of the loopback agent origin names the line to set
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        run: bash scripts/test-loopback-origin-message.sh
 
 
       - name: Every administrator promotion sits behind a gate
@@ -2095,8 +2101,9 @@ jobs:
         # it they are not skipped, they are not COMPILED -- the run is green with
         # 11 connector tests instead of 27, and the 16 missing ones are the whole
         # suite for which browser origins may open a control connection to the
-        # agent. Production ships the feature.
-        run: cargo nextest run --workspace --features websockets
+        # agent. Production ships the feature. `webtransport` likewise: the loopback
+        # WebTransport listener's admission, framing and certificate tests.
+        run: cargo nextest run --workspace --features websockets,webtransport
         working-directory: citadel-internal-service
         env:
           # The tests give every node a filesystem backend under temp_dir(). On a

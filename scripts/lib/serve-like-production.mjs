@@ -11,7 +11,7 @@
  *     fetch('https://dns.google/resolve?name=<host>&type=A')
  *
  * passed locally every single time while being refused in production, where the
- * policy is `connect-src 'self' wss://local.<domain>:12345`. The bug was not
+ * policy is `connect-src 'self' https://127.0.0.1:12345`. The bug was not
  * subtle and the proofs were not weak; they were run in an environment that
  * could not express the failure. A harness more permissive than production
  * cannot falsify a production-only defect, however many times it is run.
@@ -32,8 +32,8 @@ const TYPES = {
   '.woff': 'font/woff', '.woff2': 'font/woff2', '.map': 'application/json',
 };
 
-/** Extract the production CSP from the nginx template, substituting the origin. */
-export function productionCsp(templatePath, loopbackOrigin) {
+/** Extract the production CSP from the nginx template, substituting the origins (bridge: '' for none). */
+export function productionCsp(templatePath, loopbackOrigin, loopbackBridge = '') {
   const template = readFileSync(templatePath, 'utf8');
   const m = template.match(/map \$host \$csp \{\s*\n\s*default\s+"([^"]+)"/);
   if (!m) {
@@ -43,15 +43,15 @@ export function productionCsp(templatePath, loopbackOrigin) {
       `drift this function exists to prevent.`,
     );
   }
-  return m[1].replaceAll('${LOOPBACK_AGENT_ORIGIN}', loopbackOrigin);
+  return m[1].replaceAll('${LOOPBACK_AGENT_ORIGIN}', loopbackOrigin).replaceAll('${LOOPBACK_BRIDGE_ORIGIN}', loopbackBridge);
 }
 
 /**
  * @param {{dist: string, port: number, cert: string, key: string,
- *          templatePath: string, loopbackOrigin: string}} opts
+ *          templatePath: string, loopbackOrigin: string, loopbackBridge?: string}} opts
  */
 export function serveLikeProduction(opts) {
-  const csp = productionCsp(opts.templatePath, opts.loopbackOrigin);
+  const csp = productionCsp(opts.templatePath, opts.loopbackOrigin, opts.loopbackBridge ?? '');
   const root = resolve(opts.dist);
 
   const server = createServer(
@@ -78,6 +78,9 @@ export function serveLikeProduction(opts) {
           body.toString('utf8').replace(
             'name="citadel-loopback-agent" content=""',
             `name="citadel-loopback-agent" content="${opts.loopbackOrigin}"`,
+          ).replace(
+            'name="citadel-loopback-bridge" content=""',
+            `name="citadel-loopback-bridge" content="${opts.loopbackBridge ?? ''}"`,
           ),
         );
       }

@@ -23,6 +23,7 @@ const STATES = {
   'conn-outdated': { title: 'Update Citadel Agent', sentence: 'This page needs version 0.9.2, and updating signs you out on this computer.', primary: 'Update and restart' },
   'conn-permission-denied': { title: 'Allow access to Citadel Agent', sentence: 'Chrome is blocking this site from apps on this device.', primary: 'Reload page', path: 'Site settings›Local network access›Allow' },
   'conn-in-page-stopped': { title: 'Citadel stopped in this tab', sentence: 'Reload the page to start it again.', primary: 'Reload' },
+  'conn-menu-bar-recovery': { title: 'Open Citadel from the menu bar', sentence: 'Click the Citadel icon in your menu bar or system tray, then choose Open Citadel Workspaces.', primary: 'Try again' },
   'conn-no-agent-device': { title: 'Open Citadel on a computer', sentence: 'Citadel Agent runs on Mac, Windows and Linux; there’s nothing to install on a phone.', primary: 'Copy link' },
 };
 

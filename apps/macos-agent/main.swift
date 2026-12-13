@@ -31,7 +31,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             let poster = NoticePoster(log: log)
             poster.onOpen = { account, server, open in
                 // A notice that names nothing to open (the agent's "sign in again") lands on the account's sign-in.
-                WorkspaceLink.open(username: account, server: server, target: open.isEmpty ? nil : open, origin: settings.workspaceURL, log: log)
+                WorkspaceLink.open(username: account, server: server, target: open.isEmpty ? nil : open, origin: settings.workspaceURL, link: AgentLink.current(settings), log: log)
             }
             notices.onNotice = { [weak poster] notice in poster?.post(notice) }
             let updater = AppUpdater(bundle: Bundle.main.bundleURL,
@@ -111,13 +111,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 enum Actions {
     static func perform(_ action: PanelAction, settings: AgentSettings, log: LogFile, agent: AgentProcess?) {
         switch action {
-        case .openWorkspace: NSWorkspace.shared.open(settings.workspaceURL)
-        case .createWorkspace: NSWorkspace.shared.open(settings.workspaceURL.appendingPathComponent("create"))
+        case .openWorkspace: NSWorkspace.shared.open(AgentLink.adding(AgentLink.current(settings), to: settings.workspaceURL))
+        case .createWorkspace: NSWorkspace.shared.open(AgentLink.adding(AgentLink.current(settings), to: settings.workspaceURL.appendingPathComponent("create")))
         case .openAccount(let account), .logIn(let account):
-            WorkspaceLink.open(account, origin: settings.workspaceURL, log: log)
+            WorkspaceLink.open(account, origin: settings.workspaceURL, link: AgentLink.current(settings), log: log)
         case .openSettings(let account):
             WorkspaceLink.open(username: account.username, server: account.workspaceHost, target: "settings:notifications",
-                               origin: settings.workspaceURL, log: log)
+                               origin: settings.workspaceURL, link: AgentLink.current(settings), log: log)
         case .setMuted, .installUpdate:
             break // Handled where the notice stream is (AppDelegate).
         case .openURL(let url): NSWorkspace.shared.open(url)

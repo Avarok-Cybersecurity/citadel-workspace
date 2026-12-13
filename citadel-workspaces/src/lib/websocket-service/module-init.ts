@@ -7,6 +7,7 @@
 
 import type { ChatSecurityLevel } from '@/lib/p2p/chat-advanced-settings';
 import type { WorkspaceClient } from 'citadel-workspace-client-ts';
+import type { AgentEndpoint } from './resolve-url';
 import { instanceManager, instanceChannel, instanceInboundRouter } from '../multi-instance';
 import type { AckResult } from '../multi-instance/outbound-queue-types';
 import {
@@ -52,7 +53,7 @@ export interface ServiceCallbacks {
 }
 
 export function createServiceModules(
-  websocketUrl: string,
+  agentEndpoints: readonly AgentEndpoint[],
   messageHandler: ((message: unknown) => void) | undefined,
   errorHandler: ((error: Error) => void) | undefined,
   callbacks: ServiceCallbacks
@@ -102,7 +103,7 @@ export function createServiceModules(
   });
 
   const initOps: WebSocketInitialization = new WebSocketInitialization({
-    websocketUrl,
+    agentEndpoints,
     messageHandler,
     errorHandler,
     onClientCreated: callbacks.onClientCreated,

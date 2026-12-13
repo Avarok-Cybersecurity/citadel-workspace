@@ -101,8 +101,33 @@ function warnIfOffOrigin(candidate: string, location: UrlLocation | undefined): 
 /** The `<meta>` the hosting nginx fills in with the visitor's own agent origin, if it has one. */
 export const LOOPBACK_AGENT_META: string = 'citadel-loopback-agent';
 
-/** A bare `wss://host:port` origin: no path, no query, no userinfo. Anything else is ignored. */
-const LOOPBACK_ORIGIN_SHAPE: RegExp = /^wss:\/\/[a-z0-9]([a-z0-9.-]*[a-z0-9])?:[0-9]{1,5}$/;
+/**
+ * Exactly `https://127.0.0.1:<port>`: the installed agent's WebTransport listener on UDP loopback
+ * (CONTRACT: loopback WebTransport v1). No path, no query, no userinfo, no other host. Anything
+ * else is ignored. The IP literal, because the agent's certificate is self-signed and pinned by
+ * hash: no name is involved, and the agent refuses any other authority.
+ */
+const LOOPBACK_ORIGIN_SHAPE: RegExp = /^https:\/\/127\.0\.0\.1:([1-9][0-9]{0,4})$/;
+
+/** The path the agent serves its WebTransport sessions on (CONTRACT v1). */
+export const AGENT_WT_PATH: string = '/citadel-agent/v1';
+
+/** One way an installed agent may answer, named for logs (transport-candidates.ts). */
+export type AgentEndpoint =
+  | { readonly id: string; readonly kind: 'websocket'; readonly url: string }
+  | { readonly id: 'installed-agent-wt'; readonly kind: 'webtransport'; readonly port: number; readonly url: string };
+
+/** The WebTransport port of a published loopback origin, or null when it is not one. */
+export function loopbackWtPort(origin: string | undefined): number | null {
+  const m: RegExpExecArray | null = LOOPBACK_ORIGIN_SHAPE.exec((origin ?? '').trim());
+  if (m === null) return null;
+  const port: number = Number(m[1]);
+  return port <= 65_535 ? port : null;
+}
+
+export function webTransportEndpoint(port: number): AgentEndpoint {
+  return { id: 'installed-agent-wt', kind: 'webtransport', port, url: `https://127.0.0.1:${port}${AGENT_WT_PATH}` };
+}
 
 /** True for the hosts a browser treats as the visitor's own machine. */
 export function isLoopbackHost(hostWithPort: string): boolean {
@@ -129,19 +154,6 @@ export function resolveWebsocketUrl(
   buildTimeUrl: string | undefined,
   /** The page's location; `undefined` outside a browser, where an override is then required. */
   location: UrlLocation | undefined,
-  /**
-   * The agent on the VISITOR'S OWN machine, as published by the hosting nginx (see
-   * `readLoopbackAgentOrigin`). A hosted page cannot reach an agent through its own origin: the
-   * public stack keeps the `/ws` proxy off, because one shared agent would hold every user's
-   * ratchet keys. So the operator points a name at 127.0.0.1 (`local.example.com`), issues a
-   * real certificate for it, and the page dials `wss://local.example.com:12345` -- which resolves
-   * to the visitor's loopback, where their own agent terminates TLS. The CSP carries the same
-   * origin, so this is the ONE off-origin socket the browser will open.
-   *
-   * Used only when the page is NOT itself on loopback: a locally-served page (127.0.0.1:8080)
-   * reaches its agent through the same-origin `/ws` proxy, which is enabled exactly there.
-   */
-  loopbackAgentOrigin?: string | undefined,
 ): string {
   const override: string | undefined = configuredUrl || buildTimeUrl;
   if (override) {
@@ -150,13 +162,36 @@ export function resolveWebsocketUrl(
   }
 
   if (!location) throw new MissingWebsocketLocationError();
-  const loopback: string = (loopbackAgentOrigin ?? '').trim();
-  if (loopback.length > 0 && !isLoopbackHost(location.host) && LOOPBACK_ORIGIN_SHAPE.test(loopback)) {
-    return loopback;
-  }
 
   // Follow the page's scheme: a page served over TLS must not open an insecure socket (browsers
   // block the mixed content), and a plain-http page cannot complete a `wss` handshake.
   const scheme: "wss" | "ws" = location.protocol === 'https:' ? 'wss' : 'ws';
   return `${scheme}://${location.host}/ws`;
+}
+
+/**
+ * Every way this page tries to reach an installed agent, in order.
+ *
+ * A HOSTED page (not itself on loopback) with a published loopback origin reaches the visitor's
+ * OWN agent over WebTransport to `https://127.0.0.1:<port>` (`loopbackAgentOrigin`), then each of
+ * `bridge` (the BRIDGE's wss address, loopback-bridge.ts) for agents released before WebTransport.
+ * A hosted page cannot use its own origin: the public stack keeps the `/ws` proxy off, because one
+ * shared agent would hold every user's ratchet keys.
+ *
+ * Otherwise the one WebSocket `resolveWebsocketUrl` gives: an override, or the same-origin `/ws`
+ * proxy a locally served page (127.0.0.1:8080, the dev stack) reaches its agent through.
+ */
+export function resolveAgentEndpoints(
+  configuredUrl: string | undefined,
+  buildTimeUrl: string | undefined,
+  location: UrlLocation | undefined,
+  loopbackAgentOrigin: string | undefined,
+  bridge: readonly AgentEndpoint[],
+): readonly AgentEndpoint[] {
+  const port: number | null = loopbackWtPort(loopbackAgentOrigin);
+  const override: boolean = Boolean(configuredUrl || buildTimeUrl);
+  if (!override && location !== undefined && port !== null && !isLoopbackHost(location.host)) {
+    return [webTransportEndpoint(port), ...bridge];
+  }
+  return [{ id: 'installed-agent', kind: 'websocket', url: resolveWebsocketUrl(configuredUrl, buildTimeUrl, location) }];
 }

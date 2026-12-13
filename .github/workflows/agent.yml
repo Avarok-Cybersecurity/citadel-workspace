@@ -113,13 +113,13 @@ jobs:
       - name: The test image copies every workspace member
         if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
         run: node ci/check-docker-copies-every-member.mjs
-      # `--features websockets`, matching the test jobs: without it the loopback boundary's modules
-      # are never linted under `-D warnings`.
+      # `--features websockets,webtransport`, matching the test jobs: without them the loopback
+      # boundary's modules are never linted under `-D warnings`.
       - name: Clippy, tests included
         if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
         run: |
           rustup component add clippy-preview
-          cargo clippy --tests --features websockets -- -D warnings
+          cargo clippy --tests --features websockets,webtransport -- -D warnings
       # citadel-vfs must give the same answers in the browser as natively: its fixture corpus runs
       # on wasm32 under the wasm-bindgen test runner of the locked wasm-bindgen version. Its time
       # budget runs here too, on a hosted runner, never on a shared machine.

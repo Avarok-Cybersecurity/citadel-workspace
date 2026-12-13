@@ -62,7 +62,7 @@ const page: PageClient<{ transport: AgentTransport }> = {
   close: async (c: { transport: AgentTransport }): Promise<void> => { log.push(`close ${c.transport.kind}`); },
   agent: (): HandoverPort => ({ request: (r: InternalServiceRequest): Promise<InternalServiceResponse> => answer('installed', r) }),
 };
-const opened = (): Promise<{ mode: string }> => openClientOnThisPage('ws://127.0.0.1:1/', page);
+const opened = (): Promise<{ mode: string }> => openClientOnThisPage([{ id: 'installed-agent', kind: 'websocket', url: 'ws://127.0.0.1:1/' }], page);
 
 beforeEach((): void => {
   log.length = 0; toasts.length = 0; everUsed = true; refuses = false; unreadable = false; opens = true;

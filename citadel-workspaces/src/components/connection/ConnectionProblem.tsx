@@ -7,6 +7,7 @@ import { ConnectionStateDialog } from './ConnectionStateDialog';
 import type { PrimaryActionHandlers } from './ConnectionPrimaryAction';
 import { useProblemSignals } from './use-problem-signals';
 import { requestBugReport } from '@/lib/bug-report/request';
+import { chooseTheBrowser } from '@/lib/mobile-onboarding/installed-agent-recovery';
 
 /** The surface a report from this dialog names (the reporter's `surface`, lib/bug-report/request.ts). */
 export const CONNECTION_REPORT_SURFACE: string = 'agent-connection';
@@ -44,6 +45,8 @@ export const ConnectionProblem: React.FC<ConnectionProblemProps> = ({ onClose, n
     // an agent that does not come back leaves the "Can't reach" pill, which reopens this.
     update: (required: string, installed: string): void => { restart.apply(required, installed); onClose(); },
     copyLink: (): Promise<boolean> => copy(window.location.href),
+    // The next transport choice then starts the in-page agent (installed-agent-recovery.ts).
+    useBrowser: (): void => { chooseTheBrowser(); retry(); },
   };
 
   return (

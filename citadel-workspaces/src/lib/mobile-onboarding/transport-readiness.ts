@@ -23,7 +23,9 @@ export type TransportFailureReason =
   /** This device cannot run the agent in the page and has none installed. */
   | 'unavailable'
   /** The chosen transport did not open. */
-  | 'did-not-open';
+  | 'did-not-open'
+  /** A desktop agent is known here and did not answer; the person is asked (installed-agent-evidence.ts). */
+  | 'installed-agent-unreachable';
 
 export class AgentTransportFailedError extends Error {
   constructor(readonly reason: TransportFailureReason, readonly why: string) {

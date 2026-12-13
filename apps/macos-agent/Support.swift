@@ -121,3 +121,8 @@ enum PortProbe {
         return result == 0
     }
 }
+
+extension AgentLink {
+    /// The agent's current `<port>.<hash>`, read each time a page is opened.
+    static func current(_ settings: AgentSettings) -> String? { read(dataDirectory: settings.dataDirectory) }
+}

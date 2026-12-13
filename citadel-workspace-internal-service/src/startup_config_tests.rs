@@ -178,3 +178,35 @@ mod origin_policy_tests {
         );
     }
 }
+
+mod loopback_bind_tests {
+    //! Control: `require_loopback_bind` returning `Ok(())` unconditionally →
+    //! `a_routable_bind_is_refused` goes red.
+    use super::*;
+
+    #[test]
+    fn loopback_binds_are_accepted() {
+        for bind in ["127.0.0.1:23456", "[::1]:23456"] {
+            assert!(
+                require_loopback_bind(bind.parse().unwrap(), false).is_ok(),
+                "{bind}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_routable_bind_is_refused() {
+        for bind in ["0.0.0.0:23456", "[::]:23456", "192.168.1.5:23456"] {
+            let error = require_loopback_bind(bind.parse().unwrap(), false).unwrap_err();
+            assert!(
+                format!("{error}").contains("not a loopback address"),
+                "{bind}"
+            );
+        }
+    }
+
+    #[test]
+    fn only_the_proxied_container_may_bind_wider() {
+        assert!(require_loopback_bind("0.0.0.0:23456".parse().unwrap(), true).is_ok());
+    }
+}

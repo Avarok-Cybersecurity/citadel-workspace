@@ -67,15 +67,17 @@ echo "$listen_addr" | grep -Eq '^[0-9]{1,3}(\.[0-9]{1,3}){3}$|^\[[0-9A-Fa-f:]+\]
   || die "LISTEN_ADDR='$listen_addr' must be an IPv4 address (e.g. 0.0.0.0 or 127.0.0.1) or a bracketed IPv6 address."
 
 # The loopback agent origin, or empty. Empty is a real configuration -- the page reaches the agent
-# through same-origin /ws -- so it is accepted, but ANYTHING else must be a bare wss://host:port.
+# through same-origin /ws -- so it is accepted, but ANYTHING else must be exactly https://127.0.0.1:<port>.
 #
 # This value lands in two places that must agree: the CSP's connect-src, and the page's
 # <meta name="citadel-loopback-agent">. A `;` or a quote in either would close the directive or the
 # attribute, so the same reasoning as AGENT_UPSTREAM applies -- and here a mangled CSP is not merely
 # a broken proxy, it is a policy that silently permits more than intended.
 #
-# wss:// only. A hosted page is https, and a browser refuses ws:// from a secure context regardless
-# of policy, so accepting it would produce a container that starts and a UI that cannot connect.
+# https:// to the loopback IP literal only: the page dials WebTransport to
+# https://127.0.0.1:<port>/citadel-agent/v1, pinned by certificate hash (serverCertificateHashes).
+# WebTransport is governed by connect-src (WebTransport spec, "obtain a WebTransport session"), so
+# this is the entry that admits it; plain ws://127.0.0.1 is no longer dialled and no longer admitted.
 loopback="${LOOPBACK_AGENT_ORIGIN:-}"
 if [ -n "$loopback" ]; then
   # EXACTLY the shape the page accepts -- lowercase, no underscore. This was
@@ -87,8 +89,23 @@ if [ -n "$loopback" ]; then
   # deployment disables, because one shared agent would hold every user's
   # ratchet keys. Every visitor gets a dead socket and nothing anywhere says
   # why. Failing here names the rule while somebody is still looking at it.
-  echo "$loopback" | grep -Eq '^wss://[a-z0-9]([a-z0-9.-]*[a-z0-9])?:[0-9]{1,5}$' \
-    || die "LOOPBACK_AGENT_ORIGIN='$loopback' must be a bare wss://host:port, lowercase, no underscores (e.g. wss://local.example.com:12345), or empty to reach the agent through same-origin /ws. The page's own shape check is this strict, and a value it rejects is silently ignored in the browser."
+  # The same rule and words as scripts/lib/loopback-origin.sh (the image does not ship it): an
+  # env written for the old WebSocket agent gets the replacement with its own port.
+  if ! echo "$loopback" | grep -Eq '^https://127\.0\.0\.1:[1-9][0-9]{0,4}$'; then
+    old_port=$(echo "$loopback" | sed -nE 's#^wss?://(127\.0\.0\.1|localhost):([1-9][0-9]{0,4})/?$#\2#p')
+    [ -z "$old_port" ] \
+      || die "LOOPBACK_AGENT_ORIGIN='$loopback' is the old WebSocket origin; the agent is now reached over WebTransport. Set LOOPBACK_AGENT_ORIGIN=https://127.0.0.1:$old_port in the container's environment (.env for compose)."
+    die "LOOPBACK_AGENT_ORIGIN='$loopback' must be exactly https://127.0.0.1:<port>, with no path, or empty to reach the agent through same-origin /ws. Set LOOPBACK_AGENT_ORIGIN=https://127.0.0.1:12345 (the released agent's port) in the container's environment (.env for compose). The page's own shape check is this strict, and a value it rejects is silently ignored in the browser."
+  fi
+fi
+
+# BRIDGE: the agent's old wss address, or empty for none. Same placement as above (CSP and a meta
+# tag), so EXACTLY the page's shape (loopback-bridge.ts BRIDGE_ORIGIN_SHAPE). Removed with the
+# shared certificate.
+bridge="${LOOPBACK_BRIDGE_ORIGIN:-}"
+if [ -n "$bridge" ]; then
+  echo "$bridge" | grep -Eq '^wss://[a-z0-9]([a-z0-9.-]*[a-z0-9])?:[0-9]{1,5}$' \
+    || die "LOOPBACK_BRIDGE_ORIGIN='$bridge' must be a bare wss://host:port, lowercase, no underscores (e.g. wss://local.avarok.net:12345), or empty for no bridge."
 fi
 
 # The workspace server this deployment publishes, substituted into a single-quoted

@@ -12,6 +12,7 @@ import { BugReportHost } from '@/components/bug-report/BugReportHost';
 import { installConnectionTrace, traceConnection } from '@/lib/bug-report/connection-trace';
 import { agentSeen } from '@/lib/connection-states/agent-seen';
 import { agentMode } from '@/lib/mobile-onboarding/agent-mode';
+import { installedAgentRecovery } from '@/lib/mobile-onboarding/installed-agent-recovery';
 import { agentFacts } from '@/lib/agent-update/agent-facts';
 import { pageTypesHash } from '@/lib/agent-update/types-step';
 import { releasedAgent } from '@/lib/agent-update/released-agent';
@@ -54,8 +55,9 @@ const DENIED = {
 const IPHONE = { platform: 'iPhone', userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X)', maxTouchPoints: 5 };
 
 /** The window as each state finds it. `seen` is set after the device record is read, so it wins. */
-function setWindow({ seen, mode = 'loopback', outdated = false }) {
+function setWindow({ seen, mode = 'loopback', outdated = false, recovery = 'none' }) {
   agentMode.set(mode);
+  installedAgentRecovery.set(recovery);
   agentSeen.set(seen);
   releasedAgent.set(outdated ? '0.9.2' : null);
   agentFacts.set(outdated ? { version: '0.8.7', typesHash: '3f9a1c07aa11' } : {});
@@ -63,8 +65,8 @@ function setWindow({ seen, mode = 'loopback', outdated = false }) {
   agentUpdate.set(outdated ? { current: '0.8.7', latest: '0.9.2', notesUrl: '', downloadUrl: '', ready: true } : null);
 }
 
-function Dialog({ seen, mode, outdated, nav = here({}), onRetry = fails }) {
-  setWindow({ seen, mode, outdated });
+function Dialog({ seen, mode, outdated, recovery, nav = here({}), onRetry = fails }) {
+  setWindow({ seen, mode, outdated, recovery });
   // maxRetries 1: one silent attempt and no more, so the button is at rest when it is measured.
   return <Frame><ConnectionRetryModal isOpen onClose={() => undefined} onRetry={onRetry} maxRetries={1} navigatorRef={nav} /></Frame>;
 }
@@ -95,6 +97,7 @@ export const CONNECTION_SCENARIOS = {
   'conn-permission-denied': () => <Dialog seen="never" nav={here({ permissions: DENIED })} />,
   'conn-in-page-stopped': () => <Dialog seen="never" mode="worker" />,
   'conn-no-agent-device': () => <Dialog seen="never" nav={IPHONE} />,
+  'conn-menu-bar-recovery': () => <Dialog seen="seen" recovery="needed" />,
   'conn-report': () => <Report />,
   'pill-reconnecting': () => <Pill notice={{ kind: 'pill', updating: false }} />,
   'pill-updating': () => <Pill notice={{ kind: 'pill', updating: true }} />,
