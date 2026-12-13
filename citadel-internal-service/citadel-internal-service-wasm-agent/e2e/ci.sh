@@ -2,7 +2,8 @@
 # Every in-page agent E2E, in one run, as CI runs them (.github/workflows/validate.yml, browser-e2e):
 # a chat between two of them (chat.mjs), persistence (persist.mjs), browser to installed agent
 # (handover.mjs), installed agent to browser (handover-back.mjs, continuing at the URL the server
-# advertises, and refused by a server that advertises none), files between both kinds of agent and
+# advertises, and refused by a server that advertises none), the handovers again over
+# WebTransport (E2E_INSTALLED_TRANSPORT, handover-steps.mjs), files between both kinds of agent and
 # cut off mid-transfer (files.mjs, files-interrupted.mjs), and the P2P path (run.mjs: direct with a later blackhole demoting to the relay,
 # and relay with no WebRTC host), each in every engine given.
 #
@@ -41,7 +42,7 @@ taken=$(node -e '
     const udp = (p) => new Promise((ok) => { const s = dgram.createSocket("udp4").once("error", () => ok(`${p}/udp`)); s.bind(p, "127.0.0.1", () => s.close(() => ok(null))); });
     const [tcps, udps] = [process.argv[1].split(" "), process.argv[2].split(" ")];
     Promise.all([...tcps.map((p) => tcp(+p)), ...udps.map((p) => udp(+p))]).then((r) => console.log(r.filter(Boolean).join(" ")));
-' "$tcp_port $ws_port $agent_port $page_port" "${stun_ports[*]}")
+' "$tcp_port $ws_port $agent_port $page_port" "${stun_ports[*]} $agent_port")
 [ -z "$taken" ] || { echo "ports already in use: $taken; stop what holds them or choose others (E2E_*_PORT)" >&2; exit 2; }
 # Test bound per step (PCND): each script bounds its own waits; this only stops a hung browser.
 step_s=900
@@ -104,6 +105,20 @@ for e in "${engines[@]}"; do
         d=$out/chat-return-$turn-$e
         run "chat-return-$turn-$e" node chat-after-return.mjs "$origin" "$tcp" "$ws" "$e" "$d/profile" "$bin/e2e_agent" "$agent_port" "$d/agent" "$turn"
     done
+done
+# The handovers again with the page reaching the installed agent over WebTransport alone, by its
+# menu-bar link, as a hosted page does (page-installed.js): browser to agent and back, agent to
+# browser, and the files. In every engine given that has WebTransport (wt-engine.mjs); Chromium must.
+for e in "${engines[@]}"; do
+    node wt-engine.mjs "$origin" "$e" > "$out/wt-engine-$e.log" 2>&1; has=$?
+    if [ "$has" -eq 3 ] && [ "$e" != chromium ]; then echo "SKIP *-wt-$e: $e has no WebTransport"; continue; fi
+    [ "$has" -eq 0 ] || { echo "FAIL wt-engine-$e (rc $has):"; sed 's/^/    /' "$out/wt-engine-$e.log"; failed+=("wt-engine-$e"); continue; }
+    d=$out/handover-wt-$e
+    E2E_INSTALLED_TRANSPORT=webtransport run "handover-wt-$e" node handover.mjs "$origin" "$ws" "$e" "$d/profile" "$bin/e2e_agent" "$agent_port" "$d/agent"
+    d=$out/back-continues-wt-$e
+    E2E_INSTALLED_TRANSPORT=webtransport run "back-continues-wt-$e" node handover-back.mjs "$origin" "$tcp" "$ws" "$e" "$d/profile" "$bin/e2e_agent" "$agent_port" "$d/agent" continues
+    d=$out/files-handover-wt-$e
+    E2E_INSTALLED_TRANSPORT=webtransport run "files-handover-wt-$e" node files-handover.mjs "$origin" "$tcp" "$ws" "$e" "$bin/e2e_agent" "$agent_port" "$d/agent" "$d/profile"
 done
 start_server --no-web-endpoint || exit 1
 for e in "${engines[@]}"; do

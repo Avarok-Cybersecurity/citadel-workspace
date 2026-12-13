@@ -45,35 +45,54 @@ impl PathWatch {
     /// Forwards every later change until the connection closes.
     ///
     /// The account's supervisor hears the connection come up, and each change of its path
-    /// (kernel/supervisor); its loss comes from the disconnect path, which knows whether
-    /// the user ended it.
+    /// (kernel/supervisor). Its loss comes from the disconnect path, which knows whether the
+    /// user ended it, and from `closed`, called once when the path closes or its cell is gone:
+    /// a connection the SDK let go of without a disconnect report reaching the agent is ended
+    /// then (responses/peer_link_failed.rs).
     pub(crate) fn forward(
-        mut self,
+        self,
         (cid, peer_cid): (u64, u64),
         connection: Option<Instance>,
         route: SessionRoute,
         supervisors: Arc<Supervisors>,
+        closed: impl FnOnce() + Send + 'static,
     ) {
         let path = path_report(self.rx.borrow().path);
         supervisors.signal(cid, Signal::PeerUp(peer_cid, path, connection));
-        crate::telemetry::span::spawn_in_current_span(async move {
-            let mut previous = *self.rx.borrow();
-            while self.rx.changed().await.is_ok() {
-                let status = *self.rx.borrow_and_update();
-                let Some(notification) = notification(cid, peer_cid, status) else {
-                    break;
-                };
+        crate::telemetry::span::spawn_in_current_span(follow(
+            self.rx,
+            move |previous, status| {
                 if lost_its_direct_route(previous, status) {
                     ask_for_udp_back(&supervisors, cid, peer_cid);
                 }
-                previous = status;
                 supervisors.signal(cid, Signal::PeerPath(peer_cid, path_report(status.path)));
-                if route.send(notification).is_empty() {
+                let notification = notification(cid, peer_cid, status);
+                if notification.is_some_and(|n| route.send(n).is_empty()) {
                     info!(target: "citadel", "[PeerPath] No localhost connection owns CID {cid}; path change for peer {peer_cid} dropped");
                 }
-            }
-        });
+            },
+            closed,
+        ));
     }
+}
+
+/// Hands every change of `rx` to `changed` with the status before it, until the path closes or
+/// its cell is dropped; then calls `closed`, once.
+pub(crate) async fn follow(
+    mut rx: watch::Receiver<P2pPathStatus>,
+    mut changed: impl FnMut(P2pPathStatus, P2pPathStatus),
+    closed: impl FnOnce(),
+) {
+    let mut previous = *rx.borrow();
+    while rx.changed().await.is_ok() {
+        let status = *rx.borrow_and_update();
+        if status.closed {
+            break;
+        }
+        changed(previous, status);
+        previous = status;
+    }
+    closed();
 }
 
 /// Whether this change is a live connection's direct (or TURN) route ending: it fell back to
@@ -143,48 +162,5 @@ pub(crate) fn notification(
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use citadel_sdk::prelude::P2pPath;
-
-    fn status(path: P2pPath, upgrading: bool, closed: bool) -> P2pPathStatus {
-        P2pPathStatus {
-            path,
-            relayed_both: false,
-            upgrading,
-            closed,
-        }
-    }
-
-    #[test]
-    fn a_change_is_reported_with_its_session_and_peer() {
-        let Some(InternalServiceResponse::PeerPathChangedNotification(n)) =
-            notification(7, 9, status(P2pPath::Direct, false, false))
-        else {
-            panic!("expected a PeerPathChangedNotification")
-        };
-        assert_eq!((n.cid, n.peer_cid), (7, 9));
-        assert_eq!(n.path, P2pPathReport::Direct);
-        assert!(!n.upgrading);
-        assert_eq!(n.request_id, None);
-    }
-
-    #[test]
-    fn only_a_fall_back_from_a_p2p_route_asks_for_udp() {
-        let relay = status(P2pPath::ServerRelay, true, false);
-        let direct = status(P2pPath::Direct, false, false);
-        assert!(lost_its_direct_route(direct, relay), "a fall-back");
-        assert!(!lost_its_direct_route(relay, direct), "the first upgrade");
-        assert!(!lost_its_direct_route(relay, relay), "still on the relay");
-        let closed = status(P2pPath::ServerRelay, false, true);
-        assert!(
-            !lost_its_direct_route(direct, closed),
-            "the connection ended"
-        );
-    }
-
-    #[test]
-    fn a_closed_connection_reports_nothing() {
-        assert!(notification(7, 9, status(P2pPath::ServerRelay, false, true)).is_none());
-    }
-}
+#[path = "peer_path_tests.rs"]
+mod tests;

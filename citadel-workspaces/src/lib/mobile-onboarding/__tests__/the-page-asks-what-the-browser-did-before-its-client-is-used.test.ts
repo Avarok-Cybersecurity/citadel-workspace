@@ -8,6 +8,7 @@ import type { AgentTransport, HandoverPort, InPageAgent, InternalServiceRequest,
 import type { WorkspaceClient } from 'citadel-workspace-client-ts';
 import { letGoOfTheInstalledAgent, openClientOnThisPage, pinTransport, stopWatchingForInstalledAgent, type PageClient } from '../resolve-agent-transport';
 import { mirrorStatus } from '../mirror-status';
+import { agentFacts, readGreetingFacts } from '../../agent-update/agent-facts';
 import { transportReadiness } from '../transport-readiness';
 import { websocketService } from '../../websocket-service';
 import { MIRROR_INSTALLED_AGENT_EVERY_MS } from '../in-page-agent';
@@ -58,6 +59,8 @@ const page: PageClient<{ transport: AgentTransport }> = {
   open: async (c: { transport: AgentTransport }): Promise<void> => {
     if (!opens) throw new Error('the agent went away');
     log.push(`open ${c.transport.kind}`);
+    // A socket's first message is the agent's greeting (agent-update/agent-facts.ts).
+    agentFacts.set(readGreetingFacts({ types_hash: 'test', takes_page_values: true }));
   },
   close: async (c: { transport: AgentTransport }): Promise<void> => { log.push(`close ${c.transport.kind}`); },
   agent: (): HandoverPort => ({ request: (r: InternalServiceRequest): Promise<InternalServiceResponse> => answer('installed', r) }),

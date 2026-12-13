@@ -81,6 +81,9 @@ impl Standby {
                     accounts.get_persistence_handler().clone(),
                 )),
                 Arc::new(super::history_port::HistoryPort(held.clone())),
+                Arc::new(super::page_values::PageValuesPort {
+                    backend: accounts.get_persistence_handler().clone(),
+                }),
                 store_port(
                     AccountRecordKey::PeerPins,
                     crate::kernel::p2p_kex::peer_key_store_for(&backend)?,

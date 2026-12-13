@@ -34,6 +34,17 @@ pub(crate) async fn peer_connection_ended<T: IOInterface + Sync, R: Ratchet>(
     else {
         return Ok(());
     };
+    peer_gone(this, session_cid, peer_cid, disconnected).await
+}
+
+/// `peer_cid`'s connection, already taken out of `session_cid`: the supervisor hears the peer is
+/// lost and the windows hear it is gone.
+pub(crate) async fn peer_gone<T: IOInterface + Sync, R: Ratchet>(
+    this: &CitadelWorkspaceService<T, R>,
+    session_cid: u64,
+    peer_cid: u64,
+    disconnected: DisconnectedConnection<R>,
+) -> Result<(), NetworkError> {
     this.prune_cid_scoped_state(session_cid, Some(peer_cid));
     let link = match &disconnected {
         DisconnectedConnection::P2P {
@@ -44,7 +55,8 @@ pub(crate) async fn peer_connection_ended<T: IOInterface + Sync, R: Ratchet>(
     this.supervisors
         .signal(session_cid, Signal::PeerLost(peer_cid, link));
     let subscribers = disconnected.subscribers().clone();
-    // The SDK already let go of the connection, so dropping it disconnects nothing more.
+    // The SDK already let go of the connection (or was told to), so dropping it disconnects
+    // nothing more.
     drop(disconnected);
     let response = InternalServiceResponse::DisconnectNotification(DisconnectNotification {
         cid: session_cid,

@@ -2,7 +2,7 @@ use super::super::command::{self, Envelope, Inbound};
 use super::super::engine::{store, Engine};
 use super::super::engine_fake::*;
 use super::super::outbound::Outgoing;
-use citadel_internal_service_types::MessageType;
+use citadel_internal_service_types::{InternalServiceResponse, MessageType};
 use std::sync::atomic::Ordering;
 use std::sync::Arc;
 
@@ -173,7 +173,7 @@ async fn a_sends_appended_event_names_the_request() {
 }
 
 #[tokio::test]
-async fn ephemeral_traffic_needs_no_window_and_window_traffic_waits_for_one() {
+async fn ephemeral_traffic_needs_no_window_and_window_traffic_is_kept_for_one() {
     let agent = FakeAgent::default();
     let engine = Engine::default();
     let typing = std::fs::read(concat!(
@@ -182,15 +182,14 @@ async fn ephemeral_traffic_needs_no_window_and_window_traffic_waits_for_one() {
     ))
     .unwrap();
     assert!(engine.delivered(&agent, from_peer(typing)).await);
-    assert!(
-        !engine
-            .delivered(&agent, from_peer(b"a revfs or file frame".to_vec()))
-            .await
-    );
+    // Taken with no window, so ILM is not held behind it (for_a_window.rs); kept for one.
+    let frame = b"a revfs or file frame".to_vec();
+    assert!(engine.delivered(&agent, from_peer(frame.clone())).await);
+    agent.published.lock().clear();
     agent.windows.store(true, Ordering::SeqCst);
-    assert!(
-        engine
-            .delivered(&agent, from_peer(b"a revfs or file frame".to_vec()))
-            .await
+    engine.window_attached(&agent, ME).await;
+    let handed = agent.published.lock().iter().any(
+        |r| matches!(r, InternalServiceResponse::MessageNotification(n) if n.message == frame),
     );
+    assert!(handed, "the window that attached got it");
 }

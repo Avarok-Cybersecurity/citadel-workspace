@@ -12,6 +12,7 @@
  * its own copy, and recording twice is the same write.
  */
 import { SUPERVISOR_NOTIFICATION, WIRE_STATES, type SupervisorPhase } from '@/types/agent-supervisor';
+import { clearLinkWaits, readLinkWait, recordLinkWait, type LinkWait } from './link-wait';
 
 export const SUPERVISOR_STATUS_EVENT: 'p2p:supervisor-status' = 'p2p:supervisor-status';
 
@@ -76,7 +77,7 @@ export function supervisorStateFor(cid: bigint | null, peerCid: bigint | null): 
 export interface SupervisorStatusDeps {
   bus: {
     on: (event: string, handler: (payload: unknown) => void) => unknown;
-    /** Readers re-read on the event; the payload is the change that prompted it, absent when the socket's loss did. */
+    /** Readers re-read on the event; the payload is the change that prompted it, absent when the socket's loss or a peer's link wait alone (link-wait.ts) did. */
     emit: (event: string, change?: SupervisorEvent) => void;
   };
   isLeader: () => boolean;
@@ -96,7 +97,11 @@ export function installSupervisorStatus({ bus, isLeader, wireEvent }: Supervisor
   installed = true;
   const apply = (message: unknown): void => {
     const event: SupervisorEvent | null = readSupervisorEvent(message);
-    if (event !== null && recordSupervisorEvent(event)) bus.emit(SUPERVISOR_STATUS_EVENT, event);
+    const wait: LinkWait | null = readLinkWait(message);
+    const waitChanged: boolean = wait !== null && recordLinkWait(wait);
+    const stateChanged: boolean = event !== null && recordSupervisorEvent(event);
+    if (stateChanged && event !== null) bus.emit(SUPERVISOR_STATUS_EVENT, event);
+    else if (waitChanged) bus.emit(SUPERVISOR_STATUS_EVENT);
   };
   bus.on('websocket-message', apply);
   bus.on(wireEvent, (message: unknown): void => { if (isLeader()) apply(message); });
@@ -112,5 +117,5 @@ export function clearSupervisorStatus(): boolean {
   const hadAny: boolean = accounts.size > 0 || peers.size > 0;
   accounts.clear();
   peers.clear();
-  return hadAny;
+  return clearLinkWaits() || hadAny;
 }

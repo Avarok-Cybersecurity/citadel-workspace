@@ -1,0 +1,93 @@
+use super::*;
+use citadel_sdk::prelude::P2pPath;
+
+fn status(path: P2pPath, upgrading: bool, closed: bool) -> P2pPathStatus {
+    P2pPathStatus {
+        path,
+        relayed_both: false,
+        upgrading,
+        closed,
+    }
+}
+
+#[test]
+fn a_change_is_reported_with_its_session_and_peer() {
+    let Some(InternalServiceResponse::PeerPathChangedNotification(n)) =
+        notification(7, 9, status(P2pPath::Direct, false, false))
+    else {
+        panic!("expected a PeerPathChangedNotification")
+    };
+    assert_eq!((n.cid, n.peer_cid), (7, 9));
+    assert_eq!(n.path, P2pPathReport::Direct);
+    assert!(!n.upgrading);
+    assert_eq!(n.request_id, None);
+}
+
+#[test]
+fn only_a_fall_back_from_a_p2p_route_asks_for_udp() {
+    let relay = status(P2pPath::ServerRelay, true, false);
+    let direct = status(P2pPath::Direct, false, false);
+    assert!(lost_its_direct_route(direct, relay), "a fall-back");
+    assert!(!lost_its_direct_route(relay, direct), "the first upgrade");
+    assert!(!lost_its_direct_route(relay, relay), "still on the relay");
+    let closed = status(P2pPath::ServerRelay, false, true);
+    assert!(
+        !lost_its_direct_route(direct, closed),
+        "the connection ended"
+    );
+}
+
+/// Control: drop the `closed()` call at the end of `follow` and both fail.
+#[tokio::test]
+async fn a_path_that_closes_ends_its_connection_once() {
+    let (tx, rx) = watch::channel(status(P2pPath::Direct, false, false));
+    let ended = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    let changes = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    let (e, c) = (ended.clone(), changes.clone());
+    let task = tokio::spawn(follow(
+        rx,
+        move |_, _| {
+            c.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        },
+        move || {
+            e.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        },
+    ));
+    tx.send(status(P2pPath::ServerRelay, true, false)).unwrap();
+    while changes.load(std::sync::atomic::Ordering::SeqCst) == 0 {
+        tokio::task::yield_now().await;
+    }
+    tx.send(status(P2pPath::ServerRelay, false, true)).unwrap();
+    task.await.unwrap();
+    assert_eq!(
+        changes.load(std::sync::atomic::Ordering::SeqCst),
+        1,
+        "the change before"
+    );
+    assert_eq!(
+        ended.load(std::sync::atomic::Ordering::SeqCst),
+        1,
+        "ended once"
+    );
+    drop(tx);
+}
+
+#[tokio::test]
+async fn a_path_whose_cell_is_gone_ends_its_connection() {
+    let (tx, rx) = watch::channel(status(P2pPath::Direct, false, false));
+    let ended = Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let e = ended.clone();
+    drop(tx);
+    follow(
+        rx,
+        |_, _| {},
+        move || e.store(true, std::sync::atomic::Ordering::SeqCst),
+    )
+    .await;
+    assert!(ended.load(std::sync::atomic::Ordering::SeqCst));
+}
+
+#[test]
+fn a_closed_connection_reports_nothing() {
+    assert!(notification(7, 9, status(P2pPath::ServerRelay, false, true)).is_none());
+}

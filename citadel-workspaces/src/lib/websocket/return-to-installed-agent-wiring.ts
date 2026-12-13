@@ -13,6 +13,7 @@ import { websocketService } from '../websocket-service';
 import { leaderClientAgent } from './leader-client-agent';
 import { saysTheBrowserKeepsTheAccounts } from './handover-not-done';
 import { keptThingsMove, type KeptThingsMove } from './kept-things-move';
+import { installedPageValues } from './installed-page-values';
 
 /**
  * The installed agent as the writer, `null` where there was nothing to give, or
@@ -25,7 +26,7 @@ export async function bringBackOnThisPage(inPage: InPageAgent, installed: Handov
     request: (r: InternalServiceRequest): Promise<InternalServiceResponse> => (websocketService.client === null ? installed : page).request(r),
   };
   const kept: KeptThingsMove = keptThingsMove();
-  return returnThisPage({ inPage, installed, boundAgent, goesOnWithoutIt: unreadBrowserStore.goesOnWithoutIt, ...kept.steps }).then((writer: InstalledAgentWriter | null): InstalledAgentWriter | null => {
+  return returnThisPage({ inPage, installed, boundAgent, goesOnWithoutIt: unreadBrowserStore.goesOnWithoutIt, installedPageValues, ...kept.steps }).then((writer: InstalledAgentWriter | null): InstalledAgentWriter | null => {
     if (writer !== null) kept.toWriter(writer);
     return writer;
   }).catch((error: unknown): 'browser-keeps-them' => {

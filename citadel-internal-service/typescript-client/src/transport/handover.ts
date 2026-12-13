@@ -46,20 +46,35 @@ function leaseOf(lease: WriterLease | null | undefined): WriterLease | null {
     return lease ?? null;
 }
 
-/** Every record the agent holds, stamped. `renewLeaseForMs` extends its lease when it holds it. */
+/**
+ * Every record the agent holds, stamped. `renewLeaseForMs` extends its lease when it holds it. The
+ * window's values (`PageValues`) are asked for too; `importAccountRecords` leaves them out where
+ * the importer cannot read them.
+ */
 export async function exportAccountRecords(port: HandoverPort, renewLeaseForMs: bigint | null): Promise<AccountRecords> {
     const response = await port.request({
-        ExportAccountRecords: { request_id: crypto.randomUUID(), renew_lease_for_ms: renewLeaseForMs },
+        ExportAccountRecords: { request_id: crypto.randomUUID(), renew_lease_for_ms: renewLeaseForMs, with_page_values: true },
     });
     const { records } = answer(response, 'AccountRecordsExported') as { records: AccountRecords };
     return { ...records, lease: leaseOf(records.lease) };
 }
 
+/**
+ * Whether an importer reads the window's values: a standby always does (it is this page's own
+ * build); an installed agent says so as it greets (`takes_page_values`). One that does not would
+ * refuse the whole set over a kind it cannot read.
+ */
+export type PageValuesTaken = 'takes-page-values' | 'predates-page-values';
+
 export async function importAccountRecords(
     port: HandoverPort,
-    records: AccountRecords,
+    given: AccountRecords,
     lease: LeaseIntent,
+    pageValues: PageValuesTaken,
 ): Promise<AccountRecordsImported> {
+    const records: AccountRecords = pageValues === 'takes-page-values'
+        ? given
+        : { ...given, records: given.records.filter((r) => r.key !== 'PageValues') };
     const response = await port.request({ ImportAccountRecords: { request_id: crypto.randomUUID(), records, lease } });
     return answer(response, 'AccountRecordsImported') as AccountRecordsImported;
 }
@@ -83,6 +98,8 @@ export interface HandOverSteps {
     endInPage(): Promise<void>;
     /** Binds the WASM client to the installed agent. */
     bindInstalled(): Promise<HandoverPort>;
+    /** What the installed agent said as it greeted, asked once it is bound. */
+    installedPageValues(): Promise<PageValuesTaken>;
     /** Starts the in-page agent as a standby over the same store. */
     startStandby(): Promise<HandoverPort>;
     /** How long the installed agent's lease lasts unrenewed; mirror more often than this. */
@@ -106,7 +123,7 @@ export async function handOverToInstalledAgent(steps: HandOverSteps): Promise<Ha
     const records = await exportAccountRecords(steps.inPage, null);
     await steps.endInPage();
     const installed = await steps.bindInstalled();
-    const { written } = await importAccountRecords(installed, records, { TakeLease: { ttl_ms: steps.leaseTtlMs } });
+    const { written } = await importAccountRecords(installed, records, { TakeLease: { ttl_ms: steps.leaseTtlMs } }, await steps.installedPageValues());
     const standby = await steps.startStandby();
     const lease = await mirrorInstalledAgent(installed, standby, steps.leaseTtlMs);
     return { installed, standby, lease, written };
@@ -125,8 +142,8 @@ export async function mirrorInstalledAgent(
 ): Promise<WriterLease> {
     let records = await exportAccountRecords(installed, leaseTtlMs);
     if (records.lease === null) {
-        await importAccountRecords(installed, { lease: null, records: [] }, { TakeLease: { ttl_ms: leaseTtlMs } });
+        await importAccountRecords(installed, { lease: null, records: [] }, { TakeLease: { ttl_ms: leaseTtlMs } }, 'predates-page-values');
         records = await exportAccountRecords(installed, leaseTtlMs);
     }
-    return (await importAccountRecords(standby, records, 'FollowLease')).lease;
+    return (await importAccountRecords(standby, records, 'FollowLease', 'takes-page-values')).lease;
 }

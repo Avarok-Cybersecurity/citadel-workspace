@@ -33,6 +33,7 @@ describe('handover', () => {
             inPage: port('in-page', log, byKind),
             endInPage: async () => { log.push('end in-page'); },
             bindInstalled: async () => port('installed', log, byKind),
+            installedPageValues: async () => 'takes-page-values',
             startStandby: async () => port('standby', log, byKind),
             leaseTtlMs: 15_000n,
         });

@@ -6,7 +6,7 @@
  *
  * Pure over its steps (SBIO); websocket/return-to-installed-agent-wiring.ts hands in the page's.
  */
-import { bringAccountsBack, goOnWithoutTheBrowsers, type BroughtBack, type HandoverPort, type InPageAgent, type StandbyAgent } from 'citadel-internal-service-wasm-client';
+import { bringAccountsBack, goOnWithoutTheBrowsers, type BroughtBack, type HandoverPort, type InPageAgent, type PageValuesTaken, type StandbyAgent } from 'citadel-internal-service-wasm-client';
 import { AgentStoreHeldError } from 'citadel-internal-service-wasm-client/agent-errors';
 import { untilSignedIn, type SignInSteps } from './installed-agent-handover';
 import { keepMirrored, type InstalledAgentWriter, type MirrorSteps } from './installed-agent-writer';
@@ -20,6 +20,8 @@ export interface PageReturnSteps extends MirrorSteps, SignInSteps {
   readonly boundAgent: HandoverPort;
   /** Whether the person chose to go on where the browser's store cannot be read. */
   goesOnWithoutIt(): boolean;
+  /** Whether the installed agent reads the window's values, once it has greeted. */
+  installedPageValues(): Promise<PageValuesTaken>;
 }
 
 async function standbyOf(inPage: InPageAgent): Promise<StandbyAgent> {
@@ -46,7 +48,7 @@ export async function returnThisPage(steps: PageReturnSteps): Promise<InstalledA
     return null;
   }
   try {
-    const back: BroughtBack = await bringAccountsBack(standby, steps.installed, BigInt(steps.leaseTtlMs));
+    const back: BroughtBack = await bringAccountsBack(standby, steps.installed, BigInt(steps.leaseTtlMs), (): Promise<PageValuesTaken> => steps.installedPageValues());
     if (back.kind === 'never-here') {
       standby.close('the browser’s agent never had an account');
       return null;

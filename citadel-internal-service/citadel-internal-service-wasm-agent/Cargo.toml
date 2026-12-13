@@ -26,7 +26,7 @@ citadel_sdk = { workspace = true, features = ["std", "filesystem"] }
 citadel-internal-service-test-common = { workspace = true, features = ["default"] }
 tokio = { workspace = true, features = ["rt-multi-thread", "macros"] }
 # The E2E's installed agent (examples/e2e_agent.rs): the kernel on a WebSocket.
-citadel-internal-service-connector = { workspace = true, features = ["websockets"] }
+citadel-internal-service-connector = { workspace = true, features = ["websockets", "webtransport"] }
 citadel-internal-service = { workspace = true, features = ["websockets"] }
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]

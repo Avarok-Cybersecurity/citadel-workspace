@@ -13,6 +13,7 @@ pub(crate) mod command;
 mod elsewhere;
 pub(crate) mod engine;
 mod envelope;
+mod for_a_window;
 pub(crate) mod history_note;
 mod inbound;
 mod inbound_notice;
@@ -38,6 +39,7 @@ pub(crate) mod store_mutations;
 mod store_rules;
 pub(crate) mod stored;
 mod unsent;
+pub(crate) mod window_inbox;
 
 pub(crate) use engine::Engine;
 pub(crate) use io::ConversationIo;

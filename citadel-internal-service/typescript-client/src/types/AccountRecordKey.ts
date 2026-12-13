@@ -4,4 +4,4 @@
  * Which record. One per account for an account's file and its kept session; one per agent for
  * the rest.
  */
-export type AccountRecordKey = "RevfsVault" | "Identity" | "PeerPins" | { "Account": { cid: bigint, } } | { "MailboxKey": { cid: bigint, } } | { "KeptSession": { cid: bigint, } } | "DeviceStandings";
+export type AccountRecordKey = "RevfsVault" | "Identity" | "PeerPins" | { "Account": { cid: bigint, } } | { "MailboxKey": { cid: bigint, } } | { "KeptSession": { cid: bigint, } } | "DeviceStandings" | "PageValues";

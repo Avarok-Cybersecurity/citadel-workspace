@@ -72,6 +72,18 @@ impl<T: IOInterface + Sync, R: Ratchet> CitadelWorkspaceService<T, R> {
     }
 }
 
+impl<T: IOInterface + Sync, R: Ratchet> CitadelWorkspaceService<T, R> {
+    /// A connection has just become a subscriber of `cid`: what waited for a window is handed to
+    /// it (conversations/for_a_window.rs). In a task of its own, so the caller's answer is not
+    /// held up by reading the records.
+    pub(crate) fn hand_frames_to_windows(&self, cid: u64) {
+        let this = self.clone();
+        drop(crate::rt::spawn(async move {
+            this.conversations.window_attached(&this, cid).await;
+        }));
+    }
+}
+
 impl<T: IOInterface + Sync, R: Ratchet> ConversationIo for CitadelWorkspaceService<T, R> {
     fn kv(&self) -> &dyn ConversationKv {
         self
