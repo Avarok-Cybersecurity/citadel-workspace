@@ -51,3 +51,10 @@ opaque DeviceId
 # types and compared mailbox `Expired` with ILM's removed in-memory `Expired` report. Neither
 # root reaches it: citadel-internal-service-connector and -types do not depend on citadel-multipath.
 opaque Box
+
+# ILM's fan-out record (which device streams carry each message to an account), in LocalDB under
+# `ilm_fanouts` and read back by every later build (intersession-layer-messaging/src/
+# fanout_stored.rs). The first format was bare bincode of `FanoutBook`, with no envelope: it wrote
+# devices in the wire form, which drops the device, and is still read, never written. Devices are
+# stored as `MessageMetadata::stored_peer` bytes; the message template is the queue's `M`.
+root StoredFanoutBook intersession-layer-messaging/src/fanout_stored.rs FANOUT_FORMAT_V

@@ -25,6 +25,9 @@ mod report;
 #[path = "fanout_behind.rs"]
 mod behind;
 
+#[path = "fanout_stored.rs"]
+pub(crate) mod stored;
+
 impl<M, B, L, N> ILM<M, B, L, N>
 where
     M: MessageMetadata + Clone + Send + Sync + Serialize + for<'de> Deserialize<'de> + 'static,
@@ -37,7 +40,7 @@ where
         if guard.is_none() {
             let stored = self.backend.load_value(FANOUTS_KEY).await?;
             let mut book: FanoutBook<M> = match stored {
-                Some(bytes) => bincode2::deserialize(&bytes)
+                Some(bytes) => stored::decode(&bytes)
                     .map_err(|e| BackendError::StorageError(format!("the fan-out record: {e}")))?,
                 None => FanoutBook::default(),
             };
@@ -52,7 +55,7 @@ where
         guard: &mut Book<'_, M>,
         next: FanoutBook<M>,
     ) -> Result<(), BackendError<M>> {
-        let bytes = bincode2::serialize(&next)
+        let bytes = stored::encode(&next)
             .map_err(|e| BackendError::StorageError(format!("the fan-out record: {e}")))?;
         self.backend.store_value(FANOUTS_KEY, &bytes).await?;
         **guard = Some(next);
