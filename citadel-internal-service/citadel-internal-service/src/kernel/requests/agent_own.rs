@@ -67,7 +67,7 @@ pub(crate) async fn answer_local_db<T: IOInterface, R: Ratchet>(
 }
 
 /// `Message`'s handler, for the agent's own ILM frames.
-pub(crate) async fn send_message<T: IOInterface, R: Ratchet>(
+pub(crate) async fn send_message<T: IOInterface + Sync, R: Ratchet>(
     this: &CitadelWorkspaceService<T, R>,
     uuid: Uuid,
     request: InternalServiceRequest,

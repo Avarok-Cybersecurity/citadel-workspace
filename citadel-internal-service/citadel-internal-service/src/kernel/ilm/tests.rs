@@ -38,6 +38,8 @@ struct FakeAgent {
     own_copies: UnboundedSender<MessageNotification>,
     /// Every queued row reported unreadable: (queue, peer).
     set_aside: Mutex<Vec<(QueueKind, Option<u64>)>>,
+    /// When set, deliveries go to a real conversation store, as the agent's do (ilm/io.rs).
+    conversations: Mutex<Option<Arc<acks_cases::Conversations>>>,
 }
 
 impl HostIo for FakeAgent {
@@ -93,6 +95,9 @@ impl HostIo for FakeAgent {
 
     fn deliver(&self, cid: u64, notification: MessageNotification) -> BoxFuture<'static, bool> {
         assert_eq!(cid, self.cid);
+        if let Some(store) = self.conversations.lock().clone() {
+            return Box::pin(async move { store.0.delivered(&store.1, notification).await });
+        }
         let taken =
             self.accepts.load(Ordering::SeqCst) && self.delivered.send(notification).is_ok();
         Box::pin(async move { taken })
@@ -209,6 +214,7 @@ fn device(cid: u64, peer: u64, id: DeviceId, mailbox: Arc<mailbox::FakeMailbox>)
         mailbox,
         own_copies: own_tx,
         set_aside: Mutex::default(),
+        conversations: Mutex::default(),
     });
     Account {
         io,

@@ -63,6 +63,7 @@ where
             Ok(_) => {
                 self.supervise(cid);
                 self.look_over_conversations(cid);
+                self.hand_frames_to_windows(cid);
             }
             Err(err) => warn!(target: "citadel", "[ILM-HOST] {cid}: not hosted: {err}"),
         }

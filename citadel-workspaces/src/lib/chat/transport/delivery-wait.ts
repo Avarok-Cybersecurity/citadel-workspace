@@ -14,6 +14,11 @@ export const NOT_DELIVERED_AFTER_MS: number = 60_000;
 export const SENT_LABEL: string = 'Sent, waiting for delivery';
 export const NOT_DELIVERED_LABEL: string = 'Not delivered yet, retrying';
 
+/** An overdue message whose peer the agent is dialling: what it waits for, in plain words. */
+export function waitingForDeviceLabel(peerName: string): string {
+  return `Waiting for ${peerName}'s device to connect`;
+}
+
 export function awaitsDelivery(status: MessageStatus, sentAt: number, now: number): boolean {
   return status === 'sent' && now - sentAt >= NOT_DELIVERED_AFTER_MS;
 }

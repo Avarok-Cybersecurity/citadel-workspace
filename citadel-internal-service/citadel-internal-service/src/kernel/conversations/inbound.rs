@@ -23,10 +23,9 @@ impl Engine {
         let (cid, peer) = (n.cid, n.peer_cid);
         match command::read(&n.message) {
             // Not the store's (file transfer, RE-VFS, anything unknown): only a
-            // window can act on it, so it waits for one.
-            None | Some(Inbound::ForAWindow) => {
-                io.publish(cid, InternalServiceResponse::MessageNotification(n)) > 0
-            }
+            // window can act on it. Kept for one if none is attached, never left
+            // to ILM, which would hold every later frame from the peer behind it.
+            None | Some(Inbound::ForAWindow) => self.for_a_window(io, n).await,
             // Of use now or never.
             Some(Inbound::Ephemeral) => {
                 let missed = super::missed_call::invite_of(&n.message);
