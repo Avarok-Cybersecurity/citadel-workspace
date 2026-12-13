@@ -10,7 +10,7 @@
  */
 
 import { describe, it, expect } from 'vitest';
-import { getStatusDisplay } from '../P2PChatHeader';
+import { getStatusDisplay } from '@/lib/chat-header/status-display';
 import { MessagingLayerType } from '@/types/messaging-layer';
 import type { PeerPresence } from '@/lib/p2p/p2p-types';
 
