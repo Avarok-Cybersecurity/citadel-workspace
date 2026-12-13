@@ -38,7 +38,7 @@ import { spawnSync } from 'node:child_process';
 const VAR = 'LOOPBACK_AGENT_ORIGIN';
 
 /**
- * Each hosted-page socket to the visitor's own agent, wired the same way: the plain-ws loopback
+ * Each hosted-page socket to the visitor's own agent, wired the same way: the loopback
  * WebTransport origin (required on a hosted deployment), and the BRIDGE's wss origin (may be empty; removing
  * the bridge deletes its entry here). Each names the page's own shape regex, which the container's
  * validator must agree with exactly (check 7).

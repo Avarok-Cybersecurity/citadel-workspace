@@ -110,9 +110,8 @@ fi
 # The shape deploy-ui.sh and the image's own validator require: lowercase host,
 # explicit port, no path. Checked here so a tenant is never provisioned with an
 # origin the UI would then refuse.
-if [ -n "$LOOPBACK_ORIGIN" ] && ! grep -Eq '^https://127\.0\.0\.1:[1-9][0-9]{0,4}$' <<<"$LOOPBACK_ORIGIN"; then
-  die "--loopback-origin '$LOOPBACK_ORIGIN' must be exactly https://127.0.0.1:<port>, with no path"
-fi
+. "$(dirname "${BASH_SOURCE[0]}")/lib/loopback-origin.sh"
+if [ -n "$LOOPBACK_ORIGIN" ] && ! problem=$(loopback_origin_problem "$LOOPBACK_ORIGIN" 'Pass --loopback-origin {origin}'); then die "--loopback-origin $problem"; fi
 
 # --- port allocation ---------------------------------------------------------
 # A tenant owns a block of 10: +0 server, +1 agent, +2 UI -- spaced so a fourth

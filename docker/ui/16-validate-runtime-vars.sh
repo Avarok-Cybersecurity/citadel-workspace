@@ -89,8 +89,14 @@ if [ -n "$loopback" ]; then
   # deployment disables, because one shared agent would hold every user's
   # ratchet keys. Every visitor gets a dead socket and nothing anywhere says
   # why. Failing here names the rule while somebody is still looking at it.
-  echo "$loopback" | grep -Eq '^https://127\.0\.0\.1:[1-9][0-9]{0,4}$' \
-    || die "LOOPBACK_AGENT_ORIGIN='$loopback' must be exactly https://127.0.0.1:<port> (e.g. https://127.0.0.1:12345), or empty to reach the agent through same-origin /ws. The page's own shape check is this strict, and a value it rejects is silently ignored in the browser."
+  # The same rule and words as scripts/lib/loopback-origin.sh (the image does not ship it): an
+  # env written for the old WebSocket agent gets the replacement with its own port.
+  if ! echo "$loopback" | grep -Eq '^https://127\.0\.0\.1:[1-9][0-9]{0,4}$'; then
+    old_port=$(echo "$loopback" | sed -nE 's#^wss?://(127\.0\.0\.1|localhost):([1-9][0-9]{0,4})/?$#\2#p')
+    [ -z "$old_port" ] \
+      || die "LOOPBACK_AGENT_ORIGIN='$loopback' is the old WebSocket origin; the agent is now reached over WebTransport. Set LOOPBACK_AGENT_ORIGIN=https://127.0.0.1:$old_port in the container's environment (.env for compose)."
+    die "LOOPBACK_AGENT_ORIGIN='$loopback' must be exactly https://127.0.0.1:<port>, with no path, or empty to reach the agent through same-origin /ws. Set LOOPBACK_AGENT_ORIGIN=https://127.0.0.1:12345 (the released agent's port) in the container's environment (.env for compose). The page's own shape check is this strict, and a value it rejects is silently ignored in the browser."
+  fi
 fi
 
 # BRIDGE: the agent's old wss address, or empty for none. Same placement as above (CSP and a meta

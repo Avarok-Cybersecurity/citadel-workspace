@@ -64,9 +64,9 @@ fi
 # Same shape the page and the image's own validator require: lowercase host,
 # explicit port, no path. Checked here too so a typo fails before the running
 # container is destroyed, not after.
-if ! grep -Eq '^https://127\.0\.0\.1:[1-9][0-9]{0,4}$' <<<"$LOOPBACK_AGENT_ORIGIN"; then
-  echo "ERROR: LOOPBACK_AGENT_ORIGIN must be exactly https://127.0.0.1:<port>, e.g. https://127.0.0.1:12345" >&2
-  echo "  got: $LOOPBACK_AGENT_ORIGIN" >&2
+. "$(dirname "${BASH_SOURCE[0]}")/lib/loopback-origin.sh"
+if ! problem=$(loopback_origin_problem "$LOOPBACK_AGENT_ORIGIN" 'Set LOOPBACK_AGENT_ORIGIN={origin} in the tenant .env'); then
+  echo "ERROR: LOOPBACK_AGENT_ORIGIN=$problem" >&2
   exit 1
 fi
 if [ -n "$LOOPBACK_BRIDGE_ORIGIN" ] && ! grep -Eq '^wss://[a-z0-9]([a-z0-9.-]*[a-z0-9])?:[0-9]{1,5}$' <<<"$LOOPBACK_BRIDGE_ORIGIN"; then

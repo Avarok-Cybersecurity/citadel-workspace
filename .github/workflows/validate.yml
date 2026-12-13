@@ -1499,6 +1499,9 @@ jobs:
       - name: The UI deploy refuses bad input before it touches Docker
         if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
         run: bash scripts/test-deploy-ui.sh
+      - name: Every refusal of the loopback agent origin names the line to set
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        run: bash scripts/test-loopback-origin-message.sh
 
 
       - name: Every administrator promotion sits behind a gate

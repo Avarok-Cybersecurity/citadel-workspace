@@ -334,7 +334,8 @@ brand-new room has nobody to call until members are added.
 > bash scripts/deploy-ui.sh sha-<12 hex>  # tag from the Publish Images run
 > ```
 >
-> It refuses an empty or malformed `LOOPBACK_AGENT_ORIGIN` (exit 1) and a
+> It refuses an empty or malformed `LOOPBACK_AGENT_ORIGIN` (exit 1, printing the line to set;
+> an old `ws://127.0.0.1:<port>` is told to become `https://127.0.0.1:<port>`) and a
 > missing tag (exit 2), and it **pulls before it removes**, so a mistyped tag
 > fails with the old container still serving. On success it asserts that the
 > served CSP and the `citadel-loopback-agent` meta tag both name that origin --
@@ -433,7 +434,8 @@ Three divergences to reconcile deliberately, not one at a time:
    Services Start" waits on `http://localhost:8080/` and timed out. A
    deployment-specific value belongs in that deployment's `.env`.
 3. **`LOOPBACK_AGENT_ORIGIN` must be in the host's `.env`**
-   (`wss://local.avarok.net:12345`). The running container has it; the compose
+   (`https://127.0.0.1:12345`; until 2026-12 it was `wss://local.avarok.net:12345`,
+   which is now `LOOPBACK_BRIDGE_ORIGIN`). The running container has it; the compose
    file in this repo passes it through, and `deploy.sh` refuses to deploy a
    `ui` service without it. Empty means the page ships an empty agent meta tag
    and a `connect-src 'self'` that forbids the agent — it loads, looks correct,

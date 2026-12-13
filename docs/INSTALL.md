@@ -130,15 +130,19 @@ policy (the value in `.env.example`). The agent exits at startup without it.
 `LOOPBACK_AGENT_ORIGIN` — required by `./deploy.sh` whenever the deployment
 serves the UI (a server-only tenant does not). A publicly served UI has no
 agent of its own: each visitor's page dials the agent on the visitor's own
-machine at this `wss://` origin, and the page's Content-Security-Policy allows
-nothing else. Left empty, the page loads, looks correct, and can connect to
-nothing. The value is always
-`wss://local.avarok.net:12345`: the agent carries a certificate for
-`local.avarok.net`, a public name whose A record is 127.0.0.1, and serves no
-other. There is no option to supply your own; each release is built with a
-freshly issued certificate for that name.
+machine at this origin, and the page's Content-Security-Policy allows nothing
+else. Left empty, the page loads, looks correct, and can connect to nothing.
+The value is `https://127.0.0.1:12345` (the released agent's port): the page
+opens WebTransport to the agent on loopback, pinned by the hash of a
+certificate the agent mints on that machine, so no name or CA is involved. A
+`.env` from before WebTransport says `ws://127.0.0.1:12345`; every validator
+refuses that and prints the line to set instead.
 
-`./deploy.sh` checks all three before it starts anything, and reports which one
+`LOOPBACK_BRIDGE_ORIGIN` — optional, transitional: `wss://local.avarok.net:12345`,
+the address agents released before WebTransport answer on. Set it while such
+agents are in use; leave it empty otherwise. It goes when the bridge does.
+
+`./deploy.sh` checks the three required ones before it starts anything, and reports which one
 is missing. `docker compose … up -d --wait` does not.
 
 Optional: `IMAGE_TAG` (defaults to `latest`; pin it to `sha-<commit>` to control

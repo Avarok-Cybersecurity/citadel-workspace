@@ -93,9 +93,8 @@ map $http_host $ws_host_allowed {
 # `add_header Content-Security-Policy $csp` below emits the same policy.
 #
 # ${LOOPBACK_AGENT_ORIGIN} is the off-origin socket a hosted page opens to the agent on the
-# VISITOR'S OWN machine: exactly https://127.0.0.1:<port>, dialled as WebTransport (connect-src governs it) from an
-# https page (a loopback IP literal is "potentially trustworthy"); Safari refuses it and the page
-# runs the in-page agent. ${LOOPBACK_BRIDGE_ORIGIN} is the BRIDGE: the same agent's old wss
+# VISITOR'S OWN machine: exactly https://127.0.0.1:<port>, dialled as WebTransport (connect-src governs it,
+# measured in Chromium, WebKit and Firefox) from an https page, pinned by certificate hash. ${LOOPBACK_BRIDGE_ORIGIN} is the BRIDGE: the same agent's old wss
 # address (wss://local.avarok.net:12345), tried after WebTransport for agents released before it, and
 # removed with the shared certificate. Each value is also written into the page's meta below
 # (citadel-loopback-agent, citadel-loopback-bridge), so what the app dials and what the policy
