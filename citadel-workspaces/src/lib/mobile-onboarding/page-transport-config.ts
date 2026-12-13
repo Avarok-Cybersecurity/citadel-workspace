@@ -10,7 +10,8 @@ import type { AgentEndpoint } from '@/lib/websocket-service/resolve-url';
 import { mobileSeam, type InPageAgentSource } from './lane-seams';
 import { inPageConfigOf } from './page-candidates';
 import { answeredInstalledCandidate, candidatesOf, hasStoredHashes } from './page-loopback';
-import { decideWithoutAnInstalledAgent, type LastStoreWriter, type UnansweredDecision } from './installed-agent-evidence';
+import { decideWithoutAnInstalledAgent, leaseHolderKnownFrom, type LastStoreWriter, type UnansweredDecision } from './installed-agent-evidence';
+import { agentMode } from './agent-mode';
 import { personChoseTheBrowser } from './installed-agent-recovery';
 import type { TransportCandidate } from './transport-candidates';
 import type { ReadyTransport } from './transport-readiness';
@@ -32,7 +33,7 @@ export function pageUnanswered(endpoints: readonly AgentEndpoint[]): () => Promi
     const source: InPageAgentSource | null = mobileSeam('inPageAgent');
     const leaseHolder: LastStoreWriter = storedHashes || source === null
       ? 'none'
-      : await (await import('./installed-lease')).leaseHolderOf(await source());
+      : leaseHolderKnownFrom(agentMode.get()) ?? await (await import('./installed-lease')).leaseHolderOf(await source());
     return decideWithoutAnInstalledAgent({ storedHashes, leaseHolder, personChoseTheBrowser: false });
   };
 }

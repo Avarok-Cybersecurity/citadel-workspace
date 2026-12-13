@@ -1,7 +1,7 @@
 // @vitest-environment node
 /** Option 3: a row per case of whether the in-page agent may start unasked. */
 import { describe, expect, it } from 'vitest';
-import { decideWithoutAnInstalledAgent, type LastStoreWriter } from '../installed-agent-evidence';
+import { decideWithoutAnInstalledAgent, leaseHolderKnownFrom, type LastStoreWriter } from '../installed-agent-evidence';
 
 const HOLDERS: readonly LastStoreWriter[] = ['installed-agent', 'in-page-agent', 'none'];
 
@@ -23,5 +23,16 @@ describe('with no installed agent answering', () => {
     for (const leaseHolder of HOLDERS) for (const storedHashes of [true, false]) {
       expect(decideWithoutAnInstalledAgent({ storedHashes, leaseHolder, personChoseTheBrowser: true })).toBe('start-in-page-agent');
     }
+  });
+});
+
+describe('what the page already knows of the store\'s last writer', () => {
+  it('knows it is its own in-page agent when that is what it last ran, so no standby is started to read it', () => {
+    expect(leaseHolderKnownFrom('worker')).toBe('in-page-agent');
+  });
+
+  it('knows nothing after the installed agent, whose lease the page renewed, nor on a fresh load', () => {
+    expect(leaseHolderKnownFrom('loopback')).toBeNull();
+    expect(leaseHolderKnownFrom('undecided')).toBeNull();
   });
 });

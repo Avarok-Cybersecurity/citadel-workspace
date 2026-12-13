@@ -19,7 +19,20 @@
  * Pure, total, one row per case (installed-agent-evidence.test.ts).
  */
 
+import type { AgentMode } from './agent-mode';
+
 export type LastStoreWriter = 'installed-agent' | 'in-page-agent' | 'none';
+
+/**
+ * The store's last writer when the page already knows it, null when the store must be read. A page
+ * whose last ready transport was its in-page agent knows: only a page bound to the installed agent
+ * renews that agent's lease in this browser's store (MIRROR_INSTALLED_AGENT_EVERY_MS), so the lease
+ * is the in-page agent's. Reading it would start a second agent, a standby, beside the replacement
+ * of a stopped one.
+ */
+export function leaseHolderKnownFrom(lastReady: AgentMode): LastStoreWriter | null {
+  return lastReady === 'worker' ? 'in-page-agent' : null;
+}
 
 export interface InstalledAgentEvidence {
   readonly storedHashes: boolean;
