@@ -2,11 +2,15 @@
  * Installs a downloaded agent update once nobody is using the app (lib/agent-update/idle-install.ts):
  * every window reports when it was last used and what keeps it busy (window-activity.ts) over a
  * BroadcastChannel, and the leader window, the one holding the agent's socket, asks the agent to
- * install when the setting is on and every window is idle. Each version is asked for once per
+ * install when the setting is on and every window is idle. The leader also tells the agent, on each
+ * connect and report, so the agent's own install waits too (tell-agent-activity.ts). Each version is asked for once per
  * window; an install that fails shows its error and is not retried by itself.
  */
 import { useEffect } from 'react';
 import { askUpdater } from '@/lib/agent-update/requests';
+import { tellAgentActivity, type ActivityRequest } from '@/lib/agent-update/tell-agent-activity';
+import { sendToAgent } from '@/lib/agent-conversations/sender';
+import { eventEmitter } from '@/lib/event-emitter';
 import { heldBack, idleVerdict, installNow, type BusyReason, type IdleVerdict, type UpdaterNow } from '@/lib/agent-update/idle-install';
 import { isWindowReport, startWindowActivity, type ActivityPorts, type Said, type WindowActivity } from '@/lib/agent-update/window-activity';
 import { agentUpdate, installHeldBack, updaterSettings, type AgentUpdate, type UpdaterSettings } from '@/lib/agent-update/update-state';
@@ -54,6 +58,17 @@ function pageActivityPorts(channel: BroadcastChannel): ActivityPorts {
   };
 }
 
+/** Before the agent's own install check can run: on every connect, then with each report. */
+function tellAgent(activity: WindowActivity): void {
+  tellAgentActivity(
+    { reports: activity.reports(), nowMs: Date.now(), staleMs: STALE_MS, leader: instanceManager.isLeader },
+    (request: ActivityRequest): void => {
+      sendToAgent(request as unknown as Record<string, unknown>)
+        .catch((e: unknown): void => debugLog('AgentUpdate', 'the agent did not hear this browser is in use', e));
+    },
+  );
+}
+
 function consider(activity: WindowActivity): void {
   const settings: UpdaterSettings | null = updaterSettings.get();
   const update: AgentUpdate | null = agentUpdate.get();
@@ -76,8 +91,11 @@ export function useIdleInstall(): void {
     }
     const channel: BroadcastChannel = new BroadcastChannel(CHANNEL);
     const activity: WindowActivity = startWindowActivity(pageActivityPorts(channel), crypto.randomUUID(), INTERVAL.AUTO_UPDATE_REPORT_MS);
-    const timer: number = window.setInterval((): void => consider(activity), INTERVAL.AUTO_UPDATE_REPORT_MS);
+    const timer: number = window.setInterval((): void => { tellAgent(activity); consider(activity); }, INTERVAL.AUTO_UPDATE_REPORT_MS);
+    const offConnected: () => void = eventEmitter.on('on-ws-connection-success', (): void => tellAgent(activity));
+    tellAgent(activity);
     return (): void => {
+      offConnected();
       window.clearInterval(timer);
       activity.stop();
       channel.close();
