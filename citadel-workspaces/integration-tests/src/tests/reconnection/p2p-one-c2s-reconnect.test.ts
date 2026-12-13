@@ -421,6 +421,11 @@ async function runTest(): Promise<boolean> {
       }
     }
 
+    // A freshly signed-in account dials no one until a window wants a peer: the open chat declares
+    // that interest (use-chat-interest), and the agent dials. Waiting without it relied on User2's
+    // redial, whose back-off (60 s, then 120 s) can fall either side of this wait.
+    await openConversation(page1, USER1_NAME, USER2_NAME, uxTracker);
+
     // Wait for P2P readiness with tight timeout (test has 300s budget)
     console.log('  Waiting for P2P readiness (ILM channel establishment)...');
     await requireP2PConnected([{ page: page1, user: USER1_NAME, peer: USER2_NAME }], 30000);

@@ -63,15 +63,13 @@ export async function assertSessionInOrphanNavbar(
       const sessionIcon = page.locator(`[data-testid="session-icon-${username}"]`);
       const sessionButton = page.locator(`[data-testid="session-button-${username}"]`);
 
-      // Also try username partial match (in case testid doesn't include full username)
-      const usernamePrefix = username.substring(0, 15); // First 15 chars
-      const partialMatch = page.locator(`[data-testid*="session"]:has-text("${usernamePrefix}")`).first();
+      // Only the card's own addresses. A text match on `[data-testid*="session"]` also hits the
+      // list container, which holds the saved signed-out card of the same account.
 
       const iconVisible = await isVisibleWithin(sessionIcon, 3000);
       const buttonVisible = await isVisibleWithin(sessionButton, 1000);
-      const partialVisible = await isVisibleWithin(partialMatch, 1000);
 
-      if (iconVisible || buttonVisible || partialVisible) {
+      if (iconVisible || buttonVisible) {
         console.log(`  PASS: Session for ${username} FOUND in OrphanSessionsNavbar (as expected, attempt ${attempt})`);
         return true;
       }
@@ -412,22 +410,16 @@ export async function loginAfterDisconnect(
 
     // Check if there's an orphan session for this user (can happen if disconnect didn't fully clean up)
     // Wait longer and use multiple locator strategies to find the orphan
-    const usernamePrefix = username.substring(0, 15);
+    // A signed-out account's saved card is not an orphan; only the live card's addresses count.
     let orphanFound = false;
     for (let orphanAttempt = 1; orphanAttempt <= 3; orphanAttempt++) {
       const orphanButton = page.locator(`[data-testid="session-button-${username}"]`);
       const orphanIcon = page.locator(`[data-testid="session-icon-${username}"]`);
-      const partialMatch = page.locator(`[data-testid*="session"]:has-text("${usernamePrefix}")`).first();
       orphanFound = await isVisibleWithin(orphanButton, 2000) ||
-        await isVisibleWithin(orphanIcon, 1000) ||
-        await isVisibleWithin(partialMatch, 1000);
+        await isVisibleWithin(orphanIcon, 1000);
       if (orphanFound) {
         console.log(`  Found orphan session for ${username} (attempt ${orphanAttempt}), claiming it instead of fresh login`);
-        const clickTarget = await isVisibleWithin(orphanButton, 1000)
-          ? orphanButton
-          : await isVisibleWithin(orphanIcon, 1000)
-            ? orphanIcon
-            : partialMatch;
+        const clickTarget = await isVisibleWithin(orphanButton, 1000) ? orphanButton : orphanIcon;
         await clickTarget.click();
 
         const claimLoaded = await waitForWorkspaceLoaded(page, 45000);
@@ -584,19 +576,12 @@ export async function loginAfterDisconnect(
       // Check if the session appeared as orphan (server created session but frontend missed it)
       const retryOrphanBtn = page.locator(`[data-testid="session-button-${username}"]`);
       const retryOrphanIcon = page.locator(`[data-testid="session-icon-${username}"]`);
-      const retryUsernamePrefix = username.substring(0, 15);
-      const retryPartialMatch = page.locator(`[data-testid*="session"]:has-text("${retryUsernamePrefix}")`).first();
       const hasRetryOrphan = await isVisibleWithin(retryOrphanBtn, 3000) ||
-        await isVisibleWithin(retryOrphanIcon, 1000) ||
-        await isVisibleWithin(retryPartialMatch, 1000);
+        await isVisibleWithin(retryOrphanIcon, 1000);
 
       if (hasRetryOrphan) {
         console.log(`  Found orphan session on retry, claiming it...`);
-        const target = await isVisibleWithin(retryOrphanBtn, 1000)
-          ? retryOrphanBtn
-          : await isVisibleWithin(retryOrphanIcon, 1000)
-            ? retryOrphanIcon
-            : retryPartialMatch;
+        const target = await isVisibleWithin(retryOrphanBtn, 1000) ? retryOrphanBtn : retryOrphanIcon;
         await target.click();
         const claimLoaded = await waitForWorkspaceLoaded(page, 30000);
         if (claimLoaded) {
@@ -853,14 +838,6 @@ export async function reconnectViaClaimSession(
           console.log(`  Found session icon for ${username}, clicking...`);
           await sessionIcon.click();
           sessionFound = true;
-        } else {
-          // Last resort: look for any session with matching text
-          const anySession = page.locator(`[data-testid*="session"]:has-text("${username.slice(0, 10)}")`).first();
-          if (await isVisibleWithin(anySession, 2000)) {
-            console.log(`  Found session via text match`);
-            await anySession.click();
-            sessionFound = true;
-          }
         }
       }
 
