@@ -72,6 +72,7 @@ pub async fn pair(primary: &mut End, joiner: &mut End, wake: Option<&[u8]>) -> A
         label: "phone".into(),
         tenant_origin: "https://acme.example".into(),
         wake_key_b64: wake.map(b64),
+        sign_in_window: None,
     };
     let offer = device_ask(joiner, id, begin, |r| match r {
         Res::DeviceJoinOffer(o) => Some(o),
