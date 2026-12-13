@@ -4,8 +4,8 @@
 use super::side::HandoverSide;
 use super::Refusal;
 use citadel_internal_service_types::{
-    AccountRecordsExported, AccountRecordsImported, HandoverFailure, InternalServiceRequest,
-    InternalServiceResponse, WriterLeaseState,
+    AccountRecordKey, AccountRecordsExported, AccountRecordsImported, HandoverFailure,
+    InternalServiceRequest, InternalServiceResponse, WriterLeaseState,
 };
 use uuid::Uuid;
 
@@ -38,11 +38,19 @@ async fn answer(
         InternalServiceRequest::ExportAccountRecords {
             request_id,
             renew_lease_for_ms,
-        } => InternalServiceResponse::AccountRecordsExported(Box::new(AccountRecordsExported {
-            cid: 0,
-            records: side.export(renew_lease_for_ms, now_ms).await?,
-            request_id: Some(request_id),
-        })),
+            with_page_values,
+        } => {
+            let mut records = side.export(renew_lease_for_ms, now_ms).await?;
+            // An asker from before them would refuse the whole set over a kind it cannot read.
+            records
+                .records
+                .retain(|record| with_page_values || record.key != AccountRecordKey::PageValues);
+            InternalServiceResponse::AccountRecordsExported(Box::new(AccountRecordsExported {
+                cid: 0,
+                records,
+                request_id: Some(request_id),
+            }))
+        }
         InternalServiceRequest::ImportAccountRecords {
             request_id,
             records,

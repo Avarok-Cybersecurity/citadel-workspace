@@ -6,6 +6,7 @@
 //! - side.rs: one agent's export, import and claim over those.
 //! - kernel_side.rs: the ports of a running agent; standby.rs: of the in-page agent's store-only
 //!   standby; respond.rs: the three requests, answered the same way by both.
+//! - page_values.rs: what a window keeps in the agent's own record (CID 0), as one record.
 //! - The files follow the records, by kernel/kept_files.
 
 mod history_port;
@@ -14,6 +15,7 @@ mod kernel_side;
 mod lease;
 mod manifest;
 mod manifest_store;
+mod page_values;
 mod ports;
 mod respond;
 mod side;

@@ -21,6 +21,7 @@ import { HandoverUnmirroredError, handOverThisPage } from '../mobile-onboarding/
 import type { InstalledAgentWriter } from '../mobile-onboarding/installed-agent-writer';
 import { saysTheBrowserKeepsTheAccounts } from './handover-not-done';
 import { keptThingsMove, type KeptThingsMove } from './kept-things-move';
+import { installedPageValues } from './installed-page-values';
 
 async function reopenOn(mode: 'loopback' | 'worker' | null): Promise<void> {
   pinTransport(mode);
@@ -47,6 +48,7 @@ export async function handOverToTheInstalledAgent(): Promise<void> {
       boundAgent: leaderClientAgent((): WorkspaceClient | null => websocketService.client),
       endInPage: async (): Promise<void> => { left = true; pinTransport('loopback'); await websocketService.initOps.closeLeaderClient(); },
       bindInstalled: async (): Promise<void> => { await websocketService.initOps.createWebSocketAsLeader(); },
+      installedPageValues,
       ...kept.steps,
     });
     installedAgentIsTheWriter(writer);

@@ -165,6 +165,7 @@ pub async fn records_of(browsers: &Path) -> Result<AccountRecords, Box<dyn Error
     let export = InternalServiceRequest::ExportAccountRecords {
         request_id: Uuid::new_v4(),
         renew_lease_for_ms: None,
+        with_page_values: true,
     };
     match standby.answer(export).await {
         Some(InternalServiceResponse::AccountRecordsExported(done)) => Ok(done.records),

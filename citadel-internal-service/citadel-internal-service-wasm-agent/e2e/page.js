@@ -45,6 +45,11 @@ const worker = () => new Worker('./worker/agent-worker.js', { type: 'module' });
 const base = (agent) => { const { role, ...rest } = agent; return rest; };
 
 const kind = (message) => Object.keys(message)[0];
+/** What the agent the client was last bound to said as it greeted (production: agent-facts.ts). */
+const greetedPageValues = async () => {
+    const greeting = [...responses].reverse().find((m) => kind(m) === 'ServiceConnectionAccepted');
+    return greeting?.ServiceConnectionAccepted.takes_page_values === true ? 'takes-page-values' : 'predates-page-values';
+};
 
 const channelMessages = { reliable: 0, unreliable: 0 };
 // Test-only: when set, every send on this page's data channels is silently dropped while the
@@ -130,7 +135,7 @@ window.e2e = {
         await window.e2e.bindInstalled(url, agent, readyTimeoutMs);
         const everUsed = await agentStoreExists(agent.backend, navigator.storage, globalThis.indexedDB);
         await window.e2e.restartStandby();
-        const back = await bringAccountsBack(window.e2e.standby, clientPort, BigInt(leaseTtlMs));
+        const back = await bringAccountsBack(window.e2e.standby, clientPort, BigInt(leaseTtlMs), greetedPageValues);
         await window.e2e.mirror(leaseTtlMs);
         return { everUsed, kind: back.kind };
     },
@@ -175,6 +180,7 @@ window.e2e = {
                 await window.e2e.transport.reconnect(client);
                 return clientPort;
             },
+            installedPageValues: greetedPageValues,
             startStandby: async () => {
                 window.e2e.standby = await StandbyAgent.start(worker, base(window.e2e.agent), window.e2e.readyMs);
                 return window.e2e.standby;

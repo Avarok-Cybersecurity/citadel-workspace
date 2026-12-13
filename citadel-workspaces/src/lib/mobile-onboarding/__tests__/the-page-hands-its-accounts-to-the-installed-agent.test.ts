@@ -95,6 +95,7 @@ function page(s: Script, clock: Clock): Page {
       boundAgent: { request: (r: InternalServiceRequest): Promise<InternalServiceResponse> => bound.request(r) },
       endInPage: async (): Promise<void> => { s.log.push('end in-page'); },
       bindInstalled: async (): Promise<void> => { s.log.push('bind installed'); bound = installed; },
+      installedPageValues: async (): Promise<'takes-page-values'> => 'takes-page-values',
       leaseTtlMs: 30_000,
       mirrorEveryMs: 10_000,
       signInWithinMs: 5_000,

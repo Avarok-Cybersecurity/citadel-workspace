@@ -36,6 +36,9 @@ impl<T: IOInterface + Sync, R: Ratchet> CitadelWorkspaceService<T, R> {
                 conversations: Some(self.conversations.clone()),
             }),
             Arc::new(BehindPort(manager.get_persistence_handler().clone())),
+            Arc::new(super::page_values::PageValuesPort {
+                backend: manager.get_persistence_handler().clone(),
+            }),
             Arc::new(LiveSessions(self.clone())),
             identity_port(
                 crate::kernel::identity::identity_store_for(&backend).map_err(store_error)?,

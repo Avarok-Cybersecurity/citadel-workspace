@@ -431,6 +431,10 @@ pub struct ServiceConnectionAccepted {
     /// The same for the conversations a browser kept (`KeptMessages`).
     #[serde(default)]
     pub takes_kept_messages: bool,
+    /// This agent imports the window's values a handover carries (`AccountRecordKey::PageValues`).
+    /// False from an agent that does not say: the page strips them before importing there.
+    #[serde(default)]
+    pub takes_page_values: bool,
 }
 
 impl ServiceConnectionAccepted {
@@ -458,6 +462,7 @@ impl ServiceConnectionAccepted {
             types_hash: TYPES_HASH.to_string(),
             takes_kept_files: cfg!(not(target_arch = "wasm32")),
             takes_kept_messages: cfg!(not(target_arch = "wasm32")),
+            takes_page_values: true,
         })
     }
 }
@@ -2683,6 +2688,10 @@ pub enum InternalServiceRequest {
         /// it says how long it may go unheard from. `None` reads without renewing.
         #[cfg_attr(feature = "typescript", ts(type = "bigint | null"))]
         renew_lease_for_ms: Option<u64>,
+        /// Include the window's values (`AccountRecordKey::PageValues`). Asked by a page whose
+        /// importer reads them; absent from an older page, which then never receives the kind.
+        #[serde(default)]
+        with_page_values: bool,
     },
     /// Merge `records` newest-wins and take or follow the lease. Answered with
     /// `AccountRecordsImported` or `HandoverFailure`.

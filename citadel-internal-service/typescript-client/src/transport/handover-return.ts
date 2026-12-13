@@ -4,7 +4,7 @@
  * worked on the accounts since the installed one last did, and if so, giving them back before
  * anything is sent. The browser's store is read by a standby, so no agent runs on it.
  */
-import { exportAccountRecords, importAccountRecords, writerLease, type HandoverPort } from './handover.js';
+import { exportAccountRecords, importAccountRecords, writerLease, type HandoverPort, type PageValuesTaken } from './handover.js';
 import type { AccountRecordsImported } from '../types/AccountRecordsImported.js';
 import type { WriterLease } from '../types/WriterLease.js';
 
@@ -16,12 +16,14 @@ export type BroughtBack =
     /** The browser's had them; the installed agent has taken them, and `written` of them as newer. */
     | { readonly kind: 'given-back'; readonly lease: WriterLease; readonly written: AccountRecordsImported['written'] };
 
-export async function bringAccountsBack(standby: HandoverPort, installed: HandoverPort, leaseTtlMs: bigint): Promise<BroughtBack> {
+export async function bringAccountsBack(
+    standby: HandoverPort, installed: HandoverPort, leaseTtlMs: bigint, installedPageValues: () => Promise<PageValuesTaken>,
+): Promise<BroughtBack> {
     const lease = await writerLease(standby);
     if (lease === null) return { kind: 'never-here' };
     if (lease.holder === 'InstalledAgent') return { kind: 'already-there', lease };
     const records = await exportAccountRecords(standby, null);
-    const taken = await importAccountRecords(installed, records, { TakeLease: { ttl_ms: leaseTtlMs } });
+    const taken = await importAccountRecords(installed, records, { TakeLease: { ttl_ms: leaseTtlMs } }, await installedPageValues());
     return { kind: 'given-back', lease: taken.lease, written: taken.written };
 }
 
@@ -34,6 +36,6 @@ const THE_BROWSERS_UNKNOWN: WriterLease = { holder: 'InPageAgent', generation: 0
  * what the browser may give back later, and it goes on past the messages that agent may have sent.
  */
 export async function goOnWithoutTheBrowsers(installed: HandoverPort, leaseTtlMs: bigint): Promise<WriterLease> {
-    const taken = await importAccountRecords(installed, { lease: THE_BROWSERS_UNKNOWN, records: [] }, { TakeLease: { ttl_ms: leaseTtlMs } });
+    const taken = await importAccountRecords(installed, { lease: THE_BROWSERS_UNKNOWN, records: [] }, { TakeLease: { ttl_ms: leaseTtlMs } }, 'predates-page-values');
     return taken.lease;
 }

@@ -217,6 +217,7 @@ async fn nothing_is_taken_in_by_an_agent_that_gave_its_accounts_away() -> Done {
     let export = InternalServiceRequest::ExportAccountRecords {
         request_id: Uuid::new_v4(),
         renew_lease_for_ms: None,
+        with_page_values: true,
     };
     common::send(&mut alice.sink, export).await?;
     let mut given = expect(&mut alice.stream, |r| match r {

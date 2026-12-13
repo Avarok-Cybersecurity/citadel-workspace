@@ -20,6 +20,7 @@ async fn export(standby: &Standby) -> AccountRecords {
     let request = InternalServiceRequest::ExportAccountRecords {
         request_id: Uuid::new_v4(),
         renew_lease_for_ms: None,
+        with_page_values: true,
     };
     match standby.answer(request).await {
         Some(InternalServiceResponse::AccountRecordsExported(done)) => done.records,
@@ -156,3 +157,6 @@ async fn a_mailbox_key_pair_moves_to_the_other_agent_and_opens_there() {
 
 #[path = "standby_standings_tests.rs"]
 mod standings;
+
+#[path = "standby_page_values_tests.rs"]
+mod page_values;

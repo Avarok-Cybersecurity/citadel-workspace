@@ -71,6 +71,7 @@ function page(s: Script): Page {
     back: (): Promise<InstalledAgentWriter | null> => returnThisPage({
       inPage, installed: port('installed', s), boundAgent: port('installed', s), leaseTtlMs: 30_000, mirrorEveryMs: 10_000, signInWithinMs: 5_000,
       goesOnWithoutIt: (): boolean => s.goesOnWithoutIt,
+      installedPageValues: async (): Promise<'takes-page-values'> => 'takes-page-values',
       clock: { now: (): number => 10_000, sleep: async (): Promise<void> => undefined }, timer,
       onMirror: (): void => undefined, mirroringStopped: (): void => { s.log.push('mirroring stopped'); },
       watchBinding: (): (() => void) => (): void => undefined,

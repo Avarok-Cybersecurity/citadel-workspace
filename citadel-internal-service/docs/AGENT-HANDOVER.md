@@ -26,6 +26,7 @@ differing:
 | kept sessions | memory only (kernel/resume) | `sessions/<cid>.session` |
 | mailbox key pairs | `mailbox-keys/mailbox-keys.bin` | `mailbox-keys.bin` |
 | handover manifest | `handover/handover.json` (new) | `handover.json` (new) |
+| window values (`PageValues`) | the agent's own record (CID 0), SDK layout | the same |
 
 Nothing existing moves. An installed agent with no manifest reads as "lease generation 0, no
 stamps", and the first export stamps what it finds (migration test:
@@ -193,6 +194,20 @@ account file, so they move with it):
 
 An in-page account registered before this (no URL) is refused the same way; the in-page agent
 had not shipped, so no such account exists in the field.
+
+**What a window keeps beside the accounts.** The page keeps some things in the agent's own
+record (CID 0), readable before anyone signs in: the saved-account list the first screen offers
+("Welcome back"), the contact requests in flight, the passkey records the sign-in form looks up.
+The SDK lists no CID 0 account, so the accounts never carried them, and the agent the page was not
+on showed none of them. They move as one record, `PageValues` (kernel/handover/page_values.rs),
+whole and newest-wins like the others, both ways. Not in it: what only the agent writes (`agent:`,
+`app:`, `received:` keys) and the conversation records, which move by `KeptMessages`.
+
+An agent or page from before it cannot read the kind, and would refuse the whole set over it. So
+an export includes it only when asked (`with_page_values`, absent from an older page), and the page
+leaves it out of an import into an installed agent whose greeting does not say `takes_page_values`;
+those values then stay in the browser. Proof: `standby_page_values_tests.rs` (over real stores),
+`typescript-client handover-page-values.test.ts`.
 
 **Files.** Received files and the objects held for peers do not travel with the account records;
 they follow once the accounts have moved, by one request, `KeptFiles` (kernel/kept_files,
