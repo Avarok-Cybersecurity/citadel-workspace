@@ -3,6 +3,8 @@ import { WorkspaceEventHandler } from './WorkspaceEventHandler';
 import { ErrorDisplay } from './ui/error-display';
 import { ProtocolWarning } from './ui/protocol-warning';
 import { ConnectionRetryModal } from './ConnectionRetryModal';
+import { retryDialogOpen } from './connection-retry-types';
+import { installedAgentRecovery, type RecoveryState } from '@/lib/mobile-onboarding/installed-agent-recovery';
 import { PermissionsProvider } from '@/contexts/PermissionsContext';
 import { websocketService } from '@/lib/websocket-service';
 import { ConnectionService } from '@/lib/connection-service';
@@ -39,6 +41,9 @@ export const WorkspaceApp: React.FC<{ children: React.ReactNode }> = ({ children
   const agentRequired: boolean = useAgentRequired();
   // Nor in the first moments of a loss, which the banner says quietly (lib/reconnect/agent-restart.ts).
   const restarting: boolean = useAgentRestarting();
+  // Nor over "Open Citadel from the menu bar", the one way out for a known agent whose
+  // certificate this browser no longer holds.
+  const recovery: RecoveryState = React.useSyncExternalStore(installedAgentRecovery.subscribe, installedAgentRecovery.get);
 
   // The translator from group responses to group:* events, started when the
   // workspace mounts. It used to be called ONLY inside the retry modal's
@@ -67,7 +72,7 @@ export const WorkspaceApp: React.FC<{ children: React.ReactNode }> = ({ children
             untouched, so when connectivity returns the dialog reappears if the
             connection genuinely has not come back. */}
         <ConnectionRetryModal
-          isOpen={showConnectionRetry && isOnline && agentRequired && !restarting && !browserStoreUnread}
+          isOpen={retryDialogOpen({ failed: showConnectionRetry, online: isOnline, agentRequired, restarting, browserStoreUnread, installedAgentRecovery: recovery })}
           onClose={() => setShowConnectionRetry(false)}
           errorMessage={connectionError || undefined}
           onRetry={async () => {
