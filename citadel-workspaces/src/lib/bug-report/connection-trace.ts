@@ -1,7 +1,8 @@
 /**
  * What this window did to reach the agent, for a bug report's "Connection" section: transport
  * choices, sockets up and down with their close codes, lease refusals, leadership, staleness,
- * service-worker controller changes and page loads and unloads (so reloads), each with its time. Held in memory and in this
+ * service-worker controller changes, page loads and unloads (so reloads), and automatic frames
+ * (typing, receipts, probes: lib/p2p/automatic-send-failure.ts) that could not go, each with its time. Held in memory and in this
  * window's session store, so it survives the reload an incident usually spans; nothing is sent
  * until a person sends a report (RECOVERY-DESIGN.md §3.1).
  *
@@ -12,7 +13,7 @@
 
 export const TRACE_KINDS = [
   'page', 'probe', 'transport', 'client-open', 'open-refused', 'bring-back', 'lease-released',
-  'socket-up', 'socket-down', 'socket-failed', 'leader', 'stale', 'sw-controller',
+  'socket-up', 'socket-down', 'socket-failed', 'leader', 'stale', 'sw-controller', 'auto-send-failed',
 ] as const;
 export type TraceKind = typeof TRACE_KINDS[number];
 

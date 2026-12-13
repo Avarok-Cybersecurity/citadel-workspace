@@ -66,7 +66,7 @@ async fn the_agent_answers_a_checkstate_for_the_account() {
     );
     assert!(Engine::default().delivered(&agent, from_peer(check)).await);
     assert_eq!(
-        agent.sent_commands(),
+        agent.plain_commands(),
         vec![Inbound::Ephemeral],
         "no CheckStateResponse went back"
     );

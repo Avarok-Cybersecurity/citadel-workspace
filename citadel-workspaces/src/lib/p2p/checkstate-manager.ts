@@ -1,12 +1,10 @@
 /**
  * The CheckState/CheckStateResponse handshake: an optional confirmation that the peer is ready
- * before the first message. ILM, not this, makes delivery reliable.
+ * before the first message. ILM, not this, makes delivery reliable -- and neither frame rides the
+ * ILM: both go plain, straight onto the live link (`sendPlain`), since a late probe is worthless.
  */
 
-import {
-  createMessagingLayerCommand,
-  serializeP2PCommand,
-} from '@/types/p2p-types';
+import { createMessagingLayerCommand } from '@/types/p2p-types';
 import {
   createCheckState,
   createCheckStateResponse,
@@ -14,14 +12,12 @@ import {
 import { debugLog } from '@/lib/debug-config';
 import type { MessagingLayer } from '@/types/messaging-layer';
 import type { P2PCommand } from '@/types/p2p-commands';
-import type { CompressionHint } from 'citadel-workspace-client-ts';
-import { compressionHintFor } from './compression-hints';
 
 export interface CheckStateConfig {
   /** Timeout for CheckState response (ms) */
   timeout: number;
-  /** Function to send serialized bytes to peer */
-  sendToP2P: (peerCid: bigint, bytes: Uint8Array, compressionHint: CompressionHint | undefined) => Promise<void>;
+  /** Sends a frame on the plain path; true when it was handed to the agent (never throws). */
+  sendPlain: (peerCid: bigint, command: P2PCommand) => Promise<boolean>;
   /** Function to get current CID */
   getCurrentCid: () => Promise<bigint | null>;
   /** Function to get conversation's last message index */
@@ -44,7 +40,7 @@ export class CheckStateManager {
    */
   private inFlightChecks: Map<bigint, Promise<void>> = new Map();
 
-  /** Probed since it last connected and never answered: each probe waits in the messages' queue, so one is enough. */
+  /** Probed since it last connected and never answered: one unanswered probe is enough until it reconnects. */
   private unanswered: Set<bigint> = new Set<bigint>();
 
   // Queue for pending CheckState responses when tab is hidden
@@ -127,12 +123,8 @@ export class CheckStateManager {
       this.config.getLastMessageIndex(peerCid)
     );
 
-    try {
-      const bytes: Uint8Array<ArrayBufferLike> = serializeP2PCommand(command);
-      await this.config.sendToP2P(peerCid, bytes, compressionHintFor(command));
+    if (await this.config.sendPlain(peerCid, command)) {
       debugLog('CheckstateManager', '[P2P] Sent CheckStateResponse to peer:', peerCid);
-    } catch (error) {
-      debugLog('CheckstateManager', 'Failed to send CheckStateResponse:', error);
     }
   }
 
@@ -197,16 +189,12 @@ export class CheckStateManager {
       }, this.config.timeout);
     });
 
-    // Send the CheckState request
-    try {
-      const bytes: Uint8Array<ArrayBufferLike> = serializeP2PCommand(command);
-      await this.config.sendToP2P(peerCid, bytes, compressionHintFor(command));
-      debugLog('CheckstateManager', '[P2P] Sent CheckState to peer:', peerCid);
-    } catch (error) {
-      // Clean up pending state on send failure
+    // Send the CheckState request; one that never left fails now rather than at the timeout.
+    if (!(await this.config.sendPlain(peerCid, command))) {
       this.pendingCheckStates.delete(peerCid);
-      throw error;
+      throw new Error(`CheckState to ${peerCid} could not be sent`);
     }
+    debugLog('CheckstateManager', '[P2P] Sent CheckState to peer:', peerCid);
 
     // Wait for response
     await readyPromise;

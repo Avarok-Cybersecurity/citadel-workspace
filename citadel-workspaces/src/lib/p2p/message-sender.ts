@@ -3,7 +3,8 @@
  *
  * Sends P2P messages and commands to peers. A chat message is the agent's to
  * store and send (agent-conversations/agent-actions.ts); commands go through
- * message-send-operations.
+ * message-send-operations -- reliably, or plain for automatic traffic (typing,
+ * presence, the readiness probe, receipts).
  */
 
 import type { MessagingLayer } from '@/types/messaging-layer';
@@ -15,10 +16,10 @@ import {
   sendRawMessage as rawMessageOp,
   sendMessageAck as messageAckOp,
   sendP2PCommand as p2pCommandOp,
-  sendRawBytes as rawBytesOp,
+  trySendPlainCommand as tryPlainCommandOp,
+  sendPlainMessage as plainMessageOp,
 } from './message-send-operations';
 import { debugLog } from '@/lib/debug-config';
-import type { CompressionHint } from 'citadel-workspace-client-ts';
 import { sendThroughAgent, resendThroughAgent } from '../agent-conversations/agent-actions';
 import { isSelfConversation } from '../scratchpad/self-conversation';
 
@@ -76,7 +77,12 @@ export class MessageSender {
     return p2pCommandOp(this.config, peerCid, command, sender_cid);
   }
 
-  public async sendRawBytes(peerCid: bigint, bytes: Uint8Array, compressionHint?: CompressionHint): Promise<void> {
-    return rawBytesOp(this.config, peerCid, bytes, compressionHint);
+  /** Automatic traffic, straight onto the live link; whether it went (message-send-operations). */
+  public async trySendPlainCommand(peerCid: bigint, command: import('@/types/p2p-types').P2PCommand): Promise<boolean> {
+    return tryPlainCommandOp(this.config, peerCid, command);
+  }
+
+  public async sendPlainMessage(recipient_cid: bigint, layer: MessagingLayer): Promise<void> {
+    return plainMessageOp(this.config, recipient_cid, layer);
   }
 }

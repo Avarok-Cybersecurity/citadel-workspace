@@ -29,7 +29,7 @@ async fn an_arriving_message_is_stored_receipted_and_announced() {
         )]
     );
     assert_eq!(
-        agent.sent_commands(),
+        agent.plain_commands(),
         vec![Inbound::Ack {
             kind: AckKind::Delivered,
             message_id: "m1".into()
@@ -62,7 +62,7 @@ async fn a_message_is_stored_with_no_window_open() {
         status_of(&agent, "m1").await,
         Some(MessageStatus::Delivered)
     );
-    assert_eq!(agent.sent_commands().len(), 1);
+    assert_eq!(agent.plain_commands().len(), 1);
 }
 
 #[tokio::test]
@@ -76,7 +76,7 @@ async fn a_redelivery_is_receipted_again_but_stored_and_announced_once() {
         .delivered(&agent, from_peer(chat("m1", "once")))
         .await;
     assert_eq!(agent.events().len(), 1);
-    assert_eq!(agent.sent_commands().len(), 2);
+    assert_eq!(agent.plain_commands().len(), 2);
 }
 
 #[tokio::test]
@@ -95,7 +95,7 @@ async fn a_strangers_message_is_hidden_when_the_account_refuses_strangers() {
     );
     assert_eq!(status_of(&agent, "s1").await, None);
     assert!(
-        agent.sent.lock().is_empty(),
+        agent.sent.lock().is_empty() && agent.plain.lock().is_empty(),
         "a hidden message was receipted"
     );
 }
@@ -110,7 +110,7 @@ async fn a_message_that_cannot_be_stored_is_not_acknowledged() {
             .delivered(&agent, from_peer(chat("m1", "x")))
             .await
     );
-    assert!(agent.sent.lock().is_empty());
+    assert!(agent.sent.lock().is_empty() && agent.plain.lock().is_empty());
 }
 
 #[tokio::test]
@@ -215,7 +215,7 @@ async fn marking_read_sends_receipts_only_when_the_account_does() {
     save_preferences(&agent, ME, &prefs).await.unwrap();
     engine.mark_read(&agent, ME, PEER).await.unwrap();
     assert_eq!(status_of(&agent, "m1").await, Some(MessageStatus::Read));
-    assert!(!agent.sent_commands().iter().any(|c| matches!(
+    assert!(!agent.plain_commands().iter().any(|c| matches!(
         c,
         Inbound::Ack {
             kind: AckKind::Read,

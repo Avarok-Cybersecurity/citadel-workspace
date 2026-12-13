@@ -9,12 +9,13 @@
 import { describe, it, expect, vi, beforeEach, afterEach, type Mock } from 'vitest';
 
 const sendP2PCommand: Mock = vi.hoisted(() => vi.fn());
-vi.mock('@/lib/p2p/message-send-operations', () => ({ sendP2PCommand }));
+// Plain signals (heartbeats and the like) skip the chain; call-signals-that-are-worthless-late-skip-the-queue.test.ts.
+vi.mock('@/lib/p2p/message-send-operations', () => ({ sendP2PCommand, sendPlainCommand: vi.fn() }));
 
 import { WebSocketCallTransport } from '../websocket-call-transport';
 import type { MessageSenderConfig } from '@/lib/p2p/message-sender-types';
 
-const signal: { kind: "CallHeartbeat"; call_id: string; } = { kind: 'CallHeartbeat' as const, call_id: 'c1' };
+const signal: { kind: 'CallEnd'; call_id: string; reason: 'hangup' } = { kind: 'CallEnd' as const, call_id: 'c1', reason: 'hangup' };
 
 function transport(): WebSocketCallTransport {
   return new WebSocketCallTransport({

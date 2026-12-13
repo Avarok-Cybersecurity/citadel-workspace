@@ -33,8 +33,8 @@ opaque PeerId
 root RevfsIndex citadel-internal-service/src/kernel/revfs_seed/index.rs INDEX_FORMAT_V
 
 # Each account's standing on this device and its device sign-in, read back by every later build
-# (kernel/p2p_kex/standing.rs). The SDK's certificate, list and offer record inside are its own.
-root StandingBook citadel-internal-service/src/kernel/p2p_kex/standing.rs BOOK_FORMAT_V
+# (kernel/p2p_kex/standing_book.rs). The SDK's certificate, list and offer record inside are its own.
+root StandingBook citadel-internal-service/src/kernel/p2p_kex/standing_book.rs BOOK_FORMAT_V
 
 # Both roots above that name `DeviceId` (WireWrapper's device certificates and revocations,
 # StandingBook's standings) hold Citadel-Protocol's `device_cert::DeviceId`, which is

@@ -10,7 +10,9 @@ use crate::kernel::session_route::SessionRoute;
 use crate::kernel::CitadelWorkspaceService;
 use citadel_internal_service_connector::io_interface::IOInterface;
 use citadel_internal_service_connector::messenger::CompressionHint;
-use citadel_internal_service_types::{InternalServiceResponse, LeaseHolder, SecurityLevel};
+use citadel_internal_service_types::{
+    InternalServiceRequest, InternalServiceResponse, LeaseHolder, SecurityLevel,
+};
 use citadel_sdk::prelude::Ratchet;
 use futures::future::BoxFuture;
 use std::sync::Arc;
@@ -124,6 +126,34 @@ impl<T: IOInterface + Sync, R: Ratchet> ConversationIo for CitadelWorkspaceServi
                 hint: Some(CompressionHint::CborCommand),
             };
             registry.send(cid, out).await
+        })
+    }
+
+    fn send_plain(
+        &self,
+        cid: u64,
+        peer: u64,
+        bytes: Vec<u8>,
+    ) -> BoxFuture<'static, Result<(), String>> {
+        let this = self.clone();
+        Box::pin(async move {
+            // The window's own plain send (requests/message.rs), so a dead link found here ends
+            // that connection as one found there does.
+            let request = InternalServiceRequest::Message {
+                request_id: Uuid::new_v4(),
+                message: bytes,
+                cid,
+                peer_cid: Some(peer),
+                security_level: SecurityLevel::Standard,
+            };
+            let answer = crate::kernel::requests::message::handle(&this, Uuid::new_v4(), request)
+                .await
+                .map(|handled| handled.response);
+            match answer {
+                Some(InternalServiceResponse::MessageSendSuccess(_)) => Ok(()),
+                Some(InternalServiceResponse::MessageSendFailure(failure)) => Err(failure.message),
+                other => Err(format!("unexpected answer to a plain send: {other:?}")),
+            }
         })
     }
 

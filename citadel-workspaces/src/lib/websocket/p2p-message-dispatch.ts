@@ -40,7 +40,7 @@ async function dispatchP2PMessage(
     }
   };
 
-  if (delivery === 'background') markBackgroundSend(messageRequest.Message.request_id);
+  if (delivery === 'background') markBackgroundSend(messageRequest.Message.request_id, targetCid);
 
   debugLog('P2POperations', `[P2P] ${callerLabel}`, {
     cid: cid.toString(), targetCid: targetCid.toString(), messageLength: messageBytes.length,

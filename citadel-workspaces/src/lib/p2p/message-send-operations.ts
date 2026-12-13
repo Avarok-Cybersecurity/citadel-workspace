@@ -19,15 +19,16 @@ import type { P2PConversation } from '@/lib/p2p/p2p-types';
 import { chatAdvancedSettings, type ChatSecurityLevel } from './chat-advanced-settings';
 import { compressionHintFor } from './compression-hints';
 import type { CompressionHint } from 'citadel-workspace-client-ts';
+import { frameKindOf, noteAutomaticSendFailure } from './automatic-send-failure';
+import { errorName } from '@/lib/bug-report/connection-trace';
 
-/**
- * Send a raw MessagingLayer message to a peer (used by FileTransferService)
- */
-export async function sendRawMessage(
-  config: MessageSenderConfig,
-  recipient_cid: bigint,
-  layer: MessagingLayer
-): Promise<void> {
+/** A layer addressed to a peer, with the sender it goes from. */
+interface LayerCommand {
+  senderCid: bigint;
+  command: P2PCommand;
+}
+
+async function layerCommand(config: MessageSenderConfig, recipient_cid: bigint, layer: MessagingLayer): Promise<LayerCommand> {
   const currentCid: bigint | null = await config.getCurrentCid();
   if (!currentCid) {
     throw new Error('Not connected to server');
@@ -36,15 +37,77 @@ export async function sendRawMessage(
   await p2pAutoConnectService.ensurePeerConnectedInBackground(recipient_cid);
 
   const conversation: P2PConversation = config.getOrCreateConversation(recipient_cid);
-  const command: P2PCommand = createMessagingLayerCommand(
-    layer,
-    currentCid,
-    recipient_cid,
-    conversation.lastMessageIndex
-  );
+  const command: P2PCommand = createMessagingLayerCommand(layer, currentCid, recipient_cid, conversation.lastMessageIndex);
+  return { senderCid: currentCid, command };
+}
 
-  await sendP2PCommand(config, recipient_cid, command);
+/**
+ * Send a raw MessagingLayer message to a peer reliably (used by FileTransferService)
+ */
+export async function sendRawMessage(
+  config: MessageSenderConfig,
+  recipient_cid: bigint,
+  layer: MessagingLayer
+): Promise<void> {
+  const { senderCid, command }: LayerCommand = await layerCommand(config, recipient_cid, layer);
+  await sendP2PCommand(config, recipient_cid, command, senderCid);
   debugLog('MessageSendOperations', `[P2P] Sent raw message type=${layer.type} to ${recipient_cid.toString().slice(0, 8)}...`);
+}
+
+/**
+ * Send traffic nobody typed -- typing, presence, the readiness probe, receipts, call liveness --
+ * straight onto the live link: `InternalServiceRequest::Message`, no ILM queue, no retry. Late it
+ * is worthless, and queued it filled the 1024 frames each contact device's queue holds ahead of
+ * the person's own messages. Same CBOR command on the wire as the reliable road.
+ *
+ * Never throws: a failure is noted (automatic-send-failure.ts), not shown; trySendPlainCommand
+ * says whether the frame was handed to the agent. The agent's own refusal arrives later, as a
+ * background MessageSendFailure (send-failure.ts).
+ */
+export async function sendPlainCommand(
+  config: MessageSenderConfig,
+  peerCid: bigint,
+  command: P2PCommand,
+  sender_cid?: bigint
+): Promise<void> {
+  try {
+    await handPlain(config, peerCid, command, sender_cid);
+  } catch (error) {
+    noteAutomaticSendFailure(peerCid, frameKindOf(command), errorName(error), error, Date.now());
+  }
+}
+
+/** sendPlainCommand for the one caller that acts on a failure (the readiness probe): whether it went. */
+export async function trySendPlainCommand(
+  config: MessageSenderConfig,
+  peerCid: bigint,
+  command: P2PCommand
+): Promise<boolean> {
+  try {
+    await handPlain(config, peerCid, command);
+    return true;
+  } catch (error) {
+    noteAutomaticSendFailure(peerCid, frameKindOf(command), errorName(error), error, Date.now());
+    return false;
+  }
+}
+
+async function handPlain(config: MessageSenderConfig, peerCid: bigint, command: P2PCommand, sender_cid?: bigint): Promise<void> {
+  const currentCid: bigint | null = sender_cid ?? await config.getCurrentCid();
+  if (!currentCid) throw new Error('Not connected to server');
+  await websocketService.sendP2PMessageBytes(currentCid, peerCid, serializeP2PCommand(command), 'background');
+}
+
+/** A presence or typing layer on the plain road; see sendPlainCommand. */
+export async function sendPlainMessage(config: MessageSenderConfig, recipient_cid: bigint, layer: MessagingLayer): Promise<void> {
+  let built: LayerCommand;
+  try {
+    built = await layerCommand(config, recipient_cid, layer);
+  } catch (error) {
+    noteAutomaticSendFailure(recipient_cid, layer.type, errorName(error), error, Date.now());
+    return;
+  }
+  await sendPlainCommand(config, recipient_cid, built.command, built.senderCid);
 }
 
 /**
@@ -62,8 +125,9 @@ export async function sendMessageAck(
     message_id: messageId.slice(0, 8),
     to_peer: peerCid.toString().slice(0, 10),
   });
+  // A receipt is automatic: it goes plain (sendPlainCommand), never into the ILM queue.
   const command: P2PCommand = createMessageAckCommand(messageId, ackType);
-  await sendP2PCommand(config, peerCid, command, sender_cid);
+  await sendPlainCommand(config, peerCid, command, sender_cid);
 }
 
 /** Send at the chat's level, on every send, rather than leaving it unset. */
@@ -100,22 +164,4 @@ export async function sendP2PCommand(
   debugLog('MessageSendOperations', `[P2P] *** Calling websocketService.sendP2PMessageReliable(${currentCid.toString().slice(0, 8)}..., ${peerCid.toString().slice(0, 8)}..., ...)`);
   await sendAtChatLevel(currentCid, peerCid, messageBytes, compressionHintFor(command));
   debugLog('MessageSendOperations', `[P2P] *** websocketService.sendP2PMessageReliable completed successfully ***`);
-}
-
-/**
- * Send raw bytes to a peer (bypassing command serialization). The caller that
- * serialized them knows what they are, so it passes the hint.
- */
-export async function sendRawBytes(
-  config: MessageSenderConfig,
-  peerCid: bigint,
-  bytes: Uint8Array,
-  compressionHint?: CompressionHint
-): Promise<void> {
-  const currentCid: bigint | null = await config.getCurrentCid();
-  if (!currentCid) {
-    throw new Error('Not connected to server');
-  }
-
-  await sendAtChatLevel(currentCid, peerCid, bytes, compressionHint);
 }

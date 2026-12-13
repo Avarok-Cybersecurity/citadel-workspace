@@ -219,6 +219,15 @@ pub(crate) fn read(bytes: &[u8]) -> Option<Inbound> {
     })
 }
 
+/// What reaches the account's agent outside ILM and is the agent's to take: receipts, the
+/// readiness probe and the frames of use now or never (typing, presence, live call signals).
+pub(crate) fn plain_for_the_agent(bytes: &[u8]) -> bool {
+    matches!(
+        read(bytes),
+        Some(Inbound::Ack { .. } | Inbound::CheckState | Inbound::Ephemeral)
+    )
+}
+
 #[path = "command_card.rs"]
 mod card;
 
