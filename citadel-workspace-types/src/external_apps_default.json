@@ -1,0 +1,14 @@
+{
+  "client_id": "cwa_pq-oauth_default_app00",
+  "draft": {
+    "name": "pq-oauth",
+    "description": "Avarok's own sign-in demo and developer console for the citadel-pq-oauth library: sign in with this workspace to see exactly what an outside app receives.",
+    "homepage": "https://pq-oauth.avarok.net",
+    "icon_webp_base64": null,
+    "allowed_origins": ["https://pq-oauth.avarok.net"],
+    "redirect_uris": ["https://pq-oauth.avarok.net/callback"],
+    "max_grants": ["profile", "profile.picture", "workspace", "renew", "identity"],
+    "kind": "Public",
+    "refresh_allowed": true
+  }
+}

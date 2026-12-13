@@ -11,6 +11,7 @@
  */
 import { useMemo, useState } from 'react';
 import { SignInWithDevice } from '@/components/devices/SignInWithDevice';
+import { defaultDeviceLabel } from '@/components/sign-in/default-key-label';
 import { AddDeviceDialog } from '@/components/devices/AddDeviceDialog';
 import { DevicesSection } from '@/components/devices/DevicesSection';
 import { httpDropBox } from '@/lib/device-pairing/drop-box';
@@ -44,7 +45,7 @@ function NewDevice() {
   return (
     <main className="min-h-screen p-4 flex justify-center bg-background text-foreground">
       <div className="w-full max-w-md">
-        <SignInWithDevice ports={p} securitySettings={getDefaultSecuritySettings()} onJoined={setJoined} onBack={() => {}} />
+        <SignInWithDevice ports={p} securitySettings={getDefaultSecuritySettings()} initialLabel={defaultDeviceLabel(navigator.userAgent)} onJoined={setJoined} onBack={() => {}} />
         {joined && <p data-testid="harness-joined">{`Signed in as ${joined.username}`}</p>}
       </div>
     </main>

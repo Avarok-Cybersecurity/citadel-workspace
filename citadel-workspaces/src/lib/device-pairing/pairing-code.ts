@@ -1,6 +1,7 @@
 /**
  * What a pairing QR code says: `citadel-pair:1:<base64url(code)>@<origin>`, where the code is a
- * version byte (1) and the SHA3-256 digest of the new device's offer (the SDK's `PairingCode`).
+ * version byte and a SHA3-256 digest (the SDK's `PairingCode`): 1 for a device's offer, 2 for a
+ * sign-in window's, whose digest also commits to the app it signs in for. Either is the drop box key.
  * The offer itself is too large for a QR code, so it waits in the drop box under that digest.
  *
  * The origin is the site whose drop box holds the offer, and one site serves every workspace on it:
@@ -11,7 +12,7 @@
 import { fromBase64Url } from '@/lib/passkey/bytes';
 
 const PREFIX: string = 'citadel-pair:1:';
-const CODE_VERSION: number = 1;
+const CODE_VERSIONS: ReadonlySet<number> = new Set<number>([1, 2]);
 const DIGEST_LENGTH: number = 32;
 
 export interface PairingCode {
@@ -44,7 +45,7 @@ export function readPairingCode(text: string, ownOrigin: string): PairingCode {
   if (at <= 0) throw new PairingCodeRefusal('not-a-pairing-code');
   const code: Uint8Array | null = fromBase64Url(rest.slice(0, at));
   const origin: string = rest.slice(at + 1);
-  if (code === null || code.length !== 1 + DIGEST_LENGTH || code[0] !== CODE_VERSION) throw new PairingCodeRefusal('not-a-pairing-code');
+  if (code === null || code.length !== 1 + DIGEST_LENGTH || !CODE_VERSIONS.has(code[0])) throw new PairingCodeRefusal('not-a-pairing-code');
   if (origin !== ownOrigin) throw new PairingCodeRefusal('other-workspace');
   return { qrText, digestHex: hex(code.subarray(1)), origin };
 }

@@ -160,6 +160,21 @@ pub(crate) async fn import_roots<R: Ratchet>(
     account::save(remote, &keys, cid, &roots).await
 }
 
+/// Gives `cid` on this device a fresh root of its own, for a sign-in window: its sessions need a
+/// RE-VFS key, and this one opens none of the account's files (it was handed no roots).
+pub(crate) async fn own_throwaway_root<R: Ratchet>(
+    vault: Option<&Vault>,
+    remote: &NodeRemote<R>,
+    cid: u64,
+) -> Result<(), String> {
+    let mut seed = zeroize::Zeroizing::new([0u8; seal::SEED_LEN]);
+    getrandom::fill(seed.as_mut_slice()).map_err(|err| format!("no OS randomness: {err}"))?;
+    let vault = vault_of(vault)?;
+    let keys = vault.keys().await?;
+    let _records = vault.accounts.records.lock().await;
+    account::save(remote, &keys, cid, &roots::Roots::new(&seed)).await
+}
+
 /// A store of `cid`'s completed: `entry` names it in the account's index.
 pub(crate) async fn record_store<R: Ratchet>(
     vault: Option<&Vault>,

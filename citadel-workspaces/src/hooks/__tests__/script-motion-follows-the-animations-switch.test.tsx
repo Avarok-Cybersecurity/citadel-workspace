@@ -6,7 +6,7 @@
  * reads the same document state itself (see use-motion-tier) and must follow
  * it -- including a downgrade that lands after the tree has mounted.
  */
-import { describe, it, expect, afterEach } from 'vitest';
+import { describe, it, expect, afterEach, vi } from 'vitest';
 import { render, screen, act } from '@testing-library/react';
 import { applyAppearanceSettings, defaultAppearanceSettings, type AppearanceSettings } from '@/lib/appearance-settings';
 import { useMotionTier } from '../use-motion-tier';
@@ -34,5 +34,22 @@ describe('useMotionTier', () => {
     choose('off');
     render(<Probe />);
     expect(screen.getByTestId('motion')).toHaveTextContent('off');
+  });
+
+  it('is off whatever was chosen when the OS asks for reduced motion, and follows it live', async () => {
+    let reduce: boolean = true;
+    const listeners: Set<() => void> = new Set();
+    vi.spyOn(window, 'matchMedia').mockImplementation((query: string): MediaQueryList => ({
+      get matches(): boolean { return query === '(prefers-reduced-motion: reduce)' && reduce; },
+      media: query,
+      addEventListener: (_: string, listener: () => void): void => { listeners.add(listener); },
+      removeEventListener: (_: string, listener: () => void): void => { listeners.delete(listener); },
+    }) as unknown as MediaQueryList);
+    choose('full');
+    render(<Probe />);
+    expect(screen.getByTestId('motion')).toHaveTextContent('off');
+    await act(async () => { reduce = false; listeners.forEach((listener: () => void): void => listener()); });
+    expect(screen.getByTestId('motion')).toHaveTextContent('full');
+    vi.restoreAllMocks();
   });
 });

@@ -21,7 +21,8 @@ import { awaitSlot, leaveInSlot, PairingExpired, stopOf, type PairingStop, type 
 export type ApproveState =
   | { step: 'scanning' }
   | { step: 'fetching' }
-  | { step: 'comparing'; pairingId: string; shortCode: string; deviceLabel: string }
+  /** `signInWindow`: the app a sign-in window signs in for; null for a device. */
+  | { step: 'comparing'; pairingId: string; shortCode: string; deviceLabel: string; signInWindow: string | null }
   | { step: 'sealing'; pairingId: string }
   | { step: 'sent'; pairingId: string; deviceIdHex: string }
   | { step: 'awaiting-proof'; pairingId: string; deviceIdHex: string }
@@ -32,7 +33,7 @@ export type ApproveState =
 
 export type ApproveEvent =
   | { kind: 'scanned' }
-  | { kind: 'answered'; pairingId: string; shortCode: string; deviceLabel: string }
+  | { kind: 'answered'; pairingId: string; shortCode: string; deviceLabel: string; signInWindow: string | null }
   | { kind: 'codes-match' }
   | { kind: 'codes-differ' }
   | { kind: 'sealed'; deviceIdHex: string; handover: boolean }
@@ -48,7 +49,7 @@ export function approveStep(state: ApproveState, event: ApproveEvent): ApproveSt
   }
   switch (state.step) {
     case 'scanning': return event.kind === 'scanned' ? { step: 'fetching' } : null;
-    case 'fetching': return event.kind === 'answered' ? { step: 'comparing', pairingId: event.pairingId, shortCode: event.shortCode, deviceLabel: event.deviceLabel } : null;
+    case 'fetching': return event.kind === 'answered' ? { step: 'comparing', pairingId: event.pairingId, shortCode: event.shortCode, deviceLabel: event.deviceLabel, signInWindow: event.signInWindow } : null;
     case 'comparing':
       if (event.kind === 'codes-match') return { step: 'sealing', pairingId: state.pairingId };
       if (event.kind === 'codes-differ') return { step: 'stopped', stop: 'codes-differ', detail: 'the codes differ' };
@@ -129,7 +130,7 @@ export class ApproveFlow {
       if (offer === null) throw new PairingExpired();
       const answer: ApproveAnswer = await this.deps.agent.begin(code.qrText, offer, this.deps.handover);
       await leaveInSlot(this.deps.dropBox, code.digestHex, 'hello', answer.hello, this.deps.timing, this.startedAt);
-      this.apply({ kind: 'answered', pairingId: answer.pairingId, shortCode: answer.shortCode, deviceLabel: answer.deviceLabel });
+      this.apply({ kind: 'answered', pairingId: answer.pairingId, shortCode: answer.shortCode, deviceLabel: answer.deviceLabel, signInWindow: answer.signInWindow });
     } catch (error) {
       this.fail(error);
     }

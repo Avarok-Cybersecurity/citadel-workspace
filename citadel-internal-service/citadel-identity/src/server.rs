@@ -22,6 +22,8 @@ pub const NONCE_LEN: usize = 32;
 /// `xi = HMAC-SHA3-256(seed, "citadel-server-sign-v1")`. Wiped on drop.
 pub struct ServerKey {
     pub(crate) signer: Signer,
+    /// pq-oauth's pairwise-subject key (`oauth::subject`), derived from the same seed.
+    pub(crate) subject_key: Zeroizing<[u8; 32]>,
 }
 
 impl fmt::Debug for ServerKey {
@@ -35,6 +37,7 @@ impl ServerKey {
         let xi = Zeroizing::new(hmac_sha3_256(seed, &[SERVER_KEY_LABEL]));
         ServerKey {
             signer: Signer::from_xi(&xi),
+            subject_key: Zeroizing::new(hmac_sha3_256(seed, &[crate::oauth::SUBJECT_KEY_LABEL])),
         }
     }
 

@@ -10,7 +10,11 @@
 //!   key), plus what the root has issued: the revocation list, the devices it
 //!   approved, and the pairing offers it answered;
 //! - `Certified`: the key is a device key; it signs as a device of `identity_key` under
-//!   `certificate` (kex v2), carrying the freshest list it knows.
+//!   `certificate` (kex v2), carrying the freshest list it knows;
+//! - `SignInWindow`: a window that paired only to sign in once (pq-oauth's consent pop-up). The
+//!   root certified nothing for it, so it signs no key exchange: a peer that pinned the account
+//!   refuses its unsigned stages. Only an in-memory agent holds one; an agent from before this
+//!   variant cannot read a book that contains it.
 
 use citadel_sdk::prelude::device_cert::{
     DeviceCertError, DeviceCertificate, DeviceId, RevocationList,
@@ -18,7 +22,8 @@ use citadel_sdk::prelude::device_cert::{
 use citadel_sdk::prelude::device_pairing::UsedOffers;
 use citadel_sdk::prelude::{AccountSigningKey, KexAuth};
 use serde::{Deserialize, Serialize};
-use std::collections::BTreeMap;
+
+pub(crate) use super::standing_book::{DeviceSignInSecret, StandingBook};
 
 #[cfg(test)]
 #[path = "standing_tests.rs"]
@@ -54,10 +59,19 @@ pub(crate) struct CertifiedStanding {
     pub(crate) revocations: Option<RevocationList>,
 }
 
+/// A sign-in window: enrolled at the server for the app it signs in for, certified by no one.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub(crate) struct SignInWindowStanding {
+    /// Its id in the server's roster (the offer's), until it withdraws.
+    pub(crate) device_id: DeviceId,
+    pub(crate) app: String,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub(crate) enum Standing {
     Identity(IdentityStanding),
     Certified(CertifiedStanding),
+    SignInWindow(SignInWindowStanding),
 }
 
 impl IdentityStanding {
@@ -160,9 +174,14 @@ impl std::fmt::Display for RevokeRefused {
     }
 }
 
-/// How `key` signs a key-exchange stage, by the account's standing here.
-pub(crate) fn sign(standing: Option<&Standing>, key: &AccountSigningKey, body: &[u8]) -> KexAuth {
-    match standing {
+/// How `key` signs a key-exchange stage, by the account's standing here; `None` for a sign-in
+/// window, which has no identity to sign as.
+pub(crate) fn sign(
+    standing: Option<&Standing>,
+    key: &AccountSigningKey,
+    body: &[u8],
+) -> Option<KexAuth> {
+    Some(match standing {
         None => KexAuth::sign_with(key, None, body),
         Some(Standing::Identity(identity)) => {
             KexAuth::sign_with(key, identity.revocations.clone(), body)
@@ -174,77 +193,6 @@ pub(crate) fn sign(standing: Option<&Standing>, key: &AccountSigningKey, body: &
             device.revocations.clone(),
             body,
         ),
-    }
-}
-
-/// The key an enrolled device signs in to its account with (the SDK's `DeviceSignIn` bytes):
-/// no password, no phrase. Secret; never printed.
-#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub(crate) struct DeviceSignInSecret(pub(crate) Vec<u8>);
-
-impl std::fmt::Debug for DeviceSignInSecret {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str("DeviceSignInSecret(<redacted>)")
-    }
-}
-
-impl Drop for DeviceSignInSecret {
-    fn drop(&mut self) {
-        zeroize::Zeroize::zeroize(&mut self.0);
-    }
-}
-
-/// The standing book's layouts (bincode is positional: a change to it is a new version). Format 1
-/// had no wake keys (`standing_v1.rs` reads it); format 2 is written.
-pub(crate) const BOOK_FORMAT_V1: u8 = 1;
-pub(crate) const BOOK_FORMAT_V2: u8 = 2;
-
-/// Every account's standing on this device, by CID, and the device sign-in of each account
-/// this device enrolled in.
-#[derive(Clone, Default, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub(crate) struct StandingBook {
-    accounts: BTreeMap<u64, Standing>,
-    sign_ins: BTreeMap<u64, DeviceSignInSecret>,
-}
-
-impl StandingBook {
-    pub(super) fn from_parts(
-        accounts: BTreeMap<u64, Standing>,
-        sign_ins: BTreeMap<u64, DeviceSignInSecret>,
-    ) -> Self {
-        Self { accounts, sign_ins }
-    }
-
-    pub(crate) fn sign_in(&self, cid: u64) -> Option<&DeviceSignInSecret> {
-        self.sign_ins.get(&cid)
-    }
-
-    pub(crate) fn set_sign_in(&mut self, cid: u64, secret: DeviceSignInSecret) {
-        let _ = self.sign_ins.insert(cid, secret);
-    }
-
-    pub(crate) fn get(&self, cid: u64) -> Option<&Standing> {
-        self.accounts.get(&cid)
-    }
-
-    pub(crate) fn set(&mut self, cid: u64, standing: Standing) {
-        let _ = self.accounts.insert(cid, standing);
-    }
-
-    /// `BOOK_FORMAT_V2 ‖ bincode`. Not JSON: the answered offers are keyed by 32-byte nonces,
-    /// which are no JSON object key.
-    pub(crate) fn encode(&self) -> Result<Vec<u8>, String> {
-        let body = bincode2::serialize(self)
-            .map_err(|err| format!("the device standings do not encode: {err}"))?;
-        Ok([&[BOOK_FORMAT_V2][..], &body].concat())
-    }
-
-    pub(crate) fn decode(bytes: &[u8]) -> Result<Self, String> {
-        match bytes {
-            [BOOK_FORMAT_V2, body @ ..] => bincode2::deserialize(body)
-                .map_err(|err| format!("the stored device standings do not parse: {err}")),
-            [BOOK_FORMAT_V1, body @ ..] => super::standing_v1::decode(body),
-            _ => Err("the stored device standings are not a format this agent reads".into()),
-        }
-    }
+        Some(Standing::SignInWindow(_)) => return None,
+    })
 }

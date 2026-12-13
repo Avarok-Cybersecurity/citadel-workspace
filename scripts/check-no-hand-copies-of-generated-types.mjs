@@ -58,7 +58,8 @@ const HAND = [
   'deploy/tenant-worker', 'scripts', 'apps',
 ];
 
-const SKIP = /(^|\/)(node_modules|dist|target|pkg)(\/|$)/;
+// ui-dist: the tenant worker's gitignored bundle (build-ui.sh), minified build output like dist.
+const SKIP = /(^|\/)(node_modules|dist|ui-dist|target|pkg)(\/|$)/;
 const SOURCE = /\.(ts|tsx|mts|cts|mjs|cjs|js)$/;
 
 /** `path#Name` -> why it is not a copy. */

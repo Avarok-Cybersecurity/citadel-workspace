@@ -38,7 +38,7 @@ fn certified() -> CertifiedStanding {
 /// Control: make `sign(None, ..)` sign as a device → `device` is set and this fails.
 #[test]
 fn no_standing_is_the_first_device_and_signs_as_the_identity() {
-    let auth = sign(None, &root(), b"body");
+    let auth = sign(None, &root(), b"body").unwrap();
     assert_eq!(auth.identity_key, root().public_key());
     assert!(auth.device.is_none());
     assert!(auth.revocations.is_none());
@@ -52,7 +52,8 @@ fn the_identity_signs_as_itself_with_its_current_list() {
         Some(&Standing::Identity(identity.clone())),
         &root(),
         b"body",
-    );
+    )
+    .unwrap();
     assert_eq!(auth.identity_key, root().public_key());
     assert!(auth.device.is_none());
     assert_eq!(auth.revocations, identity.revocations);
@@ -67,10 +68,23 @@ fn a_certified_device_signs_as_a_device_of_its_identity() {
         Some(&Standing::Certified(device.clone())),
         &device_key(),
         b"b",
-    );
+    )
+    .unwrap();
     assert_eq!(auth.identity_key, root().public_key());
     assert_ne!(auth.identity_key, device_key().public_key());
     assert_eq!(auth.device, Some(device.certificate));
+}
+
+/// A sign-in window has no identity to sign as: its stages go unsigned, so a peer that pinned
+/// the account refuses them (the SDK's `kex_auth_judge`: `MissingSignature`).
+/// Control: sign as the window's own key for `SignInWindow` → a signature is returned.
+#[test]
+fn a_sign_in_window_signs_no_key_exchange() {
+    let window = Standing::SignInWindow(super::SignInWindowStanding {
+        device_id: [9; 16],
+        app: "notes.example".into(),
+    });
+    assert!(sign(Some(&window), &device_key(), b"b").is_none());
 }
 
 #[test]

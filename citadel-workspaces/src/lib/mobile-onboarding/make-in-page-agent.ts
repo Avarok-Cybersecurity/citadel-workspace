@@ -4,12 +4,17 @@
  * so the library's in-page agent, its store probe and handover stay off the landing path.
  */
 import { browserNetworkSignals, createInPageAgent, type InPageAgent, type InPageAgentSettings, type NetworkSignalSurfaces, type WorkerLike } from 'citadel-internal-service-wasm-client';
-import { inPageAgentSettings } from './in-page-agent';
+import { inPageAgentSettings, type InPageAgentBrowser } from './in-page-agent';
 
 type PageHost = NonNullable<InPageAgentSettings['rtcPageHost']>;
 
 export function makeInPageAgent(): Promise<InPageAgent> {
-  return createInPageAgent(inPageAgentSettings({
+  return createInPageAgent(inPageAgentSettings(inPageAgentBrowser()));
+}
+
+/** This browser's objects for an in-page agent: also the consent pop-up's (src/oauth-popup/consent-agent.ts). */
+export function inPageAgentBrowser(): InPageAgentBrowser {
+  return {
     // The options must be a static literal: Vite parses them at build time to bundle the worker.
     // Cast: WorkerLike and the bridge port declare `onmessage` as a property taking `{ data }`, so
     // under strictFunctionTypes the DOM's Worker and MessagePort (whose handlers take a full
@@ -23,5 +28,5 @@ export function makeInPageAgent(): Promise<InPageAgent> {
     // A worker cannot watch the network; what this page hears is forwarded to the agent instead.
     networkSignals: browserNetworkSignals({ window, document, connection: (navigator as Navigator & { connection?: NetworkSignalSurfaces['connection'] }).connection }),
     browser: { storage: navigator.storage, indexedDb: globalThis.indexedDB },
-  }));
+  };
 }

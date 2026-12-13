@@ -7,7 +7,7 @@
 //! the hello leaves (`DeviceStandings::change`), so an offer is answered once, restarts
 //! included.
 
-use super::codec::{self, AccountBlob, OfferBlob};
+use super::codec::{self, AccountBlob, OfferBlob, WindowOfferBlob};
 use crate::kernel::p2p_kex::standing::{ApprovedDevice, IdentityStanding, Standing};
 use citadel_sdk::prelude::device_cert::{DeviceCertificate, DeviceId, FIRST_DEVICE};
 use citadel_sdk::prelude::device_pairing::{ApproverPairing, ConfirmedApproval, PairingCode};
@@ -16,6 +16,9 @@ use citadel_sdk::prelude::AccountSigningKey;
 #[cfg(test)]
 #[path = "approve_tests.rs"]
 pub(crate) mod tests;
+#[cfg(test)]
+#[path = "approve_window_tests.rs"]
+mod window_tests;
 
 pub(crate) const ONLY_THE_PRIMARY: &str =
     "only the primary device, which holds the account's identity, can approve a device";
@@ -29,11 +32,7 @@ pub(crate) fn begin(
     offer: OfferBlob,
     now_s: u64,
 ) -> Result<(Standing, ApproverPairing), String> {
-    let mut identity = match standing {
-        None => IdentityStanding::first_device(FIRST_DEVICE),
-        Some(Standing::Identity(identity)) => identity.clone(),
-        Some(Standing::Certified(_)) => return Err(ONLY_THE_PRIMARY.into()),
-    };
+    let mut identity = root_of(standing)?;
     let identity_key = key.public_key();
     let pairing = ApproverPairing::begin(
         code,
@@ -44,6 +43,36 @@ pub(crate) fn begin(
     )
     .map_err(|err| format!("the offer was refused: {err}"))?;
     Ok((Standing::Identity(identity), pairing))
+}
+
+/// Answers a sign-in window's `offer`, as [`begin`] does a device's. The window is never certified
+/// and never recorded among the root's devices; only its offer is claimed.
+pub(crate) fn begin_sign_in_window(
+    standing: Option<&Standing>,
+    key: &AccountSigningKey,
+    code: &PairingCode,
+    offer: WindowOfferBlob,
+    now_s: u64,
+) -> Result<(Standing, ApproverPairing), String> {
+    let mut identity = root_of(standing)?;
+    let pairing = ApproverPairing::begin_sign_in_window(
+        code,
+        offer.offer,
+        offer.app,
+        key.public_key(),
+        &mut identity.used_offers,
+        now_s,
+    )
+    .map_err(|err| format!("the offer was refused: {err}"))?;
+    Ok((Standing::Identity(identity), pairing))
+}
+
+fn root_of(standing: Option<&Standing>) -> Result<IdentityStanding, String> {
+    match standing {
+        None => Ok(IdentityStanding::first_device(FIRST_DEVICE)),
+        Some(Standing::Identity(identity)) => Ok(identity.clone()),
+        Some(Standing::Certified(_) | Standing::SignInWindow(_)) => Err(ONLY_THE_PRIMARY.into()),
+    }
 }
 
 /// What the sealing needs besides the pairing.
@@ -68,6 +97,14 @@ pub(crate) fn seal(
     let root = sealing.key.clone();
     let offer = confirmed.offer().clone();
     let account = codec::encode(&sealing.account)?;
+    if confirmed.sign_in_window().is_some() {
+        // No certificate, and nothing recorded: the window is no device of the account's.
+        let grant = confirmed
+            .seal_sign_in_window(account)
+            .map_err(|err| format!("the grant was not sealed: {err}"))?;
+        let sealed = codec::encode(&grant)?;
+        return Ok((Standing::Identity(identity), sealed, offer.device_id));
+    }
     let grant = confirmed
         .seal(
             &root,

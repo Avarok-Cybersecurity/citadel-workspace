@@ -13,9 +13,12 @@ import { useAccountDevices, type AccountDevicesView } from './use-account-device
 import type { PairingPorts } from './pairing-ports';
 
 function standingLine(s: DeviceStanding): string {
-  if (s.role === 'Primary') return PAIRING_COPY.primaryHere;
-  if (s.role === 'Certified') return PAIRING_COPY.certifiedHere;
-  return PAIRING_COPY.revokedHere;
+  switch (s.role) {
+    case 'Primary': return PAIRING_COPY.primaryHere;
+    case 'Certified': return PAIRING_COPY.certifiedHere;
+    case 'SignInWindow': return PAIRING_COPY.signInWindowHere;
+    case 'Revoked': return PAIRING_COPY.revokedHere;
+  }
 }
 
 /** Settings -> Security -> Your devices: this device's part, the others, adding and removing. */

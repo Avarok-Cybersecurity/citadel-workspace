@@ -138,6 +138,7 @@ const UNSCOPED = new Map([
   ['Telemetry', 'only ever the answer to the requesting member (never fanned out); it carries consent state and agent logs'],
   ['SecureLinks', 'only ever the answer to the requesting member: a link, its token and its target are never fanned out'],
   ['Apps', 'only ever the answer to the requesting member: listings, installs, artifacts and the audit log are never fanned out (a header the kernel writes goes out as NodeContentUpdated through broadcast_to_node)'],
+  ['ExternalApps', 'only ever the answer to the requesting member on its own connection (never fanned out): a consent view, a ticket, a code, grants and the audit log are bearer or private material'],
   ['MessagingTrust', 'only ever the answer to the requesting member (never fanned out); a policy change reaches members as the Workspace record mutate_workspace announces'],
   ['ChatAttachments', "only ever the answer to the requesting member: a chunk stored, a chunk of a file they may read, or a refusal; a share reaches the channel as the GroupMessageNotification broadcast_to_group sends"],
   ['DocumentPictures', 'only ever the answer to the requesting member: a chunk stored, a chunk of a picture of a document they may read, or a refusal; nothing about a picture is pushed'],

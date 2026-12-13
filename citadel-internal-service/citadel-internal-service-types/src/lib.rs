@@ -1461,6 +1461,7 @@ pub enum InternalServiceResponse {
     DeviceStanding(DeviceStandingInfo),
     AccountDevices(AccountDevicesInfo),
     AccountDeviceRevoked(AccountDeviceRevoked),
+    AccountDeviceWithdrawn(AccountDeviceWithdrawn),
     AccountDevicesFailure(AccountDevicesFailure),
     DeviceCertificate(DeviceCertificateInfo),
     DeviceJoinOffer(DeviceJoinOffer),
@@ -2562,6 +2563,14 @@ pub enum InternalServiceRequest {
         cid: u64,
         device_id_hex: String,
     },
+    /// Removes this device from the account at the server (`AccountDeviceWithdrawn`): a sign-in
+    /// window leaving once it is done. Never on the primary; the server takes the device from the
+    /// session, so no other device can be named.
+    WithdrawOwnDevice {
+        request_id: Uuid,
+        #[cfg_attr(feature = "typescript", ts(type = "bigint"))]
+        cid: u64,
+    },
     /// This device's certificate from the identity root (`DeviceCertificateInfo`). Refused on
     /// a primary that has not certified a wake key yet, since it holds no certificate of its own.
     GetDeviceCertificate {
@@ -2625,6 +2634,12 @@ pub enum InternalServiceRequest {
         #[serde(default)]
         #[cfg_attr(feature = "typescript", ts(optional = nullable))]
         wake_key_b64: Option<String>,
+        /// A sign-in window (pq-oauth's consent pop-up) names the app it signs in for: its code
+        /// commits to it, the approver is shown it, and the window is given no certificate and
+        /// becomes no device the account keeps. `label` is then ignored.
+        #[serde(default)]
+        #[cfg_attr(feature = "typescript", ts(optional = nullable))]
+        sign_in_window: Option<String>,
     },
     /// The approver's hello, from the drop box (`DeviceJoinShortCode`).
     DeviceJoinHello {
@@ -2968,6 +2983,7 @@ impl InternalServiceRequest {
             Self::GetDeviceStanding { cid, .. } => Some(*cid),
             Self::ListAccountDevices { cid, .. } => Some(*cid),
             Self::RevokeAccountDevice { cid, .. } => Some(*cid),
+            Self::WithdrawOwnDevice { cid, .. } => Some(*cid),
             Self::GetDeviceCertificate { cid, .. } => Some(*cid),
             Self::MailboxSend { cid, .. } => Some(*cid),
             Self::MailboxTake { cid, .. } => Some(*cid),

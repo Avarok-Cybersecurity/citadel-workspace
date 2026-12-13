@@ -46,7 +46,8 @@ export interface JoinOffer { pairingId: string; qrText: string; offer: Uint8Arra
 export type Joined = Pick<DeviceJoined, 'cid' | 'username' | 'primary'> & { serverAddress: string; handoverProof: Uint8Array | null };
 /** Enrolled by its grant; `signedIn` settles once the agent's sign-in under the same id has. */
 export interface Enrolled { joined: Joined; signedIn: Promise<void> }
-export interface ApproveAnswer { pairingId: string; shortCode: string; hello: Uint8Array; deviceLabel: string }
+/** `signInWindow`: the app a sign-in window signs in for (it becomes no device); null for a device. */
+export interface ApproveAnswer { pairingId: string; shortCode: string; hello: Uint8Array; deviceLabel: string; signInWindow: string | null }
 export interface SealedGrant { grant: Uint8Array; deviceIdHex: string }
 
 /** What the new device asks of its agent. */
@@ -86,12 +87,16 @@ function joinedOf(a: Fields): Joined {
   };
 }
 
-/** `securitySettings`: the ones the sign-in form holds, as a password sign-in sends them. */
-export function joiningAgent(ask: Ask, securitySettings: SessionSecuritySettings, wakeKey: WakeKeyPort): JoiningAgent {
+/**
+ * `securitySettings`: the ones the sign-in form holds, as a password sign-in sends them.
+ * `signInWindow`: the app a sign-in window (the consent pop-up) signs in for, which its code commits
+ * to and the approver is shown; null for a device the account keeps.
+ */
+export function joiningAgent(ask: Ask, securitySettings: SessionSecuritySettings, wakeKey: WakeKeyPort, signInWindow: string | null): JoiningAgent {
   return {
     begin: async (label: string, tenantOrigin: string): Promise<JoinOffer> => {
       const key: Uint8Array | null = await wakeKey();
-      const fields: JoinBeginFields = { label, tenant_origin: tenantOrigin, wake_key_b64: key === null ? null : toBase64Url(key) };
+      const fields: JoinBeginFields = { label, tenant_origin: tenantOrigin, wake_key_b64: key === null ? null : toBase64Url(key), sign_in_window: signInWindow };
       const a: Fields = await askAgent(ask, 'DeviceJoinBegin', fields, 'DeviceJoinOffer', FAILURE);
       return { pairingId: text(a, 'pairing_id'), qrText: text(a, 'qr_text'), offer: bytesOf(a, 'offer_b64'), digestHex: text(a, 'digest_hex') };
     },
@@ -133,7 +138,9 @@ export function approvingAgent(ask: Ask, cid: bigint): ApprovingAgent {
   return {
     begin: async (qrText: string, offer: Uint8Array, handover: boolean): Promise<ApproveAnswer> => {
       const a: Fields = await askAgent(ask, 'DeviceApproveBegin', { cid, qr_text: qrText, offer_b64: toBase64Url(offer), handover }, 'DeviceApproveShortCode', FAILURE);
-      return { pairingId: text(a, 'pairing_id'), shortCode: text(a, 'short_code'), hello: bytesOf(a, 'hello_b64'), deviceLabel: text(a, 'device_label') };
+      // The agent's None arrives as undefined (serde-wasm-bindgen), so anything but text is a device.
+      const signInWindow: string | null = typeof a.sign_in_window === 'string' ? a.sign_in_window : null;
+      return { pairingId: text(a, 'pairing_id'), shortCode: text(a, 'short_code'), hello: bytesOf(a, 'hello_b64'), deviceLabel: text(a, 'device_label'), signInWindow };
     },
     confirm: async (pairingId: string): Promise<SealedGrant> => {
       const a: Fields = await askAgent(ask, 'DeviceApproveConfirm', { cid, pairing_id: pairingId, codes_match: true }, 'DeviceApproveGrant', FAILURE);

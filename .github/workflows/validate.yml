@@ -2358,6 +2358,12 @@ jobs:
         env:
           POLISH_ENGINES: chromium
         working-directory: citadel-workspaces
+      # The pq-oauth consent pop-up on its harness: six screens, dark and light, axe at 1280 and 390, no sideways scroll and 24px targets at 320-390.
+      - name: Consent pop-up
+        if: ${{ matrix.shard == 'a' && !cancelled() && steps.ready.outcome == 'success' }}
+        timeout-minutes: 12
+        run: npm run check:oauth-consent
+        working-directory: citadel-workspaces
       # A peer's identity mark, safety number and changed-key screen at 390px and 375px: fit, 44px answers, axe clean.
       - name: Peer identity geometry
         if: ${{ matrix.shard == 'a' && !cancelled() && steps.ready.outcome == 'success' }}
@@ -3961,6 +3967,10 @@ jobs:
       - name: The suite
         working-directory: deploy/tenant-worker
         run: timeout 20m npx --no-install vitest run
+      # The pq-oauth harness's guard: any connection off this machine aborts the harness.
+      - name: The pq-oauth harness reaches loopback only
+        working-directory: deploy/tenant-worker
+        run: node --test e2e-pq-oauth/loopback-only.test.mjs
       # Two real Citadel clients (proof-client, built above by build.sh) against the object under
       # `wrangler dev` in local mode: publish, deposit, a server restart, take, ack. Nothing is
       # deployed and no secret is read; the Turnstile secret is Cloudflare's public testing one.

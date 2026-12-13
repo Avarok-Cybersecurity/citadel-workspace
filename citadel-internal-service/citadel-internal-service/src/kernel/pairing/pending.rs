@@ -43,6 +43,8 @@ pub(crate) struct Pairing {
     pub(crate) label: String,
     /// The offer's digest (the QR code's), which a handover proof signs.
     pub(crate) offer_digest: [u8; 32],
+    /// The app a sign-in window signs in for; `None` for a device.
+    pub(crate) sign_in_window: Option<String>,
 }
 
 struct Entry {

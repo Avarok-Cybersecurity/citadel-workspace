@@ -15,19 +15,25 @@ use std::sync::Arc;
 pub(crate) type Identity = (Vec<u8>, Option<RevocationList>);
 
 /// This account's identity key and its newest list, as this device's standing holds them. A
-/// device that never acted as the root yet is the root, with nothing revoked.
+/// device that never acted as the root yet is the root, with nothing revoked. A sign-in window
+/// has none.
 pub(crate) fn own_identity(
     standing: Option<&Standing>,
     signing_key: &AccountSigningKey,
-) -> Identity {
-    match standing {
+) -> Result<Identity, String> {
+    Ok(match standing {
         Some(Standing::Certified(device)) => {
             (device.identity_key.clone(), device.revocations.clone())
         }
         Some(Standing::Identity(root)) => (signing_key.public_key(), root.revocations.clone()),
         None => (signing_key.public_key(), None),
-    }
+        Some(Standing::SignInWindow(_)) => return Err(NO_WINDOW_MESSENGER.into()),
+    })
 }
+
+/// Why a sign-in window opens no messenger: it is no device of the account's identity.
+pub(crate) const NO_WINDOW_MESSENGER: &str =
+    "a sign-in window is no device of the account's identity and opens no messenger";
 
 pub(crate) struct PinnedIdentities {
     pub(crate) me: u64,

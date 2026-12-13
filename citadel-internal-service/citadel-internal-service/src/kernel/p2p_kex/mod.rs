@@ -16,6 +16,7 @@ pub(crate) mod account_key;
 mod book;
 pub(crate) mod pins;
 pub(crate) mod standing;
+mod standing_book;
 mod standing_v1;
 pub(crate) mod standings;
 pub(crate) mod wake;
@@ -78,7 +79,7 @@ impl<R: Ratchet> P2pKexIdentity for KexIdentityPort<R> {
             .p2p_kex_signer
             .clone()?;
         let standing = self.standings.get(local_cid);
-        Some(standing::sign(standing.as_ref(), &key, body))
+        standing::sign(standing.as_ref(), &key, body)
     }
 
     fn pinned_key(&self, local_cid: u64, peer_cid: u64) -> Option<Vec<u8>> {

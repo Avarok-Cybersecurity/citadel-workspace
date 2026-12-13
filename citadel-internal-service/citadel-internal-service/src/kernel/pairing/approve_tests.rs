@@ -76,7 +76,7 @@ fn a_sealed_grant_makes_the_new_device_a_certified_device_of_the_root() {
     assert_eq!(identity.devices.len(), 1);
     assert_eq!(identity.devices[0].certificate.device_id, device_id);
     assert_eq!(identity.devices[0].certificate.wake_key_digest, Some(WAKE));
-    let opened = join::open(join, &grant, "phone".into()).unwrap();
+    let opened = join::open(join, &grant, "phone".into(), None).unwrap();
     assert!(!opened.primary());
     assert_eq!(opened.device_id, device_id);
     assert_eq!(opened.account.username, "alice");
@@ -132,7 +132,9 @@ fn an_offer_that_is_not_the_scanned_code_is_refused() {
 fn a_certified_device_approves_nothing() {
     let (join, approval, standing) = answered(None, 5);
     let (_, grant, _) = seal(Some(&standing), approval, sealing(None)).unwrap();
-    let certified = join::open(join, &grant, "phone".into()).unwrap().standing;
+    let certified = join::open(join, &grant, "phone".into(), None)
+        .unwrap()
+        .standing;
     let (joining, offer) = join::begin(
         AccountSigningKey::from_seed([7; 32]),
         "tablet".into(),
@@ -150,5 +152,5 @@ fn a_grant_opens_only_on_the_device_it_was_sealed_to() {
     let (_, approval, standing) = answered(None, 5);
     let (other_join, _, _) = answered(None, 6);
     let (_, grant, _) = seal(Some(&standing), approval, sealing(None)).unwrap();
-    assert!(join::open(other_join, &grant, "x".into()).is_err());
+    assert!(join::open(other_join, &grant, "x".into(), None).is_err());
 }

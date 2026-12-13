@@ -8,7 +8,6 @@ import { PairingStopNotice } from './PairingStopNotice';
 import type { JoinState } from '@/lib/device-pairing/join-flow';
 import type { Joined } from '@/lib/device-pairing/pairing-agent';
 import type { SessionSecuritySettings } from '@/lib/security-utils';
-import { defaultDeviceLabel } from '@/components/sign-in/default-key-label';
 import { QrCodeCanvas } from './QrCodeCanvas';
 import { ShortCodeCompare } from './ShortCodeCompare';
 import { useJoinFlow, type JoinView } from './use-join-flow';
@@ -56,13 +55,14 @@ function Step({ state, view, onBack }: { state: JoinState; view: JoinView; onBac
 }
 
 /** The sign-in screen's "Sign in with another device": this device asks one that is signed in. */
-export function SignInWithDevice({ ports, securitySettings, onJoined, onBack }: {
-  ports: PairingPorts; securitySettings: SessionSecuritySettings; onJoined: (joined: Joined) => void; onBack: () => void;
+/** `initialLabel`: the name offered for this device, which the person may change. */
+export function SignInWithDevice({ ports, securitySettings, initialLabel, onJoined, onBack }: {
+  ports: PairingPorts; securitySettings: SessionSecuritySettings; initialLabel: string; onJoined: (joined: Joined) => void; onBack: () => void;
 }): JSX.Element {
   const view: JoinView = useJoinFlow(ports, securitySettings, onJoined);
-  const [label, setLabel] = useState<string>(() => defaultDeviceLabel(navigator.userAgent));
+  const [label, setLabel] = useState<string>(initialLabel);
   return (
-    <section className="space-y-4" aria-labelledby="sign-in-with-device-title" data-testid="sign-in-with-device">
+    <section className="space-y-4" aria-labelledby="sign-in-with-device-title" data-testid="sign-in-with-device" data-step={view.state?.step ?? 'naming'}>
       <h2 id="sign-in-with-device-title" className="text-lg font-semibold">{PAIRING_COPY.joinTitle}</h2>
       {view.state === null ? (
         <form className="space-y-2" onSubmit={(e) => { e.preventDefault(); view.start(label.trim()); }}>

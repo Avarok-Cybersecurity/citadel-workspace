@@ -38,7 +38,7 @@ const fill = (username: string): void => {
 beforeEach(() => {
   toasts.length = 0;
   h.w = world(false);
-  h.discovered = { required: false, siteKey: '' };
+  h.discovered = { required: false, siteKey: '', identity: null };
 });
 afterEach(() => { h.w.stop(); });
 

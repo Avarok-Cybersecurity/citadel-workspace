@@ -8,6 +8,7 @@ fn joining() -> Pairing {
         step: Step::JoinOffered(device),
         label: "phone".into(),
         offer_digest,
+        sign_in_window: None,
     }
 }
 

@@ -91,6 +91,8 @@ describe('the app pairs through its own ports', () => {
     const begin: Fields = sentToAgent[0].DeviceJoinBegin as Fields;
     expect(begin.wake_key_b64).toBe(toBase64Url(WORKER_KEY));
     expect(begin.tenant_origin).toBe(location.origin);
+    // The app joins as a device the account keeps, never as a sign-in window.
+    expect(begin.sign_in_window).toBeNull();
   });
 
   it('the drop box it hands the screens is this site\'s', async () => {

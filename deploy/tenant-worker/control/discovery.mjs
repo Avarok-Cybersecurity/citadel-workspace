@@ -25,11 +25,12 @@ import { json, refuse } from "./http.mjs";
 /** Seconds a browser may reuse an answer: an admin's change reaches new forms within this. */
 export const DISCOVERY_MAX_AGE = 30;
 
-const answer = (required, cfg) =>
-  json(discovery(required, cfg.turnstileSiteKey), 200, { "cache-control": `public, max-age=${DISCOVERY_MAX_AGE}` });
+/** Whether a workspace asks for a check, and the key to draw it with: the control host's and a tenant host's answer. */
+export const admissionAnswer = (required, cfg, identity) =>
+  json(discovery(required, cfg.turnstileSiteKey, identity), 200, { "cache-control": `public, max-age=${DISCOVERY_MAX_AGE}` });
 
 /** The answer for no particular workspace: the site key alone. */
-export const admissionAnywhere = (cfg) => answer(false, cfg);
+export const admissionAnywhere = (cfg) => admissionAnswer(false, cfg, null);
 
 /** The path a tenant's host serves its identity document at. */
 export const WELL_KNOWN_PATH = "/.well-known/citadel";
@@ -48,7 +49,7 @@ export async function reachable(io, slug) {
 
 export async function admissionOf(io, cfg, slug) {
   const { refusal } = await reachable(io, slug);
-  return refusal ?? answer(await io.tenant(slug).admissionRequired(), cfg);
+  return refusal ?? admissionAnswer(await io.tenant(slug).admissionRequired(), cfg, slug);
 }
 
 export async function wellKnownOf(io, slug) {
@@ -66,5 +67,7 @@ export const wellKnownResponse = (document) =>
       "content-type": "application/json",
       "cache-control": `public, max-age=${WELL_KNOWN_MAX_AGE}`,
       "x-content-type-options": "nosniff",
+      // Public and self-signed: an outside app's page fetches it to verify ID tokens (pq-oauth §1).
+      "access-control-allow-origin": "*",
     },
   });
