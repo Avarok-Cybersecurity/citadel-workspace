@@ -272,3 +272,6 @@ mod set_aside_cases;
 
 #[path = "tests_standstill.rs"]
 mod standstill;
+
+#[path = "tests_shed.rs"]
+mod shed_cases;

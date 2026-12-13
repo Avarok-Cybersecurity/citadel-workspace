@@ -75,6 +75,7 @@ impl IlmHost {
         let ilm = ILM::new(backend, delivery, transport, AGENT_ILM_OPTIONS, queues)
             .await
             .map_err(|err: BackendError<WrappedMessage>| format!("{err:?}"))?;
+        super::automatic::shed_what_an_older_build_queued(cid, &ilm).await;
         drop(crate::rt::spawn(super::own_sync::run(
             local,
             pacing.own_sync,
