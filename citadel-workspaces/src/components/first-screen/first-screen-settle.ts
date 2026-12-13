@@ -12,8 +12,10 @@
  *    means the agent has answered for its sessions and the saved list has been read. The wait
  *    is capped: a device whose agent does not answer gets the greeting after the cap. A second
  *    tab can be answered "no sessions" at first and see them later, so it may still redraw.
- *  - After any redraw, a pointer tap within the guard is taken as aimed at the old layout and
- *    dropped. A key press is not: it acts on the focused control, which a redraw does not move.
+ *  - After a redraw from one layout with buttons to another, a pointer tap within the guard is
+ *    taken as aimed at the old layout and dropped. Not after the placeholder, which had nothing to
+ *    aim at: a tap there is on what it sees. A key press is not dropped either: it acts on the
+ *    focused control, which a redraw does not move.
  */
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type MouseEvent, type MutableRefObject } from 'react';
 
@@ -51,14 +53,15 @@ export function tapLandsTooSoon(now: number, redrawnAt: number | null, guardMs: 
   return redrawnAt !== null && now - redrawnAt < guardMs;
 }
 
-/** A click-capture handler that drops pointer taps landing within `guardMs` of a change of `layout`. */
+/** A click-capture handler that drops pointer taps landing within `guardMs` of a change of `layout` away from one with buttons. */
 export function useRedrawTapGuard(layout: FirstScreenLayout, guardMs: number): (event: MouseEvent) => void {
   const shown: MutableRefObject<FirstScreenLayout> = useRef<FirstScreenLayout>(layout);
   const redrawnAt: MutableRefObject<number | null> = useRef<number | null>(null);
   useLayoutEffect((): void => {
     if (shown.current === layout) return;
+    const from: FirstScreenLayout = shown.current;
     shown.current = layout;
-    redrawnAt.current = performance.now();
+    if (from !== 'pending') redrawnAt.current = performance.now();
   }, [layout]);
   return useCallback((event: MouseEvent): void => {
     // detail is 0 for a click made by the keyboard (Enter or Space on the focused control).

@@ -53,6 +53,15 @@ describe('a tap that lands just after the first screen redraws', () => {
     expect(on.onSignInAs).toHaveBeenCalledTimes(1);
   });
 
+  it('is not dropped after the placeholder gives way, which had nothing to tap', async () => {
+    // Integration run 49127185637: a claim and a sign-in pressed as their buttons appeared were dropped.
+    const on: ScreenHandlers = handlers();
+    const redraw: (next: FirstScreenAccounts) => void = drawFirstScreen(accountsOf([], false), on);
+    redraw(accountsOf([MARA], true));
+    fireEvent.click(await screen.findByTestId(CARD), { detail: 1 });
+    expect(on.onSignInAs).toHaveBeenCalledWith(MARA.username, MARA.server);
+  });
+
   it('is never dropped on a screen that has not redrawn (control)', () => {
     const on: ScreenHandlers = handlers();
     drawFirstScreen(accountsOf([], true), on);
