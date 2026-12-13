@@ -1,7 +1,6 @@
 //! What the account hears from its ILM: which chat messages the peer acknowledged, and why a
 //! send was refused. Over the rig in tests.rs.
 
-use super::refusal::PEER_BACKLOG;
 use super::*;
 use crate::kernel::conversations::command::{self, Envelope};
 use citadel_internal_service_types::MessageType;
@@ -77,7 +76,11 @@ async fn a_send_past_the_cap_is_refused_with_a_reason_a_person_can_read() {
             None,
         )
         .await;
-    assert_eq!(refused, Err(PEER_BACKLOG.to_string()));
+    let refused = refused.expect_err("the second send is refused at the cap");
+    assert!(
+        refused.starts_with("Not sent: 1 messages are waiting for one of this contact's devices"),
+        "{refused}"
+    );
 }
 
 /// The agent's wake port over a real ILM: a chat message Bob never acknowledges is what it

@@ -1,10 +1,6 @@
 /**
- * CheckState Manager
- *
- * Handles the CheckState/CheckStateResponse handshake protocol.
- * This is an optional optimization - the ILM (Intersession Layer Manager)
- * handles message reliability, so CheckState is primarily for confirming
- * peer readiness before sending the first message.
+ * The CheckState/CheckStateResponse handshake: an optional confirmation that the peer is ready
+ * before the first message. ILM, not this, makes delivery reliable.
  */
 
 import {
@@ -48,6 +44,9 @@ export class CheckStateManager {
    */
   private inFlightChecks: Map<bigint, Promise<void>> = new Map();
 
+  /** Probed since it last connected and never answered: each probe waits in the messages' queue, so one is enough. */
+  private unanswered: Set<bigint> = new Set<bigint>();
+
   // Queue for pending CheckState responses when tab is hidden
   private pendingCheckStateResponses: bigint[] = [];
 
@@ -57,9 +56,7 @@ export class CheckStateManager {
     this.config = config;
   }
 
-  /**
-   * Check if a peer is marked as ready (has passed CheckState handshake)
-   */
+  /** Whether the peer passed the handshake. */
   public isPeerReady(peerCid: bigint): boolean {
     return this.peerReadyState.get(peerCid) || false;
   }
@@ -68,17 +65,17 @@ export class CheckStateManager {
    * Mark a peer as ready (e.g., on connection established or message received)
    */
   public markPeerReady(peerCid: bigint): void {
+    this.unanswered.delete(peerCid);
     if (!this.peerReadyState.get(peerCid)) {
       this.peerReadyState.set(peerCid, true);
       debugLog('CheckstateManager', `[P2P] Marked peer ${peerCid.toString().slice(0, 8)}... as ready`);
     }
   }
 
-  /**
-   * Clear ready state for a peer (e.g., when they disconnect)
-   */
+  /** Forget the peer's state (it disconnected). */
   public clearPeerReadyState(peerCid: bigint): void {
     this.peerReadyState.delete(peerCid);
+    this.unanswered.delete(peerCid);
     const pending: { resolve: () => void; reject: (e: Error) => void; } | undefined = this.pendingCheckStates.get(peerCid);
     if (pending) {
       pending.reject(new Error('Peer disconnected'));
@@ -92,6 +89,7 @@ export class CheckStateManager {
   public handleCheckStateResponse(peerCid: bigint): void {
     debugLog('CheckstateManager', '[P2P] Received CheckStateResponse from peer:', peerCid);
     this.peerReadyState.set(peerCid, true);
+    this.unanswered.delete(peerCid);
     const pending: { resolve: () => void; reject: (e: Error) => void; } | undefined = this.pendingCheckStates.get(peerCid);
     if (pending) {
       pending.resolve();
@@ -216,20 +214,19 @@ export class CheckStateManager {
   }
 
   /**
-   * Try to ensure peer is ready, but don't fail if CheckState times out.
-   * Returns true if peer confirmed ready, false if timeout (proceed anyway).
-   * The intersession layer manager in WASM handles reliability, so CheckState is optional.
+   * Whether the peer confirmed it is ready. Unconfirmed is not unsendable: the agent stores the
+   * message either way, and a refusal shows on its bubble with Retry. A peer that did not answer
+   * is not probed again until it connects (`unanswered`).
    */
   public async tryEnsurePeerReady(peerCid: bigint): Promise<boolean> {
+    if (this.unanswered.has(peerCid)) return false;
     try {
       await this.ensurePeerReady(peerCid);
       return true;
     } catch (error) {
-      if (error instanceof Error && error.message.includes('did not respond to CheckState')) {
-        debugLog('CheckstateManager', `[P2P] CheckState timeout for ${peerCid}, proceeding with send anyway (transport layer handles reliability)`);
-        return false;
-      }
-      throw error;  // Re-throw other errors
+      this.unanswered.add(peerCid);
+      debugLog('CheckstateManager', `[P2P] ${peerCid} did not confirm it is ready; sending anyway:`, error);
+      return false;
     }
   }
 
