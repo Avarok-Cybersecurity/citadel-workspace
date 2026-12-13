@@ -88,7 +88,7 @@ describe('the first screen on a slow cold load', () => {
 describe('the first screen with an account only the agent knows', () => {
   it('lists it beside the saved one on the same host', async () => {
     world.reachedAt = 0; world.answeredAt = 0;
-    world.agentAccounts = [{ username: 'johndoe', server: HOST, fullName: 'John Doe' }, { username: 'nologik', server: HOST, fullName: '' }];
+    world.agentAccounts = [{ cid: 1n, username: 'johndoe', server: HOST, fullName: 'John Doe' }, { cid: 2n, username: 'nologik', server: HOST, fullName: '' }];
     const { saved } = await layoutsOver(300);
     expect(saved).toEqual(['johndoe', 'nologik']);
   });

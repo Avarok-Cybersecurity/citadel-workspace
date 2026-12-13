@@ -5,6 +5,7 @@
  */
 import { connectionManager } from '@/lib/connection';
 import type { AgentAccount } from '@/lib/admission/account-servers';
+import { askAgentAccounts } from '@/lib/accounts/agent-accounts';
 
 export interface FirstScreenAgent {
   /** The page's connection to an agent has been set up, or has given up trying. */
@@ -16,9 +17,5 @@ export interface FirstScreenAgent {
 export const FIRST_SCREEN_AGENT: FirstScreenAgent = {
   reached: (): boolean => connectionManager.initialized,
   whenReached: (): Promise<void> => connectionManager.waitForReady(),
-  // Loaded when asked, as the connection layer loads them (lib/connection/io.ts agentAccounts).
-  accounts: async (): Promise<AgentAccount[]> => {
-    const [{ askStoredAccounts }, { readAgentAccounts }] = await Promise.all([import('@/lib/stored-accounts'), import('@/lib/admission/account-servers')]);
-    return askStoredAccounts(readAgentAccounts);
-  },
+  accounts: askAgentAccounts,
 };

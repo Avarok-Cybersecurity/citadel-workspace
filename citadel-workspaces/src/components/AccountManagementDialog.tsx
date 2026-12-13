@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { useLiveSessions, LiveStatusUnknown, type LiveSessions } from './account-live-status';
 import { useSavedAccounts, SavedAccountsLoading, SavedAccountsUnreadable, type SavedAccounts } from './account-saved-list';
 import { useNavigate } from 'react-router-dom';
@@ -12,14 +12,20 @@ import {
 import { Button } from '@/components/ui/button';
 import { useToast } from '@/hooks/use-toast';
 import { connectionManager } from '@/lib/connection';
-import { Clock, Wifi } from 'lucide-react';
+import { Wifi } from 'lucide-react';
 import type { StoredSession } from '@/types/session-types';
 import type { SessionInformation } from 'citadel-workspace-client-ts';
 import { runAsyncSetup } from '@/lib/utils/async-utils';
 import { debugLog } from '@/lib/debug-config';
-import { DeleteConfirmDialog, ClearAllConfirmDialog } from './AccountConfirmDialogs';
+import { ClearAllConfirmDialog } from './AccountConfirmDialogs';
+import { RemoveAccountDialog } from './accounts/RemoveAccountDialog';
+import { SavedAccountRows } from './accounts/SavedAccountRows';
+import { useAccountRemoval, type AccountRemoval } from './accounts/use-account-removal';
+import { removeAccountIO } from '@/lib/accounts/remove-account-io';
+import { askAgentAccounts } from '@/lib/accounts/agent-accounts';
+import type { AgentAccount } from '@/lib/admission/account-servers';
+import { TIMEOUT } from '@/lib/timeout-constants';
 import type { NavigateFunction } from 'react-router';
-import { sessionIsOnServer } from '@/lib/sessions/same-server';
 import { accountHost, isCurrentAccount } from '@/lib/sessions/account-display';
 import { switchToSession } from '@/lib/sessions/switch-to-session';
 import { heldElsewhereSignIn, signedOutSignIn, type SignInRequest } from '@/lib/sessions/sign-in-request';
@@ -30,7 +36,8 @@ import type { TabIdentity } from '@/lib/tab-identity';
 import { useConfirm } from './shared/confirm-dialog';
 import { LazyTakeoverSignIn as TakeoverSignIn } from './LazyTakeoverSignIn';
 import { AccountRow } from './AccountRows';
-import { signedOutReasonFor } from './signed-out/signed-out-match';
+
+const REMOVE_IO: ReturnType<typeof removeAccountIO> = removeAccountIO(TIMEOUT.ACCOUNT_REMOVAL_LOCAL_MS);
 
 interface AccountManagementDialogProps {
   isOpen: boolean;
@@ -49,8 +56,13 @@ export function AccountManagementDialog({ isOpen, onClose, onRestoreFocus }: Acc
   const live: LiveSessions = useLiveSessions();
   const loadLive: () => Promise<void> = live.load;
   const activeSessions: SessionInformation[] | null = live.sessions;
-  const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false);
-  const [sessionToDelete, setSessionToDelete] = useState<{ username: string; serverAddress: string } | null>(null);
+  // The agent's own accounts: ones no saved record names are listed and removable too.
+  const [agentAccounts, setAgentAccounts] = useState<readonly AgentAccount[]>([]);
+  const loadAgent = useCallback((): void => {
+    askAgentAccounts().then(setAgentAccounts, (error: unknown): void => debugLog('AccountManagementDialog', "The agent's accounts could not be read", error));
+  }, []);
+  const reloadAll = useCallback((): void => { runAsyncSetup(loadSaved); runAsyncSetup(loadLive); loadAgent(); }, [loadSaved, loadLive, loadAgent]);
+  const removal: AccountRemoval = useAccountRemoval(REMOVE_IO, TIMEOUT.ACCOUNT_REMOVAL_DEREGISTER_MS, reloadAll);
   const [clearAllConfirmOpen, setClearAllConfirmOpen] = useState(false);
 
   // This tab's account, not the global connection's, which names nobody in a resumed tab.
@@ -70,21 +82,9 @@ export function AccountManagementDialog({ isOpen, onClose, onRestoreFocus }: Acc
       };
       runAsyncSetup(loadActiveSessions);
       runAsyncSetup(loadSaved);
+      loadAgent();
     }
-  }, [isOpen, loadLive, loadSaved]);
-
-  const handleRemoveSession = async (): Promise<void> => {
-    if (!sessionToDelete) return;
-    try {
-      await connectionManager.removeSession(sessionToDelete.username, sessionToDelete.serverAddress);
-      saved.sync();
-      toast({ title: 'Account removed', description: `${sessionToDelete.username} has been removed from saved accounts.` });
-      setDeleteConfirmOpen(false);
-      setSessionToDelete(null);
-    } catch (error) {
-      toast({ title: 'Failed to remove account', description: error instanceof Error ? error.message : 'Unknown error', variant: 'destructive' });
-    }
-  };
+  }, [isOpen, loadLive, loadSaved, loadAgent]);
 
   const handleClearAll = async (): Promise<void> => {
     try {
@@ -170,37 +170,25 @@ export function AccountManagementDialog({ isOpen, onClose, onRestoreFocus }: Acc
                     signedOut={null}
                     onSwitch={() => { void switchToLive(session); }}
                     onDelete={null}
+                    removing={false}
                   />
                 ))}
               </div>
             )}
 
-            {storedSessions.length > 0 && (
-              <div className="space-y-2">
-                <h3 className="text-sm font-medium text-muted-foreground flex items-center gap-2">
-                  <Clock className="h-4 w-4" />Saved accounts ({storedSessions.length})
-                </h3>
-                {storedSessions.map((session) => {
-                  const liveSession: SessionInformation | undefined =
-                    activeSessions?.find(a => a.username === session.username && sessionIsOnServer(a, session.serverAddress));
-                  return (
-                    <AccountRow
-                      key={`${session.username}-${session.serverAddress}`}
-                      username={session.username}
-                      host={session.serverAddress}
-                      current={isCurrentAccount(me, { cid: session.cid, username: session.username })}
-                      live={liveSession !== undefined}
-                      lastConnected={session.lastConnected ? formatLastConnected(session.lastConnected) : null}
-                      signedOut={liveSession === undefined ? signedOutReasonFor(session, live.signedOut) : null}
-                      onSwitch={() => { if (liveSession) void switchToLive(liveSession); else startSignIn(session.username, session.serverAddress); }}
-                      onDelete={() => { setSessionToDelete({ username: session.username, serverAddress: session.serverAddress }); setDeleteConfirmOpen(true); }}
-                    />
-                  );
-                })}
-              </div>
-            )}
+            <SavedAccountRows
+              saved={storedSessions}
+              live={activeSessions}
+              agent={agentAccounts}
+              signedOut={live.signedOut}
+              me={me}
+              lastConnected={formatLastConnected}
+              onSwitchLive={(session) => { void switchToLive(session); }}
+              onSignIn={startSignIn}
+              removal={removal}
+            />
 
-            {liveAsked && saved.status === 'ready' && (activeSessions?.length ?? 0) === 0 && storedSessions.length === 0 && (
+            {liveAsked && saved.status === 'ready' && (activeSessions?.length ?? 0) === 0 && storedSessions.length === 0 && agentAccounts.length === 0 && (
               <div className="text-center py-8">
                 <p className="text-muted-foreground mb-4">No accounts found. Join a workspace to get started.</p>
                 <Button
@@ -230,7 +218,7 @@ export function AccountManagementDialog({ isOpen, onClose, onRestoreFocus }: Acc
       </Dialog>
 
       <TakeoverSignIn request={signIn} onClose={() => setSignIn(null)} />
-      <DeleteConfirmDialog open={deleteConfirmOpen} onOpenChange={setDeleteConfirmOpen} username={sessionToDelete?.username} onConfirm={handleRemoveSession} />
+      <RemoveAccountDialog candidate={removal.candidate} onCancel={removal.cancel} onConfirm={removal.confirm} />
       <ClearAllConfirmDialog open={clearAllConfirmOpen} onOpenChange={setClearAllConfirmOpen} onConfirm={handleClearAll} />
     </>
   );

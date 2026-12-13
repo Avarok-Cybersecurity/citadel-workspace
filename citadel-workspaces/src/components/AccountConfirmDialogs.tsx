@@ -1,9 +1,8 @@
 /**
  * AccountConfirmDialogs Component
  *
- * Confirmation dialogs for account management:
- * - Remove single account confirmation
- * - Clear all accounts confirmation
+ * Confirmation dialogs for account management: clearing the saved list. Removing one account
+ * asks in accounts/RemoveAccountDialog.tsx.
  */
 
 import {
@@ -16,48 +15,6 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog';
-
-interface DeleteConfirmDialogProps {
-  open: boolean;
-  onOpenChange: (open: boolean) => void;
-  username?: string;
-  onConfirm: () => void;
-}
-
-export function DeleteConfirmDialog({ open, onOpenChange, username, onConfirm }: DeleteConfirmDialogProps): JSX.Element {
-  return (
-    <AlertDialog open={open} onOpenChange={onOpenChange}>
-      <AlertDialogContent className="bg-card border-surface">
-        <AlertDialogHeader>
-          <AlertDialogTitle className="text-foreground">Remove account</AlertDialogTitle>
-          <AlertDialogDescription className="text-foreground/80">
-            {/*
-              Says what it actually does. removeSession() rewrites the saved-session
-              list and nothing else: it does not disconnect an active session and it
-              does not delete a single stored message. "Remove account. This action
-              cannot be undone." in a product that sells post-quantum security reads
-              as "your data is gone", and a user clearing a shared machine would have
-              believed it.
-            */}
-            Remove {username} from the accounts saved on this device? You will need to
-            sign in again to use it.
-            <span className="mt-2 block">
-              Messages already stored on this device are <strong>not</strong> deleted.
-            </span>
-          </AlertDialogDescription>
-        </AlertDialogHeader>
-        <AlertDialogFooter>
-          <AlertDialogCancel className="bg-transparent border-border text-foreground/80 hover:bg-accent">
-            Cancel
-          </AlertDialogCancel>
-          <AlertDialogAction className="bg-destructive hover:bg-destructive/90" onClick={onConfirm}>
-            Remove
-          </AlertDialogAction>
-        </AlertDialogFooter>
-      </AlertDialogContent>
-    </AlertDialog>
-  );
-}
 
 interface ClearAllConfirmDialogProps {
   open: boolean;

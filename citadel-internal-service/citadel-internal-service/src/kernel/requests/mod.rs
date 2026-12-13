@@ -46,6 +46,7 @@ pub(crate) mod message;
 mod notices;
 pub(crate) mod recover_account;
 mod register;
+pub(crate) mod remove_local_account;
 mod security_key;
 mod send_reliable;
 mod sign_in_management;
@@ -288,6 +289,10 @@ where
         InternalServiceRequest::Disconnect { .. } => disconnect::handle(this, uuid, command).await,
 
         InternalServiceRequest::Deregister { .. } => deregister::handle(this, uuid, command).await,
+
+        InternalServiceRequest::RemoveLocalAccount { .. } => {
+            remove_local_account::handle(this, uuid, command).await
+        }
 
         InternalServiceRequest::SendFile { .. } => file::upload::handle(this, uuid, command).await,
 
@@ -958,6 +963,13 @@ fn refusal_response(
         }
         InternalServiceRequest::Deregister { request_id, cid } => {
             InternalServiceResponse::DeregisterFailure(DeregisterFailure {
+                cid: *cid,
+                message: message.to_string(),
+                request_id: Some(*request_id),
+            })
+        }
+        InternalServiceRequest::RemoveLocalAccount { request_id, cid } => {
+            InternalServiceResponse::RemoveLocalAccountFailure(RemoveLocalAccountFailure {
                 cid: *cid,
                 message: message.to_string(),
                 request_id: Some(*request_id),

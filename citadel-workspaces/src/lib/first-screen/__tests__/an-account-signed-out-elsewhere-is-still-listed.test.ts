@@ -14,7 +14,8 @@ import type { AgentAccount } from '@/lib/admission/account-servers';
 
 const HOST: string = 'stealth.work.avarok.net';
 const saved = (username: string, serverAddress: string, fullName: string = ''): { username: string; serverAddress: string; fullName: string } => ({ username, serverAddress, fullName });
-const agent = (username: string, server: string | null, fullName: string = ''): AgentAccount => ({ username, server, fullName });
+let nextCid: bigint = 1n;
+const agent = (username: string, server: string | null, fullName: string = ''): AgentAccount => ({ cid: nextCid++, username, server, fullName });
 const live = (username: string, server_host: string): { username: string; server_address: string; server_host: string | null } => ({ username, server_address: `wss://${server_host}/`, server_host });
 
 describe('the signed-out cards of the first screen', () => {

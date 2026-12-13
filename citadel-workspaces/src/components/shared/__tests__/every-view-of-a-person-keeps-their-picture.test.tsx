@@ -31,7 +31,7 @@ function inWorkspace(children: ReactElement): ReactElement {
 
 describe('a person is drawn with their picture wherever they are named', () => {
   it.each<[string, ReactElement]>([
-    ['the account list', <AccountRow key="a" username="ada" host="h" current={false} live lastConnected={null} signedOut={null} onSwitch={NOTHING} onDelete={null} />],
+    ['the account list', <AccountRow key="a" username="ada" host="h" current={false} live lastConnected={null} signedOut={null} onSwitch={NOTHING} onDelete={null} removing={false} />],
     ['the directory row', <MemberListItem key="m" member={{ ...ADA, isSelf: false, isContact: false } as never} variant="all" onSendMessage={NOTHING} onInvite={NOTHING} onSelect={NOTHING} />],
     ['the profile card', <UserProfileCard key="p" selectedUser={ADA as never} isSelf={false} isConnected={false} onClose={NOTHING} onSendMessage={NOTHING} onInvite={NOTHING} />],
     ['the notification', <NotificationItem key="n" notification={{ id: 'n', type: NotificationType.MESSAGE, title: 't', content: 'c', senderName: 'ada', priority: NotificationPriority.NORMAL, read: true, timestamp: 1, osReach: 'when-away' }} />],

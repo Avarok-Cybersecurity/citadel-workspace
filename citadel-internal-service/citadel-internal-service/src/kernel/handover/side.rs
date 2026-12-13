@@ -8,7 +8,7 @@ use super::manifest_store::ManifestStore;
 use super::ports::{store_error, RecordPort, Stored};
 use super::Refusal;
 use citadel_internal_service_types::{
-    AccountRecords, HandoverRefusal, LeaseHolder, LeaseIntent, WriterLease,
+    AccountRecordKey, AccountRecords, HandoverRefusal, LeaseHolder, LeaseIntent, WriterLease,
 };
 use std::sync::Arc;
 
@@ -19,6 +19,23 @@ pub(crate) struct HandoverSide {
 }
 
 impl HandoverSide {
+    /// Removes every record of account `cid` this side's ports hold, as importing its removal
+    /// does: its account file (with what it received and what was said in it), its mailbox key and
+    /// its kept session. The next mirror stamps the removal, so a standby removes it too.
+    pub(crate) async fn remove_account(&self, cid: u64) -> Result<(), Refusal> {
+        let keys = [
+            AccountRecordKey::Account { cid },
+            AccountRecordKey::MailboxKey { cid },
+            AccountRecordKey::KeptSession { cid },
+        ];
+        for key in keys {
+            for port in self.ports.iter().filter(|port| port.owns(key)) {
+                let _left = port.write(key, None).await?;
+            }
+        }
+        Ok(())
+    }
+
     async fn manifest(&self) -> Result<Manifest, Refusal> {
         match self.manifest.load().await.map_err(store_error)? {
             Some(bytes) => serde_json::from_slice(&bytes).map_err(store_error),

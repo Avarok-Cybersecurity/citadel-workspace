@@ -8,6 +8,7 @@ import { Button } from '@/components/ui/button';
 import { MemberAvatar } from '@/components/shared/MemberAvatar';
 import { Trash2, Clock } from 'lucide-react';
 import { SIGNED_OUT_COPY } from './signed-out/signed-out-copy';
+import { RemovingBar } from './accounts/RemovingBar';
 
 interface AccountRowProps {
   username: string;
@@ -21,15 +22,27 @@ interface AccountRowProps {
   onSwitch: () => void;
   /** Absent for a live session with no saved account to delete. */
   onDelete: (() => void) | null;
+  /** Being removed: disabled, its actions gone, a red bar in their place. */
+  removing: boolean;
 }
+
+/** Nothing in a row being removed takes focus or a press (React 18 passes `inert` as an attribute). */
+const INERT: Record<string, string> = { inert: '' };
 
 function CurrentBadge(): JSX.Element {
   return <span className="text-xs text-primary-accent bg-primary-accent/15 px-2 py-0.5 rounded" data-testid="account-current">Current</span>;
 }
 
-export function AccountRow({ username, host, current, live, lastConnected, signedOut, onSwitch, onDelete }: AccountRowProps): JSX.Element {
+export function AccountRow({ username, host, current, live, lastConnected, signedOut, onSwitch, onDelete, removing }: AccountRowProps): JSX.Element {
   return (
-    <div className={`flex items-center justify-between p-4 rounded-lg bg-background border ${live ? 'border-success/30' : 'border-surface/50'}`}>
+    <div
+      className={`grid gap-3 p-4 rounded-lg bg-background border ${live ? 'border-success/30' : 'border-surface/50'}`}
+      data-testid={`account-row-${username}`}
+      aria-busy={removing}
+      aria-disabled={removing}
+      {...(removing ? INERT : {})}
+    >
+    <div className={`flex items-center justify-between ${removing ? 'opacity-60' : ''}`}>
       <div className="flex items-center gap-3 min-w-0">
         <MemberAvatar username={username} name={username} className="h-10 w-10 text-sm" online={live} />
         <div className="min-w-0">
@@ -50,16 +63,18 @@ export function AccountRow({ username, host, current, live, lastConnected, signe
           )}
         </div>
       </div>
-      <div className="flex items-center gap-2">
+      {!removing && <div className="flex items-center gap-2">
         {!current && (
           <Button variant="outline" size="sm" className="border-primary-accent text-primary-accent hover:bg-primary-accent/20" onClick={onSwitch}>{signedOut !== null ? SIGNED_OUT_COPY.signIn : 'Switch'}</Button>
         )}
         {onDelete && (
-          <Button variant="ghost" size="icon" aria-label={`Delete saved account ${username} on ${host}`} className="text-destructive hover:bg-destructive/20" onClick={onDelete}>
+          <Button variant="ghost" size="icon" aria-label={`Remove ${username} on ${host}`} className="text-destructive hover:bg-destructive/20" onClick={onDelete}>
             <Trash2 className="h-4 w-4" />
           </Button>
         )}
-      </div>
+      </div>}
+    </div>
+    {removing && <RemovingBar username={username} />}
     </div>
   );
 }

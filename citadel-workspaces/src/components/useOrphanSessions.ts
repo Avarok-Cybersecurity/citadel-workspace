@@ -19,6 +19,7 @@ import { useEventListener } from "@/hooks/use-event-listener";
 import { notificationService, type UnreadCountChange } from "@/lib/notification-service";
 import { SESSION_CLAIMED } from '@/lib/multi-instance/claim-relay';
 import { debugLog } from '@/lib/debug-config';
+import { TIMEOUT } from '@/lib/timeout-constants';
 import { endedElsewhere, type SessionEnded } from '@/lib/sessions/session-ended';
 import type { NavigateFunction } from 'react-router';
 import { signOutSession, type SignOutResult, type SignOutTarget } from './sign-out-session';
@@ -110,7 +111,7 @@ export function useOrphanSessions(): UseOrphanSessionsResult {
 
     const result: SignOutResult = await signOutSession(
       {
-        deregister: (cid) => websocketService.deregister(cid),
+        deregister: (cid) => websocketService.deregister(cid, TIMEOUT.DISCONNECT_REQUEST_MS),
         disconnect: (cid) => websocketService.disconnect(cid),
         invalidateSessionCache: () => connectionManager.invalidateSessionCache(),
         removeSession: (username, serverAddress) =>

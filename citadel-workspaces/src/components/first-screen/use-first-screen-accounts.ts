@@ -16,6 +16,7 @@ import type { AgentAccount } from '@/lib/admission/account-servers';
 import { sameAddress } from '@/lib/sessions/same-server';
 import { ACCOUNTS_WAIT_CAP_MS, AGENT_WAIT_CEILING_MS, useAccountsSettled } from './first-screen-settle';
 import { FIRST_SCREEN_AGENT } from './first-screen-agent';
+import { ACCOUNT_REMOVED } from '@/lib/accounts/account-events';
 import type { StoredSession } from '@/types/session-types';
 
 export interface FirstScreenAccounts {
@@ -45,6 +46,8 @@ export function useFirstScreenAccounts(): FirstScreenAccounts {
   /** How many times the connection to an agent has come up since this screen was drawn. */
   const [connections, setConnections] = useState<number>(0);
   useEventListener('on-ws-connection-success', (): void => setConnections((n: number): number => n + 1));
+  // An account removed elsewhere on the page (Manage accounts) is read again too: its card goes.
+  useEventListener(ACCOUNT_REMOVED, (): void => setConnections((n: number): number => n + 1));
 
   useEffect((): void => {
     loadSaved().catch((error: unknown): void => debugLog('FirstScreen', 'The saved accounts could not be read', error));

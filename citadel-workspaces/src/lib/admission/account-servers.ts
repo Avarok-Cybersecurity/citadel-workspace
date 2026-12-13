@@ -29,7 +29,20 @@ export function readAccountHosts(message: unknown, requestId: string): AccountHo
  * server-named sign-in (a current one reports every readable account's server), which
  * ignores the server a Connect names.
  */
-export interface AgentAccount { username: string; server: string | null; /** As the agent stores it; '' when it has none. */ fullName: string }
+export interface AgentAccount {
+  /** The account's CID: the key the agent files it under. */
+  cid: bigint;
+  username: string;
+  server: string | null;
+  /** As the agent stores it; '' when it has none. */
+  fullName: string;
+}
+
+/** A CID map key as it arrives: a bigint from the WASM client, a decimal string from JSON. */
+function cidOf(key: unknown): bigint | null {
+  if (typeof key === 'bigint') return key;
+  return typeof key === 'string' && /^\d+$/.test(key) ? BigInt(key) : null;
+}
 
 export function readAgentAccounts(message: unknown, requestId: string): AgentAccount[] | null {
   const unwrapped: unknown = isRecord(message) && isRecord(message.Response) ? message.Response : message;
@@ -37,13 +50,14 @@ export function readAgentAccounts(message: unknown, requestId: string): AgentAcc
   const body: unknown = unwrapped.GetAccountInformationResponse;
   if (!isRecord(body) || body.request_id !== requestId) return null;
   const accounts: unknown = body.accounts;
-  const entries: unknown[] = accounts instanceof Map ? [...accounts.values()] : isRecord(accounts) ? Object.values(accounts) : [];
+  const entries: Array<[unknown, unknown]> = accounts instanceof Map ? [...accounts.entries()] : isRecord(accounts) ? Object.entries(accounts) : [];
   const found: AgentAccount[] = [];
-  for (const account of entries) {
-    if (!isRecord(account) || typeof account.username !== 'string') continue;
+  for (const [key, account] of entries) {
+    const cid: bigint | null = cidOf(key);
+    if (cid === null || !isRecord(account) || typeof account.username !== 'string') continue;
     const host: unknown = account.server_host;
     const fullName: string = typeof account.full_name === 'string' ? account.full_name.trim() : '';
-    found.push({ username: account.username, server: typeof host === 'string' && host.trim().length > 0 ? host.trim() : null, fullName });
+    found.push({ cid, username: account.username, server: typeof host === 'string' && host.trim().length > 0 ? host.trim() : null, fullName });
   }
   return found;
 }
