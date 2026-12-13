@@ -24,6 +24,7 @@
  */
 import { readLoopbackAccess, type LoopbackAccessReading, type LoopbackDialLedger } from '@/lib/loopback-permission';
 import type { LoopbackProbe } from './transport-choice';
+import { isLoopbackHost } from '@/lib/websocket-service/resolve-url';
 
 /**
  * The part of a WebSocket the probe uses; a browser `WebSocket` satisfies it. The probe sets
@@ -51,6 +52,15 @@ export interface LoopbackProbeDeps {
    * because the person has not been told why it will ask (the agent pill asks, on a press).
    */
   readonly whilePrompting: 'dial' | 'wait-to-be-asked';
+}
+
+/**
+ * What `whilePrompting` means for a page at `pageHost`. A page served from loopback (the dev and
+ * self-hosted stacks, through their same-origin /ws proxy) reaches loopback with no permission, so
+ * there is nothing for the person to be asked first and it always dials.
+ */
+export function promptingFor(pageHost: string, whilePrompting: LoopbackProbeDeps['whilePrompting']): LoopbackProbeDeps['whilePrompting'] {
+  return isLoopbackHost(pageHost) ? 'dial' : whilePrompting;
 }
 
 export type LoopbackAttempt = Exclude<LoopbackProbe, 'not-probed'>;

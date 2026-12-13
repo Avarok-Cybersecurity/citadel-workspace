@@ -7,7 +7,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { createServer, type Server, type Socket } from 'node:net';
 import { WebSocket, WebSocketServer } from 'ws';
-import { probeLoopbackAgent, type ProbeSocket } from '../loopback-probe';
+import { probeLoopbackAgent, promptingFor, type LoopbackProbeDeps, type ProbeSocket } from '../loopback-probe';
 import { createLoopbackDialLedger, type LoopbackDialLedger } from '@/lib/loopback-permission';
 
 // Test bound (PCND): far above a loopback handshake, far below the suite's timeout.
@@ -107,6 +107,18 @@ describe('probeLoopbackAgent', () => {
     expect(ledger.actionOnGrant()).toBe('probe');
     // Granted or ungated, the same option dials as usual.
     expect(await probeLoopbackAgent({ permissions: permissions('granted'), url, openSocket: counting, timeoutMs: TIMEOUT_MS, dials: ledger, whilePrompting: 'wait-to-be-asked' })).toBe('answers');
+  });
+
+  // The dev and self-hosted stacks: the page is served from loopback and reaches its agent through
+  // its own same-origin /ws proxy, which no browser permission gates. CI's Chromium reads `prompt`.
+  it('dials from a page served on loopback even while the browser has yet to ask', async () => {
+    const url: string = await answeringAgent();
+    for (const host of ['localhost:5291', '127.0.0.1:8080', '[::1]:5291']) {
+      const whilePrompting: LoopbackProbeDeps['whilePrompting'] = promptingFor(host, 'wait-to-be-asked');
+      expect(await probeLoopbackAgent({ permissions: permissions('prompt'), url, openSocket, timeoutMs: TIMEOUT_MS, dials: createLoopbackDialLedger(), whilePrompting })).toBe('answers');
+    }
+    expect(promptingFor('work.avarok.net', 'wait-to-be-asked')).toBe('wait-to-be-asked');
+    expect(promptingFor('work.avarok.net', 'dial')).toBe('dial');
   });
 
   // WebKit's mixed-content block, as measured in Playwright WebKit from an https page: the error

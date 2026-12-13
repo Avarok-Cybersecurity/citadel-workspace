@@ -13,7 +13,7 @@ import { rememberAnnouncement, storedHashesFor, type HashRecordPort } from '@/li
 import { indexedDbHashRecord } from '@/lib/loopback-wt/idb-hash-store';
 import { wtLinkHashFor } from '@/lib/loopback-wt/wt-link';
 import { mobileSeam, type InPageAgentSource } from './lane-seams';
-import { probeLoopbackAgent, type LoopbackProbeDeps, type ProbeSocket } from './loopback-probe';
+import { probeLoopbackAgent, promptingFor, type LoopbackProbeDeps, type ProbeSocket } from './loopback-probe';
 import { probeWebTransportAgent } from './wt-probe';
 import { inPageConfigOf, pageCandidates } from './page-candidates';
 import { runCandidates, type CandidateAttempt, type TransportCandidate } from './transport-candidates';
@@ -107,10 +107,11 @@ function remembered(candidate: TransportCandidate): TransportCandidate {
 
 export function candidatesOf(endpoints: readonly AgentEndpoint[], whilePrompting: LoopbackProbeDeps['whilePrompting']): readonly TransportCandidate[] {
   const source: InPageAgentSource | null = mobileSeam('inPageAgent');
+  const prompting: LoopbackProbeDeps['whilePrompting'] = promptingFor(location.host, whilePrompting);
   return pageCandidates({
     endpoints,
-    attemptWebSocket: pageWsAttempt(whilePrompting),
-    attemptWebTransport: pageWtAttempt(whilePrompting),
+    attemptWebSocket: pageWsAttempt(prompting),
+    attemptWebTransport: pageWtAttempt(prompting),
     storedHashes: (port: number): Promise<readonly string[]> => storedHashesFor(hashes(), port),
     linkHash: wtLinkHashFor,
     hasWebTransport: typeof (globalThis as { WebTransport?: unknown }).WebTransport === 'function',
