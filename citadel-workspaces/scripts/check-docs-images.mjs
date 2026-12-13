@@ -93,6 +93,11 @@ async function pressAndSettle(page, keys) {
   return last;
 }
 const frameBox = (page) => page.getByTestId('image-frame').first().boundingBox();
+/** Waits until the selection outline is drawn at `shape`'s size, `perPt` px per Pt100: the handles follow the engine a render later. */
+const outlineAt = (page, shape, perPt) => page.waitForFunction(([w, h]) => {
+  const r = document.querySelector('[data-testid="image-selected"]')?.getBoundingClientRect();
+  return r !== undefined && Math.abs(r.width - w) < 1 && Math.abs(r.height - h) < 1;
+}, [shape.width * perPt, shape.height * perPt], { timeout: 10_000 }).then(() => true, () => false);
 const center = (b) => ({ x: b.x + b.width / 2, y: b.y + b.height / 2 });
 /** The middle of what of `b` is inside the viewport: at 390px a picture runs past its right edge. */
 const shownCenter = (b, viewport) => {
@@ -168,22 +173,25 @@ async function scenario(engineName, engine, viewport, origin) {
     await shot(a, `${tag}-hover`);
     await a.mouse.click(shownCenter(frame, viewport).x, shownCenter(frame, viewport).y);
     check((await imagesWhen(a, (list) => list[0]?.selected === true)).met, `${label}: a click selects the picture`);
-    check(await a.locator('[data-testid^="image-corner-"]').count() === 4, `${label}: a selected picture has four corner handles`);
+    const corners = await a.waitForFunction(() => document.querySelectorAll('[data-testid^="image-corner-"]').length === 4, null, { timeout: 5000 }).then(() => true, () => false);
+    check(corners, `${label}: a selected picture has four corner handles`);
     await shot(a, `${tag}-selected`);
 
     // 2: resize by a corner, Shift for a free aspect, undo. The bottom-left corner: at 390px the right ones are past the viewport.
     const [start] = await images(a);
+    const perPt = (await a.getByTestId('image-selected').boundingBox()).width / start.width;
     const corner = center(await a.getByTestId('image-corner-bottom-left').boundingBox());
     await pointerDrag(a, corner, -50, 5, () => shot(a, `${tag}-resizing`));
     const grown = await imagesWhen(a, (list) => list[0]?.width > start.width);
     const kept = grown.met && Math.abs(grown.images[0].width / grown.images[0].height - start.width / start.height) < 0.02;
     check(kept, `${label}: a corner drag resizes it keeping its aspect (${start.width}x${start.height} -> ${grown.images[0]?.width}x${grown.images[0]?.height})`);
     check((await imagesWhen(b, (list) => list[0]?.width === grown.images[0]?.width)).met, `${label}: the other person's page has the new size`);
+    const drawn = await outlineAt(a, grown.images[0], perPt);
     await a.keyboard.down('Shift');
     await pointerDrag(a, center(await a.getByTestId('image-corner-bottom-left').boundingBox()), -30, 0);
     await a.keyboard.up('Shift');
     const free = await imagesWhen(a, (list) => list[0]?.width > grown.images[0].width);
-    check(free.met && free.images[0].height === grown.images[0].height, `${label}: with Shift only the dragged side changes`);
+    check(drawn && free.met && free.images[0].height === grown.images[0].height, `${label}: with Shift only the dragged side changes`);
     await a.getByTestId('editor-input').focus();
     await a.keyboard.press('ControlOrMeta+z');
     check((await imagesWhen(a, (list) => list[0]?.width === grown.images[0].width)).met, `${label}: undo takes the last resize back`);
