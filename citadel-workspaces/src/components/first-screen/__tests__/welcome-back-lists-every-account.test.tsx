@@ -38,6 +38,7 @@ function accounts(over: Partial<UseOrphanSessionsResult>, unread: number = 0): F
     workspaceOf: (): string | null => null,
     unreadable: false,
     count: 2,
+    settled: true,
   };
 }
 
