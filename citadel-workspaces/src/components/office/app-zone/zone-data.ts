@@ -84,3 +84,8 @@ const CHANGES_INSTALLS: ReadonlySet<AppsAnswer['kind']> = new Set(['installed', 
 export function changesInstalls(answer: unknown): boolean {
   return CHANGES_INSTALLS.has(readAppsAnswer(answer).kind);
 }
+
+/** Whether an apps answer says only this member's own answers changed, in another window (use-zone-data.ts). */
+export function changesAnswers(answer: unknown): boolean {
+  return readAppsAnswer(answer).kind === 'peer-answers-changed';
+}
