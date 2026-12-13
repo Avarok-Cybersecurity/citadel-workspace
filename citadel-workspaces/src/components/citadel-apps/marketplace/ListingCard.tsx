@@ -4,10 +4,12 @@
  * listing; in the tab view ("+" on a node) a second button below it adds the app as a tab, or
  * installs it and then adds it.
  */
-import type { AppInstall } from 'citadel-workspace-client-ts';
+import type { AppInstall, AppRating } from 'citadel-workspace-client-ts';
+import { ratingBadge, ratingLine } from '@/lib/citadel-apps/reviews-model';
 import { Button } from '@/components/ui/button';
 import type { ListedApp } from '@/lib/citadel-apps/listing-model';
 import { AppIconImage } from './AppIconImage';
+import { CATEGORY_LABEL } from '@/lib/citadel-apps/store/catalogue-view';
 
 /** The tab view's action on one card. */
 export interface TabAction {
@@ -19,12 +21,15 @@ export interface TabAction {
 interface ListingCardProps {
   app: ListedApp;
   installed: AppInstall | null;
+  /** This workspace's rating of it; null when nobody here has rated it. */
+  rating: AppRating | null;
   onOpen: (app: ListedApp) => void;
   tab: TabAction | null;
 }
 
-export function ListingCard({ app, installed, onOpen, tab }: ListingCardProps): JSX.Element {
+export function ListingCard({ app, installed, rating, onOpen, tab }: ListingCardProps): JSX.Element {
   const m: ListedApp['manifest'] = app.manifest;
+  const badge: string | null = rating === null ? null : ratingBadge(rating);
   return (
     <li className="flex flex-col rounded-lg border border-border bg-card" data-testid="apps-listing" data-app-id={m.id}>
       <button
@@ -39,12 +44,13 @@ export function ListingCard({ app, installed, onOpen, tab }: ListingCardProps): 
           <span className="flex flex-wrap items-baseline gap-x-[8px]">
             <span className="break-words font-medium text-foreground">{m.name}</span>
             <span className="text-xs text-muted-foreground">{m.version}</span>
+            {badge !== null && rating !== null && <span className="text-xs text-foreground" aria-label={ratingLine(rating)} data-testid="apps-listing-rating">{badge}</span>}
             {installed !== null && <span className="text-xs font-medium text-success-emphasis" data-testid="apps-listing-installed">Installed</span>}
             {m.surfaces.includes('node_tab') && <span className="rounded-sm border border-border px-[6px] text-xs text-muted-foreground" data-testid="apps-listing-tab-badge">Tab</span>}
           </span>
           <span className="break-words text-sm text-foreground/80">{m.summary}</span>
           <span className="break-words text-xs text-muted-foreground">
-            {m.publisher.name} · {m.categories.join(', ')}
+            {m.publisher.name} · {m.categories.map((c: ListedApp['manifest']['categories'][number]) => CATEGORY_LABEL[c]).join(', ')}
           </span>
         </span>
       </button>

@@ -48,7 +48,7 @@ function Where() {
   return <output data-testid="harness-location" className="sr-only">{pathname}</output>;
 }
 
-function InApp({ nodeId, nodes, children }) {
+export function InApp({ nodeId, nodes, children }) {
   // As main.tsx starts it for the app: the shell follows the visual viewport.
   useEffect(() => startKeyboardInsetTracking(), []);
   const state = workspaceState({ nodes, currentUser: { id: 'me', username: 'me', name: 'Me' }, workspace: { id: 'w', name: 'Stealth Inference Research', metadata: new Uint8Array() } });

@@ -28,6 +28,7 @@ pub(crate) struct Spec {
     pub audience: Value,
     pub capabilities: Value,
     pub limits: Value,
+    pub surfaces: Value,
 }
 
 impl Spec {
@@ -41,6 +42,7 @@ impl Spec {
                 { "cap": "nodes.read", "why": "Lists cards", "optional": false },
                 { "cap": "storage.user", "why": "Remembers widths", "optional": true }
             ]),
+            surfaces: json!(["canvas_pane"]),
             limits: json!({ "memory_pages": 16, "max_call_rate_per_s": 20, "frame_budget_ms": 16, "storage_user_bytes": 1024, "storage_scope_bytes": 1024, "close_grace_ms": 500 }),
         }
     }
@@ -62,7 +64,7 @@ pub(crate) fn manifest(spec: &Spec, key: &AppSigningKey, wasm: &[u8]) -> Vec<u8>
         "icon": { "png_base64": base64::engine::general_purpose::STANDARD.encode(icon), "max_bytes": 65536 },
         "categories": ["planning"],
         "audience": spec.audience,
-        "surfaces": ["canvas_pane"],
+        "surfaces": spec.surfaces,
         "scopes": ["workspace", "node", "node_tree", "users", "self", "group_chat", "peer_chat"],
         "capabilities": spec.capabilities,
         "limits": spec.limits,
@@ -154,6 +156,7 @@ pub(crate) fn install_request(
         granted: granted.to_vec(),
         pinned_publisher_key: key.public_key_hex(),
         inject_requirement,
+        surfaces: None,
     }
 }
 

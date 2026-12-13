@@ -7,7 +7,7 @@ import type { AdminRequestEntry } from 'citadel-workspace-client-ts';
 import { deliverPending, type DeliverDeps } from '../deliver';
 import { askSentence, noteFor } from '../words';
 
-const entry = (id: string): AdminRequestEntry => ({ id, from_user: 'alice', at_ms: 1_700_000_000_000n, text: `ask ${id}` });
+const entry = (id: string): AdminRequestEntry => ({ id, from_user: 'alice', at_ms: 1_700_000_000_000n, text: `ask ${id}`, notice: null });
 
 type Recorded = DeliverDeps & { notes: string[]; acked: string[][]; took: number };
 

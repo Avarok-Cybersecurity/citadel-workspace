@@ -25,6 +25,10 @@ export const OfficeHeaderSlotContext: Context<OfficeHeaderSlot | null> = createC
 export interface OfficeBar {
   calls: HTMLElement | null;
   setTabActions: (groups: readonly (readonly MoreAction[])[]) => void;
+  /** Where the space's top-bar apps put their buttons on a desktop; null until drawn. */
+  apps: HTMLElement | null;
+  /** The same apps as "⋯" rows, shown below md (MoreAction `phoneOnly`). */
+  setAppActions: (actions: readonly MoreAction[]) => void;
 }
 
 export const OfficeBarContext: Context<OfficeBar | null> = createContext<OfficeBar | null>(null);

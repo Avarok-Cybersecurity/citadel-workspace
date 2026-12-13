@@ -6,7 +6,8 @@ import { strict as assert } from 'node:assert';
 import { newParityContext } from '../ci-parity.mjs';
 import { settled } from './checks-controls.mjs';
 
-const PHONE = 768;
+/** use-mobile.tsx MOBILE_BREAKPOINT: below it the sidebar is a drawer and shows one member fewer. */
+export const PHONE = 768;
 const HEADINGS = '[data-testid="sidebar-heading"]';
 
 async function openSidebar(page, url, query, viewport) {
@@ -45,9 +46,12 @@ const endings = (page) => page.evaluate((headings) => {
   return out;
 }, HEADINGS);
 
-function oneEdge(ends, at) {
+/** Rows that must end in a control before "one edge" means anything: one fewer on a phone, which shows one member fewer. */
+const enoughRows = (viewport) => (viewport.width < PHONE ? 7 : 8);
+
+function oneEdge(ends, at, viewport) {
   const all = Object.values(ends);
-  assert.ok(all.length >= 8, `${at}: only ${all.length} rows end in a control: ${JSON.stringify(ends)}`);
+  assert.ok(all.length >= enoughRows(viewport), `${at}: only ${all.length} rows end in a control: ${JSON.stringify(ends)}`);
   assert.ok(Math.max(...all) - Math.min(...all) <= 0.6, `${at}: what ends the rows does not share one edge: ${JSON.stringify(ends)}`);
 }
 
@@ -55,14 +59,14 @@ function oneEdge(ends, at) {
 async function everythingEndsOnOneEdge({ page, url, viewport }) {
   for (const query of ['&tab=page&node=root', '&tab=chat&node=rel']) {
     await openSidebar(page, url, query, viewport);
-    oneEdge(await endings(page), query);
+    oneEdge(await endings(page), query, viewport);
   }
   if (page.context().browser().browserType().name() !== 'chromium') return;
   const touch = await newParityContext(page.context().browser(), { viewport, hasTouch: true, isMobile: true, reducedMotion: 'reduce' });
   try {
     const finger = await touch.newPage();
     await openSidebar(finger, url, '&tab=page&node=root', viewport);
-    oneEdge(await endings(finger), 'under a finger');
+    oneEdge(await endings(finger), 'under a finger', viewport);
   } finally { await touch.close(); }
 }
 

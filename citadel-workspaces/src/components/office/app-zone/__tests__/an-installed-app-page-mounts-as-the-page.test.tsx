@@ -57,7 +57,7 @@ function env(runtime: AppZoneRuntime, listing: ListedApp | 'pending', installs: 
     data: {
       listing: () => (listing === 'pending' ? never : Promise.resolve({ ok: true, value: listing })),
       installs: async () => ({ ok: true, value: installs }),
-      setDisabledForMe: async (_i: string, d: boolean) => ({ ok: true, value: d }), setPeerConsentForMe: ANSWER_TAKEN, install: NO_INSTALL, uninstall: async () => ({ ok: false, refusal: 'Unavailable' }),
+      setDisabledForMe: async (_i: string, d: boolean) => ({ ok: true, value: d }), surfaceChoices: async () => ({ ok: true, value: new Map() }), setPeerConsentForMe: ANSWER_TAKEN, install: NO_INSTALL, uninstall: async () => ({ ok: false, refusal: 'Unavailable' }),
     },
     // Nothing here presses "Try again": the data never fails to load.
     reload: (): void => undefined,

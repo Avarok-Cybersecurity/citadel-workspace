@@ -14,7 +14,7 @@ import { describe, it, expect, vi, type Mock } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { AllMembersRow } from '../AllMembersRow';
-import { sidebarPeople, type MemberRow } from '../use-member-dedupe';
+import { membersToShow, sidebarPeople, type MemberRow } from '../use-member-dedupe';
 import type { MemberActionBlocks } from '../member-actions-gate';
 import type { WorkspaceMember } from '@/types/workspace-entities';
 import type { RegisteredPeer } from '@/hooks/use-registered-peers';
@@ -30,7 +30,7 @@ const NO_BLOCKS: MemberActionBlocks = { managePermissions: null, changeRole: nul
 const noop = (): void => {};
 
 function rowFor(currentUsername: string, contacts: readonly RegisteredPeer[]): MemberRow {
-  return sidebarPeople({ members: [member], contacts: [...contacts], chats: [], groups: [], currentUsername, selfCid: null }).allMembers[0];
+  return sidebarPeople({ members: [member], contacts: [...contacts], chats: [], groups: [], currentUsername, selfCid: null }, membersToShow(false)).allMembers[0];
 }
 
 function renderRow(onOpenChat: (() => void) | null, currentUsername: string, contacts: readonly RegisteredPeer[] = []): void {

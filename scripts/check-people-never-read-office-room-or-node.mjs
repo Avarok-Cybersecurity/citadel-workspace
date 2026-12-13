@@ -37,7 +37,6 @@ const NOT_SHOWN = /(^|\/)(__tests__|tests?|e2e|generated|bindings|fixtures)\/|\.
 /** Where one of the words is right, and why. Each must still be needed, or the gate fails. */
 const ALLOWED = [
   { file: 'citadel-workspaces/src/components/settings/AutoConnectRow.tsx', text: 'node', why: 'the value of a choice, matched in code and never drawn' },
-  { file: 'citadel-workspaces/src/lib/citadel-apps/manifest/manifest-rules.ts', text: 'a node tab or page needs a workspace, node or node_tree scope', why: 'tells an app developer which manifest scopes to write; "node" is the scope\'s name' },
   { file: 'citadel-workspace-server-kernel/src/kernel/apps/runtime_wire_calls.rs', text: 'kv get, node', why: 'the name of a recorded call, not a message' },
   { file: 'citadel-workspace-server-kernel/src/kernel/transaction/level_names.rs', text: 'Describe the purpose of this ', why: 'the retired defaults, compared with a stored schema to tell an untouched level from a renamed one; never sent' },
   { file: 'apps/first-party/calendar/core/src/sdk_query.rs', text: 'no node', why: 'answers an app that called the SDK without its `node` argument' },

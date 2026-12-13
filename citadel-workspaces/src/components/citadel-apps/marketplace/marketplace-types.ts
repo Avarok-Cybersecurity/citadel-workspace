@@ -38,4 +38,5 @@ export interface MarketplaceViewer {
   origin: string;
 }
 
-export type MarketTab = 'global' | 'workspace' | 'installed' | 'requests';
+/** The store's four views (design: Featured, Browse, Installed, Requests). */
+export type MarketTab = 'featured' | 'browse' | 'installed' | 'requests';

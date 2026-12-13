@@ -14,7 +14,7 @@ import { useDownloadedFiles } from '@/components/layout/sidebar/use-downloaded-f
 import type { FileDetails } from '@/components/layout/sidebar/file-details';
 import type { DomainNode } from '@/components/layout/sidebar/tree-node-types';
 import { fileManagerHref } from '@/lib/file-manager-location';
-import { openAppsModal } from '@/lib/citadel-apps/apps-modal-store';
+import { openAppStore } from '@/lib/citadel-apps/app-store-request';
 import { requestSettings } from '@/lib/settings-request';
 import { WORKSPACE_ROOT_ID } from '@/lib/workspace-constants';
 import { findEverything, type Found, type FoundGroup, type SearchSources } from '@/lib/search/find-everything';
@@ -61,7 +61,7 @@ export function useSearch(): Search {
     else if (found.id === 'files') void navigate(fileManagerHref(search, { storage: { kind: 'server' }, path: '/', item: null, via: null }));
     else if (found.id === 'messages') void navigate('/messages');
     else if (found.id === 'settings') requestSettings('profile');
-    else openAppsModal({ kind: 'browse' });
+    else openAppStore({ kind: 'browse' });
   };
 
   return { find, pick, file, closeFile: (): void => setFile(null) };

@@ -1,4 +1,4 @@
-import { Folder, Home } from "lucide-react";
+import { Folder, Home, LayoutGrid } from "lucide-react";
 import { rowClass } from './selected-row';
 import { ROW_HEIGHT } from './sidebar-row-layout';
 import { SECTION } from './SectionHeading';
@@ -24,6 +24,8 @@ import { FilePreviewDialog } from "./FilePreviewDialog";
 import { useBrowserSavedFileIO, type SavedFileIO } from '@/lib/received-files/saved-file-io';
 import { useNavigate, useLocation } from "react-router-dom";
 import { fileManagerHref } from "@/lib/file-manager-location";
+import { APP_STORE_SECTION, FILE_MANAGER_SECTION } from '@/lib/workspace-navigation';
+import { openAppStore } from '@/lib/citadel-apps/app-store-request';
 import type { NavigateFunction } from 'react-router';
 
 export const FilesSection: () => JSX.Element = (): JSX.Element => {
@@ -46,9 +48,11 @@ export const FilesSection: () => JSX.Element = (): JSX.Element => {
   };
 
   const params: URLSearchParams = new URLSearchParams(location.search);
-  const isFileManagerActive: boolean = params.get('section') === 'files';
+  const section: string | null = params.get('section');
+  const isFileManagerActive: boolean = section === FILE_MANAGER_SECTION;
+  const isStoreActive: boolean = section === APP_STORE_SECTION;
   const nodeId: string | null = params.get('nodeId');
-  const isHome: boolean = !isFileManagerActive && location.pathname === '/workspace' && (nodeId === null || nodeId === WORKSPACE_ROOT_ID) && params.get('showP2P') === null;
+  const isHome: boolean = section === null && location.pathname === '/workspace' && (nodeId === null || nodeId === WORKSPACE_ROOT_ID) && params.get('showP2P') === null;
   const select: SelectNode = useSelectNode();
 
   const handleFileManagerClick = async (): Promise<void> => {
@@ -60,9 +64,14 @@ export const FilesSection: () => JSX.Element = (): JSX.Element => {
     void navigate(fileManagerHref(location.search, { storage: { kind: 'server' }, path: '/', item: null, via: null }));
   };
 
+  const handleAppsClick = async (): Promise<void> => {
+    if (!(await mayLeaveEditor(confirm))) return;
+    openAppStore({ kind: 'browse' });
+  };
+
   return (
     <>
-      {/* The two places that are not a space: the workspace itself and its files. What was downloaded
+      {/* The three places that are not a space: the workspace itself, its files and its App Store. What was downloaded
           to this device is listed under Files when there is any; there is no heading and no "nothing yet" row. */}
       <SidebarGroup className={SECTION} data-testid="files-section">
         <SidebarGroupContent>
@@ -77,6 +86,12 @@ export const FilesSection: () => JSX.Element = (): JSX.Element => {
               <SidebarMenuButton isActive={isFileManagerActive} aria-current={isFileManagerActive ? 'page' : undefined} className={cn(rowClass(isFileManagerActive), ROW_HEIGHT)} onClick={() => void handleFileManagerClick()} data-testid="file-manager-button">
                 <Folder className="!size-[18px]" aria-hidden="true" />
                 <span>Files</span>
+              </SidebarMenuButton>
+            </SidebarMenuItem>
+            <SidebarMenuItem>
+              <SidebarMenuButton isActive={isStoreActive} aria-current={isStoreActive ? 'page' : undefined} className={cn(rowClass(isStoreActive), ROW_HEIGHT)} onClick={() => void handleAppsClick()} data-testid="sidebar-apps">
+                <LayoutGrid className="!size-[18px]" aria-hidden="true" />
+                <span>Apps</span>
               </SidebarMenuButton>
             </SidebarMenuItem>
           </SidebarMenu>

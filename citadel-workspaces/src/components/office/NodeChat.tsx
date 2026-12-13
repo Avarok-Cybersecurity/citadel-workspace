@@ -63,6 +63,8 @@ export function NodeChat({ nodeId, channelId, channelName, self, sendRestriction
       header={(status: ChatPaneStatus): JSX.Element | null => <NodeChatHeader rules={rules} documentShown={status.documentShown} />}
       composerNote={(status: ChatPaneStatus): JSX.Element => <NodeChatTypingNote typing={status.typing} />}
       titleBarNote={(status: ChatPaneStatus): JSX.Element => <NodeChatTitleNote roster={shown} typing={status.typing} />}
+      // A space's apps are the space's own tabs, not its channel's.
+      apps={null}
 
      
     />

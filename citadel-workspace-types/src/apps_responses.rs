@@ -3,14 +3,16 @@
 //! Byte fields print only their length when logged, as in `apps_protocol`.
 
 use crate::apps::peer::{PeerConsent, PeerDirection, PeerForMe};
-use crate::apps::{Capability, InstallScope};
 use crate::apps_install::{AppInstall, AppsRefusal, HostNetGrant, ListingSource};
 use crate::apps_protocol::IhttpFrom;
+use crate::apps_social::{AppRating, AppReview, InstallAsk};
 pub use citadel_app_sdk_types::calls::StorageBackend;
 use citadel_internal_service_types::plaintext_debug_fmt;
 use custom_debug::Debug;
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
+
+pub use crate::apps_audit::{AppsAuditEntry, AppsAuditEvent};
 
 /// A listing as the catalogue and the registry hold it: the publisher's exact bytes, so the
 /// client verifies the signature itself before it shows anything.
@@ -23,60 +25,6 @@ pub struct AppListing {
     #[serde(with = "citadel_internal_service_types::wire_bytes")]
     pub manifest_bytes: Vec<u8>,
     pub signature: String,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[ts(export)]
-pub struct AppsAuditEntry {
-    #[ts(type = "bigint")]
-    pub at_ms: u64,
-    pub actor: String,
-    pub app_id: String,
-    pub install_id: Option<String>,
-    pub event: AppsAuditEvent,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[ts(export)]
-pub enum AppsAuditEvent {
-    Published {
-        version: String,
-    },
-    Installed {
-        scope: InstallScope,
-    },
-    Consented {
-        version: String,
-    },
-    Updated {
-        from: String,
-        to: String,
-    },
-    RolledBack {
-        to: String,
-    },
-    Suspended {
-        reason: String,
-    },
-    Uninstalled {
-        purged_storage: bool,
-    },
-    HeaderInjected {
-        node_id: String,
-    },
-    HeaderRemoved {
-        node_id: String,
-    },
-    /// Refused calls are counted per install, capability and day, never logged one by one.
-    CallsRefused {
-        capability: Capability,
-        /// Days since the Unix epoch.
-        day: u32,
-        count: u32,
-    },
-    InstallRequested {
-        node_id: String,
-    },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
@@ -177,6 +125,41 @@ pub enum AppsResponse {
         entries: Vec<AppsAuditEntry>,
     },
     InstallRequested,
+    /// `AskToInstall` taken: the ask, and how many members it reached.
+    AskSent {
+        ask: InstallAsk,
+        approvers: u32,
+    },
+    /// `mine`: the caller's own asks; `to_answer`: the asks the caller could answer now, open or
+    /// answered, so an ask someone else answered shows who did.
+    InstallAsks {
+        mine: Vec<InstallAsk>,
+        to_answer: Vec<InstallAsk>,
+    },
+    AskAnswered {
+        ask: InstallAsk,
+    },
+    Reviewed {
+        review: AppReview,
+    },
+    /// `may_review`: an install of the app concerns the caller.
+    Reviews {
+        app_id: String,
+        rating: AppRating,
+        reviews: Vec<AppReview>,
+        may_review: bool,
+    },
+    ReviewRemoved {
+        app_id: String,
+        author: String,
+    },
+    Ratings {
+        ratings: Vec<AppRating>,
+    },
+    /// Only the installs whose installer turned some surface off; any other has every one.
+    SurfaceChoices {
+        choices: Vec<crate::apps_surfaces::SurfaceChoice>,
+    },
     /// Pushed to the workspace's other members when an install was made, changed or removed:
     /// read the installs again. Content-free, so it tells no one about an install they cannot see.
     InstallsChanged,

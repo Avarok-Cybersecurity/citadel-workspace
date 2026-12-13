@@ -35,6 +35,7 @@ vi.mock('@/components/ui/sidebar', () => {
 
 const { FilesSection } = await import('../FilesSection');
 const { revfsDownloadHistory } = await import('@/lib/revfs/download-history');
+const { AppStoreHost } = await import('@/components/citadel-apps/store/AppStoreHost');
 
 /** Where the router is, for a row that goes somewhere. */
 function Where(): JSX.Element {
@@ -43,11 +44,18 @@ function Where(): JSX.Element {
 }
 
 describe('the top of the sidebar', () => {
-  it('is two rows, Home and Files, with no heading and no "nothing yet" row', async () => {
+  it('is three rows, Home, Files and Apps, with no heading and no "nothing yet" row', async () => {
     render(<MemoryRouter initialEntries={['/workspace?nodeId=space-1']}><FilesSection /><Where /></MemoryRouter>);
     const section: HTMLElement = await screen.findByTestId('files-section');
-    expect(Array.from(section.querySelectorAll('button')).map((b: Element): string => b.textContent ?? '')).toEqual(['Home', 'Files']);
+    expect(Array.from(section.querySelectorAll('button')).map((b: Element): string => b.textContent ?? '')).toEqual(['Home', 'Files', 'Apps']);
     expect(section).not.toHaveTextContent(/FILES|No downloaded files/);
+  });
+
+  it('Apps opens the App Store page in place of the space (control: before the click, the space is on screen)', async () => {
+    render(<MemoryRouter initialEntries={['/workspace?nodeId=space-1']}><FilesSection /><AppStoreHost /><Where /></MemoryRouter>);
+    expect(screen.getByTestId('where')).toHaveTextContent('/workspace?nodeId=space-1');
+    await userEvent.click(await screen.findByTestId('sidebar-apps'));
+    expect(screen.getByTestId('where')).toHaveTextContent(/^\/workspace\?section=apps$/);
   });
 
   it('Home opens the workspace itself', async () => {

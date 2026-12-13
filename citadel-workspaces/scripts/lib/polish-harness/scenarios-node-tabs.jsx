@@ -58,7 +58,7 @@ const WRITER = { writeNodeTabs: async () => undefined, setDefaultAppTabs: async 
 
 function UninstallPane() {
   const [installs, setInstalls] = useState(INSTALLED);
-  const here = useMemo(() => ({ kind: 'known', installs, me: 'me', nodeId: 'n1', ancestors: [] }), [installs]);
+  const here = useMemo(() => ({ kind: 'known', installs, me: 'me', nodeId: 'n1', ancestors: [], chosen: new Map() }), [installs]);
   const model = useNodeTabs({ nodeId: 'n1', chatEnabled: true, nodeMetadata: undefined, workspaceMetadata: WORKSPACE_TABS, here, writer: WRITER, memory: null });
   const server = (label, testId, next) => <button type="button" className="min-h-[44px] rounded border border-border px-[12px]" data-testid={testId} onClick={() => setInstalls(next)}>{label}</button>;
   return (
@@ -83,14 +83,14 @@ const FOR_TAB = listedApps([
   listing('org.example.retros', 'Retrospectives', ['communication']),
 ]);
 const install = { id: 'k', app_id: 'com.acme.kanban', version: '1.0.0', scope: 'Workspace' };
-const DATA = { loading: false, apps: FOR_TAB, installs: [install], globalProblem: null, serverProblem: null, reload: () => {}, recordInstall: () => {}, forgetInstall: () => {}, recordListing: () => {} };
+const DATA = { loading: false, apps: FOR_TAB, installs: [install], ratings: new Map(), globalProblem: null, serverProblem: null, reload: () => {}, recordInstall: () => {}, forgetInstall: () => {}, recordListing: () => {} };
 const TAB = {
   reach: { me: 'me', nodeId: 'n1', ancestors: [], installs: [install], tabs: [] },
   nodeName: 'Platform engineering and site reliability, Europe, Middle East and Africa', adding: null, add: () => {}, installAndAdd: () => {},
 };
 
 export const NODE_TAB_SCENARIOS = {
-  'apps-for-tab': () => <div className="p-[16px]"><AppsBrowse data={DATA} origin="workspace" onOpen={() => {}} tab={TAB} /></div>,
+  'apps-for-tab': () => <div className="p-[16px]"><AppsBrowse data={DATA} filter={{ query: '', category: null, workspaceOnly: true }} onOpen={() => {}} tab={TAB} /></div>,
   'node-tabs-full': () => <Pane apps={APPS} workspace={{ kind: 'list', appIds: [] }} />,
   'node-tabs-no-default': () => <Pane apps={null} workspace={{ kind: 'absent' }} />,
   'node-tabs-uninstall': () => <Shell><UninstallPane /></Shell>,

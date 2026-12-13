@@ -34,7 +34,7 @@ async function renderPane(options: FakeOptions): Promise<{ transport: ChatTransp
   const made: { transport: ChatTransport; recorded: Recorded } = fakeTransport(options);
   render(
     <ConfirmDialogProvider>
-      <ChatPane transport={made.transport} pause={null} header={(status: ChatPaneStatus) => <Header status={status} />} titleBarNote={null} />
+      <ChatPane apps={null} transport={made.transport} pause={null} header={(status: ChatPaneStatus) => <Header status={status} />} titleBarNote={null} />
     </ConfirmDialogProvider>,
   );
   await screen.findByText('hello there');

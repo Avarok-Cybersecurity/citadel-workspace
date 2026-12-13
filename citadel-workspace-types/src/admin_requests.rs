@@ -29,6 +29,9 @@ pub struct AdminRequestEntry {
     #[ts(type = "bigint")]
     pub at_ms: u64,
     pub text: String,
+    /// An app ask, or its answer, as the server recorded it: what the Scratchpad draws as a card.
+    /// None for a member's own sentence (and every entry stored before asks existed).
+    pub notice: Option<crate::apps_social::InstallAsk>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
@@ -125,6 +128,7 @@ mod tests {
             from_user: "alice".to_string(),
             at_ms: 1,
             text: "x".to_string(),
+            notice: None,
         }
     }
 

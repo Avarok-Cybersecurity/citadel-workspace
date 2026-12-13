@@ -43,6 +43,12 @@ export const APPS_SURFACES = {
   /** Asked again on the server's spacing: nothing in the page hears a member open the app. */
   'apps.NoHost': { cause: 'peer', presentation: 'inline', primary: { kind: 'retry-auto', policy: 'server', then: { kind: 'retry' } }, alternatives: [] },
   'apps.AlreadyInstalled': { cause: 'user', presentation: 'inline', primary: { kind: 'acknowledge', why: 'final-outcome' }, alternatives: [] },
+  /** Nobody could install it where it was asked for: choose another place. */
+  'apps.NobodyCanApprove': { cause: 'user', presentation: 'inline', primary: FIX, alternatives: [] },
+  'apps.NoSurfaceChosen': { cause: 'user', presentation: 'inline', primary: FIX, alternatives: [] },
+  'apps.SurfaceNotDeclared': { cause: 'user', presentation: 'inline', primary: FIX, alternatives: [] },
+  /** Another approver answered first: the answer stands, there is nothing left to do. */
+  'apps.AlreadyAnswered': { cause: 'user', presentation: 'inline', primary: { kind: 'acknowledge', why: 'final-outcome' }, alternatives: [] },
   'apps.VersionNotNewer': { cause: 'user', presentation: 'inline', primary: { kind: 'acknowledge', why: 'final-outcome' }, alternatives: [] },
   'apps.Limit': { cause: 'policy', presentation: 'inline', primary: { kind: 'ask-admin', request: 'storage-quota' }, alternatives: [] },
   'apps.ServerFeatureUnavailable': { cause: 'environment', presentation: 'inline', primary: ASK_POLICY, alternatives: [] },
@@ -50,6 +56,10 @@ export const APPS_SURFACES = {
   'apps.ArtifactMismatch': { cause: 'ours', presentation: 'inline', primary: { kind: 'report-bug' }, alternatives: [] },
   'apps.InvalidManifest': { cause: 'ours', presentation: 'inline', primary: { kind: 'report-bug' }, alternatives: [] },
   'apps.NotRequested': { cause: 'ours', presentation: 'inline', primary: { kind: 'report-bug' }, alternatives: [] },
+  /** A review changed again within the kernel's 30 seconds: what was typed stays, to post later. */
+  'apps.review-too-soon': { cause: 'user', presentation: 'inline', primary: { kind: 'acknowledge', why: 'informational' }, alternatives: [] },
+  /** A review that was not posted or removed for any other reason: send it again. */
+  'apps.review-not-saved': { cause: 'environment', presentation: 'inline', primary: { kind: 'retry' }, alternatives: [] },
   /** A listing that could not be fetched or read: not the same as one refused (REL-1127 APP-AVAIL). */
   'apps.listing-unreachable': { cause: 'environment', presentation: 'inline', primary: { kind: 'retry-auto', policy: 'short', then: { kind: 'retry' } }, alternatives: [{ kind: 'navigate', to: 'apps-browse' }] },
 } as const satisfies { readonly [K in AppsFailureTag as `apps.${K}`]: DeclaredPlan } & Record<string, DeclaredPlan>;

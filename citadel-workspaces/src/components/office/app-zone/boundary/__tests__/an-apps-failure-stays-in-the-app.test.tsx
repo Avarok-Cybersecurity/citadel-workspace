@@ -33,7 +33,7 @@ function env(managesApps: AppZoneEnvironment['managesApps'], runtime: AppZoneRun
     listing: async () => ({ ok: true, value: KANBAN }),
     installs: async () => ({ ok: true, value: [INSTALL] }),
     setDisabledForMe: async (_i: string, d: boolean) => ({ ok: true, value: d }),
-    setPeerConsentForMe: ANSWER_TAKEN, install: NO_INSTALL,
+    surfaceChoices: async () => ({ ok: true, value: new Map() }), setPeerConsentForMe: ANSWER_TAKEN, install: NO_INSTALL,
     uninstall: async (id: string, purge: boolean) => { removed.push({ id, purge }); return { ok: true, value: id }; },
   };
   return {

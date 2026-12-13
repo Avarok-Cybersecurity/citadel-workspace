@@ -7,7 +7,7 @@
  * request and, where it names an app or an install, names ours (the secure-links-operations pattern). Answers are read strictly
  * (citadel-apps/wire/apps-answer.ts): one that is not exactly a known shape is a refusal.
  */
-import type { AppInstall, AppListing, AppsRefusal, AppsRequest, Capability, InstallScope, ListingOffer, PeerForMe } from 'citadel-workspace-client-ts';
+import type { AppInstall, AppListing, AppsRefusal, AppsRequest, AppSurface, Capability, InstallScope, ListingOffer, PeerForMe } from 'citadel-workspace-client-ts';
 import { readAppsAnswer, type AppsAnswer } from '@/lib/citadel-apps/wire/apps-answer';
 import { readManifestBytes, type ManifestReading } from '@/lib/citadel-apps/manifest/manifest-rules';
 import { debugLog } from '@/lib/debug-config';
@@ -139,10 +139,12 @@ export interface InstallChoice {
   /** The key the installer saw on the consent screen; the server installs only under it. */
   pinnedPublisherKey: string;
   injectRequirement: boolean;
+  /** The declared surfaces turned on; null when every one is (surfaces.ts `surfacesToSend`). */
+  surfaces: AppSurface[] | null;
 }
 
 export const installApp = (t: AppsTransport, c: InstallChoice): Promise<AppsResult<AppInstall>> =>
-  ask(t, { Install: { app_id: c.appId, version: c.version, listing: c.listing, scope: c.scope, granted: c.granted, pinned_publisher_key: c.pinnedPublisherKey, inject_requirement: c.injectRequirement } },
+  ask(t, { Install: { app_id: c.appId, version: c.version, listing: c.listing, scope: c.scope, granted: c.granted, pinned_publisher_key: c.pinnedPublisherKey, inject_requirement: c.injectRequirement, ...(c.surfaces === null ? {} : { surfaces: c.surfaces }) } },
     'installed', (a: Of<'installed'>) => a.install.app_id === c.appId && a.install.version === c.version, (a: Of<'installed'>) => a.install);
 
 /** `purgeStorage` has no default: the person removing the app says whether its data goes too. */

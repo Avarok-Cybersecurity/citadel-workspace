@@ -78,6 +78,7 @@ fn install_at(signed: &Signed, node: &str) -> AppsRequest {
         ],
         pinned_publisher_key: signed.key.clone(),
         inject_requirement: false,
+        surfaces: None,
     }
 }
 

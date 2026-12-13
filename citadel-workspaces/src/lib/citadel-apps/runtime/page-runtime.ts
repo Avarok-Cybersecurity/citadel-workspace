@@ -37,6 +37,7 @@ import { pageZoneWatchers } from './zone-watchers';
 import { pageOpenedFiles } from './page-opened-files';
 import { pageAppNotices } from '../app-notices';
 import { ownWrites, type OwnWrites, type OwnWritesChannel } from './own-store-writes';
+import { groupHoldAnnouncer, type GroupHoldAnnouncer } from './group-hold-announcer';
 
 const policy: HostPolicy = validateHostPolicy(STANDARD_HOST_POLICY);
 const verifier: ArtifactVerifierPort = pageArtifactVerifier(crypto.subtle, wasmAppSignatureCheck(loadWasmModule));
@@ -54,6 +55,9 @@ const agent: AgentLink = {
   listen: (handler: (message: unknown) => void): (() => void) => eventEmitter.on('websocket-message', handler),
   newRequestId: (): string => crypto.randomUUID(),
 };
+
+/** The page's topic-group holds, declared again to each new leader. */
+const groupHolds: GroupHoldAnnouncer = groupHoldAnnouncer(agent.send, (listener: () => void): (() => void) => eventEmitter.on('instance:leader-changed', listener));
 
 const log: LogPort = {
   LogWrite: ({ level, message }) => {
@@ -139,6 +143,7 @@ export const pageAppZoneRuntime: AppZoneRuntime = createAppZoneRuntime({
     presence: (cid: bigint): boolean | null => shownPresence(undefined, cid, p2pAutoConnectService.peerOnlineStatus(cid)),
     peerForMe,
     topicRecord: { group: markTopicGroup, request: markTopicRequest },
+    groupHolds,
     report: (what: string, detail: unknown): void => console.warn(what, detail),
     every: (ms: number, fire: () => void): (() => void) => {
       const id: ReturnType<typeof setInterval> = setInterval(fire, ms);

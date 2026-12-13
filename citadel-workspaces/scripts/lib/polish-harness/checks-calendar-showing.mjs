@@ -87,7 +87,7 @@ function addedAt(choice) {
   return async ({ page, url, viewport }) => {
     await page.setViewportSize(viewport);
     await page.goto(url(scenario));
-    await page.getByTestId('apps-tab-workspace').click();
+    await page.getByTestId('apps-tab-browse').click();
     await page.getByTestId('apps-listing-card').click();
     await page.getByTestId('apps-detail-install').click();
     await page.getByTestId('apps-scope-picker').waitFor({ state: 'visible' });
@@ -110,7 +110,7 @@ async function aChatIsOfferedOnlyFromAChat({ page, url, viewport }) {
   await page.setViewportSize(viewport);
   for (const [scenario, offered] of [['calendar-install-group', 'group_chat'], ['calendar-install-peer', 'peer_chat'], ['calendar-install-page', null]]) {
     await page.goto(url(scenario));
-    await page.getByTestId('apps-tab-workspace').click();
+    await page.getByTestId('apps-tab-browse').click();
     await page.getByTestId('apps-listing-card').click();
     await page.getByTestId('apps-detail-install').click();
     const first = await page.getByTestId('apps-scope-picker').locator('input[type="radio"]').first().getAttribute('data-testid');

@@ -18,7 +18,8 @@ import { ConfirmDialogProvider } from '@/components/shared/confirm-dialog';
 import { SECTION } from '@/components/layout/sidebar/SectionHeading';
 import { MemberListItems } from '@/components/layout/sidebar/MemberListItems';
 import { ConversationsSection } from '@/components/layout/sidebar/ConversationsSection';
-import { sidebarPeople } from '@/components/layout/sidebar/use-member-dedupe';
+import { membersToShow, sidebarPeople } from '@/components/layout/sidebar/use-member-dedupe';
+import { useIsMobile } from '@/hooks/use-mobile';
 import { createDefaultRoles } from '@/types/group';
 
 const NOOP = () => {};
@@ -75,7 +76,7 @@ function SidebarPeople() {
     chats: [chat(ALEJANDRO, 120, 900), chat(MOBILE, 0, 500), chat(ZED, 1, 700)],
     groups: [group('design-sync', 'Design sync', 2, 800)],
     currentUsername: ME, selfCid: 1n,
-  });
+  }, membersToShow(useIsMobile()));
   return <Sidebar people={people} noneAtAll={false} />;
 }
 
@@ -90,7 +91,7 @@ function SidebarPeopleNames() {
     chats: [chat(torres, 3, 900), chat(MOBILE, 0, 500), chat(ZED, 1, 700)],
     groups: [group('design-sync', 'Design sync', 2, 800)],
     currentUsername: ME, selfCid: 1n,
-  });
+  }, membersToShow(useIsMobile()));
   return <Sidebar people={people} noneAtAll={false} />;
 }
 
@@ -103,13 +104,13 @@ function SidebarPeopleVia() {
     contacts: [MOBILE, ZED], chats: [chat(MOBILE, 0, 500), chat(ZED, 1, 700)],
     groups: [group('design-sync', 'Design sync', 2, 800)],
     currentUsername: ME, selfCid: 1n,
-  });
+  }, membersToShow(useIsMobile()));
   return <Sidebar people={people} noneAtAll={false} />;
 }
 
 function SidebarPeopleForty() {
   const members = [member(ME, 'Thomas Braun', 'owner'), ...Array.from({ length: 39 }, (_, i) => member(`person${i}`, `Person ${i}`, 'member'))];
-  const people = sidebarPeople({ members, contacts: [], chats: [], groups: [], currentUsername: ME, selfCid: 1n });
+  const people = sidebarPeople({ members, contacts: [], chats: [], groups: [], currentUsername: ME, selfCid: 1n }, membersToShow(useIsMobile()));
   return <Sidebar people={people} noneAtAll />;
 }
 
@@ -117,7 +118,7 @@ function SidebarPeopleNone() {
   const people = sidebarPeople({
     members: [member(ME, 'Thomas Braun', 'owner'), member('thomas-mobile', MOBILE.displayName, 'member')],
     contacts: [MOBILE], chats: [], groups: [], currentUsername: ME, selfCid: 1n,
-  });
+  }, membersToShow(useIsMobile()));
   return <Sidebar people={people} noneAtAll />;
 }
 

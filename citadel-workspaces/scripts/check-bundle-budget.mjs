@@ -81,10 +81,10 @@ const DEFERRED_MODULES = [
   // Console capture for opt-in diagnostic logs: it runs while a workspace is open (TermsGate),
   // and does nothing until a consent answer allows uploads (lib/telemetry/console-capture).
   'src/lib/telemetry/console-capture/capture.ts',
-  // Citadel Apps: the marketplace, its consent screen and the manifest rules load when the Apps
-  // modal first opens or a page with an app zone renders (App.tsx's lazy AppsModalHost); boot
-  // keeps just the app-link capture and the menu item's open request.
-  'src/components/citadel-apps/marketplace/AppsModal.tsx',
+  // Citadel Apps: the App Store, its consent screen and the manifest rules load when the store page
+  // first opens (Office.tsx's lazy AppStorePage) or a page with an app zone renders; boot keeps
+  // just the app-link capture and the sidebar's open request.
+  'src/components/citadel-apps/store/AppStore.tsx',
   'src/components/citadel-apps/marketplace/ConsentPanel.tsx',
   'src/lib/citadel-apps/manifest/manifest-rules.ts',
   // The required-apps header is read when a document opens (Office), and an app link is judged

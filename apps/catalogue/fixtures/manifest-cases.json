@@ -871,8 +871,8 @@
    ]
   },
   {
-   "name": "a node tab from a self-only app",
-   "expect": "Scopes",
+   "name": "a tab from a self-only app, in the Scratchpad",
+   "expect": "ok",
    "set": [
     {
      "path": [
@@ -893,8 +893,8 @@
    ]
   },
   {
-   "name": "a node tab from an app for named members",
-   "expect": "Scopes",
+   "name": "a tab from an app for named members and themselves, in the Scratchpad",
+   "expect": "ok",
    "set": [
     {
      "path": [
@@ -949,6 +949,224 @@
      "value": [
       "node_tab",
       "node_tab"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "a tab from an app only for named members, which has nowhere to be a tab",
+   "expect": "Scopes",
+   "set": [
+    {
+     "path": [
+      "surfaces"
+     ],
+     "value": [
+      "node_tab"
+     ]
+    },
+    {
+     "path": [
+      "scopes"
+     ],
+     "value": [
+      "users"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "a tab from a chat app",
+   "expect": "ok",
+   "set": [
+    {
+     "path": [
+      "surfaces"
+     ],
+     "value": [
+      "node_tab"
+     ]
+    },
+    {
+     "path": [
+      "scopes"
+     ],
+     "value": [
+      "group_chat",
+      "peer_chat"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "a card in a chat",
+   "expect": "ok",
+   "set": [
+    {
+     "path": [
+      "surfaces"
+     ],
+     "value": [
+      "chat_card"
+     ]
+    },
+    {
+     "path": [
+      "scopes"
+     ],
+     "value": [
+      "peer_chat"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "a card in the Scratchpad",
+   "expect": "ok",
+   "set": [
+    {
+     "path": [
+      "surfaces"
+     ],
+     "value": [
+      "chat_card"
+     ]
+    },
+    {
+     "path": [
+      "scopes"
+     ],
+     "value": [
+      "self"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "a card in a chat from an app installed only at nodes",
+   "expect": "Scopes",
+   "set": [
+    {
+     "path": [
+      "surfaces"
+     ],
+     "value": [
+      "chat_card"
+     ]
+    },
+    {
+     "path": [
+      "scopes"
+     ],
+     "value": [
+      "workspace",
+      "node",
+      "node_tree"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "a side panel and a top bar control at a node",
+   "expect": "ok",
+   "set": [
+    {
+     "path": [
+      "surfaces"
+     ],
+     "value": [
+      "side_panel",
+      "top_bar"
+     ]
+    },
+    {
+     "path": [
+      "scopes"
+     ],
+     "value": [
+      "node"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "a side panel and a top bar control in a chat",
+   "expect": "ok",
+   "set": [
+    {
+     "path": [
+      "surfaces"
+     ],
+     "value": [
+      "side_panel",
+      "top_bar"
+     ]
+    },
+    {
+     "path": [
+      "scopes"
+     ],
+     "value": [
+      "group_chat"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "a side panel from an app only for named members",
+   "expect": "Scopes",
+   "set": [
+    {
+     "path": [
+      "surfaces"
+     ],
+     "value": [
+      "side_panel"
+     ]
+    },
+    {
+     "path": [
+      "scopes"
+     ],
+     "value": [
+      "users"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "a top bar control from an app only for named members",
+   "expect": "Scopes",
+   "set": [
+    {
+     "path": [
+      "surfaces"
+     ],
+     "value": [
+      "top_bar"
+     ]
+    },
+    {
+     "path": [
+      "scopes"
+     ],
+     "value": [
+      "users"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "a repeated side panel",
+   "expect": "Surfaces",
+   "set": [
+    {
+     "path": [
+      "surfaces"
+     ],
+     "value": [
+      "side_panel",
+      "side_panel"
      ]
     }
    ]

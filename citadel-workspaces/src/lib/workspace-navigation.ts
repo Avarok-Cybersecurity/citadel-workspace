@@ -75,6 +75,11 @@ export function buildWorkspacePath(existingParams?: URLSearchParams): string {
 /** The `section` value that shows the file manager in place of the workspace view. */
 export const FILE_MANAGER_SECTION = 'files' as const;
 
+/** The `section` value that shows the App Store in place of the workspace view. */
+export const APP_STORE_SECTION = 'apps' as const;
+
+export type WorkspaceSection = typeof FILE_MANAGER_SECTION | typeof APP_STORE_SECTION;
+
 /**
  * The query keys the file manager owns: whose storage (`peer_id`), which folder
  * (`path`), which item a link points at (`item`), who copied a peer link
@@ -95,7 +100,7 @@ export function leaveSection(params: URLSearchParams): void {
 }
 
 /** Show a section instead of the workspace view: the node and any conversation go. */
-export function enterSection(params: URLSearchParams, section: typeof FILE_MANAGER_SECTION): void {
+export function enterSection(params: URLSearchParams, section: WorkspaceSection): void {
   for (const key of WORKSPACE_VIEW_KEYS) params.delete(key);
   params.set('section', section);
 }

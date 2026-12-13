@@ -9,14 +9,14 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, screen, waitFor } from '@testing-library/react';
 import type { AppListing, AppsRequest } from 'citadel-workspace-client-ts';
-import { catalogueText, harness, openModal, viewerHolding, type Harness } from './marketplace-harness';
+import { catalogueText, harness, openStore, viewerHolding, type Harness, toBrowse } from './marketplace-harness';
 import { cap, listingOf } from '@/test/app-manifests';
 import { CONSENT_VISIBLE_MS } from '@/lib/citadel-apps/consent-gate';
 import { UNAVAILABLE_FOR_MANAGERS } from '@/lib/citadel-apps/refused-install';
 import { readAppsAnswer, type AppsAnswer } from '@/lib/citadel-apps/wire/apps-answer';
 import { recoveryPortsStore } from '@/lib/recovery-route/ports-store';
 import { recordingPorts, type PortCall } from '@/lib/recovery-route/__tests__/fake-ports';
-import { AppsModal } from '../AppsModal';
+import { AppStore } from '../../store/AppStore';
 
 const NOTES: AppListing = listingOf({ id: 'com.acme.notes', name: 'Notes', capabilities: [cap('canvas')] }, 'workspace');
 const MAY: ReadonlySet<string> = new Set(['AppInstall']);
@@ -30,9 +30,9 @@ beforeEach(() => {
 });
 afterEach(() => { recoveryPortsStore.set(null); vi.useRealTimers(); });
 
-async function refusedWith(h: Harness, answers: readonly unknown[], held: ReadonlySet<string> = MAY): Promise<ReturnType<typeof openModal>> {
-  const shown: ReturnType<typeof openModal> = openModal(h, viewerHolding(held));
-  fireEvent.mouseDown(screen.getByTestId('apps-tab-workspace'));
+async function refusedWith(h: Harness, answers: readonly unknown[], held: ReadonlySet<string> = MAY): Promise<ReturnType<typeof openStore>> {
+  const shown: ReturnType<typeof openStore> = openStore(h, viewerHolding(held));
+  toBrowse();
   fireEvent.click(await screen.findByTestId('apps-listing-card'));
   fireEvent.click(screen.getByTestId('apps-detail-install'));
   fireEvent.click(screen.getByTestId('apps-scope-self'));
@@ -54,7 +54,7 @@ const portArgs = (port: PortCall['port']): (readonly unknown[])[] => calls.filte
 describe('after a refused install', () => {
   it('a member told Unavailable asks the admins, with the app’s link, and is offered every app', async () => {
     const h: Harness = harness({ visible: [NOTES], permissions: new Set(MAY) }, catalogueText([]));
-    const shown: ReturnType<typeof openModal> = await refusedWith(h, [{ Refused: 'Unavailable' }]);
+    const shown: ReturnType<typeof openStore> = await refusedWith(h, [{ Refused: 'Unavailable' }]);
     expect(screen.getByTestId('recovery-apps.Unavailable').textContent).toContain('Notes was not installed. This app is not available to you.');
     expect(screen.queryByTestId('apps-install-failed-managers')).toBeNull();
     expect(controls()).toEqual(['recovery-control-ask-admin', 'recovery-control-navigate']);
@@ -66,9 +66,9 @@ describe('after a refused install', () => {
     expect(about).toContain('This app is not available to you.');
     fireEvent.click(screen.getByTestId('recovery-control-navigate'));
     expect(portArgs('navigate')).toEqual([['apps-browse']]);
-    // What the port does (apps-modal-store): the open modal is asked again to show every app.
-    shown.rerender(<AppsModal open onOpenChange={() => {}} request={{ kind: 'browse' }} deps={h.deps} viewer={viewerHolding(MAY)} />);
-    await screen.findByTestId('apps-tab-global');
+    // What the port does (app-store-request): the open modal is asked again to show every app.
+    shown.rerender(<AppStore request={{ kind: 'browse' }} deps={h.deps} viewer={viewerHolding(MAY)} onLeave={(): void => undefined} />);
+    await screen.findByTestId('apps-tab-featured');
     expect(screen.queryByTestId('apps-install-failed')).toBeNull();
   });
 

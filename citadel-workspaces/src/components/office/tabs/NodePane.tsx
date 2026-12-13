@@ -9,13 +9,20 @@ import { deviceTabMemory } from '@/lib/chat/tab-memory/tab-memory-device';
 import type { TabMemoryPort } from '@/lib/chat/tab-memory/tab-memory-store';
 import { useWorkspace } from '@/contexts/WorkspaceContext';
 import WorkspaceService from '@/lib/workspace-service';
-import { openAppsModal, type AppsModalRequest } from '@/lib/citadel-apps/apps-modal-store';
+import { openAppStore, type AppStoreRequest } from '@/lib/citadel-apps/app-store-request';
 import { appIdsOf, ownTabsSource } from '@/lib/node-tabs/tab-list';
 import type { DomainNode } from '@/components/layout/sidebar/tree-node-types';
 import { AppZonePage } from '../app-zone/AppZonePage';
 import { AppZoneContext } from '../app-zone/app-zone-environment';
 import type { InstallsHere } from '@/lib/node-tabs/installed-tabs';
 import { useInstallsHere } from './use-installs-here';
+import type { AppInstall } from 'citadel-workspace-client-ts';
+import { covers } from '@/lib/citadel-apps/install-covers';
+import type { PlacedApp } from '@/lib/citadel-apps/place-surfaces';
+import type { SurfaceChoices } from '@/lib/workspace-service/apps-surface-operations';
+import { usePlaceSurfaces, type PlaceSurfaces } from '@/components/citadel-apps/surfaces/use-place-surfaces';
+import { PlaceWithPanel } from '@/components/citadel-apps/surfaces/PlaceWithPanel';
+import { TopBarApps } from '@/components/citadel-apps/surfaces/TopBarApps';
 import { pageZoneRuntime } from '../app-zone/lazy-runtime';
 import { AppTabPane } from '../app-zone/AppTabPane';
 import type { ChatSurface } from '../chat-surface';
@@ -39,7 +46,7 @@ interface NodePaneProps {
 }
 
 /** What "+" opens: the apps that can be a tab here, each added through this pane's own write. */
-export function addTabRequest(nodeId: string, model: NodeTabsModel): AppsModalRequest {
+export function addTabRequest(nodeId: string, model: NodeTabsModel): AppStoreRequest {
   return { kind: 'tab', target: { nodeId, tabs: appIdsOf(model.list), add: (appId: string): Promise<boolean> => model.change({ kind: 'add', appId }) } };
 }
 
@@ -74,8 +81,9 @@ function NodePaneBody({ nodeId, node, chat, contentView, roomName, reader, reade
     writer: WRITER,
     memory,
   });
-  if (!showsTabRow(model)) return <>{contentView}</>;
-  return (
+  const reaching: readonly AppInstall[] = here.kind === 'known' ? here.installs.filter((i: AppInstall): boolean => covers(i.scope, here.me, here.nodeId, here.ancestors)) : NO_INSTALLS;
+  const surfaces: PlaceSurfaces = usePlaceSurfaces(reaching, here.kind === 'known' ? here.chosen : NO_CHOICES);
+  const body: ReactNode = !showsTabRow(model) ? contentView : (
     <NodeTabs
       model={model}
       contentView={contentView}
@@ -87,7 +95,16 @@ function NodePaneBody({ nodeId, node, chat, contentView, roomName, reader, reade
       currentUserCid={readerCid}
       rules={node?.rules ? node.rules : null}
       appPanel={(appId: string): ReactNode => <AppTabPane appId={appId} tabId={appId} />}
-      onAdd={model.canConfigure ? (): void => openAppsModal(addTabRequest(nodeId, model)) : null}
+      onAdd={model.canConfigure ? (): void => openAppStore(addTabRequest(nodeId, model)) : null}
     />
   );
+  return (
+    <>
+      <TopBarApps surfaces={surfaces} />
+      <PlaceWithPanel surfaces={surfaces} renderApp={(app: PlacedApp): ReactNode => <AppTabPane appId={app.manifest.id} tabId={`panel:${app.manifest.id}`} />}>{body}</PlaceWithPanel>
+    </>
+  );
 }
+
+const NO_INSTALLS: readonly AppInstall[] = [];
+const NO_CHOICES: SurfaceChoices = new Map();

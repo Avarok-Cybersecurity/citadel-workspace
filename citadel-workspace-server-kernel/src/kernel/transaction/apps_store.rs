@@ -79,6 +79,8 @@ impl<R: Ratchet + Send + Sync + 'static> BackendTransactionManager<R> {
         let scope = key_of(install)?;
         self.backend_delete(&install_key(&install.id)).await?;
         self.backend_delete(&pending_key(&install.id)).await?;
+        self.backend_delete(&super::apps_surface_store::surfaces_key(&install.id))
+            .await?;
         let mut ids = self.app_install_ids_at(&scope).await?;
         if ids.remove(&install.id) {
             if ids.is_empty() {

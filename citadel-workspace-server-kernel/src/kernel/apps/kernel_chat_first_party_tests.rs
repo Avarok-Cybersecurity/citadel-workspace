@@ -58,6 +58,7 @@ pub(crate) async fn add(kernel: &Kernel, who: &str, seed: u8, scope: InstallScop
         granted: granted(),
         pinned_publisher_key: key.public_key_hex(),
         inject_requirement: false,
+        surfaces: None,
     };
     ask(kernel, who, request).await
 }

@@ -15,7 +15,7 @@ import { AppZoneContext, type AppZoneEnvironment, type AppZoneRuntime } from '@/
 import { pageZoneRuntime } from '@/components/office/app-zone/lazy-runtime';
 import { useGlueBinding, type GlueBinding } from '@/components/office/app-zone/use-glue-binding';
 import { useZoneFacts } from '@/components/office/app-zone/use-zone-facts';
-import { openAppsModal } from '@/lib/citadel-apps/apps-modal-store';
+import { openAppStore } from '@/lib/citadel-apps/app-store-request';
 import type { ListedApp } from '@/lib/citadel-apps/listing-model';
 import { chatCalendarChoice } from '@/lib/calendar/chat-install';
 import type { AppInstall } from 'citadel-workspace-client-ts';
@@ -80,7 +80,7 @@ function NotAdded({ chat, app, me, install, onAdded }: { chat: ChatPlace; app: L
       {state.kind === 'refused' && (
         <div className="flex flex-col items-start gap-2">
           <RecoveryNotice recovery={recovery('calendar.chat-not-added', { retry: async (): Promise<void> => add() })} message={state.why} />
-          <Button variant="outline" className="h-[44px] rounded-xl" onClick={(): void => openAppsModal({ kind: 'chat', chat })}>Open apps</Button>
+          <Button variant="outline" className="h-[44px] rounded-xl" onClick={(): void => openAppStore({ kind: 'chat', chat })}>Open apps</Button>
         </div>
       )}
     </div>

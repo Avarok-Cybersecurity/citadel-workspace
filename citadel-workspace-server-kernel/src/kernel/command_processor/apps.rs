@@ -19,7 +19,8 @@
 //!   (`apps_ihttp_end`) ends what an instance served when its app closed.
 //! - A member's agent: `HostNetGrant` (`apps_host_net_grant`) says what an install may reach
 //!   from the member's machine, so the agent does not take the page's word for it.
-//! - `RequestInstall` is copy-link only in this release.
+//! - `RequestInstall` is copy-link only; `AskToInstall` and the reviews (`apps_social`) ask and
+//!   answer inside the workspace.
 
 use super::apps_call::call;
 use super::apps_group_chat::set_group_chat_member;
@@ -33,6 +34,8 @@ use super::apps_member::{fetch_artifact, get_release, list_audit, list_installs,
 use super::apps_notice::notice_for;
 use super::apps_peer::{authorize, set_blocked, set_consent};
 use super::apps_peer_topic::topic_group;
+use super::apps_social::respond as social;
+use super::apps_surfaces::list_surface_choices;
 use super::apps_update::{consent, update};
 use super::apps_upload::upload_chunk;
 use super::telemetry::now_ms;
@@ -106,8 +109,8 @@ pub(super) struct Caller<'a> {
     pub now: u64,
 }
 
-/// One apps request, answered; when the answer changed what the workspace's other members hold,
-/// they are told so (apps_notice.rs).
+/// One apps request, answered; when the answer changed what the workspace's sessions hold, every
+/// one of them is told so, the asker's too (apps_notice.rs).
 pub(super) async fn process<R: Ratchet + Send + Sync + 'static>(
     kernel: &AsyncWorkspaceServerKernel<R>,
     actor_user_id: &str,
@@ -119,7 +122,7 @@ pub(super) async fn process<R: Ratchet + Send + Sync + 'static>(
         if let Some(notice) = notice_for(response) {
             kernel.broadcast_to_workspace(
                 WorkspaceProtocolResponse::Apps(notice),
-                requester_cid,
+                None,
                 crate::WORKSPACE_ROOT_ID.to_string(),
             );
         }
@@ -142,6 +145,7 @@ async fn respond<R: Ratchet + Send + Sync + 'static>(
         AppsRequest::ListCatalogue => list_catalogue(kernel, &caller).await,
         AppsRequest::GetListing { app_id } => get_listing(kernel, &caller, app_id).await,
         AppsRequest::ListInstalls => list_installs(kernel, &caller).await,
+        AppsRequest::ListSurfaceChoices => list_surface_choices(kernel, &caller).await,
         AppsRequest::Publish {
             manifest_bytes,
             signature,
@@ -201,6 +205,13 @@ async fn respond<R: Ratchet + Send + Sync + 'static>(
         }
         AppsRequest::ListAudit { before_ms } => list_audit(kernel, &caller, *before_ms).await,
         AppsRequest::RequestInstall { .. } => refuse(AppsRefusal::InstallRequestsNotOffered),
+        AppsRequest::AskToInstall { .. }
+        | AppsRequest::ListInstallAsks
+        | AppsRequest::AnswerInstallAsk { .. }
+        | AppsRequest::RateApp { .. }
+        | AppsRequest::ListReviews { .. }
+        | AppsRequest::RemoveReview { .. }
+        | AppsRequest::ListRatings => social(kernel, &caller, request).await,
         AppsRequest::Call {
             install_id,
             call: bytes,

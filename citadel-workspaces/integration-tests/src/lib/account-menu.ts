@@ -73,21 +73,24 @@ export async function describeAccountMenu(page: Page): Promise<string> {
 export async function pressAccountMenuItem(page: Page, testId: string): Promise<void> {
   const item: Locator = page.getByTestId(testId);
 
+  // The click is inside the retry too. The churn that closes the menu also re-renders an open one,
+  // and a click that waited 30s on an item detached on every attempt failed apps-compute-pool's
+  // third Settings visit from a second window (#433, batch 2/4). Each attempt reopens the menu if
+  // it closed and gives the click a few seconds; a menu that never offers the item still fails,
+  // and says why, as below.
   try {
     await expect(async () => {
-      await page.getByTestId('user-avatar-button').click({ force: true });
+      if (!(await item.isVisible())) await page.getByTestId('user-avatar-button').click({ force: true });
       await expect(item).toBeVisible({ timeout: 3_000 });
+      // In the viewport, not merely visible: `toBeVisible` is satisfied by a popper that has been
+      // rendered but not yet positioned, which is the state the forced click used to fail on.
+      await expect(item).toBeInViewport({ timeout: 3_000 });
+      await item.click({ timeout: 5_000 });
     }).toPass({ timeout: 60_000 });
   } catch (error) {
     throw new Error(
-      `the account menu never offered "${testId}". ${await describeAccountMenu(page)}\n` +
+      `the account menu never let us press "${testId}". ${await describeAccountMenu(page)}\n` +
         `(original: ${error instanceof Error ? error.message.split('\n')[0] : String(error)})`,
     );
   }
-
-  // In the viewport, not merely visible: `toBeVisible` is satisfied by a popper
-  // that has been rendered but not yet positioned, which is the state the
-  // forced click used to fail on.
-  await expect(item).toBeInViewport({ timeout: 10_000 });
-  await item.click();
 }

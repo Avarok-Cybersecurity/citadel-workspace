@@ -33,7 +33,7 @@ pub(super) async fn is_manager<R: Ratchet + Send + Sync + 'static>(
 }
 
 /// What the caller's views say about whether these installs reach them.
-async fn facts_for<R: Ratchet + Send + Sync + 'static>(
+pub(super) async fn facts_for<R: Ratchet + Send + Sync + 'static>(
     kernel: &AsyncWorkspaceServerKernel<R>,
     caller: &Caller<'_>,
     installs: &[AppInstall],
@@ -45,7 +45,7 @@ async fn facts_for<R: Ratchet + Send + Sync + 'static>(
     gather(kernel, &[caller.user.to_string()], &needed).await
 }
 
-fn concerns(install: &AppInstall, caller: &Caller<'_>, facts: &GatheredFacts) -> bool {
+pub(super) fn concerns(install: &AppInstall, caller: &Caller<'_>, facts: &GatheredFacts) -> bool {
     install.installed_by == caller.user || scope_reaches(&install.scope, caller.user, facts)
 }
 
@@ -68,18 +68,30 @@ pub(super) async fn visible_install<R: Ratchet + Send + Sync + 'static>(
     }
 }
 
+/// The installs `ListInstalls` answers with: those that concern the caller, or all to a manager.
+pub(super) async fn installs_for<R: Ratchet + Send + Sync + 'static>(
+    kernel: &AsyncWorkspaceServerKernel<R>,
+    caller: &Caller<'_>,
+) -> Result<Vec<AppInstall>, NetworkError> {
+    let manager = is_manager(kernel, caller).await?;
+    let all = kernel
+        .domain_operations
+        .backend_tx_manager
+        .all_app_installs()
+        .await?;
+    let facts = facts_for(kernel, caller, &all).await?;
+    Ok(all
+        .into_iter()
+        .filter(|install| manager || concerns(install, caller, &facts))
+        .collect())
+}
+
 pub(super) async fn list_installs<R: Ratchet + Send + Sync + 'static>(
     kernel: &AsyncWorkspaceServerKernel<R>,
     caller: &Caller<'_>,
 ) -> Answer {
     let backend = &kernel.domain_operations.backend_tx_manager;
-    let manager = is_manager(kernel, caller).await?;
-    let all = backend.all_app_installs().await?;
-    let facts = facts_for(kernel, caller, &all).await?;
-    let installs: Vec<AppInstall> = all
-        .into_iter()
-        .filter(|install| manager || concerns(install, caller, &facts))
-        .collect();
+    let installs = installs_for(kernel, caller).await?;
     let mine = backend.user_apps(caller.user).await?;
     let disabled_for_me = installs
         .iter()

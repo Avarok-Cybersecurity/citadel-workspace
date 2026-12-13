@@ -8,7 +8,7 @@
 import { describe, expect, it } from 'vitest';
 import { cleanup, fireEvent, renderHook, screen, waitFor, type RenderHookResult } from '@testing-library/react';
 import type { AppInstall, AppListing, AppsRequest } from 'citadel-workspace-client-ts';
-import { catalogueText, harness, openModal, viewerHolding, type Harness } from './marketplace-harness';
+import { catalogueText, harness, openStore, viewerHolding, type Harness } from './marketplace-harness';
 import { installOf, listingOf } from '@/test/app-manifests';
 import { adoptPeerForMe } from '@/lib/citadel-apps/peer-for-me';
 import { usePeerAnswering } from '@/lib/citadel-apps/peer-answering';
@@ -20,7 +20,7 @@ async function installed(install: AppInstall): Promise<Harness> {
   cleanup();
   adoptPeerForMe([]);
   const h: Harness = harness({ visible: [POOL], installs: [install] }, catalogueText([]));
-  openModal(h, viewerHolding(new Set()));
+  openStore(h, viewerHolding(new Set()));
   fireEvent.mouseDown(screen.getByTestId('apps-tab-installed'));
   await screen.findByTestId('apps-installed-row');
   return h;

@@ -1,5 +1,5 @@
 
-import { useEffect, useRef, type MutableRefObject, type RefObject } from "react";
+import { lazy, Suspense, useEffect, useRef, type LazyExoticComponent, type MutableRefObject, type RefObject } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { WorkspaceView } from "./workspace/WorkspaceView";
 import { FileManagerContent } from "./file-manager/FileManagerContent";
@@ -10,6 +10,10 @@ import type { DomainNode } from '@/components/layout/sidebar/tree-node-types';
 import { useIsMobile } from '@/hooks/use-mobile';
 import { useMotionTier } from '@/hooks/use-motion-tier';
 import { usePageEntrance } from '@/hooks/use-page-entrance';
+import { APP_STORE_SECTION, FILE_MANAGER_SECTION } from '@/lib/workspace-navigation';
+
+/** The App Store, off the landing page's critical path (check-bundle-budget.mjs). */
+const AppStorePage: LazyExoticComponent<() => JSX.Element | null> = lazy(() => import('./citadel-apps/store/AppStorePage'));
 
 export const Office: () => JSX.Element = (): JSX.Element => {
   const location: ReturnType<typeof useLocation> = useLocation();
@@ -20,7 +24,7 @@ export const Office: () => JSX.Element = (): JSX.Element => {
   const { state } = useWorkspace();
   // The node page enters from the side the move went (down from the right, up from the left).
   const page: RefObject<HTMLDivElement> = useRef<HTMLDivElement>(null);
-  usePageEntrance(page, section === "files" ? null : nodeId, state.nodes, useMotionTier(), useIsMobile());
+  usePageEntrance(page, section === FILE_MANAGER_SECTION || section === APP_STORE_SECTION ? null : nodeId, state.nodes, useMotionTier(), useIsMobile());
 
   // Track if we've already navigated to prevent loops
   const hasNavigatedToDefault: MutableRefObject<boolean> = useRef(false);
@@ -49,8 +53,11 @@ export const Office: () => JSX.Element = (): JSX.Element => {
   }, [nodeId]);
 
   // If files section is selected, show file manager
-  if (section === "files") {
+  if (section === FILE_MANAGER_SECTION) {
     return <FileManagerContent />;
+  }
+  if (section === APP_STORE_SECTION) {
+    return <Suspense fallback={null}><AppStorePage /></Suspense>;
   }
 
   // For all other sections, show the integrated workspace view

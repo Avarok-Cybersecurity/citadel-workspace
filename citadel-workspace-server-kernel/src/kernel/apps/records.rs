@@ -32,7 +32,7 @@ use citadel_workspace_types::apps::AppAudience;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 
-const PREFIX: &str = "citadel_workspace.apps.";
+pub(crate) const PREFIX: &str = "citadel_workspace.apps.";
 
 pub(crate) const SCOPES_KEY: &str = "citadel_workspace.apps.scopes";
 pub(crate) const REGISTRY_INDEX_KEY: &str = "citadel_workspace.apps.registry_index";

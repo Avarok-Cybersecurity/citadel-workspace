@@ -205,6 +205,7 @@ export function GroupChatPage(): JSX.Element {
             readerName={reader.displayName}
             readerCid={selfCid(tab, connectionInfo)}
             sendRestriction={groupRestriction(listedAsMember, myRole !== undefined, can('sendMessages'))}
+            apps={{ kind: 'chat', chat: { kind: 'group_chat', groupId: group.id, members: group.members.map((m: GroupMember) => m.username) } }}
           />
         </div>
       )}

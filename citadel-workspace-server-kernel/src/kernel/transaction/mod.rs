@@ -19,7 +19,9 @@ use std::sync::Arc;
 mod accounts;
 mod apps_artifact_store;
 mod apps_kv_store;
+pub(crate) mod apps_social_store;
 pub(crate) mod apps_store;
+pub(crate) mod apps_surface_store;
 pub mod backend_ops_simple;
 pub(crate) mod chat_attachments_store;
 #[cfg(test)]
