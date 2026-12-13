@@ -120,9 +120,29 @@ lease, so if the agent dies the browser continues from current credentials. A wr
 the agent between two mirrors is lost if the agent dies before the next one; the interval
 bounds that loss.
 
-**The agent dies.** Mirrors fail. Once the mirrored lease has expired, the page closes the
-standby and starts the in-page agent as active: it takes the lease (a newer generation) and signs in
-every kept session from the mirrored resume credentials. No password.
+**The agent dies.** Mirrors fail, and the page's client looks for an agent again. A page that
+has evidence of an installed agent on this machine does not take over by itself; it asks the
+person (citadel-workspaces `installed-agent-evidence.ts`). The evidence is either of:
+- the browser holds certificate hashes an installed agent announced (`loopback-wt/hash-store.ts`):
+  every page that reached it over WebTransport;
+- the browser's store names the installed agent as the last writer (its lease holder): every page
+  that handed over or mirrored, over either transport.
+
+The reason: an installed agent this page merely cannot reach (a stale hash, the browser's
+local-network permission unanswered or refused, an agent that hung) is still signed in, and its own
+reconnect takes each account back within a second, so a takeover in the browser cannot hold. The
+page then shows the connection dialog's menu-bar-recovery state (`InstalledAgentUnreachableError`,
+`installedAgentRecovery`): start the installed agent from the menu bar, or use the browser.
+
+Only when the person chooses the browser (`recoverAgent.useBrowser`; remembered until the page reloads,
+`personChoseTheBrowser`), or where there is no evidence at all, does the in-page agent start as
+active. Once the mirrored lease has expired it takes the lease (a newer generation) and signs in
+every kept session from the mirrored resume credentials. No password. A page that holds the
+lease for the installed agent (`installedWriter`) releases it first.
+
+The e2e drive this step directly (`window.e2e.takeOver()` after the lease lapses), as the
+person's choice would; the decision itself is unit-tested, one row per case
+(`installed-agent-evidence.test.ts`).
 
 **After the last copy.** An agent that dies may have sent and received messages after the last
 mirror. The other agent's queues are then behind: their next ids are ones the peer has already
@@ -145,6 +165,10 @@ leaves neither a gap, a double nor another order.
 queues included, so an import puts back the rows only the importing agent had, after those that
 came (kernel/handover/unsent.rs). They are set aside before the record is taken, so an agent stopped
 midway still has them when the hand-over is made again. A standby does not: its rows are copies.
+The frames that wait for a window (`agent:window_inbox:*`, conversations/window_inbox.rs) are kept
+the same way (kernel/handover/inbox_kept.rs): the ones the record lacks go back beside its own, under
+numbers its index has not used, in arrival order and within the inbox's limits. One the other agent
+already handed to a window is handed again; nothing in the record tells it from one it never had.
 
 **The giver stops.** Once an agent gave its accounts away it stops their queues before it answers,
 so nothing is taken in or acknowledged by a store that has already been copied
@@ -208,6 +232,14 @@ an export includes it only when asked (`with_page_values`, absent from an older 
 leaves it out of an import into an installed agent whose greeting does not say `takes_page_values`;
 those values then stay in the browser. Proof: `standby_page_values_tests.rs` (over real stores),
 `typescript-client handover-page-values.test.ts`.
+
+**Not carried: why an account was signed out.** When a server refuses a session (or a resume
+credential expires), the agent that saw it records the reason (kernel/reconnect/signed_out.rs) and
+`GetSessions.signed_out` reports it, so the page can say "signed out by the server". That store is
+in memory, and only the outcome travels: the kept session's removal. After a switch, the other
+agent lists the account as not signed in, with no reason. Carrying it needs the entry persisted
+(the standby has no kernel to hold it in memory), a record kind with its own capability flag, and
+a rule for clearing it on the other side when the account signs in again.
 
 **Files.** Received files and the objects held for peers do not travel with the account records;
 they follow once the accounts have moved, by one request, `KeptFiles` (kernel/kept_files,
@@ -288,6 +320,10 @@ browser's conversations follow, by one request, `KeptMessages` (kernel/kept_mess
   server that names its browser URL; the page mirrors into a standby; the agent stops; the
   browser signs in at the advertised URL with no password and messages. Against a server that
   names none, the browser refuses with `NoWebEndpoint` within the bound.
+- The three above again with the page reaching the installed agent over WebTransport alone
+  (`E2E_INSTALLED_TRANSPORT=webtransport`, ci.sh `*-wt-*`): the agent serves no WebSocket, and
+  the page pins it by its menu-bar link and then the hashes it announces (e2e/page-installed.js),
+  in Chromium and WebKit.
 - E2E, files (`e2e/files-handover.mjs`): files of one name received on both sides of a stop, a
   large one, an empty one, and objects a peer stored on both sides; all with the agent after it
   returns, none left in the browser. Unit: the same round over two real stores, moves cut short

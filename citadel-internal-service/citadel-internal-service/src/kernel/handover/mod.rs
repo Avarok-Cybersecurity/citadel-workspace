@@ -11,6 +11,7 @@
 
 mod history_port;
 mod hosting;
+mod inbox_kept;
 mod kernel_side;
 mod lease;
 mod manifest;
