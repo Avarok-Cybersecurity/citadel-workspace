@@ -193,6 +193,14 @@ where
         }
     }
 
+    // A sign-in window may consent, withdraw itself or sign out (kernel/sign_in/window.rs).
+    if let Some(cid) = command.session_cid() {
+        if crate::kernel::sign_in::window::refuses(&command) && this.is_sign_in_window(cid) {
+            log::warn!(target: "citadel", "Refusing a request for sign-in window session {cid} from connection {uuid}");
+            return refusal_response(&command, uuid, crate::kernel::sign_in::window::WINDOW_ONLY);
+        }
+    }
+
     // Internal HTTP leaves only through `IhttpSend`, which checks the frame and the peer.
     if apps_ihttp::smuggles_internal_http(&command) {
         log::warn!(target: "citadel", "Refusing an internal-HTTP envelope sent as a plain message from connection {uuid}");

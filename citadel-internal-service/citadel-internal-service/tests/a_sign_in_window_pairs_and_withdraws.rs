@@ -9,6 +9,8 @@
 //!   Control: skip `own_throwaway_root` in enrol.rs → its sign-in is refused (no RE-VFS key).
 //!   Control: skip the `withdraw_this_device` call in `withdraw_own` → the window signs in again.
 //!   Control: let any standing through `may_withdraw` → the server's refusal, not the agent's.
+//! - Signed in, the window may change nothing of the account (kernel/sign_in/window.rs).
+//!   Control: drop the sign-in-window gate in `handle_request` → the revoke handler answers.
 
 use crate::identity;
 use crate::pairing;
@@ -121,6 +123,13 @@ async fn a_sign_in_window_is_no_device_and_withdraws_itself() -> Result<(), Box<
     window.cid = signed_in(&mut window.stream, request_id).await??.cid;
     assert_eq!(window.cid, alice.cid, "signed in, with no password");
     assert_eq!(standing(&mut window).await?, DeviceRole::SignInWindow);
+    let revoke = InternalServiceRequest::RevokeAccountDevice {
+        request_id: Uuid::new_v4(),
+        cid: window.cid,
+        device_id_hex: grant.device_id_hex.clone(),
+    };
+    let refused = ask(&mut window.sink, &mut window.stream, revoke, |_| None::<()>).await?;
+    assert!(refused.unwrap_err().contains("sign-in window for one app"));
 
     let left = ask(
         &mut window.sink,
