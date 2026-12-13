@@ -1,9 +1,11 @@
 ---
-before: 379.32
-after: 383.23
+before: 376.56
+after: 383.85
 ---
-Agent 0.15.23, measured as one build of the release branch (383.13); "before" is master's recorded
-size (baseline.md and the twelve entries, without the drift).
+Agent 0.15.23, both sizes measured on this machine: master at 57d1ce0d6 (376.56) and the release
+branch merged with it (383.75). The growth is this release's, +7.2 KB: the branch base b0c42420d
+measured 376.07 and the branch 383.13 before the merge. An earlier version of this entry took
+"before" from the recorded sizes (379.32) rather than a build of master and so understated it.
 
 The page reaches the installed agent over loopback WebTransport, pinned by certificate hash, before
 it can draw anything that needs the agent: the transport and its frames
@@ -23,4 +25,4 @@ later (lazy-connection-problem.ts).
 The first screen waits for its accounts before it draws them, so no button moves under a tap
 (first-screen-settle.ts, FirstScreenPending.tsx): it is the landing page itself.
 
-383.23 leaves ~100 B for the rebuild drift noted at 354.1 in baseline.md.
+383.85 leaves ~100 B for the rebuild drift noted at 354.1 in baseline.md.
