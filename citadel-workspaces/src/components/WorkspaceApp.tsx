@@ -3,7 +3,7 @@ import { WorkspaceEventHandler } from './WorkspaceEventHandler';
 import { ErrorDisplay } from './ui/error-display';
 import { ProtocolWarning } from './ui/protocol-warning';
 import { ConnectionRetryModal } from './ConnectionRetryModal';
-import { retryDialogOpen } from './connection-retry-types';
+import { permissionDialogOpen, retryDialogOpen } from './connection-retry-types';
 import { installedAgentRecovery, type RecoveryState } from '@/lib/mobile-onboarding/installed-agent-recovery';
 import { PermissionsProvider } from '@/contexts/PermissionsContext';
 import { websocketService } from '@/lib/websocket-service';
@@ -15,10 +15,11 @@ import { useUnreadBrowserStore } from '@/hooks/use-unread-browser-store';
 import { debugLog } from '@/lib/debug-config';
 import { useAgentRequired } from '@/lib/onboarding/agent-optional';
 import { useAgentRestarting } from '@/hooks/use-agent-restarting';
-import { useLoopbackAccess } from '@/hooks/use-loopback-access';
-import { pageLoopbackDials, type LoopbackAccess } from '@/lib/loopback-permission';
+import { useLoopbackState, type LoopbackState } from './connection/use-loopback-state';
+import { LazyConnectionProblem } from './connection/lazy-connection-problem';
 
 const reloadPage = (): void => window.location.reload();
+const ignoreGrant = (): void => undefined;
 
 /**
  * WorkspaceApp is the main container component that provides:
@@ -45,9 +46,13 @@ export const WorkspaceApp: React.FC<{ children: React.ReactNode }> = ({ children
   const agentRequired: boolean = useAgentRequired();
   // Nor in the first moments of a loss, which the banner says quietly (lib/reconnect/agent-restart.ts).
   const restarting: boolean = useAgentRestarting();
-  // Nor over the notice explaining Chrome's local-network prompt, for a known agent the page could not reach.
+  // Nor while the pill says to choose Allow, for a known agent the page could not reach.
   const recovery: RecoveryState = React.useSyncExternalStore(installedAgentRecovery.subscribe, installedAgentRecovery.get);
-  const loopback: LoopbackAccess = useLoopbackAccess(navigator.permissions, pageLoopbackDials, reloadPage);
+  // The pill acts on a grant (AgentConnectionPill.tsx); this reading only decides the dialogs.
+  const { access: loopback, askable }: LoopbackState = useLoopbackState(navigator, ignoreGrant);
+  const retryOpen: boolean = retryDialogOpen({ failed: showConnectionRetry, online: isOnline, agentRequired, restarting, browserStoreUnread, installedAgentRecovery: recovery, loopback });
+  const [deniedPutAway, setDeniedPutAway] = React.useState<boolean>(false);
+  const deniedOpen: boolean = permissionDialogOpen({ retryDialogOpen: retryOpen, online: isOnline, agentRequired, loopback, askable, dismissed: deniedPutAway });
 
   // The translator from group responses to group:* events, started when the
   // workspace mounts. It used to be called ONLY inside the retry modal's
@@ -76,7 +81,7 @@ export const WorkspaceApp: React.FC<{ children: React.ReactNode }> = ({ children
             untouched, so when connectivity returns the dialog reappears if the
             connection genuinely has not come back. */}
         <ConnectionRetryModal
-          isOpen={retryDialogOpen({ failed: showConnectionRetry, online: isOnline, agentRequired, restarting, browserStoreUnread, installedAgentRecovery: recovery, loopback })}
+          isOpen={retryOpen}
           onClose={() => setShowConnectionRetry(false)}
           navigatorRef={navigator}
           errorMessage={connectionError || undefined}
@@ -104,6 +109,14 @@ export const WorkspaceApp: React.FC<{ children: React.ReactNode }> = ({ children
             await websocketService.init();
           }}
         />
+        {/* Unasked, once per page: Chrome refused local-network access where the installed agent
+            would be used. No retries run behind it (the page works on the in-page agent); its
+            one action, and "try again", is a reload. */}
+        {deniedOpen && (
+          <React.Suspense fallback={null}>
+            <LazyConnectionProblem onClose={() => setDeniedPutAway(true)} navigatorRef={navigator} failure={null} busy={false} retry={reloadPage} />
+          </React.Suspense>
+        )}
       </WorkspaceEventHandler>
     </PermissionsProvider>
   );

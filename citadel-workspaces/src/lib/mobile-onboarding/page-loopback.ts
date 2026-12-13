@@ -2,7 +2,7 @@
  * This page's dials of the installed agent, read from the browser (SBIO: the decisions are in
  * transport-candidates.ts, page-candidates.ts, wt-probe.ts and loopback-probe.ts). Also remembers
  * which installed-agent candidate answered, so a handover opens where the agent was found, and the
- * page's endpoints, for the permission notice's dial (LoopbackPermissionNotice.tsx).
+ * page's endpoints, for the dial the agent pill makes (connection/ask-the-installed-agent.ts).
  */
 import { traceConnectionChange } from '@/lib/bug-report/connection-trace';
 import type { AgentTransportConfig } from 'citadel-internal-service-wasm-client';

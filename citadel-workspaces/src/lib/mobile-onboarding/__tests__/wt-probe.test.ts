@@ -29,7 +29,7 @@ const hangs = (): ProbeSession => ({ ready: new Promise(() => undefined), close:
 
 describe('the WebTransport probe', () => {
   it('answers when the session becomes ready, and closes it', async () => {
-    const d = deps(ready);
+    const d: ReturnType<typeof deps> = deps(ready);
     expect(await probeWebTransportAgent(d)).toBe('answers');
     expect(d.closed()).toBe(1);
   });
@@ -37,7 +37,7 @@ describe('the WebTransport probe', () => {
   it('is silent on a failed handshake, a throwing constructor, or the bound', async () => {
     expect(await probeWebTransportAgent(deps(fails))).toBe('silent');
     expect(await probeWebTransportAgent(deps((): ProbeSession => { throw new Error('CSP'); }))).toBe('silent');
-    const late = deps(hangs);
+    const late: ReturnType<typeof deps> = deps(hangs);
     expect(await probeWebTransportAgent(late)).toBe('silent');
     expect(late.closed()).toBe(1);
   });
@@ -47,13 +47,13 @@ describe('the WebTransport probe', () => {
   });
 
   it('dials nothing while the permission reads prompt and the person has not been told', async () => {
-    const d = deps(ready, { permissions: permissions('prompt'), whilePrompting: 'wait-to-be-asked' });
+    const d: ReturnType<typeof deps> = deps(ready, { permissions: permissions('prompt'), whilePrompting: 'wait-to-be-asked' });
     expect(await probeWebTransportAgent(d)).toBe('permission-not-asked');
     expect(d.opened()).toBe(0);
   });
 
   it('dials nothing with no hash to pin', async () => {
-    const d = deps(ready, { hashes: [] });
+    const d: ReturnType<typeof deps> = deps(ready, { hashes: [] });
     expect(await probeWebTransportAgent(d)).toBe('silent');
     expect(d.opened()).toBe(0);
   });

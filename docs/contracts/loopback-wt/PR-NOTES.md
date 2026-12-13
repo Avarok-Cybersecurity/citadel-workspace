@@ -3,7 +3,7 @@
 ## Browser prompts
 - Safari 27.2 (real, by hand, owner-confirmed 2026-12-12): NO prompt for WebTransport to 127.0.0.1.
 - Chrome 158: Local Network Access prompt once per origin (same permission today's loopback socket needs).
-  The explainer (LoopbackPermissionNotice) is Chrome-only; Safari and Firefox never show it.
+  What the UI says about it is Chrome-only; Safari and Firefox read `unknown` and never see it.
 - Firefox 148: no prompt.
 
 ## CSP
@@ -97,7 +97,11 @@
 - The notice that used to render it, the separate problem-state module and the rule that hid
   the top strip were removed: the dialog shows the state, and the agent strip itself became the
   pill under the header. The retry dialog stays closed only while Chrome has
-  still to ask about local-network access (LoopbackPermissionNotice explains that prompt).
+  still to ask about local-network access.
+- Chrome's local-network permission is said in one place each way (the floating explainer is
+  gone): `prompt` is the pill "Choose Allow when Chrome asks", whose press dials the installed
+  agent and so raises the prompt; `denied` is the dialog's permission-denied state, opened once
+  per page where the installed agent would be used, ahead of every other state.
 
 ## Deployment configs (coordinator decision 3)
 - Every validator that refuses LOOPBACK_AGENT_ORIGIN names the line to set, with the operator's own

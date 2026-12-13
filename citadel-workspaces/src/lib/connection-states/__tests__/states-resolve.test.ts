@@ -1,7 +1,7 @@
 /** Which state the dialog is in, and what the pill says: pure, over the signals. */
 import { describe, it, expect } from 'vitest';
 import { CONNECTION_STATES, resolveConnectionState, type ConnectionStateEntry, type ProblemSignals } from '../connection-states';
-import { agentPill } from '../agent-pill';
+import { agentPill, loopbackAskable } from '../agent-pill';
 import { AGENT_SETUP_COPY } from '@/lib/agent-setup-copy';
 import { agentOutdated, type OutdatedInputs } from '../outdated';
 
@@ -18,7 +18,8 @@ describe('the dialog state', () => {
     expect(kindOf({ outdated: BEHIND, seen: 'never' })).toBe('outdated');
     expect(kindOf({ outdated: { kind: 'page-behind' } })).toBe('page-behind');
     expect(kindOf({ loopback: 'denied', seen: 'never', outdated: BEHIND })).toBe('permission-denied');
-    expect(kindOf({ transport: 'worker', loopback: 'denied' })).toBe('in-page-stopped');
+    expect(kindOf({ transport: 'worker', loopback: 'denied' })).toBe('permission-denied');
+    expect(kindOf({ transport: 'worker' })).toBe('in-page-stopped');
     expect(kindOf({ recovery: 'needed', outdated: BEHIND, seen: 'never' })).toBe('menu-bar-recovery');
     expect(kindOf({ recovery: 'needed', loopback: 'denied' })).toBe('permission-denied');
   });
@@ -47,17 +48,30 @@ describe('the dialog state', () => {
 
 describe('the pill', () => {
   it('says nothing in the first second, then what is happening', () => {
-    expect(agentPill({ notice: { kind: 'quiet', updating: false }, healthy: false, loopback: 'granted' })).toBeNull();
-    expect(agentPill({ notice: { kind: 'pill', updating: false }, healthy: false, loopback: 'granted' })).toBe('reconnecting');
-    expect(agentPill({ notice: { kind: 'pill', updating: true }, healthy: false, loopback: 'granted' })).toBe('updating');
-    expect(agentPill({ notice: { kind: 'connected' }, healthy: false, loopback: 'granted' })).toBe('connected');
+    expect(agentPill({ notice: { kind: 'quiet', updating: false }, healthy: false, loopback: 'granted', askable: false })).toBeNull();
+    expect(agentPill({ notice: { kind: 'pill', updating: false }, healthy: false, loopback: 'granted', askable: false })).toBe('reconnecting');
+    expect(agentPill({ notice: { kind: 'pill', updating: true }, healthy: false, loopback: 'granted', askable: false })).toBe('updating');
+    expect(agentPill({ notice: { kind: 'connected' }, healthy: false, loopback: 'granted', askable: false })).toBe('connected');
   });
 
   it('says the agent is down once it is, or that Chrome is about to ask', () => {
-    expect(agentPill({ notice: { kind: 'escalated' }, healthy: true, loopback: 'granted' })).toBe('down');
-    expect(agentPill({ notice: { kind: 'none' }, healthy: false, loopback: 'unknown' })).toBe('down');
-    expect(agentPill({ notice: { kind: 'escalated' }, healthy: false, loopback: 'prompt' })).toBe('prompt');
-    expect(agentPill({ notice: { kind: 'none' }, healthy: true, loopback: 'prompt' })).toBeNull();
+    expect(agentPill({ notice: { kind: 'escalated' }, healthy: true, loopback: 'granted', askable: false })).toBe('down');
+    expect(agentPill({ notice: { kind: 'none' }, healthy: false, loopback: 'unknown', askable: false })).toBe('down');
+    expect(agentPill({ notice: { kind: 'escalated' }, healthy: false, loopback: 'prompt', askable: false })).toBe('prompt');
+    expect(agentPill({ notice: { kind: 'none' }, healthy: true, loopback: 'prompt', askable: false })).toBeNull();
+  });
+
+  it('says to choose Allow on a working page that would use the installed agent, while Chrome has still to ask', () => {
+    expect(agentPill({ notice: { kind: 'none' }, healthy: true, loopback: 'prompt', askable: true })).toBe('prompt');
+    expect(agentPill({ notice: { kind: 'none' }, healthy: true, loopback: 'denied', askable: true })).toBeNull();
+    expect(agentPill({ notice: { kind: 'none' }, healthy: true, loopback: 'granted', askable: true })).toBeNull();
+  });
+
+  it('counts as askable only on a computer that runs the in-page agent or waits on the person', () => {
+    expect(loopbackAskable({ computer: true, mode: 'worker', recovery: 'none' })).toBe(true);
+    expect(loopbackAskable({ computer: true, mode: 'loopback', recovery: 'needed' })).toBe(true);
+    expect(loopbackAskable({ computer: true, mode: 'loopback', recovery: 'none' })).toBe(false);
+    expect(loopbackAskable({ computer: false, mode: 'worker', recovery: 'needed' })).toBe(false);
   });
 });
 

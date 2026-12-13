@@ -17,7 +17,7 @@ describe('the stored hashes', () => {
   });
 
   it('are replaced whole by each announcement: a retired hash is dropped', async () => {
-    const m = memory();
+    const m: ReturnType<typeof memory> = memory();
     await rememberAnnouncement(m, 22345, [A, B], 1);
     expect(await storedHashesFor(m, 22345)).toEqual([A, B]);
     await rememberAnnouncement(m, 22345, [B], 2);
@@ -25,13 +25,13 @@ describe('the stored hashes', () => {
   });
 
   it('belong to one port', async () => {
-    const m = memory();
+    const m: ReturnType<typeof memory> = memory();
     await rememberAnnouncement(m, 22345, [A], 1);
     expect(await storedHashesFor(m, 22346)).toEqual([]);
   });
 
   it('refuse to store a list the agent could not have sent', async () => {
-    const m = memory();
+    const m: ReturnType<typeof memory> = memory();
     for (const bad of [[], [A, B, A], ['short'], [A.toUpperCase()]]) await expect(rememberAnnouncement(m, 22345, bad, 1)).rejects.toThrow();
     expect(m.value()).toBeUndefined();
   });

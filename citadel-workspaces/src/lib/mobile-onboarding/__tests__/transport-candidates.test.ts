@@ -31,7 +31,7 @@ function sessionFor(served: string | 'none' | 'hangs', pinned: readonly string[]
 }
 
 function bridgeSocket(answers: boolean): ProbeSocket {
-  const s = { onopen: null as ProbeSocket['onopen'], onerror: null as ProbeSocket['onerror'], onclose: null as ProbeSocket['onclose'], readyState: 0, close(): void {} };
+  const s: { -readonly [K in 'onopen' | 'onerror' | 'onclose' | 'readyState' | 'close']: ProbeSocket[K] } = { onopen: null, onerror: null, onclose: null, readyState: 0, close(): void {} };
   setTimeout((): void => {
     if (answers) { s.readyState = 1; (s.onopen as (() => void) | null)?.(); return; }
     s.readyState = 3; (s.onerror as (() => void) | null)?.(); (s.onclose as (() => void) | null)?.();
@@ -72,9 +72,9 @@ function list(scene: Scene, log: string[]): readonly TransportCandidate[] {
 
 async function timed(candidates: readonly TransportCandidate[]): Promise<{ winner: TransportCandidate | null; installed: CandidateAttempt; ms: number }> {
   const started: number = Date.now();
-  const run = runCandidates(candidates, 'any');
+  const run: ReturnType<typeof runCandidates> = runCandidates(candidates, 'any');
   await vi.runAllTimersAsync();
-  const r = await run;
+  const r: Awaited<ReturnType<typeof runCandidates>> = await run;
   return { winner: r.winner, installed: r.installed, ms: Date.now() - started };
 }
 
@@ -84,10 +84,10 @@ afterEach(() => { vi.useRealTimers(); });
 describe('the ordered candidates', () => {
   it('connects with the stored hashes in one attempt, and pins them for the client', async () => {
     const log: string[] = [];
-    const r = await timed(list({ served: GOOD, stored: [STALE, GOOD] }, log));
+    const r: Awaited<ReturnType<typeof timed>> = await timed(list({ served: GOOD, stored: [STALE, GOOD] }, log));
     expect(r.winner?.id).toBe('installed-agent-wt-stored');
     expect(log).toEqual(['wt ba']);
-    const config = await r.winner?.config() as unknown as { hashes: () => Promise<readonly string[]> };
+    const config: { hashes: () => Promise<readonly string[]> } = await r.winner?.config() as unknown as { hashes: () => Promise<readonly string[]> };
     expect(await config.hashes()).toEqual([STALE, GOOD]);
   });
 
@@ -116,14 +116,14 @@ describe('the ordered candidates', () => {
   });
 
   it('lands on the in-page agent at once when nothing answers', async () => {
-    const r = await timed(list({ served: 'none', stored: [STALE], link: LINK }, []));
+    const r: Awaited<ReturnType<typeof timed>> = await timed(list({ served: 'none', stored: [STALE], link: LINK }, []));
     expect(r).toMatchObject({ installed: 'silent' });
     expect(r.winner?.id).toBe('in-page-agent');
     expect(r.ms).toBeLessThan(100);
   });
 
   it('bounds a session that never becomes ready', async () => {
-    const r = await timed(list({ served: 'hangs', stored: [GOOD] }, []));
+    const r: Awaited<ReturnType<typeof timed>> = await timed(list({ served: 'hangs', stored: [GOOD] }, []));
     expect(r.winner?.id).toBe('in-page-agent');
     expect(r.ms).toBeGreaterThanOrEqual(BOUND_MS);
     expect(r.ms).toBeLessThanOrEqual(2 * BOUND_MS + 10);
@@ -137,14 +137,14 @@ describe('the ordered candidates', () => {
 
   it('never raises the permission prompt unexplained: no dial at all while it reads prompt', async () => {
     const log: string[] = [];
-    const r = await timed(list({ served: GOOD, stored: [GOOD], bridgeAnswers: true, permission: 'prompt' }, log));
+    const r: Awaited<ReturnType<typeof timed>> = await timed(list({ served: GOOD, stored: [GOOD], bridgeAnswers: true, permission: 'prompt' }, log));
     expect(r).toMatchObject({ installed: 'permission-not-asked' });
     expect(r.winner?.id).toBe('in-page-agent');
     expect(log).toEqual([]);
   });
 
   it('only installed-agent candidates, for the background watch', async () => {
-    const run = runCandidates(list({ served: 'none' }, []), 'loopback');
+    const run: ReturnType<typeof runCandidates> = runCandidates(list({ served: 'none' }, []), 'loopback');
     await vi.runAllTimersAsync();
     expect(await run).toEqual({ winner: null, installed: 'silent' });
   });

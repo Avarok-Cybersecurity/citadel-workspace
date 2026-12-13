@@ -24,7 +24,7 @@ export interface StoredHashes {
 }
 
 function isStoredHashes(value: unknown): value is StoredHashes {
-  const r = value as Partial<StoredHashes> | null;
+  const r: Partial<StoredHashes> | null = value as Partial<StoredHashes> | null;
   return r !== null && typeof r === 'object' && r.v === 1 && Number.isInteger(r.port)
     && Array.isArray(r.hashes) && r.hashes.length >= 1 && r.hashes.length <= 2
     && r.hashes.every((h: unknown): boolean => typeof h === 'string' && isCertHashHex(h))

@@ -10,10 +10,6 @@ import { TooltipProvider } from '@/components/ui/tooltip';
 import { ConfirmDialogProvider } from '@/components/shared/confirm-dialog';
 import { FirstScreen } from '@/components/first-screen/FirstScreen';
 import { notificationService } from '@/lib/notification-service';
-import { LoopbackPermissionNotice } from '@/components/agent-setup/LoopbackPermissionNotice';
-import { createLoopbackDialLedger } from '@/lib/loopback-permission';
-import { createValueStore } from '@/lib/value-store';
-import { bottomNoticeInset } from '@/lib/bottom-notice-inset';
 
 const NOTHING = () => {};
 const LIVE = { cid: 42n, username: 'mara', server_address: 'wss://tidewater.work.avarok.net/', server_host: 'tidewater.work.avarok.net', peer_connections: {}, workspaceName: 'mara', storedSessionIndex: 0 };
@@ -40,21 +36,11 @@ function accounts(count) {
   };
 }
 
-/** Chrome reading `prompt` for the local-network permission: the input that shows the explainer. */
-const PROMPTING = { query: async () => Object.assign(new EventTarget(), { state: 'prompt' }) };
-
 const q = (name, fallback) => new URLSearchParams(location.search).get(name) ?? fallback;
 export const FIRST_SCREEN_SCENARIOS = {
   'first-screen': () => (
     <MemoryRouter><ConfirmDialogProvider><TooltipProvider>
       <FirstScreen accounts={accounts(Number(q('accounts', '2')))} onSignIn={NOTHING} onSignInAs={NOTHING} onCreateAccount={NOTHING} />
-    </TooltipProvider></ConfirmDialogProvider></MemoryRouter>
-  ),
-  // The first screen with Chrome's local-network explainer over it, through the same inset the app shares.
-  'first-screen-explainer': () => (
-    <MemoryRouter><ConfirmDialogProvider><TooltipProvider>
-      <FirstScreen accounts={accounts(Number(q('accounts', '0')))} onSignIn={NOTHING} onSignInAs={NOTHING} onCreateAccount={NOTHING} />
-      <LoopbackPermissionNotice permissions={PROMPTING} isComputer mode={createValueStore('mode', 'worker')} dials={createLoopbackDialLedger()} ask={async () => 'silent'} reload={NOTHING} recovery={createValueStore('recovery', 'none')} inset={bottomNoticeInset} />
     </TooltipProvider></ConfirmDialogProvider></MemoryRouter>
   ),
 };

@@ -24,8 +24,6 @@ import ROUTE_PATHS from '@/app-route-paths.json';
 import type { WelcomeBack as WelcomeBackList } from './WelcomeBack';
 import type { FirstScreenAccounts } from './use-first-screen-accounts';
 import { ACCOUNT_LIST } from './account-list';
-import { useBottomNoticeInset } from '@/hooks/use-bottom-notice-inset';
-import { bottomNoticeInset } from '@/lib/bottom-notice-inset';
 
 // The cards, their sign-out and its dialogs load for a device that has accounts, off the path every
 // first visit pays for. Until they arrive each account's place is held at the card's own height, so
@@ -44,11 +42,9 @@ interface FirstScreenProps {
 
 export function FirstScreen({ accounts, onSignIn, onSignInAs, onCreateAccount }: FirstScreenProps): JSX.Element {
   const returning: boolean = accounts.count > 0;
-  // A floating agent notice covers the bottom of the screen: the legal links are kept above it.
-  const inset: number = useBottomNoticeInset(bottomNoticeInset);
   return (
     // One centred column on the look's ground. Scrolls when taller than the screen.
-    <div data-surface="ground" style={inset > 0 ? { paddingBottom: `${inset}px` } : undefined} className="flex h-dvh w-full flex-col items-center gap-[22px] overflow-y-auto overflow-x-hidden bg-background px-[16px] pb-[max(16px,env(safe-area-inset-bottom))] pt-[max(28px,env(safe-area-inset-top))] md:gap-[28px] md:px-[20px] md:pb-[24px] md:pt-[48px]">
+    <div data-surface="ground" className="flex h-dvh w-full flex-col items-center gap-[22px] overflow-y-auto overflow-x-hidden bg-background px-[16px] pb-[max(16px,env(safe-area-inset-bottom))] pt-[max(28px,env(safe-area-inset-top))] md:gap-[28px] md:px-[20px] md:pb-[24px] md:pt-[48px]">
       <CitadelLogo variant="horizontal" height={30} className="shrink-0" />
 
       {/* <main>, not <div>: axe flags the heading and the buttons as "content not contained by

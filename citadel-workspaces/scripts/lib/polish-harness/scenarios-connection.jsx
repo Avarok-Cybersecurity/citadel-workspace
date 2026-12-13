@@ -84,9 +84,10 @@ const PROMPT = {
 };
 
 /** `permissions` undefined: a browser without Chrome's loopback permission, so nothing is to be asked. */
-function Pill({ notice, permissions }) {
+function Pill({ notice, permissions, mode = 'loopback' }) {
+  agentMode.set(mode);
   agentLossNotice.set(notice);
-  return <Frame><AgentConnectionPill permissions={permissions} /></Frame>;
+  return <Frame><AgentConnectionPill navigatorRef={here({ permissions })} /></Frame>;
 }
 
 export const CONNECTION_SCENARIOS = {
@@ -104,4 +105,6 @@ export const CONNECTION_SCENARIOS = {
   'pill-connected': () => <Pill notice={{ kind: 'connected' }} />,
   'pill-down': () => <Pill notice={{ kind: 'escalated' }} />,
   'pill-prompt': () => <Pill notice={{ kind: 'escalated' }} permissions={PROMPT} />,
+  // A computer running Citadel in the tab, healthy, where Chrome has still to ask: the pill that asks.
+  'pill-prompt-working': () => <Pill notice={{ kind: 'none' }} permissions={PROMPT} mode="worker" />,
 };

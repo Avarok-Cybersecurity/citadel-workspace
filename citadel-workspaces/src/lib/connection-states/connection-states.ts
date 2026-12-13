@@ -90,17 +90,17 @@ const outdatedOf = (s: ProblemSignals): Extract<AgentOutdated, { kind: 'agent-be
 
 export const CONNECTION_STATES = [
   {
-    kind: 'in-page-stopped', applies: (s: ProblemSignals): boolean => s.transport === 'worker', icon: 'restart', tone: 'neutral',
-    title: 'Citadel stopped in this tab', sentence: (): string => 'Reload the page to start it again.', path: null,
-    primary: { kind: 'reload', label: 'Reload' },
-    details: (): string | null => 'The in-page agent’s worker exited and did not restart.', howToInstall: false, advanced: 'none',
-  },
-  {
     kind: 'permission-denied', applies: (s: ProblemSignals): boolean => s.loopback === 'denied', icon: 'shield', tone: 'warning',
     title: 'Allow access to Citadel Agent', sentence: (): string => 'Chrome is blocking this site from apps on this device.',
     path: ['Site settings', 'Local network access', 'Allow'],
     primary: { kind: 'reload', label: 'Reload page' },
     details: (): string | null => 'loopback-network: denied', howToInstall: false, advanced: 'none',
+  },
+  {
+    kind: 'in-page-stopped', applies: (s: ProblemSignals): boolean => s.transport === 'worker', icon: 'restart', tone: 'neutral',
+    title: 'Citadel stopped in this tab', sentence: (): string => 'Reload the page to start it again.', path: null,
+    primary: { kind: 'reload', label: 'Reload' },
+    details: (): string | null => 'The in-page agent’s worker exited and did not restart.', howToInstall: false, advanced: 'none',
   },
   {
     // A known installed agent whose certificate this browser no longer holds (loopback WebTransport):

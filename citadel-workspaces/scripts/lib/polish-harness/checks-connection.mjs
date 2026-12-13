@@ -33,6 +33,7 @@ const PILLS = {
   'pill-connected': 'Connected',
   'pill-down': 'Can’t reach Citadel Agent',
   'pill-prompt': 'Choose Allow when Chrome asks',
+  'pill-prompt-working': 'Choose Allow when Chrome asks',
 };
 
 /** Every finite animation over: a spinner turns for ever, and waiting on it would never end. */

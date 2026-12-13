@@ -43,17 +43,17 @@ describe('the address bar', () => {
   }
 
   it('is rewritten without the part, so it reaches no history entry', () => {
-    const b = bar(`#about&wt=22345.${H}`);
+    const b: ReturnType<typeof bar> = bar(`#about&wt=22345.${H}`);
     expect(takeWtLinkFromAddress(b)).toEqual({ port: 22345, hash: H });
     expect(b.replaced).toEqual(['/agent?account=a#about']);
     expect(b.replaced.join('')).not.toContain(H);
   });
 
   it('is rewritten for a malformed part too, and left alone without one', () => {
-    const malformed = bar('#wt=nope');
+    const malformed: ReturnType<typeof bar> = bar('#wt=nope');
     expect(takeWtLinkFromAddress(malformed)).toBeNull();
     expect(malformed.replaced).toEqual(['/agent?account=a']);
-    const none = bar('#about');
+    const none: ReturnType<typeof bar> = bar('#about');
     expect(takeWtLinkFromAddress(none)).toBeNull();
     expect(none.replaced).toEqual([]);
   });

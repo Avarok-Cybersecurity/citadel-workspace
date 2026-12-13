@@ -1,4 +1,4 @@
-import React, { lazy, Suspense, useState, useEffect, useRef, useCallback, type LazyExoticComponent } from "react";
+import React, { Suspense, useState, useEffect, useRef, useCallback } from "react";
 import { useRetry } from "@/hooks/use-retry";
 import { useEventListener } from "@/hooks/use-event-listener";
 import { websocketService } from "@/lib/websocket-service";
@@ -6,10 +6,7 @@ import { useRetryCountdown } from './use-retry-countdown';
 import { runAsyncSetup } from '@/lib/utils/async-utils';
 import { debugLog } from '@/lib/debug-config';
 import { type ConnectionRetryModalProps } from './connection-retry-types';
-import type { ConnectionProblem as ConnectionProblemComponent } from './connection/ConnectionProblem';
-
-const ConnectionProblem: LazyExoticComponent<typeof ConnectionProblemComponent> = lazy(() =>
-  import('./connection/ConnectionProblem').then((m) => ({ default: m.ConnectionProblem })));
+import { LazyConnectionProblem as ConnectionProblem } from './connection/lazy-connection-problem';
 
 /** When the failure on screen happened, as Technical details says it ("Last tried 10:42:07"). */
 function clockTime(at: Date): string {

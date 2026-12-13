@@ -40,10 +40,30 @@ export interface RetryDialogConditions {
  * Open only for a failure nothing else explains. Each other condition has its own notice, with
  * its own way out, and the dialog would cover it: the offline banner, the restart pill, the
  * unread-store notice, and, for a known agent the page could not reach while Chrome has still to
- * ask about local-network access, the notice that explains that prompt (LoopbackPermissionNotice).
+ * ask about local-network access, the pill that says to choose Allow (its press raises the prompt).
  * A known agent past that point is the dialog's own menu-bar-recovery state.
  */
 export function retryDialogOpen(c: RetryDialogConditions): boolean {
-  const permissionNoticeSpeaks: boolean = c.installedAgentRecovery === 'needed' && c.loopback === 'prompt';
-  return c.failed && c.online && c.agentRequired && !c.restarting && !c.browserStoreUnread && !permissionNoticeSpeaks;
+  const pillSpeaks: boolean = c.installedAgentRecovery === 'needed' && c.loopback === 'prompt';
+  return c.failed && c.online && c.agentRequired && !c.restarting && !c.browserStoreUnread && !pillSpeaks;
+}
+
+/** What decides whether the dialog opens, unasked, in its permission-denied state. */
+export interface PermissionDialogConditions {
+  readonly retryDialogOpen: boolean;
+  readonly online: boolean;
+  readonly agentRequired: boolean;
+  readonly loopback: LoopbackAccess;
+  /** loopbackAskable (lib/connection-states/agent-pill.ts). */
+  readonly askable: boolean;
+  readonly dismissed: boolean;
+}
+
+/**
+ * Chrome refused this site local-network access on a page that would use the installed agent: the
+ * dialog's permission-denied state says where to allow it, once per page until put away. Never
+ * beside the retry dialog, which shows the same state when the refusal is why a connection failed.
+ */
+export function permissionDialogOpen(c: PermissionDialogConditions): boolean {
+  return !c.retryDialogOpen && c.online && c.agentRequired && c.askable && c.loopback === 'denied' && !c.dismissed;
 }

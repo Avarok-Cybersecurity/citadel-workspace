@@ -10,6 +10,8 @@
  */
 import type { LoopbackAccess } from '@/lib/loopback-permission';
 import type { AgentLossNotice } from '@/lib/reconnect/agent-restart';
+import type { AgentMode } from '@/lib/mobile-onboarding/agent-mode';
+import type { RecoveryState } from '@/lib/mobile-onboarding/installed-agent-recovery';
 
 export type AgentPill = 'reconnecting' | 'updating' | 'connected' | 'down' | 'prompt' | null;
 
@@ -26,14 +28,25 @@ export const AGENT_PILL_COPY = {
   prompt: 'Choose Allow when Chrome asks',
 } as const satisfies Record<Exclude<AgentPill, null>, string>;
 
+/**
+ * Whether this page may offer to reach the installed agent over loopback: a computer whose tab
+ * runs the in-page agent, or that waits on the person because a known agent did not answer.
+ * Only there does Chrome's local-network permission mean anything to the person.
+ */
+export function loopbackAskable(c: { computer: boolean; mode: AgentMode; recovery: RecoveryState }): boolean {
+  return c.computer && (c.mode === 'worker' || c.recovery === 'needed');
+}
+
 export interface AgentPillInputs {
   notice: AgentLossNotice;
   /** The health check's word (use-service-health.ts): it covers a page that never connected. */
   healthy: boolean;
   loopback: LoopbackAccess;
+  /** loopbackAskable: while Chrome has still to ask, the pill says to choose Allow, and pressing it asks. */
+  askable: boolean;
 }
 
-export function agentPill({ notice, healthy, loopback }: AgentPillInputs): AgentPill {
+export function agentPill({ notice, healthy, loopback, askable }: AgentPillInputs): AgentPill {
   const down: AgentPill = loopback === 'prompt' ? 'prompt' : 'down';
   switch (notice.kind) {
     case 'quiet':
@@ -45,6 +58,7 @@ export function agentPill({ notice, healthy, loopback }: AgentPillInputs): Agent
     case 'escalated':
       return down;
     case 'none':
-      return healthy ? null : down;
+      if (!healthy) return down;
+      return loopback === 'prompt' && askable ? 'prompt' : null;
   }
 }

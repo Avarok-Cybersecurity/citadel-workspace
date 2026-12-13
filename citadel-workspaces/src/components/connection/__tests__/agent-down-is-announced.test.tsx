@@ -18,6 +18,9 @@ vi.mock('@/hooks/use-online-status', () => ({
   useOnlineStatus: (): { isOnline: boolean; justReconnected: boolean; } => ({ isOnline: true, justReconnected: false }),
 }));
 
+/** A browser without Chrome's local-network permission: nothing about it to ask. */
+const NO_LOOPBACK: Navigator = { platform: 'MacIntel', userAgent: 'Mozilla/5.0 (Macintosh)', maxTouchPoints: 0, permissions: undefined } as unknown as Navigator;
+
 const announceHealth = (isHealthy: boolean): void =>
   act(() => { eventEmitter.emit('service-health', { isHealthy, lastCheck: Date.now() }); });
 
@@ -25,12 +28,12 @@ describe('the agent-down banner', () => {
   beforeEach(() => { announceHealth(true); });
 
   it('shows nothing while the agent is reachable', () => {
-    render(<AgentConnectionPill permissions={undefined} />);
+    render(<AgentConnectionPill navigatorRef={NO_LOOPBACK} />);
     expect(screen.queryByRole('status')).not.toBeInTheDocument();
   });
 
   it('announces an unreachable agent even though the device is online', () => {
-    render(<AgentConnectionPill permissions={undefined} />);
+    render(<AgentConnectionPill navigatorRef={NO_LOOPBACK} />);
     announceHealth(false);
 
     const banner: HTMLElement = screen.getByRole('status');
@@ -40,7 +43,7 @@ describe('the agent-down banner', () => {
   });
 
   it('is not labelled as the reassuring banner', () => {
-    render(<AgentConnectionPill permissions={undefined} />);
+    render(<AgentConnectionPill navigatorRef={NO_LOOPBACK} />);
     announceHealth(false);
 
     // `agentDown` implies the device is online, so this state used to carry
@@ -51,7 +54,7 @@ describe('the agent-down banner', () => {
   });
 
   it('clears itself when the agent comes back', () => {
-    render(<AgentConnectionPill permissions={undefined} />);
+    render(<AgentConnectionPill navigatorRef={NO_LOOPBACK} />);
     announceHealth(false);
     expect(screen.getByRole('status')).toBeInTheDocument();
 
@@ -61,7 +64,7 @@ describe('the agent-down banner', () => {
 
   it('leaves it to the notice that offers to go on with that very agent, which answered', () => {
     const ended = (error: unknown): void => act((): void => unreadBrowserStore.attemptEnded(error));
-    render(<AgentConnectionPill permissions={undefined} />);
+    render(<AgentConnectionPill navigatorRef={NO_LOOPBACK} />);
     announceHealth(false);
     expect(screen.getByTestId('agent-down-banner')).toBeInTheDocument();
     ended(new BrowserStoreUnreadError(new Error('no worker')));
@@ -74,7 +77,7 @@ describe('the agent-down banner', () => {
   it('starts optimistic, so a slow first poll does not flash a warning', () => {
     // The first poll can be a full interval away; opening with a red banner
     // that resolves itself trains people to ignore it.
-    render(<AgentConnectionPill permissions={undefined} />);
+    render(<AgentConnectionPill navigatorRef={NO_LOOPBACK} />);
     expect(screen.queryByRole('status')).not.toBeInTheDocument();
   });
 });

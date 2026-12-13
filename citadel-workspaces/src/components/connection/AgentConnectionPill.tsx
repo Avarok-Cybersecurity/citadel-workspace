@@ -3,14 +3,20 @@ import { useOnlineStatus } from '@/hooks/use-online-status';
 import { useServiceHealth } from '@/hooks/use-service-health';
 import { useUnreadBrowserStore } from '@/hooks/use-unread-browser-store';
 import { useAgentLossNotice } from '@/hooks/use-agent-restarting';
-import { useLoopbackAccess } from '@/hooks/use-loopback-access';
 import { useAgentRequired } from '@/lib/onboarding/agent-optional';
 import { askWhyTheAgentIsUnreachable } from '@/lib/agent-attention';
-import { pageLoopbackDials, type LoopbackAccess } from '@/lib/loopback-permission';
+import type { LoopbackGrantAction } from '@/lib/loopback-permission';
+import { useLoopbackState, type LoopbackState } from './use-loopback-state';
 import { AGENT_PILL_COPY, agentPill, type AgentPill } from '@/lib/connection-states/agent-pill';
 import type { AgentLossNotice } from '@/lib/reconnect/agent-restart';
 
 const reloadPage = (): void => window.location.reload();
+
+/** Loaded on the press: the dial reaches the page's socket (ask-the-installed-agent.ts). */
+function askTheInstalledAgent(): void {
+  void import('./ask-the-installed-agent').then((m: typeof import('./ask-the-installed-agent')) => m.askTheInstalledAgent())
+    .catch((e: unknown): void => console.error('Dialling the installed agent failed', e));
+}
 
 /** The ids the specs and gates address; the older strip's for "down" and the grace, which they kept. */
 const PILL_TEST_ID: Record<Exclude<AgentPill, null>, { testId: string }> = {
@@ -27,10 +33,14 @@ const PILL_TEST_ID: Record<Exclude<AgentPill, null>, { testId: string }> = {
  * back, and "Can’t reach Citadel Agent" once it is down and the dialog is not on screen -- pressed,
  * it brings the dialog back. Replaces the full-width strip OfflineBanner drew for the agent.
  *
- * role="status", polite, and never focused: what is being typed is not lost to it. `permissions`:
- * the browser's (the app passes `navigator.permissions`), for Chrome's loopback permission.
+ * Where Chrome has still to ask about local-network access on a page that would use the installed
+ * agent, it says "Choose Allow when Chrome asks", and pressing it asks (the page never raises the
+ * prompt unasked). It is the one owner of what a grant then calls for: a reload, or a dial.
+ *
+ * role="status", polite, and never focused: what is being typed is not lost to it. `navigatorRef`:
+ * the browser's navigator (the app passes `navigator`).
  */
-export function AgentConnectionPill({ permissions }: { permissions: Permissions | undefined }): JSX.Element | null {
+export function AgentConnectionPill({ navigatorRef }: { navigatorRef: Navigator }): JSX.Element | null {
   const notice: AgentLossNotice = useAgentLossNotice();
   const { isOnline } = useOnlineStatus();
   const { isHealthy } = useServiceHealth();
@@ -38,9 +48,9 @@ export function AgentConnectionPill({ permissions }: { permissions: Permissions 
   // this browser's own store: that agent answered, and its notice offers the way on.
   const agentRequired: boolean = useAgentRequired();
   const agentAnswered: boolean = useUnreadBrowserStore();
-  // Granting reloads, as the setup panel does: a dial that waited on the prompt stays stuck.
-  const loopback: LoopbackAccess = useLoopbackAccess(permissions, pageLoopbackDials, reloadPage);
-  const pill: AgentPill = agentPill({ notice, healthy: isHealthy, loopback });
+  const onGranted = (action: LoopbackGrantAction): void => { if (action === 'reload') reloadPage(); else askTheInstalledAgent(); };
+  const { access, askable }: LoopbackState = useLoopbackState(navigatorRef, onGranted);
+  const pill: AgentPill = agentPill({ notice, healthy: isHealthy, loopback: access, askable });
   if (pill === null || !isOnline || !agentRequired || agentAnswered) return null;
 
   const busy: boolean = pill === 'reconnecting' || pill === 'updating';
@@ -59,9 +69,9 @@ export function AgentConnectionPill({ permissions }: { permissions: Permissions 
     >
       {busy && <Loader2 className="h-4 w-4 shrink-0 animate-spin text-primary-accent" aria-hidden="true" />}
       {pill === 'connected' && <Check className="h-4 w-4 shrink-0 text-success-emphasis" aria-hidden="true" />}
-      {pill === 'down' ? (
-        <button type="button" className="min-h-[24px] underline-offset-4 hover:underline" onClick={askWhyTheAgentIsUnreachable}>
-          {AGENT_PILL_COPY.down}
+      {pill === 'down' || pill === 'prompt' ? (
+        <button type="button" className="min-h-[24px] underline-offset-4 hover:underline" onClick={pill === 'down' ? askWhyTheAgentIsUnreachable : askTheInstalledAgent}>
+          {AGENT_PILL_COPY[pill]}
         </button>
       ) : (
         <span>{AGENT_PILL_COPY[pill]}</span>

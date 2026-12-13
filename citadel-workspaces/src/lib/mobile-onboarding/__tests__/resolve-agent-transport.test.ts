@@ -102,7 +102,7 @@ describe('resolveAgentTransportConfig', () => {
   });
 
   it('says what the installed-agent candidates said, for the watch to decide on', async () => {
-    const run = await resolveAgentTransportConfig({ profile: desktop, inPageAgent: provision, candidates: probeReturning('not-allowed-here').candidates, unanswered: start });
+    const run: Awaited<ReturnType<typeof resolveAgentTransportConfig>> = await resolveAgentTransportConfig({ profile: desktop, inPageAgent: provision, candidates: probeReturning('not-allowed-here').candidates, unanswered: start });
     expect(run.installed).toBe('not-allowed-here');
   });
 });

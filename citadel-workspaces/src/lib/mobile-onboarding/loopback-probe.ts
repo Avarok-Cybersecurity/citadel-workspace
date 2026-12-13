@@ -48,7 +48,7 @@ export interface LoopbackProbeDeps {
   readonly dials: LoopbackDialLedger;
   /**
    * Where the permission reads `prompt`: dial (the dial raises the browser's prompt), or not yet,
-   * because the person has not been told why it will ask (LoopbackPermissionNotice.tsx).
+   * because the person has not been told why it will ask (the agent pill asks, on a press).
    */
   readonly whilePrompting: 'dial' | 'wait-to-be-asked';
 }
