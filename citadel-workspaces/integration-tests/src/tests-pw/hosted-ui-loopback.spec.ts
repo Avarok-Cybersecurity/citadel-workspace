@@ -92,8 +92,8 @@ test.describe('hosted UI → loopback agent', () => {
     await waitUntil(page, () => seen.framesFrom.has(LOOPBACK_AGENT_URL!), 30_000);
     expect(seen.framesFrom.has(LOOPBACK_AGENT_URL!), `expected frames over ${LOOPBACK_AGENT_URL}; ${describe(seen)}`).toBe(true);
     expect(seen.urls, 'the hosted page must not also try same-origin /ws').not.toContainEqual(expect.stringMatching(/\/ws$/));
-    // The "don't have the agent running?" offer is for a page that could NOT reach one.
-    await expect(page.getByText("Don't have the agent running?")).toHaveCount(0);
+    // The connection dialog is for a page that could NOT reach one; frames above prove it did.
+    await expect(page.getByTestId('connection-retry-modal')).toHaveCount(0);
     await page.close();
   });
 
