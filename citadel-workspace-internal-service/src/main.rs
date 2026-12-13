@@ -8,12 +8,15 @@ use std::error::Error;
 use std::net::SocketAddr;
 use std::path::PathBuf;
 
+mod agent_link;
 #[cfg(test)]
 mod answer_pairing_frames_tests;
 mod app_net;
 mod apps_authority;
+mod browser_transports;
 mod fresh_start;
 mod identity_setup;
+mod legacy_wss_bridge;
 mod log_setup;
 mod notice_token;
 #[cfg(test)]
@@ -101,12 +104,11 @@ struct Options {
     /// INTERNAL_SERVICE_DIRECT_PATH overrides it.
     #[arg(long)]
     direct_path: Option<String>,
-    /// Serve plain `ws://` instead of `wss://`.
+    /// Serve plain `ws://` only: no WebTransport and no legacy wss bridge.
     ///
-    /// Only correct when the page is itself on loopback and reaches the agent
-    /// through a same-origin proxy. A page served over HTTPS cannot open a
-    /// `ws://` socket at all, so this makes the agent unreachable from a hosted
-    /// UI.
+    /// For the container behind a same-origin proxy, which is also the one case a
+    /// non-loopback `--bind` is accepted (the proxy is the only way in). A hosted
+    /// page cannot reach an agent started this way.
     #[arg(long)]
     no_tls: bool,
     /// Resolve every required setting and exit 0, before binding anything; exit non-zero
@@ -124,29 +126,6 @@ struct Options {
     #[arg(long)]
     identity_unlock_idle_secs: Option<String>,
 }
-
-/// The certificate the agent serves, and the only one.
-///
-/// There is no override. Every hosted page dials `wss://local.avarok.net:12345`, so
-/// a different certificate could only ever break that handshake. Release builds
-/// compile in a certificate issued at build time (release-agent.yml), so no
-/// published agent carries one older than its release.
-///
-///
-/// `local.avarok.net` is a public name whose A record is 127.0.0.1, so a
-/// publicly-trusted certificate can be issued for it and every visitor's own
-/// agent can present it. That is what makes a HOSTED page able to reach an
-/// agent on the visitor's machine: the browser refuses `ws://` from an HTTPS
-/// page, and refuses `wss://` without a certificate it trusts.
-///
-/// The private key is therefore inside a binary anyone can download, and that
-/// is deliberate. What it authorises is a TLS handshake for a name that only
-/// ever resolves to the loopback interface of the machine doing the
-/// handshaking, so possession grants no access to anything of anyone else's.
-/// The agent's own authorisation is the Origin allowlist, which is unchanged
-/// and required.
-const BUILTIN_TLS_CERT: &[u8] = include_bytes!("../tls/local.avarok.net.crt.pem");
-const BUILTIN_TLS_KEY: &[u8] = include_bytes!("../tls/local.avarok.net.key.pem");
 
 #[cfg(feature = "deadlock-detection")]
 lazy_static::lazy_static! {

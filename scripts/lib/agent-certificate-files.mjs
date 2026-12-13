@@ -1,5 +1,6 @@
 /**
- * The certificate files the agent compiles in, found from main.rs's include_bytes! lines rather
+ * The certificate files the agent compiles in, found from the legacy wss bridge's include_bytes! lines
+ * (the only thing that still serves them; it goes when the bridge does) rather
  * than repeated, and the facts CI reads from a certificate file. The I/O half of
  * verify-agent-certificate.mjs and agent-certificate-decision.mjs; the rules are pure, in
  * certificate-validity.mjs and certificate-issuance.mjs.
@@ -9,7 +10,7 @@ import { readFileSync } from 'node:fs';
 import { dirname, join, relative } from 'node:path';
 import { daysLeft } from './certificate-validity.mjs';
 
-export const MAIN = 'citadel-workspace-internal-service/src/main.rs';
+export const MAIN = 'citadel-workspace-internal-service/src/legacy_wss_bridge.rs';
 /** The name a hosted page dials the user's own agent at. */
 export const HOST = 'local.avarok.net';
 

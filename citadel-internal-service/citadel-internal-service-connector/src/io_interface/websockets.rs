@@ -13,35 +13,28 @@ use std::pin::Pin;
 use std::task::{Context, Poll};
 use std::time::Duration;
 
+use crate::io_interface::handshake_guard::{handshake_check, Arrival, HostPolicy};
 use crate::io_interface::handshake_log::log_handshake_failure;
+use crate::io_interface::legacy_wss_bridge::LegacyWssBridge;
 use crate::io_interface::origin_policy::OriginPolicy;
 use citadel_io::tokio::io::{AsyncRead, AsyncWrite, ReadBuf};
 use citadel_io::tokio::net::{TcpListener, TcpStream};
 use std::io;
-use std::sync::Arc;
-use tokio_rustls::{rustls, TlsAcceptor};
 use tokio_tungstenite::{
     accept_hdr_async,
-    tungstenite::handshake::server::{ErrorResponse, Request, Response},
-    tungstenite::http::StatusCode,
     tungstenite::{Error as TungsteniteError, Message},
     WebSocketStream,
 };
 
-/// What the WebSocket runs over: a bare socket, or one wrapped in TLS.
-///
-/// The agent needs both. A UI served from the same machine reaches it over
-/// loopback, where plain is right and a certificate would be ceremony. A HOSTED
-/// UI cannot: the page is HTTPS, and a browser refuses to open a `ws://` socket
-/// from an HTTPS page as mixed content. `wss://` is not a preference there, it
-/// is the only thing the browser will do.
+/// What the WebSocket runs over: a bare socket (`--no-tls`, behind the dev container's proxy),
+/// or, during the bridge only, TLS (legacy_wss_bridge.rs).
 ///
 /// An enum rather than a generic parameter because the sink and stream types
 /// are named in `IOInterface`'s associated types; making them generic would
-/// spread a parameter through the whole interface for a choice made once, at
-/// bind time.
+/// spread a parameter through the whole interface for a choice made per connection.
 pub enum AgentTransport {
     Plain(TcpStream),
+    /// LEGACY WSS BRIDGE: removed with legacy_wss_bridge.rs.
     Tls(Box<tokio_rustls::server::TlsStream<TcpStream>>),
 }
 
@@ -87,8 +80,11 @@ pub struct WebSocketInterface {
     /// Taken when the accept loop starts, so it can move into that task.
     listener: Option<TcpListener>,
     origins: OriginPolicy,
-    /// `Some` when the listener serves TLS. See `AgentTransport`.
-    tls: Option<TlsAcceptor>,
+    /// The Host values each transport admits (handshake_guard.rs), fixed at bind.
+    hosts: HostPolicy,
+    /// `Some` while the legacy wss bridge is in force (legacy_wss_bridge.rs): every
+    /// connection must then be TLS.
+    bridge: Option<LegacyWssBridge>,
     /// Completed handshakes, in the order they finished.
     incoming: Option<UnboundedReceiver<(WebSocketSink, WebSocketStream_)>>,
 }
@@ -101,42 +97,41 @@ pub struct WebSocketInterface {
 const HANDSHAKE_TIMEOUT: Duration = Duration::from_secs(10);
 
 impl WebSocketInterface {
-    /// Bind, admitting only handshakes `origins` permits.
+    /// Bind plain `ws://`, admitting only handshakes the guards permit (handshake_guard.rs).
+    /// Only for `--no-tls`, the dev container behind a same-origin proxy: hosted pages use
+    /// WebTransport, and plain ws is never served beside the bridge.
     ///
     /// The policy is a required argument rather than an option with a default:
     /// the convenient default is `Any`, which is exactly the hole this closes,
     /// and a caller that has not thought about it should be made to.
     pub async fn new(addr: SocketAddr, origins: OriginPolicy) -> std::io::Result<Self> {
-        let listener = TcpListener::bind(addr).await?;
-        Ok(Self {
-            listener: Some(listener),
-            origins,
-            tls: None,
-            incoming: None,
-        })
+        Self::bind(addr, origins, None).await
     }
 
-    /// Bind and serve `wss://`, presenting `certificate_chain` for `private_key`.
-    ///
-    /// Both are PEM. The chain is leaf-first, as every ACME client writes it;
-    /// the key is PKCS#8 or the older RSA form.
-    ///
-    /// This exists because a hosted page cannot reach a plain-WebSocket agent at
-    /// all. `work.avarok.net` published `wss://local.avarok.net:12345` as the
-    /// agent origin and nothing terminated TLS there, so every visitor got
-    /// `ERR_SSL_PROTOCOL_ERROR` and the app never started.
-    pub async fn new_tls(
+    /// Bind the legacy `wss://<bridge name>` listener for UIs and agents in the field: TLS
+    /// only (legacy_wss_bridge.rs). Removed with the bridge.
+    pub async fn new_legacy_wss_bridge(
         addr: SocketAddr,
         origins: OriginPolicy,
-        certificate_chain: &[u8],
-        private_key: &[u8],
+        bridge: LegacyWssBridge,
     ) -> std::io::Result<Self> {
-        let config = tls_config(certificate_chain, private_key)?;
+        Self::bind(addr, origins, Some(bridge)).await
+    }
+
+    async fn bind(
+        addr: SocketAddr,
+        origins: OriginPolicy,
+        bridge: Option<LegacyWssBridge>,
+    ) -> std::io::Result<Self> {
         let listener = TcpListener::bind(addr).await?;
+        let port = listener.local_addr()?.port();
+        let hosts =
+            HostPolicy::for_listener(port, &origins, bridge.as_ref().map(LegacyWssBridge::name));
         Ok(Self {
             listener: Some(listener),
             origins,
-            tls: Some(TlsAcceptor::from(Arc::new(config))),
+            hosts,
+            bridge,
             incoming: None,
         })
     }
@@ -151,96 +146,18 @@ impl WebSocketInterface {
     }
 }
 
-/// Build a rustls server config from PEM bytes.
-///
-/// Every failure is reported with what was wrong, because the alternative is an
-/// agent that exits with "invalid certificate" and leaves the operator guessing
-/// which of the two files it meant.
-fn tls_config(
-    certificate_chain: &[u8],
-    private_key: &[u8],
-) -> std::io::Result<rustls::ServerConfig> {
-    let certs: Vec<_> = rustls_pemfile::certs(&mut &certificate_chain[..])
-        .collect::<Result<Vec<_>, _>>()
-        .map_err(|e| {
-            io::Error::new(
-                io::ErrorKind::InvalidData,
-                format!("certificate chain is not valid PEM: {e}"),
-            )
-        })?;
-    if certs.is_empty() {
-        return Err(io::Error::new(
-            io::ErrorKind::InvalidData,
-            "certificate chain contained no CERTIFICATE blocks",
-        ));
-    }
-
-    let key = rustls_pemfile::private_key(&mut &private_key[..])
-        .map_err(|e| {
-            io::Error::new(
-                io::ErrorKind::InvalidData,
-                format!("private key is not valid PEM: {e}"),
-            )
-        })?
-        .ok_or_else(|| {
-            io::Error::new(
-                io::ErrorKind::InvalidData,
-                "private key contained no PRIVATE KEY block",
-            )
-        })?;
-
-    rustls::ServerConfig::builder()
-        .with_no_client_auth()
-        .with_single_cert(certs, key)
-        // The commonest cause is a key that does not match the chain, and
-        // rustls says so; passing its message through saves an hour.
-        .map_err(|e| {
-            io::Error::new(
-                io::ErrorKind::InvalidData,
-                format!("certificate and key do not form a usable pair: {e}"),
-            )
-        })
-}
-
-/// Refuse the handshake unless its `Origin` is permitted, and record in `seen`
-/// the `Origin` an admitted handshake carried.
-///
-/// This runs during the handshake, so a refused page gets an HTTP 403 and no
-/// WebSocket at all — it never reaches `handle_request` and cannot be counted
-/// as a connection. What it records is what a sign-in proof names as its
-/// origin (`IdentitySignChallenge`): a browser sets this header and page script
-/// cannot, so it is the one origin value no request body can stand in for.
-// The Err type is tungstenite's `ErrorResponse`, fixed by the callback trait
-// this closure has to satisfy. It cannot be boxed without failing to implement
-// the trait, and it is constructed at most once per refused handshake.
-#[allow(clippy::result_large_err)]
-fn origin_check<'a>(
-    origins: &'a OriginPolicy,
-    seen: &'a mut Option<String>,
-) -> impl FnOnce(&Request, Response) -> Result<Response, ErrorResponse> + 'a {
-    move |request: &Request, response: Response| {
-        // A header that is not valid UTF-8 is not an origin we listed, so it
-        // is treated as present-and-unrecognised rather than as absent.
-        let origin: Option<&str> = request
-            .headers()
-            .get("origin")
-            .map(|value| value.to_str().unwrap_or("<invalid>"));
-
-        if origins.permits(origin) {
-            *seen = origin.map(str::to_string);
-            return Ok(response);
-        }
-
-        log::warn!(
-            target: "citadel",
-            "WebSocket handshake REFUSED for origin {:?}: not in the configured allowlist",
-            origin.unwrap_or("<none>")
-        );
-        let mut refusal = ErrorResponse::new(Some(
-            "origin not permitted by this agent's allowlist".to_string(),
-        ));
-        *refusal.status_mut() = StatusCode::FORBIDDEN;
-        Err(refusal)
+/// The transport a connection arrived on: TLS when the bridge is in force (a connection that
+/// does not complete TLS is refused), plain only on a `--no-tls` listener.
+async fn arrive(
+    stream: TcpStream,
+    bridge: Option<&LegacyWssBridge>,
+) -> io::Result<(AgentTransport, Arrival)> {
+    match bridge {
+        Some(bridge) => Ok((
+            AgentTransport::Tls(Box::new(bridge.accept(stream).await?)),
+            Arrival::Bridge,
+        )),
+        None => Ok((AgentTransport::Plain(stream), Arrival::Plain)),
     }
 }
 
@@ -296,13 +213,14 @@ impl IOInterface for WebSocketInterface {
     /// connect-and-stall would occupy the loop continuously, one timeout at a
     /// time.
     ///
-    /// Origin enforcement is unchanged: `origin_check` still runs inside the
-    /// handshake, so a refused page gets a 403 and never becomes a connection.
+    /// The guards (handshake_guard.rs) run inside the handshake, so a refused page gets a 403
+    /// and never becomes a connection.
     async fn next_connection(&mut self) -> Option<(Self::Sink, Self::Stream)> {
         if self.incoming.is_none() {
             let listener = self.listener.take()?;
             let origins = self.origins.clone();
-            let tls = self.tls.clone();
+            let hosts = self.hosts.clone();
+            let bridge = self.bridge.clone();
             let (tx, rx) = unbounded_channel();
             self.incoming = Some(rx);
 
@@ -320,26 +238,23 @@ impl IOInterface for WebSocketInterface {
                     log::debug!(target: "citadel", "New WebSocket connection from {}", addr);
 
                     let origins = origins.clone();
+                    let hosts = hosts.clone();
                     let tx = tx.clone();
-                    let tls = tls.clone();
+                    let bridge = bridge.clone();
                     drop(citadel_io::tokio::task::spawn(async move {
-                        // The TLS handshake is inside the SAME timeout as the
-                        // WebSocket upgrade, and inside the same spawned task.
-                        // A peer that opens a socket and sends no ClientHello is
-                        // exactly the stall the timeout was added for; putting
-                        // TLS outside it would reopen that hole one layer down.
+                        // The bridge's TLS handshake is inside the SAME timeout as the WebSocket
+                        // upgrade: a peer that opens a socket and sends nothing is exactly the
+                        // stall the timeout was added for.
                         let mut origin = None;
                         let upgrade = async {
-                            let transport = match tls {
-                                Some(acceptor) => AgentTransport::Tls(Box::new(
-                                    acceptor
-                                        .accept(stream)
-                                        .await
-                                        .map_err(TungsteniteError::Io)?,
-                                )),
-                                None => AgentTransport::Plain(stream),
-                            };
-                            accept_hdr_async(transport, origin_check(&origins, &mut origin)).await
+                            let (transport, arrival) = arrive(stream, bridge.as_ref())
+                                .await
+                                .map_err(TungsteniteError::Io)?;
+                            accept_hdr_async(
+                                transport,
+                                handshake_check(&origins, &hosts, arrival, &mut origin),
+                            )
+                            .await
                         };
                         match citadel_io::tokio::time::timeout(HANDSHAKE_TIMEOUT, upgrade).await {
                             Ok(Ok(ws_stream)) => {
@@ -958,66 +873,6 @@ mod tests {
     ///
     /// Spawning alone would leave a stalled socket resident for the life of the
     /// process, so enough of them would still exhaust the agent. The bound is
-    /// The TLS listener presents a certificate; the plain one does not.
-    ///
-    /// Asserted through a real TLS client handshake rather than by inspecting
-    /// the config, because what broke was observable only end to end: the agent
-    /// bound a plain socket, and `work.avarok.net` -- an HTTPS page, which a
-    /// browser forbids from opening `ws://` -- got ERR_SSL_PROTOCOL_ERROR from
-    /// every visitor's machine.
-    ///
-    /// A self-signed certificate generated here, so the test needs no fixture
-    /// and cannot be satisfied by the shipped one.
-    #[tokio::test]
-    async fn the_tls_listener_completes_a_tls_handshake() {
-        let cert = rcgen::generate_simple_self_signed(vec!["local.test".to_string()])
-            .expect("generate a self-signed certificate");
-        let chain = cert.cert.pem();
-        let key = cert.signing_key.serialize_pem();
-
-        let mut interface = WebSocketInterface::new_tls(
-            "127.0.0.1:0".parse().unwrap(),
-            OriginPolicy::Any,
-            chain.as_bytes(),
-            key.as_bytes(),
-        )
-        .await
-        .expect("bind with TLS");
-        let addr = interface.local_addr().expect("bound address");
-
-        // Drive the accept loop; the handshake completes in the spawned task.
-        let server = tokio::spawn(async move { interface.next_connection().await.is_some() });
-
-        let mut roots = tokio_rustls::rustls::RootCertStore::empty();
-        for c in rustls_pemfile::certs(&mut chain.as_bytes()).map(|c| c.unwrap()) {
-            roots.add(c).expect("trust the self-signed certificate");
-        }
-        let config = tokio_rustls::rustls::ClientConfig::builder()
-            .with_root_certificates(roots)
-            .with_no_client_auth();
-        let connector = tokio_rustls::TlsConnector::from(std::sync::Arc::new(config));
-        let tcp = citadel_io::tokio::net::TcpStream::connect(addr)
-            .await
-            .expect("connect");
-        let tls = connector
-            .connect("local.test".try_into().unwrap(), tcp)
-            .await
-            .expect("the listener must complete a TLS handshake");
-
-        // And the WebSocket upgrade rides over it, which is what the browser does.
-        let (_ws, _resp) = tokio_tungstenite::client_async("ws://local.test/", tls)
-            .await
-            .expect("the WebSocket upgrade must complete over TLS");
-
-        assert!(
-            tokio::time::timeout(std::time::Duration::from_secs(5), server)
-                .await
-                .expect("the accept loop must yield")
-                .expect("the accept task must not panic"),
-            "a completed TLS+WebSocket handshake must surface as a connection",
-        );
-    }
-
     /// what makes spawning safe; this pins that the bound exists and is not
     /// something absurd.
     #[test]
@@ -1100,6 +955,9 @@ mod tests {
     }
 }
 
+#[cfg(test)]
+#[path = "websockets_guard_tests.rs"]
+mod guard_tests;
 #[cfg(test)]
 #[path = "websockets_origin_record_tests.rs"]
 mod origin_record_tests;
