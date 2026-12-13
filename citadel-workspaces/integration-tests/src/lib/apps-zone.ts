@@ -161,6 +161,18 @@ export interface GroupWire {
 }
 
 /**
+ * Whether `cid` opened a group channel while `act` ran, or within `timeoutMs` after it. The mark is
+ * taken before `act`: what it does can start the app at once (an answer given in another window
+ * reaches the running window as a notice, use-zone-data.ts), so a mark taken after it missed the
+ * join it was there to see (Compute Pool step 7, UI run 49047199605).
+ */
+export async function joinedDuring(groups: GroupWire, cid: string, act: () => Promise<void>, timeoutMs: number): Promise<boolean> {
+  const from: number = groups.mark();
+  await act();
+  return groups.channelFor(cid, from, timeoutMs);
+}
+
+/**
  * Record, from now on, the topic-group frames on every socket `pages` open (tabs of one browser
  * share the leader's socket, so a session's frames are on whichever tab leads): what separates "B was
  * not in the group yet" from "B heard the job and did not claim" from "B claimed late". Regexes

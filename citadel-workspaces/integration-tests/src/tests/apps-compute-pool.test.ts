@@ -40,7 +40,7 @@ import { TestHarness, runTestMain, sleep, waitForP2PChannelReady } from '../lib/
 import { openMultiWindowWorld, makePeers, type MultiWindowWorld, type PeersReady } from '../lib/multi-window-setup.js';
 import { signComputePool, COMPUTE_POOL_ID, type SignedApp } from '../lib/apps-signing.js';
 import { blockPeer, consentPeer, installSignedApp, readZoneLog, revokePeer, uninstallApp, type Plane, type ZoneLog } from '../lib/apps.js';
-import { answered, openPoolZone, placePoolZone, pressAppAction, runJob, runJobWithout, sessionCid, watchGroupWire, watchIhttpWire, type GroupWire, type JobRun, type WireCount } from '../lib/apps-zone.js';
+import { answered, joinedDuring, openPoolZone, placePoolZone, pressAppAction, runJob, runJobWithout, sessionCid, watchGroupWire, watchIhttpWire, type GroupWire, type JobRun, type WireCount } from '../lib/apps-zone.js';
 import { runTwoTabVariant, type TwoTabResults } from '../lib/apps-two-tabs.js';
 import { inAnotherWindow } from '../lib/apps-other-window.js';
 
@@ -189,12 +189,13 @@ async function runTest(): Promise<boolean> {
     say('STEP 7: reinstalled without the relay pair; P2P-then-relay cannot fall back');
     const noRelay: string = await installSignedApp(a, app, RELAY_PAIR);
     await consentPeer(a, noRelay, ALL);
-    await asB((w: Page) => consentPeer(w, noRelay, ALL));
-    const bRejoins: number = bGroups.mark();
-    await openPoolZone(a, OFFICE);
-    await openPoolZone(b, OFFICE);
-    // A new install is a new topic group: B must be in it before A's job, as in step 1.
-    r.inThePoolAgain = await bGroups.channelFor(bCid, bRejoins, JOB_MS);
+    // A new install is a new topic group: B must be in it before A's job, as in step 1. B's answer,
+    // given in its second window, starts B's zone at once, so the join is watched for from before it.
+    r.inThePoolAgain = await joinedDuring(bGroups, bCid, async (): Promise<void> => {
+      await asB((w: Page) => consentPeer(w, noRelay, ALL));
+      await openPoolZone(a, OFFICE);
+      await openPoolZone(b, OFFICE);
+    }, JOB_MS);
     const bFrom7: number = bLog.lines.length;
     await asB((w: Page) => revokePeer(w, noRelay, 'serve'));
     await pressAppAction(a, 'mode-prefer');
