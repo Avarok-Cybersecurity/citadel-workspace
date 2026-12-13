@@ -193,25 +193,29 @@ const reportCheck = async ({ page, url, viewport }) => {
 };
 Object.defineProperty(reportCheck, 'name', { value: 'dialog conn-report' });
 
-/** The working prompt pill's ×: inside the pill, a real target, and it puts the pill away. */
-const dismissCheck = async ({ page, url }) => {
-  await page.goto(url('pill-prompt-working'));
-  const pill = page.getByTestId('agent-prompt-pill');
-  await pill.waitFor({ state: 'visible' });
-  await settled(page);
-  const x = page.getByTestId('agent-prompt-dismiss');
-  const [p, b] = [await pill.boundingBox(), await x.boundingBox()];
-  assert.ok(b.x >= p.x && b.x + b.width <= p.x + p.width && b.y >= p.y && b.y + b.height <= p.y + p.height, 'the × sits outside the pill');
-  assert.ok(b.width >= 24 && b.height >= 24, `the × is ${b.width}x${b.height}, under 24px`);
-  await x.click();
-  await pill.waitFor({ state: 'detached' });
-  assert.equal(await page.getByTestId('agent-prompt-pill').count(), 0, 'the pill came back after its ×');
+/** The ×s on the working prompt and blocked pills: inside the pill, a real target, and each puts its pill away. */
+const dismissCheck = (scenario, pillId, xId) => {
+  const check = async ({ page, url }) => {
+    await page.goto(url(scenario));
+    const pill = page.getByTestId(pillId);
+    await pill.waitFor({ state: 'visible' });
+    await settled(page);
+    const x = page.getByTestId(xId);
+    const [p, b] = [await pill.boundingBox(), await x.boundingBox()];
+    assert.ok(b.x >= p.x && b.x + b.width <= p.x + p.width && b.y >= p.y && b.y + b.height <= p.y + p.height, 'the × sits outside the pill');
+    assert.ok(b.width >= 24 && b.height >= 24, `the × is ${b.width}x${b.height}, under 24px`);
+    await x.click();
+    await pill.waitFor({ state: 'detached' });
+    assert.equal(await page.getByTestId(pillId).count(), 0, 'the pill came back after its ×');
+  };
+  Object.defineProperty(check, 'name', { value: `pill ${scenario} dismissed` });
+  return check;
 };
-Object.defineProperty(dismissCheck, 'name', { value: 'pill prompt-working dismissed' });
 
 export const CONNECTION_CHECKS = {
   'dialog conn-report': reportCheck,
-  'pill prompt-working dismissed': dismissCheck,
+  'pill pill-prompt-working dismissed': dismissCheck('pill-prompt-working', 'agent-prompt-pill', 'agent-prompt-dismiss'),
+  'pill pill-blocked dismissed': dismissCheck('pill-blocked', 'agent-blocked-pill', 'agent-blocked-dismiss'),
   ...Object.fromEntries(Object.entries(STATES).map(([s, want]) => [`dialog ${s}`, dialogCheck(s, want)])),
   ...Object.fromEntries(Object.entries(PILLS).map(([s, words]) => [`pill ${s}`, pillCheck(s, words)])),
 };

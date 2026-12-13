@@ -9,7 +9,8 @@
  *   when Chrome asks" -- Chrome's own prompt is the dialog then.
  * - While the in-page agent works on a page that would use the installed one: "Choose Allow when
  *   Chrome asks" (put away for the page with its ×), or, refused, "Citadel Agent blocked by
- *   Chrome", which opens the dialog's permission-denied state when pressed. Never the dialog unasked.
+ *   Chrome", which opens the dialog's permission-denied state when pressed (also put away with its
+ *   ×). Never the dialog unasked.
  */
 import type { LoopbackAccess } from '@/lib/loopback-permission';
 import type { AgentLossNotice } from '@/lib/reconnect/agent-restart';
@@ -33,7 +34,7 @@ export const AGENT_PILL_COPY = {
   'prompt-working': 'Choose Allow when Chrome asks',
   /** Chrome refused, while the in-page agent works: pressed, the dialog's permission-denied state. */
   blocked: 'Citadel Agent blocked by Chrome',
-  /** The × on the put-away-able prompt pill. */
+  /** The × on the working prompt and blocked pills. */
   dismissLabel: 'Hide until the page is reloaded',
 } as const satisfies Record<Exclude<AgentPill, null> | 'dismissLabel', string>;
 
@@ -55,9 +56,11 @@ export interface AgentPillInputs {
   askable: boolean;
   /** The working prompt pill's × was pressed on this page (pill-requests.ts). */
   promptDismissed: boolean;
+  /** The blocked pill's × was pressed on this page: a deliberate refusal does not nag. */
+  blockedDismissed: boolean;
 }
 
-export function agentPill({ notice, healthy, loopback, askable, promptDismissed }: AgentPillInputs): AgentPill {
+export function agentPill({ notice, healthy, loopback, askable, promptDismissed, blockedDismissed }: AgentPillInputs): AgentPill {
   const down: AgentPill = loopback === 'prompt' ? 'prompt' : 'down';
   switch (notice.kind) {
     case 'quiet':
@@ -71,7 +74,7 @@ export function agentPill({ notice, healthy, loopback, askable, promptDismissed 
     case 'none':
       if (!healthy) return down;
       if (!askable) return null;
-      if (loopback === 'denied') return 'blocked';
+      if (loopback === 'denied') return blockedDismissed ? null : 'blocked';
       return loopback === 'prompt' && !promptDismissed ? 'prompt-working' : null;
   }
 }

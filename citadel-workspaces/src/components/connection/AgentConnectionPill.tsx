@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from 'react';
 import { Check, Loader2, ShieldAlert, X } from 'lucide-react';
-import { permissionDialogRequested, promptPillDismissed } from '@/lib/connection-states/pill-requests';
+import { blockedPillDismissed, permissionDialogRequested, promptPillDismissed } from '@/lib/connection-states/pill-requests';
 import { useOnlineStatus } from '@/hooks/use-online-status';
 import { useServiceHealth } from '@/hooks/use-service-health';
 import { useUnreadBrowserStore } from '@/hooks/use-unread-browser-store';
@@ -33,6 +33,24 @@ const PILL_TEST_ID: Record<Exclude<AgentPill, null>, { testId: string }> = {
 
 const askForThePermissionState = (): void => permissionDialogRequested.set(true);
 const putThePromptAway = (): void => promptPillDismissed.set(true);
+const putTheBlockedPillAway = (): void => blockedPillDismissed.set(true);
+
+/** The pills a person may put away until the next page load, and what their × does. */
+const PUT_AWAY: { readonly [K in Exclude<AgentPill, null>]: (() => void) | null } = {
+  reconnecting: null,
+  updating: null,
+  connected: null,
+  down: null,
+  prompt: null,
+  'prompt-working': putThePromptAway,
+  blocked: putTheBlockedPillAway,
+};
+
+/** The literal ids the specs and gates address, per ×. */
+const DISMISS_TEST_ID: { readonly [K in 'prompt-working' | 'blocked']: { testId: string } } = {
+  'prompt-working': { testId: 'agent-prompt-dismiss' },
+  blocked: { testId: 'agent-blocked-dismiss' },
+};
 
 /** What pressing the pill does; null where it only says what is happening. */
 const PRESS: { readonly [K in Exclude<AgentPill, null>]: (() => void) | null } = {
@@ -55,7 +73,7 @@ const PRESS: { readonly [K in Exclude<AgentPill, null>]: (() => void) | null } =
  * agent, it says "Choose Allow when Chrome asks", and pressing it asks (the page never raises the
  * prompt unasked); while the in-page agent works, its × puts it away for the page. Refused, it
  * says "Citadel Agent blocked by Chrome", and pressing it opens the dialog's permission-denied
- * state. It is the one owner of what a grant then calls for: a reload, or a dial.
+ * state; its × too puts it away for the page. It is the one owner of what a grant then calls for: a reload, or a dial.
  *
  * role="status", polite, and never focused: what is being typed is not lost to it. `navigatorRef`:
  * the browser's navigator (the app passes `navigator`).
@@ -71,11 +89,13 @@ export function AgentConnectionPill({ navigatorRef }: { navigatorRef: Navigator 
   const onGranted = (action: LoopbackGrantAction): void => { if (action === 'reload') reloadPage(); else askTheInstalledAgent(); };
   const { access, askable }: LoopbackState = useLoopbackState(navigatorRef, onGranted);
   const promptDismissed: boolean = useSyncExternalStore(promptPillDismissed.subscribe, promptPillDismissed.get);
-  const pill: AgentPill = agentPill({ notice, healthy: isHealthy, loopback: access, askable, promptDismissed });
+  const blockedDismissed: boolean = useSyncExternalStore(blockedPillDismissed.subscribe, blockedPillDismissed.get);
+  const pill: AgentPill = agentPill({ notice, healthy: isHealthy, loopback: access, askable, promptDismissed, blockedDismissed });
   if (pill === null || !isOnline || !agentRequired || agentAnswered) return null;
 
   const busy: boolean = pill === 'reconnecting' || pill === 'updating';
   const press: (() => void) | null = PRESS[pill];
+  const putAway: (() => void) | null = PUT_AWAY[pill];
   return (
     <div
       role="status"
@@ -86,7 +106,7 @@ export function AgentConnectionPill({ navigatorRef }: { navigatorRef: Navigator 
         'fixed left-1/2 z-banner -translate-x-1/2',
         'top-[calc(var(--app-top,0px)+var(--app-header-height,0px)+var(--offline-banner-height,0px)+var(--agent-strip-height,0px)+12px)]',
         'flex h-[34px] max-w-[calc(100vw-32px)] items-center gap-2 whitespace-nowrap rounded-full border border-border bg-card pl-3',
-        pill === 'prompt-working' ? 'pr-1' : 'pr-4',
+        putAway ? 'pr-1' : 'pr-4',
         'text-[13px] font-medium text-foreground shadow-lg max-sm:h-[36px] max-sm:text-[14px]',
       ].join(' ')}
     >
@@ -100,8 +120,8 @@ export function AgentConnectionPill({ navigatorRef }: { navigatorRef: Navigator 
       ) : (
         <span>{AGENT_PILL_COPY[pill]}</span>
       )}
-      {pill === 'prompt-working' && (
-        <button type="button" data-testid="agent-prompt-dismiss" aria-label={AGENT_PILL_COPY.dismissLabel} onClick={putThePromptAway}
+      {putAway && (pill === 'prompt-working' || pill === 'blocked') && (
+        <button type="button" data-testid={DISMISS_TEST_ID[pill].testId} aria-label={AGENT_PILL_COPY.dismissLabel} onClick={putAway}
           className="inline-flex h-[28px] w-[28px] shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-primary-accent/15 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
           <X className="h-4 w-4" aria-hidden="true" />
         </button>

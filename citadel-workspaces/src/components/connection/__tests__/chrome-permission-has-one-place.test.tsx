@@ -15,7 +15,7 @@ import { resolveConnectionState, type ProblemSignals } from '@/lib/connection-st
 import { agentLossNotice } from '@/lib/reconnect/agent-restart';
 import { agentMode } from '@/lib/mobile-onboarding/agent-mode';
 import { installedAgentRecovery } from '@/lib/mobile-onboarding/installed-agent-recovery';
-import { permissionDialogRequested, promptPillDismissed } from '@/lib/connection-states/pill-requests';
+import { blockedPillDismissed, permissionDialogRequested, promptPillDismissed } from '@/lib/connection-states/pill-requests';
 
 const chrome = (state: PermissionState): Navigator => ({
   platform: 'MacIntel', userAgent: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)', maxTouchPoints: 0,
@@ -30,6 +30,18 @@ describe('Chrome’s local-network permission', () => {
     installedAgentRecovery.set('none');
     permissionDialogRequested.set(false);
     promptPillDismissed.set(false);
+    blockedPillDismissed.set(false);
+  });
+
+  it('put away with its ×, the blocked pill stays away for the page, without asking for the dialog', async () => {
+    const first = render(<AgentConnectionPill navigatorRef={chrome('denied')} />);
+    fireEvent.click(await screen.findByTestId('agent-blocked-dismiss'));
+    expect(screen.queryByTestId('agent-blocked-pill')).toBeNull();
+    expect(permissionDialogRequested.get()).toBe(false);
+    first.unmount();
+    render(<AgentConnectionPill navigatorRef={chrome('denied')} />);
+    await act(async () => { await Promise.resolve(); });
+    expect(screen.queryByTestId('agent-blocked-pill')).toBeNull();
   });
 
   it('still to be asked, on a working page in the in-page agent: the pill, which asks when pressed', async () => {
@@ -62,7 +74,6 @@ describe('Chrome’s local-network permission', () => {
     render(<AgentConnectionPill navigatorRef={chrome('denied')} />);
     const pill: HTMLElement = await screen.findByTestId('agent-blocked-pill');
     expect(pill).toHaveTextContent('Citadel Agent blocked by Chrome');
-    expect(screen.queryByTestId('agent-prompt-dismiss')).toBeNull();
     expect(permissionDialogRequested.get()).toBe(false);
     fireEvent.click(screen.getByRole('button', { name: 'Citadel Agent blocked by Chrome' }));
     expect(permissionDialogRequested.get()).toBe(true);
