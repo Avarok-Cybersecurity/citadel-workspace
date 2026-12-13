@@ -8,7 +8,7 @@
  * for `loopback-network`; the pill, its hook and the stores are real.
  */
 import { describe, it, expect, beforeEach } from 'vitest';
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen, type RenderResult } from '@testing-library/react';
 import { eventEmitter } from '@/lib/event-emitter';
 import { AgentConnectionPill } from '../AgentConnectionPill';
 import { resolveConnectionState, type ProblemSignals } from '@/lib/connection-states/connection-states';
@@ -34,7 +34,7 @@ describe('Chrome’s local-network permission', () => {
   });
 
   it('put away with its ×, the blocked pill stays away for the page, without asking for the dialog', async () => {
-    const first = render(<AgentConnectionPill navigatorRef={chrome('denied')} />);
+    const first: RenderResult = render(<AgentConnectionPill navigatorRef={chrome('denied')} />);
     fireEvent.click(await screen.findByTestId('agent-blocked-dismiss'));
     expect(screen.queryByTestId('agent-blocked-pill')).toBeNull();
     expect(permissionDialogRequested.get()).toBe(false);
@@ -54,7 +54,7 @@ describe('Chrome’s local-network permission', () => {
   });
 
   it('put away with its ×, the working prompt pill stays away for the page', async () => {
-    const first = render(<AgentConnectionPill navigatorRef={chrome('prompt')} />);
+    const first: RenderResult = render(<AgentConnectionPill navigatorRef={chrome('prompt')} />);
     fireEvent.click(await screen.findByTestId('agent-prompt-dismiss'));
     expect(screen.queryByTestId('agent-prompt-pill')).toBeNull();
     first.unmount();

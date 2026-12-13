@@ -26,6 +26,7 @@ const BANNER_PX = 36;
  * What the app lays out around the dialog and the pill, publishing the same variables it does.
  * Inline styles: this directory is outside Tailwind's content, so only classes the app uses exist.
  */
+/** @type {import('react').CSSProperties} */
 const fixed = { position: 'fixed', left: 0, right: 0, display: 'flex', alignItems: 'center', boxSizing: 'border-box' };
 function Frame({ children }) {
   const root = document.documentElement.style;
@@ -47,14 +48,27 @@ function Frame({ children }) {
 }
 
 const fails = () => Promise.reject(new Error('WebSocket to the agent closed before opening (1006)'));
+/** @type {() => Promise<void>} */
 const never = () => new Promise(() => undefined);
-const here = (over) => ({ platform: navigator.platform, userAgent: navigator.userAgent, maxTouchPoints: 0, permissions: navigator.permissions, ...over });
+/** A navigator as the components read it: only the fields they use. @type {(over: Record<string, unknown>) => Navigator} */
+const here = (over) => /** @type {Navigator} */ (/** @type {unknown} */ ({ platform: navigator.platform, userAgent: navigator.userAgent, maxTouchPoints: 0, permissions: navigator.permissions, ...over }));
 const DENIED = {
   query: () => Promise.resolve({ state: 'denied', addEventListener: () => undefined, removeEventListener: () => undefined }),
 };
-const IPHONE = { platform: 'iPhone', userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X)', maxTouchPoints: 5 };
+const IPHONE = /** @type {Navigator} */ (/** @type {unknown} */ ({ platform: 'iPhone', userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X)', maxTouchPoints: 5 }));
 
-/** The window as each state finds it. `seen` is set after the device record is read, so it wins. */
+/**
+ * @typedef {object} WindowState
+ * @property {import('@/lib/connection-states/agent-seen').AgentSeen} seen
+ * @property {import('@/lib/mobile-onboarding/agent-mode').AgentMode} [mode]
+ * @property {boolean} [outdated]
+ * @property {import('@/lib/mobile-onboarding/installed-agent-recovery').RecoveryState} [recovery]
+ */
+
+/**
+ * The window as each state finds it. `seen` is set after the device record is read, so it wins.
+ * @param {WindowState} state
+ */
 function setWindow({ seen, mode = 'loopback', outdated = false, recovery = 'none' }) {
   agentMode.set(mode);
   installedAgentRecovery.set(recovery);
@@ -65,6 +79,7 @@ function setWindow({ seen, mode = 'loopback', outdated = false, recovery = 'none
   agentUpdate.set(outdated ? { current: '0.8.7', latest: '0.9.2', notesUrl: '', downloadUrl: '', ready: true } : null);
 }
 
+/** @param {WindowState & { nav?: Navigator, onRetry?: () => Promise<void> }} props */
 function Dialog({ seen, mode, outdated, recovery, nav = here({}), onRetry = fails }) {
   setWindow({ seen, mode, outdated, recovery });
   // maxRetries 1: one silent attempt and no more, so the button is at rest when it is measured.
@@ -73,6 +88,7 @@ function Dialog({ seen, mode, outdated, recovery, nav = here({}), onRetry = fail
 
 /** The dialog with the app's reporter beside it and a trace holding one dropped socket, as main.tsx keeps it. */
 function Report() {
+  /** @type {readonly import('@/lib/bug-report/connection-trace').ConnectionEvent[]} */
   let saved = [];
   installConnectionTrace('0a1b2c3d', { now: Date.now, load: () => saved, save: (events) => { saved = events; } });
   traceConnection('socket-down', '1006');
@@ -83,7 +99,10 @@ const PROMPT = {
   query: () => Promise.resolve({ state: 'prompt', addEventListener: () => undefined, removeEventListener: () => undefined }),
 };
 
-/** `permissions` undefined: a browser without Chrome's loopback permission, so nothing is to be asked. */
+/**
+ * `permissions` undefined: a browser without Chrome's loopback permission, so nothing is to be asked.
+ * @param {{ notice: import('@/lib/reconnect/agent-restart').AgentLossNotice, permissions?: Pick<Permissions, 'query'> | Record<string, unknown>, mode?: import('@/lib/mobile-onboarding/agent-mode').AgentMode }} props
+ */
 function Pill({ notice, permissions, mode = 'loopback' }) {
   agentMode.set(mode);
   agentLossNotice.set(notice);
