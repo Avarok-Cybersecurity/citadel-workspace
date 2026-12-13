@@ -20,7 +20,7 @@
  */
 // First, before anything that can open a socket: the harness talks to this machine only.
 import { onViolation, violations } from "./loopback-only.mjs";
-import { writeFileSync } from "node:fs";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { PORT } from "../proof-lib.mjs";
 import { appStep, openApp, openBrowser, signInByPairing, signInFinished, tokenEndpoint, watchStorageWrites, withoutADropBox } from "./browser-flow.mjs";
 import { attackTheCodeExchange, postToken, renewUnderAnotherKey, tokenFromOrigin, userinfoWith, APP_ORIGIN, UNREGISTERED_ORIGIN } from "./attacks.mjs";
@@ -48,7 +48,8 @@ const step = (name, ok, detail = "") => {
   console.log(`${ok ? "PASS" : "FAIL"}  ${name}${detail ? `  (${detail})` : ""}`);
 };
 const refused = (r, reason) => r.ok === false && r.reason === reason;
-const brief = (v) => JSON.stringify(v).slice(0, 300);
+// JSON.stringify(undefined) is undefined: a missing value is reported, not thrown on.
+const brief = (v) => (JSON.stringify(v) ?? String(v)).slice(0, 300);
 
 const stack = await startStack(required("E2E_PERSIST"), required("E2E_UI_DIR"));
 step("workspace created, claimed by its owner, two apps registered", stack.clientId.startsWith("cwa_") && stack.otherClientId.startsWith("cwa_"), stack.clientId);
@@ -57,8 +58,9 @@ let failed = false;
 // An error thrown where nothing awaits it (a Playwright route handler, an abandoned step) must not
 // kill the process before the browser and wrangler are stopped: it is recorded and fails the run.
 const uncaught = [];
-process.on("uncaughtException", (e) => { uncaught.push(e); console.error(`uncaught: ${String(e).slice(0, 300)}`); });
-process.on("unhandledRejection", (e) => { uncaught.push(e); console.error(`unhandled rejection: ${String(e).slice(0, 300)}`); });
+// exitCode too: an error thrown past the final process.exit must still fail the run.
+process.on("uncaughtException", (e) => { uncaught.push(e); process.exitCode = 1; console.error(`uncaught: ${String(e).slice(0, 300)}`); });
+process.on("unhandledRejection", (e) => { uncaught.push(e); process.exitCode = 1; console.error(`unhandled rejection: ${String(e).slice(0, 300)}`); });
 // A violation aborts the whole run at once, whatever step is waiting.
 const aborted = new Promise((_, reject) => onViolation(reject));
 aborted.catch(() => null);
@@ -152,7 +154,10 @@ try {
     failed = true;
     console.error(String(e).slice(0, 2000));
     const shots = process.env.E2E_SHOTS;
-    if (shots) writeFileSync(`${shots}/wrangler.log`, stack.log());
+    if (shots) {
+      mkdirSync(shots, { recursive: true });
+      writeFileSync(`${shots}/wrangler.log`, stack.log());
+    }
     let n = 0;
     for (const context of browser.contexts()) for (const p of context.pages()) {
       console.error(`--- ${p.url()}\n${(await p.evaluate(() => document.body.innerText).catch(() => "")).slice(0, 1200)}`);
