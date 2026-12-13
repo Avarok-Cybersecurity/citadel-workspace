@@ -111,6 +111,8 @@ class WorkerFramePort implements AgentFramePort {
 export class WorkerAgentTransport implements AgentTransport {
     readonly kind = 'worker' as const;
     private port: WorkerFramePort | null = null;
+    /** The agent being started for a reconnect: a second reconnect meanwhile waits for it rather than starting another. */
+    private starting: Promise<WorkerFramePort> | null = null;
 
     constructor(
         private readonly createWorker: () => WorkerLike,
@@ -129,7 +131,8 @@ export class WorkerAgentTransport implements AgentTransport {
     /** The same agent while it lives (its sessions are in it); a fresh one once it has died. */
     async reconnect(wasm: WasmTransportBindings): Promise<void> {
         if (this.port === null || this.port.closed) {
-            this.port = await this.start();
+            this.starting ??= this.start().finally(() => { this.starting = null; });
+            this.port = await this.starting;
         }
         await wasm.restart_with_port(this.port);
     }
