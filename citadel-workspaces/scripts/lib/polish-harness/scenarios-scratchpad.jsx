@@ -4,12 +4,14 @@
  * One with notes (plain, markdown, a long unbroken token, a live document, one still saving) and
  * one empty, whose transcript says what the scratchpad is.
  */
+import { FakeAppsKernel } from '@/test/apps-kernel-fake';
 import { harnessRecentStore } from '../harness-recent-store.js';
 import { harnessTabMemory } from '../harness-tab-memory.js';
 import { useMemo } from 'react';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { ConfirmDialogProvider } from '@/components/shared/confirm-dialog';
 import { ScratchpadPane } from '@/components/scratchpad/ScratchpadChat';
+import { NoApps } from './no-apps.jsx';
 import { createScratchpadTransport, scratchpadGate } from '@/lib/chat/transport/scratchpad-transport';
 import { scratchpadBlobs } from '@/lib/scratchpad/scratchpad-blobs';
 import { sha256Hex } from '@/lib/chat/attachments/attachment-wire';
@@ -28,6 +30,20 @@ const NOTES = [
   note(4, 'Call the venue back', { status: 'pending' }),
 ];
 
+const serverWith = (asks) => {
+  const kernel = new FakeAppsKernel({ me: 'me', visible: [], hidden: [], installs: [], permissions: new Set(), disabled: new Set() });
+  kernel.asks.approvers.add('me');
+  kernel.asks.asks.push(...asks);
+  return { transport: kernel, openRequests: () => { window.__openedRequests = true; }, onNudge: () => () => {} };
+};
+/** A server with nothing waiting: the Scratchpad draws no request card. */
+const NO_ASKS = serverWith([]);
+/** Bob's request, with a long unbroken word in its note, waiting for this member. */
+const ASKED = serverWith([{
+  id: 'ask-1', app_id: 'dev.example.poll', app_name: 'Quick Poll', version: '1.0.0', scope: { NodeTree: 'n-1' }, capabilities: ['canvas'],
+  note: `For the retro${'o'.repeat(120)} on Friday`, asked_by: 'bob', asked_at_ms: 1n, state: 'Open',
+}]);
+
 function harnessMessenger(notes) {
   const off = () => () => {};
   return {
@@ -41,7 +57,7 @@ function harnessMessenger(notes) {
 }
 const nowhere = { get: async (_c, k) => { throw new Error(`Key not found: ${k}`); }, set: async () => {} };
 
-function Scratchpad({ notes }) {
+function Scratchpad({ notes, asks = NO_ASKS }) {
   const transport = useMemo(() => createScratchpadTransport({
     messenger: harnessMessenger(notes), self: { cid: ME, username: 'me', displayName: 'Me' },
     opening: { opener: async () => { throw new Error('the harness opens no documents'); } },
@@ -49,7 +65,7 @@ function Scratchpad({ notes }) {
   }), [notes]);
   return (
     <div style={{ height: '100vh' }} className="bg-background">
-      <ConfirmDialogProvider><TooltipProvider><ScratchpadPane transport={transport} /></TooltipProvider></ConfirmDialogProvider>
+      <NoApps me="me"><ConfirmDialogProvider><TooltipProvider><ScratchpadPane transport={transport} asks={asks} /></TooltipProvider></ConfirmDialogProvider></NoApps>
     </div>
   );
 }
@@ -57,4 +73,5 @@ function Scratchpad({ notes }) {
 export const SCRATCHPAD_SCENARIOS = {
   scratchpad: () => <Scratchpad notes={NOTES} />,
   'scratchpad-empty': () => <Scratchpad notes={[]} />,
+  'scratchpad-asked': () => <Scratchpad notes={NOTES} asks={ASKED} />,
 };

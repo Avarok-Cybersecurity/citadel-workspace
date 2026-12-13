@@ -99,6 +99,8 @@ export function handleInstanceAnnounce(state: LeaderElectionState, message: Chan
 
 export function handleInstanceGoodbye(state: LeaderElectionState, message: ChannelMessage): void {
   instanceManager.unregisterInstance(message.senderInstanceId);
+  // Gone, not reannounced: what it held is let go (group-hold-gate.ts).
+  eventEmitter.emit('instance:departed', { instanceId: message.senderInstanceId });
 
   if (instanceManager.leaderId === message.senderInstanceId) {
     debugLog('InstanceChannel', '[InstanceChannel] Leader is leaving, clearing leader state');

@@ -31,8 +31,11 @@ export function joinWords(join: Extract<TopicJoin, { kind: 'joining' }> | Proble
   if (join.kind === 'joining') return `Joining ${appName}'s live updates: attempt ${join.attempt} of ${join.of}`;
   const owner: string | null = join.owner?.username ?? null;
   const by: string | null = join.wake.kind === 'auto' ? untilWords(join.wake.deadlineMs) : null;
+  // Neutral on purpose: a host's refusal reads the same whether it turned this member off, blocked
+  // them or cannot take them now, so the words are true in each case and do not say which.
   if (join.reason === 'refused') {
-    return `${owner ?? `The member hosting ${appName}'s live updates`}${owner === null ? '' : ` hosts ${appName}'s live updates and`} did not let you in. Ask them to allow you, then try again`;
+    const head: string = owner === null ? `You could not join ${appName}'s live updates` : `${owner} hosts ${appName}'s live updates, and you could not join them`;
+    return `${head}. ${appName} still shows changes, a little later. Try again later`;
   }
   if (join.reason === 'owner-offline' && owner !== null) {
     return by === null
@@ -53,7 +56,7 @@ export function isJoinProblem(join: TopicJoin): join is Problem {
 }
 
 const SHORT: Readonly<Record<Problem['reason'], string>> = {
-  refused: 'Live updates: not let in',
+  refused: 'Live updates not joined',
   timeout: 'Live updates not connected',
   'owner-offline': 'Live updates waiting',
 };

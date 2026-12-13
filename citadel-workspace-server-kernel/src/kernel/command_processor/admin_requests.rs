@@ -123,25 +123,64 @@ async fn ask<R: Ratchet + Send + Sync + 'static>(
             from_user: actor_user_id.to_string(),
             at_ms: now_ms,
             text,
+            notice: None,
         };
-        for admin in &admins {
-            let Some(mut user) = backend.get_user(admin).await? else {
-                continue;
-            };
-            let pending = with_entry(pending_of(&user), entry.clone());
-            set_pending(&mut user, &pending)?;
-            backend.insert_user(admin.clone(), user).await?;
-        }
+        add_to_inboxes(kernel, &admins, &entry).await?;
     }
-    for admin in &admins {
-        kernel.broadcast_to_user(
-            WorkspaceProtocolResponse::AdminRequests(AdminRequestsResponse::Waiting),
-            admin.clone(),
-        );
-    }
+    nudge(kernel, &admins);
     answer(AdminRequestsResponse::Asked {
         admins: u32::try_from(admins.len()).unwrap_or(u32::MAX),
     })
+}
+
+/// Put `entry` in each of `users`' pending asks. The caller holds the workspace lock.
+async fn add_to_inboxes<R: Ratchet + Send + Sync + 'static>(
+    kernel: &AsyncWorkspaceServerKernel<R>,
+    users: &[String],
+    entry: &AdminRequestEntry,
+) -> Result<(), NetworkError> {
+    let backend = &kernel.domain_operations.backend_tx_manager;
+    for name in users {
+        let Some(mut user) = backend.get_user(name).await? else {
+            continue;
+        };
+        let pending = with_entry(pending_of(&user), entry.clone());
+        set_pending(&mut user, &pending)?;
+        backend.insert_user(name.clone(), user).await?;
+    }
+    Ok(())
+}
+
+/// Tell `users`' live sessions there is something to take.
+fn nudge<R: Ratchet + Send + Sync + 'static>(
+    kernel: &AsyncWorkspaceServerKernel<R>,
+    users: &[String],
+) {
+    for user in users {
+        kernel.broadcast_to_user(
+            WorkspaceProtocolResponse::AdminRequests(AdminRequestsResponse::Waiting),
+            user.clone(),
+        );
+    }
+}
+
+/// Land `entry` in `users`' Scratchpads: kept in their pending asks until a client of theirs has
+/// written it and acknowledged it, so a member offline now finds it when they come back.
+pub(super) async fn deliver_entry<R: Ratchet + Send + Sync + 'static>(
+    kernel: &AsyncWorkspaceServerKernel<R>,
+    users: &[String],
+    entry: &AdminRequestEntry,
+) -> Result<(), NetworkError> {
+    {
+        let _workspace_guard = kernel
+            .domain_operations
+            .backend_tx_manager
+            .lock_workspaces()
+            .await;
+        add_to_inboxes(kernel, users, entry).await?;
+    }
+    nudge(kernel, users);
+    Ok(())
 }
 
 async fn take<R: Ratchet + Send + Sync + 'static>(

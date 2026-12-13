@@ -19,7 +19,7 @@ import type { TabIdentity } from '@/lib/tab-identity';
 import type { WorkspaceMember } from '@/types/workspace-entities';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { ConfirmDialogProvider } from '@/components/shared/confirm-dialog';
-import { sidebarPeople, type MemberRow } from '@/components/layout/sidebar/use-member-dedupe';
+import { membersToShow, sidebarPeople, type MemberRow } from '@/components/layout/sidebar/use-member-dedupe';
 
 const ME: bigint = 1n;
 const CONTACTS: RegisteredPeer[] = [
@@ -80,7 +80,7 @@ afterEach((): void => { cleanup(); contactsAsked.mockClear(); });
 
 describe('the member list', () => {
   it('shows the sidebar\'s rows at once, without asking for the contacts again', () => {
-    const rows: readonly MemberRow[] = sidebarPeople({ members: ROSTER, contacts: CONTACTS, chats: CHATS, groups: [], currentUsername: 'me', selfCid: ME }).allMembers;
+    const rows: readonly MemberRow[] = sidebarPeople({ members: ROSTER, contacts: CONTACTS, chats: CHATS, groups: [], currentUsername: 'me', selfCid: ME }, membersToShow(false)).allMembers;
     open({ rows, contacts: CONTACTS }, true);
     expect(listed()).toEqual(EXPECTED);
     expect(contactsAsked).not.toHaveBeenCalled();

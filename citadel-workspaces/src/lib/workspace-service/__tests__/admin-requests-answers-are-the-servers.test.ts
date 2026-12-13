@@ -24,7 +24,7 @@ function sender(answers: unknown[]): Sender {
   };
 }
 
-const ENTRY: AdminRequestEntry = { id: 'a.1', from_user: 'alice', at_ms: 5n, text: 'Asks for the permission “Edit rooms”.' };
+const ENTRY: AdminRequestEntry = { id: 'a.1', from_user: 'alice', at_ms: 5n, text: 'Asks for the permission “Edit rooms”.', notice: null };
 
 describe('the admin-request calls', () => {
   it('ask: a Waiting push first does not settle it; the Asked answer does', async () => {

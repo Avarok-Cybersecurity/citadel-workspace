@@ -19,9 +19,9 @@ import { loadKeptTree, useKeptTree, type KeptTree } from '@/hooks/use-kept-tree'
 import { outage, type Outage } from '@/lib/reconnect/outage';
 import { OutageNotice } from '@/components/outage/OutageNotice';
 
-// The marketplace's host once a workspace is up (app links, zones, the account menu); the modal loads on first open.
-const AppsModalHost: React.LazyExoticComponent<() => JSX.Element | null> = lazy(() =>
-  import('@/components/citadel-apps/marketplace/AppsModalHost').then((m) => ({ default: m.AppsModalHost })));
+// The App Store's door once a workspace is up (app links, zones, a space's "+", chats); the page itself loads when opened.
+const AppStoreHost: React.LazyExoticComponent<() => null> = lazy(() =>
+  import('@/components/citadel-apps/store/AppStoreHost').then((m) => ({ default: m.AppStoreHost })));
 
 
 interface WorkspaceLoaderProps {
@@ -172,7 +172,7 @@ export const WorkspaceLoader: React.FC<WorkspaceLoaderProps> = ({ children }) =>
   return (
     <>
       <div style={{ display: 'contents' }} {...(notice === null ? {} : { inert: '' })} data-testid="workspace-under-loader">{children}</div>
-      <Suspense fallback={null}><AppsModalHost /></Suspense>
+      <Suspense fallback={null}><AppStoreHost /></Suspense>
       {notice}
       {detached}
     </>

@@ -1,18 +1,23 @@
 /**
  * One app's listing: what it is, who publishes it, the version listed and the one you have, and
- * what it asks for, then the way to install it. The description is plain text with line breaks;
+ * what it asks for, then the way to install it, and what members of this workspace say about it. The description is plain text with line breaks;
  * nothing in a listing is rendered as markdown or markup.
  */
 import { Button } from '@/components/ui/button';
 import type { AppInstall } from 'citadel-workspace-client-ts';
 import type { ListedApp } from '@/lib/citadel-apps/listing-model';
 import { CAPABILITY_COPY } from '@/lib/citadel-apps/capability-copy';
+import { appearsAs } from '@/lib/citadel-apps/surfaces';
 import { AppIconImage } from './AppIconImage';
 
 interface ListingDetailProps {
   app: ListedApp;
   installs: readonly AppInstall[];
   onInstall: () => void;
+  /** Ask the people who could install it; null where this person manages apps themselves. */
+  onAsk: (() => void) | null;
+  /** What members of this workspace say about it (AppReviews.tsx). */
+  reviews: JSX.Element;
 }
 
 export function installedVersionCopy(installs: readonly AppInstall[], listed: string): string | null {
@@ -22,7 +27,7 @@ export function installedVersionCopy(installs: readonly AppInstall[], listed: st
   return `Installed: ${versions.join(', ')}${update ? ` · ${listed} is listed` : ''}`;
 }
 
-export function ListingDetail({ app, installs, onInstall }: ListingDetailProps): JSX.Element {
+export function ListingDetail({ app, installs, onInstall, onAsk, reviews }: ListingDetailProps): JSX.Element {
   const m: ListedApp['manifest'] = app.manifest;
   const installedCopy: string | null = installedVersionCopy(installs, m.version);
   return (
@@ -38,6 +43,7 @@ export function ListingDetail({ app, installs, onInstall }: ListingDetailProps):
       </header>
       <p className="break-words text-foreground/80">{m.summary}</p>
       <p className="whitespace-pre-wrap break-words text-sm text-foreground/80" data-testid="apps-detail-description">{m.description}</p>
+      <p className="break-words text-sm text-foreground" data-testid="apps-detail-surfaces">{appearsAs(m.surfaces)}</p>
       <div>
         <h4 className="mb-[4px] text-sm font-medium text-foreground">It asks to</h4>
         <ul className="flex list-disc flex-col gap-[4px] pl-[20px] text-sm text-foreground/80">
@@ -47,7 +53,11 @@ export function ListingDetail({ app, installs, onInstall }: ListingDetailProps):
         </ul>
       </div>
       <p className="text-xs text-muted-foreground">Categories: {m.categories.join(', ')}</p>
-      <Button className="min-h-[44px] self-start" onClick={onInstall} data-testid="apps-detail-install">Choose where to install</Button>
+      <div className="flex flex-wrap gap-[8px]">
+        <Button className="min-h-[44px]" onClick={onInstall} data-testid="apps-detail-install">Choose where to install</Button>
+        {onAsk !== null && <Button variant="outline" className="min-h-[44px]" onClick={onAsk} data-testid="apps-detail-ask">Ask someone to install it</Button>}
+      </div>
+      {reviews}
     </section>
   );
 }

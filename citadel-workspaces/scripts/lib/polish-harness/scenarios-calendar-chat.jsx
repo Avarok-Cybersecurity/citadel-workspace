@@ -18,12 +18,12 @@ import * as glue from '../../../vendor/calendar/calendar_glue.js';
 import wasmUrl from '../../../public/calendar/calendar_glue_bg.wasm?url';
 import { ChatCalendarHere } from '@/components/calendar/chat/ChatCalendar';
 import { P2PChatHeader } from '@/components/p2p/P2PChatHeader';
-import { AppsModal } from '@/components/citadel-apps/marketplace/AppsModal';
+import { AppStore } from '@/components/citadel-apps/store/AppStore';
 import { AppZoneContext, zoneClaims } from '@/components/office/app-zone/app-zone-environment';
 import { zoneDataFrom } from '@/components/office/app-zone/zone-data';
 import { WorkspaceContext } from '@/contexts/WorkspaceContext';
 import { browserClock } from '@/lib/browser-clock';
-import { closeAppsModal, useAppsModalRequest } from '@/lib/citadel-apps/apps-modal-store';
+import { closeAppStore, useStoreVisit } from '@/lib/citadel-apps/app-store-request';
 import { glueInstance } from '@/lib/citadel-apps/host/glue-instance';
 import { STANDARD_HOST_POLICY } from '@/lib/citadel-apps/host/limits';
 import { treeNodesPort } from '@/lib/citadel-apps/runtime/nodes-port';
@@ -135,7 +135,7 @@ function Chat({ seeded }) {
       setWorld({ kernel, runtime: runtimeOver(stores(engine, seeded)), data: zoneDataFrom(kernel), claims: zoneClaims() });
     });
   }, [seeded]);
-  const request = useAppsModalRequest();
+  const request = useStoreVisit()?.request ?? null;
   if (world === null) return <p>Loading the calendar</p>;
   const reload = () => setWorld((w) => (w === null ? w : { ...w, data: zoneDataFrom(w.kernel) }));
   // The page reads the installs again when an install changes (AppZonePage.tsx, on `workspace:apps`).
@@ -150,13 +150,13 @@ function Chat({ seeded }) {
   return (
     <WorkspaceContext.Provider value={{ state }}>
       {/* min-w-0: the harness root is a flex row; without it this column would grow to its content's width. */}
-      <main className="mx-auto w-full min-w-0 max-w-6xl">
+      {/* The store replaces the chat while it is open, as the store page replaces the space in the app. */}
+      {request !== null ? <main className="mx-auto w-full min-w-0"><AppStore request={request} deps={{ transport, fetchText: async () => JSON.stringify({ format: 1, catalogue_version: 1, entries: [] }), clock: browserClock }} viewer={viewer} onLeave={closeAppStore} /></main> : <main className="mx-auto w-full min-w-0 max-w-6xl">
         {seeded && me === 'alice' && <button type="button" className="m-[16px] h-[44px] rounded-xl border border-control-border px-[16px]" data-testid="harness-as-bob" onClick={() => setMe('bob')}>Open as bob</button>}
         <AppZoneContext.Provider value={env}>
           <ChatCalendarHere key={me} chat={me === 'alice' ? DESIGN : AS_BOB} me={me} />
         </AppZoneContext.Provider>
-      </main>
-      {request !== null && <AppsModal open onOpenChange={(open) => { if (!open) closeAppsModal(); }} request={request} deps={{ transport, fetchText: async () => JSON.stringify({ format: 1, catalogue_version: 1, entries: [] }), clock: browserClock }} viewer={viewer} />}
+      </main>}
     </WorkspaceContext.Provider>
   );
 }

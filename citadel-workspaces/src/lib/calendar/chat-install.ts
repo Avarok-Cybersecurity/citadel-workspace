@@ -19,6 +19,6 @@ export function chatCalendarChoice(app: ListedApp, chat: ChatPlace, me: string):
     .map((r: ListedApp['manifest']['capabilities'][number]) => r.cap);
   return {
     appId: m.id, version: m.version, listing: listingOffer(app.listing), scope: chatScopeOf(chat, me), granted,
-    pinnedPublisherKey: m.publisher.mldsa65_public_key, injectRequirement: false,
+    pinnedPublisherKey: m.publisher.mldsa65_public_key, injectRequirement: false, surfaces: null,
   };
 }

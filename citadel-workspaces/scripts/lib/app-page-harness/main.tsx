@@ -100,6 +100,8 @@ async function start(): Promise<void> {
       pushes: () => () => undefined, sha256Hex: verifier.sha256Hex, nowMs: () => Date.now(), every: () => () => undefined,
       // Nobody else is on this page's peer plane, and the install grants no P2P or topics.
       peerCid: () => null, presence: () => null, peerForMe: () => null, topicRecord: { group: () => undefined, request: () => undefined },
+      // One tab: no other tab's leave to keep this page's groups from.
+      groupHolds: { held: () => undefined, released: () => undefined },
       report: (what: string, detail: unknown): void => console.warn(what, detail), notices: pageAppNotices,
       // A worker app hears no storage changes, so there is nobody to announce its own-store writes to.
       ownWrites: null,
@@ -111,7 +113,7 @@ async function start(): Promise<void> {
     nodeId: NODE_ID, me: ME, ancestors: [], mayInstall: 'yes', managesApps: 'no', runtime,
     data: { listing: async () => ({ ok: true, value: listedApps([listing])[0] }), installs: async () => ({ ok: true, value: [install] }), setDisabledForMe: async (_i: string, d: boolean) => ({ ok: true, value: d }),
       // The install grants no P2P or topics, so nothing here is asked.
-      setPeerConsentForMe: async (_i: string, c: ConsentChoice) => ({ ok: true, value: { ...c, at_ms: 1n } }), uninstall: async () => ({ ok: false, refusal: 'Unavailable' }),
+      surfaceChoices: async () => ({ ok: true, value: new Map() }), setPeerConsentForMe: async (_i: string, c: ConsentChoice) => ({ ok: true, value: { ...c, at_ms: 1n } }), uninstall: async () => ({ ok: false, refusal: 'Unavailable' }),
       install: async () => { throw new Error('the harness installs nothing'); } },
     // Nothing here presses "Try again": the data never fails to load.
     reload: (): void => undefined,

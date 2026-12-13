@@ -59,7 +59,7 @@ const ZIP: File = new File(['PK'], 'backup.zip', { type: 'application/zip' });
 async function open(): Promise<void> {
   render(
     <ConfirmDialogProvider>
-      <PeerGroupChat groupId={GROUP} groupName="Friends" readerId="99" readerName="Ada" readerCid={99n} sendRestriction="allowed" />
+      <PeerGroupChat groupId={GROUP} groupName="Friends" readerId="99" readerName="Ada" readerCid={99n} sendRestriction="allowed" apps={null} />
     </ConfirmDialogProvider>,
   );
   await screen.findByText(/Start the conversation in Friends/);

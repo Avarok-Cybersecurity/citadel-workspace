@@ -5,10 +5,13 @@
 
 use crate::apps::peer::PeerDirection;
 use crate::apps::{Capability, InstallScope};
+use crate::apps_social::AskDecision;
 use citadel_internal_service_types::plaintext_debug_fmt;
 use custom_debug::Debug;
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
+
+pub use crate::apps_offer::{CountersignedOffer, ListingOffer};
 
 /// Artifacts and uploads travel in chunks of at most this many bytes. A chunk's bytes are a
 /// JSON array of numbers on the wire, up to four characters a byte, so 256 KiB keeps one
@@ -57,6 +60,9 @@ pub enum AppsRequest {
         /// Write the app into the scope node's required-apps header (`AppManage` and `EditMdx`
         /// on the node, `Node` or `NodeTree` scope only).
         inject_requirement: bool,
+        /// The declared surfaces the installer turns on; absent turns on every one.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        surfaces: Option<Box<Vec<crate::apps_surfaces::AppSurface>>>,
     },
     /// By the installer or `AppManage`. `purge_storage` must be said either way.
     Uninstall {
@@ -136,6 +142,34 @@ pub enum AppsRequest {
     },
     /// Ask whoever holds `AppManage` to install `app_id` where `node_id` needs it.
     RequestInstall { app_id: String, node_id: String },
+    /// Ask the members who could install the listed app at `scope` to install it there. The
+    /// server reads the app's name and capabilities from the signed listing and stamps who asked.
+    AskToInstall {
+        listing: ListingOffer,
+        scope: InstallScope,
+        note: String,
+    },
+    /// The asks the caller made, and the asks they could answer now.
+    ListInstallAsks,
+    /// Answer an open ask the caller could install as asked.
+    AnswerInstallAsk {
+        ask_id: String,
+        decision: AskDecision,
+    },
+    /// Rate (and review) an app an install of which concerns the caller; replaces their own.
+    RateApp {
+        app_id: String,
+        stars: u8,
+        text: String,
+    },
+    /// This workspace's reviews of `app_id`, newest first.
+    ListReviews { app_id: String },
+    /// Remove `author`'s review of `app_id`: the author themselves, or `AppManage`.
+    RemoveReview { app_id: String, author: String },
+    /// Every app's rating in this workspace.
+    ListRatings,
+    /// The surfaces turned off of the installs `ListInstalls` answers with (`SurfaceChoices`).
+    ListSurfaceChoices,
     /// A server-backed host call from a running app: CBOR of the SDK's `HostCall`.
     Call {
         install_id: String,
@@ -183,41 +217,6 @@ pub enum AppsRequest {
         username: String,
         member: bool,
     },
-}
-
-/// Where the manifest an install or update takes comes from.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[ts(export)]
-pub enum ListingOffer {
-    /// This workspace's registry entry (`Published { entry_id }`), at its current version.
-    Registry { entry_id: String },
-    /// A signed manifest the installer holds: a global catalogue listing the client verified,
-    /// or the installer's own. The server verifies the signature and the artifact itself.
-    Signed {
-        #[debug(with = plaintext_debug_fmt)]
-        #[ts(type = "Uint8Array")]
-        #[serde(with = "citadel_internal_service_types::wire_bytes")]
-        manifest_bytes: Vec<u8>,
-        /// The `app.mldsa.sig` text.
-        signature: String,
-    },
-    /// A release from the App Registry with the list it is named in (`CountersignedOffer`).
-    Countersigned(Box<CountersignedOffer>),
-}
-
-/// A release from the App Registry (`GET /apps/r/<id>/<version>`) with the list it is named in
-/// (`GET /apps/list`). The server verifies both against the pinned Registry Authority key, then
-/// the author against the key the list records for the app (apps_registry.rs).
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[ts(export)]
-pub struct CountersignedOffer {
-    #[debug(with = plaintext_debug_fmt)]
-    #[ts(type = "Uint8Array")]
-    #[serde(with = "citadel_internal_service_types::wire_bytes")]
-    pub manifest_bytes: Vec<u8>,
-    pub author_signature: String,
-    pub countersignature: String,
-    pub list: crate::apps_registry::SignedList,
 }
 
 /// Where an internal-HTTP request goes.

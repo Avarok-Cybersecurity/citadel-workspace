@@ -9,7 +9,7 @@ import { useToast } from '@/hooks/use-toast';
 import { toastSuccess } from '@/lib/toast-helpers';
 import WorkspaceService from '@/lib/workspace-service';
 import { sessionAppsTransport } from '@/lib/citadel-apps/apps-api';
-import { openAppsModal } from '@/lib/citadel-apps/apps-modal-store';
+import { openAppStore } from '@/lib/citadel-apps/app-store-request';
 import { loadPageCandidates, type CandidateSource, type PageCandidates } from '@/lib/citadel-apps/page-candidates';
 import { childTypesUnder, documentPlacement } from '@/components/documents/document-placement';
 import type { NewAppPageInput } from '@/components/documents/NewAppPageDialog';
@@ -57,7 +57,7 @@ export function useNewAppPage(onCreated: (parentId: string) => void, source: () 
     onCreated(target.parentId);
   }, [target, toast, onCreated]);
 
-  const openApps: () => void = useCallback((): void => { close(); openAppsModal({ kind: 'browse' }); }, [close]);
+  const openApps: () => void = useCallback((): void => { close(); openAppStore({ kind: 'browse' }); }, [close]);
 
   return { target, candidates, open, close, create, openApps };
 }

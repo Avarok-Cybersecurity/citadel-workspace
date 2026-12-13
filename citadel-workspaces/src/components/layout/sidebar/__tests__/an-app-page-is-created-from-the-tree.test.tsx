@@ -26,7 +26,7 @@ import { eventEmitter } from '@/lib/event-emitter';
 import { decodeNodeApp } from '@/lib/citadel-apps/node-app-metadata';
 import type { AppsRequest } from 'citadel-workspace-client-ts';
 import type { AppsAnswer } from '@/lib/citadel-apps/wire/apps-answer';
-import { closeAppsModal, useAppsModalRequest, type AppsModalRequest } from '@/lib/citadel-apps/apps-modal-store';
+import { closeAppStore, useStoreVisit, type StoreVisit } from '@/lib/citadel-apps/app-store-request';
 import type { WorkspaceRequestView } from '@/types/workspace-protocol';
 import { viewOf } from '@/test-utils/request-view';
 import { installOf, listingOf } from '@/test/app-manifests';
@@ -64,20 +64,20 @@ function recordRequests(): WorkspaceRequestView[] {
   return sent;
 }
 
-/** What the Apps modal host would be asked to show. */
-function AppsModalProbe(): JSX.Element {
-  const asked: AppsModalRequest | null = useAppsModalRequest();
-  return <output data-testid="apps-modal-request">{asked === null ? '' : asked.kind}</output>;
+/** What the App Store would be asked to show. */
+function AppStoreProbe(): JSX.Element {
+  const asked: StoreVisit | null = useStoreVisit();
+  return <output data-testid="apps-store-request">{asked === null ? '' : asked.request.kind}</output>;
 }
 
 async function openNewAppPage(): Promise<HTMLElement> {
-  renderHierarchy(ESTATE, '/workspace?nodeId=alex', <AppsModalProbe />);
+  renderHierarchy(ESTATE, '/workspace?nodeId=alex', <AppStoreProbe />);
   await userEvent.click(await screen.findByTestId('tree-node-menu-alex'));
   await userEvent.click(await screen.findByRole('menuitem', { name: 'New app page…' }));
   return screen.findByRole('dialog', { name: 'New app page in Alexanderplatz 1' });
 }
 
-afterEach((): void => { kernel.installs = []; kernel.listings.clear(); closeAppsModal(); vi.restoreAllMocks(); });
+afterEach((): void => { kernel.installs = []; kernel.listings.clear(); closeAppStore(); vi.restoreAllMocks(); });
 
 describe('New app page', () => {
   it('lists only the installs that may be a page here, and creates the child bound to the chosen one', async () => {
@@ -106,9 +106,9 @@ describe('New app page', () => {
     const empty: HTMLElement = await within(dialog).findByTestId('new-app-page-empty');
     expect(empty.textContent).toContain('No app installed here can be a page.');
     expect(within(dialog).queryByRole('radiogroup', { name: 'App' })).toBeNull();
-    expect(screen.getByTestId('apps-modal-request').textContent).toBe('');
+    expect(screen.getByTestId('apps-store-request').textContent).toBe('');
     await userEvent.click(within(empty).getByRole('button', { name: 'Browse apps' }));
-    expect(screen.getByTestId('apps-modal-request').textContent).toBe('browse');
+    expect(screen.getByTestId('apps-store-request').textContent).toBe('browse');
     await waitFor(() => expect(screen.queryByTestId('new-app-page-dialog')).toBeNull());
   });
 });

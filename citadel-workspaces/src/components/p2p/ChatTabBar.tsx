@@ -1,5 +1,5 @@
 import { useState, type ReactNode, type RefObject } from 'react';
-import { ArrowLeft, ArrowRight, MessageSquare, FileText, Pencil, X, type LucideIcon } from 'lucide-react';
+import { ArrowLeft, ArrowRight, MessageSquare, FileText, LayoutGrid, Pencil, X, type LucideIcon } from 'lucide-react';
 import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuTrigger } from '@/components/ui/context-menu';
 import { RenameDocumentDialog } from './RenameDocumentDialog';
 import { useTabMoves, type TabMove } from './chat-tab-moves';
@@ -7,7 +7,8 @@ import { useActiveTabInView } from './chat-tab-in-view';
 
 export interface ChatTab {
   id: string;
-  type: 'messages' | 'live_document';
+  /** `app`: an app installed into this conversation (use-conversation-app-tabs.ts); it is removed by uninstalling. */
+  type: 'messages' | 'live_document' | 'app';
   title: string;
   documentId?: string;
   hasUnread?: boolean;  // Notification indicator for unread activity
@@ -43,7 +44,7 @@ interface TabProps {
 }
 
 function Tab({ tab, active, onSelect, onClose, onRename, move, inTitleBar }: TabProps): JSX.Element {
-  const Icon: LucideIcon = tab.type === 'messages' ? MessageSquare : FileText;
+  const Icon: LucideIcon = tab.type === 'messages' ? MessageSquare : tab.type === 'app' ? LayoutGrid : FileText;
   const showNotificationDot: boolean | undefined = tab.hasUnread && !active;
   const narrowLabel: string = !inTitleBar ? 'max-w-[120px]' : tab.type === 'messages' ? 'sr-only sm:not-sr-only' : 'max-w-[88px] sm:max-w-[120px]';
 

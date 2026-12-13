@@ -9,6 +9,8 @@ use crate::apps::{AppAudience, Capability, ScopeKind};
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
+pub use crate::apps_surfaces::AppSurface;
+
 pub use crate::apps_manifest_check::ManifestRefusal;
 pub use crate::apps_manifest_session::SessionLimits;
 
@@ -111,21 +113,6 @@ pub enum AppCategory {
     Data,
     Integrations,
     Utilities,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, TS)]
-#[ts(export)]
-#[serde(rename_all = "snake_case")]
-pub enum AppSurface {
-    /// A document's editor region.
-    CanvasPane,
-    /// A zone inside a document (`<AppZone app=.. />`).
-    MdZone,
-    /// A tab of a node's pane, beside its page and chat. Everyone on the node sees it, so an app
-    /// listing it must support a scope that reaches a node (`workspace`, `node` or `node_tree`).
-    NodeTab,
-    /// A node's whole page, in place of a document (node-page-abi §1); a node scope, as `NodeTab`.
-    NodePage,
 }
 
 /// One capability the app asks for, and why. `hosts` is present exactly for `net.host` and

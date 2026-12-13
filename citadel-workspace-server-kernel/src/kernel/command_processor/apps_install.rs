@@ -17,6 +17,7 @@ use citadel_workspace_types::apps::InstallScope;
 use citadel_workspace_types::apps_install::{AppInstall, AppsRefusal, InstallState};
 use citadel_workspace_types::apps_protocol::AppsRequest;
 use citadel_workspace_types::apps_responses::{AppsAuditEvent, AppsResponse};
+use citadel_workspace_types::apps_surfaces::chosen_surfaces;
 
 pub(super) async fn install<R: Ratchet + Send + Sync + 'static>(
     kernel: &AsyncWorkspaceServerKernel<R>,
@@ -49,6 +50,7 @@ async fn install_steps<R: Ratchet + Send + Sync + 'static>(
         granted,
         pinned_publisher_key,
         inject_requirement,
+        surfaces,
     } = request
     else {
         return Err(AppsRefusal::Unavailable.into());
@@ -84,6 +86,7 @@ async fn install_steps<R: Ratchet + Send + Sync + 'static>(
             &manifest.publisher.mldsa65_public_key,
         ),
     })?;
+    let surfaces = chosen_surfaces(&manifest.surfaces, surfaces.as_deref().map(Vec::as_slice))?;
     // A glue release's module is in the UI bundle: there is none to store. Any other release's
     // is obtained and checked against its sha256, a first-party one's included.
     let artifact = if stores_module(manifest) {
@@ -162,6 +165,10 @@ async fn install_steps<R: Ratchet + Send + Sync + 'static>(
                 event,
             ));
         }
+    }
+    // The choice first: an install is never seen with a surface its installer turned off.
+    if let Some(on) = &surfaces {
+        backend.save_surface_choice(&record.id, on).await?;
     }
     backend.save_app_install(&record).await?;
     backend.push_apps_audit(log).await?;

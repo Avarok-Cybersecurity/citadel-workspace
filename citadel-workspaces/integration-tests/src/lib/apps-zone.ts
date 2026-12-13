@@ -148,16 +148,40 @@ export async function deliveredFrames(page: Page): Promise<string[]> {
   return page.evaluate((): string[] => [...((window as unknown as { __appsSpecDelivered?: string[] }).__appsSpecDelivered ?? [])]);
 }
 
-/** A topic group frame on a page's agent socket: the session's channel opened, a group message heard, or one this page sent. */
-export interface GroupFrame { readonly kind: 'channel' | 'heard' | 'sent'; readonly cid: string; readonly at: number }
+/**
+ * A topic group frame on a page's agent socket: the session's channel opened, a group it founded, a
+ * group message heard, one this page sent, and the answer to a send: the agent passed it on
+ * (`accepted`), could not (`failed`), or the server refused it (`refused`).
+ */
+export interface GroupFrame { readonly kind: 'channel' | 'founded' | 'heard' | 'sent' | 'accepted' | 'failed' | 'refused'; readonly cid: string; readonly at: number }
+
+const TALLIED: readonly GroupFrame['kind'][] = ['sent', 'accepted', 'failed', 'refused', 'heard'];
 
 export interface GroupWire {
-  /** Where the record is now: a later `channelFor` or `describe` reads from here. */
+  /** Where the record is now: a later `inGroup` or `describe` reads from here. */
   readonly mark: () => number;
-  /** Whether the agent said `cid` holds a new group channel (`GroupChannelCreateSuccess`) after `from`, within `timeoutMs`. */
-  readonly channelFor: (cid: string, from: number, timeoutMs: number) => Promise<boolean>;
+  /**
+   * Whether `cid` is in a group after `from`, within `timeoutMs`: joined (`GroupChannelCreateSuccess`,
+   * which the agent sends only for a channel the SDK opened), or founded (`GroupCreateSuccess`) and
+   * then hearing another member in it. Whoever's zone starts first founds the topic's group.
+   */
+  readonly inGroup: (cid: string, from: number, timeoutMs: number) => Promise<boolean>;
   /** The frames after `from`, each with its offset from the first, for a log line. */
   readonly describe: (from: number) => string;
+  /** Per session, how many group messages after `from` were sent, accepted, failed, refused and heard: which side of a silent group stopped. */
+  readonly tally: (from: number) => string;
+}
+
+/**
+ * Whether `cid` got into a group (`inGroup`) while `act` ran, or within `timeoutMs` after it. The mark
+ * is taken before `act`: an answer given in another window starts the running window's app at once
+ * (use-zone-data.ts). Starting first, that session founds the group rather than joining it, which
+ * is what Compute Pool step 7 missed when only a joiner's channel counted.
+ */
+export async function joinedDuring(groups: GroupWire, cid: string, act: () => Promise<void>, timeoutMs: number): Promise<boolean> {
+  const from: number = groups.mark();
+  await act();
+  return groups.inGroup(cid, from, timeoutMs);
 }
 
 /**
@@ -177,14 +201,22 @@ export function watchGroupWire(...pages: Page[]): GroupWire {
   for (const page of pages) page.on('websocket', (ws: WebSocket) => {
     ws.on('framereceived', ({ payload }: { payload: string | Buffer }) => {
       note('channel', text(payload), /"GroupChannelCreateSuccess":\{[^{}]*?"cid":(\d+)/g);
+      note('founded', text(payload), /"GroupCreateSuccess":\{[^{}]*?"cid":(\d+)/g);
       note('heard', text(payload), /"GroupMessageNotification":\{[^{}]*?"cid":(\d+)/g);
+      note('accepted', text(payload), /"GroupMessageSuccess":\{[^{}]*?"cid":(\d+)/g);
+      note('failed', text(payload), /"GroupMessageFailure":\{[^{}]*?"cid":(\d+)/g);
+      note('refused', text(payload), /"GroupMessageRefusedNotification":\{[^{}]*?"cid":(\d+)/g);
     });
     ws.on('framesent', ({ payload }: { payload: string | Buffer }) => note('sent', text(payload), /"GroupMessage":\{[^{}]*?"cid":(\d+)/g));
   });
-  const opened = (cid: string, from: number): boolean => frames.slice(from).some((f: GroupFrame) => f.kind === 'channel' && f.cid === cid);
+  const opened = (cid: string, from: number): boolean => {
+    const own: GroupFrame[] = frames.slice(from).filter((f: GroupFrame) => f.cid === cid);
+    const foundedAt: number = own.findIndex((f: GroupFrame) => f.kind === 'founded');
+    return own.some((f: GroupFrame) => f.kind === 'channel') || (foundedAt >= 0 && own.slice(foundedAt).some((f: GroupFrame) => f.kind === 'heard'));
+  };
   return {
     mark: (): number => frames.length,
-    channelFor: (cid: string, from: number, timeoutMs: number): Promise<boolean> => new Promise<boolean>((resolve: (seen: boolean) => void): void => {
+    inGroup: (cid: string, from: number, timeoutMs: number): Promise<boolean> => new Promise<boolean>((resolve: (seen: boolean) => void): void => {
       const done = (seen: boolean): void => { waiters.delete(check); clearTimeout(timer); resolve(seen); };
       const check = (): void => { if (opened(cid, from)) done(true); };
       const timer: ReturnType<typeof setTimeout> = setTimeout((): void => done(false), timeoutMs);
@@ -195,6 +227,12 @@ export function watchGroupWire(...pages: Page[]): GroupWire {
       const seen: GroupFrame[] = frames.slice(from);
       const t0: number = seen[0]?.at ?? 0;
       return seen.length === 0 ? 'no group frames' : seen.map((f: GroupFrame) => `${f.kind}(${f.cid}) +${f.at - t0} ms`).join(', ');
+    },
+    tally: (from: number): string => {
+      const seen: GroupFrame[] = frames.slice(from).filter((f: GroupFrame) => TALLIED.includes(f.kind));
+      const cids: string[] = [...new Set(seen.map((f: GroupFrame) => f.cid))];
+      const count = (cid: string, kind: GroupFrame['kind']): number => seen.filter((f: GroupFrame) => f.cid === cid && f.kind === kind).length;
+      return cids.length === 0 ? 'no group frames' : cids.map((cid: string) => `${cid}: ${TALLIED.map((k: GroupFrame['kind']) => `${k} ${count(cid, k)}`).join(', ')}`).join('; ');
     },
   };
 }

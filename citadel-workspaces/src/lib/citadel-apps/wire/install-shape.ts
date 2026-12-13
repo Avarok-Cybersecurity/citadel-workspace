@@ -24,6 +24,9 @@ export function single(v: unknown, name: string, check: (x: unknown) => boolean)
   return isObject(v) && Object.keys(v).length === 1 && name in v && check(v[name]);
 }
 
+/** The items of a list that pass `check`: one this version cannot read is left out, never the list. */
+export const keptOf = <T>(list: unknown[], check: (x: unknown) => x is T): T[] => list.filter(check);
+
 export const isCapability = (v: unknown): v is Capability => isString(v) && (CAPABILITIES as readonly string[]).includes(v);
 
 export function isInstallScope(v: unknown): v is InstallScope {

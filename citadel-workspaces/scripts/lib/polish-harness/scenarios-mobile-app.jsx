@@ -17,6 +17,7 @@ import { OfficeLayout } from '@/components/office/OfficeLayout';
 import { FileTransferModal } from '@/components/p2p/FileTransferModal';
 import { NodeChatPane } from './scenarios-node-chat.jsx';
 import { ADA } from './scenarios-people.jsx';
+import { NoApps } from './no-apps.jsx';
 import { workspaceState } from './workspace-state';
 
 const STATE = workspaceState({
@@ -48,7 +49,7 @@ export function InApp({ children }) {
   );
 }
 
-export const DmWithAda = () => <P2PChat onBack={() => {}} peerCid={2n} peerName="Ada Lovelace" peerUsername="ada" currentUserCid={1n} currentUserName="Me" />;
+export const DmWithAda = () => <NoApps me="me"><P2PChat onBack={() => {}} peerCid={2n} peerName="Ada Lovelace" peerUsername="ada" currentUserCid={1n} currentUserName="Me" /></NoApps>;
 
 export const MOBILE_APP_SCENARIOS = {
   'app-dm': () => <InApp><DmWithAda /></InApp>,

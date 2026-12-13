@@ -75,7 +75,7 @@ function SeenByChat() {
   return (
     <div style={{ height: '100vh' }} className="bg-background">
       <ConfirmDialogProvider><TooltipProvider>
-        <ChatPane transport={transport} pause={null}
+        <ChatPane apps={null} transport={transport} pause={null}
           header={(status) => <NodeChatHeader rules="" documentShown={status.documentShown} />} titleBarNote={null} />
       </TooltipProvider></ConfirmDialogProvider>
     </div>

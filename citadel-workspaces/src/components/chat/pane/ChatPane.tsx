@@ -8,7 +8,7 @@
  * between kinds (a peer's connection header, a channel's roster), and the caller supplies it.
  */
 import { SeenByContext } from '@/components/chat/seen-by/seen-by-context';
-import { useCallback, useMemo, type ReactNode } from 'react';
+import { useCallback, useMemo, useState, type ReactNode } from 'react';
 import type { PeerPresence } from '@/lib/p2p';
 import { restrictionText } from '@/components/chat/group-restriction';
 import { NewMessagesPill } from '@/components/chat/NewMessagesPill';
@@ -37,6 +37,12 @@ import { RecentMenu } from './recent/RecentMenu';
 import { recentItems, type RecentItem } from '@/lib/chat/recent/recent-items';
 import { namedInTranscript } from '@/lib/chat/recent/named-items';
 import { useReportDocumentBeside } from './document-beside';
+import type { ChatTab } from '@/components/p2p/ChatTabBar';
+import type { ConversationPlace } from '@/lib/citadel-apps/placement';
+import { ConversationApps } from '@/components/citadel-apps/conversation/ConversationApps';
+import { ConversationAppPane, CONVERSATION_TAB } from '@/components/citadel-apps/conversation/ConversationAppPane';
+import { ConversationWithPanel } from '@/components/citadel-apps/conversation/ConversationWithPanel';
+import { appOfTab, appTabId, useConversationAppTabs } from '@/components/citadel-apps/conversation/use-conversation-app-tabs';
 
 const NO_ACCOUNT: ChatDocumentOpening = { kind: 'unopened', reason: { kind: 'no-account' } };
 
@@ -67,10 +73,20 @@ interface ChatPaneProps {
   titleBarNote: ((status: ChatPaneStatus) => ReactNode) | null;
   /** What stands right above the composer (who is typing in a space); null for none. */
   composerNote?: ((status: ChatPaneStatus) => JSX.Element | null) | null;
+  /** The conversation whose installed apps are its tabs (a chat, or the Scratchpad); null for none. */
+  apps: ConversationPlace | null;
 }
 
-export function ChatPane({ transport, header, pause, titleBarNote, composerNote = null }: ChatPaneProps): JSX.Element {
+export function ChatPane(props: ChatPaneProps): JSX.Element {
+  return <ConversationApps place={props.apps}><ConversationWithPanel place={props.apps}><ConversationPane {...props} /></ConversationWithPanel></ConversationApps>;
+}
+
+function ConversationPane({ transport, header, pause, titleBarNote, composerNote = null, apps }: ChatPaneProps): JSX.Element {
   const pane: ChatPaneModel = useChatPane(transport, pause);
+  const appTabs: readonly ChatTab[] = useConversationAppTabs(apps);
+  const [chosenApp, setChosenApp] = useState<string | null>(null);
+  // An app uninstalled while its tab is in front leaves the conversation in front.
+  const shownApp: string | null = chosenApp !== null && appTabs.some((t: ChatTab): boolean => t.id === appTabId(chosenApp)) ? chosenApp : null;
   const read: ((file: SharedFile) => Promise<Uint8Array>) | null = transport.files?.read ?? null;
   const readTransfer: TransferReader | null = transport.files?.readTransfer ?? null;
   const where: string = keptWhere(transport.files?.modes ?? []);
@@ -83,11 +99,11 @@ export function ChatPane({ transport, header, pause, titleBarNote, composerNote 
   const { dock } = pane;
   const viewedDocument: string | null = dock.shownTab?.documentId ?? null;
   // The document's title bar is on screen wherever the document is (DocDockLayout shows it in every view but 'conversation').
-  const documentShown: boolean = viewedDocument !== null && dock.view !== 'conversation';
+  const documentShown: boolean = shownApp === null && viewedDocument !== null && dock.view !== 'conversation';
   // Wherever it is, the chat's tabs share that title bar (the chosen tab names the document), so they
   // take no row of their own; with the conversation alone (a phone's other turn) they keep their row.
   // Only beside the conversation is there room for the node's tabs to move up into the office header.
-  useReportDocumentBeside(viewedDocument !== null && dock.view !== 'document');
+  useReportDocumentBeside(shownApp === null && viewedDocument !== null && dock.view !== 'document');
   const { recent } = pane;
   const recentList: readonly RecentItem[] | null = useMemo((): readonly RecentItem[] | null => (
     recent.opened === null ? null : recentItems(recent.opened, namedInTranscript(list.messages))
@@ -99,10 +115,16 @@ export function ChatPane({ transport, header, pause, titleBarNote, composerNote 
   const recentMenu: JSX.Element | null = !recent.available ? null : (
     <RecentMenu items={recentList} failure={recent.failure} onOpenMenu={recent.refresh} onOpenItem={openRecent} />
   );
-  const tabBar: JSX.Element = <ChatTabBar tabs={tabs.tabsWithUnread} activeTabId={tabs.activeTabId} onTabSelect={dock.select} onTabClose={tabs.handleCloseTab} onTabMove={tabs.handleMoveTab} onTabRename={tabs.handleRenameDocument} renamable={tabs.renamable} trailing={recentMenu} inTitleBar={documentShown} />;
+  const barTabs: ChatTab[] = useMemo((): ChatTab[] => [...tabs.tabsWithUnread, ...appTabs], [tabs.tabsWithUnread, appTabs]);
+  const selectTab = (tabId: string): void => {
+    const app: string | null = appOfTab(tabId);
+    setChosenApp(app);
+    if (app === null) dock.select(tabId);
+  };
+  const tabBar: JSX.Element = <ChatTabBar tabs={barTabs} activeTabId={shownApp === null ? tabs.activeTabId : appTabId(shownApp)} onTabSelect={selectTab} onTabClose={tabs.handleCloseTab} onTabMove={tabs.handleMoveTab} onTabRename={tabs.handleRenameDocument} renamable={tabs.renamable} trailing={recentMenu} inTitleBar={documentShown} />;
   // A row of one tab is not drawn. Its Recent list goes into the composer's "+" (ComposerAddMenu), at every
   // width; the row stays only where the chat has no "+" to hold it.
-  const tabRowFolded: boolean = (features.files || features.markdown || features.documents) && !documentShown && tabs.tabsWithUnread.length === 1;
+  const tabRowFolded: boolean = (features.files || features.markdown || features.documents) && !documentShown && barTabs.length === 1;
   const focusConversation: () => void = useCallback((): void => { compose.inputRef.current?.focus(); }, [compose.inputRef]);
   const restricted: string | null = restrictionText(pane.sendGate, 'send messages');
   const status: ChatPaneStatus = {
@@ -117,6 +139,7 @@ export function ChatPane({ transport, header, pause, titleBarNote, composerNote 
       {header(status)}
       {!documentShown && !tabRowFolded && <div className="contents" data-while-typing="away">{tabBar}</div>}
 
+      {shownApp !== null && apps !== null ? <ConversationAppPane key={shownApp} appId={shownApp} place={apps} tabId={CONVERSATION_TAB} /> : (
       <DocDockLayout dock={dock} unread={tabs.tabsWithUnread[0]?.hasUnread === true} focusConversation={focusConversation}
         document={viewedDocument === null || dock.shownTab === null ? null : (
           <ChatDocumentPane
@@ -177,6 +200,7 @@ export function ChatPane({ transport, header, pause, titleBarNote, composerNote 
             )}
           </>
       </DocDockLayout>
+      )}
 
       <LiveDocumentModal isOpen={compose.showDocModal} onClose={compose.closeDocModal} onCreateDocument={compose.handleDocCreate} initialContent={compose.inputMessage} />
       {transport.files !== null && <ChatFileDialogs send={fileSend} files={transport.files} picker={ids.picker} peerName={counterpart.name} />}

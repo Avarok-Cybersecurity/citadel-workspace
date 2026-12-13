@@ -2,7 +2,7 @@
 
 use crate::apps::AppAudience;
 use crate::apps_manifest::{
-    AppIcon, AppManifest, AppSurface, Publisher, SdkRequirement, ABI_FIRST_PARTY_GLUE, ABI_V1,
+    AppIcon, AppManifest, Publisher, SdkRequirement, ABI_FIRST_PARTY_GLUE, ABI_V1,
     MAX_MANIFEST_BYTES,
 };
 use crate::apps_manifest_check_parts::{check_artifact, check_capabilities, check_limits};
@@ -148,11 +148,11 @@ impl AppManifest {
         if self.scopes.is_empty() || !distinct(&self.scopes) {
             return Err(ManifestRefusal::Scopes);
         }
+        // Each declared surface is drawn at one of the scopes the app can be installed at.
         if self
             .surfaces
             .iter()
-            .any(|s| matches!(s, AppSurface::NodeTab | AppSurface::NodePage))
-            && !self.scopes.iter().any(|kind| kind.reaches_a_node())
+            .any(|s| !self.scopes.iter().any(|kind| s.drawn_at(kind)))
         {
             return Err(ManifestRefusal::Scopes);
         }

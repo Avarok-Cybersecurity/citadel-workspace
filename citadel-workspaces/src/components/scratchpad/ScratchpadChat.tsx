@@ -6,7 +6,8 @@
  */
 import { foldersRecentStore } from '@/lib/chat/recent/agent-recent-store';
 import { deviceTabMemory } from '@/lib/chat/tab-memory/tab-memory-device';
-import { useEffect, useMemo } from 'react';
+import { useCallback, useEffect, useMemo } from 'react';
+import type { ConversationPlace } from '@/lib/citadel-apps/placement';
 import { ChatPane } from '@/components/chat/pane/ChatPane';
 import { peerOpeningPorts } from '@/components/p2p/chat-document/use-chat-documents';
 import { P2PMessengerManager } from '@/lib/p2p/p2p-messenger-manager';
@@ -22,6 +23,11 @@ import type { ChatSelf, ChatTransport } from '@/lib/chat/transport/chat-transpor
 import type { GroupRestriction } from '@/components/chat/group-restriction';
 import type { ValueStore } from '@/lib/value-store';
 import { ScratchpadHeader } from './ScratchpadHeader';
+import { ScratchpadAsks, type ScratchpadAsksProps } from './ScratchpadAsks';
+import type { AdminRequestsResponse } from 'citadel-workspace-client-ts';
+import { sessionAppsTransport } from '@/lib/citadel-apps/apps-api';
+import { openAppStore } from '@/lib/citadel-apps/app-store-request';
+import { eventEmitter } from '@/lib/event-emitter';
 
 interface ScratchpadChatProps {
   /** The account's own cid: the scratchpad is its conversation with itself. */
@@ -29,6 +35,9 @@ interface ScratchpadChatProps {
   username: string;
   displayName: string;
 }
+
+/** The Scratchpad holds the apps installed just for this member, as its tabs. */
+const JUST_ME: ConversationPlace = { kind: 'me' };
 
 export function ScratchpadChat({ cid, username, displayName }: ScratchpadChatProps): JSX.Element {
   const gate: ValueStore<GroupRestriction> = useMemo((): ValueStore<GroupRestriction> => scratchpadGate(cid), [cid]);
@@ -54,12 +63,20 @@ export function ScratchpadChat({ cid, username, displayName }: ScratchpadChatPro
       tabMemory: deviceTabMemory,
     });
   }, [cid, username, displayName, gate]);
-  return <ScratchpadPane transport={transport} />;
+  return <ScratchpadPane transport={transport} asks={SESSION_ASKS} />;
 }
 
-const header = (): JSX.Element => <ScratchpadHeader />;
+/** The requests waiting for this person, over the session's apps transport. */
+const SESSION_ASKS: ScratchpadAsksProps = {
+  transport: sessionAppsTransport,
+  openRequests: (): void => openAppStore({ kind: 'requests' }),
+  onNudge: (reread: () => void): (() => void) => eventEmitter.on('workspace:admin-requests', (event: { answer: AdminRequestsResponse } | undefined): void => {
+    if (event?.answer === 'Waiting') reread();
+  }),
+};
 
 /** The scratchpad as it is shown, over any scratchpad transport (the polish harness renders this). */
-export function ScratchpadPane({ transport }: { transport: ChatTransport }): JSX.Element {
-  return <ChatPane transport={transport} pause={null} header={header} titleBarNote={null} />;
+export function ScratchpadPane({ transport, asks }: { transport: ChatTransport; asks: ScratchpadAsksProps }): JSX.Element {
+  const header: () => JSX.Element = useCallback((): JSX.Element => <><ScratchpadHeader /><ScratchpadAsks {...asks} /></>, [asks]);
+  return <ChatPane transport={transport} pause={null} header={header} titleBarNote={null} apps={JUST_ME} />;
 }

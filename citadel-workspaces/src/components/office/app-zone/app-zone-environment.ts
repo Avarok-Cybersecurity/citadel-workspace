@@ -3,6 +3,7 @@
  * seam the runtime stream mounts its canvas through. One per rendered page (AppZonePage.tsx), so
  * the page's zones share their requests and the page can refuse a zone name used twice.
  */
+import type { SurfaceChoices } from '@/lib/workspace-service/apps-surface-operations';
 import { createContext } from 'react';
 import type { AppInstall, AppManifest, PeerConsent } from 'citadel-workspace-client-ts';
 import type { ConsentChoice } from '@/lib/citadel-apps/member-consent-types';
@@ -96,6 +97,8 @@ export interface ZoneDataPort {
   listing: (appId: string) => Promise<AppsResult<ListedApp>>;
   installs: () => Promise<AppsResult<AppInstall[]>>;
   setDisabledForMe: (installId: string, disabled: boolean) => Promise<AppsResult<boolean>>;
+  /** The surfaces installers turned off, by install (`ListSurfaceChoices`). */
+  surfaceChoices: () => Promise<AppsResult<SurfaceChoices>>;
   /** This person's answer to an install's P2P and topic questions (`SetPeerConsentForMe`). */
   setPeerConsentForMe: (installId: string, answer: ConsentChoice) => Promise<AppsResult<PeerConsent>>;
   /** Install as this person (`Install`): what a chat member does adding a first-party app to the chat. */

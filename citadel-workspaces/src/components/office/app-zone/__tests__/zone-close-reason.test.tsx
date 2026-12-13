@@ -75,7 +75,7 @@ function env(installs: AppInstall[], runtime: AppZoneRuntime, claims: Pick<AppZo
     data: {
       listing: async () => ({ ok: true, value: KANBAN }),
       installs: async () => ({ ok: true, value: installs }),
-      setDisabledForMe: async (_id: string, d: boolean) => ({ ok: true, value: d }), setPeerConsentForMe: ANSWER_TAKEN, install: NO_INSTALL, uninstall: async () => ({ ok: false, refusal: 'Unavailable' }),
+      setDisabledForMe: async (_id: string, d: boolean) => ({ ok: true, value: d }), surfaceChoices: async () => ({ ok: true, value: new Map() }), setPeerConsentForMe: ANSWER_TAKEN, install: NO_INSTALL, uninstall: async () => ({ ok: false, refusal: 'Unavailable' }),
     },
     // Nothing here presses "Try again": the data never fails to load.
     reload: (): void => undefined,

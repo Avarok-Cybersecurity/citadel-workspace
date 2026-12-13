@@ -24,7 +24,7 @@ describe('where apps are started', () => {
     .map((path: string) => relative(SRC, path));
 
   it('finds the known mount sites (control: the scan sees them at all)', () => {
-    expect(starters).toEqual(expect.arrayContaining(['components/office/app-zone/AppZone.tsx', 'components/office/app-zone/AppTabPane.tsx', 'components/office/app-zone/AppPagePane.tsx', 'components/calendar/chat/ChatCalendar.tsx', 'components/calendar/background/WithCalendar.tsx']));
+    expect(starters).toEqual(expect.arrayContaining(['components/office/app-zone/AppZone.tsx', 'components/office/app-zone/app-tab-hosts.tsx', 'components/office/app-zone/AppPagePane.tsx', 'components/calendar/chat/ChatCalendar.tsx', 'components/calendar/background/WithCalendar.tsx']));
   });
 
   it('renders each inside AppBoundary', () => {

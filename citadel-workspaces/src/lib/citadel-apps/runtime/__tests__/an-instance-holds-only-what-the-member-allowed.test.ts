@@ -64,7 +64,9 @@ function world(session: boolean, mine: PeerForMe | null): World {
     transport, agent, agentSession: session ? { cid: 100n } : null, sha256Hex: async () => 'd', nowMs: () => 0, policy: STANDARD_HOST_POLICY,
     pushes: (l) => { pushed.add(l); return () => pushed.delete(l); },
     peerCid: (u: string) => (u === 'bob' ? 200n : null), presence: () => null, peerForMe: () => mine,
-    topicRecord: { group: () => undefined, request: () => undefined }, report: () => undefined,
+    topicRecord: { group: () => undefined, request: () => undefined },
+      // One tab: no other tab's leave to keep this page's groups from.
+      groupHolds: { held: () => undefined, released: () => undefined }, report: () => undefined,
   };
   return { w, asked, push: (a: unknown): void => pushed.forEach((l) => l(a)) };
 }

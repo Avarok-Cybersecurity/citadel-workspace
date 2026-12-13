@@ -132,7 +132,9 @@ async function start(): Promise<void> {
       transport: server, agent: { send: async () => undefined, listen: () => () => undefined, newRequestId: () => crypto.randomUUID() }, agentSession: null,
       log: { LogWrite: () => ({ ok: null }) }, pushes: () => () => undefined, sha256Hex: verifier.sha256Hex, nowMs: () => Date.now(), every: () => () => undefined,
       // No agent session here, so no peer plane: nobody to reach and no answer of one's own.
-      peerCid: () => null, presence: () => null, peerForMe: () => null, topicRecord: { group: () => undefined, request: () => undefined }, report: (what: string, detail: unknown): void => console.warn(what, detail),
+      peerCid: () => null, presence: () => null, peerForMe: () => null, topicRecord: { group: () => undefined, request: () => undefined },
+      // One tab: no other tab's leave to keep this page's groups from.
+      groupHolds: { held: () => undefined, released: () => undefined }, report: (what: string, detail: unknown): void => console.warn(what, detail),
       notices: (n: AppNoticeEntry): void => console.info(`[harness] ${n.from} notified: ${n.title}`),
       // A worker app hears no storage changes, so there is nobody to announce its own-store writes to.
       ownWrites: null,
@@ -144,7 +146,7 @@ async function start(): Promise<void> {
     nodeId: 'n-1', me: 'alice', ancestors: [], mayInstall: 'yes', managesApps: 'no', runtime,
     data: { listing: async () => ({ ok: true, value: listedApps([listing])[0] }), installs: async () => ({ ok: true, value: [install] }), setDisabledForMe: async (_i: string, d: boolean) => ({ ok: true, value: d }),
       // The fixture grants no P2P or topics, so nothing here is asked.
-      setPeerConsentForMe: async (_i: string, c: ConsentChoice) => ({ ok: true, value: { ...c, at_ms: 1n } }), uninstall: async () => ({ ok: false, refusal: 'Unavailable' }),
+      surfaceChoices: async () => ({ ok: true, value: new Map() }), setPeerConsentForMe: async (_i: string, c: ConsentChoice) => ({ ok: true, value: { ...c, at_ms: 1n } }), uninstall: async () => ({ ok: false, refusal: 'Unavailable' }),
       install: async () => { throw new Error('the harness installs nothing'); } },
     // Nothing here presses "Try again": the data never fails to load.
     reload: (): void => undefined,

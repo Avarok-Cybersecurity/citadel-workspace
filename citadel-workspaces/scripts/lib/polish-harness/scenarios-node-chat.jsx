@@ -75,7 +75,7 @@ export function NodeChatPane() {
   }), []);
   return (
       <ConfirmDialogProvider><TooltipProvider>
-        <ChatPane
+        <ChatPane apps={null}
           transport={transport} pause={null}
           header={(status) => <NodeChatHeader rules="Keep it about the engine." documentShown={status.documentShown} />}
           // Grace's typing line is held up, so the pane is measured with it there.
