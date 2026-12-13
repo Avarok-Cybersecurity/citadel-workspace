@@ -76,9 +76,9 @@ const PRESS: { readonly [K in Exclude<AgentPill, null>]: (() => void) | null } =
  * state; its × too puts it away for the page. It is the one owner of what a grant then calls for: a reload, or a dial.
  *
  * role="status", polite, and never focused: what is being typed is not lost to it. `navigatorRef`:
- * the browser's navigator (the app passes `navigator`).
+ * the browser's navigator (the app passes `navigator`); `pageHost`, the page's (`location.host`).
  */
-export function AgentConnectionPill({ navigatorRef }: { navigatorRef: Navigator }): JSX.Element | null {
+export function AgentConnectionPill({ navigatorRef, pageHost }: { navigatorRef: Navigator; pageHost: string }): JSX.Element | null {
   const notice: AgentLossNotice = useAgentLossNotice();
   const { isOnline } = useOnlineStatus();
   const { isHealthy } = useServiceHealth();
@@ -87,7 +87,7 @@ export function AgentConnectionPill({ navigatorRef }: { navigatorRef: Navigator 
   const agentRequired: boolean = useAgentRequired();
   const agentAnswered: boolean = useUnreadBrowserStore();
   const onGranted = (action: LoopbackGrantAction): void => { if (action === 'reload') reloadPage(); else askTheInstalledAgent(); };
-  const { access, askable }: LoopbackState = useLoopbackState(navigatorRef, onGranted);
+  const { access, askable }: LoopbackState = useLoopbackState(navigatorRef, pageHost, onGranted);
   const promptDismissed: boolean = useSyncExternalStore(promptPillDismissed.subscribe, promptPillDismissed.get);
   const blockedDismissed: boolean = useSyncExternalStore(blockedPillDismissed.subscribe, blockedPillDismissed.get);
   const pill: AgentPill = agentPill({ notice, healthy: isHealthy, loopback: access, askable, promptDismissed, blockedDismissed });

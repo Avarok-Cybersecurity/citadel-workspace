@@ -5,7 +5,7 @@
  */
 import { useSyncExternalStore } from 'react';
 import { useLoopbackAccess } from '@/hooks/use-loopback-access';
-import { pageLoopbackDials, type LoopbackAccess, type LoopbackGrantAction } from '@/lib/loopback-permission';
+import { accessForPage, pageLoopbackDials, type LoopbackAccess, type LoopbackGrantAction } from '@/lib/loopback-permission';
 import { loopbackAskable } from '@/lib/connection-states/agent-pill';
 import { agentMode, type AgentMode } from '@/lib/mobile-onboarding/agent-mode';
 import { installedAgentRecovery, type RecoveryState } from '@/lib/mobile-onboarding/installed-agent-recovery';
@@ -17,13 +17,14 @@ export interface LoopbackState {
 }
 
 /**
- * `navigatorRef`: the browser's navigator (the app passes `navigator`). `onGranted`: what a grant
+ * `navigatorRef`: the browser's navigator (the app passes `navigator`). `pageHost`: the page's host
+ * (the app passes `location.host`; accessForPage). `onGranted`: what a grant
  * calls for (loopback-permission.ts) -- only one caller should act on it, the pill.
  */
-export function useLoopbackState(navigatorRef: Navigator, onGranted: (action: LoopbackGrantAction) => void): LoopbackState {
+export function useLoopbackState(navigatorRef: Navigator, pageHost: string, onGranted: (action: LoopbackGrantAction) => void): LoopbackState {
   const mode: AgentMode = useSyncExternalStore(agentMode.subscribe, agentMode.get);
   const recovery: RecoveryState = useSyncExternalStore(installedAgentRecovery.subscribe, installedAgentRecovery.get);
-  const access: LoopbackAccess = useLoopbackAccess(navigatorRef.permissions, pageLoopbackDials, onGranted);
+  const access: LoopbackAccess = accessForPage(pageHost, useLoopbackAccess(navigatorRef.permissions, pageLoopbackDials, onGranted));
   const computer: boolean = detectDeviceProfile(readDeviceSignals(navigatorRef)).kind === 'desktop';
   return { access, askable: loopbackAskable({ computer, mode, recovery }) };
 }

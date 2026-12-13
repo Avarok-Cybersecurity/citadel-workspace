@@ -90,7 +90,7 @@ const App: () => JSX.Element = (): JSX.Element => {
             <LookSync />
             <ThemeColorSync />
             <OfflineBanner />
-            <AgentConnectionPill navigatorRef={navigator} />
+            <AgentConnectionPill navigatorRef={navigator} pageHost={location.host} />
             <Suspense fallback={null}><AgentNotices readiness={transportReadiness} /></Suspense>
             <PersistFailureNotice />
             <PeerRefusalNotice />

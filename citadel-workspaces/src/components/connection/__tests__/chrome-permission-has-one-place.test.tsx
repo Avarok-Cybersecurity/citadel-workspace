@@ -22,6 +22,9 @@ const chrome = (state: PermissionState): Navigator => ({
   permissions: { query: async (): Promise<PermissionStatus> => Object.assign(new EventTarget(), { state }) as unknown as PermissionStatus },
 }) as unknown as Navigator;
 
+/** A hosted page, the only kind the permission governs (accessForPage). */
+const HOSTED: string = 'acme.avarok.net';
+
 describe('Chrome’s local-network permission', () => {
   beforeEach(() => {
     act(() => { eventEmitter.emit('service-health', { isHealthy: true, lastCheck: Date.now() }); });
@@ -34,18 +37,18 @@ describe('Chrome’s local-network permission', () => {
   });
 
   it('put away with its ×, the blocked pill stays away for the page, without asking for the dialog', async () => {
-    const first: RenderResult = render(<AgentConnectionPill navigatorRef={chrome('denied')} />);
+    const first: RenderResult = render(<AgentConnectionPill navigatorRef={chrome('denied')} pageHost={HOSTED} />);
     fireEvent.click(await screen.findByTestId('agent-blocked-dismiss'));
     expect(screen.queryByTestId('agent-blocked-pill')).toBeNull();
     expect(permissionDialogRequested.get()).toBe(false);
     first.unmount();
-    render(<AgentConnectionPill navigatorRef={chrome('denied')} />);
+    render(<AgentConnectionPill navigatorRef={chrome('denied')} pageHost={HOSTED} />);
     await act(async () => { await Promise.resolve(); });
     expect(screen.queryByTestId('agent-blocked-pill')).toBeNull();
   });
 
   it('still to be asked, on a working page in the in-page agent: the pill, which asks when pressed', async () => {
-    render(<AgentConnectionPill navigatorRef={chrome('prompt')} />);
+    render(<AgentConnectionPill navigatorRef={chrome('prompt')} pageHost={HOSTED} />);
     const pill: HTMLElement = await screen.findByTestId('agent-prompt-pill');
     expect(pill).toHaveTextContent('Choose Allow when Chrome asks');
     expect(screen.getByRole('button', { name: 'Choose Allow when Chrome asks' })).toBeInTheDocument();
@@ -54,24 +57,32 @@ describe('Chrome’s local-network permission', () => {
   });
 
   it('put away with its ×, the working prompt pill stays away for the page', async () => {
-    const first: RenderResult = render(<AgentConnectionPill navigatorRef={chrome('prompt')} />);
+    const first: RenderResult = render(<AgentConnectionPill navigatorRef={chrome('prompt')} pageHost={HOSTED} />);
     fireEvent.click(await screen.findByTestId('agent-prompt-dismiss'));
     expect(screen.queryByTestId('agent-prompt-pill')).toBeNull();
     first.unmount();
-    render(<AgentConnectionPill navigatorRef={chrome('prompt')} />);
+    render(<AgentConnectionPill navigatorRef={chrome('prompt')} pageHost={HOSTED} />);
     await act(async () => { await Promise.resolve(); });
+    expect(screen.queryByTestId('agent-prompt-pill')).toBeNull();
+  });
+
+  it('on a page served from loopback, which reaches its agent through its own origin, a dead agent is said as one', async () => {
+    render(<AgentConnectionPill navigatorRef={chrome('prompt')} pageHost="localhost:5291" />);
+    await act(async () => { await Promise.resolve(); });
+    act(() => { eventEmitter.emit('service-health', { isHealthy: false, lastCheck: Date.now() }); });
+    expect(await screen.findByTestId('agent-down-banner')).toBeInTheDocument();
     expect(screen.queryByTestId('agent-prompt-pill')).toBeNull();
   });
 
   it('says nothing where the page already uses the installed agent', async () => {
     agentMode.set('loopback');
-    render(<AgentConnectionPill navigatorRef={chrome('prompt')} />);
+    render(<AgentConnectionPill navigatorRef={chrome('prompt')} pageHost={HOSTED} />);
     await act(async () => { await Promise.resolve(); });
     expect(screen.queryByRole('status')).toBeNull();
   });
 
   it('refused while the in-page agent works: a quiet pill, whose press asks for the permission-denied state', async () => {
-    render(<AgentConnectionPill navigatorRef={chrome('denied')} />);
+    render(<AgentConnectionPill navigatorRef={chrome('denied')} pageHost={HOSTED} />);
     const pill: HTMLElement = await screen.findByTestId('agent-blocked-pill');
     expect(pill).toHaveTextContent('Citadel Agent blocked by Chrome');
     expect(permissionDialogRequested.get()).toBe(false);

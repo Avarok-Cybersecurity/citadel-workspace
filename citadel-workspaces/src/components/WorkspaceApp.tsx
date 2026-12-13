@@ -50,7 +50,7 @@ export const WorkspaceApp: React.FC<{ children: React.ReactNode }> = ({ children
   // Nor while the pill says to choose Allow, for a known agent the page could not reach.
   const recovery: RecoveryState = React.useSyncExternalStore(installedAgentRecovery.subscribe, installedAgentRecovery.get);
   // The pill acts on a grant (AgentConnectionPill.tsx); this reading only decides the dialogs.
-  const { access: loopback }: LoopbackState = useLoopbackState(navigator, ignoreGrant);
+  const { access: loopback }: LoopbackState = useLoopbackState(navigator, location.host, ignoreGrant);
   const retryOpen: boolean = retryDialogOpen({ failed: showConnectionRetry, online: isOnline, agentRequired, restarting, browserStoreUnread, installedAgentRecovery: recovery, loopback });
   const requested: boolean = React.useSyncExternalStore(permissionDialogRequested.subscribe, permissionDialogRequested.get);
   const deniedOpen: boolean = permissionDialogOpen({ retryDialogOpen: retryOpen, online: isOnline, agentRequired, loopback, requested });
