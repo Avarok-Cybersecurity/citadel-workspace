@@ -383,6 +383,15 @@ jobs:
       # not fail every PR, and an expired one does.
       - name: The certificate compiled in is valid now
         run: node scripts/verify-agent-certificate.mjs --floor-days 0
+      # The runner's default pagefile is too small for this build's peak since the 0.15.1 SDK:
+      # rustc failed to mmap an rlib with "The paging file is too small" (os error 1455, run
+      # 49031627236). The build-agent action's Windows leg sizes it the same way.
+      - name: A pagefile large enough for the agent's build
+        uses: al-cheb/configure-pagefile-action@9b6da52fb72a3c6147c1aad2df22d8d905681adc # v1.5
+        with:
+          minimum-size: 10GB
+          maximum-size: 20GB
+          disk-root: 'D:'
       # Dependencies only (rust-cache drops this workspace's own crates before saving), keyed on
       # the toolchain and every Cargo.lock/Cargo.toml. Most of this job's 40 minutes (run
       # 38056778313) is recompiling unchanged dependencies twice -- vendored OpenSSL among them,
@@ -397,6 +406,11 @@ jobs:
       - name: Tests, including the Windows-only ones (registry entry, icon, ShellExecute)
         shell: pwsh
         run: cargo test -p citadel-workspace-internal-service --features vendored
+        # Line tables only, as the nextest job does: full MSVC debug info for the debug test build
+        # ran the runner out of commit (os error 1455) once the 0.15.1 SDK's WebRTC crates joined.
+        env:
+          CARGO_PROFILE_DEV_DEBUG: line-tables-only
+          CARGO_PROFILE_TEST_DEBUG: line-tables-only
       # The release leg's own script: remapped source paths, the release features, and the
       # shipped-artefact gate. This job built without the remapping, so the release pipeline was
       # the first to meet a Windows home path.
@@ -734,6 +748,26 @@ jobs:
         # so (run 45010060046). This judges every tracked lock at once; ~35 s on an empty cargo
         # cache, all of it crate downloads.
         run: node --test scripts/lib/lockfile-completeness.test.mjs && node scripts/check-lockfiles-are-complete.mjs
+      # Every tracked lock against deny.toml: advisories, licences, bans and sources. The tool's
+      # version is pinned here; its RustSec database is fetched fresh, and cached only to spare
+      # the clone.
+      - uses: taiki-e/install-action@v2
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        with:
+          tool: cargo-deny@0.19.0
+      - name: Date for the advisory database cache
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        id: advisory-day
+        run: echo "day=$(date -u +%Y-%m-%d)" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@v4
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        with:
+          path: ~/.cargo/advisory-dbs
+          key: advisory-dbs-${{ steps.advisory-day.outputs.day }}
+          restore-keys: advisory-dbs-
+      - name: Every tracked Cargo.lock passes cargo deny, and its allowlist is reasoned and in use
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        run: node --test scripts/lib/cargo-deny-allowlist.test.mjs && node scripts/check-cargo-deny.mjs
       - name: Run Type Check - citadel-workspaces
         if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
         # Run from root for bundler moduleResolution (needs hoisted react)

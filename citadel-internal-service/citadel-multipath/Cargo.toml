@@ -2,6 +2,7 @@
 name = "citadel-multipath"
 version = "0.1.0"
 edition = "2021"
+publish = false
 license = "MIT OR Apache-2.0"
 description = "Routing, fan-out and end-to-end reliability over direct, server and mailbox paths, independent of the transport underneath"
 

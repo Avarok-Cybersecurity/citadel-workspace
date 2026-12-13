@@ -94,7 +94,7 @@ export async function handleInboundSignal(
       // stream is arriving for them, which is the only feedback the sender-side
       // quality ladder ever gets — the transport reports neither loss nor
       // playout delay, so without this the encoder never leaves its top rung.
-      if (signal.link) m.linkReported(signal.link);
+      if (signal.link) m.linkReported(from, signal.link);
       return;
 
     case 'CallKeyframeRequest':

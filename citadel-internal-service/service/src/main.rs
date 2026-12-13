@@ -61,6 +61,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
     )
     .await?
     .with_supervisor(citadel_internal_service::AGENT_SUPERVISOR)
+    .with_stop_on_signal()
     .with_messenger(citadel_internal_service::AGENT_MESSENGER)?;
 
     // Resolve the SDK backend from CLI + env (env takes precedence so docker
@@ -106,7 +107,9 @@ async fn main() -> Result<(), Box<dyn Error>> {
         builder.with_insecure_skip_cert_verification();
     }
 
-    builder.build(service)?.await?;
+    // A stop (SIGTERM, ctrl-c, an update) ends the node; its TURN allocations are released first.
+    let node = builder.build(service)?;
+    citadel_internal_service::stop::run_and_release(async move { node.await.map(drop) }).await?;
 
     Ok(())
 }

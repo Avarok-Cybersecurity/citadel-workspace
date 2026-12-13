@@ -22,6 +22,9 @@ pub(super) fn handle<T: IOInterface + Sync, R: Ratchet>(
     event: &LinkHealEvent,
 ) {
     info!(target: "citadel", "[LinkHeal] {}: attempt {}: {:?}", event.session_cid, event.attempt, event.step);
+    if let Some(conn) = this.server_connection_map.read().get(&event.session_cid) {
+        conn.heal.step(&event.step);
+    }
     if let Some(status) = link_status_of(&event.step) {
         this.supervisors
             .signal(event.session_cid, Signal::Link(status));

@@ -21,6 +21,7 @@
  * nothing is lost to whoever is debugging.
  */
 
+import { isPeerOutdated, peerOutdatedDetail } from './peer-outdated';
 import { LOST_ON_TAKEOVER } from './lost-on-takeover';
 
 export interface CallFailureDetail {
@@ -46,8 +47,13 @@ export function failedCallTitle(reason: string | null): string {
   return reason === LOST_ON_TAKEOVER ? 'The call was cut off' : 'The call could not start';
 }
 
-export function callFailureDetail(reason: string | null): CallFailureDetail {
+/** `peerName` is who the call was with, null when the call does not say. */
+export function callFailureDetail(reason: string | null, peerName: string | null): CallFailureDetail {
   const raw: string = reason ?? '';
+
+  if (isPeerOutdated(reason)) {
+    return { detail: peerOutdatedDetail(reason, peerName), raw, recognised: true };
+  }
 
   if (NO_MEDIA_PATH.test(raw)) {
     return {

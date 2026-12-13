@@ -46,7 +46,7 @@ export class CallSession {
   private starting: Promise<CallMediaKinds | null> | null = null;
 
   constructor(private readonly callbacks: CallSessionCallbacks) {
-    this.sender = new SendEncoder(callbacks.onFrame);
+    this.sender = new SendEncoder(callbacks.onFrame, callbacks.onVideoPausedForLink);
     this.receivers = new ReceiverPool({
       onStreamsChanged: callbacks.onStreamsChanged,
       onNeedKeyframe: callbacks.onNeedKeyframe,
@@ -162,7 +162,10 @@ export class CallSession {
   }
 
   /** Force the next video frame to be a keyframe, at a peer's request. */
-  requestKeyframe(): void { this.sender.requestKeyframe(); }
+  requestKeyframe(track: number): void { this.sender.requestKeyframe(track); }
+
+  /** The link did not keep up with this track; see SendEncoder. */
+  linkFellBehind(track: number, now: number): void { this.sender.linkFellBehind(track, now); }
 
   applyQualityReport(verdict: LinkVerdict): void { this.sender.applyQualityReport(verdict); }
 

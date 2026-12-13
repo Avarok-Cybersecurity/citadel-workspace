@@ -5,7 +5,7 @@ use std::task::{Context, Poll};
 use citadel_internal_service_connector::connector::InternalServiceConnector;
 use citadel_internal_service_connector::io_interface::IOInterface;
 use citadel_internal_service_types::{
-    InternalServicePayload, InternalServiceRequest, InternalServiceResponse,
+    InternalServicePayload, InternalServiceRequest, InternalServiceResponse, MediaDelivery,
 };
 
 use async_trait::async_trait;
@@ -511,9 +511,14 @@ pub async fn next_message() -> Result<JsValue, JsValue> {
 /// object — payload included — per frame. This takes the bytes directly and
 /// builds the request in Rust.
 ///
+/// `repeat` says the page handles `MediaFramesDroppedNotification`, and whether this peer's link
+/// loses datagrams, so that audio is to be sent twice.
+///
 /// Fire-and-forget by design. There is no ack to wait for; a frame that cannot
 /// be queued is a frame worth dropping, because by the time a retry arrived it
 /// would be too late to play.
+// Flat on purpose: a struct would cross from JS as a JsValue to deserialize per frame.
+#[allow(clippy::too_many_arguments)]
 #[wasm_bindgen]
 pub fn send_media_frame(
     local_cid_str: String,
@@ -523,6 +528,7 @@ pub fn send_media_frame(
     timestamp: u32,
     flags: u8,
     payload: Vec<u8>,
+    repeat: Option<bool>,
 ) -> Result<(), JsValue> {
     let local_cid: u64 = local_cid_str
         .parse()
@@ -540,6 +546,7 @@ pub fn send_media_frame(
         timestamp,
         flags,
         payload,
+        delivery: repeat.map(|repeat| MediaDelivery { repeat }),
     };
 
     let Some(sink_tx) = sink_channel() else {

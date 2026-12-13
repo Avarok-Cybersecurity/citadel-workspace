@@ -114,8 +114,11 @@ const noStreamsYet = () => null;
  * touches a harness page, so the remote tiles would stay blank. The feeds here carry no sound; each
  * video is muted and started by hand, which changes nothing a tile draws.
  */
-/** @param {{ sharing: boolean, children?: import('react').ReactNode }} props */
-export function CallInProgress({ sharing, children = null }) {
+/** grace's video paused for her link: her tile says so where the picture was. @type {import('@/lib/call/call-state').CallState} */
+const PAUSED_CALL = { ...CALL, participants: new Map([[2n, ADA], [3n, { ...GRACE, media: { ...GRACE.media, pausedForLink: true } }]]) };
+
+/** @param {{ sharing: boolean, pausedForLink?: boolean, children?: import('react').ReactNode }} props */
+export function CallInProgress({ sharing, pausedForLink = false, children = null }) {
   const [streams, setStreams] = useState(noStreamsYet);
   useEffect(() => {
     const mine = brightStream('#ffffff', '#f4f4f4');
@@ -137,7 +140,7 @@ export function CallInProgress({ sharing, children = null }) {
     // squeezing the conversation into what is left would clip it, which is this scenario's doing, not the app's.
     <div className="bg-background" data-testid="call-scenario">
       {streams !== null && (
-        <CallStage call={sharing ? SHARED_CALL : CALL} selfUsername="me" localStream={streams.local} remoteStreams={streams.remote} qualities={QUALITIES}
+        <CallStage call={sharing ? SHARED_CALL : pausedForLink ? PAUSED_CALL : CALL} selfUsername="me" localStream={streams.local} remoteStreams={streams.remote} qualities={QUALITIES}
           remoteScreenStreams={sharing ? new Map([[2n, streams.screen]]) : undefined}
           onToggleMic={NOTHING} onToggleCamera={NOTHING} onToggleScreenShare={NOTHING} onLeave={NOTHING} />
       )}

@@ -1,3 +1,4 @@
+import type { MediaRefusal } from 'citadel-internal-service-wasm-client';
 import { CONNECT_TIMEOUT_MS } from './call-constants';
 
 /**
@@ -41,6 +42,14 @@ export const MAX_OPEN_ATTEMPTS: 4 = 4;
 
 /** Long enough that a retry is not a busy-loop, short enough to fit four. */
 export const OPEN_RETRY_GAP_MS: 750 = 750;
+
+/**
+ * The agent's refusal while the two devices still look for a path between them.
+ * Not a failed attempt: it says why there is none once it knows, which takes up
+ * to some 35 seconds from when the two connected.
+ */
+export const PATH_PENDING: 'PathPending' = 'PathPending' satisfies MediaRefusal;
+export const PATH_PENDING_POLL_MS: number = 1_000;
 
 export interface OpenAttemptOutcome {
   /** Attempts already made, including the one that just failed. */

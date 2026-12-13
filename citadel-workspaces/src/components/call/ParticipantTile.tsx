@@ -32,7 +32,8 @@ interface ParticipantTileProps {
  */
 export function ParticipantTile({ participant, stream, isSelf, quality = 'good' }: ParticipantTileProps): JSX.Element {
   const videoRef: RefObject<HTMLVideoElement> = useRef<HTMLVideoElement>(null);
-  const showVideo: boolean = participant.media.video && stream !== null;
+  const pausedForLink: boolean = participant.media.video && participant.media.pausedForLink === true;
+  const showVideo: boolean = participant.media.video && stream !== null && !pausedForLink;
 
   useEffect(() => {
     const element: HTMLVideoElement | null = videoRef.current;
@@ -59,7 +60,7 @@ export function ParticipantTile({ participant, stream, isSelf, quality = 'good' 
       // for a sentinel rather than a name for a thing.
       data-testid={isSelf ? 'participant-tile-self' : `participant-tile-${participant.cid.toString()}`}
       className={cn(
-        'relative aspect-video overflow-hidden rounded-md border border-border bg-surface',
+        'relative aspect-video overflow-hidden rounded-md border border-border bg-surface [container-type:inline-size]',
         'transition-shadow duration-150',
         // Ring, not a border swap: a border would reflow the grid every time
         // someone starts talking.
@@ -85,8 +86,19 @@ export function ParticipantTile({ participant, stream, isSelf, quality = 'good' 
           aria-label={`${label} video`}
         />
       ) : (
-        <div className="absolute inset-0 flex items-center justify-center">
-          <MemberAvatar username={participant.username} name={name} className="h-16 w-16 text-lg" />
+        <div className="absolute inset-0 flex flex-col items-center justify-center gap-2">
+          <MemberAvatar
+            username={participant.username}
+            name={name}
+            // A phone's tile is too short for the avatar and the notice between the badge and the
+            // name plate; there the notice alone stands where the picture was, and the plate names them.
+            className={cn('h-16 w-16 text-lg', pausedForLink && '[@container(max-width:287px)]:hidden')}
+          />
+          {pausedForLink && (
+            <span className="px-2 text-center text-xs text-muted-foreground" data-testid="participant-video-paused">
+              Video paused: weak connection
+            </span>
+          )}
         </div>
       )}
 

@@ -221,3 +221,7 @@ fn send_frame_to_client(
         PushOutcome::Queued => true,
     }
 }
+
+#[cfg(test)]
+#[path = "pump_tests.rs"]
+mod tests;

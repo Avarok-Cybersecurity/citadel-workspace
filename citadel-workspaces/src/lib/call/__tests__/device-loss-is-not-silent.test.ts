@@ -42,7 +42,7 @@ function makeTrack(kind: 'audio' | 'video'): FakeTrack {
 
 let tracks: FakeTrack[] = [];
 
-function callbacks(): { onFrame: Mock; onStreamsChanged: Mock; onSpeakingChanged: Mock; onCaptureFailed: Mock; onNeedKeyframe: Mock; onTrackEnded: Mock; } {
+function callbacks(): { onFrame: Mock; onStreamsChanged: Mock; onSpeakingChanged: Mock; onCaptureFailed: Mock; onNeedKeyframe: Mock; onTrackEnded: Mock; onVideoPausedForLink: Mock; } {
   return {
     onFrame: vi.fn(),
     onStreamsChanged: vi.fn(),
@@ -50,6 +50,7 @@ function callbacks(): { onFrame: Mock; onStreamsChanged: Mock; onSpeakingChanged
     onCaptureFailed: vi.fn(),
     onNeedKeyframe: vi.fn(),
     onTrackEnded: vi.fn(),
+    onVideoPausedForLink: vi.fn(),
   };
 }
 

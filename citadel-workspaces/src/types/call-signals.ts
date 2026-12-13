@@ -14,6 +14,12 @@ export interface CallMediaKinds {
   audio: boolean;
   video: boolean;
   screen: boolean;
+  /**
+   * Video is on but paused because the link cannot carry it: audio only until
+   * it is clean again. Optional on the wire, since an older peer never sends
+   * it; this app always sets it in what it announces.
+   */
+  pausedForLink?: boolean;
 }
 
 /** What a peer can decode, so the SENDER can pick something it can play.

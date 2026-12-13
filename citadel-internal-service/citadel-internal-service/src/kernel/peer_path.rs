@@ -86,19 +86,14 @@ pub(crate) fn lost_its_direct_route(previous: P2pPathStatus, now: P2pPathStatus)
 /// UDP channel back only when asked; otherwise the route returns without it and the call on it
 /// stays silent for as long as the connection lasts. Asking now, before that first retry's
 /// rendezvous, makes it the one that restores UDP (a connection that began without UDP is not
-/// given one: the SDK restores only what the connection began with).
+/// given one: the SDK restores only what the connection began with). Asking for UDP asks for no
+/// retry: a route released as unused stays released until a call asks for one.
 fn ask_for_udp_back(supervisors: &Supervisors, cid: u64, peer_cid: u64) {
     let Some(control) = supervisors.path_control(cid, peer_cid) else {
         return;
     };
-    match control.upgrade(true) {
-        Ok(()) => {
-            info!(target: "citadel", "[PeerPath] {cid}: route to {peer_cid} fell back; asked for its UDP channel back")
-        }
-        Err(err) => {
-            warn!(target: "citadel", "[PeerPath] {cid}: route to {peer_cid} fell back; UDP cannot be restored: {err:?}")
-        }
-    }
+    control.restore_udp_on_retry();
+    info!(target: "citadel", "[PeerPath] {cid}: route to {peer_cid} fell back; asked for its UDP channel back with the next retry");
 }
 
 /// A recovery that began with UDP restores the UDP channel (`PathControl::upgrade`); each one

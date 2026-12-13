@@ -151,16 +151,17 @@ export function reduce(state: CallState | null, event: CallEvent): CallState | n
     }
 
     case 'peer-left': {
-      const next: CallState = withParticipant(state, event.cid, (p) => ({ ...p, status: 'left' }));
+      const next: CallState = withParticipant(state, event.cid, (p) => ({ ...p, status: 'left', refusal: event.refusal }));
       // The caller cancelling ends a still-ringing call outright — the seeded
       // co-invitees never answered, so "everyone gone" would never come true.
       if (next.status === 'ringing-in' && event.cid === next.caller) {
         return { ...next, status: 'ended', reason: 'hangup' };
       }
       if (anyoneActive(next.participants)) return next;
-      return everyoneGone(next.participants)
+      if (!everyoneGone(next.participants)) return next;
+      return event.refusal === undefined
         ? { ...next, status: 'ended', reason: 'hangup' }
-        : next;
+        : { ...next, status: 'failed', reason: event.refusal };
     }
 
     case 'peer-media-changed':

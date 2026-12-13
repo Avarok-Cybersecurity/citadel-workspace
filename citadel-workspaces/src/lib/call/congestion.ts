@@ -78,7 +78,36 @@ export const QUALITY_LADDER: readonly QualityLevel[] = [
   { bitrateScale: 0.42, framerate: 20, height: 540, label: 'reduced' },
   { bitrateScale: 0.25, framerate: 15, height: 360, label: 'poor' },
   { bitrateScale: 0.14, framerate: 10, height: 240, label: 'poor' },
+  // A quarter of 240p's pixels, so a keyframe -- the frame that holds a lossy
+  // link longest -- is about a quarter the size.
+  { bitrateScale: 0.07, framerate: 8, height: 180, label: 'poor' },
 ];
+
+/**
+ * Below the ladder: video paused, audio only. A link that cannot carry the
+ * smallest picture loses the audio too if video keeps competing for it, which
+ * is what 5% loss over the agent's SCTP did (frames waited for room and were
+ * dropped as late).
+ */
+export const AUDIO_ONLY_RUNG: number = QUALITY_LADDER.length;
+
+// Clean reports ride the heartbeat, one every five seconds, so these read as
+// 30 s, 2 min, 75 s and 5 min.
+/** Clean reports before video comes back after a pause, at first. */
+export const PAUSED_RECOVERY_STREAK: number = 6;
+/** The most a pause that keeps coming back may make the next resume wait. */
+export const MAX_PAUSED_RECOVERY_STREAK: number = 24;
+/** A pause within this many reports of a resume means the resume was early. */
+export const FLAP_REPORTS: number = 15;
+/** This many reports without a pause and the wait for a resume is back to its start. */
+export const STABLE_REPORTS: number = 60;
+/**
+ * The agent says it dropped frames once per run, but late audio is said with
+ * every frame after it; one step per second keeps a single bad second from
+ * falling through the whole ladder, while a link that stays bad still gets
+ * to audio only in a few seconds.
+ */
+export const DROP_STEP_SPACING_MS: number = 1_000;
 
 /** Loss above this means the link cannot carry what we are sending. */
 const LOSS_DEGRADE: number = 0.05;
@@ -100,32 +129,69 @@ export const RECOVERY_STREAK: number = 5;
 export interface CongestionState {
   rung: number;
   cleanStreak: number;
+  /** Clean reports needed to leave audio only; doubles each time a resume proves early. */
+  resumeAfter: number;
+  /** Reports since video last came back from a pause. */
+  sinceResume: number;
+  /** When a drop the agent reported last stepped the ladder down. */
+  lastDropStepAt: number;
 }
 
-export const INITIAL_CONGESTION: CongestionState = { rung: 0, cleanStreak: 0 };
+export const INITIAL_CONGESTION: CongestionState = {
+  rung: 0,
+  cleanStreak: 0,
+  resumeAfter: PAUSED_RECOVERY_STREAK,
+  sinceResume: STABLE_REPORTS,
+  lastDropStepAt: Number.NEGATIVE_INFINITY,
+};
 
-export function applyReport(state: CongestionState, verdict: LinkVerdict): CongestionState {
-  const struggling: boolean = verdict === 'struggling';
-  const clean: boolean = verdict === 'clean';
+/** The agent dropped frames the link did not take: a step down, at most one per spacing. */
+export function applyDrop(state: CongestionState, now: number): CongestionState {
+  if (now - state.lastDropStepAt < DROP_STEP_SPACING_MS) return state;
+  return { ...applyReport(state, 'struggling'), lastDropStepAt: now };
+}
 
-  if (struggling) {
-    return {
-      rung: Math.min(state.rung + 1, QUALITY_LADDER.length - 1),
-      cleanStreak: 0,
-    };
+/** Whether video is paused for the link: audio only. */
+export function videoPaused(state: CongestionState): boolean {
+  return state.rung >= AUDIO_ONLY_RUNG;
+}
+
+export function applyReport(previous: CongestionState, verdict: LinkVerdict): CongestionState {
+  const state: CongestionState = settle(previous);
+
+  if (verdict === 'struggling') {
+    const rung: number = Math.min(state.rung + 1, AUDIO_ONLY_RUNG);
+    const pausing: boolean = rung === AUDIO_ONLY_RUNG && !videoPaused(state);
+    // Paused again soon after coming back: the link was not ready, so the next
+    // resume waits longer. This is the hysteresis that keeps video from flapping.
+    const early: boolean = pausing && state.sinceResume < FLAP_REPORTS;
+    const resumeAfter: number = early
+      ? Math.min(state.resumeAfter * 2, MAX_PAUSED_RECOVERY_STREAK)
+      : state.resumeAfter;
+    return { ...state, rung, cleanStreak: 0, resumeAfter };
   }
 
-  if (!clean) {
+  if (verdict !== 'clean') {
     // In between: hold. Neither bad enough to drop nor good enough to climb,
     // and reacting to the middle is what makes controllers oscillate.
     return { ...state, cleanStreak: 0 };
   }
 
   const cleanStreak: number = state.cleanStreak + 1;
-  if (cleanStreak >= RECOVERY_STREAK && state.rung > 0) {
-    return { rung: state.rung - 1, cleanStreak: 0 };
+  const needed: number = videoPaused(state) ? state.resumeAfter : RECOVERY_STREAK;
+  if (cleanStreak >= needed && state.rung > 0) {
+    const sinceResume: number = videoPaused(state) ? 0 : state.sinceResume;
+    return { ...state, rung: state.rung - 1, cleanStreak: 0, sinceResume };
   }
   return { ...state, cleanStreak };
+}
+
+/** One more report since the last resume; a long enough calm forgets early resumes. */
+function settle(state: CongestionState): CongestionState {
+  if (videoPaused(state)) return state;
+  const sinceResume: number = Math.min(state.sinceResume + 1, STABLE_REPORTS);
+  const resumeAfter: number = sinceResume >= STABLE_REPORTS ? PAUSED_RECOVERY_STREAK : state.resumeAfter;
+  return { ...state, sinceResume, resumeAfter };
 }
 
 export function levelFor(state: CongestionState): QualityLevel {
@@ -140,10 +206,12 @@ export function levelFor(state: CongestionState): QualityLevel {
  * would corrupt everything after it until the next one.
  */
 export function shouldDropFrame(
-  state: CongestionState,
+  state: Pick<CongestionState, 'rung'>,
   isKeyframe: boolean,
   queuedFrames: number,
 ): boolean {
+  // Paused: nothing of the picture goes, keyframes included.
+  if (state.rung >= AUDIO_ONLY_RUNG) return true;
   if (isKeyframe) return false;
   if (state.rung === 0) return queuedFrames > 8;
   // The worse the link, the shorter the queue we tolerate: a long queue is

@@ -16,7 +16,7 @@ const UDP: string =
 
 describe('what a failed call says', () => {
   it('does not put a CID or an internal mode name in front of the user', () => {
-    const shown: CallFailureDetail = callFailureDetail(UDP);
+    const shown: CallFailureDetail = callFailureDetail(UDP, null);
 
     expect(shown.detail).not.toContain('2181040939592097811');
     expect(shown.detail).not.toMatch(/UdpMode/i);
@@ -24,11 +24,11 @@ describe('what a failed call says', () => {
   });
 
   it('says the one thing the user can do, which the raw text buries in an aside', () => {
-    expect(callFailureDetail(UDP).detail).toMatch(/try the call again/i);
+    expect(callFailureDetail(UDP, null).detail).toMatch(/try the call again/i);
   });
 
   it('keeps the raw text, so nothing is lost to whoever is debugging', () => {
-    expect(callFailureDetail(UDP).raw).toBe(UDP);
+    expect(callFailureDetail(UDP, null).raw).toBe(UDP);
   });
 
   it('passes an unrecognised failure through unchanged', () => {
@@ -37,19 +37,19 @@ describe('what a failed call says', () => {
     // be searched for. If this build does not know the failure, it says so by
     // showing it.
     const odd: string = 'the flux capacitor declined';
-    const shown: CallFailureDetail = callFailureDetail(odd);
+    const shown: CallFailureDetail = callFailureDetail(odd, null);
 
     expect(shown.detail).toBe(odd);
     expect(shown.recognised).toBe(false);
   });
 
   it('has something to say when the transport said nothing at all', () => {
-    expect(callFailureDetail(null).detail).toBe('Something went wrong setting up the call.');
-    expect(callFailureDetail(null).recognised).toBe(false);
+    expect(callFailureDetail(null, null).detail).toBe('Something went wrong setting up the call.');
+    expect(callFailureDetail(null, null).recognised).toBe(false);
   });
 
   it('recognises a codec failure separately, which needs a different answer', () => {
-    const shown: CallFailureDetail = callFailureDetail('no shared codec between peers');
+    const shown: CallFailureDetail = callFailureDetail('no shared codec between peers', null);
 
     expect(shown.recognised).toBe(true);
     expect(shown.detail).toMatch(/audio or video format/i);

@@ -1,5 +1,5 @@
 // One file sent as the UI sends it: staged, sent, offered, accepted, awaited and read back.
-import { act, openAgent, openE2ePage, step, DIRECT_PATH } from './drive.mjs';
+import { act, openAgent, openE2ePage, step, DIRECT_PATH, stunServers } from './drive.mjs';
 
 /** The first message of variant `kind` on `page`, then dropped, so the next transfer's is read. */
 async function take(page, kind, ms) {
@@ -101,7 +101,7 @@ export function check(what, outcome, wanted = 'same') {
 
 /** An in-page agent's config over `backend`. */
 export const agentOver = (backend) => ({
-    stun_servers: ['127.0.0.1:25530', '127.0.0.1:25531', '127.0.0.1:25532'], backend, server_certificate: 'self_signed_accepted',
+    stun_servers: stunServers(), backend, server_certificate: 'self_signed_accepted',
     store_lock_wait_ms: 3_000, role: { kind: 'active', lease_ttl_ms: 15_000 }, webrtc: 'none', direct_path: DIRECT_PATH,
 });
 

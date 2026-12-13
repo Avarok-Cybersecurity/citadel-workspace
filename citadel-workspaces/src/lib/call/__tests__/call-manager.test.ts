@@ -418,7 +418,7 @@ describe('sending frames', () => {
     h.manager.sendFrame(frame);
 
     expect(h.transport.sendFrame).toHaveBeenCalledTimes(1);
-    expect(h.transport.sendFrame).toHaveBeenCalledWith(BOB, frame);
+    expect(h.transport.sendFrame).toHaveBeenCalledWith(BOB, frame, false);
   });
 
   it('sends nothing when there is no call', () => {

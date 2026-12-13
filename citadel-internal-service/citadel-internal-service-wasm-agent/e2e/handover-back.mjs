@@ -19,7 +19,7 @@
 // `refused` makes sense.
 // `no-mirror` is a negative control: the page never mirrors, so at 3 the browser holds nothing of
 // alice's and `continues` must fail.
-import { account, DIRECT_PATH, openAgent, openE2ePage, pair, playwrightFrom, step } from './drive.mjs';
+import { account, DIRECT_PATH, openAgent, openE2ePage, pair, playwrightFrom, step, stunServers } from './drive.mjs';
 import { installedAgent, message, sessions, signedInAgain, until } from './handover-steps.mjs';
 
 const [origin, tcpServer, wsServer, engine, profile, agentBin, agentPort, agentDir, outcome, control] = process.argv.slice(2);
@@ -53,7 +53,7 @@ try {
     page.on('worker', (w) => w.on('console', (m) => { if (/ERROR|WARN|fatal|panic|Kept sessions/.test(m.text())) console.log(`  alice agent: ${m.text().slice(0, 300)}`); }));
     await openE2ePage(page, origin, 'alice');
     const store = await page.evaluate((n) => window.e2e.probe(n), `e2e-handover-back-${stamp}`);
-    const agent = (backend) => ({ stun_servers: ['127.0.0.1:25530', '127.0.0.1:25531', '127.0.0.1:25532'], backend,
+    const agent = (backend) => ({ stun_servers: stunServers(), backend,
         server_certificate: 'self_signed_accepted', store_lock_wait_ms: LOCK_WAIT_MS, role: { kind: 'active', lease_ttl_ms: LEASE_TTL_MS },
         webrtc: 'none', direct_path: DIRECT_PATH });
     await page.evaluate(([u, a, ms]) => window.e2e.bindInstalled(u, a, ms), [installed.url, agent(store), READY_MS]);

@@ -2,6 +2,7 @@
 name = "citadel-app-abi-inspect"
 version = "0.1.0"
 edition = "2021"
+publish = false
 description = "Pure inspection of a Citadel app's wasm against citadel_app_abi_1 and its manifest's declared capabilities: imports, exports, memory, and the verdict."
 
 # No `workspace = true` keys: citadel-workspace (the kernel, apps/sdk-fixtures) depends on this

@@ -13,6 +13,8 @@ import type { MessageSenderConfig } from '@/lib/p2p/message-sender-types';
 import type { CallTransport } from './call-transport';
 import type { WireFrame } from './frame-codec';
 import { SIGNAL_QUEUE_MAX_WAIT_MS } from './call-constants';
+import { isPeerOutdated } from './peer-outdated';
+import { PATH_PENDING } from './open-session-retry';
 import { requestResponse } from '@/lib/websocket/request-response';
 import { debugLog, warnLog } from '@/lib/debug-config';
 import { instanceChannel, instanceManager } from '@/lib/multi-instance';
@@ -76,10 +78,11 @@ export class WebSocketCallTransport implements CallTransport {
             return opened?.request_id === requestId ? true : undefined;
           },
           matchFailure: (message) => {
-            const failed: { request_id?: string; message?: string; } | undefined = message.MediaSessionFailed as
-              | { request_id?: string; message?: string }
+            const failed: { request_id?: string; message?: string; refusal?: string; } | undefined = message.MediaSessionFailed as
+              | { request_id?: string; message?: string; refusal?: string }
               | undefined;
             if (failed?.request_id !== requestId) return undefined;
+            if (isPeerOutdated(failed.refusal) || failed.refusal === PATH_PENDING) return failed.refusal;
             return failed.message ?? 'the media session could not be opened';
           },
         },
@@ -106,7 +109,7 @@ export class WebSocketCallTransport implements CallTransport {
     });
   }
 
-  sendFrame(peerCid: bigint, frame: WireFrame): void {
+  sendFrame(peerCid: bigint, frame: WireFrame, repeat: boolean): void {
     // Deliberately not awaited, and deliberately not routed through the generic
     // request path: at 30-60 frames a second per track, a promise and a full
     // request serialization per frame is pure overhead for a result nobody
@@ -114,7 +117,7 @@ export class WebSocketCallTransport implements CallTransport {
     if (!instanceManager.isLeader) {
       // The media stays in this tab; only the encoded frame crosses, once, and
       // the leader puts it on its socket. See media-frame-relay.ts.
-      const relayed: RelayedFrame = { cid: this.options.selfCid, peerCid, ...frame };
+      const relayed: RelayedFrame = { cid: this.options.selfCid, peerCid, ...frame, repeat };
       instanceChannel.send({ type: MEDIA_FRAME_OUT, targetInstanceId: 'leader', payload: relayed });
       return;
     }
@@ -122,7 +125,7 @@ export class WebSocketCallTransport implements CallTransport {
     // frame path cannot afford an await per frame. By the time frames flow the
     // client is initialised, so the synchronous accessor is the correct one.
     // The leader's own call sends here and never relays.
-    deliverRelayedFrame({ cid: this.options.selfCid, peerCid, ...frame }, true, websocketService.getClient());
+    deliverRelayedFrame({ cid: this.options.selfCid, peerCid, ...frame, repeat }, true, websocketService.getClient());
   }
 
   async sendSignal(peerCid: bigint, signal: CallSignalPayload): Promise<void> {

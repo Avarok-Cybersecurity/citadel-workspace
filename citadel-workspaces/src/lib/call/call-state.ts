@@ -8,6 +8,7 @@
  * reproducible only by two humans with good timing.
  */
 
+import type { PeerOutdated } from './peer-outdated';
 import { stillInCall } from './participant-presence';
 import type {
   CallDeclineReason,
@@ -31,6 +32,8 @@ export interface CallParticipant {
   status: ParticipantStatus;
   media: CallMediaKinds;
   speaking: boolean;
+  /** Set on one who left because the two cannot call each other until something is updated. */
+  refusal?: PeerOutdated;
 }
 
 /**
@@ -106,7 +109,7 @@ export type CallEvent =
   | { type: 'peer-declined'; cid: bigint; reason: CallDeclineReason }
   | { type: 'peer-media-changed'; cid: bigint; media: CallMediaKinds }
   | { type: 'peer-connected'; cid: bigint }
-  | { type: 'peer-left'; cid: bigint }
+  | { type: 'peer-left'; cid: bigint; refusal?: PeerOutdated }
   | { type: 'self-media-changed'; media: CallMediaKinds }
   | { type: 'speaking-changed'; cid: bigint; speaking: boolean }
   | { type: 'self-speaking-changed'; speaking: boolean }

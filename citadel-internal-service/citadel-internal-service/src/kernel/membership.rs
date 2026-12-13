@@ -6,8 +6,10 @@
 
 use crate::kernel::session_route::{announce_roles, Clients};
 use crate::kernel::session_subscribers::SessionSubscribers;
+use crate::kernel::supervisor::Supervisors;
 use crate::kernel::{CitadelWorkspaceService, Connection};
 use citadel_internal_service_types::ClientCapabilities;
+use citadel_sdk::logging::info;
 use citadel_sdk::prelude::Ratchet;
 use parking_lot::RwLock;
 use std::collections::HashMap;
@@ -101,6 +103,31 @@ pub(crate) fn detach_everywhere<R: Ratchet>(
             &subscribers,
             subscribers.detach(connection).removed,
         );
+    }
+}
+
+/// Sessions no window holds any more give up their TURN routes: nobody is there to use them, and
+/// the relay's allocations are shared by everyone (`PathControl::release`). Direct routes cost no
+/// relay and are kept; a call later asks for the route again (`path_gate`).
+pub(crate) fn release_unwatched_routes<R: Ratchet>(
+    sessions: &RwLock<HashMap<u64, Connection<R>>>,
+    supervisors: &Supervisors,
+) {
+    let unwatched: Vec<(u64, Vec<u64>)> = sessions
+        .read()
+        .iter()
+        .filter(|(_, conn)| conn.subscribers.members().is_empty())
+        .map(|(cid, conn)| (*cid, conn.peers.keys().copied().collect()))
+        .collect();
+    for (cid, peers) in unwatched {
+        for peer in peers {
+            let released = supervisors
+                .path_control(cid, peer)
+                .is_some_and(|control| control.release());
+            if released {
+                info!(target: "citadel", "[TURN] {cid}: no window holds the session; released its TURN route to {peer}");
+            }
+        }
     }
 }
 

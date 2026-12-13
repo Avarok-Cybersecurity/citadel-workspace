@@ -9,7 +9,7 @@ use crate::kernel::{CitadelWorkspaceService, PeerConnection};
 use citadel_internal_service_connector::io_interface::IOInterface;
 use citadel_internal_service_types::InternalServiceResponse;
 use citadel_io::time::error::Elapsed;
-use citadel_sdk::prelude::{OutboundUdpSender, PeerChannelRecvHalf, Ratchet, UdpChannel};
+use citadel_sdk::prelude::{OutboundUdpSender, PathHold, PeerChannelRecvHalf, Ratchet, UdpChannel};
 use tokio::sync::mpsc::UnboundedSender;
 use tokio::sync::oneshot::error::RecvError;
 use tokio::sync::oneshot::Receiver as OneshotReceiver;
@@ -31,6 +31,7 @@ pub(super) fn start_session<R: Ratchet>(
     request_id: Uuid,
     to_client: ClientSender,
     media_lane: MediaLaneTx,
+    hold: Option<PathHold>,
 ) -> InternalServiceResponse {
     match MediaOutbound::new(tx.clone()) {
         Ok(outbound) => {
@@ -38,6 +39,7 @@ pub(super) fn start_session<R: Ratchet>(
                 PeerMediaSession::start(outbound, rx, cid, peer_cid, owner, to_client, media_lane);
             peer.udp = UdpState::Lent { tx };
             peer.media = Some(Box::new(session));
+            peer.media_hold = hold;
             opened(cid, peer_cid, request_id)
         }
         // Config rejection must not strand the connection's only UDP channel:
@@ -47,6 +49,17 @@ pub(super) fn start_session<R: Ratchet>(
             failed(cid, peer_cid, request_id, e.to_string())
         }
     }
+}
+
+/// A hold on the peer's route for the call about to start (see `PeerConnection::media_hold`).
+pub(super) fn hold_route<T: IOInterface, R: Ratchet>(
+    this: &CitadelWorkspaceService<T, R>,
+    cid: u64,
+    peer_cid: u64,
+) -> Option<PathHold> {
+    this.supervisors
+        .path_control(cid, peer_cid)
+        .map(|control| control.hold())
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -112,7 +125,16 @@ pub(super) fn finish_first_open<T: IOInterface, R: Ratchet>(
         Ok(Ok(channel)) => {
             let (tx, rx) = channel.split();
             start_session(
-                peer, tx, rx, cid, peer_cid, uuid, request_id, to_client, media_lane,
+                peer,
+                tx,
+                rx,
+                cid,
+                peer_cid,
+                uuid,
+                request_id,
+                to_client,
+                media_lane,
+                hold_route(this, cid, peer_cid),
             )
         }
         Ok(Err(_)) => {
@@ -176,7 +198,16 @@ pub(super) fn rebuild_after_stale<T: IOInterface, R: Ratchet>(
                 std::mem::replace(&mut peer.udp, UdpState::Opening),
             ) {
                 (Some(rx), UdpState::Lent { tx }) => start_session(
-                    peer, tx, rx, cid, peer_cid, uuid, request_id, to_client, media_lane,
+                    peer,
+                    tx,
+                    rx,
+                    cid,
+                    peer_cid,
+                    uuid,
+                    request_id,
+                    to_client,
+                    media_lane,
+                    hold_route(this, cid, peer_cid),
                 ),
                 (None, UdpState::Lent { .. }) => {
                     peer.udp = UdpState::Unavailable;

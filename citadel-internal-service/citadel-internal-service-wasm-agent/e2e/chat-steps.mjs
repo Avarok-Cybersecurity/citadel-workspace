@@ -1,8 +1,8 @@
 // Chat messages as the UI sends and reads them, through the agent's own conversation store.
-import { act, DIRECT_PATH, openAgent, openE2ePage, step } from './drive.mjs';
+import { act, DIRECT_PATH, openAgent, openE2ePage, step, stunServers } from './drive.mjs';
 
 /** The in-page agent's settings on `backend`, against the local STUN stub; the lease in ms. */
-export const inPage = (backend, leaseTtlMs) => ({ stun_servers: ['127.0.0.1:25530', '127.0.0.1:25531', '127.0.0.1:25532'], backend,
+export const inPage = (backend, leaseTtlMs) => ({ stun_servers: stunServers(), backend,
     server_certificate: 'self_signed_accepted', store_lock_wait_ms: 3_000, role: { kind: 'active', lease_ttl_ms: leaseTtlMs },
     webrtc: 'none', direct_path: DIRECT_PATH });
 

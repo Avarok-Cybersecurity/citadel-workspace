@@ -2,6 +2,7 @@
 name = "citadel-ihttp-types"
 version = "0.1.0"
 edition = "2021"
+publish = false
 license = "MIT"
 description = "Internal HTTP over Citadel sessions: the CBOR frame an InternalHttpClient and InternalHttpServer exchange, and its limits."
 

@@ -2,6 +2,7 @@
 name = "citadel-app-sdk"
 version = "0.1.0"
 edition = "2021"
+publish = false
 description = "The guest SDK for Citadel apps: the citadel_app_abi_1 exports, the alloc protocol and safe, synchronous wrappers over every capability group."
 
 # Its own workspace: this crate builds for wasm32-unknown-unknown only (and natively for its own

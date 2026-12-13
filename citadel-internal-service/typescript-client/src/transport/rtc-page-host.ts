@@ -13,14 +13,21 @@ import type {
     RtcPageHostDeps,
     WireChannel,
     WireDescription,
+    WireRoute,
     WorkerToPage,
 } from './rtc-page-types.js';
-import { field, gatherCandidates, isArrayBuffer, toBrowserCandidate } from './rtc-page-util.js';
+import { field, gatherCandidates, isArrayBuffer, selectedRoute, toBrowserCandidate } from './rtc-page-util.js';
 
 /** Labels and the pre-negotiated id the SDK's own page host uses (`wasm_rtc.rs`). */
 const RELIABLE_LABEL = 'citadel';
 const UNRELIABLE_LABEL = 'citadel-udp';
 const UNRELIABLE_ID = 101;
+/** What may wait in the browser: a few datagrams. There they can no longer be overtaken. */
+const MAX_UNSENT = 4096;
+
+/** What a request is answered with, apart from its error. */
+type Answer = { description?: WireDescription; route?: WireRoute };
+const NOTHING = { description: null, route: null };
 
 interface Peer {
     pc: PeerConnectionLike;
@@ -57,9 +64,10 @@ export class RtcPageHost {
             case 'accept':
             case 'answer':
             case 'open':
+            case 'route':
                 return void this.answer(message.id, () => this.respond(message));
             case 'send':
-                return void this.withChannel(message.peer, message.channel, (dc) => dc.send(message.data));
+                return void this.send(message);
             case 'close_channel':
                 return void this.withChannel(message.peer, message.channel, (dc) => dc.close());
             case 'close':
@@ -78,6 +86,7 @@ export class RtcPageHost {
                     ...(s.username === null ? {} : { username: s.username }),
                     ...(s.credential === null ? {} : { credential: s.credential }),
                 })),
+                iceTransportPolicy: m.relay_only ? 'relay' : 'all',
             });
         } catch (err) {
             this.peers.set(m.peer, { failed: `this page cannot create a peer connection: ${String(err)}` });
@@ -94,6 +103,7 @@ export class RtcPageHost {
         }
         if (m.unreliable) {
             const dc = pc.createDataChannel(UNRELIABLE_LABEL, { ordered: false, maxRetransmits: 0, negotiated: true, id: UNRELIABLE_ID });
+            dc.bufferedAmountLowThreshold = MAX_UNSENT;
             channels.set('unreliable', Promise.resolve(this.forward(m.peer, 'unreliable', dc)));
         }
         this.peers.set(m.peer, { pc, channels });
@@ -118,22 +128,22 @@ export class RtcPageHost {
         return peer;
     }
 
-    private async answer(id: number, run: () => Promise<WireDescription | null>): Promise<void> {
+    private async answer(id: number, run: () => Promise<Answer>): Promise<void> {
         try {
-            this.post({ kind: 'reply', id, error: null, description: await run() });
+            this.post({ kind: 'reply', id, error: null, ...NOTHING, ...(await run()) });
         } catch (err) {
-            this.post({ kind: 'reply', id, error: err instanceof Error ? err.message : String(err), description: null });
+            this.post({ kind: 'reply', id, error: err instanceof Error ? err.message : String(err), ...NOTHING });
         }
     }
 
-    private async respond(m: Extract<WorkerToPage, { op: 'offer' | 'accept' | 'answer' | 'open' }>): Promise<WireDescription | null> {
+    private async respond(m: Extract<WorkerToPage, { op: 'offer' | 'accept' | 'answer' | 'open' | 'route' }>): Promise<Answer> {
         const { pc, channels } = this.peer(m.peer);
         switch (m.op) {
             case 'offer': {
                 const offer = await pc.createOffer();
                 const gathered = gatherCandidates(pc);
                 await pc.setLocalDescription({ type: 'offer', sdp: offer.sdp ?? '' });
-                return { sdp: offer.sdp ?? '', ice_candidates: await gathered };
+                return { description: { sdp: offer.sdp ?? '', ice_candidates: await gathered } };
             }
             case 'accept': {
                 const gathered = gatherCandidates(pc);
@@ -141,19 +151,21 @@ export class RtcPageHost {
                 for (const c of m.offer.ice_candidates) await pc.addIceCandidate(toBrowserCandidate(c));
                 const answer = await pc.createAnswer();
                 await pc.setLocalDescription({ type: 'answer', sdp: answer.sdp ?? '' });
-                return { sdp: answer.sdp ?? '', ice_candidates: await gathered };
+                return { description: { sdp: answer.sdp ?? '', ice_candidates: await gathered } };
             }
             case 'answer': {
                 await pc.setRemoteDescription({ type: 'answer', sdp: m.answer.sdp });
                 for (const c of m.answer.ice_candidates) await pc.addIceCandidate(toBrowserCandidate(c));
-                return null;
+                return {};
             }
             case 'open': {
                 const dc = channels.get(m.channel);
                 if (dc === undefined) throw new Error(`no ${m.channel} channel on peer connection ${m.peer}`);
                 await opened(pc, await dc);
-                return null;
+                return {};
             }
+            case 'route':
+                return { route: await selectedRoute(pc) };
         }
     }
 
@@ -168,11 +180,22 @@ export class RtcPageHost {
         }
     }
 
+    private async send({ peer, channel, data }: Extract<WorkerToPage, { op: 'send' }>): Promise<void> {
+        await this.withChannel(peer, channel, (dc) => dc.send(data));
+        if (channel === 'unreliable') await this.withChannel(peer, channel, (dc) => whenLow(dc, () => this.post({ kind: 'sent', peer })));
+    }
+
     private closePeer(id: number): void {
         const peer = this.peers.get(id);
         this.peers.delete(id);
         if (peer !== undefined && 'pc' in peer) peer.pc.close();
     }
+}
+
+/** Calls `then` once the browser holds little of what `dc` was given. */
+function whenLow(dc: DataChannelLike, then: () => void): void {
+    if (dc.bufferedAmount <= MAX_UNSENT) return then();
+    dc.addEventListener('bufferedamountlow', then, { once: true });
 }
 
 /** Resolves once `dc` is open; rejects if it closes or the connection fails first. */

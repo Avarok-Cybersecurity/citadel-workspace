@@ -1,5 +1,7 @@
+import { useEffect, useState } from 'react';
 import { AlertCircle, PhoneOff, Volume2 } from 'lucide-react';
 import { TAP_TO_HEAR } from './after-refused-play';
+import { STILL_CONNECTING_AFTER_MS } from '@/lib/call/call-constants';
 import { callFailureDetail, type CallFailureDetail } from '@/lib/call/call-failure-detail';
 import { MemberAvatar } from '@/components/shared/MemberAvatar';
 import { Button } from '@/components/ui/button';
@@ -70,7 +72,12 @@ export function OutgoingCallPanel({
   );
 }
 
-export function ConnectingBanner(): JSX.Element {
+export function ConnectingBanner({ onCancel }: { onCancel: () => void }): JSX.Element {
+  const [slow, setSlow] = useState<boolean>(false);
+  useEffect((): (() => void) => {
+    const timer: ReturnType<typeof setTimeout> = setTimeout((): void => setSlow(true), STILL_CONNECTING_AFTER_MS);
+    return (): void => clearTimeout(timer);
+  }, []);
   return (
     <div
       role="status"
@@ -81,7 +88,12 @@ export function ConnectingBanner(): JSX.Element {
         <span className="absolute inline-flex h-full w-full rounded-full bg-primary-accent opacity-75 motion-safe:animate-ping" />
         <span className="relative inline-flex h-2 w-2 rounded-full bg-primary-accent" />
       </span>
-      <p className="text-xs text-muted-foreground">Connecting…</p>
+      <p className="text-xs text-muted-foreground">{slow ? 'Still connecting…' : 'Connecting…'}</p>
+      {slow && (
+        <Button variant="outline" size="sm" className="ml-auto" onClick={onCancel} data-testid="call-connecting-cancel">
+          Cancel
+        </Button>
+      )}
     </div>
   );
 }
@@ -95,8 +107,8 @@ export function TapToHearBanner(): JSX.Element {
   );
 }
 
-export function ErrorPanel({ title, detail }: { title: string; detail: string }): JSX.Element {
-  const shown: CallFailureDetail = callFailureDetail(detail);
+export function ErrorPanel({ title, detail, peerName }: { title: string; detail: string; peerName: string | null }): JSX.Element {
+  const shown: CallFailureDetail = callFailureDetail(detail, peerName);
   return (
     // Assertive: a failure the user must act on.
     //
@@ -127,8 +139,8 @@ export function ErrorPanel({ title, detail }: { title: string; detail: string })
  * The failure's words for the person, inside a RecoveryNotice (which announces it and offers Call
  * again). The raw transport text stays on the element, as on ErrorPanel, for support and specs.
  */
-export function FailureDetail({ detail }: { detail: string }): JSX.Element {
-  const shown: CallFailureDetail = callFailureDetail(detail);
+export function FailureDetail({ detail, peerName }: { detail: string; peerName: string | null }): JSX.Element {
+  const shown: CallFailureDetail = callFailureDetail(detail, peerName);
   return (
     <p className="text-xs text-muted-foreground" data-testid="call-error" data-raw-reason={shown.raw} data-reason-recognised={String(shown.recognised)}>
       {shown.detail}

@@ -17,6 +17,14 @@ export const SECURITY = {
 // The thresholds the SDK calls conservative (DirectPathPolicy::CONSERVATIVE), set explicitly.
 export const DIRECT_PATH = { probe_interval_ms: 2000, probe_timeout_ms: 10000, ack_timeout_ms: 10000 };
 
+// The STUN servers the pages' agents use: those ci.sh started (E2E_STUN_SERVERS, host:port,
+// comma separated). Required, so a driver never asks a STUN server some other run left behind.
+export function stunServers() {
+    const list = (process.env.E2E_STUN_SERVERS ?? '').split(',').filter(Boolean);
+    if (list.length === 0) throw new Error('E2E_STUN_SERVERS must name the STUN servers ci.sh started (host:port,...)');
+    return list;
+}
+
 const t0 = Date.now();
 export const step = (who, what) => console.log(`[+${((Date.now() - t0) / 1000).toFixed(1)}s] ${who}: ${what}`);
 export const variant = (m) => Object.keys(m)[0];

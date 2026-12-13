@@ -18,4 +18,5 @@ function SoundRefused() {
 export const PAGE_NOTICE_SCENARIOS = {
   'space-unclaimed': () => <WorkspaceNoticeContext.Provider value={<ClaimLaterBanner visible onClaim={NOTHING} />}>{SPACE_DAY_SCENARIOS['space-day']()}</WorkspaceNoticeContext.Provider>,
   'call-sound-refused': () => <SpacePage><CallInProgress sharing={false}><SoundRefused /></CallInProgress></SpacePage>,
+  'call-video-paused': () => <SpacePage><CallInProgress sharing={false} pausedForLink /></SpacePage>,
 };

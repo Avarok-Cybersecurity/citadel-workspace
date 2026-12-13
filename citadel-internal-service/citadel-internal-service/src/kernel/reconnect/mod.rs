@@ -20,6 +20,7 @@ mod attempt;
 #[cfg(test)]
 mod device_key_tests;
 pub(crate) mod force;
+pub(crate) mod heal;
 pub(crate) mod instance;
 mod link;
 mod lost_peers;

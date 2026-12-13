@@ -13,6 +13,7 @@ import {
   shouldDropFrame,
   INITIAL_CONGESTION,
   QUALITY_LADDER,
+  AUDIO_ONLY_RUNG,
   RECOVERY_STREAK,
   type CongestionState,
 } from '../congestion';
@@ -47,12 +48,12 @@ describe('degrading', () => {
     expect(state.rung).toBe(3);
   });
 
-  it('never falls off the bottom of the ladder', () => {
+  it('never falls past audio only', () => {
     let state: CongestionState = INITIAL_CONGESTION;
     for (let i: number = 0; i < 50; i += 1) state = applyReport(state, LOSSY);
 
-    expect(state.rung).toBe(QUALITY_LADDER.length - 1);
-    expect(levelFor(state)).toBeDefined();
+    expect(state.rung).toBe(AUDIO_ONLY_RUNG);
+    expect(levelFor(state)).toBe(QUALITY_LADDER[QUALITY_LADDER.length - 1]);
   });
 });
 

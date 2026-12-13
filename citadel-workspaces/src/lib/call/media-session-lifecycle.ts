@@ -7,7 +7,9 @@
 
 import type { CallManagerInternals } from './call-manager-internals';
 import type { CallState } from '@/lib/call/call-state';
-import { nextOpenAttempt, type OpenRetryDecision } from './open-session-retry';
+import { nextOpenAttempt, PATH_PENDING, PATH_PENDING_POLL_MS, type OpenRetryDecision } from './open-session-retry';
+import { CONNECT_TIMEOUT_MS } from './call-constants';
+import { isPeerOutdated } from './peer-outdated';
 import { LOST_ON_TAKEOVER } from './lost-on-takeover';
 
 /** A delay expressed through the manager's injected timer, so tests own the clock. */
@@ -49,6 +51,12 @@ export async function openSessionFor(m: CallManagerInternals, cid: bigint, failu
   }
 }
 
+/** The call is on and this peer is still part of it. */
+function stillOpening(m: CallManagerInternals, cid: bigint): boolean {
+  const state: CallState | null = m.getState();
+  return state !== null && state.status !== 'ended' && state.status !== 'failed' && state.participants.has(cid);
+}
+
 async function openSessionOnce(m: CallManagerInternals, cid: bigint, failureReason: string | null): Promise<void> {
   const startedAt: number = m.now();
   let attemptsMade: number = 0;
@@ -83,10 +91,18 @@ async function openSessionOnce(m: CallManagerInternals, cid: bigint, failureReas
       m.apply({ type: 'peer-connected', cid });
       return;
     } catch (error) {
+      const pending: boolean = error instanceof Error && error.message === PATH_PENDING;
+      if (pending && stillOpening(m, cid) && m.now() - startedAt < CONNECT_TIMEOUT_MS) {
+        await pause(m, PATH_PENDING_POLL_MS);
+        // Looked for again after the wait: hanging up must not cost one more open.
+        if (!stillOpening(m, cid)) return;
+        continue;
+      }
+
       attemptsMade += 1;
       const lastAttemptMs: number = m.now() - attemptStartedAt;
       longestAttemptMs = Math.max(longestAttemptMs, lastAttemptMs);
-      const reason: string = failureReason ?? (error instanceof Error ? error.message : 'could not open the media session');
+      const reason: string = failureReason ?? (pending ? 'The call could not connect.' : error instanceof Error ? error.message : 'could not open the media session');
 
       const state: CallState | null = m.getState();
       // A call that ended or failed while we were waiting has nothing left to
@@ -101,7 +117,7 @@ async function openSessionOnce(m: CallManagerInternals, cid: bigint, failureReas
         lastAttemptMs,
         longestAttemptMs,
       });
-      if (decision.retry && state.participants.has(cid)) {
+      if (decision.retry && !isPeerOutdated(reason) && state.participants.has(cid)) {
         await pause(m, decision.delayMs);
         continue;
       }
@@ -118,7 +134,7 @@ async function openSessionOnce(m: CallManagerInternals, cid: bigint, failureReas
 
       // In a group, one peer's media failing is that peer dropping out, not the
       // call failing — everyone else carries on.
-      m.apply({ type: 'peer-left', cid });
+      m.apply({ type: 'peer-left', cid, refusal: isPeerOutdated(reason) ? reason : undefined });
       return;
     }
   }

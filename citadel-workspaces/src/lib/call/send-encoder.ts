@@ -9,7 +9,7 @@
  * release it.
  */
 
-import { CALL_TRACK_SCREEN } from '@/types/p2p-commands';
+import { CALL_TRACK_AUDIO, CALL_TRACK_SCREEN } from '@/types/p2p-commands';
 import type { VideoQuality } from './video-quality';
 import { allowsAdaptation, cameraProfileFor, screenProfileFor } from './video-quality-profiles';
 import {
@@ -20,8 +20,10 @@ import {
 } from './media-pipeline';
 import {
   INITIAL_CONGESTION,
+  applyDrop,
   applyReport,
   shouldDropFrame,
+  videoPaused,
   type CongestionState,
   type LinkVerdict,
 } from './congestion';
@@ -42,7 +44,10 @@ export class SendEncoder {
   /** Our encode capabilities, probed once at start and reused to renegotiate. */
   private encoders: Array<{ codec: VideoCodec; hardware: boolean }> = [];
 
-  constructor(private readonly onFrame: (frame: WireFrame) => void) {}
+  constructor(
+    private readonly onFrame: (frame: WireFrame) => void,
+    private readonly onVideoPausedForLink: (paused: boolean) => void,
+  ) {}
 
   /** Adopt the probe result and the opening codec choice. */
   configure(encoders: Array<{ codec: VideoCodec; hardware: boolean }>, codec: VideoCodec | null): void {
@@ -96,7 +101,7 @@ export class SendEncoder {
   getQuality(): VideoQuality { return this.quality; }
 
   encodeVideo(frame: VideoFrame, isKeyframe: boolean): void {
-    if (!this.codec) {
+    if (!this.codec || videoPaused(this.congestion)) {
       frame.close();
       return;
     }
@@ -181,7 +186,19 @@ export class SendEncoder {
   }
 
   /** Force the next video frame to be a keyframe, at a peer's request. */
-  requestKeyframe(): void { this.videoEncoder?.requestKeyframe(); }
+  requestKeyframe(track: number): void {
+    (track === CALL_TRACK_SCREEN ? this.screenEncoder : this.videoEncoder)?.requestKeyframe();
+  }
+
+  /**
+   * The agent dropped frames of this track because the link did not take them,
+   * and sends nothing more of it until a keyframe comes. A smaller one, where
+   * the person left the size to us, or the next frames meet the same end.
+   */
+  linkFellBehind(track: number, now: number): void {
+    this.adapt((state) => applyDrop(state, now));
+    if (track !== CALL_TRACK_AUDIO) this.requestKeyframe(track);
+  }
 
   /**
    * How the far side says our stream is arriving.
@@ -198,8 +215,15 @@ export class SendEncoder {
     // control because it looks like it did something. The congestion state is
     // still tracked -- it drives frame dropping, which is about latency rather
     // than picture -- but it no longer reconfigures away from a chosen profile.
+    this.adapt((state) => applyReport(state, verdict));
+  }
+
+  private adapt(step: (state: CongestionState) => CongestionState): void {
     if (!allowsAdaptation(this.quality)) return;
-    this.congestion = applyReport(this.congestion, verdict);
+    const wasPaused: boolean = videoPaused(this.congestion);
+    this.congestion = step(this.congestion);
+    const paused: boolean = videoPaused(this.congestion);
+    if (paused !== wasPaused) this.onVideoPausedForLink(paused);
   }
 
   close(): void {

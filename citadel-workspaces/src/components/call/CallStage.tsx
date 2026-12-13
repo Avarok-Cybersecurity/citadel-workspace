@@ -14,6 +14,7 @@ import { VideoSettingsModal } from './VideoSettingsModal';
 import { canShareScreen } from '@/lib/call/screen-capability';
 import type { VideoQuality } from '@/lib/call/video-quality';
 import { callLabel, ConnectingBanner, ErrorPanel, FailureDetail, OutgoingCallPanel, TapToHearBanner } from './CallStagePanels';
+import { CouldNotJoin } from './CouldNotJoin';
 import { RecoveryNotice } from '@/components/recovery-route/RecoveryNotice';
 import { recovery } from '@/lib/recovery-route/recovery';
 import { useStatusSince } from './use-status-since';
@@ -97,6 +98,10 @@ export function CallStage({
   // The share's name was frozen with the participant's; see use-roster-name.
   const sharerName: string = useRosterName(share?.cid ?? null, share?.name ?? '');
 
+  // A failure names the person only where there is one: a 1:1 call.
+  const only: CallParticipant | undefined = call.participants.size === 1 ? [...call.participants.values()][0] : undefined;
+  const onlyName: string | null = useRosterName(only?.cid ?? null, only?.username ?? '') || null;
+
   const { strokes, beginStroke, addPoint, endStroke } = useAnnotations({
     callId: share ? call.callId : null,
     author: selfUsername,
@@ -118,12 +123,12 @@ export function CallStage({
     >
       {call.status === 'failed' ? (
         onCallAgain === undefined ? (
-          <ErrorPanel title={failedCallTitle(call.reason)} detail={call.reason ?? 'Something went wrong setting up the call.'} />
+          <ErrorPanel title={failedCallTitle(call.reason)} detail={call.reason ?? 'Something went wrong setting up the call.'} peerName={onlyName} />
         ) : (
           <RecoveryNotice
             recovery={recovery('call.failed', { retry: onCallAgain })}
             title={failedCallTitle(call.reason)}
-            message={<FailureDetail detail={call.reason ?? 'Something went wrong setting up the call.'} />}
+            message={<FailureDetail detail={call.reason ?? 'Something went wrong setting up the call.'} peerName={onlyName} />}
           />
         )
       ) : call.status === 'ringing-out' ? (
@@ -132,8 +137,9 @@ export function CallStage({
         <>
           {/* Accept-to-first-frame gap: without this the stage looks frozen at
               the exact moment the user is judging whether the call worked. */}
-          {call.status === 'connecting' && <ConnectingBanner />}
+          {call.status === 'connecting' && <ConnectingBanner onCancel={onLeave} />}
           {silent && <TapToHearBanner />}
+          <CouldNotJoin participants={[...call.participants.values()]} />
 
           {share && (
             <ScreenShareView

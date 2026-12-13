@@ -4,7 +4,7 @@
 
 use super::lane::media_lane;
 use super::pump::pump_inbound;
-use super::{FragmentSink, MediaOutbound, MediaSession, MEDIA_CONFIG};
+use super::{FragmentSink, MediaOutbound, MediaSession, Outgoing, MEDIA_CONFIG};
 use bytes::BytesMut;
 use citadel_internal_service_types::InternalServiceResponse;
 use citadel_sdk::citadel_media::{FrameFlags, Packetizer, TrackId, TrackKind};
@@ -19,11 +19,33 @@ type ClientTx = tokio::sync::mpsc::UnboundedSender<InternalServiceResponse>;
 struct FakeSink(tokio::sync::mpsc::UnboundedSender<BytesMut>);
 
 impl FragmentSink for FakeSink {
+    async fn room(&self) -> Result<(), NetworkError> {
+        Ok(())
+    }
+
     fn send(&self, fragment: BytesMut) -> Result<(), NetworkError> {
         self.0
             .send(fragment)
             .map_err(|e| NetworkError::msg(e.to_string()))
     }
+}
+
+fn outgoing(flags: u8, bytes: usize) -> Outgoing {
+    Outgoing {
+        track: 0,
+        kind: TrackKind::Audio as u8,
+        timestamp: 0,
+        flags,
+        payload: vec![1u8; bytes],
+        delivery: None,
+    }
+}
+
+/// The next fragment a fake sink was given.
+async fn sent(out: &mut tokio::sync::mpsc::UnboundedReceiver<BytesMut>) -> Option<BytesMut> {
+    citadel_io::time::timeout(Duration::from_secs(5), out.recv())
+        .await
+        .expect("a fragment within deadline")
 }
 
 fn client_channel() -> (ClientTx, ClientRx) {
@@ -201,56 +223,16 @@ async fn session_close_recovers_receive_half_and_reports_dead_pump() {
 #[tokio::test]
 async fn outbound_fragments_frames_and_rejects_unknown_flags() {
     let (fragment_tx, mut fragment_rx) = tokio::sync::mpsc::unbounded_channel();
-    let mut outbound = MediaOutbound::new(FakeSink(fragment_tx)).expect("outbound");
+    let outbound = MediaOutbound::new(FakeSink(fragment_tx)).expect("outbound");
 
     // 2500 bytes at 1000-byte fragments must yield three datagrams.
-    outbound
-        .send_frame(0, TrackKind::Audio as u8, 0, 0, vec![1u8; 2500])
-        .expect("send_frame");
-    let mut fragments = 0;
-    while fragment_rx.try_recv().is_ok() {
-        fragments += 1;
+    outbound.send_frame(outgoing(0, 2500)).expect("send_frame");
+    for _ in 0..3 {
+        assert!(sent(&mut fragment_rx).await.is_some());
     }
-    assert_eq!(fragments, 3);
 
     // Reserved flag bits are a protocol dialect we do not speak: reject loudly.
-    assert!(outbound
-        .send_frame(0, TrackKind::Audio as u8, 0, 0b1000_0000, vec![1u8; 10])
-        .is_err());
-}
-
-mod no_media_reporting {
-    use super::super::pump::should_report_no_media;
-
-    /// The case nobody could diagnose: frames arriving, every one dropped,
-    /// nothing delivered, and the pump silent about all of it.
-    #[test]
-    fn a_call_that_delivers_nothing_is_reported() {
-        assert!(should_report_no_media(false, 0, 30));
-        assert!(should_report_no_media(false, 0, 5_000));
-    }
-
-    /// Loss alongside delivery is ordinary for real-time media. Reporting it
-    /// would train the reader to ignore the message that matters.
-    #[test]
-    fn a_lossy_call_that_is_working_stays_quiet() {
-        assert!(!should_report_no_media(false, 1, 5_000));
-        assert!(!should_report_no_media(false, 10_000, 10_000));
-    }
-
-    /// Said once. A pump dropping every frame drops thousands of them, and the
-    /// log has to stay readable.
-    #[test]
-    fn it_is_said_only_once() {
-        assert!(!should_report_no_media(true, 0, 5_000));
-    }
-
-    /// A handful of drops at startup is reordering settling, not a dead call.
-    #[test]
-    fn a_brief_startup_reorder_does_not_trip_it() {
-        assert!(!should_report_no_media(false, 0, 1));
-        assert!(!should_report_no_media(false, 0, 29));
-    }
+    assert!(outbound.send_frame(outgoing(0b1000_0000, 10)).is_err());
 }
 
 /// A call whose path fell back and was restored keeps going on the new channel: its next
@@ -270,16 +252,16 @@ async fn a_call_moves_to_a_restored_transport() {
         client_tx,
         lane_tx,
     );
-    let send = |session: &MediaSession<_, FakeSink>| {
+    let send = |session: &MediaSession<_>| {
         session
             .outbound()
             .lock()
-            .send_frame(0, TrackKind::Audio as u8, 0, 0, vec![1u8; 100])
+            .send_frame(outgoing(0, 100))
             .expect("send_frame");
     };
     send(&session);
     assert!(
-        old_out.try_recv().is_ok(),
+        sent(&mut old_out).await.is_some(),
         "before the move, the old sink carries it"
     );
 
@@ -289,7 +271,7 @@ async fn a_call_moves_to_a_restored_transport() {
     assert!(session.pump_alive());
     send(&session);
     assert!(
-        new_out.try_recv().is_ok(),
+        sent(&mut new_out).await.is_some(),
         "after the move, the new sink carries it"
     );
     assert!(old_out.try_recv().is_err(), "and the old one nothing more");

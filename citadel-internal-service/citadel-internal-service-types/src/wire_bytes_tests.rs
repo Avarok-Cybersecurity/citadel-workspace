@@ -26,7 +26,8 @@ fn frames() -> Vec<String> {
         r#"{"Response":{"ReadPulledFileChunkSuccess":{"cid":7,"request_id":null,"total_size":10,"offset":0,"data":[1,2,3]}}}"#,
         r#"{"Request":{"Message":{"request_id":"ID","message":[1,2,3],"cid":7,"peer_cid":9,"security_level":"Standard"}}}"#,
         r#"{"Request":{"SendReliable":{"request_id":"ID","cid":7,"peer_cid":9,"message":[1,2],"security_level":"Standard","compression_hint":null}}}"#,
-        r#"{"Request":{"MediaSend":{"request_id":"ID","cid":7,"peer_cid":9,"track":1,"kind":2,"timestamp":3,"flags":0,"payload":[255,0]}}}"#,
+        r#"{"Request":{"MediaSend":{"request_id":"ID","cid":7,"peer_cid":9,"track":1,"kind":2,"timestamp":3,"flags":0,"payload":[255,0],"delivery":null}}}"#,
+        r#"{"Request":{"MediaSend":{"request_id":"ID","cid":7,"peer_cid":9,"track":1,"kind":2,"timestamp":3,"flags":0,"payload":[255,0],"delivery":{"repeat":true}}}}"#,
         r#"{"Request":{"SendFile":{"request_id":"ID","source":{"ByteContents":{"file_name":"a.txt","data":[97]}},"cid":7,"peer_cid":9,"chunk_size":null,"transfer_type":"FileTransfer"}}}"#,
         r#"{"Request":{"StageUploadChunk":{"request_id":"ID","cid":7,"upload_id":"ID","file_name":"a.bin","total_size":2,"offset":0,"data":[1,2]}}}"#,
         r#"{"Request":{"GroupMessage":{"cid":7,"message":[1],"group_key":{"cid":7,"mgid":11},"request_id":"ID"}}}"#,
@@ -84,6 +85,21 @@ fn the_containers_keep_their_frames_too() {
     for (frame, write_back) in cases {
         assert_eq!(write_back(frame), frame);
     }
+}
+
+/// A page from before `delivery` sends none; the agent reads that as a window it cannot tell of
+/// dropped frames.
+#[test]
+fn an_older_page_s_media_send_still_reads() {
+    let frame = format!(
+        r#"{{"Request":{{"MediaSend":{{"request_id":"{ID}","cid":7,"peer_cid":9,"track":1,"kind":2,"timestamp":3,"flags":0,"payload":[255,0]}}}}}}"#
+    );
+    let payload: InternalServicePayload = serde_json::from_str(&frame).unwrap();
+    let written = serde_json::to_string(&payload).unwrap();
+    assert_eq!(
+        written,
+        frame.replace("[255,0]}", "[255,0],\"delivery\":null}")
+    );
 }
 
 #[test]

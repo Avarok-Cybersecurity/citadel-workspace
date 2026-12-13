@@ -9,13 +9,19 @@ export const RING_TIMEOUT_MS: number = 45_000;
 /**
  * How long `connecting` may last before the call is declared failed.
  *
- * Shorter than the ring timeout because the peer has already answered: the
- * media sessions either open promptly or are not going to. Without any bound
+ * The peer has already answered. Without any bound
  * here `connecting` is a reachable resting state — the ring timer is retired
  * on the transition INTO it, and the heartbeat watchdog does not arm until
  * `active` — so the call sits with the camera live and no timer anywhere.
+ *
+ * Long enough to learn why there is no path to a peer (see PATH_PENDING), so
+ * the call ends with that reason and not with this timer's. Honest only because
+ * the stage says it is still connecting, and offers Cancel, well before then.
  */
-export const CONNECT_TIMEOUT_MS: number = 30_000;
+export const CONNECT_TIMEOUT_MS: number = 45_000;
+
+/** How long a call connects before the stage says it is still at it and offers Cancel. */
+export const STILL_CONNECTING_AFTER_MS: number = 10_000;
 
 /**
  * How often each participant announces it is still there, on the reliable path.

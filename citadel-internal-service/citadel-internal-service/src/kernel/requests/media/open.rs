@@ -58,14 +58,16 @@ pub async fn handle_open<T: IOInterface, R: Ratchet>(
             uuid,
         });
     };
-    if let Some(reason) = super::path_gate::media_path_refusal(this, cid, peer_cid) {
+    if let Some((reason, refusal)) = super::path_gate::media_path_refusal(this, cid, peer_cid) {
+        let reason = reason.to_string();
         return Some(HandledRequestResult {
-            response: failed(cid, peer_cid, request_id, reason.to_string()),
+            response: super::refused(cid, peer_cid, request_id, reason, refusal),
             uuid,
         });
     }
 
     let path = {
+        let hold = super::commit::hold_route(this, cid, peer_cid);
         let mut map = this.server_connection_map.write();
         let Some(peer) = map
             .get_mut(&cid)
@@ -123,6 +125,7 @@ pub async fn handle_open<T: IOInterface, R: Ratchet>(
                     request_id,
                     to_client.clone(),
                     media_lane.clone(),
+                    hold,
                 ))),
                 // Distinguished from "no UDP path": the channel exists, it is
                 // just held by a concurrent open or a close still in flight.

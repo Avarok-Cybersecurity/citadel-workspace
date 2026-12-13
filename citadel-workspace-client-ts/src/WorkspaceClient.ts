@@ -16,6 +16,7 @@ interface WorkspaceWasmModule extends WasmModule {
     timestamp: number,
     flags: number,
     payload: Uint8Array,
+    repeat: boolean,
   ): void;
 }
 
@@ -439,6 +440,8 @@ export class WorkspaceClient extends InternalServiceWasmClient {
    * minute for a result nobody inspects, and there is nothing to await — a
    * frame that cannot be queued is one worth dropping, because a retry would
    * arrive too late to play.
+   *
+   * @param repeat This peer's link loses datagrams: audio is sent twice.
    */
   sendMediaFrame(
     localCid: bigint,
@@ -448,6 +451,7 @@ export class WorkspaceClient extends InternalServiceWasmClient {
     timestamp: number,
     flags: number,
     payload: Uint8Array,
+    repeat: boolean,
   ): void {
     this.getWorkspaceWasmModule().send_media_frame(
       localCid.toString(),
@@ -457,6 +461,7 @@ export class WorkspaceClient extends InternalServiceWasmClient {
       timestamp,
       flags,
       payload,
+      repeat,
     );
   }
 

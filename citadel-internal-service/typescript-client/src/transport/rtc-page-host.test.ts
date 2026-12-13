@@ -22,6 +22,8 @@ class FakeChannel extends Target {
     binaryType = 'blob';
     sent: Uint8Array[] = [];
     closed = false;
+    bufferedAmount = 0;
+    bufferedAmountLowThreshold = 0;
     constructor(readonly label: string, readonly init: Record<string, unknown>) { super(); }
     send(data: ArrayBuffer): void { this.sent.push(new Uint8Array(data.slice(0))); }
     close(): void { this.closed = true; }
@@ -51,6 +53,8 @@ class FakePeer extends Target {
     }
     async setRemoteDescription(d: { type: string; sdp: string }) { this.calls.push(`remote ${d.type} ${d.sdp}`); }
     async addIceCandidate(c: unknown) { this.added.push(c); }
+    stats: Record<string, unknown>[] = [];
+    async getStats() { return new Map(this.stats.map((stat) => [stat.id, stat])); }
     close(): void { this.calls.push('close'); }
 }
 
@@ -73,8 +77,8 @@ function bridge(fail = false) {
     return { host, peers, fromHost, send };
 }
 
-const create = (peer: number, role: 'initiator' | 'responder', unreliable = false): WorkerToPage => ({
-    op: 'create', peer, role, unreliable,
+const create = (peer: number, role: 'initiator' | 'responder', unreliable = false, relay_only = false): WorkerToPage => ({
+    op: 'create', peer, role, unreliable, relay_only,
     ice_servers: [{ urls: ['stun:127.0.0.1:25530'], username: null, credential: null }],
 });
 
@@ -95,12 +99,12 @@ describe('WebRTC page host', () => {
         send(create(1, 'initiator'));
         send({ op: 'offer', id: 7, peer: 1 });
         await until('the reply to the offer', () => fromHost.length > 0);
-        assert.deepEqual(peers[0].config, { iceServers: [{ urls: ['stun:127.0.0.1:25530'] }] });
+        assert.deepEqual(peers[0].config, { iceServers: [{ urls: ['stun:127.0.0.1:25530'] }], iceTransportPolicy: 'all' });
         assert.deepEqual(peers[0].channels.map((c) => [c.label, c.init]), [['citadel', { ordered: true }]]);
         assert.deepEqual(fromHost, [{ kind: 'reply', id: 7, error: null, description: {
             sdp: 'offer-sdp',
             ice_candidates: [{ candidate: 'candidate:1 1 udp 1 127.0.0.1 5000 typ host', sdp_mid: '0', sdp_mline_index: 0 }],
-        } }]);
+        }, route: null }]);
     });
 
     it('accepts an offer as the responder, adding its candidates in the browser shape', async () => {
@@ -129,7 +133,7 @@ describe('WebRTC page host', () => {
         const dc = peers[0].channels[0];
         dc.open();
         await until('the reply to the open', () => fromHost.length > 0);
-        assert.deepEqual(fromHost, [{ kind: 'reply', id: 2, error: null, description: null }]);
+        assert.deepEqual(fromHost, [{ kind: 'reply', id: 2, error: null, description: null, route: null }]);
         assert.equal(dc.binaryType, 'arraybuffer');
 
         const out = new Uint8Array([1, 2, 3]).buffer;
@@ -158,7 +162,7 @@ describe('WebRTC page host', () => {
         peers[0].fire('datachannel', { channel: remote });
         remote.open();
         await until('the reply to the open', () => fromHost.length > 0);
-        assert.deepEqual(fromHost, [{ kind: 'reply', id: 3, error: null, description: null }]);
+        assert.deepEqual(fromHost, [{ kind: 'reply', id: 3, error: null, description: null, route: null }]);
     });
 
     it('fails an open when ICE finds no path', async () => {
@@ -190,5 +194,42 @@ describe('WebRTC page host', () => {
         await until('the refusal and the close', () => fromHost.length > 0 && peers[0]?.calls.length > 0);
         assert.match(String(fromHost[0].error), /no peer connection 99/);
         assert.deepEqual(peers[0].calls, ['close']);
+    });
+
+    it('lets a relay-only peer gather relayed candidates alone', async () => {
+        const { peers, send } = bridge();
+        send(create(9, 'initiator', false, true));
+        await until('the peer connection', () => peers.length > 0);
+        assert.equal(peers[0].config.iceTransportPolicy, 'relay');
+    });
+
+    it('tells the worker of each datagram once the browser holds few', async () => {
+        const { peers, fromHost, send } = bridge();
+        // Messages are handled in order, so the refusal of an offer to no peer, asked after
+        // them, says everything before it was handled: what has not happened by then will not.
+        let probe = 100;
+        const settled = async (): Promise<void> => {
+            const id = ++probe;
+            send({ op: 'offer', id, peer: 99 });
+            await until(`the refusal ${id}`, () => fromHost.some((m) => m.id === id));
+        };
+        send(create(1, 'initiator', true));
+        await until('the peer connection', () => peers[0]?.channels[1] !== undefined);
+        const dc = peers[0].channels[1];
+        const datagram = (): WorkerToPage => ({ op: 'send', peer: 1, channel: 'unreliable', data: new ArrayBuffer(8) });
+        const sent = () => fromHost.filter((m) => m.kind === 'sent').length;
+        send(datagram());
+        await until('the first datagram', () => sent() === 1);
+        dc.bufferedAmount = 5000;
+        send(datagram());
+        send(datagram());
+        await settled();
+        assert.equal(sent(), 1);
+        dc.fire('bufferedamountlow');
+        await until('the two held datagrams', () => sent() === 3);
+        dc.send = () => { throw new Error('closed'); };
+        dc.bufferedAmount = 0;
+        send(datagram());
+        await until('a refused one let go of too', () => sent() === 4);
     });
 });
