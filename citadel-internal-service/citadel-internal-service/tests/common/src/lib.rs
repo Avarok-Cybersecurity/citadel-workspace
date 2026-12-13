@@ -3,6 +3,8 @@ pub mod agent_ilm;
 pub mod coturn;
 pub mod group;
 pub mod group_rejoin;
+pub mod group_send;
+pub mod takeover;
 pub mod multi_window;
 pub mod node_settings;
 mod ports;
