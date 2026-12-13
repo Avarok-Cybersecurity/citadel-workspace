@@ -11,7 +11,9 @@ import { installFollowerSessionClaims } from '../multi-instance/follower-session
 import { isGoneFromTheAgent, isOwnedByALiveConnection } from '../sessions/claim-session';
 import { instanceChannel } from '../multi-instance/instance-channel';
 import { KEPT_SESSION_RETRY } from '../sessions/expected-session';
-import { agentRestarting, installAgentRestartNotice } from '../reconnect/agent-restart';
+import { agentLossNotice, installAgentRestartNotice } from '../reconnect/agent-restart';
+import { restartPhase } from '../agent-update/restart-controller';
+import { installAgentSeenRecord } from '../connection-states/agent-seen-device';
 import { PAGE_WINDOW_TIMER } from '../page-timer';
 import { TIMEOUT } from '../timeout-constants';
 import { installClaimRelay } from '../multi-instance/claim-relay';
@@ -77,7 +79,14 @@ installClaimRelay({
 installAgentRestartNotice({
   on: (event: string, handler: (payload: unknown) => void): void => { eventEmitter.on(event, handler); },
   after: PAGE_WINDOW_TIMER,
-  show: agentRestarting.set,
+  show: agentLossNotice.set,
+  updating: (): boolean => restartPhase.get().kind === 'restarting',
+});
+
+// This device has reached an installed agent: install help is not what it needs; see agent-seen.ts.
+installAgentSeenRecord({
+  on: (event: string, handler: (payload: unknown) => void): void => { eventEmitter.on(event, handler); },
+  mode: () => agentMode.get(),
 });
 
 // A follower's call frames go out on the leader's socket; see media-frame-relay.ts.

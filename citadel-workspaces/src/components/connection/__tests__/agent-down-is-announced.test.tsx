@@ -6,13 +6,13 @@
  * The agent runs on localhost, so it can be dead while the device is perfectly
  * online: `useOnlineStatus` cannot see this, and the offline banner — whose own
  * docstring says an installed PWA has no browser chrome to reveal a problem —
- * did not cover it.
+ * did not cover it. Since 2026-12-13 the pill under the header says it (AgentConnectionPill).
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, act } from '@testing-library/react';
 import { eventEmitter } from '@/lib/event-emitter';
 import { BrowserStoreUnreadError, unreadBrowserStore } from '@/lib/mobile-onboarding/unread-browser-store';
-import { OfflineBanner } from '../OfflineBanner';
+import { AgentConnectionPill } from '../AgentConnectionPill';
 
 vi.mock('@/hooks/use-online-status', () => ({
   useOnlineStatus: (): { isOnline: boolean; justReconnected: boolean; } => ({ isOnline: true, justReconnected: false }),
@@ -25,12 +25,12 @@ describe('the agent-down banner', () => {
   beforeEach(() => { announceHealth(true); });
 
   it('shows nothing while the agent is reachable', () => {
-    render(<OfflineBanner />);
+    render(<AgentConnectionPill permissions={undefined} />);
     expect(screen.queryByRole('status')).not.toBeInTheDocument();
   });
 
   it('announces an unreachable agent even though the device is online', () => {
-    render(<OfflineBanner />);
+    render(<AgentConnectionPill permissions={undefined} />);
     announceHealth(false);
 
     const banner: HTMLElement = screen.getByRole('status');
@@ -40,7 +40,7 @@ describe('the agent-down banner', () => {
   });
 
   it('is not labelled as the reassuring banner', () => {
-    render(<OfflineBanner />);
+    render(<AgentConnectionPill permissions={undefined} />);
     announceHealth(false);
 
     // `agentDown` implies the device is online, so this state used to carry
@@ -51,7 +51,7 @@ describe('the agent-down banner', () => {
   });
 
   it('clears itself when the agent comes back', () => {
-    render(<OfflineBanner />);
+    render(<AgentConnectionPill permissions={undefined} />);
     announceHealth(false);
     expect(screen.getByRole('status')).toBeInTheDocument();
 
@@ -61,7 +61,7 @@ describe('the agent-down banner', () => {
 
   it('leaves it to the notice that offers to go on with that very agent, which answered', () => {
     const ended = (error: unknown): void => act((): void => unreadBrowserStore.attemptEnded(error));
-    render(<OfflineBanner />);
+    render(<AgentConnectionPill permissions={undefined} />);
     announceHealth(false);
     expect(screen.getByTestId('agent-down-banner')).toBeInTheDocument();
     ended(new BrowserStoreUnreadError(new Error('no worker')));
@@ -74,7 +74,7 @@ describe('the agent-down banner', () => {
   it('starts optimistic, so a slow first poll does not flash a warning', () => {
     // The first poll can be a full interval away; opening with a red banner
     // that resolves itself trains people to ignore it.
-    render(<OfflineBanner />);
+    render(<AgentConnectionPill permissions={undefined} />);
     expect(screen.queryByRole('status')).not.toBeInTheDocument();
   });
 });

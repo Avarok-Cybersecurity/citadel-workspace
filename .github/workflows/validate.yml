@@ -2499,6 +2499,15 @@ jobs:
         env:
           POLISH_ENGINES: chromium
         working-directory: citadel-workspaces
+      # The agent-connection dialog in each state and the pill under the header (owner-approved 2026-12-13):
+      # exact copy, one action, collapsed sections, no counting, nothing red, no clipped text, at 1280 and 390.
+      - name: Agent connection dialog and pill
+        if: ${{ matrix.shard == 'b' && !cancelled() && steps.ready.outcome == 'success' }}
+        timeout-minutes: 12
+        run: npm run check:connection-modal
+        env:
+          POLISH_ENGINES: chromium
+        working-directory: citadel-workspaces
       # A custom length by keyboard, a half-hour event's name inside its box, right-click to add at a time,
       # an event's popover beside its chip, and step 4 sliding in without widening its pane (motion on).
       - name: Calendar polish

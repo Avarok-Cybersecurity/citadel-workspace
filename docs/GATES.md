@@ -236,6 +236,7 @@ there is judged as sampled and named.
 | `check-clickables-are-keyboard-reachable.mjs` | A clickable element a keyboard can reach. |
 | `check-components-are-mounted.mjs` | A component nobody renders, kept alive by its own test. |
 | `check-connect-awaiters-handle-every-answer.mjs` | A Connect has three terminal answers. |
+| `check-connection-modal.mjs` | The agent-connection dialog in each state and the pill under the header in each word (owner-approved redesign, 2026-12-13), in a real browser engine at 1280 and 390, light and dark: exact copy, one primary action, collapsed sections, no counting, nothing red, no clipped text, the dialog on top and a bottom sheet on a phone, the pill clear of the header, the banner strip and the composer. |
 | `check-console-printers.mjs` | No console listener truncates the message itself. |
 | `check-controls-are-addressed-by-testid.mjs` | A control you CLICK must not be found by the words on it. |
 | `check-controls-are-wired.mjs` | A form control that stores nothing must not look like it stores something. |

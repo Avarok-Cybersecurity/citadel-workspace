@@ -9,6 +9,8 @@ export interface ConnectionRetryModalProps {
   onRetry?: () => Promise<void>;
   maxRetries?: number;
   maxBackoffSeconds?: number; // Maximum backoff time in seconds (default: number = 5 minutes)
+  /** The navigator to read the platform and permissions from. Tests pass one; the app passes `navigator`. */
+  navigatorRef: Navigator;
 }
 
 /**

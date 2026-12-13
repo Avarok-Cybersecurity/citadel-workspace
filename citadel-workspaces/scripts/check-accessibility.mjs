@@ -250,7 +250,8 @@ async function main() {
       'join/security': 'Security settings',
       'join/profile': 'Create your profile',
       'join/profile with a validation error': 'Create your profile',
-      'connection-failed': 'Connection failed',
+      // A fresh browser has never reached an agent: the dialog's "Not installed" state (connection-states.ts).
+      'connection-failed': 'Get Citadel Agent',
       'not-found': 'document',
       'sign-in-with-citadel/no-agent': 'document',
       'sign-in-with-citadel/refused': 'document',

@@ -90,11 +90,11 @@ export async function dismissConnectionFailure(page, { timeout = 60_000 } = {}) 
 
   const modal = page.getByTestId('connection-retry-modal');
   await modal.waitFor({ state: 'visible', timeout });
-  // By testid: addressing it as "the last Cancel button" clicks whichever
+  // Inside the modal: addressing it as "the last Cancel button" clicked whichever
   // Cancel came last in the DOM, which on the sign-in and settings screens is
   // the underlying dialog's -- closing the screen under test and leaving the
-  // modal standing.
-  await page.getByTestId('connection-retry-cancel').click();
+  // modal standing. Since the 2026-12-13 redesign the way out is its × ("Close").
+  await modal.getByRole('button', { name: 'Close', exact: true }).click();
   await modal.waitFor({ state: 'hidden', timeout: 10_000 });
   await page.evaluate(() => { window.__retryModalDismissed = true; }).catch(() => {});
 }

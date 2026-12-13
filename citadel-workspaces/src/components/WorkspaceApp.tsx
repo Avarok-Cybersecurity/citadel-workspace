@@ -69,6 +69,7 @@ export const WorkspaceApp: React.FC<{ children: React.ReactNode }> = ({ children
         <ConnectionRetryModal
           isOpen={showConnectionRetry && isOnline && agentRequired && !restarting && !browserStoreUnread}
           onClose={() => setShowConnectionRetry(false)}
+          navigatorRef={navigator}
           errorMessage={connectionError || undefined}
           onRetry={async () => {
             if (orphanSessionCid) {

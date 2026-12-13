@@ -1,0 +1,93 @@
+/**
+ * The agent-connection dialog in each of its states, and the pill under the header in each of
+ * its words (owner-approved redesign, 2026-12-13), over an app frame: a header, a banner strip
+ * under it and a composer at the foot, so a check can tell whether anything overlaps them.
+ *
+ * The real ConnectionRetryModal and AgentConnectionPill; what a scenario sets is their INPUT --
+ * the window's stores, a navigator, an `onRetry` -- never the component.
+ */
+import { ConnectionRetryModal } from '@/components/ConnectionRetryModal';
+import { AgentConnectionPill } from '@/components/connection/AgentConnectionPill';
+import { agentSeen } from '@/lib/connection-states/agent-seen';
+import { agentMode } from '@/lib/mobile-onboarding/agent-mode';
+import { agentFacts } from '@/lib/agent-update/agent-facts';
+import { pageTypesHash } from '@/lib/agent-update/types-step';
+import { releasedAgent } from '@/lib/agent-update/released-agent';
+import { agentUpdate } from '@/lib/agent-update/update-state';
+import { agentLossNotice } from '@/lib/reconnect/agent-restart';
+
+const HEADER = '3.5rem';
+const BANNER_PX = 36;
+
+/**
+ * What the app lays out around the dialog and the pill, publishing the same variables it does.
+ * Inline styles: this directory is outside Tailwind's content, so only classes the app uses exist.
+ */
+const fixed = { position: 'fixed', left: 0, right: 0, display: 'flex', alignItems: 'center', boxSizing: 'border-box' };
+function Frame({ children }) {
+  const root = document.documentElement.style;
+  root.setProperty('--app-header-height', HEADER);
+  root.setProperty('--offline-banner-height', `${BANNER_PX}px`);
+  return (
+    <div className="bg-background text-foreground" style={{ minHeight: '100vh' }}>
+      <header data-testid="frame-header" className="border-b border-border bg-card font-semibold" style={{ ...fixed, top: 0, height: 'var(--app-header-height)', padding: '0 16px', zIndex: 10 }}># general</header>
+      <div data-testid="frame-banner" className="border-b border-surface bg-muted text-sm" style={{ ...fixed, top: 'var(--app-header-height)', height: BANNER_PX, justifyContent: 'center', zIndex: 110 }}>A strip of the banner stack</div>
+      <main style={{ padding: `calc(var(--app-header-height) + ${BANNER_PX + 72}px) 16px 96px` }}>
+        {Array.from({ length: 6 }, (_, i) => <p key={i} className="text-muted-foreground" style={{ padding: '12px 0' }}>A message in the conversation behind, number {i + 1}.</p>)}
+      </main>
+      <footer data-testid="frame-footer" className="border-t border-border bg-card" style={{ ...fixed, bottom: 0, padding: 12 }}>
+        <div className="border border-border text-sm text-muted-foreground" style={{ flex: 1, height: 44, display: 'flex', alignItems: 'center', borderRadius: 10, padding: '0 12px' }}>Message #general</div>
+      </footer>
+      {children}
+    </div>
+  );
+}
+
+const fails = () => Promise.reject(new Error('WebSocket to the agent closed before opening (1006)'));
+const never = () => new Promise(() => undefined);
+const here = (over) => ({ platform: navigator.platform, userAgent: navigator.userAgent, maxTouchPoints: 0, permissions: navigator.permissions, ...over });
+const DENIED = {
+  query: () => Promise.resolve({ state: 'denied', addEventListener: () => undefined, removeEventListener: () => undefined }),
+};
+const IPHONE = { platform: 'iPhone', userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X)', maxTouchPoints: 5 };
+
+/** The window as each state finds it. `seen` is set after the device record is read, so it wins. */
+function setWindow({ seen, mode = 'loopback', outdated = false }) {
+  agentMode.set(mode);
+  agentSeen.set(seen);
+  releasedAgent.set(outdated ? '0.9.2' : null);
+  agentFacts.set(outdated ? { version: '0.8.7', typesHash: '3f9a1c07aa11' } : {});
+  pageTypesHash.set(outdated ? 'b81e44d2bb22' : null);
+  agentUpdate.set(outdated ? { current: '0.8.7', latest: '0.9.2', notesUrl: '', downloadUrl: '', ready: true } : null);
+}
+
+function Dialog({ seen, mode, outdated, nav = here({}), onRetry = fails }) {
+  setWindow({ seen, mode, outdated });
+  // maxRetries 1: one silent attempt and no more, so the button is at rest when it is measured.
+  return <Frame><ConnectionRetryModal isOpen onClose={() => undefined} onRetry={onRetry} maxRetries={1} navigatorRef={nav} /></Frame>;
+}
+
+const PROMPT = {
+  query: () => Promise.resolve({ state: 'prompt', addEventListener: () => undefined, removeEventListener: () => undefined }),
+};
+
+/** `permissions` undefined: a browser without Chrome's loopback permission, so nothing is to be asked. */
+function Pill({ notice, permissions }) {
+  agentLossNotice.set(notice);
+  return <Frame><AgentConnectionPill permissions={permissions} /></Frame>;
+}
+
+export const CONNECTION_SCENARIOS = {
+  'conn-not-reachable': () => <Dialog seen="seen" />,
+  'conn-reconnecting': () => <Dialog seen="seen" onRetry={never} />,
+  'conn-not-installed': () => <Dialog seen="never" />,
+  'conn-outdated': () => <Dialog seen="seen" outdated />,
+  'conn-permission-denied': () => <Dialog seen="never" nav={here({ permissions: DENIED })} />,
+  'conn-in-page-stopped': () => <Dialog seen="never" mode="worker" />,
+  'conn-no-agent-device': () => <Dialog seen="never" nav={IPHONE} />,
+  'pill-reconnecting': () => <Pill notice={{ kind: 'pill', updating: false }} />,
+  'pill-updating': () => <Pill notice={{ kind: 'pill', updating: true }} />,
+  'pill-connected': () => <Pill notice={{ kind: 'connected' }} />,
+  'pill-down': () => <Pill notice={{ kind: 'escalated' }} />,
+  'pill-prompt': () => <Pill notice={{ kind: 'escalated' }} permissions={PROMPT} />,
+};

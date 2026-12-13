@@ -1,19 +1,24 @@
 import { useEffect, useState } from 'react';
-import { agentRestarting } from '@/lib/reconnect/agent-restart';
+import { agentLossNotice, isWithinGrace, type AgentLossNotice } from '@/lib/reconnect/agent-restart';
 
 /**
- * Whether a lost agent is still in its first moments (lib/reconnect/agent-restart.ts).
+ * Where a lost agent stands in its escalation (lib/reconnect/agent-restart.ts).
  *
- * State, not useSyncExternalStore: what it holds back (the retry dialog, the agent-down banner) is
- * state cleared by the same connection event, and React renders a store's change before it. The
- * dialog then flashed up over the recovery, taking the keyboard with it.
+ * State, not useSyncExternalStore: what it holds back (the retry dialog) is state cleared by the
+ * same connection event, and React renders a store's change before it. The dialog then flashed up
+ * over the recovery, taking the keyboard with it.
  */
-export function useAgentRestarting(): boolean {
-  const [restarting, setRestarting] = useState<boolean>(agentRestarting.get);
+export function useAgentLossNotice(): AgentLossNotice {
+  const [notice, setNotice] = useState<AgentLossNotice>(agentLossNotice.get);
   useEffect((): (() => void) => {
-    const read = (): void => setRestarting(agentRestarting.get());
+    const read = (): void => setNotice(agentLossNotice.get());
     read();
-    return agentRestarting.subscribe(read);
+    return agentLossNotice.subscribe(read);
   }, []);
-  return restarting;
+  return notice;
+}
+
+/** Whether a lost agent is still in its grace: nothing, then the pill, but not yet the dialog. */
+export function useAgentRestarting(): boolean {
+  return isWithinGrace(useAgentLossNotice());
 }
