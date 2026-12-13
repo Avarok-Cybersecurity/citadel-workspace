@@ -9,6 +9,7 @@
  * and writes the kernel's answer back with the kernel's CORS decision.
  */
 
+import { admissionAnswer } from "./discovery.mjs";
 import { OAUTH_CONSENT_PAGE } from "./ui.mjs";
 
 export const OAUTH_PREFIX = "/.citadel/oauth/";
@@ -21,6 +22,8 @@ export const CONSENT_ENTRY = OAUTH_CONSENT_PAGE;
  * bundles, the codec, the agent's wasm and the fonts. Public build output, served as the UI is.
  */
 export const CONSENT_ASSET_PREFIXES = ["/assets/", "/workspace-codec/", "/wasm/", "/fonts/"];
+/** The consent page's up-front question (the main sign-in's discovery): does this workspace ask for a check? */
+export const ADMISSION_PREFIX = "/api/admission/";
 
 /** The kernel refuses larger bodies too (external_apps::http::MAX_BODY_BYTES); this bounds the read. */
 export const OAUTH_BODY_LIMIT = 16 * 1024;
@@ -32,6 +35,7 @@ export const OAUTH_RATE_WINDOW_MS = 60 * 1000;
 export function oauthRoute(path) {
   if (path === AUTHORIZE_PATH) return "consent";
   if (CONSENT_ASSET_PREFIXES.some((prefix) => path.startsWith(prefix))) return "consent-asset";
+  if (path.startsWith(ADMISSION_PREFIX)) return "admission";
   if (DISCOVERY_PATHS.has(path) || path.startsWith(OAUTH_PREFIX)) return "endpoint";
   return null;
 }
@@ -145,9 +149,16 @@ export function unframeable(page) {
  * One pq-oauth request on tenant `slug`'s host. `consent(request)` serves the pop-up's page; the
  * endpoints go to the object, which limits the rate per caller and asks the kernel.
  */
-export async function serveOAuth(io, slug, request, path, kind, { reachable, consent }) {
+export async function serveOAuth(io, slug, request, path, kind, { reachable, consent, cfg }) {
   const { refusal } = await reachable(io, slug);
   if (refusal) return refusal;
+  if (kind === "admission") {
+    if (request.method !== "GET") return new Response(null, { status: 405, headers: { allow: "GET" } });
+    // Only this host's own workspace: a tenant host answers for no other.
+    if (path !== `${ADMISSION_PREFIX}${encodeURIComponent(slug)}`) return new Response(null, { status: 404 });
+    const required = await io.tenant(slug).oauthAdmission(request.headers.get("cf-connecting-ip") ?? "unknown");
+    return required === null ? rateLimited() : admissionAnswer(required, cfg);
+  }
   if (kind === "consent-asset") {
     if (request.method !== "GET") return new Response(null, { status: 405, headers: { allow: "GET" } });
     return consent(request);

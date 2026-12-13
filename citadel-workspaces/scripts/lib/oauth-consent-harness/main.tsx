@@ -14,8 +14,7 @@ import { COLOR_MODE_KEY } from '@/lib/theme/material/look-snapshot';
 import { ConsentScreenView } from '@/oauth-popup/ConsentApp';
 import { initialScreen, nextScreen, type ConsentScreen } from '@/oauth-popup/consent-state';
 import { consentView, ISSUER } from '@/oauth-popup/__tests__/consent-fixtures';
-import { AdmissionRefusal } from '@/lib/admission/refusal';
-import { installHarnessTurnstile, ALWAYS_PASS } from './harness-turnstile';
+import { answerAdmissionDiscovery, installHarnessTurnstile } from './harness-turnstile';
 
 const HOST: string = 'stealth.work.avarok.net';
 const SERVER: string = `wss://${HOST}/`;
@@ -27,11 +26,8 @@ function screenFor(step: string): ConsentScreen {
     case 'proving': return initialScreen(true);
     case 'sign-in': return signIn;
     case 'sign-in-error': return { step: 'sign-in', busy: false, error: { message: 'That username and password do not match an account here.', admission: null } };
-    // A workspace that asks for the check: its refusal publishes the widget, as a hosted one's does.
-    case 'sign-in-turnstile': return {
-      step: 'sign-in', busy: false,
-      error: { message: 'required', admission: new AdmissionRefusal('admission_required', 'required', { siteKey: ALWAYS_PASS, identity: 'stealth' }) },
-    };
+    // A workspace that asks for the check: discovery says so, and the widget is up before Continue.
+    case 'sign-in-turnstile': return signIn;
     case 'allow': return allow;
     case 'done': return { step: 'done', outcome: { kind: 'authorized', code: 'cwc_fixture', iss: ISSUER }, appName: 'Lumen Notes' };
     case 'refused': return { step: 'refused', reason: 'stale_session', detail: '' };
@@ -40,7 +36,9 @@ function screenFor(step: string): ConsentScreen {
 }
 
 const params: URLSearchParams = new URLSearchParams(location.search);
+const STEP: string = params.get('step') ?? 'sign-in';
 installHarnessTurnstile();
+if (STEP === 'sign-in-turnstile') answerAdmissionDiscovery('stealth');
 const MODE: 'light' | 'dark' = params.get('mode') === 'light' ? 'light' : 'dark';
 document.documentElement.classList.toggle('dark', MODE === 'dark');
 // The mode as a device that chose it has it stored, which is what the colour-mode provider reads.
@@ -49,6 +47,6 @@ paintHarnessLook(params);
 const root: HTMLElement | null = document.getElementById('root');
 if (root === null) throw new Error('harness page has no #root');
 createRoot(root).render(
-  <AppThemeProvider><ConsentFrame host={HOST}><ConsentScreenView screen={screenFor(params.get('step') ?? 'sign-in')} host={HOST} serverAddress={SERVER} flow={null} close={(): void => undefined} /></ConsentFrame></AppThemeProvider>,
+  <AppThemeProvider><ConsentFrame host={HOST}><ConsentScreenView screen={screenFor(STEP)} host={HOST} serverAddress={SERVER} flow={null} close={(): void => undefined} /></ConsentFrame></AppThemeProvider>,
 );
 (window as Window & { __consentReady?: boolean }).__consentReady = true;

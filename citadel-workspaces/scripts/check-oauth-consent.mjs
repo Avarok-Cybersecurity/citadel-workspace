@@ -54,6 +54,9 @@ async function open(page, origin, step, mode) {
   await page.goto(`${origin}/?step=${step}&mode=${mode}`, { waitUntil: 'load' });
   await page.waitForFunction(() => window.__consentReady === true);
   await page.locator('[data-testid="consent-host"]').waitFor();
+  // Discovery answers after the first render; everything is measured with the widget it brings.
+  // Not there in time is not thrown: the widget count below reports it.
+  if (step === CHECKED_STEP) await page.locator('[data-testid="turnstile"] [data-theme]').waitFor({ timeout: 10_000 }).catch(() => undefined);
   // Entrance animations finish before anything is measured: axe composites colours mid-fade.
   // A spinner runs forever, so only animations with an end are waited for.
   await page.evaluate(() => Promise.all(document.getAnimations()
@@ -75,8 +78,8 @@ try {
         check(host.includes('stealth.work.avarok.net'), `${mode} ${width.name} ${step}: the workspace host is shown (${host})`);
         const widgets = await page.locator('[data-testid="turnstile"]').count();
         check(widgets === (step === CHECKED_STEP ? 1 : 0), `${mode} ${width.name} ${step}: ${widgets} human-check widget(s) on screen`);
-        if (step === CHECKED_STEP) {
-          const theme = await page.locator('[data-testid="turnstile"] [data-theme]').getAttribute('data-theme');
+        if (step === CHECKED_STEP && widgets === 1) {
+          const theme = await page.locator('[data-testid="turnstile"] [data-theme]').getAttribute('data-theme', { timeout: 1_000 });
           check(theme === mode, `${mode} ${width.name} ${step}: the human check is drawn in its ${theme} theme`);
         }
         if (SHOTS !== null) await page.screenshot({ path: join(SHOTS, `consent-${step}-${width.name}-${mode}.png`), fullPage: true });

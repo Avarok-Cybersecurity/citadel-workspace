@@ -4,6 +4,8 @@
  * which does not shrink) in the theme it was asked for and, for Cloudflare's always-pass TEST site
  * key, issues a dummy token.
  */
+import { ADMISSION_PATH } from '@/lib/admission/discovery';
+import { CONTROL_PLANE_META } from '@/lib/onboarding/control-plane-config';
 import type { TurnstileApi, TurnstileRenderOptions } from '@/lib/onboarding/turnstile';
 
 export const ALWAYS_PASS: string = '1x00000000000000000000AA';
@@ -25,4 +27,20 @@ export function installHarnessTurnstile(): void {
     remove(): void {},
   };
   window.turnstile = api;
+}
+
+/**
+ * The page as the hosted deployment serves it to a workspace that asks for the check: its control
+ * plane meta filled with "/api", and `/api/admission/<slug>` answering required, with the TEST key.
+ */
+export function answerAdmissionDiscovery(slug: string): void {
+  const meta: HTMLMetaElement = document.createElement('meta');
+  meta.name = CONTROL_PLANE_META;
+  meta.content = '/api';
+  document.head.appendChild(meta);
+  const real: typeof window.fetch = window.fetch.bind(window);
+  window.fetch = (input: RequestInfo | URL, init?: RequestInit): Promise<Response> =>
+    String(input) === `/api${ADMISSION_PATH}/${slug}`
+      ? Promise.resolve(new Response(JSON.stringify({ turnstile: { required: true, siteKey: ALWAYS_PASS } }), { headers: { 'content-type': 'application/json' } }))
+      : real(input, init);
 }

@@ -5,9 +5,9 @@
  * business (citadel-workspace-server-kernel external_apps); here, that requests reach it and its
  * answers come back intact.
  */
-import { env, SELF } from "cloudflare:test";
+import { env, runInDurableObject, SELF } from "cloudflare:test";
 import { describe, expect, it } from "vitest";
-import { wellKnownResponse } from "../control/discovery.mjs";
+import { DISCOVERY_MAX_AGE, wellKnownResponse } from "../control/discovery.mjs";
 import { config } from "../control/http.mjs";
 import { OAUTH_CONSENT_PAGE } from "../control/ui.mjs";
 import { CONSENT_ENTRY, OAuthRateLimit, oauthRoute, OAUTH_RATE_LIMIT, preflight, responseOf, serveOAuth, unframeable } from "../control/tenant-oauth.mjs";
@@ -25,6 +25,7 @@ describe("the routes", () => {
     for (const path of ["/assets/index-abc.js", "/workspace-codec/workspace_codec_bg.wasm", "/wasm/agent_bg.wasm", "/fonts/inter.woff2"]) {
       expect(oauthRoute(path), path).toBe("consent-asset");
     }
+    expect(oauthRoute("/api/admission/acme")).toBe("admission");
     for (const path of ["/", "/.citadel", "/.citadel/oauth", "/.well-known/citadel", "/.citadel/authorize/x", "/index.html", "/api/x", "/assets"]) {
       expect(oauthRoute(path), path).toBeNull();
     }
@@ -133,6 +134,27 @@ describe("on a tenant's host", () => {
     expect(last.status).toBe(429);
     expect((await last.json()).error).toBe("rate_limited");
     expect((await at(slug, "/.well-known/citadel-oauth", { headers: { "cf-connecting-ip": "203.0.113.10" } })).status).toBe(200);
+  });
+
+  it("tells the consent page whether this workspace asks for a check, as the control host does", async () => {
+    const { slug, object } = await freeTenant("oa");
+    const off = await at(slug, `/api/admission/${slug}`);
+    expect(off.status).toBe(200);
+    expect(off.headers.get("cache-control")).toBe(`public, max-age=${DISCOVERY_MAX_AGE}`);
+    expect(await off.json()).toEqual({ turnstile: { required: false, siteKey: env.TURNSTILE_SITE_KEY } });
+    await runInDurableObject(object, (instance) => instance.signIn.settings.set({ require_turnstile_sign_in: true }));
+    expect(await (await at(slug, `/api/admission/${slug}`)).json()).toEqual({ turnstile: { required: true, siteKey: env.TURNSTILE_SITE_KEY } });
+    expect((await at(slug, `/api/admission/${slug}`, { method: "POST" })).status).toBe(405);
+  });
+
+  it("answers for its own workspace only, and within the caller's rate", async () => {
+    const { slug } = await freeTenant("oa");
+    const { slug: other } = await freeTenant("oa");
+    expect((await at(slug, `/api/admission/${other}`)).status).toBe(404);
+    const headers = { "cf-connecting-ip": "203.0.113.21" };
+    let last = null;
+    for (let i = 0; i <= OAUTH_RATE_LIMIT; i += 1) last = await at(slug, `/api/admission/${slug}`, { headers });
+    expect(last.status).toBe(429);
   });
 
   it("is refused for an unknown workspace", async () => {

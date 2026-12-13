@@ -8,6 +8,10 @@
     <!-- An authorize window is never indexed and never framed into another page's view. -->
     <meta name="robots" content="noindex, nofollow" />
     <meta name="referrer" content="no-referrer" />
+    <!-- The same-origin base path the human check's discovery asks (/api/admission/<slug>), filled in
+         by the hosted deployment as index.html's is (tenant-worker control/ui.mjs pageMeta). Empty
+         asks nothing: the check is then shown only when a sign-in is refused for want of it. -->
+    <meta name="citadel-control-plane" content="" />
     <title>Sign in with Citadel</title>
   </head>
   <body>

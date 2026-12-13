@@ -121,7 +121,7 @@ async function toTenant(io, cfg, { slug, path }, request, env) {
   const oauth = oauthRoute(path);
   if (oauth !== null) {
     const consent = (page) => serveUi(env.ASSETS, cfg.ui, page);
-    return serveOAuth(io, slug, request, path, oauth, { reachable, consent });
+    return serveOAuth(io, slug, request, path, oauth, { reachable, consent, cfg });
   }
   const upgrade = isWebSocketUpgrade(request);
   // Refused before the registry is read, so a plain request learns nothing, not even existence.
