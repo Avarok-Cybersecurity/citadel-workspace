@@ -1,12 +1,12 @@
 /**
- * The header mark and the changed-key screen it raises.
+ * The header's security chip and the identity screens it opens, through the real header.
  *
  * Control (run by hand): make PeerKeyChangedDialog call `onAccept(presented)` when it opens →
  * "nothing is accepted until the person clicks Accept" fails.
  */
 import { describe, it, expect, vi, type Mock } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
-import { PeerIdentityMark } from '../PeerIdentityMark';
+import { P2PChatHeader } from '../../P2PChatHeader';
 import type { PeerIdentityView } from '@/lib/peer-identity/wire';
 
 const MINE: string = 'aaaa-bbbb-cccc-dddd';
@@ -14,20 +14,26 @@ const PINNED: string = 'mmmm-nnnn-pppp-qqqq';
 const NEW_KEY: string = 'wwww-xxxx-yyyy-zzzz';
 
 function mark(view: PeerIdentityView | null, onAccept: (fp: string) => Promise<void> = vi.fn(async () => {})): ReturnType<typeof render> {
-  return render(<PeerIdentityMark peerName="Bob" view={view} onAccept={onAccept} />);
+  return render(
+    <P2PChatHeader onBack={null} peerName="Bob" peerUsername="bob" peerPresence={null} peerTyping={false}
+      isConnected isRegistered paused={false} connectionRoute={null} supervisor={null}
+      identity={{ view, onAccept }} onSettingsClick={vi.fn()} onOpenFiles={null} />,
+  );
 }
 
-describe('the peer identity mark', () => {
-  it('says nothing before the agent answers', () => {
+describe('the security chip', () => {
+  it('claims only encryption before the agent answers, and opens nothing', () => {
     mark(null);
     expect(screen.queryByTestId('peer-identity-mark')).toBeNull();
+    expect(screen.getByTestId('chat-security-chip').textContent).toBe('End-to-end encrypted');
   });
 
   it('shows a verified peer and opens the safety number', () => {
     mark({ own: MINE, pinned: PINNED, pending: null });
     const button: HTMLElement = screen.getByTestId('peer-identity-mark');
     expect(button.dataset.kind).toBe('verified');
-    expect(button.textContent).toContain('Verified');
+    expect(button.textContent).toBe('Encrypted · Verified');
+    expect(button.getAttribute('aria-label')).toBe('End-to-end encrypted, identity verified');
     fireEvent.click(button);
     const lines: string[] = screen.getAllByTestId('safety-number-line').map((el: HTMLElement) => el.textContent ?? '');
     expect(lines).toEqual([MINE, PINNED]);
@@ -37,6 +43,7 @@ describe('the peer identity mark', () => {
     mark({ own: null, pinned: null, pending: null });
     const button: HTMLElement = screen.getByTestId('peer-identity-mark');
     expect(button.dataset.kind).toBe('unverified');
+    expect(button.textContent).toBe('Encrypted · Verify');
     fireEvent.click(button);
     expect(screen.getByTestId('peer-safety-number').textContent).toContain('did not sign this conversation');
     expect(screen.queryByTestId('safety-number-line')).toBeNull();
@@ -59,7 +66,7 @@ describe('a changed key', () => {
     expect(onAccept).toHaveBeenCalledTimes(1);
   });
 
-  it('Cancel accepts nothing, and the mark reopens the screen', async () => {
+  it('Cancel accepts nothing, and the chip reopens the screen', async () => {
     const onAccept: Mock = vi.fn(async () => {});
     mark(changed, onAccept);
     await screen.findByTestId('peer-key-changed');
@@ -68,6 +75,7 @@ describe('a changed key', () => {
     expect(onAccept).not.toHaveBeenCalled();
     const button: HTMLElement = screen.getByTestId('peer-identity-mark');
     expect(button.dataset.kind).toBe('changed');
+    expect(button.textContent).toBe('Key changed · Review');
     fireEvent.click(button);
     expect(await screen.findByTestId('peer-key-changed')).toBeTruthy();
   });

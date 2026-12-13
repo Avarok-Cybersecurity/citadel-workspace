@@ -2,7 +2,8 @@
  * A direct chat's header holds three controls at every width: call, video call, and one "more"
  * menu with the rest (shared files, the chat's Calendar, share, settings). Six icons stood there on
  * a desktop, two of them greyed out; a phone had its own arrangement with the video call in the
- * menu. Beside the name, a desktop says the chat is end-to-end encrypted.
+ * menu. Under the name, a desktop's status line says the chat is end-to-end encrypted in its one chip;
+ * a phone folds the chip to its icon, and tapping the name opens the chat's details.
  */
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { render, screen, within, type RenderResult } from '@testing-library/react';
@@ -54,13 +55,47 @@ describe("a direct chat's header", () => {
     expect(files).toHaveTextContent('Shared files (once registered)');
   });
 
-  it('says the chat is end-to-end encrypted beside the name on a desktop; a phone keeps the room for the name', () => {
+  it('says the chat is end-to-end encrypted in the status line on a desktop; a phone folds it to its icon', () => {
     const desktop: RenderResult = header(1280);
-    expect(screen.getByTestId('chat-encrypted-chip')).toHaveTextContent('End-to-end encrypted');
+    expect(within(screen.getByTestId('chat-status-line')).getByTestId('chat-security-chip')).toHaveTextContent('End-to-end encrypted');
+    expect(screen.queryByTestId('chat-encrypted-chip')).toBeNull();
     desktop.unmount();
     header(390, { onBack: vi.fn() });
-    expect(screen.queryByTestId('chat-encrypted-chip')).toBeNull();
+    expect(screen.queryByTestId('chat-security-chip')).toBeNull();
+    expect(screen.getByTestId('chat-security-glyph')).toHaveTextContent('End-to-end encrypted');
     expect(screen.getByRole('button', { name: 'Conversations' })).toBeInTheDocument();
+  });
+
+  it('opens the chat details from the name on a phone, the route written out in them', async () => {
+    Object.defineProperty(window, 'innerWidth', { configurable: true, value: 390 });
+    render(
+      <TooltipProvider>
+        <P2PChatHeader onBack={vi.fn()} peerName="Teo Vance" peerUsername="teo" peerPresence={null} peerTyping={false} paused={false}
+          isConnected isRegistered connectionRoute={{ path: 'turn', upgrading: false }} supervisor={null} onSettingsClick={vi.fn()} onOpenFiles={null} />
+      </TooltipProvider>,
+    );
+    expect(screen.queryByTestId('chat-connection-path')).toBeNull();
+    await userEvent.click(screen.getByTestId('chat-peer-details'));
+    const sheet: HTMLElement = await screen.findByTestId('chat-details-sheet');
+    expect(within(sheet).getByTestId('chat-connection-path')).toHaveTextContent('Relayed');
+    expect(within(sheet).getByTestId('chat-details-route').textContent).toContain('TURN');
+  });
+
+  it('says who is typing in the live region, and only draws the pill', () => {
+    Object.defineProperty(window, 'innerWidth', { configurable: true, value: 1280 });
+    const { rerender } = render(
+      <P2PChatHeader onBack={null} peerName="Teo Vance" peerUsername="teo" peerPresence={null} peerTyping={false} paused={false}
+        isConnected isRegistered connectionRoute={null} supervisor={null} onSettingsClick={vi.fn()} onOpenFiles={null} />,
+    );
+    expect(screen.getByRole('status')).toHaveTextContent('');
+    expect(screen.getByTestId('chat-typing-pill').dataset.typing).toBe('false');
+    rerender(
+      <P2PChatHeader onBack={null} peerName="Teo Vance" peerUsername="teo" peerPresence={null} peerTyping paused={false}
+        isConnected isRegistered connectionRoute={null} supervisor={null} onSettingsClick={vi.fn()} onOpenFiles={null} />,
+    );
+    expect(screen.getByRole('status')).toHaveTextContent('Teo Vance is typing');
+    expect(screen.getByTestId('chat-typing-pill')).toHaveAttribute('aria-hidden', 'true');
+    expect(screen.getByTestId('chat-typing-pill').dataset.typing).toBe('true');
   });
 
   it('offers one way out of a call and no second way in', () => {

@@ -31,19 +31,29 @@ async function targets(buttons, min, where) {
   }
 }
 
-/** The mark sits in the header beside the status, inside the viewport, and opens the safety number. */
+/**
+ * The security chip sits in the header's status line, inside the viewport, and opens the safety number; on a
+ * phone the chip is an icon and the way in is the name (a 44px button) and then the details' security row.
+ */
 async function theMarkFitsTheHeader({ page, url, viewport }) {
-  for (const [scenario, text] of [['peer-identity-verified', 'Verified'], ['peer-identity-unverified', 'Unverified']]) {
+  const phone = viewport.width < 768;
+  for (const [scenario, text] of [['peer-identity-verified', 'Encrypted · Verified'], ['peer-identity-unverified', 'Encrypted · Verify']]) {
     await page.goto(url(scenario));
-    const mark = page.getByTestId('peer-identity-mark');
+    const mark = phone ? page.getByTestId('chat-peer-details') : page.getByTestId('peer-identity-mark');
     await mark.waitFor({ state: 'visible' });
-    assert.match(await mark.textContent(), new RegExp(text));
+    if (!phone) assert.equal(await mark.textContent(), text);
     const box = await mark.boundingBox();
-    assert.ok(inside(box, { x: 0, y: 0, ...viewport }), `${scenario}: the mark ${JSON.stringify(box)} leaves the viewport`);
-    await targets(page.getByTestId('peer-identity-mark'), 24, `${scenario} mark`);
+    assert.ok(inside(box, { x: 0, y: 0, ...viewport }), `${scenario}: the way in ${JSON.stringify(box)} leaves the viewport`);
+    await targets(mark, phone ? 44 : 24, `${scenario} way in`);
     await noSidewaysScroll(page, viewport, scenario);
     await accessible(page, scenario);
     await mark.click();
+    if (phone) {
+      await page.getByTestId('chat-details-sheet').waitFor({ state: 'visible' });
+      await settled(page);
+      await accessible(page, `${scenario} details`);
+      await page.getByTestId('chat-details-security').click();
+    }
     const dialog = page.getByTestId('peer-safety-number');
     await dialog.waitFor({ state: 'visible' });
     await settled(page);

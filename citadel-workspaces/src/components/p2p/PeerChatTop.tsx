@@ -9,7 +9,6 @@ import { ConnectRequestBanner } from './ConnectRequestBanner';
 import { DockedCall } from './DockedCall';
 import { usePeerFilesOpener } from './hooks/use-peer-files-opener';
 import { usePeerIdentity, type PeerIdentityBinding } from './hooks/use-peer-identity';
-import { PeerIdentityMark } from './peer-identity/PeerIdentityMark';
 import { acceptPeerIdentityKey } from '@/lib/peer-identity/requests';
 import { peerLink } from '@/lib/p2p-pause';
 import { callCapabilityWhile } from '@/lib/p2p-pause/pause-copy';
@@ -58,7 +57,7 @@ export function PeerChatTop({ sessionCid, peer, knowsUsername, status, pause, ca
         paused={paused}
         connectionRoute={route}
         supervisor={supervisor}
-        identity={<PeerIdentityMark peerName={peer.name} view={identity.view} onAccept={acceptKey} />}
+        identity={{ view: identity.view, onAccept: acceptKey }}
         onSettingsClick={status.openSettings ?? ((): void => undefined)}
         onOpenFiles={openFiles}
         onShare={knowsUsername ? (): void => share.open({ kind: 'peer-chat', peerUsername: peer.username, peerName: peer.name }) : undefined}

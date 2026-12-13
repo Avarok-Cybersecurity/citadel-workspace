@@ -5,7 +5,7 @@
 import { describe, it, expect } from 'vitest';
 import { MessagingLayerType } from '@/types/messaging-layer';
 import { initialPresence } from '../initial-presence';
-import { getStatusDisplay } from '@/components/p2p/P2PChatHeader';
+import { getStatusDisplay } from '@/lib/chat-header/status-display';
 
 describe('initialPresence', () => {
   it('is unknown when nothing is connected here and the registry has not said', () => {

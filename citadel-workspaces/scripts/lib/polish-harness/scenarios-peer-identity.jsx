@@ -1,12 +1,11 @@
 /**
- * A peer's identity in the chat: the mark in the real header (verified, unverified, key changed)
+ * A peer's identity in the chat: the security chip in the real header (verified, unverified, key changed)
  * and the two dialogs it opens. Real components over a fixed agent answer, so no agent is needed.
  * The peer is named like CI's peers, one long unbreakable token, which is what overflows a phone.
  */
 import { MemoryRouter } from 'react-router-dom';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { P2PChatHeader } from '@/components/p2p/P2PChatHeader';
-import { PeerIdentityMark } from '@/components/p2p/peer-identity/PeerIdentityMark';
 
 const PEER = 'file_alice_1794760367429';
 const MINE = 'k7q2-m9xd-4hpt-z3wa';
@@ -21,7 +20,7 @@ function Header({ view }) {
           peerName={PEER} peerUsername={PEER} peerPresence={null} peerTyping={false}
           isConnected={view.pending === null} isRegistered paused={false}
           connectionRoute={{ path: 'server_relay', upgrading: false }} supervisor={null}
-          identity={<PeerIdentityMark peerName={PEER} view={view} onAccept={async () => {}} />}
+          identity={{ view, onAccept: async () => {} }}
           onSettingsClick={() => {}} onOpenFiles={() => {}} onShare={() => {}}
           call={{ canCall: true, inCall: false, capability: { supported: true }, onStartCall: () => {}, onLeave: () => {} }}
         />

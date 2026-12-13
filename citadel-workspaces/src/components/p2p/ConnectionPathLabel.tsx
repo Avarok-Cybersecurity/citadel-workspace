@@ -1,48 +1,39 @@
 /**
-* "Direct", "Relayed" or "Reconnecting…", beside the peer's status in the chat header.
+ * "Direct", "Relayed" or "Reconnecting…" on the chat header's status line: quiet text after a
+ * 13px icon, amber only while the agent brings the link back. A phone shows it in the chat's
+ * details sheet instead (ChatDetailsSheet), with its explanation written out.
  *
  * A connection is usable from the moment it is delivered, over the server
  * relay, and may go direct later; this says which it is now. It is information
  * only: nothing waits for "Direct".
  */
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
-import { chatPathLabel, type ChatPathLabel } from '@/lib/ice-servers/chat-path-copy';
-import type { PeerPathReport } from '@/types/ice-servers';
-import type { SupervisorPhase } from '@/types/agent-supervisor';
-import { Route, Zap } from 'lucide-react';
+import type { ChatPathKind, ChatPathLabel } from '@/lib/ice-servers/chat-path-copy';
+import { RotateCw, Route, Zap } from 'lucide-react';
 
-const PILL: string = 'rounded-full px-1.5 font-medium';
+const ICON: Readonly<Record<ChatPathKind, typeof Zap>> = { direct: Zap, relayed: Route, reconnecting: RotateCw };
 
-interface ConnectionPathLabelProps {
-  route: PeerPathReport | null;
-  supervisor: SupervisorPhase | null;
-  /** On a phone's one-line status: an icon, its words for assistive tech and in the tooltip. */
-  compact: boolean;
-}
-
-export function ConnectionPathLabel({ route, supervisor, compact }: ConnectionPathLabelProps): JSX.Element | null {
-  const label: ChatPathLabel | null = chatPathLabel(route, supervisor);
-  if (label === null) return null;
-  const tone: string = label.direct ? 'bg-success/20 text-success-emphasis' : 'bg-surface text-muted-foreground';
-  const Icon: typeof Zap = label.direct ? Zap : Route;
-  const pill: JSX.Element = compact ? (
-    <span className={`inline-flex h-[16px] w-[16px] items-center justify-center rounded-full ${tone}`} data-testid="chat-connection-path" data-direct={label.direct} title={label.text}>
-      <Icon className="h-[10px] w-[10px]" aria-hidden="true" />
-      <span className="sr-only">{label.text}</span>
-    </span>
-  ) : (
-    <span className={`${PILL} ${tone}`} data-testid="chat-connection-path" data-direct={label.direct}>
+export function PathWords({ label }: { label: ChatPathLabel }): JSX.Element {
+  const Icon: typeof Zap = ICON[label.kind];
+  return (
+    <span className={`inline-flex items-center gap-[5px] ${label.kind === 'reconnecting' ? 'text-warning-emphasis' : 'text-muted-foreground'}`}
+      data-testid="chat-connection-path" data-direct={label.kind === 'direct'} data-kind={label.kind}>
+      <Icon className="h-[13px] w-[13px] shrink-0" aria-hidden="true" />
       {label.text}
     </span>
   );
-  if (label.tooltip === null) return pill;
+}
+
+export function ConnectionPathLabel({ label }: { label: ChatPathLabel }): JSX.Element {
+  const words: JSX.Element = <PathWords label={label} />;
+  if (label.tooltip === null) return words;
   return (
     <TooltipProvider delayDuration={300}>
       <Tooltip>
         {/* A button so the explanation is reachable by keyboard, not only on hover. It does nothing else. */}
         <TooltipTrigger asChild>
-          <button type="button" aria-label={`${label.text}: ${label.tooltip}`} className={`${compact ? 'tap-target inline-flex items-center justify-center ' : ''}cursor-help rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring`}>
-            {pill}
+          <button type="button" aria-label={`${label.text}: ${label.tooltip}`} className="inline-flex cursor-help items-center rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+            {words}
           </button>
         </TooltipTrigger>
         <TooltipContent>{label.tooltip}</TooltipContent>

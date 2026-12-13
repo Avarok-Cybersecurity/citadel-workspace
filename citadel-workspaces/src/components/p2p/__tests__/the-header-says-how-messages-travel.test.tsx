@@ -35,7 +35,12 @@ describe('the chat header path label', () => {
     [{ path: 'server_relay', upgrading: false }, 'Relayed', CONNECTION_PATH_COPY.server_relay],
     [{ path: 'turn', upgrading: false }, 'Relayed', CONNECTION_PATH_COPY.turn],
   ] as const)('reads %o as %s', (route: PeerPathReport, text: string, tooltip: string | null) => {
-    expect(chatPathLabel(route, null)).toEqual({ text, tooltip, direct: route.path === 'direct' });
+    expect(chatPathLabel(route, null)).toEqual({ text, tooltip, kind: route.path === 'direct' ? 'direct' : 'relayed' });
+  });
+
+  it('puts what the supervisor is doing first: reconnecting (amber) while it heals, relayed when it gave up', () => {
+    expect(chatPathLabel({ path: 'direct', upgrading: false }, 'healing')).toEqual({ text: CHAT_PATH_COPY.reconnecting, tooltip: CHAT_PATH_COPY.healing, kind: 'reconnecting' });
+    expect(chatPathLabel(null, 'degraded')).toEqual({ text: CHAT_PATH_COPY.relayed, tooltip: CHAT_PATH_COPY.degraded, kind: 'relayed' });
   });
 
   it('says nothing when no path has been reported', () => {
