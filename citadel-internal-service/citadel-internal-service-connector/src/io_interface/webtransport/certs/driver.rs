@@ -68,10 +68,12 @@ impl Rotation {
     }
 
     /// Apply every step due at `now_unix`, persisting each; how long until the next one and
-    /// whether anything changed.
+    /// whether anything changed. Bounded by `steps_to_settle`: a schedule that never waits is an
+    /// error, which `run` logs and retries later, not a loop minting certificates for ever.
     pub fn advance(&mut self, now_unix: u64) -> io::Result<(Duration, bool)> {
         let mut changed = false;
-        loop {
+        let bound: usize = self.schedule.steps_to_settle();
+        for _ in 0..=bound {
             let step = next_step(
                 &self.schedule,
                 now_unix,
@@ -111,6 +113,9 @@ impl Rotation {
             }
             changed = true;
         }
+        Err(io::Error::other(format!(
+            "the loopback certificate schedule took more than {bound} steps without waiting"
+        )))
     }
 
     /// What to serve; `None` only before the first `advance`, which always leaves both slots full.

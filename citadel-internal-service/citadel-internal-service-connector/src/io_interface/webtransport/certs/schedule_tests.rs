@@ -78,21 +78,36 @@ fn a_current_far_in_the_future_is_unusable() {
 }
 
 /// Hour by hour for `days`: the pair announced at each hour, and the served start at each hour.
+/// Every step due at `now`, as the driver applies them; bounded, so a schedule that never waits
+/// fails here instead of spinning (an unbounded loop here ran for 13 hours under a mutation).
+fn settle(
+    schedule: &Schedule,
+    now: u64,
+    mut current: Option<u64>,
+    mut next: Option<u64>,
+) -> (Option<u64>, Option<u64>) {
+    for _ in 0..=schedule.steps_to_settle() {
+        match next_step(schedule, now, current, next) {
+            Step::MintFresh => (current, next) = (Some(now), None),
+            Step::MintNext => {
+                next = Some(schedule.successor_starts(current.expect("a current to follow")))
+            }
+            Step::Switch => (current, next) = (next, None),
+            Step::Wait(_) => return (current, next),
+        }
+    }
+    panic!(
+        "{schedule:?} took more than {} steps without waiting at {now}: {current:?} / {next:?}",
+        schedule.steps_to_settle()
+    );
+}
+
 fn walk(days: u64) -> Vec<(u64, u64, Option<u64>)> {
     let (mut current, mut next): (Option<u64>, Option<u64>) = (None, None);
     let mut seen = Vec::new();
     let mut now = T0;
     while now < T0 + days * D {
-        loop {
-            match step(now, current, next) {
-                Step::MintFresh => (current, next) = (Some(now), None),
-                Step::MintNext => {
-                    next = Some(PRODUCTION.successor_starts(current.expect("a current to follow")))
-                }
-                Step::Switch => (current, next) = (next, None),
-                Step::Wait(_) => break,
-            }
-        }
+        (current, next) = settle(&PRODUCTION, now, current, next);
         seen.push((now, current.expect("always serving"), next));
         now += H;
     }
@@ -136,5 +151,30 @@ fn a_page_nine_days_stale_still_holds_the_served_hash() {
 fn every_served_certificate_is_within_its_validity() {
     for (now, current, _) in walk(60) {
         assert!(servable(now, current), "served {current} at {now}");
+    }
+}
+
+#[test]
+fn every_schedule_waits_within_its_bound_from_any_slots_and_clock() {
+    // Stale certificates (a machine asleep for weeks), future ones (the clock went back), and
+    // every schedule `new` accepts, by the hour: each settles, and none spins.
+    let mut hours: u64 = 1;
+    while hours * H < usable_for().as_secs() {
+        let schedule =
+            Schedule::new(Duration::from_secs(hours * H)).expect("a schedule new accepts");
+        let mut offset: i64 = -400 * D as i64;
+        while offset < 40 * D as i64 {
+            let current = T0.checked_add_signed(offset);
+            for next in [
+                None,
+                current.map(|c| schedule.successor_starts(c)),
+                Some(T0),
+                Some(T0 + 20 * D),
+            ] {
+                settle(&schedule, T0, current, next);
+            }
+            offset += 11 * H as i64;
+        }
+        hours += 1;
     }
 }

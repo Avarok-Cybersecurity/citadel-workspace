@@ -32,10 +32,12 @@ pub fn usable_for() -> Duration {
     VALIDITY - BACKDATE
 }
 
-/// How long each certificate is served before the agent switches to its successor.
+/// How long each certificate is served before the agent switches to its successor. Built only by
+/// `new` (or `PRODUCTION`): a switch at zero would date each successor at its predecessor's start,
+/// and the steps would mint and switch for ever.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Schedule {
-    pub switch_after: Duration,
+    switch_after: Duration,
 }
 
 impl Schedule {
@@ -53,6 +55,15 @@ impl Schedule {
     /// When the successor of a certificate starting at `current_starts` starts.
     pub fn successor_starts(&self, current_starts: u64) -> u64 {
         current_starts + self.switch_after.as_secs()
+    }
+
+    /// The most steps `next_step` takes before it waits, from any slots at any clock: a stale
+    /// current is caught up one switch at a time (a successor minted, then switched to), at most
+    /// once per `switch_after` of its usable life, plus a fresh mint, a first successor and a
+    /// switch to a servable next. The driver stops there rather than spin.
+    pub fn steps_to_settle(&self) -> usize {
+        let switches: u64 = usable_for().as_secs().div_ceil(self.switch_after.as_secs());
+        2 * switches as usize + 3
     }
 }
 

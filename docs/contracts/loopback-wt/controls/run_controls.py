@@ -41,9 +41,17 @@ for name, rel, old, new, test in CONTROLS:
     open(path, 'w').write(src.replace(old, new))
     assert open(path).read().count(new) >= 1 and open(path).read() != src, f'{name}: control did not apply'
     try:
-        r = subprocess.run(['cargo', 'test', '-p', 'citadel-internal-service-connector', '--features', 'websockets,webtransport', '--lib', test],
-                           cwd=ROOT, env=env, capture_output=True, text=True, timeout=600)
-        out = r.stdout + r.stderr
+        # Its own process group, so a timeout ends the test binary too: killing cargo alone left a
+        # spinning test orphaned under launchd for 13 hours.
+        r = subprocess.Popen(['cargo', 'test', '-p', 'citadel-internal-service-connector', '--features', 'websockets,webtransport', '--lib', test],
+                             cwd=ROOT, env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, start_new_session=True)
+        try:
+            stdout, stderr = r.communicate(timeout=600)
+        except subprocess.TimeoutExpired:
+            os.killpg(r.pid, 9)
+            r.communicate()
+            raise
+        out = stdout + stderr
         compiled_out = 'error[E' in out or 'evaluation of constant value failed' in out or 'assertion failed' in out and 'const' in out
         red = r.returncode != 0
         ran = 'test result' in out
@@ -55,8 +63,9 @@ for name, rel, old, new, test in CONTROLS:
         results.append((name, red, why))
         print(f"{'RED  ' if red else 'GREEN'} {name}: {why}", flush=True)
     except subprocess.TimeoutExpired:
-        results.append((name, True, 'test hung past 600 s'))
-        print(f'RED   {name}: timed out', flush=True)
+        # A hang is not a catch: the guard's test must fail, and a loop without end is its own defect.
+        results.append((name, False, 'HUNG past 600 s (killed with its process group)'))
+        print(f'HUNG  {name}: killed after 600 s', flush=True)
     finally:
         shutil.copyfile(bak, path)
         os.utime(path, None)
