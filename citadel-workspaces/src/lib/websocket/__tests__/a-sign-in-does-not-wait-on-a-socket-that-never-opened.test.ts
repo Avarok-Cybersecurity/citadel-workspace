@@ -34,7 +34,7 @@ import { greetAs } from '../../agent-conversations/__tests__/agent-greeting';
 
 function leaderTab(): WebSocketInitialization {
   const init: WebSocketInitialization = new WebSocketInitialization({
-    websocketUrl: 'ws://agent.test/ws',
+    agentEndpoints: [{ id: 'installed-agent', kind: 'websocket', url: 'ws://agent.test/ws' }],
     onClientCreated: (): void => {},
     onClientReset: (): void => {},
     releaseSession: (): void => {},

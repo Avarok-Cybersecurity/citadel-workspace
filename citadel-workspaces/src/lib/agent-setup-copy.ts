@@ -53,6 +53,34 @@ export const AGENT_SETUP_COPY = {
     notice: 'Citadel is running in another tab of this browser. This tab works through that one.',
     dismissLabel: 'Hide this notice',
   },
+  /**
+   * While this computer's tab runs Citadel itself because the browser has not yet been asked, or
+   * was told no, whether this site may connect to apps on this device (LoopbackPermissionNotice).
+   * Said before the browser's own prompt appears, which the button raises.
+   */
+  loopbackNotice: {
+    promptHeading: 'Use the Citadel Agent on this computer?',
+    promptBody: 'Citadel is running inside this tab. If you installed the Citadel Agent, this page can use it instead. Your browser will ask whether this site may connect to apps on this device: choose Allow.',
+    promptButton: 'Connect to the Citadel Agent',
+    connecting: 'Asking your browser…',
+    notFound: 'No Citadel Agent answered on this computer. Citadel keeps running inside this tab.',
+    deniedHeading: 'Citadel is running inside this tab',
+    deniedBody: 'Your browser blocked this site from connecting to apps on this device, so Citadel cannot reach the Citadel Agent. To use the agent, open the site settings from the icon at the left of the address bar, set local network access to Allow, and reload.',
+    dismissLabel: 'Hide this notice',
+  },
+  /**
+   * A Citadel Agent is known on this computer and this page could not reach it (installed-agent-
+   * evidence.ts). One action: the menu-bar app opens the site with a fresh link to the agent.
+   */
+  recoverAgent: {
+    heading: 'Open Citadel from the menu bar',
+    body: 'The Citadel Agent on this computer did not answer this page. Click the Citadel icon in the menu bar (on Windows, in the system tray) and choose Open Citadel Workspaces: that opens this site connected to the agent.',
+    tryAgain: 'Try again',
+    trying: 'Trying…',
+    stillNotFound: 'Still no answer from the Citadel Agent.',
+    useBrowser: 'Use this browser instead',
+    useBrowserWhy: 'Citadel then runs inside this tab and takes your accounts over from the agent.',
+  },
   /** When the installed agent's changes stop being copied back into this browser's standby. */
   notCopying: {
     notice: 'Changes made through the Citadel Agent are not being copied to this browser right now. Citadel keeps trying.',

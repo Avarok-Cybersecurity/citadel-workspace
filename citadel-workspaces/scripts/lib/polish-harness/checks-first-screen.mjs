@@ -162,4 +162,25 @@ async function theActionsOutlastAnyNumberOfAccounts({ page, url, viewport }) {
   }
 }
 
-export const FIRST_SCREEN_CHECKS = { aDeviceWithAccountsIsWelcomedBack, aNewDeviceHasAHeadlineAndTwoButtons, theCardsAreWalkedByKeyboard, signingOutIsNeverHitByAccident, theFootersLinksAreEven, theActionsOutlastAnyNumberOfAccounts };
+/**
+ * Chrome's local-network explainer floats over the bottom of the screen; at 1280 it sat on the legal
+ * links. No footer link may intersect it, and each must be reachable: the page scrolls them above it.
+ */
+async function theExplainerLeavesTheFooterClear({ page, url }) {
+  for (const accounts of [0, 3]) {
+    await page.goto(`${url('first-screen-explainer')}&accounts=${accounts}`);
+    await page.getByTestId('loopback-permission-notice').waitFor();
+    await settled(page);
+    const ground = page.locator('[data-surface="ground"]');
+    await ground.evaluate((el) => { el.scrollTop = el.scrollHeight; });
+    const hits = await page.evaluate(() => {
+      const n = document.querySelector('[data-testid="loopback-permission-notice"]').getBoundingClientRect();
+      return [...document.querySelectorAll('footer a')].map((a) => ({ text: a.textContent.trim(), b: a.getBoundingClientRect() }))
+        .filter(({ b }) => b.width > 0 && b.height > 0 && b.left < n.right && b.right > n.left && b.top < n.bottom && b.bottom > n.top)
+        .map(({ text, b }) => `"${text}" ${Math.round(b.top)}-${Math.round(b.bottom)} under the notice from ${Math.round(n.top)}`);
+    });
+    assert.deepEqual(hits, [], `with ${accounts} accounts the explainer covers footer links: ${hits.join('; ')}`);
+  }
+}
+
+export const FIRST_SCREEN_CHECKS = { theExplainerLeavesTheFooterClear, aDeviceWithAccountsIsWelcomedBack, aNewDeviceHasAHeadlineAndTwoButtons, theCardsAreWalkedByKeyboard, signingOutIsNeverHitByAccident, theFootersLinksAreEven, theActionsOutlastAnyNumberOfAccounts };

@@ -340,6 +340,8 @@ services:
       # a `ui` service, exactly as it already does for
       # INTERNAL_SERVICE_ALLOWED_ORIGINS and internal-service.
       - LOOPBACK_AGENT_ORIGIN=${LOOPBACK_AGENT_ORIGIN:-}
+      # BRIDGE: optional; the agent's old wss address, removed with the shared certificate.
+      - LOOPBACK_BRIDGE_ORIGIN=${LOOPBACK_BRIDGE_ORIGIN:-}
     deploy:
       resources:
         limits:

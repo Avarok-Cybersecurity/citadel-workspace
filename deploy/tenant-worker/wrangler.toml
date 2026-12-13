@@ -181,8 +181,12 @@ WEB_PUSH_TTL_SECONDS = "86400"
 WEB_PUSH_MAX_DEVICES_PER_ACCOUNT = "10"
 
 # The UI's meta tags (control/ui.mjs), as nginx's LOOPBACK_AGENT_ORIGIN / DEFAULT_WORKSPACE_SERVER.
-# The agent on the visitor's own machine; also the one off-origin socket the CSP allows.
-LOOPBACK_AGENT_ORIGIN = "wss://local.avarok.net:12345"
+# The agent on the visitor's own machine, over plain ws to the loopback IP literal (Chrome, Firefox;
+# Safari refuses it and runs the in-page agent); also an off-origin socket the CSP allows.
+LOOPBACK_AGENT_ORIGIN = "https://127.0.0.1:12345"
+# BRIDGE: the same agent's old wss address, tried after WebTransport for agents released before it. It
+# needs the shared certificate; delete this line (and its readers, grep the name) to end the bridge.
+LOOPBACK_BRIDGE_ORIGIN = "wss://local.avarok.net:12345"
 # Empty: a visitor is not pre-filled with a server; tenants are created, not joined, here.
 DEFAULT_WORKSPACE_SERVER = ""
 

@@ -39,7 +39,7 @@ const { eventEmitter } = await import('../../event-emitter');
 describe('a tab that stops leading', () => {
   it('stops its watch for an installed agent, and lets the browser’s copy go', async () => {
     const init: InstanceType<typeof WebSocketInitialization> = new WebSocketInitialization({
-      websocketUrl: 'ws://agent.test/ws',
+      agentEndpoints: [{ id: 'installed-agent', kind: 'websocket', url: 'ws://agent.test/ws' }],
       onClientCreated: (): void => {},
       onClientReset: (): void => {},
       releaseSession: (): void => {},

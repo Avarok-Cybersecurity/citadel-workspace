@@ -81,7 +81,7 @@ const NO_BACKOFF: ReconnectBackoffPolicy = { baseDelayMs: 0, maxDelayMs: 0, stab
  */
 function startTab(policy: ReconnectBackoffPolicy, busy: boolean = true): void {
   const init: WebSocketInitialization = new WebSocketInitialization({
-    websocketUrl: 'ws://agent.test/ws',
+    agentEndpoints: [{ id: 'installed-agent', kind: 'websocket', url: 'ws://agent.test/ws' }],
     onClientCreated: (): void => {},
     onClientReset: (): void => { if (busy) open(); },
     releaseSession: (): void => {},

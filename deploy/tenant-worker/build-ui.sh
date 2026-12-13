@@ -44,7 +44,7 @@ for f in "${WASM_FILES[@]}"; do cp "$WASM_PKG/$f" "$TS_CLIENT/$f"; cp "$WASM_PKG
 
 # The page must ship its three meta tags EMPTY: the Worker fills them in (control/ui.mjs), and a
 # tag that is missing, or already set, would silently not say what this deployment is.
-for name in citadel-loopback-agent citadel-default-server citadel-control-plane; do
+for name in citadel-loopback-agent citadel-loopback-bridge citadel-default-server citadel-control-plane; do
   grep -q "name=\"$name\" content=\"\"" "$UI/dist/index.html" || fail "dist/index.html has no empty <meta name=\"$name\">"
 done
 [ -s "$UI/dist/wasm/citadel_internal_service_wasm_client_bg.wasm" ] || fail "dist/ has no WASM client"

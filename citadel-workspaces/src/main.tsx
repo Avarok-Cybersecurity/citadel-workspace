@@ -1,8 +1,8 @@
+import './lib/loopback-wt/bootstrap-wt-fragment' // FIRST: takes the menu-bar `#wt=` link out of the address before anything reads it
 import { createRoot } from 'react-dom/client'
 import App from './App.tsx'
 import './index.css'
-// Logo colours. Separate from the design tokens on purpose -- see the header
-// of the file: the mark must not inherit a workspace's palette.
+// Logo colours, apart from the design tokens on purpose: the mark must not inherit a workspace's palette.
 import './styles/brand-tokens.css'
 import './styles/touch-controls.css'
 

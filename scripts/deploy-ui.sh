@@ -29,12 +29,14 @@ set -euo pipefail
 TAG="${1:-}"
 UI_PORT="${UI_PORT:-}"
 LOOPBACK_AGENT_ORIGIN="${LOOPBACK_AGENT_ORIGIN:-}"
+# BRIDGE, optional: the agent's old wss address; removed with the shared certificate.
+LOOPBACK_BRIDGE_ORIGIN="${LOOPBACK_BRIDGE_ORIGIN:-}"
 DEFAULT_WORKSPACE_SERVER="${DEFAULT_WORKSPACE_SERVER:-}"
 IMAGE="ghcr.io/avarok-cybersecurity/citadel-workspace-ui"
 NAME="${UI_CONTAINER_NAME:-citadel-ui}"
 
 if [ -z "$TAG" ]; then
-  echo "usage: UI_PORT=<port> LOOPBACK_AGENT_ORIGIN=wss://local.example.com:12345 $0 <image-tag>" >&2
+  echo "usage: UI_PORT=<port> LOOPBACK_AGENT_ORIGIN=https://127.0.0.1:12345 [LOOPBACK_BRIDGE_ORIGIN=wss://local.avarok.net:12345] $0 <image-tag>" >&2
   echo "       e.g. $0 sha-81435e19c0be" >&2
   exit 2
 fi
@@ -54,17 +56,22 @@ fi
 # forbids the agent. That is a deploy-time outage, not a configuration.
 if [ -z "$LOOPBACK_AGENT_ORIGIN" ]; then
   echo "ERROR: LOOPBACK_AGENT_ORIGIN is empty." >&2
-  echo "  A hosted page reaches the visitor's OWN agent by name. Set it to the" >&2
-  echo "  wss:// origin you published and hold a certificate for." >&2
+  echo "  A hosted page reaches the visitor's OWN agent on loopback. Set it to" >&2
+  echo "  https://127.0.0.1:<the agent's port>." >&2
   exit 1
 fi
 
 # Same shape the page and the image's own validator require: lowercase host,
 # explicit port, no path. Checked here too so a typo fails before the running
 # container is destroyed, not after.
-if ! grep -Eq '^wss://[a-z0-9]([a-z0-9.-]*[a-z0-9])?:[0-9]{1,5}$' <<<"$LOOPBACK_AGENT_ORIGIN"; then
-  echo "ERROR: LOOPBACK_AGENT_ORIGIN must look like wss://local.example.com:12345" >&2
+if ! grep -Eq '^https://127\.0\.0\.1:[1-9][0-9]{0,4}$' <<<"$LOOPBACK_AGENT_ORIGIN"; then
+  echo "ERROR: LOOPBACK_AGENT_ORIGIN must be exactly https://127.0.0.1:<port>, e.g. https://127.0.0.1:12345" >&2
   echo "  got: $LOOPBACK_AGENT_ORIGIN" >&2
+  exit 1
+fi
+if [ -n "$LOOPBACK_BRIDGE_ORIGIN" ] && ! grep -Eq '^wss://[a-z0-9]([a-z0-9.-]*[a-z0-9])?:[0-9]{1,5}$' <<<"$LOOPBACK_BRIDGE_ORIGIN"; then
+  echo "ERROR: LOOPBACK_BRIDGE_ORIGIN must be empty or look like wss://local.avarok.net:12345" >&2
+  echo "  got: $LOOPBACK_BRIDGE_ORIGIN" >&2
   exit 1
 fi
 
@@ -116,6 +123,7 @@ docker rm -f "${NAME}" >/dev/null 2>&1 || true
 docker run -d --name "${NAME}" --restart unless-stopped \
   -p "${PUBLISH}" \
   -e "LOOPBACK_AGENT_ORIGIN=${LOOPBACK_AGENT_ORIGIN}" \
+  -e "LOOPBACK_BRIDGE_ORIGIN=${LOOPBACK_BRIDGE_ORIGIN}" \
   -e "DEFAULT_WORKSPACE_SERVER=${DEFAULT_WORKSPACE_SERVER}" \
   -e WS_PROXY_ENABLED=0 \
   -e AGENT_UPSTREAM=127.0.0.1:12345 \

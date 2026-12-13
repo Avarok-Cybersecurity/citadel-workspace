@@ -39,9 +39,10 @@
 #   --ingress MODE  nginx | tunnel | none        (default: none)
 #   --topology MODE server-only | full           (default: server-only)
 #   --domain FQDN   Required unless --ingress none.
-#   --loopback-origin URL  Required with --topology full: the wss:// origin of
-#                   each visitor's OWN agent (LOOPBACK_AGENT_ORIGIN). The released
-#                   agent answers on wss://local.avarok.net:12345; see docs/INSTALL.md.
+#   --loopback-origin URL  Required with --topology full: the origin of each
+#                   visitor's OWN agent (LOOPBACK_AGENT_ORIGIN), exactly
+#                   https://127.0.0.1:<port>; the released agent answers on
+#                   https://127.0.0.1:12345. See docs/INSTALL.md.
 #   --base-port N   First port of this tenant's block (default: auto).
 #   --root DIR      Where tenants live (default: /srv/citadel-tenants).
 #   --dry-run       Print what would be written; touch nothing.
@@ -101,7 +102,7 @@ fi
 # full tenant provisioned without it could never be deployed. Required, not
 # defaulted: it names a certificate the operator must actually be able to serve.
 if [ "$TOPOLOGY" = "full" ] && [ -z "$LOOPBACK_ORIGIN" ]; then
-  die "--topology full needs --loopback-origin (the visitors' own agent; the released agent answers on wss://local.avarok.net:12345)"
+  die "--topology full needs --loopback-origin (the visitors' own agent; the released agent answers on https://127.0.0.1:12345)"
 fi
 if [ "$TOPOLOGY" != "full" ] && [ -n "$LOOPBACK_ORIGIN" ]; then
   die "--loopback-origin applies only to --topology full: a server-only tenant serves no UI"
@@ -109,8 +110,8 @@ fi
 # The shape deploy-ui.sh and the image's own validator require: lowercase host,
 # explicit port, no path. Checked here so a tenant is never provisioned with an
 # origin the UI would then refuse.
-if [ -n "$LOOPBACK_ORIGIN" ] && ! grep -Eq '^wss://[a-z0-9]([a-z0-9.-]*[a-z0-9])?:[0-9]{1,5}$' <<<"$LOOPBACK_ORIGIN"; then
-  die "--loopback-origin '$LOOPBACK_ORIGIN' must be wss://<lowercase host>:<port>, with no path"
+if [ -n "$LOOPBACK_ORIGIN" ] && ! grep -Eq '^https://127\.0\.0\.1:[1-9][0-9]{0,4}$' <<<"$LOOPBACK_ORIGIN"; then
+  die "--loopback-origin '$LOOPBACK_ORIGIN' must be exactly https://127.0.0.1:<port>, with no path"
 fi
 
 # --- port allocation ---------------------------------------------------------

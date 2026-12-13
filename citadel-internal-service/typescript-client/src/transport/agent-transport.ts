@@ -12,6 +12,7 @@ import type { RtcPageHostDeps } from './rtc-page-types.js';
 import type { NetworkSignals } from './network-signals.js';
 import type { AgentLivenessPolicy } from './agent-liveness.js';
 import { createWorkerTransport } from './worker-agent.js';
+import { createLoopbackWebTransport, type LoopbackWebTransportConfig } from './loopback-webtransport.js';
 
 /**
  * The page's half of the frame duplex the WASM client drives in port mode
@@ -33,7 +34,7 @@ export interface WasmTransportBindings {
     restart_with_port(port: AgentFramePort): Promise<void>;
 }
 
-export type AgentTransportKind = 'loopback-websocket' | 'worker';
+export type AgentTransportKind = 'loopback-websocket' | 'loopback-webtransport' | 'worker';
 
 export interface AgentTransport {
     readonly kind: AgentTransportKind;
@@ -110,6 +111,7 @@ export interface WorkerLike {
 
 export type AgentTransportConfig =
     | { kind: 'loopback-websocket'; url: string }
+    | LoopbackWebTransportConfig
     | {
           kind: 'worker';
           /** Constructs the dedicated worker that hosts the agent. */
@@ -133,9 +135,11 @@ export function createAgentTransport(config: AgentTransportConfig): AgentTranspo
     switch (kind) {
         case 'loopback-websocket':
             return createLoopbackTransport((config as Extract<AgentTransportConfig, { kind: 'loopback-websocket' }>).url);
+        case 'loopback-webtransport':
+            return createLoopbackWebTransport(config as LoopbackWebTransportConfig);
         case 'worker':
             return createWorkerTransport(config as WorkerTransportConfig);
         default:
-            throw new Error(`agent transport kind must be 'loopback-websocket' or 'worker' (got ${String(kind)})`);
+            throw new Error(`agent transport kind must be 'loopback-websocket', 'loopback-webtransport' or 'worker' (got ${String(kind)})`);
     }
 }

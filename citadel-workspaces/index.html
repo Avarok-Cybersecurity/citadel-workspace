@@ -120,6 +120,9 @@
     <!-- Filled in by the hosting nginx when the operator publishes a loopback agent origin
          (LOOPBACK_AGENT_ORIGIN); empty means "reach the agent through same-origin /ws". -->
     <meta name="citadel-loopback-agent" content="" />
+    <!-- BRIDGE (LOOPBACK_BRIDGE_ORIGIN): the agent's old wss address, tried second for agents
+         released before plain ws; empty means none. Removed with the shared certificate. -->
+    <meta name="citadel-loopback-bridge" content="" />
     <!-- The workspace server THIS deployment belongs to (DEFAULT_WORKSPACE_SERVER),
          filled in by the hosting nginx. A visitor arriving at a hosted page has no
          other way to learn it: the address is host:port and is NOT derivable from
