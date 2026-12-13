@@ -90,6 +90,8 @@ export default defineConfig({
     }),
   ],
   test: {
+    // The Worker's suite only: e2e-pq-oauth/ holds Node harnesses (node --test), not Worker code.
+    include: ["test/**/*.test.mjs"],
     setupFiles: ["./test/setup.mjs"],
     testTimeout: 60000,
   },

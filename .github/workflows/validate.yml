@@ -3967,6 +3967,10 @@ jobs:
       - name: The suite
         working-directory: deploy/tenant-worker
         run: timeout 20m npx --no-install vitest run
+      # The pq-oauth harness's guard: any connection off this machine aborts the harness.
+      - name: The pq-oauth harness reaches loopback only
+        working-directory: deploy/tenant-worker
+        run: node --test e2e-pq-oauth/loopback-only.test.mjs
       # Two real Citadel clients (proof-client, built above by build.sh) against the object under
       # `wrangler dev` in local mode: publish, deposit, a server restart, take, ack. Nothing is
       # deployed and no secret is read; the Turnstile secret is Cloudflare's public testing one.
