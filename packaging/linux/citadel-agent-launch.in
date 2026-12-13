@@ -6,6 +6,12 @@
 #   citadel-agent-launch [extra agent flags, e.g. --version]
 #   citadel-agent-launch --install-autostart   (AppImage) start this AppImage when you log in
 #   citadel-agent-launch --remove-autostart    (AppImage) stop doing that
+#   citadel-agent-launch --open-workspaces     open the web UI connected to this agent
+#
+# --open-workspaces is the desktop entry's "Open Citadel Workspaces" action, the Mac menu bar's
+# item of that name: the site with the agent's `<port>.<hash>` link (written by the agent to
+# <data dir>/loopback-wt/link) as its #wt= fragment, so the page can pin the certificate. A
+# fragment never reaches a server. Without a well-formed link the site opens without one.
 #
 # The .deb installs its own login entry in /etc/xdg/autostart; the AppImage cannot, so it offers.
 set -eu
@@ -25,6 +31,14 @@ case "${1:-}" in
     rm -f "$autostart"
     echo "Citadel Agent will no longer start when you log in."
     exit 0 ;;
+  --open-workspaces)
+    site='@CitadelWorkspaceOrigin@'
+    # The whole file, which the agent writes as one line; anything else is not its link.
+    link="$(cat "$HOME/@CitadelAgentDataDirectoryName@/loopback-wt/link" 2>/dev/null || true)"
+    if [ "$(printf '%s' "$link" | wc -l)" -eq 0 ] && printf '%s\n' "$link" | grep -Eqx '[1-9][0-9]{0,4}\.[0-9a-f]{64}' && [ "${link%%.*}" -le 65535 ]; then
+      site="$site#wt=$link"
+    fi
+    exec xdg-open "$site" ;;
 esac
 
 exec "$here/citadel-agent" \

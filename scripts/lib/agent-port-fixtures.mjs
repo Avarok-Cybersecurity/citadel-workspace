@@ -32,11 +32,11 @@ const entries = [
   ['citadel-workspace-server-kernel/src/web_listener_tests.rs', 1, "the server's [web] bind that must be refused as the agent's port, decided as a pure verdict; nothing binds or dials it"],
   ['citadel-workspaces/src/components/agent-setup/__tests__/AgentSetup.test.tsx', 3, URL_TEXT],
   ['citadel-workspaces/src/lib/__tests__/agent-download.test.ts', 3, URL_TEXT],
-  ['citadel-workspaces/src/lib/websocket-service/__tests__/resolve-url.test.ts', 5, URL_TEXT],
+  ['citadel-workspaces/src/lib/websocket-service/__tests__/resolve-url.test.ts', 11, URL_TEXT],
   ['citadel-workspaces/src/lib/websocket/__tests__/a-delivered-message-is-not-broadcast-again.test.ts', 1, 'a URL handed to a mocked client-ts; nothing dials'],
   ['citadel-workspaces/vite.config.ts', 1, "the dev server's /ws proxy to the developer's own agent; every gate serving through this config pins AGENT_PORT (lib/preview-world.mjs, check-agent-down.mjs; enforced by check-gates-pin-their-world.mjs)"],
-  ['deploy/tenant-worker/test/ui.test.mjs', 1, 'the published loopback origin rendered into a page; text'],
-  ['scripts/check-the-loopback-agent-origin-is-wired.mjs', 8, 'values rendered into the nginx template and handed to its shape validator (16-validate-runtime-vars.sh), which dials nothing'],
+  ['deploy/tenant-worker/test/ui.test.mjs', 3, 'the published loopback origin and bridge rendered into a page and its CSP; text'],
+  ['scripts/check-the-loopback-agent-origin-is-wired.mjs', 5, 'values rendered into the nginx template and handed to its shape validator (16-validate-runtime-vars.sh), which dials nothing'],
   ['scripts/prove-mistakes-are-explained.mjs', 1, 'an instruction it prints'],
 ];
 

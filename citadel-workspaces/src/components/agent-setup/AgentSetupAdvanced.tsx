@@ -39,39 +39,49 @@ export const AgentSetupAdvanced: React.FC<{ runCommand: string }> = ({ runComman
 
       {open && (
         <div id={panelId} className="mt-2 min-w-0" data-testid="agent-setup-advanced">
-          <p className="text-foreground font-medium">{copy.archivesHeading}</p>
-          <div className="mt-2 flex flex-wrap gap-2">
-            {PLATFORMS.map((platform) => (
-              <DownloadButton
-                key={platform}
-                asset={AGENT_ASSETS[platform]}
-                label={AGENT_SETUP_COPY.archiveLabels[platform]}
-                testId={`agent-download-${platform}`}
-                mark={platform}
-                variant="secondary"
-              />
-            ))}
-          </div>
-
-          <p className="text-muted-foreground mt-3">{copy.runIntro}</p>
-          <CommandBlock command={runCommand} regionLabel={copy.runRegion} copyLabel={copy.runCopy} />
-          <p className="text-muted-foreground mt-2">{copy.runNote}</p>
-
-          <p className="text-muted-foreground mt-3">{copy.attestation}</p>
-          <CommandBlock command={VERIFY_COMMAND} regionLabel={copy.verifyRegion} copyLabel={copy.verifyCopy} />
-
-          <a
-            href={RELEASES_PAGE}
-            target="_blank"
-            rel="noreferrer"
-            // py-1 for the 24px target floor: the text alone is 18px tall.
-            className="text-foreground mt-2 inline-flex items-center gap-1 py-1 min-h-[24px] underline underline-offset-4 hover:text-muted-foreground"
-          >
-            {copy.releases}
-            <ExternalLink className="h-3 w-3" aria-hidden="true" />
-          </a>
+          <AgentSetupAdvancedPanel runCommand={runCommand} />
         </div>
       )}
     </div>
+  );
+};
+
+/** What the advanced section holds, without its toggle: for a surface that has its own disclosure. */
+export const AgentSetupAdvancedPanel: React.FC<{ runCommand: string }> = ({ runCommand }) => {
+  const copy: typeof AGENT_SETUP_COPY.advanced = AGENT_SETUP_COPY.advanced;
+  return (
+    <>
+      <p className="text-foreground font-medium">{copy.archivesHeading}</p>
+      <div className="mt-2 flex flex-wrap gap-2">
+        {PLATFORMS.map((platform) => (
+          <DownloadButton
+            key={platform}
+            asset={AGENT_ASSETS[platform]}
+            label={AGENT_SETUP_COPY.archiveLabels[platform]}
+            testId={`agent-download-${platform}`}
+            mark={platform}
+            variant="secondary"
+          />
+        ))}
+      </div>
+
+      <p className="text-muted-foreground mt-3">{copy.runIntro}</p>
+      <CommandBlock command={runCommand} regionLabel={copy.runRegion} copyLabel={copy.runCopy} />
+      <p className="text-muted-foreground mt-2">{copy.runNote}</p>
+
+      <p className="text-muted-foreground mt-3">{copy.attestation}</p>
+      <CommandBlock command={VERIFY_COMMAND} regionLabel={copy.verifyRegion} copyLabel={copy.verifyCopy} />
+
+      <a
+        href={RELEASES_PAGE}
+        target="_blank"
+        rel="noreferrer"
+        // py-1 for the 24px target floor: the text alone is 18px tall.
+        className="text-foreground mt-2 inline-flex items-center gap-1 py-1 min-h-[24px] underline underline-offset-4 hover:text-muted-foreground"
+      >
+        {copy.releases}
+        <ExternalLink className="h-3 w-3" aria-hidden="true" />
+      </a>
+    </>
   );
 };

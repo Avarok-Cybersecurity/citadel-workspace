@@ -1,9 +1,12 @@
 /**
  * The accounts the first screen offers: the sessions the agent holds, and the saved accounts it
- * holds none for. Gathered once, for the page to decide between "Welcome back" and a new device's
- * greeting, and for the list to draw.
+ * holds none for, for the page to decide between "Welcome back" and a new device's greeting, and
+ * for the list to draw. Gathered on mount and again each time the page's connection to an agent
+ * comes up: while the installed agent restarts the page runs on the in-page agent, which holds no
+ * account, and a list read then would forget the account until a later reload.
  */
-import { useEffect, useMemo } from 'react';
+import { useEffect, useMemo, useState } from 'react';
+import { useEventListener } from '@/hooks/use-event-listener';
 import { debugLog } from '@/lib/debug-config';
 import { useSavedAccounts, type SavedAccounts } from '@/components/account-saved-list';
 import { useOrphanSessions } from '@/components/useOrphanSessions';
@@ -34,10 +37,19 @@ export function useFirstScreenAccounts(): FirstScreenAccounts {
   const live: UseOrphanSessionsResult = useOrphanSessions();
   const { sessions: stored, status, load: loadSaved }: SavedAccounts = useSavedAccounts();
   const { loadActiveSessions } = live;
+  /** How many times the connection to an agent has come up since this screen was drawn. */
+  const [connections, setConnections] = useState<number>(0);
+  useEventListener('on-ws-connection-success', (): void => setConnections((n: number): number => n + 1));
 
   useEffect((): void => {
     loadSaved().catch((error: unknown): void => debugLog('FirstScreen', 'The saved accounts could not be read', error));
-  }, [loadSaved]);
+  }, [loadSaved, connections]);
+
+  // The live sessions too, once per connection: the agent now answering may hold other ones.
+  useEffect((): void => {
+    if (connections === 0) return;
+    loadActiveSessions().catch((error: unknown): void => debugLog('FirstScreen', 'Session reload after a connection failed', error));
+  }, [loadActiveSessions, connections]);
 
   // Load sessions, and keep asking while the answer is still "none".
   //

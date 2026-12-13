@@ -12,6 +12,15 @@
  *
  * One WebSocket is opened and closed: open is an agent answering; an error, a close or the bound
  * passing first is silence, or the browser in the way when its permission reads denied.
+ *
+ * Two refusals are told apart from silence, both read from the browser rather than its name:
+ * - `not-allowed-here`: the error arrives while the socket still reads CONNECTING. That is the
+ *   browser refusing the dial before any network, which is what WebKit does to `ws://127.0.0.1`
+ *   from an https page (mixed content; measured in Playwright WebKit: error at ~1 ms, readyState
+ *   0, and no close ever). A failed connection is CLOSED before its error fires (WebSockets
+ *   §"fail the WebSocket connection"; measured in Chromium, Firefox and in WebKit's own wss).
+ * - `permission-not-asked`: the permission reads `prompt` and the caller wants the person told
+ *   first (`whilePrompting: 'wait-to-be-asked'`), so nothing is dialled and no prompt is raised.
  */
 import { readLoopbackAccess, type LoopbackAccessReading, type LoopbackDialLedger } from '@/lib/loopback-permission';
 import type { LoopbackProbe } from './transport-choice';
@@ -25,6 +34,8 @@ export interface ProbeSocket {
   onopen: ProbeHandler;
   onerror: ProbeHandler;
   onclose: ProbeHandler;
+  /** 0 is CONNECTING: an error read while still connecting is the browser refusing the dial. */
+  readonly readyState: number;
   close(): void;
 }
 
@@ -35,18 +46,27 @@ export interface LoopbackProbeDeps {
   readonly timeoutMs: number;
   /** Told of each dial and the permission it was made under: a grant decides on it (loopback-permission.ts). */
   readonly dials: LoopbackDialLedger;
+  /**
+   * Where the permission reads `prompt`: dial (the dial raises the browser's prompt), or not yet,
+   * because the person has not been told why it will ask (the agent pill asks, on a press).
+   */
+  readonly whilePrompting: 'dial' | 'wait-to-be-asked';
 }
 
-export async function probeLoopbackAgent(deps: LoopbackProbeDeps): Promise<Exclude<LoopbackProbe, 'not-probed'>> {
+export type LoopbackAttempt = Exclude<LoopbackProbe, 'not-probed'>;
+const CONNECTING: number = 0;
+
+export async function probeLoopbackAgent(deps: LoopbackProbeDeps): Promise<LoopbackAttempt> {
   if (!Number.isFinite(deps.timeoutMs) || deps.timeoutMs <= 0) {
     throw new Error(`the loopback probe needs a positive, finite timeoutMs (got ${deps.timeoutMs})`);
   }
   const access: LoopbackAccessReading = await readLoopbackAccess(deps.permissions);
+  if (access.state === 'prompt' && deps.whilePrompting === 'wait-to-be-asked') return 'permission-not-asked';
   const unanswered: 'silent' | 'blocked-by-browser' = access.state === 'denied' ? 'blocked-by-browser' : 'silent';
 
   return new Promise((resolve) => {
     let socket: ProbeSocket | null = null;
-    const settle = (result: 'answers' | 'unanswered'): void => {
+    const settle = (result: 'answers' | 'unanswered' | 'not-allowed-here'): void => {
       clearTimeout(timer);
       const s: ProbeSocket | null = socket;
       socket = null;
@@ -55,7 +75,7 @@ export async function probeLoopbackAgent(deps: LoopbackProbeDeps): Promise<Exclu
       const ignore = (): void => undefined;
       s.onopen = s.onerror = s.onclose = ignore;
       try { s.close(); } catch { /* already closed: nothing to release */ }
-      resolve(result === 'answers' ? 'answers' : unanswered);
+      resolve(result === 'unanswered' ? unanswered : result);
     };
     const timer: ReturnType<typeof setTimeout> = setTimeout(() => settle('unanswered'), deps.timeoutMs);
     try {
@@ -68,7 +88,9 @@ export async function probeLoopbackAgent(deps: LoopbackProbeDeps): Promise<Exclu
       return;
     }
     socket.onopen = (): void => settle('answers');
-    socket.onerror = (): void => settle('unanswered');
+    const dialled: ProbeSocket = socket;
+    // Denied outranks it: the permission already says the browser is what is in the way.
+    socket.onerror = (): void => settle(dialled.readyState === CONNECTING && unanswered === 'silent' ? 'not-allowed-here' : 'unanswered');
     socket.onclose = (): void => settle('unanswered');
   });
 }

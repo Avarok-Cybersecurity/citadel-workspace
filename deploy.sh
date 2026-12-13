@@ -241,10 +241,19 @@ if [[ -z "$loopback_origin" ]] && declares_service ui; then
     echo "ERROR: LOOPBACK_AGENT_ORIGIN is unset or empty, and this deployment serves the UI."
     echo "  The page would ship an empty agent origin and a Content-Security-Policy"
     echo "  that forbids the agent, so every visitor gets a page that loads and cannot"
-    echo "  connect to anything. Set it to the origin of the visitor's own agent. The"
-    echo "  agent serves a certificate for local.avarok.net and no other, so:"
-    echo "    LOOPBACK_AGENT_ORIGIN=wss://local.avarok.net:12345"
+    echo "  connect to anything. Set it to the visitor's own agent, WebTransport to the"
+    echo "  loopback IP literal, in .env:"
+    echo "    LOOPBACK_AGENT_ORIGIN=https://127.0.0.1:12345"
     exit 1
+fi
+# The same shape the page and the UI image accept; a value the page rejects is silently ignored in
+# the browser, so it fails here, with the line to put in .env (scripts/lib/loopback-origin.sh).
+if [[ -n "$loopback_origin" ]]; then
+    . ./scripts/lib/loopback-origin.sh
+    if ! problem=$(loopback_origin_problem "$loopback_origin" 'Set LOOPBACK_AGENT_ORIGIN={origin} in .env'); then
+        echo "ERROR: LOOPBACK_AGENT_ORIGIN=$problem"
+        exit 1
+    fi
 fi
 
 # jq is required by the readiness probe below. Check up front rather than

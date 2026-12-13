@@ -8,6 +8,7 @@
 import type { TrailEvent } from '@/lib/recovery-route/trail';
 import type { RingLine } from './ring';
 import type { Crumb } from './breadcrumbs';
+import type { ConnectionEvent } from './connection-trace';
 
 export const REPORT_FORMAT: 1 = 1;
 /** Most bytes one report may be, serialised; the control plane refuses more (bug-reports.mjs). */
@@ -31,9 +32,11 @@ export interface BugReport {
   readonly console: readonly RingLine[];
   readonly crumbs: readonly Crumb[];
   readonly trail: readonly TrailEvent[];
+  /** How this window reached the agent (connection-trace.ts). */
+  readonly connection: readonly ConnectionEvent[];
 }
 
-export type Section = 'context' | 'console' | 'crumbs' | 'trail';
+export type Section = 'context' | 'console' | 'crumbs' | 'trail' | 'connection';
 
 const encoder: TextEncoder = new TextEncoder();
 
@@ -48,6 +51,7 @@ export function withoutItem(report: BugReport, section: Section, index: number):
     case 'console': return { ...report, console: report.console.filter((_: RingLine, i: number): boolean => i !== index) };
     case 'crumbs': return { ...report, crumbs: report.crumbs.filter((_: Crumb, i: number): boolean => i !== index) };
     case 'trail': return { ...report, trail: report.trail.filter((_: TrailEvent, i: number): boolean => i !== index) };
+    case 'connection': return { ...report, connection: report.connection.filter((_: ConnectionEvent, i: number): boolean => i !== index) };
   }
 }
 
@@ -58,13 +62,15 @@ export function withoutSection(report: BugReport, section: Section): BugReport {
     case 'console': return { ...report, console: [] };
     case 'crumbs': return { ...report, crumbs: [] };
     case 'trail': return { ...report, trail: [] };
+    case 'connection': return { ...report, connection: [] };
   }
 }
 
-/** Within the size cap: the oldest console lines go first, then the oldest crumbs. */
+/** Within the size cap: the oldest console lines go first, then the oldest crumbs, then the oldest connection events. */
 export function fitted(report: BugReport): BugReport {
   let out: BugReport = { ...report, note: report.note.slice(0, MAX_NOTE_CHARS) };
   while (reportBytes(out) > MAX_REPORT_BYTES && out.console.length > 0) out = { ...out, console: out.console.slice(1) };
   while (reportBytes(out) > MAX_REPORT_BYTES && out.crumbs.length > 0) out = { ...out, crumbs: out.crumbs.slice(1) };
+  while (reportBytes(out) > MAX_REPORT_BYTES && out.connection.length > 0) out = { ...out, connection: out.connection.slice(1) };
   return out;
 }

@@ -1,0 +1,83 @@
+/**
+ * Chrome's local-network permission is said in one place each way, and while the in-page agent
+ * works neither blocks the page (coordinator, 2026-12-13): "prompt" is a pill that asks from the
+ * person's press and can be put away for the page; "denied" is a quiet pill whose press asks for
+ * the dialog's permission-denied state. The floating explainer that used to say both is gone.
+ *
+ * No mocks but the browser's Permissions API, which jsdom lacks, stood in for as Chrome 153 answers
+ * for `loopback-network`; the pill, its hook and the stores are real.
+ */
+import { describe, it, expect, beforeEach } from 'vitest';
+import { act, fireEvent, render, screen } from '@testing-library/react';
+import { eventEmitter } from '@/lib/event-emitter';
+import { AgentConnectionPill } from '../AgentConnectionPill';
+import { resolveConnectionState, type ProblemSignals } from '@/lib/connection-states/connection-states';
+import { agentLossNotice } from '@/lib/reconnect/agent-restart';
+import { agentMode } from '@/lib/mobile-onboarding/agent-mode';
+import { installedAgentRecovery } from '@/lib/mobile-onboarding/installed-agent-recovery';
+import { blockedPillDismissed, permissionDialogRequested, promptPillDismissed } from '@/lib/connection-states/pill-requests';
+
+const chrome = (state: PermissionState): Navigator => ({
+  platform: 'MacIntel', userAgent: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)', maxTouchPoints: 0,
+  permissions: { query: async (): Promise<PermissionStatus> => Object.assign(new EventTarget(), { state }) as unknown as PermissionStatus },
+}) as unknown as Navigator;
+
+describe('Chrome’s local-network permission', () => {
+  beforeEach(() => {
+    act(() => { eventEmitter.emit('service-health', { isHealthy: true, lastCheck: Date.now() }); });
+    agentLossNotice.set({ kind: 'none' });
+    agentMode.set('worker');
+    installedAgentRecovery.set('none');
+    permissionDialogRequested.set(false);
+    promptPillDismissed.set(false);
+    blockedPillDismissed.set(false);
+  });
+
+  it('put away with its ×, the blocked pill stays away for the page, without asking for the dialog', async () => {
+    const first = render(<AgentConnectionPill navigatorRef={chrome('denied')} />);
+    fireEvent.click(await screen.findByTestId('agent-blocked-dismiss'));
+    expect(screen.queryByTestId('agent-blocked-pill')).toBeNull();
+    expect(permissionDialogRequested.get()).toBe(false);
+    first.unmount();
+    render(<AgentConnectionPill navigatorRef={chrome('denied')} />);
+    await act(async () => { await Promise.resolve(); });
+    expect(screen.queryByTestId('agent-blocked-pill')).toBeNull();
+  });
+
+  it('still to be asked, on a working page in the in-page agent: the pill, which asks when pressed', async () => {
+    render(<AgentConnectionPill navigatorRef={chrome('prompt')} />);
+    const pill: HTMLElement = await screen.findByTestId('agent-prompt-pill');
+    expect(pill).toHaveTextContent('Choose Allow when Chrome asks');
+    expect(screen.getByRole('button', { name: 'Choose Allow when Chrome asks' })).toBeInTheDocument();
+    expect(screen.queryByTestId('connection-retry-modal')).toBeNull();
+    expect(screen.queryByTestId('loopback-permission-notice')).toBeNull();
+  });
+
+  it('put away with its ×, the working prompt pill stays away for the page', async () => {
+    const first = render(<AgentConnectionPill navigatorRef={chrome('prompt')} />);
+    fireEvent.click(await screen.findByTestId('agent-prompt-dismiss'));
+    expect(screen.queryByTestId('agent-prompt-pill')).toBeNull();
+    first.unmount();
+    render(<AgentConnectionPill navigatorRef={chrome('prompt')} />);
+    await act(async () => { await Promise.resolve(); });
+    expect(screen.queryByTestId('agent-prompt-pill')).toBeNull();
+  });
+
+  it('says nothing where the page already uses the installed agent', async () => {
+    agentMode.set('loopback');
+    render(<AgentConnectionPill navigatorRef={chrome('prompt')} />);
+    await act(async () => { await Promise.resolve(); });
+    expect(screen.queryByRole('status')).toBeNull();
+  });
+
+  it('refused while the in-page agent works: a quiet pill, whose press asks for the permission-denied state', async () => {
+    render(<AgentConnectionPill navigatorRef={chrome('denied')} />);
+    const pill: HTMLElement = await screen.findByTestId('agent-blocked-pill');
+    expect(pill).toHaveTextContent('Citadel Agent blocked by Chrome');
+    expect(permissionDialogRequested.get()).toBe(false);
+    fireEvent.click(screen.getByRole('button', { name: 'Citadel Agent blocked by Chrome' }));
+    expect(permissionDialogRequested.get()).toBe(true);
+    const signals: ProblemSignals = { transport: 'worker', loopback: 'denied', seen: 'seen', installer: 'mac', outdated: null, recovery: 'none', failure: null };
+    expect(resolveConnectionState(signals).kind).toBe('permission-denied');
+  });
+});

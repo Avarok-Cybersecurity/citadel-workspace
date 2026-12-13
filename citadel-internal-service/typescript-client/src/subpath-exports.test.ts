@@ -36,7 +36,7 @@ function staticGraph(entry: string): Set<string> {
 
 describe('the narrow entry points', () => {
     it('are there to use', () => {
-        assert.deepEqual(SUBPATHS.sort(), ['./agent-errors', './agent-store', './client', './loopback-transport', './type-guards', './types', './worker-transport']);
+        assert.deepEqual(SUBPATHS.sort(), ['./agent-errors', './agent-store', './client', './loopback-transport', './type-guards', './types', './webtransport-transport', './worker-transport']);
     });
 
     for (const subpath of SUBPATHS) {

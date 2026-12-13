@@ -1,8 +1,8 @@
+import './lib/loopback-wt/bootstrap-wt-fragment' // FIRST: takes the menu-bar `#wt=` link out of the address before anything reads it
 import { createRoot } from 'react-dom/client'
 import App from './App.tsx'
 import './index.css'
-// Logo colours. Separate from the design tokens on purpose -- see the header
-// of the file: the mark must not inherit a workspace's palette.
+// Logo colours, apart from the design tokens on purpose: the mark must not inherit a workspace's palette.
 import './styles/brand-tokens.css'
 import './styles/touch-controls.css'
 
@@ -57,14 +57,14 @@ import { applyAppearanceSettings, loadAppearanceSettings } from './lib/appearanc
 import { lookFontsDecided } from './lib/theme/material/boot-device-look'; // paints the look this device last showed, before render
 import { initPrivacySettingsSync } from './lib/privacy-settings';
 import { provideAtRestRootStore, type AtRestRootStore } from './lib/at-rest/root-store-port';
-import { consoleRingSnapshot, installConsoleRing } from './lib/bug-report/ring';
-import { redactText } from './lib/bug-report/redact';
+import { connectionTraceSnapshot, consoleRingSnapshot, installPageDiagnostics } from './lib/bug-report/page-diagnostics';
+import { bootReportText } from './lib/bug-report/boot-report';
 import { domFallback } from './lib/recovery-route/dom-fallback';
 import { describeFailure } from './lib/failure-message';
 import { persistentStorageSeam } from './lib/mobile-persist/persistent-storage';
 
 // First, so a report can hold what went wrong while the app was still starting.
-installConsoleRing(console, Date.now);
+installPageDiagnostics();
 
 // Before render, so the user's font size, sidebar width, avatar and motion
 // choices are in place for the first paint rather than snapping into effect
@@ -244,7 +244,7 @@ function bootFailed(error: unknown): void {
   if (rootElement === null) return;
   domFallback(rootElement, 'app.boot-failed', describeFailure(error, 'Something went wrong while the app was starting.'), {
     reload: (): void => reloadKeepingDrafts(browserSessionStorage(), (): void => window.location.reload()),
-    reportText: (): string => JSON.stringify({ surface: 'app.boot-failed', build: __BUILD_SEQ__, error: redactText(error instanceof Error ? `${error.message}\n${error.stack ?? ''}` : String(error)), console: consoleRingSnapshot() }, null, 2),
+    reportText: (): string => bootReportText(error, { build: __BUILD_SEQ__, console: consoleRingSnapshot(), connection: connectionTraceSnapshot() }),
     copy: (text: string): Promise<void> => navigator.clipboard.writeText(text),
   });
 }

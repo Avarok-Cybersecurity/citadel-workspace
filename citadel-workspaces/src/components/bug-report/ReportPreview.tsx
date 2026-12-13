@@ -12,6 +12,7 @@ function rowsOf(report: BugReport, section: Section): Row[] {
     case 'console': return report.console.map((l): Row => ({ text: `${l.source}: ${l.message}${l.repeats > 1 ? ` (×${l.repeats})` : ''}`, removable: true }));
     case 'crumbs': return report.crumbs.map((c): Row => ({ text: `${c.dir} ${c.kind}`, removable: true }));
     case 'trail': return report.trail.map((t): Row => ({ text: t.kind === 'shown' ? `shown ${t.surface}` : `pressed ${t.route} on ${t.surface}`, removable: true }));
+    case 'connection': return report.connection.map((e): Row => ({ text: `${new Date(e.at).toISOString().slice(11, 23)} ${e.kind} ${e.detail}`, removable: true }));
   }
 }
 
@@ -20,9 +21,10 @@ const TITLES: { readonly [K in Section]: string } = {
   console: 'Console errors and warnings',
   crumbs: 'Recent requests (kinds only)',
   trail: 'Problems shown and buttons pressed',
+  connection: 'Connection to the agent (events and codes only)',
 };
 
-const SECTIONS: readonly Section[] = ['context', 'console', 'crumbs', 'trail'];
+const SECTIONS: readonly Section[] = ['context', 'console', 'crumbs', 'trail', 'connection'];
 
 export function ReportPreview({ report, onChange }: { readonly report: BugReport; readonly onChange: (next: BugReport) => void }): JSX.Element {
   const kib: number = Math.ceil(reportBytes(report) / 1024);

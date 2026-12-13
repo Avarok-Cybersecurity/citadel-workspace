@@ -96,7 +96,7 @@ const GROUP_INVITE: Record<string, unknown> = {
 async function handlerForALeader(): Promise<(m: unknown) => void> {
   capturedConfig.current = null;
   const init: WebSocketInitialization = new WebSocketInitialization({
-    websocketUrl: 'ws://localhost:12345',
+    agentEndpoints: [{ id: 'installed-agent', kind: 'websocket', url: 'ws://localhost:12345' }],
     onClientCreated: vi.fn(),
     onClientReset: vi.fn(),
     releaseSession: vi.fn(),

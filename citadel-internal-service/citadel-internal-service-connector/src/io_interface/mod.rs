@@ -2,6 +2,10 @@ use async_trait::async_trait;
 use citadel_internal_service_types::InternalServicePayload;
 use futures::{Sink, Stream};
 
+#[cfg(feature = "webtransport")]
+pub mod browser;
+#[cfg(feature = "websockets")]
+pub mod handshake_guard;
 #[cfg(feature = "websockets")]
 mod handshake_log;
 pub mod in_memory;
@@ -9,8 +13,13 @@ pub mod in_memory;
 pub mod origin_policy;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod tcp;
+// LEGACY WSS BRIDGE: removed with the shared loopback certificate.
+#[cfg(feature = "websockets")]
+pub mod legacy_wss_bridge;
 #[cfg(feature = "websockets")]
 pub mod websockets;
+#[cfg(feature = "webtransport")]
+pub mod webtransport;
 
 #[async_trait]
 pub trait IOInterface: Sized + Send + 'static {
