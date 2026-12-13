@@ -8,10 +8,12 @@ import { GROUP_HOLD, GroupHolds, gateGroupRequest } from '../group-holds';
 
 const CID: bigint = 100n;
 const KEY: Readonly<{ cid: bigint; mgid: bigint }> = { cid: 5n, mgid: 9n };
-const hold = { [GROUP_HOLD]: { cid: CID, group_key: KEY } };
+const hold: Record<string, unknown> = { [GROUP_HOLD]: { cid: CID, group_key: KEY } };
 const leave = (id: string): Record<string, unknown> => ({ GroupLeave: { cid: CID, group_key: KEY, request_id: id } });
 
-function gate(): { send: (payload: Record<string, unknown>, tab: string) => boolean; answers: Record<string, unknown>[]; holds: GroupHolds } {
+interface Gate { send: (payload: Record<string, unknown>, tab: string) => boolean; answers: Record<string, unknown>[]; holds: GroupHolds }
+
+function gate(): Gate {
   const holds: GroupHolds = new GroupHolds();
   const answers: Record<string, unknown>[] = [];
   return { holds, answers, send: (payload, tab) => !gateGroupRequest(holds, payload, tab, (m) => answers.push(m)) };
@@ -19,7 +21,7 @@ function gate(): { send: (payload: Record<string, unknown>, tab: string) => bool
 
 describe('a group held by two tabs of one session', () => {
   it('is not left when one tab leaves; that tab is answered as left', () => {
-    const g = gate();
+    const g: Gate = gate();
     g.send(hold, 'tab-1');
     g.send(hold, 'tab-2');
     expect(g.send(leave('r-2'), 'tab-2'), 'the leave reached the agent while tab-1 held the group').toBe(false);
@@ -27,7 +29,7 @@ describe('a group held by two tabs of one session', () => {
   });
 
   it('is left when the last tab leaves', () => {
-    const g = gate();
+    const g: Gate = gate();
     g.send(hold, 'tab-1');
     g.send(hold, 'tab-2');
     g.send(leave('r-2'), 'tab-2');
@@ -36,7 +38,7 @@ describe('a group held by two tabs of one session', () => {
   });
 
   it('a closed tab holds nothing: the other tab\'s leave reaches the agent', () => {
-    const g = gate();
+    const g: Gate = gate();
     g.send(hold, 'tab-1');
     g.send(hold, 'tab-2');
     g.holds.dropTab('tab-1');
@@ -44,7 +46,7 @@ describe('a group held by two tabs of one session', () => {
   });
 
   it('a new leader holds nothing until the tabs declare again', () => {
-    const g = gate();
+    const g: Gate = gate();
     g.send(hold, 'tab-1');
     g.holds.clear();
     expect(g.send(leave('r-2'), 'tab-2')).toBe(true);

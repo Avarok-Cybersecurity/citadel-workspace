@@ -20,7 +20,7 @@ const { heldAtLeader } = await import('../group-hold-gate');
 const { GROUP_HOLD } = await import('../group-holds');
 
 const KEY: Readonly<{ cid: bigint; mgid: bigint }> = { cid: 5n, mgid: 9n };
-const hold = { [GROUP_HOLD]: { cid: 100n, group_key: KEY } };
+const hold: Record<string, unknown> = { [GROUP_HOLD]: { cid: 100n, group_key: KEY } };
 const leave = (id: string): Record<string, unknown> => ({ GroupLeave: { cid: 100n, group_key: KEY, request_id: id } });
 
 beforeEach(() => {
