@@ -9,7 +9,7 @@ import { inProcessRuntime, type TestRuntime } from '../../__tests__/wasm-rig';
 import { createEditorOpener } from '../editor-opener';
 import type { EditorSession } from '../editor-session';
 import type { EditorState } from '../controller';
-import { sameValue } from '../same-value';
+import { sameValue } from '@/lib/same-value';
 import { NO_PICTURES } from '../../__tests__/no-pictures';
 
 async function blank(): Promise<EditorSession> {
