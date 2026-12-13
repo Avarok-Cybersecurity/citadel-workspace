@@ -155,6 +155,7 @@ async function runTest(): Promise<boolean> {
 
     say('STEP 4: B revokes serve, then blocks A, then unblocks A');
     const bFrom4: number = bLog.lines.length;
+    const marks4: [number, number] = [aGroups.mark(), bGroups.mark()];
     await asB((w: Page) => revokePeer(w, installId, 'serve'));
     await pressAppAction(a, 'mode-p2p');
     const revoked: JobRun = await runJob(a, aLog, 'run-primes', B, JOB_MS);
@@ -168,15 +169,19 @@ async function runTest(): Promise<boolean> {
     r.blockedOutOfReach = blocked.done && !blocked.peerAnswered;
     await asB((w: Page) => blockPeer(w, installId, A, false));
     r.unblockedReaches = p2pOk(await runJob(a, aLog, 'run-primes', B, JOB_MS));
+    // A pool gone silent (UI runs 48933803375, 49079048814) reads the same in every result: this names the side.
+    console.log(`  group tally: A ${aGroups.tally(marks4[0])}; B ${bGroups.tally(marks4[1])}`);
 
     say('STEP 5: B revokes serve while a SHA job runs');
     const mark5: number = aLog.lines.length;
+    const marks5: [number, number] = [aGroups.mark(), bGroups.mark()];
     await pressAppAction(a, 'run-sha');
     await asB((w: Page) => revokePeer(w, installId, 'serve'));
     const ended: RegExpExecArray | null = await aLog.find(new RegExp(`^\\[app info\\] answer from ${B} via p2p: (.+)$`), mark5, REVOKE_MS);
     console.log(`  B's answer to the running job: ${ended?.[1] ?? 'none within 60 s'}`);
     r.revokeEndsWithin60s = ended !== null;
     r.nextCallRefused = refusedOverP2p(await runJob(a, aLog, 'run-primes', B, JOB_MS), REFUSED);
+    console.log(`  group tally: A ${aGroups.tally(marks5[0])}; B ${bGroups.tally(marks5[1])}`);
 
     say('STEP 6: A uninstalls while a job runs; both zones close');
     await asB((w: Page) => consentPeer(w, installId, ['serve']));
