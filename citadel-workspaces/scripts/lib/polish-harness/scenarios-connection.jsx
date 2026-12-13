@@ -99,6 +99,9 @@ const PROMPT = {
   query: () => Promise.resolve({ state: 'prompt', addEventListener: () => undefined, removeEventListener: () => undefined }),
 };
 
+/** A hosted page's host: the harness itself is served from loopback, where the permission plays no part (accessForPage). */
+const HOSTED = 'acme.avarok.net';
+
 /**
  * `permissions` undefined: a browser without Chrome's loopback permission, so nothing is to be asked.
  * @param {{ notice: import('@/lib/reconnect/agent-restart').AgentLossNotice, permissions?: Pick<Permissions, 'query'> | Record<string, unknown>, mode?: import('@/lib/mobile-onboarding/agent-mode').AgentMode }} props
@@ -106,7 +109,7 @@ const PROMPT = {
 function Pill({ notice, permissions, mode = 'loopback' }) {
   agentMode.set(mode);
   agentLossNotice.set(notice);
-  return <Frame><AgentConnectionPill navigatorRef={here({ permissions })} /></Frame>;
+  return <Frame><AgentConnectionPill navigatorRef={here({ permissions })} pageHost={HOSTED} /></Frame>;
 }
 
 export const CONNECTION_SCENARIOS = {
