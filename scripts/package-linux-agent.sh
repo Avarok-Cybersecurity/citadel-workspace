@@ -44,19 +44,9 @@ python3 "$ROOT/scripts/lib/agent-settings.py" "$SETTINGS" render \
   "$ROOT/packaging/linux/citadel-agent-launch.in" > "$work/citadel-agent-launch"
 sh -n "$work/citadel-agent-launch"
 
-desktop_entry() { # <Exec value>
-  cat <<EOF
-[Desktop Entry]
-Type=Application
-Version=1.0
-Name=Citadel Agent
-Comment=The local agent Citadel Workspaces connects to
-Exec=$1
-Icon=citadel-agent
-Terminal=false
-Categories=Network;
-X-GNOME-Autostart-enabled=true
-EOF
+# The entry (packaging/linux/citadel-agent.desktop.in) also offers "Open Citadel Workspaces".
+desktop_entry() { # <launcher path>
+  sed "s#@Launcher@#$1#g" "$ROOT/packaging/linux/citadel-agent.desktop.in"
 }
 
 # The payload both formats share.
