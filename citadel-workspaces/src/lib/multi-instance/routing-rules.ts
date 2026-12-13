@@ -6,6 +6,7 @@
  */
 
 import { INTERVAL } from '../timeout-constants';
+import { GROUP_HOLD } from './group-holds';
 import type { ResponseType } from 'citadel-workspace-client-ts';
 import { SUPERVISOR_NOTIFICATION } from '@/types/agent-supervisor';
 import { AGENT_RECONNECT_NOTIFICATIONS } from '@/types/agent-reconnect';
@@ -36,11 +37,12 @@ export function requestKindOf(payload: unknown): string {
 }
 
 /**
- * Follower requests the leader answers itself, with its ack (leader-proxy-handlers.ts): no agent
- * answer ever comes back under their channel id (a workspace request is answered to the session,
- * by cid), so a route kept for one is never claimed and lingers until the sweep.
+ * Follower requests the leader answers itself, with its ack (leader-proxy-handlers.ts, and a group
+ * hold, group-holds.ts): no agent answer ever comes back under their channel id (a workspace
+ * request is answered to the session, by cid), so a route kept for one is never claimed and
+ * lingers until the sweep.
  */
-export const ANSWERED_BY_ACK: ReadonlySet<string> = new Set<string>(['__workspaceRequestProxy', '__agentCapabilitiesProxy']);
+export const ANSWERED_BY_ACK: ReadonlySet<string> = new Set<string>(['__workspaceRequestProxy', '__agentCapabilitiesProxy', GROUP_HOLD]);
 
 /** The pending routes by kind, for the router's log line: `pending{GetSessions:2}`. */
 export function describePending(kinds: ReadonlyMap<string, number>): string {

@@ -11,6 +11,7 @@ import type { WebSocketServiceCore } from './core';
 import type { AckResult } from '@/lib/multi-instance/outbound-queue-types';
 import { agentRequestsOf, sendOnTheLeaderClient } from './agent-requests';
 import { heldAtLeader } from '../multi-instance/group-hold-gate';
+import { ANSWERED_BY_ACK } from '../multi-instance/routing-rules';
 
 /**
  * SINGLE-WEBSOCKET ARCHITECTURE: Send a request to the internal service.
@@ -83,7 +84,7 @@ async function sendInTurn(service: WebSocketServiceCore, request: Record<string,
   // sendMessage()-based flow at once rather than one more call site.
   const id: string = requestId ?? embeddedRequestId(request) ?? crypto.randomUUID();
 
-  instanceInboundRouter.registerPendingRequest(id, instanceManager.instanceId, messageType);
+  if (!ANSWERED_BY_ACK.has(messageType)) instanceInboundRouter.registerPendingRequest(id, instanceManager.instanceId, messageType);
 
   const ackFromLeader: Promise<void> = instanceChannel.sendToLeader(request, id).then((result: AckResult): void => {
     if (result.status === 'error') {

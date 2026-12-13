@@ -41,6 +41,7 @@ describe('the routes a leader holds for a follower', () => {
     const before: ReadonlyMap<string, number> = instanceInboundRouter.pendingKinds();
     fromFollower('ws-1', { __workspaceRequestProxy: true, cid: '7', request: { ListNodes: {} }, wireRequestId: null });
     fromFollower('caps-1', { __agentCapabilitiesProxy: true });
+    fromFollower('hold-1', { __GroupHold: { cid: 7n, group_key: { cid: 5n, mgid: 9n } } });
     expect(instanceInboundRouter.pendingKinds(), 'routes held for requests no agent answer will ever claim').toEqual(before);
   });
 
