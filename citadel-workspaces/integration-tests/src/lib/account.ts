@@ -7,6 +7,7 @@ import type { CreateAccountOptions } from './types.js';
 import { config } from './config.js';
 import { closeAnyModals, waitForWorkspaceLoaded } from './modals.js';
 import { waitForRegistrationToSettle } from './post-registration.js';
+import { openRegistrationWizard } from './open-registration.js';
 import { awaitRegistrationOutcome, REGISTRATION_OUTCOME_BUDGET_MS } from './registration-outcome.js';
 import { takeScreenshot } from './screenshots.js';
 import { clearBrowserStorage, waitForAppReady } from './browser.js';
@@ -50,13 +51,12 @@ export async function createAccount(page: Page, username: string, options: Creat
   await page.reload({ waitUntil: 'commit', timeout: 60000 });
   await waitForAppReady(page, 30000);
 
-  // Click "Create Account" button
-  // Use force:true to bypass Playwright's stability check. In multi-tab tests,
-  // BroadcastChannel leader election can cause continuous re-renders that keep
-  // the button "not stable" indefinitely.
-  const joinBtn = page.getByTestId('create-account-button');
-  if (await isVisibleWithin(joinBtn, 5000)) {
-    await joinBtn.click({ force: true });
+  // Checked, not assumed, and reported now rather than 75s later as a workspace that never loaded.
+  if ((await openRegistrationWizard(page)) === 'did-not-open') {
+    uxTracker?.log('critical', 'functional', `"Create an account" never opened the wizard for ${username}`);
+    await takeScreenshot(page, `${username}_wizard_never_opened`);
+    console.log(`  Account ${username} was never submitted: the registration wizard did not open`);
+    return false;
   }
 
   // Step 1: Fill workspace address (using role-based selector)
