@@ -2,6 +2,7 @@
 //! it: WebTransport on UDP 127.0.0.1 under a certificate the agent minted, pinned by the hash in
 //! the link file the menu-bar app opens the page with. Frames both ways, the announcement, the
 //! refusals, loopback-only binding, 0600 key files, and the same certificate after a restart.
+//! And the menu-bar app's native path on TCP: plain ws, refused to any request with an Origin.
 
 mod support;
 
@@ -99,6 +100,26 @@ async fn dial_admitted(port: u16, hash: &str) -> Connection {
     }
 }
 
+/// The status line the agent answers a WebSocket upgrade on TCP 127.0.0.1 with, as the menu-bar
+/// app (no Origin) or a page (`origin`) would send it.
+fn upgrade_status(port: u16, origin: Option<&str>) -> String {
+    use std::io::{Read, Write};
+    let mut tcp = std::net::TcpStream::connect(("127.0.0.1", port)).unwrap();
+    tcp.set_read_timeout(Some(Duration::from_secs(10))).unwrap();
+    let origin = origin
+        .map(|o| format!("Origin: {o}\r\n"))
+        .unwrap_or_default();
+    write!(
+        tcp,
+        "GET / HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n\
+         Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\nSec-WebSocket-Version: 13\r\n{origin}\r\n"
+    )
+    .unwrap();
+    let mut head = [0u8; 12];
+    tcp.read_exact(&mut head).unwrap();
+    String::from_utf8_lossy(&head).into_owned()
+}
+
 async fn read_frame(recv: &mut wtransport::RecvStream) -> serde_json::Value {
     let mut header = [0u8; 4];
     recv.read_exact(&mut header).await.unwrap();
@@ -134,15 +155,24 @@ async fn a_hosted_page_reaches_the_agent_over_webtransport() {
         let dir = root.join("data").join("loopback-wt");
         assert_eq!(mode(dir.clone()), 0o700);
         assert_eq!(mode(dir.join("current.pem")), 0o600);
+        assert_eq!(
+            mode(dir.join("next.pem")),
+            0o600,
+            "the successor is kept from the start"
+        );
         assert_eq!(mode(dir.join("link")), 0o600);
     }
 
     let conn = dial_admitted(port, hash).await;
     let mut notices = conn.accept_uni().await.unwrap();
+    let announced = read_frame(&mut notices).await;
+    let hashes = announced["hashes"].as_array().expect("hashes");
     assert_eq!(
-        read_frame(&mut notices).await,
-        serde_json::json!({"v": 1, "hashes": [hash]})
+        hashes.len(),
+        2,
+        "the served hash and its successor's: {announced}"
     );
+    assert_eq!(hashes[0], hash);
     let (mut send, mut recv) = conn.open_bi().await.unwrap().await.unwrap();
     write_frame(
         &mut send,
@@ -166,6 +196,16 @@ async fn a_hosted_page_reaches_the_agent_over_webtransport() {
     assert!(
         dial(port, hash, "https://evil.example").await.is_err(),
         "an unlisted origin is refused"
+    );
+    assert_eq!(
+        upgrade_status(port, None),
+        "HTTP/1.1 101",
+        "the menu-bar app's native path"
+    );
+    assert_eq!(
+        upgrade_status(port, Some(HOSTED)),
+        "HTTP/1.1 403",
+        "a page on the native path, even a listed one"
     );
     let wrong = "00".repeat(32);
     assert!(

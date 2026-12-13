@@ -57,7 +57,7 @@ async fn the_page_is_told_the_hashes_now_and_again_when_they_change() {
     let next = StoredCert::mint(1_800_604_800).unwrap();
     let (tx, rx) = watch::channel(ServedCerts {
         served: first.clone(),
-        next: None,
+        next: [7; 32],
     });
     let (mut page, agent) = tokio::io::duplex(4096);
     let task = tokio::spawn(announce(agent, rx));
@@ -66,12 +66,12 @@ async fn the_page_is_told_the_hashes_now_and_again_when_they_change() {
     let one = read(read_frame(&mut page).await.unwrap().unwrap());
     assert_eq!(
         one,
-        serde_json::json!({"v": 1, "hashes": [hex(&first.hash())]})
+        serde_json::json!({"v": 1, "hashes": [hex(&first.hash()), hex(&[7; 32])]})
     );
 
     tx.send_replace(ServedCerts {
         served: first.clone(),
-        next: Some(next.hash()),
+        next: next.hash(),
     });
     let two = read(read_frame(&mut page).await.unwrap().unwrap());
     assert_eq!(

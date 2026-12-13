@@ -82,9 +82,8 @@ pub struct WebSocketInterface {
     origins: OriginPolicy,
     /// The Host values each transport admits (handshake_guard.rs), fixed at bind.
     hosts: HostPolicy,
-    /// `Some` while the legacy wss bridge is in force (legacy_wss_bridge.rs): every
-    /// connection must then be TLS.
-    bridge: Option<LegacyWssBridge>,
+    /// Which arrivals this listener serves.
+    listening: Listening,
     /// Completed handshakes, in the order they finished.
     incoming: Option<UnboundedReceiver<(WebSocketSink, WebSocketStream_)>>,
 }
@@ -97,41 +96,45 @@ pub struct WebSocketInterface {
 const HANDSHAKE_TIMEOUT: Duration = Duration::from_secs(10);
 
 impl WebSocketInterface {
-    /// Bind plain `ws://`, admitting only handshakes the guards permit (handshake_guard.rs).
-    /// Only for `--no-tls`, the dev container behind a same-origin proxy: hosted pages use
-    /// WebTransport, and plain ws is never served beside the bridge.
+    /// Bind plain `ws://` for pages behind a same-origin proxy, admitting only handshakes the
+    /// guards permit (handshake_guard.rs, `Arrival::Plain`). Only for `--no-tls`, the dev
+    /// container: hosted pages use WebTransport.
     ///
     /// The policy is a required argument rather than an option with a default:
     /// the convenient default is `Any`, which is exactly the hole this closes,
     /// and a caller that has not thought about it should be made to.
     pub async fn new(addr: SocketAddr, origins: OriginPolicy) -> std::io::Result<Self> {
-        Self::bind(addr, origins, None).await
+        Self::bind(addr, origins, Listening::DevProxy).await
     }
 
-    /// Bind the legacy `wss://<bridge name>` listener for UIs and agents in the field: TLS
-    /// only (legacy_wss_bridge.rs). Removed with the bridge.
-    pub async fn new_legacy_wss_bridge(
+    /// Bind the loopback listener: the native path (plain ws, refused to any request with an
+    /// Origin, `Arrival::Native`) and, while `bridge` is given, the legacy
+    /// `wss://<bridge name>` for UIs and agents in the field (legacy_wss_bridge.rs).
+    pub async fn new_loopback(
         addr: SocketAddr,
         origins: OriginPolicy,
-        bridge: LegacyWssBridge,
+        bridge: Option<LegacyWssBridge>,
     ) -> std::io::Result<Self> {
-        Self::bind(addr, origins, Some(bridge)).await
+        Self::bind(addr, origins, Listening::Loopback(bridge)).await
     }
 
     async fn bind(
         addr: SocketAddr,
         origins: OriginPolicy,
-        bridge: Option<LegacyWssBridge>,
+        listening: Listening,
     ) -> std::io::Result<Self> {
         let listener = TcpListener::bind(addr).await?;
         let port = listener.local_addr()?.port();
-        let hosts =
-            HostPolicy::for_listener(port, &origins, bridge.as_ref().map(LegacyWssBridge::name));
+        let bridge_name = match &listening {
+            Listening::Loopback(Some(bridge)) => Some(bridge.name()),
+            _ => None,
+        };
+        let hosts = HostPolicy::for_listener(port, &origins, bridge_name);
         Ok(Self {
             listener: Some(listener),
             origins,
             hosts,
-            bridge,
+            listening,
             incoming: None,
         })
     }
@@ -146,18 +149,33 @@ impl WebSocketInterface {
     }
 }
 
-/// The transport a connection arrived on: TLS when the bridge is in force (a connection that
-/// does not complete TLS is refused), plain only on a `--no-tls` listener.
-async fn arrive(
-    stream: TcpStream,
-    bridge: Option<&LegacyWssBridge>,
-) -> io::Result<(AgentTransport, Arrival)> {
-    match bridge {
-        Some(bridge) => Ok((
-            AgentTransport::Tls(Box::new(bridge.accept(stream).await?)),
-            Arrival::Bridge,
-        )),
-        None => Ok((AgentTransport::Plain(stream), Arrival::Plain)),
+/// What a listener serves.
+#[derive(Clone)]
+enum Listening {
+    /// `--no-tls`: pages behind the dev container's same-origin proxy (`Arrival::Plain`).
+    DevProxy,
+    /// The loopback listener: the native path, and the legacy wss bridge while it is `Some`.
+    Loopback(Option<LegacyWssBridge>),
+}
+
+/// The transport a connection arrived on. On the loopback listener a connection opening with
+/// a TLS ClientHello is the bridge's (refused when the bridge is gone); anything else is the
+/// native path.
+async fn arrive(stream: TcpStream, listening: &Listening) -> io::Result<(AgentTransport, Arrival)> {
+    match listening {
+        Listening::DevProxy => Ok((AgentTransport::Plain(stream), Arrival::Plain)),
+        Listening::Loopback(bridge) => {
+            if !LegacyWssBridge::opens_with_tls(&stream).await? {
+                return Ok((AgentTransport::Plain(stream), Arrival::Native));
+            }
+            let bridge = bridge.as_ref().ok_or_else(|| {
+                io::Error::other("TLS on the loopback listener without the bridge")
+            })?;
+            Ok((
+                AgentTransport::Tls(Box::new(bridge.accept(stream).await?)),
+                Arrival::Bridge,
+            ))
+        }
     }
 }
 
@@ -220,7 +238,7 @@ impl IOInterface for WebSocketInterface {
             let listener = self.listener.take()?;
             let origins = self.origins.clone();
             let hosts = self.hosts.clone();
-            let bridge = self.bridge.clone();
+            let listening = self.listening.clone();
             let (tx, rx) = unbounded_channel();
             self.incoming = Some(rx);
 
@@ -240,14 +258,14 @@ impl IOInterface for WebSocketInterface {
                     let origins = origins.clone();
                     let hosts = hosts.clone();
                     let tx = tx.clone();
-                    let bridge = bridge.clone();
+                    let listening = listening.clone();
                     drop(citadel_io::tokio::task::spawn(async move {
                         // The bridge's TLS handshake is inside the SAME timeout as the WebSocket
                         // upgrade: a peer that opens a socket and sends nothing is exactly the
                         // stall the timeout was added for.
                         let mut origin = None;
                         let upgrade = async {
-                            let (transport, arrival) = arrive(stream, bridge.as_ref())
+                            let (transport, arrival) = arrive(stream, &listening)
                                 .await
                                 .map_err(TungsteniteError::Io)?;
                             accept_hdr_async(
@@ -958,6 +976,9 @@ mod tests {
 #[cfg(test)]
 #[path = "websockets_guard_tests.rs"]
 mod guard_tests;
+#[cfg(test)]
+#[path = "native_path_tests.rs"]
+mod native_path_tests;
 #[cfg(test)]
 #[path = "websockets_origin_record_tests.rs"]
 mod origin_record_tests;

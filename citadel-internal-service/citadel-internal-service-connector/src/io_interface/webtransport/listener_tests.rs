@@ -17,8 +17,14 @@ fn now() -> u64 {
     certs::driver::now_unix()
 }
 
+/// A successor's hash for a test that does not switch to it.
+const SUCCESSOR: CertHash = [7; 32];
+
 fn listener(served: StoredCert) -> (WebTransportInterface, watch::Sender<ServedCerts>) {
-    let (tx, rx) = watch::channel(ServedCerts { served, next: None });
+    let (tx, rx) = watch::channel(ServedCerts {
+        served,
+        next: SUCCESSOR,
+    });
     let iface = WebTransportInterface::bind(0, OriginPolicy::parse(HOSTED).unwrap(), rx).unwrap();
     (iface, tx)
 }
@@ -77,7 +83,7 @@ async fn a_listed_page_exchanges_frames_and_learns_the_hash() {
     );
     assert_eq!(
         announced(&conn).await,
-        serde_json::json!({"v": 1, "hashes": [hex(&cert.hash())]})
+        serde_json::json!({"v": 1, "hashes": [hex(&cert.hash()), hex(&SUCCESSOR)]})
     );
 }
 
@@ -144,7 +150,7 @@ async fn a_switch_serves_the_next_and_keeps_live_sessions() {
 
     tx.send_replace(ServedCerts {
         served: first.clone(),
-        next: Some(next.hash()),
+        next: next.hash(),
     });
     let told: serde_json::Value =
         serde_json::from_slice(&read_frame(&mut live_uni).await.unwrap().unwrap()).unwrap();
@@ -155,7 +161,7 @@ async fn a_switch_serves_the_next_and_keeps_live_sessions() {
 
     tx.send_replace(ServedCerts {
         served: next.clone(),
-        next: None,
+        next: [9; 32],
     });
     tokio::time::sleep(Duration::from_millis(200)).await;
     assert!(

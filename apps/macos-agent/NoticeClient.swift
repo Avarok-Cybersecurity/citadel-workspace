@@ -50,7 +50,7 @@ final class NoticeClient {
     private var pendingReport: [String: Any]?
 
     init(port: UInt16, log: LogFile) {
-        url = URL(string: "wss://local.avarok.net:\(port)/")!
+        url = AgentLink.nativeURL(port: port)
         self.log = log
     }
 

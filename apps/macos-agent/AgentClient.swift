@@ -20,10 +20,8 @@ final class AgentClient {
         return URLSession(configuration: .ephemeral, delegate: nil, delegateQueue: ops)
     }()
 
-    /// wss://local.avarok.net:<port>/ -- the name the agent's certificate is for; it resolves to
-    /// loopback.
     init(port: UInt16) {
-        url = URL(string: "wss://local.avarok.net:\(port)/")!
+        url = AgentLink.nativeURL(port: port)
     }
 
     /// Calls `done` on the main queue with the accounts, or nil when the agent could not be asked.

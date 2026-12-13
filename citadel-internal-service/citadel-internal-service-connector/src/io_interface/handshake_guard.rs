@@ -1,10 +1,16 @@
 //! Who may complete a WebSocket handshake with this agent: the checks run on the HTTP upgrade
 //! request, before any connection exists, so a refused caller never reaches `handle_request`.
 //!
-//! Two listeners use them: the legacy wss bridge (legacy_wss_bridge.rs) that UIs and agents in
-//! the field still dial, and `--no-tls`, plain ws behind the dev container's same-origin proxy.
-//! Hosted pages use WebTransport, whose session request has its own checks
-//! (webtransport/admission.rs). Three, each with its own refusal:
+//! Three arrivals use them:
+//! - **Native** (permanent): plain ws on TCP 127.0.0.1 for the menu-bar app's own clients. A
+//!   request carrying ANY Origin is refused: browsers always send one on a WebSocket, so no page
+//!   reaches the agent this way. Hosted pages use WebTransport, whose session request has its own
+//!   checks (webtransport/admission.rs).
+//! - **Bridge** (transitional): the legacy wss bridge (legacy_wss_bridge.rs) that UIs and agents
+//!   in the field still dial, on the same port, told apart by the TLS record's first byte.
+//! - **Plain**: `--no-tls`, plain ws behind the dev container's same-origin proxy.
+//!
+//! The checks, each with its own refusal:
 //!
 //! 1. **Host.** The request must name this machine's loopback listener: `127.0.0.1:<port>`,
 //!    `localhost:<port>`, `[::1]:<port>`, or a loopback origin's authority that a same-origin
@@ -25,7 +31,10 @@ use tokio_tungstenite::tungstenite::http::{HeaderMap, StatusCode};
 /// Which transport the upgrade request arrived over.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Arrival {
+    /// `--no-tls`: the dev container's same-origin proxy forwards pages here.
     Plain,
+    /// Plain ws on the loopback listener: native clients only, never a page.
+    Native,
     /// TLS under the bridge's certificate (legacy_wss_bridge.rs). Removed with the bridge.
     Bridge,
 }
@@ -33,6 +42,7 @@ pub enum Arrival {
 /// The Host values each transport accepts, fixed when the listener binds.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct HostPolicy {
+    native: Vec<String>,
     plain: Vec<String>,
     bridge: Option<String>,
 }
@@ -43,14 +53,16 @@ const LOOPBACK_NAMES: [&str; 3] = ["127.0.0.1", "localhost", "[::1]"];
 impl HostPolicy {
     /// `port` is the listener's bound port; `bridge_name` the legacy wss bridge certificate's name.
     pub fn for_listener(port: u16, origins: &OriginPolicy, bridge_name: Option<&str>) -> Self {
-        let mut plain: Vec<String> = LOOPBACK_NAMES
+        let native: Vec<String> = LOOPBACK_NAMES
             .iter()
             .map(|name| format!("{name}:{port}"))
             .collect();
+        let mut plain = native.clone();
         if let OriginPolicy::Allow(listed) = origins {
             plain.extend(listed.iter().filter_map(|o| loopback_authority(o)));
         }
         Self {
+            native,
             plain,
             bridge: bridge_name.map(|name| format!("{}:{port}", name.to_ascii_lowercase())),
         }
@@ -62,6 +74,7 @@ impl HostPolicy {
         };
         match arrival {
             Arrival::Plain => self.plain.contains(&host),
+            Arrival::Native => self.native.contains(&host),
             Arrival::Bridge => self.bridge.as_deref() == Some(host.as_str()),
         }
     }
@@ -85,6 +98,8 @@ pub enum Refusal {
     NullOrigin,
     BrowserWithoutOrigin,
     OriginNotListed,
+    /// A request with an Origin on the native path: a page, which must use WebTransport.
+    OriginOnNativePath,
 }
 
 impl Refusal {
@@ -94,6 +109,9 @@ impl Refusal {
             Refusal::NullOrigin => "an opaque (null) origin is never permitted",
             Refusal::BrowserWithoutOrigin => "a browser handshake without an Origin",
             Refusal::OriginNotListed => "origin not permitted by this agent's allowlist",
+            Refusal::OriginOnNativePath => {
+                "a request with an Origin on the native path (pages reach the agent over WebTransport)"
+            }
         }
     }
 }
@@ -122,6 +140,16 @@ pub fn admit(
         return Err(Refusal::HostNotThisListener);
     }
     let origin = header(headers, "origin");
+    if arrival == Arrival::Native {
+        // Only a client that is not a browser: no Origin at all, and no browser markers.
+        if origin.is_some() {
+            return Err(Refusal::OriginOnNativePath);
+        }
+        if from_a_browser(headers) {
+            return Err(Refusal::BrowserWithoutOrigin);
+        }
+        return Ok(None);
+    }
     if let OriginPolicy::Allow(_) = origins {
         match origin {
             Some(o) if o.eq_ignore_ascii_case("null") => return Err(Refusal::NullOrigin),

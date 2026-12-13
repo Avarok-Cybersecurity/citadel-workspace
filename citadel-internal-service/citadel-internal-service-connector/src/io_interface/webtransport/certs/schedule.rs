@@ -1,24 +1,25 @@
-//! When the loopback certificate is minted, when its successor is, and when the agent switches.
+//! When the loopback certificate's successor is minted, and when the agent switches to it.
 //!
 //! A page pins the certificate by hash (`serverCertificateHashes`), and browsers accept such a
-//! certificate only while it is at most two weeks long. So the agent rotates, with an overlap: it
-//! mints the next certificate while the current one is still served and announces both hashes to
-//! every live page, then switches a few days later. A page opened at least once between the mint
-//! and the switch already holds the hash the agent switches to.
+//! certificate only while it is at most two weeks long. So the agent always holds two: the one it
+//! serves and its successor, and announces both hashes to every live page. The successor is minted
+//! at once (at each switch, and with a fresh certificate) and is dated to START at its own switch,
+//! so it is as young as the current one was when it is served. A page that saw the pair at any
+//! moment still holds the served hash for at least `switch_after` (about ten days), and up to
+//! twice that, without connecting in between.
 //!
-//! Pure over its inputs (SBIO): the driver hands in the clock and the two slots.
+//! Pure over its inputs (SBIO): the driver hands in the clock and the two slots' start times.
 
 use std::time::Duration;
 
 const HOUR: Duration = Duration::from_secs(3600);
 
-/// The owner's schedule (2026-12-12): next minted around day 7, switch around day 10.
+/// The schedule (owner's decision, 2026-12-12): switch every ten days, successor always minted.
 pub const PRODUCTION: Schedule = Schedule {
-    mint_next_after: Duration::from_secs(7 * 24 * 3600),
     switch_after: Duration::from_secs(10 * 24 * 3600),
 };
 
-/// A certificate's validity starts this long before it is minted, so a clock a little behind the
+/// A certificate's validity starts this long before its start time, so a clock a little behind the
 /// browser's does not see it as not yet valid.
 pub const BACKDATE: Duration = HOUR;
 
@@ -26,97 +27,81 @@ pub const BACKDATE: Duration = HOUR;
 /// hour to spare for the limit being measured to the second.
 pub const VALIDITY: Duration = Duration::from_secs(14 * 24 * 3600 - 3600);
 
-/// How long after minting a certificate stops being usable.
+/// How long after its start a certificate stops being usable.
 pub fn usable_for() -> Duration {
     VALIDITY - BACKDATE
 }
 
-/// Ages at which the next certificate is minted and the agent switches to it.
+/// How long each certificate is served before the agent switches to its successor.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Schedule {
-    pub mint_next_after: Duration,
     pub switch_after: Duration,
 }
 
 impl Schedule {
-    /// A schedule whose steps come in order and before the served certificate expires.
-    pub fn new(mint_next_after: Duration, switch_after: Duration) -> Result<Self, String> {
-        if mint_next_after >= switch_after {
+    /// A schedule that switches before the served certificate expires.
+    pub fn new(switch_after: Duration) -> Result<Self, String> {
+        if switch_after.is_zero() || switch_after >= usable_for() {
             return Err(format!(
-                "the next certificate must be minted ({mint_next_after:?}) before the switch ({switch_after:?})"
-            ));
-        }
-        if switch_after >= usable_for() {
-            return Err(format!(
-                "the switch ({switch_after:?}) must come before the served certificate expires ({:?})",
+                "the switch ({switch_after:?}) must come after the start and before the served certificate expires ({:?})",
                 usable_for()
             ));
         }
-        Ok(Self {
-            mint_next_after,
-            switch_after,
-        })
+        Ok(Self { switch_after })
+    }
+
+    /// When the successor of a certificate starting at `current_starts` starts.
+    pub fn successor_starts(&self, current_starts: u64) -> u64 {
+        current_starts + self.switch_after.as_secs()
     }
 }
 
 /// What the driver does next.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Step {
-    /// No usable certificate to serve: mint one and serve it at once. Pages need a new link.
+    /// No usable certificate to serve: mint one starting now and serve it. Pages need a new link.
     MintFresh,
-    /// Mint the successor and announce its hash beside the served one.
+    /// Mint the successor, starting at the current one's switch, and announce its hash.
     MintNext,
-    /// Serve the successor; it becomes current and there is no next until the next mint.
+    /// Serve the successor; a new successor is minted next.
     Switch,
     /// Nothing to do for this long.
     Wait(Duration),
 }
 
-/// Age of a certificate minted at `minted_unix` at `now_unix`; `None` if minted in the future,
-/// which a clock moved backwards produces, and which is treated as unusable.
-fn age(now_unix: u64, minted_unix: u64) -> Option<Duration> {
-    now_unix.checked_sub(minted_unix).map(Duration::from_secs)
+/// Within its validity at `now`: from `BACKDATE` before its start until it expires. A start far
+/// in the future (the clock moved backwards) is not servable.
+fn servable(now: u64, starts: u64) -> bool {
+    now + BACKDATE.as_secs() >= starts && now < starts + usable_for().as_secs()
 }
 
-fn usable(now_unix: u64, minted_unix: Option<u64>) -> Option<Duration> {
-    age(now_unix, minted_unix?).filter(|a| *a < usable_for())
+fn expired(now: u64, starts: u64) -> bool {
+    now >= starts + usable_for().as_secs()
 }
 
-/// The step for the certificates minted at `current` and `next` (Unix seconds), at `now`.
-pub fn next_step(
-    schedule: &Schedule,
-    now_unix: u64,
-    current: Option<u64>,
-    next: Option<u64>,
-) -> Step {
-    let next_usable = usable(now_unix, next).is_some();
-    let Some(current_age) = usable(now_unix, current) else {
-        return if next_usable {
+/// The step for the certificates starting at `current` and `next` (Unix seconds), at `now`.
+pub fn next_step(schedule: &Schedule, now: u64, current: Option<u64>, next: Option<u64>) -> Step {
+    let next_servable = next.is_some_and(|n| servable(now, n));
+    let Some(current) = current.filter(|c| servable(now, *c)) else {
+        return if next_servable {
             Step::Switch
         } else {
             Step::MintFresh
         };
     };
-    if next.is_some() && !next_usable {
-        // A successor that cannot be served is replaced, not switched to.
+    let Some(next) = next.filter(|n| !expired(now, *n)) else {
         return Step::MintNext;
-    }
-    if current_age >= schedule.switch_after {
-        return if next_usable {
-            Step::Switch
-        } else {
-            Step::MintNext
-        };
-    }
-    if !next_usable && current_age >= schedule.mint_next_after {
-        return Step::MintNext;
-    }
-    let due = if next_usable {
-        schedule.switch_after
-    } else {
-        schedule.mint_next_after
     };
-    Step::Wait(due - current_age)
+    let switch_at = schedule.successor_starts(current);
+    if now < switch_at {
+        return Step::Wait(Duration::from_secs(switch_at - now));
+    }
+    if next_servable {
+        Step::Switch
+    } else {
+        // A successor dated later than this switch: wait until its validity starts.
+        Step::Wait(Duration::from_secs(next - BACKDATE.as_secs() - now))
+    }
 }
 
 #[cfg(test)]

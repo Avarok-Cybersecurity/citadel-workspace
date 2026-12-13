@@ -7,6 +7,7 @@
 //!   websockets_guard_tests.rs stays green: "null" can never be listed, so it is still refused
 //!   as unlisted. The arm names the reason; the allowlist is the backstop.)
 //! - `from_a_browser` returning `false` → `a_browser_without_an_origin_is_refused` goes red.
+//! - deleting the native path's `origin.is_some()` refusal → the Origin-on-native test goes red.
 
 use super::*;
 
@@ -184,5 +185,50 @@ fn the_wildcard_still_checks_host() {
     assert_eq!(
         plain(&[("host", "127.0.0.1:23456")], &OriginPolicy::Any),
         Ok(None)
+    );
+}
+
+fn native(pairs: &[(&'static str, &str)]) -> Result<Option<String>, Refusal> {
+    let origins = allow(HOSTED);
+    admit(&request(pairs), Arrival::Native, &origins, &hosts(&origins))
+}
+
+#[test]
+fn a_native_client_without_an_origin_is_admitted_on_the_native_path() {
+    assert_eq!(native(&[("host", "127.0.0.1:23456")]), Ok(None));
+}
+
+#[test]
+fn any_origin_on_the_native_path_is_refused_even_a_listed_one() {
+    for origin in [HOSTED, "https://evil.example", "null"] {
+        assert_eq!(
+            native(&[("host", "127.0.0.1:23456"), ("origin", origin)]),
+            Err(Refusal::OriginOnNativePath),
+            "{origin}"
+        );
+    }
+}
+
+#[test]
+fn the_native_path_keeps_the_host_check() {
+    assert_eq!(
+        native(&[("host", "evil.example:23456")]),
+        Err(Refusal::HostNotThisListener)
+    );
+    assert_eq!(
+        native(&[("host", "local.avarok.net:23456")]),
+        Err(Refusal::HostNotThisListener)
+    );
+    assert_eq!(
+        native(&[("host", "localhost:5291")]),
+        Err(Refusal::HostNotThisListener)
+    );
+}
+
+#[test]
+fn a_browser_on_the_native_path_without_an_origin_is_refused() {
+    assert_eq!(
+        native(&[("host", "127.0.0.1:23456"), ("sec-fetch-mode", "websocket")]),
+        Err(Refusal::BrowserWithoutOrigin)
     );
 }

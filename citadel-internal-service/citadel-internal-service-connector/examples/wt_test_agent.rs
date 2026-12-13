@@ -3,7 +3,7 @@
 //! with overlap without waiting a week. Production code throughout; only the schedule differs,
 //! and it is passed in, as `PRODUCTION` is by the agent.
 //!
-//!   wt_test_agent <port> <allowed origin> <mint next after s> <switch after s>
+//!   wt_test_agent <port> <allowed origin> <switch after s>
 //!
 //! Prints one JSON line per served set: {"link":"<port>.<hash>","hashes":[...]}.
 use citadel_internal_service_connector::io_interface::origin_policy::OriginPolicy;
@@ -22,16 +22,10 @@ use std::time::Duration;
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let args: Vec<String> = std::env::args().collect();
-    let [_, port, origin, mint, switch] = args.as_slice() else {
-        return Err(
-            "usage: wt_test_agent <port> <allowed origin> <mint next after s> <switch after s>"
-                .into(),
-        );
+    let [_, port, origin, switch] = args.as_slice() else {
+        return Err("usage: wt_test_agent <port> <allowed origin> <switch after s>".into());
     };
-    let schedule = Schedule::new(
-        Duration::from_secs(mint.parse()?),
-        Duration::from_secs(switch.parse()?),
-    )?;
+    let schedule = Schedule::new(Duration::from_secs(switch.parse()?))?;
     let port: u16 = port.parse()?;
     let (driver, certs) = CertDriver::start(
         Arc::new(MemoryCertStore::default()),

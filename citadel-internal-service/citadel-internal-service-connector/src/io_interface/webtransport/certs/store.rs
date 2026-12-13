@@ -41,7 +41,7 @@ pub struct FsCertStore {
     dir: PathBuf,
 }
 
-const MINTED: &str = "# minted-unix: ";
+const STARTS: &str = "# starts-unix: ";
 
 /// The file the menu-bar link is written to, inside the store's directory.
 pub const LINK_FILE: &str = "link";
@@ -86,8 +86,8 @@ pub fn encode(cert: &StoredCert) -> io::Result<String> {
         .map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e.to_string()))?;
     let key = wtransport::tls::PrivateKey::from_der_pkcs8(cert.key_der.clone());
     Ok(format!(
-        "{MINTED}{}\n{}{}",
-        cert.minted_unix,
+        "{STARTS}{}\n{}{}",
+        cert.starts_unix,
         certificate.to_pem(),
         key.to_secret_pem()
     ))
@@ -95,9 +95,9 @@ pub fn encode(cert: &StoredCert) -> io::Result<String> {
 
 pub fn decode(text: &str) -> io::Result<StoredCert> {
     let invalid = |why: &str| io::Error::new(io::ErrorKind::InvalidData, why.to_string());
-    let minted_unix = text
+    let starts_unix = text
         .lines()
-        .find_map(|l| l.strip_prefix(MINTED))
+        .find_map(|l| l.strip_prefix(STARTS))
         .and_then(|v| v.trim().parse::<u64>().ok())
         .ok_or_else(|| invalid("no mint time"))?;
     let cert_der = rustls_pemfile::certs(&mut text.as_bytes())
@@ -111,7 +111,7 @@ pub fn decode(text: &str) -> io::Result<StoredCert> {
         _ => return Err(invalid("no PKCS#8 private key")),
     };
     Ok(StoredCert {
-        minted_unix,
+        starts_unix,
         cert_der,
         key_der,
     })

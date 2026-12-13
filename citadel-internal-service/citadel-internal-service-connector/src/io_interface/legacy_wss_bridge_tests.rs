@@ -22,10 +22,10 @@ fn certificate() -> (String, String) {
 async fn bridged_listener(chain: &str, key: &str) -> SocketAddr {
     let bridge =
         LegacyWssBridge::new(chain.as_bytes(), key.as_bytes(), NAME).expect("a usable pair");
-    let mut interface = WebSocketInterface::new_legacy_wss_bridge(
+    let mut interface = WebSocketInterface::new_loopback(
         "127.0.0.1:0".parse().unwrap(),
         OriginPolicy::parse(HOSTED).unwrap(),
-        bridge,
+        Some(bridge),
     )
     .await
     .unwrap();
@@ -78,7 +78,7 @@ async fn dial_plain(bound: SocketAddr) -> bool {
 }
 
 #[tokio::test]
-async fn the_bridge_serves_tls_and_never_plain_ws() {
+async fn the_bridge_serves_tls_and_pages_never_reach_the_plain_side() {
     let (chain, key) = certificate();
     let bound = bridged_listener(&chain, &key).await;
     let authority = format!("{NAME}:{}", bound.port());
@@ -89,7 +89,7 @@ async fn the_bridge_serves_tls_and_never_plain_ws() {
     );
     assert!(
         !dial_plain(bound).await,
-        "plain ws is not part of the design and is refused on the bridged port"
+        "the plain side of the port is the native path, refused to any request with an Origin"
     );
 }
 
@@ -107,13 +107,14 @@ async fn the_bridge_admits_only_its_name() {
     );
 }
 
-/// Without the bridge (after removal, or `--no-tls`), a ClientHello is never served.
+/// Without the bridge (after its removal), a ClientHello is never served.
 #[tokio::test]
 async fn a_listener_without_the_bridge_never_completes_tls() {
     let (chain, _key) = certificate();
-    let mut interface = WebSocketInterface::new(
+    let mut interface = WebSocketInterface::new_loopback(
         "127.0.0.1:0".parse().unwrap(),
         OriginPolicy::parse(HOSTED).unwrap(),
+        None,
     )
     .await
     .unwrap();

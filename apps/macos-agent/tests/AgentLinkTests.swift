@@ -13,6 +13,7 @@ func testAgentLink() {
     let account = URL(string: "https://work.avarok.net?account=alice")!
     check(AgentLink.adding("12345.\(hash)", to: account).absoluteString == "https://work.avarok.net?account=alice#wt=12345.\(hash)", "the query is kept")
     check(AgentLink.adding(nil, to: site) == site, "without a link the site opens as before")
+    check(AgentLink.nativeURL(port: 22345).absoluteString == "ws://127.0.0.1:22345/", "this app's clients use the native path on loopback")
 
     let dir = FileManager.default.temporaryDirectory.appendingPathComponent("agent-link-\(getpid())", isDirectory: true)
     try? FileManager.default.removeItem(at: dir)

@@ -2,8 +2,10 @@
 //! serves (the connector's `BrowserInterface`).
 //!
 //! - Default: WebTransport on UDP `127.0.0.1:<port>` for hosted pages, under a certificate this
-//!   agent mints and rotates (kept in `<data dir>/loopback-wt/`), plus the legacy wss bridge on
-//!   TCP `<bind>` for UIs and agents in the field (legacy_wss_bridge.rs).
+//!   agent mints and rotates (kept in `<data dir>/loopback-wt/`). On TCP `<bind>` (loopback
+//!   only): the native path, plain ws for the menu-bar app that refuses any request carrying an
+//!   Origin, and, on the same port, the legacy wss bridge for UIs and agents in the field
+//!   (legacy_wss_bridge.rs).
 //! - `--no-tls`: plain ws only, for the dev container behind its same-origin proxy, where the
 //!   page is itself on loopback and no WebTransport port is published.
 
@@ -69,14 +71,16 @@ pub(crate) async fn bind(
             driver: None,
         });
     }
-    let bridge = legacy_wss_bridge::bind(bind, origins.clone()).await?;
-    let port = bridge.local_addr()?.port();
+    let tcp =
+        WebSocketInterface::new_loopback(bind, origins.clone(), Some(legacy_wss_bridge::bridge()?))
+            .await?;
+    let port = tcp.local_addr()?.port();
     let (driver, certs) = CertDriver::start(cert_store(backend)?, PRODUCTION, port, now_unix())?;
     let wt = WebTransportInterface::bind(port, origins, certs)?;
     citadel_logging::info!(target: "citadel",
-        "Hosted pages: WebTransport on udp 127.0.0.1:{port}; legacy wss bridge on tcp {bind}");
+        "Hosted pages: WebTransport on udp 127.0.0.1:{port}; native ws and legacy wss bridge on tcp {bind}");
     Ok(BrowserTransports {
-        io: BrowserInterface::new(Some(bridge), Some(wt))?,
+        io: BrowserInterface::new(Some(tcp), Some(wt))?,
         driver: Some(driver),
     })
 }

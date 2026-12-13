@@ -30,6 +30,13 @@ enum AgentLink {
         return parse(text)
     }
 
+    /// Where this app's own clients reach the agent: its native path, plain ws on loopback, which
+    /// the agent refuses to any request carrying an Origin, so no page gets in that way (pages use
+    /// WebTransport with the link above). URLSession sends no Origin on a WebSocket task.
+    static func nativeURL(port: UInt16) -> URL {
+        URL(string: "ws://127.0.0.1:\(port)/")!
+    }
+
     /// `url` with the link as its fragment, or unchanged without one.
     static func adding(_ link: String?, to url: URL) -> URL {
         guard let link, var parts = URLComponents(url: url, resolvingAgainstBaseURL: false) else { return url }

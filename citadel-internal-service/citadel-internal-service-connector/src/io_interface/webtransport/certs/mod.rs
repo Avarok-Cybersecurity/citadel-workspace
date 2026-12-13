@@ -19,11 +19,13 @@ use wtransport::tls::self_signed::time::OffsetDateTime;
 use wtransport::tls::{Certificate, CertificateChain, PrivateKey};
 use wtransport::Identity;
 
-/// One minted certificate and its key, as kept on disk and in memory.
+/// One minted certificate and its key, as kept on disk and in memory. A successor is minted ahead
+/// of time and dated to start at its switch (schedule.rs).
 #[derive(Clone, PartialEq, Eq)]
 pub struct StoredCert {
-    /// When it was minted (Unix seconds); its validity starts `schedule::BACKDATE` earlier.
-    pub minted_unix: u64,
+    /// When it is meant to start being served (Unix seconds); its validity starts
+    /// `schedule::BACKDATE` earlier.
+    pub starts_unix: u64,
     pub cert_der: Vec<u8>,
     /// PKCS#8. Never logged: `Debug` below leaves it out.
     pub key_der: Vec<u8>,
@@ -32,7 +34,7 @@ pub struct StoredCert {
 impl std::fmt::Debug for StoredCert {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("StoredCert")
-            .field("minted_unix", &self.minted_unix)
+            .field("starts_unix", &self.starts_unix)
             .field("hash", &hex(&self.hash()))
             .finish_non_exhaustive()
     }
@@ -47,18 +49,18 @@ pub fn hex(hash: &CertHash) -> String {
 
 impl StoredCert {
     /// Mint a self-signed P-256 certificate for `127.0.0.1`, valid from `BACKDATE` before
-    /// `minted_unix` for `VALIDITY`.
-    pub fn mint(minted_unix: u64) -> Result<Self, String> {
-        let minted = OffsetDateTime::from_unix_timestamp(minted_unix as i64)
-            .map_err(|e| format!("cannot mint at {minted_unix}: {e}"))?;
-        let not_before = minted - duration(schedule::BACKDATE);
+    /// `starts_unix` for `VALIDITY`. `starts_unix` may be in the future: a successor's is.
+    pub fn mint(starts_unix: u64) -> Result<Self, String> {
+        let starts = OffsetDateTime::from_unix_timestamp(starts_unix as i64)
+            .map_err(|e| format!("cannot mint a certificate starting at {starts_unix}: {e}"))?;
+        let not_before = starts - duration(schedule::BACKDATE);
         let identity = Identity::self_signed_builder()
             .subject_alt_names(["127.0.0.1"])
             .validity_period(not_before, not_before + duration(schedule::VALIDITY))
             .build()
             .map_err(|e| format!("cannot mint the loopback certificate: {e}"))?;
         Ok(Self {
-            minted_unix,
+            starts_unix,
             cert_der: identity.certificate_chain().as_slice()[0].der().to_vec(),
             key_der: identity.private_key().secret_der().to_vec(),
         })
@@ -84,19 +86,17 @@ fn duration(d: Duration) -> wtransport::tls::self_signed::time::Duration {
     wtransport::tls::self_signed::time::Duration::seconds(d.as_secs() as i64)
 }
 
-/// What the listener serves and what every live page is told: the served certificate, and the
-/// successor's hash once it has been minted.
+/// What the listener serves and what every live page is told: the served certificate and its
+/// successor's hash. There is always a successor (schedule.rs).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ServedCerts {
     pub served: StoredCert,
-    pub next: Option<CertHash>,
+    pub next: CertHash,
 }
 
 impl ServedCerts {
     /// Served first, then next: the order the announcement carries.
     pub fn hashes(&self) -> Vec<CertHash> {
-        std::iter::once(self.served.hash())
-            .chain(self.next)
-            .collect()
+        vec![self.served.hash(), self.next]
     }
 }

@@ -25,7 +25,7 @@ async fn both_members_reach_the_kernel_with_their_origins() {
     let cert = StoredCert::mint(now_unix()).unwrap();
     let (_tx, rx) = watch::channel(ServedCerts {
         served: cert.clone(),
-        next: None,
+        next: [7; 32],
     });
     let wt = WebTransportInterface::bind(0, origins, rx).unwrap();
     let wt_port = wt.port();

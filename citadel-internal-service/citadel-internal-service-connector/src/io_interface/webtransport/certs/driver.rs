@@ -75,8 +75,8 @@ impl Rotation {
             let step = next_step(
                 &self.schedule,
                 now_unix,
-                self.current.as_ref().map(|c| c.minted_unix),
-                self.next.as_ref().map(|c| c.minted_unix),
+                self.current.as_ref().map(|c| c.starts_unix),
+                self.next.as_ref().map(|c| c.starts_unix),
             );
             match step {
                 Step::Wait(d) => return Ok((d, changed)),
@@ -89,7 +89,11 @@ impl Rotation {
                     log::warn!(target: "citadel", "minted a fresh loopback certificate; pages need a new link from the menu bar");
                 }
                 Step::MintNext => {
-                    let next = mint(now_unix)?;
+                    let current = self
+                        .current
+                        .as_ref()
+                        .expect("the schedule mints a successor only to a current");
+                    let next = mint(self.schedule.successor_starts(current.starts_unix))?;
                     self.store.save(Slot::Next, &next)?;
                     self.next = Some(next);
                     log::info!(target: "citadel", "minted the next loopback certificate; announcing it to open pages");
@@ -102,19 +106,18 @@ impl Rotation {
                     self.store.save(Slot::Current, &promoted)?;
                     self.store.clear(Slot::Next)?;
                     self.current = Some(promoted);
-                    log::info!(target: "citadel", "switched to the next loopback certificate");
+                    log::info!(target: "citadel", "switched to the next loopback certificate; minting its successor");
                 }
             }
             changed = true;
         }
     }
 
-    /// What to serve; `None` only before the first `advance`.
+    /// What to serve; `None` only before the first `advance`, which always leaves both slots full.
     pub fn served(&self) -> Option<ServedCerts> {
-        let served = self.current.clone()?;
         Some(ServedCerts {
-            served,
-            next: self.next.as_ref().map(StoredCert::hash),
+            served: self.current.clone()?,
+            next: self.next.as_ref()?.hash(),
         })
     }
 }

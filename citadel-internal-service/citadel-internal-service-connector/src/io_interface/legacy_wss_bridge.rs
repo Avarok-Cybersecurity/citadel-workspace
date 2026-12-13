@@ -5,8 +5,9 @@
 //! `wss://local.avarok.net:<port>` on TCP, under the certificate whose key ships in every agent
 //! binary and which anyone can therefore have revoked. Until they have updated, the agent keeps
 //! answering that address: TLS only, Host pinned to the certificate's name
-//! (handshake_guard.rs, `Arrival::Bridge`), the same frames as ever. Plain ws is NOT served on
-//! this port; the only plain listener is `--no-tls`, the dev container behind its proxy.
+//! (handshake_guard.rs, `Arrival::Bridge`), the same frames as ever. It shares the port with the
+//! native path (plain ws for the menu-bar app, refused to any request with an Origin): a
+//! connection whose first byte is a TLS handshake record is the bridge's.
 //!
 //! Removal plan (one commit; the PR notes carry the full list):
 //! - this file and its tests; `Arrival::Bridge` and the bridge Host arm in handshake_guard.rs;
@@ -20,6 +21,9 @@ use citadel_io::tokio::net::TcpStream;
 use std::io;
 use std::sync::Arc;
 use tokio_rustls::{rustls, server::TlsStream, TlsAcceptor};
+
+/// The first byte of a TLS record carrying a handshake message (a ClientHello).
+pub const TLS_HANDSHAKE_RECORD: u8 = 0x16;
 
 /// The certificate the bridge presents, and the one name it answers for.
 #[derive(Clone)]
@@ -39,6 +43,12 @@ impl LegacyWssBridge {
 
     pub fn name(&self) -> &str {
         &self.name
+    }
+
+    /// Whether the connection opens with a TLS ClientHello; peeks, so nothing is consumed.
+    pub async fn opens_with_tls(stream: &TcpStream) -> io::Result<bool> {
+        let mut first = [0u8; 1];
+        Ok(stream.peek(&mut first).await? == 1 && first[0] == TLS_HANDSHAKE_RECORD)
     }
 
     pub async fn accept(&self, stream: TcpStream) -> io::Result<TlsStream<TcpStream>> {
