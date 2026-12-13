@@ -28,6 +28,9 @@ mod behind;
 #[path = "fanout_stored.rs"]
 pub(crate) mod stored;
 
+#[path = "fanout_shed.rs"]
+mod shed;
+
 impl<M, B, L, N> ILM<M, B, L, N>
 where
     M: MessageMetadata + Clone + Send + Sync + Serialize + for<'de> Deserialize<'de> + 'static,
