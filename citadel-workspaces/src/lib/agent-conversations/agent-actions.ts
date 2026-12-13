@@ -49,9 +49,9 @@ function answered(message: P2PMessage | null, what: string): P2PMessage {
 
 /**
  * Send `content`. `onOptimisticAppend` fires when the agent announces the
- * stored, pending message -- the moment it is on screen and retryable -- which
- * is before the send's own answer. A failure before that keeps the composer's
- * text, as in the browser path.
+ * stored, pending message, which is before the send's own answer. The window
+ * drew its own bubble at Send; `options.requestId` names it, so the stored copy
+ * settles that bubble (lib/chat/transport/peer-local-sends).
  */
 export async function sendThroughAgent(
   deps: AgentActionDeps,
@@ -72,7 +72,8 @@ export async function sendThroughAgent(
     // Named only when there is one: only an agent that makes cards is ever sent one.
     ...(options?.linkCard ? { link_preview: wireCard(options.linkCard) } : {}),
   };
-  const requestId: string = crypto.randomUUID();
+  // The caller's when it shows the message before the agent stores it (peer-local-sends).
+  const requestId: string = options?.requestId ?? crypto.randomUUID();
   let appended: boolean = false;
   let stop: () => void = (): void => undefined;
   const shown = (): void => {

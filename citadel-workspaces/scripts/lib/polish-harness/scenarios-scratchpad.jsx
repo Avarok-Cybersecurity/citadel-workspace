@@ -16,6 +16,7 @@ import { createScratchpadTransport, scratchpadGate } from '@/lib/chat/transport/
 import { scratchpadBlobs } from '@/lib/scratchpad/scratchpad-blobs';
 import { sha256Hex } from '@/lib/chat/attachments/attachment-wire';
 import { readBrowserFile } from '@/lib/chat/transport/node-chat-io';
+import { browserLocalSendIds } from '@/lib/chat/transport/browser-local-send-ids';
 
 const ME = 5n;
 const NOON = new Date().setHours(12, 0, 0, 0);
@@ -61,7 +62,7 @@ function Scratchpad({ notes, asks = NO_ASKS }) {
   const transport = useMemo(() => createScratchpadTransport({
     messenger: harnessMessenger(notes), self: { cid: ME, username: 'me', displayName: 'Me' },
     opening: { opener: async () => { throw new Error('the harness opens no documents'); } },
-    blobs: scratchpadBlobs(ME, nowhere, sha256Hex), readFile: readBrowserFile, sendGate: scratchpadGate(ME), recent: harnessRecentStore, tabMemory: harnessTabMemory,
+    blobs: scratchpadBlobs(ME, nowhere, sha256Hex), readFile: readBrowserFile, sendGate: scratchpadGate(ME), recent: harnessRecentStore, tabMemory: harnessTabMemory, local: browserLocalSendIds,
   }), [notes]);
   return (
     <div style={{ height: '100vh' }} className="bg-background">

@@ -97,7 +97,8 @@ export function groupHistory({ self, log, pages, pending, receipts, markRead, fo
       case 'new_message': {
         if (event.message === undefined) return;
         const message: ChatMessage = stampOne(event.message, stampsOf());
-        const localId: string | null = message.author.own && pending !== null ? pending.settle(event.message) : null;
+        // A copy whose id the sender minted (a peer group's) settles by it; a server-minted one by what it says.
+        const localId: string | null = message.author.own && pending !== null ? pending.settleById(event.message.id) ?? pending.settle(event.message) : null;
         emit(localId !== null ? { kind: 'replaced', localId, message } : { kind: 'arrived', message, incoming: !message.author.own });
         return;
       }

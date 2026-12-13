@@ -15,6 +15,7 @@ import { chatSelf } from '@/lib/tab-identity';
 import type { ChatSelf, ChatTransport } from '@/lib/chat/transport/chat-transport';
 import type { ValueStore } from '@/lib/value-store';
 import type { ConversationPlace } from '@/lib/citadel-apps/placement';
+import { browserLocalSendIds } from '@/lib/chat/transport/browser-local-send-ids';
 
 interface PeerGroupChatProps {
   groupId: string;
@@ -35,7 +36,7 @@ export function PeerGroupChat({ groupId, groupName, readerId, readerName, reader
     [readerId, readerName, readerCid],
   );
   const transport: ChatTransport = useMemo((): ChatTransport => createPeerGroupTransport({
-    groupId, groupName, self, sendGate, io: peerGroupChatIO(groupId), clock: browserClock,
+    groupId, groupName, self, sendGate, io: peerGroupChatIO(groupId), clock: browserClock, ...browserLocalSendIds,
   }), [groupId, groupName, self, sendGate]);
   return <ChatPane transport={transport} pause={null} header={(): null => null} titleBarNote={null} apps={apps} />;
 }

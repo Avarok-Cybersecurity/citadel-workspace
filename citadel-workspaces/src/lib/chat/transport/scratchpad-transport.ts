@@ -22,8 +22,8 @@ import type { ScratchpadBlobs } from '@/lib/scratchpad/scratchpad-blobs';
 import { SCRATCHPAD_DOCUMENTS, SCRATCHPAD_FILES, SCRATCHPAD_LINE, SCRATCHPAD_TITLE } from '@/lib/scratchpad/self-conversation';
 import { agentLinkPreviews } from '@/lib/agent-conversations/link-previews';
 import { chatFeatures } from './features';
-import { peerHistory } from './peer-history';
-import { peerSend } from './peer-transport';
+import { peerConversation, type LocalSendIds } from './peer-transport';
+import type { PeerLocalSends } from './peer-local-sends';
 import type { ChatMessage, ChatSelf, ChatTransport, DocumentInvitation, DocumentPort, FileOpening, FilePort, FileSendReceipt, HistoryEvent, HistoryPage, HistoryPort } from './chat-transport';
 
 const NO_OFFERS: string = 'A scratchpad file is kept on this device, so there is no offer to answer.';
@@ -112,17 +112,19 @@ export interface ScratchpadTransportParams {
   readonly recent: RecentStore;
   /** Where this account's open tabs are kept on this device. */
   readonly tabMemory: TabMemoryStore;
+  readonly local: LocalSendIds;
 }
 
-export function createScratchpadTransport({ messenger, self, opening, blobs, readFile, sendGate, recent, tabMemory }: ScratchpadTransportParams): ChatTransport {
+export function createScratchpadTransport({ messenger, self, opening, blobs, readFile, sendGate, recent, tabMemory, local }: ScratchpadTransportParams): ChatTransport {
   const own: ChatPeer = { cid: self.cid, name: SCRATCHPAD_TITLE, username: self.username };
+  const conversation: PeerLocalSends = peerConversation(messenger, own, self, local);
   const write: WriteNote = async (content: string, file: SharedFile): Promise<void> => {
     await messenger.sendMessage(self.cid, content, {
       messageType: 'text', attachments: [{ file_id: file.id, file_name: file.name, file_size: file.size, file_type: file.mime }],
     });
   };
   const ports: Pick<ChatTransport, 'send' | 'status' | 'files' | 'documents' | 'settings'> = {
-    send: peerSend(messenger, own),
+    send: conversation.send,
     status: null,
     files: notesFiles(blobs, readFile, write),
     documents: notesDocuments(messenger, own, opening),
@@ -140,7 +142,7 @@ export function createScratchpadTransport({ messenger, self, opening, blobs, rea
       markdown: true, readReceipts: false, securityLevel: false, retention: false, optimistic: true, namesSenders: false, deliveryTicks: false,
     }),
     sendGate,
-    history: notesHistory(peerHistory(messenger, own, self)),
+    history: notesHistory(conversation.history),
     ...ports,
     previews: agentLinkPreviews(self.cid),
     // One reader at the other end, if any: the bubble's own tick says what they have seen.

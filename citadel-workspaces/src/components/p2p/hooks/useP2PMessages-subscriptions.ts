@@ -14,6 +14,7 @@ import { debugLog } from '@/lib/debug-config';
 import { retained } from '@/lib/p2p/retention';
 import type { MissingHistory } from '@/lib/chat/transport/missing-history';
 import type { ChatMessage, ChatTransport, HistoryEvent, StatusChange } from '@/lib/chat/transport/chat-transport';
+import { appended, replaced } from '@/lib/chat/transport/reconcile-list';
 
 export interface ConversationSubscriptionParams {
   transport: ChatTransport;
@@ -31,19 +32,7 @@ export interface ConversationSubscriptionParams {
   setIsRegistered: Dispatch<SetStateAction<boolean>>;
 }
 
-const appended = (prev: ChatMessage[], message: ChatMessage): ChatMessage[] =>
-  prev.some((m: ChatMessage): boolean => m.id === message.id) ? prev : [...prev, message].sort((a, b) => a.timestamp - b.timestamp);
-
 const holds = (prev: readonly ChatMessage[], id: string): boolean => prev.some((m: ChatMessage): boolean => m.id === id);
-
-/** The local copy becomes the transport's; if the transport's copy is already shown, the local one goes. */
-const replaced = (prev: ChatMessage[], localId: string, message: ChatMessage): ChatMessage[] => {
-  if (!prev.some((m: ChatMessage): boolean => m.id === localId)) return appended(prev, message);
-  const shown: boolean = prev.some((m: ChatMessage): boolean => m.id === message.id);
-  return shown
-    ? prev.filter((m: ChatMessage): boolean => m.id !== localId)
-    : prev.map((m: ChatMessage): ChatMessage => (m.id === localId ? message : m));
-};
 
 /** Wires every conversation-scoped listener; returns one combined unsubscribe. */
 export function subscribeToConversationEvents({
