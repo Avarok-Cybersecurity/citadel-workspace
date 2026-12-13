@@ -32,10 +32,13 @@ export const isWebSocketUpgrade = (request) => (request.headers.get("upgrade") ?
  * A browser always names the opening page in `Origin` (`null` for a sandboxed or opaque one); a
  * native client (the agent, the CLI) names none and is accepted. The UI's origins are the
  * deployment's ALLOWED_ORIGINS, the same list the control API trusts (readJson), compared exactly.
+ * The workspace's own host is accepted too, exactly and over https only: it serves the pq-oauth
+ * consent pop-up (ui.mjs), whose in-page agent dials this socket. Another tenant's host is not.
  */
 export function socketOriginRefused(request, cfg) {
   const origin = request.headers.get("origin");
   if (origin === null || cfg.allowedOrigins.includes(origin)) return null;
+  if (origin === `https://${new URL(request.url).host}`) return null;
   return refuse("cross-origin", "a workspace accepts sockets from its own site only", 403);
 }
 
