@@ -108,9 +108,9 @@ for e in "${engines[@]}"; do
 done
 # The handovers again with the page reaching the installed agent over WebTransport alone, by its
 # menu-bar link, as a hosted page does (page-installed.js): browser to agent and back, agent to
-# browser, and the files. In every engine given that has WebTransport (wt-engine.mjs); Chromium must.
+# browser, and the files. In every engine that opens a pinned session to the agent (wt-engine.mjs); Chromium must.
 for e in "${engines[@]}"; do
-    node wt-engine.mjs "$origin" "$e" > "$out/wt-engine-$e.log" 2>&1; has=$?
+    timeout "$step_s" node wt-engine.mjs "$origin" "$e" "$bin/e2e_agent" "$agent_port" "$out/wt-engine-$e-agent" > "$out/wt-engine-$e.log" 2>&1; has=$?
     if [ "$has" -eq 3 ] && [ "$e" != chromium ]; then echo "SKIP *-wt-$e: $e has no WebTransport"; continue; fi
     [ "$has" -eq 0 ] || { echo "FAIL wt-engine-$e (rc $has):"; sed 's/^/    /' "$out/wt-engine-$e.log"; failed+=("wt-engine-$e"); continue; }
     d=$out/handover-wt-$e
