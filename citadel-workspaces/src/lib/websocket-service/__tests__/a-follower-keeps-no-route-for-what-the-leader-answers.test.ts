@@ -12,7 +12,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 vi.mock('@/lib/multi-instance/instance-manager', async (importOriginal: () => Promise<typeof import('@/lib/multi-instance/instance-manager')>) => {
-  const { instanceManagerWith } = await import('@/test/instance-manager-double');
+  const { instanceManagerWith }: typeof import('@/test/instance-manager-double') = await import('@/test/instance-manager-double');
   const real: typeof import('@/lib/multi-instance/instance-manager') = await importOriginal();
   return { ...real, instanceManager: instanceManagerWith(real.instanceManager, {
     isLeader: false, instanceId: 'follower-tab', leaderId: 'leader-tab',
@@ -25,13 +25,14 @@ import type { AckResult } from '@/lib/multi-instance/outbound-queue-types';
 import { WorkspaceOperations } from '@/lib/websocket/workspace-operations';
 import { askLeaderForCapabilities } from '../module-init';
 import { sendRequest } from '../send-request';
+import { GROUP_HOLD } from '@/lib/multi-instance/group-holds';
 import { transportReadiness } from '@/lib/mobile-onboarding/transport-readiness';
 import type { WebSocketServiceCore } from '../core';
 
 const service: WebSocketServiceCore = { init: async (): Promise<void> => {}, client: null } as unknown as WebSocketServiceCore;
 const workspace: WorkspaceOperations = new WorkspaceOperations({
   init: async (): Promise<void> => {},
-  getClient: () => { throw new Error('a follower has no client of its own'); },
+  getClient: (): never => { throw new Error('a follower has no client of its own'); },
   enqueue: async (): Promise<void> => { throw new Error('a follower does not queue on a client'); },
 });
 
@@ -47,6 +48,13 @@ describe('the routes a follower keeps', () => {
     await askLeaderForCapabilities();
     expect(instanceChannel.sendToLeader).toHaveBeenCalledTimes(2);
     expect(instanceInboundRouter.pendingKinds(), 'routes kept for answers that never come under their id').toEqual(before);
+  });
+
+  it('keeps none for a group hold, which the leader keeps and acks', async () => {
+    const before: ReadonlyMap<string, number> = instanceInboundRouter.pendingKinds();
+    await sendRequest(service, { [GROUP_HOLD]: { cid: 7n, group_key: { cid: 5n, mgid: 9n } } });
+    expect(instanceChannel.sendToLeader).toHaveBeenLastCalledWith({ [GROUP_HOLD]: { cid: 7n, group_key: { cid: 5n, mgid: 9n } } }, expect.any(String));
+    expect(instanceInboundRouter.pendingKinds(), 'a route kept for a hold no agent answer will claim').toEqual(before);
   });
 
   it('keeps one for a GetSessions, whose answer comes back under its id', async () => {
