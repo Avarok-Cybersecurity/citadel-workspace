@@ -15,16 +15,21 @@ export interface AttemptEndpoint {
   open(query: string): Promise<AttemptAnswer>;
 }
 
-/** What the person typed: a password, or a passkey (the agent then asks for a touch). */
+/**
+ * What the person typed: a password, or a passkey (the agent then asks for a touch), and this
+ * attempt's human-check token: null when the workspace asks for none (useAdmissionGate `take`).
+ */
 export interface ConsentCredentials {
   readonly username: string;
   readonly password: string | null;
   readonly passkey: boolean;
+  readonly admissionToken: string | null;
 }
 
+/** A refusal is the error the sign-in forms act on (lib/connection/connect-refusal.ts). */
 export type SignInAnswer =
   | { readonly ok: true }
-  | { readonly ok: false; readonly message: string };
+  | { readonly ok: false; readonly error: Error };
 
 /**
  * The pop-up's own agent and its one connection. `signIn` always authenticates with credentials

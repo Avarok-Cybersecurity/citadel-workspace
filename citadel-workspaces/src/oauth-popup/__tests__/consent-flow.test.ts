@@ -4,6 +4,7 @@
  * test is the real ConsentFlow, consent-state and PopupChannel. The kernel's own checks (the
  * attempt-before-connection rule, the subset rule) are proved in the kernel's tests.
  */
+import { AdmissionRefusal } from '@/lib/admission/refusal';
 import { describe, expect, it } from 'vitest';
 import type { AttemptAnswer, ConsentCredentials, SignInAnswer } from '../consent-backend';
 import { ConsentFlow, LOCAL_REASONS } from '../consent-flow';
@@ -13,7 +14,7 @@ import { POPUP_ACK } from '../popup-messages';
 import type { ExternalAppsRequest, ExternalAppsResponse } from '../wire-types';
 import { APP_ORIGIN, ISSUER, QUERY_SEARCH, REDIRECT, STATE, WEB_MESSAGE_SEARCH, consentView } from './consent-fixtures';
 
-const CREDS: ConsentCredentials = { username: 'ana.ruiz', password: 'correct horse', passkey: false };
+const CREDS: ConsentCredentials = { username: 'ana.ruiz', password: 'correct horse', passkey: false, admissionToken: null };
 
 interface World {
   readonly log: string[];
@@ -137,14 +138,22 @@ describe('the consent pop-up', () => {
 
   it('stays on sign-in after a failed sign-in, and the next try opens a new attempt', async () => {
     const w = world(QUERY_SEARCH);
-    w.signIn = { ok: false, message: 'Wrong password' };
+    w.signIn = { ok: false, error: new Error('Wrong password') };
     await w.flow.signIn(CREDS);
-    expect(w.flow.current).toEqual({ step: 'sign-in', busy: false, error: 'Wrong password' });
+    expect(w.flow.current).toEqual({ step: 'sign-in', busy: false, error: { message: 'Wrong password', admission: null } });
     expect(w.asked).toEqual([]);
     w.signIn = { ok: true };
     w.answers = [{ Described: { view: consentView({ redirect_uri: REDIRECT }) } }];
     await w.flow.signIn(CREDS);
     expect(w.log.filter((e: string) => e.startsWith('attempt'))).toHaveLength(2);
+  });
+
+  it('keeps an admission refusal for the human check, apart from the words', async () => {
+    const w = world(QUERY_SEARCH);
+    const refusal: AdmissionRefusal = new AdmissionRefusal('admission_required', 'check first', { siteKey: '1x00000000000000000000AA', identity: 'acme' });
+    w.signIn = { ok: false, error: refusal };
+    await w.flow.signIn(CREDS);
+    expect(w.flow.current).toEqual({ step: 'sign-in', busy: false, error: { message: 'check first', admission: refusal } });
   });
 
   it('ignores a second Allow while the first is in flight', async () => {

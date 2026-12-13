@@ -60,15 +60,15 @@ export function consentAgentSession(serverAddress: string): ConsentSession {
 
   return {
     async signIn(credentials: ConsentCredentials): Promise<SignInAnswer> {
-      if (cid !== null) return { ok: false, message: 'This window is already signed in; reload it to start again.' };
+      if (cid !== null) return { ok: false, error: new Error('This window is already signed in; reload it to start again.') };
       const c: WorkspaceClient = await opened();
       const requestId: string = crypto.randomUUID();
       const stopAnswering: () => void = credentials.passkey ? answerChallengesFor(requestId, send) : (): void => undefined;
       try {
-        const outcome: Promise<ConnectOutcome> = c.nextResponse((m: InternalServiceResponse) => connectOutcomeOf(m, requestId), CONSENT_CONNECT_TIMEOUT_MS);
+        const outcome: Promise<ConnectOutcome> = c.nextResponse((m: InternalServiceResponse) => connectOutcomeOf(m, requestId, credentials.username.trim()), CONSENT_CONNECT_TIMEOUT_MS);
         await c.sendDirectToInternalService(consentConnect(requestId, serverAddress, credentials) as InternalServiceRequest);
         const answer: ConnectOutcome = await outcome;
-        if (!answer.ok) return { ok: false, message: answer.message };
+        if (!answer.ok) return { ok: false, error: answer.error };
         cid = answer.cid;
         return { ok: true };
       } finally {

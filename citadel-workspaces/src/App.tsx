@@ -1,6 +1,5 @@
 import { lazy, Suspense, useSyncExternalStore, type LazyExoticComponent } from "react";
-import { ThemeProvider } from "next-themes";
-import { DEFAULT_COLOR_MODE } from "@/lib/first-paint-defaults";
+import { AppThemeProvider } from "@/components/theme/AppThemeProvider";
 import { ConfirmDialogProvider } from "@/components/shared/confirm-dialog";
 import { PromptDialogProvider } from "@/components/shared/prompt-dialog";
 import { Toaster as Sonner } from "@/components/ui/sonner";
@@ -56,21 +55,10 @@ const App: () => JSX.Element = (): JSX.Element => {
       {/*
         next-themes was already a dependency and ui/sonner.tsx already called
         useTheme() — with no provider mounted, so it always read "system" and
-        toasts could render light inside a permanently-dark app.
-
-        defaultTheme="dark" keeps the product looking exactly as it does today;
-        the difference is that light is now reachable rather than theoretical.
-        `attribute="class"` matches tailwind.config's darkMode: ["class"], and
-        disableTransitionOnChange stops every transition on the page firing at
-        once when the class flips.
+        toasts could render light inside a permanently-dark app. Its settings
+        live in AppThemeProvider, which the consent pop-up mounts too.
       */}
-      <ThemeProvider
-        attribute="class"
-        defaultTheme={DEFAULT_COLOR_MODE}
-        enableSystem
-        disableTransitionOnChange
-        storageKey="citadel:theme"
-      >
+      <AppThemeProvider>
       <QueryClientProvider client={queryClient}>
         <TooltipProvider>
         {/* Inside TooltipProvider so the dialog it renders sits in the same
@@ -118,7 +106,7 @@ const App: () => JSX.Element = (): JSX.Element => {
         </ConfirmDialogProvider>
         </TooltipProvider>
       </QueryClientProvider>
-      </ThemeProvider>
+      </AppThemeProvider>
     </AppErrorBoundary>
   );
 };

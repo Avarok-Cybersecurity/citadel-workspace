@@ -2,13 +2,24 @@
  * The consent pop-up's screens as a pure state machine: sign in → allow → done, or a refusal.
  * consent-flow.ts feeds it what the backend answers; the React screens only render it.
  */
+import { isAdmissionRefusal, type AdmissionRefusal } from '@/lib/admission/refusal';
 import type { ConsentView, ExternalGrant } from './wire-types';
 import type { ConsentOutcome } from './popup-messages';
+
+/** Why a sign-in failed; an admission refusal is answered on the human check, not as an error. */
+export interface SignInFailure {
+  readonly message: string;
+  readonly admission: AdmissionRefusal | null;
+}
+
+export function signInFailureOf(error: unknown): SignInFailure {
+  return { message: error instanceof Error ? error.message : String(error), admission: isAdmissionRefusal(error) ? error : null };
+}
 
 export type ConsentScreen =
   /** web_message: waiting for the app's ack. Nothing is asked of the person before it. */
   | { readonly step: 'proving' }
-  | { readonly step: 'sign-in'; readonly busy: boolean; readonly error: string | null }
+  | { readonly step: 'sign-in'; readonly busy: boolean; readonly error: SignInFailure | null }
   | { readonly step: 'consent'; readonly view: ConsentView; readonly chosen: ReadonlySet<ExternalGrant>; readonly busy: boolean }
   | { readonly step: 'done'; readonly outcome: ConsentOutcome; readonly appName: string }
   | { readonly step: 'refused'; readonly reason: string; readonly detail: string };
@@ -16,7 +27,7 @@ export type ConsentScreen =
 export type ConsentEvent =
   | { readonly kind: 'proved' }
   | { readonly kind: 'submitted' }
-  | { readonly kind: 'sign-in-failed'; readonly message: string }
+  | { readonly kind: 'sign-in-failed'; readonly failure: SignInFailure }
   | { readonly kind: 'described'; readonly view: ConsentView }
   | { readonly kind: 'toggled'; readonly grant: ExternalGrant }
   | { readonly kind: 'deciding' }
@@ -51,7 +62,7 @@ export function nextScreen(screen: ConsentScreen, event: ConsentEvent): ConsentS
     case 'submitted':
       return screen.step === 'sign-in' && !screen.busy ? { step: 'sign-in', busy: true, error: null } : unexpected(screen, event);
     case 'sign-in-failed':
-      return screen.step === 'sign-in' ? { step: 'sign-in', busy: false, error: event.message } : unexpected(screen, event);
+      return screen.step === 'sign-in' ? { step: 'sign-in', busy: false, error: event.failure } : unexpected(screen, event);
     case 'described':
       return screen.step === 'sign-in' && screen.busy
         ? { step: 'consent', view: event.view, chosen: switchable(event.view), busy: false }

@@ -8,7 +8,7 @@
 import { env, SELF } from "cloudflare:test";
 import { describe, expect, it } from "vitest";
 import { config } from "../control/http.mjs";
-import { OAuthRateLimit, oauthRoute, OAUTH_RATE_LIMIT, preflight, responseOf, serveOAuth } from "../control/tenant-oauth.mjs";
+import { OAuthRateLimit, oauthRoute, OAUTH_RATE_LIMIT, preflight, responseOf, serveOAuth, unframeable } from "../control/tenant-oauth.mjs";
 import { freeTenant } from "./helpers.mjs";
 
 const CFG = config(env);
@@ -68,6 +68,14 @@ describe("the consent page", () => {
     expect(r.headers.get("content-security-policy")).toBe("frame-ancestors 'none'");
     expect(r.headers.get("x-frame-options")).toBe("DENY");
     expect(r.headers.get("content-type")).toBe("text/html");
+  });
+
+  it("keeps the page's own policy whole", () => {
+    const strict = "default-src 'self'; script-src 'self'; frame-src https://challenges.cloudflare.com";
+    const csp = (h) => unframeable(new Response("p", { headers: h })).headers.get("content-security-policy");
+    expect(csp({ "content-security-policy": strict })).toBe(`${strict}; frame-ancestors 'none'`);
+    const framed = `${strict}; frame-ancestors 'none'`;
+    expect(csp({ "content-security-policy": framed })).toBe(framed);
   });
 
   it("is only ever fetched", async () => {

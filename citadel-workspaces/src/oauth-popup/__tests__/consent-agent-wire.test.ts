@@ -1,15 +1,31 @@
 import { describe, expect, it } from 'vitest';
 import { connectOutcomeOf, consentConnect, consentServerAddress, externalAppsAnswerOf } from '../consent-agent-wire';
 import { answerOf } from '../attempt-endpoint';
+import { AdmissionRefusal } from '@/lib/admission/refusal';
 
 describe('the pop-up agent\'s sign-in keeps nothing', () => {
   it('signs in with credentials on a new connection and asks for no resume credential', () => {
-    const { Connect } = consentConnect('req-1', 'wss://acme.work.avarok.net/', { username: ' ana.ruiz ', password: 'pw', passkey: false });
+    const { Connect } = consentConnect('req-1', 'wss://acme.work.avarok.net/', { username: ' ana.ruiz ', password: 'pw', passkey: false, admissionToken: null });
     expect(Connect.resume_lifetime_s).toBeNull();
     expect(Connect.connect_mode).toEqual({ Standard: { force_login: true } });
     expect(Connect.username).toBe('ana.ruiz');
     expect(Connect.server_address).toBe('wss://acme.work.avarok.net/');
     expect(Connect.password).toEqual(new TextEncoder().encode('pw'));
+    expect(Connect.admission_token).toBeNull();
+  });
+
+  it('carries this attempt\'s human-check token to Connect', () => {
+    const { Connect } = consentConnect('req-1', 'wss://acme.work.avarok.net/', { username: 'ana', password: 'pw', passkey: false, admissionToken: 'tok-1' });
+    expect(Connect.admission_token).toBe('tok-1');
+  });
+
+  it('reads an admission refusal as the main sign-in does, with the check it published', () => {
+    const failure = { ConnectFailure: { cid: 0n, request_id: 'req-1', message: 'check', reason_code: 'admission_required',
+      admission_challenge: { provider: 'turnstile', site_key: '1x00000000000000000000AA', identity: 'acme' } } };
+    const outcome = connectOutcomeOf(failure, 'req-1', 'ana');
+    const error: unknown = outcome !== undefined && !outcome.ok ? outcome.error : null;
+    expect(error).toBeInstanceOf(AdmissionRefusal);
+    expect(error).toMatchObject({ reason: 'admission_required', challenge: { siteKey: '1x00000000000000000000AA', identity: 'acme' } });
   });
 
   it('dials the workspace whose host served the page', () => {
@@ -19,14 +35,14 @@ describe('the pop-up agent\'s sign-in keeps nothing', () => {
 
   it('refuses a sign-in the server granted a resume credential anyway', () => {
     const granted = { ConnectSuccess: { cid: 7n, request_id: 'req-1', resume_valid_until_utc: 1n } };
-    expect(connectOutcomeOf(granted, 'req-1')).toMatchObject({ ok: false });
-    expect(connectOutcomeOf({ ConnectSuccess: { cid: 7n, request_id: 'req-1' } }, 'req-1')).toEqual({ ok: true, cid: 7n });
+    expect(connectOutcomeOf(granted, 'req-1', 'ana')).toMatchObject({ ok: false });
+    expect(connectOutcomeOf({ ConnectSuccess: { cid: 7n, request_id: 'req-1' } }, 'req-1', 'ana')).toEqual({ ok: true, cid: 7n });
   });
 
   it('reads only the answer to its own Connect', () => {
-    expect(connectOutcomeOf({ ConnectSuccess: { cid: 7n, request_id: 'other' } }, 'req-1')).toBeUndefined();
-    expect(connectOutcomeOf({ ConnectFailure: { cid: 0n, request_id: 'req-1', message: 'bad password' } }, 'req-1')).toEqual({ ok: false, message: 'bad password' });
-    expect(connectOutcomeOf({ SessionAlreadyActive: { request_id: 'req-1' } }, 'req-1')).toMatchObject({ ok: false });
+    expect(connectOutcomeOf({ ConnectSuccess: { cid: 7n, request_id: 'other' } }, 'req-1', 'ana')).toBeUndefined();
+    expect(connectOutcomeOf({ ConnectFailure: { cid: 0n, request_id: 'req-1', message: 'bad password' } }, 'req-1', 'ana')).toEqual({ ok: false, error: new Error('bad password') });
+    expect(connectOutcomeOf({ SessionAlreadyActive: { request_id: 'req-1' } }, 'req-1', 'ana')).toMatchObject({ ok: false });
   });
 
   it('reads ExternalApps answers and workspace errors from a payload', () => {

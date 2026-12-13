@@ -1,10 +1,13 @@
-/** Composition root: discovery wired to this page's control plane and fetch. */
+/**
+ * Composition root: discovery wired to this page's control plane and fetch. The agent's account
+ * list is imported where it is asked for: it brings the app's socket with it, and the consent
+ * pop-up, which asks discovery only, runs none of that.
+ */
 import { readControlPlaneBase } from '@/lib/onboarding/control-plane-config';
 import { hostedWorkspaceSlug } from '@/lib/onboarding/billing-portal';
 import { isTenantHost } from '@/lib/workspace-address';
 import { discoverAdmission, type Admission } from './discovery';
 import { readAccountHosts, readAccountServers, type AccountHost } from './account-servers';
-import { askStoredAccounts } from '@/lib/stored-accounts';
 import { debugLog } from '@/lib/debug-config';
 
 /** `serverAddress` is the workspace the form is for, when the form knows it (registration does). */
@@ -25,6 +28,7 @@ export function browserPageWorkspace(): string | undefined {
  */
 export async function browserAccountServers(): Promise<ReadonlyMap<string, string>> {
   try {
+    const { askStoredAccounts } = await import('@/lib/stored-accounts');
     return await askStoredAccounts(readAccountServers);
   } catch (error: unknown) {
     debugLog('Admission', 'the agent could not say which workspace its accounts are on', error);
@@ -35,6 +39,7 @@ export async function browserAccountServers(): Promise<ReadonlyMap<string, strin
 /** The agent's accounts with their hosts; none when it cannot be asked (nothing is then scoped out). */
 export async function browserAccountHosts(): Promise<AccountHost[]> {
   try {
+    const { askStoredAccounts } = await import('@/lib/stored-accounts');
     return await askStoredAccounts(readAccountHosts);
   } catch (error: unknown) {
     debugLog('Admission', 'the agent could not list its accounts', error);

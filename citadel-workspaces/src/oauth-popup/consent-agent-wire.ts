@@ -2,7 +2,10 @@
  * What the pop-up's agent sends and reads, as pure functions over the agent's wire types: the
  * Connect a consent sign-in makes, and the answers it waits for. consent-agent.ts sends them.
  */
+import type { FailureReason } from 'citadel-workspace-client-ts';
 import type { AgentRequestBody } from '@/types/agent-request';
+import { admissionChallengeOf } from '@/lib/admission/refusal';
+import { connectRefusal } from '@/lib/connection/connect-refusal';
 import { connectFactorFields } from '@/lib/sign-in/factors';
 import { getDefaultSecuritySettings, type SessionSecuritySettings } from '@/lib/security-utils';
 import type { ConsentCredentials } from './consent-backend';
@@ -28,7 +31,7 @@ export function consentConnect(requestId: string, serverAddress: string, credent
       request_id: requestId,
       username: credentials.username.trim(),
       server_address: serverAddress,
-      ...connectFactorFields({ password: credentials.password, securityKey: credentials.passkey, admissionToken: null }),
+      ...connectFactorFields({ password: credentials.password, securityKey: credentials.passkey, admissionToken: credentials.admissionToken }),
       resume_lifetime_s: null,
       connect_mode: { Standard: { force_login: true } },
       udp_mode: 'Disabled',
@@ -46,29 +49,47 @@ export function consentConnect(requestId: string, serverAddress: string, credent
 
 export type ConnectOutcome =
   | { readonly ok: true; readonly cid: bigint }
-  | { readonly ok: false; readonly message: string };
+  | { readonly ok: false; readonly error: Error };
+
+const refused = (message: string): ConnectOutcome => ({ ok: false, error: new Error(message) });
 
 function record(value: unknown): Record<string, unknown> | null {
   return typeof value === 'object' && value !== null ? (value as Record<string, unknown>) : null;
 }
 
-/** The answer to the Connect named `requestId`, or undefined for any other message. */
-export function connectOutcomeOf(message: unknown, requestId: string): ConnectOutcome | undefined {
+/**
+ * The answer to the Connect named `requestId` for `username`, or undefined for any other message.
+ * A refusal is read as the main sign-in reads it, so an admission refusal carries its check.
+ */
+export function connectOutcomeOf(message: unknown, requestId: string, username: string): ConnectOutcome | undefined {
   const m: Record<string, unknown> | null = record(message);
   if (m === null) return undefined;
   const success: Record<string, unknown> | null = record(m.ConnectSuccess);
   if (success?.request_id === requestId) {
     // A sign-in that was granted a resume credential anyway is refused: this window keeps none.
     if (success.resume_valid_until_utc !== undefined && success.resume_valid_until_utc !== null) {
-      return { ok: false, message: 'The workspace granted this sign-in a resume credential, which this window must not hold.' };
+      return refused('The workspace granted this sign-in a resume credential, which this window must not hold.');
     }
-    if (typeof success.cid !== 'bigint') return { ok: false, message: 'The agent reported a sign-in without an account id.' };
+    if (typeof success.cid !== 'bigint') return refused('The agent reported a sign-in without an account id.');
     return { ok: true, cid: success.cid };
   }
   const failure: Record<string, unknown> | null = record(m.ConnectFailure);
-  if (failure?.request_id === requestId) return { ok: false, message: typeof failure.message === 'string' ? failure.message : 'The sign-in failed.' };
+  if (failure?.request_id === requestId) {
+    if (typeof failure.cid !== 'bigint') return refused('The agent reported a refusal without an account id.');
+    return {
+      ok: false,
+      error: connectRefusal({
+        kind: 'failed',
+        cid: failure.cid,
+        message: typeof failure.message === 'string' && failure.message !== '' ? failure.message : 'The sign-in failed.',
+        // The agent's own enum (FailureReason); connectRefusal reads an unknown one as "reload".
+        reasonCode: typeof failure.reason_code === 'string' ? (failure.reason_code as FailureReason) : null,
+        challenge: admissionChallengeOf(failure),
+      }, username),
+    };
+  }
   const active: Record<string, unknown> | null = record(m.SessionAlreadyActive);
-  if (active?.request_id === requestId) return { ok: false, message: 'This window\'s agent already holds a session; reload the window to sign in afresh.' };
+  if (active?.request_id === requestId) return refused('This window\'s agent already holds a session; reload the window to sign in afresh.');
   return undefined;
 }
 

@@ -14,7 +14,7 @@ import { consentAgentSession } from './consent-agent';
 import { consentServerAddress } from './consent-agent-wire';
 import { ConsentFlow, LOCAL_REASONS } from './consent-flow';
 import { ConsentApp } from './ConsentApp';
-import { ConsentFrame } from './ConsentFrame';
+import { ConsentPage } from './ConsentPage';
 import { RefusedStep } from './OutcomeSteps';
 import { PopupChannel } from './popup-channel';
 import { PopupLinkError, readPopupLink, type PopupLink } from './popup-link';
@@ -24,10 +24,10 @@ const CLOSE_AFTER_MS: number = 1_500;
 
 const closeWindow = (): void => window.close();
 
-function flowFor(link: PopupLink): ConsentFlow {
+function flowFor(link: PopupLink, serverAddress: string): ConsentFlow {
   const channel: PopupChannel | null = link.target.mode === 'web_message' ? new PopupChannel(browserOpener(window), link.target.origin, link.state) : null;
   return new ConsentFlow(link, {
-    backend: { attempts: attemptEndpoint(window.fetch.bind(window), window.location.origin), session: consentAgentSession(consentServerAddress(window.location)) },
+    backend: { attempts: attemptEndpoint(window.fetch.bind(window), window.location.origin), session: consentAgentSession(serverAddress) },
     channel,
     navigate: (url: string): void => window.location.assign(url),
     finished: (): void => { window.setTimeout(closeWindow, CLOSE_AFTER_MS); },
@@ -41,7 +41,7 @@ async function boot(): Promise<void> {
   const host: string = window.location.host;
   // Clickjacking: a consent shown inside another page could be dressed up as anything.
   if (window.top !== window.self) {
-    createRoot(root).render(<ConsentFrame host={host}><RefusedStep reason={LOCAL_REASONS.framed} close={closeWindow} /></ConsentFrame>);
+    createRoot(root).render(<ConsentPage host={host}><RefusedStep reason={LOCAL_REASONS.framed} close={closeWindow} /></ConsentPage>);
     return;
   }
   let link: PopupLink;
@@ -49,10 +49,11 @@ async function boot(): Promise<void> {
     link = readPopupLink(window.location.search);
   } catch (error: unknown) {
     if (!(error instanceof PopupLinkError)) throw error;
-    createRoot(root).render(<ConsentFrame host={host}><RefusedStep reason={LOCAL_REASONS.link} close={closeWindow} /></ConsentFrame>);
+    createRoot(root).render(<ConsentPage host={host}><RefusedStep reason={LOCAL_REASONS.link} close={closeWindow} /></ConsentPage>);
     return;
   }
-  createRoot(root).render(<ConsentApp flow={flowFor(link)} host={host} close={closeWindow} />);
+  const serverAddress: string = consentServerAddress(window.location);
+  createRoot(root).render(<ConsentApp flow={flowFor(link, serverAddress)} host={host} serverAddress={serverAddress} close={closeWindow} />);
 }
 
 void boot();

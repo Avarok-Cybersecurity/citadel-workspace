@@ -124,7 +124,11 @@ export const rateLimited = () =>
 /** The consent page never renders inside another site's frame (clickjacking a grant). */
 export function unframeable(page) {
   const headers = new Headers(page.headers);
-  headers.set("content-security-policy", "frame-ancestors 'none'");
+  const policy = headers.get("content-security-policy");
+  // Added to the page's policy, never in place of it: serveUi's carries script-src, connect-src and
+  // Turnstile's frame-src, and usually frame-ancestors already.
+  if (policy === null) headers.set("content-security-policy", "frame-ancestors 'none'");
+  else if (!/(^|;)\s*frame-ancestors\s/.test(policy)) headers.set("content-security-policy", `${policy}; frame-ancestors 'none'`);
   headers.set("x-frame-options", "DENY");
   return new Response(page.body, { status: page.status, statusText: page.statusText, headers });
 }

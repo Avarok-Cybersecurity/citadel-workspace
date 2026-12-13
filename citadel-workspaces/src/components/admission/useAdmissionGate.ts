@@ -34,6 +34,8 @@ export interface AdmissionGate {
   cData: string | null;
   resetSignal: number;
   message: string | null;
+  /** The check is done and its token not yet taken: a form may wait on this before it offers to submit. */
+  ready: boolean;
   onToken: (token: string | undefined) => void;
   /** This attempt's token: null when none is needed, 'missing' when the check is not done yet. */
   take: () => string | null | 'missing';
@@ -55,6 +57,7 @@ export function useAdmissionGate(action: string, context: AdmissionContext): Adm
   const [resetSignal, setResetSignal] = useState<number>(0);
   const [message, setMessage] = useState<string | null>(null);
   const token: React.MutableRefObject<string | null> = useRef<string | null>(null);
+  const [ready, setReady] = useState<boolean>(false);
   const [typedWorkspace, setTypedWorkspace] = useState<string>('');
   const named: string | undefined = hostedWorkspaceSlug(typedWorkspace.trim()) === undefined ? undefined : typedWorkspace.trim();
   const serverAddress: string | undefined = context.serverAddress ?? named;
@@ -91,9 +94,10 @@ export function useAdmissionGate(action: string, context: AdmissionContext): Adm
       error: typedWorkspace.trim() !== '' && named === undefined ? ADMISSION_COPY.workspaceInvalid : null,
       set: setTypedWorkspace,
     },
-    visible, siteKey, action, cData, resetSignal, message: shown,
+    visible, siteKey, action, cData, resetSignal, message: shown, ready: visible && ready,
     onToken: (next: string | undefined): void => {
       token.current = next ?? null;
+      setReady(token.current !== null);
       if (next) setMessage(null);
     },
     take: (): string | null | 'missing' => {
@@ -104,6 +108,7 @@ export function useAdmissionGate(action: string, context: AdmissionContext): Adm
       if (taken === null) { setMessage(ADMISSION_COPY.completeFirst); return 'missing'; }
       // Spent by this attempt whatever happens to it.
       token.current = null;
+      setReady(false);
       setResetSignal((n: number) => n + 1);
       return taken;
     },

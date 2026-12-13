@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 /**
  * The pq-oauth consent pop-up (src/oauth-popup) on its harness (lib/oauth-consent-harness): every
- * screen, dark and light, at 1280 and 390 wide, held to check:mobile's rules (no sideways scroll at
- * 320/360/375/390, no tap target under 24x24) and check:a11y's (axe WCAG 2.2 AA, serious and
+ * screen, one with the human check, dark and light, at 1280 and 390 wide, held to check:mobile's
+ * rules (no sideways scroll at 320/360/375/390, no tap target under 24x24) and check:a11y's (axe WCAG 2.2 AA, serious and
  * critical fail). `--shots <dir>` also writes a screenshot of each screen at 1280 and 390.
  */
 import { chromium } from 'playwright';
@@ -13,7 +13,9 @@ import { fileURLToPath } from 'node:url';
 import { serveHarness } from './lib/docs-harness/serve.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), 'lib', 'oauth-consent-harness');
-const STEPS = ['sign-in', 'sign-in-error', 'allow', 'done', 'refused', 'proving'];
+const STEPS = ['sign-in', 'sign-in-error', 'sign-in-turnstile', 'allow', 'done', 'refused', 'proving'];
+/** The screen with the human check, whose stand-in is drawn the real widget's size (300x65). */
+const CHECKED_STEP = 'sign-in-turnstile';
 const MODES = ['dark', 'light'];
 const SHOT_WIDTHS = [{ name: '1280', viewport: { width: 1280, height: 900 }, scale: 1 }, { name: '390', viewport: { width: 390, height: 844 }, scale: 2 }];
 const PHONE_WIDTHS = [320, 360, 375, 390];
@@ -71,6 +73,12 @@ try {
         await open(page, harness.origin, step, mode);
         const host = await page.locator('[data-testid="consent-host"]').innerText();
         check(host.includes('stealth.work.avarok.net'), `${mode} ${width.name} ${step}: the workspace host is shown (${host})`);
+        const widgets = await page.locator('[data-testid="turnstile"]').count();
+        check(widgets === (step === CHECKED_STEP ? 1 : 0), `${mode} ${width.name} ${step}: ${widgets} human-check widget(s) on screen`);
+        if (step === CHECKED_STEP) {
+          const theme = await page.locator('[data-testid="turnstile"] [data-theme]').getAttribute('data-theme');
+          check(theme === mode, `${mode} ${width.name} ${step}: the human check is drawn in its ${theme} theme`);
+        }
         if (SHOTS !== null) await page.screenshot({ path: join(SHOTS, `consent-${step}-${width.name}-${mode}.png`), fullPage: true });
         const axe = await new AxeBuilder({ page }).withTags(AXE_TAGS).analyze();
         const serious = axe.violations.filter((v) => v.impact === 'serious' || v.impact === 'critical');
@@ -86,6 +94,16 @@ try {
         const { overflow, small } = await page.evaluate(measure, MIN_TARGET);
         check(overflow <= 0, `${mode} ${width}px ${step}: scrolls sideways by ${overflow}px`);
         check(small.length === 0, `${mode} ${width}px ${step}: targets under ${MIN_TARGET}px: ${small.join(', ')}`);
+        if (step === CHECKED_STEP) {
+          // The widget is a fixed 300px: no viewport check sees it overhang the card it sits in.
+          const overhang = await page.evaluate(() => {
+            const card = document.querySelector('main > div')?.getBoundingClientRect();
+            const widget = document.querySelector('[data-testid="turnstile"] > div > *')?.getBoundingClientRect();
+            if (!card || !widget) return Infinity;
+            return Math.max(card.left - widget.left, widget.right - card.right);
+          });
+          check(overhang <= 0.5, `${mode} ${width}px ${step}: the human check overhangs its card by ${overhang}px`);
+        }
       }
       await context.close();
     }

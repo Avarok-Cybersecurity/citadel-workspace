@@ -8,11 +8,11 @@ import { SignInStep } from '../SignInStep';
 
 function signInFailedOnce(): { readonly onSubmit: ReturnType<typeof vi.fn<(c: ConsentCredentials) => void>>; readonly rerenderWithError: () => void } {
   const onSubmit = vi.fn<(c: ConsentCredentials) => void>();
-  const view = render(<SignInStep host="h.example" busy={false} error={null} onSubmit={onSubmit} />);
+  const view = render(<SignInStep host="h.example" serverAddress="wss://h.example/" busy={false} error={null} onSubmit={onSubmit} />);
   fireEvent.change(screen.getByLabelText('Username'), { target: { value: 'alice' } });
   fireEvent.change(screen.getByLabelText('Password'), { target: { value: 'pw-1' } });
   fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
-  return { onSubmit, rerenderWithError: () => view.rerender(<SignInStep host="h.example" busy={false} error="No match." onSubmit={onSubmit} />) };
+  return { onSubmit, rerenderWithError: () => view.rerender(<SignInStep host="h.example" serverAddress="wss://h.example/" busy={false} error={{ message: 'No match.', admission: null }} onSubmit={onSubmit} />) };
 }
 
 describe('a failed sign-in', () => {
@@ -21,7 +21,7 @@ describe('a failed sign-in', () => {
     rerenderWithError();
     fireEvent.click(await screen.findByTestId('recovery-control-retry'));
     expect(onSubmit).toHaveBeenCalledTimes(2);
-    expect(onSubmit).toHaveBeenLastCalledWith({ username: 'alice', password: 'pw-1', passkey: false });
+    expect(onSubmit).toHaveBeenLastCalledWith({ username: 'alice', password: 'pw-1', passkey: false, admissionToken: null });
   });
 
   it('Fix it puts the cursor in the password', async () => {

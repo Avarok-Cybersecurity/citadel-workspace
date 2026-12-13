@@ -35,8 +35,9 @@ export function ConsentFrame({ host, children }: ConsentFrameProps): JSX.Element
           <strong className="truncate font-medium">{host}</strong>
         </p>
       </header>
-      <main className="flex flex-1 flex-col items-center justify-center px-[16px] py-[20px]">
-        <div className="w-full max-w-[440px] rounded-[18px] border border-border bg-card/90 p-[24px] shadow-xl backdrop-blur-xl motion-safe:animate-in motion-safe:fade-in-0 motion-safe:zoom-in-95">
+      {/* Under 360px the margins give way, so the human check's fixed 300px widget stays inside the card. */}
+      <main className="flex flex-1 flex-col items-center justify-center px-[10px] py-[20px] min-[360px]:px-[16px]">
+        <div className="w-full max-w-[440px] rounded-[18px] border border-border bg-card/90 p-[16px] shadow-xl min-[360px]:p-[24px] backdrop-blur-xl motion-safe:animate-in motion-safe:fade-in-0 motion-safe:zoom-in-95">
           {children}
         </div>
         <p className="mt-[14px] max-w-[440px] text-center text-[12px] leading-[1.5] text-muted-foreground">

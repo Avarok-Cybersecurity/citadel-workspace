@@ -8,7 +8,7 @@
  * this window, since nothing yet says the origin is the app's.
  */
 import type { ConsentBackend, ConsentCredentials } from './consent-backend';
-import { grantsToAuthorize, initialScreen, nextScreen, type ConsentEvent, type ConsentScreen } from './consent-state';
+import { grantsToAuthorize, initialScreen, nextScreen, signInFailureOf, type ConsentEvent, type ConsentScreen } from './consent-state';
 import { originOfTarget, type PopupLink } from './popup-link';
 import { ACCESS_DENIED, redirectFor, type ConsentOutcome } from './popup-messages';
 import type { PopupChannel } from './popup-channel';
@@ -93,7 +93,7 @@ export class ConsentFlow {
   private async failed(error: unknown): Promise<void> {
     const detail: string = error instanceof Error ? error.message : String(error);
     if (this.screen.step === 'sign-in') {
-      this.apply({ kind: 'sign-in-failed', message: detail });
+      this.apply({ kind: 'sign-in-failed', failure: signInFailureOf(error) });
       await this.ports.backend.session.end();
       return;
     }
@@ -105,7 +105,7 @@ export class ConsentFlow {
     if (!opened.ok) return this.refuse(opened.reason, opened.detail);
     const signedIn = await this.ports.backend.session.signIn(credentials);
     if (!signedIn.ok) {
-      this.apply({ kind: 'sign-in-failed', message: signedIn.message });
+      this.apply({ kind: 'sign-in-failed', failure: signInFailureOf(signedIn.error) });
       return;
     }
     const answer: ExternalAppsResponse = await this.ports.backend.session.ask({ Describe: { attempt: opened.attempt } });
