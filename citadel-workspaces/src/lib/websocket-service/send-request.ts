@@ -63,7 +63,7 @@ async function sendInTurn(service: WebSocketServiceCore, request: Record<string,
     // CID routing: a claim the leader made for a follower's session was answered to the
     // follower, and the leader timed out on a claim that had succeeded (seen live).
     const ownId: string | undefined = requestId ?? embeddedRequestId(request);
-    if (ownId !== undefined) instanceInboundRouter.registerPendingRequest(ownId, instanceManager.instanceId);
+    if (ownId !== undefined) instanceInboundRouter.registerPendingRequest(ownId, instanceManager.instanceId, messageType);
     if (heldAtLeader(request, instanceManager.instanceId)) return { ackFromLeader: null };
     await sendOnTheLeaderClient(service, request);
     return { ackFromLeader: null };
@@ -83,7 +83,7 @@ async function sendInTurn(service: WebSocketServiceCore, request: Record<string,
   // sendMessage()-based flow at once rather than one more call site.
   const id: string = requestId ?? embeddedRequestId(request) ?? crypto.randomUUID();
 
-  instanceInboundRouter.registerPendingRequest(id, instanceManager.instanceId);
+  instanceInboundRouter.registerPendingRequest(id, instanceManager.instanceId, messageType);
 
   const ackFromLeader: Promise<void> = instanceChannel.sendToLeader(request, id).then((result: AckResult): void => {
     if (result.status === 'error') {
