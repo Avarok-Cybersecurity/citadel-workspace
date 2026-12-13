@@ -2,6 +2,7 @@ import { strict as assert } from 'node:assert';
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { clippedUnder } from './overflow-probe.mjs';
+import { settled } from './checks-controls.mjs';
 
 /**
  * The agent-connection dialog and the pill under the header, as approved (2026-12-13), measured in
@@ -36,10 +37,6 @@ const PILLS = {
   'pill-prompt-working': 'Choose Allow when Chrome asks',
   'pill-blocked': 'Citadel Agent blocked by Chrome',
 };
-
-/** Every finite animation over: a spinner turns for ever, and waiting on it would never end. */
-const settled = (page) => page.waitForFunction(() => document.getAnimations().every((a) =>
-  a.effect?.getComputedTiming().iterations === Infinity || a.playState === 'finished' || a.playState === 'idle'), undefined, { timeout: 5000 });
 
 const intersects = (a, b) => a.x < b.x + b.width - 0.5 && b.x < a.x + a.width - 0.5 && a.y < b.y + b.height - 0.5 && b.y < a.y + a.height - 0.5;
 
