@@ -5,14 +5,12 @@ import { SECTION } from './SectionHeading';
 import { cn } from '@/lib/utils';
 import { useSelectNode, type SelectNode } from '@/hooks/use-select-node';
 import { WORKSPACE_ROOT_ID } from '@/lib/workspace-constants';
-import { FileTypeIcon } from "@/lib/file-icons/file-icon";
 import { mayLeaveEditor } from '@/lib/leave-editor';
 import { useConfirm } from '@/components/shared/confirm-dialog';
-import { formatBytes } from '@/lib/format-bytes';
 import { useState } from "react";
 import type { FileDetails } from './file-details';
 import { useDownloadedFiles } from './use-downloaded-files';
-import { ScrollArea } from "@/components/ui/scroll-area";
+import { RecentFiles } from './RecentFiles';
 import {
   SidebarGroup,
   SidebarGroupContent,
@@ -71,8 +69,9 @@ export const FilesSection: () => JSX.Element = (): JSX.Element => {
 
   return (
     <>
-      {/* The three places that are not a space: the workspace itself, its files and its App Store. What was downloaded
-          to this device is listed under Files when there is any; there is no heading and no "nothing yet" row. */}
+      {/* The three places that are not a space: the workspace itself, its App Store and its files. Files is last and
+          what was downloaded to this device hangs under it, inside its row, when there is any: with Apps added after
+          Files (#433) a list drawn after the whole menu sat under Apps. No heading and no "nothing yet" row. */}
       <SidebarGroup className={SECTION} data-testid="files-section">
         <SidebarGroupContent>
           <SidebarMenu className="gap-[2px]">
@@ -83,32 +82,19 @@ export const FilesSection: () => JSX.Element = (): JSX.Element => {
               </SidebarMenuButton>
             </SidebarMenuItem>
             <SidebarMenuItem>
-              <SidebarMenuButton isActive={isFileManagerActive} aria-current={isFileManagerActive ? 'page' : undefined} className={cn(rowClass(isFileManagerActive), ROW_HEIGHT)} onClick={() => void handleFileManagerClick()} data-testid="file-manager-button">
-                <Folder className="!size-[18px]" aria-hidden="true" />
-                <span>Files</span>
-              </SidebarMenuButton>
-            </SidebarMenuItem>
-            <SidebarMenuItem>
               <SidebarMenuButton isActive={isStoreActive} aria-current={isStoreActive ? 'page' : undefined} className={cn(rowClass(isStoreActive), ROW_HEIGHT)} onClick={() => void handleAppsClick()} data-testid="sidebar-apps">
                 <LayoutGrid className="!size-[18px]" aria-hidden="true" />
                 <span>Apps</span>
               </SidebarMenuButton>
             </SidebarMenuItem>
+            <SidebarMenuItem>
+              <SidebarMenuButton isActive={isFileManagerActive} aria-current={isFileManagerActive ? 'page' : undefined} className={cn(rowClass(isFileManagerActive), ROW_HEIGHT)} onClick={() => void handleFileManagerClick()} data-testid="file-manager-button">
+                <Folder className="!size-[18px]" aria-hidden="true" />
+                <span>Files</span>
+              </SidebarMenuButton>
+              <RecentFiles files={files} onOpen={handleFileClick} />
+            </SidebarMenuItem>
           </SidebarMenu>
-          {files.length > 0 && (
-            <ScrollArea className="max-h-[30vh]">
-              <SidebarMenu className="pl-4" aria-label="Downloaded to this device">
-                {files.map((file) => (
-                  <SidebarMenuItem key={file.id} data-testid={`file-item-${file.id}`}>
-                    <SidebarMenuButton className={cn(rowClass(false), ROW_HEIGHT)} onClick={() => handleFileClick(file)}>
-                      <FileTypeIcon name={file.name} className="h-4 w-4" />
-                      <span className="truncate" title={`${file.name} (${formatBytes(file.size)})`}>{file.name}</span>
-                    </SidebarMenuButton>
-                  </SidebarMenuItem>
-                ))}
-              </SidebarMenu>
-            </ScrollArea>
-          )}
         </SidebarGroupContent>
       </SidebarGroup>
 

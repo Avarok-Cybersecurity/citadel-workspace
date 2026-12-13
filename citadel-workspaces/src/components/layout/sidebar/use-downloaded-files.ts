@@ -7,7 +7,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useRegisteredPeers } from '@/hooks';
 import { fileTransferService, FILE_TRANSFER_EVENTS, type FileTransfer } from "@/lib/file-transfer";
 import { useEventListeners } from "@/hooks";
-import { transferDetails, revfsDownloadDetails, newestFirst, type FileDetails } from './file-details';
+import { transferDetails, revfsDownloadDetails, newestFirst, withKnownNames, type FileDetails, type KnownPeer } from './file-details';
 import { revfsDownloadHistory, REVFS_DOWNLOAD_EVENTS, type RevfsDownloadRecord } from '@/lib/revfs/download-history';
 import { getCurrentCid } from '@/lib/p2p/current-cid';
 import { debugLog } from '@/lib/debug-config';
@@ -43,10 +43,11 @@ export function useDownloadedFiles(): FileDetails[] {
       debugLog('FilesSection', 'RE-VFS download history unreadable:', error);
     }
     if (ticket !== latest.current) return;
-    setFiles(newestFirst([
+    const peerFor = (cid: bigint): KnownPeer | undefined => registeredPeers.find(peer => peer.cid === cid.toString());
+    setFiles(withKnownNames(newestFirst([
       ...transfers.map(t => transferDetails(t, usernameForCid)),
       ...pulls.map((record: RevfsDownloadRecord) => revfsDownloadDetails(record, owner)),
-    ]));
+    ]), peerFor));
   }, [registeredPeers]);
 
   // Initial load
