@@ -17,8 +17,13 @@ pub async fn group_message_answered(
     text: &[u8],
 ) -> InternalServiceResponse {
     let request_id = Uuid::new_v4();
-    tx.send(InternalServiceRequest::GroupMessage { cid, message: text.to_vec(), group_key, request_id })
-        .expect("service channel open");
+    tx.send(InternalServiceRequest::GroupMessage {
+        cid,
+        message: text.to_vec(),
+        group_key,
+        request_id,
+    })
+    .expect("service channel open");
     recv_until(rx, "GroupMessage answer", |r| match r {
         InternalServiceResponse::GroupMessageSuccess(s) => s.request_id == Some(request_id),
         InternalServiceResponse::GroupMessageFailure(f) => f.request_id == Some(request_id),

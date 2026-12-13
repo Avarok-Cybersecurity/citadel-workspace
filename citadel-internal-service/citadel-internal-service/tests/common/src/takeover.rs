@@ -2,7 +2,9 @@
 //! UI's "Use it here" takeover sends it.
 
 use crate::group::recv_until;
-use citadel_internal_service_types::{ConfigCommand, InternalServiceRequest, InternalServiceResponse};
+use citadel_internal_service_types::{
+    ConfigCommand, InternalServiceRequest, InternalServiceResponse,
+};
 use std::net::SocketAddr;
 use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender};
 use uuid::Uuid;
@@ -49,12 +51,8 @@ pub async fn claim(
     })
     .expect("service channel open");
     recv_until(rx, "ClaimSession answer", |r| match r {
-        InternalServiceResponse::ConnectionManagementSuccess(s) => {
-            s.request_id == Some(request_id)
-        }
-        InternalServiceResponse::ConnectionManagementFailure(f) => {
-            f.request_id == Some(request_id)
-        }
+        InternalServiceResponse::ConnectionManagementSuccess(s) => s.request_id == Some(request_id),
+        InternalServiceResponse::ConnectionManagementFailure(f) => f.request_id == Some(request_id),
         _ => false,
     })
     .await
@@ -101,4 +99,3 @@ pub async fn take_over_as(
         other => panic!("the session was not held by the new connection: {other:?}"),
     }
 }
-
