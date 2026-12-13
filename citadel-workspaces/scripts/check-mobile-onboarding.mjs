@@ -90,6 +90,12 @@ async function runPath(browsers, path, theme) {
   await context.addInitScript((t) => { localStorage.setItem('citadel:theme', t); }, theme);
   if (path.installed) await context.addInitScript(standaloneInit, path.engine === 'webkit');
   const page = await context.newPage();
+  // What the page said, printed only if this path fails: a CI-only failure is otherwise a bare
+  // geometry line with nothing about why the page got there.
+  const said = [];
+  page.on('console', (m) => { if (m.type() === 'error' || m.type() === 'warning') said.push(`console.${m.type()}: ${m.text()}`); });
+  page.on('pageerror', (e) => said.push(`pageerror: ${e.message}`));
+  const before = results.length;
   try {
     await page.goto(`${ORIGIN}${path.start}`, { waitUntil: 'domcontentloaded' });
     const reached = await path.run(page, helpers(theme), context);
@@ -98,6 +104,10 @@ async function runPath(browsers, path, theme) {
     record(`${path.name} (${theme}): ran to completion`, false,
       error instanceof Error ? error.message.split('\n').slice(0, 4).map((l) => l.trim()).join(' | ') : String(error));
   } finally {
+    if (results.slice(before).some((r) => !r.ok) && said.length > 0) {
+      console.log(`\n  ${path.name} (${theme}) failed; what its page said (last 25 of ${said.length}):`);
+      for (const line of said.slice(-25)) console.log(`    ${line.slice(0, 400)}`);
+    }
     await context.close();
   }
 }
