@@ -7,7 +7,8 @@
  * the natural reaction ("did it go?") minted a second messageId.
  *
  * These tests pin both halves of the fix: the in-flight guard, and clearing the
- * composer when the bubble appears rather than when the network resolves.
+ * composer at Send, when every transport draws the bubble (optimistic-send),
+ * rather than when the agent stores or answers it.
  */
 
 import { describe, it, expect, vi, beforeEach, type Mock } from 'vitest';
@@ -74,43 +75,35 @@ describe('P2P composer in-flight guard', () => {
     await act(async () => { release(); });
   });
 
-  it('clears the composer when the message appears, not when the send resolves', async () => {
-    let appended!: () => void;
+  it('clears the composer at Send, before the agent stores or answers it', async () => {
     let release!: () => void;
     sendMessage.mockImplementation(
-      (_cid: bigint, _text: string, options: { onOptimisticAppend?: () => void }) =>
-        new Promise<void>((resolve) => {
-          appended = (): void | undefined => options.onOptimisticAppend?.();
-          release = (): void => resolve();
-        }),
+      (): Promise<void> => new Promise<void>((resolve) => { release = (): void => resolve(); }),
     );
 
     const { result } = setup();
     act(() => result.current.setInputMessage('hello'));
     act(() => { void result.current.handleSendMessage(); });
-    await waitFor(() => expect(sendMessage).toHaveBeenCalledTimes(1));
 
-    expect(result.current.inputMessage).toBe('hello');
-
-    act(() => { appended(); });
-    await waitFor(() => expect(result.current.inputMessage).toBe(''));
-    // ...and the composer is usable again straight away, without waiting out
-    // the rest of the round trip.
+    // The bubble exists from Send (optimistic-send), so the box is empty in the same render,
+    // and usable at once; the agent has not even been asked yet.
+    expect(result.current.inputMessage).toBe('');
     expect(result.current.isSending).toBe(false);
+    await waitFor(() => expect(sendMessage).toHaveBeenCalledTimes(1));
 
     await act(async () => { release(); });
   });
 
-  it('keeps the text when the send fails before the message appears', async () => {
+  it('does not put the text back when the agent refuses it: its bubble keeps it', async () => {
     sendMessage.mockRejectedValue(new Error('peer registration failed'));
 
     const { result } = setup();
     act(() => result.current.setInputMessage('hello'));
     await act(async () => { await result.current.handleSendMessage(); });
+    await waitFor(() => expect(sendMessage).toHaveBeenCalledTimes(1));
 
-    // No bubble was ever appended, so there is nothing to retry from -- losing
-    // the text here would lose the message outright.
-    expect(result.current.inputMessage).toBe('hello');
+    expect(result.current.inputMessage).toBe('');
+    expect(result.current.notSent).toBeNull();
     expect(result.current.isSending).toBe(false);
   });
 

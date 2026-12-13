@@ -25,6 +25,7 @@ import type { ChatTransport } from '@/lib/chat/transport/chat-transport';
 import type { ChatPeer } from '@/lib/chat/chat-peer';
 import type { SupervisorPhase } from '@/types/agent-supervisor';
 import type { PeerPathReport } from '@/types/ice-servers';
+import { browserLocalSendIds } from '@/lib/chat/transport/browser-local-send-ids';
 
 interface P2PChatProps {
   peerCid: bigint;
@@ -50,6 +51,7 @@ export function P2PChat({ peerCid, peerName = 'Peer', peerUsername, currentUserC
     peer,
     self: currentUserCid === undefined ? null : { cid: currentUserCid, username: currentUserName, displayName: currentUserName },
     opening: peerOpeningPorts(peer),
+    local: browserLocalSendIds,
     recent: foldersRecentStore((): readonly bigint[] => [peer.cid]),
     tabMemory: deviceTabMemory,
   }), [peer, currentUserCid, currentUserName]);

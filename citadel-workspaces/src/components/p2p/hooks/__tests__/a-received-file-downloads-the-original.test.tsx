@@ -15,6 +15,7 @@ import { memoryTabMemory } from '@/lib/chat/tab-memory/__tests__/doubles/memory-
 import { memoryRecentStore } from '@/lib/chat/recent/__tests__/doubles/memory-recent-store';
 import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest';
 import { renderHook, cleanup, act, waitFor } from '@testing-library/react';
+import { countedLocalSendIds } from '@/lib/chat/transport/__tests__/doubles/counted-local-send-ids';
 
 const PNG: Uint8Array = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3]);
 const asked: unknown[] = [];
@@ -47,7 +48,7 @@ import type { FilePort } from '@/lib/chat/transport/chat-transport';
 
 // The direct chat's own file port: what P2PChat hands the hook.
 const BOB: ChatPeer = { cid: 42n, name: 'bob', username: 'bob' };
-const files: FilePort | null = createPeerTransport({ peer: BOB, self: null, opening: peerOpeningPorts(BOB), recent: memoryRecentStore((): number => 0), tabMemory: memoryTabMemory() }).files;
+const files: FilePort | null = createPeerTransport({ peer: BOB, self: null, opening: peerOpeningPorts(BOB), recent: memoryRecentStore((): number => 0), tabMemory: memoryTabMemory(), local: countedLocalSendIds() }).files;
 import { fileTransferService } from '@/lib/file-transfer';
 import type { FileTransfer } from '@/lib/file-transfer/types';
 

@@ -4,8 +4,8 @@
  * Its history is the local transcript (the workspace server refuses a group it does not own, so
  * there are no older pages to ask for). Messages, reactions and files ride the peer wire: a file
  * is offered to each member directly. The wire carries no edit, no delete and no message kind,
- * so those ports are absent and the pane offers none of them. A send is shown when the wire has
- * taken it, which is also when the transport records the sender's own copy. Members tell each other
+ * so those ports are absent and the pane offers none of them. A send is shown at Send under the id
+ * it goes out with, and the sender's own copy in the transcript settles it. Members tell each other
  * how far they have read over the same wire (group-reads), which places the seen-by faces.
  */
 import type { ValueStore } from '@/lib/value-store';
@@ -22,7 +22,9 @@ import { debugLog } from '@/lib/debug-config';
 import { describeFailure } from '@/lib/failure-message';
 import { peerGroupReadCursor, peerGroupSeenBy } from './peer-group-signals';
 import type { ReadCursor } from './node-read-cursor';
-import type { ChatSelf, ChatTransport, FileOpening, FilePort, FileSendReceipt, SendPort, TextSend } from './chat-transport';
+import { optimisticSend, type Outbound } from './optimistic-send';
+import { pendingGroupSends, type EchoFields, type PendingSends } from './pending-group-sends';
+import type { ChatMessage, ChatSelf, ChatTransport, FileOpening, FilePort, FileSendReceipt, SendPort } from './chat-transport';
 
 export interface PeerGroupTransportParams {
   readonly groupId: string;
@@ -32,19 +34,28 @@ export interface PeerGroupTransportParams {
   readonly io: PeerGroupChatIO;
   /** Paces the reader's read position (peer-group-signals). */
   readonly clock: Clock;
+  /** The id of a message being sent, minted at Send and kept by the members' copies. */
+  readonly mintId: () => string;
+  readonly now: () => number;
 }
 
-function peerGroupSend(io: PeerGroupChatIO): SendPort {
-  return {
-    text: async ({ content, reply_to, onRecorded }: TextSend): Promise<void> => {
-      await io.send(content, reply_to);
-      onRecorded();
-    },
-    revise: null,
-    react: io.react,
-    // Nothing is shown before the wire takes it, so there is never a failed copy to resend.
-    retry: async (): Promise<void> => undefined,
-  };
+/** Sends shown at Send under the message id the members will get; that copy arriving in the log settles them. */
+function peerGroupSend(io: PeerGroupChatIO, history: GroupHistory, pending: PendingSends, self: ChatSelf | null, mintId: () => string, now: () => number): SendPort {
+  return optimisticSend({
+    pending,
+    emit: history.emit,
+    draft: ({ content, reply_to }: Outbound): ChatMessage => ({
+      id: mintId(), content, timestamp: now(), index: 0, status: 'pending', message_type: 'text',
+      ...(reply_to !== null ? { reply_to } : {}),
+      author: { own: true, name: self?.displayName ?? 'You', username: null }, share: null,
+    }),
+    // A group the workspace server carries echoes with its own id: that copy settles it by its words.
+    echo: ({ content, reply_to }: Outbound): EchoFields => ({ content, reply_to, message_type: 'Text' }),
+    wire: { deliver: async (local: ChatMessage, out: Outbound): Promise<null> => { await io.send(local.id, out.content, out.reply_to); return null; } },
+    // The peer wire carries no edit or delete, and the server keeps no failed copy to resend.
+    stored: { revise: null, react: io.react, retry: async (): Promise<void> => undefined },
+    refused: 'Your Citadel agent did not take it. Check the connection and retry.',
+  }).port;
 }
 
 function peerGroupFiles(io: PeerGroupChatIO, groupName: string): FilePort {
@@ -65,19 +76,20 @@ function peerGroupFiles(io: PeerGroupChatIO, groupName: string): FilePort {
   };
 }
 
-export function createPeerGroupTransport({ groupId, groupName, self, sendGate, io, clock }: PeerGroupTransportParams): ChatTransport {
+export function createPeerGroupTransport({ groupId, groupName, self, sendGate, io, clock, mintId, now }: PeerGroupTransportParams): ChatTransport {
   // A read position is background traffic: a refusal is logged, and the next read retries.
   const report = (error: unknown): void => debugLog('PeerGroupTransport', `group ${groupId}: ${describeFailure(error, 'refused')}`);
   const cursor: ReadCursor = peerGroupReadCursor(io, self, clock, report);
   const memberName: (cid: bigint) => string = (cid: bigint): string => peerDisplayName({ cid, username: io.members().find((m: GroupMember): boolean => m.cid === cid)?.username });
+  const pending: PendingSends = pendingGroupSends();
   const history: GroupHistory = groupHistory({
-    self, log: io.log, pages: { latest: io.restore, older: null }, pending: null, receipts: null,
+    self, log: io.log, pages: { latest: io.restore, older: null }, pending, receipts: null,
     markRead: (): void => { io.markRead(); cursor.read(); }, focus: io.focus,
     // The group's unread count is its notice; reading the messages clears it.
     clearNotices: io.markRead,
   });
   const ports: Pick<ChatTransport, 'send' | 'status' | 'files' | 'documents' | 'settings'> = {
-    send: peerGroupSend(io), status: null, files: peerGroupFiles(io, groupName), documents: null, settings: null,
+    send: peerGroupSend(io, history, pending, self, mintId, now), status: null, files: peerGroupFiles(io, groupName), documents: null, settings: null,
   };
   return {
     kind: 'peer-group',
@@ -88,7 +100,7 @@ export function createPeerGroupTransport({ groupId, groupName, self, sendGate, i
     // Only its Messages tab: a group has no documents, so there is no other tab to remember.
     tabMemory: null,
     counterpart: { name: groupName, username: null, greeting: `Start the conversation in ${groupName}. Messages are end-to-end encrypted.`, emptyHeading: NO_MESSAGES_YET },
-    features: chatFeatures(ports, { markdown: false, readReceipts: false, securityLevel: false, retention: false, optimistic: false, namesSenders: true, deliveryTicks: true }),
+    features: chatFeatures(ports, { markdown: false, readReceipts: false, securityLevel: false, retention: false, optimistic: true, namesSenders: true, deliveryTicks: true }),
     sendGate,
     history: withSendNotes(history.port, groupId, memberName),
     ...ports,

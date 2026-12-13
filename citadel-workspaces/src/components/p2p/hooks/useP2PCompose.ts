@@ -130,14 +130,16 @@ export function useP2PCompose({ transport, messages, editMessage, createDocument
         messageType: textKind(messageType),
         reply_to: replyingTo?.id ?? null,
         card: linkCard.card,
-        // Clears the composer the moment the bubble exists, rather than when
-        // the network round trip finishes. Failures BEFORE that point leave
-        // no bubble to retry from, so the text has to survive them.
+        // Clears the composer the moment the bubble exists, which every transport makes at Send
+        // (optimistic-send), never when the agent or server answers. Failures BEFORE that point
+        // leave no bubble to retry from, so the text has to survive them. Focus stays in the box:
+        // a click on Send took it, and the next message is typed without reaching for it.
         onRecorded: () => {
           recorded = true;
           setInputMessage('');
           setReplyingTo(null);
           setIsSending(false);
+          inputRef.current?.focus();
         },
       });
     } catch (error) {

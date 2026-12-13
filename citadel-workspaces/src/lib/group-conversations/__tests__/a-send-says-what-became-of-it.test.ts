@@ -48,19 +48,19 @@ describe("a send's delivery report", () => {
   beforeEach((): void => { sent.length = 0; forgetSendOutcomes(); });
 
   it('lands on the message the send minted, by the request it names', async () => {
-    const messageId: string = await sendPeerGroupMessage('7:42', 'hello');
+    const messageId: string = await sendPeerGroupMessage('7:42', crypto.randomUUID(), 'hello');
     report(requestIdOfLastSend(), relayed([8n, 9n], [], []));
     expect(sendOutcomeOf(messageId)).toEqual({ delivery: relayed([8n, 9n], [], []) });
   });
 
   it("is ignored when it names a request this tab never sent", async () => {
-    const messageId: string = await sendPeerGroupMessage('7:42', 'hello');
+    const messageId: string = await sendPeerGroupMessage('7:42', crypto.randomUUID(), 'hello');
     report('someone-elses-request', relayed([8n], [], []));
     expect(sendOutcomeOf(messageId)).toBeUndefined();
   });
 
   it('keeps only the latest answer for a message', async () => {
-    const first: string = await sendPeerGroupMessage('7:42', 'one');
+    const first: string = await sendPeerGroupMessage('7:42', crypto.randomUUID(), 'one');
     const firstRequest: string = requestIdOfLastSend();
     report(firstRequest, relayed([8n], [9n], []));
     // A second answer to the same request finds the pairing spent: the first stands.

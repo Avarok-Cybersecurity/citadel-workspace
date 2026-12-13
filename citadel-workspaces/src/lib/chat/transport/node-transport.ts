@@ -23,7 +23,8 @@ import { peerDisplayName } from '@/lib/peer-display';
 import { chatFeatures, type StatedFeatures } from './features';
 import { NO_MESSAGES_YET } from './chat-counterpart';
 import { groupHistory, type GroupHistory } from './group-history';
-import { pendingGroupSends, type PendingSends } from './pending-group-sends';
+import { pendingGroupSends, type EchoFields, type PendingSends } from './pending-group-sends';
+import { optimisticSend, type Outbound } from './optimistic-send';
 import type { NodeChatIO } from './node-chat-io';
 import { nodeReact, nodeReadCursor, nodeReceipts, nodeSeenBy, nodeTyping, type Roster } from './node-signals';
 import type { ReadCursor } from './node-read-cursor';
@@ -65,41 +66,38 @@ export const NODE_FEATURES: StatedFeatures = {
 /** `pending` holds the reader's unconfirmed copies; null sends and lets the server's copy appear. */
 function nodeSend(params: NodeTransportParams, history: GroupHistory, pending: PendingSends | null): SendPort {
   const { io, self } = params;
-  const deliver = (message: ChatMessage, kind: 'text' | 'markdown', reply_to: string | null): void => {
-    io.send(message.content, kind, reply_to).catch((error: unknown): void => {
-      // The bubble is the report: it says the send failed, why, and offers Retry.
-      const failed: ChatMessage | null = pending?.update(message.id, { status: 'failed', error: describeFailure(error, 'The server did not take it.') }) ?? null;
-      if (failed !== null) history.emit({ kind: 'updated', message: { id: failed.id, status: 'failed', error: failed.error } });
-    });
+  const stored: Pick<SendPort, 'revise' | 'react' | 'retry'> = {
+    revise: { edit: io.edit, remove: io.remove },
+    react: nodeReact(io, self),
+    // The server holds every message it took: only a local copy it refused is sent again.
+    retry: async (): Promise<void> => undefined,
   };
-  return {
-    text: async ({ content, messageType, reply_to, onRecorded }: TextSend): Promise<void> => {
-      if (pending === null) {
+  if (pending === null) {
+    return {
+      ...stored,
+      text: async ({ content, messageType, reply_to, onRecorded }: TextSend): Promise<void> => {
         await io.send(content, messageType, reply_to);
         onRecorded();
-        return;
-      }
+      },
+    };
+  }
+  return optimisticSend({
+    pending,
+    emit: history.emit,
+    draft: ({ content, messageType, reply_to }: Outbound): ChatMessage => {
       if (self === null) throw new Error('This tab has not finished signing in, so the message was not sent.');
-      const message: ChatMessage = {
+      return {
         id: params.mintLocalId(), content, timestamp: params.now(), index: 0, status: 'pending', message_type: messageType,
         ...(reply_to !== null ? { reply_to } : {}),
         author: { own: true, name: self.displayName, username: null }, share: null,
       };
-      pending.add(message, { content, reply_to: reply_to, message_type: messageType === 'markdown' ? 'Markdown' : 'Text' });
-      history.emit({ kind: 'arrived', message, incoming: false });
-      onRecorded();
-      deliver(message, messageType, reply_to);
     },
-    revise: { edit: io.edit, remove: io.remove },
-    react: nodeReact(io, self),
-    retry: async (messageId: string): Promise<void> => {
-      const failed: ChatMessage | null = pending?.get(messageId) ?? null;
-      if (failed === null || failed.status !== 'failed') return;
-      pending?.update(messageId, { status: 'pending', error: undefined });
-      history.emit({ kind: 'status', messageId, status: 'pending' });
-      deliver(failed, failed.message_type === 'markdown' ? 'markdown' : 'text', failed.reply_to ?? null);
-    },
-  };
+    echo: ({ content, messageType, reply_to }: Outbound): EchoFields => ({ content, reply_to, message_type: messageType === 'markdown' ? 'Markdown' : 'Text' }),
+    // The server's echo settles it (group-history): its answer carries no copy.
+    wire: { deliver: async (_local: ChatMessage, out: Outbound): Promise<null> => { await io.send(out.content, out.messageType, out.reply_to); return null; } },
+    stored,
+    refused: 'The server did not take it.',
+  }).port;
 }
 
 /** The channel's live documents: shared by a message that names them, kept on the workspace server. */

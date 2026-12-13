@@ -28,6 +28,7 @@ import type { AdminRequestsResponse } from 'citadel-workspace-client-ts';
 import { sessionAppsTransport } from '@/lib/citadel-apps/apps-api';
 import { openAppStore } from '@/lib/citadel-apps/app-store-request';
 import { eventEmitter } from '@/lib/event-emitter';
+import { browserLocalSendIds } from '@/lib/chat/transport/browser-local-send-ids';
 
 interface ScratchpadChatProps {
   /** The account's own cid: the scratchpad is its conversation with itself. */
@@ -55,6 +56,7 @@ export function ScratchpadChat({ cid, username, displayName }: ScratchpadChatPro
     return createScratchpadTransport({
       messenger: P2PMessengerManager.getInstance(),
       self,
+      local: browserLocalSendIds,
       opening: peerOpeningPorts({ cid, name: SCRATCHPAD_TITLE, username }),
       blobs: scratchpadBlobs(cid, agentLocalDb, sha256Hex),
       readFile: readBrowserFile,

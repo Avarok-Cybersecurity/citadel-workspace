@@ -20,6 +20,7 @@ import { reactionChips, type ReactionChip } from '@/lib/reactions/reaction-emoji
 import type { ReactionBinding } from '@/components/chat/shared/reactions/reaction-binding';
 import type { ChatDocumentLink } from '@/components/p2p/hooks/useP2PTabs';
 import type { ChatMessage } from '@/lib/chat/transport/chat-transport';
+import { renderKeyOf } from '@/lib/chat/transport/reconcile-list';
 import { MISSING_HISTORY_TEXT, type MissingHistory } from '@/lib/chat/transport/missing-history';
 
 interface MessageListProps {
@@ -150,7 +151,7 @@ export const MessageList: React.ForwardRefExoticComponent<MessageListProps & Rea
                   with reaction chips (see check-chat-polish-geometry). */}
               <div className="flex flex-col gap-[14px]">
               {dayMessages.map((message: ChatMessage) => (
-              <Fragment key={message.id}>
+              <Fragment key={renderKeyOf(message)}>
               {message.id === unreadFromId && <UnreadDivider />}
               <MessageBubble
                 message={message}
