@@ -151,7 +151,7 @@ export class WebSocketServiceCore extends AnnouncedServiceState {
 
   async disconnect(cid: bigint): Promise<void> { return this.modules.disconnectOps.disconnect(cid) }
 
-  async deregister(cid: bigint): Promise<void> { return this.modules.disconnectOps.deregister(cid) }
+  async deregister(cid: bigint, timeoutMs: number): Promise<void> { return this.modules.disconnectOps.deregister(cid, timeoutMs) }
 
   async disconnectAndClose(): Promise<void> {
     // Mirrors the disconnection handler in `websocket/initialization.ts`:

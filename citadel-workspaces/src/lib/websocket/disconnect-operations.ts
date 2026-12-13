@@ -94,7 +94,7 @@ export class DisconnectOperations {
    * This is different from disconnect which only ends the session.
    * Use this for complete cleanup between test runs.
    */
-  async deregister(cid: bigint): Promise<void> {
+  async deregister(cid: bigint, timeoutMs: number): Promise<void> {
     const requestId: `${string}-${string}-${string}-${string}-${string}` = crypto.randomUUID();
     const request: { Deregister: { request_id: `${string}-${string}-${string}-${string}-${string}`; cid: bigint; }; } = {
       Deregister: { request_id: requestId, cid }
@@ -104,7 +104,7 @@ export class DisconnectOperations {
 
     // Marked while it asks: its own answer is not "signed out in another window" (sessions/session-ended.ts).
     await endingHereWhile(cid, async (): Promise<void> => { await requestResponse<true>({
-      request, requestId, timeoutMs: TIMEOUT.DISCONNECT_REQUEST_MS,
+      request, requestId, timeoutMs,
       sendRequest: this.config.sendRequest,
       operationName: 'Deregister',
       matcher: {

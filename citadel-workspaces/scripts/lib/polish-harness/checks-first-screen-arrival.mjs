@@ -5,6 +5,8 @@ import { strict as assert } from 'node:assert';
  * the shipped wait and its real cap). See src/components/first-screen/first-screen-settle.ts.
  *  - Until the accounts are known: a placeholder with nothing to tap, the greeting's footprint, and the
  *    greeting after the cap when the agent never answers.
+ *  - The cap counts from when the page reaches its agent: a cold load slower than the cap goes straight from
+ *    the placeholder to "Welcome back".
  *  - A tap aimed at "Create an account" that lands just after the redraw to "Welcome back" is dropped,
  *    not handed to whatever account card is now under it; a press after the guard goes through.
  */
@@ -60,4 +62,24 @@ async function aTapAimedBeforeTheRedrawIsDropped({ page, url }) {
   assert.deepEqual(await presses(page), ['create an account'], 'a press after the guard did not go through');
 }
 
-export const FIRST_SCREEN_ARRIVAL_CHECKS = { untilTheAccountsAreKnownNothingCanBeTapped, aTapAimedBeforeTheRedrawIsDropped };
+/**
+ * A cold load: the page reaches its agent 2.6s in, past the cap, and the accounts come with the answer. The
+ * cap counted from mount drew the greeting at 1.5s and "Welcome back" at 2.7s, a flash on every load.
+ */
+async function aSlowColdLoadGoesStraightToWelcomeBack({ page, url }) {
+  await page.goto(arrival(url, 'reached=2600&known=2700&arrive=2700&accounts=3'));
+  await page.getByTestId('first-screen-pending').waitFor();
+  const seen = await page.evaluate(() => new Promise((resolve) => {
+    const layouts = [];
+    const look = () => {
+      const layout = document.querySelector('[data-testid="first-screen"]')?.getAttribute('data-layout');
+      if (layout && layouts[layouts.length - 1] !== layout) layouts.push(layout);
+      if (layout === 'returning' || performance.now() > 8_000) return resolve(layouts);
+      requestAnimationFrame(look);
+    };
+    look();
+  }));
+  assert.deepEqual(seen, ['pending', 'returning'], `the first screen drew ${seen.join(' -> ')} on a cold load`);
+}
+
+export const FIRST_SCREEN_ARRIVAL_CHECKS = { untilTheAccountsAreKnownNothingCanBeTapped, aTapAimedBeforeTheRedrawIsDropped, aSlowColdLoadGoesStraightToWelcomeBack };

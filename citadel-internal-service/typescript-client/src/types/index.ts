@@ -269,6 +269,8 @@ export * from './RecoverAccountSuccess.js';
 export * from './RecoveryCodes.js';
 export * from './RegisterFailure.js';
 export * from './RegisterSuccess.js';
+export * from './RemoveLocalAccountFailure.js';
+export * from './RemoveLocalAccountSuccess.js';
 export * from './ResumeCredentialExpired.js';
 export * from './Retention.js';
 export * from './RetryReason.js';

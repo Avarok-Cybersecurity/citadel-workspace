@@ -692,6 +692,26 @@ pub struct DeregisterFailure {
     pub request_id: Option<Uuid>,
 }
 
+/// The account's records are gone from this agent's store (`RemoveLocalAccount`).
+#[derive(Serialize, Deserialize, Debug, Clone)]
+#[cfg_attr(feature = "typescript", derive(TS))]
+#[cfg_attr(feature = "typescript", ts(export))]
+pub struct RemoveLocalAccountSuccess {
+    #[cfg_attr(feature = "typescript", ts(type = "bigint"))]
+    pub cid: u64,
+    pub request_id: Option<Uuid>,
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone)]
+#[cfg_attr(feature = "typescript", derive(TS))]
+#[cfg_attr(feature = "typescript", ts(export))]
+pub struct RemoveLocalAccountFailure {
+    #[cfg_attr(feature = "typescript", ts(type = "bigint"))]
+    pub cid: u64,
+    pub message: String,
+    pub request_id: Option<Uuid>,
+}
+
 #[derive(Serialize, Deserialize, Debug, Clone)]
 #[cfg_attr(feature = "typescript", derive(TS))]
 #[cfg_attr(feature = "typescript", ts(export))]
@@ -1485,6 +1505,8 @@ pub enum InternalServiceResponse {
     HeldFileTransfersFailure(HeldFileTransfersFailure),
     KeptFiles(KeptFiles),
     KeptMessages(KeptMessages),
+    RemoveLocalAccountSuccess(RemoveLocalAccountSuccess),
+    RemoveLocalAccountFailure(RemoveLocalAccountFailure),
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone, RequestId)]
@@ -2749,6 +2771,17 @@ pub enum InternalServiceRequest {
         request_id: Uuid,
         step: KeptMessagesStep,
     },
+    /// Deletes a signed-out account from this agent's store: its account file, mailbox key and
+    /// kept session, with what it received and what was said in it, as a handover removes them.
+    /// Refused while the account has a session here: Deregister or Disconnect it first. The
+    /// server is not asked; `Deregister` is the request that deletes the account there.
+    /// Answered with `RemoveLocalAccountSuccess` (also when nothing was stored for it) or
+    /// `RemoveLocalAccountFailure`.
+    RemoveLocalAccount {
+        request_id: Uuid,
+        #[cfg_attr(feature = "typescript", ts(type = "bigint"))]
+        cid: u64,
+    },
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone)]
@@ -2998,6 +3031,7 @@ impl InternalServiceRequest {
             Self::MediaSend { cid, .. } => Some(*cid),
             Self::MediaClose { cid, .. } => Some(*cid),
             Self::Deregister { cid, .. } => Some(*cid),
+            Self::RemoveLocalAccount { cid, .. } => Some(*cid),
             Self::SendFile { cid, .. } => Some(*cid),
             Self::RespondFileTransfer { cid, .. } => Some(*cid),
             Self::DownloadFile { cid, .. } => Some(*cid),

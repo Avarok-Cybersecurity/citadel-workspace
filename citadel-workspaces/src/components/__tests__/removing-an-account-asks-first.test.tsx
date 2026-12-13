@@ -1,5 +1,6 @@
 /**
- * Removing a saved account asks first, and clearing all of them asks too.
+ * Removing a saved account asks first ("Are you sure", Cancel focused, Escape cancels, a red
+ * "Remove account"), shows the row as being removed, and drops it; clearing all of them asks too.
  *
  * These are the last two `AlertDialog` confirmations in the app that no test at
  * any level exercised. Round 417 found what that costs: a deregistration that
@@ -11,7 +12,7 @@
  * single account, the other forgets every account on the device.
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import { AccountManagementDialog } from '../AccountManagementDialog';
@@ -19,6 +20,24 @@ import { ConfirmDialogProvider } from '../shared/confirm-dialog';
 
 const removed: Array<{ username: string; serverAddress: string }> = [];
 let cleared: number = 0;
+/** Holds the agent's answer to RemoveLocalAccount until a test lets it go: the row is "removing" until then. */
+let letGo: () => void = (): void => undefined;
+const agentRemoved: bigint[] = [];
+
+// The agent's side of the removal and of its account list: the I/O boundary, in memory. The flow
+// itself (lib/accounts/remove-account.ts) and the dialog are real.
+vi.mock('@/lib/accounts/agent-accounts', () => ({ askAgentAccounts: async (): Promise<unknown[]> => [] }));
+vi.mock('@/lib/accounts/remove-account-io', () => ({
+  removeAccountIO: (): Record<string, unknown> => ({
+    claim: async (): Promise<null> => null,
+    deregister: async (): Promise<string> => 'deregistered',
+    disconnect: async (): Promise<void> => undefined,
+    removeFromAgent: (cid: bigint): Promise<void> => new Promise<void>((resolve) => { letGo = (): void => { agentRemoved.push(cid); resolve(); }; }),
+    removeSavedRecord: async (username: string, serverAddress: string): Promise<void> => { removed.push({ username, serverAddress }); },
+    removed: (): void => undefined,
+    log: (): void => undefined,
+  }),
+}));
 
 // Partial, spreading the real manager. A bare replacement broke on
 // `getConnectionInfo`, which the tree below also calls -- the same thing that
@@ -60,21 +79,40 @@ async function open(): Promise<void> {
 }
 
 describe('removing one saved account', () => {
-  beforeEach((): void => { removed.length = 0; cleared = 0; });
+  beforeEach((): void => { removed.length = 0; cleared = 0; agentRemoved.length = 0; });
 
-  it('does not remove it on the first click', async (): Promise<void> => {
+  it('does not remove it on the first click, and asks with Cancel focused', async (): Promise<void> => {
     await open();
-    await userEvent.click(await screen.findByLabelText(/Delete saved account ada/i));
+    await userEvent.click(await screen.findByLabelText(/Remove ada on wss:\/\/one/i));
+    const dialog: HTMLElement = await screen.findByRole('alertdialog');
+    expect(dialog).toHaveTextContent('This deletes the account ada from wss://one and from this device. It can\u2019t be undone.'.replace('\u2019', "'"));
+    expect(screen.getByTestId('remove-account-cancel')).toHaveFocus();
+    expect(screen.getByRole('button', { name: 'Remove account' })).toBeInTheDocument();
     expect(removed).toEqual([]);
   });
 
-  it('removes it once the confirmation is accepted', async (): Promise<void> => {
-    // Positive control: the guard must not block a confirmed removal, and the
-    // account removed must be the one that was asked about.
+  it('cancels on Escape', async (): Promise<void> => {
     await open();
-    await userEvent.click(await screen.findByLabelText(/Delete saved account ada/i));
-    await userEvent.click(screen.getByRole('button', { name: 'Remove' }));
-    expect(removed).toEqual([{ username: 'ada', serverAddress: 'wss://one' }]);
+    await userEvent.click(await screen.findByLabelText(/Remove ada on wss:\/\/one/i));
+    await screen.findByRole('alertdialog');
+    await userEvent.keyboard('{Escape}');
+    await waitFor((): void => expect(screen.queryByRole('alertdialog')).toBeNull());
+    expect(agentRemoved).toEqual([]);
+  });
+
+  it('shows the row disabled with a red bar while it is removed, then removes it everywhere', async (): Promise<void> => {
+    await open();
+    await userEvent.click(await screen.findByLabelText(/Remove ada on wss:\/\/one/i));
+    await userEvent.click(screen.getByRole('button', { name: 'Remove account' }));
+    const row: HTMLElement = await screen.findByTestId('account-row-ada');
+    await waitFor((): void => expect(row).toHaveAttribute('aria-busy', 'true'));
+    expect(row).toHaveAttribute('inert');
+    expect(within(row).queryAllByRole('button')).toEqual([]);
+    expect(within(row).getByRole('status')).toHaveTextContent('Removing…');
+    expect(within(row).getByRole('progressbar', { name: 'Removing ada' })).toBeInTheDocument();
+    await act(async (): Promise<void> => { letGo(); });
+    await waitFor((): void => expect(removed).toEqual([{ username: 'ada', serverAddress: 'wss://one' }]));
+    expect(agentRemoved).toEqual([1n]);
   });
 });
 
