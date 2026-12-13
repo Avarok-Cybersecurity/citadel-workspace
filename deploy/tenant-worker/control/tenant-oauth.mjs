@@ -9,11 +9,18 @@
  * and writes the kernel's answer back with the kernel's CORS decision.
  */
 
+import { OAUTH_CONSENT_PAGE } from "./ui.mjs";
+
 export const OAUTH_PREFIX = "/.citadel/oauth/";
 export const AUTHORIZE_PATH = "/.citadel/authorize";
 export const DISCOVERY_PATHS = new Set(["/.well-known/citadel-oauth", "/.well-known/openid-configuration"]);
-/** The UI's consent entry (citadel-workspaces vite build), served for `/.citadel/authorize`. */
-export const CONSENT_ENTRY = "/oauth-consent.html";
+/** The UI's consent entry (control/ui.mjs), served for `/.citadel/authorize`. */
+export const CONSENT_ENTRY = OAUTH_CONSENT_PAGE;
+/**
+ * What the consent page loads from its own host (its worker must be same-origin): the hashed
+ * bundles, the codec, the agent's wasm and the fonts. Public build output, served as the UI is.
+ */
+export const CONSENT_ASSET_PREFIXES = ["/assets/", "/workspace-codec/", "/wasm/", "/fonts/"];
 
 /** The kernel refuses larger bodies too (external_apps::http::MAX_BODY_BYTES); this bounds the read. */
 export const OAUTH_BODY_LIMIT = 16 * 1024;
@@ -24,6 +31,7 @@ export const OAUTH_RATE_WINDOW_MS = 60 * 1000;
 /** Whether `path` on a tenant host is pq-oauth's. */
 export function oauthRoute(path) {
   if (path === AUTHORIZE_PATH) return "consent";
+  if (CONSENT_ASSET_PREFIXES.some((prefix) => path.startsWith(prefix))) return "consent-asset";
   if (DISCOVERY_PATHS.has(path) || path.startsWith(OAUTH_PREFIX)) return "endpoint";
   return null;
 }
@@ -125,10 +133,10 @@ export const rateLimited = () =>
 export function unframeable(page) {
   const headers = new Headers(page.headers);
   const policy = headers.get("content-security-policy");
-  // Added to the page's policy, never in place of it: serveUi's carries script-src, connect-src and
-  // Turnstile's frame-src, and usually frame-ancestors already.
-  if (policy === null) headers.set("content-security-policy", "frame-ancestors 'none'");
-  else if (!/(^|;)\s*frame-ancestors\s/.test(policy)) headers.set("content-security-policy", `${policy}; frame-ancestors 'none'`);
+  // Added to the page's policy, never in place of it (serveUi's carries script-src, connect-src and
+  // Turnstile's frame-src); any other frame-ancestors gives way, since the first one would win.
+  const directives = (policy ?? "").split(";").map((d) => d.trim()).filter((d) => d !== "" && !/^frame-ancestors(\s|$)/i.test(d));
+  headers.set("content-security-policy", [...directives, "frame-ancestors 'none'"].join("; "));
   headers.set("x-frame-options", "DENY");
   return new Response(page.body, { status: page.status, statusText: page.statusText, headers });
 }
@@ -140,6 +148,10 @@ export function unframeable(page) {
 export async function serveOAuth(io, slug, request, path, kind, { reachable, consent }) {
   const { refusal } = await reachable(io, slug);
   if (refusal) return refusal;
+  if (kind === "consent-asset") {
+    if (request.method !== "GET") return new Response(null, { status: 405, headers: { allow: "GET" } });
+    return consent(request);
+  }
   if (kind === "consent") {
     if (request.method !== "GET") return new Response(null, { status: 405, headers: { allow: "GET" } });
     const entry = new URL(request.url);

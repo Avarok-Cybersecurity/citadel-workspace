@@ -66,5 +66,7 @@ export const wellKnownResponse = (document) =>
       "content-type": "application/json",
       "cache-control": `public, max-age=${WELL_KNOWN_MAX_AGE}`,
       "x-content-type-options": "nosniff",
+      // Public and self-signed: an outside app's page fetches it to verify ID tokens (pq-oauth §1).
+      "access-control-allow-origin": "*",
     },
   });

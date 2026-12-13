@@ -145,6 +145,11 @@ export function isAppRoute(pathname) {
 
 /** The one HTML file the build emits; every app route is served from it. */
 const SHELL_PATH = "/index.html";
+/**
+ * pq-oauth's consent pop-up: its own HTML entry (vite.oauth-consent.config.ts), which the assets
+ * layer serves without `.html` (it redirects the suffixed path here). A page, not a made-up URL.
+ */
+export const OAUTH_CONSENT_PAGE = "/oauth-consent";
 
 /** The values index.html's empty meta tags are given (nginx's sub_filter lines). */
 export function pageMeta(ui) {
@@ -226,7 +231,7 @@ export async function serveUi(assets, ui, request) {
   const missing = rule.strict && isHtml(found);
   // A path no route renders still gets the shell, so the app shows its not-found page, but as a
   // 404: crawlers must not index every made-up URL as a copy of the landing page.
-  const unrouted = !missing && isHtml(found) && url.pathname !== SHELL_PATH && !isAppRoute(url.pathname);
+  const unrouted = !missing && isHtml(found) && url.pathname !== SHELL_PATH && url.pathname !== OAUTH_CONSENT_PAGE && !isAppRoute(url.pathname);
   const robots = url.pathname === ROBOTS_PATH && found.ok && !isHtml(found);
   const file = robots ? new Response(withContentSignal(await found.text()), found) : found;
   const body = missing ? new Response("not found", { status: 404, headers: { "content-type": "text/plain; charset=utf-8" } }) : file;

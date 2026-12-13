@@ -7,8 +7,10 @@
  */
 import { env, SELF } from "cloudflare:test";
 import { describe, expect, it } from "vitest";
+import { wellKnownResponse } from "../control/discovery.mjs";
 import { config } from "../control/http.mjs";
-import { OAuthRateLimit, oauthRoute, OAUTH_RATE_LIMIT, preflight, responseOf, serveOAuth, unframeable } from "../control/tenant-oauth.mjs";
+import { OAUTH_CONSENT_PAGE } from "../control/ui.mjs";
+import { CONSENT_ENTRY, OAuthRateLimit, oauthRoute, OAUTH_RATE_LIMIT, preflight, responseOf, serveOAuth, unframeable } from "../control/tenant-oauth.mjs";
 import { freeTenant } from "./helpers.mjs";
 
 const CFG = config(env);
@@ -20,9 +22,21 @@ describe("the routes", () => {
     for (const path of ["/.citadel/oauth/token", "/.citadel/oauth/attempt", "/.well-known/citadel-oauth", "/.well-known/openid-configuration"]) {
       expect(oauthRoute(path), path).toBe("endpoint");
     }
-    for (const path of ["/", "/.citadel", "/.citadel/oauth", "/.well-known/citadel", "/.citadel/authorize/x"]) {
+    for (const path of ["/assets/index-abc.js", "/workspace-codec/workspace_codec_bg.wasm", "/wasm/agent_bg.wasm", "/fonts/inter.woff2"]) {
+      expect(oauthRoute(path), path).toBe("consent-asset");
+    }
+    for (const path of ["/", "/.citadel", "/.citadel/oauth", "/.well-known/citadel", "/.citadel/authorize/x", "/index.html", "/api/x", "/assets"]) {
       expect(oauthRoute(path), path).toBeNull();
     }
+  });
+
+  it("serve the consent entry by the path the assets layer answers, not its .html redirect", () => {
+    expect(CONSENT_ENTRY).toBe(OAUTH_CONSENT_PAGE);
+    expect(CONSENT_ENTRY.endsWith(".html")).toBe(false);
+  });
+
+  it("let an outside app's page read the key document", () => {
+    expect(wellKnownResponse("{}").headers.get("access-control-allow-origin")).toBe("*");
   });
 });
 
@@ -76,6 +90,15 @@ describe("the consent page", () => {
     expect(csp({ "content-security-policy": strict })).toBe(`${strict}; frame-ancestors 'none'`);
     const framed = `${strict}; frame-ancestors 'none'`;
     expect(csp({ "content-security-policy": framed })).toBe(framed);
+    expect(csp({ "content-security-policy": `frame-ancestors 'self'; ${strict}` })).toBe(framed);
+    expect(csp({})).toBe("frame-ancestors 'none'");
+  });
+
+  it("loads its own files from its host, and only by GET", async () => {
+    const asset = (method) =>
+      serveOAuth(null, "acme", new Request("https://acme.example/assets/x.js", { method }), "/assets/x.js", "consent-asset", open);
+    expect(await (await asset("GET")).text()).toBe("page");
+    expect((await asset("POST")).status).toBe(405);
   });
 
   it("is only ever fetched", async () => {

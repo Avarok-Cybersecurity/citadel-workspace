@@ -5,7 +5,7 @@
  */
 import { describe, expect, it } from "vitest";
 import { dispatch } from "../control/dispatch.mjs";
-import { contentSecurityPolicy, isAppRoute, webAnalyticsBeacon, TENANT_WORKSPACE_SOCKETS } from "../control/ui.mjs";
+import { contentSecurityPolicy, isAppRoute, webAnalyticsBeacon, OAUTH_CONSENT_PAGE, TENANT_WORKSPACE_SOCKETS } from "../control/ui.mjs";
 import { SIGN_IN_CLIENTS } from "../control/sign-in-clients.mjs";
 import { productionEnv } from "./helpers.mjs";
 
@@ -98,6 +98,13 @@ describe("a path no route renders", () => {
       expect(meta(html, "citadel-control-plane")).toBe("/api");
     });
   }
+
+  it("is not the consent pop-up's own entry, which is a page (pq-oauth)", async () => {
+    const r = await at(OAUTH_CONSENT_PAGE);
+    expect(r.status).toBe(200);
+    expect(r.headers.get("content-type")).toMatch(/^text\/html/);
+    expectSecurityHeaders(r);
+  });
 
   it("is told apart from every route the app mounts", () => {
     for (const path of ["/", "/connect", "/create/", "/legal/dpa", "/agent", "/sign-in", "/workspace", "/messages", "/directory", "/groups/g-1"]) {
