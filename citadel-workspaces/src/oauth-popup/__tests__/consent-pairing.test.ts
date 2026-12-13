@@ -41,11 +41,13 @@ async function paired(joining: JoiningAgent, handover: boolean): Promise<Paired>
   return { join, approving, box, approve };
 }
 
+/** The cases that look at the identity, not at what the session hears. */
+const NOT_HEARD = (): void => undefined;
 const ACCOUNT: Omit<Joined, 'handoverProof' | 'primary'> = { cid: 42n, username: 'ana.ruiz', serverAddress: 'acme.work.avarok.net' };
 
 describe('a pairing in the consent window', () => {
   it('never takes the identity: the proof is withheld and the root stays on the approving device', async () => {
-    const { join, approving, box, approve } = await paired(forThisWindowOnly(fakeJoiningAgent('popup', { ...ACCOUNT, primary: true })), true);
+    const { join, approving, box, approve } = await paired(forThisWindowOnly(fakeJoiningAgent('popup', { ...ACCOUNT, primary: true }), NOT_HEARD), true);
     expect(join.state).toMatchObject({ step: 'joined', joined: { username: 'ana.ruiz', handoverProof: null }, proof: 'none' });
     expect(box.calls.filter((c) => c.method === 'PUT').map((c) => c.slot)).not.toContain('done');
     expect(approving.asked).not.toContain('handover');
@@ -67,9 +69,15 @@ describe('a pairing in the consent window', () => {
         return { ...enrolled, signedIn: Promise.reject(new AgentRefusal('a human check is required', 'refused')) };
       },
     });
-    const { join } = await paired(forThisWindowOnly(refusing(fakeJoiningAgent('popup', { ...ACCOUNT, primary: false }))), false);
+    const { join } = await paired(forThisWindowOnly(refusing(fakeJoiningAgent('popup', { ...ACCOUNT, primary: false })), NOT_HEARD), false);
     expect(join.state).toMatchObject({ step: 'joined', joined: { cid: 42n, username: 'ana.ruiz' } });
     const control: Paired = await paired(refusing(fakeJoiningAgent('popup', { ...ACCOUNT, primary: false })), false);
     expect(control.join.state).toMatchObject({ step: 'stopped' });
+  });
+
+  it('tells the session the account it was signed in as, so a window closed now still withdraws', async () => {
+    const heard: bigint[] = [];
+    await paired(forThisWindowOnly(fakeJoiningAgent('popup', { ...ACCOUNT, primary: false }), (cid: bigint): void => { heard.push(cid); }), false);
+    expect(heard).toEqual([42n]);
   });
 });

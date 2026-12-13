@@ -6,5 +6,5 @@ import { pairingPortsOver } from './pairing-ports-over';
 import type { PairingPorts } from './pairing-ports';
 
 export function browserPairingPorts(): PairingPorts {
-  return pairingPortsOver(browserAgentPort(), (): Promise<Uint8Array | null> => pairingWakeKey(browserPushIO), location.origin);
+  return pairingPortsOver(browserAgentPort(), (): Promise<Uint8Array | null> => pairingWakeKey(browserPushIO), location.origin, null);
 }

@@ -10,7 +10,7 @@ import '@/styles/brand-tokens.css';
 import { lookFontsDecided } from '@/lib/theme/material/boot-device-look';
 import { attemptEndpoint } from './attempt-endpoint';
 import { browserOpener } from './browser-opener';
-import { consentAgentSession } from './consent-agent';
+import { consentAgentSession, type ConsentAgentSession } from './consent-agent';
 import type { ConsentSession } from './consent-backend';
 import { consentPairing } from './consent-pairing';
 import { readPairingOrigin } from '@/lib/device-pairing/pairing-origin';
@@ -56,9 +56,12 @@ async function boot(): Promise<void> {
     return;
   }
   const serverAddress: string = consentServerAddress(window.location);
-  const session: ConsentSession = consentAgentSession(serverAddress);
+  const session: ConsentAgentSession = consentAgentSession(serverAddress, (message: string): void => console.warn(message));
+  // Closing the window ends its session too, withdrawing a paired device: best effort, as a page
+  // being unloaded may not finish the round trip.
+  window.addEventListener('pagehide', (): void => { void session.end(); });
   createRoot(root).render(
-    <ConsentApp flow={flowFor(link, session)} host={host} serverAddress={serverAddress} pairing={consentPairing(session.pairingPort, readPairingOrigin(document), link)} close={closeWindow} />,
+    <ConsentApp flow={flowFor(link, session)} host={host} serverAddress={serverAddress} pairing={consentPairing(session.pairingPort, readPairingOrigin(document), link, (cid: bigint): void => session.paired(cid))} close={closeWindow} />,
   );
 }
 

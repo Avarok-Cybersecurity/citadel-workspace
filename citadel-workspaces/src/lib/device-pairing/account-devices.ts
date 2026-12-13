@@ -26,8 +26,10 @@ export interface AccountDevices {
   revoke: (deviceIdHex: string) => Promise<Revoked>;
 }
 
+const ROLES: Readonly<Record<DeviceRole, true>> = { Primary: true, Certified: true, Revoked: true, SignInWindow: true };
+
 function roleOf(value: unknown): DeviceRole {
-  if (value === 'Primary' || value === 'Certified' || value === 'Revoked') return value;
+  if (typeof value === 'string' && Object.hasOwn(ROLES, value)) return value as DeviceRole;
   throw new Error(`the agent named an unknown device role: ${String(value)}`);
 }
 

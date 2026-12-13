@@ -26,15 +26,16 @@ const seenDigests: Set<string> = new Set();
 /**
  * `wakeKey`: the push key a new device offers so the other can wake it (null when it has none).
  * `origin`: the site whose drop box the pairing uses, which a new device's code names.
+ * `signInWindow`: the app a joining sign-in window signs in for; null where a device joins.
  */
-export function pairingPortsOver(port: AgentPort, wakeKey: WakeKeyPort, origin: string): PairingPorts {
+export function pairingPortsOver(port: AgentPort, wakeKey: WakeKeyPort, origin: string, signInWindow: string | null): PairingPorts {
   const ask: Ask = { port, timeoutMs: AGENT_STEP_MS, kindOf: pairingRefusalKind };
   const media: MediaDevices | undefined = navigator.mediaDevices;
   return {
     origin,
     dropBox: httpDropBox(origin, (input: string, init: RequestInit): Promise<Response> => fetch(input, init)),
     approvingAgent: (cid: bigint) => approvingAgent(ask, cid),
-    joiningAgent: (settings) => joiningAgent(ask, settings, wakeKey),
+    joiningAgent: (settings) => joiningAgent(ask, settings, wakeKey, signInWindow),
     accountDevices: (cid: bigint) => accountDevices(ask, cid),
     decoder: () => pickQrDecoder(false),
     getUserMedia: media?.getUserMedia ? (c: MediaStreamConstraints): Promise<MediaStream> => media.getUserMedia(c) : null,

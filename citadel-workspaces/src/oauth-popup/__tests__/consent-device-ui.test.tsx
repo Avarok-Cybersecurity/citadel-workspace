@@ -35,9 +35,12 @@ type Submit = (c: DeviceKeyCredentials) => void;
 const PAIRING_ORIGIN: string = 'https://work.avarok.net';
 const LABEL: string = 'Sign-in for notes.example';
 
+/** These cases look at the screens, not at what the session is told of the pairing (consent-pairing.test.ts). */
+const NOT_HEARD = (): void => undefined;
+
 interface World { pairing: ConsentPairing; approve: ApproveFlow }
 
-function world(joining: JoiningAgent = forThisWindowOnly(fakeJoiningAgent('popup', { cid: 42n, username: 'ana.ruiz', serverAddress: 'acme.work.avarok.net', primary: false }))): World {
+function world(joining: JoiningAgent = forThisWindowOnly(fakeJoiningAgent('popup', { cid: 42n, username: 'ana.ruiz', serverAddress: 'acme.work.avarok.net', primary: false }), NOT_HEARD)): World {
   const box: MemoryDropBox = memoryDropBox();
   const approve: ApproveFlow = new ApproveFlow({
     agent: fakeApprovingAgent('laptop', 'Phone'), dropBox: box, ownOrigin: PAIRING_ORIGIN, handover: false, seenDigests: new Set<string>(), timing: TIMING,
@@ -184,7 +187,7 @@ describe('a pairing that stops', () => {
     const refusing: JoiningAgent = { ...fakeJoiningAgent('popup', { cid: 42n, username: 'ana.ruiz', serverAddress: 'x', primary: false }),
       begin: async () => { throw new AgentRefusal('the agent could not start a pairing', 'refused'); } };
     const onBack: () => void = vi.fn();
-    render(<DeviceSignInStep serverAddress={SERVER} pairing={world(forThisWindowOnly(refusing)).pairing} busy={false} error={null} onSubmit={vi.fn<Submit>()} onBack={onBack} />);
+    render(<DeviceSignInStep serverAddress={SERVER} pairing={world(forThisWindowOnly(refusing, NOT_HEARD)).pairing} busy={false} error={null} onSubmit={vi.fn<Submit>()} onBack={onBack} />);
     fireEvent.click(screen.getByTestId('pairing-show-code'));
     expect(await screen.findByTestId('pairing-stopped')).toHaveAttribute('data-stop', 'agent');
     fireEvent.click(screen.getByRole('button', { name: 'Sign in with a password instead' }));

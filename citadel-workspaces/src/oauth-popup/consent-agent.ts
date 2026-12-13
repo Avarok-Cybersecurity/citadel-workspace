@@ -2,7 +2,9 @@
  * The real `ConsentSession` (consent-backend.ts): the pop-up's own in-page agent, run IN MEMORY
  * (no OPFS, no IndexedDB, so it loads no account and keeps nothing), signed in afresh with the
  * person's credentials and never granted a resume credential (consent-agent-wire.ts). Its one
- * connection carries the ExternalApps requests and is signed out when the pop-up is done.
+ * connection carries the ExternalApps requests and is signed out when the pop-up is done; signed
+ * in with a pairing's key, it first withdraws that device (consent-withdraw.ts). `warn` hears a
+ * withdrawal that failed.
  */
 import { createInPageAgent, type AgentTransport, type InPageAgent, type InternalServiceRequest, type InternalServiceResponse } from 'citadel-internal-service-wasm-client';
 import { decodeWorkspacePayload, WorkspaceClient } from 'citadel-workspace-client-ts';
@@ -18,6 +20,7 @@ import type { AgentPort } from '@/lib/recovery/recovery-ports';
 import { isDeviceKeySignIn, type ConsentSession, type ConsentSignIn, type SignInAnswer } from './consent-backend';
 import { externalAppsAnswerOf, type ConnectOutcome } from './consent-agent-wire';
 import { freshConnection, type AgentLink } from './consent-sign-in';
+import { connectionToEnd, signOutWindow, WITHDRAW_TIMEOUT_MS } from './consent-withdraw';
 import type { ExternalAppsRequest, ExternalAppsResponse } from './wire-types';
 
 /** A password hash on a phone, or a passkey's touch, fits well inside this. */
@@ -55,9 +58,16 @@ async function openClient(): Promise<WorkspaceClient> {
   return client;
 }
 
-export function consentAgentSession(serverAddress: string): ConsentSession {
+/** The pop-up's session, which also hears of a pairing's own sign-in so a window closed before its consent sign-in still withdraws. */
+export interface ConsentAgentSession extends ConsentSession {
+  paired(joinedCid: bigint): void;
+}
+
+export function consentAgentSession(serverAddress: string, warn: (message: string) => void): ConsentAgentSession {
   let client: Promise<WorkspaceClient> | null = null;
   let cid: bigint | null = null;
+  let pairedDevice: boolean = false;
+  let pairingSession: bigint | null = null;
   const opened = (): Promise<WorkspaceClient> => { client ??= openClient(); return client; };
   const send = async (request: Record<string, unknown>): Promise<void> => (await opened()).sendDirectToInternalService(request as InternalServiceRequest);
 
@@ -74,6 +84,10 @@ export function consentAgentSession(serverAddress: string): ConsentSession {
   return {
     pairingPort,
 
+    paired(joinedCid: bigint): void {
+      pairingSession = joinedCid;
+    },
+
     async signIn(credentials: ConsentSignIn): Promise<SignInAnswer> {
       if (cid !== null) return { ok: false, error: new Error('This window is already signed in; reload it to start again.') };
       const c: WorkspaceClient = await opened();
@@ -84,9 +98,12 @@ export function consentAgentSession(serverAddress: string): ConsentSession {
         const answer: ConnectOutcome = await freshConnection(link(c), requestId, serverAddress, credentials, { connectMs: CONSENT_CONNECT_TIMEOUT_MS, answerMs: CONSENT_ANSWER_TIMEOUT_MS });
         if (!answer.ok) return { ok: false, error: answer.error };
         cid = answer.cid;
+        pairedDevice = isDeviceKeySignIn(credentials);
         return { ok: true };
       } finally {
         stopAnswering();
+        // freshConnection signed the pairing's connection out, whatever the Connect after it said.
+        if (isDeviceKeySignIn(credentials)) pairingSession = null;
       }
     },
 
@@ -102,8 +119,14 @@ export function consentAgentSession(serverAddress: string): ConsentSession {
       if (client === null) return;
       const c: WorkspaceClient = await client;
       client = null;
-      if (cid !== null) await c.sendDirectToInternalService({ Disconnect: { request_id: crypto.randomUUID(), cid } }).catch((): void => undefined);
+      const ending: { readonly cid: bigint; readonly pairedDevice: boolean } | null = connectionToEnd({ signedIn: cid, pairedDevice, pairingSession });
+      if (ending !== null) {
+        const disconnect = (): Promise<void> => c.sendDirectToInternalService({ Disconnect: { request_id: crypto.randomUUID(), cid: ending.cid } }).catch((): void => undefined);
+        await signOutWindow(link(c), ending.cid, ending.pairedDevice, disconnect, warn, WITHDRAW_TIMEOUT_MS);
+      }
       cid = null;
+      pairedDevice = false;
+      pairingSession = null;
       await c.close();
     },
   };

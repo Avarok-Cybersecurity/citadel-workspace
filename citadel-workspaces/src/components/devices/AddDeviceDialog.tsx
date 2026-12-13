@@ -35,7 +35,7 @@ function Step({ ports, view, onAgain, onClose }: {
   switch (s.step) {
     case 'scanning': return <QrScanner ports={ports} onCode={view.scan} />;
     case 'fetching': return <Busy text={PAIRING_COPY.reading} />;
-    case 'comparing': return <ShortCodeCompare shortCode={s.shortCode} detail={PAIRING_COPY.asking(s.deviceLabel)} onAnswer={view.answer} busy={view.answering} />;
+    case 'comparing': return <ShortCodeCompare shortCode={s.shortCode} detail={s.signInWindow === null ? PAIRING_COPY.asking(s.deviceLabel) : PAIRING_COPY.signsInWindow(s.signInWindow)} onAnswer={view.answer} busy={view.answering} />;
     case 'sealing': return <Busy text={PAIRING_COPY.sealing} />;
     case 'sent': return <p role="status" className="text-sm" data-testid="pairing-approved">{PAIRING_COPY.approved}</p>;
     case 'awaiting-proof':
@@ -63,6 +63,8 @@ export function AddDeviceDialog({ ports, cid, handover, open, onOpenChange }: {
 }): JSX.Element {
   const view: ApproveView = useApproveFlow(ports, cid, handover);
   const s: ApproveState = view.state;
+  // A sign-in window is never handed the identity (the agent refuses), so nothing of a handover shows for one.
+  const handingOver: boolean = handover && !(s.step === 'comparing' && s.signInWindow !== null);
   const close = (next: boolean): void => {
     if (!next && !SETTLED.has(s.step)) view.cancel();
     if (!next) view.restart();
@@ -72,10 +74,10 @@ export function AddDeviceDialog({ ports, cid, handover, open, onOpenChange }: {
     <Dialog open={open} onOpenChange={close}>
       <DialogContent className="max-w-md" data-testid="add-device-dialog">
         <DialogHeader>
-          <DialogTitle>{handover ? PAIRING_COPY.handoverTitle : PAIRING_COPY.addTitle}</DialogTitle>
+          <DialogTitle>{handingOver ? PAIRING_COPY.handoverTitle : PAIRING_COPY.addTitle}</DialogTitle>
           <DialogDescription>{PAIRING_COPY.addIntro}</DialogDescription>
         </DialogHeader>
-        {handover && s.step !== 'handed-over' && <LastDeviceWarning title={null} body={PAIRING_COPY.handoverWarning} />}
+        {handingOver && s.step !== 'handed-over' && <LastDeviceWarning title={null} body={PAIRING_COPY.handoverWarning} />}
         <Step ports={ports} view={view} onAgain={view.restart} onClose={() => close(false)} />
         <DialogFooter className="gap-2">
           <Button type="button" variant="ghost" className="min-h-[44px]" onClick={() => close(false)}>

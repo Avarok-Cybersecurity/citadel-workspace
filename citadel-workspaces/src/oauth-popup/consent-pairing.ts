@@ -27,23 +27,37 @@ export interface ConsentPairing {
   readonly deviceLabel: string;
 }
 
-/** As SignInWithDevice's field takes it. */
+/** As SignInWithDevice's field takes it, and as long as the SDK lets a sign-in window's app be (MAX_SIGN_IN_APP_LEN). */
 const LABEL_MAX: number = 64;
 
 /** A window that lives for one consent offers no push key: there is nothing to wake later. */
 const NO_WAKE_KEY = async (): Promise<null> => null;
 
-export function forThisWindowOnly(agent: JoiningAgent): JoiningAgent {
+/** `enrolled`: told the account a grant signed this window in as, so closing the window withdraws it. */
+export function forThisWindowOnly(agent: JoiningAgent, enrolled: (joinedCid: bigint) => void): JoiningAgent {
   return {
     ...agent,
     grant: async (pairingId: string, grant: Uint8Array): Promise<Enrolled> => {
-      const enrolled: Enrolled = await agent.grant(pairingId, grant);
+      const done: Enrolled = await agent.grant(pairingId, grant);
+      enrolled(done.joined.cid);
+      const signedIn: Promise<void> = done.signedIn.catch((): void => undefined);
       return {
-        joined: { ...enrolled.joined, handoverProof: null },
-        signedIn: enrolled.signedIn.catch((): void => undefined),
+        joined: { ...done.joined, handoverProof: null },
+        signedIn,
       };
     },
   };
+}
+
+/**
+ * The app this window signs in for, as the link names its return: the host the kernel later checks
+ * against the app's registered return origin (consent-flow.ts). Its code commits to it and the
+ * approving device shows it. Null for a host the SDK would refuse as too long: cut short, it could
+ * read as another site.
+ */
+export function consentAppHost(link: PopupLink): string | null {
+  const host: string = new URL(originOfTarget(link.target)).host;
+  return host.length > LABEL_MAX ? null : host;
 }
 
 /** "Sign-in for notes.example": the app that opened this window, as the link names its return. */
@@ -51,11 +65,12 @@ export function consentDeviceLabel(link: PopupLink): string {
   return `Sign-in for ${new URL(originOfTarget(link.target)).host}`.slice(0, LABEL_MAX);
 }
 
-export function consentPairing(port: AgentPort, pairingOrigin: string | null, link: PopupLink): ConsentPairing | null {
-  if (pairingOrigin === null) return null;
-  const ports: PairingPorts = pairingPortsOver(port, NO_WAKE_KEY, pairingOrigin);
+export function consentPairing(port: AgentPort, pairingOrigin: string | null, link: PopupLink, enrolled: (joinedCid: bigint) => void): ConsentPairing | null {
+  const app: string | null = consentAppHost(link);
+  if (pairingOrigin === null || app === null) return null;
+  const ports: PairingPorts = pairingPortsOver(port, NO_WAKE_KEY, pairingOrigin, app);
   return {
-    ports: { ...ports, joiningAgent: (settings) => forThisWindowOnly(ports.joiningAgent(settings)) },
+    ports: { ...ports, joiningAgent: (settings) => forThisWindowOnly(ports.joiningAgent(settings), enrolled) },
     deviceLabel: consentDeviceLabel(link),
   };
 }

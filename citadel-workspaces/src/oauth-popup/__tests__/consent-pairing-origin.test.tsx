@@ -8,7 +8,7 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from 'vitest';
 import type { AgentPort } from '@/lib/recovery/recovery-ports';
 import { PAIRING_ORIGIN_META, readPairingOrigin } from '@/lib/device-pairing/pairing-origin';
-import { consentDeviceLabel, consentPairing, type ConsentPairing } from '../consent-pairing';
+import { consentAppHost, consentDeviceLabel, consentPairing, type ConsentPairing } from '../consent-pairing';
 import { DeviceSignInStep } from '../DeviceSignInStep';
 import { readPopupLink, type PopupLink } from '../popup-link';
 import { QUERY_SEARCH, WEB_MESSAGE_SEARCH } from './consent-fixtures';
@@ -16,6 +16,8 @@ import { QUERY_SEARCH, WEB_MESSAGE_SEARCH } from './consent-fixtures';
 const PAIRING_ORIGIN: string = 'https://work.avarok.net';
 const LINK: PopupLink = readPopupLink(QUERY_SEARCH);
 type Fields = Record<string, unknown>;
+/** No grant is reached here, so the session hears of none. */
+const NOT_HEARD = (): void => undefined;
 
 function metaWith(content: string | null): Document {
   const doc: Document = document.implementation.createHTMLDocument('page');
@@ -62,22 +64,30 @@ describe('the pairing origin the deployment names', () => {
   });
 
   it('names no device sign-in at all when there is none: the page\'s own origin is never used', () => {
-    expect(consentPairing(agentPort([]), null, LINK)).toBeNull();
+    expect(consentPairing(agentPort([]), null, LINK, NOT_HEARD)).toBeNull();
   });
 });
 
 describe('a pairing in the pop-up', () => {
   it('leaves its offer in that site\'s drop box, and its code names that site', async () => {
     const sent: Fields[] = [];
-    const pairing: ConsentPairing | null = consentPairing(agentPort(sent), PAIRING_ORIGIN, LINK);
+    const pairing: ConsentPairing | null = consentPairing(agentPort(sent), PAIRING_ORIGIN, LINK, NOT_HEARD);
     if (pairing === null) throw new Error('no pairing');
     expect(pairing.ports.origin).toBe(PAIRING_ORIGIN);
     render(<DeviceSignInStep serverAddress="wss://acme.work.avarok.net/" pairing={pairing} busy={false} error={null} onSubmit={vi.fn()} onBack={vi.fn()} />);
     fireEvent.click(screen.getByTestId('pairing-show-code'));
     await waitFor(() => expect(fetchSpy).toHaveBeenCalled());
     expect(String(fetchSpy.mock.calls[0][0])).toBe(`${PAIRING_ORIGIN}/pair/v1/ab/offer`);
-    expect(sent[0]).toMatchObject({ DeviceJoinBegin: { tenant_origin: PAIRING_ORIGIN, wake_key_b64: null, label: 'Sign-in for notes.example' } });
+    expect(sent[0]).toMatchObject({ DeviceJoinBegin: { tenant_origin: PAIRING_ORIGIN, wake_key_b64: null, label: 'Sign-in for notes.example', sign_in_window: 'notes.example' } });
     expect(await screen.findByTestId('pairing-code-text')).toHaveValue(`citadel-pair:1:AQ@${PAIRING_ORIGIN}`);
+  });
+
+  it('offers no device sign-in for an app whose host is too long to name whole', () => {
+    const long: string = `${'a'.repeat(60)}.example`;
+    const link: PopupLink = readPopupLink(`?${QUERY_SEARCH.slice(1).replace(/notes\.example/g, long)}`);
+    expect(consentAppHost(link)).toBeNull();
+    expect(consentPairing(agentPort([]), PAIRING_ORIGIN, link, NOT_HEARD)).toBeNull();
+    expect(consentAppHost(LINK)).toBe('notes.example');
   });
 
   it('names the window after the app that opened it', () => {

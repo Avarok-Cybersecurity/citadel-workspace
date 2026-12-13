@@ -34,7 +34,7 @@ export function harnessPairing(): ConsentPairing {
     origin: PAIRING_ORIGIN,
     dropBox: box,
     approvingAgent: () => { throw new Error('the pop-up approves no device'); },
-    joiningAgent: () => forThisWindowOnly(fakeJoiningAgent('consent-window', { cid: 42n, username: 'ana.ruiz', serverAddress: 'stealth.work.avarok.net', primary: false })),
+    joiningAgent: () => forThisWindowOnly(fakeJoiningAgent('consent-window', { cid: 42n, username: 'ana.ruiz', serverAddress: 'stealth.work.avarok.net', primary: false }), (): void => undefined),
     accountDevices: () => { throw new Error('the pop-up lists no devices'); },
     decoder: () => Promise.reject(new Error('the new device scans nothing')),
     getUserMedia: null,

@@ -39,3 +39,17 @@ a token.
 A device's password-less sign-in (`AUTH_DEVICE_START`) and its enrolment are never asked
 the check, so pairing a device works on such a workspace unchanged
 (`tests/a_device_joins_a_human_check_workspace.rs`).
+
+## Follow-up: a sign-in window whose sign-in fails stays on the roster
+
+The pop-up withdraws its window (`WithdrawOwnDevice`) when it ends: after the code is
+issued, on deny, on a refusal, and when it is closed, including before Continue. One case is
+left: the pairing grant enrols the window, its pairing session signs out (one live session
+per account), and the fresh sign-in with the new device key then fails. No session remains
+to withdraw from, and signing in again only to withdraw would repeat the sign-in that just
+failed.
+
+The key lives only in the closed window's memory, so nothing can use the entry. It takes one
+of the account's device slots until the primary revokes it. Proposed fix: the server drops a
+sign-in-window enrolment that has not signed in within a few minutes of its grant. That
+needs the sign-in-only flag on the roster from the server-side scope follow-up above.

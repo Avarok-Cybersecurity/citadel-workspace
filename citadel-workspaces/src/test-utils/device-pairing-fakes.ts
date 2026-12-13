@@ -127,8 +127,12 @@ export interface FakeApprovingAgent extends ApprovingAgent {
   rootHere: boolean;
 }
 
-/** The approving device's agent: refuses an offer the code does not commit to, or one it answered. */
-export function fakeApprovingAgent(seed: string, deviceLabel: string): FakeApprovingAgent {
+/**
+ * The approving device's agent: refuses an offer the code does not commit to, or one it answered.
+ * `signInWindow` defaults to null because almost every pairing under test is a device's; the
+ * window cases name their app.
+ */
+export function fakeApprovingAgent(seed: string, deviceLabel: string, signInWindow: string | null = null): FakeApprovingAgent {
   const answered: Set<string> = new Set();
   const pending: Map<string, { offer: Uint8Array; hello: Uint8Array; handover: boolean }> = new Map();
   const handingOver: Map<string, Uint8Array> = new Map();
@@ -145,7 +149,7 @@ export function fakeApprovingAgent(seed: string, deviceLabel: string): FakeAppro
       const hello: Uint8Array = seeded(`hello ${seed} ${digest}`, 64);
       const pairingId: string = `approve-${digest.slice(0, 8)}`;
       pending.set(pairingId, { offer, hello, handover });
-      return { pairingId, shortCode: shortCodeOf(offer, hello), hello, deviceLabel };
+      return { pairingId, shortCode: shortCodeOf(offer, hello), hello, deviceLabel, signInWindow };
     },
     confirm: async (pairingId: string): Promise<SealedGrant> => {
       agent.asked.push('confirm');
