@@ -4,6 +4,7 @@
 //! one frame per message, so everything above this module is the same for either.
 
 mod port;
+mod pump_loop;
 mod ws;
 
 pub use port::AgentFramePort;
