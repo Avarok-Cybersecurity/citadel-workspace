@@ -141,4 +141,12 @@ impl MessageMetadata for WrappedMessage {
     fn initial_message_id() -> Self::MessageId {
         intersession_layer_messaging::platform_timestamp_micros()
     }
+    /// The device too, which the wire form drops (peer_address.rs).
+    fn stored_peer(device: &Self::PeerId) -> Result<Vec<u8>, String> {
+        Ok(device.to_stored())
+    }
+
+    fn peer_from_stored(bytes: &[u8]) -> Result<Self::PeerId, String> {
+        PeerAddress::from_stored(bytes)
+    }
 }

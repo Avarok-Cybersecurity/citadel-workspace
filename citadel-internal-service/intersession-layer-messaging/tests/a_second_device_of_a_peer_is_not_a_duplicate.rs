@@ -89,6 +89,12 @@ impl MessageMetadata for Message {
     fn initial_message_id() -> u64 {
         0
     }
+    fn stored_peer(device: &Self::PeerId) -> Result<Vec<u8>, String> {
+        intersession_layer_messaging::peer_by_serde(device)
+    }
+    fn peer_from_stored(bytes: &[u8]) -> Result<Self::PeerId, String> {
+        intersession_layer_messaging::peer_from_serde(bytes)
+    }
 }
 
 /// What the application receives when the first device sends `EACH` messages and then, from

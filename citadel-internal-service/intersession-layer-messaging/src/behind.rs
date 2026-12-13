@@ -8,10 +8,11 @@
 //! counted as lost beyond that. When its stream has emptied (it came back and took everything
 //! queued), what is owed is queued after it, oldest first, and the device is no longer behind.
 //!
-//! Held in memory, not stored: the queue's device ids do not survive encoding (the agent's
-//! `PeerAddress` encodes as its cid alone, peer_address.rs), so a stored entry would name the
-//! wrong device after a restart. After one, a device still at its cap is found behind again by
-//! the next send or the next `reconcile_devices`, which owes it the records it lacks, in order.
+//! Held in memory and restored from the fan-out record, not stored beside it: the record
+//! (fanout_stored.rs) keeps each copy's device whole, so what a device is owed is exactly the
+//! records it lacks, and `owe_what_is_lacking` reads that back on load (fanout_behind.rs). A
+//! second stored copy could only disagree with the record after a crash between two writes.
+//! What is not restored is `lost`, which only a log line reports.
 
 /// What one device missed.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]

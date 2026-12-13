@@ -69,6 +69,12 @@ impl MessageMetadata for DeviceMessage {
     fn initial_message_id() -> u64 {
         0
     }
+    fn stored_peer(device: &Self::PeerId) -> Result<Vec<u8>, String> {
+        crate::peer_by_serde(device)
+    }
+    fn peer_from_stored(bytes: &[u8]) -> Result<Self::PeerId, String> {
+        crate::peer_from_serde(bytes)
+    }
 }
 
 /// Each account's devices, as the test says. An account it never named is unknown (`None`).

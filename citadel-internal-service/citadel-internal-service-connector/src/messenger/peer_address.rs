@@ -34,6 +34,21 @@ impl PeerAddress {
     pub const fn on_device(self, device: DeviceId) -> Self {
         Self::new(self.cid, device)
     }
+    /// The whole address as a stored record keeps it, unlike the wire form below: the cid's
+    /// eight little-endian bytes, then the device's sixteen.
+    pub fn to_stored(&self) -> Vec<u8> {
+        [&self.cid.to_le_bytes()[..], &self.device[..]].concat()
+    }
+
+    pub fn from_stored(bytes: &[u8]) -> Result<Self, String> {
+        let (cid, device) = bytes
+            .split_first_chunk::<8>()
+            .ok_or_else(|| format!("a stored address of {} bytes", bytes.len()))?;
+        let device: DeviceId = device
+            .try_into()
+            .map_err(|_| format!("a stored address of {} bytes", bytes.len()))?;
+        Ok(Self::new(u64::from_le_bytes(*cid), device))
+    }
 }
 
 /// The first device's address is the bare cid, so the row keys an older agent wrote are the
@@ -68,6 +83,15 @@ mod tests {
     use super::*;
 
     const SECOND: DeviceId = [0xab; 16];
+
+    /// Control: store `FIRST_DEVICE` in place of the device in `to_stored` → the second device
+    /// reads back as the first.
+    #[test]
+    fn a_stored_address_keeps_its_device() {
+        let address = PeerAddress::new(7, SECOND);
+        assert_eq!(PeerAddress::from_stored(&address.to_stored()), Ok(address));
+        assert!(PeerAddress::from_stored(&[1, 2, 3]).is_err());
+    }
 
     #[test]
     fn the_wire_carries_the_cid_alone() {
