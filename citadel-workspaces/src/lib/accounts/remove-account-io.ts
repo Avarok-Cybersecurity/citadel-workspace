@@ -27,7 +27,7 @@ function removeFromAgent(cid: bigint, timeoutMs: number): Promise<void> {
     matcher: {
       matchSuccess: (message: Record<string, unknown>): true | undefined => (bodyOf(message).RemoveLocalAccountSuccess?.request_id === requestId ? true : undefined),
       matchFailure: (message: Record<string, unknown>): string | undefined => {
-        const failure = bodyOf(message).RemoveLocalAccountFailure;
+        const failure: Answer[string] = bodyOf(message).RemoveLocalAccountFailure;
         return failure?.request_id === requestId ? (failure.message ?? 'The agent could not remove the account') : undefined;
       },
     },

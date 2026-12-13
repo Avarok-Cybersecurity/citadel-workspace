@@ -58,10 +58,10 @@ export function AccountManagementDialog({ isOpen, onClose, onRestoreFocus }: Acc
   const activeSessions: SessionInformation[] | null = live.sessions;
   // The agent's own accounts: ones no saved record names are listed and removable too.
   const [agentAccounts, setAgentAccounts] = useState<readonly AgentAccount[]>([]);
-  const loadAgent = useCallback((): void => {
+  const loadAgent: () => void = useCallback((): void => {
     askAgentAccounts().then(setAgentAccounts, (error: unknown): void => debugLog('AccountManagementDialog', "The agent's accounts could not be read", error));
   }, []);
-  const reloadAll = useCallback((): void => { runAsyncSetup(loadSaved); runAsyncSetup(loadLive); loadAgent(); }, [loadSaved, loadLive, loadAgent]);
+  const reloadAll: () => void = useCallback((): void => { runAsyncSetup(loadSaved); runAsyncSetup(loadLive); loadAgent(); }, [loadSaved, loadLive, loadAgent]);
   const removal: AccountRemoval = useAccountRemoval(REMOVE_IO, TIMEOUT.ACCOUNT_REMOVAL_DEREGISTER_MS, reloadAll);
   const [clearAllConfirmOpen, setClearAllConfirmOpen] = useState(false);
 

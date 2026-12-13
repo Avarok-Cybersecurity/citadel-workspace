@@ -31,7 +31,7 @@ export function useAccountRemoval(io: RemoveAccountIO, deregisterTimeoutMs: numb
     if (on) next.add(key); else next.delete(key);
     return next;
   });
-  const confirm = useCallback((chosen: RemovalCandidate): void => {
+  const confirm: (chosen: RemovalCandidate) => void = useCallback((chosen: RemovalCandidate): void => {
     const run = (): Promise<void> => {
       const key: string = keyOf(chosen.username, chosen.server);
       mark(key, true);

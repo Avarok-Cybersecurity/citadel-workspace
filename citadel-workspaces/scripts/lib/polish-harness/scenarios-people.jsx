@@ -27,7 +27,7 @@ function People() {
     <WorkspaceProvider state={STATE}>
       <TooltipProvider>
         <div style={{ width: 360, padding: 16, display: 'grid', gap: 16 }}>
-          <AccountRow username="ada" host="demo.example" current={false} live lastConnected={null} signedOut={null} onSwitch={NOTHING} onDelete={null} />
+          <AccountRow username="ada" host="demo.example" current={false} live lastConnected={null} signedOut={null} onSwitch={NOTHING} onDelete={null} removing={false} />
           <MemberListItem member={{ ...ADA, isSelf: false, isContact: false }} variant="all" onSendMessage={NOTHING} onInvite={NOTHING} onSelect={NOTHING} />
           <UserProfileCard selectedUser={ADA} isSelf={false} isConnected={false} onClose={NOTHING} onSendMessage={NOTHING} onInvite={NOTHING} />
           <NotificationItem notification={{ id: 'n1', type: NotificationType.MESSAGE, title: 'Ada sent a message', content: 'Hello', senderName: 'ada', priority: NotificationPriority.NORMAL, read: true, timestamp: Date.now(), osReach: 'when-away' }} />

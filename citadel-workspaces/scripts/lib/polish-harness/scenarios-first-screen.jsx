@@ -72,7 +72,7 @@ function Arrival() {
 function oneHost() {
   const host = 'stealth.work.avarok.net';
   const saved = signedOutCards([{ username: 'johndoe', serverAddress: host, fullName: 'John Doe' }],
-    [{ username: 'johndoe', server: host, fullName: 'John Doe' }, { username: 'nologik', server: host, fullName: '' }], [], true);
+    [{ cid: 1n, username: 'johndoe', server: host, fullName: 'John Doe' }, { cid: 2n, username: 'nologik', server: host, fullName: '' }], [], true);
   const base = accounts(0);
   return { ...base, saved, personOf: () => '', workspaceOf: () => null, count: saved.length };
 }
