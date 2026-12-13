@@ -20,14 +20,24 @@ import { CALENDAR_STATE, CalendarInItsTab } from './scenarios-app-overflow.jsx';
 
 const SESSION = 7n;
 
-// The tab is already connected (the loader's start-up claim takes its "already connected" branch,
-// as after a reload), and the agent answers nothing: the scenario's state is the workspace's.
-ConnectionManager.getInstance().getConnectionInfo = () => ({ cid: SESSION, username: 'me' });
-websocketService.sendMessage = async () => undefined;
-// postAuthSetup's first step, before any read and so before the workspace is on screen.
-WorkspaceService.setConnectionId(SESSION);
+/**
+ * The tab is already connected (the loader's start-up claim takes its "already connected" branch,
+ * as after a reload), and the agent answers nothing: the scenario's state is the workspace's.
+ * Stood in when this scenario mounts, never on import: every scenario shares one bundle, and at
+ * module level these replaced the session and the agent for all of them (the sidebar and members
+ * scenarios then rendered without their rows).
+ */
+function standIn() {
+  ConnectionManager.getInstance().getConnectionInfo = () => ({ cid: SESSION, username: 'me' });
+  websocketService.sendMessage = async () => undefined;
+  // postAuthSetup's first step, before any read and so before the workspace is on screen.
+  WorkspaceService.setConnectionId(SESSION);
+  return true;
+}
 
 function Refreshing() {
+  // A state initialiser runs during the first render, before the loader below mounts and reads them.
+  useState(standIn);
   const [reading, setReading] = useState(false);
   useEffect(() => {
     /** @type {Window & { __refresh?: () => Promise<void> }} */ (window).__refresh = () => new Promise((done) => {
