@@ -369,9 +369,9 @@ jobs:
     needs: [tier, fast-gates, clippy, app-sdk, wasm-rebuild-diff]
     if: contains(fromJSON(needs.tier.outputs.groups), 'agents')
     name: The Windows agent builds, has no console window, and its Windows code passes its tests
-    # The release pipeline's Windows build is the longest observed leg at about 16 minutes; this
-    # compiles the agent twice (debug for the tests, release for the shipped binary).
-    timeout-minutes: 60
+    # This compiles the agent twice (debug for the tests, release for the shipped binary). With
+    # the 0.15.1 SDK it took 45m00s (run 49034886000: tests 18m14s, release build 21m02s); twice that.
+    timeout-minutes: 90
     runs-on: windows-latest
     env:
       MIN_CERT_DAYS: 0 # valid now; only a published build needs 30
