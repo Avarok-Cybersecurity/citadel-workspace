@@ -122,7 +122,8 @@ pub async fn handle<T: IOInterface + Sync, R: Ratchet>(
         // After the success above, on the same route: the application hears of the connection
         // before any change to its path.
         let supervisors = this.supervisors.clone();
-        path_watch.forward(pair, instance, route, supervisors);
+        let closed = this.end_when_path_closes(pair, instance);
+        path_watch.forward(pair, instance, route, supervisors, closed);
 
         Ok(())
     } else {

@@ -11,6 +11,7 @@ import { DeliveryTicksContext, reportsRecipient } from './delivery-ticks';
 import { StatusPanel, StatusTick } from '@/components/shared/StatusDetails';
 import { MessageStatusDetails, messageStatusLabel } from './MessageStatusDetails';
 import { useDeliveryOverdue } from './use-delivery-overdue';
+import { useLinkWait } from './use-link-wait';
 import { seenCopy } from '@/lib/chat/transport/read-receipts';
 
 interface BubbleFooterProps {
@@ -56,7 +57,8 @@ export function BubbleFooter({ message, onRetry }: BubbleFooterProps): JSX.Eleme
   const panelId: string = useId();
   const awaitingAcceptFrom: string | null = useContext(AwaitingAcceptContext);
   const overdue: boolean = useDeliveryOverdue(message);
-  const label: string = messageStatusLabel(message, overdue);
+  const waitingFor: string | null = useLinkWait(message);
+  const label: string = messageStatusLabel(message, overdue, waitingFor);
   const seen: string | null = ticks ? seenCopy(message) : null;
 
   return (

@@ -3,7 +3,8 @@ import { useCopyToClipboard } from '@/hooks/use-copy-to-clipboard';
 import { interactive } from '@/lib/a11y';
 import { formatPreciseDateTime } from '@/lib/format-time';
 import { receiptSummary } from '@/lib/chat/transport/read-receipts';
-import { NOT_DELIVERED_LABEL, SENT_LABEL } from '@/lib/chat/transport/delivery-wait';
+import { NOT_DELIVERED_LABEL, SENT_LABEL, waitingForDeviceLabel } from '@/lib/chat/transport/delivery-wait';
+import { useLinkWait } from './use-link-wait';
 import { SeenByNames } from '@/components/chat/seen-by/SeenByNames';
 
 interface MessageStatusDetailsProps {
@@ -23,14 +24,17 @@ const statusLabels: Record<PaneMessage['status'], string> = {
 };
 
 /**
+ * `waitingFor` is the peer's name while the agent dials them (use-link-wait.ts), else null.
  * A channel's "read" is every member's, and its receipt says so; a direct chat's is the peer's.
  * A channel message's `sent` is the server's, and stays "Sent to server".
  */
-export function messageStatusLabel(message: PaneMessage, overdue: boolean): string {
+export function messageStatusLabel(message: PaneMessage, overdue: boolean, waitingFor: string | null): string {
   if (message.receipt !== undefined && message.status === 'read') return 'Seen by everyone';
   if (message.status === 'sent') {
     if (!isDirect(message)) return 'Sent to server';
-    return overdue ? NOT_DELIVERED_LABEL : SENT_LABEL;
+    if (!overdue) return SENT_LABEL;
+    // The agent is dialling the peer (link-wait.ts): say what the message waits for.
+    return waitingFor === null ? NOT_DELIVERED_LABEL : waitingForDeviceLabel(waitingFor);
   }
   return statusLabels[message.status];
 }
@@ -93,6 +97,7 @@ function Row({ label, value, valueClassName = 'text-foreground', copyable, fullV
 }
 
 export function MessageStatusDetails({ message, isOwn, overdue }: MessageStatusDetailsProps): JSX.Element {
+  const waitingFor: string | null = useLinkWait(message);
   return (
     <div className="space-y-1 text-xs min-w-[200px]">
       <div className="font-semibold text-foreground border-b border-border pb-1 mb-2">
@@ -101,7 +106,7 @@ export function MessageStatusDetails({ message, isOwn, overdue }: MessageStatusD
       {isOwn && (
         <Row
           label="Status"
-          value={messageStatusLabel(message, overdue)}
+          value={messageStatusLabel(message, overdue, waitingFor)}
           valueClassName={statusColors[message.status]}
         />
       )}

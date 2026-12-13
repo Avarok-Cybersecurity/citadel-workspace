@@ -219,7 +219,8 @@ pub(crate) async fn dial<T: IOInterface + Sync, R: Ratchet>(
                         spawn_read_stream(this, route, stream, pair, instance, request_id);
                     }
                     if let Some(route) = path_route {
-                        path_watch.forward(pair, instance, route, this.supervisors.clone());
+                        let closed = this.end_when_path_closes(pair, instance);
+                        path_watch.forward(pair, instance, route, this.supervisors.clone(), closed);
                     }
 
                     InternalServiceResponse::PeerConnectSuccess(PeerConnectSuccess {
