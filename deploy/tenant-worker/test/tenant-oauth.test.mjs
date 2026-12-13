@@ -9,7 +9,7 @@ import { env, runInDurableObject, SELF } from "cloudflare:test";
 import { describe, expect, it } from "vitest";
 import { DISCOVERY_MAX_AGE, wellKnownResponse } from "../control/discovery.mjs";
 import { config } from "../control/http.mjs";
-import { OAUTH_CONSENT_PAGE } from "../control/ui.mjs";
+import { OAUTH_CONSENT_PAGE, pageMeta } from "../control/ui.mjs";
 import { CONSENT_ENTRY, OAuthRateLimit, oauthRoute, OAUTH_RATE_LIMIT, preflight, responseOf, serveOAuth, unframeable } from "../control/tenant-oauth.mjs";
 import { freeTenant } from "./helpers.mjs";
 
@@ -26,6 +26,7 @@ describe("the routes", () => {
       expect(oauthRoute(path), path).toBe("consent-asset");
     }
     expect(oauthRoute("/api/admission/acme")).toBe("admission");
+    expect(oauthRoute("/api/admission")).toBe("admission");
     for (const path of ["/", "/.citadel", "/.citadel/oauth", "/.well-known/citadel", "/.citadel/authorize/x", "/index.html", "/api/x", "/assets"]) {
       expect(oauthRoute(path), path).toBeNull();
     }
@@ -34,6 +35,10 @@ describe("the routes", () => {
   it("serve the consent entry by the path the assets layer answers, not its .html redirect", () => {
     expect(CONSENT_ENTRY).toBe(OAUTH_CONSENT_PAGE);
     expect(CONSENT_ENTRY.endsWith(".html")).toBe(false);
+  });
+
+  it("tell the consent page which site's drop box the approving app reads", () => {
+    expect(pageMeta(CFG.ui)["citadel-pairing-origin"]).toBe(CFG.publicOrigin);
   });
 
   it("let an outside app's page read the key document", () => {
@@ -141,10 +146,12 @@ describe("on a tenant's host", () => {
     const off = await at(slug, `/api/admission/${slug}`);
     expect(off.status).toBe(200);
     expect(off.headers.get("cache-control")).toBe(`public, max-age=${DISCOVERY_MAX_AGE}`);
-    expect(await off.json()).toEqual({ turnstile: { required: false, siteKey: env.TURNSTILE_SITE_KEY } });
+    expect(await off.json()).toEqual({ turnstile: { required: false, siteKey: env.TURNSTILE_SITE_KEY, identity: slug } });
     await runInDurableObject(object, (instance) => instance.signIn.settings.set({ require_turnstile_sign_in: true }));
-    expect(await (await at(slug, `/api/admission/${slug}`)).json()).toEqual({ turnstile: { required: true, siteKey: env.TURNSTILE_SITE_KEY } });
+    expect(await (await at(slug, `/api/admission/${slug}`)).json()).toEqual({ turnstile: { required: true, siteKey: env.TURNSTILE_SITE_KEY, identity: slug } });
     expect((await at(slug, `/api/admission/${slug}`, { method: "POST" })).status).toBe(405);
+    // A custom domain's page knows no slug: the bare path answers for this host's workspace.
+    expect(await (await at(slug, "/api/admission")).json()).toEqual({ turnstile: { required: true, siteKey: env.TURNSTILE_SITE_KEY, identity: slug } });
   });
 
   it("answers for its own workspace only, and within the caller's rate", async () => {

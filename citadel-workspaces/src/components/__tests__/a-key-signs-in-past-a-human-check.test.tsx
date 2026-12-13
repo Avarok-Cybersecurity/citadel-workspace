@@ -58,8 +58,8 @@ beforeEach(() => {
   h.messaging.mockReset().mockResolvedValue(true);
   h.accountServers = new Map([['alice', SERVER]]);
   // The control plane, asked before a workspace is known, gives the site key and requires nothing.
-  h.discovered = { required: false, siteKey: ALWAYS_PASS };
-  h.discoveredByServer = new Map([[SERVER, { required: true, siteKey: ALWAYS_PASS }]]);
+  h.discovered = { required: false, siteKey: ALWAYS_PASS, identity: null };
+  h.discoveredByServer = new Map([[SERVER, { required: true, siteKey: ALWAYS_PASS, identity: null }]]);
   h.w.agent.admission.required = true;
   h.w.agent.admission.workspace = 'bench';
   turnstile = installFakeTurnstile();

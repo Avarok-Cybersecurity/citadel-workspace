@@ -48,7 +48,9 @@ for name in citadel-loopback-agent citadel-loopback-bridge citadel-default-serve
   grep -q "name=\"$name\" content=\"\"" "$UI/dist/index.html" || fail "dist/index.html has no empty <meta name=\"$name\">"
 done
 # The pq-oauth consent pop-up asks its own host whether sign-in needs a human check (control-plane tag).
-grep -q 'name="citadel-control-plane" content=""' "$UI/dist/oauth-consent.html" || fail "dist/oauth-consent.html has no empty <meta name=\"citadel-control-plane\">"
+for name in citadel-control-plane citadel-pairing-origin; do
+  grep -q "name=\"$name\" content=\"\"" "$UI/dist/oauth-consent.html" || fail "dist/oauth-consent.html has no empty <meta name=\"$name\">"
+done
 [ -s "$UI/dist/wasm/citadel_internal_service_wasm_client_bg.wasm" ] || fail "dist/ has no WASM client"
 # This release's kill switch reaches /version.json, so pages on an older build reload.
 node "$HERE/assert-version-manifest.mjs" "$UI" || fail "dist/version.json does not carry this release's minimum build"

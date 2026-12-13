@@ -109,5 +109,8 @@ export async function admit({ required, turnstile, siteKey, tenant, io, log }, {
   }
 }
 
-/** The public discovery answer: whether a check is required here, and the widget's site key. */
-export const discovery = (required, siteKey) => ({ turnstile: { required, siteKey } });
+/**
+ * The public discovery answer: whether a check is required here, the widget's site key, and the
+ * workspace it answers for (its slug, the widget's cData), or null when it answers for none.
+ */
+export const discovery = (required, siteKey, identity) => ({ turnstile: { required, siteKey, identity } });

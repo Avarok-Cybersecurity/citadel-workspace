@@ -6,7 +6,7 @@
  */
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, type RenderResult } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from 'vitest';
 import { ALWAYS_FAIL, ALWAYS_PASS, installFakeTurnstile, type FakeTurnstile } from '@/components/admission/__tests__/fake-turnstile';
 import { AdmissionRefusal } from '@/lib/admission/refusal';
@@ -37,10 +37,10 @@ beforeEach(() => {
 afterEach(() => { delete window.turnstile; meta.remove(); fetchSpy.mockRestore(); });
 
 function shown(onSubmit: Submit = vi.fn<Submit>()): (error: SignInFailure | null) => void {
-  const view = render(<SignInStep host="acme.work.avarok.net" serverAddress={SERVER} busy={false} error={null} onSubmit={onSubmit} />);
+  const view: RenderResult = render(<SignInStep host="acme.work.avarok.net" serverAddress={SERVER} busy={false} error={null} onSubmit={onSubmit} onWithDevice={() => undefined} />);
   fireEvent.change(screen.getByLabelText('Username'), { target: { value: 'ana' } });
   fireEvent.change(screen.getByLabelText('Password'), { target: { value: 'pw' } });
-  return (error) => view.rerender(<SignInStep host="acme.work.avarok.net" serverAddress={SERVER} busy={false} error={error} onSubmit={onSubmit} />);
+  return (error) => view.rerender(<SignInStep host="acme.work.avarok.net" serverAddress={SERVER} busy={false} error={error} onSubmit={onSubmit} onWithDevice={() => undefined} />);
 }
 const continueButton = (): HTMLElement => screen.getByRole('button', { name: 'Continue' });
 
@@ -88,13 +88,13 @@ describe('a workspace that asks for none', () => {
 describe('discovery that cannot answer', () => {
   it('shows nothing up front, then the check the refusal publishes', async () => {
     answering({ error: 'unavailable' }, 503);
-    const failWith = shown();
+    const failWith: (error: SignInFailure | null) => void = shown();
     await waitFor(() => expect(asked()).toHaveLength(1));
     await act(async () => { await Promise.resolve(); });
     expect(screen.queryByTestId('admission-check')).toBeNull();
     expect(continueButton()).toBeEnabled();
     const refusal: AdmissionRefusal = new AdmissionRefusal('admission_required', 'check', { siteKey: ALWAYS_PASS, identity: 'acme' });
-    act(() => failWith({ message: 'check', admission: refusal }));
+    act(() => failWith({ message: 'check', admission: refusal, offerDevice: false }));
     await waitFor(() => expect(turnstile.rendered).toHaveLength(1));
     expect(turnstile.rendered[0]).toMatchObject({ sitekey: ALWAYS_PASS, cData: 'acme' });
   });

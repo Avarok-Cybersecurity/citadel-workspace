@@ -158,6 +158,7 @@ export function pageMeta(ui) {
     "citadel-loopback-bridge": ui.loopbackBridge,
     "citadel-default-server": ui.defaultServer,
     "citadel-control-plane": CONTROL_PLANE_PATH,
+    "citadel-pairing-origin": ui.publicOrigin, // the UI's own drop box, for the pq-oauth pop-up
   };
 }
 

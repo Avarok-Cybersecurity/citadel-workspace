@@ -47,7 +47,7 @@ beforeEach(() => {
   h.w = world(false);
   h.postAuth.mockReset();
   h.messaging.mockReset().mockResolvedValue(true);
-  h.discovered = { required: false, siteKey: '' };
+  h.discovered = { required: false, siteKey: '', identity: null };
 });
 afterEach(() => { h.w.stop(); });
 

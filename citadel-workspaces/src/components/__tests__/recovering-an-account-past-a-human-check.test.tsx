@@ -79,7 +79,7 @@ afterEach(() => {
 
 describe('recovering on a workspace that asks for a human check', () => {
   it('shows the check under the "recover" action, bound to the workspace, and sends its token', async () => {
-    h.discoveredByServer = new Map([[SERVER, { required: true, siteKey: ALWAYS_PASS }]]);
+    h.discoveredByServer = new Map([[SERVER, { required: true, siteKey: ALWAYS_PASS, identity: null }]]);
     await fillRecovery();
     await submitWithToken(1);
     expect(await screen.findByTestId('recovery-console')).toBeInTheDocument();
@@ -116,7 +116,7 @@ describe('recovering on a workspace that asks for a human check', () => {
 describe('signing in with the password the console set', () => {
   it('shows the sign-in form\'s check when the workspace asks for one, then opens the workspace', async () => {
     h.w.agent.admission.required = false;
-    h.discovered = { required: false, siteKey: ALWAYS_PASS };
+    h.discovered = { required: false, siteKey: ALWAYS_PASS, identity: null };
     // The agent recorded the recovered account's server, as a registration does.
     h.accountServers = new Map([['alice', SERVER]]);
     await fillRecovery();

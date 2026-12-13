@@ -8,7 +8,7 @@ import { admissionChallengeOf } from '@/lib/admission/refusal';
 import { connectRefusal } from '@/lib/connection/connect-refusal';
 import { connectFactorFields } from '@/lib/sign-in/factors';
 import { getDefaultSecuritySettings, type SessionSecuritySettings } from '@/lib/security-utils';
-import type { ConsentCredentials } from './consent-backend';
+import { isDeviceKeySignIn, type ConsentSignIn } from './consent-backend';
 import type { ExternalAppsResponse } from './wire-types';
 
 /**
@@ -20,18 +20,24 @@ export function consentServerAddress(location: { readonly protocol: string; read
   return `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/`;
 }
 
+/** A typed sign-in's factors, or the enrolled key's (nothing offered) with this attempt's check token. */
+function factorsOf(credentials: ConsentSignIn): ReturnType<typeof connectFactorFields> {
+  if (isDeviceKeySignIn(credentials)) return { ...connectFactorFields('device-key'), admission_token: credentials.admissionToken };
+  return connectFactorFields({ password: credentials.password, securityKey: credentials.passkey, admissionToken: credentials.admissionToken });
+}
+
 /**
- * A credentialed sign-in on a new connection. `force_login` makes it a fresh authentication, and
+ * A sign-in on a new connection. `force_login` makes it a fresh authentication, and
  * `resume_lifetime_s: null` asks for no resume credential: nothing this sign-in grants outlives it.
  */
-export function consentConnect(requestId: string, serverAddress: string, credentials: ConsentCredentials): { Connect: AgentRequestBody<'Connect'> } {
+export function consentConnect(requestId: string, serverAddress: string, credentials: ConsentSignIn): { Connect: AgentRequestBody<'Connect'> } {
   const settings: SessionSecuritySettings = getDefaultSecuritySettings();
   return {
     Connect: {
       request_id: requestId,
       username: credentials.username.trim(),
       server_address: serverAddress,
-      ...connectFactorFields({ password: credentials.password, securityKey: credentials.passkey, admissionToken: credentials.admissionToken }),
+      ...factorsOf(credentials),
       resume_lifetime_s: null,
       connect_mode: { Standard: { force_login: true } },
       udp_mode: 'Disabled',
@@ -90,6 +96,22 @@ export function connectOutcomeOf(message: unknown, requestId: string, username: 
   }
   const active: Record<string, unknown> | null = record(m.SessionAlreadyActive);
   if (active?.request_id === requestId) return refused('This window\'s agent already holds a session; reload the window to sign in afresh.');
+  return undefined;
+}
+
+/** Signs out connection `cid` of this window's agent. */
+export const consentDisconnect = (requestId: string, cid: bigint): { Disconnect: { request_id: string; cid: bigint } } =>
+  ({ Disconnect: { request_id: requestId, cid } });
+
+/**
+ * The answer to the Disconnect named `requestId`: `ended`, or `not-ended` when the agent held no
+ * such connection (the pairing's own sign-in opened none) or could not end it, which the Connect
+ * after it then reports (SessionAlreadyActive). Undefined for any other message.
+ */
+export function disconnectAnswerOf(message: unknown, requestId: string): 'ended' | 'not-ended' | undefined {
+  const m: Record<string, unknown> | null = record(message);
+  if (record(m?.DisconnectNotification)?.request_id === requestId) return 'ended';
+  if (record(m?.PeerDisconnectFailure)?.request_id === requestId) return 'not-ended';
   return undefined;
 }
 

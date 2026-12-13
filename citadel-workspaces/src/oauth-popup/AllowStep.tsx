@@ -4,7 +4,7 @@
  */
 import { Button } from '@/components/ui/button';
 import { Switch } from '@/components/ui/switch';
-import { GRANT_COPY, UNAVAILABLE_COPY } from './consent-copy';
+import { GRANT_COPY, UNAVAILABLE_COPY, type GrantCopy } from './consent-copy';
 import type { ConsentView, ExternalGrant, GrantOffer } from './wire-types';
 
 export interface AllowStepProps {
@@ -36,7 +36,7 @@ function homepageHost(view: ConsentView): string {
 }
 
 function GrantRow({ offer, on, busy, onToggle }: { readonly offer: GrantOffer; readonly on: boolean; readonly busy: boolean; readonly onToggle: (g: ExternalGrant) => void }): JSX.Element {
-  const copy = GRANT_COPY[offer.grant];
+  const copy: GrantCopy = GRANT_COPY[offer.grant];
   const id: string = `grant-${offer.grant.replace('.', '-')}`;
   const available: boolean = offer.state === 'Available';
   const detail: string = offer.state === 'Available' ? copy.detail : UNAVAILABLE_COPY[offer.state];

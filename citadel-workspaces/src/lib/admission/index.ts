@@ -6,14 +6,20 @@
 import { readControlPlaneBase } from '@/lib/onboarding/control-plane-config';
 import { hostedWorkspaceSlug } from '@/lib/onboarding/billing-portal';
 import { isTenantHost } from '@/lib/workspace-address';
-import { discoverAdmission, type Admission } from './discovery';
+import { answerForServer, discoverAdmission, type Admission } from './discovery';
 import { readAccountHosts, readAccountServers, type AccountHost } from './account-servers';
 import { debugLog } from '@/lib/debug-config';
 
-/** `serverAddress` is the workspace the form is for, when the form knows it (registration does). */
-export function browserDiscoverAdmission(serverAddress: string | undefined): Promise<Admission | null> {
+/**
+ * `serverAddress` is the workspace the form is for, when the form knows it (registration does).
+ * A hosted workspace is asked by its slug; any other is asked of this page's host, which on a
+ * custom domain answers for its own workspace and names it (answerForServer).
+ */
+export async function browserDiscoverAdmission(serverAddress: string | undefined): Promise<Admission | null> {
   const fetchFn = (input: string, init?: RequestInit): Promise<Response> => window.fetch(input, init);
-  return discoverAdmission(fetchFn, readControlPlaneBase(document), hostedWorkspaceSlug(serverAddress));
+  const slug: string | undefined = hostedWorkspaceSlug(serverAddress);
+  const found: Admission | null = await discoverAdmission(fetchFn, readControlPlaneBase(document), slug);
+  return slug === undefined ? answerForServer(found, serverAddress, window.location.host) : found;
 }
 
 /** The workspace this page is served from (`acme.work.avarok.net`); undefined on work.avarok.net itself. */

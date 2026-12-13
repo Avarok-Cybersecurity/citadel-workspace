@@ -6,7 +6,7 @@
  */
 import type { AttemptAnswer, AttemptEndpoint } from './consent-backend';
 
-export const ATTEMPT_PATH = '/.citadel/oauth/attempt';
+export const ATTEMPT_PATH: string = '/.citadel/oauth/attempt';
 
 type Fetch = (input: string, init: RequestInit) => Promise<Response>;
 

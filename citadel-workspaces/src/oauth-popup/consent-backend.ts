@@ -4,6 +4,7 @@
  * that one connection. consent-flow.ts drives them; consent-agent.ts and attempt-endpoint.ts are
  * the real ones.
  */
+import type { AgentPort } from '@/lib/recovery/recovery-ports';
 import type { ExternalAppsRequest, ExternalAppsResponse } from './wire-types';
 
 export type AttemptAnswer =
@@ -26,18 +27,35 @@ export interface ConsentCredentials {
   readonly admissionToken: string | null;
 }
 
+/**
+ * Signing in with the key a pairing just enrolled this window's agent with: nothing is typed.
+ * `joinedCid` is the account the pairing signed in; that connection predates the attempt, so it
+ * is signed out and this sign-in opens a new one.
+ */
+export interface DeviceKeyCredentials {
+  readonly username: string;
+  readonly joinedCid: bigint;
+  readonly admissionToken: string | null;
+}
+
+export type ConsentSignIn = ConsentCredentials | DeviceKeyCredentials;
+
+export const isDeviceKeySignIn = (credentials: ConsentSignIn): credentials is DeviceKeyCredentials => 'joinedCid' in credentials;
+
 /** A refusal is the error the sign-in forms act on (lib/connection/connect-refusal.ts). */
 export type SignInAnswer =
   | { readonly ok: true }
   | { readonly ok: false; readonly error: Error };
 
 /**
- * The pop-up's own agent and its one connection. `signIn` always authenticates with credentials
- * and opens a new connection (it never claims, resumes or reuses a session); `ask` uses that
- * connection only; `end` signs it out and stops the agent.
+ * The pop-up's own agent and its one connection. `signIn` always authenticates afresh and opens a
+ * new connection (it never claims, resumes or reuses a session); `ask` uses that connection only;
+ * `end` signs it out and stops the agent. `pairingPort` is the same agent, for "Sign in with
+ * another device": what the pairing enrols is held in that agent's memory and nowhere else.
  */
 export interface ConsentSession {
-  signIn(credentials: ConsentCredentials): Promise<SignInAnswer>;
+  readonly pairingPort: AgentPort;
+  signIn(credentials: ConsentSignIn): Promise<SignInAnswer>;
   ask(request: ExternalAppsRequest): Promise<ExternalAppsResponse>;
   end(): Promise<void>;
 }

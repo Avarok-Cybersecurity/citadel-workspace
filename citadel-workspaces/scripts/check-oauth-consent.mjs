@@ -1,7 +1,9 @@
 #!/usr/bin/env node
 /**
  * The pq-oauth consent pop-up (src/oauth-popup) on its harness (lib/oauth-consent-harness): every
- * screen, one with the human check, dark and light, at 1280 and 390 wide, held to check:mobile's
+ * screen, two with the human check, "Sign in with another device" walked from its offer through the
+ * code, the six digits and the wait to the sign-in after it (and a pairing the person stopped),
+ * dark and light, at 1280 and 390 wide, held to check:mobile's
  * rules (no sideways scroll at 320/360/375/390, no tap target under 24x24) and check:a11y's (axe WCAG 2.2 AA, serious and
  * critical fail). `--shots <dir>` also writes a screenshot of each screen at 1280 and 390.
  */
@@ -13,9 +15,10 @@ import { fileURLToPath } from 'node:url';
 import { serveHarness } from './lib/docs-harness/serve.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), 'lib', 'oauth-consent-harness');
-const STEPS = ['sign-in', 'sign-in-error', 'sign-in-turnstile', 'allow', 'done', 'refused', 'proving'];
-/** The screen with the human check, whose stand-in is drawn the real widget's size (300x65). */
-const CHECKED_STEP = 'sign-in-turnstile';
+const DEVICE_STEPS = ['device-no-drop-box', 'device-code', 'device-compare', 'device-waiting', 'device-stopped', 'device-paired'];
+const STEPS = ['sign-in', 'sign-in-error', 'sign-in-turnstile', 'sign-in-offer-device', ...DEVICE_STEPS, 'allow', 'done', 'refused', 'proving'];
+/** The screens with the human check, whose stand-in is drawn the real widget's size (300x65). */
+const CHECKED_STEPS = new Set(['sign-in-turnstile', 'device-paired']);
 const MODES = ['dark', 'light'];
 const SHOT_WIDTHS = [{ name: '1280', viewport: { width: 1280, height: 900 }, scale: 1 }, { name: '390', viewport: { width: 390, height: 844 }, scale: 2 }];
 const PHONE_WIDTHS = [320, 360, 375, 390];
@@ -50,13 +53,43 @@ function measure(min) {
   return { overflow: Math.max(root.scrollWidth - width, past.length === 0 ? 0 : Math.ceil(Math.max(...past.map((b) => b.right)) - width)), small };
 }
 
+/**
+ * From the sign-in screen to `step`'s pairing screen, as a person gets there: the new window shows
+ * its code, the other device (the harness's in-page ApproveFlow) scans it, and each says yes or no.
+ */
+async function walkPairing(page, step) {
+  await page.getByTestId('consent-with-device').click();
+  if (step === 'device-no-drop-box') {
+    await page.getByTestId('pairing-stopped').waitFor();
+    return;
+  }
+  await page.getByTestId('pairing-show-code').click();
+  await page.getByTestId('pairing-qr').waitFor();
+  if (step === 'device-code') return;
+  const qr = await page.getByTestId('pairing-code-text').inputValue();
+  await page.evaluate((text) => window.__otherDevice.scan(text), qr);
+  await page.getByTestId('pairing-compare').waitFor();
+  if (step === 'device-compare') return;
+  if (step === 'device-stopped') {
+    await page.getByTestId('pairing-codes-differ').click();
+    await page.getByTestId('pairing-stopped').waitFor();
+    return;
+  }
+  await page.getByTestId('pairing-codes-match').click();
+  await page.locator('[data-testid="sign-in-with-device"][data-step="waiting"]').waitFor();
+  if (step === 'device-waiting') return;
+  await page.evaluate(() => window.__otherDevice.answer(true));
+  await page.getByTestId('consent-device-paired').waitFor();
+}
+
 async function open(page, origin, step, mode) {
   await page.goto(`${origin}/?step=${step}&mode=${mode}`, { waitUntil: 'load' });
   await page.waitForFunction(() => window.__consentReady === true);
   await page.locator('[data-testid="consent-host"]').waitFor();
+  if (DEVICE_STEPS.includes(step)) await walkPairing(page, step);
   // Discovery answers after the first render; everything is measured with the widget it brings.
   // Not there in time is not thrown: the widget count below reports it.
-  if (step === CHECKED_STEP) await page.locator('[data-testid="turnstile"] [data-theme]').waitFor({ timeout: 10_000 }).catch(() => undefined);
+  if (CHECKED_STEPS.has(step)) await page.locator('[data-testid="turnstile"] [data-theme]').waitFor({ timeout: 10_000 }).catch(() => undefined);
   // Entrance animations finish before anything is measured: axe composites colours mid-fade.
   // A spinner runs forever, so only animations with an end are waited for.
   await page.evaluate(() => Promise.all(document.getAnimations()
@@ -77,8 +110,8 @@ try {
         const host = await page.locator('[data-testid="consent-host"]').innerText();
         check(host.includes('stealth.work.avarok.net'), `${mode} ${width.name} ${step}: the workspace host is shown (${host})`);
         const widgets = await page.locator('[data-testid="turnstile"]').count();
-        check(widgets === (step === CHECKED_STEP ? 1 : 0), `${mode} ${width.name} ${step}: ${widgets} human-check widget(s) on screen`);
-        if (step === CHECKED_STEP && widgets === 1) {
+        check(widgets === (CHECKED_STEPS.has(step) ? 1 : 0), `${mode} ${width.name} ${step}: ${widgets} human-check widget(s) on screen`);
+        if (CHECKED_STEPS.has(step) && widgets === 1) {
           const theme = await page.locator('[data-testid="turnstile"] [data-theme]').getAttribute('data-theme', { timeout: 1_000 });
           check(theme === mode, `${mode} ${width.name} ${step}: the human check is drawn in its ${theme} theme`);
         }
@@ -97,7 +130,7 @@ try {
         const { overflow, small } = await page.evaluate(measure, MIN_TARGET);
         check(overflow <= 0, `${mode} ${width}px ${step}: scrolls sideways by ${overflow}px`);
         check(small.length === 0, `${mode} ${width}px ${step}: targets under ${MIN_TARGET}px: ${small.join(', ')}`);
-        if (step === CHECKED_STEP) {
+        if (CHECKED_STEPS.has(step)) {
           // The widget is a fixed 300px: no viewport check sees it overhang the card it sits in.
           const overhang = await page.evaluate(() => {
             const card = document.querySelector('main > div')?.getBoundingClientRect();

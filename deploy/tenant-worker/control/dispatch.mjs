@@ -93,8 +93,19 @@ export async function dispatch(request, env) {
   if (url.pathname.startsWith("/api/")) return api(io, cfg, request, url, turnConfig(env));
   if (request.method === "GET" && url.pathname === WELL_KNOWN_PATH) return serveControlWellKnown(cfg);
   if (url.pathname.startsWith(SIGN_IN_PREFIX)) return signIn(io, cfg, request, url);
-  if (url.pathname.startsWith(PAIR_PREFIX)) return servePairing(cfg, request, url.pathname, sharedBox(io));
+  if (url.pathname.startsWith(PAIR_PREFIX)) {
+    return servePairing(cfg, request, url.pathname, sharedBox(io), (origin) => isWorkspaceOrigin(io, cfg, origin));
+  }
   return serveUi(env.ASSETS, cfg.ui, request);
+}
+
+/** Whether `origin` is exactly a reachable workspace's own host (a slug host or its custom domain). */
+async function isWorkspaceOrigin(io, cfg, origin) {
+  let url;
+  try { url = new URL(origin); } catch { return false; }
+  if (url.protocol !== "https:" || url.port !== "" || url.origin !== origin || url.hostname === cfg.controlHost) return false;
+  const tenant = await routeOf(io, cfg, url);
+  return tenant !== null && (await reachable(io, tenant.slug)).refusal === undefined;
 }
 
 /**

@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { originOfTarget, PopupLinkError, readPopupLink } from '../popup-link';
+import { originOfTarget, PopupLinkError, readPopupLink, type PopupLink } from '../popup-link';
 import { APP_ORIGIN, QUERY_SEARCH, REDIRECT, STATE, WEB_MESSAGE_SEARCH } from './consent-fixtures';
 
 describe('the pop-up reads only where the answer goes from its own link', () => {
   it('reads a web_message link, keeping the query unchanged for the attempt', () => {
-    const link = readPopupLink(WEB_MESSAGE_SEARCH);
+    const link: PopupLink = readPopupLink(WEB_MESSAGE_SEARCH);
     expect(link.query).toBe(WEB_MESSAGE_SEARCH.slice(1));
     expect(link.state).toBe(STATE);
     expect(link.target).toEqual({ mode: 'web_message', origin: APP_ORIGIN });
@@ -12,7 +12,7 @@ describe('the pop-up reads only where the answer goes from its own link', () => 
   });
 
   it('reads a query link', () => {
-    const link = readPopupLink(QUERY_SEARCH);
+    const link: PopupLink = readPopupLink(QUERY_SEARCH);
     expect(link.target).toEqual({ mode: 'query', redirectUri: REDIRECT });
     expect(originOfTarget(link.target)).toBe(APP_ORIGIN);
   });

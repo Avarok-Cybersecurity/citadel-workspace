@@ -11,6 +11,9 @@ import { lookFontsDecided } from '@/lib/theme/material/boot-device-look';
 import { attemptEndpoint } from './attempt-endpoint';
 import { browserOpener } from './browser-opener';
 import { consentAgentSession } from './consent-agent';
+import type { ConsentSession } from './consent-backend';
+import { consentPairing } from './consent-pairing';
+import { readPairingOrigin } from '@/lib/device-pairing/pairing-origin';
 import { consentServerAddress } from './consent-agent-wire';
 import { ConsentFlow, LOCAL_REASONS } from './consent-flow';
 import { ConsentApp } from './ConsentApp';
@@ -24,10 +27,10 @@ const CLOSE_AFTER_MS: number = 1_500;
 
 const closeWindow = (): void => window.close();
 
-function flowFor(link: PopupLink, serverAddress: string): ConsentFlow {
+function flowFor(link: PopupLink, session: ConsentSession): ConsentFlow {
   const channel: PopupChannel | null = link.target.mode === 'web_message' ? new PopupChannel(browserOpener(window), link.target.origin, link.state) : null;
   return new ConsentFlow(link, {
-    backend: { attempts: attemptEndpoint(window.fetch.bind(window), window.location.origin), session: consentAgentSession(serverAddress) },
+    backend: { attempts: attemptEndpoint(window.fetch.bind(window), window.location.origin), session },
     channel,
     navigate: (url: string): void => window.location.assign(url),
     finished: (): void => { window.setTimeout(closeWindow, CLOSE_AFTER_MS); },
@@ -36,7 +39,7 @@ function flowFor(link: PopupLink, serverAddress: string): ConsentFlow {
 
 async function boot(): Promise<void> {
   await lookFontsDecided;
-  const root = document.getElementById('root');
+  const root: HTMLElement | null = document.getElementById('root');
   if (root === null) throw new Error('oauth-consent.html has no #root');
   const host: string = window.location.host;
   // Clickjacking: a consent shown inside another page could be dressed up as anything.
@@ -53,7 +56,10 @@ async function boot(): Promise<void> {
     return;
   }
   const serverAddress: string = consentServerAddress(window.location);
-  createRoot(root).render(<ConsentApp flow={flowFor(link, serverAddress)} host={host} serverAddress={serverAddress} close={closeWindow} />);
+  const session: ConsentSession = consentAgentSession(serverAddress);
+  createRoot(root).render(
+    <ConsentApp flow={flowFor(link, session)} host={host} serverAddress={serverAddress} pairing={consentPairing(session.pairingPort, readPairingOrigin(document), link)} close={closeWindow} />,
+  );
 }
 
 void boot();

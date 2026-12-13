@@ -31,7 +31,7 @@ export interface AdmissionChallenge {
 }
 
 /** What Turnstile accepts for a site key and a cData: 1 to 255 of A-Z a-z 0-9 _ -. */
-const TURNSTILE_VALUE: RegExp = /^[A-Za-z0-9_-]{1,255}$/;
+export const TURNSTILE_VALUE: RegExp = /^[A-Za-z0-9_-]{1,255}$/;
 
 /**
  * The challenge on a ConnectFailure / RegisterFailure, or null. Strict: an unknown provider, a

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { connectOutcomeOf, consentConnect, consentServerAddress, externalAppsAnswerOf } from '../consent-agent-wire';
+import { connectOutcomeOf, consentConnect, consentServerAddress, externalAppsAnswerOf, type ConnectOutcome } from '../consent-agent-wire';
 import { answerOf } from '../attempt-endpoint';
 import { AdmissionRefusal } from '@/lib/admission/refusal';
 
@@ -20,9 +20,9 @@ describe('the pop-up agent\'s sign-in keeps nothing', () => {
   });
 
   it('reads an admission refusal as the main sign-in does, with the check it published', () => {
-    const failure = { ConnectFailure: { cid: 0n, request_id: 'req-1', message: 'check', reason_code: 'admission_required',
+    const failure: Record<string, unknown> = { ConnectFailure: { cid: 0n, request_id: 'req-1', message: 'check', reason_code: 'admission_required',
       admission_challenge: { provider: 'turnstile', site_key: '1x00000000000000000000AA', identity: 'acme' } } };
-    const outcome = connectOutcomeOf(failure, 'req-1', 'ana');
+    const outcome: ConnectOutcome | undefined = connectOutcomeOf(failure, 'req-1', 'ana');
     const error: unknown = outcome !== undefined && !outcome.ok ? outcome.error : null;
     expect(error).toBeInstanceOf(AdmissionRefusal);
     expect(error).toMatchObject({ reason: 'admission_required', challenge: { siteKey: '1x00000000000000000000AA', identity: 'acme' } });
@@ -34,7 +34,7 @@ describe('the pop-up agent\'s sign-in keeps nothing', () => {
   });
 
   it('refuses a sign-in the server granted a resume credential anyway', () => {
-    const granted = { ConnectSuccess: { cid: 7n, request_id: 'req-1', resume_valid_until_utc: 1n } };
+    const granted: Record<string, unknown> = { ConnectSuccess: { cid: 7n, request_id: 'req-1', resume_valid_until_utc: 1n } };
     expect(connectOutcomeOf(granted, 'req-1', 'ana')).toMatchObject({ ok: false });
     expect(connectOutcomeOf({ ConnectSuccess: { cid: 7n, request_id: 'req-1' } }, 'req-1', 'ana')).toEqual({ ok: true, cid: 7n });
   });

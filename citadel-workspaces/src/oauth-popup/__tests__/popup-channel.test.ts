@@ -10,7 +10,9 @@ import { APP_ORIGIN, ISSUER, STATE } from './consent-fixtures';
 
 interface Posted { readonly message: unknown; readonly targetOrigin: string }
 
-function opener(options: { early?: InboundMessage } = {}): { port: OpenerPort; posted: Posted[]; deliver: (m: InboundMessage) => void; window: object } {
+interface Opener { port: OpenerPort; posted: Posted[]; deliver: (m: InboundMessage) => void; window: object }
+
+function opener(options: { early?: InboundMessage } = {}): Opener {
   const win: object = { name: 'the app' };
   const posted: Posted[] = [];
   let handler: ((m: InboundMessage) => void) | null = null;
@@ -27,13 +29,13 @@ function opener(options: { early?: InboundMessage } = {}): { port: OpenerPort; p
   return { port, posted, deliver: (m: InboundMessage): void => handler?.(m), window: win };
 }
 
-const ack = { type: POPUP_ACK, state: STATE };
+const ack: { type: typeof POPUP_ACK; state: string } = { type: POPUP_ACK, state: STATE };
 const authorized = { kind: 'authorized', code: 'cwc_code', iss: ISSUER } as const;
 
 async function provedChannel(): Promise<{ channel: PopupChannel; posted: Posted[] }> {
-  const o = opener();
-  const channel = new PopupChannel(o.port, APP_ORIGIN, STATE);
-  const proved = channel.prove();
+  const o: Opener = opener();
+  const channel: PopupChannel = new PopupChannel(o.port, APP_ORIGIN, STATE);
+  const proved: Promise<void> = channel.prove();
   o.deliver({ origin: APP_ORIGIN, source: o.window, data: ack });
   await proved;
   return { channel, posted: o.posted };
@@ -47,17 +49,17 @@ describe('the pop-up answers only the window that opened it, at the origin the l
   });
 
   const ignored: ReadonlyArray<[string, (w: object) => InboundMessage]> = [
-    ['an ack from another origin', (w) => ({ origin: 'https://evil.example', source: w, data: ack })],
-    ['an ack from another window at the right origin', () => ({ origin: APP_ORIGIN, source: { name: 'a sibling frame' }, data: ack })],
-    ['an ack carrying another state', (w) => ({ origin: APP_ORIGIN, source: w, data: { type: POPUP_ACK, state: 'b3RoZXItb3RoZXItb3RoZXI' } })],
-    ['an ack with an extra key', (w) => ({ origin: APP_ORIGIN, source: w, data: { ...ack, x: 'after type' } })],
-    ['an ack with an extra key sorting first', (w) => ({ origin: APP_ORIGIN, source: w, data: { ...ack, code: 'x' } })],
-    ['a hello echoed back', (w) => ({ origin: APP_ORIGIN, source: w, data: { type: POPUP_HELLO, state: STATE } })],
+    ['an ack from another origin', (w: object): InboundMessage => ({ origin: 'https://evil.example', source: w, data: ack })],
+    ['an ack from another window at the right origin', (): InboundMessage => ({ origin: APP_ORIGIN, source: { name: 'a sibling frame' }, data: ack })],
+    ['an ack carrying another state', (w: object): InboundMessage => ({ origin: APP_ORIGIN, source: w, data: { type: POPUP_ACK, state: 'b3RoZXItb3RoZXItb3RoZXI' } })],
+    ['an ack with an extra key', (w: object): InboundMessage => ({ origin: APP_ORIGIN, source: w, data: { ...ack, x: 'after type' } })],
+    ['an ack with an extra key sorting first', (w: object): InboundMessage => ({ origin: APP_ORIGIN, source: w, data: { ...ack, code: 'x' } })],
+    ['a hello echoed back', (w: object): InboundMessage => ({ origin: APP_ORIGIN, source: w, data: { type: POPUP_HELLO, state: STATE } })],
   ];
   it.each(ignored)('ignores %s', async (_name: string, make: (w: object) => InboundMessage) => {
-    const o = opener();
-    const channel = new PopupChannel(o.port, APP_ORIGIN, STATE);
-    let proved = false;
+    const o: Opener = opener();
+    const channel: PopupChannel = new PopupChannel(o.port, APP_ORIGIN, STATE);
+    let proved: boolean = false;
     void channel.prove().then(() => { proved = true; });
     o.deliver(make(o.window));
     await Promise.resolve();
@@ -68,10 +70,10 @@ describe('the pop-up answers only the window that opened it, at the origin the l
 
   it('does not count an ack that arrived before its hello was posted', async () => {
     const win: { name: string } = { name: 'x' };
-    const o = opener({ early: { origin: APP_ORIGIN, source: win, data: ack } });
-    const early = { ...o, port: { ...o.port, opener: win } };
-    const channel = new PopupChannel(early.port, APP_ORIGIN, STATE);
-    let proved = false;
+    const o: Opener = opener({ early: { origin: APP_ORIGIN, source: win, data: ack } });
+    const early: Opener = { ...o, port: { ...o.port, opener: win } };
+    const channel: PopupChannel = new PopupChannel(early.port, APP_ORIGIN, STATE);
+    let proved: boolean = false;
     void channel.prove().then(() => { proved = true; });
     await Promise.resolve();
     expect(proved).toBe(false);
@@ -79,7 +81,7 @@ describe('the pop-up answers only the window that opened it, at the origin the l
   });
 
   it('refuses to answer before the handshake', () => {
-    const channel = new PopupChannel(opener().port, APP_ORIGIN, STATE);
+    const channel: PopupChannel = new PopupChannel(opener().port, APP_ORIGIN, STATE);
     expect(() => channel.answer(APP_ORIGIN, authorized)).toThrow(/has not answered the handshake/);
   });
 
@@ -97,8 +99,8 @@ describe('the pop-up answers only the window that opened it, at the origin the l
   });
 
   it('refuses to start without an opener', () => {
-    const o = opener();
-    const channel = new PopupChannel({ ...o.port, opener: null }, APP_ORIGIN, STATE);
+    const o: Opener = opener();
+    const channel: PopupChannel = new PopupChannel({ ...o.port, opener: null }, APP_ORIGIN, STATE);
     expect(() => channel.prove()).toThrow(/not opened by the app/);
     expect(o.posted).toHaveLength(0);
   });

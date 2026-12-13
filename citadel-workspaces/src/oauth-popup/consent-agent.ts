@@ -4,17 +4,20 @@
  * person's credentials and never granted a resume credential (consent-agent-wire.ts). Its one
  * connection carries the ExternalApps requests and is signed out when the pop-up is done.
  */
-import { createInPageAgent, type InPageAgent, type InternalServiceRequest, type InternalServiceResponse } from 'citadel-internal-service-wasm-client';
+import { createInPageAgent, type AgentTransport, type InPageAgent, type InternalServiceRequest, type InternalServiceResponse } from 'citadel-internal-service-wasm-client';
 import { decodeWorkspacePayload, WorkspaceClient } from 'citadel-workspace-client-ts';
 import { eventEmitter } from '@/lib/event-emitter';
 import { inPageAgentSettings } from '@/lib/mobile-onboarding/in-page-agent';
 import { inPageAgentBrowser } from '@/lib/mobile-onboarding/make-in-page-agent';
 import { createBrowserAuthenticator, readClientCapabilities } from '@/lib/passkey/browser-authenticator';
 import { RP_NAME } from '@/lib/passkey/rp-id';
-import { answerKeyChallenge } from '@/lib/sign-in/key-answer';
+import { answerKeyChallenge, type KeyAnswerDeps } from '@/lib/sign-in/key-answer';
 import { challengeIn } from '@/lib/sign-in/challenge-watch';
-import type { ConsentCredentials, ConsentSession, SignInAnswer } from './consent-backend';
-import { connectOutcomeOf, consentConnect, externalAppsAnswerOf, type ConnectOutcome } from './consent-agent-wire';
+import type { SecurityKeyChallengeNotification } from '@/lib/sign-in/types';
+import type { AgentPort } from '@/lib/recovery/recovery-ports';
+import { isDeviceKeySignIn, type ConsentSession, type ConsentSignIn, type SignInAnswer } from './consent-backend';
+import { externalAppsAnswerOf, type ConnectOutcome } from './consent-agent-wire';
+import { freshConnection, type AgentLink } from './consent-sign-in';
 import type { ExternalAppsRequest, ExternalAppsResponse } from './wire-types';
 
 /** A password hash on a phone, or a passkey's touch, fits well inside this. */
@@ -39,7 +42,7 @@ async function memoryOnlyAgent(): Promise<InPageAgent> {
 async function openClient(): Promise<WorkspaceClient> {
   const agent: InPageAgent = await memoryOnlyAgent();
   const { createWorkerTransport } = await import('citadel-internal-service-wasm-client/worker-transport');
-  const transport = createWorkerTransport({
+  const transport: AgentTransport = createWorkerTransport({
     kind: 'worker', createWorker: agent.createWorker, agent: agent.agent, readyTimeoutMs: agent.readyTimeoutMs,
     rtcPageHost: agent.rtcPageHost, networkSignals: agent.networkSignals, liveness: agent.liveness,
   });
@@ -58,16 +61,27 @@ export function consentAgentSession(serverAddress: string): ConsentSession {
   const opened = (): Promise<WorkspaceClient> => { client ??= openClient(); return client; };
   const send = async (request: Record<string, unknown>): Promise<void> => (await opened()).sendDirectToInternalService(request as InternalServiceRequest);
 
+  const link = (c: WorkspaceClient): AgentLink => ({
+    exchange: async <T,>(request: Record<string, unknown>, answerOf: (m: unknown) => T | undefined, timeoutMs: number): Promise<T> => {
+      const answer: Promise<T> = c.nextResponse((m: InternalServiceResponse) => answerOf(m), timeoutMs);
+      await c.sendDirectToInternalService(request as InternalServiceRequest);
+      return answer;
+    },
+  });
+  // Every message reaches the page's bus (openClient), so a pairing hears the agent from the first.
+  const pairingPort: AgentPort = { send, listen: (handler: (message: unknown) => void): (() => void) => eventEmitter.on('websocket-message', handler) };
+
   return {
-    async signIn(credentials: ConsentCredentials): Promise<SignInAnswer> {
+    pairingPort,
+
+    async signIn(credentials: ConsentSignIn): Promise<SignInAnswer> {
       if (cid !== null) return { ok: false, error: new Error('This window is already signed in; reload it to start again.') };
       const c: WorkspaceClient = await opened();
       const requestId: string = crypto.randomUUID();
-      const stopAnswering: () => void = credentials.passkey ? answerChallengesFor(requestId, send) : (): void => undefined;
+      const passkey: boolean = !isDeviceKeySignIn(credentials) && credentials.passkey;
+      const stopAnswering: () => void = passkey ? answerChallengesFor(requestId, send) : (): void => undefined;
       try {
-        const outcome: Promise<ConnectOutcome> = c.nextResponse((m: InternalServiceResponse) => connectOutcomeOf(m, requestId, credentials.username.trim()), CONSENT_CONNECT_TIMEOUT_MS);
-        await c.sendDirectToInternalService(consentConnect(requestId, serverAddress, credentials) as InternalServiceRequest);
-        const answer: ConnectOutcome = await outcome;
+        const answer: ConnectOutcome = await freshConnection(link(c), requestId, serverAddress, credentials, { connectMs: CONSENT_CONNECT_TIMEOUT_MS, answerMs: CONSENT_ANSWER_TIMEOUT_MS });
         if (!answer.ok) return { ok: false, error: answer.error };
         cid = answer.cid;
         return { ok: true };
@@ -95,11 +109,13 @@ export function consentAgentSession(serverAddress: string): ConsentSession {
   };
 }
 
+type ServerNotification = { cid?: unknown; peer_cid?: unknown; message?: unknown };
+
 /** The workspace's ExternalApps answer to this connection, from a raw MessageNotification. */
 function externalAppsIn(message: InternalServiceResponse, cid: bigint | null): ExternalAppsResponse | undefined {
   const notification: unknown = (message as Record<string, unknown>).MessageNotification;
   if (typeof notification !== 'object' || notification === null) return undefined;
-  const n = notification as { cid?: unknown; peer_cid?: unknown; message?: unknown };
+  const n: ServerNotification = notification as ServerNotification;
   const fromServer: boolean = n.peer_cid === undefined || n.peer_cid === null || n.peer_cid === 0n || n.peer_cid === n.cid;
   if (n.cid !== cid || !fromServer || !(n.message instanceof Uint8Array || ArrayBuffer.isView(n.message))) return undefined;
   return externalAppsAnswerOf(decodeWorkspacePayload(n.message as Uint8Array));
@@ -107,10 +123,10 @@ function externalAppsIn(message: InternalServiceResponse, cid: bigint | null): E
 
 /** Answers the passkey touch the agent asks for during the Connect named `requestId`. */
 function answerChallengesFor(requestId: string, send: (request: Record<string, unknown>) => Promise<void>): () => void {
-  const deps = { authenticator: createBrowserAuthenticator(window.navigator.credentials, readClientCapabilities()), rpName: RP_NAME, send };
+  const deps: KeyAnswerDeps = { authenticator: createBrowserAuthenticator(window.navigator.credentials, readClientCapabilities()), rpName: RP_NAME, send };
   const answered: Set<string> = new Set();
   return eventEmitter.on('websocket-message', (message: unknown): void => {
-    const challenge = challengeIn(message);
+    const challenge: SecurityKeyChallengeNotification | null = challengeIn(message);
     if (challenge === null || challenge.request_id !== requestId || answered.has(challenge.challenge_id)) return;
     answered.add(challenge.challenge_id);
     void answerKeyChallenge(deps, challenge);

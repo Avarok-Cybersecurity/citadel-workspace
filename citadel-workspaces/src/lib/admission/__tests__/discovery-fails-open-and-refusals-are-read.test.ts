@@ -14,8 +14,8 @@ describe('discovery', () => {
   it('reads the control plane\'s answer for this workspace', async () => {
     const asked: string[] = [];
     const fetchFn = async (url: string): Promise<Response> => { asked.push(url); return answering(200, { turnstile: { required: true, siteKey: '1x00000000000000000000AA' } })(url); };
-    expect(await discoverAdmission(fetchFn, '/api', 'acme')).toEqual({ required: true, siteKey: '1x00000000000000000000AA' });
-    expect(await discoverAdmission(fetchFn, '/api', undefined)).toEqual({ required: true, siteKey: '1x00000000000000000000AA' });
+    expect(await discoverAdmission(fetchFn, '/api', 'acme')).toEqual({ required: true, siteKey: '1x00000000000000000000AA', identity: null });
+    expect(await discoverAdmission(fetchFn, '/api', undefined)).toEqual({ required: true, siteKey: '1x00000000000000000000AA', identity: null });
     // The workspace's own answer when its slug is known; the control plane's, without one.
     expect(asked).toEqual([`/api${ADMISSION_PATH}/acme`, `/api${ADMISSION_PATH}`]);
   });
@@ -31,7 +31,11 @@ describe('discovery', () => {
   it('refuses a half-formed answer', () => {
     expect(parseAdmission({ turnstile: { required: 'yes', siteKey: 'k' } })).toBeNull();
     expect(parseAdmission({ turnstile: { required: true, siteKey: '  ' } })).toBeNull();
-    expect(parseAdmission({ turnstile: { required: false, siteKey: '' } })).toEqual({ required: false, siteKey: '' });
+    expect(parseAdmission({ turnstile: { required: false, siteKey: '' } })).toEqual({ required: false, siteKey: '', identity: null });
+    // A workspace's own answer names it; a name Turnstile would not take is no answer at all.
+    expect(parseAdmission({ turnstile: { required: true, siteKey: 'k', identity: 'acme' } })).toEqual({ required: true, siteKey: 'k', identity: 'acme' });
+    expect(parseAdmission({ turnstile: { required: true, siteKey: 'k', identity: 'a b' } })).toBeNull();
+    expect(parseAdmission({ turnstile: { required: true, siteKey: 'k', identity: 7 } })).toBeNull();
   });
 });
 

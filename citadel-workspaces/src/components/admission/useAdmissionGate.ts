@@ -74,7 +74,7 @@ export function useAdmissionGate(action: string, context: AdmissionContext): Adm
 
   const visible: boolean = forced || admission?.required === true;
   const siteKey: string | null = published?.siteKey ?? (admission?.siteKey || null);
-  const cData: string | null = published?.identity ?? hostedWorkspaceSlug(serverAddress) ?? null;
+  const cData: string | null = published?.identity ?? admission?.identity ?? hostedWorkspaceSlug(serverAddress) ?? null;
 
   // An account the server signed out is told plainly, above anything else the check would say.
   const shown: string | null = context.reauth && visible && (message === null || message === ADMISSION_COPY.required)
@@ -85,7 +85,7 @@ export function useAdmissionGate(action: string, context: AdmissionContext): Adm
     if (siteKey === null) discover((): void => setMessage(ADMISSION_COPY.unavailable));
   }, [siteKey, discover]);
   // Only a workspace nobody knows: a self-hosted server's address is known and binds nothing.
-  const needsWorkspace: boolean = visible && context.accountNamed && context.serverAddress === undefined && (published?.identity ?? null) === null;
+  const needsWorkspace: boolean = visible && context.accountNamed && context.serverAddress === undefined && (published?.identity ?? admission?.identity ?? null) === null;
   const unbound: boolean = needsWorkspace && named === undefined;
   return {
     require, needsWorkspace,

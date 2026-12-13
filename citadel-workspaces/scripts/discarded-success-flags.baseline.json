@@ -9,5 +9,6 @@
   "src/lib/file-transfer/peer-signals.ts::noteMessageOffer": 1,
   "src/lib/p2p/send-failure.ts::reportSendFailure": 1,
   "src/lib/revfs/revfs-inbound.ts::sendOp": 3,
+  "src/oauth-popup/DeviceSignInStep.tsx::current": 1,
   "src/oauth-popup/SignInStep.tsx::current": 1
 }

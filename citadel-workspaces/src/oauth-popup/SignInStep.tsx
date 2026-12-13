@@ -13,6 +13,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { ADMISSION_ACTION } from '@/lib/admission/copy';
+import { SIGN_IN_WITH_DEVICE } from '@/lib/device-pairing/entry-copy';
 import { recovery } from '@/lib/recovery-route/recovery';
 import type { ConsentCredentials } from './consent-backend';
 import type { SignInFailure } from './consent-state';
@@ -27,19 +28,21 @@ export interface SignInStepProps {
   readonly busy: boolean;
   readonly error: SignInFailure | null;
   readonly onSubmit: (credentials: ConsentCredentials) => void;
+  /** "Sign in with another device" (DeviceSignInStep): offered first when this window holds no such account. */
+  readonly onWithDevice: () => void;
 }
 
 const FORM_ID: string = 'consent-sign-in';
 const FIELD: string = 'h-[46px] rounded-[11px] text-[15px]';
 
-export function SignInStep({ host, serverAddress, busy, error, onSubmit }: SignInStepProps): JSX.Element {
+export function SignInStep({ host, serverAddress, busy, error, onSubmit, onWithDevice }: SignInStepProps): JSX.Element {
   const [username, setUsername] = useState<string>('');
   const [password, setPassword] = useState<string>('');
-  const passwordField = useRef<HTMLInputElement>(null);
-  const lastTried = useRef<Typed | null>(null);
+  const passwordField: React.RefObject<HTMLInputElement> = useRef<HTMLInputElement>(null);
+  const lastTried: React.MutableRefObject<Typed | null> = useRef<Typed | null>(null);
   const named: boolean = username.trim() !== '';
   const gate: AdmissionGate = useAdmissionGate(ADMISSION_ACTION.signIn, { serverAddress, reauth: false, accountNamed: named });
-  const settle = useRef<AdmissionGate['settle']>(gate.settle);
+  const settle: React.MutableRefObject<AdmissionGate['settle']> = useRef<AdmissionGate['settle']>(gate.settle);
   settle.current = gate.settle;
   // settle's boolean says whether the error was an admission refusal; error.admission always is one
   // (typed AdmissionRefusal), so it is always true here and the check draws the refusal.
@@ -96,6 +99,10 @@ export function SignInStep({ host, serverAddress, busy, error, onSubmit }: SignI
       <Button type="button" variant="outline" className="h-[44px] rounded-[11px] text-[14px]" disabled={busy || !named || unchecked}
         onClick={() => send({ username, password: null, passkey: true })}>
         Use a passkey
+      </Button>
+      <Button type="button" variant={error?.offerDevice === true ? 'outline' : 'link'} className="h-[44px] rounded-[11px] text-[14px]" disabled={busy}
+        onClick={onWithDevice} data-testid="consent-with-device" data-offered={error?.offerDevice === true}>
+        {SIGN_IN_WITH_DEVICE}
       </Button>
       <p className="text-center text-[12px] leading-[1.5] text-muted-foreground">
         Your password is checked by your own agent. The app never sees it.

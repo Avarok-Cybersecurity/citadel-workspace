@@ -1,18 +1,19 @@
 /**
  * The pop-up's flow (contract §2.2-§2.3), over its ports: prove the opener (web_message), then on
- * each sign-in open a fresh attempt BEFORE signing in (the kernel accepts a consent only on a
- * connection newer than its attempt), describe, and answer the app exactly once with the decision.
+ * each sign-in (typed, or with the key a pairing enrolled) open a fresh attempt BEFORE signing in
+ * (the kernel accepts a consent only on a connection newer than its attempt), describe, and answer
+ * the app exactly once with the decision.
  *
  * The answer goes only to the target the kernel says the app registered, and only when that is
  * the target this link named: a refusal before the kernel has described the app goes nowhere but
  * this window, since nothing yet says the origin is the app's.
  */
-import type { ConsentBackend, ConsentCredentials } from './consent-backend';
+import type { AttemptAnswer, ConsentBackend, ConsentSignIn, SignInAnswer } from './consent-backend';
 import { grantsToAuthorize, initialScreen, nextScreen, signInFailureOf, type ConsentEvent, type ConsentScreen } from './consent-state';
-import { originOfTarget, type PopupLink } from './popup-link';
+import { originOfTarget, type PopupLink, type ReturnTarget } from './popup-link';
 import { ACCESS_DENIED, redirectFor, type ConsentOutcome } from './popup-messages';
 import type { PopupChannel } from './popup-channel';
-import type { ConsentView, ExternalAppsResponse } from './wire-types';
+import type { ConsentView, ExternalAppsResponse, ExternalGrant } from './wire-types';
 
 export interface ConsentFlowPorts {
   readonly backend: ConsentBackend;
@@ -79,7 +80,7 @@ export class ConsentFlow {
     return (this.screen.step === 'sign-in' || this.screen.step === 'consent') && this.screen.busy;
   }
 
-  async signIn(credentials: ConsentCredentials): Promise<void> {
+  async signIn(credentials: ConsentSignIn): Promise<void> {
     if (this.busy()) return;
     this.apply({ kind: 'submitted' });
     try {
@@ -100,10 +101,10 @@ export class ConsentFlow {
     await this.refuse(LOCAL_REASONS.unexpected, detail);
   }
 
-  private async signInSteps(credentials: ConsentCredentials): Promise<void> {
-    const opened = await this.ports.backend.attempts.open(this.link.query);
+  private async signInSteps(credentials: ConsentSignIn): Promise<void> {
+    const opened: AttemptAnswer = await this.ports.backend.attempts.open(this.link.query);
     if (!opened.ok) return this.refuse(opened.reason, opened.detail);
-    const signedIn = await this.ports.backend.session.signIn(credentials);
+    const signedIn: SignInAnswer = await this.ports.backend.session.signIn(credentials);
     if (!signedIn.ok) {
       this.apply({ kind: 'sign-in-failed', failure: signInFailureOf(signedIn.error) });
       return;
@@ -119,7 +120,7 @@ export class ConsentFlow {
   }
 
   private namesThisLinksTarget(view: ConsentView): boolean {
-    const target = this.link.target;
+    const target: ReturnTarget = this.link.target;
     if (view.return_origin !== originOfTarget(target)) return false;
     return target.mode === 'web_message' ? view.redirect_uri === null : view.redirect_uri === target.redirectUri;
   }
@@ -149,7 +150,7 @@ export class ConsentFlow {
   private async allowSteps(): Promise<void> {
     const screen: ConsentScreen = this.screen;
     if (screen.step !== 'consent') throw new Error('consent pop-up: allow outside the consent screen');
-    const grants = grantsToAuthorize(screen);
+    const grants: ExternalGrant[] = grantsToAuthorize(screen);
     this.apply({ kind: 'deciding' });
     const answer: ExternalAppsResponse = await this.ports.backend.session.ask({ Authorize: { ticket: screen.view.ticket, grants } });
     if (typeof answer === 'object' && 'Authorized' in answer) return this.deliver(screen.view, { kind: 'authorized', code: answer.Authorized.code, iss: answer.Authorized.iss });

@@ -52,7 +52,7 @@ afterEach(() => { h.w.stop(); delete window.turnstile; h.discovered = null; });
 
 describe('registering where a human check is required', () => {
   it('shows the check from discovery and sends its token in Register', async () => {
-    h.discovered = { required: true, siteKey: ALWAYS_PASS };
+    h.discovered = { required: true, siteKey: ALWAYS_PASS, identity: null };
     renderJoin();
     await waitFor(() => expect(turnstile.issued).toHaveLength(1));
     // Bound to the workspace being joined: the server refuses a token rendered for another.
@@ -85,7 +85,7 @@ describe('registering where a human check is required', () => {
   });
 
   it('signs in with a fresh check after registering, as the next step and not as an error', async () => {
-    h.discovered = { required: true, siteKey: ALWAYS_PASS };
+    h.discovered = { required: true, siteKey: ALWAYS_PASS, identity: null };
     renderJoin();
     await waitFor(() => expect(turnstile.issued).toHaveLength(1));
     await register();
@@ -116,7 +116,7 @@ describe('registering where a human check is required', () => {
   it('answers a refusal on the check, not with a failure toast, when discovery could not say', async () => {
     renderJoin();
     await register();
-    h.discovered = { required: true, siteKey: ALWAYS_PASS };
+    h.discovered = { required: true, siteKey: ALWAYS_PASS, identity: null };
     expect(await screen.findByTestId('admission-message')).toHaveTextContent(ADMISSION_COPY.required);
     expect(toasts.titles).toEqual([]);
     expect(registers()[0]).toMatchObject({ admission_token: null });

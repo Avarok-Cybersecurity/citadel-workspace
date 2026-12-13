@@ -3,7 +3,7 @@ import { RecoveryNotice } from '@/components/recovery-route/RecoveryNotice';
 import { recovery } from '@/lib/recovery-route/recovery';
 import { oauthRefusalSurface } from '@/lib/recovery-route/surfaces/oauth';
 import type { ConsentOutcome } from './popup-messages';
-import { reasonCopy } from './consent-copy';
+import { reasonCopy, type ReasonCopy } from './consent-copy';
 
 export function ProvingStep(): JSX.Element {
   return (
@@ -42,7 +42,7 @@ export function DoneStep({ outcome, appName }: { readonly outcome: ConsentOutcom
 
 /** A refusal ends this sign-in; its way out (lib/recovery-route/surfaces/oauth.ts) closes the window. */
 export function RefusedStep({ reason, close }: { readonly reason: string; readonly close: () => void }): JSX.Element {
-  const copy = reasonCopy(reason);
+  const copy: ReasonCopy = reasonCopy(reason);
   return (
     <div className="flex flex-col items-center gap-[12px] py-[8px] text-center">
       <Mark ok={false} />

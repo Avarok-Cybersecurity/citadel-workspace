@@ -68,7 +68,7 @@ beforeEach((): void => {
   h.w = world(false);
   h.w.agent.account('alice');
   h.postAuth.mockReset();
-  h.discovered = { required: false, siteKey: '' };
+  h.discovered = { required: false, siteKey: '', identity: null };
   h.live = [live({})];
   attaches = []; refusal = null;
   onNext.mockReset();

@@ -1,5 +1,5 @@
 /** The pop-up's failures declare a way out (lib/recovery-route/surfaces/oauth.ts), and it works. */
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, type RenderResult } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { oauthRefusalSurface } from '@/lib/recovery-route/surfaces/oauth';
 import type { ConsentCredentials } from '../consent-backend';
@@ -8,11 +8,11 @@ import { SignInStep } from '../SignInStep';
 
 function signInFailedOnce(): { readonly onSubmit: ReturnType<typeof vi.fn<(c: ConsentCredentials) => void>>; readonly rerenderWithError: () => void } {
   const onSubmit = vi.fn<(c: ConsentCredentials) => void>();
-  const view = render(<SignInStep host="h.example" serverAddress="wss://h.example/" busy={false} error={null} onSubmit={onSubmit} />);
+  const view: RenderResult = render(<SignInStep host="h.example" serverAddress="wss://h.example/" busy={false} error={null} onSubmit={onSubmit} onWithDevice={() => undefined} />);
   fireEvent.change(screen.getByLabelText('Username'), { target: { value: 'alice' } });
   fireEvent.change(screen.getByLabelText('Password'), { target: { value: 'pw-1' } });
   fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
-  return { onSubmit, rerenderWithError: () => view.rerender(<SignInStep host="h.example" serverAddress="wss://h.example/" busy={false} error={{ message: 'No match.', admission: null }} onSubmit={onSubmit} />) };
+  return { onSubmit, rerenderWithError: () => view.rerender(<SignInStep host="h.example" serverAddress="wss://h.example/" busy={false} error={{ message: 'No match.', admission: null, offerDevice: false }} onSubmit={onSubmit} onWithDevice={() => undefined} />) };
 }
 
 describe('a failed sign-in', () => {

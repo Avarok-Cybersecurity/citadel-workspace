@@ -53,7 +53,7 @@ afterEach(() => { h.w.stop(); delete window.turnstile; h.accountServers = new Ma
 
 describe('a workspace that does not ask', () => {
   it('shows no check and never loads Cloudflare', async () => {
-    h.discovered = { required: false, siteKey: ALWAYS_PASS };
+    h.discovered = { required: false, siteKey: ALWAYS_PASS, identity: null };
     renderLogin();
     signIn();
     await waitFor(() => expect(onNext).toHaveBeenCalled());
@@ -73,7 +73,7 @@ describe('a workspace that asks', () => {
   });
 
   it('shows the check, with its site key, and sends its token in Connect', async () => {
-    h.discovered = { required: true, siteKey: ALWAYS_PASS };
+    h.discovered = { required: true, siteKey: ALWAYS_PASS, identity: null };
     renderLogin('alice');
     expect(await screen.findByTestId('admission-check')).toBeInTheDocument();
     await waitFor(() => expect(turnstile.issued).toHaveLength(1));
@@ -85,7 +85,7 @@ describe('a workspace that asks', () => {
 
   it('binds the check to the account\'s workspace once the agent says which it is', async () => {
     h.accountServers = new Map([['alice', 'bench.work.avarok.net']]);
-    h.discovered = { required: true, siteKey: ALWAYS_PASS };
+    h.discovered = { required: true, siteKey: ALWAYS_PASS, identity: null };
     renderLogin();
     await waitFor(() => expect(turnstile.rendered.length).toBeGreaterThan(0));
     expect(turnstile.rendered[0]).not.toHaveProperty('cData');
@@ -94,7 +94,7 @@ describe('a workspace that asks', () => {
   });
 
   it('sends nothing until the check is done', async () => {
-    h.discovered = { required: true, siteKey: ALWAYS_FAIL };
+    h.discovered = { required: true, siteKey: ALWAYS_FAIL, identity: null };
     renderLogin();
     await screen.findByTestId('admission-check');
     signIn();
@@ -103,7 +103,7 @@ describe('a workspace that asks', () => {
   });
 
   it('spends a token once: the next attempt gets a fresh one', async () => {
-    h.discovered = { required: true, siteKey: ALWAYS_PASS };
+    h.discovered = { required: true, siteKey: ALWAYS_PASS, identity: null };
     renderLogin('alice');
     await waitFor(() => expect(turnstile.issued).toHaveLength(1));
     type('username', 'alice'); type('password', 'wrong'); fireEvent.click(screen.getByTestId('login-submit'));
@@ -118,7 +118,7 @@ describe('a workspace that asks', () => {
     renderLogin();
     signIn();
     // Answers now, and even says "not required": the server's refusal is what counts.
-    h.discovered = { required: false, siteKey: ALWAYS_PASS };
+    h.discovered = { required: false, siteKey: ALWAYS_PASS, identity: null };
     expect(await screen.findByTestId('admission-message')).toHaveTextContent(ADMISSION_COPY.required);
     expect(connects()[0]).toMatchObject({ admission_token: null });
     await waitFor(() => expect(turnstile.issued).toHaveLength(1));
@@ -136,7 +136,7 @@ describe('a workspace that asks', () => {
   });
 
   it('an account the server signed out is asked plainly to sign in again, with the check', async () => {
-    h.discovered = { required: true, siteKey: ALWAYS_PASS };
+    h.discovered = { required: true, siteKey: ALWAYS_PASS, identity: null };
     h.signedOut = [{ cid: 7n, username: 'alice', reason: 'the server asked for a human check' }];
     renderLogin('alice');
     expect(await screen.findByTestId('admission-message')).toHaveTextContent(ADMISSION_COPY.signInAgain);
@@ -148,7 +148,7 @@ describe('a workspace that asks', () => {
   });
 
   it('a check the server rejects is reset with the retry message', async () => {
-    h.discovered = { required: true, siteKey: ALWAYS_PASS };
+    h.discovered = { required: true, siteKey: ALWAYS_PASS, identity: null };
     renderLogin('alice');
     await waitFor(() => expect(turnstile.issued).toHaveLength(1));
     h.w.agent.admission.spent.add(turnstile.issued[0]);

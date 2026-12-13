@@ -8,7 +8,7 @@
 import { describe, expect, it } from "vitest";
 import { dispatch } from "../control/dispatch.mjs";
 import { httpDropBox } from "../../../citadel-workspaces/src/lib/device-pairing/drop-box.ts";
-import { freshSlug, production, productionEnv } from "./helpers.mjs";
+import { freeTenant, freshSlug, production, productionEnv } from "./helpers.mjs";
 import { bytesOf, randomBytes, randomDigest } from "./pairing-helpers.mjs";
 
 const UI_ORIGIN = production().vars.PUBLIC_ORIGIN;
@@ -66,5 +66,17 @@ describe("two devices on the site the UI is served from", () => {
     }
     expect((await put(UI_ORIGIN)).status).toBe(201);
     expect(await bytesOf(await ask(`/pair/v1/${digest}/offer`))).toHaveLength(8);
+  });
+
+  it("also answers a workspace's own host exactly: pq-oauth's pop-up pairs through this box", async () => {
+    const { slug } = await freeTenant("pp");
+    const host = `${slug}.${production().vars.CONTROL_HOST}`;
+    const put = (origin) => ask(`/pair/v1/${randomDigest()}/offer`, { method: "PUT", body: randomBytes(8), headers: { origin } });
+    const ok = await put(`https://${host}`);
+    expect(ok.status).toBe(201);
+    expect(ok.headers.get("access-control-allow-origin")).toBe(`https://${host}`);
+    for (const origin of [`http://${host}`, `https://${host}/x`, `https://${host}:8443`, `https://x.${host}`]) {
+      expect((await put(origin)).status, origin).toBe(403);
+    }
   });
 });

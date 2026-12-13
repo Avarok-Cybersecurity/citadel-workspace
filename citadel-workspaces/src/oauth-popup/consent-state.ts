@@ -3,6 +3,7 @@
  * consent-flow.ts feeds it what the backend answers; the React screens only render it.
  */
 import { isAdmissionRefusal, type AdmissionRefusal } from '@/lib/admission/refusal';
+import { offersDeviceSignIn } from '@/lib/sign-in/offers-device';
 import type { ConsentView, ExternalGrant } from './wire-types';
 import type { ConsentOutcome } from './popup-messages';
 
@@ -10,10 +11,16 @@ import type { ConsentOutcome } from './popup-messages';
 export interface SignInFailure {
   readonly message: string;
   readonly admission: AdmissionRefusal | null;
+  /** This window's agent holds no such account (it never does before a pairing): another device can sign it in. */
+  readonly offerDevice: boolean;
 }
 
 export function signInFailureOf(error: unknown): SignInFailure {
-  return { message: error instanceof Error ? error.message : String(error), admission: isAdmissionRefusal(error) ? error : null };
+  return {
+    message: error instanceof Error ? error.message : String(error),
+    admission: isAdmissionRefusal(error) ? error : null,
+    offerDevice: offersDeviceSignIn(error),
+  };
 }
 
 export type ConsentScreen =

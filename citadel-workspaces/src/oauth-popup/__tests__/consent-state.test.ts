@@ -3,19 +3,19 @@ import { grantsToAuthorize, initialScreen, nextScreen, type ConsentScreen } from
 import { consentView } from './consent-fixtures';
 
 function onConsent(): ConsentScreen {
-  const signingIn = nextScreen(initialScreen(false), { kind: 'submitted' });
+  const signingIn: ConsentScreen = nextScreen(initialScreen(false), { kind: 'submitted' });
   return nextScreen(signingIn, { kind: 'described', view: consentView() });
 }
 
 describe('the consent screens', () => {
   it('start with every available grant on and nothing else', () => {
-    const screen = onConsent();
+    const screen: ConsentScreen = onConsent();
     expect(screen.step === 'consent' && [...screen.chosen]).toEqual(['profile', 'renew']);
     expect(grantsToAuthorize(screen)).toEqual(['profile', 'renew']);
   });
 
   it('switch only grants the kernel offers as available', () => {
-    let screen = onConsent();
+    let screen: ConsentScreen = onConsent();
     screen = nextScreen(screen, { kind: 'toggled', grant: 'members.read' });
     screen = nextScreen(screen, { kind: 'toggled', grant: 'tree.read' });
     screen = nextScreen(screen, { kind: 'toggled', grant: 'renew' });
@@ -29,7 +29,7 @@ describe('the consent screens', () => {
   });
 
   it('do not switch while a decision is in flight', () => {
-    const deciding = nextScreen(onConsent(), { kind: 'deciding' });
+    const deciding: ConsentScreen = nextScreen(onConsent(), { kind: 'deciding' });
     expect(nextScreen(deciding, { kind: 'toggled', grant: 'renew' })).toBe(deciding);
   });
 
