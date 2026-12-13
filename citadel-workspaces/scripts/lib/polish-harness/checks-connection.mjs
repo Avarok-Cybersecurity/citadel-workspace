@@ -34,6 +34,7 @@ const PILLS = {
   'pill-down': 'Can’t reach Citadel Agent',
   'pill-prompt': 'Choose Allow when Chrome asks',
   'pill-prompt-working': 'Choose Allow when Chrome asks',
+  'pill-blocked': 'Citadel Agent blocked by Chrome',
 };
 
 /** Every finite animation over: a spinner turns for ever, and waiting on it would never end. */
@@ -192,8 +193,25 @@ const reportCheck = async ({ page, url, viewport }) => {
 };
 Object.defineProperty(reportCheck, 'name', { value: 'dialog conn-report' });
 
+/** The working prompt pill's ×: inside the pill, a real target, and it puts the pill away. */
+const dismissCheck = async ({ page, url }) => {
+  await page.goto(url('pill-prompt-working'));
+  const pill = page.getByTestId('agent-prompt-pill');
+  await pill.waitFor({ state: 'visible' });
+  await settled(page);
+  const x = page.getByTestId('agent-prompt-dismiss');
+  const [p, b] = [await pill.boundingBox(), await x.boundingBox()];
+  assert.ok(b.x >= p.x && b.x + b.width <= p.x + p.width && b.y >= p.y && b.y + b.height <= p.y + p.height, 'the × sits outside the pill');
+  assert.ok(b.width >= 24 && b.height >= 24, `the × is ${b.width}x${b.height}, under 24px`);
+  await x.click();
+  await pill.waitFor({ state: 'detached' });
+  assert.equal(await page.getByTestId('agent-prompt-pill').count(), 0, 'the pill came back after its ×');
+};
+Object.defineProperty(dismissCheck, 'name', { value: 'pill prompt-working dismissed' });
+
 export const CONNECTION_CHECKS = {
   'dialog conn-report': reportCheck,
+  'pill prompt-working dismissed': dismissCheck,
   ...Object.fromEntries(Object.entries(STATES).map(([s, want]) => [`dialog ${s}`, dialogCheck(s, want)])),
   ...Object.fromEntries(Object.entries(PILLS).map(([s, words]) => [`pill ${s}`, pillCheck(s, words)])),
 };

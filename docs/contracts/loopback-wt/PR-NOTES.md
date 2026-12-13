@@ -99,9 +99,11 @@
   pill under the header. The retry dialog stays closed only while Chrome has
   still to ask about local-network access.
 - Chrome's local-network permission is said in one place each way (the floating explainer is
-  gone): `prompt` is the pill "Choose Allow when Chrome asks", whose press dials the installed
-  agent and so raises the prompt; `denied` is the dialog's permission-denied state, opened once
-  per page where the installed agent would be used, ahead of every other state.
+  gone), and while the in-page agent works neither blocks the page: `prompt` is the pill "Choose
+  Allow when Chrome asks", whose press dials the installed agent and so raises the prompt, and
+  whose × puts it away until the next page load; `denied` is the quiet pill "Citadel Agent blocked
+  by Chrome", whose press opens the dialog's permission-denied state. That dialog opens by itself
+  only when no agent works at all (the retry dialog, where the state ranks first).
 
 ## Deployment configs (coordinator decision 3)
 - Every validator that refuses LOOPBACK_AGENT_ORIGIN names the line to set, with the operator's own

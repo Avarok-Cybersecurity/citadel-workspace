@@ -48,23 +48,30 @@ describe('the dialog state', () => {
 
 describe('the pill', () => {
   it('says nothing in the first second, then what is happening', () => {
-    expect(agentPill({ notice: { kind: 'quiet', updating: false }, healthy: false, loopback: 'granted', askable: false })).toBeNull();
-    expect(agentPill({ notice: { kind: 'pill', updating: false }, healthy: false, loopback: 'granted', askable: false })).toBe('reconnecting');
-    expect(agentPill({ notice: { kind: 'pill', updating: true }, healthy: false, loopback: 'granted', askable: false })).toBe('updating');
-    expect(agentPill({ notice: { kind: 'connected' }, healthy: false, loopback: 'granted', askable: false })).toBe('connected');
+    expect(agentPill({ notice: { kind: 'quiet', updating: false }, healthy: false, loopback: 'granted', askable: false, promptDismissed: false })).toBeNull();
+    expect(agentPill({ notice: { kind: 'pill', updating: false }, healthy: false, loopback: 'granted', askable: false, promptDismissed: false })).toBe('reconnecting');
+    expect(agentPill({ notice: { kind: 'pill', updating: true }, healthy: false, loopback: 'granted', askable: false, promptDismissed: false })).toBe('updating');
+    expect(agentPill({ notice: { kind: 'connected' }, healthy: false, loopback: 'granted', askable: false, promptDismissed: false })).toBe('connected');
   });
 
   it('says the agent is down once it is, or that Chrome is about to ask', () => {
-    expect(agentPill({ notice: { kind: 'escalated' }, healthy: true, loopback: 'granted', askable: false })).toBe('down');
-    expect(agentPill({ notice: { kind: 'none' }, healthy: false, loopback: 'unknown', askable: false })).toBe('down');
-    expect(agentPill({ notice: { kind: 'escalated' }, healthy: false, loopback: 'prompt', askable: false })).toBe('prompt');
-    expect(agentPill({ notice: { kind: 'none' }, healthy: true, loopback: 'prompt', askable: false })).toBeNull();
+    expect(agentPill({ notice: { kind: 'escalated' }, healthy: true, loopback: 'granted', askable: false, promptDismissed: false })).toBe('down');
+    expect(agentPill({ notice: { kind: 'none' }, healthy: false, loopback: 'unknown', askable: false, promptDismissed: false })).toBe('down');
+    expect(agentPill({ notice: { kind: 'escalated' }, healthy: false, loopback: 'prompt', askable: false, promptDismissed: false })).toBe('prompt');
+    expect(agentPill({ notice: { kind: 'none' }, healthy: true, loopback: 'prompt', askable: false, promptDismissed: false })).toBeNull();
   });
 
-  it('says to choose Allow on a working page that would use the installed agent, while Chrome has still to ask', () => {
-    expect(agentPill({ notice: { kind: 'none' }, healthy: true, loopback: 'prompt', askable: true })).toBe('prompt');
-    expect(agentPill({ notice: { kind: 'none' }, healthy: true, loopback: 'denied', askable: true })).toBeNull();
-    expect(agentPill({ notice: { kind: 'none' }, healthy: true, loopback: 'granted', askable: true })).toBeNull();
+  it('says to choose Allow on a working page that would use the installed agent, until put away', () => {
+    expect(agentPill({ notice: { kind: 'none' }, healthy: true, loopback: 'prompt', askable: true, promptDismissed: false })).toBe('prompt-working');
+    expect(agentPill({ notice: { kind: 'none' }, healthy: true, loopback: 'prompt', askable: true, promptDismissed: true })).toBeNull();
+    expect(agentPill({ notice: { kind: 'escalated' }, healthy: false, loopback: 'prompt', askable: true, promptDismissed: true })).toBe('prompt');
+    expect(agentPill({ notice: { kind: 'none' }, healthy: true, loopback: 'granted', askable: true, promptDismissed: false })).toBeNull();
+  });
+
+  it('says Chrome blocked the agent, quietly, on a working page; down once nothing works', () => {
+    expect(agentPill({ notice: { kind: 'none' }, healthy: true, loopback: 'denied', askable: true, promptDismissed: false })).toBe('blocked');
+    expect(agentPill({ notice: { kind: 'none' }, healthy: true, loopback: 'denied', askable: false, promptDismissed: false })).toBeNull();
+    expect(agentPill({ notice: { kind: 'escalated' }, healthy: false, loopback: 'denied', askable: true, promptDismissed: false })).toBe('down');
   });
 
   it('counts as askable only on a computer that runs the in-page agent or waits on the person', () => {

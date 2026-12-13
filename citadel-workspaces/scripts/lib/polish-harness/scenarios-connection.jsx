@@ -107,4 +107,6 @@ export const CONNECTION_SCENARIOS = {
   'pill-prompt': () => <Pill notice={{ kind: 'escalated' }} permissions={PROMPT} />,
   // A computer running Citadel in the tab, healthy, where Chrome has still to ask: the pill that asks.
   'pill-prompt-working': () => <Pill notice={{ kind: 'none' }} permissions={PROMPT} mode="worker" />,
+  // The same, refused: the quiet pill whose press asks for the permission-denied state.
+  'pill-blocked': () => <Pill notice={{ kind: 'none' }} permissions={DENIED} mode="worker" />,
 };

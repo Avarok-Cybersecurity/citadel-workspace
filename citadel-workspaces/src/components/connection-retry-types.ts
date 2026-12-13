@@ -54,16 +54,16 @@ export interface PermissionDialogConditions {
   readonly online: boolean;
   readonly agentRequired: boolean;
   readonly loopback: LoopbackAccess;
-  /** loopbackAskable (lib/connection-states/agent-pill.ts). */
-  readonly askable: boolean;
-  readonly dismissed: boolean;
+  /** The "blocked" pill was pressed (pill-requests.ts). */
+  readonly requested: boolean;
 }
 
 /**
- * Chrome refused this site local-network access on a page that would use the installed agent: the
- * dialog's permission-denied state says where to allow it, once per page until put away. Never
- * beside the retry dialog, which shows the same state when the refusal is why a connection failed.
+ * Chrome refused this site local-network access while the in-page agent works: the pill says so,
+ * and only its press opens the dialog's permission-denied state -- never unasked. When no agent
+ * works at all, the retry dialog opens by itself in that same state (it ranks first), and this
+ * one never sits beside it.
  */
 export function permissionDialogOpen(c: PermissionDialogConditions): boolean {
-  return !c.retryDialogOpen && c.online && c.agentRequired && c.askable && c.loopback === 'denied' && !c.dismissed;
+  return c.requested && !c.retryDialogOpen && c.online && c.agentRequired && c.loopback === 'denied';
 }

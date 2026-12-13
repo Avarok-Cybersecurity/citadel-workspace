@@ -7,13 +7,16 @@
  * - Down (the grace is over, a first connection failed, or the health check says so): "Can’t reach
  *   Citadel Agent", or, while Chrome's loopback permission is still to be asked, "Choose Allow
  *   when Chrome asks" -- Chrome's own prompt is the dialog then.
+ * - While the in-page agent works on a page that would use the installed one: "Choose Allow when
+ *   Chrome asks" (put away for the page with its ×), or, refused, "Citadel Agent blocked by
+ *   Chrome", which opens the dialog's permission-denied state when pressed. Never the dialog unasked.
  */
 import type { LoopbackAccess } from '@/lib/loopback-permission';
 import type { AgentLossNotice } from '@/lib/reconnect/agent-restart';
 import type { AgentMode } from '@/lib/mobile-onboarding/agent-mode';
 import type { RecoveryState } from '@/lib/mobile-onboarding/installed-agent-recovery';
 
-export type AgentPill = 'reconnecting' | 'updating' | 'connected' | 'down' | 'prompt' | null;
+export type AgentPill = 'reconnecting' | 'updating' | 'connected' | 'down' | 'prompt' | 'prompt-working' | 'blocked' | null;
 
 /** The dialog's "not reachable" title too (connection-states.ts): one sentence for one condition. */
 export const NOT_REACHABLE_TITLE: string = 'Can’t reach Citadel Agent';
@@ -26,7 +29,13 @@ export const AGENT_PILL_COPY = {
   down: NOT_REACHABLE_TITLE,
   /** While Chrome's loopback permission reads `prompt`: Chrome's own prompt is the dialog. */
   prompt: 'Choose Allow when Chrome asks',
-} as const satisfies Record<Exclude<AgentPill, null>, string>;
+  /** The same words while the in-page agent works; this one can be put away. */
+  'prompt-working': 'Choose Allow when Chrome asks',
+  /** Chrome refused, while the in-page agent works: pressed, the dialog's permission-denied state. */
+  blocked: 'Citadel Agent blocked by Chrome',
+  /** The × on the put-away-able prompt pill. */
+  dismissLabel: 'Hide until the page is reloaded',
+} as const satisfies Record<Exclude<AgentPill, null> | 'dismissLabel', string>;
 
 /**
  * Whether this page may offer to reach the installed agent over loopback: a computer whose tab
@@ -44,9 +53,11 @@ export interface AgentPillInputs {
   loopback: LoopbackAccess;
   /** loopbackAskable: while Chrome has still to ask, the pill says to choose Allow, and pressing it asks. */
   askable: boolean;
+  /** The working prompt pill's × was pressed on this page (pill-requests.ts). */
+  promptDismissed: boolean;
 }
 
-export function agentPill({ notice, healthy, loopback, askable }: AgentPillInputs): AgentPill {
+export function agentPill({ notice, healthy, loopback, askable, promptDismissed }: AgentPillInputs): AgentPill {
   const down: AgentPill = loopback === 'prompt' ? 'prompt' : 'down';
   switch (notice.kind) {
     case 'quiet':
@@ -59,6 +70,8 @@ export function agentPill({ notice, healthy, loopback, askable }: AgentPillInput
       return down;
     case 'none':
       if (!healthy) return down;
-      return loopback === 'prompt' && askable ? 'prompt' : null;
+      if (!askable) return null;
+      if (loopback === 'denied') return 'blocked';
+      return loopback === 'prompt' && !promptDismissed ? 'prompt-working' : null;
   }
 }

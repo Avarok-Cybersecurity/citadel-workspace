@@ -30,21 +30,26 @@ describe('the connection retry dialog', () => {
   });
 });
 
-// A working page that would use the installed agent, where Chrome refused local-network access.
-const DENIED: PermissionDialogConditions = { retryDialogOpen: false, online: true, agentRequired: true, loopback: 'denied', askable: true, dismissed: false };
+// A working page where Chrome refused local-network access and the "blocked" pill was pressed.
+const DENIED: PermissionDialogConditions = { retryDialogOpen: false, online: true, agentRequired: true, loopback: 'denied', requested: true };
 
-describe('the unasked permission-denied dialog', () => {
-  it('opens where Chrome refused, on a page that would use the installed agent', () => {
+describe('the permission-denied dialog while the in-page agent works', () => {
+  it('opens when the blocked pill asks for it', () => {
     expect(permissionDialogOpen(DENIED)).toBe(true);
   });
 
-  it('stays closed for a prompt (the pill asks), elsewhere, once put away, and beside the retry dialog', () => {
+  it('never opens unasked; nor for a prompt, once access is allowed, or beside the retry dialog', () => {
+    expect(permissionDialogOpen({ ...DENIED, requested: false })).toBe(false);
     expect(permissionDialogOpen({ ...DENIED, loopback: 'prompt' })).toBe(false);
     expect(permissionDialogOpen({ ...DENIED, loopback: 'granted' })).toBe(false);
-    expect(permissionDialogOpen({ ...DENIED, askable: false })).toBe(false);
-    expect(permissionDialogOpen({ ...DENIED, dismissed: true })).toBe(false);
     expect(permissionDialogOpen({ ...DENIED, retryDialogOpen: true })).toBe(false);
     expect(permissionDialogOpen({ ...DENIED, online: false })).toBe(false);
     expect(permissionDialogOpen({ ...DENIED, agentRequired: false })).toBe(false);
+  });
+});
+
+describe('when no agent works at all and Chrome refused', () => {
+  it('the retry dialog opens by itself (it shows the permission-denied state, which ranks first)', () => {
+    expect(retryDialogOpen({ ...WANTED, loopback: 'denied' })).toBe(true);
   });
 });

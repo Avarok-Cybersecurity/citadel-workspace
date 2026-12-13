@@ -17,6 +17,7 @@ import { useAgentRequired } from '@/lib/onboarding/agent-optional';
 import { useAgentRestarting } from '@/hooks/use-agent-restarting';
 import { useLoopbackState, type LoopbackState } from './connection/use-loopback-state';
 import { LazyConnectionProblem } from './connection/lazy-connection-problem';
+import { permissionDialogRequested } from '@/lib/connection-states/pill-requests';
 
 const reloadPage = (): void => window.location.reload();
 const ignoreGrant = (): void => undefined;
@@ -49,10 +50,10 @@ export const WorkspaceApp: React.FC<{ children: React.ReactNode }> = ({ children
   // Nor while the pill says to choose Allow, for a known agent the page could not reach.
   const recovery: RecoveryState = React.useSyncExternalStore(installedAgentRecovery.subscribe, installedAgentRecovery.get);
   // The pill acts on a grant (AgentConnectionPill.tsx); this reading only decides the dialogs.
-  const { access: loopback, askable }: LoopbackState = useLoopbackState(navigator, ignoreGrant);
+  const { access: loopback }: LoopbackState = useLoopbackState(navigator, ignoreGrant);
   const retryOpen: boolean = retryDialogOpen({ failed: showConnectionRetry, online: isOnline, agentRequired, restarting, browserStoreUnread, installedAgentRecovery: recovery, loopback });
-  const [deniedPutAway, setDeniedPutAway] = React.useState<boolean>(false);
-  const deniedOpen: boolean = permissionDialogOpen({ retryDialogOpen: retryOpen, online: isOnline, agentRequired, loopback, askable, dismissed: deniedPutAway });
+  const requested: boolean = React.useSyncExternalStore(permissionDialogRequested.subscribe, permissionDialogRequested.get);
+  const deniedOpen: boolean = permissionDialogOpen({ retryDialogOpen: retryOpen, online: isOnline, agentRequired, loopback, requested });
 
   // The translator from group responses to group:* events, started when the
   // workspace mounts. It used to be called ONLY inside the retry modal's
@@ -109,12 +110,11 @@ export const WorkspaceApp: React.FC<{ children: React.ReactNode }> = ({ children
             await websocketService.init();
           }}
         />
-        {/* Unasked, once per page: Chrome refused local-network access where the installed agent
-            would be used. No retries run behind it (the page works on the in-page agent); its
-            one action, and "try again", is a reload. */}
+        {/* Asked for from the "blocked" pill: Chrome refused local-network access while the
+            in-page agent works. No retries run behind it; its one action, and "try again", is a reload. */}
         {deniedOpen && (
           <React.Suspense fallback={null}>
-            <LazyConnectionProblem onClose={() => setDeniedPutAway(true)} navigatorRef={navigator} failure={null} busy={false} retry={reloadPage} />
+            <LazyConnectionProblem onClose={() => permissionDialogRequested.set(false)} navigatorRef={navigator} failure={null} busy={false} retry={reloadPage} />
           </React.Suspense>
         )}
       </WorkspaceEventHandler>
