@@ -8,6 +8,8 @@
  */
 import { ConnectionRetryModal } from '@/components/ConnectionRetryModal';
 import { AgentConnectionPill } from '@/components/connection/AgentConnectionPill';
+import { BugReportHost } from '@/components/bug-report/BugReportHost';
+import { installConnectionTrace, traceConnection } from '@/lib/bug-report/connection-trace';
 import { agentSeen } from '@/lib/connection-states/agent-seen';
 import { agentMode } from '@/lib/mobile-onboarding/agent-mode';
 import { agentFacts } from '@/lib/agent-update/agent-facts';
@@ -67,6 +69,14 @@ function Dialog({ seen, mode, outdated, nav = here({}), onRetry = fails }) {
   return <Frame><ConnectionRetryModal isOpen onClose={() => undefined} onRetry={onRetry} maxRetries={1} navigatorRef={nav} /></Frame>;
 }
 
+/** The dialog with the app's reporter beside it and a trace holding one dropped socket, as main.tsx keeps it. */
+function Report() {
+  let saved = [];
+  installConnectionTrace('0a1b2c3d', { now: Date.now, load: () => saved, save: (events) => { saved = events; } });
+  traceConnection('socket-down', '1006');
+  return <><Dialog seen="seen" /><BugReportHost /></>;
+}
+
 const PROMPT = {
   query: () => Promise.resolve({ state: 'prompt', addEventListener: () => undefined, removeEventListener: () => undefined }),
 };
@@ -85,6 +95,7 @@ export const CONNECTION_SCENARIOS = {
   'conn-permission-denied': () => <Dialog seen="never" nav={here({ permissions: DENIED })} />,
   'conn-in-page-stopped': () => <Dialog seen="never" mode="worker" />,
   'conn-no-agent-device': () => <Dialog seen="never" nav={IPHONE} />,
+  'conn-report': () => <Report />,
   'pill-reconnecting': () => <Pill notice={{ kind: 'pill', updating: false }} />,
   'pill-updating': () => <Pill notice={{ kind: 'pill', updating: true }} />,
   'pill-connected': () => <Pill notice={{ kind: 'connected' }} />,

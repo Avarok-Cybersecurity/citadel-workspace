@@ -38,9 +38,11 @@ export interface ConnectionStateDialogProps {
   candidates: readonly AgentPlatform[];
   busy: boolean;
   handlers: PrimaryActionHandlers;
+  /** Technical details' "Send a report", given the button that asked. */
+  onReport: (opener: HTMLElement) => void;
 }
 
-export const ConnectionStateDialog: React.FC<ConnectionStateDialogProps> = ({ open, onClose, entry, signals, candidates, busy, handlers }) => {
+export const ConnectionStateDialog: React.FC<ConnectionStateDialogProps> = ({ open, onClose, entry, signals, candidates, busy, handlers, onReport }) => {
   const Icon: LucideIcon = ICONS[entry.icon];
   const details: string | null = entry.details(signals);
   const family: ProblemSignals['installer'] = signals.installer;
@@ -72,7 +74,7 @@ export const ConnectionStateDialog: React.FC<ConnectionStateDialogProps> = ({ op
             <ConnectionPrimaryAction action={entry.primary} signals={signals} busy={busy} handlers={handlers} />
           </div>
           <div className="mt-3 flex w-full flex-col items-start gap-0.5 max-sm:items-center">
-            {details !== null && <TechnicalDetails text={details} />}
+            {details !== null && <TechnicalDetails text={details} onReport={onReport} />}
             {entry.howToInstall && family !== undefined && (
               <ConnectionDisclosure label={AGENT_SETUP_COPY.modal.howToInstall} testId="connection-how-to-install-toggle">
                 <HowToInstall family={family} />

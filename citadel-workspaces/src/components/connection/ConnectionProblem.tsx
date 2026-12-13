@@ -6,6 +6,10 @@ import { useRestartToUpdate, type RestartControl } from '@/components/agent-upda
 import { ConnectionStateDialog } from './ConnectionStateDialog';
 import type { PrimaryActionHandlers } from './ConnectionPrimaryAction';
 import { useProblemSignals } from './use-problem-signals';
+import { requestBugReport } from '@/lib/bug-report/request';
+
+/** The surface a report from this dialog names (the reporter's `surface`, lib/bug-report/request.ts). */
+export const CONNECTION_REPORT_SURFACE: string = 'agent-connection';
 
 export interface ConnectionProblemProps {
   onClose: () => void;
@@ -43,6 +47,9 @@ export const ConnectionProblem: React.FC<ConnectionProblemProps> = ({ onClose, n
   };
 
   return (
-    <ConnectionStateDialog open onClose={onClose} entry={entry} signals={signals} candidates={candidates} busy={busy} handlers={handlers} />
+    <ConnectionStateDialog
+      open onClose={onClose} entry={entry} signals={signals} candidates={candidates} busy={busy} handlers={handlers}
+      onReport={(opener: HTMLElement): void => requestBugReport(CONNECTION_REPORT_SURFACE, opener)}
+    />
   );
 };

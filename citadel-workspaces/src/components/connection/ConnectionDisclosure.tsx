@@ -19,9 +19,23 @@ export const ConnectionDisclosure: React.FC<{ label: string; testId: string; chi
   </details>
 );
 
-/** The raw error, where a bug report can find it: monospace, never red. */
-export const TechnicalDetails: React.FC<{ text: string }> = ({ text }) => (
+/** "Send a report": opens the failure reporter, which carries the connection trace and shows it first. */
+export const SEND_REPORT_LABEL: string = 'Send a report';
+
+/**
+ * The raw error, monospace and never red, and the way to report it. `onReport` is given the button,
+ * which the reporter returns the focus to when it closes.
+ */
+export const TechnicalDetails: React.FC<{ text: string; onReport: (opener: HTMLElement) => void }> = ({ text, onReport }) => (
   <ConnectionDisclosure label="Technical details" testId="connection-technical-details">
     <p className="break-words rounded-lg bg-muted px-3 py-2.5 font-mono text-[12px] leading-[17px] text-muted-foreground">{text}</p>
+    <button
+      type="button"
+      className="mt-2 inline-flex min-h-[24px] items-center text-[13px] font-medium text-primary-accent underline-offset-2 hover:underline max-sm:min-h-[44px] max-sm:text-[14px]"
+      onClick={(event: React.MouseEvent<HTMLButtonElement>): void => onReport(event.currentTarget)}
+      data-testid="connection-send-report"
+    >
+      {SEND_REPORT_LABEL}
+    </button>
   </ConnectionDisclosure>
 );

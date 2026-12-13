@@ -57,8 +57,8 @@ import { applyAppearanceSettings, loadAppearanceSettings } from './lib/appearanc
 import { lookFontsDecided } from './lib/theme/material/boot-device-look'; // paints the look this device last showed, before render
 import { initPrivacySettingsSync } from './lib/privacy-settings';
 import { provideAtRestRootStore, type AtRestRootStore } from './lib/at-rest/root-store-port';
-import { consoleRingSnapshot, installPageDiagnostics } from './lib/bug-report/page-diagnostics';
-import { redactText } from './lib/bug-report/redact';
+import { connectionTraceSnapshot, consoleRingSnapshot, installPageDiagnostics } from './lib/bug-report/page-diagnostics';
+import { bootReportText } from './lib/bug-report/boot-report';
 import { domFallback } from './lib/recovery-route/dom-fallback';
 import { describeFailure } from './lib/failure-message';
 import { persistentStorageSeam } from './lib/mobile-persist/persistent-storage';
@@ -244,7 +244,7 @@ function bootFailed(error: unknown): void {
   if (rootElement === null) return;
   domFallback(rootElement, 'app.boot-failed', describeFailure(error, 'Something went wrong while the app was starting.'), {
     reload: (): void => reloadKeepingDrafts(browserSessionStorage(), (): void => window.location.reload()),
-    reportText: (): string => JSON.stringify({ surface: 'app.boot-failed', build: __BUILD_SEQ__, error: redactText(error instanceof Error ? `${error.message}\n${error.stack ?? ''}` : String(error)), console: consoleRingSnapshot() }, null, 2),
+    reportText: (): string => bootReportText(error, { build: __BUILD_SEQ__, console: consoleRingSnapshot(), connection: connectionTraceSnapshot() }),
     copy: (text: string): Promise<void> => navigator.clipboard.writeText(text),
   });
 }

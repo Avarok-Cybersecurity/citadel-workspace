@@ -164,7 +164,34 @@ const pillCheck = (scenario, words) => {
   return check;
 };
 
+/**
+ * Technical details' "Send a report": the failure reporter opens over the dialog, on top and holding
+ * the focus, with the connection trace in "What will be sent"; closing it hands the focus back to
+ * the button and leaves the dialog standing.
+ */
+const reportCheck = async ({ page, url, viewport }) => {
+  await page.goto(url('conn-report'));
+  const dialog = page.locator(DIALOG);
+  await dialog.getByText('Technical details').click();
+  const send = dialog.getByTestId('connection-send-report');
+  await send.click();
+  const reporter = page.getByTestId('bug-report-dialog');
+  await reporter.waitFor({ state: 'visible' });
+  await settled(page);
+  assert.deepEqual(await page.evaluate(coveredPoints, '[data-testid="bug-report-dialog"]'), [], 'something covers the reporter');
+  assert.ok(await reporter.evaluate((el) => el.contains(document.activeElement)), 'the reporter does not hold the focus');
+  await reporter.getByTestId('bug-report-preview').locator('summary').click();
+  assert.match(await reporter.getByTestId('bug-report-section-connection').innerText(), /socket-down 1006/);
+  await shoot(page, 'conn-report', viewport);
+  await page.keyboard.press('Escape');
+  await reporter.waitFor({ state: 'hidden' });
+  assert.ok(await dialog.isVisible(), 'closing the reporter closed the connection dialog too');
+  assert.ok(await send.evaluate((el) => el === document.activeElement), 'the focus did not come back to Send a report');
+};
+Object.defineProperty(reportCheck, 'name', { value: 'dialog conn-report' });
+
 export const CONNECTION_CHECKS = {
+  'dialog conn-report': reportCheck,
   ...Object.fromEntries(Object.entries(STATES).map(([s, want]) => [`dialog ${s}`, dialogCheck(s, want)])),
   ...Object.fromEntries(Object.entries(PILLS).map(([s, words]) => [`pill ${s}`, pillCheck(s, words)])),
 };
