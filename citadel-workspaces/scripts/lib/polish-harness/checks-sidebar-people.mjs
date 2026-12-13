@@ -68,7 +68,7 @@ async function theChipIsPartOfTheRowAndTheMenuIsNot({ page, url }) {
   await page.getByTestId('member-menu-alejandro').click();
   await page.getByRole('menu').waitFor({ state: 'visible', timeout: 3000 });
   assert.equal(await page.evaluate(() => window.__openedChat ?? null), null, 'the ⋮ opened the chat');
-  await escapeClosesTheMenu(page, 'Escape left the member menu open');
+  await escapeClosesTheMenu(page, 'member-menu-alejandro', 'Escape left the member menu open');
   // The control: the row itself does open the chat, so the null above was not a dead hook.
   await row.click();
   assert.equal(await page.evaluate(() => window.__openedChat ?? null), 'alejandro', 'a tap on the row did not open the chat');
