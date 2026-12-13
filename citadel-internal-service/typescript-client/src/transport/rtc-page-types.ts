@@ -24,31 +24,40 @@ export interface WireDescription {
     ice_candidates: WireCandidate[];
 }
 
+/** `rtc_wire.rs`'s WireRoute: between the devices, or through a TURN relay at one end or both. */
+export type WireRoute = 'direct' | 'relayed' | 'relayed_both';
+
 /** From the worker. */
 export type WorkerToPage =
-    | { op: 'create'; peer: number; ice_servers: WireIceServer[]; role: 'initiator' | 'responder'; unreliable: boolean }
+    | { op: 'create'; peer: number; ice_servers: WireIceServer[]; relay_only: boolean; role: 'initiator' | 'responder'; unreliable: boolean }
     | { op: 'offer'; id: number; peer: number }
     | { op: 'accept'; id: number; peer: number; offer: WireDescription }
     | { op: 'answer'; id: number; peer: number; answer: WireDescription }
     | { op: 'open'; id: number; peer: number; channel: WireChannel }
+    | { op: 'route'; id: number; peer: number }
     | { op: 'send'; peer: number; channel: WireChannel; data: ArrayBuffer }
     | { op: 'close_channel'; peer: number; channel: WireChannel }
     | { op: 'close'; peer: number };
 
 /** To the worker. A `message`'s `data` is transferred, not copied. */
 export type PageToWorker =
-    | { kind: 'reply'; id: number; error: string | null; description: WireDescription | null }
+    | { kind: 'reply'; id: number; error: string | null; description: WireDescription | null; route: WireRoute | null }
     | { kind: 'message'; peer: number; channel: WireChannel; data: ArrayBuffer }
+    /** One unreliable `send` left this page's buffer, or was refused: one for each. */
+    | { kind: 'sent'; peer: number }
     | { kind: 'closed'; peer: number; channel: WireChannel }
     | { kind: 'error'; peer: number; channel: WireChannel; reason: string };
 
 export interface RtcEventTarget {
-    addEventListener(type: string, listener: (event: unknown) => void): void;
+    addEventListener(type: string, listener: (event: unknown) => void, options?: { once: boolean }): void;
 }
 
 export interface DataChannelLike extends RtcEventTarget {
     readonly readyState: string;
     binaryType: string;
+    /** Bytes the browser holds unsent, and the amount at which `bufferedamountlow` fires. */
+    readonly bufferedAmount: number;
+    bufferedAmountLowThreshold: number;
     send(data: ArrayBuffer): void;
     close(): void;
 }
@@ -70,11 +79,14 @@ export interface PeerConnectionLike extends RtcEventTarget {
     setLocalDescription(description: { type: 'offer' | 'answer'; sdp: string }): Promise<void>;
     setRemoteDescription(description: { type: 'offer' | 'answer'; sdp: string }): Promise<void>;
     addIceCandidate(candidate: IceCandidateLike): Promise<void>;
+    /** An RTCStatsReport: statistics objects by id. */
+    getStats(): Promise<{ values(): Iterable<unknown> }>;
     close(): void;
 }
 
 export interface PeerConnectionConfig {
     iceServers: { urls: string[]; username?: string; credential?: string }[];
+    iceTransportPolicy: 'all' | 'relay';
 }
 
 /** The page's end of the bridge's MessageChannel. */

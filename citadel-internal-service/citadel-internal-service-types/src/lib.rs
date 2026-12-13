@@ -540,7 +540,24 @@ pub struct MediaSessionFailed {
     #[cfg_attr(feature = "typescript", ts(type = "bigint"))]
     pub peer_cid: u64,
     pub message: String,
+    /// The refusal a window has its own words for; none when `message` is all there is.
+    #[serde(default)]
+    pub refusal: Option<MediaRefusal>,
     pub request_id: Option<Uuid>,
+}
+
+/// Why no media session with a peer can open yet.
+#[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq)]
+#[cfg_attr(feature = "typescript", derive(TS))]
+#[cfg_attr(feature = "typescript", ts(export))]
+pub enum MediaRefusal {
+    /// The two are still looking for a path between them. Ask again: it opens once there is one,
+    /// or is refused with the reason there is none.
+    PathPending,
+    /// The peer's installed agent predates direct connections with a browser.
+    PeerAgentOutdated,
+    /// The peer's open page predates direct connections with an installed agent.
+    PeerPageOutdated,
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone)]
@@ -576,6 +593,32 @@ pub struct MediaFrameNotification {
     /// routed to the right tab by `cid`, never by the request that started the
     /// call. The field exists because every response variant carries one.
     pub request_id: Option<Uuid>,
+}
+
+/// The link to a peer did not keep up and video of one track was dropped before it was sent.
+///
+/// Only said to a window whose `MediaSend` carried a [`MediaDelivery`]. Nothing more of the track
+/// is sent until the window gives it a keyframe, which should be a smaller one.
+#[derive(Serialize, Deserialize, Debug, Clone)]
+#[cfg_attr(feature = "typescript", derive(TS))]
+#[cfg_attr(feature = "typescript", ts(export))]
+pub struct MediaFramesDroppedNotification {
+    #[cfg_attr(feature = "typescript", ts(type = "bigint"))]
+    pub cid: u64,
+    #[cfg_attr(feature = "typescript", ts(type = "bigint"))]
+    pub peer_cid: u64,
+    pub track: u8,
+    /// Always None; routed by `cid`, as above.
+    pub request_id: Option<Uuid>,
+}
+
+/// How one frame is to be sent.
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
+#[cfg_attr(feature = "typescript", derive(TS))]
+#[cfg_attr(feature = "typescript", ts(export))]
+pub struct MediaDelivery {
+    /// This peer's link loses datagrams: audio is sent twice. Video never is.
+    pub repeat: bool,
 }
 
 /// Frames were lost and the buffer has moved past them.
@@ -1255,6 +1298,7 @@ pub enum InternalServiceResponse {
     MediaSessionClosed(MediaSessionClosed),
     MediaFrameNotification(MediaFrameNotification),
     MediaGapNotification(MediaGapNotification),
+    MediaFramesDroppedNotification(MediaFramesDroppedNotification),
     DisconnectNotification(DisconnectNotification),
     DisconnectFailure(DisconnectFailure),
     DeregisterSuccess(DeregisterSuccess),
@@ -1709,6 +1753,10 @@ pub enum InternalServiceRequest {
         #[debug(with = bytes_debug_fmt)]
         #[serde(with = "crate::wire_bytes")]
         payload: Vec<u8>,
+        /// None from a window that cannot be told of dropped frames: its receiver is left to
+        /// notice that some are missing, and to ask for a keyframe.
+        #[serde(default)]
+        delivery: Option<MediaDelivery>,
     },
 
     /// Tear down a media session, releasing the UDP channel and its pump task.

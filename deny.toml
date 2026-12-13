@@ -1,0 +1,115 @@
+# cargo deny over every tracked Cargo.lock (scripts/check-cargo-deny.mjs runs it, one lock at a
+# time, with this file). New advisories, licences outside `allow`, and crates from sources not
+# listed here fail CI.
+#
+# Every allowlist entry says why it is safe here and carries the date it was reviewed
+# (`Reviewed YYYY-MM-DD`); an entry may also say when it lapses (`Expires YYYY-MM-DD`), after which
+# the gate fails until it is reviewed again. One entry per line, so the gate can read them. An
+# advisory ignored here that no lock still has fails the gate too: a fixed crate takes its entry
+# with it. Modelled on Citadel-Protocol's deny.toml, whose reasons several entries share.
+
+[graph]
+targets = [
+    "x86_64-unknown-linux-gnu",
+    "aarch64-unknown-linux-gnu",
+    "x86_64-unknown-linux-musl",
+    "aarch64-apple-darwin",
+    "x86_64-apple-darwin",
+    "x86_64-pc-windows-msvc",
+    "wasm32-unknown-unknown",
+]
+# Every feature, so an opt-in one cannot carry an advisory past the gate.
+all-features = true
+
+[output]
+feature-depth = 1
+
+[advisories]
+db-path = "~/.cargo/advisory-dbs"
+db-urls = ["https://github.com/rustsec/advisory-db"]
+yanked = "warn"
+# Each lock has only some of these, so one lock's miss is a warning; scripts/check-cargo-deny.mjs
+# reads the warnings and fails an entry that no lock uses.
+unused-ignored-advisory = "warn"
+ignore = [
+    { id = "RUSTSEC-2023-0071", reason = "Reviewed 2026-12-12. rsa 0.9 arrives through citadel_sdk's `sql` feature, which the agent and the workspace server turn on (sqlx all-databases -> sqlx-mysql). sqlx-mysql 0.8.6 (auth.rs, encrypt_rsa) only encrypts the password to the MySQL server's public key with OAEP; it holds no private key and never decrypts or signs. The Marvin attack is a timing side channel in private-key operations, which never run here. Remove when sqlx moves to rsa 0.10." },
+    { id = "RUSTSEC-2026-0387", reason = "Reviewed 2026-12-12. crypto-bigint 0.5 arrives only through elliptic-curve 0.13 under voprf 0.5 (citadel_user's OPRF), the newest stable voprf. The OPRF's ciphersuite is ristretto255, whose arithmetic is curve25519-dalek; the one elliptic-curve item it calls is ExpandMsgXmd, a digest construction with no crypto-bigint code. No crypto-bigint operation runs on a secret." },
+    { id = "RUSTSEC-2026-0459", reason = "Reviewed 2026-12-12. The fix is libsqlite3-sys 0.39, which no sqlx release can link (0.8 needs ^0.30), and rusqlite must share sqlx's copy (one `links = sqlite3`). The flaw needs a database file and its -wal written by a less trusted party. sqlx-sqlite (citadel_sdk `sql`) opens only the database its operator configures; deploy/tenant-worker/storage-compat opens a read-only copy of a tenant object's own database. Remove when sqlx accepts libsqlite3-sys 0.39." },
+    { id = "RUSTSEC-2026-0620", reason = "Reviewed 2026-12-12. Expires 2027-03-02. The fix is curve25519-dalek 5.1.0, and no 4.x release has it. It arrives through voprf 0.5 (citadel_user's OPRF; every stable voprf needs ^4) and crypto_box 0.9 (apps/first-party/signer; 0.10 exists only as a pre-release on dalek 5.0.0-pre.1). Only the AVX-512 backend is affected, and in 4.1.3 it compiles only when the build script sees a nightly rustc. Every build that ships is on stable: the agent, server and sync images (rust:1.92.0, 1.99.0, 1.100.0), the toolchain files (1.99.0) and the stable workflow toolchain. The one nightly build is the agent's CI test image (citadel-internal-service/ci/Dockerfile.websocket-server), which is never shipped. Remove when voprf and crypto_box move to curve25519-dalek >=5.1.0, or by the expiry date." },
+    { id = "RUSTSEC-2025-0141", reason = "Reviewed 2026-12-12. bincode is unmaintained, with no known vulnerability. It is the SDK's serialization format (citadel_io, citadel_crypt) and the server kernel's, and it moves with the SDK." },
+    { id = "RUSTSEC-2026-0543", reason = "Reviewed 2026-12-12. chrono is unmaintained, with no known vulnerability, and has no maintained release to move to. It arrives through citadel_proto and the server kernel; replacing it (jiff or time) is its own change, shared with the SDK." },
+    { id = "RUSTSEC-2026-0441", reason = "Reviewed 2026-12-12. pin-utils is archived, with no known vulnerability. It arrives through hyper 0.14 (reqwest under async_ip), nix 0.26 (pinned by every webrtc-util release, under stun) and wasmtimer (citadel_io)." },
+    { id = "RUSTSEC-2024-0436", reason = "Reviewed 2026-12-12. paste is unmaintained, with no known vulnerability; a proc macro that runs at build time only, through netlink-packet-core under if-watch." },
+    { id = "RUSTSEC-2025-0134", reason = "Reviewed 2026-12-12. rustls-pemfile is unmaintained, with no known vulnerability; citadel-internal-service-connector's `websockets` feature reads the agent's TLS certificate chain and key with it. Its successor is rustls-pki-types' PemObject, a code change of its own." },
+    { id = "RUSTSEC-2026-0370", reason = "Reviewed 2026-12-12. zvariant is unmaintained, with no known vulnerability. It arrives only through rfd -> ashpd -> zbus, the Linux file dialog of the agent's `native-dialogs` feature (on in released agents), which talks D-Bus to the user's own desktop portal." },
+    { id = "RUSTSEC-2026-0371", reason = "Reviewed 2026-12-12. zbus_names is unmaintained, with no known vulnerability; as zvariant, only through rfd's Linux D-Bus portal under the agent's `native-dialogs` feature." },
+    { id = "RUSTSEC-2026-0372", reason = "Reviewed 2026-12-12. zvariant_derive is unmaintained, with no known vulnerability; a proc macro, as zvariant, only through rfd's Linux D-Bus portal under the agent's `native-dialogs` feature." },
+    { id = "RUSTSEC-2022-0104", reason = "Reviewed 2026-12-12. structopt is in maintenance mode, with no known vulnerability. Only the agent's standalone service binary (citadel-internal-service/service) parses its command line with it; moving to clap's derive is a code change of its own." },
+    { id = "RUSTSEC-2021-0139", reason = "Reviewed 2026-12-12. ansi_term is unmaintained, with no known vulnerability; only through clap 2 under structopt, in the agent's standalone service binary. Goes with structopt." },
+    { id = "RUSTSEC-2024-0375", reason = "Reviewed 2026-12-12. atty is unmaintained, with no known vulnerability; only through clap 2 under structopt, in the agent's standalone service binary. Goes with structopt." },
+    { id = "RUSTSEC-2024-0370", reason = "Reviewed 2026-12-12. proc-macro-error is unmaintained, with no known vulnerability; a build-time proc macro, only through structopt-derive. Goes with structopt." },
+    { id = "RUSTSEC-2026-0542", reason = "Reviewed 2026-12-12. humantime is unmaintained, with no known vulnerability; only through env_logger in the agent's standalone service binary." },
+]
+
+[licenses]
+allow = [
+    "MIT",
+    "Apache-2.0",
+    "Unlicense",
+    "ISC",
+    "CC0-1.0",
+    "BSD-3-Clause",
+    "BSD-2-Clause",
+    "OpenSSL",
+    "Unicode-DFS-2016",
+    "Unicode-3.0",
+]
+confidence-threshold = 0.8
+unused-allowed-license = "allow"
+unused-license-exception = "allow"
+# Each exception carries its reason in the comment on the line above it.
+exceptions = [
+    # Reviewed 2026-12-12. minicbor (citadel-multipath's frames, and the tenant proof frames) is BlueOak-1.0.0, the Blue Oak Model License: permissive, OSI-approved, with an express patent grant, and compatible with this repository's AGPL-3.0-or-later. Allowed for these two crates only.
+    { allow = ["BlueOak-1.0.0"], name = "minicbor", version = "*" },
+    # Reviewed 2026-12-12. minicbor's derive macros, from the same repository and under the same licence as minicbor above.
+    { allow = ["BlueOak-1.0.0"], name = "minicbor-derive", version = "*" },
+    # Reviewed 2026-12-12. MPL-2.0 is file-level copyleft: using an unmodified attohttpc (igd-next's HTTP client, under citadel_wire's UPnP) asks nothing of this repository's code. As Citadel-Protocol's deny.toml.
+    { allow = ["MPL-2.0"], name = "attohttpc", version = "*" },
+    # Reviewed 2026-12-12. MPL-2.0, file-level copyleft, unmodified; option-ext arrives through dirs-sys (dirs, under tray-icon and the SDK). As Citadel-Protocol's deny.toml.
+    { allow = ["MPL-2.0"], name = "option-ext", version = "*" },
+    # Reviewed 2026-12-12. Zlib is permissive (no attribution in binaries required); foldhash is hashbrown's default hasher. As Citadel-Protocol's deny.toml.
+    { allow = ["Zlib"], name = "foldhash", version = "*" },
+    # Reviewed 2026-12-12. CDLA-Permissive-2.0 is a permissive data licence for the Mozilla root certificate list these crates carry. As Citadel-Protocol's deny.toml.
+    { allow = ["CDLA-Permissive-2.0"], name = "webpki-roots", version = "*" },
+    # Reviewed 2026-12-12. CDLA-Permissive-2.0, the same root certificate data as webpki-roots, in DER form. As Citadel-Protocol's deny.toml.
+    { allow = ["CDLA-Permissive-2.0"], name = "webpki-root-certs", version = "*" },
+]
+
+[[licenses.clarify]]
+name = "ring"
+version = "*"
+expression = "MIT AND ISC AND OpenSSL"
+license-files = [
+    { path = "LICENSE", hash = 0xbd0eed23 }
+]
+
+# This repository's own crates are AGPL-3.0-or-later or unlicensed and are never published
+# (`publish = false`); their licence is the repository's, not a dependency's.
+[licenses.private]
+ignore = true
+
+[bans]
+multiple-versions = "warn"
+wildcards = "allow"
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"
+allow-registry = ["https://github.com/rust-lang/crates.io-index"]
+allow-git = [
+    "https://github.com/Avarok-Cybersecurity/Citadel-Protocol",
+    "https://github.com/Avarok-Cybersecurity/citadel-docs",
+    "https://github.com/Avarok-Cybersecurity/quinn",
+    "https://github.com/Avarok-Cybersecurity/synchronized.work",
+    "https://github.com/Avarok-Cybersecurity/wtransport",
+]

@@ -276,8 +276,8 @@ dependencies = [
 
 [[package]]
 name = "citadel_io"
-version = "0.15.0"
-source = "git+https://github.com/Avarok-Cybersecurity/Citadel-Protocol?rev=269b4afb#269b4afb3978bfa74875cd9f8394003fa942de1b"
+version = "0.15.1"
+source = "git+https://github.com/Avarok-Cybersecurity/Citadel-Protocol?rev=bfb90de5#bfb90de52db35e3607b18c393ac968c5865ef771"
 dependencies = [
  "bincode",
  "bytes",
@@ -296,8 +296,8 @@ dependencies = [
 
 [[package]]
 name = "citadel_io_macros"
-version = "0.15.0"
-source = "git+https://github.com/Avarok-Cybersecurity/Citadel-Protocol?rev=269b4afb#269b4afb3978bfa74875cd9f8394003fa942de1b"
+version = "0.15.1"
+source = "git+https://github.com/Avarok-Cybersecurity/Citadel-Protocol?rev=bfb90de5#bfb90de52db35e3607b18c393ac968c5865ef771"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -306,8 +306,8 @@ dependencies = [
 
 [[package]]
 name = "citadel_types"
-version = "0.15.0"
-source = "git+https://github.com/Avarok-Cybersecurity/Citadel-Protocol?rev=269b4afb#269b4afb3978bfa74875cd9f8394003fa942de1b"
+version = "0.15.1"
+source = "git+https://github.com/Avarok-Cybersecurity/Citadel-Protocol?rev=bfb90de5#bfb90de52db35e3607b18c393ac968c5865ef771"
 dependencies = [
  "bincode",
  "bytes",
@@ -400,9 +400,9 @@ dependencies = [
 
 [[package]]
 name = "ctutils"
-version = "0.4.3"
+version = "0.4.8"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "03bb0e1cc970d482d121d9a1744999169b69a07470b3d644a7894e53fcaf4574"
+checksum = "261af4dc7a06ea8a527a8717d8cbba3417530d6ea14e1edb3de6b67806be474f"
 dependencies = [
  "cmov",
 ]
@@ -525,9 +525,9 @@ checksum = "3f9eec918d3f24069decb9af1554cad7c880e2da24a9afd88aca000531ab82c1"
 
 [[package]]
 name = "form_urlencoded"
-version = "1.2.2"
+version = "1.2.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "cb4cb245038516f5f85277875cdaa4f7d2c9a0fa0468de06ed190163b1581fcf"
+checksum = "afa489199eaffb1211795df1c6236ce1ad0d41a6fa45250add73e3b02420f06e"
 dependencies = [
  "percent-encoding",
 ]
@@ -1198,9 +1198,9 @@ dependencies = [
 
 [[package]]
 name = "rustls-webpki"
-version = "0.103.15"
+version = "0.103.16"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "f3c3cf1d8b1e7d4927e2d154c3fcb02979afb9939629c62cd9048d4f07b60ac2"
+checksum = "4443b1b6d39d7c663139942cc4558262562d2c84123bb6282ef177009ca8b281"
 dependencies = [
  "aws-lc-rs",
  "ring",
@@ -1632,9 +1632,9 @@ dependencies = [
 
 [[package]]
 name = "url"
-version = "2.5.8"
+version = "2.5.9"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "ff67a8a4397373c3ef660812acab3268222035010ab8680ec4215f38ba3d0eed"
+checksum = "f00cd2407bb42c0ef17be88d4cf020f5cceffd121665bac9b8b9493a369b3b1a"
 dependencies = [
  "form_urlencoded",
  "idna",
@@ -1749,9 +1749,9 @@ dependencies = [
 
 [[package]]
 name = "webpki-roots"
-version = "1.0.9"
+version = "1.0.11"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "7dcd9d09a39985f5344844e66b0c530a33843579125f23e21e9f0f220850f22a"
+checksum = "f5f280bbb2b287bc8e7de7e3852945a0ff50d1bbcb5ed42b6c7a568c546df171"
 dependencies = [
  "rustls-pki-types",
 ]

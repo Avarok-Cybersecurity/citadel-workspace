@@ -1,6 +1,7 @@
 use crate::kernel::control_origin::OriginEntry;
 use crate::kernel::media::{MediaLaneRx, MediaLaneTx};
-use crate::kernel::membership::connection_closed;
+use crate::kernel::membership::{connection_closed, release_unwatched_routes};
+use crate::kernel::supervisor::Supervisors;
 use crate::kernel::{send_to_kernel, sink_send_payload, Connection};
 use citadel_internal_service_connector::io_interface::IOInterface;
 use citadel_internal_service_types::{
@@ -33,6 +34,7 @@ pub trait IOInterfaceExt: IOInterface {
         server_connection_map: Arc<RwLock<HashMap<u64, Connection<R>>>>,
         orphan_sessions: Arc<RwLock<HashMap<Uuid, bool>>>,
         capabilities: Arc<RwLock<HashMap<Uuid, ClientCapabilities>>>,
+        supervisors: Arc<Supervisors>,
         supervises_p2p: bool,
         browser_console: bool,
         link_previews: bool,
@@ -117,6 +119,7 @@ pub trait IOInterfaceExt: IOInterface {
             retire_media_lane(&media_lanes, &conn_id);
             let (sessions, clients) = (&server_connection_map, &tcp_connection_map);
             connection_closed(&capabilities, sessions, clients, conn_id);
+            release_unwatched_routes(&server_connection_map, &supervisors);
 
             // ALWAYS preserve sessions when TCP drops.
             //

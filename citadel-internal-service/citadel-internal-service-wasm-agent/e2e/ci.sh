@@ -10,8 +10,11 @@
 #   page root: assemble.sh's output
 #   bin dir: holds the release e2e_server and e2e_agent examples
 #   out dir: one log per step, kept for upload; the failing ones are also printed
-# Ports are this script's alone, and none is 12345, the installed agent's: server 26661 (TCP) and
-# 26662 (WebSocket), test agent 26671, page 28761, STUN 25530-25532 (what the pages configure).
+# Ports come from the environment; the test defaults, none of them 12345 (the installed agent's):
+#   E2E_SERVER_TCP_PORT 26661, E2E_SERVER_WS_PORT 26662, E2E_AGENT_PORT 26671, E2E_PAGE_PORT 28761,
+#   E2E_STUN_PORTS "25530 25531 25532" (passed to the pages as E2E_STUN_SERVERS).
+# A port something already holds stops the run before it starts: a step would otherwise talk to
+# whatever holds it, and fail, or pass against another run's server.
 set -uo pipefail
 root=$1 bin=$2 playwright=$3 out=$4
 shift 4
@@ -25,8 +28,21 @@ abs() { (cd "$(dirname "$1")" && echo "$(pwd)/$(basename "$1")"); }
 root=$(abs "$root") bin=$(abs "$bin") playwright=$(abs "$playwright") out=$(abs "$out")
 cd "$(dirname "$0")"
 export PLAYWRIGHT_FROM=$playwright
-origin=http://127.0.0.1:28761 tcp=127.0.0.1:26661 ws=127.0.0.1:26662
-stun=127.0.0.1:25530,127.0.0.1:25531,127.0.0.1:25532
+tcp_port=${E2E_SERVER_TCP_PORT:-26661} ws_port=${E2E_SERVER_WS_PORT:-26662}
+agent_port=${E2E_AGENT_PORT:-26671} page_port=${E2E_PAGE_PORT:-28761}
+read -r -a stun_ports <<< "${E2E_STUN_PORTS:-25530 25531 25532}"
+origin=http://127.0.0.1:$page_port tcp=127.0.0.1:$tcp_port ws=127.0.0.1:$ws_port
+stun=$(printf '127.0.0.1:%s,' "${stun_ports[@]}") stun=${stun%,}
+export E2E_STUN_SERVERS=$stun
+# Each port must be free on 127.0.0.1, TCP and UDP alike: bound here and let go, or the run stops.
+taken=$(node -e '
+    const net = require("node:net"), dgram = require("node:dgram");
+    const tcp = (p) => new Promise((ok) => { const s = net.createServer().once("error", () => ok(`${p}/tcp`)).listen(p, "127.0.0.1", () => s.close(() => ok(null))); });
+    const udp = (p) => new Promise((ok) => { const s = dgram.createSocket("udp4").once("error", () => ok(`${p}/udp`)); s.bind(p, "127.0.0.1", () => s.close(() => ok(null))); });
+    const [tcps, udps] = [process.argv[1].split(" "), process.argv[2].split(" ")];
+    Promise.all([...tcps.map((p) => tcp(+p)), ...udps.map((p) => udp(+p))]).then((r) => console.log(r.filter(Boolean).join(" ")));
+' "$tcp_port $ws_port $agent_port $page_port" "${stun_ports[*]}")
+[ -z "$taken" ] || { echo "ports already in use: $taken; stop what holds them or choose others (E2E_*_PORT)" >&2; exit 2; }
 # Test bound per step (PCND): each script bounds its own waits; this only stops a hung browser.
 step_s=900
 
@@ -46,9 +62,9 @@ start_server() {
     await_port "$tcp" && await_port "$ws"
 }
 
-node stun.mjs 25530 25531 25532 > "$out/stun.log" 2>&1 & pids+=($!)
-node serve.mjs "$root" 28761 > "$out/serve.log" 2>&1 & pids+=($!)
-await_port 127.0.0.1:28761 || exit 1
+node stun.mjs "${stun_ports[@]}" > "$out/stun.log" 2>&1 & pids+=($!)
+node serve.mjs "$root" "$page_port" > "$out/serve.log" 2>&1 & pids+=($!)
+await_port "127.0.0.1:$page_port" || exit 1
 
 failed=()
 run() {
@@ -68,31 +84,31 @@ start_server || exit 1
 for e in "${engines[@]}"; do
     run "chat-$e" node chat.mjs "$origin" "$ws" "$e"
     d=$out/persist-$e; run "persist-$e" node persist.mjs "$origin" "$ws" "$e" "$d/profile" probe
-    d=$out/handover-$e; run "handover-$e" node handover.mjs "$origin" "$ws" "$e" "$d/profile" "$bin/e2e_agent" 26671 "$d/agent"
+    d=$out/handover-$e; run "handover-$e" node handover.mjs "$origin" "$ws" "$e" "$d/profile" "$bin/e2e_agent" "$agent_port" "$d/agent"
     d=$out/back-continues-$e
-    run "back-continues-$e" node handover-back.mjs "$origin" "$tcp" "$ws" "$e" "$d/profile" "$bin/e2e_agent" 26671 "$d/agent" continues
+    run "back-continues-$e" node handover-back.mjs "$origin" "$tcp" "$ws" "$e" "$d/profile" "$bin/e2e_agent" "$agent_port" "$d/agent" continues
     d=$out/files-$e
-    run "files-$e" node files.mjs "$origin" "$tcp" "$ws" "$e" "$bin/e2e_agent" 26671 "$d/agent" "$d/profile"
+    run "files-$e" node files.mjs "$origin" "$tcp" "$ws" "$e" "$bin/e2e_agent" "$agent_port" "$d/agent" "$d/profile"
     d=$out/files-handover-$e
-    run "files-handover-$e" node files-handover.mjs "$origin" "$tcp" "$ws" "$e" "$bin/e2e_agent" 26671 "$d/agent" "$d/profile"
+    run "files-handover-$e" node files-handover.mjs "$origin" "$tcp" "$ws" "$e" "$bin/e2e_agent" "$agent_port" "$d/agent" "$d/profile"
     d=$out/history-handover-$e
-    run "history-handover-$e" node history-handover.mjs "$origin" "$tcp" "$ws" "$e" "$bin/e2e_agent" 26671 "$d/agent" "$d/profile"
+    run "history-handover-$e" node history-handover.mjs "$origin" "$tcp" "$ws" "$e" "$bin/e2e_agent" "$agent_port" "$d/agent" "$d/profile"
     run "files-interrupted-$e" node files-interrupted.mjs "$origin" "$ws" "$e" "$out/files-interrupted-$e/profile"
     run "p2p-direct-$e" node run.mjs "$origin" "$ws" "$e" --webrtc page_host --expect direct --blackhole after-direct \
         --certificate self_signed_accepted --stun "$stun"
     run "p2p-relay-$e" node run.mjs "$origin" "$ws" "$e" --webrtc none --expect relay \
         --certificate self_signed_accepted --stun "$stun"
     d=$out/chat-takeover-$e
-    run "chat-takeover-$e" node chat-after-takeover.mjs "$origin" "$tcp" "$ws" "$e" "$d/profile" "$bin/e2e_agent" 26671 "$d/agent"
+    run "chat-takeover-$e" node chat-after-takeover.mjs "$origin" "$tcp" "$ws" "$e" "$d/profile" "$bin/e2e_agent" "$agent_port" "$d/agent"
     for turn in short long; do
         d=$out/chat-return-$turn-$e
-        run "chat-return-$turn-$e" node chat-after-return.mjs "$origin" "$tcp" "$ws" "$e" "$d/profile" "$bin/e2e_agent" 26671 "$d/agent" "$turn"
+        run "chat-return-$turn-$e" node chat-after-return.mjs "$origin" "$tcp" "$ws" "$e" "$d/profile" "$bin/e2e_agent" "$agent_port" "$d/agent" "$turn"
     done
 done
 start_server --no-web-endpoint || exit 1
 for e in "${engines[@]}"; do
     d=$out/back-refused-$e
-    run "back-refused-$e" node handover-back.mjs "$origin" "$tcp" "$ws" "$e" "$d/profile" "$bin/e2e_agent" 26671 "$d/agent" refused
+    run "back-refused-$e" node handover-back.mjs "$origin" "$tcp" "$ws" "$e" "$d/profile" "$bin/e2e_agent" "$agent_port" "$d/agent" refused
 done
 
 if [ "${#failed[@]}" -gt 0 ]; then

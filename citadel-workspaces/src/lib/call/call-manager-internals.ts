@@ -10,6 +10,7 @@ import type { CallCodecCapabilities } from '@/types/p2p-commands';
 import type { CallEvent, CallState } from './call-state';
 import type { CallTransport } from './call-transport';
 import type { PeerCodecBook } from './peer-codec-book';
+import type { LinkVerdict } from './congestion';
 
 /** Everything a caller must supply to construct a CallManager. */
 export interface CallManagerOptions {
@@ -27,8 +28,8 @@ export interface CallManagerOptions {
    *  heartbeat so their encoder can adapt. Undefined until enough media has
    *  arrived to judge — no evidence must not read as a healthy link. */
   observedLink?: (cid: bigint) => 'good' | 'fair' | 'poor' | 'lost' | undefined;
-  /** A peer told us how OUR stream is arriving for them. */
-  onLinkReported?: (link: 'good' | 'fair' | 'poor' | 'lost') => void;
+  /** What a peer's report of how OUR stream arrives means for the encoder; see LinkRemedy. */
+  onLinkReported?: (verdict: LinkVerdict) => void;
   /** Names a peer the wire identified only by CID. Injected like `now`: the
    *  roster lives outside this layer, and tests need one they control. */
   resolvePeerName: (cid: bigint) => string;
@@ -66,7 +67,7 @@ export interface CallManagerInternals {
   /** See CallManagerOptions.observedLink. */
   observedLink(cid: bigint): 'good' | 'fair' | 'poor' | 'lost' | undefined;
   /** See CallManagerOptions.onLinkReported. */
-  linkReported(link: 'good' | 'fair' | 'poor' | 'lost'): void;
+  linkReported(cid: bigint, link: 'good' | 'fair' | 'poor' | 'lost'): void;
   /** An inbound signal for the current call arrived from this peer. */
   peerSeen(cid: bigint): void;
   /** Names a peer the wire identified only by CID. See CallManagerOptions. */

@@ -47,6 +47,7 @@ pub(super) async fn put_link<T: IOInterface + Sync, R: Ratchet>(
                 conn.client_server_remote = remote.clone();
                 conn.sign_in.handle = handle;
                 conn.link = LinkState::Up;
+                conn.heal.installed();
                 conn.subscribers.clone()
             }),
             None => None,

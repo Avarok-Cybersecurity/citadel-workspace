@@ -5,6 +5,7 @@
 pub mod config;
 pub mod envelope;
 pub mod rtc_core;
+pub mod rtc_room;
 pub mod rtc_wire;
 
 #[cfg(target_arch = "wasm32")]

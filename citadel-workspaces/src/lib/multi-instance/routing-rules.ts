@@ -49,6 +49,8 @@ export const CID_ROUTED_NOTIFICATIONS: Set<ResponseType> = new Set<ResponseType>
   // session's call — audio and video both.
   'MediaFrameNotification',           // cid = recipient
   'MediaGapNotification',             // cid = recipient
+  // cid = the session whose frames its own link did not take; it answers no request.
+  'MediaFramesDroppedNotification',
   // A peer-group message, same shape as MessageNotification: `cid` is the
   // recipient and `request_id` belongs to whoever sent it. Routed by
   // request_id, a group message would be delivered to whichever tab issued

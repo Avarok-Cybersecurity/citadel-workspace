@@ -104,7 +104,7 @@ function makeSession(): CallSession {
     onStreamsChanged: vi.fn(),
     onSpeakingChanged: vi.fn(),
     onCaptureFailed: vi.fn(),
-    onNeedKeyframe: vi.fn(), onTrackEnded: vi.fn(),
+    onNeedKeyframe: vi.fn(), onTrackEnded: vi.fn(), onVideoPausedForLink: vi.fn(),
   });
 }
 

@@ -49,15 +49,23 @@ fn each_request_gets_its_own_answer() {
         id: second_id,
         error: Some("no".into()),
         description: None,
+        route: None,
     })
     .unwrap();
     core.receive(FromPage::Reply {
         id: first_id,
         error: None,
         description: Some(description()),
+        route: None,
     })
     .unwrap();
-    assert_eq!(first_rx.try_recv().unwrap(), Ok(Some(description())));
+    assert_eq!(
+        first_rx.try_recv().unwrap(),
+        Ok(Answer {
+            description: Some(description()),
+            route: None,
+        })
+    );
     assert_eq!(second_rx.try_recv().unwrap(), Err("no".to_string()));
 }
 
@@ -69,6 +77,7 @@ fn a_reply_to_nothing_pending_is_refused() {
         id,
         error: None,
         description: None,
+        route: None,
     };
     assert!(core.receive(reply(99)).is_err());
     core.receive(reply(1)).unwrap();
@@ -143,5 +152,40 @@ fn losing_the_page_fails_every_request_and_channel() {
     assert_eq!(
         reliable.try_recv().unwrap(),
         Event::Error("the page is gone".into())
+    );
+}
+
+#[test]
+fn datagrams_wait_for_the_page_to_let_go_of_others() {
+    let mut core = core();
+    let (peer, _receivers) = core.add_peer(true);
+    let waker = std::task::Waker::noop();
+    let mut given = 0;
+    while core.room.poll(peer, waker).is_ready() {
+        core.room.sent(peer);
+        given += 1;
+        assert!(given < 100, "the page is given no end of datagrams");
+    }
+    for _ in 0..given {
+        core.receive(FromPage::Sent { peer }).unwrap();
+    }
+    assert!(
+        core.receive(FromPage::Sent { peer }).is_err(),
+        "it has none"
+    );
+
+    for _ in 0..given {
+        assert!(core.room.poll(peer, waker).is_ready());
+        core.room.sent(peer);
+    }
+    assert!(core.room.poll(peer, waker).is_pending());
+    core.receive(FromPage::Closed {
+        peer,
+        channel: WireChannel::Unreliable,
+    })
+    .unwrap();
+    assert!(
+        core.room.poll(peer, waker).is_ready(),
+        "its end is found out"
     );
 }

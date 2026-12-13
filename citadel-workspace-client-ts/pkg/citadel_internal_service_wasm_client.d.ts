@@ -37,11 +37,14 @@ export function send_direct_to_internal_service(message: any): Promise<void>;
  * object — payload included — per frame. This takes the bytes directly and
  * builds the request in Rust.
  *
+ * `repeat` says the page handles `MediaFramesDroppedNotification`, and whether this peer's link
+ * loses datagrams, so that audio is to be sent twice.
+ *
  * Fire-and-forget by design. There is no ack to wait for; a frame that cannot
  * be queued is a frame worth dropping, because by the time a retry arrived it
  * would be too late to play.
  */
-export function send_media_frame(local_cid_str: string, peer_cid_str: string, track: number, kind: number, timestamp: number, flags: number, payload: Uint8Array): void;
+export function send_media_frame(local_cid_str: string, peer_cid_str: string, track: number, kind: number, timestamp: number, flags: number, payload: Uint8Array, repeat?: boolean | null): void;
 
 /**
  * The identity of the wire types this client was built from. The page compares
@@ -70,7 +73,7 @@ export interface InitOutput {
     readonly restart: (a: number, b: number) => any;
     readonly restart_with_port: (a: any) => any;
     readonly send_direct_to_internal_service: (a: any) => any;
-    readonly send_media_frame: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number) => [number, number];
+    readonly send_media_frame: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number) => [number, number];
     readonly types_hash: () => [number, number];
     readonly wasm_bindgen_cc237382cae7951a___closure__destroy___dyn_core_d941ad8722425d2e___ops__function__FnMut__alloc_98d089680bbbc9df___string__String____Output_______: (a: number, b: number) => void;
     readonly wasm_bindgen_cc237382cae7951a___closure__destroy___dyn_core_d941ad8722425d2e___ops__function__FnMut__web_sys_bbe101c49023962b___features__gen_MessageEvent__MessageEvent____Output_______: (a: number, b: number) => void;

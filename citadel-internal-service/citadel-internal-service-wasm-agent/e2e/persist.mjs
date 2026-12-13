@@ -12,7 +12,7 @@
 //
 // Usage: PLAYWRIGHT_FROM=... node persist.mjs <origin> <server> <engine> <profile dir> <store: probe|indexeddb|memory>
 // `indexeddb` skips the probe for the fallback store. `memory` is the negative control: the same steps over an agent that keeps nothing fail at 3.
-import { account, act, expect, openAgent, openE2ePage, pair, playwrightFrom, step, waitFor, DIRECT_PATH } from './drive.mjs';
+import { account, act, expect, openAgent, openE2ePage, pair, playwrightFrom, step, waitFor, DIRECT_PATH, stunServers } from './drive.mjs';
 
 const [origin, server, engine, profile, store] = process.argv.slice(2);
 if (!origin || !server || !engine || !profile || !['probe', 'indexeddb', 'memory'].includes(store)) {
@@ -31,7 +31,7 @@ const LEASE_TTL_MS = 15_000;
 const stamp = Date.now();
 
 const agentOver = async (page, name) => ({
-    stun_servers: ['127.0.0.1:25530', '127.0.0.1:25531', '127.0.0.1:25532'],
+    stun_servers: stunServers(),
     backend: {
         memory: { kind: 'in_memory' },
         indexeddb: { kind: 'indexeddb', database: name },

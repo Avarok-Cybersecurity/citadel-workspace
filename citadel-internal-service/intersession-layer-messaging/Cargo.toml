@@ -2,6 +2,7 @@
 name = "intersession-layer-messaging"
 version = "0.2.2"
 edition = "2021"
+publish = false
 license = "Apache-2.0"
 authors = ["Thomas Braun"]
 description = "A metastable messenger that allows reliability between peers when peers go offline, are unreliable, and facing intermittent network conditions between sessions"
@@ -20,8 +21,8 @@ compression-deflate = ["dep:flate2"]
 compression-zstd = ["dep:zstd-rs"]
 
 [dependencies]
-citadel_logging = { git = "https://github.com/Avarok-Cybersecurity/Citadel-Protocol", default-features = false, rev = "269b4afb" }
-citadel_io = { git = "https://github.com/Avarok-Cybersecurity/Citadel-Protocol", default-features = false, rev = "269b4afb" }
+citadel_logging = { git = "https://github.com/Avarok-Cybersecurity/Citadel-Protocol", default-features = false, rev = "bfb90de5" }
+citadel_io = { git = "https://github.com/Avarok-Cybersecurity/Citadel-Protocol", default-features = false, rev = "bfb90de5" }
 serde = { version = "1.0.104", default-features = false, features = ["derive"] }
 bincode2 = { version = "2.0.1", default-features = false }
 tokio = { version = "1.28.1", default-features = false, features = ["sync", "rt", "macros"] }

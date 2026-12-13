@@ -17,7 +17,7 @@
 // Usage: PLAYWRIGHT_FROM=... node handover.mjs <origin> <ws server> <engine> <profile dir> <agent bin> <agent ws port> <agent dir>
 // (The mirror's negative control is handover-back.mjs's: here the browser already holds alice's
 // records from step 1, so it continues at 4 with or without a mirror.)
-import { account, DIRECT_PATH, openAgent, openE2ePage, pair, playwrightFrom, step } from './drive.mjs';
+import { account, DIRECT_PATH, openAgent, openE2ePage, pair, playwrightFrom, step, stunServers } from './drive.mjs';
 import { installedAgent, message, signedInAgain } from './handover-steps.mjs';
 
 const [origin, server, engine, profile, agentBin, agentPort, agentDir] = process.argv.slice(2);
@@ -48,7 +48,7 @@ try {
     await openE2ePage(probe, origin, 'alice probe');
     const store = await probe.evaluate((n) => window.e2e.probe(n), `e2e-handover-${stamp}`);
     await probe.close();
-    const agent = (backend) => ({ stun_servers: ['127.0.0.1:25530', '127.0.0.1:25531', '127.0.0.1:25532'], backend,
+    const agent = (backend) => ({ stun_servers: stunServers(), backend,
         server_certificate: 'self_signed_accepted', store_lock_wait_ms: LOCK_WAIT_MS, role: { kind: 'active', lease_ttl_ms: LEASE_TTL_MS },
         webrtc: 'none', direct_path: DIRECT_PATH });
     const alice = { name: 'alice', ...(await openAgent(context, origin, 'alice', agent(store), READY_MS)) };

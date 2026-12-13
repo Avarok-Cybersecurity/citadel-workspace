@@ -16,3 +16,12 @@ services:
       - cd /workspace && sha256sum --check --strict --quiet /ci/sync-products.sha256 && echo "sync products verified ($$(wc -l < /ci/sync-products.sha256) files)"
     volumes:
       - ${CI_STACK_SYNC_MANIFEST:?set by scripts/ci-stack.sh load}:/ci/sync-products.sha256:ro
+
+  # The STUN responders run from the UI image this leg has already loaded (its dev target is the
+  # same node:20-alpine base, and the responder needs only Node built-ins and its mount), so no
+  # leg pulls a registry. docker-compose.yml's anonymous ECR pull was throttled ("toomanyrequests:
+  # Rate exceeded") and failed whole integration batches before any test ran.
+  stun:
+    # Only the image changes: the UI image sets no entrypoint of its own, so docker-compose.yml's
+    # command, healthcheck, mount and host network run unchanged.
+    image: citadel-workspace-ui:latest

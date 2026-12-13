@@ -20,7 +20,7 @@ import type { WireFrame } from '@/lib/call/frame-codec';
 export const MEDIA_FRAME_OUT: 'media-frame-out' = 'media-frame-out';
 
 /** A frame and who sends it: `cid` is the follower's own session, never the leader's. */
-export type RelayedFrame = WireFrame & { cid: bigint; peerCid: bigint };
+export type RelayedFrame = WireFrame & { cid: bigint; peerCid: bigint; repeat: boolean };
 
 /** The leader's socket, as far as a relayed frame needs it. */
 export interface MediaFrameSink {
@@ -32,6 +32,7 @@ export interface MediaFrameSink {
     timestamp: number,
     flags: number,
     payload: Uint8Array,
+    repeat: boolean,
   ): void;
 }
 
@@ -62,6 +63,8 @@ export function readRelayedFrame(payload: unknown): RelayedFrame | null {
     timestamp: p.timestamp,
     flags: p.flags,
     payload: new Uint8Array(view.buffer, view.byteOffset, view.byteLength),
+    // Absent from an older build in another tab, which never repeats.
+    repeat: p.repeat === true,
   };
 }
 
@@ -79,7 +82,7 @@ export function deliverRelayedFrame(payload: unknown, isLeader: boolean, sink: M
   const frame: RelayedFrame | null = readRelayedFrame(payload);
   if (!frame) return;
   try {
-    sink.sendMediaFrame(frame.cid, frame.peerCid, frame.track, frame.kind, frame.timestamp, frame.flags, frame.payload);
+    sink.sendMediaFrame(frame.cid, frame.peerCid, frame.track, frame.kind, frame.timestamp, frame.flags, frame.payload, frame.repeat);
   } catch {
     // One frame failing is not worth anything more; the next is 16ms away.
   }

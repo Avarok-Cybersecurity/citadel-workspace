@@ -48,6 +48,7 @@ describe('CID_ROUTED_NOTIFICATIONS — every entry has extractable CID', () => {
     // session in the same browser would receive another session's call.
     MediaFrameNotification: { cid: targetCid, peer_cid: sender_cid, track: 1, kind: 1, sequence: 7, timestamp: 0, flags: 1, payload: [1, 2], request_id: null },
     MediaGapNotification: { cid: targetCid, peer_cid: sender_cid, track: 1, missing_from: 4, missing_to: 6, request_id: null },
+    MediaFramesDroppedNotification: { cid: targetCid, peer_cid: sender_cid, track: 1, request_id: null },
     // The generated binding: { cid, peer_cid, message, group_key, request_id }.
     GroupMessageNotification: { cid: targetCid, peer_cid: sender_cid, message: [1, 2, 3], group_key: { cid: sender_cid, mgid: '42' }, request_id: 'r7' },
     // No peer_cid on this one: the agent's failure answer carries the sender's
@@ -126,6 +127,7 @@ describe('CID_ROUTED_NOTIFICATIONS — every entry has extractable CID', () => {
         'IhttpFrameNotification',
         'MediaFrameNotification',
         'MediaGapNotification',
+        'MediaFramesDroppedNotification',
         'MessageNotification',
         'MessageSendFailure',
         'PeerConnectNotification',

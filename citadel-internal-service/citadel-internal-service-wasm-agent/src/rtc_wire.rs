@@ -46,6 +46,16 @@ pub struct WireDescription {
     pub ice_candidates: Vec<WireCandidate>,
 }
 
+/// Where a connected peer's traffic goes: between the two devices, through one TURN relay, or
+/// through one at each end.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum WireRoute {
+    Direct,
+    Relayed,
+    RelayedBoth,
+}
+
 /// From the worker. `Create` and the closes are not answered; the rest are, by `id`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "op", rename_all = "snake_case")]
@@ -53,6 +63,8 @@ pub enum ToPage {
     Create {
         peer: u32,
         ice_servers: Vec<WireIceServer>,
+        /// Gather relayed candidates only: the peer must not learn this device's addresses.
+        relay_only: bool,
         role: WireRole,
         unreliable: bool,
     },
@@ -76,6 +88,11 @@ pub enum ToPage {
         peer: u32,
         channel: WireChannel,
     },
+    /// Answered with the route in use, once a channel is open.
+    Route {
+        id: u32,
+        peer: u32,
+    },
     CloseChannel {
         peer: u32,
         channel: WireChannel,
@@ -90,11 +107,17 @@ pub enum ToPage {
 #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
 pub enum FromPage {
     /// The answer to request `id`: an error, or success with the description an `offer` or
-    /// `accept` produced (`null` for the others).
+    /// `accept` produced, or the route a `route` asked for (`null` for the others).
     Reply {
         id: u32,
         error: Option<String>,
         description: Option<WireDescription>,
+        route: Option<WireRoute>,
+    },
+    /// The browser has sent one more of the datagrams the worker gave this peer, or refused it.
+    /// One for each, so the worker knows how many still wait here.
+    Sent {
+        peer: u32,
     },
     Closed {
         peer: u32,

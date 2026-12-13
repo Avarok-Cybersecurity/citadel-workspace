@@ -2,6 +2,7 @@
 name = "citadel-app-id"
 version = "0.1.0"
 edition = "2021"
+publish = false
 license = "MIT"
 description = "The grammar of a Citadel app's identity: its reverse-DNS id and its version."
 
