@@ -78,6 +78,7 @@ export function BubbleFooter({ message, onRetry }: BubbleFooterProps): JSX.Eleme
           <button
             type="button"
             onClick={onRetry}
+            data-testid="message-retry"
             className="ml-[4px] inline-flex min-h-[24px] items-center gap-1 rounded text-foreground underline transition-colors coarse:min-h-[44px]"
           >
             <RefreshCw className="h-3 w-3" aria-hidden="true" />

@@ -57,25 +57,28 @@ test.describe('an in-page agent that goes away under an open chat', () => {
     await bob?.browser.close();
   });
 
-  test('a message typed as it crashes is kept, said to be unsent, and sent once when asked', async () => {
+  // A send is drawn in the chat at Enter and the composer clears (lib/chat/transport/optimistic-send.ts):
+  // one the agent did not take stays where it was, marked failed with Retry, and its words are never
+  // put back in the composer.
+  test('a message sent as it crashes stays in the chat, marked not sent, and goes once when retried', async () => {
     const text: string = 'typed at the moment of the crash';
     await keepAlarms(alice.page);
     await crashAgent(alice.page);
     await composer(alice.page).fill(text);
     await composer(alice.page).press('Enter');
 
-    const notice: Locator = alice.page.getByTestId('message-not-sent');
-    await expect(notice).toContainText('Not sent.');
-    await expect(composer(alice.page)).toHaveValue(text);
+    const sent: Locator = bubble(alice.page, text);
+    await expect(sent.getByTestId('message-status-failed')).toBeVisible({ timeout: 60_000 });
+    await expect(composer(alice.page)).toHaveValue('');
     // Nothing sends it by itself, the recovered session included.
     await say(bob, alice, 'after the crash, from Bob');
-    await expect(composer(alice.page)).toHaveValue(text);
+    await expect(sent.getByTestId('message-status-failed')).toBeVisible();
     await expect(bubble(bob.page, text)).toHaveCount(0);
 
-    await alice.page.getByTestId('message-not-sent-retry').click();
+    await sent.getByTestId('message-retry').click();
     await expect(bubble(bob.page, text)).toHaveCount(1, { timeout: 60_000 });
-    await expect(composer(alice.page)).toHaveValue('');
-    await expect(notice).toBeEmpty();
+    await expect(sent.getByTestId('message-status-failed')).toHaveCount(0);
+    await expect(bubble(alice.page, text)).toHaveCount(1);
     expect(await alarms(alice.page), 'nothing alarming for a restart of a second').toEqual([]);
   });
 
