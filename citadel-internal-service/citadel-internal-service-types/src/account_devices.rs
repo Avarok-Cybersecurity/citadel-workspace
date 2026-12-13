@@ -23,6 +23,9 @@ pub enum DeviceRole {
     Certified,
     /// Its certificate is revoked by the newest list this device has seen.
     Revoked,
+    /// A sign-in window (pq-oauth's consent pop-up): certified by no one, enrolled at the server
+    /// to sign in once, and withdrawn when it is done.
+    SignInWindow,
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
@@ -87,6 +90,17 @@ pub struct AccountDeviceRevoked {
     /// why in `not_published`; peers still learn the list from this device's key exchanges.
     pub published: bool,
     pub not_published: Option<String>,
+    pub request_id: Option<Uuid>,
+}
+
+/// This device left the account at the server (`WithdrawOwnDevice`): it cannot sign in again.
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
+#[cfg_attr(feature = "typescript", derive(TS))]
+#[cfg_attr(feature = "typescript", ts(export))]
+pub struct AccountDeviceWithdrawn {
+    #[cfg_attr(feature = "typescript", ts(type = "bigint"))]
+    pub cid: u64,
+    pub device_id_hex: String,
     pub request_id: Option<Uuid>,
 }
 

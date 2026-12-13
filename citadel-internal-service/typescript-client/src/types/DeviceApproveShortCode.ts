@@ -5,4 +5,9 @@
  * `device_label` is what the new device calls itself; the short code, not the label, is what
  * proves which device this is.
  */
-export type DeviceApproveShortCode = { cid: bigint, pairing_id: string, short_code: string, hello_b64: string, device_label: string, request_id: string | null, };
+export type DeviceApproveShortCode = { cid: bigint, pairing_id: string, short_code: string, hello_b64: string, device_label: string, 
+/**
+ * The app a sign-in window signs in for, which the approve screen must say: approving it
+ * signs in that window and adds no device. `None` for a device.
+ */
+sign_in_window: string | null, request_id: string | null, };

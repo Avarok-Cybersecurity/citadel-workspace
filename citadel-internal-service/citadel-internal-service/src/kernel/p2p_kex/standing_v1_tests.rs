@@ -1,5 +1,5 @@
 use super::*;
-use crate::kernel::p2p_kex::standing::BOOK_FORMAT_V1;
+use crate::kernel::p2p_kex::standing_book::BOOK_FORMAT_V1;
 use citadel_sdk::prelude::AccountSigningKey;
 
 fn certificate_v1(id: u8) -> CertificateV1 {

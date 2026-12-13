@@ -85,6 +85,7 @@ pub(super) async fn handle<T: IOInterface + Sync, R: Ratchet>(
         password: None,
         security_key: false,
         recovery_phrase: None,
+        // A device's sign-in is never asked the human check (the SDK's `AUTH_DEVICE_START`).
         admission_token: None,
         connect_mode: ConnectMode::Standard { force_login: false },
         udp_mode: Default::default(),
@@ -108,26 +109,41 @@ fn step<T, R: Ratchet>(
             label: typed,
             tenant_origin,
             wake_key_b64,
+            sign_in_window,
         } => {
-            let device_label = label(&typed)?;
             if tenant_origin.is_empty() || tenant_origin.contains(['@', ' ']) {
                 return Err(format!("{tenant_origin:?} is not a page origin"));
             }
-            let wake = wake::offered_digest(wake_key_b64.as_deref())?;
-            let (joining, offer) =
-                join::begin(AccountSigningKey::generate(), device_label, wake, now)?;
+            let (joining, label, offer_b64) = match &sign_in_window {
+                Some(app) => {
+                    let (joining, offer) = join::begin_sign_in_window(app.clone(), now)?;
+                    (
+                        joining,
+                        codec::window_label(app),
+                        codec::encode_b64(&offer)?,
+                    )
+                }
+                None => {
+                    let device_label = label(&typed)?;
+                    let wake = wake::offered_digest(wake_key_b64.as_deref())?;
+                    let (joining, offer) =
+                        join::begin(AccountSigningKey::generate(), device_label, wake, now)?;
+                    (joining, offer.label.clone(), codec::encode_b64(&offer)?)
+                }
+            };
             let code = joining.code();
             let pairing = Pairing {
                 step: Step::JoinOffered(joining),
-                label: offer.label.clone(),
+                label,
                 offer_digest: code.offer_digest,
+                sign_in_window,
             };
             let pairing_id = this.pairings.start(uuid, pairing, now)?;
             Ok(InternalServiceResponse::DeviceJoinOffer(DeviceJoinOffer {
                 cid: 0,
                 pairing_id,
                 qr_text: codec::qr_text(&code, &tenant_origin),
-                offer_b64: codec::encode_b64(&offer)?,
+                offer_b64,
                 digest_hex: hex::encode(code.offer_digest),
                 request_id: Some(request_id),
             }))
@@ -195,7 +211,7 @@ fn open<T, R: Ratchet>(
     };
     let grant = base64url_decode(grant_b64).map_err(|_| "the grant is not base64url")?;
     Ok((
-        join::open(confirmed, &grant, pairing.label)?,
+        join::open(confirmed, &grant, pairing.label, pairing.sign_in_window)?,
         pairing.offer_digest,
     ))
 }

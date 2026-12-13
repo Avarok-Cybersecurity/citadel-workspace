@@ -12,7 +12,7 @@ fn a_handover_grant_makes_the_new_device_the_primary() {
         devices: vec![],
     };
     let (_, grant, device_id) = seal(Some(&standing), approval, sealing(Some(handover))).unwrap();
-    let opened = open(join, &grant, "phone".into()).unwrap();
+    let opened = open(join, &grant, "phone".into(), None).unwrap();
     assert!(opened.primary());
     let Standing::Identity(identity) = &opened.standing else {
         panic!("primary")
@@ -33,11 +33,11 @@ fn a_handed_root_that_is_not_the_approving_identity_is_refused() {
         devices: vec![],
     };
     let (_, grant, _) = seal(Some(&standing), approval, sealing(Some(forged))).unwrap();
-    assert!(open(join, &grant, "phone".into()).is_err());
+    assert!(open(join, &grant, "phone".into(), None).is_err());
 }
 
 #[test]
 fn garbage_is_not_a_grant() {
     let (join, _, _) = answered(None, 5);
-    assert!(open(join, b"\x01garbage", "phone".into()).is_err());
+    assert!(open(join, b"\x01garbage", "phone".into(), None).is_err());
 }

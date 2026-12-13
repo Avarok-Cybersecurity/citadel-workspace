@@ -17,6 +17,7 @@ pub(crate) struct HandledRequestResult {
 }
 
 mod account_devices;
+mod account_devices_server;
 mod agent_own;
 mod app_notices;
 mod app_session;
@@ -334,7 +335,8 @@ where
 
         InternalServiceRequest::GetDeviceStanding { .. }
         | InternalServiceRequest::ListAccountDevices { .. }
-        | InternalServiceRequest::RevokeAccountDevice { .. } => {
+        | InternalServiceRequest::RevokeAccountDevice { .. }
+        | InternalServiceRequest::WithdrawOwnDevice { .. } => {
             account_devices::handle(this, uuid, command).await
         }
 
@@ -925,6 +927,7 @@ fn refusal_response(
         | InternalServiceRequest::RevokeAccountDevice {
             request_id, cid, ..
         }
+        | InternalServiceRequest::WithdrawOwnDevice { request_id, cid }
         | InternalServiceRequest::GetDeviceCertificate { request_id, cid }
         | InternalServiceRequest::CertifyWakeKey {
             request_id, cid, ..

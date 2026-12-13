@@ -1,5 +1,6 @@
 use super::*;
-use crate::kernel::p2p_kex::standing::{CertifiedStanding, StandingBook, BOOK_FORMAT_V1};
+use crate::kernel::p2p_kex::standing::{CertifiedStanding, StandingBook};
+use crate::kernel::p2p_kex::standing_book::BOOK_FORMAT_V1;
 use citadel_sdk::prelude::device_cert::DeviceId;
 use citadel_user::device_cert_wake::{verify_wake_key, WakeKeyRefusal};
 

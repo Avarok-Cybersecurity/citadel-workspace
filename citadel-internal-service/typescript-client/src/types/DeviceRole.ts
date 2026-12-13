@@ -3,4 +3,4 @@
 /**
  * What this device is to the account.
  */
-export type DeviceRole = "Primary" | "Certified" | "Revoked";
+export type DeviceRole = "Primary" | "Certified" | "Revoked" | "SignInWindow";

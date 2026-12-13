@@ -85,6 +85,7 @@ fn request_id_of(request: &InternalServiceRequest) -> Uuid {
         | InternalServiceRequest::GetDeviceStanding { request_id, .. }
         | InternalServiceRequest::ListAccountDevices { request_id, .. }
         | InternalServiceRequest::RevokeAccountDevice { request_id, .. }
+        | InternalServiceRequest::WithdrawOwnDevice { request_id, .. }
         | InternalServiceRequest::GetDeviceCertificate { request_id, .. }
         | InternalServiceRequest::CertifyWakeKey { request_id, .. } => *request_id,
         other => panic!("not a device request: {other:?}"),
@@ -97,6 +98,7 @@ pub fn join_begin() -> InternalServiceRequest {
         label: "phone".into(),
         tenant_origin: ORIGIN.into(),
         wake_key_b64: Some(certificates::wake_key_b64(certificates::JOINER_WAKE)),
+        sign_in_window: None,
     }
 }
 

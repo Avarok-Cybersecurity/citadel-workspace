@@ -7,6 +7,7 @@
 
 export * from './AccountDevice.js';
 export * from './AccountDeviceRevoked.js';
+export * from './AccountDeviceWithdrawn.js';
 export * from './AccountDevicesFailure.js';
 export * from './AccountDevicesInfo.js';
 export * from './AccountIdentity.js';

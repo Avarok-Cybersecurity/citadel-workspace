@@ -58,7 +58,9 @@ pub(crate) fn certify(
     let mut identity = match standing {
         None => IdentityStanding::first_device(FIRST_DEVICE),
         Some(Standing::Identity(identity)) => identity.clone(),
-        Some(Standing::Certified(_)) => return Err(ONLY_THE_PRIMARY.into()),
+        Some(Standing::Certified(_) | Standing::SignInWindow(_)) => {
+            return Err(ONLY_THE_PRIMARY.into())
+        }
     };
     let certificate = DeviceCertificate::issue(
         root,
@@ -86,6 +88,7 @@ pub(crate) fn own_certificate_or_issue(
     let identity = match standing {
         Some(Standing::Certified(device)) => return Ok((None, device.certificate.clone())),
         Some(Standing::Identity(identity)) => identity.clone(),
+        Some(Standing::SignInWindow(_)) => return Err(NO_CERTIFICATE.into()),
         None => IdentityStanding::first_device(FIRST_DEVICE),
     };
     if identity.device_id != signed_in_as {
@@ -116,7 +119,7 @@ pub(crate) fn own_certificate(standing: Option<&Standing>) -> Result<&DeviceCert
             .own_certificate
             .as_ref()
             .ok_or(NO_CERTIFICATE.into()),
-        None => Err(NO_CERTIFICATE.into()),
+        Some(Standing::SignInWindow(_)) | None => Err(NO_CERTIFICATE.into()),
     }
 }
 

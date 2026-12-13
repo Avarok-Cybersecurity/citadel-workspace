@@ -87,6 +87,9 @@ pub struct DeviceApproveShortCode {
     pub short_code: String,
     pub hello_b64: String,
     pub device_label: String,
+    /// The app a sign-in window signs in for, which the approve screen must say: approving it
+    /// signs in that window and adds no device. `None` for a device.
+    pub sign_in_window: Option<String>,
     pub request_id: Option<Uuid>,
 }
 

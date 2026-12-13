@@ -2,7 +2,7 @@
 //! A leftover copy of the same account is replaced (leftover.rs), and what it kept is carried over.
 
 use super::leftover::{self, NameHeld};
-use crate::kernel::p2p_kex::standing::DeviceSignInSecret;
+use crate::kernel::p2p_kex::standing::{DeviceSignInSecret, Standing};
 use crate::kernel::pairing::codec::AccountBlob;
 use crate::kernel::pairing::join::Opened;
 use crate::kernel::pairing::set_aside;
@@ -51,16 +51,27 @@ pub(super) async fn enrol<T: IOInterface + Sync, R: Ratchet>(
         this.install_account_key(cid, root.clone()).await?;
     }
     crate::kernel::server_host::store(remote, cid, &server_host).await?;
+    // A sign-in window opens none of the account's files and no messenger (it was handed
+    // neither): its RE-VFS root is its own, sealing nothing of the account's.
+    let window = matches!(opened.standing, Standing::SignInWindow(_));
     let vault = this.revfs_vault.get();
-    crate::kernel::revfs_seed::import_roots(vault, remote, cid, &account.revfs_roots).await?;
+    match window {
+        true => crate::kernel::revfs_seed::own_throwaway_root(vault, remote, cid).await?,
+        false => {
+            crate::kernel::revfs_seed::import_roots(vault, remote, cid, &account.revfs_roots)
+                .await?
+        }
+    }
     let sign_in = DeviceSignInSecret(enrolled.device.to_bytes().to_vec());
     this.device_standings()?
         .enrolled(cid, opened.standing.clone(), sign_in)
         .await?;
-    let _public = this
-        .mailbox_keys()?
-        .public_key_or_create(cid, crate::kernel::mailbox_keys::os_keygen_randomness)
-        .await?;
+    if !window {
+        let _public = this
+            .mailbox_keys()?
+            .public_key_or_create(cid, crate::kernel::mailbox_keys::os_keygen_randomness)
+            .await?;
+    }
     citadel_sdk::logging::info!(target: "citadel", "[Devices] {cid}: this device joined {} (primary: {})", account.username, opened.primary());
     Ok((cid, server_host))
 }
