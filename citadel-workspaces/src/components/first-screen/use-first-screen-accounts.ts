@@ -10,6 +10,7 @@ import { useOrphanSessions } from '@/components/useOrphanSessions';
 import type { UseOrphanSessionsResult } from '@/components/useOrphanSessions-types';
 import { rememberedWorkspace, savedButNotLive, type SavedAccountCard } from '@/lib/first-screen/saved-accounts';
 import { sameAddress } from '@/lib/sessions/same-server';
+import { ACCOUNTS_WAIT_CAP_MS, useAccountsSettled } from './first-screen-settle';
 import type { StoredSession } from '@/types/session-types';
 
 export interface FirstScreenAccounts {
@@ -25,6 +26,8 @@ export interface FirstScreenAccounts {
   unreadable: boolean;
   /** How many cards there are; zero is a device with no account on it yet. */
   count: number;
+  /** The accounts are known, or the wait for them has passed its cap; until then the screen shows a placeholder. */
+  settled: boolean;
 }
 
 const MAX_ATTEMPTS: number = 8;
@@ -67,10 +70,12 @@ export function useFirstScreenAccounts(): FirstScreenAccounts {
     return (): void => { cancelled = true; window.clearTimeout(timer); };
   }, [loadActiveSessions, found]);
 
+  // Known: the agent has answered for its sessions and the saved list has been read (or could not be).
+  const settled: boolean = useAccountsSettled(live.answered && status !== 'loading', ACCOUNTS_WAIT_CAP_MS);
   const saved: SavedAccountCard[] = useMemo((): SavedAccountCard[] => savedButNotLive(stored, live.sessions, live.answered), [stored, live.sessions, live.answered]);
   const record = (username: string, server: string): StoredSession | undefined =>
     stored.find((s: StoredSession): boolean => s.username === username && sameAddress(s.serverAddress, server));
   const personOf = (username: string, server: string): string => record(username, server)?.fullName || username;
   const workspaceOf = (username: string, server: string): string | null => rememberedWorkspace(record(username, server));
-  return { live, saved, personOf, workspaceOf, unreadable: status === 'unreadable', count: live.sessions.length + saved.length };
+  return { live, saved, personOf, workspaceOf, unreadable: status === 'unreadable', count: live.sessions.length + saved.length, settled };
 }
