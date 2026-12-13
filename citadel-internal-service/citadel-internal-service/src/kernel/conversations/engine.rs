@@ -95,6 +95,19 @@ pub(crate) async fn to_peer(
     io.send_p2p(cid, peer, bytes).await
 }
 
+/// `to_peer` on the live link only (`ConversationIo::send_plain`): receipts and the readiness answer.
+pub(crate) async fn to_peer_plain(
+    io: &dyn ConversationIo,
+    cid: u64,
+    peer: u64,
+    bytes: Vec<u8>,
+) -> Result<(), String> {
+    if !has_peer(cid, peer) {
+        return Ok(());
+    }
+    io.send_plain(cid, peer, bytes).await
+}
+
 pub(crate) fn store<'a>(io: &'a dyn ConversationIo, cid: u64) -> Store<'a> {
     Store {
         kv: io.kv(),

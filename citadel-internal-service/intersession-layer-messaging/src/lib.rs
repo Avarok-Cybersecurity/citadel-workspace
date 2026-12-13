@@ -21,6 +21,7 @@ use tokio::sync::Mutex;
 
 mod acknowledged;
 mod backend;
+pub mod behind;
 pub mod capabilities;
 pub mod compression;
 pub mod delivery;

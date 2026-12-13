@@ -28,6 +28,8 @@ pub(crate) struct FakeAgent {
     pub published: Mutex<Vec<InternalServiceResponse>>,
     pub notices: Mutex<Vec<NoticeSource>>,
     pub sent: Mutex<Vec<Vec<u8>>>,
+    /// What went to the peer on the live link only, outside ILM.
+    pub plain: Mutex<Vec<Vec<u8>>>,
     /// Commands for this account's other devices, with the conversation each is about.
     pub own_sent: Mutex<Vec<(u64, Vec<u8>)>>,
     /// ILM's fan-out record, which a send to the other devices queues into and ILM holds while
@@ -109,6 +111,24 @@ impl ConversationIo for FakeAgent {
             }
         })
     }
+    fn send_plain(
+        &self,
+        _cid: u64,
+        _peer: u64,
+        bytes: Vec<u8>,
+    ) -> BoxFuture<'static, Result<(), String>> {
+        let down = self.link_down.load(Ordering::SeqCst);
+        if !down {
+            self.plain.lock().push(bytes);
+        }
+        Box::pin(async move {
+            if down {
+                Err("no link to the peer".to_string())
+            } else {
+                Ok(())
+            }
+        })
+    }
     fn to_own_devices(
         &self,
         _cid: u64,
@@ -163,6 +183,13 @@ impl FakeAgent {
                 )),
                 _ => None,
             })
+            .collect()
+    }
+    pub fn plain_commands(&self) -> Vec<Inbound> {
+        self.plain
+            .lock()
+            .iter()
+            .filter_map(|b| command::read(b))
             .collect()
     }
     pub fn sent_commands(&self) -> Vec<Inbound> {

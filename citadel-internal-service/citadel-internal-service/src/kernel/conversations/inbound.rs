@@ -7,7 +7,7 @@
 
 use super::command::{self, AckKind, Envelope, Inbound};
 use super::elsewhere::status_of;
-use super::engine::{preferences, store, to_peer, Change, Engine};
+use super::engine::{preferences, store, to_peer_plain, Change, Engine};
 use super::envelope::{raw_envelope, received};
 use super::io::ConversationIo;
 use super::store_mutations::{Revised, Revision};
@@ -16,7 +16,7 @@ use citadel_internal_service_types::{
     ConversationEventKind, ConversationMessage, InternalServiceResponse, MessageNotification,
     MessageStatus, MessageType, Reaction,
 };
-use citadel_sdk::logging::warn;
+use citadel_sdk::logging::{debug, warn};
 
 impl Engine {
     pub(crate) async fn delivered(&self, io: &dyn ConversationIo, n: MessageNotification) -> bool {
@@ -49,8 +49,8 @@ impl Engine {
             Some(Inbound::CheckState) => {
                 let envelope = raw_envelope(io, cid, peer).await;
                 let bytes = command::messaging_layer(command::check_state_response(), &envelope);
-                if let Err(e) = to_peer(io, cid, peer, bytes).await {
-                    warn!(target: "citadel", "[CONVERSATIONS] {cid}: could not answer {peer}'s CheckState: {e}");
+                if let Err(e) = to_peer_plain(io, cid, peer, bytes).await {
+                    debug!(target: "citadel", "[CONVERSATIONS] {cid}: could not answer {peer}'s CheckState: {e}");
                 }
                 true
             }
@@ -62,6 +62,10 @@ impl Engine {
                 self.incoming(io, cid, peer, envelope, contents, timestamp)
                     .await
             }
+            Some(Inbound::Ack {
+                kind: AckKind::Read,
+                message_id,
+            }) => self.read_receipt(io, cid, peer, message_id).await,
             Some(other) => self.revision(io, cid, peer, other).await,
         }
     }
@@ -126,8 +130,10 @@ impl Engine {
             }
             Ok(added) => {
                 let ack = command::ack(AckKind::Delivered, &message.id, io.now_ms());
-                if let Err(e) = to_peer(io, cid, peer, ack).await {
-                    warn!(target: "citadel", "[CONVERSATIONS] {cid}: delivery receipt to {peer} not sent: {e}");
+                // ILM's own acknowledgement is what marks it delivered (ilm/acks.rs); this receipt
+                // only says so sooner, so a lost one costs nothing.
+                if let Err(e) = to_peer_plain(io, cid, peer, ack).await {
+                    debug!(target: "citadel", "[CONVERSATIONS] {cid}: delivery receipt to {peer} not sent: {e}");
                 }
                 if let Some(stored) = added {
                     if matches!(
@@ -149,7 +155,7 @@ impl Engine {
         }
     }
 
-    async fn revision(
+    pub(super) async fn revision(
         &self,
         io: &dyn ConversationIo,
         cid: u64,

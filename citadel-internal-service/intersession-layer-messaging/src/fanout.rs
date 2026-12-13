@@ -6,6 +6,7 @@
 //! [`DeliveryPolicy`] says so (reported: fanout_report.rs), and the record goes when it is
 //! [`settled`].
 
+use crate::behind::BehindBook;
 use crate::delivery::{settled, DeliveryPolicy, Target};
 use crate::MessageMetadata;
 use serde::{Deserialize, Serialize};
@@ -44,6 +45,9 @@ pub struct FanoutBook<M: MessageMetadata> {
     pub next_serial: u64,
     /// In the order the messages were sent: a joining device receives them in this order.
     pub records: Vec<Fanout<M>>,
+    /// Not stored (behind.rs says why); this record's bytes are as they were.
+    #[serde(skip)]
+    pub behind: BehindBook<M::PeerId>,
 }
 
 impl<M: MessageMetadata> Default for FanoutBook<M> {
@@ -51,6 +55,7 @@ impl<M: MessageMetadata> Default for FanoutBook<M> {
         Self {
             next_serial: 0,
             records: Vec::new(),
+            behind: BehindBook::default(),
         }
     }
 }
@@ -198,11 +203,13 @@ impl<M: MessageMetadata + Clone> FanoutBook<M> {
         }
     }
 
-    /// Drops every settled record that was reported. Returns whether any went.
+    /// Drops every settled record that was reported and is owed to no device that is behind.
+    /// Returns whether any went.
     pub fn drop_settled(&mut self) -> bool {
         let before = self.records.len();
+        let behind = &self.behind;
         self.records
-            .retain(|r| !(r.reported && settled(&r.recipients, &r.own)));
+            .retain(|r| !(r.reported && settled(&r.recipients, &r.own)) || behind.owes(r.serial));
         before != self.records.len()
     }
 }

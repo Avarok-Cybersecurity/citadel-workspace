@@ -1,16 +1,10 @@
 /**
- * CheckState Manager
- *
- * Handles the CheckState/CheckStateResponse handshake protocol.
- * This is an optional optimization - the ILM (Intersession Layer Manager)
- * handles message reliability, so CheckState is primarily for confirming
- * peer readiness before sending the first message.
+ * The CheckState/CheckStateResponse handshake: an optional confirmation that the peer is ready
+ * before the first message. ILM, not this, makes delivery reliable -- and neither frame rides the
+ * ILM: both go plain, straight onto the live link (`sendPlain`), since a late probe is worthless.
  */
 
-import {
-  createMessagingLayerCommand,
-  serializeP2PCommand,
-} from '@/types/p2p-types';
+import { createMessagingLayerCommand } from '@/types/p2p-types';
 import {
   createCheckState,
   createCheckStateResponse,
@@ -18,14 +12,12 @@ import {
 import { debugLog } from '@/lib/debug-config';
 import type { MessagingLayer } from '@/types/messaging-layer';
 import type { P2PCommand } from '@/types/p2p-commands';
-import type { CompressionHint } from 'citadel-workspace-client-ts';
-import { compressionHintFor } from './compression-hints';
 
 export interface CheckStateConfig {
   /** Timeout for CheckState response (ms) */
   timeout: number;
-  /** Function to send serialized bytes to peer */
-  sendToP2P: (peerCid: bigint, bytes: Uint8Array, compressionHint: CompressionHint | undefined) => Promise<void>;
+  /** Sends a frame on the plain path; true when it was handed to the agent (never throws). */
+  sendPlain: (peerCid: bigint, command: P2PCommand) => Promise<boolean>;
   /** Function to get current CID */
   getCurrentCid: () => Promise<bigint | null>;
   /** Function to get conversation's last message index */
@@ -48,6 +40,9 @@ export class CheckStateManager {
    */
   private inFlightChecks: Map<bigint, Promise<void>> = new Map();
 
+  /** Probed since it last connected and never answered: one unanswered probe is enough until it reconnects. */
+  private unanswered: Set<bigint> = new Set<bigint>();
+
   // Queue for pending CheckState responses when tab is hidden
   private pendingCheckStateResponses: bigint[] = [];
 
@@ -57,9 +52,7 @@ export class CheckStateManager {
     this.config = config;
   }
 
-  /**
-   * Check if a peer is marked as ready (has passed CheckState handshake)
-   */
+  /** Whether the peer passed the handshake. */
   public isPeerReady(peerCid: bigint): boolean {
     return this.peerReadyState.get(peerCid) || false;
   }
@@ -68,17 +61,17 @@ export class CheckStateManager {
    * Mark a peer as ready (e.g., on connection established or message received)
    */
   public markPeerReady(peerCid: bigint): void {
+    this.unanswered.delete(peerCid);
     if (!this.peerReadyState.get(peerCid)) {
       this.peerReadyState.set(peerCid, true);
       debugLog('CheckstateManager', `[P2P] Marked peer ${peerCid.toString().slice(0, 8)}... as ready`);
     }
   }
 
-  /**
-   * Clear ready state for a peer (e.g., when they disconnect)
-   */
+  /** Forget the peer's state (it disconnected). */
   public clearPeerReadyState(peerCid: bigint): void {
     this.peerReadyState.delete(peerCid);
+    this.unanswered.delete(peerCid);
     const pending: { resolve: () => void; reject: (e: Error) => void; } | undefined = this.pendingCheckStates.get(peerCid);
     if (pending) {
       pending.reject(new Error('Peer disconnected'));
@@ -92,6 +85,7 @@ export class CheckStateManager {
   public handleCheckStateResponse(peerCid: bigint): void {
     debugLog('CheckstateManager', '[P2P] Received CheckStateResponse from peer:', peerCid);
     this.peerReadyState.set(peerCid, true);
+    this.unanswered.delete(peerCid);
     const pending: { resolve: () => void; reject: (e: Error) => void; } | undefined = this.pendingCheckStates.get(peerCid);
     if (pending) {
       pending.resolve();
@@ -129,12 +123,8 @@ export class CheckStateManager {
       this.config.getLastMessageIndex(peerCid)
     );
 
-    try {
-      const bytes: Uint8Array<ArrayBufferLike> = serializeP2PCommand(command);
-      await this.config.sendToP2P(peerCid, bytes, compressionHintFor(command));
+    if (await this.config.sendPlain(peerCid, command)) {
       debugLog('CheckstateManager', '[P2P] Sent CheckStateResponse to peer:', peerCid);
-    } catch (error) {
-      debugLog('CheckstateManager', 'Failed to send CheckStateResponse:', error);
     }
   }
 
@@ -199,16 +189,12 @@ export class CheckStateManager {
       }, this.config.timeout);
     });
 
-    // Send the CheckState request
-    try {
-      const bytes: Uint8Array<ArrayBufferLike> = serializeP2PCommand(command);
-      await this.config.sendToP2P(peerCid, bytes, compressionHintFor(command));
-      debugLog('CheckstateManager', '[P2P] Sent CheckState to peer:', peerCid);
-    } catch (error) {
-      // Clean up pending state on send failure
+    // Send the CheckState request; one that never left fails now rather than at the timeout.
+    if (!(await this.config.sendPlain(peerCid, command))) {
       this.pendingCheckStates.delete(peerCid);
-      throw error;
+      throw new Error(`CheckState to ${peerCid} could not be sent`);
     }
+    debugLog('CheckstateManager', '[P2P] Sent CheckState to peer:', peerCid);
 
     // Wait for response
     await readyPromise;
@@ -216,20 +202,19 @@ export class CheckStateManager {
   }
 
   /**
-   * Try to ensure peer is ready, but don't fail if CheckState times out.
-   * Returns true if peer confirmed ready, false if timeout (proceed anyway).
-   * The intersession layer manager in WASM handles reliability, so CheckState is optional.
+   * Whether the peer confirmed it is ready. Unconfirmed is not unsendable: the agent stores the
+   * message either way, and a refusal shows on its bubble with Retry. A peer that did not answer
+   * is not probed again until it connects (`unanswered`).
    */
   public async tryEnsurePeerReady(peerCid: bigint): Promise<boolean> {
+    if (this.unanswered.has(peerCid)) return false;
     try {
       await this.ensurePeerReady(peerCid);
       return true;
     } catch (error) {
-      if (error instanceof Error && error.message.includes('did not respond to CheckState')) {
-        debugLog('CheckstateManager', `[P2P] CheckState timeout for ${peerCid}, proceeding with send anyway (transport layer handles reliability)`);
-        return false;
-      }
-      throw error;  // Re-throw other errors
+      this.unanswered.add(peerCid);
+      debugLog('CheckstateManager', `[P2P] ${peerCid} did not confirm it is ready; sending anyway:`, error);
+      return false;
     }
   }
 

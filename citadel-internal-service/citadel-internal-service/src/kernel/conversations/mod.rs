@@ -27,6 +27,7 @@ mod outbound;
 mod outbound_more;
 mod own_copy;
 pub(crate) mod reactions;
+mod read_receipts;
 mod requests;
 mod requests_read;
 pub(crate) mod requeue;
@@ -36,6 +37,7 @@ pub(crate) mod store_lifecycle;
 #[cfg(not(target_arch = "wasm32"))]
 pub(crate) mod store_merge;
 pub(crate) mod store_mutations;
+mod store_read;
 mod store_rules;
 pub(crate) mod stored;
 mod unsent;

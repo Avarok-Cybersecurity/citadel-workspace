@@ -65,7 +65,7 @@ async fn a_message_behind_a_document_sync_with_no_window_open_is_delivered() {
         status_of(&agent, "m1").await,
         Some(MessageStatus::Delivered)
     );
-    let receipts = agent.sent_commands();
+    let receipts = agent.plain_commands();
     assert!(
         receipts.iter().any(|c| matches!(c, super::super::command::Inbound::Ack { message_id, .. } if message_id == "m1")),
         "the sender is told it was delivered"

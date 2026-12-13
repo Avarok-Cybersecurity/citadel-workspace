@@ -7,8 +7,8 @@
  */
 
 import { websocketService } from '@/lib/websocket-service';
-import { sendP2PCommand } from '@/lib/p2p/message-send-operations';
-import { P2PCommandType, type CallSignalPayload } from '@/types/p2p-commands';
+import { sendP2PCommand, sendPlainCommand } from '@/lib/p2p/message-send-operations';
+import { P2PCommandType, type CallSignalPayload, type P2PCommand } from '@/types/p2p-commands';
 import type { MessageSenderConfig } from '@/lib/p2p/message-sender-types';
 import type { CallTransport } from './call-transport';
 import type { WireFrame } from './frame-codec';
@@ -28,6 +28,18 @@ import { deliverRelayedFrame, MEDIA_FRAME_OUT, type RelayedFrame } from '@/lib/m
  * reported as a failure while the session actually came up.
  */
 const MEDIA_OPEN_TIMEOUT_MS: number = 10_000;
+
+/**
+ * Signals worthless when late, so they go plain (straight onto the live link, no ILM queue) and do
+ * not wait in the signal chain: a keyframe request is re-sent on the next gap, a heartbeat is
+ * replaced by the next one (and one delivered late says a gone peer is present), and an
+ * annotation point expires in seconds. Everything else is call control that must arrive -- invite,
+ * accept, decline, end, and a media-state change, sent once per change with the codec the far
+ * side decodes by -- and stays reliable.
+ */
+export const PLAIN_CALL_SIGNALS: ReadonlySet<CallSignalPayload['kind']> = new Set<CallSignalPayload['kind']>([
+  'CallKeyframeRequest', 'CallHeartbeat', 'CallAnnotate',
+]);
 
 export interface WebSocketCallTransportOptions {
   selfCid: bigint;
@@ -129,6 +141,15 @@ export class WebSocketCallTransport implements CallTransport {
   }
 
   async sendSignal(peerCid: bigint, signal: CallSignalPayload): Promise<void> {
+    // The cast is the narrowing above meeting a wider published signature: both
+    // senders take the full config but read only getCurrentCid, and even that is
+    // skipped when the sender cid is supplied -- as it is here.
+    const config: MessageSenderConfig = this.options.senderConfig as MessageSenderConfig;
+    const command: P2PCommand = { type: P2PCommandType.CallSignal, payload: signal };
+    if (PLAIN_CALL_SIGNALS.has(signal.kind)) {
+      await sendPlainCommand(config, peerCid, command, this.options.selfCid);
+      return;
+    }
     // Call control goes on the RELIABLE path while the media it sets up goes on
     // the lossy one. Losing a video frame costs a sixtieth of a second; losing
     // a "call ended" leaves both sides staring at a call that is over.
@@ -139,17 +160,7 @@ export class WebSocketCallTransport implements CallTransport {
     // them: the caller logs both sends, one peer never rings. Serialising the
     // wire I/O here keeps every caller's concurrent shape while the messages
     // actually leave one at a time — they are a few hundred bytes each.
-    const send: Promise<void> = this.signalChain.then(() =>
-      sendP2PCommand(
-        // The cast is the narrowing above meeting a wider published signature.
-        // sendP2PCommand takes the full config but reads only getCurrentCid, and
-        // even that is skipped when the sender cid is supplied — as it is here.
-        this.options.senderConfig as MessageSenderConfig,
-        peerCid,
-        { type: P2PCommandType.CallSignal, payload: signal },
-        this.options.selfCid,
-      ),
-    );
+    const send: Promise<void> = this.signalChain.then(() => sendP2PCommand(config, peerCid, command, this.options.selfCid));
     // The chain absorbs failures so one refused signal cannot poison every
     // signal after it; the caller still sees its own rejection.
     //

@@ -22,7 +22,7 @@ export type PresenceListener = (peerCid: bigint, presence: PeerPresence) => void
 export type TypingListener = (peerCid: bigint, isTyping: boolean) => void;
 
 export interface PresenceManagerConfig {
-  /** Function to send a P2P command */
+  /** Sends a layer on the plain path: never queued, never throws (see sendPlainMessage). */
   sendCommand: (peerCid: bigint, layer: MessagingLayer) => Promise<void>;
   /** Function to get all connected peer CIDs */
   getConnectedPeers: () => bigint[];
@@ -39,8 +39,8 @@ export interface PresenceManagerConfig {
  * against these values cannot tell it from its own absence. It is here because
  * the rate WAS incidental: `lastSentTyping` was written and read nowhere, so a
  * poll made snappier for the local user would have multiplied traffic to the
- * peer, and every one of these shares the reliable ILM path and send window
- * with real messages.
+ * peer. They go plain now (sendPlainMessage), not through the ILM queue real
+ * messages share, but each is still a frame on the contact's link.
  */
 const MIN_TYPING_SEND_INTERVAL_MS: number = TYPING_DISPLAY_DURATION_MS / 2;
 

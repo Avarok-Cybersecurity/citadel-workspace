@@ -29,10 +29,10 @@ vi.mock('../../p2p-auto-connect-service', () => ({
 
 const { sendAtChatLevel, sendP2PCommand, sendRawMessage } = await import('../message-send-operations');
 const { sendTransferResponseSignal } = await import('../../file-transfer/in-band-signals');
-const { CheckStateManager } = await import('../checkstate-manager');
 const { RevfsIO } = await import('../../revfs/revfs-io');
 const { createMessagingLayerCommand } = await import('@/types/p2p-commands');
-const { createMessage, createTyping } = await import('@/types/messaging-layer');
+const { createMessage } = await import('@/types/messaging-layer');
+const { createScreenshotNotice } = await import('@/types/screenshot-notice-layer');
 
 type SenderConfig = Parameters<typeof sendP2PCommand>[0];
 const config: SenderConfig = {
@@ -48,8 +48,8 @@ describe('a reliable send', () => {
     expect(sends).toEqual([{ peer: PEER, hint: 'cbor-command', args: 5 }]);
   });
 
-  it('of a raw layer (typing, presence) carries cbor-command', async () => {
-    await sendRawMessage(config, PEER, createTyping());
+  it('of a raw layer (a screenshot notice) carries cbor-command', async () => {
+    await sendRawMessage(config, PEER, createScreenshotNotice(1));
     expect(sends.map((s) => s.hint)).toEqual(['cbor-command']);
   });
 
@@ -64,19 +64,7 @@ describe('a reliable send', () => {
   });
 });
 
-describe('the senders that take bytes through their own deps', () => {
-  it('CheckState hands its transport the hint of the command it built', async () => {
-    const seen: Array<CompressionHint | undefined> = [];
-    const manager: InstanceType<typeof CheckStateManager> = new CheckStateManager({
-      timeout: 1_000,
-      sendToP2P: async (_peer: bigint, _bytes: Uint8Array, hint: CompressionHint | undefined): Promise<void> => { seen.push(hint); },
-      getCurrentCid: async (): Promise<bigint> => OURS,
-      getLastMessageIndex: (): number => 0,
-    });
-    await manager.sendCheckStateResponse(PEER);
-    expect(seen).toEqual(['cbor-command']);
-  });
-
+describe('the sender that takes bytes through its own deps', () => {
   it('RE-VFS hands its transport json for a tree operation', async () => {
     const seen: Array<CompressionHint | undefined> = [];
     const io: InstanceType<typeof RevfsIO> = new RevfsIO({
@@ -91,16 +79,15 @@ describe('the senders that take bytes through their own deps', () => {
 });
 
 /**
- * The two places those deps are wired to the real transport are closures in a
- * singleton constructor and a React effect; neither can run without the app.
- * So the wiring itself is read: each must pass the hint it is given onward.
+ * (CheckState is not here: it goes plain, which carries no hint --
+ * automatic-frames-go-straight-onto-the-link.test.ts.)
+ *
+ * RE-VFS's dep is wired to the real transport in a React effect, which cannot
+ * run without the app. So the wiring itself is read: it must pass the hint it
+ * is given onward.
  */
 describe('the wiring of those deps', () => {
   const SRC: string = join(__dirname, '../../..');
-  it('the messenger manager passes CheckState’s hint to sendRawBytes', () => {
-    const src: string = readFileSync(join(SRC, 'lib/p2p/p2p-messenger-manager.ts'), 'utf8');
-    expect(src).toMatch(/sendToP2P: \(peerCid, bytes, compressionHint\)[^\n]*sendRawBytes\(peerCid, bytes, compressionHint\)/);
-  });
   it('the connection handler passes RE-VFS’s hint to the reliable send', () => {
     const src: string = readFileSync(join(SRC, 'components/hooks/useConnectionHandler.ts'), 'utf8');
     expect(src).toMatch(/sendP2PMessageReliable: \(localCid, peerCid, message, compressionHint\) =>\s*websocketService\.sendP2PMessageReliable\(localCid, peerCid, message, undefined, compressionHint\)/);
