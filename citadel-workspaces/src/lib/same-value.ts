@@ -1,7 +1,8 @@
 /**
  * Whether two decoded values hold the same data: primitives (bigint included) by value, byte
  * arrays by their bytes, sets by their members, arrays and plain objects field by field. What
- * the editor state is built from (result records, codec values, key sets), nothing else.
+ * the Citadel Docs editor's state is built from (result records, codec values, key sets), and
+ * what an app zone keeps across a re-read of its installs (use-zone-facts.ts).
  */
 export function sameValue(a: unknown, b: unknown): boolean {
   if (Object.is(a, b)) return true;

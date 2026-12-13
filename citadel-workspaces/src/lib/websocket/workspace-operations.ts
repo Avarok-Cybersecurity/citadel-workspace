@@ -7,7 +7,7 @@
 
 import { WorkspaceClient, type WorkspaceProtocolRequest } from 'citadel-workspace-client-ts';
 import { debugLog } from '../debug-config';
-import { instanceManager, instanceChannel, instanceInboundRouter } from '../multi-instance';
+import { instanceManager, instanceChannel } from '../multi-instance';
 import type { AckResult } from '@/lib/multi-instance/outbound-queue-types';
 
 export interface WorkspaceOpsConfig {
@@ -51,7 +51,6 @@ export class WorkspaceOperations {
       };
 
       const requestId: `${string}-${string}-${string}-${string}-${string}` = crypto.randomUUID();
-      instanceInboundRouter.registerPendingRequest(requestId, instanceManager.instanceId);
 
       const result: AckResult = await instanceChannel.sendToLeader(proxyRequest, requestId);
 

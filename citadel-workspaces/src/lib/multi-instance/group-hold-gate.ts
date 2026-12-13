@@ -25,7 +25,7 @@ export function heldAtLeader(payload: Record<string, unknown>, tab: string): boo
     const requestId: string | null = extractRequestId(answer);
     // Registered here too: a follower's request may reach this gate before the router's own
     // listener has recorded where its answer goes.
-    if (requestId !== null) instanceInboundRouter.registerPendingRequest(requestId, tab);
+    if (requestId !== null) instanceInboundRouter.registerPendingRequest(requestId, tab, 'GroupLeave');
     // False only when this tab stopped leading meanwhile: the tab's leave then goes unanswered and
     // times out, which its port already treats as settled (topic-port.ts `leave`).
     if (!instanceInboundRouter.routeMessage(answer)) errorLog('GroupHolds', 'a kept leave could not be answered: this tab no longer leads', requestId);

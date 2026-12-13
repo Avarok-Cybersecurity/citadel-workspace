@@ -20,7 +20,7 @@ import { RecordWriter } from './wire/record-writer';
 import type { ExportedFile, ExportTarget, ImportReport } from './file-formats';
 import type { EditorResults } from '../worker/editor-protocol';
 import { PeerSet } from './peer-set';
-import { sameValue } from './same-value';
+import { sameValue } from '@/lib/same-value';
 import { SessionPictures } from '../pictures/session-pictures';
 import { embedsPictures, picturesAbsent } from '../pictures/picture-export';
 import { hitTestOn, peerViewOn, ScrollAnchor, type AnchorPoint } from './scroll-anchor';

@@ -22,6 +22,9 @@ import {
   getMessageType,
   shouldBroadcast,
   arrivesAtFrameRate,
+  ANSWERED_BY_ACK,
+  describePending,
+  requestKindOf,
 } from './routing-rules';
 import { extractRequestId } from './message-routing';
 import { OrphanBuffer } from './orphan-buffer';
@@ -81,8 +84,9 @@ class InstanceInboundRouter {
 
     eventEmitter.on('channel:outbound-request', (data: { requestId?: string; senderInstanceId: string; payload?: unknown }) => {
       debugLog('InstanceInboundRouter', `[ILM-Router] channel:outbound-request requestId=${data.requestId}, sender=${data.senderInstanceId}, active=${instanceManager.isLeader}`);
-      if (instanceManager.isLeader && data.requestId) {
-        this.registerPendingRequest(data.requestId, data.senderInstanceId);
+      const kind: string = requestKindOf(data.payload);
+      if (instanceManager.isLeader && data.requestId && !ANSWERED_BY_ACK.has(kind)) {
+        this.registerPendingRequest(data.requestId, data.senderInstanceId, kind);
       }
     });
 
@@ -131,9 +135,16 @@ class InstanceInboundRouter {
     this.cleanupInterval = null;
   }
 
-  registerPendingRequest(requestId: string, instanceId: string): void {
-    this.pendingRequestMap.set(requestId, { instanceId, timestamp: Date.now() });
+  registerPendingRequest(requestId: string, instanceId: string, kind: string): void {
+    this.pendingRequestMap.set(requestId, { instanceId, timestamp: Date.now(), kind });
     debugLog('InstanceInboundRouter', `[ILM-Router] Registered pending request ${requestId} -> ${instanceId}`);
+  }
+
+  /** The routes still held, counted by request type: a probe for routes no answer claims. */
+  pendingKinds(): ReadonlyMap<string, number> {
+    const counts: Map<string, number> = new Map();
+    for (const { kind } of this.pendingRequestMap.values()) counts.set(kind, (counts.get(kind) ?? 0) + 1);
+    return counts;
   }
 
   // ── Routing ──────────────────────────────────────────────────────────
@@ -166,7 +177,7 @@ class InstanceInboundRouter {
     const messageType: ReturnType<typeof getMessageType> = getMessageType(message);
     const requestId: string | null = extractRequestId(message);
     if (!arrivesAtFrameRate(messageType)) debugLog('InstanceInboundRouter',
-      `[ILM-Router] routeMessage: type=${messageType}, requestId=${requestId}, pendingMapSize=${this.pendingRequestMap.size}`
+      `[ILM-Router] routeMessage: type=${messageType}, requestId=${requestId}, pendingMapSize=${this.pendingRequestMap.size} ${describePending(this.pendingKinds())}`
     );
 
     if (shouldBroadcast(messageType)) {
