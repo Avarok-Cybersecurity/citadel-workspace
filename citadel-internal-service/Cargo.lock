@@ -1074,6 +1074,7 @@ dependencies = [
  "js-sys",
  "log",
  "once_cell",
+ "pharos",
  "send_wrapper",
  "serde",
  "serde-wasm-bindgen",

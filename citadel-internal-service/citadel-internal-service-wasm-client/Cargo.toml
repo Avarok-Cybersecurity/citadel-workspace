@@ -40,6 +40,8 @@ web-sys = { version = "0.3", features = [
 
 # WebSocket support for WASM - using ws_stream_wasm for better WASM compatibility
 ws_stream_wasm = "0.7"
+# ws_stream_wasm's event bus: the loopback socket's close event, for its code (carrier/ws.rs).
+pharos = "0.5"
 # url = "2.4"  # Not needed with ws_stream_wasm
 futures = "0.3"
 futures-util = "0.3"
